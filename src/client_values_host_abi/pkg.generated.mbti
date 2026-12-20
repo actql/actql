@@ -49,9 +49,9 @@ import {
 }
 
 // Values
-pub fn client_accepts_installed_configured_https_peer(InstalledLocalRuntime, String, String) -> Bool
-
 pub fn client_acquire_installed_local_sdk(InstalledLocalRuntime, Bool) -> Result[InstalledLocalSdkLease, InstalledLocalRuntimeIssue]
+
+pub fn client_admit_installed_configured_https_peer(InstalledLocalRuntime, String, String, String) -> Result[String?, String]
 
 pub fn client_admit_installed_local_options(InstalledLocalOptions) -> Result[InstalledLocalOptionsSelection, (String, String)]
 
@@ -78,8 +78,6 @@ pub fn client_install_local_authorization_observer(InstalledLocalRuntime, (Strin
 pub fn client_install_local_model_http(InstalledLocalRuntime, (Bytes, Int32, Int32, Int32, Int32, Int32, Int32, Int32, FixedArray[String], String, String, FixedArray[String], FixedArray[String], String) -> @js_async.Promise[@js_http_body.JsOriginalHttpTransport]) -> Bool
 
 pub fn client_install_local_registered_sdk(InstalledLocalRuntime, (String) -> String?, (String, String, String, @model_execution.AdmittedStructuredModelProvider, (String, String, String, String, String, String, String), (String, Double, Double, Int64, Int64?), @check_environment.ModelResponseProfileLimits) -> InstalledRegisteredSdkAttempt) -> Bool
-
-pub fn client_installed_check_unavailable(InstalledLocalRuntime) -> Result[String, String]
 
 pub fn client_installed_configured_https_attach(InstalledLocalRuntime, String, Bytes, String) -> Result[String, (String, InstalledLocalRuntimeIssue)]
 

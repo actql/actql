@@ -293,7 +293,7 @@ for (const transport of ['local', 'http-loopback']) {
     let server: Server | undefined;
     let corrupt = false, inspecting = false;
     const calls = {attach: 0, inspect: 0, submit: 0, inspectReplies: 0};
-    const operations: Pick<HostOptions, 'authorizeConnection' | 'negotiate' | 'attach' | 'inspectRun' | 'submitIntent'> = {
+    const operations = {
       authorizeConnection: () => true, negotiate: () => profile,
       attach(value) {calls.attach++; return {ref: value.ref, durability: 'volatile', revision: 17};},
       async inspectRun(value, consume) {
@@ -303,7 +303,7 @@ for (const transport of ['local', 'http-loopback']) {
         inspecting = true;
         try {return await consume(answer);}
         finally {inspecting = false;}
-      }, submitIntent() {calls.submit++; throw new Error('unexpected submit');}};
+      }, submitIntent() {calls.submit++; throw new Error('unexpected submit');}} satisfies Pick<HostOptions, 'authorizeConnection' | 'negotiate' | 'attach' | 'inspectRun' | 'submitIntent'>;
     t.after(async () => {
       try {await client?.close();}
       finally {

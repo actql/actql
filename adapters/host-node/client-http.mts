@@ -4,7 +4,6 @@ import {refuseUnownedRunState, type RunStateRequest} from '../host-common/run-st
 import {
   finishResponse, mayReply, readBoundedRequest, startResponse, writeResponse,
 } from '../host-common/http-server-operations.mjs';
-import {projectClientCheckUnavailable} from './client-check.mjs';
 import {isLoopbackHttpRequest} from './loopback-http.mjs';
 import {observeClientAuthorizationFailure} from
   './client-authentication-observation.mjs';
@@ -44,9 +43,12 @@ type BodyLifetime = Readonly<{
   prepareRequest(request: RequestFields): RequestLifetime | PromiseLike<RequestLifetime>;
   finish(terminal: Terminal): unknown;
 }>;
-type HttpInstallation = Omit<HostInstallation, 'authenticate' | 'negotiate' | 'maxRowBytes' |
+type AuthorizationReply = boolean | Readonly<{code: string}> | Readonly<{body: unknown}>;
+type HttpInstallation = Omit<HostInstallation, 'authenticate' | 'authorizeConnection' | 'negotiate' | 'maxRowBytes' |
   'bindOwnedRequest' | 'captureResultOperation'> & Readonly<{
   authenticate(authorization: string | undefined): unknown;
+  authorizeConnection(input: Parameters<HostInstallation['authorizeConnection']>[0]):
+    AuthorizationReply | PromiseLike<AuthorizationReply>;
   negotiate?: Handler<'connect'>;
   maxRequestBytes?: number;
   loopbackHttp?: boolean;
@@ -420,11 +422,10 @@ export function createClientHttpHandler({
         finishResponse(response, JSON.stringify(value));
       };
       if (authorized !== true) {
-        if (operation === 'check') {
-          sendJson(await projectClientCheckUnavailable(check));
-          return;
-        }
-        invalid('ClientConnectionDenied');
+        if (authorized === false) invalid('ClientConnectionDenied');
+        if ('code' in authorized) invalid(authorized.code);
+        sendJson(await authorized.body);
+        return;
       }
       const originalRequest = Object.freeze({principalId: principal, connection,
         ...Object.fromEntries(Object.entries(body)

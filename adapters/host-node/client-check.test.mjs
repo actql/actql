@@ -25,7 +25,7 @@ import {validCheckOutcome, checkReasonSchemaCid, checkOutcomeSchemaCid} from '..
 import {canonicalText} from '../../scripts/check-canonical-json.mjs';
 import {observeTwoSourceProvider} from '../../scripts/fixtures/two-source-public-query.mjs';
 import {createNodeAuthorizationGate} from './authorization.mjs';
-import {installNodeClientCheck} from './client-check.mjs';
+import {installNodeClientCheck, projectClientCheckUnavailable} from './client-check.mjs';
 import {connectEmbeddedLocal, openInstalledRemoteHttpHost} from
   './embedded-local.mjs';
 import {canonicalJson, contentCid} from './local-account-config.mjs';
@@ -2461,7 +2461,14 @@ async function contextClient(t, entrance, wire, {aliases = [], readOutcome,
   }
   const funded = await fundedClientPreparation(t, {moon, environment: admitted, http: true});
   const handler = createClientHttpHandler({...configuration, prepareRequest: funded.prepareRequest,
-    authenticate: header => header === 'Bearer owner-token' ? owner : undefined});
+    authenticate: header => header === 'Bearer owner-token' ? owner : undefined,
+    async authorizeConnection(request) {
+      const allowed = await configuration.authorizeConnection(request);
+      return allowed === false && request.operation === 'check'
+        ? {body: projectClientCheckUnavailable(configuration.check)}
+        : allowed;
+    },
+  });
   const server = createServer({key: tlsKey, cert: tlsCertificate}, (request, response) => {
     if (observations && request.url.endsWith('/check')) {
       response.on('finish', () => observations.statuses.push(response.statusCode));

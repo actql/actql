@@ -719,15 +719,22 @@ pub fn client_installed_local_connect(
 }
 
 ///|
-#export_name("clientAcceptsInstalledConfiguredHttpsPeer")
-pub fn client_accepts_installed_configured_https_peer(
+#export_name("clientAdmitInstalledConfiguredHttpsPeer")
+pub fn client_admit_installed_configured_https_peer(
   original : InstalledLocalRuntime,
   mode : String,
   principal : String,
-) -> Bool {
-  original.configured_https_scope is Some(_) &&
-  original.journal is Some(journal) &&
-  journal.accepts_configured_https_peer(mode, principal)
+  operation : String,
+) -> Result[String?, String] {
+  if original.configured_https_scope is Some(_) &&
+    original.journal is Some(journal) &&
+    journal.accepts_configured_https_peer(mode, principal) {
+    return Ok(None)
+  }
+  if operation == "check" {
+    return installed_check_unavailable(original).map(wire => Some(wire))
+  }
+  Err("ClientConnectionDenied")
 }
 
 ///|

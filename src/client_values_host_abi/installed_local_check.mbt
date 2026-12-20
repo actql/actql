@@ -485,8 +485,7 @@ pub fn client_installed_configured_https_check(
 }
 
 ///|
-#export_name("clientInstalledCheckUnavailable")
-pub fn client_installed_check_unavailable(
+fn installed_check_unavailable(
   original : InstalledLocalRuntime,
 ) -> Result[String, String] {
   original.crypto
@@ -528,7 +527,7 @@ fn InstalledLocalRuntime::check_installed_request(
     if planning {
       Err("ClientConnectionDenied")
     } else {
-      client_installed_check_unavailable(original)
+      installed_check_unavailable(original)
     }
   }
   let result = journal.with_original_read(_ => {

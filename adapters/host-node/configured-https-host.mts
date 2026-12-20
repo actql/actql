@@ -40,14 +40,14 @@ export type ConfiguredHttpsAbi = InstalledSiteAbi & Readonly<{
     quantum: number, limit: number): Reply<void>;
   clientPrepareConfiguredHttpsRequestBody(body: unknown, wire: string): Reply<void>;
   clientCloseConfiguredHttpsRequestBody(body: unknown): Reply<void>;
-  clientAcceptsInstalledConfiguredHttpsPeer(original: unknown, mode: string, principal: string): boolean;
+  clientAdmitInstalledConfiguredHttpsPeer(original: unknown, mode: string, principal: string,
+    operation: string): Reply<string | undefined, string>;
   clientInstalledConfiguredHttpsConnect(original: unknown, principal: string, account: CurrentAccount,
     workspace: string, now: number): Reply<string>;
   clientInstalledConfiguredHttpsCheck(original: unknown, principal: string, account: CurrentAccount,
     request: unknown, site: ReturnType<ReturnType<typeof configuredHttpsSite>['request']> | undefined): Reply<string>;
   clientInstalledConfiguredHttpsStaticPlan(original: unknown, principal: string, account: CurrentAccount,
     request: unknown, site: ReturnType<ReturnType<typeof configuredHttpsSite>['request']> | undefined): Reply<string>;
-  clientInstalledCheckUnavailable(original: unknown): Reply<string>;
   clientInstalledConfiguredHttpsSubmit(original: unknown, principal: string, realization: string,
     account: CurrentAccount, wire: string, now: number, read: Read, compute: Compute,
     yieldTurn: () => Promise<boolean>,
@@ -227,20 +227,22 @@ export async function bindConfiguredHttpsHost({abi, runtime, startup, ingress, c
         request[configuredRequestBody]);
       return JSON.parse(operationReply(result));
     }
-    const check = Object.assign(({principalId, signal, ...request}: Request) => {
-      return JSON.parse(reply(abi.clientInstalledConfiguredHttpsCheck(original, principalId,
-        observedAccount(principalId), request, site?.request(signal)), 'ClientHostFailure'));
-    }, {unavailable: () => JSON.parse(reply(abi.clientInstalledCheckUnavailable(original), 'ClientHostFailure'))});
     const handler = createClientHttpHandler({...ingress,
-      authorizeConnection: ({principalId, connection}) =>
-        abi.clientAcceptsInstalledConfiguredHttpsPeer(original, connection.mode, principalId),
+      authorizeConnection: ({principalId, connection, operation}) => {
+        const admitted = abi.clientAdmitInstalledConfiguredHttpsPeer(original, connection.mode, principalId, operation);
+        if (admitted.$tag === 0) return {code: admitted._0};
+        return admitted._0 === undefined ? true : {body: JSON.parse(admitted._0)};
+      },
+      check({principalId, signal, ...request}: Request) {
+        return JSON.parse(reply(abi.clientInstalledConfiguredHttpsCheck(original, principalId,
+          observedAccount(principalId), request, site?.request(signal)), 'ClientHostFailure'));
+      },
       prepareRequest: configuredRequestPreparation(abi, original),
       negotiate({principalId, connection}) {
         return JSON.parse(reply(abi.clientInstalledConfiguredHttpsConnect(original, principalId,
           observedAccount(principalId), connection.workspaceId ?? '', now()),
         'ClientConnectionDenied'));
       },
-      check,
       plan({principalId, signal, ...request}, consume) {
         signal?.throwIfAborted();
         const view = reply(abi.clientInstalledConfiguredHttpsStaticPlan(original, principalId,

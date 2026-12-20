@@ -372,6 +372,29 @@ test('Client Host rejects missing movement consent and oversized bodies', async 
   });
 });
 
+test('HTTP returns the unavailable check supplied by Host authorization', async t => {
+  const outcome = {outcome: 'unavailable', correlation_ref: 'corr:denied-check',
+    problem: {code: 'check_unavailable'}};
+  const handler = await createFundedHttpHandler(t, {
+    authenticate: () => 'principal-a',
+    authorizeConnection: ({principalId, operation}) => {
+      assert.equal(principalId, 'principal-a');
+      assert.equal(operation, 'check');
+      return {body: outcome};
+    },
+    check: () => assert.fail('a denied check cannot enter preparation'),
+  });
+  await withServer(handler, async base => {
+    const response = await fetch(`${base}/actql/client/0.1/check`, {
+      method: 'POST', headers: {'content-type': 'application/json'},
+      body: JSON.stringify({connection: {mode: 'local', owner: 'local', runners: [], consentRefs: []},
+        kind: 'text', scope: 'bound_input', input: {text: 'SELECT 1', format: 'sql'}, parameters: null}),
+    });
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), outcome);
+  });
+});
+
 test('malformed wire is rejected before connection authorization', async t => {
   let authorized = 0;
   const handler = await createFundedHttpHandler(t, {
