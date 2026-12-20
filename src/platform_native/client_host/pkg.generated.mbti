@@ -1048,7 +1048,7 @@ pub(all) enum NativeClientPreparationIssue {
 }
 
 type NativeClientRelationFileWork
-pub async fn NativeClientRelationFileWork::advance_original_file_compute(Self, NativeLocalPublisherBinding, NativePlacedFileDispatch, (@remote_site_protocol.RemoteRetainedInputDestination) -> Bool, async (String) -> @remote_site_protocol.RemoteDispatchResponse? noraise, async (@remote_site_protocol.DispatchRequest) -> @remote_site_protocol.RemoteDispatchResponse? noraise) -> Result[NativePlacedFileProgress, NativeLocalFileTransferIssue] noraise
+pub async fn NativeClientRelationFileWork::advance_original_file_compute(Self, NativeLocalPublisherBinding, NativePlacedFileDispatch, (@remote_site_protocol.RemoteRetainedInputDestination) -> Bool, async (String, (String, Int32, @remote_site_protocol.RemoteDispatchResponse) -> Result[NativePlacedFileObservation, NativeLocalFileTransferIssue]) -> NativePlacedFileObservation? noraise, async (@remote_site_protocol.DispatchRequest, (String, Int32, @remote_site_protocol.RemoteDispatchResponse) -> Result[NativePlacedFileObservation, NativeLocalFileTransferIssue]) -> NativePlacedFileObservation? noraise) -> Result[NativePlacedFileProgress, NativeLocalFileTransferIssue] noraise
 pub fn NativeClientRelationFileWork::bind_model_publication(Self, NativeClientMockModelWork) -> Result[Unit, NativeClientSourcePublicationIssue]
 pub fn NativeClientRelationFileWork::close(Self) -> Bool
 pub fn NativeClientRelationFileWork::install_publication_service(Self, @publication_store.Store, String, (@actql/actql/platform_native/run_publication.NativeRunPublicationAuthorization) -> Bool, Int32, Int32, Int32, request_authorize? : ((@actql/actql/run_publication.PublicationRequestContext, @actql/actql/platform_native/run_publication.NativeRunPublicationAuthorization) -> Bool)?, terminal? : NativeAtomicValuesTerminal?) -> Result[@actql/actql/platform_native/run_publication.NativeRunPublicationService, NativeClientSourcePublicationIssue]
@@ -3549,6 +3549,8 @@ pub fn[P] NativePlacedFileCompute::complete(Self, @remote_site_completion.Remote
 
 type NativePlacedFileDispatch
 
+type NativePlacedFileObservation
+
 pub(all) enum NativePlacedFileProgress {
   AwaitingFileEvidence
   PlacedFileOutput(NativePlacedFileCompute)
@@ -3767,6 +3769,8 @@ pub type NativeModelCooperativeHttp = async (@model_execution.ModelOriginalHttpU
 pub type NativeModelWaitingCommit = @run_publication_host.ClientModelWaitingReply[(String, String, @checkpoint_runtime.RunStateView), NativeModelWaitingWriteAttempt, NativeLocalAdoptionIssue]
 
 pub type NativeOriginalModelHttpRecoveryPlan = NativeSavedModelWorkPreparation[(Array[NativeSavedModelProvider], FixedArray[@run_publication_host.ClientModelProviderSelection])]
+
+pub type NativePlacedFileReceive = (String, Int32, @remote_site_protocol.RemoteDispatchResponse) -> Result[NativePlacedFileObservation, NativeLocalFileTransferIssue]
 
 pub type NativeRegisteredModelRecoverySelector = (@run_publication_host.ClientInferPlanGraph, @check_environment.ModelTaskLimits) -> Result[NativeRegisteredSdkModelRecovery?, NativeClientModelHttpIssue]
 

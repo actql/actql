@@ -756,6 +756,94 @@ test('exact query is delivered and answered ahead of an unresolved dispatch',
     }
   });
 
+test('the exact Work receives accepted observations before mTLS ACK', {timeout: 15_000}, async t => {
+  await mkdir(scratch, {recursive: true});
+  const root = await mkdtemp(join(scratch, 'outbound-original-receiver-'));
+  t.after(() => rm(root, {recursive: true, force: true}));
+  const material = await certificates(root);
+  const tls = {ca: material.ca, cert: material.siteCertificate, key: material.siteKey};
+  const request = dispatch({dispatchId: 'work-observer'});
+  const identity = control.identity(request);
+  const coordinator = residentCoordinator(coordinatorCore, join(root, 'coordinator'), 'coordinator-a');
+  coordinator.accept(commonDispatch(request));
+  const initialRevision = coordinatorCore.durableRevision(coordinator.dispatch(identity).durable);
+  let requireRetry = true;
+  const observed = [];
+  const receiveOriginalObservation = observation => {
+    assert.deepEqual(observation.binding, {siteKey: 'site-a', siteGeneration: 1});
+    assert.equal(JSON.parse(observation.body).dispatch_request_cid, identity);
+    assert.equal(control.responseProjection(observation.response)[0], JSON.parse(observation.body).revision);
+    if (requireRetry) throw new Error('original write unavailable');
+    coordinator.observe(observation);
+    const receipt = Object.freeze({revision: coordinatorCore.durableRevision(coordinator.dispatch(identity).durable)});
+    observed.push(receipt);
+    return receipt;
+  };
+  const gateway = await startHttpsOutboundSiteGateway({
+    key: material.serverKey, cert: material.serverCertificate, ca: material.ca,
+    siteAuthorities: new Map([[material.siteFingerprint,
+      {siteKey: 'site-a', siteGeneration: 1}]]),
+    bearerAuthorities: new Map([[physicalCid('work-bearer').slice(7),
+      {siteKey: 'site-b', siteGeneration: 1}]]),
+    control, idlePollMilliseconds: 10,
+    receiveObservation: () => assert.fail('the pending Work owns this reply'),
+  });
+  t.after(() => gateway.close());
+  const path = '/v1/sites/site-a/generations/1/outbound';
+  const bearer = dispatch({siteKey: 'site-b', dispatchId: 'bearer-work-observer'});
+  assert.throws(() => gateway.dispatch({dispatch: bearer, inputBindingBody: '{}',
+    receiveOriginalObservation}), {code: 'OutboundSiteBindingUnavailable'});
+  assert.throws(() => gateway.query({dispatch: bearer, receiveOriginalObservation}),
+    {code: 'OutboundSiteBindingUnavailable'});
+  const waiting = gateway.dispatch({dispatch: request, inputBindingBody: '{}',
+    receiveOriginalObservation});
+  waiting.catch(() => {});
+  const wire = (await post(gateway.origin, `${path}/poll`, tls)).body;
+  assert.equal(control.identity(control.pollDispatchRequest(control.admitPollDispatch(wire))), identity);
+  const site = runtime.siteControl.create({key: 'site-a', generation: 1,
+    runtimeRevision: cid('a'), maxConcurrentOperations: 4, maxConcurrentTransfers: 4,
+    maxRetainedBytes: 1_048_576n, maxExecutionBytes: 1_048_576n});
+  const journal = control.createJournal(site);
+  const store = openSqliteDispatchJournal(join(root, 'site'),
+    {siteKey: 'site-a', siteGeneration: 1, runtimeRevision: cid('a')});
+  t.after(() => store.close());
+  const record = store.accept(control.prepareAdmission(journal, request), request, control);
+  const accept = control.replyJson(record);
+  const postObservation = body => post(gateway.origin, `${path}/observations`, tls, body);
+  assert.equal((await postObservation(accept)).status, 503);
+  assert.equal(coordinatorCore.durableRevision(coordinator.dispatch(identity).durable), initialRevision);
+  assert.equal(gateway.pending(), 1);
+  assert.equal((await post(gateway.origin, `${path}/poll`, tls)).status, 204);
+  requireRetry = false;
+  await assert.rejects(postWithLostAck(gateway.origin, `${path}/observations`, tls, accept),
+    {code: 'ACK_LOST'});
+  assert.equal(coordinatorCore.durableRevision(coordinator.dispatch(identity).durable), initialRevision + 1);
+  assert.equal(gateway.pending(), 1);
+  assert.equal((await postObservation(accept)).status, 200);
+  assert.equal(observed[0].revision, observed[1].revision);
+  assert.equal((await post(gateway.origin, `${path}/poll`, tls)).status, 204);
+
+  const abort = new AbortController();
+  const abandonedQuery = gateway.query({dispatch: request, receiveOriginalObservation, signal: abort.signal});
+  abort.abort();
+  await assert.rejects(abandonedQuery, {name: 'AbortError'});
+  assert.equal(gateway.pending(), 1);
+  const query = gateway.query({dispatch: request,
+    receiveOriginalObservation: observation => receiveOriginalObservation(observation)});
+  query.catch(() => {});
+  assert.equal((await post(gateway.origin, `${path}/poll`, tls)).body,
+    control.pollQueryJson(request));
+  assert.equal((await postObservation(control.statusJson(record, undefined, undefined, undefined))).status, 200);
+  assert.equal((await query).originalObservation, observed.at(-1));
+  store.advance(control.prepareProvisioning(record,
+    control.registerExecutionCapability({site, runtimeBundleCid: cid('a'),
+      connectorRegistration: 'local', connectorRevision: 'local/1',
+      strategyRevision: 'strategy/1', operationCapabilityCid: cid('4')})), record, control);
+  assert.equal((await postObservation(control.replyJson(record))).status, 200);
+  assert.equal((await waiting).originalObservation, observed.at(-1));
+  assert.equal(gateway.pending(), 0);
+});
+
 for (const boundary of ['before poll', 'after poll', 'after lost saved-cancellation reply']) {
   test(`Cancel delivery survives old status ${boundary}`, {timeout: 15_000}, async t => {
     await mkdir(scratch, {recursive: true});

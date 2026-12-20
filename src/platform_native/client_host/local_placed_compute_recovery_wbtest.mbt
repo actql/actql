@@ -62,6 +62,10 @@ async test "placed File compute queries its original attempt without resending" 
         calls.push(@remote_site.dispatch_request_identity(selected))
         observe_reply.val
       },
+      response => {
+        @remote_site.remote_dispatch_response_kind(response)
+        is @remote_site.StatusReply
+      },
     )
   }
   assert_true(
@@ -127,6 +131,14 @@ test "placed File waits for evidence only while the exact attempt remains usable
   }
   let active = accept()
   assert_true(confirmed_placed_file_output(saved, request, active) is Ok(None))
+  let other_attempt = @remote_site.prepare_dispatch_request(
+    "coordinator-a", cid, "task-a", 2, "dispatch-b", "site-a", 4, cid, "local", "local/1",
+    "strategy/1", cid, cid, cid, cid, cid,
+  ).unwrap()
+  assert_true(
+    confirmed_placed_file_output(saved, other_attempt, active)
+    is Err(DispatchUnconfirmed),
+  )
 
   @remote_site.commit_dispatch_transition(
     @remote_site.prepare_confirm_execution_cancelled(record).unwrap(),

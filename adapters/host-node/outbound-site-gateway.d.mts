@@ -6,6 +6,17 @@ type SiteControl = ReturnType<typeof runtimeCore>['remoteSiteControl'];
 type SiteBinding = Readonly<{siteKey: string; siteGeneration: number}>;
 type DispatchOperation = {dispatch: Parameters<SiteControl['identity']>[0]; signal?: AbortSignal};
 type DispatchAnswer = ReturnType<typeof projectRemoteDispatchResponse>;
+type OriginalSiteObservation = Readonly<{
+  binding: SiteBinding;
+  body: string;
+  response: ReturnType<SiteControl['admitResponseJson']>;
+}>;
+type OriginalSiteObserver<T extends object> =
+  (observation: OriginalSiteObservation) => T | Promise<T>;
+type ObservedDispatch<T extends object> = DispatchAnswer & Readonly<{originalObservation: T}>;
+type DispatchDelivery = Pick<DispatchOperation, 'signal'> & (
+  {dispatch: DispatchOperation['dispatch']; inputBindingBody: string; dispatchEnvelope?: undefined} |
+  {dispatch?: DispatchOperation['dispatch']; inputBindingBody?: string; dispatchEnvelope: string});
 type RetainedInput = Pick<typeof import('../../packages/run-host-core/index.mjs'),
   'retainedInputIntentFacts' | 'retainedInputPlanEnvelope' | 'admitRetainedInputPlan' |
   'retainedInputPlanFacts' | 'retainedInputTransferEnvelope' | 'admitRetainedInputResult' |
@@ -69,13 +80,17 @@ type GatewayOptions = Required<Pick<TlsOptions, 'key' | 'cert' | 'ca'>> & {
 type OutboundSiteGateway = Readonly<{
   origin: string;
   port: number;
-  dispatch(options: DispatchOperation & {inputBindingBody: string; dispatchEnvelope?: string}): Promise<DispatchAnswer>;
+  dispatch<T extends object>(options: DispatchDelivery & {receiveOriginalObservation: OriginalSiteObserver<T>}):
+    Promise<ObservedDispatch<T>>;
+  dispatch(options: DispatchDelivery): Promise<DispatchAnswer>;
   output(options: DispatchOperation & {intent: Parameters<SiteControl['admitOutputResult']>[1];
     payloadRequest: Parameters<SiteControl['admitOutputResult']>[2];
     transferRequest: Parameters<SiteControl['admitOutputResult']>[3]}): Promise<OutputAnswer>;
   plan(options: DispatchOperation & {intent: Parameters<SiteControl['admitOutputPlan']>[1];
     subject: Parameters<SiteControl['admitOutputPlan']>[2];
     maxChunks: number; maxManifestBytes: number; maxReferencedBytes: bigint}): Promise<PlanAnswer>;
+  query<T extends object>(options: DispatchOperation & {receiveOriginalObservation: OriginalSiteObserver<T>}):
+    Promise<ObservedDispatch<T>>;
   query(options: DispatchOperation): Promise<DispatchAnswer>;
   retainedPlan(options: DispatchOperation & {intent: Parameters<RetainedInput['admitRetainedInputPlan']>[0];
     current: Parameters<RetainedInput['admitRetainedInputPlan']>[2]; limits: RetainedLimits}): Promise<RetainedPlan>;

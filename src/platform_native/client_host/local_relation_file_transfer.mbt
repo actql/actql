@@ -189,6 +189,21 @@ pub(all) enum NativePlacedFileProgress {
 }
 
 ///|
+/// The authenticated transport acknowledges a Site observation only after
+/// this callback returns its original Coordinator commit.
+pub type NativePlacedFileReceive = (
+  String,
+  Int32,
+  @remote_site.RemoteDispatchResponse,
+) -> Result[NativePlacedFileObservation, NativeLocalFileTransferIssue]
+
+///|
+struct NativePlacedFileObservation {
+  record : @remote_site.CoordinatorDispatchIntentRecord
+  response : @remote_site.RemoteDispatchResponse
+}
+
+///|
 /// Send the original dispatch only if its durable claim supplies its body.
 /// Later turns query the same admitted attempt through the authenticated Site.
 pub async fn NativeClientRelationFileWork::advance_original_file_compute(
@@ -196,8 +211,8 @@ pub async fn NativeClientRelationFileWork::advance_original_file_compute(
   publisher : NativeLocalPublisherBinding,
   original : NativePlacedFileDispatch,
   site_current : (@remote_site.RemoteRetainedInputDestination) -> Bool,
-  send : async (String) -> @remote_site.RemoteDispatchResponse? noraise,
-  observe : async (@remote_site.DispatchRequest) -> @remote_site.RemoteDispatchResponse? noraise,
+  send : async (String, NativePlacedFileReceive) -> NativePlacedFileObservation? noraise,
+  observe : async (@remote_site.DispatchRequest, NativePlacedFileReceive) -> NativePlacedFileObservation? noraise,
 ) -> Result[NativePlacedFileProgress, NativeLocalFileTransferIssue] noraise {
   match self.require_current(observe_fresh_run=true) {
     Ok(_) => ()
@@ -233,31 +248,42 @@ pub async fn NativeClientRelationFileWork::advance_original_file_compute(
       Err(issue) => return Err(issue)
     }
   }
-  let response = match
+  let receive : NativePlacedFileReceive = (peer_site, peer_generation, response) => {
+    let destination = placed.destination
+    if peer_site != destination.site_key ||
+      peer_generation != destination.site_generation ||
+      !selected_current(destination) {
+      return Err(RetainedInput(@host.AuthorizationUnavailable))
+    }
+    operation.with_original_file_delivery_read(() => {
+      publisher
+      .record_original_placed_compute_response(
+        start, coordinator, request, response,
+      )
+      .map(record => { record, response, })
+    })
+  }
+  let observation = match
     await_original_placed_file_compute(
       request,
       body,
       () => selected_current(placed.destination),
       () => dispatched.begin_physical_use(),
-      send,
-      observe,
+      wire => send(wire, receive),
+      selected => observe(selected, receive),
+      value => {
+        @remote_site.remote_dispatch_response_kind(value.response)
+        is @remote_site.StatusReply
+      },
     ) {
-    Ok(Some(response)) => response
+    Ok(Some(value)) => value
     Ok(None) => return Err(DispatchUnconfirmed)
     Err(issue) => return Err(issue)
   }
   if !selected_current(placed.destination) {
     return Err(Placement(@local.TaskNotCurrent))
   }
-  let record = match
-    operation.with_original_file_delivery_read(() => {
-      publisher.record_original_placed_compute_response(
-        start, coordinator, request, response,
-      )
-    }) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
+  let { record, response, } = observation
   match confirmed_placed_file_output(record, request, response) {
     Ok(Some(output)) => Ok(PlacedFileOutput({ dispatched, record, output, }))
     Ok(None) => Ok(AwaitingFileEvidence)
@@ -275,7 +301,10 @@ fn confirmed_placed_file_output(
   NativeLocalFileTransferIssue,
 ] {
   let (definition, task) = @remote_site.dispatch_request_task_scope(request)
-  guard @remote_site.coordinator_execution_observation(
+  guard @remote_site.coordinator_dispatch_intent_matches_request(
+      record, request,
+    ) &&
+    @remote_site.coordinator_execution_observation(
       record,
       @remote_site.dispatch_request_journal_key(request)[0],
       definition,
@@ -318,14 +347,15 @@ fn confirmed_placed_file_output(
 }
 
 ///|
-async fn await_original_placed_file_compute(
+async fn[T] await_original_placed_file_compute(
   request : @remote_site.DispatchRequest,
   body : String?,
   current : () -> Bool,
   begin : () -> Result[Unit, @resources.LedgerIssue],
-  send : async (String) -> @remote_site.RemoteDispatchResponse? noraise,
-  observe : async (@remote_site.DispatchRequest) -> @remote_site.RemoteDispatchResponse? noraise,
-) -> Result[@remote_site.RemoteDispatchResponse?, NativeLocalFileTransferIssue] noraise {
+  send : async (String) -> T? noraise,
+  observe : async (@remote_site.DispatchRequest) -> T? noraise,
+  is_status : (T) -> Bool,
+) -> Result[T?, NativeLocalFileTransferIssue] noraise {
   if body is Some(wire) {
     if !current() {
       return Err(Placement(@local.TaskNotCurrent))
@@ -342,12 +372,7 @@ async fn await_original_placed_file_compute(
     return Err(Placement(@local.TaskNotCurrent))
   }
   // Absence of a response supplies no permission to send again.
-  Ok(
-    observe(request).filter(response => {
-      @remote_site.remote_dispatch_response_kind(response)
-      is @remote_site.StatusReply
-    }),
-  )
+  Ok(observe(request).filter(is_status))
 }
 
 ///|

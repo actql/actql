@@ -197,6 +197,11 @@ export async function startHttpsOutboundSiteGateway({
     const key = `${operation}:${identity}`;
     const inputBindingBody = delivery?.inputBindingBody;
     const suppliedEnvelope = delivery?.dispatchEnvelope;
+    const receiveOriginalObservation = delivery?.receiveOriginalObservation;
+    if (receiveOriginalObservation !== undefined &&
+        typeof receiveOriginalObservation !== 'function') {
+      fail('InvalidOutboundObservationReceiver');
+    }
     const savedEnvelope = operation === 'dispatch'
       ? materialsEnvelopes.get(identity)
       : undefined;
@@ -222,6 +227,9 @@ export async function startHttpsOutboundSiteGateway({
       fail('OutboundDispatchMaterialsCollision');
     }
     if (entry !== undefined) {
+      if (entry.receiveOriginalObservation !== receiveOriginalObservation) {
+        fail('OutboundObservationReceiverCollision');
+      }
       if (retainedEnvelope !== undefined && entry.envelope !== retainedEnvelope) {
         fail('OutboundRetainedInputBindingCollision');
       }
@@ -251,6 +259,10 @@ export async function startHttpsOutboundSiteGateway({
       fail('OutboundSiteGatewayCapacityExceeded');
     }
     const siteBinding = exactBinding(dispatch);
+    if (receiveOriginalObservation !== undefined &&
+        !Array.from(fingerprints.values()).includes(siteBinding)) {
+      fail('OutboundSiteBindingUnavailable');
+    }
     const originalEnvelope = suppliedEnvelope ?? savedEnvelope;
     const inputBinding = operation === 'dispatch' && originalEnvelope === undefined
       ? control.prepareInputBinding(inputBindingBody)
@@ -260,6 +272,9 @@ export async function startHttpsOutboundSiteGateway({
       dispatch,
       identity,
       inputBindingBody,
+      receiveOriginalObservation,
+      oneOffer: operation === 'dispatch' && receiveOriginalObservation !== undefined,
+      offered: false,
       output: operation === 'output'
         ? control.admitPollOutput(outputEnvelope)
         : operation === 'plan'
@@ -328,7 +343,8 @@ export async function startHttpsOutboundSiteGateway({
       if (signal !== undefined) {
         waiter.abort = () => {
           entry.waiters.delete(waiter);
-          if ((entry.operation === 'dispatch' || entry.retained?.discardWithoutWaiters) &&
+          if ((entry.operation === 'dispatch' || entry.retained?.discardWithoutWaiters ||
+              entry.receiveOriginalObservation !== undefined) &&
               entry.waiters.size === 0 &&
               pending.get(entry.key) === entry) {
             pending.delete(entry.key);
@@ -360,7 +376,8 @@ export async function startHttpsOutboundSiteGateway({
   // sit behind its unresolved send (for example, after a lost acceptance).
   // Keep FIFO ordering for unrelated work and for release/output custody.
   const nextEntry = binding => [...pending.values()]
-    .filter(entry => entry.binding === binding && !queryPreemptsDispatch(entry))
+    .filter(entry => entry.binding === binding && !queryPreemptsDispatch(entry) &&
+      !(entry.oneOffer && entry.offered))
     .sort((left, right) => left.sequence - right.sequence)[0];
 
   const lendRetainedCurrent = async (request, response, binding) => {
@@ -470,6 +487,9 @@ export async function startHttpsOutboundSiteGateway({
           response.end();
           return;
         }
+        // A Work-owned dispatch already spent its durable initial offer.
+        // A failed socket write leaves observation and reconciliation to it.
+        if (entry.oneOffer) entry.offered = true;
         replyCanonical(response, entry.envelope);
         return;
       }
@@ -653,7 +673,15 @@ export async function startHttpsOutboundSiteGateway({
         {statusReply},
       );
       let observationReceipt;
-      if (receiveObservation !== undefined) {
+      let originalObservation;
+      if (matched.receiveOriginalObservation !== undefined) {
+        // The running Work borrows its actual authenticated reply here, while
+        // the response and its physical ACK are still owned by the transport.
+        observationAdmissionAttempted = true;
+        originalObservation = await matched.receiveOriginalObservation(
+          Object.freeze({response: admitted, body, binding}),
+        );
+      } else if (receiveObservation !== undefined) {
         // Commit admission and replay history before resolving a waiter or
         // sending ACK. A failed/unknown commit leaves the waiter pending.
         observationAdmissionAttempted = true;
@@ -696,7 +724,8 @@ export async function startHttpsOutboundSiteGateway({
         replyJson(response, 200, {accepted: true});
         return;
       }
-      settle(matched, 'resolve', Object.freeze({...projected, response: admitted}));
+      settle(matched, 'resolve', Object.freeze({...projected, response: admitted,
+        ...(matched.receiveOriginalObservation === undefined ? {} : {originalObservation})}));
       replyJson(response, 200, {accepted: true});
     } catch (error) {
       if (!response.headersSent) {
@@ -732,7 +761,7 @@ export async function startHttpsOutboundSiteGateway({
   return Object.freeze({
     origin: `https://${host}:${address.port}`,
     port: address.port,
-    dispatch({dispatch, inputBindingBody, dispatchEnvelope, signal} = {}) {
+    dispatch({dispatch, inputBindingBody, dispatchEnvelope, receiveOriginalObservation, signal} = {}) {
       if (signal?.aborted) return Promise.reject(signal.reason);
       if (dispatchEnvelope !== undefined) {
         if (typeof dispatchEnvelope !== 'string') fail('InvalidOutboundDispatch');
@@ -750,7 +779,8 @@ export async function startHttpsOutboundSiteGateway({
       if (dispatch === undefined || typeof inputBindingBody !== 'string') {
         fail('InvalidOutboundDispatch');
       }
-      return waitFor(dispatch, signal, 'dispatch', {inputBindingBody, dispatchEnvelope});
+      return waitFor(dispatch, signal, 'dispatch',
+        {inputBindingBody, dispatchEnvelope, receiveOriginalObservation});
     },
     output({
       dispatch,
@@ -812,9 +842,9 @@ export async function startHttpsOutboundSiteGateway({
         }),
       );
     },
-    query({dispatch, signal} = {}) {
+    query({dispatch, receiveOriginalObservation, signal} = {}) {
       if (dispatch === undefined) fail('InvalidOutboundDispatch');
-      return waitFor(dispatch, signal, 'query', undefined);
+      return waitFor(dispatch, signal, 'query', {receiveOriginalObservation});
     },
     retainedPlan({dispatch, intent, current, limits, signal} = {}) {
       if (retainedInput === undefined || dispatch === undefined ||
