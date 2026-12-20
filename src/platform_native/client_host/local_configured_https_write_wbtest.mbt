@@ -1,5 +1,67 @@
 ///|
 #cfg(target="js")
+test "configured HTTPS refuses an invalid initial Account before creating or opening a Journal" {
+  let (parent, root_opening, custody) = product_staging_test_roots()
+  let filesystem = @node_filesystem.node_local_filesystem()
+  let root = local_adoption_open_private_root(parent, custody, root_opening~).unwrap()
+  defer root.close().unwrap()
+  for (name, account) in [("missing-account", b""), ("invalid-account", b"{")] {
+    let path = parent + "/" + name
+    let principal = "operator"
+    let connection = "actql-remote-host"
+    let scope = @host.client_configured_host_scope_cid(
+      path, principal, None, None,
+    )
+    let resources = open_fixed_test_read_resources()
+    let (host, read, pair) = resources.originals().unwrap()
+    let database_opens = Ref(0)
+    let opening = prepare_native_local_retained_product_opening(
+      path,
+      4096,
+      host,
+      pair,
+      read,
+      epoch_test_crypto(),
+      0L,
+      journal_open=(path, fresh, limit) => {
+        database_opens.val += 1
+        @local_journal.open_configured_https_host_journal(path, fresh, limit)
+      },
+      root_primitives=filesystem,
+      shared=true,
+    )
+    let adoption = Ref(None)
+    defer close_original_local_host(
+      () => (Some(opening), adoption.val),
+      () => None,
+      Some(resources),
+      issue => issue,
+    ).unwrap()
+    assert_true(
+      opening.open_initial_configured_https_journal(
+        parent,
+        name,
+        principal,
+        connection,
+        scope,
+        account,
+        "1970-01-01T00:00:01.000Z",
+        604800000.0,
+        1000,
+        67108864L,
+        67108864L,
+        filesystem.read_effective_account,
+        selected => adoption.val = Some(selected),
+      ) is Err(AdoptionOriginal(Configuration(_))),
+    )
+    assert_true(adoption.val is None)
+    assert_eq(database_opens.val, 0)
+    assert_eq(root.inspect_directory(name).unwrap(), None)
+  }
+}
+
+///|
+#cfg(target="js")
 test "configured HTTPS records a named write only in its authorized original Read" {
   let (parent, _, _) = product_staging_test_roots()
   let path = parent + "/configured"

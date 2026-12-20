@@ -93,6 +93,7 @@ for (const [setting, authorization] of authorizationSettings) {
       {name: 'TypeError', message: 'InvalidRemoteHostAuthorization'});
       journal.assertNoJournal(missing);
       assert.equal(journal.transactionCount(missing), 0);
+      assert.deepEqual(journal.databaseFiles(missing), {combined: 0, legacy: []});
     }
     const host = await openInstalledRemoteHttpHost({directory, authenticate,
       authorization: {...authority, observe: event => {
@@ -103,11 +104,17 @@ for (const [setting, authorization] of authorizationSettings) {
     try {
       await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
       if (setting !== 'allow') activeAccount = undefined;
+      const beforeConnectionTransactions = journal.transactionCount(directory);
       const beforeConnection = journal.writeCount(directory);
       client = await connect({mode: 'remote', durability: 'durable', token: 'account-boundary',
         endpoint: 'https://127.0.0.1:' + (server.address() as AddressInfo).port});
       if (setting !== 'allow') {
+        // Discovery observes the mounted installation once. The refused
+        // submission itself creates no transaction and cannot issue an epoch.
+        const afterDiscovery = journal.transactionCount(directory);
+        assert.equal(afterDiscovery - beforeConnectionTransactions, 1);
         await rejectMissingAccount(client);
+        assert.equal(journal.transactionCount(directory), afterDiscovery);
         assert.equal(journal.writeCount(directory), beforeConnection);
         const plan = await client.plan('SELECT 17 AS id', {format: 'sql'});
         assert(plan.version === 'actql-plan-view/0.1');
