@@ -703,6 +703,7 @@ test "Native preparation refusal settles only the exact original preparing revis
         authority: AdoptedPolicy(policy, {
           name: None,
           restart: None,
+          preparing_attempt: ("local", "preparation-refusal-attempt"),
           initial_problem: Some({
             namespace_id: "local",
             attempt_id: "preparation-refusal-attempt",

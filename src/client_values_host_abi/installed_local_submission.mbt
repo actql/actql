@@ -851,6 +851,7 @@ async fn InstalledLocalSubmission::run_computation(
       {
         authority: AdoptedPolicy(policy, {
           name: submitted.name.map(pair => pair.0),
+          preparing_attempt: (installation.namespace_id, submitted.attempt),
           restart: submitted.restart.map(restart => {
             (restart.previous, restart.acknowledgement)
           }),

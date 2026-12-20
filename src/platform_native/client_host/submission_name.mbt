@@ -149,6 +149,7 @@ fn NativeClientRunJournal::resolve_submitted_name(
   now : Double,
   current : () -> Bool,
   operations : NativeClientJournalOperationAccess,
+  preparing_attempt~ : (String, String)? = None,
 ) -> Result[NativeClientNamedSubmissionLookup, NativeClientRunJournalIssue] {
   // The independent epoch watermark and subsequent name Write are fenced
   // separately. Neither an uncertain COMMIT nor a denied Read is absence.
@@ -163,6 +164,7 @@ fn NativeClientRunJournal::resolve_submitted_name(
       }
       let selected = self.resolve_submitted_name_locked(
         authority, key, index, intent, candidate, scope, true, operations,
+        preparing_attempt~,
       )
       if !current() {
         return Err(AuthorizationDenied)
@@ -186,6 +188,7 @@ fn NativeClientRunJournal::resolve_submitted_name_locked(
   authority_scope_cid : String,
   current_authorization : Bool,
   operations : NativeClientJournalOperationAccess,
+  preparing_attempt~ : (String, String)? = None,
 ) -> Result[NativeClientNamedSubmissionLookup, NativeClientRunJournalIssue] {
   let reads = Some(operations.reads)
   let (count, revision) = match self.submitted_name_custody(authority, reads~) {
@@ -343,6 +346,7 @@ fn NativeClientRunJournal::resolve_submitted_name_locked(
       authority_scope_cid,
       current_authorization,
       operations~,
+      preparing_attempt~,
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)

@@ -760,6 +760,7 @@ pub fn NativeLocalJournalCapture::record_submitted_intent_in_original_read(
   https_write~ : NativeLocalConfiguredHttpsWrite? = None,
   restart~ : (NativeClientSubmissionReference, String)? = None,
   initial_problem~ : @host.ClientNodeSubmissionInitialProblem? = None,
+  preparing_attempt~ : (String, String)? = None,
 ) -> Result[NativeClientSubmittedIntentRecord, NativeLocalAdoptionIssue] {
   self.with_current_adoption_material_in_original_read((
     host,
@@ -789,6 +790,7 @@ pub fn NativeLocalJournalCapture::record_submitted_intent_in_original_read(
       operations~,
       restart=restart.map(pair => (pair.0, principal, pair.1)),
       initial_problem~,
+      preparing_attempt~,
     )
     .map_err(issue => Journal(issue))
   })

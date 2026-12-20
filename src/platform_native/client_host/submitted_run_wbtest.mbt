@@ -197,26 +197,32 @@ test "Native first Run Write honors the original Request cancellation after reop
     reference, "cancelled-run",
   )
   let namespace_id = @publication.run_definition_namespace(definition).unwrap()
-  let operations = standalone_journal_access(database)
-  journal
-  .record_submitted_intent(authority, reference, intent, scope, true, 1001.0)
-  .unwrap()
-  |> ignore
-  let attempt = @host.prepare_client_submission_preparing_attempt(
-    namespace_id,
-    reference.original,
-    @host.client_submitted_intent_cid(intent),
-    "original-submit",
-    (_, _, _) => Ok(()),
-  ).unwrap()
-  apply_client_journal_mutation(database, attempt, operations).unwrap()
-  |> ignore
+  let operations = {
+    ..standalone_journal_access(database),
+    construction: OriginalConstruction((_, _, _) => Ok(())),
+  }
+  for attempt in ["original-submit", "replayed-submit"] {
+    journal
+    .record_submitted_intent_with_operations(
+      authority, reference, intent, scope, true, 1001.0,
+      operations~,
+      preparing_attempt=Some((namespace_id, attempt)),
+    )
+    .unwrap()
+    |> ignore
+  }
   let read = (namespace_name, key, max_body_bytes) => {
     journal.read_bounded_journal_point(
       { key: { namespace_name, key, }, max_body_bytes, },
       Some(operations.reads),
     )
   }
+  assert_eq(
+    @host.read_client_submission_preparing_attempt(
+      namespace_id, reference.original, intent, read, CustodyLost,
+    ).unwrap(),
+    Some("original-submit"),
+  )
   let target = @host.read_client_request_cancellation_target(
     namespace_id,
     scope,

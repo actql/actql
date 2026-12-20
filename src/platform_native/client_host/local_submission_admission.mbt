@@ -32,6 +32,7 @@ pub(all) struct NativeLocalSubmissionOptions {
   name : String?
   restart : (NativeClientSubmissionReference, String)?
   initial_problem : @host.ClientNodeSubmissionInitialProblem?
+  preparing_attempt : (String, String)
 }
 
 ///|
@@ -117,6 +118,7 @@ pub fn[Failure] NativeLocalJournalCapture::begin_prepared_local_submission(
               preparation,
               intent,
               clock(),
+              options.preparing_attempt.1,
             ) {
             Ok(NamedSubmission(true, original)) => Ok(original)
             Ok(existing) => return Ok(ExistingName(existing))
@@ -134,6 +136,7 @@ pub fn[Failure] NativeLocalJournalCapture::begin_prepared_local_submission(
             https_write=policy.https_write,
             restart=options.restart,
             initial_problem=options.initial_problem,
+            preparing_attempt=Some(options.preparing_attempt),
           )
       }
       (principal, connection, recorded)
@@ -189,6 +192,7 @@ fn NativeLocalJournalCapture::record_checked_named_local_submission(
   preparation : NativeClientSubmittedPreparation,
   intent : @host.ClientSubmittedIntent,
   now : Double,
+  attempt_id : String,
 ) -> Result[NativeClientNamedSubmissionLookup, NativeLocalSubmissionRecordIssue] {
   let checked = check_native_client_submission_journal_capacity(
     native_client_submitted_preparation(preparation),
@@ -206,6 +210,7 @@ fn NativeLocalJournalCapture::record_checked_named_local_submission(
       Some(reference),
       scope,
       now,
+      attempt_id=Some(attempt_id),
     )
     .map_err(issue => NativeLocalSubmissionRecordIssue::Journal(issue))
   })
@@ -227,6 +232,7 @@ fn NativeLocalJournalCapture::record_checked_local_submission(
   https_write~ : NativeLocalConfiguredHttpsWrite? = None,
   restart~ : (NativeClientSubmissionReference, String)? = None,
   initial_problem~ : @host.ClientNodeSubmissionInitialProblem? = None,
+  preparing_attempt~ : (String, String)? = None,
 ) -> Result[NativeClientSubmittedIntentRecord, NativeLocalSubmissionRecordIssue] {
   let current = () => selection_current.map(check => check()).unwrap_or(true)
   match
@@ -253,6 +259,7 @@ fn NativeLocalJournalCapture::record_checked_local_submission(
       https_write~,
       restart~,
       initial_problem~,
+      preparing_attempt~,
     ) {
     Ok(value) => value
     Err(issue) => return Err(Journal(issue))

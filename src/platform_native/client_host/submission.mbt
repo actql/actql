@@ -563,6 +563,7 @@ fn NativeClientRunJournal::record_submitted_intent_with_operations(
   operations~ : NativeClientJournalOperationAccess,
   restart~ : (NativeClientSubmissionReference, String, String)? = None,
   initial_problem~ : @host.ClientNodeSubmissionInitialProblem? = None,
+  preparing_attempt~ : (String, String)? = None,
 ) -> Result[NativeClientSubmittedIntentRecord, NativeClientRunJournalIssue] {
   if !current_authorization {
     return Err(AuthorizationDenied)
@@ -592,6 +593,7 @@ fn NativeClientRunJournal::record_submitted_intent_with_operations(
         operations~,
         restart~,
         initial_problem~,
+        preparing_attempt~,
       )
     },
     reads=Some(operations.reads),
@@ -611,6 +613,7 @@ fn NativeClientRunJournal::record_submitted_intent_locked(
   operations~ : NativeClientJournalOperationAccess,
   restart~ : (NativeClientSubmissionReference, String, String)? = None,
   initial_problem~ : @host.ClientNodeSubmissionInitialProblem? = None,
+  preparing_attempt~ : (String, String)? = None,
 ) -> Result[NativeClientSubmittedIntentRecord, NativeClientRunJournalIssue] {
   let reads = Some(operations.reads)
   let validity = match
@@ -785,16 +788,20 @@ fn NativeClientRunJournal::record_submitted_intent_locked(
     Some(value) => value
     None => return Err(CustodyLost)
   }
-  if initial_problem is Some(refusal) {
+  let ingress = match initial_problem {
+    Some(refusal) => Some((refusal.namespace_id, refusal.attempt_id))
+    None => preparing_attempt
+  }
+  if ingress is Some((namespace_id, attempt_id)) {
     guard submitted_encode_construction(self.database, operations) is Some(fund) else {
       return Err(CapacityExceeded)
     }
     let attempt = match
       @host.prepare_client_submission_preparing_attempt(
-        refusal.namespace_id,
+        namespace_id,
         original_reference,
         @host.client_submitted_intent_cid(intent),
-        refusal.attempt_id,
+        attempt_id,
         fund,
       ) {
       Ok(value) => value

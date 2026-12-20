@@ -81,6 +81,7 @@ pub fn NativeLocalJournalCapture::resolve_local_submission_name_in_original_read
   candidate : NativeClientSubmissionReference?,
   scope : String,
   now : Double,
+  attempt_id~ : String? = None,
 ) -> Result[NativeClientNamedSubmissionLookup, NativeLocalAdoptionIssue] {
   self.with_original_journal_queries((host, queries) => {
     let material = match
@@ -159,6 +160,7 @@ pub fn NativeLocalJournalCapture::resolve_local_submission_name_in_original_read
       now,
       current,
       operations,
+      preparing_attempt=attempt_id.map(id => (installation.namespace_id, id)),
     )
     .map_err(issue => NativeLocalAdoptionIssue::Journal(issue))
     .bind(value => {
