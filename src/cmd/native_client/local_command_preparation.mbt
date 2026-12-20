@@ -44,7 +44,9 @@ priv enum LocalCommandPreparationIssue {
   CommandSavedEffectOutput(@local_publication.NativePublicationOutputIssue)
   CommandSavedEffectCompletion(@local_host.NativeFileEffectEvidenceIssue)
   CommandBusinessSource(@row_file.NativeRelationFileIssue)
-  CommandBusinessSourceIdentity(LocalNativeMockSourceIdentityIssue)
+  CommandBusinessSourceIdentity(
+    @local_host.NativeLocalEffectSourceIdentityIssue,
+  )
   CommandBusinessModel(@local_host.NativeClientMockModelIssue)
   CommandBusinessModelHttp(@local_host.NativeClientModelHttpIssue)
   CommandBusinessModelGraph(@local_values.ClientRequestProgramPlanIssue)

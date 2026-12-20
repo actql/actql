@@ -30,10 +30,10 @@ fn LocalCommandBusinessPreparation::accept_mock_file_effect(
 }
 
 ///|
-fn LocalCommandBusinessPreparation::stop_mock_file_effect_acceptance(
+fn[T] LocalCommandBusinessPreparation::stop_mock_file_effect_acceptance(
   self : Self,
   issue : Error,
-) -> Unit raise ClientStop {
+) -> T raise ClientStop {
   match issue {
     ClientStop(message) => stop(message)
     @local_host.NativeLocalFileEffectAcceptanceIssue::Journal(cause) => {
@@ -59,10 +59,10 @@ fn LocalCommandBusinessPreparation::stop_mock_file_effect_acceptance(
 }
 
 ///|
-fn LocalCommandBusinessPreparation::capture_mock_model_inputs(
+fn LocalCommandBusinessPreparation::prepare_mock_effect_model(
   self : Self,
   installation : LocalRunInstallation,
-) -> Unit raise ClientStop {
+) -> (@local_host.NativeClientMockModelWork, Int32) raise ClientStop {
   guard self.original.business is Some(business) &&
     business.effect_model is Some(state) &&
     business.request_run is Some(run) &&
@@ -73,21 +73,17 @@ fn LocalCommandBusinessPreparation::capture_mock_model_inputs(
     self.original.project is Some({ mock_declarations: Some(mock), .. }) else {
     stop("LocalOriginalEffectPlanUnavailable")
   }
-  ignore(
-    state.capture_model_inputs_in_original_read(
-      self.capture,
-      operation,
-      store,
-      run,
-      (self.principal, self.connection),
-      installation,
-      mock.file_sources,
-      self.host.adoption_cid(),
-      business.model_work,
-      self.file_effect_ports(
-        state, run, installation, business, arena, execution,
-      ),
-    ),
+  state.prepare_model_in_original_read(
+    self.capture,
+    operation,
+    store,
+    run,
+    (self.principal, self.connection),
+    installation,
+    mock.file_sources,
+    self.host.adoption_cid(),
+    business.model_work,
+    self.file_effect_ports(state, run, installation, business, arena, execution),
   ) catch {
     issue => self.stop_mock_file_effect(issue)
   }

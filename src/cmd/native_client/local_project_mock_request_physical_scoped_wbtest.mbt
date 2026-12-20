@@ -2458,7 +2458,7 @@ fn native_shared_file_effect_observes_and_previews(
     .native_file_route_value("adopt same Model-free Plan")
   assert_true(returned)
   assert_true(state.scope is None)
-  state.source_started_at = Some("2026-10-10T00:00:01.000Z")
+  let source_started_at = "2026-10-10T00:00:01.000Z"
   let source_rows = if deny_second_member {
     [3, 3]
   } else if deleting {
@@ -2486,7 +2486,7 @@ fn native_shared_file_effect_observes_and_previews(
     ).unwrap()
     assert_eq(@query.captured_source_row_count(source), Some(rows))
   }
-  state.source_completed_at = Some("2026-10-10T00:00:02.000Z")
+  let source_completed_at = "2026-10-10T00:00:02.000Z"
   let bound = @run_host.bind_client_effect_compiled_run(
     prepared,
     original.allowed,
@@ -2500,8 +2500,8 @@ fn native_shared_file_effect_observes_and_previews(
       run,
       bound,
       state.effect_capture.unwrap(),
-      state.source_started_at.unwrap(),
-      state.source_completed_at.unwrap(),
+      source_started_at,
+      source_completed_at,
     ) {
     Ok(_) => ()
     Err(Coverage) => fail("incomplete original Source coverage or extent")
@@ -2536,8 +2536,8 @@ fn native_shared_file_effect_observes_and_previews(
         run,
         bound,
         state.effect_capture.unwrap(),
-        state.source_started_at.unwrap(),
-        state.source_completed_at.unwrap(),
+        source_started_at,
+        source_completed_at,
       )
       is Err(Coverage),
     )
@@ -3366,8 +3366,8 @@ test "Native Source-only mapped UPDATE retains its parameterized Query capture a
     state.acquisition.captured_inputs[0],
   ).unwrap()
   assert_eq(@query.captured_source_row_count(source), Some(1))
-  state.source_started_at = Some("2026-10-10T00:00:01.000Z")
-  state.source_completed_at = Some("2026-10-10T00:00:02.000Z")
+  let source_started_at = "2026-10-10T00:00:01.000Z"
+  let source_completed_at = "2026-10-10T00:00:02.000Z"
   let bound = @run_host.bind_client_effect_compiled_run(
     prepared,
     original.allowed,
@@ -3381,8 +3381,8 @@ test "Native Source-only mapped UPDATE retains its parameterized Query capture a
     run,
     bound,
     state.effect_capture.unwrap(),
-    state.source_started_at.unwrap(),
-    state.source_completed_at.unwrap(),
+    source_started_at,
+    source_completed_at,
   )
   .native_file_route_value("issue original Query Source evidence")
   |> ignore

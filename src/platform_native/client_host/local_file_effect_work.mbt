@@ -7,8 +7,6 @@ pub(all) struct NativeLocalFileEffectWork {
   _retained_import_recipes : Array[Array[@execution.ExecutionCapacity]]
   mut source_start : NativeClientWorkFirstStart?
   mut scope : @host.ClientModelReadScope?
-  mut source_started_at : String?
-  mut source_completed_at : String?
   mut prefix : @local.ClientOriginalComposedKeyedPrefix?
   mut lookup : @host.ClientKeyedLookupInput?
   mut model_read : NativeLocalEffectModelRead?
@@ -54,8 +52,6 @@ pub fn NativeLocalFileEffectWork::new(
     _retained_import_recipes: capture_recipes,
     source_start: None,
     scope: None,
-    source_started_at: None,
-    source_completed_at: None,
     prefix: None,
     lookup: None,
     model_read: None,

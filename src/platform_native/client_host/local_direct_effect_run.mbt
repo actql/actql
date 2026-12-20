@@ -273,7 +273,6 @@ fn[ScopeIssue] NativeLocalFileEffectWork::capture_file_sources_in_original_read(
   progress : () -> Unit raise Error,
 ) -> (String, String) raise Error {
   let started = (ports.clock)()
-  self.source_started_at = Some(started)
   self.acquisition.capture_all(
     self.first,
     run,
@@ -286,7 +285,6 @@ fn[ScopeIssue] NativeLocalFileEffectWork::capture_file_sources_in_original_read(
     root_primitives?=ports.root_primitives,
   )
   let completed = (ports.clock)()
-  self.source_completed_at = Some(completed)
   (started, completed)
 }
 
@@ -297,11 +295,14 @@ pub(all) suberror NativeLocalFileEffectModelIssue {
   Work(NativeClientMockModelIssue)
   Start(NativeClientMockModelIssue)
   Authority(NativeClientMockModelIssue)
+  Input(String)
+  SourceIdentity(NativeLocalEffectSourceIdentityIssue)
+  Step(String, NativeClientMockModelIssue)
 }
 
 ///|
 /// Capture the accepted Model's original File inputs and checked keyed Content.
-pub fn[ScopeIssue] NativeLocalFileEffectWork::capture_model_inputs_in_original_read(
+pub fn[ScopeIssue] NativeLocalFileEffectWork::prepare_model_in_original_read(
   self : Self,
   journal : NativeLocalJournalCapture,
   operation : NativeLocalStoreOperation,
@@ -313,15 +314,14 @@ pub fn[ScopeIssue] NativeLocalFileEffectWork::capture_model_inputs_in_original_r
   adoption_cid : String,
   models : Array[NativeClientMockModelWork],
   ports : NativeLocalFileEffectPorts[ScopeIssue],
-) -> NativeClientMockModelWork raise Error {
+) -> (NativeClientMockModelWork, Int32) raise Error {
   let (principal, connection) = subjects
   let first = self.first
   guard first._retained_models is [selected] &&
-    self.source_started_at is None &&
     self.acquisition.sources.is_empty() else {
     raise NativeLocalFileEffectModelIssue::PlanUnavailable
   }
-  if selected.provider is HttpModel(installed) {
+  if models.is_empty() && selected.provider is HttpModel(installed) {
     guard first.model_compiled is Some(compiled) else {
       raise NativeLocalFileEffectModelIssue::WorkUnavailable
     }
@@ -351,7 +351,7 @@ pub fn[ScopeIssue] NativeLocalFileEffectWork::capture_model_inputs_in_original_r
   if work.claim_start_in_original_read(connection) is Err(issue) {
     raise NativeLocalFileEffectModelIssue::Start(issue)
   }
-  let (_, completed) = self.capture_file_sources_in_original_read(
+  let (started, completed) = self.capture_file_sources_in_original_read(
     journal,
     run,
     ports,
@@ -378,7 +378,10 @@ pub fn[ScopeIssue] NativeLocalFileEffectWork::capture_model_inputs_in_original_r
     journal, run, scope, work, store, installation, selected_files, connection, adoption_cid,
     completed, ports,
   )
-  work
+  let model_max_work = self.open_captured_model_in_original_read(
+    journal, run, scope, work, started, completed, ports,
+  )
+  (work, model_max_work)
 }
 
 ///|
@@ -400,7 +403,6 @@ pub fn[ScopeIssue] NativeLocalFileEffectWork::run_direct_in_original_read(
   let https_write = policy.configured_https_write().map(pair => pair.1)
   guard self.first._retained_models.is_empty() &&
     self.source_start is None &&
-    self.source_started_at is None &&
     self.acquisition.sources.is_empty() else {
     raise NativeLocalDirectFileEffectIssue::Unavailable
   }

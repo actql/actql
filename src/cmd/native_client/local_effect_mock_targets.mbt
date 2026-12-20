@@ -56,10 +56,10 @@ fn local_effect_target_cause(
 }
 
 ///|
-fn with_local_effect_target(
-  work : () -> Unit raise,
+fn[T] with_local_effect_target(
+  work : () -> T raise,
   report : (LocalCommandPreparationIssue) -> Unit,
-) -> Unit raise ClientStop {
+) -> T raise ClientStop {
   work() catch {
     ClientStop(message) => stop(message)
     @local_host.NativeLocalFileEffectTargetIssue::Unavailable =>

@@ -1,0 +1,194 @@
+///|
+fn[T] refuse_model_effect_input(
+  code : String,
+) -> T raise NativeLocalFileEffectModelIssue {
+  raise NativeLocalFileEffectModelIssue::Input(code)
+}
+
+///|
+fn[T] require_model_effect_step(
+  result : Result[T, NativeClientMockModelIssue],
+) -> T raise NativeLocalFileEffectModelIssue {
+  match result {
+    Ok(value) => value
+    Err(issue) =>
+      raise NativeLocalFileEffectModelIssue::Step(
+        "LocalOriginalModelExecutionUnavailable", issue,
+      )
+  }
+}
+
+///|
+fn[ScopeIssue] NativeLocalFileEffectWork::open_captured_model_in_original_read(
+  self : Self,
+  journal : NativeLocalJournalCapture,
+  run : @local.ClientInstalledManagedRun,
+  scope : @host.ClientModelReadScope,
+  work : NativeClientMockModelWork,
+  started_at : String,
+  source_completed_at : String,
+  ports : NativeLocalFileEffectPorts[ScopeIssue],
+) -> Int32 raise Error {
+  let first = self.first
+  let selected = first._retained_models[0]
+  let limits = selected._retained_limits
+  let compiled = first.model_compiled.unwrap_or_else(() => {
+    refuse_model_effect_input("LocalOriginalModelInvocationUnavailable")
+  })
+  let completed_at = (ports.clock)()
+  if completed_at < source_completed_at {
+    refuse_model_effect_input("LocalOriginalModelCaptureClockUnavailable")
+  }
+  let (sequence, sources, consumer, held, installed_plan) = ports.with_request(
+    journal,
+    () => {
+      let controls = model_effect_read_controls(
+        self.acquisition.captured_inputs.length(),
+      ).unwrap_or_else(() => {
+        refuse_model_effect_input("LocalOriginalModelSourceIdentityUnavailable")
+      })
+      let base_retained = @execution.checked_preparation_add_product(
+        limits.mapping.logical.max_live_value_bytes,
+        controls,
+        1L,
+      ).unwrap_or_else(() => {
+        refuse_model_effect_input("LocalOriginalModelSourceIdentityUnavailable")
+      })
+      let base_execution = @execution.checked_preparation_add_product(
+        limits.identity.wire.max_bytes.to_int64(),
+        controls,
+        1L,
+      ).unwrap_or_else(() => {
+        refuse_model_effect_input("LocalOriginalModelSourceIdentityUnavailable")
+      })
+      let read = @host.prepare_client_model_read(
+          scope, base_retained, base_execution,
+        )
+        .map_err(issue => NativeLocalEffectSourceIdentityIssue::Read(issue))
+        .require_model_effect_source_identity()
+      let held : NativeLocalEffectModelRead = {
+        read,
+        consumer: None,
+        scan: None,
+        identities: [],
+        logicals: [],
+        observations: [],
+        roots: [],
+        root_work: 0L,
+        retained: base_retained,
+        execution: base_execution,
+      }
+      self.model_read = Some(held)
+      let consumer = @host.claim_client_model_read_preparation(
+          read,
+          compiled,
+          first.definition,
+          self.model_graph(),
+          base_retained,
+          base_execution,
+        )
+        .map_err(issue => NativeLocalEffectSourceIdentityIssue::Read(issue))
+        .require_model_effect_source_identity()
+      held.consumer = Some(consumer)
+      let captured_sources = []
+      let authority = @host.client_request_authority_scope_cid(first.request)
+      for index, input in self.acquisition.captured_inputs {
+        let source = @rows.row_captured_input_source(input).unwrap_or_else(() => {
+          refuse_model_effect_input("LocalOriginalModelSourceUnavailable")
+        })
+        match self.lookup {
+          Some(lookup) => {
+            // The keyed path retains its existing identities and backing; do
+            // not rescan, reissue or charge those originals to Model startup.
+            let original = @host.client_keyed_native_source_evidence(
+              lookup, index,
+            ).unwrap_or_else(() => {
+              refuse_model_effect_input(
+                "LocalOriginalModelSourceEvidenceUnavailable",
+              )
+            })
+            held.identities.push(original.identity)
+            held.logicals.push(original.logical)
+            held.observations.push(original.observation)
+          }
+          None =>
+            self.prepare_model_effect_whole_source(held, index, completed_at)
+        }
+        captured_sources.push(source)
+      }
+      let keyed = self.lookup.map(lookup => {
+        @host.issue_client_keyed_lookup_observation(
+          lookup, authority, completed_at,
+        ).unwrap_or_else(() => {
+          refuse_model_effect_input(
+            "LocalOriginalModelKeyedObservationUnavailable",
+          )
+        })
+      })
+      let input_originals = []
+      for input in self.acquisition.input_originals {
+        guard input is WholeEffectInput(original, _) else {
+          refuse_model_effect_input("LocalOriginalModelSourcesUnavailable")
+        }
+        input_originals.push(original)
+      }
+      let sources = @host.admit_client_infer_composed_whole_sources(
+        self.model_graph().occurrence,
+        captured_sources,
+        held.identities,
+        input_originals,
+        held.logicals,
+        held.observations,
+        authority,
+        started_at,
+        completed_at,
+        keyed~,
+      ).unwrap_or_else(() => {
+        refuse_model_effect_input("LocalOriginalModelSourcesUnavailable")
+      })
+      let plan = @local.installed_effect_managed_operation_plan(
+        run,
+        self._retained_prepared,
+        first.request,
+      ).unwrap_or_else(() => {
+        refuse_model_effect_input("LocalOriginalModelSequenceUnavailable")
+      })
+      let sequence = @local.prepared_installed_effect_model_sequence(
+        plan,
+        self.model_graph(),
+      ).unwrap_or_else(() => {
+        refuse_model_effect_input("LocalOriginalModelSequenceUnavailable")
+      })
+      // Enter this SAME late Read once. Both source metadata and the actual
+      // producer-read vector stay on its grown original extent through input.
+      (sequence, sources, consumer, held, plan)
+    },
+  )
+  let provider_inputs = if self.lookup is None {
+    self.prepare_model_effect_source_results(
+      journal, held, installed_plan, work, ports,
+    )
+  } else {
+    []
+  }
+  require_model_effect_step(work.observe_step_in_original_read())
+  ports.with_request(journal, () => {
+    require_model_effect_step(
+      work.open(
+        sequence,
+        consumer,
+        held.retained,
+        held.execution,
+        // Preserve the original separate Model startup allowance. Source
+        // preimages stay on lookup and are not charged again to Model startup.
+        limits.mapping.logical.max_live_value_bytes,
+        limits.identity.wire.max_bytes.to_int64(),
+        sources=Some(sources),
+        input_body_read=Some(held.read),
+        inputs=provider_inputs,
+        prior_input_work=held.root_work,
+      ),
+    )
+  })
+  limits.model.max_work
+}

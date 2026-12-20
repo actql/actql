@@ -284,8 +284,8 @@ fn local_effect_prepare_start_with_clocks(
       selected.run_direct_mock_file_effect(run, binding, submission)
     } else {
       selected.accept_mock_file_effect(run, binding, submission)
-      selected.capture_mock_model_inputs(run)
-      selected.execute_mock_effect_model(run)
+      let (model, max_work) = selected.prepare_mock_effect_model(run)
+      selected.execute_mock_effect_model(run, model, max_work)
       selected.prepare_mock_effect_observation()
       selected.retain_mock_effect_host(original.bound)
       selected.prepare_mock_effect_local_observation()
