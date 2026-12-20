@@ -431,35 +431,38 @@ fn exercise_packaged_graph_scope(fail_reload : Bool) -> Unit raise {
     () => true,
     cleanup_ready=Some(() => body.val is None),
     carrier_storage=Some(_ => {
-      released: () => body.val is None,
-      round_trip: (snapshot, current) => {
-        try
-          round_trip_packaged_snapshot_in_memory(
-            snapshot,
-            body,
-            current,
-            fail_reload~,
-          )
-        catch {
-          _ => Err(@local.UnsupportedGraph)
-        } noraise {
-          _ => {
-            snapshots += 1
-            Ok(())
+      Some({
+        required_relation: false,
+        released: () => body.val is None,
+        round_trip: (snapshot, current) => {
+          try
+            round_trip_packaged_snapshot_in_memory(
+              snapshot,
+              body,
+              current,
+              fail_reload~,
+            )
+          catch {
+            _ => Err(@local.UnsupportedGraph)
+          } noraise {
+            _ => {
+              snapshots += 1
+              Ok(())
+            }
           }
-        }
-      },
-      round_trip_relation: (snapshot, current) => {
-        try
-          round_trip_packaged_relation_snapshot_in_memory(
-            snapshot, body, current,
-          )
-        catch {
-          _ => Err(@local.UnsupportedGraph)
-        } noraise {
-          _ => Ok(())
-        }
-      },
+        },
+        round_trip_relation: (snapshot, current) => {
+          try
+            round_trip_packaged_relation_snapshot_in_memory(
+              snapshot, body, current,
+            )
+          catch {
+            _ => Err(@local.UnsupportedGraph)
+          } noraise {
+            _ => Ok(())
+          }
+        },
+      })
     }),
   ).unwrap()
   match @local.drive_local_task_execution_scope(scope) {

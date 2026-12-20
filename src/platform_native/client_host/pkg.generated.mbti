@@ -1762,7 +1762,7 @@ pub enum NativeLocalCaptureAdmissionIssue {
 type NativeLocalCarrierSnapshots
 pub fn NativeLocalCarrierSnapshots::new(@publication_store.Store, @actql/actql/run_publication.PublicationContract) -> Self
 pub fn NativeLocalCarrierSnapshots::retry_cleanup(Self) -> Bool
-pub fn NativeLocalCarrierSnapshots::task(Self, Int32) -> @client_local_host.LocalCarrierSnapshotStorage
+pub fn NativeLocalCarrierSnapshots::task(Self, Int32, required_relation? : Bool) -> @client_local_host.LocalCarrierSnapshotStorage
 
 pub(all) struct NativeLocalCheckDocuments {
   document : String

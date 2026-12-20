@@ -19,8 +19,10 @@ pub fn NativeLocalCarrierSnapshots::new(
 pub fn NativeLocalCarrierSnapshots::task(
   self : Self,
   checked_task : Int32,
+  required_relation~ : Bool = false,
 ) -> @local.LocalCarrierSnapshotStorage {
   {
+    required_relation,
     released: () => {
       self.pending
       .get(checked_task)

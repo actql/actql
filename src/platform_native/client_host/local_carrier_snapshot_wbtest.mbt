@@ -144,12 +144,12 @@ test "Node common Graph DAG transfers a carrier through its original SQLite Stor
     cleanup_ready=Some(() => snapshots.retry_cleanup()),
     carrier_storage=Some(task => {
       let physical = snapshots.task(task)
-      {
+      Some({
         ..physical,
         round_trip: (material, current) => {
           (physical.round_trip)(material, current).map(_ => completed.val = true)
         },
-      }
+      })
     }),
   ).unwrap()
   let result = @local.drive_local_task_execution_scope(tasks).unwrap()

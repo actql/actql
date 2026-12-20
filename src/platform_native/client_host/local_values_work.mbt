@@ -299,7 +299,9 @@ fn prepare_native_client_local_values_work(
       !compilation.infers.is_empty()
     _ => false
   }
-  let snapshots = if @host.prepared_client_has_graph_task_output(prepared) &&
+  let graph_snapshots = @host.prepared_client_has_graph_task_output(prepared)
+  let relation_snapshots = @local.input_stage_relation_snapshot_tasks(prepared)
+  let snapshots = if (graph_snapshots || relation_snapshots.contains(true)) &&
     managed is Some(_) &&
     original_access is Some(_) {
     match decision_store {
@@ -492,7 +494,14 @@ fn prepare_native_client_local_values_work(
       values_original_current(original_access, start, current) is Ok(_)
     },
     scheduled_model~,
-    carrier_storage=snapshots.map(storage => index => storage.task(index)),
+    carrier_storage=snapshots.map(storage => index => {
+      let required_relation = relation_snapshots[index]
+      if graph_snapshots || required_relation {
+        Some(storage.task(index, required_relation~))
+      } else {
+        None
+      }
+    }),
     cleanup_ready=if snapshots is Some(storage) &&
       original_access is Some(access) {
       Some(() => access.cleanup_entered() && storage.retry_cleanup())

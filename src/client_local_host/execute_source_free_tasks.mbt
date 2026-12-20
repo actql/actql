@@ -108,6 +108,7 @@ pub fn execute_source_free_local_tasks_guarded(
 /// and a round trip through its Store for an intermediate carrier. The
 /// caller retains any unreturned lease for retry through the existing cleanup.
 pub(all) struct LocalCarrierSnapshotStorage {
+  required_relation : Bool
   released : () -> Bool
   round_trip : (@local_driver.LocalManagedSnapshot, () -> Bool) -> Result[
     Unit,
@@ -117,6 +118,39 @@ pub(all) struct LocalCarrierSnapshotStorage {
     Unit,
     LocalValuesExecutionIssue,
   ]
+}
+
+///|
+/// A Result taken directly from a Stage input borrows a completed Relation
+/// from its checked producer. Retain that producer through the same bounded
+/// Store handoff used by other intermediate carriers.
+pub fn input_stage_relation_snapshot_tasks(
+  prepared : @publication_host.PreparedClientProgram,
+) -> Array[Bool] {
+  let graph = @publication_host.prepared_client_graph(prepared)
+  let selected = Array::make(@strategy.graph_task_count(graph), false)
+  for index in 0..<@strategy.graph_data_count(graph) {
+    let edge = @strategy.graph_data_at(graph, index).unwrap()
+    let producer = @strategy.data_edge_producer(edge)
+    let consumer = @strategy.data_edge_consumer(edge)
+    if @strategy.graph_task_target(graph, consumer)
+      is Some(@pipeline.Input(input)) &&
+      @strategy.data_edge_operation_input(edge) is None &&
+      @strategy.data_edge_input(edge) == input &&
+      @strategy.graph_task_owner(graph, consumer) is Some(owner) &&
+      @pipeline.step_count(@lower.pipeline(@lower.bound_preparation(owner))) ==
+      0 &&
+      @strategy.graph_task_owner(graph, producer) is Some(owner) &&
+      @lower.preparation_carrier_at(
+        @lower.bound_preparation(owner),
+        @strategy.data_edge_target(edge),
+      )
+      is Some(carrier) &&
+      @carrier.kind(carrier) == RelationKind {
+      selected[producer] = true
+    }
+  }
+  selected
 }
 
 ///|
@@ -131,7 +165,7 @@ pub fn open_source_free_local_tasks_guarded(
   ])? = None,
   cleanup_ready~ : (() -> Bool)? = None,
   scheduled_model~ : LocalScheduledModelDriver? = None,
-  carrier_storage~ : ((Int32) -> LocalCarrierSnapshotStorage)? = None,
+  carrier_storage~ : ((Int32) -> LocalCarrierSnapshotStorage?)? = None,
 ) -> Result[
   LocalValuesTaskExecutionScope[LocalValuesExecution],
   LocalValuesExecutionFailure,
@@ -767,7 +801,7 @@ fn prepare_local_tasks_guarded(
     Unit,
     LocalValuesExecutionIssue,
   ] noraise)? = None,
-  carrier_storage~ : ((Int32) -> LocalCarrierSnapshotStorage)? = None,
+  carrier_storage~ : ((Int32) -> LocalCarrierSnapshotStorage?)? = None,
 ) -> Result[
   LocalValuesTaskExecutionScope[LocalValuesExecution],
   LocalValuesExecutionFailure,
@@ -867,8 +901,9 @@ fn prepare_local_tasks_guarded(
       return Err(reject(UnsupportedGraph))
     }
     // Keep carrier custody with the installed Store through finalization.
+    let snapshot = carrier_storage.bind(storage => storage(index))
     let carrier_path = @local_driver.local_dispatch_next_carrier_path(installed)
-    if carrier_path && carrier_storage is None {
+    if carrier_path && snapshot is None {
       return Err(reject(UnsupportedGraph))
     }
     if supplied_whole && prepare_whole_task is Some(prepare) {
@@ -960,7 +995,12 @@ fn prepare_local_tasks_guarded(
       }
     }
     let operations = match
-      @local_driver.start_local_managed_dispatch_node(prepared) {
+      @local_driver.start_local_managed_dispatch_node(
+        prepared,
+        retained_relation=snapshot
+          .map(port => port.required_relation)
+          .unwrap_or(false),
+      ) {
       Ok(value) => value
       Err(issue) => return Err(reject(Driver(issue)))
     }
@@ -1075,10 +1115,9 @@ fn prepare_local_tasks_guarded(
     }
     let prepare_finalization = () => {
       if (operations.carrier_material)() is Some(_) {
-        guard carrier_storage is Some(storage) else {
+        guard snapshot is Some(port) else {
           return Err(reject(UnsupportedGraph))
         }
-        let port = storage(index)
         let snapshot = match
           (operations.prepare_carrier_snapshot)(port.released) {
           Ok(value) => value
@@ -1092,8 +1131,7 @@ fn prepare_local_tasks_guarded(
         }
         return Ok(false)
       }
-      if carrier_storage is Some(storage) {
-        let port = storage(index)
+      if snapshot is Some(port) {
         match (operations.prepare_relation_snapshot)(port.released) {
           Ok(Some(snapshot)) =>
             match (port.round_trip_relation)(snapshot, current) {
