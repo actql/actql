@@ -569,6 +569,46 @@ pub fn register_remote_execution_capability(
 }
 
 ///|
+/// Project the adopted Coordinator-side registration from its original Site
+/// binding and runtime. The live Site still admits each dispatch independently.
+pub fn project_adopted_remote_managed_registration(
+  binding : SiteJournalBinding,
+  manifest : @bundle.RemoteBundleManifest,
+  operation_capability_cid : String,
+  issuer_capability_cid : String,
+) -> Result[(RemoteExecutionCapability, RemoteEvidenceIssuer), DispatchIssue] {
+  let runtime_bundle_cid = binding.runtime_revision
+  if runtime_bundle_cid != @bundle.bundle_manifest_identity(manifest) ||
+    !valid_cid(operation_capability_cid) ||
+    !valid_cid(issuer_capability_cid) {
+    return Err(InvalidDispatch)
+  }
+  let (connector_registration, connector_revision, strategy_revision) = @bundle.bundle_manifest_registration(
+    manifest,
+  )
+  let capability : RemoteExecutionCapability = {
+    site_key: binding.site_key,
+    site_generation: binding.site_generation,
+    runtime_bundle_cid,
+    connector_registration,
+    connector_revision,
+    strategy_revision,
+    operation_capability_cid,
+  }
+  let issuer : RemoteEvidenceIssuer = {
+    site_key: binding.site_key,
+    site_generation: binding.site_generation,
+    runtime_bundle_cid,
+    connector_registration,
+    connector_revision,
+    strategy_revision,
+    evidence_kind: remote_managed_output_evidence_kind(),
+    issuer_capability_cid,
+  }
+  Ok((capability, issuer))
+}
+
+///|
 pub fn remote_execution_capability_scope(
   capability : RemoteExecutionCapability,
 ) -> Array[String] {

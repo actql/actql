@@ -6,6 +6,7 @@ fn execution_site_fixture(
   altered_signature : Bool,
   file_producer~ : Bool = false,
   receiver~ : Bool = false,
+  receiver_budget~ : Bool = false,
   gateway~ : Bool = false,
   gateway_wire~ : String? = None,
 ) -> (NativeLocalJournalOpen) -> (NativeLocalJournalCapture, () -> Unit) {
@@ -33,10 +34,17 @@ fn execution_site_fixture(
   let host = if receiver {
     let registration =
       #|,"receiver_registration":{"operation_capability_cid":"OPERATION","issuer_capability_cid":"ISSUER"}}}
-    host.strip_suffix("}}").unwrap().to_owned() +
-    registration
-    .replace_all(old="OPERATION", new=execution_site_test_cid("7"))
-    .replace_all(old="ISSUER", new=execution_site_test_cid("8"))
+    let registration = registration
+      .replace_all(old="OPERATION", new=execution_site_test_cid("7"))
+      .replace_all(old="ISSUER", new=execution_site_test_cid("8"))
+    let registration = if receiver_budget {
+      let budget =
+        #|,"budget":{"execution_bytes":"4096","retained_bytes":"1024","budget_cid":"sha256:12bd5162b3757fdb56dc92bc978508c53e844097685aa059da84d77b6cb2b578"}}}}
+      registration.strip_suffix("}}}").unwrap().to_owned() + budget
+    } else {
+      registration
+    }
+    host.strip_suffix("}}").unwrap().to_owned() + registration
   } else {
     host
   }
@@ -162,16 +170,9 @@ test "adopted Site Journal binding uses the exact signed RuntimeBundle in one Re
     @bundle.bundle_manifest_identity(local_site.manifest),
     execution_site_runtime_bundle_cid,
   )
-  assert_true(
-    https.matches_placement("site-a", 7, execution_site_runtime_bundle_cid),
-  )
-  assert_false(
-    https.matches_placement("site-b", 7, execution_site_runtime_bundle_cid),
-  )
-  assert_false(
-    https.matches_placement("site-a", 6, execution_site_runtime_bundle_cid),
-  )
-  assert_false(https.matches_placement("site-a", 7, "sha256:" + "b".repeat(64)))
+  assert_eq(https.binding.site_key, local_site.binding.site_key)
+  assert_eq(https.binding.site_generation, local_site.binding.site_generation)
+  assert_eq(https.binding.runtime_revision, local_site.binding.runtime_revision)
   assert_eq(
     @bundle.bundle_manifest_identity(https.manifest),
     @bundle.bundle_manifest_identity(local_site.manifest),
@@ -278,50 +279,64 @@ test "Local and HTTPS return one original File Site and its gateway after the ad
 #cfg(target="js")
 test "receiver registration pins execution and evidence roles to the adopted Site and bundle" {
   let cid = execution_site_test_cid
-  let candidate : @host.ClientValuesSiteSelection = {
-    site_key: "site-a",
-    site_generation: 7,
-    runtime_bundle_cid: execution_site_runtime_bundle_cid,
-    connector_registration: "local",
-    connector_revision: "local/1",
-    strategy_revision: "strategy/1",
-    obligations_cid: cid("a"),
-    budget_cid: cid("b"),
-    evidence_issuer_capability_cid: cid("8"),
-    grant_cid: cid("7"),
-  }
-  for receiver in [false, true] {
+  for
+    (receiver, receiver_budget) in [(false, false), (true, false), (true, true)] {
     let open = execution_site_fixture(
       execution_site_runtime_bundle_cid,
       "aarch64-apple-darwin",
       false,
       file_producer=true,
       receiver~,
+      receiver_budget~,
       gateway=true,
     )
     let (journal, close) = open(
       @local_journal.open_configured_https_host_journal,
     )
     defer close()
-    let site = journal
-      .with_original_read(_ => journal.execution_site_in_original_read())
+    let installation = journal
+      .prepare_file_site_installation(certificate => Some(certificate))
       .unwrap()
-      .unwrap()
-      .unwrap()
-    assert_eq(site.admits_receiver_registration(candidate), receiver)
-    for
-      refusal in [
-        { ..candidate, site_key: "file-producer", site_generation: 2, },
-        { ..candidate, site_generation: 6, },
-        { ..candidate, runtime_bundle_cid: cid("a"), },
-        { ..candidate, connector_registration: "duckdb", },
-        { ..candidate, connector_revision: "local/2", },
-        { ..candidate, strategy_revision: "strategy/2", },
-        { ..candidate, grant_cid: cid("1"), },
-        { ..candidate, grant_cid: cid("5"), },
-        { ..candidate, evidence_issuer_capability_cid: cid("2"), },
-      ] {
-      assert_false(site.admits_receiver_registration(refusal))
+    if !receiver {
+      assert_true(installation is None)
+      continue
+    }
+    let original = installation.unwrap()
+    let registration = original.receiver
+    assert_eq(registration is Some(_), receiver_budget)
+    if registration is Some(adopted) {
+      let site = adopted.site
+      assert_eq(site.destination.site_key, "site-a")
+      assert_eq(site.destination.site_generation, 7)
+      assert_eq(
+        site.destination.runtime_bundle_cid,
+        execution_site_runtime_bundle_cid,
+      )
+      assert_eq(site.connector_registration, "local")
+      assert_eq(site.connector_revision, "local/1")
+      assert_eq(site.strategy_revision, "strategy/1")
+      assert_eq(site.grant_cid, cid("7"))
+      assert_eq(site.evidence_issuer_capability_cid, cid("8"))
+      assert_eq(
+        @remote_site.remote_dispatch_budget_capacity(adopted.budget),
+        (1024L, 4096L),
+      )
+      assert_eq(
+        @remote_site.remote_managed_runtime_registration_scope(
+          adopted.capability,
+          adopted.issuer,
+        ).unwrap(),
+        [
+          "site-a",
+          "7",
+          execution_site_runtime_bundle_cid,
+          "local",
+          "local/1",
+          "strategy/1",
+          cid("7"),
+          cid("8"),
+        ],
+      )
     }
   }
 }

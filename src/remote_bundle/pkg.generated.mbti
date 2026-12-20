@@ -110,6 +110,8 @@ pub fn bundle_manifest_projection(RemoteBundleManifest) -> Array[String]
 
 pub fn bundle_manifest_projection_fixed(RemoteBundleManifest) -> FixedArray[String]
 
+pub fn bundle_manifest_registration(RemoteBundleManifest) -> (String, String, String)
+
 pub fn bundle_record_projection(RemoteBundleRecord) -> Array[String]
 
 pub fn bundle_record_projection_fixed(RemoteBundleRecord) -> FixedArray[String]

@@ -455,13 +455,14 @@ fn installed_query_task_placement_offer(
   {
     key,
     site: {
-      site_key: key,
-      site_generation: 4,
-      runtime_bundle_cid: cid,
+      destination: {
+        site_key: key,
+        site_generation: 4,
+        runtime_bundle_cid: cid,
+      },
       connector_registration: "local",
       connector_revision: "local/1",
       strategy_revision: "strategy/1",
-      obligations_cid: cid,
       budget_cid: cid,
       evidence_issuer_capability_cid: cid,
       grant_cid: cid,

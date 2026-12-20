@@ -17,7 +17,9 @@ fn admit_original_file_producer(
     return Err(InvalidInput)
   }
   let binding = source.binding
-  let runtime = @bundle.bundle_manifest_projection_fixed(source.manifest)
+  let (connector_registration, connector_revision, strategy_revision) = @bundle.bundle_manifest_registration(
+    source.manifest,
+  )
   let destination : @remote_site.RemoteRetainedInputDestination = {
     site_key: destination.binding.site_key,
     site_generation: destination.binding.site_generation,
@@ -30,9 +32,9 @@ fn admit_original_file_producer(
         coordinator_authority: selected.coordinator_authority,
         site_key: binding.site_key,
         runtime_bundle_cid: binding.runtime_revision,
-        connector_registration: runtime[7],
-        connector_revision: runtime[8],
-        strategy_revision: runtime[9],
+        connector_registration,
+        connector_revision,
+        strategy_revision,
         grant_cid: selected.operation_capability_cid,
         evidence_issuer_capability_cid: selected.evidence_issuer_capability_cid,
         budget_cids: [selected.budget_cid],
@@ -49,7 +51,7 @@ fn admit_original_file_producer(
 ///|
 fn NativeLocalFileProducer::dispatch_registration(
   self : Self,
-) -> @host.ClientCapturedProducerSite {
+) -> @host.ClientCapturedSiteRegistration {
   let { binding, movement, .. } = self
   let dispatch = movement.dispatch
   {

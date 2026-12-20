@@ -1999,6 +1999,11 @@ pub fn NativeLocalFileRun::retain_work(Self, Result[NativeClientRelationFileWork
 pub fn NativeLocalFileRun::retire_declarations(Self) -> Unit
 pub fn NativeLocalFileRun::retire_model_publication(Self) -> Bool
 
+pub(all) struct NativeLocalFileSiteEstimate {
+  startup_milliseconds : Int64?
+  transfer : NativeLocalFileSiteTransferEstimate?
+}
+
 pub struct NativeLocalFileSiteInstallation {
   site : NativeLocalExecutionSite
   coordinator : @remote_site_protocol.CoordinatorDispatchJournal
@@ -2006,18 +2011,8 @@ pub struct NativeLocalFileSiteInstallation {
   // private fields
 }
 
-pub(all) struct NativeLocalFileSiteOffer {
-  key : String
-  site : @run_publication_host.ClientValuesSiteSelection
-  capability : @remote_site_protocol.RemoteExecutionCapability
-  issuer : @remote_site_protocol.RemoteEvidenceIssuer
-  startup_milliseconds : Int64?
-  transfer : NativeLocalFileSiteTransferEstimate?
-}
-
 pub(all) struct NativeLocalFileSitePorts {
-  offer : (NativeClientRelationFileWork, Int32) -> NativeLocalFileSiteOffer?
-  registration_at : (@remote_site_protocol.RemoteRetainedInputDestination) -> @connector_sdk.CapabilityRegistration?
+  estimate : (@remote_site_protocol.RemoteRetainedInputDestination, Int64, Int64) -> NativeLocalFileSiteEstimate
   physical : NativePlacedFilePhysical
   refuse : (NativeLocalFileTransferIssue) -> @client_local_host.LocalValuesExecutionIssue
 }

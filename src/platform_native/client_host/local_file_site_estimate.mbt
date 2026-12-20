@@ -8,13 +8,9 @@ pub(all) struct NativeLocalFileSiteTransferEstimate {
 }
 
 ///|
-/// The selected installation lends registration and physical observations.
+/// The physical port reports observations for the adopted destination.
 /// The common Host computes the placement estimate against its captured task.
-pub(all) struct NativeLocalFileSiteOffer {
-  key : String
-  site : @host.ClientValuesSiteSelection
-  capability : @remote_site.RemoteExecutionCapability
-  issuer : @remote_site.RemoteEvidenceIssuer
+pub(all) struct NativeLocalFileSiteEstimate {
   startup_milliseconds : Int64?
   transfer : NativeLocalFileSiteTransferEstimate?
 }

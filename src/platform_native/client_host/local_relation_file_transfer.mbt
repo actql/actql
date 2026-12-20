@@ -1012,8 +1012,7 @@ pub(all) struct NativePlacedFilePhysical {
 ///|
 /// Current Site registration and physical loans for the adopted Coordinator.
 pub(all) struct NativeLocalFileSitePorts {
-  offer : (NativeClientRelationFileWork, Int32) -> NativeLocalFileSiteOffer?
-  registration_at : (@remote_site.RemoteRetainedInputDestination) -> @connector.CapabilityRegistration?
+  estimate : (@remote_site.RemoteRetainedInputDestination, Int64, Int64) -> NativeLocalFileSiteEstimate
   physical : NativePlacedFilePhysical
   refuse : (NativeLocalFileTransferIssue) -> @local.LocalValuesExecutionIssue
 }
@@ -1026,6 +1025,7 @@ pub struct NativeLocalFileSiteInstallation {
   priv host : NativeLocalHostConnection
   priv journal : NativeLocalJournalCapture
   site : NativeLocalExecutionSite
+  priv receiver : NativeLocalFileReceiverRegistration?
   coordinator : @remote_site.CoordinatorDispatchJournal
   gateway : NativeLocalSiteGatewayOriginal
 }
@@ -1067,12 +1067,22 @@ pub fn NativeLocalJournalCapture::prepare_file_site_installation(
           .admit_execution_site_gateway_original(
             configuration, gateway_file, site, fingerprint,
           )
-          .map(gateway => {
-            if gateway.peers.length() == 2 {
-              Some({ host, journal: self, site, coordinator, gateway, })
-            } else {
-              None
+          .bind(gateway => {
+            if gateway.peers.length() != 2 {
+              return Ok(None)
             }
+            site
+            .file_receiver_registration()
+            .map(receiver => {
+              Some({
+                host,
+                journal: self,
+                site,
+                receiver,
+                coordinator,
+                gateway,
+              })
+            })
           })
         })
       })
@@ -1105,7 +1115,8 @@ pub fn NativeLocalJournalCapture::install_file_site_placement(
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
   guard !self.closing &&
     self.file_site_placement is None &&
-    physical_equal(original.journal, self) else {
+    physical_equal(original.journal, self) &&
+    original.receiver is Some(receiver) else {
     return Err(OriginalResourceScopePending)
   }
   let transfer_journal = match
@@ -1137,9 +1148,6 @@ pub fn NativeLocalJournalCapture::install_file_site_placement(
       gateway.output_transfer is Some(output_transfer) &&
       publisher.authority.scope ==
       producer.movement.dispatch.coordinator_authority &&
-      (ports.offer)(work, task) is Some(offer) &&
-      site.admits_receiver_registration(offer.site) &&
-      site.receiver_registration is Some({ budget: Some(budget), .. }) &&
       @local.installed_site_transfer_statistics(owner, work.run, task)
       is Some(statistics) else {
       return Ok(None)
@@ -1165,21 +1173,27 @@ pub fn NativeLocalJournalCapture::install_file_site_placement(
       Err(issue) => return Err((ports.refuse)(issue))
     }
     let candidate = @connector.prepared_managed_execution_candidate(prepared)
+    let rows = statistics.rows.to_int64()
+    let bytes = statistics.canonical_wire_bytes.to_int64()
+    let observed = (ports.estimate)(receiver.site.destination, rows, bytes)
     let estimate = plan_adopted_file_site_candidate(
-      statistics.rows.to_int64(),
-      statistics.canonical_wire_bytes.to_int64(),
+      rows,
+      bytes,
       @connector.managed_fixed_compute_candidate_duration(candidate),
       @connector.prepared_managed_execution_capacity(prepared),
-      offer.startup_milliseconds,
-      offer.transfer,
-      budget,
+      observed.startup_milliseconds,
+      observed.transfer,
+      receiver.budget,
       physical.synchronous.transfer_authority.max_referenced_bytes,
     )
-    let candidate : @host.ClientRemoteTaskPlacementOffer = {
-      key: offer.key,
-      site: offer.site,
-      capability: offer.capability,
-      issuer: offer.issuer,
+    let registration = @connector.managed_fixed_compute_candidate_registration(
+      candidate,
+    )
+    let offer : @host.ClientRemoteTaskPlacementOffer = {
+      key: receiver.site.destination.site_key,
+      site: receiver.site,
+      capability: receiver.capability,
+      issuer: receiver.issuer,
       estimate,
     }
     let placement = match
@@ -1187,7 +1201,7 @@ pub fn NativeLocalJournalCapture::install_file_site_placement(
         owner,
         materials,
         task,
-        [candidate][:],
+        [offer][:],
         (site_key, site_generation, runtime_bundle_cid) => {
           (ports.physical.synchronous.current)({
             site_key,
@@ -1195,7 +1209,7 @@ pub fn NativeLocalJournalCapture::install_file_site_placement(
             runtime_bundle_cid,
           })
         },
-        ports.registration_at,
+        _ => Some(registration),
       ) {
       Ok(value) => value
       Err(@local.Placement(@host.NoEligibleRemoteSite)) => return Ok(None)

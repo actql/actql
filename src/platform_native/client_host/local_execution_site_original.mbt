@@ -37,41 +37,55 @@ pub struct NativeLocalExecutionSite {
 }
 
 ///|
-fn NativeLocalExecutionSite::matches_placement(
-  self : Self,
-  site_key : String,
-  site_generation : Int32,
-  runtime_bundle_cid : String,
-) -> Bool {
-  let binding = self.binding
-  binding.site_key == site_key &&
-  binding.site_generation == site_generation &&
-  binding.runtime_revision == runtime_bundle_cid
+priv struct NativeLocalFileReceiverRegistration {
+  site : @host.ClientCapturedSiteRegistration
+  capability : @remote_site.RemoteExecutionCapability
+  issuer : @remote_site.RemoteEvidenceIssuer
+  budget : @remote_site.RemoteDispatchBudget
 }
 
 ///|
-fn NativeLocalExecutionSite::admits_receiver_registration(
+fn NativeLocalExecutionSite::file_receiver_registration(
   self : Self,
-  offered : @host.ClientValuesSiteSelection,
-) -> Bool {
-  guard self.receiver_registration is Some(registration) else { return false }
-  if registration.budget is Some(budget) &&
-    @remote_site.remote_dispatch_budget_cid(budget) != offered.budget_cid {
-    return false
+) -> Result[NativeLocalFileReceiverRegistration?, NativeLocalAdoptionIssue] {
+  guard self.receiver_registration
+    is Some(
+      { operation_capability_cid, issuer_capability_cid, budget: Some(budget), },
+    ) else {
+    return Ok(None)
   }
-  self.matches_placement(
-    offered.site_key,
-    offered.site_generation,
-    offered.runtime_bundle_cid,
-  ) &&
-  @bundle.bundle_manifest_matches_runtime_registration(
+  let (connector_registration, connector_revision, strategy_revision) = @bundle.bundle_manifest_registration(
     self.manifest,
-    offered.connector_registration,
-    offered.connector_revision,
-    offered.strategy_revision,
-  ) &&
-  offered.grant_cid == registration.operation_capability_cid &&
-  offered.evidence_issuer_capability_cid == registration.issuer_capability_cid
+  )
+  let binding = self.binding
+  @remote_site.project_adopted_remote_managed_registration(
+    binding,
+    self.manifest,
+    operation_capability_cid,
+    issuer_capability_cid,
+  )
+  .map_err(_ => NativeLocalAdoptionIssue::InvalidInput)
+  .map(pair => {
+    let (capability, issuer) = pair
+    Some({
+      site: {
+        destination: {
+          site_key: binding.site_key,
+          site_generation: binding.site_generation,
+          runtime_bundle_cid: binding.runtime_revision,
+        },
+        connector_registration,
+        connector_revision,
+        strategy_revision,
+        budget_cid: @remote_site.remote_dispatch_budget_cid(budget),
+        evidence_issuer_capability_cid: issuer_capability_cid,
+        grant_cid: operation_capability_cid,
+      },
+      capability,
+      issuer,
+      budget,
+    })
+  })
 }
 
 ///|

@@ -3379,7 +3379,7 @@ pub fn park_client_model_read_consumer_for_state_write(ClientModelReadScope, Cli
 
 pub fn parse_client_cancellation_receipt_kind(String) -> ClientRunCancellationAction?
 
-pub fn[T] plan_client_captured_site_placement(ClientCapturedTaskRunMaterials, Int32, ArrayView[ClientRemoteTaskPlacementOffer], (String, Int32, String) -> Bool, (ClientValuesSiteSelection) -> T?, admit_registration? : ((ClientValuesSiteSelection) -> Bool)?) -> Result[(ClientCapturedSitePlacement, T), ClientCapturedSiteDispatchIssue]
+pub fn[T] plan_client_captured_site_placement(ClientCapturedTaskRunMaterials, Int32, ArrayView[ClientRemoteTaskPlacementOffer], (String, Int32, String) -> Bool, (ClientCapturedSiteRegistration) -> T?, admit_registration? : ((ClientCapturedSiteRegistration) -> Bool)?) -> Result[(ClientCapturedSitePlacement, T), ClientCapturedSiteDispatchIssue]
 
 pub fn[E] plan_client_content_evidence_key(ClientPublicationLogicalStoreBinding, ClientContentKeySource, publication_contract? : Bytes) -> ClientContentKeyStep[E]
 
@@ -4732,16 +4732,6 @@ pub struct ClientCapturedInferRunMaterials {
   wire : String
 }
 
-pub(all) struct ClientCapturedProducerSite {
-  destination : @remote_site_protocol.RemoteRetainedInputDestination
-  connector_registration : String
-  connector_revision : String
-  strategy_revision : String
-  budget_cid : String
-  evidence_issuer_capability_cid : String
-  grant_cid : String
-}
-
 pub struct ClientCapturedSiteDispatch {
   admission : @remote_site_protocol.CoordinatorDispatchIntentAdmission
   wire : String
@@ -4759,8 +4749,18 @@ pub(all) enum ClientCapturedSiteDispatchIssue {
 
 type ClientCapturedSitePlacement
 pub fn ClientCapturedSitePlacement::destination(Self) -> @remote_site_protocol.RemoteRetainedInputDestination
-pub fn ClientCapturedSitePlacement::prepare_producer_dispatch(Self, @remote_site_protocol.CoordinatorDispatchJournal, ClientCapturedProducerSite, Int32) -> Result[ClientCapturedSiteDispatch, ClientCapturedSiteDispatchIssue]
+pub fn ClientCapturedSitePlacement::prepare_producer_dispatch(Self, @remote_site_protocol.CoordinatorDispatchJournal, ClientCapturedSiteRegistration, Int32) -> Result[ClientCapturedSiteDispatch, ClientCapturedSiteDispatchIssue]
 pub fn ClientCapturedSitePlacement::prepare_retained_producer(Self, @remote_site_protocol.DispatchRequest, @remote_site_protocol.RemoteExecutionEvidence, @remote_site_protocol.RemoteManagedOutputSubject, @remote_site_protocol.RemoteManagedOutputMeasurement, @remote_site_protocol.CoordinatorDispatchIntentRecord, () -> @remote_site_protocol.CoordinatorDispatchIntentRecord?) -> Result[ClientRetainedInputProducer, ClientRetainedInputIssue]
+
+pub(all) struct ClientCapturedSiteRegistration {
+  destination : @remote_site_protocol.RemoteRetainedInputDestination
+  connector_registration : String
+  connector_revision : String
+  strategy_revision : String
+  budget_cid : String
+  evidence_issuer_capability_cid : String
+  grant_cid : String
+}
 
 pub(all) enum ClientCapturedSourceLogicalIssue {
   ForeignPrepared
@@ -8833,7 +8833,7 @@ pub struct ClientRemoteEffectTaskRunProjection {
 
 pub(all) struct ClientRemoteTaskPlacementOffer {
   key : String
-  site : ClientValuesSiteSelection
+  site : ClientCapturedSiteRegistration
   capability : @remote_site_protocol.RemoteExecutionCapability
   issuer : @remote_site_protocol.RemoteEvidenceIssuer
   estimate : @physical_strategy_host.SiteCandidatePlanResult

@@ -2,8 +2,7 @@
 /// These callbacks and handles are issued by the common Host and forwarded by
 /// Node. Node's Promise functions live on a separate physical transport port.
 pub struct NodePlacedFileSiteSynchronous {
-  offer : (@installed_host.NativeClientRelationFileWork, Int32) -> @installed_host.NativeLocalFileSiteOffer?
-  registration_at : (@remote.RemoteRetainedInputDestination) -> @connector.CapabilityRegistration?
+  estimate : (@remote.RemoteRetainedInputDestination, Int64, Int64) -> @installed_host.NativeLocalFileSiteEstimate
   physical : @installed_host.NativePlacedFileSynchronousPhysical
   refuse : (@installed_host.NativeLocalFileTransferIssue) -> @client.LocalValuesExecutionIssue
 }
@@ -175,8 +174,7 @@ fn NodePlacedFileSitePortsInput::original(
   let ports = self.synchronous()
   let transport = self.transport()
   {
-    offer: ports.offer,
-    registration_at: ports.registration_at,
+    estimate: ports.estimate,
     refuse: ports.refuse,
     physical: {
       synchronous: ports.physical,

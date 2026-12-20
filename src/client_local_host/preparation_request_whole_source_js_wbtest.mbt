@@ -783,14 +783,15 @@ fn check_file_captured_remote_dispatch(
       @remote_site.remote_managed_output_evidence_kind(),
       cid,
     ).unwrap()
-    let selection : @publication_host.ClientValuesSiteSelection = {
-      site_key,
-      site_generation: generation,
-      runtime_bundle_cid: cid,
+    let selection : @publication_host.ClientCapturedSiteRegistration = {
+      destination: {
+        site_key,
+        site_generation: generation,
+        runtime_bundle_cid: cid,
+      },
       connector_registration: "local",
       connector_revision: "local/1",
       strategy_revision: "strategy/1",
-      obligations_cid: cid,
       budget_cid: cid,
       evidence_issuer_capability_cid: cid,
       grant_cid: cid,

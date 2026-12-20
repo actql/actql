@@ -181,14 +181,11 @@ fn retained_compute_placement_offer(
   let site = @site.create_site(
     site_key, site_generation, bundle, 4, 4, 1048576L, 1048576L,
   ).unwrap()
-  let selection : ClientValuesSiteSelection = {
-    site_key,
-    site_generation,
-    runtime_bundle_cid: bundle,
+  let selection : ClientCapturedSiteRegistration = {
+    destination: { site_key, site_generation, runtime_bundle_cid: bundle, },
     connector_registration: "local",
     connector_revision: "local/1",
     strategy_revision: "strategy/1",
-    obligations_cid: retained_input_cid("2"),
     budget_cid: retained_input_cid("3"),
     evidence_issuer_capability_cid: retained_input_cid("4"),
     grant_cid: retained_input_cid("5"),
@@ -243,11 +240,11 @@ test "placement skips unadmitted registration before observing the Site" {
       Some(offer.grant_cid)
     },
     admit_registration=Some(offer => {
-      offer.site_generation == 7 &&
+      offer.destination.site_generation == 7 &&
       offer.evidence_issuer_capability_cid == retained_input_cid("4")
     }),
   ).unwrap()
-  assert_eq(selected.site_generation, 7)
+  assert_eq(selected.destination.site_generation, 7)
   assert_eq(original, retained_input_cid("5"))
   assert_eq(observed, [7])
   assert_eq(borrowed, [retained_input_cid("4")])
@@ -401,16 +398,7 @@ test "captured dependent dispatch uses the live Transfer at its placed Site" {
     observe_adopted_site,
     _ => Some(()),
   ).unwrap()
-  let source_site = offers[0].site
-  let producer_site : ClientCapturedProducerSite = {
-    destination: selected_site_destination(source_site),
-    connector_registration: source_site.connector_registration,
-    connector_revision: source_site.connector_revision,
-    strategy_revision: source_site.strategy_revision,
-    budget_cid: source_site.budget_cid,
-    evidence_issuer_capability_cid: source_site.evidence_issuer_capability_cid,
-    grant_cid: source_site.grant_cid,
-  }
+  let producer_site = offers[0].site
   let producer_fixture = retained_coordinator_fixture(placement.edge)
   assert_true(placement.edge.matches_producer(producer_fixture.request))
   let foreign = @remote.create_coordinator_dispatch_journal(
@@ -528,7 +516,10 @@ test "captured dependent dispatch uses the live Transfer at its placed Site" {
   assert_eq(
     original_obligations, "sha256:f17fd6ea5adc7cc03a4f23a699ee70df21bd88becb14518ae02244bee1be4524",
   )
-  assert_false(original_obligations == offers[1].site.obligations_cid)
+  assert_false(
+    original_obligations ==
+    checked_placed_client_task_obligations_cid(prepared, 0).unwrap(),
+  )
   assert_false(
     original_obligations ==
     checked_placed_client_task_obligations_cid(prepared, 0).unwrap(),

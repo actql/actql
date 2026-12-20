@@ -4,7 +4,7 @@
 /// original registered implementation and current Site authority.
 pub(all) struct ClientRemoteTaskPlacementOffer {
   key : String
-  site : ClientValuesSiteSelection
+  site : ClientCapturedSiteRegistration
   capability : @remote.RemoteExecutionCapability
   issuer : @remote.RemoteEvidenceIssuer
   estimate : @strategy.SiteCandidatePlanResult
@@ -34,20 +34,20 @@ struct ClientCapturedSitePlacement {
   original : ClientCapturedTaskRunMaterials
   run : ClientTaskRunBinding
   edge : ClientRetainedInputEdge
-  selected : ClientValuesSiteSelection
+  selected : ClientCapturedSiteRegistration
 }
 
 ///|
 pub fn ClientCapturedSitePlacement::destination(
   self : Self,
 ) -> @remote.RemoteRetainedInputDestination {
-  selected_site_destination(self.selected)
+  self.selected.destination
 }
 
 ///|
-/// The adopted registration of a Source task that already ran on its producer.
-/// The dependent task's placement compares candidates independently.
-pub(all) struct ClientCapturedProducerSite {
+/// An installed Site registration before a checked task supplies its output
+/// obligations. A placement can select this registration without issuing work.
+pub(all) struct ClientCapturedSiteRegistration {
   destination : @remote.RemoteRetainedInputDestination
   connector_registration : String
   connector_revision : String
@@ -62,29 +62,18 @@ pub(all) struct ClientCapturedProducerSite {
 pub fn ClientCapturedSitePlacement::prepare_producer_dispatch(
   self : Self,
   coordinator : @remote.CoordinatorDispatchJournal,
-  producer : ClientCapturedProducerSite,
+  producer : ClientCapturedSiteRegistration,
   task_attempt : Int32,
 ) -> Result[ClientCapturedSiteDispatch, ClientCapturedSiteDispatchIssue] {
-  let site = producer.destination
   let original = self.original
-  guard checked_placed_client_task_obligations_cid(
+  let selected = match
+    checked_dispatch_site(
       original.compiled.owner,
       self.edge.producer_task,
-    )
-    is Ok(obligations_cid) else {
-    return Err(TaskDispatch(UnsupportedTask))
-  }
-  let selected : ClientValuesSiteSelection = {
-    site_key: site.site_key,
-    site_generation: site.site_generation,
-    runtime_bundle_cid: site.runtime_bundle_cid,
-    connector_registration: producer.connector_registration,
-    connector_revision: producer.connector_revision,
-    strategy_revision: producer.strategy_revision,
-    obligations_cid,
-    budget_cid: producer.budget_cid,
-    evidence_issuer_capability_cid: producer.evidence_issuer_capability_cid,
-    grant_cid: producer.grant_cid,
+      producer,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
   }
   let input = match
     prepare_client_acquisition_task_input(
@@ -114,6 +103,37 @@ pub fn ClientCapturedSitePlacement::prepare_producer_dispatch(
       original, coordinator, selected, request, input,
     )
   })
+}
+
+///|
+fn ClientCapturedSiteRegistration::dispatch_selection(
+  self : Self,
+  obligations_cid : String,
+) -> ClientValuesSiteSelection {
+  let site = self.destination
+  {
+    site_key: site.site_key,
+    site_generation: site.site_generation,
+    runtime_bundle_cid: site.runtime_bundle_cid,
+    connector_registration: self.connector_registration,
+    connector_revision: self.connector_revision,
+    strategy_revision: self.strategy_revision,
+    obligations_cid,
+    budget_cid: self.budget_cid,
+    evidence_issuer_capability_cid: self.evidence_issuer_capability_cid,
+    grant_cid: self.grant_cid,
+  }
+}
+
+///|
+fn checked_dispatch_site(
+  prepared : PreparedClientProgram,
+  task : Int32,
+  registration : ClientCapturedSiteRegistration,
+) -> Result[ClientValuesSiteSelection, ClientCapturedSiteDispatchIssue] {
+  checked_placed_client_task_obligations_cid(prepared, task)
+  .map(cid => registration.dispatch_selection(cid))
+  .map_err(_ => TaskDispatch(UnsupportedTask))
 }
 
 ///|
@@ -156,8 +176,8 @@ pub fn[T] plan_client_captured_site_placement(
   task : Int32,
   offers : ArrayView[ClientRemoteTaskPlacementOffer],
   site_current : (String, Int32, String) -> Bool,
-  borrow : (ClientValuesSiteSelection) -> T?,
-  admit_registration~ : ((ClientValuesSiteSelection) -> Bool)? = None,
+  borrow : (ClientCapturedSiteRegistration) -> T?,
+  admit_registration~ : ((ClientCapturedSiteRegistration) -> Bool)? = None,
 ) -> Result[(ClientCapturedSitePlacement, T), ClientCapturedSiteDispatchIssue] {
   if offers.is_empty() {
     return Err(NoEligibleRemoteSite)
@@ -215,7 +235,7 @@ pub fn prepare_placed_client_site_dispatch(
     Ok(value) => value
     Err(_) => return Err(InvalidPlacement)
   }
-  let selected = { ..placement.selected, obligations_cid, }
+  let selected = placement.selected.dispatch_selection(obligations_cid)
   prepare_current_client_retained_task_handoff(
     producer,
     receipt,
@@ -275,7 +295,11 @@ pub fn prepare_client_captured_site_dispatch(
 ) -> Result[ClientCapturedSiteDispatch, ClientCapturedSiteDispatchIssue] {
   let selected = match
     choose_client_captured_site(offers, site_current, _ => Some(())) {
-    Ok((value, _)) => value
+    Ok((value, _)) =>
+      match checked_dispatch_site(original.compiled.owner, task, value) {
+        Ok(selected) => selected
+        Err(issue) => return Err(issue)
+      }
     Err(issue) => return Err(issue)
   }
   issue_client_captured_site_dispatch(
@@ -287,9 +311,12 @@ pub fn prepare_client_captured_site_dispatch(
 fn[T] choose_client_captured_site(
   offers : ArrayView[ClientRemoteTaskPlacementOffer],
   site_current : (String, Int32, String) -> Bool,
-  borrow : (ClientValuesSiteSelection) -> T?,
-  admit_registration~ : ((ClientValuesSiteSelection) -> Bool)? = None,
-) -> Result[(ClientValuesSiteSelection, T), ClientCapturedSiteDispatchIssue] {
+  borrow : (ClientCapturedSiteRegistration) -> T?,
+  admit_registration~ : ((ClientCapturedSiteRegistration) -> Bool)? = None,
+) -> Result[
+  (ClientCapturedSiteRegistration, T),
+  ClientCapturedSiteDispatchIssue,
+] {
   let estimates = []
   let keys = []
   let sites = []
@@ -301,10 +328,11 @@ fn[T] choose_client_captured_site(
     if admit_registration is Some(admit) && !admit(site) {
       continue
     }
+    let destination = site.destination
     guard site_current(
-      site.site_key,
-      site.site_generation,
-      site.runtime_bundle_cid,
+      destination.site_key,
+      destination.site_generation,
+      destination.runtime_bundle_cid,
     ) else {
       continue
     }
@@ -315,9 +343,9 @@ fn[T] choose_client_captured_site(
     guard scope is Ok(installed) &&
       installed ==
       [
-        site.site_key,
-        site.site_generation.to_string(),
-        site.runtime_bundle_cid,
+        destination.site_key,
+        destination.site_generation.to_string(),
+        destination.runtime_bundle_cid,
         site.connector_registration,
         site.connector_revision,
         site.strategy_revision,

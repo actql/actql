@@ -435,6 +435,18 @@ pub fn admit_bundle_manifest_json(
 }
 
 ///|
+/// Connector and strategy coordinates carried by this runtime manifest.
+pub fn bundle_manifest_registration(
+  manifest : RemoteBundleManifest,
+) -> (String, String, String) {
+  (
+    manifest.connector_registration,
+    manifest.connector_revision,
+    manifest.strategy_revision,
+  )
+}
+
+///|
 pub fn bundle_manifest_matches_runtime_registration(
   manifest : RemoteBundleManifest,
   connector_registration : String,

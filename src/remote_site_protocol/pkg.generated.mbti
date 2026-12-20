@@ -480,6 +480,8 @@ pub fn prepare_retain_remote_output(DispatchRecord, String, String) -> Result[Di
 
 pub fn prepare_site_generation_restart(SiteDispatchJournal, @execution_site.ExecutionSite) -> Result[SiteRestartTransition, DispatchIssue]
 
+pub fn project_adopted_remote_managed_registration(SiteJournalBinding, @remote_bundle.RemoteBundleManifest, String, String) -> Result[(RemoteExecutionCapability, RemoteEvidenceIssuer), DispatchIssue]
+
 pub fn refresh_remote_completed_cleanup_observation(DispatchRecord, DurableDispatchRecord) -> Result[Unit, DispatchIssue]
 
 pub fn register_remote_evidence_issuer(@execution_site.ExecutionSite, String, String, String, String, String, String) -> Result[RemoteEvidenceIssuer, DispatchIssue]

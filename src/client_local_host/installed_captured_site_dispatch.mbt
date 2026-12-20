@@ -29,7 +29,7 @@ pub fn InstalledCapturedSitePlacement::destination(
 pub fn InstalledCapturedSitePlacement::prepare_producer_dispatch(
   self : Self,
   coordinator : @remote_site.CoordinatorDispatchJournal,
-  producer : @publication_host.ClientCapturedProducerSite,
+  producer : @publication_host.ClientCapturedSiteRegistration,
   task_attempt : Int32,
 ) -> Result[
   @publication_host.ClientCapturedSiteDispatch,
@@ -67,7 +67,7 @@ pub fn plan_installed_captured_site_placement(
   offers : ArrayView[@publication_host.ClientRemoteTaskPlacementOffer],
   site_current : (String, Int32, String) -> Bool,
   registration_at : (@remote_site.RemoteRetainedInputDestination) -> @connector.CapabilityRegistration?,
-  admit_registration~ : ((@publication_host.ClientValuesSiteSelection) -> Bool)? = None,
+  admit_registration~ : ((@publication_host.ClientCapturedSiteRegistration) -> Bool)? = None,
 ) -> Result[InstalledCapturedSitePlacement, InstalledCapturedSiteDispatchIssue] {
   let prepared = @publication_host.client_captured_task_run_materials_prepared(
     materials,
@@ -105,13 +105,8 @@ pub fn plan_installed_captured_site_placement(
     producer < @strategy.captured_compute_first_task(run) else {
     return Err(Placement(@publication_host.NoEligibleRemoteSite))
   }
-  let borrow = (site : @publication_host.ClientValuesSiteSelection) => {
-    let destination : @remote_site.RemoteRetainedInputDestination = {
-      site_key: site.site_key,
-      site_generation: site.site_generation,
-      runtime_bundle_cid: site.runtime_bundle_cid,
-    }
-    guard registration_at(destination) is Some(registration) &&
+  let borrow = (site : @publication_host.ClientCapturedSiteRegistration) => {
+    guard registration_at(site.destination) is Some(registration) &&
       @connector.capability_registration_selection_key(registration) ==
       site.connector_registration &&
       @connector.capability_description(registration).fixed_compute &&
