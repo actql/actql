@@ -72,19 +72,15 @@ pub fn client_installed_local_attach(
   wire : String,
 ) -> Result[String, InstalledLocalRuntimeIssue] {
   let original = lease.original
-  guard lease.connection.is_open() &&
-    original.journal is Some(journal) &&
-    original.submission is None else {
-    return Err(Adoption(Closed))
-  }
+  guard lease.connection.is_open() else { return Err(Adoption(Closed)) }
   let parsed = @json.parse(wire) catch {
     _ => return Err(Adoption(InvalidInput))
   }
   guard installed_local_run_ref(parsed) is Some(run_ref) else {
     return Err(Adoption(InvalidInput))
   }
-  journal
-  .with_original_read(_ => {
+  original
+  .with_installed_source_control_read(journal => {
     installed_local_adopted_run(journal, run_ref).map(result => {
       let (_, _, _, revision) = result
       installed_local_attach_reply(run_ref, revision)
@@ -112,7 +108,7 @@ pub fn client_installed_configured_https_attach(
     return Err(("RunStateAccessDenied", Adoption(InvalidInput)))
   }
   original
-  .with_configured_https_control_read(journal => {
+  .with_installed_source_control_read(journal => {
     journal
     .select_configured_https_saved_run_in_original_read(
       authenticated_principal,

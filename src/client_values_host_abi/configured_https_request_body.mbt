@@ -200,30 +200,13 @@ pub fn client_close_configured_https_request_body(
 }
 
 ///|
-fn[T] InstalledLocalRuntime::with_configured_https_control_read(
-  self : Self,
-  observe : (@installed_host.NativeLocalJournalCapture) -> T,
-) -> Result[T, @installed_host.NativeLocalAdoptionIssue] {
-  guard self.journal is Some(journal) else { return Err(Closed) }
-  match self.submission {
-    None => journal.with_original_read(_ => observe(journal))
-    Some(submission) => {
-      guard submission.publication_store.operation is Some(operation) else {
-        return Err(OriginalResourceScopePending)
-      }
-      operation.with_original_source_control_read(observe)
-    }
-  }
-}
-
-///|
 fn[T] ConfiguredHttpsRequestBody::prepare_in_original_scope(
   self : Self,
   prepare : () -> Result[T, InstalledLocalRuntimeIssue],
 ) -> Result[T, InstalledLocalRuntimeIssue] {
   if self.lane is SourceControl && self.original.submission is Some(_) {
     self.original
-    .with_configured_https_control_read(journal => {
+    .with_installed_source_control_read(journal => {
       journal.outside_original_read(prepare)
     })
     .bind(value => value)

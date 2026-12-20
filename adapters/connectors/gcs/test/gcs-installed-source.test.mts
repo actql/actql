@@ -56,7 +56,7 @@ const hook = registerHooks({resolve(specifier, context, next) {
 const {loadInstalledSource, installedSourceIdentity} = await import('../../../host-node/installed-source.mjs');
 const {createInstalledLoaderParent, installedFailureCode} =
   await import('../../../host-node/fixtures/installed-loader-parent.fixture.mjs');
-const {connectEmbeddedLocal} = await import('../../../host-node/embedded-local.mjs');
+const {connect: connectLocal} = await import('@actql/node');
 const {openInstalledRemoteHttpHost} = await import('@actql/local-node/http-host');
 test.after(() => hook.deregister());
 
@@ -131,18 +131,6 @@ async function fixture(t: TestContext, {token, largeListing = false, prefix = 't
     secretCalls++;
     return token ?? assert.fail('No real credential or GCS request is authorized');
   };
-  // Run acceptance is a separate Host decision from the Connector's read grant.
-  const hostAccount = canonicalJson({version: 'actql-execution-account-config/0.1',
-    account_id: 'gcs-public-fixture', entries: [{entry_id: 'run', outcome: 'allow',
-      exclusions: [], principal: {all: true}, connection: {all: true},
-      resource: {all: true}, operation: {any_of: ['read', 'write']}}]});
-  const authorization = {accountConfiguration: hostAccount,
-    observe(event: string, detail: unknown) {
-      if (event === 'dispatch_failed') t.diagnostic(inspect(detail, {depth: 8}));
-    },
-    reviewers: [{keyId: 'reviewer', reviewerId: 'reviewer', principalId: userInfo().username,
-      publicKey: keys.publicKey.export({type: 'spki', format: 'pem'})}],
-    hostKey: {keyId: 'host', privateKey: keys.privateKey.export({type: 'pkcs8', format: 'pem'})}};
   const options = {root: scratch.path, principalId: userInfo().username, moon: runtime, runtimeUrl,
     baseEnvironmentWire, resolveSecret};
   let loaderParent: LoaderParent | undefined;
@@ -162,7 +150,7 @@ async function fixture(t: TestContext, {token, largeListing = false, prefix = 't
     scratch.passed();
   });
   return {scratch, site, siteProfilePath, profile, profilePath, declared, queryAliases, resources,
-    load, closers, authorization, secretCalls: () => secretCalls, resolveSecret, options};
+    load, closers, secretCalls: () => secretCalls, resolveSecret, options};
 }
 
 type Fixture = Awaited<ReturnType<typeof fixture>>;
@@ -206,9 +194,10 @@ function acceptancePrograms(value: Fixture, expectedObjects = [{
   value.profile.connectorId);
 }
 
-type ConfiguredHostFixture = Readonly<{
-  directory: string; account: string; realization: string; key: string; cert: string; ca: string;
-}>;
+type ConfiguredHostFixture = Readonly<
+  {entrance: 'Local'; directory: string} |
+  {entrance: 'HTTPS'; directory: string; account: string; realization: string; key: string; cert: string; ca: string}
+>;
 
 async function connectFixture(t: TestContext, entrance: Entrance, value: Fixture,
   {lookup = true, lookupPolicy = hostLookupExecutionPolicy, results = ['files'], onConfigured,
@@ -229,32 +218,33 @@ async function connectFixture(t: TestContext, entrance: Entrance, value: Fixture
     await host?.close();
     if (previousCertificates !== undefined) setDefaultCACertificates(previousCertificates);
   });
+  const base = lookup ? selectInstalledHostEnvironment(moon,
+    value.options.baseEnvironmentWire.trimEnd(), undefined, lookupPolicy) : undefined;
+  const declared = await value.load(base).catch(error => installationFailure(t, error));
+  const environment = declared.environmentWire;
+  await declared.close();
+  const realization = 'row-source-acquired';
+  const account = await adoptHttpsSiteForTest({directory, profile: {...value.profile, queryAliases: value.queryAliases},
+    site: value.site, environment, realization, sourceConnection: `gcs:${value.profile.project}/${value.profile.bucket}`,
+    resources: value.resources, results, cancellation: true});
+  const observe = onPhysicalStart === undefined ? {} : {observe: onPhysicalStart};
   if (entrance === 'Local') {
-    const installation = {directory, sourceProfilePath: value.profilePath,
-      resolveSourceSecret: value.resolveSecret, authorization: value.authorization,
-      ...(lookup ? {hostLookupExecutionPolicy: lookupPolicy} : {})};
-    client = await connectEmbeddedLocal({mode: 'local', owner: 'local', durability: 'durable', installation})
+    onConfigured?.({entrance, directory});
+    client = await connectLocal({mode: 'local', owner: 'local', durability: 'durable',
+      installation: {directory, resolveSourceSecret: value.resolveSecret,
+        ...(onPhysicalStart === undefined ? {} : {authorization: observe})}})
       .catch(error => installationFailure(t, error));
   } else {
-    const base = lookup ? selectInstalledHostEnvironment(moon,
-      value.options.baseEnvironmentWire.trimEnd(), undefined, lookupPolicy) : undefined;
-    const declared = await value.load(base);
-    const environment = declared.environmentWire;
-    await declared.close();
-    const realization = 'row-source-acquired';
-    const account = await adoptHttpsSiteForTest({directory, profile: {...value.profile, queryAliases: value.queryAliases},
-      site: value.site, environment, realization, sourceConnection: `gcs:${value.profile.project}/${value.profile.bucket}`,
-      resources: value.resources, results, cancellation: true});
     const {key, cert, ca} = await fixtureCertificates(value.scratch.path);
     previousCertificates = getCACertificates('default');
     setDefaultCACertificates([...previousCertificates, ca.toString('utf8')]);
-    onConfigured?.({directory, account: account.toString('base64'), realization,
+    onConfigured?.({entrance, directory, account: account.toString('base64'), realization,
       key: key.toString('utf8'), cert: cert.toString('utf8'), ca: ca.toString('utf8')});
     host = await openInstalledRemoteHttpHost({directory, resolveSourceSecret: value.resolveSecret,
       authenticate: header => header === 'Bearer gcs-fixture' ? 'operator' : undefined,
       authorization: {principal: 'operator', connection: 'cli', realization,
         currentAccount: principal => principal === 'operator' ? account : undefined,
-        ...(onPhysicalStart === undefined ? {} : {observe: onPhysicalStart})}})
+        ...observe}})
       .catch(error => installationFailure(t, error));
     server = createServer({key, cert}, host.handler);
     const original = server;
@@ -503,9 +493,10 @@ test(`public ${entrance} LIST_FILES ${outcome}`, {timeout: 20000}, async t => {
 }
 }
 
-function readColdHttpsGcsResult(input: ConfiguredHostFixture, ref: unknown, resultName = 'files') {
+function readColdGcsResult(input: ConfiguredHostFixture, ref: unknown, resultName = 'files') {
   const httpHost = import.meta.resolve('@actql/local-node/http-host');
   const sdk = new URL('../../../../packages/sdk/index.mjs', import.meta.url).href;
+  const nodeSdk = import.meta.resolve('@actql/node');
   const program = `
     import {readFileSync} from 'node:fs';
     import {createServer} from 'node:https';
@@ -513,20 +504,29 @@ function readColdHttpsGcsResult(input: ConfiguredHostFixture, ref: unknown, resu
     import {openInstalledRemoteHttpHost} from ${JSON.stringify(httpHost)};
     import {connect} from ${JSON.stringify(sdk)};
     const input = JSON.parse(readFileSync(0, 'utf8'));
-    setDefaultCACertificates([...getCACertificates('default'), input.ca]);
     let credentialReads = 0;
-    const host = await openInstalledRemoteHttpHost({directory: input.directory,
-      resolveSourceSecret: () => {credentialReads++; throw new Error('UnexpectedColdCredentialRead');},
-      authenticate: header => header === 'Bearer gcs-fixture' ? 'operator' : undefined,
-      authorization: {principal: 'operator', connection: 'cli', realization: input.realization,
-        currentAccount: principal => principal === 'operator' ? Buffer.from(input.account, 'base64') : undefined}});
-    const server = createServer({key: input.key, cert: input.cert}, host.handler);
-    await new Promise((resolve, reject) => {
-      server.once('error', reject);
-      server.listen(0, '127.0.0.1', resolve);
-    });
-    const client = await connect({mode: 'remote', endpoint: 'https://127.0.0.1:' + server.address().port + '/',
-      token: 'gcs-fixture', durability: 'durable'});
+    const resolveSourceSecret = () => {credentialReads++; throw new Error('UnexpectedColdCredentialRead');};
+    let host;
+    let server;
+    let client;
+    if (input.entrance === 'Local') {
+      const {connect: connectLocal} = await import(${JSON.stringify(nodeSdk)});
+      client = await connectLocal({mode: 'local', owner: 'local', durability: 'durable',
+        installation: {directory: input.directory, resolveSourceSecret}});
+    } else {
+      setDefaultCACertificates([...getCACertificates('default'), input.ca]);
+      host = await openInstalledRemoteHttpHost({directory: input.directory, resolveSourceSecret,
+        authenticate: header => header === 'Bearer gcs-fixture' ? 'operator' : undefined,
+        authorization: {principal: 'operator', connection: 'cli', realization: input.realization,
+          currentAccount: principal => principal === 'operator' ? Buffer.from(input.account, 'base64') : undefined}});
+      server = createServer({key: input.key, cert: input.cert}, host.handler);
+      await new Promise((resolve, reject) => {
+        server.once('error', reject);
+        server.listen(0, '127.0.0.1', resolve);
+      });
+      client = await connect({mode: 'remote', endpoint: 'https://127.0.0.1:' + server.address().port + '/',
+        token: 'gcs-fixture', durability: 'durable'});
+    }
     try {
       const run = await client.attach(input.ref);
       const status = await run.status();
@@ -537,9 +537,11 @@ function readColdHttpsGcsResult(input: ConfiguredHostFixture, ref: unknown, resu
         ref: run.ref, rows, description, credentialReads}));
     } finally {
       await client.close();
-      server.closeAllConnections();
-      await new Promise(resolve => server.close(resolve));
-      await host.close();
+      if (server !== undefined) {
+        server.closeAllConnections();
+        await new Promise(resolve => server.close(resolve));
+      }
+      await host?.close();
     }
   `;
   return JSON.parse(execFileSync(process.execPath, ['--input-type=module', '-e', program], {
@@ -607,7 +609,7 @@ test('configured HTTPS publishes GCS keyed Content from the original Store and r
       .flatMap(({name}) => [`metadata:${name}`, `media:${name}`]).sort());
     assert.ok(cold);
     for (const close of value.closers.splice(0).reverse()) await close();
-    const reopened = readColdHttpsGcsResult(cold, run.ref);
+    const reopened = readColdGcsResult(cold, run.ref);
     assert.notEqual(reopened.pid, process.pid);
     assert.equal(reopened.state, 'succeeded');
     assert.equal(reopened.credentialReads, 0);
@@ -647,73 +649,75 @@ const objectColumns = [
   {name: 'metadata', contract: {type: 'json', nullable: true}},
 ];
 
-for (const captureSort of [false, true]) {
-  test(`public GCS Named Result preserves exact signed64 and JSON across same-Run reopening (${captureSort ? 'capture assertion and sort' : 'capture assertion'})`,
-    {timeout: 20000}, async t => {
-    const token = 'local-gcs-typed-object-fixture';
-    const value = await fixture(t, {token, prefix: 'in/', maxPageItems: 3, resources: ['objects']});
-    const pages: (string | null)[] = [];
-    await mockGcsProvider(t, value, (request, response) => {
-      assert.equal(request.method, 'GET');
-      assert.equal(request.headers.authorization, `Bearer ${token}`);
-      assert.equal(request.url, '/storage/v1/b/actql-fixture/o?prefix=in%2F&maxResults=3&projection=noAcl' +
-        (pages.length === 0 ? '' : '&pageToken=next'));
-      const page = pages.length === 0 ? {kind: 'storage#objects', nextPageToken: 'next'}
-        : {kind: 'storage#objects', items: [typedObjects[2], typedObjects[0], typedObjects[1]]};
-      pages.push(new URL(request.url!, 'https://storage.googleapis.com').searchParams.get('pageToken'));
-      response.writeHead(200, {'content-type': 'application/json'});
-      response.end(JSON.stringify(page));
+for (const entrance of ['Local', 'HTTPS'] as const) {
+  for (const captureSort of [false, true]) {
+    test(`public ${entrance} GCS Named Result preserves exact signed64 and JSON across same-Run reopening (${captureSort ? 'capture assertion and sort' : 'capture assertion'})`,
+      {timeout: 20000}, async t => {
+      const token = 'local-gcs-typed-object-fixture';
+      const value = await fixture(t, {token, prefix: 'in/', maxPageItems: 3, resources: ['objects']});
+      const pages: (string | null)[] = [];
+      await mockGcsProvider(t, value, (request, response) => {
+        assert.equal(request.method, 'GET');
+        assert.equal(request.headers.authorization, `Bearer ${token}`);
+        assert.equal(request.url, '/storage/v1/b/actql-fixture/o?prefix=in%2F&maxResults=3&projection=noAcl' +
+          (pages.length === 0 ? '' : '&pageToken=next'));
+        const page = pages.length === 0 ? {kind: 'storage#objects', nextPageToken: 'next'}
+          : {kind: 'storage#objects', items: [typedObjects[2], typedObjects[0], typedObjects[1]]};
+        pages.push(new URL(request.url!, 'https://storage.googleapis.com').searchParams.get('pageToken'));
+        response.writeHead(200, {'content-type': 'application/json'});
+        response.end(JSON.stringify(page));
+      });
+      let cold: ConfiguredHostFixture | undefined;
+      let starts = 0;
+      const client = await connectFixture(t, entrance, value, {
+        results: ['r', 'resources'], onConfigured: original => {cold = original;},
+        onPhysicalStart: () => {starts++;},
+      });
+      const captureFields = [...objectFields, 'resource'];
+      const program = {version: 'actql/0.1', id: 'gcs-public-typed-result', stages: [{id: 'scan',
+        inputs: {objects: {connector: 'storage', resource: 'objects', view: 'records', request: {prefix: null}}},
+        steps: [{from: 'objects', filter: 'true', as: 'listed'},
+          {from: 'listed', select: captureFields, as: 'rows'},
+          {from: 'rows', assert_rows: {unique_by: ['name']}, as: 'unique_names'},
+          ...(captureSort ? [{from: 'unique_names', sort: [{name: 'asc'}], as: 'ordered_capture'}] : [])],
+        results: {r: {from: captureSort ? 'ordered_capture' : 'unique_names', fields: captureFields}}}, {id: 'compute',
+        inputs: {rows: {result: {stage: 'scan', result: 'r'}}},
+        steps: [captureSort ? {from: 'rows', select: captureFields, as: 'ordered'}
+          : {from: 'rows', sort: [{name: 'asc'}], as: 'ordered'}],
+        results: {r: {from: 'ordered', fields: objectFields}, resources: {from: 'ordered', fields: ['resource']}}}],
+        results: {r: {from: {stage: 'compute', result: 'r'}},
+          resources: {from: {stage: 'compute', result: 'resources'}}}};
+      const check = await client.check(program, {kind: 'program', scope: 'bound_input'});
+      assert.equal(('report' in check ? check.report.verdict : undefined), 'verified', inspect(check, {depth: 8}));
+      assert.deepEqual(pages, []);
+      const signal = AbortSignal.timeout(15000);
+      const run = await client.startSource(JSON.stringify(program), {format: 'json',
+        submissionRef: client.newSubmission({nonce: 'gcs-public-original'}), signal});
+      const state = await run.wait({signal});
+      assert.equal(state.status, 'succeeded', inspect(state, {depth: 12}));
+      const description = await run.result('r').describe();
+      assert.deepEqual(description.columns, objectColumns);
+      assert.deepEqual(await run.result('r').all(), typedObjectRows);
+      const references = (await run.result('resources').all()).map(({resource}) => resource);
+      assert.equal(references.length, typedObjects.length);
+      assert.ok(references.every(reference => reference && typeof reference === 'object' &&
+        '$actql_ref' in reference && reference.$actql_ref === 'resource' &&
+        'resource_kind' in reference && reference.resource_kind === 'file' &&
+        'provider_namespace' in reference && reference.provider_namespace === 'gcs'));
+      assert.equal(new Set(references.map(reference => canonicalJson(reference))).size, typedObjects.length);
+      assert.equal(starts, 1);
+      assert.deepEqual(pages, [null, 'next'], 'the empty continuation is not an end-of-stream');
+      assert.ok(cold);
+      for (const close of value.closers.splice(0).reverse()) await close();
+      const reopened = readColdGcsResult(cold, run.ref, 'r');
+      assert.notEqual(reopened.pid, process.pid);
+      assert.deepEqual(reopened.ref, run.ref);
+      assert.equal(reopened.state, 'succeeded');
+      assert.equal(reopened.control?.physical_stop, 'confirmed');
+      assert.deepEqual(reopened.description, description);
+      assert.deepEqual(reopened.rows, typedObjectRows);
+      assert.equal(reopened.credentialReads, 0);
+      assert.deepEqual(pages, [null, 'next']);
     });
-    let cold: ConfiguredHostFixture | undefined;
-    let starts = 0;
-    const client = await connectFixture(t, 'HTTPS', value, {
-      results: ['r', 'resources'], onConfigured: original => {cold = original;},
-      onPhysicalStart: () => {starts++;},
-    });
-    const captureFields = [...objectFields, 'resource'];
-    const program = {version: 'actql/0.1', id: 'gcs-public-typed-result', stages: [{id: 'scan',
-      inputs: {objects: {connector: 'storage', resource: 'objects', view: 'records', request: {prefix: null}}},
-      steps: [{from: 'objects', filter: 'true', as: 'listed'},
-        {from: 'listed', select: captureFields, as: 'rows'},
-        {from: 'rows', assert_rows: {unique_by: ['name']}, as: 'unique_names'},
-        ...(captureSort ? [{from: 'unique_names', sort: [{name: 'asc'}], as: 'ordered_capture'}] : [])],
-      results: {r: {from: captureSort ? 'ordered_capture' : 'unique_names', fields: captureFields}}}, {id: 'compute',
-      inputs: {rows: {result: {stage: 'scan', result: 'r'}}},
-      steps: [captureSort ? {from: 'rows', select: captureFields, as: 'ordered'}
-        : {from: 'rows', sort: [{name: 'asc'}], as: 'ordered'}],
-      results: {r: {from: 'ordered', fields: objectFields}, resources: {from: 'ordered', fields: ['resource']}}}],
-      results: {r: {from: {stage: 'compute', result: 'r'}},
-        resources: {from: {stage: 'compute', result: 'resources'}}}};
-    const check = await client.check(program, {kind: 'program', scope: 'bound_input'});
-    assert.equal(('report' in check ? check.report.verdict : undefined), 'verified', inspect(check, {depth: 8}));
-    assert.deepEqual(pages, []);
-    const signal = AbortSignal.timeout(15000);
-    const run = await client.startSource(JSON.stringify(program), {format: 'json',
-      submissionRef: client.newSubmission({nonce: 'gcs-public-original'}), signal});
-    const state = await run.wait({signal});
-    assert.equal(state.status, 'succeeded', inspect(state, {depth: 12}));
-    const description = await run.result('r').describe();
-    assert.deepEqual(description.columns, objectColumns);
-    assert.deepEqual(await run.result('r').all(), typedObjectRows);
-    const references = (await run.result('resources').all()).map(({resource}) => resource);
-    assert.equal(references.length, typedObjects.length);
-    assert.ok(references.every(reference => reference && typeof reference === 'object' &&
-      '$actql_ref' in reference && reference.$actql_ref === 'resource' &&
-      'resource_kind' in reference && reference.resource_kind === 'file' &&
-      'provider_namespace' in reference && reference.provider_namespace === 'gcs'));
-    assert.equal(new Set(references.map(reference => canonicalJson(reference))).size, typedObjects.length);
-    assert.equal(starts, 1);
-    assert.deepEqual(pages, [null, 'next'], 'the empty continuation is not an end-of-stream');
-    assert.ok(cold);
-    for (const close of value.closers.splice(0).reverse()) await close();
-    const reopened = readColdHttpsGcsResult(cold, run.ref, 'r');
-    assert.notEqual(reopened.pid, process.pid);
-    assert.deepEqual(reopened.ref, run.ref);
-    assert.equal(reopened.state, 'succeeded');
-    assert.equal(reopened.control?.physical_stop, 'confirmed');
-    assert.deepEqual(reopened.description, description);
-    assert.deepEqual(reopened.rows, typedObjectRows);
-    assert.equal(reopened.credentialReads, 0);
-    assert.deepEqual(pages, [null, 'next']);
-  });
+  }
 }
