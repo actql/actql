@@ -288,10 +288,7 @@ async fn local_effect_prepare_start_with_clocks(
         run.retention,
         native_mock_effect_record_bytes(run),
       )
-      selected.observe_mock_effect_targets()
-      selected.prepare_mock_effect_preview(run, binding)
-      selected.prepare_mock_effect_computation(run)
-      selected.persist_mock_effect_review(run)
+      selected.finish_mock_model_effect(run, binding)
     }
     return AlreadyAccepted
   }

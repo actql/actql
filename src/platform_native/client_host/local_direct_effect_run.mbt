@@ -296,6 +296,7 @@ pub(all) suberror NativeLocalFileEffectModelIssue {
   Start(NativeClientMockModelIssue)
   Authority(NativeClientMockModelIssue)
   Input(String)
+  Retention(NativeLocalAdoptionIssue)
   SourceIdentity(NativeLocalEffectSourceIdentityIssue)
   Step(String, NativeClientMockModelIssue)
 }
@@ -587,44 +588,29 @@ pub fn[ScopeIssue] NativeLocalFileEffectWork::run_direct_in_original_read(
     Ok(value) => value
     Err(issue) => raise NativeLocalDirectFileEffectIssue::Journal(issue)
   }
-  let preview = ports.with_request(journal, () => {
-    let preview = self.build_preview(
-      captured,
-      proposals,
-      self.first.materials,
-      installations,
-      installation.store_authority_cid,
-      max_bytes,
-      limits.max_result_fields,
-      () => (observation, invocation, [], direct.observations, None),
-      ports.report_proposal,
-    )
-    self.bind_direct_dependencies(
-      run,
-      direct,
-      proposals,
-      preview,
-      retention,
-      installation.store_authority_cid,
-      max_bytes,
-      ports.report_proposal,
-      values_installation=installation.source_free,
-    )
-    preview
-  })
-  ports.with_request(journal, () => {
-    self.build_computation(
-      captured,
-      proposals,
-      preview,
-      execution,
-      limits,
-      max_bytes,
-      ports.report_proposal,
-      direct_sources=Some(direct),
-      managed_run=Some(run),
-    )
-  })
+  self.prepare_file_effect_review_outputs_in_original_read(
+    journal,
+    run,
+    { captured, proposals, materials: self.first.materials, execution, limits, },
+    installations,
+    installation.store_authority_cid,
+    max_bytes,
+    () => (observation, invocation, [], direct.observations, None),
+    preview => {
+      self.bind_direct_dependencies(
+        run,
+        direct,
+        proposals,
+        preview,
+        retention,
+        installation.store_authority_cid,
+        max_bytes,
+        ports.report_proposal,
+        values_installation=installation.source_free,
+      )
+    },
+    ports,
+  )
   match
     self.save_review_in_original_read(
       journal,

@@ -41,6 +41,7 @@ fn LocalCommandBusinessPreparation::file_effect_ports(
   business : LocalCommandBusinessOriginal,
   arena : @initial_arena.InstalledArenaHost,
   execution : @initial_arena.InstalledArenaRetainedExecution,
+  project_body_error~ : ((Error) -> Unit raise ClientStop)? = None,
 ) -> @local_host.NativeLocalFileEffectPorts[
   @initial_arena.InstalledArenaRetainedExecutionIssue,
 ] {
@@ -80,7 +81,10 @@ fn LocalCommandBusinessPreparation::file_effect_ports(
     },
     request_body_error: (issue, returned) => {
       try {
-        self.stop_mock_file_effect(issue)
+        match project_body_error {
+          Some(project) => project(issue)
+          None => self.stop_mock_file_effect(issue)
+        }
         issue
       } catch {
         ClientStop(message) as error => {

@@ -112,22 +112,3 @@ fn LocalCommandBusinessPreparation::owns_file_effect_read(
   business.request_run is Some(active) &&
   physical_equal(active, run)
 }
-
-///|
-fn LocalCommandBusinessPreparation::require_mock_effect_source(
-  self : Self,
-  model : @local_host.NativeClientMockModelWork,
-  connection : String,
-  resource : String,
-  reason : String,
-) -> Unit raise ClientStop {
-  if model.require_source_in_original_read(
-      self.connection,
-      connection,
-      resource,
-    )
-    is Err(issue) {
-    self.original.retain_primary(CommandBusinessModel(issue))
-    stop(reason)
-  }
-}

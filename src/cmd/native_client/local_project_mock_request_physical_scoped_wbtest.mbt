@@ -4431,3 +4431,115 @@ fn LocalNativeMockEffectPlan::prepare_direct_mock_effect_proposals(
     InvocationUnavailable => stop("LocalOriginalEffectInvocationUnavailable")
   }
 }
+
+///|
+fn LocalNativeMockEffectPlan::observe_mock_effect_targets_in_original_request(
+  state : Self,
+  run : @local_values.ClientInstalledManagedRun,
+  proposals : LocalNativeMockEffectProposals,
+  installations : Array[LocalProjectMockWriteInstallation],
+  require_target_read : (String, String) -> Unit raise ClientStop,
+  require_progress : () -> Unit raise ClientStop,
+  in_request : (() -> Unit raise ClientStop) -> Unit raise ClientStop,
+  report : (LocalCommandPreparationIssue) -> Unit,
+) -> Unit raise ClientStop {
+  guard state.proposals is Some(original) && physical_equal(original, proposals) else {
+    stop("LocalOriginalEffectTargetsUnavailable")
+  }
+  with_local_effect_target(
+    () => {
+      @local_host.observe_native_local_file_effect_targets(
+        run,
+        state._retained_prepared,
+        state.first.request,
+        state._retained_plan,
+        proposals.inputs,
+        proposals.members.length(),
+        index => proposals.members[index].rows,
+        installations,
+        state.targets,
+        fn(connection, resource) raise Error {
+          require_target_read(connection, resource)
+        },
+        fn() raise Error { require_progress() },
+        task => in_request(() => with_local_effect_target(task, report)),
+        issue => report(local_effect_target_cause(issue)),
+      )
+    },
+    report,
+  )
+}
+
+///|
+fn LocalNativeMockEffectPlan::build_mock_effect_preview(
+  state : Self,
+  installations : Array[LocalProjectMockWriteInstallation],
+  store_authority_cid : String,
+  max_bytes : Int32,
+  max_fields : Int32,
+  observe : () -> (
+    @publication.RunEvidenceValue,
+    @publication.PublicationContract,
+    Array[@publication.RunEvidenceValue],
+    Array[@publication.RunEvidenceValue],
+    String?,
+  ) raise ClientStop,
+  report : (LocalNativeMockEffectProposalIssue) -> Unit,
+) -> (
+  LocalNativeMockEffectProposals,
+  @run_host.ClientEffectRunMaterials,
+  @local_host.NativeLocalEffectPreview,
+) raise ClientStop {
+  project_local_file_effect_preview(() => {
+    guard state.effect_capture is Some(captured) &&
+      state.proposals is Some(proposals) &&
+      proposals.materials is Some(materials) &&
+      state.preview is None else {
+      raise @local_host.NativeLocalEffectPreviewIssue::Stage(CaptureTuple, None)
+    }
+    let preview = state.build_preview(
+      captured,
+      proposals,
+      materials,
+      installations,
+      store_authority_cid,
+      max_bytes,
+      max_fields,
+      () => observe(),
+      report,
+    )
+    (proposals, materials, preview)
+  })
+}
+
+///|
+fn LocalNativeMockEffectPlan::build_mock_effect_computation(
+  state : Self,
+  limits : @run_host.PublicationOutputExportLimits,
+  max_bytes : Int32,
+  report : (LocalNativeMockEffectProposalIssue) -> Unit,
+  managed_run~ : @local_values.ClientInstalledManagedRun? = None,
+) -> Unit raise ClientStop {
+  guard state.effect_capture is Some(captured) &&
+    state.proposals is Some(proposals) &&
+    state.preview is Some(preview) &&
+    state.suffix is Some(execution) &&
+    state.computation is None else {
+    stop("LocalOriginalEffectComputationUnavailable")
+  }
+  state.build_computation(
+    captured,
+    proposals,
+    preview,
+    execution,
+    limits,
+    max_bytes,
+    report,
+    direct_sources=state.direct_sources,
+    managed_run~,
+  ) catch {
+    Unavailable => stop("LocalOriginalEffectComputationUnavailable")
+    ResultUnavailable => stop("LocalOriginalEffectComputationResultUnavailable")
+    ProposalUnavailable => stop("LocalOriginalEffectProposalsUnavailable")
+  }
+}

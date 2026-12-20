@@ -2,28 +2,28 @@
 // Merge only already retained original bodies. The existing dependency Owner
 // derives/checks every edge and local source root; this caller neither repairs
 // missing evidence nor turns metadata into a physical Store holding.
-fn LocalCommandBusinessPreparation::prepare_mock_effect_dependency_inventory(
+fn NativeLocalFileEffectWork::prepare_model_effect_dependency_inventory(
   self : Self,
-  state : LocalNativeMockEffectPlan,
-  proposals : LocalNativeMockEffectProposals,
-  materials : @run_host.ClientEffectRunMaterials,
-  preview : LocalNativeMockEffectPreview,
+  proposals : NativeLocalEffectProposals,
+  materials : @host.ClientEffectRunMaterials,
+  preview : NativeLocalEffectPreview,
   retention : Array[@publication.CapturedEffectDependencyBody],
-  installation : LocalRunInstallation,
-) -> Unit raise ClientStop {
+  store_authority_cid : String,
+  max_bytes : Int32,
+  report : (NativeLocalEffectProposalIssue) -> Unit,
+) -> Unit raise Error {
   guard proposals._retained_local_manifest is Some(manifest) &&
     proposals.invocation is Some(invocation) &&
-    state._retained_local_model_observation is Some(model) &&
-    state._retained_local_model_dependencies is Some(model_dependencies) &&
+    self._retained_local_model_observation is Some(model) &&
+    self._retained_local_model_dependencies is Some(model_dependencies) &&
     preview._retained_sources.length() == proposals.members.length() &&
     preview._retained_dependency_inventory is None else {
-    stop("LocalOriginalEffectDependencyInventoryUnavailable")
+    raise NativeLocalEffectPreviewIssue::DependencyInventoryUnavailable
   }
-  let policy = @run_host.client_standard_effect_computation_limits()
-  let max_bytes = native_mock_effect_record_bytes(installation)
+  let policy = @host.client_standard_effect_computation_limits()
   let max_nodes = policy.effects.max_admission_nodes
   let max_depth = policy.effects.max_admission_depth
-  let work = state.first._retained_models[0]._retained_limits.output_work
+  let work = self.first._retained_models[0]._retained_limits.output_work
   let limits : @publication.CapturedEffectDependencyLimits = {
     max_entries: Int32::min(4096, work),
     max_total_bytes: max_bytes,
@@ -36,15 +36,15 @@ fn LocalCommandBusinessPreparation::prepare_mock_effect_dependency_inventory(
   let mut remaining = max_bytes
   let refuse = fn(
     issue : @publication.CapturedEffectDependencyIssue,
-  ) -> Unit raise ClientStop {
-    let result : Result[Unit, LocalNativeMockEffectProposalIssue] = Err(
+  ) -> Unit raise Error {
+    let result : Result[Unit, NativeLocalEffectProposalIssue] = Err(
       Inventory(issue),
     )
-    result.native_effect_proposal(self.original)
+    result.require_native_local_effect_proposal(report)
   }
   let retain = fn(
     body : @publication.CapturedEffectDependencyBody,
-  ) -> Unit raise ClientStop {
+  ) -> Unit raise Error {
     let key = @publication.captured_effect_dependency_body_kind(body) +
       "\u0000" +
       @publication.captured_effect_dependency_body_cid(body)
@@ -67,12 +67,12 @@ fn LocalCommandBusinessPreparation::prepare_mock_effect_dependency_inventory(
     seen[key] = wire
   }
   let retain_capture = fn(
-    capture : @run_host.ClientEffectDependencyCapture,
-  ) -> Unit raise ClientStop {
-    let count = @run_host.client_effect_dependency_capture_body_count(capture)
+    capture : @host.ClientEffectDependencyCapture,
+  ) -> Unit raise Error {
+    let count = @host.client_effect_dependency_capture_body_count(capture)
     for index in 0..<count {
       retain(
-        @run_host.client_effect_dependency_capture_body_at(capture, index).unwrap(),
+        @host.client_effect_dependency_capture_body_at(capture, index).unwrap(),
       )
     }
   }
@@ -80,12 +80,12 @@ fn LocalCommandBusinessPreparation::prepare_mock_effect_dependency_inventory(
     kind : String,
     cid : String?,
     wire : String,
-  ) -> Unit raise ClientStop {
+  ) -> Unit raise Error {
     let body = @publication.admit_captured_effect_dependency_body(
         kind, cid, wire, max_bytes, max_nodes, max_depth,
       )
-      .map_err(issue => LocalNativeMockEffectProposalIssue::Inventory(issue))
-      .native_effect_proposal(self.original)
+      .map_err(issue => NativeLocalEffectProposalIssue::Inventory(issue))
+      .require_native_local_effect_proposal(report)
     retain(body)
   }
   for body in retention {
@@ -101,15 +101,15 @@ fn LocalCommandBusinessPreparation::prepare_mock_effect_dependency_inventory(
     append(
       "local_computation",
       None,
-      @run_host.client_effect_local_invocation_json(
-        @run_host.client_effect_acquired_invocation(source.source),
+      @host.client_effect_local_invocation_json(
+        @host.client_effect_acquired_invocation(source.source),
       ),
     )
     if source.manifest is Some(original) {
       append(
         "local_manifest",
         None,
-        @run_host.client_effect_local_manifest_json(original),
+        @host.client_effect_local_manifest_json(original),
       )
     }
     for capture in source.captures {
@@ -120,28 +120,28 @@ fn LocalCommandBusinessPreparation::prepare_mock_effect_dependency_inventory(
     append(
       "result_import_observation",
       None,
-      @run_host.client_effect_result_import_observation_json(observed),
+      @host.client_effect_result_import_observation_json(observed),
     )
   }
   if proposals.imports is Some(original) {
     append(
       "acquisition_scope",
       None,
-      @run_host.client_effect_imported_scope_json(original),
+      @host.client_effect_imported_scope_json(original),
     )
-    for relation in @run_host.client_effect_imported_relation_bodies(original) {
+    for relation in @host.client_effect_imported_relation_bodies(original) {
       append("acquisition_relation", None, relation)
     }
   }
   guard proposals.acquired is Some(acquired) else {
-    stop("LocalOriginalEffectDependencyInventoryUnavailable")
+    raise NativeLocalEffectPreviewIssue::DependencyInventoryUnavailable
   }
   // The Model Artifact retains the combined imported+keyed scope. Individual
   // Source and imported scopes above are its inputs, not that original body.
   append(
     "acquisition_scope",
     None,
-    @run_host.client_effect_model_acquired_scope_json(acquired),
+    @host.client_effect_model_acquired_scope_json(acquired),
   )
   retain(model)
   for (kind, cid, wire) in model_dependencies {
@@ -153,25 +153,22 @@ fn LocalCommandBusinessPreparation::prepare_mock_effect_dependency_inventory(
     proposals._retained_direct_evidence
   }
   for acquired in source_evidence {
-    for
-      (kind, wire) in @run_host.client_effect_acquired_dependency_bodies(
-        acquired,
-      ) {
+    for (kind, wire) in @host.client_effect_acquired_dependency_bodies(acquired) {
       append(
         kind,
         if kind == "request_values" {
-          Some(@run_host.client_effect_acquired_request_cid(acquired))
+          Some(@host.client_effect_acquired_request_cid(acquired))
         } else {
           None
         },
         wire,
       )
     }
-    let catalog = @run_host.client_effect_acquired_catalog_bodies(
+    let catalog = @host.client_effect_acquired_catalog_bodies(
         acquired, max_bytes, max_nodes, max_depth,
       )
-      .map_err(issue => LocalNativeMockEffectProposalIssue::Source(issue))
-      .native_effect_proposal(self.original)
+      .map_err(issue => NativeLocalEffectProposalIssue::Source(issue))
+      .require_native_local_effect_proposal(report)
     for (kind, cid, wire) in catalog {
       append(kind, Some(cid), wire)
     }
@@ -180,75 +177,52 @@ fn LocalCommandBusinessPreparation::prepare_mock_effect_dependency_inventory(
   // They are not additional Effect sources or roots. Only dependencies of
   // actual consumed members belong in this exact saved Effect closure.
   let construction = proposals.construction.unwrap_or_else(() => {
-    stop("LocalOriginalEffectDependencyInventoryUnavailable")
+    raise NativeLocalEffectPreviewIssue::DependencyInventoryUnavailable
   })
   // Measuring uses the existing bounded Writer frame inventory, conservatively
-  // including hash state. It owns no output text. No retained body is invented.
-  let measuring = @local_host.native_local_effect_dependency_measurement_bytes(
+  // including hash self. It owns no output text. No retained body is invented.
+  let measuring = native_local_effect_dependency_measurement_bytes(
     max_nodes, max_depth,
   ).unwrap_or_else(() => {
-    stop("LocalOriginalEffectDependencyInventoryUnavailable")
+    raise NativeLocalEffectPreviewIssue::DependencyInventoryUnavailable
   })
   if !construction.resize(
-      self.original.report_file_effect_proposal(),
+      report,
       construction.recipe,
       construction.retained,
       Int64::max(construction.workspace, measuring),
     ) {
-    stop("LocalOriginalEffectDependencyInventoryUnavailable")
+    raise NativeLocalEffectPreviewIssue::DependencyInventoryUnavailable
   }
-  let policy_bodies = @run_host.prepared_client_effect_publication_policy_bodies(
-      state._retained_prepared,
+  let policy_bodies = @host.prepared_client_effect_publication_policy_bodies(
+      self._retained_prepared,
       max_bytes,
       max_nodes,
       max_depth,
       retained_body_keys=Some(seen),
       before_body=Some((bytes, nodes, depth) => {
-        construction.prepare_canonical(
-          self.original.report_file_effect_proposal(),
-          bytes,
-          nodes,
-          depth,
-        )
+        construction.prepare_canonical(report, bytes, nodes, depth)
       }),
     )
-    .map_err(issue => {
-      LocalNativeMockEffectProposalIssue::PolicyDependency(issue)
-    })
-    .native_effect_proposal(self.original)
+    .map_err(issue => NativeLocalEffectProposalIssue::PolicyDependency(issue))
+    .require_native_local_effect_proposal(report)
   for (kind, cid, wire) in policy_bodies {
     append(kind, Some(cid), wire)
   }
   for index, entry in proposals.members {
     guard entry._retained_artifact is Some(artifact) &&
       entry._retained_dependency is Some(capture) &&
-      @run_host.client_effect_dependency_capture_matches_artifact(
-        capture, artifact,
-      ) else {
-      stop("LocalOriginalEffectDependencyInventoryUnavailable")
+      @host.client_effect_dependency_capture_matches_artifact(capture, artifact) else {
+      raise NativeLocalEffectPreviewIssue::DependencyInventoryUnavailable
     }
     retain_capture(capture)
-    let original_artifact = @run_host.client_effect_local_result_artifact_contract(
+    let original_artifact = @host.client_effect_local_result_artifact_contract(
       artifact,
     )
-    project_local_file_effect_preview(() => {
-      @local_host.bind_native_local_effect_dependency_source(
-        proposals,
-        preview,
-        index,
-        artifact,
-        materials,
-        manifest,
-        invocation,
-        installation.store_authority_cid,
-        max_bytes,
-        max_nodes,
-        max_depth,
-        issue => {
-          self.original.retain_primary(CommandBusinessEffectProposals(issue))
-        },
-      )
-    })
+    bind_native_local_effect_dependency_source(
+      proposals, preview, index, artifact, materials, manifest, invocation, store_authority_cid,
+      max_bytes, max_nodes, max_depth, report,
+    )
     let root = @publication.admit_publication_effect_dependency_body(
         "result_artifact",
         @publication.publication_contract_json(original_artifact),
@@ -256,8 +230,8 @@ fn LocalCommandBusinessPreparation::prepare_mock_effect_dependency_inventory(
         max_nodes,
         max_depth,
       )
-      .map_err(issue => LocalNativeMockEffectProposalIssue::Inventory(issue))
-      .native_effect_proposal(self.original)
+      .map_err(issue => NativeLocalEffectProposalIssue::Inventory(issue))
+      .require_native_local_effect_proposal(report)
     roots.push(root)
   }
   // The original capture holds the live collector. Keep that backing
@@ -274,7 +248,7 @@ fn LocalCommandBusinessPreparation::prepare_mock_effect_dependency_inventory(
   if references > limits.max_references.to_int64() {
     refuse(ReferenceLimit)
   }
-  let graph = @local_values.installed_effect_dependency_graph_capacity(
+  let graph = @local.installed_effect_dependency_graph_capacity(
     bodies.length(),
     roots.length(),
     references.to_int(),
@@ -346,7 +320,7 @@ fn LocalCommandBusinessPreparation::prepare_mock_effect_dependency_inventory(
   }
   construction
   .prepare_body_result(prepare_capacity)
-  .native_effect_proposal(self.original)
+  .require_native_local_effect_proposal(report)
   let prepared = @publication.prepare_captured_effect_dependency_inventory(
       bodies,
       roots,
@@ -355,8 +329,8 @@ fn LocalCommandBusinessPreparation::prepare_mock_effect_dependency_inventory(
       _ => true,
       bounded_limits=Some(limits),
     )
-    .map_err(issue => LocalNativeMockEffectProposalIssue::Inventory(issue))
-    .native_effect_proposal(self.original)
+    .map_err(issue => NativeLocalEffectProposalIssue::Inventory(issue))
+    .require_native_local_effect_proposal(report)
   // The original prepared vectors and a growing filtered root array can
   // coexist with the comparison Writer, or with another graph validation
   // after the comparison has returned. No emitted inventory exists yet.
@@ -396,11 +370,11 @@ fn LocalCommandBusinessPreparation::prepare_mock_effect_dependency_inventory(
       max_depth,
       bind_workspace,
     )
-    .native_effect_proposal(self.original)
+    .require_native_local_effect_proposal(report)
   let geometry = @publication.prepared_captured_effect_dependency_inventory_geometry(
     prepared,
   )
-  let envelope = @local_values.installed_effect_dependency_envelope_capacity(
+  let envelope = @local.installed_effect_dependency_envelope_capacity(
     geometry,
     bodies.length(),
     key_units,
@@ -416,13 +390,13 @@ fn LocalCommandBusinessPreparation::prepare_mock_effect_dependency_inventory(
   }
   construction
   .prepare_body_result(issue_capacity)
-  .native_effect_proposal(self.original)
+  .require_native_local_effect_proposal(report)
   preview._retained_dependency_inventory = Some(
     @publication.issue_prepared_captured_effect_dependency_inventory(prepared, _ => {
       true
     })
-    .map_err(issue => LocalNativeMockEffectProposalIssue::Inventory(issue))
-    .native_effect_proposal(self.original),
+    .map_err(issue => NativeLocalEffectProposalIssue::Inventory(issue))
+    .require_native_local_effect_proposal(report),
   )
   if proposals.measured_model_capture {
     preview._retained_dependency_geometry = Some(geometry)

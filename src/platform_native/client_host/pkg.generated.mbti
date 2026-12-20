@@ -647,6 +647,7 @@ pub(all) suberror NativeLocalFileEffectModelIssue {
   Start(NativeClientMockModelIssue)
   Authority(NativeClientMockModelIssue)
   Input(String)
+  Retention(NativeLocalAdoptionIssue)
   SourceIdentity(NativeLocalEffectSourceIdentityIssue)
   Step(String, NativeClientMockModelIssue)
 }
@@ -2411,6 +2412,7 @@ pub fn NativeLocalFileEffectWork::build_computation(Self, @physical_strategy_hos
 pub fn NativeLocalFileEffectWork::build_preview(Self, @physical_strategy_host.CapturedEffectRunDAG, NativeLocalEffectProposals, @run_publication_host.ClientEffectRunMaterials, Array[LocalProjectMockWriteInstallation], String, Int32, Int32, () -> (@actql/actql/run_publication.RunEvidenceValue, @actql/actql/run_publication.PublicationContract, Array[@actql/actql/run_publication.RunEvidenceValue], Array[@actql/actql/run_publication.RunEvidenceValue], String?) raise, (NativeLocalEffectProposalIssue) -> Unit) -> NativeLocalEffectPreview raise
 pub fn NativeLocalFileEffectWork::close_direct_request(Self, @client_local_host.ClientInstalledManagedRun?) -> Result[Bool, NativeLocalFileEffectCloseIssue]
 pub fn NativeLocalFileEffectWork::close_publication_children(Self, @client_local_host.ClientInstalledManagedRun?) -> Result[Bool, NativeLocalFileEffectCloseIssue]
+pub fn[ScopeIssue] NativeLocalFileEffectWork::finish_model_effect_in_original_read(Self, NativeLocalJournalCapture, @client_local_host.ClientInstalledManagedRun, NativeLocalRunPolicyBinding, @publication_store.Store, @client_local_host.ClientLocalRunInstallationData, Array[NativeClientMockModelWork], Array[LocalProjectMockWriteInstallation], Int32, NativeLocalFileEffectPorts[ScopeIssue]) -> Unit raise
 pub fn NativeLocalFileEffectWork::issue_direct_file_source_evidence(Self, @client_local_host.ClientInstalledManagedRun, @run_publication_host.PreparedClientEffectRun, @physical_strategy_host.CapturedEffectRunDAG, String, String) -> Result[NativeLocalFileEffectEvidence, NativeLocalEffectSourceIdentityIssue]
 pub fn NativeLocalFileEffectWork::model_graph(Self) -> @run_publication_host.ClientInferPlanGraph
 pub fn NativeLocalFileEffectWork::new(NativeLocalEffectCompilation, @run_publication_host.PreparedClientEffectComputation, @client_local_host.ClientInstalledEffectManagedPlan, Array[Array[@execution_relation.ExecutionCapacity]]) -> Self

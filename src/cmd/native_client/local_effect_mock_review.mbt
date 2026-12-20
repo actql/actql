@@ -1,33 +1,61 @@
 ///|
-// The accepted Request and original complete computation chain.
-// The Host owns key derivation, paired Store custody and Journal waiting;
-// this thin caller neither substitutes a Source owner nor issues approval.
-fn LocalCommandBusinessPreparation::persist_mock_effect_review(
-  self : LocalCommandBusinessPreparation,
+fn LocalCommandBusinessPreparation::finish_mock_model_effect(
+  self : Self,
   installation : LocalRunInstallation,
+  policy : @local_host.NativeLocalRunPolicyBinding,
 ) -> Unit raise ClientStop {
   guard self.original.business is Some(business) &&
     business.store is Some(store) &&
-    business.effect_model is Some(state) else {
+    business.effect_model is Some(state) &&
+    business.request_run is Some(run) &&
+    self.original.host is Some(arena) &&
+    business.execution is Some(execution) &&
+    self.original.project
+    is Some(
+      {
+        mock_declarations: Some(
+          { write_installations: Some(installations), .. },
+        ),
+        ..
+      },
+    ) else {
     stop("LocalOriginalEffectReviewUnavailable")
   }
-  match
-    state.save_review_in_original_read(
-      self.capture,
-      store,
+  state.finish_model_effect_in_original_read(
+    self.capture,
+    run,
+    policy,
+    store,
+    installation,
+    business.model_work,
+    installations,
+    native_mock_effect_record_bytes(installation),
+    self.file_effect_ports(
+      state,
+      run,
       installation,
-      business.model_work,
-      self.principal,
-      self.connection,
-      local_utc_now,
-      None,
-      native_mock_effect_record_bytes(installation),
-    ) {
-    Ok(_) => ()
-    Err(Unavailable) => stop("LocalOriginalEffectReviewUnavailable")
-    Err(Persistence(issue)) => {
-      self.original.retain_primary(CommandBusinessModel(issue))
-      stop("LocalOriginalEffectReviewPersistenceUnavailable")
-    }
+      business,
+      arena,
+      execution,
+      project_body_error=Some(issue => self.stop_mock_model_effect_review(issue)),
+    ),
+  ) catch {
+    issue => self.stop_mock_model_effect_review(issue)
+  }
+}
+
+///|
+fn[T] LocalCommandBusinessPreparation::stop_mock_model_effect_review(
+  self : Self,
+  issue : Error,
+) -> T raise ClientStop {
+  match issue {
+    @local_host.NativeLocalFileEffectModelIssue::Retention(issue) =>
+      stop(local_host_issue(issue))
+    @local_host.NativeLocalEffectPreviewIssue::_ as issue =>
+      project_local_file_effect_preview(() => raise issue)
+    @local_host.NativeLocalEffectComputationIssue::ResultUnavailable =>
+      stop("LocalOriginalEffectComputationResultUnavailable")
+    issue => self.stop_mock_file_effect(issue)
   }
 }
