@@ -1,0 +1,40 @@
+import {registerHooks} from 'node:module';
+import type {ledgerUsageSnapshot} from '../../host-common/ledger-usage.mjs';
+
+type ReadUsage = () => ReturnType<typeof ledgerUsageSnapshot>;
+
+// Read the exact Ledger lent to RowRun. The fixture forwards the original
+// constructor and every argument without creating a replacement owner.
+export function observeInstalledRowRunLedgers(observe: (ledger: unknown, read: ReadUsage) => void) {
+  const paths = [
+    new URL('../installed-row-run.mjs', import.meta.url).href,
+    new URL('./adapters/host-node/installed-row-run.mjs', import.meta.resolve('@actql/local-node/http-host')).href,
+  ];
+  const reader = new URL('../../host-common/ledger-usage.mjs', import.meta.url).href;
+  const key = import.meta.url;
+  const symbol = Symbol.for(key);
+  Object.assign(globalThis, {[symbol]: observe});
+  const wrappers = new Map(paths.map(path => [path, 'data:text/javascript,' + encodeURIComponent(`
+    import {startInstalledRowRun as start} from ${JSON.stringify(path)};
+    import {ledgerUsageSnapshot} from ${JSON.stringify(reader)};
+    export * from ${JSON.stringify(path)};
+    export function startInstalledRowRun(options) {
+      const owner = start(options);
+      if (options.ledger !== undefined) {
+        globalThis[Symbol.for(${JSON.stringify(key)})](
+          options.ledger, () => ledgerUsageSnapshot(options.moon.clientProgramMultiCapturedLedgerUsage(options.ledger)));
+      }
+      return owner;
+    }
+  `)]));
+  const hook = registerHooks({resolve(specifier, context, next) {
+    const resolved = next(specifier, context);
+    const wrapper = wrappers.get(resolved.url);
+    return wrapper !== undefined && context.parentURL !== wrapper
+      ? {...resolved, url: wrapper, shortCircuit: true} : resolved;
+  }});
+  return () => {
+    hook.deregister();
+    Reflect.deleteProperty(globalThis, symbol);
+  };
+}

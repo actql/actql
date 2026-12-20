@@ -2,19 +2,24 @@
 import assert from 'node:assert/strict';
 import test, {type TestContext} from 'node:test';
 import {inspect} from 'node:util';
-import {generateKeyPairSync} from 'node:crypto';
 import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
 import {readFile, writeFile} from 'node:fs/promises';
-import {dirname, join} from 'node:path';
-import {userInfo} from 'node:os';
+import {basename, dirname, join} from 'node:path';
 import {createServer, type Server} from 'node:https';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
-import {connectEmbeddedLocal, openInstalledRemoteHttpHost} from '../../../host-node/embedded-local.mjs';
-import {canonicalJson} from '../../../host-node/local-account-config.mjs';
 import {connect} from '../../../../packages/sdk/index.mjs';
-import {installedKintoneFixture} from './installed-kintone.fixture.mjs';
+import {adoptHttpsSiteForTest} from '../../../../scripts/fixtures/native-https-site-adoption.mjs';
+import {ledgerUsageSnapshot, ledgerUsageSnapshotHasPendingResources} from '../../../host-common/ledger-usage.mjs';
+import {observeInstalledRowRunLedgers} from '../../../host-node/fixtures/installed-row-run-ledger-observer.fixture.mjs';
 import * as originalCommon from '../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
+
+type LedgerUsage = ReturnType<typeof ledgerUsageSnapshot>;
+let observeRunLedger: ((ledger: unknown, read: () => LedgerUsage) => void) | undefined;
+test.after(observeInstalledRowRunLedgers((ledger, read) => observeRunLedger?.(ledger, read)));
+const {installedKintoneFixture} = await import('./installed-kintone.fixture.mjs');
+const {connect: connectLocal} = await import('@actql/node');
+const {openInstalledRemoteHttpHost} = await import('@actql/local-node/http-host');
 
 type Client = import('@actql/sdk').Client;
 type Host = Awaited<ReturnType<typeof openInstalledRemoteHttpHost>>;
@@ -59,23 +64,24 @@ async function fixture(t: TestContext, entrance: Entrance) {
   const view = environment.schema_snapshots.find(value => value.source_ref === access.sourceRef);
   await declared.close();
   assert.ok(view);
-  await writeFile(f.path, JSON.stringify({...f.profile, queryAliases: [{
+  const profile = {...f.profile, queryAliases: [{
     name: 'kintone.inquiries', sourceRef: view.source_ref,
     sourceViewContractCid: view.source_view_contract_cid,
-    schemaContractCid: view.carrier_schema_contract_cid}]}));
-  const keys = generateKeyPairSync('ed25519'), principal = userInfo().username;
+    schemaContractCid: view.carrier_schema_contract_cid}]};
+  await writeFile(f.path, JSON.stringify(profile));
+  const selected = await f.load();
+  const adoptedEnvironment = selected.environmentWire;
+  await selected.close();
+  const directory = join(f.root, 'public-host');
+  const realization = 'row-source-acquired';
+  const account = await adoptHttpsSiteForTest({directory, profile, site: f.site,
+    siteFile: basename(f.sitePath), environment: adoptedEnvironment, realization,
+    sourceConnection: 'kintone:kintone', resources: ['form', 'inquiries'], results: ['records']});
   const observations: Observation[] = [];
-  const authorization = {accountConfiguration: canonicalJson({
-    version: 'actql-execution-account-config/0.1', account_id: 'kintone-public-test',
-    entries: [{entry_id: 'run-read-write', outcome: 'allow', exclusions: [],
-      principal: {all: true}, connection: {all: true}, resource: {all: true},
-      operation: {any_of: ['read', 'write']}}]}),
-  hostKey: {keyId: 'host', privateKey: keys.privateKey.export({type: 'pkcs8', format: 'pem'})},
-  reviewers: [{keyId: 'reviewer', reviewerId: 'reviewer', principalId: principal,
-    publicKey: keys.publicKey.export({type: 'spki', format: 'pem'})}],
-  observe(name: string, detail: unknown) { observations.push([name, detail]); }};
-  const installation = {directory: join(f.root, 'public-host'), sourceProfilePath: f.path,
-    resolveSourceSecret: f.resolveSecret, authorization, retainedRelationOutput: true};
+  const observe = (name: string, detail: unknown) => {observations.push([name, detail]);};
+  const ledgers = new Map<unknown, () => LedgerUsage>();
+  observeRunLedger = (ledger, read) => {ledgers.set(ledger, read);};
+  t.after(() => {observeRunLedger = undefined;});
   let client: Client | undefined;
   let host: Host | undefined;
   let server: Server | undefined;
@@ -92,13 +98,16 @@ async function fixture(t: TestContext, entrance: Entrance) {
   });
   try {
     if (entrance !== 'HTTPS') {
-      client = await connectEmbeddedLocal({mode: 'local', owner: 'local', durability: 'durable', installation});
+      client = await connectLocal({mode: 'local', owner: 'local', durability: 'durable',
+        installation: {directory, resolveSourceSecret: f.resolveSecret, authorization: {observe}}});
     } else {
       const [key, cert] = await Promise.all(['resource.key', 'resource.crt'].map(name => readFile(join(dirname(f.tls.caPath), name))));
       assert.ok(key && cert);
       priorCa = getCACertificates('default'); setDefaultCACertificates([...priorCa, f.tls.ca.toString('utf8')]);
-      host = await openInstalledRemoteHttpHost({...installation,
-        authenticate: header => header === 'Bearer kintone-public-test' ? principal : undefined});
+      host = await openInstalledRemoteHttpHost({directory, resolveSourceSecret: f.resolveSecret,
+        authenticate: header => header === 'Bearer kintone-public-test' ? 'operator' : undefined,
+        authorization: {principal: 'operator', connection: 'cli', realization,
+          currentAccount: principal => principal === 'operator' ? account : undefined, observe}});
       server = createServer({key, cert}, host.handler);
       const original = server;
       await new Promise<void>((resolve, reject) => {
@@ -135,7 +144,7 @@ async function fixture(t: TestContext, entrance: Entrance) {
     }
     await host?.close();
   };
-  return {...f, client: originalClient, observations, installation, closeHost};
+  return {...f, client: originalClient, observations, directory, ledgers, closeHost};
 }
 
 for (const {entrance, format, program} of [
@@ -193,20 +202,16 @@ for (const {entrance, format, program} of [
       '/k/v1/records.json', '/k/v1/app/form/fields.json']);
     assert.equal(f.state.resolutions, 5, 'result and original Run lookup cannot replay provider acquisition');
     await f.client.close();
-    const cleanup = f.observations.filter(([name]) => name === 'dispatch_cleanup_completed');
-    assert.equal(cleanup.length, 1);
-    const [completed] = cleanup;
-    assert.ok(completed);
-    const {resourceUsage: usage} = completed[1] as {resourceUsage: Record<string, string | undefined>};
-    assert.ok(usage.transferredBytes);
-    assert.equal(usage.holdings, '0', 'both real reader bindings retire before dispatch cleanup');
-    for (const field of ['heldBytes', 'reservedTransferBytes', 'reservedRetentionBytes',
-      'reservedExecutionBytes', 'uncertainTransferBytes']) assert.equal(usage[field], '0', field);
-    assert(BigInt(usage.transferredBytes) > 0n);
+    assert.equal(f.ledgers.size, 1, 'both reader bindings borrow the same original Run Ledger');
+    const [readUsage] = f.ledgers.values();
+    assert.ok(readUsage);
+    const usage = readUsage();
+    assert.equal(ledgerUsageSnapshotHasPendingResources(usage), false, inspect(usage));
+    assert(usage.transferredBytes > 0n, 'returning holdings preserves consumed transfer');
     if (entrance !== 'HTTPS') {
       await f.closeHost();
       const restartPath = join(f.root, 'original-host-restart.json');
-      await writeFile(restartPath, JSON.stringify({installation: f.installation,
+      await writeFile(restartPath, JSON.stringify({directory: f.directory,
         ref: execution.ref}), {flag: 'wx', mode: 0o600});
       const launched = executeFile(process.execPath,
         ['adapters/connectors/kintone/test/kintone-client-restart.fixture.mjs', restartPath],
@@ -232,6 +237,6 @@ for (const {entrance, format, program} of [
         columns, rows: expected});
       assert.equal(f.tls.seen().length, 5, 'a fresh process restores the original capture without Provider replay');
     }
-    t.diagnostic(JSON.stringify({entrance, format, providerRequests: f.tls.seen().length,
+    t.diagnostic(inspect({entrance, format, providerRequests: f.tls.seen().length,
       sameRunLookup: true, repeatedRead: true, usage}));
   });

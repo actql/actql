@@ -3,7 +3,7 @@ import {execFileSync} from 'node:child_process';
 import {generateKeyPairSync} from 'node:crypto';
 import {readFile, writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
-import {registerHooks, syncBuiltinESMExports} from 'node:module';
+import {syncBuiltinESMExports} from 'node:module';
 import {userInfo} from 'node:os';
 import https, {createServer, type RequestOptions, type Server} from 'node:https';
 import type {IncomingMessage, RequestListener} from 'node:http';
@@ -14,6 +14,7 @@ import * as moon from '../../../../_build/js/release/build/connectors_builtin_no
 import {createOwnedScratch} from '../../../../scripts/owned-scratch.mjs';
 import {adoptHttpsSiteForTest} from '../../../../scripts/fixtures/native-https-site-adoption.mjs';
 import {ledgerUsageSnapshot, ledgerUsageSnapshotHasPendingResources} from '../../../host-common/ledger-usage.mjs';
+import {observeInstalledRowRunLedgers} from '../../../host-node/fixtures/installed-row-run-ledger-observer.fixture.mjs';
 import type {InventoryMember, LoadOptions} from '../../../host-node/installed-source-inventory.mjs';
 import {connect as connectRemote} from '../../../../packages/sdk/index.mjs';
 import type {HostLookupExecutionPolicy} from '../../../../packages/local-node/host-policy.js';
@@ -23,42 +24,14 @@ import {restoreGcsSourceDeclaration} from '../host/gcs-source-declaration.mjs';
 import {gcsAcceptancePrograms} from '../../../../scripts/gcs-files-content-environment.mjs';
 import {selectInstalledHostEnvironment} from '../../../host-node/installed-host-policy.mjs';
 
-// Observe the exact Ledger lent to RowRun. The loader forwards the original
-// constructor and all its arguments and never supplies a replacement Ledger.
-const rowRunModules = [
-  new URL('../../../host-node/installed-row-run.mjs', import.meta.url).href,
-  new URL('./adapters/host-node/installed-row-run.mjs', import.meta.resolve('@actql/local-node/http-host')).href,
-];
-const ledgerObserverKey = 'actql.test.gcs-installed-listing-ledger';
 type Usage = ReturnType<typeof ledgerUsageSnapshot>;
 let observeListingUsage: ((usage: () => Usage) => void) | undefined;
-Object.assign(globalThis, {[Symbol.for(ledgerObserverKey)]: (usage: () => Usage) => observeListingUsage?.(usage)});
-const observedRowRunModules = new Map(rowRunModules.map(rowRunModule => [rowRunModule,
-  'data:text/javascript,' + encodeURIComponent(`
-  import {startInstalledRowRun as start} from ${JSON.stringify(rowRunModule)};
-  export * from ${JSON.stringify(rowRunModule)};
-  export function startInstalledRowRun(options) {
-    const owner = start(options);
-    if (options.ledger !== undefined) {
-      globalThis[Symbol.for(${JSON.stringify(ledgerObserverKey)})](
-        () => readUsage(options.moon.clientProgramMultiCapturedLedgerUsage(options.ledger)));
-    }
-    return owner;
-  }
-  import {ledgerUsageSnapshot as readUsage} from ${JSON.stringify(new URL('../../../host-common/ledger-usage.mjs', import.meta.url).href)};
-`)]));
-const hook = registerHooks({resolve(specifier, context, next) {
-  const resolved = next(specifier, context);
-  const observer = observedRowRunModules.get(resolved.url);
-  return observer !== undefined && context.parentURL !== observer
-    ? {...resolved, url: observer, shortCircuit: true} : resolved;
-}});
+test.after(observeInstalledRowRunLedgers((_, usage) => observeListingUsage?.(usage)));
 const {loadInstalledSource, installedSourceIdentity} = await import('../../../host-node/installed-source.mjs');
 const {createInstalledLoaderParent, installedFailureCode} =
   await import('../../../host-node/fixtures/installed-loader-parent.fixture.mjs');
 const {connect: connectLocal} = await import('@actql/node');
 const {openInstalledRemoteHttpHost} = await import('@actql/local-node/http-host');
-test.after(() => hook.deregister());
 
 type LoaderParent = ReturnType<typeof createInstalledLoaderParent>;
 type LoaderRuntime = LoadOptions['moon'] & Parameters<typeof createInstalledLoaderParent>[0]['moon'];
