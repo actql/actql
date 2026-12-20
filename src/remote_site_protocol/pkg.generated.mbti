@@ -440,6 +440,8 @@ pub fn prepare_remote_output_report_custody(RemotePollOutput, @publication_paylo
 
 pub fn prepare_remote_output_result(RemotePollOutput, @publication_payload.PublicationPayloadRequest, String, @remote_transfer.RemoteTransferRecord) -> Result[RemoteOutputResult, DispatchIssue]
 
+pub fn prepare_remote_poll_retained_input_current(RemoteRetainedInputPlan, String) -> Result[(RemotePollRetainedCurrent, String), DispatchIssue]
+
 pub fn prepare_remote_retained_input_current_reply(RemotePollRetainedCurrent, @remote_transfer.RemoteTransferRecord, @remote_transfer.RemoteTransferDestinationReceipt) -> Result[RemoteRetainedCurrentReply, DispatchIssue]
 
 pub fn prepare_remote_retained_input_intent(DispatchRequest, RemoteRetainedInputIntentProjection, destination? : RemoteRetainedInputDestination?) -> Result[RemoteRetainedInputIntent, DispatchIssue]

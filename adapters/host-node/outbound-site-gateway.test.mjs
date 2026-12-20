@@ -1922,6 +1922,24 @@ test('placed File transfer report waits for custody of the original receipt',
     assert.deepEqual(reports, []);
     assert.equal((await fromSite('/observations', report)).status, 503);
     assert.equal(gateway.pending(), 1);
+    const currentEnvelope = JSON.stringify({plan: 'saved-plan-a', query_id: 'current-a'});
+    const currentReport = JSON.stringify({receipt: 'saved-receipt-a', query_id: 'current-a'});
+    const current = delivery.observeTransfer({transfer_envelope: envelope,
+      poll: {dispatch: producer, envelope: currentEnvelope, admit(wire, cid) {
+        assert.equal(cid, physicalCid(wire));
+        return wire === currentReport
+          ? {$tag: 1, _0: JSON.parse(wire)}
+          : {$tag: 0, _0: new Error('ForeignQuery')};
+      }}});
+    current.catch(() => {});
+    assert.equal((await fromSite('/poll')).body, currentEnvelope);
+    assert.ok((await fromSite('/observations',
+      '{"receipt":"saved-receipt-a","query_id":"older"}')).status >= 400);
+    assert.equal(gateway.pending(), 2);
+    assert.equal((await fromSite('/observations', currentReport)).status, 200);
+    assert.deepEqual(await current, JSON.parse(currentReport));
+    assert.deepEqual(reports, [JSON.parse(report)]);
+    assert.equal(gateway.pending(), 1);
     assert.equal((await fromSite('/observations', report)).status, 200);
     assert.equal(await transfer, 'saved-receipt-a');
     assert.deepEqual(reports, [JSON.parse(report), JSON.parse(report)]);

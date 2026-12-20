@@ -743,26 +743,18 @@ pub type NativePlacedFileProducerOutput = (
 ]
 
 ///|
-/// The original File Work admits the producer's reply to this read-only poll.
-pub struct NativePlacedFileTransferPlanPoll {
+/// The original File Work admits the producer's reply to this exact poll.
+pub struct NativePlacedFilePoll[Reply] {
   dispatch : @remote_site.DispatchRequest
   envelope : String
-  admit : (String, String) -> Result[
-    @remote_site.RemoteRetainedInputPlan,
-    NativeLocalFileTransferIssue,
-  ]
+  admit : (String, String) -> Result[Reply, NativeLocalFileTransferIssue]
 }
 
 ///|
-/// Delivery of one admitted plan. Historic completion evidence still needs
-/// the destination's current receipt before the consumer can start.
-pub struct NativePlacedFileTransferPoll {
-  dispatch : @remote_site.DispatchRequest
-  envelope : String
-  admit : (String, String) -> Result[
-    @remote_site.RemoteRetainedInputResult,
-    NativeLocalFileTransferIssue,
-  ]
+/// Keep the original delivery observable without offering its write again.
+pub struct NativePlacedFileTransferCurrentPoll {
+  poll : NativePlacedFilePoll[@remote_site.RemoteRetainedCurrentReply]
+  transfer_envelope : String
 }
 
 ///|
@@ -783,12 +775,18 @@ pub(all) struct NativePlacedFilePhysical[P] {
     NativePlacedFileReceive,
   ) -> NativePlacedFileObservation? noraise
   stop_producer : (@remote_site.DispatchRequest) -> Bool
-  plan_transfer : async (NativePlacedFileTransferPlanPoll) -> Result[
+  plan_transfer : async (
+    NativePlacedFilePoll[@remote_site.RemoteRetainedInputPlan],
+  ) -> Result[
     @remote_site.RemoteRetainedInputPlan,
     NativeLocalFileTransferIssue,
   ] noraise
   transfer : async (
-    NativePlacedFileTransferPoll,
+    NativePlacedFilePoll[@remote_site.RemoteRetainedInputResult],
+    (String) -> Result[
+      NativePlacedFileTransferCurrentPoll,
+      NativeLocalFileTransferIssue,
+    ],
     (@host.ClientRetainedTransferReceipt) -> Result[
       Unit,
       NativeLocalFileTransferIssue,
@@ -1045,7 +1043,7 @@ pub fn[P] NativeClientRelationFileWork::placed_compute_task(
       Ok(body) => body
       Err(_) => return Err(RetainedInput(@host.Encoding))
     }
-    let poll : NativePlacedFileTransferPlanPoll = {
+    let poll : NativePlacedFilePoll[@remote_site.RemoteRetainedInputPlan] = {
       dispatch: producer_request,
       envelope,
       admit: (body, cid) => {
@@ -1084,7 +1082,7 @@ pub fn[P] NativeClientRelationFileWork::placed_compute_task(
       Ok(body) => body
       Err(_) => return Err(RetainedInput(@host.Encoding))
     }
-    let delivery : NativePlacedFileTransferPoll = {
+    let delivery : NativePlacedFilePoll[@remote_site.RemoteRetainedInputResult] = {
       dispatch: producer_request,
       envelope,
       admit: (body, cid) => {
@@ -1093,6 +1091,30 @@ pub fn[P] NativeClientRelationFileWork::placed_compute_task(
           },
         )
       },
+    }
+    let observe_current = fn(query_id) {
+      let (query, envelope) = match
+        @remote_site.prepare_remote_poll_retained_input_current(plan, query_id) {
+        Ok(value) => value
+        Err(_) => return Err(RetainedInput(@host.Encoding))
+      }
+      Ok({
+        transfer_envelope: delivery.envelope,
+        poll: {
+          dispatch: producer_request,
+          envelope,
+          admit: (body, cid) => {
+            @remote_site.admit_remote_retained_input_current_reply_json(
+              body,
+              cid,
+              query,
+              authority.max_chunks,
+              authority.max_manifest_bytes,
+              authority.max_referenced_bytes,
+            ).map_err(_ => RetainedInput(@host.ForeignTransfer))
+          },
+        },
+      })
     }
     guard self.start is FirstValuesStart(start) else {
       return Err(ForeignAcquisition)
@@ -1132,7 +1154,7 @@ pub fn[P] NativeClientRelationFileWork::placed_compute_task(
     }
     transfer.started = true
     match
-      (physical.transfer)(delivery, receive, bytes => {
+      (physical.transfer)(delivery, observe_current, receive, bytes => {
         execution.charge_transfer(bytes)
       }) {
       Ok(TransferReceived(_)) =>

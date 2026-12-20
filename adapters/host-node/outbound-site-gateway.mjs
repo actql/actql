@@ -47,6 +47,8 @@ function replyCanonical(response, body) {
 
 const bindingKey = (siteKey, siteGeneration) =>
   `${siteKey.length}:${siteKey}:${siteGeneration}`;
+const retainedPollKey = (operation, identity, envelope) =>
+  `${operation}:${identity}:${createHash('sha256').update(envelope).digest('hex')}`;
 
 function checkedBinding(value) {
   if (value === null || typeof value !== 'object' || !text(value.siteKey) ||
@@ -116,6 +118,12 @@ export function bindPlacedFileGatewayDelivery(gateway, borrowCurrent) {
         original: {envelope: poll.envelope,
           admit: ({wire, cid}) => placedFileReply(poll.admit(wire, cid)),
           receive: report => placedFileReply(receive(report))}});
+    },
+    observeTransfer({poll, transfer_envelope}, signal) {
+      return gateway.retainedCurrent({dispatch: poll.dispatch, signal,
+        original: {envelope: poll.envelope,
+          admit: ({wire, cid}) => placedFileReply(poll.admit(wire, cid)),
+          transferEnvelope: transfer_envelope}});
     },
     async send(dispatchEnvelope, receive, current, signal) {
       const reply = await gateway.dispatch({dispatchEnvelope, signal,
@@ -263,7 +271,7 @@ export async function startHttpsOutboundSiteGateway({
   ) => {
     const identity = control.identity(dispatch);
     const key = retained?.envelope !== undefined
-      ? `${operation}:${identity}:${createHash('sha256').update(retained.envelope).digest('hex')}`
+      ? retainedPollKey(operation, identity, retained.envelope)
       : `${operation}:${identity}`;
     const inputBindingBody = delivery?.inputBindingBody;
     const suppliedEnvelope = delivery?.dispatchEnvelope;
@@ -457,7 +465,7 @@ export async function startHttpsOutboundSiteGateway({
   // Keep FIFO ordering for unrelated work and for release/output custody.
   const nextEntry = binding => [...pending.values()]
     .filter(entry => entry.binding === binding && !queryPreemptsDispatch(entry) &&
-      !(entry.oneOffer && entry.offered))
+      !entry.observationOnly && !(entry.oneOffer && entry.offered))
     .sort((left, right) => left.sequence - right.sequence)[0];
 
   const retainedConsumerWaiter = ({binding, consumerCid}) => {
@@ -982,7 +990,22 @@ export async function startHttpsOutboundSiteGateway({
       return waitFor(dispatch, signal, 'retained-transfer', undefined, undefined,
         undefined, undefined, undefined, undefined, {plan});
     },
-    retainedCurrent({dispatch, plan, queryId, limits, signal} = {}) {
+    retainedCurrent({dispatch, plan, queryId, limits, original, signal} = {}) {
+      if (original !== undefined) {
+        if (dispatch === undefined || !text(original?.envelope) ||
+            !text(original.transferEnvelope) || typeof original.admit !== 'function') {
+          fail('InvalidOutboundRetainedInputCurrent');
+        }
+        if (signal?.aborted) return Promise.reject(signal.reason);
+        const observation = waitFor(dispatch, signal, 'retained-current', undefined, undefined,
+          undefined, undefined, undefined, undefined, {
+            envelope: original.envelope, admitOriginal: original.admit, discardWithoutWaiters: true,
+          });
+        const transfer = pending.get(retainedPollKey('retained-transfer',
+          control.identity(dispatch), original.transferEnvelope));
+        if (transfer !== undefined) transfer.observationOnly = true;
+        return observation;
+      }
       if (retainedInput === undefined || dispatch === undefined || plan === undefined ||
           limits === undefined || !text(queryId) ||
           ['prepareRetainedInputCurrentQuery', 'retainedInputCurrentEnvelope',

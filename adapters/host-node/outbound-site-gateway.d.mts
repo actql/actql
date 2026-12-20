@@ -60,6 +60,10 @@ type RetainedConsumerCurrent<Current> = Readonly<{
 type PrepareRetainedConsumerCurrent<Current> = (
   request: Readonly<{binding: SiteBinding; consumerCid: string; queryId: string}>,
 ) => RetainedConsumerCurrent<Current> | undefined;
+type OriginalRetainedPoll<Reply> = Readonly<{
+  envelope: string;
+  admit(saved: Readonly<{wire: string; cid: string}>): Reply;
+}>;
 type GatewayOptions<Current = RetainedCurrent> = Required<Pick<TlsOptions, 'key' | 'cert' | 'ca'>> & {
   host?: string;
   port?: number;
@@ -98,9 +102,18 @@ type OutboundSiteGateway<Current> = Readonly<{
   query<T extends object>(options: DispatchOperation & WorkObservation<T, Current>):
     Promise<ObservedDispatch<T>>;
   query(options: DispatchOperation): Promise<DispatchAnswer>;
+  retainedPlan<Reply>(options: DispatchOperation & {
+    original: OriginalRetainedPoll<Reply>;
+  }): Promise<Reply>;
   retainedPlan(options: DispatchOperation & {intent: Parameters<RetainedInput['admitRetainedInputPlan']>[0];
     current: Parameters<RetainedInput['admitRetainedInputPlan']>[2]; limits: RetainedLimits}): Promise<RetainedPlan>;
+  retainedTransfer<Report, Receipt>(options: DispatchOperation & {
+    original: OriginalRetainedPoll<Report> & {receive(report: Report): Receipt};
+  }): Promise<Receipt>;
   retainedTransfer(options: DispatchOperation & {plan: RetainedPlan}): Promise<RetainedResult>;
+  retainedCurrent<Reply>(options: DispatchOperation & {
+    original: OriginalRetainedPoll<Reply> & {transferEnvelope: string};
+  }): Promise<Reply>;
   retainedCurrent(options: DispatchOperation & {plan: RetainedPlan; queryId: string;
     limits: RetainedLimits}): Promise<RetainedCurrent>;
   release(options: DispatchOperation): Promise<DispatchAnswer>;
@@ -133,6 +146,11 @@ export function startAdoptedHttpsOutboundSiteGateway<Current = RetainedCurrent>(
 ): Promise<OutboundSiteGateway<Current>>;
 
 type WorkAbiReply<T> = Readonly<{$tag: 1; _0: T}> | Readonly<{$tag: 0; _0: unknown}>;
+type WorkRetainedPoll<Reply> = Readonly<{
+  dispatch: DispatchOperation['dispatch'];
+  envelope: string;
+  admit(wire: string, cid: string): WorkAbiReply<Reply>;
+}>;
 type WorkObservationReceiver<Observation extends object> = (
   site: string,
   generation: number,
@@ -144,16 +162,19 @@ type WorkCurrentBorrow<CurrentPort, Current> = (
   peerSite: string,
   peerGeneration: number,
   queryId: string,
-) => WorkAbiReply<Readonly<{
-  dispatch: DispatchOperation['dispatch'];
-  envelope: string;
-  admit(wire: string, cid: string): WorkAbiReply<Current>;
-}> | undefined>;
+) => WorkAbiReply<WorkRetainedPoll<Current> | undefined>;
 
 export function bindPlacedFileGatewayDelivery<CurrentPort, Current>(
   gateway: OutboundSiteGateway<Current>,
   borrowCurrent: WorkCurrentBorrow<CurrentPort, Current>,
 ): Readonly<{
+  planTransfer<Reply>(poll: WorkRetainedPoll<Reply>, signal?: AbortSignal): Promise<Reply>;
+  transfer<Report, Receipt>(poll: WorkRetainedPoll<Report>,
+    receive: (report: Report) => WorkAbiReply<Receipt>, signal?: AbortSignal): Promise<Receipt>;
+  observeTransfer<Reply>(original: Readonly<{
+    poll: WorkRetainedPoll<Reply>;
+    transfer_envelope: string;
+  }>, signal?: AbortSignal): Promise<Reply>;
   send<Observation extends object>(dispatchEnvelope: string,
     receive: WorkObservationReceiver<Observation>, current: CurrentPort,
     signal?: AbortSignal): Promise<Observation>;

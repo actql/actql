@@ -19,13 +19,8 @@ pub fn client_values_host_prepare_retained_input_current_query(
     Ok(_) => ()
     Err(issue) => return Err(issue)
   }
-  let envelope = match
-    @remote.remote_poll_retained_input_current_json(plan.plan, query_id) {
-    Ok(value) => value
-    Err(_) => return Err(@host.Encoding)
-  }
-  let query = match
-    @remote.admit_remote_poll_retained_input_current_json(envelope) {
+  let (query, envelope) = match
+    @remote.prepare_remote_poll_retained_input_current(plan.plan, query_id) {
     Ok(value) => value
     Err(_) => return Err(@host.Encoding)
   }
