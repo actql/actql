@@ -1,11 +1,11 @@
 // Fresh process over the original test Host/Run; never a re-preparation recipe.
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {connectEmbeddedLocal} from '../../../host-node/embedded-local.mjs';
-const {installation, ref} = JSON.parse(await readFile(process.argv[2], 'utf8'));
+import {connect} from '@actql/node';
+const {directory, ref} = JSON.parse(await readFile(process.argv[2], 'utf8'));
 let secretResolutions = 0;
-const client = await connectEmbeddedLocal({mode: 'local', owner: 'local',
-  durability: 'durable', installation: {...installation,
+const client = await connect({mode: 'local', owner: 'local',
+  durability: 'durable', installation: {directory,
     resolveSourceSecret() {
       secretResolutions++;
       throw new Error('UnexpectedOriginalHubSpotReplay');
