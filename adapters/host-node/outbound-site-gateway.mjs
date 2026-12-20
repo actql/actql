@@ -989,8 +989,7 @@ export async function startHttpsOutboundSiteGateway({
           !(hasDurableOwner
             ? typeof cleanupReceipt?.canRetireReleaseDelivery === 'function' &&
               cleanupReceipt.canRetireReleaseDelivery() === true
-            : projected.state[2] === 2 && projected.state[3] === 0 &&
-              projected.state[4] === 0)) {
+            : control.responseCanRetireReleaseDelivery(admitted))) {
         // A delayed query or a release-in-progress reply cannot discard the
         // exact Release offer. A durable receiver must project its current
         // committed owner, including any later loss or quarantine. A gateway

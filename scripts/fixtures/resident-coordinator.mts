@@ -118,10 +118,7 @@ export function residentCoordinator(core: typeof Coordinator, directory: string,
       }
       return {
         canRetireCancellationDelivery: () => core.canRetireCancellationDelivery(dispatch(cid).record),
-        canRetireReleaseDelivery() {
-          const state = core.recordStateCodes(dispatch(cid).record);
-          return state[5] === '2' && state[6] === '0' && state[7] === '0';
-        },
+        canRetireReleaseDelivery: () => core.canRetireReleaseDelivery(dispatch(cid).record),
       };
     },
   });

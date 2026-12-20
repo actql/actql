@@ -10424,6 +10424,14 @@ pub fn strategy_effect_issue_next_ledger_entry(
 }
 
 ///|
+#export_name("strategyRemoteDispatchResponseCanRetireReleaseDelivery")
+pub fn strategy_remote_dispatch_response_can_retire_release_delivery(
+  response : @remote.RemoteDispatchResponse,
+) -> Bool {
+  @remote.remote_dispatch_response_can_retire_release_delivery(response)
+}
+
+///|
 #export_name("strategyRemoteDispatchResponseCanRetireCancellationDelivery")
 pub fn strategy_remote_dispatch_response_can_retire_cancellation_delivery(
   response : @remote.RemoteDispatchResponse,
@@ -23381,6 +23389,14 @@ pub fn async_strategy_effect_issue_next_ledger_entry(
     Ok(value) => value
     Err(issue) => raise EffectLedger(issue)
   }
+}
+
+///|
+#export_name("asyncStrategyRemoteDispatchResponseCanRetireReleaseDelivery")
+pub fn async_strategy_remote_dispatch_response_can_retire_release_delivery(
+  response : @remote.RemoteDispatchResponse,
+) -> Bool {
+  @remote.remote_dispatch_response_can_retire_release_delivery(response)
 }
 
 ///|

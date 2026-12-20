@@ -8621,6 +8621,8 @@ pub fn strategy_remote_dispatch_response_admit_json(String, @remote_site_protoco
 
 pub fn strategy_remote_dispatch_response_can_retire_cancellation_delivery(@remote_site_protocol.RemoteDispatchResponse) -> Bool
 
+pub fn strategy_remote_dispatch_response_can_retire_release_delivery(@remote_site_protocol.RemoteDispatchResponse) -> Bool
+
 pub fn strategy_remote_dispatch_response_evidence(@remote_site_protocol.RemoteDispatchResponse) -> @remote_site_protocol.RemoteExecutionEvidence?
 
 pub fn strategy_remote_dispatch_response_measurement(@remote_site_protocol.RemoteDispatchResponse) -> @remote_site_protocol.RemoteManagedOutputMeasurement?

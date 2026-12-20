@@ -1,4 +1,40 @@
 ///|
+fn physical_delivery_released(
+  cleanup : RemoteCleanupState,
+  material_available : Bool,
+  quarantined_capacity : Bool,
+) -> Bool {
+  cleanup == CleanupReleased && !material_available && !quarantined_capacity
+}
+
+///|
+/// Release discharges physical custody independently of the execution outcome.
+pub fn remote_dispatch_response_can_retire_release_delivery(
+  response : RemoteDispatchResponse,
+) -> Bool {
+  cleanup_state_from_code(response.cleanup) is Ok(cleanup) &&
+  physical_delivery_released(
+    cleanup,
+    response.material_available,
+    response.quarantined_capacity,
+  )
+}
+
+///|
+/// For a durable owner only the current committed observation can prove release.
+pub fn coordinator_can_retire_release_delivery(
+  record : CoordinatorDispatchIntentRecord,
+) -> Bool {
+  record.site_revision >= 0 &&
+  cleanup_state_from_code(record.site_cleanup) is Ok(cleanup) &&
+  physical_delivery_released(
+    cleanup,
+    record.site_material_available,
+    record.site_quarantined_capacity,
+  )
+}
+
+///|
 /// Delivery custody is discharged only after terminal execution and explicit
 /// physical release. This is not Run cancellation confirmation: success may
 /// win a cancellation race, and recovery-after-loss is not a release receipt.
@@ -8,14 +44,8 @@ fn cancellation_delivery_can_retire(
   material_available : Bool,
   quarantined_capacity : Bool,
 ) -> Bool {
-  let terminal = match execution {
-    NativeSettled | ExecutionFailed | ExecutionCancelled => true
-    _ => false
-  }
-  terminal &&
-  cleanup == CleanupReleased &&
-  !material_available &&
-  !quarantined_capacity
+  execution is (NativeSettled | ExecutionFailed | ExecutionCancelled) &&
+  physical_delivery_released(cleanup, material_available, quarantined_capacity)
 }
 
 ///|
