@@ -15,18 +15,20 @@ type OpenInput = {
   schema: string;
   table: string;
   alias: string;
-  capacity: HostCapacityPolicy;
+  capacity?: HostCapacityPolicy;
   reverseSourceFields: boolean;
   resultNames?: string[];
+  cancellation?: boolean;
   store?: {capacityBytes: number; maxObjects: number; maxResultBytes: number};
 };
 
-async function adopt({directory, database, schema, table, alias, capacity, reverseSourceFields,
-  resultNames = ['main'], store}: OpenInput, installation: string) {
-  const runtime = await realpath(join(installation, 'node_modules/@actql/local-node/_build/local-runtime'));
+export async function adoptNativeDuckDbQueryFixture({directory, database, schema, table, alias, capacity, reverseSourceFields,
+  resultNames = ['main'], cancellation = false, store}: OpenInput, packageDirectory: string) {
+  const runtime = await realpath(join(packageDirectory, '_build/local-runtime'));
   const artifact = JSON.parse(await readFile(join(runtime, 'artifact.json'), 'utf8'));
-  const require = createRequire(join(installation, 'node_modules/@actql/local-node/package.json'));
-  const bindings = createRequire(require.resolve('@duckdb/node-bindings'));
+  const require = createRequire(join(packageDirectory, 'package.json'));
+  const duckdbApi = createRequire(require.resolve('@duckdb/node-api'));
+  const bindings = createRequire(duckdbApi.resolve('@duckdb/node-bindings'));
   const {platform, arch} = process;
   const component = bindings.resolve(`@duckdb/node-bindings-${platform}-${arch}/package.json`);
   const library = join(dirname(component), platform === 'darwin' ? 'libduckdb.dylib' : 'libduckdb.so');
@@ -50,6 +52,7 @@ async function adopt({directory, database, schema, table, alias, capacity, rever
   const {data_policy_cids: _, ...resultRead} = read.native.result_read;
   const retained = {...resultRead, accepted_run_policy: true, result_names: [...resultNames].sort()};
   const account = {version: 'actql-execution-account-config/0.1', account_id: 'operator', entries: [
+    ...(cancellation ? [permission('cancel', 'run', 'cancel')] : []),
     permission('publish', 'run', ['publish', 'submit']),
     {...permission('read-result', 'result/main', 'read'),
       resource: {any_of: retained.result_names.map(name => 'result/' + name)}},
@@ -80,6 +83,7 @@ async function adopt({directory, database, schema, table, alias, capacity, rever
   await Promise.all(Object.entries(documents).map(([name, bytes]) =>
     writeFile(join(configurationDirectory, name), bytes, {flag: 'wx'})));
   await adoptNativeLocalForTest({runtime, directory, configurationDirectory});
+  return join(configurationDirectory, 'account.json');
 }
 
 // The parent harness invokes only setup from the checkout. Submissions and
@@ -93,5 +97,5 @@ if (process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(
     const child = relative(installation, path);
     assert(child && !child.startsWith('..') && !child.startsWith('/'));
   }
-  await adopt(request, installation);
+  await adoptNativeDuckDbQueryFixture(request, join(installation, 'node_modules/@actql/local-node'));
 }

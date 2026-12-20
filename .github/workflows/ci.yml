@@ -2027,6 +2027,9 @@ jobs:
         env:
           TMPDIR: ${{ github.workspace }}/_build
         run: node scripts/generate-client-host-wire.mjs
+      - name: Install pinned DuckDB for the public cancellation boundary
+        if: ${{ !cancelled() && steps.distribution-preparation.outcome == 'success' }}
+        run: npm ci --prefix adapters/connectors/duckdb/node --ignore-scripts
       - name: Test installed cancellation across Host restarts
         if: ${{ !cancelled() && steps.distribution-preparation.outcome == 'success' }}
         env:

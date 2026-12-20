@@ -2,38 +2,57 @@ import assert from 'node:assert/strict';
 import {execFile} from 'node:child_process';
 import {access, readFile, writeFile} from 'node:fs/promises';
 import {createServer} from 'node:https';
-import {join} from 'node:path';
-import {tmpdir, userInfo} from 'node:os';
+import {createRequire} from 'node:module';
+import {basename, join} from 'node:path';
+import {tmpdir} from 'node:os';
 import {DatabaseSync} from 'node:sqlite';
 import test, {type TestContext} from 'node:test';
 import {setTimeout as delay} from 'node:timers/promises';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import {promisify} from 'node:util';
-import {connect, type Client, type Execution, type RunReference} from '../../packages/sdk/index.mjs';
+import {fileURLToPath} from 'node:url';
+import type {Client, Execution, RunReference} from '../../packages/sdk/index.mjs';
 import {createOwnedScratch} from '../../scripts/owned-scratch.mjs';
 import {fixtureCertificates} from '../site-node/https-exchange-fixture.mjs';
-import {connectEmbeddedLocal, openInstalledRemoteHttpHost} from './embedded-local.mjs';
+import {prepareSourceNodeClient} from './fixtures/source-node-client.mjs';
+import {adoptNativeLocalForTest} from '../../scripts/fixtures/native-local-adoption.mjs';
+import {adoptNativeDuckDbQueryFixture} from '../../scripts/fixtures/native-duckdb-query-adoption.mjs';
+import {writeFiniteValuesOperatorFixture} from '../../scripts/test-native-local-source-result.mjs';
 import * as moon from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 
 const connection = {mode: 'remote', owner: 'remote', runners: [], consentRefs: []};
 const program = JSON.parse(await readFile(new URL('../../packages/sdk/fixtures/values.json', import.meta.url), 'utf8'));
-const authorization = {accountConfiguration: JSON.stringify({
-  version: 'actql-execution-account-config/0.1', account_id: 'combined-public-control',
-  entries: [{entry_id: 'allow', outcome: 'allow', principal: {all: true},
-    connection: {all: true}, resource: {all: true}, operation: {any_of: ['read', 'write']}, exclusions: []}],
-})};
+const packageDirectory = fileURLToPath(new URL('../../packages/local-node/', import.meta.url));
+const runtime = join(packageDirectory, '_build/local-runtime');
+const artifact = JSON.parse(await readFile(join(runtime, 'artifact.json'), 'utf8'));
+const {connect: connectLocal} = await prepareSourceNodeClient();
+const {connect} = await import('../../packages/sdk/index.mjs');
+const {openInstalledRemoteHttpHost} = await import('../../packages/local-node/http-host.mjs');
+const sitePrincipal = 'operator';
+const siteConnection = 'cli';
 const execFileAsync = promisify(execFile);
 
 function controlScratch(t: TestContext) {
   return createOwnedScratch({parent: tmpdir(), prefix: 'combined-public-control-', label: t.name});
 }
 
-async function installed(t: TestContext, mode: 'local' | 'remote', beforeDispatch?: (ref: RunReference) => unknown,
-  scratch?: Awaited<ReturnType<typeof controlScratch>>) {
-  scratch ??= await controlScratch(t);
+async function adoptValues(directory: string) {
+  const configurationDirectory = await writeFiniteValuesOperatorFixture({
+    artifactDirectory: runtime, artifact, directory, resultName: 'answer', cancellation: true,
+  });
+  await adoptNativeLocalForTest({runtime, directory, configurationDirectory});
+  return join(configurationDirectory, 'account.json');
+}
+
+async function installed(t: TestContext, mode: 'local' | 'remote', original?: {
+  scratch: Awaited<ReturnType<typeof controlScratch>>; accountFile: string; realization: string;
+  observe?: Parameters<typeof openInstalledRemoteHttpHost>[0]['authorization']['observe'];
+}) {
+  const scratch = original?.scratch ?? await controlScratch(t);
   const directory = join(scratch.path, 'host');
+  const accountFile = original?.accountFile ?? await adoptValues(directory);
   if (mode === 'local') {
-    const client = await connectEmbeddedLocal({mode, owner: mode, installation: {directory}});
+    const client = await connectLocal({mode, owner: mode, installation: {directory}});
     t.after(() => client.close());
     return {client, directory, passed: () => scratch.passed()};
   }
@@ -54,9 +73,14 @@ async function installed(t: TestContext, mode: 'local' | 'remote', beforeDispatc
       try {await host?.close();} finally {setDefaultCACertificates(trust);}
     }
   });
-  host = await openInstalledRemoteHttpHost({directory, authorization, beforeDispatch,
+  const account = await readFile(accountFile);
+  host = await openInstalledRemoteHttpHost({directory,
+    authorization: {principal: sitePrincipal, connection: siteConnection,
+      realization: original?.realization ?? 'source-free-values',
+      currentAccount: principal => principal === sitePrincipal ? account : undefined,
+      observe: original?.observe},
     authenticate: header => {
-      if (header === 'Bearer combined-control') return userInfo().username;
+      if (header === 'Bearer combined-control') return sitePrincipal;
       if (header === 'Bearer another-control-principal') return 'another-control-principal';
       return undefined;
     }});
@@ -138,19 +162,21 @@ for (const mode of ['local', 'remote'] as const) {
 
 test('HTTPS combined wait observes the original source-free Run after a cold Host restart', async t => {
   const scratch = await controlScratch(t);
+  const accountFile = await adoptValues(join(scratch.path, 'host'));
   const {caPath} = await fixtureCertificates(scratch.path);
   const {stdout} = await execFileAsync(process.execPath, ['--input-type=module', '--eval', `
     import assert from 'node:assert/strict';
     import {readFile} from 'node:fs/promises';
     import {createServer} from 'node:https';
-    import {userInfo} from 'node:os';
     import {join} from 'node:path';
     import {connect} from ${JSON.stringify(new URL('../../packages/sdk/index.mjs', import.meta.url).href)};
-    import {openInstalledRemoteHttpHost} from ${JSON.stringify(new URL('./embedded-local.mjs', import.meta.url).href)};
-    const [root, authorization, program] = process.argv.slice(1);
+    import {openInstalledRemoteHttpHost} from ${JSON.stringify(new URL('../../packages/local-node/http-host.mjs', import.meta.url).href)};
+    const [root, accountFile, program] = process.argv.slice(1);
+    const account = await readFile(accountFile);
     const host = await openInstalledRemoteHttpHost({directory: join(root, 'host'),
-      authorization: JSON.parse(authorization),
-      authenticate: header => header === 'Bearer combined-control' ? userInfo().username : undefined});
+      authorization: {principal: 'operator', connection: 'cli', realization: 'source-free-values',
+        currentAccount: principal => principal === 'operator' ? account : undefined},
+      authenticate: header => header === 'Bearer combined-control' ? 'operator' : undefined});
     const server = createServer({key: await readFile(join(root, 'resource.key')),
       cert: await readFile(join(root, 'resource.crt'))}, host.handler);
     await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
@@ -167,12 +193,12 @@ test('HTTPS combined wait observes the original source-free Run after a cold Hos
       await new Promise(resolve => server.close(resolve));
       await host.close();
     }
-  `, scratch.path, JSON.stringify(authorization), JSON.stringify(program)], {
+  `, scratch.path, accountFile, JSON.stringify(program)], {
     env: {...process.env, NODE_EXTRA_CA_CERTS: caPath}, timeout: 30_000,
   });
 
   const original: RunReference = JSON.parse(stdout.trim());
-  const fixture = await installed(t, 'remote', undefined, scratch);
+  const fixture = await installed(t, 'remote', {scratch, accountFile, realization: 'source-free-values'});
   await requireCombined(fixture.directory);
   const run = await fixture.client.attach(original);
   assert.deepEqual(run.ref, original);
@@ -220,7 +246,36 @@ test('HTTPS combined status refuses an unregistered Run with the public access c
 });
 
 test('combined cancellation COMMIT refused before SQLite still allows cleanup of the same Run', {timeout: 20_000}, async t => {
-  const beforeDispatch = Promise.withResolvers<void>(), continueDispatch = Promise.withResolvers<void>();
+  const scratch = await controlScratch(t);
+  const directory = join(scratch.path, 'host');
+  const database = join(scratch.path, 'records.duckdb');
+  const require = createRequire(join(packageDirectory, 'package.json'));
+  const {DuckDBInstance}: typeof import('@duckdb/node-api') = require('@duckdb/node-api');
+  const original = await DuckDBInstance.create(database, {storage_compatibility_version: 'v1.0.0'});
+  try {
+    const connection = await original.connect();
+    try {
+      await connection.run('CREATE TABLE records(id DOUBLE NOT NULL, amount DOUBLE)');
+      await connection.run('INSERT INTO records VALUES (1, 10), (2, 20)');
+    } finally { connection.closeSync(); }
+  } finally { original.closeSync(); }
+  const accountFile = await adoptNativeDuckDbQueryFixture({directory, database, schema: 'main',
+    table: 'records', alias: 'control.records',
+    reverseSourceFields: false, resultNames: ['answer'], cancellation: true}, packageDirectory);
+  // Hold the admitted Run at its physical Source open. Releasing this open
+  // still runs the real query and publishes its original Named Result.
+  const sourceEntered = Promise.withResolvers<void>(), continueSource = Promise.withResolvers<void>();
+  const physicalDatabase = join(directory, basename(database));
+  const create = DuckDBInstance.create;
+  let started = false;
+  DuckDBInstance.create = async function(path, options) {
+    if (started && path === physicalDatabase) {
+      sourceEntered.resolve();
+      await continueSource.promise;
+    }
+    return create.call(this, path, options);
+  };
+  t.after(() => { DuckDBInstance.create = create; });
   const exec = DatabaseSync.prototype.exec;
   let faults = 0, armed = false;
   DatabaseSync.prototype.exec = function(this: DatabaseSync, sql: string) {
@@ -232,44 +287,43 @@ test('combined cancellation COMMIT refused before SQLite still allows cleanup of
     return exec.call(this, sql);
   };
   t.after(() => {DatabaseSync.prototype.exec = exec;});
-  const fixture = await installed(t, 'remote', () => {
-    beforeDispatch.resolve();
-    return continueDispatch.promise;
-  });
+  const fixture = await installed(t, 'remote', {scratch, accountFile, realization: 'duckdb-acquired',
+    observe: name => { if (name === 'physical_start_reserved') started = true; }});
   const signal = AbortSignal.timeout(12_000);
   const submissionRef = fixture.client.newSubmission({nonce: 'uncommitted-cancellation'});
-  const submit = fixture.client.start(program, {submissionRef, signal});
+  const submit = fixture.client.startSource('FROM control.records |> SELECT id |> ORDER BY id |> RESULT answer',
+    {format: 'aql-text', submissionRef, signal});
   void submit.catch(() => {});
   try {
-    await Promise.race([beforeDispatch.promise, submit.then(() => beforeDispatch.promise),
+    await Promise.race([sourceEntered.promise, submit.then(() => sourceEntered.promise),
       delay(12_000, undefined, {signal: t.signal}).then(() => {
-        assert.fail('The original dispatch did not reach its barrier');
+        assert.fail('The original Source did not reach its physical open');
       })]);
     await requireCombined(fixture.directory);
     const saved = await fixture.client.lookupSubmission(submissionRef, {signal});
     assert.equal(saved.kind, 'ready');
     const run = await fixture.client.attach(saved.admission.ref, {signal});
-    const original = new DatabaseSync(join(fixture.directory, 'state/client.sqlite3'), {readOnly: true});
-    let expectedRevision: number;
-    try {
-      const row = original.prepare("SELECT revision FROM actql_records WHERE namespace = 'client_runs'").get();
-      assert.ok(typeof row?.revision === 'number');
-      expectedRevision = row.revision;
-    } finally {original.close();}
-    const cancelRef = {...run.ref, cancelId: 'cancel-uncommitted', expectedRevision};
+    const pending = await run.status({signal});
+    assert.equal(pending.status, 'running');
+    assert.ok(pending.control);
+    const cancelRef = {...run.ref, cancelId: 'cancel-uncommitted', expectedRevision: pending.control.revision};
     armed = true;
     await assert.rejects(run.cancel({...cancelRef, signal}), {code: 'CancellationUnknown', cancelRef});
     assert.equal(faults, 1);
     armed = false;
     assert.deepEqual(await run.lookupCancellation(cancelRef, {signal}), {kind: 'unknown', cancelRef});
     t.diagnostic('Observed the original unknown cancellation after one refused COMMIT');
-    continueDispatch.resolve();
+    continueSource.resolve();
     assert.deepEqual((await submit).ref, run.ref);
-    assert.equal((await run.wait({signal})).status, 'succeeded');
+    const completed = await run.wait({signal});
+    assert.equal(completed.status, 'succeeded');
+    assert.deepEqual(completed.control, {revision: pending.control.revision + 1,
+      cancellation_requested: false, physical_stop: 'confirmed'});
+    assert.deepEqual((await run.status({signal})).control, completed.control);
     assert.deepEqual(await run.result('answer').all(), [{id: 1}, {id: 2}]);
     await fixture.client.close();
     fixture.passed();
-  } finally {armed = false; continueDispatch.resolve();}
+  } finally {armed = false; continueSource.resolve();}
 });
 
 test('combined wait polls a new process revision while holding only the original authorization', async () => {
