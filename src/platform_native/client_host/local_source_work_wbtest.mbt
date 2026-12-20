@@ -104,6 +104,7 @@ fn open_fixed_account_test_journal(
   crypto : @crypto.Library,
   root_opening : NativeLocalAdoptionRootOpening,
   configuration_files~ : Array[String] = [],
+  journal_open~ : NativeLocalJournalOpen = @local_journal.open_host_journal,
 ) -> (NativeLocalJournalCapture, () -> Unit) {
   let scoped = open_fixed_test_read_resources()
   let (arena_host, read, resources) = scoped.originals().unwrap()
@@ -124,10 +125,7 @@ fn open_fixed_account_test_journal(
     existing_only=false,
   ).unwrap()
   guard adoption
-    .open(
-      canonical_journal=true,
-      journal_open=Some(@local_journal.open_host_journal),
-    )
+    .open(canonical_journal=true, journal_open=Some(journal_open))
     .issue()
     is None else {
     abort("Source authority fixture could not adopt its Account")

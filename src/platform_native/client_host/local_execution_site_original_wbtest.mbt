@@ -4,7 +4,7 @@ fn execution_site_fixture(
   runtime_revision : String,
   target_triple : String,
   altered_signature : Bool,
-) -> (NativeLocalJournalCapture, () -> Unit) {
+) -> (NativeLocalJournalOpen) -> (NativeLocalJournalCapture, () -> Unit) {
   let (path, root_opening, custody) = product_staging_test_roots()
   let root = local_adoption_open_private_root(path, custody, root_opening~).unwrap()
   let host =
@@ -44,10 +44,19 @@ fn execution_site_fixture(
     writer.seal(name).unwrap() |> ignore
   }
   root.close().unwrap()
-  let crypto = @crypto.bind_local_crypto(@node_filesystem.node_local_crypto()).unwrap()
-  open_fixed_account_test_journal(path, "account.json", crypto, root_opening, configuration_files=[
-    "host.json", "site.json", "runtime.json", "runtime.sig", "trust.json", "bundle.pub",
-  ])
+  journal_open => {
+    let crypto = @crypto.bind_local_crypto(@node_filesystem.node_local_crypto()).unwrap()
+    open_fixed_account_test_journal(
+      path,
+      "account.json",
+      crypto,
+      root_opening,
+      configuration_files=[
+        "host.json", "site.json", "runtime.json", "runtime.sig", "trust.json", "bundle.pub",
+      ],
+      journal_open~,
+    )
+  }
 }
 
 ///|
@@ -57,25 +66,47 @@ let execution_site_runtime_bundle_cid : String = "sha256:0d2749ebe4893ee0b861175
 ///|
 #cfg(target="js")
 test "adopted Site Journal binding uses the exact signed RuntimeBundle in one Read" {
-  let (journal, close) = execution_site_fixture(
+  let open = execution_site_fixture(
     execution_site_runtime_bundle_cid, "aarch64-apple-darwin", false,
   )
-  defer close()
-  assert_true(
-    journal.execution_site_in_original_read()
-    is Err(OriginalResourceScopePending),
-  )
-  let site = journal
+  let read = (journal_open : NativeLocalJournalOpen) => {
+    let (journal, close) = open(journal_open)
+    defer close()
+    assert_true(
+      journal.execution_site_in_original_read()
+      is Err(OriginalResourceScopePending),
+    )
+    journal
     .with_original_read(_ => journal.execution_site_in_original_read())
     .unwrap()
     .unwrap()
     .unwrap()
-  assert_eq(site.binding.site_key, "site-a")
-  assert_eq(site.binding.site_generation, 7)
-  assert_eq(site.binding.runtime_revision, execution_site_runtime_bundle_cid)
+  }
+  let local_site = read(@local_journal.open_host_journal)
+  let https = read(@local_journal.open_configured_https_host_journal)
+  assert_eq(local_site.binding.site_key, "site-a")
+  assert_eq(local_site.binding.site_generation, 7)
   assert_eq(
-    @bundle.bundle_manifest_identity(site.manifest),
+    local_site.binding.runtime_revision,
     execution_site_runtime_bundle_cid,
+  )
+  assert_eq(
+    @bundle.bundle_manifest_identity(local_site.manifest),
+    execution_site_runtime_bundle_cid,
+  )
+  assert_true(
+    https.matches_placement("site-a", 7, execution_site_runtime_bundle_cid),
+  )
+  assert_false(
+    https.matches_placement("site-b", 7, execution_site_runtime_bundle_cid),
+  )
+  assert_false(
+    https.matches_placement("site-a", 6, execution_site_runtime_bundle_cid),
+  )
+  assert_false(https.matches_placement("site-a", 7, "sha256:" + "b".repeat(64)))
+  assert_eq(
+    @bundle.bundle_manifest_identity(https.manifest),
+    @bundle.bundle_manifest_identity(local_site.manifest),
   )
 }
 
@@ -88,7 +119,8 @@ test "adopted Site refuses a foreign runtime revision, wrong target, or altered 
       (execution_site_runtime_bundle_cid, "x86_64-unknown-linux-gnu", false),
       (execution_site_runtime_bundle_cid, "aarch64-apple-darwin", true),
     ] {
-    let (journal, close) = execution_site_fixture(cid, target, altered)
+    let open = execution_site_fixture(cid, target, altered)
+    let (journal, close) = open(@local_journal.open_host_journal)
     defer close()
     assert_true(
       journal

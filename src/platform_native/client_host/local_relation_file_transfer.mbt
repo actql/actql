@@ -67,6 +67,7 @@ pub fn NativeClientRelationFileWork::plan_original_file_compute_placement(
   self : Self,
   materials : @host.ClientCapturedTaskRunMaterials,
   selected_slot : Int32,
+  site : NativeLocalExecutionSite,
   offers : ArrayView[@host.ClientRemoteTaskPlacementOffer],
   site_current : (String, Int32, String) -> Bool,
   registration_at : (@remote_site.RemoteRetainedInputDestination) -> @connector.CapabilityRegistration?,
@@ -79,7 +80,17 @@ pub fn NativeClientRelationFileWork::plan_original_file_compute_placement(
     return Err(ForeignAcquisition)
   }
   @local.plan_installed_captured_site_placement(
-    owner, materials, selected_slot, offers, site_current, registration_at,
+    owner,
+    materials,
+    selected_slot,
+    offers,
+    (site_key, site_generation, runtime_bundle_cid) => {
+      // Physical availability cannot make a foreign or older registration an
+      // offer. Authenticate the live peer through the existing Site port.
+      site.matches_placement(site_key, site_generation, runtime_bundle_cid) &&
+      site_current(site_key, site_generation, runtime_bundle_cid)
+    },
+    registration_at,
   ).map_err(issue => Placement(issue))
 }
 

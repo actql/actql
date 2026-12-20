@@ -25,6 +25,19 @@ pub struct NativeLocalExecutionSite {
 }
 
 ///|
+fn NativeLocalExecutionSite::matches_placement(
+  self : Self,
+  site_key : String,
+  site_generation : Int32,
+  runtime_bundle_cid : String,
+) -> Bool {
+  let binding = self.binding
+  binding.site_key == site_key &&
+  binding.site_generation == site_generation &&
+  binding.runtime_revision == runtime_bundle_cid
+}
+
+///|
 fn admit_original_execution_site(
   select : (String) -> Result[Bytes, NativeLocalAdoptionIssue],
   files : @host.ClientHostExecutionSiteFiles,
