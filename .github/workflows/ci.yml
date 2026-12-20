@@ -2047,7 +2047,7 @@ jobs:
         env:
           TMPDIR: ${{ github.workspace }}/_build
           ACTQL_TEST_LOCAL_NODE_PREBUILT: '1'
-        run: node --test --test-name-pattern=LIST_FILES adapters/connectors/gcs/test/gcs-installed-source.test.mjs
+        run: node --test --test-name-pattern='LIST_FILES|GCS Named Result' adapters/connectors/gcs/test/gcs-installed-source.test.mjs
       - name: Test retained Effect target read approvals
         if: ${{ !cancelled() && steps.distribution-preparation.outcome == 'success' }}
         env:
