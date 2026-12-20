@@ -4,6 +4,8 @@ priv struct NativeLocalFilePlacement {
   select : (
     NativeClientRelationFileWork,
     NativeLocalPublisherBinding,
+    @native_publication.NativeRunPublicationIntent,
+    @native_publication.NativeRunPublicationOccurrence,
     @host.ClientCapturedTaskRunMaterials,
     Int32,
   ) -> Result[
@@ -262,6 +264,8 @@ fn NativeLocalFileRun::finish_dispatch_admission(
 fn NativeLocalFileRun::select_placed_task(
   self : Self,
   publisher : NativeLocalPublisherBinding,
+  intent : @native_publication.NativeRunPublicationIntent,
+  occurrence : @native_publication.NativeRunPublicationOccurrence,
 ) -> ((NativeClientRelationFileWork, Int32) -> Result[
   @local.InstalledPlacedValuesTask?,
   @local.LocalValuesExecutionIssue,
@@ -269,7 +273,9 @@ fn NativeLocalFileRun::select_placed_task(
   guard self.dispatch is Some(Accepted(original, placement)) else {
     return None
   }
-  Some((work, task) => (placement.select)(work, publisher, original, task))
+  Some((work, task) => {
+    (placement.select)(work, publisher, intent, occurrence, original, task)
+  })
 }
 
 ///|

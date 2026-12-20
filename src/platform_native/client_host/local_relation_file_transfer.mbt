@@ -404,6 +404,61 @@ pub(all) struct NativePlacedFileOutputMaterial[P] {
 }
 
 ///|
+priv struct NativePlacedFilePublication {
+  attempt : @publication.PublicationContract
+  results : Array[@publication.ResultDefinition]
+}
+
+///|
+/// Borrow the publication occurrence already chosen by the common File Host.
+/// Every Result contributes to the Run request. Only Results of the selected
+/// checked task can supply its output intent.
+fn NativeClientRelationFileWork::placed_file_publication(
+  self : Self,
+  task : Int32,
+  intent : @native_publication.NativeRunPublicationIntent,
+  occurrence : @native_publication.NativeRunPublicationOccurrence,
+) -> Result[NativePlacedFilePublication?, NativeLocalFileTransferIssue] {
+  let graph = @strategy.captured_dag_graph(self.run)
+  let program = @strategy.graph_program_definition_cid(graph)
+  let definitions = []
+  let results = []
+  for index in 0..<@strategy.graph_result_count(graph) {
+    guard @strategy.graph_result_name(graph, index) is Some(name) &&
+      @publication.prepare_result_definition(program, name) is Ok(result) else {
+      return Err(DispatchUnconfirmed)
+    }
+    definitions.push(@publication.result_definition_contract(result))
+    if @strategy.graph_result_task(graph, index) == Some(task) {
+      results.push(result)
+    }
+  }
+  if results.is_empty() {
+    return Ok(None)
+  }
+  let (max_wire_bytes, max_nodes, max_depth) = file_publication_contract_limits
+  intent
+  .issue_request(
+    self.definition,
+    definitions,
+    max_wire_bytes,
+    max_nodes,
+    max_depth,
+  )
+  .bind(request => {
+    occurrence.issue_attempt(
+      request,
+      self.definition,
+      max_wire_bytes,
+      max_nodes,
+      max_depth,
+    )
+  })
+  .map(attempt => Some({ attempt, results, }))
+  .map_err(_ => DispatchUnconfirmed)
+}
+
+///|
 pub struct NativePlacedFileOutputPlanPoll {
   dispatch : @remote_site.DispatchRequest
   intent : @remote_site.RemoteOutputIntent
@@ -433,8 +488,6 @@ pub struct NativePlacedFileOutputDelivery {
 /// The execution and Store owners supply the already checked publication
 /// originals. The physical port receives the exact output poll to carry.
 pub type NativePlacedFileOutputPlanPreparation = (
-  @publication.PublicationContract,
-  @publication.ResultDefinition,
   @publication.ResultOrderingEvidence,
 ) -> Result[NativePlacedFileOutputPlanPoll, NativeLocalFileTransferIssue]
 
@@ -980,6 +1033,8 @@ pub fn[P] NativeLocalJournalCapture::install_file_site_placement(
   let select = fn(
     work : NativeClientRelationFileWork,
     publisher : NativeLocalPublisherBinding,
+    intent : @native_publication.NativeRunPublicationIntent,
+    occurrence : @native_publication.NativeRunPublicationOccurrence,
     materials : @host.ClientCapturedTaskRunMaterials,
     task : Int32,
   ) -> Result[
@@ -1070,6 +1125,12 @@ pub fn[P] NativeLocalJournalCapture::install_file_site_placement(
       is Some(original_task) else {
       return Err(@local.Fenced)
     }
+    let publication = match
+      work.placed_file_publication(task, intent, occurrence) {
+      Ok(Some(value)) => value
+      Ok(None) => return Ok(None)
+      Err(issue) => return Err((ports.refuse)(issue))
+    }
     // This Work has the first-start claim. On an unknown response it
     // observes the same attempt; no repeat or new attempt is authorized.
     work
@@ -1084,6 +1145,7 @@ pub fn[P] NativeLocalJournalCapture::install_file_site_placement(
       start.definition_cid + "/compute/" + original_task.to_string(),
       output_transfer,
       transfer_journal,
+      publication,
       compute,
       prepared,
       physical,
@@ -1100,7 +1162,7 @@ pub fn[P] NativeLocalJournalCapture::install_file_site_placement(
 ///|
 /// Drive the chosen File Compute as one ordinary DAG task. Transfer finishes
 /// before the durable Dispatch; subsequent turns observe that same attempt.
-pub fn[P] NativeClientRelationFileWork::placed_compute_task(
+fn[P] NativeClientRelationFileWork::placed_compute_task(
   self : Self,
   placement : @local.InstalledCapturedSitePlacement,
   publisher : NativeLocalPublisherBinding,
@@ -1112,6 +1174,7 @@ pub fn[P] NativeClientRelationFileWork::placed_compute_task(
   dispatch_id : String,
   output_transfer : @host.ClientHostExecutionSiteOutputTransfer,
   transfer_journal : @transfer_journal.Journal,
+  publication : NativePlacedFilePublication,
   compute : @connector.ManagedFixedComputeRequest[Int32],
   prepared : @connector.PreparedManagedExecution[
     Int32,
@@ -1444,24 +1507,25 @@ pub fn[P] NativeClientRelationFileWork::placed_compute_task(
       guard output.dispatched.completion_inputs() is Some(inputs) else {
         return Err(@local.Fenced)
       }
-      let prepare_plan : NativePlacedFileOutputPlanPreparation = (
-        attempt,
-        result,
-        ordering,
-      ) => {
-        let definition = @publication.result_definition_cid(result)
+      let prepare_plan : NativePlacedFileOutputPlanPreparation = ordering => {
         let (logical, schema) = @remote_site.remote_managed_output_subject_result_contracts(
           output.output.subject,
         )
-        if @publication.publication_attempt_run_definition(attempt) !=
-          Some(start.definition_cid) ||
-          @publication.result_definition_program_cid(result) !=
-          @host.prepared_client_identity(self.prepared).program_definition_cid ||
-          !@publication.result_ordering_evidence_matches_output(
-            ordering, definition, logical, schema,
-          ) {
+        guard publication.results
+          .iter()
+          .find_first(result => {
+            @publication.result_ordering_evidence_matches_output(
+              ordering,
+              @publication.result_definition_cid(result),
+              logical,
+              schema,
+            )
+          })
+          is Some(result) else {
           return Err(DispatchUnconfirmed)
         }
+        let attempt = publication.attempt
+        let definition = @publication.result_definition_cid(result)
         let intent = match
           @remote_site.prepare_remote_output_intent(request, {
             store_authority_cid: publisher.target_cid,

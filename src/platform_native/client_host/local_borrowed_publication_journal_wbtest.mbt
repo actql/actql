@@ -211,29 +211,27 @@ fn check_borrowed_publication_transferred_payload(
       "answer",
     ).unwrap(),
   )
-  let publication = @publication.issue_publication_request(
-    run,
-    [definition],
-    "local",
-    scope,
-    cid(b"publication-policy"),
-    authority,
-    "2026-10-10T00:00:00.000Z",
-    65536,
-    8192,
-    64,
-  ).unwrap()
-  let attempt = @publication.issue_publication_attempt(
-    publication,
-    run,
-    "placed-output-attempt",
-    cid(b"publication-fence"),
-    None,
-    "2026-10-10T00:00:01.000Z",
-    65536,
-    8192,
-    64,
-  ).unwrap()
+  let intent : @native_publication.NativeRunPublicationIntent = {
+    namespace_id: "local",
+    authority_scope_cid: scope,
+    publication_policy_cid: cid(b"publication-policy"),
+    publication_target_cid: authority,
+    requested_at: "2026-10-10T00:00:00.000Z",
+  }
+  let occurrence : @native_publication.NativeRunPublicationOccurrence = {
+    attempt_id: "placed-output-attempt",
+    fence_cid: cid(b"publication-fence"),
+    external_idempotency_key: None,
+    started_at: "2026-10-10T00:00:01.000Z",
+    committed_at: "2026-10-10T00:00:02.000Z",
+  }
+  let (max_wire_bytes, max_nodes, max_depth) = file_publication_contract_limits
+  let publication = intent
+    .issue_request(run, [definition], max_wire_bytes, max_nodes, max_depth)
+    .unwrap()
+  let attempt = occurrence
+    .issue_attempt(publication, run, max_wire_bytes, max_nodes, max_depth)
+    .unwrap()
   let payload = @payload.prepare_publication_payload_request(
     authority,
     @publication.publication_contract_identity(attempt),

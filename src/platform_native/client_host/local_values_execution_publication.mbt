@@ -851,7 +851,7 @@ async fn NativeLocalJournalCapture::publish_original_local_file(
         decision_store=Some(store),
         keyed_publisher=Some(publisher),
         yield_turn~,
-        select_placed=original.select_placed_task(publisher),
+        select_placed=original.select_placed_task(publisher, intent, occurrence),
       )
       let stopped_source = match opened {
         Ok(_) => None
@@ -913,6 +913,9 @@ async fn NativeLocalJournalCapture::publish_original_local_file(
 }
 
 ///|
+let file_publication_contract_limits : (Int32, Int32, Int32) = (65536, 8192, 64)
+
+///|
 pub fn NativeClientRelationFileWork::prepare_original_local_file_publication(
   self : Self,
   publisher : NativeLocalPublisherBinding,
@@ -931,8 +934,9 @@ pub fn NativeClientRelationFileWork::prepare_original_local_file_publication(
   @native_publication.NativePreparedCapturedRunPublication,
   NativeLocalValuesExecutionPublicationIssue,
 ] {
+  let (max_wire_bytes, max_nodes, max_depth) = file_publication_contract_limits
   let (_, _, _, _, input, policy) = match
-    self.publication_invocation(65536, 8192, 64) {
+    self.publication_invocation(max_wire_bytes, max_nodes, max_depth) {
     Ok(value) => value
     Err(issue) => return Err(SourceWork(issue))
   }
@@ -956,9 +960,9 @@ pub fn NativeClientRelationFileWork::prepare_original_local_file_publication(
       publisher.store,
       publisher.namespace_id,
       _ => publisher.current(),
-      65536,
-      8192,
-      64,
+      max_wire_bytes,
+      max_nodes,
+      max_depth,
       request_authorize=Some((context, facts) => {
         publisher.authorize_request(context, facts)
       }),
@@ -977,9 +981,9 @@ pub fn NativeClientRelationFileWork::prepare_original_local_file_publication(
       intent,
       occurrence,
       limits,
-      65536,
-      8192,
-      64,
+      max_wire_bytes,
+      max_nodes,
+      max_depth,
       model_leader=model,
     ) {
     Ok(value) => {
