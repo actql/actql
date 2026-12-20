@@ -163,6 +163,8 @@ pub fn client_installed_local_run_explanation(InstalledLocalSdkLease, String, Bo
 
 pub fn client_installed_local_run_plan(InstalledLocalSdkLease, String) -> Result[String, String]
 
+pub fn client_installed_local_sign_effect_checkpoint(InstalledLocalSdkLease, String, String, Bool, Double) -> Result[InstalledLocalSignedCheckpointItem, String]
+
 pub fn client_installed_local_static_plan(InstalledLocalSdkLease, InstalledLocalCheckRequest, NodeConfiguredHttpsSite) -> Result[String, String]
 
 pub fn client_installed_local_status(InstalledLocalSdkLease, String, () -> Double) -> @js_async.Promise[Result[String, InstalledLocalRuntimeIssue]]

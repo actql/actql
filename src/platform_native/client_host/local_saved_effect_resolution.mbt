@@ -34,6 +34,7 @@ fn emit_saved_effect_resolution(
   decision : String,
   decided_at : String,
   approval_evidence_cid~ : String? = None,
+  resolution_id~ : String? = None,
 ) -> Unit raise @encode.EncodeFailure {
   @encode.begin_object(writer)
   for
@@ -46,7 +47,7 @@ fn emit_saved_effect_resolution(
       ("decision", decision),
       ("required_artifact_cid", artifact.checkpoint.required_artifact_cid),
       ("review_projection_cid", artifact.checkpoint.review_projection_cid),
-      ("resolution_id", artifact.checkpoint_cid),
+      ("resolution_id", resolution_id.unwrap_or(artifact.checkpoint_cid)),
       ("run_id", artifact.checkpoint.run_id().unwrap()),
       ("run_definition_cid", artifact.checkpoint.run_definition_cid().unwrap()),
     ] {
@@ -107,6 +108,35 @@ fn NativeLocalSavedEffectReview::resolve_initial_original(
   if retain_resume && action != "approve" {
     return Err(SavedResolutionUnavailable)
   }
+  self
+  .sign_initial_effect_answer(action, host_configuration_file)
+  .bind(signed => {
+    commit_saved_effect_reviewer_resolution(
+      signed.authenticated,
+      signed.materials,
+      signed.approval_wire,
+      retain_resume,
+    )
+  })
+}
+
+///|
+priv struct NativeLocalSignedEffectCandidate {
+  authenticated : NativeLocalAuthenticatedEffectReviewer
+  materials : NativeLocalReviewerProofMaterials
+  resolution_wire : String
+  approval_wire : String?
+}
+
+///|
+fn NativeLocalSavedEffectReview::sign_initial_effect_answer(
+  self : Self,
+  action : String,
+  host_configuration_file : String,
+) -> Result[
+  NativeLocalSignedEffectCandidate,
+  NativeLocalSavedEffectResolutionIssue,
+] {
   let decision = match action {
     "approve" => "approved"
     "reject" => "rejected"
@@ -223,6 +253,9 @@ fn NativeLocalSavedEffectReview::resolve_initial_original(
     None
   }
   let unsigned = try {
+    let resolution_id = @checkpoint_document.checkpoint_answer_resolution_id(
+      original.checkpoint.artifact.checkpoint.checkpoint_id, decision,
+    )
     let measure = @encode.measuring_writer(
       limits.max_wire_bytes,
       limits.max_nodes,
@@ -235,6 +268,7 @@ fn NativeLocalSavedEffectReview::resolve_initial_original(
       decision,
       decided_at,
       approval_evidence_cid=approval.map(value => value.1),
+      resolution_id=Some(resolution_id),
     )
     let (bytes, nodes, depth) = @encode.finish_measurement_usage(measure)
     match
@@ -259,6 +293,7 @@ fn NativeLocalSavedEffectReview::resolve_initial_original(
       decision,
       decided_at,
       approval_evidence_cid=approval.map(value => value.1),
+      resolution_id=Some(resolution_id),
     )
     @encode.finish(writer)
   } catch {
@@ -286,12 +321,34 @@ fn NativeLocalSavedEffectReview::resolve_initial_original(
     Ok(value) => value
     Err(issue) => return Err(SavedResolutionReviewer(issue))
   }
-  commit_saved_effect_reviewer_resolution(
+  Ok({
     authenticated,
     materials,
-    approval.map(value => value.0),
-    retain_resume,
-  )
+    resolution_wire: candidate,
+    approval_wire: approval.map(value => value.0),
+  })
+}
+
+///|
+/// Return the original reviewer's signed answer before resolving the Checkpoint.
+fn NativeLocalSavedEffectReview::local_effect_answer_candidate_in_original_read(
+  self : Self,
+  journal : NativeLocalStoreOperation,
+  action : String,
+  now : Double,
+  remember_return : (NativeLocalStoreOperationIssue) -> Unit,
+) -> Result[(String, String), NativeLocalEffectCheckpointActionIssue] {
+  self.with_restored_effect_approval(journal, () => now, remember_return, () => {
+    self
+    .sign_initial_effect_answer(action, "host.json")
+    .bind(signed => {
+      signed.authenticated.binding.host
+      .close_original_signing_attempts()
+      .map_err(issue => SavedResolutionOriginal(issue))
+      .map(_ => (signed.resolution_wire, signed.approval_wire.unwrap_or("")))
+    })
+    .map_err(issue => Resolution(issue))
+  })
 }
 
 ///|
@@ -578,69 +635,79 @@ pub fn NativeLocalSavedEffectReview::resolve_configured_effect_in_original_read(
   retain_record? : (NativeClientRunRecord) -> Unit,
   resume_pending~ : Bool = false,
 ) -> Result[String?, NativeLocalEffectCheckpointActionIssue] {
+  self.with_restored_effect_approval(journal, now, remember_return, () => {
+    let record = match action {
+      Reconcile =>
+        match
+          self.restore_effect_settlement_in_original_read(
+            host_configuration_file,
+            resume_pending~,
+          ) {
+          Ok(continuation) => {
+            retain_resume(continuation)
+            return Ok(None)
+          }
+          Err(issue) => return Err(Resolution(issue))
+        }
+      Approve =>
+        match
+          self.resolve_initial_resume_in_original_read(host_configuration_file) {
+          Ok((record, continuation)) => {
+            retain_resume(continuation)
+            record
+          }
+          Err(issue) => return Err(Resolution(issue))
+        }
+      SignedResolution(resolution, approval) =>
+        match
+          self.resolve_signed_original_in_original_read(
+            resolution, approval, host_configuration_file,
+          ) {
+          Ok((record, continuation)) => {
+            if continuation is Some(original) {
+              retain_resume(original)
+            }
+            record
+          }
+          Err(issue) => return Err(Resolution(issue))
+        }
+      Reject =>
+        match
+          self.resolve_initial_in_original_read(
+            "reject", host_configuration_file,
+          ) {
+          Ok(record) => record
+          Err(issue) => return Err(Resolution(issue))
+        }
+    }
+    if retain_record is Some(retain) {
+      retain(record)
+    }
+    match native_client_run_checkpoint_state(record) {
+      Some(state) => Ok(Some(state.wire))
+      None => Err(StateUnavailable)
+    }
+  })
+}
+
+///|
+fn[T] NativeLocalSavedEffectReview::with_restored_effect_approval(
+  self : Self,
+  journal : NativeLocalStoreOperation,
+  now : () -> Double,
+  remember_return : (NativeLocalStoreOperationIssue) -> Unit,
+  perform : () -> Result[T, NativeLocalEffectCheckpointActionIssue],
+) -> Result[T, NativeLocalEffectCheckpointActionIssue] {
   match self.observe_checkpoint_before_approval_read(journal) {
     Ok(_) => ()
     Err(issue) => return Err(Observation(issue))
   }
   journal.with_original_checkpoint_read(
     read => {
-      match self.complete_approval_restoration_in_original_read(now(), read) {
-        Ok(_) => ()
-        Err(issue) => return Err(Restoration(issue))
-      }
-      let record = match action {
-        Reconcile =>
-          match
-            self.restore_effect_settlement_in_original_read(
-              host_configuration_file,
-              resume_pending~,
-            ) {
-            Ok(continuation) => {
-              retain_resume(continuation)
-              return Ok(None)
-            }
-            Err(issue) => return Err(Resolution(issue))
-          }
-        Approve =>
-          match
-            self.resolve_initial_resume_in_original_read(
-              host_configuration_file,
-            ) {
-            Ok((record, continuation)) => {
-              retain_resume(continuation)
-              record
-            }
-            Err(issue) => return Err(Resolution(issue))
-          }
-        SignedResolution(resolution, approval) =>
-          match
-            self.resolve_signed_original_in_original_read(
-              resolution, approval, host_configuration_file,
-            ) {
-            Ok((record, continuation)) => {
-              if continuation is Some(original) {
-                retain_resume(original)
-              }
-              record
-            }
-            Err(issue) => return Err(Resolution(issue))
-          }
-        Reject =>
-          match
-            self.resolve_initial_in_original_read(
-              "reject", host_configuration_file,
-            ) {
-            Ok(record) => record
-            Err(issue) => return Err(Resolution(issue))
-          }
-      }
-      if retain_record is Some(retain) {
-        retain(record)
-      }
-      match native_client_run_checkpoint_state(record) {
-        Some(state) => Ok(Some(state.wire))
-        None => Err(StateUnavailable)
-      }
+      self
+      .complete_approval_restoration_in_original_read(now(), read)
+      .map_err(issue => Restoration(issue))
+      .bind(_ => perform())
     },
     issue => JournalEntry(issue),
     issue => {

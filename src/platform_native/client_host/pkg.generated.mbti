@@ -3006,11 +3006,13 @@ pub fn NativeLocalSavedEffectAnswer::new(@installed_arena_control.InstalledLocal
 pub fn NativeLocalSavedEffectAnswer::reconcile(Self, @physical_resources.LedgerLimits, NativeLocalJournalCapture, NativeLocalStoreOperation, @publication_store.Store, NativeLocalPackagedRuntime, NativeLocalRunPolicyBinding, @client_local_host.ClientLocalRunInstallationData, NativeLocalCheckpointSelection, Double) -> Result[NativeClientSavedRunState, NativeLocalSavedEffectAnswerIssue]
 pub fn NativeLocalSavedEffectAnswer::resolve(Self, @physical_resources.LedgerLimits, NativeLocalJournalCapture, NativeLocalStoreOperation, @publication_store.Store, NativeLocalPackagedRuntime, NativeLocalRunPolicyBinding, @client_local_host.ClientLocalRunInstallationData, NativeLocalCheckpointSelection, String, String?, Double, @ref.Ref[Bool]) -> Result[NativeLocalSavedEffectAnswerResult, NativeLocalSavedEffectAnswerIssue]
 pub fn NativeLocalSavedEffectAnswer::return_effect_children(Self, NativeLocalJournalCapture, @publication_store.Store?, NativeLocalStoreOperation?) -> Result[Unit, NativeLocalSavedEffectAnswerIssue]
+pub fn NativeLocalSavedEffectAnswer::sign(Self, @physical_resources.LedgerLimits, NativeLocalJournalCapture, NativeLocalStoreOperation, @publication_store.Store, NativeLocalPackagedRuntime, NativeLocalRunPolicyBinding, @client_local_host.ClientLocalRunInstallationData, NativeLocalCheckpointSelection, Bool, Double) -> Result[(String, String), NativeLocalSavedEffectAnswerIssue]
 
 pub(all) enum NativeLocalSavedEffectAnswerIssue {
   SavedEffectAnswerAdoption(NativeLocalAdoptionIssue)
   SavedEffectAnswerRequestScope(@installed_arena_control.InstalledLocalRequestScopeIssue)
   SavedEffectAnswerStoreOperation(NativeLocalStoreOperationIssue)
+  SavedEffectAnswerSigning(NativeLocalSavedEffectResolutionIssue)
 }
 
 pub(all) enum NativeLocalSavedEffectAnswerResult {

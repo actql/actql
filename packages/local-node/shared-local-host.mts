@@ -63,6 +63,8 @@ type HostPort = import('../../adapters/host-node/installed-site-initialization.m
     checkpointId: string, now: number): MoonResult<string>;
   clientInstalledLocalCheckpointReview(lease: unknown, checkpointCid: string,
     maxBytes: number, now: number): MoonResult<string, string>;
+  clientInstalledLocalSignEffectCheckpoint(lease: unknown, checkpointId: string,
+    checkpointCid: string, approve: boolean, now: number): MoonResult<WireResolveItem, string>;
   clientInstalledLocalResolve(lease: unknown, items: readonly WireResolveItem[], now: () => number,
     yieldTurn: () => Promise<boolean>): MoonResult<string, string>;
   clientInstalledLocalReconcile(lease: unknown, request: string, now: () => number,
@@ -198,6 +200,13 @@ async function openInstalledLocalHost(options: Options, ownedByClient: boolean) 
     const yieldTurn = (signal = lifetime.signal) => sleep(0, true, {signal}).catch(() => false);
     let maxRowBytes: number;
     const port: Parameters<typeof connectInProcess>[1] = {
+      async answerCheckpoint(summary, decision, signal) {
+        signal?.throwIfAborted();
+        const reply = host.clientInstalledLocalSignEffectCheckpoint(lease,
+          summary.checkpointId, summary.checkpointCid, decision === 'approved', Date.now());
+        if (reply.$tag === 0) throw new ClientError(reply._0);
+        return reply._0;
+      },
       async perform(operation, request, signal) {
         if (operation === 'connect') {
           const reply = host.clientInstalledLocalConnect(lease, request.connection.workspaceId ?? '', Date.now());

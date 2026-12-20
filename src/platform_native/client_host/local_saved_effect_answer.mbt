@@ -17,6 +17,7 @@ pub(all) enum NativeLocalSavedEffectAnswerIssue {
   SavedEffectAnswerAdoption(NativeLocalAdoptionIssue)
   SavedEffectAnswerRequestScope(@arena.InstalledLocalRequestScopeIssue)
   SavedEffectAnswerStoreOperation(NativeLocalStoreOperationIssue)
+  SavedEffectAnswerSigning(NativeLocalSavedEffectResolutionIssue)
 }
 
 ///|
@@ -356,6 +357,55 @@ pub fn NativeLocalSavedEffectAnswer::resolve(
       |> ignore
     }
     Ok(SavedEffectAnswered(wire))
+  } catch {
+    NativeLocalSavedEffectAnswerStop(issue) => Err(issue)
+    _ => Err(SavedEffectAnswerAdoption(TransactionUnknown))
+  }
+}
+
+///|
+/// Borrow the same saved approval and original signing use without committing an answer.
+pub fn NativeLocalSavedEffectAnswer::sign(
+  self : Self,
+  limits : @resources.LedgerLimits,
+  journal : NativeLocalJournalCapture,
+  operation : NativeLocalStoreOperation,
+  store : @publication_store.Store,
+  runtime : NativeLocalPackagedRuntime,
+  policy : NativeLocalRunPolicyBinding,
+  installation : @local.ClientLocalRunInstallationData,
+  selected : NativeLocalCheckpointSelection,
+  approve : Bool,
+  now : Double,
+) -> Result[(String, String), NativeLocalSavedEffectAnswerIssue] {
+  try {
+    let action = if approve { Approve } else { Reject }
+    self.restore(
+      limits, journal, operation, store, policy, installation, runtime, selected,
+      action, now,
+    )
+    self.review
+    .unwrap()
+    .local_effect_answer_candidate_in_original_read(
+      operation,
+      if approve {
+        "approve"
+      } else {
+        "reject"
+      },
+      now,
+      _ => self.failed = true,
+    )
+    .map_err(issue => {
+      match issue {
+        Observation(cause) | Restoration(cause) =>
+          SavedEffectAnswerAdoption(cause)
+        JournalEntry(cause) => SavedEffectAnswerStoreOperation(cause)
+        Resolution(cause) => SavedEffectAnswerSigning(cause)
+        JournalReturn | StateUnavailable =>
+          SavedEffectAnswerAdoption(TransactionUnknown)
+      }
+    })
   } catch {
     NativeLocalSavedEffectAnswerStop(issue) => Err(issue)
     _ => Err(SavedEffectAnswerAdoption(TransactionUnknown))

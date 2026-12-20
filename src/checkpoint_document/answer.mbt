@@ -397,6 +397,15 @@ fn candidate_with_proof(
 }
 
 ///|
+/// The answer ID is identical for the Client and Local reviewer.
+pub fn checkpoint_answer_resolution_id(
+  checkpoint_id : String,
+  decision : String,
+) -> String {
+  "resolution-" + checkpoint_id + "-" + decision
+}
+
+///|
 /// Only an approved candidate consumes an actual approval signature. Rejection
 /// carries no Evidence and cannot spend an unrelated signature as approval.
 pub fn prepare_answer_resolution(
@@ -408,10 +417,10 @@ pub fn prepare_answer_resolution(
     let fields : Map[String, Json] = {
       "version": Json::string("actql-checkpoint-resolution/0.1"),
       "resolution_id": Json::string(
-        "resolution-" +
-        candidate_field(value.summary, "checkpointId") +
-        "-" +
-        value.decision,
+        checkpoint_answer_resolution_id(
+          candidate_field(value.summary, "checkpointId"),
+          value.decision,
+        ),
       ),
       "checkpoint_id": Json::string(
         candidate_field(value.summary, "checkpointId"),

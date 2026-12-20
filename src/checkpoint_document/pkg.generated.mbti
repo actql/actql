@@ -18,6 +18,8 @@ pub fn canonical_of(@json.Json, Limits) -> @canonical_json.CanonicalValue?
 
 pub fn canonical_text(String) -> Bool
 
+pub fn checkpoint_answer_resolution_id(String, String) -> String
+
 pub fn cid_of(@canonical_json.CanonicalValue, Limits) -> String?
 
 pub fn closed_shape(@canonical_json.CanonicalValue, Array[String], Array[String]) -> ShapeIssue?
