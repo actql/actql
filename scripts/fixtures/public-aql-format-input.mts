@@ -1,3 +1,7 @@
+import assert from 'node:assert/strict';
+import type {Client} from '@actql/node';
+import type {FixtureRefusal, PublicQuerySuccess} from './public-query-input.mjs';
+
 // Independent values and ordered contracts; no compiler-generated oracle.
 const id = {name: 'id', contract: {type: 'number', nullable: false}};
 const common = {sourceReadCount: 0, sourceReadSessionCount: 0};
@@ -17,11 +21,38 @@ export const publicAqlFormatCases = Object.freeze({
       ], results: {rows: {from: 'rows', fields: ['id']}}}],
       results: {answer: {from: {stage: 'main', result: 'rows'}}}}),
       expected: [{id: 1}], columns: [id], ...common},
-  ]),
+  ] satisfies PublicQuerySuccess[]),
   refusals: Object.freeze([
     {name: 'aql-retired-data', format: 'aql', text: 'DATA rows = SELECT 1 AS id; FROM rows |> SELECT id',
       expectedCode: 'ClientProgramInvalidInput'},
     {name: 'aql-undeclared', format: 'aql', text: 'SELECT @missing AS id',
       expectedCode: 'ClientProgramInvalidInput'},
-  ]),
+  ] satisfies FixtureRefusal[]),
 });
+
+
+export async function exercisePublicAqlFormatCheck(client: Pick<Client, 'check'>,
+  {getCheckInput, resolveCheckLocation}: Pick<typeof import('@actql/sdk'),
+    'getCheckInput' | 'resolveCheckLocation'>) {
+  const source = 'SELECT @p AS id';
+  const verified = await client.check(source, {kind: 'text', scope: 'bound_input', format: 'aql',
+    parameterDeclarations: {p: {type: 'number', nullable: false}}, parameters: {p: 1}});
+  assert.equal(verified.outcome, 'completed');
+  assert.equal(verified.report.verdict, 'verified');
+  assert.deepEqual(verified.report.reasons, []);
+  const verifiedInput = getCheckInput(verified, 'source');
+  assert.ok(verifiedInput?.kind === 'text');
+  assert.equal(verifiedInput.text, source);
+
+  const invalidSource = 'SELECT ';
+  const invalid = await client.check(invalidSource, {kind: 'text', scope: 'bound_input', format: 'aql'});
+  assert.equal(invalid.outcome, 'completed');
+  assert.equal(invalid.report.verdict, 'invalid');
+  const reason = invalid.report.reasons.find(value => value.code === 'query_syntax_invalid');
+  assert.ok(reason);
+  const invalidInput = getCheckInput(invalid, 'source');
+  assert.equal(resolveCheckLocation(invalid, reason.location)!.input, invalidInput);
+  assert.ok(invalidInput?.kind === 'text');
+  assert.equal(invalidInput.text, invalidSource);
+  return [verified, invalid];
+}

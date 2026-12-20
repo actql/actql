@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {publicAqlFormatCases} from './release-public-aql-format-cases.mjs';
+import {publicAqlFormatCases} from './fixtures/public-aql-format-input.mjs';
 import {inUnnestLiteralArraySuccesses, inUnnestLiteralArrayRefusals}
   from './fixtures/in-unnest-literal-array-source-input.mjs';
 import {selectReleaseSequenceQueryCases} from './release-sequence-query-cases.mjs';
@@ -19,7 +19,7 @@ export const releaseSourcefreeFixturePaths = Object.freeze([
   'scripts/release-sourcefree-query-cases.mjs',
   'scripts/release-calendar-query-cases.mjs',
   'scripts/fixtures/calendar-source-input.mjs',
-  'scripts/release-public-aql-format-cases.mjs',
+  'scripts/fixtures/public-aql-format-input.mjs',
   'scripts/release-sequence-query-cases.mjs',
   'scripts/release-time-series-query-cases.mjs',
   'scripts/release-temporal-join-query-cases.mjs',

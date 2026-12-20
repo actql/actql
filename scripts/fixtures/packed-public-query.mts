@@ -1,3 +1,4 @@
+import {publicAqlFormatCases, exercisePublicAqlFormatCheck} from './public-aql-format-input.mjs';
 import {optionalOutputAsSuccesses, optionalOutputAsRefusals, optionalOutputAsExecutionFailures} from './optional-output-as-source-input.mjs';
 import {booleanCastSuccesses, booleanCastRefusals, booleanCastExecutionFailures} from './boolean-cast-source-input.mjs';
 import {analyticOutputScopeSuccesses, analyticOutputScopeRefusals} from './analytic-output-scope-source-input.mjs';
@@ -606,15 +607,16 @@ const scopeInputs = analyticOutputScopeOnly ? {successes: analyticOutputScopeSuc
   : dataOnly ? {successes: [...relationDataSuccesses,
   ...dataSetStrategyInputs.successes], refusals: relationDataRefusals}
   : dataSetStrategyOnly ? dataSetStrategyInputs
-  : sourceFreeOnly ? {successes: sourceFreeSuccesses, refusals: sourceFreeRefusals}
+  : sourceFreeOnly ? {successes: [...sourceFreeSuccesses, ...publicAqlFormatCases.successes],
+    refusals: [...sourceFreeRefusals, ...publicAqlFormatCases.refusals]}
   : resultOnly ? {successes: pipeResultSuccesses, refusals: pipeResultRefusals,
     executionFailures: pipeResultExecutionFailures}
   : cteValueTableOnly ? {successes: cteValueTableSuccesses, refusals: cteValueTableRefusals}
   : compositionOnly ? {successes: queryCompositionSuccesses, refusals: queryCompositionRefusals}
   : inferOnly ? {successes: [querySuccesses[0]], refusals: inferRefusals}
   : groupOnly ? groupScope : joinOnly ? joinOrder : scopeOnly ? {successes: scope.successes,
-  refusals: scope.refusals} : {successes: [...dataSetStrategyInputs.successes, ...querySuccesses, ...sourceFreeSuccesses, ...queryCompositionSuccesses, ...pipeResultSuccesses, ...relationDataSuccesses, ...acquiredDataSuccesses, ...acquiredGraphSourceSuccesses, ...graphSourceSuccesses, ...scope.successes, ...joinOrder.successes, ...groupStarSuccesses, ...groupOrdinalSuccesses],
-  refusals: [...queryRefusals, ...sourceFreeRefusals, ...queryCompositionRefusals, ...pipeResultRefusals, ...relationDataRefusals, ...acquiredDataRefusals, ...graphSourceRefusals, ...scope.refusals, ...inferRefusals, ...joinOrder.refusals, ...groupStarRefusals, ...groupOrdinalRefusals],
+  refusals: scope.refusals} : {successes: [...dataSetStrategyInputs.successes, ...querySuccesses, ...sourceFreeSuccesses, ...publicAqlFormatCases.successes, ...queryCompositionSuccesses, ...pipeResultSuccesses, ...relationDataSuccesses, ...acquiredDataSuccesses, ...acquiredGraphSourceSuccesses, ...graphSourceSuccesses, ...scope.successes, ...joinOrder.successes, ...groupStarSuccesses, ...groupOrdinalSuccesses],
+  refusals: [...queryRefusals, ...sourceFreeRefusals, ...publicAqlFormatCases.refusals, ...queryCompositionRefusals, ...pipeResultRefusals, ...relationDataRefusals, ...acquiredDataRefusals, ...graphSourceRefusals, ...scope.refusals, ...inferRefusals, ...joinOrder.refusals, ...groupStarRefusals, ...groupOrdinalRefusals],
   executionFailures: [...pipeResultExecutionFailures, ...graphSourceExecutionFailures]};
 if (!scopeOnly) {
   scopeInputs.successes.push(...timeSeriesPrimarySuccesses);
@@ -1250,6 +1252,13 @@ async function exercisePublicCheck(options: Extract<NodeConnectionOptions, {mode
   const invalid = await client.check('SELECT missing AS n', {kind: 'text', scope: 'bound_input', format: 'sql'});
   assert.equal((invalid as FixtureCheckReport).report.verdict, 'invalid');
   assert.notEqual((invalid as FixtureCheckReport).report.context_ref, (first as FixtureCheckReport).report.context_ref);
+  if (profileName === 'standard' && cohorts.some(cohort =>
+    cohort.successes.some(item => item.name === 'aql-parameter'))) {
+    const beforeAqlChecks = observe(directory)();
+    await exercisePublicAqlFormatCheck(client, publicCheckSdk);
+    assert.deepEqual(observe(directory)(), beforeAqlChecks,
+      'AQL Check does not admit a Run or acquire a Source');
+  }
   const beforeColumnChecks = observe(directory)();
   await exerciseUnaliasedColumnOrigins(client, publicCheckSdk);
   assert.deepEqual(observe(directory)(), beforeColumnChecks,

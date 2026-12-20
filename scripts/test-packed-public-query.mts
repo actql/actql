@@ -89,6 +89,7 @@ if (unionBudgetOnly) {
   return;
 }
 for (const [source, destination] of [
+  ['scripts/fixtures/public-aql-format-input.mjs', 'public-aql-format-input.mjs'],
   ['scripts/fixtures/vector-scalar-source-input.mjs', 'vector-scalar-source-input.mjs'],
   ['scripts/fixtures/vector-scalar-installed-source.mjs', 'vector-scalar-installed-source.mjs'],
   ['scripts/fixtures/packed-vector-scalar-source.mjs', 'packed-vector-scalar-source.mjs'],

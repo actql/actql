@@ -11,6 +11,7 @@ import {selectInstalledSourcefreeQuerySuite} from '../release-sourcefree-query-c
 import {exercisePublicQueryInput} from './public-query-input.mjs';
 import {guardReleaseSourcefreeIo} from './release-sourcefree-io.mjs';
 import {sourcefreeFixtureAuthorization} from './release-sourcefree-authorization.mjs';
+import {exercisePublicAqlFormatCheck} from './public-aql-format-input.mjs';
 
 type RemoteOptions = Extract<NodeConnectionOptions, {mode: 'remote'}>;
 type InstallOptions = OpenOptions | RemoteOptions;
@@ -25,8 +26,6 @@ const suite = process.argv[3] ?? 'in-unnest';
 const directory = resolve(`sourcefree-${mode}`);
 const authorization = await sourcefreeFixtureAuthorization(mode, suite);
 type QueryFixture = Parameters<typeof exercisePublicQueryInput>[2];
-type CompletedCheck = Extract<Awaited<ReturnType<Client['check']>>, {outcome: 'completed'}>;
-type TextCheckInput = Extract<ReturnType<typeof import('@actql/sdk')['getCheckInput']>, {kind: 'text'}>;
 type CompletedCase = Parameters<NonNullable<QueryFixture['completedCase']>>[0];
 const cases = selectInstalledSourcefreeQuerySuite(suite) as SelectedCases,
   completed: Omit<CompletedCase, 'execution' | 'expected' | 'columns'>[] = [],
@@ -68,20 +67,10 @@ try {
   if (suite === 'aql-format') {
     const checking = await (connectClient as ConnectClient)(options);
     try {
-      const {getCheckInput, resolveCheckLocation} = await import('@actql/sdk');
-      const verified = await checking.check('SELECT @p AS id', {kind: 'text', scope: 'bound_input',
-        format: 'aql', parameterDeclarations: {p: {type: 'number', nullable: false}}, parameters: {p: 1}}) as CompletedCheck;
-      assert.equal(verified.report.verdict, 'verified');
-      assert.deepEqual(verified.report.reasons, []);
-      assert.equal((getCheckInput(verified, 'source') as TextCheckInput).text, 'SELECT @p AS id');
-      const invalid = await checking.check('SELECT ', {kind: 'text', scope: 'bound_input', format: 'aql'}) as CompletedCheck;
-      assert.equal(invalid.report.verdict, 'invalid');
-      const reason = invalid.report.reasons.find(value => value.code === 'query_syntax_invalid');
-      assert.ok(reason);
-      assert.equal(resolveCheckLocation(invalid, reason.location)!.input, getCheckInput(invalid, 'source'));
-      assert.equal((getCheckInput(invalid, 'source') as TextCheckInput).text, 'SELECT ');
-      checkObservations.push({verdict: verified.report.verdict, reasons: verified.report.reasons},
-        {verdict: invalid.report.verdict, reasons: invalid.report.reasons});
+      const outcomes = await exercisePublicAqlFormatCheck(checking, await import('@actql/sdk'));
+      checkObservations.push(...outcomes.map(({report}) => ({
+        verdict: report.verdict, reasons: report.reasons,
+      })));
       assert.equal(observe().acceptedRuns, 0, 'Checking cannot accept a Run');
     } finally {await checking.close();}
   }

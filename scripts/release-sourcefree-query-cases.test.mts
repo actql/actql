@@ -67,8 +67,8 @@ test('normal source-free delivery contains its full relative import closure', ()
     !path.endsWith('/in-unnest-source-input.mjs'))).missing,
   [resolve(root, 'scripts/fixtures/in-unnest-source-input.mjs')]);
   assert.deepEqual(closure(releaseSourcefreeFixturePaths.filter(path =>
-    !path.endsWith("/release-public-aql-format-cases.mjs"))).missing,
-  [resolve(root, "scripts/release-public-aql-format-cases.mjs")]);
+    !path.endsWith("/public-aql-format-input.mjs"))).missing,
+  [resolve(root, "scripts/fixtures/public-aql-format-input.mjs")]);
   assert.deepEqual(closure(releaseSourcefreeFixturePaths.filter(path =>
     !path.endsWith('/calendar-source-input.mjs'))).missing,
   [resolve(root, 'scripts/fixtures/calendar-source-input.mjs')]);

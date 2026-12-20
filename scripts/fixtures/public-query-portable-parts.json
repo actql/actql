@@ -1,38 +1,40 @@
 {
-  "fullInventorySha256": "896d01bbfff73c966981d255c0a37c68bc08d3487ee5c0c2b450f6df79fa5cb9",
-  "totalCases": 4348,
+  "fullInventorySha256": "9f942e813e1020e87f58cc2c76ace28fc7b570f0bbbb28943a8592ec6f3f4ea6",
+  "totalCases": 4354,
   "parts": {
     "portable-1": {
-      "totalCases": 1522,
-      "inventorySha256": "4d14f3fa2d698928482b56e7c28ea48b45d9e4994d1674154afc1172436e91ee",
+      "totalCases": 1529,
+      "inventorySha256": "6aabde4c921203430d589e6fa05fd153930ec72ae95967f644da1a10f911363a",
       "receiptPrefixes": []
     },
     "portable-2": {
-      "totalCases": 1412,
-      "inventorySha256": "38f6de36b9e9f8c8b17cd18e6e07bed338a12b84f988f4a0888d7d80aaae2186",
+      "totalCases": 1413,
+      "inventorySha256": "354f998c5284c3c8eaadb866bcebe7ced8219c84e2ea0dd18ddded3b6b5b6df4",
       "receiptPrefixes": [
         "time-series-primary",
         "carrier-continuation",
-        "temporal-join",
         "ranking-fusion",
         "quoted-identifier",
+        "window-group",
         "sequence-source",
         "lag",
         "unpivot-multicolumn"
       ]
     },
     "portable-3": {
-      "totalCases": 1414,
-      "inventorySha256": "b6eb180f7547b1c393aca4a0a247eaaefc67dbc8699f8472539ef3003be84d73",
+      "totalCases": 1412,
+      "inventorySha256": "4241098d25fa86663f017b2cfb6082c13f98bc27aaaa7f4ff289656145b61f4a",
       "receiptPrefixes": [
         "time-series-primary",
+        "temporal-join",
         "ranking-fusion",
         "quoted-identifier",
-        "window-group",
         "sequence-source",
+        "lag",
         "cte-value-table",
         "from-unpivot",
-        "unpivot-row-label"
+        "unpivot-row-label",
+        "unpivot-multicolumn"
       ]
     }
   }
