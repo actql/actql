@@ -1,0 +1,392 @@
+///|
+pub fn NativeLocalEffectCaptureConstruction::bind_dependency_inventory_sources(
+  self : Self,
+  prepared : @publication.PreparedCapturedEffectDependencyInventory,
+  sources : Array[@publication.CapturedLocalEffectSourceEvidence],
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  workspace : Int64?,
+) -> Result[
+  @publication.PreparedCapturedEffectDependencyInventory,
+  NativeLocalEffectProposalIssue,
+] {
+  match
+    self.prepare_body_result(
+      workspace.bind(bytes => @execution.execution_capacity(0L, bytes)),
+    ) {
+    Err(issue) => Err(issue)
+    Ok(_) =>
+      @publication.bind_aligned_prepared_effect_dependency_sources(
+        prepared, sources, max_bytes, max_nodes, max_depth,
+      ).map_err(issue => NativeLocalEffectProposalIssue::Inventory(issue))
+  }
+}
+
+///|
+// Feed all selected original members to the existing funded dependency owner.
+// That owner checks and deduplicates the Result roots by exact original wire.
+pub fn NativeLocalEffectPreview::prepare_direct_effect_dependencies(
+  preview : Self,
+  run : @local.ClientInstalledManagedRun,
+  first : NativeLocalEffectCompilation,
+  plan : @local.ClientInstalledEffectManagedPlan,
+  proposals : NativeLocalEffectProposals,
+  direct : NativeLocalFileEffectEvidence,
+  retention : Array[@publication.CapturedEffectDependencyBody],
+  store_authority : String,
+  max_bytes : Int32,
+  report : (NativeLocalEffectProposalIssue) -> Unit,
+  values_installation~ : @local.ClientLocalValuesInstallationData? = None,
+) -> Unit raise NativeLocalEffectPreviewIssue {
+  guard first._retained_models.is_empty() &&
+    direct.captures.length() == direct.identities.length() &&
+    proposals.materials is Some(materials) &&
+    proposals._retained_local_manifest is Some(manifest) &&
+    proposals.invocation is Some(invocation) &&
+    proposals.construction is Some(construction) &&
+    preview._retained_dependency_inventory is None &&
+    preview._retained_sources.length() == proposals.members.length() &&
+    preview._retained_local_sources.is_empty() &&
+    preview._retained_captured_sources.is_empty() else {
+    raise NativeLocalEffectPreviewIssue::DependencyInventoryUnavailable
+  }
+  let prepared = first.materials.prepared
+  let limits = @host.client_standard_effect_computation_limits().effects
+  let combined = proposals._retained_combined_source_unit
+  let values_scope = if combined is None {
+    guard first.is_mock_values_create() &&
+      direct._retained_values_publication is Some(publication) &&
+      proposals.members is [entry] &&
+      entry._retained_artifact is Some(artifact) &&
+      @host.client_effect_source_free_result_original_scope(
+        artifact, publication,
+      )
+      is Some(scope) else {
+      raise NativeLocalEffectPreviewIssue::DependencyInventoryUnavailable
+    }
+    Some(scope)
+  } else {
+    None
+  }
+  let measuring = native_local_effect_dependency_measurement_bytes(
+    limits.max_admission_nodes,
+    limits.max_admission_depth,
+  ).unwrap_or_else(() => {
+    raise NativeLocalEffectPreviewIssue::DependencyInventoryUnavailable
+  })
+  construction
+  .resize_result(
+    construction.recipe,
+    construction.retained,
+    Int64::max(construction.workspace, measuring),
+  )
+  .require_native_local_preview_proposal(report)
+  // Values CREATE has no checked Source policy. Its immutable installation
+  // already owns the one policy body retained at original Run acceptance.
+  let values_policy = if values_scope is Some(_) {
+    guard values_installation is Some(_) else {
+      raise NativeLocalEffectPreviewIssue::DependencyInventoryUnavailable
+    }
+    values_installation
+  } else {
+    None
+  }
+  let policy_bodies = if values_policy is None {
+    @host.prepared_client_effect_publication_policy_bodies(
+      prepared,
+      max_bytes,
+      limits.max_admission_nodes,
+      limits.max_admission_depth,
+      retain_catalog=false,
+      before_body=Some((bytes, nodes, depth) => {
+        construction.prepare_body(
+          report,
+          native_local_effect_canonical_body_capacity(bytes, nodes, depth),
+        )
+      }),
+    )
+    .map_err(issue => NativeLocalEffectProposalIssue::PolicyDependency(issue))
+    .require_native_local_preview_proposal(report)
+  } else {
+    []
+  }
+  let mut entries = retention.length().to_int64() +
+    policy_bodies.length().to_int64() +
+    (if values_policy is Some(_) { 1L } else { 0L }) +
+    2L * direct.identities.length().to_int64() +
+    combined
+    .map(@host.client_effect_combined_source_unit_dependency_body_count)
+    .unwrap_or(1L)
+  let source_stage = combined.map(value => {
+    @host.client_effect_combined_source_unit_catalog_subject(value).1
+  })
+  if proposals.imports is Some(_) {
+    guard proposals._retained_direct_source_manifest is Some(_) &&
+      source_stage is Some(stage) &&
+      proposals.import_observations.length() == 1 else {
+      raise NativeLocalEffectPreviewIssue::DependencyInventoryUnavailable
+    }
+    // Producer Manifest, import observation, scope and one derived Relation.
+    entries += 4L
+    for entry in proposals.unit_results {
+      guard @strategy.captured_effect_local_result_at(
+          proposals.inputs,
+          entry.index,
+        )
+        is Some(result) else {
+        raise NativeLocalEffectPreviewIssue::DependencyInventoryUnavailable
+      }
+      if @strategy.captured_effect_local_result_stage(result) == stage {
+        guard entry._retained_dependency is Some(capture) else {
+          raise NativeLocalEffectPreviewIssue::DependencyInventoryUnavailable
+        }
+        entries += @host.client_effect_dependency_capture_body_count(capture).to_int64()
+      }
+    }
+  }
+  for index, entry in proposals.members {
+    guard entry._retained_artifact is Some(artifact) &&
+      entry._retained_dependency is Some(capture) &&
+      @host.client_effect_dependency_capture_matches_artifact(capture, artifact) else {
+      raise NativeLocalEffectPreviewIssue::DependencyInventoryUnavailable
+    }
+    entries += @host.client_effect_dependency_capture_body_count(capture).to_int64()
+    bind_native_local_effect_dependency_source(
+      proposals,
+      preview,
+      index,
+      artifact,
+      materials,
+      manifest,
+      invocation,
+      store_authority,
+      max_bytes,
+      limits.max_admission_nodes,
+      limits.max_admission_depth,
+      report,
+    )
+  }
+  // Preview and its source bindings are complete. Keep their original
+  // retained bytes, and return the synchronous constructor scratch before
+  // the distinct, already budgeted group enters its own work.
+  match
+    @local.yield_installed_effect_operation_construction_workspace(
+      construction.operation,
+    ) {
+    Ok(_) => ()
+    Err(issue) => {
+      report(Managed(issue))
+      raise NativeLocalEffectPreviewIssue::DependencyWorkspaceUnavailable
+    }
+  }
+  // The existing group owns the parallel Host vectors plus admission, graph
+  // and envelope geometry. Count the actual candidates before copying them.
+  if entries > 2147483647L - proposals.members.length().to_int64() {
+    raise NativeLocalEffectPreviewIssue::DependencyInventoryUnavailable
+  }
+  let request = first.request
+  match
+    @local.reserve_installed_effect_dependency_group(
+      run,
+      prepared,
+      request,
+      plan,
+      entries.to_int(),
+      proposals.members.length(),
+    ) {
+    Ok(_) => ()
+    Err(issue) => {
+      report(Managed(issue))
+      raise NativeLocalEffectPreviewIssue::DependencyReservationUnavailable
+    }
+  }
+  let kinds : Array[String] = []
+  let identities : Array[String?] = []
+  let wires : Array[String] = []
+  let roots : Array[@host.ClientEffectLocalResultArtifact] = []
+  let originals : Array[@host.ClientEffectLocalResultArtifact] = []
+  let append = (kind, cid, wire) => {
+    kinds.push(kind)
+    identities.push(Some(cid))
+    wires.push(wire)
+  }
+  let retain = body => {
+    append(
+      @publication.captured_effect_dependency_body_kind(body),
+      @publication.captured_effect_dependency_body_cid(body),
+      @publication.captured_effect_dependency_body_json(body),
+    )
+  }
+  for body in retention {
+    retain(body)
+  }
+  for (kind, cid, wire) in policy_bodies {
+    append(kind, cid, wire)
+  }
+  if values_policy is Some(values) {
+    append("data_policy", values.result_policy_cid, values.result_policy_wire)
+  }
+  // The Source relations and schemas are distinct from the completed Result.
+  // Borrow the preimages already backed by each original Source identity scan.
+  for index, identity in direct.identities {
+    guard @execution_query.captured_source_relation_dependency_bodies(
+        identity,
+        direct.captures[index],
+      )
+      is Some((relation, schema)) else {
+      raise NativeLocalEffectPreviewIssue::SourceDependenciesUnavailable
+    }
+    append(
+      "relation_value",
+      @execution_query.captured_source_relation_logical_cid(identity),
+      relation,
+    )
+    append(
+      "relation_schema",
+      @execution_query.captured_source_relation_schema_cid(identity),
+      schema,
+    )
+  }
+  if combined is Some(combined) {
+    for
+      (kind, cid, wire) in @host.client_effect_combined_source_unit_dependency_bodies(
+        combined,
+      ) {
+      append(kind, cid, wire)
+    }
+  } else if values_scope is Some(scope) {
+    append(
+      "acquisition_scope",
+      @publication.publication_contract_identity(scope),
+      @publication.publication_contract_json(scope),
+    )
+  }
+  if proposals.imports is Some(imported) {
+    guard source_stage is Some(stage) else {
+      raise NativeLocalEffectPreviewIssue::DependencyInventoryUnavailable
+    }
+    let source_manifest = proposals._retained_direct_source_manifest.unwrap()
+    kinds.push("local_manifest")
+    identities.push(
+      Some(@host.client_effect_local_manifest_cid(source_manifest)),
+    )
+    wires.push(@host.client_effect_local_manifest_json(source_manifest))
+    for observed in proposals.import_observations {
+      append(
+        "result_import_observation",
+        @host.client_effect_result_import_observation_cid(observed),
+        @host.client_effect_result_import_observation_json(observed),
+      )
+    }
+    kinds.push("acquisition_scope")
+    identities.push(None)
+    wires.push(@host.client_effect_imported_scope_json(imported))
+    for wire in @host.client_effect_imported_relation_bodies(imported) {
+      kinds.push("acquisition_relation")
+      identities.push(None)
+      wires.push(wire)
+    }
+    for entry in proposals.unit_results {
+      guard @strategy.captured_effect_local_result_at(
+          proposals.inputs,
+          entry.index,
+        )
+        is Some(result) else {
+        raise NativeLocalEffectPreviewIssue::DependencyInventoryUnavailable
+      }
+      if @strategy.captured_effect_local_result_stage(result) == stage {
+        guard entry.artifact is Some(artifact) &&
+          entry._retained_dependency is Some(capture) else {
+          raise NativeLocalEffectPreviewIssue::DependencyInventoryUnavailable
+        }
+        originals.push(artifact)
+        for body in @host.client_effect_dependency_capture_bodies(capture) {
+          retain(body)
+        }
+      }
+    }
+  }
+  for entry in proposals.members {
+    let artifact = entry._retained_artifact.unwrap()
+    roots.push(artifact)
+    if !originals.any(original => physical_equal(original, artifact)) {
+      originals.push(artifact)
+      for
+        body in @host.client_effect_dependency_capture_bodies(
+          entry._retained_dependency.unwrap(),
+        ) {
+        retain(body)
+      }
+    }
+  }
+  match
+    @local.prepare_installed_effect_dependency_inventory_retained(
+      run,
+      prepared,
+      request,
+      plan,
+      kinds,
+      identities,
+      wires,
+      roots,
+      max_bytes,
+      limits.max_admission_nodes,
+      limits.max_admission_depth,
+      original_artifacts=originals,
+    ) {
+    Ok(inventory) => preview._retained_dependency_inventory = Some(inventory)
+    Err(issue) => {
+      report(Managed(issue))
+      raise NativeLocalEffectPreviewIssue::DependencyInventoryUnavailable
+    }
+  }
+}
+
+///|
+// The original entry selects its checked Result and Run binding even when
+// several members share its physical export. Each keeps its own source token.
+pub fn bind_native_local_effect_dependency_source(
+  proposals : NativeLocalEffectProposals,
+  preview : NativeLocalEffectPreview,
+  index : Int32,
+  artifact : @host.ClientEffectLocalResultArtifact,
+  materials : @host.ClientEffectRunMaterials,
+  manifest : @host.ClientEffectLocalManifest,
+  invocation : @host.ClientEffectLocalInvocation,
+  store_authority : String,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  report : (NativeLocalEffectProposalIssue) -> Unit,
+) -> Unit raise NativeLocalEffectPreviewIssue {
+  let original_artifact = @host.client_effect_local_result_artifact_contract(
+    artifact,
+  )
+  let source = @publication.admit_captured_effect_source_from_result(
+      @strategy.captured_effect_preview_ledger_identity(preview.inputs),
+      index,
+      preview._retained_invocation,
+      preview._retained_sources[index],
+      original_artifact,
+      store_authority,
+    )
+    .map_err(issue => NativeLocalEffectProposalIssue::CapturedSource(issue))
+    .require_native_local_preview_proposal(report)
+  preview._retained_captured_sources.push(source)
+  let local_source = @host.admit_client_effect_local_source_evidence(
+      materials.prepared,
+      proposals.inputs,
+      index,
+      manifest,
+      invocation,
+      artifact,
+      source,
+      max_bytes,
+      max_nodes,
+      max_depth,
+    )
+    .map_err(issue => NativeLocalEffectProposalIssue::LocalSource(issue))
+    .require_native_local_preview_proposal(report)
+  preview._retained_local_sources.push(local_source)
+}

@@ -231,22 +231,24 @@ fn LocalCommandBusinessPreparation::prepare_mock_effect_dependency_inventory(
     let original_artifact = @run_host.client_effect_local_result_artifact_contract(
       artifact,
     )
-    bind_mock_effect_dependency_source(
-      proposals,
-      preview,
-      index,
-      artifact,
-      materials,
-      manifest,
-      invocation,
-      installation.store_authority_cid,
-      max_bytes,
-      max_nodes,
-      max_depth,
-      issue => {
-        self.original.retain_primary(CommandBusinessEffectProposals(issue))
-      },
-    )
+    project_local_file_effect_preview(() => {
+      @local_host.bind_native_local_effect_dependency_source(
+        proposals,
+        preview,
+        index,
+        artifact,
+        materials,
+        manifest,
+        invocation,
+        installation.store_authority_cid,
+        max_bytes,
+        max_nodes,
+        max_depth,
+        issue => {
+          self.original.retain_primary(CommandBusinessEffectProposals(issue))
+        },
+      )
+    })
     let root = @publication.admit_publication_effect_dependency_body(
         "result_artifact",
         @publication.publication_contract_json(original_artifact),
@@ -428,33 +430,6 @@ fn LocalCommandBusinessPreparation::prepare_mock_effect_dependency_inventory(
 }
 
 ///|
-fn LocalNativeMockEffectImportConstruction::bind_dependency_inventory_sources(
-  self : Self,
-  prepared : @publication.PreparedCapturedEffectDependencyInventory,
-  sources : Array[@publication.CapturedLocalEffectSourceEvidence],
-  max_bytes : Int32,
-  max_nodes : Int32,
-  max_depth : Int32,
-  workspace : Int64?,
-) -> Result[
-  @publication.PreparedCapturedEffectDependencyInventory,
-  LocalNativeMockEffectProposalIssue,
-] {
-  match
-    self.prepare_body_result(
-      workspace.bind(bytes => @execution.execution_capacity(0L, bytes)),
-    ) {
-    Err(issue) => Err(issue)
-    Ok(_) =>
-      @publication.bind_aligned_prepared_effect_dependency_sources(
-        prepared, sources, max_bytes, max_nodes, max_depth,
-      ).map_err(issue => LocalNativeMockEffectProposalIssue::Inventory(issue))
-  }
-}
-
-///|
-// Feed all selected original members to the existing funded dependency owner.
-// That owner checks and deduplicates the Result roots by exact original wire.
 fn LocalNativeMockEffectPlan::prepare_direct_mock_effect_dependencies(
   state : Self,
   run : @local_values.ClientInstalledManagedRun,
@@ -464,367 +439,23 @@ fn LocalNativeMockEffectPlan::prepare_direct_mock_effect_dependencies(
   report : (LocalNativeMockEffectProposalIssue) -> Unit,
   values_installation~ : LocalValuesInstallation? = None,
 ) -> Unit raise ClientStop {
-  guard state.first._retained_models.is_empty() &&
-    state.direct_sources is Some(direct) &&
-    direct.captures.length() == direct.identities.length() &&
+  guard state.direct_sources is Some(direct) &&
     state.proposals is Some(proposals) &&
-    proposals.materials is Some(materials) &&
-    proposals._retained_local_manifest is Some(manifest) &&
-    proposals.invocation is Some(invocation) &&
-    proposals.construction is Some(construction) &&
-    state.preview is Some(preview) &&
-    preview._retained_dependency_inventory is None &&
-    preview._retained_sources.length() == proposals.members.length() &&
-    preview._retained_local_sources.is_empty() &&
-    preview._retained_captured_sources.is_empty() else {
+    state.preview is Some(preview) else {
     stop("LocalOriginalEffectDependencyInventoryUnavailable")
   }
-  let prepared = state._retained_prepared
-  let limits = @run_host.client_standard_effect_computation_limits().effects
-  let combined = proposals._retained_combined_source_unit
-  let values_scope = if combined is None {
-    guard state.first.is_mock_values_create() &&
-      direct._retained_values_publication is Some(publication) &&
-      proposals.members is [entry] &&
-      entry._retained_artifact is Some(artifact) &&
-      @run_host.client_effect_source_free_result_original_scope(
-        artifact, publication,
-      )
-      is Some(scope) else {
-      stop("LocalOriginalEffectDependencyInventoryUnavailable")
-    }
-    Some(scope)
-  } else {
-    None
-  }
-  let measuring = @local_host.native_local_effect_dependency_measurement_bytes(
-    limits.max_admission_nodes,
-    limits.max_admission_depth,
-  ).unwrap_or_else(() => {
-    stop("LocalOriginalEffectDependencyInventoryUnavailable")
-  })
-  construction
-  .resize_result(
-    construction.recipe,
-    construction.retained,
-    Int64::max(construction.workspace, measuring),
-  )
-  .native_effect_proposal_with_cause(report)
-  // Values CREATE has no checked Source policy. Its immutable installation
-  // already owns the one policy body retained at original Run acceptance.
-  let values_policy = if values_scope is Some(_) {
-    guard values_installation is Some(_) else {
-      stop("LocalOriginalEffectDependencyInventoryUnavailable")
-    }
-    values_installation
-  } else {
-    None
-  }
-  let policy_bodies = if values_policy is None {
-    @run_host.prepared_client_effect_publication_policy_bodies(
-      prepared,
-      max_bytes,
-      limits.max_admission_nodes,
-      limits.max_admission_depth,
-      retain_catalog=false,
-      before_body=Some((bytes, nodes, depth) => {
-        construction
-        .prepare_body_result(
-          @local_host.native_local_effect_canonical_body_capacity(
-            bytes, nodes, depth,
-          ),
-        )
-        .report_native_local_effect_proposal_issue(report)
-      }),
-    )
-    .map_err(issue => {
-      LocalNativeMockEffectProposalIssue::PolicyDependency(issue)
-    })
-    .native_effect_proposal_with_cause(report)
-  } else {
-    []
-  }
-  let mut entries = retention.length().to_int64() +
-    policy_bodies.length().to_int64() +
-    (if values_policy is Some(_) { 1L } else { 0L }) +
-    2L * direct.identities.length().to_int64() +
-    combined
-    .map(@run_host.client_effect_combined_source_unit_dependency_body_count)
-    .unwrap_or(1L)
-  let source_stage = combined.map(value => {
-    @run_host.client_effect_combined_source_unit_catalog_subject(value).1
-  })
-  if proposals.imports is Some(_) {
-    guard proposals._retained_direct_source_manifest is Some(_) &&
-      source_stage is Some(stage) &&
-      proposals.import_observations.length() == 1 else {
-      stop("LocalOriginalEffectDependencyInventoryUnavailable")
-    }
-    // Producer Manifest, import observation, scope and one derived Relation.
-    entries += 4L
-    for entry in proposals.unit_results {
-      guard @strategy.captured_effect_local_result_at(
-          proposals.inputs,
-          entry.index,
-        )
-        is Some(result) else {
-        stop("LocalOriginalEffectDependencyInventoryUnavailable")
-      }
-      if @strategy.captured_effect_local_result_stage(result) == stage {
-        guard entry._retained_dependency is Some(capture) else {
-          stop("LocalOriginalEffectDependencyInventoryUnavailable")
-        }
-        entries += @run_host.client_effect_dependency_capture_body_count(
-          capture,
-        ).to_int64()
-      }
-    }
-  }
-  for index, entry in proposals.members {
-    guard entry._retained_artifact is Some(artifact) &&
-      entry._retained_dependency is Some(capture) &&
-      @run_host.client_effect_dependency_capture_matches_artifact(
-        capture, artifact,
-      ) else {
-      stop("LocalOriginalEffectDependencyInventoryUnavailable")
-    }
-    entries += @run_host.client_effect_dependency_capture_body_count(capture).to_int64()
-    bind_mock_effect_dependency_source(
+  project_local_file_effect_preview(() => {
+    preview.prepare_direct_effect_dependencies(
+      run,
+      state.first,
+      state._retained_plan,
       proposals,
-      preview,
-      index,
-      artifact,
-      materials,
-      manifest,
-      invocation,
+      direct,
+      retention,
       store_authority,
       max_bytes,
-      limits.max_admission_nodes,
-      limits.max_admission_depth,
       report,
+      values_installation~,
     )
-  }
-  // Preview and its source bindings are complete. Keep their original
-  // retained bytes, and return the synchronous constructor scratch before
-  // the distinct, already budgeted group enters its own work.
-  match
-    @local_values.yield_installed_effect_operation_construction_workspace(
-      construction.operation,
-    ) {
-    Ok(_) => ()
-    Err(issue) => {
-      report(Managed(issue))
-      stop("LocalOriginalEffectDependencyWorkspaceUnavailable")
-    }
-  }
-  // The existing group owns the parallel Host vectors plus admission, graph
-  // and envelope geometry. Count the actual candidates before copying them.
-  if entries > 2147483647L - proposals.members.length().to_int64() {
-    stop("LocalOriginalEffectDependencyInventoryUnavailable")
-  }
-  let request = state.first.request
-  let plan = state._retained_plan
-  match
-    @local_values.reserve_installed_effect_dependency_group(
-      run,
-      prepared,
-      request,
-      plan,
-      entries.to_int(),
-      proposals.members.length(),
-    ) {
-    Ok(_) => ()
-    Err(issue) => {
-      report(Managed(issue))
-      stop("LocalOriginalEffectDependencyReservationUnavailable")
-    }
-  }
-  let kinds : Array[String] = []
-  let identities : Array[String?] = []
-  let wires : Array[String] = []
-  let roots : Array[@run_host.ClientEffectLocalResultArtifact] = []
-  let originals : Array[@run_host.ClientEffectLocalResultArtifact] = []
-  let append = (kind, cid, wire) => {
-    kinds.push(kind)
-    identities.push(Some(cid))
-    wires.push(wire)
-  }
-  let retain = body => {
-    append(
-      @publication.captured_effect_dependency_body_kind(body),
-      @publication.captured_effect_dependency_body_cid(body),
-      @publication.captured_effect_dependency_body_json(body),
-    )
-  }
-  for body in retention {
-    retain(body)
-  }
-  for (kind, cid, wire) in policy_bodies {
-    append(kind, cid, wire)
-  }
-  if values_policy is Some(values) {
-    append("data_policy", values.result_policy_cid, values.result_policy_wire)
-  }
-  // The Source relations and schemas are distinct from the completed Result.
-  // Borrow the preimages already backed by each original Source identity scan.
-  for index, identity in direct.identities {
-    guard @query.captured_source_relation_dependency_bodies(
-        identity,
-        direct.captures[index],
-      )
-      is Some((relation, schema)) else {
-      stop("LocalOriginalEffectSourceDependenciesUnavailable")
-    }
-    append(
-      "relation_value",
-      @query.captured_source_relation_logical_cid(identity),
-      relation,
-    )
-    append(
-      "relation_schema",
-      @query.captured_source_relation_schema_cid(identity),
-      schema,
-    )
-  }
-  if combined is Some(combined) {
-    for
-      (kind, cid, wire) in @run_host.client_effect_combined_source_unit_dependency_bodies(
-        combined,
-      ) {
-      append(kind, cid, wire)
-    }
-  } else if values_scope is Some(scope) {
-    append(
-      "acquisition_scope",
-      @publication.publication_contract_identity(scope),
-      @publication.publication_contract_json(scope),
-    )
-  }
-  if proposals.imports is Some(imported) {
-    guard source_stage is Some(stage) else {
-      stop("LocalOriginalEffectDependencyInventoryUnavailable")
-    }
-    let source_manifest = proposals._retained_direct_source_manifest.unwrap()
-    kinds.push("local_manifest")
-    identities.push(
-      Some(@run_host.client_effect_local_manifest_cid(source_manifest)),
-    )
-    wires.push(@run_host.client_effect_local_manifest_json(source_manifest))
-    for observed in proposals.import_observations {
-      append(
-        "result_import_observation",
-        @run_host.client_effect_result_import_observation_cid(observed),
-        @run_host.client_effect_result_import_observation_json(observed),
-      )
-    }
-    kinds.push("acquisition_scope")
-    identities.push(None)
-    wires.push(@run_host.client_effect_imported_scope_json(imported))
-    for wire in @run_host.client_effect_imported_relation_bodies(imported) {
-      kinds.push("acquisition_relation")
-      identities.push(None)
-      wires.push(wire)
-    }
-    for entry in proposals.unit_results {
-      guard @strategy.captured_effect_local_result_at(
-          proposals.inputs,
-          entry.index,
-        )
-        is Some(result) else {
-        stop("LocalOriginalEffectDependencyInventoryUnavailable")
-      }
-      if @strategy.captured_effect_local_result_stage(result) == stage {
-        guard entry.artifact is Some(artifact) &&
-          entry._retained_dependency is Some(capture) else {
-          stop("LocalOriginalEffectDependencyInventoryUnavailable")
-        }
-        originals.push(artifact)
-        for body in @run_host.client_effect_dependency_capture_bodies(capture) {
-          retain(body)
-        }
-      }
-    }
-  }
-  for entry in proposals.members {
-    let artifact = entry._retained_artifact.unwrap()
-    roots.push(artifact)
-    if !originals.any(original => physical_equal(original, artifact)) {
-      originals.push(artifact)
-      for
-        body in @run_host.client_effect_dependency_capture_bodies(
-          entry._retained_dependency.unwrap(),
-        ) {
-        retain(body)
-      }
-    }
-  }
-  match
-    @local_values.prepare_installed_effect_dependency_inventory_retained(
-      run,
-      prepared,
-      request,
-      plan,
-      kinds,
-      identities,
-      wires,
-      roots,
-      max_bytes,
-      limits.max_admission_nodes,
-      limits.max_admission_depth,
-      original_artifacts=originals,
-    ) {
-    Ok(inventory) => preview._retained_dependency_inventory = Some(inventory)
-    Err(issue) => {
-      report(Managed(issue))
-      stop("LocalOriginalEffectDependencyInventoryUnavailable")
-    }
-  }
-}
-
-///|
-// The original entry selects its checked Result and Run binding even when
-// several members share its physical export. Each keeps its own source token.
-fn bind_mock_effect_dependency_source(
-  proposals : LocalNativeMockEffectProposals,
-  preview : LocalNativeMockEffectPreview,
-  index : Int32,
-  artifact : @run_host.ClientEffectLocalResultArtifact,
-  materials : @run_host.ClientEffectRunMaterials,
-  manifest : @run_host.ClientEffectLocalManifest,
-  invocation : @run_host.ClientEffectLocalInvocation,
-  store_authority : String,
-  max_bytes : Int32,
-  max_nodes : Int32,
-  max_depth : Int32,
-  report : (LocalNativeMockEffectProposalIssue) -> Unit,
-) -> Unit raise ClientStop {
-  let original_artifact = @run_host.client_effect_local_result_artifact_contract(
-    artifact,
-  )
-  let source = @publication.admit_captured_effect_source_from_result(
-      @strategy.captured_effect_preview_ledger_identity(preview.inputs),
-      index,
-      preview._retained_invocation,
-      preview._retained_sources[index],
-      original_artifact,
-      store_authority,
-    )
-    .map_err(issue => LocalNativeMockEffectProposalIssue::CapturedSource(issue))
-    .native_effect_proposal_with_cause(report)
-  preview._retained_captured_sources.push(source)
-  let local_source = @run_host.admit_client_effect_local_source_evidence(
-      materials.prepared,
-      proposals.inputs,
-      index,
-      manifest,
-      invocation,
-      artifact,
-      source,
-      max_bytes,
-      max_nodes,
-      max_depth,
-    )
-    .map_err(issue => LocalNativeMockEffectProposalIssue::LocalSource(issue))
-    .native_effect_proposal_with_cause(report)
-  preview._retained_local_sources.push(local_source)
+  })
 }

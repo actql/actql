@@ -705,11 +705,11 @@ test "Native inventory Source binding funds the same operation before checking r
 test "Native Preview target parsing funds overlapping original rows before entry" {
   let first = "{\"target\":1,\"value\":{},\"before\":{}}"
   let second = "{\"target\":2,\"value\":{\"name\":\"é\"},\"before\":{\"items\":[{\"n\":1.25}]}}"
-  let (first_retained, first_workspace) = native_mock_effect_preview_target_row_capacity(
-    native_mock_effect_preview_target_geometry(first),
+  let (first_retained, first_workspace) = @local_host.native_local_effect_preview_target_row_capacity(
+    @local_host.native_local_effect_preview_target_geometry(first),
   ).unwrap()
-  let (second_retained, second_workspace) = native_mock_effect_preview_target_row_capacity(
-    native_mock_effect_preview_target_geometry(second),
+  let (second_retained, second_workspace) = @local_host.native_local_effect_preview_target_row_capacity(
+    @local_host.native_local_effect_preview_target_geometry(second),
   ).unwrap()
   assert_true(second_retained + second_workspace > first_workspace)
   // The selected operation keeps its original R30 basis with one workspace
@@ -725,7 +725,7 @@ test "Native Preview target parsing funds overlapping original rows before entry
         let mut refusal : LocalNativeMockEffectProposalIssue? = None
         let report = fn(issue) { refusal = Some(issue) }
         let first_held = construction.fund_preview_target_row(first, 0L, report)
-        let first_row = native_mock_preview_json(first)
+        let first_row = @local_host.native_local_effect_preview_json(first)
         assert_eq(first_held, first_retained)
         assert_eq(construction.workspace, first_retained + first_workspace)
         let second_row = try {
@@ -733,9 +733,9 @@ test "Native Preview target parsing funds overlapping original rows before entry
             second, first_held, report,
           )
           assert_eq(held, first_retained + second_retained)
-          Some(native_mock_preview_json(second))
+          Some(@local_host.native_local_effect_preview_json(second))
         } catch {
-          ClientStop(_) => None
+          @local_host.NativeLocalEffectPreviewIssue::ProposalUnavailable => None
           error => raise error
         }
         assert_true(physical_equal(construction.operation, operation))
@@ -760,7 +760,7 @@ test "Native Preview target parsing funds overlapping original rows before entry
 test "Native Preview draft counts both positions of one original row value" {
   let shared = @json.parse("{\"name\":\"é\",\"nested\":[1,2]}")
   let draft : Json = { "after": shared, "intended_changes": shared }
-  let geometry : NativePreviewDraftGeometry = {
+  let geometry : @local_host.NativeLocalEffectPreviewDraftGeometry = {
     nodes: 0,
     fields: 0,
     objects: 0,
@@ -782,7 +782,9 @@ test "Native Preview draft counts both positions of one original row value" {
   assert_eq(
     wire, "{\"after\":{\"name\":\"é\",\"nested\":[1,2]},\"intended_changes\":{\"name\":\"é\",\"nested\":[1,2]}}",
   )
-  let quote = native_mock_effect_preview_draft_capacity(geometry, 8192L, 8192).unwrap()
+  let quote = @local_host.native_local_effect_preview_draft_capacity(
+    geometry, 8192L, 8192,
+  ).unwrap()
   assert_eq(@execution.execution_capacity_retained_bytes(quote), 0L)
   assert_true(@execution.execution_capacity_execution_bytes(quote) > 8192L)
 }
@@ -797,7 +799,7 @@ test "measured Model Preview keeps the imported bodies and excludes cold recover
   ).unwrap()
   let held = [imported, zero, zero, zero, zero, zero]
   let original = [warm, zero, zero, zero, zero, zero]
-  let selected = native_mock_measured_effect_preview_recipe(
+  let selected = @local_host.native_local_measured_effect_preview_recipe(
     held, original, preview,
   ).unwrap()
   assert_eq(
@@ -813,7 +815,9 @@ test "measured Model Preview keeps the imported bodies and excludes cold recover
   let live_row = @execution.execution_capacity(1L, 1L).unwrap()
   let unfinished = [imported, live_row, zero, zero, zero, zero]
   assert_true(
-    native_mock_measured_effect_preview_recipe(unfinished, original, preview)
+    @local_host.native_local_measured_effect_preview_recipe(
+      unfinished, original, preview,
+    )
     is None,
   )
 }
