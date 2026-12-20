@@ -3695,7 +3695,7 @@ pub(all) struct NativePlacedFilePhysical[P] {
   publish_producer : async (String, (@remote_site_protocol.RemoteDispatchBudget, @remote_standard_host.NativeRemoteStandardTaskLimits) -> Result[@remote_runtime.NativeRemotePhysicalExecution, NativeLocalFileTransferIssue], (String, Int32, @remote_site_protocol.RemoteDispatchResponse) -> Result[NativePlacedFileObservation, NativeLocalFileTransferIssue]) -> NativePlacedFileObservation? noraise
   stop_producer : (@remote_site_protocol.DispatchRequest) -> Bool
   plan_transfer : async (NativePlacedFileTransferPlanPoll) -> Result[@remote_site_protocol.RemoteRetainedInputPlan, NativeLocalFileTransferIssue] noraise
-  transfer : async (@remote_site_protocol.RemoteRetainedInputPlan, (Int64) -> Result[Unit, @physical_resources.LedgerIssue]) -> Result[NativePlacedFileTransferProgress[@run_publication_host.ClientRetainedTransferReceipt], NativeLocalFileTransferIssue] noraise
+  transfer : async (NativePlacedFileTransferPoll, (Int64) -> Result[Unit, @physical_resources.LedgerIssue]) -> Result[NativePlacedFileTransferProgress[@run_publication_host.ClientRetainedTransferReceipt], NativeLocalFileTransferIssue] noraise
   transfer_authority : @run_publication_host.ClientRetainedTransferAuthority
   send : async (String, (String, Int32, @remote_site_protocol.RemoteDispatchResponse) -> Result[NativePlacedFileObservation, NativeLocalFileTransferIssue], (String, String, Int32) -> Result[@run_publication_host.ClientRetainedConsumerPlan, NativeLocalFileTransferIssue]) -> NativePlacedFileObservation? noraise
   observe : async (@remote_site_protocol.DispatchRequest, (String, Int32, @remote_site_protocol.RemoteDispatchResponse) -> Result[NativePlacedFileObservation, NativeLocalFileTransferIssue], (String, String, Int32) -> Result[@run_publication_host.ClientRetainedConsumerPlan, NativeLocalFileTransferIssue]) -> NativePlacedFileObservation? noraise
@@ -3713,6 +3713,12 @@ pub struct NativePlacedFileTransferPlanPoll {
   dispatch : @remote_site_protocol.DispatchRequest
   envelope : String
   admit : (String, String) -> Result[@remote_site_protocol.RemoteRetainedInputPlan, NativeLocalFileTransferIssue]
+}
+
+pub struct NativePlacedFileTransferPoll {
+  dispatch : @remote_site_protocol.DispatchRequest
+  envelope : String
+  admit : (String, String) -> Result[@remote_site_protocol.RemoteRetainedInputResult, NativeLocalFileTransferIssue]
 }
 
 pub(all) enum NativePlacedFileTransferProgress[T] {

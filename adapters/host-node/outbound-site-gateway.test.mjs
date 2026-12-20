@@ -1883,3 +1883,49 @@ test('placed File plan reports return only to the matching Work over mTLS',
     assert.equal(gateway.pending(), 0);
     assert.deepEqual(admitted, ['edge-left', 'edge-right']);
   });
+
+test('placed File transfer report waits for custody of the original receipt',
+  {timeout: 15_000}, async t => {
+    await mkdir(scratch, {recursive: true});
+    const root = await mkdtemp(join(scratch, 'placed-file-transfer-'));
+    t.after(() => rm(root, {recursive: true, force: true}));
+    const material = await certificates(root);
+    const producer = dispatch({dispatchId: 'work-file-transfer-producer'});
+    const source = '/v1/sites/site-a/generations/1/outbound';
+    const gateway = await startAdoptedHttpsOutboundSiteGateway({
+      key: material.serverKey.toString(),
+      cert: material.serverCertificate.toString(),
+      ca: material.ca.toString(),
+      peers: [{fingerprint: material.siteFingerprint, site_key: 'site-a', site_generation: 1}],
+    }, {control});
+    t.after(() => gateway.close());
+    const fromSite = (path, body) =>
+      postFromSiteProcess(root, gateway.origin, source + path, 'site', body);
+    const delivery = bindPlacedFileGatewayDelivery(gateway);
+    const reports = [];
+    const report = JSON.stringify({transfer: 'saved-transfer-a', receipt: 'saved-receipt-a'});
+    const envelope = JSON.stringify({plan: 'saved-plan-a'});
+    const transfer = delivery.transfer({dispatch: producer, envelope, admit(wire, cid) {
+      assert.equal(cid, physicalCid(wire));
+      return wire === report
+        ? {$tag: 1, _0: JSON.parse(wire)}
+        : {$tag: 0, _0: new Error('ForeignTransfer')};
+    }}, receipt => {
+      reports.push(receipt);
+      return reports.length === 1
+        ? {$tag: 0, _0: new Error('CustodyUnconfirmed')}
+        : {$tag: 1, _0: receipt.receipt};
+    });
+    transfer.catch(() => {});
+    assert.equal((await fromSite('/poll')).body, envelope);
+    assert.ok((await fromSite('/observations', '{"receipt":"foreign"}')).status >= 400);
+    assert.deepEqual(reports, []);
+    assert.equal((await fromSite('/observations', report)).status, 503);
+    assert.equal(gateway.pending(), 1);
+    assert.equal((await fromSite('/observations', report)).status, 200);
+    assert.equal(await transfer, 'saved-receipt-a');
+    assert.deepEqual(reports, [JSON.parse(report), JSON.parse(report)]);
+    assert.equal(gateway.pending(), 0);
+    assert.ok((await fromSite('/observations', report)).status >= 400);
+    assert.equal(reports.length, 2);
+  });

@@ -111,6 +111,12 @@ export function bindPlacedFileGatewayDelivery(gateway, borrowCurrent) {
         original: {envelope: poll.envelope,
           admit: ({wire, cid}) => placedFileReply(poll.admit(wire, cid))}});
     },
+    transfer(poll, receive, signal) {
+      return gateway.retainedTransfer({dispatch: poll.dispatch, signal,
+        original: {envelope: poll.envelope,
+          admit: ({wire, cid}) => placedFileReply(poll.admit(wire, cid)),
+          receive: report => placedFileReply(receive(report))}});
+    },
     async send(dispatchEnvelope, receive, current, signal) {
       const reply = await gateway.dispatch({dispatchEnvelope, signal,
         ...observations(receive, current)});
@@ -302,7 +308,8 @@ export async function startHttpsOutboundSiteGateway({
       }
       if (retainedEnvelope !== undefined && (entry.envelope !== retainedEnvelope ||
           entry.retained.returnSaved !== retained.returnSaved ||
-          entry.retained.admitOriginalPlan !== retained.admitOriginalPlan)) {
+          entry.retained.admitOriginal !== retained.admitOriginal ||
+          entry.retained.receiveOriginal !== retained.receiveOriginal)) {
         fail('OutboundRetainedInputBindingCollision');
       }
       if (operation === 'dispatch' &&
@@ -331,7 +338,7 @@ export async function startHttpsOutboundSiteGateway({
       fail('OutboundSiteGatewayCapacityExceeded');
     }
     const siteBinding = exactBinding(dispatch);
-    if ((receiveOriginalObservation !== undefined || retained?.admitOriginalPlan !== undefined) &&
+    if ((receiveOriginalObservation !== undefined || retained?.admitOriginal !== undefined) &&
         !Array.from(fingerprints.values()).includes(siteBinding)) {
       fail('OutboundSiteBindingUnavailable');
     }
@@ -583,8 +590,8 @@ export async function startHttpsOutboundSiteGateway({
         const saved = Object.freeze({wire: body,
           cid: `sha256:${createHash('sha256').update(body).digest('hex')}`});
         try {
-          admitted = entry.retained.admitOriginalPlan !== undefined
-            ? entry.retained.admitOriginalPlan(saved)
+          admitted = entry.retained.admitOriginal !== undefined
+            ? entry.retained.admitOriginal(saved)
             : entry.operation === 'retained-plan'
             ? retainedInput.admitRetainedInputPlan(entry.retained.intent,
               saved, entry.retained.current, entry.retained.limits)
@@ -595,7 +602,9 @@ export async function startHttpsOutboundSiteGateway({
         // The common owner admits the exact report. The Host must confirm its
         // custody before we ACK or discard this transport delivery obligation.
         observationAdmissionAttempted = true;
-        if (entry.retained.admitOriginalPlan === undefined) {
+        if (entry.retained.receiveOriginal !== undefined) {
+          admitted = entry.retained.receiveOriginal(admitted);
+        } else if (entry.retained.admitOriginal === undefined) {
           await receiveRetainedInput(Object.freeze({operation: entry.operation,
             dispatch: entry.dispatch, binding, saved, admitted}));
         }
@@ -938,7 +947,7 @@ export async function startHttpsOutboundSiteGateway({
         }
         return waitFor(dispatch, signal, 'retained-plan', undefined, undefined,
           undefined, undefined, undefined, undefined, {
-            envelope: original.envelope, admitOriginalPlan: original.admit, discardWithoutWaiters: true,
+            envelope: original.envelope, admitOriginal: original.admit, discardWithoutWaiters: true,
           });
       }
       if (retainedInput === undefined || dispatch === undefined ||
@@ -952,7 +961,17 @@ export async function startHttpsOutboundSiteGateway({
       return waitFor(dispatch, signal, 'retained-plan', undefined, undefined,
         undefined, undefined, undefined, undefined, {intent, current, limits});
     },
-    retainedTransfer({dispatch, plan, signal} = {}) {
+    retainedTransfer({dispatch, plan, original, signal} = {}) {
+      if (original !== undefined) {
+        if (dispatch === undefined || !text(original?.envelope) ||
+            typeof original.admit !== 'function' || typeof original.receive !== 'function') {
+          fail('InvalidOutboundRetainedInputTransfer');
+        }
+        return waitFor(dispatch, signal, 'retained-transfer', undefined, undefined,
+          undefined, undefined, undefined, undefined, {
+            envelope: original.envelope, admitOriginal: original.admit, receiveOriginal: original.receive,
+          });
+      }
       if (retainedInput === undefined || dispatch === undefined || plan === undefined) {
         fail('InvalidOutboundRetainedInputTransfer');
       }

@@ -754,6 +754,18 @@ pub struct NativePlacedFileTransferPlanPoll {
 }
 
 ///|
+/// Delivery of one admitted plan. Historic completion evidence still needs
+/// the destination's current receipt before the consumer can start.
+pub struct NativePlacedFileTransferPoll {
+  dispatch : @remote_site.DispatchRequest
+  envelope : String
+  admit : (String, String) -> Result[
+    @remote_site.RemoteRetainedInputResult,
+    NativeLocalFileTransferIssue,
+  ]
+}
+
+///|
 /// I/O borrowed from one already adopted execution Site and its Transfer.
 /// Transfer reads the exact retained producer output. Its physical reader stays
 /// with the Transfer until the receipt or a confirmed stop returns it.
@@ -776,7 +788,7 @@ pub(all) struct NativePlacedFilePhysical[P] {
     NativeLocalFileTransferIssue,
   ] noraise
   transfer : async (
-    @remote_site.RemoteRetainedInputPlan,
+    NativePlacedFileTransferPoll,
     (Int64) -> Result[Unit, @resources.LedgerIssue],
   ) -> Result[
     NativePlacedFileTransferProgress[@host.ClientRetainedTransferReceipt],
@@ -1066,8 +1078,24 @@ pub fn[P] NativeClientRelationFileWork::placed_compute_task(
     let transfer_cid = @transfer.request_cid(
       @remote_site.remote_retained_input_plan_transfer(plan),
     )
+    let envelope = match
+      @remote_site.remote_poll_retained_input_transfer_json(plan) {
+      Ok(body) => body
+      Err(_) => return Err(RetainedInput(@host.Encoding))
+    }
+    let delivery : NativePlacedFileTransferPoll = {
+      dispatch: producer_request,
+      envelope,
+      admit: (body, cid) => {
+        @remote_site.admit_remote_retained_input_result_json(body, cid, plan).map_err(_ => {
+            RetainedInput(@host.ForeignTransfer)
+          },
+        )
+      },
+    }
     transfer.started = true
-    match (physical.transfer)(plan, bytes => execution.charge_transfer(bytes)) {
+    match
+      (physical.transfer)(delivery, bytes => execution.charge_transfer(bytes)) {
       Ok(TransferReceived(receipt)) =>
         Ok(TransferReceived((original, transfer_cid, receipt)))
       Ok(TransferWaiting(observe)) =>
