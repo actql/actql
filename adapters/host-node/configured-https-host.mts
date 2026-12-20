@@ -130,8 +130,7 @@ function requestWire({principalId: _principal, connection, signal: _signal, prep
 }
 
 function configuredRequestPreparation(abi: ConfiguredHttpsAbi, host: unknown) {
-  const prepare: HttpInputs['prepareRequest'] = () => {throw failure('InvalidClientHostPreparation');};
-  Object.defineProperty(prepare, 'beforeBody', {async value(operation: string, wireLimit: number, signal: AbortSignal) {
+  return async (operation: string, wireLimit: number, signal: AbortSignal) => {
     const body = reply(await abi.clientBeginConfiguredHttpsRequestBody(host, signal, operation), 'ClientHostFailure');
     function finish(terminal: 'returned' | 'failed') {
       const closed = abi.clientCloseConfiguredHttpsRequestBody(body);
@@ -153,8 +152,7 @@ function configuredRequestPreparation(abi: ConfiguredHttpsAbi, host: unknown) {
       },
       finish,
     };
-  }});
-  return prepare;
+  };
 }
 
 // Installation, Account and Request admission remain with their existing owners.
@@ -237,7 +235,7 @@ export async function bindConfiguredHttpsHost({abi, runtime, startup, ingress, c
         return JSON.parse(reply(abi.clientInstalledConfiguredHttpsCheck(original, principalId,
           observedAccount(principalId), request, site?.request(signal)), 'ClientHostFailure'));
       },
-      prepareRequest: configuredRequestPreparation(abi, original),
+      beforeBody: configuredRequestPreparation(abi, original),
       negotiate({principalId, connection}) {
         return JSON.parse(reply(abi.clientInstalledConfiguredHttpsConnect(original, principalId,
           observedAccount(principalId), connection.workspaceId ?? '', now()),

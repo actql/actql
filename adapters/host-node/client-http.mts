@@ -32,7 +32,7 @@ type ErrorCode = Readonly<{code?: unknown}>;
 type Terminal = 'failed' | 'returned';
 type RequestFields = Readonly<Record<string, unknown>>;
 type RequestLifetime = Readonly<{
-  body: unknown;
+  body: object;
   beforeReply(): unknown;
   bindRequest(request: unknown): unknown;
   finish(terminal: Terminal): unknown;
@@ -52,9 +52,12 @@ type HttpInstallation = Omit<HostInstallation, 'authenticate' | 'authorizeConnec
   negotiate?: Handler<'connect'>;
   maxRequestBytes?: number;
   loopbackHttp?: boolean;
-  prepareRequest(operation: ClientHostOperation, request: RequestFields):
-    RequestLifetime | null | undefined | PromiseLike<RequestLifetime | null | undefined>;
-}>;
+}> & (
+  Readonly<{beforeBody(operation: ClientHostOperation, limit: number, signal: AbortSignal):
+    BodyLifetime | PromiseLike<BodyLifetime>; prepareRequest?: never}> |
+  Readonly<{beforeBody?: never; prepareRequest(operation: ClientHostOperation, request: RequestFields):
+    RequestLifetime | PromiseLike<RequestLifetime>}>
+);
 
 const operations = new Set<ClientHostOperation>(clientHostOperations.filter(operation => operation !== 'submit'));
 
@@ -330,20 +333,17 @@ export function createClientHttpHandler({
   resolve, cancelRequest, discovery,
   check, plan, staticEffectExplanation, inspectRun, runPlan, runExplanation, runExplanationContext, runSample, lookupControlOperation, resumeRun,
   maxRequestBytes = 65536, observe, loopbackHttp = false,
-  prepareRequest,
+  prepareRequest, beforeBody,
 }: HttpInstallation) {
   if (typeof authenticate !== 'function' ||
       typeof authorizeConnection !== 'function' ||
       typeof loopbackHttp !== 'boolean' ||
-      typeof prepareRequest !== 'function' ||
+      (prepareRequest === undefined && beforeBody === undefined) ||
       !Number.isSafeInteger(maxRequestBytes) || maxRequestBytes <= 0) {
     throw new TypeError('InvalidClientHostInstallation');
   }
-  const rawPort = Object.getOwnPropertyDescriptor(prepareRequest, 'beforeBody');
-  if (rawPort !== undefined && (!Object.hasOwn(rawPort, 'value') ||
-      typeof rawPort.value !== 'function')) throw new TypeError('InvalidClientHostInstallation');
   return async (request: IncomingMessage, response: ServerResponse) => {
-    let requestLifetime: RequestLifetime | null | undefined, bodyLifetime: BodyLifetime | undefined, terminal: Terminal = 'failed';
+    let requestLifetime: RequestLifetime | undefined, bodyLifetime: BodyLifetime | undefined, terminal: Terminal = 'failed';
     try {
       try {
       if (loopbackHttp && !isLoopbackHttpRequest(request)) {
@@ -369,20 +369,19 @@ export function createClientHttpHandler({
       if (typeof principal !== 'string' || principal.length === 0) {
         invalid('ClientAuthenticationDenied');
       }
-      if (rawPort !== undefined) {
+      if (beforeBody !== undefined) {
         const bodyAttempt = observationAttempt(response);
-        let original: Partial<Record<keyof BodyLifetime, unknown>> | undefined;
         try {
-          original = await Reflect.apply(rawPort.value, prepareRequest, [operation, maxRequestBytes, bodyAttempt.signal]);
+          const original = await beforeBody(operation, maxRequestBytes, bodyAttempt.signal);
+          bodyLifetime = {
+            beforeRead: original.beforeRead.bind(original),
+            beforeJson: original.beforeJson.bind(original),
+            prepareRequest: original.prepareRequest.bind(original),
+            finish: original.finish.bind(original),
+          };
         } finally {
           bodyAttempt.release();
         }
-        const methods = ['beforeRead', 'beforeJson', 'prepareRequest', 'finish']
-          .map(name => original?.[name as keyof BodyLifetime]);
-        if (methods.some(method => typeof method !== 'function')) invalid('InvalidClientHostPreparation');
-        bodyLifetime = Object.freeze(Object.fromEntries(
-          ['beforeRead', 'beforeJson', 'prepareRequest', 'finish'].map((name, index) =>
-            [name, (...args: unknown[]) => Reflect.apply(methods[index] as (...args: unknown[]) => unknown, original, args)]))) as BodyLifetime;
       }
       const decoded = bodyLifetime === undefined ? await boundedJson(request, maxRequestBytes)
         : await preparedJson(request, maxRequestBytes, bodyLifetime);
@@ -431,14 +430,8 @@ export function createClientHttpHandler({
         ...Object.fromEntries(Object.entries(body)
           .filter(([key]) => key !== 'connection' && key !== 'ref')),
         ...(ref === undefined ? {} : {ref})});
-      requestLifetime = bodyLifetime === undefined ? await prepareRequest(operation, originalRequest)
+      requestLifetime = bodyLifetime === undefined ? await prepareRequest!(operation, originalRequest)
         : await bodyLifetime.prepareRequest(originalRequest);
-      if (requestLifetime === undefined || requestLifetime === null ||
-          typeof requestLifetime !== 'object' || requestLifetime.body === null ||
-          typeof requestLifetime.body !== 'object' ||
-          typeof requestLifetime.beforeReply !== 'function' ||
-          typeof requestLifetime.bindRequest !== 'function' ||
-          typeof requestLifetime.finish !== 'function') invalid('InvalidClientHostPreparation');
       const admittedRequest = requestLifetime.body;
       const invoke = async (handler: HandlerPorts[keyof HandlerPorts] | DispatchedHandler,
         signal?: AbortSignal, preparedProgram?: unknown, consume?: ReplyConsumer) => {
@@ -744,7 +737,7 @@ export function createClientHttpHandler({
       }
       terminal = 'returned';
       } finally {
-        if (typeof requestLifetime?.finish === 'function') await requestLifetime.finish(terminal);
+        if (requestLifetime !== undefined) await requestLifetime.finish(terminal);
         else if (bodyLifetime !== undefined) {
           try { await bodyLifetime.finish(terminal); }
           catch (cause) { if (terminal !== 'failed') throw cause; }

@@ -30,8 +30,7 @@ async function rawHttpFixture(run, {maxRequestBytes = 65536, denyAuth = false,
     limits: {maxReadWireBytes: 4096, maxRowWireBytes: 1024,
       maxRowRetainedValueBytes: 1024, maxRetainedValueBytes: 4096,
       maxRows: 10, maxBatchRows: 10, maxBatchRetainedValueBytes: 2048}};
-  const prepare = () => assert.fail('Raw input must not open a second Request');
-  Object.defineProperty(prepare, 'beforeBody', {value(operation, limit) {
+  function beforeBody(operation, limit) {
     opened++; events.push('parent');
     assert.equal(operation, 'connect'); assert.equal(limit, maxRequestBytes);
     const receiver = {
@@ -60,8 +59,8 @@ async function rawHttpFixture(run, {maxRequestBytes = 65536, denyAuth = false,
       },
     };
     current.parent = parent; receivers.push(receiver); return receiver;
-  }});
-  const handler = createClientHttpHandler({maxRequestBytes, prepareRequest: prepare,
+  }
+  const handler = createClientHttpHandler({maxRequestBytes, beforeBody,
     authenticate() {events.push('authenticate'); return denyAuth ? undefined : 'principal';},
     async authorizeConnection() {
       events.push('authorize');

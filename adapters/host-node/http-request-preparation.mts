@@ -46,7 +46,7 @@ type BodyLifetime = Readonly<{
   finish(terminal: Terminal): undefined;
 }>;
 type Prepare = (operation: ClientHostOperation, request: Request) => Prepared;
-type PrepareRaw = Prepare & Readonly<{beforeBody(operation: ClientHostOperation, wireLimit: number): BodyLifetime}>;
+type PrepareRaw = Readonly<{beforeBody(operation: ClientHostOperation, wireLimit: number): BodyLifetime}>;
 type Options = Readonly<{
   rawInput?: boolean;
   assertRequestCurrent?: (operation: ClientHostOperation) => void;
@@ -124,7 +124,7 @@ export function installHttpRequestPreparation(
   if ([before, reserve, json, bind].some(method => typeof method !== 'function')) {
     throw new TypeError('InvalidClientHostPreparation');
   }
-  Object.defineProperty(prepare, 'beforeBody', {value(operation: ClientHostOperation, wireLimit: number): BodyLifetime {
+  return Object.freeze({beforeBody(operation: ClientHostOperation, wireLimit: number): BodyLifetime {
     const raw: Raw = {receipt: Reflect.apply(before!, manager, []),
       finished: false, ending: false, prepared: false, jsonReady: false};
     const active = () => {
@@ -162,5 +162,4 @@ export function installHttpRequestPreparation(
       },
     });
   }});
-  return Object.freeze(prepare) as PrepareRaw;
 }
