@@ -38,6 +38,8 @@ pub fn open_runtime_bundle_store_with_trust(@sqlite.Library, @signature.Library,
 
 pub fn open_runtime_bundle_store_with_trust_and_custody(@sqlite.Library, @signature.Library, String, Array[NativeRuntimeBundleTrust], String, Int64, Int32, Int32, Int64) -> Result[NativeRuntimeBundleStore, NativeRuntimeBundleStoreOpenError]
 
+pub fn open_runtime_bundle_store_with_trust_and_ports(NativeRuntimeBundleOpenPorts, @signature.Library, String, Array[NativeRuntimeBundleTrust], String, Int64, Int32, Int32, Int64) -> Result[NativeRuntimeBundleStore, NativeRuntimeBundleStoreOpenError]
+
 pub fn read_native_runtime_bundle_trust(Bytes, (String, Int64) -> String?) -> Result[Array[NativeRuntimeBundleTrust], NativeRuntimeBundleIssue]
 
 // Errors
@@ -76,6 +78,11 @@ pub struct NativeRuntimeBundleComponentSource {
   offset : Int64
 }
 
+pub(all) enum NativeRuntimeBundleDatabaseOpenError {
+  DatabaseRefused(@sqlite.NativeSqliteIssue)
+  DatabaseCleanupRequired(@sqlite.NativeSqliteOpenFailure)
+}
+
 pub(all) struct NativeRuntimeBundleHoldReceipt {
   binding_cid : String
   runtime_bundle_cid : String
@@ -106,6 +113,11 @@ pub(all) enum NativeRuntimeBundleIssue {
   TargetRejected
   Bundle(@remote_bundle.RemoteBundleIssue)
   Signature(@signature.NativeSignatureIssue)
+}
+
+pub(all) struct NativeRuntimeBundleOpenPorts {
+  root : (String) -> Result[@filesystem.Root, @filesystem.NativeRootOpenFailure]
+  database : (String, Int64) -> Result[@sqlite.Database, NativeRuntimeBundleDatabaseOpenError]
 }
 
 pub(all) enum NativeRuntimeBundleProcessAcquireError {

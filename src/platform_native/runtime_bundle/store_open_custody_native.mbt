@@ -1,6 +1,6 @@
 ///|
 /// Failed preparation owns the original physical handles, never another Store
-/// or a replacement catalog/holding. Only Native constructs this opaque value.
+/// or a replacement catalog/holding.
 struct NativeRuntimeBundleStoreOpenFailure {
   original_issue : NativeRuntimeBundleStoreIssue
   mut root : @filesystem.Root?

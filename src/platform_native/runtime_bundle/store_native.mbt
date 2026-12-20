@@ -1406,6 +1406,47 @@ fn open_runtime_bundle_store_with_authorities_and_custody(
   max_owners : Int32,
   max_record_bytes : Int64,
 ) -> Result[NativeRuntimeBundleStore, NativeRuntimeBundleStoreOpenError] {
+  open_runtime_bundle_store_in_original(
+    legacy_bundle_store_open_ports(sqlite_library),
+    signature_library,
+    root_path,
+    authorities,
+    admission_authorities,
+    target_triple,
+    capacity_bytes,
+    max_bundles,
+    max_owners,
+    max_record_bytes,
+  )
+}
+
+///|
+fn legacy_bundle_store_open_ports(
+  sqlite_library : @sqlite.Library,
+) -> NativeRuntimeBundleOpenPorts {
+  {
+    root: path => @filesystem.open_root_with_custody(path),
+    database: (path, maximum) => {
+      sqlite_library
+      .open_database_with_custody(path, maximum)
+      .map_err(original => DatabaseCleanupRequired(original))
+    },
+  }
+}
+
+///|
+fn open_runtime_bundle_store_in_original(
+  ports : NativeRuntimeBundleOpenPorts,
+  signature_library : @signature.Library,
+  root_path : String,
+  authorities : Array[NativeRuntimeBundleAuthority],
+  admission_authorities : Array[NativeRuntimeBundleAuthority],
+  target_triple : String,
+  capacity_bytes : Int64,
+  max_bundles : Int32,
+  max_owners : Int32,
+  max_record_bytes : Int64,
+) -> Result[NativeRuntimeBundleStore, NativeRuntimeBundleStoreOpenError] {
   if root_path.is_empty() ||
     !valid_authority_set(authorities) ||
     admission_authorities.length() > authorities.length() ||
@@ -1420,7 +1461,7 @@ fn open_runtime_bundle_store_with_authorities_and_custody(
     max_record_bytes > 16777216L {
     return Err(RefusedBeforeAcquisition(InvalidConfiguration))
   }
-  let root = match @filesystem.open_root_with_custody(root_path) {
+  let root = match (ports.root)(root_path) {
     Ok(value) => value
     Err(original) =>
       return Err(
@@ -1447,12 +1488,22 @@ fn open_runtime_bundle_store_with_authorities_and_custody(
       )
   }
   let database = match
-    sqlite_library.open_database_with_custody(
+    (ports.database)(
       root_path + "/.actql-runtime-bundle.sqlite3",
       max_record_bytes,
     ) {
     Ok(value) => value
-    Err(original) =>
+    Err(DatabaseRefused(issue)) =>
+      return Err(
+        CleanupRequired(
+          bundle_store_open_failure(
+            Database(issue),
+            root=Some(root),
+            lock=Some(lock),
+          ),
+        ),
+      )
+    Err(DatabaseCleanupRequired(original)) =>
       return Err(
         CleanupRequired(
           bundle_store_open_failure(
@@ -1646,14 +1697,41 @@ pub fn open_runtime_bundle_store_with_trust_and_custody(
   max_owners : Int32,
   max_record_bytes : Int64,
 ) -> Result[NativeRuntimeBundleStore, NativeRuntimeBundleStoreOpenError] {
+  open_runtime_bundle_store_with_trust_and_ports(
+    legacy_bundle_store_open_ports(sqlite_library),
+    signature_library,
+    root_path,
+    trust,
+    target_triple,
+    capacity_bytes,
+    max_bundles,
+    max_owners,
+    max_record_bytes,
+  )
+}
+
+///|
+/// Open the existing Store through the selected backend's physical ports.
+/// Trust, catalog admission, the active binding and recovery remain shared.
+pub fn open_runtime_bundle_store_with_trust_and_ports(
+  ports : NativeRuntimeBundleOpenPorts,
+  signature_library : @signature.Library,
+  root_path : String,
+  trust : Array[NativeRuntimeBundleTrust],
+  target_triple : String,
+  capacity_bytes : Int64,
+  max_bundles : Int32,
+  max_owners : Int32,
+  max_record_bytes : Int64,
+) -> Result[NativeRuntimeBundleStore, NativeRuntimeBundleStoreOpenError] {
   let (authorities, admission_authorities) = match
     runtime_bundle_trust_sets(trust) {
     Ok(value) => value
     Err(issue) => return Err(RefusedBeforeAcquisition(issue))
   }
-  open_runtime_bundle_store_with_authorities_and_custody(
-    sqlite_library, signature_library, root_path, authorities, admission_authorities,
-    target_triple, capacity_bytes, max_bundles, max_owners, max_record_bytes,
+  open_runtime_bundle_store_in_original(
+    ports, signature_library, root_path, authorities, admission_authorities, target_triple,
+    capacity_bytes, max_bundles, max_owners, max_record_bytes,
   )
 }
 
