@@ -2147,7 +2147,7 @@ test('placed consumer current uses its exact Work waiter until that waiter retur
             return ok(wire);
           }});
       });
-    for (const operation of ['dispatch', 'query']) {
+    for (const operation of ['dispatch', 'query', 'close']) {
       const request = dispatch({dispatchId: 'work-current-' + operation,
         siteKey: 'site-b', siteGeneration: 7});
       const identity = control.identity(request);
@@ -2169,10 +2169,21 @@ test('placed consumer current uses its exact Work waiter until that waiter retur
       const route = consumer + '/retained-consumer-current';
       assert.equal((await post(gateway.origin, route, consumerTls, '{}',
         headers(physicalCid('foreign-consumer')))).status, 404);
-      const awaiting = post(gateway.origin, route, consumerTls, '{}', headers(identity));
+      const awaiting = post(gateway.origin, route, consumerTls, '{}', headers(identity),
+        operation === 'close' ? AbortSignal.timeout(5_000) : undefined);
       awaiting.catch(() => {});
       const polled = await post(gateway.origin, source + '/poll', sourceTls);
       assert.deepEqual(JSON.parse(polled.body), {challenge: operation});
+      if (operation === 'close') {
+        const closing = gateway.close();
+        const observed = await awaiting;
+        assert.equal(observed.status, 503);
+        assert.deepEqual(JSON.parse(observed.body), {error: 'current_unavailable'});
+        await assert.rejects(receive, {code: 'OutboundSiteGatewayClosed'});
+        assert.equal(await closing, true);
+        assert.equal(gateway.pending(), 0);
+        continue;
+      }
       if (operation === 'query') stop.abort();
       const body = JSON.stringify({challenge: operation});
       assert.equal((await post(gateway.origin, source + '/observations', sourceTls, body)).status, 200);
@@ -2213,7 +2224,7 @@ test('placed consumer current uses its exact Work waiter until that waiter retur
       assert.equal((await post(gateway.origin, route, consumerTls, '{}', headers(identity))).status, 404);
       assert.equal(gateway.pending(), 0);
     }
-    assert.deepEqual(reads, ['dispatch', 'dispatch', 'query']);
+    assert.deepEqual(reads, ['dispatch', 'dispatch', 'query', 'close']);
     assert.equal(observations.length, 2);
     assert.deepEqual(custody.map(wire => JSON.parse(wire).challenge), ['dispatch', 'query']);
   });
