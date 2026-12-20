@@ -110,6 +110,65 @@ fn local_waiting_preview_display(
 }
 
 ///|
+// The human waiting status borrows the saved Preview for display.
+fn LocalCommandPreparationOriginal::restore_waiting_effect_preview(
+  self : LocalCommandPreparationOriginal,
+  capture : @local_host.NativeLocalJournalCapture,
+  configuration : LocalCommandConfiguration,
+  selected : @local_host.NativeLocalCheckpointSelection,
+  run_file : String,
+  installation : LocalRunInstallation,
+) -> Unit raise ClientStop {
+  native_timing_begin(38)
+  defer native_timing_end(38)
+  guard self.journal is Some(actual) &&
+    physical_equal(actual, capture) &&
+    self.run_observation is Some(observation) &&
+    observation.saved_effect_review is None &&
+    self.host is Some(host) &&
+    self.pair is Some(pair) &&
+    self.runtime is Some(runtime) &&
+    self.saved_observation_business_disjoint() &&
+    self.journal_read_open &&
+    !self.closing &&
+    !self.closed else {
+    stop("LocalCheckpointReadUnavailable")
+  }
+  let settings = configuration.settings
+  local_host_result(
+    capture.bind_packaged_runtime_in_original_read(
+      runtime,
+      settings.principal,
+      settings.connection,
+      configuration.environment_name,
+      run_file,
+      "runtime.json",
+    ),
+  )
+  |> ignore
+  let managed = local_host_result(capture.managed_root_path_in_original_read()).unwrap_or_else(() => {
+      stop("LocalManagedRootRequired")
+    },
+  )
+  let sqlite = host
+    .borrow_local_host_sqlite(pair)
+    .unwrap_or_else(() => stop("LocalCheckpointReadUnavailable"))
+  let store = self.open_run_observation_store(sqlite, managed, installation)
+  local_host_result(
+    capture.restore_saved_effect_review_in_original_read(
+      store,
+      selected,
+      settings.principal,
+      settings.connection,
+      installation.namespace_id,
+      () => @env.now().to_double(),
+      review => observation.saved_effect_review = Some(review),
+    ),
+  )
+  |> ignore
+}
+
+///|
 // status opens only the original Store and retains its reader before any
 // fallible restoration. The normal command cleanup retires every read alias.
 fn LocalCommandPreparationOriginal::display_saved_waiting_run(
@@ -140,14 +199,6 @@ fn LocalCommandPreparationOriginal::display_saved_waiting_run(
   guard self.run_observation is Some(existing) else {
     stop("LocalEffectReviewDisplayUnavailable")
   }
-  if existing.saved_effect_review is None {
-    self.restore_checkpoint_review(capture, configuration, selected)
-  }
-  guard self.run_observation is Some(observation) &&
-    observation.saved_effect_review is Some(reader) else {
-    stop("LocalEffectReviewDisplayUnavailable")
-  }
-  let policy = @run_host.client_standard_effect_computation_limits()
   let run_file = settings.run_file.unwrap_or_else(() => {
     stop("LocalRunOriginalNotSelected")
   })
@@ -155,6 +206,15 @@ fn LocalCommandPreparationOriginal::display_saved_waiting_run(
     run_file,
     local_host_result(capture.selected_configuration_in_original_read(run_file)),
   )
+  if existing.saved_effect_review is None {
+    self.restore_waiting_effect_preview(
+      capture, configuration, selected, run_file, installation,
+    )
+  }
+  guard existing.saved_effect_review is Some(reader) else {
+    stop("LocalEffectReviewDisplayUnavailable")
+  }
+  let policy = @run_host.client_standard_effect_computation_limits()
   let preview = local_host_result(
     reader.display_preview_in_original_read(
       @env.now().to_double(),

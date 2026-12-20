@@ -2387,7 +2387,6 @@ pub fn NativeLocalFileEffectWork::build_preview(Self, Array[LocalProjectMockWrit
 pub fn NativeLocalFileEffectWork::close_direct_request(Self, @client_local_host.ClientInstalledManagedRun?) -> Result[Bool, NativeLocalFileEffectCloseIssue]
 pub fn NativeLocalFileEffectWork::close_publication_children(Self, @client_local_host.ClientInstalledManagedRun?) -> Result[Bool, NativeLocalFileEffectCloseIssue]
 pub fn NativeLocalFileEffectWork::issue_direct_file_source_evidence(Self, @client_local_host.ClientInstalledManagedRun, @run_publication_host.PreparedClientEffectRun) -> Result[Unit, NativeLocalEffectSourceIdentityIssue]
-pub fn NativeLocalFileEffectWork::issue_direct_values_evidence(Self, @client_local_host.ClientInstalledManagedRun, @run_publication_host.PreparedClientEffectRun, @client_local_host.ClientLocalRunInstallationData) -> Result[Unit, NativeLocalEffectSourceIdentityIssue]
 pub fn NativeLocalFileEffectWork::model_graph(Self) -> @run_publication_host.ClientInferPlanGraph
 pub fn NativeLocalFileEffectWork::new(NativeLocalEffectCompilation, @run_publication_host.PreparedClientEffectComputation, @client_local_host.ClientInstalledEffectManagedPlan, Array[Array[@execution_relation.ExecutionCapacity]]) -> Self
 pub fn NativeLocalFileEffectWork::prepare_direct_proposals(Self, @client_local_host.ClientInstalledManagedRun, @actql/actql/run_publication.PublicationContract, Int32, (NativeLocalEffectProposalIssue) -> Unit) -> Unit raise NativeLocalEffectProposalStop

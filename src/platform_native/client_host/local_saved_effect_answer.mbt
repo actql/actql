@@ -93,28 +93,26 @@ fn[T] NativeLocalSavedEffectAnswer::in_business(
   journal : NativeLocalJournalCapture,
   perform : () -> T raise,
 ) -> T raise {
-  require_saved_effect_answer(
+  let scope_issue = issue => {
+    match issue {
+      SuspendPreparation(cause) | ResumePreparation(cause) =>
+        SavedEffectAnswerAdoption(cause)
+      EnterPreparation(cause) | LeavePreparation(cause) =>
+        SavedEffectAnswerRequestScope(cause)
+    }
+  }
+  let (result, returned) = require_saved_effect_answer(
     journal
-    .suspend_original_read_for_preparation()
-    .map_err(issue => SavedEffectAnswerAdoption(issue)),
+    .with_original_request_execution(
+      () => self.scope.enter(),
+      () => Ok(perform()) catch { issue => Err(issue) },
+      () => self.scope.leave(),
+    )
+    .map_err(scope_issue),
   )
-  require_saved_effect_answer(
-    self.scope.enter().map_err(issue => SavedEffectAnswerRequestScope(issue)),
-  )
-  let result = Ok(perform()) catch { issue => Err(issue) }
-  let returned = self.scope
-    .leave()
-    .map_err(issue => {
-      NativeLocalSavedEffectAnswerIssue::SavedEffectAnswerRequestScope(issue)
-    })
-  let restored = returned.bind(_ => {
-    journal
-    .resume_original_read_after_preparation()
-    .map_err(issue => SavedEffectAnswerAdoption(issue))
-  })
   match result {
     Ok(value) => {
-      require_saved_effect_answer(restored)
+      require_saved_effect_answer(returned.map_err(scope_issue))
       value
     }
     Err(issue) => raise issue

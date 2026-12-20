@@ -136,7 +136,7 @@ pub fn NativeLocalFileEffectWork::issue_direct_file_source_evidence(
 }
 
 ///|
-pub fn NativeLocalFileEffectWork::issue_direct_values_evidence(
+fn NativeLocalFileEffectWork::issue_direct_values_evidence(
   self : Self,
   run : @local.ClientInstalledManagedRun,
   bound : @host.PreparedClientEffectRun,
