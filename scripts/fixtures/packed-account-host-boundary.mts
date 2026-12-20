@@ -3,7 +3,6 @@ import {generateKeyPairSync} from 'node:crypto';
 import {lstat, mkdir, readFile, readdir, writeFile} from 'node:fs/promises';
 import {createServer} from 'node:https';
 import type {AddressInfo} from 'node:net';
-import {userInfo} from 'node:os';
 import {basename, join, resolve} from 'node:path';
 import {test} from 'node:test';
 import type {Client} from '@actql/node';
@@ -15,16 +14,8 @@ const [{connect, open}, {openInstalledRemoteHttpHost}, {getSubmissionOutcome}, {
   import('@actql/node'), import('@actql/local-node/http-host'), import('@actql/sdk'), import('@actql/local-node'),
 ]);
 const program = await readFile('values.json', 'utf8');
-const principal = userInfo().username;
+const principal = 'operator';
 const tls = {key: await readFile('remote.key'), cert: await readFile('remote.crt')};
-
-const accountConfiguration = JSON.stringify({
-  account_id: 'packed-account-boundary',
-  entries: [{connection: {all: true}, entry_id: 'owner', exclusions: [],
-    operation: {all: true}, outcome: 'allow', principal: {any_of: [principal]},
-    resource: {all: true}}],
-  version: 'actql-execution-account-config/0.1',
-});
 
 const signing = generateKeyPairSync('ed25519');
 const signingOnly = {reviewers: [{keyId: 'reviewer', reviewerId: 'reviewer', principalId: principal,
@@ -34,7 +25,7 @@ const authorizationSettings = [
   ['omitted', undefined],
   ['empty', {}],
   ['signing-only', signingOnly],
-  ['allow', {...signingOnly, accountConfiguration}],
+  ['allow', undefined],
 ] as const;
 
 const none = {runs: 0, dispatchReservations: 0, physicalReservations: 0};
@@ -67,8 +58,13 @@ async function completeOneRun(client: Client) {
 for (const [setting, authorization] of authorizationSettings) {
   test(`packed Account boundary Local: ${setting}`, async () => {
     const stateDir = resolve(`account-boundary-local-${setting}`);
-    const client = await open({stateDir, durability: 'durable',
-      ...(authorization === undefined ? {} : {installation: {authorization}})});
+    if (authorization !== undefined) {
+      const before = journal.transactionCount(stateDir);
+      await assert.rejects(open({stateDir, installation: {authorization}}),
+        {code: 'ClientExecutionProfileUnsupported'});
+      assert.equal(journal.transactionCount(stateDir), before);
+    }
+    const client = await open({stateDir, durability: 'durable'});
     try {
       await completeOneRun(client);
       assertAcceptedRun(stateDir, []);
@@ -78,32 +74,56 @@ for (const [setting, authorization] of authorizationSettings) {
   test(`packed Account boundary HTTPS: ${setting}`, async () => {
     const directory = resolve(`account-boundary-https-${setting}`);
     let authenticated: string | undefined = principal;
+    const selectedAccount = await readFile(join(directory, 'source', 'account.json'));
+    let activeAccount: Uint8Array | undefined = selectedAccount;
     let dispatches = 0;
-    const host = await openInstalledRemoteHttpHost({directory,
-      ...(authorization === undefined ? {} : {authorization}),
-      authenticate: header => header === 'Bearer account-boundary' ? authenticated : undefined,
-      beforeDispatch: () => {dispatches++;}});
+    const authenticate = (header: string | undefined) =>
+      header === 'Bearer account-boundary' ? authenticated : undefined;
+    const authority = {principal, connection: 'cli', realization: 'source-free-values',
+      currentAccount: (identity: string) => identity === principal ? activeAccount : undefined};
+    if (setting !== 'allow') {
+      const missing = resolve(`account-boundary-unadopted-${setting}`);
+      await mkdir(missing);
+      const legacy = {directory: missing, authenticate,
+        ...(authorization === undefined ? {} : {authorization})};
+      await assert.rejects(Reflect.apply(openInstalledRemoteHttpHost, undefined, [legacy]),
+        {name: 'TypeError', message: 'InvalidInstalledRemoteHost'});
+      await assert.rejects(openInstalledRemoteHttpHost({directory: missing, authenticate,
+        authorization: {...authority, currentAccount: () => undefined}}),
+      {name: 'TypeError', message: 'InvalidRemoteHostAuthorization'});
+      journal.assertNoJournal(missing);
+      assert.equal(journal.transactionCount(missing), 0);
+    }
+    const host = await openInstalledRemoteHttpHost({directory, authenticate,
+      authorization: {...authority, observe: event => {
+        if (event === 'physical_start_reserved') dispatches++;
+      }}});
     const server = createServer(tls, host.handler);
     let client: Client | undefined;
     try {
       await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
-      const beforeConnection = journal.transactionCount(directory);
+      if (setting !== 'allow') activeAccount = undefined;
+      const beforeConnection = journal.writeCount(directory);
       client = await connect({mode: 'remote', durability: 'durable', token: 'account-boundary',
         endpoint: 'https://127.0.0.1:' + (server.address() as AddressInfo).port});
       if (setting !== 'allow') {
         await rejectMissingAccount(client);
-        assert.equal(journal.transactionCount(directory) - beforeConnection, 0);
+        assert.equal(journal.writeCount(directory), beforeConnection);
         const plan = await client.plan('SELECT 17 AS id', {format: 'sql'});
         assert(plan.version === 'actql-plan-view/0.1');
         assert.match(plan.compiled_plan_cid, /^sha256:[0-9a-f]{64}$/u);
       } else {
         await completeOneRun(client);
-        for (const [identity, expected] of [
-          [principal + '-foreign', 'ClientConnectionDenied'], [undefined, 'ClientAuthenticationDenied'],
+        for (const [identity, account, expected] of [
+          [principal, undefined, 'ClientRunStartDenied'],
+          [principal + '-foreign', selectedAccount, 'ClientConnectionDenied'],
+          [undefined, selectedAccount, 'ClientAuthenticationDenied'],
         ] as const) {
           const original = client.newSubmission();
           const before = journal.transactionCount(directory);
+          const beforeWrites = journal.writeCount(directory);
           authenticated = identity;
+          activeAccount = account;
           await assert.rejects(client.startSource(program, {...options, submissionRef: original}), error => {
             assert(error instanceof Error && 'code' in error);
             assert.equal(error.code, 'SubmissionUnknown');
@@ -112,7 +132,10 @@ for (const [setting, authorization] of authorizationSettings) {
             assert.equal(getSubmissionOutcome(error), undefined);
             return true;
           });
-          assert.equal(journal.transactionCount(directory) - before, 0);
+          // The current Account check for an authenticated principal borrows
+          // an adopted Read. Rejected peers never enter that Read.
+          if (account !== undefined) assert.equal(journal.transactionCount(directory), before);
+          assert.equal(journal.writeCount(directory), beforeWrites);
         }
       }
       const allowed = setting === 'allow';
@@ -120,10 +143,10 @@ for (const [setting, authorization] of authorizationSettings) {
       if (allowed) {
         assertAcceptedRun(directory, []);
       } else {
-        journal.assertNoJournal(directory);
-        assert.equal(journal.transactionCount(directory), 0);
+        assert.deepEqual(journal.counts(directory), none);
+        assert.equal(journal.writeCount(directory), beforeConnection);
         const observedDatabases = journal.databaseFiles(directory);
-        assert.deepEqual(observedDatabases, {combined: 0, legacy: []});
+        assert.deepEqual(observedDatabases, {combined: 1, legacy: []});
         console.log(JSON.stringify({setting: basename(directory), ...none, ...observedDatabases}));
       }
     } finally {
@@ -139,17 +162,21 @@ for (const [setting, authorization] of authorizationSettings) {
 
 test('packed Host and connector publication refuse a retired root without changing it', async () => {
   const directory = resolve('retired-host-root');
-  await mkdir(join(directory, 'requests'), {recursive: true});
+  await mkdir(directory, {mode: 0o700});
+  await mkdir(join(directory, 'requests'), {mode: 0o700});
   const oldJournal = join(directory, 'requests', 'client-requests.sqlite3');
   const original = Buffer.from('retained Request Journal');
   await writeFile(oldJournal, original, {flag: 'wx'});
   const originalStat = await lstat(oldJournal, {bigint: true});
+  const account = await readFile(resolve('account-boundary-https-allow', 'source', 'account.json'));
   let dispatches = 0;
   const operations = [
     ['Local', async () => (await open({stateDir: directory})).close()],
     ['HTTPS', async () => (await openInstalledRemoteHttpHost({directory,
-      authorization: {accountConfiguration}, authenticate: () => principal,
-      beforeDispatch: () => {dispatches++;}})).close()],
+      authorization: {principal, connection: 'cli', realization: 'source-free-values',
+        currentAccount: () => account, observe: event => {
+          if (event === 'physical_start_reserved') dispatches++;
+        }}, authenticate: () => principal})).close()],
     ['publishSource', () => publishSource({directory})],
     ['publishEffect', () => publishEffect({directory})],
   ] as const;

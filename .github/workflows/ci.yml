@@ -2468,6 +2468,7 @@ jobs:
       - name: Test distribution test-packed-client-checkpoint
         if: ${{ !cancelled() && steps.client-inputs.outcome == 'success' }}
         env:
+          ACTQL_TEST_NATIVE_LOCAL_CLI: ${{ runner.temp }}/client-native-local/actql-native-client
           TMPDIR: ${{ github.workspace }}/_build
         run: node scripts/test-packed-client-checkpoint.mjs
   client-packed-connectors:

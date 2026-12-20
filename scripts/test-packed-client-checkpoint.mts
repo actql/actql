@@ -9,12 +9,14 @@ import assert from 'node:assert/strict';
 import {spawn, spawnSync} from 'node:child_process';
 import {createHash, generateKeyPairSync} from 'node:crypto';
 import {once} from 'node:events';
-import {mkdir, mkdtemp, readFile, readdir, rm, writeFile} from 'node:fs/promises';
+import {mkdir, mkdtemp, readFile, readdir, realpath, rm, writeFile} from 'node:fs/promises';
 import {createRequire} from 'node:module';
 import {dirname, join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {canonicalText} from './check-canonical-json.mjs';
 import {packedClientPackage, packedNpmCache, pinnedDuckDBPackage} from './packed-client-packages.mjs';
+import {adoptNativeLocalForTest} from './fixtures/native-local-adoption.mjs';
+import {writeFiniteValuesOperatorFixture} from './test-native-local-source-result.mjs';
 
 import type {KeyObject} from 'node:crypto';
 
@@ -85,6 +87,17 @@ await writeFile(join(root, 'expected.json'), JSON.stringify(expected));
 
 for (const name of ['packed-account-host-boundary.mjs', 'packed-query-journal.mjs']) {
   await writeFile(join(root, name), await readFile(join(repository, 'scripts/fixtures', name)));
+}
+const runtime = await realpath(join(root, 'node_modules', '@actql', 'local-node', '_build', 'local-runtime'));
+const artifact = JSON.parse(await readFile(join(runtime, 'artifact.json'), 'utf8'));
+for (const transport of ['local', 'https']) {
+  for (const setting of ['omitted', 'empty', 'signing-only', 'allow']) {
+    const directory = join(root, `account-boundary-${transport}-${setting}`);
+    const configurationDirectory = await writeFiniteValuesOperatorFixture({
+      artifactDirectory: runtime, artifact, directory, resultName: 'answer',
+    });
+    await adoptNativeLocalForTest({runtime, directory, configurationDirectory, environment});
+  }
 }
 console.log(run(process.execPath, ['--test', 'packed-account-host-boundary.mjs']).trimEnd());
 if (accountBoundaryOnly) {
