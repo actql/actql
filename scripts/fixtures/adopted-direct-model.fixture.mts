@@ -10,6 +10,7 @@ import {join, relative, resolve} from 'node:path';
 import {setTimeout as waitFor} from 'node:timers/promises';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import {openInstalledRemoteHttpHost} from '@actql/local-node/http-host';
+import {signCheckpointAnswer} from '@actql/sdk';
 import {fileURLToPath} from 'node:url';
 import {adoptedDirectModelProfile, checkAdoptedDirectModelRequest, directPartialResponseBody, directProviderRefusalBody,
   installedDirectDependencyClosure, isAdoptedDirectModelCase} from './direct-model-physical.fixture.mjs';
@@ -40,15 +41,10 @@ const {connect, open} = await import('@actql/node');
 type Client = Awaited<ReturnType<typeof open>>;
 type Run = Awaited<ReturnType<Client['attach']>>;
 async function withDirectModelHttpsClient<T>(directory: string,
-  exercise: (client: Awaited<ReturnType<typeof connect>>, allowRunRead: (allow: boolean) => void) => Promise<T>) {
+  exercise: (client: Awaited<ReturnType<typeof connect>>,
+    setDeniedOperation: (operation?: 'read' | 'resolve') => void) => Promise<T>) {
   const principal = 'numeric-operator';
   const account = await readFile(join(directory, 'source/account.json'));
-  const denied = JSON.parse(account.toString('utf8')) as {
-    entries: Array<{entry_id: string; operation: {any_of: string[]}}>;
-  };
-  const runGrant = denied.entries.find(entry => entry.entry_id === 'numeric-run');
-  assert(runGrant);
-  runGrant.operation.any_of = runGrant.operation.any_of.filter(operation => operation !== 'read');
   let selected = account;
   const host = await openInstalledRemoteHttpHost({directory,
     authenticate: header => header === 'Bearer direct-checkpoint-fixture' ? principal : undefined,
@@ -67,8 +63,22 @@ async function withDirectModelHttpsClient<T>(directory: string,
     remote = await connect({mode: 'remote', durability: 'durable',
       endpoint: `https://127.0.0.1:${(server.address() as AddressInfo).port}/`,
       token: 'direct-checkpoint-fixture'});
-    return await exercise(remote, allow => {
-      selected = allow ? account : Buffer.from(JSON.stringify(denied));
+    return await exercise(remote, operation => {
+      if (operation === undefined) {
+        selected = account;
+        return;
+      }
+      const denied = JSON.parse(account.toString('utf8')) as {
+        entries: Array<{entry_id: string; operation: {any_of: string[]}}>;
+      };
+      const id = operation === 'read' ? 'numeric-run' : 'direct-resolve';
+      const grant = denied.entries.find(entry => entry.entry_id === id);
+      assert(grant && grant.operation.any_of.includes(operation));
+      grant.operation.any_of = grant.operation.any_of.filter(value => value !== operation);
+      if (grant.operation.any_of.length === 0) {
+        denied.entries = denied.entries.filter(entry => entry !== grant);
+      }
+      selected = Buffer.from(JSON.stringify(denied));
     });
   } finally {
     try {await remote?.close();}
@@ -239,16 +249,16 @@ try {
       const originalRef = run.ref;
       await client.close();
       client = undefined;
-      await withDirectModelHttpsClient(project, async (remote, allowRunRead) => {
+      await withDirectModelHttpsClient(project, async (remote, setDeniedOperation) => {
         assert.deepEqual((await remote.checkpoints({checkpointId: id})).items, items);
         assert.deepEqual((await remote.checkpoints({limit: 2})).items, items);
         assert.deepEqual(await remote.reviewCheckpoint(items[0]), review);
         await assert.rejects(remote.reviewCheckpoint(items[0], {maxBytes: 1}),
           {code: 'CheckpointReviewTooLarge'});
-        allowRunRead(false);
+        setDeniedOperation('read');
         await assert.rejects(remote.checkpoints({checkpointId: id}), {code: 'ClientConnectionDenied'});
         await assert.rejects(remote.reviewCheckpoint(items[0]), {code: 'CheckpointReviewDenied'});
-        allowRunRead(true);
+        setDeniedOperation();
         assert.deepEqual(await remote.reviewCheckpoint(items[0]), review);
       });
       client = await open({stateDir: project, durability: 'durable'});
@@ -266,11 +276,37 @@ try {
     assert.equal((await run.status()).status, 'waiting_checkpoint');
     noWork();
     const signing = createPrivateKey(await readFile(join(project, 'source/direct-model-reviewer-key.pem')));
-    const approval = await client.resolveCheckpoints([{checkpoint: items[0], decision: 'approved'}],
-      {signer: {...reviewer, sign: bytes => sign(null, bytes, signing)}});
-    assert.deepEqual(approval.results.map(item => item.status), ['committed']);
-    const completed = await run.wait({until: unknown ? undefined : 'terminal', signal: AbortSignal.timeout(10000)})
-      .catch(error => {throw peerFailure ?? error;});
+    const signed = await signCheckpointAnswer(items[0], 'approved',
+      {...reviewer, sign: bytes => sign(null, bytes, signing)});
+    const answer = (active: Pick<Client, 'resolveCheckpoints'>) => active.resolveCheckpoints([signed]);
+    const approve = async (active: Pick<Client, 'resolveCheckpoints'>, target: Run) => {
+      const approval = await answer(active);
+      assert.deepEqual(approval.results.map(item => item.status), ['committed']);
+      return target.wait({until: unknown ? undefined : 'terminal', signal: AbortSignal.timeout(10000)})
+        .catch(error => {throw peerFailure ?? error;});
+    };
+    let completed;
+    if (caseId === 'direct-project-https') {
+      const originalRef = run.ref;
+      await client.close();
+      client = undefined;
+      completed = await withDirectModelHttpsClient(project, async (remote, setDeniedOperation) => {
+        const target = await remote.attach(originalRef);
+        setDeniedOperation('resolve');
+        await assert.rejects(answer(remote), {code: 'CheckpointAnswerDenied', status: 403});
+        assert.equal((await target.status()).status, 'waiting_checkpoint');
+        noWork();
+        setDeniedOperation();
+        const state = await approve(remote, target);
+        assert.deepEqual((await answer(remote)).results.map(item => item.status), ['duplicate']);
+        assert.equal(calls, 1);
+        return state;
+      });
+      client = await open({stateDir: project, durability: 'durable'});
+      run = await client.attach(originalRef);
+    } else {
+      completed = await approve(client, run);
+    }
     if (peerFailure !== undefined) throw peerFailure;
     await writeFile('terminal-0.json', JSON.stringify(completed), {flag: 'wx', mode: 0o600});
     assert.equal(completed.status, expectedStatus, JSON.stringify(completed));
