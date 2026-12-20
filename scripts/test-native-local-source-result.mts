@@ -26,7 +26,7 @@ import type {JsonValue} from './historical-json.mjs';
 type JsonObject = Record<string, JsonValue>;
 type PublishedContract = {kind: string; cid: string; body: JsonObject};
 type Environment = JsonObject & {evidence_bundle_cid: string; contract_registry: PublishedContract[];
-  connector_catalogs: {connector_id: string; contracts: PublishedContract[]}[];
+  connector_catalogs: (JsonObject & {connector_id: string; contracts: PublishedContract[]})[];
   connector_capabilities: (JsonObject & {source_ref: string; capability_contract_cids: string[]})[];
   source_views: (JsonObject & {connector_id: string; contract_cid: string})[];
   schema_snapshots: {source_data_policy_cid: string}[]};

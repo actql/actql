@@ -53,9 +53,11 @@ for (const key of ['ACTQL_LOCAL_SOURCE_PROFILE', 'ACTQL_LOCAL_EFFECT_PROFILE', '
 const beforeDispatch = caseName === 'before-dispatch' || caseName === 'local-before-dispatch';
 const reservedExact = caseName === 'exact-inventory' || caseName === 'local-exact-inventory';
 const changedSecondBinding = caseName === 'changed-second-binding' || caseName === 'local-changed-second-binding';
-const adoptedRestart = ((beforeDispatch || reservedExact || changedSecondBinding) && action === 'crash-before') ||
-  ((beforeDispatch || reservedExact) && action === 'recover-exact') ||
-  (changedSecondBinding && action === 'recover-changed-binding');
+const changedSecondGeneration = caseName === 'changed-second-generation' || caseName === 'local-changed-second-generation';
+const adoptedRecovery = beforeDispatch || reservedExact ? 'recover-exact'
+  : changedSecondBinding ? 'recover-changed-binding'
+  : changedSecondGeneration ? 'recover-changed-generation' : undefined;
+const adoptedRestart = adoptedRecovery !== undefined && (action === 'crash-before' || action === adoptedRecovery);
 const adoptedAcceptance = action === 'public-success' || action === 'retained' || adoptedRestart;
 const sdk: Pick<typeof import('@actql/node'), 'connect'> = await import(adoptedAcceptance ? '@actql/node' : runtime.sdk);
 const local: {
@@ -147,6 +149,33 @@ function readReservedTwoSourceOriginal(directory: string) {
   } finally {db.close();}
 }
 
+function withNewRightGeneration(): typeof fixture {
+  const environment = structuredClone(fixture.checkedEnvironment);
+  const sourceRef = fixture.environments.right.schema_snapshots[0].source_ref;
+  const capability = environment.connector_capabilities.find(item => item.source_ref === sourceRef);
+  const original = environment.source_views.find(item => item.contract_cid === capability?.source_contract_cid);
+  assert.ok(original);
+  const catalog = environment.connector_catalogs.find(item => item.connector_id === original.connector_id);
+  assert.ok(catalog);
+  const {contract_cid: previous, ...view} = original;
+  const connector_version = 'fixture-generation-2';
+  const cid = (value: unknown) => 'sha256:' + createHash('sha256').update(canonical(value)).digest('hex');
+  const revisedView = {...view, connector_version};
+  const source = {...revisedView, contract_cid: cid(revisedView)};
+  const {catalog_cid: _, ...catalogBody} = catalog;
+  const revisedCatalog = {...catalogBody, connector_version, source_views: [source]};
+  environment.connector_catalogs[environment.connector_catalogs.indexOf(catalog)] =
+    {...revisedCatalog, catalog_cid: cid(revisedCatalog)};
+  environment.source_views[environment.source_views.indexOf(original)] = source;
+  for (const member of [...environment.schema_snapshots, ...environment.connector_capabilities]) {
+    if ('source_contract_cid' in member && member.source_contract_cid === previous) {
+      Object.assign(member, {source_contract_cid: source.contract_cid, source_view_contract_cid: source.contract_cid});
+    }
+  }
+  const {evidence_bundle_cid, ...body} = environment;
+  return {...fixture, checkedEnvironment: {...body, evidence_bundle_cid: cid(body)}};
+}
+
 async function exerciseAdoptedFirstStart() {
   const mode = caseName.startsWith('local-') ? 'local' : 'https';
   const directory = resolve(root, `${caseName}-state`);
@@ -157,6 +186,34 @@ async function exerciseAdoptedFirstStart() {
       resultNames: ['joined']})
     : {left: resolve(directory, basename(installation.databases.left)),
       right: resolve(directory, basename(installation.databases.right))};
+  const transport = mode === 'local' ? {mode} as const : {mode: 'remote', tls} as const;
+  let replacement: {source_ref: string; source_contract_cid: string; table: string} | undefined;
+  if (changedSecondGeneration && !crash) {
+    const changedFixture = withNewRightGeneration();
+    const control = resolve(root, `${caseName}-generation-control`);
+    const controlDatabases = await adoptTwoSourceFixture({directory: control, mode, fixture: changedFixture, installation,
+      duckdbPackage: runtime.duckdbPackage, resultNames: ['joined']});
+    // Prove the new generation works on its own adopted installation.
+    const controlProvider = observeTwoSourceProvider(duckdb, controlDatabases);
+    try {
+      const controlRef = await withPackedAdoptedHost({...transport, directory: control,
+        realization: 'duckdb-acquired'}, async options => {
+        const client = await connect(options);
+        try {
+          const run = await client.startSource(fixture.program, {format: 'json',
+            submissionRef: client.newSubmission({nonce: 'generation-preflight'})});
+          assert.equal((await run.wait({signal: AbortSignal.timeout(30_000)})).status, 'succeeded');
+          assert.deepEqual(await run.result('joined').all(), expected.rows);
+          return run.ref;
+        } finally {await client.close();}
+      });
+      const sources = readCommittedRunSourceEvidence(control, controlRef.runDefinitionCid);
+      assert.equal(sources.length, 2);
+      assert.deepEqual(controlProvider.snapshot().sourceProviderOpens.slice().sort(), Object.values(controlDatabases).sort());
+      const installed = JSON.parse(await readFile(resolve(control, 'source/source-installation.json'), 'utf8'));
+      replacement = installed.native.source.additional_sources[0];
+    } finally {controlProvider.restore();}
+  }
   const acquired = observeTwoSourceProvider(duckdb, databases);
   const originalBindings = (captured: ReturnType<typeof readReservedTwoSourceOriginal>) => {
     assert.deepEqual(captured.files, [
@@ -212,21 +269,27 @@ async function exerciseAdoptedFirstStart() {
       return result;
     };
   }
-  const transport = mode === 'local' ? {mode} as const : {mode: 'remote', tls} as const;
   const withHost = <Value,>(use: (options: NodeConnectionOptions) => Promise<Value>) =>
     withPackedAdoptedHost({...transport, directory, realization: 'duckdb-acquired', observe: name => {
       if (name === 'physical_start_reserved') starts++;
     }}, use);
   try {
     let refusalCode: string | undefined;
-    if (changedSecondBinding && !crash) {
+    if ((changedSecondBinding || changedSecondGeneration) && !crash) {
       const settings = resolve(directory, 'source/source-installation.json');
       const originalSettings = await readFile(settings);
       const changed = JSON.parse(originalSettings.toString('utf8'));
       const right = changed.native.source.additional_sources[0];
       assert.equal(right.source_ref, fixture.environments.right.schema_snapshots[0].source_ref);
       assert.equal(right.table, 'records');
-      right.table = 'a_different_table';
+      if (replacement === undefined) {
+        right.table = 'a_different_table';
+      } else {
+        assert.equal(replacement.source_ref, right.source_ref);
+        assert.equal(replacement.table, right.table);
+        assert.notEqual(replacement.source_contract_cid, right.source_contract_cid);
+        right.source_contract_cid = replacement.source_contract_cid;
+      }
       const before = acquired.snapshot();
       const journal = readTwoSourceJournal(directory);
       const original = readReservedTwoSourceOriginal(directory);
@@ -514,7 +577,6 @@ if (adoptedRestart) {
   const directory = resolve(root, `${caseName}-state`), requestId = `two-source-${caseName}`;
   const mode = caseName.startsWith('local-') ? 'local' : 'https';
   let submissionRef: SubmissionRef;
-  let refusalCode: string | undefined;
   let sourceProfilePaths: [string, string, ...string[]] = [installation.profiles.left, installation.profiles.right];
   const events: Observation[] = [], faults: Observation[] = [];
   let releaseSecond!: () => void, reachedSecond!: () => void, reachedCleanup!: () => void;
@@ -534,50 +596,6 @@ if (adoptedRestart) {
     changed.table = 'a_different_table';
     const path = resolve(root, `${caseName}-changed-right.profile.json`);
     await writeFile(path, canonical(changed)); sourceProfilePaths[1] = path;
-  }
-  if (action === 'recover-changed-generation') {
-    const changed = JSON.parse(await readFile(installation.profiles.right, 'utf8'));
-    const environment = JSON.parse(changed.checkEnvironmentWire);
-    const cid = (value: unknown) => 'sha256:' + createHash('sha256').update(canonical(value)).digest('hex');
-    const view = environment.source_views[0];
-    view.connector_version = 'fixture-generation-2';
-    delete view.contract_cid; view.contract_cid = cid(view);
-    const catalog = environment.connector_catalogs[0];
-    catalog.connector_version = view.connector_version;
-    catalog.source_views = [structuredClone(view)];
-    delete catalog.catalog_cid; catalog.catalog_cid = cid(catalog);
-    for (const member of [...environment.schema_snapshots, ...environment.connector_capabilities]) {
-      member.source_contract_cid = view.contract_cid;
-      member.source_view_contract_cid = view.contract_cid;
-    }
-    delete environment.evidence_bundle_cid; environment.evidence_bundle_cid = cid(environment);
-    changed.checkEnvironmentWire = canonical(environment);
-    // Keep the public alias bound to the intentionally changed valid view.
-    // The retained Run must reject generation drift at its dependency owner,
-    // rather than failing unrelated Host alias publication during startup.
-    changed.queryAliases = changed.queryAliases.map((alias: {sourceViewContractCid: string}) => ({...alias,
-      sourceViewContractCid: view.contract_cid}));
-    const path = resolve(root, `${caseName}-changed-right.profile.json`);
-    await writeFile(path, canonical(changed)); sourceProfilePaths[1] = path;
-    // An ordinary public submission must reach accepted dispatch under the
-    // new generation. The explicit pre-I/O hook stops this separate Run.
-    let prepared = false;
-    const preflight = await openTwoSourcePublicHost({connect, openInstalledRemoteHttpHost,
-      mode: 'https', directory: resolve(root, `${caseName}-generation-preflight`),
-      sourceProfilePaths, tls, hostCapacityPolicy: installation.hostCapacityPolicy, authorization: {...baseAuthorization,
-        faultInjection(name: string) {
-          if (name === 'dispatch_reserved') { prepared = true; throw new Error('GenerationPreparedBeforePhysicalStart'); }
-        }}});
-    const client = await preflight.connect();
-    try {
-      const preflightRef = client.newSubmission({nonce: 'generation-preflight'});
-      await writeFile(resolve(root, `${caseName}-generation-preflight`, 'submission-ref.json'),
-        JSON.stringify(preflightRef) + '\n', {flag: 'wx', mode: 0o600});
-      const execution = await client.startSource(fixture.program, {format: 'json', submissionRef: preflightRef});
-      assert.equal((await execution.wait({signal: AbortSignal.timeout(30_000)})).status, 'failed');
-      assert.equal(prepared, true, 'changed source generation itself admits and prepares');
-      noIo();
-    } finally { client.close(); await preflight.close(); }
   }
   const authorization = {...baseAuthorization,
     observe: (name: string, detail: ObservationDetail) => events.push({name, ...detail}),
@@ -637,38 +655,22 @@ if (adoptedRestart) {
       assert.deepEqual((await lookupOriginal()).ref, crash.ref);
       const attached = await client.attach(crash.ref);
       noIo();
-      if (action.startsWith('recover-changed-')) {
-        await assert.rejects(client.startSource(fixture.program, {format: 'json', submissionRef}), error => {
-          assert.equal((error as SubmissionFailure).code, 'SubmissionUnknown');
-          assert.deepEqual((error as SubmissionFailure).submissionRef, submissionRef);
-          assert.ok(['ClientRunStartDenied', 'ClientRequestIntentConflict'].includes((error as SubmissionFailure).cause?.code as string),
-            String((error as SubmissionFailure).cause?.code));
-          refusalCode = (error as SubmissionFailure).cause!.code;
-          return true;
-        });
-        noIo();
-        assert.deepEqual((await lookupOriginal()).ref, crash.ref,
-          'dispatch refusal preserves the original accepted request');
-        assert.deepEqual(readTwoSourceJournal(directory), crash.journal, 'refused replay preserves exact admitted inventory');
-      } else {
-        assert.ok(action.startsWith('recover-started'));
-        const acceptedRequestId = crash.journal[0].caller_request_id;
-        const state = await (running.host!.inspectAcquisition as InspectAcquisition)({requestId: acceptedRequestId as string, principalId: userInfo().username,
-          connection: {mode: 'remote', owner: 'remote'}});
-        assert.equal(state.state, 'started_unknown');
-        assert.deepEqual(state.ref, crash.ref);
-        const status = await attached.status();
-        assert.ok(!['succeeded', 'failed', 'cancelled'].includes(status.status), JSON.stringify(status));
-        const resent = await client.startSource(fixture.program, {format: 'json', submissionRef});
-        assert.deepEqual(resent.ref, crash.ref);
-        assert.equal((await (running.host!.inspectAcquisition as InspectAcquisition)({requestId: acceptedRequestId as string,
-          principalId: userInfo().username, connection: {mode: 'remote', owner: 'remote'}})).state, 'started_unknown');
-        await assert.rejects(attached.result('joined').all(), {code: 'ResultAccessDenied'});
-        noIo();
-        assert.deepEqual(readTwoSourceJournal(directory), crash.journal, 'unknown start is never reset or silently reacquired');
-      }
-      await report({journal: readTwoSourceJournal(directory), provider: provider.snapshot(),
-        ...(refusalCode === undefined ? {} : {refusalCode}), events, faults});
+      assert.ok(action.startsWith('recover-started'));
+      const acceptedRequestId = crash.journal[0].caller_request_id;
+      const state = await (running.host!.inspectAcquisition as InspectAcquisition)({requestId: acceptedRequestId as string, principalId: userInfo().username,
+        connection: {mode: 'remote', owner: 'remote'}});
+      assert.equal(state.state, 'started_unknown');
+      assert.deepEqual(state.ref, crash.ref);
+      const status = await attached.status();
+      assert.ok(!['succeeded', 'failed', 'cancelled'].includes(status.status), JSON.stringify(status));
+      const resent = await client.startSource(fixture.program, {format: 'json', submissionRef});
+      assert.deepEqual(resent.ref, crash.ref);
+      assert.equal((await (running.host!.inspectAcquisition as InspectAcquisition)({requestId: acceptedRequestId as string,
+        principalId: userInfo().username, connection: {mode: 'remote', owner: 'remote'}})).state, 'started_unknown');
+      await assert.rejects(attached.result('joined').all(), {code: 'ResultAccessDenied'});
+      noIo();
+      assert.deepEqual(readTwoSourceJournal(directory), crash.journal, 'unknown start is never reset or silently reacquired');
+      await report({journal: readTwoSourceJournal(directory), provider: provider.snapshot(), events, faults});
     } else {
       const execution = await client.startSource(fixture.program, {format: 'json', submissionRef});
       if (action === 'cancel-second-boundary') {
