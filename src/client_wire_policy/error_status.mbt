@@ -87,3 +87,10 @@ pub fn client_error_http_status(code : String) -> Int32 {
     _ => 500
   }
 }
+
+///|
+/// Return the status and the code admitted for a public error response.
+pub fn client_public_http_error(code : String) -> (Int32, String) {
+  let status = client_error_http_status(code)
+  (status, if status == 500 { "ClientHostFailure" } else { code })
+}

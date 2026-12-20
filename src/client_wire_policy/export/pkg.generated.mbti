@@ -10,6 +10,8 @@ pub fn admit_attached_run(WireValue, WireValue, WireValue, (WireValue, WireValue
 
 pub fn client_error_http_status(String) -> Int32
 
+pub fn client_public_http_error(String) -> WireValue
+
 pub fn credential_http_authorization_headers(Bool, String, String) -> FixedArray[FixedArray[String]]
 
 pub fn credential_http_bearer_prefix() -> String

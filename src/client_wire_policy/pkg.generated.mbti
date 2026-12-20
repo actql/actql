@@ -4,6 +4,8 @@ package "actql/actql/client_wire_policy"
 // Values
 pub fn client_error_http_status(String) -> Int32
 
+pub fn client_public_http_error(String) -> (Int32, String)
+
 pub fn valid_wait_condition_text(String) -> Bool
 
 pub fn valid_wait_revision(Double) -> Bool

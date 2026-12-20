@@ -7,7 +7,7 @@ import {isLoopbackHttpRequest} from './loopback-http.mjs';
 import {observeClientAuthorizationFailure} from
   './client-authentication-observation.mjs';
 import type {describeAuthorizedResult, deliverAuthorizedResult} from './result-access.mjs';
-import {clientErrorHttpStatus, httpsRequestBodyBudget, httpsRoutePrefix, clientHostOperations, clientWorkspaceMatches, validCheckpointPage, validCheckpointLookup, validCheckpointReview,
+import {clientPublicHttpError, httpsRequestBodyBudget, httpsRoutePrefix, clientHostOperations, clientWorkspaceMatches, validCheckpointPage, validCheckpointLookup, validCheckpointReview,
   admitAttachedRun, prepareClientHostRequest, validClientProfile, validResourceInspection, validResourceListing,
   validResourcePeek, validResultDescription, validOwnerObservations, validRequestLookup, validDeliveryAttemptLookup,
   validRequestCancellation,
@@ -180,9 +180,7 @@ export class EffectResumeAuthorizationDenied extends Error {
 
 export function publicClientErrorReply(error: unknown) {
   const original = (error as ErrorCode | null | undefined)?.code;
-  const code = typeof original === 'string' ? original : 'ClientHostFailure';
-  const status = clientErrorHttpStatus(code);
-  return {status, code: status === 500 ? 'ClientHostFailure' : code};
+  return clientPublicHttpError(typeof original === 'string' ? original : '');
 }
 
 export function publicClientErrorCode(error: unknown) {

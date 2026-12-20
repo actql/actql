@@ -10,3 +10,11 @@ test "only named Account and delegation failures receive a denial status" {
   inspect(client_error_http_status("ACTQL_E_DELEGATION_expired"), content="500")
   inspect(client_error_http_status("ACTQL_E_ACCOUNT_DENIED\n"), content="500")
 }
+
+///|
+test "public Host errors retain named codes and hide private failures" {
+  assert_eq(client_public_http_error("ClientConnectionDenied"), (403, "ClientConnectionDenied"))
+  assert_eq(client_public_http_error("WaitTimeout"), (408, "WaitTimeout"))
+  assert_eq(client_public_http_error("PrivateStorageFailure"), (500, "ClientHostFailure"))
+  assert_eq(client_public_http_error(""), (500, "ClientHostFailure"))
+}
