@@ -926,23 +926,50 @@ fn LocalCommandPreparationOriginal::close_checked(
     }
     self.cleanup_stage = "business-execution"
     command_preparation_value(self.close_business_execution())
-    if self.runtime is Some(runtime) {
-      native_timing_begin(18)
-      defer native_timing_end(18)
-      self.cleanup_stage = "runtime"
-      command_preparation_value(
-        runtime.close().map_err(issue => CommandRuntime(issue)),
-      )
-    }
-    if self.journal is Some(journal) {
-      native_timing_begin(19)
-      defer native_timing_end(19)
-      self.cleanup_stage = "journal"
-      let reply = journal.close()
-      if reply.issue() is Some(issue) {
-        return Err(CommandJournal(issue))
-      }
-    }
+    command_preparation_value(
+      @local_host.close_original_local_host(
+        () => self.close_host_journal(),
+        () => self.close_host_runtime(),
+        () => self.return_host_read(),
+      ),
+    )
+    self.closed = true
+    Ok(())
+  } catch {
+    LocalCommandPreparationStop(issue) => Err(issue)
+  }
+}
+
+///|
+fn LocalCommandPreparationOriginal::close_host_journal(
+  self : Self,
+) -> Result[Unit, LocalCommandPreparationIssue] {
+  guard self.journal is Some(journal) else { return Ok(()) }
+  native_timing_begin(19)
+  defer native_timing_end(19)
+  self.cleanup_stage = "journal"
+  match journal.close().issue() {
+    Some(issue) => Err(CommandJournal(issue))
+    None => Ok(())
+  }
+}
+
+///|
+fn LocalCommandPreparationOriginal::close_host_runtime(
+  self : Self,
+) -> Result[Unit, LocalCommandPreparationIssue] {
+  guard self.runtime is Some(runtime) else { return Ok(()) }
+  native_timing_begin(18)
+  defer native_timing_end(18)
+  self.cleanup_stage = "runtime"
+  runtime.close().map_err(issue => CommandRuntime(issue))
+}
+
+///|
+fn LocalCommandPreparationOriginal::return_host_read(
+  self : Self,
+) -> Result[Unit, LocalCommandPreparationIssue] {
+  try {
     if self.host is Some(host) {
       if self.read is Some(read) && self.remote_http is None {
         if self.pair is Some(pair) {
@@ -1152,7 +1179,6 @@ fn LocalCommandPreparationOriginal::close_checked(
       )
       self.host = None
     }
-    self.closed = true
     Ok(())
   } catch {
     LocalCommandPreparationStop(issue) => Err(issue)

@@ -379,28 +379,33 @@ fn InstalledLocalRuntime::close_runtime_resources(
       Ok(_) => original.retained_carrier_cleanup = None
     }
   }
-  if original.retained is Some(retained) {
-    match retained.close(sdk_adoption?=original.adoption) {
-      Err(issue) => return Err(Adoption(issue))
-      Ok(_) => {
+  @installed_host.close_original_local_host(
+    () => {
+      guard original.retained is Some(retained) else { return Ok(()) }
+      retained
+      .close(sdk_adoption?=original.adoption)
+      .map_err(issue => Adoption(issue))
+      .map(_ => {
         original.retained = None
         original.adoption = None
         original.journal = None
         original.configured_https_scope = None
-      }
-    }
-  }
-  if original.runtime is Some(runtime) {
-    match runtime.close() {
-      Err(issue) => return Err(Runtime(issue))
-      Ok(_) => original.runtime = None
-    }
-  }
-  match original.crypto.close_checked() {
-    Err(issue) => return Err(Crypto(issue))
-    Ok(_) => ()
-  }
-  original.read.close().map_err(issue => Read(issue))
+      })
+    },
+    () => {
+      guard original.runtime is Some(runtime) else { return Ok(()) }
+      runtime
+      .close()
+      .map_err(issue => Runtime(issue))
+      .map(_ => original.runtime = None)
+    },
+    () => {
+      original.crypto
+      .close_checked()
+      .map_err(issue => Crypto(issue))
+      .bind(_ => original.read.close().map_err(issue => Read(issue)))
+    },
+  )
 }
 
 ///|

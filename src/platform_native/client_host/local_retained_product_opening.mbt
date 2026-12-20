@@ -1151,3 +1151,14 @@ pub fn NativeLocalRetainedProductOpening::close(
     )
   })
 }
+
+///|
+/// Close the Journal and its route before the Runtime. Return the original
+/// Read only after both physical owners have acknowledged close.
+pub fn[E] close_original_local_host(
+  close_journal : () -> Result[Unit, E],
+  close_runtime : () -> Result[Unit, E],
+  close_read : () -> Result[Unit, E],
+) -> Result[Unit, E] {
+  close_journal().bind(_ => close_runtime()).bind(_ => close_read())
+}
