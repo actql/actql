@@ -1144,10 +1144,11 @@ import {join} from 'node:path';
 import {connect} from '@actql/node';
 import {getSubmissionOutcome, signCheckpointAnswer} from '@actql/sdk';
 
-const [project, phase, handoff, fixture, mode] = process.argv.slice(1);
+const [project, phase, handoff, fixture, mode, requestId] = process.argv.slice(1);
 const crashAfterReceipt = phase === 'approve-crash';
+const crashAfterPreparing = phase === 'prepare-crash';
 const failSource = phase === 'fail-source';
-if (crashAfterReceipt || failSource) {
+if (crashAfterReceipt || crashAfterPreparing || failSource) {
   const {renameSync} = await import('node:fs');
   const {DatabaseSync} = await import('node:sqlite');
   const {prepare, exec} = DatabaseSync.prototype;
@@ -1155,13 +1156,16 @@ if (crashAfterReceipt || failSource) {
   let sourceRemoved = false;
   DatabaseSync.prototype.prepare = function (sql) {
     const statement = prepare.call(this, sql);
-    const statementKind = crashAfterReceipt ? 'INSERT INTO' : 'UPDATE';
+    const statementKind = failSource ? 'UPDATE' : 'INSERT INTO';
     if (sql.trim().toUpperCase().startsWith(statementKind)) {
       const {run} = statement;
       const database = this;
       statement.run = function (...args) {
         const result = run.apply(this, args);
-        if (crashAfterReceipt && args[0] === 'client_effect_row_receipt') watchedWrites.add(database);
+        if ((crashAfterReceipt && args[0] === 'client_effect_row_receipt') ||
+            (crashAfterPreparing && args[0] === 'client_submission_preparing_attempt')) {
+          watchedWrites.add(database);
+        }
         if (failSource && !sourceRemoved && args[0] === 'client_runs') {
           const body = args.findLast(value => value instanceof Uint8Array);
           if (JSON.parse(Buffer.from(body).toString()).physical_start_claimed) watchedWrites.add(database);
@@ -1175,9 +1179,9 @@ if (crashAfterReceipt || failSource) {
     const result = exec.call(this, sql);
     if (sql === 'ROLLBACK') watchedWrites.delete(this);
     if (sql === 'COMMIT' && watchedWrites.delete(this)) {
-      // Stop after the one-row receipt is durable, or remove the input after
-      // the first-start commit so the real Source open fails.
-      if (crashAfterReceipt) process.kill(process.pid, 'SIGKILL');
+      // Stop after a durable submission or row receipt, or remove the input
+      // after first start so the real Source open fails.
+      if (!failSource) process.kill(process.pid, 'SIGKILL');
       else {
         const file = join(project, 'mock/data.json');
         renameSync(file, file + '.withheld');
@@ -1221,7 +1225,46 @@ try {
     client = await connect({mode, endpoint: 'https://127.0.0.1:' + server.address().port + '/',
       token: 'file-effect-check', durability: 'durable'});
   }
-  if (phase === 'submit' || failSource) {
+  if (crashAfterPreparing || phase === 'cancel-prepared' || phase === 'cold-prepared-cancelled') {
+    const source = await readFile(join(project, 'nullable-update.aql'), 'utf8');
+    const submit = submissionRef => client.startSource(source, {
+      format: input.format, stopBefore: 'commit', submissionRef,
+      parameterDeclarations: input.parameterDeclarations, parameters: input.parameters,
+    });
+    if (crashAfterPreparing) {
+      const submissionRef = client.newSubmission({nonce: 'cancel-before-run'});
+      await writeFile(handoff, JSON.stringify(submissionRef), {flag: 'wx'});
+      await submit(submissionRef);
+      assert.fail('Submission should stop after the Preparing commit');
+    }
+    const submissionRef = JSON.parse(await readFile(handoff, 'utf8'));
+    assert.match(requestId, /^sha256:[0-9a-f]{64}$/u);
+    if (phase === 'cancel-prepared') {
+      const preparing = await client.lookupSubmission(submissionRef);
+      assert.equal(preparing.kind, 'preparing');
+      const cancellation = await client.cancelRequest(requestId);
+      assert.equal(cancellation.kind, 'accepted');
+      assert.equal(cancellation.ref, undefined);
+    } else {
+      const cancellation = await client.cancelRequest(requestId);
+      assert.equal(cancellation.kind, 'already_requested');
+      assert.equal(cancellation.ref, undefined);
+    }
+    const cancelled = await client.lookupSubmission(submissionRef);
+    assert.deepEqual(cancelled, {
+      kind: 'preparation_failed', submissionRef,
+      intentCid: cancelled.intentCid,
+      problem: {code: 'ClientRequestCancelled', classification: 'operation_failed'},
+    });
+    assert.match(cancelled.intentCid, /^sha256:[0-9a-f]{64}$/u);
+    await assert.rejects(submit(submissionRef), error => {
+      assert.equal(error.code, 'SubmissionPreparationFailed');
+      assert.deepEqual(error.outcome, cancelled);
+      return true;
+    });
+    assert.deepEqual(starts, []);
+    console.log(JSON.stringify(cancelled));
+  } else if (phase === 'submit' || failSource) {
     const identity = input.cancelRequestName === undefined
       ? {submissionRef: client.newSubmission({nonce: 'direct-file-effect'})}
       : {requestId: input.cancelRequestName};
@@ -1343,8 +1386,9 @@ try {
 `;
 
 async function checkDirectFileEffect(mode: 'local' | 'remote',
-  approval: 'sdk' | 'cli' | 'crash' | 'source-failure' | 'cancel-request' | 'cancel-run' = 'sdk') {
-  const name = approval === 'sdk' ? mode : approval + '-approval';
+  approval: 'sdk' | 'cli' | 'crash' | 'source-failure' | 'cancel-request' | 'cancel-run'
+    | 'cancel-prepared' = 'sdk') {
+  const name = approval === 'sdk' ? mode : approval + '-' + mode;
   const project = join(scratch.path, 'direct-file-effect-' + name);
   const home = join(project, 'home');
   await mkdir(home, {recursive: true, mode: 0o700});
@@ -1371,11 +1415,30 @@ async function checkDirectFileEffect(mode: 'local' | 'remote',
   const cancellation = approval === 'cancel-request' || approval === 'cancel-run';
   const effectInput = {...effectDefinition.effect, cancelRequestName: cancellation ? 'paused-file-effect' : undefined};
   const step = (phase: 'submit' | 'approve' | 'approve-crash' | 'recover' | 'cold' | 'fail-source' | 'cold-failed'
-    | 'cancel-request' | 'cancel-run' | 'cold-cancelled') =>
+    | 'cancel-request' | 'cancel-run' | 'cold-cancelled' | 'prepare-crash' | 'cancel-prepared'
+    | 'cold-prepared-cancelled', requestId = '') =>
     child(['--input-type=module', '-e', directFileEffectOperation, project, phase, handoff,
-      JSON.stringify(effectInput), mode],
+      JSON.stringify(effectInput), mode, requestId],
     consumer, environment, 'direct-file-effect-' + name + '-' + phase,
-    phase === 'approve-crash' ? 'SIGKILL' : 0);
+    phase === 'approve-crash' || phase === 'prepare-crash' ? 'SIGKILL' : 0);
+  if (approval === 'cancel-prepared') {
+    const first = step('prepare-crash');
+    const lookup = () => JSON.parse(child([cli, '--mode', 'local', '--config', join(project, 'actql.config.json'),
+      '--state-dir', state, 'lookup-submission', '--submission-ref-file', handoff],
+    project, environment, 'direct-file-effect-' + name + '-cli-lookup').stdout);
+    const preparing = lookup();
+    assert.equal(preparing.phase, 'preparing');
+    const cancelled = step('cancel-prepared', preparing.requestId);
+    const cold = step('cold-prepared-cancelled', preparing.requestId);
+    const final = lookup();
+    assert.equal(final.phase, 'preparation_failed');
+    assert.deepEqual(final.problem, JSON.parse(cold.stdout).problem);
+    assert.notEqual(cancelled.pid, first.pid);
+    assert.notEqual(cold.pid, cancelled.pid);
+    assert.deepEqual(JSON.parse(cold.stdout), JSON.parse(cancelled.stdout));
+    assert.equal(await readFile(target, 'utf8'), effectBefore);
+    return;
+  }
   if (approval === 'source-failure') {
     const first = step('fail-source');
     assert.equal(await readFile(target + '.withheld', 'utf8'), effectBefore);
@@ -1468,6 +1531,7 @@ try {
     checkDirectFileEffect('local', 'cli'), checkDirectFileEffect('local', 'crash'),
     checkDirectFileEffect('local', 'source-failure'),
     checkDirectFileEffect('local', 'cancel-run'), checkDirectFileEffect('remote', 'cancel-request'),
+    checkDirectFileEffect('local', 'cancel-prepared'), checkDirectFileEffect('remote', 'cancel-prepared'),
   ]);
   const failures = checks.flatMap(result => result.status === 'rejected' ? [result.reason] : []);
   const [duckdb, file] = checks;
