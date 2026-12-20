@@ -362,15 +362,26 @@ pub(all) enum NativeLocalSavedEffectAnswerResult {
 }
 
 ///|
-priv enum NativeLocalSavedEffectActionOutcome {
-  AnsweredEffectState(String)
-  AnsweredEffectSignature(String)
-  RefusedEffectSignature
-  ReconciledEffectState(NativeClientSavedRunState)
+pub(all) enum NativeLocalConfiguredEffectAction {
+  Approve
+  Reject
+  Reconcile
 }
 
 ///|
-fn NativeLocalSavedEffectAnswer::perform_action(
+priv enum NativeLocalSavedEffectAction[Reply] {
+  ConfiguredAnswer(Bool, (String) -> Reply)
+  SignedAnswer(
+    String,
+    String?,
+    Ref[Bool],
+    (NativeLocalSavedEffectAnswerResult) -> Reply,
+  )
+  Settlement((NativeClientSavedRunState) -> Reply)
+}
+
+///|
+fn[Reply] NativeLocalSavedEffectAnswer::perform_action(
   self : Self,
   limits : @resources.LedgerLimits,
   journal : NativeLocalJournalCapture,
@@ -379,14 +390,17 @@ fn NativeLocalSavedEffectAnswer::perform_action(
   runtime : NativeLocalPackagedRuntime,
   original : NativeLocalSavedEffectOriginal,
   selected : NativeLocalCheckpointSelection,
-  action : NativeLocalEffectCheckpointAction,
+  answer : NativeLocalSavedEffectAction[Reply],
   now : Double,
-  may_have_answered~ : Ref[Bool]? = None,
   configured_reviewer~ : (String, () -> Bytes?)? = None,
-) -> Result[
-  NativeLocalSavedEffectActionOutcome,
-  NativeLocalSavedEffectAnswerIssue,
-] {
+) -> Result[Reply, NativeLocalSavedEffectAnswerIssue] {
+  let action : NativeLocalEffectCheckpointAction = match answer {
+    ConfiguredAnswer(true, _) => Approve
+    ConfiguredAnswer(false, _) => Reject
+    SignedAnswer(resolution, approval, _, _) =>
+      SignedResolution(resolution, approval)
+    Settlement(_) => Reconcile
+  }
   try {
     self.restore(
       limits, journal, operation, store, original, runtime, selected, action, now,
@@ -399,8 +413,8 @@ fn NativeLocalSavedEffectAnswer::perform_action(
       }
     }
     let signed = Ref(None)
-    if may_have_answered is Some(flag) {
-      flag.val = true
+    if answer is SignedAnswer(_, _, may_have_answered, _) {
+      may_have_answered.val = true
     }
     let reply = match
       self.review
@@ -424,8 +438,9 @@ fn NativeLocalSavedEffectAnswer::perform_action(
         resume_pending=true,
       ) {
       Ok(value) => value
-      Err(Resolution(SavedResolutionEncoding | SavedResolutionReviewer(_))) if action
-        is SignedResolution(_, _) => return Ok(RefusedEffectSignature)
+      Err(Resolution(SavedResolutionEncoding | SavedResolutionReviewer(_))) if answer
+        is SignedAnswer(_, _, _, emit) =>
+        return Ok(emit(SavedEffectReviewerRejected))
       Err(Observation(issue) | Restoration(issue)) =>
         return Err(SavedEffectAnswerAdoption(issue))
       Err(JournalEntry(issue)) =>
@@ -435,52 +450,50 @@ fn NativeLocalSavedEffectAnswer::perform_action(
       Err(JournalReturn | Resolution(_) | StateUnavailable) =>
         return Err(SavedEffectAnswerAdoption(TransactionUnknown))
     }
-    if action is Reconcile {
-      guard reply is None && self.continuation is Some(continuation) else {
-        return Err(SavedEffectAnswerAdoption(CustodyLost))
+    match answer {
+      Settlement(emit) => {
+        guard self.continuation is Some(continuation) else {
+          return Err(SavedEffectAnswerAdoption(CustodyLost))
+        }
+        if !continuation.settlement_only {
+          return Ok(emit(self.finish(journal, operation, store, original, now)))
+        }
+        guard @values.epoch_milliseconds_timestamp(now.to_int64()) is Some(at) else {
+          return Err(SavedEffectAnswerAdoption(CustodyLost))
+        }
+        return continuation
+          .settle_original_file_effect_in_original_read(
+            operation,
+            store,
+            original.run_file,
+            at,
+            publisher => self._retained_publisher = Some(publisher),
+            sdk_policy?=original.policy,
+          )
+          .map(emit)
+          .map_err(_ => SavedEffectAnswerAdoption(TransactionUnknown))
       }
-      if !continuation.settlement_only {
-        return Ok(
-          ReconciledEffectState(
-            self.finish(journal, operation, store, original, now),
-          ),
-        )
+      SignedAnswer(_, _, _, emit) => {
+        guard signed.val is Some(wire) else {
+          return Err(SavedEffectAnswerAdoption(CustodyLost))
+        }
+        if self.continuation is Some(_) {
+          self.finish(journal, operation, store, original, now) |> ignore
+        }
+        Ok(emit(SavedEffectAnswered(wire)))
       }
-      guard @values.epoch_milliseconds_timestamp(now.to_int64()) is Some(at) else {
-        return Err(SavedEffectAnswerAdoption(CustodyLost))
+      ConfiguredAnswer(_, emit) => {
+        guard reply is Some(state) else {
+          return Err(SavedEffectAnswerAdoption(CustodyLost))
+        }
+        let state = if self.continuation is Some(_) {
+          self.finish(journal, operation, store, original, now).wire()
+        } else {
+          state
+        }
+        Ok(emit(state))
       }
-      return continuation
-        .settle_original_file_effect_in_original_read(
-          operation,
-          store,
-          original.run_file,
-          at,
-          publisher => self._retained_publisher = Some(publisher),
-          sdk_policy?=original.policy,
-        )
-        .map(state => ReconciledEffectState(state))
-        .map_err(_ => SavedEffectAnswerAdoption(TransactionUnknown))
     }
-    guard reply is Some(state) else {
-      return Err(SavedEffectAnswerAdoption(CustodyLost))
-    }
-    if action is SignedResolution(_, _) {
-      guard signed.val is Some(wire) else {
-        return Err(SavedEffectAnswerAdoption(CustodyLost))
-      }
-      if self.continuation is Some(_) {
-        self.finish(journal, operation, store, original, now) |> ignore
-      }
-      return Ok(AnsweredEffectSignature(wire))
-    }
-    if self.continuation is Some(_) {
-      return Ok(
-        AnsweredEffectState(
-          self.finish(journal, operation, store, original, now).wire(),
-        ),
-      )
-    }
-    Ok(AnsweredEffectState(state))
   } catch {
     NativeLocalSavedEffectAnswerStop(issue) => Err(issue)
     _ => Err(SavedEffectAnswerAdoption(TransactionUnknown))
@@ -498,23 +511,17 @@ pub fn NativeLocalSavedEffectAnswer::configured_action(
   runtime : NativeLocalPackagedRuntime,
   original : NativeLocalSavedEffectOriginal,
   selected : NativeLocalCheckpointSelection,
-  action : NativeLocalEffectCheckpointAction,
+  action : NativeLocalConfiguredEffectAction,
   now : Double,
 ) -> Result[String, NativeLocalSavedEffectAnswerIssue] {
-  guard !(action is SignedResolution(_, _)) else {
-    return Err(SavedEffectAnswerAdoption(InvalidInput))
+  let answer = match action {
+    Approve => ConfiguredAnswer(true, wire => wire)
+    Reject => ConfiguredAnswer(false, wire => wire)
+    Reconcile => Settlement(state => state.wire())
   }
-  self
-  .perform_action(
-    limits, journal, operation, store, runtime, original, selected, action, now,
+  self.perform_action(
+    limits, journal, operation, store, runtime, original, selected, answer, now,
   )
-  .bind(result => {
-    match result {
-      AnsweredEffectState(wire) => Ok(wire)
-      ReconciledEffectState(state) => Ok(state.wire())
-      _ => Err(SavedEffectAnswerAdoption(CustodyLost))
-    }
-  })
 }
 
 ///|
@@ -537,8 +544,7 @@ pub fn NativeLocalSavedEffectAnswer::resolve(
   NativeLocalSavedEffectAnswerResult,
   NativeLocalSavedEffectAnswerIssue,
 ] {
-  self
-  .perform_action(
+  self.perform_action(
     limits,
     journal,
     operation,
@@ -546,18 +552,11 @@ pub fn NativeLocalSavedEffectAnswer::resolve(
     runtime,
     adopted_saved_effect_original(policy, installation),
     selected,
-    SignedResolution(resolution_wire, approval_wire),
+    SignedAnswer(resolution_wire, approval_wire, may_have_answered, result =>
+      result),
     now,
-    may_have_answered=Some(may_have_answered),
     configured_reviewer~,
   )
-  .bind(result => {
-    match result {
-      AnsweredEffectSignature(wire) => Ok(SavedEffectAnswered(wire))
-      RefusedEffectSignature => Ok(SavedEffectReviewerRejected)
-      _ => Err(SavedEffectAnswerAdoption(CustodyLost))
-    }
-  })
 }
 
 ///|
@@ -576,7 +575,11 @@ pub fn NativeLocalSavedEffectAnswer::sign(
   now : Double,
 ) -> Result[(String, String), NativeLocalSavedEffectAnswerIssue] {
   try {
-    let action = if approve { Approve } else { Reject }
+    let action : NativeLocalEffectCheckpointAction = if approve {
+      Approve
+    } else {
+      Reject
+    }
     self.restore(
       limits,
       journal,
@@ -631,8 +634,7 @@ pub fn NativeLocalSavedEffectAnswer::reconcile(
   now : Double,
   configured_reviewer~ : (String, () -> Bytes?)? = None,
 ) -> Result[NativeClientSavedRunState, NativeLocalSavedEffectAnswerIssue] {
-  self
-  .perform_action(
+  self.perform_action(
     limits,
     journal,
     operation,
@@ -640,16 +642,10 @@ pub fn NativeLocalSavedEffectAnswer::reconcile(
     runtime,
     adopted_saved_effect_original(policy, installation),
     selected,
-    Reconcile,
+    Settlement(state => state),
     now,
     configured_reviewer~,
   )
-  .bind(result => {
-    match result {
-      ReconciledEffectState(state) => Ok(state)
-      _ => Err(SavedEffectAnswerAdoption(CustodyLost))
-    }
-  })
 }
 
 ///|

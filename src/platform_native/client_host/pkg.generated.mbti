@@ -1771,6 +1771,12 @@ pub(all) enum NativeLocalComputationRequestIssue {
   ComputationTerminalRequest(NativeLocalTerminalRequestIssue)
 }
 
+pub(all) enum NativeLocalConfiguredEffectAction {
+  Approve
+  Reject
+  Reconcile
+}
+
 pub(all) struct NativeLocalConfiguredHttpsJournalSelection {
   policy : @run_publication_host.ClientLocalNodeValuesInstalledPolicy
   ttl_ms : Double
@@ -3500,7 +3506,7 @@ pub(all) enum NativeLocalSalesforcePreparationIssue {
 
 type NativeLocalSavedEffectAnswer
 pub fn NativeLocalSavedEffectAnswer::close_after_store(Self) -> Result[Unit, NativeLocalSavedEffectAnswerIssue]
-pub fn NativeLocalSavedEffectAnswer::configured_action(Self, @physical_resources.LedgerLimits, NativeLocalJournalCapture, NativeLocalStoreOperation, @publication_store.Store, NativeLocalPackagedRuntime, NativeLocalSavedEffectOriginal, NativeLocalCheckpointSelection, NativeLocalEffectCheckpointAction, Double) -> Result[String, NativeLocalSavedEffectAnswerIssue]
+pub fn NativeLocalSavedEffectAnswer::configured_action(Self, @physical_resources.LedgerLimits, NativeLocalJournalCapture, NativeLocalStoreOperation, @publication_store.Store, NativeLocalPackagedRuntime, NativeLocalSavedEffectOriginal, NativeLocalCheckpointSelection, NativeLocalConfiguredEffectAction, Double) -> Result[String, NativeLocalSavedEffectAnswerIssue]
 pub fn NativeLocalSavedEffectAnswer::new(@installed_arena_control.InstalledLocalRequestScope[Unit]) -> Self
 pub fn NativeLocalSavedEffectAnswer::reconcile(Self, @physical_resources.LedgerLimits, NativeLocalJournalCapture, NativeLocalStoreOperation, @publication_store.Store, NativeLocalPackagedRuntime, NativeLocalRunPolicyBinding, @client_local_host.ClientLocalRunInstallationData, NativeLocalCheckpointSelection, Double, configured_reviewer? : (String, () -> Bytes?)?) -> Result[NativeClientSavedRunState, NativeLocalSavedEffectAnswerIssue]
 pub fn NativeLocalSavedEffectAnswer::resolve(Self, @physical_resources.LedgerLimits, NativeLocalJournalCapture, NativeLocalStoreOperation, @publication_store.Store, NativeLocalPackagedRuntime, NativeLocalRunPolicyBinding, @client_local_host.ClientLocalRunInstallationData, NativeLocalCheckpointSelection, String, String?, Double, @ref.Ref[Bool], configured_reviewer? : (String, () -> Bytes?)?) -> Result[NativeLocalSavedEffectAnswerResult, NativeLocalSavedEffectAnswerIssue]

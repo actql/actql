@@ -224,7 +224,7 @@ fn LocalCommandPreparationOriginal::run_saved_checkpoint_effect(
   capture : @local_host.NativeLocalJournalCapture,
   configuration : LocalCommandConfiguration,
   selected : @local_host.NativeLocalCheckpointSelection,
-  action : @local_host.NativeLocalEffectCheckpointAction,
+  action : @local_host.NativeLocalConfiguredEffectAction,
 ) -> String raise ClientStop {
   guard self.host is Some(host) &&
     self.runtime is Some(runtime) &&
