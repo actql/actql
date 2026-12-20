@@ -1,4 +1,4 @@
-import {publicAqlFormatCases, exercisePublicAqlFormatCheck} from './public-aql-format-input.mjs';
+import {publicAqlFormatCases} from './public-aql-format-input.mjs';
 import {optionalOutputAsSuccesses, optionalOutputAsRefusals, optionalOutputAsExecutionFailures} from './optional-output-as-source-input.mjs';
 import {booleanCastSuccesses, booleanCastRefusals, booleanCastExecutionFailures} from './boolean-cast-source-input.mjs';
 import {analyticOutputScopeSuccesses, analyticOutputScopeRefusals} from './analytic-output-scope-source-input.mjs';
@@ -145,8 +145,7 @@ import {createRequire} from 'node:module';
 import {userInfo} from 'node:os';
 import {resolve} from 'node:path';
 import {observePackedQueryJournal} from './packed-query-journal.mjs';
-import {exerciseUnaliasedColumnOrigins} from './unaliased-column-origin.mjs';
-import {exercisePackedGraphArgumentChecks} from './packed-graph-argument-check.mjs';
+import {exercisePackedGraphArgumentChecks, exercisePackedPublicChecks} from './packed-public-check.mjs';
 const journal = observePackedQueryJournal();
 const adoptedLocalDirectories = new Set<string>();
 function adoptLocalQueryDirectory(directory: string) {
@@ -159,8 +158,8 @@ function adoptLocalQueryDirectory(directory: string) {
   });
   adoptedLocalDirectories.add(directory);
 }
-const [{connect}, publicCheckSdk, {openInstalledRemoteHttpHost}] = await Promise.all([
-  import('@actql/node'), import('@actql/sdk'), import('@actql/local-node/http-host'),
+const [{connect}, {openInstalledRemoteHttpHost}] = await Promise.all([
+  import('@actql/node'), import('@actql/local-node/http-host'),
 ]);
 const {createLocalRetainedStore} = await import(new URL(
   './adapters/store-local/files.mjs', import.meta.resolve('@actql/local-node')) as unknown as string) as typeof import('../../adapters/store-local/files.mjs');
@@ -241,7 +240,7 @@ import {graphDiagnosticSourceSuccesses, graphDiagnosticSourceRefusals, graphDiag
 import {transportWorker, requireCompleteInventory, sourceFixturePaths,
   observePackedSubmissionCause, createPackedHostFailureDiagnostics} from './packed-query-transport-owner.mjs';
 import type {AddressInfo} from 'node:net';
-import type {EmbeddedLocalOptions, NodeConnectionOptions, Client} from '@actql/node';
+import type {EmbeddedLocalOptions, NodeConnectionOptions} from '@actql/node';
 import type {PublicQuerySuccess, FixtureRefusal} from './public-query-input.mjs';
 import type {DuckDBInstance as NeoInstance} from '../../adapters/connectors/duckdb/node/neo-session-api.d.mts';
 import type {LocalRetainedStore} from '../../adapters/store-local/files.mjs';
@@ -260,7 +259,6 @@ type RetainedCohort = {mode: Mode; profileName: string; directory: string; sourc
     submissionRef: QueryCaseResult['submissionRef']}[];
   retainedRelationOutput?: boolean; expectedSampleNames?: (string | undefined)[]; authorization?: Authorization};
 type SourceRead = {session?: number; sql?: string; columns: string[]};
-type FixtureCheckReport = Extract<Awaited<ReturnType<Client['check']>>, {outcome: 'completed'}>;
 type DuckPrepared = {stream(...args: unknown[]): unknown; columnCount: number; columnName(index: number): string};
 type DuckExtracted = {prepare(index: number): Promise<DuckPrepared>};
 type DuckConnection = {extractStatements(sql: string): Promise<DuckExtracted>;
@@ -1086,6 +1084,19 @@ if (prepareNativeGraph) {
   console.log('Prepared original standard DuckDB fixture for Native Graph');
   return;
 }
+const checkModes: Mode[] = transport === 'tail' ? [] : transport === undefined ? ['local', 'remote'] : [transport];
+const checkAdoption = {database, capacity: hostCapacityPolicy, checkedEnvironment: environment};
+const checkAql = profileName === 'standard' && cohorts.some(cohort =>
+  cohort.successes.some(item => item.name === 'aql-parameter'));
+for (const mode of checkModes) {
+  worker?.check();
+  await exercisePackedPublicChecks(mode, resolve(`query-check-${mode}${suffix}-state`), checkAdoption, journal, checkAql);
+  if (graphArgumentChecksSelected && profileName === 'standard') {
+    assert.equal(graphArgumentCheckModes.has(mode), false, 'one Graph CHECK matrix per transport');
+    graphArgumentCheckModes.add(mode);
+    await exercisePackedGraphArgumentChecks(mode, checkAdoption, journal, () => worker?.check());
+  }
+}
 // Observe actual native execution, never a diagnostic notification.
 let sourceIo = 0, sourceReads = 0, sourceReadSessions = 0;
 const sourceReadCommands: SourceRead[] = [];
@@ -1126,62 +1137,6 @@ DuckDBPreparedStatement.prototype.stream = function(...args: unknown[]) {
 };
 const observe = (directory: string) => () => ({sourceIo, sourceReads, sourceReadSessions,
   sourceReadCommands, acceptedRuns: journal.counts(directory).runs});
-// Current Graph acceptance runs in the driver's shared public Host regression:
-// constructor/MATCH/TRAIL, physical snapshot roundtrip and inventory-derived
-// pre-admission refusals. Retired SGA fixtures are not execution coverage.
-// Public check must also work from installed tarballs, without repository imports.
-async function exercisePublicCheck(options: Extract<NodeConnectionOptions, {mode: Mode}>, directory: string) {
-  const client = await connect(options);
-  try {
-  const first = await client.check('SELECT 1 AS n', {kind: 'text', scope: 'bound_input', format: 'sql'});
-  assert.equal((first as FixtureCheckReport).report.verdict, 'verified');
-  assert.deepEqual(await client.check('SELECT 1 AS n', {kind: 'text', scope: 'bound_input', format: 'sql'}), first);
-  const invalid = await client.check('SELECT missing AS n', {kind: 'text', scope: 'bound_input', format: 'sql'});
-  assert.equal((invalid as FixtureCheckReport).report.verdict, 'invalid');
-  assert.notEqual((invalid as FixtureCheckReport).report.context_ref, (first as FixtureCheckReport).report.context_ref);
-  if (profileName === 'standard' && cohorts.some(cohort =>
-    cohort.successes.some(item => item.name === 'aql-parameter'))) {
-    const beforeAqlChecks = observe(directory)();
-    await exercisePublicAqlFormatCheck(client, publicCheckSdk);
-    assert.deepEqual(observe(directory)(), beforeAqlChecks,
-      'AQL Check does not admit a Run or acquire a Source');
-  }
-  const beforeColumnChecks = observe(directory)();
-  await exerciseUnaliasedColumnOrigins(client, publicCheckSdk);
-  assert.deepEqual(observe(directory)(), beforeColumnChecks,
-    'column diagnostics must not admit a Run or perform provider I/O');
-  for (const pair of [['e\u0301', 'é'], ['\r', '\n']]) {
-    const refs = [];
-    for (const x of pair) {
-      const result = await client.check('SELECT @x AS n', {kind: 'text', scope: 'bound_input', format: 'sql',
-        parameterDeclarations: {x: {type: 'string'}}, parameters: {x}});
-      assert.equal((result as FixtureCheckReport).report.verdict, 'verified');
-      refs.push((result as FixtureCheckReport).report.context_ref);
-    }
-    assert.notEqual(refs[0], refs[1]);
-  }
-  const budget = await client.check('SELECT id FROM never_configured', {kind: 'text', scope: 'bound_input',
-    format: 'sql', parameterDeclarations: {x: {type: 'array', items: {type: 'number'}}},
-    parameters: {x: Array(9000).fill(1)}});
-  assert.equal((budget as FixtureCheckReport).report.verdict, 'undetermined');
-  assert.deepEqual((budget as FixtureCheckReport).report.reasons, []);
-  assert.deepEqual((budget as FixtureCheckReport).report.coverage, {
-    limits: [{code: 'analysis_budget_exhausted'}],
-    unresolved: [{boundary: 'source_resolution', reason: 'unresolved_protected'}]});
-  if (graphArgumentChecksSelected && profileName === 'standard') {
-    assert.equal(graphArgumentCheckModes.has(options.mode), false, 'one Graph CHECK matrix per transport');
-    graphArgumentCheckModes.add(options.mode);
-    await exercisePackedGraphArgumentChecks(options.mode, {database, capacity: hostCapacityPolicy,
-      checkedEnvironment: environment}, journal, () => worker?.check());
-  }
-  console.log(`packed public check ${options.mode} passed`);
-  } finally { await client.close(); }
-}
-if (transport === undefined || transport === 'local') {
-  adoptLocalQueryDirectory(localDirectory);
-  await exercisePublicCheck({mode: 'local', owner: 'local', durability: 'durable',
-    installation: {directory: localDirectory, sourceProfilePath, hostCapacityPolicy}}, localDirectory);
-}
 // Extend the same public harness; no second lifecycle/fault matrix. Each
 // physical spelling has independently authored rows and its own explicit Host.
 async function exerciseExactPhysicalTargets() {
@@ -1418,7 +1373,6 @@ try {
       const options: NodeConnectionOptions = {mode: 'remote',
         endpoint: `https://127.0.0.1:${(server.address() as AddressInfo).port}/`,
         token: 'fixture-token', durability: 'durable'};
-      if (index === 0) await exercisePublicCheck(options, directory);
       await exercisePublicQueryInput(connect, options,
         {requestPrefix: 'packed-http', observe: observe(directory), prepareCase,
           completedCase: recordCohort('remote', directory, cohort, authorization ?? httpAuthorization), ...cohort});

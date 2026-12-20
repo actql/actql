@@ -60,37 +60,49 @@ async function fixtureSyntax(path: string) {
   return {source, nodes};
 }
 
-test('partitioned public check observes the same original directory as its HTTP Host', async () => {
-  const {nodes} = await fixtureSyntax('./fixtures/packed-public-query.mjs');
-  const checks = nodes.filter(node => node.type === 'FunctionDeclaration' &&
-    node.id.name === 'exercisePublicCheck');
-  assert.equal(checks.length, 1);
-  assert.deepEqual(checks[0].params.map(node => node.name), ['options', 'directory']);
-  const observations = nodes.filter(node => node.start > checks[0].start && node.end < checks[0].end &&
-    node.type === 'CallExpression' && node.callee.name === 'observe');
-  assert.equal(observations.length, 4, 'AQL and column checks each observe the same Journal before and after');
-  assert(observations.every(node => node.arguments[0].name === 'directory'));
-  const calls = nodes.filter(node => node.type === 'CallExpression' &&
-    node.callee.name === 'exercisePublicCheck');
-  assert.equal(calls.length, 2, 'both original public check entrances remain selected');
-  const remote = calls.find(node => node.arguments[0].name === 'options');
-  assert.equal(remote!.arguments[1]?.name, 'directory');
-  const local = calls.find(node => node !== remote);
-  assert.equal(local!.arguments[1]?.name, 'localDirectory');
-  const loop = nodes.filter(node => node.type === 'ForOfStatement' &&
-    node.start < remote!.start && node.end > remote!.end)
-    .sort((a, b) => (a.end - a.start) - (b.end - b.start))[0];
-  const directory = loop.body.body.flatMap(node => node.declarations ?? [])
-    .find(node => node.id.name === 'directory');
-  assert.equal(directory!.init.callee.name, 'cohortDirectory');
-  assert.equal(directory!.init.arguments[0].name, 'remoteDirectory');
-  assert.equal(directory!.init.arguments[1].object.name, 'cohortIndexes');
-  assert.equal(directory!.init.arguments[1].property.name, 'index');
-  const hosts = nodes.filter(node => node.start > loop.start && node.end < loop.end &&
-    node.type === 'CallExpression' && node.callee.name === 'openInstalledRemoteHttpHost');
-  assert.equal(hosts.length, 1);
-  assert.equal((hosts[0].arguments[0].properties.find(node => node.key.name === 'directory')!
-    .value as SyntaxNode).name, 'directory', 'check observation cannot select an unopened base-root Journal');
+test('partitioned CHECK observes the same adopted Journal through Local and HTTPS', async () => {
+  const {nodes: driver} = await fixtureSyntax('./fixtures/packed-public-query.mjs');
+  const calls = driver.filter(node => node.type === 'CallExpression' &&
+    node.callee.name === 'exercisePackedPublicChecks');
+  assert.equal(calls.length, 1);
+  const call = calls[0];
+  assert.equal(call.arguments[0].name, 'mode');
+  assert.equal(call.arguments[1].callee.name, 'resolve');
+  assert.equal(call.arguments[3].name, 'journal');
+  const loop = driver.find(node => node.type === 'ForOfStatement' &&
+    node.start < call.start && node.end > call.end && node.right?.name === 'checkModes');
+  assert(loop, 'the adopted check uses each selected transport');
+
+  const {nodes} = await fixtureSyntax('./fixtures/packed-public-check.mjs');
+  const check = nodes.find(node => node.type === 'FunctionDeclaration' && node.id.name === 'exercisePackedPublicChecks');
+  assert(check);
+  const body = nodes.filter(node => node.start > check.start && node.end < check.end &&
+    node.type === 'CallExpression');
+  const open = body.find(node => node.callee.name === 'openPackedCheckClient');
+  assert(open);
+  assert.equal(open.arguments[0].name, 'mode');
+  const adoptedDirectory = open.arguments[1].properties.find(node => node.key?.name === 'directory')?.value as SyntaxNode;
+  assert.equal(adoptedDirectory.name, 'directory');
+  const registered = body.find(node => node.callee.property?.name === 'opened');
+  assert(registered);
+  assert(open.end < registered.start);
+  assert.equal(registered.arguments[0].name, 'directory');
+  assert.equal(body.filter(node => node.callee.object?.name === 'observer' &&
+    node.callee.property?.name === 'counts').length, 5,
+  'AQL and column checks observe before and after, and the full check verifies zero execution');
+
+  const host = nodes.find(node => node.type === 'CallExpression' &&
+    node.callee.name === 'openInstalledRemoteHttpHost');
+  assert(host);
+  const hostDirectory = host.arguments[0].properties.find(node => node.key?.name === 'directory')?.value as SyntaxNode;
+  assert.equal(hostDirectory.name, 'directory');
+  const connections = nodes.filter(node => node.type === 'CallExpression' && node.callee.name === 'connect');
+  assert.equal(connections.length, 2);
+  const local = connections.find(node => node.arguments[0].properties.some(property => property.key?.name === 'installation'));
+  assert(local);
+  const installation = local.arguments[0].properties.find(node => node.key?.name === 'installation')?.value as SyntaxNode;
+  const localDirectory = installation.properties.find(node => node.key?.name === 'directory')?.value as SyntaxNode;
+  assert.equal(localDirectory.name, 'directory');
 });
 
 for (const [name, expression] of Object.entries({
