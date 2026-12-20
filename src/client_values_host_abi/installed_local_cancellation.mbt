@@ -54,6 +54,7 @@ fn installed_retained_cancellation_issue(
   match issue {
     Journal(ChangedIntent | CancellationOperation(ChangedIntent)) =>
       "ClientCancellationIntentConflict"
+    Journal(ForeignRun) => "ClientConnectionDenied"
     _ => installed_local_submission_lookup_issue(issue)
   }
 }

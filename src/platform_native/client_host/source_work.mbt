@@ -43,6 +43,7 @@ pub(all) enum NativeClientSourceWorkIssue {
   CaptureIdentity(@execution_query.CapturedSourceIssue)
   AuthorizationDenied
   Normalization(@host.ClientLocalNormalizationIssue)
+  CancelledBeforeStart
   NeedsOriginalReconciliation
   OriginalRunNotCurrent
   Journal(NativeClientRunJournalIssue)
@@ -207,10 +208,10 @@ fn claim_native_client_retained_work_first_start_with_operations(
   if !current_authorization() {
     return Err(AuthorizationDenied)
   }
-  match
-    journal.claim_physical_start_with_operations(request, true, operations~) {
-    Ok(true) => ()
-    Ok(false) => return Err(NeedsOriginalReconciliation)
+  match journal.claim_physical_start_action(request, true, operations~) {
+    Ok(PhysicalStartClaimed) => ()
+    Ok(PhysicalStartCancelled) => return Err(CancelledBeforeStart)
+    Ok(PhysicalStartUnavailable) => return Err(NeedsOriginalReconciliation)
     Err(issue) => return Err(Journal(issue))
   }
   if !current_authorization() {

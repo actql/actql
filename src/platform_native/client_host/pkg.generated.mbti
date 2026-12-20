@@ -1404,6 +1404,7 @@ pub(all) enum NativeClientSourceWorkIssue {
   CaptureIdentity(@execution_query.CapturedSourceIssue)
   AuthorizationDenied
   Normalization(@run_publication_host.ClientLocalNormalizationIssue)
+  CancelledBeforeStart
   NeedsOriginalReconciliation
   OriginalRunNotCurrent
   Journal(NativeClientRunJournalIssue)

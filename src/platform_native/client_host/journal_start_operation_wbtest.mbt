@@ -85,6 +85,62 @@ test "Work original routing retains first-start order and does not replace the p
 }
 
 ///|
+test "First start reads an independent cancellation committed after dispatch reservation" {
+  let name = "cancel-after-dispatch-reservation"
+  let (database, journal, request) = journal_start_operation_fixture(name)
+  defer database.close_checked().unwrap()
+  let cancelling_database = epoch_test_database(name)
+  defer cancelling_database.close_checked().unwrap()
+  let cancelling = open_native_client_run_journal(cancelling_database, 8).unwrap()
+  let calls : Array[String] = []
+  let operations = journal_test_operation_access(database, calls)
+  let rechecks = Ref(0)
+  journal.operation_active = true
+  let first = claim_native_client_retained_work_first_start_with_operations(
+    journal,
+    request,
+    () => {
+      rechecks.val += 1
+      if rechecks.val == 2 {
+        guard cancelling.lookup(request, true) is Ok(Retained(original)) else {
+          abort("missing reserved Run")
+        }
+        guard original.dispatch_reserved && !original.physical_start_claimed else {
+          abort("the producer must only have reserved dispatch")
+        }
+        let outcome = cancelling
+          .cancellation_test_operation(
+            request,
+            "local-test",
+            "cancel-before-compute",
+            original.revision.to_int(),
+            () => true,
+            () => false,
+          )
+          .unwrap()
+        guard outcome.action is @host.AcceptCancellation else {
+          abort("the independent cancellation was not accepted")
+        }
+      }
+      true
+    },
+    operations~,
+  )
+  assert_true(first is Err(CancelledBeforeStart))
+  guard cancelling.lookup(request, true) is Ok(Retained(original)) else {
+    fail("missing cancelled Run")
+  }
+  assert_true(original.cancellation_requested())
+  assert_false(original.physical_start_claimed)
+  let key = @host.client_request_scope_cid(request)
+  assert_eq(
+    calls.filter(call => call == "compare_exchange:client_runs:" + key).length(),
+    1,
+  )
+  journal.operation_active = false
+}
+
+///|
 test "Work original routing rolls back an observed start CAS when its original operation refuses" {
   let (database, journal, request) = journal_start_operation_fixture(
     "work-original-rollback",

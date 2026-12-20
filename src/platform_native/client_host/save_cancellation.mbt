@@ -430,7 +430,8 @@ fn NativeClientSubmittedIntentRecord::cancelled_save_definition(
   self : Self,
   run : NativeClientRunRecord,
 ) -> @publication.PublicationContract? {
-  if !run.cancellation_requested() ||
+  if !run.physical_start_claimed ||
+    !run.cancellation_requested() ||
     run.checkpoint is Some(_) ||
     run.effect_material_originals is Some(_) ||
     (

@@ -36,6 +36,17 @@ pub(all) enum NativeLocalValuesExecutionPublicationIssue {
 }
 
 ///|
+priv enum NativeLocalValuesSave {
+  ReadyValuesSave(
+    @native_publication.NativePreparedCapturedRunPublication,
+    NativeAtomicValuesTerminal,
+    Int32,
+  )
+  CancelledBeforeValuesStart
+  CancelledValuesSave
+}
+
+///|
 /// Compute, prepare and finish the ordinary Values publication under the
 /// original Store, Work and Journal. The callers retain those same handles
 /// for cleanup and project the single saved terminal into their public shapes.
@@ -85,14 +96,7 @@ async fn[E] NativeLocalJournalCapture::publish_original_local_values(
   }
   let stopped : Ref[(NativeClientWorkFirstStart, String?)?] = Ref(None)
   let pending_carrier : Ref[NativeClientValuesWorkFailure?] = Ref(None)
-  async fn prepare_save() -> Result[
-    (
-      @native_publication.NativePreparedCapturedRunPublication,
-      NativeAtomicValuesTerminal,
-      Int32,
-    )?,
-    E,
-  ] noraise {
+  async fn prepare_save() -> Result[NativeLocalValuesSave, E] noraise {
     let managed = match (input.borrow_managed)() {
       Ok(value) => value
       Err(issue) => return Err(issue)
@@ -123,6 +127,9 @@ async fn[E] NativeLocalJournalCapture::publish_original_local_values(
       Ok(value) => {
         (input.retain_work)(opened)
         value
+      }
+      Err(issue) if issue.issue is Start(CancelledBeforeStart) && issue.close() => {
+        return Ok(CancelledBeforeValuesStart)
       }
       Err(issue) => {
         let first = match issue.failed_start {
@@ -159,9 +166,9 @@ async fn[E] NativeLocalJournalCapture::publish_original_local_values(
       ) {
       Ok((pending, terminal, evidence_entries)) => {
         retain(PreparedSave(pending))
-        Ok(Some((pending, terminal, evidence_entries)))
+        Ok(ReadyValuesSave(pending, terminal, evidence_entries))
       }
-      Err(issue) if issue.save_was_cancelled() => Ok(None)
+      Err(issue) if issue.save_was_cancelled() => Ok(CancelledValuesSave)
       Err(issue) => Err(refuse(Preparation(issue)))
     }
   }
@@ -201,7 +208,7 @@ async fn[E] NativeLocalJournalCapture::publish_original_local_values(
     return Ok((confirmed, Some(work_issue)))
   }
   match saved.bind(value => returned.map(_ => value)) {
-    Ok(Some((pending, terminal, evidence_entries))) =>
+    Ok(ReadyValuesSave(pending, terminal, evidence_entries)) =>
       self
       .finish_original_local_publication(
         publisher,
@@ -214,7 +221,41 @@ async fn[E] NativeLocalJournalCapture::publish_original_local_values(
       )
       .map(value => (value, None))
       .map_err(refuse)
-    Ok(None) =>
+    Ok(CancelledBeforeValuesStart) => {
+      let (principal, connection) = policy.subjects()
+      let authority = self
+        .admit_run_read_in_original_read(principal, connection)
+        .map_err(issue => {
+          refuse(
+            match issue {
+              RunReadUnavailable => CancelUnconfirmed
+              RunReadDenied => CancelledTerminal(Journal(AuthorizationDenied))
+              RunReadScope(issue) => CancelledTerminal(issue)
+            },
+          )
+        })
+      authority.bind(read => {
+        let original : NativeClientOriginalRunSelection = {
+          reference,
+          request,
+          definition,
+          scope: publisher.authority.scope,
+        }
+        match
+          self.restore_status_original_in_original_read(
+            read,
+            original,
+            @env.now().to_double(),
+          ) {
+          Ok(Ok(state)) => Ok((state, None))
+          Ok(Err(Journal(issue))) =>
+            Err(refuse(CancelledTerminal(Journal(issue))))
+          Ok(Err(_)) => Err(refuse(CancelUnconfirmed))
+          Err(issue) => Err(refuse(CancelledTerminal(issue)))
+        }
+      })
+    }
+    Ok(CancelledValuesSave) =>
       self
       .finish_original_pure_cancelled(publisher, reference, compiled)
       .map(value => (value, None))

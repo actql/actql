@@ -1662,13 +1662,36 @@ fn NativeClientRunJournal::claim_physical_start_with_operations(
   current_authorization : Bool,
   operations~ : NativeClientJournalOperationAccess,
 ) -> Result[Bool, NativeClientRunJournalIssue] {
+  self
+  .claim_physical_start_action(request, current_authorization, operations~)
+  .map(action => action is PhysicalStartClaimed)
+}
+
+///|
+priv enum NativeClientPhysicalStartAction {
+  PhysicalStartClaimed
+  PhysicalStartCancelled
+  PhysicalStartUnavailable
+}
+
+///|
+fn NativeClientRunJournal::claim_physical_start_action(
+  self : NativeClientRunJournal,
+  request : @host.ClientRequestIdentity,
+  current_authorization : Bool,
+  operations~ : NativeClientJournalOperationAccess,
+) -> Result[NativeClientPhysicalStartAction, NativeClientRunJournalIssue] {
   let reads = Some(operations.reads)
   if !current_authorization {
     return Err(AuthorizationDenied)
   }
   self.transaction_with_reads(
     () => {
-      let record = match self.retained(request, reads~) {
+      // A separate owner can commit cancellation after dispatch reservation.
+      // Read the Run in this Write before evaluating or changing its claim.
+      self.invalidate_cached_run_relationship()
+      let record = match
+        self.retained(request, reads~, observe_fresh_run=true) {
         Ok(Some(record)) => record
         Ok(None) => return Err(CustodyLost)
         Err(issue) => return Err(issue)
@@ -1687,22 +1710,23 @@ fn NativeClientRunJournal::claim_physical_start_with_operations(
         Ok(value) => value
         Err(issue) => return Err(Start(issue))
       }
-      if eligible {
-        // A waiting/resuming continuation is owned by its original Checkpoint;
-        // the initial physical-start seam cannot dispatch it again.
-        if record.checkpoint is Some(_) {
-          return Err(Checkpoint(NeedsOriginalContinuation))
+      if !eligible {
+        if record.cancellation_requested() && !record.physical_start_claimed {
+          return Ok(PhysicalStartCancelled)
         }
-        match
-          self.save_with_operations(
-            { ..record, physical_start_claimed: true, },
-            operations~,
-          ) {
-          Ok(_) => ()
-          Err(issue) => return Err(issue)
-        }
+        return Ok(PhysicalStartUnavailable)
       }
-      Ok(eligible)
+      // A waiting/resuming continuation is owned by its original Checkpoint;
+      // the initial physical-start seam cannot dispatch it again.
+      if record.checkpoint is Some(_) {
+        return Err(Checkpoint(NeedsOriginalContinuation))
+      }
+      self
+      .save_with_operations(
+        { ..record, physical_start_claimed: true, },
+        operations~,
+      )
+      .map(_ => PhysicalStartClaimed)
     },
     reads~,
   )
