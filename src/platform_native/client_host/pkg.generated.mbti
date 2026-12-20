@@ -90,13 +90,7 @@ pub fn admit_native_local_source_installation(String, String, operator_configura
 
 pub fn admit_native_local_source_original(String, Bytes, operator_configuration? : Bool, funding? : (Int64, Int64) -> Bool) -> NativeLocalSourceInstallation raise NativeLocalOperatorSettingsIssue
 
-pub fn[I] admit_original_local_capture_request(@client_local_host.ClientRequestPreparation[I], @run_publication_host.ClientRequestIdentity, NativeClientSubmittedRequestBody?, () -> Unit) -> Result[@client_local_host.ClientInstalledManagedRun, NativeLocalCaptureAdmissionIssue]
-
 pub fn[Input, Providers] admit_original_recovered_model_work(@client_local_host.ClientRequestPreparation[Input], Input, @run_publication_host.ClientRequestIdentity, @actql/actql/run_publication.PublicationContract, NativeSavedModelWorkPreparation[Providers], @client_local_host.ClientInstalledSequenceContracts, (Int32, @execution_relation.GeneratedSequence, @execution_relation.GeneratedSequence?) -> @local.ManagedProvider, (NativeLocalModelReadOwnership) -> Unit) -> Result[(@client_local_host.ClientInstalledManagedRun, @client_local_host.ClientLocalRequirements), NativeRecoveredModelAdmissionIssue]
-
-pub fn[I] adopt_original_local_values_request(@client_local_host.ClientRequestPreparation[I], I, @client_local_host.ClientInstalledSequenceContracts, @run_publication_host.ClientRequestIdentity) -> Result[@client_local_host.ClientInstalledManagedRun, NativeLocalValuesRequestIssue]
-
-pub fn[I] adopt_original_terminal_content_request(@client_local_host.ClientRequestPreparation[I], I, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientCompiledRun, @actql/actql/run_publication.PublicationContract, NativeClientSubmittedRequestBody?, () -> Unit) -> Result[@client_local_host.ClientInstalledManagedRun, NativeLocalTerminalRequestIssue]
 
 pub fn advance_original_managed_model((Int32) -> Result[@driver.LocalManagedAdvance, @driver.LocalDispatchIssue], Int32, () -> Unit) -> Result[NativeOriginalModelProgress, @client_local_host.LocalValuesExecutionIssue]
 
@@ -1762,6 +1756,12 @@ pub(all) enum NativeLocalCompiledRunPreparation {
   ObserveAcceptedRun
   RetentionUnavailable
   PrepareCompiledRun(@actql/actql/run_publication.PublicationContract, String, String)
+}
+
+pub(all) enum NativeLocalComputationRequestIssue {
+  ComputationValuesRequest(NativeLocalValuesRequestIssue)
+  ComputationCaptureRequest(NativeLocalCaptureAdmissionIssue)
+  ComputationTerminalRequest(NativeLocalTerminalRequestIssue)
 }
 
 pub(all) struct NativeLocalConfiguredHttpsJournalSelection {
@@ -3932,6 +3932,7 @@ pub(all) struct NativeLocalValuesRunDefinition {
   definition : @actql/actql/run_publication.PublicationContract
   retention : @actql/actql/run_publication.PublicationContract
 }
+pub fn[I] NativeLocalValuesRunDefinition::adopt_computation_request(Self, @client_local_host.ClientRequestPreparation[I], I, @client_local_host.ClientInstalledSequenceContracts, @run_publication_host.ClientRequestIdentity, Bool, NativeClientSubmittedRequestBody?, () -> Unit) -> Result[@client_local_host.ClientInstalledManagedRun, NativeLocalComputationRequestIssue]
 
 pub(all) enum NativeLocalValuesRunIssue {
   CompiledRun(NativeLocalCompiledRunIssue)

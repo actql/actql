@@ -84,7 +84,7 @@ pub fn[I] compile_original_local_values_request(
 ///|
 /// Keep module construction and transfer to the original admitted Run in
 /// their existing order for both Local entry points.
-pub fn[I] adopt_original_local_values_request(
+fn[I] adopt_original_local_values_request(
   owner : @local.ClientRequestPreparation[I],
   input : I,
   contracts : @local.ClientInstalledSequenceContracts,
@@ -119,7 +119,7 @@ pub enum NativeLocalCaptureAdmissionIssue {
 ///|
 /// Return the original capture Plan's body before transferring its Request.
 /// The owner can clear that borrow as soon as the return is confirmed.
-pub fn[I] admit_original_local_capture_request(
+fn[I] admit_original_local_capture_request(
   owner : @local.ClientRequestPreparation[I],
   request : @host.ClientRequestIdentity,
   body : NativeClientSubmittedRequestBody?,
@@ -148,6 +148,53 @@ pub(all) enum NativeLocalTerminalRequestIssue {
   TerminalRequestPlan
   TerminalRequestComplete(@local.ClientRequestPreparationIssue)
   TerminalRequestRun(@local.ClientInstalledManagedRunIssue)
+}
+
+///|
+pub(all) enum NativeLocalComputationRequestIssue {
+  ComputationValuesRequest(NativeLocalValuesRequestIssue)
+  ComputationCaptureRequest(NativeLocalCaptureAdmissionIssue)
+  ComputationTerminalRequest(NativeLocalTerminalRequestIssue)
+}
+
+///|
+/// Transfer the checked computation's Request after its physical Source Plan
+/// is ready. Terminal serialization and ordinary Values use the same compiled
+/// Run selected by the common acceptance.
+pub fn[I] NativeLocalValuesRunDefinition::adopt_computation_request(
+  self : Self,
+  owner : @local.ClientRequestPreparation[I],
+  input : I,
+  contracts : @local.ClientInstalledSequenceContracts,
+  request : @host.ClientRequestIdentity,
+  captured : Bool,
+  body : NativeClientSubmittedRequestBody?,
+  returned : () -> Unit,
+) -> Result[
+  @local.ClientInstalledManagedRun,
+  NativeLocalComputationRequestIssue,
+] {
+  if captured {
+    return admit_original_local_capture_request(owner, request, body, returned).map_err(issue => {
+        ComputationCaptureRequest(issue)
+      },
+    )
+  }
+  if @host.client_compiled_run_serialization(self.compiled) is Some(_) {
+    return adopt_original_terminal_content_request(
+      owner,
+      input,
+      request,
+      self.compiled,
+      self.definition,
+      body,
+      returned,
+    ).map_err(issue => ComputationTerminalRequest(issue))
+  }
+  adopt_original_local_values_request(owner, input, contracts, request).map_err(issue => {
+      ComputationValuesRequest(issue)
+    },
+  )
 }
 
 ///|
@@ -247,7 +294,7 @@ pub fn[I] compile_original_terminal_content_request(
 ///|
 /// Adopt the terminal plan and return its original borrowed body before
 /// transferring the Request to the existing Content execution.
-pub fn[I] adopt_original_terminal_content_request(
+fn[I] adopt_original_terminal_content_request(
   owner : @local.ClientRequestPreparation[I],
   input : I,
   request : @host.ClientRequestIdentity,

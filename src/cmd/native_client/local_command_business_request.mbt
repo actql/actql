@@ -301,30 +301,10 @@ fn[T] local_terminal_request_issue(
 }
 
 ///|
-fn LocalCommandBusinessOriginal::admit_capture_request(
-  self : Self,
-  parent : @local_values.ClientRequestPreparation[LocalCommandBusinessInput],
-  request : @run_host.ClientRequestIdentity,
-) -> @local_values.ClientInstalledManagedRun raise ClientStop {
-  match
-    @local_host.admit_original_local_capture_request(
-      parent,
-      request,
-      self.request_body,
-      () => self.request_body = None,
-    ) {
-    Ok(run) => run
-    Err(BodyReturn(_)) => stop("LocalRequestBodyReturnPending")
-    Err(Run(_)) => stop("LocalRequestRunUnavailable")
-  }
-}
-
-///|
 fn LocalCommandBusinessPreparation::adopt_request_run(
   self : LocalCommandBusinessPreparation,
   request : @run_host.ClientRequestIdentity,
-  compiled : @run_host.ClientCompiledRun,
-  definition : @publication.PublicationContract,
+  selected : @local_host.NativeLocalValuesRunDefinition,
 ) -> Result[Unit, @initial_resources.LedgerIssue] raise ClientStop {
   guard self.original.business is Some(business) &&
     business.request_parent is Some(parent) &&
@@ -348,7 +328,7 @@ fn LocalCommandBusinessPreparation::adopt_request_run(
     None
   }
   self.original.with_business_request(self.capture, () => {
-    let run = match self.file_source {
+    let captured = match self.file_source {
       Some(sources) => {
         guard @local_host.native_client_submitted_preparation(self.preparation)
           is Computation(prepared) else {
@@ -369,44 +349,41 @@ fn LocalCommandBusinessPreparation::adopt_request_run(
           Err(issue) =>
             local_command_file_preparation_failure(self.original, issue)
         }
-        business.admit_capture_request(parent, request)
+        true
       }
       None if self.resident_source is Some(_) => {
         guard resident_root is Some(root) else {
           stop("LocalBusinessOriginalUnavailable")
         }
-        match self.adopt_resident_request_run(parent, input, request, root) {
-          Ok(value) => value
+        match
+          self.prepare_resident_request_capture(parent, input, request, root) {
+          Ok(_) => true
           Err(issue) => return Err(issue)
         }
       }
-      None if @run_host.client_compiled_run_serialization(compiled) is Some(_) =>
-        match
-          @local_host.adopt_original_terminal_content_request(
-            parent,
-            input,
-            request,
-            compiled,
-            definition,
-            business.request_body,
-            () => business.request_body = None,
-          ) {
-          Ok(run) => run
-          Err(issue) => local_terminal_request_issue(issue)
-        }
-      None =>
-        match
-          @local_host.adopt_original_local_values_request(
-            parent,
-            input,
-            self.installed_contracts,
-            request,
-          ) {
-          Ok(run) => run
-          Err(Limits(_)) => stop("LocalCompilerLimitsUnavailable")
-          Err(Plan(_)) => stop("LocalModulePreparationUnavailable")
-          Err(Run(_)) => stop("LocalRequestRunUnavailable")
-        }
+      None => false
+    }
+    let run = match
+      selected.adopt_computation_request(
+        parent,
+        input,
+        self.installed_contracts,
+        request,
+        captured,
+        business.request_body,
+        () => business.request_body = None,
+      ) {
+      Ok(run) => run
+      Err(ComputationCaptureRequest(BodyReturn(_))) =>
+        stop("LocalRequestBodyReturnPending")
+      Err(ComputationTerminalRequest(issue)) =>
+        local_terminal_request_issue(issue)
+      Err(ComputationValuesRequest(Limits(_))) =>
+        stop("LocalCompilerLimitsUnavailable")
+      Err(ComputationValuesRequest(Plan(_))) =>
+        stop("LocalModulePreparationUnavailable")
+      Err(ComputationValuesRequest(Run(_)) | ComputationCaptureRequest(Run(_))) =>
+        stop("LocalRequestRunUnavailable")
     }
     // Retain the original Run before any scope/current return can fail.
     business.request_run = Some(run)

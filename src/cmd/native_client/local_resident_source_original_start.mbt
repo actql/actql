@@ -1,14 +1,11 @@
 ///|
-fn LocalCommandBusinessPreparation::adopt_resident_request_run(
+fn LocalCommandBusinessPreparation::prepare_resident_request_capture(
   self : Self,
   parent : @local_values.ClientRequestPreparation[LocalCommandBusinessInput],
   input : LocalCommandBusinessInput,
   request : @run_host.ClientRequestIdentity,
   root : String,
-) -> Result[
-  @local_values.ClientInstalledManagedRun,
-  @initial_resources.LedgerIssue,
-] raise ClientStop {
+) -> Result[Unit, @initial_resources.LedgerIssue] raise ClientStop {
   guard self.resident_source is Some(original) &&
     self.original.business is Some(business) &&
     business.request_body is Some(_) &&
@@ -52,7 +49,7 @@ fn LocalCommandBusinessPreparation::adopt_resident_request_run(
     Err(WholePlan(issue)) =>
       local_command_file_preparation_failure(self.original, issue)
   }
-  Ok(business.admit_capture_request(parent, request))
+  Ok(())
 }
 
 ///|

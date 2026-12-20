@@ -742,58 +742,36 @@ fn InstalledLocalSubmission::adopt_run(
   journal : @installed_host.NativeLocalJournalCapture,
   contracts : @client.ClientInstalledSequenceContracts,
   request : @host.ClientRequestIdentity,
+  selected : @installed_host.NativeLocalValuesRunDefinition,
   prepare_capture : ((
     @client.ClientRequestPreparation[InstalledLocalSubmissionInput],
   ) -> Result[Unit, InstalledLocalSubmissionIssue])?,
-  terminal~ : @installed_host.NativeLocalValuesRunDefinition? = None,
 ) -> Result[@client.ClientInstalledManagedRun, InstalledLocalSubmissionIssue] {
   guard self.parent is Some(parent) else { return Err(Configuration) }
   self.with_request_preparation(journal, () => {
     try {
-      let original = if terminal is Some(definition) {
-        require_installed_local_submission(
-          @installed_host.adopt_original_terminal_content_request(
-            parent,
-            input,
-            request,
-            definition.compiled,
-            definition.definition,
-            self.body,
-            () => self.body = None,
-          ).map_err(installed_local_terminal_request_issue),
-        )
-      } else if prepare_capture is Some(prepare) {
+      let captured = if prepare_capture is Some(prepare) {
         require_installed_local_submission(prepare(parent))
         guard self.body is Some(_) else {
           raise InstalledLocalSubmissionStop(Configuration)
         }
-        require_installed_local_submission(
-          @installed_host.admit_original_local_capture_request(
-            parent,
-            request,
-            self.body,
-            () => self.body = None,
-          ).map_err(issue => {
-            match issue {
-              BodyReturn(original) => RequestBody(original)
-              Run(original) => Managed(original)
-            }
-          }),
-        )
+        true
       } else {
-        require_installed_local_submission(
-          @installed_host.adopt_original_local_values_request(
-            parent, input, contracts, request,
-          ).map_err(issue => {
-            match issue {
-              Limits(original) | Plan(@client.Preparation(_) as original) =>
-                InstalledLocalSubmissionIssue::Compilation(original)
-              Plan(_) => PublicationUnavailable
-              Run(original) => Managed(original)
-            }
-          }),
-        )
+        false
       }
+      let original = require_installed_local_submission(
+        selected
+        .adopt_computation_request(
+          parent,
+          input,
+          contracts,
+          request,
+          captured,
+          self.body,
+          () => self.body = None,
+        )
+        .map_err(installed_local_computation_request_issue),
+      )
       self.managed = Some(original)
       self.parent = None
       Ok(original)
@@ -801,6 +779,24 @@ fn InstalledLocalSubmission::adopt_run(
       InstalledLocalSubmissionStop(issue) => Err(issue)
     }
   })
+}
+
+///|
+fn installed_local_computation_request_issue(
+  issue : @installed_host.NativeLocalComputationRequestIssue,
+) -> InstalledLocalSubmissionIssue {
+  match issue {
+    ComputationTerminalRequest(cause) =>
+      installed_local_terminal_request_issue(cause)
+    ComputationCaptureRequest(BodyReturn(cause)) => RequestBody(cause)
+    ComputationCaptureRequest(Run(cause)) => Managed(cause)
+    ComputationValuesRequest(
+      Limits(cause)
+      | Plan(@client.Preparation(_) as cause),
+    ) => Compilation(cause)
+    ComputationValuesRequest(Plan(_)) => PublicationUnavailable
+    ComputationValuesRequest(Run(cause)) => Managed(cause)
+  }
 }
 
 ///|
@@ -1230,9 +1226,9 @@ async fn InstalledLocalSubmission::run_computation(
         }
       },
       compile: _ => self.compile(input, journal, contracts),
-      adopt: _ => {
+      adopt: run => {
         self
-        .adopt_run(input, journal, contracts, request, prepare_capture)
+        .adopt_run(input, journal, contracts, request, run, prepare_capture)
         .map(managed => Some(managed))
         .map_err(issue => {
           match issue {
@@ -2038,14 +2034,7 @@ fn InstalledLocalSubmission::original_terminal_content_execution(
     },
     adopt: run => {
       self
-      .adopt_run(
-        input,
-        journal,
-        contracts,
-        selection.request,
-        None,
-        terminal=Some(run),
-      )
+      .adopt_run(input, journal, contracts, selection.request, run, None)
       .map(managed => Some(managed))
       .map_err(issue => CallbackFailed(issue))
     },

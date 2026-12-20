@@ -190,12 +190,7 @@ async fn local_run_prepared_computation(
       },
       adopt: admitted => {
         try {
-          if selection.adopt_request_run(
-              request,
-              admitted.compiled,
-              admitted.definition,
-            )
-            is Err(issue) {
+          if selection.adopt_request_run(request, admitted) is Err(issue) {
             return Err(InstallationCapacity(issue))
           }
           Ok(business.request_run)
@@ -434,8 +429,7 @@ fn LocalCommandBusinessPreparation::special_run_execution(
           materials.val = Some(
             self.prepare_model_run(value, request, run.compiled, run.definition),
           )
-        } else if self.adopt_request_run(request, run.compiled, run.definition)
-          is Err(issue) {
+        } else if self.adopt_request_run(request, run) is Err(issue) {
           return Err(InstallationCapacity(issue))
         }
         Ok(owner.request_run)
