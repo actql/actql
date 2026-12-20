@@ -1117,10 +1117,12 @@ async function checkTerminalContent() {
 
 const directFileEffectOperation = `
 import assert from 'node:assert/strict';
-import {readFile, writeFile} from 'node:fs/promises';
+import {readFile, stat, writeFile} from 'node:fs/promises';
 import {createServer} from 'node:https';
+import {createHash, createPrivateKey, createPublicKey, sign} from 'node:crypto';
 import {join} from 'node:path';
 import {connect} from '@actql/node';
+import {signCheckpointAnswer} from '@actql/sdk';
 
 const [project, phase, handoff, fixture, mode] = process.argv.slice(1);
 const input = JSON.parse(fixture);
@@ -1129,7 +1131,7 @@ const authorization = {observe(name, detail) {
   if (name === 'physical_start_reserved') starts.push(detail.ref);
 }};
 const directory = join(project, '.actql');
-let host, server, client;
+let host, server, client, currentAccount, deniedAccount;
 try {
   if (mode === 'local') {
     client = await connect({mode, installation: {directory, authorization}});
@@ -1142,11 +1144,15 @@ try {
       principal: {any_of: ['local-cli']}, connection: {any_of: ['local']},
       resource: {any_of: [realization]}, operation: {any_of: ['write']}, exclusions: []});
     account.entries.sort((left, right) => left.entry_id.localeCompare(right.entry_id));
-    const current = Buffer.from(JSON.stringify(account));
+    currentAccount = Buffer.from(JSON.stringify(account));
+    const restricted = structuredClone(account);
+    const runGrant = restricted.entries.find(entry => entry.entry_id === 'local-run');
+    runGrant.operation.any_of = runGrant.operation.any_of.filter(operation => operation !== 'resolve');
+    deniedAccount = Buffer.from(JSON.stringify(restricted));
     host = await openInstalledRemoteHttpHost({directory,
       authenticate: header => header === 'Bearer file-effect-check' ? 'local-cli' : undefined,
       authorization: {...authorization, principal: 'local-cli', connection: 'local', realization,
-        currentAccount: principal => principal === 'local-cli' ? current : undefined}});
+        currentAccount: principal => principal === 'local-cli' ? currentAccount : undefined}});
     const [key, cert] = await Promise.all(['host.key', 'host.crt'].map(name => readFile(join(project, name))));
     server = createServer({key, cert}, host.handler);
     await new Promise((resolve, reject) => {server.once('error', reject); server.listen(0, '127.0.0.1', resolve);});
@@ -1173,9 +1179,39 @@ try {
     const run = await client.attach(ref);
     if (phase === 'approve') {
       assert.equal((await run.status()).status, 'waiting_checkpoint');
-      const answer = await client.approve(checkpoint);
-      assert.equal(answer.results[0].status, 'committed');
-      assert.equal(answer.results[0].decision, 'approved');
+      if (mode === 'remote') {
+        const {items: [summary]} = await client.checkpoints({checkpointId: checkpoint});
+        assert.equal(summary.checkpointId, checkpoint);
+        const key = createPrivateKey(await readFile(join(directory, 'state/local-signing-key.pem')));
+        const publicKey = createPublicKey(key).export({format: 'der', type: 'spki'}).subarray(-32);
+        const keyId = 'sha256:' + createHash('sha256').update(JSON.stringify({
+          algorithm: 'ed25519', public_key: publicKey.toString('base64'),
+          version: 'actql-local-signing-public-key/0.1',
+        })).digest('hex');
+        const signer = {keyId, reviewerId: 'local-cli', authorityScopeCid: ref.authorityScopeCid,
+          sign: bytes => sign(null, bytes, key)};
+        const approved = await signCheckpointAnswer(summary, 'approved', signer);
+        const rejected = await signCheckpointAnswer(summary, 'rejected', signer);
+        const target = join(project, 'mock/data.json');
+        const before = await readFile(target);
+        const authorized = currentAccount;
+        currentAccount = deniedAccount;
+        await assert.rejects(client.resolveCheckpoints([approved]), {code: 'CheckpointAnswerDenied', status: 403});
+        assert.equal((await run.status()).status, 'waiting_checkpoint');
+        assert.deepEqual(await readFile(target), before);
+        currentAccount = authorized;
+        const committed = await client.resolveCheckpoints([approved]);
+        assert.equal(committed.results[0].status, 'committed');
+        assert.equal(committed.results[0].decision, 'approved');
+        const replacement = await stat(target, {bigint: true});
+        assert.equal((await client.resolveCheckpoints([approved])).results[0].status, 'duplicate');
+        assert.equal((await client.resolveCheckpoints([rejected])).results[0].status, 'conflicting');
+        assert.equal((await stat(target, {bigint: true})).ino, replacement.ino);
+      } else {
+        const answer = await client.approve(checkpoint);
+        assert.equal(answer.results[0].status, 'committed');
+        assert.equal(answer.results[0].decision, 'approved');
+      }
     }
     assert.equal((await run.status()).status, 'succeeded');
     assert.deepEqual(await run.result(input.resultName).all(), input.expectedRows);
@@ -1220,7 +1256,7 @@ async function checkDirectFileEffect(mode: 'local' | 'remote') {
   const handoff = join(project, 'effect-reference.json');
   const step = (phase: 'submit' | 'approve' | 'cold') =>
     child(['--input-type=module', '-e', directFileEffectOperation, project, phase, handoff,
-      JSON.stringify(effectDefinition.effect), phase === 'approve' ? 'local' : mode],
+      JSON.stringify(effectDefinition.effect), mode],
     consumer, environment, 'direct-file-effect-' + mode + '-' + phase);
   const first = step('submit');
   assert.equal(await readFile(target, 'utf8'), effectBefore);
