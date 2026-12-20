@@ -2021,6 +2021,12 @@ async function observeInstalledSourceFree(input: string, observationPath: string
             root: join(root, `controlled-model-terminal-${scenario.status}`), terminal: scenario}));
         }
       }
+      const fileEffectTerminal = requireModelTerminal ? await observeInstalledNativeModel({...installedModel,
+        root: join(root, 'controlled-file-model-effect-terminal'), fileModelEffect: true,
+        terminal: {...nativeModelTerminalCases[0], items: 1},
+        prepareProject: project => prepareNativeNumericOperator({project, assets: numericAssets,
+          libraries: numericLibraries, runtimeWire, maxRows: 100}),
+      }) : undefined;
       const dependent = [];
       const standardProviderFailures = [];
       const standardProviders = requireDependentModel ?
@@ -2046,7 +2052,7 @@ async function observeInstalledSourceFree(input: string, observationPath: string
       const queryEndpointRefusal = requireDependentModel ?
         await observeInstalledNativeModel({...installedModel, root: join(root, 'controlled-query-endpoint-refusal'),
           queryEndpoint: true}) : undefined;
-      return {...standalone, joined, named, fileEffect, ...(requireModelTerminal ? {terminal} : {}),
+      return {...standalone, joined, named, fileEffect, ...(requireModelTerminal ? {terminal, fileEffectTerminal} : {}),
         ...(requireDependentModel ? {dependent, standardProviders, standardProviderFailures,
           standardProviderMismatch, queryEndpointRefusal} : {})};
     });

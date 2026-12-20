@@ -587,8 +587,10 @@ export async function observeInstalledNativeModel<Image extends {role: string}>(
   const dependentRun = dependent ? nativeDependentModelRun(taskIds[0], taskIds[1], {receiverRateLimited}) : null;
   const joined = dependentRun ??
     (joinedFile ? nativeJoinedModelRun(taskIds[0], taskIds[1], {includeReview}) : null);
-  const effect = fileModelEffect ? nativeFileModelEffect(selections[0].taskId) : null;
-  assert(!((joined || effect) && (terminal || referenceControl)));
+  const effect = fileModelEffect ?
+    nativeFileModelEffect(selections[0].taskId, {failOnNonSuccess: terminal !== null}) : null;
+  assert(!(joined && (terminal || referenceControl)));
+  assert(!(effect && referenceControl));
   const expectedSends = joined || effect ? selections.length : terminal ? 1 : 3;
   const calls: ObservedRequest[] = [];
   const fixtures = new Map<string, ReplyReceipt>();
@@ -847,7 +849,7 @@ export async function observeInstalledNativeModel<Image extends {role: string}>(
       const target = join(project, 'mock/data.json');
       const before = await effectTargetSnapshot(target);
       assert.equal(before.bytes, effect.before);
-      const check = await cli('check', ['check', effect.document, '--format', 'aql', '--json']);
+      const check = await cli('check', ['check', effect.document, '--format', effect.format, '--json']);
       const checked = JSON.parse(check.stdout);
       assert.equal(checked.outcome, 'completed');
       assert.equal(checked.report.verdict, 'verified');
@@ -855,8 +857,31 @@ export async function observeInstalledNativeModel<Image extends {role: string}>(
       assert.deepEqual(check.events, []);
       assert.deepEqual(await effectTargetSnapshot(target), before);
       requireSends(0);
+      if (terminal) {
+        const selected = await prepareReference();
+        const failed = await cli('run',
+          ['run', effect.document, '--format', effect.format, '--stop-before', 'commit', ...selected.options, '--json'],
+          {expectedFailure: 'actql-native-client: LocalOriginalModelExecutionUnavailable'});
+        requireNativeTerminalModelAttempt(failed.events, terminal);
+        requireSends(1);
+        const original = await recoverReference(selected);
+        await unlink(join(project, effect.document));
+        const cold = await cli('saved-status',
+          ['status', '--ref-file', 'run-ref.json', '--submission-ref-file', 'submission.json', '--json']);
+        const saved = JSON.parse(cold.stdout);
+        assert.deepEqual(saved.ref, original.ref);
+        assert.equal(saved.state.status, 'failed');
+        assert.deepEqual(saved.state.terminal_error, terminal.diagnostic);
+        assert.equal(saved.state.result_available, false);
+        assert.deepEqual(cold.events, []);
+        assert.notEqual(cold.pid, failed.pid);
+        assert.deepEqual(await effectTargetSnapshot(target), before);
+        requireSends(1);
+        return {image: modelImage, fixture: 'controlled-file-model-effect-terminal', phases, calls, connections,
+          state: saved.state};
+      }
       const started = await cli('run',
-        ['run', effect.document, '--format', 'aql', '--stop-before', 'commit', '--json']);
+        ['run', effect.document, '--format', effect.format, '--stop-before', 'commit', '--json']);
       const waiting = JSON.parse(started.stdout) as FileEffectTrace['waiting'] & {version: string};
       assert.equal(waiting.version, 'actql-run-state/0.1');
       assert.equal(waiting.status, 'waiting_checkpoint');
