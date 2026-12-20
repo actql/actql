@@ -362,6 +362,45 @@ fn execution_site_test_dispatch(
 
 ///|
 #cfg(target="js")
+fn execution_site_test_transfer(
+  source_grant : String,
+  destination_grant : String,
+  generation : Int32,
+) -> @transfer.RemoteTransferRequest {
+  let cid = execution_site_test_cid
+  let physical = @manifest.admit(
+    "actql-managed-physical-manifest/0.1",
+    cid("a"),
+    cid("b"),
+    cid("c"),
+    1,
+    [cid("d")],
+    [8L],
+    [1],
+    4,
+    4096,
+    8L,
+  ).unwrap()
+  @transfer.prepare_request(
+    "main-coordinator",
+    "file-transfer",
+    @transfer.DirectStream,
+    "file-producer",
+    2,
+    "site-a",
+    generation,
+    "material-a",
+    physical,
+    8L,
+    4102444800000L,
+    source_grant,
+    destination_grant,
+    cid("6"),
+  ).unwrap()
+}
+
+///|
+#cfg(target="js")
 test "the administrator File producer lends only its original issuer and route to the selected Site" {
   let cid = execution_site_test_cid
   let open = execution_site_fixture(
@@ -385,37 +424,7 @@ test "the administrator File producer lends only its original issuer and route t
   assert_true(producer.admits_dispatch(original))
   assert_false(producer.admits_dispatch(dispatch(cid("4"), cid("2"))))
   assert_false(producer.admits_dispatch(dispatch(cid("1"), cid("5"))))
-  let physical = @manifest.admit(
-    "actql-managed-physical-manifest/0.1",
-    cid("a"),
-    cid("b"),
-    cid("c"),
-    1,
-    [cid("d")],
-    [8L],
-    [1],
-    4,
-    4096,
-    8L,
-  ).unwrap()
-  let transfer = (source_grant, destination_grant, generation) => {
-    @transfer.prepare_request(
-      "main-coordinator",
-      "file-transfer",
-      @transfer.DirectStream,
-      "file-producer",
-      2,
-      "site-a",
-      generation,
-      "material-a",
-      physical,
-      8L,
-      4102444800000L,
-      source_grant,
-      destination_grant,
-      cid("6"),
-    ).unwrap()
-  }
+  let transfer = execution_site_test_transfer
   assert_true(
     producer.admits_transfer(original, transfer(cid("4"), cid("5"), 7)),
   )
@@ -434,6 +443,64 @@ test "the administrator File producer lends only its original issuer and route t
 #cfg(target="js")
 let execution_site_gateway_credential_fixture : String =
   #|{"key":"fixture gateway key","cert":"fixture gateway cert","ca":"fixture CA 根","peers":[{"certificate":"destination certificate","site_binding":"site.json"},{"certificate":"producer certificate","site_binding":"producer.json"}],"listener":{"host":"127.0.0.1","port":51443},"output_transfer":{"destination_site_key":"output-host","destination_site_generation":3,"source_grant_cid":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","destination_grant_cid":"sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","route_capability_cid":"sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc","route":"direct","origin":"https://127.0.0.1:51444"}}
+
+///|
+#cfg(target="js")
+test "the adopted output Transfer uses the original fixed Journal without joining a foreign write" {
+  for
+    journal_open in [
+      @local_journal.open_host_journal, @local_journal.open_configured_https_host_journal,
+    ] {
+    let open = execution_site_fixture(
+      execution_site_runtime_bundle_cid,
+      "aarch64-apple-darwin",
+      false,
+      file_producer=true,
+      receiver=true,
+      gateway=true,
+    )
+    let (journal, close) = open(journal_open)
+    defer close()
+    let installation = journal
+      .prepare_file_site_installation(certificate => Some(certificate))
+      .unwrap()
+      .unwrap()
+    let authority : @host.ClientRetainedTransferAuthority = {
+      site_current: (_, _, _) => true,
+      now_unix_ms: () => 0L,
+      authorized: (_, _) => true,
+      max_chunks: 4,
+      max_manifest_bytes: 4096,
+      max_referenced_bytes: 8L,
+      max_binding_bytes: 4096,
+    }
+    let transfer = installation.borrow_transfer_journal(authority).unwrap()
+    let request = execution_site_test_transfer(
+      execution_site_test_cid("4"),
+      execution_site_test_cid("5"),
+      7,
+    )
+    let database = installation.host.database
+    database.begin_journal_write().unwrap()
+    assert_true(
+      transfer.accept(request) is Err(@transfer_journal.Physical(@sqlite.Busy)),
+    )
+    assert_true(
+      database.transaction_state() is Ok(@sqlite.ActiveSqliteTransaction),
+    )
+    database.rollback_journal_write().unwrap()
+    assert_true(
+      transfer.accept(request) is Ok((@transfer_journal.NewTransfer, _)),
+    )
+    assert_true(transfer.close())
+
+    let independently_borrowed = installation
+      .borrow_transfer_journal(authority)
+      .unwrap()
+    assert_true(independently_borrowed.require(request) is Ok(_))
+    assert_true(independently_borrowed.close())
+  }
+}
 
 ///|
 #cfg(target="js")

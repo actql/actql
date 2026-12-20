@@ -850,6 +850,7 @@ pub(all) struct NativePlacedFilePhysical[P] {
     NativePlacedFileConsumerCurrent,
   ) -> NativePlacedFileObservation? noraise
   receive_output : async (
+    @transfer_journal.Journal,
     @remote_site.DispatchRequest,
     @remote_completion.RemoteManagedOutputProof,
     Array[@execution.ManagedInputBinding],
@@ -934,6 +935,20 @@ pub fn NativeLocalJournalCapture::prepare_file_site_installation(
 }
 
 ///|
+fn NativeLocalFileSiteInstallation::borrow_transfer_journal(
+  self : Self,
+  authority : @host.ClientRetainedTransferAuthority,
+) -> Result[@transfer_journal.Journal, NativeLocalAdoptionIssue] {
+  @transfer_journal.borrow_pinned_transfer_journal(
+    self.host.database,
+    authority.max_chunks,
+    authority.max_manifest_bytes,
+    authority.max_referenced_bytes,
+    max_destination_readers=1024L,
+  ).map_err(_ => OriginalResourceScopePending)
+}
+
+///|
 /// Install physical ports on the same retained Host. No selected file or Site
 /// is opened again after the listener has been acquired.
 pub fn[P] NativeLocalJournalCapture::install_file_site_placement(
@@ -945,6 +960,11 @@ pub fn[P] NativeLocalJournalCapture::install_file_site_placement(
     self.file_site_placement is None &&
     physical_equal(original.journal, self) else {
     return Err(OriginalResourceScopePending)
+  }
+  let transfer_journal = match
+    original.borrow_transfer_journal(ports.physical.transfer_authority) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
   }
   let { host, site, coordinator, gateway, .. } = original
   let producer = site.file_producer.unwrap()
@@ -1009,6 +1029,7 @@ pub fn[P] NativeLocalJournalCapture::install_file_site_placement(
       1,
       start.definition_cid + "/compute/" + original_task.to_string(),
       output_transfer,
+      transfer_journal,
       ports.physical,
       ports.refuse,
     )
@@ -1033,6 +1054,7 @@ pub fn[P] NativeClientRelationFileWork::placed_compute_task(
   task_attempt : Int32,
   dispatch_id : String,
   output_transfer : @host.ClientHostExecutionSiteOutputTransfer,
+  transfer_journal : @transfer_journal.Journal,
   physical : NativePlacedFilePhysical[P],
   refuse : (NativeLocalFileTransferIssue) -> @local.LocalValuesExecutionIssue,
 ) -> Result[@local.InstalledPlacedValuesTask, NativeLocalFileTransferIssue] {
@@ -1472,6 +1494,7 @@ pub fn[P] NativeClientRelationFileWork::placed_compute_task(
       }
       let received = match
         (physical.receive_output)(
+          transfer_journal,
           request,
           output.output,
           inputs,

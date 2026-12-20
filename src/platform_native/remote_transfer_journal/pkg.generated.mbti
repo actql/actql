@@ -9,6 +9,8 @@ import {
 }
 
 // Values
+pub fn borrow_pinned_transfer_journal(@sqlite.Database, Int32, Int32, Int64, max_destination_readers~ : Int64) -> Result[Journal, NativeRemoteTransferJournalIssue]
+
 pub fn destination_allocation_final_name(NativeRemoteDestinationAllocation) -> String
 
 pub fn destination_allocation_phase(NativeRemoteDestinationAllocation) -> NativeRemoteDestinationAllocationPhase

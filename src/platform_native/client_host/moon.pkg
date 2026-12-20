@@ -64,6 +64,7 @@ import {
   "actql/actql/connectors/salesforce/catalog",
   "actql/actql/connectors/salesforce/host" @salesforce_host,
   "actql/actql/platform_native/remote_journal" @journal,
+  "actql/actql/platform_native/remote_transfer_journal" @transfer_journal,
   "actql/actql/platform_native/runtime_bundle",
   "actql/actql/remote_bundle" @bundle,
   "actql/actql/remote_site_protocol" @remote_site,
