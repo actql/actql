@@ -232,8 +232,6 @@ await run('npm', ['install', '--ignore-scripts', '--no-save',
 for (const [source, destination] of [
   ['scripts/fixtures/dbt-compat-acceptance.mjs', 'acceptance.mjs'],
   ['scripts/fixtures/dbt-compat-judge.mjs', 'dbt-compat-judge.mjs'],
-  ['adapters/host-node/fixtures/query-amount-environment.json',
-    'source-environment.json'],
   ['spec/local-check-environment.json', 'base-environment.json'],
 ]) {
   await cp(join(repository, source), join(install, destination));
@@ -248,7 +246,8 @@ await run('openssl', ['req', '-x509', '-nodes', '-newkey', 'rsa:2048',
 
 // 5. The compiled models through installed Local and HTTP.
 const runtimeEnv: NodeJS.ProcessEnv = {...npmEnv, PATH: `${dirname(process.execPath)}:/usr/bin:/bin`,
-  NODE_EXTRA_CA_CERTS: join(install, 'remote.crt')};
+  NODE_EXTRA_CA_CERTS: join(install, 'remote.crt'),
+  ACTQL_TEST_QUERY_DUCKDB_ADOPTER: join(repository, 'scripts/fixtures/native-duckdb-query-adoption.mjs')};
 for (const name of ['MOON_HOME', 'ACTQL_LOCAL_STATE_DIR',
   'ACTQL_LOCAL_SOURCE_PROFILE', 'ACTQL_LOCAL_EFFECT_PROFILE']) {
   delete runtimeEnv[name];
