@@ -821,31 +821,37 @@ fn NativeClientRunJournal::record_submitted_intent_locked(
         Ok(value) => value
         Err(issue) => return Err(issue)
       }
-      return self.observe_submitted_request_cancellation(
-        {
-          reference: native_submission_reference_record(original.reference),
-          intent: original.intent,
-          run_admission: original.run_admission.map(value => {
-            request: value.0,
-            run_definition_cid: value.1,
-            revision: value.2,
-          }),
-          revision: @host.client_saved_submission_revision(snapshot),
-          run_state_original: original.run_state_original,
-          run_state_observation: original.run_state_observation,
-          preparation_problem: original.preparation_problem,
-          cancelled_before_admission: false,
-          recorded_initial_refusal: false,
-          restart_cid: original.restart_cid,
-          restart,
-          restored_state_original: @host.client_saved_submission_retained_state_original(
-            snapshot,
-          ),
-          needs_cancelled_save_recovery: false,
-          unstarted_run_replay: false,
-        },
-        reads,
-      ).map(record => record.with_saved_work_recovery(retained_run.val))
+      return self
+        .observe_submitted_request_cancellation(
+          {
+            reference: native_submission_reference_record(original.reference),
+            intent: original.intent,
+            run_admission: original.run_admission.map(value => {
+              request: value.0,
+              run_definition_cid: value.1,
+              revision: value.2,
+            }),
+            revision: @host.client_saved_submission_revision(snapshot),
+            run_state_original: original.run_state_original,
+            run_state_observation: original.run_state_observation,
+            preparation_problem: original.preparation_problem,
+            cancelled_before_admission: false,
+            recorded_initial_refusal: false,
+            restart_cid: original.restart_cid,
+            restart,
+            restored_state_original: @host.client_saved_submission_retained_state_original(
+              snapshot,
+            ),
+            needs_cancelled_save_recovery: false,
+            unstarted_run_replay: false,
+          },
+          reads,
+        )
+        .map(record => {
+          record
+          .with_saved_work_recovery(retained_run.val)
+          .with_current_recovery_epoch(validity)
+        })
     }
     Ok(@host.Append(plan)) => plan
     Err(@host.Observation(issue)) => return Err(issue)
@@ -1005,12 +1011,12 @@ fn NativeClientRunJournal::lookup_submitted_intent_with_operations(
     authority_scope_cid,
     current_authorization,
     now,
-    (reads, _) => {
+    (reads, epoch) => {
       self
       .retained_submission(reference, reads~, before_run~)
       .map(record => {
         match record {
-          Some(value) => Submitted(value)
+          Some(value) => Submitted(value.with_current_recovery_epoch(epoch))
           None => UnresolvedSubmissionHistory
         }
       })
@@ -1030,7 +1036,7 @@ fn[T] NativeClientRunJournal::with_submitted_intent_lookup(
   authority_scope_cid : String,
   current_authorization : Bool,
   now : Double,
-  select : (NativeClientJournalReadAccess?, Bool) -> Result[
+  select : (NativeClientJournalReadAccess?, @scope.SubmissionEpochValidity) -> Result[
     T,
     NativeClientRunJournalIssue,
   ],
@@ -1043,7 +1049,7 @@ fn[T] NativeClientRunJournal::with_submitted_intent_lookup(
   if !physical_equal(self.database, authority.database) {
     return Err(InvalidSubmission)
   }
-  match
+  let epoch = match
     authority.verify_epoch_with_operations(
       reference.epoch,
       authority_scope_cid,
@@ -1051,7 +1057,7 @@ fn[T] NativeClientRunJournal::with_submitted_intent_lookup(
       now,
       operations~,
     ) {
-    Ok(_) => ()
+    Ok(value) => value
     Err(issue) => {
       self.invalidate_operation_record()
       return Err(Epoch(issue))
@@ -1069,11 +1075,11 @@ fn[T] NativeClientRunJournal::with_submitted_intent_lookup(
         return Err(issue)
       }
     }
-    return select(reads, false)
+    return select(reads, epoch)
   }
   self.transaction_with_reads(
     () => {
-      match
+      let epoch = match
         self.verify_submission_locked(
           authority,
           reference,
@@ -1081,7 +1087,7 @@ fn[T] NativeClientRunJournal::with_submitted_intent_lookup(
           current_authorization,
           reads~,
         ) {
-        Ok(_) => ()
+        Ok(value) => value
         Err(issue) => return Err(issue)
       }
       match
@@ -1094,8 +1100,25 @@ fn[T] NativeClientRunJournal::with_submitted_intent_lookup(
         Ok(_) => ()
         Err(issue) => return Err(issue)
       }
-      select(reads, true)
+      select(reads, epoch)
     },
     reads~,
   )
+}
+
+///|
+/// A retained reference remains readable after its authorization epoch ends.
+fn NativeClientSubmittedIntentRecord::with_current_recovery_epoch(
+  self : Self,
+  epoch : @scope.SubmissionEpochValidity,
+) -> Self {
+  if epoch is @scope.Admissible {
+    self
+  } else {
+    {
+      ..self,
+      unstarted_run_replay: false,
+      needs_cancelled_save_recovery: false,
+    }
+  }
 }

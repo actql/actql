@@ -480,8 +480,7 @@ fn NativeLocalJournalCapture::select_cancelled_save_recovery_in_original_read(
 /// Save. The original Store may be opened after RunRead selects that Save.
 fn[Failure] NativeLocalJournalCapture::recover_cancelled_local_submission(
   self : Self,
-  principal : String,
-  connection : String,
+  authority : NativeLocalPolicyAuthority,
   reference : NativeClientSubmissionReference,
   admission : NativeClientSubmittedRunAdmission,
   preparation : NativeClientSubmittedPreparation,
@@ -495,8 +494,7 @@ fn[Failure] NativeLocalJournalCapture::recover_cancelled_local_submission(
 ) -> Result[NativeClientSavedRunState?, Failure] {
   guard native_client_submitted_preparation(preparation)
     is Computation(prepared) &&
-    @host.prepared_client_composed_infer_count(prepared) == Some(0) &&
-    self.admit_run_read_in_original_read(principal, connection) is Ok(authority) else {
+    @host.prepared_client_composed_infer_count(prepared) == Some(0) else {
     return Ok(None)
   }
   let request = admission.request

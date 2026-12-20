@@ -375,6 +375,40 @@ test "configured HTTPS records a named write only in its authorized original Rea
     })
     .unwrap()
   assert_true(remains_current)
+  journal
+  .with_original_read(_ => {
+    let recovery_account = Ref(account)
+    let recovery_write = journal
+      .admit_configured_https_write_in_original_read(
+        principal, () => Some(recovery_account.val), "selected-realization",
+      )
+      .unwrap()
+    guard journal.lookup_submitted_intent_in_original_read(
+        principal,
+        connection,
+        scope,
+        stored.reference,
+        1004.0,
+        https_write=Some(recovery_write),
+      )
+      is Ok(Submitted(original)) && original.unstarted_run_replay else {
+      abort("configured HTTPS fixture must retain the unstarted Run")
+    }
+    guard journal.resume_retained_submission_in_original_read(
+        original, scope, principal, connection, https_write=Some(recovery_write),
+      ) is Err(_) else {
+      abort("a realization write did not authorize recovery of the Run")
+    }
+    let read_account =
+      #|{"version":"actql-execution-account-config/0.1","account_id":"configured-fixture","entries":[{"entry_id":"read","outcome":"allow","principal":{"any_of":["operator"]},"connection":{"any_of":["actql-remote-host"]},"resource":{"any_of":["run"]},"operation":{"any_of":["read"]},"exclusions":[]}]}
+    recovery_account.val = @utf8.encode(read_account)
+    guard journal.resume_retained_submission_in_original_read(
+        original, scope, principal, connection, https_write=Some(recovery_write),
+      ) is Ok(true) else {
+      abort("the current Account authorized recovery of the original Run")
+    }
+  })
+  .unwrap()
   current_account.val = Some(
     @utf8.encode(
       (

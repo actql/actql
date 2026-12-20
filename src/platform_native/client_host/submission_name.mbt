@@ -277,13 +277,7 @@ fn NativeClientRunJournal::resolve_submitted_name_locked(
       .map(record => {
         match record {
           Some(record) =>
-            // Expired names still identify their saved outcome. Only a
-            // currently admissible epoch can reopen an unstarted Run.
-            if epoch is @scope.Admissible {
-              NamedSubmission(false, record)
-            } else {
-              NamedSubmission(false, { ..record, unstarted_run_replay: false, })
-            }
+            NamedSubmission(false, record.with_current_recovery_epoch(epoch))
           None => UnresolvedNamedSubmissionHistory
         }
       })

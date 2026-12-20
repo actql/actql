@@ -245,8 +245,8 @@ async fn local_submission_start(
         business.cancelled_submission_save_ports(settings, sqlite),
       ) {
       Ok(PrepareRun(record)) => record
-      Ok(ExistingRun(_, Some(saved))) => return saved.wire()
-      Ok(ExistingRun(_, None)) => return observe_original()
+      Ok(ExistingRun(_, _, Some(saved))) => return saved.wire()
+      Ok(ExistingRun(_, _, None)) => return observe_original()
       Ok(RefusedPreparation(_, _)) => stop("LocalSubmissionPreparationFailed")
       Ok(ExistingName(_)) => stop("LocalSubmissionAcceptanceUnavailable")
       Err(Recording(Authority)) => stop("LocalSubmissionAuthorizationDenied")

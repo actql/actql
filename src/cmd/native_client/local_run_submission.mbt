@@ -247,15 +247,17 @@ fn local_explicit_submission_preflight(
         @run_host.client_submitted_intent_wire(intent) {
         stop("LocalSubmissionIntentConflict")
       }
-      match record.submission_execution_phase(
-        continue_preparation=true,
-        can_recover_cancelled_save=() => {
-          capture.admit_run_read_in_original_read(
+      if local_host_result(
+          capture.resume_retained_submission_in_original_read(
+            record,
+            scope,
             settings.principal,
             settings.connection,
-          ) is Ok(_)
-        },
-      ) {
+          ),
+        ) {
+        return ExplicitSubmissionInput(selection, original_intent)
+      }
+      match @local_host.native_local_submission_record_phase(record) {
         PreparationRefused(_, _) => stop("LocalSubmissionPreparationFailed")
         AwaitingAdmission => ExplicitSubmissionInput(selection, original_intent)
         AlreadyAdmitted(_) =>

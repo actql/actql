@@ -760,7 +760,21 @@ fn installed_local_observe_accepted_reply(
           "intent",
         ).map(value => Some(value))
       }
-      match record.submission_execution_phase(continue_preparation=defer_recovery) {
+      if defer_recovery {
+        match
+          journal.resume_retained_submission_in_original_read(
+            record,
+            scope,
+            principal,
+            connection,
+            https_write=policy.configured_https_write().map(pair => pair.1),
+          ) {
+          Ok(true) => return Ok(None)
+          Ok(false) => ()
+          Err(issue) => return Err(Journal(issue))
+        }
+      }
+      match @installed_host.native_local_submission_record_phase(record) {
         PreparationRefused(_, _) =>
           installed_local_preparation_failed_reply(record, submitted, kind).map(value => {
               Some(value)
@@ -939,10 +953,10 @@ async fn InstalledLocalSubmission::run_computation(
     }
     let original = match outcome {
       Ok(PrepareRun(record)) => record
-      Ok(ExistingRun(existing, _)) =>
+      Ok(ExistingRun(existing, reference, _)) =>
         return installed_local_ready_reply(
           existing,
-          submitted,
+          { ..submitted, reference, },
           input.intent(),
           installation.namespace_id,
           scope,

@@ -134,10 +134,25 @@ test "Native accepted named Run only offers unstarted replay during its original
   }
   assert_true(original.unstarted_run_replay)
   assert_eq(original.reference.wire, reference.wire)
+  guard journal.lookup_submitted_intent(
+      authority, reference, scope, true, 1003.0,
+    )
+    is Ok(Submitted(by_reference)) else {
+    fail("the reference did not resolve to the accepted Run")
+  }
+  assert_true(by_reference.unstarted_run_replay)
   guard resolve(Some(replacement), 5000.0) is NamedSubmission(false, expired) else {
     fail("expiration lost the retained named Run")
   }
   assert_false(expired.unstarted_run_replay)
+  guard journal.lookup_submitted_intent(
+      authority, reference, scope, true, 5000.0,
+    )
+    is Ok(Submitted(expired_reference)) else {
+    fail("expiration lost the retained Run by reference")
+  }
+  assert_false(expired_reference.unstarted_run_replay)
+  assert_eq(expired_reference.reference.wire, expired.reference.wire)
   assert_eq(expired.reference.wire, original.reference.wire)
   assert_eq(
     expired.run_admission.unwrap().run_definition_cid,

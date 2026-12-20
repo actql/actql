@@ -322,16 +322,20 @@ fn installed_local_named_existing_reply(
         .require_submitted_run_read_in_original_read(policy, scope)
         .map_err(installed_local_submission_lookup_issue)
       }
-      if defer_recovery &&
-        !fresh &&
-        @installed_host.native_client_submitted_run_admission(record) is Some(_) &&
-        record.submission_execution_phase(continue_preparation=true, can_recover_cancelled_save=() => {
-          false
-        })
-        is AwaitingAdmission {
-        return require_read()
-          .map(_ => None)
-          .map_err(_ => PublicationUnavailable)
+      if defer_recovery && !fresh {
+        let (principal, connection) = policy.subjects()
+        match
+          journal.resume_retained_submission_in_original_read(
+            record,
+            scope,
+            principal,
+            connection,
+            https_write=policy.configured_https_write().map(pair => pair.1),
+          ) {
+          Ok(true) => return Ok(None)
+          Ok(false) => ()
+          Err(issue) => return Err(Journal(issue))
+        }
       }
       let original = @installed_host.native_client_submitted_intent_reference(
         record,

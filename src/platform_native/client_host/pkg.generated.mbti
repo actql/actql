@@ -1484,7 +1484,6 @@ pub enum NativeClientSubmittedIntentLookup {
 
 type NativeClientSubmittedIntentRecord
 pub fn NativeClientSubmittedIntentRecord::recorded_initial_refusal(Self) -> Bool
-pub fn NativeClientSubmittedIntentRecord::submission_execution_phase(Self, continue_preparation~ : Bool, can_recover_cancelled_save? : () -> Bool) -> NativeLocalSubmissionRecordPhase
 
 type NativeClientSubmittedPreparation
 
@@ -2898,6 +2897,7 @@ pub fn NativeLocalJournalCapture::restore_preparation_raw_reader_in_original_rea
 pub fn NativeLocalJournalCapture::restore_saved_effect_review_in_original_read(Self, @publication_store.Store, NativeLocalCheckpointSelection, String, String, String, () -> Double, (NativeLocalSavedEffectReview) -> Unit) -> Result[Unit, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::restore_status_original_in_original_read(Self, NativeLocalPolicyAuthority, NativeClientOriginalRunSelection, Double, model_store? : (@publication_store.Store, String, NativeLocalStoreOperation)?) -> Result[Result[NativeClientSavedRunState, NativeClientSavedRunStateIssue], NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::resume_original_read_after_preparation(Self) -> Result[Unit, NativeLocalAdoptionIssue]
+pub fn NativeLocalJournalCapture::resume_retained_submission_in_original_read(Self, NativeClientSubmittedIntentRecord, String, String, String, https_write? : NativeLocalConfiguredHttpsWrite?) -> Result[Bool, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::retain_admitted_values_policy_in_original_read(Self, String, String, String, @run_publication_host.ClientRequestIdentity, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientCompiledRun, @actql/actql/run_publication.PublicationContract, https_write? : NativeLocalConfiguredHttpsWrite?) -> Result[NativeClientRunRecord, NativeLocalAdoptionIssue]?
 pub fn NativeLocalJournalCapture::retain_observed_run_state_in_original_read(Self, String, String, NativeClientSubmissionReference, @run_publication_host.ClientRequestIdentity, NativeLocalObservedRunState, Double) -> Result[NativeClientSavedRunState, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::retain_publication_policy_in_original_read(Self, String, String, @run_publication_host.ClientRequestIdentity, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientCompiledRun, @actql/actql/run_publication.PublicationContract, https_write? : NativeLocalConfiguredHttpsWrite?) -> Result[NativeClientRunRecord, NativeLocalAdoptionIssue]
@@ -3219,7 +3219,7 @@ pub(all) enum NativeLocalPreparedSubmissionIssue[Failure] {
 
 pub(all) enum NativeLocalPreparedSubmissionOutcome {
   PrepareRun(NativeClientSubmittedIntentRecord)
-  ExistingRun(NativeClientSubmittedRunAdmission, NativeClientSavedRunState?)
+  ExistingRun(NativeClientSubmittedRunAdmission, NativeClientSubmissionReference, NativeClientSavedRunState?)
   RefusedPreparation(NativeClientSubmittedIntentRecord, Bool)
   ExistingName(NativeClientNamedSubmissionLookup)
 }

@@ -174,25 +174,35 @@ pub fn NativeLocalJournalCapture::resolve_local_submission_name_in_original_read
 }
 
 ///|
-/// RunRead is independent of a name lookup and the realization's Write.
-fn NativeLocalJournalCapture::admit_submission_run_read_in_original_read(
+/// RunRead is independent of name lookup and the realization's Write.
+fn NativeLocalJournalCapture::admit_submitted_run_read_in_original_read(
   self : Self,
-  policy : NativeLocalRunPolicyBinding,
-) -> Result[NativeLocalPolicyAuthority, NativeLocalRunReadAdmissionIssue] {
-  match policy.https_write {
-    None => {
-      let (principal, connection) = policy.subjects()
-      self.admit_run_read_in_original_read(principal, connection)
-    }
+  scope : String,
+  principal : String,
+  connection : String,
+  https_write : NativeLocalConfiguredHttpsWrite?,
+) -> Result[NativeLocalPolicyAuthority, NativeLocalAdoptionIssue] {
+  let admitted = match https_write {
+    None => self.admit_run_read_in_original_read(principal, connection)
     Some(write) => {
       guard write.authority.purpose
         is WriteConfiguredHttps(principal, _, account) &&
         account() is Some(current) else {
-        return Err(RunReadDenied)
+        return Err(Journal(AuthorizationDenied))
       }
       self.admit_configured_https_run_read_in_original_read(principal, current)
     }
   }
+  admitted
+  .map_err(installed_run_read_admission_issue)
+  .bind(authority => {
+    if authority.run_read_scope() == scope &&
+      authority.belongs_to_original_run_read(self) {
+      Ok(authority)
+    } else {
+      Err(Journal(AuthorizationDenied))
+    }
+  })
 }
 
 ///|
@@ -202,15 +212,13 @@ pub fn NativeLocalJournalCapture::require_submitted_run_read_in_original_read(
   policy : NativeLocalRunPolicyBinding,
   scope : String,
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
+  let (principal, connection) = policy.subjects()
   self
-  .admit_submission_run_read_in_original_read(policy)
-  .map_err(installed_run_read_admission_issue)
-  .bind(authority => {
-    if authority.run_read_scope() == scope &&
-      authority.belongs_to_original_run_read(self) {
-      Ok(())
-    } else {
-      Err(Journal(AuthorizationDenied))
-    }
-  })
+  .admit_submitted_run_read_in_original_read(
+    scope,
+    principal,
+    connection,
+    policy.https_write,
+  )
+  .map(_ => ())
 }
