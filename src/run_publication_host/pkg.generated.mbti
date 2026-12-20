@@ -2005,7 +2005,7 @@ pub fn client_pending_checkpoint_locator_key(Bytes) -> String?
 
 pub fn client_plan_effect_row_dispatch(ClientRequestIdentity, ClientCheckpointJournalRecord, @effect_application.LogicalItemLocator, @effect_application.EffectDispatchKey, @effect_application.EffectLedgerBasis, () -> Bool) -> Result[ClientEffectRowDispatch[Array[@effect_application.EffectLedgerEntry]], ClientEffectRowDispatchIssue]
 
-pub async fn[State, Issue] client_poll_run_until(async () -> Result[State, Issue], (State) -> Result[Bool, Issue], async () -> Result[Unit, Issue], () -> Result[Unit, Issue]) -> Result[State, Issue]
+pub async fn[State, Issue] client_poll_run_until(async () -> Result[State?, Issue], (State) -> Result[Bool, Issue], async () -> Result[Unit, Issue], () -> Result[Unit, Issue]) -> Result[State, Issue]
 
 pub fn client_program_query_lowering_limits(ClientProgramPreparationLimits) -> @query_program.Limits
 

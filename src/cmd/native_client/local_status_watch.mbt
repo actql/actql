@@ -1,7 +1,11 @@
 ///|
 // Observation-only command options. These durations issue no resource budget,
 // execution permission, cancellation, progress or cleanup acknowledgement.
-type LocalStatusWatchOptions = @local_host.NativeLocalStatusWatchOptions
+priv struct LocalStatusWatchOptions {
+  watch : Bool
+  final_only : Bool
+  timeout_ms : Int64
+}
 
 ///|
 fn local_status_duration(text : String) -> Int64 raise ClientStop {
@@ -119,22 +123,42 @@ async fn local_status_watch_loop(
   options : LocalStatusWatchOptions,
   operations : LocalStatusWatchOperations,
 ) -> String raise ClientStop {
-  let sampled = @local_host.watch_original_local_run_status(options, {
-    read_original: () => {
-      Ok((operations.read_original)()) catch {
-        ClientStop(_) as issue => Err(issue)
-      }
+  let sampled = @local_host.watch_original_local_run_status(
+    {
+      read_original: () => {
+        Ok(Some((operations.read_original)())) catch {
+          ClientStop(_) as issue => Err(issue)
+        }
+      },
+      current: operations.current,
+      pause_ms: milliseconds => {
+        if (operations.pause_ms)(milliseconds) {
+          Ok(())
+        } else {
+          Err(WaitUnavailable)
+        }
+      },
+      interrupted: () => {
+        if (operations.interrupted)() {
+          Some(Interrupted)
+        } else {
+          None
+        }
+      },
+      progress: sample => {
+        Ok((operations.progress)(local_status_watch_sample_json(sample))) catch {
+          ClientStop(_) as issue => Err(issue)
+        }
+      },
     },
-    current: operations.current,
-    now_ms: operations.now_ms,
-    pause_ms: operations.pause_ms,
-    interrupted: operations.interrupted,
-    progress: sample => {
-      Ok((operations.progress)(local_status_watch_sample_json(sample))) catch {
-        ClientStop(_) as issue => Err(issue)
-      }
+    if options.final_only {
+      @publication.Final
+    } else {
+      @publication.Stable
     },
-  })
+    watch=options.watch,
+    timing=Some((operations.now_ms, options.timeout_ms)),
+  )
   match sampled {
     Ok(sample) => local_status_watch_sample_json(sample)
     Err(ClockUnavailable) => stop("LocalStatusClockUnavailable")
@@ -145,7 +169,8 @@ async fn local_status_watch_loop(
     Err(CheckpointUnavailable) => stop("InvalidLocalRunInstallation")
     Err(StateReferenceUnavailable) => stop("LocalRunStateDisplayUnavailable")
     Err(ReferenceChanged) => stop("LocalOriginalRunReferenceMismatch")
-    Err(RevisionRegressed) => stop("LocalRunStateRevisionRegressed")
+    Err(RevisionRegressed | InvalidSince) =>
+      stop("LocalRunStateRevisionRegressed")
     Err(ProgressFailed) => stop("LocalStatusProgressWriteFailed")
     Err(WaitUnavailable) => stop("LocalStatusWaitUnavailable")
     Err(Callback(issue)) => raise issue

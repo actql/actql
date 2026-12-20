@@ -41,7 +41,7 @@ pub fn[Cause] client_wait_interruption(
 /// Check the observation boundary on each side of the original Read. An
 /// unready observation returns its Read before the caller's physical wait.
 pub async fn[State, Issue] client_poll_run_until(
-  observe : async () -> Result[State, Issue],
+  observe : async () -> Result[State?, Issue],
   ready : (State) -> Result[Bool, Issue],
   await_change : async () -> Result[Unit, Issue],
   current : () -> Result[Unit, Issue],
@@ -57,10 +57,15 @@ pub async fn[State, Issue] client_poll_run_until(
     if current() is Err(issue) {
       return Err(issue)
     }
-    match ready(state) {
-      Err(issue) => return Err(issue)
-      Ok(true) => return Ok(state)
-      Ok(false) => if await_change() is Err(issue) { return Err(issue) }
+    if state is Some(value) {
+      match ready(value) {
+        Err(issue) => return Err(issue)
+        Ok(true) => return Ok(value)
+        Ok(false) => ()
+      }
+    }
+    if await_change() is Err(issue) {
+      return Err(issue)
     }
   }
   abort("unreachable run observation")
@@ -95,7 +100,7 @@ pub async fn[State, Cause] client_wait_run(
     return Err(issue)
   }
   client_poll_run_until(
-    ports.observe_status,
+    () => (ports.observe_status)().map(value => Some(value)),
     state => {
       let wire = match (ports.state_wire)(state) {
         Err(cause) => return Err(WaitHostFailure(cause))

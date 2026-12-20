@@ -1,25 +1,26 @@
 ///|
-fn installed_local_wait_interruption(
-  stopped : () -> String,
-) -> @host.ClientWaitIssue[InstalledLocalRuntimeIssue]? {
-  match stopped() {
-    "" => None
-    reason => Some(@host.client_wait_interruption(reason))
-  }
-}
-
-///|
 fn installed_local_wait_issue(
-  issue : @host.ClientWaitIssue[InstalledLocalRuntimeIssue],
+  issue : @installed_host.NativeLocalStatusWatchIssue[
+    InstalledLocalRuntimeIssue,
+  ],
 ) -> String {
   match issue {
-    InvalidWaitCondition => "InvalidWaitCondition"
-    InvalidWaitRevision => "InvalidWaitRevision"
-    InvalidRunWaitState => "InvalidRunWaitState"
-    WaitAborted => "WaitAborted"
-    WaitTimeout => "WaitTimeout"
-    RunStateAccessDenied => "RunStateAccessDenied"
-    RunStateObservationUnavailable | WaitHostFailure(_) =>
+    InvalidSince => "InvalidWaitRevision"
+    StateUnavailable
+    | CheckpointUnavailable
+    | StateReferenceUnavailable
+    | ReferenceChanged
+    | RevisionRegressed => "InvalidRunWaitState"
+    Interrupted => "WaitAborted"
+    TimedOut => "WaitTimeout"
+    AccessDenied
+    | Callback(
+      Adoption(
+        Journal(AuthorizationDenied | ForeignRun | ChangedIntent)
+        | CustodyLost,
+      ),
+    ) => "RunStateAccessDenied"
+    ClockUnavailable | ProgressFailed | WaitUnavailable | Callback(_) =>
       "RunStateObservationUnavailable"
   }
 }
@@ -101,97 +102,76 @@ async fn wait_original_installed_run(
     installed_local_run_ref(parsed) is Some(reference) else {
     return Err("InvalidRunWaitState")
   }
-  let until = match fields.get("until") {
-    Some(Null) => Ok(None)
-    Some(String(name)) => Ok(Some(name))
-    _ => Err(())
+  guard fields.get("until") is Some(Null | String("terminal")) else {
+    return Err("InvalidWaitCondition")
   }
-  let since = () => {
-    match fields.get("since") {
-      Some(Null) => Ok(None)
-      Some(Number(value, ..)) if value >= 0.0 &&
-        value <= 9007199254740991.0 &&
-        value.to_int64().to_double() == value => Ok(Some(value.to_int64()))
-      _ => Err(())
+  let since = match fields.get("since") {
+    Some(Null) => None
+    Some(Number(value, ..)) if value >= 0.0 &&
+      value <= 9007199254740991.0 &&
+      value.to_int64().to_double() == value => Some(value.to_int64())
+    _ => return Err("InvalidWaitRevision")
+  }
+  let interrupted = fn() -> @installed_host.NativeLocalStatusWatchIssue[
+    InstalledLocalRuntimeIssue,
+  ]? {
+    if !connection.is_open() {
+      return Some(Interrupted)
+    }
+    match stopped() {
+      "" => None
+      "TimeoutError" => Some(TimedOut)
+      _ => Some(Interrupted)
     }
   }
-  let interrupted = () => {
-    if connection.is_open() {
-      installed_local_wait_interruption(stopped)
-    } else {
-      Some(@host.WaitAborted)
-    }
-  }
-  let await_change = async fn() {
-    if delay(@host.CLIENT_WAIT_OBSERVATION_INTERVAL_MS).wait() {
-      Ok(())
-    } else {
-      Err(interrupted().unwrap_or(@host.RunStateObservationUnavailable))
-    }
-  }
-  let observe = async fn() {
-    // The same Run's scheduled Model owns the original Read until the
-    // driver returns. Wait for that return before admitting observation.
-    while original.submission is Some(submission) &&
+  @installed_host.watch_original_local_run_status(
+    {
+      interrupted,
+      current: () => connection.is_open(),
+      pause_ms: milliseconds => {
+        if delay(milliseconds).wait() {
+          Ok(())
+        } else {
+          Err(interrupted().unwrap_or(WaitUnavailable))
+        }
+      },
+      read_original: () => {
+        // A scheduled Model on this connection can still own the original Read.
+        if original.submission is Some(submission) &&
           physical_equal(submission.connection, connection) &&
           submission.model.resume_reference is Some(active) &&
           active.namespace_id == reference.namespace_id &&
           active.scope == reference.scope &&
           active.definition_cid == reference.definition_cid {
-      if interrupted() is Some(issue) {
-        return Err(issue)
-      }
-      if await_change() is Err(issue) {
-        return Err(issue)
-      }
-    }
-    if interrupted() is Some(issue) {
-      return Err(issue)
-    }
-    let state = match owner {
-      LocalStatus(lease) =>
-        installed_local_observe_status(lease, reference, now)
-      ConfiguredHttpsStatus(_, _, _) =>
-        observe_configured_https_original_status(
-          original,
-          Some(connection),
-          owner,
-          reference,
-          now,
-        )
-    }
-    state.map_err(issue => {
-      match issue {
-        Adoption(
-          Journal(AuthorizationDenied | ForeignRun | ChangedIntent)
-          | CustodyLost,
-        ) => @host.RunStateAccessDenied
-        _ => @host.WaitHostFailure(issue)
-      }
-    })
-  }
-  let first : Ref[String?] = Ref(None)
-  let ports : @host.ClientWaitPorts[String, InstalledLocalRuntimeIssue] = {
-    interrupted,
-    authorize: () => {
-      observe().map(state => {
-        first.val = Some(state)
-        true
-      })
-    },
-    // The saved Run's Journal observation provides progress after reopen.
-    await_publication: () => Ok(()),
-    await_change,
-    observe_status: () => {
-      match first.val {
-        Some(state) => {
-          first.val = None
-          Ok(state)
+          return Ok(None)
         }
-        None => observe()
-      }
+        let state = match owner {
+          LocalStatus(lease) =>
+            installed_local_observe_status(lease, reference, now)
+          ConfiguredHttpsStatus(_, _, _) =>
+            observe_configured_https_original_status(
+              original,
+              Some(connection),
+              owner,
+              reference,
+              now,
+            )
+        }
+        state.map(wire => {
+          Some({
+            wire,
+            original_checkpoint: false,
+            cancellation_requested: false,
+            journal_only: false,
+          })
+        })
+      },
+      progress: _ => Ok(true),
     },
-    state_wire: state => Ok(state),
-  }
-  @host.client_wait_run(until, since, ports).map_err(installed_local_wait_issue)
+    @publication.Stable,
+    since~,
+    limits={ wire_bytes: 100000, nodes: 10000, depth: 64, },
+  )
+  .map(sample => sample.wire)
+  .map_err(installed_local_wait_issue)
 }

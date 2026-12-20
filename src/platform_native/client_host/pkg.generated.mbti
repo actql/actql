@@ -564,7 +564,7 @@ pub fn select_native_model_http_configuration(@run_publication_host.ClientInferO
 
 pub fn verify_saved_effect_request_value_policies(@program_check.EffectComputationCandidate, @program_check.CompileLimits, (@execution_relation.PreparationRepresentationUnits) -> Result[Unit, @run_publication_host.ClientEffectComputationIssue], (String) -> String?) -> Result[Array[@program_check.HostRequestValuePolicyEvidence], @run_publication_host.ClientEffectComputationIssue]
 
-pub async fn[Failure] watch_original_local_run_status(NativeLocalStatusWatchOptions, NativeLocalStatusWatchPorts[Failure]) -> Result[NativeLocalStatusWatchSample, NativeLocalStatusWatchIssue[Failure]] noraise
+pub async fn[Failure] watch_original_local_run_status(NativeLocalStatusWatchPorts[Failure], @actql/actql/run_publication.RunWaitUntil, watch? : Bool, since? : Int64?, timing? : (() -> Int64, Int64)?, limits? : @actql/actql/run_publication.CommittedPublicationLimits) -> Result[NativeLocalStatusWatchSample, NativeLocalStatusWatchIssue[Failure]] noraise
 
 // Errors
 pub(all) suberror NativeFileEffectCompletionIssue {
@@ -3779,23 +3779,17 @@ pub(all) enum NativeLocalStatusWatchIssue[Failure] {
   StateReferenceUnavailable
   ReferenceChanged
   RevisionRegressed
+  InvalidSince
   ProgressFailed
   WaitUnavailable
   Callback(Failure)
 }
 
-pub(all) struct NativeLocalStatusWatchOptions {
-  watch : Bool
-  final_only : Bool
-  timeout_ms : Int64
-}
-
 pub(all) struct NativeLocalStatusWatchPorts[Failure] {
-  read_original : async () -> Result[NativeLocalStatusWatchSample, Failure]
+  read_original : async () -> Result[NativeLocalStatusWatchSample?, Failure]
   current : () -> Bool
-  now_ms : () -> Int64
-  pause_ms : (Int32) -> Bool
-  interrupted : () -> Bool
+  pause_ms : async (Int32) -> Result[Unit, NativeLocalStatusWatchIssue[Failure]]
+  interrupted : () -> NativeLocalStatusWatchIssue[Failure]?
   progress : (NativeLocalStatusWatchSample) -> Result[Bool, Failure]
 }
 

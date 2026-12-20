@@ -1,11 +1,4 @@
 ///|
-pub(all) struct NativeLocalStatusWatchOptions {
-  watch : Bool
-  final_only : Bool
-  timeout_ms : Int64
-}
-
-///|
 pub(all) struct NativeLocalStatusWatchSample {
   wire : String
   original_checkpoint : Bool
@@ -24,6 +17,7 @@ pub(all) enum NativeLocalStatusWatchIssue[Failure] {
   StateReferenceUnavailable
   ReferenceChanged
   RevisionRegressed
+  InvalidSince
   ProgressFailed
   WaitUnavailable
   Callback(Failure)
@@ -31,27 +25,29 @@ pub(all) enum NativeLocalStatusWatchIssue[Failure] {
 
 ///|
 pub(all) struct NativeLocalStatusWatchPorts[Failure] {
-  read_original : async () -> Result[NativeLocalStatusWatchSample, Failure]
+  read_original : async () -> Result[NativeLocalStatusWatchSample?, Failure]
   current : () -> Bool
-  now_ms : () -> Int64
-  pause_ms : (Int32) -> Bool
-  interrupted : () -> Bool
+  pause_ms : async (Int32) -> Result[Unit, NativeLocalStatusWatchIssue[Failure]]
+  interrupted : () -> NativeLocalStatusWatchIssue[Failure]?
   progress : (NativeLocalStatusWatchSample) -> Result[Bool, Failure]
 }
 
 ///|
-fn watch_saved_status_object(wire : String) -> @decode.ObjectView? {
+fn watch_saved_status_object(
+  wire : String,
+  limits : @publication.CommittedPublicationLimits,
+) -> @decode.ObjectView? {
   guard @source.parse_json_bytes_preserving(@utf8.encode(wire), {
-      max_input_bytes: 65536,
-      max_nodes: 8192,
-      max_depth: 64,
+      max_input_bytes: limits.wire_bytes,
+      max_nodes: limits.nodes,
+      max_depth: limits.depth,
     })
     is Ok(source) &&
     @decode.admit(source, {
-      max_nodes: 8192,
-      max_depth: 64,
-      max_string_bytes: 65536,
-      max_total_string_bytes: 65536,
+      max_nodes: limits.nodes,
+      max_depth: limits.depth,
+      max_string_bytes: limits.wire_bytes,
+      max_total_string_bytes: limits.wire_bytes,
     })
     is Ok(cursor) else {
     return None
@@ -86,12 +82,26 @@ fn watch_saved_checkpoint_key(
 /// Follow the admitted Run and any original pre-observation Checkpoint.
 /// A provisional Checkpoint supplies its own identity without a revision.
 pub async fn[Failure] watch_original_local_run_status(
-  options : NativeLocalStatusWatchOptions,
   ports : NativeLocalStatusWatchPorts[Failure],
+  until : @publication.RunWaitUntil,
+  watch~ : Bool = true,
+  since~ : Int64? = None,
+  timing~ : (() -> Int64, Int64)? = None,
+  limits~ : @publication.CommittedPublicationLimits = {
+    wire_bytes: 65536,
+    nodes: 8192,
+    depth: 64,
+  },
 ) -> Result[NativeLocalStatusWatchSample, NativeLocalStatusWatchIssue[Failure]] noraise {
-  let start = (ports.now_ms)()
-  if start < 0L {
-    return Err(ClockUnavailable)
+  let start = match timing {
+    Some((now_ms, _)) => {
+      let start = now_ms()
+      if start < 0L {
+        return Err(ClockUnavailable)
+      }
+      start
+    }
+    None => 0L
   }
   let mut last = start
   let mut prior_revision = None
@@ -100,17 +110,19 @@ pub async fn[Failure] watch_original_local_run_status(
   let mut prior_cancellation = false
   let mut prior_journal_only = false
   let deadline = () => {
-    if (ports.interrupted)() {
-      return Err(Interrupted)
+    if (ports.interrupted)() is Some(issue) {
+      return Err(issue)
     }
-    let now = (ports.now_ms)()
-    if now < last {
-      return Err(ClockUnavailable)
+    if timing is Some((now_ms, timeout_ms)) {
+      let now = now_ms()
+      if now < last {
+        return Err(ClockUnavailable)
+      }
+      if now - start >= timeout_ms {
+        return Err(TimedOut)
+      }
+      last = now
     }
-    if now - start >= options.timeout_ms {
-      return Err(TimedOut)
-    }
-    last = now
     Ok(())
   }
   let current = () => {
@@ -125,22 +137,37 @@ pub async fn[Failure] watch_original_local_run_status(
   let ready = fn(
     sample : NativeLocalStatusWatchSample,
   ) -> Result[Bool, NativeLocalStatusWatchIssue[Failure]] {
-    guard watch_saved_status_object(sample.wire) is Some(object) else {
-      return Err(StateUnavailable)
-    }
-    let revision_field = @decode.lookup(object, "revision")
-    let revision = revision_field.bind(value => {
-      @decode.safe_integer(value).to_option()
-    })
-    let checkpoint = if options.watch &&
-      sample.original_checkpoint &&
-      revision_field is None {
-      guard watch_saved_status_text(object, "status") is Some(status) &&
-        !status.is_empty() &&
-        status.length() <= 4096 else {
-        return Err(CheckpointUnavailable)
+    let (id, revision, checkpoint, ready) = match
+      @publication.decode_run_wait_state(
+        sample.wire,
+        limits.wire_bytes,
+        limits.nodes,
+        limits.depth,
+      ) {
+      Ok(state) => {
+        let { id: RunId(id), revision: RunRevision(revision), .. } = state.order()
+        let ready = match state.wait_ready(since, until) {
+          Ok(ready) => ready
+          Err(InvalidSince) => return Err(InvalidSince)
+          Err(InvalidState) => return Err(StateUnavailable)
+        }
+        (id, Some(revision), None, ready)
       }
-      if status == "waiting_checkpoint" {
+      Err(_) => {
+        guard watch &&
+          sample.original_checkpoint &&
+          watch_saved_status_object(sample.wire, limits) is Some(object) &&
+          @decode.lookup(object, "revision") is None else {
+          return Err(StateUnavailable)
+        }
+        guard watch_saved_status_text(object, "status") is Some(status) &&
+          !status.is_empty() &&
+          status.length() <= 4096 else {
+          return Err(CheckpointUnavailable)
+        }
+        guard status == "waiting_checkpoint" else {
+          return Err(StateUnavailable)
+        }
         guard @decode.lookup(object, "checkpoint") is Some(value) &&
           @decode.open_object(value) is Ok(checkpoint) else {
           return Err(StateReferenceUnavailable)
@@ -148,39 +175,14 @@ pub async fn[Failure] watch_original_local_run_status(
         guard watch_saved_checkpoint_key(checkpoint) is Some(key) else {
           return Err(CheckpointUnavailable)
         }
-        Some(key)
-      } else {
-        None
+        guard watch_saved_status_text(object, "run_id") is Some(id) else {
+          return Err(StateReferenceUnavailable)
+        }
+        if prior_revision is Some(_) {
+          return Err(RevisionRegressed)
+        }
+        (id, None, Some(key), until is Stable)
       }
-    } else {
-      None
-    }
-    let ready = if checkpoint is Some(_) {
-      if prior_revision is Some(_) {
-        return Err(RevisionRegressed)
-      }
-      !options.final_only
-    } else {
-      guard revision is Some(_) &&
-        @publication.run_wait_ready_until(
-          sample.wire,
-          None,
-          if options.final_only {
-            @publication.Final
-          } else {
-            @publication.Stable
-          },
-          65536,
-          8192,
-          64,
-        )
-        is Ok(ready) else {
-        return Err(StateUnavailable)
-      }
-      ready
-    }
-    guard watch_saved_status_text(object, "run_id") is Some(id) else {
-      return Err(StateReferenceUnavailable)
     }
     if original_id is Some(expected) && id != expected {
       return Err(ReferenceChanged)
@@ -191,7 +193,7 @@ pub async fn[Failure] watch_original_local_run_status(
       return Err(RevisionRegressed)
     }
     original_id = Some(id)
-    if !options.watch || ready {
+    if !watch || ready {
       return Ok(true)
     }
     let changed = match checkpoint {
@@ -223,17 +225,16 @@ pub async fn[Failure] watch_original_local_run_status(
     () => (ports.read_original)().map_err(issue => Callback(issue)),
     ready,
     () => {
-      deadline().bind(_ => {
-        let quantum = Int64::min(
-          @host.CLIENT_WAIT_OBSERVATION_INTERVAL_MS.to_int64(),
-          options.timeout_ms - (last - start),
-        )
-        if (ports.pause_ms)(quantum.to_int()) {
-          Ok(())
-        } else {
-          Err(WaitUnavailable)
-        }
-      })
+      if deadline() is Err(issue) {
+        return Err(issue)
+      }
+      let interval = @host.CLIENT_WAIT_OBSERVATION_INTERVAL_MS
+      let quantum = match timing {
+        Some((_, timeout_ms)) =>
+          Int64::min(interval.to_int64(), timeout_ms - (last - start)).to_int()
+        None => interval
+      }
+      (ports.pause_ms)(quantum)
     },
     current,
   ) catch {

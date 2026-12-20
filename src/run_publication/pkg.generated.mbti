@@ -482,6 +482,8 @@ pub fn decode_private_evidence_envelope(Bytes, extent? : PrivateEvidenceExtent) 
 
 pub fn decode_run_state_wire(@json.Json) -> Result[RunStateWire, RunStateWireIssue]
 
+pub fn decode_run_wait_state(String, Int32, Int32, Int32) -> Result[RunStateWire, RunWaitIssue]
+
 pub async fn deliver_result_row_batches(ResultDeliveryRowIO, ResultDeliverySerializer, ResultDeliveryRowWorkspace?, Double) -> Unit
 
 pub async fn deliver_result_row_chunks(async (async (FixedArray[String]) -> Unit, (async (Int32) -> Double)?) -> Unit, async (Bytes, Int64) -> Unit, () -> Unit raise, ResultDeliverySerializer, ResultDeliveryRowWorkspace?, Double) -> Unit

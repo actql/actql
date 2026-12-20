@@ -40,6 +40,18 @@ pub fn run_wait_ready_until(
   if since is Some(revision) && !valid_observation_revision(revision) {
     return Err(InvalidSince)
   }
+  decode_run_wait_state(wire, max_bytes, max_nodes, max_depth).bind(state => {
+    state.wait_ready(since, until)
+  })
+}
+
+///|
+pub fn decode_run_wait_state(
+  wire : String,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Result[RunStateWire, RunWaitIssue] {
   let value = match
     parse_contract_wire(wire, max_bytes, max_nodes, max_depth, data_keys=true) {
     Ok(value) => value
@@ -49,7 +61,7 @@ pub fn run_wait_ready_until(
     is Some(state) else {
     return Err(InvalidState)
   }
-  state.wait_ready(since, until)
+  Ok(state)
 }
 
 ///|
