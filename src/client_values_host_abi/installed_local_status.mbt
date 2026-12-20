@@ -206,12 +206,13 @@ async fn observe_installed_original_status(
   now : () -> Double,
 ) -> Result[String, InstalledLocalRuntimeIssue] {
   match owner.saved_status(reference, now()) {
-    Ok(state) if state.refresh_result_availability() =>
-      refresh_original_publication_status(
-        original, connection, owner, reference, now,
-      )
-    other => other.bind(installed_local_project_saved_status)
+    Ok(state) if state.refresh_result_availability() => ()
+    Err(SavedState(ModelProofRequired)) => ()
+    other => return other.bind(installed_local_project_saved_status)
   }
+  refresh_original_publication_status(
+    original, connection, owner, reference, now,
+  )
 }
 
 ///|
