@@ -360,10 +360,8 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 !/adapters/host-node/request-keyed-content-caller.test.mjs
 !/adapters/host-node/request-model-caller-lifetime.test.mjs
 !/adapters/host-node/request-model-material-resources.test.mjs
-!/adapters/host-node/request-model-plan.test.mjs
 !/adapters/host-node/request-model-source-ledger.test.mjs
 !/adapters/host-node/request-preparation-parent.test.mjs
-!/adapters/host-node/request-program-module-body-callers.test.mjs
 !/adapters/host-node/requested-effect-checkpoints.test.mjs
 !/adapters/host-node/rest-source-initial-material.test.mjs
 !/adapters/host-node/rest-source-page-typed.test.mjs
