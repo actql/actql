@@ -196,6 +196,7 @@ pub fn InstalledCapturedSitePlacement::prepare_compute_request(
 struct InstalledCapturedSiteExecution {
   placement : InstalledCapturedSitePlacement
   execution : @strategy.TaskExecution
+  obligations : @execution.ManagedObligations
 }
 
 ///|
@@ -220,6 +221,7 @@ pub fn InstalledCapturedSiteExecution::execution(
 pub fn[I] InstalledCapturedSitePlacement::start(
   self : Self,
   run : @strategy.CapturedDAG,
+  original : @connector.ManagedFixedComputeRequest[I],
   prepared : @connector.PreparedManagedExecution[I, Unit, @strategy.RunIssue],
 ) -> Result[InstalledCapturedSiteExecution, InstalledCapturedSiteDispatchIssue] {
   if !physical_equal(run, self.run) ||
@@ -230,14 +232,22 @@ pub fn[I] InstalledCapturedSitePlacement::start(
   let registration = @connector.managed_fixed_compute_candidate_registration(
     candidate,
   )
-  if !physical_equal(registration, self.registration) {
+  if !physical_equal(registration, self.registration) ||
+    !physical_equal(
+      @connector.managed_fixed_compute_candidate_request(candidate),
+      original,
+    ) {
     return Err(ForeignRegistration)
   }
   @strategy.select_captured_managed_registration(run, self.slot, registration)
   .bind(_ => {
     @strategy.start_captured_managed_execution(run, self.slot, prepared)
   })
-  .map(pair => { placement: self, execution: pair.1, })
+  .map(pair => {
+    placement: self,
+    execution: pair.1,
+    obligations: @connector.managed_fixed_compute_request_obligations(original),
+  })
   .map_err(issue => Start(issue))
 }
 
@@ -246,6 +256,7 @@ pub fn[I] InstalledCapturedSitePlacement::start(
 /// return this task before the driver authorizes the slot to start.
 pub fn[I] InstalledCapturedSitePlacement::values_task(
   self : Self,
+  original : @connector.ManagedFixedComputeRequest[I],
   prepared : @connector.PreparedManagedExecution[I, Unit, @strategy.RunIssue],
   advance : async (InstalledCapturedSiteExecution) -> Result[
     InstalledPlacedValuesProgress,
@@ -263,7 +274,7 @@ pub fn[I] InstalledCapturedSitePlacement::values_task(
         None => {
           guard next.val is Some(prepared) else { return Err(Fenced) }
           next.val = None
-          match self.start(self.run, prepared) {
+          match self.start(self.run, original, prepared) {
             Ok(original) => {
               running.val = Some(original)
               original
@@ -400,6 +411,7 @@ pub fn InstalledCapturedSiteExecution::prepare_dispatch(
     transfer_destination,
     transfer_authority,
     authority,
+    self.obligations,
     authorize_route~,
   )
   .map_err(issue => Placement(issue))

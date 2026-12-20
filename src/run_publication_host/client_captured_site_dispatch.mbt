@@ -177,13 +177,18 @@ pub fn prepare_placed_client_site_dispatch(
   transfer_destination : @remote.RemoteRetainedInputDestination,
   transfer_authority : ClientRetainedTransferAuthority,
   authority : () -> String,
+  obligations : @execution.ManagedObligations,
   authorize_route~ : ((@transfer.RemoteTransferRequest) -> Bool)? = None,
 ) -> Result[
   (ClientCapturedSiteDispatch, ClientRetainedTaskHandoff),
   ClientCapturedSiteDispatchIssue,
 ] {
   let original = placement.original
-  let selected = placement.selected
+  let obligations_cid = match @execution.managed_obligations_cid(obligations) {
+    Ok(value) => value
+    Err(_) => return Err(InvalidPlacement)
+  }
+  let selected = { ..placement.selected, obligations_cid, }
   prepare_current_client_retained_task_handoff(
     producer,
     receipt,

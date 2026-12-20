@@ -1381,6 +1381,11 @@ pub fn dispatch_request_budget_cid(request : DispatchRequest) -> String {
 }
 
 ///|
+pub fn dispatch_request_obligations_cid(request : DispatchRequest) -> String {
+  request.obligations_cid
+}
+
+///|
 /// Selected Host registration named by this exact dispatch. The registration
 /// name is only one part of execution admission; it grants no capability by
 /// itself.

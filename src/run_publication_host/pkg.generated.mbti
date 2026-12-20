@@ -553,6 +553,8 @@ pub fn check_source_free_client_effect_preview_identities(PreparedClientEffectCo
 
 pub fn[E] check_unresolved_client_submitted_restart(ClientSubmittedJournalRestart, (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E], E) -> Result[Bool, E]
 
+pub fn checked_placed_client_task_obligations_cid(PreparedClientProgram, Int32) -> Result[String, @execution_relation.ManagedObligationIssue]
+
 pub fn claim_client_model_read_preparation(ClientModelReadPreparation, ClientCompiledRun, @run_publication.PublicationContract, ClientInferPlanGraph, Int64, Int64) -> Result[ClientModelReadConsumer, ClientModelReadPreparationIssue]
 
 pub fn claim_client_node_model_preparation_layout(ClientModelReadPreparation, ClientCompiledRun, @run_publication.PublicationContract, ClientInferPlanGraph, ClientNodeModelPreparationLayout?, @check_environment.ModelResponseProfileInstallation, String, String, @check_environment.DecisionProbabilityProfile?) -> Result[ClientModelReadConsumer, ClientModelPreparationLayoutIssue]
@@ -3807,7 +3809,7 @@ pub fn prepare_parsed_client_effect_computation(@stage_syntax.Program, @program_
 
 pub fn prepare_parsed_effect_free_client_program(@stage_syntax.Program, @program_check.CheckEnvironment, @decode_core.Cursor?, ClientProgramPreparationLimits, source_catalog? : @program_check.PreparedSourceCatalog?) -> Result[PreparedClientProgram, ClientProgramPreparationIssue]
 
-pub fn prepare_placed_client_site_dispatch(ClientCapturedSitePlacement, @remote_site_protocol.CoordinatorDispatchJournal, Int32, String, ClientRetainedInputProducer, ClientRetainedTransferReceipt, @remote_site_protocol.RemoteRetainedInputDestination, ClientRetainedTransferAuthority, () -> String, authorize_route? : ((@remote_transfer.RemoteTransferRequest) -> Bool)?) -> Result[(ClientCapturedSiteDispatch, ClientRetainedTaskHandoff), ClientCapturedSiteDispatchIssue]
+pub fn prepare_placed_client_site_dispatch(ClientCapturedSitePlacement, @remote_site_protocol.CoordinatorDispatchJournal, Int32, String, ClientRetainedInputProducer, ClientRetainedTransferReceipt, @remote_site_protocol.RemoteRetainedInputDestination, ClientRetainedTransferAuthority, () -> String, @execution_relation.ManagedObligations, authorize_route? : ((@remote_transfer.RemoteTransferRequest) -> Bool)?) -> Result[(ClientCapturedSiteDispatch, ClientRetainedTaskHandoff), ClientCapturedSiteDispatchIssue]
 
 pub fn prepare_prepared_client_full_sequence(PreparedClientProgram, Int32, @lowering_relation.SequenceLimits) -> Result[@lowering_relation.PreparedSequence, ClientValuesPipelineIssue]
 

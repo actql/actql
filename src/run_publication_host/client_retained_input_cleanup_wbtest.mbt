@@ -276,6 +276,11 @@ test "captured dependent dispatch uses the live Transfer at its placed Site" {
     document~,
   )
   let prepared = f.materials.prepared
+  let obligations = @strategy.checked_process_task_managed_obligations(
+    prepared_client_graph(prepared),
+    1,
+    1,
+  ).unwrap()
   guard f.materials.compilation is Tasks(compilation) else {
     fail("retained fixture must have an original Task compilation")
   }
@@ -385,6 +390,7 @@ test "captured dependent dispatch uses the live Transfer at its placed Site" {
       destination,
       transfer_authority,
       () => authority,
+      obligations,
     )
     is Err(RetainedInput(ForeignConsumer)),
   )
@@ -481,6 +487,7 @@ test "captured dependent dispatch uses the live Transfer at its placed Site" {
       destination,
       transfer_authority,
       () => authority,
+      obligations,
       authorize_route=Some(authorize_route),
     )
   }
@@ -492,6 +499,21 @@ test "captured dependent dispatch uses the live Transfer at its placed Site" {
   let reads_at_placement = transfer_reads.val
   let grants_at_placement = authorizations.val
   let (issued, handoff) = issue(_ => true).unwrap()
+  let original_obligations = @remote.dispatch_request_obligations_cid(
+    @remote.coordinator_dispatch_admission_request(issued.admission),
+  )
+  assert_eq(
+    original_obligations,
+    checked_placed_client_task_obligations_cid(prepared, 1).unwrap(),
+  )
+  assert_eq(
+    original_obligations, "sha256:f17fd6ea5adc7cc03a4f23a699ee70df21bd88becb14518ae02244bee1be4524",
+  )
+  assert_false(original_obligations == offers[1].site.obligations_cid)
+  assert_false(
+    original_obligations ==
+    checked_placed_client_task_obligations_cid(prepared, 0).unwrap(),
+  )
   assert_eq(transfer_reads.val, reads_at_placement + 2)
   assert_eq(authorizations.val, grants_at_placement + 1)
   assert_eq(observed_offers, ["site-a", "site-b"])

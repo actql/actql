@@ -657,7 +657,8 @@ async test "placed Query compute reserves its selected task's original Transfer 
   }
   let before = @resources.ledger_usage(value.ledger)
   assert_true(
-    selected.start(run, candidate(registry())) is Err(ForeignRegistration),
+    selected.start(run, compute, candidate(registry()))
+    is Err(ForeignRegistration),
   )
   assert_eq(starts.val, 0)
   assert_eq(@resources.ledger_usage(value.ledger), before)
@@ -665,6 +666,7 @@ async test "placed Query compute reserves its selected task's original Transfer 
   let stop_checks = Ref(0)
   let stop_confirmed = Ref(false)
   let task = selected.values_task(
+    compute,
     candidate(chosen),
     original => {
       if observed.val is Some(previous) {
@@ -725,7 +727,9 @@ async test "placed Query compute reserves its selected task's original Transfer 
     selected.prepare_compute_request(capacity, 100, 10000)
     is Err(TaskNotCurrent),
   )
-  assert_true(selected.start(run, candidate(chosen)) is Err(TaskNotCurrent))
+  assert_true(
+    selected.start(run, compute, candidate(chosen)) is Err(TaskNotCurrent),
+  )
   assert_eq(starts.val, 1)
   assert_true(started.charge_transfer(offered_bytes + 1L) is Err(TransferLimit))
   assert_eq(@resources.ledger_usage(value.ledger), reserved)

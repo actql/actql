@@ -1104,15 +1104,16 @@ pub fn[P] NativeClientRelationFileWork::placed_compute_task(
   if !adopted.admits_dispatch(producer_request) {
     return Err(RetainedInput(@host.AuthorizationUnavailable))
   }
-  let prepared = match
-    placement
-    .prepare_compute_request(
+  let compute = match
+    placement.prepare_compute_request(
       physical.compute_capacity,
       physical.compute_metadata_entries,
       physical.compute_name_bytes,
-    )
-    .map_err(issue => Placement(issue))
-    .bind(physical.prepare_compute) {
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(Placement(issue))
+  }
+  let prepared = match (physical.prepare_compute)(compute) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
@@ -1281,6 +1282,7 @@ pub fn[P] NativeClientRelationFileWork::placed_compute_task(
     }
   }
   let task = placement.values_task(
+    compute,
     prepared,
     async fn(execution) noraise {
       let original = match delivery.val {

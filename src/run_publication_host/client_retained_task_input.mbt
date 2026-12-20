@@ -591,6 +591,17 @@ fn issue_client_retained_task_dispatch(
     prepared, compilation, admission, definition, request, task, selected, input,
     current,
   ).bind(_ => {
+    let producer = client_retained_input_producer_dispatch(input.producer)
+    let selected = if @remote.dispatch_request_execution_scope(producer)[0] ==
+      selected.site_key {
+      selected
+    } else {
+      guard checked_placed_client_task_obligations_cid(prepared, task)
+        is Ok(obligations_cid) else {
+        return Err(Dispatch(UnsupportedTask))
+      }
+      { ..selected, obligations_cid, }
+    }
     client_task_dispatch_with_input(
       prepared,
       compilation,
@@ -605,6 +616,20 @@ fn issue_client_retained_task_dispatch(
       source,
     ).map_err(issue => Dispatch(issue))
   })
+}
+
+///|
+/// The installed pure-process policy has at most one task output identity.
+/// Both Coordinator and recipient use the admitted original Task graph.
+pub fn checked_placed_client_task_obligations_cid(
+  prepared : PreparedClientProgram,
+  task : Int32,
+) -> Result[String, @execution.ManagedObligationIssue] {
+  @strategy.checked_process_task_managed_obligations(
+    prepared_client_graph(prepared),
+    task,
+    1,
+  ).bind(@execution.managed_obligations_cid)
 }
 
 ///|

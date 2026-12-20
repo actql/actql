@@ -617,6 +617,8 @@ pub fn checked_effect_table_input_stage(@physical_strategy.CheckedEffectTableInp
 
 pub fn checked_effect_table_input_task(@physical_strategy.CheckedEffectTableInputPort) -> Int32
 
+pub fn checked_process_task_managed_obligations(@physical_strategy.CheckedDAG, Int32, Int32) -> Result[@execution_relation.ManagedObligations, @execution_relation.ManagedObligationIssue]
+
 pub fn checked_source_free_effect_control_has_entry(@physical_strategy.CheckedDAG) -> Bool
 
 pub fn checked_task_control_entry_boundary_issue(@physical_strategy.CheckedDAG) -> Int32?

@@ -1067,6 +1067,8 @@ pub fn managed_input_binding_profile_cid(ManagedInputBinding) -> String
 
 pub fn managed_input_binding_same(ManagedInputBinding, ManagedInputBinding) -> Bool
 
+pub fn managed_obligations_cid(ManagedObligations) -> Result[String, ManagedObligationIssue]
+
 pub fn managed_obligations_identities(ManagedObligations) -> Array[ManagedIdentityRequirement]
 
 pub fn managed_obligations_owner(ManagedObligations) -> @lowering_relation.BoundPrepared

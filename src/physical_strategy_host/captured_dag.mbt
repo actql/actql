@@ -1517,13 +1517,47 @@ pub fn captured_next_managed_obligations(
   run : CapturedDAG,
   max_entries : Int32,
 ) -> Result[@execution.ManagedObligations, @execution.ManagedObligationIssue] {
-  guard next_captured_task(run) is Some(task) &&
-    run.graph.owners_at(task) is Some(owner) else {
+  guard next_captured_task(run) is Some(task) else {
     return Err(@execution.InvalidLimits)
   }
   run.managed_identity_policy_sealed = true
+  checked_task_managed_obligations(
+    run.graph,
+    task,
+    max_entries,
+    run.managed_publication_identity,
+    run.managed_consumer_identity,
+    run.managed_host_identity,
+  )
+}
+
+///|
+/// Reconstitute the installed process policy from the original full graph.
+/// A retained-input receiver's runnable view omits downstream consumers.
+pub fn checked_process_task_managed_obligations(
+  graph : CheckedDAG,
+  task : Int32,
+  max_entries : Int32,
+) -> Result[@execution.ManagedObligations, @execution.ManagedObligationIssue] {
+  checked_task_managed_obligations(
+    graph, task, max_entries, false, false, false,
+  )
+}
+
+///|
+fn checked_task_managed_obligations(
+  graph : CheckedDAG,
+  task : Int32,
+  max_entries : Int32,
+  managed_publication_identity : Bool,
+  managed_consumer_identity : Bool,
+  managed_host_identity : Bool,
+) -> Result[@execution.ManagedObligations, @execution.ManagedObligationIssue] {
+  guard graph.owners_at(task) is Some(owner) else {
+    return Err(@execution.InvalidLimits)
+  }
   let mut has_consumer = false
-  for edge in run.graph.data_iter() {
+  for edge in graph.data_iter() {
     if edge.producer == task {
       has_consumer = true
       break
@@ -1534,21 +1568,19 @@ pub fn captured_next_managed_obligations(
     return Err(@execution.InvalidLimits)
   }
   let mut result_count = 0
-  for result in run.graph.results_iter() {
+  for result in graph.results_iter() {
     if result.task == task {
       result_count += 1
     }
   }
-  let task_identity = has_consumer ||
-    result_count == 0 ||
-    run.managed_host_identity
+  let task_identity = has_consumer || result_count == 0 || managed_host_identity
   let required = result_count.to_int64() *
-    (if run.managed_publication_identity { 1L } else { 0L }) +
+    (if managed_publication_identity { 1L } else { 0L }) +
     (if task_identity { 1L } else { 0L })
   if required > max_entries.to_int64() {
     return Err(@execution.InvalidLimits)
   }
-  let result_occurrences = run.graph
+  let result_occurrences = graph
     .results_iter()
     .filter_map(result => {
       if result.task == task {
@@ -1561,18 +1593,18 @@ pub fn captured_next_managed_obligations(
   // A requested publication is resolved only through checked root Results,
   // even when the same producer also has graph consumers. Merely having no
   // consumer is never publication evidence.
-  let publication_required = run.managed_publication_identity &&
+  let publication_required = managed_publication_identity &&
     !result_occurrences.is_empty()
-  let consumer_required = run.managed_consumer_identity && has_consumer
+  let consumer_required = managed_consumer_identity && has_consumer
   let identities : Array[@execution.ManagedIdentityRequirement] = []
-  if has_consumer || result_occurrences.is_empty() || run.managed_host_identity {
+  if has_consumer || result_occurrences.is_empty() || managed_host_identity {
     identities.push({
       domain: @execution.OrderedRows,
       subject: @execution.TaskOutput,
       occurrence: None,
       need: if consumer_required {
         @execution.EstablishedBy(@execution.BeforeCidOperation)
-      } else if run.managed_host_identity {
+      } else if managed_host_identity {
         @execution.EstablishedBy(@execution.BeforeDiscard)
       } else {
         @execution.UnestablishedRetained
@@ -1592,12 +1624,12 @@ pub fn captured_next_managed_obligations(
   @execution.prepare_managed_obligations(
     owner,
     identities,
-    if publication_required || run.managed_host_identity {
+    if publication_required || managed_host_identity {
       @execution.LogicalContentAddressed
     } else {
       @execution.ManagedUse
     },
-    if consumer_required || run.managed_host_identity {
+    if consumer_required || managed_host_identity {
       @execution.LogicalContentIdentity
     } else {
       @execution.MaterialBinding
