@@ -4,6 +4,7 @@
 pub struct NativeLocalFileProducerRuntime {
   priv installation : NativeLocalFileSiteInstallation
   priv producer : NativeLocalFileProducer
+  priv live_site : @site.ExecutionSite
   priv journal : @journal.Journal
   priv runtime : @remote_runtime.NativeRemoteRuntime
 }
@@ -68,7 +69,7 @@ pub fn NativeLocalFileSiteInstallation::open_producer_runtime(
   .claim_starts_as(
     @runtime_bundle.native_active_runtime_process_hold_id(active),
   )
-  .map(_ => { installation: self, producer, journal, runtime, })
+  .map(_ => { installation: self, producer, live_site, journal, runtime, })
 }
 
 ///|
@@ -140,6 +141,35 @@ fn NativeLocalFileProducerRuntime::publish(
     }
     Err(_) => self.observe(request, receive)
   }
+}
+
+///|
+fn NativeLocalFileProducerRuntime::plan_transfer(
+  self : Self,
+  producer : @host.ClientRetainedInputProducer,
+  intent : @remote_site.RemoteRetainedInputIntent,
+  current : @host.ClientRetainedInputCurrent,
+  authority : @host.ClientRetainedTransferAuthority,
+) -> Result[@remote_site.RemoteRetainedInputPlan, NativeLocalFileTransferIssue] {
+  @resident.plan_resident_retained_input_transfer(
+    self.runtime,
+    producer,
+    intent,
+    current,
+    self.live_site,
+    live_destination_limits=Some({
+      max_chunks: authority.max_chunks,
+      max_manifest_bytes: authority.max_manifest_bytes,
+      max_referenced_bytes: authority.max_referenced_bytes,
+    }),
+  ).map_err(issue => {
+    match issue {
+      @resident.Input(cause) => RetainedInput(cause)
+      @resident.ForeignProducer => RetainedInput(@host.ForeignTransfer)
+      @resident.Output(_) => RetainedInput(@host.ProducerUnavailable)
+      _ => TransferUnavailable
+    }
+  })
 }
 
 ///|

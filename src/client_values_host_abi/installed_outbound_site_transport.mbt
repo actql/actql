@@ -86,17 +86,6 @@ fn NodePlacedFileTransferContinuation::original(
 }
 
 ///|
-extern "js" fn NodePlacedFileSiteTransport::plan_transfer(
-  self : Self,
-  poll : @installed_host.NativePlacedFilePoll[@remote.RemoteRetainedInputPlan],
-) -> @js_async.Promise[
-  Result[
-    @remote.RemoteRetainedInputPlan,
-    @installed_host.NativeLocalFileTransferIssue,
-  ],
-] = "(port, poll) => port.planTransfer(poll)"
-
-///|
 extern "js" fn NodePlacedFileSiteTransport::transfer_retained_input(
   self : Self,
   poll : @installed_host.NativePlacedFilePoll[@remote.RemoteRetainedInputResult],
@@ -173,11 +162,6 @@ fn NodePlacedFileSitePortsInput::original(
     refuse: ports.refuse,
     physical: {
       synchronous: ports.physical,
-      plan_transfer: async fn(poll) noraise {
-        transport.plan_transfer(poll).wait() catch {
-          _ => Err(@installed_host.TransferUnavailable)
-        }
-      },
       transfer: async fn(poll, current, receive, charge) noraise {
         let reply = transport
           .transfer_retained_input(poll, current, receive, charge)

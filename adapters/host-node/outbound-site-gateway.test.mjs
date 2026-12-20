@@ -2080,18 +2080,20 @@ test('placed File plan reports return only to the matching Work over mTLS',
       ],
     }, {control});
     t.after(() => gateway.close());
-    const delivery = bindPlacedFileGatewayDelivery(gateway);
     const fromSite = (path, body) =>
       postFromSiteProcess(root, gateway.origin, source + path, 'site', body);
     const admitted = [];
     const request = (edge, signal) => {
       const envelope = JSON.stringify({edge});
-      const plan = delivery.planTransfer({dispatch: producer, envelope, admit(wire, cid) {
-        assert.equal(cid, physicalCid(wire));
-        if (wire !== envelope) return {$tag: 0, _0: new Error('ForeignTransfer')};
-        admitted.push(edge);
-        return {$tag: 1, _0: {edge}};
-      }}, signal);
+      const plan = gateway.retainedPlan({dispatch: producer, signal, original: {
+        envelope,
+        admit({wire, cid}) {
+          assert.equal(cid, physicalCid(wire));
+          if (wire !== envelope) throw new Error('ForeignTransfer');
+          admitted.push(edge);
+          return {edge};
+        },
+      }});
       plan.catch(() => {});
       return plan;
     };

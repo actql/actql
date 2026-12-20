@@ -254,11 +254,6 @@ export function bindPlacedFileGatewayDelivery(gateway, borrowCurrent) {
     },
   });
   return Object.freeze({
-    planTransfer(poll, signal) {
-      return gateway.retainedPlan({dispatch: poll.dispatch, signal,
-        original: {envelope: poll.envelope,
-          admit: ({wire, cid}) => placedFileReply(poll.admit(wire, cid))}});
-    },
     transfer(poll, receive, signal) {
       return gateway.retainedTransfer({dispatch: poll.dispatch, signal,
         original: {envelope: poll.envelope,

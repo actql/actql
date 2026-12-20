@@ -1006,12 +1006,6 @@ pub(all) struct NativePlacedFileSynchronousPhysical {
 /// with the Transfer until the receipt or a confirmed stop returns it.
 pub(all) struct NativePlacedFilePhysical {
   synchronous : NativePlacedFileSynchronousPhysical
-  plan_transfer : async (
-    NativePlacedFilePoll[@remote_site.RemoteRetainedInputPlan],
-  ) -> Result[
-    @remote_site.RemoteRetainedInputPlan,
-    NativeLocalFileTransferIssue,
-  ] noraise
   transfer : async (
     NativePlacedFilePoll[@remote_site.RemoteRetainedInputResult],
     (String) -> Result[
@@ -1438,39 +1432,14 @@ fn NativeClientRelationFileWork::placed_compute_task(
       Ok(value) => value
       Err(issue) => return Err(RetainedInput(issue))
     }
-    let envelope = match
-      @remote_site.remote_poll_retained_input_plan_json(intent) {
-      Ok(body) => body
-      Err(_) => return Err(RetainedInput(@host.Encoding))
-    }
-    let poll : NativePlacedFilePoll[@remote_site.RemoteRetainedInputPlan] = {
-      dispatch: producer_request,
-      envelope,
-      admit: (body, cid) => {
-        let plan = match
-          @remote_site.admit_remote_retained_input_plan_json(
-            body,
-            cid,
-            intent,
-            authority.max_chunks,
-            authority.max_manifest_bytes,
-            authority.max_referenced_bytes,
-          ) {
-          Ok(value) => value
-          Err(_) => return Err(RetainedInput(@host.ForeignTransfer))
-        }
-        @host.validate_client_retained_input_plan(
-          original, intent, plan, transfer_current,
-        )
-        .map(_ => plan)
-        .map_err(issue => RetainedInput(issue))
-      },
-    }
-    let plan = match (physical.plan_transfer)(poll) {
+    let plan = match
+      producer_runtime.plan_transfer(
+        original, intent, transfer_current, authority,
+      ) {
       Ok(value) => value
       Err(issue) => return Err(issue)
     }
-    // The physical plan wait and authorization can outlive the selected slot.
+    // The live authorization port can change the selected slot.
     if !execution.current() {
       return Err(Placement(@local.TaskNotCurrent))
     }
