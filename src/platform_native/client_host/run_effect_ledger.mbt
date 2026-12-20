@@ -279,7 +279,8 @@ fn NativeClientRunJournal::record_effect_row_unknown_with_operations(
   dispatch : NativeClientEffectDispatchClaim,
   operations : NativeClientJournalOperationAccess,
   abandoned? : (
-    NativeClientEffectResumeClaim,
+    String,
+    @checkpoint.ResumeClaim,
     @effect.LogicalItemLocator,
     String,
   ),
@@ -320,24 +321,18 @@ fn NativeClientRunJournal::record_effect_row_unknown_with_operations(
       Err(issue) => return Err(Checkpoint(Ledger(issue)))
     }
     let mut next = checkpoint
-    if abandoned is Some((claim, locator, at)) {
-      guard physical_equal(self, claim.journal) &&
-        claim.request == dispatch.request &&
-        claim.checkpoint_cid == dispatch.checkpoint_cid &&
-        claim.resolution_cid == dispatch.resolution_cid &&
-        @effect.logical_item_locator_cid(locator) ==
-        dispatch.dispatching.logical_item_locator_cid &&
-        unknown.attempt_sequence == dispatch.dispatching.attempt_sequence else {
+    if abandoned is Some((intent_id, claim, locator, at)) {
+      guard unknown.attempt_sequence == dispatch.dispatching.attempt_sequence else {
         return Err(Checkpoint(InvalidMaterial))
       }
       // Record the unknown row even if the lease has expired. Only the
       // original generation may conclude its continuation.
       if checkpoint.state.status == @publication.Resuming &&
-        checkpoint.resume_intent_id == Some(claim.intent_id) &&
+        checkpoint.resume_intent_id == Some(intent_id) &&
         checkpoint.resume_intent is Some(intent) &&
         intent.state == @checkpoint.ResumeClaimed &&
-        intent.generation == claim.claim.generation &&
-        intent.claimant == claim.claim.claimant {
+        intent.generation == claim.generation &&
+        intent.claimant == claim.claimant {
         let effects = checkpoint.unknown_effects.copy()
         if !effects.contains(locator.effect_id) {
           effects.push(locator.effect_id)

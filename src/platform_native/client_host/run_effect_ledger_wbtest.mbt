@@ -88,7 +88,12 @@ test "Native abandoned File response retains the reconciliation state atomically
     is Ok(DispatchRecorded(dispatch)) else {
     fail("original dispatch missing")
   }
-  let abandoned = (claim, locator, "2026-10-10T00:03:01.000Z")
+  let abandoned = (
+    claim.intent_id,
+    claim.claim,
+    locator,
+    "2026-10-10T00:03:01.000Z",
+  )
   let unknown = journal
     .record_effect_row_unknown_with_operations(dispatch, access, abandoned~)
     .unwrap()

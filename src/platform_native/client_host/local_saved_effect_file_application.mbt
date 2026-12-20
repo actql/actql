@@ -655,7 +655,7 @@ fn NativeLocalSavedEffectFileWork::retain_pending_file_unknown(
           .record_effect_row_unknown_with_operations(
             dispatch,
             access,
-            abandoned=(claim, locator, at),
+            abandoned=(claim.intent_id, claim.claim, locator, at),
           )
           .map_err(issue => Journal(issue))
         })
