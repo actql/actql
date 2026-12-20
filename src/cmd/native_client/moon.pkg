@@ -46,7 +46,6 @@ import {
   "actql/actql/pipeline_typing" @pipeline,
   "actql/actql/physical_cost" @cost,
   "actql/actql/source_frontend" @frontend,
-  "actql/actql/sourceview_resolution" @sourceviews,
   "actql/actql/program_check" @checked,
   "actql/actql/check_environment" @compiler_environment,
   "actql/actql/model_execution" @model,
@@ -59,7 +58,6 @@ import {
   "actql/actql/decode_core" @decode,
   "actql/actql/decode_shape" @shape,
   "actql/actql/parameter_binding" @parameters,
-  "actql/actql/value_admission" @admitted,
   "moonbitlang/core/argparse",
   "moonbitlang/core/async",
   "moonbitlang/core/async/signal",
@@ -70,6 +68,8 @@ import {
 }
 
 import {
+  "actql/actql/sourceview_resolution" @sourceviews,
+  "actql/actql/value_admission" @admitted,
   "actql/actql/decode_scalar" @scalar,
   "actql/actql/effect_application" @effect,
   "actql/actql/stage_syntax" @syntax,

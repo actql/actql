@@ -59,7 +59,7 @@ fn LocalCommandBusinessPreparation::stop_mock_file_effect_acceptance(
 }
 
 ///|
-fn LocalCommandBusinessPreparation::capture_mock_effect_sources(
+fn LocalCommandBusinessPreparation::capture_mock_model_inputs(
   self : Self,
   installation : LocalRunInstallation,
 ) -> Unit raise ClientStop {
@@ -69,17 +69,20 @@ fn LocalCommandBusinessPreparation::capture_mock_effect_sources(
     self.original.host is Some(arena) &&
     business.execution is Some(execution) &&
     business.operation is Some(operation) &&
-    business.store is Some(store) else {
+    business.store is Some(store) &&
+    self.original.project is Some({ mock_declarations: Some(mock), .. }) else {
     stop("LocalOriginalEffectPlanUnavailable")
   }
   ignore(
-    state.capture_model_sources_in_original_read(
+    state.capture_model_inputs_in_original_read(
       self.capture,
       operation,
       store,
       run,
       (self.principal, self.connection),
-      installation.namespace_id,
+      installation,
+      mock.file_sources,
+      self.host.adoption_cid(),
       business.model_work,
       self.file_effect_ports(
         state, run, installation, business, arena, execution,

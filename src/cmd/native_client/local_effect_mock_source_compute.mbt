@@ -377,6 +377,16 @@ fn LocalCommandBusinessPreparation::stop_mock_file_effect(
       self.original.retain_primary(CommandBusinessModel(cause))
       stop("LocalSourceAuthorizationUnavailable")
     }
+    @local_host.NativeLocalFileEffectContentIssue::Preparation(code) =>
+      stop(code)
+    @local_host.NativeLocalFileEffectContentIssue::Source(code, cause) => {
+      self.original.retain_primary(CommandBusinessSource(cause))
+      stop(code)
+    }
+    @local_host.NativeLocalFileEffectContentIssue::Model(code, cause) => {
+      self.original.retain_primary(CommandBusinessModel(cause))
+      stop(code)
+    }
     @local_host.NativeLocalDirectFileEffectIssue::Journal(cause) => {
       self.original.retain_primary(CommandAdoption(cause))
       stop("LocalOriginalEffectStartUnavailable")

@@ -300,15 +300,17 @@ pub(all) suberror NativeLocalFileEffectModelIssue {
 }
 
 ///|
-/// Claim the accepted Model's original Work before reading its File inputs.
-pub fn[ScopeIssue] NativeLocalFileEffectWork::capture_model_sources_in_original_read(
+/// Capture the accepted Model's original File inputs and checked keyed Content.
+pub fn[ScopeIssue] NativeLocalFileEffectWork::capture_model_inputs_in_original_read(
   self : Self,
   journal : NativeLocalJournalCapture,
   operation : NativeLocalStoreOperation,
   store : @publication_store.Store,
   run : @local.ClientInstalledManagedRun,
   subjects : (String, String),
-  namespace_id : String,
+  installation : @local.ClientLocalRunInstallationData,
+  selected_files : Array[LocalProjectMockFileSource]?,
+  adoption_cid : String,
   models : Array[NativeClientMockModelWork],
   ports : NativeLocalFileEffectPorts[ScopeIssue],
 ) -> NativeClientMockModelWork raise Error {
@@ -335,7 +337,7 @@ pub fn[ScopeIssue] NativeLocalFileEffectWork::capture_model_sources_in_original_
         selected._retained_limits,
         principal,
         connection,
-        namespace_id,
+        installation.namespace_id,
         ports.clock,
       ) {
       Ok(work) => work
@@ -349,7 +351,7 @@ pub fn[ScopeIssue] NativeLocalFileEffectWork::capture_model_sources_in_original_
   if work.claim_start_in_original_read(connection) is Err(issue) {
     raise NativeLocalFileEffectModelIssue::Start(issue)
   }
-  self.capture_file_sources_in_original_read(
+  let (_, completed) = self.capture_file_sources_in_original_read(
     journal,
     run,
     ports,
@@ -367,7 +369,15 @@ pub fn[ScopeIssue] NativeLocalFileEffectWork::capture_model_sources_in_original_
       }
     },
   )
-  |> ignore
+  guard self.scope is Some(scope) else {
+    raise NativeLocalFileEffectContentIssue::Preparation(
+      "LocalOriginalModelContentUnavailable",
+    )
+  }
+  self.capture_model_content_in_original_read(
+    journal, run, scope, work, store, installation, selected_files, connection, adoption_cid,
+    completed, ports,
+  )
   work
 }
 
