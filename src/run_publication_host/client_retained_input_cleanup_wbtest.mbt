@@ -277,19 +277,19 @@ test "captured dependent dispatch uses the live Transfer at its placed Site" {
       (key == "site-b" && generation == "2" && destination_live.val)
     )
   }
-  let handoff = prepare_client_retained_task_handoff(
-    producer,
-    () => {
+  let receipt : ClientRetainedTransferReceipt = {
+    read_record: () => {
       transfer_reads.val += 1
       current_transfer.val
     },
-    @transfer.destination_receipt_json(f.receipt).unwrap(),
-    @transfer.destination_receipt_cid(f.receipt),
-    "direct-destination",
+    wire: @transfer.destination_receipt_json(f.receipt).unwrap(),
+    cid: @transfer.destination_receipt_cid(f.receipt),
+    destination_use_id: "direct-destination",
+  }
+  let transfer_authority : ClientRetainedTransferAuthority = {
     site_current,
-    () => authority,
-    () => 1791200000000L,
-    (_, _) => {
+    now_unix_ms: () => 1791200000000L,
+    authorized: (_, _) => {
       authorizations.val += 1
       if withdraw_during_authorization.val {
         current_transfer.val = ""
@@ -299,14 +299,11 @@ test "captured dependent dispatch uses the live Transfer at its placed Site" {
       }
       true
     },
-    4,
-    4096,
-    8L,
-    100000,
-    destination=Some(destination),
-  ).unwrap()
-  assert_eq(transfer_reads.val, 2)
-  assert_eq(authorizations.val, 1)
+    max_chunks: 4,
+    max_manifest_bytes: 4096,
+    max_referenced_bytes: 8L,
+    max_binding_bytes: 100000,
+  }
   let coordinator = @remote.create_coordinator_dispatch_journal(authority).unwrap()
   let offers = [
     retained_compute_placement_offer(bundle, "site-a", 1, 1L),
@@ -330,7 +327,15 @@ test "captured dependent dispatch uses the live Transfer at its placed Site" {
   ).unwrap()
   assert_true(
     prepare_placed_client_site_dispatch(
-      wrong_destination, coordinator, 1, "foreign-destination", handoff,
+      wrong_destination,
+      coordinator,
+      1,
+      "foreign-destination",
+      producer,
+      receipt,
+      destination,
+      transfer_authority,
+      () => authority,
     )
     is Err(RetainedInput(ForeignConsumer)),
   )
@@ -381,13 +386,21 @@ test "captured dependent dispatch uses the live Transfer at its placed Site" {
   )
   let issue = () => {
     prepare_placed_client_site_dispatch(
-      placement, coordinator, 1, "captured-consumer", handoff,
+      placement,
+      coordinator,
+      1,
+      "captured-consumer",
+      producer,
+      receipt,
+      destination,
+      transfer_authority,
+      () => authority,
     )
   }
   let reads_at_placement = transfer_reads.val
   let grants_at_placement = authorizations.val
-  let issued = issue().unwrap()
-  assert_eq(transfer_reads.val, reads_at_placement + 1)
+  let (issued, handoff) = issue().unwrap()
+  assert_eq(transfer_reads.val, reads_at_placement + 2)
   assert_eq(authorizations.val, grants_at_placement + 1)
   assert_eq(observed_offers, ["site-a", "site-b"])
   let poll = @remote.admit_remote_poll_dispatch_json(issued.wire).unwrap()
@@ -423,13 +436,13 @@ test "captured dependent dispatch uses the live Transfer at its placed Site" {
   let reads_before_revocation = transfer_reads.val
   revoke_destination_during_authorization.val = true
   assert_true(issue() is Err(RetainedInput(Input(StaleSiteGeneration))))
-  assert_eq(transfer_reads.val, reads_before_revocation)
+  assert_eq(transfer_reads.val, reads_before_revocation + 1)
   revoke_destination_during_authorization.val = false
   destination_live.val = true
   let grants_before_withdrawal = authorizations.val
   withdraw_during_authorization.val = true
   assert_true(issue() is Err(RetainedInput(Input(ForeignTransfer))))
-  assert_eq(transfer_reads.val, reads_before_revocation + 1)
+  assert_eq(transfer_reads.val, reads_before_revocation + 3)
   assert_eq(authorizations.val, grants_before_withdrawal + 1)
 
   let (_, record) = @remote.commit_coordinator_dispatch_intent(
@@ -464,7 +477,7 @@ test "captured dependent dispatch uses the live Transfer at its placed Site" {
     handoff.admit_current_consumer(poll, record, "site-a", 1)
     is Err(InvalidBinding),
   )
-  assert_eq(transfer_reads.val, reads_before_revocation + 1)
+  assert_eq(transfer_reads.val, reads_before_revocation + 3)
   assert_eq(authorizations.val, grants_before_withdrawal + 1)
 }
 

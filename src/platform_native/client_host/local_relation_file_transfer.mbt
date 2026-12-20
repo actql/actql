@@ -86,18 +86,41 @@ pub fn NativeClientRelationFileWork::plan_original_file_compute_placement(
 ///|
 /// Bind an already committed Transfer once. Status observation borrows this
 /// same delivery and never opens another Transfer or execution reservation.
-pub fn NativeClientRelationFileWork::prepare_original_file_compute_dispatch(
+fn NativeClientRelationFileWork::prepare_original_file_compute_dispatch(
   self : Self,
   execution : @local.InstalledCapturedSiteExecution,
   coordinator : @remote_site.CoordinatorDispatchJournal,
   task_attempt : Int32,
   dispatch_id : String,
-  handoff : @host.ClientRetainedTaskHandoff,
+  producer : @host.ClientRetainedInputProducer,
+  receipt : @host.ClientRetainedTransferReceipt,
+  transfer_destination : @remote_site.RemoteRetainedInputDestination,
+  transfer_authority : @host.ClientRetainedTransferAuthority,
+  publisher : NativeLocalPublisherBinding,
 ) -> Result[NativePlacedFileDispatch, NativeLocalFileTransferIssue] {
   execution
-  .prepare_dispatch(self.run, coordinator, task_attempt, dispatch_id, handoff)
-  .map(dispatch => { dispatch, coordinator, handoff, observe_only: false, })
-  .map_err(issue => Placement(issue))
+  .prepare_dispatch(
+    self.run,
+    coordinator,
+    task_attempt,
+    dispatch_id,
+    producer,
+    receipt,
+    transfer_destination,
+    transfer_authority,
+    () => publisher.authority.scope,
+  )
+  .map(pair => {
+    let (dispatch, handoff) = pair
+    { dispatch, coordinator, handoff, observe_only: false, }
+  })
+  .map_err(issue => {
+    match issue {
+      @local.Placement(@host.RetainedInput(@host.Input(input))) =>
+        RetainedInput(input)
+      _ => Placement(issue)
+    }
+  })
 }
 
 ///|
@@ -445,16 +468,6 @@ fn NativeClientRelationFileWork::prepare_original_file_producer(
 }
 
 ///|
-/// The physical Transfer returns its committed destination receipt and the
-/// existing record reader used around subsequent authorization.
-pub(all) struct NativePlacedFileTransferReceipt {
-  read_record : () -> String
-  wire : String
-  cid : String
-  destination_use_id : String
-}
-
-///|
 /// A lost reply can lend an exact receipt observation for the original
 /// Transfer. That observation has no authority to issue another copy.
 pub(all) enum NativePlacedFileTransferProgress[T] {
@@ -509,18 +522,6 @@ async fn[T] NativePlacedFileTransferGate::advance(
 }
 
 ///|
-/// Live and bounded Transfer authority borrowed from the adopted placement.
-pub(all) struct NativePlacedFileTransferAuthority {
-  site_current : (String, String, String) -> Bool
-  now_unix_ms : () -> Int64
-  authorized : (String, String) -> Bool
-  max_chunks : Int32
-  max_manifest_bytes : Int32
-  max_referenced_bytes : Int64
-  max_binding_bytes : Int32
-}
-
-///|
 /// I/O borrowed from one already adopted execution Site and its Transfer.
 /// The prepared execution's lifecycle owns these Transfer and output loans.
 pub(all) struct NativePlacedFilePhysical[P] {
@@ -530,10 +531,10 @@ pub(all) struct NativePlacedFilePhysical[P] {
     @remote_site.RemoteRetainedInputDestination,
     (Int64) -> Result[Unit, @resources.LedgerIssue],
   ) -> Result[
-    NativePlacedFileTransferProgress[NativePlacedFileTransferReceipt],
+    NativePlacedFileTransferProgress[@host.ClientRetainedTransferReceipt],
     NativeLocalFileTransferIssue,
   ] noraise
-  transfer_authority : NativePlacedFileTransferAuthority
+  transfer_authority : @host.ClientRetainedTransferAuthority
   send : async (
     String,
     NativePlacedFileReceive,
@@ -574,7 +575,7 @@ pub fn[P] NativeClientRelationFileWork::placed_compute_task(
 ) -> @local.InstalledPlacedValuesTask {
   let delivery : Ref[NativePlacedFileDispatch?] = Ref(None)
   let transfer : NativePlacedFileTransferGate[
-    (@host.ClientRetainedInputProducer, NativePlacedFileTransferReceipt),
+    (@host.ClientRetainedInputProducer, @host.ClientRetainedTransferReceipt),
   ] = { state: TransferNotStarted, }
   let transfer_started = Ref(false)
   let destination = placement.destination()
@@ -634,30 +635,17 @@ pub fn[P] NativeClientRelationFileWork::placed_compute_task(
             Ok(None) => return Ok(@local.AwaitingPlacedEvidence)
             Err(issue) => return Err(refuse(issue))
           }
-          let authority = physical.transfer_authority
-          let handoff = match
-            @host.prepare_client_retained_task_handoff(
-              original,
-              receipt.read_record,
-              receipt.wire,
-              receipt.cid,
-              receipt.destination_use_id,
-              authority.site_current,
-              () => publisher.authority.scope,
-              authority.now_unix_ms,
-              authority.authorized,
-              authority.max_chunks,
-              authority.max_manifest_bytes,
-              authority.max_referenced_bytes,
-              authority.max_binding_bytes,
-              destination=Some(destination),
-            ) {
-            Ok(value) => value
-            Err(issue) => return Err(refuse(RetainedInput(issue)))
-          }
           match
             self.prepare_original_file_compute_dispatch(
-              execution, coordinator, task_attempt, dispatch_id, handoff,
+              execution,
+              coordinator,
+              task_attempt,
+              dispatch_id,
+              original,
+              receipt,
+              destination,
+              physical.transfer_authority,
+              publisher,
             ) {
             Ok(value) => {
               delivery.val = Some(value)

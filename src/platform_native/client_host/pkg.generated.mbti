@@ -1067,7 +1067,6 @@ pub fn NativeClientRelationFileWork::install_publication_service(Self, @publicat
 pub fn[P] NativeClientRelationFileWork::placed_compute_task(Self, @client_local_host.InstalledCapturedSitePlacement, @connector_sdk.PreparedManagedExecution[Int32, Unit, @physical_strategy_host.RunIssue], NativeLocalPublisherBinding, @remote_site_protocol.CoordinatorDispatchJournal, @remote_site_protocol.DispatchRequest, Int32, String, @run_publication_host.PublicationOutputExportLimits, NativePlacedFilePhysical[P], (NativeLocalFileTransferIssue) -> @client_local_host.LocalValuesExecutionIssue) -> @client_local_host.InstalledPlacedValuesTask
 pub fn NativeClientRelationFileWork::plan_original_file_compute_placement(Self, @run_publication_host.ClientCapturedTaskRunMaterials, Int32, ArrayView[@run_publication_host.ClientRemoteTaskPlacementOffer], (String, Int32, String) -> Bool, (@remote_site_protocol.RemoteRetainedInputDestination) -> @connector_sdk.CapabilityRegistration?) -> Result[@client_local_host.InstalledCapturedSitePlacement, NativeLocalFileTransferIssue]
 pub fn NativeClientRelationFileWork::prepare_local_publication(Self, @actql/actql/platform_native/run_publication.NativeRunPublicationService, Array[@actql/actql/platform_native/run_publication.NativeCapturedResultPublicationContext], @run_publication_host.ClientLocalNormalization, @actql/actql/run_publication.RunEvidenceValue, @actql/actql/platform_native/run_publication.NativeRunPublicationIntent, @actql/actql/platform_native/run_publication.NativeRunPublicationOccurrence, @run_publication_host.PublicationOutputExportLimits, Int32, Int32, Int32, model_leader? : NativeClientMockModelWork?) -> Result[@actql/actql/platform_native/run_publication.NativePreparedCapturedRunPublication, NativeClientSourcePublicationIssue]
-pub fn NativeClientRelationFileWork::prepare_original_file_compute_dispatch(Self, @client_local_host.InstalledCapturedSiteExecution, @remote_site_protocol.CoordinatorDispatchJournal, Int32, String, @run_publication_host.ClientRetainedTaskHandoff) -> Result[NativePlacedFileDispatch, NativeLocalFileTransferIssue]
 pub fn NativeClientRelationFileWork::prepare_original_local_file_publication(Self, NativeLocalPublisherBinding, @run_publication_host.ClientLocalNormalization, NativeLocalValuesRunDefinition, Array[String], Int64, @actql/actql/run_publication.RunEvidenceValue, @actql/actql/platform_native/run_publication.NativeRunPublicationIntent, @actql/actql/platform_native/run_publication.NativeRunPublicationOccurrence, @run_publication_host.PublicationOutputExportLimits, (NativeLocalValuesPublicationStage) -> Unit, model? : NativeClientMockModelWork?, terminal? : NativeAtomicValuesTerminal?) -> Result[@actql/actql/platform_native/run_publication.NativePreparedCapturedRunPublication, NativeLocalValuesExecutionPublicationIssue]
 pub fn NativeClientRelationFileWork::prepare_result_exports(Self, @run_publication_host.PublicationOutputExportLimits) -> Result[Array[@run_publication_host.PublicationOutputExport], NativeClientSourceWorkIssue]
 pub fn NativeClientRelationFileWork::publication_entry_limits(Self) -> (Int32, Int32)?
@@ -3657,8 +3656,8 @@ pub(all) struct NativePlacedFileOutputMaterial[P] {
 }
 
 pub(all) struct NativePlacedFilePhysical[P] {
-  transfer : async (@run_publication_host.ClientRetainedInputProducer, @run_publication_host.PublicationOutputExport, @remote_site_protocol.RemoteRetainedInputDestination, (Int64) -> Result[Unit, @physical_resources.LedgerIssue]) -> Result[NativePlacedFileTransferProgress[NativePlacedFileTransferReceipt], NativeLocalFileTransferIssue] noraise
-  transfer_authority : NativePlacedFileTransferAuthority
+  transfer : async (@run_publication_host.ClientRetainedInputProducer, @run_publication_host.PublicationOutputExport, @remote_site_protocol.RemoteRetainedInputDestination, (Int64) -> Result[Unit, @physical_resources.LedgerIssue]) -> Result[NativePlacedFileTransferProgress[@run_publication_host.ClientRetainedTransferReceipt], NativeLocalFileTransferIssue] noraise
+  transfer_authority : @run_publication_host.ClientRetainedTransferAuthority
   send : async (String, (String, Int32, @remote_site_protocol.RemoteDispatchResponse) -> Result[NativePlacedFileObservation, NativeLocalFileTransferIssue], (String, String, Int32) -> Result[@run_publication_host.ClientRetainedConsumerPlan, NativeLocalFileTransferIssue]) -> NativePlacedFileObservation? noraise
   observe : async (@remote_site_protocol.DispatchRequest, (String, Int32, @remote_site_protocol.RemoteDispatchResponse) -> Result[NativePlacedFileObservation, NativeLocalFileTransferIssue], (String, String, Int32) -> Result[@run_publication_host.ClientRetainedConsumerPlan, NativeLocalFileTransferIssue]) -> NativePlacedFileObservation? noraise
   receive_output : async (@remote_site_protocol.DispatchRequest, @remote_site_completion.RemoteManagedOutputProof) -> Result[NativePlacedFileOutputMaterial[P], NativeLocalFileTransferIssue] noraise
@@ -3671,26 +3670,9 @@ pub(all) enum NativePlacedFileProgress {
   PlacedFileOutput(NativePlacedFileCompute)
 }
 
-pub(all) struct NativePlacedFileTransferAuthority {
-  site_current : (String, String, String) -> Bool
-  now_unix_ms : () -> Int64
-  authorized : (String, String) -> Bool
-  max_chunks : Int32
-  max_manifest_bytes : Int32
-  max_referenced_bytes : Int64
-  max_binding_bytes : Int32
-}
-
 pub(all) enum NativePlacedFileTransferProgress[T] {
   TransferReceived(T)
   TransferWaiting(async () -> Result[T?, NativeLocalFileTransferIssue] noraise)
-}
-
-pub(all) struct NativePlacedFileTransferReceipt {
-  read_record : () -> String
-  wire : String
-  cid : String
-  destination_use_id : String
 }
 
 pub struct NativePreparedModelResume {

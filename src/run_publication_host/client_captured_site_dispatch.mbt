@@ -125,45 +125,57 @@ pub fn prepare_placed_client_site_dispatch(
   coordinator : @remote.CoordinatorDispatchJournal,
   task_attempt : Int32,
   dispatch_id : String,
-  handoff : ClientRetainedTaskHandoff,
-) -> Result[ClientCapturedSiteDispatch, ClientCapturedSiteDispatchIssue] {
+  producer : ClientRetainedInputProducer,
+  receipt : ClientRetainedTransferReceipt,
+  transfer_destination : @remote.RemoteRetainedInputDestination,
+  transfer_authority : ClientRetainedTransferAuthority,
+  authority : () -> String,
+) -> Result[
+  (ClientCapturedSiteDispatch, ClientRetainedTaskHandoff),
+  ClientCapturedSiteDispatchIssue,
+] {
   let original = placement.original
   let selected = placement.selected
-  with_current_client_retained_task_handoff(
-    handoff,
-    issue => RetainedInput(Input(issue)),
-    input => {
-      validate_client_retained_dispatch_edge(
-        placement.edge,
-        original.request,
-        selected,
-        input,
-        handoff.current,
-      )
-      .map_err(issue => RetainedInput(issue))
-      .bind(_ => {
-        build_original_task_dispatch(
-          placement.run,
-          original.request,
-          placement.edge.consumer,
-          task_attempt,
-          dispatch_id,
-          selected,
-          input.binding,
-        )
-        .map_err(issue => TaskDispatch(issue))
-        .bind(request => {
-          admit_original_site_delivery(
-            original,
-            coordinator,
-            selected,
-            request,
-            input.binding,
-          )
-        })
-      })
-    },
+  prepare_current_client_retained_task_handoff(
+    producer,
+    receipt,
+    transfer_authority,
+    authority,
+    Some(transfer_destination),
   )
+  .map_err(issue => RetainedInput(Input(issue)))
+  .bind(pair => {
+    let (handoff, input) = pair
+    validate_client_retained_dispatch_edge(
+      placement.edge,
+      original.request,
+      selected,
+      input,
+      handoff.current,
+    )
+    .map_err(issue => RetainedInput(issue))
+    .bind(_ => {
+      build_original_task_dispatch(
+        placement.run,
+        original.request,
+        placement.edge.consumer,
+        task_attempt,
+        dispatch_id,
+        selected,
+        input.binding,
+      )
+      .map_err(issue => TaskDispatch(issue))
+      .bind(request => {
+        admit_original_site_delivery(
+          original,
+          coordinator,
+          selected,
+          request,
+          input.binding,
+        ).map(delivery => (delivery, handoff))
+      })
+    })
+  })
 }
 
 ///|

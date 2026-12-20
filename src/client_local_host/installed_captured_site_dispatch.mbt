@@ -303,8 +303,15 @@ pub fn InstalledCapturedSiteExecution::prepare_dispatch(
   coordinator : @remote_site.CoordinatorDispatchJournal,
   task_attempt : Int32,
   dispatch_id : String,
-  handoff : @publication_host.ClientRetainedTaskHandoff,
-) -> Result[InstalledCapturedSiteDispatch, InstalledCapturedSiteDispatchIssue] {
+  producer : @publication_host.ClientRetainedInputProducer,
+  receipt : @publication_host.ClientRetainedTransferReceipt,
+  transfer_destination : @remote_site.RemoteRetainedInputDestination,
+  transfer_authority : @publication_host.ClientRetainedTransferAuthority,
+  authority : () -> String,
+) -> Result[
+  (InstalledCapturedSiteDispatch, @publication_host.ClientRetainedTaskHandoff),
+  InstalledCapturedSiteDispatchIssue,
+] {
   let placement = self.placement
   if !physical_equal(run, placement.run) || !self.current() {
     return Err(TaskNotCurrent)
@@ -314,15 +321,20 @@ pub fn InstalledCapturedSiteExecution::prepare_dispatch(
     coordinator,
     task_attempt,
     dispatch_id,
-    handoff,
+    producer,
+    receipt,
+    transfer_destination,
+    transfer_authority,
+    authority,
   )
   .map_err(issue => Placement(issue))
-  .bind(delivery => {
+  .bind(pair => {
     // Live Transfer and authority callbacks can invalidate the selected task.
     if !self.current() {
       Err(TaskNotCurrent)
     } else {
-      Ok({ original: self, delivery, })
+      let (delivery, handoff) = pair
+      Ok(({ original: self, delivery, }, handoff))
     }
   })
 }

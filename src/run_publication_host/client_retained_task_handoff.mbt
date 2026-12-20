@@ -62,6 +62,27 @@ pub struct ClientRetainedTaskHandoff {
 }
 
 ///|
+/// The committed receipt and its original Transfer reader.
+pub(all) struct ClientRetainedTransferReceipt {
+  read_record : () -> String
+  wire : String
+  cid : String
+  destination_use_id : String
+}
+
+///|
+/// Live ports and the bounds already allocated for the Transfer.
+pub(all) struct ClientRetainedTransferAuthority {
+  site_current : (String, String, String) -> Bool
+  now_unix_ms : () -> Int64
+  authorized : (String, String) -> Bool
+  max_chunks : Int32
+  max_manifest_bytes : Int32
+  max_referenced_bytes : Int64
+  max_binding_bytes : Int32
+}
+
+///|
 fn read_current_client_retained_transfer(
   value : ClientRetainedTaskHandoff,
 ) -> Result[@transfer.RemoteTransferRecord, ClientRetainedTaskInputIssue] {
@@ -139,14 +160,49 @@ pub fn prepare_client_retained_task_handoff(
   max_binding_bytes : Int32,
   destination~ : ClientRetainedInputDestination? = None,
 ) -> Result[ClientRetainedTaskHandoff, ClientRetainedTaskInputIssue] {
-  let current = install_client_retained_input_owner_current(
-    site_current,
+  prepare_current_client_retained_task_handoff(
+    producer,
+    {
+      read_record: read_transfer,
+      wire: receipt_wire,
+      cid: receipt_cid,
+      destination_use_id,
+    },
+    {
+      site_current,
+      now_unix_ms,
+      authorized,
+      max_chunks,
+      max_manifest_bytes,
+      max_referenced_bytes,
+      max_binding_bytes,
+    },
     authority,
-    now_unix_ms,
+    destination,
+  ).map(pair => pair.0)
+}
+
+///|
+/// Lend the post-authorization snapshot only to the operation performing
+/// admission. A later dispatch or borrow still needs its own current check.
+fn prepare_current_client_retained_task_handoff(
+  producer : ClientRetainedInputProducer,
+  receipt : ClientRetainedTransferReceipt,
+  transfer_authority : ClientRetainedTransferAuthority,
+  authority : () -> String,
+  destination : ClientRetainedInputDestination?,
+) -> Result[
+  (ClientRetainedTaskHandoff, ClientRetainedTaskInput),
+  ClientRetainedTaskInputIssue,
+] {
+  let current = install_client_retained_input_owner_current(
+    transfer_authority.site_current,
+    authority,
+    transfer_authority.now_unix_ms,
     (producer, request) => {
       match @transfer.request_json(request) {
         Ok(wire) =>
-          authorized(
+          (transfer_authority.authorized)(
             @remote.dispatch_request_identity(
               client_retained_input_producer_dispatch(producer),
             ),
@@ -157,16 +213,26 @@ pub fn prepare_client_retained_task_handoff(
     },
     destination~,
   )
-  let (record, receipt) = match
+  let (record, description) = match
     read_client_retained_task_transfer(
-      read_transfer, receipt_wire, receipt_cid, max_chunks, max_manifest_bytes, max_referenced_bytes,
+      receipt.read_record,
+      receipt.wire,
+      receipt.cid,
+      transfer_authority.max_chunks,
+      transfer_authority.max_manifest_bytes,
+      transfer_authority.max_referenced_bytes,
     ) {
     Ok(pair) => pair
     Err(issue) => return Err(issue)
   }
   let input = match
     prepare_client_retained_task_input(
-      producer, record, receipt, destination_use_id, current, max_binding_bytes,
+      producer,
+      record,
+      description,
+      receipt.destination_use_id,
+      current,
+      transfer_authority.max_binding_bytes,
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
@@ -175,16 +241,18 @@ pub fn prepare_client_retained_task_handoff(
     producer,
     saved: input.binding,
     physical: input.physical,
-    read_transfer,
+    read_transfer: receipt.read_record,
     current,
-    max_binding_bytes,
-    max_chunks,
-    max_manifest_bytes,
-    max_referenced_bytes,
+    max_binding_bytes: transfer_authority.max_binding_bytes,
+    max_chunks: transfer_authority.max_chunks,
+    max_manifest_bytes: transfer_authority.max_manifest_bytes,
+    max_referenced_bytes: transfer_authority.max_referenced_bytes,
   }
   // The request and receipt came from the first admitted snapshot. Compare
   // its mutable custody after the authorization that admitted the input.
-  read_current_client_retained_transfer(value).map(_ => value)
+  read_current_client_retained_transfer(value).map(transfer_record => {
+    (value, { ..input, transfer_record, })
+  })
 }
 
 ///|
