@@ -2259,6 +2259,39 @@ fn run_control(
         pending_custody = Some(Waiting(delivery))
         continue
       }
+      Ok(Some(@remote.SiteAdmission(query))) => {
+        let installed = resident_control_admission_scope(
+          environment, site_delegation,
+        )
+        let ready = placed_input_installed &&
+          effect_configuration is Some(_) &&
+          queue.has_capacity() &&
+          !reclaim_due &&
+          !orphan_reconciliation &&
+          orphan_store is None &&
+          recovery.val is None &&
+          !@slot.native_termination_requested() &&
+          @remote.remote_site_admission_query_matches(
+            query,
+            installed,
+            @env.now().reinterpret_as_int64(),
+          )
+        let current = ready &&
+          open_control_replay_journal(
+            environment,
+            replay_journal,
+            existing_binding_only=true,
+          )
+          is Some(_)
+        let returned = retry_control_replay_journal_cleanup(replay_journal)
+        let accepting = current &&
+          returned &&
+          !@slot.native_termination_requested()
+        report_resident_control_admission(
+          client, observation_url, query, accepting,
+        )
+        continue
+      }
       Ok(Some(@remote.Run(operation))) => Ok(Some(operation))
       Ok(None) => Ok(None)
       Err(issue) => Err(issue)

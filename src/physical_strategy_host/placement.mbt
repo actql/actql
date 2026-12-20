@@ -34,12 +34,26 @@ pub fn plan_placement_index(
 }
 
 ///|
+/// Existing fixed rate for Native Resident compute.
+pub const RESIDENT_NATIVE_COMPUTE_FIXED_MS : Int64 = 10L
+
+///|
+/// Provenance is supplied by the owner of the estimate. Unclassified
+/// durations from existing callers keep their original representation.
+#derive(Eq, Debug)
+pub(all) enum SiteComputeEstimateOrigin {
+  DefaultSiteComputeEstimate
+  MeasuredSiteComputeEstimate
+}
+
+///|
 /// Adapter-facing result codes for pure Site candidate planning. The codes are
 /// not persistent protocol state; they keep environment wrappers from
 /// reimplementing applicability and duration rules.
 #derive(Eq, Debug)
 pub(all) enum SiteCandidatePlanResult {
   SiteCandidateAccepted(Int64)
+  SiteCandidateEstimated(Int64, SiteComputeEstimateOrigin)
   SiteCandidateMissingDuration
   SiteCandidateCapacityExceeded
   SiteCandidateTransferUnsupported
@@ -68,6 +82,7 @@ pub fn plan_site_candidate_view(
   retained_bytes : ArrayView[Int64],
   execution_bytes : ArrayView[Int64],
   placement_capacity~ : (Int64, Int64, (Int64, Int64) -> Bool)? = None,
+  compute_origin~ : SiteComputeEstimateOrigin? = None,
 ) -> SiteCandidatePlanResult {
   let length = transfer_required.length()
   if shared_transfer.length() != length ||
@@ -77,6 +92,12 @@ pub fn plan_site_candidate_view(
     retained_bytes.length() != length ||
     execution_bytes.length() != length {
     return SiteCandidateInvalid
+  }
+  let duration_milliseconds = if compute_origin
+    is Some(DefaultSiteComputeEstimate) {
+    Some(RESIDENT_NATIVE_COMPUTE_FIXED_MS)
+  } else {
+    duration_milliseconds
   }
   // Keep the first failure exposed by the existing adapter projection.
   let mut total = match
@@ -132,7 +153,10 @@ pub fn plan_site_candidate_view(
     !supports(retained, task_execution + transfer_execution_peak) {
     return SiteCandidateCapacityExceeded
   }
-  SiteCandidateAccepted(total)
+  match compute_origin {
+    Some(origin) => SiteCandidateEstimated(total, origin)
+    None => SiteCandidateAccepted(total)
+  }
 }
 
 ///|
@@ -188,12 +212,24 @@ fn add_site_candidate_duration(
 }
 
 ///|
+pub fn site_candidate_accepted_duration(
+  result : SiteCandidatePlanResult,
+) -> Int64? {
+  match result {
+    SiteCandidateAccepted(duration) | SiteCandidateEstimated(duration, _) =>
+      Some(duration)
+    _ => None
+  }
+}
+
+///|
 /// Stable projection consumed by environment adapters.
 pub fn site_candidate_plan_projection(
   result : SiteCandidatePlanResult,
 ) -> (Int32, Int64) {
   match result {
-    SiteCandidateAccepted(duration) => (0, duration)
+    SiteCandidateAccepted(duration) | SiteCandidateEstimated(duration, _) =>
+      (0, duration)
     SiteCandidateMissingDuration => (1, 0L)
     SiteCandidateCapacityExceeded => (2, 0L)
     SiteCandidateTransferUnsupported => (3, 0L)

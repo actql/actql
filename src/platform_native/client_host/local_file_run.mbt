@@ -1,6 +1,11 @@
 ///|
 /// Borrow the original adopted Site operations for the selected File task.
 priv struct NativeLocalFilePlacement {
+  observe : async (
+    NativeClientRelationFileWork,
+    NativeLocalPublisherBinding,
+    Int32,
+  ) -> NativeLocalFileSiteObservation? noraise
   select : (
     NativeClientRelationFileWork,
     NativeLocalPublisherBinding,
@@ -10,6 +15,7 @@ priv struct NativeLocalFilePlacement {
     Int32,
     @cost.DurationEstimate?,
     NativeLocalFileRun,
+    NativeLocalFileSiteObservation,
   ) -> Result[
     @local.InstalledPlacedValuesTask?,
     @local.LocalValuesExecutionIssue,
@@ -262,23 +268,42 @@ fn NativeLocalFileRun::finish_dispatch_admission(
 }
 
 ///|
-/// Placement uses the same paid original as admission, after confirmed Write.
+pub struct NativeLocalFileTaskPlacement {
+  observe : async (NativeClientRelationFileWork, Int32) -> Unit noraise
+  select : (NativeClientRelationFileWork, Int32, @cost.DurationEstimate?) -> Result[
+    @local.InstalledPlacedValuesTask?,
+    @local.LocalValuesExecutionIssue,
+  ]
+}
+
+///|
+/// One observation stays with the original checked slot through placement.
 fn NativeLocalFileRun::select_placed_task(
   self : Self,
   publisher : NativeLocalPublisherBinding,
   intent : @native_publication.NativeRunPublicationIntent,
   occurrence : @native_publication.NativeRunPublicationOccurrence,
-) -> ((NativeClientRelationFileWork, Int32, @cost.DurationEstimate?) -> Result[
-  @local.InstalledPlacedValuesTask?,
-  @local.LocalValuesExecutionIssue,
-])? {
+) -> NativeLocalFileTaskPlacement? {
   guard self.dispatch is Some(Accepted(original, placement)) else {
     return None
   }
-  Some((work, task, local_estimate) => {
-    (placement.select)(
-      work, publisher, intent, occurrence, original, task, local_estimate, self,
-    )
+  let current : Ref[(Int32, NativeLocalFileSiteObservation)?] = Ref(None)
+  Some({
+    observe: async fn(work, task) noraise {
+      current.val = (placement.observe)(work, publisher, task).map(ready => {
+        (task, ready)
+      })
+    },
+    select: (work, task, local_estimate) => {
+      guard current.val is Some((seen, ready)) && seen == task else {
+        return Ok(None)
+      }
+      current.val = None
+      (placement.select)(
+        work, publisher, intent, occurrence, original, task, local_estimate, self,
+        ready,
+      )
+    },
   })
 }
 

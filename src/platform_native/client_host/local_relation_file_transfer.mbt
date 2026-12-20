@@ -1119,6 +1119,19 @@ fn NativeClientRelationFileWork::prepare_placed_dispatch_cleanup(
 }
 
 ///|
+/// A single observation on the adopted gateway's existing mTLS channel.
+pub(all) struct NativePlacedFileSiteAdmission {
+  timeout_milliseconds : Int32
+  observe : async (String, Int32, String, String, Int32, (String) -> Bool) -> Bool noraise
+}
+
+///|
+priv struct NativeLocalFileSiteObservation {
+  query : @remote_site.RemoteSiteAdmissionQuery
+  statistics : @execution_query.CapturedSourceStatistics
+}
+
+///|
 /// Current Site registration and physical loans for the adopted Coordinator.
 pub(all) struct NativeLocalFileSitePorts {
   physical : NativePlacedFilePhysical
@@ -1286,6 +1299,7 @@ pub fn NativeLocalJournalCapture::install_file_site_placement(
   original : NativeLocalFileSiteInstallation,
   producer_runtime : NativeLocalFileProducerRuntime,
   ports : NativeLocalFileSitePorts,
+  admission~ : NativePlacedFileSiteAdmission? = None,
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
   guard !self.closing &&
     self.file_site_placement is None &&
@@ -1298,6 +1312,9 @@ pub fn NativeLocalJournalCapture::install_file_site_placement(
     input_transfer.credentials.receiver_limits is Some(input_limits) else {
     return Err(OriginalResourceScopePending)
   }
+  guard admission is Some(admission) && admission.timeout_milliseconds > 0 else {
+    return Ok(())
+  }
   let transfer_journal = match
     original.borrow_transfer_journal(input_limits, output_limits) {
     Ok(value) => value
@@ -1305,6 +1322,60 @@ pub fn NativeLocalJournalCapture::install_file_site_placement(
   }
   let { host, site, coordinator, .. } = original
   let producer = site.file_producer.unwrap()
+  let destination = receiver.site.destination
+  let physical = ports.physical
+  let observe = async fn(
+    work : NativeClientRelationFileWork,
+    publisher : NativeLocalPublisherBinding,
+    task : Int32,
+  ) noraise {
+    guard physical_equal(work.access.base.host, host) &&
+      work.access.source is ManagedRelationFiles(owner, _) &&
+      work.capture_times is Some(_) &&
+      publisher.authority.scope ==
+      producer.movement.dispatch.coordinator_authority &&
+      @local.installed_site_transfer_statistics(owner, work.run, task)
+      is Some(statistics) &&
+      (physical.synchronous.destination_current)(destination) &&
+      self.crypto.random_bytes(16) is Ok(nonce) else {
+      return None
+    }
+    let now = (physical.synchronous.now_unix_ms)()
+    let timeout = admission.timeout_milliseconds
+    guard now >= 0L &&
+      now <= 9223372036854775807L - timeout.to_int64() &&
+      @remote_site.prepare_remote_site_admission_query(
+        receiver.site.site_admission_scope(publisher.authority.scope),
+        @sha.hex_bytes(nonce),
+        now + timeout.to_int64(),
+      )
+      is Ok(query) else {
+      return None
+    }
+    let (wire, request_cid) = @remote_site.remote_site_admission_query_wire(
+      query,
+    )
+    let admitted = (admission.observe)(
+      destination.site_key,
+      destination.site_generation,
+      request_cid,
+      wire,
+      timeout,
+      body => {
+        @remote_site.admit_remote_site_admission_observation_json(
+          query,
+          body,
+          (physical.synchronous.now_unix_ms)(),
+        ) ==
+        Ok(true)
+      },
+    )
+    if admitted {
+      Some({ query, statistics, })
+    } else {
+      None
+    }
+  }
   let select = fn(
     work : NativeClientRelationFileWork,
     publisher : NativeLocalPublisherBinding,
@@ -1314,27 +1385,19 @@ pub fn NativeLocalJournalCapture::install_file_site_placement(
     task : Int32,
     local_estimate : @cost.DurationEstimate?,
     file : NativeLocalFileRun,
+    observed : NativeLocalFileSiteObservation,
   ) -> Result[
     @local.InstalledPlacedValuesTask?,
     @local.LocalValuesExecutionIssue,
   ] {
-    // A loan from another adopted Host cannot plan or send this Run.
-    if !physical_equal(work.access.base.host, host) {
+    // The observation only belongs to this Work and its original checked slot.
+    guard work.access.source is ManagedRelationFiles(owner, _) else {
       return Err(@local.Fenced)
-    }
-    guard work.access.source is ManagedRelationFiles(owner, _) &&
-      work.capture_times is Some(_) &&
-      publisher.authority.scope ==
-      producer.movement.dispatch.coordinator_authority &&
-      @local.installed_site_transfer_statistics(owner, work.run, task)
-      is Some(statistics) else {
-      return Ok(None)
     }
     match work.require_current(observe_fresh_run=true) {
       Ok(_) => ()
       Err(issue) => return Err((ports.refuse)(FileWork(issue)))
     }
-    let physical = ports.physical
     let compute = match
       @local.prepare_installed_site_compute_request(
         work.run,
@@ -1368,17 +1431,18 @@ pub fn NativeLocalJournalCapture::install_file_site_placement(
       return Ok(None)
     }
     let candidate = @connector.prepared_managed_execution_candidate(prepared)
-    let rows = statistics.rows.to_int64()
-    let bytes = statistics.canonical_wire_bytes.to_int64()
+    let rows = observed.statistics.rows.to_int64()
+    let bytes = observed.statistics.canonical_wire_bytes.to_int64()
     let estimate = plan_adopted_file_site_candidate(
       rows,
       bytes,
-      @connector.managed_fixed_compute_candidate_duration(candidate),
+      @cost.Unknown,
       @connector.prepared_managed_execution_capacity(prepared),
       Some(startup),
       Some(transfer),
       receiver.budget,
       input_limits.max_bytes,
+      compute_origin=Some(@strategy.DefaultSiteComputeEstimate),
     )
     if !prefer_adopted_file_site_candidate(local_estimate, estimate) {
       return Ok(None)
@@ -1407,6 +1471,13 @@ pub fn NativeLocalJournalCapture::install_file_site_placement(
           })
         },
         _ => Some(registration),
+        admit_registration=Some(site => {
+          @remote_site.remote_site_admission_query_matches(
+            observed.query,
+            site.site_admission_scope(publisher.authority.scope),
+            (physical.synchronous.now_unix_ms)(),
+          )
+        }),
       ) {
       Ok(value) => value
       Err(@local.Placement(@host.NoEligibleRemoteSite)) => return Ok(None)
@@ -1454,7 +1525,7 @@ pub fn NativeLocalJournalCapture::install_file_site_placement(
     )
     .map_err(ports.refuse)
   }
-  self.file_site_placement = Some({ select, })
+  self.file_site_placement = Some({ observe, select, })
   Ok(())
 }
 

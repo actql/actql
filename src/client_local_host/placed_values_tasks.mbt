@@ -56,6 +56,10 @@ pub type InstalledPlacedValuesSelection = (Int32, @cost.DurationEstimate?) -> Re
 ]
 
 ///|
+/// Observe an installed candidate after its original inputs are supplied.
+pub type InstalledPlacedValuesObservation = async (Int32) -> Unit noraise
+
+///|
 priv struct PlacedValuesTaskOwner {
   physical : InstalledPlacedValuesTask
   mut result : ValuesResultRead?

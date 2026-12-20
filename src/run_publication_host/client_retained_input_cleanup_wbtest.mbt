@@ -1388,3 +1388,70 @@ test "retained source cleanup refuses a physical address with substituted logica
   assert_true(retained_cleanup_admit(changed) is Ok(_))
   assert_true(retained_source_cleanup_admit(changed) is Err(InvalidBinding))
 }
+///|
+test "placement observes current Resident admission before borrowing a Site" {
+  let bundle = retained_input_cid("a")
+  let fast = retained_compute_placement_offer(bundle, "site-a", 4, 1L)
+  let slow = retained_compute_placement_offer(bundle, "site-b", 4, 10L)
+  let slow = {
+    ..slow,
+    estimate: @strategy.SiteCandidateEstimated(
+      @strategy.RESIDENT_NATIVE_COMPUTE_FIXED_MS,
+      @strategy.DefaultSiteComputeEstimate,
+    ),
+  }
+  let authority = "coordinator"
+  let stale_scope = {
+    ..fast.site.site_admission_scope(authority),
+    site_generation: 3,
+  }
+  let old_query = @remote.prepare_remote_site_admission_query(
+    stale_scope, "fast", 100L,
+  ).unwrap()
+  let old_reply = @remote.remote_site_admission_observation_json(
+    old_query, true,
+  ).unwrap()
+  let fast_query = @remote.prepare_remote_site_admission_query(
+    fast.site.site_admission_scope(authority),
+    "fast",
+    100L,
+  ).unwrap()
+  let slow_query = @remote.prepare_remote_site_admission_query(
+    slow.site.site_admission_scope(authority),
+    "slow",
+    100L,
+  ).unwrap()
+  let yes_slow = @remote.remote_site_admission_observation_json(
+    slow_query, true,
+  ).unwrap()
+  let loaned : Array[String] = []
+  let select = (now, fast_reply) => {
+    choose_client_captured_site(
+      [fast, slow][:],
+      (_, _, _) => true,
+      site => {
+        loaned.push(site.destination.site_key)
+        Some(())
+      },
+      admit_registration=Some(site => {
+        let (query, reply) = if site.destination.site_key == "site-a" {
+          (fast_query, fast_reply)
+        } else {
+          (slow_query, yes_slow)
+        }
+        @remote.remote_site_admission_query_matches(
+          query,
+          site.site_admission_scope(authority),
+          now,
+        ) &&
+        @remote.admit_remote_site_admission_observation_json(query, reply, now) ==
+        Ok(true)
+      }),
+    )
+  }
+  assert_eq(select(99L, old_reply).unwrap().0.destination.site_key, "site-b")
+  assert_eq(loaned, ["site-b"])
+  loaned.clear()
+  assert_true(select(100L, old_reply) is Err(NoEligibleRemoteSite))
+  assert_true(loaned.is_empty())
+}

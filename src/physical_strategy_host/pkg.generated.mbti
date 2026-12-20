@@ -31,6 +31,8 @@ import {
 }
 
 // Values
+pub const RESIDENT_NATIVE_COMPUTE_FIXED_MS : Int64 = 10
+
 pub fn abort_captured_managed_transfer(CapturedDAG, ManagedTransfer, Bool) -> Result[Unit, @physical_resources.LedgerIssue]
 
 pub fn abort_resident_transfer(CapturedDAG, ResidentTransfer) -> Result[Unit, RunIssue]
@@ -885,7 +887,7 @@ pub fn placement_policy_response_json(PolicyResponse) -> Result[String, SearchIs
 
 pub fn plan_placement_index(ArrayView[Int64], ArrayView[String]) -> Int32
 
-pub fn plan_site_candidate_view(Int64?, Int64?, Bool, Bool, Bool, Int64?, ArrayView[Bool], ArrayView[Bool], ArrayView[Bool], ArrayView[Bool], ArrayView[Int64], ArrayView[Int64], ArrayView[Int64], placement_capacity? : (Int64, Int64, (Int64, Int64) -> Bool)?) -> SiteCandidatePlanResult
+pub fn plan_site_candidate_view(Int64?, Int64?, Bool, Bool, Bool, Int64?, ArrayView[Bool], ArrayView[Bool], ArrayView[Bool], ArrayView[Bool], ArrayView[Int64], ArrayView[Int64], ArrayView[Int64], placement_capacity? : (Int64, Int64, (Int64, Int64) -> Bool)?, compute_origin? : SiteComputeEstimateOrigin?) -> SiteCandidatePlanResult
 
 pub fn prepare_bounded_strategy_choices(CapturedDAG, Array[TaskOffer], @connector_sdk.CapabilityRegistry) -> Result[StrategyChoiceSet, SearchIssue]
 
@@ -1146,6 +1148,8 @@ pub fn settle_resident_transfer(CapturedDAG, ResidentTransfer, Bool) -> Result[U
 pub fn settle_task_execution(CapturedDAG, TaskExecution, Bool) -> Result[Unit, @physical_resources.LedgerIssue]
 
 pub fn shared_work_duration(SharedWorkEstimate) -> @physical_cost.DurationEstimate
+
+pub fn site_candidate_accepted_duration(SiteCandidatePlanResult) -> Int64?
 
 pub fn site_candidate_plan_projection(SiteCandidatePlanResult) -> (Int32, Int64)
 
@@ -1935,6 +1939,7 @@ type SharedWorkEstimate
 #derive(Eq, @debug.Debug)
 pub(all) enum SiteCandidatePlanResult {
   SiteCandidateAccepted(Int64)
+  SiteCandidateEstimated(Int64, SiteComputeEstimateOrigin)
   SiteCandidateMissingDuration
   SiteCandidateCapacityExceeded
   SiteCandidateTransferUnsupported
@@ -1942,6 +1947,12 @@ pub(all) enum SiteCandidatePlanResult {
   SiteCandidateSourceRevoked
   SiteCandidateTransferEstimateMissing
   SiteCandidateInvalid
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SiteComputeEstimateOrigin {
+  DefaultSiteComputeEstimate
+  MeasuredSiteComputeEstimate
 }
 
 pub struct StrategyAssessment {

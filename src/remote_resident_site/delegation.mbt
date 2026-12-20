@@ -140,11 +140,18 @@ pub fn ResidentAcceptedQueue::reserve(
   if self.waiting.contains(attempt_identity) {
     return Ok(())
   }
-  if self.waiting.length() >= self.capacity {
+  if !self.has_capacity() {
     return Err(QueueFull)
   }
   self.waiting.push(attempt_identity)
   Ok(())
+}
+
+///|
+pub fn ResidentAcceptedQueue::has_capacity(
+  self : ResidentAcceptedQueue,
+) -> Bool {
+  self.waiting.length() < self.capacity
 }
 
 ///|

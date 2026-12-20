@@ -1384,6 +1384,48 @@ try {
         {site: placedSite, usePlacedCertificate: true, transferJournal: placedJournal,
           publication: placedPublication, siteJournal: placedSiteJournal,
           bundleRoot: placedRuntimeRoot}) : undefined;
+      if (placed !== undefined) {
+        const observeAdmission = (generation: number, expected: boolean) => {
+          const timeoutMilliseconds = 10_000;
+          const query = JSON.stringify({
+            connector_registration: 'local',
+            connector_revision: 'local/1',
+            coordinator_authority: coordinatorAuthority,
+            expires_unix_ms: String(Date.now() + timeoutMilliseconds),
+            query_id: `placed-admission-${generation}`,
+            runtime_bundle_cid: envelope.runtimeBundleCid,
+            site_generation: generation,
+            site_key: placedSite.siteKey,
+            strategy_revision: 'strategy/1',
+            version: 'actql-remote-poll-site-admission/0.1',
+          });
+          const requestCid = physicalCid(query);
+          let observed = false;
+          const ready = gateway.observeSiteAdmission({
+            ...placedSite,
+            requestCid,
+            envelope: query,
+            timeoutMilliseconds,
+            admit(body) {
+              assert.equal(body, JSON.stringify({
+                accepting: expected,
+                request_cid: requestCid,
+                version: 'actql-remote-site-admission-observation/0.1',
+              }));
+              observed = true;
+              return expected;
+            },
+          });
+          return ready.then(value => {
+            assert.equal(observed, true, 'the original mTLS Resident returned an observation');
+            return value;
+          });
+        };
+        assert.equal(await observeAdmission(placedSite.siteGeneration - 1, false), false);
+        assert.equal(await observeAdmission(placedSite.siteGeneration, true), true);
+        assert.deepEqual(await entries(), []);
+        assert.equal(placed.lines.some(line => line.kind === 'holder-started'), false);
+      }
       const producerDispatch = dispatchFor('retained-producer', 1);
       ensureOutputReceiver(producerDispatch);
       let cancellationRequested = false;

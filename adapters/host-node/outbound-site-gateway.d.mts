@@ -106,6 +106,16 @@ type WorkObservation<T extends object, Current> = {
 type OutboundSiteGateway<Current> = Readonly<{
   origin: string;
   port: number;
+  siteAdmissionTimeoutMilliseconds: number;
+  observeSiteAdmission(options: {
+    siteKey: string;
+    siteGeneration: number;
+    requestCid: string;
+    envelope: string;
+    admit(body: string): boolean;
+    timeoutMilliseconds: number;
+    signal?: AbortSignal;
+  }): Promise<boolean>;
   dispatch<T extends object>(options: DispatchDelivery & WorkObservation<T, Current>):
     Promise<ObservedDispatch<T>>;
   dispatch(options: DispatchDelivery): Promise<DispatchAnswer>;

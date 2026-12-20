@@ -123,7 +123,7 @@ fn retained_consumer_configuration(
         native_rates: [
           {
             work_slots: [0, 1, 2, 3, 4, 5, 6, 7],
-            fixed_ms: Some(10L),
+            fixed_ms: Some(@strategy.RESIDENT_NATIVE_COMPUTE_FIXED_MS),
             per_row_ms: Some(0L),
             per_wire_byte_ms: Some(0L),
             per_pair_ms: Some(0L),

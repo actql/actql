@@ -14,7 +14,7 @@ fn prefer_adopted_file_site_candidate(
   local_estimate : @cost.DurationEstimate?,
   remote : @strategy.SiteCandidatePlanResult,
 ) -> Bool {
-  guard remote is @strategy.SiteCandidateAccepted(milliseconds) else {
+  guard @strategy.site_candidate_accepted_duration(remote) is Some(milliseconds) else {
     return false
   }
   match local_estimate {
@@ -60,6 +60,7 @@ fn plan_adopted_file_site_candidate(
   transfer : NativeLocalFileSiteTransferEstimate?,
   budget : @remote_site.RemoteDispatchBudget,
   transfer_limit : Int64,
+  compute_origin~ : @strategy.SiteComputeEstimateOrigin? = None,
 ) -> @strategy.SiteCandidatePlanResult {
   let compute = match compute {
     @cost.Complete(value) => Some(value)
@@ -109,5 +110,6 @@ fn plan_adopted_file_site_candidate(
     placement_capacity=Some(
       (capacity.retained_bytes, capacity.execution_bytes, supports),
     ),
+    compute_origin~,
   )
 }

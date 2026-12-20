@@ -176,6 +176,7 @@ pub fn prepare_installed_whole_source_values_scope(
     LocalValuesExecutionIssue,
   ])? = None,
   select_placed~ : InstalledPlacedValuesSelection? = None,
+  observe_placed~ : InstalledPlacedValuesObservation? = None,
 ) -> Result[
   LocalValuesTaskExecutionScope[LocalValuesExecution],
   LocalValuesExecutionFailure,
@@ -213,6 +214,7 @@ pub fn prepare_installed_whole_source_values_scope(
     on_first_compute_yield~,
     prepare_whole_task=prepare_task,
     select_placed~,
+    observe_placed~,
   )
 }
 
@@ -526,6 +528,7 @@ pub fn prepare_installed_pending_source_scope(
   on_first_compute_yield~ : (() -> Unit)? = None,
   keyed~ : ClientInstalledPendingKeyedInput? = None,
   select_placed~ : InstalledPlacedValuesSelection? = None,
+  observe_placed~ : InstalledPlacedValuesObservation? = None,
 ) -> Result[
   LocalValuesTaskExecutionScope[LocalValuesExecution],
   LocalValuesExecutionFailure,
@@ -627,6 +630,7 @@ pub fn prepare_installed_pending_source_scope(
     on_first_compute_yield~,
     wait_supplied_inputs~,
     select_placed~,
+    observe_placed~,
   )
 }
 
@@ -776,6 +780,7 @@ fn prepare_local_tasks_guarded(
   ] noraise)? = None,
   carrier_storage~ : ((Int32) -> LocalCarrierSnapshotStorage)? = None,
   select_placed~ : InstalledPlacedValuesSelection? = None,
+  observe_placed~ : InstalledPlacedValuesObservation? = None,
 ) -> Result[
   LocalValuesTaskExecutionScope[LocalValuesExecution],
   LocalValuesExecutionFailure,
@@ -1351,17 +1356,32 @@ fn prepare_local_tasks_guarded(
           Ok(
             Some({
               index,
-              await_inputs: wait_supplied_inputs.map(wait => {
-                () => {
+              await_inputs: if wait_supplied_inputs is None &&
+                observe_placed is None {
+                None
+              } else {
+                Some(async fn() noraise {
                   if !current() {
                     return Err(Fenced)
                   }
-                  if @local_driver.local_dispatch_next_carrier_path(installed) {
-                    return Err(UnsupportedGraph)
+                  if wait_supplied_inputs is Some(wait) {
+                    if @local_driver.local_dispatch_next_carrier_path(installed) {
+                      return Err(UnsupportedGraph)
+                    }
+                    if wait(index) is Err(issue) {
+                      return Err(issue)
+                    }
+                    // A supplied input may have suspended across cancellation.
+                    if observe_placed is Some(_) && !current() {
+                      return Err(Fenced)
+                    }
                   }
-                  wait(index)
-                }
-              }),
+                  if observe_placed is Some(observe) {
+                    observe(index)
+                  }
+                  Ok(())
+                })
+              },
               start_original: () => start_original(expected),
             }),
           )

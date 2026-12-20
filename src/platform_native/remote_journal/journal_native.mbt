@@ -66,18 +66,23 @@ pub fn open_journal_with_custody(
   path : String,
   max_record_bytes : Int64,
   control : @remote.SiteDispatchJournal,
+  existing_binding_only~ : Bool = false,
 ) -> Result[Journal, NativeRemoteJournalOpenError] {
   if max_record_bytes < 0L {
     return Err(RefusedBeforeAcquisition(Physical(@sqlite.InvalidLimit)))
   }
   // Validate the same nominal binding before physical entry. Installation
   // below still compares the actual durable original, with no new identity.
-  match expected_site_binding(control) {
-    Ok(_) => ()
+  let expected = match expected_site_binding(control) {
+    Ok(value) => value
     Err(issue) => return Err(RefusedBeforeAcquisition(issue))
   }
-  let database = match
-    library.open_database_with_custody(path, max_record_bytes) {
+  let opened = if existing_binding_only {
+    library.open_existing_database_with_custody(path, max_record_bytes)
+  } else {
+    library.open_database_with_custody(path, max_record_bytes)
+  }
+  let database = match opened {
     Ok(value) => value
     Err(original) =>
       return Err(
@@ -88,7 +93,12 @@ pub fn open_journal_with_custody(
         }),
       )
   }
-  match install_site_binding(database, control) {
+  let binding = if existing_binding_only {
+    require_existing_site_binding(database, expected)
+  } else {
+    install_site_binding(database, control)
+  }
+  match binding {
     Ok(_) =>
       Ok({
         database,

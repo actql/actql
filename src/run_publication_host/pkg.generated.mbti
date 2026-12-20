@@ -4767,6 +4767,7 @@ pub(all) struct ClientCapturedSiteRegistration {
   evidence_issuer_capability_cid : String
   grant_cid : String
 }
+pub fn ClientCapturedSiteRegistration::site_admission_scope(Self, String) -> @remote_site_protocol.RemoteSiteAdmissionScope
 
 pub(all) enum ClientCapturedSourceLogicalIssue {
   ForeignPrepared

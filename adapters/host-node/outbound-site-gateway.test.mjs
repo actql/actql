@@ -2358,3 +2358,81 @@ test('placed File transfer report waits for custody of the original receipt',
     assert.ok((await fromSite('/observations', report)).status >= 400);
     assert.equal(reports.length, 2);
   });
+
+test('Site admission polls the exact mTLS peer once and retires refused or expired queries',
+  {timeout: 15_000}, async t => {
+    await mkdir(scratch, {recursive: true});
+    const root = await mkdtemp(join(scratch, 'site-admission-'));
+    t.after(() => rm(root, {recursive: true, force: true}));
+    const material = await certificates(root);
+    const gateway = await startAdoptedHttpsOutboundSiteGateway({
+      key: material.serverKey, cert: material.serverCertificate, ca: material.ca,
+      peers: [
+        {fingerprint: material.siteFingerprint, site_key: 'site-a', site_generation: 1},
+        {fingerprint: new X509Certificate(material.foreignCertificate).fingerprint256,
+          site_key: 'site-a', site_generation: 2},
+      ],
+    }, {control, idlePollMilliseconds: 10});
+    t.after(() => gateway.close());
+    const from = (generation, path, body, headers) =>
+      post(gateway.origin, `/v1/sites/site-a/generations/${generation}/outbound/${path}`, {
+        ca: material.ca,
+        key: generation === 1 ? material.siteKey : material.foreignKey,
+        cert: generation === 1 ? material.siteCertificate : material.foreignCertificate,
+      }, body, headers);
+    let admissions = 0;
+    const observe = (id, {timeoutMilliseconds = 3000, signal} = {}) => {
+      const envelope = JSON.stringify({query: id});
+      const requestCid = physicalCid(envelope);
+      const headers = {'actql-site-admission-request': requestCid};
+      const response = accepting => JSON.stringify({request_cid: requestCid, accepting});
+      const pending = gateway.observeSiteAdmission({
+        siteKey: 'site-a', siteGeneration: 2, requestCid, envelope,
+        timeoutMilliseconds, signal,
+        admit(body) {
+          admissions += 1;
+          if (body === response(true)) return true;
+          if (body === response(false)) return false;
+          throw new Error('ForeignSiteAdmissionReply');
+        },
+      });
+      return {envelope, pending, headers, response};
+    };
+    const ready = observe('ready');
+    assert.equal((await from(1, 'poll')).status, 204);
+    assert.equal((await from(1, 'observations', ready.response(true), ready.headers)).status, 404);
+    assert.equal((await from(2, 'observations', ready.response(true), ready.headers)).status, 404);
+    assert.equal(admissions, 0);
+    assert.equal((await from(2, 'poll')).body, ready.envelope);
+    assert.equal((await from(2, 'poll')).status, 204);
+    assert.equal((await from(2, 'observations', ready.response(true), ready.headers)).status, 200);
+    assert.equal(await ready.pending, true);
+    assert.equal((await from(2, 'observations', ready.response(true), ready.headers)).status, 404);
+    assert.equal(admissions, 1);
+
+    for (const positiveFromPriorRequest of [false, true]) {
+      const refused = observe(`refused-${positiveFromPriorRequest}`);
+      assert.equal((await from(2, 'poll')).body, refused.envelope);
+      const body = positiveFromPriorRequest ? ready.response(true) : refused.response(false);
+      await from(2, 'observations', body, refused.headers);
+      assert.equal(await refused.pending, false);
+      assert.equal((await from(2, 'poll')).status, 204);
+    }
+
+    const expired = observe('expired', {timeoutMilliseconds: 100});
+    assert.equal((await from(2, 'poll')).body, expired.envelope);
+    await new Promise(resolve => setTimeout(resolve, 150));
+    assert.equal(await expired.pending, false);
+    assert.equal((await from(2, 'observations', expired.response(true), expired.headers)).status, 404);
+    const cancelled = new AbortController();
+    const pending = observe('cancelled', {signal: cancelled.signal});
+    assert.equal((await from(2, 'poll')).body, pending.envelope);
+    cancelled.abort();
+    assert.equal(await pending.pending, false);
+    assert.equal(gateway.pending(), 0);
+    assert.equal((await from(2, 'poll')).status, 204);
+    const closing = observe('closing');
+    assert.equal(await gateway.close(), true);
+    assert.equal(await closing.pending, false);
+    assert.equal(admissions, 3);
+  });

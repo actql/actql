@@ -75,14 +75,7 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
   model_results~ : NativeWholeModelResults? = None,
   yield_turn~ : async () -> Bool noraise = () => true,
   resumed~ : (NativeRecoveredWholeModelFiles, String)? = None,
-  select_placed~ : ((
-    NativeClientRelationFileWork,
-    Int32,
-    @cost.DurationEstimate?,
-  ) -> Result[
-    @local.InstalledPlacedValuesTask?,
-    @local.LocalValuesExecutionIssue,
-  ])? = None,
+  select_placed~ : NativeLocalFileTaskPlacement? = None,
 ) -> Result[NativeClientRelationFileWork, NativeClientRelationFileWorkFailure] noraise {
   guard entry.access is Some(access) &&
     entry.payload is Some((prepared, compiled, definition)) else {
@@ -870,9 +863,12 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
       },
     }
   })
-  let selected_site = select_placed.map(select => {
+  let observed_site = select_placed.map(placement => {
+    async fn(task) noraise { (placement.observe)(owner, task) }
+  })
+  let selected_site = select_placed.map(placement => {
     (task, local_estimate) => {
-      let selected = select(owner, task, local_estimate)
+      let selected = (placement.select)(owner, task, local_estimate)
       if selected is Ok(Some(_)) {
         owner.placed_execution = true
       }
@@ -906,6 +902,7 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
       cleanup_ready~,
       prepare_task~,
       select_placed=selected_site,
+      observe_placed=observed_site,
     )
   } else {
     @local.prepare_installed_pending_source_scope(
@@ -925,6 +922,7 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
       on_first_compute_yield~,
       keyed=keyed_input,
       select_placed=selected_site,
+      observe_placed=observed_site,
     )
   }
   let progress = match tasks {

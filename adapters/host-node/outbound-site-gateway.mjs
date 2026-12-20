@@ -363,6 +363,7 @@ export async function startHttpsOutboundSiteGateway({
   }
   const bindings = new Map();
   const fingerprints = new Map();
+  const certificateBindings = new Set();
   for (const [fingerprint, raw] of siteAuthorities) {
     if (!text(fingerprint)) fail('InvalidOutboundSiteBinding');
     const binding = checkedBinding(raw);
@@ -370,6 +371,7 @@ export async function startHttpsOutboundSiteGateway({
     if (bindings.has(key)) fail('DuplicateOutboundSiteBinding');
     bindings.set(key, binding);
     fingerprints.set(fingerprint, binding);
+    certificateBindings.add(binding);
   }
   // A Site may instead authenticate with a bearer credential; only the
   // SHA-256 of each accepted credential is held here.
@@ -650,9 +652,10 @@ export async function startHttpsOutboundSiteGateway({
   // An explicit query or cancellation of the same exact dispatch must not
   // sit behind its unresolved send (for example, after a lost acceptance).
   // Keep FIFO ordering for unrelated work and for release/output custody.
-  const nextEntry = binding => [...pending.values()]
+  const nextEntry = (binding, certificateBinding) => [...pending.values()]
     .filter(entry => entry.binding === binding && !queryPreemptsDispatch(entry) &&
-      !entry.observationOnly && !(entry.oneOffer && entry.offered))
+      !entry.observationOnly && !(entry.oneOffer && entry.offered) &&
+      (entry.operation !== 'site-admission' || certificateBinding === binding))
     .sort((left, right) => left.sequence - right.sequence)[0];
 
   const retainedConsumerWaiter = ({binding, consumerCid}) => {
@@ -761,10 +764,10 @@ export async function startHttpsOutboundSiteGateway({
           replyJson(response, 400, {error: 'invalid_request'});
           return;
         }
-        let entry = nextEntry(binding);
+        let entry = nextEntry(binding, certificateBinding);
         if (entry === undefined && !admissionClosed) {
           await waitForPoll(binding);
-          entry = nextEntry(binding);
+          entry = nextEntry(binding, certificateBinding);
         }
         if (entry === undefined) {
           response.writeHead(204, {'cache-control': 'no-store'});
@@ -775,6 +778,21 @@ export async function startHttpsOutboundSiteGateway({
         // A failed socket write leaves observation and reconciliation to it.
         if (entry.oneOffer) entry.offered = true;
         replyCanonical(response, entry.envelope);
+        return;
+      }
+      const admissionCid = request.headers['actql-site-admission-request'];
+      if (admissionCid !== undefined) {
+        const entry = pending.get(`site-admission:${admissionCid}`);
+        if (certificateBinding !== binding || entry?.binding !== binding || !entry.offered) {
+          replyJson(response, 404, {error: 'not_found'});
+          return;
+        }
+        let accepted = false;
+        try {
+          accepted = !entry.signal.aborted && entry.admit(body) === true;
+        } catch {}
+        settle(entry, 'resolve', accepted);
+        replyJson(response, 200, {accepted: true});
         return;
       }
       let admitted;
@@ -1048,6 +1066,32 @@ export async function startHttpsOutboundSiteGateway({
   return Object.freeze({
     origin: `https://${host}:${listeningPort}`,
     port: listeningPort,
+    siteAdmissionTimeoutMilliseconds: idlePollMilliseconds,
+    observeSiteAdmission({siteKey, siteGeneration, requestCid, envelope, admit,
+      timeoutMilliseconds, signal} = {}) {
+      const binding = bindings.get(bindingKey(siteKey, siteGeneration));
+      const key = `site-admission:${requestCid}`;
+      if (admissionClosed || binding === undefined || !certificateBindings.has(binding) ||
+          !text(requestCid) || !text(envelope) || typeof admit !== 'function' ||
+          !Number.isInteger(timeoutMilliseconds) ||
+          timeoutMilliseconds < 1 || timeoutMilliseconds > 2_147_483_647 ||
+          signal?.aborted || pending.has(key) || pending.size >= maxPendingDispatches) {
+        return Promise.resolve(false);
+      }
+      const deadline = AbortSignal.timeout(timeoutMilliseconds);
+      const waiting = signal === undefined ? deadline : AbortSignal.any([signal, deadline]);
+      return new Promise(resolve => {
+        const entry = {
+          binding, key, envelope, admit, signal: waiting, operation: 'site-admission',
+          sequence: sequence++, oneOffer: true, offered: false, waiters: new Set(),
+        };
+        const abort = () => settle(entry, 'resolve', false);
+        entry.waiters.add({signal: waiting, abort, resolve, reject: () => resolve(false)});
+        waiting.addEventListener('abort', abort, {once: true});
+        pending.set(key, entry);
+        wakePolls(binding);
+      });
+    },
     dispatch({dispatch, inputBindingBody, dispatchEnvelope, receiveOriginalObservation,
       prepareRetainedConsumerCurrent, signal} = {}) {
       if (signal?.aborted) return Promise.reject(signal.reason);

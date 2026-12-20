@@ -60,6 +60,22 @@ pub(all) struct ClientCapturedSiteRegistration {
 }
 
 ///|
+pub fn ClientCapturedSiteRegistration::site_admission_scope(
+  self : Self,
+  coordinator_authority : String,
+) -> @remote.RemoteSiteAdmissionScope {
+  {
+    coordinator_authority,
+    site_key: self.destination.site_key,
+    site_generation: self.destination.site_generation,
+    runtime_bundle_cid: self.destination.runtime_bundle_cid,
+    connector_registration: self.connector_registration,
+    connector_revision: self.connector_revision,
+    strategy_revision: self.strategy_revision,
+  }
+}
+
+///|
 /// Issue the Source predecessor that was already fixed by the checked edge.
 pub fn ClientCapturedSitePlacement::prepare_producer_dispatch(
   self : Self,
@@ -337,7 +353,8 @@ fn[T] choose_client_captured_site(
   let keys = []
   let sites = []
   for offer in offers {
-    guard offer.estimate is @strategy.SiteCandidateAccepted(duration) else {
+    guard @strategy.site_candidate_accepted_duration(offer.estimate)
+      is Some(duration) else {
       continue
     }
     let site = offer.site

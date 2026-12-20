@@ -1714,6 +1714,7 @@ async fn check_pending_query_sources(
   let observations = Ref(0)
   let returns = Ref(0)
   let site_lookups = Ref(0)
+  let placement_observed : Array[Int32] = []
   let local_join = if offer_retained_site {
     let (definition, materials) = installed_query_task_placement_materials(
       value,
@@ -1727,7 +1728,9 @@ async fn check_pending_query_sources(
       ),
     ]
     Some((index, local_estimate) => {
-      guard local_estimate is Some(_) else { return Err(UnsupportedGraph) }
+      guard local_estimate is Some(_) && placement_observed == [index] else {
+        return Err(UnsupportedGraph)
+      }
       let remote = plan_installed_captured_site_placement(
         value.owner,
         materials,
@@ -1797,6 +1800,17 @@ async fn check_pending_query_sources(
     },
     _ => MissingOutput,
     select_placed~,
+    observe_placed=if offer_retained_site {
+      Some(async fn(index) noraise {
+        @async.pause()
+        if value.captures.length() == 2 &&
+          @strategy.next_captured_task(run) == Some(index) {
+          placement_observed.push(index)
+        }
+      })
+    } else {
+      None
+    },
   ).unwrap()
   assert_true(value.captures.is_empty())
   let authorize : async (Int32) -> Result[Unit, Unit] noraise = task => {
@@ -1897,6 +1911,7 @@ async fn check_pending_query_sources(
     }
     assert_true(execution.close())
     if offer_retained_site {
+      assert_eq(placement_observed, [2])
       assert_eq(site_lookups.val, 0)
       assert_eq(starts.val, 0)
     }

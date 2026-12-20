@@ -118,6 +118,8 @@ pub fn admit_remote_retained_input_plan_json(String, String, RemoteRetainedInput
 
 pub fn admit_remote_retained_input_result_json(String, String, RemoteRetainedInputPlan) -> Result[RemoteRetainedInputResult, DispatchIssue]
 
+pub fn admit_remote_site_admission_observation_json(RemoteSiteAdmissionQuery, String, Int64) -> Result[Bool, DispatchIssue]
+
 pub fn admit_remote_site_poll_operation_json(String) -> Result[RemoteSitePollOperation, DispatchIssue]
 
 pub fn admit_remote_source_observation_json(String, DispatchRequest) -> Result[RemoteSourceObservation, DispatchIssue]
@@ -479,6 +481,8 @@ pub fn prepare_remote_runtime_failure(DispatchRecord, Bool, Bool) -> Result[Remo
 pub fn prepare_remote_runtime_reclaim_unknown(DispatchRecord) -> Result[RemoteRuntimeStep, DispatchIssue]
 
 pub fn prepare_remote_runtime_success(DispatchRecord, RemoteRuntimeCustody) -> Result[RemoteRuntimeSuccessAction, DispatchIssue]
+
+pub fn prepare_remote_site_admission_query(RemoteSiteAdmissionScope, String, Int64) -> Result[RemoteSiteAdmissionQuery, DispatchIssue]
 
 pub fn prepare_remote_source_observation(DispatchRequest, Int32, @run_publication.RunEvidenceValue, @run_publication.RunEvidenceValue, String, String) -> Result[RemoteSourceObservation, DispatchIssue]
 
@@ -861,6 +865,12 @@ pub fn remote_runtime_step_action_code(RemoteRuntimeStep) -> Int32
 pub fn remote_runtime_step_transition(RemoteRuntimeStep) -> Result[DispatchTransition, DispatchIssue]
 
 pub fn remote_runtime_success_action_code(RemoteRuntimeSuccessAction) -> Int32
+
+pub fn remote_site_admission_observation_json(RemoteSiteAdmissionQuery, Bool) -> Result[String, DispatchIssue]
+
+pub fn remote_site_admission_query_matches(RemoteSiteAdmissionQuery, RemoteSiteAdmissionScope, Int64) -> Bool
+
+pub fn remote_site_admission_query_wire(RemoteSiteAdmissionQuery) -> (String, String)
 
 pub fn remote_source_observation_json(RemoteSourceObservation) -> String
 
@@ -1261,9 +1271,23 @@ pub(all) enum RemoteRuntimeSuccessAction {
   RuntimeSuccessFinished
 }
 
+type RemoteSiteAdmissionQuery
+
+#derive(Eq)
+pub(all) struct RemoteSiteAdmissionScope {
+  coordinator_authority : String
+  site_key : String
+  site_generation : Int32
+  runtime_bundle_cid : String
+  connector_registration : String
+  connector_revision : String
+  strategy_revision : String
+}
+
 pub(all) enum RemoteSitePollOperation {
   Run(RemotePollOperation)
   BundleCustody(RemotePollBundleCustody)
+  SiteAdmission(RemoteSiteAdmissionQuery)
 }
 
 type RemoteSourceObservation

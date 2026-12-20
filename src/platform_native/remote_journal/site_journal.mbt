@@ -77,6 +77,18 @@ fn expected_site_binding(
 }
 
 ///|
+fn require_existing_site_binding(
+  database : @sqlite.Database,
+  expected : Bytes,
+) -> Result[Unit, NativeRemoteJournalIssue] {
+  match database.read("site_metadata", "binding") {
+    Ok(value) if value.body == expected => Ok(())
+    Ok(_) | Err(@sqlite.NotFound) => Err(StaleSiteBinding)
+    Err(issue) => Err(Physical(issue))
+  }
+}
+
+///|
 fn install_site_binding(
   database : @sqlite.Database,
   control : @remote.SiteDispatchJournal,
@@ -174,10 +186,9 @@ fn Journal::begin_mutation(
     Ok(value) => value
     Err(issue) => return self.abort_write(Err(issue))
   }
-  match self.database.read("site_metadata", "binding") {
-    Ok(value) if value.body == expected => Ok(())
-    Ok(_) | Err(@sqlite.NotFound) => self.abort_write(Err(StaleSiteBinding))
-    Err(issue) => self.abort_write(Err(Physical(issue)))
+  match require_existing_site_binding(self.database, expected) {
+    Ok(_) => Ok(())
+    Err(issue) => self.abort_write(Err(issue))
   }
 }
 

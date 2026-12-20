@@ -227,6 +227,8 @@ pub fn open_journal_with_custody(
   _path : String,
   _max_record_bytes : Int64,
   _control : @remote.SiteDispatchJournal,
+  existing_binding_only~ : Bool = false,
 ) -> Result[Journal, NativeRemoteJournalOpenError] {
+  ignore(existing_binding_only)
   Err(RefusedBeforeAcquisition(UnsupportedTarget))
 }
