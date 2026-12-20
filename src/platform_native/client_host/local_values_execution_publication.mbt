@@ -900,7 +900,10 @@ async fn NativeLocalJournalCapture::publish_original_local_file(
             retain,
             terminal=Some(terminal),
           )
-          .map(value => (value, evidence_entries))
+          .map(value => {
+            terminal.physical_stop_confirmed = work.retire_sealed_file_execution()
+            (value, evidence_entries)
+          })
         })
       { saved, stopped_source, }
     },

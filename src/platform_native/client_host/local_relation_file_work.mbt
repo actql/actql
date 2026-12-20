@@ -49,6 +49,7 @@ struct NativeClientRelationFileWork {
   mut publication_growing : Bool
   mut publication_identity_issue : NativeClientSourceWorkIssue?
   mut stopping : Bool
+  mut physical_children_closed : Bool
 }
 
 ///|
@@ -430,6 +431,7 @@ pub fn NativeLocalHostConnection::open_original_relation_file_source_work(
     run,
     source_usage,
     execution: Some(computed),
+    physical_children_closed: false,
     plan: QueryFileExecution(requirements),
     entry,
     output_bridges: None,
@@ -550,6 +552,26 @@ fn NativeClientRelationFileWork::close_children(self : Self) -> Bool {
   self.publication = None
   self.publication_basis = None
   self.publication_identity_issue = None
+  self.close_physical_children()
+}
+
+///|
+// After every Pure Result is sealed, the same physical cleanup can finish
+// without retiring the publication's original Read or submission authority.
+fn NativeClientRelationFileWork::retire_sealed_file_execution(
+  self : Self,
+) -> Bool {
+  self.execution is Some(_) &&
+  self.entry.arena.matches_business_scope(true) &&
+  self.access.base.cleanup_entered() &&
+  self.close_physical_children()
+}
+
+///|
+fn NativeClientRelationFileWork::close_physical_children(self : Self) -> Bool {
+  if self.physical_children_closed {
+    return true
+  }
   let ports_closed = match self.execution {
     Some(execution) => execution.close()
     None =>
@@ -569,16 +591,17 @@ fn NativeClientRelationFileWork::close_children(self : Self) -> Bool {
         _ => false
       }
   }
-  ports_closed &&
-  (match self.source {
-    Single(source) => source.close() is Ok(true)
-    RestoredWhole(sources, _) => close_recovered_whole_file_captures(sources)
-    Managed(_, _, close_sources) =>
-      close_sources() &&
-      (match self.access.source {
-        ManagedRelationFiles(_, _) =>
-          retire_managed_relation_file_ports(self.access, self.prepared)
-        _ => true
-      })
-  })
+  self.physical_children_closed = ports_closed &&
+    (match self.source {
+      Single(source) => source.close() is Ok(true)
+      RestoredWhole(sources, _) => close_recovered_whole_file_captures(sources)
+      Managed(_, _, close_sources) =>
+        close_sources() &&
+        (match self.access.source {
+          ManagedRelationFiles(_, _) =>
+            retire_managed_relation_file_ports(self.access, self.prepared)
+          _ => true
+        })
+    })
+  self.physical_children_closed
 }

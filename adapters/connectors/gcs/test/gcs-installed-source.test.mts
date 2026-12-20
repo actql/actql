@@ -6,7 +6,7 @@ import {join} from 'node:path';
 import {registerHooks, syncBuiltinESMExports} from 'node:module';
 import {userInfo} from 'node:os';
 import https, {createServer, type RequestOptions, type Server} from 'node:https';
-import type {IncomingMessage} from 'node:http';
+import type {IncomingMessage, RequestListener} from 'node:http';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import test, {type TestContext} from 'node:test';
 import {inspect} from 'node:util';
@@ -94,7 +94,9 @@ function installationFailure(t: TestContext, error: unknown): never {
   throw error;
 }
 
-async function fixture(t: TestContext, {token, largeListing = false}: {token?: string; largeListing?: boolean} = {}) {
+async function fixture(t: TestContext, {token, largeListing = false, prefix = 'test/e\u0301/',
+  resources = ['contents', 'files'], maxPageItems = largeListing ? 32 : 9}: {token?: string;
+    largeListing?: boolean; prefix?: string; resources?: readonly string[]; maxPageItems?: number} = {}) {
   const scratch = await createOwnedScratch({parent: new URL('../../../../_build/', import.meta.url).pathname,
     prefix: 'gcs-installed-', label: 'GCS standard Source installation fixture'});
   const siteProfilePath = join(scratch.path, 'installed-site.json');
@@ -110,14 +112,14 @@ async function fixture(t: TestContext, {token, largeListing = false}: {token?: s
   const accountConfigurationWire = canonicalJson({version: 'actql-execution-account-config/0.1',
     account_id: 'fixture', entries: [{entry_id: 'read', outcome: 'allow', exclusions: [],
       principal: {all: true}, connection: {any_of: ['gcs:fixture-project/actql-fixture']},
-      resource: {any_of: ['contents', 'files']}, operation: {any_of: ['read']}}]});
+      resource: {any_of: resources}, operation: {any_of: ['read']}}]});
   const profile = {version: 'actql-installed-gcs-source/0.1', connectorId: 'storage',
-    project: 'fixture-project', bucket: 'actql-fixture', prefix: 'test/e\u0301/',
+    project: 'fixture-project', bucket: 'actql-fixture', prefix,
     mediaType: 'application/pdf', siteProfilePath, accountConfigurationWire,
     limits: {maxListingItems: largeListing ? 64 : 3, maxExaminedItems: largeListing ? 64 : 9,
       maxPages: 4, maxAttempts: 4, maxListingBytes: largeListing ? 65536 : 32768,
       maxDurationMs: 10000, maxPathBytes: 1024, maxPageBytes: largeListing ? 32768 : 8192,
-      maxPageItems: largeListing ? 32 : 9, maxRequestBytes: 4096, maxContentBytes: 4096}};
+      maxPageItems, maxRequestBytes: 4096, maxContentBytes: 4096}};
   const profilePath = join(scratch.path, 'source.json');
   const declared = restoreGcsSourceDeclaration(moon, profile, undefined, {includeObjects: true}).declared;
   const queryAliases = declared.views.map(view => ({name: `docs.${view.resource}`,
@@ -159,11 +161,37 @@ async function fixture(t: TestContext, {token, largeListing = false}: {token?: s
     await loaderParent?.close();
     scratch.passed();
   });
-  return {scratch, site, siteProfilePath, profile, profilePath, declared, queryAliases,
+  return {scratch, site, siteProfilePath, profile, profilePath, declared, queryAliases, resources,
     load, closers, authorization, secretCalls: () => secretCalls, resolveSecret, options};
 }
 
 type Fixture = Awaited<ReturnType<typeof fixture>>;
+async function mockGcsProvider(t: TestContext, value: Fixture, handle: RequestListener) {
+  const {key, cert, ca} = await fixtureCertificates(value.scratch.path);
+  const provider = createServer({key, cert}, handle);
+  await new Promise<void>((resolve, reject) => {
+    provider.once('error', reject);
+    provider.listen(0, '127.0.0.1', resolve);
+  });
+  const address = provider.address();
+  assert.ok(address && typeof address !== 'string');
+  const original = https.request;
+  // Only the physical socket changes. The installed Site still builds,
+  // authorizes, charges and closes the original credential exchange.
+  const redirect = t.mock.method(https, 'request',
+    (options: RequestOptions, callback: (response: IncomingMessage) => void) => {
+      assert.equal(options.hostname, 'storage.googleapis.com', 'no outbound fixture requests');
+      return original({...options, hostname: '127.0.0.1', port: address.port, ca}, callback);
+    });
+  syncBuiltinESMExports();
+  value.closers.push(async () => {
+    redirect.mock.restore();
+    syncBuiltinESMExports();
+    provider.closeAllConnections();
+    await new Promise<void>(resolve => provider.close(() => resolve()));
+  });
+}
+
 function acceptancePrograms(value: Fixture, expectedObjects = [{
   name: value.profile.prefix + 'fixture.pdf', mediaType: 'application/pdf',
   contentCid: `sha256:${'1'.repeat(64)}`, sizeBytes: 3,
@@ -183,8 +211,9 @@ type ConfiguredHostFixture = Readonly<{
 }>;
 
 async function connectFixture(t: TestContext, entrance: Entrance, value: Fixture,
-  {lookup = true, lookupPolicy = hostLookupExecutionPolicy, onConfigured}: {lookup?: boolean;
-    lookupPolicy?: HostLookupExecutionPolicy; onConfigured?: (fixture: ConfiguredHostFixture) => void} = {}) {
+  {lookup = true, lookupPolicy = hostLookupExecutionPolicy, results = ['files'], onConfigured,
+    onPhysicalStart}: {lookup?: boolean; lookupPolicy?: HostLookupExecutionPolicy; results?: readonly string[];
+    onConfigured?: (fixture: ConfiguredHostFixture) => void; onPhysicalStart?: () => void} = {}) {
   const directory = join(value.scratch.path, 'host');
   let client: Client | undefined;
   let host: Host | undefined;
@@ -215,7 +244,7 @@ async function connectFixture(t: TestContext, entrance: Entrance, value: Fixture
     const realization = 'row-source-acquired';
     const account = await adoptHttpsSiteForTest({directory, profile: {...value.profile, queryAliases: value.queryAliases},
       site: value.site, environment, realization, sourceConnection: `gcs:${value.profile.project}/${value.profile.bucket}`,
-      resources: ['contents', 'files'], results: ['files'], cancellation: true});
+      resources: value.resources, results, cancellation: true});
     const {key, cert, ca} = await fixtureCertificates(value.scratch.path);
     previousCertificates = getCACertificates('default');
     setDefaultCACertificates([...previousCertificates, ca.toString('utf8')]);
@@ -224,7 +253,8 @@ async function connectFixture(t: TestContext, entrance: Entrance, value: Fixture
     host = await openInstalledRemoteHttpHost({directory, resolveSourceSecret: value.resolveSecret,
       authenticate: header => header === 'Bearer gcs-fixture' ? 'operator' : undefined,
       authorization: {principal: 'operator', connection: 'cli', realization,
-        currentAccount: principal => principal === 'operator' ? account : undefined}})
+        currentAccount: principal => principal === 'operator' ? account : undefined,
+        ...(onPhysicalStart === undefined ? {} : {observe: onPhysicalStart})}})
       .catch(error => installationFailure(t, error));
     server = createServer({key, cert}, host.handler);
     const original = server;
@@ -370,7 +400,6 @@ test(`public ${entrance} LIST_FILES ${outcome}`, {timeout: 20000}, async t => {
   const exceedsEvidence = scenario === 'oversized-evidence';
   const rowCount = typeof scenario === 'number' ? scenario : exceedsEvidence ? 64 : undefined;
   const value = await fixture(t, {token, largeListing: rowCount !== undefined});
-  const {key, cert, ca} = await fixtureCertificates(value.scratch.path);
   const requests: (string | null)[] = [];
   const bytesSent: number[] = [];
   const usages: Array<() => Usage> = [];
@@ -389,7 +418,7 @@ test(`public ${entrance} LIST_FILES ${outcome}`, {timeout: 20000}, async t => {
   const item = {bucket: value.profile.bucket, name,
     generation: rowCount === 64 ? '18446744073709551615' : '2', size: '12', contentType};
   const pageTokens = exceedsEvidence ? [null, 'next', 'third', 'last'] : [null, 'next'];
-  const provider = createServer({key, cert}, (request, response) => {
+  await mockGcsProvider(t, value, (request, response) => {
     assert.equal(request.method, 'GET');
     assert.equal(request.headers.authorization, `Bearer ${token}`);
     const url = new URL(request.url!, 'https://storage.googleapis.com');
@@ -416,27 +445,6 @@ test(`public ${entrance} LIST_FILES ${outcome}`, {timeout: 20000}, async t => {
     bytesSent.push(Buffer.byteLength(body));
     response.writeHead(200, {'content-type': 'application/json', 'content-encoding': 'identity'});
     response.end(body);
-  });
-  await new Promise<void>((resolve, reject) => {
-    provider.once('error', reject);
-    provider.listen(0, '127.0.0.1', resolve);
-  });
-  const address = provider.address();
-  assert.ok(address && typeof address !== 'string');
-  const original = https.request;
-  // Redirect only the physical socket. The installed Site still builds,
-  // authorizes, charges and closes the original credential exchange.
-  const redirect = t.mock.method(https, 'request',
-    (options: RequestOptions, callback: (response: IncomingMessage) => void) => {
-      assert.equal(options.hostname, 'storage.googleapis.com', 'no outbound fixture requests');
-      return original({...options, hostname: '127.0.0.1', port: address.port, ca}, callback);
-    });
-  syncBuiltinESMExports();
-  value.closers.push(async () => {
-    redirect.mock.restore();
-    syncBuiltinESMExports();
-    provider.closeAllConnections();
-    await new Promise<void>(resolve => provider.close(() => resolve()));
   });
   const client = await connectFixture(t, entrance, value);
   const listing = rowCount !== undefined ? 'LIST_FILES(docs.files)'
@@ -495,7 +503,7 @@ test(`public ${entrance} LIST_FILES ${outcome}`, {timeout: 20000}, async t => {
 }
 }
 
-function readColdHttpsGcsResult(input: ConfiguredHostFixture, ref: unknown) {
+function readColdHttpsGcsResult(input: ConfiguredHostFixture, ref: unknown, resultName = 'files') {
   const httpHost = import.meta.resolve('@actql/local-node/http-host');
   const sdk = new URL('../../../../packages/sdk/index.mjs', import.meta.url).href;
   const program = `
@@ -522,8 +530,11 @@ function readColdHttpsGcsResult(input: ConfiguredHostFixture, ref: unknown) {
     try {
       const run = await client.attach(input.ref);
       const status = await run.status();
-      const rows = await run.result('files').all();
-      console.log(JSON.stringify({pid: process.pid, state: status.status, rows, credentialReads}));
+      const result = run.result(input.resultName);
+      const rows = await result.all();
+      const description = await result.describe();
+      console.log(JSON.stringify({pid: process.pid, state: status.status, control: status.control,
+        ref: run.ref, rows, description, credentialReads}));
     } finally {
       await client.close();
       server.closeAllConnections();
@@ -532,7 +543,7 @@ function readColdHttpsGcsResult(input: ConfiguredHostFixture, ref: unknown) {
     }
   `;
   return JSON.parse(execFileSync(process.execPath, ['--input-type=module', '-e', program], {
-    input: JSON.stringify({...input, ref}), encoding: 'utf8', timeout: 12000,
+    input: JSON.stringify({...input, ref, resultName}), encoding: 'utf8', timeout: 12000,
   }));
 }
 
@@ -540,7 +551,6 @@ test('configured HTTPS publishes GCS keyed Content from the original Store and r
   {timeout: 20000}, async t => {
     const token = 'local-gcs-keyed-fixture';
     const value = await fixture(t, {token});
-    const {key, cert, ca} = await fixtureCertificates(value.scratch.path);
     const objects = [
       {name: value.profile.prefix + 'first.pdf', body: '123456789', crc32c: '4waSgw==',
         contentCid: 'sha256:15e2b0d3c33891ebb0f1ef609ec419420c20e320ce94c65fbc8c3312448eb225'},
@@ -551,7 +561,7 @@ test('configured HTTPS publishes GCS keyed Content from the original Store and r
       size: String(body.length), contentType: 'application/pdf', crc32c,
     }}));
     const visits: string[] = [];
-    const provider = createServer({key, cert}, (request, reply) => {
+    await mockGcsProvider(t, value, (request, reply) => {
       assert.equal(request.method, 'GET');
       assert.equal(request.headers.authorization, `Bearer ${token}`);
       const url = new URL(request.url!, 'https://storage.googleapis.com');
@@ -570,25 +580,6 @@ test('configured HTTPS publishes GCS keyed Content from the original Store and r
       visits.push(`${media ? 'media' : 'metadata'}:${object.item.name}`);
       reply.writeHead(200, {'content-type': media ? 'application/pdf' : 'application/json'});
       reply.end(media ? object.body : JSON.stringify(object.item));
-    });
-    await new Promise<void>((resolve, reject) => {
-      provider.once('error', reject);
-      provider.listen(0, '127.0.0.1', resolve);
-    });
-    const address = provider.address();
-    assert.ok(address && typeof address !== 'string');
-    const request = https.request;
-    const redirect = t.mock.method(https, 'request',
-      (options: RequestOptions, callback: (response: IncomingMessage) => void) => {
-        assert.equal(options.hostname, 'storage.googleapis.com');
-        return request({...options, hostname: '127.0.0.1', port: address.port, ca}, callback);
-      });
-    syncBuiltinESMExports();
-    value.closers.push(async () => {
-      redirect.mock.restore();
-      syncBuiltinESMExports();
-      provider.closeAllConnections();
-      await new Promise<void>(resolve => provider.close(() => resolve()));
     });
     let cold: ConfiguredHostFixture | undefined;
     const client = await connectFixture(t, 'HTTPS', value, {onConfigured: input => {cold = input;}});
@@ -622,3 +613,107 @@ test('configured HTTPS publishes GCS keyed Content from the original Store and r
     assert.equal(reopened.credentialReads, 0);
     assert.deepEqual(reopened.rows, rows);
   });
+
+// Provider text, expected rows and expected contracts are independent of the
+// product projection. Values exceed binary64's exact integer range; the final
+// result must keep the signed64 domain, not a Decimal/String/Number alias.
+const objectFields = ['name', 'size', 'generation', 'metageneration', 'updated', 'metadata'];
+const typedObjects = [
+  {bucket: 'actql-fixture', name: 'in/a-e\u0301%2F.csv',
+    generation: '9007199254740993', metageneration: '9223372036854775807',
+    size: '9223372036854775807', updated: '2026-10-17T00:00:00Z',
+    metadata: {'actql-request': 'private-protocol-marker', '$json': 'user',
+      'e\u0301': 'e\u0301\r\n%2F'}},
+  {bucket: 'actql-fixture', name: 'in/b-empty.csv', generation: '2',
+    metageneration: '1', size: '0', metadata: {}},
+  {bucket: 'actql-fixture', name: 'in/c-null.csv', generation: '3',
+    metageneration: '1', size: '1'},
+];
+const typedObjectRows = [
+  {name: 'in/a-e\u0301%2F.csv', size: '9223372036854775807',
+    generation: '9007199254740993', metageneration: '9223372036854775807',
+    updated: '2026-10-17T00:00:00.000Z',
+    metadata: {$json: {'$json': 'user', 'e\u0301': 'e\u0301\r\n%2F'}}},
+  {name: 'in/b-empty.csv', size: '0', generation: '2', metageneration: '1',
+    updated: null, metadata: {$json: {}}},
+  {name: 'in/c-null.csv', size: '1', generation: '3', metageneration: '1',
+    updated: null, metadata: null},
+];
+const integer = {type: 'int64', nullable: false};
+const objectColumns = [
+  {name: 'name', contract: {type: 'string', nullable: false}},
+  ...['size', 'generation', 'metageneration'].map(name => ({name, contract: integer})),
+  {name: 'updated', contract: {type: 'timestamp', nullable: true}},
+  {name: 'metadata', contract: {type: 'json', nullable: true}},
+];
+
+for (const captureSort of [false, true]) {
+  test(`public GCS Named Result preserves exact signed64 and JSON across same-Run reopening (${captureSort ? 'capture assertion and sort' : 'capture assertion'})`,
+    {timeout: 20000}, async t => {
+    const token = 'local-gcs-typed-object-fixture';
+    const value = await fixture(t, {token, prefix: 'in/', maxPageItems: 3, resources: ['objects']});
+    const pages: (string | null)[] = [];
+    await mockGcsProvider(t, value, (request, response) => {
+      assert.equal(request.method, 'GET');
+      assert.equal(request.headers.authorization, `Bearer ${token}`);
+      assert.equal(request.url, '/storage/v1/b/actql-fixture/o?prefix=in%2F&maxResults=3&projection=noAcl' +
+        (pages.length === 0 ? '' : '&pageToken=next'));
+      const page = pages.length === 0 ? {kind: 'storage#objects', nextPageToken: 'next'}
+        : {kind: 'storage#objects', items: [typedObjects[2], typedObjects[0], typedObjects[1]]};
+      pages.push(new URL(request.url!, 'https://storage.googleapis.com').searchParams.get('pageToken'));
+      response.writeHead(200, {'content-type': 'application/json'});
+      response.end(JSON.stringify(page));
+    });
+    let cold: ConfiguredHostFixture | undefined;
+    let starts = 0;
+    const client = await connectFixture(t, 'HTTPS', value, {
+      results: ['r', 'resources'], onConfigured: original => {cold = original;},
+      onPhysicalStart: () => {starts++;},
+    });
+    const captureFields = [...objectFields, 'resource'];
+    const program = {version: 'actql/0.1', id: 'gcs-public-typed-result', stages: [{id: 'scan',
+      inputs: {objects: {connector: 'storage', resource: 'objects', view: 'records', request: {prefix: null}}},
+      steps: [{from: 'objects', filter: 'true', as: 'listed'},
+        {from: 'listed', select: captureFields, as: 'rows'},
+        {from: 'rows', assert_rows: {unique_by: ['name']}, as: 'unique_names'},
+        ...(captureSort ? [{from: 'unique_names', sort: [{name: 'asc'}], as: 'ordered_capture'}] : [])],
+      results: {r: {from: captureSort ? 'ordered_capture' : 'unique_names', fields: captureFields}}}, {id: 'compute',
+      inputs: {rows: {result: {stage: 'scan', result: 'r'}}},
+      steps: [captureSort ? {from: 'rows', select: captureFields, as: 'ordered'}
+        : {from: 'rows', sort: [{name: 'asc'}], as: 'ordered'}],
+      results: {r: {from: 'ordered', fields: objectFields}, resources: {from: 'ordered', fields: ['resource']}}}],
+      results: {r: {from: {stage: 'compute', result: 'r'}},
+        resources: {from: {stage: 'compute', result: 'resources'}}}};
+    const check = await client.check(program, {kind: 'program', scope: 'bound_input'});
+    assert.equal(('report' in check ? check.report.verdict : undefined), 'verified', inspect(check, {depth: 8}));
+    assert.deepEqual(pages, []);
+    const signal = AbortSignal.timeout(15000);
+    const run = await client.startSource(JSON.stringify(program), {format: 'json',
+      submissionRef: client.newSubmission({nonce: 'gcs-public-original'}), signal});
+    const state = await run.wait({signal});
+    assert.equal(state.status, 'succeeded', inspect(state, {depth: 12}));
+    const description = await run.result('r').describe();
+    assert.deepEqual(description.columns, objectColumns);
+    assert.deepEqual(await run.result('r').all(), typedObjectRows);
+    const references = (await run.result('resources').all()).map(({resource}) => resource);
+    assert.equal(references.length, typedObjects.length);
+    assert.ok(references.every(reference => reference && typeof reference === 'object' &&
+      '$actql_ref' in reference && reference.$actql_ref === 'resource' &&
+      'resource_kind' in reference && reference.resource_kind === 'file' &&
+      'provider_namespace' in reference && reference.provider_namespace === 'gcs'));
+    assert.equal(new Set(references.map(reference => canonicalJson(reference))).size, typedObjects.length);
+    assert.equal(starts, 1);
+    assert.deepEqual(pages, [null, 'next'], 'the empty continuation is not an end-of-stream');
+    assert.ok(cold);
+    for (const close of value.closers.splice(0).reverse()) await close();
+    const reopened = readColdHttpsGcsResult(cold, run.ref, 'r');
+    assert.notEqual(reopened.pid, process.pid);
+    assert.deepEqual(reopened.ref, run.ref);
+    assert.equal(reopened.state, 'succeeded');
+    assert.equal(reopened.control?.physical_stop, 'confirmed');
+    assert.deepEqual(reopened.description, description);
+    assert.deepEqual(reopened.rows, typedObjectRows);
+    assert.equal(reopened.credentialReads, 0);
+    assert.deepEqual(pages, [null, 'next']);
+  });
+}

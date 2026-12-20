@@ -558,6 +558,7 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
     run,
     source_usage: pre_captured.map(value => value.0).unwrap_or(diagnostic_usage),
     execution: None,
+    physical_children_closed: false,
     plan: ManagedSourceFileExecution(rows, entries, evidence_entries),
     entry,
     output_bridges: None,
