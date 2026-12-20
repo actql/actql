@@ -1090,27 +1090,49 @@ pub fn NativeLocalRetainedProductOpening::close(
 ///|
 /// Finish the retained route's pending scope before returning the adoption.
 /// The adoption owns the actual Journal and keeps responsibility for retries.
-fn close_original_local_installation(
+fn[E] close_original_local_installation(
   retained : NativeLocalRetainedProductOpening?,
   adoption : NativeLocalAdoptionCapture?,
-) -> Result[Unit, NativeLocalAdoptionCaptureIssue] {
+  with_read_cleanup : (() -> Result[Unit, E]) -> Result[Unit, E],
+  map_issue : (NativeLocalHostCloseIssue) -> E,
+) -> Result[Unit, E] {
   let returned = match retained {
     Some(original) => original.resources.finish_pending_leave()
     None => Ok(())
   }
   returned
-  .map_err(issue => AdoptionOriginal(issue))
+  .map_err(issue => map_issue(Installation(AdoptionOriginal(issue))))
   .bind(_ => {
-    match adoption {
-      Some(original) => {
-        native_timing_begin(19)
-        defer native_timing_end(19)
-        match original.close().issue() {
-          Some(issue) => Err(issue)
-          None => Ok(())
-        }
+    guard adoption is Some(original) else { return Ok(()) }
+    let journal_captured = original.original_journal() is Some(_)
+    let close_adoption = () => {
+      native_timing_begin(19)
+      defer native_timing_end(19)
+      match original.close().issue() {
+        Some(issue) =>
+          Err(
+            map_issue(
+              if journal_captured {
+                Installation(issue)
+              } else {
+                UnopenedAdoption(issue)
+              },
+            ),
+          )
+        None => Ok(())
       }
-      None => Ok(())
+    }
+    // Once captured, the Journal borrows its own Read for cleanup. Before
+    // capture, the adoption still needs its original Read to return roots.
+    if journal_captured {
+      close_adoption()
+    } else if retained is Some(opening) {
+      opening.resources
+      .stage(@arena.HostRead, () => Ok(close_adoption()), cleanup=true)
+      .map_err(issue => map_issue(Installation(AdoptionOriginal(issue))))
+      .bind(result => result)
+    } else {
+      with_read_cleanup(close_adoption)
     }
   })
   .bind(_ => {
@@ -1118,7 +1140,7 @@ fn close_original_local_installation(
       Some(original) =>
         original
         .close_retained_roots()
-        .map_err(issue => AdoptionOriginal(issue))
+        .map_err(issue => map_issue(Installation(AdoptionOriginal(issue))))
       None => Ok(())
     }
   })
@@ -1187,6 +1209,7 @@ fn NativeLocalRetainedProductOpening::close_retained_roots(
 ///|
 pub(all) enum NativeLocalHostCloseIssue {
   Installation(NativeLocalAdoptionCaptureIssue)
+  UnopenedAdoption(NativeLocalAdoptionCaptureIssue)
   Runtime(NativeLocalPackagedRuntimeIssue)
   Crypto(@crypto.NativeSignatureIssue)
   Read(@arena.InstalledArenaPinnedLocalReadIssue)
@@ -1198,11 +1221,17 @@ pub(all) enum NativeLocalHostCloseIssue {
 /// Read each child from its owner in its close stage. Keeping installation
 /// or Runtime aliases in the outer call can retain charged Read storage.
 pub fn[E] close_original_local_host(
-  installation : () -> (NativeLocalRetainedProductOpening?, NativeLocalAdoptionCapture?),
+  installation : () -> (
+    NativeLocalRetainedProductOpening?,
+    NativeLocalAdoptionCapture?,
+  ),
   runtime : () -> NativeLocalPackagedRuntime?,
   read : @arena.InstalledArenaPinnedLocalRead?,
   map_issue : (NativeLocalHostCloseIssue) -> E,
   crypto? : @crypto.Library,
+  with_read_cleanup~ : (() -> Result[Unit, E]) -> Result[Unit, E] = close => {
+    close()
+  },
   return_read_children~ : () -> Result[Unit, E] = () => Ok(()),
   after_installation~ : () -> Unit = () => (),
   after_runtime~ : () -> Unit = () => (),
@@ -1211,9 +1240,9 @@ pub fn[E] close_original_local_host(
   close_original_local_host_in_order(
     () => {
       let (retained, adoption) = installation()
-      close_original_local_installation(retained, adoption)
-      .map_err(issue => map_issue(Installation(issue)))
-      .map(_ => after_installation())
+      close_original_local_installation(
+        retained, adoption, with_read_cleanup, map_issue,
+      ).map(_ => after_installation())
     },
     () => {
       guard runtime() is Some(original) else { return Ok(()) }

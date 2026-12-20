@@ -134,7 +134,7 @@ pub fn[I] check_native_client_submitted_request_input(@client_local_host.ClientR
 
 pub fn close_native_local_packaged_runtime_reply(NativeLocalPackagedRuntime) -> NativeLocalPackagedRuntimeReply
 
-pub fn[E] close_original_local_host(() -> (NativeLocalRetainedProductOpening?, NativeLocalAdoptionCapture?), () -> NativeLocalPackagedRuntime?, @installed_arena_control.InstalledArenaPinnedLocalRead?, (NativeLocalHostCloseIssue) -> E, crypto? : @signature.Library, return_read_children? : () -> Result[Unit, E], after_installation? : () -> Unit, after_runtime? : () -> Unit, after_read? : () -> Unit) -> Result[Unit, E]
+pub fn[E] close_original_local_host(() -> (NativeLocalRetainedProductOpening?, NativeLocalAdoptionCapture?), () -> NativeLocalPackagedRuntime?, @installed_arena_control.InstalledArenaPinnedLocalRead?, (NativeLocalHostCloseIssue) -> E, crypto? : @signature.Library, with_read_cleanup? : (() -> Result[Unit, E]) -> Result[Unit, E], return_read_children? : () -> Result[Unit, E], after_installation? : () -> Unit, after_runtime? : () -> Unit, after_read? : () -> Unit) -> Result[Unit, E]
 
 pub fn[E] close_original_local_run_work(NativeLocalResidentSourceRun, NativeLocalFileRun, NativeClientValuesWork?, NativeClientValuesWorkFailure?, () -> Unit, () -> Unit, () -> Result[Unit, E], (Bool) -> Result[Unit, E], E) -> Result[Unit, E]
 
@@ -2556,6 +2556,7 @@ pub(all) enum NativeLocalFileWriteInstallationIssue {
 
 pub(all) enum NativeLocalHostCloseIssue {
   Installation(NativeLocalAdoptionCaptureIssue)
+  UnopenedAdoption(NativeLocalAdoptionCaptureIssue)
   Runtime(NativeLocalPackagedRuntimeIssue)
   Crypto(@signature.NativeSignatureIssue)
   Read(@installed_arena_control.InstalledArenaPinnedLocalReadIssue)

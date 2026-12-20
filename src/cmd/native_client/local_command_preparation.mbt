@@ -845,11 +845,7 @@ fn LocalCommandPreparationOriginal::close_checked(
     command_preparation_value(self.close_business_execution())
     command_preparation_value(
       @local_host.close_original_local_host(
-        () => {
-          // A partial adoption without a Journal still needs the Read cleanup frame.
-          let adoption = if self.journal is Some(_) { self.adoption } else { None }
-          (self.retained_product, adoption)
-        },
+        () => (self.retained_product, self.adoption),
         () => self.runtime,
         self.original_read_owner,
         issue => {
@@ -867,6 +863,10 @@ fn LocalCommandPreparationOriginal::close_checked(
               self.cleanup_stage = "host-domains"
               command_original_read_issue(cause)
             }
+            UnopenedAdoption(cause) => {
+              self.cleanup_stage = "adoption"
+              CommandCapture(cause)
+            }
             Installation(cause) => {
               self.cleanup_stage = "journal"
               match cause {
@@ -877,6 +877,7 @@ fn LocalCommandPreparationOriginal::close_checked(
             }
           }
         },
+        with_read_cleanup=close => self.with_host_read_cleanup(close),
         return_read_children=() => self.return_host_read_children(),
         after_installation=() => self.retained_product = None,
         after_read=() => {
@@ -899,27 +900,65 @@ fn LocalCommandPreparationOriginal::close_checked(
 }
 
 ///|
+fn LocalCommandPreparationOriginal::with_host_read_cleanup(
+  self : Self,
+  close : () -> Result[Unit, LocalCommandPreparationIssue],
+) -> Result[Unit, LocalCommandPreparationIssue] {
+  guard self.host is Some(host) && self.read is Some(read) else {
+    return Err(CommandUnavailable)
+  }
+  self.begin_host_read_cleanup(host, read).bind(_ => {
+    let result = close()
+    let returned = self.leave_host_read_cleanup(host, read)
+    result.bind(_ => returned)
+  })
+}
+
+///|
+fn LocalCommandPreparationOriginal::begin_host_read_cleanup(
+  self : Self,
+  host : @initial_arena.InstalledArenaHost,
+  read : @initial_arena.InstalledArenaOriginalRead,
+) -> Result[Unit, LocalCommandPreparationIssue] {
+  if self.pair is Some(pair) {
+    host
+    .enter_local_host_cleanup(pair, @initial_arena.HostRead)
+    .map_err(issue => CommandPair(issue))
+    .map(_ => self.phase_open = true)
+  } else if !self.standalone_cleanup_open {
+    host
+    .enter_domain_original_read_cleanup(read)
+    .map_err(issue => CommandRead(issue))
+    .map(_ => self.standalone_cleanup_open = true)
+  } else {
+    Ok(())
+  }
+}
+
+///|
+fn LocalCommandPreparationOriginal::leave_host_read_cleanup(
+  self : Self,
+  host : @initial_arena.InstalledArenaHost,
+  read : @initial_arena.InstalledArenaOriginalRead,
+) -> Result[Unit, LocalCommandPreparationIssue] {
+  if self.pair is Some(_) {
+    self.leave()
+  } else {
+    host
+    .leave_domain_original_read(read)
+    .map_err(issue => CommandRead(issue))
+    .map(_ => self.standalone_cleanup_open = false)
+  }
+}
+
+///|
 fn LocalCommandPreparationOriginal::return_host_read_children(
   self : Self,
 ) -> Result[Unit, LocalCommandPreparationIssue] {
   try {
     if self.host is Some(host) {
       if self.read is Some(read) && self.remote_http is None {
-        if self.pair is Some(pair) {
-          command_preparation_value(
-            host
-            .enter_local_host_cleanup(pair, @initial_arena.HostRead)
-            .map_err(issue => CommandPair(issue)),
-          )
-          self.phase_open = true
-        } else if !self.standalone_cleanup_open {
-          command_preparation_value(
-            host
-            .enter_domain_original_read_cleanup(read)
-            .map_err(issue => CommandRead(issue)),
-          )
-          self.standalone_cleanup_open = true
-        }
+        command_preparation_value(self.begin_host_read_cleanup(host, read))
         self.cleanup_stage = "publication-entrance"
         command_preparation_value(self.close_publication_entrance())
         if self.read_failure is Some(failure) {
@@ -929,16 +968,6 @@ fn LocalCommandPreparationOriginal::return_host_read_children(
             .map_err(issue => CommandFilesystemCleanup(issue)),
           )
           self.read_failure = None
-        }
-        if self.journal is None && self.adoption is Some(adoption) {
-          self.cleanup_stage = "adoption"
-          let reply = adoption.close()
-          if reply.issue() is Some(issue) {
-            return Err(CommandCapture(issue))
-          }
-          if !adoption.descriptor_cleanup_acknowledged() {
-            return Err(CommandUnavailable)
-          }
         }
         if self.operator_host is Some(original) {
           self.cleanup_stage = "operator-host"
@@ -1033,16 +1062,7 @@ fn LocalCommandPreparationOriginal::return_host_read_children(
           )
           self.component = None
         }
-        if self.pair is Some(_) {
-          command_preparation_value(self.leave())
-        } else if self.standalone_cleanup_open {
-          command_preparation_value(
-            host
-            .leave_domain_original_read(read)
-            .map_err(issue => CommandRead(issue)),
-          )
-          self.standalone_cleanup_open = false
-        }
+        command_preparation_value(self.leave_host_read_cleanup(host, read))
       }
       if self.pair is Some(pair) {
         if self.journal is Some(_) || self.adoption is Some(_) {

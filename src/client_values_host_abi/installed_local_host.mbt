@@ -417,8 +417,10 @@ fn InstalledLocalRuntime::close_runtime_resources(
         Installation(
           AdoptionOriginal(cause)
           | AdoptionJournal(JournalAdoption(cause)),
-        ) => Adoption(cause)
-        Installation(_) => Adoption(OriginalResourceScopePending)
+        )
+        | UnopenedAdoption(AdoptionOriginal(cause)) => Adoption(cause)
+        Installation(_) | UnopenedAdoption(_) =>
+          Adoption(OriginalResourceScopePending)
       }
     },
     crypto=original.crypto,

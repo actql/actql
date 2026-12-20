@@ -130,7 +130,34 @@ test "adoption capture keeps the same actual partial failure and lock until clos
   assert_true(capture.original_session() is None)
   assert_true(physical_equal(capture.open().original_capture(), capture))
   assert_true(physical_equal(capture.original_failure().unwrap(), original))
+  let read_available = Ref(false)
+  let read_returned = Ref(false)
+  let close_host = () => {
+    close_original_local_host(
+      () => (None, Some(capture)),
+      () => None,
+      None,
+      _ => "adoption close failed",
+      with_read_cleanup=close => {
+        if read_available.val {
+          close()
+        } else {
+          Err("original Read unavailable")
+        }
+      },
+      return_read_children=() => {
+        read_returned.val = true
+        Ok(())
+      },
+    )
+  }
+  assert_eq(close_host(), Err("original Read unavailable"))
+  assert_false(read_returned.val)
+  assert_false(capture.descriptor_cleanup_acknowledged())
   adoption_open_require_locked(borrowed)
+  read_available.val = true
+  assert_eq(close_host(), Ok(()))
+  assert_true(read_returned.val)
   adoption_capture_test_close(capture)
   assert_true(original.issue() is CustodyLost)
   assert_true(physical_equal(capture.original_failure().unwrap(), original))
