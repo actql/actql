@@ -39,7 +39,7 @@ fn read_original_output_occurrence(
 /// Save a Site Output Plan under the existing output occurrence on the
 /// original Run's Coordinator Write. The caller must return that Write before
 /// exposing the plan to Transfer. A concurrent exact replay keeps its revision.
-pub fn stage_coordinator_output_plan_in_original_write(
+fn stage_coordinator_output_plan_in_original_write(
   write : @sqlite.NativeStoreWrite,
   coordinator : @remote.CoordinatorDispatchJournal,
   poll : @remote.RemotePollOutput,
@@ -89,4 +89,48 @@ pub fn stage_coordinator_output_plan_in_original_write(
       })
     Err(issue) => Err(Physical(issue))
   }
+}
+
+///|
+/// Save the checked plan and mark unknown responsibility on one Write before
+/// offering physical Output. A replay can observe its outcome without
+/// receiving a second offer. The caller owns COMMIT and return.
+pub fn claim_coordinator_output_plan_in_original_write(
+  write : @sqlite.NativeStoreWrite,
+  coordinator : @remote.CoordinatorDispatchJournal,
+  poll : @remote.RemotePollOutput,
+  plan_wire : String,
+  result_definition : String,
+  max_chunks : Int32,
+  max_manifest_bytes : Int32,
+  max_referenced_bytes : Int64,
+) -> Result[
+  (@remote.DurableCoordinatorOutputRecord, String?),
+  NativeRemoteJournalIssue,
+] {
+  let durable = match
+    stage_coordinator_output_plan_in_original_write(
+      write, coordinator, poll, plan_wire, result_definition, max_chunks, max_manifest_bytes,
+      max_referenced_bytes,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  let (next, wire) = match
+    @remote.prepare_durable_coordinator_output_offer(durable) {
+    Ok(Some(value)) => value
+    Ok(None) => return Ok((durable, None))
+    Err(issue) => return Err(Protocol(issue))
+  }
+  let key = @remote.durable_coordinator_output_occurrence_key(durable)
+  let revision = @remote.durable_coordinator_output_record_revision(durable)
+  write
+  .compare_exchange(
+    "native_coordinator_output",
+    key,
+    revision.to_int64(),
+    @utf8.encode(@remote.durable_coordinator_output_record_json(next)),
+  )
+  .map(_ => (next, Some(wire)))
+  .map_err(issue => Physical(issue))
 }

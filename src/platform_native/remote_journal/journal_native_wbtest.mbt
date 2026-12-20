@@ -961,12 +961,14 @@ fn check_borrowed_coordinator_response(
     request, subject, manifest, result_definition, "original-transfer", material_generation,
   )
   let save_plan = (write, coordinator, poll, wire) => {
-    stage_coordinator_output_plan_in_original_write(
+    claim_coordinator_output_plan_in_original_write(
       write, coordinator, poll, wire, result_definition, 1, 4096, 1L,
     )
   }
   database.begin_journal_write().unwrap()
-  let rolled_back_plan = save_plan(write, control, poll, plan_wire).unwrap()
+  let (rolled_back_plan, rolled_back_offer) = save_plan(
+    write, control, poll, plan_wire,
+  ).unwrap()
   database.rollback_journal_write().unwrap()
   database.begin_journal_write().unwrap()
   assert_true(
@@ -979,13 +981,23 @@ fn check_borrowed_coordinator_response(
     is Err(@sqlite.NotFound),
   )
   assert_true(
-    stage_coordinator_output_plan_in_original_write(
+    claim_coordinator_output_plan_in_original_write(
       write, control, poll, plan_wire, authority, 1, 4096, 1L,
     )
     is Err(Protocol(@remote.DispatchIdentityMismatch)),
   )
-  let saved_plan = save_plan(write, control, poll, plan_wire).unwrap()
+  let (saved_plan, first_offer) = save_plan(write, control, poll, plan_wire).unwrap()
   database.commit_journal_write().unwrap()
+  assert_eq(
+    first_offer,
+    Some(
+      @remote.remote_poll_output_json(
+        request,
+        @remote.remote_poll_output_intent(poll),
+      ).unwrap(),
+    ),
+  )
+  assert_eq(rolled_back_offer, first_offer)
   assert_eq(
     @remote.durable_coordinator_output_record_json(saved_plan),
     @remote.durable_coordinator_output_record_json(rolled_back_plan),
@@ -997,14 +1009,15 @@ fn check_borrowed_coordinator_response(
   let cold = @remote.create_coordinator_dispatch_journal(authority).unwrap()
   let write = reopened.enter_store_operation(None).unwrap()
   reopened.begin_journal_write().unwrap()
-  let restored_plan = save_plan(write, cold, poll, plan_wire).unwrap()
+  let (restored_plan, repeated_offer) = save_plan(write, cold, poll, plan_wire).unwrap()
+  assert_true(repeated_offer is None)
   assert_eq(
     @remote.durable_coordinator_output_record_json(restored_plan),
     @remote.durable_coordinator_output_record_json(saved_plan),
   )
   assert_eq(
     @remote.durable_coordinator_output_record_revision(restored_plan),
-    0,
+    1,
   )
   let (other_poll, other_plan) = test_original_output_plan(
     request, subject, manifest, result_definition, "another-transfer", material_generation,

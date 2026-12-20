@@ -433,7 +433,7 @@ pub type NativePlacedFileOutputPlanReceiver = (
   String,
   String,
 ) -> Result[
-  @remote_site.DurableCoordinatorOutputRecord,
+  (@remote_site.DurableCoordinatorOutputRecord, String?),
   NativeLocalFileTransferIssue,
 ]
 
@@ -1351,7 +1351,7 @@ pub fn[P] NativeClientRelationFileWork::placed_compute_task(
         }
         self.access.base.operation.with_original_file_delivery_read(() => {
           publisher.with_placed_compute_write(start, request, write => {
-            @journal.stage_coordinator_output_plan_in_original_write(
+            @journal.claim_coordinator_output_plan_in_original_write(
               write,
               coordinator,
               poll,

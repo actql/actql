@@ -370,6 +370,39 @@ pub fn DurableCoordinatorOutputRecord::matches_plan(
 }
 
 ///|
+/// Prepare the first offer without advancing an in-memory Coordinator ahead
+/// of its original Write. A previously offered record yields no new wire.
+pub fn prepare_durable_coordinator_output_offer(
+  durable : DurableCoordinatorOutputRecord,
+) -> Result[(DurableCoordinatorOutputRecord, String)?, DispatchIssue] {
+  if durable.revision != 0 {
+    return Ok(None)
+  }
+  let record : CoordinatorOutputRecord = {
+    output: durable.output,
+    payload_request: durable.plan.payload_request,
+    transfer_request: durable.plan.transfer_request,
+    revision: durable.revision,
+    progress: CoordinatorOutputIntentDurable,
+    result: None,
+  }
+  prepare_coordinator_output_unknown(record)
+  .bind(transition => {
+    advance_durable_coordinator_output_record(durable, transition)
+  })
+  .bind(next => {
+    durable_coordinator_output_request_json(next).map(wire => Some((next, wire)))
+  })
+}
+
+///|
+pub fn durable_coordinator_output_occurrence_key(
+  durable : DurableCoordinatorOutputRecord,
+) -> String {
+  coordinator_output_occurrence_key(durable.output)
+}
+
+///|
 pub fn durable_coordinator_output_record_json(
   durable : DurableCoordinatorOutputRecord,
 ) -> String {
