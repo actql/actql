@@ -207,3 +207,29 @@ test "Host signer projection enforces explicit byte and cardinality ceilings" {
     )
   }
 }
+
+///|
+test "Host configuration references the exact adopted execution Site originals" {
+  let wire =
+    #|{"version":"actql-host/0.1","execution_site":{"site_binding":"site.json","bundle_manifest":"runtime.json","bundle_signature":"runtime.sig","bundle_trust":"trust.json"}}
+  let original = admit_client_host_signer_configuration(
+    wire, host_signer_read_limits,
+  ).unwrap()
+  let selected = original.execution_site_files().unwrap()
+  assert_eq(selected.site_binding, "site.json")
+  assert_eq(selected.bundle_manifest, "runtime.json")
+  assert_eq(selected.bundle_signature, "runtime.sig")
+  assert_eq(selected.bundle_trust, "trust.json")
+  assert_false(original.has_explicit_signers())
+  for
+    invalid in [
+      wire.replace_all(old="\"bundle_trust\"", new="\"key\""),
+      wire.replace_all(old="\"trust.json\"", new="null"),
+      wire.replace_all(old="actql-host/0.1", new="actql-config/0.1"),
+    ] {
+    assert_true(
+      admit_client_host_signer_configuration(invalid, host_signer_read_limits)
+      is Err(InvalidHostSignerConfiguration),
+    )
+  }
+}

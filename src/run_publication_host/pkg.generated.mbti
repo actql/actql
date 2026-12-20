@@ -6444,7 +6444,15 @@ pub(all) enum ClientFirstRunReadyObservation {
   WithoutSavedObservation
 }
 
+pub struct ClientHostExecutionSiteFiles {
+  site_binding : String
+  bundle_manifest : String
+  bundle_signature : String
+  bundle_trust : String
+}
+
 type ClientHostSignerConfiguration
+pub fn ClientHostSignerConfiguration::execution_site_files(Self) -> ClientHostExecutionSiteFiles?
 pub fn ClientHostSignerConfiguration::has_explicit_signers(Self) -> Bool
 pub fn ClientHostSignerConfiguration::original_wire(Self) -> String
 pub fn ClientHostSignerConfiguration::select_signer(Self, String) -> ClientHostSignerSelection?

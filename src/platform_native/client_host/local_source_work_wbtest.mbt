@@ -103,6 +103,7 @@ fn open_fixed_account_test_journal(
   account : String,
   crypto : @crypto.Library,
   root_opening : NativeLocalAdoptionRootOpening,
+  configuration_files~ : Array[String] = [],
 ) -> (NativeLocalJournalCapture, () -> Unit) {
   let scoped = open_fixed_test_read_resources()
   let (arena_host, read, resources) = scoped.originals().unwrap()
@@ -113,7 +114,7 @@ fn open_fixed_account_test_journal(
       source_path: path,
       source_name: account,
       account_id: "operator",
-      configuration_files: [],
+      configuration_files,
       managed_root_path: Some(
         path + "/" + @host.client_local_publication_results_directory(),
       ),

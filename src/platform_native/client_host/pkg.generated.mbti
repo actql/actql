@@ -1879,6 +1879,13 @@ pub(all) enum NativeLocalEffectSourceIdentityIssue {
   Coverage
 }
 
+pub struct NativeLocalExecutionSiteOriginals {
+  site_binding : Bytes
+  bundle_manifest : Bytes
+  bundle_signature : Bytes
+  bundle_trust : Bytes
+}
+
 pub(all) struct NativeLocalExistingAdoptionInput {
   parent_path : String
   state_name : String
@@ -2258,6 +2265,7 @@ pub fn NativeLocalJournalCapture::configured_https_site_base_in_original_read(Se
 pub fn NativeLocalJournalCapture::declared_file_model_approval_in_original_read(Self, LocalHostSettings, NativeLocalModelAuthorizationOriginal, @program_check.CheckEnvironment, NativeLocalDeclaredFileSourceOriginal) -> Result[NativeLocalModelApproval, NativeLocalModelApprovalIssue]
 pub fn NativeLocalJournalCapture::declared_file_source_current(Self, NativeLocalDeclaredFileSourceOriginal) -> Bool
 pub fn NativeLocalJournalCapture::descriptor_cleanup_acknowledged(Self) -> Bool
+pub fn NativeLocalJournalCapture::execution_site_originals_in_original_read(Self) -> Result[NativeLocalExecutionSiteOriginals?, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::file_source_alias_visible_in_original_read(Self, String, LocalProjectMockSourceDeclaration, String) -> Bool
 pub fn NativeLocalJournalCapture::finish_cancelled_local_values_in_original_read(Self, NativeLocalPublisherBinding, NativeClientSubmissionReference, @run_publication_host.ClientCompiledRun, model? : NativeClientMockModelWork?) -> Result[NativeClientSavedRunState, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::finish_original_local_publication(Self, NativeLocalPublisherBinding, NativeClientSubmissionReference, @run_publication_host.ClientCompiledRun, @actql/actql/platform_native/run_publication.NativePreparedCapturedRunPublication, NativeLocalPublicationObservation, Int32, (NativeLocalValuesPublicationStage) -> Unit, model? : NativeClientMockModelWork?, operation? : NativeLocalStoreOperation?, terminal_content? : @publication_store.CapturedContentCustody?) -> Result[NativeClientSavedRunState, NativeLocalValuesExecutionPublicationIssue]

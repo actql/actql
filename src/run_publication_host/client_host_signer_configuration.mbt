@@ -4,7 +4,18 @@
 struct ClientHostSignerConfiguration {
   wire : String
   explicit_signers : Bool
+  execution_site : ClientHostExecutionSiteFiles?
   signers : Array[ClientHostSignerSelection]
+}
+
+///|
+/// References to the administrator's selected originals. Each name is
+/// resolved inside the adopted Host Read before the originals are admitted.
+pub struct ClientHostExecutionSiteFiles {
+  site_binding : String
+  bundle_manifest : String
+  bundle_signature : String
+  bundle_trust : String
 }
 
 ///|
@@ -97,12 +108,37 @@ pub fn admit_client_host_signer_configuration(
     )
     let root = host_signer_decoded(
       @decode.closed_object(cursor, [
-        "version", "account_config", "run_policy", "effect_policy", "signers",
+        "version", "account_config", "run_policy", "effect_policy", "signers", "execution_site",
       ]),
     )
     if host_signer_text(host_signer_decoded(@decode.required(root, "version"))) !=
       "actql-host/0.1" {
       return Err(InvalidHostSignerConfiguration)
+    }
+    let execution_site = match @decode.field(root, "execution_site") {
+      Missing => None
+      ExplicitNull => return Err(InvalidHostSignerConfiguration)
+      Present(value) => {
+        let fields = host_signer_decoded(
+          @decode.closed_object(value, [
+            "site_binding", "bundle_manifest", "bundle_signature", "bundle_trust",
+          ]),
+        )
+        Some({
+          site_binding: host_signer_text(
+            host_signer_decoded(@decode.required(fields, "site_binding")),
+          ),
+          bundle_manifest: host_signer_text(
+            host_signer_decoded(@decode.required(fields, "bundle_manifest")),
+          ),
+          bundle_signature: host_signer_text(
+            host_signer_decoded(@decode.required(fields, "bundle_signature")),
+          ),
+          bundle_trust: host_signer_text(
+            host_signer_decoded(@decode.required(fields, "bundle_trust")),
+          ),
+        })
+      }
     }
     let signers : Array[ClientHostSignerSelection] = []
     let explicit_signers = match @decode.field(root, "signers") {
@@ -166,7 +202,7 @@ pub fn admit_client_host_signer_configuration(
         true
       }
     }
-    Ok({ wire, explicit_signers, signers, })
+    Ok({ wire, explicit_signers, execution_site, signers, })
   } catch {
     HostSignerConfigurationStop(issue) => Err(issue)
   }
@@ -175,6 +211,13 @@ pub fn admit_client_host_signer_configuration(
 ///|
 pub fn ClientHostSignerConfiguration::original_wire(self : Self) -> String {
   self.wire
+}
+
+///|
+pub fn ClientHostSignerConfiguration::execution_site_files(
+  self : Self,
+) -> ClientHostExecutionSiteFiles? {
+  self.execution_site
 }
 
 ///|
