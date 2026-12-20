@@ -1012,7 +1012,6 @@ pub(all) struct NativePlacedFilePhysical {
 ///|
 /// Current Site registration and physical loans for the adopted Coordinator.
 pub(all) struct NativeLocalFileSitePorts {
-  producer : @host.ClientRemoteTaskPlacementOffer
   offer : (NativeClientRelationFileWork, Int32) -> NativeLocalFileSiteOffer?
   registration_at : (@remote_site.RemoteRetainedInputDestination) -> @connector.CapabilityRegistration?
   physical : NativePlacedFilePhysical
@@ -1223,7 +1222,6 @@ pub fn NativeLocalJournalCapture::install_file_site_placement(
       placement,
       publisher,
       coordinator,
-      ports.producer,
       1,
       site,
       1,
@@ -1252,7 +1250,6 @@ fn NativeClientRelationFileWork::placed_compute_task(
   placement : @local.InstalledCapturedSitePlacement,
   publisher : NativeLocalPublisherBinding,
   coordinator : @remote_site.CoordinatorDispatchJournal,
-  producer_offer : @host.ClientRemoteTaskPlacementOffer,
   producer_attempt : Int32,
   site : NativeLocalExecutionSite,
   task_attempt : Int32,
@@ -1286,13 +1283,8 @@ fn NativeClientRelationFileWork::placed_compute_task(
   let producer_dispatch = match
     placement.prepare_producer_dispatch(
       coordinator,
-      producer_offer,
+      adopted.dispatch_registration(),
       producer_attempt,
-      source => {
-        source.site_key == adopted.binding.site_key &&
-        source.site_generation == adopted.binding.site_generation &&
-        source.runtime_bundle_cid == adopted.binding.runtime_revision
-      },
     ) {
     Ok(value) => value
     Err(issue) => return Err(Placement(issue))
@@ -1300,9 +1292,6 @@ fn NativeClientRelationFileWork::placed_compute_task(
   let producer_request = @remote_site.coordinator_dispatch_admission_request(
     producer_dispatch.admission,
   )
-  if !adopted.admits_dispatch(producer_request) {
-    return Err(RetainedInput(@host.AuthorizationUnavailable))
-  }
   let delivery : Ref[NativePlacedFileDispatch?] = Ref(None)
   let output_writer : Ref[@publication_store.PayloadWriter?] = Ref(None)
   let output_reader : Ref[@transfer_client.NativeRemoteDestinationMaterialUse?] = Ref(

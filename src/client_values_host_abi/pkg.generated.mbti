@@ -3050,7 +3050,6 @@ pub type NodePlacedFileCurrentInput
 pub type NodePlacedFileSitePortsInput
 
 pub struct NodePlacedFileSiteSynchronous {
-  producer : @run_publication_host.ClientRemoteTaskPlacementOffer
   offer : (@client_host.NativeClientRelationFileWork, Int32) -> @client_host.NativeLocalFileSiteOffer?
   registration_at : (@remote_site_protocol.RemoteRetainedInputDestination) -> @connector_sdk.CapabilityRegistration?
   physical : @client_host.NativePlacedFileSynchronousPhysical

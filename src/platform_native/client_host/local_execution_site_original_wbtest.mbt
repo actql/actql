@@ -417,6 +417,19 @@ test "the administrator File producer lends only its original issuer and route t
     .unwrap()
     .unwrap()
   let producer = placement.file_producer.unwrap()
+  let registration = producer.dispatch_registration()
+  assert_eq(registration.destination.site_key, "file-producer")
+  assert_eq(registration.destination.site_generation, 2)
+  assert_eq(
+    registration.destination.runtime_bundle_cid,
+    execution_site_runtime_bundle_cid,
+  )
+  assert_eq(registration.connector_registration, "local")
+  assert_eq(registration.connector_revision, "local/1")
+  assert_eq(registration.strategy_revision, "strategy/1")
+  assert_eq(registration.budget_cid, cid("3"))
+  assert_eq(registration.grant_cid, cid("1"))
+  assert_eq(registration.evidence_issuer_capability_cid, cid("2"))
   let dispatch = (grant, issuer) => {
     execution_site_test_dispatch("main-coordinator", grant, issuer)
   }

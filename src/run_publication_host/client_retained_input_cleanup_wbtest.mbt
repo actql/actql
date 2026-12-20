@@ -401,16 +401,27 @@ test "captured dependent dispatch uses the live Transfer at its placed Site" {
     observe_adopted_site,
     _ => Some(()),
   ).unwrap()
+  let source_site = offers[0].site
+  let producer_site : ClientCapturedProducerSite = {
+    destination: selected_site_destination(source_site),
+    connector_registration: source_site.connector_registration,
+    connector_revision: source_site.connector_revision,
+    strategy_revision: source_site.strategy_revision,
+    budget_cid: source_site.budget_cid,
+    evidence_issuer_capability_cid: source_site.evidence_issuer_capability_cid,
+    grant_cid: source_site.grant_cid,
+  }
   let producer_fixture = retained_coordinator_fixture(placement.edge)
   assert_true(placement.edge.matches_producer(producer_fixture.request))
+  let foreign = @remote.create_coordinator_dispatch_journal(
+    retained_input_cid("c"),
+  ).unwrap()
   assert_true(
-    placement.prepare_producer_dispatch(coordinator, offers[0], 1, (_, _, _) => {
-      false
-    })
-    is Err(NoEligibleRemoteSite),
+    placement.prepare_producer_dispatch(foreign, producer_site, 1)
+    is Err(Delivery(@remote.ForeignCoordinator)),
   )
   let file_producer = placement
-    .prepare_producer_dispatch(coordinator, offers[0], 1, (_, _, _) => true)
+    .prepare_producer_dispatch(coordinator, producer_site, 1)
     .unwrap()
   let (sibling, _) = plan_client_captured_site_placement(
     materials,
@@ -421,7 +432,7 @@ test "captured dependent dispatch uses the live Transfer at its placed Site" {
   ).unwrap()
   assert_true(sibling.edge.consumer.node_id != placement.edge.consumer.node_id)
   let same_producer = sibling
-    .prepare_producer_dispatch(coordinator, offers[0], 1, (_, _, _) => true)
+    .prepare_producer_dispatch(coordinator, producer_site, 1)
     .unwrap()
   assert_eq(file_producer.wire, same_producer.wire)
   let producer_poll = @remote.admit_remote_poll_dispatch_json(
@@ -429,6 +440,14 @@ test "captured dependent dispatch uses the live Transfer at its placed Site" {
   ).unwrap()
   let producer_request = @remote.remote_poll_dispatch_request(producer_poll)
   assert_true(placement.edge.matches_producer(producer_request))
+  assert_eq(
+    @remote.dispatch_request_obligations_cid(producer_request),
+    checked_placed_client_task_obligations_cid(prepared, 0).unwrap(),
+  )
+  assert_false(
+    @remote.dispatch_request_obligations_cid(producer_request) ==
+    checked_placed_client_task_obligations_cid(prepared, 1).unwrap(),
+  )
   assert_eq(file_producer.destination.site_key, "site-a")
   assert_eq(file_producer.destination.site_generation, 1)
   assert_eq(

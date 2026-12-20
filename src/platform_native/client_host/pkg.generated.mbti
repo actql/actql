@@ -2016,7 +2016,6 @@ pub(all) struct NativeLocalFileSiteOffer {
 }
 
 pub(all) struct NativeLocalFileSitePorts {
-  producer : @run_publication_host.ClientRemoteTaskPlacementOffer
   offer : (NativeClientRelationFileWork, Int32) -> NativeLocalFileSiteOffer?
   registration_at : (@remote_site_protocol.RemoteRetainedInputDestination) -> @connector_sdk.CapabilityRegistration?
   physical : NativePlacedFilePhysical

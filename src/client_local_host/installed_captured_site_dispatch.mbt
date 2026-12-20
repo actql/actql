@@ -29,19 +29,14 @@ pub fn InstalledCapturedSitePlacement::destination(
 pub fn InstalledCapturedSitePlacement::prepare_producer_dispatch(
   self : Self,
   coordinator : @remote_site.CoordinatorDispatchJournal,
-  offer : @publication_host.ClientRemoteTaskPlacementOffer,
+  producer : @publication_host.ClientCapturedProducerSite,
   task_attempt : Int32,
-  site_current : (@remote_site.RemoteRetainedInputDestination) -> Bool,
 ) -> Result[
   @publication_host.ClientCapturedSiteDispatch,
   InstalledCapturedSiteDispatchIssue,
 ] {
   self.placement
-  .prepare_producer_dispatch(coordinator, offer, task_attempt, (
-    site_key,
-    site_generation,
-    runtime_bundle_cid,
-  ) => site_current({ site_key, site_generation, runtime_bundle_cid, }))
+  .prepare_producer_dispatch(coordinator, producer, task_attempt)
   .map_err(issue => Placement(issue))
 }
 

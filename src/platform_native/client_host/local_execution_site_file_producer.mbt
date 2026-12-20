@@ -47,6 +47,27 @@ fn admit_original_file_producer(
 }
 
 ///|
+fn NativeLocalFileProducer::dispatch_registration(
+  self : Self,
+) -> @host.ClientCapturedProducerSite {
+  let { binding, movement, .. } = self
+  let dispatch = movement.dispatch
+  {
+    destination: {
+      site_key: binding.site_key,
+      site_generation: binding.site_generation,
+      runtime_bundle_cid: binding.runtime_revision,
+    },
+    connector_registration: dispatch.connector_registration,
+    connector_revision: dispatch.connector_revision,
+    strategy_revision: dispatch.strategy_revision,
+    budget_cid: dispatch.budget_cids[0],
+    evidence_issuer_capability_cid: dispatch.evidence_issuer_capability_cid,
+    grant_cid: dispatch.grant_cid,
+  }
+}
+
+///|
 fn NativeLocalFileProducer::admits_dispatch(
   self : Self,
   request : @remote_site.DispatchRequest,

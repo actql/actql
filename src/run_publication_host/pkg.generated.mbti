@@ -4732,6 +4732,16 @@ pub struct ClientCapturedInferRunMaterials {
   wire : String
 }
 
+pub(all) struct ClientCapturedProducerSite {
+  destination : @remote_site_protocol.RemoteRetainedInputDestination
+  connector_registration : String
+  connector_revision : String
+  strategy_revision : String
+  budget_cid : String
+  evidence_issuer_capability_cid : String
+  grant_cid : String
+}
+
 pub struct ClientCapturedSiteDispatch {
   admission : @remote_site_protocol.CoordinatorDispatchIntentAdmission
   wire : String
@@ -4749,7 +4759,7 @@ pub(all) enum ClientCapturedSiteDispatchIssue {
 
 type ClientCapturedSitePlacement
 pub fn ClientCapturedSitePlacement::destination(Self) -> @remote_site_protocol.RemoteRetainedInputDestination
-pub fn ClientCapturedSitePlacement::prepare_producer_dispatch(Self, @remote_site_protocol.CoordinatorDispatchJournal, ClientRemoteTaskPlacementOffer, Int32, (String, Int32, String) -> Bool) -> Result[ClientCapturedSiteDispatch, ClientCapturedSiteDispatchIssue]
+pub fn ClientCapturedSitePlacement::prepare_producer_dispatch(Self, @remote_site_protocol.CoordinatorDispatchJournal, ClientCapturedProducerSite, Int32) -> Result[ClientCapturedSiteDispatch, ClientCapturedSiteDispatchIssue]
 pub fn ClientCapturedSitePlacement::prepare_retained_producer(Self, @remote_site_protocol.DispatchRequest, @remote_site_protocol.RemoteExecutionEvidence, @remote_site_protocol.RemoteManagedOutputSubject, @remote_site_protocol.RemoteManagedOutputMeasurement, @remote_site_protocol.CoordinatorDispatchIntentRecord, () -> @remote_site_protocol.CoordinatorDispatchIntentRecord?) -> Result[ClientRetainedInputProducer, ClientRetainedInputIssue]
 
 pub(all) enum ClientCapturedSourceLogicalIssue {

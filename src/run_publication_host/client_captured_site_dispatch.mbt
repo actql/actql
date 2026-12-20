@@ -45,20 +45,47 @@ pub fn ClientCapturedSitePlacement::destination(
 }
 
 ///|
+/// The adopted registration of a Source task that already ran on its producer.
+/// The dependent task's placement compares candidates independently.
+pub(all) struct ClientCapturedProducerSite {
+  destination : @remote.RemoteRetainedInputDestination
+  connector_registration : String
+  connector_revision : String
+  strategy_revision : String
+  budget_cid : String
+  evidence_issuer_capability_cid : String
+  grant_cid : String
+}
+
+///|
 /// Issue the Source predecessor that was already fixed by the checked edge.
 pub fn ClientCapturedSitePlacement::prepare_producer_dispatch(
   self : Self,
   coordinator : @remote.CoordinatorDispatchJournal,
-  offer : ClientRemoteTaskPlacementOffer,
+  producer : ClientCapturedProducerSite,
   task_attempt : Int32,
-  site_current : (String, Int32, String) -> Bool,
 ) -> Result[ClientCapturedSiteDispatch, ClientCapturedSiteDispatchIssue] {
-  let (selected, _) = match
-    choose_client_captured_site([offer][:], site_current, _ => Some(())) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
+  let site = producer.destination
   let original = self.original
+  guard checked_placed_client_task_obligations_cid(
+      original.compiled.owner,
+      self.edge.producer_task,
+    )
+    is Ok(obligations_cid) else {
+    return Err(TaskDispatch(UnsupportedTask))
+  }
+  let selected : ClientValuesSiteSelection = {
+    site_key: site.site_key,
+    site_generation: site.site_generation,
+    runtime_bundle_cid: site.runtime_bundle_cid,
+    connector_registration: producer.connector_registration,
+    connector_revision: producer.connector_revision,
+    strategy_revision: producer.strategy_revision,
+    obligations_cid,
+    budget_cid: producer.budget_cid,
+    evidence_issuer_capability_cid: producer.evidence_issuer_capability_cid,
+    grant_cid: producer.grant_cid,
+  }
   let input = match
     prepare_client_acquisition_task_input(
       original.compiled.owner,
