@@ -148,7 +148,7 @@ pub fn NativeRemoteRuntime::restore_completed(
         Some(value) => value
         None => return CompletedRuntimeRefused(RuntimeUnsupported)
       }
-      if !(registration.supports)(request) {
+      if registration.executor_for(request, None) is None {
         return CompletedRuntimeRefused(RuntimeUnsupported)
       }
       if !completed_restoration_site_current(registration.site, request) {

@@ -327,6 +327,7 @@ test "native remote runtime owns success failure and cleanup progression" {
         "dispatch-d" => 5
         "dispatch-unrecorded" => 7
         "dispatch-expired" => 8
+        "dispatch-borrow-original" => 10
         _ => 6
       },
       dispatch_id,
@@ -355,12 +356,8 @@ test "native remote runtime owns success failure and cleanup progression" {
       "runtime-process:close-admission-test",
     )
     .unwrap()
-  let closing_registration = @runtime.install_native_remote_runtime_registry_registration(
-    site,
-    closing_active_runtime,
-    operation_capability,
-    issuer_capability,
-    [executor],
+  let closing_registration = @runtime.install_native_remote_runtime_borrowed_task_registration(
+    site, closing_active_runtime, operation_capability, issuer_capability,
   ).unwrap()
   let closing_runtime = @runtime.open_native_remote_runtime(
     journal,
@@ -368,11 +365,44 @@ test "native remote runtime owns success failure and cleanup progression" {
     [closing_registration],
     [budget],
   ).unwrap()
+  closing_runtime.claim_starts_as("native-runtime-test-borrowed-holder").unwrap()
+  let borrowed = request("dispatch-borrow-original")
+  let (borrowed_definition, borrowed_task) = @remote.dispatch_request_task_scope(borrowed)
+  let borrowed_starts = Ref(0)
+  let borrowed_executor = @runtime.install_native_remote_task_executor(
+    borrowed_definition, borrowed_task, (_, _, _) => {
+      borrowed_starts.val += 1
+      @runtime.prepare_native_remote_failure("borrowed-stopped", false, false, true, () => true).unwrap()
+    },
+  ).unwrap()
+  let foreign_executor = @runtime.install_native_remote_task_executor(
+    borrowed_definition, "foreign-task", (_, _, _) => abort("foreign physical executor"),
+  ).unwrap()
+  assert_true(closing_runtime.start(borrowed, input_binding) is Err(@runtime.RuntimeUnsupported))
+  assert_true(closing_runtime.start_borrowed_task(
+    borrowed, input_binding, foreign_executor, _ => abort("foreign acceptance"),
+  ) is Err(@runtime.RuntimeUnsupported))
+  assert_true(journal.require(borrowed) is Err(@journal.MissingDispatch))
+  assert_true(runtime.start_borrowed_task(
+    borrowed, input_binding, borrowed_executor, _ => abort("registry replaced"),
+  ) is Err(@runtime.RuntimeUnsupported))
+  assert_true(journal.require(borrowed) is Err(@journal.MissingDispatch))
+  assert_true(closing_runtime.start_borrowed_task(
+    borrowed, input_binding, borrowed_executor, record => {
+      @remote.dispatch_record_revision(record) == 0 && borrowed_starts.val == 0
+    },
+  ) is Err(@runtime.Physical("borrowed-stopped")))
+  assert_true(closing_runtime.cleanup(borrowed).unwrap())
+  assert_true(closing_runtime.start_borrowed_task(
+    borrowed, input_binding, borrowed_executor, _ => abort("terminal admission repeated"),
+  ) is Err(@runtime.DispatchAlreadyStarted))
+  assert_eq(borrowed_starts.val, 1)
+
   let closing_request = request("dispatch-close-during-acceptance")
   let close_observations = [0]
   let close_blocked_by_admission = [false]
   assert_true(
-    closing_runtime.start_after_acceptance(closing_request, input_binding, _record => {
+    closing_runtime.start_borrowed_task(closing_request, input_binding, executor, _record => {
       close_observations[0] += 1
       close_blocked_by_admission[0] = closing_runtime.close()
         is Err(@runtime.CleanupPending("runtime"))

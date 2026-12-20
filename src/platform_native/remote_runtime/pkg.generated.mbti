@@ -12,6 +12,8 @@ import {
 // Values
 pub fn attach_native_remote_source_observation(NativeRemotePhysicalExecution, @remote_site_protocol.DispatchRequest, Int32, @remote_site_protocol.RemoteSourceObservation) -> NativeRemotePhysicalExecution
 
+pub fn install_native_remote_runtime_borrowed_task_registration(@execution_site.ExecutionSite, @runtime_bundle.NativeActiveRuntimeBinding, String, String) -> Result[NativeRemoteRuntimeRegistration, NativeRemoteRuntimeIssue]
+
 pub fn install_native_remote_runtime_registry_registration(@execution_site.ExecutionSite, @runtime_bundle.NativeActiveRuntimeBinding, String, String, Array[NativeRemoteTaskExecutor]) -> Result[NativeRemoteRuntimeRegistration, NativeRemoteRuntimeIssue]
 
 pub fn install_native_remote_task_executor(String, String, (@remote_site_protocol.DispatchRequest, @remote_site_protocol.RemoteInputBinding, @remote_site_protocol.RemoteDispatchBudget) -> NativeRemotePhysicalExecution) -> Result[NativeRemoteTaskExecutor, NativeRemoteRuntimeIssue]
@@ -110,6 +112,7 @@ pub fn NativeRemoteRuntime::restore_completed(Self, @remote_site_protocol.Dispat
 pub fn NativeRemoteRuntime::retains_dispatch_resources(Self) -> Bool
 pub fn NativeRemoteRuntime::start(Self, @remote_site_protocol.DispatchRequest, @remote_site_protocol.RemoteInputBinding) -> Result[NativeRemoteRuntimeCompletion, NativeRemoteRuntimeIssue]
 pub fn NativeRemoteRuntime::start_after_acceptance(Self, @remote_site_protocol.DispatchRequest, @remote_site_protocol.RemoteInputBinding, (@remote_site_protocol.DispatchRecord) -> Bool) -> Result[NativeRemoteRuntimeCompletion, NativeRemoteRuntimeIssue]
+pub fn NativeRemoteRuntime::start_borrowed_task(Self, @remote_site_protocol.DispatchRequest, @remote_site_protocol.RemoteInputBinding, NativeRemoteTaskExecutor, (@remote_site_protocol.DispatchRecord) -> Bool) -> Result[NativeRemoteRuntimeCompletion, NativeRemoteRuntimeIssue]
 
 pub(all) struct NativeRemoteRuntimeCompletion {
   dispatch_request_cid : String
