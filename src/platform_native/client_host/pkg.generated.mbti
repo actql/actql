@@ -2009,6 +2009,7 @@ pub struct NativeLocalFileSiteInstallation {
   gateway : NativeLocalSiteGatewayOriginal
   // private fields
 }
+pub fn NativeLocalFileSiteInstallation::borrow_producer_site_journal(Self, @remote_site_protocol.SiteDispatchJournal, Int64) -> Result[@remote_journal.Journal, @remote_journal.NativeRemoteJournalIssue]
 
 pub(all) struct NativeLocalFileSitePorts {
   estimate : (@remote_site_protocol.RemoteRetainedInputDestination, Int64, Int64) -> NativeLocalFileSiteEstimate

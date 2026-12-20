@@ -508,6 +508,115 @@ let execution_site_gateway_credential_fixture : String =
 
 ///|
 #cfg(target="js")
+test "the adopted File producer borrows Site state in the fixed Host Journal" {
+  let cid = execution_site_test_cid
+  for
+    journal_open in [
+      @local_journal.open_host_journal, @local_journal.open_configured_https_host_journal,
+    ] {
+    let open = execution_site_fixture(
+      execution_site_runtime_bundle_cid,
+      "aarch64-apple-darwin",
+      false,
+      file_producer=true,
+      receiver=true,
+      gateway=true,
+    )
+    let (host, close) = open(journal_open)
+    defer close()
+    let adopted = host
+      .prepare_file_site_installation(cert => Some(cert))
+      .unwrap()
+      .unwrap()
+    let make_site = (key, generation) => {
+      let site = @site.create_site(
+        key, generation, execution_site_runtime_bundle_cid, 2, 2, 65536L, 65536L,
+      ).unwrap()
+      let control = @remote_site.create_site_dispatch_journal(
+        site, "actql-remote-site/0.1",
+      ).unwrap()
+      (site, control)
+    }
+    let (_, receiver_control) = make_site("site-a", 7)
+    assert_true(
+      adopted.borrow_producer_site_journal(receiver_control, 65536L)
+      is Err(@journal.StaleSiteBinding),
+    )
+    let (_, former_control) = make_site("file-producer", 1)
+    assert_true(
+      adopted.borrow_producer_site_journal(former_control, 65536L)
+      is Err(@journal.StaleSiteBinding),
+    )
+    let (site, control) = make_site("file-producer", 2)
+    let database = adopted.host.database
+    database.begin_journal_write().unwrap()
+    assert_true(
+      adopted.borrow_producer_site_journal(control, 65536L)
+      is Err(@journal.Physical(@sqlite.Busy)),
+    )
+    assert_true(
+      database.transaction_state() is Ok(@sqlite.ActiveSqliteTransaction),
+    )
+    database.rollback_journal_write().unwrap()
+    let journal = adopted.borrow_producer_site_journal(control, 65536L).unwrap()
+    let request = execution_site_test_dispatch(
+      "main-coordinator",
+      cid("1"),
+      cid("2"),
+    )
+    database.begin_journal_write().unwrap()
+    assert_true(journal.accept(request) is Err(@journal.Physical(@sqlite.Busy)))
+    assert_true(
+      database.transaction_state() is Ok(@sqlite.ActiveSqliteTransaction),
+    )
+    database.rollback_journal_write().unwrap()
+    let (kind, record) = journal.accept(request).unwrap()
+    assert_true(kind is @remote_site.NewDispatch)
+    let capability = @remote_site.register_remote_execution_capability(
+      site,
+      execution_site_runtime_bundle_cid,
+      "local",
+      "local/1",
+      "strategy/1",
+      cid("1"),
+    ).unwrap()
+    let issuer = @remote_site.register_remote_evidence_issuer(
+      site,
+      execution_site_runtime_bundle_cid,
+      "local",
+      "local/1",
+      "strategy/1",
+      @remote_site.remote_managed_output_evidence_kind(),
+      cid("2"),
+    ).unwrap()
+    let start = @remote_site.prepare_begin_managed_provisioning(
+      record, capability, issuer,
+    ).unwrap()
+    assert_eq(
+      journal.claim_start(start, "original-file-owner").unwrap(),
+      @journal.Won,
+    )
+    assert_true(journal.close())
+    assert_true(journal.require(request) is Err(@journal.Closed))
+    let (_, reopened_control) = make_site("file-producer", 2)
+    let reopened = adopted
+      .borrow_producer_site_journal(reopened_control, 65536L)
+      .unwrap()
+    assert_eq(
+      reopened.start_claimant(request).unwrap(),
+      Some("original-file-owner"),
+    )
+    let observed = @journal.recovered_site_dispatch_record(
+      reopened.observation(request).unwrap(),
+    )
+    assert_eq(@remote_site.dispatch_record_revision(observed), 1)
+    assert_true(reopened.close())
+    assert_true(database.read("site_metadata", "binding") is Ok(_))
+  }
+}
+
+///|
+#cfg(target="js")
 test "the adopted output Transfer uses the original fixed Journal without joining a foreign write" {
   for
     journal_open in [

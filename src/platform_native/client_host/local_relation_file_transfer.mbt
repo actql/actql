@@ -1140,6 +1140,33 @@ pub fn NativeLocalJournalCapture::prepare_file_site_installation(
 }
 
 ///|
+/// Borrow the selected File producer's Site records in the original Host DB.
+/// The receiver Site runs in its own process and cannot take this loan.
+pub fn NativeLocalFileSiteInstallation::borrow_producer_site_journal(
+  self : Self,
+  control : @remote_site.SiteDispatchJournal,
+  max_record_bytes : Int64,
+) -> Result[@journal.Journal, @journal.NativeRemoteJournalIssue] {
+  guard self.site.file_producer is Some(producer) else {
+    return Err(@journal.StaleSiteBinding)
+  }
+  let binding = @remote_site.site_dispatch_binding_json(control).bind(
+    @remote_site.admit_site_journal_binding_json,
+  )
+  guard binding is Ok(selected) &&
+    selected.site_key == producer.binding.site_key &&
+    selected.site_generation == producer.binding.site_generation &&
+    selected.runtime_revision == producer.binding.runtime_revision else {
+    return Err(@journal.StaleSiteBinding)
+  }
+  @journal.borrow_pinned_site_journal(
+    self.host.database,
+    max_record_bytes,
+    control,
+  )
+}
+
+///|
 fn NativeLocalFileSiteInstallation::borrow_transfer_journal(
   self : Self,
   authority : @host.ClientRetainedTransferAuthority,
