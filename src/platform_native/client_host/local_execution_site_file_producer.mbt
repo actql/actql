@@ -4,6 +4,8 @@
 struct NativeLocalFileProducer {
   binding : @remote_site.SiteJournalBinding
   manifest : @bundle.RemoteBundleManifest
+  trust : Array[@runtime_bundle.NativeRuntimeBundleTrust]
+  runtime_store : @host.ClientHostFileProducerStoreSelection?
   movement : @resident_site.ResidentRetainedInputDelegation
   budget : @remote_site.RemoteDispatchBudget
   destination : @remote_site.RemoteRetainedInputDestination
@@ -30,6 +32,8 @@ fn admit_original_file_producer(
   Ok({
     binding,
     manifest: source.manifest,
+    trust: source.trust,
+    runtime_store: selected.runtime_store,
     budget: selected.budget,
     movement: {
       dispatch: {

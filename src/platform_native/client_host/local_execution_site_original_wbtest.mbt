@@ -8,6 +8,7 @@ fn execution_site_fixture(
   receiver~ : Bool = false,
   receiver_budget~ : Bool = false,
   producer_budget_cid~ : String = execution_site_producer_budget_cid,
+  producer_store_root? : String,
   gateway~ : Bool = false,
   gateway_wire~ : String? = None,
   runtime_material~ : (String, String)? = None,
@@ -26,6 +27,14 @@ fn execution_site_fixture(
       .replace_all(old="SOURCE", new=execution_site_test_cid("4"))
       .replace_all(old="DESTINATION", new=execution_site_test_cid("5"))
       .replace_all(old="ROUTE", new=execution_site_test_cid("6"))
+    let producer = match producer_store_root {
+      Some(path) =>
+        producer.strip_suffix("}").unwrap().to_owned() +
+        (
+          #|,"runtime_store":{"root":"ROOT","max_bytes":"22","max_record_bytes":"65536"}}
+        ).replace_all(old="ROOT", new=path)
+      None => producer
+    }
     host.strip_suffix("}}").unwrap().to_owned() +
     ",\"file_producer\":" +
     producer +
@@ -882,9 +891,13 @@ test "Local and HTTPS lend both peers from one adopted gateway credential file" 
 
 ///|
 #cfg(target="js")
+let execution_site_priced_forward_fixture : String =
+  #|"input_transfer":{"origin":"https://127.0.0.1:51445","key":"forward private key","cert":"producer certificate","ca":"forward CA","estimate":{"startup_ms":11,"fixed_ms":5,"per_row_ms":2,"per_wire_byte_ms":1,"retained_bytes":"3","execution_bytes":"4"}},
+
+///|
+#cfg(target="js")
 test "Local and HTTPS lend the forward mTLS route from the adopted gateway file" {
-  let forward =
-    #|"input_transfer":{"origin":"https://127.0.0.1:51445","key":"forward private key","cert":"producer certificate","ca":"forward CA","estimate":{"startup_ms":11,"fixed_ms":5,"per_row_ms":2,"per_wire_byte_ms":1,"retained_bytes":"3","execution_bytes":"4"}},
+  let forward = execution_site_priced_forward_fixture
   let gateway = execution_site_gateway_credential_fixture.replace_all(
     old="\"output_transfer\":",
     new=forward + "\"output_transfer\":",
@@ -909,7 +922,8 @@ test "Local and HTTPS lend the forward mTLS route from the adopted gateway file"
       .prepare_file_site_installation(fingerprint)
       .unwrap()
       .unwrap()
-    assert_true(adoption.has_transfer_estimate())
+    assert_false(adoption.adopts_placed_file_producer())
+    assert_true(adoption.priced_input_transfer is Some(_))
     let transfer = adoption.gateway.input_transfer.unwrap()
     let credentials = transfer.credentials
     assert_eq(credentials.origin, "https://127.0.0.1:51445")
@@ -990,7 +1004,7 @@ test "Local and HTTPS lend the forward mTLS route from the adopted gateway file"
     .unwrap()
     .unwrap()
   assert_true(adoption.gateway.input_transfer is Some(_))
-  assert_false(adoption.has_transfer_estimate())
+  assert_true(adoption.priced_input_transfer is None)
   for
     invalid in [
       gateway.replace_all(
@@ -1206,13 +1220,16 @@ test "Local and configured HTTPS File producers use the original runtime and obs
   let cid = "sha256:" + @sha.hex(@utf8.encode(manifest))
   let signature = "uEiiGpn1eP-fd03qFXRUB1ADYqE_0kekPwA1HCXMGSdhuk_ecyOECxmymphETVciPuhlFiiA5CS_NW17mTeXAg"
   let crypto = @crypto.bind_local_crypto(@node_filesystem.node_local_crypto()).unwrap()
+  let fresh = Ref(true)
   let ports : @runtime_bundle.NativeRuntimeBundleOpenPorts = {
     root: open_root,
     database: (path, maximum) => {
-      @local_journal.open_host_journal(path, true, maximum)
+      @local_journal.open_host_journal(path, fresh.val, maximum)
       .map_err(issue => @runtime_bundle.DatabaseRefused(issue))
       .map(database => {
-        initialize_test_pinned_journal_catalog(database)
+        if fresh.val {
+          initialize_test_pinned_journal_catalog(database)
+        }
         database
       })
     },
@@ -1233,7 +1250,6 @@ test "Local and configured HTTPS File producers use the original runtime and obs
   let bundles = @runtime_bundle.open_runtime_bundle_store_with_trust_and_ports(
     ports, crypto, root_path, trust, target, 22L, 2, 4, 65536L,
   ).unwrap()
-  defer bundles.close_checked().unwrap()
   bundles
   .adopt(
     "actql-remote-runtime-bundle-signature/0.1", "key-a", cid, manifest, signature,
@@ -1242,7 +1258,13 @@ test "Local and configured HTTPS File producers use the original runtime and obs
   .unwrap()
   |> ignore
   bundles.activate(cid).unwrap() |> ignore
+  bundles.close_checked().unwrap()
+  fresh.val = false
   let input = @remote_site.prepare_remote_input_binding("{}", 16).unwrap()
+  let gateway = execution_site_gateway_credential_fixture.replace_all(
+    old="\"output_transfer\":",
+    new=execution_site_priced_forward_fixture + "\"output_transfer\":",
+  )
   for
     journal_open in [
       @local_journal.open_host_journal, @local_journal.open_configured_https_host_journal,
@@ -1252,8 +1274,11 @@ test "Local and configured HTTPS File producers use the original runtime and obs
       target,
       false,
       file_producer=true,
+      producer_store_root=root_path,
       receiver=true,
+      receiver_budget=true,
       gateway=true,
+      gateway_wire=Some(gateway),
       runtime_material=Some((manifest, signature)),
     )
     let (host, close) = open(journal_open)
@@ -1262,6 +1287,12 @@ test "Local and configured HTTPS File producers use the original runtime and obs
       .prepare_file_site_installation(cert => Some(cert))
       .unwrap()
       .unwrap()
+    assert_true(installation.adopts_placed_file_producer())
+    let (bundles, maximum) = installation
+      .open_adopted_producer_bundle_store(ports)
+      .unwrap()
+    defer bundles.close_checked().unwrap()
+    assert_eq(maximum, 65536L)
     let hold_id = "adopted-file-producer"
     let wrong = @site.create_site("file-producer", 1, cid, 2, 2, 65536L, 65536L).unwrap()
     assert_true(

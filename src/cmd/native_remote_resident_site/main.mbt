@@ -469,8 +469,8 @@ fn open_site_environment(
       ],
       target,
       max_bytes,
-      64,
-      1024,
+      @bundle.RESIDENT_MAX_RUNTIME_BUNDLES,
+      @bundle.RESIDENT_MAX_RUNTIME_BUNDLE_OWNERS,
       max_record_bytes,
       existing_catalog_only=true,
     ) {

@@ -1,4 +1,11 @@
 ///|
+/// Catalog limits shared by the Resident and its adopted producer Stores.
+pub const RESIDENT_MAX_RUNTIME_BUNDLES : Int32 = 64
+
+///|
+pub const RESIDENT_MAX_RUNTIME_BUNDLE_OWNERS : Int32 = 1024
+
+///|
 pub(all) struct NativeRuntimeBundleAuthority {
   issuer_authority : String
   key_id : String

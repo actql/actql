@@ -6542,6 +6542,7 @@ pub struct ClientHostExecutionSiteTransferEstimate {
 
 pub struct ClientHostFileProducerSelection {
   site : ClientHostExecutionSiteFiles
+  runtime_store : ClientHostFileProducerStoreSelection?
   coordinator_authority : String
   operation_capability_cid : String
   evidence_issuer_capability_cid : String
@@ -6549,6 +6550,12 @@ pub struct ClientHostFileProducerSelection {
   source_grant_cid : String
   destination_grant_cid : String
   route_capability_cid : String
+}
+
+pub struct ClientHostFileProducerStoreSelection {
+  root : String
+  max_bytes : Int64
+  max_record_bytes : Int64
 }
 
 type ClientHostSignerConfiguration

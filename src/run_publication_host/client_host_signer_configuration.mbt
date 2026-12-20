@@ -139,9 +139,18 @@ pub struct ClientHostExecutionSiteGatewayCredentials {
 }
 
 ///|
+/// The existing producer Store location and limits selected by the administrator.
+pub struct ClientHostFileProducerStoreSelection {
+  root : String
+  max_bytes : Int64
+  max_record_bytes : Int64
+}
+
+///|
 /// The administrator selects each role for one File producer and one destination.
 pub struct ClientHostFileProducerSelection {
   site : ClientHostExecutionSiteFiles
+  runtime_store : ClientHostFileProducerStoreSelection?
   coordinator_authority : String
   operation_capability_cid : String
   evidence_issuer_capability_cid : String
@@ -285,6 +294,31 @@ fn host_execution_site_dispatch_budget(
 }
 
 ///|
+fn host_file_producer_store(
+  cursor : @decode.Cursor,
+) -> ClientHostFileProducerStoreSelection raise HostSignerConfigurationStop {
+  let fields = host_signer_decoded(
+    @decode.closed_object(cursor, ["root", "max_bytes", "max_record_bytes"]),
+  )
+  let root = host_selected_text(fields, "root")
+  if !product_absolute_location(root) {
+    raise HostSignerConfigurationStop(InvalidHostSignerConfiguration)
+  }
+  let limit = fn(field) raise HostSignerConfigurationStop {
+    host_signer_decoded(
+      @decode.decimal_int64(
+        host_signer_decoded(@decode.required(fields, field)),
+      ),
+    )
+  }
+  {
+    root,
+    max_bytes: limit("max_bytes"),
+    max_record_bytes: limit("max_record_bytes"),
+  }
+}
+
+///|
 fn host_file_producer_selection(
   cursor : @decode.Cursor,
 ) -> ClientHostFileProducerSelection raise HostSignerConfigurationStop {
@@ -292,6 +326,7 @@ fn host_file_producer_selection(
     @decode.closed_object(cursor, [
       "site", "coordinator_authority", "operation_capability_cid", "evidence_issuer_capability_cid",
       "budget", "source_grant_cid", "destination_grant_cid", "route_capability_cid",
+      "runtime_store",
     ]),
   )
   let site = host_execution_site_files(
@@ -305,6 +340,12 @@ fn host_file_producer_selection(
       ),
     ),
   )
+  let runtime_store = match @decode.field(fields, "runtime_store") {
+    Missing => None
+    Present(value) => Some(host_file_producer_store(value))
+    ExplicitNull =>
+      raise HostSignerConfigurationStop(InvalidHostSignerConfiguration)
+  }
   let operation_capability_cid = host_selected_text(
     fields, "operation_capability_cid",
   )
@@ -332,6 +373,7 @@ fn host_file_producer_selection(
   }
   {
     site,
+    runtime_store,
     coordinator_authority: host_selected_text(fields, "coordinator_authority"),
     operation_capability_cid,
     evidence_issuer_capability_cid,

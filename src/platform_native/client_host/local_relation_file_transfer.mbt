@@ -1111,11 +1111,12 @@ pub fn NativeLocalJournalCapture::prepare_file_site_installation(
 }
 
 ///|
-/// A selected route without measured pricing cannot start placement I/O.
-pub fn NativeLocalFileSiteInstallation::has_transfer_estimate(
+/// The producer can start only with its own existing Store and measured route.
+pub fn NativeLocalFileSiteInstallation::adopts_placed_file_producer(
   self : Self,
 ) -> Bool {
-  self.priced_input_transfer is Some(_)
+  self.priced_input_transfer is Some(_) &&
+  self.site.file_producer is Some({ runtime_store: Some(_), .. })
 }
 
 ///|

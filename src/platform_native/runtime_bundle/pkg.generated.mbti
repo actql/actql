@@ -12,6 +12,10 @@ import {
 }
 
 // Values
+pub const RESIDENT_MAX_RUNTIME_BUNDLES : Int32 = 64
+
+pub const RESIDENT_MAX_RUNTIME_BUNDLE_OWNERS : Int32 = 1024
+
 pub fn admit_signed_bundle(@signature.Library, Array[NativeRuntimeBundleAuthority], String, String, String, String, String, String) -> Result[@remote_bundle.RemoteBundleManifest, NativeRuntimeBundleIssue]
 
 pub fn begin_native_bundle_component_digest() -> NativeRuntimeBundleComponentDigest

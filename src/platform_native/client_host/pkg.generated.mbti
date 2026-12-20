@@ -1889,6 +1889,7 @@ pub struct NativeLocalExecutionSite {
   manifest : @remote_bundle.RemoteBundleManifest
   receiver_registration : @run_publication_host.ClientHostExecutionSiteReceiverRegistration?
   file_producer : NativeLocalFileProducer?
+  // private fields
 }
 
 pub(all) struct NativeLocalExistingAdoptionInput {
@@ -2017,8 +2018,9 @@ pub struct NativeLocalFileSiteInstallation {
   gateway : NativeLocalSiteGatewayOriginal
   // private fields
 }
+pub fn NativeLocalFileSiteInstallation::adopts_placed_file_producer(Self) -> Bool
 pub fn NativeLocalFileSiteInstallation::borrow_producer_site_journal(Self, @remote_site_protocol.SiteDispatchJournal, Int64) -> Result[@remote_journal.Journal, @remote_journal.NativeRemoteJournalIssue]
-pub fn NativeLocalFileSiteInstallation::has_transfer_estimate(Self) -> Bool
+pub fn NativeLocalFileSiteInstallation::open_adopted_producer_bundle_store(Self, @runtime_bundle.NativeRuntimeBundleOpenPorts) -> Result[(@runtime_bundle.NativeRuntimeBundleStore, Int64), @runtime_bundle.NativeRuntimeBundleStoreOpenError]
 pub fn NativeLocalFileSiteInstallation::open_producer_runtime(Self, @execution_site.ExecutionSite, @runtime_bundle.NativeRuntimeBundleStore, String, String, Int64) -> Result[NativeLocalFileProducerRuntime, NativeLocalFileProducerOpenFailure]
 
 pub(all) struct NativeLocalFileSitePorts {

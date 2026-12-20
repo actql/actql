@@ -43,10 +43,9 @@ pub type NodePlacedFileSitePortsInput
 ///|
 type NodeOpenAdoptedFileProducer = (
   @site.ExecutionSite,
-  @runtime_bundle.NativeRuntimeBundleStore,
+  @runtime_bundle.NativeRuntimeBundleOpenPorts,
   String,
   String,
-  Int64,
 ) -> Result[Unit, @remote_runtime.NativeRemoteRuntimeIssue]
 
 ///|
@@ -85,7 +84,7 @@ pub fn client_initialize_installed_file_site(
       Err(issue) => return Err(Adoption(issue))
     }
     let gateway = startup.gateway
-    guard startup.has_transfer_estimate() &&
+    guard startup.adopts_placed_file_producer() &&
       gateway.listener is Some(listener) &&
       gateway.output_transfer is Some(output) &&
       gateway.input_transfer is Some(input) &&
@@ -93,6 +92,9 @@ pub fn client_initialize_installed_file_site(
       return Ok(false)
     }
     let producer : Ref[@installed_host.NativeLocalFileProducerRuntime?] = Ref(
+      None,
+    )
+    let bundle_store : Ref[@runtime_bundle.NativeRuntimeBundleStore?] = Ref(
       None,
     )
     let pending_producer_cleanup : Ref[(() -> Bool)?] = Ref(None)
@@ -109,6 +111,12 @@ pub fn client_initialize_installed_file_site(
             return false
           }
           pending_producer_cleanup.val = None
+        }
+        if bundle_store.val is Some(store) {
+          if !(store.close_checked() is Ok(_)) {
+            return false
+          }
+          bundle_store.val = None
         }
         close().wait() catch {
           _ => false
@@ -154,15 +162,27 @@ pub fn client_initialize_installed_file_site(
     }
     let open_producer : NodeOpenAdoptedFileProducer = (
       site,
-      bundles,
+      physical_store,
       observed_process_component_cid,
       process_hold_id,
-      maximum,
     ) => {
       if !producer_open_available.val {
         return Err(@remote_runtime.Closed)
       }
       producer_open_available.val = false
+      let (bundles, maximum) = match
+        startup.open_adopted_producer_bundle_store(physical_store) {
+        Ok(value) => value
+        Err(RefusedBeforeAcquisition(issue)) =>
+          return Err(@remote_runtime.Bundle(issue))
+        Err(CleanupRequired(original)) => {
+          pending_producer_cleanup.val = Some(() => {
+            original.retry_cleanup() is Ok(_)
+          })
+          return Err(@remote_runtime.Bundle(original.issue()))
+        }
+      }
+      bundle_store.val = Some(bundles)
       startup
       .open_producer_runtime(
         site, bundles, observed_process_component_cid, process_hold_id, maximum,

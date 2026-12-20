@@ -32,6 +32,7 @@ fn native_local_host_configuration_issue(
 pub struct NativeLocalExecutionSite {
   binding : @remote_site.SiteJournalBinding
   manifest : @bundle.RemoteBundleManifest
+  priv trust : Array[@runtime_bundle.NativeRuntimeBundleTrust]
   receiver_registration : @host.ClientHostExecutionSiteReceiverRegistration?
   file_producer : NativeLocalFileProducer?
 }
@@ -129,6 +130,7 @@ fn admit_original_execution_site(
     return Ok({
       binding,
       manifest: original.manifest,
+      trust: original.trust,
       receiver_registration: None,
       file_producer: None,
     })
@@ -167,6 +169,7 @@ fn admit_original_execution_site(
   .map(manifest => {
     binding,
     manifest,
+    trust,
     receiver_registration: None,
     file_producer: None,
   })

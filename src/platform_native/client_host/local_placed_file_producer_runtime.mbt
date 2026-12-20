@@ -10,6 +10,35 @@ pub struct NativeLocalFileProducerRuntime {
 }
 
 ///|
+/// The Host takes its Store location and trust only from the producer's adopted
+/// originals. The ports open and return the already installed physical Store.
+pub fn NativeLocalFileSiteInstallation::open_adopted_producer_bundle_store(
+  self : Self,
+  ports : @runtime_bundle.NativeRuntimeBundleOpenPorts,
+) -> Result[
+  (@runtime_bundle.NativeRuntimeBundleStore, Int64),
+  @runtime_bundle.NativeRuntimeBundleStoreOpenError,
+] {
+  guard self.site.file_producer
+    is Some({ runtime_store: Some(store), .. } as producer) else {
+    return Err(RefusedBeforeAcquisition(@runtime_bundle.InvalidConfiguration))
+  }
+  let target = @bundle.bundle_manifest_projection_fixed(producer.manifest)[4]
+  @runtime_bundle.open_runtime_bundle_store_with_trust_and_ports(
+    ports,
+    self.journal.crypto,
+    store.root,
+    producer.trust,
+    target,
+    store.max_bytes,
+    @runtime_bundle.RESIDENT_MAX_RUNTIME_BUNDLES,
+    @runtime_bundle.RESIDENT_MAX_RUNTIME_BUNDLE_OWNERS,
+    store.max_record_bytes,
+    existing_catalog_only=true,
+  ).map(opened => (opened, store.max_record_bytes))
+}
+
+///|
 pub struct NativeLocalFileProducerOpenFailure {
   issue : @remote_runtime.NativeRemoteRuntimeIssue
   cleanup : (() -> Bool)?
