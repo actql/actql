@@ -16,21 +16,7 @@ fn[T] Result::native_source_identity(
 }
 
 ///|
-// Caller state on the original Model Read, not another resource or cleanup
-// owner. Retain the Read before claiming its consumer, and every identity scan
-// before advancing. A failed constructor leaves these same originals intact.
-priv struct LocalNativeMockModelRead {
-  read : @run_host.ClientModelReadPreparation
-  mut consumer : @run_host.ClientModelReadConsumer?
-  mut scan : @query.CapturedSourceCellIdentityScan?
-  identities : Array[@query.CapturedSourceRelationIdentity]
-  logicals : Array[@publication.RunEvidenceValue]
-  observations : Array[@publication.RunEvidenceValue]
-  roots : Array[LocalNativeMockModelRoot]
-  mut root_work : Int64
-  mut retained : Int64
-  mut execution : Int64
-}
+type LocalNativeMockModelRead = @local_host.NativeLocalEffectModelRead
 
 ///|
 // This record H1/R7/W3; the returned construction tuple also borrows the

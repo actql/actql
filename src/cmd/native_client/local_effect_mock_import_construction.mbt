@@ -1,7 +1,4 @@
 ///|
-type LocalNativeMockEffectImportConstruction = @local_host.NativeLocalEffectCaptureConstruction
-
-///|
 fn LocalCommandBusinessPreparation::prepare_mock_effect_local_result_export(
   self : Self,
   state : LocalNativeMockEffectPlan,

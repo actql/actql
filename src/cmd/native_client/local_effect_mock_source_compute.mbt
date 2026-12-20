@@ -1,15 +1,5 @@
 ///|
-// A borrowed provider child on the SAME Model Read, never another resource
-// owner or Run. Its real cleanup must precede Source/Read retirement.
-priv struct LocalNativeMockModelRoot {
-  task : Int32
-  sequence : @execution.GeneratedSequence
-  inputs : Array[@local_compute.ManagedProviderInput]
-  bindings : Array[(Int32, Int32, @execution.ProducerRead)]
-  mut child : @local_compute.ManagedProviderExecution?
-  mut output : @execution.CompletedOutput?
-  mut completed : @execution.CompletedSegmentInputs?
-}
+type LocalNativeMockModelRoot = @local_host.NativeLocalEffectModelRoot
 
 ///|
 fn[T] Result::native_model_source_compute(

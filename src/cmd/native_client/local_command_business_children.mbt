@@ -310,17 +310,7 @@ fn LocalCommandPreparationOriginal::close_business_compute_children(
       state.targets.clear()
       state.targets.shrink_to_fit()
       if state.computation is Some(computation) {
-        if computation.issuer is Some(issuer) {
-          issuer.cancel()
-          computation.issuer = None
-        }
-        computation._retained_captured = None
-        for output in computation.outputs {
-          output.cancel()
-        }
-        for output in computation.managed_outputs {
-          output.close()
-        }
+        computation.close()
         state.computation = None
       }
       if state.preview is Some(preview) {

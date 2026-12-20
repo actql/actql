@@ -1,84 +1,5 @@
 ///|
-// Retained by the SAME command before fallible Scope completion/adoption.
-// This is a caller record, never a new Request, grant or resource owner.
-priv struct LocalNativeMockEffectPlan {
-  first : @local_host.NativeLocalEffectCompilation
-  _retained_prepared : @run_host.PreparedClientEffectComputation
-  _retained_plan : @local_values.ClientInstalledEffectManagedPlan
-  _retained_import_recipes : Array[Array[@execution.ExecutionCapacity]]
-  mut source_start : @local_host.NativeClientWorkFirstStart?
-  mut scope : @run_host.ClientModelReadScope?
-  mut source_started_at : String?
-  mut source_completed_at : String?
-  mut prefix : @local_values.ClientOriginalComposedKeyedPrefix?
-  mut lookup : @run_host.ClientKeyedLookupInput?
-  mut model_read : LocalNativeMockModelRead?
-  mut model_output : @execution.CompletedOutput?
-  mut direct_sources : @local_host.NativeLocalFileEffectEvidence?
-  mut _retained_local_model_observation : @publication.CapturedEffectDependencyBody?
-  mut _retained_local_model_dependencies : Array[(String, String, String)]?
-  mut model_use : @infer.OutputUse?
-  mut effect_host : @builtin.ConfiguredComputeHost[@strategy.RunIssue]?
-  mut effect_capture : @strategy.CapturedEffectRunDAG?
-  mut suffix : @local_values.LocalValuesExecution?
-  mut suffix_failure : @local_values.LocalValuesExecutionFailure?
-  mut proposals : LocalNativeMockEffectProposals?
-  mut preview : LocalNativeMockEffectPreview?
-  mut computation : LocalNativeMockEffectComputation?
-  mut source_review : @local_host.NativeMockEffectReview?
-  read_lifetime : @checkpoint.EffectReadLifetime
-  targets : Array[@local_host.NativeLocalFileEffectTarget]
-  keyed_reads : Array[
-    @checkpoint.EffectReadGate[@local_values.ClientInstalledKeyedSourceRead],
-  ]
-  acquisition : @local_host.NativeLocalFileEffectSources
-}
-
-///|
-fn LocalNativeMockEffectPlan::model_graph(
-  self : Self,
-) -> @run_host.ClientInferPlanGraph {
-  self.first._retained_models[0].graph
-}
-
-///|
-fn retain_native_mock_effect_plan(
-  first : @local_host.NativeLocalEffectCompilation,
-  prepared : @run_host.PreparedClientEffectComputation,
-  plan : @local_values.ClientInstalledEffectManagedPlan,
-  capture_recipes : Array[Array[@execution.ExecutionCapacity]],
-) -> LocalNativeMockEffectPlan {
-  {
-    first,
-    _retained_prepared: prepared,
-    _retained_plan: plan,
-    _retained_import_recipes: capture_recipes,
-    source_start: None,
-    scope: None,
-    source_started_at: None,
-    source_completed_at: None,
-    prefix: None,
-    lookup: None,
-    model_read: None,
-    model_output: None,
-    direct_sources: None,
-    _retained_local_model_observation: None,
-    _retained_local_model_dependencies: None,
-    model_use: None,
-    effect_host: None,
-    effect_capture: None,
-    suffix: None,
-    suffix_failure: None,
-    proposals: None,
-    preview: None,
-    computation: None,
-    source_review: None,
-    read_lifetime: @checkpoint.EffectReadLifetime::open(),
-    targets: [],
-    keyed_reads: [],
-    acquisition: @local_host.NativeLocalFileEffectSources::new(),
-  }
-}
+type LocalNativeMockEffectPlan = @local_host.NativeLocalFileEffectWork
 
 ///|
 fn native_mock_effect_managed_plan(
@@ -291,7 +212,7 @@ fn LocalCommandBusinessPreparation::prepare_mock_effect_plan(
       }
       plan
     }
-    let state = retain_native_mock_effect_plan(
+    let state = @local_host.NativeLocalFileEffectWork::new(
       first, prepared, plan, capture_recipes,
     )
     business.effect_model = Some(state)

@@ -126,6 +126,8 @@ pub fn[I] borrow_native_client_request_plan_input(@client_local_host.ClientReque
 
 pub fn[Input] borrow_original_local_model_plan(@client_local_host.ClientRequestPreparation[Input], Input, NativeClientSubmittedRequestBody, @run_publication_host.PreparedClientProgram, (NativeClientSubmittedRequestBody?) -> Unit) -> Result[Array[@run_publication_host.ClientInferOccurrence], NativeLocalModelPlanBorrowIssue]
 
+pub fn build_native_local_effect_computation(NativeLocalEffectComputationInputs, @run_publication_host.PublicationOutputExportLimits, Int32, (NativeLocalEffectComputation) -> Unit, (NativeLocalEffectProposalIssue) -> Unit, managed_run? : @client_local_host.ClientInstalledManagedRun?) -> Unit raise NativeLocalEffectComputationIssue
+
 pub fn build_native_local_effect_preview(NativeLocalEffectPreviewInputs, NativeLocalEffectProposals, Array[LocalProjectMockWriteInstallation], String, Int32, Int32, () -> (@actql/actql/run_publication.RunEvidenceValue, @actql/actql/run_publication.PublicationContract, Array[@actql/actql/run_publication.RunEvidenceValue], Array[@actql/actql/run_publication.RunEvidenceValue], String?) raise, (NativeLocalEffectPreview) -> Unit, (NativeLocalEffectProposalIssue) -> Unit) -> Unit raise
 
 pub fn capture_native_local_packaged_runtime_in_host_resources_reply((@installed_arena_control.InstalledArenaHost, @installed_arena_control.InstalledArenaOriginalRead, @installed_arena_control.InstalledArenaLocalHostResources)?, String, String, String, String, Int32) -> NativeLocalPackagedRuntimeReply
@@ -594,6 +596,12 @@ pub(all) suberror NativeFileEffectCompletionIssue {
   FileEffectObservationFailed
   FileEffectSettlementFailed(NativeLocalSavedEffectPublicationIssue)
   FileEffectNeedsReconciliation
+}
+
+pub(all) suberror NativeLocalEffectComputationIssue {
+  Unavailable
+  ResultUnavailable
+  ProposalUnavailable
 }
 
 pub(all) suberror NativeLocalEffectPreviewIssue {
@@ -1915,6 +1923,35 @@ pub(all) enum NativeLocalEffectCompilationIssue {
   ModelWorkUnavailable
 }
 
+pub struct NativeLocalEffectComputation {
+  outputs : Array[@run_publication_host.PublicationOutputExport]
+  managed_outputs : Array[@client_local_host.LocalValuesResultExport]
+  definitions : Array[@actql/actql/run_publication.PublicationContract]
+  artifacts : Array[@actql/actql/run_publication.PublicationContract]
+  snapshots : Array[@actql/actql/run_publication.CapturedResultSnapshot]
+  derivations : Array[@actql/actql/run_publication.PublicationContract]
+  orderings : Array[@actql/actql/run_publication.PublicationContract]
+  retentions : Array[@actql/actql/run_publication.PublicationContract]
+  schema_wires : Array[String]
+  codec_cids : Array[String]
+  mut _retained_manifest : @actql/actql/run_publication.PublicationContract?
+  mut _retained_receipt : @actql/actql/run_publication.PublicationContract?
+  mut issuer : @actql/actql/run_publication.CapturedRunIssuancePreparation?
+  mut _retained_captured : @actql/actql/run_publication.PublicationContract?
+}
+pub fn NativeLocalEffectComputation::close(Self) -> Unit
+
+pub(all) struct NativeLocalEffectComputationInputs {
+  captured : @physical_strategy_host.CapturedEffectRunDAG
+  proposals : NativeLocalEffectProposals
+  preview : NativeLocalEffectPreview
+  execution : @client_local_host.LocalValuesExecution
+  prepared : @run_publication_host.PreparedClientEffectComputation
+  request : @run_publication_host.ClientRequestIdentity
+  plan : @client_local_host.ClientInstalledEffectManagedPlan
+  direct_sources : NativeLocalFileEffectEvidence?
+}
+
 pub(all) enum NativeLocalEffectModelDemandIssue {
   PublicationCapacity
   ExecutionCapacity
@@ -1930,6 +1967,29 @@ pub(all) struct NativeLocalEffectModelInput {
 pub(all) enum NativeLocalEffectModelProvider {
   MockModel(@check_environment.ModelMockProfile, @model_execution.ModelProvider)
   HttpModel(NativeModelHttpInstallation)
+}
+
+pub(all) struct NativeLocalEffectModelRead {
+  read : @run_publication_host.ClientModelReadPreparation
+  mut consumer : @run_publication_host.ClientModelReadConsumer?
+  mut scan : @execution_query.CapturedSourceCellIdentityScan?
+  identities : Array[@execution_query.CapturedSourceRelationIdentity]
+  logicals : Array[@actql/actql/run_publication.RunEvidenceValue]
+  observations : Array[@actql/actql/run_publication.RunEvidenceValue]
+  roots : Array[NativeLocalEffectModelRoot]
+  mut root_work : Int64
+  mut retained : Int64
+  mut execution : Int64
+}
+
+pub(all) struct NativeLocalEffectModelRoot {
+  task : Int32
+  sequence : @execution_relation.GeneratedSequence
+  inputs : Array[@local.ManagedProviderInput]
+  bindings : Array[(Int32, Int32, @execution_relation.ProducerRead)]
+  mut child : @local.ManagedProviderExecution?
+  mut output : @execution_relation.CompletedOutput?
+  mut completed : @execution_relation.CompletedSegmentInputs?
 }
 
 pub(all) struct NativeLocalEffectPreview {
@@ -2245,6 +2305,39 @@ pub fn NativeLocalFileEffectTarget::close(Self) -> Bool raise NativeLocalFileEff
 pub fn NativeLocalFileEffectTarget::observed(Self) -> (String, String)?
 pub fn NativeLocalFileEffectTarget::physical_read_retired(Self) -> Bool
 pub fn NativeLocalFileEffectTarget::prepared_request(Self) -> (String, String)?
+
+pub(all) struct NativeLocalFileEffectWork {
+  first : NativeLocalEffectCompilation
+  _retained_prepared : @run_publication_host.PreparedClientEffectComputation
+  _retained_plan : @client_local_host.ClientInstalledEffectManagedPlan
+  _retained_import_recipes : Array[Array[@execution_relation.ExecutionCapacity]]
+  mut source_start : NativeClientWorkFirstStart?
+  mut scope : @run_publication_host.ClientModelReadScope?
+  mut source_started_at : String?
+  mut source_completed_at : String?
+  mut prefix : @client_local_host.ClientOriginalComposedKeyedPrefix?
+  mut lookup : @run_publication_host.ClientKeyedLookupInput?
+  mut model_read : NativeLocalEffectModelRead?
+  mut model_output : @execution_relation.CompletedOutput?
+  mut direct_sources : NativeLocalFileEffectEvidence?
+  mut _retained_local_model_observation : @actql/actql/run_publication.CapturedEffectDependencyBody?
+  mut _retained_local_model_dependencies : Array[(String, String, String)]?
+  mut model_use : @client_infer_host.OutputUse?
+  mut effect_host : @connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue]?
+  mut effect_capture : @physical_strategy_host.CapturedEffectRunDAG?
+  mut suffix : @client_local_host.LocalValuesExecution?
+  mut suffix_failure : @client_local_host.LocalValuesExecutionFailure?
+  mut proposals : NativeLocalEffectProposals?
+  mut preview : NativeLocalEffectPreview?
+  mut computation : NativeLocalEffectComputation?
+  mut source_review : NativeMockEffectReview?
+  read_lifetime : @checkpoint_runtime.EffectReadLifetime
+  targets : Array[NativeLocalFileEffectTarget]
+  keyed_reads : Array[@checkpoint_runtime.EffectReadGate[@client_local_host.ClientInstalledKeyedSourceRead]]
+  acquisition : NativeLocalFileEffectSources
+}
+pub fn NativeLocalFileEffectWork::model_graph(Self) -> @run_publication_host.ClientInferPlanGraph
+pub fn NativeLocalFileEffectWork::new(NativeLocalEffectCompilation, @run_publication_host.PreparedClientEffectComputation, @client_local_host.ClientInstalledEffectManagedPlan, Array[Array[@execution_relation.ExecutionCapacity]]) -> Self
 
 pub(all) enum NativeLocalFileModelPreparationIssue {
   ModelFileSourceSelection(@client_local_host.ClientRequestProgramPlanIssue)

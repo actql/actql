@@ -27,7 +27,7 @@ test "Native Work capture exposes the original owner method without a supplied j
 // Real Native Request/Plan/operation owners. No Source, Provider, Account,
 // Journal or mutation is executed by this constructor-lifetime control.
 fn with_native_mock_capture_construction(
-  check : (LocalNativeMockEffectImportConstruction) -> Unit raise,
+  check : (@local_host.NativeLocalEffectCaptureConstruction) -> Unit raise,
   max_retained~ : Int64 = 10000L,
   max_execution~ : Int64 = 20000L,
 ) -> Unit raise {

@@ -2364,7 +2364,7 @@ fn native_shared_file_effect_observes_and_previews(
       is Ok(_),
     )
   }
-  let state = retain_native_mock_effect_plan(
+  let state = @local_host.NativeLocalFileEffectWork::new(
     original, prepared, plan, capture_recipes,
   )
   guard borrow is @local_host.Effect(body) else {
@@ -3243,7 +3243,7 @@ test "Native Source-only mapped UPDATE retains its parameterized Query capture a
   let requirement = @local_values.prepared_installed_effect_managed_query_requirement(
     plan, 0,
   ).unwrap()
-  let state = retain_native_mock_effect_plan(
+  let state = @local_host.NativeLocalFileEffectWork::new(
     original, prepared, plan, capture_recipes,
   )
   @local_host.return_native_client_submitted_request_body(borrow).unwrap()
@@ -3691,7 +3691,9 @@ test "Native Values CREATE captures its Result dependencies and prepares its ori
     recipes,
     provider_factory=native_request_provider_factory,
   )
-  let state = retain_native_mock_effect_plan(first, prepared, plan, recipes)
+  let state = @local_host.NativeLocalFileEffectWork::new(
+    first, prepared, plan, recipes,
+  )
   @local_host.return_native_client_submitted_request_body(borrow).unwrap()
   |> ignore
   @local_values.complete_request_effect_preparation(
