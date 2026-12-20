@@ -775,8 +775,17 @@ async fn NativeLocalJournalCapture::publish_original_resident_source(
                 work, publisher, terminal, run, result_payload_bytes, authoring,
                 retain,
               )
-            Err(Acquisition(issue)) => {
-              if work.original_start is Some(start) {
+            Err(failure) => {
+              let (issue, finish_stopped) = match failure {
+                Acquisition(issue) => (issue, true)
+                Progress(issue) =>
+                  (
+                    issue,
+                    operation.receiver.source_control
+                    is Some({ stop_requested: true, .. }),
+                  )
+              }
+              if finish_stopped && work.original_start is Some(start) {
                 if work.close() {
                   original.work = None
                   stopped_source = Some((start, entry.managed))
@@ -796,7 +805,6 @@ async fn NativeLocalJournalCapture::publish_original_resident_source(
               }
               Err(SourceWork(issue))
             }
-            Err(Progress(issue)) => Err(SourceWork(issue))
           }
       }
       {

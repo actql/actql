@@ -312,8 +312,8 @@ pub fn[T] NativeLocalJournalCapture::outside_original_read(
 }
 
 ///|
-/// A committed cancellation can interrupt only the physical work that lends
-/// this exact Run's stop port. The port cannot confirm its own physical stop.
+/// Latch a committed cancellation for this exact active Run before asking
+/// its physical stop port. Only the Work's return can confirm the stop.
 fn NativeLocalJournalCapture::signal_original_source_stop(
   self : Self,
   namespace_id : String,
@@ -323,7 +323,6 @@ fn NativeLocalJournalCapture::signal_original_source_stop(
   guard self.original_resources is Some(resources) &&
     resources.combined_store_operation is Some(operation) &&
     operation.receiver.source_control is Some(control) &&
-    control.stop is Some(stop) &&
     !control.stop_requested &&
     namespace_id == control.namespace_id &&
     scope == control.scope &&
@@ -331,5 +330,7 @@ fn NativeLocalJournalCapture::signal_original_source_stop(
     return
   }
   control.stop_requested = true
-  stop()
+  if control.stop is Some(stop) {
+    stop()
+  }
 }
