@@ -40,7 +40,7 @@ fn NativeClientRelationFileWork::original_file_acquisition_for_transfer(
   self : Self,
   execution : @local.InstalledCapturedSiteExecution,
 ) -> Result[
-  (Int32, Int32, @execution_query.CapturedInputSource),
+  (Int32, Int32, @execution_query.CapturedInputSource, String),
   NativeLocalFileTransferIssue,
 ] {
   match self.require_current(observe_fresh_run=true) {
@@ -48,7 +48,9 @@ fn NativeClientRelationFileWork::original_file_acquisition_for_transfer(
     Err(issue) => return Err(FileWork(issue))
   }
   guard self.access.source is ManagedRelationFiles(owner, files) &&
-    execution.borrow_acquisition_for_transfer(owner) is Some((producer, source)) &&
+    execution.borrow_acquisition_for_transfer(owner)
+    is Some((producer, source, capture)) &&
+    @rows.row_capture_query_snapshot_ref(capture) is Some(snapshot_ref) &&
     files.get(producer) is Some({ physical: FileRow(_, _, _), .. }) &&
     @strategy.graph_task_original_index(
       @strategy.captured_dag_graph(self.run),
@@ -57,7 +59,7 @@ fn NativeClientRelationFileWork::original_file_acquisition_for_transfer(
     is Some(original_task) else {
     return Err(ForeignAcquisition)
   }
-  Ok((original_task, producer, source))
+  Ok((original_task, producer, source, snapshot_ref))
 }
 
 ///|
@@ -444,6 +446,7 @@ fn NativeClientRelationFileWork::prepare_original_file_producer(
   publisher : NativeLocalPublisherBinding,
   coordinator : @remote_site.CoordinatorDispatchJournal,
   task : Int32,
+  snapshot_ref : String,
   request : @remote_site.DispatchRequest,
 ) -> Result[@host.ClientRetainedInputProducer, NativeLocalFileTransferIssue] {
   guard self.start is FirstValuesStart(start) else {
@@ -463,7 +466,9 @@ fn NativeClientRelationFileWork::prepare_original_file_producer(
   }
   guard @journal.recovered_coordinator_dispatch_source_observation(original)
     is Some(source) &&
-    @remote_site.remote_source_observation_projection(source).0 == task &&
+    @remote_site.remote_source_observation_matches_capture(
+      source, task, snapshot_ref,
+    ) &&
     @journal.recovered_coordinator_dispatch_evidence(original) is Some(evidence) &&
     @journal.recovered_coordinator_dispatch_subject(original) is Some(subject) &&
     @journal.recovered_coordinator_dispatch_measurement(original)
@@ -640,14 +645,14 @@ pub fn[P] NativeClientRelationFileWork::placed_compute_task(
     execution : @local.InstalledCapturedSiteExecution,
     adopted : NativeLocalFileProducer,
   ) noraise {
-    let (task, producer, source) = match
+    let (task, producer, source, snapshot_ref) = match
       self.original_file_acquisition_for_transfer(execution) {
       Ok(value) => value
       Err(issue) => return Err(issue)
     }
     let original = match
       self.prepare_original_file_producer(
-        placement, publisher, coordinator, task, producer_request,
+        placement, publisher, coordinator, task, snapshot_ref, producer_request,
       ) {
       Ok(value) => value
       Err(issue) => return Err(issue)

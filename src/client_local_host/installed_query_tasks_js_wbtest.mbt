@@ -708,10 +708,17 @@ async test "placed Query compute reserves its selected task's original Transfer 
   assert_eq(reserved.attempts, before.attempts)
   assert_eq(@strategy.next_captured_task(run), None)
   guard started.borrow_acquisition_for_transfer(value.owner)
-    is Some((0, borrowed)) else {
+    is Some((0, borrowed, capture)) else {
     fail("the running placed task must still borrow its exact received input")
   }
   assert_true(physical_equal(borrowed, original))
+  assert_true(
+    @row_source_host.row_capture_query_snapshot_ref(capture) is Some(_),
+  )
+  assert_eq(
+    @row_source_host.row_capture_query_snapshot_ref(capture),
+    @row_source_host.row_capture_query_snapshot_ref(value.captures[0]),
+  )
   let limits = client_node_publication_limits_original(
     65536,
     value.plan.capacity_plan,

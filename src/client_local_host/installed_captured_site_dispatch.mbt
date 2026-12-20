@@ -234,7 +234,7 @@ pub fn[I] InstalledCapturedSitePlacement::values_task(
 pub fn InstalledCapturedSiteExecution::borrow_acquisition_for_transfer(
   self : Self,
   owner : ClientInstalledManagedRun,
-) -> (Int32, @query.CapturedInputSource)? {
+) -> (Int32, @query.CapturedInputSource, @row_source_host.RowSourceCapture)? {
   let run = self.placement.run
   let producer = self.placement.producer
   guard owner.source_free_captured is Some(original) &&
@@ -247,7 +247,7 @@ pub fn InstalledCapturedSiteExecution::borrow_acquisition_for_transfer(
     self.current() else {
     return None
   }
-  Some((producer, source))
+  Some((producer, source, capture))
 }
 
 ///|

@@ -832,6 +832,8 @@ pub fn remote_runtime_success_action_code(RemoteRuntimeSuccessAction) -> Int32
 
 pub fn remote_source_observation_json(RemoteSourceObservation) -> String
 
+pub fn remote_source_observation_matches_capture(RemoteSourceObservation, Int32, String) -> Bool
+
 pub fn remote_source_observation_matches_dispatch(RemoteSourceObservation, DispatchRequest) -> Bool
 
 pub fn remote_source_observation_projection(RemoteSourceObservation) -> (Int32, String, String, String, String)
