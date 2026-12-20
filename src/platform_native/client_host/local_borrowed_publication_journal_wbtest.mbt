@@ -551,6 +551,7 @@ fn check_borrowed_publication_transferred_payload(
     is Err("decoder-stopped"),
   )
   assert_true(held_store_reader.val is Some(_))
+  assert_true(store.reclaim_private_payload_request(payload) is Err(ReaderBusy))
   assert_true(
     stream_placed_store_output(store, seal, request, 2, held_store_reader, (
       _,
@@ -570,15 +571,8 @@ fn check_borrowed_publication_transferred_payload(
     )
     is Err(_),
   )
-  let cleanup = @transfer_client.recover_durable_direct_destination_cleanup(
-    transfer_journal,
-    root,
-    request,
-    @transfer.destination_receipt_cid(receipt),
-  ).unwrap()
-  assert_true(
-    @transfer_client.reclaim_durable_destination_material(cleanup).unwrap(),
-  )
+  retire_placed_direct_destination(transfer_journal, root, request).unwrap()
+  retire_placed_direct_destination(transfer_journal, root, request).unwrap()
   observed_time.val = expires
   guard (observe.receive)(envelope)
     is Ok(@transfer_client.DirectDestinationReleased(released)) else {
@@ -615,7 +609,70 @@ fn check_borrowed_publication_transferred_payload(
   }).unwrap()
   assert_eq(frames, [(0, b"42"), (0, b"\n"), (1, b"41"), (1, b"\n")])
   assert_true(held_store_reader.val is None)
-  store.reclaim_payload(seal.material_generation_cid).unwrap() |> ignore
+  let other_request = @payload.prepare_publication_payload_request(
+    authority,
+    seal.publication_attempt_cid,
+    seal.material_generation_cid,
+    seal.result_definition_cid,
+    seal.logical_relation_cid,
+    seal.result_schema_cid,
+    cid(b"foreign-ordering"),
+    seal.durable_codec_cid,
+    6L,
+    seal.row_count,
+  ).unwrap()
+  let held = store.capacity_usage().unwrap()
+  assert_true(held.reserved_bytes >= 6L)
+  assert_true(
+    store.reclaim_private_payload_request(other_request) is Err(StateCollision),
+  )
+  let after_refusal = store.capacity_usage().unwrap()
+  assert_eq(after_refusal.reserved_bytes, held.reserved_bytes)
+  assert_eq(after_refusal.reserved_objects, held.reserved_objects)
+  store.reclaim_private_payload_request(payload).unwrap()
+  store.reclaim_private_payload_request(payload).unwrap()
+  assert_eq(
+    store.capacity_usage().unwrap().reserved_bytes,
+    held.reserved_bytes - 6L,
+  )
+  assert_eq(
+    store.capacity_usage().unwrap().reserved_objects,
+    held.reserved_objects - 1L,
+  )
+
+  let partial = request_for("output-partial-cleanup")
+  retire_placed_direct_destination(transfer_journal, root, partial).unwrap()
+  @transfer_client.advance_direct_destination(
+    transfer_journal,
+    root,
+    partial,
+    Some(now),
+    @transfer_client.AdmitDirectDestination(6L, 2L),
+  ).unwrap()
+  |> ignore
+  @transfer_client.advance_direct_destination(
+    transfer_journal,
+    root,
+    partial,
+    Some(now),
+    @transfer_client.WriteDirectDestinationChunk(0, bytes[0]),
+  ).unwrap()
+  |> ignore
+  assert_eq(
+    transfer_journal.destination_capacity_usage().unwrap().reserved_bytes,
+    6L,
+  )
+  retire_placed_direct_destination(transfer_journal, root, partial).unwrap()
+  retire_placed_direct_destination(transfer_journal, root, partial).unwrap()
+  assert_eq(
+    transfer_journal.destination_capacity_usage().unwrap().reserved_bytes,
+    0L,
+  )
+  assert_true(
+    @transfer.direct_transfer_cleanup_confirmed(
+      transfer_journal.require(partial).unwrap(),
+    ),
+  )
 
   if close_probe is Some(check) {
     let request = request_for("output-close-probe")

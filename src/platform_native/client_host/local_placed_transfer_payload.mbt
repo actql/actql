@@ -214,3 +214,79 @@ fn return_placed_store_output_reader(
   guard held.val is Some(reader) else { return Ok(()) }
   reader.close().map_err(placed_transfer_store_issue).map(_ => held.val = None)
 }
+
+///|
+/// After the peer has stopped, the same Direct receiver returns any committed
+/// or partial destination. No other transfer or Reader is selected.
+fn retire_placed_direct_destination(
+  journal : @transfer_journal.Journal,
+  root : @filesystem.Root,
+  transfer : @transfer.RemoteTransferRequest,
+) -> Result[Unit, NativeLocalFileTransferIssue] {
+  let record = match journal.require(transfer) {
+    Ok(value) => value
+    Err(@transfer_journal.Physical(@sqlite.NotFound)) => return Ok(())
+    Err(issue) => return Err(OutputTransfer(@transfer_client.Durable(issue)))
+  }
+  if !@transfer.record_is_destination_committed(record) {
+    let stopped = match
+      @transfer_client.cancel_durable_direct_destination(
+        journal, root, transfer,
+      ) {
+      Ok(value) => value
+      Err(issue) => return Err(OutputTransfer(issue))
+    }
+    if !@transfer.record_is_destination_committed(stopped) {
+      return Ok(())
+    }
+  }
+  let receipt = match journal.inspect_destination_receipt(transfer) {
+    Ok(Some(value)) => value
+    Ok(None) =>
+      return Err(OutputTransfer(@transfer_client.ReconciliationRequired))
+    Err(issue) => return Err(OutputTransfer(@transfer_client.Durable(issue)))
+  }
+  match journal.inspect_destination_material(transfer, receipt) {
+    Ok(@transfer_journal.DestinationMaterialReleased) => return Ok(())
+    Ok(_) => ()
+    Err(issue) => return Err(OutputTransfer(@transfer_client.Durable(issue)))
+  }
+  @transfer_client.recover_durable_direct_destination_cleanup(
+    journal,
+    root,
+    transfer,
+    @transfer.destination_receipt_cid(receipt),
+  )
+  .bind(material => {
+    @transfer_client.reclaim_durable_destination_material(material)
+  })
+  .map(_ => ())
+  .map_err(issue => OutputTransfer(issue))
+}
+
+///|
+/// The Output Plan owns the original returning Transfer and its private
+/// Store copy. Neither can be replaced by the committed public Result.
+fn retire_placed_output_plan(
+  held : Ref[@remote_site.DurableCoordinatorOutputRecord?],
+  journal : @transfer_journal.Journal,
+  root : @filesystem.Root,
+  store : @publication_store.Store,
+) -> Result[Unit, NativeLocalFileTransferIssue] {
+  guard held.val is Some(original) else { return Ok(()) }
+  let transfer = @remote_site.durable_coordinator_output_transfer_request(
+    original,
+  )
+  if @transfer.request_route(transfer) is @transfer.DirectStream {
+    match retire_placed_direct_destination(journal, root, transfer) {
+      Ok(_) => ()
+      Err(issue) => return Err(issue)
+    }
+  }
+  store
+  .reclaim_private_payload_request(
+    @remote_site.durable_coordinator_output_payload_request(original),
+  )
+  .map_err(placed_transfer_store_issue)
+  .map(_ => held.val = None)
+}

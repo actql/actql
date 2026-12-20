@@ -692,6 +692,14 @@ pub fn NativePublicationRead::lookup_result_delivery(
 }
 
 ///|
+pub fn Store::reclaim_private_payload_request(
+  _self : Self,
+  _request : @payload.PublicationPayloadRequest,
+) -> Result[Unit, NativePublicationStoreIssue] {
+  Err(UnsupportedTarget)
+}
+
+///|
 pub fn Store::reclaim_payload(
   _self : Store,
   _material_generation_cid : String,

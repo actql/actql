@@ -1314,6 +1314,9 @@ fn NativeClientRelationFileWork::placed_compute_task(
   let output_reader : Ref[@transfer_client.NativeRemoteDestinationMaterialUse?] = Ref(
     None,
   )
+  let output_plan : Ref[@remote_site.DurableCoordinatorOutputRecord?] = Ref(
+    None,
+  )
   let admitted_store_reader : Ref[@publication_store.PayloadReader?] = Ref(None)
   let decoded_output : Ref[@remote_output.NativeRemoteRetainedTaskOutput?] = Ref(
     None,
@@ -1710,6 +1713,7 @@ fn NativeClientRelationFileWork::placed_compute_task(
             })
             .bind(pair => {
               let (original, offer) = pair
+              output_plan.val = Some(original)
               let transfer = @remote_site.durable_coordinator_output_transfer_request(
                 original,
               )
@@ -2024,7 +2028,8 @@ fn NativeClientRelationFileWork::placed_compute_task(
       if output_writer.val is None &&
         output_reader.val is None &&
         admitted_store_reader.val is None &&
-        decoded_output.val is None {
+        decoded_output.val is None &&
+        output_plan.val is None {
         return true
       }
       self.access.base.operation
@@ -2042,8 +2047,15 @@ fn NativeClientRelationFileWork::placed_compute_task(
           decoded_output.val = None
         }
         Ok(
-          return_placed_store_output_reader(admitted_store_reader).bind(_ => {
-            return_placed_direct_payload_reader(output_reader)
+          return_placed_store_output_reader(admitted_store_reader)
+          .bind(_ => return_placed_direct_payload_reader(output_reader))
+          .bind(_ => {
+            retire_placed_output_plan(
+              output_plan,
+              transfer_journal,
+              self.access.base.host.session.root,
+              publisher.store,
+            )
           }),
         )
       })

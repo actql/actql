@@ -6574,6 +6574,36 @@ pub fn Store::reclaim_payload(
 }
 
 ///|
+/// Retire a private Transfer payload only if the original request still owns
+/// its exact generation. Named Result staging belongs to the Publisher.
+pub fn Store::reclaim_private_payload_request(
+  self : Self,
+  request : @payload.PublicationPayloadRequest,
+) -> Result[Unit, NativePublicationStoreIssue] {
+  if @payload.publication_payload_request_store_authority(request) !=
+    self.authority_cid {
+    return Err(StateCollision)
+  }
+  let key = record_key(request)
+  self.with_write(
+    write => {
+      let read = write.read_access()
+      match read.read_with_body_limit(RESULT_STAGING_NAMESPACE, key, 1024L) {
+        Ok(_) => return Err(ExistingPayload)
+        Err(@sqlite.NotFound) => ()
+        Err(issue) => return Err(Database(issue))
+      }
+      match self.acquire_payload_cleanup_in_scope(read, request) {
+        Ok(owner) => owner.retry_in_scope(write).map(_ => ())
+        Err(Database(@sqlite.NotFound)) => Ok(())
+        Err(issue) => Err(issue)
+      }
+    },
+    cleanup_work=true,
+  )
+}
+
+///|
 fn Store::reclaim_payload_in_scope(
   self : Store,
   store_write : @sqlite.NativeStoreWrite,
