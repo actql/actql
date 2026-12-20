@@ -2809,6 +2809,7 @@ jobs:
           artifact-run-attempt: ${{ needs.native-cli-linux-local.outputs.artifact-run-attempt }}
           artifact-source-sha: ${{ needs.native-cli-linux-local.outputs.artifact-source-sha }}
           manifest-sha256: ${{ needs.native-cli-linux-local.outputs.manifest-sha256 }}
+          test-cli-path: ${{ runner.temp }}/client-native-local/actql-native-client
       # Recovery imports source runtime bridges previously warmed by packing.
       # Rebuild them in this runner rather than sharing another job's _build.
       - name: Build private runtime prerequisites for recovery
@@ -2816,6 +2817,12 @@ jobs:
           node scripts/build-runtime-packages.mjs local-node
           node scripts/stage-node-runtime.mjs --local-package connectors/salesforce/site_test
           node --input-type=module -e "import {buildNodeDirectoryNative} from './scripts/build-node-directory-native.mjs'; buildNodeDirectoryNative()"
+      - name: Test Run budget diagnostic observation
+        env:
+          ACTQL_TEST_NATIVE_LOCAL_CLI: ${{ runner.temp }}/client-native-local/actql-native-client
+        run: |
+          node scripts/build-local-node-adapters.mjs
+          node --test adapters/host-node/client-run-budget-observation.test.mjs
       - name: Test Salesforce Site Catalog and bounded query acquisition
         run: |
           npm run check:salesforce-site
@@ -2850,8 +2857,6 @@ jobs:
         run: |
           node scripts/local-checks.mjs test node -- --test-name-pattern '^acquired Effect recovers after process death at' adapters/connectors/salesforce/test/read-compute-effect.acceptance.test.mjs
           node scripts/local-checks.mjs test node -- --test-name-pattern '^combined Content retains the shared payload and retries the final directory sync$' adapters/host-node/generated-content-holding.test.mjs
-      - name: Test Run budget diagnostic observation
-        run: node --test adapters/host-node/client-run-budget-observation.test.mjs
   # Preserve the existing required Client result, including failed, cancelled
   # or unexpectedly skipped producers/consumers. No acceptance runs here.
   client:
