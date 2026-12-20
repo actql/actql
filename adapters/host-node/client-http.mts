@@ -33,7 +33,7 @@ type RequestLifetime = Readonly<{
   body: object;
   beforeReply(): unknown;
   bindRequest(request: unknown): unknown;
-  finish(terminal: Terminal): unknown;
+  finish?(terminal: Terminal): unknown;
 }>;
 type BodyLifetime = Readonly<{
   beforeRead(bytes: number, chunks: number, quantum: number): unknown;
@@ -645,7 +645,7 @@ export function createClientHttpHandler({
       }
       terminal = 'returned';
       } finally {
-        if (requestLifetime !== undefined) await requestLifetime.finish(terminal);
+        if (requestLifetime !== undefined) await requestLifetime.finish?.(terminal);
         else if (bodyLifetime !== undefined) {
           try { await bodyLifetime.finish(terminal); }
           catch (cause) { if (terminal !== 'failed') throw cause; }

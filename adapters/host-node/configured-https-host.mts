@@ -142,9 +142,12 @@ function configuredRequestPreparation(abi: ConfiguredHttpsAbi, host: unknown) {
         reply(abi.clientPrepareConfiguredHttpsRequestBody(body, wire), 'InvalidClientRequest');
       },
       prepareRequest(request: Request) {
-        if (!submitting) finish('returned');
-        return {body: submitting ? Object.freeze({...request, [configuredRequestBody]: body}) : request,
-          beforeReply() {}, bindRequest() {}, finish};
+        if (submitting) {
+          return {body: Object.freeze({...request, [configuredRequestBody]: body}),
+            beforeReply() {}, bindRequest() {}, finish};
+        }
+        finish('returned');
+        return {body: request, beforeReply() {}, bindRequest() {}};
       },
       finish,
     };
