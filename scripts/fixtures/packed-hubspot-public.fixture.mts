@@ -1,10 +1,11 @@
 // Synthetic TLS/data configuration only. Every product Owner and runtime is
 // resolved from the ordinary installed Local package; no checkout overlay.
 import assert from 'node:assert/strict';
+import {execFileSync} from 'node:child_process';
 import {generateKeyPairSync} from 'node:crypto';
 import {readFile, writeFile, mkdir, mkdtemp} from 'node:fs/promises';
-import {join} from 'node:path';
-import {userInfo} from 'node:os';
+import {isAbsolute, join} from 'node:path';
+import {fileURLToPath} from 'node:url';
 import {createServer} from 'node:https';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import {connect} from '@actql/node';
@@ -157,31 +158,43 @@ export async function fixture(t: TestContext, entrance: string) {
   const view = environment.schema_snapshots.find(value => value.source_ref === declared!.sourceReadAccesses![0]!.sourceRef);
   assert.ok(view);
   await declared!.close(); declared = undefined;
-  await closeBootstrap();
-  await writeFile(sourceProfilePath, JSON.stringify({...profile, queryAliases: [{
+  const adoptedProfile = {...profile, queryAliases: [{
     name: 'hubspot.companies', sourceRef: view.source_ref,
-    sourceViewContractCid: view.source_view_contract_cid, schemaContractCid: view.carrier_schema_contract_cid}]}));
-  const keys = generateKeyPairSync('ed25519'), observations: Observation[] = [], principal = userInfo().username;
-  const authorization = {accountConfiguration: canonicalJson({version: 'actql-execution-account-config/0.1', account_id: 'hubspot-public-test',
-    entries: [{entry_id: 'run-read-write', outcome: 'allow', exclusions: [], principal: {all: true},
-      connection: {all: true}, resource: {all: true}, operation: {any_of: ['read', 'write']}}]}),
-  hostKey: {keyId: 'host', privateKey: keys.privateKey.export({type: 'pkcs8', format: 'pem'})},
-  reviewers: [{keyId: 'reviewer', reviewerId: 'reviewer', principalId: principal,
-    publicKey: keys.publicKey.export({type: 'spki', format: 'pem'})}],
-  observe(name: string, detail: unknown) {observations.push([name, detail]);}};
-  const installation = {directory: join(root, 'public-host'), sourceProfilePath, resolveSourceSecret,
-    authorization, retainedRelationOutput: true};
-  if (entrance === 'Local') client = await acquire(() => connect({mode: 'local', owner: 'local', durability: 'durable', installation}));
+    sourceViewContractCid: view.source_view_contract_cid, schemaContractCid: view.carrier_schema_contract_cid}]};
+  await writeFile(sourceProfilePath, JSON.stringify(adoptedProfile));
+  declared = await acquire(() => loadInstalledSource(sourceProfilePath, {root, principalId: 'operator', moon: common,
+    runtimeUrl, baseEnvironmentWire, resolveSecret: resolveSourceSecret,
+    installationServices: bootstrapServices}));
+  const adoptedEnvironment = declared!.environmentWire;
+  await declared!.close(); declared = undefined;
+  await closeBootstrap();
+
+  const adopter = process.env.ACTQL_TEST_HUBSPOT_SITE_ADOPTER ?? '';
+  assert.ok(isAbsolute(adopter), 'The packed Source fixture requires the checkout adoption helper');
+  const directory = join(root, 'public-host');
+  const realization = 'row-source-acquired';
+  const adoption = join(root, 'adoption.json');
+  await writeFile(adoption, JSON.stringify({directory, profile: adoptedProfile, site,
+    environment: adoptedEnvironment, realization, sourceConnection: 'hubspot:hubspot',
+    resources: ['account', 'companies', 'properties'], results: ['records'],
+    artifactDirectory: fileURLToPath(new URL('_build/local-runtime', local))}), {flag: 'wx', mode: 0o600});
+  const account = execFileSync(process.execPath, [adopter, adoption], {timeout: 20000});
+  const observations: Observation[] = [];
+  const observe = (name: string, detail: unknown) => {observations.push([name, detail]);};
+  if (entrance === 'Local') client = await acquire(() => connect({mode: 'local', owner: 'local', durability: 'durable',
+    installation: {directory, resolveSourceSecret, authorization: {observe}}}));
   else {
     priorCa = getCACertificates('default'); setDefaultCACertificates([...priorCa, tls.ca.toString('utf8')]);
-    host = await acquire(() => openInstalledRemoteHttpHost({...installation,
-      authenticate: header => header === 'Bearer hubspot-public-test' ? principal : undefined}));
+    host = await acquire(() => openInstalledRemoteHttpHost({directory, resolveSourceSecret,
+      authenticate: header => header === 'Bearer hubspot-public-test' ? 'operator' : undefined,
+      authorization: {principal: 'operator', connection: 'cli', realization,
+        currentAccount: principal => principal === 'operator' ? account : undefined, observe}}));
     server = createServer({key: tls.key, cert: tls.cert}, host.handler);
     await new Promise<void>((resolve, reject) => {server!.once('error', reject); server!.listen(0, '127.0.0.1', resolve);});
     client = await connect({mode: 'remote', endpoint: `https://127.0.0.1:${(server.address() as AddressInfo).port}/`,
       token: 'hubspot-public-test', durability: 'durable'});
   }
-  return {root, state, client, observations, installation,
+  return {root, state, client, observations, directory,
     async closeHost() {
       await client!.close();
       if (server?.listening) {server.closeAllConnections(); await new Promise<void>((resolve, reject) => server!.close(e => e ? reject(e) : resolve()));}

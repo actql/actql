@@ -100,6 +100,10 @@ const mockConnector = wholeMock || threeSourceMock || binarySourceMock ? 'hubspo
 const approvalConnector = mockConnector ?? (selection === '--approval' ? 'hubspot'
   : selection === '--kintone-approval' ? 'kintone' : undefined);
 const approval = approvalConnector !== undefined;
+if (!approval) {
+  assert(process.env.ACTQL_TEST_NATIVE_LOCAL_CLI,
+    'Set ACTQL_TEST_NATIVE_LOCAL_CLI to the Native Local adopter from the matching package cohort');
+}
 const mockCaseInput = process.env.ACTQL_RECORD_APPROVAL_MOCK_CASE;
 const httpCaseInput = installedRecordHttpCase().casePath;
 if (mockCaseInput !== undefined) {
@@ -176,7 +180,9 @@ const mockVariant = binarySourceMock ? 'binary-source' : wholeMock ? 'whole-inpu
 const {inputs, stagedCasePath, verifyStagedCase} = await stagePackedRecordApprovalFixtures({
   repository, application, authoredCase, approvalConnector, mockConnector, mockVariant});
 const invocation = packedRecordApprovalInvocation({application, approvalConnector, mockConnector,
-  mockVariant, authoredCasePath: stagedCasePath, reject});
+  mockVariant, authoredCasePath: stagedCasePath, reject,
+  env: approval ? process.env : {...process.env,
+    ACTQL_TEST_HUBSPOT_SITE_ADOPTER: join(source!, 'scripts/fixtures/native-https-site-adoption.mjs')}});
 let code: number;
 await symlink(software, softwareAlias, 'dir');
 try {

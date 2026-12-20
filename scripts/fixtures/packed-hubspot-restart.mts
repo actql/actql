@@ -2,10 +2,10 @@
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {connect} from '@actql/node';
-const {installation, ref} = JSON.parse(await readFile(process.argv[2], 'utf8'));
+const {directory, ref} = JSON.parse(await readFile(process.argv[2], 'utf8'));
 let secretResolutions = 0;
 const client = await connect({mode: 'local', owner: 'local',
-  durability: 'durable', installation: {...installation,
+  durability: 'durable', installation: {directory,
     resolveSourceSecret() {
       secretResolutions++;
       throw new Error('UnexpectedOriginalHubSpotReplay');

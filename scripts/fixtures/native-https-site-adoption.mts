@@ -1,6 +1,6 @@
 import {readFile, writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
-import {fileURLToPath} from 'node:url';
+import {fileURLToPath, pathToFileURL} from 'node:url';
 import {canonicalJson} from '../../adapters/host-node/local-account-config.mjs';
 import {residentSourceFixturePermission, writeFiniteValuesOperatorFixture} from '../test-native-local-source-result.mjs';
 import {adoptNativeLocalForTest} from './native-local-adoption.mjs';
@@ -45,4 +45,11 @@ export async function adoptHttpsSiteForTest({directory, profile, site, environme
   ]);
   await adoptNativeLocalForTest({runtime: artifactDirectory, directory, configurationDirectory: source});
   return readFile(join(source, 'account.json'));
+}
+
+// The packed consumer runs its fixture setup in the checkout process. Only
+// the adopted directory and Account wire cross into the installed consumer.
+if (process.argv[1] !== undefined && pathToFileURL(process.argv[1]).href === import.meta.url) {
+  const input: Parameters<typeof adoptHttpsSiteForTest>[0] = JSON.parse(await readFile(process.argv[2]!, 'utf8'));
+  process.stdout.write(await adoptHttpsSiteForTest(input));
 }
