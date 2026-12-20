@@ -201,7 +201,8 @@ try {
     assert.equal(refusedTuple.provider.sourceReadSessions, 0);
   }
 
-  for (const name of ['local-values-before-dispatch', 'values-before-dispatch']) {
+  for (const name of ['local-values-before-dispatch', 'values-before-dispatch',
+    'local-named-values-before-dispatch', 'named-values-before-dispatch']) {
     const accepted = await runChild('crash-before', name, 'SIGKILL');
     const resumed = await runChild('recover-values', name);
     const cold = await runChild('verify-values', name);
@@ -221,7 +222,7 @@ try {
   summary.status = 'passed';
   summary.publicSuccessCases = 12;
   summary.freshRetainedCases = 12;
-  summary.recoveryAndFailureScenarios = 22;
+  summary.recoveryAndFailureScenarios = 24;
   console.log('Packed two-source Local/HTTPS success, retained recovery, refusal, failure and cleanup acceptance passed');
 } catch (error) {
   summary.status = 'failed';

@@ -42,7 +42,8 @@ for (const key of ['ACTQL_LOCAL_SOURCE_PROFILE', 'ACTQL_LOCAL_EFFECT_PROFILE', '
   assert.equal(process.env[key], undefined, `${key} must not leak into acceptance`);
 }
 const beforeDispatch = caseName === 'before-dispatch' || caseName === 'local-before-dispatch';
-const valuesReplay = caseName === 'values-before-dispatch' || caseName === 'local-values-before-dispatch';
+const namedValuesReplay = caseName === 'named-values-before-dispatch' || caseName === 'local-named-values-before-dispatch';
+const valuesReplay = namedValuesReplay || caseName === 'values-before-dispatch' || caseName === 'local-values-before-dispatch';
 const concurrentReplay = caseName === 'concurrent-replay';
 const repeatedSource = caseName === 'https-same-profile';
 const changedSourceTuple = caseName === 'local-changed-tuple' || caseName === 'https-changed-tuple';
@@ -143,11 +144,15 @@ async function exerciseAdoptedValuesReplay() {
       observe: name => { if (name === 'physical_start_reserved') starts++; }}, async options => {
       const client = await connect(options);
       try {
-        const submissionRef: SubmissionRef = crash ? client.newSubmission({nonce: caseName})
+        const submissionRef: SubmissionRef | undefined = namedValuesReplay ? undefined
+          : crash ? client.newSubmission({nonce: caseName})
           : JSON.parse(await readFile(custody, 'utf8'));
-        const submit = () => client.startSource('SELECT 1 AS value', {format: 'sql', submissionRef});
+        const identity = namedValuesReplay ? {requestId: caseName} : {submissionRef};
+        const submit = (sql = 'SELECT 1 AS value') => client.startSource(sql, {format: 'sql', ...identity});
         if (crash) {
-          await writeFile(custody, JSON.stringify(submissionRef), {flag: 'wx', mode: 0o600});
+          if (submissionRef !== undefined) {
+            await writeFile(custody, JSON.stringify(submissionRef), {flag: 'wx', mode: 0o600});
+          }
           restore = observeCommittedUnstartedRun(directory, false, () => {
             const journal = readTwoSourceJournal(directory);
             assert.equal(journal.length, 1);
@@ -162,7 +167,7 @@ async function exerciseAdoptedValuesReplay() {
           await submit();
           assert.fail('expected process loss after the Values Run was accepted');
         }
-        const original: Pick<CrashReport, 'submissionRef' | 'journal'> & {pid: number} =
+        const original: {submissionRef?: SubmissionRef; journal: Journal; pid: number} =
           JSON.parse(await readFile(resolve(root, `${caseName}.crash-before.json`), 'utf8'));
         assert.notEqual(process.pid, original.pid);
         if (cold) {
@@ -171,11 +176,22 @@ async function exerciseAdoptedValuesReplay() {
           assert.notEqual(process.pid, recovered.pid);
         }
         assert.deepEqual(submissionRef, original.submissionRef);
-        const lookup = await client.lookupSubmission(submissionRef);
-        assert.equal(lookup.kind, 'ready');
-        assert.equal(lookup.admission.ref.runDefinitionCid, original.journal[0].run_definition_cid);
-        const attached = await client.attach(lookup.admission.ref);
+        const ref = submissionRef === undefined
+          ? await client.lookupRequest(caseName).then(lookup => {
+            assert.equal(lookup.kind, 'found');
+            return lookup.ref;
+          })
+          : await client.lookupSubmission(submissionRef).then(lookup => {
+            assert.equal(lookup.kind, 'ready');
+            return lookup.admission.ref;
+          });
+        assert.equal(ref.runDefinitionCid, original.journal[0].run_definition_cid);
+        const attached = await client.attach(ref);
         assert.equal((await attached.status()).status, cold ? 'succeeded' : 'preparing');
+        if (namedValuesReplay && !cold) {
+          await assert.rejects(submit('SELECT 2 AS value'), {code: 'RequestConflict'});
+          assert.deepEqual(readTwoSourceJournal(directory), original.journal);
+        }
         assert.equal(starts, 0);
         const resumed = await submit();
         assert.deepEqual(resumed.ref, attached.ref);
@@ -186,6 +202,7 @@ async function exerciseAdoptedValuesReplay() {
         const journal = readTwoSourceJournal(directory);
         assert.equal(journal.length, 1);
         assert.equal(journal[0].physical_start_reserved, 1);
+        assert.equal(journal[0].caller_request_id, original.journal[0].caller_request_id);
         noIo();
         await report({pid: process.pid, ref: attached.ref, journal, starts, provider: provider.snapshot()});
       } finally {await client.close();}
