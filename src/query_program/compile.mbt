@@ -70,6 +70,7 @@ pub(all) enum Issue {
   InvalidContext
   // A proven authored semantic violation, distinct from a lowering gap.
   InvalidQuery
+  InvalidAnalyticFrame
   // Actual resolved Carrier disagrees with the authored FROM GRAPH operand.
   GraphExpected(@origin.Origin?)
   // Row range aliases require an actual Relation, independently of FROM spelling.
@@ -1886,7 +1887,7 @@ fn validate_literal_zero_frame(
   if category(frame.start) > category(frame.end) ||
     frame.start is UnboundedFollowing ||
     frame.end is UnboundedPreceding {
-    raise Abort(InvalidQuery)
+    raise Abort(InvalidAnalyticFrame)
   }
 }
 

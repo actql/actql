@@ -281,6 +281,14 @@ test "saved submission lookup masks problems without a diagnostic report" {
       ),
       ("ClientProgramInvalidInput", "invalid_input"),
     )
+    assert_eq(
+      client_submission_problem_view(
+        client_authored_query_parameter_problem,
+        "invalid_input",
+        report_admitted~,
+      ),
+      ("ClientProgramParameterUndeclared", "invalid_input"),
+    )
   }
   assert_eq(
     client_submission_problem_view("ClientProgramNeedsInputs", "requirements"),

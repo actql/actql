@@ -212,6 +212,7 @@ pub fn client_submission_problem_evidence(
   match code {
     "ClientProgramInvalidInput"
     | "ClientAuthoredQueryInputInvalid"
+    | "ClientAuthoredQueryParameterUndeclared"
     | "ClientProgramParameterUndeclared"
     | "ClientProgramTimestampPatternInvalid"
     | "ClientProgramAggregateOrderRequired"
@@ -229,9 +230,12 @@ pub fn client_submission_problem_evidence(
 pub let client_authored_field_presence_problem : String = "ClientAuthoredFieldPresenceRequired"
 
 ///|
-/// A grammar failure or an undeclared authored Parameter is independent of the
-/// installed Source environment. Keep its public category on cold lookup.
+/// Authored query syntax and frame shape are independent of installed Sources.
 pub let client_authored_query_input_problem : String = "ClientAuthoredQueryInputInvalid"
+
+///|
+/// Report an undeclared authored Parameter without disclosing its name.
+pub let client_authored_query_parameter_problem : String = "ClientAuthoredQueryParameterUndeclared"
 
 ///|
 pub fn client_submission_problem_view(
@@ -240,9 +244,17 @@ pub fn client_submission_problem_view(
   report_admitted~ : Bool = false,
 ) -> (String, String) {
   if code == client_authored_field_presence_problem ||
-    code == client_authored_query_input_problem {
+    code == client_authored_query_input_problem ||
+    code == client_authored_query_parameter_problem {
     if classification == "invalid_input" {
-      ("ClientProgramInvalidInput", classification)
+      (
+        if code == client_authored_query_parameter_problem {
+          "ClientProgramParameterUndeclared"
+        } else {
+          "ClientProgramInvalidInput"
+        },
+        classification,
+      )
     } else {
       ("ClientProgramRejected", "operation_failed")
     }

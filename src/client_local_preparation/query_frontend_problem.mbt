@@ -50,6 +50,7 @@ fn query_frontend_issue_kind(issue : @frontend.Issue) -> String {
         // These typed facts come from the existing lowerer. The public
         // submission projection must still establish audience disclosure.
         InvalidQuery
+        | InvalidAnalyticFrame
         | GraphExpected(_)
         | InferKeyLabel(
           EmptyOrAmbiguousLabel

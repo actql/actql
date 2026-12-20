@@ -233,6 +233,7 @@ pub(all) enum InputSource {
 pub(all) enum Issue {
   InvalidContext
   InvalidQuery
+  InvalidAnalyticFrame
   GraphExpected(@frontend_source_map.Origin?)
   RangeAliasRequiresRelation
   UnknownRelation
