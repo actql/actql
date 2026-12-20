@@ -2,26 +2,31 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {inspect} from 'node:util';
-import {generateKeyPairSync} from 'node:crypto';
 import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
 import {readFile, writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
-import {userInfo} from 'node:os';
 import {createServer} from 'node:https';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
-import {connectEmbeddedLocal, openInstalledRemoteHttpHost} from '../../../host-node/embedded-local.mjs';
-import {canonicalJson} from '../../../host-node/local-account-config.mjs';
 import {connect} from '../../../../packages/sdk/index.mjs';
-import {installedHubSpotFixture, expected} from './installed-hubspot.fixture.mjs';
+import {adoptHttpsSiteForTest} from '../../../../scripts/fixtures/native-https-site-adoption.mjs';
+import {ledgerUsageSnapshot, ledgerUsageSnapshotHasPendingResources} from '../../../host-common/ledger-usage.mjs';
+import {observeInstalledRowRunLedgers} from '../../../host-node/fixtures/installed-row-run-ledger-observer.fixture.mjs';
 import type {AddressInfo} from 'node:net';
+
+type LedgerUsage = ReturnType<typeof ledgerUsageSnapshot>;
+let observeRunLedger: ((ledger: unknown, read: () => LedgerUsage) => void) | undefined;
+test.after(observeInstalledRowRunLedgers((ledger, read) => observeRunLedger?.(ledger, read)));
+const {installedHubSpotFixture, expected} = await import('./installed-hubspot.fixture.mjs');
+const {connect: connectLocal} = await import('@actql/node');
+const {openInstalledRemoteHttpHost} = await import('@actql/local-node/http-host');
 
 type Client = Awaited<ReturnType<typeof connect>>;
 type Host = Awaited<ReturnType<typeof openInstalledRemoteHttpHost>>;
+type Entrance = 'Local' | 'HTTPS';
 type Report = Readonly<{report?: Readonly<{verdict: string; runnable: unknown}>}>;
 type CleanupHandle = Readonly<{status(): Readonly<{pending: boolean}>; retry(): Promise<unknown>}>;
 type InitializationFailure = Error & Readonly<{code?: string; cause?: InitializationFailure; cleanupHandle?: CleanupHandle}>;
-type ResourceUsage = Readonly<Record<string, string>>;
 type Observation = [name: string, detail: unknown];
 
 const executeFile = promisify(execFile);
@@ -32,7 +37,7 @@ const columns = [
   {name: 'tags', contract: {type: 'array', nullable: true, items: {type: 'string', nullable: false}}},
 ];
 
-async function fixture(t: Parameters<typeof installedHubSpotFixture>[0], entrance: string) {
+async function fixture(t: Parameters<typeof installedHubSpotFixture>[0], entrance: Entrance) {
   const f = await installedHubSpotFixture(t);
   // Alias publication uses the admitted original declaration's evidence, never
   // reconstructed contract identities or an example provider row.
@@ -41,22 +46,25 @@ async function fixture(t: Parameters<typeof installedHubSpotFixture>[0], entranc
   const view = environment.schema_snapshots.find((value: {source_ref: string}) =>
     value.source_ref === declared.sourceReadAccesses[0].sourceRef);
   await declared.close();
-  await writeFile(f.path, JSON.stringify({...f.profile, queryAliases: [{
+  const profile = {...f.profile, queryAliases: [{
     name: 'hubspot.companies', sourceRef: view.source_ref,
     sourceViewContractCid: view.source_view_contract_cid,
-    schemaContractCid: view.carrier_schema_contract_cid}]}));
-  const keys = generateKeyPairSync('ed25519'), observations: Observation[] = [], principal = userInfo().username;
-  const authorization = {accountConfiguration: canonicalJson({
-    version: 'actql-execution-account-config/0.1', account_id: 'hubspot-public-test',
-    entries: [{entry_id: 'run-read-write', outcome: 'allow', exclusions: [],
-      principal: {all: true}, connection: {all: true}, resource: {all: true},
-      operation: {any_of: ['read', 'write']}}]}),
-  hostKey: {keyId: 'host', privateKey: keys.privateKey.export({type: 'pkcs8', format: 'pem'})},
-  reviewers: [{keyId: 'reviewer', reviewerId: 'reviewer', principalId: principal,
-    publicKey: keys.publicKey.export({type: 'spki', format: 'pem'})}],
-  observe(name: string, detail: unknown) { observations.push([name, detail]); }};
-  const installation = {directory: join(f.root, 'public-host'), sourceProfilePath: f.path,
-    resolveSourceSecret: f.options.credential.resolveSecret, authorization, retainedRelationOutput: true};
+    schemaContractCid: view.carrier_schema_contract_cid}]};
+  await writeFile(f.path, JSON.stringify(profile));
+  const selected = await f.load();
+  const adoptedEnvironment = selected.environmentWire;
+  await selected.close();
+  const directory = join(f.root, 'public-host');
+  const realization = 'row-source-acquired';
+  const account = await adoptHttpsSiteForTest({directory, profile, site: f.site,
+    environment: adoptedEnvironment, realization, sourceConnection: 'hubspot:hubspot',
+    resources: ['account', 'companies', 'properties'], results: ['records']});
+  const observations: Observation[] = [];
+  const observe = (name: string, detail: unknown) => {observations.push([name, detail]);};
+  const ledgers = new Map<unknown, () => LedgerUsage>();
+  observeRunLedger = (ledger, read) => {ledgers.set(ledger, read);};
+  t.after(() => {observeRunLedger = undefined;});
+  const resolveSourceSecret = f.options.credential.resolveSecret;
   let client: Client, host: Host | undefined, server: ReturnType<typeof createServer> | undefined, priorCa: string[] | undefined;
   t.after(async () => {
     await client?.close();
@@ -68,12 +76,15 @@ async function fixture(t: Parameters<typeof installedHubSpotFixture>[0], entranc
   });
   try {
     if (entrance === 'Local') {
-      client = await connectEmbeddedLocal({mode: 'local', owner: 'local', durability: 'durable', installation});
+      client = await connectLocal({mode: 'local', owner: 'local', durability: 'durable',
+        installation: {directory, resolveSourceSecret, authorization: {observe}}});
     } else {
       const [key, cert] = await Promise.all(['server.key', 'server.crt'].map(name => readFile(join(f.root, name))));
       priorCa = getCACertificates('default'); setDefaultCACertificates([...priorCa, cert.toString('utf8')]);
-      host = await openInstalledRemoteHttpHost({...installation,
-        authenticate: header => header === 'Bearer hubspot-public-test' ? principal : undefined});
+      host = await openInstalledRemoteHttpHost({directory, resolveSourceSecret,
+        authenticate: header => header === 'Bearer hubspot-public-test' ? 'operator' : undefined,
+        authorization: {principal: 'operator', connection: 'cli', realization,
+          currentAccount: principal => principal === 'operator' ? account : undefined, observe}});
       server = createServer({key, cert}, host.handler);
       await new Promise<void>((resolve, reject) => {server!.once('error', reject); server!.listen(0, '127.0.0.1', resolve);});
       client = await connect({mode: 'remote', endpoint: `https://127.0.0.1:${(server.address() as AddressInfo).port}/`,
@@ -98,10 +109,10 @@ async function fixture(t: Parameters<typeof installedHubSpotFixture>[0], entranc
     }
     await host?.close();
   };
-  return {...f, client, observations, installation, closeHost};
+  return {...f, client, observations, directory, ledgers, closeHost};
 }
 
-for (const entrance of ['Local', 'HTTPS']) test(
+for (const entrance of ['Local', 'HTTPS'] as const) test(
   `public ${entrance} HubSpot preserves full values through Named Result and original Run lookup`, async t => {
     const f = await fixture(t, entrance);
     const report = await f.client.check(source, {kind: 'text', scope: 'bound_input', format: 'sql'}) as Report;
@@ -128,19 +139,17 @@ for (const entrance of ['Local', 'HTTPS']) test(
       '/crm/v3/objects/companies', '/crm/v3/properties/companies']);
     assert.equal(f.state.resolutions, 4, 'result and original Run lookup cannot replay provider acquisition');
     await f.client.close();
-    const cleanup = f.observations.filter(([name]) => name === 'dispatch_cleanup_completed');
-    assert.equal(cleanup.length, 1);
-    const usage = (cleanup[0][1] as Readonly<{resourceUsage: ResourceUsage}>).resourceUsage;
-    assert.equal(usage.holdings, '0', 'dispatch cleanup returns all live holdings');
-    for (const field of ['reservedAttempts', 'liveReservations', 'liveDelegations',
-      'heldBytes', 'reservedTransferBytes', 'reservedRetentionBytes', 'reservedExecutionBytes',
-      'uncertainTransferBytes']) assert.equal(usage[field], '0', field);
-    assert(BigInt(usage.peakRetentionBytes) > 0n, 'the original dispatch held input or output bytes');
-    assert(BigInt(usage.transferredBytes) > 0n, 'returning holdings preserves consumed transfer');
+    assert.equal(f.ledgers.size, 1, 'the Source uses the original Run Ledger');
+    const [readUsage] = f.ledgers.values();
+    assert.ok(readUsage);
+    const usage = readUsage();
+    assert.equal(ledgerUsageSnapshotHasPendingResources(usage), false, inspect(usage));
+    assert(usage.peakRetentionBytes > 0n, 'the original dispatch held input or output bytes');
+    assert(usage.transferredBytes > 0n, 'returning holdings preserves consumed transfer');
     if (entrance === 'Local') {
       await f.closeHost();
       const restartPath = join(f.root, 'original-host-restart.json');
-      await writeFile(restartPath, JSON.stringify({installation: f.installation,
+      await writeFile(restartPath, JSON.stringify({directory: f.directory,
         ref: execution.ref}), {flag: 'wx', mode: 0o600});
       const launched = executeFile(process.execPath,
         ['adapters/connectors/hubspot/test/hubspot-client-restart.fixture.mjs', restartPath],
@@ -165,12 +174,13 @@ for (const entrance of ['Local', 'HTTPS']) test(
         columns, rows: [expected]});
       assert.equal(f.state.requests.length, 4, 'a fresh process restores the original capture without Provider replay');
     }
-    t.diagnostic(JSON.stringify({entrance, providerRequests: f.state.requests.length,
+    t.diagnostic(inspect({entrance, providerRequests: f.state.requests.length,
       sameRunLookup: true, repeatedRead: true, usage}));
   });
 
-test('public Local HubSpot uses the declared object request on both pages', async t => {
-  const f = await fixture(t, 'Local');
+for (const entrance of ['Local', 'HTTPS'] as const) test(
+  `public ${entrance} HubSpot uses the declared object request on both pages`, async t => {
+  const f = await fixture(t, entrance);
   const original = f.state.onRequest!;
   const cursor = 'opaque /+é';
   const secondId = '9007199254740994';
