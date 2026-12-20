@@ -73,6 +73,14 @@ type NodeSealStoredOutput = (@installed_host.NativePlacedFileOutputDelivery) -> 
 ]
 
 ///|
+extern "js" fn NodePlacedFileSiteTransport::prepare_release(
+  self : Self,
+  request : @remote.DispatchRequest,
+  receive : @installed_host.NativePlacedFileReceive,
+  confirmed : (@installed_host.NativePlacedFileObservation) -> Bool,
+) -> () -> @js_async.Promise[Bool] = "(port, request, receive, confirmed) => port.prepareRelease(request, receive, confirmed)"
+
+///|
 extern "js" fn NodePlacedFileSiteTransport::borrow_store_output(
   self : Self,
   absent : NodeSealStoredOutput?,
@@ -145,6 +153,10 @@ fn NodePlacedFileSitePortsInput::original(
             _ => return None
           }
         reply.borrow(None, observation => Some(observation))
+      },
+      prepare_release: (request, receive, confirmed) => {
+        let release = transport.prepare_release(request, receive, confirmed)
+        async fn() noraise { release().wait() catch { _ => false } }
       },
       seal_stored_output: transport.borrow_store_output(None, seal => Some(seal)),
       plan_output: async fn(poll) noraise {

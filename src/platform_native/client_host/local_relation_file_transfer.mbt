@@ -1003,6 +1003,11 @@ pub(all) struct NativePlacedFilePhysical {
     NativePlacedFileReceive,
     NativePlacedFileConsumerCurrent,
   ) -> NativePlacedFileObservation? noraise
+  prepare_release : (
+    @remote_site.DispatchRequest,
+    NativePlacedFileReceive,
+    (NativePlacedFileObservation) -> Bool,
+  ) -> async () -> Bool noraise
   seal_stored_output : ((NativePlacedFileOutputDelivery) -> Result[
     Unit,
     NativeLocalFileTransferIssue,
@@ -1428,6 +1433,7 @@ fn NativeClientRelationFileWork::placed_compute_task(
     started: false,
   }
   let input_returned = Ref(true)
+  let remote_output_released = Ref(false)
   let source_site = producer_dispatch.destination
   let authority : @host.ClientRetainedTransferAuthority = {
     site_current: (key, generation, revision) => {
@@ -2051,6 +2057,52 @@ fn NativeClientRelationFileWork::placed_compute_task(
         Err(issue) => return Err(refuse(issue))
       }
       decoded_output.val = Some(decoded)
+      // The copied output is now in the original Store. Retain the same
+      // Release until the authenticated Site observation is committed by
+      // this Work, including when the caller or the first wait is lost.
+      let receive_release : NativePlacedFileReceive = (
+        peer,
+        generation,
+        response,
+      ) => {
+        guard peer == destination.site_key &&
+          generation == destination.site_generation &&
+          @remote_site.remote_dispatch_response_kind(response)
+          is @remote_site.StatusReply else {
+          return Err(RetainedInput(@host.AuthorizationUnavailable))
+        }
+        self.access.base.operation.record_file_site_observation(
+          publisher, start, coordinator, request, response,
+        )
+      }
+      let release = (physical.prepare_release)(request, receive_release, observed => {
+        guard @remote_site.coordinator_can_retire_release_delivery(
+          observed.record,
+        ) else {
+          return false
+        }
+        // While the transport lets the response handler yield, another
+        // observation can replace this record with loss or quarantine.
+        self.access.base.operation.with_original_file_delivery_read(() => {
+          publisher.read_original_placed_dispatch(start, request, read => {
+            @journal.read_current_coordinator_dispatch_in_original_read(
+              read, coordinator, request,
+            ).map(@remote_site.coordinator_can_retire_release_delivery)
+          })
+        })
+        is Ok(true)
+      })
+      if !file.retain_placed_transfer_cleanup(async fn() noraise {
+          remote_output_released.val = release()
+          remote_output_released.val
+        }) ||
+        !file.finish_placed_transfer_cleanup() {
+        return Err(refuse(DispatchUnconfirmed))
+      }
+      match self.require_current(observe_fresh_run=true) {
+        Ok(_) => ()
+        Err(issue) => return Err(refuse(FileWork(issue)))
+      }
       output
       .complete_stored_output(
         request,
@@ -2073,7 +2125,9 @@ fn NativeClientRelationFileWork::placed_compute_task(
         )
       })
       if !input_returned.val ||
-        !transfer.close(() => (physical.synchronous.stopped)(request)) {
+        !transfer.close(() => {
+          remote_output_released.val || (physical.synchronous.stopped)(request)
+        }) {
         return false
       }
       if output_writer.val is None &&

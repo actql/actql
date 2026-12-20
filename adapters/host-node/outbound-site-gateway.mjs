@@ -295,6 +295,16 @@ export function bindPlacedFileGatewayDelivery(gateway, borrowCurrent) {
       const reply = await gateway.query({dispatch, signal, ...observations(receive, current)});
       return reply.originalObservation;
     },
+    prepareRelease(dispatch, receive, confirmed) {
+      const receiveOriginalObservation = ({binding, response}) => {
+        const original = placedFileReply(receive(binding.siteKey, binding.siteGeneration, response));
+        return {canRetireReleaseDelivery: () => confirmed(original)};
+      };
+      return async signal => {
+        await gateway.release({dispatch, signal, receiveOriginalObservation});
+        return true;
+      };
+    },
   });
 }
 

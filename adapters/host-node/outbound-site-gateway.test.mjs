@@ -1353,7 +1353,6 @@ for (const receiver of ['durable', 'work', 'transport']) {
     const siteMaterial = {ca: material.ca, cert: material.siteCertificate,
       key: material.siteKey};
     const coordinator = residentCoordinator(coordinatorCore, join(root, 'coordinator'), 'coordinator-a');
-    const receiveOriginalObservation = value => coordinator.observe(value);
     const gateway = await startHttpsOutboundSiteGateway({
       key: material.serverKey, cert: material.serverCertificate, ca: material.ca,
       siteAuthorities: new Map([[material.siteFingerprint,
@@ -1375,8 +1374,28 @@ for (const receiver of ['durable', 'work', 'transport']) {
     const record = siteStore.accept(control.prepareAdmission(
       control.createJournal(site), request), request, control);
     let completed = false;
-    const released = gateway.release({dispatch: request,
-      ...(receiver === 'work' ? {receiveOriginalObservation} : {})}).then(value => {
+    let workMayConfirm = false;
+    const original = () => coordinator.dispatch(control.identity(request)).record;
+    const releaseWork = receiver === 'work' ? bindPlacedFileGatewayDelivery(gateway,
+      () => assert.fail('Release does not prepare an input Transfer')).prepareRelease(
+      request,
+      (siteKey, siteGeneration, response) => {
+        const body = control.statusJson(record, undefined, undefined, undefined);
+        assert.deepEqual(control.responseProjection(response),
+          control.responseProjection(control.admitResponseJson(body, request, true)));
+        return {$tag: 1, _0: coordinator.observe({body, binding: {siteKey, siteGeneration}})};
+      },
+      observed => observed.canRetireReleaseDelivery() &&
+        workMayConfirm && coordinatorCore.canRetireReleaseDelivery(original()),
+    ) : undefined;
+    if (releaseWork !== undefined) {
+      const abort = new AbortController();
+      const firstWait = releaseWork(abort.signal);
+      abort.abort();
+      await assert.rejects(firstWait, {name: 'AbortError'});
+      assert.equal(gateway.pending(), 1);
+    }
+    const released = (releaseWork?.() ?? gateway.release({dispatch: request})).then(value => {
       completed = true; return value;
     }).catch(error => error);
     const path = '/v1/sites/site-a/generations/1/outbound';
@@ -1391,8 +1410,17 @@ for (const receiver of ['durable', 'work', 'transport']) {
     assert.equal(completed, false);
     siteStore.advance(control.prepareReleased(record), record, control);
     assert.equal((await postStatus()).status, 200);
-    assert.deepEqual((await released).state, [0, 0, 2, 0, 0],
-      'Release observes its own cleanup plane without inventing terminal execution');
+    if (releaseWork !== undefined) {
+      assert.equal(coordinatorCore.canRetireReleaseDelivery(original()), true);
+      assert.equal(coordinatorCore.canRetireCancellationDelivery(original()), false);
+      assert.equal(completed, false, 'the Work must confirm its own committed state');
+      workMayConfirm = true;
+      assert.equal((await postStatus()).status, 200);
+      assert.equal(await released, true);
+    } else {
+      assert.deepEqual((await released).state, [0, 0, 2, 0, 0],
+        'Release observes its own cleanup plane without inventing terminal execution');
+    }
     assert.equal(gateway.pending(), 0);
     passed = true;
   });
