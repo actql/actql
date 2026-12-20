@@ -197,8 +197,10 @@ test "Native first Run Write honors the original Request cancellation after reop
     reference, "cancelled-run",
   )
   let namespace_id = @publication.run_definition_namespace(definition).unwrap()
+  let base = standalone_journal_access(database)
   let operations = {
-    ..standalone_journal_access(database),
+    ..base,
+    reads: { ..base.reads, before_submitted_decode: Some(_ => Ok(())), },
     construction: OriginalConstruction((_, _, _) => Ok(())),
   }
   for attempt in ["original-submit", "replayed-submit"] {
@@ -223,22 +225,22 @@ test "Native first Run Write honors the original Request cancellation after reop
     ).unwrap(),
     Some("original-submit"),
   )
-  let target = @host.read_client_request_cancellation_target(
-    namespace_id,
-    scope,
-    reference.request_id,
-    read,
-    _ => Ok(()),
-    _ => true,
-    candidate => @host.client_submission_reference_record_wire(candidate) ==
-      reference.wire,
-    () => true,
-  ).unwrap().unwrap()
-  let receipt = @host.inspect_client_request_cancellation_target(
-    target, read, () => true,
-  ).unwrap().unwrap()
-  apply_client_journal_mutation(database, receipt, operations).unwrap()
-  |> ignore
+  let publisher_calls = Ref(0)
+  let cancel = () => {
+    journal.record_original_request_cancellation(
+      authority, namespace_id, scope, "operator", reference.request_id, () => true,
+      _ => {
+        publisher_calls.val += 1
+        Err(CustodyLost)
+      },
+      operations,
+    )
+  }
+  assert_true(cancel() is Ok(Some((AcceptCancellation, None))))
+  assert_true(cancel() is Ok(Some((AlreadyRequested, None))))
+  assert_eq(publisher_calls.val, 0)
+  let receipt_key = @host.client_request_scope_cid(request)
+  let receipt = database.read(@host.CLIENT_REQUEST_CANCELLATION_NAMESPACE, receipt_key).unwrap()
   database.close_checked().unwrap()
 
   let database = epoch_test_database(name)
@@ -259,8 +261,8 @@ test "Native first Run Write honors the original Request cancellation after reop
   assert_true(journal.lookup(request, true) is Ok(UnresolvedHistory))
   let operations = standalone_journal_access(database)
   (operations.compare_exchange)(
-    receipt.target.namespace_name,
-    receipt.target.key,
+    @host.CLIENT_REQUEST_CANCELLATION_NAMESPACE,
+    receipt_key,
     0L,
     receipt.body,
   ).unwrap()
@@ -270,6 +272,63 @@ test "Native first Run Write honors the original Request cancellation after reop
     database.read("client_runs", @host.client_request_scope_cid(request))
     is Err(@sqlite.NotFound),
   )
+  database.close_checked().unwrap()
+}
+
+///|
+test "Native Request cancellation records one cancellation head for the admitted Run" {
+  let name = "client-admitted-request-cancellation"
+  let (database, journal, authority, reference) = named_test_setup(name)
+  let scope = "sha256:" + "a".repeat(64)
+  let (intent, preparation, request, compiled, definition) = submitted_run_test_input(
+    reference, "admitted-cancelled-run",
+  )
+  let namespace_id = @publication.run_definition_namespace(definition).unwrap()
+  let cid = @publication.publication_contract_identity(definition)
+  let base = standalone_journal_access(database)
+  let operations = {
+    ..base,
+    reads: { ..base.reads, before_submitted_decode: Some(_ => Ok(())), },
+    construction: OriginalConstruction((_, _, _) => Ok(())),
+  }
+  let actor = "operator"
+  let request_name = "named-cancelled-request"
+  let (name_key, index) = native_client_submitted_name_index(
+    namespace_id, actor, request_name, scope,
+  ).unwrap()
+  journal
+  .resolve_submitted_name(
+    authority, name_key, index, intent, Some(reference), scope, 1001.0,
+    () => true, operations,
+    preparing_attempt=Some((namespace_id, "original-submit")),
+  )
+  .unwrap()
+  |> ignore
+  journal
+  .accept_submitted_run(
+    authority, reference, preparation, request, compiled, definition, scope,
+    true, 1002.0,
+  )
+  .unwrap()
+  |> ignore
+  let cancel = (request_id, current) => {
+    journal.record_original_request_cancellation(
+      authority, namespace_id, scope, actor, request_id, current,
+      _ => Err(CustodyLost), operations,
+    )
+  }
+  assert_true(cancel(request_name, () => false) is Err(AuthorizationDenied))
+  assert_eq(cancellation_custody(database, 8).unwrap().0, 0)
+  assert_true(cancel(request_name, () => true) is Ok(Some((AcceptCancellation, Some((original, 1L))))) &&
+    original == cid)
+  assert_true(cancel(reference.request_id, () => true) is Ok(Some((AlreadyRequested, Some((original, 1L))))) &&
+    original == cid)
+  assert_eq(cancellation_custody(database, 8).unwrap().0, 1)
+  guard journal.lookup(request, true) is Ok(Retained(run)) else {
+    fail("the cancellation lost the original Run")
+  }
+  assert_true(run.cancellation_requested())
+  assert_false(run.physical_start_claimed)
   database.close_checked().unwrap()
 }
 

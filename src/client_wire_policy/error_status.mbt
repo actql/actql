@@ -41,6 +41,7 @@ pub fn client_error_http_status(code : String) -> Int32 {
     | "ResourceConnectionNotFound"
     | "UnknownClientOperation" => 404
     "ResourceCatalogUnavailable"
+    | "ClientRequestCancellationUnavailable"
     | "RunFailureRecordingUnavailable"
     | "HeldRequestEvidenceUnavailable"
     | "RunExplanationReadCapacity"

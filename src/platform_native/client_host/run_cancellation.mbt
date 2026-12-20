@@ -468,88 +468,107 @@ fn NativeClientRunJournal::cancel_operation_with_operations(
   }
   self.transaction_with_reads(
     () => {
-      let selected = match
-        @host.prepare_client_cancellation_journal_append(
-          request,
-          namespace_id,
-          cancel_id,
-          expected_revision,
-          self.max_records,
-          publication.binding,
-          () => cancellation_custody(self.database, self.max_records, reads~),
-          () => self.retained(request, reads~),
-          cancellation_run_operation_facts,
-          key => self.cancellation_original(key, reads),
-          run => (publication.observe)(run, operations),
-          current,
-        ) {
-        Ok(value) => value
-        Err(issue) => return Err(cancellation_operation_issue(issue))
-      }
-      match selected {
-        @host.RetainedCancellation(original) => Ok(original)
-        @host.AppendCancellation(plan) => {
-          let run = @host.client_cancellation_append_original(plan)
-          let record = @host.client_cancellation_append_record(plan)
-          if record.action == @host.AcceptCancellation {
-            let saved = match
-              self.save_with_operations(
-                run,
-                operations~,
-                accepted_cancellation=Some(plan),
-              ) {
-              Ok(value) => value
-              Err(issue) => return Err(issue)
-            }
-            // The candidate predicts no physical ACK. Check the revision
-            // returned by the original actual CAS before storing its outcome.
-            if saved.revision != record.observed_revision {
-              return Err(CustodyLost)
-            }
-          }
-          guard @host.client_cancellation_append_rows(plan)
-            is Some((key, body, original_body, witness_revision, issued_body)) else {
-            return Err(Encoding)
-          }
-          match
-            insert_client_journal_value(
-              self.database,
-              "client_cancellations",
-              key,
-              body,
-              operations,
-            ) {
-            Ok(_) => ()
-            Err(issue) => return Err(Physical(issue))
-          }
-          match
-            insert_client_journal_value(
-              self.database,
-              "client_cancel_originals",
-              key,
-              original_body,
-              operations,
-            ) {
-            Ok(_) => ()
-            Err(issue) => return Err(Physical(issue))
-          }
-          match
-            compare_exchange_client_journal_value(
-              self.database,
-              "client_cancel_custody",
-              "issued",
-              witness_revision,
-              issued_body,
-              operations,
-            ) {
-            Ok(_) => Ok(record)
-            Err(issue) => Err(Physical(issue))
-          }
-        }
-      }
+      self.record_run_cancellation_locked(
+        request, namespace_id, cancel_id, expected_revision, current,
+        publication, operations, () => self.retained(request, reads~),
+      )
     },
     reads~,
   )
+}
+
+///|
+fn NativeClientRunJournal::record_run_cancellation_locked(
+  self : Self,
+  request : @host.ClientRequestIdentity,
+  namespace_id : String,
+  cancel_id : String,
+  expected_revision : Int32,
+  current : () -> Bool,
+  publication : NativeClientCancellationPublication,
+  operations : NativeClientJournalOperationAccess,
+  retained : () -> Result[NativeClientRunRecord?, NativeClientRunJournalIssue],
+) -> Result[NativeClientCancellationRecord, NativeClientRunJournalIssue] {
+  let reads = Some(operations.reads)
+  let selected = match
+    @host.prepare_client_cancellation_journal_append(
+      request,
+      namespace_id,
+      cancel_id,
+      expected_revision,
+      self.max_records,
+      publication.binding,
+      () => cancellation_custody(self.database, self.max_records, reads~),
+      retained,
+      cancellation_run_operation_facts,
+      key => self.cancellation_original(key, reads),
+      run => (publication.observe)(run, operations),
+      current,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(cancellation_operation_issue(issue))
+  }
+  match selected {
+    @host.RetainedCancellation(original) => Ok(original)
+    @host.AppendCancellation(plan) => {
+      let run = @host.client_cancellation_append_original(plan)
+      let record = @host.client_cancellation_append_record(plan)
+      if record.action == @host.AcceptCancellation {
+        let saved = match
+          self.save_with_operations(
+            run,
+            operations~,
+            accepted_cancellation=Some(plan),
+          ) {
+          Ok(value) => value
+          Err(issue) => return Err(issue)
+        }
+        // The candidate predicts no physical ACK. Check the revision
+        // returned by the original actual CAS before storing its outcome.
+        if saved.revision != record.observed_revision {
+          return Err(CustodyLost)
+        }
+      }
+      guard @host.client_cancellation_append_rows(plan)
+        is Some((key, body, original_body, witness_revision, issued_body)) else {
+        return Err(Encoding)
+      }
+      match
+        insert_client_journal_value(
+          self.database,
+          "client_cancellations",
+          key,
+          body,
+          operations,
+        ) {
+        Ok(_) => ()
+        Err(issue) => return Err(Physical(issue))
+      }
+      match
+        insert_client_journal_value(
+          self.database,
+          "client_cancel_originals",
+          key,
+          original_body,
+          operations,
+        ) {
+        Ok(_) => ()
+        Err(issue) => return Err(Physical(issue))
+      }
+      match
+        compare_exchange_client_journal_value(
+          self.database,
+          "client_cancel_custody",
+          "issued",
+          witness_revision,
+          issued_body,
+          operations,
+        ) {
+        Ok(_) => Ok(record)
+        Err(issue) => Err(Physical(issue))
+      }
+    }
+  }
 }
 
 ///|

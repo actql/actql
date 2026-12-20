@@ -8,7 +8,7 @@ import {ClientError} from '@actql/sdk';
 import {connectInProcess} from '@actql/sdk/host-port';
 import {retainInstalledHostInitializationFailure, retainInstalledRuntimeOpening} from
   './adapters/host-node/installed-host-cleanup.mjs';
-import type {WireResolveItem} from '@actql/client-wire';
+import {clientErrorHttpStatus, type WireResolveItem} from '@actql/client-wire';
 import type {InstalledRuntimeOpening} from '../../adapters/host-node/installed-host-cleanup.mjs';
 
 type RegisteredSdk = typeof import('../../adapters/host-node/verified-model-sdk.mjs');
@@ -50,6 +50,7 @@ type HostPort = import('../../adapters/host-node/installed-site-initialization.m
     compute: (limits: string) => ReturnType<DuckDBHost['bindCooperativeDuckDBCompute']>,
     yieldTurn: () => Promise<boolean>, site: SiteRequest | undefined): Promise<MoonResult<string>>;
   clientInstalledLocalLookupRequest(lease: unknown, requestId: string): MoonResult<string, string>;
+  clientInstalledLocalCancelRequest(lease: unknown, requestId: string): MoonResult<string, string>;
   clientInstalledLocalLookupSubmission(lease: unknown, request: string, now: number): MoonResult<string, string>;
   clientInstalledLocalAttach(lease: unknown, request: string): MoonResult<string>;
   clientInstalledLocalStatus(lease: unknown, request: string, now: () => number): Promise<MoonResult<string>>;
@@ -226,10 +227,16 @@ async function openInstalledLocalHost(options: Options, ownedByClient: boolean) 
           signal?.throwIfAborted();
           return JSON.parse(requireHostReply(reply, 'ClientHostFailure'));
         }
-        if (operation === 'lookup-request' && 'requestId' in request) {
+        if ((operation === 'lookup-request' || operation === 'cancel-request') && 'requestId' in request) {
           signal?.throwIfAborted();
-          const reply = host.clientInstalledLocalLookupRequest(lease, request.requestId);
-          if (reply.$tag === 0) throw new ClientError(reply._0);
+          const reply = operation === 'cancel-request'
+            ? host.clientInstalledLocalCancelRequest(lease, request.requestId)
+            : host.clientInstalledLocalLookupRequest(lease, request.requestId);
+          if (reply.$tag === 0) {
+            const code = reply._0;
+            throw new ClientError(code, operation === 'cancel-request'
+              ? {status: clientErrorHttpStatus(code)} : undefined);
+          }
           return JSON.parse(reply._0);
         }
         if (operation === 'lookup-submission') {

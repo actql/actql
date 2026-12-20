@@ -235,3 +235,11 @@ pub fn client_request_cancellation_target_submission(
 ) -> ClientJournalPhysicalRow {
   target.submission
 }
+
+///|
+/// The authenticated Submission selected in the same Journal transaction.
+pub fn client_request_cancellation_target_record(
+  target : ClientRequestCancellationTarget,
+) -> ClientSubmittedJournalEncoding {
+  target.record
+}

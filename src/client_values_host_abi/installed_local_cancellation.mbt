@@ -83,3 +83,51 @@ fn parse_installed_local_cancellation(
     attempt_id: attempt,
   })
 }
+
+///|
+#export_name("clientInstalledLocalCancelRequest")
+pub fn client_installed_local_cancel_request(
+  lease : InstalledLocalSdkLease,
+  request_id : String,
+) -> Result[String, String] {
+  guard lease.connection.is_open() else { return Err("ClientConnectionDenied") }
+  installed_cancel_request(lease.original, request_id, None)
+}
+
+///|
+#export_name("clientInstalledConfiguredHttpsCancelRequest")
+pub fn client_installed_configured_https_cancel_request(
+  original : InstalledLocalRuntime,
+  principal : String,
+  current_account : () -> Bytes?,
+  request_id : String,
+) -> Result[String, String] {
+  guard original.configured_https_scope is Some(_) else {
+    return Err("ClientConnectionDenied")
+  }
+  installed_cancel_request(original, request_id, Some((principal, current_account)))
+}
+
+///|
+fn installed_cancel_request(
+  original : InstalledLocalRuntime,
+  request_id : String,
+  subject : (String, () -> Bytes?)?,
+) -> Result[String, String] {
+  original
+  .with_installed_source_control_read(journal => {
+    journal.cancel_installed_request_in_original_read(request_id, subject)
+  })
+  .bind(value => value)
+  .map_err(issue => {
+    match issue {
+      @installed_host.Journal(AuthorizationDenied)
+      | ForeignAccount => "ClientRequestCancellationDenied"
+      _ => "ClientRequestCancellationUnavailable"
+    }
+  })
+  .bind(value => {
+    guard value is Some(wire) else { return Err("ClientRequestNotFound") }
+    Ok(wire)
+  })
+}

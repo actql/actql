@@ -316,16 +316,18 @@ pub fn[T] NativeLocalJournalCapture::outside_original_read(
 /// this exact Run's stop port. The port cannot confirm its own physical stop.
 fn NativeLocalJournalCapture::signal_original_source_stop(
   self : Self,
-  request : NativeRetainedCancellationRequest,
+  namespace_id : String,
+  scope : String,
+  definition_cid : String,
 ) -> Unit {
   guard self.original_resources is Some(resources) &&
     resources.combined_store_operation is Some(operation) &&
     operation.receiver.source_control is Some(control) &&
     control.stop is Some(stop) &&
     !control.stop_requested &&
-    request.namespace_id == control.namespace_id &&
-    request.scope == control.scope &&
-    request.definition_cid == control.definition_cid else {
+    namespace_id == control.namespace_id &&
+    scope == control.scope &&
+    definition_cid == control.definition_cid else {
     return
   }
   control.stop_requested = true

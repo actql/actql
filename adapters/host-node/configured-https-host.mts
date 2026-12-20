@@ -60,6 +60,8 @@ export type ConfiguredHttpsAbi = InstalledSiteAbi & Readonly<{
     requestId: string): Reply<string>;
   clientInstalledConfiguredHttpsLookupSubmission(original: unknown, principal: string, realization: string,
     account: CurrentAccount, wire: string, now: number): Reply<string>;
+  clientInstalledConfiguredHttpsCancelRequest(original: unknown, principal: string, account: CurrentAccount,
+    requestId: string): Reply<string, string>;
   clientInstalledConfiguredHttpsCancellation(original: unknown, principal: string, account: CurrentAccount,
     wire: string, record: boolean): Reply<string>;
   clientInstalledConfiguredHttpsAttach(original: unknown, principal: string, account: Uint8Array,
@@ -264,6 +266,13 @@ export async function bindConfiguredHttpsHost({abi, runtime, startup, ingress, c
         return JSON.parse(result._0);
       },
       cancel: request => cancellation(request, true),
+      cancelRequest({principalId, requestId, signal}) {
+        signal?.throwIfAborted();
+        const result = abi.clientInstalledConfiguredHttpsCancelRequest(original, principalId,
+          observedAccount(principalId), requestId);
+        if (result.$tag === 0) throw failure(result._0);
+        return JSON.parse(result._0);
+      },
       lookupCancellation: request => cancellation(request, false),
       async observeRun(request) {
         const {principalId} = request;

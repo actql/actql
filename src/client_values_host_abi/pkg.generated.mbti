@@ -77,6 +77,8 @@ pub fn client_install_local_registered_sdk(InstalledLocalRuntime, (String) -> St
 
 pub fn client_installed_configured_https_attach(InstalledLocalRuntime, String, Bytes, String) -> Result[String, (String, InstalledLocalRuntimeIssue)]
 
+pub fn client_installed_configured_https_cancel_request(InstalledLocalRuntime, String, () -> Bytes?, String) -> Result[String, String]
+
 pub fn client_installed_configured_https_cancellation(InstalledLocalRuntime, String, () -> Bytes?, String, Bool) -> Result[String, String]
 
 pub fn client_installed_configured_https_check(InstalledLocalRuntime, String, () -> Bytes?, InstalledLocalCheckRequest, NodeConfiguredHttpsSite) -> Result[String, String]
@@ -120,6 +122,8 @@ pub fn client_installed_configured_https_submit(InstalledLocalRuntime, String, S
 pub fn client_installed_configured_https_wait(InstalledLocalRuntime, String, () -> Bytes?, String, () -> Double, () -> String, (Int32) -> @js_async.Promise[Bool]) -> @js_async.Promise[Result[String, String]]
 
 pub fn client_installed_local_attach(InstalledLocalSdkLease, String) -> Result[String, InstalledLocalRuntimeIssue]
+
+pub fn client_installed_local_cancel_request(InstalledLocalSdkLease, String) -> Result[String, String]
 
 pub fn client_installed_local_cancellation(InstalledLocalSdkLease, String, Bool) -> Result[String, String]
 

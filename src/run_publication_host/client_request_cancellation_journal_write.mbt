@@ -46,32 +46,7 @@ pub fn[E] prepare_client_request_cancellation_journal_write(
   match
     read("client_runs", target.key, CLIENT_RUN_JOURNAL_BODY_BYTES.to_int64()) {
     Err(issue) => Err(Observation(issue))
-    Ok(None) => {
-      if !current() {
-        return Err(Unauthorized)
-      }
-      if target.record.run_admission is Some(_) {
-        return Err(CustodyLost)
-      }
-      let action = if target.record.preparation_problem is Some(_) {
-        AlreadyTerminal
-      } else if new_receipt is Some(_) {
-        AcceptCancellation
-      } else {
-        AlreadyRequested
-      }
-      Ok({
-        target,
-        action,
-        run: None,
-        request_receipt: if action == AcceptCancellation {
-          new_receipt
-        } else {
-          None
-        },
-        transfer: None,
-      })
-    }
+    Ok(None) => prepare_client_request_cancellation_before_run(target, new_receipt, current)
     Ok(Some(before)) => {
       let definition = Ref(None)
       let (action, transfer) = match
@@ -124,6 +99,38 @@ pub fn[E] prepare_client_request_cancellation_journal_write(
       })
     }
   }
+}
+
+///|
+/// Prepare the original Request receipt when the selected Write has no Run.
+pub fn[E] prepare_client_request_cancellation_before_run(
+  target : ClientRequestCancellationTarget,
+  new_receipt : ClientJournalPhysicalMutation?,
+  current : () -> Bool,
+) -> Result[
+  ClientRequestCancellationJournalWrite,
+  ClientRequestCancellationTransferIssue[E],
+] {
+  if !current() {
+    return Err(Unauthorized)
+  }
+  if target.record.run_admission is Some(_) {
+    return Err(CustodyLost)
+  }
+  let action = if target.record.preparation_problem is Some(_) {
+    AlreadyTerminal
+  } else if new_receipt is Some(_) {
+    AcceptCancellation
+  } else {
+    AlreadyRequested
+  }
+  Ok({
+    target,
+    action,
+    run: None,
+    request_receipt: if action == AcceptCancellation { new_receipt } else { None },
+    transfer: None,
+  })
 }
 
 ///|

@@ -318,7 +318,7 @@ pub fn[T, Issue] NativeLocalJournalCapture::retained_cancellation_in_original_re
         .map(record => OriginalCancellation(record))
       if result is Ok(OriginalCancellation(record)) &&
         record.action is (AcceptCancellation | AlreadyRequested) {
-        self.signal_original_source_stop(request)
+        self.signal_original_source_stop(namespace_id, scope, definition_cid)
       }
       project(identity, result)
     })

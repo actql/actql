@@ -29,6 +29,7 @@ pub fn client_http_request_body_lane(
     | "status"
     | "wait"
     | "cancel"
+    | "cancel-request"
     | "lookup-cancellation" => SourceControl
     _ => Independent
   }

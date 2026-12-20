@@ -148,15 +148,40 @@ fn NativeClientRunJournal::lookup_original_request_deadline_locked(
       original => return original
     }
   }
-  let (key, index) = match
-    native_client_submitted_name_index(
-      namespace_id, principal, request_id, scope,
-    ) {
+  self
+  .resolve_original_request_name_locked(
+    epoch, reads, namespace_id, scope, principal, request_id,
+  )
+  .bind(name => {
+    guard name is Some((request, intent)) else { return Ok(None) }
+    inspect(request, Some(intent)).bind(value => {
+      guard value is Some(_) else { return Err(CustodyLost) }
+      Ok(value)
+    })
+  })
+}
+
+///|
+fn NativeClientRunJournal::resolve_original_request_name_locked(
+  self : Self,
+  epoch : NativeClientEpochAuthority,
+  reads : NativeClientJournalReadAccess,
+  namespace_id : String,
+  scope : String,
+  principal : String,
+  name : String,
+) -> Result[(String, String)?, NativeClientRunJournalIssue] {
+  let (key, index) = match native_client_submitted_name_index(
+    namespace_id, principal, name, scope,
+  ) {
     Ok(value) => value
     Err(NamedSubmission(InvalidName)) => return Ok(None)
     Err(issue) => return Err(issue)
   }
-  let row = match read("client_submission_names", index, 16384L) {
+  let row = match self.read_bounded_journal_point(
+    { key: { namespace_name: "client_submission_names", key: index, }, max_body_bytes: 16384L, },
+    Some(reads),
+  ) {
     Ok(Some(row)) => row
     Ok(None) => return Ok(None)
     Err(issue) => return Err(issue)
@@ -168,9 +193,6 @@ fn NativeClientRunJournal::lookup_original_request_deadline_locked(
       row.binding,
     )
     guard original == key && owner == scope else { return Err(CustodyLost) }
-    inspect(request, Some(intent)).bind(value => {
-      guard value is Some(_) else { return Err(CustodyLost) }
-      Ok(value)
-    })
+    Ok(Some((request, intent)))
   })
 }
