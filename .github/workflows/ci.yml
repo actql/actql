@@ -1046,6 +1046,14 @@ jobs:
         env:
           ACTQL_TEST_NATIVE_LOCAL_CLI: ${{ runner.temp }}/client-native-local/actql-native-client
         run: node --test --test-concurrency=1 adapters/connectors/kintone/test/kintone-public-client.integration.test.mjs
+      - name: Test adopted Snowflake Named Result and key-pair Source
+        if: ${{ !cancelled() && steps.cold-runtime-preparation.outcome == 'success' }}
+        env:
+          ACTQL_TEST_NATIVE_LOCAL_CLI: ${{ runner.temp }}/client-native-local/actql-native-client
+        run: >-
+          node --test --test-concurrency=1
+          adapters/connectors/snowflake/test/snowflake-public-client.integration.test.mjs
+          adapters/connectors/snowflake/test/installed-snowflake-key-pair.test.mjs
       - name: Test installed Model SDK image custody
         if: ${{ !cancelled() && steps.cold-runtime-preparation.outcome == 'success' }}
         env:
@@ -1180,7 +1188,6 @@ jobs:
         run: >-
           node --test
           adapters/connectors/snowflake/test/installed-snowflake-source.test.mjs
-          adapters/connectors/snowflake/test/snowflake-public-client.integration.test.mjs
           adapters/connectors/snowflake/test/snowflake-sql-read.test.mjs
           adapters/connectors/snowflake/test/snowflake-thrown-value.test.mjs
   # Compile the source-backed JS inputs while the Native producer is running.
