@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {writeFileSync} from 'node:fs';
-import {copyFile, readFile, writeFile} from 'node:fs/promises';
+import {access, copyFile, readFile, writeFile} from 'node:fs/promises';
 import {createRequire} from 'node:module';
 import {userInfo} from 'node:os';
 import {basename, resolve} from 'node:path';
@@ -34,21 +34,24 @@ type InspectAcquisition = (input: {requestId: string; principalId: string;
 type CrashReport = {submissionRef: SubmissionRef; ref: RunReference; journal: Journal};
 type ProviderFailure = Error & {code?: string};
 type SubmissionFailure = ProviderFailure & {submissionRef?: SubmissionRef; cause?: {code: string}};
-const [configurationPath, action, caseName = action] = process.argv.slice(2);
+const [configurationPath, action, caseName = action, replayLane] = process.argv.slice(2);
 const configuration: Configuration = JSON.parse(await readFile(configurationPath, 'utf8'));
 const {root, fixtureDirectory, runtime, installation, authorization: baseAuthorization} = configuration;
 for (const key of ['ACTQL_LOCAL_SOURCE_PROFILE', 'ACTQL_LOCAL_EFFECT_PROFILE', 'ACTQL_LOCAL_STATE_DIR']) {
   assert.equal(process.env[key], undefined, `${key} must not leak into acceptance`);
 }
 const beforeDispatch = caseName === 'before-dispatch' || caseName === 'local-before-dispatch';
-const reservedExact = caseName === 'exact-inventory' || caseName === 'local-exact-inventory';
+const concurrentReplay = caseName === 'concurrent-replay';
+const reservedExact = caseName === 'exact-inventory' || caseName === 'local-exact-inventory' || concurrentReplay;
 const changedSecondBinding = caseName === 'changed-second-binding' || caseName === 'local-changed-second-binding';
 const changedSecondGeneration = caseName === 'changed-second-generation' || caseName === 'local-changed-second-generation';
-const adoptedRecovery = beforeDispatch || reservedExact ? 'recover-exact'
+const adoptedRecovery = concurrentReplay ? 'recover-concurrent'
+  : beforeDispatch || reservedExact ? 'recover-exact'
   : changedSecondBinding ? 'recover-changed-binding'
   : changedSecondGeneration ? 'recover-changed-generation' : undefined;
 const afterFirstAcquisition = caseName === 'first-acquisition-crash' || caseName === 'local-first-acquisition-crash';
 const adoptedRestart = (adoptedRecovery !== undefined && (action === 'crash-before' || action === adoptedRecovery)) ||
+  (concurrentReplay && action === 'verify-concurrent') ||
   (afterFirstAcquisition && ['crash-first', 'recover-started', 'recover-started-drift'].includes(action));
 const failedRightSource = caseName === 'failure-second' || caseName === 'broad-failure-second';
 const stoppedBeforeRightSource = caseName === 'cancel-second-boundary' || caseName === 'broad-cancel-second-boundary';
@@ -74,7 +77,7 @@ const tls = {key: await readFile(resolve(root, 'remote.key')),
   cert: await readFile(resolve(root, 'remote.crt'))};
 setDefaultCACertificates([...getCACertificates('default'), tls.cert.toString('utf8')]);
 const provider = observeTwoSourceProvider(duckdb, installation.databases);
-const reportPath = resolve(root, `${caseName}.${action}.json`);
+const reportPath = resolve(root, `${caseName}.${action}${replayLane === undefined ? '' : `.${replayLane}`}.json`);
 const report = (value: unknown) => writeFile(reportPath, JSON.stringify(value, null, 2) + '\n');
 const noIo = () => {
   assert.deepEqual(provider.snapshot().sourceProviderOpens, [], 'recovery must not open either provider');
@@ -166,7 +169,7 @@ async function exerciseAdoptedFirstStart() {
           return run.ref;
         } finally {await client.close();}
       });
-      const sources = readCommittedRunSourceEvidence(control, controlRef.runDefinitionCid);
+      const sources = readCommittedRunSourceEvidence(control, controlRef.runDefinitionCid, Object.values(controlDatabases));
       assert.equal(sources.length, 2);
       assert.deepEqual(controlProvider.snapshot().sourceProviderOpens.slice().sort(), Object.values(controlDatabases).sort());
       const installed = JSON.parse(await readFile(resolve(control, 'source/source-installation.json'), 'utf8'));
@@ -293,15 +296,47 @@ async function exerciseAdoptedFirstStart() {
         assert.notEqual(process.pid, previous.pid);
         submissionRef = JSON.parse(await readFile(custody, 'utf8'));
         assert.deepEqual(submissionRef, previous.submissionRef);
-        assert.deepEqual(readTwoSourceJournal(directory), previous.journal);
         assert.deepEqual(readReservedTwoSourceOriginal(directory), previous.original);
         const lookup = await client.lookupSubmission(submissionRef);
         assert.equal(lookup.kind, 'ready');
         assert.deepEqual(lookup.admission.ref, previous.ref);
         const attached = await client.attach(previous.ref);
+        if (action === 'verify-concurrent') {
+          assert.equal((await attached.status()).status, 'succeeded');
+          assert.deepEqual(await attached.result('joined').all(), expected.rows);
+          const journal = readTwoSourceJournal(directory);
+          assert.equal(journal.length, 1);
+          assert.equal(journal[0].physical_start_reserved, 1);
+          assert.equal(journal[0].run_definition_cid, previous.ref.runDefinitionCid);
+          assert.equal(starts, 0);
+          assert.equal(acquired.snapshot().sourceIo, 0);
+          await report({pid: process.pid, ref: attached.ref, starts, journal, provider: acquired.snapshot()});
+          return;
+        }
+        assert.deepEqual(readTwoSourceJournal(directory), previous.journal);
         assert.equal((await attached.status()).status, beforeDispatch ? 'preparing' : 'running');
         assert.equal(starts, 0);
         assert.equal(acquired.snapshot().sourceIo, 0);
+        if (action === 'recover-concurrent') {
+          assert(replayLane === 'first' || replayLane === 'second');
+          const release = resolve(root, `${caseName}.release`);
+          const deadline = AbortSignal.timeout(30_000);
+          await writeFile(`${reportPath}.ready`, String(process.pid), {flag: 'wx'});
+          while (!(await access(release).then(() => true, () => false))) {
+            await delay(10, undefined, {signal: deadline});
+          }
+          try {
+            const resumed = await client.startSource(fixture.program, {format: 'json', submissionRef});
+            assert.deepEqual(resumed.ref, previous.ref);
+          } catch (error) {
+            // The competing physical-start claim can leave this response
+            // uncertain. It must never allocate another Run or open a Source.
+            assert(error instanceof Error && 'code' in error && error.code === 'SubmissionUnknown');
+            assert.equal(starts, 0);
+          }
+          await report({pid: process.pid, ref: previous.ref, starts, provider: acquired.snapshot()});
+          return;
+        }
         const resumed = await client.startSource(fixture.program, {format: 'json', submissionRef});
         assert.deepEqual(resumed.ref, previous.ref);
         if (afterFirstAcquisition) {
@@ -328,7 +363,7 @@ async function exerciseAdoptedFirstStart() {
         assert.deepEqual(settled.sourceProviderOpens.slice().sort(), byDatabase);
         assert.equal(settled.sourceReadSessions, 2);
         assert.deepEqual(settled.sourceReadCommands.map(command => command.database).sort(), byDatabase);
-        const sources = readCommittedRunSourceEvidence(directory, resumed.ref.runDefinitionCid);
+        const sources = readCommittedRunSourceEvidence(directory, resumed.ref.runDefinitionCid, byDatabase);
         assert.deepEqual(sources.map(item => item.source_ref).sort(),
           previous.original.files.map(file => file.source_ref).sort());
         assert.equal(new Set(sources.map(item => item.source_evidence_cid)).size, 2);

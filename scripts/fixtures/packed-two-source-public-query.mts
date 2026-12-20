@@ -1,13 +1,15 @@
 // Runs inside the existing tarball consumer, using its one installed pack set.
 // The same acceptance helper and fresh-process driver back the source tests.
 import assert from 'node:assert/strict';
-import {spawnSync} from 'node:child_process';
+import {execFile, spawnSync} from 'node:child_process';
 import {generateKeyPairSync} from 'node:crypto';
-import {mkdir, readFile, writeFile} from 'node:fs/promises';
+import {access, mkdir, readFile, writeFile} from 'node:fs/promises';
 import {createRequire} from 'node:module';
 import {userInfo} from 'node:os';
 import {resolve} from 'node:path';
+import {setTimeout as delay} from 'node:timers/promises';
 import {fileURLToPath} from 'node:url';
+import {promisify} from 'node:util';
 import {connect} from '@actql/node';
 import {openInstalledRemoteHttpHost} from '@actql/local-node/http-host';
 import {canonical, loadTwoSourceFixtures, installTwoSourceFixtures}
@@ -18,7 +20,7 @@ type Journal = ReturnType<typeof import('./two-source-public-query.mjs').readTwo
 type ReaderClosures =
   Awaited<ReturnType<typeof import('./two-source-public-query.mjs').verifyTwoSourceRetained>>['readerClosures'];
 type ChildReport = {cases?: number; provider: Provider; readerClosures?: ReaderClosures;
-  journal?: Journal; refusalCode?: string};
+  journal?: Journal; refusalCode?: string; pid?: number; starts?: number};
 type ChildCommand = {action: string; caseName: string; status: number | null; signal: NodeJS.Signals | null;
   expectedSignal: NodeJS.Signals | null; elapsedMs: number; error: string | null};
 type Summary = {
@@ -128,6 +130,38 @@ try {
       summary.observations[`${name}/${action}`].refusalCode,
       'packed Local and HTTPS expose the same definitive refusal');
   }
+  await runChild('crash-before', 'concurrent-replay', 'SIGKILL');
+  const race = ['first', 'second'].map(lane => {
+    const report = resolve(root, `concurrent-replay.recover-concurrent.${lane}.json`);
+    const started = performance.now();
+    const child = promisify(execFile)(process.execPath, [driver, configuration, 'recover-concurrent', 'concurrent-replay', lane],
+      {timeout: 90_000, killSignal: 'SIGKILL', maxBuffer: 8 * 1024 * 1024});
+    return {lane, report, started, child};
+  });
+  const finished = Promise.allSettled(race.map(item => item.child));
+  const deadline = AbortSignal.timeout(30_000);
+  while (!(await Promise.all(race.map(item => access(`${item.report}.ready`).then(() => true, () => false)))).every(Boolean)) {
+    await delay(10, undefined, {signal: deadline});
+  }
+  await writeFile(resolve(root, 'concurrent-replay.release'), '', {flag: 'wx'});
+  const settled = await finished;
+  const replays: ChildReport[] = [];
+  for (const [index, item] of race.entries()) {
+    const result = settled[index];
+    if (result.status === 'rejected') throw result.reason;
+    summary.commands.push({action: 'recover-concurrent', caseName: `concurrent-replay/${item.lane}`,
+      status: 0, signal: null, expectedSignal: null, elapsedMs: performance.now() - item.started, error: null});
+    const copy: ChildReport = JSON.parse(await readFile(item.report, 'utf8'));
+    summary.observations[`concurrent-replay/${item.lane}`] = copy;
+    replays.push(copy);
+  }
+  assert(replays.every(replay => Number.isInteger(replay.pid) && (replay.starts === 0 || replay.starts === 1)));
+  assert.equal(new Set(replays.map(replay => replay.pid)).size, 2);
+  assert.deepEqual(replays.map(replay => replay.starts).sort(), [0, 1]);
+  assert.deepEqual(replays.map(replay => replay.provider.sourceReadSessions).sort(), [0, 2]);
+  assert(replays.some(replay => replay.starts === 0 && replay.provider.sourceIo === 0));
+  const coldRace = await runChild('verify-concurrent', 'concurrent-replay');
+  assert(!replays.some(replay => replay.pid === coldRace.pid), 'a third process reads the same published Run');
   for (const name of ['first-acquisition-crash', 'local-first-acquisition-crash']) {
     const crashed = await runChild('crash-first', name, 'SIGKILL');
     assert.equal(crashed.journal![0].physical_start_reserved, 1);
@@ -175,7 +209,7 @@ try {
   summary.status = 'passed';
   summary.publicSuccessCases = 12;
   summary.freshRetainedCases = 12;
-  summary.recoveryAndFailureScenarios = 18;
+  summary.recoveryAndFailureScenarios = 19;
   console.log('Packed two-source Local/HTTPS success, retained recovery, refusal, failure and cleanup acceptance passed');
 } catch (error) {
   summary.status = 'failed';

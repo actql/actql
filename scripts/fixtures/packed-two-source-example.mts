@@ -82,7 +82,8 @@ async function verify(mode: DocumentedMode, options: NodeConnectionOptions, dire
   const before = readTwoSourceJournal(directory);
   assert.equal(before.length, 1);
   assert.equal(before[0].physical_start_reserved, 1);
-  const inventory = readCommittedRunSourceEvidence(directory, ref.runDefinitionCid);
+  const databases = Object.values(databasePaths(directory));
+  const inventory = readCommittedRunSourceEvidence(directory, ref.runDefinitionCid, databases);
   assert.deepEqual(inventory.map(source => source.source_ref).sort(),
     ['connector://crm/main/r#v', 'connector://crm/right/r#v']);
   const {native: {source}}: {native: {source: SourceBinding & {additional_sources: SourceBinding[]}}} =
@@ -116,7 +117,7 @@ async function verify(mode: DocumentedMode, options: NodeConnectionOptions, dire
     assert.deepEqual(repeated.ref, ref);
   } finally { await client.close(); }
   assert.deepEqual(readTwoSourceJournal(directory), before);
-  assert.deepEqual(readCommittedRunSourceEvidence(directory, ref.runDefinitionCid), inventory);
+  assert.deepEqual(readCommittedRunSourceEvidence(directory, ref.runDefinitionCid, databases), inventory);
   report.cases.push({mode, rows, columns: description.columns, ref, submissionRef,
     acceptedRuns: before.length, sourceInventory: inventory});
   await persist();

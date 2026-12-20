@@ -194,7 +194,8 @@ type CommittedSourceEvidence = {
   source_ref: string; source_contract_cid: string; source_evidence_cid: string; snapshot_ref: string;
 };
 
-export function readCommittedRunSourceEvidence(directory: string, definitionCid: string): CommittedSourceEvidence[] {
+export function readCommittedRunSourceEvidence(directory: string, definitionCid: string,
+    databasePaths: readonly string[]): CommittedSourceEvidence[] {
   const journal = new DatabaseSync(resolve(directory, 'state/client.sqlite3'), {readOnly: true});
   try {
     const published = journal.prepare(`SELECT json_extract(CAST(body AS TEXT), '$.run_receipt_cid') AS cid
@@ -205,6 +206,11 @@ export function readCommittedRunSourceEvidence(directory: string, definitionCid:
     const original = journal.prepare(`SELECT CAST(body AS TEXT) AS wire
       FROM actql_records WHERE namespace = 'publication_contract' AND record_key = ?`).get(published[0].cid);
     assert(typeof original?.wire === 'string');
+    for (const database of databasePaths) {
+      assert(!original.wire.includes(database), 'the published Source evidence omits the physical path');
+      assert(!original.wire.toLowerCase().includes(Buffer.from(database).toString('hex')),
+        'the published Source evidence omits the hex-encoded physical path');
+    }
     const receipt: {receipt_identity_cid: string; source_evidence: CommittedSourceEvidence[];
       source_evidence_cids: string[]} = JSON.parse(original.wire);
     assert.equal(receipt.receipt_identity_cid, published[0].cid);
@@ -345,7 +351,7 @@ export async function exerciseTwoSourcePublicQuery({connect, root, fixture, inst
         }
         const original = retained.at(-1);
         assert(original);
-        const evidence = readCommittedRunSourceEvidence(directory, original.ref.runDefinitionCid);
+        const evidence = readCommittedRunSourceEvidence(directory, original.ref.runDefinitionCid, Object.values(databases));
         assert.deepEqual(evidence.map(item => item.source_ref).sort(),
           (variant === 'unused-right' ? ['left'] : ['left', 'right'])
             .map(side => fixture.environments[side].schema_snapshots[0].source_ref).sort());

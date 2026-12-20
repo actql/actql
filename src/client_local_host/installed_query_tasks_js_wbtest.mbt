@@ -1122,6 +1122,11 @@ async fn check_pending_query_sources(refuse_right~ : Bool) -> Unit {
     @builtin.configured_host_driver(value.setup),
   )
   let before_capture = @resources.ledger_usage(value.ledger)
+  let requirements = prepared_installed_capture_query_requirements(value.plan)
+  assert_eq(requirements.map(requirement => @planning.query_requirement_site(requirement)),
+    [("left", "remote"), ("right", "remote")])
+  assert_not_eq(@planning.query_requirement_cid(requirements[0]),
+    @planning.query_requirement_cid(requirements[1]))
   let held_before_right = Ref(0L)
   let cleanups : Array[@resources.LedgerUsage] = []
   observe_installed_managed_run_cleanup(value.owner, usage => cleanups.push(usage))
