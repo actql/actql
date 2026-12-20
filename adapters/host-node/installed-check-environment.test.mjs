@@ -6,7 +6,6 @@ import './installed-source-inventory.test.mjs';
 import './installed-effect-inventory.test.mjs';
 import './installed-connector-table-loading.test.mjs';
 import './installed-connector-table-profile.test.mjs';
-import './installed-connector-table-public.test.mjs';
 import './collection-mapping.test.mjs';
 import './installed-check-environment-original.test.mjs';
 import {withFixtureConnector} from

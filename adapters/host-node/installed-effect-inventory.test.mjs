@@ -7,7 +7,6 @@ import {join} from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import test from 'node:test';
 import {installedInventoryComponent, copyInstalledInventoryLoader} from './fixtures/installed-inventory-component.fixture.mjs';
-import './installed-effect-inventory.integration.test.mjs';
 import './installed-effect-profile-cleanup.test.mjs';
 import {withFixtureConnector} from '../host-common/connector-manifest.fixture.mjs';
 import {canonicalJson, contentCid} from './local-account-config.mjs';
