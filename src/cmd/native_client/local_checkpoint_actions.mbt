@@ -405,39 +405,17 @@ fn LocalCommandPreparationOriginal::resolve_checkpoint_review(
         observation.selected_namespace == Some(installation.namespace_id) &&
         observation.root_bridge is Some(bridge) &&
         store.matches_original_operation(bridge) &&
-        capture.original_host() is Some(host) &&
+        capture.original_host() is Some(_) &&
         self.business is Some(business) else {
         stop("LocalPublicationNeedsReconciliation")
       }
-      let materials = continuation
-        .application_original_in_original_read()
-        .unwrap_or_else(() => stop("LocalPublicationNeedsReconciliation"))
-        .run_materials()
-      let identity = materials.request.unwrap_or_else(() => {
-        stop("LocalPublicationNeedsReconciliation")
-      })
-      let publisher = match
-        host.bind_original_run_publisher(
-          observation.operation,
-          settings.principal,
-          settings.connection,
-          identity,
-          materials.run_definition,
-          run_file,
-          store,
-          journal_operation=Some(observation.operation),
-        ) {
-        Ok(value) => value
-        Err(issue) => {
-          self.retain_primary(CommandSavedEffectPublication(Publisher(issue)))
-          stop("LocalPublicationNeedsReconciliation")
-        }
-      }
-      business.publication_publisher = Some(publisher)
       match
-        continuation.settle_recovered_file_effect_in_original_read(
-          publisher,
+        continuation.settle_original_file_effect_in_original_read(
+          observation.operation,
+          store,
+          run_file,
           local_utc_now(),
+          publisher => business.publication_publisher = Some(publisher),
         ) {
         Ok(value) => value.wire()
         Err(issue) => {

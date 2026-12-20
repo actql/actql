@@ -1,23 +1,17 @@
 ///|
-/// Select only the authenticated original Model target in the installed Host.
-/// The same Host still owns the subsequent claim and Entry. Selection never
-/// creates a submission or starts an external operation.
-fn select_installed_local_model_resume(
+priv enum InstalledLocalReconciliation {
+  ResumeModel(@installed_host.NativeLocalCheckpointSelection)
+  ReconciledEffect(@installed_host.NativeClientSavedRunState)
+}
+
+///|
+/// Continue Model work or settle the retained File Effect in its original Read.
+fn select_installed_local_reconciliation(
   lease : InstalledLocalSdkLease,
   reference : InstalledLocalRunRef,
   now : Double,
-) -> Result[
-  @installed_host.NativeLocalCheckpointSelection,
-  InstalledLocalRuntimeIssue,
-] {
-  let original = lease.original
-  guard lease.connection.is_open() &&
-    original.journal is Some(journal) &&
-    original.submission is None else {
-    return Err(Adoption(Closed))
-  }
-  journal
-  .with_original_read(_ => {
+) -> Result[InstalledLocalReconciliation, InstalledLocalRuntimeIssue] {
+  with_installed_local_checkpoint_work(lease, (original, work, journal, runtime) => {
     installed_local_adopted_run_policy(journal).bind(selected => {
       let (policy, installation) = selected
       guard installation.namespace_id == reference.namespace_id else {
@@ -34,15 +28,36 @@ fn select_installed_local_model_resume(
       )
       .map_err(issue => Adoption(issue))
       .bind(selected => {
-        if selected.checkpoint_kind() != @checkpoint.ModelInvocation {
-          return Err(Adoption(CustodyLost))
+        match selected.checkpoint_kind() {
+          @checkpoint.ModelInvocation => Ok(ResumeModel(selected))
+          @checkpoint.EffectSet =>
+            work.with_saved_effect_answer(
+              original,
+              journal,
+              runtime,
+              installation,
+              (saved, operation, store) => {
+                saved
+                .reconcile(
+                  original.request_limits,
+                  journal,
+                  operation,
+                  store,
+                  runtime,
+                  policy,
+                  installation,
+                  selected,
+                  now,
+                )
+                .map(effect => ReconciledEffect(effect))
+                .map_err(installed_saved_effect_answer_issue)
+              },
+            )
+          _ => Err(Adoption(CustodyLost))
         }
-        Ok(selected)
       })
     })
   })
-  .map_err(issue => Adoption(issue))
-  .bind(value => value)
 }
 
 ///|

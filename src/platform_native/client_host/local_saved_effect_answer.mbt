@@ -364,6 +364,73 @@ pub fn NativeLocalSavedEffectAnswer::resolve(
 }
 
 ///|
+/// Reconcile an earlier approval using only its retained responses and Result.
+pub fn NativeLocalSavedEffectAnswer::reconcile(
+  self : Self,
+  limits : @resources.LedgerLimits,
+  journal : NativeLocalJournalCapture,
+  operation : NativeLocalStoreOperation,
+  store : @publication_store.Store,
+  runtime : NativeLocalPackagedRuntime,
+  policy : NativeLocalRunPolicyBinding,
+  installation : @local.ClientLocalRunInstallationData,
+  selected : NativeLocalCheckpointSelection,
+  now : Double,
+) -> Result[NativeClientSavedRunState, NativeLocalSavedEffectAnswerIssue] {
+  try {
+    self.restore(
+      limits,
+      journal,
+      operation,
+      store,
+      policy,
+      installation,
+      runtime,
+      selected,
+      Reconcile,
+      now,
+    )
+    let restored = self.review
+      .unwrap()
+      .resolve_configured_effect_in_original_read(
+        operation,
+        Reconcile,
+        "host.json",
+        () => now,
+        continuation => self.continuation = Some(continuation),
+        _ => self.failed = true,
+      )
+    match restored {
+      Ok(None) => ()
+      Ok(Some(_)) => return Err(SavedEffectAnswerAdoption(CustodyLost))
+      Err(Observation(issue) | Restoration(issue)) =>
+        return Err(SavedEffectAnswerAdoption(issue))
+      Err(JournalEntry(issue)) =>
+        return Err(SavedEffectAnswerStoreOperation(issue))
+      Err(JournalReturn | Resolution(_) | StateUnavailable) =>
+        return Err(SavedEffectAnswerAdoption(TransactionUnknown))
+    }
+    guard self.continuation is Some(continuation) &&
+      @values.epoch_milliseconds_timestamp(now.to_int64()) is Some(at) else {
+      return Err(SavedEffectAnswerAdoption(CustodyLost))
+    }
+    continuation
+    .settle_original_file_effect_in_original_read(
+      operation,
+      store,
+      policy.run_installation_name(),
+      at,
+      publisher => self._retained_publisher = Some(publisher),
+      sdk_policy=policy,
+    )
+    .map_err(_ => SavedEffectAnswerAdoption(TransactionUnknown))
+  } catch {
+    NativeLocalSavedEffectAnswerStop(issue) => Err(issue)
+    _ => Err(SavedEffectAnswerAdoption(TransactionUnknown))
+  }
+}
+
+///|
 pub fn NativeLocalSavedEffectAnswer::return_effect_children(
   self : Self,
   journal : NativeLocalJournalCapture,

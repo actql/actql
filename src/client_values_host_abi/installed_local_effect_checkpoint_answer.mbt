@@ -23,15 +23,11 @@ fn InstalledLocalCheckpointAnswerWork::resolve_saved_effect(
   now : Double,
   may_have_answered : Ref[Bool],
 ) -> Result[InstalledLocalCheckpointAnswer, InstalledLocalRuntimeIssue] {
-  guard original.read.prepare_local_request_scope(()) is Some(scope) else {
-    return Err(Adoption(OriginalResourceScopePending))
-  }
-  let saved = @installed_host.NativeLocalSavedEffectAnswer::new(scope)
-  self.effect = Some(saved)
-  self.with_store(original, runtime, journal, installation, store => {
-    guard self.publication_store.operation is Some(operation) else {
-      return Err(Adoption(CustodyLost))
-    }
+  self.with_saved_effect_answer(original, journal, runtime, installation, (
+    saved,
+    operation,
+    store,
+  ) => {
     match
       saved.resolve(
         original.request_limits,
@@ -57,5 +53,31 @@ fn InstalledLocalCheckpointAnswerWork::resolve_saved_effect(
         )
       Err(issue) => Err(installed_saved_effect_answer_issue(issue))
     }
+  })
+}
+
+///|
+fn[T] InstalledLocalCheckpointAnswerWork::with_saved_effect_answer(
+  self : Self,
+  original : InstalledLocalRuntime,
+  journal : @installed_host.NativeLocalJournalCapture,
+  runtime : @installed_host.NativeLocalPackagedRuntime,
+  installation : @client.ClientLocalRunInstallationData,
+  perform : (
+    @installed_host.NativeLocalSavedEffectAnswer,
+    @installed_host.NativeLocalStoreOperation,
+    @local_store.Store,
+  ) -> Result[T, InstalledLocalRuntimeIssue],
+) -> Result[T, InstalledLocalRuntimeIssue] {
+  guard original.read.prepare_local_request_scope(()) is Some(scope) else {
+    return Err(Adoption(OriginalResourceScopePending))
+  }
+  let saved = @installed_host.NativeLocalSavedEffectAnswer::new(scope)
+  self.effect = Some(saved)
+  self.with_store(original, runtime, journal, installation, store => {
+    guard self.publication_store.operation is Some(operation) else {
+      return Err(Adoption(CustodyLost))
+    }
+    perform(saved, operation, store)
   })
 }

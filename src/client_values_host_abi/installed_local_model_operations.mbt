@@ -61,8 +61,10 @@ pub fn client_installed_local_reconcile(
       return Err(Adoption(InvalidInput))
     }
     if lease.original.submission is None {
-      match select_installed_local_model_resume(lease, reference, now()) {
-        Ok(target) => {
+      match select_installed_local_reconciliation(lease, reference, now()) {
+        Ok(ReconciledEffect(state)) =>
+          return installed_local_project_saved_status(state)
+        Ok(ResumeModel(target)) => {
           let observed = Ref(None)
           let result = lease.handoff_original_model_target(target, now, original => {
             guard lease.original.journal is Some(journal) else {

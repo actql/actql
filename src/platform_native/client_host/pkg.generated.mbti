@@ -1816,7 +1816,7 @@ pub fn NativeLocalEffectResumeOriginal::publish_completed_file_effect_in_origina
 pub fn NativeLocalEffectResumeOriginal::record_file_row_receipt_in_original_read(Self, NativeClientEffectDispatchClaim, Int32, Int32, @effect_application.LogicalItemLocator, @effect_application.EffectDispatchKey, String, String, String, @row_source.NativeRelationFileReplacementAck, String, Int32) -> Result[(@actql/actql/run_publication.PublicationContract, @effect_application.EffectLedgerEntry), NativeLocalInitialHostAttestationIssue]
 pub fn NativeLocalEffectResumeOriginal::retain_cancelled_file_save_in_original_read(Self, NativeLocalPublisherBinding, String) -> Result[NativeClientSavedRunState, NativeLocalSavedEffectPublicationIssue]
 pub fn NativeLocalEffectResumeOriginal::retire_read_aliases(Self) -> Unit
-pub fn NativeLocalEffectResumeOriginal::settle_recovered_file_effect_in_original_read(Self, NativeLocalPublisherBinding, String) -> Result[NativeClientSavedRunState, NativeLocalSavedEffectPublicationIssue]
+pub fn NativeLocalEffectResumeOriginal::settle_original_file_effect_in_original_read(Self, NativeLocalStoreOperation, @publication_store.Store, String, String, (NativeLocalPublisherBinding) -> Unit, sdk_policy? : NativeLocalRunPolicyBinding) -> Result[NativeClientSavedRunState, NativeLocalSavedEffectPublicationIssue]
 pub fn NativeLocalEffectResumeOriginal::settle_saved_publication_in_original_read(Self, NativeLocalObservedRunState, Array[@actql/actql/run_publication.PublicationContract], Double) -> Result[NativeClientSavedRunState, NativeLocalSavedEffectPublicationIssue]
 
 pub(all) struct NativeLocalEffectReviewMaterials {
@@ -3002,6 +3002,7 @@ pub(all) enum NativeLocalSalesforcePreparationIssue {
 type NativeLocalSavedEffectAnswer
 pub fn NativeLocalSavedEffectAnswer::close_after_store(Self) -> Result[Unit, NativeLocalSavedEffectAnswerIssue]
 pub fn NativeLocalSavedEffectAnswer::new(@installed_arena_control.InstalledLocalRequestScope[Unit]) -> Self
+pub fn NativeLocalSavedEffectAnswer::reconcile(Self, @physical_resources.LedgerLimits, NativeLocalJournalCapture, NativeLocalStoreOperation, @publication_store.Store, NativeLocalPackagedRuntime, NativeLocalRunPolicyBinding, @client_local_host.ClientLocalRunInstallationData, NativeLocalCheckpointSelection, Double) -> Result[NativeClientSavedRunState, NativeLocalSavedEffectAnswerIssue]
 pub fn NativeLocalSavedEffectAnswer::resolve(Self, @physical_resources.LedgerLimits, NativeLocalJournalCapture, NativeLocalStoreOperation, @publication_store.Store, NativeLocalPackagedRuntime, NativeLocalRunPolicyBinding, @client_local_host.ClientLocalRunInstallationData, NativeLocalCheckpointSelection, String, String?, Double, @ref.Ref[Bool]) -> Result[NativeLocalSavedEffectAnswerResult, NativeLocalSavedEffectAnswerIssue]
 pub fn NativeLocalSavedEffectAnswer::return_effect_children(Self, NativeLocalJournalCapture, @publication_store.Store?) -> Result[Unit, NativeLocalSavedEffectAnswerIssue]
 

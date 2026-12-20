@@ -129,12 +129,51 @@ fn NativeClientRunJournal::recover_file_effect_members_locked(
 }
 
 ///|
+/// Reopen the original publication authority for the same recovered File Run.
+pub fn NativeLocalEffectResumeOriginal::settle_original_file_effect_in_original_read(
+  self : Self,
+  operation : NativeLocalStoreOperation,
+  store : @publication_store.Store,
+  run_installation : String,
+  now : String,
+  retain : (NativeLocalPublisherBinding) -> Unit,
+  sdk_policy? : NativeLocalRunPolicyBinding,
+) -> Result[NativeClientSavedRunState, NativeLocalSavedEffectPublicationIssue] {
+  let original = match self.application_original_in_original_read() {
+    Ok(value) => value
+    Err(issue) => return Err(Original(issue))
+  }
+  let materials = original.run_materials()
+  guard materials.request is Some(request) && request == self.request else {
+    return Err(Construction)
+  }
+  let publisher = match
+    self.host.bind_original_run_publisher(
+      operation,
+      self.principal,
+      self.connection,
+      request,
+      materials.run_definition,
+      run_installation,
+      store,
+      journal_operation=Some(operation),
+      sdk_policy~,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(Publisher(issue))
+  }
+  retain(publisher)
+  self.settle_recovered_file_effect_in_original_read(publisher, original, now)
+}
+
+///|
 /// Settle the original File publication without another compute or dispatch.
 /// The cold continuation checks the durable responses and Result custody. A
 /// prepared index requires a live original claim before it can become public.
-pub fn NativeLocalEffectResumeOriginal::settle_recovered_file_effect_in_original_read(
+fn NativeLocalEffectResumeOriginal::settle_recovered_file_effect_in_original_read(
   self : Self,
   publisher : NativeLocalPublisherBinding,
+  original : NativeLocalSavedEffectApprovalOriginal,
   observed_at : String,
 ) -> Result[NativeClientSavedRunState, NativeLocalSavedEffectPublicationIssue] {
   guard self.settlement_only &&
@@ -145,10 +184,6 @@ pub fn NativeLocalEffectResumeOriginal::settle_recovered_file_effect_in_original
     publisher.request == self.request &&
     publisher.current() else {
     return Err(Construction)
-  }
-  let original = match self.application_original_in_original_read() {
-    Ok(value) => value
-    Err(issue) => return Err(Original(issue))
   }
   match self.prepare_saved_publication_construction_in_original_read() {
     Ok(_) => ()
