@@ -5,6 +5,7 @@ struct ClientHostSignerConfiguration {
   wire : String
   explicit_signers : Bool
   execution_site : ClientHostExecutionSiteFiles?
+  file_producer : ClientHostFileProducerSelection?
   signers : Array[ClientHostSignerSelection]
 }
 
@@ -18,6 +19,19 @@ pub struct ClientHostExecutionSiteFiles {
   bundle_trust : String
   signature_key_id : String
   target_triple : String
+}
+
+///|
+/// The administrator selects each role for one File producer and one destination.
+pub struct ClientHostFileProducerSelection {
+  site : ClientHostExecutionSiteFiles
+  coordinator_authority : String
+  operation_capability_cid : String
+  evidence_issuer_capability_cid : String
+  budget_cid : String
+  source_grant_cid : String
+  destination_grant_cid : String
+  route_capability_cid : String
 }
 
 ///|
@@ -74,11 +88,90 @@ fn host_signer_text(
 }
 
 ///|
-/// Project only the explicit public Host signers from the exact original wire.
-/// This is not admission of account_config, run_policy or effect_policy. Those
-/// fields remain subject to their own Owners before installation or dispatch.
-/// Missing signers selects no default key; even a present selection supplies no
-/// public/private correspondence, signing permission, grant or original use.
+fn host_selected_text(
+  fields : @decode.ObjectView,
+  name : String,
+) -> String raise HostSignerConfigurationStop {
+  host_signer_text(host_signer_decoded(@decode.required(fields, name)))
+}
+
+///|
+fn host_execution_site_files(
+  fields : @decode.ObjectView,
+) -> ClientHostExecutionSiteFiles raise HostSignerConfigurationStop {
+  {
+    site_binding: host_selected_text(fields, "site_binding"),
+    bundle_manifest: host_selected_text(fields, "bundle_manifest"),
+    bundle_signature: host_selected_text(fields, "bundle_signature"),
+    bundle_trust: host_selected_text(fields, "bundle_trust"),
+    signature_key_id: host_selected_text(fields, "signature_key_id"),
+    target_triple: host_selected_text(fields, "target_triple"),
+  }
+}
+
+///|
+fn host_file_producer_selection(
+  cursor : @decode.Cursor,
+) -> ClientHostFileProducerSelection raise HostSignerConfigurationStop {
+  let fields = host_signer_decoded(
+    @decode.closed_object(cursor, [
+      "site", "coordinator_authority", "operation_capability_cid", "evidence_issuer_capability_cid",
+      "budget_cid", "source_grant_cid", "destination_grant_cid", "route_capability_cid",
+    ]),
+  )
+  let site = host_execution_site_files(
+    host_signer_decoded(
+      @decode.closed_object(
+        host_signer_decoded(@decode.required(fields, "site")),
+        [
+          "site_binding", "bundle_manifest", "bundle_signature", "bundle_trust",
+          "signature_key_id", "target_triple",
+        ],
+      ),
+    ),
+  )
+  let operation_capability_cid = host_selected_text(
+    fields, "operation_capability_cid",
+  )
+  let evidence_issuer_capability_cid = host_selected_text(
+    fields, "evidence_issuer_capability_cid",
+  )
+  let source_grant_cid = host_selected_text(fields, "source_grant_cid")
+  let destination_grant_cid = host_selected_text(
+    fields, "destination_grant_cid",
+  )
+  let route_capability_cid = host_selected_text(fields, "route_capability_cid")
+  let budget_cid = host_selected_text(fields, "budget_cid")
+  let roles = Set([])
+  for
+    cid in [
+      operation_capability_cid, evidence_issuer_capability_cid, source_grant_cid,
+      destination_grant_cid, route_capability_cid,
+    ] {
+    if !@publication.valid_contract_cid(cid) || roles.contains(cid) {
+      raise HostSignerConfigurationStop(InvalidHostSignerConfiguration)
+    }
+    roles.insert(cid)
+  }
+  if !@publication.valid_contract_cid(budget_cid) {
+    raise HostSignerConfigurationStop(InvalidHostSignerConfiguration)
+  }
+  {
+    site,
+    coordinator_authority: host_selected_text(fields, "coordinator_authority"),
+    operation_capability_cid,
+    evidence_issuer_capability_cid,
+    budget_cid,
+    source_grant_cid,
+    destination_grant_cid,
+    route_capability_cid,
+  }
+}
+
+///|
+/// Project the explicit signers and execution Site selection from the exact
+/// Host wire. Their original files, authority and custody are admitted by
+/// their own Owners. Missing selections confer no default authority.
 pub fn admit_client_host_signer_configuration(
   wire : String,
   limits : ClientHostSignerReadLimits,
@@ -117,36 +210,23 @@ pub fn admit_client_host_signer_configuration(
       "actql-host/0.1" {
       return Err(InvalidHostSignerConfiguration)
     }
-    let execution_site = match @decode.field(root, "execution_site") {
-      Missing => None
+    let (execution_site, file_producer) = match
+      @decode.field(root, "execution_site") {
+      Missing => (None, None)
       ExplicitNull => return Err(InvalidHostSignerConfiguration)
       Present(value) => {
         let fields = host_signer_decoded(
           @decode.closed_object(value, [
             "site_binding", "bundle_manifest", "bundle_signature", "bundle_trust",
-            "signature_key_id", "target_triple",
+            "signature_key_id", "target_triple", "file_producer",
           ]),
         )
-        Some({
-          site_binding: host_signer_text(
-            host_signer_decoded(@decode.required(fields, "site_binding")),
-          ),
-          bundle_manifest: host_signer_text(
-            host_signer_decoded(@decode.required(fields, "bundle_manifest")),
-          ),
-          bundle_signature: host_signer_text(
-            host_signer_decoded(@decode.required(fields, "bundle_signature")),
-          ),
-          bundle_trust: host_signer_text(
-            host_signer_decoded(@decode.required(fields, "bundle_trust")),
-          ),
-          signature_key_id: host_signer_text(
-            host_signer_decoded(@decode.required(fields, "signature_key_id")),
-          ),
-          target_triple: host_signer_text(
-            host_signer_decoded(@decode.required(fields, "target_triple")),
-          ),
-        })
+        let producer = match @decode.field(fields, "file_producer") {
+          Missing => None
+          ExplicitNull => return Err(InvalidHostSignerConfiguration)
+          Present(value) => Some(host_file_producer_selection(value))
+        }
+        (Some(host_execution_site_files(fields)), producer)
       }
     }
     let signers : Array[ClientHostSignerSelection] = []
@@ -211,7 +291,7 @@ pub fn admit_client_host_signer_configuration(
         true
       }
     }
-    Ok({ wire, explicit_signers, execution_site, signers, })
+    Ok({ wire, explicit_signers, execution_site, file_producer, signers, })
   } catch {
     HostSignerConfigurationStop(issue) => Err(issue)
   }
@@ -227,6 +307,13 @@ pub fn ClientHostSignerConfiguration::execution_site_files(
   self : Self,
 ) -> ClientHostExecutionSiteFiles? {
   self.execution_site
+}
+
+///|
+pub fn ClientHostSignerConfiguration::file_producer_selection(
+  self : Self,
+) -> ClientHostFileProducerSelection? {
+  self.file_producer
 }
 
 ///|

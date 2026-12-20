@@ -130,6 +130,7 @@ pub fn prepare_placed_client_site_dispatch(
   transfer_destination : @remote.RemoteRetainedInputDestination,
   transfer_authority : ClientRetainedTransferAuthority,
   authority : () -> String,
+  authorize_route~ : ((@transfer.RemoteTransferRequest) -> Bool)? = None,
 ) -> Result[
   (ClientCapturedSiteDispatch, ClientRetainedTaskHandoff),
   ClientCapturedSiteDispatchIssue,
@@ -142,6 +143,7 @@ pub fn prepare_placed_client_site_dispatch(
     transfer_authority,
     authority,
     Some(transfer_destination),
+    authorize_route~,
   )
   .map_err(issue => RetainedInput(Input(issue)))
   .bind(pair => {

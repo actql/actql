@@ -4,11 +4,29 @@ fn execution_site_fixture(
   runtime_revision : String,
   target_triple : String,
   altered_signature : Bool,
+  file_producer~ : Bool = false,
 ) -> (NativeLocalJournalOpen) -> (NativeLocalJournalCapture, () -> Unit) {
   let (path, root_opening, custody) = product_staging_test_roots()
   let root = local_adoption_open_private_root(path, custody, root_opening~).unwrap()
   let host =
     #|{"version":"actql-host/0.1","execution_site":{"site_binding":"site.json","bundle_manifest":"runtime.json","bundle_signature":"runtime.sig","bundle_trust":"trust.json","signature_key_id":"key-a","target_triple":"TARGET"}}
+  let host = if file_producer {
+    let producer =
+      #|{"site":{"site_binding":"producer.json","bundle_manifest":"runtime.json","bundle_signature":"runtime.sig","bundle_trust":"trust.json","signature_key_id":"key-a","target_triple":"TARGET"},"coordinator_authority":"main-coordinator","operation_capability_cid":"OPERATION","evidence_issuer_capability_cid":"ISSUER","budget_cid":"BUDGET","source_grant_cid":"SOURCE","destination_grant_cid":"DESTINATION","route_capability_cid":"ROUTE"}
+    let producer = producer
+      .replace_all(old="OPERATION", new=execution_site_test_cid("1"))
+      .replace_all(old="ISSUER", new=execution_site_test_cid("2"))
+      .replace_all(old="BUDGET", new=execution_site_test_cid("3"))
+      .replace_all(old="SOURCE", new=execution_site_test_cid("4"))
+      .replace_all(old="DESTINATION", new=execution_site_test_cid("5"))
+      .replace_all(old="ROUTE", new=execution_site_test_cid("6"))
+    host.strip_suffix("}}").unwrap().to_owned() +
+    ",\"file_producer\":" +
+    producer +
+    "}}"
+  } else {
+    host
+  }
   let account =
     #|{"version":"actql-execution-account-config/0.1","account_id":"operator","entries":[]}
   let trust =
@@ -27,6 +45,13 @@ fn execution_site_fixture(
       ("account.json", account),
       ("host.json", host.replace_all(old="TARGET", new=target_triple)),
       ("site.json", binding.replace_all(old="REVISION", new=runtime_revision)),
+      (
+        "producer.json",
+        binding
+        .replace_all(old="REVISION", new=runtime_revision)
+        .replace_all(old="site-a", new="file-producer")
+        .replace_all(old="generation\":7", new="generation\":2"),
+      ),
       ("runtime.json", manifest),
       (
         "runtime.sig",
@@ -53,6 +78,7 @@ fn execution_site_fixture(
       root_opening,
       configuration_files=[
         "host.json", "site.json", "runtime.json", "runtime.sig", "trust.json", "bundle.pub",
+        "producer.json",
       ],
       journal_open~,
     )
@@ -129,4 +155,97 @@ test "adopted Site refuses a foreign runtime revision, wrong target, or altered 
       is Err(InvalidInput),
     )
   }
+}
+
+///|
+#cfg(target="js")
+fn execution_site_test_cid(character : String) -> String {
+  "sha256:" + character.repeat(64)
+}
+
+///|
+#cfg(target="js")
+test "the administrator File producer lends only its original issuer and route to the selected Site" {
+  let cid = execution_site_test_cid
+  let open = execution_site_fixture(
+    execution_site_runtime_bundle_cid,
+    "aarch64-apple-darwin",
+    false,
+    file_producer=true,
+  )
+  let (journal, close) = open(@local_journal.open_host_journal)
+  defer close()
+  let placement = journal
+    .with_original_read(_ => journal.execution_site_in_original_read())
+    .unwrap()
+    .unwrap()
+    .unwrap()
+  let producer = placement.file_producer.unwrap()
+  let dispatch = (grant, issuer) => {
+    @remote_site.prepare_dispatch_request(
+      "main-coordinator",
+      cid("a"),
+      "source-slot-0",
+      1,
+      "source-attempt",
+      "file-producer",
+      2,
+      execution_site_runtime_bundle_cid,
+      "local",
+      "local/1",
+      "strategy/1",
+      cid("b"),
+      cid("c"),
+      cid("3"),
+      issuer,
+      grant,
+    ).unwrap()
+  }
+  let original = dispatch(cid("1"), cid("2"))
+  assert_true(producer.admits_dispatch(original))
+  assert_false(producer.admits_dispatch(dispatch(cid("4"), cid("2"))))
+  assert_false(producer.admits_dispatch(dispatch(cid("1"), cid("5"))))
+  let physical = @manifest.admit(
+    "actql-managed-physical-manifest/0.1",
+    cid("a"),
+    cid("b"),
+    cid("c"),
+    1,
+    [cid("d")],
+    [8L],
+    [1],
+    4,
+    4096,
+    8L,
+  ).unwrap()
+  let transfer = (source_grant, destination_grant, generation) => {
+    @transfer.prepare_request(
+      "main-coordinator",
+      "file-transfer",
+      @transfer.DirectStream,
+      "file-producer",
+      2,
+      "site-a",
+      generation,
+      "material-a",
+      physical,
+      8L,
+      4102444800000L,
+      source_grant,
+      destination_grant,
+      cid("6"),
+    ).unwrap()
+  }
+  assert_true(
+    producer.admits_transfer(original, transfer(cid("4"), cid("5"), 7)),
+  )
+  assert_false(
+    producer.admits_transfer(original, transfer(cid("1"), cid("5"), 7)),
+  )
+  assert_false(
+    producer.admits_transfer(original, transfer(cid("5"), cid("4"), 7)),
+  )
+  assert_false(
+    producer.admits_transfer(original, transfer(cid("4"), cid("5"), 6)),
+  )
 }

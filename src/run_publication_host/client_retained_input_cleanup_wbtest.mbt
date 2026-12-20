@@ -384,7 +384,7 @@ test "captured dependent dispatch uses the live Transfer at its placed Site" {
       destination.runtime_bundle_cid,
     ),
   )
-  let issue = () => {
+  let issue = (authorize_route : (@transfer.RemoteTransferRequest) -> Bool) => {
     prepare_placed_client_site_dispatch(
       placement,
       coordinator,
@@ -395,11 +395,17 @@ test "captured dependent dispatch uses the live Transfer at its placed Site" {
       destination,
       transfer_authority,
       () => authority,
+      authorize_route=Some(authorize_route),
     )
   }
+  let before_rejection = authorizations.val
+  assert_true(
+    issue(_ => false) is Err(RetainedInput(Input(AuthorizationUnavailable))),
+  )
+  assert_eq(authorizations.val, before_rejection)
   let reads_at_placement = transfer_reads.val
   let grants_at_placement = authorizations.val
-  let (issued, handoff) = issue().unwrap()
+  let (issued, handoff) = issue(_ => true).unwrap()
   assert_eq(transfer_reads.val, reads_at_placement + 2)
   assert_eq(authorizations.val, grants_at_placement + 1)
   assert_eq(observed_offers, ["site-a", "site-b"])
@@ -415,11 +421,13 @@ test "captured dependent dispatch uses the live Transfer at its placed Site" {
     @remote.remote_input_binding_cid(f.binding),
   )
   destination_live.val = false
-  assert_true(issue() is Err(RetainedInput(Input(StaleSiteGeneration))))
+  assert_true(
+    issue(_ => true) is Err(RetainedInput(Input(StaleSiteGeneration))),
+  )
   assert_eq(observed_offers, ["site-a", "site-b"])
   destination_live.val = true
   current_transfer.val = ""
-  assert_true(issue() is Err(RetainedInput(Input(ForeignTransfer))))
+  assert_true(issue(_ => true) is Err(RetainedInput(Input(ForeignTransfer))))
   let foreign = retained_cleanup_fixture(
     authority=retained_input_cid("f"),
     destination=Some(destination),
@@ -427,21 +435,25 @@ test "captured dependent dispatch uses the live Transfer at its placed Site" {
   current_transfer.val = @transfer.remote_transfer_record_durable_json(
     foreign.transfer_record,
   ).unwrap()
-  assert_true(issue() is Err(RetainedInput(Input(ForeignTransfer))))
+  assert_true(issue(_ => true) is Err(RetainedInput(Input(ForeignTransfer))))
   current_transfer.val = @transfer.remote_transfer_record_durable_json(
     @transfer.open_record(f.transfer),
   ).unwrap()
-  assert_true(issue() is Err(RetainedInput(Input(TransferNotCommitted))))
+  assert_true(
+    issue(_ => true) is Err(RetainedInput(Input(TransferNotCommitted))),
+  )
   current_transfer.val = transfer
   let reads_before_revocation = transfer_reads.val
   revoke_destination_during_authorization.val = true
-  assert_true(issue() is Err(RetainedInput(Input(StaleSiteGeneration))))
+  assert_true(
+    issue(_ => true) is Err(RetainedInput(Input(StaleSiteGeneration))),
+  )
   assert_eq(transfer_reads.val, reads_before_revocation + 1)
   revoke_destination_during_authorization.val = false
   destination_live.val = true
   let grants_before_withdrawal = authorizations.val
   withdraw_during_authorization.val = true
-  assert_true(issue() is Err(RetainedInput(Input(ForeignTransfer))))
+  assert_true(issue(_ => true) is Err(RetainedInput(Input(ForeignTransfer))))
   assert_eq(transfer_reads.val, reads_before_revocation + 3)
   assert_eq(authorizations.val, grants_before_withdrawal + 1)
 

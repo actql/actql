@@ -235,3 +235,49 @@ test "Host configuration references the exact adopted execution Site originals" 
     )
   }
 }
+
+///|
+test "File producer selection requires distinct configured execution, evidence and movement roles" {
+  let digest = (part : String) => "sha256:" + part.repeat(64)
+  let site =
+    #|{"site_binding":"site.json","bundle_manifest":"runtime.json","bundle_signature":"runtime.sig","bundle_trust":"trust.json","signature_key_id":"key-a","target_triple":"aarch64-apple-darwin"}
+  let producer =
+    #|{"site":SITE,"coordinator_authority":"operator","operation_capability_cid":"OPERATION","evidence_issuer_capability_cid":"ISSUER","budget_cid":"BUDGET","source_grant_cid":"SOURCE","destination_grant_cid":"DESTINATION","route_capability_cid":"ROUTE"}
+  let producer = producer
+    .replace_all(old="SITE", new=site)
+    .replace_all(old="OPERATION", new=digest("1"))
+    .replace_all(old="ISSUER", new=digest("2"))
+    .replace_all(old="BUDGET", new=digest("3"))
+    .replace_all(old="SOURCE", new=digest("4"))
+    .replace_all(old="DESTINATION", new=digest("5"))
+    .replace_all(old="ROUTE", new=digest("6"))
+  let wire = "{\"version\":\"actql-host/0.1\",\"execution_site\":" +
+    site.strip_suffix("}").unwrap().to_owned() +
+    ",\"file_producer\":" +
+    producer +
+    "}}"
+  let selected = admit_client_host_signer_configuration(
+      wire, host_signer_read_limits,
+    )
+    .unwrap()
+    .file_producer_selection()
+    .unwrap()
+  assert_eq(selected.source_grant_cid, digest("4"))
+  assert_eq(selected.destination_grant_cid, digest("5"))
+  assert_eq(selected.evidence_issuer_capability_cid, digest("2"))
+  for
+    wrong in [
+      wire.replace_all(old=digest("4"), new=digest("1")),
+      wire.replace_all(old=digest("4"), new=digest("5")),
+      wire.replace_all(old=digest("2"), new=digest("4")),
+      wire.replace_all(
+        old="\"source_grant_cid\"",
+        new="\"file_read_grant_cid\"",
+      ),
+    ] {
+    assert_true(
+      admit_client_host_signer_configuration(wrong, host_signer_read_limits)
+      is Err(InvalidHostSignerConfiguration),
+    )
+  }
+}

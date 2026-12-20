@@ -191,6 +191,7 @@ fn prepare_current_client_retained_task_handoff(
   transfer_authority : ClientRetainedTransferAuthority,
   authority : () -> String,
   destination : ClientRetainedInputDestination?,
+  authorize_route~ : ((@transfer.RemoteTransferRequest) -> Bool)? = None,
 ) -> Result[
   (ClientRetainedTaskHandoff, ClientRetainedTaskInput),
   ClientRetainedTaskInputIssue,
@@ -200,6 +201,9 @@ fn prepare_current_client_retained_task_handoff(
     authority,
     transfer_authority.now_unix_ms,
     (producer, request) => {
+      if authorize_route is Some(allowed) && !allowed(request) {
+        return false
+      }
       match @transfer.request_json(request) {
         Ok(wire) =>
           (transfer_authority.authorized)(

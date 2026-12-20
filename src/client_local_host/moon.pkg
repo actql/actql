@@ -35,6 +35,7 @@ import {
   "actql/actql/physical_resources" @resources,
   "actql/actql/remote_credential" @credential,
   "actql/actql/remote_site_protocol" @remote_site,
+  "actql/actql/remote_transfer" @transfer,
   "actql/actql/remote_site_completion" @remote_completion,
   "actql/actql/execution_query" @query,
   "actql/actql/execution_relation" @execution,

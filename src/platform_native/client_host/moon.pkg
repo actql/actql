@@ -67,6 +67,8 @@ import {
   "actql/actql/platform_native/runtime_bundle",
   "actql/actql/remote_bundle" @bundle,
   "actql/actql/remote_site_protocol" @remote_site,
+  "actql/actql/remote_resident_site" @resident_site,
+  "actql/actql/remote_transfer" @transfer,
   "actql/actql/remote_site_completion" @remote_completion,
   "actql/actql/platform_native/remote_resident_host" @resident,
   "actql/actql/platform_native/remote_standard_host" @remote_output,
@@ -104,6 +106,7 @@ import {
 #cfg(target="js")
 import {
   "actql/actql/platform_node/local_filesystem" @node_filesystem,
+  "actql/actql/physical_manifest" @manifest,
 } for "wbtest"
 
 #cfg(target="native")

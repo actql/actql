@@ -22,6 +22,7 @@ fn admit_native_local_public_host_configuration(
 pub struct NativeLocalExecutionSite {
   binding : @remote_site.SiteJournalBinding
   manifest : @bundle.RemoteBundleManifest
+  file_producer : NativeLocalFileProducer?
 }
 
 ///|
@@ -38,10 +39,24 @@ fn NativeLocalExecutionSite::matches_placement(
 }
 
 ///|
+fn execution_site_bundle_selection(
+  files : @host.ClientHostExecutionSiteFiles,
+) -> (String, String, String, String, String) {
+  (
+    files.bundle_manifest,
+    files.bundle_signature,
+    files.bundle_trust,
+    files.signature_key_id,
+    files.target_triple,
+  )
+}
+
+///|
 fn admit_original_execution_site(
   select : (String) -> Result[Bytes, NativeLocalAdoptionIssue],
   files : @host.ClientHostExecutionSiteFiles,
   crypto : @crypto.Library,
+  verified~ : (@host.ClientHostExecutionSiteFiles, NativeLocalExecutionSite)? = None,
 ) -> Result[NativeLocalExecutionSite, NativeLocalAdoptionIssue] {
   let select_text = name => {
     select(name).bind(body => {
@@ -56,6 +71,12 @@ fn admit_original_execution_site(
     }) {
     Ok(value) => value
     Err(issue) => return Err(issue)
+  }
+  if verified is Some((original_files, original)) &&
+    original.binding.runtime_revision == binding.runtime_revision &&
+    execution_site_bundle_selection(original_files) ==
+    execution_site_bundle_selection(files) {
+    return Ok({ binding, manifest: original.manifest, file_producer: None, })
   }
   let manifest = match select_text(files.bundle_manifest) {
     Ok(value) => value
@@ -88,7 +109,7 @@ fn admit_original_execution_site(
     signature,
     files.target_triple,
   )
-  .map(manifest => { binding, manifest, })
+  .map(manifest => { binding, manifest, file_producer: None, })
   .map_err(issue => {
     match issue {
       @runtime_bundle.Signature(physical) => Crypto(physical)
@@ -116,8 +137,20 @@ pub fn NativeLocalJournalCapture::execution_site_in_original_read(
       guard configuration.execution_site_files() is Some(files) else {
         return Ok(None)
       }
-      admit_original_execution_site(select, files, self.crypto).map(site => {
-        Some(site)
+      admit_original_execution_site(select, files, self.crypto).bind(site => {
+        guard configuration.file_producer_selection() is Some(producer) else {
+          return Ok(Some(site))
+        }
+        admit_original_execution_site(
+          select,
+          producer.site,
+          self.crypto,
+          verified=Some((files, site)),
+        )
+        .bind(source => admit_original_file_producer(source, site, producer))
+        .map(file_producer => {
+          Some({ ..site, file_producer: Some(file_producer), })
+        })
       })
     })
   })

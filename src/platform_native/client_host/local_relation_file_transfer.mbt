@@ -79,6 +79,9 @@ pub fn NativeClientRelationFileWork::plan_original_file_compute_placement(
   guard self.access.source is ManagedRelationFiles(owner, _) else {
     return Err(ForeignAcquisition)
   }
+  guard site.file_producer is Some(_) else {
+    return Err(Placement(@local.Placement(@host.NoEligibleRemoteSite)))
+  }
   @local.plan_installed_captured_site_placement(
     owner,
     materials,
@@ -108,6 +111,7 @@ fn NativeClientRelationFileWork::prepare_original_file_compute_dispatch(
   transfer_destination : @remote_site.RemoteRetainedInputDestination,
   transfer_authority : @host.ClientRetainedTransferAuthority,
   publisher : NativeLocalPublisherBinding,
+  adopted : NativeLocalFileProducer,
 ) -> Result[NativePlacedFileDispatch, NativeLocalFileTransferIssue] {
   execution
   .prepare_dispatch(
@@ -120,6 +124,12 @@ fn NativeClientRelationFileWork::prepare_original_file_compute_dispatch(
     transfer_destination,
     transfer_authority,
     () => publisher.authority.scope,
+    authorize_route=Some(request => {
+      adopted.admits_transfer(
+        @host.client_retained_input_producer_dispatch(producer),
+        request,
+      )
+    }),
   )
   .map(pair => {
     let (dispatch, handoff) = pair
@@ -572,6 +582,7 @@ async fn[T] NativePlacedFileTransferGate::advance(
 /// The prepared execution's lifecycle owns these Transfer and output loans.
 pub(all) struct NativePlacedFilePhysical[P] {
   transfer : async (
+    NativeLocalFileProducer,
     @host.ClientRetainedInputProducer,
     @host.PublicationOutputExport,
     @remote_site.RemoteRetainedInputDestination,
@@ -613,6 +624,7 @@ pub fn[P] NativeClientRelationFileWork::placed_compute_task(
   publisher : NativeLocalPublisherBinding,
   coordinator : @remote_site.CoordinatorDispatchJournal,
   producer_request : @remote_site.DispatchRequest,
+  site : NativeLocalExecutionSite,
   task_attempt : Int32,
   dispatch_id : String,
   limits : @host.PublicationOutputExportLimits,
@@ -626,6 +638,7 @@ pub fn[P] NativeClientRelationFileWork::placed_compute_task(
   let destination = placement.destination()
   let begin_transfer = async fn(
     execution : @local.InstalledCapturedSiteExecution,
+    adopted : NativeLocalFileProducer,
   ) noraise {
     let (task, producer, source) = match
       self.original_file_acquisition_for_transfer(execution) {
@@ -653,7 +666,7 @@ pub fn[P] NativeClientRelationFileWork::placed_compute_task(
     // from this same export. Only a receipt or confirmed stop ends the loan.
     transfer.begin_input_loan(() => stream.cancel())
     match
-      (physical.transfer)(original, stream, destination, bytes => {
+      (physical.transfer)(adopted, original, stream, destination, bytes => {
         execution.charge_transfer(bytes)
       }) {
       Ok(TransferReceived(receipt)) => Ok(TransferReceived((original, receipt)))
@@ -669,6 +682,11 @@ pub fn[P] NativeClientRelationFileWork::placed_compute_task(
   placement.values_task(
     prepared,
     async fn(execution) noraise {
+      guard site.file_producer is Some(adopted) &&
+        adopted.destination == destination &&
+        adopted.admits_dispatch(producer_request) else {
+        return Err(refuse(RetainedInput(@host.AuthorizationUnavailable)))
+      }
       let original = match delivery.val {
         Some(original) => original
         None => {
@@ -676,7 +694,7 @@ pub fn[P] NativeClientRelationFileWork::placed_compute_task(
             return Err(@local.Fenced)
           }
           let (original, receipt) = match
-            transfer.advance(() => begin_transfer(execution)) {
+            transfer.advance(() => begin_transfer(execution, adopted)) {
             Ok(Some(value)) => value
             Ok(None) => return Ok(@local.AwaitingPlacedEvidence)
             Err(issue) => return Err(refuse(issue))
@@ -692,6 +710,7 @@ pub fn[P] NativeClientRelationFileWork::placed_compute_task(
               destination,
               physical.transfer_authority,
               publisher,
+              adopted,
             ) {
             Ok(value) => {
               // Preparation admitted the exact original Transfer and receipt.

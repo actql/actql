@@ -308,6 +308,7 @@ pub fn InstalledCapturedSiteExecution::prepare_dispatch(
   transfer_destination : @remote_site.RemoteRetainedInputDestination,
   transfer_authority : @publication_host.ClientRetainedTransferAuthority,
   authority : () -> String,
+  authorize_route~ : ((@transfer.RemoteTransferRequest) -> Bool)? = None,
 ) -> Result[
   (InstalledCapturedSiteDispatch, @publication_host.ClientRetainedTaskHandoff),
   InstalledCapturedSiteDispatchIssue,
@@ -326,6 +327,7 @@ pub fn InstalledCapturedSiteExecution::prepare_dispatch(
     transfer_destination,
     transfer_authority,
     authority,
+    authorize_route~,
   )
   .map_err(issue => Placement(issue))
   .bind(pair => {

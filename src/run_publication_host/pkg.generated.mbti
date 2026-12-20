@@ -3807,7 +3807,7 @@ pub fn prepare_parsed_client_effect_computation(@stage_syntax.Program, @program_
 
 pub fn prepare_parsed_effect_free_client_program(@stage_syntax.Program, @program_check.CheckEnvironment, @decode_core.Cursor?, ClientProgramPreparationLimits, source_catalog? : @program_check.PreparedSourceCatalog?) -> Result[PreparedClientProgram, ClientProgramPreparationIssue]
 
-pub fn prepare_placed_client_site_dispatch(ClientCapturedSitePlacement, @remote_site_protocol.CoordinatorDispatchJournal, Int32, String, ClientRetainedInputProducer, ClientRetainedTransferReceipt, @remote_site_protocol.RemoteRetainedInputDestination, ClientRetainedTransferAuthority, () -> String) -> Result[(ClientCapturedSiteDispatch, ClientRetainedTaskHandoff), ClientCapturedSiteDispatchIssue]
+pub fn prepare_placed_client_site_dispatch(ClientCapturedSitePlacement, @remote_site_protocol.CoordinatorDispatchJournal, Int32, String, ClientRetainedInputProducer, ClientRetainedTransferReceipt, @remote_site_protocol.RemoteRetainedInputDestination, ClientRetainedTransferAuthority, () -> String, authorize_route? : ((@remote_transfer.RemoteTransferRequest) -> Bool)?) -> Result[(ClientCapturedSiteDispatch, ClientRetainedTaskHandoff), ClientCapturedSiteDispatchIssue]
 
 pub fn prepare_prepared_client_full_sequence(PreparedClientProgram, Int32, @lowering_relation.SequenceLimits) -> Result[@lowering_relation.PreparedSequence, ClientValuesPipelineIssue]
 
@@ -6453,8 +6453,20 @@ pub struct ClientHostExecutionSiteFiles {
   target_triple : String
 }
 
+pub struct ClientHostFileProducerSelection {
+  site : ClientHostExecutionSiteFiles
+  coordinator_authority : String
+  operation_capability_cid : String
+  evidence_issuer_capability_cid : String
+  budget_cid : String
+  source_grant_cid : String
+  destination_grant_cid : String
+  route_capability_cid : String
+}
+
 type ClientHostSignerConfiguration
 pub fn ClientHostSignerConfiguration::execution_site_files(Self) -> ClientHostExecutionSiteFiles?
+pub fn ClientHostSignerConfiguration::file_producer_selection(Self) -> ClientHostFileProducerSelection?
 pub fn ClientHostSignerConfiguration::has_explicit_signers(Self) -> Bool
 pub fn ClientHostSignerConfiguration::original_wire(Self) -> String
 pub fn ClientHostSignerConfiguration::select_signer(Self, String) -> ClientHostSignerSelection?
