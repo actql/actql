@@ -965,6 +965,8 @@ pub fn read_captured_task_boundary(CapturedDAG, CapturedTaskBoundaryHooks, Captu
 
 pub fn read_captured_task_continuation(CapturedDAG, CapturedTaskBoundaryHooks, Int32, Int32, Int32, visitor_backing? : Int64) -> Result[CapturedTaskContinuation, CapturedTaskContinuationIssue]
 
+pub fn reclaim_closed_task_execution(CapturedDAG, TaskExecution, () -> Bool) -> Result[Bool, @physical_resources.LedgerIssue]
+
 pub fn reclaim_local_host_cleanup(() -> Bool) -> Bool
 
 pub fn record_captured_strategy_selection(CapturedDAG, Int32, StrategyRevision) -> Result[Unit, RunIssue]

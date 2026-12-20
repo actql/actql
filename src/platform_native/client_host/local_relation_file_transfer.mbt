@@ -9,6 +9,7 @@ pub(all) enum NativeLocalFileTransferIssue {
   DispatchUnconfirmed
   RetainedInput(@host.ClientRetainedTaskInputIssue)
   DispatchUnavailable(@remote_site.CoordinatorExecutionObservation)
+  Completion(@remote_completion.RemoteManagedTaskCompletionIssue)
 }
 
 ///|
@@ -400,5 +401,163 @@ pub fn[P] NativePlacedFileCompute::complete(
     { coordinator: self.record, output: self.output, material, },
     read_row,
     managed_inputs?,
+  )
+}
+
+///|
+/// The selected Site's physical output and the existing receiving owner.
+pub(all) struct NativePlacedFileOutputMaterial[P] {
+  port : @remote_completion.RemoteManagedCompletionPort[P, Int32]
+  material : P
+  read_row : (Int32, Int32) -> Result[String, @local.LocalValuesExecutionIssue]
+  managed_inputs : Array[@execution.ManagedProducerRead[Int32]]?
+}
+
+///|
+pub type NativePlacedFileConsumerCurrent = (String, String, Int32) -> Result[
+  @host.ClientRetainedConsumerPlan,
+  NativeLocalFileTransferIssue,
+]
+
+///|
+/// I/O borrowed from one already adopted execution Site and its Transfer.
+/// The prepared execution's lifecycle owns these Transfer and output loans.
+pub(all) struct NativePlacedFilePhysical[P] {
+  transfer : async (
+    Int32,
+    @host.PublicationOutputExport,
+    @remote_site.RemoteRetainedInputDestination,
+    (Int64) -> Result[Unit, @resources.LedgerIssue],
+  ) -> Result[@host.ClientRetainedTaskHandoff, NativeLocalFileTransferIssue] noraise
+  send : async (
+    String,
+    NativePlacedFileReceive,
+    NativePlacedFileConsumerCurrent,
+  ) -> NativePlacedFileObservation? noraise
+  observe : async (
+    @remote_site.DispatchRequest,
+    NativePlacedFileReceive,
+    NativePlacedFileConsumerCurrent,
+  ) -> NativePlacedFileObservation? noraise
+  receive_output : async (
+    @remote_site.DispatchRequest,
+    @remote_completion.RemoteManagedOutputProof,
+  ) -> Result[NativePlacedFileOutputMaterial[P], NativeLocalFileTransferIssue] noraise
+  current : (@remote_site.RemoteRetainedInputDestination) -> Bool
+  stopped : (@remote_site.DispatchRequest?) -> Bool
+}
+
+///|
+/// Drive the chosen File Compute as one ordinary DAG task. Transfer finishes
+/// before the durable Dispatch; subsequent turns observe that same attempt.
+pub fn[P] NativeClientRelationFileWork::placed_compute_task(
+  self : Self,
+  placement : @local.InstalledCapturedSitePlacement,
+  prepared : @connector.PreparedManagedExecution[
+    Int32,
+    Unit,
+    @strategy.RunIssue,
+  ],
+  publisher : NativeLocalPublisherBinding,
+  coordinator : @remote_site.CoordinatorDispatchJournal,
+  task_attempt : Int32,
+  dispatch_id : String,
+  limits : @host.PublicationOutputExportLimits,
+  physical : NativePlacedFilePhysical[P],
+  refuse : (NativeLocalFileTransferIssue) -> @local.LocalValuesExecutionIssue,
+) -> @local.InstalledPlacedValuesTask {
+  let delivery : Ref[NativePlacedFileDispatch?] = Ref(None)
+  let destination = placement.destination()
+  placement.values_task(
+    prepared,
+    async fn(execution) noraise {
+      let original = match delivery.val {
+        Some(original) => original
+        None => {
+          if !(physical.current)(destination) {
+            return Err(@local.Fenced)
+          }
+          let (producer, stream) = match
+            self.prepare_original_file_transfer_export(execution, limits) {
+            Ok(value) => value
+            Err(issue) => return Err(refuse(issue))
+          }
+          let handoff = {
+            defer stream.cancel()
+            (physical.transfer)(producer, stream, destination, bytes => {
+              execution.charge_transfer(bytes)
+            })
+          }
+          let handoff = match handoff {
+            Ok(value) => value
+            Err(issue) => return Err(refuse(issue))
+          }
+          match
+            self.prepare_original_file_compute_dispatch(
+              execution, coordinator, task_attempt, dispatch_id, handoff,
+            ) {
+            Ok(value) => {
+              delivery.val = Some(value)
+              value
+            }
+            Err(issue) => return Err(refuse(issue))
+          }
+        }
+      }
+      let consumer_current : NativePlacedFileConsumerCurrent = (
+        cid,
+        site,
+        generation,
+      ) => {
+        self.read_original_file_consumer_plan(
+          publisher, original, cid, site, generation,
+        )
+      }
+      let output = match
+        self.advance_original_file_compute(
+          publisher,
+          original,
+          physical.current,
+          (wire, receive) => (physical.send)(wire, receive, consumer_current),
+          (request, receive) => {
+            (physical.observe)(request, receive, consumer_current)
+          },
+        ) {
+        Ok(AwaitingFileEvidence) => return Ok(@local.AwaitingPlacedEvidence)
+        Ok(PlacedFileOutput(value)) => value
+        Err(issue) => return Err(refuse(issue))
+      }
+      let request = @remote_site.coordinator_dispatch_admission_request(
+        output.dispatched.delivery().admission,
+      )
+      let received = match (physical.receive_output)(request, output.output) {
+        Ok(value) => value
+        Err(issue) => return Err(refuse(issue))
+      }
+      if !(physical.current)(destination) {
+        return Err(@local.Fenced)
+      }
+      if self.require_current(observe_fresh_run=true) is Err(issue) {
+        return Err(refuse(FileWork(issue)))
+      }
+      output
+      .complete(
+        received.port,
+        received.material,
+        received.read_row,
+        managed_inputs?=received.managed_inputs,
+      )
+      .map(value => @local.PlacedValuesCompleted(value))
+      .map_err(issue => refuse(Completion(issue)))
+    },
+    () => {
+      let request = delivery.val.map(original => {
+        @remote_site.coordinator_dispatch_admission_request(
+          original.dispatch.delivery().admission,
+        )
+      })
+      (physical.stopped)(request)
+    },
+    issue => refuse(Placement(issue)),
   )
 }

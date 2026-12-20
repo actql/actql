@@ -147,6 +147,66 @@ pub fn[I] InstalledCapturedSitePlacement::start(
 }
 
 ///|
+/// Lend one selected reservation to the ordinary task driver. Selection may
+/// return this task before the driver authorizes the slot to start.
+pub fn[I] InstalledCapturedSitePlacement::values_task(
+  self : Self,
+  prepared : @connector.PreparedManagedExecution[I, Unit, @strategy.RunIssue],
+  advance : async (InstalledCapturedSiteExecution) -> Result[
+    InstalledPlacedValuesProgress,
+    LocalValuesExecutionIssue,
+  ] noraise,
+  stopped : () -> Bool,
+  refuse : (InstalledCapturedSiteDispatchIssue) -> LocalValuesExecutionIssue,
+) -> InstalledPlacedValuesTask {
+  let next = Ref(Some(prepared))
+  let running : Ref[InstalledCapturedSiteExecution?] = Ref(None)
+  {
+    advance: () => {
+      let original = match running.val {
+        Some(original) => original
+        None => {
+          guard next.val is Some(prepared) else { return Err(Fenced) }
+          next.val = None
+          match self.start(self.run, prepared) {
+            Ok(original) => {
+              running.val = Some(original)
+              original
+            }
+            Err(issue) => return Err(refuse(issue))
+          }
+        }
+      }
+      if !original.current() {
+        return Err(Fenced)
+      }
+      advance(original)
+    },
+    close: () => {
+      next.val = None
+      if running.val is Some(original) {
+        @strategy.close_task_execution(self.run, original.execution)
+      }
+    },
+    reclaim: () => {
+      guard running.val is Some(original) else { return true }
+      match
+        @strategy.reclaim_closed_task_execution(
+          self.run,
+          original.execution,
+          stopped,
+        ) {
+        Ok(true) => {
+          running.val = None
+          true
+        }
+        _ => false
+      }
+    },
+  }
+}
+
+///|
 /// Borrow the already received input of this reserved task. Once started,
 /// the slot is running and no longer appears in the selector for new tasks.
 pub fn InstalledCapturedSiteExecution::borrow_acquisition_for_transfer(

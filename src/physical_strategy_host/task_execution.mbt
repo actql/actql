@@ -1406,3 +1406,30 @@ pub fn refresh_task_execution_cleanup(
   }
   release_task_execution(run, execution)
 }
+
+///|
+/// Retire one closed execution using the installed Site's stop observation.
+/// A later cleanup turn only checks its still-held scratch and output.
+pub fn reclaim_closed_task_execution(
+  run : CapturedDAG,
+  execution : TaskExecution,
+  observe_stopped : () -> Bool,
+) -> Result[Bool, @resources.LedgerIssue] {
+  if !physical_equal(execution.owner, run.offer_owner) {
+    return Err(ForeignOwner)
+  }
+  if !execution.disposed {
+    return Err(InvalidCharge)
+  }
+  if execution.execution_settled {
+    return refresh_task_execution_cleanup(run, execution)
+  }
+  let stopped = observe_stopped()
+  if execution.execution_settled {
+    return refresh_task_execution_cleanup(run, execution)
+  }
+  if !stopped {
+    return Ok(false)
+  }
+  settle_task_execution(run, execution, true).map(_ => execution.hooks is None)
+}

@@ -446,7 +446,7 @@ fn retire_installed_query_task_reads(
 }
 
 ///|
-test "placed Query compute reserves its selected task's original Transfer budget" {
+async test "placed Query compute reserves its selected task's original Transfer budget" {
   let document =
     #|{"version":"actql/0.1","id":"placed-file-work","stages":[{"id":"capture","inputs":{"remote":{"connector":"pure-provider","resource":"records"}},"steps":[{"filter":"id > 0","as":"filtered"},{"select":["id"],"as":"selected"}],"results":{"rows":{"from":"selected","fields":["id"]}}},{"id":"compute","inputs":{"rows":{"result":{"stage":"capture","result":"rows"}}},"steps":[{"filter":"id > 1","as":"filtered"},{"select":["id"],"as":"selected"}],"results":{"rows":{"from":"selected","fields":["id"]}}}],"results":{"answer":{"from":{"stage":"compute","result":"rows"}}}}
   let value = installed_query_tasks_fixture(document~, pending=true)
@@ -597,6 +597,7 @@ test "placed Query compute reserves its selected task's original Transfer budget
     #|[{"id":1},{"id":2}]
   let transfer_bytes = @utf8.encode(original_rows).length().to_int64()
   let starts = Ref(0)
+  let retention_returned = Ref(false)
   let candidate = fn(
     registry : @connector.CapabilityRegistry,
   ) -> @connector.PreparedManagedExecution[Int32, Unit, @strategy.RunIssue] raise {
@@ -642,7 +643,7 @@ test "placed Query compute reserves its selected task's original Transfer budget
               cancel: () => (),
               dispose: () => (),
               settled: () => (),
-              retention_released: () => true,
+              retention_released: () => retention_returned.val,
               scratch_released: () => true,
               released: () => (),
               ready: () => Ok(()),
@@ -658,7 +659,29 @@ test "placed Query compute reserves its selected task's original Transfer budget
   )
   assert_eq(starts.val, 0)
   assert_eq(@resources.ledger_usage(value.ledger), before)
-  let started = selected.start(run, candidate(chosen)).unwrap()
+  let observed : Ref[InstalledCapturedSiteExecution?] = Ref(None)
+  let stop_checks = Ref(0)
+  let stop_confirmed = Ref(false)
+  let task = selected.values_task(
+    candidate(chosen),
+    original => {
+      if observed.val is Some(previous) {
+        guard physical_equal(previous, original) else { return Err(Fenced) }
+      }
+      observed.val = Some(original)
+      Ok(AwaitingPlacedEvidence)
+    },
+    () => {
+      stop_checks.val += 1
+      stop_confirmed.val
+    },
+    _ => Fenced,
+  )
+  assert_eq(starts.val, 0)
+  assert_eq(@resources.ledger_usage(value.ledger), before)
+  assert_true((task.advance)() is Ok(AwaitingPlacedEvidence))
+  assert_true((task.advance)() is Ok(AwaitingPlacedEvidence))
+  let started = observed.val.unwrap()
   assert_eq(starts.val, 1)
   let reserved = @resources.ledger_usage(value.ledger)
   assert_eq(
@@ -700,13 +723,20 @@ test "placed Query compute reserves its selected task's original Transfer budget
     @resources.ledger_usage(value.ledger).transferred_bytes,
     before.transferred_bytes + transfer_bytes,
   )
-  @strategy.close_task_execution(run, started.execution())
+  (task.close)()
   assert_true(started.borrow_acquisition_for_transfer(value.owner) is None)
   assert_true(started.charge_transfer(1L) is Err(ClosedReservation))
-  @strategy.settle_task_execution(run, started.execution(), true).unwrap()
-  assert_true(
-    @strategy.refresh_task_execution_cleanup(run, started.execution()).unwrap(),
-  )
+  let stopped = @resources.ledger_usage(value.ledger)
+  assert_false((task.reclaim)())
+  assert_eq(@resources.ledger_usage(value.ledger), stopped)
+  stop_confirmed.val = true
+  assert_false((task.reclaim)())
+  assert_eq(stop_checks.val, 2)
+  retention_returned.val = true
+  assert_true((task.reclaim)())
+  assert_true((task.reclaim)())
+  assert_eq(stop_checks.val, 2)
+  assert_eq(starts.val, 1)
   close_installed_query_tasks_fixture(value)
 }
 

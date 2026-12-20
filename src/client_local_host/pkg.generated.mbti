@@ -3126,6 +3126,7 @@ pub fn InstalledCapturedSiteExecution::prepare_dispatch(Self, @physical_strategy
 type InstalledCapturedSitePlacement
 pub fn InstalledCapturedSitePlacement::destination(Self) -> @remote_site_protocol.RemoteRetainedInputDestination
 pub fn[I] InstalledCapturedSitePlacement::start(Self, @physical_strategy_host.CapturedDAG, @connector_sdk.PreparedManagedExecution[I, Unit, @physical_strategy_host.RunIssue]) -> Result[InstalledCapturedSiteExecution, InstalledCapturedSiteDispatchIssue]
+pub fn[I] InstalledCapturedSitePlacement::values_task(Self, @connector_sdk.PreparedManagedExecution[I, Unit, @physical_strategy_host.RunIssue], async (InstalledCapturedSiteExecution) -> Result[InstalledPlacedValuesProgress, LocalValuesExecutionIssue] noraise, () -> Bool, (InstalledCapturedSiteDispatchIssue) -> LocalValuesExecutionIssue) -> InstalledPlacedValuesTask
 
 type InstalledDuckDBAcquisition
 
