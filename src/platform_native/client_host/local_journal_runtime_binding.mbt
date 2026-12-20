@@ -374,7 +374,11 @@ pub fn NativeLocalJournalCapture::adopted_sdk_source_in_original_read(
       _ => None
     }
     self
-    .read_adopted_sdk_check_environment_in_original_read(name, evidence)
+    .read_adopted_sdk_check_environment_in_original_read(
+      name,
+      evidence,
+      graph=host.graph_snapshot_store_selected(),
+    )
     .map(environment => Some({ source: Some(source), environment, https_site, }))
   })
 }
