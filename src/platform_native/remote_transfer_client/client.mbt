@@ -2312,18 +2312,6 @@ pub fn reclaim_durable_destination_material(
 }
 
 ///|
-fn direct_destination_envelope_exchange(
-  client : @http.Client,
-  url : String,
-  request : @transfer.RemoteTransferRequest,
-  observe_material~ : Bool = false,
-) -> Result[@http.NativeHttpResponse, NativeRemoteTransferClientIssue] {
-  direct_destination_envelope_request(url, request, observe_material~).bind(http => {
-    direct_http_request(client, http).map_err(issue => Physical(issue))
-  })
-}
-
-///|
 /// Observe the authenticated receiver's original receipt after Direct HTTP
 /// commit, including after either process has restarted.
 pub fn read_direct_destination_receipt(
@@ -2352,21 +2340,10 @@ pub fn observe_direct_destination_material(
   (@transfer.RemoteTransferDestinationReceipt, Bool),
   NativeRemoteTransferClientIssue,
 ] {
-  let (base, _) = match direct_location(origin, request) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
-  let response = match
-    direct_destination_envelope_exchange(
-      client,
-      base + "/receipt",
-      request,
-      observe_material~,
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
-  admit_direct_destination_material_reply(response, request, observe_material)
+  drive_direct_http(
+    client,
+    direct_destination_receipt_step(origin, request, observe_material),
+  )
 }
 
 ///|
@@ -2408,27 +2385,10 @@ pub fn reconcile_settled_direct_destination_receipt(
   (@transfer.RemoteTransferRecord, @transfer.RemoteTransferDestinationReceipt),
   NativeRemoteTransferClientIssue,
 ] {
-  let request = @transfer.record_request(record)
-  let progress = @transfer.direct_transfer_progress(record)
-  if progress != @transfer.DirectTransferSourceSettled &&
-    progress != @transfer.DirectTransferCommitted {
-    return Err(ReconciliationRequired)
-  }
-  let receipt = match read_direct_destination_receipt(client, origin, request) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
-  if progress == @transfer.DirectTransferSourceSettled {
-    let committed = match @transfer.prepare_destination_commit(record) {
-      Ok(value) => value
-      Err(issue) => return Err(Protocol(issue))
-    }
-    match commit_durable_transition(journal, committed) {
-      Ok(_) => ()
-      Err(issue) => return Err(issue)
-    }
-  }
-  Ok((record, receipt))
+  drive_direct_http(
+    client,
+    reconcile_settled_direct_receipt_step(journal, origin, record, () => true),
+  )
 }
 
 ///|

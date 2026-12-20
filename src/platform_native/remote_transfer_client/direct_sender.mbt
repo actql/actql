@@ -516,6 +516,109 @@ pub async fn reconcile_durable_direct_transfer_from_source_cooperative(
 }
 
 ///|
+fn direct_destination_receipt_step(
+  origin : String,
+  request : @transfer.RemoteTransferRequest,
+  observe_material : Bool,
+) -> DirectHttpStep[
+  Result[
+    (@transfer.RemoteTransferDestinationReceipt, Bool),
+    NativeRemoteTransferClientIssue,
+  ],
+] {
+  let (base, _) = match direct_location(origin, request) {
+    Ok(value) => value
+    Err(issue) => return DirectDone(Err(issue))
+  }
+  match
+    direct_destination_envelope_request(
+      base + "/receipt",
+      request,
+      observe_material~,
+    ) {
+    Ok(http) =>
+      DirectExchange(http, response => {
+        DirectDone(
+          response
+          .map_err(issue => Physical(issue))
+          .bind(reply => {
+            admit_direct_destination_material_reply(
+              reply, request, observe_material,
+            )
+          }),
+        )
+      })
+    Err(issue) => DirectDone(Err(issue))
+  }
+}
+
+///|
+fn reconcile_settled_direct_receipt_step(
+  journal : @journal.Journal,
+  origin : String,
+  record : @transfer.RemoteTransferRecord,
+  current : () -> Bool,
+) -> DirectHttpStep[
+  Result[
+    (@transfer.RemoteTransferRecord, @transfer.RemoteTransferDestinationReceipt),
+    NativeRemoteTransferClientIssue,
+  ],
+] {
+  let progress = @transfer.direct_transfer_progress(record)
+  if (
+      progress != @transfer.DirectTransferSourceSettled &&
+      progress != @transfer.DirectTransferCommitted
+    ) ||
+    !current() {
+    return DirectDone(Err(ReconciliationRequired))
+  }
+  direct_destination_receipt_step(
+    origin,
+    @transfer.record_request(record),
+    false,
+  ).then(observed => {
+    DirectDone(
+      observed.bind(pair => {
+        if !current() {
+          return Err(ReconciliationRequired)
+        }
+        let (receipt, _) = pair
+        if progress == @transfer.DirectTransferSourceSettled {
+          match @transfer.prepare_destination_commit(record) {
+            Ok(transition) =>
+              commit_durable_transition(journal, transition).map(_ => {
+                (record, receipt)
+              })
+            Err(issue) => Err(Protocol(issue))
+          }
+        } else {
+          Ok((record, receipt))
+        }
+      }),
+    )
+  })
+}
+
+///|
+/// Complete a durably stopped occurrence by reading its authenticated
+/// destination receipt. Recovery borrows no source reader.
+pub async fn reconcile_settled_direct_destination_receipt_cooperative(
+  journal : @journal.Journal,
+  http : NativeDirectTransferHttpExchange,
+  origin : String,
+  record : @transfer.RemoteTransferRecord,
+  current : () -> Bool,
+) -> Result[
+  (@transfer.RemoteTransferRecord, @transfer.RemoteTransferDestinationReceipt),
+  NativeRemoteTransferClientIssue,
+] noraise {
+  drive_direct_http_cooperative(
+    http,
+    reconcile_settled_direct_receipt_step(journal, origin, record, current),
+  )
+}
+
+///|
 /// Read the receiver's durable receipt through the original Direct Transfer
 /// channel. The envelope is the same bounded receipt observation used by Native.
 pub async fn read_direct_destination_receipt_cooperative(
@@ -527,26 +630,15 @@ pub async fn read_direct_destination_receipt_cooperative(
   @transfer.RemoteTransferDestinationReceipt,
   NativeRemoteTransferClientIssue,
 ] noraise {
-  let (base, _) = match direct_location(origin, request) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
-  let observe = match
-    direct_destination_envelope_request(base + "/receipt", request) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
   if !current() {
     return Err(ReconciliationRequired)
   }
-  let reply = match http(observe) {
-    Ok(value) => value
-    Err(issue) => return Err(Physical(issue))
-  }
+  let reply = drive_direct_http_cooperative(
+    http,
+    direct_destination_receipt_step(origin, request, false),
+  )
   if !current() {
     return Err(ReconciliationRequired)
   }
-  admit_direct_destination_material_reply(reply, request, false).map(value => {
-    value.0
-  })
+  reply.map(pair => pair.0)
 }

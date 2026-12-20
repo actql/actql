@@ -49,13 +49,16 @@ fn direct_sender_reply(
 }
 
 ///|
-async fn direct_sender_cooperative_case(lost_commit : Bool) -> Unit {
+async fn direct_sender_cooperative_case(
+  lost_commit : Bool,
+  cold~ : Bool = false,
+) -> Unit {
   let path = create_direct_sender_test_directory()
   defer remove_direct_sender_test_directory(path)
   let (sender_database, sender) = open_direct_sender_test_journal(
     path + "/sender.sqlite",
   )
-  defer sender_database.close_checked().unwrap()
+  defer (if !cold { sender_database.close_checked().unwrap() })
   let (receiver_database, receiver) = open_direct_sender_test_journal(
     path + "/receiver.sqlite",
   )
@@ -185,23 +188,82 @@ async fn direct_sender_cooperative_case(lost_commit : Bool) -> Unit {
       @transfer.direct_transfer_progress(sender.require(request).unwrap())
       is @transfer.DirectTransferSourceSettled,
     )
-    let confirmed = reconcile_durable_direct_transfer_from_source_cooperative(
-      sender,
-      origin,
-      request,
-      source,
-      http,
-      () => true,
-    ).unwrap()
-    assert_true(@transfer.record_is_destination_committed(confirmed))
     expected.push((@http.Post, occurrence + "/commit"))
-    expected.push((@http.Get, occurrence))
-    let receipt = read_direct_destination_receipt_cooperative(
-      http,
-      origin,
-      request,
-      () => true,
-    ).unwrap()
+    let (confirmed, receipt) = if cold {
+      assert_true(sender.close())
+      sender_database.close_checked().unwrap()
+      let database = @node.open_node_local_journal(
+        path + "/sender.sqlite",
+        false,
+        65536L,
+      ).unwrap()
+      defer database.close_checked().unwrap()
+      let recovered = @journal.borrow_pinned_transfer_journal(
+        database,
+        8,
+        4096,
+        1024L,
+        max_destination_readers=4L,
+      ).unwrap()
+      defer ignore(recovered.close())
+      let record = recovered.require(request).unwrap()
+      let revision = @transfer.record_revision(record)
+      // The authenticated request can return after this Work has lost
+      // authority. Its observation must leave the sender's revision intact.
+      let current = Ref(true)
+      let revoked_during_receipt : NativeDirectTransferHttpExchange = async fn(
+        call,
+      ) noraise {
+        let reply = http(call)
+        current.val = false
+        reply
+      }
+      assert_true(
+        reconcile_settled_direct_destination_receipt_cooperative(
+          recovered,
+          revoked_during_receipt,
+          origin,
+          record,
+          () => current.val,
+        )
+        is Err(ReconciliationRequired),
+      )
+      assert_eq(
+        @transfer.record_revision(recovered.require(request).unwrap()),
+        revision,
+      )
+      let result = reconcile_settled_direct_destination_receipt_cooperative(
+        recovered,
+        http,
+        origin,
+        record,
+        () => true,
+      ).unwrap()
+      assert_eq(
+        @transfer.record_revision(recovered.require(request).unwrap()),
+        revision + 1,
+      )
+      expected.push((@http.Post, base + "/receipt"))
+      result
+    } else {
+      let confirmed = reconcile_durable_direct_transfer_from_source_cooperative(
+        sender,
+        origin,
+        request,
+        source,
+        http,
+        () => true,
+      ).unwrap()
+      expected.push((@http.Get, occurrence))
+      let receipt = read_direct_destination_receipt_cooperative(
+        http,
+        origin,
+        request,
+        () => true,
+      ).unwrap()
+      (confirmed, receipt)
+    }
+    assert_true(@transfer.record_is_destination_committed(confirmed))
     let receiver_receipt = observe_committed_direct_destination_receipt(
       receiver, request,
     ).unwrap()
@@ -230,7 +292,9 @@ async fn direct_sender_cooperative_case(lost_commit : Bool) -> Unit {
   assert_eq(trace, expected)
   assert_eq(reads.val, 2)
   assert_eq(stops.val, 1)
-  assert_true(sender.close())
+  if !cold {
+    assert_true(sender.close())
+  }
   assert_true(receiver.close())
 }
 
@@ -242,4 +306,9 @@ async test "cooperative direct sender reconciles a lost commit by exact GET" {
 ///|
 async test "cooperative direct sender retries cancellation without copying again" {
   direct_sender_cooperative_case(false)
+}
+
+///|
+async test "cooperative direct sender restores the settled occurrence without opening the source" {
+  direct_sender_cooperative_case(true, cold=true)
 }
