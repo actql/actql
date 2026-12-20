@@ -123,6 +123,8 @@ pub fn client_installed_configured_https_submit(InstalledLocalRuntime, String, S
 
 pub fn client_installed_configured_https_wait(InstalledLocalRuntime, String, () -> Bytes?, String, () -> Double, () -> String, (Int32) -> @js_async.Promise[Bool]) -> @js_async.Promise[Result[String, String]]
 
+pub fn client_installed_file_retained_consumer_current_query(@client_host.NativeClientRelationFileWork, @client_host.NativeLocalPublisherBinding, @client_host.NativePlacedFileDispatch, String, String, Int32, String) -> Result[(@remote_site_protocol.DispatchRequest, String, (String, String) -> Result[@remote_site_protocol.RemoteRetainedCurrentReply, @run_publication_host.ClientRetainedTaskInputIssue]), @client_host.NativeLocalFileTransferIssue]
+
 pub fn client_installed_local_attach(InstalledLocalSdkLease, String) -> Result[String, InstalledLocalRuntimeIssue]
 
 pub fn client_installed_local_cancellation(InstalledLocalSdkLease, String, Bool) -> Result[String, String]

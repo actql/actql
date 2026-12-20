@@ -8995,6 +8995,9 @@ pub struct ClientRetainedConsumerPlan {
   intent : @remote_site_protocol.RemoteRetainedInputIntent
   plan : @remote_site_protocol.RemoteRetainedInputPlan
   receipt_cid : String
+  max_chunks : Int32
+  max_manifest_bytes : Int32
+  max_referenced_bytes : Int64
 }
 
 pub struct ClientRetainedExplanationContext {

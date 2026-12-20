@@ -75,7 +75,7 @@ export async function startHttpsOutboundSiteGateway({
   receiveObservation,
   retainedInput,
   receiveRetainedInput,
-  readRetainedConsumerCurrent,
+  prepareRetainedConsumerCurrent,
   maxRequestBytes = 65_536,
   maxPendingDispatches = 1024,
   idlePollMilliseconds = 1000,
@@ -108,10 +108,9 @@ export async function startHttpsOutboundSiteGateway({
             'retainedInputTransferEnvelope', 'admitRetainedInputResult']
             .some(name => typeof retainedInput[name] !== 'function') ||
           typeof receiveRetainedInput !== 'function')) ||
-      (readRetainedConsumerCurrent !== undefined &&
-        (typeof readRetainedConsumerCurrent !== 'function' ||
-          typeof retainedInput?.prepareRetainedConsumerCurrentQuery !== 'function' ||
-          typeof retainedInput?.retainedInputCurrentReplyFacts !== 'function')) ||
+      (prepareRetainedConsumerCurrent !== undefined &&
+        (typeof prepareRetainedConsumerCurrent !== 'function' ||
+          typeof receiveRetainedInput !== 'function')) ||
       !Number.isSafeInteger(maxRequestBytes) || maxRequestBytes <= 0 ||
       !Number.isSafeInteger(maxPendingDispatches) ||
       maxPendingDispatches <= 0 ||
@@ -194,7 +193,9 @@ export async function startHttpsOutboundSiteGateway({
     retained,
   ) => {
     const identity = control.identity(dispatch);
-    const key = `${operation}:${identity}`;
+    const key = operation === 'retained-current'
+      ? `${operation}:${identity}:${createHash('sha256').update(retained.envelope).digest('hex')}`
+      : `${operation}:${identity}`;
     const inputBindingBody = delivery?.inputBindingBody;
     const suppliedEnvelope = delivery?.dispatchEnvelope;
     const receiveOriginalObservation = delivery?.receiveOriginalObservation;
@@ -218,7 +219,7 @@ export async function startHttpsOutboundSiteGateway({
       : operation === 'retained-transfer'
         ? retainedInput.retainedInputTransferEnvelope(retained.plan)
         : operation === 'retained-current'
-          ? retainedInput.retainedInputCurrentEnvelope(retained.query)
+          ? retained.envelope
           : undefined;
     let entry = pending.get(key);
     if (suppliedEnvelope !== undefined &&
@@ -230,7 +231,8 @@ export async function startHttpsOutboundSiteGateway({
       if (entry.receiveOriginalObservation !== receiveOriginalObservation) {
         fail('OutboundObservationReceiverCollision');
       }
-      if (retainedEnvelope !== undefined && entry.envelope !== retainedEnvelope) {
+      if (retainedEnvelope !== undefined && (entry.envelope !== retainedEnvelope ||
+          entry.retained.returnSaved !== retained.returnSaved)) {
         fail('OutboundRetainedInputBindingCollision');
       }
       if (operation === 'dispatch' &&
@@ -387,41 +389,30 @@ export async function startHttpsOutboundSiteGateway({
       replyJson(response, 404, {error: 'not_found'});
       return;
     }
-    const scope = {binding, consumerCid};
+    const scope = {binding, consumerCid, queryId};
     const abort = new AbortController();
     const close = () => abort.abort();
     response.once('close', close);
     try {
-      const original = readRetainedConsumerCurrent(scope);
-      if (original === undefined || original.consumer.cid !== consumerCid) {
+      const original = prepareRetainedConsumerCurrent(scope);
+      if (original === undefined) {
         replyJson(response, 404, {error: 'not_found'});
         return;
       }
-      const query = retainedInput.prepareRetainedConsumerCurrentQuery(original, binding, queryId);
-      const envelope = retainedInput.retainedInputCurrentEnvelope(query);
-      if (JSON.parse(envelope).dispatch_request_cid !== control.identity(original.dispatch)) {
-        fail('OutboundRetainedInputDispatchMismatch');
-      }
-      const producerReply = await waitFor(original.dispatch, abort.signal,
+      const {envelope} = original;
+      const saved = await waitFor(original.dispatch, abort.signal,
         'retained-current', undefined, undefined, undefined, undefined, undefined, undefined,
-        {query, limits: original.limits, discardWithoutWaiters: true});
-      // The producer round trip has completed. Borrow the original scope
-      // again so a replacement or cancellation during I/O cannot be returned.
-      const latest = readRetainedConsumerCurrent(scope);
-      if (latest === undefined || latest.consumer.cid !== consumerCid) {
+        {envelope, admitCurrent: original.admit, discardWithoutWaiters: true, returnSaved: true});
+      // Reborrow the original Coordinator selection after the producer await.
+      const latest = prepareRetainedConsumerCurrent(scope);
+      if (latest === undefined || latest.envelope !== envelope) {
         replyJson(response, 404, {error: 'not_found'});
         return;
       }
-      const checked = retainedInput.prepareRetainedConsumerCurrentQuery(latest, binding, queryId);
-      if (retainedInput.retainedInputCurrentEnvelope(checked) !== envelope) {
-        replyJson(response, 404, {error: 'not_found'});
-        return;
-      }
-      const saved = retainedInput.retainedInputCurrentReplyFacts(producerReply);
-      const admitted = retainedInput.admitRetainedInputCurrentReply(checked,
-        {cid: saved.cid, wire: saved.wire}, latest.limits);
-      replyJson(response, 200, {query: envelope,
-        reply: retainedInput.retainedInputCurrentReplyFacts(admitted).wire});
+      // The current owner admits the same exact producer bytes before they leave
+      // this authenticated request. The gateway relays the admitted original.
+      latest.admit(saved);
+      replyJson(response, 200, {query: envelope, reply: saved.wire});
     } catch {
       if (!abort.signal.aborted) replyJson(response, 503, {error: 'current_unavailable'});
     } finally {
@@ -464,7 +455,7 @@ export async function startHttpsOutboundSiteGateway({
       }
       const body = await readBounded(request, maxRequestBytes);
       if (request.url === retainedCurrent) {
-        if (body !== '{}' || readRetainedConsumerCurrent === undefined ||
+        if (body !== '{}' || prepareRetainedConsumerCurrent === undefined ||
             certificateBinding !== binding) {
           replyJson(response, 404, {error: 'not_found'});
           return;
@@ -509,15 +500,14 @@ export async function startHttpsOutboundSiteGateway({
               saved, entry.retained.current, entry.retained.limits)
             : entry.operation === 'retained-transfer'
               ? retainedInput.admitRetainedInputResult(entry.retained.plan, saved)
-              : retainedInput.admitRetainedInputCurrentReply(entry.retained.query, saved,
-                entry.retained.limits);
+              : entry.retained.admitCurrent(saved);
         } catch { continue; }
         // The common owner admits the exact report. The Host must confirm its
         // custody before we ACK or discard this transport delivery obligation.
         observationAdmissionAttempted = true;
         await receiveRetainedInput(Object.freeze({operation: entry.operation,
           dispatch: entry.dispatch, binding, saved, admitted}));
-        settle(entry, 'resolve', admitted);
+        settle(entry, 'resolve', entry.retained.returnSaved ? saved : admitted);
         replyJson(response, 200, {accepted: true});
         return;
       }
@@ -882,7 +872,10 @@ export async function startHttpsOutboundSiteGateway({
       }
       const query = retainedInput.prepareRetainedInputCurrentQuery(plan, queryId);
       return waitFor(dispatch, signal, 'retained-current', undefined, undefined,
-        undefined, undefined, undefined, undefined, {query, limits});
+        undefined, undefined, undefined, undefined, {
+          envelope: retainedInput.retainedInputCurrentEnvelope(query),
+          admitCurrent: saved => retainedInput.admitRetainedInputCurrentReply(query, saved, limits),
+        });
     },
     release({dispatch, signal} = {}) {
       if (dispatch === undefined) fail('InvalidOutboundDispatch');

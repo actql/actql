@@ -361,6 +361,9 @@ pub struct ClientRetainedConsumerPlan {
   intent : @remote.RemoteRetainedInputIntent
   plan : @remote.RemoteRetainedInputPlan
   receipt_cid : String
+  max_chunks : Int32
+  max_manifest_bytes : Int32
+  max_referenced_bytes : Int64
 }
 
 ///|
@@ -455,7 +458,16 @@ fn admit_retained_consumer_current_record(
   let receipt_cid = @transfer.destination_receipt_cid(route.receipt)
   prepare_client_placed_retained_route_plan(route).map(pair => {
     let (intent, plan) = pair
-    { producer, current, intent, plan, receipt_cid, }
+    {
+      producer,
+      current,
+      intent,
+      plan,
+      receipt_cid,
+      max_chunks,
+      max_manifest_bytes,
+      max_referenced_bytes,
+    }
   })
 }
 

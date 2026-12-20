@@ -1582,37 +1582,33 @@ test('authenticated placed consumer borrows the original producer current reply'
     let revokeOnReply = true;
     let coordinatorUnavailable = false;
     let reads = 0;
-    const unused = () => { throw new Error('unused'); };
+    const simultaneousReads = new Set();
+    let confirmSimultaneousReads;
+    const bothReads = new Promise(resolve => { confirmSimultaneousReads = resolve; });
     const gateway = await startHttpsOutboundSiteGateway({
       key: material.serverKey, cert: material.serverCertificate, ca: material.ca, control,
       siteAuthorities: new Map([
         [material.siteFingerprint, {siteKey: 'site-a', siteGeneration: 1}],
         [new X509Certificate(material.foreignCertificate).fingerprint256, consumerSite],
       ]),
-      retainedInput: {
-        retainedInputIntentFacts: unused, retainedInputPlanEnvelope: unused,
-        admitRetainedInputPlan: unused, retainedInputTransferEnvelope: unused,
-        admitRetainedInputResult: unused, retainedInputPlanFacts: unused,
-        prepareRetainedConsumerCurrentQuery: (original, peer, challenge) => {
-          assert.equal(original.consumer.cid, consumer);
-          assert.deepEqual(peer, consumerSite);
-          return {dispatch_request_cid: producerCid, challenge};
-        },
-        retainedInputCurrentEnvelope: query => JSON.stringify(query),
-        admitRetainedInputCurrentReply: (query, saved) => {
-          assert.equal(saved.cid, physicalCid(saved.wire));
-          assert.deepEqual(JSON.parse(saved.wire), {challenge: query.challenge});
-          return saved;
-        },
-        retainedInputCurrentReplyFacts: reply => reply,
-      },
-      readRetainedConsumerCurrent: ({binding, consumerCid}) => {
+      prepareRetainedConsumerCurrent: ({binding, consumerCid, queryId}) => {
         reads += 1;
         if (coordinatorUnavailable) throw new Error('Coordinator Read unavailable');
-        if (!current || binding.siteKey !== consumerSite.siteKey || consumerCid !== consumer) {
-          return undefined;
+        if (!current || consumerCid !== consumer) return undefined;
+        assert.deepEqual(binding, consumerSite);
+        if (queryId.endsWith('-reader')) {
+          simultaneousReads.add(queryId);
+          if (simultaneousReads.size === 2) confirmSimultaneousReads();
         }
-        return {consumer: {cid: consumer}, dispatch: producer, limits: {}};
+        return {
+          dispatch: producer,
+          envelope: JSON.stringify({dispatch_request_cid: producerCid, challenge: queryId}),
+          admit(saved) {
+            assert.equal(saved.cid, physicalCid(saved.wire));
+            assert.deepEqual(JSON.parse(saved.wire), {challenge: queryId});
+            return saved;
+          },
+        };
       },
       receiveRetainedInput: () => { if (revokeOnReply) current = false; },
     });
@@ -1649,4 +1645,26 @@ test('authenticated placed consumer borrows the original producer current reply'
       assert.equal(gateway.pending(), 0);
     }
     assert.equal(reads, 5);
+
+    const source = '/v1/sites/site-a/generations/1/outbound';
+    const parallel = ['first-reader', 'second-reader'].map(challenge =>
+      post(gateway.origin, route, consumerTls, '{}', headers(challenge)));
+    await bothReads;
+    assert.equal(gateway.pending(), 2);
+    const received = new Set();
+    for (let index = 0; index < parallel.length; index++) {
+      const query = await post(gateway.origin, source + '/poll', sourceTls);
+      assert.equal(query.status, 200);
+      const {challenge} = JSON.parse(query.body);
+      assert.equal(received.has(challenge), false);
+      received.add(challenge);
+      assert.equal((await post(gateway.origin, source + '/observations', sourceTls,
+        JSON.stringify({challenge}))).status, 200);
+    }
+    const replies = await Promise.all(parallel);
+    assert.deepEqual(replies.map(reply => reply.status), [200, 200]);
+    assert.deepEqual(replies.map(reply => JSON.parse(JSON.parse(reply.body).reply).challenge),
+      ['first-reader', 'second-reader']);
+    assert.equal(gateway.pending(), 0);
+    assert.equal(reads, 9);
   });
