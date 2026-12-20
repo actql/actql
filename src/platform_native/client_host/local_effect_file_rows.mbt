@@ -103,6 +103,7 @@ pub fn NativeLocalSavedEffectFileRow::prepare_file_write(
   staging : String,
   prepare_response : (Int32) -> Bool,
   predecessor : @row_file.NativeRelationFileReplacementAck?,
+  root_primitives? : @filesystem.LocalRootPrimitives,
 ) -> Result[
   @row_file.NativeRelationFileTargetIO,
   NativeLocalSavedEffectFileWriteIssue,
@@ -125,6 +126,7 @@ pub fn NativeLocalSavedEffectFileRow::prepare_file_write(
       self.ordered_mutation(kind, staging),
       prepare_response,
       predecessor~,
+      root_primitives?,
     )
   } else {
     match kind {
@@ -136,6 +138,7 @@ pub fn NativeLocalSavedEffectFileRow::prepare_file_write(
           staging,
           prepare_response,
           predecessor~,
+          root_primitives?,
         )
       Delete =>
         @row_file.prepare_native_relation_file_target_delete_io(
@@ -145,6 +148,7 @@ pub fn NativeLocalSavedEffectFileRow::prepare_file_write(
           staging,
           prepare_response,
           predecessor~,
+          root_primitives?,
         )
       Update =>
         @row_file.prepare_native_relation_file_target_update_io(
@@ -154,6 +158,7 @@ pub fn NativeLocalSavedEffectFileRow::prepare_file_write(
           (self.version, self.changes_wire, staging),
           prepare_response,
           predecessor~,
+          root_primitives?,
         )
     }
   }
@@ -384,4 +389,21 @@ pub fn NativeLocalEffectResumeOriginal::prepare_saved_effect_file_rows_in_origin
   // Explicit no-file-call inventory, not a successful missing constructor.
   // Zero rows still require the later original Set/Run/publication chain.
   demand
+}
+
+///|
+/// Select the original adopted File writer before preparing rows for a saved
+/// Effect. The physical application receives these same checked rows.
+pub fn NativeLocalEffectResumeOriginal::prepare_adopted_file_effect_rows_in_original_read(
+  self : Self,
+  file : NativeLocalFileRun,
+  rows : Array[NativeLocalSavedEffectFileRow],
+) -> (@execution.ExecutionCapacity, Int64)? raise NativeLocalSavedEffectFileRowsIssue {
+  guard file.declared_sources() is Some(declarations) else {
+    raise NativeLocalSavedEffectFileRowsIssue::InstallationUnavailable
+  }
+  self.prepare_saved_effect_file_rows_in_original_read(
+    declarations.effect_writes,
+    rows,
+  )
 }

@@ -3,6 +3,7 @@
 type NativeFileObservation
 
 ///|
+#cfg(not(target="js"))
 pub fn Writer::replace_observed_file(
   _self : Writer,
   _original : NativeFileObservation,

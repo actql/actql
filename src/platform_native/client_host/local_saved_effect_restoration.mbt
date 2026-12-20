@@ -767,7 +767,10 @@ pub fn NativeLocalSavedEffectReview::construct_approval_in_entered_constructor(
   }
   let capture_ready = restoration.phase is CaptureReady
   restoration.phase = ConstructorAttempted
-  let publication_required = action is Approve || action is Reconcile
+  let publication_required = match action {
+    Approve | Reconcile | SignedResolution(_, Some(_)) => true
+    Reject | SignedResolution(_, None) => false
+  }
   restoration.publication_required = publication_required
   let effect_limits = saved_effect_computation_limits
   let compilation = effect_limits.program.checking.compilation

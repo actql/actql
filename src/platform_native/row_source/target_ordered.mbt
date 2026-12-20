@@ -8,6 +8,7 @@ pub fn prepare_native_relation_file_ordered_target_io(
   mutation : NativeRelationFileTargetMutation,
   before_response : (Int32) -> Bool,
   predecessor~ : NativeRelationFileReplacementAck? = None,
+  root_primitives? : @files.LocalRootPrimitives,
 ) -> Result[NativeRelationFileTargetIO, NativeRelationFileIssue] {
   guard provider.ordered_key is Some(key) else { return Err(InvalidInput) }
   prepare_native_relation_file_target_io_original(
@@ -16,6 +17,7 @@ pub fn prepare_native_relation_file_ordered_target_io(
     key_wire,
     mutation,
     predecessor~,
+    root_primitives?,
     before_response=Some(before_response),
     staged_update=mutation.writes(),
     ordered_key=Some(key),

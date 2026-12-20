@@ -60,8 +60,8 @@ fn native_relation_file_target_insert_construction_original(
       prepared_provider=Some(provider),
     )
     is Some(controls) &&
-    @files.native_filesystem_write_layout() is Some(writer) &&
-    @files.native_filesystem_read_layout() is Some(reader) else {
+    file_target_filesystem_capacity(provider, true)
+    is Some((fixed_transport, filesystem, span)) else {
     return None
   }
   let empty : @execution.PreparationRepresentationUnits = {
@@ -119,23 +119,6 @@ fn native_relation_file_target_insert_construction_original(
     }
     (@execution.execution_capacity_execution_bytes(extent), units, insertion)
   }
-  // Root/Reader transport is already in the live document quote. Before the
-  // observation only its fixed custody/path layout is needed.
-  guard file_capture_transport_capacity(
-      provider.selection,
-      { ..limits, page: { ..limits.page, max_bytes: 0, }, chunk_bytes: 0, },
-      reader,
-    )
-    is Some(fixed_transport) else {
-    return None
-  }
-  let native = 2L *
-    (writer.writer_payload_bytes + writer.external_object_overhead_bytes) +
-    8L * provider.selection.name.length().to_int64() +
-    8L * 64L +
-    10L * 17L +
-    10L * limits.diagnostic_ceiling.to_int64() +
-    2L
   let carrier : @execution.PreparationRepresentationUnits = {
     // Staging, lock, typed insertion variant, callback and original ACK.
     record_headers: 22L,
@@ -149,7 +132,7 @@ fn native_relation_file_target_insert_construction_original(
     @execution.preparation_representation_cost(write) is Some(write_bytes) &&
     @execution.checked_preparation_add_product(
       controls +
-      native +
+      filesystem +
       (if observed_bytes is None { fixed_transport } else { document }),
       write_bytes,
       1L,
@@ -166,8 +149,7 @@ fn native_relation_file_target_insert_construction_original(
       },
     ])
     is Some(raw_units) &&
-    target_update_native_placement(raw_units, fixed_transport + native)
-    is Some(raw) else {
+    target_update_native_placement(raw_units, span) is Some(raw) else {
     return None
   }
   Some((capacity, raw))
@@ -270,8 +252,8 @@ fn native_relation_file_target_write_construction(
       page=Some(projected),
     )
     is Some(observation) &&
-    @files.native_filesystem_write_layout() is Some(writer) &&
-    @files.native_filesystem_read_layout() is Some(reader) &&
+    file_target_filesystem_capacity(provider, false)
+    is Some((_, filesystem, span)) &&
     @encode.text_writer_construction_inventory(
       projected.max_bytes,
       projected.max_nodes,
@@ -334,20 +316,6 @@ fn native_relation_file_target_write_construction(
     is Some(emitter) else {
     return None
   }
-  let names = 16L * provider.selection.name.length().to_int64() +
-    8L * 64L +
-    10L * 17L +
-    8L
-  let native = reader.root_payload_bytes +
-    reader.reader_payload_bytes +
-    reader.observation_payload_bytes +
-    2L * reader.acquisition_payload_bytes +
-    5L * reader.external_object_overhead_bytes +
-    12L * provider.selection.directory.length().to_int64() +
-    2L * (writer.writer_payload_bytes + writer.external_object_overhead_bytes) +
-    names +
-    16L * limits.diagnostic_ceiling.to_int64() +
-    6L
   guard @execution.preparation_representation_cost({
       // Same generation/ACK/predecessor, plus callback/Result controls. The
       // complete changes buffer and replacement overlap remain held on error.
@@ -359,15 +327,107 @@ fn native_relation_file_target_write_construction(
     })
     is Some(carriers) &&
     @execution.execution_capacity(
-      controls + observation + native + carriers + emitter,
-      controls + observation + native + carriers + emitter,
+      controls + observation + filesystem + carriers + emitter,
+      controls + observation + filesystem + carriers + emitter,
     )
     is Some(extra) &&
     @execution.add_execution_capacity(construction, extra) is Some(capacity) &&
-    target_update_native_placement(raw_units, native) is Some(raw) else {
+    target_update_native_placement(raw_units, span) is Some(raw) else {
     return None
   }
   Some((capacity, raw))
+}
+
+///|
+#cfg(target="native")
+fn file_target_filesystem_capacity(
+  provider : NativeRelationFilePreparedProvider,
+  inserting : Bool,
+) -> (Int64, Int64, Int64)? {
+  let limits = provider.limits
+  guard @files.native_filesystem_write_layout() is Some(writer) &&
+    @files.native_filesystem_read_layout() is Some(reader) else {
+    return None
+  }
+  let writers = 2L *
+    (writer.writer_payload_bytes + writer.external_object_overhead_bytes)
+  let paths = provider.selection.name.length().to_int64()
+  let diagnostic = limits.diagnostic_ceiling.to_int64()
+  if inserting {
+    // The measured document quote already includes transport after observation.
+    guard file_capture_transport_capacity(
+        provider.selection,
+        { ..limits, page: { ..limits.page, max_bytes: 0, }, chunk_bytes: 0, },
+        reader,
+      )
+      is Some(fixed) else {
+      return None
+    }
+    let filesystem = writers +
+      8L * paths +
+      8L * 64L +
+      10L * 17L +
+      10L * diagnostic +
+      2L
+    Some((fixed, filesystem, fixed + filesystem))
+  } else {
+    let filesystem = reader.root_payload_bytes +
+      reader.reader_payload_bytes +
+      reader.observation_payload_bytes +
+      2L * reader.acquisition_payload_bytes +
+      5L * reader.external_object_overhead_bytes +
+      12L * provider.selection.directory.length().to_int64() +
+      writers +
+      16L * paths +
+      8L * 64L +
+      10L * 17L +
+      8L +
+      16L * diagnostic +
+      6L
+    Some((0L, filesystem, filesystem))
+  }
+}
+
+///|
+#cfg(target="js")
+fn file_target_filesystem_capacity(
+  provider : NativeRelationFilePreparedProvider,
+  inserting : Bool,
+) -> (Int64, Int64, Int64)? {
+  let limits = provider.limits
+  guard @files.node_file_custody_io_layout(
+      provider.selection.directory,
+      limits.diagnostic_ceiling,
+      limits.chunk_bytes,
+    )
+    is Some(layout) &&
+    @execution.preparation_representation_cost({
+      // The replacement Writer and exclusive marker each retain a name,
+      // descriptor and ownership. The staged body uses the original quote.
+      record_headers: 2L * layout.record_headers,
+      reference_slots: 2L * layout.reference_slots,
+      scalar_words: 2L * layout.scalar_words,
+      owned_utf16_units: 2L * layout.owned_utf16_units +
+      4L *
+      (
+        provider.selection.name.length().to_int64() +
+        64L +
+        layout.diagnostic_bytes.to_int64()
+      ),
+      owned_wire_bytes: 0L,
+    })
+    is Some(filesystem) else {
+    return None
+  }
+  if inserting {
+    local_file_read_transport_capacity(provider.selection, {
+      ..limits,
+      page: { ..limits.page, max_bytes: 0, },
+      chunk_bytes: 0,
+    }).map(fixed => (fixed, filesystem, 0L))
+  } else {
+    Some((0L, filesystem, 0L))
+  }
 }
 
 ///|

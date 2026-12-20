@@ -155,3 +155,57 @@ test "Node restores private file generations and refuses a changed original desc
     root.restore_private_file_projection(original) is Err(GenerationMismatch),
   )
 }
+
+///|
+test "Local replacement uses the live exclusive marker and retains the renamed file" {
+  let path = new_root()
+  defer remove_root(path)
+  let primitives = node_local_filesystem()
+  let root = @filesystem.open_root_in_current_read_context_with_custody(
+    path,
+    128,
+    private_root=true,
+    primitives~,
+  ).unwrap()
+  defer root.close().unwrap()
+
+  let initial = root.create_file_writer_with_custody("initial", 16L).unwrap()
+  initial.append(b"original").unwrap()
+  let original = initial.seal_file("target.json").unwrap()
+  let observed = root.observe_file("target.json").unwrap()
+  let marker = root
+    .acquire_exclusive_lock_with_custody("target.json.actql-write.lock")
+    .unwrap()
+  assert_true(
+    root.acquire_exclusive_lock_with_custody("target.json.actql-write.lock")
+    is Err(_),
+  )
+
+  let wrong = root
+    .acquire_exclusive_lock_with_custody("another.json.actql-write.lock")
+    .unwrap()
+  let staged = root.create_file_writer_with_custody("staged", 16L).unwrap()
+  staged.append(b"replacement").unwrap()
+  assert_true(
+    staged.replace_observed_file(observed, wrong) is Err(GenerationMismatch),
+  )
+  wrong.close_checked().unwrap()
+  assert_eq(
+    root.observe_file("target.json").unwrap().generation().unwrap(),
+    original,
+  )
+
+  let replacement = staged.replace_observed_file(observed, marker).unwrap()
+  assert_true(
+    staged.replace_observed_file(observed, marker) is Err(WriterClosed),
+  )
+  staged.cancel().unwrap()
+  marker.close_checked().unwrap()
+  assert_true(root.inspect_generation("staged") is Ok(None))
+  assert_true(
+    root.inspect_generation("target.json.actql-write.lock") is Ok(None),
+  )
+  let reader = root.open_reader("target.json", replacement).unwrap()
+  assert_eq(reader.next(16).unwrap().bytes, b"replacement")
+  reader.finish().unwrap()
+}

@@ -155,6 +155,33 @@ pub fn NativeLocalJournalCapture::prepare_saved_effect_file_work_in_original_rea
 }
 
 ///|
+/// Construct the saved approval with the restored File Work's original
+/// capacity and scope. The CLI and SDK only supply the active owner check.
+pub fn NativeLocalSavedEffectFileWork::construct_saved_approval(
+  self : Self,
+  review : NativeLocalSavedEffectReview,
+  record_bytes : Int32,
+  action : NativeLocalEffectCheckpointAction,
+  current_work : () -> Bool,
+  report_placement : (NativeLocalSavedEffectPlacementIssue) -> Unit,
+  verify_request_value_policy~ : ((String) -> String?)? = None,
+) -> Result[Unit, NativeLocalAdoptionIssue] {
+  guard self.entry is Some(entry) else {
+    return Err(OriginalResourceScopePending)
+  }
+  review.construct_approval_in_entered_constructor(
+    entry,
+    record_bytes,
+    action,
+    () => self.capacity,
+    capacity => self.capacity = capacity,
+    () => self.entry is Some(_) && current_work(),
+    report_placement,
+    verify_request_value_policy~,
+  )
+}
+
+///|
 /// Grow the same entry before any target, result registration or physical
 /// handoff. Keep the attempted capacity when the original scope refuses it.
 pub fn NativeLocalSavedEffectFileWork::grow_in_original_read(

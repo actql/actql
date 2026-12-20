@@ -197,6 +197,12 @@ fn physical_create_failure(
 }
 
 ///|
+extern "js" fn set_file_mode(descriptor : Int32, mode : UInt32) -> Unit = "(descriptor, mode) => process.getBuiltinModule('node:fs').fchmodSync(descriptor, mode)"
+
+///|
+extern "js" fn rename_file(from : String, to : String) -> Unit = "(from, to) => process.getBuiltinModule('node:fs').renameSync(from, to)"
+
+///|
 /// The Node Local adapter supplies physical operations. Loading the common
 /// Host and using it in a Worker does not import this package.
 #export_name("nodeLocalFilesystem")
@@ -230,6 +236,11 @@ pub fn node_local_filesystem() -> @filesystem.LocalRootPrimitives {
         Err(error) if error.code() == "ENOENT" => Ok(None)
         Err(error) => Err(Read(error.message()))
       }
+    },
+    set_mode: (descriptor, mode) => {
+      observe_local_io(() => set_file_mode(descriptor, mode)).map_err(error => {
+        Write(error.message())
+      })
     },
     sync: descriptor => {
       observe_local_io(() => sync_descriptor(descriptor)).map_err(error => {
@@ -265,6 +276,11 @@ pub fn node_local_filesystem() -> @filesystem.LocalRootPrimitives {
       observe_local_io(() => link_name(from, to)).map_err(
         physical_create_failure,
       )
+    },
+    rename: (from, to) => {
+      observe_local_io(() => rename_file(from, to)).map_err(error => {
+        Write(error.message())
+      })
     },
     unlink: path => {
       match observe_local_io(() => remove_file(path)) {

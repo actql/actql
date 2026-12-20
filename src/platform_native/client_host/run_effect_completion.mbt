@@ -38,16 +38,34 @@ pub(all) suberror NativeFileEffectCompletionIssue {
 }
 
 ///|
-/// Publish the same restored computation. The caller supplies the original
-/// Store preparation, including its durable private attempt and Result bytes.
+/// Publish the restored computation in its original Store, keeping the
+/// private attempt on the same Work until commit or cleanup is acknowledged.
 pub fn NativeLocalEffectResumeOriginal::publish_completed_file_effect_in_original_read(
   self : Self,
-  saved : NativeFileEffectPublication,
-  open_private : (NativeLocalSavedEffectApprovalOriginal) -> (() -> NativeFileEffectPreparedPublication raise) raise,
-  remember_failure : (@native_publication.NativeRunPublicationIssue) -> Unit,
+  operation : NativeLocalStoreOperation,
+  store : @publication_store.Store,
+  work : NativeLocalSavedEffectFileWork,
+  run_installation : String,
+  max_payload_bytes : Int64,
   now : () -> String,
+  retain_publisher : (NativeLocalPublisherBinding) -> Unit,
+  retain_service : (@native_publication.NativeRunPublicationService) -> Unit,
+  remember_failure : (@native_publication.NativeRunPublicationIssue) -> Unit,
   remember_observation : (NativeLocalObservedRunState) -> Unit,
+  sdk_policy? : NativeLocalRunPolicyBinding,
 ) -> NativeClientSavedRunState raise {
+  let saved : NativeFileEffectPublication = {
+    members: [],
+    bindings: [],
+    schemas: [],
+    generations: [],
+    failed_generation: None,
+    output_failure: None,
+    pending: None,
+    retained_cleanup_failure: None,
+    commit_attempted: false,
+    committed: None,
+  }
   let retained : Ref[NativeClientSavedRunState?] = Ref(None)
   @publication.client_publish_completed_effect({
     confirm_capture: next => next(self.saved_effect_application_subject()),
@@ -55,9 +73,25 @@ pub fn NativeLocalEffectResumeOriginal::publish_completed_file_effect_in_origina
       next(self.same_saved_effect_application_record(read))
     },
     open_private: read => {
-      let commit = open_private(read.original)
+      work.publication = Some(saved)
       next => {
-        let prepared = Ok(commit()) catch { error => Err(error) }
+        let prepared = Ok(
+          self.prepare_file_effect_publication_in_original_read(
+            operation,
+            store,
+            read.original,
+            work,
+            saved,
+            run_installation,
+            max_payload_bytes,
+            now(),
+            retain_publisher,
+            retain_service,
+            sdk_policy,
+          ),
+        ) catch {
+          error => Err(error)
+        }
         next(prepared)
       }
     },
@@ -116,7 +150,7 @@ pub fn NativeLocalEffectResumeOriginal::publish_completed_file_effect_in_origina
 
 ///|
 /// Bind the approved Run's Results and receipts to the caller's existing Store.
-pub fn NativeLocalEffectResumeOriginal::prepare_file_effect_publication_in_original_read(
+fn NativeLocalEffectResumeOriginal::prepare_file_effect_publication_in_original_read(
   self : Self,
   operation : NativeLocalStoreOperation,
   store : @publication_store.Store,
@@ -128,7 +162,7 @@ pub fn NativeLocalEffectResumeOriginal::prepare_file_effect_publication_in_origi
   now : String,
   retain_publisher : (NativeLocalPublisherBinding) -> Unit,
   retain_service : (@native_publication.NativeRunPublicationService) -> Unit,
-  sdk_policy? : NativeLocalRunPolicyBinding,
+  sdk_policy : NativeLocalRunPolicyBinding?,
 ) -> NativeFileEffectPreparedPublication raise {
   let materials = selection.run_materials()
   guard materials.request is Some(request) else {
@@ -163,7 +197,7 @@ pub fn NativeLocalEffectResumeOriginal::prepare_file_effect_publication_in_origi
 ///|
 /// Stage the original approved File Effect's Results in its checked Store.
 /// Keep the service and each generation on the caller's existing owner.
-pub fn NativeLocalEffectResumeOriginal::stage_file_effect_publication_in_original_read(
+fn NativeLocalEffectResumeOriginal::stage_file_effect_publication_in_original_read(
   self : Self,
   publisher : NativeLocalPublisherBinding,
   original : NativeLocalSavedEffectApprovalOriginal,
@@ -544,7 +578,7 @@ fn NativeClientRunJournal::finish_file_effect_resume_locked(
       return Err(CapacityExceeded)
     }
     let raw = @sqlite.publication_construction_block_bound(nodes, nodes, bytes)
-    if raw < 1L {
+    if !@resources.valid_working_placement(raw) {
       return Err(CapacityExceeded)
     }
     match reserve(r, e, raw) {

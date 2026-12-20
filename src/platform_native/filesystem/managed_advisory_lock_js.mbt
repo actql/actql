@@ -5,6 +5,7 @@ struct Lock {
   close_descriptor : (Int32) -> Result[Unit, NativeFilesystemIssue]
   mut descriptor : Int32?
   mut close_failure : NativeFilesystemIssue?
+  marker : Writer?
 }
 
 ///|
@@ -13,11 +14,15 @@ fn Root::owned_advisory_lock(self : Root, descriptor : Int32) -> Lock {
     close_descriptor: self.primitives.close,
     descriptor: Some(descriptor),
     close_failure: None,
+    marker: None,
   }
 }
 
 ///|
 pub fn Lock::close_checked(self : Lock) -> Result[Unit, NativeFilesystemIssue] {
+  if self.marker is Some(marker) {
+    return marker.cancel()
+  }
   if self.close_failure is Some(issue) {
     return Err(issue)
   }
@@ -130,4 +135,35 @@ pub fn Root::acquire_lock(
   name : String,
 ) -> Result[Lock, NativeFilesystemIssue] {
   self.acquire_lock_with_custody(name).map_err(NativeLockOpenFailure::issue)
+}
+
+///|
+// Own an exclusive, ordinary sibling marker using the same writer custody.
+// The marker is unlinked only after its descriptor returns and its inode matches.
+fn Root::owned_exclusive_lock(self : Root, marker : Writer) -> Lock {
+  {
+    close_descriptor: self.primitives.close,
+    descriptor: None,
+    close_failure: None,
+    marker: Some(marker),
+  }
+}
+
+///|
+pub fn Root::acquire_exclusive_lock_with_custody(
+  self : Root,
+  name : String,
+) -> Result[Lock, NativeLockOpenFailure] {
+  if !valid_object_name(name) {
+    return Err(managed_lock_open_failure(InvalidName, None))
+  }
+  match self.create_file_writer_with_custody(name, 1L) {
+    Ok(marker) => Ok(self.owned_exclusive_lock(marker))
+    Err(failure) =>
+      Err({
+        original_issue: failure.issue(),
+        lock: failure.writer.map(marker => self.owned_exclusive_lock(marker)),
+        advisory_port_absent: false,
+      })
+  }
 }

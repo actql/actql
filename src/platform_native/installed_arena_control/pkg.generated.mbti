@@ -645,6 +645,7 @@ pub fn InstalledArenaWorkerSelectionReply::original_selection(Self) -> Installed
 
 type InstalledLocalRequestScope[I]
 pub fn[I] InstalledLocalRequestScope::acquire(Self[I], Int64, @physical_resources.LedgerLimits, @host_bootstrap.NativeBackedInitializationBudget, grow_in_process_window? : Bool) -> Result[(InstalledArenaRetainedExecution, @physical_resources.BackedPreparationAdmission[I]), InstalledLocalRequestScopeIssue]
+pub fn[I] InstalledLocalRequestScope::acquire_nonmodel(Self[I], Int64, @physical_resources.LedgerLimits) -> Result[InstalledArenaRetainedExecution, InstalledLocalRequestScopeIssue]
 pub fn[I] InstalledLocalRequestScope::close(Self[I], after_execution? : () -> Bool) -> Result[Unit, InstalledLocalRequestScopeIssue]
 pub fn[I] InstalledLocalRequestScope::enter(Self[I]) -> Result[Unit, InstalledLocalRequestScopeIssue]
 pub fn[I] InstalledLocalRequestScope::leave(Self[I]) -> Result[Unit, InstalledLocalRequestScopeIssue]

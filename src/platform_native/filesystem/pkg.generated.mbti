@@ -11,6 +11,8 @@ pub fn native_filesystem_read_layout() -> NativeFilesystemReadLayout?
 
 pub fn native_filesystem_write_layout() -> NativeFilesystemWriteLayout?
 
+pub fn node_file_custody_io_layout(String, Int32, Int32) -> LocalFileCustodyIoLayout?
+
 pub fn open_private_root(String, diagnostic_ceiling? : Int32?) -> Result[Root, NativeFilesystemIssue]
 
 pub fn open_private_root_with_custody(String, diagnostic_ceiling? : Int32?) -> Result[Root, NativeRootOpenFailure]

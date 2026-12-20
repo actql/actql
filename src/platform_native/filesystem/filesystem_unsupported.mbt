@@ -324,6 +324,7 @@ pub fn Root::acquire_lock_with_custody(
 }
 
 ///|
+#cfg(not(target="js"))
 pub fn Root::acquire_exclusive_lock_with_custody(
   _self : Root,
   _name : String,

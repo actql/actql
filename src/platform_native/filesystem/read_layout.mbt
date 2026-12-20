@@ -34,3 +34,23 @@ pub(all) struct LocalFileCustodyIoLayout {
   owned_utf16_units : Int64
   owned_wire_bytes : Int64
 }
+
+///|
+/// The Node handles and stat views used by the existing file custody.
+pub fn node_file_custody_io_layout(
+  directory : String,
+  diagnostic_bytes : Int32,
+  chunk_bytes : Int32,
+) -> LocalFileCustodyIoLayout? {
+  guard diagnostic_bytes > 0 && chunk_bytes > 0 && chunk_bytes <= 1048576 else {
+    return None
+  }
+  Some({
+    diagnostic_bytes,
+    record_headers: 2L + 4L + 4L + 12L + 3L,
+    reference_slots: 7L + 4L + 16L + 16L + 3L,
+    scalar_words: 13L + 8L + 32L + 12L + 6L,
+    owned_utf16_units: 4L * (directory.length().to_int64() + 129L),
+    owned_wire_bytes: chunk_bytes.to_int64(),
+  })
+}

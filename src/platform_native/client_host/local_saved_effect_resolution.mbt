@@ -123,64 +123,9 @@ fn NativeLocalSavedEffectReview::resolve_initial_original(
   // Both unsigned emitters are closed flat records (at most twelve fields,
   // with one claim Array). Back this non-text measurement frame first; the
   // SAME emitter then supplies actual bytes/nodes/depth for its text writer.
-  let measurement = @encode.text_writer_construction_inventory(0, 12, 2).unwrap()
-  match
-    self.capture.prepare_model_entry_construction(
-      None,
-      additional_controls=Some({
-        // Reuse the existing Native review emitter's larger fixed frame:
-        // twelve borrowed field tuples, Writer controls and two digest slots.
-        // This emitter has eleven pairs and two shorter original operation IDs.
-        // Two retained slots plus the acknowledged record option/map frame.
-        // One scoped signing tuple borrows the same capture and material;
-        // its option/tuple headers and references are retained before restore.
-        // Three initial scope constructors (approval, resolution, Host) also
-        // hand off their existing scope/subject pair without a second read.
-        // Fund those transient pair headers/references before any constructor.
-        // The Submission continuation adds one borrowed capture option and a
-        // closure slot; strict Account selection adds only transient scalars.
-        // The SAME admitted control now retains one optional Host public-key
-        // pair. Its full-reader result, legacy wrapper and correspondence
-        // matcher overlap with that pair and four scoped forwarding options.
-        // The retained PublicKey owns encoded44/body<=256/CID71 characters;
-        // its SAME canonical PEM has113. Back all484 retained UTF16 units
-        // and their string/object controls, even where the reader aliases
-        // existing storage. No EVP/private key or wire buffer is retained.
-        // Two control/Result frames plus four borrowed references/scalars
-        // cover same-operation HMAC and boundary custody refresh. The key is
-        // already retained by the existing Epoch operation's custody slot.
-        // The SAME signing constructor now retains private immutable DATA
-        // through this original Read: at most three payload/tag byte pairs
-        // (2048+32 each) and the Host key projection (106+30 bytes). Its
-        // bounded field strings fit within those three 2048-byte payloads;
-        // the existing public-key/string allowance above remains additive.
-        // Thirty-two headers, sixty-four references and eight scalar words
-        // conservatively cover its private record, field/option/packet tuples,
-        // byte objects and temporary packet Array. The control body aliases
-        // the original row; no Header, wire copy or permission is retained.
-        record_headers: saved_effect_decision_emission_controls.record_headers +
-        measurement.record_headers +
-        28L +
-        32L,
-        reference_slots: saved_effect_decision_emission_controls.reference_slots +
-        measurement.reference_slots +
-        46L +
-        64L,
-        scalar_words: saved_effect_decision_emission_controls.scalar_words +
-        measurement.scalar_words +
-        16L +
-        8L,
-        owned_utf16_units: saved_effect_decision_emission_controls.owned_utf16_units +
-        measurement.owned_utf16_units +
-        484L +
-        3L * 2048L,
-        owned_wire_bytes: saved_effect_decision_emission_controls.owned_wire_bytes +
-        3L * (2048L + 32L) +
-        136L,
-      }),
-    ) {
+  match self.fund_saved_resolution_construction(limits, None) {
     Ok(_) => ()
-    Err(issue) => return Err(SavedResolutionOriginal(issue))
+    Err(issue) => return Err(issue)
   }
   let decided_at = match
     @values.epoch_milliseconds_timestamp(@env.now().reinterpret_as_int64()) {
@@ -341,19 +286,195 @@ fn NativeLocalSavedEffectReview::resolve_initial_original(
     Ok(value) => value
     Err(issue) => return Err(SavedResolutionReviewer(issue))
   }
+  commit_saved_effect_reviewer_resolution(
+    authenticated,
+    materials,
+    approval.map(value => value.0),
+    retain_resume,
+  )
+}
+
+///|
+fn NativeLocalSavedEffectReview::fund_saved_resolution_construction(
+  self : Self,
+  limits : @checkpoint.WireLimits,
+  signed_extent : Int32?,
+) -> Result[Unit, NativeLocalSavedEffectResolutionIssue] {
+  let measurement = @encode.text_writer_construction_inventory(0, 12, 2).unwrap()
+  self.capture
+  .prepare_model_entry_construction(
+    signed_extent,
+    nodes=Int32::min(signed_extent.unwrap_or(0), limits.max_nodes),
+    depth=if signed_extent is Some(_) { limits.max_depth } else { 0 },
+    additional_controls=Some({
+      // Reuse the existing Native review emitter's larger fixed frame:
+      // twelve borrowed field tuples, Writer controls and two digest slots.
+      // This emitter has eleven pairs and two shorter original operation IDs.
+      // Two retained slots plus the acknowledged record option/map frame.
+      // One scoped signing tuple borrows the same capture and material;
+      // its option/tuple headers and references are retained before restore.
+      // Three initial scope constructors (approval, resolution, Host) also
+      // hand off their existing scope/subject pair without a second read.
+      // Fund those transient pair headers/references before any constructor.
+      // The Submission continuation adds one borrowed capture option and a
+      // closure slot; strict Account selection adds only transient scalars.
+      // The SAME admitted control now retains one optional Host public-key
+      // pair. Its full-reader result, legacy wrapper and correspondence
+      // matcher overlap with that pair and four scoped forwarding options.
+      // The retained PublicKey owns encoded44/body<=256/CID71 characters;
+      // its SAME canonical PEM has113. Back all484 retained UTF16 units
+      // and their string/object controls, even where the reader aliases
+      // existing storage. No EVP/private key or wire buffer is retained.
+      // Two control/Result frames plus four borrowed references/scalars
+      // cover same-operation HMAC and boundary custody refresh. The key is
+      // already retained by the existing Epoch operation's custody slot.
+      // The SAME signing constructor now retains private immutable DATA
+      // through this original Read: at most three payload/tag byte pairs
+      // (2048+32 each) and the Host key projection (106+30 bytes). Its
+      // bounded field strings fit within those three 2048-byte payloads;
+      // the existing public-key/string allowance above remains additive.
+      // Thirty-two headers, sixty-four references and eight scalar words
+      // conservatively cover its private record, field/option/packet tuples,
+      // byte objects and temporary packet Array. The control body aliases
+      // the original row; no Header, wire copy or permission is retained.
+      record_headers: saved_effect_decision_emission_controls.record_headers +
+      measurement.record_headers +
+      28L +
+      32L,
+      reference_slots: saved_effect_decision_emission_controls.reference_slots +
+      measurement.reference_slots +
+      46L +
+      64L,
+      scalar_words: saved_effect_decision_emission_controls.scalar_words +
+      measurement.scalar_words +
+      16L +
+      8L,
+      owned_utf16_units: saved_effect_decision_emission_controls.owned_utf16_units +
+      measurement.owned_utf16_units +
+      484L +
+      3L * 2048L,
+      owned_wire_bytes: saved_effect_decision_emission_controls.owned_wire_bytes +
+      3L * (2048L + 32L) +
+      136L,
+    }),
+  )
+  .map_err(issue => SavedResolutionOriginal(issue))
+}
+
+///|
+/// Resolve a caller-signed answer under the same saved checkpoint and
+/// initialized Reviewer registration. Only the Host attestation is signed here.
+fn NativeLocalSavedEffectReview::resolve_signed_original_in_original_read(
+  self : Self,
+  resolution_wire : String,
+  approval_evidence_wire : String?,
+  host_configuration_file : String,
+) -> Result[
+  (NativeClientRunRecord, NativeLocalEffectResumeOriginal?),
+  NativeLocalSavedEffectResolutionIssue,
+] {
+  guard self.approval_original is Some(original) &&
+    self._retained_original is Some(metadata) &&
+    self.capture.opening is JournalAcquired(host) &&
+    self.saved_approval_original_live(original) &&
+    metadata.state.status == @publication.WaitingCheckpoint else {
+    return Err(SavedResolutionUnavailable)
+  }
+  let limits = native_checkpoint_limits()
+  let units = resolution_wire.length()
+  let approval_units = approval_evidence_wire
+    .map(wire => wire.length())
+    .unwrap_or(0)
+  if units > limits.max_wire_bytes || approval_units > limits.max_wire_bytes {
+    return Err(SavedResolutionEncoding)
+  }
+  match
+    self.fund_saved_resolution_construction(
+      limits,
+      Some((units + approval_units) * 3),
+    ) {
+    Ok(_) => ()
+    Err(issue) => return Err(issue)
+  }
+  guard @checkpoint.read_checkpoint_resolution_proof_input(
+      resolution_wire, limits,
+    )
+    is Ok(proof) else {
+    return Err(SavedResolutionEncoding)
+  }
+  let initial = match
+    host.restore_initial_signing_original(capture=Some(self.capture)) {
+    Ok(value) => value
+    Err(issue) => return Err(SavedResolutionOriginal(issue))
+  }
+  let (binding, installed) = match
+    self.bind_initial_effect_reviewer(initial, host_configuration_file, () => {
+      @env.now().to_double()
+    }) {
+    Ok(value) => value
+    Err(issue) => return Err(SavedResolutionReviewer(issue))
+  }
+  let authenticated = match
+    binding.authenticate_resolution(resolution_wire, limits) {
+    Ok(value) => value
+    Err(issue) => return Err(SavedResolutionReviewer(issue))
+  }
+  let key = match
+    host.acquire_initial_reviewer_signing_key(initial, installed) {
+    Ok(value) => value
+    Err(issue) => return Err(SavedResolutionKey(issue))
+  }
+  let materials = match
+    prepare_local_reviewer_materials(InitialReviewerKey(key), binding, (
+      checkpoint,
+      _,
+    ) => {
+      proof
+      .prepare_original(checkpoint)
+      .map(value => ResolutionOriginal(value))
+      .map_err(issue => ProofBody(issue))
+    }) {
+    Ok(value) => value
+    Err(issue) => return Err(SavedResolutionProof(issue))
+  }
+  guard materials.original.revision == metadata.revision &&
+    materials.original.state.status == @publication.WaitingCheckpoint else {
+    return Err(SavedResolutionUnavailable)
+  }
+  commit_saved_effect_reviewer_resolution(
+    authenticated,
+    materials,
+    approval_evidence_wire,
+    materials.proof.decision() == @checkpoint.Approved,
+  )
+}
+
+///|
+fn commit_saved_effect_reviewer_resolution(
+  authenticated : NativeLocalAuthenticatedEffectReviewer,
+  materials : NativeLocalReviewerProofMaterials,
+  approval_evidence_wire : String?,
+  retain_resume : Bool,
+) -> Result[
+  (NativeClientRunRecord, NativeLocalEffectResumeOriginal?),
+  NativeLocalSavedEffectResolutionIssue,
+] {
+  let binding = authenticated.binding
+  let host = binding.host
   // Read/Resolve authority cannot become Host Sign authority. This existing
   // owner restores its independent actual initialized subject and Account.
-  let account = match host.restore_initial_host_signing_account(installed) {
+  let account = match
+    host.restore_initial_host_signing_account(binding.installed) {
     Ok(value) => value
     Err(issue) => return Err(SavedResolutionAccount(issue))
   }
-  let host_operation = "host/" + original.checkpoint.artifact.checkpoint_cid
+  let host_operation = "host/" + materials.original.artifact.checkpoint_cid
   let attestation = match
     authenticated.prepare_initial_host_attestation(
       account,
       materials,
       host_operation,
-      approval_evidence_wire=approval.map(value => value.0),
+      approval_evidence_wire~,
     ) {
     Ok(value) => value
     Err(issue) => return Err(SavedResolutionHost(issue))
@@ -430,6 +551,7 @@ pub(all) enum NativeLocalEffectCheckpointAction {
   Approve
   Reject
   Reconcile
+  SignedResolution(String, String?)
 }
 
 ///|
@@ -453,6 +575,7 @@ pub fn NativeLocalSavedEffectReview::resolve_configured_effect_in_original_read(
   now : () -> Double,
   retain_resume : (NativeLocalEffectResumeOriginal) -> Unit,
   remember_return : (NativeLocalStoreOperationIssue) -> Unit,
+  retain_record? : (NativeClientRunRecord) -> Unit,
 ) -> Result[String?, NativeLocalEffectCheckpointActionIssue] {
   match self.observe_checkpoint_before_approval_read(journal) {
     Ok(_) => ()
@@ -487,6 +610,19 @@ pub fn NativeLocalSavedEffectReview::resolve_configured_effect_in_original_read(
             }
             Err(issue) => return Err(Resolution(issue))
           }
+        SignedResolution(resolution, approval) =>
+          match
+            self.resolve_signed_original_in_original_read(
+              resolution, approval, host_configuration_file,
+            ) {
+            Ok((record, continuation)) => {
+              if continuation is Some(original) {
+                retain_resume(original)
+              }
+              record
+            }
+            Err(issue) => return Err(Resolution(issue))
+          }
         Reject =>
           match
             self.resolve_initial_in_original_read(
@@ -495,6 +631,9 @@ pub fn NativeLocalSavedEffectReview::resolve_configured_effect_in_original_read(
             Ok(record) => record
             Err(issue) => return Err(Resolution(issue))
           }
+      }
+      if retain_record is Some(retain) {
+        retain(record)
       }
       match native_client_run_checkpoint_state(record) {
         Some(state) => Ok(Some(state.wire))
@@ -506,5 +645,34 @@ pub fn NativeLocalSavedEffectReview::resolve_configured_effect_in_original_read(
       remember_return(issue)
       JournalReturn
     },
+  )
+}
+
+///|
+/// Project only the decision that the shared Effect answer actually committed.
+pub fn NativeClientRunRecord::signed_effect_checkpoint_reply(
+  self : Self,
+  checkpoint_cid : String,
+) -> String? {
+  guard self.checkpoint is Some(checkpoint) &&
+    checkpoint.artifact.checkpoint.kind == @checkpoint.EffectSet &&
+    checkpoint.artifact.checkpoint_cid == checkpoint_cid &&
+    checkpoint.verified_wire is Some(wire) &&
+    @checkpoint.inspect_stored_checkpoint_decision(
+      wire,
+      native_checkpoint_limits(),
+    )
+    is Ok(verified) &&
+    verified.checkpoint_cid == checkpoint_cid &&
+    checkpoint.resolution_cid == Some(verified.resolution_cid) else {
+    return None
+  }
+  Some(
+    @host.client_checkpoint_resolution_decision_wire(
+      checkpoint_cid,
+      "committed",
+      verified.decision,
+      verified.resolution_cid,
+    ),
   )
 }

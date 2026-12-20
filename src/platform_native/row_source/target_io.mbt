@@ -41,6 +41,7 @@ struct NativeRelationFileTargetIO {
   identity : String
   mutation : NativeRelationFileTargetMutation
   ordered_key : @rows.RelationDocumentPreparedKey?
+  root_primitives : @files.LocalRootPrimitives?
   mut before_response : ((Int32) -> Bool)?
   mut phase : NativeRelationTargetIOPhase
   mut advancing : Bool
@@ -316,6 +317,7 @@ pub fn prepare_native_relation_file_target_update_io(
   update : (String, String, String),
   before_response : (Int32) -> Bool,
   predecessor~ : NativeRelationFileReplacementAck? = None,
+  root_primitives? : @files.LocalRootPrimitives,
 ) -> Result[NativeRelationFileTargetIO, NativeRelationFileIssue] {
   prepare_native_relation_file_target_io_original(
     provider,
@@ -323,6 +325,7 @@ pub fn prepare_native_relation_file_target_update_io(
     identity,
     UpdateTarget(update.0, update.1, update.2),
     predecessor~,
+    root_primitives?,
     before_response=Some(before_response),
     staged_update=true,
   )
@@ -338,6 +341,7 @@ pub fn prepare_native_relation_file_target_delete_io(
   staging : String,
   before_response : (Int32) -> Bool,
   predecessor~ : NativeRelationFileReplacementAck? = None,
+  root_primitives? : @files.LocalRootPrimitives,
 ) -> Result[NativeRelationFileTargetIO, NativeRelationFileIssue] {
   prepare_native_relation_file_target_io_original(
     provider,
@@ -345,6 +349,7 @@ pub fn prepare_native_relation_file_target_delete_io(
     identity,
     DeleteTarget(expected_version, staging),
     predecessor~,
+    root_primitives?,
     before_response=Some(before_response),
     staged_update=true,
   )
@@ -361,6 +366,7 @@ pub fn prepare_native_relation_file_target_insert_io(
   staging : String,
   before_response : (Int32) -> Bool,
   predecessor~ : NativeRelationFileReplacementAck? = None,
+  root_primitives? : @files.LocalRootPrimitives,
 ) -> Result[NativeRelationFileTargetIO, NativeRelationFileIssue] {
   prepare_native_relation_file_target_io_original(
     provider,
@@ -368,6 +374,7 @@ pub fn prepare_native_relation_file_target_insert_io(
     identity,
     InsertTarget(mapped_wire, staging),
     predecessor~,
+    root_primitives?,
     before_response=Some(before_response),
     staged_update=true,
   )
@@ -405,6 +412,7 @@ fn prepare_native_relation_file_target_io_original(
   before_response~ : ((Int32) -> Bool)? = None,
   staged_update~ : Bool = false,
   ordered_key~ : @rows.RelationDocumentPreparedKey? = None,
+  root_primitives? : @files.LocalRootPrimitives,
 ) -> Result[NativeRelationFileTargetIO, NativeRelationFileIssue] {
   let matching_key = match (provider.ordered_key, ordered_key) {
     (None, None) => true
@@ -459,6 +467,7 @@ fn prepare_native_relation_file_target_io_original(
     identity,
     mutation,
     ordered_key,
+    root_primitives,
     before_response,
     phase: TargetPrepared,
     advancing: false,
@@ -501,6 +510,7 @@ fn NativeRelationFileTargetIO::open(self : Self) -> Unit raise FileCaptureStop {
     @files.open_root_in_current_read_context_with_custody(
       selection.directory,
       self.provider.limits.diagnostic_ceiling,
+      primitives?=self.root_primitives,
     ) {
     Ok(value) => value
     Err(failure) => {

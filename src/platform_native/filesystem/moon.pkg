@@ -1,6 +1,6 @@
 supported_targets = "+js+wasm+native"
 
-#cfg(target="native")
+#cfg(any(target="native", target="js"))
 import {
   "actql/actql/physical_operations/file_replacement",
 }

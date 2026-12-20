@@ -11,6 +11,7 @@ pub(all) struct LocalFilesystemPrimitives[Issue] {
     Issue,
   ]
   name_info : (String) -> Result[@physical_operations.FileInformation?, Issue]
+  set_mode : (Int32, UInt32) -> Result[Unit, Issue]
   sync : (Int32) -> Result[Unit, Issue]
   sync_directory : (String) -> Result[Unit, Issue]
   read_at : (Int32, Int64, Int32) -> Result[Bytes, Issue]
@@ -18,6 +19,7 @@ pub(all) struct LocalFilesystemPrimitives[Issue] {
   create_exclusive : (String, UInt32) -> Result[Int32, Issue]
   write_at : (Int32, Int64, Bytes, Int32, Int32) -> Result[Int32, Issue]
   link_exclusive : (String, String) -> Result[Unit, Issue]
+  rename : (String, String) -> Result[Unit, Issue]
   unlink : (String) -> Result[Unit, Issue]
   mkdir : (String, UInt32) -> Result[Unit, Issue]
   rmdir : (String) -> Result[Bool, Issue]

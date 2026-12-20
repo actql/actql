@@ -123,16 +123,12 @@ fn[I] InstalledLocalRequestScope::release_backing(
 }
 
 ///|
-pub fn[I] InstalledLocalRequestScope::acquire(
+fn[I] InstalledLocalRequestScope::acquire_domain(
   self : Self[I],
   bytes : Int64,
   limits : @resources.LedgerLimits,
-  budget : @bootstrap.NativeBackedInitializationBudget,
-  grow_in_process_window~ : Bool = false,
-) -> Result[
-  (InstalledArenaRetainedExecution, @resources.BackedPreparationAdmission[I]),
-  InstalledLocalRequestScopeIssue,
-] {
+  grow_in_process_window : Bool,
+) -> Result[InstalledArenaDomain, InstalledLocalRequestScopeIssue] {
   if self.attempted {
     return Err(Host(@bootstrap.AlreadyConsumed))
   }
@@ -178,20 +174,67 @@ pub fn[I] InstalledLocalRequestScope::acquire(
     require_local_request_scope(
       host.prepare_domain_read(domain).map_err(issue => Domain(issue)),
     )
-    match
-      host.prepare_domain_retained_request_execution(domain, self.input, budget) {
-      Ok(ReadyRequestExecution(execution, admission)) => {
-        self.execution = Some(execution)
-        Ok((execution, admission))
-      }
-      Ok(PendingRequestExecution(execution, issue)) => {
-        self.execution = Some(execution)
-        Err(Execution(issue))
-      }
-      Err(issue) => Err(Execution(issue))
-    }
+    Ok(domain)
   } catch {
     InstalledLocalRequestScopeStop(issue) => Err(issue)
+  }
+}
+
+///|
+pub fn[I] InstalledLocalRequestScope::acquire(
+  self : Self[I],
+  bytes : Int64,
+  limits : @resources.LedgerLimits,
+  budget : @bootstrap.NativeBackedInitializationBudget,
+  grow_in_process_window~ : Bool = false,
+) -> Result[
+  (InstalledArenaRetainedExecution, @resources.BackedPreparationAdmission[I]),
+  InstalledLocalRequestScopeIssue,
+] {
+  let domain = match
+    self.acquire_domain(bytes, limits, grow_in_process_window) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  match
+    self.host.prepare_domain_retained_request_execution(
+      domain,
+      self.input,
+      budget,
+    ) {
+    Ok(ReadyRequestExecution(execution, admission)) => {
+      self.execution = Some(execution)
+      Ok((execution, admission))
+    }
+    Ok(PendingRequestExecution(execution, issue)) => {
+      self.execution = Some(execution)
+      Err(Execution(issue))
+    }
+    Err(issue) => Err(Execution(issue))
+  }
+}
+
+///|
+/// Reopen a saved Effect in the same local business scope with a pristine Ledger.
+pub fn[I] InstalledLocalRequestScope::acquire_nonmodel(
+  self : Self[I],
+  bytes : Int64,
+  limits : @resources.LedgerLimits,
+) -> Result[InstalledArenaRetainedExecution, InstalledLocalRequestScopeIssue] {
+  let domain = match self.acquire_domain(bytes, limits, false) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  match self.host.prepare_domain_retained_execution(domain) {
+    Ok(ReadyRetainedExecution(execution)) => {
+      self.execution = Some(execution)
+      Ok(execution)
+    }
+    Ok(PendingRetainedExecution(execution, issue)) => {
+      self.execution = Some(execution)
+      Err(Execution(issue))
+    }
+    Err(issue) => Err(Execution(issue))
   }
 }
 

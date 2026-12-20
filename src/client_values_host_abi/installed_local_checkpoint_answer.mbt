@@ -4,6 +4,7 @@
 priv struct InstalledLocalCheckpointAnswerWork {
   connection : @host.ClientLocalConnectionLease?
   publication_store : InstalledLocalStoreAccess
+  mut effect : @installed_host.NativeLocalSavedEffectAnswer?
 }
 
 ///|
@@ -124,10 +125,28 @@ fn InstalledLocalRuntime::close_checkpoint_answer(
   match self.checkpoint_answer {
     None => Ok(())
     Some(work) =>
-      work.publication_store
-      .close()
-      .map_err(issue => Submission(issue))
-      .map(_ => self.checkpoint_answer = None)
+      (match work.effect {
+        None =>
+          work.publication_store.close().map_err(issue => Submission(issue))
+        Some(effect) =>
+          match self.journal {
+            None => Err(Adoption(OriginalResourceScopePending))
+            Some(journal) =>
+              effect
+              .return_effect_children(journal, work.publication_store.store)
+              .map_err(installed_saved_effect_answer_issue)
+              .bind(_ => {
+                work.publication_store
+                .close()
+                .map_err(issue => Submission(issue))
+              })
+              .bind(_ => {
+                effect
+                .close_after_store()
+                .map_err(installed_saved_effect_answer_issue)
+              })
+          }
+      }).map(_ => self.checkpoint_answer = None)
   }
 }
 
@@ -366,7 +385,11 @@ fn[T] with_installed_checkpoint_store(
     original.checkpoint_answer is None else {
     return Err(Adoption(OriginalResourceScopePending))
   }
-  let work = { connection, publication_store: local_store_access(), }
+  let work = {
+    connection,
+    publication_store: local_store_access(),
+    effect: None,
+  }
   original.checkpoint_answer = Some(work)
   let reply = journal
     .with_original_read(_ => perform(original, work, journal, runtime))
@@ -399,39 +422,43 @@ fn resolve_installed_local_model_checkpoint_in_original_read(
   guard policy.sdk_publication_store() is Some(installation) else {
     return Err(Adoption(CustodyLost))
   }
-  answer_selected_model_checkpoint(
-    checkpoint_cid,
-    journal.select_signed_local_checkpoint_in_original_read(
-      principal, connection, checkpoint_cid, resolution_wire, now,
-    ),
-    selected => {
-      guard selected.checkpoint_kind() == @checkpoint.ModelInvocation else {
-        return Err(
-          CheckpointAnswer(@installed_host.RegisteredModelAnswerNotFound),
-        )
-      }
-      let authorization = match
-        journal.adopted_sdk_model_authorization_in_original_read() {
-        Ok(Some((settings, authorization))) if settings.principal == principal &&
-          settings.connection == connection => authorization
-        Ok(_) => return Err(Adoption(CustodyLost))
-        Err(issue) => return Err(Adoption(issue))
-      }
-      work.with_store(original, runtime, journal, installation, store => {
-        let answer = journal.resolve_signed_model_checkpoint(
-          selected,
-          authorization,
-          principal,
-          connection,
-          installation.namespace_id,
-          store,
-          resolution_wire,
-          approval_wire,
-        )
-        installed_model_checkpoint_answer_read_reply(answer, may_have_answered)
-      })
-    },
+  let selected = journal.select_signed_local_checkpoint_in_original_read(
+    principal, connection, checkpoint_cid, resolution_wire, now,
   )
+  if selected is Ok(Some(effect)) &&
+    effect.checkpoint_kind() == @checkpoint.EffectSet {
+    return work.resolve_saved_effect(
+      original, journal, runtime, policy, installation, effect, resolution_wire,
+      approval_wire, now, may_have_answered,
+    )
+  }
+  answer_selected_model_checkpoint(checkpoint_cid, selected, selected => {
+    guard selected.checkpoint_kind() == @checkpoint.ModelInvocation else {
+      return Err(
+        CheckpointAnswer(@installed_host.RegisteredModelAnswerNotFound),
+      )
+    }
+    let authorization = match
+      journal.adopted_sdk_model_authorization_in_original_read() {
+      Ok(Some((settings, authorization))) if settings.principal == principal &&
+        settings.connection == connection => authorization
+      Ok(_) => return Err(Adoption(CustodyLost))
+      Err(issue) => return Err(Adoption(issue))
+    }
+    work.with_store(original, runtime, journal, installation, store => {
+      let answer = journal.resolve_signed_model_checkpoint(
+        selected,
+        authorization,
+        principal,
+        connection,
+        installation.namespace_id,
+        store,
+        resolution_wire,
+        approval_wire,
+      )
+      installed_model_checkpoint_answer_read_reply(answer, may_have_answered)
+    })
+  })
 }
 
 ///|

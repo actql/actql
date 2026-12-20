@@ -337,19 +337,16 @@ fn LocalCommandPreparationOriginal::resolve_checkpoint_review(
     _ => stop("LocalCheckpointResolutionUnavailable")
   }
   self.with_business_request(capture, () => {
-    let constructed = review.construct_approval_in_entered_constructor(
-      work.entry.unwrap(),
+    let constructed = work.construct_saved_approval(
+      review,
       record_bytes,
       action,
-      () => work.capacity,
-      capacity => work.capacity = capacity,
       () => {
         !self.closing &&
         !self.closed &&
         self.business is Some(business) &&
         business.saved_effect_files is Some(original) &&
-        physical_equal(original, work) &&
-        work.entry is Some(_)
+        physical_equal(original, work)
       },
       issue => {
         match issue {

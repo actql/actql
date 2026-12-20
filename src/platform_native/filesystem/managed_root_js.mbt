@@ -34,24 +34,10 @@ pub fn Root::file_custody_io_layout(
   self : Self,
   chunk_bytes : Int32,
 ) -> LocalFileCustodyIoLayout? {
-  guard !self.closed &&
-    self.diagnostic_ceiling > 0 &&
-    chunk_bytes > 0 &&
-    chunk_bytes <= 1048576 else {
+  if self.closed {
     return None
   }
-  // Reader/Writer and their generation/ownership records, four path and
-  // stat frontiers, descriptor decisions and Bytes/ArrayBuffer/view records.
-  // read_at returns a subarray of its one chunk allocation. The borrowed
-  // source bytes passed to write_at retain their existing RowRun charge.
-  Some({
-    diagnostic_bytes: self.diagnostic_ceiling,
-    record_headers: 2L + 4L + 4L + 12L + 3L,
-    reference_slots: 7L + 4L + 16L + 16L + 3L,
-    scalar_words: 13L + 8L + 32L + 12L + 6L,
-    owned_utf16_units: 4L * (self.path.length().to_int64() + 129L),
-    owned_wire_bytes: chunk_bytes.to_int64(),
-  })
+  node_file_custody_io_layout(self.path, self.diagnostic_ceiling, chunk_bytes)
 }
 
 ///|

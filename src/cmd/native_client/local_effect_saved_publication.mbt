@@ -26,41 +26,19 @@ fn LocalCommandPreparationOriginal::publish_saved_effect_files(
     capture.original_host() is Some(_) else {
     stop("LocalSavedEffectPublicationUnavailable")
   }
-  let saved : @local_host.NativeFileEffectPublication = {
-    members: [],
-    bindings: [],
-    schemas: [],
-    generations: [],
-    failed_generation: None,
-    output_failure: None,
-    pending: None,
-    retained_cleanup_failure: None,
-    commit_attempted: false,
-    committed: None,
-  }
+  let run_installation = configuration.settings.run_file.unwrap_or_else(() => {
+    stop("LocalRunInstallationRequired")
+  })
   let completed = continuation.publish_completed_file_effect_in_original_read(
-    saved,
-    original => {
-      work.publication = Some(saved)
-      () => {
-        continuation.prepare_file_effect_publication_in_original_read(
-          observation.operation,
-          store,
-          original,
-          work,
-          saved,
-          configuration.settings.run_file.unwrap_or_else(() => {
-            stop("LocalRunInstallationRequired")
-          }),
-          run.result_payload_bytes,
-          local_utc_now(),
-          publisher => business.publication_publisher = Some(publisher),
-          service => business._retained_publication_service = Some(service),
-        )
-      }
-    },
-    issue => self.retain_primary(CommandSavedEffectPublication(Service(issue))),
+    observation.operation,
+    store,
+    work,
+    run_installation,
+    run.result_payload_bytes,
     local_utc_now,
+    publisher => business.publication_publisher = Some(publisher),
+    service => business._retained_publication_service = Some(service),
+    issue => self.retain_primary(CommandSavedEffectPublication(Service(issue))),
     observed => business.run_receipt_original = Some(FreshRunReceipt(observed)),
   ) catch {
     @publication.ClientEffectCaptureUnavailable

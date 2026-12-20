@@ -205,17 +205,18 @@ pub fn NativeLocalSavedEffectFileWork::apply_in_original_read(
   let capacity = work.capacity
   in_business(() => {
     let entry = work.entry.unwrap()
-    let (header, _, _, array_header, pointer) = @resources.managed_allocator_geometry().unwrap()
+    let frame = match @resources.managed_allocator_geometry() {
+      Some((header, _, _, array_header, pointer)) =>
+        Int64::max(header, array_header) + 64L * pointer
+      None => 0L
+    }
     // This immediate original Ledger/entered-controller frame has at most
     //64 slots; variable IO backing is the separately admitted full capacity.
     match
       entry.prepare_constructor_in_entered_scope(
         @execution.execution_capacity_retained_bytes(capacity),
         @execution.execution_capacity_execution_bytes(capacity),
-        Int64::max(
-          initial_raw,
-          Int64::max(header, array_header) + 64L * pointer,
-        ),
+        Int64::max(initial_raw, frame),
       ) {
       Ok(_) => ()
       Err(issue) => {
@@ -257,6 +258,9 @@ pub fn NativeLocalSavedEffectFileWork::apply_in_original_read(
     },
     retain,
   )
+  let root_primitives = capture.session.retained_product.bind(product => {
+    product.root_primitives
+  })
   // Claim is ownership only. Admit every actual target's current Effect tuple
   // against that SAME original signed Set before the first row dispatch.
   for row in rows {
@@ -359,7 +363,12 @@ pub fn NativeLocalSavedEffectFileWork::apply_in_original_read(
         )
       }
       let child = match
-        row.prepare_file_write(staging, prepare_response, predecessor) {
+        row.prepare_file_write(
+          staging,
+          prepare_response,
+          predecessor,
+          root_primitives?,
+        ) {
         Ok(value) => value
         Err(TargetUnavailable) =>
           stop_saved_effect_application_value(

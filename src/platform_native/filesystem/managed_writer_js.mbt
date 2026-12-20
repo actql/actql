@@ -537,3 +537,101 @@ pub fn Writer::cancel(self : Writer) -> Result[Unit, NativeFilesystemIssue] {
     root.sync_directory().map(_ => self.cancelled = true)
   })
 }
+
+///|
+/// Replace the same ordinary file under the same live exclusive marker.
+pub fn Writer::replace_observed_file(
+  self : Writer,
+  original : NativeFileObservation,
+  lock : Lock,
+) -> Result[NativeFileGeneration, NativeFilesystemIssue] {
+  guard !self.closed &&
+    !self.cancelled &&
+    self.staging_present &&
+    self.close_failure is None &&
+    self.original is Some(_) &&
+    self.final_name is None else {
+    return Err(WriterClosed)
+  }
+  let root = self.root
+  let owner = root.primitives.effective_user
+  guard physical_equal(root, original.root) &&
+    lock.marker is Some(marker) &&
+    physical_equal(marker.root, root) &&
+    marker.staging == original.name + ".actql-write.lock" &&
+    self.staging != original.name &&
+    self.staging != marker.staging &&
+    original.stat.links == 1UL &&
+    original.stat.owner == owner &&
+    (original.stat.mode & 0o200U) != 0U else {
+    return Err(GenerationMismatch)
+  }
+  let staging = match root.child_path(self.staging, ordinary=true) {
+    Ok(path) => path
+    Err(issue) => return Err(issue)
+  }
+  let target = match root.child_path(original.name, ordinary=true) {
+    Ok(path) => path
+    Err(issue) => return Err(issue)
+  }
+  let generation = self.generation()
+  let check_originals = () => {
+    root
+    .require_current_original_read()
+    .bind(_ => {
+      guard !marker.closed &&
+        !marker.cancelled &&
+        marker.original is Some(_) &&
+        (root.primitives.descriptor_info)(marker.descriptor) is Ok(held) &&
+        held.owner == owner &&
+        held.links == 1UL &&
+        held.size == 0L &&
+        (held.mode & 0o7777U) == 0o600U &&
+        local_generation(held) == marker.generation() &&
+        root.observe_file(marker.staging) is Ok(named_marker) &&
+        managed_file_stat_matches(held, named_marker.stat) &&
+        (root.primitives.name_info)(target) is Ok(Some(current)) &&
+        managed_file_stat_matches(original.stat, current) &&
+        (root.primitives.name_info)(staging) is Ok(Some(named_stage)) &&
+        local_mode_is(named_stage, 0o100000U) &&
+        named_stage.links == 1UL &&
+        local_generation(named_stage) == generation else {
+        return Err(GenerationMismatch)
+      }
+      Ok(())
+    })
+  }
+  guard (root.primitives.descriptor_info)(self.descriptor) is Ok(opened) &&
+    local_mode_is(opened, 0o100000U) &&
+    opened.links == 1UL &&
+    local_generation(opened) == generation else {
+    return Err(GenerationMismatch)
+  }
+  match check_originals() {
+    Ok(_) => ()
+    Err(issue) => return Err(issue)
+  }
+  // After the replacement starts, cancellation may retire staging but must
+  // never unlink the target, even if the directory sync returns an error.
+  self.final_name = Some(original.name)
+  self.retaining_files = true
+  @file_replacement.replace_admitted_file({
+    prepare_staging: () => {
+      (root.primitives.set_mode)(self.descriptor, original.stat.mode & 0o777U).bind(_ => {
+          (root.primitives.sync)(self.descriptor)
+        },
+      )
+    },
+    close_staging: () => self.close_descriptor(),
+    recheck_originals: check_originals,
+    rename_once: () => (root.primitives.rename)(staging, target),
+    record_rename: () => self.staging_present = false,
+    sync_parent_once: () => root.sync_directory(),
+    check_replacement: () => {
+      check_managed_generation(root, original.name, generation)
+    },
+  }).map(_ => {
+    self.seal_complete = true
+    generation
+  })
+}

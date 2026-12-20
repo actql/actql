@@ -77,17 +77,17 @@ pub fn prepare_native_relation_file_keyed_read_profile(@client_row_source_host.R
 
 pub fn prepare_native_relation_file_listing_provider(@client_row_source_host.RowDeclaration, String, NativeRelationFilePreparedProvider, NativeRelationFileListingFields, @value_admission.ReferenceIssuer, (String) -> Result[@value_admission.CheckedValue, NativeRelationFileIssue], now_ms? : (() -> Int64)?) -> Result[NativeRelationFileListingProvider, NativeRelationFileIssue]
 
-pub fn prepare_native_relation_file_ordered_target_io(NativeRelationFilePreparedProvider, Array[String], String, NativeRelationFileTargetMutation, (Int32) -> Bool, predecessor? : NativeRelationFileReplacementAck?) -> Result[NativeRelationFileTargetIO, NativeRelationFileIssue]
+pub fn prepare_native_relation_file_ordered_target_io(NativeRelationFilePreparedProvider, Array[String], String, NativeRelationFileTargetMutation, (Int32) -> Bool, predecessor? : NativeRelationFileReplacementAck?, root_primitives? : @physical_ports.LocalFilesystemPrimitives[@filesystem.NativeFilesystemIssue]) -> Result[NativeRelationFileTargetIO, NativeRelationFileIssue]
 
 pub fn prepare_native_relation_file_provider(@client_row_source_host.RowDeclaration, NativeRelationFileSelection, NativeRelationFileLimits, response_measured? : Bool, ordered_fields? : Array[String]?) -> Result[NativeRelationFilePreparedProvider, NativeRelationFileIssue]
 
-pub fn prepare_native_relation_file_target_delete_io(NativeRelationFilePreparedProvider, String, String, String, (Int32) -> Bool, predecessor? : NativeRelationFileReplacementAck?) -> Result[NativeRelationFileTargetIO, NativeRelationFileIssue]
+pub fn prepare_native_relation_file_target_delete_io(NativeRelationFilePreparedProvider, String, String, String, (Int32) -> Bool, predecessor? : NativeRelationFileReplacementAck?, root_primitives? : @physical_ports.LocalFilesystemPrimitives[@filesystem.NativeFilesystemIssue]) -> Result[NativeRelationFileTargetIO, NativeRelationFileIssue]
 
-pub fn prepare_native_relation_file_target_insert_io(NativeRelationFilePreparedProvider, String, String, String, (Int32) -> Bool, predecessor? : NativeRelationFileReplacementAck?) -> Result[NativeRelationFileTargetIO, NativeRelationFileIssue]
+pub fn prepare_native_relation_file_target_insert_io(NativeRelationFilePreparedProvider, String, String, String, (Int32) -> Bool, predecessor? : NativeRelationFileReplacementAck?, root_primitives? : @physical_ports.LocalFilesystemPrimitives[@filesystem.NativeFilesystemIssue]) -> Result[NativeRelationFileTargetIO, NativeRelationFileIssue]
 
 pub fn prepare_native_relation_file_target_io(NativeRelationFilePreparedProvider, Array[String], String, update? : (String, String, String)?, predecessor? : NativeRelationFileReplacementAck?, before_response? : ((Int32) -> Bool)?) -> Result[NativeRelationFileTargetIO, NativeRelationFileIssue]
 
-pub fn prepare_native_relation_file_target_update_io(NativeRelationFilePreparedProvider, Array[String], String, (String, String, String), (Int32) -> Bool, predecessor? : NativeRelationFileReplacementAck?) -> Result[NativeRelationFileTargetIO, NativeRelationFileIssue]
+pub fn prepare_native_relation_file_target_update_io(NativeRelationFilePreparedProvider, Array[String], String, (String, String, String), (Int32) -> Bool, predecessor? : NativeRelationFileReplacementAck?, root_primitives? : @physical_ports.LocalFilesystemPrimitives[@filesystem.NativeFilesystemIssue]) -> Result[NativeRelationFileTargetIO, NativeRelationFileIssue]
 
 pub fn project_native_relation_file_content_bytes(NativeRelationFilePreparedProvider, @client_row_source_host.RelationDocument, NativeRelationFileListingFields, String, String, String, Int32) -> Result[(String, Bytes), NativeRelationFileIssue]
 
