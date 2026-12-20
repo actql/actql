@@ -15,9 +15,21 @@ fn LocalCommandPreparationOriginal::prepare_declared_file_sources(
     self.journal is Some(journal) &&
     physical_equal(journal, capture) &&
     self.journal_read_open &&
-    !(self.project is Some(project) && project.mock_declarations is Some(_)) &&
     configuration.settings.source_file == Some(original.name) else {
     stop("LocalDeclaredFileSourceOriginalUnavailable")
+  }
+  if self.project.bind(project => project.mock_declarations) is Some(project) {
+    let (connections, catalog, data_file) = original.material
+    // The adopted configuration retains the same declaration used by the
+    // Project's Effect work. Reuse its existing owner for this invocation.
+    guard original.name == configuration.configuration_name &&
+      project._retained_connections.original_wire() ==
+      connections.original_wire() &&
+      project._retained_catalog.original_wire() == catalog.original_wire() &&
+      project._retained_data_file == data_file else {
+      stop("LocalDeclaredFileSourceOriginalUnavailable")
+    }
+    return
   }
   let mut funding_failure = None
   let prepared = self.file.prepare_declarations(
