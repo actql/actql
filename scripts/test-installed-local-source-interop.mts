@@ -1142,7 +1142,7 @@ import {createServer} from 'node:https';
 import {createHash, createPrivateKey, createPublicKey, sign} from 'node:crypto';
 import {join} from 'node:path';
 import {connect} from '@actql/node';
-import {signCheckpointAnswer} from '@actql/sdk';
+import {getSubmissionOutcome, signCheckpointAnswer} from '@actql/sdk';
 
 const [project, phase, handoff, fixture, mode] = process.argv.slice(1);
 const crashAfterReceipt = phase === 'approve-crash';
@@ -1222,14 +1222,17 @@ try {
       token: 'file-effect-check', durability: 'durable'});
   }
   if (phase === 'submit' || failSource) {
-    const submissionRef = client.newSubmission({nonce: 'direct-file-effect'});
+    const identity = input.cancelRequestName === undefined
+      ? {submissionRef: client.newSubmission({nonce: 'direct-file-effect'})}
+      : {requestId: input.cancelRequestName};
     const source = await readFile(join(project, 'nullable-update.aql'), 'utf8');
     const submit = client.startSource(source, {
-      format: input.format, stopBefore: 'commit', submissionRef,
+      format: input.format, stopBefore: 'commit', ...identity,
       parameterDeclarations: input.parameterDeclarations, parameters: input.parameters,
     });
     if (failSource) {
       await assert.rejects(submit, {code: 'SubmissionUnknown'});
+      const {submissionRef} = identity;
       const lookup = await client.lookupSubmission(submissionRef);
       assert.equal(lookup.kind, 'ready');
       const run = await client.attach(lookup.admission.ref);
@@ -1242,6 +1245,7 @@ try {
       console.log(JSON.stringify(run.ref));
     } else {
       const run = await submit;
+      const {submissionRef} = getSubmissionOutcome(run);
       const state = await run.status();
       assert.equal(state.status, 'waiting_checkpoint');
       assert.deepEqual(starts, [run.ref]);
@@ -1255,7 +1259,21 @@ try {
     assert.equal(lookup.kind, 'ready');
     assert.deepEqual(lookup.admission.ref, ref);
     const run = await client.attach(ref);
-    if (phase === 'approve' || phase === 'approve-crash') {
+    const cancelling = phase === 'cancel-request' || phase === 'cancel-run' || phase === 'cold-cancelled';
+    if (cancelling) {
+      const cancelRequest = () => client.cancelRequest(input.cancelRequestName);
+      const cancelRun = async () => (await run.cancel()).cancellation;
+      if (phase === 'cold-cancelled') {
+        assert.equal((await cancelRequest()).kind, 'already_terminal');
+        assert.equal((await cancelRun()).kind, 'already_terminal');
+      } else {
+        assert.equal((await run.status()).status, 'waiting_checkpoint');
+        const cancel = phase === 'cancel-request' ? cancelRequest : cancelRun;
+        const result = await cancel();
+        assert.equal(result.kind, 'accepted');
+        assert.deepEqual(result.ref, ref);
+      }
+    } else if (phase === 'approve' || phase === 'approve-crash') {
       assert.equal((await run.status()).status, 'waiting_checkpoint');
       if (mode === 'remote') {
         const {items: [summary]} = await client.checkpoints({checkpointId: checkpoint});
@@ -1296,7 +1314,12 @@ try {
       assert.equal((await run.reconcile()).status, 'succeeded');
     }
     const state = await run.status();
-    if (phase === 'cold-failed') {
+    if (cancelling) {
+      assert.equal(state.status, 'cancelled');
+      assert.equal(state.control.cancellation_requested, true);
+      assert.deepEqual(await client.checkpoints({checkpointId: checkpoint}), {items: []});
+      await assert.rejects(run.result(input.resultName).all());
+    } else if (phase === 'cold-failed') {
       assert.equal(state.status, 'failed');
       assert.equal(state.control.physical_stop, 'confirmed');
       await assert.rejects(run.result(input.resultName).all());
@@ -1320,7 +1343,7 @@ try {
 `;
 
 async function checkDirectFileEffect(mode: 'local' | 'remote',
-  approval: 'sdk' | 'cli' | 'crash' | 'source-failure' = 'sdk') {
+  approval: 'sdk' | 'cli' | 'crash' | 'source-failure' | 'cancel-request' | 'cancel-run' = 'sdk') {
   const name = approval === 'sdk' ? mode : approval + '-approval';
   const project = join(scratch.path, 'direct-file-effect-' + name);
   const home = join(project, 'home');
@@ -1345,9 +1368,12 @@ async function checkDirectFileEffect(mode: 'local' | 'remote',
   })], project, environment, 'direct-file-effect-adopt');
   const target = join(project, 'mock/data.json');
   const handoff = join(project, 'effect-reference.json');
-  const step = (phase: 'submit' | 'approve' | 'approve-crash' | 'recover' | 'cold' | 'fail-source' | 'cold-failed') =>
+  const cancellation = approval === 'cancel-request' || approval === 'cancel-run';
+  const effectInput = {...effectDefinition.effect, cancelRequestName: cancellation ? 'paused-file-effect' : undefined};
+  const step = (phase: 'submit' | 'approve' | 'approve-crash' | 'recover' | 'cold' | 'fail-source' | 'cold-failed'
+    | 'cancel-request' | 'cancel-run' | 'cold-cancelled') =>
     child(['--input-type=module', '-e', directFileEffectOperation, project, phase, handoff,
-      JSON.stringify(effectDefinition.effect), mode],
+      JSON.stringify(effectInput), mode],
     consumer, environment, 'direct-file-effect-' + name + '-' + phase,
     phase === 'approve-crash' ? 'SIGKILL' : 0);
   if (approval === 'source-failure') {
@@ -1360,6 +1386,16 @@ async function checkDirectFileEffect(mode: 'local' | 'remote',
   }
   const first = step('submit');
   assert.equal(await readFile(target, 'utf8'), effectBefore);
+  if (cancellation) {
+    const cancelled = step(approval);
+    const cold = step('cold-cancelled');
+    assert.notEqual(cancelled.pid, first.pid);
+    assert.notEqual(cold.pid, cancelled.pid);
+    assert.deepEqual(JSON.parse(cancelled.stdout), JSON.parse(first.stdout));
+    assert.deepEqual(JSON.parse(cold.stdout), JSON.parse(first.stdout));
+    assert.equal(await readFile(target, 'utf8'), effectBefore);
+    return;
+  }
   let approved;
   if (approval === 'cli') {
     const {checkpoint} = JSON.parse(await readFile(handoff, 'utf8'));
@@ -1431,6 +1467,7 @@ try {
     checkDirectFileEffect('local'), checkDirectFileEffect('remote'),
     checkDirectFileEffect('local', 'cli'), checkDirectFileEffect('local', 'crash'),
     checkDirectFileEffect('local', 'source-failure'),
+    checkDirectFileEffect('local', 'cancel-run'), checkDirectFileEffect('remote', 'cancel-request'),
   ]);
   const failures = checks.flatMap(result => result.status === 'rejected' ? [result.reason] : []);
   const [duckdb, file] = checks;
