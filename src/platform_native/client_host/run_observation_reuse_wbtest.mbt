@@ -10,6 +10,7 @@ fn run_observation_reuse_fixture(
   @host.PreparedClientProgram,
   @host.ClientCompiledRun,
   NativeClientRunRecord,
+  NativeClientSubmissionReference,
 ) raise {
   let (database, journal, authority, reference) = submitted_test_setup(name)
   let scope = "sha256:" + "a".repeat(64)
@@ -46,12 +47,121 @@ fn run_observation_reuse_fixture(
   }
   let original = journal.retained(request).unwrap().unwrap()
   assert_true(physical_equal(original.observation_original.unwrap(), issued))
-  (database, journal, request, prepared, compiled, original)
+  (database, journal, request, prepared, compiled, original, reference)
+}
+
+///|
+test "returned placed Source uses the recorded cancellation after the original start" {
+  let name = "placed-returned-source-cancellation"
+  let (database, journal, request, _, compiled, _, reference) = run_observation_reuse_fixture(
+    name,
+  )
+  journal.operation_active = false
+  journal.invalidate_operation_record()
+  let binding = "original-placed-output-store"
+  let operations = standalone_journal_access(database)
+  journal.bind_publication(request, binding, () => true, operations).unwrap()
+  let start = claim_native_client_retained_work_first_start(journal, request, () => {
+    true
+  }).unwrap()
+  let observe = current_binding => {
+    journal.transaction_with_reads(
+      () => {
+        journal.observe_returned_placed_source(
+          start,
+          reference,
+          current_binding,
+          operations.reads,
+        )
+      },
+      reads=Some(operations.reads),
+    )
+  }
+  assert_true(observe(binding) is Ok(Failed))
+  assert_true(observe("foreign-store") is Err(CustodyLost))
+  let other = epoch_test_database(name)
+  let cancelling = open_native_client_run_journal(other, 8).unwrap()
+  cancelling.accept_fixture_cancellation(
+    cancelling.retained(request).unwrap().unwrap(),
+  )
+  assert_true(observe(binding) is Ok(Cancelled))
+  assert_true(
+    start.require_current(journal, request, () => true)
+    is Err(NeedsOriginalReconciliation),
+  )
+  assert_true(
+    journal.retained_submission(reference).unwrap().unwrap().run_state_original
+    is None,
+  )
+  let saved = journal
+    .transaction_with_reads(
+      () => {
+        let (submitted, run) = journal
+          .saved_run_state_locked(
+            reference,
+            request,
+            reads=Some(operations.reads),
+          )
+          .unwrap()
+        journal
+        .confirmed_save_cancellation(run, "namespace-a", operations.reads)
+        .unwrap()
+        let wire = @host.prepare_client_save_cancellation_observation(
+            {
+              cancellation_requested: true,
+              model_fence_required: false,
+              model_fenced: false,
+              unresolved_model_calls: false,
+              unresolved_effects: false,
+              reconciliation_required: false,
+              publication_committed: false,
+              physical_stop_confirmed: true,
+              cleanup_confirmed: true,
+              revision_unchanged: true,
+            },
+            run.definition,
+            "2026-12-20T09:00:00.000Z",
+            @host.client_compiled_run_result_names(compiled),
+          )
+          .unwrap()
+          .unwrap()
+        journal.retain_run_state_locked(
+          submitted,
+          run,
+          wire,
+          None,
+          () => true,
+          operations~,
+          control=run.work_control(true),
+        )
+      },
+      reads=Some(operations.reads),
+    )
+    .unwrap()
+  assert_true(saved.is_unpublished_terminal())
+  assert_true(observe(binding) is Ok(AlreadyTerminal))
+  let other_reads = standalone_journal_access(other).reads
+  let (submitted, run) = cancelling
+    .transaction_with_reads(
+      () => {
+        cancelling.saved_run_state_locked(
+          reference,
+          request,
+          reads=Some(other_reads),
+        )
+      },
+      reads=Some(other_reads),
+    )
+    .unwrap()
+  let restored = restore_native_saved_run_state(submitted, run).unwrap().0.unwrap()
+  assert_eq(restored.wire(), saved.wire())
+  other.close_checked().unwrap()
+  database.close_checked().unwrap()
 }
 
 ///|
 test "unchanged Run compiler metadata is admitted once across unrelated row revisions" {
-  let (database, journal, request, prepared, compiled, first) = run_observation_reuse_fixture(
+  let (database, journal, request, prepared, compiled, first, _) = run_observation_reuse_fixture(
     "observation-unrelated-cas",
   )
   let original = first.observation_original.unwrap()
@@ -106,7 +216,7 @@ test "unchanged Run compiler metadata is admitted once across unrelated row revi
 
 ///|
 test "changed compiler metadata and failed transaction cannot revive retained Run originals" {
-  let (database, journal, request, _, _, first) = run_observation_reuse_fixture(
+  let (database, journal, request, _, _, first, _) = run_observation_reuse_fixture(
     "observation-changed-cas",
   )
   let original = first.observation_original.unwrap()

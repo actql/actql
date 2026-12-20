@@ -585,6 +585,7 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
     publication_growing: false,
     publication_identity_issue: None,
     stopping: false,
+    placed_execution: false,
   }
   if resumed is Some(_) && access.source is ManagedWholeRelationFiles(_, inputs) {
     for index, capture in restored {
@@ -862,7 +863,26 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
       },
     }
   })
-  let selected_site = select_placed.map(select => task => select(owner, task))
+  let selected_site = select_placed.map(select => {
+    task => {
+      let selected = select(owner, task)
+      if selected is Ok(Some(_)) {
+        owner.placed_execution = true
+      }
+      selected
+    }
+  })
+  let failed_original = () => {
+    guard start is FirstValuesStart(original) &&
+      (acquisition_failure is Some(_) || owner.placed_execution) else {
+      return None
+    }
+    Some(NativeFailedFileWorkOriginal::{
+      start: original,
+      managed,
+      placed: owner.placed_execution,
+    })
+  }
   let tasks = if pre_captured is Some(_) {
     @local.prepare_installed_whole_source_values_scope(
       managed,
@@ -931,12 +951,7 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
           },
           access=Some(access.base),
           entry=Some(entry),
-          failed_acquisition=if acquisition_failure is Some(_) &&
-            start is FirstValuesStart(start) {
-            Some((start, managed))
-          } else {
-            None
-          },
+          failed_original=failed_original(),
           cleanup=Some(() => {
             @local.retry_local_values_execution_failure_cleanup(failure) &&
             (if pre_captured is Some(_) {
@@ -959,6 +974,7 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
           issue,
           access=Some(access.base),
           entry=Some(entry),
+          failed_original=failed_original(),
           cleanup=Some(() => owner.close_children()),
         ),
       )

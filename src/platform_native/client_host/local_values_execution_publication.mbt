@@ -857,19 +857,20 @@ async fn NativeLocalJournalCapture::publish_original_local_file(
         Ok(_) => None
         Err(failure) => {
           let stopped = failure.take_closed_acquisition()
-          if failure.failed_acquisition is Some((start, managed)) {
+          if failure.failed_original is Some(failed) {
             original.acquisition_failure = Some(
               self.defer_late_source_failure(
                 operation,
-                managed,
-                start,
+                failed.managed,
+                failed.start,
                 publisher,
                 selection.original.reference,
                 run.compiled,
                 now,
+                placed=failed.placed,
               ),
             )
-            failure.failed_acquisition = None
+            failure.failed_original = None
           }
           stopped
         }
@@ -906,6 +907,24 @@ async fn NativeLocalJournalCapture::publish_original_local_file(
             (value, evidence_entries)
           })
         })
+      if saved is Err(_) &&
+        opened is Ok(work) &&
+        work.placed_execution &&
+        work.start is FirstValuesStart(start) &&
+        work.access.source is ManagedRelationFiles(managed, _) {
+        original.acquisition_failure = Some(
+          self.defer_late_source_failure(
+            operation,
+            managed,
+            start,
+            publisher,
+            selection.original.reference,
+            run.compiled,
+            now,
+            placed=true,
+          ),
+        )
+      }
       { saved, stopped_source, }
     },
     stop~,

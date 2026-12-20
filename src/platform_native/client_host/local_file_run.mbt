@@ -410,6 +410,7 @@ pub fn NativeLocalFileRun::close_work(self : Self) -> Bool {
       return false
     }
     self.work = None
+    retire_late_source_acquisition(self.acquisition_failure)
   }
   if self.failure is Some(failure) {
     if !failure.close() {
