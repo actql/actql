@@ -183,7 +183,9 @@ export function readTwoSourceJournal(directory: string, {includeResultPolicy = f
   } finally {journal.close();}
 }
 
-type CommittedSourceEvidence = {source_ref: string; source_evidence_cid: string; snapshot_ref: string};
+type CommittedSourceEvidence = {
+  source_ref: string; source_contract_cid: string; source_evidence_cid: string; snapshot_ref: string;
+};
 
 export function readCommittedRunSourceEvidence(directory: string, definitionCid: string): CommittedSourceEvidence[] {
   const journal = new DatabaseSync(resolve(directory, 'state/client.sqlite3'), {readOnly: true});

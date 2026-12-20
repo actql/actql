@@ -22,26 +22,53 @@ const commands = [...readme.matchAll(/```bash\n([\s\S]*?)\n```/gu)].map(match =>
 assert.equal(commands.length, 2);
 assert.equal(commands[1], 'node two-source-example/setup-example.mjs\nnode two-source-example/run-example.mjs\ncat joined.jsonl');
 type DocumentedMode = 'local' | 'https';
+type SourceObservation = ReturnType<ReturnType<typeof observeTwoSourceProvider>['snapshot']>;
+type SourceBinding = {source_ref: string; source_contract_cid: string; database_file: string};
 type ExampleReport = {
   status: 'running' | 'passed' | 'failed';
   entryPoint: string;
   cases: {mode: DocumentedMode; rows: unknown[]; columns: unknown; ref: RunReference;
     submissionRef: SubmissionReference; acceptedRuns: number; sourceInventory: unknown}[];
   commands: {command: string; args: string[]}[];
-  provider?: ReturnType<ReturnType<typeof observeTwoSourceProvider>['snapshot']>;
+  provider?: SourceObservation;
+  localProvider?: SourceObservation;
 };
 type LocalOptions = EmbeddedLocalOptions & {
   installation: NonNullable<EmbeddedLocalOptions['installation']> & {directory: string};
 };
 const report: ExampleReport = {status: 'running', entryPoint: '@actql/node', cases: [], commands: []};
 const persist = () => writeFile('two-source-example-report.json', JSON.stringify(report, null, 2) + '\n');
-async function run(command: string, args: string[]) {
+async function run(command: string, args: string[], env = process.env) {
   report.commands.push({command, args});
   await persist();
-  const result = await execute(command, args, {timeout: 120_000, maxBuffer: 1024 * 1024});
+  const result = await execute(command, args, {env, timeout: 120_000, maxBuffer: 1024 * 1024});
   if (result.stdout) process.stdout.write(result.stdout);
   if (result.stderr) process.stderr.write(result.stderr);
 }
+function databasePaths(directory: string) {
+  return {left: resolve(directory, 'left.duckdb'), right: resolve(directory, 'right.duckdb')};
+}
+
+function assertIndependentReads(observation: SourceObservation, directory: string) {
+  assert.equal(observation.sourceReadSessions, 2);
+  assert.deepEqual([...new Set(observation.sourceReadCommands.map(item => item.database))].sort(),
+    Object.values(databasePaths(directory)).sort());
+}
+
+function childSourceObservation(directory: string, output: string) {
+  const monitor = `
+    import {writeFileSync} from 'node:fs';
+    import {observeTwoSourceProvider} from ${JSON.stringify(new URL('./two-source-public-query.mjs', import.meta.url).href)};
+    if (process.argv[1] === ${JSON.stringify(resolve(example, 'run-example.mjs'))}) {
+      const duckdb = await import(${JSON.stringify(import.meta.resolve('@duckdb/node-api'))});
+      const observer = observeTwoSourceProvider(duckdb, ${JSON.stringify(databasePaths(directory))});
+      process.once('exit', () => writeFileSync(${JSON.stringify(resolve(output))}, JSON.stringify(observer.snapshot())));
+    }
+  `;
+  const preload = 'data:text/javascript;base64,' + Buffer.from(monitor).toString('base64');
+  return {...process.env, NODE_OPTIONS: [process.env.NODE_OPTIONS, '--import=' + preload].filter(Boolean).join(' ')};
+}
+
 async function verify(mode: DocumentedMode, options: NodeConnectionOptions, directory: string, submissionPath: string) {
   const installed = JSON.parse(await readFile(resolve(directory, 'source/environment.json'), 'utf8'));
   assert.deepEqual(installed.host_policy_profile.capacity, environment.host_policy_profile.capacity);
@@ -58,6 +85,17 @@ async function verify(mode: DocumentedMode, options: NodeConnectionOptions, dire
   const inventory = readCommittedRunSourceEvidence(directory, ref.runDefinitionCid);
   assert.deepEqual(inventory.map(source => source.source_ref).sort(),
     ['connector://crm/main/r#v', 'connector://crm/right/r#v']);
+  const {native: {source}}: {native: {source: SourceBinding & {additional_sources: SourceBinding[]}}} =
+    JSON.parse(await readFile(resolve(directory, 'source/source-installation.json'), 'utf8'));
+  const bindings = [source, ...source.additional_sources];
+  assert.deepEqual(bindings.map(binding => [binding.source_ref, binding.database_file]), [
+    ['connector://crm/main/r#v', 'left.duckdb'], ['connector://crm/right/r#v', 'right.duckdb'],
+  ]);
+  for (const evidence of inventory) {
+    const binding = bindings.find(binding => binding.source_ref === evidence.source_ref);
+    assert.ok(binding);
+    assert.equal(evidence.source_contract_cid, binding.source_contract_cid);
+  }
   assert.notEqual(inventory[0].source_evidence_cid, inventory[1].source_evidence_cid);
   for (const evidence of inventory) assert.match(evidence.snapshot_ref, /^sha256:[0-9a-f]{64}$/u);
   assert.notEqual(inventory[0].snapshot_ref, inventory[1].snapshot_ref);
@@ -86,8 +124,13 @@ async function verify(mode: DocumentedMode, options: NodeConnectionOptions, dire
 }
 await persist();
 try {
-  await run('bash', ['-eu', '-c', commands[1]]);
+  const localDirectory = resolve('two-source-example-data/actql-state');
+  const localObservation = 'two-source-local-observation.json';
+  await run('bash', ['-eu', '-c', commands[1]], childSourceObservation(localDirectory, localObservation));
   const localOptions: LocalOptions = JSON.parse(await readFile('two-source-example-data/connection.json', 'utf8'));
+  assert.equal(localOptions.installation.directory, localDirectory);
+  report.localProvider = JSON.parse(await readFile(localObservation, 'utf8')) as SourceObservation;
+  assertIndependentReads(report.localProvider, localDirectory);
   const firstRef = JSON.parse(await readFile('joined.run.json', 'utf8'));
   const localSubmissionPath = 'two-source-example-data/connection.json.submission.json';
   const originalSubmission = await readFile(localSubmissionPath, 'utf8');
@@ -100,7 +143,11 @@ try {
       await rename(path, path + '.retained');
       unavailable.push(path);
     }
-    await run(process.execPath, ['two-source-example/run-example.mjs']);
+    const coldObservation = 'two-source-local-cold-observation.json';
+    await run(process.execPath, ['two-source-example/run-example.mjs'], childSourceObservation(localDirectory, coldObservation));
+    const cold = JSON.parse(await readFile(coldObservation, 'utf8')) as SourceObservation;
+    assert.deepEqual(cold.sourceProviderOpens, []);
+    assert.equal(cold.sourceIo, 0);
     assert.deepEqual((await readFile('joined.jsonl', 'utf8')).trimEnd().split('\n').map(line => JSON.parse(line)), expected.rows);
     assert.deepEqual(JSON.parse(await readFile('joined.run.json', 'utf8')), firstRef);
     assert.equal(await readFile(localSubmissionPath, 'utf8'), originalSubmission);
@@ -111,6 +158,7 @@ try {
   await run(process.execPath, ['two-source-example/setup-example.mjs', '--https']);
   const directory = resolve('two-source-example-data/https-state');
   const account = await readFile(resolve(directory, 'source/account.json'));
+  assert.deepEqual(account, await readFile(resolve(localDirectory, 'source/account.json')));
   const permissions = JSON.parse(account.toString('utf8')).entries;
   assert.deepEqual(permissions.filter((entry: {entry_id: string}) =>
     ['read-result', 'read-run'].includes(entry.entry_id)), [
@@ -121,8 +169,7 @@ try {
       principal: {any_of: ['operator']}, connection: {any_of: ['cli']},
       resource: {any_of: ['run']}, operation: {any_of: ['read']}},
   ]);
-  const databases = {left: resolve(directory, 'left.duckdb'), right: resolve(directory, 'right.duckdb')};
-  const provider = observeTwoSourceProvider(duckdb, databases);
+  const provider = observeTwoSourceProvider(duckdb, databasePaths(directory));
   let host: Awaited<ReturnType<typeof openInstalledRemoteHttpHost>> | undefined,
     server: Server | undefined;
   try {
@@ -137,9 +184,7 @@ try {
     await writeFile('example-http-connection.json', JSON.stringify(options) + '\n');
     await run(process.execPath, ['two-source-example/run-example.mjs', 'example-http-connection.json']);
     const afterExecution = provider.snapshot();
-    assert.equal(afterExecution.sourceReadSessions, 2);
-    assert.deepEqual([...new Set(afterExecution.sourceReadCommands.map(item => item.database))].sort(),
-      Object.values(databases).sort());
+    assertIndependentReads(afterExecution, directory);
     const remoteSubmissionPath = 'example-http-connection.json.submission.json';
     const remoteSubmission = JSON.parse(await readFile(remoteSubmissionPath, 'utf8'));
     assert.notDeepEqual(remoteSubmission.submissionRef, JSON.parse(originalSubmission).submissionRef);
