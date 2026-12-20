@@ -2333,6 +2333,7 @@ export declare function validCheckOutcomeContract(value: unknown): value is Wire
 // Linked MoonBit wire policy.
 import type {WireRunView} from './interactive-control.generated.js';
 import type {WireAttachedRun, WireConnection, WireOwnerCursor, WireOwnerObservations, WireOwnerRef, WireRunRef} from './index.js';
+export declare function clientErrorHttpStatus(code: string): number;
 export declare function validWaitWireFields(until: unknown, since: unknown): boolean;
 export declare function ownCredentialResponseHeaderNames(names: unknown,
   validate: ((names: readonly string[]) => boolean) | undefined, reject: () => never): readonly string[];

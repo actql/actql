@@ -7,7 +7,7 @@ import {isLoopbackHttpRequest} from './loopback-http.mjs';
 import {observeClientAuthorizationFailure} from
   './client-authentication-observation.mjs';
 import type {describeAuthorizedResult, deliverAuthorizedResult} from './result-access.mjs';
-import {httpsRequestBodyBudget, httpsRoutePrefix, clientHostOperations, clientWorkspaceMatches, validCheckpointPage, validCheckpointLookup, validCheckpointReview,
+import {clientErrorHttpStatus, httpsRequestBodyBudget, httpsRoutePrefix, clientHostOperations, clientWorkspaceMatches, validCheckpointPage, validCheckpointLookup, validCheckpointReview,
   admitAttachedRun, prepareClientHostRequest, validClientProfile, validCancellationAttempt, validCancellationLookup,
   validDeliveryAttemptLookup, validRequestLookup, validResolveResults,
   validRequestCancellation, validResourceInspection, validResourceListing,
@@ -179,88 +179,19 @@ export class EffectResumeAuthorizationDenied extends Error {
   constructor() {super('ExecutionAuthorizationDenied');}
 }
 
-function responseCode(error: ErrorCode | null | undefined) {
-  if (error instanceof EffectResumeAuthorizationDenied || error?.code === 'RunStateAccessDenied' ||
-      error?.code === 'EffectEvidenceAccessDenied' ||
-      error?.code === 'RunObservationAccessDenied' ||
-      error?.code === 'StaticExplanationAccessDenied' ||
-      error?.code === 'ResultAccessDenied' ||
-      error?.code === 'ResultDeliveryDenied' ||
-      error?.code === 'ClientAuthenticationDenied' ||
-      error?.code === 'ClientConnectionDenied' ||
-      error?.code === 'ClientRequestLookupDenied' ||
-      error?.code === 'ClientRunStartDenied' ||
-      error?.code === 'ClientRunCancellationDenied' ||
-      error?.code === 'ClientCancellationDenied' ||
-      error?.code === 'ClientRunAttachDenied' ||
-      error?.code === 'CheckpointListDenied' ||
-      error?.code === 'CheckpointReviewDenied' ||
-      error?.code === 'CheckpointAnswerDenied' ||
-      error?.code === 'ClientRequestCancellationDenied' ||
-      error?.code === 'ResourceDiscoveryDenied' ||
-      error?.code === 'ResourcePeekDenied' ||
-      /^ACTQL_E_(ACCOUNT_[A-Z_]+|DELEGATION_[A-Z_]+)$/u
-        .test((error?.code ?? '') as string)) return 403;
-  if (error?.code === 'CheckpointReviewUnavailable' || error?.code === 'ClientRunDebugEntryExpired') return 410;
-  if (error?.code === 'WaitAborted' || error?.code === 'WaitTimeout') return 408;
-  if (error?.code === 'ClientRequestNotFound' ||
-      error?.code === 'ResourceConnectionNotFound') return 404;
-  if (error?.code === 'ResourceCatalogUnavailable') return 503;
-  if (error?.code === 'RunFailureRecordingUnavailable') return 503;
-  if (error?.code === 'HeldRequestEvidenceUnavailable') return 503;
-  if (error?.code === 'RunExplanationReadLimit' || error?.code === 'StaticExplanationReadLimit' ||
-      error?.code === 'RunControlReadLimit') return 413;
-  if (error?.code === 'RunExplanationReadCapacity' ||
-      error?.code === 'RunExplanationReadUnavailable' ||
-      error?.code === 'RunExplanationReadCapacityUnavailable' ||
-      error?.code === 'StaticExplanationOriginalUnavailable') return 503;
-  if (error?.code === 'RunExplanationEncodingRejected' ||
-      error?.code === 'StaticExplanationEncodingRejected') return 422;
-  if (error?.code === 'CheckpointReviewTooLarge') return 413;
-  if (error?.code === 'ClientRequestIntentConflict' ||
-      error?.code === 'ResumeClaimStale' ||
-      error?.code === 'ClientSubmittedIntentConflict' ||
-      error?.code === 'ClientCancellationIntentConflict' ||
-      error?.code === 'ClientCancellationRevisionConflict' ||
-      error?.code === 'ClientRunDebugEntryRevisionConflict' ||
-      error?.code === 'ClientRunDebugEntryResumeConflict') return 409;
-  if (error?.code === 'ResultUnavailable') return 410;
-  if (error?.code === 'ResultDescriptionUnavailable') return 410;
-  if (error?.code === 'ResultDescriptionTooLarge') return 413;
-  if (error?.code === 'ClientRequestTooLarge' ||
-      error?.code === 'ClientOwnerObservationLimit' ||
-      error?.code === 'ClientParametersTooLarge') return 413;
-  if (error?.code === 'InvalidClientRequest' ||
-      error?.code === 'ClientRunDebugEntryInvalidCommand' ||
-      error?.code === 'InvalidClientCancellationOperation' ||
-      error?.code === 'InvalidClientCancellationLookup' ||
-      error?.code === 'ClientProgramInvalidInput' ||
-      error?.code === 'ClientParametersInvalid' ||
-      error?.code === 'InvalidRunStateRequest' ||
-      error?.code === 'InvalidWaitCondition' ||
-      error?.code === 'InvalidWaitRevision' ||
-      error?.code === 'InvalidResultAccessRequest' ||
-      error?.code === 'InvalidCheckpointPage') return 400;
-  if (error?.code === 'ClientProgramNeedsInputs' ||
-      error?.code === 'ClientProgramRejected' ||
-      error?.code === 'ClientProgramUnsupported' ||
-      error?.code === 'ClientProgramAnalysisLimit' ||
-      error?.code === 'ClientProgramImplementationLimit') return 422;
-  if (error?.code === 'UnknownClientOperation') return 404;
-  if (error?.code === 'ClientOperationUnavailable') return 501;
-  if (error?.code === 'ResultAttemptLookupUnavailable') return 501;
-  return 500;
+export function publicClientErrorReply(error: unknown) {
+  const original = (error as ErrorCode | null | undefined)?.code;
+  const code = typeof original === 'string' ? original : 'ClientHostFailure';
+  const status = clientErrorHttpStatus(code);
+  return {status, code: status === 500 ? 'ClientHostFailure' : code};
 }
 
-// The public code HTTP ingress answers for `error`; in-process ingress uses
-// the same classification for operations both serve.
-export function publicClientErrorCode(error: unknown): unknown {
-  return responseCode(error as ErrorCode | null | undefined) === 500 ? 'ClientHostFailure' : (error as ErrorCode).code;
+export function publicClientErrorCode(error: unknown) {
+  return publicClientErrorReply(error).code;
 }
 
-// In-process errors retain the same refusal/unknown-outcome classification.
 export function publicClientErrorStatus(error: unknown) {
-  return responseCode(error as ErrorCode | null | undefined);
+  return publicClientErrorReply(error).status;
 }
 
 function sendError(response: ServerResponse, error: unknown) {
@@ -268,11 +199,9 @@ function sendError(response: ServerResponse, error: unknown) {
     response.destroy(error as Error);
     return;
   }
-  const status = responseCode(error as ErrorCode | null | undefined);
+  const {status, code} = publicClientErrorReply(error);
   startResponse(response, status, {'content-type': 'application/json'});
-  finishResponse(response, JSON.stringify({
-    code: status === 500 ? 'ClientHostFailure' : (error as ErrorCode).code,
-  }));
+  finishResponse(response, JSON.stringify({code}));
 }
 
 // Node can close a response without calling its pending write callback.

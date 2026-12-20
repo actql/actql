@@ -17,7 +17,7 @@ import {validWireEffectfulStaticPlanViewShape, validWirePlanViewShape, validRunI
 import {refuseUnownedRunState, type RunStateService} from '../host-common/run-state-access.mjs';
 import type {describeAuthorizedResult} from './result-access.mjs';
 import {authorizedLocalResultFrames, type NodeResultDelivery} from './in-process-result.mjs';
-import {publicClientErrorCode, publicClientErrorStatus} from './client-http.mjs';
+import {publicClientErrorReply, publicClientErrorStatus} from './client-http.mjs';
 
 import type {ClientHostOperation, WireClientBody, WireClientBodyByOperation, WireRunRef,
   WireConnection, WireOperationAttemptRef, WireRunState} from '../../packages/client-wire/index.js';
@@ -127,8 +127,11 @@ const fail: (code: string) => never = code => {
   localErrors.add(error);
   throw error;
 };
-const publicFailure = (error: unknown) => localErrors.has(error as ClientError) ? error as ClientError
-  : publicError(publicClientErrorCode(error) as string, publicClientErrorStatus(error));
+const publicFailure = (error: unknown) => {
+  if (localErrors.has(error as ClientError)) return error as ClientError;
+  const {code, status} = publicClientErrorReply(error);
+  return publicError(code, status);
+};
 
 function publicResultRows(response: ResultRows, observeConsumed: ObserveConsumed, observeOperation: ResultObservation) {
   // Keep a failed delivery record's exact retry owner off public errors. The

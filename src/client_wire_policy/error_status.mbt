@@ -1,0 +1,88 @@
+///|
+fn authorization_code_family(code : String, prefix : String) -> Bool {
+  if !code.has_prefix(prefix) || code.length() == prefix.length() {
+    return false
+  }
+  code.iter().drop(prefix.length()).all(char => {
+    (char >= 'A' && char <= 'Z') || char == '_'
+  })
+}
+
+///|
+/// Classify the same Host error code for HTTP and in-process Clients.
+pub fn client_error_http_status(code : String) -> Int32 {
+  match code {
+    "ExecutionAuthorizationDenied"
+    | "RunStateAccessDenied"
+    | "EffectEvidenceAccessDenied"
+    | "RunObservationAccessDenied"
+    | "StaticExplanationAccessDenied"
+    | "ResultAccessDenied"
+    | "ResultDeliveryDenied"
+    | "ClientAuthenticationDenied"
+    | "ClientConnectionDenied"
+    | "ClientRequestLookupDenied"
+    | "ClientRunStartDenied"
+    | "ClientRunCancellationDenied"
+    | "ClientCancellationDenied"
+    | "ClientRunAttachDenied"
+    | "CheckpointListDenied"
+    | "CheckpointReviewDenied"
+    | "CheckpointAnswerDenied"
+    | "ClientRequestCancellationDenied"
+    | "ResourceDiscoveryDenied"
+    | "ResourcePeekDenied" => 403
+    "CheckpointReviewUnavailable"
+    | "ClientRunDebugEntryExpired"
+    | "ResultUnavailable"
+    | "ResultDescriptionUnavailable" => 410
+    "WaitAborted" | "WaitTimeout" => 408
+    "ClientRequestNotFound"
+    | "ResourceConnectionNotFound"
+    | "UnknownClientOperation" => 404
+    "ResourceCatalogUnavailable"
+    | "RunFailureRecordingUnavailable"
+    | "HeldRequestEvidenceUnavailable"
+    | "RunExplanationReadCapacity"
+    | "RunExplanationReadUnavailable"
+    | "RunExplanationReadCapacityUnavailable"
+    | "StaticExplanationOriginalUnavailable" => 503
+    "RunExplanationReadLimit"
+    | "StaticExplanationReadLimit"
+    | "RunControlReadLimit"
+    | "CheckpointReviewTooLarge"
+    | "ResultDescriptionTooLarge"
+    | "ClientRequestTooLarge"
+    | "ClientOwnerObservationLimit"
+    | "ClientParametersTooLarge" => 413
+    "RunExplanationEncodingRejected"
+    | "StaticExplanationEncodingRejected"
+    | "ClientProgramNeedsInputs"
+    | "ClientProgramRejected"
+    | "ClientProgramUnsupported"
+    | "ClientProgramAnalysisLimit"
+    | "ClientProgramImplementationLimit" => 422
+    "ClientRequestIntentConflict"
+    | "ResumeClaimStale"
+    | "ClientSubmittedIntentConflict"
+    | "ClientCancellationIntentConflict"
+    | "ClientCancellationRevisionConflict"
+    | "ClientRunDebugEntryRevisionConflict"
+    | "ClientRunDebugEntryResumeConflict" => 409
+    "InvalidClientRequest"
+    | "ClientRunDebugEntryInvalidCommand"
+    | "InvalidClientCancellationOperation"
+    | "InvalidClientCancellationLookup"
+    | "ClientProgramInvalidInput"
+    | "ClientParametersInvalid"
+    | "InvalidRunStateRequest"
+    | "InvalidWaitCondition"
+    | "InvalidWaitRevision"
+    | "InvalidResultAccessRequest"
+    | "InvalidCheckpointPage" => 400
+    "ClientOperationUnavailable" | "ResultAttemptLookupUnavailable" => 501
+    _ if authorization_code_family(code, "ACTQL_E_ACCOUNT_") ||
+      authorization_code_family(code, "ACTQL_E_DELEGATION_") => 403
+    _ => 500
+  }
+}
