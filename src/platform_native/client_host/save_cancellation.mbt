@@ -415,7 +415,6 @@ fn NativeClientSubmittedIntentRecord::can_replay_unstarted_run(
   self : Self,
   run : NativeClientRunRecord,
 ) -> Bool {
-  run.dispatch_reserved &&
   !run.physical_start_claimed &&
   !run.cancellation_requested() &&
   run.checkpoint is None &&
@@ -585,19 +584,22 @@ fn NativeLocalJournalCapture::retain_recovered_cancelled_save_in_original_read(
 }
 
 ///|
-/// Observe a reserved Run without a saved outcome in the same Journal
-/// snapshot. A reservation can precede its physical-start claim.
-fn NativeClientRunJournal::observe_unpublished_reserved_run(
+/// Observe an accepted Run without a saved outcome in the same Journal
+/// snapshot. Acceptance, dispatch reservation and physical start commit separately.
+fn NativeClientRunJournal::observe_unpublished_accepted_run(
   self : Self,
   submission : NativeClientSubmittedIntentRecord,
   run : NativeClientRunRecord,
   reads : NativeClientJournalReadAccess,
   include_started : Bool,
 ) -> Result[NativeClientSavedRunState?, NativeClientRunJournalIssue] {
+  // The first accepted Source Write retains its policy before Store binding.
+  let accepted_before_reservation = !run.dispatch_reserved &&
+    run.local_run_policy_originals is Some(_)
+  let reserved = run.dispatch_reserved && run.publication_binding is Some(_)
   guard submission.run_state_original is None &&
     submission.run_state_observation == Some((0L, None)) &&
-    run.dispatch_reserved &&
-    run.publication_binding is Some(_) &&
+    (accepted_before_reservation || reserved) &&
     (include_started || !run.physical_start_claimed || run.cancellation_requested()) else {
     return Ok(None)
   }

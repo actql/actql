@@ -595,7 +595,7 @@ fn NativeLocalHostConnection::lookup_submitted_run_state_with_authority(
           match restore_native_saved_run_state(submitted, run, model~) {
             Ok((None, false)) =>
               self.journal
-              .observe_unpublished_reserved_run(
+              .observe_unpublished_accepted_run(
                 submitted, run, operations.reads, false,
               )
               .map(value => (value, false))
