@@ -286,7 +286,7 @@ fn InstalledLocalRuntime::prepare_saved_read_in_original(
       .map_err(issue => SavedRead(Binding(issue)))
       .bind(binding => {
         binding
-        .saved_result_delivery_request(principal, name, attempt, format)
+        .saved_result_delivery_request(principal, name, _ => attempt, format)
         .map_err(issue => SavedRead(Binding(issue)))
         .map(projected => {
           let (request, row_bytes) = projected

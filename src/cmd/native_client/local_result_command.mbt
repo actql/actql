@@ -158,6 +158,7 @@ fn LocalCommandResultOriginal::deliver(
   if !current() {
     stop("LocalReadAuthorizationDenied")
   }
+  let geometry = binding.saved_result_delivery_geometry(max_output)
   let material = if table {
     guard self.owner.business is Some(business) &&
       business.result_binding is None &&
@@ -187,9 +188,9 @@ fn LocalCommandResultOriginal::deliver(
         local_generation_cid(crypto),
         local_utc_now(),
         1000,
-        local_result_row_frame_limit(max_output),
+        geometry.row_bytes,
         128,
-        Int64::min(16384L, max_output).to_int(),
+        geometry.chunk_bytes.min(geometry.row_bytes),
       ) {
       Ok(value) => value
       Err(issue) => stop(local_read_issue(issue))
@@ -218,6 +219,7 @@ fn LocalCommandResultOriginal::deliver(
     store~,
     retained=self.owner.business.unwrap(),
     captured_selection=original,
+    geometry~,
     material~,
   )
 }

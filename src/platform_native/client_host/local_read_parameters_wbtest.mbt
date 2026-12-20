@@ -118,3 +118,92 @@ test "Native disclosure metadata never substitutes for current RunRead or origin
   assert_true(denied is Err(Journal(AuthorizationDenied)))
   assert_true(expired is Err(PolicyExpired))
 }
+
+///|
+test "selected Native Result output ceiling backs complete long rows without weakening a smaller ceiling" {
+  let (host, binding) = read_parameters_fixture(
+    "read-parameters-geometry", local_read_original_wire,
+  )
+  assert_eq(
+    binding.saved_result_delivery_geometry(16777216L).row_bytes,
+    16777216,
+  )
+  assert_eq(
+    binding.saved_result_delivery_geometry(33554432L).row_bytes,
+    33554432,
+  )
+  assert_eq(binding.saved_result_delivery_geometry(32768L).row_bytes, 32768)
+  let row = "{\"text\":\"" + "a".repeat(524288) + "\"}"
+  let payload = @utf8.encode("[" + row + "]")
+  for admitted in [true, false] {
+    let selected = if admitted { 16777216L } else { 32768L }
+    let geometry = binding.saved_result_delivery_geometry(selected)
+    assert_eq(geometry.chunk_bytes, 16384)
+    let frames = @publication.prepare_durable_result_row_frames(
+      payload.length().to_int64(),
+      1,
+      geometry.row_bytes,
+      8,
+      geometry.chunk_bytes,
+    ).unwrap()
+    let mut offset = 0
+    let rows : Array[String] = []
+    let mut refused = false
+    while offset < payload.length() {
+      let end = Int32::min(payload.length(), offset + geometry.chunk_bytes)
+      match
+        @publication.feed_durable_result_row_frames(
+          frames,
+          payload[offset:end].to_owned(),
+        ) {
+        Ok(next) =>
+          for row in next {
+            rows.push(row)
+          }
+        Err(@publication.DurableRowFrameRowSizeLimit) => {
+          refused = true
+          break
+        }
+        Err(_) =>
+          fail(
+            "the original durable row framer must preserve its typed refusal",
+          )
+      }
+      offset = end
+    }
+    if admitted {
+      assert_false(refused)
+      assert_eq(rows, [row])
+      assert_eq(
+        @publication.finish_durable_result_row_frames(frames),
+        Ok({ bytes: payload.length().to_int64(), rows: 1, }),
+      )
+    } else {
+      assert_true(refused)
+      assert_eq(rows, [])
+    }
+  }
+  let (request, rows) = binding
+    .saved_result_delivery_request(
+      "operator",
+      "answer",
+      purpose => "attempt-" + purpose,
+      "jsonl",
+      max_output_bytes=Some(32768L),
+    )
+    .unwrap()
+  assert_eq(request.attempt_id, "attempt-inspection")
+  assert_eq(request.max_output_bytes, Some(32768L))
+  assert_eq(rows, 32768)
+  assert_true(
+    binding.saved_result_delivery_request(
+      "operator",
+      "answer",
+      _ => "too-wide",
+      "jsonl",
+      max_output_bytes=Some(65537L),
+    )
+    is Err(SelectionMismatch),
+  )
+  host.close().unwrap()
+}

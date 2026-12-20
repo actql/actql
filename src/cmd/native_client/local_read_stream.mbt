@@ -43,12 +43,29 @@ fn local_same_read_request(
 }
 
 ///|
-// A row cannot exceed the selected total output ceiling. Native Store funds
-// the actual verified-payload-bounded backing from the SAME original Read
-// before frame/serializer construction. Physical chunks remain independent;
-// this DATA projection issues no grant or resource.
-fn local_result_row_frame_limit(max_output : Int64) -> Int32 {
-  Int64::min(max_output, 2147483647L).to_int()
+fn local_saved_delivery_request(
+  binding : @local_host.NativeLocalReadPolicyBinding,
+  principal : String,
+  result_name : String,
+  attempt_id : String,
+  format : String,
+  purpose : String?,
+  max_output_bytes : Int64?,
+) -> (@run_host.ClientSavedResultReadRequest, Int32) raise ClientStop {
+  match
+    binding.saved_result_delivery_request(
+      principal,
+      result_name,
+      _ => attempt_id,
+      format,
+      purpose~,
+      max_output_bytes~,
+    ) {
+    Ok(request) => request
+    Err(SelectionMismatch) =>
+      stop(local_read_issue(SelectionMismatch) + " attempt-id=" + attempt_id)
+    Err(issue) => stop(local_read_issue(issue))
+  }
 }
 
 ///|
@@ -144,10 +161,9 @@ async fn LocalCommandPreparationOriginal::execute_adopted_reference_read(
       namespace_id,
       result_name,
     )
-    let parameters = binding.disclosure_parameters() |> local_result_read_value
-    if max_output is Some(limit) && limit > parameters.max_output_bytes {
-      stop(local_read_issue(SelectionMismatch) + " attempt-id=" + attempt_id)
-    }
+    let (request, max_row_bytes) = local_saved_delivery_request(
+      binding, principal, result_name, attempt_id, format, purpose, max_output,
+    )
     command_preparation_result(
       operation.activate().map_err(issue => CommandStoreOperation(issue)),
     )
@@ -157,25 +173,7 @@ async fn LocalCommandPreparationOriginal::execute_adopted_reference_read(
       adopted.run,
       adopted.managed,
     )
-    {
-      binding,
-      run: original,
-      store,
-      namespace_id,
-      request: {
-        principal_id: principal,
-        purpose: purpose.unwrap_or(parameters.purpose),
-        result_name,
-        attempt_id,
-        format,
-        chunk_bytes: 16384,
-        max_output_bytes: max_output,
-        limits: { wire_bytes: 65536, nodes: 8192, depth: 64, },
-      },
-      max_row_bytes: local_result_row_frame_limit(
-        max_output.unwrap_or(parameters.max_output_bytes),
-      ),
-    }
+    { binding, run: original, store, namespace_id, request, max_row_bytes, }
   })
 }
 
@@ -313,26 +311,22 @@ fn prepare_local_saved_read(
     selected.namespace_id,
     result_name,
   )
-  let parameters = binding.disclosure_parameters() |> local_result_read_value
-  if max_output > parameters.max_output_bytes {
-    stop(local_read_issue(SelectionMismatch) + " attempt-id=" + attempt_id)
-  }
+  let (request, max_row_bytes) = local_saved_delivery_request(
+    binding,
+    settings.principal,
+    result_name,
+    attempt_id,
+    format,
+    Some(purpose),
+    Some(max_output),
+  )
   {
     binding,
     run: original,
     store,
     namespace_id: selected.namespace_id,
-    request: {
-      principal_id: settings.principal,
-      purpose,
-      result_name,
-      attempt_id,
-      format,
-      chunk_bytes: 16384,
-      max_output_bytes: Some(max_output),
-      limits: { wire_bytes: 65536, nodes: 8192, depth: 64, },
-    },
-    max_row_bytes: local_result_row_frame_limit(max_output),
+    request,
+    max_row_bytes,
   }
 }
 
@@ -348,6 +342,7 @@ fn local_admitted_result_stream(
   store~ : @local_store.Store,
   retained~ : LocalCommandBusinessOriginal,
   captured_selection~ : @local_host.NativeClientOriginalRunSelection,
+  geometry~ : @local_host.NativeLocalResultDeliveryGeometry,
   material~ : @local_result.NativeResultMaterialReceiver? = None,
 ) -> String raise ClientStop {
   let attempt_id = request.attempt_id
@@ -485,11 +480,11 @@ fn local_admitted_result_stream(
     store,
     authority,
     local_utc_now,
-    65536,
-    8192,
-    64,
-    local_result_row_frame_limit(max_output),
-    16384,
+    geometry.limits.wire_bytes,
+    geometry.limits.nodes,
+    geometry.limits.depth,
+    geometry.row_bytes,
+    geometry.chunk_bytes,
   ).unwrap_or_else(() => stop("LocalReadServiceUnavailable"))
   retained.result_service = Some(service)
   let prior = {
@@ -590,7 +585,7 @@ fn local_admitted_result_stream(
     if !flush_stdout_ffi() {
       stop("LocalResultTableOutputUnknown attempt-id=" + attempt_id)
     }
-    match receiver.write_table(local_result_row_frame_limit(max_output)) {
+    match receiver.write_table(geometry.row_bytes) {
       Err(_) => stop("LocalResultTableOutputUnknown attempt-id=" + attempt_id)
       Ok(_) => ()
     }

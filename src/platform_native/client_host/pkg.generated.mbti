@@ -3209,7 +3209,8 @@ pub fn NativeLocalReadPolicyBinding::renew_configured_https_delivery_in_original
 pub fn NativeLocalReadPolicyBinding::require_external_file_output_location(Self, String, String, String) -> Result[Unit, NativeLocalReadBindingIssue]
 pub fn NativeLocalReadPolicyBinding::resolve_policy_original(Self, @run_publication_host.ClientRequestIdentity, @publication_store.Store, @result_access.NativeResultReadFacts) -> Result[@actql/actql/run_publication.CapturedEffectDependencyBody, NativeLocalReadBindingIssue]
 pub fn NativeLocalReadPolicyBinding::resolve_submitted_result_in_original_read(Self, NativeClientOriginalRunSelection, @result_access.NativeResultAccessService, @result_access.NativeResultAccessRequest, String, Double) -> Result[NativeClientSubmittedRunAdmission, NativeLocalReadBindingIssue]
-pub fn NativeLocalReadPolicyBinding::saved_result_delivery_request(Self, String, String, String, String) -> Result[(@run_publication_host.ClientSavedResultReadRequest, Int32), NativeLocalReadBindingIssue]
+pub fn NativeLocalReadPolicyBinding::saved_result_delivery_geometry(Self, Int64) -> NativeLocalResultDeliveryGeometry
+pub fn NativeLocalReadPolicyBinding::saved_result_delivery_request(Self, String, String, (String) -> String raise?, String, purpose? : String?, max_output_bytes? : Int64?) -> Result[(@run_publication_host.ClientSavedResultReadRequest, Int32), NativeLocalReadBindingIssue] raise?
 pub fn[Cause] NativeLocalReadPolicyBinding::saved_result_file_sink(Self, (NativeLocalReadBindingIssue) -> Cause) -> @run_publication_host.ClientSavedResultSink[Cause]
 pub fn NativeLocalReadPolicyBinding::verify_saved_result_file(Self, @actql/actql/run_publication.ResultDeliveryCompletion[@actql/actql/run_publication.PublicationContract]) -> Result[String, NativeLocalReadBindingIssue]
 
@@ -3359,6 +3360,12 @@ pub(all) struct NativeLocalResidentWorkInputs[Failure] {
   prepare : (NativeLocalValuesRunDefinition, NativeLocalStoreOperation, @publication_store.Store) -> Result[NativeLocalResidentSourceEntry, Failure]
   compute : (async (Int64, @adapter.TransportColumnLimits, @actql/actql/connectors/duckdb/host.CooperativePhysicalBounds, (Int64) -> Bool, async (async () -> Bool noraise, async (String, Array[@adapter.PhysicalParameter], Bool, (String) -> Bool, (Int32, String) -> Bool) -> Bool noraise, async () -> Bool noraise) -> Bool noraise, () -> Bool) -> @actql/actql/connectors/duckdb/host.CooperativeComputeObservation noraise)?
   original : NativeLocalResidentSourceRun
+}
+
+pub(all) struct NativeLocalResultDeliveryGeometry {
+  row_bytes : Int32
+  chunk_bytes : Int32
+  limits : @actql/actql/run_publication.CommittedPublicationLimits
 }
 
 type NativeLocalRetainedProductOpening

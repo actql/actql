@@ -139,24 +139,17 @@ fn LocalCommandResultOriginal::select_saved_result(
   selected~ : (@local_host.NativeLocalReadPolicyBinding, String)? = None,
 ) -> LocalSavedResultRead raise ClientStop {
   let (binding, name) = selected.unwrap_or((self.binding, self.result_name))
-  let parameters = binding.disclosure_parameters() |> local_result_read_value
-  let request : @run_host.ClientSavedResultReadRequest = {
-    principal_id: principal,
-    purpose: parameters.purpose,
-    result_name: name,
-    attempt_id: select_attempt(parameters.purpose),
-    format,
-    chunk_bytes: 16384,
-    max_output_bytes: None,
-    limits: { wire_bytes: 65536, nodes: 8192, depth: 64, },
-  }
+  let (request, max_row_bytes) = binding.saved_result_delivery_request(
+      principal, name, select_attempt, format,
+    )
+    |> local_result_read_value
   {
     binding,
     run: self.original,
     store: self.store,
     namespace_id: self.namespace_id,
     request,
-    max_row_bytes: local_result_row_frame_limit(parameters.max_output_bytes),
+    max_row_bytes,
   }
 }
 

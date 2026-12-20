@@ -25,45 +25,71 @@ pub fn NativeLocalReadPolicyBinding::disclosure_parameters(
 }
 
 ///|
-/// Project the common result request from the selected read policy and its
-/// original transport authority. The transport supplies the requested format.
+pub(all) struct NativeLocalResultDeliveryGeometry {
+  row_bytes : Int32
+  chunk_bytes : Int32
+  limits : @publication.CommittedPublicationLimits
+}
+
+///|
+/// Project physical framing from the selected disclosure and transport.
+pub fn NativeLocalReadPolicyBinding::saved_result_delivery_geometry(
+  self : Self,
+  max_output_bytes : Int64,
+) -> NativeLocalResultDeliveryGeometry {
+  let row_bytes = max_output_bytes.min(2147483647L).to_int()
+  let chunk_bytes = match self.account_purpose {
+    ConfiguredHttpsResultDelivery(_) =>
+      row_bytes.min(@publication.PUBLICATION_STORE_WINDOW_TARGET_BYTES)
+    _ => 16384
+  }
+  let limits : @publication.CommittedPublicationLimits = match
+    self.account_purpose {
+    ConfiguredHttpsResultDescription(_) =>
+      { wire_bytes: 1000000, nodes: 100000, depth: 64, }
+    _ => { wire_bytes: 65536, nodes: 8192, depth: 64, }
+  }
+  { row_bytes, chunk_bytes, limits, }
+}
+
+///|
+/// Project the common result request from the selected read policy.
+/// The caller supplies the requested format and any narrower output ceiling.
 pub fn NativeLocalReadPolicyBinding::saved_result_delivery_request(
   self : Self,
   principal : String,
   result_name : String,
-  attempt_id : String,
+  select_attempt : (String) -> String raise?,
   format : String,
+  purpose~ : String? = None,
+  max_output_bytes~ : Int64? = None,
 ) -> Result[
   (@host.ClientSavedResultReadRequest, Int32),
   NativeLocalReadBindingIssue,
-] {
-  self
-  .disclosure_parameters()
-  .map(parameters => {
-    let row_bytes = parameters.max_output_bytes.min(2147483647L).to_int()
-    let chunk_bytes = match self.account_purpose {
-      ConfiguredHttpsResultDelivery(_) =>
-        row_bytes.min(@publication.PUBLICATION_STORE_WINDOW_TARGET_BYTES)
-      _ => 16384
-    }
-    let limits : @publication.CommittedPublicationLimits = match
-      self.account_purpose {
-      ConfiguredHttpsResultDescription(_) =>
-        { wire_bytes: 1000000, nodes: 100000, depth: 64, }
-      _ => { wire_bytes: 65536, nodes: 8192, depth: 64, }
-    }
+] raise? {
+  let parameters = match self.disclosure_parameters() {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  let ceiling = max_output_bytes.unwrap_or(parameters.max_output_bytes)
+  if ceiling > parameters.max_output_bytes {
+    return Err(SelectionMismatch)
+  }
+  let geometry = self.saved_result_delivery_geometry(ceiling)
+  let purpose = purpose.unwrap_or(parameters.purpose)
+  Ok(
     (
       {
         principal_id: principal,
-        purpose: parameters.purpose,
+        purpose,
         result_name,
-        attempt_id,
+        attempt_id: select_attempt(purpose),
         format,
-        chunk_bytes,
-        max_output_bytes: None,
-        limits,
+        chunk_bytes: geometry.chunk_bytes,
+        max_output_bytes,
+        limits: geometry.limits,
       },
-      row_bytes,
-    )
-  })
+      geometry.row_bytes,
+    ),
+  )
 }
