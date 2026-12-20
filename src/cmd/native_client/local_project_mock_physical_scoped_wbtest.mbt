@@ -1,4 +1,11 @@
 ///|
+fn local_project_mock_json(wire : String) -> Json raise ClientStop {
+  @json.parse(wire) catch {
+    _ => stop("InvalidProjectBindings")
+  }
+}
+
+///|
 fn native_project_mock_model_in_original_read(
   partial : Bool,
   environment : Bool,

@@ -306,6 +306,8 @@ pub fn native_local_adoption_roots_registrar() -> (() -> Unit)?
 
 pub fn native_local_check_environment_selection(String) -> (String, String) raise NativeLocalOperatorSettingsIssue
 
+pub fn native_local_check_observation(@signature.Library, Bytes, String, String, @program_check.CheckEnvironment, NativeLocalCheckDocuments, String) -> @client_local_host.LocalBoundCheckObservation?
+
 pub fn native_local_effect_artifact_measurement_capacity(Int64) -> @execution_relation.ExecutionCapacity?
 
 pub fn native_local_effect_artifact_metadata_capacity() -> @execution_relation.ExecutionCapacity?
@@ -1751,6 +1753,13 @@ type NativeLocalCarrierSnapshots
 pub fn NativeLocalCarrierSnapshots::new(@publication_store.Store, @actql/actql/run_publication.PublicationContract) -> Self
 pub fn NativeLocalCarrierSnapshots::retry_cleanup(Self) -> Bool
 pub fn NativeLocalCarrierSnapshots::task(Self, Int32) -> @client_local_host.LocalCarrierSnapshotStorage
+
+pub(all) struct NativeLocalCheckDocuments {
+  document : String
+  format : @source_frontend.Format
+  declarations : String?
+  parameters : String?
+}
 
 type NativeLocalCheckpointSelection
 pub fn NativeLocalCheckpointSelection::checkpoint_cid(Self) -> String

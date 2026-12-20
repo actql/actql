@@ -1,11 +1,4 @@
 ///|
-fn local_project_mock_json(wire : String) -> Json raise ClientStop {
-  @json.parse(wire) catch {
-    _ => stop("InvalidProjectBindings")
-  }
-}
-
-///|
 // Trusted local Mock Host decision over the complete original static Request.
 // No values, or literal null optional listing selectors, contain no user
 // payload. Verify their actual origins and SAME installed view before selecting

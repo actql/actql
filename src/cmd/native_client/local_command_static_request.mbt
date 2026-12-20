@@ -188,37 +188,9 @@ fn LocalCheckContext::project_request(
     },
     resident~,
   )
-  let correlation = "corr:" +
-    local_check_hex(
-      self.crypto
-      .random_bytes(16)
-      .unwrap_or_else(() => stop("LocalCheckContextUnavailable")),
-    )
-  let reference = self.reference(
-    input,
-    visible_publication=if explain { None } else { Some(publication_wire) },
-  )
-  let kind = if input.format == Json || input.format == Yaml {
-    "program"
-  } else {
-    "text"
+  let observation = if explain { None } else {
+    Some(self.observation(input, publication_wire))
   }
-  let revision = self.revision(
-    if kind == "program" {
-      "program"
-    } else {
-      "source"
-    },
-    input.document,
-  )
-  let declarations_revision = if kind == "program" {
-    Some(revision)
-  } else {
-    input.declarations.map(body => self.revision("parameter_declarations", body))
-  }
-  let parameters_revision = input.parameters.map(body => {
-    self.revision("parameters", body)
-  })
   let report = original.with_business_request(capture, () => {
     let checked = Ok(
       @local_values.prepare_request_native_document_check(
@@ -464,14 +436,7 @@ fn LocalCheckContext::project_request(
         input.format,
         input.parameters,
         input.declarations,
-        {
-          publication_wire,
-          reference,
-          revision,
-          declarations_revision,
-          parameters_revision,
-          correlation,
-        },
+        observation.unwrap(),
       ) {
       Ok(wire) => wire
       Err(Capacity(_)) => stop("LocalCheckReportCapacityUnavailable")

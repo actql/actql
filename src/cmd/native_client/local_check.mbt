@@ -24,19 +24,6 @@ priv struct LocalCheckInput {
 }
 
 ///|
-fn local_check_hex(bytes : Bytes) -> String {
-  let out = StringBuilder()
-  for byte in bytes {
-    let hex = byte.to_hex()
-    if hex.length() == 1 {
-      out.write_char('0')
-    }
-    out.write_string(hex)
-  }
-  out.to_string()
-}
-
-///|
 fn local_check_original_text(body : Bytes) -> String raise ClientStop {
   @utf8.decode(body) catch {
     _ => stop("LocalCheckContextUnavailable")
@@ -152,112 +139,26 @@ fn LocalCheckContext::current(self : LocalCheckContext) -> Bool {
 }
 
 ///|
-fn LocalCheckContext::revision(
-  self : LocalCheckContext,
-  role : String,
-  original : String,
-) -> String raise ClientStop {
-  let message = "actql-check-input/0.1\u{0000}" + role + "\u{0000}" + original
-  let tag = self.crypto
-    .hmac_sha256(self.key, @utf8.encode(message))
-    .unwrap_or_else(() => stop("LocalCheckContextUnavailable"))
-  "rev:" + local_check_hex(tag)
-}
-
-///|
-fn local_check_received(original : String?) -> Json {
-  match original {
-    None => Json::null()
-    Some(original) =>
-      Json::object(
-        Map([
-          ("kind", Json::string("structured")),
-          ("received", Json::string(original)),
-        ]),
-      )
-  }
-}
-
-///|
-// Private keyed preimage, not a CID domain or wire. The existing encoder
-// preserves String scalars (including Unicode and CR/LF) without normalization.
-// File-backed structured inputs bind their exact received spelling as well.
-fn LocalCheckContext::reference(
-  self : LocalCheckContext,
+fn LocalCheckContext::observation(
+  self : Self,
   input : LocalCheckInput,
-  visible_publication~ : String? = None,
-) -> String raise ClientStop {
-  let (reason, outcome) = @preparation.client_program_check_reporting_schema_cids()
-  let compiler = @json.parse(
-    @preparation.client_program_check_compiler_identity(),
-  ) catch {
-    _ => stop("LocalCheckContextUnavailable")
-  }
-  let checking_context = @json.parse(
-    @preparation.client_program_check_context_identity(self.environment),
-  ) catch {
-    _ => stop("LocalCheckContextUnavailable")
-  }
-  let fields = Map([
-    ("version", Json::string("actql-check-context/0.1")),
-    ("audience", Json::string(self.audience)),
-    ("connection", Json::string(self.connection)),
-    ("disclosure_policy", Json::string("actql-check-disclosure/0.1")),
-    ("projection", Json::string("actql-check-outcome/0.1")),
-    ("scope", Json::string("bound_input")),
-    ("compiler", compiler),
-    ("reason_schema_cid", Json::string(reason)),
-    ("outcome_schema_cid", Json::string(outcome)),
-    ("checking_context", checking_context),
-    // No Native Source publication supplier is installed here. An empty
-    // visible set is not complete namespace custody or proof of absence.
-    ("visible_aliases", Json::array([])),
-    ("parameters", local_check_received(input.parameters)),
-  ])
-  if visible_publication is Some(wire) {
-    guard local_project_mock_json(wire) is Object(publication) &&
-      publication.get("aliases") is Some(aliases) else {
-      stop("LocalCheckContextUnavailable")
-    }
-    // Bind only disclosed members. The private full Environment CID must not
-    // distinguish an absent target from a protected registration.
-    fields["visible_aliases"] = aliases
-    if publication.get("updateTargets") is Some(Array(targets)) &&
-      !targets.is_empty() {
-      fields["visible_update_targets"] = Json::array(targets)
-    }
-  }
-  match input.format {
-    @frontend.Json =>
-      fields["program"] = local_check_received(Some(input.document))
-    @frontend.Yaml =>
-      fields["program"] = Json::object(
-        Map([
-          ("kind", Json::string("structured")),
-          ("format", Json::string("yaml")),
-          ("received", Json::string(input.document)),
-        ]),
+  publication_wire : String,
+) -> @local_values.LocalBoundCheckObservation raise ClientStop {
+  let authority = match self.capture {
+    Some(capture) =>
+      local_host_result(
+        capture.authority_scope_cid_in_original_read(self.audience, self.connection),
       )
-    _ => {
-      fields["source"] = Json::object(
-        Map([
-          (
-            "format",
-            Json::string(if input.format == Sql { "sql" } else { "aql" }),
-          ),
-          ("text", Json::string(input.document)),
-        ]),
-      )
-      fields["parameter_declarations"] = local_check_received(
-        input.declarations,
-      )
-    }
+    None => Json::array([Json::string(self.audience), Json::string(self.connection)]).stringify()
   }
-  // The existing physical HMAC API has a 1 MiB message intake. This is only
-  // its bounded private message, never a workspace/funding allowance.
-  let message = encode_request_json(Json::object(fields), 1048576)
-  let tag = self.crypto
-    .hmac_sha256(self.key, @utf8.encode(message))
-    .unwrap_or_else(() => stop("LocalCheckContextUnavailable"))
-  "ctx:" + local_check_hex(tag)
+  @local_host.native_local_check_observation(
+    self.crypto,
+    self.key,
+    authority,
+    "bound_input",
+    self.environment,
+    { document: input.document, format: input.format,
+      declarations: input.declarations, parameters: input.parameters },
+    publication_wire,
+  ).unwrap_or_else(() => stop("LocalCheckContextUnavailable"))
 }

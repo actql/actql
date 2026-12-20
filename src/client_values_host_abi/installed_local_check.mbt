@@ -136,25 +136,6 @@ fn InstalledLocalCheckWork::close(self : Self) -> Result[Unit, String] {
 }
 
 ///|
-fn installed_check_revision(
-  crypto : @local_crypto.Library,
-  key : Bytes,
-  role : String,
-  document : String,
-) -> String? {
-  let digest = @sha.text_hex(document).to_option()
-  digest.bind(value => {
-    let message = @utf8.encode(
-      "actql-check-input/0.1\u{0000}" + role + "\u{0000}" + value,
-    )
-    crypto
-    .hmac_sha256(key, message)
-    .to_option()
-    .map(tag => "rev:" + @sha.hex_bytes(tag))
-  })
-}
-
-///|
 fn InstalledLocalRuntime::check_observation(
   self : Self,
   input : InstalledLocalCheckInput,
@@ -165,65 +146,17 @@ fn InstalledLocalRuntime::check_observation(
   if self.check_context_key is None {
     self.check_context_key = self.crypto.random_bytes(32).to_option()
   }
-  guard self.check_context_key is Some(key) &&
-    self.crypto.random_bytes(16) is Ok(correlation) else {
-    return None
-  }
-  let kind = if input.format == @frontend.Json { "program" } else { "source" }
-  guard installed_check_revision(self.crypto, key, kind, input.document)
-    is Some(revision) else {
-    return None
-  }
-  let declarations_revision = input.declarations.bind(body => {
-    installed_check_revision(self.crypto, key, "parameter_declarations", body)
-  })
-  let parameters_revision = input.parameters.bind(body => {
-    installed_check_revision(self.crypto, key, "parameters", body)
-  })
-  guard (input.declarations is None || declarations_revision is Some(_)) &&
-    (input.parameters is None || parameters_revision is Some(_)) else {
-    return None
-  }
-  let (reason_schema_cid, outcome_schema_cid) = @local.client_program_check_reporting_schema_cids()
-  // Opaque comparison data covers only the original caller and the visible
-  // checking context. Document digests never leave this keyed preimage.
-  let identity : Json = {
-    "version": "actql-check-context/0.1",
-    "scope": input.scope,
-    "authority_scope": scope,
-    "compiler": @local.client_program_check_compiler_identity(),
-    "reason_schema_cid": reason_schema_cid,
-    "outcome_schema_cid": outcome_schema_cid,
-    "checking_context": @local.client_program_check_context_identity(
-      environment,
-    ),
-    "publication": publication_wire,
-    "format": match input.format {
-      Json => "json"
-      Sql => "sql"
-      _ => "aql-text"
-    },
-    "document": revision,
-    "parameter_declarations": declarations_revision
-    .map(Json::string)
-    .unwrap_or(Json::null()),
-    "parameters": parameters_revision.map(Json::string).unwrap_or(Json::null()),
-  }
-  self.crypto
-  .hmac_sha256(key, @utf8.encode(identity.stringify()))
-  .to_option()
-  .map(tag => {
+  guard self.check_context_key is Some(key) else { return None }
+  @installed_host.native_local_check_observation(
+    self.crypto,
+    key,
+    scope,
+    input.scope,
+    environment,
+    { document: input.document, format: input.format,
+      declarations: input.declarations, parameters: input.parameters },
     publication_wire,
-    reference: "ctx:" + @sha.hex_bytes(tag),
-    revision,
-    declarations_revision: if kind == "program" {
-      Some(revision)
-    } else {
-      declarations_revision
-    },
-    parameters_revision,
-    correlation: "corr:" + @sha.hex_bytes(correlation),
-  })
+  )
 }
 
 ///|

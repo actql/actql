@@ -464,12 +464,48 @@ fn local_check_for_host(
 }
 
 ///|
+fn LocalCheckContext::reference(
+  self : Self,
+  input : LocalCheckInput,
+) -> String raise ClientStop {
+  self.observation(input, "{\"aliases\":[]}").reference
+}
+
+///|
+fn LocalCheckContext::revision(
+  self : Self,
+  role : String,
+  document : String,
+) -> String raise ClientStop {
+  let input : LocalCheckInput = {
+    document,
+    format: if role == "program" {
+      @frontend.Json
+    } else {
+      @frontend.Sql
+    },
+    declarations: None,
+    parameters: if role == "parameters" {
+      Some(document)
+    } else {
+      None
+    },
+  }
+  let observation = self.observation(input, "{\"aliases\":[]}")
+  if role == "parameters" {
+    observation.parameters_revision.unwrap()
+  } else {
+    observation.revision
+  }
+}
+
+///|
 fn LocalCheckContext::project(
   self : LocalCheckContext,
   input : LocalCheckInput,
 ) -> String raise ClientStop {
   let correlation = "corr:" +
-    local_check_hex(
+    @sha.hex_bytes(
       self.crypto
       .random_bytes(16)
       .unwrap_or_else(() => stop("LocalCheckContextUnavailable")),
@@ -477,7 +513,6 @@ fn LocalCheckContext::project(
   if !self.current() {
     return @preparation.client_program_check_unavailable(correlation)
   }
-  let reference = self.reference(input)
   let publication = encode_request_json(
     Json::object(
       Map([
@@ -490,9 +525,7 @@ fn LocalCheckContext::project(
     ),
     4096,
   )
-  let parameters_revision = input.parameters.map(body => {
-    self.revision("parameters", body)
-  })
+  let binding = self.observation(input, publication)
   let report = match input.format {
     Json =>
       @preparation.client_program_check_program(
@@ -500,9 +533,9 @@ fn LocalCheckContext::project(
         self.environment,
         publication,
         input.parameters,
-        reference,
-        self.revision("program", input.document),
-        parameters_revision,
+        binding.reference,
+        binding.revision,
+        binding.parameters_revision,
         correlation,
         "bound_input",
         None,
@@ -519,12 +552,10 @@ fn LocalCheckContext::project(
         publication,
         input.declarations,
         input.parameters,
-        reference,
-        self.revision("source", input.document),
-        input.declarations.map(body => {
-          self.revision("parameter_declarations", body)
-        }),
-        parameters_revision,
+        binding.reference,
+        binding.revision,
+        binding.declarations_revision,
+        binding.parameters_revision,
         correlation,
         "bound_input",
         None,
@@ -536,9 +567,9 @@ fn LocalCheckContext::project(
         self.environment,
         publication,
         input.parameters,
-        reference,
-        self.revision("program", input.document),
-        parameters_revision,
+        binding.reference,
+        binding.revision,
+        binding.parameters_revision,
         correlation,
         "bound_input",
         None,
