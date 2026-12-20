@@ -278,33 +278,19 @@ pub fn InstalledCapturedSiteExecution::execution(
 }
 
 ///|
-pub fn[I] InstalledCapturedSitePlacement::start(
+fn[I] InstalledCapturedSitePlacement::start(
   self : Self,
-  run : @strategy.CapturedDAG,
-  original : @connector.ManagedFixedComputeRequest[I],
   prepared : @connector.PreparedManagedExecution[I, Unit, @strategy.RunIssue],
 ) -> Result[InstalledCapturedSiteExecution, InstalledCapturedSiteDispatchIssue] {
-  if !physical_equal(run, self.run) ||
-    @strategy.next_captured_task(run) != Some(self.slot) {
+  let run = self.run
+  if @strategy.next_captured_task(run) != Some(self.slot) {
     return Err(TaskNotCurrent)
   }
-  let candidate = @connector.prepared_managed_execution_candidate(prepared)
-  let registration = @connector.managed_fixed_compute_candidate_registration(
-    candidate,
+  @strategy.select_captured_managed_registration(
+    run,
+    self.slot,
+    self.registration,
   )
-  if !physical_equal(registration, self.registration) ||
-    !physical_equal(
-      @connector.managed_fixed_compute_candidate_request(candidate),
-      original,
-    ) {
-    return Err(ForeignRegistration)
-  }
-  if !self.placement.accepts_obligations(
-      @connector.managed_fixed_compute_request_obligations(original),
-    ) {
-    return Err(Placement(@publication_host.InvalidPlacement))
-  }
-  @strategy.select_captured_managed_registration(run, self.slot, registration)
   .bind(_ => {
     @strategy.start_captured_managed_execution(run, self.slot, prepared)
   })
@@ -313,8 +299,8 @@ pub fn[I] InstalledCapturedSitePlacement::start(
 }
 
 ///|
-/// Lend one selected reservation to the ordinary task driver. Selection may
-/// return this task before the driver authorizes the slot to start.
+/// An adopted Site that cannot reconstruct the checked output obligations
+/// declines the slot before the ordinary driver chooses its execution.
 pub fn[I] InstalledCapturedSitePlacement::values_task(
   self : Self,
   original : @connector.ManagedFixedComputeRequest[I],
@@ -325,17 +311,36 @@ pub fn[I] InstalledCapturedSitePlacement::values_task(
   ] noraise,
   stopped : () -> Bool,
   refuse : (InstalledCapturedSiteDispatchIssue) -> LocalValuesExecutionIssue,
-) -> InstalledPlacedValuesTask {
+) -> Result[InstalledPlacedValuesTask?, InstalledCapturedSiteDispatchIssue] {
+  if @strategy.next_captured_task(self.run) != Some(self.slot) {
+    return Err(TaskNotCurrent)
+  }
+  let candidate = @connector.prepared_managed_execution_candidate(prepared)
+  if !physical_equal(
+      @connector.managed_fixed_compute_candidate_registration(candidate),
+      self.registration,
+    ) ||
+    !physical_equal(
+      @connector.managed_fixed_compute_candidate_request(candidate),
+      original,
+    ) {
+    return Err(ForeignRegistration)
+  }
+  if !self.placement.accepts_obligations(
+      @connector.managed_fixed_compute_request_obligations(original),
+    ) {
+    return Ok(None)
+  }
   let next = Ref(Some(prepared))
   let running : Ref[InstalledCapturedSiteExecution?] = Ref(None)
-  {
+  let task : InstalledPlacedValuesTask = {
     advance: () => {
       let original = match running.val {
         Some(original) => original
         None => {
           guard next.val is Some(prepared) else { return Err(Fenced) }
           next.val = None
-          match self.start(self.run, original, prepared) {
+          match self.start(prepared) {
             Ok(original) => {
               running.val = Some(original)
               original
@@ -371,6 +376,7 @@ pub fn[I] InstalledCapturedSitePlacement::values_task(
       }
     },
   }
+  Ok(Some(task))
 }
 
 ///|

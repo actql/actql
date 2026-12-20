@@ -1454,7 +1454,6 @@ pub fn NativeLocalJournalCapture::install_file_site_placement(
       ports.refuse,
       file,
     )
-    .map(value => Some(value))
     .map_err(ports.refuse)
   }
   self.file_site_placement = Some({ select, })
@@ -1491,7 +1490,7 @@ fn NativeClientRelationFileWork::placed_compute_task(
   physical : NativePlacedFilePhysical,
   refuse : (NativeLocalFileTransferIssue) -> @local.LocalValuesExecutionIssue,
   file : NativeLocalFileRun,
-) -> Result[@local.InstalledPlacedValuesTask, NativeLocalFileTransferIssue] {
+) -> Result[@local.InstalledPlacedValuesTask?, NativeLocalFileTransferIssue] {
   guard self.start is FirstValuesStart(start) else {
     return Err(ForeignAcquisition)
   }
@@ -1660,7 +1659,8 @@ fn NativeClientRelationFileWork::placed_compute_task(
       receive,
     )
   }
-  let task = placement.values_task(
+  placement
+  .values_task(
     compute,
     prepared,
     async fn(execution) noraise {
@@ -2259,5 +2259,5 @@ fn NativeClientRelationFileWork::placed_compute_task(
     },
     issue => refuse(Placement(issue)),
   )
-  Ok(task)
+  .map_err(issue => Placement(issue))
 }

@@ -695,10 +695,11 @@ async test "placed Query compute reserves its selected task's original Transfer 
   let retention_returned = Ref(false)
   let candidate = fn(
     registry : @connector.CapabilityRegistry,
+    request : @connector.ManagedFixedComputeRequest[Int32],
   ) -> @connector.PreparedManagedExecution[Int32, Unit, @strategy.RunIssue] raise {
     let physical = @connector.bind_managed_compute_candidate(
       @connector.capability_registration_at(registry, 0).unwrap(),
-      compute,
+      request,
       (),
       1,
       [{ work_slots: [0], milliseconds: Some(1L), }],
@@ -711,7 +712,7 @@ async test "placed Query compute reserves its selected task's original Transfer 
     ).unwrap()
     guard @connector.choose_managed_fixed_compute_candidate(
         registry,
-        compute,
+        request,
         [@connector.prepared_managed_compute_candidate(physical)],
         None,
         10,
@@ -749,31 +750,76 @@ async test "placed Query compute reserves its selected task's original Transfer 
     ).unwrap()
   }
   let before = @resources.ledger_usage(value.ledger)
+  let no_advance : async (InstalledCapturedSiteExecution) -> Result[
+    InstalledPlacedValuesProgress,
+    LocalValuesExecutionIssue,
+  ] noraise = fn(_) { abort("a declined placement cannot advance") }
   assert_true(
-    selected.start(run, compute, candidate(registry()))
+    selected.values_task(
+      compute,
+      candidate(registry(), compute),
+      no_advance,
+      () => true,
+      _ => Fenced,
+    )
     is Err(ForeignRegistration),
   )
+  let owner = @connector.managed_fixed_compute_request_owner(compute)
+  let stronger = @execution.prepare_managed_obligations(
+    owner,
+    [
+      {
+        domain: LogicalRelation,
+        subject: TaskOutput,
+        occurrence: None,
+        need: EstablishedBy(BeforePublication),
+      },
+    ],
+    LogicalContentAddressed,
+    LogicalContentIdentity,
+    1,
+  ).unwrap()
+  let foreign_obligations = @connector.prepare_managed_fixed_compute_request_for_bindings(
+    owner,
+    @connector.managed_fixed_compute_request_bindings(compute),
+    capacity,
+    stronger,
+  ).unwrap()
+  assert_true(
+    selected.values_task(
+      foreign_obligations,
+      candidate(chosen, foreign_obligations),
+      no_advance,
+      () => true,
+      _ => Fenced,
+    )
+    is Ok(None),
+  )
   assert_eq(starts.val, 0)
+  assert_eq(@strategy.next_captured_task(run), Some(slot))
   assert_eq(@resources.ledger_usage(value.ledger), before)
   let observed : Ref[InstalledCapturedSiteExecution?] = Ref(None)
   let stop_checks = Ref(0)
   let stop_confirmed = Ref(false)
-  let task = selected.values_task(
-    compute,
-    candidate(chosen),
-    original => {
-      if observed.val is Some(previous) {
-        guard physical_equal(previous, original) else { return Err(Fenced) }
-      }
-      observed.val = Some(original)
-      Ok(AwaitingPlacedEvidence)
-    },
-    () => {
-      stop_checks.val += 1
-      stop_confirmed.val
-    },
-    _ => Fenced,
-  )
+  let task = selected
+    .values_task(
+      compute,
+      candidate(chosen, compute),
+      original => {
+        if observed.val is Some(previous) {
+          guard physical_equal(previous, original) else { return Err(Fenced) }
+        }
+        observed.val = Some(original)
+        Ok(AwaitingPlacedEvidence)
+      },
+      () => {
+        stop_checks.val += 1
+        stop_confirmed.val
+      },
+      _ => Fenced,
+    )
+    .unwrap()
+    .unwrap()
   assert_eq(starts.val, 0)
   assert_eq(@resources.ledger_usage(value.ledger), before)
   assert_true((task.advance)() is Ok(AwaitingPlacedEvidence))
@@ -821,7 +867,14 @@ async test "placed Query compute reserves its selected task's original Transfer 
     is Err(TaskNotCurrent),
   )
   assert_true(
-    selected.start(run, compute, candidate(chosen)) is Err(TaskNotCurrent),
+    selected.values_task(
+      compute,
+      candidate(chosen, compute),
+      no_advance,
+      () => true,
+      _ => Fenced,
+    )
+    is Err(TaskNotCurrent),
   )
   assert_eq(starts.val, 1)
   assert_true(started.charge_transfer(offered_bytes + 1L) is Err(TransferLimit))
