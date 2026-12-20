@@ -1,4 +1,79 @@
 ///|
+fn native_mock_effect_managed_plan(
+  first : @local_host.NativeLocalEffectCompilation,
+  mock : LocalProjectMockDeclarations,
+  contracts : @local_values.ClientInstalledSequenceContracts,
+  provider : @local_compute.ManagedProvider,
+  record_bytes : Int32,
+  capture_recipes~ : Array[Array[@execution.ExecutionCapacity]] = [],
+) -> @local_values.ClientInstalledEffectManagedPlan raise ClientStop {
+  guard first._retained_models.length() == 1 else {
+    stop("LocalOriginalEffectPlanUnavailable")
+  }
+  let limits = first._retained_models[0]._retained_limits
+  let model = match first.prepare_file_model_demand() {
+    Ok(demand) => demand
+    Err(PublicationCapacity) =>
+      stop("LocalOriginalModelPublicationCapacityUnavailable")
+    Err(ExecutionCapacity) => stop("LocalOriginalEffectCapacityUnavailable")
+    Err(Managed) => stop("LocalOriginalEffectPlanUnavailable")
+  }
+  native_mock_effect_source_plan(
+    first,
+    mock,
+    contracts,
+    limits.identity.wire,
+    record_bytes,
+    capture_recipes,
+    model=Some(model),
+    provider_factory=_ => [provider],
+  )
+}
+
+///|
+fn native_mock_effect_source_plan(
+  first : @local_host.NativeLocalEffectCompilation,
+  mock : LocalProjectMockDeclarations,
+  contracts : @local_values.ClientInstalledSequenceContracts,
+  wire : @execution.RowWireLimits,
+  record_bytes : Int32,
+  capture_recipes : Array[Array[@execution.ExecutionCapacity]],
+  model~ : @local_values.ClientInstalledEffectModelDemand? = None,
+  query_contracts~ : (String, String)? = None,
+  report~ : (@local_values.ClientInstalledManagedRunIssue) -> Unit = _ => (),
+  provider_factory~ : (@execution.ExecutionCapacity) -> Array[
+    @local_compute.ManagedProvider,
+  ],
+) -> @local_values.ClientInstalledEffectManagedPlan raise ClientStop {
+  guard mock.write_installations is Some(installations) else {
+    stop("LocalOriginalEffectImplementationUnavailable")
+  }
+  first.prepare_file_plan(
+    installations,
+    contracts,
+    wire,
+    record_bytes,
+    capture_recipes,
+    model~,
+    query_contracts~,
+    provider_factory~,
+  ) catch {
+    TargetUnavailable => stop("LocalOriginalEffectImplementationUnavailable")
+    CapacityUnavailable | ModelDemand(ExecutionCapacity) =>
+      stop("LocalOriginalEffectCapacityUnavailable")
+    ModelDemand(PublicationCapacity) =>
+      stop("LocalOriginalModelPublicationCapacityUnavailable")
+    ModelUnavailable | ModelDemand(Managed) =>
+      stop("LocalOriginalEffectPlanUnavailable")
+    HttpSourceUnavailable => stop("LocalOriginalModelHttpEffectUnavailable")
+    Managed(issue) => {
+      report(issue)
+      stop("LocalOriginalEffectPlanUnavailable")
+    }
+  }
+}
+
+///|
 // Actual retained Native Request facility. The producer token is component
 // DATA; no Account, Journal, Runtime/Host authority or durable Run is supplied.
 priv struct NativeMockReadmeRequestFacility {

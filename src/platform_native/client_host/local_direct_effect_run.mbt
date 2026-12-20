@@ -85,9 +85,34 @@ fn NativeLocalEffectCompilation::prepare_direct_file_plan(
 }
 
 ///|
+// Borrow the exact ordered acquisition owned by this prepared Effect Plan.
+// A typed row reader for another installed declaration cannot replace it.
+fn native_http_effect_whole_source_matches(
+  plan : @local.ClientInstalledEffectManagedPlan,
+  index : Int32,
+  source : LocalProjectMockEffectSourceInput,
+) -> Bool {
+  guard @local.prepared_installed_effect_managed_whole_source(plan, index)
+    is Ok((whole, acquisition, capacity)) else {
+    return false
+  }
+  let provider = match source._retained_reader {
+    Rows(row) => row.provider.capacity()
+    Files(_, listing) => listing.capacity()
+  }
+  @local.check_installed_whole_source_capacity(capacity, acquisition, provider) &&
+  @rows.check_row_input_acquisition_original(
+    acquisition,
+    source._retained_source._retained_declaration,
+    whole,
+  )
+  is Ok(_)
+}
+
+///|
 /// Prepare and adopt the checked Plan in its existing Request scope. Retain
 /// the same Work before returning the borrowed body or entering the DAG.
-pub fn[I] NativeLocalEffectCompilation::adopt_direct_file_work(
+pub fn[I] NativeLocalEffectCompilation::adopt_file_effect_work(
   self : Self,
   parent : @local.ClientRequestPreparation[I],
   input : I,
@@ -98,23 +123,68 @@ pub fn[I] NativeLocalEffectCompilation::adopt_direct_file_work(
   retain : (NativeLocalFileEffectWork) -> Unit,
   body_returned : () -> Unit,
   query_contracts~ : (String, String)? = None,
+  model_work~ : (() -> NativeClientMockModelWork?)? = None,
 ) -> Result[
   (NativeLocalFileEffectWork, @local.ClientInstalledManagedRun),
   NativeLocalFileEffectAdoptionIssue,
 ] raise NativeLocalFileEffectPlanIssue {
+  guard @resources.preparation_body_borrow_value(body) is Some(prepared) else {
+    return Err(Body(BorrowReturned))
+  }
   let capture_recipes = []
-  let plan = self.prepare_direct_file_plan(
-    installations,
-    contracts,
-    max_bytes,
-    capture_recipes,
-    query_contracts~,
-  )
+  let plan = match self._retained_models {
+    [] =>
+      self.prepare_direct_file_plan(
+        installations,
+        contracts,
+        max_bytes,
+        capture_recipes,
+        query_contracts~,
+      )
+    [selected] => {
+      guard model_work is Some(borrow_model) else {
+        raise NativeLocalFileEffectPlanIssue::ModelUnavailable
+      }
+      let limits = selected._retained_limits
+      let model = match self.prepare_file_model_demand() {
+        Ok(demand) => demand
+        Err(issue) => raise NativeLocalFileEffectPlanIssue::ModelDemand(issue)
+      }
+      let provider = @infer.composed_local_provider(
+        selected.graph.occurrence,
+        limits,
+        inputs => {
+          guard inputs.is_empty() && borrow_model() is Some(work) else {
+            return Err(@infer.InvalidAdvance)
+          }
+          work
+          .borrow_opened_original_model()
+          .map_err(_ => @infer.InvalidAdvance)
+        },
+        _ => @connector.ComputeUnsupported,
+      )
+      let plan = self.prepare_file_plan(
+        installations,
+        contracts,
+        limits.identity.wire,
+        max_bytes,
+        capture_recipes,
+        model=Some(model),
+        provider_factory=_ => [provider],
+      )
+      if selected.provider is HttpModel(_) {
+        for index, source in self._retained_sources {
+          if !native_http_effect_whole_source_matches(plan, index, source) {
+            raise NativeLocalFileEffectPlanIssue::HttpSourceUnavailable
+          }
+        }
+      }
+      plan
+    }
+    _ => raise NativeLocalFileEffectPlanIssue::ModelUnavailable
+  }
   let work = NativeLocalFileEffectWork::new(
-    self,
-    self.materials.prepared,
-    plan,
-    capture_recipes,
+    self, prepared, plan, capture_recipes,
   )
   retain(work)
   self

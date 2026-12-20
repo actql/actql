@@ -96,7 +96,7 @@ fn InstalledLocalSubmission::run_direct_file_effect(
     let (work, managed) = require_installed_local_submission(
       self.with_request_preparation(journal, () => {
         first
-        .adopt_direct_file_work(
+        .adopt_file_effect_work(
           parent,
           input,
           body,

@@ -2,6 +2,9 @@
 pub(all) suberror NativeLocalFileEffectPlanIssue {
   TargetUnavailable
   CapacityUnavailable
+  ModelUnavailable
+  ModelDemand(NativeLocalEffectModelDemandIssue)
+  HttpSourceUnavailable
   Managed(@local.ClientInstalledManagedRunIssue)
 }
 
