@@ -90,6 +90,7 @@ test('two installed sources use normal public Local/HTTPS execution and owned re
       assert.deepEqual(restarted.provider.sourceProviderOpens, []);
     });
     for (const [name, action] of [['exact-inventory', 'recover-exact'],
+      ['local-exact-inventory', 'recover-exact'],
       ['changed-second-binding', 'recover-changed-binding'],
       ['changed-second-generation', 'recover-changed-generation'],
       ['local-changed-second-binding', 'recover-changed-binding'],

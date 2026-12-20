@@ -6,13 +6,15 @@ import {writeFileSync} from 'node:fs';
 import {readFile, writeFile} from 'node:fs/promises';
 import {createRequire} from 'node:module';
 import {userInfo} from 'node:os';
-import {resolve} from 'node:path';
+import {basename, resolve} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import {canonical, expectedTwoSourceResults, loadTwoSourceFixtures, observeTwoSourceProvider,
-  readTwoSourceJournal, openTwoSourcePublicHost, exerciseTwoSourcePublicQuery,
+  readTwoSourceJournal, openTwoSourcePublicHost, exerciseTwoSourcePublicQuery, adoptTwoSourceFixture,
+  readCommittedRunSourceEvidence,
   verifyTwoSourceRetained} from './two-source-public-query.mjs';
 
+import {withPackedAdoptedHost} from './packed-adopted-source-free.mjs';
 import type {Client, Execution, NodeConnectionOptions, RunReference} from '@actql/node';
 
 type PublicHostInput = Parameters<typeof openTwoSourcePublicHost>[0];
@@ -48,7 +50,9 @@ const {root, fixtureDirectory, runtime, installation, authorization: baseAuthori
 for (const key of ['ACTQL_LOCAL_SOURCE_PROFILE', 'ACTQL_LOCAL_EFFECT_PROFILE', 'ACTQL_LOCAL_STATE_DIR']) {
   assert.equal(process.env[key], undefined, `${key} must not leak into acceptance`);
 }
-const adoptedAcceptance = action === 'public-success' || action === 'retained';
+const adoptedRestart = (caseName === 'exact-inventory' || caseName === 'local-exact-inventory') &&
+  (action === 'crash-before' || action === 'recover-exact');
+const adoptedAcceptance = action === 'public-success' || action === 'retained' || adoptedRestart;
 const sdk: Pick<typeof import('@actql/node'), 'connect'> = await import(adoptedAcceptance ? '@actql/node' : runtime.sdk);
 const local: {
   connectEmbeddedLocal: (options: NodeConnectionOptions) => Promise<Client>;
@@ -111,7 +115,164 @@ function inventory(row: Journal[number]): string {
   return wire;
 }
 
-if (action.startsWith('combined-')) {
+function readReservedTwoSourceOriginal(directory: string) {
+  const db = new DatabaseSync(resolve(directory, 'state/client.sqlite3'), {readOnly: true});
+  try {
+    const body = db.prepare('SELECT CAST(body AS TEXT) AS wire FROM actql_records WHERE namespace = ? AND record_key = ?');
+    const runs = db.prepare("SELECT CAST(body AS TEXT) AS wire FROM actql_records WHERE namespace = 'client_runs'").all();
+    assert.equal(runs.length, 1);
+    const {request, run_definition, local_run_policy_originals, run_observation_originals} = JSON.parse(String(runs[0].wire));
+    const definition = JSON.parse(run_definition);
+    const ref: RunReference = {namespaceId: definition.scope_id, runDefinitionCid: definition.run_definition_cid,
+      authorityScopeCid: JSON.parse(request).authority_scope_cid};
+    const source = body.get('client_local_settings', 'file:source-installation.json')?.wire;
+    assert(typeof source === 'string');
+    const manifest = JSON.parse(String(body.get('client_local_settings', 'manifest')?.wire));
+    const bound = manifest.files.find((file: {name: string}) => file.name === 'source-installation.json');
+    const sourceCid = 'sha256:' + createHash('sha256').update(source).digest('hex');
+    assert.equal(bound.content_cid, sourceCid, 'the original installation binds the exact Source settings');
+    const {source_ref, database_file, schema, table, additional_sources} = JSON.parse(source).native.source;
+    const files = [{source_ref, database_file, schema, table}, ...additional_sources.map(
+      (value: {source_ref: string; database_file: string; schema: string; table: string}) =>
+        ({source_ref: value.source_ref, database_file: value.database_file, schema: value.schema, table: value.table}))];
+    const attempts = db.prepare("SELECT CAST(body AS TEXT) AS wire FROM actql_records " +
+      "WHERE namespace = 'client_submission_preparing_attempt'").all();
+    assert.equal(attempts.length, 1, 'the Run keeps its first submission attempt');
+    return {ref, request, run_definition, local_run_policy_originals, run_observation_originals,
+      preparingAttempt: attempts[0].wire, sourceCid, files};
+  } finally {db.close();}
+}
+
+async function exerciseAdoptedReservedRun() {
+  const mode = caseName.startsWith('local-') ? 'local' : 'https';
+  const directory = resolve(root, `${caseName}-state`);
+  const crash = action === 'crash-before';
+  const expected = expectedTwoSourceResults(fixture, 'distinct').joined;
+  const databases = crash
+    ? await adoptTwoSourceFixture({directory, mode, fixture, installation, duckdbPackage: runtime.duckdbPackage,
+      resultNames: ['joined']})
+    : {left: resolve(directory, basename(installation.databases.left)),
+      right: resolve(directory, basename(installation.databases.right))};
+  const acquired = observeTwoSourceProvider(duckdb, databases);
+  const originalBindings = (captured: ReturnType<typeof readReservedTwoSourceOriginal>) => {
+    assert.deepEqual(captured.files, [
+      {source_ref: fixture.environments.left.schema_snapshots[0].source_ref,
+        database_file: basename(databases.left), schema: 'main', table: 'records'},
+      {source_ref: fixture.environments.right.schema_snapshots[0].source_ref,
+        database_file: basename(databases.right), schema: 'main', table: 'records'},
+    ]);
+  };
+  const {prepare, exec} = DatabaseSync.prototype;
+  let submissionRef: SubmissionRef;
+  let starts = 0;
+  if (crash) {
+    const reserved = new WeakSet<DatabaseSync>();
+    const journalPath = resolve(directory, 'state/client.sqlite3');
+    DatabaseSync.prototype.prepare = function(sql) {
+      const statement = prepare.call(this, sql);
+      if (this.location() === journalPath && /^\s*(UPDATE|INSERT)\b/iu.test(sql)) {
+        const run = statement.run;
+        const database = this;
+        statement.run = function(...values) {
+          const result: ReturnType<typeof run> = Reflect.apply(run, this, values);
+          if (values[0] === 'client_runs' && Number(result.changes) > 0) {
+            const wire = values.findLast(value => value instanceof Uint8Array);
+            if (wire !== undefined) {
+              const record = JSON.parse(Buffer.from(wire).toString('utf8'));
+              if (record.dispatch_reserved && !record.physical_start_claimed) reserved.add(database);
+            }
+          }
+          return result;
+        };
+      }
+      return statement;
+    };
+    DatabaseSync.prototype.exec = function(sql) {
+      const result = exec.call(this, sql);
+      if (sql === 'ROLLBACK') reserved.delete(this);
+      if (sql === 'COMMIT' && reserved.delete(this)) {
+        const journal = readTwoSourceJournal(directory);
+        assert.equal(journal.length, 1);
+        assert.equal(journal[0].dispatch_reserved, 1);
+        assert.equal(journal[0].physical_start_reserved, 0);
+        assert.equal(starts, 0);
+        assert.deepEqual(acquired.snapshot().sourceProviderOpens, []);
+        const original = readReservedTwoSourceOriginal(directory);
+        originalBindings(original);
+        writeFileSync(reportPath, JSON.stringify({pid: process.pid, submissionRef, journal,
+          ref: original.ref, original, provider: acquired.snapshot()}) + '\n', {flag: 'wx'});
+        // Process loss follows the genuine reservation COMMIT, before the
+        // separate physical-start claim. No production fault port participates.
+        process.kill(process.pid, 'SIGKILL');
+      }
+      return result;
+    };
+  }
+  const transport = mode === 'local' ? {mode} as const : {mode: 'remote', tls} as const;
+  try {
+    await withPackedAdoptedHost({...transport, directory, realization: 'duckdb-acquired', observe: name => {
+      if (name === 'physical_start_reserved') starts++;
+    }}, async options => {
+      const client = await connect(options);
+      try {
+        const custody = resolve(directory, 'submission-ref.json');
+        if (crash) {
+          submissionRef = client.newSubmission({nonce: caseName});
+          await writeFile(custody, JSON.stringify(submissionRef) + '\n', {flag: 'wx', mode: 0o600});
+          await client.startSource(fixture.program, {format: 'json', submissionRef});
+          assert.fail('expected process loss after committing the original reservation');
+        }
+        const previous: CrashReport & {pid: number; original: ReturnType<typeof readReservedTwoSourceOriginal>} =
+          JSON.parse(await readFile(resolve(root, `${caseName}.crash-before.json`), 'utf8'));
+        assert.notEqual(process.pid, previous.pid);
+        submissionRef = JSON.parse(await readFile(custody, 'utf8'));
+        assert.deepEqual(submissionRef, previous.submissionRef);
+        assert.deepEqual(readTwoSourceJournal(directory), previous.journal);
+        assert.deepEqual(readReservedTwoSourceOriginal(directory), previous.original);
+        const lookup = await client.lookupSubmission(submissionRef);
+        assert.equal(lookup.kind, 'ready');
+        assert.deepEqual(lookup.admission.ref, previous.ref);
+        const attached = await client.attach(previous.ref);
+        assert.equal((await attached.status()).status, 'running');
+        assert.equal(starts, 0);
+        assert.equal(acquired.snapshot().sourceIo, 0);
+        const resumed = await client.startSource(fixture.program, {format: 'json', submissionRef});
+        assert.deepEqual(resumed.ref, previous.ref);
+        assert.equal((await resumed.wait({signal: AbortSignal.timeout(30_000)})).status, 'succeeded');
+        assert.deepEqual(await resumed.result('joined').all(), expected.rows);
+        assert.deepEqual((await resumed.result('joined').describe()).columns, expected.columns);
+        assert.equal(starts, 1);
+        const byDatabase = Object.values(databases).sort();
+        const settled = acquired.snapshot();
+        assert.deepEqual(settled.sourceProviderOpens.slice().sort(), byDatabase);
+        assert.equal(settled.sourceReadSessions, 2);
+        assert.deepEqual(settled.sourceReadCommands.map(command => command.database).sort(), byDatabase);
+        const sources = readCommittedRunSourceEvidence(directory, resumed.ref.runDefinitionCid);
+        assert.deepEqual(sources.map(item => item.source_ref).sort(),
+          previous.original.files.map(file => file.source_ref).sort());
+        assert.equal(new Set(sources.map(item => item.source_evidence_cid)).size, 2);
+        const repeat = await client.startSource(fixture.program, {format: 'json', submissionRef});
+        assert.deepEqual(repeat.ref, resumed.ref);
+        assert.equal(starts, 1);
+        assert.deepEqual(acquired.snapshot(), settled);
+        assert.deepEqual(readReservedTwoSourceOriginal(directory), previous.original);
+        const journal = readTwoSourceJournal(directory);
+        assert.equal(journal.length, 1);
+        assert.equal(journal[0].physical_start_reserved, 1);
+        await report({pid: process.pid, ref: resumed.ref, journal, starts, provider: settled});
+      } finally {await client.close();}
+    });
+  } finally {
+    acquired.restore();
+    DatabaseSync.prototype.prepare = prepare;
+    DatabaseSync.prototype.exec = exec;
+  }
+}
+
+if (adoptedRestart) {
+  provider.restore();
+  await exerciseAdoptedReservedRun();
+} else if (action.startsWith('combined-')) {
   const directory = resolve(root, `${caseName}-state`);
   const journalPath = resolve(directory, 'state/client.sqlite3');
   const mode = caseName.startsWith('local-') ? 'local' : 'https';
@@ -456,7 +617,8 @@ if (action.startsWith('combined-')) {
         assert.deepEqual((await lookupOriginal()).ref, crash.ref,
           'dispatch refusal preserves the original accepted request');
         assert.deepEqual(readTwoSourceJournal(directory), crash.journal, 'refused replay preserves exact admitted inventory');
-      } else if (action.startsWith('recover-started')) {
+      } else {
+        assert.ok(action.startsWith('recover-started'));
         const acceptedRequestId = crash.journal[0].caller_request_id;
         const state = await (running.host!.inspectAcquisition as InspectAcquisition)({requestId: acceptedRequestId as string, principalId: userInfo().username,
           connection: {mode: 'remote', owner: 'remote'}});
@@ -471,14 +633,6 @@ if (action.startsWith('combined-')) {
         await assert.rejects(attached.result('joined').all(), {code: 'ResultAccessDenied'});
         noIo();
         assert.deepEqual(readTwoSourceJournal(directory), crash.journal, 'unknown start is never reset or silently reacquired');
-      } else {
-        assert.equal(action, 'recover-exact');
-        const resent = await client.startSource(fixture.program, {format: 'json', submissionRef});
-        assert.deepEqual(resent.ref, crash.ref);
-        assert.equal((await resent.wait({signal: AbortSignal.timeout(30_000)})).status, 'succeeded');
-        assert.deepEqual(await resent.result('joined').all(), fixture.expected.rows);
-        assert.equal(provider.snapshot().sourceReadSessions, 2);
-        assert.equal(inventory(readTwoSourceJournal(directory)[0]), inventory(crash.journal[0]));
       }
       await report({journal: readTwoSourceJournal(directory), provider: provider.snapshot(),
         ...(refusalCode === undefined ? {} : {refusalCode}), events, faults});

@@ -253,38 +253,43 @@ export async function openTwoSourcePublicHost({connect, openInstalledRemoteHttpH
     }};
 }
 
+export async function adoptTwoSourceFixture({directory, mode, fixture, installation, duckdbPackage,
+  broad = false, equalContent = false, resultNames}: {
+  directory: string; mode: Mode; fixture: TwoSourceFixture; installation: Installation; duckdbPackage: string;
+  broad?: boolean; equalContent?: boolean; resultNames: string[];
+}) {
+  const adopter = process.env.ACTQL_TEST_QUERY_DUCKDB_ADOPTER ??
+    fileURLToPath(new URL('./native-duckdb-query-adoption.mjs', import.meta.url));
+  const source = (side: 'left' | 'right', database: string): AdoptedDuckDbSources['sources'][number] => ({
+    database, schema: 'main', table: 'records', alias: side + '_records',
+    sourceRef: fixture.environments[side].schema_snapshots[0].source_ref,
+    acquisitionPlanning: {policy: 'priority',
+      priority: broad ? ['broadQuery', 'nativeQuery'] : ['nativeQuery', 'broadQuery']},
+  });
+  const sources = [source('left', installation.databases.left),
+    source('right', installation.databases[equalContent ? 'equal_content' : 'right'])] as const;
+  // Preserve the Host capacity and use the shared default for search revisions.
+  const request: AdoptedDuckDbSources = {directory, sources, checkedEnvironment: fixture.checkedEnvironment,
+    capacity: installation.hostCapacityPolicy, searchRevisions: 10, resultNames, configuredHttps: mode === 'https'};
+  execFileSync(process.execPath, [adopter, JSON.stringify(request), duckdbPackage], {timeout: 30_000});
+  return {
+    left: await realpath(resolve(directory, basename(sources[0].database))),
+    right: await realpath(resolve(directory, basename(sources[1].database))),
+  };
+}
+
 export async function exerciseTwoSourcePublicQuery({connect, root, fixture, installation, duckdb, duckdbPackage, tls}: AdoptedInputs & {
   root: string; installation: Installation; duckdbPackage: string;
 }) {
   const retained: Retained[] = [];
   const cases = [];
-  const adopter = process.env.ACTQL_TEST_QUERY_DUCKDB_ADOPTER ??
-    fileURLToPath(new URL('./native-duckdb-query-adoption.mjs', import.meta.url));
-  const names = ['local', 'https'] as const;
-  for (const mode of names) for (const variant of [
+  for (const mode of ['local', 'https'] as const) for (const variant of [
     'distinct', 'equal-content', 'unused-right', 'broad', 'native-text', 'broad-text']) {
     const broad = variant === 'broad' || variant === 'broad-text';
     const directory = resolve(root, `${mode}-${variant}-state`);
-    const source = (side: 'left' | 'right', database: string): AdoptedDuckDbSources['sources'][number] => ({
-      database, schema: 'main', table: 'records', alias: side + '_records',
-      sourceRef: fixture.environments[side].schema_snapshots[0].source_ref,
-      acquisitionPlanning: {policy: 'priority',
-        priority: broad ? ['broadQuery', 'nativeQuery'] : ['nativeQuery', 'broadQuery']},
-    });
-    const sources = [source('left', installation.databases.left),
-      source('right', installation.databases[variant === 'equal-content' ? 'equal_content' : 'right'])] as const;
     const results = expectedTwoSourceResults(fixture, variant);
-    // Use the shared Host's default search revisions. The single-Source Native
-    // adoption fixture limits revisions to four, which is insufficient for the
-    // existing text JOIN. The two-Source Host capacity is preserved verbatim.
-    const request: AdoptedDuckDbSources = {directory, sources, checkedEnvironment: fixture.checkedEnvironment,
-      capacity: installation.hostCapacityPolicy, searchRevisions: 10,
-      resultNames: Object.keys(results), configuredHttps: mode === 'https'};
-    execFileSync(process.execPath, [adopter, JSON.stringify(request), duckdbPackage], {timeout: 30_000});
-    const databases = {
-      left: await realpath(resolve(directory, basename(sources[0].database))),
-      right: await realpath(resolve(directory, basename(sources[1].database))),
-    };
+    const databases = await adoptTwoSourceFixture({directory, mode, fixture, installation, duckdbPackage,
+      broad, equalContent: variant === 'equal-content', resultNames: Object.keys(results)});
     cases.push({mode, variant, broad, directory, databases, results});
   }
   const provider = observeTwoSourceProvider(duckdb, observedDatabases(cases));

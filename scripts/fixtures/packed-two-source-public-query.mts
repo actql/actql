@@ -107,6 +107,7 @@ try {
     assert.notEqual(item.closedReader.attemptId, item.continuingReader.attemptId);
   }
   for (const [name, action] of [['exact-inventory', 'recover-exact'],
+      ['local-exact-inventory', 'recover-exact'],
     ['changed-second-binding', 'recover-changed-binding'],
     ['changed-second-generation', 'recover-changed-generation'],
     ['local-changed-second-binding', 'recover-changed-binding'],
@@ -157,7 +158,7 @@ try {
   summary.status = 'passed';
   summary.publicSuccessCases = 12;
   summary.freshRetainedCases = 12;
-  summary.recoveryAndFailureScenarios = 16;
+  summary.recoveryAndFailureScenarios = 17;
   console.log('Packed two-source Local/HTTPS success, retained recovery, refusal, failure and cleanup acceptance passed');
 } catch (error) {
   summary.status = 'failed';
