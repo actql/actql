@@ -17,9 +17,12 @@ type OpenInput = {
   alias: string;
   capacity: HostCapacityPolicy;
   reverseSourceFields: boolean;
+  resultNames?: string[];
+  store?: {capacityBytes: number; maxObjects: number; maxResultBytes: number};
 };
 
-async function adopt({directory, database, schema, table, alias, capacity, reverseSourceFields}: OpenInput, installation: string) {
+async function adopt({directory, database, schema, table, alias, capacity, reverseSourceFields,
+  resultNames = ['main'], store}: OpenInput, installation: string) {
   const runtime = await realpath(join(installation, 'node_modules/@actql/local-node/_build/local-runtime'));
   const artifact = JSON.parse(await readFile(join(runtime, 'artifact.json'), 'utf8'));
   const require = createRequire(join(installation, 'node_modules/@actql/local-node/package.json'));
@@ -31,6 +34,11 @@ async function adopt({directory, database, schema, table, alias, capacity, rever
   await mkdir(configurationDirectory, {recursive: true, mode: 0o700});
   const {runOriginal: run, readOriginal: read, sourceOriginal: source, environment} =
     await inspectNativeLocalSourceFixture();
+  if (store !== undefined) {
+    run.native.run.store_capacity_bytes = store.capacityBytes;
+    run.native.run.store_objects = store.maxObjects;
+    run.native.run.result_payload_bytes = store.maxResultBytes;
+  }
   const resident = source.native.source;
   const view = environment.source_views.find(view => view.contract_cid === resident.source_contract_cid);
   assert(view);
@@ -40,10 +48,11 @@ async function adopt({directory, database, schema, table, alias, capacity, rever
   const written = await writeFiniteSourcePolicyFixture({artifactDirectory: runtime, artifact, root: directory,
     sourceDirectory: configurationDirectory, run, read, source, configured: environment, environmentName: 'environment.json', capacity});
   const {data_policy_cids: _, ...resultRead} = read.native.result_read;
-  const retained = {...resultRead, accepted_run_policy: true, result_names: ['main']};
+  const retained = {...resultRead, accepted_run_policy: true, result_names: [...resultNames].sort()};
   const account = {version: 'actql-execution-account-config/0.1', account_id: 'operator', entries: [
     permission('publish', 'run', ['publish', 'submit']),
-    permission('read-result', 'result/main', 'read'),
+    {...permission('read-result', 'result/main', 'read'),
+      resource: {any_of: retained.result_names.map(name => 'result/' + name)}},
     permission('read-run', 'run', 'read'),
     permission('read-source', resident.source_ref, 'read'),
     permission('write-source', 'duckdb-acquired', 'write'),

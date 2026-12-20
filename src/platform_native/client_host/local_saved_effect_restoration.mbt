@@ -54,15 +54,30 @@ pub(all) enum NativeSavedEffectApprovalCaptureIssue {
 }
 
 ///|
+let saved_effect_computation_limits : @host.ClientEffectComputationLimits = @host.client_standard_effect_computation_limits()
+
+///|
+fn saved_effect_review_wire_limits(
+  record_bytes : Int32,
+) -> @checkpoint.WireLimits {
+  {
+    max_wire_bytes: record_bytes,
+    max_nodes: saved_effect_computation_limits.effects.max_admission_nodes,
+    max_depth: saved_effect_computation_limits.effects.max_admission_depth,
+  }
+}
+
+///|
 /// Keep the original Store observation and Journal loan together. A failed
 /// restoration still returns the same loan before either caller can continue.
 pub fn NativeLocalSavedEffectReview::prepare_saved_approval_capture_in_original_read(
   self : Self,
   journal : NativeLocalStoreOperation,
   now : () -> Double,
-  wire_limits : @checkpoint.WireLimits,
+  record_bytes : Int32,
   retain : (NativeSavedEffectApprovalCaptureIssue) -> Unit,
 ) -> Result[@execution.ExecutionCapacity, NativeSavedEffectApprovalCaptureIssue] {
+  let wire_limits = saved_effect_review_wire_limits(record_bytes)
   self
   .observe_checkpoint_before_approval_read(journal)
   .map_err(issue => CheckpointObservation(issue))
@@ -731,21 +746,13 @@ fn saved_effect_restoration_capacity(
 pub fn NativeLocalSavedEffectReview::construct_approval_in_entered_constructor(
   self : NativeLocalSavedEffectReview,
   entry : @arena.InstalledArenaNonModelWorkEntry,
-  expressions : @context.ExpressionProfiles,
-  operations : @context.PureOperationProfiles,
-  manifests : @host.ClientCompilationManifests,
-  limits : @host.ClientValuesRunMaterialsLimits,
-  effect_limits : @host.ClientEffectComputationLimits,
-  wire_limits : @checkpoint.WireLimits,
-  before_compilation : (@host.ClientEffectCompilationConstructionInput) -> Result[
-    Unit,
-    @host.ClientEffectRunMaterialsIssue,
-  ],
-  request_value_policies~ : ((@checked.EffectComputationCandidate) -> Result[
-    Array[@checked.HostRequestValuePolicyEvidence],
-    @host.ClientEffectComputationIssue,
-  ])? = None,
-  publication_required~ : Bool = false,
+  record_bytes : Int32,
+  action : NativeLocalEffectCheckpointAction,
+  current_capacity : () -> @execution.ExecutionCapacity,
+  retain_capacity : (@execution.ExecutionCapacity) -> Unit,
+  current_work : () -> Bool,
+  report_placement : (NativeLocalSavedEffectPlacementIssue) -> Unit,
+  verify_request_value_policy~ : ((String) -> String?)? = None,
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
   guard !self.retired &&
     self._retained_restoration is Some(restoration) &&
@@ -760,7 +767,20 @@ pub fn NativeLocalSavedEffectReview::construct_approval_in_entered_constructor(
   }
   let capture_ready = restoration.phase is CaptureReady
   restoration.phase = ConstructorAttempted
+  let publication_required = action is Approve || action is Reconcile
   restoration.publication_required = publication_required
+  let effect_limits = saved_effect_computation_limits
+  let compilation = effect_limits.program.checking.compilation
+  let limits : @host.ClientValuesRunMaterialsLimits = {
+    preparation: effect_limits.program,
+    sequence: @host.client_standard_values_sequence_limits(),
+    max_sequence_steps: compilation.structure.steps,
+    max_sequence_work: compilation.work,
+    max_evidence_bytes: compilation.artifacts.bytes,
+    max_evidence_nodes: compilation.artifacts.nodes,
+    max_evidence_depth: compilation.artifacts.depth,
+  }
+  let wire_limits = saved_effect_review_wire_limits(record_bytes)
   let result = (fn() -> Result[
     NativeLocalSavedEffectApprovalOriginal,
     NativeLocalAdoptionIssue,
@@ -815,13 +835,48 @@ pub fn NativeLocalSavedEffectReview::construct_approval_in_entered_constructor(
     let materials = match
       restore_original_effect_material_packet(
         restoration.packet,
-        expressions,
-        operations,
-        manifests,
+        { text_time: false, veca: false, },
+        {
+          rela: true,
+          sga: false,
+          tea: false,
+          calendar: false,
+          text_rank: false,
+        },
+        native_local_request_compilation_manifests(),
         limits,
         effect_limits,
-        before_compilation=Some(before_compilation),
-        request_value_policies~,
+        before_compilation=Some(input => {
+          prepare_saved_effect_compiler_placement(
+            entry,
+            current_capacity(),
+            retain_capacity,
+            input,
+            limits,
+            report_placement,
+          )
+        }),
+        request_value_policies=verify_request_value_policy.map(verify => {
+          candidate => {
+            verify_saved_effect_request_value_policies(
+              candidate,
+              compilation,
+              inventory => {
+                if !current_work() {
+                  return Err(@host.RequestValuePolicyConstruction)
+                }
+                reserve_saved_effect_policy_inventory(
+                  entry,
+                  current_capacity(),
+                  retain_capacity,
+                  inventory,
+                  report_placement,
+                )
+              },
+              verify,
+            )
+          }
+        }),
         retained_submission_input=restoration.retained_submission_input,
       ) {
       Ok(value) => value
@@ -1047,4 +1102,76 @@ pub fn native_saved_effect_constructor_placement(
     slots *= 2L
   }
   @resources.managed_text_reference_placement(text, reference_slots=slots + 1L)
+}
+
+///|
+// One pure Host verification per original subject, BEFORE restored Graph and
+// compiler construction. A decline still advances the original binder. The
+// existing nominal matcher and independent Plan/Run/Request checks remain the
+// only admission route; no attestation is serialized or inferred from a CID.
+pub fn verify_saved_effect_request_value_policies(
+  computation : @checked.EffectComputationCandidate,
+  limits : @checked.CompileLimits,
+  reserve : (@execution.PreparationRepresentationUnits) -> Result[
+    Unit,
+    @host.ClientEffectComputationIssue,
+  ],
+  verify : (String) -> String?,
+) -> Result[
+  Array[@checked.HostRequestValuePolicyEvidence],
+  @host.ClientEffectComputationIssue,
+] {
+  let original = @checked.effect_computation_checked_program(computation)
+  guard @local.request_policy_subject_prelude_inventory(
+      original,
+      @checked.effect_computation_supplied(computation),
+      limits,
+    )
+    is Some((inventory, inspection)) &&
+    @local.request_policy_subject_work_limit(inspection, limits)
+    is Some(maximum) else {
+    return Err(@host.RequestValuePolicyConstruction)
+  }
+  match reserve(inventory) {
+    Err(issue) => return Err(issue)
+    Ok(_) => ()
+  }
+  let subjects = @checked.begin_request_policy_subjects(
+    original,
+    limits,
+    cumulative_work=Some(maximum - inspection.to_int64()),
+  ) catch {
+    issue => return Err(@host.RequestValuePolicies(issue))
+  }
+  defer @checked.retire_request_policy_subjects(subjects)
+  try {
+    @checked.measure_request_policy_subjects(subjects)
+    guard @local.request_policy_subject_output_inventory(subjects)
+      is Some(inventory) else {
+      return Err(@host.RequestValuePolicyConstruction)
+    }
+    match reserve(inventory) {
+      Err(issue) => return Err(issue)
+      Ok(_) => ()
+    }
+    @checked.construct_request_policy_subjects(subjects)
+    let evidence = []
+    for index in 0..<@checked.request_policy_subject_count(subjects) {
+      // Refuse an exhausted prefix before another Host verifier runs.
+      if @checked.request_policy_subjects_spent_work(subjects) >=
+        maximum - inspection.to_int64() {
+        return Err(@host.RequestValuePolicyConstruction)
+      }
+      let wire = @checked.request_policy_subject_wire(subjects, index)
+      let policy = verify(wire)
+      match
+        @checked.bind_prepared_request_policy_subject(subjects, index, policy) {
+        Some(proof) => evidence.push(proof)
+        None => ()
+      }
+    }
+    Ok(evidence)
+  } catch {
+    issue => Err(@host.RequestValuePolicies(issue))
+  }
 }

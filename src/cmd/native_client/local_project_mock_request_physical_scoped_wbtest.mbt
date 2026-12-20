@@ -699,7 +699,7 @@ fn native_mock_readme_request_payload(
               )
               let saved_policies = if check_policy {
                 Some(computation => {
-                  local_saved_effect_request_value_policies(
+                  @local_host.verify_saved_effect_request_value_policies(
                     computation,
                     @run_host.client_standard_program_preparation_limits().checking.compilation,
                     inventory => {
@@ -3721,40 +3721,16 @@ test "Native Values CREATE captures its Result dependencies and prepares its ori
   // The actual component uses the same original Result policy and nominal
   // Request/Plan. Its observation is computed locally; it issues no Journal
   // start token, Checkpoint, approval or physical write.
-  let (bytes, _) = @run_host.client_protocol_metadata_construction_bytes(
-    16384,
-    1024L,
-    copies=2,
-  ).unwrap()
-  let held = state.reserve_mock_effect_publication_metadata(run, bytes)
-  @local_values.begin_installed_effect_operation_controls(
+  first
+  .issue_file_effect_values_evidence(
     run,
-    prepared,
-    first.request,
-    plan,
-  ).unwrap()
-  |> ignore
-  let invocation = @run_host.issue_client_effect_source_free_invocation_original(
-    compilation,
-    installation.source_free.unwrap().result_policy_cid,
-    16384,
-    1024,
-    20,
-  ).unwrap()
-  held._retained_values_publication = Some(invocation)
-  @local_values.bind_installed_effect_source_free_invocation(
-    run,
-    prepared,
-    first.request,
     plan,
     bound,
     captured,
-    compilation,
-    @run_host.client_effect_allowed_run_admission(first.allowed),
-    first.definition,
-    invocation,
-  ).unwrap()
-  |> ignore
+    installation.source_free.unwrap().result_policy_cid,
+    evidence => state.direct_sources = Some(evidence),
+  )
+  .unwrap()
   let executed = @local_values.execute_retained_effect_local_tasks_guarded(
     state.effect_host.unwrap(),
     captured,

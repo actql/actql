@@ -300,22 +300,15 @@ fn LocalCommandBusinessPreparation::execute_direct_mock_effect(
       direct.captures.all(@query.captured_source_available) &&
       !self.original.closing &&
       !self.original.closed &&
-      !business.request_retiring &&
-      @local_values.check_installed_effect_managed_run(
-        run,
-        state._retained_prepared,
-        state.first.request,
-      )
-      is Ok(_) &&
-      @run_host.client_effect_run_start_current(
-        state.first.allowed,
-        state.first.definition,
-        local_utc_now(),
-      )
+      !business.request_retiring
     }
     match
-      @local_values.execute_retained_effect_local_tasks_guarded(
-        host, captured, 256, 100000, current,
+      state.first.drive_file_effect_tasks(
+        run,
+        host,
+        captured,
+        current,
+        start_time=Some(local_utc_now),
       ) {
       Ok(value) => state.suffix = Some(value)
       Err(failure) => {

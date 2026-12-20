@@ -10,7 +10,8 @@
 //
 // Requires Python 3.13 (ACTQL_PROBE_PYTHON, default `python3.13`), network
 // access for the initial wheel installation, and a repository build that can
-// pack the Client packages. dbt compile itself runs offline.
+// pack the Client packages. Set ACTQL_TEST_NATIVE_LOCAL_CLI to the staged
+// Native adopter for that runtime. dbt compile itself runs offline.
 //
 // Test only: ACTQL_DBT_PROBE_INJECT_RUN_FAILURE=<case>,... records those
 // cases' successful Runs as Run failures (marked `injected`), to show that a
@@ -232,8 +233,6 @@ await run('npm', ['install', '--ignore-scripts', '--no-save',
 for (const [source, destination] of [
   ['scripts/fixtures/dbt-compat-acceptance.mjs', 'acceptance.mjs'],
   ['scripts/fixtures/dbt-compat-judge.mjs', 'dbt-compat-judge.mjs'],
-  ['adapters/host-node/fixtures/query-amount-environment.json',
-    'source-environment.json'],
   ['spec/local-check-environment.json', 'base-environment.json'],
 ]) {
   await cp(join(repository, source), join(install, destination));
@@ -248,7 +247,8 @@ await run('openssl', ['req', '-x509', '-nodes', '-newkey', 'rsa:2048',
 
 // 5. The compiled models through installed Local and HTTP.
 const runtimeEnv: NodeJS.ProcessEnv = {...npmEnv, PATH: `${dirname(process.execPath)}:/usr/bin:/bin`,
-  NODE_EXTRA_CA_CERTS: join(install, 'remote.crt')};
+  NODE_EXTRA_CA_CERTS: join(install, 'remote.crt'),
+  ACTQL_TEST_QUERY_DUCKDB_ADOPTER: join(repository, 'scripts/fixtures/native-duckdb-query-adoption.mjs')};
 for (const name of ['MOON_HOME', 'ACTQL_LOCAL_STATE_DIR',
   'ACTQL_LOCAL_SOURCE_PROFILE', 'ACTQL_LOCAL_EFFECT_PROFILE']) {
   delete runtimeEnv[name];

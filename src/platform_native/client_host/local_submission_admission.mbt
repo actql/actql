@@ -286,23 +286,35 @@ pub fn NativeClientSubmittedPreparationIssue::confirmed_problem(
         ),
       ),
     ) => Some(("ClientProgramInvalidInput", "invalid_input"))
-    Request(CheckOutcome(Rejected(diagnostic))) if @checked.diagnostic_cause(
-        diagnostic,
-      )
-      is Source(
-        SourceView(
-          Program(
-            Program(Pipeline(_, { kind: Operation(PresenceRequired(_)), .. })),
+    Request(CheckOutcome(Rejected(diagnostic))) =>
+      match @checked.diagnostic_cause(diagnostic) {
+        Source(
+          SourceView(
+            Program(
+              Program(Pipeline(_, { kind: Operation(PresenceRequired(_)), .. })),
+            ),
           ),
-        ),
-      ) => {
-      let code = if environment.source is None {
-        @host.client_authored_field_presence_problem
-      } else {
-        "ClientProgramInvalidInput"
+        ) => {
+          let code = if environment.source is None {
+            @host.client_authored_field_presence_problem
+          } else {
+            "ClientProgramInvalidInput"
+          }
+          Some((code, "invalid_input"))
+        }
+        // A task outside the admitted Check Environment is a terminal Check
+        // refusal. Retain the generic public decision before any Run exists.
+        Source(
+          SourceView(
+            Program(
+              Program(
+                Pipeline(_, { kind: Infer(Task(UnknownSelector(_))), .. }),
+              ),
+            ),
+          ),
+        ) => Some(("ClientProgramRejected", "operation_failed"))
+        _ => None
       }
-      Some((code, "invalid_input"))
-    }
     Request(
       QuerySyntax(Frontend(issue))
       | QueryLowering(Publication(Frontend(issue))),

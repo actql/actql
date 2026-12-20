@@ -342,6 +342,7 @@ fn assemble_client_native_local_product_originals(
   )? = None,
   host_configuration~ : String? = None,
   query_contracts~ : (String, String)? = None,
+  declared_file~ : (ClientProjectConnections, ClientProjectCatalog, String)? = None,
 ) -> Result[Array[(String, Bytes)], ClientLocalProductConfigurationIssue] {
   try {
     // Packaged asset bytes must match this exact original manifest, not merely
@@ -442,6 +443,16 @@ fn assemble_client_native_local_product_originals(
             ("resource", Json::string(resource)),
           ])
         }
+        if declared_file is Some((connections, catalog, data_file)) {
+          // The selected configuration already owns these original declarations.
+          settings["source_file"] = Json::string(name)
+          native["source"] = product_object([
+            ("kind", Json::string("declared_file")),
+            ("connections", Json::string(connections.original_wire())),
+            ("catalog", Json::string(catalog.original_wire())),
+            ("data_file", Json::string(data_file)),
+          ])
+        }
         settings["installation_files"] = product_texts(selected)
         originals[index] = (
           name,
@@ -500,6 +511,7 @@ pub fn client_native_local_finite_product_originals(
   )? = None,
   host_configuration~ : String? = None,
   query_contracts~ : (String, String)? = None,
+  declared_file~ : (ClientProjectConnections, ClientProjectCatalog, String)? = None,
 ) -> Result[Array[(String, Bytes)], ClientLocalProductConfigurationIssue] {
   assemble_client_native_local_product_originals(
     configuration_root,
@@ -514,5 +526,6 @@ pub fn client_native_local_finite_product_originals(
     mock_preparation~,
     host_configuration~,
     query_contracts~,
+    declared_file~,
   )
 }

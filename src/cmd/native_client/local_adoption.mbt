@@ -5,12 +5,16 @@ type LocalHostSettings = @local_host.LocalHostSettings
 type LocalModelHttpInstallationSettings = @local_host.LocalModelHttpInstallationSettings
 
 ///|
-fn local_host_settings(text : String) -> LocalHostSettings raise ClientStop {
+fn local_host_settings(
+  text : String,
+  configuration_name~ : String = "config.json",
+) -> LocalHostSettings raise ClientStop {
   native_timing_count(27)
   let cursor = local_host_settings_cursor(text)
   let failure = Ref(None)
   @local_host.admit_native_local_operator_settings(
     cursor,
+    configuration_name~,
     funding=local_operator_settings_funding(failure),
   ) catch {
     @local_host.NativeLocalOperatorSettingsIssue(issue) =>
@@ -93,7 +97,7 @@ async fn execute_native_local_adoption(
     Some(configured) => configured
     None => {
       let body = local_host_configuration_text_file(root, name)
-      (body, local_host_settings(body))
+      (body, local_host_settings(body, configuration_name=name))
     }
   }
   if local_project_explicit_operator_selected(matches) {
@@ -196,11 +200,19 @@ async fn execute_native_local_adoption(
     settings.source_file {
     None => (None, None, None, None)
     Some(file) => {
-      if !settings.installation_files.contains(file) {
-        stop("LocalSourceOriginalNotSelected")
+      let text = if file == name {
+        configuration
+      } else {
+        if !settings.installation_files.contains(file) {
+          stop("LocalSourceOriginalNotSelected")
+        }
+        text_file(root, file, 65536L)
       }
-      let text = text_file(root, file, 65536L)
-      let installation = local_prepare_source_installation(file, text)
+      let installation = local_prepare_source_installation(
+        file,
+        text,
+        operator_configuration=file == name,
+      )
       if !installation.site_file_is_selected(settings.installation_files) {
         stop("LocalSourceOriginalNotSelected")
       }

@@ -204,29 +204,15 @@ fn LocalNativeMockEffectPlan::open_mock_effect_source_host(
   run : @local_values.ClientInstalledManagedRun,
   bound : @run_host.PreparedClientEffectRun,
 ) -> Result[Unit, @local_values.ClientInstalledManagedRunIssue] {
-  guard self.first._retained_models.is_empty() &&
-    self.captured_inputs.length() == self.first._retained_sources.length() &&
-    (!self.captured_inputs.is_empty() || self.first.is_mock_values_create()) &&
-    self.effect_host is None &&
-    self.effect_capture is None else {
+  guard self.effect_host is None && self.effect_capture is None else {
     return Err(ForeignOriginal)
   }
-  let sources = []
-  for input in self.captured_inputs {
-    guard @row_host.row_captured_input_source(input) is Some(source) else {
-      return Err(ForeignOriginal)
-    }
-    sources.push(source)
-  }
-  match @local_values.open_installed_effect_managed_host(run, bound, sources) {
-    Err(issue) => Err(issue)
-    Ok(None) => Err(Unsupported)
-    Ok(Some((host, captured, _))) => {
-      self.effect_host = Some(host)
-      self.effect_capture = Some(captured)
-      Ok(())
-    }
-  }
+  self.first
+  .open_file_effect_source_host(run, bound, self.captured_inputs)
+  .map(opened => {
+    self.effect_host = Some(opened.0)
+    self.effect_capture = Some(opened.1)
+  })
 }
 
 ///|
@@ -313,14 +299,8 @@ fn LocalNativeMockEffectPlan::prepare_mock_effect_source_capture(
   @row_file.NativeRelationFileCapture,
   @local_host.NativeLocalFileEffectSourceIssue,
 ] {
-  guard self.first._retained_sources.get(index) is Some(selected) else {
-    return Err(Route)
-  }
-  let prepared = @local_host.prepare_native_local_file_effect_source_capture(
-    selected,
+  let prepared = self.first.open_file_effect_source_capture(
     run,
-    self._retained_prepared,
-    self.first.request,
     index,
     arena,
     execution,

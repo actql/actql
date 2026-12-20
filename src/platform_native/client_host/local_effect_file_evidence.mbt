@@ -1,0 +1,507 @@
+///|
+pub(all) enum NativeLocalEffectSourceIdentityIssue {
+  Read(@host.ClientModelReadPreparationIssue)
+  Capture(@execution_query.CapturedSourceIssue)
+  Logical(@host.ClientCapturedSourceLogicalIssue)
+  Observation(@rows.RowHostIssue)
+  Installed(@local.ClientInstalledManagedRunIssue)
+  Ledger(@resources.LedgerIssue)
+  Invocation(@local.ClientClosedValuesPreparationIssue)
+  Coverage
+}
+
+///|
+// The caller retains this reservation on the original managed Run until
+// the publication consumer and the Source captures have released their aliases.
+pub struct NativeLocalFileEffectEvidence {
+  ledger : @resources.Ledger
+  capacity : @resources.CapacityReservation
+  captures : Array[@execution_query.CapturedInputSource]
+  identities : Array[@execution_query.CapturedSourceRelationIdentity]
+  logicals : Array[@publication.RunEvidenceValue]
+  observations : Array[@publication.RunEvidenceValue]
+  mut scan : @execution_query.CapturedSourceCellIdentityScan?
+  mut _retained_publication : @host.ClientEffectDirectSourcesPublication?
+  mut _retained_values_publication : @host.ClientEffectSourceFreeInvocationOriginal?
+  mut retained : Int64
+  mut reserved_r : Int64
+  mut reserved_e : Int64
+}
+
+///|
+pub fn NativeLocalFileEffectEvidence::publication_originals(
+  self : Self,
+) -> (@publication.RunEvidenceValue, @publication.PublicationContract)? {
+  match (self._retained_publication, self._retained_values_publication) {
+    (Some(publication), None) =>
+      Some(
+        (
+          @host.client_effect_direct_sources_publication_observation(
+            publication,
+          ),
+          @host.client_effect_direct_sources_publication_invocation(publication),
+        ),
+      )
+    (None, Some(publication)) =>
+      Some(
+        (
+          @host.client_effect_source_free_invocation_original_observation(
+            publication,
+          ),
+          @host.client_effect_source_free_invocation_original_invocation(
+            publication,
+          ),
+        ),
+      )
+    _ => None
+  }
+}
+
+///|
+priv suberror LocalDirectSourceEvidenceStop {
+  LocalDirectSourceEvidenceStop(NativeLocalEffectSourceIdentityIssue)
+}
+
+///|
+fn[T] direct_source_original(
+  value : Result[T, NativeLocalEffectSourceIdentityIssue],
+) -> T raise LocalDirectSourceEvidenceStop {
+  match value {
+    Ok(original) => original
+    Err(issue) => raise LocalDirectSourceEvidenceStop(issue)
+  }
+}
+
+///|
+fn NativeLocalEffectCompilation::reserve_file_effect_evidence(
+  self : Self,
+  run : @local.ClientInstalledManagedRun,
+  bytes : Int64,
+  retain : (NativeLocalFileEffectEvidence) -> Unit,
+) -> NativeLocalFileEffectEvidence raise LocalDirectSourceEvidenceStop {
+  let ledger = direct_source_original(
+    @local.installed_effect_managed_sources_ledger(
+      run,
+      self.materials.prepared,
+      self.request,
+    ).map_err(issue => Installed(issue)),
+  )
+  let capacity = direct_source_original(
+    @resources.reserve_capacity(ledger, bytes, bytes).map_err(issue => {
+      Ledger(issue)
+    }),
+  )
+  let held : NativeLocalFileEffectEvidence = {
+    ledger,
+    capacity,
+    captures: [],
+    identities: [],
+    logicals: [],
+    observations: [],
+    scan: None,
+    _retained_publication: None,
+    _retained_values_publication: None,
+    retained: bytes,
+    reserved_r: bytes,
+    reserved_e: bytes,
+  }
+  retain(held)
+  held
+}
+
+///|
+fn NativeLocalFileEffectEvidence::grow(
+  self : Self,
+  next : @execution.ExecutionCapacity,
+) -> Unit raise LocalDirectSourceEvidenceStop {
+  guard @execution.checked_preparation_add_product(
+      self.retained,
+      @execution.execution_capacity_retained_bytes(next),
+      1L,
+    )
+    is Some(r) &&
+    @execution.checked_preparation_add_product(
+      self.retained,
+      @execution.execution_capacity_execution_bytes(next),
+      1L,
+    )
+    is Some(e) else {
+    raise LocalDirectSourceEvidenceStop(Coverage)
+  }
+  let r = Int64::max(self.reserved_r, r)
+  let e = Int64::max(self.reserved_e, e)
+  if r > self.reserved_r || e > self.reserved_e {
+    direct_source_original(
+      @resources.grow_capacity_reservation(self.ledger, self.capacity, r, e).map_err(issue => {
+          Ledger(issue)
+        },
+      ),
+    )
+    self.reserved_r = r
+    self.reserved_e = e
+  }
+}
+
+///|
+fn NativeLocalFileEffectEvidence::identify(
+  self : Self,
+  source : @execution_query.CapturedInputSource,
+  bounds : @rows.RowInputLimits,
+) -> @execution_query.CapturedSourceRelationIdentity raise LocalDirectSourceEvidenceStop {
+  let wire = bounds.wire
+  guard @execution_query.captured_source_cell_identity_start_capacity(source)
+    is Some(initial) &&
+    @execution_query.captured_source_cell_identity_workspace_slots(
+      source,
+      bounds.retention,
+      wire,
+      wire,
+    )
+    is Some(slots) else {
+    raise LocalDirectSourceEvidenceStop(Coverage)
+  }
+  self.grow(initial)
+  let scan = direct_source_original(
+    @execution_query.start_captured_source_cell_identity(
+      source,
+      bounds.max_rows,
+      bounds.retention,
+      wire,
+      wire,
+      {
+        max_fields: wire.max_columns,
+        max_bytes: wire.max_bytes,
+        max_nodes: wire.max_nodes,
+        max_depth: wire.max_depth,
+      },
+      bounds.retention.max_work,
+      slots,
+      wire.max_bytes,
+    ).map_err(issue => Capture(issue)),
+  )
+  self.scan = Some(scan)
+  while true {
+    guard @execution_query.captured_source_cell_identity_next_capacity(scan)
+      is Some(next) else {
+      raise LocalDirectSourceEvidenceStop(Coverage)
+    }
+    self.grow(next)
+    let (done, _) = direct_source_original(
+      @execution_query.advance_captured_source_cell_identity(scan, 31, next).map_err(issue => {
+          Capture(issue)
+        },
+      ),
+    )
+    if done {
+      break
+    }
+  }
+  let identity = direct_source_original(
+    @execution_query.finish_captured_source_cell_identity(scan).map_err(issue => {
+      Capture(issue)
+    }),
+  )
+  self.scan = None
+  self.identities.push(identity)
+  guard @execution_query.captured_source_relation_identity_retained_capacity(
+      identity,
+    )
+    is Some(capacity) &&
+    @execution.checked_preparation_add_product(
+      self.retained,
+      @execution.execution_capacity_retained_bytes(capacity),
+      1L,
+    )
+    is Some(retained) &&
+    retained <= self.reserved_r &&
+    retained <= self.reserved_e else {
+    raise LocalDirectSourceEvidenceStop(Coverage)
+  }
+  self.retained = retained
+  identity
+}
+
+///|
+pub fn NativeLocalEffectCompilation::issue_file_effect_source_evidence(
+  first : Self,
+  run : @local.ClientInstalledManagedRun,
+  plan : @local.ClientInstalledEffectManagedPlan,
+  bound : @host.PreparedClientEffectRun,
+  captured : @strategy.CapturedEffectRunDAG,
+  captured_inputs : Array[@rows.RowCapturedInput],
+  physical_sources : Array[@row_file.NativeRelationFileCapture],
+  input_originals : Array[NativeLocalFileEffectSourceOriginal],
+  started : String,
+  completed : String,
+  retain : (NativeLocalFileEffectEvidence) -> Unit,
+) -> Result[Unit, NativeLocalEffectSourceIdentityIssue] {
+  try {
+    let count = captured_inputs.length()
+    let prepared = first.materials.prepared
+    guard first._retained_models.is_empty() &&
+      count > 0 &&
+      count <= 1024 &&
+      count == physical_sources.length() &&
+      count == input_originals.length() &&
+      @local.prepared_installed_effect_source_occurrences(
+        plan,
+        prepared,
+        first.request,
+      )
+      is Ok(Some(occurrences)) &&
+      @host.client_direct_acquisition_occurrence_count(occurrences) == count else {
+      return Err(Coverage)
+    }
+    // Source logical and physical evidence, final observation and Invocation
+    // coexist. Include returned arrays, the Common issuer's joined input view
+    // and nominal wrappers, while the actual captured rows stay on their Reads.
+    guard @execution.preparation_array_representation(
+        8L,
+        8L * count.to_int64(),
+        true,
+      )
+      is Some(arrays) &&
+      @execution.preparation_representation_cost({
+        record_headers: 19L + arrays.record_headers + 4L * count.to_int64(),
+        reference_slots: 44L + arrays.reference_slots + 8L * count.to_int64(),
+        scalar_words: 20L + arrays.scalar_words + 4L * count.to_int64(),
+        owned_utf16_units: 0L,
+        owned_wire_bytes: 0L,
+      })
+      is Some(controls) &&
+      @host.client_protocol_metadata_construction_bytes(
+        16384,
+        1024L,
+        copies=2 * count + 2,
+        extra_controls=controls,
+      )
+      is Some((metadata, _)) else {
+      return Err(Coverage)
+    }
+    let held = first.reserve_file_effect_evidence(run, metadata, retain)
+    let scope = @host.client_request_authority_scope_cid(first.request)
+    let graph = @strategy.captured_dag_graph(
+      @strategy.captured_effect_run_dag(captured),
+    )
+    for index, input in captured_inputs {
+      guard @rows.row_captured_input_source(input) is Some(source) &&
+        @host.client_direct_acquisition_occurrence_at(occurrences, index)
+        is Some((_, _, task)) else {
+        return Err(Coverage)
+      }
+      held.captures.push(source)
+      let original = input_originals[index]
+      let bounds = match original {
+        WholeEffectInput(_, acquisition) =>
+          @rows.row_input_acquisition_limits(acquisition)
+        QueryEffectInput(_) => {
+          guard first._retained_sources[index]._retained_reader is Rows(binding) else {
+            return Err(Coverage)
+          }
+          let page = binding.limits.page
+          @local.installed_row_input_policy(
+            page.max_rows,
+            page.max_bytes,
+            page.max_nodes,
+            page.max_depth,
+            page.max_rows,
+          )
+        }
+      }
+      let identity = held.identify(source, bounds)
+      let logical = direct_source_original(
+        (match original {
+          WholeEffectInput(acquisition, _) =>
+            @host.issue_captured_whole_source_input_logical(
+              graph,
+              source,
+              identity,
+              acquisition,
+              task~,
+            )
+          QueryEffectInput(acquisition) =>
+            @host.issue_captured_source_input_logical(
+              graph,
+              source,
+              identity,
+              @rows.row_acquisition_requirement(acquisition),
+              task~,
+            )
+        }).map_err(issue => Logical(issue)),
+      )
+      held.logicals.push(logical)
+      guard physical_sources[index].capture() is Ok(physical) else {
+        return Err(Coverage)
+      }
+      let evidence = direct_source_original(
+        (match original {
+          WholeEffectInput(_, acquisition) => {
+            let facts = @rows.row_input_acquisition_facts(acquisition)
+            @rows.issue_row_input_source_evidence(
+              acquisition,
+              physical,
+              identity,
+              logical,
+              scope,
+              facts.source_data_policy_cid,
+              completed,
+            )
+          }
+          QueryEffectInput(acquisition) => {
+            let requirement = @rows.row_acquisition_requirement(acquisition)
+            guard @planning.query_requirement_source_evidence_facts(requirement)
+              is Some(facts) else {
+              return Err(Coverage)
+            }
+            @rows.issue_row_source_evidence(
+              acquisition,
+              physical,
+              identity,
+              logical,
+              scope,
+              facts.source_data_policy_cid,
+              completed,
+            )
+          }
+        }).map_err(issue => Observation(issue)),
+      )
+      held.observations.push(evidence)
+    }
+    guard @host.prepared_client_effect_publication_data_policy_cid(prepared)
+      is Some(policy) else {
+      return Err(Coverage)
+    }
+    direct_source_original(
+      @local.begin_installed_effect_operation_controls(
+        run,
+        prepared,
+        first.request,
+        plan,
+      ).map_err(issue => Installed(issue)),
+    )
+    |> ignore
+    let publication = direct_source_original(
+      @local.issue_installed_effect_direct_sources_invocation(
+        run,
+        prepared,
+        first.request,
+        plan,
+        bound,
+        captured,
+        first.allowed.compilation,
+        @host.client_effect_allowed_run_admission(first.allowed),
+        first.definition,
+        held.captures,
+        held.identities,
+        held.observations,
+        held.logicals,
+        scope,
+        policy,
+        started,
+        completed,
+        16384,
+        1024,
+        20,
+      ).map_err(issue => Invocation(issue)),
+    )
+    held._retained_publication = Some(publication)
+    Ok(())
+  } catch {
+    LocalDirectSourceEvidenceStop(issue) => Err(issue)
+  }
+}
+
+///|
+// The actual managed Run receives the Common no-external-source Observation
+// Set. Its pinned compilation and same checked DAG must agree before binding.
+pub fn NativeLocalEffectCompilation::issue_file_effect_values_evidence(
+  first : Self,
+  run : @local.ClientInstalledManagedRun,
+  plan : @local.ClientInstalledEffectManagedPlan,
+  bound : @host.PreparedClientEffectRun,
+  captured : @strategy.CapturedEffectRunDAG,
+  result_policy_cid : String,
+  retain : (NativeLocalFileEffectEvidence) -> Unit,
+) -> Result[Unit, NativeLocalEffectSourceIdentityIssue] {
+  let prepared = first.materials.prepared
+  guard first.is_mock_values_create() &&
+    @host.client_protocol_metadata_construction_bytes(16384, 1024L, copies=2)
+    is Some((metadata, _)) else {
+    return Err(Coverage)
+  }
+  try {
+    let held = first.reserve_file_effect_evidence(run, metadata, retain)
+    direct_source_original(
+      @local.begin_installed_effect_operation_controls(
+        run,
+        prepared,
+        first.request,
+        plan,
+      ).map_err(issue => Installed(issue)),
+    )
+    |> ignore
+    let original = direct_source_original(
+      @host.issue_client_effect_source_free_invocation_original(
+        first.allowed.compilation,
+        result_policy_cid,
+        16384,
+        1024,
+        20,
+      ).map_err(issue => Invocation(PublicationInvocation(issue))),
+    )
+    held._retained_values_publication = Some(original)
+    direct_source_original(
+      @local.bind_installed_effect_source_free_invocation(
+        run,
+        prepared,
+        first.request,
+        plan,
+        bound,
+        captured,
+        first.allowed.compilation,
+        @host.client_effect_allowed_run_admission(first.allowed),
+        first.definition,
+        original,
+      ).map_err(issue => Invocation(issue)),
+    )
+    |> ignore
+    Ok(())
+  } catch {
+    LocalDirectSourceEvidenceStop(issue) => Err(issue)
+  }
+}
+
+///|
+/// Stop an uncompleted cell scan before its physical Source is released.
+pub fn NativeLocalFileEffectEvidence::stop_scan(self : Self) -> Bool {
+  if self.scan is Some(scan) {
+    if !@execution_query.cancel_captured_source_cell_identity(scan) {
+      return false
+    }
+    self.scan = None
+  }
+  true
+}
+
+///|
+/// Return the metadata reservation after the captured consumers have retired.
+pub fn NativeLocalFileEffectEvidence::close(
+  self : Self,
+) -> Result[Unit, NativeLocalEffectSourceIdentityIssue] {
+  if self.scan is Some(_) {
+    return Err(Coverage)
+  }
+  self._retained_publication = None
+  self._retained_values_publication = None
+  self.captures.clear()
+  self.captures.shrink_to_fit()
+  self.identities.clear()
+  self.identities.shrink_to_fit()
+  self.logicals.clear()
+  self.logicals.shrink_to_fit()
+  self.observations.clear()
+  self.observations.shrink_to_fit()
+  @resources.settle_capacity(self.ledger, self.capacity).map_err(issue => {
+    Ledger(issue)
+  })
+}

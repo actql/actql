@@ -402,21 +402,9 @@ fn LocalCommandBusinessPreparation::retain_mock_effect_host(
     // An absent next task is not a success/availability acknowledgement:
     // pin_captured_effect_sources still checks its actual original outputs.
     match
-      @local_values.execute_retained_effect_local_tasks_guarded(
-        host,
-        captured,
-        256,
-        100000,
-        () => {
-          @infer.output(held) is Some(_) &&
-          @local_values.check_installed_effect_managed_run(
-            run,
-            state._retained_prepared,
-            state.first.request,
-          )
-          is Ok(_)
-        },
-      ) {
+      state.first.drive_file_effect_tasks(run, host, captured, () => {
+        @infer.output(held) is Some(_)
+      }) {
       Ok(value) => state.suffix = Some(value)
       Err(failure) => {
         // Keep pending task/transfer cleanup BEFORE throwing the original

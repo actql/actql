@@ -292,14 +292,7 @@ fn LocalCommandPreparationOriginal::resolve_checkpoint_review(
     capture.selected_configuration_in_original_read(run_file),
   )
   let installation = configuration.run_installation(run_file, body)
-  let policy = @run_host.client_standard_effect_computation_limits()
-  let compilation = policy.program.checking.compilation
-  let sequence = @run_host.client_standard_values_sequence_limits()
-  let wire_limits : @checkpoint.WireLimits = {
-    max_wire_bytes: native_mock_effect_record_bytes(installation),
-    max_nodes: policy.effects.max_admission_nodes,
-    max_depth: policy.effects.max_admission_depth,
-  }
+  let record_bytes = native_mock_effect_record_bytes(installation)
   let retain = fn(issue : @local_host.NativeSavedEffectApprovalCaptureIssue) {
     match issue {
       CheckpointObservation(original) | Restore(original) =>
@@ -312,7 +305,7 @@ fn LocalCommandPreparationOriginal::resolve_checkpoint_review(
     review.prepare_saved_approval_capture_in_original_read(
       journal,
       () => @env.now().to_double(),
-      wire_limits,
+      record_bytes,
       retain,
     ) {
     Ok(value) => value
@@ -337,48 +330,39 @@ fn LocalCommandPreparationOriginal::resolve_checkpoint_review(
   |> command_preparation_result
   self.prepare_saved_effect_file_entry(capacity)
   let work = self.business.unwrap().saved_effect_files.unwrap()
-  let material_limits : @run_host.ClientValuesRunMaterialsLimits = {
-    preparation: policy.program,
-    sequence,
-    max_sequence_steps: compilation.structure.steps,
-    max_sequence_work: compilation.work,
-    max_evidence_bytes: compilation.artifacts.bytes,
-    max_evidence_nodes: compilation.artifacts.nodes,
-    max_evidence_depth: compilation.artifacts.depth,
+  let action : @local_host.NativeLocalEffectCheckpointAction = match operation {
+    "approve" => Approve
+    "reject" => Reject
+    "reconcile" => Reconcile
+    _ => stop("LocalCheckpointResolutionUnavailable")
   }
   self.with_business_request(capture, () => {
     let constructed = review.construct_approval_in_entered_constructor(
       work.entry.unwrap(),
-      { text_time: false, veca: false, },
-      { rela: true, sga: false, tea: false, calendar: false, text_rank: false, },
-      native_request_manifests,
-      material_limits,
-      policy,
-      wire_limits,
-      input => {
-        self.prepare_saved_effect_compiler_placement(
-          work, input, material_limits,
-        )
+      record_bytes,
+      action,
+      () => work.capacity,
+      capacity => work.capacity = capacity,
+      () => {
+        !self.closing &&
+        !self.closed &&
+        self.business is Some(business) &&
+        business.saved_effect_files is Some(original) &&
+        physical_equal(original, work) &&
+        work.entry is Some(_)
       },
-      request_value_policies=match self.project {
-        Some(project) =>
-          project.mock_declarations.map(original => {
-            computation => {
-              local_saved_effect_request_value_policies(
-                computation,
-                compilation,
-                inventory => {
-                  self.reserve_saved_effect_policy_inventory(work, inventory)
-                },
-                subject => {
-                  original.verify_restored_static_request_policy(subject)
-                },
-              )
-            }
-          })
-        None => None
+      issue => {
+        match issue {
+          PlacementCapacity => self.retain_primary(CommandUnavailable)
+          PlacementEntry(cause) =>
+            self.retain_primary(CommandSavedFileEntry(cause))
+        }
       },
-      publication_required=operation == "approve" || operation == "reconcile",
+      verify_request_value_policy=self.project
+        .bind(project => project.mock_declarations)
+        .map(original => {
+          subject => original.verify_restored_static_request_policy(subject)
+        }),
     )
     if review.restored_material_issue() is Some(issue) {
       self.retain_primary(CommandBusinessEffectAcceptance(issue))
@@ -387,12 +371,6 @@ fn LocalCommandPreparationOriginal::resolve_checkpoint_review(
       self.retain_primary(CommandAdoption(issue))
     }
   })
-  let action : @local_host.NativeLocalEffectCheckpointAction = match operation {
-    "approve" => Approve
-    "reject" => Reject
-    "reconcile" => Reconcile
-    _ => stop("LocalCheckpointResolutionUnavailable")
-  }
   let answer = match
     review.resolve_configured_effect_in_original_read(
       journal,
@@ -483,7 +461,7 @@ fn LocalCommandPreparationOriginal::resolve_checkpoint_review(
             let progress : @publication.ClientEffectDispatchProgress[String] = try {
               if self.prepare_saved_effect_file_rows(continuation)
                 is Some((capacity, raw)) {
-                let capacity = saved_effect_file_application_capacity(
+                let capacity = @local_host.saved_effect_file_application_capacity(
                   business.saved_effect_rows.length(),
                   capacity,
                   0L,

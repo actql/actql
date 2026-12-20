@@ -82,7 +82,7 @@ fn local_check_context(
     None => {
       let body = local_host_result(selected(configuration_name))
       let text = local_check_original_text(body)
-      let settings = local_host_settings(text)
+      let settings = local_host_settings(text, configuration_name~)
       let (environment_name, evidence) = local_configuration(text)
       let environment_body = local_host_result(selected(environment_name))
       let environment = local_admitted_check_environment(

@@ -7,18 +7,18 @@ import assert from 'node:assert/strict';
 import type {AddressInfo} from 'node:net';
 import type {Client, Execution} from '../../packages/sdk/index.mjs';
 import type {NodeConnectionOptions} from '../../packages/node/index.d.ts';
-import {createHash} from 'node:crypto';
+import {execFileSync} from 'node:child_process';
 import {readFile, writeFile} from 'node:fs/promises';
 import {createServer} from 'node:https';
 import {createRequire} from 'node:module';
-import {userInfo} from 'node:os';
 import {inspect} from 'node:util';
-import {relative, resolve} from 'node:path';
+import {basename, join, relative, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {connect} from '@actql/node';
+import {getSubmissionOutcome} from '@actql/sdk';
 import {openInstalledRemoteHttpHost} from
   '@actql/local-node/http-host';
-import {canonical, judge, packageIdentity, textIdentity} from
+import {judge, packageIdentity, textIdentity} from
   './dbt-compat-judge.mjs';
 
 type Format = Parameters<Client['startSource']>[1]['format'];
@@ -66,25 +66,25 @@ const refusalCodes = new Set(['ClientProgramInvalidInput',
 const injectedRunFailures = new Set((process.env
   .ACTQL_DBT_PROBE_INJECT_RUN_FAILURE ?? '').split(',').filter(Boolean));
 
-// The check environment and source profile, built as the packed public-query
-// acceptance builds them; only the alias name and table differ.
-const environment = JSON.parse(await readFile('source-environment.json',
-  'utf8'));
 const base = JSON.parse(await readFile('base-environment.json', 'utf8'));
-environment.host_policy_profile = base.host_policy_profile;
-environment.connector_capabilities[0].capability_contract_cids = [...new Set([...environment.connector_capabilities[0].capability_contract_cids,
-      'sha256:47112468a7a5ff4ab42cc78e92dc667230a320ba3d9961bca3f738ae9f50c6f3'])].sort();
-delete environment.evidence_bundle_cid;
-environment.evidence_bundle_cid = 'sha256:' + createHash('sha256')
-  .update(canonical(environment)).digest('hex');
-
+const adopt = (directory: string, database: string) => {
+  const helper = process.env.ACTQL_TEST_QUERY_DUCKDB_ADOPTER;
+  if (helper === undefined) throw new Error('Missing Native DuckDB adoption fixture');
+  // Match the durable Store policy used by the original dbt probe. The
+  // checked query capacity above the Store is a separate policy.
+  const store = {capacityBytes: 512 * 1024 * 1024, maxObjects: 10_000, maxResultBytes: 512 * 1024 * 1024};
+  execFileSync(process.execPath, [helper, JSON.stringify({directory, database,
+    schema: 'main', table: source.table, alias: source.relation,
+    capacity: base.host_policy_profile.capacity, reverseSourceFields: false,
+    resultNames: ['answer', 'main'], store})]);
+};
 const {DuckDBInstance}: DuckDB = createRequire(new URL(
   './node_modules/@actql/local-node/package.json', import.meta.url))(
   '@duckdb/node-api');
 const database = resolve('probe.duckdb');
 const source = specification.source;
-async function installRows(rows: readonly Row[]) {
-  const instance = await DuckDBInstance.create(database);
+async function installRows(path: string, rows: readonly Row[]) {
+  const instance = await DuckDBInstance.create(path);
   const connection = await instance.connect();
   try {
     await connection.run(
@@ -99,27 +99,12 @@ async function installRows(rows: readonly Row[]) {
     instance.closeSync();
   }
 }
-await installRows(source.rows);
-const view = environment.source_views[0];
-const sourceProfilePath = resolve('source-profile.json');
-await writeFile(sourceProfilePath, canonical({
-  acquisitionPlanning: {policy: 'priority', priority: ['nativeQuery', 'broadQuery']},
-    version: 'actql-installed-duckdb-source/0.1', database,
-  schema: 'main', table: source.table, sourceRef: 'connector://crm/main/r#v',
-  // The exact relation name dbt rendered for ref('stg_orders').
-  queryAliases: [{name: source.relation, sourceRef: 'connector://crm/main/r#v',
-    sourceViewContractCid: view.contract_cid,
-    schemaContractCid: view.output.schema.cid}],
-  checkEnvironmentWire: canonical(environment),
-  accountConfigurationWire: canonical({
-    version: 'actql-execution-account-config/0.1', account_id: 'dbt-probe',
-    entries: [{entry_id: 'read', outcome: 'allow', principal: {all: true},
-      connection: {all: true}, resource: {all: true},
-      operation: {any_of: ['read']}, exclusions: []}]}),
-}));
+await installRows(database, source.rows);
 
-async function readAnswer(execution: Execution) {
-  const result = execution.result('answer');
+async function readAnswer(execution: Execution, format: Format) {
+  // The public read-only Source profile names the implicit export main.
+  // The JSON controls explicitly export answer (docs/spec/query-text.md).
+  const result = execution.result(format === 'json' ? 'answer' : 'main');
   const reader = result.rows();
   const streamed = [];
   for await (const row of reader) streamed.push(row);
@@ -192,10 +177,13 @@ async function submit(client: Client, requestId: string, text: string, format: F
   try {
     execution = await client.startSource(text, {format, requestId});
   } catch (error) {
-    if (refusalCodes.has((error as Fault | undefined)?.code!)) {
-      // The installed Host's preparation issue, where the transport carries
-      // it (in-process Local); HTTP returns only the public code.
-      return {stage: 'actql-submission-refused', code: (error as Fault).code,
+    const outcome = getSubmissionOutcome(error);
+    const code = outcome?.kind === 'not_accepted' || outcome?.kind === 'preparation_failed'
+      ? outcome.problem.code : (error as Fault | undefined)?.code;
+    if (code !== undefined && refusalCodes.has(code)) {
+      // Preserve the public problem from the stored submission outcome. A
+      // transport or read failure still stops the probe.
+      return {stage: 'actql-submission-refused', code,
         message: String((error as Fault).message), causes: causeChain((error as Fault).cause),
         ...diagnosticLocation(error)};
     }
@@ -205,7 +193,7 @@ async function submit(client: Client, requestId: string, text: string, format: F
   if (state.status !== 'succeeded') {
     return {stage: 'actql-run-failed', state};
   }
-  return {stage: 'named-result', ...await readAnswer(execution)};
+  return {stage: 'named-result', ...await readAnswer(execution, format)};
 }
 
 // Submit, apply a test-only injected Run failure, judge and record.
@@ -234,64 +222,74 @@ async function writeOutcomes(fault?: unknown) {
     ...(fault === undefined ? {} : {fault})}, null, 2) + '\n');
 }
 
-async function exercise(transport: Transport, options: NodeConnectionOptions) {
-  const client = await connect(options);
+async function withClient<T>(transport: Transport, directory: string, database: string,
+  run: (client: Client) => Promise<T>) {
+  adopt(directory, database);
+  if (transport === 'local') {
+    const options: NodeConnectionOptions = {mode: 'local', owner: 'local', durability: 'durable', installation: {directory}};
+    const client = await connect(options);
+    try {return await run(client);}
+    finally {await client.close();}
+  }
+  const [account, key, cert] = await Promise.all([
+    readFile(join(directory, 'source/account.json')), readFile('remote.key'), readFile('remote.crt'),
+  ]);
+  const host = await openInstalledRemoteHttpHost({directory,
+    authenticate: header => header === 'Bearer probe-token' ? 'operator' : undefined,
+    authorization: {principal: 'operator', connection: 'cli', realization: 'duckdb-acquired',
+      currentAccount: principal => principal === 'operator' ? account : undefined},
+  });
+  const server = createServer({key, cert}, host.handler);
   try {
-    for (const item of specification.cases) {
-      const text = compiled[item.name];
-      assert.equal(typeof text, 'string', `no compiled text for ${item.name}`);
-      const entry = await record(client, transport, item.name, item, text!,
-        item.format);
-      if (entry.stage === 'named-result' && item.program !== undefined) {
-        // The same filter and projection authored as a JSON Program. It goes
-        // through the same runtime, so it is a comparison, not an oracle:
-        // both paths must satisfy the independently authored expected rows.
-        await record(client, transport, `${item.name}:json-program`,
-          {...item, expect: 'rows'},
-          await readFile(item.program, 'utf8'), 'json');
-      }
-    }
-    // Hand-written minimal texts, each differing from a positive control in
-    // one construct, to locate a refusal. They are not dbt output.
-    for (const item of specification.reproductions ?? []) {
-      await record(client, transport, `reproduction:${item.name}`, item,
-        item.text, item.format);
-    }
-    // Empty source: the same compiled text yields no rows and the same schema.
-    await installRows([]);
-    for (const item of specification.cases.filter(item => item.emptySource)) {
-      await record(client, transport, `${item.name}:empty-source`,
-        {...item, rows: []}, compiled[item.name]!, item.format);
-    }
-    await installRows(source.rows);
+    await new Promise<void>((resolve, reject) => {
+      server.once('error', reject);
+      server.listen(0, '127.0.0.1', resolve);
+    });
+    const options: NodeConnectionOptions = {mode: 'remote', endpoint: `https://127.0.0.1:${(server.address() as AddressInfo).port}/`,
+      token: 'probe-token', durability: 'durable'};
+    const client = await connect(options);
+    try {return await run(client);}
+    finally {await client.close();}
   } finally {
-    await client.close?.();
+    server.closeAllConnections();
+    await new Promise<void>(resolve => server.close(() => resolve()));
+    await host.close();
   }
 }
 
-let current = 'local';
-try {
-await exercise('local', {mode: 'local', owner: 'local',
-  durability: 'durable', installation: {directory: resolve('local-state'),
-    sourceProfilePath}});
-current = 'http';
-const host = await openInstalledRemoteHttpHost({
-  directory: resolve('remote-state'), sourceProfilePath,
-  authenticate: header => header === 'Bearer probe-token'
-    ? userInfo().username : undefined,
-});
-const server = createServer({key: await readFile('remote.key'),
-  cert: await readFile('remote.crt')}, host.handler);
-await new Promise<void>(done => server.listen(0, '127.0.0.1', done));
-try {
-  await exercise('http', {mode: 'remote',
-    endpoint: `https://127.0.0.1:${(server.address() as AddressInfo).port}/`,
-    token: 'probe-token', durability: 'durable'});
-} finally {
-  server.closeAllConnections();
-  await new Promise<Error | undefined>(done => server.close(done));
-  await host.close();
+async function exercise(transport: Transport) {
+  const directory = resolve(transport === 'local' ? 'local-state' : 'remote-state');
+  await withClient(transport, directory, database, async client => {
+    for (const item of specification.cases) {
+      const text = compiled[item.name];
+      assert.equal(typeof text, 'string', `no compiled text for ${item.name}`);
+      const entry = await record(client, transport, item.name, item, text!, item.format);
+      if (entry.stage === 'named-result' && item.program !== undefined) {
+        // Both inputs must satisfy the independently authored expected rows.
+        await record(client, transport, `${item.name}:json-program`, {...item, expect: 'rows'},
+          await readFile(item.program, 'utf8'), 'json');
+      }
+    }
+    for (const item of specification.reproductions ?? []) {
+      await record(client, transport, `reproduction:${item.name}`, item, item.text, item.format);
+    }
+    // Keep the same adopted Source and Store. Change only the table rows in
+    // that Host's copy of the DuckDB file for the empty-input controls.
+    const installedDatabase = join(directory, basename(database));
+    await installRows(installedDatabase, []);
+    for (const item of specification.cases.filter(item => item.emptySource)) {
+      await record(client, transport, `${item.name}:empty-source`, {...item, rows: []},
+        compiled[item.name]!, item.format);
+    }
+    await installRows(installedDatabase, source.rows);
+  });
 }
+
+let current: Transport = 'local';
+try {
+  await exercise(current);
+  current = 'http';
+  await exercise(current);
 } catch (error) {
   await writeOutcomes({transport: current,
     after: outcomes.at(-1)?.case ?? null, code: (error as Fault | undefined)?.code ?? null,
