@@ -68,7 +68,7 @@ test('partitioned public check observes the same original directory as its HTTP 
   assert.deepEqual(checks[0].params.map(node => node.name), ['options', 'directory']);
   const observations = nodes.filter(node => node.start > checks[0].start && node.end < checks[0].end &&
     node.type === 'CallExpression' && node.callee.name === 'observe');
-  assert.equal(observations.length, 2);
+  assert.equal(observations.length, 4, 'AQL and column checks each observe the same Journal before and after');
   assert(observations.every(node => node.arguments[0].name === 'directory'));
   const calls = nodes.filter(node => node.type === 'CallExpression' &&
     node.callee.name === 'exercisePublicCheck');
