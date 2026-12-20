@@ -156,7 +156,10 @@ that detail directly to an ordinary SDK caller remains a Client-Host protocol,
 schema/pin and SDK change; the operator diagnostic must not be described as
 full public Deferred support.
 
-The bounded two-source installation remains Native-only. Each acquisition has
-one eligible implementation in that profile; it retains the original shared
-ledger and capture/cleanup owners. This connection does not add plural broad
-acquisition, a new cost objective, a new execution ledger or statistics I/O.
+An adopted Local DuckDB installation can specify the same policy as
+`acquisition_planning` in each Source binding of the selected installation
+document, including bindings in `additional_sources`. Without a policy, the
+Host considers the native query first among eligible candidates. Each chosen
+configuration stays with its original DAG task and its capture and cleanup
+ledger. The same selection applies to CLI, SDK and configured HTTPS, with
+the physical database path resolved in the adopted installation.

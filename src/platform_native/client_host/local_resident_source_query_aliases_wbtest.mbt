@@ -1,4 +1,37 @@
 ///|
+test "resident DuckDB adoption retains an optional per-Source acquisition policy" {
+  let configuration = (policy : String) => {
+    let header =
+      #|{"source_ref":"connector://fixture/main/records#v",
+      #|"source_contract_cid":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      #|"database_file":"records.duckdb","schema":"main","table":"records","memory_bytes":16777216
+    let text = header + policy + "}"
+    let cursor = native_local_operator_settings_cursor(None, text)
+    let original = @decode.open_object(cursor).unwrap()
+    local_resident_source_binding(original, @utf8.encode(text), None)
+  }
+  assert_true(configuration("").acquisition_planning is None)
+  assert_true(
+    configuration(
+      ",\"acquisition_planning\":{\"priority\":[\"broadQuery\",\"nativeQuery\"],\"policy\":\"priority\"}",
+    ).acquisition_planning
+    is Some(_),
+  )
+  let invalid = Ok(
+    configuration(
+      ",\"acquisition_planning\":{\"priority\":[\"broadQuery\",\"broadQuery\"],\"policy\":\"priority\"}",
+    ),
+  ) catch {
+    issue => Err(issue)
+  }
+  assert_true(
+    invalid is Err(
+      NativeLocalOperatorSettingsIssue("InvalidLocalResidentSourceAcquisitionPlanning"),
+    ),
+  )
+}
+
+///|
 test "adopted resident Source query aliases use the selected view and current read visibility" {
   let declaration = relation_snapshot_fixture_declaration()
   let view = declaration.views[0]
@@ -10,6 +43,7 @@ test "adopted resident Source query aliases use the selected view and current re
       memory_bytes: 16777216L,
       database_schema: "main",
       table: "records",
+      acquisition_planning: None,
     },
   ]
   let configuration = (reference : String) => {

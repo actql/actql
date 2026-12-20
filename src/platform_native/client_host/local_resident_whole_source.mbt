@@ -208,7 +208,9 @@ pub fn[I] NativeLocalFileRun::prepare_resident_request(
           table: source.table,
           memory_bytes: source.memory_bytes,
           ledger: settings.ledger,
-          installed_duckdb_planning: None,
+          installed_duckdb_planning: source.acquisition_planning.map(planning => {
+            (root + "/" + source.database_file, planning)
+          }),
         }),
         contracts,
         settings.query_contract_body,
