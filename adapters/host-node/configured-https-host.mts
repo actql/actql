@@ -32,7 +32,8 @@ export type ConfiguredHttpsAbi = InstalledSiteAbi & Readonly<{
     configured: unknown, options: unknown, filesystem: unknown, crypto: unknown, journalOpen: unknown,
     now: number): Reply<unknown, OpenIssue>;
   clientInstalledConfiguredHttpsScope(original: unknown): Reply<string>;
-  clientBeginConfiguredHttpsRequestBody(original: unknown, signal: AbortSignal, operation: string): Promise<Reply<unknown>>;
+  clientBeginConfiguredHttpsRequestBody(original: unknown, signal: AbortSignal, operation: string):
+    Promise<Reply<Readonly<{_0: unknown; _1: boolean}>>>;
   clientReserveConfiguredHttpsRequestBody(body: unknown, bytes: number, chunks: number,
     quantum: number, limit: number): Reply<void>;
   clientPrepareConfiguredHttpsRequestBody(body: unknown, wire: string): Reply<void>;
@@ -128,7 +129,8 @@ function requestWire({principalId: _principal, connection, signal: _signal, prep
 
 function configuredRequestPreparation(abi: ConfiguredHttpsAbi, host: unknown) {
   return async (operation: string, wireLimit: number, signal: AbortSignal) => {
-    const body = reply(await abi.clientBeginConfiguredHttpsRequestBody(host, signal, operation), 'ClientHostFailure');
+    const {_0: body, _1: submitting} = reply(
+      await abi.clientBeginConfiguredHttpsRequestBody(host, signal, operation), 'ClientHostFailure');
     function finish(terminal: 'returned' | 'failed') {
       const closed = abi.clientCloseConfiguredHttpsRequestBody(body);
       if (terminal === 'returned') reply(closed, 'ClientCleanupPending');
@@ -142,7 +144,6 @@ function configuredRequestPreparation(abi: ConfiguredHttpsAbi, host: unknown) {
         reply(abi.clientPrepareConfiguredHttpsRequestBody(body, wire), 'InvalidClientRequest');
       },
       prepareRequest(request: Request) {
-        const submitting = operation === 'submit-intent' || operation === 'submit-named-intent' || operation === 'restart-intent';
         if (!submitting) finish('returned');
         return {body: submitting ? Object.freeze({...request, [configuredRequestBody]: body}) : request,
           beforeReply() {}, bindRequest() {}, finish};

@@ -55,7 +55,7 @@ pub fn client_admit_installed_configured_https_peer(InstalledLocalRuntime, Strin
 
 pub fn client_admit_installed_local_options(InstalledLocalOptions) -> Result[InstalledLocalOptionsSelection, (String, String)]
 
-pub fn client_begin_configured_https_request_body(InstalledLocalRuntime, @js_async.AbortSignal, String) -> @js_async.Promise[Result[ConfiguredHttpsRequestBody, InstalledLocalRuntimeIssue]]
+pub fn client_begin_configured_https_request_body(InstalledLocalRuntime, @js_async.AbortSignal, String) -> @js_async.Promise[Result[(ConfiguredHttpsRequestBody, Bool), InstalledLocalRuntimeIssue]]
 
 pub fn client_bind_result_access_clock() -> (String, String?) -> Bool
 

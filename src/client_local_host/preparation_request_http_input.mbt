@@ -13,6 +13,7 @@ priv struct ClientRequestHttpInput {
 ///|
 pub(all) enum ClientHttpRequestBodyLane {
   Independent
+  Submit
   SourceControl
 }
 
@@ -22,6 +23,7 @@ pub fn client_http_request_body_lane(
   wire_operation : String,
 ) -> ClientHttpRequestBodyLane {
   match wire_operation {
+    "submit-intent" | "submit-named-intent" | "restart-intent" => Submit
     "lookup-submission"
     | "attach"
     | "status"

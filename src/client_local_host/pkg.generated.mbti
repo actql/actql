@@ -2423,6 +2423,7 @@ type ClientHostInitializationPreparation[I]
 
 pub(all) enum ClientHttpRequestBodyLane {
   Independent
+  Submit
   SourceControl
 }
 

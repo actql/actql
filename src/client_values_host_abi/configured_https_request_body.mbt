@@ -25,14 +25,16 @@ pub fn client_begin_configured_https_request_body(
   signal : @js_async.AbortSignal,
   operation : String,
 ) -> @js_async.Promise[
-  Result[ConfiguredHttpsRequestBody, InstalledLocalRuntimeIssue],
+  Result[(ConfiguredHttpsRequestBody, Bool), InstalledLocalRuntimeIssue],
 ] {
   @js_async.Promise::from_async(
     () => {
       original.https_body_turn.acquire()
-      original.begin_configured_https_request_body(
+      original
+      .begin_configured_https_request_body(
         @client.client_http_request_body_lane(operation),
       )
+      .map(body => (body, body.lane is Submit))
     },
     abort_signal=signal,
   )
@@ -43,10 +45,9 @@ fn InstalledLocalRuntime::begin_configured_https_request_body(
   original : InstalledLocalRuntime,
   requested : @client.ClientHttpRequestBodyLane,
 ) -> Result[ConfiguredHttpsRequestBody, InstalledLocalRuntimeIssue] {
-  let lane = if original.submission is Some(_) {
-    requested
-  } else {
-    @client.Independent
+  let lane = match requested {
+    SourceControl if original.submission is None => @client.Independent
+    other => other
   }
   guard original.configured_https_scope is Some(_) &&
     original.https_body is None &&
@@ -143,7 +144,7 @@ fn ConfiguredHttpsRequestBody::take(
 ) -> Result[Unit, InstalledLocalRuntimeIssue] {
   let original = self.original
   guard self.phase is Prepared &&
-    self.lane is Independent &&
+    self.lane is Submit &&
     original.submission is None else {
     return Err(Adoption(Closed))
   }
