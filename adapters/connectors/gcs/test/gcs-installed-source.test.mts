@@ -16,6 +16,7 @@ import {adoptHttpsSiteForTest} from '../../../../scripts/fixtures/native-https-s
 import type {InventoryMember, LoadOptions} from '../../../host-node/installed-source-inventory.mjs';
 import {connect as connectRemote} from '../../../../packages/sdk/index.mjs';
 import type {HostLookupExecutionPolicy} from '../../../../packages/local-node/host-policy.js';
+import type {LocalRunObserver} from '@actql/local-node';
 import {fixtureCertificates} from '../../../site-node/https-exchange-fixture.mjs';
 import {canonicalJson} from '../../../host-node/local-account-config.mjs';
 import {restoreGcsSourceDeclaration} from '../host/gcs-source-declaration.mjs';
@@ -169,8 +170,8 @@ type ConfiguredHostFixture = Readonly<
 
 async function connectFixture(t: TestContext, entrance: Entrance, value: Fixture,
   {lookup = true, lookupPolicy = hostLookupExecutionPolicy, results = ['files'], onConfigured,
-    onPhysicalStart}: {lookup?: boolean; lookupPolicy?: HostLookupExecutionPolicy; results?: readonly string[];
-    onConfigured?: (fixture: ConfiguredHostFixture) => void; onPhysicalStart?: () => void} = {}) {
+    observe}: {lookup?: boolean; lookupPolicy?: HostLookupExecutionPolicy; results?: readonly string[];
+    onConfigured?: (fixture: ConfiguredHostFixture) => void; observe?: LocalRunObserver} = {}) {
   const directory = join(value.scratch.path, 'host');
   let client: Client | undefined;
   let host: Host | undefined;
@@ -195,14 +196,12 @@ async function connectFixture(t: TestContext, entrance: Entrance, value: Fixture
   const account = await adoptHttpsSiteForTest({directory, profile: {...value.profile, queryAliases: value.queryAliases},
     site: value.site, environment, realization, sourceConnection: `gcs:${value.profile.project}/${value.profile.bucket}`,
     resources: value.resources, results, cancellation: true});
-  const observe = onPhysicalStart === undefined ? {} : {observe: (name: string) => {
-    if (name === 'physical_start_reserved') onPhysicalStart();
-  }};
+  const observation = observe === undefined ? {} : {observe};
   if (entrance === 'Local') {
     onConfigured?.({entrance, directory});
     client = await connectLocal({mode: 'local', owner: 'local', durability: 'durable',
       installation: {directory, resolveSourceSecret: value.resolveSecret,
-        ...(onPhysicalStart === undefined ? {} : {authorization: observe})}})
+        ...(observe === undefined ? {} : {authorization: observation})}})
       .catch(error => installationFailure(t, error));
   } else {
     const {key, cert, ca} = await fixtureCertificates(value.scratch.path);
@@ -214,7 +213,7 @@ async function connectFixture(t: TestContext, entrance: Entrance, value: Fixture
       authenticate: header => header === 'Bearer gcs-fixture' ? 'operator' : undefined,
       authorization: {principal: 'operator', connection: 'cli', realization,
         currentAccount: principal => principal === 'operator' ? account : undefined,
-        ...observe}})
+        ...observation}})
       .catch(error => installationFailure(t, error));
     server = createServer({key, cert}, host.handler);
     const original = server;
@@ -401,7 +400,11 @@ test(`public ${entrance} LIST_FILES ${outcome}`, {timeout: 20000}, async t => {
     response.writeHead(200, {'content-type': 'application/json', 'content-encoding': 'identity'});
     response.end(body);
   });
-  const client = await connectFixture(t, entrance, value);
+  const cleanupEvents: Parameters<LocalRunObserver>[1][] = [];
+  const observe: LocalRunObserver = (operation, detail) => {
+    if (operation === 'dispatch_cleanup_completed') cleanupEvents.push(detail);
+  };
+  const client = await connectFixture(t, entrance, value, scenario === 'complete' ? {observe} : {});
   const listing = rowCount !== undefined ? 'LIST_FILES(docs.files)'
     : `LIST_FILES(docs.files, paths => ARRAY<STRING>['${name}'])`;
   const sql = `SELECT f.name, f.media_type FROM ${listing} AS f |> RESULT files`;
@@ -448,6 +451,13 @@ test(`public ${entrance} LIST_FILES ${outcome}`, {timeout: 20000}, async t => {
   assert.deepEqual(await run.result('files').all(), expected);
   assert.deepEqual(await (await client.attach(run.ref)).result('files').all(), expected);
   assert.deepEqual(requests, [null, 'next']);
+  if (scenario === 'complete') {
+    assert.equal(cleanupEvents.length, 1);
+    assert.deepEqual(cleanupEvents[0].ref, run.ref);
+    assert.equal(typeof cleanupEvents[0].resourceUsage, 'object');
+    assert.ok(cleanupEvents[0].resourceUsage);
+    value.closers.push(async () => {assert.equal(cleanupEvents.length, 1);});
+  }
 });
 }
 }
@@ -632,7 +642,7 @@ for (const entrance of ['Local', 'HTTPS'] as const) {
       let starts = 0;
       const client = await connectFixture(t, entrance, value, {
         results: ['r', 'resources'], onConfigured: original => {cold = original;},
-        onPhysicalStart: () => {starts++;},
+        observe: operation => {if (operation === 'physical_start_reserved') starts++;},
       });
       const captureFields = [...objectFields, 'resource'];
       const program = {version: 'actql/0.1', id: 'gcs-public-typed-result', stages: [{id: 'scan',
