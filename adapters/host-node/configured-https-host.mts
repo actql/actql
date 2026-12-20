@@ -55,6 +55,8 @@ export type ConfiguredHttpsAbi = InstalledSiteAbi & Readonly<{
     body: unknown): Promise<Reply<string, OperationIssue>>;
   clientInstalledConfiguredHttpsCheckpoints(original: unknown, principal: string, account: Uint8Array,
     after: string, limit: number, checkpointId: string, now: number): Reply<string, OperationIssue>;
+  clientInstalledConfiguredHttpsResolve(original: unknown, principal: string, account: CurrentAccount,
+    items: Parameters<NonNullable<HttpInputs['resolve']>>[0]['items'], now: () => number): Reply<string, string>;
   clientInstalledConfiguredHttpsCheckpointReview(original: unknown, principal: string, account: Uint8Array,
     checkpointCid: string, maxBytes: number, now: number): Reply<string, string>;
   clientInstalledConfiguredHttpsLookupRequest(original: unknown, principal: string, account: Uint8Array,
@@ -250,6 +252,12 @@ export async function bindConfiguredHttpsHost({abi, runtime, startup, ingress, c
         return JSON.parse(operationReply(abi.clientInstalledConfiguredHttpsCheckpoints(
           original, principalId, accountBytes(principalId, 'RunStateAccessDenied'),
           after, limit, checkpointId ?? '', now())));
+      },
+      resolve({principalId, items}) {
+        const result = abi.clientInstalledConfiguredHttpsResolve(
+          original, principalId, observedAccount(principalId), items, now);
+        if (result.$tag === 0) throw failure(result._0);
+        return JSON.parse(result._0);
       },
       lookupRequest({principalId, requestId}) {
         return JSON.parse(reply(abi.clientInstalledConfiguredHttpsLookupRequest(original, principalId,

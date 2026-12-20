@@ -29,6 +29,60 @@ pub fn NativeLocalJournalCapture::bind_pending_checkpoint_read_in_original_read(
 }
 
 ///|
+/// Admit the current configured reviewer connection to the same installed Run
+/// used by Checkpoint reads. The signed Reviewer proof is checked separately.
+pub fn NativeLocalJournalCapture::bind_configured_checkpoint_resolution_in_original_read(
+  self : Self,
+  runtime : NativeLocalPackagedRuntime,
+  principal : String,
+  account : () -> Bytes?,
+) -> Result[NativeLocalRunPolicyBinding, NativeLocalAdoptionIssue] {
+  guard account() is Some(wire) else {
+    return Err(Journal(AuthorizationDenied))
+  }
+  let (authority, policy) = match
+    self.select_installed_run_read_policy(Some((principal, wire))) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  guard self.configured_checkpoint_resolution_current(
+    principal,
+    authority.run_read_scope(),
+    wire,
+  ) else {
+    return Err(Journal(AuthorizationDenied))
+  }
+  self
+  .bind_adopted_sdk_runtime_in_original_read(
+    runtime,
+    policy,
+    https_authority=Some(authority),
+  )
+  .map(_ => policy)
+}
+
+///|
+fn NativeLocalJournalCapture::configured_checkpoint_resolution_current(
+  self : Self,
+  authenticated_principal : String,
+  expected_scope : String,
+  wire : Bytes,
+) -> Bool {
+  guard self.observe_configured_https_subject(authenticated_principal, wire)
+    is Ok((_, (principal, connection, scope), account)) &&
+    scope == expected_scope else {
+    return false
+  }
+  self.evaluate_read_account(account, {
+    principal,
+    connection,
+    resource: "run",
+    operation: "resolve",
+  })
+  is @authorization.Allow(_)
+}
+
+///|
 /// Read the pending index and its original Run records in one captured Read.
 /// Point lookup and pagination use the same checkpoint admission.
 pub fn NativeLocalJournalCapture::read_pending_checkpoint_summaries_in_original_read(

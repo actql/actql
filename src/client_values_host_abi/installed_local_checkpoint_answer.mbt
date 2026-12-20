@@ -35,21 +35,50 @@ fn resolve_installed_local_model_checkpoint_batch(
     InstalledLocalRuntimeIssue,
   ],
 ) -> Result[String, String] {
+  resolve_installed_checkpoint_batch(
+    lease.original,
+    Some(lease.connection),
+    None,
+    items,
+    now,
+    enter_work,
+  )
+}
+
+///|
+fn resolve_installed_checkpoint_batch(
+  original : InstalledLocalRuntime,
+  connection : @host.ClientLocalConnectionLease?,
+  configured_reviewer : (String, () -> Bytes?)?,
+  items : FixedArray[InstalledLocalSignedCheckpointItem],
+  now : () -> Double,
+  enter_work : (Array[@installed_host.NativeLocalCheckpointSelection]) -> Result[
+    Unit,
+    InstalledLocalRuntimeIssue,
+  ],
+) -> Result[String, String] {
   run_checkpoint_answer_batch(
     items,
     item => {
-      client_resolve_installed_local_model_checkpoint(
-        lease,
-        item.checkpointCid,
-        item.resolutionWire,
-        item.approvalEvidenceWire,
+      client_resolve_installed_checkpoint(
+        original,
+        connection,
+        configured_reviewer,
+        item,
         now(),
       ).map(answer => (answer.wire, answer.target))
     },
     enter_work,
   )
   .map(installed_checkpoint_resolution_batch_wire)
-  .map_err(installed_checkpoint_resolution_failure_code)
+  .map_err(issue => {
+    if configured_reviewer is Some(_) &&
+      issue is Adoption(Journal(AuthorizationDenied)) {
+      "CheckpointAnswerDenied"
+    } else {
+      installed_checkpoint_resolution_failure_code(issue)
+    }
+  })
 }
 
 ///|
@@ -155,27 +184,62 @@ fn InstalledLocalRuntime::close_checkpoint_answer(
 }
 
 ///|
-fn client_resolve_installed_local_model_checkpoint(
-  lease : InstalledLocalSdkLease,
-  checkpoint_cid : String,
-  resolution_wire : String,
-  approval_wire : String,
+fn client_resolve_installed_checkpoint(
+  original : InstalledLocalRuntime,
+  connection : @host.ClientLocalConnectionLease?,
+  configured_reviewer : (String, () -> Bytes?)?,
+  item : InstalledLocalSignedCheckpointItem,
   now : Double,
 ) -> Result[InstalledLocalCheckpointAnswer, InstalledLocalRuntimeIssue] {
-  let approval = if approval_wire.is_empty() {
+  let approval = if item.approvalEvidenceWire.is_empty() {
     None
   } else {
-    Some(approval_wire)
+    Some(item.approvalEvidenceWire)
   }
   let may_have_answered = Ref(false)
-  with_installed_local_checkpoint_work(lease, (original, work, journal, runtime) => {
+  with_installed_checkpoint_store(original, connection, (
+    original,
+    work,
+    journal,
+    runtime,
+  ) => {
     resolve_installed_local_model_checkpoint_in_original_read(
-      original, work, journal, runtime, checkpoint_cid, resolution_wire, approval,
-      now, may_have_answered,
+      original,
+      work,
+      journal,
+      runtime,
+      item.checkpointCid,
+      item.resolutionWire,
+      approval,
+      now,
+      may_have_answered,
+      configured_reviewer~,
     )
   }).map_err(issue => {
     installed_checkpoint_answer_failure(issue, may_have_answered.val)
   })
+}
+
+///|
+#export_name("clientInstalledConfiguredHttpsResolve")
+pub fn client_installed_configured_https_resolve(
+  original : InstalledLocalRuntime,
+  principal : String,
+  current_account : () -> Bytes?,
+  items : FixedArray[InstalledLocalSignedCheckpointItem],
+  now : () -> Double,
+) -> Result[String, String] {
+  guard original.configured_https_scope is Some(_) else {
+    return Err("CheckpointAnswerDenied")
+  }
+  resolve_installed_checkpoint_batch(
+    original,
+    None,
+    Some((principal, current_account)),
+    items,
+    now,
+    _ => Ok(()),
+  )
 }
 
 ///|
@@ -417,8 +481,16 @@ fn resolve_installed_local_model_checkpoint_in_original_read(
   approval_wire : String?,
   now : Double,
   may_have_answered : Ref[Bool],
+  configured_reviewer~ : (String, () -> Bytes?)? = None,
 ) -> Result[InstalledLocalCheckpointAnswer, InstalledLocalRuntimeIssue] {
-  let policy = match journal.bind_adopted_sdk_run_policy_in_original_read() {
+  let policy = match configured_reviewer {
+    Some((principal, account)) =>
+      journal.bind_configured_checkpoint_resolution_in_original_read(
+        runtime, principal, account,
+      )
+    None => journal.bind_adopted_sdk_run_policy_in_original_read()
+  }
+  let policy = match policy {
     Ok(value) => value
     Err(issue) => return Err(Adoption(issue))
   }
@@ -440,8 +512,24 @@ fn resolve_installed_local_model_checkpoint_in_original_read(
       Err(issue) => return Err(Adoption(issue))
     }
     return work.resolve_saved_effect(
-      original, journal, runtime, policy, installation, effect, resolution_wire,
-      approval_wire, now, may_have_answered,
+      original,
+      journal,
+      runtime,
+      policy,
+      installation,
+      effect,
+      resolution_wire,
+      approval_wire,
+      now,
+      may_have_answered,
+      configured_reviewer~,
+    )
+  }
+  if configured_reviewer is Some(_) && selected is Ok(Some(_)) {
+    return Ok(
+      refused_installed_model_checkpoint_answer(
+        checkpoint_cid, "CheckpointNotFound",
+      ),
     )
   }
   answer_selected_model_checkpoint(checkpoint_cid, selected, selected => {

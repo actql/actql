@@ -301,6 +301,7 @@ pub fn NativeLocalSavedEffectAnswer::resolve(
   approval_wire : String?,
   now : Double,
   may_have_answered : Ref[Bool],
+  configured_reviewer~ : (String, () -> Bytes?)? = None,
 ) -> Result[
   NativeLocalSavedEffectAnswerResult,
   NativeLocalSavedEffectAnswerIssue,
@@ -311,6 +312,15 @@ pub fn NativeLocalSavedEffectAnswer::resolve(
       limits, journal, operation, store, policy, installation, runtime, selected,
       action, now,
     )
+    if configured_reviewer is Some((principal, account)) {
+      let scope = @host.client_request_authority_scope_cid(selected.request())
+      guard account() is Some(wire) &&
+        journal.configured_checkpoint_resolution_current(principal, scope, wire) else {
+        raise NativeLocalSavedEffectAnswerStop(
+          SavedEffectAnswerAdoption(Journal(AuthorizationDenied)),
+        )
+      }
+    }
     let accepted = Ref(None)
     may_have_answered.val = true
     let resolved = self.review

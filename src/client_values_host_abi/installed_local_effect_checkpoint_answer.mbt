@@ -95,6 +95,7 @@ fn InstalledLocalCheckpointAnswerWork::resolve_saved_effect(
   approval_wire : String?,
   now : Double,
   may_have_answered : Ref[Bool],
+  configured_reviewer~ : (String, () -> Bytes?)? = None,
 ) -> Result[InstalledLocalCheckpointAnswer, InstalledLocalRuntimeIssue] {
   self.with_saved_effect_answer(original, journal, runtime, installation, (
     saved,
@@ -115,6 +116,7 @@ fn InstalledLocalCheckpointAnswerWork::resolve_saved_effect(
         approval_wire,
         now,
         may_have_answered,
+        configured_reviewer~,
       ) {
       Ok(SavedEffectAnswered(wire)) => Ok({ wire, target: None, })
       Ok(SavedEffectReviewerRejected) =>
