@@ -145,7 +145,7 @@ async fn check_resident_distinct_sources(
       requirement, profile,
     ).unwrap()
     assert_eq(
-      @duckdb_host.configured_capture_broad(choice) is Some(_),
+      @duckdb_host.configured_capture_owner(choice) is @duckdb_host.Broad(_),
       use_broad && source.source_ref == left.source_ref,
     )
     @local.installed_duckdb_capture_capacity(choice, profile~).unwrap()

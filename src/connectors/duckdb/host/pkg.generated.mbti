@@ -79,11 +79,9 @@ pub fn configured_broad_host_source(BroadHostConfiguration) -> (String, String)
 
 pub fn configured_broad_physical_capacity(BroadHostConfiguration, Int64) -> NativeCapacity?
 
-pub fn configured_capture_broad(CaptureConfiguration) -> BroadHostConfiguration?
-
 pub fn configured_capture_capacity(CaptureConfiguration) -> NativeCapacity?
 
-pub fn configured_capture_native(CaptureConfiguration) -> NativeHostConfiguration?
+pub fn configured_capture_owner(CaptureConfiguration) -> CaptureConfigurationOwner
 
 pub fn configured_capture_requirement(CaptureConfiguration) -> @query_planning.QueryRequirement
 
@@ -174,7 +172,10 @@ pub struct CaptureConfiguration {
   owner : CaptureConfigurationOwner
 }
 
-type CaptureConfigurationOwner
+pub enum CaptureConfigurationOwner {
+  Native(NativeHostConfiguration)
+  Broad(BroadHostConfiguration)
+}
 
 pub(all) struct CooperativeComputeObservation {
   completed : Bool
