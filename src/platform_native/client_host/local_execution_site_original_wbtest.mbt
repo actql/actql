@@ -31,7 +31,7 @@ fn execution_site_fixture(
       Some(path) =>
         producer.strip_suffix("}").unwrap().to_owned() +
         (
-          #|,"runtime_store":{"root":"ROOT","max_bytes":"22","max_record_bytes":"65536"}}
+          #|,"runtime_store":{"root":"ROOT","max_bytes":"65536","max_record_bytes":"65536","max_operations":2,"max_transfers":2}}
         ).replace_all(old="ROOT", new=path)
       None => producer
     }
@@ -1288,8 +1288,8 @@ test "Local and configured HTTPS File producers use the original runtime and obs
       .unwrap()
       .unwrap()
     assert_true(installation.adopts_placed_file_producer())
-    let (bundles, maximum) = installation
-      .open_adopted_producer_bundle_store(ports)
+    let (site, bundles, maximum) = installation
+      .open_adopted_producer_site(ports)
       .unwrap()
     defer bundles.close_checked().unwrap()
     assert_eq(maximum, 65536L)
@@ -1306,7 +1306,21 @@ test "Local and configured HTTPS File producers use the original runtime and obs
         },
       ),
     )
-    let site = @site.create_site("file-producer", 2, cid, 2, 2, 65536L, 65536L).unwrap()
+    assert_eq(@site.site_key(site), "file-producer")
+    assert_true(@site.site_binding_current(site, 2, cid))
+    assert_false(@site.site_capacity_supports(site, 65537L, 0L))
+    let first = @site.start_site_operation(site, 0L, 0L).unwrap()
+    let second = @site.start_site_operation(site, 0L, 0L).unwrap()
+    assert_true(@site.start_site_operation(site, 0L, 0L) is None)
+    assert_true(@site.settle_site_operation(first))
+    assert_true(@site.settle_site_operation(second))
+    let first_transfer = @site.start_site_transfer(site, site, 0L, 0L).unwrap()
+    let second_transfer = @site.start_site_transfer(site, site, 0L, 0L).unwrap()
+    assert_true(@site.start_site_transfer(site, site, 0L, 0L) is None)
+    assert_true(@site.settle_site_transfer_source(first_transfer))
+    assert_true(@site.settle_site_transfer_destination(first_transfer))
+    assert_true(@site.settle_site_transfer_source(second_transfer))
+    assert_true(@site.settle_site_transfer_destination(second_transfer))
     assert_true(
       bundles.acquire_active_component_with_custody(
         component,

@@ -77,7 +77,7 @@ pub fn client_drive_result_delivery(@run_publication_js.JsResultDeliveryIO) -> @
 
 pub fn client_initialize_installed_configured_https(String, String, String, String, @client_host.NativeLocalConfiguredHttpsOpening, InstalledLocalOptionsSelection, @physical_ports.LocalFilesystemPrimitives[@filesystem.NativeFilesystemIssue], @signature.LocalCryptoPrimitives, (String, Bool, Int64) -> Result[@sqlite.Database, @sqlite.NativeSqliteIssue], Double) -> Result[InstalledLocalRuntime, InstalledLocalRuntimeFailure]
 
-pub fn client_initialize_installed_file_site(InstalledLocalRuntime, (String) -> String, (NodeOutboundSiteGatewayMaterial, (@execution_site.ExecutionSite, @runtime_bundle.NativeRuntimeBundleOpenPorts, String) -> Result[Unit, @remote_runtime.NativeRemoteRuntimeIssue]) -> @js_async.Promise[NodePlacedFileSitePortsInput], () -> @js_async.Promise[Bool]) -> @js_async.Promise[Result[Bool, InstalledLocalRuntimeIssue]]
+pub fn client_initialize_installed_file_site(InstalledLocalRuntime, (String) -> String, (NodeOutboundSiteGatewayMaterial, (@runtime_bundle.NativeRuntimeBundleOpenPorts, String) -> Result[Unit, @remote_runtime.NativeRemoteRuntimeIssue]) -> @js_async.Promise[NodePlacedFileSitePortsInput], () -> @js_async.Promise[Bool]) -> @js_async.Promise[Result[Bool, InstalledLocalRuntimeIssue]]
 
 pub fn client_initialize_installed_site_material(InstalledLocalRuntime, Int64, (ConfiguredHttpsRuntimeIo) -> @js_async.Promise[ConfiguredHttpsRuntimeObservation], (ConfiguredHttpsSiteMaterial, String) -> @js_async.Promise[Bool], () -> @js_async.Promise[Bool]) -> @js_async.Promise[Result[Bool, String]]
 

@@ -159,7 +159,9 @@ The File producer can select its existing RuntimeBundle Store in
 `execution_site.file_producer.runtime_store`. Set `root` to the producer's
 absolute Resident `--runtime-root` directory and supply the producer's
 `--max-bytes` and `--max-record-bytes` as the decimal string fields
-`max_bytes` and `max_record_bytes`. The producer's signed bundle, existing
+`max_bytes` and `max_record_bytes`. Use the producer's existing
+`--max-operations` and `--max-transfers` as the integer fields
+`max_operations` and `max_transfers`. The producer's signed bundle, existing
 Store catalog and actual execution component must agree. Omitting this
 selection leaves the File producer ineligible for placement.
 

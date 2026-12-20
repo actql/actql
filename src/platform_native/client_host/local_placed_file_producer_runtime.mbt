@@ -11,16 +11,30 @@ pub struct NativeLocalFileProducerRuntime {
 
 ///|
 /// The Host takes its Store location and trust only from the producer's adopted
-/// originals. The ports open and return the already installed physical Store.
-pub fn NativeLocalFileSiteInstallation::open_adopted_producer_bundle_store(
+/// originals. The same adopted Site binding and Resident limits create the
+/// execution owner. The backend supplies only its physical Store opener.
+pub fn NativeLocalFileSiteInstallation::open_adopted_producer_site(
   self : Self,
   ports : @runtime_bundle.NativeRuntimeBundleOpenPorts,
 ) -> Result[
-  (@runtime_bundle.NativeRuntimeBundleStore, Int64),
+  (@site.ExecutionSite, @runtime_bundle.NativeRuntimeBundleStore, Int64),
   @runtime_bundle.NativeRuntimeBundleStoreOpenError,
 ] {
   guard self.site.file_producer
     is Some({ runtime_store: Some(store), .. } as producer) else {
+    return Err(RefusedBeforeAcquisition(@runtime_bundle.InvalidConfiguration))
+  }
+  let binding = producer.binding
+  guard @site.create_site(
+      binding.site_key,
+      binding.site_generation,
+      binding.runtime_revision,
+      store.max_operations,
+      store.max_transfers,
+      store.max_bytes,
+      store.max_bytes,
+    )
+    is Some(producer_site) else {
     return Err(RefusedBeforeAcquisition(@runtime_bundle.InvalidConfiguration))
   }
   let target = @bundle.bundle_manifest_projection_fixed(producer.manifest)[4]
@@ -35,7 +49,7 @@ pub fn NativeLocalFileSiteInstallation::open_adopted_producer_bundle_store(
     @runtime_bundle.RESIDENT_MAX_RUNTIME_BUNDLE_OWNERS,
     store.max_record_bytes,
     existing_catalog_only=true,
-  ).map(opened => (opened, store.max_record_bytes))
+  ).map(opened => (producer_site, opened, store.max_record_bytes))
 }
 
 ///|

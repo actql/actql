@@ -144,6 +144,8 @@ pub struct ClientHostFileProducerStoreSelection {
   root : String
   max_bytes : Int64
   max_record_bytes : Int64
+  max_operations : Int32
+  max_transfers : Int32
 }
 
 ///|
@@ -298,7 +300,9 @@ fn host_file_producer_store(
   cursor : @decode.Cursor,
 ) -> ClientHostFileProducerStoreSelection raise HostSignerConfigurationStop {
   let fields = host_signer_decoded(
-    @decode.closed_object(cursor, ["root", "max_bytes", "max_record_bytes"]),
+    @decode.closed_object(cursor, [
+      "root", "max_bytes", "max_record_bytes", "max_operations", "max_transfers",
+    ]),
   )
   let root = host_selected_text(fields, "root")
   if !product_absolute_location(root) {
@@ -311,10 +315,22 @@ fn host_file_producer_store(
       ),
     )
   }
+  let count = fn(field) raise HostSignerConfigurationStop {
+    host_signer_decoded(
+      @decode.int32(host_signer_decoded(@decode.required(fields, field))),
+    )
+  }
+  let max_operations = count("max_operations")
+  let max_transfers = count("max_transfers")
+  if max_operations <= 0 || max_transfers <= 0 {
+    raise HostSignerConfigurationStop(InvalidHostSignerConfiguration)
+  }
   {
     root,
     max_bytes: limit("max_bytes"),
     max_record_bytes: limit("max_record_bytes"),
+    max_operations,
+    max_transfers,
   }
 }
 

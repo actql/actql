@@ -56,7 +56,6 @@ pub fn client_bind_installed_host_component(
 
 ///|
 type NodeOpenAdoptedFileProducer = (
-  @site.ExecutionSite,
   @runtime_bundle.NativeRuntimeBundleOpenPorts,
   String,
 ) -> Result[Unit, @remote_runtime.NativeRemoteRuntimeIssue]
@@ -175,7 +174,6 @@ pub fn client_initialize_installed_file_site(
       producer_open_available.val = false
     }
     let open_producer : NodeOpenAdoptedFileProducer = (
-      site,
       physical_store,
       process_hold_id,
     ) => {
@@ -183,8 +181,8 @@ pub fn client_initialize_installed_file_site(
         return Err(@remote_runtime.Closed)
       }
       producer_open_available.val = false
-      let (bundles, maximum) = match
-        startup.open_adopted_producer_bundle_store(physical_store) {
+      let (site, bundles, maximum) = match
+        startup.open_adopted_producer_site(physical_store) {
         Ok(value) => value
         Err(RefusedBeforeAcquisition(issue)) =>
           return Err(@remote_runtime.Bundle(issue))

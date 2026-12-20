@@ -6556,6 +6556,8 @@ pub struct ClientHostFileProducerStoreSelection {
   root : String
   max_bytes : Int64
   max_record_bytes : Int64
+  max_operations : Int32
+  max_transfers : Int32
 }
 
 type ClientHostSignerConfiguration
