@@ -743,6 +743,7 @@ try {
     client = await connect(operation === 'read' ? {...connection, workspaceId: 'https-source-interop'} : connection);
     assert.equal(client.profile.workspaceId, operation === 'read' ? 'https-source-interop' : undefined);
     let run;
+    let savedRequestId;
     if (operation === 'submit') {
       const submission = client.newSubmission({nonce: 'https-source'});
       const program = await readFile(input, 'utf8');
@@ -849,7 +850,8 @@ try {
       await writeFile(handoff, JSON.stringify({submission, ref: run.ref, request}));
     } else {
       const {submission, ref, request} = JSON.parse(await readFile(handoff, 'utf8'));
-      assert.deepEqual(await client.lookupRequest(request.requestId), request);
+      savedRequestId = request.requestId;
+      assert.deepEqual(await client.lookupRequest(savedRequestId), request);
       const lookup = await client.lookupSubmission(submission);
       assert.equal(lookup.kind, 'ready');
       assert.deepEqual(lookup.admission.ref, ref);
@@ -859,6 +861,10 @@ try {
     const status = await run.wait({signal: AbortSignal.timeout(10000)});
     assert.equal(status.status, 'succeeded');
     if (operation === 'read') {
+      const cancellation = await client.cancelRequest(savedRequestId);
+      assert.equal(cancellation.kind, 'already_terminal');
+      assert.equal(cancellation.requestId, savedRequestId);
+      assert.deepEqual(cancellation.ref, run.ref);
       const call = async (command, args = {}) => {
         const response = await fetch(endpoint + 'actql/client/0.1/' + command, {
           method: 'POST',
