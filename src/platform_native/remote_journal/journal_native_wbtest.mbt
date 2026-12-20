@@ -880,6 +880,24 @@ fn check_borrowed_coordinator_response(
       @remote.remote_source_observation_json,
     ),
   )
+  let producer_receipt = recovered_coordinator_dispatch_source_observation(
+    restored,
+  ).unwrap()
+  assert_true(
+    @remote.remote_source_observation_matches_capture(
+      producer_receipt, 0, "original-capture",
+    ),
+  )
+  assert_false(
+    @remote.remote_source_observation_matches_capture(
+      producer_receipt, 1, "original-capture",
+    ),
+  )
+  assert_false(
+    @remote.remote_source_observation_matches_capture(
+      producer_receipt, 0, "substituted-capture",
+    ),
+  )
   let (delivery, current) = read_coordinator_consumer_in_original_read(
     write.read_access(),
     cold,

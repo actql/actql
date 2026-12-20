@@ -34,15 +34,20 @@ fn[T] NativeLocalStoreOperation::with_original_file_delivery_read(
 }
 
 ///|
+priv struct NativePlacedFileAcquisition {
+  task : Int32
+  slot : Int32
+  source : @execution_query.CapturedInputSource
+  snapshot_ref : String
+}
+
+///|
 /// Borrow the exact File capture selected for Transfer. The RowRun still
 /// owns those rows when another branch needs the same acquisition.
 fn NativeClientRelationFileWork::original_file_acquisition_for_transfer(
   self : Self,
   execution : @local.InstalledCapturedSiteExecution,
-) -> Result[
-  (Int32, Int32, @execution_query.CapturedInputSource, String),
-  NativeLocalFileTransferIssue,
-] {
+) -> Result[NativePlacedFileAcquisition, NativeLocalFileTransferIssue] {
   match self.require_current(observe_fresh_run=true) {
     Ok(_) => ()
     Err(issue) => return Err(FileWork(issue))
@@ -59,7 +64,7 @@ fn NativeClientRelationFileWork::original_file_acquisition_for_transfer(
     is Some(original_task) else {
     return Err(ForeignAcquisition)
   }
-  Ok((original_task, producer, source, snapshot_ref))
+  Ok({ task: original_task, slot: producer, source, snapshot_ref, })
 }
 
 ///|
@@ -271,13 +276,9 @@ pub async fn NativeClientRelationFileWork::advance_original_file_compute(
       !selected_current(destination) {
       return Err(RetainedInput(@host.AuthorizationUnavailable))
     }
-    operation.with_original_file_delivery_read(() => {
-      publisher
-      .record_original_placed_compute_response(
-        start, coordinator, request, response,
-      )
-      .map(record => { record, response, })
-    })
+    operation.record_file_site_observation(
+      publisher, start, coordinator, request, response,
+    )
   }
   let observation = match
     await_original_placed_file_compute(
@@ -440,15 +441,35 @@ pub type NativePlacedFileConsumerCurrent = (String, String, Int32) -> Result[
 ]
 
 ///|
-fn NativeClientRelationFileWork::prepare_original_file_producer(
+fn NativeLocalStoreOperation::record_file_site_observation(
+  self : Self,
+  publisher : NativeLocalPublisherBinding,
+  start : NativeClientWorkFirstStart,
+  coordinator : @remote_site.CoordinatorDispatchJournal,
+  request : @remote_site.DispatchRequest,
+  response : @remote_site.RemoteDispatchResponse,
+) -> Result[NativePlacedFileObservation, NativeLocalFileTransferIssue] {
+  self.with_original_file_delivery_read(() => {
+    publisher
+    .record_original_placed_file_response(start, coordinator, request, response)
+    .map(record => { record, response, })
+  })
+}
+
+///|
+/// Observe a durable producer first. If it has no receipt yet, query its
+/// original attempt through the adopted Site. This never starts the File read.
+async fn NativeClientRelationFileWork::prepare_original_file_producer(
   self : Self,
   placement : @local.InstalledCapturedSitePlacement,
   publisher : NativeLocalPublisherBinding,
   coordinator : @remote_site.CoordinatorDispatchJournal,
-  task : Int32,
-  snapshot_ref : String,
+  acquisition : NativePlacedFileAcquisition,
   request : @remote_site.DispatchRequest,
-) -> Result[@host.ClientRetainedInputProducer, NativeLocalFileTransferIssue] {
+  adopted : NativeLocalFileProducer,
+  execution : @local.InstalledCapturedSiteExecution,
+  observe : async (@remote_site.DispatchRequest, NativePlacedFileReceive) -> NativePlacedFileObservation? noraise,
+) -> Result[@host.ClientRetainedInputProducer?, NativeLocalFileTransferIssue] noraise {
   guard self.start is FirstValuesStart(start) else {
     return Err(ForeignAcquisition)
   }
@@ -464,37 +485,100 @@ fn NativeClientRelationFileWork::prepare_original_file_producer(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  guard @journal.recovered_coordinator_dispatch_source_observation(original)
-    is Some(source) &&
+  let matches_capture = (source : @remote_site.RemoteSourceObservation) => {
     @remote_site.remote_source_observation_matches_capture(
-      source, task, snapshot_ref,
-    ) &&
-    @journal.recovered_coordinator_dispatch_evidence(original) is Some(evidence) &&
-    @journal.recovered_coordinator_dispatch_subject(original) is Some(subject) &&
-    @journal.recovered_coordinator_dispatch_measurement(original)
-    is Some(measurement) else {
-    return Err(Producer(@host.ProducerUnavailable))
+      source,
+      acquisition.task,
+      acquisition.snapshot_ref,
+    )
   }
-  placement
-  .prepare_retained_producer(
-    request,
-    evidence,
-    subject,
-    measurement,
-    @journal.recovered_coordinator_dispatch_record(original),
-    () => {
-      operation
-      .with_original_file_delivery_read(() => {
-        publisher.read_original_placed_dispatch(start, request, original => {
-          @journal.read_current_coordinator_dispatch_in_original_read(
-            original, coordinator, request,
-          )
+  let saved = @journal.recovered_coordinator_dispatch_record(original)
+  let borrow = (
+    record : @remote_site.CoordinatorDispatchIntentRecord,
+    output : @remote_completion.RemoteManagedOutputProof,
+  ) => {
+    placement
+    .prepare_retained_producer(
+      request,
+      output.evidence,
+      output.subject,
+      output.measurement,
+      record,
+      () => {
+        operation
+        .with_original_file_delivery_read(() => {
+          publisher.read_original_placed_dispatch(start, request, original => {
+            @journal.read_current_coordinator_dispatch_in_original_read(
+              original, coordinator, request,
+            )
+          })
         })
-      })
-      .to_option()
-    },
+        .to_option()
+      },
+    )
+    .map(value => Some(value))
+    .map_err(issue => Producer(issue))
+  }
+  if @journal.recovered_coordinator_dispatch_source_observation(original)
+    is Some(source) {
+    guard matches_capture(source) &&
+      @journal.recovered_coordinator_dispatch_evidence(original)
+      is Some(evidence) &&
+      @journal.recovered_coordinator_dispatch_subject(original) is Some(subject) &&
+      @journal.recovered_coordinator_dispatch_measurement(original)
+      is Some(measurement) else {
+      return Err(ForeignAcquisition)
+    }
+    return borrow(saved, { evidence, subject, measurement, })
+  }
+  let (run_definition, task_key) = @remote_site.dispatch_request_task_scope(
+    request,
   )
-  .map_err(issue => Producer(issue))
+  guard @remote_site.coordinator_execution_observation(
+      saved,
+      @remote_site.dispatch_request_journal_key(request)[0],
+      run_definition,
+      task_key,
+    )
+    is Ok(status) else {
+    return Err(DispatchUnconfirmed)
+  }
+  if status.execution_terminal ||
+    status.evidence_rejected ||
+    status.cleanup_complete {
+    return Err(DispatchUnavailable(status))
+  }
+  let receive : NativePlacedFileReceive = (peer_site, peer_generation, response) => {
+    if peer_site != adopted.binding.site_key ||
+      peer_generation != adopted.binding.site_generation ||
+      !execution.current() {
+      return Err(RetainedInput(@host.AuthorizationUnavailable))
+    }
+    if !(@remote_site.remote_dispatch_response_kind(response)
+      is @remote_site.StatusReply) {
+      return Err(DispatchUnconfirmed)
+    }
+    if @remote_site.remote_dispatch_response_evidence(response) is Some(_) {
+      guard @remote_site.remote_dispatch_response_source_observation(response)
+        is Some(source) &&
+        matches_capture(source) else {
+        return Err(ForeignAcquisition)
+      }
+    }
+    operation.record_file_site_observation(
+      publisher, start, coordinator, request, response,
+    )
+  }
+  match observe(request, receive) {
+    None => Ok(None)
+    Some(acknowledged) =>
+      confirmed_placed_file_output(request, Some(acknowledged)).bind(confirmed => {
+        guard confirmed is Some((record, output)) else { return Ok(None) }
+        // Only the receiver above can lend a committed observation for the
+        // already matched Source. Reuse the returned record without rereading it.
+        borrow(record, output)
+      })
+  }
 }
 
 ///|
@@ -641,27 +725,21 @@ pub fn[P] NativeClientRelationFileWork::placed_compute_task(
     (@host.ClientRetainedInputProducer, @host.ClientRetainedTransferReceipt),
   ] = { state: TransferNotStarted, started: false, release_input: None, }
   let destination = placement.destination()
+  let producer_site = site.file_producer.filter(adopted => {
+    adopted.destination == destination &&
+    adopted.admits_dispatch(producer_request)
+  })
   let begin_transfer = async fn(
     execution : @local.InstalledCapturedSiteExecution,
     adopted : NativeLocalFileProducer,
+    acquisition : NativePlacedFileAcquisition,
+    original : @host.ClientRetainedInputProducer,
   ) noraise {
-    let (task, producer, source, snapshot_ref) = match
-      self.original_file_acquisition_for_transfer(execution) {
-      Ok(value) => value
-      Err(issue) => return Err(issue)
-    }
-    let original = match
-      self.prepare_original_file_producer(
-        placement, publisher, coordinator, task, snapshot_ref, producer_request,
-      ) {
-      Ok(value) => value
-      Err(issue) => return Err(issue)
-    }
     let stream = match
       @host.prepare_acquired_task_publication_export(
         self.run,
-        producer,
-        source,
+        acquisition.slot,
+        acquisition.source,
         limits,
       ) {
       Ok(value) => value
@@ -687,9 +765,7 @@ pub fn[P] NativeClientRelationFileWork::placed_compute_task(
   placement.values_task(
     prepared,
     async fn(execution) noraise {
-      guard site.file_producer is Some(adopted) &&
-        adopted.destination == destination &&
-        adopted.admits_dispatch(producer_request) else {
+      guard producer_site is Some(adopted) else {
         return Err(refuse(RetainedInput(@host.AuthorizationUnavailable)))
       }
       let original = match delivery.val {
@@ -698,8 +774,46 @@ pub fn[P] NativeClientRelationFileWork::placed_compute_task(
           if !(physical.current)(destination) {
             return Err(@local.Fenced)
           }
+          let first_transfer = if transfer.state is TransferNotStarted {
+            let acquisition = match
+              self.original_file_acquisition_for_transfer(execution) {
+              Ok(value) => value
+              Err(issue) => return Err(refuse(issue))
+            }
+            match
+              self.prepare_original_file_producer(
+                placement,
+                publisher,
+                coordinator,
+                acquisition,
+                producer_request,
+                adopted,
+                execution,
+                (request, receive) => {
+                  (physical.observe)(request, receive, (_, _, _) => {
+                    Err(TransferUnavailable)
+                  })
+                },
+              ) {
+              Ok(Some(producer)) => {
+                if !execution.current() || !(physical.current)(destination) {
+                  return Err(@local.Fenced)
+                }
+                Some((acquisition, producer))
+              }
+              Ok(None) => return Ok(@local.AwaitingPlacedEvidence)
+              Err(issue) => return Err(refuse(issue))
+            }
+          } else {
+            None
+          }
           let (original, receipt) = match
-            transfer.advance(() => begin_transfer(execution, adopted)) {
+            transfer.advance(async fn() noraise {
+              guard first_transfer is Some((acquisition, producer)) else {
+                return Err(TransferUnavailable)
+              }
+              begin_transfer(execution, adopted, acquisition, producer)
+            }) {
             Ok(Some(value)) => value
             Ok(None) => return Ok(@local.AwaitingPlacedEvidence)
             Err(issue) => return Err(refuse(issue))

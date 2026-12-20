@@ -145,7 +145,7 @@ fn NativeLocalPublisherBinding::claim_original_placed_compute(
 ///|
 /// Admit the authenticated response on the underlying Run's original Write.
 /// The returned record becomes available only after the physical return.
-pub fn NativeLocalPublisherBinding::record_original_placed_compute_response(
+pub fn NativeLocalPublisherBinding::record_original_placed_file_response(
   self : Self,
   start : NativeClientWorkFirstStart,
   coordinator : @remote_site.CoordinatorDispatchJournal,

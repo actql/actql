@@ -127,7 +127,8 @@ struct InstalledCapturedSiteExecution {
 }
 
 ///|
-fn InstalledCapturedSiteExecution::current(self : Self) -> Bool {
+/// Whether this reservation still owns the selected checked task.
+pub fn InstalledCapturedSiteExecution::current(self : Self) -> Bool {
   @strategy.captured_task_execution_current(
     self.placement.run,
     self.placement.slot,

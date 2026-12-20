@@ -3121,6 +3121,7 @@ pub(all) enum InstalledCapturedSiteDispatchIssue {
 type InstalledCapturedSiteExecution
 pub fn InstalledCapturedSiteExecution::borrow_acquisition_for_transfer(Self, ClientInstalledManagedRun) -> (Int32, @execution_query.CapturedInputSource, @client_row_source_host.RowSourceCapture)?
 pub fn InstalledCapturedSiteExecution::charge_transfer(Self, Int64) -> Result[Unit, @physical_resources.LedgerIssue]
+pub fn InstalledCapturedSiteExecution::current(Self) -> Bool
 pub fn InstalledCapturedSiteExecution::execution(Self) -> @physical_strategy_host.TaskExecution
 pub fn InstalledCapturedSiteExecution::prepare_dispatch(Self, @physical_strategy_host.CapturedDAG, @remote_site_protocol.CoordinatorDispatchJournal, Int32, String, @run_publication_host.ClientRetainedInputProducer, @run_publication_host.ClientRetainedTransferReceipt, @remote_site_protocol.RemoteRetainedInputDestination, @run_publication_host.ClientRetainedTransferAuthority, () -> String, authorize_route? : ((@remote_transfer.RemoteTransferRequest) -> Bool)?) -> Result[(InstalledCapturedSiteDispatch, @run_publication_host.ClientRetainedTaskHandoff), InstalledCapturedSiteDispatchIssue]
 
