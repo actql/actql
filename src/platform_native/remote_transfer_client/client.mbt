@@ -252,6 +252,17 @@ pub fn destination_material_use_receipt_cid(
 }
 
 ///|
+/// A reader conveys only the Transfer and destination Journal that pinned it.
+pub fn destination_material_use_matches_transfer(
+  material : NativeRemoteDestinationMaterialUse,
+  journal : @journal.Journal,
+  request : @transfer.RemoteTransferRequest,
+) -> Bool {
+  physical_equal(material.journal, journal) &&
+  @transfer.request_cid(material.request) == @transfer.request_cid(request)
+}
+
+///|
 /// Exact durable destination-use occurrence; equal receipts do not authorize
 /// a reader belonging to another use of the same transferred material.
 pub fn destination_material_use_id(

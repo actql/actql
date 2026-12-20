@@ -207,6 +207,17 @@ pub fn[E] PayloadWriter::append_stream(
 }
 
 ///|
+pub fn[T] PayloadWriter::with_original_payload_append(
+  _self : PayloadWriter,
+  _stream : ((Bytes) -> Result[Unit, NativePublicationStoreIssue]) -> Result[
+    T,
+    NativePublicationStoreIssue,
+  ],
+) -> Result[T, NativePublicationStoreIssue] {
+  Err(UnsupportedTarget)
+}
+
+///|
 pub fn PayloadWriter::seal(
   _self : PayloadWriter,
 ) -> Result[NativePublicationPayloadInfo, NativePublicationStoreIssue] {

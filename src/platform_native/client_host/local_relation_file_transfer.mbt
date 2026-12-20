@@ -8,6 +8,7 @@ pub(all) enum NativeLocalFileTransferIssue {
   Delivery(NativeLocalPublisherBindingIssue)
   DispatchUnconfirmed
   TransferUnavailable
+  OutputTransfer(@transfer_client.NativeRemoteTransferClientIssue)
   RetainedInput(@host.ClientRetainedTaskInputIssue)
   Producer(@host.ClientRetainedInputIssue)
   DispatchUnavailable(@remote_site.CoordinatorExecutionObservation)
@@ -443,7 +444,19 @@ pub struct NativePlacedFileOutputPlanPoll {
   subject : @remote_site.RemoteManagedOutputSubject
   envelope : String
   admit : (String) -> Result[
-    (@remote_site.DurableCoordinatorOutputRecord, String?),
+    NativePlacedFileOutputDelivery,
+    NativeLocalFileTransferIssue,
+  ]
+}
+
+///|
+/// The durable plan is carried by the existing listener. Once its Transfer
+/// receiver lends the admitted material, the original Publisher seals it.
+pub struct NativePlacedFileOutputDelivery {
+  original : @remote_site.DurableCoordinatorOutputRecord
+  offer : String?
+  retain_payload : (@transfer_client.NativeRemoteDestinationMaterialUse, Int32) -> Result[
+    @publication_store.NativePublicationPayloadInfo,
     NativeLocalFileTransferIssue,
   ]
 }
@@ -1104,6 +1117,7 @@ pub fn[P] NativeClientRelationFileWork::placed_compute_task(
     Err(issue) => return Err(issue)
   }
   let delivery : Ref[NativePlacedFileDispatch?] = Ref(None)
+  let output_writer : Ref[@publication_store.PayloadWriter?] = Ref(None)
   let producer_claimed = Ref(false)
   let transfer : NativePlacedFileTransferGate[NativePlacedFileDispatch] = {
     state: TransferNotStarted,
@@ -1442,7 +1456,8 @@ pub fn[P] NativeClientRelationFileWork::placed_compute_task(
               !(physical.current)(destination) {
               return Err(Placement(@local.TaskNotCurrent))
             }
-            self.access.base.operation.with_original_file_delivery_read(() => {
+            self.access.base.operation
+            .with_original_file_delivery_read(() => {
               publisher.with_placed_compute_write(start, request, write => {
                 @journal.claim_coordinator_output_plan_in_original_write(
                   write,
@@ -1455,6 +1470,40 @@ pub fn[P] NativeClientRelationFileWork::placed_compute_task(
                   authority.max_referenced_bytes,
                 ).map_err(placed_delivery_journal_issue)
               })
+            })
+            .map(pair => {
+              let (original, offer) = pair
+              {
+                original,
+                offer,
+                retain_payload: (material, frame_bytes) => {
+                  if !output.dispatched.current(self.run) ||
+                    !(physical.current)(destination) {
+                    return Err(Placement(@local.TaskNotCurrent))
+                  }
+                  self
+                  .require_current(observe_fresh_run=true)
+                  .map_err(issue => FileWork(issue))
+                  .bind(_ => {
+                    self.access.base.operation
+                    .with_original_file_delivery_read(() => {
+                      Ok(
+                        persist_placed_transfer_payload(
+                          publisher.store,
+                          publisher.definition,
+                          attempt,
+                          original,
+                          transfer_journal,
+                          material,
+                          frame_bytes,
+                          output_writer,
+                        ),
+                      )
+                    })
+                    .bind(result => result)
+                  })
+                },
+              }
             })
           },
         })
@@ -1541,7 +1590,22 @@ pub fn[P] NativeClientRelationFileWork::placed_compute_task(
           original.dispatch.delivery().admission,
         )
       })
-      transfer.close(() => (physical.stopped)(request))
+      if !transfer.close(() => (physical.stopped)(request)) {
+        return false
+      }
+      guard output_writer.val is Some(writer) else { return true }
+      match
+        self.access.base.operation.with_original_file_delivery_read(() => {
+          writer
+          .cancel()
+          .map_err(issue => Journal(PublicationObservation(issue)))
+        }) {
+        Ok(_) => {
+          output_writer.val = None
+          true
+        }
+        Err(_) => false
+      }
     },
     issue => refuse(Placement(issue)),
   )

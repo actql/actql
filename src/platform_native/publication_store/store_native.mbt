@@ -2624,15 +2624,9 @@ pub fn[E] PayloadWriter::append_stream(
   next : () -> Result[Bytes?, E],
   finish : () -> Result[Bytes, E],
 ) -> Result[Result[Unit, E], NativePublicationStoreIssue] {
-  let key = record_key(@payload.publication_payload_record_request(self.record))
-  guard !self.closed && self.store.active_writers.contains(key) else {
-    return Err(Closed)
-  }
-  if self.store.require_operation_ready(false, false) is Err(issue) {
-    return Err(issue)
-  }
-  if self.store.retained_data_current() is Err(issue) {
-    return Err(issue)
+  match self.require_original_payload_append() {
+    Ok(_) => ()
+    Err(issue) => return Err(issue)
   }
   let next_fragment = () => {
     next().map(chunk => chunk.map(bytes => @payload.EncodedPayloadBytes(bytes)))
@@ -2653,6 +2647,38 @@ pub fn[E] PayloadWriter::append_stream(
     NativePayloadAppendRefused(issue) => Err(issue)
     _ => Err(StateCollision)
   }
+}
+
+///|
+/// Lend bounded physical append to an existing source stream. The source
+/// must settle before seal. No Journal scope is entered for each fragment.
+pub fn[T] PayloadWriter::with_original_payload_append(
+  self : PayloadWriter,
+  stream : ((Bytes) -> Result[Unit, NativePublicationStoreIssue]) -> Result[
+    T,
+    NativePublicationStoreIssue,
+  ],
+) -> Result[T, NativePublicationStoreIssue] {
+  self
+  .require_original_payload_append()
+  .bind(_ => stream(chunk => self.append_file(chunk)))
+}
+
+///|
+fn PayloadWriter::require_original_payload_append(
+  self : PayloadWriter,
+) -> Result[Unit, NativePublicationStoreIssue] {
+  let key = record_key(@payload.publication_payload_record_request(self.record))
+  guard !self.closed && self.store.active_writers.contains(key) else {
+    return Err(Closed)
+  }
+  if self.store.require_operation_ready(false, false) is Err(issue) {
+    return Err(issue)
+  }
+  if self.store.retained_data_current() is Err(issue) {
+    return Err(issue)
+  }
+  Ok(())
 }
 
 ///|

@@ -532,6 +532,14 @@ pub fn durable_coordinator_output_admit_transfer_reply_json(
 }
 
 ///|
+/// Lend the original plan's destination request to the authorized receiver.
+pub fn durable_coordinator_output_transfer_request(
+  durable : DurableCoordinatorOutputRecord,
+) -> @transfer.RemoteTransferRequest {
+  durable.plan.transfer_request
+}
+
+///|
 /// Return the retained Transfer identity for authorized physical recovery.
 /// The identity is not a grant or proof that destination bytes exist.
 pub fn durable_coordinator_output_transfer_request_cid(

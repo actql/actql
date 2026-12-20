@@ -31,6 +31,8 @@ pub fn destination_material_use_generation(NativeRemoteDestinationMaterialUse) -
 
 pub fn destination_material_use_id(NativeRemoteDestinationMaterialUse) -> String
 
+pub fn destination_material_use_matches_transfer(NativeRemoteDestinationMaterialUse, @remote_transfer_journal.Journal, @remote_transfer.RemoteTransferRequest) -> Bool
+
 pub fn destination_material_use_reader_id(NativeRemoteDestinationMaterialUse) -> String
 
 pub fn destination_material_use_receipt_cid(NativeRemoteDestinationMaterialUse) -> String

@@ -362,6 +362,7 @@ pub fn PayloadWriter::append(Self, Bytes) -> Result[Unit, NativePublicationStore
 pub fn[E] PayloadWriter::append_stream(Self, () -> Result[Bytes?, E], () -> Result[Bytes, E]) -> Result[Result[Unit, E], NativePublicationStoreIssue]
 pub fn PayloadWriter::cancel(Self) -> Result[Unit, NativePublicationStoreIssue]
 pub fn PayloadWriter::seal(Self) -> Result[NativePublicationPayloadInfo, NativePublicationStoreIssue]
+pub fn[T] PayloadWriter::with_original_payload_append(Self, ((Bytes) -> Result[Unit, NativePublicationStoreIssue]) -> Result[T, NativePublicationStoreIssue]) -> Result[T, NativePublicationStoreIssue]
 
 pub(all) struct PrivateEvidenceCustodyConstruction {
   retained : @execution_relation.PreparationRepresentationUnits

@@ -43,6 +43,7 @@ import {
   "actql/actql/platform_native/remote_resident_host",
   "actql/actql/platform_native/remote_runtime",
   "actql/actql/platform_native/remote_standard_host",
+  "actql/actql/platform_native/remote_transfer_client",
   "actql/actql/platform_native/remote_transfer_journal",
   "actql/actql/platform_native/result_access",
   "actql/actql/platform_native/row_source",
@@ -2027,6 +2028,7 @@ pub(all) enum NativeLocalFileTransferIssue {
   Delivery(NativeLocalPublisherBindingIssue)
   DispatchUnconfirmed
   TransferUnavailable
+  OutputTransfer(@remote_transfer_client.NativeRemoteTransferClientIssue)
   RetainedInput(@run_publication_host.ClientRetainedTaskInputIssue)
   Producer(@run_publication_host.ClientRetainedInputIssue)
   DispatchUnavailable(@remote_site_protocol.CoordinatorExecutionObservation)
@@ -3696,6 +3698,12 @@ pub struct NativePlacedFileOutputAcknowledgement {
   // private fields
 }
 
+pub struct NativePlacedFileOutputDelivery {
+  original : @remote_site_protocol.DurableCoordinatorOutputRecord
+  offer : String?
+  retain_payload : (@remote_transfer_client.NativeRemoteDestinationMaterialUse, Int32) -> Result[@publication_store.NativePublicationPayloadInfo, NativeLocalFileTransferIssue]
+}
+
 pub(all) struct NativePlacedFileOutputMaterial[P] {
   receipt : NativePlacedFileOutputAcknowledgement
   port : @remote_site_completion.RemoteManagedCompletionPort[P, Int32]
@@ -3708,7 +3716,7 @@ pub struct NativePlacedFileOutputPlanPoll {
   intent : @remote_site_protocol.RemoteOutputIntent
   subject : @remote_site_protocol.RemoteManagedOutputSubject
   envelope : String
-  admit : (String) -> Result[(@remote_site_protocol.DurableCoordinatorOutputRecord, String?), NativeLocalFileTransferIssue]
+  admit : (String) -> Result[NativePlacedFileOutputDelivery, NativeLocalFileTransferIssue]
 }
 
 pub(all) struct NativePlacedFilePhysical[P] {
