@@ -17,7 +17,7 @@ fn retire_late_source_acquisition(
 }
 
 ///|
-pub fn original_local_source_failure_pending(
+fn original_local_source_failure_pending(
   resident : NativeLocalResidentSourceRun,
   file : NativeLocalFileRun,
 ) -> Bool {
@@ -39,7 +39,7 @@ fn finish_late_source_acquisition(
 
 ///|
 /// The caller has returned the execution scope and still holds the Store.
-pub fn finish_original_local_source_failure(
+fn finish_original_local_source_failure(
   resident : NativeLocalResidentSourceRun,
   file : NativeLocalFileRun,
 ) -> Bool {

@@ -142,6 +142,8 @@ pub fn[I] check_native_client_submitted_request_input(@client_local_host.ClientR
 
 pub fn close_native_local_packaged_runtime_reply(NativeLocalPackagedRuntime) -> NativeLocalPackagedRuntimeReply
 
+pub fn[E] close_original_local_run_work(NativeLocalResidentSourceRun, NativeLocalFileRun, NativeClientValuesWork?, NativeClientValuesWorkFailure?, () -> Unit, () -> Unit, () -> Result[Unit, E], (Bool) -> Result[Unit, E], E) -> Result[Unit, E]
+
 pub fn[E] close_original_local_values_children(() -> Result[Unit, E], () -> Result[Unit, E], () -> Result[Unit, E], () -> Result[Unit, E]) -> Result[Unit, E]
 
 pub fn close_original_local_values_publication(@actql/actql/platform_native/run_publication.NativePreparedCapturedRunPublication?, Bool, NativeClientValuesPublicationIssue?, @publication_store.Store?, Array[@actql/actql/platform_native/run_publication.NativeCapturedResultPublicationContext]?) -> Result[Unit, NativeLocalValuesCleanupIssue]
@@ -149,8 +151,6 @@ pub fn close_original_local_values_publication(@actql/actql/platform_native/run_
 pub fn[I] close_original_local_values_request_payload(@client_local_host.ClientInstalledManagedRun?, @client_local_host.ClientRequestPreparation[I]?, () -> Unit) -> Result[Unit, @client_local_host.ClientRequestPreparationIssue]
 
 pub fn close_original_local_values_store(@publication_store.NativePublicationStoreOpenFailure?, @publication_store.Store?, () -> Unit, () -> Unit) -> Result[Unit, @publication_store.NativePublicationStoreIssue]
-
-pub fn close_original_local_values_work(NativeClientValuesWork?, NativeClientValuesWorkFailure?, () -> Unit, () -> Unit) -> Bool
 
 pub fn close_original_model_works(Array[NativeClientMockModelWork]) -> Result[Bool, NativeClientMockModelIssue]
 
@@ -175,8 +175,6 @@ pub fn[I] compile_original_terminal_content_request(@client_local_host.ClientReq
 pub fn confirm_native_model_waiting_reply(@run_publication_host.ClientModelWaitingReply[(String, String, @checkpoint_runtime.RunStateView), NativeModelWaitingWriteAttempt, NativeLocalAdoptionIssue], @publication_store.Store) -> Result[((String, String, @checkpoint_runtime.RunStateView), NativeLocalAdoptionIssue?), NativeLocalAdoptionIssue]
 
 pub fn current_native_local_packaged_runtime_reply(NativeLocalPackagedRuntime) -> NativeLocalPackagedRuntimeReply
-
-pub fn finish_original_local_source_failure(NativeLocalResidentSourceRun, NativeLocalFileRun) -> Bool
 
 pub fn inspect_native_client_state(@sqlite.Library, String, Int64, Int64, Int32, max_retained_intent_bytes? : Int64) -> Result[NativeClientStateInspection, NativeClientStateInspectionIssue]
 
@@ -481,8 +479,6 @@ pub fn open_native_local_packaged_runtime(String, String, String, String) -> Res
 pub fn open_native_local_packaged_runtime_in_original_host_resources((@installed_arena_control.InstalledArenaHost, @installed_arena_control.InstalledArenaOriginalRead, @installed_arena_control.InstalledArenaLocalHostResources)?, String, String, String, String, Int32, root_primitives? : @physical_ports.LocalFilesystemPrimitives[@filesystem.NativeFilesystemIssue]) -> Result[NativeLocalPackagedRuntime, NativeLocalPackagedRuntimeOpenIssue]
 
 pub fn open_native_local_packaged_runtime_in_original_read((@installed_arena_control.InstalledArenaHost, @installed_arena_control.InstalledArenaOriginalRead)?, String, String, String, String, Int32, command_preparation? : Bool, root_primitives? : @physical_ports.LocalFilesystemPrimitives[@filesystem.NativeFilesystemIssue]) -> Result[NativeLocalPackagedRuntime, NativeLocalPackagedRuntimeOpenIssue]
-
-pub fn original_local_source_failure_pending(NativeLocalResidentSourceRun, NativeLocalFileRun) -> Bool
 
 pub fn prepare_local_project_file_declaration(String, String, String, String, String, previous_writable_sources? : Array[LocalProjectMockSourceDeclaration]?, fund_ordered? : ((@execution_relation.ExecutionCapacity) -> Bool)?) -> Result[LocalProjectMockSourceDeclaration, NativeLocalFileSourceDeclarationIssue]
 

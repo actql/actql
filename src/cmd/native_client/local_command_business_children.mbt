@@ -465,52 +465,42 @@ fn LocalCommandPreparationOriginal::close_business_compute_children(
       Ok(_) => business.active = false
     }
   }
-  if business.values_work is Some(_) ||
-    business.values_failure is Some(_) ||
-    business.file.has_work() ||
-    business.resident.has_work() {
-    guard self.host is Some(host) &&
-      business.execution is Some(execution) &&
-      business.operation is Some(_) &&
-      !self.journal_read_open &&
-      !self.phase_open else {
-      return Err(CommandBusinessChildren)
-    }
-    match business.enter_children_cleanup(host) {
-      Err(issue) => return Err(issue)
-      Ok(_) => ()
-    }
-    if !business.resident.close_work() {
-      return Err(CommandBusinessChildren)
-    }
-    if !business.file.close_work() {
-      return Err(CommandBusinessChildren)
-    }
-    if !@local_host.close_original_local_values_work(
-        business.values_work,
-        business.values_failure,
-        () => business.values_work = None,
-        () => business.values_failure = None,
-      ) {
-      return Err(CommandBusinessChildren)
-    }
-    if !self.business_inventory_recorded && business.domain is Some(domain) {
-      self.business_inventory_recorded = self.record_domain_inventory(
-        host, domain, 14,
-      )
-    }
-    match host.leave_domain_retained_execution(execution) {
-      Err(issue) => return Err(CommandRetainedExecution(issue))
-      Ok(_) => business.active = false
-    }
-  }
-  if !@local_host.finish_original_local_source_failure(
-      business.resident,
-      business.file,
-    ) {
-    return Err(CommandBusinessChildren)
-  }
-  Ok(())
+  @local_host.close_original_local_run_work(
+    business.resident,
+    business.file,
+    business.values_work,
+    business.values_failure,
+    () => business.values_work = None,
+    () => business.values_failure = None,
+    () => {
+      guard self.host is Some(host) &&
+        business.execution is Some(_) &&
+        business.operation is Some(_) &&
+        !self.journal_read_open &&
+        !self.phase_open else {
+        return Err(CommandBusinessChildren)
+      }
+      business.enter_children_cleanup(host)
+    },
+    _ => {
+      if !business.active {
+        return Ok(())
+      }
+      guard self.host is Some(host) && business.execution is Some(execution) else {
+        return Err(CommandBusinessChildren)
+      }
+      if !self.business_inventory_recorded && business.domain is Some(domain) {
+        self.business_inventory_recorded = self.record_domain_inventory(
+          host, domain, 14,
+        )
+      }
+      host
+      .leave_domain_retained_execution(execution)
+      .map_err(issue => CommandRetainedExecution(issue))
+      .map(_ => business.active = false)
+    },
+    CommandBusinessChildren,
+  )
 }
 
 ///|

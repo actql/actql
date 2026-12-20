@@ -226,40 +226,26 @@ fn InstalledLocalSubmission::close_work(
       }
     }
     require_installed_local_submission(self.model.close_work())
-    if !self.resident.close_work() {
-      return Err(PublicationUnavailable)
-    }
-    if !self.file.close_work() {
-      return Err(PublicationUnavailable)
-    }
-    if @installed_host.original_local_source_failure_pending(
-        self.resident,
-        self.file,
-      ) {
-      if self.entered {
-        require_installed_local_submission(
-          self.scope.leave().map_err(issue => RequestScope(issue)),
-        )
-        self.entered = false
-      }
-      if !@installed_host.finish_original_local_source_failure(
-          self.resident,
-          self.file,
-        ) {
-        return Err(PublicationUnavailable)
-      }
-    }
-    self.file.retire_declarations()
-    if @installed_host.close_original_local_values_work(
-        self.work,
-        self.work_failure,
-        () => self.work = None,
-        () => self.work_failure = None,
-      ) {
-      Ok(())
-    } else {
-      Err(PublicationUnavailable)
-    }
+    @installed_host.close_original_local_run_work(
+      self.resident,
+      self.file,
+      self.work,
+      self.work_failure,
+      () => self.work = None,
+      () => self.work_failure = None,
+      () => Ok(()),
+      source_failure => {
+        if source_failure && self.entered {
+          self.scope
+          .leave()
+          .map_err(issue => RequestScope(issue))
+          .map(_ => self.entered = false)
+        } else {
+          Ok(())
+        }
+      },
+      PublicationUnavailable,
+    ).map(_ => self.file.retire_declarations())
   } catch {
     InstalledLocalSubmissionStop(issue) => Err(issue)
   }

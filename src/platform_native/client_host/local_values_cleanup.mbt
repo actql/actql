@@ -78,8 +78,47 @@ pub fn[E] close_original_local_values_children(
 }
 
 ///|
+/// Return Source and Values work before a deferred terminal Write uses the
+/// same Store. The caller supplies the physical execution entry and return.
+pub fn[E] close_original_local_run_work(
+  resident : NativeLocalResidentSourceRun,
+  file : NativeLocalFileRun,
+  work : NativeClientValuesWork?,
+  failure : NativeClientValuesWorkFailure?,
+  work_closed : () -> Unit,
+  failure_closed : () -> Unit,
+  enter_cleanup : () -> Result[Unit, E],
+  return_execution : (Bool) -> Result[Unit, E],
+  pending : E,
+) -> Result[Unit, E] {
+  let live = resident.has_work() ||
+    file.has_work() ||
+    work is Some(_) ||
+    failure is Some(_)
+  if live && enter_cleanup() is Err(issue) {
+    return Err(issue)
+  }
+  if !resident.close_work() ||
+    !file.close_work() ||
+    !close_original_local_values_work(
+      work, failure, work_closed, failure_closed,
+    ) {
+    return Err(pending)
+  }
+  let source_failure = original_local_source_failure_pending(resident, file)
+  if return_execution(source_failure) is Err(issue) {
+    return Err(issue)
+  }
+  if finish_original_local_source_failure(resident, file) {
+    Ok(())
+  } else {
+    Err(pending)
+  }
+}
+
+///|
 /// Keep each live original until its own close acknowledges it.
-pub fn close_original_local_values_work(
+fn close_original_local_values_work(
   work : NativeClientValuesWork?,
   failure : NativeClientValuesWorkFailure?,
   work_closed : () -> Unit,
