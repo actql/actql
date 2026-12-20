@@ -210,7 +210,6 @@ pub fn NativeLocalFileEffectWork::prepare_direct_proposals(
 ///|
 pub fn NativeLocalFileEffectWork::build_preview(
   state : Self,
-  proposals : NativeLocalEffectProposals,
   installations : Array[LocalProjectMockWriteInstallation],
   store_authority_cid : String,
   max_bytes : Int32,
@@ -223,14 +222,18 @@ pub fn NativeLocalFileEffectWork::build_preview(
     String?,
   ) raise Error,
   report : (NativeLocalEffectProposalIssue) -> Unit,
-) -> Unit raise Error {
+) -> (
+  NativeLocalEffectProposals,
+  @host.ClientEffectRunMaterials,
+  NativeLocalEffectPreview,
+) raise Error {
   guard state.effect_capture is Some(captured) &&
-    state.proposals is Some(original) &&
-    physical_equal(original, proposals) &&
+    state.proposals is Some(proposals) &&
+    proposals.materials is Some(materials) &&
     state.preview is None else {
     raise NativeLocalEffectPreviewIssue::Stage(CaptureTuple, None)
   }
-  build_native_local_effect_preview(
+  let preview = build_native_local_effect_preview(
     {
       captured,
       request: state.first.request,
@@ -239,6 +242,7 @@ pub fn NativeLocalFileEffectWork::build_preview(
       targets: state.targets,
     },
     proposals,
+    materials,
     installations,
     store_authority_cid,
     max_bytes,
@@ -247,6 +251,7 @@ pub fn NativeLocalFileEffectWork::build_preview(
     held => state.preview = Some(held),
     report,
   )
+  (proposals, materials, preview)
 }
 
 ///|

@@ -87,15 +87,24 @@ pub fn[I] InstalledArenaPinnedLocalRead::prepare_local_request_scope(
   if !self.ready {
     return None
   }
-  Some({
-    host: self.host,
+  Some(self.host.prepare_local_request_scope(input))
+}
+
+///|
+/// Retain a Request on the arena already owned by the caller's Host.
+pub fn[I] InstalledArenaHost::prepare_local_request_scope(
+  self : Self,
+  input : I,
+) -> InstalledLocalRequestScope[I] {
+  {
+    host: self,
     input,
     backing: None,
     backing_entered: false,
     domain: None,
     execution: None,
     attempted: false,
-  })
+  }
 }
 
 ///|
@@ -136,6 +145,7 @@ fn[I] InstalledLocalRequestScope::acquire_domain(
   bytes : Int64,
   limits : @resources.LedgerLimits,
   grow_in_process_window : Bool,
+  execution_ceiling? : Int64,
 ) -> Result[InstalledArenaDomain, InstalledLocalRequestScopeIssue] {
   if self.attempted {
     return Err(Host(@bootstrap.AlreadyConsumed))
@@ -180,7 +190,9 @@ fn[I] InstalledLocalRequestScope::acquire_domain(
     )
     require_local_request_scope(self.release_backing())
     require_local_request_scope(
-      host.prepare_domain_read(domain).map_err(issue => Domain(issue)),
+      host
+      .prepare_domain_read(domain, execution_ceiling?)
+      .map_err(issue => Domain(issue)),
     )
     Ok(domain)
   } catch {
@@ -228,8 +240,10 @@ pub fn[I] InstalledLocalRequestScope::acquire_nonmodel(
   self : Self[I],
   bytes : Int64,
   limits : @resources.LedgerLimits,
+  execution_ceiling? : Int64,
 ) -> Result[InstalledArenaRetainedExecution, InstalledLocalRequestScopeIssue] {
-  let domain = match self.acquire_domain(bytes, limits, false) {
+  let domain = match
+    self.acquire_domain(bytes, limits, false, execution_ceiling?) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }

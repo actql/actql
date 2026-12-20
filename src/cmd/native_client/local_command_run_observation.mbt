@@ -11,10 +11,7 @@ priv struct LocalCommandRunObservationOriginal {
   mut root : @local_filesystem.Root?
   mut root_failure : @local_filesystem.NativeRootOpenFailure?
   mut saved_effect_review : @local_host.NativeLocalSavedEffectReview?
-  // Same successful Resolution's borrowed continuation. This command retains
-  // it before any later claim/row constructor; it is not a second execution
-  // owner, renewed approval, callback or physical cleanup acknowledgement.
-  mut effect_resume : @local_host.NativeLocalEffectResumeOriginal?
+  mut saved_effect_answer : @local_host.NativeLocalSavedEffectAnswer?
   mut selected_namespace : String?
   mut attempted : Bool
   mut private_results_recovered : Bool
@@ -63,7 +60,7 @@ fn LocalCommandPreparationOriginal::prepare_run_observation_operation(
     root: None,
     root_failure: None,
     saved_effect_review: None,
-    effect_resume: None,
+    saved_effect_answer: None,
     selected_namespace: None,
     attempted: false,
     private_results_recovered: false,
@@ -213,28 +210,18 @@ fn LocalCommandPreparationOriginal::close_run_observation(
   if self.journal_read_open || self.phase_open {
     return Err(CommandRunObservationPending)
   }
-  if self.business is Some(business) &&
-    business.saved_effect_files is Some(work) &&
-    work.response_pending is Some(_) {
+  if original.saved_effect_answer is Some(answer) {
     guard self.journal is Some(capture) else {
       return Err(CommandRunObservationPending)
     }
-    match
-      capture.with_original_read(_ => {
-        work.return_pending_file_response(original.operation)
-      }) {
-      Ok(Ok(_)) => ()
-      Err(issue) => return Err(CommandAdoption(issue))
-      Ok(Err(Journal(issue))) => return Err(CommandStoreOperation(issue))
-      Ok(Err(_)) => return Err(CommandRunObservationPending)
+    if answer.return_effect_children(
+        capture,
+        original.store,
+        Some(original.operation),
+      )
+      is Err(issue) {
+      return Err(local_saved_effect_answer_issue(issue))
     }
-  }
-  // Cut the dependent continuation before its Saved originals. Retiring
-  // this DATA does not erase the durable Resolution/lease, refund work, stop
-  // an operation or acknowledge physical Store/Root cleanup below.
-  if original.effect_resume is Some(continuation) {
-    continuation.retire_read_aliases()
-    original.effect_resume = None
   }
   if original.saved_effect_review is Some(review) {
     // Read aliases do not own deletion of the historical encrypted evidence.
@@ -299,6 +286,12 @@ fn LocalCommandPreparationOriginal::close_run_observation(
         original.parent = None
       }
     }
+  }
+  if original.saved_effect_answer is Some(answer) {
+    if answer.close_after_store() is Err(issue) {
+      return Err(local_saved_effect_answer_issue(issue))
+    }
+    original.saved_effect_answer = None
   }
   original.root_bridge = None
   match original.operation.close_captured_journal_database() {
@@ -405,15 +398,24 @@ fn LocalCommandPreparationOriginal::open_selected_run_observation_store(
   run_file : String,
   namespace_id : String,
 ) -> (@local_store.Store, @local_host.NativeLocalStoreOperation) raise ClientStop {
-  guard self.run_observation is Some(observation) else {
-    stop("LocalRunObservationOriginalUnavailable")
-  }
   let run = configuration.run_installation(
     run_file,
     local_host_result(capture.selected_configuration_in_original_read(run_file)),
   )
   if run.namespace_id != namespace_id {
     stop("LocalOriginalRunReferenceMismatch")
+  }
+  self.open_admitted_run_observation_store(capture, run)
+}
+
+///|
+fn LocalCommandPreparationOriginal::open_admitted_run_observation_store(
+  self : Self,
+  capture : @local_host.NativeLocalJournalCapture,
+  run : LocalRunInstallation,
+) -> (@local_store.Store, @local_host.NativeLocalStoreOperation) raise ClientStop {
+  guard self.run_observation is Some(observation) else {
+    stop("LocalRunObservationOriginalUnavailable")
   }
   let managed = local_host_result(capture.managed_root_path_in_original_read()).unwrap_or_else(() => {
       stop("LocalManagedRootRequired")

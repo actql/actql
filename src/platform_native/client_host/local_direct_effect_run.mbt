@@ -35,6 +35,9 @@ pub(all) struct NativeLocalDirectFileEffectPorts {
   owner_current : () -> Bool
   execution_current : () -> Bool
   clock : () -> String
+  open_source_in_request : (
+    () -> @row_file.NativeRelationFileCapture raise NativeLocalFileEffectAcquisitionIssue,
+  ) -> @row_file.NativeRelationFileCapture raise Error
   in_request : (() -> Unit raise Error) -> Unit raise Error
   report_proposal : (NativeLocalEffectProposalIssue) -> Unit
   report_target : (NativeLocalFileEffectTargetIssue) -> Unit
@@ -247,7 +250,8 @@ pub fn NativeLocalFileEffectWork::run_direct_in_original_read(
     ports.execution,
     authorize~,
     progress~,
-    with_request=ports.in_request,
+    open_in_request=ports.open_source_in_request,
+    with_request=task => (ports.in_request)(() => task()),
     root_primitives?=ports.root_primitives,
   )
   self.source_completed_at = Some((ports.clock)())
@@ -351,7 +355,6 @@ pub fn NativeLocalFileEffectWork::run_direct_in_original_read(
       max_bytes,
     ).unwrap_or_else(() => raise NativeLocalDirectFileEffectIssue::Unavailable)
     self.build_preview(
-      proposals,
       installations,
       installation.store_authority_cid,
       max_bytes,
@@ -359,6 +362,7 @@ pub fn NativeLocalFileEffectWork::run_direct_in_original_read(
       () => (observation, invocation, [], direct.observations, None),
       ports.report_proposal,
     )
+    |> ignore
     self.bind_direct_dependencies(
       run,
       retention,

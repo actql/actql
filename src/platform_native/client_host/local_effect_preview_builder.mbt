@@ -39,7 +39,7 @@ fn[T] Result::require_native_local_preview_proposal(
 
 ///|
 /// Data borrowed from the same checked Plan, open file rows and retained targets.
-pub(all) struct NativeLocalEffectPreviewInputs {
+priv struct NativeLocalEffectPreviewInputs {
   captured : @strategy.CapturedEffectRunDAG
   request : @host.ClientRequestIdentity
   capture_recipes : Array[Array[@execution.ExecutionCapacity]]
@@ -140,9 +140,10 @@ pub fn native_local_measured_effect_preview_recipe(
 // Build the Preview from the original captured Result and closed target reads.
 // Original Source or Model evidence is supplied by the selected caller inside
 // this Request frame, after the existing construction workspace is available.
-pub fn build_native_local_effect_preview(
+fn build_native_local_effect_preview(
   original : NativeLocalEffectPreviewInputs,
   proposals : NativeLocalEffectProposals,
+  materials : @host.ClientEffectRunMaterials,
   installations : Array[LocalProjectMockWriteInstallation],
   store_authority_cid : String,
   max_bytes : Int32,
@@ -156,11 +157,8 @@ pub fn build_native_local_effect_preview(
   ) raise Error,
   retain : (NativeLocalEffectPreview) -> Unit,
   report : (NativeLocalEffectProposalIssue) -> Unit,
-) -> Unit raise Error {
+) -> NativeLocalEffectPreview raise Error {
   let { captured, request, capture_recipes, lookup, targets, } = original
-  guard proposals.materials is Some(materials) else {
-    fail_native_local_effect_preview(CaptureTuple)
-  }
   // Target/request construction has returned its own scratch and each read
   // child acknowledged close. Re-enter this SAME capture's original warm
   // workspace before any Preview/receipt constructors, never a new slot.
@@ -814,6 +812,7 @@ pub fn build_native_local_effect_preview(
       .require_native_local_preview_proposal(report),
     )
   }
+  held
 }
 
 ///|

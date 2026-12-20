@@ -1,8 +1,6 @@
 ///|
-/// Original semantic Preview, scope and expected bindings kept together until
-/// completion. The CID vector is never accepted from a transported Preview.
+/// Original scope and expected bindings kept together until completion.
 struct InstalledEffectPreviewDispatchKeys {
-  identity : @publication.EffectPreviewIdentity
   scope : @request_scope.LogicalRequestScope
   keys : Array[Array[@effect.EffectDispatchKey]]
   cids : Array[Array[String]]
@@ -61,7 +59,7 @@ pub fn prepare_installed_effect_preview_dispatch_keys(
     keys.push(row_keys)
     cids.push(row_cids)
   }
-  Ok({ identity: preview, scope, keys, cids, })
+  Ok({ scope, keys, cids, })
 }
 
 ///|
@@ -72,12 +70,6 @@ pub fn prepare_installed_effect_preview_dispatch_completion(
   @publication.PreparedEffectPreviewDispatch,
   @publication.EffectPreviewIdentityIssue,
 ] {
-  guard physical_equal(
-    @publication.authored_effect_preview_identity(original),
-    dispatch.identity,
-  ) else {
-    return Err(PreviewIdentityMismatch)
-  }
   @publication.prepare_effect_preview_dispatch_completion(
     original,
     dispatch.cids,

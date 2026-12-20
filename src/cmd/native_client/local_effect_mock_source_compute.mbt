@@ -284,6 +284,11 @@ fn LocalCommandBusinessPreparation::run_direct_mock_file_effect(
           !business.request_retiring
         },
         clock: local_utc_now,
+        open_source_in_request: work => {
+          self.original.with_business_request(self.capture, () => {
+            self.report_file_effect_source_capture(work)
+          })
+        },
         in_request: task => {
           self.original.with_business_request(self.capture, () => {
             task() catch {
@@ -343,10 +348,8 @@ fn LocalCommandBusinessPreparation::stop_direct_mock_file_effect(
     }
     @local_host.NativeLocalDirectFileEffectIssue::Review(Unavailable) =>
       stop("LocalOriginalEffectReviewUnavailable")
-    @local_host.NativeLocalFileEffectAcquisitionIssue::SourceUnavailable =>
-      stop("LocalOriginalSourceUnavailable")
-    @local_host.NativeLocalFileEffectAcquisitionIssue::_ =>
-      self.report_file_effect_source_capture(() => raise issue)
+    @local_host.NativeLocalFileEffectAcquisitionIssue::_ as source =>
+      self.report_file_effect_source_capture(() => raise source)
     @local_host.NativeLocalFileEffectTargetIssue::_ =>
       with_local_effect_target(() => raise issue, cause => {
         self.original.retain_primary(cause)

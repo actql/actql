@@ -276,7 +276,7 @@ pub(all) suberror NativeLocalFileEffectAcquisitionIssue {
   SourceUnavailable
   Open(NativeLocalFileEffectSourceIssue)
   Advance(@row_file.NativeRelationFileIssue)
-  CaptureUnavailable
+  InputUnavailable
 }
 
 ///|
@@ -290,7 +290,10 @@ pub fn NativeLocalFileEffectSources::capture_all(
   execution : @arena.InstalledArenaRetainedExecution,
   authorize~ : (String, String) -> Unit raise,
   progress~ : () -> Unit raise,
-  with_request~ : (() -> Unit raise) -> Unit raise,
+  open_in_request~ : (
+    () -> @row_file.NativeRelationFileCapture raise NativeLocalFileEffectAcquisitionIssue,
+  ) -> @row_file.NativeRelationFileCapture raise,
+  with_request~ : (() -> Unit raise NativeLocalFileEffectAcquisitionIssue) -> Unit raise,
   root_primitives? : @filesystem.LocalRootPrimitives,
 ) -> Unit raise {
   for index, selected in compilation._retained_sources {
@@ -308,17 +311,13 @@ pub fn NativeLocalFileEffectSources::capture_all(
     }
     let connection = selected._retained_source._retained_connection
     authorize(connection, resource)
-    let mut source = None
-    with_request(() => {
+    let capture = open_in_request(() => {
       match
         self.open(compilation, run, arena, execution, index, root_primitives?) {
-        Ok(capture) => source = Some(capture)
+        Ok(capture) => capture
         Err(issue) => raise NativeLocalFileEffectAcquisitionIssue::Open(issue)
       }
     })
-    guard source is Some(capture) else {
-      raise NativeLocalFileEffectAcquisitionIssue::CaptureUnavailable
-    }
     let mut done = false
     while !done {
       progress()
@@ -333,7 +332,7 @@ pub fn NativeLocalFileEffectSources::capture_all(
     authorize(connection, resource)
     with_request(() => {
       guard self.retain_input(capture) is Some(_) else {
-        raise NativeLocalFileEffectAcquisitionIssue::CaptureUnavailable
+        raise NativeLocalFileEffectAcquisitionIssue::InputUnavailable
       }
     })
   }

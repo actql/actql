@@ -127,6 +127,11 @@ fn LocalCommandBusinessPreparation::capture_mock_effect_sources(
         work, "LocalSourceAuthorizationUnavailable",
       )
     },
+    open_in_request=work => {
+      self.original.with_business_request(self.capture, () => {
+        self.report_file_effect_source_capture(work)
+      })
+    },
     with_request=work => {
       self.original.with_business_request(self.capture, () => {
         self.report_file_effect_source_capture(work)
@@ -134,19 +139,19 @@ fn LocalCommandBusinessPreparation::capture_mock_effect_sources(
     },
   ) catch {
     ClientStop(message) => stop(message)
-    @local_host.NativeLocalFileEffectAcquisitionIssue::SourceUnavailable =>
-      stop("LocalOriginalSourceUnavailable")
-    _ => stop("LocalOriginalSourceCaptureUnavailable")
+    issue => self.stop_direct_mock_file_effect(issue)
   }
   state.source_completed_at = Some(local_utc_now())
 }
 
 ///|
-fn LocalCommandBusinessPreparation::report_file_effect_source_capture(
+fn[T] LocalCommandBusinessPreparation::report_file_effect_source_capture(
   self : Self,
-  work : () -> Unit raise,
-) -> Unit raise ClientStop {
+  work : () -> T raise @local_host.NativeLocalFileEffectAcquisitionIssue,
+) -> T raise ClientStop {
   work() catch {
+    @local_host.NativeLocalFileEffectAcquisitionIssue::SourceUnavailable =>
+      stop("LocalOriginalSourceUnavailable")
     @local_host.NativeLocalFileEffectAcquisitionIssue::Open(Route) =>
       stop("LocalOriginalSourceRouteUnavailable")
     @local_host.NativeLocalFileEffectAcquisitionIssue::Open(Read(cause)) => {
@@ -163,7 +168,8 @@ fn LocalCommandBusinessPreparation::report_file_effect_source_capture(
       self.original.retain_primary(CommandBusinessSource(issue))
       stop("LocalOriginalSourceAdvanceUnavailable")
     }
-    _ => stop("LocalOriginalSourceCaptureUnavailable")
+    @local_host.NativeLocalFileEffectAcquisitionIssue::InputUnavailable =>
+      stop("LocalOriginalSourceCaptureUnavailable")
   }
 }
 

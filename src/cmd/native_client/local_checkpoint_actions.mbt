@@ -59,13 +59,16 @@ fn LocalCommandPreparationOriginal::answer_checkpoint_by_id_in_original_read(
   if signer is Some(_) {
     stop("LocalConfiguredCheckpointSignerUnavailable")
   }
-  self.restore_checkpoint_review(
+  self.run_saved_checkpoint_effect(
     capture,
     configuration,
     selected,
-    bind_project_writes=operation == "approve",
+    if operation == "approve" {
+      Approve
+    } else {
+      Reject
+    },
   )
-  self.resolve_checkpoint_review(capture, configuration, operation)
 }
 
 ///|
@@ -182,13 +185,7 @@ fn LocalCommandPreparationOriginal::reconcile_saved_file_by_ref(
   guard selected.checkpoint_kind() == @checkpoint.EffectSet else {
     stop(local_host_issue(Journal(ForeignRun)))
   }
-  self.restore_checkpoint_review(
-    capture,
-    configuration,
-    selected,
-    bind_project_writes=false,
-  )
-  self.resolve_checkpoint_review(capture, configuration, "reconcile")
+  self.run_saved_checkpoint_effect(capture, configuration, selected, Reconcile)
 }
 
 ///|
@@ -200,7 +197,6 @@ fn LocalCommandPreparationOriginal::restore_checkpoint_review(
   capture : @local_host.NativeLocalJournalCapture,
   configuration : LocalCommandConfiguration,
   selected : @local_host.NativeLocalCheckpointSelection,
-  bind_project_writes~ : Bool = true,
 ) -> Unit raise ClientStop {
   native_timing_begin(38)
   defer native_timing_end(38)
@@ -232,12 +228,6 @@ fn LocalCommandPreparationOriginal::restore_checkpoint_review(
     ),
   )
   |> ignore
-  // Only current implementation metadata is selected here. The Saved
-  // Program/Model/Result is restored independently below, never recomputed.
-  // The original Runtime/Read/authority supplies the actual installation.
-  if bind_project_writes {
-    self.bind_project_mock_runtime(runtime, capture, settings.principal)
-  }
   let body = local_host_result(
     capture.selected_configuration_in_original_read(run_file),
   )
@@ -265,129 +255,129 @@ fn LocalCommandPreparationOriginal::restore_checkpoint_review(
 }
 
 ///|
-// One existing command, Request and captured Read. No Program/Model replay,
-// new Root, supplied permission or standalone signing/Store owner is created.
-fn LocalCommandPreparationOriginal::resolve_checkpoint_review(
-  self : LocalCommandPreparationOriginal,
+fn local_saved_effect_answer_issue(
+  issue : @local_host.NativeLocalSavedEffectAnswerIssue,
+) -> LocalCommandPreparationIssue {
+  match issue {
+    SavedEffectAnswerAdoption(cause) => CommandAdoption(cause)
+    SavedEffectAnswerRequestScope(Host(cause)) => CommandHost(cause)
+    SavedEffectAnswerRequestScope(Domain(cause)) => CommandDomain(cause)
+    SavedEffectAnswerRequestScope(Execution(cause)) =>
+      CommandRetainedExecution(cause)
+    SavedEffectAnswerStoreOperation(cause) => CommandStoreOperation(cause)
+    SavedEffectAnswerSigning(cause) => CommandSavedResolution(cause)
+    SavedEffectAnswerEntry(EffectEntry(cause)) => CommandSavedFileEntry(cause)
+    SavedEffectAnswerEntry(_) => CommandUnavailable
+    SavedEffectAnswerResume(cause) => CommandSavedFileResume(cause)
+    SavedEffectAnswerApplication(cause) =>
+      match cause {
+        Journal(original) => CommandStoreOperation(original)
+        Publication(original) => CommandSavedEffectPublication(original)
+        Resume(original) => CommandSavedFileResume(original)
+        Entry(original) => CommandSavedFileEntry(original)
+        Physical(original) => CommandBusinessSource(original)
+        Resource(original) => CommandSavedFileResource(original)
+      }
+    SavedEffectAnswerPublication(cause) => CommandSavedEffectPublication(cause)
+    SavedEffectAnswerOutput(cause) => CommandSavedEffectOutput(cause)
+    SavedEffectAnswerCompletion(cause) => CommandSavedEffectCompletion(cause)
+  }
+}
+
+///|
+fn LocalCommandPreparationOriginal::run_saved_checkpoint_effect(
+  self : Self,
   capture : @local_host.NativeLocalJournalCapture,
   configuration : LocalCommandConfiguration,
-  operation : String,
+  selected : @local_host.NativeLocalCheckpointSelection,
+  action : @local_host.NativeLocalEffectCheckpointAction,
 ) -> String raise ClientStop {
-  guard self.journal is Some(actual) &&
-    physical_equal(actual, capture) &&
+  guard self.host is Some(host) &&
+    self.runtime is Some(runtime) &&
+    self.business is Some(business) &&
     self.run_observation is Some(observation) &&
-    observation.saved_effect_review is Some(review) &&
-    observation.effect_resume is None &&
-    self.journal_read_open &&
-    !self.closing &&
-    !self.closed else {
+    observation.saved_effect_answer is None &&
+    configuration.settings.run_file is Some(run_file) else {
     stop("LocalCheckpointReadUnavailable")
   }
-  let journal = observation.operation
   let settings = configuration.settings
-  let run_file = settings.run_file.unwrap_or_else(() => {
-    stop("LocalRunOriginalNotSelected")
-  })
-  let body = local_host_result(
-    capture.selected_configuration_in_original_read(run_file),
+  let policy = match configuration.adopted_sdk() {
+    Some(adopted) => {
+      local_host_result(
+        capture.bind_adopted_sdk_runtime_in_original_read(
+          runtime,
+          adopted.policy,
+        ),
+      )
+      |> ignore
+      Some(adopted.policy)
+    }
+    None => {
+      local_host_result(
+        capture.bind_packaged_runtime_in_original_read(
+          runtime,
+          settings.principal,
+          settings.connection,
+          configuration.environment_name,
+          run_file,
+          "runtime.json",
+        ),
+      )
+      |> ignore
+      None
+    }
+  }
+  let installation = configuration.run_installation(
+    run_file,
+    local_host_result(capture.selected_configuration_in_original_read(run_file)),
   )
-  let installation = configuration.run_installation(run_file, body)
-  let record_bytes = native_mock_effect_record_bytes(installation)
-  let retain = fn(issue : @local_host.NativeSavedEffectApprovalCaptureIssue) {
-    match issue {
-      CheckpointObservation(original) | Restore(original) =>
-        self.retain_primary(CommandAdoption(original))
-      BeginRead(original) | ReturnRead(original) =>
-        self.retain_primary(CommandStoreOperation(original))
-    }
-  }
-  let capacity = match
-    review.prepare_saved_approval_capture_in_original_read(
-      journal,
-      () => @env.now().to_double(),
-      record_bytes,
-      retain,
-    ) {
-    Ok(value) => value
-    Err(CheckpointObservation(issue)) => local_host_result(Err(issue))
-    Err(BeginRead(issue)) =>
-      command_preparation_result(Err(CommandStoreOperation(issue)))
-    Err(Restore(_) as issue) => {
-      retain(issue)
-      stop("LocalCheckpointOriginalUnavailable")
-    }
-    Err(ReturnRead(_) as issue) => {
-      retain(issue)
-      stop("LocalCheckpointReadReturnUnavailable")
-    }
-  }
-  command_preparation_result(
-    self.prepare_saved_effect_construction_capacity(capture, capacity),
+  let (store, operation) = self.open_admitted_run_observation_store(
+    capture, installation,
   )
-  review
-  .prepare_saved_effect_file_entry_in_original_read()
-  .map_err(issue => CommandSavedFileResume(issue))
-  |> command_preparation_result
-  self.prepare_saved_effect_file_entry(capacity)
-  let work = self.business.unwrap().saved_effect_files.unwrap()
-  let action : @local_host.NativeLocalEffectCheckpointAction = match operation {
-    "approve" => Approve
-    "reject" => Reject
-    "reconcile" => Reconcile
-    _ => stop("LocalCheckpointResolutionUnavailable")
+  let file_writes = match
+    self.project.bind(project => project.mock_declarations) {
+    Some(mock) => {
+      if action is (Approve | Reconcile) {
+        self.bind_project_mock_runtime(runtime, capture, settings.principal)
+      }
+      Some(
+        (
+          mock.live_write_installations(),
+          Some(subject => mock.verify_restored_static_request_policy(subject)),
+        ),
+      )
+    }
+    None => if policy is Some(_) { None } else { Some(([], None)) }
   }
-  self.with_business_request(capture, () => {
-    let constructed = work.construct_saved_approval(
-      review,
-      record_bytes,
-      action,
-      () => {
-        !self.closing &&
-        !self.closed &&
-        self.business is Some(business) &&
-        business.saved_effect_files is Some(original) &&
-        physical_equal(original, work)
+  let saved = @local_host.NativeLocalSavedEffectAnswer::new(
+    host.prepare_local_request_scope(()),
+  )
+  observation.saved_effect_answer = Some(saved)
+  let answer = saved.configured_action(
+    business.profile.limits,
+    capture,
+    operation,
+    store,
+    runtime,
+    {
+      subjects: (settings.principal, settings.connection),
+      run_file,
+      installation,
+      policy,
+      physical_domain_bytes: Some(business.profile.domain_bytes),
+      file_writes,
+      observe_publication: receipt => {
+        business.run_receipt_original = Some(FreshRunReceipt(receipt))
       },
-      issue => {
-        match issue {
-          PlacementCapacity => self.retain_primary(CommandUnavailable)
-          PlacementEntry(cause) =>
-            self.retain_primary(CommandSavedFileEntry(cause))
-        }
-      },
-      verify_request_value_policy=self.project
-        .bind(project => project.mock_declarations)
-        .map(original => {
-          subject => original.verify_restored_static_request_policy(subject)
-        }),
-    )
-    if review.restored_material_issue() is Some(issue) {
-      self.retain_primary(CommandBusinessEffectAcceptance(issue))
-    }
-    if constructed is Err(issue) {
-      self.retain_primary(CommandAdoption(issue))
-    }
-  })
-  let answer = match
-    review.resolve_configured_effect_in_original_read(
-      journal,
-      action,
-      "host.json",
-      () => @env.now().to_double(),
-      continuation => observation.effect_resume = Some(continuation),
-      issue => self.retain_primary(CommandStoreOperation(issue)),
-    ) {
-    Ok(value) => value
-    Err(Observation(issue)) => local_host_result(Err(issue))
-    Err(Restoration(issue)) => {
-      self.retain_primary(CommandAdoption(issue))
-      stop("LocalCheckpointOriginalUnavailable")
-    }
-    Err(JournalEntry(issue)) =>
-      command_preparation_result(Err(CommandStoreOperation(issue)))
-    Err(JournalReturn) => stop("LocalCheckpointReadReturnUnavailable")
-    Err(Resolution(issue)) => {
-      self.retain_primary(CommandSavedResolution(issue))
+    },
+    selected,
+    action,
+    @env.now().to_double(),
+  )
+  match answer {
+    Ok(wire) => wire
+    Err(SavedEffectAnswerSigning(cause)) => {
+      self.retain_primary(CommandSavedResolution(cause))
       stop(
         if action is Reconcile {
           "LocalPublicationNeedsReconciliation"
@@ -396,138 +386,7 @@ fn LocalCommandPreparationOriginal::resolve_checkpoint_review(
         },
       )
     }
-    Err(StateUnavailable) => stop("LocalCheckpointStateUnavailable")
-  }
-  match answer {
-    None => {
-      guard observation.effect_resume is Some(continuation) &&
-        observation.store is Some(store) &&
-        observation.selected_namespace == Some(installation.namespace_id) &&
-        observation.root_bridge is Some(bridge) &&
-        store.matches_original_operation(bridge) &&
-        capture.original_host() is Some(_) &&
-        self.business is Some(business) else {
-        stop("LocalPublicationNeedsReconciliation")
-      }
-      match
-        continuation.settle_original_file_effect_in_original_read(
-          observation.operation,
-          store,
-          run_file,
-          local_utc_now(),
-          publisher => business.publication_publisher = Some(publisher),
-        ) {
-        Ok(value) => value.wire()
-        Err(issue) => {
-          self.retain_primary(CommandSavedEffectPublication(issue))
-          stop("LocalPublicationNeedsReconciliation")
-        }
-      }
-    }
-    Some(wire) => {
-      if operation == "approve" &&
-        self.business is Some(business) &&
-        business.profile.kind == SavedEffectApply {
-        let continuation = observation.effect_resume.unwrap_or_else(() => {
-          stop("LocalCheckpointOriginalUnavailable")
-        })
-        let completed = @publication.client_run_approved_effect(
-          next => {
-            let progress : @publication.ClientEffectDispatchProgress[String] = try {
-              if self.prepare_saved_effect_file_rows(continuation)
-                is Some((capacity, raw)) {
-                let capacity = @local_host.saved_effect_file_application_capacity(
-                  business.saved_effect_rows.length(),
-                  capacity,
-                  0L,
-                ).unwrap_or_else(() => {
-                  stop("LocalOriginalEffectCapacityUnavailable")
-                })
-                command_preparation_result(
-                  self.prepare_saved_effect_capacity(capture, capacity),
-                )
-                // Retain the one physical Store and its exact Read/SQLite route.
-                // The publisher separately binds this resumed Run's current Account;
-                // observation custody itself supplies no publication authority.
-                guard observation.effect_resume is Some(actual) &&
-                  physical_equal(actual, continuation) &&
-                  observation.selected_namespace ==
-                  Some(installation.namespace_id) &&
-                  observation.store is Some(store) &&
-                  observation.root_bridge is Some(bridge) &&
-                  store.matches_original_operation(bridge) &&
-                  store.retained_data_current() is Ok(_) else {
-                  stop("LocalSavedEffectPublicationUnavailable")
-                }
-                local_host_result(capture.check_current_in_original_read())
-                |> ignore
-                self.apply_saved_effect_files(
-                  capture, continuation, capacity, raw,
-                )
-              }
-              @publication.ExecutionAdvanced
-            } catch {
-              ClientStop(message) => @publication.ExecutionInterrupted(message)
-            }
-            next(progress)
-          },
-          {
-            read_receipts: () => {
-              business.saved_effect_files.unwrap_or_else(() => {
-                stop("LocalSavedEffectPublicationUnavailable")
-              })
-            },
-            settle_unpublished: None,
-            publish: work => {
-              self.publish_saved_effect_files(
-                capture, configuration, installation, continuation, work,
-              )
-            },
-          },
-          None,
-          outcome => outcome,
-        ) catch {
-          ClientStop(message) => stop(message)
-          _ => stop("LocalSavedEffectPublicationUnavailable")
-        }
-        return match completed {
-          @publication.Completed(value) => value
-          @publication.DispatchFailed(message) => stop(message)
-          @publication.CompletionFailed(_, _) | @publication.RepeatDeferral =>
-            stop("LocalSavedEffectPublicationUnavailable")
-        }
-      }
-      wire
-    }
-  }
-}
-
-///|
-fn LocalCommandPreparationOriginal::prepare_saved_effect_file_rows(
-  self : Self,
-  continuation : @local_host.NativeLocalEffectResumeOriginal,
-) -> (@execution.ExecutionCapacity, Int64)? raise ClientStop {
-  guard self.project is Some(project) &&
-    project.mock_declarations is Some(mock) &&
-    !mock.closing &&
-    !mock.retired &&
-    mock.model_failure is None &&
-    mock.write_installations is Some(installations) &&
-    self.business is Some(business) &&
-    business.profile.kind == SavedEffectApply else {
-    stop("LocalOriginalEffectInstallationUnavailable")
-  }
-  continuation.prepare_saved_effect_file_rows_in_original_read(
-    installations,
-    business.saved_effect_rows,
-  ) catch {
-    InstallationUnavailable =>
-      stop("LocalOriginalEffectInstallationUnavailable")
-    CheckpointUnavailable => stop("LocalCheckpointOriginalUnavailable")
-    CapacityUnavailable => stop("LocalOriginalEffectCapacityUnavailable")
-    RequestUnavailable => stop("LocalOriginalEffectRequestUnavailable")
-    RowUnavailable => stop("LocalOriginalEffectRowUnavailable")
-    TargetUnavailable => stop("LocalOriginalEffectTargetUnavailable")
-    OutcomeUnavailable => stop("LocalOriginalEffectOutcomeUnavailable")
+    Err(issue) =>
+      command_preparation_result(Err(local_saved_effect_answer_issue(issue)))
   }
 }

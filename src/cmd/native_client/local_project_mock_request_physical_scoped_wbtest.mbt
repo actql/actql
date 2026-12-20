@@ -2400,6 +2400,7 @@ fn native_shared_file_effect_observes_and_previews(
     facility.physical,
     authorize=(_, resource) => authorized.push(resource),
     progress=() => progress += 1,
+    open_in_request=work => work(),
     with_request=work => work(),
   )
   assert_eq(authorized, ["Account", "Account", "Contact", "Contact"])
@@ -2831,8 +2832,7 @@ fn native_shared_file_effect_observes_and_previews(
     assert_eq(read_file(), before)
     let same_sources = state.direct_sources.unwrap()
     let (observation, invocation, _) = proposals.publication_context.unwrap()
-    state.build_mock_effect_preview(
-      proposals,
+    let _ = state.build_mock_effect_preview(
       installations,
       "sha256:" + "a".repeat(64),
       file_limits.page.max_bytes,
@@ -3818,8 +3818,7 @@ test "Native Values CREATE captures its Result dependencies and prepares its ori
   }
   assert_true(state.targets.is_empty())
   let (observation, preview_invocation, _) = proposals.publication_context.unwrap()
-  state.build_mock_effect_preview(
-    proposals,
+  let _ = state.build_mock_effect_preview(
     installations,
     installation.store_authority_cid,
     native_mock_effect_record_bytes(installation),

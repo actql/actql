@@ -12,6 +12,12 @@ fn installed_saved_effect_answer_issue(
       | SavedResolutionReviewer(ReviewerJournal(AuthorizationDenied)),
     ) => Adoption(Journal(AuthorizationDenied))
     SavedEffectAnswerSigning(_) => Adoption(CustodyLost)
+    SavedEffectAnswerEntry(_) | SavedEffectAnswerResume(_) =>
+      Adoption(OriginalResourceScopePending)
+    SavedEffectAnswerApplication(_)
+    | SavedEffectAnswerPublication(_)
+    | SavedEffectAnswerOutput(_)
+    | SavedEffectAnswerCompletion(_) => Adoption(TransactionUnknown)
   }
 }
 

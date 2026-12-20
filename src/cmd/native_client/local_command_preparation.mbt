@@ -261,8 +261,6 @@ fn prepare_local_command_preparation_original(
       model_work: [],
       effect_model: None,
       model_run: None,
-      saved_effect_rows: [],
-      saved_effect_files: None,
       values_work: None,
       values_failure: None,
       store: None,
@@ -893,19 +891,12 @@ fn LocalCommandPreparationOriginal::close_checked(
     }
     // A pending Saved publication still borrows its original review/current
     // scope. Settle its actual payload children before cutting those aliases.
-    if self.business is Some(business) &&
-      business.saved_effect_files is Some(work) {
-      self.cleanup_stage = "saved-effect-publication"
-      command_preparation_value(self.close_saved_effect_publication(work))
-    }
     self.cleanup_stage = "run-observation"
     command_preparation_value(self.close_run_observation())
     self.cleanup_stage = "business-children"
     command_preparation_value(self.close_business_children())
     self.cleanup_stage = "business-operation"
     command_preparation_value(self.close_business_operation())
-    self.cleanup_stage = "saved-effect-entry"
-    command_preparation_value(self.close_saved_effect_entry_after_stores())
     if self.journal is Some(journal) {
       command_preparation_value(
         journal

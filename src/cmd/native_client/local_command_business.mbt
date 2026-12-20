@@ -66,8 +66,6 @@ priv struct LocalCommandBusinessOriginal {
   mut model_work : Array[@local_host.NativeClientMockModelWork]
   mut effect_model : LocalNativeMockEffectPlan?
   mut model_run : LocalCommandModelRun?
-  saved_effect_rows : Array[LocalNativeSavedEffectFileRow]
-  mut saved_effect_files : LocalNativeSavedEffectFileWork?
   mut values_work : @local_host.NativeClientValuesWork?
   mut values_failure : @local_host.NativeClientValuesWorkFailure?
   mut store : @local_store.Store?

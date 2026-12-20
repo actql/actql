@@ -128,8 +128,6 @@ pub fn[Input] borrow_original_local_model_plan(@client_local_host.ClientRequestP
 
 pub fn build_native_local_effect_computation(NativeLocalEffectComputationInputs, @run_publication_host.PublicationOutputExportLimits, Int32, (NativeLocalEffectComputation) -> Unit, (NativeLocalEffectProposalIssue) -> Unit, managed_run? : @client_local_host.ClientInstalledManagedRun?) -> Unit raise NativeLocalEffectComputationIssue
 
-pub fn build_native_local_effect_preview(NativeLocalEffectPreviewInputs, NativeLocalEffectProposals, Array[LocalProjectMockWriteInstallation], String, Int32, Int32, () -> (@actql/actql/run_publication.RunEvidenceValue, @actql/actql/run_publication.PublicationContract, Array[@actql/actql/run_publication.RunEvidenceValue], Array[@actql/actql/run_publication.RunEvidenceValue], String?) raise, (NativeLocalEffectPreview) -> Unit, (NativeLocalEffectProposalIssue) -> Unit) -> Unit raise
-
 pub fn capture_native_local_packaged_runtime_in_host_resources_reply((@installed_arena_control.InstalledArenaHost, @installed_arena_control.InstalledArenaOriginalRead, @installed_arena_control.InstalledArenaLocalHostResources)?, String, String, String, String, Int32) -> NativeLocalPackagedRuntimeReply
 
 pub fn capture_native_local_packaged_runtime_reply((@installed_arena_control.InstalledArenaHost, @installed_arena_control.InstalledArenaOriginalRead)?, String, String, String, String, Int32) -> NativeLocalPackagedRuntimeReply
@@ -647,7 +645,7 @@ pub(all) suberror NativeLocalFileEffectAcquisitionIssue {
   SourceUnavailable
   Open(NativeLocalFileEffectSourceIssue)
   Advance(@row_source.NativeRelationFileIssue)
-  CaptureUnavailable
+  InputUnavailable
 }
 
 pub(all) suberror NativeLocalFileEffectPlanIssue {
@@ -1856,6 +1854,7 @@ pub(all) struct NativeLocalDirectFileEffectPorts {
   owner_current : () -> Bool
   execution_current : () -> Bool
   clock : () -> String
+  open_source_in_request : (() -> @row_source.NativeRelationFileCapture raise NativeLocalFileEffectAcquisitionIssue) -> @row_source.NativeRelationFileCapture raise
   in_request : (() -> Unit raise) -> Unit raise
   report_proposal : (NativeLocalEffectProposalIssue) -> Unit
   report_target : (NativeLocalFileEffectTargetIssue) -> Unit
@@ -2052,14 +2051,6 @@ pub(all) struct NativeLocalEffectPreviewDraftGeometry {
   mut text : Int64
 }
 pub fn NativeLocalEffectPreviewDraftGeometry::observe(Self, @json.Json, Int32, Int32, Int32, Int32) -> Bool
-
-pub(all) struct NativeLocalEffectPreviewInputs {
-  captured : @physical_strategy_host.CapturedEffectRunDAG
-  request : @run_publication_host.ClientRequestIdentity
-  capture_recipes : Array[Array[@execution_relation.ExecutionCapacity]]
-  lookup : @run_publication_host.ClientKeyedLookupInput?
-  targets : Array[NativeLocalFileEffectTarget]
-}
 
 pub(all) enum NativeLocalEffectPreviewStage {
   Selection
@@ -2331,7 +2322,7 @@ pub struct NativeLocalFileEffectSources {
   input_originals : Array[NativeLocalFileEffectSourceOriginal]
 }
 pub fn NativeLocalFileEffectSources::advance(Self, @row_source.NativeRelationFileCapture) -> Result[Bool, @row_source.NativeRelationFileIssue]
-pub fn NativeLocalFileEffectSources::capture_all(Self, NativeLocalEffectCompilation, @client_local_host.ClientInstalledManagedRun, @installed_arena_control.InstalledArenaHost, @installed_arena_control.InstalledArenaRetainedExecution, authorize~ : (String, String) -> Unit raise, progress~ : () -> Unit raise, with_request~ : (() -> Unit raise) -> Unit raise, root_primitives? : @physical_ports.LocalFilesystemPrimitives[@filesystem.NativeFilesystemIssue]) -> Unit raise
+pub fn NativeLocalFileEffectSources::capture_all(Self, NativeLocalEffectCompilation, @client_local_host.ClientInstalledManagedRun, @installed_arena_control.InstalledArenaHost, @installed_arena_control.InstalledArenaRetainedExecution, authorize~ : (String, String) -> Unit raise, progress~ : () -> Unit raise, open_in_request~ : (() -> @row_source.NativeRelationFileCapture raise NativeLocalFileEffectAcquisitionIssue) -> @row_source.NativeRelationFileCapture raise, with_request~ : (() -> Unit raise NativeLocalFileEffectAcquisitionIssue) -> Unit raise, root_primitives? : @physical_ports.LocalFilesystemPrimitives[@filesystem.NativeFilesystemIssue]) -> Unit raise
 pub fn NativeLocalFileEffectSources::close_captures(Self) -> Result[Bool, @row_source.NativeRelationFileIssue]
 pub fn NativeLocalFileEffectSources::new() -> Self
 pub fn NativeLocalFileEffectSources::open(Self, NativeLocalEffectCompilation, @client_local_host.ClientInstalledManagedRun, @installed_arena_control.InstalledArenaHost, @installed_arena_control.InstalledArenaRetainedExecution, Int32, root_primitives? : @physical_ports.LocalFilesystemPrimitives[@filesystem.NativeFilesystemIssue]) -> Result[@row_source.NativeRelationFileCapture, NativeLocalFileEffectSourceIssue]
@@ -2385,7 +2376,7 @@ pub(all) struct NativeLocalFileEffectWork {
 }
 pub fn NativeLocalFileEffectWork::bind_direct_dependencies(Self, @client_local_host.ClientInstalledManagedRun, Array[@actql/actql/run_publication.CapturedEffectDependencyBody], String, Int32, (NativeLocalEffectProposalIssue) -> Unit, values_installation? : @client_local_host.ClientLocalValuesInstallationData?) -> Unit raise NativeLocalEffectPreviewIssue
 pub fn NativeLocalFileEffectWork::build_computation(Self, @run_publication_host.PublicationOutputExportLimits, Int32, (NativeLocalEffectProposalIssue) -> Unit, managed_run? : @client_local_host.ClientInstalledManagedRun?) -> Unit raise NativeLocalEffectComputationIssue
-pub fn NativeLocalFileEffectWork::build_preview(Self, NativeLocalEffectProposals, Array[LocalProjectMockWriteInstallation], String, Int32, Int32, () -> (@actql/actql/run_publication.RunEvidenceValue, @actql/actql/run_publication.PublicationContract, Array[@actql/actql/run_publication.RunEvidenceValue], Array[@actql/actql/run_publication.RunEvidenceValue], String?) raise, (NativeLocalEffectProposalIssue) -> Unit) -> Unit raise
+pub fn NativeLocalFileEffectWork::build_preview(Self, Array[LocalProjectMockWriteInstallation], String, Int32, Int32, () -> (@actql/actql/run_publication.RunEvidenceValue, @actql/actql/run_publication.PublicationContract, Array[@actql/actql/run_publication.RunEvidenceValue], Array[@actql/actql/run_publication.RunEvidenceValue], String?) raise, (NativeLocalEffectProposalIssue) -> Unit) -> (NativeLocalEffectProposals, @run_publication_host.ClientEffectRunMaterials, NativeLocalEffectPreview) raise
 pub fn NativeLocalFileEffectWork::close_direct_request(Self, @client_local_host.ClientInstalledManagedRun?) -> Result[Bool, NativeLocalFileEffectCloseIssue]
 pub fn NativeLocalFileEffectWork::close_publication_children(Self, @client_local_host.ClientInstalledManagedRun?) -> Result[Bool, NativeLocalFileEffectCloseIssue]
 pub fn NativeLocalFileEffectWork::issue_direct_file_source_evidence(Self, @client_local_host.ClientInstalledManagedRun, @run_publication_host.PreparedClientEffectRun) -> Result[Unit, NativeLocalEffectSourceIdentityIssue]
@@ -3484,6 +3475,7 @@ pub(all) enum NativeLocalSalesforcePreparationIssue {
 
 type NativeLocalSavedEffectAnswer
 pub fn NativeLocalSavedEffectAnswer::close_after_store(Self) -> Result[Unit, NativeLocalSavedEffectAnswerIssue]
+pub fn NativeLocalSavedEffectAnswer::configured_action(Self, @physical_resources.LedgerLimits, NativeLocalJournalCapture, NativeLocalStoreOperation, @publication_store.Store, NativeLocalPackagedRuntime, NativeLocalSavedEffectOriginal, NativeLocalCheckpointSelection, NativeLocalEffectCheckpointAction, Double) -> Result[String, NativeLocalSavedEffectAnswerIssue]
 pub fn NativeLocalSavedEffectAnswer::new(@installed_arena_control.InstalledLocalRequestScope[Unit]) -> Self
 pub fn NativeLocalSavedEffectAnswer::reconcile(Self, @physical_resources.LedgerLimits, NativeLocalJournalCapture, NativeLocalStoreOperation, @publication_store.Store, NativeLocalPackagedRuntime, NativeLocalRunPolicyBinding, @client_local_host.ClientLocalRunInstallationData, NativeLocalCheckpointSelection, Double) -> Result[NativeClientSavedRunState, NativeLocalSavedEffectAnswerIssue]
 pub fn NativeLocalSavedEffectAnswer::resolve(Self, @physical_resources.LedgerLimits, NativeLocalJournalCapture, NativeLocalStoreOperation, @publication_store.Store, NativeLocalPackagedRuntime, NativeLocalRunPolicyBinding, @client_local_host.ClientLocalRunInstallationData, NativeLocalCheckpointSelection, String, String?, Double, @ref.Ref[Bool], configured_reviewer? : (String, () -> Bytes?)?) -> Result[NativeLocalSavedEffectAnswerResult, NativeLocalSavedEffectAnswerIssue]
@@ -3495,6 +3487,12 @@ pub(all) enum NativeLocalSavedEffectAnswerIssue {
   SavedEffectAnswerRequestScope(@installed_arena_control.InstalledLocalRequestScopeIssue)
   SavedEffectAnswerStoreOperation(NativeLocalStoreOperationIssue)
   SavedEffectAnswerSigning(NativeLocalSavedEffectResolutionIssue)
+  SavedEffectAnswerEntry(NativeLocalSavedEffectEntryIssue)
+  SavedEffectAnswerResume(NativeLocalInitialHostAttestationIssue)
+  SavedEffectAnswerApplication(NativeLocalSavedEffectApplicationIssue)
+  SavedEffectAnswerPublication(NativeLocalSavedEffectPublicationIssue)
+  SavedEffectAnswerOutput(@actql/actql/platform_native/run_publication.NativePublicationOutputIssue)
+  SavedEffectAnswerCompletion(NativeFileEffectEvidenceIssue)
 }
 
 pub(all) enum NativeLocalSavedEffectAnswerResult {
@@ -3576,6 +3574,16 @@ pub fn NativeLocalSavedEffectFileWork::return_pending_file_response(Self, Native
 pub(all) enum NativeLocalSavedEffectFileWriteIssue {
   TargetUnavailable
   Physical(@row_source.NativeRelationFileIssue)
+}
+
+pub(all) struct NativeLocalSavedEffectOriginal {
+  subjects : (String, String)
+  run_file : String
+  installation : @client_local_host.ClientLocalRunInstallationData
+  policy : NativeLocalRunPolicyBinding?
+  physical_domain_bytes : Int64?
+  file_writes : (Array[LocalProjectMockWriteInstallation], ((String) -> String?)?)?
+  observe_publication : (NativeLocalObservedRunState) -> Unit
 }
 
 pub(all) enum NativeLocalSavedEffectPlacementIssue {

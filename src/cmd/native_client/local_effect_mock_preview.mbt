@@ -59,10 +59,6 @@ fn LocalCommandBusinessPreparation::prepare_mock_effect_preview(
   guard self.original.business is Some(business) &&
     business.effect_model is Some(state) &&
     business.model_work.length() == 1 &&
-    state.effect_capture is Some(_) &&
-    state.proposals is Some(proposals) &&
-    proposals.materials is Some(materials) &&
-    state.preview is None &&
     self.original.project is Some(project) &&
     project.mock_declarations is Some(mock) &&
     mock.write_installations is Some(installations) else {
@@ -77,12 +73,8 @@ fn LocalCommandBusinessPreparation::prepare_mock_effect_preview(
     ),
   )
   self.original.with_business_request(self.capture, () => {
-    if business.model_work.length() != 1 {
-      stop_native_effect_preview(ModelWork)
-    }
     let limits = state.first._retained_models[0]._retained_limits
-    state.build_mock_effect_preview(
-      proposals,
+    let (proposals, materials, preview) = state.build_mock_effect_preview(
       installations,
       installation.store_authority_cid,
       native_mock_effect_record_bytes(installation),
@@ -106,12 +98,7 @@ fn LocalCommandBusinessPreparation::prepare_mock_effect_preview(
       },
     )
     self.prepare_mock_effect_dependency_inventory(
-      state,
-      proposals,
-      materials,
-      state.preview.unwrap(),
-      retention,
-      installation,
+      state, proposals, materials, preview, retention, installation,
     )
   })
 }
@@ -119,7 +106,6 @@ fn LocalCommandBusinessPreparation::prepare_mock_effect_preview(
 ///|
 fn LocalNativeMockEffectPlan::build_mock_effect_preview(
   state : Self,
-  proposals : LocalNativeMockEffectProposals,
   installations : Array[LocalProjectMockWriteInstallation],
   store_authority_cid : String,
   max_bytes : Int32,
@@ -132,10 +118,13 @@ fn LocalNativeMockEffectPlan::build_mock_effect_preview(
     String?,
   ) raise ClientStop,
   report : (LocalNativeMockEffectProposalIssue) -> Unit,
-) -> Unit raise ClientStop {
+) -> (
+  LocalNativeMockEffectProposals,
+  @run_host.ClientEffectRunMaterials,
+  LocalNativeMockEffectPreview,
+) raise ClientStop {
   project_local_file_effect_preview(() => {
     state.build_preview(
-      proposals,
       installations,
       store_authority_cid,
       max_bytes,
