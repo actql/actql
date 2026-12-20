@@ -162,9 +162,7 @@ pub fn[I] compile_native_local_request(@client_local_host.ClientRequestPreparati
 
 pub fn[Input] compile_native_model_request(@client_local_host.ClientRequestPreparation[Input], Input, Array[@run_publication_host.ClientInferPlanGraph], @client_local_host.ClientInstalledSequenceContracts) -> @run_publication_host.ClientTaskCompilation raise @client_local_host.ClientRequestProgramPlanIssue
 
-pub fn[I] compile_original_local_values_request(@client_local_host.ClientRequestPreparation[I], I, @client_local_host.ClientInstalledSequenceContracts) -> Result[@run_publication_host.ClientRunCompilation, NativeLocalValuesRequestIssue]
-
-pub fn[I] compile_original_terminal_content_request(@client_local_host.ClientRequestPreparation[I], I, @run_publication_host.PreparedClientProgram, @client_local_host.ClientInstalledSequenceContracts, (String, String), NativeClientSubmittedRequestBody?, (NativeClientSubmittedRequestBody?) -> Unit) -> Result[@run_publication_host.ClientRunCompilation, NativeLocalTerminalRequestIssue]
+pub fn[I] compile_original_computation_request(@client_local_host.ClientRequestPreparation[I], I, @run_publication_host.PreparedClientProgram, @client_local_host.ClientInstalledSequenceContracts, NativeClientSubmittedRequestBody?, (NativeClientSubmittedRequestBody?) -> Unit, terminal_policy? : (String, String)?) -> Result[@run_publication_host.ClientRunCompilation, NativeLocalComputationCompilationIssue]
 
 pub fn confirm_native_model_waiting_reply(@run_publication_host.ClientModelWaitingReply[(String, String, @checkpoint_runtime.RunStateView), NativeModelWaitingWriteAttempt, NativeLocalAdoptionIssue], @publication_store.Store) -> Result[((String, String, @checkpoint_runtime.RunStateView), NativeLocalAdoptionIssue?), NativeLocalAdoptionIssue]
 
@@ -1756,6 +1754,12 @@ pub(all) enum NativeLocalCompiledRunPreparation {
   ObserveAcceptedRun
   RetentionUnavailable
   PrepareCompiledRun(@actql/actql/run_publication.PublicationContract, String, String)
+}
+
+pub(all) enum NativeLocalComputationCompilationIssue {
+  ValuesCompilation(NativeLocalValuesRequestIssue)
+  TerminalCompilation(NativeLocalTerminalRequestIssue)
+  TerminalResultPolicyRequired
 }
 
 pub(all) enum NativeLocalComputationRequestIssue {

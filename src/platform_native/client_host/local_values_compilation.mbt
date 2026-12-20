@@ -68,7 +68,7 @@ pub(all) enum NativeLocalValuesRequestIssue {
 }
 
 ///|
-pub fn[I] compile_original_local_values_request(
+fn[I] compile_original_local_values_request(
   owner : @local.ClientRequestPreparation[I],
   input : I,
   contracts : @local.ClientInstalledSequenceContracts,
@@ -198,6 +198,39 @@ pub fn[I] NativeLocalValuesRunDefinition::adopt_computation_request(
 }
 
 ///|
+pub(all) enum NativeLocalComputationCompilationIssue {
+  ValuesCompilation(NativeLocalValuesRequestIssue)
+  TerminalCompilation(NativeLocalTerminalRequestIssue)
+  TerminalResultPolicyRequired
+}
+
+///|
+/// Compile the checked computation in the original Request. The terminal
+/// serializer receives its one selected occurrence and its original policy.
+pub fn[I] compile_original_computation_request(
+  owner : @local.ClientRequestPreparation[I],
+  input : I,
+  prepared : @host.PreparedClientProgram,
+  contracts : @local.ClientInstalledSequenceContracts,
+  body : NativeClientSubmittedRequestBody?,
+  retain : (NativeClientSubmittedRequestBody?) -> Unit,
+  terminal_policy~ : (String, String)? = None,
+) -> Result[@host.ClientRunCompilation, NativeLocalComputationCompilationIssue] {
+  if native_local_terminal_serialization_occurrence(prepared)
+    is Some(occurrence) {
+    guard terminal_policy is Some(policy) else {
+      return Err(TerminalResultPolicyRequired)
+    }
+    return compile_original_terminal_content_request(
+      owner, input, prepared, contracts, occurrence, policy, body, retain,
+    ).map_err(issue => TerminalCompilation(issue))
+  }
+  compile_original_local_values_request(owner, input, contracts).map_err(issue => {
+    ValuesCompilation(issue)
+  })
+}
+
+///|
 fn terminal_serialization_ceiling(
   policy : @capacity_policy.Policy,
   field : String,
@@ -217,18 +250,18 @@ fn terminal_serialization_ceiling(
 ///|
 /// Compile the terminal Content graph on the checked Request. Replacing
 /// its body borrow does not permit reopening or reparsing the input.
-pub fn[I] compile_original_terminal_content_request(
+fn[I] compile_original_terminal_content_request(
   owner : @local.ClientRequestPreparation[I],
   input : I,
   prepared : @host.PreparedClientProgram,
   contracts : @local.ClientInstalledSequenceContracts,
+  occurrence : (Int32, Int32),
   result_policy : (String, String),
   body : NativeClientSubmittedRequestBody?,
   retain : (NativeClientSubmittedRequestBody?) -> Unit,
 ) -> Result[@host.ClientRunCompilation, NativeLocalTerminalRequestIssue] {
-  guard native_local_terminal_serialization_occurrence(prepared)
-    is Some((task, step)) &&
-    body is Some(Program(original_body) as holder) &&
+  let (task, step) = occurrence
+  guard body is Some(Program(original_body) as holder) &&
     @resources.preparation_body_borrow_value(original_body) is Some(original) &&
     physical_equal(original, prepared) else {
     return Err(TerminalRequestOriginal)

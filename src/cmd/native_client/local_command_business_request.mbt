@@ -231,39 +231,31 @@ fn LocalCommandBusinessPreparation::request_compilation(
     is Computation(prepared) else {
     stop("LocalBusinessOriginalUnavailable")
   }
+  let terminal_policy = installation.source_free.map(values => {
+    (values.result_policy_cid, values.result_policy_wire)
+  })
   self.original.with_business_request(self.capture, () => {
-    if @local_host.native_local_terminal_serialization_occurrence(prepared)
-      is Some(_) {
-      let values = installation.source_free.unwrap_or_else(() => {
-        stop("LocalValuesInstallationRequired")
-      })
-      return match
-        @local_host.compile_original_terminal_content_request(
-          parent,
-          input,
-          prepared,
-          self.installed_contracts,
-          (values.result_policy_cid, values.result_policy_wire),
-          business.request_body,
-          body => business.request_body = body,
-        ) {
-        Ok(compilation) => compilation
-        Err(issue) => local_terminal_request_issue(issue)
-      }
-    }
     match
-      @local_host.compile_original_local_values_request(
+      @local_host.compile_original_computation_request(
         parent,
         input,
+        prepared,
         self.installed_contracts,
+        business.request_body,
+        body => business.request_body = body,
+        terminal_policy~,
       ) {
       Ok(value) => value
-      Err(Limits(_)) => stop("LocalCompilerLimitsUnavailable")
-      Err(Plan(issue)) => {
+      Err(TerminalResultPolicyRequired) =>
+        stop("LocalValuesInstallationRequired")
+      Err(TerminalCompilation(issue)) => local_terminal_request_issue(issue)
+      Err(ValuesCompilation(Limits(_))) =>
+        stop("LocalCompilerLimitsUnavailable")
+      Err(ValuesCompilation(Plan(issue))) => {
         local_compilation_failure_tags(issue, native_timing_amount)
         stop("LocalCompilationNotReady")
       }
-      Err(Run(_)) => stop("LocalCompilationNotReady")
+      Err(ValuesCompilation(Run(_))) => stop("LocalCompilationNotReady")
     }
   })
 }

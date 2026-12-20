@@ -450,27 +450,33 @@ fn InstalledLocalSubmission::prepare(
 }
 
 ///|
-fn installed_local_values_request_issue(
-  issue : @installed_host.NativeLocalValuesRequestIssue,
-) -> InstalledLocalSubmissionIssue {
-  match issue {
-    Limits(original) | Plan(original) => Compilation(original)
-    Run(original) => Managed(original)
-  }
-}
-
-///|
-fn InstalledLocalSubmission::compile(
+fn InstalledLocalSubmission::compile_computation_request(
   self : Self,
   input : InstalledLocalSubmissionInput,
+  prepared : @host.PreparedClientProgram,
   journal : @installed_host.NativeLocalJournalCapture,
   contracts : @client.ClientInstalledSequenceContracts,
+  terminal_policy~ : (String, String)? = None,
 ) -> Result[@host.ClientRunCompilation, InstalledLocalSubmissionIssue] {
   guard self.parent is Some(parent) else { return Err(Configuration) }
   self.with_request_preparation(journal, () => {
-    @installed_host.compile_original_local_values_request(
-      parent, input, contracts,
-    ).map_err(installed_local_values_request_issue)
+    @installed_host.compile_original_computation_request(
+      parent,
+      input,
+      prepared,
+      contracts,
+      self.body,
+      body => self.body = body,
+      terminal_policy~,
+    ).map_err(issue => {
+      match issue {
+        TerminalResultPolicyRequired => PublicationUnavailable
+        TerminalCompilation(cause) =>
+          installed_local_terminal_request_issue(cause)
+        ValuesCompilation(Limits(cause) | Plan(cause)) => Compilation(cause)
+        ValuesCompilation(Run(cause)) => Managed(cause)
+      }
+    })
   })
 }
 
@@ -1225,7 +1231,9 @@ async fn InstalledLocalSubmission::run_computation(
           observed_at
         }
       },
-      compile: _ => self.compile(input, journal, contracts),
+      compile: _ => {
+        self.compile_computation_request(input, prepared, journal, contracts)
+      },
       adopt: run => {
         self
         .adopt_run(input, journal, contracts, request, run, prepare_capture)
@@ -2019,18 +2027,13 @@ fn InstalledLocalSubmission::original_terminal_content_execution(
   {
     source_free_result_policy: Some(policy),
     compile: _ => {
-      guard self.parent is Some(parent) else { return Err(Configuration) }
-      self.with_request_preparation(journal, () => {
-        @installed_host.compile_original_terminal_content_request(
-          parent,
-          input,
-          prepared,
-          contracts,
-          policy,
-          self.body,
-          body => self.body = body,
-        ).map_err(installed_local_terminal_request_issue)
-      })
+      self.compile_computation_request(
+        input,
+        prepared,
+        journal,
+        contracts,
+        terminal_policy=Some(policy),
+      )
     },
     adopt: run => {
       self
