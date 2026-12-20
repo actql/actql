@@ -217,7 +217,7 @@ fn broad_inventory_bytes(nodes : Array[Int32], text : Array[Int32]) -> Int64? {
 }
 
 ///|
-enum CaptureConfigurationOwner {
+pub enum CaptureConfigurationOwner {
   Native(NativeHostConfiguration)
   Broad(BroadHostConfiguration)
 }
@@ -244,23 +244,10 @@ pub fn broad_capture_configuration(
 }
 
 ///|
-pub fn configured_capture_native(
+pub fn configured_capture_owner(
   setup : CaptureConfiguration,
-) -> NativeHostConfiguration? {
-  match setup.owner {
-    Native(value) => Some(value)
-    Broad(_) => None
-  }
-}
-
-///|
-pub fn configured_capture_broad(
-  setup : CaptureConfiguration,
-) -> BroadHostConfiguration? {
-  match setup.owner {
-    Native(_) => None
-    Broad(value) => Some(value)
-  }
+) -> CaptureConfigurationOwner {
+  setup.owner
 }
 
 ///|

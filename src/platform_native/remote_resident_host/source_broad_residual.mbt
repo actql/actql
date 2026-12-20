@@ -10,9 +10,17 @@ priv struct ResidentBroadSourceWork {
 ///|
 fn prepare_resident_broad_source(
   started : ResidentStartedSourceInput,
-  scan : @duckdb_native.BroadSourceScan,
+  scanned : Result[
+    @duckdb_native.BroadSourceScan,
+    (ResidentSourceComputeIssue, () -> Bool),
+  ],
   setup : @duckdb_host.BroadHostConfiguration,
 ) -> Result[ResidentBroadSourceWork, (ResidentSourceComputeIssue, () -> Bool)] {
+  let scan = match scanned {
+    Ok(value) => value
+    Err((issue, close)) =>
+      return Err((issue, () => close() && started.settle()))
+  }
   let limits = @duckdb_host.configured_broad_host_limits(setup)
   match
     @local.prepare_client_broad_residual(
@@ -34,31 +42,35 @@ fn prepare_resident_broad_source(
 fn ResidentBroadSourceWork::advance(
   self : Self,
   current : () -> Bool,
-) -> Result[ResidentOpenedSourceInput?, ResidentSourceComputeIssue] {
+) -> Result[
+  ResidentOpenedSourceInput?,
+  (ResidentSourceComputeIssue, () -> Bool),
+] {
   if !current() {
-    return Err(CooperativeAcquisition(SourceNotCurrent))
+    return Err((CooperativeAcquisition(SourceNotCurrent), () => self.close()))
   }
   match @local.advance_client_broad_residual(self.residual, 128) {
     Ok(false) => return Ok(None)
     Ok(true) => ()
-    Err(issue) => return Err(BroadResidualExecution(issue))
+    Err(issue) =>
+      return Err((BroadResidualExecution(issue), () => self.close()))
   }
+  let close = () => self.close()
   if !current() {
-    return Err(CooperativeAcquisition(SourceNotCurrent))
+    return Err((CooperativeAcquisition(SourceNotCurrent), close))
   }
   let observation = match @local.complete_client_broad_residual(self.residual) {
     Ok(value) => value
-    Err(issue) => return Err(BroadAcquisition(issue))
+    Err(issue) => return Err((BroadAcquisition(issue), close))
   }
   let capture = match
     @duckdb_host.capture_broad_host_source(self.scan.run, observation) {
     Ok(value) => value
-    Err(_) => return Err(Capture)
+    Err(_) => return Err((Capture, close))
   }
   self.started
-  .retain_capture(BroadReceipt(capture), () => self.close())
+  .retain_capture(BroadReceipt(capture), close)
   .map(opened => Some(opened))
-  .map_err(error => error.0)
 }
 
 ///|

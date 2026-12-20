@@ -528,33 +528,33 @@ fn open_resident_physical_source_input(
   if started.begin() is Err(issue) {
     return Err((issue, () => started.settle()))
   }
-  if @duckdb_host.configured_capture_broad(input.setup) is Some(broad) {
-    let scan = match
-      operations.scan_broad(input.binding, broad, occurrence, current) {
-      Ok(value) => value
-      Err(issue) =>
-        return Err((CooperativeAcquisition(issue), () => started.settle()))
-    }
-    let work = match prepare_resident_broad_source(started, scan, broad) {
-      Ok(value) => value
-      Err(issue) => return Err(issue)
-    }
-    while true {
-      match work.advance(current) {
-        Ok(Some(opened)) => return Ok(opened)
-        Ok(None) => ()
-        Err(issue) => return Err((issue, () => work.close()))
-      }
+  let broad = match @duckdb_host.configured_capture_owner(input.setup) {
+    @duckdb_host.Broad(broad) => broad
+    @duckdb_host.Native(native) =>
+      return started.finish_native_capture(
+        read_resident_native_source(
+          operations,
+          input.binding,
+          native,
+          occurrence,
+          () => (),
+        ).map(value => (value.0, value.2)),
+      )
+  }
+  let scan = operations
+    .scan_broad(input.binding, broad, occurrence, current)
+    .map_err(issue => (CooperativeAcquisition(issue), () => true))
+  let work = match prepare_resident_broad_source(started, scan, broad) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  for ;; {
+    match work.advance(current) {
+      Ok(Some(opened)) => break Ok(opened)
+      Ok(None) => ()
+      Err(issue) => break Err(issue)
     }
   }
-  guard @duckdb_host.configured_capture_native(input.setup) is Some(native) else {
-    return Err((UnsupportedGraph, () => started.settle()))
-  }
-  started.finish_native_capture(
-    read_resident_native_source(operations, input.binding, native, occurrence, () => {
-      ()
-    }).map(value => (value.0, value.2)),
-  )
 }
 
 ///|
@@ -640,44 +640,39 @@ async fn open_resident_cooperative_source_input(
       _ => CooperativeAcquisition(issue)
     }
   }
-  if @duckdb_host.configured_capture_broad(input.setup) is Some(broad) {
-    let scan = match
-      @duckdb_native.read_cooperative_broad_source(
+  let broad = match @duckdb_host.configured_capture_owner(input.setup) {
+    @duckdb_host.Broad(broad) => broad
+    @duckdb_host.Native(native) => {
+      let captured = @duckdb_native.read_cooperative_source(
         input.binding,
-        broad,
+        native,
         occurrence,
         physical,
         before_io,
-      ) {
-      Ok(value) => value
-      Err((issue, close)) =>
-        return Err((capture_issue(issue), () => close() && started.settle()))
-    }
-    let work = match prepare_resident_broad_source(started, scan, broad) {
-      Ok(value) => value
-      Err(issue) => return Err(issue)
-    }
-    while true {
-      match work.advance(current) {
-        Ok(Some(opened)) => return Ok(opened)
-        Ok(None) => @async.sleep(0)
-        Err(issue) => return Err((issue, () => work.close()))
-      }
+      )
+      return started.finish_native_capture(
+        captured
+        .map(value => (value.capture, value.close))
+        .map_err(error => (capture_issue(error.0), error.1)),
+      )
     }
   }
-  guard @duckdb_host.configured_capture_native(input.setup) is Some(native) else {
-    return Err((UnsupportedGraph, () => started.settle()))
-  }
-  let captured = @duckdb_native.read_cooperative_source(
+  let scan = @duckdb_native.read_cooperative_broad_source(
     input.binding,
-    native,
+    broad,
     occurrence,
     physical,
     before_io,
-  )
-  started.finish_native_capture(
-    captured
-    .map(value => (value.capture, value.close))
-    .map_err(error => (capture_issue(error.0), error.1)),
-  )
+  ).map_err(error => (capture_issue(error.0), error.1))
+  let work = match prepare_resident_broad_source(started, scan, broad) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  for ;; {
+    match work.advance(current) {
+      Ok(Some(opened)) => break Ok(opened)
+      Ok(None) => @async.sleep(0)
+      Err(issue) => break Err(issue)
+    }
+  }
 }
