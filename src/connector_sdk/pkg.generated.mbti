@@ -375,6 +375,7 @@ pub(all) enum FixedComputeIssue {
   NegativeQuantity
   Cost(@physical_cost.CostIssue)
   Execution(@execution_relation.SequenceRunIssue)
+  GraphPropertyConflict
   Guard(@execution_relation.FixedInputGuardIssue)
   ControlWorkLimit
 }

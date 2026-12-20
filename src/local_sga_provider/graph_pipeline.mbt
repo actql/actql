@@ -589,6 +589,7 @@ fn terminal_poll(
   progress : Int64,
   work : Int64,
   stopped : Bool,
+  failure~ : @connector.FixedComputeIssue = issue(),
 ) -> @local.ManagedProviderPoll? {
   guard delta(progress, value.stage_progress) is Some(progress_delta) &&
     delta(work, value.stage_work) is Some(work_delta) else {
@@ -599,7 +600,7 @@ fn terminal_poll(
   if stopped {
     Some(@local.managed_provider_stopped_poll(progress_delta, work_delta))
   } else {
-    Some(@local.managed_provider_failed(issue(), progress_delta, work_delta))
+    Some(@local.managed_provider_failed(failure, progress_delta, work_delta))
   }
 }
 
@@ -706,8 +707,14 @@ fn advance_execution(
               progress,
               work,
             )
-          Ok(@sga.UnionFailed(_, progress~, work~)) => {
-            guard terminal_poll(value, progress, work, false) is Some(poll) else {
+          Ok(@sga.UnionFailed(cause, progress~, work~)) => {
+            let failure = match cause {
+              @sga.UnionFoldProperty(@sga.UnionPropertyConflict) =>
+                @connector.GraphPropertyConflict
+              _ => issue()
+            }
+            guard terminal_poll(value, progress, work, false, failure~)
+              is Some(poll) else {
               return fail_execution(value)
             }
             return Ok(poll)

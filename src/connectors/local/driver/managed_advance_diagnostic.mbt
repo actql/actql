@@ -68,6 +68,7 @@ fn local_managed_compute_failure_cause(
       @connector.PlanningLimit => "compute.planning_limit"
       @connector.NegativeQuantity => "compute.negative_quantity"
       @connector.Cost(_) => "compute.cost"
+      @connector.GraphPropertyConflict => "compute.graph_property_conflict"
       @connector.Guard(_) => "compute.guard"
       @connector.ControlWorkLimit => "compute.control_work_limit"
       @connector.Execution(original) =>

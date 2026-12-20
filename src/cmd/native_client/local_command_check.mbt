@@ -1701,6 +1701,8 @@ fn local_file_fixed_compute_failure_message(
       "LocalOriginalSourceWorkUnavailable:compute-driver-fixed-negative-quantity"
     ControlWorkLimit =>
       "LocalOriginalSourceWorkUnavailable:compute-driver-fixed-control-work"
+    GraphPropertyConflict =>
+      "LocalOriginalSourceWorkUnavailable:compute-driver-graph-property-conflict"
     Execution(original) => local_file_sequence_failure_message(original)
     Cost(original) => local_file_cost_failure_message(original)
     Guard(original) => local_file_guard_failure_message(original)

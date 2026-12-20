@@ -228,6 +228,7 @@ fn NativeLocalPreparedValuesTasks::finish(
                 ),
               ),
             )
+            | Configuration(GraphPropertyConflict)
             | ExecutionCapacityRefusal(
               @resources.RetentionLimit
               | @resources.ExecutionLimit,

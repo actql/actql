@@ -827,6 +827,7 @@ fn installed_original_filter_driver_case(
             NegativeQuantity => "FixedCompute.NegativeQuantity"
             ControlWorkLimit => "FixedCompute.ControlWorkLimit"
             Execution(_) => "FixedCompute.Execution"
+            GraphPropertyConflict => "FixedCompute.GraphPropertyConflict"
             Cost(_) => "FixedCompute.Cost"
             Guard(_) => "FixedCompute.Guard"
           }
