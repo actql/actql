@@ -74,7 +74,7 @@ test('read-only ref lookup verifies exact ref/type and never follows token-beari
 });
 test('preflight remains mandatory at the final gate without delaying independent jobs', () => {
   const heavy = ['core-js', 'core-common', 'core-darwin', 'host', 'client-packages', 'client-supported-versions', 'client-supported-sdk-versions', 'client-distribution', 'client-distribution-native', 'client-distribution-callers',
-    'client-distribution-mutations', 'client-distribution-packed', 'client-packed', 'client-packed-connectors', 'client-packed-query-native', 'client-packed-composition', 'client-salesforce', 'client-readme-packed', 'client-direct-model',
+    'client-distribution-packed', 'client-packed', 'client-packed-connectors', 'client-packed-query-native', 'client-packed-composition', 'client-salesforce', 'client-readme-packed', 'client-direct-model',
     'native-cli-installed', 'native-cli-linux-local', 'native-cli-linux-local-installed', 'native-cli-linux-local-mock', 'native-workloads', 'native-http', 'proof-checks', 'pipeline-differential', 'proof-mutations', 'native-macos-workloads',
     'native-separated-network', 'workers', 'connector-addition', 'duckdb-node'];
   for (const name of [...heavy, 'lint', 'spec']) {

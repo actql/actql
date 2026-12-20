@@ -15,7 +15,7 @@ export type LocalCheckPolicy<Classification extends string = MoonClassification 
 export const heavyJobs = Object.freeze([
   'core', 'host', 'native-cli-installed', 'native-cli-linux-local', 'native-cli-linux-local-installed', 'native-cli-linux-local-mock', 'native', 'native-http', 'proof-checks', 'pipeline-differential', 'proof-mutations',
   'client-packages', 'client-readme-packed', 'client-model-packed', 'client-distribution', 'client-distribution-native', 'client-packed', 'client-packed-connectors', 'client-packed-query-native', 'client-packed-composition', 'client-salesforce',
-  'client-distribution-callers', 'client-distribution-mutations',
+  'client-distribution-callers',
   'client-distribution-packed',
   'workers', 'connector-addition', 'duckdb-node', 'spec',
 ]);

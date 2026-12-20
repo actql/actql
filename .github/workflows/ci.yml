@@ -189,9 +189,6 @@ jobs:
       - run: npm ci
       - name: Check tracked JavaScript source exceptions
         run: npm run check:javascript-sources
-      - name: Check scheduled Client mutation anchors
-        if: github.event_name == 'pull_request'
-        run: node scripts/check-client-mutation-anchors.mjs
       - name: Reject inconsistent operation support and acceptance evidence before fan-out
         run: node --test scripts/pure-operation-inventory.test.mjs
       - name: Check Native diagnostic counter assignments before fan-out
@@ -1846,6 +1843,8 @@ jobs:
           packages/client-wire/connected-request-shapes.test.mjs
           packages/client-wire/submission-check-observations.test.mjs
           packages/sdk/structured-program-check-observations.test.mjs
+          packages/sdk/submission-check-observations.test.mjs
+          packages/sdk/effect-uncertainty.test.mjs
           packages/sdk/scoped-authoring-check.test.mjs
           packages/sdk/cancel-identity.test.mjs
           packages/sdk/read-progress.test.mjs
@@ -1916,6 +1915,7 @@ jobs:
           adapters/host-node/client-values-fragment-capacity.test.mjs
           adapters/host-node/client-values-capacity-custody.test.mjs
           adapters/host-node/client-submission-input.test.mjs
+          adapters/host-node/client-operation-input-rejection.test.mjs
           adapters/host-node/client-cancel-response-loss.test.mjs
           adapters/host-node/client-cancellation-attempt-public.test.mjs
           adapters/host-node/client-effect-cancellation-public.test.mjs
@@ -2342,70 +2342,6 @@ jobs:
           node scripts/local-checks.mjs test node --
           --test-name-pattern 'acquired SERIALIZE feeds the same Run'
           adapters/host-node/installed-content-infer-public.test.mjs
-  # Mutation checks run on schedule and manual dispatch only.
-  client-distribution-mutations:
-    if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && !inputs.performance_matrix && !inputs.packed_query_evidence_probe && github.event_name != 'pull_request' && needs.select-targets.outputs.profile == 'full' }}
-    needs: [select-targets, client-packages, client-distribution-runtime]
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - {mutation: read-row, script: check-read-row-mutations.mjs}
-          - {mutation: submission-input, script: check-submission-input-mutations.mjs}
-          - {mutation: submission-check-observation, script: check-submission-check-observation-mutations.mjs}
-          - {mutation: effect-uncertainty, script: check-effect-uncertainty-mutations.mjs}
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with:
-          persist-credentials: false
-          # The unchanged compatibility consumer reads public pre-extension SDKs.
-          fetch-depth: 0
-      - uses: ./.github/actions/setup-toolchain
-        with:
-          python: 'true'
-      - name: Download the exact Client package artifact
-        id: client-inputs
-        uses: ./.github/actions/download-client-packages
-        with:
-          artifact-id: ${{ needs.client-packages.outputs.artifact-id }}
-          path: ${{ runner.temp }}/actql-client-packages
-      - name: Install pinned AI SDK provider test dependencies
-        run: npm ci --prefix packages/provider-ai-sdk --ignore-scripts --legacy-peer-deps
-      # Separate existing commands so ci-evidence/ci-timing can measure each
-      # preparation stage. The final default-success step remains the barrier.
-      - name: Download the source-backed distribution runtime
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
-        with:
-          artifact-ids: ${{ needs.client-distribution-runtime.outputs.artifact-id }}
-          path: ${{ runner.temp }}/actql-distribution-runtime
-          merge-multiple: true
-      - name: Restore source-backed distribution runtime
-        id: distribution-runtime
-        env:
-          TMPDIR: ${{ github.workspace }}/_build
-        run: node scripts/ci-distribution-runtime.mjs restore "$RUNNER_TEMP/actql-distribution-runtime"
-      - name: Build source-backed distribution adapters
-        id: distribution-adapters
-        env:
-          TMPDIR: ${{ github.workspace }}/_build
-        run: node scripts/build-local-node-adapters.mjs
-      - name: Check publication wire freshness
-        id: distribution-publication-wire-check
-        env:
-          TMPDIR: ${{ github.workspace }}/_build
-        run: node scripts/generate-client-publication-wire.mjs
-      - name: Check Host wire freshness
-        id: distribution-preparation
-        env:
-          TMPDIR: ${{ github.workspace }}/_build
-        run: node scripts/generate-client-host-wire.mjs
-      - name: Test check ${{ matrix.mutation }} mutations
-        if: ${{ !cancelled() && steps.distribution-preparation.outcome == 'success' }}
-        env:
-          TMPDIR: ${{ github.workspace }}/_build
-        run: node scripts/${{ matrix.script }}
   client-distribution-packed:
     if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && !inputs.performance_matrix && !inputs.packed_query_evidence_probe && needs.select-targets.outputs.profile == 'full' }}
     needs: [select-targets, client-packages, native-cli-linux-local]

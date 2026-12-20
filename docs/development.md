@@ -1513,9 +1513,8 @@ differential pipeline run and the structural capacity observations run in
 input of the run's workspace: `src`, `vendor`, `proofs`, the files of the
 harness source snapshot, the modules the runners import from `scripts`, the
 compiler configuration, the CI workflow, its actions or the selector. Scheduled
-and manual runs always run it. Mutation campaigns (`proof-mutations`,
-`client-distribution-mutations`) run only on schedule and manual dispatch;
-pull requests and the aggregate `check` do not wait for them.
+and manual runs always run it. The `proof-mutations` campaign runs on schedule
+and manual dispatch, independently of the pull request and aggregate `check` jobs.
 
 ### Full integration and release evidence
 

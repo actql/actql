@@ -49,11 +49,9 @@ type WorkflowStep = {
   id?: string; name?: string; run?: string; uses?: string; if?: string; shell?: string;
   env?: NodeJS.ProcessEnv; with?: Record<string, string>; 'continue-on-error'?: boolean; 'timeout-minutes'?: number;
 };
-type MatrixEntry = {script: string; mutation?: string};
 type WorkflowJob = {if?: string; name?: string; needs?: string[]; steps: WorkflowStep[];
   outputs?: Record<string, string>; env?: NodeJS.ProcessEnv; 'runs-on'?: string | string[];
-  'timeout-minutes'?: number; 'continue-on-error'?: boolean;
-  strategy?: {matrix: {include: MatrixEntry[]; node?: string[]; group?: string[]}; 'fail-fast'?: boolean}};
+  'timeout-minutes'?: number; 'continue-on-error'?: boolean};
 type HookFault = Error & {code?: string; cause?: unknown; primaryCode?: string};
 type SerializedEvent = Record<string, unknown>;
 type CheckpointRecords = Parameters<typeof checkpointObservationRecord>[0];
@@ -75,18 +73,11 @@ type ScriptSelection = readonly string[];
 const root = fileURLToPath(new URL('../', import.meta.url));
 const {jobs} = parse(readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8')) as Workflow;
 const normal = "${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && !inputs.performance_matrix && !inputs.packed_query_evidence_probe && needs.select-targets.outputs.profile == 'full' }}";
-const groups = ['client-packages', 'client-supported-versions', 'client-supported-sdk-versions', 'client-distribution', 'client-distribution-native', 'client-distribution-callers', 'client-distribution-mutations', 'client-distribution-packed', 'client-packed', 'client-packed-connectors', 'client-packed-composition', 'client-salesforce', 'client-model-packed'];
-// Mutation checks run on schedule and manual dispatch only; the aggregate does not wait for them.
-const scheduledOnly = 'client-distribution-mutations';
-const acceptanceGroups = [...groups, 'native-cli-installed', 'client-packed-query-native']
-  .filter(name => name !== scheduledOnly);
+const groups = ['client-packages', 'client-supported-versions', 'client-supported-sdk-versions', 'client-distribution', 'client-distribution-native', 'client-distribution-callers', 'client-distribution-packed', 'client-packed', 'client-packed-connectors', 'client-packed-composition', 'client-salesforce', 'client-model-packed'];
+const acceptanceGroups = [...groups, 'native-cli-installed', 'client-packed-query-native'];
 const consumers = ['client-distribution', 'client-distribution-native', 'client-distribution-callers',
-  'client-distribution-mutations', 'client-distribution-packed', 'client-packed', 'client-packed-connectors', 'client-packed-composition', 'client-model-packed'];
-const runs = (name: string) => jobs[name].steps.filter(step => step!.run!).flatMap(step => {
-  const command = step!.run!!.trim();
-  if (name !== 'client-distribution-mutations' || !command.includes('${{ matrix.script }}')) return [command];
-  return jobs[name].strategy!.matrix.include.map(({script}) => command.replace('${{ matrix.script }}', script));
-});
+  'client-distribution-packed', 'client-packed', 'client-packed-connectors', 'client-packed-composition', 'client-model-packed'];
+const runs = (name: string) => jobs[name].steps.flatMap(step => step.run ? [step.run.trim()] : []);
 const run = (script: string, env: NodeJS.ProcessEnv) => spawnSync('bash', ['-eo', 'pipefail', '-c', script], {
   cwd: root, env: {...process.env, ...env}, encoding: 'utf8',
 });
