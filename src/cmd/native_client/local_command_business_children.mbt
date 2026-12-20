@@ -207,20 +207,6 @@ fn LocalCommandPreparationOriginal::open_business_store(
 }
 
 ///|
-// The command has one close after the physical children return. Each retained
-// row and cell took a paid advancement of this lookup; each planned request
-// and known key also took work before insertion. The original work therefore
-// bounds these finite reclamation loops, which stop when their arrays empty.
-// Active borrows and settlement refusal still return from the original owner.
-fn finish_native_keyed_lookup_cleanup(
-  lookup : @run_host.ClientKeyedLookupInput,
-) -> Result[Bool, @run_host.ClientKeyedRequestIssue] {
-  let work = @run_host.client_keyed_lookup_input_work(lookup)
-  let quantum = Int64::max(1L, Int64::min(work, 2147483647L)).to_int()
-  @run_host.cleanup_client_keyed_lookup_input(lookup, quantum)
-}
-
-///|
 // Run only after the original borrowed command callback has returned. Compute
 // cleanup uses its actual execution frame; Store cleanup uses its own original
 // Read/SQL route. Their acknowledgements never substitute for each other.
@@ -284,179 +270,27 @@ fn LocalCommandPreparationOriginal::close_business_compute_children(
     if !business.file.retire_model_publication() {
       return Err(CommandBusinessPublication)
     }
-    if business.effect_model is Some(state) &&
-      state.first._retained_models.is_empty() {
-      match state.close_direct_request(business.request_run) {
-        Err(Review(issue)) => return Err(CommandBusinessModel(issue))
+    if business.effect_model is Some(state) {
+      match state.close_request(business.request_run, business.model_work) {
+        Err(Review(issue) | Model(issue)) => return Err(CommandBusinessModel(issue))
         Err(Target(issue)) => return Err(local_effect_target_cause(issue))
         Err(Source(issue)) => return Err(CommandBusinessSource(issue))
         Err(Evidence(issue)) => return Err(CommandBusinessSourceIdentity(issue))
-        Err(_) => return Err(CommandBusinessChildren)
-        Ok(false) => return Err(CommandBusinessChildren)
+        Err(_) | Ok(false) => return Err(CommandBusinessChildren)
         Ok(true) => business.effect_model = None
       }
-    }
-    if business.effect_model is Some(state) {
-      match state.close_publication_children(business.request_run) {
-        Err(Review(issue)) => return Err(CommandBusinessModel(issue))
-        Err(Target(issue)) => return Err(local_effect_target_cause(issue))
-        Err(_) => return Err(CommandBusinessChildren)
+    } else {
+      if business.model_run is Some(model) {
+        model.owner.release_completions()
+      }
+      match @local_host.close_original_model_works(business.model_work) {
+        Err(issue) => return Err(CommandBusinessModel(issue))
         Ok(false) => return Err(CommandBusinessChildren)
         Ok(true) => ()
       }
-      // The observation issuer owns its original publication backing. Cut
-      // this caller alias before Work retires that issuer and its reservation.
-      state._retained_local_model_observation = None
-      state._retained_local_model_dependencies = None
-      if state.model_use is Some(held) {
-        @infer.release_output(held) |> ignore
-        state.model_use = None
+      if business.model_run is Some(model) {
+        model.owner.retire_whole_sources()
       }
-    }
-    if business.model_run is Some(model) {
-      model.owner.release_completions()
-    }
-    match @local_host.close_original_model_works(business.model_work) {
-      Err(issue) => return Err(CommandBusinessModel(issue))
-      Ok(false) => return Err(CommandBusinessChildren)
-      Ok(true) => ()
-    }
-    if business.model_run is Some(model) {
-      model.owner.retire_whole_sources()
-    }
-    if business.effect_model is Some(state) {
-      match state.acquisition.retry_failed_sources() {
-        Err(issue) => return Err(CommandBusinessSource(issue))
-        Ok(false) => return Err(CommandBusinessChildren)
-        Ok(true) => ()
-      }
-      if state.model_read is Some(held) && held.scan is Some(scan) {
-        if !@query.cancel_captured_source_cell_identity(scan) {
-          return Err(CommandBusinessChildren)
-        }
-        held.scan = None
-      }
-      if state.model_read is Some(held) {
-        for index = held.roots.length() - 1; index >= 0; index = index - 1 {
-          let root = held.roots[index]
-          if root.child is Some(child) {
-            @local_compute.cancel_managed_provider(child) |> ignore
-            match @local_compute.cleanup_managed_provider(child) {
-              Ok(true) => ()
-              _ => return Err(CommandBusinessChildren)
-            }
-          }
-          root.output = None
-          root.completed = None
-          root.child = None
-          root.inputs.clear()
-          root.inputs.shrink_to_fit()
-          root.bindings.clear()
-          root.bindings.shrink_to_fit()
-        }
-        held.roots.clear()
-        held.roots.shrink_to_fit()
-      }
-      // Stop new assembly work without returning its backing. Raw envelopes
-      // borrowed by Source/Store children remain funded by this SAME lookup
-      // until those original physical children have retired and cut aliases.
-      if state.lookup is Some(lookup) {
-        @run_host.stop_client_keyed_lookup_input(lookup)
-      }
-      match state.acquisition.close_captures() {
-        Err(issue) => return Err(CommandBusinessSource(issue))
-        Ok(false) => return Err(CommandBusinessChildren)
-        Ok(true) => ()
-      }
-      if state.lookup is Some(lookup) {
-        match finish_native_keyed_lookup_cleanup(lookup) {
-          Err(_) => return Err(CommandBusinessChildren)
-          Ok(false) => return Err(CommandBusinessChildren)
-          Ok(true) => state.lookup = None
-        }
-      }
-      if state.prefix is Some(prefix) {
-        let original = @local_values.client_original_composed_keyed_prefix_execution(
-          prefix,
-        )
-        @local_values.cancel_client_serialization_prefix(original) |> ignore
-        match @local_values.cleanup_client_serialization_prefix(original) {
-          Err(_) => return Err(CommandBusinessChildren)
-          Ok(false) => return Err(CommandBusinessChildren)
-          Ok(true) => state.prefix = None
-        }
-      }
-      if state.acquisition.return_reads() is Err(_) {
-        return Err(CommandBusinessChildren)
-      }
-      for read in state.keyed_reads {
-        match
-          read.release((original, _) => {
-            @local_values.retire_installed_keyed_source_read(original).map(_ => {
-              true
-            })
-          }) {
-          Err(_) => return Err(CommandBusinessChildren)
-          Ok(_) => ()
-        }
-      }
-      state.keyed_reads.clear()
-      state.keyed_reads.shrink_to_fit()
-      if state.model_read is Some(held) {
-        held.identities.clear()
-        held.identities.shrink_to_fit()
-        held.logicals.clear()
-        held.logicals.shrink_to_fit()
-        held.observations.clear()
-        held.observations.shrink_to_fit()
-        let read = held.read
-        match
-          @run_host.stop_client_model_read_checked(
-            state.scope.unwrap(),
-            read,
-            state.first.model_compiled.unwrap(),
-            state.first.definition,
-            state.model_graph(),
-          ) {
-          Err(_) => return Err(CommandBusinessChildren)
-          Ok(_) => ()
-        }
-        match
-          @run_host.settle_client_model_read_checked(
-            read,
-            state.first.model_compiled.unwrap(),
-            state.first.definition,
-            state.model_graph(),
-            true,
-          ) {
-          Err(_) => return Err(CommandBusinessChildren)
-          Ok(_) => state.model_read = None
-        }
-      }
-      state.acquisition.source_reads.clear()
-      state.acquisition.source_reads.shrink_to_fit()
-      if business.request_run is Some(run) {
-        match @local_values.quiesce_installed_managed_run(run) {
-          Err(_) => return Err(CommandBusinessChildren)
-          Ok(_) => ()
-        }
-      }
-      state.acquisition.release_capture_aliases()
-      if state.scope is Some(scope) {
-        match
-          @run_host.finish_client_model_read_scope(
-            scope,
-            state.first.model_compiled.unwrap(),
-            state.first.definition,
-            state.model_graph(),
-            true,
-          ) {
-          Err(_) => return Err(CommandBusinessChildren)
-          Ok(false) => return Err(CommandBusinessChildren)
-          Ok(true) => state.scope = None
-        }
-      }
-      business.effect_model = None
     }
     match host.leave_domain_retained_execution(execution) {
       Err(issue) => return Err(CommandRetainedExecution(issue))

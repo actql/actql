@@ -41,7 +41,6 @@ import {
   "actql/actql/platform_native/publication_store" @local_store,
   "actql/actql/platform_native/run_publication" @local_publication,
   "actql/actql/execution_relation" @execution,
-  "actql/actql/execution_query" @query,
   "actql/actql/physical_cost" @cost,
   "actql/actql/source_frontend" @frontend,
   "actql/actql/program_check" @checked,
@@ -65,6 +64,7 @@ import {
 }
 
 import {
+  "actql/actql/execution_query" @query,
   "actql/actql/lowering_relation" @test_lower,
   "actql/actql/pipeline_typing" @pipeline,
   "actql/actql/sourceview_resolution" @sourceviews,

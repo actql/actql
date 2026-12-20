@@ -219,8 +219,8 @@ fn InstalledLocalSubmission::close_work(
     }
     if self.effect_work is Some(work) {
       work.read_lifetime.stop()
-      match work.close_direct_request(self.managed) {
-        Err(Review(issue)) => return Err(ModelWork(issue))
+      match work.close_request(self.managed, self.model.work) {
+        Err(Review(issue) | Model(issue)) => return Err(ModelWork(issue))
         Ok(true) => self.effect_work = None
         _ => return Err(PublicationUnavailable)
       }

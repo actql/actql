@@ -329,6 +329,7 @@ pub fn NativeLocalFileEffectWork::save_review_in_original_read(
 ///|
 pub(all) enum NativeLocalFileEffectCloseIssue {
   Review(NativeClientMockModelIssue)
+  Model(NativeClientMockModelIssue)
   Target(NativeLocalFileEffectTargetIssue)
   Source(@row_file.NativeRelationFileIssue)
   Read(@local.ClientInstalledSourceReadIssue)
@@ -440,4 +441,180 @@ pub fn NativeLocalFileEffectWork::close_direct_request(
   }
   self.acquisition.release_capture_aliases()
   Ok(true)
+}
+
+///|
+/// Return the same Effect's output borrows, Model, Source and Request children.
+pub fn NativeLocalFileEffectWork::close_request(
+  self : Self,
+  run : @local.ClientInstalledManagedRun?,
+  models : Array[NativeClientMockModelWork],
+) -> Result[Bool, NativeLocalFileEffectCloseIssue] {
+  if self.first._retained_models.is_empty() {
+    return self.close_direct_request(run)
+  }
+  match self.close_publication_children(run) {
+    Err(issue) => return Err(issue)
+    Ok(false) => return Ok(false)
+    Ok(true) => ()
+  }
+  // The observation issuer owns its original publication backing. Cut
+  // this caller alias before Work retires that issuer and its reservation.
+  self._retained_local_model_observation = None
+  self._retained_local_model_dependencies = None
+  if self.model_use is Some(held) {
+    @infer.release_output(held) |> ignore
+    self.model_use = None
+  }
+  match close_original_model_works(models) {
+    Err(issue) => return Err(Model(issue))
+    Ok(false) => return Ok(false)
+    Ok(true) => ()
+  }
+  match self.acquisition.retry_failed_sources() {
+    Err(issue) => return Err(Source(issue))
+    Ok(false) => return Ok(false)
+    Ok(true) => ()
+  }
+  if self.model_read is Some(held) && held.scan is Some(scan) {
+    if !@execution_query.cancel_captured_source_cell_identity(scan) {
+      return Ok(false)
+    }
+    held.scan = None
+  }
+  if self.model_read is Some(held) {
+    for index = held.roots.length() - 1; index >= 0; index = index - 1 {
+      let root = held.roots[index]
+      if root.child is Some(child) {
+        @compute_local.cancel_managed_provider(child) |> ignore
+        match @compute_local.cleanup_managed_provider(child) {
+          Ok(true) => ()
+          _ => return Ok(false)
+        }
+      }
+      root.output = None
+      root.completed = None
+      root.child = None
+      root.inputs.clear()
+      root.inputs.shrink_to_fit()
+      root.bindings.clear()
+      root.bindings.shrink_to_fit()
+    }
+    held.roots.clear()
+    held.roots.shrink_to_fit()
+  }
+  // Stop new assembly work without returning its backing. Raw envelopes
+  // borrowed by Source/Store children remain funded by this SAME lookup
+  // until those original physical children have retired and cut aliases.
+  if self.lookup is Some(lookup) {
+    @host.stop_client_keyed_lookup_input(lookup)
+  }
+  match self.acquisition.close_captures() {
+    Err(issue) => return Err(Source(issue))
+    Ok(false) => return Ok(false)
+    Ok(true) => ()
+  }
+  if self.lookup is Some(lookup) {
+    match finish_file_effect_keyed_lookup_cleanup(lookup) {
+      Err(_) => return Ok(false)
+      Ok(false) => return Ok(false)
+      Ok(true) => self.lookup = None
+    }
+  }
+  if self.prefix is Some(prefix) {
+    let original = @local.client_original_composed_keyed_prefix_execution(
+      prefix,
+    )
+    @local.cancel_client_serialization_prefix(original) |> ignore
+    match @local.cleanup_client_serialization_prefix(original) {
+      Err(_) => return Ok(false)
+      Ok(false) => return Ok(false)
+      Ok(true) => self.prefix = None
+    }
+  }
+  if self.acquisition.return_reads() is Err(_) {
+    return Ok(false)
+  }
+  for read in self.keyed_reads {
+    match
+      read.release((original, _) => {
+        @local.retire_installed_keyed_source_read(original).map(_ => {
+          true
+        })
+      }) {
+      Err(_) => return Ok(false)
+      Ok(_) => ()
+    }
+  }
+  self.keyed_reads.clear()
+  self.keyed_reads.shrink_to_fit()
+  if self.model_read is Some(held) {
+    held.identities.clear()
+    held.identities.shrink_to_fit()
+    held.logicals.clear()
+    held.logicals.shrink_to_fit()
+    held.observations.clear()
+    held.observations.shrink_to_fit()
+    let read = held.read
+    match
+      @host.stop_client_model_read_checked(
+        self.scope.unwrap(),
+        read,
+        self.first.model_compiled.unwrap(),
+        self.first.definition,
+        self.model_graph(),
+      ) {
+      Err(_) => return Ok(false)
+      Ok(_) => ()
+    }
+    match
+      @host.settle_client_model_read_checked(
+        read,
+        self.first.model_compiled.unwrap(),
+        self.first.definition,
+        self.model_graph(),
+        true,
+      ) {
+      Err(_) => return Ok(false)
+      Ok(_) => self.model_read = None
+    }
+  }
+  self.acquisition.source_reads.clear()
+  self.acquisition.source_reads.shrink_to_fit()
+  if run is Some(run) {
+    match @local.quiesce_installed_managed_run(run) {
+      Err(_) => return Ok(false)
+      Ok(_) => ()
+    }
+  }
+  self.acquisition.release_capture_aliases()
+  if self.scope is Some(scope) {
+    match
+      @host.finish_client_model_read_scope(
+        scope,
+        self.first.model_compiled.unwrap(),
+        self.first.definition,
+        self.model_graph(),
+        true,
+      ) {
+      Err(_) => return Ok(false)
+      Ok(false) => return Ok(false)
+      Ok(true) => self.scope = None
+    }
+  }
+  Ok(true)
+}
+
+///|
+// The File Work closes after the physical children return. Each retained
+// row and cell took a paid advancement of this lookup; each planned request
+// and known key also took work before insertion. The original work therefore
+// bounds these finite reclamation loops, which stop when their arrays empty.
+// Active borrows and settlement refusal still return from the original owner.
+pub fn finish_file_effect_keyed_lookup_cleanup(
+  lookup : @host.ClientKeyedLookupInput,
+) -> Result[Bool, @host.ClientKeyedRequestIssue] {
+  let work = @host.client_keyed_lookup_input_work(lookup)
+  let quantum = Int64::max(1L, Int64::min(work, 2147483647L)).to_int()
+  @host.cleanup_client_keyed_lookup_input(lookup, quantum)
 }
