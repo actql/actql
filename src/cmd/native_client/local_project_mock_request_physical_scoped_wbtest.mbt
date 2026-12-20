@@ -353,6 +353,7 @@ fn native_mock_readme_request_issue(
     Request(CheckOutcome(_)) => "Request.CheckOutcome"
     Request(QuerySyntax(_)) => "Request.QuerySyntax"
     Request(QueryLowering(_)) => "Request.QueryLowering"
+    Request(QueryWithParameterLimit(_)) => "Request.QueryWithParameterLimit"
     Request(Publication(_)) => "Request.Publication"
     InvalidSubmittedInput => "InvalidSubmittedInput"
     SubmittedInputLimit => "SubmittedInputLimit"

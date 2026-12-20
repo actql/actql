@@ -2321,6 +2321,7 @@ pub suberror ClientRequestTerminalIssue {
   Publication(@client_source_publication.PreparedPublicationIssue)
   QuerySyntax(ClientRequestQuerySyntaxIssue)
   QueryLowering(ClientRequestQueryLoweringIssue)
+  QueryWithParameterLimit(ClientRequestTerminalIssue)
 }
 
 // Types and methods

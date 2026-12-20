@@ -17,6 +17,7 @@ fn[I] project_request_query_check_outcome(
   correlation_ref : String,
   source_namespace : @local_preparation.ClientCheckSourceNamespace?,
   original_parameters : String?,
+  parameter_limit~ : Bool,
 ) -> Result[String?, ClientRequestPreparationIssue] {
   let phase = owner.phase
   if phase != QuerySyntaxFailed && phase != QueryLoweringFailed {
@@ -106,14 +107,15 @@ fn[I] project_request_query_check_outcome(
     .unwrap_or(false) {
     return Err(Policy)
   }
+  let has_parameters = owner.native_parameters is Some(_) || parameter_limit
   if (owner.native_query_declarations is Some(_)) !=
     (declarations_revision is Some(_)) ||
     (declarations_revision is None && declarations_bytes != 0) ||
-    (owner.native_parameters is Some(_)) != (parameters_revision is Some(_)) ||
+    has_parameters != (parameters_revision is Some(_)) ||
     (parameters_revision is None && parameters_bytes != 0) ||
     (
       original_parameters is Some(body) &&
-      (owner.native_parameters is None || body.length() > parameters_bytes)
+      (!has_parameters || body.length() > parameters_bytes)
     ) {
     return Err(ForeignOriginal)
   }
@@ -128,7 +130,8 @@ fn[I] project_request_query_check_outcome(
     owner.native_query_declarations
     .map(pair => @parameters.declaration_count(pair.1).to_int64())
     .unwrap_or(0L) +
-    4L
+    4L +
+    (if parameter_limit { 1L } else { 0L })
   guard request_check_observation_inventory_bytes(
       visible_publication, findings, units,
     )
@@ -266,6 +269,7 @@ fn[I] project_request_query_check_outcome(
             binding_supplied~,
             binding_limits~,
             original_parameters~,
+            parameter_limit~,
           ),
         ),
       )

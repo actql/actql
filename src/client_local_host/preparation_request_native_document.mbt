@@ -87,7 +87,7 @@ pub fn[I] prepare_request_native_document_check(
     None => raise Preparation(Policy)
     Some(value) => value
   }
-  if parameters is Some(body) {
+  let parameter_limit = if parameters is Some(body) {
     let (source, tree) = @local_preparation.local_parameter_input_limits()
     let selected = match
       request_native_document_limits(body, { source, tree, max_stages: 0, }) {
@@ -99,19 +99,28 @@ pub fn[I] prepare_request_native_document_check(
       Err(issue) => raise Preparation(issue)
       Ok(_) => ()
     }
-    owner.native_parameters = match
+    let issue = match
       @local_preparation.admit_local_parameter_document(
         body,
         selected.source,
         selected.tree,
       ) {
+      Ok(value) => {
+        owner.native_parameters = Some(value)
+        None
+      }
+      Err(issue) if static_check &&
+        (format == @frontend.Text || format == @frontend.Sql) &&
+        issue.analysis_limited() => Some(issue)
       Err(issue) => {
         owner.phase = ProgramJsonFailed
         raise Preparation(Parameters(issue))
       }
-      Ok(value) => Some(value)
     }
     owner.phase = Open
+    issue
+  } else {
+    None
   }
   owner.native_parameters_ready = true
   if declarations is Some(body) {
@@ -162,30 +171,48 @@ pub fn[I] prepare_request_native_document_check(
     )
   } else {
     owner.computation_limits = Some(program_limits)
-    ignore(
-      parse_request_query_syntax(
-        owner,
-        input,
-        document,
-        format,
-        lexical_work=request_source_lexical_work(document),
-      ) catch {
-        issue => raise QuerySyntax(issue)
-      },
-    )
-    ignore(
-      lower_request_published_query(
-        owner,
-        input,
-        publication,
-        environment,
-        None,
-        public_primary=true,
-        binding_limits=Some(request_query_binding_limits(standard.checking)),
-      ) catch {
-        issue => raise QueryLowering(issue)
-      },
-    )
+    try {
+      ignore(
+        parse_request_query_syntax(
+          owner,
+          input,
+          document,
+          format,
+          lexical_work=request_source_lexical_work(document),
+        ) catch {
+          issue => raise QuerySyntax(issue)
+        },
+      )
+      ignore(
+        lower_request_published_query(
+          owner,
+          input,
+          publication,
+          environment,
+          None,
+          public_primary=true,
+          binding_limits=Some(request_query_binding_limits(standard.checking)),
+        ) catch {
+          issue => raise QueryLowering(issue)
+        },
+      )
+    } catch {
+      issue =>
+        if parameter_limit is Some(_) &&
+          issue
+          is (QuerySyntax(Frontend(_))
+          | QueryLowering(Publication(Frontend(_)))) {
+          raise QueryWithParameterLimit(issue)
+        } else {
+          raise issue
+        }
+    }
+    // The query contributed independent syntax and Source findings. A checked
+    // computation still requires the original supplied-value admission.
+    if parameter_limit is Some(issue) {
+      owner.phase = ProgramJsonFailed
+      raise Preparation(Parameters(issue))
+    }
   }
   let catalog = match
     @source_publication.prepared_published_query_catalog(

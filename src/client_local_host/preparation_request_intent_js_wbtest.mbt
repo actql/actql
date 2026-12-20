@@ -925,6 +925,8 @@ fn request_numeric_100000_profile_fixture(
     Err(Publication(_)) => fail("Original100000 Publication")
     Err(QuerySyntax(_)) => fail("Original100000 QuerySyntax")
     Err(QueryLowering(_)) => fail("Original100000 QueryLowering")
+    Err(QueryWithParameterLimit(_)) =>
+      fail("Original100000 QueryWithParameterLimit")
   }
   if normalization_only {
     let prepared = parent.compiled_program.unwrap()

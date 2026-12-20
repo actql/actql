@@ -23,6 +23,7 @@ pub fn client_program_project_original_query_issue(
   binding_supplied~ : @decode.Cursor? = None,
   binding_limits~ : @admitted.Limits? = None,
   original_parameters~ : String? = None,
+  parameter_limit~ : Bool = false,
 ) -> String {
   if source_namespace is Some(complete) &&
     (
@@ -37,6 +38,9 @@ pub fn client_program_project_original_query_issue(
     return check_failed_json("check_context_invalid", correlation_ref)
   }
   let findings : Array[CheckFinding] = []
+  if parameter_limit {
+    findings.push(Limit("analysis_budget_exhausted"))
+  }
   // Borrow one completed same-declaration binding, never bind or validate raw
   // supplied DATA here. Only its proven independent typed mismatch is public.
   if binding_original is Some(original) &&

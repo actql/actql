@@ -87,6 +87,94 @@ test "static native Request preserves Parameters-first malformed input and same 
 }
 
 ///|
+test "static Native query preserves independent findings at the supplied-value analysis limit" {
+  let (environment, publication) = request_query_publication_fixture()
+  let wire = "{\"environmentCid\":\"" +
+    @checked.checking_environment_cid(environment) +
+    "\",\"aliases\":[]}"
+  let parameters = "{\"x\":[" + "1,".repeat(8999) + "1]}"
+  for
+    (document, unresolved, invalid) in [
+      ("SELECT id FROM never_configured", true, false),
+      ("SELECT 1 AS id", false, false),
+      ("SELECT ", false, true),
+    ] {
+    let (owner, input) = native_driver_parent(document + parameters)
+    let checked = Ok(
+      prepare_request_native_document_check(
+        owner,
+        input,
+        document,
+        @frontend.Sql,
+        Some(parameters),
+        None,
+        environment,
+        publication,
+      ),
+    ) catch {
+      issue => Err(issue)
+    }
+    let report = project_local_bound_check(
+      owner,
+      input,
+      checked,
+      document,
+      @frontend.Sql,
+      Some(parameters),
+      None,
+      {
+        publication_wire: wire,
+        reference: "ctx:" + "a".repeat(64),
+        revision: "rev:" + "b".repeat(64),
+        declarations_revision: None,
+        parameters_revision: Some("rev:" + "c".repeat(64)),
+        correlation: "corr:" + "d".repeat(32),
+      },
+    ).unwrap()
+    guard @json.parse(report) is Object(response) &&
+      response.get("report") is Some(Object(view)) &&
+      view.get("coverage") is Some(Object(coverage)) else {
+      fail(report)
+    }
+    assert_eq(
+      view.get("verdict"),
+      Some(Json::string(if invalid { "invalid" } else { "undetermined" })),
+    )
+    assert_eq(
+      coverage.get("limits"),
+      Some(Json::array([{ "code": Json::string("analysis_budget_exhausted") }])),
+    )
+    assert_eq(
+      coverage.get("unresolved"),
+      Some(
+        Json::array(
+          if unresolved {
+            [
+              {
+                "boundary": Json::string("source_resolution"),
+                "reason": Json::string("unresolved_protected"),
+              },
+            ]
+          } else {
+            []
+          },
+        ),
+      ),
+    )
+    if invalid {
+      assert_true(report.contains("query_syntax_invalid"), msg=report)
+    } else {
+      assert_eq(view.get("reasons"), Some(Json::array([])))
+    }
+    assert_eq(owner._observed_query_parse_calls, 1L)
+    assert_eq(owner._observed_query_lower_calls, if invalid { 0L } else { 1L })
+    assert_true(owner.program_check is None && owner.submitted_intent is None)
+    abort_request_preparation_after_cleanup(owner).unwrap()
+    assert_eq(@resources.ledger_usage(owner.ledger).live_reservations, 0)
+  }
+}
+
+///|
 test "static Native Request keeps SQL and Pipe originals with the public main Result" {
   let (environment, publication) = request_query_publication_fixture()
   for

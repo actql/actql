@@ -53,6 +53,7 @@ test "original few long Values retain their complete text working demand" {
     Publication(_) => fail("Publication")
     QuerySyntax(_) => fail("QuerySyntax")
     QueryLowering(_) => fail("QueryLowering")
+    QueryWithParameterLimit(_) => fail("QueryWithParameterLimit")
   }
   let computation = finish_request_checked_computation(
     parent, input, environment, publication,

@@ -9,6 +9,16 @@ pub(all) enum LocalProgramInputIssue {
 }
 
 ///|
+/// A supplied-value analysis limit leaves the independent query check possible.
+pub fn LocalProgramInputIssue::analysis_limited(self : Self) -> Bool {
+  match self {
+    SuppliedSyntax(issue) => check_parse_budget(issue.issue)
+    SuppliedAdmission(issue) => issue.kind is BudgetExceeded
+    InvalidFormat => false
+  }
+}
+
+///|
 pub fn admit_local_program_input(
   format : String,
   parameters : String?,

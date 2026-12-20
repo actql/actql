@@ -30,27 +30,19 @@ pub fn client_program_project_original_input_issue(
   let findings : Array[CheckFinding] = []
   let mut pointer = None
   let stop = match issue {
-    OriginalParametersIssue(SuppliedSyntax(issue)) => {
+    OriginalParametersIssue(InvalidFormat) => Failed("check_request_invalid")
+    OriginalParametersIssue(issue) => {
       findings.push(
-        if check_parse_budget(issue.issue) {
+        if issue.analysis_limited() {
           Limit("analysis_budget_exhausted")
-        } else {
+        } else if issue is SuppliedSyntax(_) {
           SuppliedParseViolation(None)
-        },
-      )
-      Report
-    }
-    OriginalParametersIssue(SuppliedAdmission(issue)) => {
-      findings.push(
-        if issue.kind is BudgetExceeded {
-          Limit("analysis_budget_exhausted")
         } else {
           SuppliedViolation(None)
         },
       )
       Report
     }
-    OriginalParametersIssue(InvalidFormat) => Failed("check_request_invalid")
     OriginalProgramIssue(issue) =>
       check_program_diagnostic(
         findings,

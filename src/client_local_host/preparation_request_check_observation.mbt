@@ -193,11 +193,28 @@ pub fn[I] project_request_check_outcome(
       parameters_bytes, correlation_ref,
     )
   }
-  if terminal is QuerySyntax(_) || terminal is QueryLowering(_) {
+  let (query_terminal, parameter_limit) = match terminal {
+    QueryWithParameterLimit(issue) => (issue, true)
+    _ => (terminal, false)
+  }
+  if query_terminal is QuerySyntax(_) || query_terminal is QueryLowering(_) {
     return project_request_query_check_outcome(
-      owner, input, terminal, visible_publication, context_ref, input_kind, input_revision,
-      input_bytes, declarations_revision, declarations_bytes, parameters_revision,
-      parameters_bytes, correlation_ref, source_namespace, original_parameters,
+      owner,
+      input,
+      query_terminal,
+      visible_publication,
+      context_ref,
+      input_kind,
+      input_revision,
+      input_bytes,
+      declarations_revision,
+      declarations_bytes,
+      parameters_revision,
+      parameters_bytes,
+      correlation_ref,
+      source_namespace,
+      original_parameters,
+      parameter_limit~,
     )
   }
   let original = match terminal {
