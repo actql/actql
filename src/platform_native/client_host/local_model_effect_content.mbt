@@ -59,6 +59,7 @@ fn[ScopeIssue] NativeLocalFileEffectWork::capture_model_content_in_original_read
   work : NativeClientMockModelWork,
   store : @publication_store.Store,
   installation : @local.ClientLocalRunInstallationData,
+  record_bytes : Int32,
   selected_files : Array[LocalProjectMockFileSource]?,
   connection : String,
   adoption_cid : String,
@@ -100,11 +101,6 @@ fn[ScopeIssue] NativeLocalFileEffectWork::capture_model_content_in_original_read
     Some((keyed, prefix, files))
   })
   guard selected is Some((keyed, prefix, files)) else { return }
-  guard installation.store_record_bytes > 0L &&
-    installation.store_record_bytes <= 2147483647L else {
-    refuse_model_effect_content("LocalOriginalStoreRecordCodecUnavailable")
-  }
-  let record_bytes = installation.store_record_bytes.to_int()
   let authorize = (
     source : LocalProjectMockSourceDeclaration,
     view : @rows.RowDeclaredView,

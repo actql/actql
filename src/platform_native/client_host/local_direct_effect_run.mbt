@@ -477,7 +477,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_model_in_original_read(
     )
   }
   self.capture_model_content_in_original_read(
-    journal, run, scope, work, store, installation, files, connection, adoption_cid,
+    journal, run, scope, work, store, installation, record_bytes, files, connection, adoption_cid,
     completed, ports,
   )
   let model_max_work = self.open_captured_model_in_original_read(
@@ -486,7 +486,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_model_in_original_read(
   work.drive_file_effect_in_original_read(
     journal,
     store,
-    installation,
+    record_bytes,
     model_max_work,
     ports,
     async fn(work, store) raise Error { await_io(work, operation, store) },

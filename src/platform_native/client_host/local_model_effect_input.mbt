@@ -200,7 +200,7 @@ async fn[ScopeIssue] NativeClientMockModelWork::drive_file_effect_in_original_re
   self : Self,
   journal : NativeLocalJournalCapture,
   store : @publication_store.Store,
-  installation : @local.ClientLocalRunInstallationData,
+  record_bytes : Int32,
   model_max_work : Int32,
   ports : NativeLocalFileEffectPorts[ScopeIssue],
   await_io : async (NativeClientMockModelWork, @publication_store.Store) -> Unit raise Error,
@@ -210,6 +210,9 @@ async fn[ScopeIssue] NativeClientMockModelWork::drive_file_effect_in_original_re
       "LocalOriginalModelExecutionUnavailable", issue,
     )
   }
+  let settlement_limits = @model.model_call_settlement_export_limits(
+    record_bytes, model_max_work,
+  )
   fn advance() -> Result[NativeOriginalModelProgress, Error] {
     let poll = ports.with_request(journal, () => {
       require_model_effect_step(self.advance())
@@ -232,20 +235,9 @@ async fn[ScopeIssue] NativeClientMockModelWork::drive_file_effect_in_original_re
     }
   }
   fn settle() -> Result[Unit, Error] {
-    guard installation.store_record_bytes > 0L &&
-      installation.store_record_bytes <= 2147483647L else {
-      return Err(
-        NativeLocalFileEffectModelIssue::Input(
-          "LocalOriginalStoreRecordCodecUnavailable",
-        ),
-      )
-    }
     self.settle_original_model_step(
       store,
-      @model.model_call_settlement_export_limits(
-        installation.store_record_bytes.to_int(),
-        model_max_work,
-      ),
+      settlement_limits,
       fn(step) -> Result[Bool, Error] {
         Ok(
           ports.with_request(journal, () => {
