@@ -51,36 +51,51 @@ fn InstalledLocalRuntime::begin_configured_https_request_body(
   }
   guard original.configured_https_scope is Some(_) &&
     original.https_body is None &&
-    (original.submission is None || lane is SourceControl) &&
-    original.connections.connect() is Some(lease) else {
+    (original.submission is None || lane is SourceControl) else {
     original.https_body_turn.release()
+    return Err(Adoption(OriginalResourceScopePending))
+  }
+  // Acquire the original control Read before retaining a request body. A
+  // stopped Source may still own cleanup without an active control Read.
+  let prepared = original.prepare_configured_https_in_original_scope(lane, () => {
+    original.open_configured_https_request_body(lane)
+  })
+  if prepared is Err(_) {
+    match original.https_body {
+      Some(body) => ignore(body.close())
+      None => original.https_body_turn.release()
+    }
+  }
+  prepared
+}
+
+///|
+fn InstalledLocalRuntime::open_configured_https_request_body(
+  original : InstalledLocalRuntime,
+  lane : @client.ClientHttpRequestBodyLane,
+) -> Result[ConfiguredHttpsRequestBody, InstalledLocalRuntimeIssue] {
+  guard original.connections.connect() is Some(lease) else {
     return Err(Adoption(OriginalResourceScopePending))
   }
   let input : InstalledLocalSubmissionInput = { admitted_intent: None, }
   guard original.read.prepare_local_request_scope(input) is Some(scope) else {
     lease.seal()
     lease.release()
-    original.https_body_turn.release()
     return Err(Adoption(Closed))
   }
   let work = new_installed_local_submission(lease, scope)
   let body = { original, input, work, lane, phase: Reading, }
   original.https_body = Some(body)
-  let prepared = body.prepare_in_original_scope(() => {
-    work
-    .begin_request_preparation(
-      input,
-      @client.client_local_resource_policy(),
-      original.request_limits,
-      grow_window=lane is SourceControl ||
-        original.retained_carrier_cleanup is Some(_),
-    )
-    .map_err(issue => Submission(issue))
-  })
-  if prepared is Err(_) {
-    ignore(body.close())
-  }
-  prepared.map(_ => body)
+  work
+  .begin_request_preparation(
+    input,
+    @client.client_local_resource_policy(),
+    original.request_limits,
+    grow_window=lane is SourceControl ||
+      original.retained_carrier_cleanup is Some(_),
+  )
+  .map_err(issue => Submission(issue))
+  .map(_ => body)
 }
 
 ///|
@@ -96,7 +111,7 @@ fn ConfiguredHttpsRequestBody::with_preparation(
     self.work.parent is Some(parent) else {
     return Err(Adoption(Closed))
   }
-  self.prepare_in_original_scope(() => {
+  self.original.prepare_configured_https_in_original_scope(self.lane, () => {
     self.work
     .with_request_scope(() => action(parent))
     .map_err(issue => Submission(issue))
@@ -161,11 +176,15 @@ fn ConfiguredHttpsRequestBody::close(
 ) -> Result[Unit, InstalledLocalRuntimeIssue] {
   match self.phase {
     Submitted | Closed => Ok(())
-    Returning => self.prepare_in_original_scope(() => self.close_preparation())
+    Returning => self.original.prepare_configured_https_in_original_scope(self.lane, () => {
+        self.close_preparation()
+      })
     Reading | Prepared => {
       self.phase = Returning
       defer self.original.https_body_turn.release()
-      self.prepare_in_original_scope(() => self.close_preparation())
+      self.original.prepare_configured_https_in_original_scope(self.lane, () => {
+        self.close_preparation()
+      })
     }
   }
 }
@@ -201,12 +220,13 @@ pub fn client_close_configured_https_request_body(
 }
 
 ///|
-fn[T] ConfiguredHttpsRequestBody::prepare_in_original_scope(
+fn[T] InstalledLocalRuntime::prepare_configured_https_in_original_scope(
   self : Self,
+  lane : @client.ClientHttpRequestBodyLane,
   prepare : () -> Result[T, InstalledLocalRuntimeIssue],
 ) -> Result[T, InstalledLocalRuntimeIssue] {
-  if self.lane is SourceControl && self.original.submission is Some(_) {
-    self.original
+  if lane is SourceControl && self.submission is Some(_) {
+    self
     .with_installed_source_control_read(journal => {
       journal.outside_original_read(prepare)
     })
