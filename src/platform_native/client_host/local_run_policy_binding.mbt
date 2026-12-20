@@ -1125,7 +1125,7 @@ fn NativeLocalRunPolicyBinding::lookup_submitted_run_policy_with_operations(
 ) -> Result[@host.ClientLocalRunPolicyOriginal, NativeClientRunJournalIssue] {
   let reads = Some(operations.reads)
   let submission = if retained_result_reference {
-    // The configured Result operation resolved the reference from the Run
+    // The saved Result operation resolved the reference from the Run
     // index in this Read. Looking up a caller's submission epoch here would
     // advance its clock during an unrelated metadata operation.
     guard current() else { return Err(AuthorizationDenied) }

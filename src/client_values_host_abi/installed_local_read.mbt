@@ -211,6 +211,7 @@ fn InstalledLocalRuntime::prepare_saved_read_in_original(
   format~ : String = "jsonl",
   https_subject~ : (String, Bytes)? = None,
   https_download~ : Bool = false,
+  describe~ : Bool = false,
 ) -> Result[InstalledLocalSavedReadSelection, InstalledLocalRuntimeIssue] {
   guard installed_local_run_ref(input) is Some(run_ref) &&
     input is Object(fields) &&
@@ -282,6 +283,7 @@ fn InstalledLocalRuntime::prepare_saved_read_in_original(
         (r, e) => journal.fund_saved_result_read_metadata(r, e),
         https_authority~,
         https_download=download,
+        describe~,
       )
       .map_err(issue => SavedRead(Binding(issue)))
       .bind(binding => {
@@ -717,6 +719,7 @@ fn InstalledLocalRuntime::describe_original_result(
         now,
         format~,
         https_subject~,
+        describe=true,
       )
       .map_err(classify)
       .bind(describe)
@@ -902,8 +905,7 @@ async fn finish_installed_result_read(
         )
         | Result(SavedResultAccessDenied),
       ) => "ResultAccessDenied"
-      SavedRead(Result(SavedResultUnavailable)) if https is Some(_) =>
-        "ResultUnavailable"
+      SavedRead(Result(SavedResultUnavailable)) => "ResultUnavailable"
       _ => "ResultReadFailed"
     }
     (code, issue)

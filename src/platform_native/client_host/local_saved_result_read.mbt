@@ -88,6 +88,7 @@ fn[T, Cause] NativeLocalReadPolicyBinding::with_saved_result_original_in_origina
     NativeSavedResultBodyRead,
     (NativeLocalReadBindingIssue) -> @host.ClientSavedResultReadIssue[Cause],
   ) -> Result[T, @host.ClientSavedResultReadIssue[Cause]],
+  describe~ : Bool = false,
 ) -> Result[
   Result[T, @host.ClientSavedResultReadIssue[Cause]],
   @host.ClientSavedResultReadIssue[Cause],
@@ -169,6 +170,7 @@ fn[T, Cause] NativeLocalReadPolicyBinding::with_saved_result_original_in_origina
                   at,
                   material,
                   operations.reads,
+                  describe~,
                 )
                 .bind(_ => {
                   match

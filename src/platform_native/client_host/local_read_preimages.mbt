@@ -196,6 +196,7 @@ fn NativeLocalReadPolicyBinding::read_admission_preimages(
   original : @host.ClientRequestIdentity,
   facts : @result_access.NativeResultReadFacts,
   actual_policy_cid : String,
+  expires_at~ : String = self.expires_at,
 ) -> Result[NativeLocalReadAdmissionOriginals, NativeLocalReadBindingIssue] {
   let policy_cids = match
     self.selected_policy_cids(original, facts, actual_policy_cid) {
@@ -279,7 +280,7 @@ fn NativeLocalReadPolicyBinding::read_admission_preimages(
       [
         ("data_policy_cids", Texts(policy_cids)),
         ("domain", Text("native_local_read.data_ceiling")),
-        ("expires_at", Text(self.expires_at)),
+        ("expires_at", Text(expires_at)),
         ("max_bytes", Quantity(self.selection.max_bytes)),
         ("max_uses", Quantity(self.selection.max_uses.to_int64())),
         ("read_original_cid", Text(self.selection_cid)),
@@ -301,7 +302,7 @@ fn NativeLocalReadPolicyBinding::read_admission_preimages(
         ("data_ceiling_cid", Text(ceiling.cid)),
         ("domain", Text("native_local_read.egress_admission")),
         ("effective_data_policy_cid", Text(actual_policy_cid)),
-        ("expires_at", Text(self.expires_at)),
+        ("expires_at", Text(expires_at)),
         ("format", Text(facts.request.format)),
         ("material_generation_cid", Text(facts.material_generation_cid)),
         ("max_bytes", Quantity(self.selection.max_bytes)),

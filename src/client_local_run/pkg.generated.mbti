@@ -236,7 +236,7 @@ pub fn prepare_local_run_start(LocalRunPlan, @run_publication_host.ClientRequest
 
 pub fn[E] prepare_local_saved_read_source_with_budget(@physical_resources.Ledger, @ref.Ref[@physical_resources.CapacityReservation?], @run_publication.LocalSDKResultReadSelection, () -> Result[Unit, E], (((@run_publication_host.ClientTaskPolicyConstructionStage) -> Bool)?) -> Result[LocalSDKReadSource, LocalSDKReadOriginalsIssue], capacity_issue~ : E, inactive_issue~ : E, invalid_issue~ : E) -> Result[(LocalSDKReadSource, Int64), E]
 
-pub fn prepare_local_saved_result_description(@run_publication_host.ClientCommittedResultRead, String, String, String, String, String, Int64, @run_publication.CommittedPublicationLimits, @run_publication.CommittedPublicationLimits) -> Result[(String, @run_publication.PublicationContract), LocalSavedResultDescriptionIssue]
+pub fn[Issue] prepare_local_saved_result_description(@run_publication_host.ClientCommittedResultRead, String, String, @run_publication.CommittedPublicationLimits, @run_publication.CommittedPublicationLimits, (String) -> Result[@run_publication.PublicationReadGrantTerms, Issue], (LocalSavedResultDescriptionIssue) -> Issue) -> Result[(String, @run_publication.PublicationContract), Issue]
 
 pub fn[Store, E] prepare_local_saved_run_publication_binding(LocalRunPlan, @run_publication_host.ClientSavedSubmissionSnapshot, @run_publication_host.ClientLocalAdoptedHostMaterial[Store, E], Store, String, String, UInt64, UInt64, @run_publication_host.ClientJournalPhysicalRow, @run_publication_host.ClientJournalPhysicalRow) -> Result[LocalRunPublicationBindingPlan[Store, E], LocalRunPublicationBindingIssue[E]]
 
@@ -307,6 +307,8 @@ pub fn restore_source_free_local_run_policy_original(LocalRunPlan, @run_publicat
 pub fn reuse_local_preflight_result_publication(LocalPublicationPreflight, Int32, LocalResultPublication, @run_publication_host.PublicationOutputExport, @execution_authorization.AdmittedAccountConfiguration) -> Result[LocalResultPublication, LocalPublicationIntentIssue]
 
 pub fn reuse_local_result_publication(LocalResultPublication, LocalComputeHost, LocalRunInvocation, @run_publication_host.PublicationOutputExport, @run_publication.PublicationContract, @execution_authorization.AdmittedAccountConfiguration) -> Result[LocalResultPublication, LocalResultPublicationIssue]
+
+pub fn sdk_manifest_read_terms(String, String, String, String, Int64) -> Result[@run_publication.PublicationReadGrantTerms, LocalSavedResultDescriptionIssue]
 
 pub fn sdk_read_delivery_installation_mutations(LocalSDKReadDeliveryPreparation) -> Array[@run_publication_host.ClientJournalPhysicalMutation]
 

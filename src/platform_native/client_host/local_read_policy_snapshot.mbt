@@ -69,12 +69,13 @@ fn NativeLocalReadPolicyBinding::require_request_in_snapshot(
   observed_at : String,
   material : NativeLocalAdoptionMaterial,
   reads : NativeClientJournalReadAccess,
+  describe~ : Bool = false,
 ) -> Result[Unit, NativeLocalReadBindingIssue] {
   match self.require_current_in_snapshot(material, reads) {
     Ok(_) => ()
     Err(issue) => return Err(issue)
   }
-  match self.require_request_constraints(original, request, observed_at) {
+  match self.require_request_constraints(original, request, observed_at, describe~) {
     Ok(_) => ()
     Err(issue) => return Err(issue)
   }

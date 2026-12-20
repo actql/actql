@@ -192,6 +192,7 @@ fn NativeLocalHostConnection::bind_result_read_policy_for_run_with_capture(
   requested_operations~ : NativeClientJournalOperationAccess,
   https_authority~ : NativeLocalPolicyAuthority? = None,
   https_download~ : Int64? = None,
+  describe~ : Bool = false,
 ) -> Result[NativeLocalReadPolicyBinding, NativeLocalReadBindingIssue] {
   if !physical_equal(self, policy.host) {
     return Err(SelectionMismatch)
@@ -397,6 +398,7 @@ fn NativeLocalHostConnection::bind_result_read_policy_for_run_with_capture(
           now,
           Some(selection.sink),
           https_authority~,
+          retained_result_reference=describe || https_authority is Some(_),
         ) {
         Ok(value) => value
         Err(issue) => return Err(Adoption(issue))
@@ -662,6 +664,7 @@ fn NativeLocalReadPolicyBinding::require_request_constraints(
   original : @host.ClientRequestIdentity,
   request : @result_access.NativeResultAccessRequest,
   observed_at : String,
+  describe~ : Bool = false,
 ) -> Result[Unit, NativeLocalReadBindingIssue] {
   if self.run_policy_original is Some((_, bound, _)) &&
     @host.client_request_identity_relation(bound, original) != @host.SameRequest {
@@ -705,8 +708,10 @@ fn NativeLocalReadPolicyBinding::require_request_constraints(
   guard @values.timestamp_epoch_milliseconds(self.expires_at) is Some(expiry) else {
     return Err(Selection(InvalidOriginal))
   }
-  if !(self.account_purpose
-    is (ConfiguredHttpsResultDescription(_) | ConfiguredHttpsResultDelivery(_))) &&
+  // Descriptions have their own committed metadata retention. This only
+  // applies to a metadata operation; a payload grant keeps its deadline.
+  if !describe &&
+    !(self.account_purpose is ConfiguredHttpsResultDelivery(_)) &&
     observed >= expiry {
     return Err(PolicyExpired)
   }

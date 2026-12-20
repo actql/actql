@@ -510,6 +510,7 @@ fn NativeLocalJournalCapture::lookup_run_policy_in_original_read_for_sink(
   now : Double,
   sink : NativeLocalReadSink?,
   https_authority~ : NativeLocalPolicyAuthority? = None,
+  retained_result_reference~ : Bool = false,
 ) -> Result[@host.ClientLocalRunPolicyOriginal, NativeLocalAdoptionIssue] {
   self.with_current_adoption_material_in_original_read((
     host,
@@ -536,7 +537,7 @@ fn NativeLocalJournalCapture::lookup_run_policy_in_original_read_for_sink(
       operations~,
       stdout_restore=if sink is Some(Stdout) { Some(self) } else { None },
       require_published_result=sink is Some(_),
-      retained_result_reference=https_authority is Some(_),
+      retained_result_reference~,
     )
     .map_err(issue => Journal(issue))
   })

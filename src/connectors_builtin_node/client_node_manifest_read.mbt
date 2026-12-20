@@ -286,18 +286,18 @@ pub fn client_read_node_values_sdk_result_description(
   let (wire, grant) = match
     @client_local_run.prepare_local_saved_result_description(
       original,
-      principal,
-      purpose,
-      attempt_id,
       format,
       at,
-      maximum_bytes,
       {
         wire_bytes: contract_wire_bytes,
         nodes: contract_nodes,
         depth: contract_depth,
       },
       { wire_bytes: reply_wire_bytes, nodes: reply_nodes, depth: reply_depth, },
+      expires_at => @client_local_run.sdk_manifest_read_terms(
+        principal, purpose, attempt_id, expires_at, maximum_bytes,
+      ),
+      issue => issue,
     ) {
     Ok(value) => value
     Err(issue) => return Err(node_description_issue(issue))
