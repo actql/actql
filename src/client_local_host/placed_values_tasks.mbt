@@ -50,7 +50,7 @@ pub(all) struct InstalledPlacedValuesTask {
 }
 
 ///|
-pub type InstalledPlacedValuesSelection = (Int32) -> Result[
+pub type InstalledPlacedValuesSelection = (Int32, @cost.DurationEstimate?) -> Result[
   InstalledPlacedValuesTask?,
   LocalValuesExecutionIssue,
 ]

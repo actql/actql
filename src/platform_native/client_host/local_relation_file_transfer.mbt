@@ -1314,6 +1314,7 @@ pub fn NativeLocalJournalCapture::install_file_site_placement(
     occurrence : @native_publication.NativeRunPublicationOccurrence,
     materials : @host.ClientCapturedTaskRunMaterials,
     task : Int32,
+    local_estimate : @cost.DurationEstimate?,
     file : NativeLocalFileRun,
   ) -> Result[
     @local.InstalledPlacedValuesTask?,
@@ -1381,6 +1382,9 @@ pub fn NativeLocalJournalCapture::install_file_site_placement(
       receiver.budget,
       input_limits.max_bytes,
     )
+    if !prefer_adopted_file_site_candidate(local_estimate, estimate) {
+      return Ok(None)
+    }
     let registration = @connector.managed_fixed_compute_candidate_registration(
       candidate,
     )

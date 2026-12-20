@@ -75,7 +75,11 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
   model_results~ : NativeWholeModelResults? = None,
   yield_turn~ : async () -> Bool noraise = () => true,
   resumed~ : (NativeRecoveredWholeModelFiles, String)? = None,
-  select_placed~ : ((NativeClientRelationFileWork, Int32) -> Result[
+  select_placed~ : ((
+    NativeClientRelationFileWork,
+    Int32,
+    @cost.DurationEstimate?,
+  ) -> Result[
     @local.InstalledPlacedValuesTask?,
     @local.LocalValuesExecutionIssue,
   ])? = None,
@@ -864,8 +868,8 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
     }
   })
   let selected_site = select_placed.map(select => {
-    task => {
-      let selected = select(owner, task)
+    (task, local_estimate) => {
+      let selected = select(owner, task, local_estimate)
       if selected is Ok(Some(_)) {
         owner.placed_execution = true
       }

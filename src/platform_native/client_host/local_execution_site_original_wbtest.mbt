@@ -1170,6 +1170,16 @@ test "File placement prices carried statistics and uses the adopted budget for c
     assess(3L, 12L, Some(11L), Some(transfer), budget, 16L),
     @strategy.SiteCandidateAccepted(41L),
   )
+  let measured = assess(3L, 12L, Some(11L), Some(transfer), budget, 16L)
+  assert_false(
+    prefer_adopted_file_site_candidate(Some(Complete(40L)), measured),
+  )
+  assert_false(
+    prefer_adopted_file_site_candidate(Some(Complete(41L)), measured),
+  )
+  assert_true(prefer_adopted_file_site_candidate(Some(Complete(42L)), measured))
+  assert_false(prefer_adopted_file_site_candidate(Some(Unknown), measured))
+  assert_true(prefer_adopted_file_site_candidate(None, measured))
   assert_eq(
     assess(6L, 24L, Some(11L), Some(transfer), budget, 16L),
     @strategy.SiteCandidateAccepted(59L),
@@ -1181,6 +1191,12 @@ test "File placement prices carried statistics and uses the adopted budget for c
   assert_eq(
     assess(3L, 12L, Some(11L), None, budget, 16L),
     @strategy.SiteCandidateTransferEstimateMissing,
+  )
+  assert_false(
+    prefer_adopted_file_site_candidate(
+      None,
+      assess(3L, 12L, Some(11L), None, budget, 16L),
+    ),
   )
   assert_eq(
     assess(3L, 12L, Some(11L), Some(transfer), budget, 15L),

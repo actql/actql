@@ -900,34 +900,6 @@ fn prepare_local_tasks_guarded(
         return Err(reject(Fenced))
       }
     }
-    if select_placed is Some(select) && placed is Some(table) {
-      match select(index) {
-        Err(issue) => return Err(reject(issue))
-        Ok(None) => ()
-        Ok(Some(physical)) => {
-          let owner : PlacedValuesTaskOwner = {
-            physical,
-            result: None,
-            yield_before_observation: false,
-          }
-          table[index] = owner
-          if !current() || @strategy.next_captured_task(run) != Some(index) {
-            return Err(reject(Fenced))
-          }
-          return Ok(
-            Some(
-              local_cooperative_task_with_progress(
-                run,
-                index,
-                current,
-                reject,
-                () => owner.advance(run, index),
-              ),
-            ),
-          )
-        }
-      }
-    }
     let producers = @strategy.captured_next_managed_producers(run)
     let inputs : Array[@local_driver.LocalManagedAvailableOutput[Int32]] = []
     for input_index, producer in producers {
@@ -981,10 +953,50 @@ fn prepare_local_tasks_guarded(
       Ok(value) => value
       Err(_) => return Err(reject(Driver(Configuration(InvalidLimits))))
     }
-    let prepared = match
-      @local_driver.prepare_local_managed_dispatch_with_outputs(
-        installed, inputs, obligations, 0L,
-      ) {
+    // Prepare one Local candidate with the received inputs. No provider or
+    // output starts until the driver chooses where to run this slot.
+    let local_preparation = @local_driver.prepare_local_managed_dispatch_with_outputs(
+      installed, inputs, obligations, 0L,
+    )
+    if select_placed is Some(select) && placed is Some(table) {
+      let local_estimate = match local_preparation {
+        Ok(Some(candidate)) =>
+          Some(
+            @local_driver.local_managed_dispatch_duration(candidate)
+            .map(milliseconds => @cost.DurationEstimate::Complete(milliseconds))
+            .unwrap_or(@cost.Unknown),
+          )
+        Ok(None) | Err(Configuration(CommonInputRows)) => None
+        Err(issue) => return Err(reject(Driver(issue)))
+      }
+      match select(index, local_estimate) {
+        Err(issue) => return Err(reject(issue))
+        Ok(None) => ()
+        Ok(Some(physical)) => {
+          let owner : PlacedValuesTaskOwner = {
+            physical,
+            result: None,
+            yield_before_observation: false,
+          }
+          table[index] = owner
+          if !current() || @strategy.next_captured_task(run) != Some(index) {
+            return Err(reject(Fenced))
+          }
+          return Ok(
+            Some(
+              local_cooperative_task_with_progress(
+                run,
+                index,
+                current,
+                reject,
+                () => owner.advance(run, index),
+              ),
+            ),
+          )
+        }
+      }
+    }
+    let prepared = match local_preparation {
       Ok(Some(value)) => value
       Ok(None) => return Err(reject(UnsupportedGraph))
       Err(issue) => return Err(reject(Driver(issue)))

@@ -1673,7 +1673,8 @@ async fn check_pending_query_sources(
         1L,
       ),
     ]
-    Some(index => {
+    Some((index, local_estimate) => {
+      guard local_estimate is Some(_) else { return Err(UnsupportedGraph) }
       let remote = plan_installed_captured_site_placement(
         value.owner,
         materials,
@@ -1694,7 +1695,7 @@ async fn check_pending_query_sources(
     None
   }
   let placed_fixture = placed.map(refuse => {
-    index => {
+    (index, _) => {
       if index != 2 || value.captures.length() != 2 {
         Err(UnsupportedGraph)
       } else {

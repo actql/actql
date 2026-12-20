@@ -8,6 +8,24 @@ priv struct NativeLocalFileSiteTransferEstimate {
 }
 
 ///|
+/// Defer to the installed Local path for a tie or an unknown Local cost.
+/// Absence means the Local capability or its admitted row capacity declined.
+fn prefer_adopted_file_site_candidate(
+  local_estimate : @cost.DurationEstimate?,
+  remote : @strategy.SiteCandidatePlanResult,
+) -> Bool {
+  guard remote is @strategy.SiteCandidateAccepted(milliseconds) else {
+    return false
+  }
+  match local_estimate {
+    None => true
+    Some(estimate) =>
+      @cost.choose_serial([estimate, Complete(milliseconds)], None, 2)
+      is Ok(EstimatedFastest(1, _))
+  }
+}
+
+///|
 /// The route transports one verified chunk stream. Model its work with
 /// the common one-slot schedule; Transfer has no JOIN-pair dimension.
 fn adopted_file_site_transfer_schedule(
