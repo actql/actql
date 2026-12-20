@@ -1,12 +1,30 @@
 ///|
+type BorrowedDestinationCloseCheck = (
+  @transfer_journal.Journal,
+  @filesystem.Root,
+  @transfer.RemoteTransferRequest,
+  @transfer.RemoteTransferDestinationReceipt,
+) -> Unit raise
+
+///|
+#cfg(target="js")
+priv struct BorrowedDestinationReaderProbe {
+  mut armed : Bool
+  mut descriptor : Int32?
+  mut closes : Int32
+  mut physical_closed : Bool
+}
+
+///|
 #cfg(target="native")
 fn borrowed_publication_test_root() -> (
   String,
   @filesystem.Root,
   @filesystem.LocalRootPrimitives?,
+  BorrowedDestinationCloseCheck?,
 ) {
   let path = @env.get_env_var("ACTQL_TEST_NATIVE_SQLITE_ROOT").unwrap()
-  (path, @filesystem.open_root(path).unwrap(), None)
+  (path, @filesystem.open_root(path).unwrap(), None, None)
 }
 
 ///|
@@ -15,21 +33,60 @@ fn borrowed_publication_test_root() -> (
   String,
   @filesystem.Root,
   @filesystem.LocalRootPrimitives?,
+  BorrowedDestinationCloseCheck?,
 ) {
   let path = create_epoch_test_directory()
-  let primitives = @node_filesystem.node_local_filesystem()
+  let probe : BorrowedDestinationReaderProbe = {
+    armed: false,
+    descriptor: None,
+    closes: 0,
+    physical_closed: false,
+  }
+  let physical = @node_filesystem.node_local_filesystem()
+  let primitives : @filesystem.LocalRootPrimitives = {
+    ..physical,
+    open_read: path => {
+      (physical.open_read)(path).map(fd => {
+        if probe.armed {
+          probe.descriptor = Some(fd)
+        }
+        fd
+      })
+    },
+    close: fd => {
+      if probe.descriptor != Some(fd) {
+        return (physical.close)(fd)
+      }
+      probe.closes += 1
+      if !probe.physical_closed {
+        (physical.close)(fd).unwrap()
+        probe.physical_closed = true
+      }
+      Err(@filesystem.Cleanup("withheld original destination Reader close"))
+    },
+  }
   let root = @filesystem.open_root_in_current_read_context_with_custody(
     path,
     128,
     private_root=false,
     primitives~,
   ).unwrap()
-  (path, root, Some(primitives))
+  let check : BorrowedDestinationCloseCheck = fn(
+    journal,
+    root,
+    request,
+    receipt,
+  ) raise {
+    check_borrowed_destination_reader_return(
+      probe, journal, root, request, receipt,
+    )
+  }
+  (path, root, Some(primitives), Some(check))
 }
 
 ///|
 test "combined publication borrows the fixed Journal without a native Store route" {
-  let (top, parent, root_primitives) = borrowed_publication_test_root()
+  let (top, parent, root_primitives, close_probe) = borrowed_publication_test_root()
   let name = "borrowed-publication-" + @env.now().to_string()
   parent.create_directory(name).unwrap() |> ignore
   let root = parent.open_child(name).unwrap()
@@ -109,7 +166,7 @@ test "combined publication borrows the fixed Journal without a native Store rout
   assert_eq(store.capacity_usage().unwrap().reserved_bytes, 16L)
   store.reclaim_payload(payload.material_generation_cid).unwrap() |> ignore
   check_borrowed_publication_transferred_payload(
-    database, root, store, authority,
+    database, root, store, authority, close_probe,
   )
   assert_true(store.close(recover_private_results=false).unwrap())
 
@@ -127,6 +184,7 @@ fn check_borrowed_publication_transferred_payload(
   owner : @filesystem.Root,
   store : @publication_store.Store,
   authority : String,
+  close_probe : BorrowedDestinationCloseCheck?,
 ) -> Unit raise {
   owner.create_directory("transfer").unwrap() |> ignore
   let root = owner.open_child("transfer").unwrap()
@@ -166,22 +224,25 @@ fn check_borrowed_publication_transferred_payload(
     4096,
     6L,
   ).unwrap()
-  let request = @transfer.prepare_request(
-    "coordinator",
-    "output",
-    @transfer.DirectStream,
-    "compute-site",
-    2,
-    "result-site",
-    1,
-    @payload.publication_payload_material_identity(payload),
-    manifest,
-    6L,
-    4102444800000L,
-    cid(b"send"),
-    cid(b"receive"),
-    cid(b"route"),
-  ).unwrap()
+  let request_for = occurrence => {
+    @transfer.prepare_request(
+      "coordinator",
+      occurrence,
+      @transfer.DirectStream,
+      "compute-site",
+      2,
+      "result-site",
+      1,
+      @payload.publication_payload_material_identity(payload),
+      manifest,
+      6L,
+      4102444800000L,
+      cid(b"send"),
+      cid(b"receive"),
+      cid(b"route"),
+    ).unwrap()
+  }
+  let request = request_for("output")
   let direct = prepare_placed_file_direct_return(request).unwrap().unwrap()
   let envelope = @utf8.encode(
     @transfer.transfer_admission_envelope_json(request).unwrap(),
@@ -324,4 +385,102 @@ fn check_borrowed_publication_transferred_payload(
     0L,
   )
   store.reclaim_payload(seal.material_generation_cid).unwrap() |> ignore
+
+  if close_probe is Some(check) {
+    let request = request_for("output-close-probe")
+    let run = operation => {
+      @transfer_client.advance_direct_destination(
+        transfer_journal,
+        root,
+        request,
+        Some(now),
+        operation,
+      ).unwrap()
+    }
+    ignore(run(@transfer_client.AdmitDirectDestination(6L, 2L)))
+    for index, chunk in bytes {
+      ignore(run(@transfer_client.WriteDirectDestinationChunk(index, chunk)))
+    }
+    ignore(run(@transfer_client.CommitDirectDestination))
+    let receipt = @transfer_client.observe_committed_direct_destination_receipt(
+      transfer_journal, request,
+    ).unwrap()
+    check(transfer_journal, root, request, receipt)
+    let cleanup = @transfer_client.recover_durable_direct_destination_cleanup(
+      transfer_journal,
+      root,
+      request,
+      @transfer.destination_receipt_cid(receipt),
+    ).unwrap()
+    assert_true(
+      @transfer_client.reclaim_durable_destination_material(cleanup).unwrap(),
+    )
+    assert_eq(
+      transfer_journal.destination_capacity_usage().unwrap().reserved_bytes,
+      0L,
+    )
+  }
+}
+
+///|
+#cfg(target="js")
+fn check_borrowed_destination_reader_return(
+  probe : BorrowedDestinationReaderProbe,
+  journal : @transfer_journal.Journal,
+  root : @filesystem.Root,
+  request : @transfer.RemoteTransferRequest,
+  receipt : @transfer.RemoteTransferDestinationReceipt,
+) -> Unit raise {
+  let reader_id = "publish-close-probe"
+  let material = @transfer_client.pin_durable_direct_destination_material(
+    journal,
+    root,
+    request,
+    reader_id,
+    @transfer.destination_receipt_cid(receipt),
+  ).unwrap()
+  @transfer_client.validate_destination_material_use(material).unwrap()
+  let chunks = Ref(0)
+  probe.armed = true
+  let result = @transfer_client.stream_destination_material_use(material, 2, (
+    _,
+    _,
+  ) => {
+    chunks.val += 1
+    Err("Store stopped accepting bytes")
+  })
+  probe.armed = false
+  assert_true(
+    result is Err(@transfer_client.Consumer("Store stopped accepting bytes")),
+  )
+  let original = probe.descriptor
+  assert_true(original is Some(_))
+  assert_true(
+    @transfer_client.stream_destination_material_use(material, 2, (_, _) => {
+      chunks.val += 1
+      Ok(())
+    })
+    is Err(@transfer_client.InvalidRequest),
+  )
+  assert_true(
+    @transfer_client.release_destination_material_use(material)
+    is Err(@transfer_client.Destination(@filesystem.Cleanup(_))),
+  )
+  assert_eq(probe.descriptor, original)
+  assert_eq(probe.closes, 1)
+  assert_true(
+    @transfer_client.release_destination_material_use(material)
+    is Err(@transfer_client.Destination(@filesystem.Cleanup(_))),
+  )
+  journal.validate_destination_reader(request, receipt, reader_id).unwrap()
+  |> ignore
+  assert_eq(probe.closes, 1)
+  assert_eq(chunks.val, 1)
+  // Only this fixture knows the actual close succeeded before the lost reply.
+  // Retire the test-only reader so the isolated fixture can reclaim.
+  assert_true(probe.physical_closed)
+  assert_true(
+    journal.release_destination_reader(request, receipt, reader_id).unwrap(),
+  )
+  probe.descriptor = None
 }

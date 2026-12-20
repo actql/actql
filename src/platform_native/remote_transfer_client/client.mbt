@@ -220,9 +220,14 @@ fn NativeRemoteTransferChunkSource::finish_source(
 }
 
 ///|
-/// One exact committed Store-route destination pinned for a consumer
-/// occurrence. The durable reader pin and the Transfer's physical holding are
-/// independent: releasing this use never releases destination capacity.
+priv enum NativeDestinationReaderCleanup {
+  DestinationReaderOpen(@filesystem.NativeReaderOpenFailure)
+  DestinationReader(@filesystem.Reader)
+}
+
+///|
+/// One committed destination pinned for a consumer occurrence. Releasing
+/// this reader does not return the Transfer's physical holding.
 struct NativeRemoteDestinationMaterialUse {
   journal : @journal.Journal
   root : @filesystem.Root
@@ -233,6 +238,7 @@ struct NativeRemoteDestinationMaterialUse {
   mut allocations : Array[@journal.NativeRemoteDestinationAllocation]
   mut generations : Array[@filesystem.NativeFileGeneration]
   mut reading : Bool
+  mut reader_cleanup : NativeDestinationReaderCleanup?
   mut validated : Bool
   mut released : Bool
 }
@@ -1828,6 +1834,7 @@ pub fn recover_durable_direct_destination_cleanup(
     allocations: [],
     generations: [],
     reading: false,
+    reader_cleanup: None,
     validated: false,
     released: true,
   })
@@ -1869,6 +1876,7 @@ fn pin_durable_destination_material(
     allocations: [],
     generations: [],
     reading: false,
+    reader_cleanup: None,
     validated: false,
     released: false,
   })
@@ -1882,7 +1890,7 @@ fn pin_durable_destination_material(
 pub fn validate_destination_material_use(
   material : NativeRemoteDestinationMaterialUse,
 ) -> Result[Unit, NativeRemoteTransferClientIssue] {
-  if material.released || material.reading {
+  if material.released || material.reading || material.reader_cleanup is Some(_) {
     return Err(ReconciliationRequired)
   }
   match
@@ -1961,6 +1969,62 @@ pub fn destination_material_use_available(
 }
 
 ///|
+fn NativeRemoteDestinationMaterialUse::return_reader(
+  self : Self,
+) -> Result[Unit, NativeRemoteTransferClientIssue] {
+  let result = match self.reader_cleanup {
+    None => return Ok(())
+    Some(DestinationReaderOpen(failure)) => failure.retry_cleanup()
+    Some(DestinationReader(reader)) => reader.close()
+  }
+  result
+  .map_err(issue => Destination(issue))
+  .map(_ => self.reader_cleanup = None)
+}
+
+///|
+fn stream_destination_chunk(
+  reader : @filesystem.Reader,
+  max_read_bytes : Int32,
+  expected_length : Int64,
+  expected_cid : String,
+  consume : (Bytes) -> Result[Unit, String],
+) -> Result[Unit, NativeRemoteTransferClientIssue] {
+  let hash = @sha.hasher()
+  let mut length = 0L
+  while true {
+    let chunk = match reader.next(max_read_bytes) {
+      Ok(value) => value
+      Err(issue) => return Err(Destination(issue))
+    }
+    length += chunk.bytes.length().to_int64()
+    @sha.update(hash, chunk.bytes) catch {
+      _ => return Err(Protocol(@transfer.InvalidTransfer))
+    }
+    if !chunk.bytes.is_empty() || (chunk.eof && length == 0L) {
+      match consume(chunk.bytes) {
+        Ok(_) => ()
+        Err(message) => return Err(Consumer(message))
+      }
+    }
+    if chunk.eof {
+      break
+    }
+  }
+  match reader.finish() {
+    Ok(_) => ()
+    Err(issue) => return Err(Destination(issue))
+  }
+  let digest = @sha.finish_hex(hash) catch {
+    _ => return Err(Protocol(@transfer.InvalidTransfer))
+  }
+  if length != expected_length || "sha256:" + digest != expected_cid {
+    return Err(SourceMismatch)
+  }
+  Ok(())
+}
+
+///|
 /// Streams each manifest chunk through a bounded buffer while verifying its
 /// physical digest. A consumer must treat bytes as provisional until this
 /// function returns successfully.
@@ -1971,6 +2035,7 @@ pub fn stream_destination_material_use(
 ) -> Result[Unit, NativeRemoteTransferClientIssue] {
   if material.released ||
     material.reading ||
+    material.reader_cleanup is Some(_) ||
     !material.validated ||
     max_read_bytes <= 0 ||
     max_read_bytes > 1048576 {
@@ -1983,78 +2048,36 @@ pub fn stream_destination_material_use(
     return Err(ReconciliationRequired)
   }
   material.reading = true
+  defer {
+    material.reading = false
+  }
   for index, generation in material.generations {
     let name = @journal.destination_allocation_final_name(
       material.allocations[index],
     )
-    let reader = match material.root.open_reader(name, generation) {
+    let reader = match
+      material.root.open_reader_with_custody(name, generation) {
       Ok(value) => value
-      Err(issue) => {
-        material.reading = false
-        return Err(Destination(issue))
+      Err(failure) => {
+        material.reader_cleanup = Some(DestinationReaderOpen(failure))
+        ignore(material.return_reader())
+        return Err(Destination(failure.issue()))
       }
     }
-    let hash = @sha.hasher()
-    let mut length = 0L
-    while true {
-      let chunk = match reader.next(max_read_bytes) {
-        Ok(value) => value
-        Err(issue) => {
-          ignore(reader.close())
-          material.reading = false
-          return Err(Destination(issue))
-        }
-      }
-      length = length + chunk.bytes.length().to_int64()
-      @sha.update(hash, chunk.bytes) catch {
-        _ => {
-          ignore(reader.close())
-          material.reading = false
-          return Err(Protocol(@transfer.InvalidTransfer))
-        }
-      }
-      if !chunk.bytes.is_empty() || (chunk.eof && length == 0L) {
-        match consume(index, chunk.bytes) {
-          Ok(_) => ()
-          Err(message) => {
-            ignore(reader.close())
-            material.reading = false
-            return Err(Consumer(message))
-          }
-        }
-      }
-      if chunk.eof {
-        break
-      }
-    }
-    match reader.finish() {
+    material.reader_cleanup = Some(DestinationReader(reader))
+    let copied = stream_destination_chunk(
+      reader,
+      max_read_bytes,
+      expected_lengths[index],
+      expected_cids[index],
+      bytes => consume(index, bytes),
+    )
+    let returned = material.return_reader()
+    match copied.bind(_ => returned) {
       Ok(_) => ()
-      Err(issue) => {
-        ignore(reader.close())
-        material.reading = false
-        return Err(Destination(issue))
-      }
-    }
-    match reader.close() {
-      Ok(_) => ()
-      Err(issue) => {
-        material.reading = false
-        return Err(Destination(issue))
-      }
-    }
-    let digest = @sha.finish_hex(hash) catch {
-      _ => {
-        material.reading = false
-        return Err(Protocol(@transfer.InvalidTransfer))
-      }
-    }
-    if length != expected_lengths[index] ||
-      "sha256:" + digest != expected_cids[index] {
-      material.reading = false
-      return Err(SourceMismatch)
+      Err(issue) => return Err(issue)
     }
   }
-  material.reading = false
   Ok(())
 }
 
@@ -2069,6 +2092,10 @@ pub fn release_destination_material_use(
   }
   if material.released {
     return Ok(false)
+  }
+  match material.return_reader() {
+    Ok(_) => ()
+    Err(issue) => return Err(issue)
   }
   let released = match
     material.journal.release_destination_reader(
