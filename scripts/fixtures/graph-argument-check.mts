@@ -10,7 +10,7 @@ type CompletedCheck = Extract<CheckOutcome, {outcome: 'completed'}>;
 type CheckLocation = Parameters<typeof Sdk.resolveCheckLocation>[1];
 type ArgumentFixture = {id: string; source: string; operation: string; startByte: number; endByte: number; token: string};
 type LiteralFixture = ArgumentFixture & {argument: string};
-type CheckReport = {version: string; mode: string; beforeDispatchCalls: number | null;
+type CheckReport = {version: string; mode: string; physicalStartObservations: number | null;
   expectedInventory: readonly string[]; completedInventory: readonly string[];
   cases: readonly {id: string; noExecution: unknown}[];
   noExecution: unknown; complete: boolean; primaryError: unknown};
@@ -42,7 +42,7 @@ export const graphArgumentNoExecution = Object.freeze({
 export function requireGraphArgumentCheckReport(report: CheckReport, mode: string) {
   assert.equal(report.version, 'actql-graph-argument-check/0.1');
   assert.equal(report.mode, mode);
-  assert.equal(report.beforeDispatchCalls, mode === 'remote' ? 0 : null);
+  assert.equal(report.physicalStartObservations, mode === 'remote' ? 0 : null);
   assert.deepEqual(report.expectedInventory, graphArgumentCheckInventory);
   assert.deepEqual(report.completedInventory, graphArgumentCheckInventory);
   assert.deepEqual(report.cases.map(item => item.id), graphArgumentCheckInventory);

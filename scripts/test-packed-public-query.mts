@@ -106,6 +106,7 @@ for (const [source, destination] of [
   ['scripts/fixtures/match-with-producer-source-input.mjs', 'match-with-producer-source-input.mjs'],
   ['scripts/fixtures/unaliased-column-origin.mjs', 'unaliased-column-origin.mjs'],
   ['scripts/fixtures/graph-argument-check.mjs', 'graph-argument-check.mjs'],
+  ['scripts/fixtures/packed-graph-argument-check.mjs', 'packed-graph-argument-check.mjs'],
   ['scripts/fixtures/graph-argument-origin-literals.json', 'graph-argument-origin-literals.json'],
   ['scripts/fixtures/countif-distinct-source-input.mjs', 'countif-distinct-source-input.mjs'],
   ['scripts/fixtures/min-max-distinct-source-input.mjs', 'min-max-distinct-source-input.mjs'],

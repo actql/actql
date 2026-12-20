@@ -146,8 +146,7 @@ import {userInfo} from 'node:os';
 import {resolve} from 'node:path';
 import {observePackedQueryJournal} from './packed-query-journal.mjs';
 import {exerciseUnaliasedColumnOrigins} from './unaliased-column-origin.mjs';
-import {exerciseGraphArgumentChecks, graphArgumentCheckInventory, graphArgumentNoExecution,
-  requireGraphArgumentCheckReport} from './graph-argument-check.mjs';
+import {exercisePackedGraphArgumentChecks} from './packed-graph-argument-check.mjs';
 const journal = observePackedQueryJournal();
 const adoptedLocalDirectories = new Set<string>();
 function adoptLocalQueryDirectory(directory: string) {
@@ -260,8 +259,6 @@ type RetainedCohort = {mode: Mode; profileName: string; directory: string; sourc
   hostCapacityPolicy: unknown; samples: {source: QueryCases['successes']; ref: QueryCaseResult['ref'];
     submissionRef: QueryCaseResult['submissionRef']}[];
   retainedRelationOutput?: boolean; expectedSampleNames?: (string | undefined)[]; authorization?: Authorization};
-type CaseReport = Omit<Parameters<typeof requireGraphArgumentCheckReport>[0], 'cases' | 'completedInventory'> & {
-  cases: {id: string; noExecution: unknown}[]; completedInventory: string[]; cleanupErrors?: string[]};
 type SourceRead = {session?: number; sql?: string; columns: string[]};
 type FixtureCheckReport = Extract<Awaited<ReturnType<Client['check']>>, {outcome: 'completed'}>;
 type DuckPrepared = {stream(...args: unknown[]): unknown; columnCount: number; columnName(index: number): string};
@@ -277,7 +274,6 @@ type DuckDb = {
   DuckDBConnection: {prototype: DuckConnection};
 };
 type SnapshotRequest = {key: string; bytes: number; frame: number; parentDirectory: string};
-type FixtureIssue = Error & {evidenceError?: unknown};
 
 async function executePackedQueryFixture(journal: ReturnType<typeof observePackedQueryJournal>) {
 const prepareNativeGraph = process.argv.includes('--prepare-native-graph-fixture');
@@ -1133,115 +1129,6 @@ const observe = (directory: string) => () => ({sourceIo, sourceReads, sourceRead
 // Current Graph acceptance runs in the driver's shared public Host regression:
 // constructor/MATCH/TRAIL, physical snapshot roundtrip and inventory-derived
 // pre-admission refusals. Retired SGA fixtures are not execution coverage.
-// Graph CHECK uses these same installed packages, transport ownership and Source
-// profile. Its absent/denied publications get independent immutable installations.
-async function exercisePackedGraphArgumentChecks(mode: Mode) {
-  assert.equal(profileName, 'standard');
-  assert.equal(graphArgumentCheckModes.has(mode), false, 'one Graph CHECK matrix per transport');
-  graphArgumentCheckModes.add(mode);
-  const reportPath = `graph-argument-check.${mode}.json`;
-  const report: CaseReport = {version: 'actql-graph-argument-check/0.1', mode,
-    expectedInventory: [...graphArgumentCheckInventory], completedInventory: [], cases: [],
-    noExecution: null, beforeDispatchCalls: mode === 'remote' ? 0 : null,
-    complete: false, primaryError: null};
-  const sourceProfile = JSON.parse(await readFile(sourceProfilePath, 'utf8'));
-  const directories: string[] = [], clients = {} as Record<'denied' | 'absent', Client>, cleanup: (() => Promise<unknown>)[] = [];
-  const before = {sourceIo, sourceReads, sourceReadSessions};
-  let sourceOpens = 0, primary: FixtureIssue | undefined;
-  const create = DuckDBInstance.create;
-  DuckDBInstance.create = async function(path: Parameters<typeof create>[0], ...args: [Parameters<typeof create>[1]?]) {
-    if (path === database) sourceOpens++;
-    return Reflect.apply(create, this, [path, ...args]) as Promise<DuckInstance>;
-  };
-  const counts = () => {
-    const value = {runs: 0, dispatchReservations: 0, physicalReservations: 0,
-      sourceOpens, sourceIo: sourceIo - before.sourceIo, sourceReads: sourceReads - before.sourceReads,
-      sourceReadSessions: sourceReadSessions - before.sourceReadSessions};
-    for (const directory of directories) {
-      if (mode === 'remote') {
-        // These fresh HTTPS Hosts omit authorization. Public Graph CHECK is
-        // still available without opening a Journal or admitting any Run.
-        journal.assertNoJournal(directory);
-        continue;
-      }
-      const row = journal.counts(directory);
-      for (const key of ['runs', 'dispatchReservations', 'physicalReservations'] as const) value[key] += row[key];
-    }
-    return value;
-  };
-  const save = () => writeFile(reportPath, JSON.stringify(report, null, 2) + '\n');
-  try {
-    await save();
-    for (const name of ['denied', 'absent'] as const) {
-      const directory = resolve(`graph-check-${mode}-${name}-state`);
-      const profile = resolve(`graph-check-${mode}-${name}-profile.json`);
-      const account = JSON.parse(sourceProfile.accountConfigurationWire);
-      for (const entry of account.entries) entry.outcome = 'deny';
-      await writeFile(profile, canonical({...sourceProfile,
-        queryAliases: name === 'absent' ? [] : sourceProfile.queryAliases,
-        accountConfigurationWire: canonical(account)}), {flag: 'wx'});
-      const installation = {directory, sourceProfilePath: profile, hostCapacityPolicy};
-      if (mode === 'local') {
-        adoptLocalQueryDirectory(directory);
-        clients[name] = await connect({mode: 'local', owner: 'local', durability: 'durable', installation});
-        cleanup.push(() => clients[name].close());
-      } else {
-        const host = await openInstalledRemoteHttpHost({...installation,
-          beforeDispatch() { (report.beforeDispatchCalls!)++; throw new Error('UnexpectedGraphCheckDispatch'); },
-          authenticate: header => header === 'Bearer fixture-token' ? userInfo().username : undefined});
-        cleanup.push(() => host.close());
-        const server = createServer({key: await readFile('remote.key'),
-          cert: await readFile('remote.crt')}, host.handler);
-        await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
-        cleanup.push(async () => {
-          server.closeAllConnections();
-          await new Promise(resolve => server.close(resolve));
-        });
-        clients[name] = await connect({mode: 'remote', durability: 'durable',
-          endpoint: `https://127.0.0.1:${(server.address() as AddressInfo).port}/`, token: 'fixture-token'});
-        cleanup.push(() => clients[name].close());
-      }
-      directories.push(directory);
-    }
-    await exerciseGraphArgumentChecks(clients, publicCheckSdk, async id => {
-      worker?.check();
-      assert.equal(id, graphArgumentCheckInventory[report.completedInventory.length]);
-      const noExecution = counts();
-      assert.deepEqual(noExecution, graphArgumentNoExecution, id);
-      assert.equal(report.beforeDispatchCalls, mode === 'remote' ? 0 : null, id);
-      report.completedInventory.push(id);
-      report.cases.push({id, noExecution});
-      await save();
-    });
-    report.noExecution = counts();
-    report.complete = true;
-    requireGraphArgumentCheckReport(report, mode);
-  } catch (error) {
-    primary = error as FixtureIssue;
-  } finally {
-    try { report.noExecution = counts(); }
-    catch (error) {
-      if (primary === undefined) primary = error as FixtureIssue;
-      else primary.evidenceError = error;
-    }
-    for (const close of cleanup.reverse()) {
-      try { await close(); }
-      catch (error) {
-        (report.cleanupErrors ??= []).push((error as Error).message);
-        primary ??= error as FixtureIssue;
-      }
-    }
-    DuckDBInstance.create = create;
-    report.complete = primary === undefined && report.complete;
-    report.primaryError = primary?.message ?? null;
-    try { await save(); }
-    catch (error) {
-      if (primary === undefined) primary = error as FixtureIssue;
-      else primary.evidenceError = error;
-    }
-  }
-  if (primary !== undefined) throw primary;
-}
 // Public check must also work from installed tarballs, without repository imports.
 async function exercisePublicCheck(options: Extract<NodeConnectionOptions, {mode: Mode}>, directory: string) {
   const client = await connect(options);
@@ -1282,7 +1169,10 @@ async function exercisePublicCheck(options: Extract<NodeConnectionOptions, {mode
     limits: [{code: 'analysis_budget_exhausted'}],
     unresolved: [{boundary: 'source_resolution', reason: 'unresolved_protected'}]});
   if (graphArgumentChecksSelected && profileName === 'standard') {
-    await exercisePackedGraphArgumentChecks(options.mode);
+    assert.equal(graphArgumentCheckModes.has(options.mode), false, 'one Graph CHECK matrix per transport');
+    graphArgumentCheckModes.add(options.mode);
+    await exercisePackedGraphArgumentChecks(options.mode, {database, capacity: hostCapacityPolicy,
+      checkedEnvironment: environment}, journal, () => worker?.check());
   }
   console.log(`packed public check ${options.mode} passed`);
   } finally { await client.close(); }

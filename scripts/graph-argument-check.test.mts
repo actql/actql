@@ -14,7 +14,7 @@ type Literal = {id: string; source: string; startByte: number; endByte: number; 
 const complete = (mode: 'local' | 'remote'): TestReport => ({version: 'actql-graph-argument-check/0.1', mode,
   expectedInventory: [...graphArgumentCheckInventory], completedInventory: [...graphArgumentCheckInventory],
   cases: graphArgumentCheckInventory.map(id => ({id, noExecution: {...graphArgumentNoExecution}})),
-  noExecution: {...graphArgumentNoExecution}, beforeDispatchCalls: mode === 'remote' ? 0 : null,
+  noExecution: {...graphArgumentNoExecution}, physicalStartObservations: mode === 'remote' ? 0 : null,
   complete: true, primaryError: null});
 
 test('Graph CHECK inventory retains fourteen authored literals and all disclosure controls', () => {
@@ -49,7 +49,7 @@ for (const mode of ['local', 'remote'] as const) {
       report => { report.complete = false; },
       report => { report.primaryError = 'unfinished'; },
       report => { report.mode = 'other'; },
-      report => { report.beforeDispatchCalls = 1; },
+      report => { report.physicalStartObservations = 1; },
     ];
     for (const mutate of mutations) {
       const report = complete(mode);

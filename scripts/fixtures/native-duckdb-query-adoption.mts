@@ -14,8 +14,10 @@ type OpenInput = {
   database: string;
   schema: string;
   table: string;
-  alias: string;
+  alias?: string;
   capacity?: HostCapacityPolicy;
+  checkedEnvironment?: CheckedEnvironment;
+  sourceRead?: 'allow' | 'deny';
   reverseSourceFields: boolean;
   resultNames?: string[];
   cancellation?: boolean;
@@ -26,7 +28,6 @@ type DuckDbSource = Pick<OpenInput, 'database' | 'schema' | 'table'> & {alias?: 
 type CheckedEnvironment = Awaited<ReturnType<typeof inspectNativeLocalSourceFixture>>['environment'];
 type AdoptedSources = Omit<OpenInput, keyof DuckDbSource | 'reverseSourceFields'> & {
   sources: readonly [DuckDbSource, ...DuckDbSource[]];
-  checkedEnvironment?: CheckedEnvironment;
   reverseSourceFields?: boolean;
   configuredHttps?: boolean;
   environment?: NodeJS.ProcessEnv;
@@ -37,7 +38,8 @@ export function adoptNativeDuckDbQueryFixture({database, schema, table, alias, .
 }
 
 export async function adoptNativeDuckDbSources({directory, sources, checkedEnvironment, capacity, reverseSourceFields,
-  resultNames = ['main'], cancellation = false, store, configuredHttps, environment: processEnvironment}: AdoptedSources,
+  resultNames = ['main'], cancellation = false, sourceRead = 'allow', store, configuredHttps,
+  environment: processEnvironment}: AdoptedSources,
 packageDirectory: string) {
   const runtime = await realpath(join(packageDirectory, '_build/local-runtime'));
   const artifact = JSON.parse(await readFile(join(runtime, 'artifact.json'), 'utf8'));
@@ -88,6 +90,7 @@ packageDirectory: string) {
       resource: {any_of: retained.result_names.map(name => 'result/' + name)}},
     permission('read-run', 'run', 'read'),
     {...permission('read-source', resident.source_ref, 'read'),
+      outcome: sourceRead,
       resource: {any_of: bindings.map(binding => binding.source_ref).sort()}},
     permission('write-source', 'duckdb-acquired', 'write'),
   ]};
