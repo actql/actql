@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {writeFileSync} from 'node:fs';
-import {readFile, writeFile} from 'node:fs/promises';
+import {copyFile, readFile, writeFile} from 'node:fs/promises';
 import {createRequire} from 'node:module';
 import {userInfo} from 'node:os';
 import {basename, resolve} from 'node:path';
@@ -60,7 +60,10 @@ const adoptedRecovery = beforeDispatch || reservedExact ? 'recover-exact'
 const afterFirstAcquisition = caseName === 'first-acquisition-crash' || caseName === 'local-first-acquisition-crash';
 const adoptedRestart = (adoptedRecovery !== undefined && (action === 'crash-before' || action === adoptedRecovery)) ||
   (afterFirstAcquisition && ['crash-first', 'recover-started', 'recover-started-drift'].includes(action));
-const adoptedAcceptance = action === 'public-success' || action === 'retained' || adoptedRestart;
+const adoptedSecondSourceFailure = (caseName === 'failure-second' || caseName === 'broad-failure-second') &&
+  (action === 'failure-second' || action === 'recover-failure-second');
+const adoptedAcceptance = action === 'public-success' || action === 'retained' || adoptedRestart ||
+  adoptedSecondSourceFailure;
 const sdk: Pick<typeof import('@actql/node'), 'connect'> = await import(adoptedAcceptance ? '@actql/node' : runtime.sdk);
 const local: {
   connectEmbeddedLocal: (options: NodeConnectionOptions) => Promise<Client>;
@@ -370,9 +373,86 @@ async function exerciseAdoptedFirstStart() {
   }
 }
 
+async function exerciseAdoptedSecondSourceFailure() {
+  const initial = action === 'failure-second';
+  const broad = caseName === 'broad-failure-second';
+  const directory = resolve(root, `${caseName}-state`);
+  const databases = initial
+    ? await adoptTwoSourceFixture({directory, mode: 'https', fixture, installation, duckdbPackage: runtime.duckdbPackage,
+      resultNames: ['joined'], broad})
+    : {left: resolve(directory, basename(installation.databases.left)),
+      right: resolve(directory, basename(installation.databases.right))};
+  if (initial) {
+    const database = await duckdb.DuckDBInstance.create(databases.right, {storage_compatibility_version: 'v1.0.0'});
+    try {
+      const connection = await database.connect();
+      try {await connection.run('ALTER TABLE records RENAME TO missing_records');}
+      finally {connection.closeSync();}
+    } finally {database.closeSync();}
+  } else {
+    // Restoring the provider cannot restart an already failed Run.
+    await copyFile(installation.databases.right, databases.right);
+  }
+
+  const captured = observeTwoSourceProvider(duckdb, databases);
+  const starts: RunReference[] = [], cleanups: {ref: RunReference; resourceUsage?: Readonly<Record<string, string>>}[] = [];
+  try {
+    await withPackedAdoptedHost({mode: 'remote', tls, directory, realization: 'duckdb-acquired',
+      observe(name, detail) {
+        if (name === 'physical_start_reserved') starts.push(detail.ref);
+        if (name === 'dispatch_cleanup_completed') cleanups.push(detail);
+      }}, async options => {
+      const client = await connect(options);
+      try {
+        const custody = resolve(directory, 'submission-ref.json');
+        const submissionRef: SubmissionRef = initial ? client.newSubmission({nonce: caseName})
+          : JSON.parse(await readFile(custody, 'utf8'));
+        if (initial) await writeFile(custody, JSON.stringify(submissionRef), {flag: 'wx', mode: 0o600});
+        const run = await client.startSource(fixture.program, {format: 'json', submissionRef});
+        const status = await run.wait({signal: AbortSignal.timeout(30_000)});
+        assert.equal(status.status, 'failed');
+        assert.equal(status.control?.physical_stop, 'confirmed');
+        assert.equal(status.result_available, false);
+        await assert.rejects(run.result('joined').all(), {code: 'ResultAccessDenied'});
+        const found = await client.lookupSubmission(submissionRef);
+        assert.equal(found.kind, 'ready');
+        assert.deepEqual(found.admission.ref, run.ref);
+        const observed = captured.snapshot();
+        const journal = readTwoSourceJournal(directory);
+        const original = readReservedTwoSourceOriginal(directory);
+        if (initial) {
+          assert.deepEqual(observed.sourceProviderOpens, [databases.left, databases.right]);
+          assert.equal(observed.sourceReadSessions, 1);
+          assert.deepEqual(observed.sourceReadCommands.map(command => command.database), [databases.left]);
+          assert.equal(/\bWHERE\b/u.test(observed.sourceReadCommands[0].sql ?? ''), !broad);
+          assert.deepEqual(starts, [run.ref]);
+          assert.equal(cleanups.length, 1);
+          assert.deepEqual(cleanups[0].ref, run.ref);
+          assert.ok(cleanups[0].resourceUsage);
+        } else {
+          const previous: {pid: number; ref: RunReference; journal: Journal; original: typeof original} =
+            JSON.parse(await readFile(resolve(root, `${caseName}.failure-second.json`), 'utf8'));
+          assert.notEqual(process.pid, previous.pid);
+          assert.deepEqual(run.ref, previous.ref);
+          assert.deepEqual(journal, previous.journal);
+          assert.deepEqual(original, previous.original);
+          assert.equal(observed.sourceIo, 0);
+          assert.deepEqual(observed.sourceProviderOpens, []);
+          assert.deepEqual(starts, []);
+          assert.deepEqual(cleanups, []);
+        }
+        await report({pid: process.pid, ref: run.ref, status, provider: observed, journal, original});
+      } finally {await client.close();}
+    });
+  } finally {captured.restore();}
+}
+
 if (adoptedRestart) {
   provider.restore();
   await exerciseAdoptedFirstStart();
+} else if (adoptedSecondSourceFailure) {
+  provider.restore();
+  await exerciseAdoptedSecondSourceFailure();
 } else if (action.startsWith('combined-')) {
   const directory = resolve(root, `${caseName}-state`);
   const journalPath = resolve(directory, 'state/client.sqlite3');
@@ -588,12 +668,12 @@ if (adoptedRestart) {
   const cleanupReached = new Promise<void>(resolve => { reachedCleanup = resolve; });
   const secondBarrier = new Promise<void>(resolve => { releaseSecond = resolve; });
   let rejectCleanup = action === 'cleanup-retry';
-  if (['failure-second', 'cleanup-retry'].includes(action)) {
+  if (action === 'cleanup-retry') {
     sourceProfilePaths = [installation.profiles.left, installation.profiles.right_missing];
   }
   if (caseName.startsWith('broad-')) {
     sourceProfilePaths = [installation.profiles.left_broad, installation.profiles[
-      ['failure-second', 'cleanup-retry'].includes(action) ? 'right_missing_broad' : 'right_broad']];
+      action === 'cleanup-retry' ? 'right_missing_broad' : 'right_broad']];
   }
   const authorization = {...baseAuthorization,
     observe: (name: string, detail: ObservationDetail) => events.push({name, ...detail}),

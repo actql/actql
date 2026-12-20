@@ -138,7 +138,12 @@ try {
       assert.deepEqual(resumed.provider.sourceProviderOpens, []);
     }
   }
-  for (const action of ['failure-second', 'cancel-second-boundary', 'cleanup-retry']) {
+  for (const name of ['failure-second', 'broad-failure-second']) {
+    await runChild('failure-second', name);
+    const recovered = await runChild('recover-failure-second', name);
+    assert.deepEqual(recovered.provider.sourceProviderOpens, []);
+  }
+  for (const action of ['cancel-second-boundary', 'cleanup-retry']) {
     await runChild(action);
     await runChild(action, `broad-${action}`);
   }

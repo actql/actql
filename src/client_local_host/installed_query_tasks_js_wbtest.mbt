@@ -1123,6 +1123,8 @@ async fn check_pending_query_sources(refuse_right~ : Bool) -> Unit {
   )
   let before_capture = @resources.ledger_usage(value.ledger)
   let held_before_right = Ref(0L)
+  let cleanups : Array[@resources.LedgerUsage] = []
+  observe_installed_managed_run_cleanup(value.owner, usage => cleanups.push(usage))
   let calls : Array[(Int32, Int32, Int32, Int32)] = []
   let selected : Array[Int32] = []
   let scope = prepare_installed_pending_source_scope(
@@ -1197,7 +1199,14 @@ async fn check_pending_query_sources(refuse_right~ : Bool) -> Unit {
     assert_eq(execution.rows().unwrap(), ["{\"id\":2}"])
     assert_true(execution.close())
   }
+  assert_true(cleanups.is_empty())
   close_installed_query_tasks_fixture(value)
+  retire_installed_managed_run(value.owner).unwrap()
+  assert_eq(cleanups.length(), 1)
+  let usage = cleanups[0]
+  assert_false(@resources.ledger_usage_has_pending_resources(usage))
+  assert_true(usage.attempts > 0)
+  assert_true(usage.peak_retention_bytes > 0L)
 }
 
 ///|
