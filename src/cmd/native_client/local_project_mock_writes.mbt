@@ -1,23 +1,4 @@
 ///|
-fn local_project_mock_write_installations(
-  source : LocalProjectMockSourceDeclaration,
-  runtime_cid : String,
-  scope : String,
-) -> Result[
-  Array[LocalProjectMockWriteInstallation],
-  LocalProjectMockModelIssue,
-] {
-  @local_host.local_project_mock_write_installations(source, runtime_cid, scope).map_err(issue => {
-      match issue {
-        Source(cause) => Source(cause)
-        WriteInstallation(cause) => WriteInstallation(cause)
-        ForeignOriginal => ForeignOriginal
-      }
-    },
-  )
-}
-
-///|
 fn LocalProjectMockDeclarations::bind_runtime(
   self : Self,
   runtime : @local_host.NativeLocalPackagedRuntime,
@@ -73,40 +54,26 @@ fn LocalProjectMockDeclarations::bind_runtime(
   for source in self.sources {
     // A cold approved write has no Model/Source execution originals. Do not
     // issue new ResourceRef identities or rebuild unused file listing hooks.
-    let source_files = self._retained_registry is Some(_) &&
-      !source._retained_files.is_empty()
-    if source._retained_writes.is_empty() && !source_files {
-      continue
-    }
-    let scope = match
-      capture.authority_scope_cid_in_original_read(
+    let (files, installations) = match
+      capture.prepare_file_installation_ports(
+        source,
         principal,
-        source._retained_connection,
+        include_listings=self._retained_registry is Some(_),
+        effect_runtime_cid=Some(runtime_cid),
+        current=() => {
+          !self.closing && !self.retired && self.file_sources is Some(_)
+        },
       ) {
       Ok(value) => value
-      Err(issue) => return refuse(WriteHost(issue))
+      Err(Source(cause) | Listing(cause)) => return refuse(Source(cause))
+      Err(Authority(cause)) => return refuse(WriteHost(cause))
+      Err(WriteInstallation(cause)) => return refuse(WriteInstallation(cause))
+      Err(ForeignOriginal) => return refuse(ForeignOriginal)
     }
-    // The original Host operation may observe retirement. Do not attach new
-    // Source or write holders after that boundary; no second I/O check is needed.
-    if self.closing || self.retired || self.file_sources is None {
-      return refuse(ForeignOriginal)
-    }
-    if source_files {
-      let files = match
-        @local_host.local_project_mock_file_source(source, scope) {
-        Ok(value) => value
-        Err(issue) => return refuse(Source(issue))
-      }
+    if files is Some(files) {
       self.file_sources.unwrap().push(files)
     }
-    let installations = match
-      local_project_mock_write_installations(source, runtime_cid, scope) {
-      Ok(value) => value
-      Err(issue) => return refuse(issue)
-    }
-    for installation in installations {
-      self.write_installations.unwrap().push(installation)
-    }
+    self.write_installations.unwrap().append(installations)
   }
   Ok(())
 }

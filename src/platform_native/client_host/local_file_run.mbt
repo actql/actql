@@ -123,21 +123,10 @@ pub fn NativeLocalFileRun::prepare_declarations(
       original,
       principal,
       fund,
-      include_writable_mappings=effect_runtime is Some(_),
+      effect_runtime~,
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
-  }
-  let declarations = match effect_runtime {
-    Some(runtime) =>
-      match declarations.prepare_effect_authoring(journal, runtime, principal) {
-        Ok(effect_writes) => { ..declarations, effect_writes, }
-        Err(issue) => {
-          declarations.retire()
-          return Err(issue)
-        }
-      }
-    None => declarations
   }
   self.declarations = Some(declarations)
   Ok(declarations)

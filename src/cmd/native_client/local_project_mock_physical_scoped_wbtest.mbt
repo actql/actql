@@ -1782,3 +1782,23 @@ fn native_approval_counter(tag : Int32) -> Int64 {
 test "Native static Source and UPDATE disclosure preserves unfiltered original publication and retirement" {
   native_project_mock_model_backed_read(false, static_disclosure=true)
 }
+
+///|
+fn local_project_mock_write_installations(
+  source : LocalProjectMockSourceDeclaration,
+  runtime_cid : String,
+  scope : String,
+) -> Result[
+  Array[LocalProjectMockWriteInstallation],
+  LocalProjectMockModelIssue,
+] {
+  @local_host.local_project_mock_write_installations(source, runtime_cid, scope).map_err(issue => {
+      match issue {
+        Source(cause) | Listing(cause) => Source(cause)
+        Authority(cause) => WriteHost(cause)
+        WriteInstallation(cause) => WriteInstallation(cause)
+        ForeignOriginal => ForeignOriginal
+      }
+    },
+  )
+}

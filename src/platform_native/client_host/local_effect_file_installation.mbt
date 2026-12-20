@@ -91,6 +91,8 @@ pub fn LocalProjectMockWriteInstallation::target_row(
 ///|
 pub(all) enum NativeLocalFileWriteInstallationIssue {
   Source(@rows.RowHostIssue)
+  Listing(@rows.RowHostIssue)
+  Authority(NativeLocalAdoptionIssue)
   WriteInstallation(@host.ClientEffectUpdateTargetIssue)
   ForeignOriginal
 }
@@ -104,44 +106,55 @@ pub fn native_local_file_effect_runtime_cid(
 }
 
 ///|
-/// Borrow only installed write definitions for the current File Project.
-/// This is authoring metadata; the Effect must still acquire its own target
-/// read, review, and dispatch authority on the original Run.
-fn NativeLocalDeclaredFileSources::prepare_effect_authoring(
+/// Select the listing and writable declarations from the same original Read.
+/// Their physical acquisition and Effect authority are checked at dispatch.
+pub fn NativeLocalJournalCapture::prepare_file_installation_ports(
   self : Self,
-  journal : NativeLocalJournalCapture,
-  runtime : NativeLocalPackagedRuntime,
+  source : LocalProjectMockSourceDeclaration,
   principal : String,
+  include_listings~ : Bool,
+  effect_runtime_cid~ : String? = None,
+  current~ : () -> Bool = () => true,
 ) -> Result[
-  Array[LocalProjectMockWriteInstallation],
-  NativeLocalFilePreparationIssue,
+  (LocalProjectMockFileSource?, Array[LocalProjectMockWriteInstallation]),
+  NativeLocalFileWriteInstallationIssue,
 ] {
-  let installations : Array[LocalProjectMockWriteInstallation] = []
-  if !self.declarations.any(source => !source._retained_writes.is_empty()) {
-    return Ok(installations)
+  let listings = include_listings && !source._retained_files.is_empty()
+  let runtime_cid = if source._retained_writes.is_empty() {
+    None
+  } else {
+    effect_runtime_cid
   }
-  guard runtime.manifest() is Ok(manifest) else {
-    return Err(OriginalUnavailable)
+  if !listings && runtime_cid is None {
+    return Ok((None, []))
   }
-  let runtime_cid = native_local_file_effect_runtime_cid(manifest)
-  for source in self.declarations {
-    if source._retained_writes.is_empty() {
-      continue
-    }
-    let scope = match
-      journal.authority_scope_cid_in_original_read(
-        principal,
-        source._retained_connection,
-      ) {
-      Ok(value) => value
-      Err(issue) => return Err(Authority(issue))
-    }
-    match local_project_mock_write_installations(source, runtime_cid, scope) {
-      Ok(writes) => installations.append(writes)
-      Err(_) => return Err(Installation)
-    }
+  let scope = match
+    self.authority_scope_cid_in_original_read(
+      principal,
+      source._retained_connection,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(Authority(issue))
   }
-  Ok(installations)
+  if !current() {
+    return Err(ForeignOriginal)
+  }
+  let writes = match runtime_cid {
+    Some(cid) =>
+      match local_project_mock_write_installations(source, cid, scope) {
+        Ok(value) => value
+        Err(issue) => return Err(issue)
+      }
+    None => []
+  }
+  if listings {
+    match local_project_mock_file_source(source, scope) {
+      Ok(listing) => Ok((Some(listing), writes))
+      Err(issue) => Err(Listing(issue))
+    }
+  } else {
+    Ok((None, writes))
+  }
 }
 
 ///|

@@ -83,7 +83,7 @@ pub fn NativeLocalJournalCapture::prepare_declared_file_sources(
   original : NativeLocalDeclaredFileSourceOriginal,
   principal : String,
   fund : (Int64, Int64) -> Bool,
-  include_writable_mappings~ : Bool = false,
+  effect_runtime~ : NativeLocalPackagedRuntime? = None,
 ) -> Result[NativeLocalDeclaredFileSources, NativeLocalFilePreparationIssue] {
   guard self.declared_file_source_current(original) else {
     return Err(OriginalUnavailable)
@@ -92,7 +92,7 @@ pub fn NativeLocalJournalCapture::prepare_declared_file_sources(
     original,
     principal,
     fund,
-    include_writable_mappings~,
+    effect_runtime~,
   )
 }
 
@@ -102,7 +102,7 @@ fn NativeLocalJournalCapture::prepare_selected_declared_file_sources(
   original : NativeLocalDeclaredFileSourceOriginal,
   principal : String,
   fund : (Int64, Int64) -> Bool,
-  include_writable_mappings~ : Bool = false,
+  effect_runtime~ : NativeLocalPackagedRuntime? = None,
 ) -> Result[NativeLocalDeclaredFileSources, NativeLocalFilePreparationIssue] {
   let sources = try {
     let (connections, catalog, data_file) = original.material
@@ -111,9 +111,11 @@ fn NativeLocalJournalCapture::prepare_selected_declared_file_sources(
     }
     let declarations = []
     let listings = []
+    let effect_writes = []
+    let mut effect_runtime_cid = None
     let sources : NativeLocalDeclaredFileSources = {
       declarations,
-      effect_writes: [],
+      effect_writes,
       listings: Some(listings),
     }
     let mut prepared = false
@@ -138,7 +140,7 @@ fn NativeLocalJournalCapture::prepare_selected_declared_file_sources(
           catalog.original_wire(),
           wire,
           data_file,
-          previous_writable_sources=if include_writable_mappings {
+          previous_writable_sources=if effect_runtime is Some(_) {
             Some(declarations)
           } else {
             None
@@ -151,19 +153,36 @@ fn NativeLocalJournalCapture::prepare_selected_declared_file_sources(
         }),
       )
       declarations.push(source)
-      if !source._retained_files.is_empty() {
-        let authority = native_local_file_preparation_result(
-          self
-          .authority_scope_cid_in_original_read(principal, connection)
-          .map_err(issue => Authority(issue)),
+      if effect_runtime is Some(runtime) &&
+        effect_runtime_cid is None &&
+        !source._retained_writes.is_empty() {
+        guard runtime.manifest() is Ok(manifest) else {
+          raise FilePreparationStop(OriginalUnavailable)
+        }
+        effect_runtime_cid = Some(
+          native_local_file_effect_runtime_cid(manifest),
         )
-        let listing = native_local_file_preparation_result(
-          local_project_mock_file_source(source, authority).map_err(issue => {
-            DeclarationRow(issue)
-          }),
+      }
+      let (listing, writes) = native_local_file_preparation_result(
+        self
+        .prepare_file_installation_ports(
+          source,
+          principal,
+          include_listings=true,
+          effect_runtime_cid~,
         )
+        .map_err(issue => {
+          match issue {
+            Listing(cause) => DeclarationRow(cause)
+            Authority(cause) => Authority(cause)
+            _ => Installation
+          }
+        }),
+      )
+      if listing is Some(listing) {
         listings.push(listing)
       }
+      effect_writes.append(writes)
     }
     if !self.declared_file_source_current(original) {
       raise FilePreparationStop(OriginalUnavailable)

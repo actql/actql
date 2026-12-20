@@ -254,7 +254,8 @@ fn NativeLocalSavedEffectReview::sign_initial_effect_answer(
   }
   let unsigned = try {
     let resolution_id = @checkpoint_document.checkpoint_answer_resolution_id(
-      original.checkpoint.artifact.checkpoint.checkpoint_id, decision,
+      original.checkpoint.artifact.checkpoint.checkpoint_id,
+      decision,
     )
     let measure = @encode.measuring_writer(
       limits.max_wire_bytes,
