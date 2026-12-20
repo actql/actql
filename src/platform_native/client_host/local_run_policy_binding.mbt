@@ -827,7 +827,7 @@ fn NativeLocalRunPolicyBinding::prepare_submission_policy_with_operations(
   replay_unstarted~ : Bool = false,
 ) -> Result[NativeLocalRunPolicyPreparation, NativeClientRunJournalIssue] {
   let reads = Some(operations.reads)
-  match
+  let recovery_offered = match
     self.host.journal.lookup_submitted_intent_with_operations(
       self.host.epoch,
       reference,
@@ -836,7 +836,7 @@ fn NativeLocalRunPolicyBinding::prepare_submission_policy_with_operations(
       now,
       operations~,
     ) {
-    Ok(Submitted(_)) => ()
+    Ok(Submitted(original)) => original.unstarted_run_replay
     Ok(UnresolvedSubmissionHistory) => return Err(CustodyLost)
     Err(issue) => return Err(issue)
   }
@@ -889,6 +889,7 @@ fn NativeLocalRunPolicyBinding::prepare_submission_policy_with_operations(
           return Err(AuthorizationDenied)
         }
         let unstarted = if replay_unstarted &&
+          recovery_offered &&
           supports_unstarted_computation_replay(preparation) &&
           original.can_replay_unstarted_run(run) &&
           current_submission() {
