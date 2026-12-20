@@ -371,56 +371,117 @@ struct NativePlacedFileCompute {
 }
 
 ///|
-fn[P] NativePlacedFileCompute::complete(
-  self : Self,
-  port : @remote_completion.RemoteManagedCompletionPort[P, Int32],
-  material : P,
-  read_row : (Int32, Int32) -> Result[String, @local.LocalValuesExecutionIssue],
-) -> Result[
-  @local.InstalledPlacedValuesResult,
-  @remote_completion.RemoteManagedTaskCompletionIssue,
-] {
-  self.dispatched.complete(
-    port,
-    { coordinator: self.record, output: self.output, material, },
-    read_row,
-  )
-}
-
-///|
-/// The selected Site's physical output and the existing receiving owner.
-pub(all) struct NativePlacedFileOutputMaterial[P] {
-  port : @remote_completion.RemoteManagedCompletionPort[P, Int32]
-  material : P
-}
-
-///|
-/// The receiving owner lends the typed ordering and material operations.
-/// The Host chooses and advances the delivery with the original Coordinator.
-pub(all) struct NativePlacedFileOutputReceiver[P] {
-  ordering : @publication.ResultOrderingEvidence
+/// The receiving installation lends the original checked preparation and limits.
+/// The common Host owns ordering, returned rows and completion.
+pub(all) struct NativePlacedFileOutputReceiver {
   seal_store : ((NativePlacedFileOutputDelivery) -> Result[
     Unit,
     NativeLocalFileTransferIssue,
   ])?
   preparation : @execution.CompletionPreparation
   limits : @remote_output.NativeRemoteStandardTransferSourceLimits
-  finish : (@execution.CompletedOutput) -> Result[
-    NativePlacedFileOutputMaterial[P],
-    NativeLocalFileTransferIssue,
-  ]
+  measurement : @execution.FixedInputGuardMeasureLimits
+}
+
+///|
+fn NativePlacedFileCompute::complete_stored_output(
+  self : Self,
+  request : @remote_site.DispatchRequest,
+  payload : @payload.PublicationPayloadRequest,
+  task : Int32,
+  target : @pipeline.Target,
+  compute : @connector.ManagedFixedComputeRequest[Int32],
+  receiver : NativePlacedFileOutputReceiver,
+  inputs : Array[@execution.ManagedInputBinding],
+  completed : @execution.CompletedOutput,
+) -> Result[@local.InstalledPlacedValuesResult, NativeLocalFileTransferIssue] {
+  let limits = receiver.limits
+  let capacity = @connector.managed_fixed_compute_request_capacity(compute)
+  let row = match
+    @execution.prepare_completed_output_row_wire_reader(
+      completed,
+      limits.wire.max_nodes,
+      limits.wire.max_depth,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(Output(@host.Output(issue)))
+  }
+  let values = match
+    @execution.prepare_managed_output_values(
+      @connector.managed_fixed_compute_request_owner(compute),
+      target,
+      Int32::min(capacity.max_rows, limits.max_rows),
+      limits.values,
+      capacity.max_value_bytes,
+      receiver.measurement,
+    ) {
+    Ok(value) => value
+    Err(issue) =>
+      return Err(
+        Completion(
+          @remote_completion.Remote(
+            @remote_completion.Values(@execution.Values(issue)),
+          ),
+        ),
+      )
+  }
+  let profile = @execution.selected_managed_execution_profile()
+  let expectation : @remote_completion.RemoteManagedOutputExpectation = {
+    managed_profile_cid: @execution.managed_execution_profile_cid(profile),
+    result_schema_cid: @payload.publication_payload_request_schema(payload),
+    logical_view_cid: @payload.publication_payload_request_logical_relation(
+      payload,
+    ),
+    representation_codec_cid: @payload.publication_payload_request_codec(
+      payload,
+    ),
+  }
+  let port = match
+    @remote_completion.prepare_remote_managed_completion_port(
+      values,
+      request,
+      expectation,
+      profile,
+      receiver.preparation,
+      target,
+      limits.max_entries,
+      limits.max_name_bytes,
+      (_ : Unit, _, _, _, _) => {
+        Some((task, () => @execution.completed_output_available(completed)))
+      },
+      common_inputs=inputs,
+      obligations=@connector.managed_fixed_compute_request_obligations(compute),
+    ) {
+    Ok(value) => value
+    Err(issue) => {
+      @execution.cancel_managed_output_values(values) |> ignore
+      return Err(Completion(@remote_completion.Remote(issue)))
+    }
+  }
+  self.dispatched
+  .complete(
+    port,
+    { coordinator: self.record, output: self.output, material: (), },
+    (_, index) => {
+      row(index, limits.wire.max_bytes).map_err(_ => @local.MissingOutput)
+    },
+  )
+  .map_err(issue => {
+    @remote_completion.cancel_remote_managed_completion_port(port) |> ignore
+    Completion(issue)
+  })
 }
 
 ///|
 priv struct NativePlacedFilePublication {
   attempt : @publication.PublicationContract
-  results : Array[@publication.ResultDefinition]
+  result : @publication.PublicationContract
 }
 
 ///|
 /// Borrow the publication occurrence already chosen by the common File Host.
-/// Every Result contributes to the Run request. Only Results of the selected
-/// checked task can supply its output intent.
+/// Every Result contributes to the Run request. Its first Named Result in
+/// checked order names this task's one retained return Transfer.
 fn NativeClientRelationFileWork::placed_file_publication(
   self : Self,
   task : Int32,
@@ -430,20 +491,20 @@ fn NativeClientRelationFileWork::placed_file_publication(
   let graph = @strategy.captured_dag_graph(self.run)
   let program = @strategy.graph_program_definition_cid(graph)
   let definitions = []
-  let results = []
+  let mut selected = None
   for index in 0..<@strategy.graph_result_count(graph) {
     guard @strategy.graph_result_name(graph, index) is Some(name) &&
       @publication.prepare_result_definition(program, name) is Ok(result) else {
       return Err(DispatchUnconfirmed)
     }
-    definitions.push(@publication.result_definition_contract(result))
-    if @strategy.graph_result_task(graph, index) == Some(task) {
-      results.push(result)
+    let definition = @publication.result_definition_contract(result)
+    definitions.push(definition)
+    if selected is None &&
+      @strategy.graph_result_task(graph, index) == Some(task) {
+      selected = Some(definition)
     }
   }
-  if results.is_empty() {
-    return Ok(None)
-  }
+  guard selected is Some(result) else { return Ok(None) }
   let (max_wire_bytes, max_nodes, max_depth) = file_publication_contract_limits
   intent
   .issue_request(
@@ -462,7 +523,7 @@ fn NativeClientRelationFileWork::placed_file_publication(
       max_depth,
     )
   })
-  .map(attempt => Some({ attempt, results, }))
+  .map(attempt => Some({ attempt, result, }))
   .map_err(_ => DispatchUnconfirmed)
 }
 
@@ -895,7 +956,7 @@ pub(all) struct NativePlacedFileSynchronousPhysical {
 /// I/O borrowed from one already adopted execution Site and its Transfer.
 /// Transfer reads the exact retained producer output. Its physical reader stays
 /// with the Transfer until the receipt or a confirmed stop returns it.
-pub(all) struct NativePlacedFilePhysical[P] {
+pub(all) struct NativePlacedFilePhysical {
   synchronous : NativePlacedFileSynchronousPhysical
   publish_producer : async (
     String,
@@ -937,8 +998,7 @@ pub(all) struct NativePlacedFilePhysical[P] {
     @transfer_journal.Journal,
     @remote_site.DispatchRequest,
     @remote_completion.RemoteManagedOutputProof,
-    Array[@execution.ManagedInputBinding],
-  ) -> Result[NativePlacedFileOutputReceiver[P], NativeLocalFileTransferIssue] noraise
+  ) -> Result[NativePlacedFileOutputReceiver, NativeLocalFileTransferIssue] noraise
   plan_output : async (NativePlacedFileOutputPlanPoll) -> Result[
     NativePlacedFileOutputDelivery,
     NativeLocalFileTransferIssue,
@@ -951,11 +1011,11 @@ pub(all) struct NativePlacedFilePhysical[P] {
 
 ///|
 /// Current Site registration and physical loans for the adopted Coordinator.
-pub(all) struct NativeLocalFileSitePorts[P] {
+pub(all) struct NativeLocalFileSitePorts {
   producer : @host.ClientRemoteTaskPlacementOffer
   offer : (NativeClientRelationFileWork, Int32) -> NativeLocalFileSiteOffer?
   registration_at : (@remote_site.RemoteRetainedInputDestination) -> @connector.CapabilityRegistration?
-  physical : NativePlacedFilePhysical[P]
+  physical : NativePlacedFilePhysical
   refuse : (NativeLocalFileTransferIssue) -> @local.LocalValuesExecutionIssue
 }
 
@@ -1039,10 +1099,10 @@ fn NativeLocalFileSiteInstallation::borrow_transfer_journal(
 ///|
 /// Install physical ports on the same retained Host. No selected file or Site
 /// is opened again after the listener has been acquired.
-pub fn[P] NativeLocalJournalCapture::install_file_site_placement(
+pub fn NativeLocalJournalCapture::install_file_site_placement(
   self : Self,
   original : NativeLocalFileSiteInstallation,
-  ports : NativeLocalFileSitePorts[P],
+  ports : NativeLocalFileSitePorts,
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
   guard !self.closing &&
     self.file_site_placement is None &&
@@ -1074,6 +1134,7 @@ pub fn[P] NativeLocalJournalCapture::install_file_site_placement(
       return Err(@local.Fenced)
     }
     guard work.access.source is ManagedRelationFiles(owner, _) &&
+      work.capture_times is Some(_) &&
       gateway.output_transfer is Some(output_transfer) &&
       publisher.authority.scope ==
       producer.movement.dispatch.coordinator_authority &&
@@ -1191,7 +1252,7 @@ pub fn[P] NativeLocalJournalCapture::install_file_site_placement(
 ///|
 /// Drive the chosen File Compute as one ordinary DAG task. Transfer finishes
 /// before the durable Dispatch; subsequent turns observe that same attempt.
-fn[P] NativeClientRelationFileWork::placed_compute_task(
+fn NativeClientRelationFileWork::placed_compute_task(
   self : Self,
   placement : @local.InstalledCapturedSitePlacement,
   publisher : NativeLocalPublisherBinding,
@@ -1211,7 +1272,7 @@ fn[P] NativeClientRelationFileWork::placed_compute_task(
     Unit,
     @strategy.RunIssue,
   ],
-  physical : NativePlacedFilePhysical[P],
+  physical : NativePlacedFilePhysical,
   refuse : (NativeLocalFileTransferIssue) -> @local.LocalValuesExecutionIssue,
   direct_destination_capacity~ : NativePlacedFileDirectDestinationCapacity? = None,
 ) -> Result[@local.InstalledPlacedValuesTask, NativeLocalFileTransferIssue] {
@@ -1542,12 +1603,7 @@ fn[P] NativeClientRelationFileWork::placed_compute_task(
         return Err(@local.Fenced)
       }
       let receiver = match
-        (physical.prepare_output)(
-          transfer_journal,
-          request,
-          output.output,
-          inputs,
-        ) {
+        (physical.prepare_output)(transfer_journal, request, output.output) {
         Ok(value) => value
         Err(issue) => return Err(refuse(issue))
       }
@@ -1557,27 +1613,43 @@ fn[P] NativeClientRelationFileWork::placed_compute_task(
         ) {
         return Err(refuse(ForeignAcquisition))
       }
-      let prepare_plan = fn(
-        ordering,
-      ) -> Result[NativePlacedFileOutputPlanPoll, NativeLocalFileTransferIssue] {
+      let prepare_plan = fn() -> Result[
+        NativePlacedFileOutputPlanPoll,
+        NativeLocalFileTransferIssue,
+      ] {
         let (logical, schema) = @remote_site.remote_managed_output_subject_result_contracts(
           output.output.subject,
         )
-        guard publication.results
-          .iter()
-          .find_first(result => {
-            @publication.result_ordering_evidence_matches_output(
-              ordering,
-              @publication.result_definition_cid(result),
-              logical,
-              schema,
-            )
-          })
-          is Some(result) else {
-          return Err(DispatchUnconfirmed)
+        let (max_wire_bytes, max_nodes, max_depth) = file_publication_contract_limits
+        let (_, _, _, _, input_relations, policy) = match
+          self.publication_invocation(max_wire_bytes, max_nodes, max_depth) {
+          Ok(value) => value
+          Err(issue) => return Err(FileWork(issue))
+        }
+        let ordering = match
+          @publication.issue_result_occurrence_evidence(
+            publication.result,
+            logical,
+            schema,
+            @publication.publication_contract_identity(
+              @host.client_compiled_run_plan(self.compiled),
+            ),
+            input_relations,
+            @publication.publication_contract_identity(self.definition),
+            policy,
+            @publication.result_export_issuer_id(),
+            @host.client_request_authority_scope_cid(self.start.request()),
+            max_wire_bytes,
+            max_nodes,
+            max_depth,
+          ) {
+          Ok(value) => value
+          Err(issue) => return Err(Output(@host.Evidence(issue)))
         }
         let attempt = publication.attempt
-        let definition = @publication.result_definition_cid(result)
+        let definition = @publication.publication_contract_identity(
+          publication.result,
+        )
         let intent = match
           @remote_site.prepare_remote_output_intent(request, {
             store_authority_cid: publisher.target_cid,
@@ -1799,7 +1871,7 @@ fn[P] NativeClientRelationFileWork::placed_compute_task(
           wire,
         })
       }
-      let poll = match prepare_plan(receiver.ordering) {
+      let poll = match prepare_plan() {
         Ok(value) => value
         Err(issue) => return Err(refuse(issue))
       }
@@ -1893,11 +1965,15 @@ fn[P] NativeClientRelationFileWork::placed_compute_task(
             let transfer_request = @remote_site.durable_coordinator_output_transfer_request(
               delivered.original,
             )
+            let limits = receiver.limits
+            let max_rows = @connector.managed_fixed_compute_request_capacity(
+                compute,
+              ).max_rows
             @remote_output.read_native_remote_standard_published_task_output(
               transfer_request,
               receiver.preparation,
               target,
-              receiver.limits,
+              { ..limits, max_rows: Int32::min(limits.max_rows, max_rows), },
               () => !self.stopping,
               (window, emit) => {
                 stream_placed_store_output(
@@ -1920,28 +1996,21 @@ fn[P] NativeClientRelationFileWork::placed_compute_task(
         Err(issue) => return Err(refuse(issue))
       }
       decoded_output.val = Some(decoded)
-      let completed = @remote_output.native_remote_retained_task_output(decoded)
-      let received = match (receiver.finish)(completed) {
-        Ok(value) => value
-        Err(issue) => return Err(refuse(issue))
-      }
-      let read_row = match
-        @execution.prepare_completed_output_row_wire_reader(
-          completed,
-          receiver.limits.wire.max_nodes,
-          receiver.limits.wire.max_depth,
-        ) {
-        Ok(value) => value
-        Err(issue) => return Err(refuse(Output(@host.Output(issue))))
-      }
       output
-      .complete(received.port, received.material, (_, row) => {
-        read_row(row, receiver.limits.wire.max_bytes).map_err(_ => {
-          @local.MissingOutput
-        })
-      })
+      .complete_stored_output(
+        request,
+        @remote_site.durable_coordinator_output_payload_request(
+          delivered.original,
+        ),
+        checked_task,
+        target,
+        compute,
+        receiver,
+        inputs,
+        @remote_output.native_remote_retained_task_output(decoded),
+      )
       .map(value => @local.PlacedValuesCompleted(value))
-      .map_err(issue => refuse(Completion(issue)))
+      .map_err(refuse)
     },
     () => {
       let request = delivery.val.map(original => {

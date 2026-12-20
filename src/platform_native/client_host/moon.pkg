@@ -36,6 +36,7 @@ import {
   "actql/actql/connectors/local/driver" @local_driver,
   "actql/actql/managed_carrier_runtime" @carrier_runtime,
   "actql/actql/execution_relation" @execution,
+  "actql/actql/pipeline_typing" @pipeline,
   "actql/actql/query_planning" @planning,
   "actql/actql/program_check" @checked,
   "actql/actql/source_frontend" @frontend,

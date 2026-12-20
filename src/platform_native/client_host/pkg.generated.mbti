@@ -2016,11 +2016,11 @@ pub(all) struct NativeLocalFileSiteOffer {
   direct_destination_capacity : NativePlacedFileDirectDestinationCapacity?
 }
 
-pub(all) struct NativeLocalFileSitePorts[P] {
+pub(all) struct NativeLocalFileSitePorts {
   producer : @run_publication_host.ClientRemoteTaskPlacementOffer
   offer : (NativeClientRelationFileWork, Int32) -> NativeLocalFileSiteOffer?
   registration_at : (@remote_site_protocol.RemoteRetainedInputDestination) -> @connector_sdk.CapabilityRegistration?
-  physical : NativePlacedFilePhysical[P]
+  physical : NativePlacedFilePhysical
   refuse : (NativeLocalFileTransferIssue) -> @client_local_host.LocalValuesExecutionIssue
 }
 
@@ -2316,7 +2316,7 @@ pub fn NativeLocalJournalCapture::graph_snapshot_store_selected(Self) -> Bool
 pub fn NativeLocalJournalCapture::has_checkpoint_review_holdings_in_original_read(Self) -> Result[Bool, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::inspect_saved_run_in_original_read(Self, NativeLocalPolicyAuthority, NativeClientOriginalRunSelection, (Int32, Int32, Int32)) -> Result[Result[String, NativeClientSavedRunStateIssue], NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::install_authorization_observer(Self, (String, String, String) -> Unit) -> Bool
-pub fn[P] NativeLocalJournalCapture::install_file_site_placement(Self, NativeLocalFileSiteInstallation, NativeLocalFileSitePorts[P]) -> Result[Unit, NativeLocalAdoptionIssue]
+pub fn NativeLocalJournalCapture::install_file_site_placement(Self, NativeLocalFileSiteInstallation, NativeLocalFileSitePorts) -> Result[Unit, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::issue_configured_https_epoch_in_original_read(Self, String, Bytes, Double) -> Result[(String, NativeClientSubmissionEpoch), NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::issue_epoch_in_original_read(Self, String, String, String, Double) -> Result[NativeClientSubmissionEpoch, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::local_submission_current_in_original_read(Self, String, String, String) -> Bool
@@ -3750,11 +3750,6 @@ pub struct NativePlacedFileOutputDelivery {
   retain_store_payload : ((@remote_transfer_client.NativeRemoteDestinationMaterialUse, Int32) -> Result[@publication_store.NativePublicationPayloadInfo, NativeLocalFileTransferIssue])?
 }
 
-pub(all) struct NativePlacedFileOutputMaterial[P] {
-  port : @remote_site_completion.RemoteManagedCompletionPort[P, Int32]
-  material : P
-}
-
 pub struct NativePlacedFileOutputPlanPoll {
   dispatch : @remote_site_protocol.DispatchRequest
   intent : @remote_site_protocol.RemoteOutputIntent
@@ -3766,12 +3761,11 @@ pub struct NativePlacedFileOutputPlanPoll {
   admit : (String) -> Result[NativePlacedFileOutputDelivery, NativeLocalFileTransferIssue]
 }
 
-pub(all) struct NativePlacedFileOutputReceiver[P] {
-  ordering : @actql/actql/run_publication.ResultOrderingEvidence
+pub(all) struct NativePlacedFileOutputReceiver {
   seal_store : ((NativePlacedFileOutputDelivery) -> Result[Unit, NativeLocalFileTransferIssue])?
   preparation : @execution_relation.CompletionPreparation
   limits : @remote_standard_host.NativeRemoteStandardTransferSourceLimits
-  finish : (@execution_relation.CompletedOutput) -> Result[NativePlacedFileOutputMaterial[P], NativeLocalFileTransferIssue]
+  measurement : @execution_relation.FixedInputGuardMeasureLimits
 }
 
 pub struct NativePlacedFileOutputReportPoll {
@@ -3786,14 +3780,14 @@ pub struct NativePlacedFileOutputReportPoll {
   admit : (String) -> Result[NativePlacedFileOutputAcknowledgement, NativeLocalFileTransferIssue]
 }
 
-pub(all) struct NativePlacedFilePhysical[P] {
+pub(all) struct NativePlacedFilePhysical {
   synchronous : NativePlacedFileSynchronousPhysical
   publish_producer : async (String, (@remote_site_protocol.RemoteDispatchBudget, @remote_standard_host.NativeRemoteStandardTaskLimits) -> Result[@remote_runtime.NativeRemotePhysicalExecution, NativeLocalFileTransferIssue], (String, Int32, @remote_site_protocol.RemoteDispatchResponse) -> Result[NativePlacedFileObservation, NativeLocalFileTransferIssue]) -> NativePlacedFileObservation? noraise
   plan_transfer : async (NativePlacedFilePoll[@remote_site_protocol.RemoteRetainedInputPlan]) -> Result[@remote_site_protocol.RemoteRetainedInputPlan, NativeLocalFileTransferIssue] noraise
   transfer : async (NativePlacedFilePoll[@remote_site_protocol.RemoteRetainedInputResult], (String) -> Result[NativePlacedFileTransferCurrentPoll, NativeLocalFileTransferIssue], (@run_publication_host.ClientRetainedTransferReceipt) -> Result[Unit, NativeLocalFileTransferIssue], (Int64) -> Result[Unit, @physical_resources.LedgerIssue]) -> Result[NativePlacedFileTransferProgress[Unit], NativeLocalFileTransferIssue] noraise
   send : async (String, (String, Int32, @remote_site_protocol.RemoteDispatchResponse) -> Result[NativePlacedFileObservation, NativeLocalFileTransferIssue], (String, String, Int32) -> Result[@run_publication_host.ClientRetainedConsumerPlan, NativeLocalFileTransferIssue]) -> NativePlacedFileObservation? noraise
   observe : async (@remote_site_protocol.DispatchRequest, (String, Int32, @remote_site_protocol.RemoteDispatchResponse) -> Result[NativePlacedFileObservation, NativeLocalFileTransferIssue], (String, String, Int32) -> Result[@run_publication_host.ClientRetainedConsumerPlan, NativeLocalFileTransferIssue]) -> NativePlacedFileObservation? noraise
-  prepare_output : async (@remote_transfer_journal.Journal, @remote_site_protocol.DispatchRequest, @remote_site_completion.RemoteManagedOutputProof, Array[@execution_relation.ManagedInputBinding]) -> Result[NativePlacedFileOutputReceiver[P], NativeLocalFileTransferIssue] noraise
+  prepare_output : async (@remote_transfer_journal.Journal, @remote_site_protocol.DispatchRequest, @remote_site_completion.RemoteManagedOutputProof) -> Result[NativePlacedFileOutputReceiver, NativeLocalFileTransferIssue] noraise
   plan_output : async (NativePlacedFileOutputPlanPoll) -> Result[NativePlacedFileOutputDelivery, NativeLocalFileTransferIssue] noraise
   report_output : async (NativePlacedFileOutputReportPoll) -> Result[NativePlacedFileOutputAcknowledgement, NativeLocalFileTransferIssue] noraise
 }

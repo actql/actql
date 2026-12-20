@@ -148,13 +148,12 @@ extern "js" fn NodePlacedFileSiteTransport::prepare_output(
   journal : @transfer_journal.Journal,
   request : @remote.DispatchRequest,
   output : @remote_completion.RemoteManagedOutputProof,
-  inputs : FixedArray[@execution.ManagedInputBinding],
 ) -> @js_async.Promise[
   Result[
-    @installed_host.NativePlacedFileOutputReceiver[NodePlacedFileOutputMaterial],
+    @installed_host.NativePlacedFileOutputReceiver,
     @installed_host.NativeLocalFileTransferIssue,
   ],
-] = "(port, journal, request, output, inputs) => port.prepareOutput(journal, request, output, inputs)"
+] = "(port, journal, request, output) => port.prepareOutput(journal, request, output)"
 
 ///|
 extern "js" fn NodePlacedFileSiteTransport::plan_output(
@@ -173,7 +172,7 @@ extern "js" fn NodePlacedFileSiteTransport::report_output(
 /// An interrupted observation stays unresolved and cannot issue another send.
 fn NodePlacedFileSitePortsInput::original(
   self : Self,
-) -> @installed_host.NativeLocalFileSitePorts[NodePlacedFileOutputMaterial] {
+) -> @installed_host.NativeLocalFileSitePorts {
   let ports = self.synchronous()
   let transport = self.transport()
   {
@@ -214,15 +213,8 @@ fn NodePlacedFileSitePortsInput::original(
           }
         reply.borrow(None, observation => Some(observation))
       },
-      prepare_output: async fn(journal, request, output, inputs) noraise {
-        transport
-        .prepare_output(
-          journal,
-          request,
-          output,
-          FixedArray::from_array(inputs[:]),
-        )
-        .wait() catch {
+      prepare_output: async fn(journal, request, output) noraise {
+        transport.prepare_output(journal, request, output).wait() catch {
           _ => Err(@installed_host.TransferUnavailable)
         }
       },

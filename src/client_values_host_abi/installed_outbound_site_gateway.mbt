@@ -28,10 +28,6 @@ pub struct NodeOutboundSiteGatewayMaterial {
 
 ///|
 #external
-pub type NodePlacedFileOutputMaterial
-
-///|
-#external
 pub type NodePlacedFileSitePortsInput
 
 ///|
