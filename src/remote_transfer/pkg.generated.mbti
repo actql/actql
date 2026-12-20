@@ -171,6 +171,8 @@ pub fn request_row_count(RemoteTransferRequest) -> Int32
 
 pub fn request_schema_contract_cid(RemoteTransferRequest) -> String
 
+pub fn request_source_site(RemoteTransferRequest) -> (String, Int32)
+
 pub fn request_view_contract_cid(RemoteTransferRequest) -> String
 
 pub fn restore_durable_remote_transfer_record(DurableRemoteTransferRecord) -> Result[RemoteTransferRecord, RemoteTransferIssue]

@@ -420,6 +420,7 @@ pub struct NativePlacedFileOutputPlanPoll {
 pub struct NativePlacedFileOutputDelivery {
   original : @remote_site.DurableCoordinatorOutputRecord
   offer : String?
+  direct_return : NativePlacedFileDirectReturn?
   retain_payload : (@transfer_client.NativeRemoteDestinationMaterialUse, Int32) -> Result[
     @publication_store.NativePublicationPayloadInfo,
     NativeLocalFileTransferIssue,
@@ -1485,11 +1486,20 @@ pub fn[P] NativeClientRelationFileWork::placed_compute_task(
                 ).map_err(placed_delivery_journal_issue)
               })
             })
-            .map(pair => {
+            .bind(pair => {
               let (original, offer) = pair
-              {
+              let transfer = @remote_site.durable_coordinator_output_transfer_request(
+                original,
+              )
+              let direct_return = match
+                prepare_placed_file_direct_return(transfer) {
+                Ok(value) => value
+                Err(issue) => return Err(issue)
+              }
+              Ok({
                 original,
                 offer,
+                direct_return,
                 retain_payload: (material, frame_bytes) => {
                   if !output.dispatched.current(self.run) ||
                     !(physical.synchronous.current)(destination) {
@@ -1517,7 +1527,7 @@ pub fn[P] NativeClientRelationFileWork::placed_compute_task(
                     .bind(result => result)
                   })
                 },
-              }
+              })
             })
           },
         })

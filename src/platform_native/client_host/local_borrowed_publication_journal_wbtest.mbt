@@ -182,12 +182,73 @@ fn check_borrowed_publication_transferred_payload(
     cid(b"receive"),
     cid(b"route"),
   ).unwrap()
+  let direct = prepare_placed_file_direct_return(request).unwrap().unwrap()
+  let envelope = @utf8.encode(
+    @transfer.transfer_admission_envelope_json(request).unwrap(),
+  )
+  assert_eq(direct.envelope_bytes(), envelope.length())
+  assert_eq(direct.chunk_bytes(0), Some(3L))
+  assert_eq(direct.chunk_bytes(2), None)
+  let request_cid = @transfer.request_cid(request)
+  let admitted = direct
+    .admit_envelope(
+      "compute-site",
+      2,
+      request_cid,
+      manifest.manifest_cid,
+      envelope,
+    )
+    .unwrap()
+  assert_eq(@transfer.request_cid(admitted), request_cid)
+  assert_true(
+    direct.admit_envelope(
+      "compute-site",
+      1,
+      request_cid,
+      manifest.manifest_cid,
+      envelope,
+    )
+    is None,
+  )
+  assert_true(
+    direct.admit_envelope(
+      "file-producer-site",
+      2,
+      request_cid,
+      manifest.manifest_cid,
+      envelope,
+    )
+    is None,
+  )
+  assert_true(
+    direct.admit_envelope(
+      "compute-site",
+      2,
+      request_cid,
+      manifest.manifest_cid,
+      envelope + b" ",
+    )
+    is None,
+  )
+  assert_true(
+    direct.admit_envelope(
+      "compute-site",
+      2,
+      request_cid,
+      cid(b"other-manifest"),
+      envelope,
+    )
+    is None,
+  )
+  assert_true(
+    direct.borrow_request("compute-site", 2, cid(b"other-transfer")) is None,
+  )
   let expires = @transfer.request_expires_unix_ms(request)
   let advance = (now, operation) => {
     @transfer_client.advance_direct_destination(
       transfer_journal,
       root,
-      request,
+      admitted,
       Some(now),
       operation,
     )

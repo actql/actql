@@ -58,6 +58,7 @@ import {
   "actql/actql/remote_credential",
   "actql/actql/remote_site_completion",
   "actql/actql/remote_site_protocol",
+  "actql/actql/remote_transfer",
   "actql/actql/run_publication_host",
   "actql/actql/source_frontend",
   "actql/actql/sourceview_resolution",
@@ -3704,6 +3705,16 @@ pub fn NativeOriginalValuesPublicationPreparationIssue::save_was_cancelled(Self)
 type NativePlacedFileCompute
 pub fn[P] NativePlacedFileCompute::complete(Self, NativePlacedFileOutputAcknowledgement, @remote_site_completion.RemoteManagedCompletionPort[P, Int32], P, (Int32, Int32) -> Result[String, @client_local_host.LocalValuesExecutionIssue]) -> Result[@client_local_host.InstalledPlacedValuesResult, @remote_site_completion.RemoteManagedTaskCompletionIssue]
 
+pub struct NativePlacedFileDirectReturn {
+  request_cid : String
+  manifest_cid : String
+  // private fields
+}
+pub fn NativePlacedFileDirectReturn::admit_envelope(Self, String, Int32, String, String, Bytes) -> @remote_transfer.RemoteTransferRequest?
+pub fn NativePlacedFileDirectReturn::borrow_request(Self, String, Int32, String) -> @remote_transfer.RemoteTransferRequest?
+pub fn NativePlacedFileDirectReturn::chunk_bytes(Self, Int32) -> Int64?
+pub fn NativePlacedFileDirectReturn::envelope_bytes(Self) -> Int32
+
 type NativePlacedFileDispatch
 
 type NativePlacedFileObservation
@@ -3716,6 +3727,7 @@ pub struct NativePlacedFileOutputAcknowledgement {
 pub struct NativePlacedFileOutputDelivery {
   original : @remote_site_protocol.DurableCoordinatorOutputRecord
   offer : String?
+  direct_return : NativePlacedFileDirectReturn?
   retain_payload : (@remote_transfer_client.NativeRemoteDestinationMaterialUse, Int32) -> Result[@publication_store.NativePublicationPayloadInfo, NativeLocalFileTransferIssue]
 }
 

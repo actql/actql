@@ -447,6 +447,12 @@ pub fn request_manifest(
 }
 
 ///|
+/// The peer whose authenticated connection may present this Transfer.
+pub fn request_source_site(request : RemoteTransferRequest) -> (String, Int32) {
+  (request.source_site_key, request.source_site_generation)
+}
+
+///|
 /// Re-admit transport fields by recomputing the canonical request identity.
 pub fn admit_request(
   coordinator_authority : String,
