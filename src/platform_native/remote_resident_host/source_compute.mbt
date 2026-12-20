@@ -90,6 +90,7 @@ priv enum ResidentDuckDBCapture {
 priv struct ResidentAcquiredSourceCapture {
   task : Int32
   requirement : @planning.QueryRequirement
+  setup : @duckdb_host.CaptureConfiguration
   capture : ResidentDuckDBCapture
   source : @query.CapturedInputSource
 }

@@ -517,12 +517,11 @@ test "resident joins two checked captures of one installed Source" {
   let authority = retained_compute_cid("a")
   let began = "2026-10-10T00:00:01.000Z"
   let ended = "2026-10-10T00:00:02.000Z"
+  let limits = resident_compute_limits()
+  let small_result = { ..limits, schema: { ..limits.schema, max_bytes: 1, }, }
+  assert_true(owner.prepare_result_export(small_result) is Err(_))
   let originals = owner
-    .source_publication_observations(
-      authority,
-      ended,
-      resident_compute_limits(),
-    )
+    .source_publication_observations(authority, ended, small_result)
     .unwrap()
   assert_eq(originals.length(), 2)
   let issue = selected => {

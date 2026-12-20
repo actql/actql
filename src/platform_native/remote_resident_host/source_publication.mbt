@@ -84,13 +84,70 @@ pub fn ResidentSourceCompute::source_publication_observations(
   for original in self.acquired_sources {
     match
       self.observe_acquired_source_for_publication(
-        original, authority_scope_cid, captured_at, limits,
+        original,
+        authority_scope_cid,
+        captured_at,
+        resident_source_publication_limits(original, limits),
       ) {
       Ok(value) => observations.push(value)
       Err(issue) => return Err(issue)
     }
   }
   Ok(observations)
+}
+
+///|
+// The acquisition can retain fields and rows outside any projected Result.
+// Use the original acquisition allowances for its evidence scan.
+fn resident_source_publication_limits(
+  original : ResidentAcquiredSourceCapture,
+  result : @host.PublicationOutputExportLimits,
+) -> @host.PublicationOutputExportLimits {
+  let (values, measurement, row_bytes, records) = match
+    @duckdb_host.configured_capture_owner(original.setup) {
+    Native(setup) => {
+      let limits = @duckdb_host.configured_native_host_limits(setup)
+      let completion = limits.completion
+      (
+        limits.retention,
+        completion.receipts,
+        completion.max_retained_wire_bytes,
+        completion.records,
+      )
+    }
+    Broad(setup) => {
+      let limits = @duckdb_host.configured_broad_host_limits(setup)
+      let completion = limits.completion
+      (
+        completion.execution.rows.output_values,
+        completion.retention.measurement,
+        completion.retention.retained_wire_bytes,
+        completion.records,
+      )
+    }
+  }
+  let payload = {
+    ..measurement,
+    max_bytes: Int32::min(measurement.max_bytes, row_bytes),
+  }
+  {
+    ..result,
+    max_rows: @planning.query_requirement_guards(original.requirement).max_rows,
+    values,
+    payload_wire: payload,
+    logical_wire: {
+      ..payload,
+      max_bytes: Int64::min(2147483647L, payload.max_bytes.to_int64() + 28L).to_int(),
+      max_nodes: Int64::min(2147483647L, payload.max_nodes.to_int64() + 2L).to_int(),
+      max_depth: Int64::min(2147483647L, payload.max_depth.to_int64() + 1L).to_int(),
+    },
+    schema: {
+      max_fields: records.max_fields,
+      max_bytes: records.max_bytes,
+      max_nodes: records.max_nodes,
+      max_depth: records.max_depth,
+    },
+  }
 }
 
 ///|

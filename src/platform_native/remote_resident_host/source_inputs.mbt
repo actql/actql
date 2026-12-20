@@ -471,6 +471,7 @@ fn ResidentStartedSourceInput::retain_capture(
     evidence: {
       task: input.original.task,
       requirement: input.original.requirement,
+      setup: input.setup,
       capture,
       source: captured,
     },
