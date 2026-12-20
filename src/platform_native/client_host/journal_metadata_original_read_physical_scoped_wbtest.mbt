@@ -1139,6 +1139,7 @@ test "Host attestation refuses mismatched preparation before entering its captur
     checkpoint_id: artifact.checkpoint.checkpoint_id,
     checkpoint_cid: artifact.checkpoint_cid,
     kind: artifact.checkpoint.kind,
+    recorded_effect_answer: false,
   }
   let saved = {
     capture,
@@ -1372,6 +1373,7 @@ test "Saved Capture keeps the typed Store failure for its exact retained identit
     checkpoint_id: checkpoint.checkpoint.checkpoint_id,
     checkpoint_cid: checkpoint.checkpoint_cid,
     kind: checkpoint.checkpoint.kind,
+    recorded_effect_answer: false,
   }
   let original = capture.original_resources.unwrap()
   let review = original
