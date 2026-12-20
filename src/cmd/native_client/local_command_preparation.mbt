@@ -112,6 +112,7 @@ priv struct LocalCommandPreparationOriginal {
   file : @local_host.NativeLocalFileRun
   cancellation_recovery : Ref[String?]
   mut host : @initial_arena.InstalledArenaHost?
+  mut original_read_owner : @initial_arena.InstalledArenaPinnedLocalRead?
   mut backing_scope : @initial_arena.InstalledArenaBackingBorrow?
   mut backing_entered : Bool
   mut read_domain : @initial_arena.InstalledArenaDomain?
@@ -293,6 +294,7 @@ fn prepare_local_command_preparation_original(
       active: false,
     }),
     host: None,
+    original_read_owner: None,
     backing_scope: None,
     backing_entered: false,
     read_domain: None,
@@ -437,123 +439,61 @@ fn LocalCommandPreparationOriginal::acquire_physical_read(
         },
       ).map_err(issue => CommandHost(issue)),
     )
-    // Retain the actual original before its one anonymous mapping attempt.
-    // Failure stays with this Host; it cannot select another backing backend.
+    let original = @initial_arena.InstalledArenaPinnedLocalRead::new(host)
     self.host = Some(host)
-    command_preparation_value(
-      host.acquire().map_err(issue => CommandHost(issue)),
-    )
-    let scope = command_preparation_value(
-      host.borrow_backing().map_err(issue => CommandHost(issue)),
-    )
-    self.backing_scope = Some(scope)
-    command_preparation_value(
-      host
-      .enter_backing_borrow_scope(scope)
-      .map_err(issue => CommandHost(issue)),
-    )
-    self.backing_entered = true
-    let domain_work_before = self.observe_extent_work(host, scope)
-    let acquired = command_preparation_value(
-      host
-      .prepare_domain_in_process(
-        scope,
-        read_domain_bytes,
-        profile.read_domain_limits,
+    self.original_read_owner = Some(original)
+    let resources = command_preparation_value(
+      original
+      .acquire_read(
+        read_budget,
+        {
+          bytes: read_domain_bytes,
+          limits: profile.read_domain_limits,
+          execution_ceiling: self.native_storage.read_facility_ceiling,
+        },
+        if remote_budget is None {
+          Some({
+            bytes: profile.sqlite_domain_bytes,
+            limits: profile.sqlite_domain_limits,
+            execution_ceiling: self.native_storage.sqlite_domain_facility_ceiling,
+          })
+        } else {
+          None
+        },
+        observe_domains=(host, scope) => {
+          let before = self.observe_extent_work(host, scope)
+          () => {
+            record_command_extent_work(
+              before,
+              self.observe_extent_work(host, scope),
+              49,
+            )
+          }
+        },
       )
-      .map_err(issue => CommandDomain(issue)),
+      .map_err(command_original_read_issue),
     )
-    let read_domain = match acquired {
-      PreparedDomain(value) => value
-      PendingDomain(value, issue) => {
-        self.read_domain = Some(value)
-        return Err(CommandDomain(issue))
-      }
-    }
-    self.read_domain = Some(read_domain)
-    command_preparation_value(
-      host.transfer_domain(read_domain).map_err(issue => CommandDomain(issue)),
-    )
-    if remote_budget is None {
-      let acquired = command_preparation_value(
-        host
-        .prepare_domain_in_process(
-          scope,
-          profile.sqlite_domain_bytes,
-          profile.sqlite_domain_limits,
-        )
-        .map_err(issue => CommandDomain(issue)),
-      )
-      let sqlite_domain = match acquired {
-        PreparedDomain(value) => value
-        PendingDomain(value, issue) => {
-          self.sqlite_domain = Some(value)
-          return Err(CommandDomain(issue))
-        }
-      }
-      self.sqlite_domain = Some(sqlite_domain)
-      command_preparation_value(
-        host
-        .transfer_domain(sqlite_domain)
-        .map_err(issue => CommandDomain(issue)),
-      )
-    }
-    record_command_extent_work(
-      domain_work_before,
-      self.observe_extent_work(host, scope),
-      49,
-    )
-    command_preparation_value(
-      host
-      .leave_backing_borrow_scope(scope)
-      .map_err(issue => CommandHost(issue)),
-    )
-    self.backing_entered = false
-    command_preparation_value(
-      host.return_backing_borrow(scope).map_err(issue => CommandHost(issue)),
-    )
-    self.backing_scope = None
-    // The facility ceiling belongs to this same original lease BEFORE its
-    // first context/control allocation. It cannot be installed at a later
-    // consuming phase or inferred from the domain's remaining allowance.
-    let read_preparation = match self.native_storage.read_facility_ceiling {
-      Some(ceiling) =>
-        host.prepare_domain_read(read_domain, execution_ceiling=ceiling)
-      None => host.prepare_domain_read(read_domain)
-    }
-    command_preparation_value(
-      read_preparation.map_err(issue => CommandDomain(issue)),
-    )
-    if self.sqlite_domain is Some(sqlite_domain) {
-      let sqlite_preparation = match
-        self.native_storage.sqlite_domain_facility_ceiling {
-        Some(ceiling) =>
-          host.prepare_domain_read(sqlite_domain, execution_ceiling=ceiling)
-        None => host.prepare_domain_read(sqlite_domain)
-      }
-      command_preparation_value(
-        sqlite_preparation.map_err(issue => CommandDomain(issue)),
-      )
-    }
-    let acquired = command_preparation_value(
-      host
-      .prepare_domain_original_read(read_domain, read_budget)
-      .map_err(issue => CommandRead(issue)),
-    )
-    let read = match acquired {
-      ReadyOriginalRead(value) => value
-      PendingOriginalRead(value, issue) => {
-        self.read = Some(value)
-        return Err(CommandRead(issue))
-      }
-    }
-    self.read = Some(read)
+    self.read = Some(resources.read)
+    self.read_domain = Some(resources.read_domain)
+    self.sqlite_domain = resources.journal_domain
     Ok(())
   } catch {
     LocalCommandPreparationStop(issue) => {
       self.retain_primary(issue)
       Err(issue)
     }
+  }
+}
+
+///|
+fn command_original_read_issue(
+  issue : @initial_arena.InstalledArenaPinnedLocalReadIssue,
+) -> LocalCommandPreparationIssue {
+  match issue {
+    Bootstrap(issue) => CommandHost(issue)
+    Domain(issue) => CommandDomain(issue)
+    Read(issue) => CommandRead(issue)
+    Resources(issue) => CommandPair(issue)
   }
 }
 
@@ -580,6 +520,7 @@ fn LocalCommandPreparationOriginal::acquire_runtime(
     return Err(CommandUnavailable)
   }
   guard self.host is Some(host) &&
+    self.original_read_owner is Some(original) &&
     self.read is Some(read) &&
     self.sqlite_domain is Some(sqlite_domain) else {
     return Err(CommandUnavailable)
@@ -632,9 +573,7 @@ fn LocalCommandPreparationOriginal::acquire_runtime(
     }
     self.sqlite = Some(sqlite)
     let pair = command_preparation_value(
-      host
-      .bind_local_host_resources(read, sqlite)
-      .map_err(issue => CommandPair(issue)),
+      original.bind_native_sqlite(sqlite).map_err(issue => CommandPair(issue)),
     )
     self.pair = Some(pair)
     // H remains the physical maximum, independent of this first finite
@@ -907,22 +846,7 @@ fn LocalCommandPreparationOriginal::close_checked(
       )
     }
     if self.host is Some(host) {
-      // An incomplete physical domain acquisition can retain the original
-      // backing borrow before any Read/Runtime/Library ever existed.
-      if self.backing_scope is Some(scope) {
-        if self.backing_entered {
-          command_preparation_value(
-            host
-            .leave_backing_borrow_scope(scope)
-            .map_err(issue => CommandHost(issue)),
-          )
-          self.backing_entered = false
-        }
-        command_preparation_value(
-          host.return_backing_borrow(scope).map_err(issue => CommandHost(issue)),
-        )
-        self.backing_scope = None
-      }
+      command_preparation_value(self.finish_business_backing_scope(host))
     }
     self.cleanup_stage = "business-execution"
     command_preparation_value(self.close_business_execution())
@@ -1127,56 +1051,31 @@ fn LocalCommandPreparationOriginal::return_host_read(
           self.adoption = None
           command_preparation_value(self.leave())
         }
-        self.cleanup_stage = "read-sqlite-pair"
+      } else if self.sqlite is Some(sqlite) {
         command_preparation_value(
           host
-          .close_local_host_resources(pair)
-          .map_err(issue => CommandPair(issue)),
+          .close_sqlite_library(sqlite)
+          .map_err(issue => CommandSqlite(issue)),
+        )
+        self.sqlite = None
+      }
+      if self.original_read_owner is Some(original) {
+        self.cleanup_stage = "host-read"
+        command_preparation_value(
+          original.return_read().map_err(command_original_read_issue),
         )
         self.pair = None
         self._retained_consumer = None
         self.read = None
         self.sqlite = None
-      } else {
-        if self.sqlite is Some(sqlite) {
-          command_preparation_value(
-            host
-            .close_sqlite_library(sqlite)
-            .map_err(issue => CommandSqlite(issue)),
-          )
-          self.sqlite = None
-        }
-        if self.read is Some(read) {
-          command_preparation_value(
-            host
-            .close_domain_original_read(read)
-            .map_err(issue => CommandRead(issue)),
-          )
-          self.read = None
-        }
-      }
-      if self.read_domain is Some(domain) {
-        self.cleanup_stage = "read-domain"
+        self.cleanup_stage = "host-domains"
         command_preparation_value(
-          host
-          .close_domain_after_owner_ack(domain)
-          .map_err(issue => CommandDomain(issue)),
+          original.close_domains().map_err(command_original_read_issue),
         )
-        self.read_domain = None
+        self.original_read_owner = None
       }
-      if self.sqlite_domain is Some(domain) {
-        self.cleanup_stage = "sqlite-domain"
-        command_preparation_value(
-          host
-          .close_domain_after_owner_ack(domain)
-          .map_err(issue => CommandDomain(issue)),
-        )
-        self.sqlite_domain = None
-      }
-      self.cleanup_stage = "host"
-      command_preparation_value(
-        host.try_close().map_err(issue => CommandHost(issue)),
-      )
+      self.read_domain = None
+      self.sqlite_domain = None
       self.host = None
     }
     Ok(())

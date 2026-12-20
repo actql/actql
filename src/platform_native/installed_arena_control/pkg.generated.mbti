@@ -412,6 +412,18 @@ pub fn InstalledArenaLocalHostResourcesReply::original_resources(Self) -> Instal
 pub fn InstalledArenaLocalHostResourcesReply::original_sqlite(Self) -> InstalledArenaSqliteLibrary
 pub fn InstalledArenaLocalHostResourcesReply::sqlite_host(Self) -> InstalledArenaHost
 
+pub(all) struct InstalledArenaLocalReadDomainProfile {
+  bytes : Int64
+  limits : @physical_resources.LedgerLimits
+  execution_ceiling : Int64?
+}
+
+pub(all) struct InstalledArenaLocalReadResources {
+  read : InstalledArenaOriginalRead
+  read_domain : InstalledArenaDomain
+  journal_domain : InstalledArenaDomain?
+}
+
 type InstalledArenaNonModelWorkEntry
 pub fn InstalledArenaNonModelWorkEntry::business_cleanup_complete(Self) -> Bool
 pub fn InstalledArenaNonModelWorkEntry::cancel_unclaimed_in_original_read(Self) -> Bool
@@ -490,9 +502,14 @@ pub fn InstalledArenaOriginalReadReply::original_host(Self) -> InstalledArenaHos
 pub fn InstalledArenaOriginalReadReply::original_read(Self) -> InstalledArenaOriginalRead?
 
 type InstalledArenaPinnedLocalRead
+pub fn InstalledArenaPinnedLocalRead::acquire_read(Self, InstalledArenaOriginalReadBudget, InstalledArenaLocalReadDomainProfile, InstalledArenaLocalReadDomainProfile?, grow_in_process_read? : Bool, observe_domains? : (InstalledArenaHost, InstalledArenaBackingBorrow) -> () -> Unit) -> Result[InstalledArenaLocalReadResources, InstalledArenaPinnedLocalReadIssue]
+pub fn InstalledArenaPinnedLocalRead::bind_native_sqlite(Self, InstalledArenaSqliteLibrary) -> Result[InstalledArenaLocalHostResources, InstalledArenaLocalHostResourcesIssue]
 pub fn InstalledArenaPinnedLocalRead::close(Self) -> Result[Unit, InstalledArenaPinnedLocalReadIssue]
+pub fn InstalledArenaPinnedLocalRead::close_domains(Self) -> Result[Unit, InstalledArenaPinnedLocalReadIssue]
+pub fn InstalledArenaPinnedLocalRead::new(InstalledArenaHost) -> Self
 pub fn InstalledArenaPinnedLocalRead::originals(Self) -> (InstalledArenaHost, InstalledArenaOriginalRead, InstalledArenaLocalHostResources)?
 pub fn[I] InstalledArenaPinnedLocalRead::prepare_local_request_scope(Self, I) -> InstalledLocalRequestScope[I]?
+pub fn InstalledArenaPinnedLocalRead::return_read(Self) -> Result[Unit, InstalledArenaPinnedLocalReadIssue]
 
 pub(all) enum InstalledArenaPinnedLocalReadFailure {
   Refused(InstalledArenaPinnedLocalReadIssue)
