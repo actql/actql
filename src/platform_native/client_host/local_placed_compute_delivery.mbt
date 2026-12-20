@@ -79,31 +79,102 @@ fn NativeLocalPublisherBinding::claim_original_placed_file(
   dispatch : @host.ClientCapturedSiteDispatch,
   site_current : (@remote_site.RemoteRetainedInputDestination) -> Bool,
 ) -> Result[String?, NativeLocalPublisherBindingIssue] {
+  let expected_delivery = match
+    self.stage_original_placed_file_delivery(start, dispatch) {
+    Ok(true) => None
+    // Compare the concurrent writer's envelope in the initial-send claim.
+    Ok(false) => Some(dispatch.wire)
+    Err(issue) => return Err(issue)
+  }
+  self.claim_saved_placed_file(
+    start,
+    coordinator,
+    dispatch,
+    site_current,
+    expected_delivery~,
+  )
+}
+
+///|
+/// True means this Write saved a new delivery. False means an original is
+/// already present and its exact bytes still have to be observed.
+fn NativeLocalPublisherBinding::stage_original_placed_file_delivery(
+  self : Self,
+  start : NativeClientWorkFirstStart,
+  dispatch : @host.ClientCapturedSiteDispatch,
+) -> Result[Bool, NativeLocalPublisherBindingIssue] {
+  if @remote_site.coordinator_dispatch_intent_kind(dispatch.admission)
+    is @remote_site.ExistingDispatch {
+    return Ok(false)
+  }
+  let request = @remote_site.coordinator_dispatch_admission_request(
+    dispatch.admission,
+  )
+  match
+    self.with_placed_compute_write(start, request, write => {
+      @journal.insert_coordinator_dispatch_delivery_in_original_write(
+        write,
+        dispatch.admission,
+        dispatch.wire,
+      )
+    }) {
+    Ok(_) => Ok(true)
+    Err(Journal(Physical(@sqlite.Collision))) => Ok(false)
+    Err(issue) => Err(issue)
+  }
+}
+
+///|
+/// Confirm the exact delivery that contains the admitted receiver receipt.
+/// A concurrent or unconfirmed Write grants custody only after an exact Read.
+fn NativeLocalPublisherBinding::save_original_placed_file_delivery(
+  self : Self,
+  start : NativeClientWorkFirstStart,
+  coordinator : @remote_site.CoordinatorDispatchJournal,
+  dispatch : @host.ClientCapturedSiteDispatch,
+) -> Result[Unit, NativeLocalPublisherBindingIssue] {
+  let request = @remote_site.coordinator_dispatch_admission_request(
+    dispatch.admission,
+  )
+  let unconfirmed = match
+    self.stage_original_placed_file_delivery(start, dispatch) {
+    Ok(true) => return Ok(())
+    Ok(false) => None
+    Err(Journal(issue)) if issue.requires_transaction_reconciliation() =>
+      Some(NativeLocalPublisherBindingIssue::Journal(issue))
+    Err(OriginalOperation(_, _) as issue) => Some(issue)
+    Err(issue) => return Err(issue)
+  }
+  match
+    self.read_original_placed_dispatch(start, request, read => {
+      @journal.read_coordinator_dispatch_delivery_in_original_read(
+        read, coordinator, request,
+      ).bind(pair => {
+        if pair.1 == dispatch.wire {
+          Ok(())
+        } else {
+          Err(@journal.StateCollision)
+        }
+      })
+    }) {
+    Ok(_) => Ok(())
+    Err(issue) => Err(unconfirmed.unwrap_or(issue))
+  }
+}
+
+///|
+fn NativeLocalPublisherBinding::claim_saved_placed_file(
+  self : Self,
+  start : NativeClientWorkFirstStart,
+  coordinator : @remote_site.CoordinatorDispatchJournal,
+  dispatch : @host.ClientCapturedSiteDispatch,
+  site_current : (@remote_site.RemoteRetainedInputDestination) -> Bool,
+  expected_delivery~ : String? = None,
+) -> Result[String?, NativeLocalPublisherBindingIssue] {
   let destination = dispatch.destination
   let request = @remote_site.coordinator_dispatch_admission_request(
     dispatch.admission,
   )
-  let expected_delivery = if @remote_site.coordinator_dispatch_intent_kind(
-      dispatch.admission,
-    )
-    is @remote_site.NewDispatch {
-    match
-      self.with_placed_compute_write(start, request, write => {
-        @journal.insert_coordinator_dispatch_delivery_in_original_write(
-          write,
-          dispatch.admission,
-          dispatch.wire,
-        )
-      }) {
-      Ok(_) => None
-      // The failed insert has rolled back. Compare the concurrent writer's
-      // saved envelope in the same read that grants the initial send.
-      Err(Journal(Physical(@sqlite.Collision))) => Some(dispatch.wire)
-      Err(issue) => return Err(issue)
-    }
-  } else {
-    Some(dispatch.wire)
-  }
   if !site_current(destination) {
     return Err(AuthorizationDenied)
   }

@@ -257,7 +257,7 @@ pub async fn NativeClientRelationFileWork::advance_original_file_compute(
     original.observe_only = true
     match
       operation.with_original_file_delivery_read(() => {
-        publisher.claim_original_placed_file(
+        publisher.claim_saved_placed_file(
           start, coordinator, placed, selected_current,
         )
       }) {
@@ -789,9 +789,13 @@ pub(all) struct NativePlacedFilePhysical[P] {
   ] noraise
   transfer : async (
     NativePlacedFileTransferPoll,
+    (@host.ClientRetainedTransferReceipt) -> Result[
+      Unit,
+      NativeLocalFileTransferIssue,
+    ],
     (Int64) -> Result[Unit, @resources.LedgerIssue],
   ) -> Result[
-    NativePlacedFileTransferProgress[@host.ClientRetainedTransferReceipt],
+    NativePlacedFileTransferProgress[Unit],
     NativeLocalFileTransferIssue,
   ] noraise
   transfer_authority : @host.ClientRetainedTransferAuthority
@@ -1007,13 +1011,10 @@ pub fn[P] NativeClientRelationFileWork::placed_compute_task(
   }
   let delivery : Ref[NativePlacedFileDispatch?] = Ref(None)
   let producer_claimed = Ref(false)
-  let transfer : NativePlacedFileTransferGate[
-    (
-      @host.ClientRetainedInputProducer,
-      String,
-      @host.ClientRetainedTransferReceipt,
-    ),
-  ] = { state: TransferNotStarted, started: false, }
+  let transfer : NativePlacedFileTransferGate[NativePlacedFileDispatch] = {
+    state: TransferNotStarted,
+    started: false,
+  }
   let authority = physical.transfer_authority
   let transfer_current = authority.input_current(
     () => publisher.authority.scope,
@@ -1093,16 +1094,57 @@ pub fn[P] NativeClientRelationFileWork::placed_compute_task(
         )
       },
     }
+    guard self.start is FirstValuesStart(start) else {
+      return Err(ForeignAcquisition)
+    }
+    let saved : Ref[(String, NativePlacedFileDispatch)?] = Ref(None)
+    let receive = fn(receipt : @host.ClientRetainedTransferReceipt) {
+      if saved.val is Some((cid, _)) {
+        return if receipt.cid == cid {
+          Ok(())
+        } else {
+          Err(RetainedInput(@host.ForeignTransfer))
+        }
+      }
+      let prepared = match
+        self.prepare_original_file_compute_dispatch(
+          execution, coordinator, task_attempt, dispatch_id, original, transfer_cid,
+          receipt, destination, authority, publisher,
+        ) {
+        Ok(value) => value
+        Err(issue) => return Err(issue)
+      }
+      self.access.base.operation
+      .with_original_file_delivery_read(() => {
+        publisher.save_original_placed_file_delivery(
+          start,
+          coordinator,
+          prepared.dispatch.delivery(),
+        )
+      })
+      .map(_ => saved.val = Some((receipt.cid, prepared)))
+    }
+    let confirmed = () => {
+      guard saved.val is Some((_, dispatch)) else {
+        return Err(TransferUnavailable)
+      }
+      Ok(dispatch)
+    }
     transfer.started = true
     match
-      (physical.transfer)(delivery, bytes => execution.charge_transfer(bytes)) {
-      Ok(TransferReceived(receipt)) =>
-        Ok(TransferReceived((original, transfer_cid, receipt)))
+      (physical.transfer)(delivery, receive, bytes => {
+        execution.charge_transfer(bytes)
+      }) {
+      Ok(TransferReceived(_)) =>
+        confirmed().map(value => TransferReceived(value))
       Ok(TransferWaiting(observe)) =>
         Ok(
           TransferWaiting(async fn() noraise {
-            observe().map(receipt => {
-              receipt.map(value => (original, transfer_cid, value))
+            observe().bind(progress => {
+              match progress {
+                Some(_) => confirmed().map(value => Some(value))
+                None => Ok(None)
+              }
             })
           }),
         )
@@ -1183,7 +1225,7 @@ pub fn[P] NativeClientRelationFileWork::placed_compute_task(
           } else {
             None
           }
-          let (original, transfer_cid, receipt) = match
+          let saved = match
             transfer.advance(async fn() noraise {
               guard first_transfer is Some(producer) else {
                 return Err(TransferUnavailable)
@@ -1194,25 +1236,8 @@ pub fn[P] NativeClientRelationFileWork::placed_compute_task(
             Ok(None) => return Ok(@local.AwaitingPlacedEvidence)
             Err(issue) => return Err(refuse(issue))
           }
-          match
-            self.prepare_original_file_compute_dispatch(
-              execution,
-              coordinator,
-              task_attempt,
-              dispatch_id,
-              original,
-              transfer_cid,
-              receipt,
-              destination,
-              physical.transfer_authority,
-              publisher,
-            ) {
-            Ok(value) => {
-              delivery.val = Some(value)
-              value
-            }
-            Err(issue) => return Err(refuse(issue))
-          }
+          delivery.val = Some(saved)
+          saved
         }
       }
       let consumer_current : NativePlacedFileConsumerCurrent = (
