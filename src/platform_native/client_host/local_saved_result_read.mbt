@@ -708,7 +708,7 @@ fn prepare_native_saved_result_clock(
           prior.map(row => (row.revision, row.body)),
           clock_owner~,
         ) {
-        @host.MalformedClock => Err(StateCollision)
+        @host.MalformedClock => Err(MalformedClock)
         @host.ClockRegression => Err(ClockRegression)
         @host.RetainClock =>
           Ok({ guards, mutations: [], exact_replacement: None, })

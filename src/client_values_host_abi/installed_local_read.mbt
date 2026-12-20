@@ -502,9 +502,13 @@ fn InstalledLocalRuntime::begin_saved_read(
 ] {
   guard self.journal is Some(journal) &&
     self.runtime is Some(runtime) &&
-    self.submission is None &&
     self.saved_read is None else {
     return Err(SavedRead(ReadPending))
+  }
+  // An active Work lends its Read for control only. A Result grant needs an
+  // independent saved Read, which cannot open while the Work owns the scope.
+  if self.submission is Some(_) {
+    return Err(SavedRead(Result(SavedResultAccessDenied)))
   }
   let parsed = @json.parse(wire) catch {
     _ => return Err(Adoption(InvalidInput))
@@ -620,7 +624,7 @@ pub fn client_installed_local_describe_result(
   }
   let (journal, runtime, read, parsed) = match lease.begin_saved_read(wire) {
     Ok(scope) => scope
-    Err(_) => return Err("ResultDescriptionUnavailable")
+    Err(issue) => return Err(installed_result_description_issue(issue))
   }
   lease.original.describe_original_result(
     journal, runtime, read, parsed, now, at,
@@ -643,7 +647,7 @@ pub fn client_installed_configured_https_describe_result(
   let (journal, runtime, read, parsed) = match
     original.begin_saved_read(wire, None) {
     Ok(scope) => scope
-    Err(_) => return Err("ResultDescriptionUnavailable")
+    Err(issue) => return Err(installed_result_description_issue(issue))
   }
   original.describe_original_result(
     journal,
@@ -654,6 +658,18 @@ pub fn client_installed_configured_https_describe_result(
     at,
     https_subject=Some((authenticated_principal, current_account_wire)),
   )
+}
+
+///|
+fn installed_result_description_issue(issue : InstalledLocalRuntimeIssue) -> String {
+  match issue {
+    Adoption(Journal(AuthorizationDenied | ForeignRun | ChangedIntent) | CustodyLost)
+    | SavedRead(
+      Binding(AuthorizationDenied | Journal(AuthorizationDenied))
+      | Result(SavedResultAccessDenied),
+    ) => "ResultAccessDenied"
+    _ => "ResultDescriptionUnavailable"
+  }
 }
 
 ///|
@@ -695,17 +711,6 @@ fn InstalledLocalRuntime::describe_original_result(
         },
       )
     }
-    let classify = (issue : InstalledLocalRuntimeIssue) => {
-      match issue {
-        Adoption(
-          Journal(AuthorizationDenied | ForeignRun | ChangedIntent)
-          | CustodyLost,
-        )
-        | SavedRead(Binding(AuthorizationDenied | Journal(AuthorizationDenied))) =>
-          "ResultAccessDenied"
-        _ => "ResultDescriptionUnavailable"
-      }
-    }
     // The selection and description are synchronous and share the same
     // admitted Run row. The Manifest use still checks its write snapshot.
     journal
@@ -721,7 +726,7 @@ fn InstalledLocalRuntime::describe_original_result(
         https_subject~,
         describe=true,
       )
-      .map_err(classify)
+      .map_err(installed_result_description_issue)
       .bind(describe)
     })
     .map_err(_ => "ResultDescriptionUnavailable")
@@ -849,7 +854,7 @@ async fn finish_installed_result_read(
 ) -> Result[Unit, (String, InstalledLocalRuntimeIssue)] noraise {
   let (journal, runtime, read, parsed) = match scope {
     Ok(scope) => scope
-    Err(issue) => return Err(("ResultReadFailed", issue))
+    Err(issue) => return Err(installed_result_delivery_issue(issue))
   }
   let at = now()
   let selected = match https {
@@ -894,22 +899,29 @@ async fn finish_installed_result_read(
   }
   original
   .return_saved_read(read, reply)
-  .map_err(issue => {
-    let code = match issue {
-      Adoption(Journal(AuthorizationDenied))
-      | SavedRead(
-        Binding(
-          AuthorizationDenied
-          | Journal(AuthorizationDenied)
-          | Adoption(Journal(PublicationObservation(RecoveryRequired))),
-        )
-        | Result(SavedResultAccessDenied),
-      ) => "ResultAccessDenied"
-      SavedRead(Result(SavedResultUnavailable)) => "ResultUnavailable"
-      _ => "ResultReadFailed"
-    }
-    (code, issue)
-  })
+  .map_err(installed_result_delivery_issue)
+}
+
+///|
+fn installed_result_delivery_issue(
+  issue : InstalledLocalRuntimeIssue,
+) -> (String, InstalledLocalRuntimeIssue) {
+  let code = match issue {
+    Adoption(Journal(AuthorizationDenied))
+    | SavedRead(
+      Binding(
+        AuthorizationDenied
+        | Journal(AuthorizationDenied)
+        | Adoption(Journal(PublicationObservation(RecoveryRequired))),
+      )
+      | Result(SavedResultAccessDenied),
+    ) => "ResultAccessDenied"
+    SavedRead(Result(SavedResultUnavailable)) => "ResultUnavailable"
+    SavedRead(Result(SavedResultStorageFailure(Storage(Journal(CustodyLost))))) =>
+      "ClientHostFailure"
+    _ => "ResultReadFailed"
+  }
+  (code, issue)
 }
 
 ///|

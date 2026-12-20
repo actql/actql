@@ -98,6 +98,9 @@ pub fn NativeLocalReadPolicyBinding::describe_saved_result_in_original_read(
   let (wire, original, target, clock_cid, clock, grant_use) = match prepared {
     Ok(value) => value
     Err(SavedResultAccessDenied) => return Err("ResultAccessDenied")
+    Err(SavedResultStorageFailure(SavedResultNativeStore(
+      MalformedClock | ClockRegression,
+    ))) => return Err("ClientHostFailure")
     Err(_) => return Err(failure.val)
   }
   let stored = capture.with_original_journal_queries((host, queries) => {

@@ -28,6 +28,8 @@ pub fn client_http_request_body_lane(
     | "attach"
     | "status"
     | "wait"
+    | "read"
+    | "result-describe"
     | "cancel"
     | "cancel-request"
     | "lookup-cancellation" => SourceControl
