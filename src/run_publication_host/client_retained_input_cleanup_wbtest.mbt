@@ -347,6 +347,7 @@ test "captured dependent dispatch uses the live Transfer at its placed Site" {
     _ => Some(()),
   ).unwrap()
   let producer_fixture = retained_coordinator_fixture(placement.edge)
+  assert_true(placement.matches_producer(producer_fixture.request))
   let producer_reads = Ref(0)
   let producer_current = Ref(true)
   let read_producer = () => {
@@ -410,6 +411,9 @@ test "captured dependent dispatch uses the live Transfer at its placed Site" {
   assert_eq(authorizations.val, grants_at_placement + 1)
   assert_eq(observed_offers, ["site-a", "site-b"])
   let poll = @remote.admit_remote_poll_dispatch_json(issued.wire).unwrap()
+  assert_false(
+    placement.matches_producer(@remote.remote_poll_dispatch_request(poll)),
+  )
   let scope = @remote.dispatch_request_execution_scope(
     @remote.remote_poll_dispatch_request(poll),
   )

@@ -72,7 +72,7 @@ fn[T] NativeLocalPublisherBinding::with_placed_compute_write(
 /// Loan a delivery body only after the original Journal acknowledges its
 /// outcome-unknown transition. An existing attempt must match the retained
 /// delivery. The Work sends only after regaining Business.
-fn NativeLocalPublisherBinding::claim_original_placed_compute(
+fn NativeLocalPublisherBinding::claim_original_placed_file(
   self : Self,
   start : NativeClientWorkFirstStart,
   coordinator : @remote_site.CoordinatorDispatchJournal,

@@ -26,6 +26,14 @@ pub fn InstalledCapturedSitePlacement::destination(
 }
 
 ///|
+pub fn InstalledCapturedSitePlacement::matches_producer(
+  self : Self,
+  request : @remote_site.DispatchRequest,
+) -> Bool {
+  self.placement.matches_producer(request)
+}
+
+///|
 /// Keep the checked edge in the placement when borrowing the producer proof.
 pub fn InstalledCapturedSitePlacement::prepare_retained_producer(
   self : Self,

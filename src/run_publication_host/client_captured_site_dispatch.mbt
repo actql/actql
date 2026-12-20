@@ -45,6 +45,14 @@ pub fn ClientCapturedSitePlacement::destination(
 }
 
 ///|
+pub fn ClientCapturedSitePlacement::matches_producer(
+  self : Self,
+  request : @remote.DispatchRequest,
+) -> Bool {
+  self.edge.matches_producer(request)
+}
+
+///|
 /// Bind the placed edge to the accepted producer attempt from the
 /// Coordinator's Read. Future handoffs still borrow its current custody.
 pub fn ClientCapturedSitePlacement::prepare_retained_producer(

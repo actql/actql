@@ -187,6 +187,15 @@ fn resolve_client_retained_input_edge(
 }
 
 ///|
+fn ClientRetainedInputEdge::matches_producer(
+  self : Self,
+  request : @remote.DispatchRequest,
+) -> Bool {
+  @remote.dispatch_request_task_scope(request) ==
+  (self.run_definition_cid, self.producer.node_id)
+}
+
+///|
 /// Join the exact dispatch, durable completion and its admitted output subject.
 /// A historical completion without current retained material cannot issue a
 /// new input. No JSON, caller-supplied task key or attempt label stands in for
@@ -198,8 +207,7 @@ pub fn prepare_client_retained_input_producer(
   subject : @remote.RemoteManagedOutputSubject,
 ) -> Result[ClientRetainedInputProducer, ClientRetainedInputIssue] {
   let request = @remote.dispatch_record_request(record)
-  if @remote.dispatch_request_task_scope(request) !=
-    (edge.run_definition_cid, edge.producer.node_id) ||
+  if !edge.matches_producer(request) ||
     !@remote.remote_managed_output_subject_matches_evidence(
       subject, evidence, request,
     ) ||
@@ -250,8 +258,7 @@ fn prepare_client_coordinator_retained_input_producer_with_snapshot(
   snapshot : () -> @remote.CoordinatorDispatchIntentRecord?,
   current : () -> @remote.CoordinatorDispatchIntentRecord?,
 ) -> Result[ClientRetainedInputProducer, ClientRetainedInputIssue] {
-  if @remote.dispatch_request_task_scope(request) !=
-    (edge.run_definition_cid, edge.producer.node_id) ||
+  if !edge.matches_producer(request) ||
     !@remote.remote_managed_output_subject_matches_evidence(
       subject, evidence, request,
     ) ||
