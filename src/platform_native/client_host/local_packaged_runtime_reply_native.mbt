@@ -26,10 +26,17 @@ pub fn capture_native_local_packaged_runtime_reply(
   platform : String,
   manifest_sha256 : String,
   diagnostic_ceiling : Int32,
+  original_resources~ : @arena.InstalledArenaLocalHostResources? = None,
 ) -> NativeLocalPackagedRuntimeReply {
   let (runtime, issue) = match
     open_native_local_packaged_runtime_in_original_read(
-      original_read, root_path, source_sha, platform, manifest_sha256, diagnostic_ceiling,
+      original_read,
+      root_path,
+      source_sha,
+      platform,
+      manifest_sha256,
+      diagnostic_ceiling,
+      original_resources~,
     ) {
     Ok(value) => (Some(value), None)
     Err(Refused(issue)) => (None, Some(issue))
@@ -53,20 +60,15 @@ pub fn capture_native_local_packaged_runtime_in_host_resources_reply(
   manifest_sha256 : String,
   diagnostic_ceiling : Int32,
 ) -> NativeLocalPackagedRuntimeReply {
-  let (runtime, issue) = match
-    open_native_local_packaged_runtime_in_original_host_resources(
-      original, root_path, source_sha, platform, manifest_sha256, diagnostic_ceiling,
-    ) {
-    Ok(value) => (Some(value), None)
-    Err(Refused(issue)) => (None, Some(issue))
-    Err(Pending(value, issue)) => (Some(value), Some(issue))
-  }
-  {
-    operation: CapturePackagedRuntime,
-    original_read: original.map(value => (value.0, value.1)),
-    runtime,
-    issue,
-  }
+  capture_native_local_packaged_runtime_reply(
+    original.map(value => (value.0, value.1)),
+    root_path,
+    source_sha,
+    platform,
+    manifest_sha256,
+    diagnostic_ceiling,
+    original_resources=original.map(value => value.2),
+  )
 }
 
 ///|

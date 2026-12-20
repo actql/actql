@@ -130,7 +130,7 @@ pub fn build_native_local_effect_computation(NativeLocalEffectComputationInputs,
 
 pub fn capture_native_local_packaged_runtime_in_host_resources_reply((@installed_arena_control.InstalledArenaHost, @installed_arena_control.InstalledArenaOriginalRead, @installed_arena_control.InstalledArenaLocalHostResources)?, String, String, String, String, Int32) -> NativeLocalPackagedRuntimeReply
 
-pub fn capture_native_local_packaged_runtime_reply((@installed_arena_control.InstalledArenaHost, @installed_arena_control.InstalledArenaOriginalRead)?, String, String, String, String, Int32) -> NativeLocalPackagedRuntimeReply
+pub fn capture_native_local_packaged_runtime_reply((@installed_arena_control.InstalledArenaHost, @installed_arena_control.InstalledArenaOriginalRead)?, String, String, String, String, Int32, original_resources? : @installed_arena_control.InstalledArenaLocalHostResources?) -> NativeLocalPackagedRuntimeReply
 
 pub fn[I] check_native_client_request_model_read(@installed_arena_control.InstalledArenaHost, @host_bootstrap.NativeBackedLiveChild[@installed_arena_control.InstalledArenaHost, @installed_arena_control.InstalledArenaDomain, I], I, @run_publication_host.ClientModelReadScope, @run_publication_host.ClientCompiledRun, @actql/actql/run_publication.PublicationContract, @run_publication_host.ClientInferPlanGraph) -> Result[Unit, NativeClientRequestModelReadIssue]
 
@@ -476,9 +476,7 @@ pub fn open_native_local_packaged_read_with_pinned_journal(String, String, @inst
 
 pub fn open_native_local_packaged_runtime(String, String, String, String) -> Result[NativeLocalPackagedRuntime, NativeLocalPackagedRuntimeOpenIssue]
 
-pub fn open_native_local_packaged_runtime_in_original_host_resources((@installed_arena_control.InstalledArenaHost, @installed_arena_control.InstalledArenaOriginalRead, @installed_arena_control.InstalledArenaLocalHostResources)?, String, String, String, String, Int32, root_primitives? : @physical_ports.LocalFilesystemPrimitives[@filesystem.NativeFilesystemIssue]) -> Result[NativeLocalPackagedRuntime, NativeLocalPackagedRuntimeOpenIssue]
-
-pub fn open_native_local_packaged_runtime_in_original_read((@installed_arena_control.InstalledArenaHost, @installed_arena_control.InstalledArenaOriginalRead)?, String, String, String, String, Int32, command_preparation? : Bool, root_primitives? : @physical_ports.LocalFilesystemPrimitives[@filesystem.NativeFilesystemIssue]) -> Result[NativeLocalPackagedRuntime, NativeLocalPackagedRuntimeOpenIssue]
+pub fn open_native_local_packaged_runtime_in_original_read((@installed_arena_control.InstalledArenaHost, @installed_arena_control.InstalledArenaOriginalRead)?, String, String, String, String, Int32, command_preparation? : Bool, original_resources? : @installed_arena_control.InstalledArenaLocalHostResources?, root_primitives? : @physical_ports.LocalFilesystemPrimitives[@filesystem.NativeFilesystemIssue]) -> Result[NativeLocalPackagedRuntime, NativeLocalPackagedRuntimeOpenIssue]
 
 pub fn prepare_local_project_file_declaration(String, String, String, String, String, previous_writable_sources? : Array[LocalProjectMockSourceDeclaration]?, fund_ordered? : ((@execution_relation.ExecutionCapacity) -> Bool)?) -> Result[LocalProjectMockSourceDeclaration, NativeLocalFileSourceDeclarationIssue]
 

@@ -220,13 +220,14 @@ fn InstalledLocalRuntime::open(
   guard self.read.originals() is Some((host, read, pair)) else {
     return Err(Runtime(OriginalReadUnavailable))
   }
-  let opened = @installed_host.open_native_local_packaged_runtime_in_original_host_resources(
-    Some((host, read, pair)),
+  let opened = @installed_host.open_native_local_packaged_runtime_in_original_read(
+    Some((host, read)),
     selection.root,
     selection.source,
     selection.platform,
     selection.manifest,
     selection.diagnostic_ceiling,
+    original_resources=Some(pair),
     root_primitives=self.root_primitives,
   )
   match opened {

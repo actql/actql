@@ -421,6 +421,7 @@ pub fn open_native_local_packaged_runtime_in_original_read(
   manifest_sha256 : String,
   diagnostic_ceiling : Int32,
   command_preparation~ : Bool = false,
+  original_resources~ : @arena.InstalledArenaLocalHostResources? = None,
   root_primitives? : @filesystem.LocalRootPrimitives,
 ) -> Result[NativeLocalPackagedRuntime, NativeLocalPackagedRuntimeOpenIssue] {
   guard original_read is Some((host, original)) else {
@@ -432,13 +433,26 @@ pub fn open_native_local_packaged_runtime_in_original_read(
   if command_preparation && !native_runtime_command_original_available() {
     return Err(Refused(OriginalReadUnavailable))
   }
-  match host.enter_domain_original_read(original) {
-    Err(issue) => return Err(Refused(OriginalRead(issue)))
-    Ok(_) => ()
+  let entered = match original_resources {
+    Some(resources) =>
+      host
+      .require_local_host_consuming_read_current(resources, original)
+      .bind(_ => host.enter_local_host_phase(resources, @arena.HostRead))
+      .map_err(issue => Refused(OriginalHostResources(issue)))
+    None =>
+      host
+      .enter_domain_original_read(original)
+      .map_err(issue => Refused(OriginalRead(issue)))
   }
-  // The Runtime itself is managed by this context. Its close acknowledges its
-  // Roots/readers, not its own last alias or the outer original-read carrier.
-  let runtime = local_runtime_empty(original_read, command_preparation~)
+  if entered is Err(issue) {
+    return Err(issue)
+  }
+  // The Runtime owns the Root and readers inside the caller's original Read.
+  let runtime = local_runtime_empty(
+    original_read,
+    command_preparation~,
+    original_resources~,
+  )
   runtime.read_scope_entered = true
   let result = match
     @filesystem.open_root_in_current_read_context_with_custody(
@@ -480,60 +494,6 @@ pub fn open_native_local_packaged_read_with_pinned_journal(
     profile,
     grow_in_process_read~,
   )
-}
-
-///|
-/// The same already claimed Host pair owns every Read phase in this Runtime.
-/// The caller retains all three originals; no available-pair read, replacement
-/// consumer or legacy Root is selected when this entrance refuses.
-pub fn open_native_local_packaged_runtime_in_original_host_resources(
-  original : (
-    @arena.InstalledArenaHost,
-    @arena.InstalledArenaOriginalRead,
-    @arena.InstalledArenaLocalHostResources,
-  )?,
-  root_path : String,
-  source_sha : String,
-  platform : String,
-  manifest_sha256 : String,
-  diagnostic_ceiling : Int32,
-  root_primitives? : @filesystem.LocalRootPrimitives,
-) -> Result[NativeLocalPackagedRuntime, NativeLocalPackagedRuntimeOpenIssue] {
-  guard original is Some((host, read, resources)) else {
-    return Err(Refused(OriginalReadUnavailable))
-  }
-  if !local_runtime_path_valid(root_path) || diagnostic_ceiling <= 0 {
-    return Err(Refused(InvalidInput))
-  }
-  match host.require_local_host_consuming_read_current(resources, read) {
-    Err(issue) => return Err(Refused(OriginalHostResources(issue)))
-    Ok(_) => ()
-  }
-  match host.enter_local_host_phase(resources, @arena.HostRead) {
-    Err(issue) => return Err(Refused(OriginalHostResources(issue)))
-    Ok(_) => ()
-  }
-  let runtime = local_runtime_empty(
-    Some((host, read)),
-    original_resources=Some(resources),
-  )
-  runtime.read_scope_entered = true
-  let result = match
-    @filesystem.open_root_in_current_read_context_with_custody(
-      root_path,
-      diagnostic_ceiling,
-      primitives?=root_primitives,
-    ) {
-    Ok(root) =>
-      local_runtime_capture(
-        runtime, root, root_path, source_sha, platform, manifest_sha256,
-      )
-    Err(failure) => {
-      runtime.root_open_failure = Some(failure)
-      Err(Physical(failure.issue()))
-    }
-  }
-  local_runtime_finish_open(runtime, result)
 }
 
 ///|
