@@ -19,7 +19,7 @@ export async function withPackedAdoptedSourceFree<T>(mode: 'local' | 'remote', d
 export async function withPackedAdoptedHost<T>({mode, directory, realization, observe, tls}: {
   directory: string; realization: string; observe?: Observe;
 } & ({mode: 'local'; tls?: undefined} | {mode: 'remote'; tls: ServerOptions}),
-use: (options: NodeConnectionOptions) => Promise<T>) {
+use: (options: NodeConnectionOptions, closeHost?: () => Promise<void>) => Promise<T>) {
   if (mode === 'local') {
     return use({mode, owner: 'local', durability: 'durable',
       installation: {directory, ...(observe === undefined ? {} : {authorization: {observe}})}});
@@ -36,7 +36,7 @@ use: (options: NodeConnectionOptions) => Promise<T>) {
       server.listen(0, '127.0.0.1', done);
     });
     return await use({mode, durability: 'durable', token: 'fixture-token',
-      endpoint: `https://127.0.0.1:${(server.address() as AddressInfo).port}/`});
+      endpoint: `https://127.0.0.1:${(server.address() as AddressInfo).port}/`}, async () => {await host.close();});
   } finally {
     server.closeAllConnections();
     try {

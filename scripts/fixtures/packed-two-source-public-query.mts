@@ -148,8 +148,11 @@ try {
     const recovered = await runChild('recover-cancelled-second', name);
     assert.deepEqual(recovered.provider.sourceProviderOpens, []);
   }
-  await runChild('cleanup-retry');
-  await runChild('cleanup-retry', 'broad-cleanup-retry');
+  for (const name of ['cleanup-retry', 'broad-cleanup-retry']) {
+    await runChild('cleanup-retry', name);
+    const recovered = await runChild('recover-cleanup-retry', name);
+    assert.deepEqual(recovered.provider.sourceProviderOpens, []);
+  }
   const tupleCase = 'local-changed-tuple';
   const originalTuple = await runChild('combined-crash', tupleCase, 'SIGKILL');
   assert.deepEqual(originalTuple.provider.sourceProviderOpens, []);
