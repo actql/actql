@@ -195,7 +195,7 @@ fn native_relation_file_target_io_capacity_original(
       prepared_provider=Some(provider),
     )
     is Some(controls) &&
-    @files.native_filesystem_write_layout() is Some(writer) &&
+    file_target_full_write_transport_capacity(provider) is Some(transport) &&
     native_relation_target_observation_capacity(provider, writable_fields)
     is Some(observation) &&
     // Original returned generation (one header/three words), immutable ACK
@@ -216,29 +216,9 @@ fn native_relation_file_target_io_capacity_original(
     is Some(acknowledgment) else {
     return None
   }
-  // Original receive/document storage is already in `construction`. Add the
-  // submitted replacement and actual Writer+lock native storage beside it.
-  // The FS Owner statically proves its lock payload fits its Writer layout.
-  // At replacement the four concurrent name extents are the MoonBit target
-  // UTF8, C target copy, retained exclusive-lock C name and temporary lock
-  // comparison C name. Each is <=4 bytes per source UTF16 unit; the two lock
-  // copies also retain the fixed suffix. The existing two staging-name extents
-  // and terminators remain alongside them. This is live overlap, not spare
-  // funding or a new allowance. Additional diagnostics retain C error/close-error,
-  // the returned Bytes and decoded refusal text beside existing read storage.
-  let names = 16L * selection.name.length().to_int64() +
-    8L * 64L +
-    10L * 17L +
-    8L
-  let native = 2L *
-    (writer.writer_payload_bytes + writer.external_object_overhead_bytes) +
-    names +
-    16L * limits.diagnostic_ceiling.to_int64() +
-    6L +
-    limits.page.max_bytes.to_int64()
   guard @execution.execution_capacity(
-      controls + observation + native + acknowledgment,
-      controls + observation + native + acknowledgment,
+      controls + observation + transport + acknowledgment,
+      controls + observation + transport + acknowledgment,
     )
     is Some(extra) else {
     return None
@@ -257,6 +237,55 @@ fn native_relation_file_target_io_capacity_original(
 }
 
 ///|
+#cfg(target="native")
+fn file_target_full_write_transport_capacity(
+  provider : NativeRelationFilePreparedProvider,
+) -> Int64? {
+  guard @files.native_filesystem_write_layout() is Some(writer) else {
+    return None
+  }
+  let selection = provider.selection
+  let limits = provider.limits
+  // Original receive/document storage is already in `construction`. Add the
+  // submitted replacement and actual Writer+lock native storage beside it.
+  // The FS Owner statically proves its lock payload fits its Writer layout.
+  // At replacement the four concurrent name extents are the MoonBit target
+  // UTF8, C target copy, retained exclusive-lock C name and temporary lock
+  // comparison C name. Each is <=4 bytes per source UTF16 unit; the two lock
+  // copies also retain the fixed suffix. The existing two staging-name extents
+  // and terminators remain alongside them. This is live overlap, not spare
+  // funding or a new allowance. Additional diagnostics retain C error/close-error,
+  // the returned Bytes and decoded refusal text beside existing read storage.
+  let names = 16L * selection.name.length().to_int64() +
+    8L * 64L +
+    10L * 17L +
+    8L
+  Some(
+    2L * (writer.writer_payload_bytes + writer.external_object_overhead_bytes) +
+    names +
+    16L * limits.diagnostic_ceiling.to_int64() +
+    6L +
+    limits.page.max_bytes.to_int64(),
+  )
+}
+
+///|
+#cfg(target="js")
+fn file_target_full_write_transport_capacity(
+  provider : NativeRelationFilePreparedProvider,
+) -> Int64? {
+  file_target_filesystem_capacity(provider, false).bind(parts => {
+    // The sized writer census owns the lock and path controls. The full
+    // proposal reservation also covers its one bounded replacement body.
+    @execution.checked_preparation_add_product(
+      parts.1,
+      provider.limits.page.max_bytes.to_int64(),
+      1L,
+    )
+  })
+}
+
+///|
 /// Retain this child before advancing it. `update` contains the SAME expected
 /// row version, checked changes wire and unique staging basename. It supplies
 /// no approval or permission. An optional predecessor is the SAME provider
@@ -272,6 +301,7 @@ pub fn prepare_native_relation_file_target_io(
   update~ : (String, String, String)? = None,
   predecessor~ : NativeRelationFileReplacementAck? = None,
   before_response~ : ((Int32) -> Bool)? = None,
+  root_primitives? : @files.LocalRootPrimitives,
 ) -> Result[NativeRelationFileTargetIO, NativeRelationFileIssue] {
   prepare_native_relation_file_target_io_original(
     provider,
@@ -282,6 +312,7 @@ pub fn prepare_native_relation_file_target_io(
     .unwrap_or(ObserveTarget),
     predecessor~,
     before_response~,
+    root_primitives?,
   )
 }
 
@@ -292,6 +323,7 @@ pub fn prepare_native_relation_file_delete_target_observation(
   provider : NativeRelationFilePreparedProvider,
   identity : String,
   before_response : (Int32) -> Bool,
+  root_primitives? : @files.LocalRootPrimitives,
 ) -> Result[NativeRelationFileTargetIO, NativeRelationFileIssue] {
   prepare_native_relation_file_target_io_original(
     provider,
@@ -299,6 +331,7 @@ pub fn prepare_native_relation_file_delete_target_observation(
     identity,
     ObserveDeleteTarget,
     before_response=Some(before_response),
+    root_primitives?,
   )
 }
 

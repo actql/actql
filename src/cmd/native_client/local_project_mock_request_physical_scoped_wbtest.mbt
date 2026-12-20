@@ -2419,7 +2419,7 @@ fn native_shared_file_effect_observes_and_previews(
   state
   .open_mock_effect_source_host(run, bound)
   .native_file_route_value("bind both original captures to the same Host")
-  match state.issue_mock_effect_direct_sources(run, bound) {
+  match state.issue_direct_file_source_evidence(run, bound) {
     Ok(_) => ()
     Err(Coverage) => fail("incomplete original Source coverage or extent")
     Err(Ledger(_)) => fail("original Source evidence reservation refused")
@@ -2449,7 +2449,7 @@ fn native_shared_file_effect_observes_and_previews(
     }
     assert_eq(body.get("source_evidence_cids"), Some(Json::array(expected)))
     assert_true(
-      state.issue_mock_effect_direct_sources(run, bound) is Err(Coverage),
+      state.issue_direct_file_source_evidence(run, bound) is Err(Coverage),
     )
   }
   let direct = state.direct_sources.unwrap()
@@ -2481,7 +2481,7 @@ fn native_shared_file_effect_observes_and_previews(
     )
     state.effect_host = None
     state.effect_capture = None
-    assert_true(state.stop_mock_effect_direct_source_scan())
+    assert_true(state.stop_direct_source_scan())
     for capture in state.acquisition.sources {
       assert_true(capture.close().unwrap())
     }
@@ -2504,7 +2504,7 @@ fn native_shared_file_effect_observes_and_previews(
     state.acquisition.input_originals.shrink_to_fit()
     @local_values.quiesce_installed_managed_run(run).unwrap()
     state
-    .retire_mock_effect_direct_sources()
+    .retire_direct_source_evidence()
     .native_file_route_value("settle original Source evidence backing")
     // Release the logical holder in the original frame first. Its final ACK
     // becomes available only after the same native execution closes.
@@ -3288,7 +3288,7 @@ test "Native Source-only mapped UPDATE retains its parameterized Query capture a
   .open_mock_effect_source_host(run, bound)
   .native_file_route_value("attach original Query to Effect Host")
   state
-  .issue_mock_effect_direct_sources(run, bound)
+  .issue_direct_file_source_evidence(run, bound)
   .native_file_route_value("issue original Query Source evidence")
   {
     let held = state.direct_sources.unwrap()
@@ -3599,7 +3599,7 @@ test "Native Source-only mapped UPDATE retains its parameterized Query capture a
   state.acquisition.input_originals.shrink_to_fit()
   @local_values.quiesce_installed_managed_run(run).unwrap()
   state
-  .retire_mock_effect_direct_sources()
+  .retire_direct_source_evidence()
   .native_file_route_value("settle original Query evidence")
   assert_true(
     @local_values.retire_installed_managed_run(run)
@@ -4075,7 +4075,7 @@ test "Native Values CREATE captures its Result dependencies and prepares its ori
   state.effect_host = None
   state.effect_capture = None
   @local_values.quiesce_installed_managed_run(run).unwrap()
-  state.retire_mock_effect_direct_sources().unwrap()
+  state.retire_direct_source_evidence().unwrap()
   assert_true(
     @local_values.retire_installed_managed_run(run)
     is Err(@local_values.Resource(@initial_resources.Unavailable)),
@@ -4250,4 +4250,59 @@ test "Native target reads finish both A rows before taking one decision to deny 
     false,
     deny_second_member=true,
   )
+}
+
+///|
+fn LocalNativeMockEffectPlan::prepare_direct_mock_effect_dependencies(
+  state : Self,
+  run : @local_values.ClientInstalledManagedRun,
+  retention : Array[@publication.CapturedEffectDependencyBody],
+  store_authority : String,
+  max_bytes : Int32,
+  report : (LocalNativeMockEffectProposalIssue) -> Unit,
+  values_installation~ : LocalValuesInstallation? = None,
+) -> Unit raise ClientStop {
+  project_local_file_effect_preview(() => {
+    state.bind_direct_dependencies(
+      run,
+      retention,
+      store_authority,
+      max_bytes,
+      report,
+      values_installation~,
+    )
+  })
+}
+
+///|
+fn LocalNativeMockEffectPlan::open_mock_effect_source_host(
+  self : Self,
+  run : @local_values.ClientInstalledManagedRun,
+  bound : @run_host.PreparedClientEffectRun,
+) -> Result[Unit, @local_values.ClientInstalledManagedRunIssue] {
+  guard self.effect_host is None && self.effect_capture is None else {
+    return Err(ForeignOriginal)
+  }
+  self.first
+  .open_file_effect_source_host(run, bound, self.acquisition.captured_inputs)
+  .map(opened => {
+    self.effect_host = Some(opened.0)
+    self.effect_capture = Some(opened.1)
+  })
+}
+
+///|
+fn LocalNativeMockEffectPlan::prepare_direct_mock_effect_proposals(
+  self : Self,
+  run : @local_values.ClientInstalledManagedRun,
+  retention : @publication.PublicationContract,
+  max_bytes : Int32,
+  report : (LocalNativeMockEffectProposalIssue) -> Unit,
+) -> Unit raise ClientStop {
+  self.prepare_direct_proposals(run, retention, max_bytes, report) catch {
+    Unavailable => stop("LocalOriginalEffectProposalsUnavailable")
+    ResultUnavailable => stop("LocalOriginalEffectResultUnavailable")
+    ImportsUnavailable => stop("LocalOriginalEffectImportsUnavailable")
+    InvocationUnavailable => stop("LocalOriginalEffectInvocationUnavailable")
+  }
 }

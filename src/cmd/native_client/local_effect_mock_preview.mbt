@@ -58,14 +58,7 @@ fn LocalCommandBusinessPreparation::prepare_mock_effect_preview(
 ) -> Unit raise ClientStop {
   guard self.original.business is Some(business) &&
     business.effect_model is Some(state) &&
-    (
-      business.model_work.length() == 1 ||
-      (
-        business.model_work.is_empty() &&
-        state.first._retained_models.is_empty() &&
-        state.source_start is Some(_)
-      )
-    ) &&
+    business.model_work.length() == 1 &&
     state.effect_capture is Some(_) &&
     state.proposals is Some(proposals) &&
     proposals.materials is Some(materials) &&
@@ -84,44 +77,6 @@ fn LocalCommandBusinessPreparation::prepare_mock_effect_preview(
     ),
   )
   self.original.with_business_request(self.capture, () => {
-    if state.first._retained_models.is_empty() {
-      guard business.model_work.is_empty() &&
-        state.source_start is Some(_) &&
-        business.request_run is Some(run) &&
-        state.direct_sources is Some(direct) &&
-        direct.publication_originals() is Some((observation, invocation)) else {
-        stop_native_effect_preview(DirectOwner)
-      }
-      let max_bytes = native_mock_effect_record_bytes(installation)
-      let limits = @local_values.installed_effect_managed_publication_limits(
-        run,
-        state._retained_prepared,
-        state.first.request,
-        state._retained_plan,
-        max_bytes,
-      ).unwrap_or_else(() => stop_native_effect_preview(DirectLimits))
-      let report = issue => {
-        self.original.retain_primary(CommandBusinessEffectProposals(issue))
-      }
-      state.build_mock_effect_preview(
-        proposals,
-        installations,
-        installation.store_authority_cid,
-        max_bytes,
-        limits.max_result_fields,
-        () => (observation, invocation, [], direct.observations, None),
-        report,
-      )
-      state.prepare_direct_mock_effect_dependencies(
-        run,
-        retention,
-        installation.store_authority_cid,
-        max_bytes,
-        report,
-        values_installation=installation.source_free,
-      )
-      return
-    }
     if business.model_work.length() != 1 {
       stop_native_effect_preview(ModelWork)
     }
@@ -178,28 +133,14 @@ fn LocalNativeMockEffectPlan::build_mock_effect_preview(
   ) raise ClientStop,
   report : (LocalNativeMockEffectProposalIssue) -> Unit,
 ) -> Unit raise ClientStop {
-  guard state.effect_capture is Some(captured) &&
-    state.proposals is Some(original) &&
-    physical_equal(original, proposals) &&
-    state.preview is None else {
-    stop_native_effect_preview(CaptureTuple)
-  }
   project_local_file_effect_preview(() => {
-    @local_host.build_native_local_effect_preview(
-      {
-        captured,
-        request: state.first.request,
-        capture_recipes: state._retained_import_recipes,
-        lookup: state.lookup,
-        targets: state.targets,
-      },
+    state.build_preview(
       proposals,
       installations,
       store_authority_cid,
       max_bytes,
       max_fields,
       () => observe(),
-      held => state.preview = Some(held),
       report,
     )
   })

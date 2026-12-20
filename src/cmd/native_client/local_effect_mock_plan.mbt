@@ -150,28 +150,27 @@ fn LocalCommandBusinessPreparation::prepare_mock_effect_plan(
   self.original.with_business_request(self.capture, () => {
     let capture_recipes = []
     let plan = if first._retained_models.is_empty() {
-      let file_limits = @local_host.local_project_mock_file_limits()
-      native_mock_effect_source_plan(
-        first,
-        mock,
+      guard mock.write_installations is Some(installations) else {
+        stop("LocalOriginalEffectImplementationUnavailable")
+      }
+      let record_bytes = native_mock_effect_record_bytes(installation)
+      first.prepare_direct_file_plan(
+        installations,
         self.installed_contracts,
-        {
-          max_columns: 100,
-          max_order_work: file_limits.max_work,
-          max_bytes: file_limits.page.max_bytes,
-          max_nodes: file_limits.page.max_nodes,
-          max_depth: file_limits.page.max_depth,
-        },
-        native_mock_effect_record_bytes(installation),
+        record_bytes,
         capture_recipes,
         query_contracts~,
-        report=issue => {
+      ) catch {
+        TargetUnavailable =>
+          stop("LocalOriginalEffectImplementationUnavailable")
+        CapacityUnavailable => stop("LocalOriginalEffectCapacityUnavailable")
+        Managed(issue) => {
           self.original.retain_primary(
             CommandBusinessEffectProposals(Managed(issue)),
           )
-        },
-        provider_factory=native_request_provider_factory,
-      )
+          stop("LocalOriginalEffectPlanUnavailable")
+        }
+      }
     } else {
       let selected = first._retained_models[0]
       let limits = selected._retained_limits

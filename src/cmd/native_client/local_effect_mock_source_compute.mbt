@@ -248,73 +248,122 @@ fn LocalCommandBusinessPreparation::prepare_mock_model_source_results(
 }
 
 ///|
-// Use the already captured Sources on the same managed graph. The Journal
-// reobserves the original first start before entering its retained Request.
-fn LocalCommandBusinessPreparation::execute_direct_mock_effect(
+fn LocalCommandBusinessPreparation::run_direct_mock_file_effect(
   self : Self,
-  retention : @publication.PublicationContract,
-  max_bytes : Int32,
+  installation : LocalRunInstallation,
+  policy : @local_host.NativeLocalRunPolicyBinding,
 ) -> Unit raise ClientStop {
   guard self.original.business is Some(business) &&
     business.effect_model is Some(state) &&
     business.request_run is Some(run) &&
-    business.model_work.is_empty() &&
-    state.source_start is Some(first) &&
-    state.direct_sources is Some(direct) &&
-    state.effect_host is Some(host) &&
-    state.effect_capture is Some(captured) &&
-    state.suffix is None &&
-    state.suffix_failure is None else {
+    business.store is Some(store) &&
+    self.original.host is Some(arena) &&
+    business.execution is Some(execution) &&
+    self.original.project is Some({ mock_declarations: Some(mock), .. }) &&
+    mock.write_installations is Some(installations) else {
     stop("LocalOriginalEffectContinuationUnavailable")
   }
-  match
-    self.capture.require_effect_start_in_original_read(
-      first,
-      state.first.request,
-      self.principal,
-      self.connection,
-      () => self.mock_effect_source_current(state, run),
-    ) {
-    Err(issue) => {
-      self.original.retain_primary(CommandAdoption(issue))
-      stop("LocalOriginalEffectStartUnavailable")
-    }
-    Ok(Err(issue)) => {
-      self.original.retain_primary(CommandBusinessEffectStart(issue))
-      stop("LocalOriginalEffectStartUnavailable")
-    }
-    Ok(Ok(_)) => ()
+  ignore(
+    state.run_direct_in_original_read(
+      self.capture,
+      policy,
+      installation,
+      store,
+      run,
+      installations,
+      native_mock_effect_record_bytes(installation),
+      {
+        arena,
+        execution,
+        root_primitives: None,
+        owner_current: () => self.mock_effect_source_current(state, run),
+        execution_current: () => {
+          !self.original.closing &&
+          !self.original.closed &&
+          !business.request_retiring
+        },
+        clock: local_utc_now,
+        in_request: task => {
+          self.original.with_business_request(self.capture, () => {
+            task() catch {
+              issue => self.stop_direct_mock_file_effect(issue)
+            }
+          })
+        },
+        report_proposal: issue => {
+          self.original.retain_primary(CommandBusinessEffectProposals(issue))
+        },
+        report_target: issue => {
+          self.original.retain_primary(local_effect_target_cause(issue))
+        },
+      },
+    ),
+  ) catch {
+    issue => self.stop_direct_mock_file_effect(issue)
   }
-  self.original.with_business_request(self.capture, () => {
-    let current = () => {
-      direct.captures.all(@query.captured_source_available) &&
-      !self.original.closing &&
-      !self.original.closed &&
-      !business.request_retiring
+}
+
+///|
+fn LocalCommandBusinessPreparation::stop_direct_mock_file_effect(
+  self : Self,
+  issue : Error,
+) -> Unit raise ClientStop {
+  match issue {
+    ClientStop(message) => stop(message)
+    @local_host.NativeLocalDirectFileEffectIssue::Journal(cause) => {
+      self.original.retain_primary(CommandAdoption(cause))
+      stop("LocalOriginalEffectStartUnavailable")
     }
-    match
-      state.first.drive_file_effect_tasks(
-        run,
-        host,
-        captured,
-        current,
-        start_time=Some(local_utc_now),
-      ) {
-      Ok(value) => state.suffix = Some(value)
-      Err(failure) => {
-        state.suffix_failure = Some(failure)
-        self.original.retain_primary(
-          CommandBusinessEffectProposals(
-            HostExecution(
-              @local_values.local_values_execution_failure_issue(failure),
-            ),
-          ),
-        )
-        stop("LocalOriginalEffectProposalsUnavailable")
-      }
+    @local_host.NativeLocalDirectFileEffectIssue::Authority(cause) => {
+      self.original.retain_primary(CommandBusinessEffectStart(cause))
+      stop("LocalSourceAuthorizationUnavailable")
     }
-    state.prepare_direct_mock_effect_proposals(run, retention, max_bytes, issue => {
-      self.original.retain_primary(CommandBusinessEffectProposals(issue))
-    })
-  })
+    @local_host.NativeLocalDirectFileEffectIssue::Host(cause) => {
+      self.original.retain_primary(
+        CommandBusinessEffectProposals(Managed(cause)),
+      )
+      stop("LocalOriginalEffectHostUnavailable")
+    }
+    @local_host.NativeLocalDirectFileEffectIssue::Execution(cause) => {
+      self.original.retain_primary(
+        CommandBusinessEffectProposals(HostExecution(cause)),
+      )
+      stop("LocalOriginalEffectProposalsUnavailable")
+    }
+    @local_host.NativeLocalDirectFileEffectIssue::Evidence(cause) => {
+      self.original.retain_primary(CommandBusinessSourceIdentity(cause))
+      stop("LocalOriginalEffectSourceEvidenceUnavailable")
+    }
+    @local_host.NativeLocalDirectFileEffectIssue::Review(Persistence(cause)) => {
+      self.original.retain_primary(CommandBusinessModel(cause))
+      stop("LocalOriginalEffectReviewPersistenceUnavailable")
+    }
+    @local_host.NativeLocalDirectFileEffectIssue::Review(Unavailable) =>
+      stop("LocalOriginalEffectReviewUnavailable")
+    @local_host.NativeLocalFileEffectAcquisitionIssue::SourceUnavailable =>
+      stop("LocalOriginalSourceUnavailable")
+    @local_host.NativeLocalFileEffectAcquisitionIssue::_ =>
+      self.report_file_effect_source_capture(() => raise issue)
+    @local_host.NativeLocalFileEffectTargetIssue::_ =>
+      with_local_effect_target(() => raise issue, cause => {
+        self.original.retain_primary(cause)
+      })
+    @local_host.NativeLocalEffectPreviewIssue::Stage(stage, cause) =>
+      stop_native_effect_preview(
+        stage,
+        managed_reason=cause
+          .map(native_effect_preview_managed_reason)
+          .unwrap_or(0),
+      )
+    @local_host.NativeLocalEffectComputationIssue::Unavailable =>
+      stop("LocalOriginalEffectComputationUnavailable")
+    @local_host.NativeLocalEffectComputationIssue::ResultUnavailable
+    | @local_host.NativeLocalEffectProposalStop::ResultUnavailable =>
+      stop("LocalOriginalEffectResultUnavailable")
+    @local_host.NativeLocalEffectProposalStop::ImportsUnavailable =>
+      stop("LocalOriginalEffectImportsUnavailable")
+    @local_host.NativeLocalEffectProposalStop::InvocationUnavailable =>
+      stop("LocalOriginalEffectInvocationUnavailable")
+    _ => stop("LocalOriginalEffectProposalsUnavailable")
+  }
 }

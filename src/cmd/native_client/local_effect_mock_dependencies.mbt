@@ -428,34 +428,3 @@ fn LocalCommandBusinessPreparation::prepare_mock_effect_dependency_inventory(
     preview._retained_dependency_geometry = Some(geometry)
   }
 }
-
-///|
-fn LocalNativeMockEffectPlan::prepare_direct_mock_effect_dependencies(
-  state : Self,
-  run : @local_values.ClientInstalledManagedRun,
-  retention : Array[@publication.CapturedEffectDependencyBody],
-  store_authority : String,
-  max_bytes : Int32,
-  report : (LocalNativeMockEffectProposalIssue) -> Unit,
-  values_installation~ : LocalValuesInstallation? = None,
-) -> Unit raise ClientStop {
-  guard state.direct_sources is Some(direct) &&
-    state.proposals is Some(proposals) &&
-    state.preview is Some(preview) else {
-    stop("LocalOriginalEffectDependencyInventoryUnavailable")
-  }
-  project_local_file_effect_preview(() => {
-    preview.prepare_direct_effect_dependencies(
-      run,
-      state.first,
-      state._retained_plan,
-      proposals,
-      direct,
-      retention,
-      store_authority,
-      max_bytes,
-      report,
-      values_installation~,
-    )
-  })
-}

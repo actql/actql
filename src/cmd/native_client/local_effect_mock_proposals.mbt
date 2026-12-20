@@ -42,20 +42,6 @@ fn LocalCommandBusinessPreparation::prepare_mock_effect_proposals(
     state.proposals is None else {
     stop("LocalOriginalEffectProposalsUnavailable")
   }
-  if business.model_work.is_empty() {
-    self.original.with_business_request(self.capture, () => {
-      state.prepare_direct_mock_effect_proposals(
-        run,
-        retention,
-        max_capture_bytes,
-        issue => {
-          self.original.retain_primary(CommandBusinessEffectProposals(issue))
-        },
-      )
-    })
-    self.yield_mock_effect_proposal_workspace(state)
-    return
-  }
   guard business.model_work.length() == 1 && state.model_use is Some(_) else {
     stop("LocalOriginalEffectProposalsUnavailable")
   }

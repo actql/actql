@@ -26,6 +26,14 @@ pub fn[I] InstalledLocalRequestScope::retained_execution(
 }
 
 ///|
+/// Borrow the arena only with the retained execution owned by this Request.
+pub fn[I] InstalledLocalRequestScope::original_execution(
+  self : Self[I],
+) -> (InstalledArenaHost, InstalledArenaRetainedExecution)? {
+  self.execution.map(execution => (self.host, execution))
+}
+
+///|
 pub fn[I] InstalledLocalRequestScope::enter(
   self : Self[I],
 ) -> Result[Unit, InstalledLocalRequestScopeIssue] {

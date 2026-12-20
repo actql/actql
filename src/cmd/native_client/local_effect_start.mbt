@@ -274,19 +274,11 @@ fn local_effect_prepare_start_with_clocks(
     stop("LocalSubmissionAuthorizationDenied")
   }
   if native_mock && business is Some(selected) && policy is Some(binding) {
-    selected.capture_mock_effect_sources(
-      reference,
-      binding,
-      now,
-      epoch_now(),
-      run,
-    )
+    selected.accept_mock_file_effect(reference, binding, now, epoch_now(), run)
     if original._retained_models.is_empty() {
-      selected.execute_direct_mock_effect(
-        run.retention,
-        native_mock_effect_record_bytes(run),
-      )
+      selected.run_direct_mock_file_effect(run, binding)
     } else {
+      selected.capture_mock_effect_sources(run)
       selected.capture_mock_effect_content(run)
       selected.execute_mock_effect_model(run)
       selected.prepare_mock_effect_observation()
@@ -296,11 +288,11 @@ fn local_effect_prepare_start_with_clocks(
         run.retention,
         native_mock_effect_record_bytes(run),
       )
+      selected.observe_mock_effect_targets()
+      selected.prepare_mock_effect_preview(run, binding)
+      selected.prepare_mock_effect_computation(run)
+      selected.persist_mock_effect_review(run)
     }
-    selected.observe_mock_effect_targets()
-    selected.prepare_mock_effect_preview(run, binding)
-    selected.prepare_mock_effect_computation(run)
-    selected.persist_mock_effect_review(run)
     return AlreadyAccepted
   }
   AuthoritySupplierUnavailable

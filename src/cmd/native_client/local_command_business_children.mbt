@@ -291,65 +291,26 @@ fn LocalCommandPreparationOriginal::close_business_compute_children(
     if !business.file.retire_model_publication() {
       return Err(CommandBusinessPublication)
     }
+    if business.effect_model is Some(state) &&
+      state.first._retained_models.is_empty() {
+      match state.close_direct_request(business.request_run) {
+        Err(Review(issue)) => return Err(CommandBusinessModel(issue))
+        Err(Target(issue)) => return Err(local_effect_target_cause(issue))
+        Err(Source(issue)) => return Err(CommandBusinessSource(issue))
+        Err(Evidence(issue)) => return Err(CommandBusinessSourceIdentity(issue))
+        Err(_) => return Err(CommandBusinessChildren)
+        Ok(false) => return Err(CommandBusinessChildren)
+        Ok(true) => business.effect_model = None
+      }
+    }
     if business.effect_model is Some(state) {
-      if state.source_review is Some(saved) {
-        match saved.close() {
-          Err(issue) => return Err(CommandBusinessModel(issue))
-          Ok(false) => return Err(CommandBusinessChildren)
-          Ok(true) => state.source_review = None
-        }
+      match state.close_publication_children(business.request_run) {
+        Err(Review(issue)) => return Err(CommandBusinessModel(issue))
+        Err(Target(issue)) => return Err(local_effect_target_cause(issue))
+        Err(_) => return Err(CommandBusinessChildren)
+        Ok(false) => return Err(CommandBusinessChildren)
+        Ok(true) => ()
       }
-      for target in state.targets {
-        let closed = target.close() catch {
-          issue => return Err(local_effect_target_cause(issue))
-        }
-        if !closed {
-          return Err(CommandBusinessChildren)
-        }
-      }
-      state.targets.clear()
-      state.targets.shrink_to_fit()
-      if state.computation is Some(computation) {
-        computation.close()
-        state.computation = None
-      }
-      if state.preview is Some(preview) {
-        // Preview borrows the SAME captured pins; proposals below are their
-        // original release owner. Only retire its own verifier continuations.
-        for verifier in preview.verifiers {
-          @strategy.cancel_captured_effect_plan_verifier(verifier)
-        }
-        state.preview = None
-      }
-      // Sever this caller's output alias before the original Model releases it.
-      // This is no physical ACK and does not clear any child obligation.
-      if state.proposals is Some(proposals) {
-        if !proposals.close() {
-          return Err(CommandBusinessChildren)
-        }
-        state.proposals = None
-      }
-      if state.suffix_failure is Some(failure) {
-        if !@local_values.retry_local_values_execution_failure_cleanup(failure) {
-          return Err(CommandBusinessChildren)
-        }
-        state.suffix_failure = None
-      }
-      if state.suffix is Some(suffix) {
-        if !suffix.close() {
-          return Err(CommandBusinessChildren)
-        }
-        state.suffix = None
-      }
-      if business.request_run is Some(run) {
-        match @local_values.retire_installed_effect_captured_consumers(run) {
-          Err(_) => return Err(CommandBusinessChildren)
-          Ok(false) => return Err(CommandBusinessChildren)
-          Ok(true) => ()
-        }
-      }
-      state.effect_host = None
-      state.effect_capture = None
       state.model_output = None
       // The observation issuer owns its original publication backing. Cut
       // this caller alias before Work retires that issuer and its reservation.
@@ -372,9 +333,6 @@ fn LocalCommandPreparationOriginal::close_business_compute_children(
       model.owner.retire_whole_sources()
     }
     if business.effect_model is Some(state) {
-      if !state.stop_mock_effect_direct_source_scan() {
-        return Err(CommandBusinessChildren)
-      }
       match state.acquisition.retry_failed_sources() {
         Err(issue) => return Err(CommandBusinessSource(issue))
         Ok(false) => return Err(CommandBusinessChildren)
@@ -491,10 +449,6 @@ fn LocalCommandPreparationOriginal::close_business_compute_children(
           Err(_) => return Err(CommandBusinessChildren)
           Ok(_) => ()
         }
-      }
-      match state.retire_mock_effect_direct_sources() {
-        Err(issue) => return Err(CommandBusinessSourceIdentity(issue))
-        Ok(_) => ()
       }
       state.acquisition.release_capture_aliases()
       if state.scope is Some(scope) {

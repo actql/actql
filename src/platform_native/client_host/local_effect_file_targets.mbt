@@ -143,6 +143,7 @@ pub fn observe_native_local_file_effect_targets(
   require_progress : () -> Unit raise Error,
   in_request : (() -> Unit raise Error) -> Unit raise Error,
   report : (NativeLocalFileEffectTargetIssue) -> Unit,
+  root_primitives? : @filesystem.LocalRootPrimitives,
 ) -> Unit raise Error {
   guard targets.is_empty() else {
     raise NativeLocalFileEffectTargetIssue::Unavailable
@@ -323,12 +324,14 @@ pub fn observe_native_local_file_effect_targets(
                 ObserveTarget
               },
               prepare_response,
+              root_primitives?,
             )
           } else if deleting {
             @row_file.prepare_native_relation_file_delete_target_observation(
               binding.provider,
               identity,
               prepare_response,
+              root_primitives?,
             )
           } else {
             @row_file.prepare_native_relation_file_target_io(
@@ -336,6 +339,7 @@ pub fn observe_native_local_file_effect_targets(
               installation.write.writable_fields,
               identity,
               before_response=Some(prepare_response),
+              root_primitives?,
             )
           }) {
           Err(issue) => {

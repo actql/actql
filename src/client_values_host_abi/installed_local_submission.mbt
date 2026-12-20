@@ -59,6 +59,7 @@ priv struct InstalledLocalSubmission {
   mut managed : @client.ClientInstalledManagedRun?
   mut work : @installed_host.NativeClientValuesWork?
   mut work_failure : @installed_host.NativeClientValuesWorkFailure?
+  mut effect_work : @installed_host.NativeLocalFileEffectWork?
   resident : @installed_host.NativeLocalResidentSourceRun
   file : @installed_host.NativeLocalFileRun
   model : InstalledLocalModelOwnership
@@ -93,6 +94,9 @@ pub(all) enum InstalledLocalSubmissionIssue {
   Work(@installed_host.NativeClientValuesWorkIssue)
   SourceWork(@installed_host.NativeClientSourceWorkIssue)
   ModelWork(@installed_host.NativeClientMockModelIssue)
+  EffectAcceptance(@installed_host.NativeClientSubmittedEffectMaterialsIssue)
+  EffectPlan(@installed_host.NativeLocalFileEffectPlanIssue)
+  EffectProposal(@installed_host.NativeLocalEffectProposalIssue)
   ModelApproval(@installed_host.NativeLocalModelApprovalIssue)
   ModelRead(@host.ClientModelReadPreparationIssue)
   SourceSave(@installed_host.NativeLocalSourceSavePreparationIssue)
@@ -203,6 +207,7 @@ fn InstalledLocalSubmission::close_work(
         (self.managed is Some(_) && self.scope.retained_execution() is Some(_)) ||
         self.work is Some(_) ||
         self.work_failure is Some(_) ||
+        self.effect_work is Some(_) ||
         self.resident.has_work() ||
         self.file.has_work() ||
         self.model.has_work()
@@ -211,6 +216,14 @@ fn InstalledLocalSubmission::close_work(
         self.scope.enter().map_err(issue => RequestScope(issue)),
       )
       self.entered = true
+    }
+    if self.effect_work is Some(work) {
+      work.read_lifetime.stop()
+      match work.close_direct_request(self.managed) {
+        Err(Review(issue)) => return Err(ModelWork(issue))
+        Ok(true) => self.effect_work = None
+        _ => return Err(PublicationUnavailable)
+      }
     }
     require_installed_local_submission(self.model.close_work())
     if !self.resident.close_work() {
@@ -364,10 +377,11 @@ fn InstalledLocalSubmission::prepare(
   source : @installed_host.NativeLocalSourceInstallation?,
   owner : InstalledLocalRuntime,
   site : Bool,
+  local_effect_authority : Bool,
 ) -> Result[
   (
     @installed_host.NativeClientSubmittedPreparation,
-    @host.ClientAuthoringContextPreparation,
+    @host.ClientAuthoringContextPreparation?,
     @installed_host.NativeLocalInstalledPureInputs?,
     (String, String)?,
   ),
@@ -394,6 +408,20 @@ fn InstalledLocalSubmission::prepare(
       ).map_err(issue => Preparation(issue)),
     )
     self.body = Some(body)
+    if @installed_host.native_client_submitted_preparation(prepared)
+      is EffectComputation(effect) {
+      guard local_effect_authority &&
+        @host.prepared_client_effect_infer_count(effect) == Some(0) &&
+        file_sources is Some(files) &&
+        !files.effect_writes.is_empty() else {
+        return Err(UnsupportedProfile)
+      }
+      require_installed_local_submission(
+        self.scope.leave().map_err(issue => RequestScope(issue)),
+      )
+      self.entered = false
+      return Ok((prepared, None, None, None))
+    }
     guard @installed_host.native_client_submitted_preparation(prepared)
       is Computation(program) &&
       authoring is Some((normalization, authoring)) else {
@@ -431,7 +459,7 @@ fn InstalledLocalSubmission::prepare(
       self.scope.leave().map_err(issue => RequestScope(issue)),
     )
     self.entered = false
-    Ok((prepared, authoring, selected, problem))
+    Ok((prepared, Some(authoring), selected, problem))
   } catch {
     InstalledLocalSubmissionStop(issue) => Err(issue)
   }
@@ -810,7 +838,7 @@ async fn InstalledLocalSubmission::run_computation(
   input : InstalledLocalSubmissionInput,
   submitted : InstalledLocalSubmissionReference,
   preparation : @installed_host.NativeClientSubmittedPreparation,
-  authoring : @host.ClientAuthoringContextPreparation,
+  authoring : @host.ClientAuthoringContextPreparation?,
   selected : @installed_host.NativeLocalInstalledPureInputs?,
   environment : @checked.CheckEnvironment,
   configured : ArrayView[@installed_host.LocalModelHttpInstallationSettings]?,
@@ -820,9 +848,8 @@ async fn InstalledLocalSubmission::run_computation(
   now : Double,
   input_problem~ : (String, String)? = None,
 ) -> Result[String, InstalledLocalSubmissionIssue] noraise {
-  guard @installed_host.native_client_submitted_preparation(preparation)
-    is Computation(prepared) &&
-    @values.epoch_milliseconds_timestamp(now.to_int64()) is Some(observed_at) else {
+  guard @values.epoch_milliseconds_timestamp(now.to_int64())
+    is Some(observed_at) else {
     return Err(Configuration)
   }
   let (principal, connection) = policy.subjects()
@@ -925,6 +952,29 @@ async fn InstalledLocalSubmission::run_computation(
       Err(Recording(Journal(issue)) | Refusal(issue)) =>
         return Err(Journal(issue))
       Err(Recovery(issue)) => return Err(issue)
+    }
+    if @installed_host.native_client_submitted_preparation(preparation)
+      is EffectComputation(effect) {
+      return self.run_direct_file_effect(
+        journal,
+        runtime,
+        root_primitives,
+        runtime_assets.1,
+        policy,
+        installation,
+        input,
+        submitted,
+        preparation,
+        effect,
+        scope,
+        observed_at,
+        now,
+      )
+    }
+    guard @installed_host.native_client_submitted_preparation(preparation)
+      is Computation(prepared) &&
+      authoring is Some(authoring) else {
+      return Err(Configuration)
     }
     guard @installed_host.prepare_native_local_values_submission_identity(
         prepared, scope, reference,
@@ -1647,6 +1697,7 @@ async fn submit_installed_local(
         context.source,
         original,
         physical.site is Some(_),
+        policy.configured_https_write() is None,
       )
       let refusal = match prepared {
         Err(Preparation(issue)) => issue.confirmed_problem(context)
@@ -1911,6 +1962,7 @@ fn new_installed_local_submission(
     file: @installed_host.NativeLocalFileRun::new(),
     work: None,
     work_failure: None,
+    effect_work: None,
     pending: None,
     terminal_content: None,
     terminal_save: Unpublished,

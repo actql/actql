@@ -649,6 +649,7 @@ pub fn[I] InstalledLocalRequestScope::acquire_nonmodel(Self[I], Int64, @physical
 pub fn[I] InstalledLocalRequestScope::close(Self[I], after_execution? : () -> Bool) -> Result[Unit, InstalledLocalRequestScopeIssue]
 pub fn[I] InstalledLocalRequestScope::enter(Self[I]) -> Result[Unit, InstalledLocalRequestScopeIssue]
 pub fn[I] InstalledLocalRequestScope::leave(Self[I]) -> Result[Unit, InstalledLocalRequestScopeIssue]
+pub fn[I] InstalledLocalRequestScope::original_execution(Self[I]) -> (InstalledArenaHost, InstalledArenaRetainedExecution)?
 pub fn[I] InstalledLocalRequestScope::retained_execution(Self[I]) -> InstalledArenaRetainedExecution?
 pub fn[I] InstalledLocalRequestScope::return_unused_capacity_after_cleanup(Self[I]) -> Result[Unit, InstalledLocalRequestScopeIssue]
 

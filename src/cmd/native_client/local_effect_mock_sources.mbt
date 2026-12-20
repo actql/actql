@@ -2,8 +2,8 @@
 // The actual command crosses Journal/Account boundaries in its captured Read,
 // and physical file/Core boundaries in its SAME adopted Request execution.
 // Each partial capture is retained before its first advance or scope return.
-fn LocalCommandBusinessPreparation::capture_mock_effect_sources(
-  self : LocalCommandBusinessPreparation,
+fn LocalCommandBusinessPreparation::accept_mock_file_effect(
+  self : Self,
   reference : @local_host.NativeClientSubmissionReference,
   policy : @local_host.NativeLocalRunPolicyBinding,
   issued_at : String,
@@ -12,17 +12,11 @@ fn LocalCommandBusinessPreparation::capture_mock_effect_sources(
 ) -> Unit raise ClientStop {
   guard self.original.business is Some(business) &&
     business.effect_model is Some(state) &&
-    business.request_run is Some(run) &&
-    self.original.host is Some(arena) &&
-    business.execution is Some(execution) &&
-    state.first.matches_model_work_before_store(business.model_work) &&
-    state.source_started_at is None &&
-    state.source_start is None &&
-    state.acquisition.sources.is_empty() else {
+    business.request_run is Some(_) &&
+    state.first.matches_model_work_before_store(business.model_work) else {
     stop("LocalOriginalEffectPlanUnavailable")
   }
   let first = state.first
-  let values_create = first.is_mock_values_create()
   match
     first.accept_in_original_read(
       self.capture,
@@ -44,6 +38,25 @@ fn LocalCommandBusinessPreparation::capture_mock_effect_sources(
     Ok(Ok(_)) => ()
   }
   self.prepare_mock_effect_store(installation)
+}
+
+///|
+fn LocalCommandBusinessPreparation::capture_mock_effect_sources(
+  self : Self,
+  installation : LocalRunInstallation,
+) -> Unit raise ClientStop {
+  guard self.original.business is Some(business) &&
+    business.effect_model is Some(state) &&
+    business.request_run is Some(run) &&
+    self.original.host is Some(arena) &&
+    business.execution is Some(execution) &&
+    state.first._retained_models.length() == 1 &&
+    state.source_started_at is None &&
+    state.acquisition.sources.is_empty() else {
+    stop("LocalOriginalEffectPlanUnavailable")
+  }
+  let first = state.first
+
   if first._retained_models
     is [{ provider: HttpModel(installed), .. } as selected] {
     guard business.operation is Some(operation) &&
@@ -73,33 +86,12 @@ fn LocalCommandBusinessPreparation::capture_mock_effect_sources(
       }
     }
   }
-  if business.model_work.get(0) is Some(work) {
-    match work.claim_start_in_original_read(self.connection) {
-      Err(issue) => {
-        self.original.retain_primary(CommandBusinessModel(issue))
-        stop("LocalOriginalEffectStartUnavailable")
-      }
-      Ok(_) => ()
-    }
-  } else {
-    match
-      self.capture.claim_effect_start_in_original_read(
-        first.request,
-        self.principal,
-        self.connection,
-        () => self.mock_effect_source_current(state, run),
-        token => state.source_start = Some(token),
-      ) {
-      Err(issue) => {
-        self.original.retain_primary(CommandAdoption(issue))
-        stop("LocalOriginalEffectStartUnavailable")
-      }
-      Ok(Err(issue)) => {
-        self.original.retain_primary(CommandBusinessEffectStart(issue))
-        stop("LocalOriginalEffectStartUnavailable")
-      }
-      Ok(Ok(_)) => ()
-    }
+  guard business.model_work.get(0) is Some(work) else {
+    stop("LocalOriginalModelWorkUnavailable")
+  }
+  if work.claim_start_in_original_read(self.connection) is Err(issue) {
+    self.original.retain_primary(CommandBusinessModel(issue))
+    stop("LocalOriginalEffectStartUnavailable")
   }
   state.source_started_at = Some(local_utc_now())
   state.acquisition.capture_all(
@@ -137,35 +129,6 @@ fn LocalCommandBusinessPreparation::capture_mock_effect_sources(
     _ => stop("LocalOriginalSourceCaptureUnavailable")
   }
   state.source_completed_at = Some(local_utc_now())
-  if state.source_start is Some(_) {
-    self.original.with_business_request(self.capture, () => {
-      match state.open_mock_effect_source_host(run, first.bound) {
-        Ok(_) => ()
-        Err(issue) => {
-          self.original.retain_primary(
-            CommandBusinessEffectProposals(Managed(issue)),
-          )
-          stop("LocalOriginalEffectHostUnavailable")
-        }
-      }
-      let issue = if values_create {
-        state.issue_mock_effect_values_publication(
-          run,
-          first.bound,
-          installation,
-        )
-      } else {
-        state.issue_mock_effect_direct_sources(run, first.bound)
-      }
-      match issue {
-        Ok(_) => ()
-        Err(issue) => {
-          self.original.retain_primary(CommandBusinessSourceIdentity(issue))
-          stop("LocalOriginalEffectSourceEvidenceUnavailable")
-        }
-      }
-    })
-  }
 }
 
 ///|
@@ -192,23 +155,6 @@ fn LocalCommandBusinessPreparation::report_file_effect_source_capture(
     }
     _ => stop("LocalOriginalSourceCaptureUnavailable")
   }
-}
-
-///|
-fn LocalNativeMockEffectPlan::open_mock_effect_source_host(
-  self : Self,
-  run : @local_values.ClientInstalledManagedRun,
-  bound : @run_host.PreparedClientEffectRun,
-) -> Result[Unit, @local_values.ClientInstalledManagedRunIssue] {
-  guard self.effect_host is None && self.effect_capture is None else {
-    return Err(ForeignOriginal)
-  }
-  self.first
-  .open_file_effect_source_host(run, bound, self.acquisition.captured_inputs)
-  .map(opened => {
-    self.effect_host = Some(opened.0)
-    self.effect_capture = Some(opened.1)
-  })
 }
 
 ///|
