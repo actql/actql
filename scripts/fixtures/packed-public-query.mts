@@ -362,7 +362,8 @@ const pipeUnpivotOnly = process.env.ACTQL_TEST_PIPE_UNPIVOT_ONLY === '1';
 const unnestOnly = process.env.ACTQL_TEST_UNNEST_SOURCE_ONLY === '1';
 const inputStageResultOnly = process.env.ACTQL_TEST_INPUT_STAGE_RESULT_ONLY === '1';
 const typedSubscriptOnly = process.env.ACTQL_TEST_TYPED_SUBSCRIPT_ONLY === '1';
-const sourceFreeOnly = process.env.ACTQL_TEST_SOURCE_FREE_ONLY === '1' || inputStageResultOnly || typedSubscriptOnly;
+const adoptedSourceFree = inputStageResultOnly || typedSubscriptOnly;
+const sourceFreeOnly = process.env.ACTQL_TEST_SOURCE_FREE_ONLY === '1' || adoptedSourceFree;
 const inferOnly = process.env.ACTQL_TEST_INFER_REFUSAL_ONLY === '1';
 const joinOnly = process.env.ACTQL_TEST_JOIN_ORDER_ONLY === '1';
 const groupOnly = process.env.ACTQL_TEST_GROUP_SCOPE_ONLY === '1';
@@ -1248,8 +1249,8 @@ const recordCohort = (mode: Mode, directory: string, cohort: Cohort, authorizati
   const boundaryNames = new Set([cohort.successes[0]?.name,
     cohort.successes.at(-1)?.name]);
   const saved: RetainedCohort = {mode, profileName, directory, samples: [],
-    ...(inputStageResultOnly ? {adoptedSourceFree: true} : {sourceProfilePath, hostCapacityPolicy})};
-  if (graphRemainingOperationsOnly || inputStageResultOnly || typedSubscriptOnly) {
+    ...(adoptedSourceFree ? {adoptedSourceFree: true} : {sourceProfilePath, hostCapacityPolicy})};
+  if (graphRemainingOperationsOnly || adoptedSourceFree) {
     saved.expectedSampleNames = [...boundaryNames];
   }
   if (authorization !== undefined) saved.authorization = authorization;
@@ -1280,13 +1281,14 @@ const recordCohort = (mode: Mode, directory: string, cohort: Cohort, authorizati
     }
   };
 };
-async function exerciseAdoptedInputStage(mode: Mode, directory: string, cohort: Cohort) {
+async function exerciseAdoptedSourceFree(mode: Mode, directory: string, cohort: Cohort) {
   const adopt = process.env.ACTQL_TEST_INPUT_STAGE_ADOPTER;
-  assert(adopt, 'Input-stage results need their same-version Native adopter');
+  assert(adopt, 'Source-free cases need their same-version Native adopter');
   const names = [...new Set(cohort.successes.flatMap(item => Object.keys(publicQueryResultOracles(item))))];
   execFileSync(process.execPath, [adopt, directory, sourceProfilePath, JSON.stringify(names)], {timeout: 30000});
-  const snapshots = observeGraphSnapshotFiles(mock, await realpath(join(directory, 'results')),
-    join(directory, 'state/client.sqlite3'));
+  const snapshots = inputStageResultOnly
+    ? observeGraphSnapshotFiles(mock, await realpath(join(directory, 'results')), join(directory, 'state/client.sqlite3'))
+    : undefined;
   const starts: string[] = [];
   const completed: {run: string; rows: number}[] = [];
   const record = recordCohort(mode, directory, cohort);
@@ -1297,13 +1299,20 @@ async function exerciseAdoptedInputStage(mode: Mode, directory: string, cohort: 
       ...cohort, requestPrefix: mode === 'local' ? 'packed-local' : 'packed-http',
       observe: observe(directory), prepareCase,
       async completedCase(item) {
-        const original = cohort.successes.find(value => value.name === item.name)!;
-        const rows = original.results?.answer?.rows;
-        assert.ok(rows);
-        completed.push({run: item.ref.runDefinitionCid, rows: rows.length});
+        if (snapshots !== undefined) {
+          const original = cohort.successes.find(value => value.name === item.name)!;
+          const rows = original.results?.answer?.rows;
+          assert.ok(rows);
+          completed.push({run: item.ref.runDefinitionCid, rows: rows.length});
+        }
         await record(item);
       },
     }));
+    if (snapshots === undefined) {
+      assert.equal(starts.length, cohortRunCount(cohort), 'Every admitted typed subscript starts once');
+      assert.equal(new Set(starts).size, starts.length, 'Replaying a saved typed subscript cannot start it again');
+      return;
+    }
     assert.deepEqual(starts, completed.map(item => item.run));
     const observed = snapshots();
     assert.equal(observed.length, completed.length);
@@ -1313,7 +1322,7 @@ async function exerciseAdoptedInputStage(mode: Mode, directory: string, cohort: 
       assert.equal(snapshot.verifiedReadBytes, snapshot.bytes);
       assert.equal(snapshot.reclaimed, true);
     }
-  } finally { snapshots.close(); }
+  } finally { snapshots?.close(); }
 }
 try {
 if (transport === undefined || transport === 'local') {
@@ -1326,11 +1335,11 @@ try {
 try {
 for (const [index, cohort] of cohorts.entries()) {
   const directory = cohortDirectory(localDirectory, cohortIndexes[index]);
-  if (inputStageResultOnly) {
-    await exerciseAdoptedInputStage('local', directory, cohort);
+  if (adoptedSourceFree) {
+    await exerciseAdoptedSourceFree('local', directory, cohort);
   } else {
     adoptLocalQueryDirectory(directory);
-    const authorization = graphRemainingOperationsOnly || typedSubscriptOnly
+    const authorization = graphRemainingOperationsOnly
       ? createRetainedGraphAuthorization() : undefined;
     const physicalDispatches: string[] = [];
     // An observe-only authorization object would select the separate Journal.
@@ -1365,10 +1374,10 @@ try {
 try {
   for (const [index, cohort] of cohorts.entries()) {
     const directory = cohortDirectory(remoteDirectory, cohortIndexes[index]);
-    if (inputStageResultOnly) {
-      await exerciseAdoptedInputStage('remote', directory, cohort);
+    if (adoptedSourceFree) {
+      await exerciseAdoptedSourceFree('remote', directory, cohort);
     } else {
-      const authorization = graphRemainingOperationsOnly || typedSubscriptOnly
+      const authorization = graphRemainingOperationsOnly
         ? createRetainedGraphAuthorization() : undefined;
       const physicalDispatches: string[] = [];
       const httpAuthorization = authorization === undefined
