@@ -12,28 +12,14 @@ pub fn client_installed_local_status(
     guard installed_local_run_ref(parsed) is Some(reference) else {
       return Err(Adoption(InvalidInput))
     }
-    installed_local_observe_status(lease, reference, now)
+    observe_installed_original_status(
+      lease.original,
+      Some(lease.connection),
+      LocalStatus(lease),
+      reference,
+      now,
+    )
   })
-}
-
-///|
-async fn installed_local_observe_status(
-  lease : InstalledLocalSdkLease,
-  reference : InstalledLocalRunRef,
-  now : () -> Double,
-) -> Result[String, InstalledLocalRuntimeIssue] {
-  match installed_local_saved_status_original(lease, reference, now()) {
-    Ok(state) if state.has_published_manifest() &&
-      !state.cancellation_requested() =>
-      refresh_original_publication_status(
-        lease.original,
-        Some(lease.connection),
-        LocalStatus(lease),
-        reference,
-        now,
-      )
-    other => other.bind(installed_local_project_saved_status)
-  }
 }
 
 ///|
@@ -47,20 +33,6 @@ fn installed_local_project_saved_status(
     Some(projected) => Ok(projected)
     None => Err(Adoption(Encoding))
   }
-}
-
-///|
-fn installed_local_saved_status_original(
-  lease : InstalledLocalSdkLease,
-  reference : InstalledLocalRunRef,
-  now : Double,
-) -> Result[
-  @installed_host.NativeClientSavedRunState,
-  InstalledLocalRuntimeIssue,
-] {
-  InstalledPublicationStatusOwner::LocalStatus(lease).saved_status(
-    reference, now,
-  )
 }
 
 ///|
@@ -213,7 +185,7 @@ pub fn client_installed_configured_https_status(
       installed_local_run_ref(parsed) is Some(reference) else {
       return Err(("RunStateObservationUnavailable", Adoption(InvalidInput)))
     }
-    observe_configured_https_original_status(
+    observe_installed_original_status(
       original,
       None,
       ConfiguredHttpsStatus(original, authenticated_principal, current_account),
@@ -226,25 +198,20 @@ pub fn client_installed_configured_https_status(
 }
 
 ///|
-async fn observe_configured_https_original_status(
+async fn observe_installed_original_status(
   original : InstalledLocalRuntime,
   connection : @host.ClientLocalConnectionLease?,
   owner : InstalledPublicationStatusOwner,
   reference : InstalledLocalRunRef,
   now : () -> Double,
 ) -> Result[String, InstalledLocalRuntimeIssue] {
-  if original.retained_carrier_cleanup is Some(submission) &&
-    submission.work_failure is Some(failure) &&
-    failure.retained_carrier_run_definition() == Some(reference.definition_cid) {
-    // The saved unpublished observation has no Result index to refresh.
-    // Query it without opening or returning the parked task's Store loan.
-    return owner
-      .saved_status(reference, now())
-      .bind(installed_local_project_saved_status)
+  match owner.saved_status(reference, now()) {
+    Ok(state) if state.refresh_result_availability() =>
+      refresh_original_publication_status(
+        original, connection, owner, reference, now,
+      )
+    other => other.bind(installed_local_project_saved_status)
   }
-  refresh_original_publication_status(
-    original, connection, owner, reference, now,
-  )
 }
 
 ///|

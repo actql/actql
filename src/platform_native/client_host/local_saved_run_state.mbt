@@ -43,6 +43,11 @@ pub fn NativeClientSavedRunState::has_published_manifest(self : Self) -> Bool {
 }
 
 ///|
+pub fn NativeClientSavedRunState::refresh_result_availability(self : Self) -> Bool {
+  self.has_published_manifest() && !self.cancellation_requested()
+}
+
+///|
 /// An authenticated terminal without an original Result manifest.
 pub fn NativeClientSavedRunState::is_unpublished_terminal(self : Self) -> Bool {
   self.checkpoint_cancelled ||

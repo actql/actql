@@ -145,18 +145,13 @@ async fn wait_original_installed_run(
           active.definition_cid == reference.definition_cid {
           return Ok(None)
         }
-        let state = match owner {
-          LocalStatus(lease) =>
-            installed_local_observe_status(lease, reference, now)
-          ConfiguredHttpsStatus(_, _, _) =>
-            observe_configured_https_original_status(
-              original,
-              Some(connection),
-              owner,
-              reference,
-              now,
-            )
-        }
+        let state = observe_installed_original_status(
+          original,
+          Some(connection),
+          owner,
+          reference,
+          now,
+        )
         state.map(wire => {
           Some({
             wire,

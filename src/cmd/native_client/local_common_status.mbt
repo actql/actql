@@ -269,8 +269,7 @@ async fn LocalCommandPreparationOriginal::common_status_sample(
               ),
             )
             match prior {
-              Ok(value) if !value.has_published_manifest() ||
-                value.cancellation_requested() =>
+              Ok(value) if !value.refresh_result_availability() =>
                 @local_host.native_status_retained_observation(value)
               Ok(value) if by_reference => {
                 journal_only.val = true
