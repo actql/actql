@@ -16,6 +16,15 @@ pub struct NodeOutboundSiteOutputMaterial {
 }
 
 ///|
+pub struct NodeOutboundSiteInputMaterial {
+  origin : String
+  key : String
+  cert : String
+  ca : String
+  peer_fingerprint : String
+}
+
+///|
 pub struct NodeOutboundSiteGatewayMaterial {
   host : String
   port : Int32
@@ -24,6 +33,7 @@ pub struct NodeOutboundSiteGatewayMaterial {
   ca : String
   peers : FixedArray[NodeOutboundSiteGatewayPeer]
   output : NodeOutboundSiteOutputMaterial
+  input : NodeOutboundSiteInputMaterial
 }
 
 ///|
@@ -76,6 +86,7 @@ pub fn client_initialize_installed_file_site(
     let gateway = startup.gateway
     guard gateway.listener is Some(listener) &&
       gateway.output_transfer is Some(output) &&
+      gateway.input_transfer is Some(input) &&
       startup.site.receiver_registration is Some({ budget: Some(_), .. }) else {
       return Ok(false)
     }
@@ -101,6 +112,13 @@ pub fn client_initialize_installed_file_site(
       key: gateway.key,
       cert: gateway.cert,
       ca: gateway.ca,
+      input: {
+        origin: input.credentials.origin,
+        key: input.credentials.key,
+        cert: input.credentials.cert,
+        ca: input.credentials.ca,
+        peer_fingerprint: input.destination.fingerprint,
+      },
       output: {
         origin: output.origin,
         route: match output.transfer_route() {

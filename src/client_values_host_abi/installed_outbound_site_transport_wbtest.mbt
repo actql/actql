@@ -42,33 +42,41 @@ async test "placed File transport observes a lost Node reply without resending" 
 }
 
 ///|
-extern "js" fn test_placed_file_transfer_continuation(
-  observe : () -> @js_async.Promise[
-    Result[Bool, @installed_host.NativeLocalFileTransferIssue],
-  ],
-) -> NodePlacedFileTransferContinuation = "observe => observe"
+extern "js" fn test_placed_file_direct_exchange(
+  called : (String, String, String, Bytes) -> Unit,
+) -> NodePlacedFileSitePortsInput =
+  #| called => ({
+  #|   synchronous: {physical: {}},
+  #|   transport: {},
+  #|   async exchangeInput({url, method, headers, body}) {
+  #|     called(url, method, headers[0].value, body);
+  #|     if (method === "PUT") throw new Error("transport unconfirmed");
+  #|     return {status: 409, body: Uint8Array.from([0, 255])};
+  #|   }
+  #| })
 
 ///|
-extern "js" fn test_placed_file_transfer_complete() -> NodePlacedFileTransferContinuation = "() => undefined"
-
-///|
-async test "placed File Node continuation waits for the same Transfer observation" {
-  let observed = Ref(0)
-  let continuation = test_placed_file_transfer_continuation(() => {
-    @js_async.Promise::from_async(() => {
-      observed.val += 1
-      Ok(observed.val > 1)
-    })
+async test "placed File Node exchanges original Direct bytes and returns unconfirmed replies" {
+  let requests : Array[(String, String, String, Bytes)] = []
+  let ports = test_placed_file_direct_exchange((url, verb, cid, body) => {
+    requests.push((url, verb, cid, body))
   })
-  guard continuation.original() is Ok(@installed_host.TransferWaiting(observe)) else {
-    fail("expected a physical observation continuation")
-  }
-  assert_eq(observed.val, 0)
-  assert_true(observe() is Ok(None))
-  assert_true(observe() is Ok(Some(_)))
-  assert_eq(observed.val, 2)
+  let url = "https://receiver.invalid/transfer/receipt"
+  let headers : FixedArray[@physical_http.NativeHttpHeader] = [
+    { name: "actql-transfer-cid", value: "original-transfer", },
+  ]
+  let body = b"\x00\xff"
+  let rejected = ports
+    .original_http_exchange(url, @physical_http.Post, headers, body)
+    .unwrap()
+  assert_eq(rejected.status, 409)
+  assert_eq(rejected.body, body)
   assert_true(
-    test_placed_file_transfer_complete().original()
-    is Ok(@installed_host.TransferReceived(_)),
+    ports.original_http_exchange(url, @physical_http.Put, headers, body)
+    is Err(@physical_http.Transport(_)),
   )
+  assert_eq(requests, [
+    (url, "POST", "original-transfer", body),
+    (url, "PUT", "original-transfer", body),
+  ])
 }

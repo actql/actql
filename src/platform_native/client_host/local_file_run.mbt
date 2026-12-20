@@ -8,6 +8,7 @@ priv struct NativeLocalFilePlacement {
     @native_publication.NativeRunPublicationOccurrence,
     @host.ClientCapturedTaskRunMaterials,
     Int32,
+    NativeLocalFileRun,
   ) -> Result[
     @local.InstalledPlacedValuesTask?,
     @local.LocalValuesExecutionIssue,
@@ -285,7 +286,9 @@ fn NativeLocalFileRun::select_placed_task(
     return None
   }
   Some((work, task) => {
-    (placement.select)(work, publisher, intent, occurrence, original, task)
+    (placement.select)(
+      work, publisher, intent, occurrence, original, task, self,
+    )
   })
 }
 
@@ -367,6 +370,13 @@ pub fn NativeLocalFileRun::retain_placed_transfer_cleanup(
   }
   self.pending_placed_transfer_cleanup = Some(Pending(cleanup))
   true
+}
+
+///|
+fn NativeLocalFileRun::confirm_placed_transfer_return(self : Self) -> Unit {
+  if self.pending_placed_transfer_cleanup is Some(Pending(_)) {
+    self.pending_placed_transfer_cleanup = None
+  }
 }
 
 ///|

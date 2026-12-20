@@ -971,21 +971,6 @@ pub type NativePlacedFileProducerOutput = () -> Result[
 ]
 
 ///|
-/// The original File Work admits the producer's reply to this exact poll.
-pub struct NativePlacedFilePoll[Reply] {
-  dispatch : @remote_site.DispatchRequest
-  envelope : String
-  admit : (String, String) -> Result[Reply, NativeLocalFileTransferIssue]
-}
-
-///|
-/// Keep the original delivery observable without offering its write again.
-pub struct NativePlacedFileTransferCurrentPoll {
-  poll : NativePlacedFilePoll[@remote_site.RemoteRetainedCurrentReply]
-  transfer_envelope : String
-}
-
-///|
 /// Synchronous preparation and custody from the admitted implementation.
 pub(all) struct NativePlacedFileSynchronousPhysical {
   compute_capacity : @connector.FixedComputeCapacity
@@ -1006,21 +991,7 @@ pub(all) struct NativePlacedFileSynchronousPhysical {
 /// with the Transfer until the receipt or a confirmed stop returns it.
 pub(all) struct NativePlacedFilePhysical {
   synchronous : NativePlacedFileSynchronousPhysical
-  transfer : async (
-    NativePlacedFilePoll[@remote_site.RemoteRetainedInputResult],
-    (String) -> Result[
-      NativePlacedFileTransferCurrentPoll,
-      NativeLocalFileTransferIssue,
-    ],
-    (@host.ClientRetainedTransferReceipt) -> Result[
-      Unit,
-      NativeLocalFileTransferIssue,
-    ],
-    (Int64) -> Result[Unit, @resources.LedgerIssue],
-  ) -> Result[
-    NativePlacedFileTransferProgress[Unit],
-    NativeLocalFileTransferIssue,
-  ] noraise
+  exchange_input : @transfer_client.NativeDirectTransferHttpExchange
   send : async (
     String,
     NativePlacedFileReceive,
@@ -1193,6 +1164,9 @@ pub fn NativeLocalJournalCapture::install_file_site_placement(
   }
   let { host, site, coordinator, gateway, .. } = original
   let producer = site.file_producer.unwrap()
+  guard gateway.input_transfer is Some(input_transfer) else {
+    return Err(InvalidInput)
+  }
   let select = fn(
     work : NativeClientRelationFileWork,
     publisher : NativeLocalPublisherBinding,
@@ -1200,6 +1174,7 @@ pub fn NativeLocalJournalCapture::install_file_site_placement(
     occurrence : @native_publication.NativeRunPublicationOccurrence,
     materials : @host.ClientCapturedTaskRunMaterials,
     task : Int32,
+    file : NativeLocalFileRun,
   ) -> Result[
     @local.InstalledPlacedValuesTask?,
     @local.LocalValuesExecutionIssue,
@@ -1320,6 +1295,7 @@ pub fn NativeLocalJournalCapture::install_file_site_placement(
       site,
       1,
       start.definition_cid + "/compute/" + original_task.to_string(),
+      input_transfer.credentials.origin,
       output_transfer,
       transfer_journal,
       publication,
@@ -1330,6 +1306,7 @@ pub fn NativeLocalJournalCapture::install_file_site_placement(
       producer_runtime,
       physical,
       ports.refuse,
+      file,
     )
     .map(value => Some(value))
     .map_err(ports.refuse)
@@ -1350,6 +1327,7 @@ fn NativeClientRelationFileWork::placed_compute_task(
   site : NativeLocalExecutionSite,
   task_attempt : Int32,
   dispatch_id : String,
+  input_origin : String,
   output_transfer : @host.ClientHostExecutionSiteOutputTransfer,
   transfer_journal : @transfer_journal.Journal,
   publication : NativePlacedFilePublication,
@@ -1364,6 +1342,7 @@ fn NativeClientRelationFileWork::placed_compute_task(
   producer_runtime : NativeLocalFileProducerRuntime,
   physical : NativePlacedFilePhysical,
   refuse : (NativeLocalFileTransferIssue) -> @local.LocalValuesExecutionIssue,
+  file : NativeLocalFileRun,
 ) -> Result[@local.InstalledPlacedValuesTask, NativeLocalFileTransferIssue] {
   guard self.start is FirstValuesStart(start) else {
     return Err(ForeignAcquisition)
@@ -1407,6 +1386,7 @@ fn NativeClientRelationFileWork::placed_compute_task(
     state: TransferNotStarted,
     started: false,
   }
+  let input_returned = Ref(true)
   let authority = physical.synchronous.transfer_authority
   let transfer_current = authority.input_current(
     () => publisher.authority.scope,
@@ -1443,61 +1423,55 @@ fn NativeClientRelationFileWork::placed_compute_task(
     if !execution.current() {
       return Err(Placement(@local.TaskNotCurrent))
     }
-    let transfer_cid = @transfer.request_cid(
-      @remote_site.remote_retained_input_plan_transfer(plan),
-    )
-    let envelope = match
-      @remote_site.remote_poll_retained_input_transfer_json(plan) {
-      Ok(body) => body
-      Err(_) => return Err(RetainedInput(@host.Encoding))
-    }
-    let delivery : NativePlacedFilePoll[@remote_site.RemoteRetainedInputResult] = {
-      dispatch: producer_request,
-      envelope,
-      admit: (body, cid) => {
-        @remote_site.admit_remote_retained_input_result_json(body, cid, plan).map_err(_ => {
-            RetainedInput(@host.ForeignTransfer)
-          },
+    let request = @remote_site.remote_retained_input_plan_transfer(plan)
+    let context : NativePlacedFileForwardTransfer = {
+      journal: transfer_journal,
+      origin: input_origin,
+      exchange: physical.exchange_input,
+      request,
+      returned: input_returned,
+      file,
+      stopping: false,
+      current: () => {
+        execution.current() &&
+        !self.stopping &&
+        @host.validate_client_retained_input_transfer_current(
+          original, request, transfer_current,
         )
+        is Ok(_)
       },
     }
-    let observe_current = fn(query_id) {
-      let (query, envelope) = match
-        @remote_site.prepare_remote_poll_retained_input_current(plan, query_id) {
+    let receive = fn(receipt : @transfer.RemoteTransferDestinationReceipt) {
+      let wire = match @transfer.destination_receipt_json(receipt) {
         Ok(value) => value
-        Err(_) => return Err(RetainedInput(@host.Encoding))
+        Err(_) => return Err(RetainedInput(@host.ForeignTransfer))
       }
-      Ok({
-        transfer_envelope: delivery.envelope,
-        poll: {
-          dispatch: producer_request,
-          envelope,
-          admit: (body, cid) => {
-            @remote_site.admit_remote_retained_input_current_reply_json(
-              body,
-              cid,
-              query,
-              authority.max_chunks,
-              authority.max_manifest_bytes,
-              authority.max_referenced_bytes,
-            ).map_err(_ => RetainedInput(@host.ForeignTransfer))
-          },
+      let original_receipt : @host.ClientRetainedTransferReceipt = {
+        read_record: () => {
+          transfer_journal
+          .require(request)
+          .to_option()
+          .bind(record => {
+            @transfer.remote_transfer_record_durable_json(record).to_option()
+          })
+          .unwrap_or("")
         },
-      })
-    }
-    let saved : Ref[(String, NativePlacedFileDispatch)?] = Ref(None)
-    let receive = fn(receipt : @host.ClientRetainedTransferReceipt) {
-      if saved.val is Some((cid, _)) {
-        return if receipt.cid == cid {
-          Ok(())
-        } else {
-          Err(RetainedInput(@host.ForeignTransfer))
-        }
+        wire,
+        cid: @transfer.destination_receipt_cid(receipt),
+        destination_use_id: @transfer_client.direct_destination_use_id(),
       }
       let prepared = match
         self.prepare_original_file_compute_dispatch(
-          execution, coordinator, task_attempt, dispatch_id, original, transfer_cid,
-          receipt, destination, authority, publisher,
+          execution,
+          coordinator,
+          task_attempt,
+          dispatch_id,
+          original,
+          @transfer.request_cid(request),
+          original_receipt,
+          destination,
+          authority,
+          publisher,
         ) {
         Ok(value) => value
         Err(issue) => return Err(issue)
@@ -1510,34 +1484,15 @@ fn NativeClientRelationFileWork::placed_compute_task(
           prepared.dispatch.delivery(),
         )
       })
-      .map(_ => saved.val = Some((receipt.cid, prepared)))
-    }
-    let confirmed = () => {
-      guard saved.val is Some((_, dispatch)) else {
-        return Err(TransferUnavailable)
-      }
-      Ok(dispatch)
+      .map(_ => prepared)
     }
     transfer.started = true
-    match
-      (physical.transfer)(delivery, observe_current, receive, bytes => {
-        execution.charge_transfer(bytes)
-      }) {
-      Ok(TransferReceived(_)) =>
-        confirmed().map(value => TransferReceived(value))
-      Ok(TransferWaiting(observe)) =>
-        Ok(
-          TransferWaiting(async fn() noraise {
-            observe().bind(progress => {
-              match progress {
-                Some(_) => confirmed().map(value => Some(value))
-                None => Ok(None)
-              }
-            })
-          }),
-        )
-      Err(issue) => Err(issue)
-    }
+    context.advance(
+      producer_runtime,
+      producer_request,
+      bytes => execution.charge_transfer(bytes),
+      receive,
+    )
   }
   let task = placement.values_task(
     compute,
@@ -2057,7 +2012,8 @@ fn NativeClientRelationFileWork::placed_compute_task(
           original.dispatch.delivery().admission,
         )
       })
-      if !transfer.close(() => (physical.synchronous.stopped)(request)) {
+      if !input_returned.val ||
+        !transfer.close(() => (physical.synchronous.stopped)(request)) {
         return false
       }
       if output_writer.val is None &&

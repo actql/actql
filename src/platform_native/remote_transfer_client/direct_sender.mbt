@@ -584,6 +584,7 @@ fn reconcile_settled_direct_receipt_step(
   origin : String,
   record : @transfer.RemoteTransferRecord,
   current : () -> Bool,
+  require_live~ : Bool = false,
 ) -> DirectHttpStep[
   Result[
     (@transfer.RemoteTransferRecord, @transfer.RemoteTransferDestinationReceipt),
@@ -601,14 +602,17 @@ fn reconcile_settled_direct_receipt_step(
   direct_destination_receipt_step(
     origin,
     @transfer.record_request(record),
-    false,
+    require_live,
   ).then(observed => {
     DirectDone(
       observed.bind(pair => {
         if !current() {
           return Err(ReconciliationRequired)
         }
-        let (receipt, _) = pair
+        let (receipt, released) = pair
+        if released {
+          return Err(ReconciliationRequired)
+        }
         if progress == @transfer.DirectTransferSourceSettled {
           match @transfer.prepare_destination_commit(record) {
             Ok(transition) =>
@@ -634,13 +638,20 @@ pub async fn reconcile_settled_direct_destination_receipt_cooperative(
   origin : String,
   record : @transfer.RemoteTransferRecord,
   current : () -> Bool,
+  require_live~ : Bool = false,
 ) -> Result[
   (@transfer.RemoteTransferRecord, @transfer.RemoteTransferDestinationReceipt),
   NativeRemoteTransferClientIssue,
 ] noraise {
   drive_direct_http_cooperative(
     http,
-    reconcile_settled_direct_receipt_step(journal, origin, record, current),
+    reconcile_settled_direct_receipt_step(
+      journal,
+      origin,
+      record,
+      current,
+      require_live~,
+    ),
   )
 }
 
@@ -689,4 +700,18 @@ pub async fn observe_direct_destination_material_cooperative(
     return Err(ReconciliationRequired)
   }
   reply
+}
+
+///|
+/// Cancel a durably admitted Direct occurrence using its original peer.
+pub async fn cancel_durable_direct_transfer_cooperative(
+  journal : @journal.Journal,
+  http : NativeDirectTransferHttpExchange,
+  origin : String,
+  request : @transfer.RemoteTransferRequest,
+) -> Result[@transfer.RemoteTransferRecord, NativeRemoteTransferClientIssue] noraise {
+  drive_direct_http_cooperative(
+    http,
+    durable_direct_cancel_steps(journal, origin, request),
+  )
 }

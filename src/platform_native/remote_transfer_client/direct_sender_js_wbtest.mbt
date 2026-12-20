@@ -312,6 +312,20 @@ async fn direct_sender_cooperative_case(
     assert_true(released)
     expected.push((@http.Post, base + "/receipt"))
     expected.push((@http.Post, base + "/receipt"))
+    if !cold {
+      assert_true(
+        reconcile_settled_direct_destination_receipt_cooperative(
+          sender,
+          http,
+          origin,
+          confirmed,
+          () => true,
+          require_live=true,
+        )
+        is Err(ReconciliationRequired),
+      )
+      expected.push((@http.Post, base + "/receipt"))
+    }
   } else {
     assert_true(transfer_send_failure_cleanup_pending(failure))
     assert_true(retry_transfer_send_failure_cleanup_cooperative(failure))

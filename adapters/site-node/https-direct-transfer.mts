@@ -74,10 +74,11 @@ type Request = TransferTls & {url: URL; method: string; servername?: string;
   write(request: ClientRequest): void | Promise<void>; maxResponseBytes: number;
   peerFingerprint?: string};
 type BoundedReply = Readonly<{status: number; body: Buffer}>;
+const defaultDirectResponseBytes = 16_384;
 type DirectExchangeTls = TransferTls & {
   origin: string;
   peerFingerprint: string;
-  maxResponseBytes: number;
+  maxResponseBytes?: number;
 };
 type DirectExchangeRequest = {
   url: string;
@@ -694,11 +695,11 @@ async function sendRequest({origin, path, ...request}: Omit<Request, 'url'> & {
 
 // One HTTPS exchange for the common sender. The bound physical destination
 // cannot be replaced by a request. Keep every HTTP status and the exact body.
-export function bindDirectTransferHttps({origin, ...tls}: DirectExchangeTls) {
+export function bindDirectTransferHttps({origin, maxResponseBytes = defaultDirectResponseBytes, ...tls}: DirectExchangeTls) {
   const endpoint = new URL(origin);
   if (endpoint.protocol !== 'https:' || endpoint.username || endpoint.password ||
       endpoint.pathname !== '/' || endpoint.search || endpoint.hash ||
-      !text(tls.peerFingerprint) || !integer(tls.maxResponseBytes) || tls.maxResponseBytes === 0) {
+      !text(tls.peerFingerprint) || !integer(maxResponseBytes) || maxResponseBytes === 0) {
     fail('InvalidDirectTransferSenderConfiguration');
   }
   return async ({url, method, headers, body, signal}: DirectExchangeRequest): Promise<BoundedReply> => {
@@ -715,6 +716,7 @@ export function bindDirectTransferHttps({origin, ...tls}: DirectExchangeTls) {
     }
     return await exchangeRequest({
       ...tls,
+      maxResponseBytes,
       url: target,
       method,
       headers: fields,
@@ -734,7 +736,7 @@ export async function sendHttpsDirectTransfer({
   request,
   sourceBodies,
   signal,
-  maxResponseBytes = 16_384,
+  maxResponseBytes = defaultDirectResponseBytes,
 }: SenderOptions = {} as SenderOptions): Promise<TransferReply> {
   if (!text(origin) || ca === undefined || cert === undefined ||
       key === undefined || !text(servername) ||

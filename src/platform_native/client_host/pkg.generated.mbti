@@ -3780,18 +3780,12 @@ pub struct NativePlacedFileOutputReportPoll {
 
 pub(all) struct NativePlacedFilePhysical {
   synchronous : NativePlacedFileSynchronousPhysical
-  transfer : async (NativePlacedFilePoll[@remote_site_protocol.RemoteRetainedInputResult], (String) -> Result[NativePlacedFileTransferCurrentPoll, NativeLocalFileTransferIssue], (@run_publication_host.ClientRetainedTransferReceipt) -> Result[Unit, NativeLocalFileTransferIssue], (Int64) -> Result[Unit, @physical_resources.LedgerIssue]) -> Result[NativePlacedFileTransferProgress[Unit], NativeLocalFileTransferIssue] noraise
+  exchange_input : async (@remote_transfer_client.NativeDirectTransferHttpRequest) -> Result[@http_client.NativeHttpResponse, @http_client.NativeHttpIssue] noraise
   send : async (String, (String, Int32, @remote_site_protocol.RemoteDispatchResponse) -> Result[NativePlacedFileObservation, NativeLocalFileTransferIssue], (String, String, Int32) -> Result[@run_publication_host.ClientRetainedConsumerPlan, NativeLocalFileTransferIssue]) -> NativePlacedFileObservation? noraise
   observe : async (@remote_site_protocol.DispatchRequest, (String, Int32, @remote_site_protocol.RemoteDispatchResponse) -> Result[NativePlacedFileObservation, NativeLocalFileTransferIssue], (String, String, Int32) -> Result[@run_publication_host.ClientRetainedConsumerPlan, NativeLocalFileTransferIssue]) -> NativePlacedFileObservation? noraise
   seal_stored_output : ((NativePlacedFileOutputDelivery) -> Result[Unit, NativeLocalFileTransferIssue])?
   plan_output : async (NativePlacedFileOutputPlanPoll) -> Result[NativePlacedFileOutputDelivery, NativeLocalFileTransferIssue] noraise
   report_output : async (NativePlacedFileOutputReportPoll) -> Result[NativePlacedFileOutputAcknowledgement, NativeLocalFileTransferIssue] noraise
-}
-
-pub struct NativePlacedFilePoll[Reply] {
-  dispatch : @remote_site_protocol.DispatchRequest
-  envelope : String
-  admit : (String, String) -> Result[Reply, NativeLocalFileTransferIssue]
 }
 
 pub(all) enum NativePlacedFileProgress {
@@ -3807,11 +3801,6 @@ pub(all) struct NativePlacedFileSynchronousPhysical {
   transfer_authority : @run_publication_host.ClientRetainedTransferAuthority
   current : (@remote_site_protocol.RemoteRetainedInputDestination) -> Bool
   stopped : (@remote_site_protocol.DispatchRequest?) -> Bool
-}
-
-pub struct NativePlacedFileTransferCurrentPoll {
-  poll : NativePlacedFilePoll[@remote_site_protocol.RemoteRetainedCurrentReply]
-  transfer_envelope : String
 }
 
 pub(all) enum NativePlacedFileTransferProgress[T] {

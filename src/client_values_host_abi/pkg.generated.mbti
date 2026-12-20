@@ -3012,12 +3012,21 @@ pub struct NodeOutboundSiteGatewayMaterial {
   ca : String
   peers : FixedArray[NodeOutboundSiteGatewayPeer]
   output : NodeOutboundSiteOutputMaterial
+  input : NodeOutboundSiteInputMaterial
 }
 
 pub struct NodeOutboundSiteGatewayPeer {
   fingerprint : String
   site_key : String
   site_generation : Int32
+}
+
+pub struct NodeOutboundSiteInputMaterial {
+  origin : String
+  key : String
+  cert : String
+  ca : String
+  peer_fingerprint : String
 }
 
 pub struct NodeOutboundSiteOutputMaterial {
@@ -3049,6 +3058,9 @@ pub struct NodePlacedFileCurrent {
 pub type NodePlacedFileCurrentInput
 
 #external
+pub type NodePlacedFileHttpReply
+
+#external
 pub type NodePlacedFileSitePortsInput
 
 pub struct NodePlacedFileSiteSynchronous {
@@ -3059,9 +3071,6 @@ pub struct NodePlacedFileSiteSynchronous {
 
 #external
 pub type NodePlacedFileSiteTransport
-
-#external
-pub type NodePlacedFileTransferContinuation
 
 #external
 pub type NodePlacedFileTransportObservation

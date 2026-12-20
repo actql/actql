@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import {execFile, execFileSync} from 'node:child_process';
 import {createHash, X509Certificate} from 'node:crypto';
-import {request as httpsRequest} from 'node:https';
+import {createServer as createHttpsServer, request as httpsRequest} from 'node:https';
+import {once} from 'node:events';
 import {createServer as createTcpServer} from 'node:net';
 import {mkdir, mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
@@ -437,6 +438,57 @@ test('placed output offers once and acknowledges only through the original owner
     assert.equal(await completed, 404);
     assert.equal(receivedBytes, 3);
   });
+
+test('placed startup lends the adopted Direct TLS exchange to its common owner', async t => {
+  await mkdir(scratch, {recursive: true});
+  const root = await mkdtemp(join(scratch, 'outbound-placed-input-'));
+  t.after(() => rm(root, {recursive: true, force: true}));
+  const material = await certificates(root);
+  const server = createHttpsServer({
+    key: material.serverKey, cert: material.serverCertificate, ca: material.ca,
+    requestCert: true, rejectUnauthorized: true, minVersion: 'TLSv1.3',
+  }, (request, response) => {
+    assert.equal(request.socket.getPeerCertificate().fingerprint256, material.siteFingerprint);
+    assert.equal(request.url, '/receipt');
+    response.writeHead(409).end(Buffer.from([0, 255]));
+  });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  t.after(() => new Promise((resolve, reject) =>
+    server.close(error => error ? reject(error) : resolve())));
+  const origin = `https://127.0.0.1:${server.address().port}`;
+  const original = {};
+  const ports = {};
+  const openProducer = () => assert.fail('this fixture lends only TLS');
+  let close;
+  const abi = {
+    async clientInitializeInstalledFileSite(host, fingerprint, open, retire) {
+      assert.equal(host, original);
+      close = retire;
+      const exposed = await open({
+        key: material.serverKey, cert: material.serverCertificate, ca: material.ca,
+        peers: [{fingerprint: material.siteFingerprint, site_key: 'site-a', site_generation: 1}],
+        output: {route: 'store'},
+        input: {origin, key: material.siteKey, cert: material.siteCertificate, ca: material.ca,
+          peer_fingerprint: fingerprint(material.serverCertificate.toString())},
+      }, openProducer);
+      const response = await exposed.exchangeInput({
+        url: origin + '/receipt', method: 'GET', headers: [], body: new Uint8Array(),
+      });
+      assert.deepEqual(response, {status: 409, body: Buffer.from([0, 255])});
+      return {$tag: 1, _0: true};
+    },
+  };
+  t.after(() => close());
+  assert.equal(await initializeAdoptedPlacedFileSite(abi, original, {control}, {
+    async prepare(_gateway, _output, directReturn, producer) {
+      assert.equal(directReturn, undefined);
+      assert.equal(producer, openProducer);
+      return ports;
+    },
+    close() { return true; },
+  }), true);
+});
 
 test('failed placement startup keeps the adopted listener until its physical owner returns',
   {timeout: 30_000}, async t => {
@@ -2141,21 +2193,22 @@ test('placed File transfer report waits for custody of the original receipt',
     t.after(() => gateway.close());
     const fromSite = (path, body) =>
       postFromSiteProcess(root, gateway.origin, source + path, 'site', body);
-    const delivery = bindPlacedFileGatewayDelivery(gateway);
     const reports = [];
     const report = JSON.stringify({transfer: 'saved-transfer-a', receipt: 'saved-receipt-a'});
     const envelope = JSON.stringify({plan: 'saved-plan-a'});
-    const transfer = delivery.transfer({dispatch: producer, envelope, admit(wire, cid) {
-      assert.equal(cid, physicalCid(wire));
-      return wire === report
-        ? {$tag: 1, _0: JSON.parse(wire)}
-        : {$tag: 0, _0: new Error('ForeignTransfer')};
-    }}, receipt => {
-      reports.push(receipt);
-      return reports.length === 1
-        ? {$tag: 0, _0: new Error('CustodyUnconfirmed')}
-        : {$tag: 1, _0: receipt.receipt};
-    });
+    const transfer = gateway.retainedTransfer({dispatch: producer, original: {
+      envelope,
+      admit({wire, cid}) {
+        assert.equal(cid, physicalCid(wire));
+        if (wire !== report) throw new Error('ForeignTransfer');
+        return JSON.parse(wire);
+      },
+      receive(receipt) {
+        reports.push(receipt);
+        if (reports.length === 1) throw new Error('CustodyUnconfirmed');
+        return receipt.receipt;
+      },
+    }});
     transfer.catch(() => {});
     assert.equal((await fromSite('/poll')).body, envelope);
     assert.ok((await fromSite('/observations', '{"receipt":"foreign"}')).status >= 400);
@@ -2164,13 +2217,15 @@ test('placed File transfer report waits for custody of the original receipt',
     assert.equal(gateway.pending(), 1);
     const currentEnvelope = JSON.stringify({plan: 'saved-plan-a', query_id: 'current-a'});
     const currentReport = JSON.stringify({receipt: 'saved-receipt-a', query_id: 'current-a'});
-    const current = delivery.observeTransfer({transfer_envelope: envelope,
-      poll: {dispatch: producer, envelope: currentEnvelope, admit(wire, cid) {
+    const current = gateway.retainedCurrent({dispatch: producer, original: {
+      transferEnvelope: envelope,
+      envelope: currentEnvelope,
+      admit({wire, cid}) {
         assert.equal(cid, physicalCid(wire));
-        return wire === currentReport
-          ? {$tag: 1, _0: JSON.parse(wire)}
-          : {$tag: 0, _0: new Error('ForeignQuery')};
-      }}});
+        if (wire !== currentReport) throw new Error('ForeignQuery');
+        return JSON.parse(wire);
+      },
+    }});
     current.catch(() => {});
     assert.equal((await fromSite('/poll')).body, currentEnvelope);
     assert.ok((await fromSite('/observations',

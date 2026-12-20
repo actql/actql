@@ -176,3 +176,223 @@ fn NativeLocalFileProducerRuntime::plan_transfer(
 pub fn NativeLocalFileProducerRuntime::close(self : Self) -> Bool {
   self.runtime.close() is Ok(_) && self.journal.close_checked() is Ok(_)
 }
+
+///|
+/// The File producer sends through the same Direct protocol as a Resident.
+/// Its source and its durable sender row belong to the original Host.
+priv struct NativePlacedFileForwardTransfer {
+  journal : @transfer_journal.Journal
+  origin : String
+  exchange : @transfer_client.NativeDirectTransferHttpExchange
+  request : @transfer.RemoteTransferRequest
+  current : () -> Bool
+  returned : Ref[Bool]
+  file : NativeLocalFileRun
+  mut stopping : Bool
+}
+
+///|
+fn NativePlacedFileForwardTransfer::require_current(self : Self) -> Bool {
+  !self.stopping && (self.current)()
+}
+
+///|
+async fn NativePlacedFileForwardTransfer::stop(self : Self) -> Bool noraise {
+  match self.journal.require(self.request) {
+    Err(@transfer_journal.Physical(@sqlite.NotFound)) => return true
+    Err(_) => return false
+    Ok(record) => {
+      if @transfer.record_is_destination_committed(record) ||
+        @transfer.direct_transfer_cleanup_confirmed(record) {
+        return true
+      }
+      if @transfer.direct_transfer_progress(record)
+        is @transfer.DirectTransferSourceSettled {
+        match
+          @transfer_client.reconcile_settled_direct_destination_receipt_cooperative(
+            self.journal,
+            self.exchange,
+            self.origin,
+            record,
+            () => true,
+          ) {
+          Ok(_) => return true
+          Err(@transfer_client.Rejected(404)) => ()
+          Err(_) => return false
+        }
+      }
+    }
+  }
+  @transfer_client.cancel_durable_direct_transfer_cooperative(
+    self.journal,
+    self.exchange,
+    self.origin,
+    self.request,
+  )
+  is Ok(_)
+}
+
+///|
+fn NativePlacedFileForwardTransfer::retain_stop(
+  self : Self,
+  return_source : async () -> Bool noraise,
+) -> Bool {
+  self.file.retain_placed_transfer_cleanup(async fn() noraise {
+    self.stopping = true
+    if self.returned.val {
+      return true
+    }
+    if !return_source() {
+      return false
+    }
+    self.returned.val = self.stop()
+    self.returned.val
+  })
+}
+
+///|
+fn[T] NativePlacedFileForwardTransfer::observe(
+  self : Self,
+  receive : (@transfer.RemoteTransferDestinationReceipt) -> Result[
+    T,
+    NativeLocalFileTransferIssue,
+  ],
+) -> NativePlacedFileTransferProgress[T] {
+  TransferWaiting(async fn() noraise {
+    if !self.require_current() {
+      return Err(Placement(@local.TaskNotCurrent))
+    }
+    let record = match self.journal.require(self.request) {
+      Ok(value) => value
+      Err(issue) => return Err(OutputTransfer(@transfer_client.Durable(issue)))
+    }
+    let confirmed = @transfer_client.reconcile_settled_direct_destination_receipt_cooperative(
+      self.journal,
+      self.exchange,
+      self.origin,
+      record,
+      () => self.require_current(),
+      require_live=true,
+    )
+    match confirmed {
+      Ok((_, receipt)) => {
+        self.returned.val = true
+        self.file.confirm_placed_transfer_return()
+        receive(receipt).map(value => Some(value))
+      }
+      Err(@transfer_client.Physical(_) | @transfer_client.Rejected(404)) =>
+        Ok(None)
+      Err(issue) => Err(OutputTransfer(issue))
+    }
+  })
+}
+
+///|
+async fn[T] NativePlacedFileForwardTransfer::advance(
+  self : Self,
+  producer : NativeLocalFileProducerRuntime,
+  dispatch : @remote_site.DispatchRequest,
+  charge : (Int64) -> Result[Unit, @resources.LedgerIssue],
+  receive : (@transfer.RemoteTransferDestinationReceipt) -> Result[
+    T,
+    NativeLocalFileTransferIssue,
+  ],
+) -> Result[NativePlacedFileTransferProgress[T], NativeLocalFileTransferIssue] noraise {
+  match self.journal.require(self.request) {
+    Ok(record) =>
+      match @transfer.direct_transfer_progress(record) {
+        @transfer.DirectTransferSourceSettled
+        | @transfer.DirectTransferCommitted => return Ok(self.observe(receive))
+        _ => return Err(OutputTransfer(@transfer_client.ReconciliationRequired))
+      }
+    Err(@transfer_journal.Physical(@sqlite.NotFound)) => ()
+    Err(issue) => return Err(OutputTransfer(@transfer_client.Durable(issue)))
+  }
+  let completion = match producer.runtime.observed_completion(dispatch) {
+    Ok(value) => value
+    Err(_) => return Err(RetainedInput(@host.ProducerUnavailable))
+  }
+  let source = match
+    @remote_output.open_native_remote_observed_transfer_source(
+      producer.runtime,
+      producer.journal,
+      dispatch,
+      completion,
+      self.request,
+      @transfer.destination_read_window_limit,
+      require_current=() => self.require_current(),
+    ) {
+    Ok(value) => value
+    Err(@remote_output.Transfer(issue)) => return Err(OutputTransfer(issue))
+    Err(_) => return Err(RetainedInput(@host.ProducerUnavailable))
+  }
+  self.returned.val = false
+  let charge_issue = Ref(None)
+  let sent = @async.protect_from_cancel(async fn() {
+    @transfer_client.send_durable_direct_transfer_from_source_cooperative(
+      self.journal,
+      self.origin,
+      self.request,
+      source,
+      self.exchange,
+      () => self.require_current(),
+      before_chunk=bytes => {
+        match charge(bytes) {
+          Ok(_) => Ok(())
+          Err(issue) => {
+            charge_issue.val = Some(issue)
+            Err(@transfer_client.Physical(@http.CapacityExceeded))
+          }
+        }
+      },
+    )
+  }) catch {
+    _ => {
+      ignore(
+        self.retain_stop(() => {
+          @transfer_client.return_transfer_chunk_source(source)
+        }),
+      )
+      return Err(TransferUnavailable)
+    }
+  }
+  match sent {
+    Ok(_) => {
+      self.returned.val = true
+      // The receiver's active custody is observed before issuing Compute.
+      match
+        @transfer_client.observe_direct_destination_material_cooperative(
+          self.exchange,
+          self.origin,
+          self.request,
+          () => self.require_current(),
+        ) {
+        Ok((receipt, false)) =>
+          receive(receipt).map(value => TransferReceived(value))
+        Ok((_, true)) => Err(RetainedInput(@host.ForeignTransfer))
+        Err(@transfer_client.Physical(_) | @transfer_client.Rejected(404)) =>
+          Ok(self.observe(receive))
+        Err(issue) => Err(OutputTransfer(issue))
+      }
+    }
+    Err(failure) => {
+      let issue = @transfer_client.transfer_send_failure_issue(failure)
+      if !self.retain_stop(async fn() noraise {
+          !@transfer_client.transfer_send_failure_cleanup_pending(failure) ||
+          @transfer_client.retry_transfer_send_failure_cleanup_cooperative(
+            failure,
+          )
+        }) {
+        return Err(TransferUnavailable)
+      }
+      if issue is @transfer_client.ReconciliationRequired {
+        return Ok(self.observe(receive))
+      }
+      if charge_issue.val is Some(limit) {
+        Err(Physical(limit))
+      } else {
+        Err(OutputTransfer(issue))
+      }
+    }
+  }
+}

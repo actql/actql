@@ -162,6 +162,14 @@ fn NativeRemoteTransferChunkSource::close_source(
 }
 
 ///|
+/// Return the original source after an interrupted cooperative caller.
+pub fn return_transfer_chunk_source(
+  source : NativeRemoteTransferChunkSource,
+) -> Bool {
+  source.close_source() is Ok(_)
+}
+
+///|
 fn failed_stream_send(
   issue : NativeRemoteTransferClientIssue,
   source : NativeRemoteTransferChunkSource,

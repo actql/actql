@@ -1,5 +1,6 @@
 import {createHash, X509Certificate} from 'node:crypto';
 import {createServer} from 'node:https';
+import {bindDirectTransferHttps} from '../site-node/https-direct-transfer.mjs';
 import {projectRemoteDispatchResponse} from './remote-site-client.mjs';
 
 const fail = (code, cause) => {
@@ -214,7 +215,13 @@ export async function initializeAdoptedPlacedFileSite(abi, original, operations,
           return directReturn;
         }
         : undefined;
-      return await owner.prepare(gateway, material.output, openDirectReturn, openProducer);
+      const input = material.input;
+      const exchangeInput = input === undefined ? undefined : bindDirectTransferHttps({
+        origin: input.origin, key: input.key, cert: input.cert, ca: input.ca,
+        peerFingerprint: input.peer_fingerprint,
+      });
+      const ports = await owner.prepare(gateway, material.output, openDirectReturn, openProducer);
+      return {...ports, exchangeInput};
     },
     async () => {
       if (owner !== undefined) {
@@ -254,18 +261,6 @@ export function bindPlacedFileGatewayDelivery(gateway, borrowCurrent) {
     },
   });
   return Object.freeze({
-    transfer(poll, receive, signal) {
-      return gateway.retainedTransfer({dispatch: poll.dispatch, signal,
-        original: {envelope: poll.envelope,
-          admit: ({wire, cid}) => placedFileReply(poll.admit(wire, cid)),
-          receive: report => placedFileReply(receive(report))}});
-    },
-    observeTransfer({poll, transfer_envelope}, signal) {
-      return gateway.retainedCurrent({dispatch: poll.dispatch, signal,
-        original: {envelope: poll.envelope,
-          admit: ({wire, cid}) => placedFileReply(poll.admit(wire, cid)),
-          transferEnvelope: transfer_envelope}});
-    },
     async planOutput(poll, signal) {
       const reply = await gateway.plan({
         dispatch: poll.dispatch, intent: poll.intent, subject: poll.subject,

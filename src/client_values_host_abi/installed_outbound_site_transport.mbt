@@ -34,76 +34,22 @@ extern "js" fn NodePlacedFileTransportObservation::borrow(
 
 ///|
 #external
-pub type NodePlacedFileTransferContinuation
+pub type NodePlacedFileHttpReply
 
 ///|
-extern "js" fn NodePlacedFileTransferContinuation::borrow(
-  self : Self,
-  complete : Result[
-    @installed_host.NativePlacedFileTransferProgress[Unit],
-    @installed_host.NativeLocalFileTransferIssue,
-  ],
-  accept : (
-    () -> @js_async.Promise[
-      Result[Bool, @installed_host.NativeLocalFileTransferIssue],
-    ],
-  ) -> Result[
-    @installed_host.NativePlacedFileTransferProgress[Unit],
-    @installed_host.NativeLocalFileTransferIssue,
-  ],
-  invalid : Result[
-    @installed_host.NativePlacedFileTransferProgress[Unit],
-    @installed_host.NativeLocalFileTransferIssue,
-  ],
-) -> Result[
-  @installed_host.NativePlacedFileTransferProgress[Unit],
-  @installed_host.NativeLocalFileTransferIssue,
-] =
-  #| (value, complete, accept, invalid) => value === undefined ? complete :
-  #|   typeof value === "function" ? accept(value) : invalid
+extern "js" fn NodePlacedFileHttpReply::status(self : Self) -> Int32 = "reply => reply.status"
 
 ///|
-fn NodePlacedFileTransferContinuation::original(
-  self : Self,
-) -> Result[
-  @installed_host.NativePlacedFileTransferProgress[Unit],
-  @installed_host.NativeLocalFileTransferIssue,
-] {
-  self.borrow(
-    Ok(@installed_host.TransferReceived(())),
-    observe => {
-      Ok(
-        @installed_host.TransferWaiting(async fn() noraise {
-          let result = observe().wait() catch {
-            _ => return Err(@installed_host.TransferUnavailable)
-          }
-          result.map(ready => if ready { Some(()) } else { None })
-        }),
-      )
-    },
-    Err(@installed_host.TransferUnavailable),
-  )
-}
+extern "js" fn NodePlacedFileHttpReply::body(self : Self) -> Bytes = "reply => reply.body"
 
 ///|
-extern "js" fn NodePlacedFileSiteTransport::transfer_retained_input(
+extern "js" fn NodePlacedFileSitePortsInput::exchange_input(
   self : Self,
-  poll : @installed_host.NativePlacedFilePoll[@remote.RemoteRetainedInputResult],
-  current : (String) -> Result[
-    @installed_host.NativePlacedFileTransferCurrentPoll,
-    @installed_host.NativeLocalFileTransferIssue,
-  ],
-  receive : (@host.ClientRetainedTransferReceipt) -> Result[
-    Unit,
-    @installed_host.NativeLocalFileTransferIssue,
-  ],
-  charge : (Int64) -> Result[Unit, @resources.LedgerIssue],
-) -> @js_async.Promise[
-  Result[
-    NodePlacedFileTransferContinuation,
-    @installed_host.NativeLocalFileTransferIssue,
-  ],
-] = "(port, poll, current, receive, charge) => port.transfer(poll, current, receive, charge)"
+  url : String,
+  verb : String,
+  headers : FixedArray[@physical_http.NativeHttpHeader],
+  body : Bytes,
+) -> @js_async.Promise[NodePlacedFileHttpReply] = "(port, url, method, headers, body) => port.exchangeInput({url, method, headers, body})"
 
 ///|
 extern "js" fn NodePlacedFileSiteTransport::send(
@@ -150,6 +96,26 @@ extern "js" fn NodePlacedFileSiteTransport::report_output(
 ) -> @js_async.Promise[@installed_host.NativePlacedFileOutputAcknowledgement] = "(port, poll) => port.reportOutput(poll)"
 
 ///|
+async fn NodePlacedFileSitePortsInput::original_http_exchange(
+  self : Self,
+  url : String,
+  verb : @physical_http.NativeHttpMethod,
+  headers : FixedArray[@physical_http.NativeHttpHeader],
+  body : Bytes,
+) -> Result[@physical_http.NativeHttpResponse, @physical_http.NativeHttpIssue] noraise {
+  let wire_verb = match verb {
+    @physical_http.Get => "GET"
+    @physical_http.Post => "POST"
+    @physical_http.Put => "PUT"
+    @physical_http.Patch => "PATCH"
+  }
+  let reply = self.exchange_input(url, wire_verb, headers, body).wait() catch {
+      _ => return Err(@physical_http.Transport("placed-file-direct-exchange"))
+    }
+  Ok({ status: reply.status(), body: reply.body(), headers: [], })
+}
+
+///|
 /// Convert JS Promises before lending the transport to the cooperative DAG.
 /// An interrupted observation stays unresolved and cannot issue another send.
 fn NodePlacedFileSitePortsInput::original(
@@ -162,13 +128,13 @@ fn NodePlacedFileSitePortsInput::original(
     refuse: ports.refuse,
     physical: {
       synchronous: ports.physical,
-      transfer: async fn(poll, current, receive, charge) noraise {
-        let reply = transport
-          .transfer_retained_input(poll, current, receive, charge)
-          .wait() catch {
-            _ => return Err(@installed_host.TransferUnavailable)
-          }
-        reply.bind(NodePlacedFileTransferContinuation::original)
+      exchange_input: async fn(request) noraise {
+        self.original_http_exchange(
+          request.url,
+          request.verb,
+          request.headers,
+          request.body,
+        )
       },
       send: async fn(wire, receive, current) noraise {
         let reply = transport.send(wire, receive, current).wait() catch {
