@@ -363,11 +363,13 @@ test('placed output offers once and acknowledges only through the original owner
     const postReport = (wire, peer = 'site') =>
       postFromSiteProcess(root, gateway.origin, `${path}/observations`, peer, wire);
     let attempts = 0;
-    const confirmedPlan = delivery.planOutput({dispatch: request, intent, subject, envelope: planEnvelope,
-      maxChunks: 1, maxManifestBytes: 4096, maxReferencedBytes: 1n}, wire => {
+    const confirmedPlan = delivery.planOutput({dispatch: request, intent, subject,
+      envelope: planEnvelope, max_chunks: 1, max_manifest_bytes: 4096, max_referenced_bytes: 1n,
+      admit(wire) {
         assert.equal(wire, planWire);
         return ++attempts === 1 ? {$tag: 0, _0: new Error('unknown write')} : {$tag: 1, _0: plan};
-      }, controller.signal);
+      },
+    }, controller.signal);
     confirmedPlan.catch(() => {});
     assert.equal((await poll()).body, planEnvelope);
     assert.equal((await postReport(planWire)).status, 503);
@@ -376,15 +378,16 @@ test('placed output offers once and acknowledges only through the original owner
     assert.equal(await confirmedPlan, plan);
     assert.equal(attempts, 2);
 
-    const options = {dispatch: request, intent, payloadRequest, transferRequest,
-      envelope: outputEnvelope, directDelivery: plan};
     let commits = 0;
     const receipt = Object.freeze({wire: ackWire});
-    const receive = wire => {
-      assert.equal(wire, reportWire);
-      return ++commits === 1 ? {$tag: 0, _0: new Error('unconfirmed store seal')} : {$tag: 1, _0: receipt};
+    const options = {dispatch: request, intent, payload_request: payloadRequest, transfer_request: transferRequest,
+      envelope: outputEnvelope, direct: true, delivery: plan, observe_only: false,
+      admit(wire) {
+        assert.equal(wire, reportWire);
+        return ++commits === 1 ? {$tag: 0, _0: new Error('unconfirmed store seal')} : {$tag: 1, _0: receipt};
+      },
     };
-    const received = delivery.receiveOutput(options, receive, controller.signal);
+    const received = delivery.reportOutput(options, controller.signal);
     received.catch(() => {});
     assert.equal((await postReturn('site', 'abc')).status, 404);
     assert.equal((await poll()).body, outputEnvelope);
@@ -397,20 +400,19 @@ test('placed output offers once and acknowledges only through the original owner
     assert.equal((await postReport(reportWire)).status, 503);
     assert.equal((await poll()).status, 204);
     assert.equal((await postReport(reportWire)).body, ackWire);
-    assert.equal((await received).resultWire, reportWire);
-    assert.equal((await received).originalObservation, receipt);
+    assert.equal(await received, receipt);
 
     assert.equal((await postReturn('site', 'abc')).status, 404);
-    const recovery = delivery.receiveOutput({...options, observeOnly: true}, receive, controller.signal);
+    const recovery = delivery.reportOutput({...options, observe_only: true}, controller.signal);
     recovery.catch(() => {});
     assert.equal((await poll()).status, 204);
     assert.equal((await postReturn('site', 'abc')).status, 404);
     assert.equal((await postReport(reportWire)).body, ackWire);
-    assert.equal((await recovery).resultWire, reportWire);
+    assert.equal(await recovery, receipt);
     assert.equal(commits, 3);
 
     const stopped = new AbortController();
-    const abandoned = delivery.receiveOutput(options, receive, stopped.signal);
+    const abandoned = delivery.reportOutput(options, stopped.signal);
     abandoned.catch(() => {});
     assert.equal((await poll()).body, outputEnvelope);
     const bodyBorrowed = new Promise(resolve => { borrowed = resolve; });

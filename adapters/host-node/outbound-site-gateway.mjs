@@ -271,17 +271,27 @@ export function bindPlacedFileGatewayDelivery(gateway, borrowCurrent) {
           admit: ({wire, cid}) => placedFileReply(poll.admit(wire, cid)),
           transferEnvelope: transfer_envelope}});
     },
-    async planOutput(options, receive, signal) {
-      const reply = await gateway.plan({...options, signal,
-        receiveOriginal: ({body}) => placedFileReply(receive(body))});
+    async planOutput(poll, signal) {
+      const reply = await gateway.plan({
+        dispatch: poll.dispatch, intent: poll.intent, subject: poll.subject,
+        envelope: poll.envelope,
+        maxChunks: poll.max_chunks, maxManifestBytes: poll.max_manifest_bytes,
+        maxReferencedBytes: poll.max_referenced_bytes, signal,
+        receiveOriginal: ({body}) => placedFileReply(poll.admit(body)),
+      });
       return reply.originalObservation;
     },
-    receiveOutput(options, receive, signal) {
-      return gateway.output({...options, signal,
-        receiveOriginal: ({body}) => {
-          const originalObservation = placedFileReply(receive(body));
+    async reportOutput(poll, signal) {
+      const reply = await gateway.output({
+        dispatch: poll.dispatch, intent: poll.intent, payloadRequest: poll.payload_request,
+        transferRequest: poll.transfer_request, envelope: poll.envelope,
+        observeOnly: poll.observe_only, directDelivery: poll.direct ? poll.delivery : undefined,
+        signal, receiveOriginal: ({body}) => {
+          const originalObservation = placedFileReply(poll.admit(body));
           return {outputAckWire: originalObservation.wire, originalObservation};
-        }});
+        },
+      });
+      return reply.originalObservation;
     },
     async send(dispatchEnvelope, receive, current, signal) {
       const reply = await gateway.dispatch({dispatchEnvelope, signal,

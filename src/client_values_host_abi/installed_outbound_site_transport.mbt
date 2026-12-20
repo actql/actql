@@ -143,20 +143,30 @@ extern "js" fn NodePlacedFileSiteTransport::observe(
 ) -> @js_async.Promise[NodePlacedFileTransportObservation] = "(port, request, receive, current) => port.observe(request, receive, current)"
 
 ///|
-extern "js" fn NodePlacedFileSiteTransport::receive_output(
+extern "js" fn NodePlacedFileSiteTransport::prepare_output(
   self : Self,
   journal : @transfer_journal.Journal,
   request : @remote.DispatchRequest,
   output : @remote_completion.RemoteManagedOutputProof,
   inputs : FixedArray[@execution.ManagedInputBinding],
-  plan : @installed_host.NativePlacedFileOutputPlanPreparation,
-  receive : @installed_host.NativePlacedFileOutputReportReceiver,
 ) -> @js_async.Promise[
   Result[
-    @installed_host.NativePlacedFileOutputMaterial[NodePlacedFileOutputMaterial],
+    @installed_host.NativePlacedFileOutputReceiver[NodePlacedFileOutputMaterial],
     @installed_host.NativeLocalFileTransferIssue,
   ],
-] = "(port, journal, request, output, inputs, plan, receive) => port.receiveOutput(journal, request, output, inputs, plan, receive)"
+] = "(port, journal, request, output, inputs) => port.prepareOutput(journal, request, output, inputs)"
+
+///|
+extern "js" fn NodePlacedFileSiteTransport::plan_output(
+  self : Self,
+  poll : @installed_host.NativePlacedFileOutputPlanPoll,
+) -> @js_async.Promise[@installed_host.NativePlacedFileOutputDelivery] = "(port, poll) => port.planOutput(poll)"
+
+///|
+extern "js" fn NodePlacedFileSiteTransport::report_output(
+  self : Self,
+  poll : @installed_host.NativePlacedFileOutputReportPoll,
+) -> @js_async.Promise[@installed_host.NativePlacedFileOutputAcknowledgement] = "(port, poll) => port.reportOutput(poll)"
 
 ///|
 /// Convert JS Promises before lending the transport to the cooperative DAG.
@@ -204,24 +214,25 @@ fn NodePlacedFileSitePortsInput::original(
           }
         reply.borrow(None, observation => Some(observation))
       },
-      receive_output: async fn(
-        journal,
-        request,
-        output,
-        inputs,
-        plan,
-        receive,
-      ) noraise {
+      prepare_output: async fn(journal, request, output, inputs) noraise {
         transport
-        .receive_output(
+        .prepare_output(
           journal,
           request,
           output,
           FixedArray::from_array(inputs[:]),
-          plan,
-          receive,
         )
         .wait() catch {
+          _ => Err(@installed_host.TransferUnavailable)
+        }
+      },
+      plan_output: async fn(poll) noraise {
+        Ok(transport.plan_output(poll).wait()) catch {
+          _ => Err(@installed_host.TransferUnavailable)
+        }
+      },
+      report_output: async fn(poll) noraise {
+        Ok(transport.report_output(poll).wait()) catch {
           _ => Err(@installed_host.TransferUnavailable)
         }
       },

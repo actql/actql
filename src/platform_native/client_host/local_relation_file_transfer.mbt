@@ -397,10 +397,24 @@ pub fn[P] NativePlacedFileCompute::complete(
 ///|
 /// The selected Site's physical output and the existing receiving owner.
 pub(all) struct NativePlacedFileOutputMaterial[P] {
-  receipt : NativePlacedFileOutputAcknowledgement
   port : @remote_completion.RemoteManagedCompletionPort[P, Int32]
   material : P
   read_row : (Int32, Int32) -> Result[String, @local.LocalValuesExecutionIssue]
+}
+
+///|
+/// The receiving owner lends the typed ordering and material operations.
+/// The Host chooses and advances the delivery with the original Coordinator.
+pub(all) struct NativePlacedFileOutputReceiver[P] {
+  ordering : @publication.ResultOrderingEvidence
+  seal_store : ((NativePlacedFileOutputDelivery) -> Result[
+    Unit,
+    NativeLocalFileTransferIssue,
+  ])?
+  finish : () -> Result[
+    NativePlacedFileOutputMaterial[P],
+    NativeLocalFileTransferIssue,
+  ]
 }
 
 ///|
@@ -464,6 +478,9 @@ pub struct NativePlacedFileOutputPlanPoll {
   intent : @remote_site.RemoteOutputIntent
   subject : @remote_site.RemoteManagedOutputSubject
   envelope : String
+  max_chunks : Int32
+  max_manifest_bytes : Int32
+  max_referenced_bytes : Int64
   admit : (String) -> Result[
     NativePlacedFileOutputDelivery,
     NativeLocalFileTransferIssue,
@@ -485,11 +502,20 @@ pub struct NativePlacedFileOutputDelivery {
 }
 
 ///|
-/// The execution and Store owners supply the already checked publication
-/// originals. The physical port receives the exact output poll to carry.
-pub type NativePlacedFileOutputPlanPreparation = (
-  @publication.ResultOrderingEvidence,
-) -> Result[NativePlacedFileOutputPlanPoll, NativeLocalFileTransferIssue]
+pub struct NativePlacedFileOutputReportPoll {
+  dispatch : @remote_site.DispatchRequest
+  intent : @remote_site.RemoteOutputIntent
+  payload_request : @payload.PublicationPayloadRequest
+  transfer_request : @transfer.RemoteTransferRequest
+  envelope : String
+  observe_only : Bool
+  direct : Bool
+  delivery : NativePlacedFileOutputDelivery
+  admit : (String) -> Result[
+    NativePlacedFileOutputAcknowledgement,
+    NativeLocalFileTransferIssue,
+  ]
+}
 
 ///|
 pub struct NativePlacedFileOutputAcknowledgement {
@@ -911,14 +937,20 @@ pub(all) struct NativePlacedFilePhysical[P] {
     NativePlacedFileReceive,
     NativePlacedFileConsumerCurrent,
   ) -> NativePlacedFileObservation? noraise
-  receive_output : async (
+  prepare_output : async (
     @transfer_journal.Journal,
     @remote_site.DispatchRequest,
     @remote_completion.RemoteManagedOutputProof,
     Array[@execution.ManagedInputBinding],
-    NativePlacedFileOutputPlanPreparation,
-    NativePlacedFileOutputReportReceiver,
-  ) -> Result[NativePlacedFileOutputMaterial[P], NativeLocalFileTransferIssue] noraise
+  ) -> Result[NativePlacedFileOutputReceiver[P], NativeLocalFileTransferIssue] noraise
+  plan_output : async (NativePlacedFileOutputPlanPoll) -> Result[
+    NativePlacedFileOutputDelivery,
+    NativeLocalFileTransferIssue,
+  ] noraise
+  report_output : async (NativePlacedFileOutputReportPoll) -> Result[
+    NativePlacedFileOutputAcknowledgement,
+    NativeLocalFileTransferIssue,
+  ] noraise
 }
 
 ///|
@@ -1507,7 +1539,19 @@ fn[P] NativeClientRelationFileWork::placed_compute_task(
       guard output.dispatched.completion_inputs() is Some(inputs) else {
         return Err(@local.Fenced)
       }
-      let prepare_plan : NativePlacedFileOutputPlanPreparation = ordering => {
+      let receiver = match
+        (physical.prepare_output)(
+          transfer_journal,
+          request,
+          output.output,
+          inputs,
+        ) {
+        Ok(value) => value
+        Err(issue) => return Err(refuse(issue))
+      }
+      let prepare_plan = fn(
+        ordering,
+      ) -> Result[NativePlacedFileOutputPlanPoll, NativeLocalFileTransferIssue] {
         let (logical, schema) = @remote_site.remote_managed_output_subject_result_contracts(
           output.output.subject,
         )
@@ -1561,6 +1605,9 @@ fn[P] NativeClientRelationFileWork::placed_compute_task(
           intent,
           subject: output.output.subject,
           envelope,
+          max_chunks: authority.max_chunks,
+          max_manifest_bytes: authority.max_manifest_bytes,
+          max_referenced_bytes: authority.max_referenced_bytes,
           admit: wire => {
             if !output.dispatched.current(self.run) ||
               !(physical.synchronous.current)(destination) {
@@ -1737,15 +1784,64 @@ fn[P] NativeClientRelationFileWork::placed_compute_task(
         })
         .map(wire => { attempt: output.dispatched, wire, })
       }
-      let received = match
-        (physical.receive_output)(
-          transfer_journal,
-          request,
-          output.output,
-          inputs,
-          prepare_plan,
-          receive_report,
-        ) {
+      let poll = match prepare_plan(receiver.ordering) {
+        Ok(value) => value
+        Err(issue) => return Err(refuse(issue))
+      }
+      let delivered = match (physical.plan_output)(poll) {
+        Ok(value) => value
+        Err(issue) => return Err(refuse(issue))
+      }
+      let envelope = match delivered.offer {
+        Some(wire) => wire
+        None =>
+          match
+            @remote_site.durable_coordinator_output_request_json(
+              delivered.original,
+            ) {
+            Ok(wire) => wire
+            Err(_) => return Err(refuse(DispatchUnconfirmed))
+          }
+      }
+      let direct = delivered.direct_ingress is Some(_)
+      let seal_store = receiver.seal_store
+      if !direct && seal_store is None {
+        return Err(refuse(TransferUnavailable))
+      }
+      let acknowledgement = match
+        (physical.report_output)({
+          dispatch: request,
+          intent: poll.intent,
+          payload_request: @remote_site.durable_coordinator_output_payload_request(
+            delivered.original,
+          ),
+          transfer_request: @remote_site.durable_coordinator_output_transfer_request(
+            delivered.original,
+          ),
+          envelope,
+          observe_only: delivered.offer is None,
+          direct,
+          delivery: delivered,
+          admit: wire => {
+            if !direct && seal_store is Some(seal) {
+              // A report for another output cannot initiate a Store write.
+              match
+                @remote_site.prepare_durable_coordinator_output_report(
+                  delivered.original,
+                  wire,
+                ) {
+                Ok((Some(_), _, _, _, _)) =>
+                  match seal(delivered) {
+                    Ok(_) => ()
+                    Err(issue) => return Err(issue)
+                  }
+                Ok((None, _, _, _, _)) => ()
+                Err(_) => return Err(DispatchUnconfirmed)
+              }
+            }
+            receive_report(delivered.original, wire)
+          },
+        }) {
         Ok(value) => value
         Err(issue) => return Err(refuse(issue))
       }
@@ -1755,9 +1851,13 @@ fn[P] NativeClientRelationFileWork::placed_compute_task(
       if self.require_current(observe_fresh_run=true) is Err(issue) {
         return Err(refuse(FileWork(issue)))
       }
+      let received = match (receiver.finish)() {
+        Ok(value) => value
+        Err(issue) => return Err(refuse(issue))
+      }
       output
       .complete(
-        received.receipt,
+        acknowledgement,
         received.port,
         received.material,
         received.read_row,

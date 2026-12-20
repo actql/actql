@@ -220,15 +220,35 @@ type WorkCurrentBorrow<CurrentPort, Current> = (
   queryId: string,
 ) => WorkAbiReply<WorkRetainedPoll<Current> | undefined>;
 
+type PlacedOutputPlanPoll<Reply> = Readonly<{
+  dispatch: PlanDelivery['dispatch'];
+  intent: PlanDelivery['intent'];
+  subject: PlanDelivery['subject'];
+  envelope: string;
+  max_chunks: number;
+  max_manifest_bytes: number;
+  max_referenced_bytes: bigint;
+  admit(wire: string): WorkAbiReply<Reply>;
+}>;
+type PlacedOutputReportPoll<Receipt> = Readonly<{
+  dispatch: OutputDelivery['dispatch'];
+  intent: OutputDelivery['intent'];
+  payload_request: OutputDelivery['payloadRequest'];
+  transfer_request: OutputDelivery['transferRequest'];
+  envelope: string;
+  observe_only: boolean;
+  direct: boolean;
+  delivery: unknown;
+  admit(wire: string): WorkAbiReply<Receipt>;
+}>;
+
 export function bindPlacedFileGatewayDelivery<CurrentPort, Current>(
   gateway: OutboundSiteGateway<Current>,
   borrowCurrent: WorkCurrentBorrow<CurrentPort, Current>,
 ): Readonly<{
-  planOutput<Reply>(options: Omit<WorkPlanDelivery, 'signal'>,
-    receive: (wire: string) => WorkAbiReply<Reply>, signal?: AbortSignal): Promise<Reply>;
-  receiveOutput<Receipt extends Readonly<{wire: string}>>(options: Omit<WorkOutputDelivery, 'signal'>,
-    receive: (wire: string) => WorkAbiReply<Receipt>, signal?: AbortSignal):
-      Promise<OutputAnswer & Readonly<{originalObservation: Receipt}>>;
+  planOutput<Reply>(poll: PlacedOutputPlanPoll<Reply>, signal?: AbortSignal): Promise<Reply>;
+  reportOutput<Receipt extends Readonly<{wire: string}>>(poll: PlacedOutputReportPoll<Receipt>,
+    signal?: AbortSignal): Promise<Receipt>;
   planTransfer<Reply>(poll: WorkRetainedPoll<Reply>, signal?: AbortSignal): Promise<Reply>;
   transfer<Report, Receipt>(poll: WorkRetainedPoll<Report>,
     receive: (report: Report) => WorkAbiReply<Receipt>, signal?: AbortSignal): Promise<Receipt>;
