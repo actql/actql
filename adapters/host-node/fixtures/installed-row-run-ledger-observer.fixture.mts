@@ -6,11 +6,12 @@ type ReadUsage = () => ReturnType<typeof ledgerUsageSnapshot>;
 // Read the exact Ledger lent to RowRun. The fixture forwards the original
 // constructor and every argument without creating a replacement owner.
 export function observeInstalledRowRunLedgers(observe: (ledger: unknown, read: ReadUsage) => void) {
+  const installed = import.meta.resolve('@actql/local-node/http-host');
   const paths = [
     new URL('../installed-row-run.mjs', import.meta.url).href,
-    new URL('./adapters/host-node/installed-row-run.mjs', import.meta.resolve('@actql/local-node/http-host')).href,
+    new URL('./adapters/host-node/installed-row-run.mjs', installed).href,
   ];
-  const reader = new URL('../../host-common/ledger-usage.mjs', import.meta.url).href;
+  const reader = new URL('./adapters/host-common/ledger-usage.mjs', installed).href;
   const key = import.meta.url;
   const symbol = Symbol.for(key);
   Object.assign(globalThis, {[symbol]: observe});
