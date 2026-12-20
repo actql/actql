@@ -145,10 +145,12 @@ pub fn[Issue] stage_coordinator_output_report_in_original_write(
   max_chunks : Int32,
   max_manifest_bytes : Int32,
   max_referenced_bytes : Int64,
-  verify_payload : (@payload.PublicationPayloadRequest, String) -> Result[
-    Unit,
-    Issue,
-  ],
+  verify_payload : (
+    @payload.PublicationPayloadRequest,
+    String,
+    @transfer.RemoteTransferRequest,
+    String,
+  ) -> Result[Unit, Issue],
   map_journal_issue : (NativeRemoteJournalIssue) -> Issue,
 ) -> Result[String, Issue] {
   let read = write.read_access()
@@ -171,7 +173,7 @@ pub fn[Issue] stage_coordinator_output_report_in_original_write(
   if !current.same_plan(expected) {
     return Err(map_journal_issue(StateCollision))
   }
-  let (next, digest, ack) = match
+  let (next, digest, transfer, transfer_reply, ack) = match
     @remote.prepare_durable_coordinator_output_report(current, body) {
     Ok(value) => value
     Err(issue) => return Err(map_journal_issue(Protocol(issue)))
@@ -180,6 +182,8 @@ pub fn[Issue] stage_coordinator_output_report_in_original_write(
   verify_payload(
     @remote.durable_coordinator_output_payload_request(current),
     digest,
+    transfer,
+    transfer_reply,
   ).bind(_ => {
     let revision = @remote.durable_coordinator_output_record_revision(current)
     write

@@ -345,3 +345,13 @@ pub fn Journal::inspect_destination_material(
 ] {
   Err(UnsupportedTarget)
 }
+
+///|
+pub fn Journal::confirm_destination_reply_in_original_read(
+  _self : Journal,
+  _read : @sqlite.NativeStoreRead,
+  _request : @transfer.RemoteTransferRequest,
+  _expected : String,
+) -> Result[Unit, NativeRemoteTransferJournalIssue] {
+  Err(UnsupportedTarget)
+}

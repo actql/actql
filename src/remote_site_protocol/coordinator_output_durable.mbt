@@ -406,12 +406,21 @@ fn coordinator_pending_output_record(
 }
 
 ///|
-/// The checked Site report still needs the destination Store's physical seal.
+/// The checked Site report still needs the original Transfer and Store seal.
 /// The owner may send the returned ACK only after that verification and COMMIT.
 pub fn prepare_durable_coordinator_output_report(
   durable : DurableCoordinatorOutputRecord,
   body : String,
-) -> Result[(DurableCoordinatorOutputRecord?, String, String), DispatchIssue] {
+) -> Result[
+  (
+    DurableCoordinatorOutputRecord?,
+    String,
+    @transfer.RemoteTransferRequest,
+    String,
+    String,
+  ),
+  DispatchIssue,
+] {
   if durable.revision == 0 {
     return Err(InvalidTransition)
   }
@@ -446,7 +455,13 @@ pub fn prepare_durable_coordinator_output_report(
     }
   }
   remote_output_report_reply_json(result, RemoteOutputReportReply::Accepted).map(ack => {
-      (next, remote_output_result_payload_digest(result), ack)
+      (
+        next,
+        remote_output_result_payload_digest(result),
+        durable.plan.transfer_request,
+        result.transfer_reply_json,
+        ack,
+      )
     },
   )
 }

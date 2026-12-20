@@ -1142,9 +1142,13 @@ fn check_original_output_report(
       1,
       4096,
       1L,
-      (payload, claimed_digest) => {
+      (payload, claimed_digest, claimed_transfer, claimed_reply) => {
         physical_confirms = physical_confirms + 1
         if confirmed &&
+          @transfer.request_cid(claimed_transfer) ==
+          @transfer.request_cid(transfer) &&
+          @transfer.remote_transfer_reply_json(record) is Ok(actual_reply) &&
+          claimed_reply == actual_reply &&
           claimed_digest == digest &&
           @payload.publication_payload_request_identity(payload) ==
           @payload.publication_payload_request_identity(

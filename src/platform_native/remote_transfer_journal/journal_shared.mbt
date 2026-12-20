@@ -566,6 +566,48 @@ pub fn Journal::require(
 }
 
 ///|
+/// Confirm the accepted output's exact Transfer reply in the same transaction
+/// that will record its receipt at the Coordinator. This borrows the caller's
+/// Read without starting a Transfer write or taking ownership of the database.
+pub fn Journal::confirm_destination_reply_in_original_read(
+  self : Journal,
+  read : @sqlite.NativeStoreRead,
+  request : @transfer.RemoteTransferRequest,
+  expected : String,
+) -> Result[Unit, NativeRemoteTransferJournalIssue] {
+  if self.closed {
+    return Err(Closed)
+  }
+  if self.retiring {
+    return Err(CleanupPending)
+  }
+  guard read.belongs_to(self.database) else { return Err(StateCollision) }
+  let key = match @transfer.request_journal_identity(request) {
+    Ok(value) => value
+    Err(issue) => return Err(Protocol(issue))
+  }
+  let record = match
+    read
+    .read("remote_transfer", key)
+    .map_err(issue => Physical(issue))
+    .bind(row => self.existing(request, row)) {
+    Ok(record) => record
+    Err(issue) => return Err(issue)
+  }
+  guard @transfer.record_is_destination_committed(record) &&
+    @transfer.remote_transfer_reply_json(record) is Ok(actual) &&
+    actual == expected else {
+    return Err(RecoveryRequired)
+  }
+  match read.read("remote_transfer_destination_receipt", key) {
+    Ok({ revision: 0L, body, }) =>
+      admit_stored_receipt(body, request).map(_ => ())
+    Ok(_) => Err(StateCollision)
+    Err(issue) => Err(Physical(issue))
+  }
+}
+
+///|
 pub fn Journal::accept_store_use(
   self : Journal,
   request : @transfer.RemoteTransferRequest,

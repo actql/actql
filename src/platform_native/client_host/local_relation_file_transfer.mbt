@@ -1479,12 +1479,27 @@ pub fn[P] NativeClientRelationFileWork::placed_compute_task(
               authority.max_chunks,
               authority.max_manifest_bytes,
               authority.max_referenced_bytes,
-              (payload, digest) => {
-                publisher.store
-                .confirm_remote_output_payload_in_original_write(
-                  write, payload, digest,
+              (payload, digest, transfer, transfer_reply) => {
+                transfer_journal
+                .confirm_destination_reply_in_original_read(
+                  write.read_access(),
+                  transfer,
+                  transfer_reply,
                 )
-                .map_err(issue => PublicationObservation(issue))
+                .map_err(issue => {
+                  match issue {
+                    @transfer_journal.Physical(original) =>
+                      NativeClientRunJournalIssue::Physical(original)
+                    _ => NativeClientRunJournalIssue::CustodyLost
+                  }
+                })
+                .bind(_ => {
+                  publisher.store
+                  .confirm_remote_output_payload_in_original_write(
+                    write, payload, digest,
+                  )
+                  .map_err(issue => PublicationObservation(issue))
+                })
               },
               placed_delivery_journal_issue,
             )

@@ -497,7 +497,49 @@ test "the adopted output Transfer uses the original fixed Journal without joinin
     let independently_borrowed = installation
       .borrow_transfer_journal(authority)
       .unwrap()
-    assert_true(independently_borrowed.require(request) is Ok(_))
+    let record = independently_borrowed.require(request).unwrap()
+    let start = @transfer.prepare_start(record).unwrap()
+    independently_borrowed.commit_transition(start).unwrap()
+    let settle = @transfer.prepare_source_settled(record, true, false).unwrap()
+    independently_borrowed.commit_transition(settle).unwrap()
+    let commit = @transfer.prepare_destination_commit(record).unwrap()
+    independently_borrowed.commit_transition(commit).unwrap()
+    let reply = @transfer.remote_transfer_reply_json(record).unwrap()
+    let write = database.enter_store_operation(None).unwrap()
+    database.begin_journal_write().unwrap()
+    assert_true(
+      independently_borrowed.confirm_destination_reply_in_original_read(
+        write.read_access(),
+        request,
+        reply,
+      )
+      is Err(@transfer_journal.Physical(@sqlite.NotFound)),
+    )
+    database.rollback_journal_write().unwrap()
+
+    let receipt = @transfer.prepare_destination_receipt(request, "material-a").unwrap()
+    ignore(
+      independently_borrowed
+      .commit_destination_receipt(receipt, request)
+      .unwrap(),
+    )
+    database.begin_journal_write().unwrap()
+    assert_true(
+      independently_borrowed.confirm_destination_reply_in_original_read(
+        write.read_access(),
+        request,
+        reply + " ",
+      )
+      is Err(@transfer_journal.RecoveryRequired),
+    )
+    independently_borrowed
+    .confirm_destination_reply_in_original_read(
+      write.read_access(),
+      request,
+      reply,
+    )
+    .unwrap()
+    database.rollback_journal_write().unwrap()
     assert_true(independently_borrowed.close())
   }
 }
