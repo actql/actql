@@ -570,7 +570,7 @@ pub enum NativeLocalInstalledPureInputs {
   File(NativeLocalDeclaredFileSources, @host.ClientLocalNormalization)
   Site(@host.ClientLocalNormalization)
   Model(NativeLocalDeclaredFileSources?)
-  TerminalContent
+  TerminalContent(@host.ClientLocalNormalization)
 }
 
 ///|
@@ -580,7 +580,7 @@ pub fn NativeLocalInstalledPureInputs::profile(
   match self {
     Values(_) => { source_free: true, special: false, }
     Model(file) => { source_free: file is None, special: true, }
-    TerminalContent => { source_free: true, special: true, }
+    TerminalContent(_) => { source_free: true, special: true, }
     Resident(_) | File(_, _) | Site(_) =>
       { source_free: false, special: false, }
   }
@@ -644,7 +644,6 @@ pub fn NativeLocalJournalCapture::select_original_submission_inputs(
   assets : @host.ClientLocalProductAssets,
   limits : @resources.LedgerLimits,
   model_installed~ : Bool,
-  terminal_content~ : Bool = false,
   use_supplied_runtime_budget~ : Bool = false,
   source_free_max_work~ : Int32? = None,
   site~ : Bool = false,
@@ -684,9 +683,9 @@ pub fn NativeLocalJournalCapture::select_original_submission_inputs(
   guard native_client_local_values_profile_supported(prepared, graph_storage~) else {
     return Err(ValuesProfile)
   }
-  if terminal_content &&
-    native_local_terminal_serialization_occurrence(prepared) is Some(_) {
-    return Ok(TerminalContent)
+  if native_local_terminal_serialization_occurrence(prepared) is Some(_) {
+    guard normalization is Some(original) else { return Err(ValuesProfile) }
+    return Ok(TerminalContent(original))
   }
   match
     @local.prepare_bounded_source_free_runtime_requirements(

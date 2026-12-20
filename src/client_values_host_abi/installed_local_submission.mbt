@@ -40,6 +40,13 @@ priv struct InstalledLocalSourcePorts {
 }
 
 ///|
+priv enum InstalledTerminalContentSave {
+  Unpublished
+  Unconfirmed
+  PublishedContent
+}
+
+///|
 priv struct InstalledLocalSubmission {
   connection : @host.ClientLocalConnectionLease
   scope : @installed_arena.InstalledLocalRequestScope[
@@ -56,6 +63,8 @@ priv struct InstalledLocalSubmission {
   file : @installed_host.NativeLocalFileRun
   model : InstalledLocalModelOwnership
   mut pending : @local_publication.NativePreparedCapturedRunPublication?
+  mut terminal_content : @local_store.CapturedContentCustody?
+  mut terminal_save : InstalledTerminalContentSave
   mut preparation_failure : @installed_host.NativeClientValuesPublicationIssue?
   mut contexts : Array[
     @local_publication.NativeCapturedResultPublicationContext,
@@ -138,6 +147,9 @@ fn InstalledLocalSubmission::close(
 fn InstalledLocalSubmission::close_publication(
   self : Self,
 ) -> Result[Unit, InstalledLocalSubmissionIssue] {
+  if self.terminal_content is Some(_) && self.terminal_save is Unconfirmed {
+    return Err(PublicationUnavailable)
+  }
   @installed_host.close_original_local_values_publication(
     self.pending,
     false,
@@ -145,9 +157,17 @@ fn InstalledLocalSubmission::close_publication(
     self.publication_store.store,
     self.contexts,
   )
-  .map(_ => {
+  .bind(_ => {
     self.pending = None
     self.preparation_failure = None
+    match self.terminal_content {
+      None => Ok(())
+      Some(content) =>
+        @installed_host.return_terminal_content_generation(
+          content,
+          self.terminal_save is PublishedContent,
+        ).map(_ => self.terminal_content = None)
+    }
   })
   .map_err(issue => {
     match issue {
@@ -691,6 +711,7 @@ fn InstalledLocalSubmission::adopt_run(
   prepare_capture : ((
     @client.ClientRequestPreparation[InstalledLocalSubmissionInput],
   ) -> Result[Unit, InstalledLocalSubmissionIssue])?,
+  terminal~ : @installed_host.NativeLocalValuesRunDefinition? = None,
 ) -> Result[@client.ClientInstalledManagedRun, InstalledLocalSubmissionIssue] {
   guard self.parent is Some(parent) else { return Err(Configuration) }
   try {
@@ -704,7 +725,19 @@ fn InstalledLocalSubmission::adopt_run(
         self.scope.enter().map_err(issue => RequestScope(issue)),
       )
       self.entered = true
-      let original = if prepare_capture is Some(prepare) {
+      let original = if terminal is Some(definition) {
+        require_installed_local_submission(
+          @installed_host.adopt_original_terminal_content_request(
+            parent,
+            input,
+            request,
+            definition.compiled,
+            definition.definition,
+            self.body,
+            () => self.body = None,
+          ).map_err(installed_local_terminal_request_issue),
+        )
+      } else if prepare_capture is Some(prepare) {
         require_installed_local_submission(prepare(parent))
         guard self.body is Some(_) else {
           raise InstalledLocalSubmissionStop(Configuration)
@@ -982,9 +1015,9 @@ async fn InstalledLocalSubmission::run_computation(
       ])?,
       @installed_host.NativeLocalPureRunInputs[InstalledLocalSubmissionIssue],
     ) = match selected {
-      Some(Model(_)) =>
+      Some(Model(_) | TerminalContent(_)) =>
         (runtime_assets.1, None, { values: None, resident: None, file: None, })
-      None | Some(TerminalContent) => return Err(UnsupportedProfile)
+      None => return Err(UnsupportedProfile)
       Some(Values(requirements)) => {
         let (assets, contracts) = match
           journal.runtime_submission_assets_in_original_read(
@@ -1246,22 +1279,37 @@ async fn InstalledLocalSubmission::run_computation(
         }
       },
     }
-    let special = model.map(model => {
-      self.original_model_execution(
-        host,
-        journal,
-        policy,
-        prepared,
-        input,
-        submitted,
-        selection,
-        model,
-        contracts,
-        runtime_assets.0,
-        ports,
-        yield_turn,
+    let special = if selected is Some(TerminalContent(normalization)) {
+      Some(
+        self.original_terminal_content_execution(
+          journal,
+          prepared,
+          normalization,
+          input,
+          contracts,
+          runtime_assets.0.result_policy,
+          selection,
+          ports,
+        ),
       )
-    })
+    } else {
+      model.map(model => {
+        self.original_model_execution(
+          host,
+          journal,
+          policy,
+          prepared,
+          input,
+          submitted,
+          selection,
+          model,
+          contracts,
+          runtime_assets.0,
+          ports,
+          yield_turn,
+        )
+      })
+    }
     let result = journal.run_original_local_work(
       host,
       policy,
@@ -1313,6 +1361,7 @@ fn InstalledLocalSubmission::publication_issue(
     CancelledTerminal(original) | TerminalRetention(original) =>
       Journal(original)
     TerminalObservation(original) => Observation(original)
+    TerminalContent(_) => PublicationUnavailable
     ValuesWork(Some(original)) => Work(original)
     ValuesWork(None) => PublicationUnavailable
     SourceWork(original) => SourceWork(original)
@@ -1863,6 +1912,8 @@ fn new_installed_local_submission(
     work: None,
     work_failure: None,
     pending: None,
+    terminal_content: None,
+    terminal_save: Unpublished,
     preparation_failure: None,
     contexts: None,
   }
@@ -1876,11 +1927,120 @@ fn InstalledLocalSubmission::retain_publication_stage(
   match stage {
     ResultContexts(contexts) => self.contexts = Some(contexts)
     PreparedSave(pending) => self.pending = Some(pending)
-    CommitObserved(
-      Published(_)
-      | RecordedIndexOnly(_)
-      | SaveCancellationConfirmed,
-    ) => self.pending = None
+    GeneratedTerminalContent(content) => self.terminal_content = Some(content)
+    AbandonedTerminalContent => self.terminal_content = None
+    CommitEntered if self.terminal_content is Some(_) =>
+      self.terminal_save = Unconfirmed
+    CommitObserved(Published(_)) => {
+      self.pending = None
+      if self.terminal_content is Some(_) {
+        self.terminal_save = PublishedContent
+      }
+    }
+    CommitObserved(RecordedIndexOnly(_)) => self.pending = None
+    CommitObserved(SaveCancellationConfirmed) => {
+      self.pending = None
+      self.terminal_save = Unpublished
+    }
+    CommitObserved(SaveCancellationCleanupPending) =>
+      self.terminal_save = Unpublished
     _ => ()
+  }
+}
+
+///|
+fn installed_local_terminal_request_issue(
+  issue : @installed_host.NativeLocalTerminalRequestIssue,
+) -> InstalledLocalSubmissionIssue {
+  match issue {
+    TerminalRequestLimits(original)
+    | TerminalRequestGraph(original)
+    | TerminalRequestCompilation(original) => Compilation(original)
+    TerminalRequestBody(original) | TerminalRequestComplete(original) =>
+      Request(original)
+    TerminalRequestBodyReturn(original) => RequestBody(original)
+    TerminalRequestRun(original) => Managed(original)
+    TerminalRequestOriginal | TerminalRequestCeiling | TerminalRequestPlan =>
+      PublicationUnavailable
+  }
+}
+
+///|
+fn InstalledLocalSubmission::original_terminal_content_execution(
+  self : Self,
+  journal : @installed_host.NativeLocalJournalCapture,
+  prepared : @host.PreparedClientProgram,
+  normalization : @host.ClientLocalNormalization,
+  input : InstalledLocalSubmissionInput,
+  contracts : @client.ClientInstalledSequenceContracts,
+  result_policy : String,
+  selection : @installed_host.NativeLocalValuesRunSelection,
+  ports : @installed_host.NativeLocalValuesRunPorts[
+    String,
+    InstalledLocalSubmissionIssue,
+  ],
+) -> @installed_host.NativeLocalSpecialRun[
+  String,
+  InstalledLocalSubmissionIssue,
+] {
+  let policy = (
+    "sha256:" + @sha.hex(@utf8.encode(result_policy)),
+    result_policy,
+  )
+  {
+    source_free_result_policy: Some(policy),
+    compile: _ => {
+      guard self.parent is Some(parent) else { return Err(Configuration) }
+      self.with_request_preparation(journal, () => {
+        @installed_host.compile_original_terminal_content_request(
+          parent,
+          input,
+          prepared,
+          contracts,
+          policy,
+          self.body,
+          body => self.body = body,
+        ).map_err(installed_local_terminal_request_issue)
+      })
+    },
+    adopt: run => {
+      self
+      .adopt_run(
+        input,
+        journal,
+        contracts,
+        selection.request,
+        None,
+        terminal=Some(run),
+      )
+      .map(managed => Some(managed))
+      .map_err(issue => CallbackFailed(issue))
+    },
+    infer_materials: None,
+    prepare: (_, _, _) => {
+      guard self.managed is Some(managed) else { return Err(Configuration) }
+      Ok(execution => {
+        (ports.authoring)().bind(authoring => {
+          journal
+          .publish_original_terminal_content(
+            execution,
+            prepared,
+            managed,
+            @installed_host.native_client_submitted_intent_reference(
+              selection.original,
+            ),
+            selection.attempt,
+            selection.result_payload_bytes,
+            normalization,
+            authoring,
+            ports.publication_time,
+            ports.clock,
+            ports.retain,
+          )
+          .map_err(issue => self.publication_issue(issue))
+          .bind(saved => (ports.finish)(execution.accepted, saved, None))
+        })
+      })
+    },
   }
 }

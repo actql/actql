@@ -1,6 +1,6 @@
 ///|
 /// Borrow of the original bounded Native generation, before any Store write.
-struct NativeTerminalContent {
+priv struct NativeTerminalContent {
   work : NativeTerminalSerializationWork
   encoder : @publication.ContentByteEncoder
   input : @host.ClientSerializationInput
@@ -11,7 +11,7 @@ struct NativeTerminalContent {
 }
 
 ///|
-struct NativeTerminalSerializationWork {
+priv struct NativeTerminalSerializationWork {
   publisher : NativeLocalPublisherBinding
   access : NativeLocalValuesOriginalAccess
   start : NativeClientWorkFirstStart
@@ -21,7 +21,7 @@ struct NativeTerminalSerializationWork {
 }
 
 ///|
-struct NativeCompletedTerminalContent {
+priv struct NativeCompletedTerminalContent {
   work : NativeTerminalSerializationWork
   generation : @host.ClientSerializationGeneration
   demand : @local.ClientSerializationOutputDemand
@@ -53,7 +53,7 @@ pub(all) enum NativeTerminalContentIssue {
 ///|
 /// Claim the original submit capability and Journal transition. A prior
 /// first-start cannot reopen the terminal Content continuation.
-pub fn NativeLocalPublisherBinding::open_terminal_content_work(
+fn NativeLocalPublisherBinding::open_terminal_content_work(
   self : Self,
   owner : @local.ClientInstalledManagedRun,
   prepared : @host.PreparedClientProgram,
@@ -105,7 +105,7 @@ fn NativeTerminalSerializationWork::current(self : Self) -> Bool {
 ///|
 /// The command owns cleanup of this Run's retained prefix, even when this call
 /// returns an error. No I/O is done by the pure row and byte progress loops.
-pub fn NativeTerminalSerializationWork::generate_terminal_content(
+fn NativeTerminalSerializationWork::generate_terminal_content(
   self : Self,
 ) -> Result[NativeTerminalContent, NativeTerminalContentIssue] {
   if !self.current() {
@@ -406,7 +406,7 @@ fn NativeTerminalContent::reference_limits(
 /// The caller retains the exact funded Store child before entering. Require
 /// current publisher, exact encoder and actual Store confirmation before the
 /// existing Core issuer can produce a typed Result row.
-pub fn NativeTerminalContent::persist_generation(
+fn NativeTerminalContent::persist_generation(
   self : Self,
   candidate : @publication.GeneratedContentReference,
   custody : @publication_store.CapturedContentCustody,
@@ -490,7 +490,7 @@ pub fn NativeTerminalContent::persist_generation(
 ///|
 /// Pay the exact construction before returning the child. The caller keeps
 /// it on the command before any of its fallible writes and verification.
-pub fn NativeTerminalContent::prepare_custody(
+fn NativeTerminalContent::prepare_custody(
   self : Self,
 ) -> Result[
   (
@@ -526,7 +526,7 @@ pub fn NativeTerminalContent::prepare_custody(
 }
 
 ///|
-pub fn NativeCompletedTerminalContent::publication_results(
+fn NativeCompletedTerminalContent::publication_results(
   self : Self,
   retention : @publication.PublicationContract,
   max_payload_bytes : Int64,
@@ -585,8 +585,9 @@ pub fn NativeCompletedTerminalContent::publication_results(
 }
 
 ///|
-pub fn NativeTerminalSerializationWork::publication_service(
+fn NativeTerminalSerializationWork::publication_service(
   self : Self,
+  terminal : NativeAtomicValuesTerminal?,
 ) -> Result[
   @native_publication.NativeRunPublicationService,
   NativeTerminalContentIssue,
@@ -618,6 +619,7 @@ pub fn NativeTerminalSerializationWork::publication_service(
         independent,
         borrowed,
         atomic_publication=publisher.store.uses_combined_publication(),
+        terminal~,
       )
     }),
   ).map_err(issue => {
@@ -630,7 +632,7 @@ pub fn NativeTerminalSerializationWork::publication_service(
 }
 
 ///|
-pub fn NativeCompletedTerminalContent::prepare_publication(
+fn NativeCompletedTerminalContent::prepare_publication(
   self : Self,
   service : @native_publication.NativeRunPublicationService,
   results : Array[@native_publication.NativeCapturedResultPublicationContext],
@@ -674,4 +676,106 @@ pub fn NativeCompletedTerminalContent::prepare_publication(
     self.demand,
     self.work_remaining,
   ).map_err(issue => TerminalContentPublication(issue))
+}
+
+///|
+/// Execute the selected terminal serialization and publish its Content
+/// through the same original Run, Store and publication fence.
+pub fn NativeLocalJournalCapture::publish_original_terminal_content(
+  self : Self,
+  execution : NativeLocalAcceptedExecution,
+  prepared : @host.PreparedClientProgram,
+  owner : @local.ClientInstalledManagedRun,
+  reference : NativeClientSubmissionReference,
+  attempt : String,
+  result_payload_bytes : Int64,
+  normalization : @host.ClientLocalNormalization,
+  authoring : @publication.RunEvidenceValue,
+  now : () -> String,
+  clock : () -> Double,
+  retain : (NativeLocalValuesPublicationStage) -> Unit,
+) -> Result[
+  NativeClientSavedRunState,
+  NativeLocalValuesExecutionPublicationIssue,
+] {
+  let { run, operation, publisher, .. } = execution
+  guard @local.terminal_serialization_evidence_entries(owner) is Some(entries) else {
+    return Err(Preparation(Limits))
+  }
+  let (intent, occurrence) = match
+    publisher.original_pure_publication_intent(attempt, now()) {
+    Ok(value) => value
+    Err(issue) => return Err(Generation(issue))
+  }
+  retain(BusinessEntered(true))
+  if operation.enter_business_from_original_read() is Err(issue) {
+    return Err(BusinessEntry(issue))
+  }
+  let work = match
+    publisher.open_terminal_content_work(owner, prepared, run.compiled) {
+    Ok(value) => value
+    Err(issue) => return Err(TerminalContent(issue))
+  }
+  let generated = match work.generate_terminal_content() {
+    Ok(value) => value
+    Err(issue) => return Err(TerminalContent(issue))
+  }
+  let (candidate, custody) = match generated.prepare_custody() {
+    Ok(value) => value
+    Err(issue) => return Err(TerminalContent(issue))
+  }
+  retain(GeneratedTerminalContent(custody))
+  let terminal = if publisher.store.uses_combined_publication() {
+    Some(publisher.atomic_values_terminal(reference))
+  } else {
+    None
+  }
+  let save = generated
+    .persist_generation(candidate, custody)
+    .bind(completed => {
+      completed
+      .publication_results(run.retention, result_payload_bytes)
+      .bind(results => {
+        retain(ResultContexts(results))
+        work
+        .publication_service(terminal)
+        .bind(service => {
+          retain(RetainedService(service))
+          completed.prepare_publication(
+            service, results, normalization, authoring, intent, occurrence,
+          )
+        })
+      })
+    })
+  match save {
+    Ok(pending) => {
+      retain(PreparedSave(pending))
+      self.finish_original_local_publication(
+        publisher,
+        reference,
+        run.compiled,
+        pending,
+        match terminal {
+          Some(original) => Atomic(original)
+          None => SavedRead(now, clock)
+        },
+        entries,
+        retain,
+        operation=Some(operation),
+        terminal_content=Some(custody),
+      )
+    }
+    Err(TerminalContentPublication(Prepare(Output(_, SaveCancelled)))) =>
+      self.finish_original_pure_cancelled(
+        publisher,
+        reference,
+        run.compiled,
+        operation=Some(operation),
+        terminal_content=Some(custody),
+        retain~,
+      )
+    Err(TerminalContentPublication(issue)) =>
+      Err(Preparation(Prepare(Publication(issue))))
+    Err(issue) => Err(TerminalContent(issue))
+  }
 }

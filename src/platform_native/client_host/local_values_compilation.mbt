@@ -135,3 +135,147 @@ pub fn[I] admit_original_local_capture_request(
     Run(issue)
   })
 }
+
+///|
+pub(all) enum NativeLocalTerminalRequestIssue {
+  TerminalRequestOriginal
+  TerminalRequestLimits(@local.ClientRequestProgramPlanIssue)
+  TerminalRequestCeiling
+  TerminalRequestBodyReturn(@resources.PreparationCapacityIssue)
+  TerminalRequestBody(@local.ClientRequestPreparationIssue)
+  TerminalRequestGraph(@local.ClientRequestProgramPlanIssue)
+  TerminalRequestCompilation(@local.ClientRequestProgramPlanIssue)
+  TerminalRequestPlan
+  TerminalRequestComplete(@local.ClientRequestPreparationIssue)
+  TerminalRequestRun(@local.ClientInstalledManagedRunIssue)
+}
+
+///|
+fn terminal_serialization_ceiling(
+  policy : @capacity_policy.Policy,
+  field : String,
+  fallback : Int32?,
+) -> Int32? {
+  guard @capacity_policy.ceiling(policy, field) is Some(original) else {
+    return fallback
+  }
+  let value = @capacity_policy.ceiling_value(original)
+  if value >= 0L && value <= 2147483647L {
+    Some(value.to_int())
+  } else {
+    None
+  }
+}
+
+///|
+/// Compile the terminal Content graph on the checked Request. Replacing
+/// its body borrow does not permit reopening or reparsing the input.
+pub fn[I] compile_original_terminal_content_request(
+  owner : @local.ClientRequestPreparation[I],
+  input : I,
+  prepared : @host.PreparedClientProgram,
+  contracts : @local.ClientInstalledSequenceContracts,
+  result_policy : (String, String),
+  body : NativeClientSubmittedRequestBody?,
+  retain : (NativeClientSubmittedRequestBody?) -> Unit,
+) -> Result[@host.ClientRunCompilation, NativeLocalTerminalRequestIssue] {
+  guard native_local_terminal_serialization_occurrence(prepared)
+    is Some((task, step)) &&
+    body is Some(Program(original_body) as holder) &&
+    @resources.preparation_body_borrow_value(original_body) is Some(original) &&
+    physical_equal(original, prepared) else {
+    return Err(TerminalRequestOriginal)
+  }
+  let limits = @local.request_program_compilation_limits(owner, input) catch {
+    issue => return Err(TerminalRequestLimits(issue))
+  }
+  match return_native_client_submitted_request_body(holder) {
+    Ok(_) => retain(None)
+    Err(issue) => return Err(TerminalRequestBodyReturn(issue))
+  }
+  let content = match borrow_native_client_content_plan_input(owner, input) {
+    Ok(value) => value
+    Err(issue) => return Err(TerminalRequestBody(issue))
+  }
+  retain(Some(content))
+  guard content is Program(borrowed) &&
+    @resources.preparation_body_borrow_value(borrowed) is Some(selected) &&
+    physical_equal(selected, prepared) else {
+    return Err(TerminalRequestOriginal)
+  }
+  let policy = @checked.checked_host_capacity_policy(
+    @strategy.graph_program(@host.prepared_client_graph(prepared)),
+  )
+  // Each JSONL or CSV record includes a line ending. The byte ceiling
+  // bounds the row count when the Host has no independent row ceiling.
+  guard terminal_serialization_ceiling(policy, "max_artifact_bytes", None)
+    is Some(bytes) &&
+    terminal_serialization_ceiling(policy, "max_artifact_rows", Some(bytes))
+    is Some(rows) else {
+    return Err(TerminalRequestCeiling)
+  }
+  let (policy_cid, policy_wire) = result_policy
+  let graph = @local.prepare_request_serialization_graph(
+    owner,
+    input,
+    task,
+    step,
+    policy_cid,
+    policy_wire,
+    rows,
+    bytes,
+    true,
+    contracts,
+    manifests=local_request_compilation_manifests,
+    compilation_limits=limits,
+  ) catch {
+    issue => return Err(TerminalRequestGraph(issue))
+  }
+  let compilation = @local.prepare_request_serialization_compilation(
+    owner,
+    input,
+    graph,
+    contracts,
+    manifests=local_request_compilation_manifests,
+    compilation_limits=limits,
+  ) catch {
+    issue => return Err(TerminalRequestCompilation(issue))
+  }
+  Ok(@host.Tasks(compilation))
+}
+
+///|
+/// Adopt the terminal plan and return its original borrowed body before
+/// transferring the Request to the existing Content execution.
+pub fn[I] adopt_original_terminal_content_request(
+  owner : @local.ClientRequestPreparation[I],
+  input : I,
+  request : @host.ClientRequestIdentity,
+  compiled : @host.ClientCompiledRun,
+  definition : @publication.PublicationContract,
+  body : NativeClientSubmittedRequestBody?,
+  returned : () -> Unit,
+) -> Result[@local.ClientInstalledManagedRun, NativeLocalTerminalRequestIssue] {
+  guard body is Some(holder) &&
+    @local.prepare_request_terminal_serialization_plan(
+      owner, input, request, compiled, definition,
+    )
+    is Ok(plan) else {
+    return if body is None {
+      Err(TerminalRequestOriginal)
+    } else {
+      Err(TerminalRequestPlan)
+    }
+  }
+  if @local.complete_request_serialization_preparation(owner, input, plan)
+    is Err(issue) {
+    return Err(TerminalRequestComplete(issue))
+  }
+  match return_native_client_submitted_request_body(holder) {
+    Ok(_) => returned()
+    Err(issue) => return Err(TerminalRequestBodyReturn(issue))
+  }
+  @local.begin_request_content_managed_run(owner, request).map_err(issue => {
+    TerminalRequestRun(issue)
+  })
+}

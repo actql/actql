@@ -221,88 +221,23 @@ fn LocalCommandBusinessPreparation::request_compilation(
   }
   self.original.with_business_request(self.capture, () => {
     if @local_host.native_local_terminal_serialization_occurrence(prepared)
-      is Some((task, step)) {
-      let limits = @local_values.request_program_compilation_limits(
-        parent, input,
-      ) catch {
-        _ => stop("LocalCompilerLimitsUnavailable")
-      }
-      guard business.request_body
-        is Some(@local_host.Program(original_body) as holder) &&
-        @initial_resources.preparation_body_borrow_value(original_body)
-        is Some(original) &&
-        physical_equal(original, prepared) else {
-        stop("LocalBusinessOriginalUnavailable")
-      }
-      let installed = installation.source_free.unwrap_or_else(() => {
+      is Some(_) {
+      let values = installation.source_free.unwrap_or_else(() => {
         stop("LocalValuesInstallationRequired")
       })
-      // Replace the checking borrow with the funded Content Plan input on
-      // this same Request. Keep whichever original borrow is still live.
-      @local_host.return_native_client_submitted_request_body(holder).unwrap_or_else(() => {
-          stop("LocalRequestBodyReturnPending")
-        },
-      )
-      |> ignore
-      business.request_body = None
-      let content = command_preparation_result(
-        @local_host.borrow_native_client_content_plan_input(parent, input).map_err(issue => {
-            CommandRequestPreparation(issue)
-          },
-        ),
-        stage=Some("request-content-plan-input"),
-      )
-      business.request_body = Some(content)
-      guard content is @local_host.Program(body) &&
-        @initial_resources.preparation_body_borrow_value(body) is Some(selected) &&
-        physical_equal(selected, prepared) else {
-        stop("LocalBusinessOriginalUnavailable")
+      return match
+        @local_host.compile_original_terminal_content_request(
+          parent,
+          input,
+          prepared,
+          self.installed_contracts,
+          (values.result_policy_cid, values.result_policy_wire),
+          business.request_body,
+          body => business.request_body = body,
+        ) {
+        Ok(compilation) => compilation
+        Err(issue) => local_terminal_request_issue(issue)
       }
-      let policy = @checked.checked_host_capacity_policy(
-        @strategy.graph_program(@run_host.prepared_client_graph(prepared)),
-      )
-      let bytes = local_serialization_host_ceiling(policy, "max_artifact_bytes")
-      // Every completed CSV or JSONL record emits its line ending. The
-      // existing byte allowance implies a row bound when none is authored
-      // by the Host policy. SERIALIZE still tightens both authored bounds.
-      let rows = local_serialization_host_ceiling(
-        policy,
-        "max_artifact_rows",
-        fallback=Some(bytes),
-      )
-      let graph = @local_values.prepare_request_serialization_graph(
-        parent,
-        input,
-        task,
-        step,
-        installed.result_policy_cid,
-        installed.result_policy_wire,
-        rows,
-        bytes,
-        true,
-        self.installed_contracts,
-        manifests=native_request_manifests,
-        compilation_limits=limits,
-      ) catch {
-        issue => {
-          local_compilation_failure_tags(issue, native_timing_amount)
-          stop("LocalSerializationGraphNotReady")
-        }
-      }
-      let compilation = @local_values.prepare_request_serialization_compilation(
-        parent,
-        input,
-        graph,
-        self.installed_contracts,
-        manifests=native_request_manifests,
-        compilation_limits=limits,
-      ) catch {
-        issue => {
-          local_compilation_failure_tags(issue, native_timing_amount)
-          stop("LocalCompilationNotReady")
-        }
-      }
-      return @run_host.Tasks(compilation)
     }
     match
       @local_host.compile_original_local_values_request(
@@ -322,21 +257,35 @@ fn LocalCommandBusinessPreparation::request_compilation(
 }
 
 ///|
-fn local_serialization_host_ceiling(
-  policy : @capacity_policy.Policy,
-  field : String,
-  fallback~ : Int32? = None,
-) -> Int32 raise ClientStop {
-  guard @capacity_policy.ceiling(policy, field) is Some(original) else {
-    return fallback.unwrap_or_else(() => {
-      stop("LocalSerializationLimitUnavailable")
-    })
+fn[T] local_terminal_request_issue(
+  issue : @local_host.NativeLocalTerminalRequestIssue,
+) -> T raise ClientStop {
+  match issue {
+    TerminalRequestOriginal => stop("LocalBusinessOriginalUnavailable")
+    TerminalRequestLimits(_) => stop("LocalCompilerLimitsUnavailable")
+    TerminalRequestCeiling => stop("LocalSerializationLimitUnavailable")
+    TerminalRequestBodyReturn(_) => stop("LocalRequestBodyReturnPending")
+    TerminalRequestBody(original) =>
+      command_preparation_result(
+        Err(CommandRequestPreparation(original)),
+        stage=Some("request-content-plan-input"),
+      )
+    TerminalRequestGraph(original) => {
+      local_compilation_failure_tags(original, native_timing_amount)
+      stop("LocalSerializationGraphNotReady")
+    }
+    TerminalRequestCompilation(original) => {
+      local_compilation_failure_tags(original, native_timing_amount)
+      stop("LocalCompilationNotReady")
+    }
+    TerminalRequestPlan => stop("LocalSerializationPlanUnavailable")
+    TerminalRequestComplete(original) =>
+      command_preparation_result(
+        Err(CommandRequestPreparation(original)),
+        stage=Some("request-content-plan-complete"),
+      )
+    TerminalRequestRun(_) => stop("LocalSerializationRunUnavailable")
   }
-  let value = @capacity_policy.ceiling_value(original)
-  guard value >= 0L && value <= 2147483647L else {
-    stop("LocalSerializationLimitUnavailable")
-  }
-  value.to_int()
 }
 
 ///|
@@ -419,30 +368,20 @@ fn LocalCommandBusinessPreparation::adopt_request_run(
           Err(issue) => return Err(issue)
         }
       }
-      None if @run_host.client_compiled_run_serialization(compiled) is Some(_) => {
-        guard business.request_body is Some(holder) else {
-          stop("LocalBusinessOriginalUnavailable")
+      None if @run_host.client_compiled_run_serialization(compiled) is Some(_) =>
+        match
+          @local_host.adopt_original_terminal_content_request(
+            parent,
+            input,
+            request,
+            compiled,
+            definition,
+            business.request_body,
+            () => business.request_body = None,
+          ) {
+          Ok(run) => run
+          Err(issue) => local_terminal_request_issue(issue)
         }
-        let plan = @local_values.prepare_request_terminal_serialization_plan(
-          parent, input, request, compiled, definition,
-        ).unwrap_or_else(() => stop("LocalSerializationPlanUnavailable"))
-        command_preparation_result(
-          @local_values.complete_request_serialization_preparation(
-            parent, input, plan,
-          ).map_err(issue => CommandRequestPreparation(issue)),
-          stage=Some("request-content-plan-complete"),
-        )
-        @local_host.return_native_client_submitted_request_body(holder).unwrap_or_else(() => {
-            stop("LocalRequestBodyReturnPending")
-          },
-        )
-        |> ignore
-        business.request_body = None
-        @local_values.begin_request_content_managed_run(parent, request).unwrap_or_else(() => {
-            stop("LocalSerializationRunUnavailable")
-          },
-        )
-      }
       None =>
         match
           @local_host.adopt_original_local_values_request(

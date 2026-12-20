@@ -54,15 +54,11 @@ fn LocalCommandBusinessOriginal::close_publication_children(
   // only this original private generation after known pre-publication
   // failure; a confirmed Result keeps its original physical holding.
   if self.terminal_content_custody is Some(child) {
-    let cleanup = if self.publication_result is Some(result) && result.committed {
-      child.finish_published_generated()
-    } else {
-      child.abandon_unpublished_generated()
-    }
-    match cleanup {
-      Ok(true) => self.terminal_content_custody = None
-      Ok(false) => return Err(CommandBusinessPublication)
-      Err(issue) => return Err(CommandBusinessStore(issue))
+    let published = self.publication_result is Some(result) && result.committed
+    match @local_host.return_terminal_content_generation(child, published) {
+      Ok(_) => self.terminal_content_custody = None
+      Err(Store(issue)) => return Err(CommandBusinessStore(issue))
+      Err(Pending | Cancellation(_)) => return Err(CommandBusinessPublication)
     }
   }
   // Only managed aliases retire here. Their actual Store/DB, Compute and

@@ -190,7 +190,6 @@ fn LocalCommandPreparationOriginal::prepare_business_submission(
             runtime.assets,
             supplied,
             model_installed=model_compilation is Some(_),
-            terminal_content=true,
           ) {
           Ok(value) => value
           Err(ModelSourceUnavailable) =>

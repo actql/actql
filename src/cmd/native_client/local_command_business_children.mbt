@@ -642,25 +642,16 @@ fn LocalCommandPreparationOriginal::close_business_request_children(
         Ok(true) => business.model_run = None
       }
     }
+    // Logical retirement precedes physical retirement of this same Native
+    // backing. A terminal prefix must acknowledge its return before leaving.
+    let retired = @local_host.retire_original_local_values_request_payload(
+      business.request_run,
+      business.request_parent,
+    )
     if business.terminal_content_selected {
-      guard business.request_run is Some(run) &&
-        @local_values.cleanup_installed_managed_terminal_serialization(run)
-        is Ok(true) else {
-        return Err(CommandBusinessChildren)
-      }
+      guard retired is Ok(_) else { return Err(CommandBusinessChildren) }
       business.terminal_content_selected = false
     }
-    // Source preparation DATA is retained by this same caller only until its
-    // logical children finish. Do not root it through physical C retirement.
-    // Logical cleanup intentionally stays pending until this SAME Native
-    // initializer has observed its separate physical retirement and report.
-    // The Native close below still refuses any outstanding live reservation.
-    ignore(
-      @local_host.retire_original_local_values_request_payload(
-        business.request_run,
-        business.request_parent,
-      ),
-    )
     business.request_retiring = true
     match host.leave_domain_retained_execution(execution) {
       Err(issue) => return Err(CommandRetainedExecution(issue))

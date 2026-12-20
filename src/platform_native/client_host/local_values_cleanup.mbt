@@ -48,6 +48,24 @@ pub fn close_original_local_values_publication(
 }
 
 ///|
+/// Return the physical generation according to its original Save receipt.
+pub fn return_terminal_content_generation(
+  custody : @publication_store.CapturedContentCustody,
+  published : Bool,
+) -> Result[Unit, NativeLocalValuesCleanupIssue] {
+  let returned = if published {
+    custody.finish_published_generated()
+  } else {
+    custody.abandon_unpublished_generated()
+  }
+  match returned {
+    Ok(true) => Ok(())
+    Ok(false) => Err(Pending)
+    Err(issue) => Err(Store(issue))
+  }
+}
+
+///|
 /// Finish the live publication before execution and Request retirement. The
 /// Store is last because those children may still own its original scope.
 pub fn[E] close_original_local_values_children(

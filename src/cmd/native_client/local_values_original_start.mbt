@@ -55,6 +55,8 @@ fn local_original_publication_issue(
     Generation(_) => "LocalGenerationUnavailable"
     BusinessEntry(_) => "LocalBusinessScopeUnavailable"
     BusinessReturn(_) => "LocalBusinessScopeReturnPending"
+    Preparation(Limits) if business.terminal_content_selected =>
+      "LocalContentPublicationLimit"
     Preparation(Limits) => "LocalValuesPublicationLimit"
     ValuesWork(None) => "LocalValuesExecutionProfileNotSupported"
     ValuesWork(Some(original)) => {
@@ -108,6 +110,10 @@ fn local_original_publication_issue(
       }
       local_file_result_publication_failure_message(original)
     }
+    TerminalContent(original) =>
+      local_terminal_content_stop(original) catch {
+        ClientStop(value) => value
+      }
     TerminalMissing | TerminalObservation(_) | TerminalRetention(_) =>
       "LocalRunStateNeedsReconciliation"
   }
@@ -454,28 +460,36 @@ fn LocalCommandBusinessPreparation::special_run_execution(
           let normalization = self.normalization.unwrap_or_else(() => {
             stop("LocalOriginalNormalizationNotInstalled")
           })
-          let entries = @local_values.terminal_serialization_evidence_entries(
-            managed,
-          ).unwrap_or_else(() => stop("LocalContentPublicationLimit"))
           return Ok(execution => {
-            Ok(
-              local_execute_original_publish_terminal_content(
-                self,
-                settings,
-                run,
-                compiled,
+            try {
+              let authoring = self.publication_authoring(prepared)
+              owner.terminal_content_selected = true
+              let commit_timed = Ref(false)
+              defer (if commit_timed.val { native_timing_end(4) })
+              self.capture
+              .publish_original_terminal_content(
+                execution,
                 prepared,
-                request,
+                managed,
                 reference,
                 attempt,
-                owner,
-                execution.operation,
-                execution.publisher,
-                managed,
+                run.result_payload_bytes,
                 normalization,
-                entries,
-              ),
-            ) catch {
+                authoring,
+                local_utc_now,
+                () => @env.now().to_double(),
+                stage => {
+                  owner.retain_original_values_publication_stage(stage, () => {
+                    native_timing_begin(4)
+                    commit_timed.val = true
+                  })
+                },
+              )
+              .map(saved => saved.wire())
+              .map_err(issue => {
+                local_original_publication_issue(self, settings, owner, issue)
+              })
+            } catch {
               ClientStop(_) as issue => Err(issue)
             }
           })
@@ -652,6 +666,8 @@ fn LocalCommandBusinessOriginal::retain_original_values_publication_stage(
       }
     ObservedReceipt(receipt) =>
       business.run_receipt_original = Some(FreshRunReceipt(receipt))
+    GeneratedTerminalContent(original) =>
+      business.terminal_content_custody = Some(original)
     AbandonedTerminalContent => business.terminal_content_custody = None
   }
 }

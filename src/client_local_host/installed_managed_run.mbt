@@ -1585,7 +1585,17 @@ pub fn quiesce_installed_managed_run(
     return Ok(())
   }
   if value.serialization_prefix is Some(prefix) && !prefix.released {
-    return Err(CleanupPending)
+    guard value.content is SerializationContent(plan) &&
+      plan.terminal_output is Some(_) else {
+      return Err(CleanupPending)
+    }
+    // The retained Request owns this terminal prefix. Return it before
+    // removing the Run's backing. Other serialization borrows keep their owners.
+    match cleanup_installed_managed_serialization_prefix(value, plan) {
+      Ok(true) => ()
+      Ok(false) => return Err(CleanupPending)
+      Err(issue) => return Err(issue)
+    }
   }
   for read in value.reads {
     if read is Some(read) && read.ledger is Some(_) {

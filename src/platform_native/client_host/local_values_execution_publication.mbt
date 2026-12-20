@@ -11,6 +11,7 @@ pub(all) enum NativeLocalValuesPublicationStage {
   CommitEntered
   CommitObserved(@native_publication.NativeLocalPublicationAcknowledgement)
   ObservedReceipt(NativeLocalObservedRunState)
+  GeneratedTerminalContent(@publication_store.CapturedContentCustody)
   AbandonedTerminalContent
 }
 
@@ -26,6 +27,7 @@ pub(all) enum NativeLocalValuesExecutionPublicationIssue {
   Commit(@native_publication.NativeRunPublicationIssue)
   CancelledTerminal(NativeLocalAdoptionIssue)
   TerminalMissing
+  TerminalContent(NativeTerminalContentIssue)
   SourceGeometry
   SourceWork(NativeClientSourceWorkIssue)
   SourceSave(NativeLocalSourceSavePreparationIssue)
