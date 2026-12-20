@@ -106,6 +106,11 @@ export function bindPlacedFileGatewayDelivery(gateway, borrowCurrent) {
     },
   });
   return Object.freeze({
+    planTransfer(poll, signal) {
+      return gateway.retainedPlan({dispatch: poll.dispatch, signal,
+        original: {envelope: poll.envelope,
+          admit: ({wire, cid}) => placedFileReply(poll.admit(wire, cid))}});
+    },
     async send(dispatchEnvelope, receive, current, signal) {
       const reply = await gateway.dispatch({dispatchEnvelope, signal,
         ...observations(receive, current)});
@@ -251,7 +256,7 @@ export async function startHttpsOutboundSiteGateway({
     retained,
   ) => {
     const identity = control.identity(dispatch);
-    const key = operation === 'retained-current'
+    const key = retained?.envelope !== undefined
       ? `${operation}:${identity}:${createHash('sha256').update(retained.envelope).digest('hex')}`
       : `${operation}:${identity}`;
     const inputBindingBody = delivery?.inputBindingBody;
@@ -279,13 +284,11 @@ export async function startHttpsOutboundSiteGateway({
     const outputExpected = operation === 'output'
       ? control.outputExpectedIdentity(payloadRequest, transferRequest)
       : undefined;
-    const retainedEnvelope = operation === 'retained-plan'
+    const retainedEnvelope = retained?.envelope ?? (operation === 'retained-plan'
       ? retainedInput.retainedInputPlanEnvelope(retained.intent)
       : operation === 'retained-transfer'
         ? retainedInput.retainedInputTransferEnvelope(retained.plan)
-        : operation === 'retained-current'
-          ? retained.envelope
-          : undefined;
+        : undefined);
     let entry = pending.get(key);
     if (suppliedEnvelope !== undefined &&
         ((entry !== undefined && entry.envelope !== suppliedEnvelope) ||
@@ -298,7 +301,8 @@ export async function startHttpsOutboundSiteGateway({
         fail('OutboundObservationReceiverCollision');
       }
       if (retainedEnvelope !== undefined && (entry.envelope !== retainedEnvelope ||
-          entry.retained.returnSaved !== retained.returnSaved)) {
+          entry.retained.returnSaved !== retained.returnSaved ||
+          entry.retained.admitOriginalPlan !== retained.admitOriginalPlan)) {
         fail('OutboundRetainedInputBindingCollision');
       }
       if (operation === 'dispatch' &&
@@ -327,7 +331,7 @@ export async function startHttpsOutboundSiteGateway({
       fail('OutboundSiteGatewayCapacityExceeded');
     }
     const siteBinding = exactBinding(dispatch);
-    if (receiveOriginalObservation !== undefined &&
+    if ((receiveOriginalObservation !== undefined || retained?.admitOriginalPlan !== undefined) &&
         !Array.from(fingerprints.values()).includes(siteBinding)) {
       fail('OutboundSiteBindingUnavailable');
     }
@@ -579,7 +583,9 @@ export async function startHttpsOutboundSiteGateway({
         const saved = Object.freeze({wire: body,
           cid: `sha256:${createHash('sha256').update(body).digest('hex')}`});
         try {
-          admitted = entry.operation === 'retained-plan'
+          admitted = entry.retained.admitOriginalPlan !== undefined
+            ? entry.retained.admitOriginalPlan(saved)
+            : entry.operation === 'retained-plan'
             ? retainedInput.admitRetainedInputPlan(entry.retained.intent,
               saved, entry.retained.current, entry.retained.limits)
             : entry.operation === 'retained-transfer'
@@ -589,8 +595,10 @@ export async function startHttpsOutboundSiteGateway({
         // The common owner admits the exact report. The Host must confirm its
         // custody before we ACK or discard this transport delivery obligation.
         observationAdmissionAttempted = true;
-        await receiveRetainedInput(Object.freeze({operation: entry.operation,
-          dispatch: entry.dispatch, binding, saved, admitted}));
+        if (entry.retained.admitOriginalPlan === undefined) {
+          await receiveRetainedInput(Object.freeze({operation: entry.operation,
+            dispatch: entry.dispatch, binding, saved, admitted}));
+        }
         settle(entry, 'resolve', entry.retained.returnSaved ? saved : admitted);
         replyJson(response, 200, {accepted: true});
         return;
@@ -922,7 +930,17 @@ export async function startHttpsOutboundSiteGateway({
       return waitFor(dispatch, signal, 'query',
         {receiveOriginalObservation, prepareRetainedConsumerCurrent});
     },
-    retainedPlan({dispatch, intent, current, limits, signal} = {}) {
+    retainedPlan({dispatch, intent, current, limits, original, signal} = {}) {
+      if (original !== undefined) {
+        if (dispatch === undefined || !text(original?.envelope) ||
+            typeof original.admit !== 'function') {
+          fail('InvalidOutboundRetainedInputPlan');
+        }
+        return waitFor(dispatch, signal, 'retained-plan', undefined, undefined,
+          undefined, undefined, undefined, undefined, {
+            envelope: original.envelope, admitOriginalPlan: original.admit, discardWithoutWaiters: true,
+          });
+      }
       if (retainedInput === undefined || dispatch === undefined ||
           intent === undefined || current === undefined || limits === undefined) {
         fail('InvalidOutboundRetainedInputPlan');

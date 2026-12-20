@@ -125,6 +125,35 @@ function post(origin, path, material, body = '{}', extraHeaders = {}) {
   });
 }
 
+async function postFromSiteProcess(root, origin, path, peer, body = '{}') {
+  const {stdout} = await promisify(execFile)(process.execPath, [
+    '--input-type=module', '--eval', `
+      import {readFileSync} from 'node:fs';
+      import {request} from 'node:https';
+      const [url, peer, body] = process.argv.slice(1);
+      const response = request(url, {
+        method: 'POST',
+        ca: readFileSync('ca.crt'),
+        cert: readFileSync(peer + '.crt'),
+        key: readFileSync(peer + '.key'),
+        minVersion: 'TLSv1.3',
+        headers: {'content-type': 'application/json', 'content-length': Buffer.byteLength(body)},
+      }, async message => {
+        const chunks = [];
+        for await (const chunk of message) chunks.push(chunk);
+        console.log(JSON.stringify({
+          pid: process.pid, status: message.statusCode,
+          body: Buffer.concat(chunks).toString('utf8'),
+        }));
+      });
+      response.end(body);
+    `, new URL(path, origin).href, peer, body,
+  ], {cwd: root});
+  const result = JSON.parse(stdout);
+  assert.notEqual(result.pid, process.pid);
+  return result;
+}
+
 function postWithLostAck(origin, path, material, body) {
   return new Promise((resolve, reject) => {
     const request = httpsRequest(new URL(path, origin), {
@@ -296,34 +325,9 @@ test('outbound gateway dispatches without an inbound Site listener',
       cert: certificates_.siteCertificate,
       key: certificates_.siteKey,
     };
-    const physicalPoll = async (peer, generation = 1) => {
+    const physicalPoll = (peer, generation = 1) => {
       const poll = `/v1/sites/site-a/generations/${generation}/outbound/poll`;
-      const {stdout} = await promisify(execFile)(process.execPath, [
-        '--input-type=module', '--eval', `
-          import {readFileSync} from 'node:fs';
-          import {request} from 'node:https';
-          const [url, peer] = process.argv.slice(1);
-          const response = request(url, {
-            method: 'POST',
-            ca: readFileSync('ca.crt'),
-            cert: readFileSync(peer + '.crt'),
-            key: readFileSync(peer + '.key'),
-            minVersion: 'TLSv1.3',
-            headers: {'content-type': 'application/json', 'content-length': '2'},
-          }, async message => {
-            const chunks = [];
-            for await (const chunk of message) chunks.push(chunk);
-            console.log(JSON.stringify({
-              pid: process.pid, status: message.statusCode,
-              body: Buffer.concat(chunks).toString('utf8'),
-            }));
-          });
-          response.end('{}');
-        `, new URL(poll, gateway.origin).href, peer,
-      ], {cwd: root});
-      const result = JSON.parse(stdout);
-      assert.notEqual(result.pid, process.pid);
-      return result;
+      return postFromSiteProcess(root, gateway.origin, poll, peer);
     };
     const refused = await physicalPoll('foreign');
     assert.equal(refused.status, 404);
@@ -1817,4 +1821,65 @@ test('placed consumer current uses its exact Work waiter until that waiter retur
     assert.deepEqual(reads, ['dispatch', 'dispatch', 'query']);
     assert.equal(observations.length, 2);
     assert.deepEqual(custody.map(wire => JSON.parse(wire).challenge), ['dispatch', 'query']);
+  });
+
+test('placed File plan reports return only to the matching Work over mTLS',
+  {timeout: 15_000}, async t => {
+    await mkdir(scratch, {recursive: true});
+    const root = await mkdtemp(join(scratch, 'placed-file-plan-'));
+    t.after(() => rm(root, {recursive: true, force: true}));
+    const material = await certificates(root);
+    const producer = dispatch({dispatchId: 'work-file-producer'});
+    const source = '/v1/sites/site-a/generations/1/outbound';
+    const gateway = await startAdoptedHttpsOutboundSiteGateway({
+      key: material.serverKey.toString(),
+      cert: material.serverCertificate.toString(),
+      ca: material.ca.toString(),
+      peers: [
+        {fingerprint: material.siteFingerprint, site_key: 'site-a', site_generation: 1},
+        {fingerprint: new X509Certificate(material.foreignCertificate).fingerprint256,
+          site_key: 'site-b', site_generation: 7},
+      ],
+    }, {control});
+    t.after(() => gateway.close());
+    const delivery = bindPlacedFileGatewayDelivery(gateway);
+    const fromSite = (path, body) =>
+      postFromSiteProcess(root, gateway.origin, source + path, 'site', body);
+    const admitted = [];
+    const request = (edge, signal) => {
+      const envelope = JSON.stringify({edge});
+      const plan = delivery.planTransfer({dispatch: producer, envelope, admit(wire, cid) {
+        assert.equal(cid, physicalCid(wire));
+        if (wire !== envelope) return {$tag: 0, _0: new Error('ForeignTransfer')};
+        admitted.push(edge);
+        return {$tag: 1, _0: {edge}};
+      }}, signal);
+      plan.catch(() => {});
+      return plan;
+    };
+    const left = request('edge-left');
+    const right = request('edge-right');
+    assert.equal(gateway.pending(), 2);
+    const first = await fromSite('/poll');
+    assert.deepEqual(JSON.parse(first.body), {edge: 'edge-left'});
+    assert.equal((await postFromSiteProcess(root, gateway.origin, source + '/observations',
+      'foreign', first.body)).status, 404);
+    assert.deepEqual(admitted, []);
+    assert.ok((await fromSite('/observations', '{"edge":"unselected"}')).status >= 400);
+    assert.equal(gateway.pending(), 2);
+    assert.equal((await fromSite('/observations', first.body)).status, 200);
+    assert.deepEqual(await left, {edge: 'edge-left'});
+    const second = await fromSite('/poll');
+    assert.deepEqual(JSON.parse(second.body), {edge: 'edge-right'});
+    assert.equal((await fromSite('/observations', second.body)).status, 200);
+    assert.deepEqual(await right, {edge: 'edge-right'});
+    assert.deepEqual(admitted, ['edge-left', 'edge-right']);
+    const stop = new AbortController();
+    const stopped = request('edge-stopped', stop.signal);
+    const third = await fromSite('/poll');
+    stop.abort();
+    await assert.rejects(stopped, {name: 'AbortError'});
+    assert.ok((await fromSite('/observations', third.body)).status >= 400);
+    assert.equal(gateway.pending(), 0);
+    assert.deepEqual(admitted, ['edge-left', 'edge-right']);
   });

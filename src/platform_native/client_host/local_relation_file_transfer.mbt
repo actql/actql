@@ -743,6 +743,17 @@ pub type NativePlacedFileProducerOutput = (
 ]
 
 ///|
+/// The original File Work admits the producer's reply to this read-only poll.
+pub struct NativePlacedFileTransferPlanPoll {
+  dispatch : @remote_site.DispatchRequest
+  envelope : String
+  admit : (String, String) -> Result[
+    @remote_site.RemoteRetainedInputPlan,
+    NativeLocalFileTransferIssue,
+  ]
+}
+
+///|
 /// I/O borrowed from one already adopted execution Site and its Transfer.
 /// Transfer reads the exact retained producer output. Its physical reader stays
 /// with the Transfer until the receipt or a confirmed stop returns it.
@@ -760,7 +771,7 @@ pub(all) struct NativePlacedFilePhysical[P] {
     NativePlacedFileReceive,
   ) -> NativePlacedFileObservation? noraise
   stop_producer : (@remote_site.DispatchRequest) -> Bool
-  plan_transfer : async (@remote_site.RemoteRetainedInputIntent) -> Result[
+  plan_transfer : async (NativePlacedFileTransferPlanPoll) -> Result[
     @remote_site.RemoteRetainedInputPlan,
     NativeLocalFileTransferIssue,
   ] noraise
@@ -1016,16 +1027,37 @@ pub fn[P] NativeClientRelationFileWork::placed_compute_task(
       Ok(value) => value
       Err(issue) => return Err(RetainedInput(issue))
     }
-    let plan = match (physical.plan_transfer)(intent) {
+    let envelope = match
+      @remote_site.remote_poll_retained_input_plan_json(intent) {
+      Ok(body) => body
+      Err(_) => return Err(RetainedInput(@host.Encoding))
+    }
+    let poll : NativePlacedFileTransferPlanPoll = {
+      dispatch: producer_request,
+      envelope,
+      admit: (body, cid) => {
+        let plan = match
+          @remote_site.admit_remote_retained_input_plan_json(
+            body,
+            cid,
+            intent,
+            authority.max_chunks,
+            authority.max_manifest_bytes,
+            authority.max_referenced_bytes,
+          ) {
+          Ok(value) => value
+          Err(_) => return Err(RetainedInput(@host.ForeignTransfer))
+        }
+        @host.validate_client_retained_input_plan(
+          original, intent, plan, transfer_current,
+        )
+        .map(_ => plan)
+        .map_err(issue => RetainedInput(issue))
+      },
+    }
+    let plan = match (physical.plan_transfer)(poll) {
       Ok(value) => value
       Err(issue) => return Err(issue)
-    }
-    match
-      @host.validate_client_retained_input_plan(
-        original, intent, plan, transfer_current,
-      ) {
-      Ok(_) => ()
-      Err(issue) => return Err(RetainedInput(issue))
     }
     // The physical plan wait and authorization can outlive the selected slot.
     if !execution.current() {
