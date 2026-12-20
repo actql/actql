@@ -1230,8 +1230,9 @@ try {
 }
 `;
 
-async function checkDirectFileEffect(mode: 'local' | 'remote') {
-  const project = join(scratch.path, 'direct-file-effect-' + mode);
+async function checkDirectFileEffect(mode: 'local' | 'remote', approveWithCli = false) {
+  const name = approveWithCli ? 'cli-approval' : mode;
+  const project = join(scratch.path, 'direct-file-effect-' + name);
   const home = join(project, 'home');
   await mkdir(home, {recursive: true, mode: 0o700});
   for (const [file, body] of Object.entries(effectFiles)) {
@@ -1257,10 +1258,20 @@ async function checkDirectFileEffect(mode: 'local' | 'remote') {
   const step = (phase: 'submit' | 'approve' | 'cold') =>
     child(['--input-type=module', '-e', directFileEffectOperation, project, phase, handoff,
       JSON.stringify(effectDefinition.effect), mode],
-    consumer, environment, 'direct-file-effect-' + mode + '-' + phase);
+    consumer, environment, 'direct-file-effect-' + name + '-' + phase);
   const first = step('submit');
   assert.equal(await readFile(target, 'utf8'), effectBefore);
-  const approved = step('approve');
+  let approved;
+  if (approveWithCli) {
+    const {checkpoint} = JSON.parse(await readFile(handoff, 'utf8'));
+    approved = child([cli, '--mode', 'local', '--config', join(project, 'actql.config.json'),
+      '--state-dir', state, 'approve', checkpoint, '--wait', '--json'],
+    project, environment, 'direct-file-effect-cli-approval');
+    assert.equal(JSON.parse(approved.stdout).status, 'succeeded');
+  } else {
+    approved = step('approve');
+    assert.deepEqual(JSON.parse(approved.stdout), JSON.parse(first.stdout));
+  }
   assert.notEqual(approved.pid, first.pid);
   assert.equal(await readFile(target, 'utf8'), effectAfter);
   const database = join(state, 'state/client.sqlite3');
@@ -1268,7 +1279,6 @@ async function checkDirectFileEffect(mode: 'local' | 'remote') {
   await rename(target, target + '.withheld');
   const cold = step('cold');
   assert.notEqual(cold.pid, approved.pid);
-  assert.deepEqual(JSON.parse(approved.stdout), JSON.parse(first.stdout));
   assert.deepEqual(JSON.parse(cold.stdout), JSON.parse(first.stdout));
   const reopened = await stat(database);
   assert.equal(reopened.dev, original.dev);
@@ -1309,6 +1319,7 @@ try {
     checkDuckDBSources(), checkFileSources(), checkCancelledSaveReplay(), checkHttpsSourceReplay(),
     checkFirstLocalOpening(), checkHttpsFailedAcquisition(), checkHttpsFailedSecondSourceTable(), checkTerminalContent(),
     checkDirectFileEffect('local'), checkDirectFileEffect('remote'),
+    checkDirectFileEffect('local', true),
   ]);
   const failures = checks.flatMap(result => result.status === 'rejected' ? [result.reason] : []);
   const [duckdb, file] = checks;
