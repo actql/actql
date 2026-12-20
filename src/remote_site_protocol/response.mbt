@@ -75,31 +75,16 @@ fn emit_response_wire_record(
 }
 
 ///|
-/// Emit a complete status observation. Durable evidence must be transported
-/// as one exact typed tuple; CID-only or partial evidence is never emitted.
-pub fn remote_dispatch_status_json(
+/// Project a typed status from the original Site record. Local delivery keeps
+/// the same evidence and state admission as wire delivery.
+pub fn prepare_remote_dispatch_status(
   record : DispatchRecord,
   evidence : RemoteExecutionEvidence?,
   subject : RemoteManagedOutputSubject?,
   measurement : RemoteManagedOutputMeasurement?,
   source_observation~ : RemoteSourceObservation? = None,
-) -> Result[String, DispatchIssue] {
-  let state = dispatch_record_state_codes(record)
-  let complete = evidence is Some(_) &&
-    subject is Some(_) &&
-    measurement is Some(_)
-  if (state[1] == 2) != complete {
-    return Err(InvalidDispatch)
-  }
-  match source_observation {
-    Some(value) =>
-      if !complete ||
-        !remote_source_observation_matches_dispatch(value, record.request) {
-        return Err(InvalidDispatch)
-      }
-    None => ()
-  }
-  let evidence_values = match (evidence, subject, measurement) {
+) -> Result[RemoteDispatchResponse, DispatchIssue] {
+  let complete = match (evidence, subject, measurement) {
     (Some(execution), Some(output), Some(measured)) => {
       if !remote_managed_output_subject_matches_evidence(
           output,
@@ -109,6 +94,61 @@ pub fn remote_dispatch_status_json(
         !remote_managed_output_subject_matches_measurement(output, measured) {
         return Err(InvalidDispatch)
       }
+      true
+    }
+    (None, None, None) => false
+    _ => return Err(InvalidDispatch)
+  }
+  if (record.evidence is EvidenceDurable(_, _, _)) != complete {
+    return Err(InvalidDispatch)
+  }
+  if source_observation is Some(source) &&
+    (
+      !complete ||
+      !remote_source_observation_matches_dispatch(source, record.request)
+    ) {
+    return Err(InvalidDispatch)
+  }
+  Ok({
+    kind: StatusReply,
+    dispatch_request_cid: record.request.dispatch_request_cid,
+    revision: record.revision,
+    execution: execution_state_code(record.execution),
+    evidence_state: evidence_state_code(record.evidence),
+    cleanup: cleanup_state_code(record.cleanup),
+    material_available: record.material_available,
+    quarantined_capacity: record.quarantined_capacity,
+    evidence,
+    subject,
+    measurement,
+    source_observation,
+  })
+}
+
+///|
+/// Emit a complete status observation. Durable evidence must be transported
+/// as one exact typed tuple; CID-only or partial evidence is never emitted.
+pub fn remote_dispatch_status_json(
+  record : DispatchRecord,
+  evidence : RemoteExecutionEvidence?,
+  subject : RemoteManagedOutputSubject?,
+  measurement : RemoteManagedOutputMeasurement?,
+  source_observation~ : RemoteSourceObservation? = None,
+) -> Result[String, DispatchIssue] {
+  let status = match
+    prepare_remote_dispatch_status(
+      record,
+      evidence,
+      subject,
+      measurement,
+      source_observation~,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  let evidence_values = match
+    (status.evidence, status.subject, status.measurement) {
+    (Some(execution), Some(output), Some(measured)) => {
       let execution_wire = match remote_execution_evidence_json(execution) {
         Ok(value) => value
         Err(issue) => return Err(issue)

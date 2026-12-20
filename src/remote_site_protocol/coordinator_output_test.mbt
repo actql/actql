@@ -145,8 +145,12 @@ test "Coordinator output transitions issue exact durable bodies" {
       ).unwrap(),
       true,
     ).unwrap().1
+  let (typed_poll, prepared_wire) = @remote_site_protocol.prepare_remote_output_plan_poll(
+    @remote_site_protocol.remote_poll_output_request(output),
+    @remote_site_protocol.remote_poll_output_intent(output),
+  ).unwrap()
   let initial = @remote_site_protocol.prepare_durable_coordinator_output_record(
-    output, plan,
+    typed_poll, plan,
   ).unwrap()
   assert_eq(
     @payload.publication_payload_request_identity(
@@ -193,6 +197,7 @@ test "Coordinator output transitions issue exact durable bodies" {
     @remote_site_protocol.remote_poll_output_request(output),
     @remote_site_protocol.remote_poll_output_intent(output),
   ).unwrap()
+  assert_eq(prepared_wire, exact_poll)
   assert_eq(
     @remote_site_protocol.durable_coordinator_output_record_poll_json(initial),
     Ok(exact_poll),

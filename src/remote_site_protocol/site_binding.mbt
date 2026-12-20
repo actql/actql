@@ -58,3 +58,36 @@ pub fn site_restart_next_binding_json(
     restart.journal.protocol_version,
   )
 }
+
+///|
+/// Identity retained by the Site Journal for one active generation.
+pub struct SiteJournalBinding {
+  site_key : String
+  site_generation : Int32
+  runtime_revision : String
+}
+
+///|
+/// Admit the same canonical binding that the Site Journal writes.
+pub fn admit_site_journal_binding_json(
+  wire : String,
+) -> Result[SiteJournalBinding, DispatchIssue] {
+  try {
+    let object = evidence_object(evidence_root(wire, 4096, 8, 1), [
+      "protocol_version", "runtime_revision", "site_generation", "site_key", "version",
+    ])
+    let site_key = evidence_text(object, "site_key")
+    let site_generation = evidence_int(object, "site_generation")
+    let runtime_revision = evidence_text(object, "runtime_revision")
+    let protocol = evidence_text(object, "protocol_version")
+    if emit_site_journal_binding(
+        site_key, site_generation, runtime_revision, protocol,
+      ) !=
+      Ok(wire) {
+      return Err(InvalidJournal)
+    }
+    Ok({ site_key, site_generation, runtime_revision, })
+  } catch {
+    EvidenceJsonStop => Err(InvalidJournal)
+  }
+}

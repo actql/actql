@@ -41,6 +41,27 @@ test "Bundle constructor refusal and original failed SQLite custody remain disti
     root.inspect_generation(".actql-runtime-bundle.lock").unwrap(),
     None,
   )
+  guard open_runtime_bundle_store_with_custody(
+      sqlite,
+      crypto,
+      path,
+      native_bundle_authorities(),
+      "aarch64-apple-darwin",
+      22L,
+      8,
+      8,
+      1048576L,
+      existing_catalog_only=true,
+    )
+    is Err(CleanupRequired(absent)) else {
+    fail("A borrower created a missing RuntimeBundle database")
+  }
+  assert_true(absent.issue() is Database(@sqlite.DatabaseOpen(_)))
+  absent.retry_cleanup().unwrap()
+  assert_eq(
+    root.inspect_generation(".actql-runtime-bundle.sqlite3").unwrap(),
+    None,
+  )
   root.create_directory(".actql-runtime-bundle.sqlite3").unwrap() |> ignore
   root.close().unwrap()
   let failure = match

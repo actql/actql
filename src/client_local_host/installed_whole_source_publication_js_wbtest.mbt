@@ -126,7 +126,8 @@ async fn check_whole_source_publication_fixture(pending~ : Bool) -> Unit {
       | ContentQuery(_)
       | ContentSource(_)
       | EffectMaterials(_)
-      | InferMaterials(_),
+      | InferMaterials(_)
+      | TaskMaterials(_),
     ) => fail("whole module: unexpected domain constructor")
     Err(Installed(_)) => fail("whole module: Installed")
     Err(Construction(issue)) => {

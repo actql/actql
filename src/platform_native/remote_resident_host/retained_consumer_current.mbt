@@ -138,6 +138,14 @@ pub fn prepare_resident_placed_consumer_from_attempt(
     // decides the resulting refusal; a placed input never becomes a Source.
     Ok(None) | Err(_) => return Ok(None)
   }
+  let (_, task_key) = @remote.dispatch_request_task_scope(consumer)
+  guard @host.prepared_client_task_index_for_node(materials.prepared, task_key)
+    is Some(task) &&
+    @host.checked_placed_client_task_obligations_cid(materials.prepared, task)
+    is Ok(expected) &&
+    expected == @remote.dispatch_request_obligations_cid(consumer) else {
+    return Err(retained_execution_failed(Input(@output.InvalidBinding)))
+  }
   let placed = match
     restore_resident_placed_retained_input(
       dispatch, materials, route, site, journal, destination, root, client, observations_url,

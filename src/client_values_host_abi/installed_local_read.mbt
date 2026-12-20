@@ -942,8 +942,11 @@ pub fn client_close_installed_local_sdk(
     }
     if original.submission is Some(submission) &&
       physical_equal(submission.connection, lease.connection) {
-      let returned = submission.finish_original_model_transport()
-      match returned.bind(_ => submission.close()) {
+      let returned = match submission.finish_original_model_transport() {
+        Ok(_) => submission.close_after_transfer()
+        Err(issue) => Err(issue)
+      }
+      match returned {
         Err(issue) => return Err(Submission(issue))
         Ok(_) => original.submission = None
       }

@@ -83,7 +83,7 @@ pub fn open_resident_source_compute(@run_publication_host.PreparedClientProgram,
 
 pub fn plan_resident_output(ResidentExecuted, @remote_journal.Journal, String, String, Int32, @remote_site_protocol.RemotePollOutput) -> Result[@remote_site_protocol.RemoteOutputPlan, ResidentOutputIssue]
 
-pub fn plan_resident_retained_input_transfer(@remote_runtime.NativeRemoteRuntime, @run_publication_host.ClientRetainedInputProducer, @remote_site_protocol.RemoteRetainedInputIntent, @run_publication_host.ClientRetainedInputCurrent, @execution_site.ExecutionSite) -> Result[@remote_site_protocol.RemoteRetainedInputPlan, ResidentRetainedTransferIssue]
+pub fn plan_resident_retained_input_transfer(@remote_runtime.NativeRemoteRuntime, @run_publication_host.ClientRetainedInputProducer, @remote_site_protocol.RemoteRetainedInputIntent, @run_publication_host.ClientRetainedInputCurrent, @execution_site.ExecutionSite, live_destination_limits? : ResidentRetainedPlanDestinationLimits?) -> Result[@remote_site_protocol.RemoteRetainedInputPlan, ResidentRetainedTransferIssue]
 
 pub fn prepare_resident_cancelled_receiver_cleanup(@remote_journal.Journal, @execution_site.ExecutionSite, @remote_resident_site.ResidentSiteDelegation, @run_publication_host.ClientRecordedSourceCleanup, @remote_site_protocol.DispatchRequest, @remote_site_protocol.RemoteRetainedInputIntent, @remote_site_protocol.RemoteRetainedInputPlan, @remote_transfer_journal.Journal, @filesystem.Root, @remote_standard_host.NativeRemoteStandardTransferBindingLimits, () -> Bool) -> Result[() -> Result[Unit, ResidentStoppedRetainedCleanupIssue], ResidentStoppedRetainedCleanupIssue]
 
@@ -751,6 +751,12 @@ pub(all) enum ResidentRetainedExecutionIssue {
   Inventory(@actql/actql/run_publication.PublicationInventoryIssue)
   EffectMaterials(@run_publication_host.ClientEffectRunMaterialsIssue)
   EffectDispatch(@run_publication_host.ClientEffectSourceDispatchIssue)
+}
+
+pub(all) struct ResidentRetainedPlanDestinationLimits {
+  max_chunks : Int32
+  max_manifest_bytes : Int32
+  max_referenced_bytes : Int64
 }
 
 pub struct ResidentRetainedProducerContext {

@@ -77,6 +77,23 @@ pub fn admit_coordinator_output_plan(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
+  admit_coordinator_output_plan_for_poll(
+    dispatch, output, plan_body, expected_result_definition_cid, max_chunks, max_manifest_bytes,
+    max_referenced_bytes,
+  )
+}
+
+///|
+/// Admit the Site's reply to the same typed poll the Coordinator issued.
+pub fn admit_coordinator_output_plan_for_poll(
+  dispatch : DurableCoordinatorDispatchRecord,
+  output : RemotePollOutput,
+  plan_body : String,
+  expected_result_definition_cid : String,
+  max_chunks : Int32,
+  max_manifest_bytes : Int32,
+  max_referenced_bytes : Int64,
+) -> Result[(RemotePollOutput, RemoteOutputPlan), DispatchIssue] {
   let request = remote_poll_output_request(output)
   let retained = durable_coordinator_dispatch_record_request(dispatch)
   if dispatch_request_identity(request) != dispatch_request_identity(retained) ||
@@ -340,6 +357,131 @@ pub fn restore_durable_coordinator_output_record(
 }
 
 ///|
+/// Match an independently admitted reply after an insert collision or
+/// unconfirmed COMMIT without changing the retained output revision.
+pub fn DurableCoordinatorOutputRecord::matches_plan(
+  self : DurableCoordinatorOutputRecord,
+  output : RemotePollOutput,
+  plan : RemoteOutputPlan,
+) -> Bool {
+  remote_output_intent_identity(self.output.intent) ==
+  remote_output_intent_identity(output.intent) &&
+  remote_output_plan_identity(self.plan) == remote_output_plan_identity(plan)
+}
+
+///|
+/// Prepare the first offer without advancing an in-memory Coordinator ahead
+/// of its original Write. A previously offered record yields no new wire.
+pub fn prepare_durable_coordinator_output_offer(
+  durable : DurableCoordinatorOutputRecord,
+) -> Result[(DurableCoordinatorOutputRecord, String)?, DispatchIssue] {
+  if durable.revision != 0 {
+    return Ok(None)
+  }
+  let record = match coordinator_pending_output_record(durable) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  prepare_coordinator_output_unknown(record)
+  .bind(transition => {
+    advance_durable_coordinator_output_record(durable, transition)
+  })
+  .bind(next => {
+    durable_coordinator_output_request_json(next).map(wire => Some((next, wire)))
+  })
+}
+
+///|
+fn coordinator_pending_output_record(
+  durable : DurableCoordinatorOutputRecord,
+) -> Result[CoordinatorOutputRecord, DispatchIssue] {
+  coordinator_output_progress_from_code(durable.progress_code).map(progress => {
+    output: durable.output,
+    payload_request: durable.plan.payload_request,
+    transfer_request: durable.plan.transfer_request,
+    revision: durable.revision,
+    progress,
+    result: None,
+  })
+}
+
+///|
+/// The checked Site report still needs the original Transfer and Store seal.
+/// The owner may send the returned ACK only after that verification and COMMIT.
+pub fn prepare_durable_coordinator_output_report(
+  durable : DurableCoordinatorOutputRecord,
+  body : String,
+) -> Result[
+  (
+    DurableCoordinatorOutputRecord?,
+    String,
+    @transfer.RemoteTransferRequest,
+    String,
+    String,
+  ),
+  DispatchIssue,
+] {
+  if durable.revision == 0 {
+    return Err(InvalidTransition)
+  }
+  let result = match
+    admit_remote_output_result_json(
+      body,
+      durable.output,
+      durable.plan.payload_request,
+      durable.plan.transfer_request,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  let next = if durable.progress_code == 2 {
+    if durable.result_json != body {
+      return Err(StateCollision)
+    }
+    None
+  } else {
+    let record = match coordinator_pending_output_record(durable) {
+      Ok(value) => value
+      Err(issue) => return Err(issue)
+    }
+    let transition = match
+      prepare_admitted_coordinator_output_success(record, result) {
+      Ok(value) => value
+      Err(issue) => return Err(issue)
+    }
+    match advance_durable_coordinator_output_record(durable, transition) {
+      Ok(value) => Some(value)
+      Err(issue) => return Err(issue)
+    }
+  }
+  remote_output_report_reply_json(result, RemoteOutputReportReply::Accepted).map(ack => {
+      (
+        next,
+        remote_output_result_payload_digest(result),
+        durable.plan.transfer_request,
+        result.transfer_reply_json,
+        ack,
+      )
+    },
+  )
+}
+
+///|
+pub fn DurableCoordinatorOutputRecord::same_plan(
+  self : Self,
+  other : Self,
+) -> Bool {
+  self.matches_plan(other.output, other.plan)
+}
+
+///|
+pub fn durable_coordinator_output_occurrence_key(
+  durable : DurableCoordinatorOutputRecord,
+) -> String {
+  coordinator_output_occurrence_key(durable.output)
+}
+
+///|
 pub fn durable_coordinator_output_record_json(
   durable : DurableCoordinatorOutputRecord,
 ) -> String {
@@ -387,6 +529,14 @@ pub fn durable_coordinator_output_admit_transfer_reply_json(
     Ok(body) if body == reply => Ok(body)
     _ => Err(InvalidDispatch)
   }
+}
+
+///|
+/// Lend the original plan's destination request to the authorized receiver.
+pub fn durable_coordinator_output_transfer_request(
+  durable : DurableCoordinatorOutputRecord,
+) -> @transfer.RemoteTransferRequest {
+  durable.plan.transfer_request
 }
 
 ///|

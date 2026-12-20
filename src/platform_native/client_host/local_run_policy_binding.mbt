@@ -946,6 +946,7 @@ fn NativeLocalRunPolicyBinding::accept_submitted_run_with_operations(
   operations~ : NativeClientJournalOperationAccess,
   managed~ : @local.ClientInstalledManagedRun? = None,
   infer_materials~ : @host.ClientLocalNodeInferFirstWriteMaterials? = None,
+  captured_task_materials~ : @host.ClientLocalNodeCapturedTaskFirstWriteMaterials? = None,
 ) -> Result[NativeClientSubmittedIntentRecord, NativeClientRunJournalIssue] {
   match
     self.host.journal.authorize_submitted_run(
@@ -1011,15 +1012,18 @@ fn NativeLocalRunPolicyBinding::accept_submitted_run_with_operations(
       Err(issue) => return Err(issue)
     }
   }
-  let (publication_policy, task_materials) = match infer_materials {
-    None => (None, None)
-    Some(original) => {
-      guard original.journal_inputs(request, compiled, definition)
-        is Some((policy, cid, rows)) else {
-        return Err(CustodyLost)
-      }
-      (Some(policy), Some((cid, rows)))
-    }
+  let (publication_policy, task_materials) = match
+    (infer_materials, captured_task_materials) {
+    (None, None) => (None, None)
+    (Some(original), None) if original.journal_inputs(
+        request, compiled, definition,
+      )
+      is Some((policy, cid, rows)) => (Some(policy), Some((cid, rows)))
+    (None, Some(original)) if original.journal_inputs(
+        request, compiled, definition,
+      )
+      is Some((policy, cid, rows)) => (Some(policy), Some((cid, rows)))
+    _ => return Err(CustodyLost)
   }
   self.host.journal.accept_original_submitted_run(
     self.host.epoch,

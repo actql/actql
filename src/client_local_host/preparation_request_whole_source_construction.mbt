@@ -795,6 +795,7 @@ pub fn[I] prepare_request_whole_file_module(
   provider_factory~ : (@execution.ExecutionCapacity) -> Array[
     @local.ManagedProvider,
   ],
+  dispatch_materials~ : ClientCapturedTaskMaterialsSelection? = None,
 ) -> Result[
   ClientInstalledWholeSourceCapacity,
   ClientRequestWholeFileModuleIssue,
@@ -848,6 +849,7 @@ pub fn[I] prepare_request_whole_file_module(
     manifests~,
     compilation_limits~,
     provider_factory~,
+    dispatch_materials~,
   ) catch {
     issue => return Err(WholeFileModule(issue))
   }

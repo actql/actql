@@ -42,6 +42,67 @@ fn retained_input_run(
 }
 
 ///|
+test "captured Source task bytes are lent only to the original Run Write" {
+  let (prepared, compilation, _, _) = retained_input_run("source-material")
+  let issue_run = fn() {
+    issue_client_task_compiled_run(
+      prepared,
+      compilation,
+      retained_input_cid("a"),
+      retained_input_cid("b"),
+      "2099-01-01T00:00:00.000Z",
+    ).unwrap()
+  }
+  let compiled = issue_run()
+  let definition = issue_client_compiled_run_definition(
+    compiled, "retained-scope", "source-material", "2026-10-05T00:00:00.000Z", "2099-01-01T00:00:00.000Z",
+  ).unwrap()
+  let request = prepare_client_request_identity(
+    prepared,
+    retained_input_cid("b"),
+    "source-material",
+    retained_input_cid("d"),
+  ).unwrap()
+  let original = issue_original_client_captured_task_run_materials(
+    request,
+    compiled,
+    definition,
+    None,
+    (_, _, _, _) => true,
+  ).unwrap()
+  let paid = prepare_client_local_node_captured_task_first_write_materials(
+    original,
+    (_, _) => true,
+    () => true,
+  ).unwrap()
+  let (_, cid, rows) = paid
+    .journal_inputs(request, compiled, definition)
+    .unwrap()
+  let saved = read_client_task_material_original(
+    client_request_scope_cid(request),
+    cid,
+    (table, key) => {
+      if table != "client_task_run_materials" {
+        return Err("wrong material table")
+      }
+      for row in rows {
+        if row.0 == key {
+          return Ok(Some({ key, body: row.1, revision: 0L, }))
+        }
+      }
+      Ok(None)
+    },
+    "missing material",
+  ).unwrap()
+  assert_true(physical_equal(paid.task_original(), original))
+  assert_eq(
+    saved,
+    client_captured_task_run_materials_wire(paid.task_original()),
+  )
+  assert_true(paid.journal_inputs(request, issue_run(), definition) is None)
+}
+
+///|
 fn retained_input_completed(
   run : String,
   task : String,
@@ -51,6 +112,8 @@ fn retained_input_completed(
   measurement_cid~ : String = retained_input_cid("b"),
   input_binding_cid~ : String = retained_input_cid("1"),
   manifest_cid~ : String = retained_input_cid("9"),
+  authority~ : String = "authority-a",
+  site_key~ : String = "site-a",
 ) -> (
   @remote.DispatchRecord,
   @remote.RemoteExecutionEvidence,
@@ -58,18 +121,18 @@ fn retained_input_completed(
 ) {
   let bundle = retained_input_cid("a")
   let site = @site.create_site(
-    "site-a", generation, bundle, 4, 4, 1048576L, 1048576L,
+    site_key, generation, bundle, 4, 4, 1048576L, 1048576L,
   ).unwrap()
   let journal = @remote.create_site_dispatch_journal(
     site, "actql-remote-site/0.1",
   ).unwrap()
   let request = @remote.prepare_dispatch_request(
-    "authority-a",
+    authority,
     run,
     task,
     attempt,
     "producer-dispatch",
-    "site-a",
+    site_key,
     generation,
     bundle,
     "local",
@@ -176,7 +239,7 @@ test "retained input resolves the original Source to checked consumer port" {
 
 ///|
 test "retained transfer selects the checked producer for each JOIN receiving port" {
-  let (prepared, compilation, admission, definition) = retained_input_run(
+  let (prepared, compilation, _, _) = retained_input_run(
     "retained-join",
     document=multi_source_program,
   )
@@ -185,6 +248,53 @@ test "retained transfer selects the checked producer for each JOIN receiving por
     2,
     0,
   ).unwrap()
+  let compiled = issue_client_task_compiled_run(
+    prepared,
+    compilation,
+    retained_input_cid("a"),
+    retained_input_cid("b"),
+    "2099-01-01T00:00:00.000Z",
+  ).unwrap()
+  let admission = client_compiled_run_admission(compiled)
+  let definition = issue_client_compiled_run_definition(
+    compiled, "retained-scope", "retained-join", "2026-10-05T00:00:00.000Z", "2099-01-01T00:00:00.000Z",
+  ).unwrap()
+  let request = prepare_client_request_identity(
+    prepared,
+    retained_input_cid("b"),
+    "retained-join",
+    retained_input_cid("d"),
+  ).unwrap()
+  let original = issue_original_client_captured_task_run_materials(
+    request,
+    compiled,
+    definition,
+    None,
+    (_, _, _, _) => true,
+  ).unwrap()
+  // Both edges exist, but the current wire cannot dispatch both in one
+  // retained request. Placement must refuse before a Transfer opens.
+  let site = retained_compute_placement_offer(
+    retained_input_cid("a"),
+    "site-a",
+    1,
+    1L,
+  )
+  let observations = Ref(0)
+  assert_true(
+    plan_client_captured_site_placement(
+      original,
+      consumer,
+      [site],
+      (_, _, _) => {
+        observations.val += 1
+        true
+      },
+      _ => Some(()),
+    )
+    is Err(RetainedInput(ForeignConsumer)),
+  )
+  assert_eq(observations.val, 0)
   let projection = @strategy_view.prepare_retained_task_projection(
     prepared_client_graph(prepared),
     consumer,

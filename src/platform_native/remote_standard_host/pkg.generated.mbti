@@ -9,6 +9,7 @@ import {
   "actql/actql/physical_resources",
   "actql/actql/physical_strategy_host",
   "actql/actql/pipeline_check_context",
+  "actql/actql/pipeline_typing",
   "actql/actql/platform_native/filesystem",
   "actql/actql/platform_native/http_client",
   "actql/actql/platform_native/publication_store",
@@ -102,6 +103,8 @@ pub fn open_native_remote_observed_output_manifest_reader(@remote_runtime.Native
 
 pub fn open_native_remote_observed_output_reader(@remote_runtime.NativeRemoteRuntime, @remote_journal.Journal, @remote_site_protocol.DispatchRequest, @remote_runtime.NativeRemoteRuntimeCompletion, Int32) -> Result[@remote_runtime.NativeRemoteOutputReader, NativeRemoteStandardSiteComponentIssue]
 
+pub fn open_native_remote_observed_transfer_source(@remote_runtime.NativeRemoteRuntime, @remote_journal.Journal, @remote_site_protocol.DispatchRequest, @remote_runtime.NativeRemoteRuntimeCompletion, @remote_transfer.RemoteTransferRequest, Int32, require_current? : () -> Bool) -> Result[@remote_transfer_client.NativeRemoteTransferChunkSource, NativeRemoteStandardSiteComponentIssue]
+
 pub fn open_native_remote_standard_site_component(@execution_site.ExecutionSite, @runtime_bundle.NativeActiveRuntimeBinding, String, String, Array[NativeRemoteStandardTaskExecutor], @remote_journal.Journal, @runtime_bundle.NativeRuntimeBundleStore, Array[@remote_site_protocol.RemoteDispatchBudget], @http_client.Client, String, String) -> Result[NativeRemoteStandardSiteComponent, NativeRemoteStandardSiteComponentIssue]
 
 pub fn open_native_remote_standard_site_distribution(@execution_site.ExecutionSite, @runtime_bundle.NativeActiveRuntimeBinding, String, String, Array[NativeRemoteStandardTaskExecutor], @remote_journal.Journal, @runtime_bundle.NativeRuntimeBundleStore, Array[@remote_site_protocol.RemoteDispatchBudget], @http_client.Client, String, String) -> Result[NativeRemoteStandardSiteDistribution, NativeRemoteStandardSiteDistributionIssue]
@@ -114,9 +117,9 @@ pub fn prepare_native_remote_observed_output_plan(String, Int32, @remote_runtime
 
 pub fn prepare_native_remote_retained_task_input(@run_publication_host.ClientRetainedInputProducer, @remote_transfer.RemoteTransferRecord, @remote_transfer.RemoteTransferDestinationReceipt, String, NativeRemoteRetainedInputCurrent, Int32) -> Result[NativeRemoteRetainedTaskInput, NativeRemoteRetainedTaskInputIssue]
 
-pub fn prepare_native_remote_standard_acquired_run_owner(@physical_strategy_host.CapturedDAG, Int32, () -> Bool, output_storage? : (() -> Result[@retained_task_file.NativeRetainedTaskFile, String])?, source_observation? : ((@remote_site_protocol.DispatchRequest) -> Result[@remote_site_protocol.RemoteSourceObservation, @remote_site_protocol.DispatchIssue])?) -> Result[NativeRemoteStandardRunOwner, NativeRemoteStandardHostIssue]
+pub fn prepare_native_remote_standard_acquired_run_owner(@physical_strategy_host.CapturedDAG, Int32, () -> Bool, output_storage? : (() -> Result[@retained_task_file.NativeRetainedTaskFile, String])?, source_observation? : ((@remote_site_protocol.DispatchRequest, @run_publication_host.PublicationOutputExport) -> Result[@remote_site_protocol.RemoteSourceObservation, String])?) -> Result[NativeRemoteStandardRunOwner, NativeRemoteStandardHostIssue]
 
-pub fn prepare_native_remote_standard_acquired_task_owner(@physical_strategy_host.CapturedDAG, Int32, @execution_query.CapturedInputSource, () -> Bool, output_storage? : (() -> Result[@retained_task_file.NativeRetainedTaskFile, String])?, source_observation? : ((@remote_site_protocol.DispatchRequest) -> Result[@remote_site_protocol.RemoteSourceObservation, @remote_site_protocol.DispatchIssue])?) -> Result[NativeRemoteStandardRunOwner, NativeRemoteStandardHostIssue]
+pub fn prepare_native_remote_standard_acquired_task_owner(@physical_strategy_host.CapturedDAG, Int32, @execution_query.CapturedInputSource, () -> Bool, output_storage? : (() -> Result[@retained_task_file.NativeRetainedTaskFile, String])?, source_observation? : ((@remote_site_protocol.DispatchRequest, @run_publication_host.PublicationOutputExport) -> Result[@remote_site_protocol.RemoteSourceObservation, String])?) -> Result[NativeRemoteStandardRunOwner, NativeRemoteStandardHostIssue]
 
 pub fn prepare_native_remote_standard_captured_run_owner(@host_native.NativeStandardStrategyRun, () -> Bool, () -> Bool, output_storage? : (() -> Result[@retained_task_file.NativeRetainedTaskFile, String])?, retire_run_after_file_handoff? : Bool, retired_input_cleanup? : (() -> Bool)?, confirm_output? : (() -> Bool)?) -> NativeRemoteStandardRunOwner
 
@@ -126,7 +129,7 @@ pub fn prepare_native_remote_standard_direct_run_admission(@remote_site_protocol
 
 pub fn prepare_native_remote_standard_input_failure(String, () -> Bool) -> Result[NativeRemoteStandardInputFailure, NativeRemoteStandardHostIssue]
 
-pub fn prepare_native_remote_standard_output_from_export(@remote_site_protocol.DispatchRequest, Int32, @run_publication_host.PublicationOutputExport, () -> Bool, NativeRemoteStandardTaskLimits, @remote_site_protocol.RemoteDispatchBudget, retained_file? : @retained_task_file.NativeRetainedTaskFile?, retire_run_after_file_handoff? : Bool, retired_input_cleanup? : (() -> Bool)?, confirm_output? : (() -> Bool)?) -> @remote_runtime.NativeRemotePhysicalExecution
+pub fn prepare_native_remote_standard_output_from_export(@remote_site_protocol.DispatchRequest, Int32, @run_publication_host.PublicationOutputExport, () -> Bool, NativeRemoteStandardTaskLimits, @remote_site_protocol.RemoteDispatchBudget, retained_file? : @retained_task_file.NativeRetainedTaskFile?, retire_run_after_file_handoff? : Bool, retired_input_cleanup? : (() -> Bool)?, confirm_output? : (() -> Bool)?, source_observation? : ((@remote_site_protocol.DispatchRequest, @run_publication_host.PublicationOutputExport) -> Result[@remote_site_protocol.RemoteSourceObservation, String])?) -> @remote_runtime.NativeRemotePhysicalExecution
 
 pub fn prepare_native_remote_standard_physical_admission(NativeRemoteStandardTransferInput, NativeRemoteStandardPhysicalSource, NativeRemoteStandardRowCodec, @execution_query.QuerySequence, @pipeline_check_context.ProgramSourceIdentity, NativeRemoteStandardTransferSourceLimits) -> Result[NativeRemoteStandardPhysicalAdmission, NativeRemoteStandardInputFailure]
 
@@ -137,6 +140,8 @@ pub fn prepare_native_remote_standard_run_owner(@host_native.NativeStandardStrat
 pub fn prepare_native_remote_standard_saved_output_cleanup(@remote_journal.RecoveredSiteDispatch, String, Int64, () -> Bool, () -> Bool) -> (() -> Bool)?
 
 pub fn prepare_native_remote_standard_transfer_input(@remote_transfer.RemoteTransferRequest, String, String, Int32) -> Result[NativeRemoteStandardTransferInput, NativeRemoteStandardTransferInputIssue]
+
+pub fn read_native_remote_standard_published_task_output(@remote_transfer.RemoteTransferRequest, @execution_relation.CompletionPreparation, @pipeline_typing.Target, NativeRemoteStandardTransferSourceLimits, () -> Bool, (Int32, (Int32, Bytes) -> Result[Unit, String]) -> Result[Unit, String], () -> Bool) -> Result[NativeRemoteRetainedTaskOutput, NativeRemoteStandardInputFailure]
 
 pub fn register_native_remote_standard_bound_run_factory(@remote_site_protocol.RemoteInputBinding, () -> Result[NativeRemoteStandardRunOwner, NativeRemoteStandardInputFailure]) -> NativeRemoteStandardBoundRunFactory
 

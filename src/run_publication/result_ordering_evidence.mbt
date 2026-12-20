@@ -173,6 +173,23 @@ pub fn validate_result_occurrence_ordering_for_producer(
 }
 
 ///|
+/// Verify that already admitted ordering evidence belongs to this producer
+/// and output. The same typed evidence may come from a different task.
+pub fn result_ordering_evidence_matches_output(
+  evidence : ResultOrderingEvidence,
+  producer_cid : String,
+  logical_value_cid : String,
+  relation_schema_cid : String,
+) -> Bool {
+  contract_string(evidence.derivation, "producer_contract_cid") ==
+  Some(producer_cid) &&
+  contract_string(evidence.derivation, "logical_value_cid") ==
+  Some(logical_value_cid) &&
+  contract_string(evidence.derivation, "relation_schema_cid") ==
+  Some(relation_schema_cid)
+}
+
+///|
 pub fn result_ordering_evidence_cid(value : ResultOrderingEvidence) -> String {
   value.ordering.identity
 }

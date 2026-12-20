@@ -1,4 +1,21 @@
 ///|
+fn read_client_retained_transfer_record(
+  read_transfer : () -> String,
+  max_chunks : Int32,
+  max_manifest_bytes : Int32,
+  max_referenced_bytes : Int64,
+) -> Result[@transfer.RemoteTransferRecord, ClientRetainedTaskInputIssue] {
+  @transfer.admit_durable_remote_transfer_record(
+    @utf8.encode(read_transfer()),
+    max_chunks,
+    max_manifest_bytes,
+    max_referenced_bytes,
+  )
+  .bind(@transfer.restore_durable_remote_transfer_record)
+  .map_err(_ => ForeignTransfer)
+}
+
+///|
 fn read_client_retained_task_transfer(
   read_transfer : () -> String,
   receipt_wire : String,
@@ -10,19 +27,12 @@ fn read_client_retained_task_transfer(
   (@transfer.RemoteTransferRecord, @transfer.RemoteTransferDestinationReceipt),
   ClientRetainedTaskInputIssue,
 ] {
-  let durable = match
-    @transfer.admit_durable_remote_transfer_record(
-      @utf8.encode(read_transfer()),
-      max_chunks,
-      max_manifest_bytes,
-      max_referenced_bytes,
+  let record = match
+    read_client_retained_transfer_record(
+      read_transfer, max_chunks, max_manifest_bytes, max_referenced_bytes,
     ) {
     Ok(value) => value
-    Err(_) => return Err(ForeignTransfer)
-  }
-  let record = match @transfer.restore_durable_remote_transfer_record(durable) {
-    Ok(value) => value
-    Err(_) => return Err(ForeignTransfer)
+    Err(issue) => return Err(issue)
   }
   let receipt = match
     @transfer.admit_destination_receipt_json(
@@ -42,11 +52,30 @@ fn read_client_retained_task_transfer(
 pub struct ClientRetainedTaskHandoff {
   producer : ClientRetainedInputProducer
   saved : @remote.RemoteInputBinding
+  priv physical : ClientTransferInput
   read_transfer : () -> String
-  receipt_wire : String
-  receipt_cid : String
-  destination_use_id : String
   current : ClientRetainedInputCurrent
+  max_binding_bytes : Int32
+  max_chunks : Int32
+  max_manifest_bytes : Int32
+  max_referenced_bytes : Int64
+}
+
+///|
+/// The committed receipt and its original Transfer reader.
+pub(all) struct ClientRetainedTransferReceipt {
+  read_record : () -> String
+  wire : String
+  cid : String
+  destination_use_id : String
+}
+
+///|
+/// Live ports and the bounds already allocated for the Transfer.
+pub(all) struct ClientRetainedTransferAuthority {
+  site_current : (String, String, String) -> Bool
+  now_unix_ms : () -> Int64
+  authorized : (ClientRetainedInputProducer, @transfer.RemoteTransferRequest) -> Bool
   max_chunks : Int32
   max_manifest_bytes : Int32
   max_referenced_bytes : Int64
@@ -54,30 +83,84 @@ pub struct ClientRetainedTaskHandoff {
 }
 
 ///|
+/// Borrow live movement authorization for the selected Transfer destination.
+pub fn ClientRetainedTransferAuthority::input_current(
+  self : Self,
+  authority : () -> String,
+  destination : ClientRetainedInputDestination?,
+  authorize_route~ : ((@transfer.RemoteTransferRequest) -> Bool)? = None,
+) -> ClientRetainedInputCurrent {
+  install_client_retained_input_owner_current(
+    self.site_current,
+    authority,
+    self.now_unix_ms,
+    (producer, request) => {
+      if authorize_route is Some(allowed) && !allowed(request) {
+        return false
+      }
+      (self.authorized)(producer, request)
+    },
+    destination~,
+  )
+}
+
+///|
+fn read_current_client_retained_transfer(
+  value : ClientRetainedTaskHandoff,
+) -> Result[@transfer.RemoteTransferRecord, ClientRetainedTaskInputIssue] {
+  let request = value.physical.request
+  let current = value.current
+  // Authorization may withdraw the selected Site or Transfer. Recheck the
+  // current scope and read the durable destination after it returns.
+  match
+    validate_client_retained_input_transfer_scope(
+      value.producer,
+      request,
+      current,
+      true,
+    ) {
+    Ok(_) => ()
+    Err(issue) => return Err(issue)
+  }
+  if !@transfer.request_active_at(request, (current.now_unix_ms)()) {
+    return Err(TransferExpired)
+  }
+  if !client_retained_input_producer_available(value.producer) {
+    return Err(ProducerUnavailable)
+  }
+  read_client_retained_transfer_record(
+    value.read_transfer,
+    value.max_chunks,
+    value.max_manifest_bytes,
+    value.max_referenced_bytes,
+  ).bind(record => {
+    if @transfer.record_request_identity(record) !=
+      @transfer.request_cid(request) {
+      Err(ForeignTransfer)
+    } else if !@transfer.record_is_destination_committed(record) {
+      Err(TransferNotCommitted)
+    } else {
+      Ok(record)
+    }
+  })
+}
+
+///|
 fn read_client_retained_task_handoff(
   value : ClientRetainedTaskHandoff,
 ) -> Result[ClientRetainedTaskInput, ClientRetainedTaskInputIssue] {
-  let (record, receipt) = match
-    read_client_retained_task_transfer(
-      value.read_transfer,
-      value.receipt_wire,
-      value.receipt_cid,
-      value.max_chunks,
-      value.max_manifest_bytes,
-      value.max_referenced_bytes,
-    ) {
-    Ok(pair) => pair
-    Err(issue) => return Err(issue)
-  }
-  admit_client_retained_task_input(
-    value.saved,
+  validate_client_retained_input_transfer_current(
     value.producer,
-    record,
-    receipt,
-    value.destination_use_id,
+    value.physical.request,
     value.current,
-    value.max_binding_bytes,
   )
+  .bind(_ => read_current_client_retained_transfer(value))
+  .map(transfer_record => {
+    producer: value.producer,
+    transfer_record,
+    physical: value.physical,
+    binding: value.saved,
+  })
 }
 
 ///|
@@ -99,53 +182,98 @@ pub fn prepare_client_retained_task_handoff(
   max_binding_bytes : Int32,
   destination~ : ClientRetainedInputDestination? = None,
 ) -> Result[ClientRetainedTaskHandoff, ClientRetainedTaskInputIssue] {
-  let current = install_client_retained_input_owner_current(
-    site_current,
-    authority,
-    now_unix_ms,
-    (producer, request) => {
-      match @transfer.request_json(request) {
-        Ok(wire) =>
-          authorized(
-            @remote.dispatch_request_identity(
-              client_retained_input_producer_dispatch(producer),
-            ),
-            wire,
-          )
-        Err(_) => false
-      }
+  prepare_current_client_retained_task_handoff(
+    producer,
+    {
+      read_record: read_transfer,
+      wire: receipt_wire,
+      cid: receipt_cid,
+      destination_use_id,
     },
-    destination~,
+    {
+      site_current,
+      now_unix_ms,
+      authorized: (producer, request) => {
+        match @transfer.request_json(request) {
+          Ok(wire) =>
+            authorized(
+              @remote.dispatch_request_identity(
+                client_retained_input_producer_dispatch(producer),
+              ),
+              wire,
+            )
+          Err(_) => false
+        }
+      },
+      max_chunks,
+      max_manifest_bytes,
+      max_referenced_bytes,
+      max_binding_bytes,
+    },
+    authority,
+    destination,
+  ).map(pair => pair.0)
+}
+
+///|
+/// Lend the post-authorization snapshot only to the operation performing
+/// admission. A later dispatch or borrow still needs its own current check.
+fn prepare_current_client_retained_task_handoff(
+  producer : ClientRetainedInputProducer,
+  receipt : ClientRetainedTransferReceipt,
+  transfer_authority : ClientRetainedTransferAuthority,
+  authority : () -> String,
+  destination : ClientRetainedInputDestination?,
+  authorize_route~ : ((@transfer.RemoteTransferRequest) -> Bool)? = None,
+) -> Result[
+  (ClientRetainedTaskHandoff, ClientRetainedTaskInput),
+  ClientRetainedTaskInputIssue,
+] {
+  let current = transfer_authority.input_current(
+    authority,
+    destination,
+    authorize_route~,
   )
-  let (record, receipt) = match
+  let (record, description) = match
     read_client_retained_task_transfer(
-      read_transfer, receipt_wire, receipt_cid, max_chunks, max_manifest_bytes, max_referenced_bytes,
+      receipt.read_record,
+      receipt.wire,
+      receipt.cid,
+      transfer_authority.max_chunks,
+      transfer_authority.max_manifest_bytes,
+      transfer_authority.max_referenced_bytes,
     ) {
     Ok(pair) => pair
     Err(issue) => return Err(issue)
   }
   let input = match
     prepare_client_retained_task_input(
-      producer, record, receipt, destination_use_id, current, max_binding_bytes,
+      producer,
+      record,
+      description,
+      receipt.destination_use_id,
+      current,
+      transfer_authority.max_binding_bytes,
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
   let value = {
     producer,
-    saved: client_retained_task_input_binding(input),
-    read_transfer,
-    receipt_wire,
-    receipt_cid,
-    destination_use_id,
+    saved: input.binding,
+    physical: input.physical,
+    read_transfer: receipt.read_record,
     current,
-    max_chunks,
-    max_manifest_bytes,
-    max_referenced_bytes,
-    max_binding_bytes,
+    max_binding_bytes: transfer_authority.max_binding_bytes,
+    max_chunks: transfer_authority.max_chunks,
+    max_manifest_bytes: transfer_authority.max_manifest_bytes,
+    max_referenced_bytes: transfer_authority.max_referenced_bytes,
   }
-  // Detect a replaced/reclaimed destination across the initial handoff too.
-  read_client_retained_task_handoff(value).map(_ => value)
+  // The request and receipt came from the first admitted snapshot. Compare
+  // its mutable custody after the authorization that admitted the input.
+  read_current_client_retained_transfer(value).map(transfer_record => {
+    (value, { ..input, transfer_record, })
+  })
 }
 
 ///|
@@ -202,7 +330,7 @@ pub fn prepare_client_retained_task_handoff_dispatch(
     value,
     issue => ClientRetainedTaskDispatchIssue::Input(issue),
     input => {
-      prepare_client_retained_task_dispatch(
+      issue_client_retained_task_dispatch(
         prepared,
         compilation,
         admission,
@@ -214,7 +342,7 @@ pub fn prepare_client_retained_task_handoff_dispatch(
         selected,
         input,
         value.current,
-        source~,
+        source,
       )
     },
   )
@@ -234,7 +362,7 @@ pub fn prepare_client_effect_retained_task_handoff_dispatch(
     value,
     issue => ClientEffectRetainedInputIssue::Input(issue),
     input => {
-      prepare_client_effect_retained_task_dispatch(
+      issue_client_effect_retained_task_dispatch(
         allowed,
         definition,
         request,
@@ -249,17 +377,12 @@ pub fn prepare_client_effect_retained_task_handoff_dispatch(
 }
 
 ///|
-fn[Issue] with_current_client_retained_task_handoff(
+fn[Output, Issue] with_current_client_retained_task_handoff(
   value : ClientRetainedTaskHandoff,
   input_issue : (ClientRetainedTaskInputIssue) -> Issue,
-  prepare : (ClientRetainedTaskInput) -> Result[@remote.DispatchRequest, Issue],
-) -> Result[@remote.DispatchRequest, Issue] {
-  read_client_retained_task_handoff(value)
-  .map_err(input_issue)
-  .bind(prepare)
-  .bind(dispatch => {
-    read_client_retained_task_handoff(value)
-    .map_err(input_issue)
-    .map(_ => dispatch)
-  })
+  prepare : (ClientRetainedTaskInput) -> Result[Output, Issue],
+) -> Result[Output, Issue] {
+  // The caller builds a dispatch from checked data. Durable admission and
+  // the physical start occur separately, under the original coordinator.
+  read_client_retained_task_handoff(value).map_err(input_issue).bind(prepare)
 }

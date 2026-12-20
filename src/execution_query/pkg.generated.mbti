@@ -77,6 +77,8 @@ pub fn captured_source_relation_dependency_usage(CapturedSourceRelationIdentity,
 
 pub fn captured_source_relation_dependency_usage_capacity() -> @execution_relation.ExecutionCapacity
 
+pub fn captured_source_relation_identity_from_export(CapturedInputSource, @execution_relation.CompletedRelationExportReceipt) -> Result[CapturedSourceRelationIdentity, CapturedSourceIssue]
+
 pub fn captured_source_relation_identity_has_input_binding(CapturedSourceRelationIdentity, @execution_relation.SuppliedRelationRead) -> Bool
 
 pub fn captured_source_relation_identity_matches_source(CapturedSourceRelationIdentity, CapturedInputSource) -> Bool

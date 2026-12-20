@@ -573,6 +573,18 @@ pub fn task_execution_managed_attempt(
 }
 
 ///|
+/// Lend the exact ordered inputs admitted when this task reserved its attempt.
+pub fn task_execution_managed_input_bindings(
+  run : CapturedDAG,
+  execution : TaskExecution,
+) -> Array[@execution.ManagedInputBinding]? {
+  if !captured_task_execution_current(run, execution.task, execution) {
+    return None
+  }
+  execution.admitted_managed_inputs.map(inputs => inputs.copy())
+}
+
+///|
 /// The selected Host owns the actual paid workspace and its pure output
 /// attachment together. The Relation outcome can observe only its identity.
 struct TaskOutputWorkspace {
@@ -827,6 +839,20 @@ pub fn task_execution_numeric_reduction_member_cid(
 fn task_execution_matches(run : CapturedDAG, execution : TaskExecution) -> Bool {
   run.executions.get(execution.task).bind(x => x) is Some(owned) &&
   physical_equal(owned, execution)
+}
+
+///|
+/// Observe the exact active execution of a checked slot. A task's retained
+/// registration can still be read after it has stopped.
+pub fn captured_task_execution_current(
+  run : CapturedDAG,
+  task : Int32,
+  execution : TaskExecution,
+) -> Bool {
+  !run.stopped &&
+  run.running is Some((active, original)) &&
+  active == task &&
+  physical_equal(original, execution)
 }
 
 ///|
@@ -1391,4 +1417,31 @@ pub fn refresh_task_execution_cleanup(
     return Err(InvalidCharge)
   }
   release_task_execution(run, execution)
+}
+
+///|
+/// Retire one closed execution using the installed Site's stop observation.
+/// A later cleanup turn only checks its still-held scratch and output.
+pub fn reclaim_closed_task_execution(
+  run : CapturedDAG,
+  execution : TaskExecution,
+  observe_stopped : () -> Bool,
+) -> Result[Bool, @resources.LedgerIssue] {
+  if !physical_equal(execution.owner, run.offer_owner) {
+    return Err(ForeignOwner)
+  }
+  if !execution.disposed {
+    return Err(InvalidCharge)
+  }
+  if execution.execution_settled {
+    return refresh_task_execution_cleanup(run, execution)
+  }
+  let stopped = observe_stopped()
+  if execution.execution_settled {
+    return refresh_task_execution_cleanup(run, execution)
+  }
+  if !stopped {
+    return Ok(false)
+  }
+  settle_task_execution(run, execution, true).map(_ => execution.hooks is None)
 }

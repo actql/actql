@@ -369,6 +369,8 @@ pub fn captured_local_carrier_release_ready(CapturedDAG, Int32) -> Bool
 
 pub fn captured_logical_observation_construction_bytes() -> Int64
 
+pub fn captured_managed_operation_input_binding(CapturedDAG, Int32, @execution_relation.ManagedInputBinding) -> @execution_relation.ManagedInputBinding?
+
 pub fn captured_managed_relation_sample_prefix_current(CapturedDAG, CapturedRelationSamplePrefix) -> (@encode_core.EncodedDocument, Int32, Int32, Int32, Int64, Int32)?
 
 pub fn[T] captured_managed_task_input(CapturedDAG, Int32, @execution_relation.ManagedCompletedOutput[T], Int32, Int32, input_index? : Int32) -> Result[@execution_relation.ManagedProducerRead[T], RunIssue]
@@ -525,6 +527,8 @@ pub fn captured_task_control_paused_task(CapturedDAG, CapturedTaskBoundaryHooks)
 
 pub fn captured_task_control_state(CapturedDAG, CapturedTaskBoundaryHooks) -> Result[(Int32, CapturedTaskControlPhase), CapturedTaskControlIssue]
 
+pub fn captured_task_execution_current(CapturedDAG, Int32, TaskExecution) -> Bool
+
 pub fn captured_task_input(CapturedDAG, Int32, Int32, Int32, input_index? : Int32, data_index? : Int32) -> Result[@execution_relation.ProducerRead, RunIssue]
 
 pub fn captured_task_interval_search_at(CapturedDAG, Int32, Int32) -> (Int32, Int64)?
@@ -612,6 +616,8 @@ pub fn checked_effect_table_input_member(@physical_strategy.CheckedEffectTableIn
 pub fn checked_effect_table_input_stage(@physical_strategy.CheckedEffectTableInputPort) -> Int32
 
 pub fn checked_effect_table_input_task(@physical_strategy.CheckedEffectTableInputPort) -> Int32
+
+pub fn checked_process_task_managed_obligations(@physical_strategy.CheckedDAG, Int32, Int32) -> Result[@execution_relation.ManagedObligations, @execution_relation.ManagedObligationIssue]
 
 pub fn checked_source_free_effect_control_has_entry(@physical_strategy.CheckedDAG) -> Bool
 
@@ -963,6 +969,8 @@ pub fn read_captured_task_boundary(CapturedDAG, CapturedTaskBoundaryHooks, Captu
 
 pub fn read_captured_task_continuation(CapturedDAG, CapturedTaskBoundaryHooks, Int32, Int32, Int32, visitor_backing? : Int64) -> Result[CapturedTaskContinuation, CapturedTaskContinuationIssue]
 
+pub fn reclaim_closed_task_execution(CapturedDAG, TaskExecution, () -> Bool) -> Result[Bool, @physical_resources.LedgerIssue]
+
 pub fn reclaim_local_host_cleanup(() -> Bool) -> Bool
 
 pub fn record_captured_strategy_selection(CapturedDAG, Int32, StrategyRevision) -> Result[Unit, RunIssue]
@@ -1230,6 +1238,8 @@ pub fn task_activation_grant_basis(TaskActivationGrant) -> @execution_authorizat
 pub fn task_execution_allocation_available(TaskRetainedAllocation) -> Bool
 
 pub fn task_execution_managed_attempt(CapturedDAG, TaskExecution) -> @execution_relation.ManagedExecutionAttempt?
+
+pub fn task_execution_managed_input_bindings(CapturedDAG, TaskExecution) -> Array[@execution_relation.ManagedInputBinding]?
 
 pub fn task_execution_numeric_capture_count(CapturedDAG, TaskExecution) -> Int32?
 

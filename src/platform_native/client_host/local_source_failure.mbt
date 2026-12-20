@@ -52,8 +52,8 @@ fn finish_original_local_source_failure(
 }
 
 ///|
-/// Resume only the original failed acquisition after its physical close.
-/// Once the terminal Write has been attempted, the Journal owns its outcome.
+/// Resume only the original failed work after its physical close.
+/// Placed tasks retain the same owner until the terminal Write is confirmed.
 fn NativeLocalJournalCapture::defer_late_source_failure(
   self : Self,
   operation : NativeLocalStoreOperation,
@@ -63,6 +63,7 @@ fn NativeLocalJournalCapture::defer_late_source_failure(
   reference : NativeClientSubmissionReference,
   compiled : @host.ClientCompiledRun,
   now : () -> String,
+  placed~ : Bool = false,
 ) -> NativeLocalSourceAcquisitionFailure {
   let cancelled = operation.receiver.source_control
     .map(control => control.stop_requested)
@@ -74,6 +75,15 @@ fn NativeLocalJournalCapture::defer_late_source_failure(
     }
     self.with_original_read(_ => {
       if finish_stopped_source_execution(operation, managed, returned) {
+        if placed {
+          return self.finish_returned_placed_source_in_original_read(
+            start,
+            publisher,
+            reference,
+            compiled,
+            now(),
+          )
+        }
         attempted.val = true
         if cancelled {
           self.finish_original_pure_cancelled(publisher, reference, compiled)
@@ -96,6 +106,102 @@ fn NativeLocalJournalCapture::defer_late_source_failure(
     is Ok(true)
   }
   { managed, managed_return: None, finish, }
+}
+
+///|
+priv enum NativeReturnedPlacedSource {
+  AlreadyTerminal
+  Cancelled
+  Failed
+}
+
+///|
+/// The failed Work and its managed loan have both returned. Observe the same
+/// original Submission again because cancellation or a terminal Write may
+/// have committed while its Remote Site was returning custody.
+fn NativeLocalJournalCapture::finish_returned_placed_source_in_original_read(
+  self : Self,
+  start : NativeClientWorkFirstStart,
+  publisher : NativeLocalPublisherBinding,
+  reference : NativeClientSubmissionReference,
+  compiled : @host.ClientCompiledRun,
+  now : String,
+) -> Bool {
+  let observation = self.with_original_journal_queries((host, queries) => {
+    let journal = host.journal
+    let reads = queries.operation_access().reads
+    self
+    .current_original_adoption_material(host, queries)
+    .bind(material => {
+      guard publisher.authority.current_with_material_for(
+        journal,
+        start.request,
+        material,
+      ) else {
+        return Err(Journal(AuthorizationDenied))
+      }
+      queries.with_original_journal_snapshot(reads, () => {
+        journal
+        .observe_returned_placed_source(
+          start,
+          reference,
+          publisher.store_binding,
+          reads,
+        )
+        .map_err(issue => Journal(issue))
+      })
+    })
+  })
+  match observation {
+    Ok(AlreadyTerminal) => true
+    Ok(Cancelled) =>
+      self.finish_original_pure_cancelled(publisher, reference, compiled)
+      is Ok(_)
+    Ok(Failed) =>
+      self.retain_original_work_failure_in_original_read(
+        start,
+        publisher,
+        reference,
+        @host.client_compiled_run_result_names(compiled),
+        now,
+      )
+      is Ok(_)
+    Err(_) => false
+  }
+}
+
+///|
+fn NativeClientRunJournal::observe_returned_placed_source(
+  self : Self,
+  start : NativeClientWorkFirstStart,
+  reference : NativeClientSubmissionReference,
+  store_binding : String,
+  reads : NativeClientJournalReadAccess,
+) -> Result[NativeReturnedPlacedSource, NativeClientRunJournalIssue] {
+  guard physical_equal(start.journal, self) else { return Err(ForeignRun) }
+  self.invalidate_operation_run()
+  self.invalidate_operation_submission()
+  let (original, run) = match
+    self.saved_run_state_locked(reference, start.request, reads=Some(reads)) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  guard run.physical_start_claimed &&
+    run.revision >= start.observed_revision &&
+    @publication.publication_contract_identity(run.definition) ==
+    start.definition_cid &&
+    run.publication_binding == Some(store_binding) else {
+    return Err(CustodyLost)
+  }
+  if original.restored_state_original is Some(saved) &&
+    saved.resolve() is Ok(state) &&
+    state.is_unpublished_terminal() {
+    Ok(AlreadyTerminal)
+  } else if run.cancellation_requested() {
+    Ok(Cancelled)
+  } else {
+    Ok(Failed)
+  }
 }
 
 ///|
@@ -257,21 +363,25 @@ fn[ScopeIssue] NativeLocalFileEffectWork::retain_failed_file_effect_in_original_
         () => now.to_double(),
         _ => (),
         observe => observe(),
-      ) is Some(Ok(_))
+      )
+      is Some(Ok(_))
     _ => false
   }
   // A stopped receiver without an acknowledged settlement is still an
   // entered call whose outcome may be unknown.
-  let unsettled_call = model is Some(work) && work.entry_recorded &&
+  let unsettled_call = model is Some(work) &&
+    work.entry_recorded &&
     !(work.active is Some(active) &&
-      @infer.execution_stopped(active) &&
-      !@infer.unknown_calls(active))
+    @infer.execution_stopped(active) &&
+    !@infer.unknown_calls(active))
   let returned = ports.with_request(journal, () => {
     self.close_request(Some(run), models) is Ok(true)
   }) catch {
     _ => false
   }
-  if observed_model { return }
+  if observed_model {
+    return
+  }
   let prepared = self._retained_prepared
   let names = []
   for index in 0..<@host.prepared_client_effect_result_count(prepared) {

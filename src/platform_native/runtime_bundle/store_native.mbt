@@ -1405,6 +1405,54 @@ fn open_runtime_bundle_store_with_authorities_and_custody(
   max_bundles : Int32,
   max_owners : Int32,
   max_record_bytes : Int64,
+  existing_catalog_only~ : Bool = false,
+) -> Result[NativeRuntimeBundleStore, NativeRuntimeBundleStoreOpenError] {
+  open_runtime_bundle_store_in_original(
+    legacy_bundle_store_open_ports(sqlite_library, existing_catalog_only~),
+    signature_library,
+    root_path,
+    authorities,
+    admission_authorities,
+    target_triple,
+    capacity_bytes,
+    max_bundles,
+    max_owners,
+    max_record_bytes,
+    existing_catalog_only~,
+  )
+}
+
+///|
+fn legacy_bundle_store_open_ports(
+  sqlite_library : @sqlite.Library,
+  existing_catalog_only~ : Bool = false,
+) -> NativeRuntimeBundleOpenPorts {
+  {
+    root: path => @filesystem.open_root_with_custody(path),
+    database: (path, maximum) => {
+      let opened = if existing_catalog_only {
+        sqlite_library.open_existing_database_with_custody(path, maximum)
+      } else {
+        sqlite_library.open_database_with_custody(path, maximum)
+      }
+      opened.map_err(original => DatabaseCleanupRequired(original))
+    },
+  }
+}
+
+///|
+fn open_runtime_bundle_store_in_original(
+  ports : NativeRuntimeBundleOpenPorts,
+  signature_library : @signature.Library,
+  root_path : String,
+  authorities : Array[NativeRuntimeBundleAuthority],
+  admission_authorities : Array[NativeRuntimeBundleAuthority],
+  target_triple : String,
+  capacity_bytes : Int64,
+  max_bundles : Int32,
+  max_owners : Int32,
+  max_record_bytes : Int64,
+  existing_catalog_only~ : Bool = false,
 ) -> Result[NativeRuntimeBundleStore, NativeRuntimeBundleStoreOpenError] {
   if root_path.is_empty() ||
     !valid_authority_set(authorities) ||
@@ -1420,7 +1468,7 @@ fn open_runtime_bundle_store_with_authorities_and_custody(
     max_record_bytes > 16777216L {
     return Err(RefusedBeforeAcquisition(InvalidConfiguration))
   }
-  let root = match @filesystem.open_root_with_custody(root_path) {
+  let root = match (ports.root)(root_path) {
     Ok(value) => value
     Err(original) =>
       return Err(
@@ -1447,12 +1495,22 @@ fn open_runtime_bundle_store_with_authorities_and_custody(
       )
   }
   let database = match
-    sqlite_library.open_database_with_custody(
+    (ports.database)(
       root_path + "/.actql-runtime-bundle.sqlite3",
       max_record_bytes,
     ) {
     Ok(value) => value
-    Err(original) =>
+    Err(DatabaseRefused(issue)) =>
+      return Err(
+        CleanupRequired(
+          bundle_store_open_failure(
+            Database(issue),
+            root=Some(root),
+            lock=Some(lock),
+          ),
+        ),
+      )
+    Err(DatabaseCleanupRequired(original)) =>
       return Err(
         CleanupRequired(
           bundle_store_open_failure(
@@ -1506,7 +1564,7 @@ fn open_runtime_bundle_store_with_authorities_and_custody(
             ),
           )
       }
-    Err(@sqlite.NotFound) => {
+    Err(@sqlite.NotFound) if !existing_catalog_only => {
       let incarnation = match new_catalog_incarnation(signature_library) {
         Ok(value) => value
         Err(issue) =>
@@ -1646,14 +1704,53 @@ pub fn open_runtime_bundle_store_with_trust_and_custody(
   max_owners : Int32,
   max_record_bytes : Int64,
 ) -> Result[NativeRuntimeBundleStore, NativeRuntimeBundleStoreOpenError] {
+  open_runtime_bundle_store_with_trust_and_ports(
+    legacy_bundle_store_open_ports(sqlite_library),
+    signature_library,
+    root_path,
+    trust,
+    target_triple,
+    capacity_bytes,
+    max_bundles,
+    max_owners,
+    max_record_bytes,
+  )
+}
+
+///|
+/// Open the existing Store through the selected backend's physical ports.
+/// Trust, catalog admission, the active binding and recovery remain shared.
+/// A borrower selects existing_catalog_only and supplies a physical opener
+/// for an existing database. Missing catalog rows then remain absent.
+pub fn open_runtime_bundle_store_with_trust_and_ports(
+  ports : NativeRuntimeBundleOpenPorts,
+  signature_library : @signature.Library,
+  root_path : String,
+  trust : Array[NativeRuntimeBundleTrust],
+  target_triple : String,
+  capacity_bytes : Int64,
+  max_bundles : Int32,
+  max_owners : Int32,
+  max_record_bytes : Int64,
+  existing_catalog_only~ : Bool = false,
+) -> Result[NativeRuntimeBundleStore, NativeRuntimeBundleStoreOpenError] {
   let (authorities, admission_authorities) = match
     runtime_bundle_trust_sets(trust) {
     Ok(value) => value
     Err(issue) => return Err(RefusedBeforeAcquisition(issue))
   }
-  open_runtime_bundle_store_with_authorities_and_custody(
-    sqlite_library, signature_library, root_path, authorities, admission_authorities,
-    target_triple, capacity_bytes, max_bundles, max_owners, max_record_bytes,
+  open_runtime_bundle_store_in_original(
+    ports,
+    signature_library,
+    root_path,
+    authorities,
+    admission_authorities,
+    target_triple,
+    capacity_bytes,
+    max_bundles,
+    max_owners,
+    max_record_bytes,
+    existing_catalog_only~,
   )
 }
 
@@ -2720,6 +2817,7 @@ fn NativeRuntimeBundleStore::bind_active_component(
   observed_component_cid : String,
   observed_target_triple : String,
   process_hold_id : String,
+  expected_runtime_bundle_cid : String?,
 ) -> Result[NativeActiveRuntimeBinding, NativeRuntimeBundleStoreIssue] {
   let catalog = match load_catalog(self) {
     Ok(value) => value
@@ -2727,6 +2825,10 @@ fn NativeRuntimeBundleStore::bind_active_component(
   }
   guard active_cid(catalog) is Some(runtime_bundle_cid) else {
     return Err(MissingBundle)
+  }
+  if expected_runtime_bundle_cid is Some(expected) &&
+    expected != runtime_bundle_cid {
+    return Err(ComponentMismatch)
   }
   guard entry_index(catalog, runtime_bundle_cid) is Some(index) else {
     return Err(StateCollision)
@@ -2782,13 +2884,14 @@ pub fn NativeRuntimeBundleStore::acquire_active_component_with_custody(
   observed_component_cid : String,
   observed_target_triple : String,
   process_hold_id : String,
+  expected_runtime_bundle_cid? : String,
 ) -> Result[NativeActiveRuntimeBinding, NativeRuntimeBundleProcessAcquireError] {
   if !bounded(process_hold_id, 512) {
     return Err(RefusedBeforeHolding(InvalidConfiguration))
   }
   let binding = match
     self.bind_active_component(
-      observed_component_cid, observed_target_triple, process_hold_id,
+      observed_component_cid, observed_target_triple, process_hold_id, expected_runtime_bundle_cid,
     ) {
     Ok(value) => value
     Err(issue) => return Err(RefusedBeforeHolding(issue))

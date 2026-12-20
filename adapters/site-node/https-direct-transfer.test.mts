@@ -4,7 +4,10 @@ import {readFile, mkdtemp, rm, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {createHash, X509Certificate} from 'node:crypto';
-import {request as httpsRequest} from 'node:https';
+import {createServer, request as httpsRequest} from 'node:https';
+import {once} from 'node:events';
+import type {AddressInfo} from 'node:net';
+import type {TLSSocket} from 'node:tls';
 import type {OutgoingHttpHeaders} from 'node:http';
 import test, {type TestContext} from 'node:test';
 import * as moon from
@@ -12,6 +15,7 @@ import * as moon from
 import {runtimeCore} from '../host-common/runtime-core.mjs';
 import {createLocalRetainedStore, type LocalRetainedStore} from '../store-local/files.mjs';
 import {
+  bindDirectTransferHttps,
   sendHttpsDirectTransfer,
   startHttpsDirectTransferReceiver,
 } from './https-direct-transfer.mjs';
@@ -275,6 +279,65 @@ function transferRequest(values: readonly string[], expiresAtMilliseconds: bigin
     routeCapabilityCid: cid('6'),
   }));
 }
+
+test('direct physical exchange preserves reply bytes and pins the adopted peer', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'actql-direct-exchange-'));
+  t.after(() => rm(root, {recursive: true, force: true}));
+  const material = await certificates(root);
+  const requests: {path: string | undefined; peer: string; body: Buffer}[] = [];
+  const reply = Buffer.from([0, 255, 97]);
+  const server = createServer({
+    key: material.destinationKey,
+    cert: material.destinationCertificate,
+    ca: material.ca,
+    requestCert: true,
+    rejectUnauthorized: true,
+    minVersion: 'TLSv1.3',
+  }, (request, response) => {
+    const peer = (request.socket as TLSSocket).getPeerCertificate().fingerprint256;
+    const chunks: Buffer[] = [];
+    request.on('data', (chunk: Buffer) => chunks.push(chunk));
+    request.once('end', () => {
+      requests.push({path: request.url, peer, body: Buffer.concat(chunks)});
+      if (request.url === '/redirect') {
+        response.writeHead(307, {location: '/unexpected'}).end();
+      } else {
+        response.writeHead(409).end(reply);
+      }
+    });
+  });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  t.after(() => new Promise<void>((resolve, reject) =>
+    server.close(error => error ? reject(error) : resolve())));
+  const origin = `https://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  const options = {
+    ca: material.ca, cert: material.sourceCertificate, key: material.sourceKey,
+    origin, peerFingerprint: new X509Certificate(material.destinationCertificate).fingerprint256,
+    maxResponseBytes: reply.length,
+  };
+  const body = Buffer.from([83, 255, 0]);
+  const request = {
+    url: origin + '/record', method: 'PUT',
+    headers: [{name: 'content-length', value: String(body.length)}], body,
+  };
+  const exchange = bindDirectTransferHttps(options);
+  assert.deepEqual(await exchange(request), {status: 409, body: reply});
+  await assert.rejects(exchange({...request, url: 'https://localhost:' + new URL(origin).port + '/record'}),
+    {code: 'RemoteTransferOriginMismatch'});
+  await assert.rejects(bindDirectTransferHttps({...options, peerFingerprint: material.sourceFingerprint})(request),
+    {code: 'RemoteTransferPeerMismatch'});
+  await assert.rejects(exchange({...request, signal: AbortSignal.abort()}), {name: 'AbortError'});
+  assert.deepEqual(await exchange({...request, url: origin + '/redirect'}), {
+    status: 307, body: Buffer.alloc(0),
+  });
+  assert.deepEqual(requests, [
+    {path: '/record', peer: material.sourceFingerprint, body},
+    {path: '/redirect', peer: material.sourceFingerprint, body},
+  ]);
+  await assert.rejects(bindDirectTransferHttps({...options, maxResponseBytes: reply.length - 1})(request),
+    {code: 'RemoteTransferResponseTooLarge'});
+});
 
 test('mTLS direct Transfer preserves ordered chunks without a bulk relay',
   async t => {

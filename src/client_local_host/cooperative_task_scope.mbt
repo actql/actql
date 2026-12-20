@@ -74,14 +74,25 @@ fn local_cooperative_task(
   physical : () -> LocalValuesComputeTurn,
 ) -> LocalValuesPreparedTask {
   let issued = Ref(false)
+  local_cooperative_task_with_progress(run, index, current, refuse, () => {
+    if issued.val {
+      return ComputeFinished
+    }
+    issued.val = true
+    physical()
+  })
+}
+
+///|
+fn local_cooperative_task_with_progress(
+  run : @strategy.CapturedDAG,
+  index : Int32,
+  current : () -> Bool,
+  refuse : (LocalValuesExecutionIssue) -> LocalValuesExecutionFailure,
+  advance : () -> LocalValuesComputeTurn,
+) -> LocalValuesPreparedTask {
   {
-    advance_compute_original: _ => {
-      if issued.val {
-        return Ok(ComputeFinished)
-      }
-      issued.val = true
-      Ok(physical())
-    },
+    advance_compute_original: _ => Ok(advance()),
     finalization: None,
     complete_original: () => {
       if !@strategy.captured_task_completed(run, index) {

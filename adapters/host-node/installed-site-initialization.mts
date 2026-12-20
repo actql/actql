@@ -6,7 +6,7 @@ import type {configuredHttpsSite, ConfiguredHttpsRuntimeIo, ConfiguredHttpsRunti
 type ModelHttp = typeof import('./original-model-http-transport.mjs').prepareInstalledModelHttp;
 
 export type InstalledSiteAbi = Readonly<{
-  clientInitializeInstalledLocalPorts(original: unknown, window: bigint,
+  clientInitializeInstalledLocalPorts(original: unknown, loadedHostComponentCid: string, window: bigint,
     readRuntime: (io: ConfiguredHttpsRuntimeIo) => Promise<Readonly<{
       cid: string; returned: boolean; recover(): Promise<boolean>;
     }>>, construct: (input: ConfiguredHttpsSiteMaterial, runtimeIdentity: string) => Promise<boolean>,
@@ -16,11 +16,11 @@ export type InstalledSiteAbi = Readonly<{
 
 export async function initializeInstalledSite(abi: InstalledSiteAbi, original: unknown,
   runtime: () => Promise<ConfiguredHttpsSiteRuntime>, observe: unknown, prepareModelHttp: ModelHttp,
-  ports?: ConfiguredHttpsSitePorts) {
+  ports?: ConfiguredHttpsSitePorts, loadedHostComponentCid?: string) {
   let site: ReturnType<typeof configuredHttpsSite> | undefined;
   let failure: {cause: unknown} | undefined;
   const {installedConfigurationChunkBytes} = await import('./source-profile-json.mjs');
-  const initialized = await abi.clientInitializeInstalledLocalPorts(original,
+  const initialized = await abi.clientInitializeInstalledLocalPorts(original, loadedHostComponentCid ?? '',
     BigInt(installedConfigurationChunkBytes), async io => {
       try {
         const [physical, loaded] = await Promise.all([import('./configured-https-site.mjs'), runtime()]);

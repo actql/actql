@@ -51,6 +51,7 @@ import {
   "actql/actql/pipeline_check_context" @context,
   "actql/actql/logical_request_scope" @scope,
   "actql/actql/run_publication" @publication,
+  "actql/actql/publication_payload" @payload,
   "actql/actql/checkpoint_runtime" @checkpoint,
   "actql/actql/checkpoint_document",
   "actql/actql/effect_application" @effect,
@@ -67,8 +68,18 @@ import {
   "actql/actql/connectors/salesforce/catalog",
   "actql/actql/connectors/salesforce/host" @salesforce_host,
   "actql/actql/platform_native/remote_journal" @journal,
+  "actql/actql/platform_native/remote_transfer_journal" @transfer_journal,
+  "actql/actql/platform_native/remote_transfer_client" @transfer_client,
+  "actql/actql/platform_native/runtime_bundle",
+  "actql/actql/remote_bundle" @bundle,
+  "actql/actql/remote_site_protocol" @remote_site,
+  "actql/actql/remote_resident_site" @resident_site,
+  "actql/actql/remote_transfer" @transfer,
+  "actql/actql/remote_site_completion" @remote_completion,
   "actql/actql/platform_native/remote_resident_host" @resident,
   "actql/actql/platform_native/remote_standard_host" @remote_output,
+  "actql/actql/platform_native/remote_runtime",
+  "actql/actql/execution_site" @site,
   "actql/actql/platform_native/run_publication" @native_publication,
   "actql/actql/platform_native/publication_store",
   "actql/actql/platform_native/retained_task_file" @retained_file,
@@ -95,8 +106,8 @@ import {
 }
 
 import {
-  "actql/actql/publication_payload" @payload,
   "actql/actql/platform_local/journal_sqlite" @local_journal,
+  "actql/actql/physical_manifest" @manifest,
 } for "wbtest"
 
 #cfg(target="js")

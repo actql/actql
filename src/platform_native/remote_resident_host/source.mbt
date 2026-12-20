@@ -413,30 +413,25 @@ fn install_bound_resident_acquisition_task_executor(
         if observe is Some(record) && !record(ProducerCaptured) {
           return Err(failure("source-capture", discard))
         }
-        let limits = execution.limits.output.output_export
-        guard @query.identify_captured_source_relation(
-            captured_source,
-            limits.max_rows,
-            limits.values,
-            limits.payload_wire,
-            limits.logical_wire,
-            limits.schema,
-            limits.max_batch_bytes,
-          )
-          is Ok(identity) &&
-          @host.issue_captured_source_input_logical(
-            graph,
-            captured_source,
-            identity,
-            requirement,
-            task=bound.task,
-          )
-          is Ok(logical) &&
-          @duckdb_host.issue_native_host_source_evidence(
-            capture, context, identity, logical, authority, policy, completed,
-          )
-          is Ok(evidence) else {
-          return Err(failure("source-observation", discard))
+        // The public Result may reorder/project the underlying Source.
+        // Only an internal task exports the exact Source rows as its output.
+        let public_identity = if bound.role is PublicSourceResult {
+          let limits = execution.limits.output.output_export
+          guard @query.identify_captured_source_relation(
+              captured_source,
+              limits.max_rows,
+              limits.values,
+              limits.payload_wire,
+              limits.logical_wire,
+              limits.schema,
+              limits.max_batch_bytes,
+            )
+            is Ok(identity) else {
+            return Err(failure("source-observation", discard))
+          }
+          Some(identity)
+        } else {
+          None
         }
         // The enclosing Site operation already reserves the dispatch budget.
         // Keep that lifetime through the output owner instead of reserving it
@@ -447,7 +442,34 @@ fn install_bound_resident_acquisition_task_executor(
           is Err(_) {
           return Err(failure("source-retention", discard))
         }
-        let observation = Some(dispatch => {
+        let observation = Some(fn(
+          dispatch : @remote.DispatchRequest,
+          output : @host.PublicationOutputExport,
+        ) -> Result[@remote.RemoteSourceObservation, String] {
+          let identity = match public_identity {
+            Some(original) => original
+            None => {
+              guard output.captured_source_identity(captured_source)
+                is Ok(original) else {
+                return Err("source-observation")
+              }
+              original
+            }
+          }
+          guard @host.issue_captured_source_input_logical(
+              graph,
+              captured_source,
+              identity,
+              requirement,
+              task=bound.task,
+            )
+            is Ok(logical) &&
+            @duckdb_host.issue_native_host_source_evidence(
+              capture, context, identity, logical, authority, policy, completed,
+            )
+            is Ok(evidence) else {
+            return Err("source-observation")
+          }
           @remote.prepare_remote_source_observation(
             dispatch,
             bound.task,
@@ -455,7 +477,7 @@ fn install_bound_resident_acquisition_task_executor(
             logical,
             started,
             completed,
-          )
+          ).map_err(_ => "source-observation-rejected")
         })
         // A public Source Result still needs its checked Result projection.
         // A producer feeding another task exports its exact internal task port.

@@ -1,6 +1,8 @@
 import {hostBundleInput} from './fixtures/connector-bundle-inputs.mjs';
 import assert from 'node:assert/strict';
-import {mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync} from 'node:fs';
+import {createHash} from 'node:crypto';
+import {registerHooks} from 'node:module';
+import {mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {dirname, join} from 'node:path';
 import test from 'node:test';
@@ -11,6 +13,7 @@ import {adapterModuleGraph} from './adapter-module-graph.mjs';
 import {localNodePackageInputs} from './local-node-package-inputs.mjs';
 import {typescriptInterfaceInputs} from './typescript-interface-inventory.mjs';
 import {installedConnectors} from '../adapters/connectors-builtin/installations.generated.mjs';
+import {loadInstalledHostComponent} from '../adapters/host-node/installed-host-component.mjs';
 
 import type {TestContext} from 'node:test';
 import type {InstalledConnectorEntry} from '../packages/local-node/index.d.ts';
@@ -194,6 +197,9 @@ test('published adapter closure retains concrete Local helpers and their same pr
   for (const path of ['adapters/host-node/configured-https-host.mjs',
     'adapters/host-node/installed-site-initialization.mjs', 'adapters/host-node/configured-https-site.mjs',
     'adapters/host-node/client-http.mjs',
+    'adapters/host-node/outbound-site-gateway.mjs', 'adapters/host-node/remote-site-client.mjs',
+    'adapters/host-node/installed-host-component.mjs',
+    'adapters/site-node/https-direct-transfer.mjs', 'adapters/site-node/https-listener.mjs',
     'adapters/connectors/duckdb/host/installed-source.mjs',
     'adapters/connectors/duckdb/node/native-runtime.mjs', 'adapters/connectors/duckdb/node/host.mjs',
     'adapters/connectors/duckdb/node/cooperative-compute.mjs', 'adapters/connectors/duckdb/node/cooperative-source.mjs']) {
@@ -213,6 +219,31 @@ test('published adapter closure retains concrete Local helpers and their same pr
   }
   assert.equal(graph.filter(path => path.endsWith('/ordinary-node-resource-runtime.cjs')).length, 1);
   assert.ok(graph.includes('adapters/host-node/ordinary-node-resource-runtime.cjs'));
+});
+
+test('Host component observation hashes the module source returned by the actual loader', async t => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'local-host-component-')));
+  t.after(() => rmSync(root, {recursive: true, force: true}));
+  const entry = pathToFileURL(join(root, 'component.mjs'));
+  const body = 'export const value = "actually loaded";';
+  writeFileSync(entry, 'export const value = "selected file only";');
+  const replacement = registerHooks({
+    load(url, context, next) {
+      return url === entry.href
+        ? {format: 'module', shortCircuit: true, source: Buffer.from(body)}
+        : next(url, context);
+    },
+  });
+  try {
+    const first = await loadInstalledHostComponent<{value: string}>(entry);
+    assert.equal(first.module.value, 'actually loaded');
+    assert.equal(first.componentCid, 'sha256:' + createHash('sha256').update(body).digest('hex'));
+  } finally {
+    replacement.deregister();
+  }
+  const cached = await loadInstalledHostComponent<{value: string}>(entry);
+  assert.equal(cached.module.value, 'actually loaded');
+  assert.equal(cached.componentCid, undefined);
 });
 
 test('copied Local model HTTP declarations resolve their original limits in an isolated package', async t => {

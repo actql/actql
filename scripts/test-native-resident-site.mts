@@ -61,12 +61,15 @@ type WithOrdinaryCompilation<Operation> = Operation extends
 type RunAdmission = Parameters<RunHost['issueTaskRunMaterials']>[2];
 type AllowedEffectRun = Parameters<RunHost['issueEffectSourceDispatch']>[0];
 type PreparedEffect = ReturnType<typeof prepareResidentEffectComputation> & {compiled?: never; retainedEnvironment?: never};
-type Gateway = Awaited<ReturnType<typeof startHttpsOutboundSiteGateway>>;
-type GatewayDispatch = Parameters<Gateway['dispatch']>[0];
+type GatewayTransport = Awaited<ReturnType<typeof startHttpsOutboundSiteGateway>>;
+type Dispatch = Parameters<ReturnType<typeof runtimeCore>['remoteSiteControl']['identity']>[0];
+type GatewayDispatch = Parameters<GatewayTransport['dispatch']>[0] & {dispatch: Dispatch};
+type Gateway = Omit<GatewayTransport, 'dispatch'> & {
+  dispatch(value: GatewayDispatch): ReturnType<GatewayTransport['dispatch']>;
+};
 type ProxyTransform = NonNullable<Parameters<typeof observationAckLossProxy>[0]['transformReply']>;
 type UpstreamReply = Parameters<ProxyTransform>[1];
 type InvalidAck = {name: string; reply: (upstream: UpstreamReply) => Exclude<Awaited<ReturnType<ProxyTransform>>, undefined>};
-type Dispatch = Parameters<Gateway['dispatch']>[0]['dispatch'];
 type DispatchAnswer = Awaited<ReturnType<Gateway['query']>>;
 type SiteControl = ReturnType<typeof runtimeCore>['remoteSiteControl'];
 type GatewayObservation = Parameters<NonNullable<Parameters<typeof startHttpsOutboundSiteGateway>[0]['receiveObservation']>>[0];
@@ -286,7 +289,9 @@ try {
       '-CAcreateserial', '-out', 'placed.crt', '-days', '1', '-extfile', 'client.ext');
     placedCertificate = await readFile(join(root, 'placed.crt'));
   }
-  type RetainedConsumerRead = NonNullable<Parameters<typeof startHttpsOutboundSiteGateway>[0]['readRetainedConsumerCurrent']>;
+  type CurrentReply = ReturnType<RunHost['admitRetainedInputCurrentReply']>;
+  type GatewayOptions = Parameters<typeof startHttpsOutboundSiteGateway<CurrentReply>>[0];
+  type RetainedConsumerRead = NonNullable<GatewayOptions['prepareRetainedConsumerCurrent']>;
   let placedCurrent: RetainedConsumerRead = () => undefined;
   const coordinatorRoot = join(root, 'resident-coordinator');
   const coordinatorFixture = residentCoordinator(coordinator, coordinatorRoot, coordinatorAuthority);
@@ -309,7 +314,7 @@ try {
     control: siteControl,
     ...(placedCertificate === undefined ? {} : {
       siteAuthorities: new Map([[new X509Certificate(placedCertificate).fingerprint256, placedSite]]),
-      readRetainedConsumerCurrent: (value: Parameters<RetainedConsumerRead>[0]) => placedCurrent(value),
+      prepareRetainedConsumerCurrent: (value: Parameters<RetainedConsumerRead>[0]) => placedCurrent(value),
     }),
     ...(retainedConsumerMode ? {retainedInput: runHost,
       receiveRetainedInput: async value => {
@@ -374,7 +379,7 @@ try {
         }
       },
     idlePollMilliseconds: 200,
-  } as Parameters<typeof startHttpsOutboundSiteGateway>[0]);
+  } as GatewayOptions);
   return Object.freeze({...transport,
     async dispatch(value: Parameters<Gateway['dispatch']>[0]) {
       // Admit the same original Coordinator intent before transport can send
@@ -1592,17 +1597,22 @@ try {
       if (placement !== undefined) {
         ensureOutputReceiver(consumerDispatch, consumerEnvelope);
         let currentCoordinator: ReturnType<typeof residentCoordinator> | undefined;
-        placedCurrent = ({consumerCid, binding}) => {
+        placedCurrent = ({consumerCid, binding, queryId}) => {
           if (currentCoordinator === undefined || consumerCid !== issued.cid ||
               binding.siteKey !== placement.siteKey || binding.siteGeneration !== placement.siteGeneration) {
             return undefined;
           }
           const {wire: consumerRecordWire, delivery: deliveryWire} = currentCoordinator.readAcceptedDelivery(consumerCid);
           if (deliveryWire === undefined) return undefined;
-          return {consumer: {cid: consumerCid, deliveryWire}, consumerRecordWire, dispatch: producerDispatch,
+          const currentLimits = {maxChunks: limits.maxChunks,
+            maxManifestBytes: limits.maxManifestBytes, maxReferencedBytes: limits.maxReferencedBytes};
+          const query = runHost.prepareRetainedConsumerCurrentQuery({
+            consumer: {cid: consumerCid, deliveryWire}, consumerRecordWire,
             producer: runHost.prepareRetainedInputProducer(edge, producerCurrent), current,
-            maxBindingBytes: limits.maxBindingBytes, limits: {maxChunks: limits.maxChunks,
-              maxManifestBytes: limits.maxManifestBytes, maxReferencedBytes: limits.maxReferencedBytes}};
+            maxBindingBytes: limits.maxBindingBytes, limits: currentLimits,
+          }, binding, queryId);
+          return {dispatch: producerDispatch, envelope: runHost.retainedInputCurrentEnvelope(query),
+            admit: saved => runHost.admitRetainedInputCurrentReply(query, saved, currentLimits)};
         };
         assert.ok(placed);
         currentSite = placed;

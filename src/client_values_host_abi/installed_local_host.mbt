@@ -67,6 +67,7 @@ struct InstalledLocalRuntime {
   read : @installed_arena.InstalledArenaPinnedLocalRead
   connections : @host.ClientLocalConnectionOwner
   root_primitives : @local_filesystem.LocalRootPrimitives
+  diagnostic_ceiling : Int32
   crypto : @local_crypto.Library
   capacity_policy : Json?
   request_limits : @resources.LedgerLimits
@@ -83,6 +84,8 @@ struct InstalledLocalRuntime {
   mut https_runtime_material : ConfiguredHttpsRuntimeMaterial?
   site_limits : @resources.LedgerLimits?
   mut site_close : (() -> @js_async.Promise[Bool])?
+  mut host_component_cid : String?
+  mut placed_file_site_close : (() -> @js_async.Promise[Bool])?
   mut site_material : @installed_host.NativeLocalInstalledSiteMaterial[
     NodeConfiguredHttpsSiteMaterialInput,
   ]?
@@ -166,6 +169,7 @@ fn open_installed_local_runtime(
       read,
       connections: @host.ClientLocalConnectionOwner::new(),
       root_primitives: filesystem,
+      diagnostic_ceiling: selection.diagnostic_ceiling,
       crypto,
       capacity_policy: selection.capacity_policy,
       request_limits: selection.request_limits,
@@ -182,6 +186,8 @@ fn open_installed_local_runtime(
       https_runtime_material: None,
       site_limits,
       site_close: None,
+      host_component_cid: None,
+      placed_file_site_close: None,
       site_material: None,
       submission: None,
       retained_carrier_cleanup: None,
@@ -365,6 +371,15 @@ async fn InstalledLocalRuntime::close_runtime(
       Err(issue) => return Err(issue)
     }
   }
+  match self.close_runtime_work() {
+    Err(issue) => return Err(issue)
+    Ok(_) => ()
+  }
+  if self.placed_file_site_close is Some(close) {
+    let stopped = close().wait() catch { _ => false }
+    guard stopped else { return Err(Adoption(OriginalResourceScopePending)) }
+    self.placed_file_site_close = None
+  }
   self
   .close_runtime_resources()
   .map(_ => {
@@ -376,7 +391,7 @@ async fn InstalledLocalRuntime::close_runtime(
 }
 
 ///|
-fn InstalledLocalRuntime::close_runtime_resources(
+async fn InstalledLocalRuntime::close_runtime_work(
   original : Self,
 ) -> Result[Unit, InstalledLocalRuntimeIssue] {
   if original.static_check is Some(check) {
@@ -394,17 +409,24 @@ fn InstalledLocalRuntime::close_runtime_resources(
     }
   }
   if original.submission is Some(submission) {
-    match submission.close() {
+    match submission.close_after_transfer() {
       Err(issue) => return Err(Submission(issue))
       Ok(_) => original.submission = None
     }
   }
   if original.retained_carrier_cleanup is Some(submission) {
-    match submission.close() {
+    match submission.close_after_transfer() {
       Err(issue) => return Err(Submission(issue))
       Ok(_) => original.retained_carrier_cleanup = None
     }
   }
+  Ok(())
+}
+
+///|
+fn InstalledLocalRuntime::close_runtime_resources(
+  original : Self,
+) -> Result[Unit, InstalledLocalRuntimeIssue] {
   @installed_host.close_original_local_host(
     () => {
       guard original.retained is Some(retained) else { return Ok(()) }
