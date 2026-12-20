@@ -215,9 +215,9 @@ fn NativeLocalJournalCapture::retain_original_work_failure_in_original_read(
 }
 
 ///|
-/// A File Effect failed while opening or reading its checked Source. Return
-/// the original physical children before deciding the saved stop observation.
-fn[ScopeIssue] NativeLocalFileEffectWork::retain_failed_source_in_original_read(
+/// Publish the failed observation on the same started Run. Preserve a Model
+/// transport outcome before returning the physical children that prove it.
+fn[ScopeIssue] NativeLocalFileEffectWork::retain_failed_file_effect_in_original_read(
   self : Self,
   journal : NativeLocalJournalCapture,
   policy : NativeLocalRunPolicyBinding,
@@ -225,14 +225,11 @@ fn[ScopeIssue] NativeLocalFileEffectWork::retain_failed_source_in_original_read(
   operation : NativeLocalStoreOperation,
   store : @publication_store.Store,
   start : NativeClientWorkFirstStart,
+  run : @local.ClientInstalledManagedRun,
+  models : Array[NativeClientMockModelWork],
   ports : NativeLocalFileEffectPorts[ScopeIssue],
 ) -> Unit {
   self.read_lifetime.stop()
-  let returned = ports.with_request(journal, () => {
-    self.acquisition.close_source_reads() is Ok(true)
-  }) catch {
-    _ => false
-  }
   let (principal, connection) = policy.subjects()
   guard journal.opening is JournalAcquired(host) &&
     host.bind_original_run_publisher(
@@ -248,6 +245,33 @@ fn[ScopeIssue] NativeLocalFileEffectWork::retain_failed_source_in_original_read(
     is Ok(publisher) else {
     return
   }
+  let at = (ports.clock)()
+  let model = models.get(0)
+  let observed_model = match (model, @values.timestamp_epoch_milliseconds(at)) {
+    (Some(work), Some(now)) =>
+      work.observe_original_http_terminal(
+        Some(publisher),
+        reference,
+        connection,
+        () => at,
+        () => now.to_double(),
+        _ => (),
+        observe => observe(),
+      ) is Some(Ok(_))
+    _ => false
+  }
+  // A stopped receiver without an acknowledged settlement is still an
+  // entered call whose outcome may be unknown.
+  let unsettled_call = model is Some(work) && work.entry_recorded &&
+    !(work.active is Some(active) &&
+      @infer.execution_stopped(active) &&
+      !@infer.unknown_calls(active))
+  let returned = ports.with_request(journal, () => {
+    self.close_request(Some(run), models) is Ok(true)
+  }) catch {
+    _ => false
+  }
+  if observed_model { return }
   let prepared = self._retained_prepared
   let names = []
   for index in 0..<@host.prepared_client_effect_result_count(prepared) {
@@ -260,8 +284,8 @@ fn[ScopeIssue] NativeLocalFileEffectWork::retain_failed_source_in_original_read(
     publisher,
     reference,
     names,
-    (ports.clock)(),
-    execution_unknown=!returned,
+    at,
+    execution_unknown=unsettled_call || !returned,
   )
   |> ignore
 }

@@ -227,7 +227,7 @@ async fn InstalledLocalSubmission::run_file_effect(
         report_proposal: issue => if proposal is None { proposal = Some(issue) },
         report_target: issue => if target is None { target = Some(issue) },
       },
-      model=Some(model),
+      model~,
     ) catch {
       issue => return Err(project_issue(issue))
     }

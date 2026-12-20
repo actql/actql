@@ -191,9 +191,10 @@ fn prepare_native_client_model_work(
 ///|
 /// Claim the accepted original exactly once in its captured Journal Read.
 /// The retained token, not a replay of durable flags, gates subsequent reads.
-pub fn NativeClientMockModelWork::claim_start_in_original_read(
+fn NativeClientMockModelWork::claim_start_in_original_read(
   self : Self,
   connection : String,
+  retain : (NativeClientWorkFirstStart) -> Unit,
   https_write~ : NativeLocalConfiguredHttpsWrite? = None,
 ) -> Result[Unit, NativeClientMockModelIssue] {
   if self.resumption is Some(_) ||
@@ -208,7 +209,10 @@ pub fn NativeClientMockModelWork::claim_start_in_original_read(
     self.principal,
     connection,
     () => !self.closing && !self.closed,
-    token => self.first_start = Some(token),
+    token => {
+      self.first_start = Some(token)
+      retain(token)
+    },
     https_write~,
   )
   match result {

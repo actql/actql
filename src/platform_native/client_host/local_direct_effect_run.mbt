@@ -71,20 +71,36 @@ pub async fn[ScopeIssue] NativeLocalFileEffectWork::run_in_original_read(
   installations : Array[LocalProjectMockWriteInstallation],
   record_bytes : Int32,
   ports : NativeLocalFileEffectPorts[ScopeIssue],
-  model~ : NativeLocalFileEffectModelPorts? = None,
+  model~ : NativeLocalFileEffectModelPorts,
 ) -> NativeClientSubmittedIntentRecord raise Error {
+  let mut started = None
+  let retain_start = (start, operation, store) => {
+    started = Some((start, operation, store))
+  }
+  errdefer {
+    if started is Some((start, operation, store)) {
+      self.retain_failed_file_effect_in_original_read(
+        journal,
+        policy,
+        submission.reference,
+        operation,
+        store,
+        start,
+        run,
+        model.models,
+        ports,
+      )
+    }
+  }
   if self.first._retained_models.is_empty() {
     return self.run_direct_in_original_read(
       journal, policy, installation, submission, run, installations, record_bytes,
-      ports,
+      ports, retain_start,
     )
-  }
-  guard model is Some(model) else {
-    raise NativeLocalFileEffectModelIssue::PlanUnavailable
   }
   self.run_model_in_original_read(
     journal, run, policy, submission, installation, installations, record_bytes,
-    model, ports,
+    model, ports, retain_start,
   )
 }
 
@@ -317,10 +333,8 @@ fn[ScopeIssue] NativeLocalFileEffectWork::capture_file_sources_in_original_read(
   ports : NativeLocalFileEffectPorts[ScopeIssue],
   authorize : (String, String) -> Unit raise Error,
   progress : () -> Unit raise Error,
-  retain_failure : () -> Unit,
 ) -> (String, String) raise Error {
   let started = (ports.clock)()
-  errdefer retain_failure()
   self.acquisition.capture_all(
     self.first,
     run,
@@ -363,6 +377,11 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_model_in_original_read(
   record_bytes : Int32,
   model : NativeLocalFileEffectModelPorts,
   ports : NativeLocalFileEffectPorts[ScopeIssue],
+  retain_start : (
+    NativeClientWorkFirstStart,
+    NativeLocalStoreOperation,
+    @publication_store.Store,
+  ) -> Unit,
 ) -> NativeClientSubmittedIntentRecord raise Error {
   let (principal, connection) = policy.subjects()
   let first = self.first
@@ -409,7 +428,12 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_model_in_original_read(
   guard models is [work] else {
     raise NativeLocalFileEffectModelIssue::WorkUnavailable
   }
-  if work.claim_start_in_original_read(connection, https_write~) is Err(issue) {
+  if work.claim_start_in_original_read(
+      connection,
+      start => retain_start(start, operation, store),
+      https_write~,
+    )
+    is Err(issue) {
     raise NativeLocalFileEffectModelIssue::Start(issue)
   }
   let (started, completed) = self.capture_file_sources_in_original_read(
@@ -430,19 +454,6 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_model_in_original_read(
     fn() raise Error {
       if work.require_effect_read_progress_in_original_read() is Err(issue) {
         raise NativeLocalFileEffectModelIssue::Authority(issue)
-      }
-    },
-    () => {
-      if work.first_start is Some(start) {
-        self.retain_failed_source_in_original_read(
-          journal,
-          policy,
-          submission.reference,
-          operation,
-          store,
-          start,
-          ports,
-        )
       }
     },
   )
@@ -498,6 +509,11 @@ fn[ScopeIssue] NativeLocalFileEffectWork::run_direct_in_original_read(
   installations : Array[LocalProjectMockWriteInstallation],
   max_bytes : Int32,
   ports : NativeLocalFileEffectPorts[ScopeIssue],
+  retain_start : (
+    NativeClientWorkFirstStart,
+    NativeLocalStoreOperation,
+    @publication_store.Store,
+  ) -> Unit,
 ) -> NativeClientSubmittedIntentRecord raise Error {
   let request = self.first.request
   let (principal, connection) = policy.subjects()
@@ -528,7 +544,10 @@ fn[ScopeIssue] NativeLocalFileEffectWork::run_direct_in_original_read(
       principal,
       connection,
       current,
-      token => self.source_start = Some(token),
+      token => {
+        self.source_start = Some(token)
+        retain_start(token, operation, store)
+      },
       https_write~,
     ),
   )
@@ -559,17 +578,6 @@ fn[ScopeIssue] NativeLocalFileEffectWork::run_direct_in_original_read(
     ports,
     authorize,
     progress,
-    () => {
-      self.retain_failed_source_in_original_read(
-        journal,
-        policy,
-        submission.reference,
-        operation,
-        store,
-        start,
-        ports,
-      )
-    },
   )
   let bound = self.first.bound
   let (host, captured, direct) = ports.with_request(journal, () => {

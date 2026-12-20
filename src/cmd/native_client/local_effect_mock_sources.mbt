@@ -66,14 +66,14 @@ async fn LocalCommandBusinessPreparation::run_mock_file_effect(
         execution,
         project_body_error=Some(project),
       ),
-      model=Some({
+      model={
         files: mock.file_sources,
         adoption_cid: self.host.adoption_cid(),
         models: business.model_work,
         await_io: fn(work, _, store) raise Error {
           self.drive_original_model_io(work, store)
         },
-      }),
+      },
     ),
   ) catch {
     issue => project(issue)
