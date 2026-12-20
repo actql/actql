@@ -327,6 +327,46 @@ pub fn NativeLocalJournalCapture::suspend_original_read_for_preparation(
 }
 
 ///|
+pub(all) enum NativeLocalRequestPreparationScopeIssue[ScopeIssue] {
+  SuspendPreparation(NativeLocalAdoptionIssue)
+  EnterPreparation(ScopeIssue)
+  LeavePreparation(ScopeIssue)
+  ResumePreparation(NativeLocalAdoptionIssue)
+}
+
+///|
+/// Borrow the caller's retained execution while the original Read is
+/// suspended. Keep a refused body and a failed physical return separately.
+pub fn[T, BodyIssue, ScopeIssue] NativeLocalJournalCapture::with_original_request_execution(
+  self : Self,
+  enter : () -> Result[Unit, ScopeIssue],
+  prepare : () -> Result[T, BodyIssue],
+  leave : () -> Result[Unit, ScopeIssue],
+) -> Result[
+  (
+    Result[T, BodyIssue],
+    Result[Unit, NativeLocalRequestPreparationScopeIssue[ScopeIssue]],
+  ),
+  NativeLocalRequestPreparationScopeIssue[ScopeIssue],
+] {
+  if self.suspend_original_read_for_preparation() is Err(issue) {
+    return Err(SuspendPreparation(issue))
+  }
+  if enter() is Err(issue) {
+    return Err(EnterPreparation(issue))
+  }
+  let prepared = prepare()
+  let returned = leave()
+    .map_err(issue => LeavePreparation(issue))
+    .bind(_ => {
+      self
+      .resume_original_read_after_preparation()
+      .map_err(issue => ResumePreparation(issue))
+    })
+  Ok((prepared, returned))
+}
+
+///|
 // Resume only the same suspended Read. Failed entry or an outstanding parent
 // scope spends this operation's facts and remains original cleanup duty.
 pub fn NativeLocalJournalCapture::resume_original_read_after_preparation(

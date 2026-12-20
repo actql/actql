@@ -2836,6 +2836,7 @@ pub fn NativeLocalJournalCapture::upgrade_run_policy_in_original_read(Self, Stri
 pub async fn[T] NativeLocalJournalCapture::with_original_delivery_turn(Self, async () -> T) -> T
 pub fn[T] NativeLocalJournalCapture::with_original_read(Self, (NativeLocalHostConnection) -> T, resume_result? : NativeLocalReadPolicyBinding?) -> Result[T, NativeLocalAdoptionIssue]
 pub async fn[T] NativeLocalJournalCapture::with_original_read_async(Self, async (NativeLocalHostConnection) -> T noraise) -> Result[T, NativeLocalAdoptionIssue] noraise
+pub fn[T, BodyIssue, ScopeIssue] NativeLocalJournalCapture::with_original_request_execution(Self, () -> Result[Unit, ScopeIssue], () -> Result[T, BodyIssue], () -> Result[Unit, ScopeIssue]) -> Result[(Result[T, BodyIssue], Result[Unit, NativeLocalRequestPreparationScopeIssue[ScopeIssue]]), NativeLocalRequestPreparationScopeIssue[ScopeIssue]]
 
 pub(all) enum NativeLocalJournalCaptureIssue {
   JournalNotOpened
@@ -3269,6 +3270,13 @@ pub struct NativeLocalRegisteredProjectTask {
 pub fn NativeLocalRegisteredProjectTask::credential(Self, String, String, String) -> (String, String)?
 pub fn NativeLocalRegisteredProjectTask::normalize(Self, @run_publication_host.ClientModelProviderDefaults, @check_environment.ModelTaskLimits) -> Result[@check_environment.NormalizedPublicModelTask, @check_environment.ModelTaskIssue]
 pub fn NativeLocalRegisteredProjectTask::route(Self) -> (String, String?)?
+
+pub(all) enum NativeLocalRequestPreparationScopeIssue[ScopeIssue] {
+  SuspendPreparation(NativeLocalAdoptionIssue)
+  EnterPreparation(ScopeIssue)
+  LeavePreparation(ScopeIssue)
+  ResumePreparation(NativeLocalAdoptionIssue)
+}
 
 pub(all) enum NativeLocalResidentCaptureSelectionIssue {
   Installation

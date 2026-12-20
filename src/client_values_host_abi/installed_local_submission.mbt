@@ -502,15 +502,37 @@ fn[T] InstalledLocalSubmission::with_request_preparation(
   prepare : () -> Result[T, InstalledLocalSubmissionIssue],
 ) -> Result[T, InstalledLocalSubmissionIssue] {
   journal
-  .suspend_original_read_for_preparation()
-  .map_err(issue => InstalledLocalSubmissionIssue::Journal(issue))
-  .bind(_ => self.with_request_scope(prepare))
-  .bind(prepared => {
-    let resumed = journal
-      .resume_original_read_after_preparation()
-      .map_err(issue => InstalledLocalSubmissionIssue::Journal(issue))
-    prepared.bind(value => resumed.map(_ => value))
+  .with_original_request_execution(
+    () => self.scope.enter().map(_ => self.entered = true),
+    prepare,
+    () => self.scope.leave().map(_ => self.entered = false),
+  )
+  .map_err(installed_local_request_preparation_scope_issue)
+  .bind(result => {
+    let (prepared, returned) = result
+    let must_return = returned is Err(LeavePreparation(_)) ||
+      prepared is Err(SourceInstallationCapacity(_))
+    let returned = returned.map_err(
+      installed_local_request_preparation_scope_issue,
+    )
+    if must_return {
+      returned.bind(_ => prepared)
+    } else {
+      prepared.bind(value => returned.map(_ => value))
+    }
   })
+}
+
+///|
+fn installed_local_request_preparation_scope_issue(
+  issue : @installed_host.NativeLocalRequestPreparationScopeIssue[
+    @installed_arena.InstalledLocalRequestScopeIssue,
+  ],
+) -> InstalledLocalSubmissionIssue {
+  match issue {
+    SuspendPreparation(cause) | ResumePreparation(cause) => Journal(cause)
+    EnterPreparation(cause) | LeavePreparation(cause) => RequestScope(cause)
+  }
 }
 
 ///|
@@ -726,17 +748,8 @@ fn InstalledLocalSubmission::adopt_run(
   terminal~ : @installed_host.NativeLocalValuesRunDefinition? = None,
 ) -> Result[@client.ClientInstalledManagedRun, InstalledLocalSubmissionIssue] {
   guard self.parent is Some(parent) else { return Err(Configuration) }
-  try {
-    require_installed_local_submission(
-      journal
-      .suspend_original_read_for_preparation()
-      .map_err(issue => Journal(issue)),
-    )
-    let plan = try {
-      require_installed_local_submission(
-        self.scope.enter().map_err(issue => RequestScope(issue)),
-      )
-      self.entered = true
+  self.with_request_preparation(journal, () => {
+    try {
       let original = if terminal is Some(definition) {
         require_installed_local_submission(
           @installed_host.adopt_original_terminal_content_request(
@@ -787,22 +800,7 @@ fn InstalledLocalSubmission::adopt_run(
     } catch {
       InstalledLocalSubmissionStop(issue) => Err(issue)
     }
-    if self.entered {
-      require_installed_local_submission(
-        self.scope.leave().map_err(issue => RequestScope(issue)),
-      )
-      self.entered = false
-    }
-    let resumed = journal
-      .resume_original_read_after_preparation()
-      .map_err(issue => InstalledLocalSubmissionIssue::Journal(issue))
-    match plan {
-      Err(SourceInstallationCapacity(_)) => resumed.bind(_ => plan)
-      _ => plan.bind(value => resumed.map(_ => value))
-    }
-  } catch {
-    InstalledLocalSubmissionStop(issue) => Err(issue)
-  }
+  })
 }
 
 ///|
