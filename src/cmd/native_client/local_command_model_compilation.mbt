@@ -28,37 +28,26 @@ fn LocalCommandPreparationOriginal::read_model_http_configurations(
 }
 
 ///|
-// Select the exact Task before the original Read binds its execution. A
-// repeated occurrence borrows only its selected configuration's first
-// execution, with the original owner and contract checked by the Read.
-fn LocalCommandPreparationOriginal::select_model_http_execution_in_original_read(
+fn LocalCommandPreparationOriginal::model_occurrence_issue(
   self : Self,
-  capture : @local_host.NativeLocalJournalCapture,
-  occurrence : @run_host.ClientInferOccurrence,
-  configurations : Array[@local_host.NativeModelHttpConfiguration],
-  original_executions : Array[@local_host.NativeModelHttpExecution?],
-  limits : @compiler_environment.ModelTaskLimits,
-  saved~ : @compiler_environment.ModelExecutionContract? = None,
-) -> @local_host.NativeModelHttpExecution raise ClientStop {
-  guard @run_host.client_infer_occurrence_model_task_cid(occurrence) is Some(_) else {
-    stop("LocalOriginalModelUnavailable")
-  }
-  match
-    capture.select_original_model_http_execution(
-      occurrence,
-      configurations,
-      limits,
-      originals=Some(original_executions),
-      saved~,
-    ) {
-    Ok(value) => value
-    Err(ModelHttpSelection) => {
+  issue : @local_host.NativeOriginalModelHttpExecutionIssue,
+  show_egress~ : Bool = true,
+) -> String {
+  match issue {
+    ModelHttpOccurrence => "LocalOriginalModelUnavailable"
+    ModelHttpSelection => {
       self.retain_primary(CommandBusinessModelHttp(ForeignOriginal))
-      stop("LocalModelHttpInstallationRefused")
+      "LocalModelHttpInstallationRefused"
     }
-    Err(ModelHttpBinding(issue)) => {
+    ModelHttpBinding(issue) => {
       self.retain_primary(CommandBusinessModelHttp(issue))
-      stop("LocalModelHttpExecutionRefused")
+      "LocalModelHttpExecutionRefused"
+    }
+    ModelHttpInstallation(issue) if show_egress =>
+      self.model_compilation_transport_issue(issue)
+    ModelHttpInstallation(issue) => {
+      self.retain_primary(CommandBusinessModelHttp(issue))
+      "LocalModelHttpInstallationRefused"
     }
   }
 }
@@ -145,21 +134,17 @@ fn LocalCommandPreparationOriginal::prepare_model_compilation(
       }
     },
     occurrence => {
-      let execution = self.select_model_http_execution_in_original_read(
-        capture, occurrence, configurations, original_executions, limits,
-      ) catch {
-        ClientStop(message) => return Err(message)
-      }
       capture
-      .admit_model_http_installation_in_original_read(
+      .prepare_native_model_occurrence_in_original_read(
         runtime.physical,
-        execution,
+        configurations,
         occurrence,
-        limits.bodies,
-        self.profile.diagnostic_ceiling,
+        limits,
+        originals=Some(original_executions),
+        diagnostic_ceiling=Some(self.profile.diagnostic_ceiling),
       )
-      .map_err(issue => self.model_compilation_transport_issue(issue))
-      .map(installed => (execution.execution_contract(), installed))
+      .map_err(issue => self.model_occurrence_issue(issue))
+      .map(pair => (pair.0.execution_contract(), pair.1))
     },
     issue => {
       match issue {

@@ -307,20 +307,21 @@ pub fn NativeLocalJournalCapture::read_original_model_http_configurations(
 
 ///|
 pub(all) enum NativeOriginalModelHttpExecutionIssue {
+  ModelHttpOccurrence
   ModelHttpSelection
   ModelHttpBinding(NativeClientModelHttpIssue)
+  ModelHttpInstallation(NativeClientModelHttpIssue)
 }
 
 ///|
 /// Repeated occurrences in one Program reuse its selected configuration's
 /// first admitted execution. The SDK's single occurrence needs no cache.
-pub fn NativeLocalJournalCapture::select_original_model_http_execution(
+fn NativeLocalJournalCapture::select_original_model_http_execution(
   self : Self,
   occurrence : @host.ClientInferOccurrence,
   configurations : Array[NativeModelHttpConfiguration],
   limits : @environment.ModelTaskLimits,
   originals~ : Array[NativeModelHttpExecution?]? = None,
-  saved~ : @environment.ModelExecutionContract? = None,
 ) -> Result[NativeModelHttpExecution, NativeOriginalModelHttpExecutionIssue] {
   guard select_native_model_http_configuration(occurrence, configurations)
     is Some(index) else {
@@ -333,7 +334,6 @@ pub fn NativeLocalJournalCapture::select_original_model_http_execution(
     occurrence,
     limits,
     original~,
-    saved~,
   )
   .map_err(issue => ModelHttpBinding(issue))
   .map(execution => {
@@ -345,37 +345,50 @@ pub fn NativeLocalJournalCapture::select_original_model_http_execution(
 }
 
 ///|
-/// Prepare the selected occurrence against the same Local configuration.
+/// Bind the selected Model and admit either its native or borrowed transport
+/// under the same Local Read. Both use the original runtime and configuration.
 pub fn NativeLocalJournalCapture::prepare_native_model_occurrence_in_original_read(
   self : Self,
   runtime : NativeLocalPackagedRuntime,
-  descriptions : ArrayView[LocalModelHttpInstallationSettings],
+  configurations : Array[NativeModelHttpConfiguration],
   occurrence : @host.ClientInferOccurrence,
   limits : @environment.ModelTaskLimits,
+  originals~ : Array[NativeModelHttpExecution?]? = None,
+  diagnostic_ceiling~ : Int32? = None,
 ) -> Result[
   (NativeModelHttpExecution, NativeModelHttpInstallation),
-  NativeClientModelHttpIssue,
+  NativeOriginalModelHttpExecutionIssue,
 ] {
+  guard @host.client_infer_occurrence_model_task_cid(occurrence) is Some(_) else {
+    return Err(ModelHttpOccurrence)
+  }
   self
-  .read_original_model_http_configurations(descriptions, limits)
-  .bind(configurations => {
-    self
-    .select_original_model_http_execution(occurrence, configurations, limits)
-    .map_err(issue => {
-      match issue {
-        ModelHttpSelection => ForeignOriginal
-        ModelHttpBinding(issue) => issue
-      }
-    })
-  })
+  .select_original_model_http_execution(
+    occurrence,
+    configurations,
+    limits,
+    originals~,
+  )
   .bind(execution => {
-    self
-    .admit_saved_model_http_installation_in_original_read(
-      runtime,
-      execution,
-      occurrence,
-      limits.bodies,
-    )
+    let admitted = match diagnostic_ceiling {
+      Some(ceiling) =>
+        self.admit_model_http_installation_in_original_read(
+          runtime,
+          execution,
+          occurrence,
+          limits.bodies,
+          ceiling,
+        )
+      None =>
+        self.admit_saved_model_http_installation_in_original_read(
+          runtime,
+          execution,
+          occurrence,
+          limits.bodies,
+        )
+    }
+    admitted
     .map(installation => (execution, installation))
+    .map_err(issue => ModelHttpInstallation(issue))
   })
 }

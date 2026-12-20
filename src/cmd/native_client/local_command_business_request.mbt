@@ -450,26 +450,17 @@ fn LocalCommandBusinessPreparation::compile_effect_first(
       local_host_metadata_units(2L + slots, 2L * slots + 2L, 2L, 0L),
     )
     local_host_metadata_prepare(retained, retained)
-    let execution = self.original.select_model_http_execution_in_original_read(
-      self.capture,
-      occurrence,
-      configurations,
-      Array::make(configurations.length(), None),
-      limits,
-    )
-    let installation = match
-      self.capture.admit_model_http_installation_in_original_read(
+    let (execution, installation) = match
+      self.capture.prepare_native_model_occurrence_in_original_read(
         runtime,
-        execution,
+        configurations,
         occurrence,
-        limits.bodies,
-        self.original.profile.diagnostic_ceiling,
+        limits,
+        diagnostic_ceiling=Some(self.original.profile.diagnostic_ceiling),
       ) {
-      Ok(value) => value
-      Err(issue) => {
-        self.original.retain_primary(CommandBusinessModelHttp(issue))
-        stop("LocalModelHttpInstallationRefused")
-      }
+      Ok(pair) => pair
+      Err(issue) =>
+        stop(self.original.model_occurrence_issue(issue, show_egress=false))
     }
     Some((occurrence, execution, installation))
   } else {

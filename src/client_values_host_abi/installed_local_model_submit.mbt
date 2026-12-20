@@ -45,6 +45,7 @@ fn InstalledLocalSubmission::prepare_original_model_request(
     })
     selected.bind(occurrences => {
       let limits = @host.client_local_model_task_limits()
+      let mut configurations = None
       journal
       .prepare_original_model_compilation_plan(
         parent,
@@ -72,13 +73,36 @@ fn InstalledLocalSubmission::prepare_original_model_request(
                 )
                 .map_err(issue => ModelWork(Transport(issue)))
                 .map(installation => (contract, installation))
-              None =>
+              None => {
+                let originals = match configurations {
+                  Some(originals) => originals
+                  None =>
+                    match
+                      journal.read_original_model_http_configurations(
+                        configured, limits,
+                      ) {
+                      Ok(originals) => {
+                        configurations = Some(originals)
+                        originals
+                      }
+                      Err(issue) => return Err(ModelWork(Transport(issue)))
+                    }
+                }
                 journal
                 .prepare_native_model_occurrence_in_original_read(
-                  runtime, configured, occurrence, limits,
+                  runtime, originals, occurrence, limits,
                 )
-                .map_err(issue => ModelWork(Transport(issue)))
+                .map_err(issue => {
+                  let cause : @installed_host.NativeClientModelHttpIssue = match
+                    issue {
+                    ModelHttpOccurrence | ModelHttpSelection => ForeignOriginal
+                    ModelHttpBinding(cause) | ModelHttpInstallation(cause) =>
+                      cause
+                  }
+                  ModelWork(Transport(cause))
+                })
                 .map(pair => (pair.0.execution_contract(), pair.1))
+              }
             }
           })
         },
