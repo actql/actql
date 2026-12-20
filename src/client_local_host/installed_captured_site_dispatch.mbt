@@ -57,8 +57,13 @@ pub fn plan_installed_captured_site_placement(
       @strategy.captured_dag_graph(run),
       selected_slot,
     )
-    is Some(task) &&
-    @strategy.captured_next_managed_producers(run) is [producer] &&
+    is Some(task) else {
+    return Err(TaskNotCurrent)
+  }
+  if offers.is_empty() {
+    return Err(Placement(@publication_host.NoEligibleRemoteSite))
+  }
+  guard @strategy.captured_next_managed_producers(run) is [producer] &&
     producer >= 0 else {
     return Err(TaskNotCurrent)
   }
