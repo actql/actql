@@ -19,6 +19,7 @@ type RegisteredSdkPhysicalLimits = Readonly<{
 type DuckDB = typeof import('../../adapters/connectors/duckdb/node/native-runtime.mjs');
 type DuckDBHost = Awaited<ReturnType<DuckDB['loadDuckDBNativeRuntime']>>['host'];
 type ModelHttp = typeof import('../../adapters/host-node/original-model-http-transport.mjs');
+type InstallRunObserver = import('../../adapters/host-common/diagnostic-observer.mjs').InstallRunObserver;
 type DiagnosticObserver = typeof import('../../adapters/host-common/diagnostic-observer.mjs');
 
 type InstalledSite = typeof import('../../adapters/host-node/installed-site-initialization.mjs');
@@ -32,8 +33,7 @@ type HostPort = import('../../adapters/host-node/installed-site-initialization.m
   clientOpenInstalledLocalSdk(root: string, artifact: string, state: string, operatorHome: string,
     profile: unknown, filesystem: unknown, crypto: unknown, openJournal: unknown, now: number): MoonResult<unknown>;
   clientInstallLocalModelHttp(host: unknown, prepare: ModelHttp['prepareInstalledModelHttp']): boolean;
-  clientInstallLocalAuthorizationObserver(host: unknown,
-    emit: (namespaceId: string, authorityScopeCid: string, runDefinitionCid: string) => void): boolean;
+  clientInstallLocalAuthorizationObserver(host: unknown, ...observers: Parameters<InstallRunObserver>): boolean;
   clientInstalledLocalRegisteredSdkSelected(options: unknown): boolean;
   clientInstalledLocalRegisteredSdkRouteMatches(admission: unknown, selector: string, modelId: string,
     apiMode: string, endpoint: string): boolean;
@@ -151,9 +151,9 @@ async function openInstalledLocalHost(options: Options, ownedByClient: boolean) 
       {runtimeUrl: siteRuntime, ...(resolveSecret === undefined ? {} : {resolveSecret})});
     if (observe !== undefined) {
       const physical = new URL('./adapters/host-common/diagnostic-observer.mjs', import.meta.url);
-      const {bindPhysicalStartObserver}: DiagnosticObserver = await import(physical.href);
-      observer = bindPhysicalStartObserver(observe,
-        emit => host.clientInstallLocalAuthorizationObserver(original, emit),
+      const {bindLocalRunObserver}: DiagnosticObserver = await import(physical.href);
+      observer = bindLocalRunObserver(observe,
+        (...observers) => host.clientInstallLocalAuthorizationObserver(original, ...observers),
         () => new ClientError('LocalHostOpeningUnavailable'));
     }
     if (!host.clientInstallLocalModelHttp(original, prepareInstalledNodeModelHttp)) {

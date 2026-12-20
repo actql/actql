@@ -277,11 +277,12 @@ pub fn NativeLocalJournalCapture::original_host(
 }
 
 ///|
-/// Installs the diagnostic sink for acknowledged physical starts on this Host.
+/// Installs diagnostics for acknowledged starts and completed Run retirement.
 /// The transport queues delivery so the sink cannot reenter the original Read.
 pub fn NativeLocalJournalCapture::install_authorization_observer(
   self : NativeLocalJournalCapture,
   observer : (String, String, String) -> Unit,
+  cleanup : (String, String, String, @resources.LedgerUsage) -> Unit,
 ) -> Bool {
   guard !self.closing &&
     self.opening is JournalAcquired(host) &&
@@ -289,6 +290,7 @@ pub fn NativeLocalJournalCapture::install_authorization_observer(
     return false
   }
   host.journal.authorization_observer = Some(observer)
+  host.journal.cleanup_observer = Some(cleanup)
   true
 }
 

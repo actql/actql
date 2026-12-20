@@ -1,3 +1,5 @@
+import {ledgerUsageDiagnostic} from './ledger-usage.mjs';
+
 // Best-effort diagnostics have no authority over execution. One bounded queue
 // owns callback delivery; a hung observer occupies its slot until it settles.
 // Saturation drops new diagnostics, never starts another unbounded Promise.
@@ -69,13 +71,22 @@ export function diagnosticObserver(observe?: unknown) {
   return sink;
 }
 
-export function bindPhysicalStartObserver(observe: unknown,
-  install: (emit: (namespaceId: string, authorityScopeCid: string, runDefinitionCid: string) => void) => boolean,
-  refused: () => Error) {
+type RunStartObserver = (namespaceId: string, authorityScopeCid: string, runDefinitionCid: string) => void;
+type RunCleanupObserver = (namespaceId: string, authorityScopeCid: string, runDefinitionCid: string,
+  counts: readonly bigint[]) => void;
+export type InstallRunObserver = (start: RunStartObserver, cleanup: RunCleanupObserver) => boolean;
+
+export function bindLocalRunObserver(observe: unknown, install: InstallRunObserver, refused: () => Error) {
   if (observe === undefined) return undefined;
   const sink = createDiagnosticObserver(observe);
-  if (!install((namespaceId, authorityScopeCid, runDefinitionCid) =>
-    sink('physical_start_reserved', {ref: {namespaceId, authorityScopeCid, runDefinitionCid}}))) {
+  if (!install(
+    (namespaceId, authorityScopeCid, runDefinitionCid) =>
+      sink('physical_start_reserved', {ref: {namespaceId, authorityScopeCid, runDefinitionCid}}),
+    (namespaceId, authorityScopeCid, runDefinitionCid, counts) => {
+      sink('dispatch_cleanup_completed', {ref: {namespaceId, authorityScopeCid, runDefinitionCid},
+        resourceUsage: ledgerUsageDiagnostic(counts)});
+    },
+  )) {
     sink.close();
     throw refused();
   }

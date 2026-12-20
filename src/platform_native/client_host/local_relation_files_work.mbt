@@ -294,7 +294,10 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
     None =>
       match access.claim() {
         Err(issue) => return refuse(OriginalOperation(issue))
-        Ok(value) => FirstValuesStart(value)
+        Ok(value) => {
+          value.observe_managed_source_cleanup(managed, definition)
+          FirstValuesStart(value)
+        }
       }
     Some((recovery, namespace_id)) => {
       guard decision_store is Some(store) else { return refuse(Configuration) }

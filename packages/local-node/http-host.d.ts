@@ -1,6 +1,6 @@
 import type {IncomingMessage, ServerResponse} from 'node:http';
-import type {RunReference} from '@actql/sdk';
-import type {HostInstallation} from './index.js';
+import type {HostInstallation, LocalRunObserver} from './index.js';
+export type {LocalRunObserver} from './index.js';
 export type {HostCapacityPolicy, HostLookupExecutionPolicy} from './host-policy.js';
 export type InstalledRemoteHostOptions = Pick<HostInstallation, 'requestMemory' | 'resolveSourceSecret'> & Readonly<{
   directory: string;
@@ -21,9 +21,8 @@ export type InstalledRemoteHostOptions = Pick<HostInstallation, 'requestMemory' 
     connection: string;
     realization: string;
     currentAccount(principal: string): Uint8Array | undefined;
-    /** Optional diagnostic for the original physical start. */
-    observe?: (operation: 'physical_start_reserved', detail: Readonly<{ref: RunReference}>,
-      options: Readonly<{signal: AbortSignal}>) => unknown;
+    /** Optional diagnostics for the original Run’s start and confirmed cleanup. */
+    observe?: LocalRunObserver;
   }>;
 }>;
 export declare function openInstalledRemoteHttpHost(options: InstalledRemoteHostOptions): Promise<Readonly<{

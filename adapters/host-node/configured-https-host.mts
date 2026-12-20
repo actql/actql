@@ -2,7 +2,7 @@ import {setTimeout as sleep} from 'node:timers/promises';
 import {bindRemoteHttpTransport, createClientHttpHandler} from './client-http.mjs';
 import {initializeInstalledSite, type InstalledSiteAbi} from './installed-site-initialization.mjs';
 import {retainInstalledHostInitializationFailure} from './installed-host-cleanup.mjs';
-import {bindPhysicalStartObserver} from '../host-common/diagnostic-observer.mjs';
+import {bindLocalRunObserver, type InstallRunObserver} from '../host-common/diagnostic-observer.mjs';
 import {finishResultDeliverySink, writeResultDeliverySink} from '../host-common/result-delivery.mjs';
 
 import type {configuredHttpsSite, ConfiguredHttpsSitePorts, ConfiguredHttpsSiteRuntime} from './configured-https-site.mjs';
@@ -34,8 +34,7 @@ export type ConfiguredHttpsAbi = InstalledSiteAbi & Readonly<{
     now: number): Reply<unknown, OpenIssue>;
   clientInstalledConfiguredHttpsScope(original: unknown): Reply<string>;
   clientInstallLocalModelHttp(original: unknown, prepare: ModelHttp): boolean;
-  clientInstallLocalAuthorizationObserver(original: unknown,
-    emit: (namespaceId: string, authorityScopeCid: string, runDefinitionCid: string) => void): boolean;
+  clientInstallLocalAuthorizationObserver(original: unknown, ...observers: Parameters<InstallRunObserver>): boolean;
   clientBeginConfiguredHttpsRequestBody(original: unknown, signal: AbortSignal, operation: string): Promise<Reply<unknown>>;
   clientReserveConfiguredHttpsRequestBody(body: unknown, bytes: number, chunks: number,
     quantum: number, limit: number): Reply<void>;
@@ -189,7 +188,7 @@ export async function bindConfiguredHttpsHost({abi, runtime, startup, ingress, c
         'ClientCleanupPending')}});
   }
   const original = opened._0;
-  let observer: ReturnType<typeof bindPhysicalStartObserver>;
+  let observer: ReturnType<typeof bindLocalRunObserver>;
   const close = async () => {
     reply(await abi.clientCloseInstalledLocalRuntime(original), 'ClientCleanupPending');
     observer?.close();
@@ -212,8 +211,8 @@ export async function bindConfiguredHttpsHost({abi, runtime, startup, ingress, c
     if (!abi.clientInstallLocalModelHttp(original, prepareModelHttp)) {
       throw failure('LocalHostOpeningUnavailable');
     }
-    observer = bindPhysicalStartObserver(observeAuthorization,
-      emit => abi.clientInstallLocalAuthorizationObserver(original, emit),
+    observer = bindLocalRunObserver(observeAuthorization,
+      (...observers) => abi.clientInstallLocalAuthorizationObserver(original, ...observers),
       () => failure('LocalHostOpeningUnavailable'));
     const site = await initializeInstalledSite(abi, original, async () => runtime, sitePorts);
     async function submitIntent(request: Request) {

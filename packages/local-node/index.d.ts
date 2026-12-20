@@ -1,4 +1,4 @@
-import type {Client} from '@actql/sdk';
+import type {Client, RunReference} from '@actql/sdk';
 import type {HostCapacityPolicy, HostLookupExecutionPolicy, HostRequestValuePolicyVerifier} from './host-policy.js';
 import type {HostObservationConnection} from './observation.js';
 export type {HostCapacityPolicy, HostLookupExecutionPolicy,
@@ -77,6 +77,10 @@ export type InferEvidenceCaptureScope = Readonly<{
 }>;
 
 /** Options of the HTTP Host and explicit Source or Effect installation operations. */
+export type LocalRunObserver = (operation: 'physical_start_reserved' | 'dispatch_cleanup_completed',
+  detail: Readonly<{ref: RunReference; resourceUsage?: Readonly<Record<string, string>>}>,
+  options: Readonly<{signal: AbortSignal}>) => unknown;
+
 export type HostInstallation = Readonly<{
   directory?: string;
   connectorTable?: InstalledConnectorTable;

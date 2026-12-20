@@ -172,6 +172,22 @@ fn claim_native_client_retained_work_first_start(
 }
 
 ///|
+fn NativeClientWorkFirstStart::observe_managed_source_cleanup(
+  self : Self,
+  managed : @local.ClientInstalledManagedRun,
+  definition : @publication.PublicationContract,
+) -> Unit {
+  if self.journal.cleanup_observer is Some(observe) &&
+    @publication.run_definition_namespace(definition) is Some(namespace_id) {
+    let scope = @host.client_request_authority_scope_cid(self.request)
+    let definition_cid = self.definition_cid
+    @local.observe_installed_managed_run_cleanup(managed, usage => {
+      observe(namespace_id, scope, definition_cid, usage)
+    })
+  }
+}
+
+///|
 fn claim_native_client_retained_work_first_start_with_operations(
   journal : NativeClientRunJournal,
   request : @host.ClientRequestIdentity,

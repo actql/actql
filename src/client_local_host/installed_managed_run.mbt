@@ -22,6 +22,7 @@ struct ClientInstalledManagedRun {
   mut preparation : ClientInstalledManagedRunOriginal?
   request : @publication_host.ClientRequestIdentity
   mut ledger : @resources.Ledger?
+  mut cleanup_observer : ((@resources.LedgerUsage) -> Unit)?
   reads : Array[ClientInstalledSourceRead?]
   mut content : ClientInstalledContentPreparation
   mut serialization_prefix : ClientSerializationPrefix?
@@ -989,6 +990,7 @@ fn new_installed_managed_run_owned(
     preparation: Some(preparation),
     request,
     ledger: Some(ledger),
+    cleanup_observer: None,
     reads: Array::make(
       match (preparation, captured) {
         (PlannedEffectManaged(_, plan), _) => plan.whole_sources.length()
@@ -1668,13 +1670,33 @@ pub fn quiesce_installed_managed_run(
 }
 
 ///|
+/// Install a diagnostic for the already admitted original Run. It is
+/// emitted only after the original ledger and preparation are returned.
+pub fn observe_installed_managed_run_cleanup(
+  value : ClientInstalledManagedRun,
+  observe : (@resources.LedgerUsage) -> Unit,
+) -> Unit {
+  if value.ledger is Some(_) && value.cleanup_observer is None {
+    value.cleanup_observer = Some(observe)
+  }
+}
+
+///|
 /// Managed retirement after all Source capture duties, actual Compute usage
 /// report and the original logical stop. This does not acknowledge FD/backing
 /// release, an uncertain operation, or another Run's remaining holdings.
 pub fn retire_installed_managed_run(
   value : ClientInstalledManagedRun,
 ) -> Result[Unit, ClientInstalledManagedRunIssue] {
-  retire_installed_managed_run_impl(value, false).map(_ => ())
+  let original_ledger = value.ledger
+  retire_installed_managed_run_impl(value, false).map(_ => {
+    if value.ledger is None &&
+      value.cleanup_observer is Some(observe) &&
+      original_ledger is Some(ledger) {
+      value.cleanup_observer = None
+      observe(@resources.ledger_usage(ledger))
+    }
+  })
 }
 
 ///|

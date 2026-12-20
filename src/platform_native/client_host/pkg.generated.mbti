@@ -2250,7 +2250,7 @@ pub fn NativeLocalJournalCapture::fund_saved_result_read_metadata(Self, Int64, I
 pub fn NativeLocalJournalCapture::graph_snapshot_store_selected(Self) -> Bool
 pub fn NativeLocalJournalCapture::has_checkpoint_review_holdings_in_original_read(Self) -> Result[Bool, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::inspect_saved_run_in_original_read(Self, NativeLocalPolicyAuthority, NativeClientOriginalRunSelection, (Int32, Int32, Int32)) -> Result[Result[String, NativeClientSavedRunStateIssue], NativeLocalAdoptionIssue]
-pub fn NativeLocalJournalCapture::install_authorization_observer(Self, (String, String, String) -> Unit) -> Bool
+pub fn NativeLocalJournalCapture::install_authorization_observer(Self, (String, String, String) -> Unit, (String, String, String, @physical_resources.LedgerUsage) -> Unit) -> Bool
 pub fn NativeLocalJournalCapture::issue_configured_https_epoch_in_original_read(Self, String, Bytes, Double) -> Result[(String, NativeClientSubmissionEpoch), NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::issue_epoch_in_original_read(Self, String, String, String, Double) -> Result[NativeClientSubmissionEpoch, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::local_submission_current_in_original_read(Self, String, String, String) -> Bool

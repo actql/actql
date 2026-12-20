@@ -21,9 +21,23 @@ pub(all) struct InstalledLocalRuntimeSelection {
 pub fn client_install_local_authorization_observer(
   owner : InstalledLocalRuntime,
   observer : (String, String, String) -> Unit,
+  cleanup : (String, String, String, FixedArray[Int64]) -> Unit,
 ) -> Bool {
   match owner.journal {
-    Some(journal) => journal.install_authorization_observer(observer)
+    Some(journal) =>
+      journal.install_authorization_observer(observer, (
+        namespace_id,
+        scope,
+        definition,
+        usage,
+      ) => {
+        cleanup(
+          namespace_id,
+          scope,
+          definition,
+          @resources.ledger_usage_values(usage),
+        )
+      })
     None => false
   }
 }
