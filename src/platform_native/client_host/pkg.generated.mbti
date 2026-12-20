@@ -274,6 +274,8 @@ pub fn native_client_submitted_preparation_lowered_effect_query(NativeClientSubm
 
 pub fn native_client_submitted_preparation_problem(NativeClientSubmittedIntentRecord) -> (String, String)?
 
+pub fn native_client_submitted_preparation_refusal_phase(NativeClientSubmittedIntentRecord) -> String
+
 pub fn native_client_submitted_restart_history(NativeClientSubmittedIntentRecord) -> (String, String)?
 
 pub fn native_client_submitted_run_admission(NativeClientSubmittedIntentRecord) -> NativeClientSubmittedRunAdmission?

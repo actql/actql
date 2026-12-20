@@ -2,6 +2,11 @@
 pub const CLIENT_REQUEST_CANCELLATION_NAMESPACE : String = "client_request_cancellations"
 
 ///|
+pub let client_cancelled_submission_problem : (String, String) = (
+  "ClientRequestCancelled", "operation_failed",
+)
+
+///|
 const CLIENT_REQUEST_CANCELLATION_VERSION : String = "actql-local-request-cancellation/0.1"
 
 ///|
@@ -58,7 +63,51 @@ pub fn[E] observe_client_request_cancellation(
   read : (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E],
   custody_lost : E,
 ) -> Result[Bool, E] {
+  guard @publication.run_definition_namespace(definition) is Some(namespace_id) else {
+    return Err(custody_lost)
+  }
   let key = client_request_scope_cid(request)
+  observe_client_request_cancellation_receipt(
+    key,
+    Some(namespace_id),
+    reference,
+    intent,
+    read,
+    custody_lost,
+  )
+}
+
+///|
+/// The authenticated submission reference selects a pending cancellation
+/// before it has a Run namespace. Its original attempt and receipt must agree.
+pub fn[E] observe_client_submitted_request_cancellation(
+  reference : ClientSubmissionReferenceRecord,
+  intent : ClientSubmittedIntent,
+  read : (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E],
+  custody_lost : E,
+) -> Result[Bool, E] {
+  guard client_preparing_attempt_point(reference) is Some(point) else {
+    return Err(custody_lost)
+  }
+  observe_client_request_cancellation_receipt(
+    point.key,
+    None,
+    reference,
+    intent,
+    read,
+    custody_lost,
+  )
+}
+
+///|
+fn[E] observe_client_request_cancellation_receipt(
+  key : String,
+  namespace_id : String?,
+  reference : ClientSubmissionReferenceRecord,
+  intent : ClientSubmittedIntent,
+  read : (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E],
+  custody_lost : E,
+) -> Result[Bool, E] {
   match
     read(
       CLIENT_REQUEST_CANCELLATION_NAMESPACE,
@@ -70,8 +119,7 @@ pub fn[E] observe_client_request_cancellation(
     Ok(Some(row)) => {
       guard row.key == key &&
         row.revision == 0L &&
-        row.body.length() == CLIENT_REQUEST_CANCELLATION_BODY_BYTES &&
-        @publication.run_definition_namespace(definition) is Some(namespace_id) else {
+        row.body.length() == CLIENT_REQUEST_CANCELLATION_BODY_BYTES else {
         return Err(custody_lost)
       }
       match
@@ -147,7 +195,7 @@ pub fn[E] read_client_request_cancellation_target(
   }
   let attempt = match
     read_client_submission_preparing_attempt_original(
-      namespace_id,
+      Some(namespace_id),
       saved.reference,
       saved.intent,
       (table, key, extent) => {

@@ -48,14 +48,13 @@ fn client_preparing_attempt_point(
 
 ///|
 fn client_preparing_attempt_body(
-  namespace_id : String,
+  namespace_cid : String,
   reference : ClientSubmissionReferenceRecord,
   intent_cid : String,
   attempt_id : String,
 ) -> Bytes {
   let reference_cid = "sha256:" +
     @sha.hex(@utf8.encode(client_submission_reference_record_wire(reference)))
-  let namespace_cid = "sha256:" + @sha.hex(@utf8.encode(namespace_id))
   @utf8.encode(
     CLIENT_SUBMISSION_PREPARING_ATTEMPT_VERSION +
     "\n" +
@@ -67,6 +66,11 @@ fn client_preparing_attempt_body(
     "\n" +
     attempt_id,
   )
+}
+
+///|
+fn client_preparing_attempt_namespace_cid(namespace_id : String) -> String {
+  "sha256:" + @sha.hex(@utf8.encode(namespace_id))
 }
 
 ///|
@@ -107,7 +111,10 @@ pub fn prepare_client_submission_preparing_attempt(
   }
   fund(CLIENT_SUBMISSION_PREPARING_ATTEMPT_BODY_BYTES, 1, 0).bind(_ => {
     let body = client_preparing_attempt_body(
-      namespace_id, reference, intent_cid, attempt_id,
+      client_preparing_attempt_namespace_cid(namespace_id),
+      reference,
+      intent_cid,
+      attempt_id,
     )
     if body.length() > CLIENT_SUBMISSION_PREPARING_ATTEMPT_BODY_BYTES {
       return Err(CapacityExceeded)
@@ -127,20 +134,26 @@ pub fn[E] read_client_submission_preparing_attempt(
   custody_lost : E,
 ) -> Result[String?, E] {
   read_client_submission_preparing_attempt_original(
-    namespace_id, reference, intent, read, custody_lost,
+    Some(namespace_id),
+    reference,
+    intent,
+    read,
+    custody_lost,
   ).map(observed => observed.map(value => value.0))
 }
 
 ///|
 fn[E] read_client_submission_preparing_attempt_original(
-  namespace_id : String,
+  namespace_id : String?,
   reference : ClientSubmissionReferenceRecord,
   intent : ClientSubmittedIntent,
   read : (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E],
   custody_lost : E,
 ) -> Result[(String, ClientJournalPhysicalRow)?, E] {
-  guard valid_client_preparing_attempt_id(namespace_id) &&
-    client_preparing_attempt_point(reference) is Some(target) else {
+  if namespace_id is Some(name) && !valid_client_preparing_attempt_id(name) {
+    return Err(custody_lost)
+  }
+  guard client_preparing_attempt_point(reference) is Some(target) else {
     return Err(custody_lost)
   }
   let row = match
@@ -159,12 +172,23 @@ fn[E] read_client_submission_preparing_attempt_original(
   }
   let text = @utf8.decode(row.body) catch { _ => return Err(custody_lost) }
   let parts = text.split("\n").collect()
-  guard parts is [_, _, _, _, actual] else { return Err(custody_lost) }
+  guard parts is [_, recorded_namespace, _, _, actual] else { return Err(custody_lost) }
+  let namespace_cid = recorded_namespace.to_owned()
+  match namespace_id {
+    Some(name) =>
+      if namespace_cid != client_preparing_attempt_namespace_cid(name) {
+        return Err(custody_lost)
+      }
+    None =>
+      if !@publication.valid_contract_cid(namespace_cid) {
+        return Err(custody_lost)
+      }
+  }
   let attempt_id = actual.to_owned()
   if !valid_client_preparing_attempt_id(attempt_id) ||
     row.body !=
     client_preparing_attempt_body(
-      namespace_id,
+      namespace_cid,
       reference,
       client_submitted_intent_cid(intent),
       attempt_id,

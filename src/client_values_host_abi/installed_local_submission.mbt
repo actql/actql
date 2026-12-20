@@ -632,14 +632,46 @@ fn installed_local_preparation_failed_reply(
   submitted : InstalledLocalSubmissionReference,
   kind : String,
 ) -> Result[String, InstalledLocalSubmissionIssue] {
+  guard @installed_host.native_client_submitted_preparation_problem(record)
+    is Some(problem) else {
+    return Err(PublicationUnavailable)
+  }
+  installed_local_preparation_problem_reply(
+    submitted,
+    @installed_host.native_client_submitted_intent(record),
+    problem,
+    kind,
+    phase=@installed_host.native_client_submitted_preparation_refusal_phase(
+      record,
+    ),
+  )
+}
+
+///|
+fn installed_local_preparation_problem_reply(
+  submitted : InstalledLocalSubmissionReference,
+  intent : @host.ClientSubmittedIntent,
+  problem : (String, String),
+  kind : String,
+  phase~ : String = "preparation_failed",
+) -> Result[String, InstalledLocalSubmissionIssue] {
   let reference = @json.parse(
     @installed_host.native_client_submission_reference_wire(submitted.reference),
   ) catch {
     _ => return Err(InvalidInput)
   }
-  installed_local_preparation_failed_outcome(record, reference)
-  .map(outcome => installed_local_submit_reply(submitted, kind, outcome))
-  .map_err(_ => PublicationUnavailable)
+  Ok(
+    installed_local_submit_reply(
+      submitted,
+      kind,
+      installed_local_preparation_problem_outcome(
+        reference,
+        intent,
+        problem,
+        phase~,
+      ),
+    ),
+  )
 }
 
 ///|
@@ -1739,6 +1771,13 @@ async fn submit_installed_local(
               @host.client_submitted_intent_cid(input.intent()),
               "intent",
             )
+          Err(Journal(RequestCancelled)) =>
+            return installed_local_preparation_problem_reply(
+              submitted,
+              input.intent(),
+              @host.client_cancelled_submission_problem,
+              "already_satisfied",
+            )
           Err(issue) => return Err(Journal(issue))
           Ok((record, fresh)) => {
             let original = @installed_host.native_client_submitted_intent_reference(
@@ -1787,28 +1826,38 @@ async fn submit_installed_local(
       let (preparation, authoring, selected, input_problem) = require_installed_local_submission(
         prepared.bind(value => resumed.map(_ => value)),
       )
-      submission.run_computation(
-        host,
-        journal,
-        runtime,
-        original,
-        original.root_primitives,
-        (assets, contracts),
-        policy,
-        installation,
-        input,
-        submitted,
-        preparation,
-        authoring,
-        selected,
-        environment,
-        configured,
-        physical,
-        yield_turn,
-        scope,
-        now,
-        input_problem~,
-      )
+      match
+        submission.run_computation(
+          host,
+          journal,
+          runtime,
+          original,
+          original.root_primitives,
+          (assets, contracts),
+          policy,
+          installation,
+          input,
+          submitted,
+          preparation,
+          authoring,
+          selected,
+          environment,
+          configured,
+          physical,
+          yield_turn,
+          scope,
+          now,
+          input_problem~,
+        ) {
+        Err(Journal(Journal(RequestCancelled))) =>
+          installed_local_preparation_problem_reply(
+            submitted,
+            input.intent(),
+            @host.client_cancelled_submission_problem,
+            "already_satisfied",
+          )
+        reply => reply
+      }
     } catch {
       InstalledLocalSubmissionStop(issue) => Err(issue)
     }

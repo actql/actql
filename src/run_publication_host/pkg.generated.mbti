@@ -615,6 +615,8 @@ pub fn[E] client_cancellation_rejection_wire(ClientCancellationIdentity, String,
 
 pub fn client_cancellation_unknown_lookup_wire(String, String, String, String, Int32) -> String
 
+pub let client_cancelled_submission_problem : (String, String)
+
 pub fn client_captured_content_candidate(ClientCapturedContent) -> @run_publication.CapturedContentReference
 
 pub fn client_captured_content_custody_body(String, String, ClientCapturedContentCustodyState, Int32) -> Bytes?
@@ -3348,6 +3350,8 @@ pub fn[Record] observe_client_request_lookup(Bool, Record?) -> ClientRequestLook
 pub fn observe_client_source_input_query(ClientSourceInput, source_path? : String, calls_out? : @ref.Ref[Int64]?, limits? : @query_syntax.QueryLimits?) -> Result[(Result[@query_syntax.Query, @source_frontend.Issue], Int64, Bool), ClientSourcePreparationIssue]
 
 pub fn observe_client_submitted_intent(ClientSubmittedIntent, (ClientSubmittedIntent, String)?) -> Result[ClientSubmittedIntentObservation, ClientSubmittedIntentIssue]
+
+pub fn[E] observe_client_submitted_request_cancellation(ClientSubmissionReferenceRecord, ClientSubmittedIntent, (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E], E) -> Result[Bool, E]
 
 pub fn observe_prepare_checked_client_effect_computation(@program_check.EffectComputationCandidate, ClientEffectComputationLimits, update_targets? : @query_program.UpdateTargetPublication?, store_targets? : @query_program.StoreTargetPublication?, command_targets? : @query_program.CommandTargetPublication?, submitted_program? : ClientSubmittedIntent?, debug_graph_work? : Int32?) -> (Result[PreparedClientEffectComputation, ClientEffectComputationIssue], Int64)
 

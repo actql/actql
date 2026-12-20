@@ -326,7 +326,7 @@ fn[E] confirm_client_request_cancellation_transfer_head(
   }
   let attempt = match
     read_client_submission_preparing_attempt_original(
-      namespace_id,
+      Some(namespace_id),
       submitted.reference,
       submitted.intent,
       (table, key, _) => read(table, key),

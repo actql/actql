@@ -520,6 +520,12 @@ fn NativeClientRunJournal::record_local_preparation_refusal_with_operations(
       if row.revision != expected.revision {
         return Err(CustodyLost)
       }
+      match
+        self.submitted_request_cancellation(reference, expected.intent, reads) {
+        Ok(false) => ()
+        Ok(true) => return Err(RequestCancelled)
+        Err(issue) => return Err(issue)
+      }
       let body = match
         @host.client_saved_submission_preparation_failure_body(
           original,

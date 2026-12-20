@@ -531,8 +531,8 @@ fn local_submission_lookup_reply(
           fields.set(
             "phase",
             Json::string(
-              @run_host.client_saved_preparation_refusal_phase(
-                @local_host.native_client_submitted_intent_revision(record),
+              @local_host.native_client_submitted_preparation_refusal_phase(
+                record,
               ),
             ),
           )

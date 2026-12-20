@@ -250,10 +250,26 @@ test "Native first Run Write honors the original Request cancellation after reop
     epoch_test_crypto(),
     100.0,
   ).unwrap()
+  let lookup = () => {
+    journal.lookup_submitted_intent(authority, reference, scope, true, 1002.0)
+  }
+  guard lookup() is Ok(Submitted(record)) else {
+    fail("missing original submission")
+  }
+  assert_eq(native_client_submitted_intent_revision(record), 0L)
+  assert_true(native_client_submitted_run_admission(record) is None)
+  assert_true(
+    native_local_submission_record_phase(record)
+    is PreparationRefused("ClientRequestCancelled", "operation_failed"),
+  )
+  assert_eq(
+    native_client_submitted_preparation_refusal_phase(record),
+    "preparation_failed",
+  )
   let accept = now => {
     journal.accept_submitted_run(
-      authority, reference, preparation, request, compiled, definition, scope,
-      true, now,
+      authority, reference, preparation, request, compiled, definition, scope, true,
+      now,
     )
   }
   assert_true(accept(1002.0) is Err(RequestCancelled))
@@ -267,6 +283,7 @@ test "Native first Run Write honors the original Request cancellation after reop
     receipt.body,
   ).unwrap()
   |> ignore
+  assert_true(lookup() is Err(CustodyLost))
   assert_true(accept(1003.0) is Err(CustodyLost))
   assert_true(
     database.read("client_runs", @host.client_request_scope_cid(request))

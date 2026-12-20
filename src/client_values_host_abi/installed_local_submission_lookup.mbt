@@ -134,8 +134,8 @@ fn installed_local_recorded_submission_projection(
           intent,
           (code, classification),
           refusal_report~,
-          phase=@host.client_saved_preparation_refusal_phase(
-            @installed_host.native_client_submitted_intent_revision(record),
+          phase=@installed_host.native_client_submitted_preparation_refusal_phase(
+            record,
           ),
         ),
       )
@@ -155,29 +155,6 @@ fn installed_local_recorded_submission_projection(
     }
     Ok(reply)
   })
-}
-
-///|
-fn installed_local_preparation_failed_outcome(
-  record : @installed_host.NativeClientSubmittedIntentRecord,
-  ref_json : Json,
-  refusal_report~ : Json? = None,
-) -> Result[Json, String] {
-  guard @installed_host.native_client_submitted_preparation_problem(record)
-    is Some(problem) else {
-    return Err("ClientHostFailure")
-  }
-  Ok(
-    installed_local_preparation_problem_outcome(
-      ref_json,
-      @installed_host.native_client_submitted_intent(record),
-      problem,
-      refusal_report~,
-      phase=@host.client_saved_preparation_refusal_phase(
-        @installed_host.native_client_submitted_intent_revision(record),
-      ),
-    ),
-  )
 }
 
 ///|

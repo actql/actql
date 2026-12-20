@@ -118,6 +118,7 @@ struct NativeClientSubmittedIntentRecord {
   run_state_original : String?
   run_state_observation : (Int64, String?)?
   preparation_problem : (String, String)?
+  cancelled_before_admission : Bool
   recorded_initial_refusal : Bool
   restart_cid : String?
   restart : @host.ClientSubmittedJournalRestart?
@@ -170,7 +171,22 @@ pub fn native_client_submitted_intent_revision(
 pub fn native_client_submitted_preparation_problem(
   value : NativeClientSubmittedIntentRecord,
 ) -> (String, String)? {
-  value.preparation_problem
+  if value.cancelled_before_admission {
+    Some(@host.client_cancelled_submission_problem)
+  } else {
+    value.preparation_problem
+  }
+}
+
+///|
+pub fn native_client_submitted_preparation_refusal_phase(
+  value : NativeClientSubmittedIntentRecord,
+) -> String {
+  if value.cancelled_before_admission {
+    "preparation_failed"
+  } else {
+    @host.client_saved_preparation_refusal_phase(value.revision)
+  }
 }
 
 ///|
@@ -291,6 +307,7 @@ fn NativeClientRunJournal::inspect_submitted_intent_row_with_record(
     run_state_original: original.run_state_original,
     run_state_observation: original.run_state_observation,
     preparation_problem: original.preparation_problem,
+    cancelled_before_admission: false,
     recorded_initial_refusal: false,
     restart_cid: original.restart_cid,
     restart: None,
@@ -400,9 +417,13 @@ fn NativeClientRunJournal::retained_submission_with_run(
       }
       _ => run
     }
-    let selected = original.with_cancelled_save_recovery(current)
-    self.operation_submission = Some((selected, current))
-    return Ok(Some((selected, current)))
+    return self
+      .observe_submitted_request_cancellation(original, reads)
+      .map(selected => {
+        let selected = selected.with_cancelled_save_recovery(current)
+        self.operation_submission = Some((selected, current))
+        Some((selected, current))
+      })
   }
   // The admitted Submission slot includes its issuance anchor. A relevant
   // mutation/failure or public operation end spends the same slot, so pure
@@ -441,7 +462,7 @@ fn NativeClientRunJournal::retained_submission_with_run(
           )
         },
         CustodyLost,
-      ).map(restart => {
+      ).bind(restart => {
         let original : NativeClientSubmittedIntentRecord = {
           reference: native_submission_reference_record(decoded.reference),
           intent: decoded.intent,
@@ -454,6 +475,7 @@ fn NativeClientRunJournal::retained_submission_with_run(
           run_state_original: decoded.run_state_original,
           run_state_observation: decoded.run_state_observation,
           preparation_problem: decoded.preparation_problem,
+          cancelled_before_admission: false,
           recorded_initial_refusal: false,
           restart_cid: decoded.restart_cid,
           restart,
@@ -462,12 +484,16 @@ fn NativeClientRunJournal::retained_submission_with_run(
           ),
           needs_cancelled_save_recovery: false,
         }
-        Some(
-          (
-            original.with_cancelled_save_recovery(selected_run.val),
-            selected_run.val,
-          ),
-        )
+        self
+        .observe_submitted_request_cancellation(original, reads)
+        .map(selected => {
+          Some(
+            (
+              selected.with_cancelled_save_recovery(selected_run.val),
+              selected_run.val,
+            ),
+          )
+        })
       })
     })
   match result {
@@ -483,6 +509,44 @@ fn NativeClientRunJournal::retained_submission_with_run(
       Err(issue)
     }
   }
+}
+
+///|
+// Borrow the receipt with the selected Submission. No second terminal row is
+// written, and a previously confirmed receipt is immutable in this operation.
+fn NativeClientRunJournal::observe_submitted_request_cancellation(
+  self : Self,
+  original : NativeClientSubmittedIntentRecord,
+  reads : NativeClientJournalReadAccess?,
+) -> Result[NativeClientSubmittedIntentRecord, NativeClientRunJournalIssue] {
+  if original.run_admission is Some(_) ||
+    original.preparation_problem is Some(_) ||
+    original.cancelled_before_admission {
+    return Ok(original)
+  }
+  self
+  .submitted_request_cancellation(original.reference, original.intent, reads)
+  .map(is_cancelled => { ..original, cancelled_before_admission: is_cancelled, })
+}
+
+///|
+fn NativeClientRunJournal::submitted_request_cancellation(
+  self : Self,
+  reference : NativeClientSubmissionReference,
+  intent : @host.ClientSubmittedIntent,
+  reads : NativeClientJournalReadAccess?,
+) -> Result[Bool, NativeClientRunJournalIssue] {
+  @host.observe_client_submitted_request_cancellation(
+    reference.original,
+    intent,
+    (namespace_name, key, max_body_bytes) => {
+      self.read_bounded_journal_point(
+        { key: { namespace_name, key, }, max_body_bytes, },
+        reads,
+      )
+    },
+    CustodyLost,
+  )
 }
 
 ///|
@@ -750,26 +814,30 @@ fn NativeClientRunJournal::record_submitted_intent_locked(
         Ok(value) => value
         Err(issue) => return Err(issue)
       }
-      return Ok({
-        reference: native_submission_reference_record(original.reference),
-        intent: original.intent,
-        run_admission: original.run_admission.map(value => {
-          request: value.0,
-          run_definition_cid: value.1,
-          revision: value.2,
-        }),
-        revision: @host.client_saved_submission_revision(snapshot),
-        run_state_original: original.run_state_original,
-        run_state_observation: original.run_state_observation,
-        preparation_problem: original.preparation_problem,
-        recorded_initial_refusal: false,
-        restart_cid: original.restart_cid,
-        restart,
-        restored_state_original: @host.client_saved_submission_retained_state_original(
-          snapshot,
-        ),
-        needs_cancelled_save_recovery: false,
-      })
+      return self.observe_submitted_request_cancellation(
+        {
+          reference: native_submission_reference_record(original.reference),
+          intent: original.intent,
+          run_admission: original.run_admission.map(value => {
+            request: value.0,
+            run_definition_cid: value.1,
+            revision: value.2,
+          }),
+          revision: @host.client_saved_submission_revision(snapshot),
+          run_state_original: original.run_state_original,
+          run_state_observation: original.run_state_observation,
+          preparation_problem: original.preparation_problem,
+          cancelled_before_admission: false,
+          recorded_initial_refusal: false,
+          restart_cid: original.restart_cid,
+          restart,
+          restored_state_original: @host.client_saved_submission_retained_state_original(
+            snapshot,
+          ),
+          needs_cancelled_save_recovery: false,
+        },
+        reads,
+      )
     }
     Ok(@host.Append(plan)) => plan
     Err(@host.Observation(issue)) => return Err(issue)
@@ -879,6 +947,7 @@ fn NativeClientRunJournal::record_submitted_intent_locked(
     run_state_original: None,
     run_state_observation: None,
     preparation_problem: initial_problem.map(refusal => refusal.problem),
+    cancelled_before_admission: false,
     recorded_initial_refusal: initial_problem is Some(_),
     restart_cid,
     restart: decision,
