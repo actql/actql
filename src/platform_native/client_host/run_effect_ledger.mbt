@@ -92,7 +92,7 @@ fn confirm_effect_ledger_custody(
 fn NativeClientRunJournal::save_effect_ledger(
   self : NativeClientRunJournal,
   original : NativeClientRunRecord,
-  entries : Array[@effect.EffectLedgerEntry],
+  checkpoint : @host.ClientCheckpointJournalRecord,
   operations~ : NativeClientJournalOperationAccess,
 ) -> Result[NativeClientRunRecord, NativeClientRunJournalIssue] {
   let reads = Some(operations.reads)
@@ -101,11 +101,7 @@ fn NativeClientRunJournal::save_effect_ledger(
     Ok(_) => ()
     Err(issue) => return Err(issue)
   }
-  guard original.checkpoint is Some(checkpoint) else { return Err(CustodyLost) }
-  let next = {
-    ..original,
-    checkpoint: Some({ ..checkpoint, effect_ledger: entries, }),
-  }
+  let next = { ..original, checkpoint: Some(checkpoint), }
   let (body, _) = match
     effect_ledger_custody_with_responses(self.database, next, reads~) {
     Ok(value) => value
@@ -240,7 +236,12 @@ fn NativeClientRunJournal::record_effect_row_dispatch_with_operations(
           Err(issue) => return Err(issue)
         }
       }
-      match self.save_effect_ledger(record, entries, operations~) {
+      match
+        self.save_effect_ledger(
+          record,
+          { ..checkpoint, effect_ledger: entries, },
+          operations~,
+        ) {
         Ok(_) => ()
         Err(issue) => return Err(issue)
       }
@@ -277,6 +278,11 @@ fn NativeClientRunJournal::record_effect_row_unknown_with_operations(
   self : NativeClientRunJournal,
   dispatch : NativeClientEffectDispatchClaim,
   operations : NativeClientJournalOperationAccess,
+  abandoned? : (
+    NativeClientEffectResumeClaim,
+    @effect.LogicalItemLocator,
+    String,
+  ),
 ) -> Result[@effect.EffectLedgerEntry, NativeClientRunJournalIssue] {
   if !physical_equal(self, dispatch.journal) {
     return Err(Checkpoint(InvalidMaterial))
@@ -309,29 +315,60 @@ fn NativeClientRunJournal::record_effect_row_unknown_with_operations(
       entries,
       @effect.effect_ledger_entry_locator_cid(dispatch.dispatching),
     ).unwrap()
-    // An identical observation is idempotent. Terminal receipt application
-    // belongs to the common outcome Owner and cannot be overwritten here.
-    if @effect.effect_ledger_entry_state_code(head) == 5 {
-      return Ok(head)
-    }
-    let limits = native_client_effect_ledger_limits()
-    let unknown = match
-      @effect.issue_next_effect_ledger_entry(
-        head,
-        "unknown",
-        None,
-        limits.max_wire_bytes,
-        limits.max_nodes,
-        limits.max_depth,
-      ) {
+    let unknown = match @host.client_effect_unknown_successor(head) {
       Ok(value) => value
       Err(issue) => return Err(Checkpoint(Ledger(issue)))
     }
-    if entries.length() >= 128 {
-      return Err(CapacityExceeded)
+    let mut next = checkpoint
+    if abandoned is Some((claim, locator, at)) {
+      guard physical_equal(self, claim.journal) &&
+        claim.request == dispatch.request &&
+        claim.checkpoint_cid == dispatch.checkpoint_cid &&
+        claim.resolution_cid == dispatch.resolution_cid &&
+        @effect.logical_item_locator_cid(locator) ==
+        dispatch.dispatching.logical_item_locator_cid &&
+        unknown.attempt_sequence == dispatch.dispatching.attempt_sequence else {
+        return Err(Checkpoint(InvalidMaterial))
+      }
+      // Record the unknown row even if the lease has expired. Only the
+      // original generation may conclude its continuation.
+      if checkpoint.state.status == @publication.Resuming &&
+        checkpoint.resume_intent_id == Some(claim.intent_id) &&
+        checkpoint.resume_intent is Some(intent) &&
+        intent.state == @checkpoint.ResumeClaimed &&
+        intent.generation == claim.claim.generation &&
+        intent.claimant == claim.claim.claimant {
+        let effects = checkpoint.unknown_effects.copy()
+        if !effects.contains(locator.effect_id) {
+          effects.push(locator.effect_id)
+        }
+        next = match
+          @host.complete_unpublished_effect_checkpoint(
+            {
+              ..checkpoint,
+              resume_intent: Some({
+                ..intent,
+                state: @checkpoint.ResumeCompleted,
+              }),
+            },
+            at,
+            effects,
+          ) {
+          Ok(value) => value
+          Err(_) => return Err(Checkpoint(InvalidMaterial))
+        }
+      }
     }
-    let next = entries.copy()
-    next.push(unknown)
+    if unknown.cid != head.cid {
+      if entries.length() >= 128 {
+        return Err(CapacityExceeded)
+      }
+      let retained = entries.copy()
+      retained.push(unknown)
+      next = { ..next, effect_ledger: retained, }
+    } else if next.state.status == checkpoint.state.status {
+      return Ok(head)
+    }
     match self.save_effect_ledger(record, next, operations~) {
       Ok(_) => Ok(unknown)
       Err(issue) => Err(issue)

@@ -2689,6 +2689,8 @@ pub fn complete_client_serialization_output(ClientSerializationInput, @run_publi
 
 pub fn complete_original_whole_model_outcome(ClientWholeModelOutcomeRecorder, @execution_relation.InferOutcomePort, task_workspace? : @physical_strategy_host.TaskOutputWorkspace?) -> @execution_relation.CompletedOutput?
 
+pub fn complete_unpublished_effect_checkpoint(ClientCheckpointJournalRecord, String, Array[String]) -> Result[ClientCheckpointJournalRecord, ClientEffectResolutionOriginalIssue]
+
 pub fn configured_https_journal_extent_admitted(Int64, Int64) -> Bool
 
 pub fn confirm_client_effect_first_start_step(ClientEffectFirstStartStep, ClientJournalPhysicalRow) -> Bool

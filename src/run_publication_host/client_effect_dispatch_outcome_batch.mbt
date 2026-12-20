@@ -933,38 +933,20 @@ pub fn ClientEffectDispatchReceiptSet::prepare_unpublished_run_with_owner(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  let limits = client_checkpoint_journal_limits()
-  let run_id = checkpoint.state.run_id
-  let declared = checkpoint.declared_results
-  let (wire, unknown_effects) = if disposition == 1 {
+  let unknown_effects = if disposition == 1 {
     guard @publication.effect_set_apply_reconciliation_effects(self.outcomes)
       is Ok(effects) else {
       return Err(InvalidOriginal)
     }
-    (
-      @checkpoint.issue_waiting_exit_run_state(
-        run_id, at, declared, effects, limits,
-      ),
-      effects,
-    )
+    effects
   } else {
-    (
-      @checkpoint.issue_lifecycle_run_state(
-        run_id,
-        Failed,
-        at,
-        declared,
-        limits,
-      ),
-      [],
-    )
+    []
   }
-  let state = match
-    wire.bind(body => @checkpoint.admit_run_state_wire(body, limits)) {
+  let next = match
+    complete_unpublished_effect_checkpoint(checkpoint, at, unknown_effects) {
     Ok(value) => value
-    Err(issue) => return Err(State(issue))
+    Err(issue) => return Err(issue)
   }
-  let next = { ..checkpoint, state, updated_at: at, unknown_effects, }
   encode_effect_checkpoint_on_run(
     run,
     policy,
@@ -973,6 +955,29 @@ pub fn ClientEffectDispatchReceiptSet::prepare_unpublished_run_with_owner(
     Some(before_encode),
     companion=self.original.companion,
   ).map(body => Some(self.terminal_plan(row, body)))
+}
+
+///|
+/// Construct the unpublished state from the owner's known Effect outcomes.
+pub fn complete_unpublished_effect_checkpoint(
+  checkpoint : ClientCheckpointJournalRecord,
+  at : String,
+  unknown_effects : Array[String],
+) -> Result[ClientCheckpointJournalRecord, ClientEffectResolutionOriginalIssue] {
+  let limits = client_checkpoint_journal_limits()
+  let run_id = checkpoint.state.run_id
+  let declared = checkpoint.declared_results
+  let wire = if unknown_effects.is_empty() {
+    @checkpoint.issue_lifecycle_run_state(run_id, Failed, at, declared, limits)
+  } else {
+    @checkpoint.issue_waiting_exit_run_state(
+      run_id, at, declared, unknown_effects, limits,
+    )
+  }
+  wire
+  .bind(body => @checkpoint.admit_run_state_wire(body, limits))
+  .map(state => { ..checkpoint, state, updated_at: at, unknown_effects, })
+  .map_err(issue => State(issue))
 }
 
 ///|

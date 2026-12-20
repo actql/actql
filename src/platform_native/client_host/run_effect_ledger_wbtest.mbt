@@ -70,6 +70,57 @@ fn effect_row_test_claim(
 
 ///|
 #cfg(target="native")
+test "Native abandoned File response retains the reconciliation state atomically" {
+  let database = epoch_test_database("client-row-abandoned-file-response")
+  let (journal, request, _) = resume_test_approved(database)
+  let claim = effect_row_test_claim(journal, request)
+  let (locator, key, basis) = effect_row_test_binding(request)
+  let access = standalone_journal_access(database)
+  guard journal.record_effect_row_dispatch_with_operations(
+      claim,
+      locator,
+      key,
+      basis,
+      () => true,
+      () => 1001L,
+      access,
+    )
+    is Ok(DispatchRecorded(dispatch)) else {
+    fail("original dispatch missing")
+  }
+  let abandoned = (claim, locator, "2026-10-10T00:03:01.000Z")
+  let unknown = journal
+    .record_effect_row_unknown_with_operations(dispatch, access, abandoned~)
+    .unwrap()
+  guard journal.lookup(request, true) is Ok(Retained(saved)) else {
+    fail("Run missing")
+  }
+  let checkpoint = saved.checkpoint.unwrap()
+  assert_true(checkpoint.state.status == @publication.NeedsReconciliation)
+  assert_eq(checkpoint.unknown_effects, ["WriteOne"])
+  assert_eq(
+    checkpoint.resume_intent.unwrap().state,
+    @checkpoint.ResumeCompleted,
+  )
+  assert_eq(checkpoint.effect_ledger.last().unwrap().cid, unknown.cid)
+  assert_true(unknown.state is @effect.Unknown)
+  database.close_checked().unwrap()
+
+  let reopened = epoch_test_database("client-row-abandoned-file-response")
+  let cold = open_native_client_run_journal(reopened, 8).unwrap()
+  guard cold.lookup(request, true) is Ok(Retained(again)) else {
+    fail("cold Run missing")
+  }
+  assert_eq(again.revision, saved.revision)
+  let checkpoint = again.checkpoint.unwrap()
+  assert_true(checkpoint.state.status == @publication.NeedsReconciliation)
+  assert_eq(checkpoint.unknown_effects, ["WriteOne"])
+  assert_eq(checkpoint.effect_ledger.last().unwrap().cid, unknown.cid)
+  reopened.close_checked().unwrap()
+}
+
+///|
+#cfg(target="native")
 test "Native row dispatch custody is atomic and repeated claims never dispatch again" {
   let database = epoch_test_database("client-row-dispatch")
   let (journal, request, _) = resume_test_approved(database)

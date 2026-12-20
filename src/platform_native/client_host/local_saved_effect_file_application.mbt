@@ -634,8 +634,11 @@ fn NativeLocalSavedEffectFileWork::retain_pending_file_unknown(
   self : Self,
   operation : NativeLocalStoreOperation,
 ) -> Result[Unit, NativeLocalSavedEffectApplicationIssue] {
-  guard self.response_pending is Some({ continuation, dispatch, .. }) &&
-    continuation.subject is Some(SavedSigningSubject(read)) else {
+  guard self.response_pending is Some({ continuation, dispatch, locator, .. }) &&
+    continuation.subject is Some(SavedSigningSubject(read)) &&
+    continuation.action is Some(Claimed(claim)) &&
+    @values.epoch_milliseconds_timestamp(@env.now().reinterpret_as_int64())
+    is Some(at) else {
     return Err(Resume(HostAttestationUnavailable))
   }
   try {
@@ -649,7 +652,11 @@ fn NativeLocalSavedEffectFileWork::retain_pending_file_unknown(
             return Err(CustodyLost)
           }
           host.journal
-          .record_effect_row_unknown_with_operations(dispatch, access)
+          .record_effect_row_unknown_with_operations(
+            dispatch,
+            access,
+            abandoned=(claim, locator, at),
+          )
           .map_err(issue => Journal(issue))
         })
         .map_err(issue => Resume(HostAttestationOriginal(issue)))

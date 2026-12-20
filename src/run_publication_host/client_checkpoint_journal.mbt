@@ -664,6 +664,10 @@ fn[E] decode_client_checkpoint_journal_row_in_format(
   }
   let companion_effect = companion &&
     artifact.checkpoint.kind == @checkpoint.EffectSet
+  let retained_unknown_effect = companion_effect &&
+    state.status == NeedsReconciliation &&
+    !unknown_effects.is_empty() &&
+    !ledger_wires.is_empty()
   let target_read = artifact.checkpoint.kind == @checkpoint.ReadAccess &&
     effect_authorization is Some(_)
   guard @publication.run_definition_run_id(definition) is Ok(run_id) &&
@@ -696,6 +700,7 @@ fn[E] decode_client_checkpoint_journal_row_in_format(
           wire,
           { authorization_context_cid, environment_binding_cid, },
           state.status == Succeeded ||
+          retained_unknown_effect ||
           (
             effect_authorization is Some(_) &&
             (
@@ -855,10 +860,13 @@ fn[E] decode_client_checkpoint_journal_row_in_format(
               return Err(invalid)
             }
             Ok(state_wire)
-          } else if state.status == NeedsReconciliation &&
-            companion &&
-            effect_authorization is Some(_) &&
-            !unknown_effects.is_empty() {
+          } else if retained_unknown_effect ||
+            (
+              state.status == NeedsReconciliation &&
+              companion &&
+              effect_authorization is Some(_) &&
+              !unknown_effects.is_empty()
+            ) {
             @checkpoint.issue_waiting_exit_run_state(
               run_id, updated_at, declared_results, unknown_effects, limits,
             )
