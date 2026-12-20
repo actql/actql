@@ -83,8 +83,10 @@ async test "placed File compute queries its original attempt without resending" 
   assert_eq(calls, [identity])
   calls.clear()
   observe_reply.val = None
-  assert_true(run(None) is Ok(None))
-  assert_eq(calls, [identity])
+  assert_true(run(Some("original")) is Ok(None))
+  observe_reply.val = Some(status)
+  assert_true(run(None) is Ok(Some(value)) && physical_equal(value, status))
+  assert_eq(calls, ["begin", "original", identity, identity])
   calls.clear()
   observe_reply.val = Some(reply)
   assert_true(run(None) is Ok(None))
@@ -127,16 +129,17 @@ test "placed File waits for evidence only while the exact attempt remains usable
       @remote_site.prepare_coordinator_response_observation(saved, response).unwrap(),
       true,
     ).unwrap()
-    response
+    NativePlacedFileObservation::{ record: saved, response, }
   }
   let active = accept()
-  assert_true(confirmed_placed_file_output(saved, request, active) is Ok(None))
+  assert_true(confirmed_placed_file_output(request, None) is Ok(None))
+  assert_true(confirmed_placed_file_output(request, Some(active)) is Ok(None))
   let other_attempt = @remote_site.prepare_dispatch_request(
     "coordinator-a", cid, "task-a", 2, "dispatch-b", "site-a", 4, cid, "local", "local/1",
     "strategy/1", cid, cid, cid, cid, cid,
   ).unwrap()
   assert_true(
-    confirmed_placed_file_output(saved, other_attempt, active)
+    confirmed_placed_file_output(other_attempt, Some(active))
     is Err(DispatchUnconfirmed),
   )
 
@@ -146,11 +149,11 @@ test "placed File waits for evidence only while the exact attempt remains usable
   ).unwrap()
   let cancelled = accept()
   assert_true(
-    confirmed_placed_file_output(saved, request, cancelled)
+    confirmed_placed_file_output(request, Some(cancelled))
     is Err(DispatchUnavailable({ execution: Some(ExecutionCancelled), .. })),
   )
   assert_true(
-    confirmed_placed_file_output(saved, request, active)
+    confirmed_placed_file_output(request, Some(active))
     is Err(DispatchUnavailable({ execution: Some(ExecutionCancelled), .. })),
   )
 }

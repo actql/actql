@@ -271,16 +271,15 @@ pub async fn NativeClientRelationFileWork::advance_original_file_compute(
         is @remote_site.StatusReply
       },
     ) {
-    Ok(Some(value)) => value
-    Ok(None) => return Err(DispatchUnconfirmed)
+    Ok(value) => value
     Err(issue) => return Err(issue)
   }
   if !selected_current(placed.destination) {
     return Err(Placement(@local.TaskNotCurrent))
   }
-  let { record, response, } = observation
-  match confirmed_placed_file_output(record, request, response) {
-    Ok(Some(output)) => Ok(PlacedFileOutput({ dispatched, record, output, }))
+  match confirmed_placed_file_output(request, observation) {
+    Ok(Some((record, output))) =>
+      Ok(PlacedFileOutput({ dispatched, record, output, }))
     Ok(None) => Ok(AwaitingFileEvidence)
     Err(issue) => Err(issue)
   }
@@ -288,13 +287,18 @@ pub async fn NativeClientRelationFileWork::advance_original_file_compute(
 
 ///|
 fn confirmed_placed_file_output(
-  record : @remote_site.CoordinatorDispatchIntentRecord,
   request : @remote_site.DispatchRequest,
-  response : @remote_site.RemoteDispatchResponse,
+  confirmed : NativePlacedFileObservation?,
 ) -> Result[
-  @remote_completion.RemoteManagedOutputProof?,
+  (
+    @remote_site.CoordinatorDispatchIntentRecord,
+    @remote_completion.RemoteManagedOutputProof,
+  )?,
   NativeLocalFileTransferIssue,
 ] {
+  // The durable offer may already be executing. Preserve that task and its
+  // holding through the next observation when the transport has no reply.
+  guard confirmed is Some({ record, response, }) else { return Ok(None) }
   let (definition, task) = @remote_site.dispatch_request_task_scope(request)
   guard @remote_site.coordinator_dispatch_intent_matches_request(
       record, request,
@@ -329,7 +333,7 @@ fn confirmed_placed_file_output(
           if @remote_site.coordinator_managed_output_matches(
               record, request, evidence, subject, measurement,
             ) {
-            Ok(Some({ evidence, subject, measurement, }))
+            Ok(Some((record, { evidence, subject, measurement, })))
           } else {
             Err(DispatchUnconfirmed)
           }
