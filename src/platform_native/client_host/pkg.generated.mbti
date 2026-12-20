@@ -1989,6 +1989,7 @@ pub fn[I] NativeLocalFileRun::close_request_scope(Self, @installed_arena_control
 pub fn NativeLocalFileRun::close_work(Self) -> Bool
 pub fn NativeLocalFileRun::declared_sources(Self) -> NativeLocalDeclaredFileSources?
 pub async fn NativeLocalFileRun::drive_original_whole_model(Self, NativeLocalHostConnection, NativeLocalStoreOperation, @publication_store.Store, NativeClientRelationFileWorkEntry, String, () -> String, (Int32, @driver.LocalManagedDispatchOperations[Int32]) -> ((Int32) -> Result[@client_local_host.LocalScheduledModelStep, @client_local_host.LocalValuesExecutionIssue])?, NativeLocalModelReadOwnership, Array[NativeClientMockModelWork], @actql/actql/run_publication.PublicationContract, (NativeClientMockModelIssue) -> Unit, resumed_namespace? : String?, yield_turn? : async () -> Bool noraise) -> Result[NativeClientRelationFileWork, NativeClientRelationFileWorkFailure] noraise
+pub async fn NativeLocalFileRun::finish_placed_transfer_cleanup(Self) -> Bool noraise
 pub fn NativeLocalFileRun::has_work(Self) -> Bool
 pub fn NativeLocalFileRun::matches_unused_entry(Self, NativeClientRelationFileWorkEntry) -> Bool
 pub fn NativeLocalFileRun::model_recovery(Self) -> NativeRecoveredWholeModelFiles?
@@ -2001,6 +2002,7 @@ pub fn NativeLocalFileRun::prepare_request_source_context(Self, NativeLocalJourn
 pub fn[I] NativeLocalFileRun::prepare_resident_request(Self, @client_local_host.ClientRequestPreparation[I], I, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, NativeLocalResidentSourceSettingsOriginal, String, @run_publication_host.ClientLocalProductAssets, cooperative? : (async (String, Int64, @adapter.TransportColumnLimits, @actql/actql/connectors/duckdb/host.CooperativePhysicalBounds, async (async (@actql/actql/connectors/duckdb/host.NativeSourceStatement, (String) -> Bool, (Int32, String) -> Bool) -> Bool noraise) -> Bool noraise, () -> Bool, @actql/actql/connectors/duckdb/host.CooperativeSourceAccounting) -> @actql/actql/connectors/duckdb/host.CooperativeSourceSettlement noraise)?) -> Result[Unit, NativeLocalResidentRequestIssue]
 pub fn NativeLocalFileRun::prepared_sources(Self) -> NativeLocalManagedFileSources?
 pub fn NativeLocalFileRun::release_returned_store(Self) -> Unit
+pub fn NativeLocalFileRun::retain_placed_transfer_cleanup(Self, async () -> Bool noraise) -> Bool
 pub fn NativeLocalFileRun::retain_work(Self, Result[NativeClientRelationFileWork, NativeClientRelationFileWorkFailure]) -> Unit
 pub fn NativeLocalFileRun::retire_declarations(Self) -> Unit
 pub fn NativeLocalFileRun::retire_model_publication(Self) -> Bool
@@ -4020,6 +4022,8 @@ pub(all) struct NativeWholeModelResults {
 pub using @run_publication_host {type ClientCancellationJournalEncoding as NativeClientCancellationRecord}
 
 pub type NativeLocalAcceptedWork[Output, Failure] = async (NativeLocalAcceptedExecution) -> Result[Output, Failure] noraise
+
+pub type NativeLocalFileTransferCleanup = async () -> Bool noraise
 
 pub type NativeLocalJournalOpen = (String, Bool, Int64) -> Result[@sqlite.Database, @sqlite.NativeSqliteIssue]
 

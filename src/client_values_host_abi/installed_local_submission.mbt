@@ -135,6 +135,19 @@ fn InstalledLocalSubmission::close(
 }
 
 ///|
+/// An original transfer can outlive its failed Work until its receiver
+/// confirms cleanup. Await its original port before the synchronous close
+/// returns the Request, reservation, and Store.
+async fn InstalledLocalSubmission::close_after_transfer(
+  self : Self,
+) -> Result[Unit, InstalledLocalSubmissionIssue] noraise {
+  if !self.file.finish_placed_transfer_cleanup() {
+    return Err(PublicationUnavailable)
+  }
+  self.close()
+}
+
+///|
 fn InstalledLocalSubmission::close_publication(
   self : Self,
 ) -> Result[Unit, InstalledLocalSubmissionIssue] {
@@ -1729,9 +1742,10 @@ async fn submit_installed_local(
       original.submission = None
       return reply
     }
-    let cleanup = submission
-      .finish_original_model_transport()
-      .bind(_ => submission.close())
+    let cleanup = match submission.finish_original_model_transport() {
+      Ok(_) => submission.close_after_transfer()
+      Err(issue) => Err(issue)
+    }
     if cleanup is Ok(_) {
       original.submission = None
     }

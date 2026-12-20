@@ -1275,3 +1275,38 @@ test "Local and configured HTTPS File producers use the original runtime and obs
     )
   }
 }
+
+///|
+#cfg(target="js")
+async test "placed File cleanup retains the same receiver until stop is confirmed" {
+  let file = NativeLocalFileRun::new()
+  let attempts = Ref(0)
+  let entered = @async.Semaphore::Semaphore(1, initial_value=0)
+  let reply = @async.Semaphore::Semaphore(1, initial_value=0)
+  assert_true(
+    file.retain_placed_transfer_cleanup(async fn() noraise {
+      attempts.val += 1
+      if attempts.val == 1 {
+        entered.release()
+        reply.acquire()
+        return false
+      }
+      true
+    }),
+  )
+  assert_false(file.close_work())
+  @async.with_task_group(group => {
+    let first = group.spawn(() => file.finish_placed_transfer_cleanup())
+    entered.acquire()
+    assert_false(file.finish_placed_transfer_cleanup())
+    assert_false(file.close_work())
+    assert_eq(attempts.val, 1)
+    reply.release()
+    assert_false(first.wait())
+  })
+  assert_false(file.close_work())
+  assert_true(file.finish_placed_transfer_cleanup())
+  assert_true(file.close_work())
+  assert_true(file.finish_placed_transfer_cleanup())
+  assert_eq(attempts.val, 2)
+}

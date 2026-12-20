@@ -346,7 +346,7 @@ async fn InstalledLocalRuntime::close_runtime(
 }
 
 ///|
-fn InstalledLocalRuntime::close_runtime_work(
+async fn InstalledLocalRuntime::close_runtime_work(
   original : Self,
 ) -> Result[Unit, InstalledLocalRuntimeIssue] {
   if original.static_check is Some(check) {
@@ -364,13 +364,13 @@ fn InstalledLocalRuntime::close_runtime_work(
     }
   }
   if original.submission is Some(submission) {
-    match submission.close() {
+    match submission.close_after_transfer() {
       Err(issue) => return Err(Submission(issue))
       Ok(_) => original.submission = None
     }
   }
   if original.retained_carrier_cleanup is Some(submission) {
-    match submission.close() {
+    match submission.close_after_transfer() {
       Err(issue) => return Err(Submission(issue))
       Ok(_) => original.retained_carrier_cleanup = None
     }

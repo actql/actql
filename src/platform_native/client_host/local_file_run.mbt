@@ -29,6 +29,15 @@ priv enum NativeLocalFileDispatch {
 }
 
 ///|
+pub type NativeLocalFileTransferCleanup = async () -> Bool noraise
+
+///|
+priv enum NativeLocalPendingTransferCleanup {
+  Pending(NativeLocalFileTransferCleanup)
+  Returning
+}
+
+///|
 /// Own the original File input and its cleanup until the Local execution returns.
 pub struct NativeLocalFileRun {
   mut declarations : NativeLocalDeclaredFileSources?
@@ -39,6 +48,7 @@ pub struct NativeLocalFileRun {
   mut failure : NativeClientRelationFileWorkFailure?
   mut acquisition_failure : NativeLocalSourceAcquisitionFailure?
   mut model_recovery : NativeRecoveredWholeModelFiles?
+  priv mut pending_placed_transfer_cleanup : NativeLocalPendingTransferCleanup?
 }
 
 ///|
@@ -52,6 +62,7 @@ pub fn NativeLocalFileRun::new() -> Self {
     failure: None,
     acquisition_failure: None,
     model_recovery: None,
+    pending_placed_transfer_cleanup: None,
   }
 }
 
@@ -344,7 +355,46 @@ pub fn NativeLocalFileRun::retire_model_publication(self : Self) -> Bool {
 }
 
 ///|
+/// Retain the cleanup of the single outstanding placed transfer of this
+/// cooperative File execution. A failed acknowledgement keeps its original
+/// callback until the enclosing Request is closed again.
+pub fn NativeLocalFileRun::retain_placed_transfer_cleanup(
+  self : Self,
+  cleanup : NativeLocalFileTransferCleanup,
+) -> Bool {
+  if self.pending_placed_transfer_cleanup is Some(_) {
+    return false
+  }
+  self.pending_placed_transfer_cleanup = Some(Pending(cleanup))
+  true
+}
+
+///|
+pub async fn NativeLocalFileRun::finish_placed_transfer_cleanup(
+  self : Self,
+) -> Bool noraise {
+  let cleanup = match self.pending_placed_transfer_cleanup {
+    None => return true
+    Some(Pending(value)) => value
+    Some(Returning) => return false
+  }
+  // Connection close may enter while the submitter awaits this receiver.
+  self.pending_placed_transfer_cleanup = Some(Returning)
+  defer (if self.pending_placed_transfer_cleanup is Some(Returning) {
+    self.pending_placed_transfer_cleanup = Some(Pending(cleanup))
+  })
+  if !cleanup() {
+    return false
+  }
+  self.pending_placed_transfer_cleanup = None
+  true
+}
+
+///|
 pub fn NativeLocalFileRun::close_work(self : Self) -> Bool {
+  if self.pending_placed_transfer_cleanup is Some(_) {
+    return false
+  }
   if self.work is Some(work) {
     if !work.close() {
       return false
