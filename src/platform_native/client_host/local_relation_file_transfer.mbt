@@ -1009,7 +1009,6 @@ pub(all) struct NativePlacedFileSynchronousPhysical {
     NativeLocalFileTransferIssue,
   ]
   now_unix_ms : () -> Int64
-  authorize_transfer : (String, String) -> Bool
   current : (@remote_site.RemoteRetainedInputDestination) -> Bool
 }
 
@@ -1547,7 +1546,12 @@ fn NativeClientRelationFileWork::placed_compute_task(
       })
     },
     now_unix_ms: physical.synchronous.now_unix_ms,
-    authorized: physical.synchronous.authorize_transfer,
+    authorized: (producer, request) => {
+      adopted.admits_transfer(
+        @host.client_retained_input_producer_dispatch(producer),
+        request,
+      )
+    },
     max_chunks: input_limits.manifest_chunks(),
     max_manifest_bytes: input_limits.max_manifest_bytes,
     max_referenced_bytes: input_limits.max_bytes,
@@ -1556,9 +1560,6 @@ fn NativeClientRelationFileWork::placed_compute_task(
   let transfer_current = authority.input_current(
     () => publisher.authority.scope,
     Some(destination),
-    authorize_route=Some(request => {
-      adopted.admits_transfer(producer_request, request)
-    }),
   )
   let begin_transfer = async fn(
     execution : @local.InstalledCapturedSiteExecution,

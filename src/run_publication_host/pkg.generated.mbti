@@ -9265,7 +9265,7 @@ type ClientRetainedTaskRoute
 pub(all) struct ClientRetainedTransferAuthority {
   site_current : (String, String, String) -> Bool
   now_unix_ms : () -> Int64
-  authorized : (String, String) -> Bool
+  authorized : (ClientRetainedInputProducer, @remote_transfer.RemoteTransferRequest) -> Bool
   max_chunks : Int32
   max_manifest_bytes : Int32
   max_referenced_bytes : Int64

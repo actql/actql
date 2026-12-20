@@ -75,7 +75,7 @@ pub(all) struct ClientRetainedTransferReceipt {
 pub(all) struct ClientRetainedTransferAuthority {
   site_current : (String, String, String) -> Bool
   now_unix_ms : () -> Int64
-  authorized : (String, String) -> Bool
+  authorized : (ClientRetainedInputProducer, @transfer.RemoteTransferRequest) -> Bool
   max_chunks : Int32
   max_manifest_bytes : Int32
   max_referenced_bytes : Int64
@@ -98,16 +98,7 @@ pub fn ClientRetainedTransferAuthority::input_current(
       if authorize_route is Some(allowed) && !allowed(request) {
         return false
       }
-      match @transfer.request_json(request) {
-        Ok(wire) =>
-          (self.authorized)(
-            @remote.dispatch_request_identity(
-              client_retained_input_producer_dispatch(producer),
-            ),
-            wire,
-          )
-        Err(_) => false
-      }
+      (self.authorized)(producer, request)
     },
     destination~,
   )
@@ -202,7 +193,18 @@ pub fn prepare_client_retained_task_handoff(
     {
       site_current,
       now_unix_ms,
-      authorized,
+      authorized: (producer, request) => {
+        match @transfer.request_json(request) {
+          Ok(wire) =>
+            authorized(
+              @remote.dispatch_request_identity(
+                client_retained_input_producer_dispatch(producer),
+              ),
+              wire,
+            )
+          Err(_) => false
+        }
+      },
       max_chunks,
       max_manifest_bytes,
       max_referenced_bytes,

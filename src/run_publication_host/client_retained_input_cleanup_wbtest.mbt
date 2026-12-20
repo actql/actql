@@ -319,6 +319,8 @@ test "captured dependent dispatch uses the live Transfer at its placed Site" {
   let destination_live = Ref(true)
   let transfer_reads = Ref(0)
   let authorizations = Ref(0)
+  let grant_current = Ref(true)
+  let transfer_cid = @transfer.request_cid(f.transfer)
   let withdraw_during_authorization = Ref(false)
   let revoke_destination_during_authorization = Ref(false)
   let site_current = (key, generation, bundles) => {
@@ -340,8 +342,13 @@ test "captured dependent dispatch uses the live Transfer at its placed Site" {
   let transfer_authority : ClientRetainedTransferAuthority = {
     site_current,
     now_unix_ms: () => 1791200000000L,
-    authorized: (_, _) => {
+    authorized: (original_producer, original_transfer) => {
       authorizations.val += 1
+      if !physical_equal(original_producer, producer) ||
+        @transfer.request_cid(original_transfer) != transfer_cid ||
+        !grant_current.val {
+        return false
+      }
       if withdraw_during_authorization.val {
         current_transfer.val = ""
       }
@@ -508,6 +515,12 @@ test "captured dependent dispatch uses the live Transfer at its placed Site" {
     issue(_ => false) is Err(RetainedInput(Input(AuthorizationUnavailable))),
   )
   assert_eq(authorizations.val, before_rejection)
+  grant_current.val = false
+  assert_true(
+    issue(_ => true) is Err(RetainedInput(Input(AuthorizationUnavailable))),
+  )
+  assert_eq(authorizations.val, before_rejection + 1)
+  grant_current.val = true
   let reads_at_placement = transfer_reads.val
   let grants_at_placement = authorizations.val
   let (issued, handoff) = issue(_ => true).unwrap()
