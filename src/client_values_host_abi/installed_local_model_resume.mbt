@@ -10,52 +10,70 @@ fn select_installed_local_reconciliation(
   lease : InstalledLocalSdkLease,
   reference : InstalledLocalRunRef,
   now : Double,
+  configured_reviewer : (String, () -> Bytes?)?,
 ) -> Result[InstalledLocalReconciliation, InstalledLocalRuntimeIssue] {
-  with_installed_local_checkpoint_work(lease, (original, work, journal, runtime) => {
-    installed_local_adopted_run_policy(journal).bind(selected => {
-      let (policy, installation) = selected
-      guard installation.namespace_id == reference.namespace_id else {
-        return Err(Adoption(CustodyLost))
+  let attached = match configured_reviewer {
+    Some(_) => None
+    None => Some(lease.connection)
+  }
+  with_installed_checkpoint_store(lease.original, attached, (
+    original,
+    work,
+    journal,
+    runtime,
+  ) => {
+    let policy = match
+      installed_checkpoint_run_policy(journal, runtime, configured_reviewer) {
+      Ok(policy) => policy
+      // Reconciliation without current mutation authority retains the public
+      // read-only observation. That Read admits its own current authority.
+      Err(Adoption(Journal(AuthorizationDenied))) if configured_reviewer
+        is Some(_) => return Err(Adoption(Journal(ForeignRun)))
+      Err(issue) => return Err(issue)
+    }
+    guard policy.sdk_publication_store() is Some(installation) &&
+      installation.namespace_id == reference.namespace_id else {
+      return Err(Adoption(CustodyLost))
+    }
+    let (principal, connection) = policy.subjects()
+    journal
+    .lookup_resuming_checkpoint_for_run_in_original_read(
+      principal,
+      connection,
+      reference.scope,
+      reference.definition_cid,
+      now,
+    )
+    .map_err(issue => Adoption(issue))
+    .bind(selected => {
+      match selected.checkpoint_kind() {
+        @checkpoint.ModelInvocation => Ok(ResumeModel(selected))
+        @checkpoint.EffectSet =>
+          work.with_saved_effect_answer(
+            original,
+            journal,
+            runtime,
+            installation,
+            (saved, operation, store) => {
+              saved
+              .reconcile(
+                original.request_limits,
+                journal,
+                operation,
+                store,
+                runtime,
+                policy,
+                installation,
+                selected,
+                now,
+                configured_reviewer~,
+              )
+              .map(effect => ReconciledEffect(effect))
+              .map_err(installed_saved_effect_answer_issue)
+            },
+          )
+        _ => Err(Adoption(CustodyLost))
       }
-      let (principal, connection) = policy.subjects()
-      journal
-      .lookup_resuming_checkpoint_for_run_in_original_read(
-        principal,
-        connection,
-        reference.scope,
-        reference.definition_cid,
-        now,
-      )
-      .map_err(issue => Adoption(issue))
-      .bind(selected => {
-        match selected.checkpoint_kind() {
-          @checkpoint.ModelInvocation => Ok(ResumeModel(selected))
-          @checkpoint.EffectSet =>
-            work.with_saved_effect_answer(
-              original,
-              journal,
-              runtime,
-              installation,
-              (saved, operation, store) => {
-                saved
-                .reconcile(
-                  original.request_limits,
-                  journal,
-                  operation,
-                  store,
-                  runtime,
-                  policy,
-                  installation,
-                  selected,
-                  now,
-                )
-                .map(effect => ReconciledEffect(effect))
-                .map_err(installed_saved_effect_answer_issue)
-              },
-            )
-          _ => Err(Adoption(CustodyLost))
-        }
-      })
     })
   })
 }
@@ -411,83 +429,78 @@ fn InstalledLocalModelResumeOriginal::prepare_scheduled_work(
 ) -> Result[Unit, InstalledLocalSubmissionIssue] {
   let submission = self.submission
   guard submission.model.ready is None else { return Err(Configuration) }
-  if submission.file.model_recovery() is Some(_) {
+  let file : @installed_host.NativeOriginalModelFileResumeWork? = if submission.file.model_recovery()
+    is Some(_) {
     guard submission.model.reads is Some(reads) &&
       submission.model.publication is Some(publication) else {
       return Err(Configuration)
     }
     let (principal, connection) = self.policy.subjects()
-    submission
-    .prepare_original_model_file_entry(
-      host,
-      journal,
-      self.operation,
-      publication.publisher,
-      principal,
-      connection,
-      execution.request_identity(),
-      execution.recovery.plan.materials.prepared,
-      publication.run,
-    )
-    .map(pair => {
-      let (entry, generations) = pair
-      submission.model.ready = Some(async fn(_, yield_turn) noraise {
-        let opened = execution.open_whole_file_work(
-          host,
-          submission.file,
+    match
+      submission.prepare_original_model_file_entry(
+        host,
+        journal,
+        self.operation,
+        publication.publisher,
+        principal,
+        connection,
+        execution.request_identity(),
+        execution.recovery.plan.materials.prepared,
+        publication.run,
+      ) {
+      Ok((entry, generations)) =>
+        Some({
+          file: submission.file,
           entry,
           generations,
-          claimant,
+          attempt: claimant,
           reads,
-          publication.run.retention,
-          issue => {
-            if submission.model.issue is None {
-              submission.model.issue = Some(issue)
-            }
-          },
-          yield_turn~,
-        )
-        opened.map_err(issue => {
-          match submission.model.issue {
-            Some(cause) => ModelWork(cause)
-            None => SourceWork(issue)
-          }
+          retention: publication.run.retention,
         })
-      })
-    })
+      Err(issue) => return Err(issue)
+    }
   } else {
-    submission.model.ready = Some(async fn(now, yield_turn) noraise {
-      match
-        execution.open_values_work(
-          host,
-          assets,
-          now,
-          opened => {
-            match opened {
-              Ok(work) => submission.work = Some(work)
-              Err(failure) => submission.work_failure = Some(failure)
-            }
-          },
-          yield_turn~,
-        ) {
-        None => Err(UnsupportedProfile)
-        Some(Ok(work)) => Ok(work)
-        Some(Err(failure)) =>
-          match submission.model.issue {
-            Some(issue) => Err(ModelWork(issue))
-            None =>
-              Err(
-                Work(
-                  @installed_host.native_client_values_work_failure_issue(
-                    failure,
-                  ),
-                ),
-              )
-          }
+    None
+  }
+  submission.model.ready = Some(async fn(now, yield_turn) noraise {
+    execution
+    .drive_work_in_original_read(
+      host,
+      assets,
+      file,
+      now,
+      opened => {
+        match opened {
+          Ok(work) => submission.work = Some(work)
+          Err(failure) => submission.work_failure = Some(failure)
+        }
+      },
+      issue => {
+        if submission.model.issue is None {
+          submission.model.issue = Some(issue)
+        }
+      },
+      _ => (),
+      yield_turn~,
+    )
+    .map_err(issue => {
+      match issue {
+        ModelBusiness(cause) => StoreOperation(cause)
+        ModelValuesUnavailable => UnsupportedProfile
+        ModelFileWork(cause) =>
+          submission.model.issue
+          .map(model => ModelWork(model))
+          .unwrap_or(SourceWork(cause))
+        ModelValuesWork(cause) =>
+          submission.model.issue
+          .map(model => ModelWork(model))
+          .unwrap_or_else(() => {
+            Work(@installed_host.native_client_values_work_failure_issue(cause))
+          })
       }
     })
-    Ok(())
-  }
+  })
+  Ok(())
 }
 
 ///|
@@ -507,25 +520,13 @@ async fn InstalledLocalSdkLease::drive_retained_original_model_work(
     self.original.submission is Some(current) &&
     physical_equal(submission, current) &&
     physical_equal(submission.connection, self.connection) &&
-    submission.model.ready is Some(ready) &&
-    submission.model.resume_reference is Some(reference) &&
-    submission.publication_store.operation is Some(operation) else {
+    submission.model.ready is Some(ready) else {
     return Err(Adoption(OriginalResourceScopePending))
   }
   let driven = journal.with_original_read_async(_ => {
-    operation.with_original_business_async(
-      async fn() noraise {
-        let (result, _) = operation.with_original_run_control(
-          reference.namespace_id,
-          reference.scope,
-          reference.definition_cid,
-          () => ready(now, yield_turn),
-        )
-        submission.model.ready = None
-        result
-      },
-      issue => StoreOperation(issue),
-    )
+    let result = ready(now, yield_turn)
+    submission.model.ready = None
+    result
   })
   driven
   .map_err(issue => Adoption(issue))

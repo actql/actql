@@ -343,7 +343,7 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_original_model_resume_dr
 ///|
 /// Open the same scheduled Work with the Store namespace that was used to
 /// obtain the claim. The claimant identifies the lease and is not a namespace.
-pub async fn NativeOriginalModelResumeExecution::open_values_work(
+async fn NativeOriginalModelResumeExecution::open_values_work(
   self : Self,
   host : NativeLocalHostConnection,
   assets : @host.ClientLocalProductAssets,
@@ -396,8 +396,86 @@ pub enum NativeCompletedOriginalModelWork {
 }
 
 ///|
+pub(all) struct NativeOriginalModelFileResumeWork {
+  file : NativeLocalFileRun
+  entry : NativeClientRelationFileWorkEntry
+  generations : Array[String]
+  attempt : String
+  reads : NativeLocalModelReadOwnership
+  retention : @publication.PublicationContract
+}
+
+///|
+pub(all) enum NativeOriginalModelDriveIssue {
+  ModelBusiness(NativeLocalStoreOperationIssue)
+  ModelFileWork(NativeClientSourceWorkIssue)
+  ModelValuesWork(NativeClientValuesWorkFailure)
+  ModelValuesUnavailable
+}
+
+///|
+/// Run the claimed continuation inside its original Business scope. Status
+/// and cancellation can borrow control from the same Store during a yield.
+pub async fn NativeOriginalModelResumeExecution::drive_work_in_original_read(
+  self : Self,
+  host : NativeLocalHostConnection,
+  assets : @host.ClientLocalProductAssets,
+  file : NativeOriginalModelFileResumeWork?,
+  now : () -> Double,
+  retain_values : (
+    Result[NativeClientValuesWork, NativeClientValuesWorkFailure],
+  ) -> Unit,
+  retain_model_issue : (NativeClientMockModelIssue) -> Unit,
+  entered_business : (Bool) -> Unit,
+  yield_turn~ : async () -> Bool noraise = () => true,
+) -> Result[NativeCompletedOriginalModelWork, NativeOriginalModelDriveIssue] noraise {
+  let operation = self.operation
+  let driven = operation.with_original_business_async(
+    async fn() noraise {
+      entered_business(true)
+      let (result, _) = operation.with_original_run_control(
+        self.namespace_id,
+        @host.client_request_authority_scope_cid(self.request),
+        @publication.publication_contract_identity(
+          self.recovery.original.definition,
+        ),
+        async fn() noraise {
+          if file is Some(original) {
+            return self
+              .open_whole_file_work(
+                host,
+                original.file,
+                original.entry,
+                original.generations,
+                original.attempt,
+                original.reads,
+                original.retention,
+                retain_model_issue,
+                yield_turn~,
+              )
+              .map_err(issue => ModelFileWork(issue))
+          }
+          match
+            self.open_values_work(host, assets, now, retain_values, yield_turn~) {
+            Some(Ok(work)) => Ok(work)
+            Some(Err(issue)) => Err(ModelValuesWork(issue))
+            None => Err(ModelValuesUnavailable)
+          }
+        },
+      )
+      result
+    },
+    issue => ModelBusiness(issue),
+  )
+  if driven is Ok(_) {
+    entered_business(false)
+  }
+  driven
+}
+
+///|
 /// Drive the restored File inputs on the same acknowledged Model execution.
-pub async fn NativeOriginalModelResumeExecution::open_whole_file_work(
+async fn NativeOriginalModelResumeExecution::open_whole_file_work(
   self : Self,
   host : NativeLocalHostConnection,
   file : NativeLocalFileRun,

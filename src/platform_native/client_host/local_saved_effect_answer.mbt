@@ -631,6 +631,7 @@ pub fn NativeLocalSavedEffectAnswer::reconcile(
   installation : @local.ClientLocalRunInstallationData,
   selected : NativeLocalCheckpointSelection,
   now : Double,
+  configured_reviewer~ : (String, () -> Bytes?)? = None,
 ) -> Result[NativeClientSavedRunState, NativeLocalSavedEffectAnswerIssue] {
   self
   .perform_action(
@@ -643,6 +644,7 @@ pub fn NativeLocalSavedEffectAnswer::reconcile(
     selected,
     Reconcile,
     now,
+    configured_reviewer~,
   )
   .bind(result => {
     match result {

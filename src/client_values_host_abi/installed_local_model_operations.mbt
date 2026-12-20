@@ -72,26 +72,58 @@ pub fn client_installed_local_reconcile(
   yield_turn : () -> @js_async.Promise[Bool],
 ) -> @js_async.Promise[Result[String, InstalledLocalRuntimeIssue]] {
   @js_async.Promise::from_async(() => {
-    let parsed = @json.parse(wire) catch {
-      _ => return Err(Adoption(InvalidInput))
-    }
-    guard installed_local_run_ref(parsed) is Some(reference) else {
-      return Err(Adoption(InvalidInput))
-    }
-    if lease.original.submission is None {
-      match select_installed_local_reconciliation(lease, reference, now()) {
-        Ok(ReconciledEffect(state)) =>
-          return installed_local_project_saved_status(state)
-        Ok(ResumeModel(target)) => {
-          let observed = Ref(None)
-          let result = lease.handoff_original_model_target(target, now, original => {
-            guard lease.original.journal is Some(journal) else {
+    lease.reconcile_original_run(LocalStatus(lease), wire, now, yield_turn)
+  })
+}
+
+///|
+async fn InstalledLocalSdkLease::reconcile_original_run(
+  self : Self,
+  owner : InstalledPublicationStatusOwner,
+  wire : String,
+  now : () -> Double,
+  yield_turn : () -> @js_async.Promise[Bool],
+) -> Result[String, InstalledLocalRuntimeIssue] noraise {
+  let parsed = @json.parse(wire) catch {
+    _ => return Err(Adoption(InvalidInput))
+  }
+  guard installed_local_run_ref(parsed) is Some(reference) else {
+    return Err(Adoption(InvalidInput))
+  }
+  let configured_reviewer = match owner {
+    ConfiguredHttpsStatus(_, principal, account) => Some((principal, account))
+    LocalStatus(_) => None
+  }
+  let status = () => {
+    owner
+    .saved_status(reference, now())
+    .bind(installed_local_project_saved_status)
+  }
+  if self.original.submission is None &&
+    self.original.retained_carrier_cleanup is None {
+    match
+      select_installed_local_reconciliation(
+        self,
+        reference,
+        now(),
+        configured_reviewer,
+      ) {
+      Ok(ReconciledEffect(state)) =>
+        return installed_local_project_saved_status(state)
+      Ok(ResumeModel(target)) => {
+        let observed = Ref(None)
+        let result = self.handoff_original_model_target(
+          target,
+          now,
+          original => {
+            guard self.original.journal is Some(journal) else {
               return Err(Adoption(Closed))
             }
             installed_local_model_status_in_original_read(
               journal,
               reference,
               now(),
+              configured_reviewer,
               model_store=Some(
                 (
                   original.store,
@@ -100,34 +132,29 @@ pub fn client_installed_local_reconcile(
                 ),
               ),
             ).map(state => observed.val = Some(state))
-          })
-          match result {
-            Ok(Some(submission)) => {
-              if lease.drive_original_model_target(submission, now, yield_turn)
-                is Err(issue) {
-                return Err(issue)
-              }
-              return installed_local_saved_status_original(
-                lease,
-                reference,
-                now(),
-              ).bind(installed_local_project_saved_status)
+          },
+          configured_reviewer~,
+        )
+        match result {
+          Ok(Some(submission)) => {
+            if self.drive_original_model_target(submission, now, yield_turn)
+              is Err(issue) {
+              return Err(issue)
             }
-            Ok(None) => ()
-            Err(issue) => return Err(issue)
+            return status()
           }
-          if observed.val is Some(state) {
-            return Ok(state)
-          }
+          Ok(None) => ()
+          Err(issue) => return Err(issue)
         }
-        Err(Adoption(Journal(ForeignRun))) => ()
-        Err(issue) => return Err(issue)
+        if observed.val is Some(state) {
+          return Ok(state)
+        }
       }
+      Err(Adoption(Journal(ForeignRun))) => ()
+      Err(issue) => return Err(issue)
     }
-    installed_local_saved_status_original(lease, reference, now()).bind(
-      installed_local_project_saved_status,
-    )
-  })
+  }
+  status()
 }
 
 ///|
@@ -208,22 +235,46 @@ fn installed_local_model_status_in_original_read(
   journal : @installed_host.NativeLocalJournalCapture,
   reference : InstalledLocalRunRef,
   now : Double,
+  configured_reviewer : (String, () -> Bytes?)?,
   model_store~ : (
     @local_store.Store,
     String,
     @installed_host.NativeLocalStoreOperation,
   )? = None,
 ) -> Result[String, InstalledLocalRuntimeIssue] {
-  installed_local_adopted_run(journal, reference).bind(value => {
-    let (policy, _, selected, _) = value
-    let (principal, connection) = policy.subjects()
-    let authority = match
-      journal.admit_run_read_in_original_read(principal, connection) {
-      Ok(value) => value
-      Err(RunReadUnavailable) => return Err(Adoption(CustodyLost))
-      Err(RunReadDenied) => return Err(Adoption(Journal(AuthorizationDenied)))
-      Err(RunReadScope(issue)) => return Err(Adoption(issue))
+  let selected = match configured_reviewer {
+    Some((principal, account)) => {
+      guard account() is Some(wire) else {
+        return Err(Adoption(Journal(AuthorizationDenied)))
+      }
+      journal
+      .select_configured_https_saved_run_in_original_read(
+        principal,
+        wire,
+        reference.namespace_id,
+        reference.scope,
+        reference.definition_cid,
+      )
+      .map_err(issue => Adoption(issue))
+      .map(value => (value.0, value.1))
     }
+    None =>
+      installed_local_adopted_run(journal, reference).bind(value => {
+        let (policy, _, selected, _) = value
+        let (principal, connection) = policy.subjects()
+        let authority = match
+          journal.admit_run_read_in_original_read(principal, connection) {
+          Ok(value) => value
+          Err(RunReadUnavailable) => return Err(Adoption(CustodyLost))
+          Err(RunReadDenied) =>
+            return Err(Adoption(Journal(AuthorizationDenied)))
+          Err(RunReadScope(issue)) => return Err(Adoption(issue))
+        }
+        Ok((authority, selected))
+      })
+  }
+  selected.bind(value => {
+    let (authority, selected) = value
     journal
     .restore_status_original_in_original_read(
       authority,

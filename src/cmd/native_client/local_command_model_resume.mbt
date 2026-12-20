@@ -253,7 +253,8 @@ async fn LocalCommandPreparationOriginal::run_original_model_resume(
       stop("LocalValuesPublicationEvidenceUnavailable")
     Err(ResumePublicationOccurrence(_)) => stop("LocalGenerationUnavailable")
   }
-  let file = if business.file.model_recovery() is Some(_) {
+  let file : @local_host.NativeOriginalModelFileResumeWork? = if business.file.model_recovery()
+    is Some(_) {
     guard business.model_run is Some(model) else {
       stop("LocalOriginalModelPreparationUnavailable")
     }
@@ -268,54 +269,46 @@ async fn LocalCommandPreparationOriginal::run_original_model_resume(
       execution.request_identity(),
       publication.publisher,
     )
-    Some((entry, generations, model.owner))
+    Some({
+      file: business.file,
+      entry,
+      generations,
+      attempt: claimant,
+      reads: model.owner,
+      retention: publication.run.retention,
+    })
   } else {
     None
   }
-  let driven = operation.with_original_business_async(
-    async fn() noraise {
-      business.active = true
-      if file is Some((entry, generations, reads)) {
-        return execution
-          .open_whole_file_work(
-            host,
-            business.file,
-            entry,
-            generations,
-            claimant,
-            reads,
-            publication.run.retention,
-            issue => self.retain_primary(CommandBusinessModel(issue)),
-          )
-          .map_err(local_file_open_failure_message)
-      }
-      match
-        execution.open_values_work(host, assets, () => @env.now().to_double(), opened => {
-          match opened {
-            Ok(work) => business.values_work = Some(work)
-            Err(failure) => business.values_failure = Some(failure)
-          }
-        }) {
-        Some(Ok(work)) => Ok(work)
-        Some(Err(failure)) => {
-          local_values_command_diagnostic(
-            @local_host.native_client_values_work_failure_issue(failure),
-          )
-          Err("LocalOriginalModelWorkUnavailable")
+  let work = match
+    execution.drive_work_in_original_read(
+      host,
+      assets,
+      file,
+      () => @env.now().to_double(),
+      opened => {
+        match opened {
+          Ok(work) => business.values_work = Some(work)
+          Err(failure) => business.values_failure = Some(failure)
         }
-        None => Err("LocalOriginalModelWorkUnavailable")
-      }
-    },
-    issue => {
-      self.retain_primary(CommandStoreOperation(issue))
-      "LocalBusinessScopeUnavailable"
-    },
-  )
-  let work = match driven {
+      },
+      issue => self.retain_primary(CommandBusinessModel(issue)),
+      active => business.active = active,
+    ) {
     Ok(value) => value
-    Err(message) => stop(message)
+    Err(ModelBusiness(issue)) => {
+      self.retain_primary(CommandStoreOperation(issue))
+      stop("LocalBusinessScopeUnavailable")
+    }
+    Err(ModelFileWork(issue)) => stop(local_file_open_failure_message(issue))
+    Err(ModelValuesWork(issue)) => {
+      local_values_command_diagnostic(
+        @local_host.native_client_values_work_failure_issue(issue),
+      )
+      stop("LocalOriginalModelWorkUnavailable")
+    }
+    Err(ModelValuesUnavailable) => stop("LocalOriginalModelWorkUnavailable")
   }
-  business.active = false
   if work is @local_host.WaitingOriginalModel(wire) {
     return wire
   }

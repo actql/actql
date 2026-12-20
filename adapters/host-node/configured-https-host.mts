@@ -71,7 +71,7 @@ export type ConfiguredHttpsAbi = InstalledSiteAbi & Readonly<{
   clientInstalledConfiguredHttpsStatus(original: unknown, principal: string, account: CurrentAccount,
     wire: string, now: () => number): Promise<Reply<string, OperationIssue>>;
   clientInstalledConfiguredHttpsReconcile(original: unknown, principal: string, account: CurrentAccount,
-    wire: string, now: number): Reply<string, OperationIssue>;
+    wire: string, now: () => number, yieldTurn: () => Promise<boolean>): Promise<Reply<string, OperationIssue>>;
   clientInstalledConfiguredHttpsWait(original: unknown, principal: string, account: CurrentAccount,
     wire: string, now: () => number, stopped: () => string,
     delay: (milliseconds: number) => Promise<boolean>): Promise<Reply<string>>;
@@ -288,11 +288,11 @@ export async function bindConfiguredHttpsHost({abi, runtime, startup, ingress, c
         return JSON.parse(operationReply(await abi.clientInstalledConfiguredHttpsStatus(original, principalId,
           observedAccount(principalId), requestWire(request), now)));
       },
-      reconcile(request) {
+      async reconcile(request) {
         const {principalId, signal} = request;
         signal?.throwIfAborted();
-        return JSON.parse(operationReply(abi.clientInstalledConfiguredHttpsReconcile(original, principalId,
-          observedAccount(principalId), requestWire(request), now())));
+        return JSON.parse(operationReply(await abi.clientInstalledConfiguredHttpsReconcile(original, principalId,
+          observedAccount(principalId), requestWire(request), now, () => sleep(0, true))));
       },
       async wait(request) {
         const {principalId, signal} = request;

@@ -260,27 +260,36 @@ fn configured_https_run_read_issue(
 }
 
 ///|
-/// The read-only reconciliation of an ordinary Run uses the same original
-/// saved observation as Local. This entry never claims or resumes Model Work.
+/// Adopt the authenticated peer's lease on the same Host for reconciliation.
 #export_name("clientInstalledConfiguredHttpsReconcile")
 pub fn client_installed_configured_https_reconcile(
   original : InstalledLocalRuntime,
   authenticated_principal : String,
   current_account : () -> Bytes?,
   wire : String,
-  now : Double,
-) -> Result[String, (String, InstalledLocalRuntimeIssue)] {
-  let parsed = @json.parse(wire) catch {
-    _ => return Err(("RunStateObservationUnavailable", Adoption(InvalidInput)))
-  }
-  guard installed_local_run_ref(parsed) is Some(reference) else {
-    return Err(("RunStateObservationUnavailable", Adoption(InvalidInput)))
-  }
-  ConfiguredHttpsStatus(original, authenticated_principal, current_account)
-  .saved_status(reference, now)
-  .bind(installed_local_project_saved_status)
-  .map_err(issue => {
-    configured_https_run_read_issue(issue, "RunStateObservationUnavailable")
+  now : () -> Double,
+  yield_turn : () -> @js_async.Promise[Bool],
+) -> @js_async.Promise[Result[String, (String, InstalledLocalRuntimeIssue)]] {
+  @js_async.Promise::from_async(() => {
+    guard original.configured_https_scope is Some(_) &&
+      original.connections.connect() is Some(connection) else {
+      return Err(("RunStateObservationUnavailable", Adoption(Closed)))
+    }
+    defer {
+      connection.seal()
+      connection.release()
+    }
+    let lease = { original, connection, owns_runtime: false, }
+    lease
+    .reconcile_original_run(
+      ConfiguredHttpsStatus(original, authenticated_principal, current_account),
+      wire,
+      now,
+      yield_turn,
+    )
+    .map_err(issue => {
+      configured_https_run_read_issue(issue, "RunStateObservationUnavailable")
+    })
   })
 }
 
