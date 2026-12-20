@@ -339,9 +339,10 @@ test('placed output offers once and acknowledges only through the original owner
 
     const options = {dispatch: request, intent, payloadRequest, transferRequest, envelope: outputEnvelope};
     let commits = 0;
+    const receipt = Object.freeze({wire: ackWire});
     const receive = wire => {
       assert.equal(wire, reportWire);
-      return ++commits === 1 ? {$tag: 0, _0: new Error('unconfirmed store seal')} : {$tag: 1, _0: ackWire};
+      return ++commits === 1 ? {$tag: 0, _0: new Error('unconfirmed store seal')} : {$tag: 1, _0: receipt};
     };
     const received = delivery.receiveOutput(options, receive, controller.signal);
     received.catch(() => {});
@@ -351,6 +352,7 @@ test('placed output offers once and acknowledges only through the original owner
     assert.equal((await poll()).status, 204);
     assert.equal((await postReport(reportWire)).body, ackWire);
     assert.equal((await received).resultWire, reportWire);
+    assert.equal((await received).originalObservation, receipt);
 
     const recovery = delivery.receiveOutput({...options, observeOnly: true}, receive, controller.signal);
     recovery.catch(() => {});

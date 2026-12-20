@@ -3684,13 +3684,19 @@ pub(all) enum NativeOriginalValuesPublicationPreparationIssue {
 pub fn NativeOriginalValuesPublicationPreparationIssue::save_was_cancelled(Self) -> Bool
 
 type NativePlacedFileCompute
-pub fn[P] NativePlacedFileCompute::complete(Self, @remote_site_completion.RemoteManagedCompletionPort[P, Int32], P, (Int32, Int32) -> Result[String, @client_local_host.LocalValuesExecutionIssue]) -> Result[@client_local_host.InstalledPlacedValuesResult, @remote_site_completion.RemoteManagedTaskCompletionIssue]
+pub fn[P] NativePlacedFileCompute::complete(Self, NativePlacedFileOutputAcknowledgement, @remote_site_completion.RemoteManagedCompletionPort[P, Int32], P, (Int32, Int32) -> Result[String, @client_local_host.LocalValuesExecutionIssue]) -> Result[@client_local_host.InstalledPlacedValuesResult, @remote_site_completion.RemoteManagedTaskCompletionIssue]
 
 type NativePlacedFileDispatch
 
 type NativePlacedFileObservation
 
+pub struct NativePlacedFileOutputAcknowledgement {
+  wire : String
+  // private fields
+}
+
 pub(all) struct NativePlacedFileOutputMaterial[P] {
+  receipt : NativePlacedFileOutputAcknowledgement
   port : @remote_site_completion.RemoteManagedCompletionPort[P, Int32]
   material : P
   read_row : (Int32, Int32) -> Result[String, @client_local_host.LocalValuesExecutionIssue]
@@ -3716,7 +3722,7 @@ pub(all) struct NativePlacedFilePhysical[P] {
   transfer_authority : @run_publication_host.ClientRetainedTransferAuthority
   send : async (String, (String, Int32, @remote_site_protocol.RemoteDispatchResponse) -> Result[NativePlacedFileObservation, NativeLocalFileTransferIssue], (String, String, Int32) -> Result[@run_publication_host.ClientRetainedConsumerPlan, NativeLocalFileTransferIssue]) -> NativePlacedFileObservation? noraise
   observe : async (@remote_site_protocol.DispatchRequest, (String, Int32, @remote_site_protocol.RemoteDispatchResponse) -> Result[NativePlacedFileObservation, NativeLocalFileTransferIssue], (String, String, Int32) -> Result[@run_publication_host.ClientRetainedConsumerPlan, NativeLocalFileTransferIssue]) -> NativePlacedFileObservation? noraise
-  receive_output : async (@remote_site_protocol.DispatchRequest, @remote_site_completion.RemoteManagedOutputProof, Array[@execution_relation.ManagedInputBinding], (@actql/actql/run_publication.PublicationContract, @actql/actql/run_publication.ResultDefinition, @actql/actql/run_publication.ResultOrderingEvidence) -> Result[NativePlacedFileOutputPlanPoll, NativeLocalFileTransferIssue], (@remote_site_protocol.DurableCoordinatorOutputRecord, String) -> Result[String, NativeLocalFileTransferIssue]) -> Result[NativePlacedFileOutputMaterial[P], NativeLocalFileTransferIssue] noraise
+  receive_output : async (@remote_site_protocol.DispatchRequest, @remote_site_completion.RemoteManagedOutputProof, Array[@execution_relation.ManagedInputBinding], (@actql/actql/run_publication.PublicationContract, @actql/actql/run_publication.ResultDefinition, @actql/actql/run_publication.ResultOrderingEvidence) -> Result[NativePlacedFileOutputPlanPoll, NativeLocalFileTransferIssue], (@remote_site_protocol.DurableCoordinatorOutputRecord, String) -> Result[NativePlacedFileOutputAcknowledgement, NativeLocalFileTransferIssue]) -> Result[NativePlacedFileOutputMaterial[P], NativeLocalFileTransferIssue] noraise
   current : (@remote_site_protocol.RemoteRetainedInputDestination) -> Bool
   stopped : (@remote_site_protocol.DispatchRequest?) -> Bool
 }
@@ -3960,7 +3966,7 @@ pub type NativePlacedFileConsumerCurrent = (String, String, Int32) -> Result[@ru
 
 pub type NativePlacedFileOutputPlanPreparation = (@actql/actql/run_publication.PublicationContract, @actql/actql/run_publication.ResultDefinition, @actql/actql/run_publication.ResultOrderingEvidence) -> Result[NativePlacedFileOutputPlanPoll, NativeLocalFileTransferIssue]
 
-pub type NativePlacedFileOutputReportReceiver = (@remote_site_protocol.DurableCoordinatorOutputRecord, String) -> Result[String, NativeLocalFileTransferIssue]
+pub type NativePlacedFileOutputReportReceiver = (@remote_site_protocol.DurableCoordinatorOutputRecord, String) -> Result[NativePlacedFileOutputAcknowledgement, NativeLocalFileTransferIssue]
 
 pub type NativePlacedFileProducerOutput = (@remote_site_protocol.RemoteDispatchBudget, @remote_standard_host.NativeRemoteStandardTaskLimits) -> Result[@remote_runtime.NativeRemotePhysicalExecution, NativeLocalFileTransferIssue]
 

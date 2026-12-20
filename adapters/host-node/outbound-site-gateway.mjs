@@ -160,7 +160,10 @@ export function bindPlacedFileGatewayDelivery(gateway, borrowCurrent) {
     },
     receiveOutput(options, receive, signal) {
       return gateway.output({...options, signal,
-        receiveOriginal: ({body}) => ({outputAckWire: placedFileReply(receive(body))})});
+        receiveOriginal: ({body}) => {
+          const originalObservation = placedFileReply(receive(body));
+          return {outputAckWire: originalObservation.wire, originalObservation};
+        }});
     },
     async send(dispatchEnvelope, receive, current, signal) {
       const reply = await gateway.dispatch({dispatchEnvelope, signal,
@@ -735,6 +738,7 @@ export async function startHttpsOutboundSiteGateway({
           fail('RemoteCoordinatorOutputAcceptanceUnconfirmed');
         }
         settle(matched, 'resolve', Object.freeze({
+          ...(receipt.originalObservation === undefined ? {} : {originalObservation: receipt.originalObservation}),
           result: admitted,
           resultWire: body,
           resultCid: projection[0],

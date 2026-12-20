@@ -405,6 +405,7 @@ struct NativePlacedFileCompute {
 ///|
 pub fn[P] NativePlacedFileCompute::complete(
   self : Self,
+  receipt : NativePlacedFileOutputAcknowledgement,
   port : @remote_completion.RemoteManagedCompletionPort[P, Int32],
   material : P,
   read_row : (Int32, Int32) -> Result[String, @local.LocalValuesExecutionIssue],
@@ -412,6 +413,13 @@ pub fn[P] NativePlacedFileCompute::complete(
   @local.InstalledPlacedValuesResult,
   @remote_completion.RemoteManagedTaskCompletionIssue,
 ] {
+  if !physical_equal(receipt.attempt, self.dispatched) {
+    return Err(
+      @remote_completion.Remote(
+        @remote_completion.UncommittedCoordinatorEvidence,
+      ),
+    )
+  }
   self.dispatched.complete(
     port,
     { coordinator: self.record, output: self.output, material, },
@@ -422,6 +430,7 @@ pub fn[P] NativePlacedFileCompute::complete(
 ///|
 /// The selected Site's physical output and the existing receiving owner.
 pub(all) struct NativePlacedFileOutputMaterial[P] {
+  receipt : NativePlacedFileOutputAcknowledgement
   port : @remote_completion.RemoteManagedCompletionPort[P, Int32]
   material : P
   read_row : (Int32, Int32) -> Result[String, @local.LocalValuesExecutionIssue]
@@ -449,10 +458,16 @@ pub type NativePlacedFileOutputPlanPreparation = (
 ) -> Result[NativePlacedFileOutputPlanPoll, NativeLocalFileTransferIssue]
 
 ///|
+pub struct NativePlacedFileOutputAcknowledgement {
+  priv attempt : @local.InstalledCapturedSiteDispatch
+  wire : String
+}
+
+///|
 pub type NativePlacedFileOutputReportReceiver = (
   @remote_site.DurableCoordinatorOutputRecord,
   String,
-) -> Result[String, NativeLocalFileTransferIssue]
+) -> Result[NativePlacedFileOutputAcknowledgement, NativeLocalFileTransferIssue]
 
 ///|
 pub type NativePlacedFileConsumerCurrent = (String, String, Int32) -> Result[
@@ -1430,7 +1445,8 @@ pub fn[P] NativeClientRelationFileWork::placed_compute_task(
           !(physical.current)(destination) {
           return Err(Placement(@local.TaskNotCurrent))
         }
-        self.access.base.operation.with_original_file_delivery_read(() => {
+        self.access.base.operation
+        .with_original_file_delivery_read(() => {
           publisher.with_placed_compute_write(start, request, write => {
             @journal.stage_coordinator_output_report_in_original_write(
               write,
@@ -1452,6 +1468,7 @@ pub fn[P] NativeClientRelationFileWork::placed_compute_task(
             )
           })
         })
+        .map(wire => { attempt: output.dispatched, wire, })
       }
       let received = match
         (physical.receive_output)(
@@ -1471,7 +1488,12 @@ pub fn[P] NativeClientRelationFileWork::placed_compute_task(
         return Err(refuse(FileWork(issue)))
       }
       output
-      .complete(received.port, received.material, received.read_row)
+      .complete(
+        received.receipt,
+        received.port,
+        received.material,
+        received.read_row,
+      )
       .map(value => @local.PlacedValuesCompleted(value))
       .map_err(issue => refuse(Completion(issue)))
     },

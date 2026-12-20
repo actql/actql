@@ -108,10 +108,10 @@ type OutboundSiteGateway<Current> = Readonly<{
   dispatch<T extends object>(options: DispatchDelivery & WorkObservation<T, Current>):
     Promise<ObservedDispatch<T>>;
   dispatch(options: DispatchDelivery): Promise<DispatchAnswer>;
-  output(options: WorkOutputDelivery & {
-    receiveOriginal(observation: OriginalOutputObservation): Readonly<{outputAckWire: string}> |
-      Promise<Readonly<{outputAckWire: string}>>;
-  }): Promise<OutputAnswer>;
+  output<T>(options: WorkOutputDelivery & {
+    receiveOriginal(observation: OriginalOutputObservation): Readonly<{outputAckWire: string; originalObservation: T}> |
+      Promise<Readonly<{outputAckWire: string; originalObservation: T}>>;
+  }): Promise<OutputAnswer & Readonly<{originalObservation: T}>>;
   output(options: OutputDelivery): Promise<OutputAnswer>;
   plan<T>(options: WorkPlanDelivery & {
     receiveOriginal(observation: OriginalOutputObservation): T | Promise<T>;
@@ -204,8 +204,9 @@ export function bindPlacedFileGatewayDelivery<CurrentPort, Current>(
 ): Readonly<{
   planOutput<Reply>(options: Omit<WorkPlanDelivery, 'signal'>,
     receive: (wire: string) => WorkAbiReply<Reply>, signal?: AbortSignal): Promise<Reply>;
-  receiveOutput(options: Omit<WorkOutputDelivery, 'signal'>,
-    receive: (wire: string) => WorkAbiReply<string>, signal?: AbortSignal): Promise<OutputAnswer>;
+  receiveOutput<Receipt extends Readonly<{wire: string}>>(options: Omit<WorkOutputDelivery, 'signal'>,
+    receive: (wire: string) => WorkAbiReply<Receipt>, signal?: AbortSignal):
+      Promise<OutputAnswer & Readonly<{originalObservation: Receipt}>>;
   planTransfer<Reply>(poll: WorkRetainedPoll<Reply>, signal?: AbortSignal): Promise<Reply>;
   transfer<Report, Receipt>(poll: WorkRetainedPoll<Report>,
     receive: (report: Report) => WorkAbiReply<Receipt>, signal?: AbortSignal): Promise<Receipt>;
