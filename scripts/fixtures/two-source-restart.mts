@@ -50,7 +50,8 @@ const {root, fixtureDirectory, runtime, installation, authorization: baseAuthori
 for (const key of ['ACTQL_LOCAL_SOURCE_PROFILE', 'ACTQL_LOCAL_EFFECT_PROFILE', 'ACTQL_LOCAL_STATE_DIR']) {
   assert.equal(process.env[key], undefined, `${key} must not leak into acceptance`);
 }
-const adoptedRestart = (caseName === 'exact-inventory' || caseName === 'local-exact-inventory') &&
+const beforeDispatch = caseName === 'before-dispatch' || caseName === 'local-before-dispatch';
+const adoptedRestart = (beforeDispatch || caseName === 'exact-inventory' || caseName === 'local-exact-inventory') &&
   (action === 'crash-before' || action === 'recover-exact');
 const adoptedAcceptance = action === 'public-success' || action === 'retained' || adoptedRestart;
 const sdk: Pick<typeof import('@actql/node'), 'connect'> = await import(adoptedAcceptance ? '@actql/node' : runtime.sdk);
@@ -143,7 +144,7 @@ function readReservedTwoSourceOriginal(directory: string) {
   } finally {db.close();}
 }
 
-async function exerciseAdoptedReservedRun() {
+async function exerciseAdoptedFirstStart() {
   const mode = caseName.startsWith('local-') ? 'local' : 'https';
   const directory = resolve(root, `${caseName}-state`);
   const crash = action === 'crash-before';
@@ -166,7 +167,7 @@ async function exerciseAdoptedReservedRun() {
   let submissionRef: SubmissionRef;
   let starts = 0;
   if (crash) {
-    const reserved = new WeakSet<DatabaseSync>();
+    const originalWrite = new WeakSet<DatabaseSync>();
     const journalPath = resolve(directory, 'state/client.sqlite3');
     DatabaseSync.prototype.prepare = function(sql) {
       const statement = prepare.call(this, sql);
@@ -179,7 +180,7 @@ async function exerciseAdoptedReservedRun() {
             const wire = values.findLast(value => value instanceof Uint8Array);
             if (wire !== undefined) {
               const record = JSON.parse(Buffer.from(wire).toString('utf8'));
-              if (record.dispatch_reserved && !record.physical_start_claimed) reserved.add(database);
+              if (record.dispatch_reserved === !beforeDispatch && !record.physical_start_claimed) originalWrite.add(database);
             }
           }
           return result;
@@ -189,11 +190,11 @@ async function exerciseAdoptedReservedRun() {
     };
     DatabaseSync.prototype.exec = function(sql) {
       const result = exec.call(this, sql);
-      if (sql === 'ROLLBACK') reserved.delete(this);
-      if (sql === 'COMMIT' && reserved.delete(this)) {
+      if (sql === 'ROLLBACK') originalWrite.delete(this);
+      if (sql === 'COMMIT' && originalWrite.delete(this)) {
         const journal = readTwoSourceJournal(directory);
         assert.equal(journal.length, 1);
-        assert.equal(journal[0].dispatch_reserved, 1);
+        assert.equal(journal[0].dispatch_reserved, Number(!beforeDispatch));
         assert.equal(journal[0].physical_start_reserved, 0);
         assert.equal(starts, 0);
         assert.deepEqual(acquired.snapshot().sourceProviderOpens, []);
@@ -201,8 +202,8 @@ async function exerciseAdoptedReservedRun() {
         originalBindings(original);
         writeFileSync(reportPath, JSON.stringify({pid: process.pid, submissionRef, journal,
           ref: original.ref, original, provider: acquired.snapshot()}) + '\n', {flag: 'wx'});
-        // Process loss follows the genuine reservation COMMIT, before the
-        // separate physical-start claim. No production fault port participates.
+        // Process loss follows the genuine acceptance or reservation COMMIT.
+        // Neither boundary grants the separate physical-start claim.
         process.kill(process.pid, 'SIGKILL');
       }
       return result;
@@ -220,7 +221,7 @@ async function exerciseAdoptedReservedRun() {
           submissionRef = client.newSubmission({nonce: caseName});
           await writeFile(custody, JSON.stringify(submissionRef) + '\n', {flag: 'wx', mode: 0o600});
           await client.startSource(fixture.program, {format: 'json', submissionRef});
-          assert.fail('expected process loss after committing the original reservation');
+          assert.fail('expected process loss after the original first-start boundary');
         }
         const previous: CrashReport & {pid: number; original: ReturnType<typeof readReservedTwoSourceOriginal>} =
           JSON.parse(await readFile(resolve(root, `${caseName}.crash-before.json`), 'utf8'));
@@ -233,7 +234,7 @@ async function exerciseAdoptedReservedRun() {
         assert.equal(lookup.kind, 'ready');
         assert.deepEqual(lookup.admission.ref, previous.ref);
         const attached = await client.attach(previous.ref);
-        assert.equal((await attached.status()).status, 'running');
+        assert.equal((await attached.status()).status, beforeDispatch ? 'preparing' : 'running');
         assert.equal(starts, 0);
         assert.equal(acquired.snapshot().sourceIo, 0);
         const resumed = await client.startSource(fixture.program, {format: 'json', submissionRef});
@@ -271,7 +272,7 @@ async function exerciseAdoptedReservedRun() {
 
 if (adoptedRestart) {
   provider.restore();
-  await exerciseAdoptedReservedRun();
+  await exerciseAdoptedFirstStart();
 } else if (action.startsWith('combined-')) {
   const directory = resolve(root, `${caseName}-state`);
   const journalPath = resolve(directory, 'state/client.sqlite3');

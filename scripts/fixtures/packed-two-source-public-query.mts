@@ -106,14 +106,18 @@ try {
     assert.equal(item.continuingReader.rowsYielded, fixture.expected.rows.length);
     assert.notEqual(item.closedReader.attemptId, item.continuingReader.attemptId);
   }
-  for (const [name, action] of [['exact-inventory', 'recover-exact'],
-      ['local-exact-inventory', 'recover-exact'],
+  for (const [name, action, dispatchReserved = 1] of [
+    ['before-dispatch', 'recover-exact', 0],
+    ['local-before-dispatch', 'recover-exact', 0],
+    ['exact-inventory', 'recover-exact'],
+    ['local-exact-inventory', 'recover-exact'],
     ['changed-second-binding', 'recover-changed-binding'],
     ['changed-second-generation', 'recover-changed-generation'],
     ['local-changed-second-binding', 'recover-changed-binding'],
-    ['local-changed-second-generation', 'recover-changed-generation']]) {
+    ['local-changed-second-generation', 'recover-changed-generation'],
+  ] as const) {
     const crashed = await runChild('crash-before', name, 'SIGKILL');
-    assert.equal(crashed.journal![0].dispatch_reserved, 1);
+    assert.equal(crashed.journal![0].dispatch_reserved, dispatchReserved);
     assert.equal(crashed.journal![0].physical_start_reserved, 0);
     assert.deepEqual(crashed.provider.sourceProviderOpens, []);
     await runChild(action, name);

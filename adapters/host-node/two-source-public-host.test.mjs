@@ -89,7 +89,9 @@ test('two installed sources use normal public Local/HTTPS execution and owned re
       assert.equal(restarted.cases, 12);
       assert.deepEqual(restarted.provider.sourceProviderOpens, []);
     });
-    for (const [name, action] of [['exact-inventory', 'recover-exact'],
+    for (const [name, action, dispatchReserved = 1] of [['before-dispatch', 'recover-exact', 0],
+      ['local-before-dispatch', 'recover-exact', 0],
+      ['exact-inventory', 'recover-exact'],
       ['local-exact-inventory', 'recover-exact'],
       ['changed-second-binding', 'recover-changed-binding'],
       ['changed-second-generation', 'recover-changed-generation'],
@@ -98,7 +100,7 @@ test('two installed sources use normal public Local/HTTPS execution and owned re
       await t.test(`crash before physical start: ${name}`, async () => {
         await runChild(configuration, 'crash-before', name, 'SIGKILL');
         const crashed = await report(name, 'crash-before');
-        assert.equal(crashed.journal[0].dispatch_reserved, 1);
+        assert.equal(crashed.journal[0].dispatch_reserved, dispatchReserved);
         assert.equal(crashed.journal[0].physical_start_reserved, 0);
         assert.deepEqual(crashed.provider.sourceProviderOpens, []);
         await runChild(configuration, action, name);
