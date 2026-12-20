@@ -676,3 +676,65 @@ pub fn NativeLocalEffectCompilation::prepare_file_plan(
     Err(issue) => raise NativeLocalFileEffectPlanIssue::Managed(issue)
   }
 }
+
+///|
+pub(all) enum NativeLocalFileEffectAdoptionIssue {
+  Body(@resources.PreparationCapacityIssue)
+  ModelBounds
+  ModelScope(@local.ClientInstalledManagedRunIssue)
+  Adoption(@local.ClientEffectRequestAdoptionIssue)
+}
+
+///|
+/// Transfer the original Effect body to its Plan in the entered Request.
+/// Retain a Model scope before adoption so a failed transition can return it.
+pub fn[I] NativeLocalEffectCompilation::adopt_file_plan(
+  self : Self,
+  parent : @local.ClientRequestPreparation[I],
+  input : I,
+  body : @resources.PreparationBodyBorrow[@host.PreparedClientEffectComputation],
+  plan : @local.ClientInstalledEffectManagedPlan,
+  body_returned : () -> Unit,
+  retain_model_scope : (@host.ClientModelReadScope) -> Unit,
+) -> Result[
+  @local.ClientInstalledManagedRun,
+  NativeLocalFileEffectAdoptionIssue,
+] {
+  match @resources.return_preparation_body_borrow(body) {
+    Err(issue) => return Err(Body(issue))
+    Ok(_) => body_returned()
+  }
+  let scopes = if self._retained_models is [selected] {
+    let quantities = match selected.provider {
+      MockModel(_, _) => None
+      HttpModel(_) => {
+        guard native_model_plan_quantities([selected.graph]) is Some(limits) else {
+          return Err(ModelBounds)
+        }
+        Some(limits)
+      }
+    }
+    match
+      @local.prepare_request_effect_model_read_scope(
+        parent,
+        input,
+        plan,
+        quantity_limits=quantities,
+      ) {
+      Err(issue) => return Err(ModelScope(issue))
+      Ok(scope) => {
+        retain_model_scope(scope)
+        [scope]
+      }
+    }
+  } else {
+    []
+  }
+  @local.complete_and_adopt_request_effect_run(
+    parent,
+    input,
+    plan,
+    self.request,
+    scopes,
+  ).map_err(issue => Adoption(issue))
+}

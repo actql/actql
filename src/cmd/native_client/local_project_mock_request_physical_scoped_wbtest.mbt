@@ -2367,17 +2367,22 @@ fn native_shared_file_effect_observes_and_previews(
   let state = retain_native_mock_effect_plan(
     original, prepared, plan, capture_recipes,
   )
-  @local_host.return_native_client_submitted_request_body(borrow).unwrap()
-  |> ignore
-  @local_values.complete_request_effect_preparation(
-    facility.parent,
-    facility.input,
-    plan,
-  ).native_file_route_value("complete same Model-free Plan")
-  let run = @local_values.begin_request_effect_managed_run(
-    facility.parent,
-    original.request,
-  ).native_file_route_value("adopt same Model-free Plan")
+  guard borrow is @local_host.Effect(body) else {
+    fail("expected the retained Effect body")
+  }
+  let mut returned = false
+  let run = original
+    .adopt_file_plan(
+      facility.parent,
+      facility.input,
+      body,
+      plan,
+      () => returned = true,
+      scope => state.scope = Some(scope),
+    )
+    .native_file_route_value("adopt same Model-free Plan")
+  assert_true(returned)
+  assert_true(state.scope is None)
   state.source_started_at = Some("2026-10-10T00:00:01.000Z")
   let source_rows = if deny_second_member {
     [3, 3]
@@ -2386,16 +2391,20 @@ fn native_shared_file_effect_observes_and_previews(
   } else {
     [3, 2]
   }
+  let authorized = []
+  let mut progress = 0
+  state.acquisition.capture_all(
+    original,
+    run,
+    facility.arena,
+    facility.physical,
+    authorize=(_, resource) => authorized.push(resource),
+    progress=() => progress += 1,
+    with_request=work => work(),
+  )
+  assert_eq(authorized, ["Account", "Account", "Contact", "Contact"])
+  assert_true(progress >= source_rows.length())
   for index, rows in source_rows {
-    let capture = state.acquisition
-      .open(state.first, run, facility.arena, facility.physical, index)
-      .native_file_route_value("open original physical file Source")
-    while !state.acquisition
-          .advance(capture)
-          .native_file_route_value("advance original physical file Source") {
-      ()
-    }
-    assert_true(state.acquisition.retain_input(capture) is Some(_))
     let source = @row_host.row_captured_input_source(
       state.acquisition.captured_inputs[index],
     ).unwrap()

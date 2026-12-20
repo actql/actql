@@ -191,8 +191,7 @@ fn LocalCommandBusinessPreparation::prepare_mock_effect_plan(
     !business.active &&
     business.request_parent is Some(parent) &&
     business.request_input is Some(input) &&
-    business.request_body is Some(body) &&
-    body is @local_host.Effect(borrow) &&
+    business.request_body is Some(@local_host.Effect(borrow)) &&
     @initial_resources.preparation_body_borrow_value(borrow) is Some(prepared) &&
     business.request_run is None &&
     business.effect_model is None &&
@@ -296,40 +295,20 @@ fn LocalCommandBusinessPreparation::prepare_mock_effect_plan(
       first, prepared, plan, capture_recipes,
     )
     business.effect_model = Some(state)
-    // The original input borrow precedes Plan construction; return it before
-    // Scope/census growth and final completion, never reconstruct that input.
-    @local_host.return_native_client_submitted_request_body(body).unwrap_or_else(() => {
-        stop("LocalOriginalEffectPlanUnavailable")
-      },
-    )
-    |> ignore
-    business.request_body = None
-    if first._retained_models is [selected] {
-      let quantities = match selected.provider {
-        MockModel(_, _) => None
-        HttpModel(_) => Some(native_model_plan_quantities([selected.graph]))
-      }
-      state.scope = Some(
-        @local_values.prepare_request_effect_model_read_scope(
-          parent,
-          input,
-          plan,
-          quantity_limits=quantities,
-        ).unwrap_or_else(() => stop("LocalOriginalModelScopeUnavailable")),
-      )
+    match
+      first.adopt_file_plan(
+        parent,
+        input,
+        borrow,
+        plan,
+        () => business.request_body = None,
+        scope => state.scope = Some(scope),
+      ) {
+      Ok(run) => business.request_run = Some(run)
+      Err(Body(_) | Adoption(_)) => stop("LocalOriginalEffectPlanUnavailable")
+      Err(ModelBounds) => stop("LocalOriginalModelBoundsUnavailable")
+      Err(ModelScope(_)) => stop("LocalOriginalModelScopeUnavailable")
     }
-    let scopes = match state.scope {
-      Some(scope) => [scope]
-      None => []
-    }
-    let run = @local_values.complete_and_adopt_request_effect_run(
-      parent,
-      input,
-      plan,
-      first.request,
-      scopes,
-    ).unwrap_or_else(() => stop("LocalOriginalEffectPlanUnavailable"))
-    business.request_run = Some(run)
     business.request_parent = None
     business.request_initial = None
     business.request_input = None

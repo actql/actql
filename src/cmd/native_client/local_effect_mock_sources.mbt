@@ -102,68 +102,39 @@ fn LocalCommandBusinessPreparation::capture_mock_effect_sources(
     }
   }
   state.source_started_at = Some(local_utc_now())
-  for index, selected in first._retained_sources {
-    let resource = match selected._retained_reader {
-      Rows(binding) => binding.view.resource
-      Files(file, listing) =>
-        file._retained_listings
-        .iter()
-        .find_first(pair => physical_equal(pair.0, listing))
-        .unwrap_or_else(() => stop("LocalOriginalSourceUnavailable")).1.listing.resource
-    }
-    let authorize = () => {
+  state.acquisition.capture_all(
+    first,
+    run,
+    arena,
+    execution,
+    authorize=(connection, resource) => {
       self.require_mock_effect_source(
         state,
         run,
         business.model_work.get(0),
-        selected._retained_source._retained_connection,
+        connection,
         resource,
         "LocalSourceAuthorizationUnavailable",
       )
-    }
-    authorize()
-    let capture = self.original.with_business_request(self.capture, () => {
-      match state.acquisition.open(first, run, arena, execution, index) {
-        Ok(capture) => capture
-        Err(Route) => stop("LocalOriginalSourceRouteUnavailable")
-        Err(Read(cause)) => {
-          self.original.retain_primary(
-            CommandBusinessEffectProposals(Managed(cause)),
-          )
-          stop("LocalOriginalSourceReadUnavailable")
-        }
-        Err(Physical(cause)) => {
-          self.original.retain_primary(CommandBusinessSource(cause.issue()))
-          stop("LocalOriginalSourceCaptureUnavailable")
-        }
-      }
-    })
-    // The Source grant admits the read. Between quanta, observe the
-    // original start and cancellation, as for an open Effect target read.
-    let mut done = false
-    while !done {
+    },
+    progress=() => {
       self.require_mock_effect_read_progress(
         state,
         run,
         business.model_work.get(0),
         "LocalSourceAuthorizationUnavailable",
       )
-      done = self.original.with_business_request(self.capture, () => {
-        match state.acquisition.advance(capture) {
-          Err(issue) => {
-            self.original.retain_primary(CommandBusinessSource(issue))
-            stop("LocalOriginalSourceAdvanceUnavailable")
-          }
-          Ok(value) => value
-        }
+    },
+    with_request=work => {
+      self.original.with_business_request(self.capture, () => {
+        self.report_file_effect_source_capture(work)
       })
-    }
-    authorize()
-    self.original.with_business_request(self.capture, () => {
-      state.acquisition
-      .retain_input(capture)
-      .unwrap_or_else(() => stop("LocalOriginalSourceCaptureUnavailable"))
-    })
+    },
+  ) catch {
+    ClientStop(message) => stop(message)
+    @local_host.NativeLocalFileEffectAcquisitionIssue::SourceUnavailable =>
+      stop("LocalOriginalSourceUnavailable")
+    _ => stop("LocalOriginalSourceCaptureUnavailable")
   }
   state.source_completed_at = Some(local_utc_now())
   if state.source_start is Some(_) {
@@ -194,6 +165,32 @@ fn LocalCommandBusinessPreparation::capture_mock_effect_sources(
         }
       }
     })
+  }
+}
+
+///|
+fn LocalCommandBusinessPreparation::report_file_effect_source_capture(
+  self : Self,
+  work : () -> Unit raise,
+) -> Unit raise ClientStop {
+  work() catch {
+    @local_host.NativeLocalFileEffectAcquisitionIssue::Open(Route) =>
+      stop("LocalOriginalSourceRouteUnavailable")
+    @local_host.NativeLocalFileEffectAcquisitionIssue::Open(Read(cause)) => {
+      self.original.retain_primary(
+        CommandBusinessEffectProposals(Managed(cause)),
+      )
+      stop("LocalOriginalSourceReadUnavailable")
+    }
+    @local_host.NativeLocalFileEffectAcquisitionIssue::Open(Physical(cause)) => {
+      self.original.retain_primary(CommandBusinessSource(cause.issue()))
+      stop("LocalOriginalSourceCaptureUnavailable")
+    }
+    @local_host.NativeLocalFileEffectAcquisitionIssue::Advance(issue) => {
+      self.original.retain_primary(CommandBusinessSource(issue))
+      stop("LocalOriginalSourceAdvanceUnavailable")
+    }
+    _ => stop("LocalOriginalSourceCaptureUnavailable")
   }
 }
 

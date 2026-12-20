@@ -551,6 +551,13 @@ pub(all) suberror NativeFileEffectCompletionIssue {
   FileEffectNeedsReconciliation
 }
 
+pub(all) suberror NativeLocalFileEffectAcquisitionIssue {
+  SourceUnavailable
+  Open(NativeLocalFileEffectSourceIssue)
+  Advance(@row_source.NativeRelationFileIssue)
+  CaptureUnavailable
+}
+
 pub(all) suberror NativeLocalFileEffectPlanIssue {
   TargetUnavailable
   CapacityUnavailable
@@ -1765,6 +1772,7 @@ pub struct NativeLocalEffectCompilation {
   _retained_models : Array[NativeLocalEffectModelInput]
 }
 pub fn NativeLocalEffectCompilation::accept_in_original_read(Self, NativeLocalJournalCapture, NativeLocalRunPolicyBinding, NativeClientSubmissionReference, NativeClientSubmittedPreparation, @actql/actql/run_publication.PublicationContract, String, Double) -> Result[Result[NativeClientSubmittedIntentRecord, NativeClientSubmittedEffectMaterialsIssue], NativeLocalAdoptionIssue]
+pub fn[I] NativeLocalEffectCompilation::adopt_file_plan(Self, @client_local_host.ClientRequestPreparation[I], I, @physical_resources.PreparationBodyBorrow[@run_publication_host.PreparedClientEffectComputation], @client_local_host.ClientInstalledEffectManagedPlan, () -> Unit, (@run_publication_host.ClientModelReadScope) -> Unit) -> Result[@client_local_host.ClientInstalledManagedRun, NativeLocalFileEffectAdoptionIssue]
 pub fn NativeLocalEffectCompilation::drive_file_effect_tasks(Self, @client_local_host.ClientInstalledManagedRun, @connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], @physical_strategy_host.CapturedEffectRunDAG, () -> Bool, start_time? : (() -> String)?) -> Result[@client_local_host.LocalValuesExecution, @client_local_host.LocalValuesExecutionFailure]
 pub fn NativeLocalEffectCompilation::is_mock_values_create(Self) -> Bool
 pub fn NativeLocalEffectCompilation::issue_file_effect_source_evidence(Self, @client_local_host.ClientInstalledManagedRun, @client_local_host.ClientInstalledEffectManagedPlan, @run_publication_host.PreparedClientEffectRun, @physical_strategy_host.CapturedEffectRunDAG, Array[@client_row_source_host.RowCapturedInput], Array[@row_source.NativeRelationFileCapture], Array[NativeLocalFileEffectSourceOriginal], String, String, (NativeLocalFileEffectEvidence) -> Unit) -> Result[Unit, NativeLocalEffectSourceIdentityIssue]
@@ -1899,6 +1907,13 @@ pub(all) struct NativeLocalExistingAdoptionInput {
   managed_root_path : String?
 }
 
+pub(all) enum NativeLocalFileEffectAdoptionIssue {
+  Body(@physical_resources.PreparationCapacityIssue)
+  ModelBounds
+  ModelScope(@client_local_host.ClientInstalledManagedRunIssue)
+  Adoption(@client_local_host.ClientEffectRequestAdoptionIssue)
+}
+
 pub struct NativeLocalFileEffectEvidence {
   ledger : @physical_resources.Ledger
   capacity : @physical_resources.CapacityReservation
@@ -1936,6 +1951,7 @@ pub struct NativeLocalFileEffectSources {
   input_originals : Array[NativeLocalFileEffectSourceOriginal]
 }
 pub fn NativeLocalFileEffectSources::advance(Self, @row_source.NativeRelationFileCapture) -> Result[Bool, @row_source.NativeRelationFileIssue]
+pub fn NativeLocalFileEffectSources::capture_all(Self, NativeLocalEffectCompilation, @client_local_host.ClientInstalledManagedRun, @installed_arena_control.InstalledArenaHost, @installed_arena_control.InstalledArenaRetainedExecution, authorize~ : (String, String) -> Unit raise, progress~ : () -> Unit raise, with_request~ : (() -> Unit raise) -> Unit raise, root_primitives? : @physical_ports.LocalFilesystemPrimitives[@filesystem.NativeFilesystemIssue]) -> Unit raise
 pub fn NativeLocalFileEffectSources::close_captures(Self) -> Result[Bool, @row_source.NativeRelationFileIssue]
 pub fn NativeLocalFileEffectSources::new() -> Self
 pub fn NativeLocalFileEffectSources::open(Self, NativeLocalEffectCompilation, @client_local_host.ClientInstalledManagedRun, @installed_arena_control.InstalledArenaHost, @installed_arena_control.InstalledArenaRetainedExecution, Int32, root_primitives? : @physical_ports.LocalFilesystemPrimitives[@filesystem.NativeFilesystemIssue]) -> Result[@row_source.NativeRelationFileCapture, NativeLocalFileEffectSourceIssue]

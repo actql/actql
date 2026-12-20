@@ -272,6 +272,74 @@ pub fn NativeLocalFileEffectSources::retain_input(
 }
 
 ///|
+pub(all) suberror NativeLocalFileEffectAcquisitionIssue {
+  SourceUnavailable
+  Open(NativeLocalFileEffectSourceIssue)
+  Advance(@row_file.NativeRelationFileIssue)
+  CaptureUnavailable
+}
+
+///|
+/// Capture each checked input under its original Run. Authorization brackets
+/// the physical read, and progress observes that same attempt between quanta.
+pub fn NativeLocalFileEffectSources::capture_all(
+  self : Self,
+  compilation : NativeLocalEffectCompilation,
+  run : @local.ClientInstalledManagedRun,
+  arena : @arena.InstalledArenaHost,
+  execution : @arena.InstalledArenaRetainedExecution,
+  authorize~ : (String, String) -> Unit raise,
+  progress~ : () -> Unit raise,
+  with_request~ : (() -> Unit raise) -> Unit raise,
+  root_primitives? : @filesystem.LocalRootPrimitives,
+) -> Unit raise {
+  for index, selected in compilation._retained_sources {
+    let resource = match selected._retained_reader {
+      Rows(binding) => binding.view.resource
+      Files(file, listing) => {
+        guard file._retained_listings
+          .iter()
+          .find_first(pair => physical_equal(pair.0, listing))
+          is Some((_, original)) else {
+          raise NativeLocalFileEffectAcquisitionIssue::SourceUnavailable
+        }
+        original.listing.resource
+      }
+    }
+    let connection = selected._retained_source._retained_connection
+    authorize(connection, resource)
+    let mut source = None
+    with_request(() => {
+      match
+        self.open(compilation, run, arena, execution, index, root_primitives?) {
+        Ok(capture) => source = Some(capture)
+        Err(issue) => raise NativeLocalFileEffectAcquisitionIssue::Open(issue)
+      }
+    })
+    guard source is Some(capture) else {
+      raise NativeLocalFileEffectAcquisitionIssue::CaptureUnavailable
+    }
+    let mut done = false
+    while !done {
+      progress()
+      with_request(() => {
+        match self.advance(capture) {
+          Ok(complete) => done = complete
+          Err(issue) =>
+            raise NativeLocalFileEffectAcquisitionIssue::Advance(issue)
+        }
+      })
+    }
+    authorize(connection, resource)
+    with_request(() => {
+      guard self.retain_input(capture) is Some(_) else {
+        raise NativeLocalFileEffectAcquisitionIssue::CaptureUnavailable
+      }
+    })
+  }
+}
+
+///|
 pub fn NativeLocalFileEffectSources::retry_failed_sources(
   self : Self,
 ) -> Result[Bool, @row_file.NativeRelationFileIssue] {
