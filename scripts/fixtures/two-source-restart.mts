@@ -57,7 +57,9 @@ const changedSecondGeneration = caseName === 'changed-second-generation' || case
 const adoptedRecovery = beforeDispatch || reservedExact ? 'recover-exact'
   : changedSecondBinding ? 'recover-changed-binding'
   : changedSecondGeneration ? 'recover-changed-generation' : undefined;
-const adoptedRestart = adoptedRecovery !== undefined && (action === 'crash-before' || action === adoptedRecovery);
+const afterFirstAcquisition = caseName === 'first-acquisition-crash' || caseName === 'local-first-acquisition-crash';
+const adoptedRestart = (adoptedRecovery !== undefined && (action === 'crash-before' || action === adoptedRecovery)) ||
+  (afterFirstAcquisition && ['crash-first', 'recover-started', 'recover-started-drift'].includes(action));
 const adoptedAcceptance = action === 'public-success' || action === 'retained' || adoptedRestart;
 const sdk: Pick<typeof import('@actql/node'), 'connect'> = await import(adoptedAcceptance ? '@actql/node' : runtime.sdk);
 const local: {
@@ -97,30 +99,6 @@ function zeroRetained(usage: ResourceUsage | undefined) {
   assert.equal(usage.holdings, '0', 'all original live acquisition holdings were returned');
   assert.ok(BigInt(usage.peakRetentionBytes) > 0n, 'the fixture exercised positive acquisition retention');
 }
-function inventory(row: Journal[number]): string {
-  const wire = row.source_acquisition_original;
-  assert.ok(wire, 'the configured Source Run retains its acquisition companion');
-  const value = JSON.parse(wire);
-  assert.equal(value.run_definition_cid, row.run_definition_cid);
-  const acquisitions = value.acquisitions;
-  assert.deepEqual(acquisitions.map((item: {coordinates: number[]}) => item.coordinates), [[0, 0, 0], [1, 0, 1]]);
-  assert.notEqual(acquisitions[0].source_ref, acquisitions[1].source_ref);
-  assert.notEqual(acquisitions[0].selection_cids[0], acquisitions[1].selection_cids[0]);
-  const cid = (value: unknown) => 'sha256:' + createHash('sha256').update(canonical(value)).digest('hex');
-  for (const [index, database] of [installation.databases.left, installation.databases.right].entries()) {
-    const table = 'records';
-    const schema = 'main';
-    const hex = (value: string) => Buffer.from(value).toString('hex');
-    assert.equal(acquisitions[index].physical_binding_cid, cid({
-      version: 'actql-installed-duckdb-target/0.1', database, schema, table,
-      utf8_hex: {database: hex(database), schema: hex(schema), table: hex(table)},
-    }));
-    assert.equal(acquisitions[index].read_tuple_cid, cid({connection: 'local-database', resource: database, operation: 'read'}));
-    assert.ok(!wire.includes(database) && !wire.includes(hex(database)));
-  }
-  return wire;
-}
-
 function readReservedTwoSourceOriginal(directory: string) {
   const db = new DatabaseSync(resolve(directory, 'state/client.sqlite3'), {readOnly: true});
   try {
@@ -179,7 +157,7 @@ function withNewRightGeneration(): typeof fixture {
 async function exerciseAdoptedFirstStart() {
   const mode = caseName.startsWith('local-') ? 'local' : 'https';
   const directory = resolve(root, `${caseName}-state`);
-  const crash = action === 'crash-before';
+  const crash = action === 'crash-before' || action === 'crash-first';
   const expected = expectedTwoSourceResults(fixture, 'distinct').joined;
   const databases = crash
     ? await adoptTwoSourceFixture({directory, mode, fixture, installation, duckdbPackage: runtime.duckdbPackage,
@@ -226,7 +204,32 @@ async function exerciseAdoptedFirstStart() {
   const {prepare, exec} = DatabaseSync.prototype;
   let submissionRef: SubmissionRef;
   let starts = 0;
-  if (crash) {
+  const stop = (physicalClaim: boolean) => {
+    const journal = readTwoSourceJournal(directory);
+    assert.equal(journal.length, 1);
+    assert.equal(journal[0].dispatch_reserved, Number(!beforeDispatch));
+    assert.equal(journal[0].physical_start_reserved, Number(physicalClaim));
+    assert.equal(journal[0].physical_close_confirmed, 0);
+    assert.equal(starts, Number(physicalClaim));
+    const observed = acquired.snapshot();
+    assert.deepEqual(observed.sourceProviderOpens, physicalClaim ? [databases.left] : []);
+    assert.equal(observed.sourceReadSessions, Number(physicalClaim));
+    if (physicalClaim) {
+      assert.deepEqual(observed.sourceReadCommands.map(command => command.database), [databases.left]);
+    }
+    const original = readReservedTwoSourceOriginal(directory);
+    originalBindings(original);
+    writeFileSync(reportPath, JSON.stringify({pid: process.pid, submissionRef, journal,
+      ref: original.ref, original, starts, provider: observed}) + '\n', {flag: 'wx'});
+    process.kill(process.pid, 'SIGKILL');
+  };
+  if (action === 'crash-first') {
+    const create = duckdb.DuckDBInstance.create;
+    duckdb.DuckDBInstance.create = function(database?: string, ...args: unknown[]) {
+      if (database === databases.right) stop(true);
+      return Reflect.apply(create, this, [database, ...args]);
+    };
+  } else if (crash) {
     const originalWrite = new WeakSet<DatabaseSync>();
     const journalPath = resolve(directory, 'state/client.sqlite3');
     DatabaseSync.prototype.prepare = function(sql) {
@@ -251,21 +254,8 @@ async function exerciseAdoptedFirstStart() {
     DatabaseSync.prototype.exec = function(sql) {
       const result = exec.call(this, sql);
       if (sql === 'ROLLBACK') originalWrite.delete(this);
-      if (sql === 'COMMIT' && originalWrite.delete(this)) {
-        const journal = readTwoSourceJournal(directory);
-        assert.equal(journal.length, 1);
-        assert.equal(journal[0].dispatch_reserved, Number(!beforeDispatch));
-        assert.equal(journal[0].physical_start_reserved, 0);
-        assert.equal(starts, 0);
-        assert.deepEqual(acquired.snapshot().sourceProviderOpens, []);
-        const original = readReservedTwoSourceOriginal(directory);
-        originalBindings(original);
-        writeFileSync(reportPath, JSON.stringify({pid: process.pid, submissionRef, journal,
-          ref: original.ref, original, provider: acquired.snapshot()}) + '\n', {flag: 'wx'});
-        // Process loss follows the genuine acceptance or reservation COMMIT.
-        // Neither boundary grants the separate physical-start claim.
-        process.kill(process.pid, 'SIGKILL');
-      }
+      // The acceptance or reservation is durable before physical admission.
+      if (sql === 'COMMIT' && originalWrite.delete(this)) stop(false);
       return result;
     };
   }
@@ -275,7 +265,7 @@ async function exerciseAdoptedFirstStart() {
     }}, use);
   try {
     let refusalCode: string | undefined;
-    if ((changedSecondBinding || changedSecondGeneration) && !crash) {
+    if (!crash && (changedSecondBinding || changedSecondGeneration || action === 'recover-started-drift')) {
       const settings = resolve(directory, 'source/source-installation.json');
       const originalSettings = await readFile(settings);
       const changed = JSON.parse(originalSettings.toString('utf8'));
@@ -318,7 +308,7 @@ async function exerciseAdoptedFirstStart() {
           assert.fail('expected process loss after the original first-start boundary');
         }
         const previous: CrashReport & {pid: number; original: ReturnType<typeof readReservedTwoSourceOriginal>} =
-          JSON.parse(await readFile(resolve(root, `${caseName}.crash-before.json`), 'utf8'));
+          JSON.parse(await readFile(resolve(root, `${caseName}.${afterFirstAcquisition ? 'crash-first' : 'crash-before'}.json`), 'utf8'));
         assert.notEqual(process.pid, previous.pid);
         submissionRef = JSON.parse(await readFile(custody, 'utf8'));
         assert.deepEqual(submissionRef, previous.submissionRef);
@@ -333,6 +323,21 @@ async function exerciseAdoptedFirstStart() {
         assert.equal(acquired.snapshot().sourceIo, 0);
         const resumed = await client.startSource(fixture.program, {format: 'json', submissionRef});
         assert.deepEqual(resumed.ref, previous.ref);
+        if (afterFirstAcquisition) {
+          const status = await resumed.reconcile();
+          assert.equal(status.status, 'running');
+          assert.equal(status.control?.physical_stop, 'unknown');
+          await assert.rejects(attached.result('joined').all(), {code: 'ResultAccessDenied'});
+          assert.equal(starts, 0);
+          const provider = acquired.snapshot();
+          assert.equal(provider.sourceIo, 0);
+          assert.deepEqual(provider.sourceProviderOpens, []);
+          const journal = readTwoSourceJournal(directory);
+          assert.deepEqual(journal, previous.journal, 'an unknown physical start remains claimed');
+          assert.deepEqual(readReservedTwoSourceOriginal(directory), previous.original);
+          await report({pid: process.pid, ref: resumed.ref, status, starts, provider, journal});
+          return;
+        }
         assert.equal((await resumed.wait({signal: AbortSignal.timeout(30_000)})).status, 'succeeded');
         assert.deepEqual(await resumed.result('joined').all(), expected.rows);
         assert.deepEqual((await resumed.result('joined').describe()).columns, expected.columns);
@@ -576,7 +581,6 @@ if (adoptedRestart) {
 } else {
   const directory = resolve(root, `${caseName}-state`), requestId = `two-source-${caseName}`;
   const mode = caseName.startsWith('local-') ? 'local' : 'https';
-  let submissionRef: SubmissionRef;
   let sourceProfilePaths: [string, string, ...string[]] = [installation.profiles.left, installation.profiles.right];
   const events: Observation[] = [], faults: Observation[] = [];
   let releaseSecond!: () => void, reachedSecond!: () => void, reachedCleanup!: () => void;
@@ -591,34 +595,10 @@ if (adoptedRestart) {
     sourceProfilePaths = [installation.profiles.left_broad, installation.profiles[
       ['failure-second', 'cleanup-retry'].includes(action) ? 'right_missing_broad' : 'right_broad']];
   }
-  if (action === 'recover-started-drift') {
-    const changed = JSON.parse(await readFile(installation.profiles.right, 'utf8'));
-    changed.table = 'a_different_table';
-    const path = resolve(root, `${caseName}-changed-right.profile.json`);
-    await writeFile(path, canonical(changed)); sourceProfilePaths[1] = path;
-  }
   const authorization = {...baseAuthorization,
     observe: (name: string, detail: ObservationDetail) => events.push({name, ...detail}),
     async faultInjection(name: string, detail: ObservationDetail) {
       faults.push({name, ...detail});
-      if (action === 'crash-before' && name === 'dispatch_reserved' ||
-          action === 'crash-first' && name === 'acquisition_completed' && detail.task === 0) {
-        const journal = readTwoSourceJournal(directory);
-        assert.equal(journal.length, 1); inventory(journal[0]);
-        if (action === 'crash-before') {
-          assert.equal(journal[0].physical_start_reserved, 0); noIo();
-        } else {
-          assert.equal(journal[0].physical_start_reserved, 1);
-          assert.ok(BigInt(detail.resourceUsage!.heldBytes) > 0n);
-          assert.equal(provider.snapshot().sourceReadSessions, 1);
-        }
-        writeFileSync(reportPath, JSON.stringify({ref: detail.ref, submissionRef, journal,
-          provider: provider.snapshot(), faults}, null, 2) + '\n');
-        // The process owns its scratch, TLS server and native database handles.
-        // There is no graceful Host close or fabricated recovery receipt.
-        process.kill(process.pid, 'SIGKILL');
-        await new Promise(() => {});
-      }
       if (action === 'cancel-second-boundary' && name === 'acquisition_started' && detail.task === 1) {
         reachedSecond(); await secondBarrier;
       }
@@ -634,118 +614,87 @@ if (adoptedRestart) {
   const client = await running.connect();
   try {
     const custodyPath = resolve(directory, 'submission-ref.json');
-    if (action.startsWith('recover-')) {
-      // Lookup and replay require the original custody, never a newly minted epoch.
-      submissionRef = JSON.parse(await readFile(custodyPath, 'utf8'));
-    } else {
-      submissionRef = client.newSubmission({nonce: requestId});
-      await writeFile(custodyPath, JSON.stringify(submissionRef) + '\n', {flag: 'wx', mode: 0o600});
-    }
+    const submissionRef = client.newSubmission({nonce: requestId});
+    await writeFile(custodyPath, JSON.stringify(submissionRef) + '\n', {flag: 'wx', mode: 0o600});
     const lookupOriginal = async () => {
       const found = await client.lookupSubmission(submissionRef);
       assert.equal(found.kind, 'ready');
       assert.deepEqual(found.submissionRef, submissionRef);
       return found.admission;
     };
-    if (action.startsWith('recover-')) {
-      const crashAction = action.startsWith('recover-started') ? 'crash-first' : 'crash-before';
-      const crash: CrashReport = JSON.parse(await readFile(resolve(root, `${caseName}.${crashAction}.json`), 'utf8'));
-      assert.deepEqual(submissionRef, crash.submissionRef);
-      assert.equal(inventory(readTwoSourceJournal(directory)[0]), inventory(crash.journal[0]));
-      assert.deepEqual((await lookupOriginal()).ref, crash.ref);
-      const attached = await client.attach(crash.ref);
-      noIo();
-      assert.ok(action.startsWith('recover-started'));
-      const acceptedRequestId = crash.journal[0].caller_request_id;
-      const state = await (running.host!.inspectAcquisition as InspectAcquisition)({requestId: acceptedRequestId as string, principalId: userInfo().username,
-        connection: {mode: 'remote', owner: 'remote'}});
-      assert.equal(state.state, 'started_unknown');
-      assert.deepEqual(state.ref, crash.ref);
-      const status = await attached.status();
-      assert.ok(!['succeeded', 'failed', 'cancelled'].includes(status.status), JSON.stringify(status));
-      const resent = await client.startSource(fixture.program, {format: 'json', submissionRef});
-      assert.deepEqual(resent.ref, crash.ref);
-      assert.equal((await (running.host!.inspectAcquisition as InspectAcquisition)({requestId: acceptedRequestId as string,
-        principalId: userInfo().username, connection: {mode: 'remote', owner: 'remote'}})).state, 'started_unknown');
-      await assert.rejects(attached.result('joined').all(), {code: 'ResultAccessDenied'});
-      noIo();
-      assert.deepEqual(readTwoSourceJournal(directory), crash.journal, 'unknown start is never reset or silently reacquired');
-      await report({journal: readTwoSourceJournal(directory), provider: provider.snapshot(), events, faults});
+    const execution = await client.startSource(fixture.program, {format: 'json', submissionRef});
+    if (action === 'cancel-second-boundary') {
+      await secondReached;
+      assert.equal(provider.snapshot().sourceReadSessions, 1);
+      await execution.cancel(); releaseSecond();
+    }
+    if (action === 'cleanup-retry') {
+      await cleanupReached;
+      const beforeRetry = provider.snapshot();
+      let firstClose!: CleanupFailure;
+      await assert.rejects(running.host!.close(), error => {
+        firstClose = error as CleanupFailure;
+        assert.equal((error as CleanupFailure).code, 'ClientDispatchCleanupPending');
+        assert.equal((error as CleanupFailure).cleanupPending, true);
+        assert.equal((error as CleanupFailure).failures.length, 1);
+        assert.ok((error as CleanupFailure).failures[0].primary, 'real second-provider failure is preserved');
+        assert.ok((error as CleanupFailure).failures[0].cleanup, 'first acquisition cleanup failure is independently preserved');
+        assert.notEqual((error as CleanupFailure).failures[0].primary, (error as CleanupFailure).failures[0].cleanup);
+        assert.match((error as CleanupFailure).failures[0].primary.message, /missing_records/u);
+        assert.equal((error as CleanupFailure).failures[0].cleanup.message, 'ClientSourceCleanupPending');
+        return true;
+      });
+      const attemptsBeforeRetry = faults.filter(event => event.name === 'acquisition_cleanup_started');
+      assert.ok(attemptsBeforeRetry.length >= 2);
+      for (const event of attemptsBeforeRetry) assert.ok(BigInt(event.resourceUsage!.heldBytes) > 0n);
+      rejectCleanup = false;
+      await running.host!.close();
+      assert.deepEqual(provider.snapshot(), beforeRetry, 'cleanup retry never reacquires either source');
+      const completed = events.filter(event => event.name === 'acquisition_cleanup_completed' && event.task === 0);
+      assert.equal(completed.length, 1, 'one close receipt releases the original holding exactly once');
+      assert.equal(completed[0].resourceUsage!.heldBytes, '0');
+      assert.equal(BigInt(completed[0].resourceUsage!.holdings),
+        BigInt(attemptsBeforeRetry[0].resourceUsage!.holdings) - 1n,
+        'the one original acquisition holding is returned before parent retirement');
+      for (const event of attemptsBeforeRetry) assert.equal(event.resourceUsage!.holdings,
+        attemptsBeforeRetry[0].resourceUsage!.holdings, 'retry does not issue another acquisition holding');
+      assert.equal(completed[0].resourceUsage!.attempts,
+        attemptsBeforeRetry[0].resourceUsage!.attempts, 'retry does not admit another acquisition');
+      const final = events.filter(event => event.name === 'dispatch_cleanup_completed');
+      assert.ok(final.length > 0); zeroRetained(final.at(-1)!.resourceUsage);
+      const row = readTwoSourceJournal(directory)[0];
+      assert.equal(row.physical_close_confirmed, 1); assert.equal(row.observed_terminal_outcome, 'failed');
+      assert.equal(events.find(event => event.name === 'acquisition_completed')!.acquisition!.selection.selectedCandidate,
+        caseName.startsWith('broad-') ? 'broadQuery' : 'nativeQuery');
+      await report({journal: [row], provider: provider.snapshot(), events, faults,
+        failures: firstClose.failures.map(item => ({primary: item.primary.code ?? item.primary.message,
+          cleanup: item.cleanup.code ?? item.cleanup.message}))});
     } else {
-      const execution = await client.startSource(fixture.program, {format: 'json', submissionRef});
+      const expected = action === 'cancel-second-boundary' ? 'cancelled' : 'failed';
+      assert.equal((await execution.wait({signal: AbortSignal.timeout(30_000)})).status, expected);
+      await until(() => events.find(event => event.name === 'dispatch_cleanup_completed'), 'dispatch cleanup receipt');
+      assert.deepEqual(faults.filter(event => event.name === 'acquisition_started').map(event => event.task), [0, 1]);
+      assert.deepEqual(faults.filter(event => event.name === 'acquisition_completed').map(event => event.task), [0]);
+      assert.equal(provider.snapshot().sourceReadSessions, 1);
+      assert.ok(BigInt(events.find(event => event.name === 'acquisition_completed')!.resourceUsage!.holdings) > 0n,
+        'the original acquisition retained a positive holding before cleanup');
+      zeroRetained(events.filter(event => event.name === 'dispatch_cleanup_completed').at(-1)!.resourceUsage);
+      assert.equal(events.find(event => event.name === 'acquisition_completed')!.acquisition!.selection.selectedCandidate,
+        caseName.startsWith('broad-') ? 'broadQuery' : 'nativeQuery');
+      const beforeRead = provider.snapshot();
+      await assert.rejects(execution.result('joined').all(), {code: 'ResultAccessDenied'});
+      assert.equal((await (await client.attach(execution.ref)).status()).status, expected);
+      assert.deepEqual((await lookupOriginal()).ref, execution.ref);
+      assert.deepEqual((await client.startSource(fixture.program, {format: 'json', submissionRef})).ref, execution.ref);
+      assert.deepEqual(provider.snapshot(), beforeRead);
       if (action === 'cancel-second-boundary') {
-        await secondReached;
-        assert.equal(provider.snapshot().sourceReadSessions, 1);
-        await execution.cancel(); releaseSecond();
-      }
-      if (action === 'cleanup-retry') {
-        await cleanupReached;
-        const beforeRetry = provider.snapshot();
-        let firstClose!: CleanupFailure;
-        await assert.rejects(running.host!.close(), error => {
-          firstClose = error as CleanupFailure;
-          assert.equal((error as CleanupFailure).code, 'ClientDispatchCleanupPending');
-          assert.equal((error as CleanupFailure).cleanupPending, true);
-          assert.equal((error as CleanupFailure).failures.length, 1);
-          assert.ok((error as CleanupFailure).failures[0].primary, 'real second-provider failure is preserved');
-          assert.ok((error as CleanupFailure).failures[0].cleanup, 'first acquisition cleanup failure is independently preserved');
-          assert.notEqual((error as CleanupFailure).failures[0].primary, (error as CleanupFailure).failures[0].cleanup);
-          assert.match((error as CleanupFailure).failures[0].primary.message, /missing_records/u);
-          assert.equal((error as CleanupFailure).failures[0].cleanup.message, 'ClientSourceCleanupPending');
-          return true;
-        });
-        const attemptsBeforeRetry = faults.filter(event => event.name === 'acquisition_cleanup_started');
-        assert.ok(attemptsBeforeRetry.length >= 2);
-        for (const event of attemptsBeforeRetry) assert.ok(BigInt(event.resourceUsage!.heldBytes) > 0n);
-        rejectCleanup = false;
-        await running.host!.close();
-        assert.deepEqual(provider.snapshot(), beforeRetry, 'cleanup retry never reacquires either source');
-        const completed = events.filter(event => event.name === 'acquisition_cleanup_completed' && event.task === 0);
-        assert.equal(completed.length, 1, 'one close receipt releases the original holding exactly once');
-        assert.equal(completed[0].resourceUsage!.heldBytes, '0');
-        assert.equal(BigInt(completed[0].resourceUsage!.holdings),
-          BigInt(attemptsBeforeRetry[0].resourceUsage!.holdings) - 1n,
-          'the one original acquisition holding is returned before parent retirement');
-        for (const event of attemptsBeforeRetry) assert.equal(event.resourceUsage!.holdings,
-          attemptsBeforeRetry[0].resourceUsage!.holdings, 'retry does not issue another acquisition holding');
-        assert.equal(completed[0].resourceUsage!.attempts,
-          attemptsBeforeRetry[0].resourceUsage!.attempts, 'retry does not admit another acquisition');
-        const final = events.filter(event => event.name === 'dispatch_cleanup_completed');
-        assert.ok(final.length > 0); zeroRetained(final.at(-1)!.resourceUsage);
-        const row = readTwoSourceJournal(directory)[0];
-        assert.equal(row.physical_close_confirmed, 1); assert.equal(row.observed_terminal_outcome, 'failed');
-        assert.equal(events.find(event => event.name === 'acquisition_completed')!.acquisition!.selection.selectedCandidate,
-          caseName.startsWith('broad-') ? 'broadQuery' : 'nativeQuery');
-        await report({journal: [row], provider: provider.snapshot(), events, faults,
-          failures: firstClose.failures.map(item => ({primary: item.primary.code ?? item.primary.message,
-            cleanup: item.cleanup.code ?? item.cleanup.message}))});
+        assert.ok(provider.snapshot().sourceProviderOpens.every(database => database === installation.databases.left),
+          'cancellation at the awaited second-acquisition boundary prevents its provider open');
       } else {
-        const expected = action === 'cancel-second-boundary' ? 'cancelled' : 'failed';
-        assert.equal((await execution.wait({signal: AbortSignal.timeout(30_000)})).status, expected);
-        await until(() => events.find(event => event.name === 'dispatch_cleanup_completed'), 'dispatch cleanup receipt');
-        assert.deepEqual(faults.filter(event => event.name === 'acquisition_started').map(event => event.task), [0, 1]);
-        assert.deepEqual(faults.filter(event => event.name === 'acquisition_completed').map(event => event.task), [0]);
-        assert.equal(provider.snapshot().sourceReadSessions, 1);
-        assert.ok(BigInt(events.find(event => event.name === 'acquisition_completed')!.resourceUsage!.holdings) > 0n,
-          'the original acquisition retained a positive holding before cleanup');
-        zeroRetained(events.filter(event => event.name === 'dispatch_cleanup_completed').at(-1)!.resourceUsage);
-        assert.equal(events.find(event => event.name === 'acquisition_completed')!.acquisition!.selection.selectedCandidate,
-          caseName.startsWith('broad-') ? 'broadQuery' : 'nativeQuery');
-        const beforeRead = provider.snapshot();
-        await assert.rejects(execution.result('joined').all(), {code: 'ResultAccessDenied'});
-        assert.equal((await (await client.attach(execution.ref)).status()).status, expected);
-        assert.deepEqual((await lookupOriginal()).ref, execution.ref);
-        assert.deepEqual((await client.startSource(fixture.program, {format: 'json', submissionRef})).ref, execution.ref);
-        assert.deepEqual(provider.snapshot(), beforeRead);
-        if (action === 'cancel-second-boundary') {
-          assert.ok(provider.snapshot().sourceProviderOpens.every(database => database === installation.databases.left),
-            'cancellation at the awaited second-acquisition boundary prevents its provider open');
-        } else {
-          assert.ok(provider.snapshot().sourceProviderOpens.includes(installation.databases.right),
-            'the authorized second provider opens and fails on the missing table');
-        }
-        await report({journal: readTwoSourceJournal(directory), provider: provider.snapshot(), events, faults});
+        assert.ok(provider.snapshot().sourceProviderOpens.includes(installation.databases.right),
+          'the authorized second provider opens and fails on the missing table');
       }
+      await report({journal: readTwoSourceJournal(directory), provider: provider.snapshot(), events, faults});
     }
   } finally { releaseSecond(); client.close(); await running.close(); }
 }

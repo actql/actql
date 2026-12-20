@@ -128,13 +128,15 @@ try {
       summary.observations[`${name}/${action}`].refusalCode,
       'packed Local and HTTPS expose the same definitive refusal');
   }
-  const crashed = await runChild('crash-first', 'first-acquisition-crash', 'SIGKILL');
-  assert.equal(crashed.journal![0].physical_start_reserved, 1);
-  assert.equal(crashed.journal![0].physical_close_confirmed, 0);
-  assert.equal(crashed.provider.sourceReadSessions, 1);
-  for (const action of ['recover-started', 'recover-started-drift']) {
-    const resumed = await runChild(action, 'first-acquisition-crash');
-    assert.deepEqual(resumed.provider.sourceProviderOpens, []);
+  for (const name of ['first-acquisition-crash', 'local-first-acquisition-crash']) {
+    const crashed = await runChild('crash-first', name, 'SIGKILL');
+    assert.equal(crashed.journal![0].physical_start_reserved, 1);
+    assert.equal(crashed.journal![0].physical_close_confirmed, 0);
+    assert.equal(crashed.provider.sourceReadSessions, 1);
+    for (const action of ['recover-started', 'recover-started-drift']) {
+      const resumed = await runChild(action, name);
+      assert.deepEqual(resumed.provider.sourceProviderOpens, []);
+    }
   }
   for (const action of ['failure-second', 'cancel-second-boundary', 'cleanup-retry']) {
     await runChild(action);
@@ -162,7 +164,7 @@ try {
   summary.status = 'passed';
   summary.publicSuccessCases = 12;
   summary.freshRetainedCases = 12;
-  summary.recoveryAndFailureScenarios = 17;
+  summary.recoveryAndFailureScenarios = 18;
   console.log('Packed two-source Local/HTTPS success, retained recovery, refusal, failure and cleanup acceptance passed');
 } catch (error) {
   summary.status = 'failed';

@@ -1121,6 +1121,8 @@ async fn check_pending_query_sources(refuse_right~ : Bool) -> Unit {
   let run = @host_driver.dispatch_driver_run(
     @builtin.configured_host_driver(value.setup),
   )
+  let before_capture = @resources.ledger_usage(value.ledger)
+  let held_before_right = Ref(0L)
   let calls : Array[(Int32, Int32, Int32, Int32)] = []
   let selected : Array[Int32] = []
   let scope = prepare_installed_pending_source_scope(
@@ -1141,8 +1143,11 @@ async fn check_pending_query_sources(refuse_right~ : Bool) -> Unit {
         return Err(UnsupportedGraph)
       }
       calls.push((task, occurrence, subject.stage, subject.input))
-      if refuse_right && occurrence == 1 {
-        return Err(Fenced)
+      if occurrence == 1 {
+        held_before_right.val = @resources.ledger_usage(ledger).held_bytes
+        if refuse_right {
+          return Err(Fenced)
+        }
       }
       Ok(try! (value.acquire)(occurrence, Some((slot, original, ledger))))
     },
@@ -1161,6 +1166,7 @@ async fn check_pending_query_sources(refuse_right~ : Bool) -> Unit {
     () => true,
   )
   assert_eq(calls, [(0, 0, 0, 0), (1, 1, 1, 0)])
+  assert_true(held_before_right.val > before_capture.held_bytes)
   guard installed_pending_source_capture_original(value.owner, 0) is Some(left) else {
     fail("the accepted left occurrence must retain its original capture")
   }
