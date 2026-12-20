@@ -502,6 +502,37 @@ priv enum NativePlacedFileTransferState[T] {
 ///|
 priv struct NativePlacedFileTransferGate[T] {
   mut state : NativePlacedFileTransferState[T]
+  mut started : Bool
+  mut release_input : (() -> Unit)?
+}
+
+///|
+fn[T] NativePlacedFileTransferGate::begin_input_loan(
+  self : Self[T],
+  release : () -> Unit,
+) -> Unit {
+  self.started = true
+  self.release_input = Some(release)
+}
+
+///|
+fn[T] NativePlacedFileTransferGate::return_input_loan(self : Self[T]) -> Unit {
+  if self.release_input is Some(release) {
+    self.release_input = None
+    release()
+  }
+}
+
+///|
+fn[T] NativePlacedFileTransferGate::reclaim_input(
+  self : Self[T],
+  stopped : () -> Bool,
+) -> Bool {
+  if self.started && !stopped() {
+    return false
+  }
+  self.return_input_loan()
+  true
 }
 
 ///|
@@ -591,8 +622,7 @@ pub fn[P] NativeClientRelationFileWork::placed_compute_task(
   let delivery : Ref[NativePlacedFileDispatch?] = Ref(None)
   let transfer : NativePlacedFileTransferGate[
     (@host.ClientRetainedInputProducer, @host.ClientRetainedTransferReceipt),
-  ] = { state: TransferNotStarted, }
-  let transfer_started = Ref(false)
+  ] = { state: TransferNotStarted, started: false, release_input: None, }
   let destination = placement.destination()
   let begin_transfer = async fn(
     execution : @local.InstalledCapturedSiteExecution,
@@ -619,8 +649,9 @@ pub fn[P] NativeClientRelationFileWork::placed_compute_task(
       Ok(value) => value
       Err(issue) => return Err(Output(issue))
     }
-    defer stream.cancel()
-    transfer_started.val = true
+    // A pending or failed response can leave the physical Transfer reading
+    // from this same export. Only a receipt or confirmed stop ends the loan.
+    transfer.begin_input_loan(() => stream.cancel())
     match
       (physical.transfer)(original, stream, destination, bytes => {
         execution.charge_transfer(bytes)
@@ -663,6 +694,8 @@ pub fn[P] NativeClientRelationFileWork::placed_compute_task(
               publisher,
             ) {
             Ok(value) => {
+              // Preparation admitted the exact original Transfer and receipt.
+              transfer.return_input_loan()
               delivery.val = Some(value)
               value
             }
@@ -722,7 +755,7 @@ pub fn[P] NativeClientRelationFileWork::placed_compute_task(
           original.dispatch.delivery().admission,
         )
       })
-      !transfer_started.val || (physical.stopped)(request)
+      transfer.reclaim_input(() => (physical.stopped)(request))
     },
     issue => refuse(Placement(issue)),
   )
