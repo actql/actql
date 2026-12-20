@@ -73,12 +73,13 @@ type NodeSealStoredOutput = (@installed_host.NativePlacedFileOutputDelivery) -> 
 ]
 
 ///|
-extern "js" fn NodePlacedFileSiteTransport::prepare_release(
+extern "js" fn NodePlacedFileSiteTransport::prepare_cleanup(
   self : Self,
   request : @remote.DispatchRequest,
+  release_output : Bool,
   receive : @installed_host.NativePlacedFileReceive,
   confirmed : (@installed_host.NativePlacedFileObservation) -> Bool,
-) -> () -> @js_async.Promise[Bool] = "(port, request, receive, confirmed) => port.prepareRelease(request, receive, confirmed)"
+) -> () -> @js_async.Promise[Bool] = "(port, request, release, receive, confirmed) => port.prepareCleanup(request, release, receive, confirmed)"
 
 ///|
 extern "js" fn NodePlacedFileSiteTransport::borrow_store_output(
@@ -154,9 +155,11 @@ fn NodePlacedFileSitePortsInput::original(
           }
         reply.borrow(None, observation => Some(observation))
       },
-      prepare_release: (request, receive, confirmed) => {
-        let release = transport.prepare_release(request, receive, confirmed)
-        async fn() noraise { release().wait() catch { _ => false } }
+      prepare_cleanup: (request, release, receive, confirmed) => {
+        let cleanup = transport.prepare_cleanup(
+          request, release, receive, confirmed,
+        )
+        async fn() noraise { cleanup().wait() catch { _ => false } }
       },
       seal_stored_output: transport.borrow_store_output(None, seal => Some(seal)),
       plan_output: async fn(poll) noraise {

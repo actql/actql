@@ -19,11 +19,11 @@ fn NativeLocalPublisherBinding::placed_start_current(
   host : NativeLocalHostConnection,
   reads : NativeClientJournalReadAccess,
   start : NativeClientWorkFirstStart,
-  output_release~ : Bool = false,
+  admission~ : @journal.CoordinatorResponseAdmission = ExecutionObservation,
 ) -> Bool {
   guard physical_equal(host, self.authority.host) else { return false }
   let current = () => self.authority.current_for(host.journal, self.request)
-  if !output_release {
+  if admission is @journal.ExecutionObservation {
     return start.require_current(
         host.journal,
         self.request,
@@ -33,7 +33,7 @@ fn NativeLocalPublisherBinding::placed_start_current(
       )
       is Ok(_)
   }
-  start.placed_output_release_current(
+  start.placed_cleanup_current(
     host.journal,
     self.request,
     self.namespace_id,
@@ -43,7 +43,7 @@ fn NativeLocalPublisherBinding::placed_start_current(
 }
 
 ///|
-fn NativeClientWorkFirstStart::placed_output_release_current(
+fn NativeClientWorkFirstStart::placed_cleanup_current(
   self : Self,
   journal : NativeClientRunJournal,
   request : @host.ClientRequestIdentity,
@@ -52,7 +52,7 @@ fn NativeClientWorkFirstStart::placed_output_release_current(
   current : () -> Bool,
 ) -> Bool {
   // A committed cancellation ends execution authority. The same original
-  // claimed Work may still return custody of its already admitted output.
+  // claimed Work may still return custody of its original remote dispatch.
   guard self.observe_original_claim(
       journal,
       request,
@@ -83,7 +83,7 @@ fn[T] NativeLocalPublisherBinding::with_placed_compute_write(
   start : NativeClientWorkFirstStart,
   request : @remote_site.DispatchRequest,
   stage : (@sqlite.NativeStoreWrite) -> Result[T, NativeClientRunJournalIssue],
-  output_release~ : Bool = false,
+  admission~ : @journal.CoordinatorResponseAdmission = ExecutionObservation,
 ) -> Result[T, NativeLocalPublisherBindingIssue] {
   guard self.owns_placed_compute(request) else { return Err(SelectionMismatch) }
   self.with_original_borrowed_journal((host, operations, loan) => {
@@ -91,12 +91,7 @@ fn[T] NativeLocalPublisherBinding::with_placed_compute_write(
     host.journal
     .transaction_with_reads(
       () => {
-        if !self.placed_start_current(
-            host,
-            operations.reads,
-            start,
-            output_release~,
-          ) {
+        if !self.placed_start_current(host, operations.reads, start, admission~) {
           return Err(AuthorizationDenied)
         }
         stage(loan.rows)
@@ -261,7 +256,7 @@ fn NativeLocalPublisherBinding::record_original_placed_file_response(
   coordinator : @remote_site.CoordinatorDispatchJournal,
   request : @remote_site.DispatchRequest,
   response : @remote_site.RemoteDispatchResponse,
-  output_release~ : Bool = false,
+  admission~ : @journal.CoordinatorResponseAdmission = ExecutionObservation,
 ) -> Result[
   @remote_site.CoordinatorDispatchIntentRecord,
   NativeLocalPublisherBindingIssue,
@@ -276,10 +271,10 @@ fn NativeLocalPublisherBinding::record_original_placed_file_response(
           coordinator,
           request,
           response,
-          output_release~,
+          admission~,
         ).map_err(placed_delivery_journal_issue)
       },
-      output_release~,
+      admission~,
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
@@ -300,7 +295,7 @@ fn[T] NativeLocalPublisherBinding::read_original_placed_dispatch(
     T,
     @journal.NativeRemoteJournalIssue,
   ],
-  output_release~ : Bool = false,
+  admission~ : @journal.CoordinatorResponseAdmission = ExecutionObservation,
 ) -> Result[T, NativeLocalPublisherBindingIssue] {
   guard self.owns_placed_compute(request) else { return Err(SelectionMismatch) }
   self.with_original_borrowed_journal(
@@ -312,12 +307,7 @@ fn[T] NativeLocalPublisherBinding::read_original_placed_dispatch(
       defer {
         host.journal.publication_read_locked = prior
       }
-      if !self.placed_start_current(
-          host,
-          operations.reads,
-          start,
-          output_release~,
-        ) {
+      if !self.placed_start_current(host, operations.reads, start, admission~) {
         return Err(AuthorizationDenied)
       }
       read(loan.rows.read_access()).map_err(issue => {

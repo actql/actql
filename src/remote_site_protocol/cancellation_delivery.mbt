@@ -62,6 +62,23 @@ pub fn prepare_coordinator_output_release_observation(
 }
 
 ///|
+/// A cancelled Work observes only the Site's execution and cleanup planes.
+/// A success racing cancellation may still be reported by the Site, but
+/// its output cannot become new evidence owned by the cancelled Work.
+pub fn remote_dispatch_cancellation_cleanup_status(
+  response : RemoteDispatchResponse,
+) -> Result[RemoteDispatchResponse, DispatchIssue] {
+  guard response.kind is StatusReply else { return Err(InvalidTransition) }
+  Ok({
+    ..response,
+    evidence: None,
+    subject: None,
+    measurement: None,
+    source_observation: None,
+  })
+}
+
+///|
 /// Delivery custody is discharged only after terminal execution and explicit
 /// physical release. This is not Run cancellation confirmation: success may
 /// win a cancellation race, and recovery-after-loss is not a release receipt.

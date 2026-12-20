@@ -295,13 +295,15 @@ export function bindPlacedFileGatewayDelivery(gateway, borrowCurrent) {
       const reply = await gateway.query({dispatch, signal, ...observations(receive, current)});
       return reply.originalObservation;
     },
-    prepareRelease(dispatch, receive, confirmed) {
+    prepareCleanup(dispatch, release, receive, confirmed) {
+      const offer = release ? gateway.release : gateway.cancel;
       const receiveOriginalObservation = ({binding, response}) => {
         const original = placedFileReply(receive(binding.siteKey, binding.siteGeneration, response));
-        return {canRetireReleaseDelivery: () => confirmed(original)};
+        const check = () => confirmed(original);
+        return release ? {canRetireReleaseDelivery: check} : {canRetireCancellationDelivery: check};
       };
       return async signal => {
-        await gateway.release({dispatch, signal, receiveOriginalObservation});
+        await offer({dispatch, signal, receiveOriginalObservation});
         return true;
       };
     },
@@ -1230,7 +1232,18 @@ export async function startHttpsOutboundSiteGateway({
     },
     cancel({dispatch, receiveOriginalObservation, signal} = {}) {
       if (dispatch === undefined) fail('InvalidOutboundDispatch');
-      return waitFor(dispatch, signal, 'cancel', {receiveOriginalObservation});
+      const waiting = waitFor(dispatch, signal, 'cancel', {receiveOriginalObservation});
+      if (receiveOriginalObservation !== undefined && !signal?.aborted) {
+        const identity = control.identity(dispatch);
+        for (const operation of ['dispatch', 'query']) {
+          const prior = pending.get(`${operation}:${identity}`);
+          if (prior !== undefined) {
+            settle(prior, 'reject', Object.assign(new Error('RemoteDispatchCancellationStarted'),
+              {code: 'RemoteDispatchCancellationStarted'}));
+          }
+        }
+      }
+      return waiting;
     },
     // Stop offering a dispatch the Site has not accepted; its waiters are
     // rejected. The Coordinator then learns the outcome by query.

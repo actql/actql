@@ -38,6 +38,27 @@ fn[T] NativeLocalStoreOperation::with_original_file_delivery_read(
 }
 
 ///|
+async fn NativeLocalStoreOperation::return_placed_dispatch_in_original_business(
+  self : Self,
+  cleanup : NativeLocalFileTransferCleanup,
+) -> Bool noraise {
+  if self.receiver.borrowed_read {
+    return cleanup()
+  }
+  let run = async fn() noraise {
+    self.with_original_business_async(async fn() noraise { Ok(cleanup()) }, issue =>
+      issue)
+  }
+  let capture = self.receiver.capture
+  if capture.read_operation.is_entered() {
+    return run() is Ok(true)
+  }
+  // Submission close can retry after the foreground Read has returned.
+  // Borrow this capture's original Host and Store again for the same Work.
+  capture.with_original_read_async(_ => run()) is Ok(Ok(true))
+}
+
+///|
 priv struct NativePlacedFileAcquisition {
   task : Int32
   slot : Int32
@@ -636,7 +657,7 @@ fn NativeLocalStoreOperation::record_file_site_observation(
   coordinator : @remote_site.CoordinatorDispatchJournal,
   request : @remote_site.DispatchRequest,
   response : @remote_site.RemoteDispatchResponse,
-  output_release~ : Bool = false,
+  admission~ : @journal.CoordinatorResponseAdmission = ExecutionObservation,
 ) -> Result[NativePlacedFileObservation, NativeLocalFileTransferIssue] {
   self.with_original_file_delivery_read(() => {
     publisher
@@ -645,7 +666,7 @@ fn NativeLocalStoreOperation::record_file_site_observation(
       coordinator,
       request,
       response,
-      output_release~,
+      admission~,
     )
     .map(record => { record, response, })
   })
@@ -990,7 +1011,6 @@ pub(all) struct NativePlacedFileSynchronousPhysical {
   now_unix_ms : () -> Int64
   authorize_transfer : (String, String) -> Bool
   current : (@remote_site.RemoteRetainedInputDestination) -> Bool
-  stopped : (@remote_site.DispatchRequest?) -> Bool
 }
 
 ///|
@@ -1010,8 +1030,9 @@ pub(all) struct NativePlacedFilePhysical {
     NativePlacedFileReceive,
     NativePlacedFileConsumerCurrent,
   ) -> NativePlacedFileObservation? noraise
-  prepare_release : (
+  prepare_cleanup : (
     @remote_site.DispatchRequest,
+    Bool,
     NativePlacedFileReceive,
     (NativePlacedFileObservation) -> Bool,
   ) -> async () -> Bool noraise
@@ -1027,6 +1048,76 @@ pub(all) struct NativePlacedFilePhysical {
     NativePlacedFileOutputAcknowledgement,
     NativeLocalFileTransferIssue,
   ] noraise
+}
+
+///|
+fn NativeClientRelationFileWork::prepare_placed_dispatch_cleanup(
+  self : Self,
+  original : NativePlacedFileDispatch,
+  publisher : NativeLocalPublisherBinding,
+  start : NativeClientWorkFirstStart,
+  physical : NativePlacedFilePhysical,
+  release_output : Bool,
+) -> NativeLocalFileTransferCleanup {
+  let delivery = original.dispatch.delivery()
+  let request = @remote_site.coordinator_dispatch_admission_request(
+    delivery.admission,
+  )
+  let destination = delivery.destination
+  let coordinator = original.coordinator
+  let admission : @journal.CoordinatorResponseAdmission = if release_output {
+    OutputReleaseObservation
+  } else {
+    CancellationCleanupObservation
+  }
+  let operation = self.access.base.operation
+  let receive : NativePlacedFileReceive = (peer, generation, response) => {
+    guard peer == destination.site_key &&
+      generation == destination.site_generation else {
+      return Err(RetainedInput(@host.AuthorizationUnavailable))
+    }
+    operation.record_file_site_observation(
+      publisher,
+      start,
+      coordinator,
+      request,
+      response,
+      admission~,
+    )
+  }
+  let retired = if release_output {
+    @remote_site.coordinator_can_retire_release_delivery
+  } else {
+    @remote_site.coordinator_can_retire_cancellation_delivery
+  }
+  let current_retirement = () => {
+    operation.with_original_file_delivery_read(() => {
+      publisher.read_original_placed_dispatch(
+        start,
+        request,
+        read => {
+          @journal.read_current_coordinator_dispatch_in_original_read(
+            read, coordinator, request,
+          ).map(retired)
+        },
+        admission~,
+      )
+    })
+  }
+  let offer = (physical.prepare_cleanup)(request, release_output, receive, observed => {
+    // Another admitted observation can replace this record with loss or
+    // quarantine while the acknowledgement handler is suspended.
+    retired(observed.record) && current_retirement() is Ok(true)
+  })
+  async fn() noraise {
+    // A lost acknowledgement may already have committed. Reuse that
+    // exact observation, and check the current owner before another offer.
+    match current_retirement() {
+      Ok(true) => true
+      Ok(false) => offer()
+      Err(_) => false
+    }
+  }
 }
 
 ///|
@@ -1440,7 +1531,8 @@ fn NativeClientRelationFileWork::placed_compute_task(
     started: false,
   }
   let input_returned = Ref(true)
-  let remote_output_released = Ref(false)
+  let remote_cleanup : Ref[(NativeLocalFileTransferCleanup, Bool)?] = Ref(None)
+  let remote_returned = Ref(false)
   let source_site = producer_dispatch.destination
   let authority : @host.ClientRetainedTransferAuthority = {
     site_current: (key, generation, revision) => {
@@ -1645,6 +1737,26 @@ fn NativeClientRelationFileWork::placed_compute_task(
             Ok(Some(value)) => value
             Ok(None) => return Ok(@local.AwaitingPlacedEvidence)
             Err(issue) => return Err(refuse(issue))
+          }
+          remote_cleanup.val = Some(
+            (
+              self.prepare_placed_dispatch_cleanup(
+                saved, publisher, start, physical, false,
+              ),
+              false,
+            ),
+          )
+          if !file.retain_placed_transfer_cleanup(async fn() noraise {
+              guard remote_cleanup.val is Some((return_remote, _)) else {
+                return false
+              }
+              remote_cleanup.val = Some((return_remote, true))
+              remote_returned.val = self.access.base.operation.return_placed_dispatch_in_original_business(
+                return_remote,
+              )
+              remote_returned.val
+            }) {
+            return Err(refuse(TransferUnavailable))
           }
           delivery.val = Some(saved)
           saved
@@ -2064,56 +2176,20 @@ fn NativeClientRelationFileWork::placed_compute_task(
         Err(issue) => return Err(refuse(issue))
       }
       decoded_output.val = Some(decoded)
-      // The copied output is now in the original Store. Retain the same
-      // Release until the authenticated Site observation is committed by
-      // this Work, including when the caller or the first wait is lost.
-      let receive_release : NativePlacedFileReceive = (
-        peer,
-        generation,
-        response,
-      ) => {
-        guard peer == destination.site_key &&
-          generation == destination.site_generation &&
-          @remote_site.remote_dispatch_response_kind(response)
-          is @remote_site.StatusReply else {
-          return Err(RetainedInput(@host.AuthorizationUnavailable))
-        }
-        self.access.base.operation.record_file_site_observation(
-          publisher,
-          start,
-          coordinator,
-          request,
-          response,
-          output_release=true,
-        )
+      // The copied output is now in the original Store. Switch the same
+      // cleanup owner to Release before an interruption can take Cancel.
+      guard remote_cleanup.val is Some((_, false)) else {
+        return Err(refuse(DispatchUnconfirmed))
       }
-      let release = (physical.prepare_release)(request, receive_release, observed => {
-        guard @remote_site.coordinator_can_retire_release_delivery(
-          observed.record,
-        ) else {
-          return false
-        }
-        // While the transport lets the response handler yield, another
-        // observation can replace this record with loss or quarantine.
-        self.access.base.operation.with_original_file_delivery_read(() => {
-          publisher.read_original_placed_dispatch(
-            start,
-            request,
-            read => {
-              @journal.read_current_coordinator_dispatch_in_original_read(
-                read, coordinator, request,
-              ).map(@remote_site.coordinator_can_retire_release_delivery)
-            },
-            output_release=true,
-          )
-        })
-        is Ok(true)
-      })
-      if !file.retain_placed_transfer_cleanup(async fn() noraise {
-          remote_output_released.val = release()
-          remote_output_released.val
-        }) ||
-        !file.finish_placed_transfer_cleanup() {
+      remote_cleanup.val = Some(
+        (
+          self.prepare_placed_dispatch_cleanup(
+            original, publisher, start, physical, true,
+          ),
+          false,
+        ),
+      )
+      if !file.finish_placed_transfer_cleanup() {
         return Err(refuse(DispatchUnconfirmed))
       }
       match self.require_current(observe_fresh_run=true) {
@@ -2136,15 +2212,8 @@ fn NativeClientRelationFileWork::placed_compute_task(
       .map_err(refuse)
     },
     () => {
-      let request = delivery.val.map(original => {
-        @remote_site.coordinator_dispatch_admission_request(
-          original.dispatch.delivery().admission,
-        )
-      })
       if !input_returned.val ||
-        !transfer.close(() => {
-          remote_output_released.val || (physical.synchronous.stopped)(request)
-        }) {
+        !transfer.close(() => delivery.val is None || remote_returned.val) {
         return false
       }
       if output_writer.val is None &&

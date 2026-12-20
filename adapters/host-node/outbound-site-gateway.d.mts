@@ -287,7 +287,7 @@ export function bindPlacedFileGatewayDelivery<CurrentPort, Current>(
   observe<Observation extends object>(dispatch: DispatchOperation['dispatch'],
     receive: WorkObservationReceiver<Observation>, current: CurrentPort,
     signal?: AbortSignal): Promise<Observation>;
-  prepareRelease<Observation extends object>(dispatch: DispatchOperation['dispatch'],
+  prepareCleanup<Observation extends object>(dispatch: DispatchOperation['dispatch'], release: boolean,
     receive: WorkObservationReceiver<Observation>, confirmed: (observation: Observation) => boolean):
     (signal?: AbortSignal) => Promise<boolean>;
 }>;

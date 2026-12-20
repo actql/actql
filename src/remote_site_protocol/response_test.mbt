@@ -175,6 +175,36 @@ test "remote status response admits the complete managed evidence tuple" {
     )
     is Err(InvalidTransition),
   )
+  let cancel_status = @remote_site_protocol.remote_dispatch_cancellation_cleanup_status(
+    response,
+  ).unwrap()
+  @remote_site_protocol.commit_coordinator_dispatch_transition(
+    @remote_site_protocol.prepare_coordinator_response_observation(
+      never_observed, cancel_status,
+    ).unwrap(),
+    true,
+  ).unwrap()
+  assert_false(
+    @remote_site_protocol.coordinator_completion_evidence_available(
+      never_observed,
+    ),
+  )
+  assert_false(
+    @remote_site_protocol.coordinator_can_retire_cancellation_delivery(
+      never_observed,
+    ),
+  )
+  @remote_site_protocol.commit_coordinator_dispatch_transition(
+    @remote_site_protocol.prepare_coordinator_response_observation(
+      never_observed, released,
+    ).unwrap(),
+    true,
+  ).unwrap()
+  assert_true(
+    @remote_site_protocol.coordinator_can_retire_cancellation_delivery(
+      never_observed,
+    ),
+  )
   let transition = @remote_site_protocol.prepare_coordinator_output_release_observation(
     record, released,
   ).unwrap()

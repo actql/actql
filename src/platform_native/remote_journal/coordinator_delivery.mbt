@@ -274,6 +274,13 @@ fn restore_coordinator_dispatch_observation(
 }
 
 ///|
+pub(all) enum CoordinatorResponseAdmission {
+  ExecutionObservation
+  OutputReleaseObservation
+  CancellationCleanupObservation
+}
+
+///|
 /// Stage an authenticated Site response on the original Coordinator Write.
 /// Only its owner can confirm COMMIT and commit the returned in-memory
 /// transition. Exact replay keeps the prior revision.
@@ -282,7 +289,7 @@ pub fn stage_coordinator_dispatch_response_in_original_write(
   coordinator : @remote.CoordinatorDispatchJournal,
   request : @remote.DispatchRequest,
   response : @remote.RemoteDispatchResponse,
-  output_release~ : Bool = false,
+  admission~ : CoordinatorResponseAdmission = ExecutionObservation,
 ) -> Result[
   (
     @remote.CoordinatorDispatchIntentRecord,
@@ -304,10 +311,19 @@ pub fn stage_coordinator_dispatch_response_in_original_write(
     Ok(value) => value
     Err(issue) => return Err(Protocol(issue))
   }
-  let observation = if output_release {
-    @remote.prepare_coordinator_output_release_observation(record, response)
-  } else {
-    @remote.prepare_coordinator_response_observation(record, response)
+  let response = match admission {
+    CancellationCleanupObservation =>
+      match @remote.remote_dispatch_cancellation_cleanup_status(response) {
+        Ok(value) => value
+        Err(issue) => return Err(Protocol(issue))
+      }
+    ExecutionObservation | OutputReleaseObservation => response
+  }
+  let observation = match admission {
+    OutputReleaseObservation =>
+      @remote.prepare_coordinator_output_release_observation(record, response)
+    ExecutionObservation | CancellationCleanupObservation =>
+      @remote.prepare_coordinator_response_observation(record, response)
   }
   let transition = match observation {
     Ok(value) => value

@@ -1377,8 +1377,9 @@ for (const receiver of ['durable', 'work', 'transport']) {
     let workMayConfirm = false;
     const original = () => coordinator.dispatch(control.identity(request)).record;
     const releaseWork = receiver === 'work' ? bindPlacedFileGatewayDelivery(gateway,
-      () => assert.fail('Release does not prepare an input Transfer')).prepareRelease(
+      () => assert.fail('Release does not prepare an input Transfer')).prepareCleanup(
       request,
+      true,
       (siteKey, siteGeneration, response) => {
         const body = control.statusJson(record, undefined, undefined, undefined);
         assert.deepEqual(control.responseProjection(response),
@@ -1708,14 +1709,10 @@ test('Cancel stays with the original Work when its waiter leaves and admission i
     const owner = residentCoordinator(coordinatorCore, join(root, 'coordinator'), 'coordinator-a');
     const request = dispatch({dispatchId: 'original-work-cancel'});
     owner.accept(commonDispatch(request));
+    const body = JSON.stringify({version: 'actql-remote-dispatch-status/0.1',
+      dispatch_request_cid: control.identity(request), revision: 1,
+      state: [5, 0, 2, 0, 0], evidence: null, subject: null, measurement: null});
     let receives = 0;
-    const receiveOriginalObservation = observation => {
-      assert.equal(observation.binding.siteKey, 'site-a');
-      assert.equal(observation.binding.siteGeneration, 1);
-      assert.equal(control.responseCanRetireCancellationDelivery(observation.response), true);
-      if (++receives === 1) throw new Error('commit unconfirmed');
-      return owner.observe(observation);
-    };
     const gateway = await startHttpsOutboundSiteGateway({
       key: material.serverKey, cert: material.serverCertificate, ca: material.ca,
       siteAuthorities: new Map([[material.siteFingerprint, {siteKey: 'site-a', siteGeneration: 1}]]),
@@ -1723,26 +1720,36 @@ test('Cancel stays with the original Work when its waiter leaves and admission i
       receiveObservation() { assert.fail('cleanup must return to the original Work'); },
     });
     t.after(() => gateway.close());
+    const dispatchWaiting = assert.rejects(gateway.dispatch({dispatch: request, inputBindingBody: '{}'}),
+      {code: 'RemoteDispatchCancellationStarted'});
+    const queryWaiting = assert.rejects(gateway.query({dispatch: request}),
+      {code: 'RemoteDispatchCancellationStarted'});
+    const cancel = bindPlacedFileGatewayDelivery(gateway,
+      () => assert.fail('Cancel cannot prepare a replacement Transfer')).prepareCleanup(
+      request, false, (siteKey, siteGeneration, response) => {
+        assert.equal(siteKey, 'site-a');
+        assert.equal(siteGeneration, 1);
+        assert.equal(control.responseCanRetireCancellationDelivery(response), true);
+        if (++receives === 1) return {$tag: 0, _0: new Error('commit unconfirmed')};
+        return {$tag: 1, _0: owner.observe({body, binding: {siteKey, siteGeneration}})};
+      }, receipt => receipt.canRetireCancellationDelivery());
     const controller = new AbortController();
-    const abandoned = gateway.cancel({dispatch: request, receiveOriginalObservation,
-      signal: controller.signal});
+    const abandoned = cancel(controller.signal);
     controller.abort();
     await assert.rejects(abandoned, {name: 'AbortError'});
+    await dispatchWaiting;
+    await queryWaiting;
     assert.equal(gateway.pending(), 1);
     assert.throws(() => gateway.cancel({dispatch: request}), {code: 'OutboundObservationReceiverCollision'});
 
-    const waiting = gateway.cancel({dispatch: request, receiveOriginalObservation});
+    const waiting = cancel();
     const route = '/v1/sites/site-a/generations/1/outbound';
     assert.equal((await post(gateway.origin, `${route}/poll`, siteMaterial)).body,
       control.pollCancelJson(request));
-    const body = JSON.stringify({version: 'actql-remote-dispatch-status/0.1',
-      dispatch_request_cid: control.identity(request), revision: 1,
-      state: [5, 0, 2, 0, 0], evidence: null, subject: null, measurement: null});
     assert.equal((await post(gateway.origin, `${route}/observations`, siteMaterial, body)).status, 503);
     assert.equal(gateway.pending(), 1);
     assert.equal((await post(gateway.origin, `${route}/observations`, siteMaterial, body)).status, 200);
-    const answer = await waiting;
-    assert.equal(answer.originalObservation.canRetireCancellationDelivery(), true);
+    assert.equal(await waiting, true);
     assert.equal(receives, 2);
     assert.equal(gateway.pending(), 0);
   });
