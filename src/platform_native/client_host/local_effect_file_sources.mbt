@@ -123,28 +123,46 @@ pub(all) enum NativeLocalFileEffectSourceOriginal {
 }
 
 ///|
-/// Borrow the Effect's checked Source Read, then hand the caller its
-/// cleanup owner before the physical constructor can fail.
-pub fn NativeLocalEffectCompilation::open_file_effect_source_capture(
+pub struct NativeLocalFileEffectSources {
+  sources : Array[@row_file.NativeRelationFileCapture]
+  source_failures : Array[@row_file.NativeRelationFileFailure]
+  source_reads : Array[
+    @checkpoint.EffectReadGate[@local.ClientInstalledSourceRead],
+  ]
+  captured_inputs : Array[@rows.RowCapturedInput]
+  input_originals : Array[NativeLocalFileEffectSourceOriginal]
+}
+
+///|
+pub fn NativeLocalFileEffectSources::new() -> NativeLocalFileEffectSources {
+  {
+    sources: [],
+    source_failures: [],
+    source_reads: [],
+    captured_inputs: [],
+    input_originals: [],
+  }
+}
+
+///|
+/// Retain the checked Source Read before the physical constructor can fail.
+pub fn NativeLocalFileEffectSources::open(
   self : Self,
+  compilation : NativeLocalEffectCompilation,
   run : @local.ClientInstalledManagedRun,
-  index : Int32,
   arena : @arena.InstalledArenaHost,
   execution : @arena.InstalledArenaRetainedExecution,
-  retain_read~ : (
-    @local.ClientInstalledSourceRead,
-    NativeLocalFileEffectSourceOriginal,
-  ) -> Unit,
+  index : Int32,
   root_primitives? : @filesystem.LocalRootPrimitives,
 ) -> Result[
   @row_file.NativeRelationFileCapture,
   NativeLocalFileEffectSourceIssue,
 ] {
-  guard self._retained_sources.get(index) is Some(selected) else {
+  guard compilation._retained_sources.get(index) is Some(selected) else {
     return Err(Route)
   }
-  let prepared = self.materials.prepared
-  let request = self.request
+  let prepared = compilation.materials.prepared
+  let request = compilation.request
   let declaration = selected._retained_source._retained_declaration
   let capture = match
     @local.installed_effect_managed_source_input_kind(
@@ -158,7 +176,8 @@ pub fn NativeLocalEffectCompilation::open_file_effect_source_capture(
         Ok(original) => original
         Err(issue) => return Err(Read(issue))
       }
-      retain_read(read, WholeEffectInput(source, acquisition))
+      self.source_reads.push(@checkpoint.EffectReadGate::hold(read))
+      self.input_originals.push(WholeEffectInput(source, acquisition))
       match selected._retained_reader {
         Rows(binding) =>
           binding.provider.open_managed_rows(
@@ -196,7 +215,8 @@ pub fn NativeLocalEffectCompilation::open_file_effect_source_capture(
         Ok(original) => original
         Err(issue) => return Err(Read(issue))
       }
-      retain_read(read, QueryEffectInput(acquisition))
+      self.source_reads.push(@checkpoint.EffectReadGate::hold(read))
+      self.input_originals.push(QueryEffectInput(acquisition))
       binding.provider.open_managed_rows(
         arena,
         execution,
@@ -212,7 +232,101 @@ pub fn NativeLocalEffectCompilation::open_file_effect_source_capture(
     Ok(_) => return Err(Route)
     Err(issue) => return Err(Read(issue))
   }
-  capture.map_err(failure => Physical(failure))
+  match capture {
+    Err(failure) => {
+      self.source_failures.push(failure)
+      Err(Physical(failure))
+    }
+    Ok(capture) => {
+      self.sources.push(capture)
+      Ok(capture)
+    }
+  }
+}
+
+///|
+pub fn NativeLocalFileEffectSources::advance(
+  self : Self,
+  capture : @row_file.NativeRelationFileCapture,
+) -> Result[Bool, @row_file.NativeRelationFileIssue] {
+  match capture.advance(31) {
+    Err(issue) => {
+      self.source_failures.push(issue)
+      Err(issue.issue())
+    }
+    Ok(done) => Ok(done)
+  }
+}
+
+///|
+pub fn NativeLocalFileEffectSources::retain_input(
+  self : Self,
+  capture : @row_file.NativeRelationFileCapture,
+) -> Unit? {
+  guard capture.capture() is Ok(original) &&
+    @rows.row_capture_input(original) is Some(input) else {
+    return None
+  }
+  self.captured_inputs.push(input)
+  Some(())
+}
+
+///|
+pub fn NativeLocalFileEffectSources::retry_failed_sources(
+  self : Self,
+) -> Result[Bool, @row_file.NativeRelationFileIssue] {
+  for failure in self.source_failures {
+    match failure.retry_cleanup() {
+      Err(issue) => return Err(issue)
+      Ok(false) => return Ok(false)
+      Ok(true) => ()
+    }
+  }
+  self.source_failures.clear()
+  self.source_failures.shrink_to_fit()
+  Ok(true)
+}
+
+///|
+pub fn NativeLocalFileEffectSources::close_captures(
+  self : Self,
+) -> Result[Bool, @row_file.NativeRelationFileIssue] {
+  for source in self.sources {
+    match source.close() {
+      Err(issue) => return Err(issue)
+      Ok(false) => return Ok(false)
+      Ok(true) => ()
+    }
+  }
+  Ok(true)
+}
+
+///|
+pub fn NativeLocalFileEffectSources::return_reads(
+  self : Self,
+) -> Result[Unit, @local.ClientInstalledSourceReadIssue] {
+  for read in self.source_reads {
+    match
+      read.release((original, _) => {
+        @local.retire_installed_source_read(original).map(_ => true)
+      }) {
+      Err(issue) => return Err(issue)
+      Ok(_) => ()
+    }
+  }
+  Ok(())
+}
+
+///|
+pub fn NativeLocalFileEffectSources::release_capture_aliases(
+  self : Self,
+) -> Unit {
+  self.sources.clear()
+  self.sources.shrink_to_fit()
+  self.captured_inputs.clear()
+  self.captured_inputs.shrink_to_fit()
+  self.input_originals.clear()
+  self.input_originals.shrink_to_fit()
 }
 
 ///|

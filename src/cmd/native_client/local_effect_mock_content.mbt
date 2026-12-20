@@ -150,7 +150,7 @@ fn LocalCommandBusinessPreparation::capture_mock_effect_content(
       first.definition,
       state.model_graph(),
       keyed,
-      state.captured_inputs,
+      state.acquisition.captured_inputs,
       limits.input,
       limits.measurement,
     ).unwrap_or_else(() => stop("LocalOriginalModelPrefixUnavailable"))
@@ -258,11 +258,11 @@ fn LocalCommandBusinessPreparation::capture_mock_effect_content(
       let observed_at = state.source_completed_at.unwrap_or_else(() => {
         stop("LocalOriginalSourceClockUnavailable")
       })
-      for index, original in state.input_originals {
+      for index, original in state.acquisition.input_originals {
         guard original is WholeEffectInput(source_acquisition, row_acquisition) else {
           stop("LocalOriginalLookupSourceEvidenceUnavailable")
         }
-        let captured = state.sources[index]
+        let captured = state.acquisition.sources[index]
           .capture()
           .unwrap_or_else(() => stop("LocalOriginalSourceCaptureUnavailable"))
         match
@@ -516,11 +516,11 @@ fn LocalCommandBusinessPreparation::capture_mock_effect_content(
             content=Some(input),
           ) {
           Ok(value) => {
-            state.sources.push(value)
+            state.acquisition.sources.push(value)
             value
           }
           Err(issue) => {
-            state.source_failures.push(issue)
+            state.acquisition.source_failures.push(issue)
             self.original.retain_primary(CommandBusinessSource(issue.issue()))
             stop("LocalOriginalContentCaptureUnavailable")
           }
@@ -553,11 +553,10 @@ fn LocalCommandBusinessPreparation::capture_mock_effect_content(
     while !complete {
       authorize(file._retained_original, binding.content)
       complete = self.original.with_business_request(self.capture, () => {
-        match content.advance(31) {
+        match state.acquisition.advance(content) {
           Ok(value) => value
           Err(issue) => {
-            state.source_failures.push(issue)
-            self.original.retain_primary(CommandBusinessSource(issue.issue()))
+            self.original.retain_primary(CommandBusinessSource(issue))
             stop("LocalOriginalContentAdvanceUnavailable")
           }
         }
@@ -579,7 +578,7 @@ fn LocalCommandBusinessPreparation::capture_mock_effect_content(
         ) {
         Ok(value) => value
         Err(issue) => {
-          state.source_failures.push(issue)
+          state.acquisition.source_failures.push(issue)
           self.original.retain_primary(CommandBusinessSource(issue.issue()))
           stop("LocalOriginalLookupPageUnavailable")
         }

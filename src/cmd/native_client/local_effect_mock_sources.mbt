@@ -18,7 +18,7 @@ fn LocalCommandBusinessPreparation::capture_mock_effect_sources(
     state.first.matches_model_work_before_store(business.model_work) &&
     state.source_started_at is None &&
     state.source_start is None &&
-    state.sources.is_empty() else {
+    state.acquisition.sources.is_empty() else {
     stop("LocalOriginalEffectPlanUnavailable")
   }
   let first = state.first
@@ -123,8 +123,7 @@ fn LocalCommandBusinessPreparation::capture_mock_effect_sources(
     }
     authorize()
     let capture = self.original.with_business_request(self.capture, () => {
-      match
-        state.prepare_mock_effect_source_capture(run, arena, execution, index) {
+      match state.acquisition.open(first, run, arena, execution, index) {
         Ok(capture) => capture
         Err(Route) => stop("LocalOriginalSourceRouteUnavailable")
         Err(Read(cause)) => {
@@ -150,7 +149,7 @@ fn LocalCommandBusinessPreparation::capture_mock_effect_sources(
         "LocalSourceAuthorizationUnavailable",
       )
       done = self.original.with_business_request(self.capture, () => {
-        match state.advance_mock_effect_source_capture(capture) {
+        match state.acquisition.advance(capture) {
           Err(issue) => {
             self.original.retain_primary(CommandBusinessSource(issue))
             stop("LocalOriginalSourceAdvanceUnavailable")
@@ -161,8 +160,8 @@ fn LocalCommandBusinessPreparation::capture_mock_effect_sources(
     }
     authorize()
     self.original.with_business_request(self.capture, () => {
-      state
-      .retain_mock_effect_source_input(capture)
+      state.acquisition
+      .retain_input(capture)
       .unwrap_or_else(() => stop("LocalOriginalSourceCaptureUnavailable"))
     })
   }
@@ -208,7 +207,7 @@ fn LocalNativeMockEffectPlan::open_mock_effect_source_host(
     return Err(ForeignOriginal)
   }
   self.first
-  .open_file_effect_source_host(run, bound, self.captured_inputs)
+  .open_file_effect_source_host(run, bound, self.acquisition.captured_inputs)
   .map(opened => {
     self.effect_host = Some(opened.0)
     self.effect_capture = Some(opened.1)
@@ -286,65 +285,4 @@ fn LocalCommandBusinessPreparation::require_mock_effect_source(
       Ok(Ok(_)) => ()
     }
   }
-}
-
-///|
-fn LocalNativeMockEffectPlan::prepare_mock_effect_source_capture(
-  self : Self,
-  run : @local_values.ClientInstalledManagedRun,
-  arena : @initial_arena.InstalledArenaHost,
-  execution : @initial_arena.InstalledArenaRetainedExecution,
-  index : Int32,
-) -> Result[
-  @row_file.NativeRelationFileCapture,
-  @local_host.NativeLocalFileEffectSourceIssue,
-] {
-  let prepared = self.first.open_file_effect_source_capture(
-    run,
-    index,
-    arena,
-    execution,
-    retain_read=(read, original) => {
-      self.source_reads.push(@checkpoint.EffectReadGate::hold(read))
-      self.input_originals.push(original)
-    },
-  )
-  match prepared {
-    Err(Physical(failure)) => {
-      self.source_failures.push(failure)
-      Err(Physical(failure))
-    }
-    Err(issue) => Err(issue)
-    Ok(capture) => {
-      self.sources.push(capture)
-      Ok(capture)
-    }
-  }
-}
-
-///|
-fn LocalNativeMockEffectPlan::advance_mock_effect_source_capture(
-  self : Self,
-  capture : @row_file.NativeRelationFileCapture,
-) -> Result[Bool, @row_file.NativeRelationFileIssue] {
-  match capture.advance(31) {
-    Err(issue) => {
-      self.source_failures.push(issue)
-      Err(issue.issue())
-    }
-    Ok(done) => Ok(done)
-  }
-}
-
-///|
-fn LocalNativeMockEffectPlan::retain_mock_effect_source_input(
-  self : Self,
-  capture : @row_file.NativeRelationFileCapture,
-) -> Unit? {
-  guard capture.capture() is Ok(original) &&
-    @row_host.row_capture_input(original) is Some(input) else {
-    return None
-  }
-  self.captured_inputs.push(input)
-  Some(())
 }

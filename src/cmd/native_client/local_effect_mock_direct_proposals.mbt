@@ -155,7 +155,7 @@ fn LocalNativeMockEffectPlan::prepare_direct_mock_effect_proposals(
         is Some((source_stage, _, _)) &&
         source_stage == stage &&
         stage < unit &&
-        self.input_originals is [QueryEffectInput(_)] else {
+        self.acquisition.input_originals is [QueryEffectInput(_)] else {
         stop("LocalOriginalEffectImportsUnavailable")
       }
       stage

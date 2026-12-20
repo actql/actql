@@ -14,8 +14,10 @@ fn LocalCommandBusinessPreparation::execute_mock_effect_model(
     state.scope is Some(scope) &&
     state.source_started_at is Some(started_at) &&
     state.source_completed_at is Some(source_completed_at) &&
-    state.captured_inputs.length() == state.first._retained_sources.length() &&
-    state.input_originals.length() == state.captured_inputs.length() &&
+    state.acquisition.captured_inputs.length() ==
+    state.first._retained_sources.length() &&
+    state.acquisition.input_originals.length() ==
+    state.acquisition.captured_inputs.length() &&
     state.model_read is None &&
     state.model_output is None else {
     stop("LocalOriginalModelInvocationUnavailable")
@@ -42,7 +44,7 @@ fn LocalCommandBusinessPreparation::execute_mock_effect_model(
     installed_plan,
   ) = self.original.with_business_request(self.capture, () => {
     let controls = native_mock_model_read_controls(
-      state.captured_inputs.length(),
+      state.acquisition.captured_inputs.length(),
     ).unwrap_or_else(() => stop("LocalOriginalModelSourceIdentityUnavailable"))
     let base_retained = @execution.checked_preparation_add_product(
       limits.mapping.logical.max_live_value_bytes,
@@ -86,7 +88,7 @@ fn LocalCommandBusinessPreparation::execute_mock_effect_model(
     let captured_sources = []
     let provider_inputs = []
     let authority = @run_host.client_request_authority_scope_cid(first.request)
-    for index, input in state.captured_inputs {
+    for index, input in state.acquisition.captured_inputs {
       let source = @row_host.row_captured_input_source(input).unwrap_or_else(() => {
         stop("LocalOriginalModelSourceUnavailable")
       })
@@ -116,7 +118,7 @@ fn LocalCommandBusinessPreparation::execute_mock_effect_model(
       })
     })
     let input_originals = []
-    for input in state.input_originals {
+    for input in state.acquisition.input_originals {
       guard input is WholeEffectInput(original, _) else {
         stop("LocalOriginalModelSourcesUnavailable")
       }
@@ -368,7 +370,7 @@ fn LocalCommandBusinessPreparation::retain_mock_effect_host(
       state.model_graph(),
     ).unwrap_or_else(() => stop("LocalOriginalEffectContinuationUnavailable"))
     state.model_output = Some(output)
-    let sources = state.captured_inputs.map(input => {
+    let sources = state.acquisition.captured_inputs.map(input => {
       @row_host.row_captured_input_source(input).unwrap_or_else(() => {
         stop("LocalOriginalEffectContinuationUnavailable")
       })

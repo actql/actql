@@ -1770,7 +1770,6 @@ pub fn NativeLocalEffectCompilation::is_mock_values_create(Self) -> Bool
 pub fn NativeLocalEffectCompilation::issue_file_effect_source_evidence(Self, @client_local_host.ClientInstalledManagedRun, @client_local_host.ClientInstalledEffectManagedPlan, @run_publication_host.PreparedClientEffectRun, @physical_strategy_host.CapturedEffectRunDAG, Array[@client_row_source_host.RowCapturedInput], Array[@row_source.NativeRelationFileCapture], Array[NativeLocalFileEffectSourceOriginal], String, String, (NativeLocalFileEffectEvidence) -> Unit) -> Result[Unit, NativeLocalEffectSourceIdentityIssue]
 pub fn NativeLocalEffectCompilation::issue_file_effect_values_evidence(Self, @client_local_host.ClientInstalledManagedRun, @client_local_host.ClientInstalledEffectManagedPlan, @run_publication_host.PreparedClientEffectRun, @physical_strategy_host.CapturedEffectRunDAG, String, (NativeLocalFileEffectEvidence) -> Unit) -> Result[Unit, NativeLocalEffectSourceIdentityIssue]
 pub fn NativeLocalEffectCompilation::matches_model_work_before_store(Self, Array[NativeClientMockModelWork]) -> Bool
-pub fn NativeLocalEffectCompilation::open_file_effect_source_capture(Self, @client_local_host.ClientInstalledManagedRun, Int32, @installed_arena_control.InstalledArenaHost, @installed_arena_control.InstalledArenaRetainedExecution, retain_read~ : (@client_local_host.ClientInstalledSourceRead, NativeLocalFileEffectSourceOriginal) -> Unit, root_primitives? : @physical_ports.LocalFilesystemPrimitives[@filesystem.NativeFilesystemIssue]) -> Result[@row_source.NativeRelationFileCapture, NativeLocalFileEffectSourceIssue]
 pub fn NativeLocalEffectCompilation::open_file_effect_source_host(Self, @client_local_host.ClientInstalledManagedRun, @run_publication_host.PreparedClientEffectRun, Array[@client_row_source_host.RowCapturedInput]) -> Result[(@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], @physical_strategy_host.CapturedEffectRunDAG), @client_local_host.ClientInstalledManagedRunIssue]
 pub fn NativeLocalEffectCompilation::prepare_file_model_demand(Self) -> Result[@client_local_host.ClientInstalledEffectModelDemand, NativeLocalEffectModelDemandIssue]
 pub fn NativeLocalEffectCompilation::prepare_file_plan(Self, Array[LocalProjectMockWriteInstallation], @client_local_host.ClientInstalledSequenceContracts, @execution_relation.RowWireLimits, Int32, Array[Array[@execution_relation.ExecutionCapacity]], model? : @client_local_host.ClientInstalledEffectModelDemand?, query_contracts? : (String, String)?, provider_factory~ : (@execution_relation.ExecutionCapacity) -> Array[@local.ManagedProvider]) -> @client_local_host.ClientInstalledEffectManagedPlan raise NativeLocalFileEffectPlanIssue
@@ -1928,6 +1927,22 @@ pub(all) enum NativeLocalFileEffectSourceOriginal {
   WholeEffectInput(@sourceview_resolution.SourceAcquisition, @client_row_source_host.RowInputAcquisition)
   QueryEffectInput(@client_row_source_host.RowAcquisition)
 }
+
+pub struct NativeLocalFileEffectSources {
+  sources : Array[@row_source.NativeRelationFileCapture]
+  source_failures : Array[@row_source.NativeRelationFileFailure]
+  source_reads : Array[@checkpoint_runtime.EffectReadGate[@client_local_host.ClientInstalledSourceRead]]
+  captured_inputs : Array[@client_row_source_host.RowCapturedInput]
+  input_originals : Array[NativeLocalFileEffectSourceOriginal]
+}
+pub fn NativeLocalFileEffectSources::advance(Self, @row_source.NativeRelationFileCapture) -> Result[Bool, @row_source.NativeRelationFileIssue]
+pub fn NativeLocalFileEffectSources::close_captures(Self) -> Result[Bool, @row_source.NativeRelationFileIssue]
+pub fn NativeLocalFileEffectSources::new() -> Self
+pub fn NativeLocalFileEffectSources::open(Self, NativeLocalEffectCompilation, @client_local_host.ClientInstalledManagedRun, @installed_arena_control.InstalledArenaHost, @installed_arena_control.InstalledArenaRetainedExecution, Int32, root_primitives? : @physical_ports.LocalFilesystemPrimitives[@filesystem.NativeFilesystemIssue]) -> Result[@row_source.NativeRelationFileCapture, NativeLocalFileEffectSourceIssue]
+pub fn NativeLocalFileEffectSources::release_capture_aliases(Self) -> Unit
+pub fn NativeLocalFileEffectSources::retain_input(Self, @row_source.NativeRelationFileCapture) -> Unit?
+pub fn NativeLocalFileEffectSources::retry_failed_sources(Self) -> Result[Bool, @row_source.NativeRelationFileIssue]
+pub fn NativeLocalFileEffectSources::return_reads(Self) -> Result[Unit, @client_local_host.ClientInstalledSourceReadIssue]
 
 type NativeLocalFileEffectTarget
 pub fn NativeLocalFileEffectTarget::close(Self) -> Bool raise NativeLocalFileEffectTargetIssue

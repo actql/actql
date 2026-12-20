@@ -385,15 +385,11 @@ fn LocalCommandPreparationOriginal::close_business_compute_children(
       if !state.stop_mock_effect_direct_source_scan() {
         return Err(CommandBusinessChildren)
       }
-      for failure in state.source_failures {
-        match failure.retry_cleanup() {
-          Err(issue) => return Err(CommandBusinessSource(issue))
-          Ok(false) => return Err(CommandBusinessChildren)
-          Ok(true) => ()
-        }
+      match state.acquisition.retry_failed_sources() {
+        Err(issue) => return Err(CommandBusinessSource(issue))
+        Ok(false) => return Err(CommandBusinessChildren)
+        Ok(true) => ()
       }
-      state.source_failures.clear()
-      state.source_failures.shrink_to_fit()
       if state.model_read is Some(held) && held.scan is Some(scan) {
         if !@query.cancel_captured_source_cell_identity(scan) {
           return Err(CommandBusinessChildren)
@@ -427,12 +423,10 @@ fn LocalCommandPreparationOriginal::close_business_compute_children(
       if state.lookup is Some(lookup) {
         @run_host.stop_client_keyed_lookup_input(lookup)
       }
-      for source in state.sources {
-        match source.close() {
-          Err(issue) => return Err(CommandBusinessSource(issue))
-          Ok(false) => return Err(CommandBusinessChildren)
-          Ok(true) => ()
-        }
+      match state.acquisition.close_captures() {
+        Err(issue) => return Err(CommandBusinessSource(issue))
+        Ok(false) => return Err(CommandBusinessChildren)
+        Ok(true) => ()
       }
       if state.lookup is Some(lookup) {
         match finish_native_keyed_lookup_cleanup(lookup) {
@@ -452,14 +446,8 @@ fn LocalCommandPreparationOriginal::close_business_compute_children(
           Ok(true) => state.prefix = None
         }
       }
-      for read in state.source_reads {
-        match
-          read.release((original, _) => {
-            @local_values.retire_installed_source_read(original).map(_ => true)
-          }) {
-          Err(_) => return Err(CommandBusinessChildren)
-          Ok(_) => ()
-        }
+      if state.acquisition.return_reads() is Err(_) {
+        return Err(CommandBusinessChildren)
       }
       for read in state.keyed_reads {
         match
@@ -506,8 +494,8 @@ fn LocalCommandPreparationOriginal::close_business_compute_children(
           Ok(_) => state.model_read = None
         }
       }
-      state.source_reads.clear()
-      state.source_reads.shrink_to_fit()
+      state.acquisition.source_reads.clear()
+      state.acquisition.source_reads.shrink_to_fit()
       if business.request_run is Some(run) {
         match @local_values.quiesce_installed_managed_run(run) {
           Err(_) => return Err(CommandBusinessChildren)
@@ -518,12 +506,7 @@ fn LocalCommandPreparationOriginal::close_business_compute_children(
         Err(issue) => return Err(CommandBusinessSourceIdentity(issue))
         Ok(_) => ()
       }
-      state.sources.clear()
-      state.sources.shrink_to_fit()
-      state.captured_inputs.clear()
-      state.captured_inputs.shrink_to_fit()
-      state.input_originals.clear()
-      state.input_originals.shrink_to_fit()
+      state.acquisition.release_capture_aliases()
       if state.scope is Some(scope) {
         match
           @run_host.finish_client_model_read_scope(

@@ -42,7 +42,7 @@ fn LocalCommandBusinessPreparation::prepare_mock_model_source_results(
     stop("LocalOriginalModelSourceComputeUnavailable")
   })
   let limits = state.first._retained_models[0]._retained_limits
-  for index, captured in state.captured_inputs {
+  for index, captured in state.acquisition.captured_inputs {
     self.original.with_business_request(self.capture, () => {
       let source = @row_host.row_captured_input_source(captured).unwrap()
       let (task, sequence) = @local_values.prepared_installed_effect_source_sequence(

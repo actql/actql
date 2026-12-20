@@ -107,10 +107,10 @@ fn LocalCommandBusinessPreparation::prepare_mock_model_whole_source(
   let limits = state.first._retained_models[0]._retained_limits
   guard state.lookup is None &&
     index == held.identities.length() &&
-    state.sources.get(index) is Some(capture) &&
-    state.captured_inputs.get(index) is Some(input) &&
+    state.acquisition.sources.get(index) is Some(capture) &&
+    state.acquisition.captured_inputs.get(index) is Some(input) &&
     @row_host.row_captured_input_source(input) is Some(source) &&
-    state.input_originals.get(index)
+    state.acquisition.input_originals.get(index)
     is Some(WholeEffectInput(original, acquisition)) &&
     held.scan is None else {
     stop("LocalOriginalModelSourceIdentityUnavailable")

@@ -2387,22 +2387,17 @@ fn native_shared_file_effect_observes_and_previews(
     [3, 2]
   }
   for index, rows in source_rows {
-    let capture = state
-      .prepare_mock_effect_source_capture(
-        run,
-        facility.arena,
-        facility.physical,
-        index,
-      )
+    let capture = state.acquisition
+      .open(state.first, run, facility.arena, facility.physical, index)
       .native_file_route_value("open original physical file Source")
-    while !state
-          .advance_mock_effect_source_capture(capture)
+    while !state.acquisition
+          .advance(capture)
           .native_file_route_value("advance original physical file Source") {
       ()
     }
-    assert_true(state.retain_mock_effect_source_input(capture) is Some(_))
+    assert_true(state.acquisition.retain_input(capture) is Some(_))
     let source = @row_host.row_captured_input_source(
-      state.captured_inputs[index],
+      state.acquisition.captured_inputs[index],
     ).unwrap()
     assert_eq(@query.captured_source_row_count(source), Some(rows))
   }
@@ -2478,10 +2473,10 @@ fn native_shared_file_effect_observes_and_previews(
     state.effect_host = None
     state.effect_capture = None
     assert_true(state.stop_mock_effect_direct_source_scan())
-    for capture in state.sources {
+    for capture in state.acquisition.sources {
       assert_true(capture.close().unwrap())
     }
-    for read in state.source_reads {
+    for read in state.acquisition.source_reads {
       assert_true(
         read
         .release((original, _) => {
@@ -2490,14 +2485,14 @@ fn native_shared_file_effect_observes_and_previews(
         .unwrap(),
       )
     }
-    state.sources.clear()
-    state.sources.shrink_to_fit()
-    state.source_reads.clear()
-    state.source_reads.shrink_to_fit()
-    state.captured_inputs.clear()
-    state.captured_inputs.shrink_to_fit()
-    state.input_originals.clear()
-    state.input_originals.shrink_to_fit()
+    state.acquisition.sources.clear()
+    state.acquisition.sources.shrink_to_fit()
+    state.acquisition.source_reads.clear()
+    state.acquisition.source_reads.shrink_to_fit()
+    state.acquisition.captured_inputs.clear()
+    state.acquisition.captured_inputs.shrink_to_fit()
+    state.acquisition.input_originals.clear()
+    state.acquisition.input_originals.shrink_to_fit()
     @local_values.quiesce_installed_managed_run(run).unwrap()
     state
     .retire_mock_effect_direct_sources()
@@ -3253,15 +3248,10 @@ test "Native Source-only mapped UPDATE retains its parameterized Query capture a
     facility.parent,
     original.request,
   ).unwrap()
-  let capture = state
-    .prepare_mock_effect_source_capture(
-      run,
-      facility.arena,
-      facility.physical,
-      0,
-    )
+  let capture = state.acquisition
+    .open(state.first, run, facility.arena, facility.physical, 0)
     .native_file_route_value("open the same physical Query Read")
-  guard state.input_originals[0] is QueryEffectInput(acquisition) else {
+  guard state.acquisition.input_originals[0] is QueryEffectInput(acquisition) else {
     fail("expected the admitted Query acquisition")
   }
   assert_true(
@@ -3270,11 +3260,13 @@ test "Native Source-only mapped UPDATE retains its parameterized Query capture a
       requirement,
     ),
   )
-  while !state.advance_mock_effect_source_capture(capture).unwrap() {
+  while !state.acquisition.advance(capture).unwrap() {
     ()
   }
-  assert_true(state.retain_mock_effect_source_input(capture) is Some(_))
-  let source = @row_host.row_captured_input_source(state.captured_inputs[0]).unwrap()
+  assert_true(state.acquisition.retain_input(capture) is Some(_))
+  let source = @row_host.row_captured_input_source(
+    state.acquisition.captured_inputs[0],
+  ).unwrap()
   assert_eq(@query.captured_source_row_count(source), Some(1))
   state.source_started_at = Some("2026-10-10T00:00:01.000Z")
   state.source_completed_at = Some("2026-10-10T00:00:02.000Z")
@@ -3582,20 +3574,20 @@ test "Native Source-only mapped UPDATE retains its parameterized Query capture a
   state.effect_capture = None
   assert_true(capture.close().unwrap())
   assert_true(
-    state.source_reads[0]
+    state.acquisition.source_reads[0]
     .release((original, _) => {
       @local_values.retire_installed_source_read(original).map(_ => true)
     })
     .unwrap(),
   )
-  state.sources.clear()
-  state.sources.shrink_to_fit()
-  state.source_reads.clear()
-  state.source_reads.shrink_to_fit()
-  state.captured_inputs.clear()
-  state.captured_inputs.shrink_to_fit()
-  state.input_originals.clear()
-  state.input_originals.shrink_to_fit()
+  state.acquisition.sources.clear()
+  state.acquisition.sources.shrink_to_fit()
+  state.acquisition.source_reads.clear()
+  state.acquisition.source_reads.shrink_to_fit()
+  state.acquisition.captured_inputs.clear()
+  state.acquisition.captured_inputs.shrink_to_fit()
+  state.acquisition.input_originals.clear()
+  state.acquisition.input_originals.shrink_to_fit()
   @local_values.quiesce_installed_managed_run(run).unwrap()
   state
   .retire_mock_effect_direct_sources()

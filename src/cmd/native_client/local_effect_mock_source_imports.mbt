@@ -108,12 +108,12 @@ fn LocalCommandBusinessPreparation::prepare_mock_effect_source_imports(
       )
     } else {
       guard state.model_read is Some(read) &&
-        state.captured_inputs.get(source_index) is Some(input) &&
+        state.acquisition.captured_inputs.get(source_index) is Some(input) &&
         @row_host.row_captured_input_source(input) is Some(captured) &&
         read.identities.get(source_index) is Some(identity) &&
         read.logicals.get(source_index) is Some(logical) &&
         read.observations.get(source_index) is Some(observed) &&
-        state.input_originals.get(source_index)
+        state.acquisition.input_originals.get(source_index)
         is Some(WholeEffectInput(acquisition, _)) else {
         stop("LocalOriginalEffectImportsUnavailable")
       }

@@ -15,9 +15,9 @@ fn LocalNativeMockEffectPlan::issue_mock_effect_direct_sources(
     self._retained_plan,
     bound,
     captured,
-    self.captured_inputs,
-    self.sources,
-    self.input_originals,
+    self.acquisition.captured_inputs,
+    self.acquisition.sources,
+    self.acquisition.input_originals,
     started,
     completed,
     held => self.direct_sources = Some(held),
@@ -33,7 +33,7 @@ fn LocalNativeMockEffectPlan::issue_mock_effect_values_publication(
 ) -> Result[Unit, LocalNativeMockSourceIdentityIssue] {
   guard self.direct_sources is None &&
     self.source_start is Some(_) &&
-    self.captured_inputs.is_empty() &&
+    self.acquisition.captured_inputs.is_empty() &&
     self.effect_capture is Some(captured) &&
     installation.source_free is Some(values) else {
     return Err(Coverage)

@@ -31,13 +31,7 @@ priv struct LocalNativeMockEffectPlan {
   keyed_reads : Array[
     @checkpoint.EffectReadGate[@local_values.ClientInstalledKeyedSourceRead],
   ]
-  sources : Array[@row_file.NativeRelationFileCapture]
-  source_failures : Array[@row_file.NativeRelationFileFailure]
-  source_reads : Array[
-    @checkpoint.EffectReadGate[@local_values.ClientInstalledSourceRead],
-  ]
-  captured_inputs : Array[@row_host.RowCapturedInput]
-  input_originals : Array[@local_host.NativeLocalFileEffectSourceOriginal]
+  acquisition : @local_host.NativeLocalFileEffectSources
 }
 
 ///|
@@ -82,11 +76,7 @@ fn retain_native_mock_effect_plan(
     read_lifetime: @checkpoint.EffectReadLifetime::open(),
     targets: [],
     keyed_reads: [],
-    sources: [],
-    source_failures: [],
-    source_reads: [],
-    captured_inputs: [],
-    input_originals: [],
+    acquisition: @local_host.NativeLocalFileEffectSources::new(),
   }
 }
 
