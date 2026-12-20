@@ -348,7 +348,6 @@ fn LocalNativeMockEffectPlan::build_mock_effect_preview(
       stop("LocalOriginalEffectPreviewEncodingUnavailable")
     })
   }
-  let (key_bytes, key_nodes, key_depth) = @effect.effect_dispatch_key_codec_limits()
   let (observation, invocation, models, source_observations, task_cid) = observe()
   guard proposals.publication_context
     is Some((original_observation, original_invocation, _)) &&
@@ -787,9 +786,17 @@ fn LocalNativeMockEffectPlan::build_mock_effect_preview(
       .map_err(issue => LocalNativeMockEffectProposalIssue::PreviewBody(issue))
       .native_effect_proposal_with_cause(report)
     let identity = @publication.authored_effect_preview_identity(authored)
-    let capacity = native_mock_effect_preview_dispatch_capacity(
-      identity, key_bytes, key_nodes, key_depth,
-    ).native_effect_proposal_with_cause(report)
+    let capacity = @local_values.installed_effect_preview_dispatch_capacity(
+        identity,
+      )
+      .map_err(issue => {
+        match issue {
+          CapacityExceeded =>
+            LocalNativeMockEffectProposalIssue::Managed(InsufficientCapacity)
+          _ => LocalNativeMockEffectProposalIssue::PreviewDispatch(issue)
+        }
+      })
+      .native_effect_proposal_with_cause(report)
     construction
     .prepare_body_result(Some(capacity))
     .native_effect_proposal_with_cause(report)
@@ -802,56 +809,48 @@ fn LocalNativeMockEffectPlan::build_mock_effect_preview(
       .native_effect_proposal_with_cause(report)
     (semantic, None, identity)
   }
-  let keys : Array[Array[@effect.EffectDispatchKey]] = []
-  let key_cids : Array[Array[String]] = []
-  for index in 0..<@publication.effect_preview_member_count(identity) {
-    let row_keys = []
-    let row_cids = []
-    for
-      row in 0..<@publication.effect_preview_row_count(identity, index).unwrap() {
-      let key = @effect.prepare_effect_preview_row_dispatch_key(
-          identity, scope, index, row, key_bytes, key_nodes, key_depth,
-        )
-        .map_err(issue => {
-          LocalNativeMockEffectProposalIssue::PreviewDispatch(issue)
-        })
-        .native_effect_proposal_with_cause(report)
-      row_keys.push(key)
-      row_cids.push(@effect.effect_dispatch_key_cid(key))
-    }
-    keys.push(row_keys)
-    key_cids.push(row_cids)
-  }
-  let (completed, completed_identity) = {
-    let completed = match authored {
-      Some(original) => {
-        let prepared = @publication.prepare_effect_preview_dispatch_completion(
-            original, key_cids,
-          )
-          .map_err(issue => {
-            LocalNativeMockEffectProposalIssue::PreviewBody(issue)
-          })
-          .native_effect_proposal_with_cause(report)
-        construction
-        .prepare_body_result(
-          native_mock_effect_preview_admission_capacity(prepared, key_cids),
-        )
-        .native_effect_proposal_with_cause(report)
-        @publication.admit_prepared_effect_preview_dispatch(prepared)
+  let dispatch = @local_values.prepare_installed_effect_preview_dispatch_keys(
+      identity, scope,
+    )
+    .map_err(issue => {
+      match issue {
+        Identity(cause) =>
+          LocalNativeMockEffectProposalIssue::PreviewDispatch(cause)
+        CapacityExceeded =>
+          LocalNativeMockEffectProposalIssue::Managed(InsufficientCapacity)
       }
-      None =>
-        @publication.complete_effect_preview_dispatch_keys_with_identity(
-          semantic, key_cids, run_cid, authoring_cid, max_bytes, max_nodes, max_depth,
+    })
+    .native_effect_proposal_with_cause(report)
+  let completion = match authored {
+    Some(original) => {
+      let prepared = @local_values.prepare_installed_effect_preview_dispatch_completion(
+          original, dispatch,
         )
-    }
-    let (wire, identity) = completed
-      .map_err(issue => LocalNativeMockEffectProposalIssue::PreviewBody(issue))
+        .map_err(issue => LocalNativeMockEffectProposalIssue::PreviewBody(issue))
+        .native_effect_proposal_with_cause(report)
+      construction
+      .prepare_body_result(
+        @local_values.installed_effect_preview_completion_capacity(
+          @publication.prepared_effect_preview_dispatch_usage(prepared),
+          dispatch,
+        ),
+      )
       .native_effect_proposal_with_cause(report)
-    @effect.check_admitted_effect_preview_apply_keys(identity, scope, keys)
+      @publication.admit_prepared_effect_preview_dispatch(prepared)
+    }
+    None =>
+      @local_values.complete_installed_effect_preview_dispatch_wire(
+        semantic, dispatch, run_cid, authoring_cid, max_bytes, max_nodes, max_depth,
+      )
+  }
+  let (completed, completed_identity) = completion
+    .map_err(issue => LocalNativeMockEffectProposalIssue::PreviewBody(issue))
+    .native_effect_proposal_with_cause(report)
+  let keys = @local_values.confirm_installed_effect_preview_dispatch_keys(
+      completed_identity, dispatch,
+    )
     .map_err(issue => LocalNativeMockEffectProposalIssue::PreviewKeys(issue))
     .native_effect_proposal_with_cause(report)
-    (wire, identity)
-  }
   let preview = @run_host.bind_admitted_captured_client_effect_preview(
       materials,
       captured,
@@ -1046,137 +1045,6 @@ fn LocalNativeMockEffectImportConstruction::prepare_mock_file_create_preview(
     requests.push(Json::string(request_cid))
   }
   (changes, requests, retained)
-}
-
-///|
-// Native File Effect keys retain their admitted correlation Strings and one
-// newly owned CID each. Both vectors coexist with one bounded key codec;
-// the CID-only vector is a temporary input to Preview completion.
-fn native_mock_effect_preview_dispatch_capacity(
-  preview : @publication.EffectPreviewIdentity,
-  max_key_bytes : Int32,
-  max_key_nodes : Int32,
-  max_key_depth : Int32,
-) -> Result[@execution.ExecutionCapacity, LocalNativeMockEffectProposalIssue] {
-  let members = @publication.effect_preview_member_count(preview)
-  let mut rows = 0L
-  let mut text = 0L
-  let mut largest = 1
-  for index in 0..<members {
-    guard @publication.effect_preview_member_kind(preview, index)
-      is Some("create" | "update" | "delete" | "upsert") &&
-      @publication.effect_preview_row_count(preview, index) is Some(count) else {
-      return Err(PreviewDispatch(InvalidRowKey))
-    }
-    rows += count.to_int64()
-    for row in 0..<count {
-      guard @publication.effect_preview_row_correlation_wire(
-          preview, index, row,
-        )
-        is Some(correlation) &&
-        @scalar.admit_utf8_length(correlation, max_key_bytes) is Ok(bytes) &&
-        bytes > 0 else {
-        return Err(PreviewDispatch(InvalidRowKey))
-      }
-      largest = Int32::max(largest, bytes)
-      text += correlation.length().to_int64()
-    }
-  }
-  let nodes = Int32::min(largest, max_key_nodes)
-  let depth = Int32::min(nodes, max_key_depth)
-  let levels = depth.to_int64()
-  let arrays = members.to_int64() + 1L
-  let slots = members.to_int64() + rows
-  // The dispatch wrapper opens one unordered object of four fields.
-  // Its canonical correlation uses ordered objects and a growing parent
-  // stack, with one cursor and one parent variant per open container.
-  let stack = @shape.collection_construction_extent({
-    // Keep both completion carriers' control allowance beside the codec.
-    records: 9L + 2L * levels,
-    record_references: 15L + 2L * levels,
-    record_words: 17L + 2L * levels,
-    reference_arrays: 1L,
-    reference_items: levels,
-    scalar_arrays: 0L,
-    scalar_items: 0L,
-    maps: 0L,
-    map_entries: 0L,
-  })
-  guard @execution.preparation_array_representation(arrays, slots, true)
-    is Some(vectors) &&
-    @execution.preparation_representation_cost({
-      ..vectors,
-      record_headers: vectors.record_headers + 3L * rows,
-      reference_slots: vectors.reference_slots + 4L * rows,
-      owned_utf16_units: text + 71L * rows,
-    })
-    is Some(retained) &&
-    @execution.preparation_representation_cost(vectors)
-    is Some(temporary_vectors) &&
-    @local_values.installed_effect_contract_response_construction_capacity(
-      largest, nodes, depth,
-    )
-    is Some(parser) &&
-    @encode.hash_writer_live_key_inventory(4, depth + 1) is Some(hash) &&
-    stack is Some(stack) &&
-    @execution.preparation_representation_cost({
-      record_headers: hash.record_headers + stack.record_headers,
-      reference_slots: hash.reference_slots + stack.reference_slots,
-      scalar_words: hash.scalar_words + stack.scalar_words,
-      owned_utf16_units: hash.owned_utf16_units,
-      owned_wire_bytes: hash.owned_wire_bytes,
-    })
-    is Some(hash_workspace) &&
-    @execution.checked_preparation_add_product(retained, temporary_vectors, 1L)
-    .bind(bytes => {
-      @execution.checked_preparation_add_product(
-        bytes,
-        @execution.execution_capacity_execution_bytes(parser),
-        1L,
-      )
-    })
-    .bind(bytes => {
-      @execution.checked_preparation_add_product(bytes, hash_workspace, 1L)
-    })
-    .bind(bytes => @execution.execution_capacity(retained, bytes))
-    is Some(capacity) else {
-    return Err(Managed(InsufficientCapacity))
-  }
-  Ok(capacity)
-}
-
-///|
-// The emitter and its parsed semantic tree have returned. The completed wire
-// and the caller's CID-only vectors can still coexist with the full validator.
-// The original warm basis continues to own the authored and returned Preview
-// representations; this quote independently covers the validator's peak.
-fn native_mock_effect_preview_admission_capacity(
-  prepared : @publication.PreparedEffectPreviewDispatch,
-  keys : Array[Array[String]],
-) -> @execution.ExecutionCapacity? {
-  let (bytes, nodes, depth) = @publication.prepared_effect_preview_dispatch_usage(
-    prepared,
-  )
-  let members = keys.length().to_int64()
-  let mut slots = members
-  for row_keys in keys {
-    slots += row_keys.length().to_int64()
-  }
-  guard @publication.effect_preview_identity_construction_inventory(
-      bytes, nodes, depth,
-    )
-    is Some(admission) &&
-    @execution.preparation_array_representation(members + 1L, slots, true)
-    is Some(vectors) else {
-    return None
-  }
-  @execution.preparation_representation_cost({
-    record_headers: admission.record_headers + vectors.record_headers + 6L,
-    reference_slots: admission.reference_slots + vectors.reference_slots + 7L,
-    scalar_words: admission.scalar_words + vectors.scalar_words + 9L,
-    owned_utf16_units: admission.owned_utf16_units + bytes.to_int64(),
-    owned_wire_bytes: admission.owned_wire_bytes,
-  }).bind(bytes => @execution.execution_capacity(0L, bytes))
 }
 
 ///|

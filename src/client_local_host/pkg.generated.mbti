@@ -843,6 +843,8 @@ pub fn installed_effect_plan_matches_model_demand(ClientInstalledEffectManagedPl
 
 pub fn installed_effect_preview_completion_capacity((Int32, Int32, Int32), InstalledEffectPreviewDispatchKeys) -> @execution_relation.ExecutionCapacity?
 
+pub fn installed_effect_preview_dispatch_capacity(@run_publication.EffectPreviewIdentity) -> Result[@execution_relation.ExecutionCapacity, @effect_application.EffectIdentityIssue]
+
 pub fn installed_effect_public_result_capacity(Array[(String, @encode_core.EncodingConstructionGeometry)], String) -> @execution_relation.ExecutionCapacity?
 
 pub fn installed_effect_response_buffer_construction_capacity(Int32, response_read_quantum? : Int32) -> @execution_relation.ExecutionCapacity?
@@ -1068,8 +1070,6 @@ pub fn installed_task_continuation_relation_backing(@execution_relation.Retained
 pub fn installed_task_continuation_relation_receiver(ClientInstalledManagedRun, ClientCheckedRelationSampleProfile, @physical_strategy_host.CapturedDAG, Int32, String, String, String) -> (@execution_relation.GeneratedSequence, @pipeline_typing.Target)?
 
 pub fn installed_task_continuation_store_port(ClientInstalledManagedRun, ClientCheckedRelationSampleProfile, @physical_strategy_host.CapturedDAG, Int32) -> (String, String, String, String, String)?
-
-pub fn installed_update_effect_preview_dispatch_capacity(@run_publication.EffectPreviewIdentity) -> Result[(@execution_relation.ExecutionCapacity, Int64), @effect_application.EffectIdentityIssue]
 
 pub fn installed_update_text_recipe_profiles(Int32, Int32, Int32, Int32, Int32, Int32) -> (Array[(@execution_relation.ExecutionCapacity, @source_value.ParseLimits?, @source_value.ParseLimits?)], Array[@execution_relation.ExecutionCapacity])?
 
@@ -1347,7 +1347,7 @@ pub fn prepare_installed_effect_operation_extent(String, @execution_relation.Exe
 
 pub fn prepare_installed_effect_preview_dispatch_completion(@run_publication.AuthoredEffectPreview, InstalledEffectPreviewDispatchKeys) -> Result[@run_publication.PreparedEffectPreviewDispatch, @run_publication.EffectPreviewIdentityIssue]
 
-pub fn prepare_installed_effect_preview_dispatch_keys(@run_publication.EffectPreviewIdentity, @logical_request_scope.LogicalRequestScope) -> Result[InstalledEffectPreviewDispatchKeys, @effect_application.EffectIdentityIssue]
+pub fn prepare_installed_effect_preview_dispatch_keys(@run_publication.EffectPreviewIdentity, @logical_request_scope.LogicalRequestScope, bounds? : (Int32, Int32), key_limits? : (Int32, Int32, Int32)) -> Result[InstalledEffectPreviewDispatchKeys, InstalledEffectPreviewDispatchIssue]
 
 pub fn prepare_installed_effect_result_publication_work(ClientInstalledManagedRun, @run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientRequestIdentity, ClientInstalledEffectManagedPlan, @physical_strategy_host.CapturedEffectRunDAG) -> Result[Unit, ClientInstalledManagedRunIssue]
 
@@ -3104,6 +3104,11 @@ pub(all) enum InstalledDuckDBDispatch {
 }
 
 type InstalledDuckDBPlanning
+
+pub(all) enum InstalledEffectPreviewDispatchIssue {
+  CapacityExceeded
+  Identity(@effect_application.EffectIdentityIssue)
+}
 
 type InstalledEffectPreviewDispatchKeys
 

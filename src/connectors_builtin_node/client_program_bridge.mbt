@@ -6109,54 +6109,30 @@ fn finish_client_program_effect_preview_keys(
   (String, Array[Array[@effect.EffectDispatchKey]]),
   ClientEffectPreviewAuthorIssue,
 ] {
-  let count = @publication.effect_preview_member_count(identity)
-  if max_members < 1 || max_rows < 0 || count > max_members {
-    return Err(CapacityExceeded)
+  let dispatch = match
+    @client_local_host.prepare_installed_effect_preview_dispatch_keys(
+      identity,
+      request_scope,
+      bounds=(max_members, max_rows),
+      key_limits=(max_key_bytes, max_key_nodes, max_key_depth),
+    ) {
+    Ok(value) => value
+    Err(CapacityExceeded) => return Err(CapacityExceeded)
+    Err(Identity(issue)) => return Err(Dispatch(issue))
   }
-  let keys : Array[Array[@effect.EffectDispatchKey]] = []
-  let key_cids : Array[Array[String]] = []
-  let mut remaining = max_rows
-  for member_index in 0..<count {
-    let row_count = @publication.effect_preview_row_count(
-      identity, member_index,
-    ).unwrap()
-    if row_count > remaining {
-      return Err(CapacityExceeded)
-    }
-    remaining -= row_count
-    let member_keys : Array[@effect.EffectDispatchKey] = []
-    let member_key_cids : Array[String] = []
-    for row_index in 0..<row_count {
-      let key = match
-        @effect.prepare_effect_preview_row_dispatch_key(
-          identity, request_scope, member_index, row_index, max_key_bytes, max_key_nodes,
-          max_key_depth,
-        ) {
-        Ok(value) => value
-        Err(issue) => return Err(Dispatch(issue))
-      }
-      member_key_cids.push(@effect.effect_dispatch_key_cid(key))
-      member_keys.push(key)
-    }
-    keys.push(member_keys)
-    key_cids.push(member_key_cids)
-  }
-  let wire = match
-    @publication.complete_effect_preview_dispatch_keys(
-      semantic_wire, key_cids, expected_run_identity_cid, expected_authoring_context_cid,
+  let (wire, admitted) = match
+    @client_local_host.complete_installed_effect_preview_dispatch_wire(
+      semantic_wire, dispatch, expected_run_identity_cid, expected_authoring_context_cid,
       max_wire_bytes, max_nodes, max_depth,
     ) {
     Ok(value) => value
     Err(issue) => return Err(Preview(issue))
   }
-  match
-    @effect.admit_effect_preview_apply_identity(
-      wire, expected_run_identity_cid, expected_authoring_context_cid, request_scope,
-      keys, max_wire_bytes, max_nodes, max_depth,
-    ) {
-    Ok(_) => Ok((wire, keys))
-    Err(issue) => Err(Keys(issue))
-  }
+  @client_local_host.confirm_installed_effect_preview_dispatch_keys(
+    admitted, dispatch,
+  )
+  .map(keys => (wire, keys))
+  .map_err(issue => Keys(issue))
 }
 
 ///|

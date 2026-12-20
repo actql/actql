@@ -9,16 +9,41 @@ struct InstalledEffectPreviewDispatchKeys {
 }
 
 ///|
+pub(all) enum InstalledEffectPreviewDispatchIssue {
+  CapacityExceeded
+  Identity(@effect.EffectIdentityIssue)
+}
+
+///|
 pub fn prepare_installed_effect_preview_dispatch_keys(
   preview : @publication.EffectPreviewIdentity,
   scope : @request_scope.LogicalRequestScope,
-) -> Result[InstalledEffectPreviewDispatchKeys, @effect.EffectIdentityIssue] {
-  let (bytes, nodes, depth) = @effect.effect_dispatch_key_codec_limits()
+  bounds? : (Int32, Int32),
+  key_limits? : (Int32, Int32, Int32),
+) -> Result[
+  InstalledEffectPreviewDispatchKeys,
+  InstalledEffectPreviewDispatchIssue,
+] {
+  let (bytes, nodes, depth) = key_limits.unwrap_or(
+    @effect.effect_dispatch_key_codec_limits(),
+  )
+  let members = @publication.effect_preview_member_count(preview)
+  if bounds is Some((max_members, max_rows)) &&
+    (max_members < 1 || max_rows < 0 || members > max_members) {
+    return Err(CapacityExceeded)
+  }
+  let mut remaining = bounds.map(value => value.1)
   let keys = []
   let cids = []
-  for index in 0..<@publication.effect_preview_member_count(preview) {
+  for index in 0..<members {
     guard @publication.effect_preview_row_count(preview, index) is Some(count) else {
-      return Err(InvalidRowKey)
+      return Err(Identity(InvalidRowKey))
+    }
+    if remaining is Some(rows) {
+      if count > rows {
+        return Err(CapacityExceeded)
+      }
+      remaining = Some(rows - count)
     }
     let row_keys = []
     let row_cids = []
@@ -28,7 +53,7 @@ pub fn prepare_installed_effect_preview_dispatch_keys(
           preview, scope, index, row, bytes, nodes, depth,
         ) {
         Ok(key) => key
-        Err(issue) => return Err(issue)
+        Err(issue) => return Err(Identity(issue))
       }
       row_keys.push(key)
       row_cids.push(@effect.effect_dispatch_key_cid(key))
@@ -113,20 +138,20 @@ fn installed_effect_preview_dispatch_shape(
 }
 
 ///|
-// Original installed UPDATE keys retain their same correlation Strings and one
+// The installed Effect keys retain their original correlation Strings and one
 // newly owned CID each. Both vectors coexist with one bounded key codec;
 // the CID-only vector is a temporary input to Preview completion.
-pub fn installed_update_effect_preview_dispatch_capacity(
+pub fn installed_effect_preview_dispatch_capacity(
   preview : @publication.EffectPreviewIdentity,
-) -> Result[(@execution.ExecutionCapacity, Int64), @effect.EffectIdentityIssue] {
+) -> Result[@execution.ExecutionCapacity, @effect.EffectIdentityIssue] {
   let (max_key_bytes, max_key_nodes, max_key_depth) = @effect.effect_dispatch_key_codec_limits()
   let members = @publication.effect_preview_member_count(preview)
   let mut rows = 0L
   let mut text = 0L
   let mut largest = 1
   for index in 0..<members {
-    guard @publication.effect_preview_member_kind(preview, index) ==
-      Some("update") &&
+    guard @publication.effect_preview_member_kind(preview, index)
+      is Some("create" | "update" | "delete" | "upsert") &&
       @publication.effect_preview_row_count(preview, index) is Some(count) else {
       return Err(InvalidRowKey)
     }
@@ -204,15 +229,7 @@ pub fn installed_update_effect_preview_dispatch_capacity(
     is Some(capacity) else {
     return Err(CapacityExceeded)
   }
-  // If the original Compute keeps the group between advances, both vectors
-  // and the nominal carrier remain charged after the key codec has returned.
-  guard @execution.checked_preparation_add_product(
-      retained, temporary_vectors, 1L,
-    ).bind(bytes => @execution.checked_preparation_add_product(bytes, 1L, 48L))
-    is Some(held) else {
-    return Err(CapacityExceeded)
-  }
-  Ok((capacity, held))
+  Ok(capacity)
 }
 
 ///|
