@@ -843,14 +843,14 @@ fn LocalCommandPreparationOriginal::close_checked(
     }
     self.cleanup_stage = "business-execution"
     command_preparation_value(self.close_business_execution())
-    // With no Journal, the partial adoption still belongs to the original
-    // Read frame that return_host_read reenters for descriptor cleanup.
-    let adoption = if self.journal is Some(_) { self.adoption } else { None }
     command_preparation_value(
       @local_host.close_original_local_host(
-        self.retained_product,
-        adoption,
-        self.runtime,
+        () => {
+          // A partial adoption without a Journal still needs the Read cleanup frame.
+          let adoption = if self.journal is Some(_) { self.adoption } else { None }
+          (self.retained_product, adoption)
+        },
+        () => self.runtime,
         self.original_read_owner,
         issue => {
           match issue {

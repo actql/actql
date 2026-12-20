@@ -48,9 +48,8 @@ test "configured HTTPS records a named write only in its authorized original Rea
     )
     .unwrap()
   defer close_original_local_host(
-    Some(opening),
-    retained.val,
-    None,
+    () => (Some(opening), retained.val),
+    () => None,
     Some(resources),
     issue => issue,
   ).unwrap()

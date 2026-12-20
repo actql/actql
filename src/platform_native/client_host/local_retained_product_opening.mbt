@@ -1195,11 +1195,11 @@ pub(all) enum NativeLocalHostCloseIssue {
 
 ///|
 /// Retire the installation, Runtime and original Read in their owning order.
-/// Read children must return before the Read, and caller aliases before its domains.
+/// Read each child from its owner in its close stage. Keeping installation
+/// or Runtime aliases in the outer call can retain charged Read storage.
 pub fn[E] close_original_local_host(
-  retained : NativeLocalRetainedProductOpening?,
-  adoption : NativeLocalAdoptionCapture?,
-  runtime : NativeLocalPackagedRuntime?,
+  installation : () -> (NativeLocalRetainedProductOpening?, NativeLocalAdoptionCapture?),
+  runtime : () -> NativeLocalPackagedRuntime?,
   read : @arena.InstalledArenaPinnedLocalRead?,
   map_issue : (NativeLocalHostCloseIssue) -> E,
   crypto? : @crypto.Library,
@@ -1210,12 +1210,13 @@ pub fn[E] close_original_local_host(
 ) -> Result[Unit, E] {
   close_original_local_host_in_order(
     () => {
+      let (retained, adoption) = installation()
       close_original_local_installation(retained, adoption)
       .map_err(issue => map_issue(Installation(issue)))
       .map(_ => after_installation())
     },
     () => {
-      guard runtime is Some(original) else { return Ok(()) }
+      guard runtime() is Some(original) else { return Ok(()) }
       native_timing_begin(18)
       defer native_timing_end(18)
       original

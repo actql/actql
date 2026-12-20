@@ -33,9 +33,8 @@ test "original Local Host returns its Read only after the Journal and Runtime cl
   order.clear()
   assert_eq(
     close_original_local_host(
-      None,
-      None,
-      None,
+      () => (None, None),
+      () => None,
       None,
       _ => "unexpected close issue",
       return_read_children=close_read,

@@ -406,9 +406,8 @@ fn InstalledLocalRuntime::close_runtime_resources(
     }
   }
   @installed_host.close_original_local_host(
-    original.retained,
-    original.adoption,
-    original.runtime,
+    () => (original.retained, original.adoption),
+    () => original.runtime,
     Some(original.read),
     issue => {
       match issue {
