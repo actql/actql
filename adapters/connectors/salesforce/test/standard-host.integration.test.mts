@@ -23,8 +23,8 @@ import * as generatedCommon from
 import * as generatedSalesforce from
   '../../../../_build/js/release/build/connectors/salesforce/host_node/host_node.js';
 import {connect, getSubmissionOutcome, type RunReference, type SubmissionOutcome} from '../../../../packages/sdk/index.mjs';
-import {openInstalledRemoteHttpHost, publishInstalledEffect} from
-  '../../../host-node/embedded-local.mjs';
+import {openInstalledRemoteHttpHost} from '../../../host-node/embedded-local.mjs';
+import {publishInstalledEffect} from '../../../host-node/installed-effect.mjs';
 import {openHostInitializationPreparation, closeHostInitializationPreparation}
   from '../../../local-node/request-preparation-adapter.mjs';
 import {createInstalledHostServices, retireInstalledSourceInitialization, closeInstalledAccountConstruction}

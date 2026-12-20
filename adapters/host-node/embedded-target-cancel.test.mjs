@@ -165,7 +165,7 @@ esac
       ({resource, kind: 'update', fields: ['Name']})),
     accountConfigurationWire: effectAccount}));
   await writeFile(join(root, 'publish.mjs'), `
-import {publishInstalledEffect} from ${JSON.stringify(embeddedUrl)};
+import {publishInstalledEffect} from ${JSON.stringify(new URL('./installed-effect.mjs', import.meta.url).href)};
 await publishInstalledEffect();
 console.log('published');
 `);

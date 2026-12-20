@@ -498,7 +498,6 @@ type InstalledLocalHost = Parameters<typeof installedHostShutdown>[0] & Readonly
 type HostEntry = 'connect' | 'open';
 type EmbeddedClient = import('@actql/sdk').Client;
 type OpenedEmbeddedClient = EmbeddedClient & Readonly<{info: Readonly<{stateDir: string}>}>;
-type PublishEffectOptions = NonNullable<Parameters<typeof import('../../packages/local-node/index.d.ts').publishEffect>[0]>;
 type ProjectOriginal = Awaited<ReturnType<typeof loadInstalledProjectConfiguration>>;
 type ProjectSourceOriginal = Awaited<ReturnType<typeof prepareInstalledProjectLocalFiles>>;
 type ProjectMockOriginal = Awaited<ReturnType<typeof prepareInstalledProjectMock>>;
@@ -988,9 +987,7 @@ import type {NodeSqliteRecordLoan} from '../host-common/sqlite-transaction.mjs';
 import {installedRunWaitDecision, issueInstalledRunObservationKey,
   issueInstalledUnpublishedRunState} from
   '../host-common/run-state-observation.mjs';
-import {installedEffectIdentity, installedEffectPaths, loadInstalledEffects,
-  publishInstalledEffectProfile} from
-  './installed-effect.mjs';
+import {installedEffectIdentity, installedEffectPaths, loadInstalledEffects} from './installed-effect.mjs';
 import {composeInstalledEffects, installedEffectFor, installedUpdateTargets,
   installedUpdateTargetDisclosure} from './installed-effect-inventory.mjs';
 import {installedRowEffectDescriptors, validateInstalledUpdateOwnerSelections}
@@ -1023,9 +1020,9 @@ import {effectApplyPreflightFailureObservation, prepareAuthorizedDirectEffectSet
 import {installLocalHostStore, installNodeValuesClientDispatchOwner, type PrepareDispatchAcquisition,
   installNodeRelationSampleStart, installNodeRelationSampleDebugEntry} from './client-dispatch-owner.mjs';
 import {installedHostRuntimeUrl as runtimeUrl, loadInstalledHostRuntime, localStateRoot,
-  prepareConnectorPublicationRoot, prepareOrdinaryHostJournal} from './ordinary-host-journal.mjs';
+  prepareOrdinaryHostJournal} from './ordinary-host-journal.mjs';
 import {hasCanonicalHostDatabase, rejectCanonicalHostState} from './canonical-host-root.mjs';
-import {originalInitialControlClose, retainInstalledHostInitializationFailure, retainInstalledHostRuntimeFailure} from
+import {retainInstalledHostInitializationFailure, retainInstalledHostRuntimeFailure} from
   './installed-host-cleanup.mjs';
 import {issueInferTrustedRuntimeView, checkInferTrustedRuntimeView,
   forgetInferTrustedRuntimeView, associateInferTrustedStartupView,
@@ -8755,45 +8752,6 @@ type LocalHostStartupRuntime = Readonly<{
 
 function localPublicationStoreAuthorityCid(root: string, principalId: string) {
   return cid({version: 'actql-local-store-owner/0.1', root, principalId});
-}
-
-// Publish the installed Effect's generation (its declaration, execution
-// Mappings and Check Environment) for a Host state directory (the embedded
-// Local Host's by default) from its Effect profile
-// (`ACTQL_LOCAL_EFFECT_PROFILE` by default). This is the explicit step a Host
-// start restores without provider I/O.
-export async function publishInstalledEffect({effectProfilePath, directory,
-  resolveEffectSecret, signal, hostCapacityPolicy, hostLookupExecutionPolicy, connectorTable}: PublishEffectOptions = {}) {
-  if (connectorTable !== undefined) assertInstalledConnectorTable(connectorTable);
-  hostCapacityPolicy = snapshotHostCapacityPolicy(hostCapacityPolicy);
-  hostLookupExecutionPolicy = snapshotHostLookupExecutionPolicy(hostLookupExecutionPolicy);
-  const root = directory === undefined ? localStateRoot() : resolve(directory);
-  const principalId = userInfo().username;
-  const profilePath = effectProfilePath ?? process.env.ACTQL_LOCAL_EFFECT_PROFILE;
-  async function publish(moon: Awaited<ReturnType<typeof prepareConnectorPublicationRoot>>) {
-    const baseEnvironmentWire = selectInstalledHostEnvironment(moon, (await readFile(join(packageRoot,
-      'spec/local-check-environment.json'), 'utf8')).trimEnd(), hostCapacityPolicy,
-      hostLookupExecutionPolicy);
-    return publishInstalledEffectProfile(
-      profilePath, {root,
-        principalId, moon, runtimeUrl,
-        baseEnvironmentWire, resolveSecret: resolveEffectSecret, signal, connectorTable});
-  }
-  if (!hasCanonicalHostDatabase(root)) return publish(await prepareConnectorPublicationRoot(root, profilePath));
-
-  const host = {};
-  const journal = prepareOrdinaryHostJournal({host, installation: {root}, generation: host});
-  const closeJournal = originalInitialControlClose(journal);
-  try {
-    const moon = await loadInstalledHostRuntime();
-    await journal.openRetainedPublicationJournal(moon, principalId);
-    const published = await publish(moon);
-    journal.assertInitializationCurrent();
-    await closeJournal();
-    return published;
-  } catch (cause) {
-    throw await retainInstalledHostInitializationFailure(cause, {journal, closeJournal});
-  }
 }
 
 // Only the actual early startup captures this operation. It admits the selected

@@ -13,9 +13,16 @@
 // declaration), `prepareCaptured(facts)` and `prepareRecovered(facts)` over
 // the Host's Effect Site facts, and `close()`.
 import {createHash} from 'node:crypto';
-import {isAbsolute, join} from 'node:path';
+import {readFile} from 'node:fs/promises';
+import {userInfo} from 'node:os';
+import {isAbsolute, join, resolve} from 'node:path';
 import {canonicalJson} from './local-account-config.mjs';
-import {retainInstalledHostInitializationFailure} from './installed-host-cleanup.mjs';
+import {originalInitialControlClose, retainInstalledHostInitializationFailure} from './installed-host-cleanup.mjs';
+import {hasCanonicalHostDatabase} from './canonical-host-root.mjs';
+import {selectInstalledHostEnvironment, snapshotHostCapacityPolicy,
+  snapshotHostLookupExecutionPolicy} from './installed-host-policy.mjs';
+import {installedHostRuntimeUrl, loadInstalledHostRuntime, localStateRoot,
+  prepareConnectorPublicationRoot, prepareOrdinaryHostJournal} from './ordinary-host-journal.mjs';
 import {readSourceProfileJson, installedRuntimeBundleCid, captureConfigurationReaders} from './source-profile-json.mjs';
 import {composeInstalledEffects, installedUpdateTargets, validPluralEffectPaths}
   from './installed-effect-inventory.mjs';
@@ -28,12 +35,14 @@ import {retainInstalledHostServiceInstallation, installedSourceConfigurationRead
 export {installedEffectFor} from './installed-effect-inventory.mjs';
 import {installedConnectors} from
   '../connectors-builtin/installations.generated.mjs';
-import {installedBuiltinConnectorForProfile, installedConnectorForTable,
+import {assertInstalledConnectorTable, installedBuiltinConnectorForProfile, installedConnectorForTable,
   loadInstalledEffectModule, providerBundleUrl,
   verifyInstalledConnectorRegistration} from './installed-connectors.mjs';
 
 import type {EffectOwner} from './installed-effect-inventory.mjs';
 import type {createInstalledEffectSite} from './installed-effect-site.mjs';
+
+type PublishEffectOptions = NonNullable<Parameters<typeof import('../../packages/local-node/index.d.ts').publishEffect>[0]>;
 
 type Awaitable<Value> = Value | PromiseLike<Value>;
 type Installation = ReturnType<typeof installedConnectorForTable>;
@@ -214,6 +223,40 @@ export async function installedEffectIdentity(path: unknown, {connectorTable, co
 // The explicit publication step of an installed Effect: one generation of its
 // declaration, execution Mappings and Check Environment. A Host start never
 // runs it; it uses the same state root and principal the Host will.
+export async function publishInstalledEffect({effectProfilePath, directory,
+  resolveEffectSecret, signal, hostCapacityPolicy, hostLookupExecutionPolicy, connectorTable}: PublishEffectOptions = {}) {
+  if (connectorTable !== undefined) assertInstalledConnectorTable(connectorTable);
+  hostCapacityPolicy = snapshotHostCapacityPolicy(hostCapacityPolicy);
+  hostLookupExecutionPolicy = snapshotHostLookupExecutionPolicy(hostLookupExecutionPolicy);
+  const root = directory === undefined ? localStateRoot() : resolve(directory);
+  const principalId = userInfo().username;
+  const profilePath = effectProfilePath ?? process.env.ACTQL_LOCAL_EFFECT_PROFILE;
+  async function publish(moon: Awaited<ReturnType<typeof prepareConnectorPublicationRoot>>) {
+    const environment = new URL('../../spec/local-check-environment.json', import.meta.url);
+    const baseEnvironmentWire = selectInstalledHostEnvironment(
+      moon, (await readFile(environment, 'utf8')).trimEnd(), hostCapacityPolicy, hostLookupExecutionPolicy);
+    return publishInstalledEffectProfile(
+      profilePath, {root,
+        principalId, moon, runtimeUrl: installedHostRuntimeUrl,
+        baseEnvironmentWire, resolveSecret: resolveEffectSecret, signal, connectorTable});
+  }
+  if (!hasCanonicalHostDatabase(root)) return publish(await prepareConnectorPublicationRoot(root, profilePath));
+
+  const host = {};
+  const journal = prepareOrdinaryHostJournal({host, installation: {root}, generation: host});
+  const closeJournal = originalInitialControlClose(journal);
+  try {
+    const moon = await loadInstalledHostRuntime();
+    await journal.openRetainedPublicationJournal(moon, principalId);
+    const published = await publish(moon);
+    journal.assertInitializationCurrent();
+    await closeJournal();
+    return published;
+  } catch (cause) {
+    throw await retainInstalledHostInitializationFailure(cause, {journal, closeJournal});
+  }
+}
+
 export async function publishInstalledEffectProfile(path: unknown, {root, principalId,
   moon, runtimeUrl, baseEnvironmentWire, resolveSecret, signal, connectorTable}: PublishOptions) {
   const profile = await readProfile(path);

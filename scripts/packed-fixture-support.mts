@@ -93,10 +93,14 @@ export const packedReadOpeningFixtureInputs = Object.freeze([
 // The isolated copy and its tests use the same installed import decisions.
 export function rewritePackedFixtureSource(text: string, {repository, path, support, installedHost}: FixtureRewrite) {
   if (path.endsWith('.mjs') && path !== 'scripts/owned-scratch.mjs') {
-    text = text.replace(
-      /import\s+\{\s*openInstalledRemoteHttpHost\s*,\s*publishInstalledEffect\s*\}\s+from\s+'\.\.\/\.\.\/\.\.\/host-node\/embedded-local\.mjs';/gu,
-      "import {openInstalledRemoteHttpHost} from '@actql/local-node/http-host';\n" +
-      "import {publishEffect as publishInstalledEffect} from '@actql/local-node';");
+    if (path === 'adapters/connectors/salesforce/test/read-compute-effect.fixture.mjs') {
+      text = text.replace(
+        /import\s+\{\s*openInstalledRemoteHttpHost\s*\}\s+from\s+'\.\.\/\.\.\/\.\.\/host-node\/embedded-local\.mjs';/u,
+        "import {openInstalledRemoteHttpHost} from '@actql/local-node/http-host';");
+      text = text.replace(
+        /import\s+\{\s*publishInstalledEffect\s*\}\s+from\s+'\.\.\/\.\.\/\.\.\/host-node\/installed-effect\.mjs';/u,
+        "import {publishEffect as publishInstalledEffect} from '@actql/local-node';");
+    }
     text = text.replace(/import \{\s*connectEmbeddedLocal\s*\} from ['"](?:\.\.\/)+(?:adapters\/)?host-node\/embedded-local\.mjs['"];/gu,
       "import {connect as connectEmbeddedLocal} from '@actql/local-node';");
     if (path === 'scripts/fixtures/client-effect-cancellation.child.mjs') {

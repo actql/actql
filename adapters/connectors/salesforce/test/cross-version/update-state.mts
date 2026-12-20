@@ -20,8 +20,8 @@ import * as commonMoon from
 import * as generatedSalesforce from
   '../../../../../_build/js/release/build/connectors/salesforce/host_node/host_node.js';
 import {connect, type RunReference} from '../../../../../packages/sdk/index.mjs';
-import {openInstalledRemoteHttpHost, publishInstalledEffect} from
-  '../../../../host-node/embedded-local.mjs';
+import {openInstalledRemoteHttpHost} from '../../../../host-node/embedded-local.mjs';
+import {publishInstalledEffect} from '../../../../host-node/installed-effect.mjs';
 import {canonicalJson} from '../../../../host-node/local-account-config.mjs';
 import {INSTALLED_SALESFORCE_SITE_VERSION} from
   '../../host/installed-salesforce-site.mjs';

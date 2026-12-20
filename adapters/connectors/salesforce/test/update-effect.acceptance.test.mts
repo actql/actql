@@ -10,7 +10,7 @@ import {existsSync} from 'node:fs';
 import {mkdir, readFile, rename, rm, symlink, writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {observeLegacyModelDatabaseOpens} from '../../../../scripts/fixtures/model-resource-cut.fixture.mjs';
-import {publishInstalledEffect} from '../../../host-node/embedded-local.mjs';
+import {publishInstalledEffect} from '../../../host-node/installed-effect.mjs';
 import {DatabaseSync} from 'node:sqlite';
 import {failFirstCombinedJournalClose} from '../../../site-node/combined-journal-close.fixture.mjs';
 import test, {type TestContext} from 'node:test';

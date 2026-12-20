@@ -16,7 +16,8 @@ import {fileURLToPath} from 'node:url';
 import test from 'node:test';
 import {connect} from '../../packages/sdk/index.mjs';
 import {submittedRequestId} from './fixtures/submitted-request-id.mjs';
-import {openInstalledRemoteHttpHost, publishInstalledEffect} from './embedded-local.mjs';
+import {openInstalledRemoteHttpHost} from './embedded-local.mjs';
+import {publishInstalledEffect} from './installed-effect.mjs';
 import {createInstalledEffectSite} from './installed-effect-site.mjs';
 import {salesforceEffectSiteHooks} from '../connectors/salesforce/host/installed-salesforce-effect-hooks.mjs';
 import {installedEffect, accountConfiguration, recordEntry} from

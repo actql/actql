@@ -89,7 +89,8 @@ const observer = new URL('../../../host-node/fixtures/sqlite-open-record.fixture
 const {observeCombinedRunJournal, registerSqliteOpenRecorder, sqliteOpens} = await import(observer.href);
 const sqliteRecorder = registerSqliteOpenRecorder();
 after(() => sqliteRecorder.deregister());
-const {openInstalledRemoteHttpHost, publishInstalledEffect} = await import('../../../host-node/embedded-local.mjs');
+const {openInstalledRemoteHttpHost} = await import('../../../host-node/embedded-local.mjs');
+const {publishInstalledEffect} = await import('../../../host-node/installed-effect.mjs');
 const INSTALLED_GITHUB_EFFECT_VERSION = 'actql-installed-github-effect/0.1';
 
 type Client = Awaited<ReturnType<typeof connect>>;

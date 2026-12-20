@@ -22,7 +22,8 @@ import {columns, sheetsRoutes} from '../connectors/sheets/test/sheets-api.fixtur
 
 const sqliteRecorder = registerSqliteOpenRecorder();
 after(() => sqliteRecorder.deregister());
-const {openInstalledRemoteHttpHost, publishInstalledEffect} = await import('./embedded-local.mjs');
+const {openInstalledRemoteHttpHost} = await import('./embedded-local.mjs');
+const {publishInstalledEffect} = await import('./installed-effect.mjs');
 
 const terminal = new Set(['succeeded', 'failed', 'needs_reconciliation', 'cancelled']);
 const pem = key => key.export({type: key.type === 'private' ? 'pkcs8' : 'spki', format: 'pem'});

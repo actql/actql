@@ -1,7 +1,7 @@
 import {connect} from '../../../../packages/sdk/index.mjs';
 import {canonicalJson} from '../../../../packages/sdk/host-port.mjs';
-import {connectEmbeddedLocal, openInstalledRemoteHttpHost,
-  publishInstalledEffect} from '../../../../adapters/host-node/embedded-local.mjs';
+import {connectEmbeddedLocal, openInstalledRemoteHttpHost} from '../../../../adapters/host-node/embedded-local.mjs';
+import {publishInstalledEffect} from '../../../../adapters/host-node/installed-effect.mjs';
 import {publishInstalledSource} from '../../../../adapters/host-node/installed-source.mjs';
 import {fixtureCertificates, openHttpsExchangeFixture} from '../../../site-node/https-exchange-fixture.mjs';
 import {registerSheetsAcceptance} from './sheets-public-acceptance.fixture.mjs';

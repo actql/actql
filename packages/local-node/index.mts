@@ -33,7 +33,7 @@ export async function publishSource(options?: PublishSourceOptions) {
 // Publish the installed Effect's declaration, execution Mappings and Check
 // Environment as one generation before the embedded Host uses it.
 export async function publishEffect(options?: PublishEffectOptions) {
-  const {publishInstalledEffect} = await import('./adapters/host-node/embedded-local.mjs');
+  const {publishInstalledEffect} = await import('./adapters/host-node/installed-effect.mjs');
   return publishInstalledEffect(options);
 }
 

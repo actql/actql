@@ -90,7 +90,8 @@ const hooks = registerHooks({resolve(specifier, context, next) {
     ? {...resolved, url: replacement, shortCircuit: true} : resolved;
 }});
 
-const {openInstalledRemoteHttpHost, publishInstalledEffect} = await import('../../../host-node/embedded-local.mjs');
+const {openInstalledRemoteHttpHost} = await import('../../../host-node/embedded-local.mjs');
+const {publishInstalledEffect} = await import('../../../host-node/installed-effect.mjs');
 const {accountConfiguration, effectProgram, installedEffect, recordEntry, salesforceMoon} =
   await import('./installed-salesforce-effect.fixture.mjs');
 const {installedEffectResumeLeaseMs} = await import('../../../host-node/installed-effect-site.mjs');

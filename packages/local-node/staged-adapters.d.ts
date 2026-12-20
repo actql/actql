@@ -63,7 +63,10 @@ declare module '*/adapters/host-common/compiler-binding.generated.mjs' {
 // producer's types during compile, before the copied runtime graph exists.
 declare module '*/adapters/host-node/embedded-local.mjs' {
   export const connectEmbeddedLocal: typeof import('../../adapters/host-node/embedded-local.mjs').connectEmbeddedLocal;
-  export const publishInstalledEffect: typeof import('../../adapters/host-node/embedded-local.mjs').publishInstalledEffect;
+}
+
+declare module '*/adapters/host-node/installed-effect.mjs' {
+  export const publishInstalledEffect: typeof import('../../adapters/host-node/installed-effect.mjs').publishInstalledEffect;
 }
 
 declare module '*/adapters/host-node/configured-https-host.mjs' {

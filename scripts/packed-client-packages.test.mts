@@ -46,9 +46,11 @@ test('packed read-opening uses installed Host and Effect exports for the emitted
   const repository = fileURLToPath(new URL('../', import.meta.url));
   const path = 'adapters/connectors/salesforce/test/read-compute-effect.fixture.mjs';
   const source = await readFile(join(repository, path), 'utf8');
-  const declaration = /^import[^;]*\bpublishInstalledEffect\b[^;]*;/mu.exec(source);
-  assert(declaration);
-  const rewritten = rewritePackedFixtureSource(declaration[0],
+  const declarations = [...source.matchAll(
+    /^import[^;]*\b(?:openInstalledRemoteHttpHost|publishInstalledEffect)\b[^;]*;/gmu,
+  )].map(match => match[0]);
+  assert.equal(declarations.length, 2);
+  const rewritten = rewritePackedFixtureSource(declarations.join('\n'),
     {repository, path, support: [], installedHost: '/installed-local-node'});
   assert.equal(rewritten,
     "import {openInstalledRemoteHttpHost} from '@actql/local-node/http-host';\n" +

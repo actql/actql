@@ -24,8 +24,8 @@ import * as generatedSalesforce from
   '../../../../_build/js/release/build/connectors/salesforce/host_node/host_node.js';
 import {connect, RequestHeld} from '../../../../packages/sdk/index.mjs';
 import {connect as connectLocal} from '../../../../packages/node/index.mjs';
-import {openInstalledRemoteHttpHost, publishInstalledEffect} from
-  '../../../host-node/embedded-local.mjs';
+import {openInstalledRemoteHttpHost} from '../../../host-node/embedded-local.mjs';
+import {publishInstalledEffect} from '../../../host-node/installed-effect.mjs';
 import {canonicalJson} from '../../../host-node/local-account-config.mjs';
 import {localSqliteCombinedFormat, localSqlitePublicationFormat} from
   '../../../store-local/local-sqlite-format.generated.mjs';
