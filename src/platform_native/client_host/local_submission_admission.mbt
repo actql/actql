@@ -305,6 +305,19 @@ pub fn NativeClientSubmittedPreparationIssue::confirmed_problem(
         Source(
           SourceView(
             Program(
+              Program(
+                Pipeline(
+                  _,
+                  { kind: Operation(Expression(TypeMismatch(_))), .. },
+                ),
+              ),
+            ),
+          ),
+        ) if environment.source is None =>
+          Some((@host.client_authored_query_input_problem, "invalid_input"))
+        Source(
+          SourceView(
+            Program(
               Program(Pipeline(_, { kind: Operation(PresenceRequired(_)), .. })),
             ),
           ),
