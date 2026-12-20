@@ -315,19 +315,21 @@ test('placed output offers once and acknowledges only through the original owner
     let gateway;
     let returnListener;
     let close;
+    let delivery;
     let receivedBytes = 0;
     let borrowed;
     const openProducer = () => assert.fail('the wire fixture has no producer Runtime');
     const abi = {
       async clientInitializeInstalledFileSite(_, _fingerprint, open, retire) {
         close = retire;
-        await open({
+        const opened = await open({
           key: material.serverKey, cert: material.serverCertificate, ca: material.ca,
           peers: [{fingerprint: material.siteFingerprint, site_key: 'site-a', site_generation: 1}],
           output: {origin: 'https://127.0.0.1:0', route: 'direct',
             source_site_key: 'site-a', source_site_generation: 1,
             destination_site_key: 'publication-a', destination_site_generation: 3},
         }, openProducer);
+        delivery = opened.transport;
         return {$tag: 1, _0: true};
       },
       clientBorrowPlacedDirectBody(original, transferCid, siteKey, generation, verb, path,
@@ -353,12 +355,12 @@ test('placed output offers once and acknowledges only through the original owner
         assert.equal(lendProducer, openProducer);
         gateway = opened;
         returnListener = await openDirectReturn();
+        return {synchronous: undefined};
       },
       close() { return true; },
     }), true);
     t.after(() => close());
     const postReturn = (peer, body) => postFromSiteProcess(root, returnListener.origin, returnPath, peer, body);
-    const delivery = bindPlacedFileGatewayDelivery(gateway, () => assert.fail('no retained input'));
     const controller = new AbortController();
     t.after(() => controller.abort());
     const path = '/v1/sites/site-a/generations/1/outbound';
@@ -460,10 +462,12 @@ test('placed startup lends the adopted Direct TLS exchange to its common owner',
   const original = {};
   const ports = {};
   const openProducer = () => assert.fail('this fixture lends only TLS');
+  const openBundleJournal = () => assert.fail('this fixture lends only TLS');
   let close;
   const abi = {
-    async clientInitializeInstalledFileSite(host, fingerprint, open, retire) {
+    async clientInitializeInstalledFileSite(host, fingerprint, open, retire, openExisting) {
       assert.equal(host, original);
+      assert.equal(openExisting, openBundleJournal);
       close = retire;
       const exposed = await open({
         key: material.serverKey, cert: material.serverCertificate, ca: material.ca,
@@ -487,7 +491,7 @@ test('placed startup lends the adopted Direct TLS exchange to its common owner',
       return ports;
     },
     close() { return true; },
-  }), true);
+  }, openBundleJournal), true);
 });
 
 test('failed placement startup keeps the adopted listener until its physical owner returns',

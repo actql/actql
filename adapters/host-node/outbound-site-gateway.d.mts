@@ -192,18 +192,26 @@ type AdoptedPlacedFileMaterial = AdoptedOutboundSiteGatewayMaterial & Readonly<{
     peer_fingerprint: string;
   }>;
 }>;
-type OpenAdoptedFileProducer = (physicalStore: unknown,
-  processHoldId: string) => WorkAbiReply<void>;
-type PlacedFileTransportPorts<Ports> = Ports & Readonly<{
+type OpenAdoptedFileProducer = (processHoldId: string) => WorkAbiReply<void>;
+type OpenBundleJournal = (path: string, fresh: false, maxRecordBytes: bigint) => WorkAbiReply<unknown>;
+type PlacedFilePhysicalPorts = Readonly<{
+  synchronous: unknown;
+  sealStoredOutput?(delivery: unknown): WorkAbiReply<void>;
+}>;
+type PlacedFileTransportPorts<Current> = Readonly<{
+  synchronous: unknown;
+  transport: ReturnType<typeof bindPlacedFileGatewayDelivery<unknown, Current>> &
+    Pick<PlacedFilePhysicalPorts, 'sealStoredOutput'>;
   exchangeInput: ReturnType<typeof bindDirectTransferHttps>;
 }>;
 
-export function initializeAdoptedPlacedFileSite<Original, Ports, Current = RetainedCurrent, Delivery = unknown>(
+export function initializeAdoptedPlacedFileSite<Original, Current = RetainedCurrent, Delivery = unknown>(
   abi: Readonly<{
     clientInitializeInstalledFileSite(original: Original, fingerprint: (pem: string) => string,
       construct: (material: AdoptedPlacedFileMaterial,
-        openProducer: OpenAdoptedFileProducer) => Promise<PlacedFileTransportPorts<Ports>>,
-      close: () => Promise<boolean>): Promise<WorkAbiReply<boolean>>;
+        openProducer: OpenAdoptedFileProducer) => Promise<PlacedFileTransportPorts<Current>>,
+      close: () => Promise<boolean>, openBundleJournal: OpenBundleJournal): Promise<WorkAbiReply<boolean>>;
+    clientInstalledFileRetainedConsumerCurrentQuery: WorkCurrentBorrow<unknown, Current>;
     clientBorrowPlacedDirectBody(delivery: Delivery, transportCid: string, peerSite: string, peerGeneration: number,
       verb: string, path: string, requestCid: string, manifestCid: string, observe: boolean,
       observationOnly: boolean):
@@ -214,9 +222,10 @@ export function initializeAdoptedPlacedFileSite<Original, Ports, Current = Retai
   physical: Readonly<{
     prepare(gateway: OutboundSiteGateway<Current>, output: AdoptedPlacedFileOutputMaterial,
       openDirectReturn: OpenPlacedDirectReturn | undefined,
-      openProducer: OpenAdoptedFileProducer): Ports | Promise<Ports>;
+      openProducer: OpenAdoptedFileProducer): PlacedFilePhysicalPorts | Promise<PlacedFilePhysicalPorts>;
     close(): boolean | Promise<boolean>;
   }>,
+  openBundleJournal: OpenBundleJournal,
 ): Promise<boolean>;
 
 type WorkRetainedPoll<Reply> = Readonly<{
@@ -266,13 +275,6 @@ export function bindPlacedFileGatewayDelivery<CurrentPort, Current>(
   planOutput<Reply>(poll: PlacedOutputPlanPoll<Reply>, signal?: AbortSignal): Promise<Reply>;
   reportOutput<Receipt extends Readonly<{wire: string}>>(poll: PlacedOutputReportPoll<Receipt>,
     signal?: AbortSignal): Promise<Receipt>;
-  planTransfer<Reply>(poll: WorkRetainedPoll<Reply>, signal?: AbortSignal): Promise<Reply>;
-  transfer<Report, Receipt>(poll: WorkRetainedPoll<Report>,
-    receive: (report: Report) => WorkAbiReply<Receipt>, signal?: AbortSignal): Promise<Receipt>;
-  observeTransfer<Reply>(original: Readonly<{
-    poll: WorkRetainedPoll<Reply>;
-    transfer_envelope: string;
-  }>, signal?: AbortSignal): Promise<Reply>;
   send<Observation extends object>(dispatchEnvelope: string,
     receive: WorkObservationReceiver<Observation>, current: CurrentPort,
     signal?: AbortSignal): Promise<Observation>;

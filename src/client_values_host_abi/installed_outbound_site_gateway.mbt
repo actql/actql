@@ -55,10 +55,10 @@ pub fn client_bind_installed_host_component(
 }
 
 ///|
-type NodeOpenAdoptedFileProducer = (
-  @runtime_bundle.NativeRuntimeBundleOpenPorts,
-  String,
-) -> Result[Unit, @remote_runtime.NativeRemoteRuntimeIssue]
+type NodeOpenAdoptedFileProducer = (String) -> Result[
+  Unit,
+  @remote_runtime.NativeRemoteRuntimeIssue,
+]
 
 ///|
 /// Place the physical listener under the same Host lifetime before opening it.
@@ -72,6 +72,7 @@ pub fn client_initialize_installed_file_site(
     NodePlacedFileSitePortsInput,
   ],
   close : () -> @js_async.Promise[Bool],
+  open_bundle_journal : @installed_host.NativeLocalJournalOpen,
 ) -> @js_async.Promise[Result[Bool, InstalledLocalRuntimeIssue]] {
   @js_async.Promise::from_async(async fn() noraise {
     original.close_turn.acquire()
@@ -173,14 +174,26 @@ pub fn client_initialize_installed_file_site(
     defer {
       producer_open_available.val = false
     }
-    let open_producer : NodeOpenAdoptedFileProducer = (
-      physical_store,
-      process_hold_id,
-    ) => {
+    let open_producer : NodeOpenAdoptedFileProducer = process_hold_id => {
       if !producer_open_available.val {
         return Err(@remote_runtime.Closed)
       }
       producer_open_available.val = false
+      let physical_store : @runtime_bundle.NativeRuntimeBundleOpenPorts = {
+        root: path => {
+          @local_filesystem.open_root_in_current_read_context_with_custody(
+            path,
+            original.diagnostic_ceiling,
+            private_root=true,
+            primitives=original.root_primitives,
+          )
+        },
+        database: (path, maximum) => {
+          open_bundle_journal(path, false, maximum).map_err(issue => {
+            @runtime_bundle.DatabaseRefused(issue)
+          })
+        },
+      }
       let (site, bundles, maximum) = match
         startup.open_adopted_producer_site(physical_store) {
         Ok(value) => value

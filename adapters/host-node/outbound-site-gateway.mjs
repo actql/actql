@@ -197,7 +197,7 @@ async function listenAdoptedDirectReturn(material, borrowBody) {
 
 // The common Host lends the admitted credentials and keeps the close port.
 // The physical factory retains its own partial acquisition on refusal.
-export async function initializeAdoptedPlacedFileSite(abi, original, operations, physical) {
+export async function initializeAdoptedPlacedFileSite(abi, original, operations, physical, openBundleJournal) {
   let gateway;
   let owner;
   let directReturn;
@@ -221,7 +221,10 @@ export async function initializeAdoptedPlacedFileSite(abi, original, operations,
         peerFingerprint: input.peer_fingerprint,
       });
       const ports = await owner.prepare(gateway, material.output, openDirectReturn, openProducer);
-      return {...ports, exchangeInput};
+      const transport = bindPlacedFileGatewayDelivery(gateway, (...facts) =>
+        abi.clientInstalledFileRetainedConsumerCurrentQuery(...facts));
+      return {synchronous: ports.synchronous,
+        transport: {...transport, sealStoredOutput: ports.sealStoredOutput}, exchangeInput};
     },
     async () => {
       if (owner !== undefined) {
@@ -238,7 +241,7 @@ export async function initializeAdoptedPlacedFileSite(abi, original, operations,
         gateway = undefined;
       }
       return true;
-    });
+    }, openBundleJournal);
   return placedFileReply(result);
 }
 

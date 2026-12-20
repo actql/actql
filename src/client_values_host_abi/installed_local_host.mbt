@@ -36,6 +36,7 @@ struct InstalledLocalRuntime {
   read : @installed_arena.InstalledArenaPinnedLocalRead
   connections : @host.ClientLocalConnectionOwner
   root_primitives : @local_filesystem.LocalRootPrimitives
+  diagnostic_ceiling : Int32
   crypto : @local_crypto.Library
   capacity_policy : Json?
   request_limits : @resources.LedgerLimits
@@ -136,6 +137,7 @@ fn open_installed_local_runtime(
       read,
       connections: @host.ClientLocalConnectionOwner::new(),
       root_primitives: filesystem,
+      diagnostic_ceiling: selection.diagnostic_ceiling,
       crypto,
       capacity_policy: selection.capacity_policy,
       request_limits: selection.request_limits,
