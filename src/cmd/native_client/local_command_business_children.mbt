@@ -552,16 +552,22 @@ fn LocalCommandPreparationOriginal::close_business_request_children(
         Ok(true) => business.model_run = None
       }
     }
-    // Logical retirement precedes physical retirement of this same Native
-    // backing. A terminal prefix must acknowledge its return before leaving.
-    let retired = @local_host.retire_original_local_values_request_payload(
-      business.request_run,
-      business.request_parent,
-    )
     if business.terminal_content_selected {
-      guard retired is Ok(_) else { return Err(CommandBusinessChildren) }
+      guard business.request_run is Some(run) &&
+        @local_values.cleanup_installed_managed_terminal_serialization(run)
+        is Ok(true) else {
+        return Err(CommandBusinessChildren)
+      }
       business.terminal_content_selected = false
     }
+    // The prefix has returned. Whole-Request retirement also requires the
+    // physical execution return and accounting ACK in close_business_execution.
+    ignore(
+      @local_host.retire_original_local_values_request_payload(
+        business.request_run,
+        business.request_parent,
+      ),
+    )
     business.request_retiring = true
     match host.leave_domain_retained_execution(execution) {
       Err(issue) => return Err(CommandRetainedExecution(issue))
