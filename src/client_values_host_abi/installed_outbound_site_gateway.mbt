@@ -65,7 +65,8 @@ pub fn client_initialize_installed_file_site(
     }
     let gateway = startup.gateway
     guard gateway.listener is Some(listener) &&
-      gateway.output_transfer is Some(_) else {
+      gateway.output_transfer is Some(_) &&
+      startup.site.receiver_registration is Some({ budget: Some(_), .. }) else {
       return Ok(false)
     }
     original.placed_file_site_close = Some(close)

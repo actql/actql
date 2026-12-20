@@ -28,6 +28,7 @@ pub struct ClientHostExecutionSiteFiles {
 pub struct ClientHostExecutionSiteReceiverRegistration {
   operation_capability_cid : String
   issuer_capability_cid : String
+  budget : @remote.RemoteDispatchBudget?
 }
 
 ///|
@@ -179,7 +180,7 @@ fn host_execution_site_receiver_registration(
 ) -> ClientHostExecutionSiteReceiverRegistration raise HostSignerConfigurationStop {
   let fields = host_signer_decoded(
     @decode.closed_object(cursor, [
-      "operation_capability_cid", "issuer_capability_cid",
+      "operation_capability_cid", "issuer_capability_cid", "budget",
     ]),
   )
   let operation_capability_cid = host_selected_text(
@@ -192,7 +193,39 @@ fn host_execution_site_receiver_registration(
     !@publication.valid_contract_cid(issuer_capability_cid) {
     raise HostSignerConfigurationStop(InvalidHostSignerConfiguration)
   }
-  { operation_capability_cid, issuer_capability_cid, }
+  let budget = match @decode.field(fields, "budget") {
+    Missing => None
+    ExplicitNull =>
+      raise HostSignerConfigurationStop(InvalidHostSignerConfiguration)
+    Present(cursor) => {
+      let bytes = host_signer_decoded(
+        @decode.closed_object(cursor, [
+          "retained_bytes", "execution_bytes", "budget_cid",
+        ]),
+      )
+      let retained = host_signer_decoded(
+        @decode.decimal_int64(
+          host_signer_decoded(@decode.required(bytes, "retained_bytes")),
+        ),
+      )
+      let execution = host_signer_decoded(
+        @decode.decimal_int64(
+          host_signer_decoded(@decode.required(bytes, "execution_bytes")),
+        ),
+      )
+      match
+        @remote.admit_remote_dispatch_budget(
+          retained,
+          execution,
+          host_selected_text(bytes, "budget_cid"),
+        ) {
+        Ok(value) => Some(value)
+        Err(_) =>
+          raise HostSignerConfigurationStop(InvalidHostSignerConfiguration)
+      }
+    }
+  }
+  { operation_capability_cid, issuer_capability_cid, budget, }
 }
 
 ///|

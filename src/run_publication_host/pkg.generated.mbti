@@ -6493,6 +6493,7 @@ pub fn ClientHostExecutionSiteOutputTransfer::admits_output_intent(Self, @remote
 pub struct ClientHostExecutionSiteReceiverRegistration {
   operation_capability_cid : String
   issuer_capability_cid : String
+  budget : @remote_site_protocol.RemoteDispatchBudget?
 }
 
 pub struct ClientHostFileProducerSelection {

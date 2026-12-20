@@ -345,6 +345,31 @@ test "receiver registration requires both existing Resident capability CIDs" {
     .unwrap()
   assert_eq(selected.operation_capability_cid, operation)
   assert_eq(selected.issuer_capability_cid, issuer)
+  let budget = @remote.prepare_remote_dispatch_budget(65536L, 131072L).unwrap()
+  let budget_cid = @remote.remote_dispatch_budget_cid(budget)
+  let budget_wire =
+    #|,"budget":{"retained_bytes":"65536","execution_bytes":"131072","budget_cid":"BUDGET"}}}}
+  let installed = original.strip_suffix("}}}").unwrap().to_owned() +
+    budget_wire.replace_all(old="BUDGET", new=budget_cid)
+  let retained = admit_client_host_signer_configuration(
+    installed, host_signer_read_limits,
+  )
+  .unwrap()
+  .execution_site_receiver_registration()
+  .unwrap().budget.unwrap()
+  assert_eq(@remote.remote_dispatch_budget_cid(retained), budget_cid)
+  assert_eq(
+    @remote.remote_dispatch_budget_capacity(retained),
+    (65536L, 131072L),
+  )
+  assert_true(
+    admit_client_host_signer_configuration(
+      installed.replace_all(old="65536", new="65535"),
+      host_signer_read_limits,
+    )
+    is Err(InvalidHostSignerConfiguration),
+  )
+
   for
     invalid in [
       original.replace_all(old=operation, new="not-a-cid"),

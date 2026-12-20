@@ -55,6 +55,10 @@ fn NativeLocalExecutionSite::admits_receiver_registration(
   offered : @host.ClientValuesSiteSelection,
 ) -> Bool {
   guard self.receiver_registration is Some(registration) else { return false }
+  if registration.budget is Some(budget) &&
+    @remote_site.remote_dispatch_budget_cid(budget) != offered.budget_cid {
+    return false
+  }
   self.matches_placement(
     offered.site_key,
     offered.site_generation,
