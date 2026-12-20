@@ -109,6 +109,30 @@ async function stoppedRun(run: Execution) {
 }
 
 for (const mode of ['local', 'remote'] as const) {
+  test(`${mode}: the original Result description outlives payload availability`, async t => {
+    const wallClock = Date.now;
+    let offset = 0;
+    t.mock.method(Date, 'now', () => wallClock() + offset);
+    const fixture = await installed(t, mode);
+    const run = await fixture.client.start(program);
+    await stoppedRun(run);
+    const result = run.result('answer');
+    const original = await result.describe();
+    assert.equal(original.resultName, 'answer');
+    assert.deepEqual(original.ref, run.ref);
+    assert.deepEqual(await result.all(), [{id: 1}, {id: 2}]);
+
+    const hour = 60 * 60 * 1000;
+    // Both transports use a finite adopted profile. Advance beyond either
+    // payload window, then beyond the separately retained metadata.
+    offset = 25 * hour;
+    assert.deepEqual(await result.describe(), original);
+    await assert.rejects(result.all(), {code: 'ResultUnavailable', rowsYielded: 0});
+    offset = 8 * 24 * hour;
+    await assert.rejects(result.describe(), {code: 'ResultDescriptionUnavailable'});
+    fixture.passed();
+  });
+
   test(`${mode}: combined wait holds the same revision until its deadline`, async t => {
     const fixture = await installed(t, mode);
     const run = await fixture.client.start(program);
