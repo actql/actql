@@ -509,6 +509,10 @@ test "native remote runtime owns success failure and cleanup progression" {
   assert_eq(accepted_execution[0], 0)
   assert_true(same_request_reentry_rejected[0])
   assert_true(other_request_reentry_rejected[0])
+  let local_status = runtime.current_output_status(first).unwrap()
+  assert_eq(@remote.remote_dispatch_response_revision(local_status), completion.revision)
+  let local_evidence = @remote.remote_dispatch_response_evidence(local_status).unwrap()
+  assert_eq(@remote.remote_execution_evidence_cid(local_evidence), completion.evidence_cid)
   assert_eq(
     completion.dispatch_request_cid,
     @remote.dispatch_request_identity(first),

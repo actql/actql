@@ -23,6 +23,7 @@ pub(all) enum ClientCapturedSiteDispatchIssue {
 ///|
 pub struct ClientCapturedSiteDispatch {
   admission : @remote.CoordinatorDispatchIntentAdmission
+  input : @remote.RemoteInputBinding
   wire : String
   destination : @remote.RemoteRetainedInputDestination
 }
@@ -428,6 +429,7 @@ fn admit_original_site_delivery(
   @remote.remote_poll_dispatch_materials_json(request, input, original.wire)
   .map(wire => {
     admission,
+    input,
     wire,
     destination: selected_site_destination(selected),
   })

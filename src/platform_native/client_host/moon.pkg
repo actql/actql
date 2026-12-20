@@ -77,6 +77,7 @@ import {
   "actql/actql/platform_native/remote_resident_host" @resident,
   "actql/actql/platform_native/remote_standard_host" @remote_output,
   "actql/actql/platform_native/remote_runtime",
+  "actql/actql/execution_site" @site,
   "actql/actql/platform_native/run_publication" @native_publication,
   "actql/actql/platform_native/publication_store",
   "actql/actql/platform_native/retained_task_file" @retained_file,
@@ -103,7 +104,6 @@ import {
 }
 
 import {
-  "actql/actql/execution_site" @site,
   "actql/actql/platform_local/journal_sqlite" @local_journal,
   "actql/actql/physical_manifest" @manifest,
 } for "wbtest"

@@ -31,6 +31,14 @@ pub struct NodeOutboundSiteGatewayMaterial {
 pub type NodePlacedFileSitePortsInput
 
 ///|
+type NodeOpenAdoptedFileProducer = (
+  @site.ExecutionSite,
+  @runtime_bundle.NativeRuntimeBundleStore,
+  @runtime_bundle.NativeActiveRuntimeBinding,
+  Int64,
+) -> Result[Unit, @remote_runtime.NativeRemoteRuntimeIssue]
+
+///|
 /// Place the physical listener under the same Host lifetime before opening it.
 /// The adopted Read has returned before any listener or transport is acquired.
 /// Failed startup retains its close operation until the original Host returns it.
@@ -38,7 +46,7 @@ pub type NodePlacedFileSitePortsInput
 pub fn client_initialize_installed_file_site(
   original : InstalledLocalRuntime,
   fingerprint : (String) -> String,
-  construct : (NodeOutboundSiteGatewayMaterial) -> @js_async.Promise[
+  construct : (NodeOutboundSiteGatewayMaterial, NodeOpenAdoptedFileProducer) -> @js_async.Promise[
     NodePlacedFileSitePortsInput,
   ],
   close : () -> @js_async.Promise[Bool],
@@ -71,7 +79,22 @@ pub fn client_initialize_installed_file_site(
       startup.site.receiver_registration is Some({ budget: Some(_), .. }) else {
       return Ok(false)
     }
-    original.placed_file_site_close = Some(close)
+    let producer : Ref[@installed_host.NativeLocalFileProducerRuntime?] = Ref(
+      None,
+    )
+    original.placed_file_site_close = Some(() => {
+      @js_async.Promise::from_async(async fn() noraise {
+        if producer.val is Some(runtime) {
+          if !runtime.close() {
+            return false
+          }
+          producer.val = None
+        }
+        close().wait() catch {
+          _ => false
+        }
+      })
+    })
     let material : NodeOutboundSiteGatewayMaterial = {
       host: listener.host,
       port: listener.port,
@@ -98,11 +121,32 @@ pub fn client_initialize_installed_file_site(
         }
       }),
     }
-    let ports = construct(material).wait() catch {
+    let producer_open_available = Ref(true)
+    defer {
+      producer_open_available.val = false
+    }
+    let open_producer : NodeOpenAdoptedFileProducer = (
+      site,
+      bundles,
+      active,
+      maximum,
+    ) => {
+      if !producer_open_available.val {
+        return Err(@remote_runtime.Closed)
+      }
+      producer_open_available.val = false
+      startup
+      .open_producer_runtime(site, bundles, active, maximum)
+      .map(runtime => producer.val = Some(runtime))
+    }
+    let ports = construct(material, open_producer).wait() catch {
       _ => return Err(Adoption(OriginalResourceScopePending))
     }
+    guard producer.val is Some(runtime) else {
+      return Err(Adoption(OriginalResourceScopePending))
+    }
     journal
-    .install_file_site_placement(startup, ports.original())
+    .install_file_site_placement(startup, runtime, ports.original())
     .map_err(issue => Adoption(issue))
     .map(_ => true)
   })

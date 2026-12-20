@@ -426,6 +426,8 @@ pub fn prepare_reject_execution_evidence(DispatchRecord) -> Result[DispatchTrans
 
 pub fn prepare_remote_dispatch_budget(Int64, Int64) -> Result[RemoteDispatchBudget, DispatchIssue]
 
+pub fn prepare_remote_dispatch_status(DispatchRecord, RemoteExecutionEvidence?, RemoteManagedOutputSubject?, RemoteManagedOutputMeasurement?, source_observation? : RemoteSourceObservation?) -> Result[RemoteDispatchResponse, DispatchIssue]
+
 pub fn prepare_remote_effect_checkpoint_report(DispatchRequest, @checkpoint_runtime.PersistedCheckpoint, @checkpoint_runtime.WireLimits) -> Result[RemoteEffectCheckpointReport, DispatchIssue]
 
 pub fn prepare_remote_effect_completion_report(RemoteEffectResumeDelivery, String, @checkpoint_runtime.WireLimits) -> Result[RemoteEffectCompletionReport, DispatchIssue]

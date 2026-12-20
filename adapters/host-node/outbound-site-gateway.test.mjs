@@ -316,6 +316,7 @@ test('placed output offers once and acknowledges only through the original owner
     let close;
     let receivedBytes = 0;
     let borrowed;
+    const openProducer = () => assert.fail('the wire fixture has no producer Runtime');
     const abi = {
       async clientInitializeInstalledFileSite(_, _fingerprint, open, retire) {
         close = retire;
@@ -325,7 +326,7 @@ test('placed output offers once and acknowledges only through the original owner
           output: {origin: 'https://127.0.0.1:0', route: 'direct',
             source_site_key: 'site-a', source_site_generation: 1,
             destination_site_key: 'publication-a', destination_site_generation: 3},
-        });
+        }, openProducer);
         return {$tag: 1, _0: true};
       },
       clientBorrowPlacedDirectBody(original, transferCid, siteKey, generation, verb, path,
@@ -347,7 +348,8 @@ test('placed output offers once and acknowledges only through the original owner
     assert.equal(await initializeAdoptedPlacedFileSite(abi, {}, {
       control: outputControl, idlePollMilliseconds: 10,
     }, {
-      async prepare(opened, _, openDirectReturn) {
+      async prepare(opened, _, openDirectReturn, lendProducer) {
+        assert.equal(lendProducer, openProducer);
         gateway = opened;
         returnListener = await openDirectReturn();
       },

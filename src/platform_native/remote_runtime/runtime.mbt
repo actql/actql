@@ -904,6 +904,14 @@ pub fn NativeRemoteRuntime::observed_completion(
   self : NativeRemoteRuntime,
   request : @remote.DispatchRequest,
 ) -> Result[NativeRemoteRuntimeCompletion, NativeRemoteRuntimeIssue] {
+  self.observed_output_owner(request).bind(native_remote_runtime_completion)
+}
+
+///|
+fn NativeRemoteRuntime::observed_output_owner(
+  self : Self,
+  request : @remote.DispatchRequest,
+) -> Result[NativeRemoteRuntimeOwner, NativeRemoteRuntimeIssue] {
   if self.closed {
     return Err(Closed)
   }
@@ -919,7 +927,28 @@ pub fn NativeRemoteRuntime::observed_completion(
     @remote.remote_runtime_custody_holding_released(owner.custody) {
     return Err(OutputReaderUnavailable)
   }
-  native_remote_runtime_completion(owner)
+  Ok(owner)
+}
+
+///|
+/// Return the observation of the live original after a confirmed execution.
+/// Its typed evidence is already owned by the Runtime, so success has no
+/// second Journal read before delivery.
+pub fn NativeRemoteRuntime::current_output_status(
+  self : Self,
+  request : @remote.DispatchRequest,
+) -> Result[@remote.RemoteDispatchResponse, NativeRemoteRuntimeIssue] {
+  let owner = match self.observed_output_owner(request) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  @remote.prepare_remote_dispatch_status(
+    owner.record,
+    owner.evidence,
+    owner.subject,
+    owner.measurement,
+    source_observation=owner.output.bind(output => output.source_observation),
+  ).map_err(issue => Protocol(issue))
 }
 
 ///|
@@ -2119,6 +2148,30 @@ pub fn NativeRemoteRuntime::cleanup(
     }
     Ok(false) => Ok(false)
     Err(issue) => Err(issue)
+  }
+}
+
+///|
+/// Return one owned dispatch. An absent live owner alone cannot confirm a
+/// stopped operation after a lost response or process restart.
+pub fn NativeRemoteRuntime::retire_dispatch(
+  self : Self,
+  request : @remote.DispatchRequest,
+) -> Result[Bool, NativeRemoteRuntimeIssue] {
+  let identity = @remote.dispatch_request_identity(request)
+  if self.admitting.contains(identity) {
+    return Ok(false)
+  }
+  if self.owners.contains(identity) {
+    return self.release(request)
+  }
+  if self.pending_cleanup.contains(identity) {
+    return self.cleanup(request)
+  }
+  match self.journal.require(request) {
+    Ok(record) => Ok(@remote.remote_runtime_record_released(record))
+    Err(@journal.MissingDispatch) => Ok(true)
+    Err(issue) => Err(Journal(issue))
   }
 }
 

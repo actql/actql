@@ -10,6 +10,7 @@ fn execution_site_fixture(
   producer_budget_cid~ : String = execution_site_producer_budget_cid,
   gateway~ : Bool = false,
   gateway_wire~ : String? = None,
+  runtime_material~ : (String, String)? = None,
 ) -> (NativeLocalJournalOpen) -> (NativeLocalJournalCapture, () -> Unit) {
   let (path, root_opening, custody) = product_staging_test_roots()
   let root = local_adoption_open_private_root(path, custody, root_opening~).unwrap()
@@ -75,6 +76,7 @@ fn execution_site_fixture(
     #|{"bundle_name":"native-runtime","components":[{"bytes":"12","cid":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","role":"runtime_executable"}],"connector_registration":"local","connector_revision":"local/1","issuer_authority":"bundle-authority-a","revision":"native/1","strategy_revision":"strategy/1","target_triple":"aarch64-apple-darwin","version":"actql-remote-runtime-bundle/0.1"}
   // Same independently signed vector as Native RuntimeBundle admission.
   let signature = "mbxtoDzdPMPGrO2vJ-BqAHLgZ8mShCscH6TY2yGTWX5vQCUW2eFcxGC9kGVLAwrmL8Dq1H-39S30NH9hokXaDg"
+  let (manifest, signature) = runtime_material.unwrap_or((manifest, signature))
   let public_key = "-----BEGIN PUBLIC KEY-----\n" +
     "MCowBQYDK2VwAyEA0EqyMnQrtKs6E2i9RhXk5tAiSrcaAWuvhSCjMsl3hzc=\n" +
     "-----END PUBLIC KEY-----\n"
@@ -358,6 +360,8 @@ fn execution_site_test_dispatch(
   authority : String,
   grant : String,
   issuer : String,
+  runtime_revision~ : String = execution_site_runtime_bundle_cid,
+  input_cid~ : String? = None,
 ) -> @remote_site.DispatchRequest {
   let cid = execution_site_test_cid
   @remote_site.prepare_dispatch_request(
@@ -368,11 +372,11 @@ fn execution_site_test_dispatch(
     "source-attempt",
     "file-producer",
     2,
-    execution_site_runtime_bundle_cid,
+    runtime_revision,
     "local",
     "local/1",
     "strategy/1",
-    cid("b"),
+    input_cid.unwrap_or(cid("b")),
     cid("c"),
     execution_site_producer_budget_cid,
     issuer,
@@ -1014,4 +1018,159 @@ test "File placement prices carried statistics and uses the adopted budget for c
     assess(3L, 12L, Some(11L), Some(transfer), insufficient, 16L),
     @strategy.SiteCandidateCapacityExceeded,
   )
+}
+
+///|
+#cfg(target="js")
+extern "js" fn create_execution_site_bundle_test_directory() -> String =
+  #| () => {
+  #|   const fs = process.getBuiltinModule('node:fs');
+  #|   const path = process.getBuiltinModule('node:path');
+  #|   const tmp = fs.realpathSync(process.getBuiltinModule('node:os').tmpdir());
+  #|   const root = fs.mkdtempSync(path.join(tmp, 'actql-adopted-file-bundle-'));
+  #|   fs.writeFileSync(path.join(root, '.actql-runtime-bundle.sqlite3'), '', {flag: 'wx', mode: 0o600});
+  #|   return root;
+  #| }
+
+///|
+#cfg(target="js")
+test "Local and configured HTTPS File producers use the original runtime and observe a lost reply" {
+  let primitives = @node_filesystem.node_local_filesystem()
+  // The fixture requires the existing real advisory-lock primitive.
+  guard primitives.open_advisory_lock is Some(_) else { return }
+  let root_path = create_execution_site_bundle_test_directory()
+  defer remove_test_pinned_journal_directory(root_path)
+  let open_root = (path : String) => {
+    @filesystem.open_root_in_current_read_context_with_custody(
+      path,
+      1024,
+      private_root=true,
+      primitives~,
+    )
+  }
+  let root = open_root(root_path).unwrap()
+  let artifact = b"runtime-one"
+  let writer = root
+    .create_writer("runtime-stage", artifact.length().to_int64())
+    .unwrap()
+  writer.append(artifact).unwrap()
+  let generation = writer.seal("runtime-component").unwrap()
+  root.close().unwrap()
+  let component = "sha256:" + @sha.hex(artifact)
+  let manifest =
+    #|{"bundle_name":"native-runtime","components":[{"bytes":"11","cid":"COMPONENT","role":"runtime_executable"}],"connector_registration":"local","connector_revision":"local/1","issuer_authority":"bundle-authority-a","revision":"native/1","strategy_revision":"strategy/1","target_triple":"aarch64-apple-darwin","version":"actql-remote-runtime-bundle/0.1"}
+  let manifest = manifest.replace_all(old="COMPONENT", new=component)
+  let cid = "sha256:" + @sha.hex(@utf8.encode(manifest))
+  let signature = "uEiiGpn1eP-fd03qFXRUB1ADYqE_0kekPwA1HCXMGSdhuk_ecyOECxmymphETVciPuhlFiiA5CS_NW17mTeXAg"
+  let crypto = @crypto.bind_local_crypto(@node_filesystem.node_local_crypto()).unwrap()
+  let ports : @runtime_bundle.NativeRuntimeBundleOpenPorts = {
+    root: open_root,
+    database: (path, maximum) => {
+      @local_journal.open_host_journal(path, true, maximum)
+      .map_err(issue => @runtime_bundle.DatabaseRefused(issue))
+      .map(database => {
+        initialize_test_pinned_journal_catalog(database)
+        database
+      })
+    },
+  }
+  let trust : Array[@runtime_bundle.NativeRuntimeBundleTrust] = [
+    {
+      authority: {
+        issuer_authority: "bundle-authority-a",
+        key_id: "key-a",
+        public_key_pem: "-----BEGIN PUBLIC KEY-----\n" +
+        "MCowBQYDK2VwAyEA0EqyMnQrtKs6E2i9RhXk5tAiSrcaAWuvhSCjMsl3hzc=\n" +
+        "-----END PUBLIC KEY-----\n",
+      },
+      admit_new_bundles: true,
+    },
+  ]
+  let target = "aarch64-apple-darwin"
+  let bundles = @runtime_bundle.open_runtime_bundle_store_with_trust_and_ports(
+    ports, crypto, root_path, trust, target, 22L, 2, 4, 65536L,
+  ).unwrap()
+  defer bundles.close_checked().unwrap()
+  bundles
+  .adopt(
+    "actql-remote-runtime-bundle-signature/0.1", "key-a", cid, manifest, signature,
+    "runtime-component", generation,
+  )
+  .unwrap()
+  |> ignore
+  bundles.activate(cid).unwrap() |> ignore
+  let input = @remote_site.prepare_remote_input_binding("{}", 16).unwrap()
+  for
+    journal_open in [
+      @local_journal.open_host_journal, @local_journal.open_configured_https_host_journal,
+    ] {
+    let open = execution_site_fixture(
+      cid,
+      target,
+      false,
+      file_producer=true,
+      receiver=true,
+      gateway=true,
+      runtime_material=Some((manifest, signature)),
+    )
+    let (host, close) = open(journal_open)
+    defer close()
+    let installation = host
+      .prepare_file_site_installation(cert => Some(cert))
+      .unwrap()
+      .unwrap()
+    let active = bundles
+      .acquire_active_component(component, target, "adopted-file-producer")
+      .unwrap()
+    let wrong = @site.create_site("file-producer", 1, cid, 2, 2, 65536L, 65536L).unwrap()
+    assert_true(
+      installation.open_producer_runtime(wrong, bundles, active, 65536L)
+      is Err(@remote_runtime.Journal(@journal.StaleSiteBinding)),
+    )
+    let site = @site.create_site("file-producer", 2, cid, 2, 2, 65536L, 65536L).unwrap()
+    let producer = installation
+      .open_producer_runtime(site, bundles, active, 65536L)
+      .unwrap()
+    let request = execution_site_test_dispatch(
+      "main-coordinator",
+      execution_site_test_cid("1"),
+      execution_site_test_cid("2"),
+      runtime_revision=cid,
+      input_cid=Some(@remote_site.remote_input_binding_cid(input)),
+    )
+    let begins = Ref(0)
+    let prepare = () => {
+      begins.val += 1
+      Err(ForeignAcquisition)
+    }
+    let replies : Array[(String, Int32, Int32)] = []
+    let receive = (peer, generation, status) => {
+      replies.push(
+        (
+          peer,
+          generation,
+          @remote_site.remote_dispatch_response_revision(status),
+        ),
+      )
+      Err(DispatchUnconfirmed)
+    }
+    assert_true(producer.publish(request, input, prepare, receive) is None)
+    assert_true(producer.observe(request, receive) is None)
+    assert_eq(begins.val, 1)
+    assert_eq(replies.length(), 2)
+    assert_eq(replies[0], replies[1])
+    assert_eq(replies[0].0, "file-producer")
+    assert_eq(replies[0].1, 2)
+    assert_true(replies[0].2 > 0)
+    assert_eq(
+      producer.journal.start_claimant(request).unwrap(),
+      Some("adopted-file-producer"),
+    )
+    assert_true(producer.runtime.retire_dispatch(request).unwrap())
+    assert_true(producer.close())
+    assert_false(bundles.release("adopted-file-producer").unwrap())
+    assert_true(
+      installation.host.database.read("site_metadata", "binding") is Ok(_),
+    )
+  }
 }

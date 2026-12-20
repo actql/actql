@@ -4734,6 +4734,7 @@ pub struct ClientCapturedInferRunMaterials {
 
 pub struct ClientCapturedSiteDispatch {
   admission : @remote_site_protocol.CoordinatorDispatchIntentAdmission
+  input : @remote_site_protocol.RemoteInputBinding
   wire : String
   destination : @remote_site_protocol.RemoteRetainedInputDestination
 }

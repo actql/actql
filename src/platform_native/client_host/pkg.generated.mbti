@@ -25,6 +25,7 @@ import {
   "actql/actql/execution_authorization",
   "actql/actql/execution_query",
   "actql/actql/execution_relation",
+  "actql/actql/execution_site",
   "actql/actql/logical_request_scope",
   "actql/actql/model_execution",
   "actql/actql/parameter_binding",
@@ -47,6 +48,7 @@ import {
   "actql/actql/platform_native/remote_transfer_client",
   "actql/actql/platform_native/result_access",
   "actql/actql/platform_native/row_source",
+  "actql/actql/platform_native/runtime_bundle",
   "actql/actql/platform_native/salesforce_effect_preview",
   "actql/actql/platform_native/signature",
   "actql/actql/platform_native/sqlite",
@@ -1965,6 +1967,11 @@ pub enum NativeLocalFilePreparationIssue {
 
 type NativeLocalFileProducer
 
+pub struct NativeLocalFileProducerRuntime {
+  // private fields
+}
+pub fn NativeLocalFileProducerRuntime::close(Self) -> Bool
+
 pub struct NativeLocalFileRun {
   mut declarations : NativeLocalDeclaredFileSources?
   mut sources : NativeLocalManagedFileSources?
@@ -2010,6 +2017,7 @@ pub struct NativeLocalFileSiteInstallation {
   // private fields
 }
 pub fn NativeLocalFileSiteInstallation::borrow_producer_site_journal(Self, @remote_site_protocol.SiteDispatchJournal, Int64) -> Result[@remote_journal.Journal, @remote_journal.NativeRemoteJournalIssue]
+pub fn NativeLocalFileSiteInstallation::open_producer_runtime(Self, @execution_site.ExecutionSite, @runtime_bundle.NativeRuntimeBundleStore, @runtime_bundle.NativeActiveRuntimeBinding, Int64) -> Result[NativeLocalFileProducerRuntime, @remote_runtime.NativeRemoteRuntimeIssue]
 
 pub(all) struct NativeLocalFileSitePorts {
   estimate : (@remote_site_protocol.RemoteRetainedInputDestination, Int64, Int64) -> NativeLocalFileSiteEstimate
@@ -2310,7 +2318,7 @@ pub fn NativeLocalJournalCapture::graph_snapshot_store_selected(Self) -> Bool
 pub fn NativeLocalJournalCapture::has_checkpoint_review_holdings_in_original_read(Self) -> Result[Bool, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::inspect_saved_run_in_original_read(Self, NativeLocalPolicyAuthority, NativeClientOriginalRunSelection, (Int32, Int32, Int32)) -> Result[Result[String, NativeClientSavedRunStateIssue], NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::install_authorization_observer(Self, (String, String, String) -> Unit) -> Bool
-pub fn NativeLocalJournalCapture::install_file_site_placement(Self, NativeLocalFileSiteInstallation, NativeLocalFileSitePorts) -> Result[Unit, NativeLocalAdoptionIssue]
+pub fn NativeLocalJournalCapture::install_file_site_placement(Self, NativeLocalFileSiteInstallation, NativeLocalFileProducerRuntime, NativeLocalFileSitePorts) -> Result[Unit, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::issue_configured_https_epoch_in_original_read(Self, String, Bytes, Double) -> Result[(String, NativeClientSubmissionEpoch), NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::issue_epoch_in_original_read(Self, String, String, String, Double) -> Result[NativeClientSubmissionEpoch, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::local_submission_current_in_original_read(Self, String, String, String) -> Bool
@@ -3763,7 +3771,6 @@ pub struct NativePlacedFileOutputReportPoll {
 
 pub(all) struct NativePlacedFilePhysical {
   synchronous : NativePlacedFileSynchronousPhysical
-  publish_producer : async (String, () -> Result[@remote_runtime.NativeRemotePhysicalExecution, NativeLocalFileTransferIssue], (String, Int32, @remote_site_protocol.RemoteDispatchResponse) -> Result[NativePlacedFileObservation, NativeLocalFileTransferIssue]) -> NativePlacedFileObservation? noraise
   plan_transfer : async (NativePlacedFilePoll[@remote_site_protocol.RemoteRetainedInputPlan]) -> Result[@remote_site_protocol.RemoteRetainedInputPlan, NativeLocalFileTransferIssue] noraise
   transfer : async (NativePlacedFilePoll[@remote_site_protocol.RemoteRetainedInputResult], (String) -> Result[NativePlacedFileTransferCurrentPoll, NativeLocalFileTransferIssue], (@run_publication_host.ClientRetainedTransferReceipt) -> Result[Unit, NativeLocalFileTransferIssue], (Int64) -> Result[Unit, @physical_resources.LedgerIssue]) -> Result[NativePlacedFileTransferProgress[Unit], NativeLocalFileTransferIssue] noraise
   send : async (String, (String, Int32, @remote_site_protocol.RemoteDispatchResponse) -> Result[NativePlacedFileObservation, NativeLocalFileTransferIssue], (String, String, Int32) -> Result[@run_publication_host.ClientRetainedConsumerPlan, NativeLocalFileTransferIssue]) -> NativePlacedFileObservation? noraise
@@ -3789,7 +3796,6 @@ pub(all) struct NativePlacedFileSynchronousPhysical {
   compute_metadata_entries : Int32
   compute_name_bytes : Int32
   prepare_compute : (@connector_sdk.ManagedFixedComputeRequest[Int32]) -> Result[@connector_sdk.PreparedManagedExecution[Int32, Unit, @physical_strategy_host.RunIssue], NativeLocalFileTransferIssue]
-  stop_producer : (@remote_site_protocol.DispatchRequest) -> Bool
   transfer_authority : @run_publication_host.ClientRetainedTransferAuthority
   current : (@remote_site_protocol.RemoteRetainedInputDestination) -> Bool
   stopped : (@remote_site_protocol.DispatchRequest?) -> Bool

@@ -86,14 +86,6 @@ fn NodePlacedFileTransferContinuation::original(
 }
 
 ///|
-extern "js" fn NodePlacedFileSiteTransport::publish_producer(
-  self : Self,
-  envelope : String,
-  prepare : @installed_host.NativePlacedFileProducerOutput,
-  receive : @installed_host.NativePlacedFileReceive,
-) -> @js_async.Promise[NodePlacedFileTransportObservation] = "(port, envelope, prepare, receive) => port.publishProducer(envelope, prepare, receive)"
-
-///|
 extern "js" fn NodePlacedFileSiteTransport::plan_transfer(
   self : Self,
   poll : @installed_host.NativePlacedFilePoll[@remote.RemoteRetainedInputPlan],
@@ -181,12 +173,6 @@ fn NodePlacedFileSitePortsInput::original(
     refuse: ports.refuse,
     physical: {
       synchronous: ports.physical,
-      publish_producer: async fn(wire, prepare, receive) noraise {
-        let reply = transport.publish_producer(wire, prepare, receive).wait() catch {
-            _ => return None
-          }
-        reply.borrow(None, observation => Some(observation))
-      },
       plan_transfer: async fn(poll) noraise {
         transport.plan_transfer(poll).wait() catch {
           _ => Err(@installed_host.TransferUnavailable)

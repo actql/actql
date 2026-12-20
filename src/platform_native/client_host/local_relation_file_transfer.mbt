@@ -774,7 +774,7 @@ async fn NativeClientRelationFileWork::prepare_original_file_producer(
   dispatch : @host.ClientCapturedSiteDispatch,
   claim : Bool,
   site_current : (@remote_site.RemoteRetainedInputDestination) -> Bool,
-  publish : async (String, NativePlacedFileReceive) -> NativePlacedFileObservation? noraise,
+  publish : (NativePlacedFileReceive) -> NativePlacedFileObservation?,
   adopted : NativeLocalFileProducer,
   execution : @local.InstalledCapturedSiteExecution,
   observe : async (@remote_site.DispatchRequest, NativePlacedFileReceive) -> NativePlacedFileObservation? noraise,
@@ -852,8 +852,8 @@ async fn NativeClientRelationFileWork::prepare_original_file_producer(
       Ok(value) => value
       Err(issue) => return Err(issue)
     }
-    if body is Some(wire) {
-      return accept(publish(wire, receive))
+    if body is Some(_) {
+      return accept(publish(receive))
     }
   }
   let original = match
@@ -995,7 +995,6 @@ pub(all) struct NativePlacedFileSynchronousPhysical {
     @connector.PreparedManagedExecution[Int32, Unit, @strategy.RunIssue],
     NativeLocalFileTransferIssue,
   ]
-  stop_producer : (@remote_site.DispatchRequest) -> Bool
   transfer_authority : @host.ClientRetainedTransferAuthority
   current : (@remote_site.RemoteRetainedInputDestination) -> Bool
   stopped : (@remote_site.DispatchRequest?) -> Bool
@@ -1007,11 +1006,6 @@ pub(all) struct NativePlacedFileSynchronousPhysical {
 /// with the Transfer until the receipt or a confirmed stop returns it.
 pub(all) struct NativePlacedFilePhysical {
   synchronous : NativePlacedFileSynchronousPhysical
-  publish_producer : async (
-    String,
-    NativePlacedFileProducerOutput,
-    NativePlacedFileReceive,
-  ) -> NativePlacedFileObservation? noraise
   plan_transfer : async (
     NativePlacedFilePoll[@remote_site.RemoteRetainedInputPlan],
   ) -> Result[
@@ -1186,11 +1180,13 @@ fn NativeLocalFileSiteInstallation::borrow_transfer_journal(
 pub fn NativeLocalJournalCapture::install_file_site_placement(
   self : Self,
   original : NativeLocalFileSiteInstallation,
+  producer_runtime : NativeLocalFileProducerRuntime,
   ports : NativeLocalFileSitePorts,
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
   guard !self.closing &&
     self.file_site_placement is None &&
     physical_equal(original.journal, self) &&
+    physical_equal(producer_runtime.installation, original) &&
     original.receiver is Some(receiver) else {
     return Err(OriginalResourceScopePending)
   }
@@ -1337,6 +1333,7 @@ pub fn NativeLocalJournalCapture::install_file_site_placement(
       task,
       compute,
       prepared,
+      producer_runtime,
       physical,
       ports.refuse,
     )
@@ -1370,6 +1367,7 @@ fn NativeClientRelationFileWork::placed_compute_task(
     Unit,
     @strategy.RunIssue,
   ],
+  producer_runtime : NativeLocalFileProducerRuntime,
   physical : NativePlacedFilePhysical,
   refuse : (NativeLocalFileTransferIssue) -> @local.LocalValuesExecutionIssue,
 ) -> Result[@local.InstalledPlacedValuesTask, NativeLocalFileTransferIssue] {
@@ -1599,20 +1597,17 @@ fn NativeClientRelationFileWork::placed_compute_task(
                 producer_dispatch,
                 claim,
                 physical.synchronous.current,
-                (wire, receive) => {
+                receive => {
                   // The parent holds this producer until all dependent
                   // Transfers return, including other checked branches.
                   self.retain_placed_file_producer(() => {
-                    (physical.synchronous.stop_producer)(producer_request)
+                    producer_runtime.runtime.retire_dispatch(producer_request)
+                    is Ok(true)
                   })
-                  let output_started = Ref(false)
-                  (physical.publish_producer)(
-                    wire,
+                  producer_runtime.publish(
+                    producer_request,
+                    producer_dispatch.input,
                     () => {
-                      if output_started.val {
-                        return Err(TransferUnavailable)
-                      }
-                      output_started.val = true
                       self.prepare_file_producer_output(
                         acquisition,
                         producer_request,
@@ -1631,11 +1626,7 @@ fn NativeClientRelationFileWork::placed_compute_task(
                 },
                 adopted,
                 execution,
-                (request, receive) => {
-                  (physical.observe)(request, receive, (_, _, _) => {
-                    Err(TransferUnavailable)
-                  })
-                },
+                (request, receive) => producer_runtime.observe(request, receive),
               ) {
               Ok(Some(producer)) => {
                 if !execution.current() ||
