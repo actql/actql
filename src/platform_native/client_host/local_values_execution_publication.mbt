@@ -176,7 +176,7 @@ async fn[E] NativeLocalJournalCapture::publish_original_local_values(
       start,
       publisher,
       reference,
-      compiled,
+      @host.client_compiled_run_result_names(compiled),
       now(),
       execution_unknown=true,
     )
@@ -191,7 +191,7 @@ async fn[E] NativeLocalJournalCapture::publish_original_local_values(
       start,
       publisher,
       reference,
-      compiled,
+      @host.client_compiled_run_result_names(compiled),
       now(),
     )
     is Ok(confirmed) {
@@ -673,7 +673,7 @@ async fn NativeLocalJournalCapture::drive_original_local_source_publication(
         start,
         publisher,
         reference,
-        run.compiled,
+        @host.client_compiled_run_result_names(run.compiled),
         now(),
       )
       is Ok(confirmed) {

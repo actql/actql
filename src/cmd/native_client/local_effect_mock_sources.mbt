@@ -67,11 +67,10 @@ async fn LocalCommandBusinessPreparation::run_mock_file_effect(
         project_body_error=Some(project),
       ),
       model=Some({
-        operation: () => business.operation,
         files: mock.file_sources,
         adoption_cid: self.host.adoption_cid(),
         models: business.model_work,
-        await_io: fn(work, store) raise Error {
+        await_io: fn(work, _, store) raise Error {
           self.drive_original_model_io(work, store)
         },
       }),

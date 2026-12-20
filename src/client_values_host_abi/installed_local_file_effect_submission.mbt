@@ -170,14 +170,10 @@ async fn InstalledLocalSubmission::run_file_effect(
     }
     let current = () => self.connection.is_open()
     let model : @installed_host.NativeLocalFileEffectModelPorts = {
-      operation: () => self.publication_store.operation,
       files: None,
       adoption_cid: host.adoption_cid(),
       models: self.model.work,
-      await_io: async fn(work, _) raise Error {
-        guard self.publication_store.operation is Some(operation) else {
-          raise InstalledLocalSubmissionStop(PublicationUnavailable)
-        }
+      await_io: async fn(work, operation, _) raise Error {
         work.await_cooperative_file_effect_http(operation)
       },
     }
@@ -194,7 +190,7 @@ async fn InstalledLocalSubmission::run_file_effect(
         execution,
         root_primitives: Some(root_primitives),
         open_store: fn() raise Error {
-          require_installed_local_submission(
+          let store = require_installed_local_submission(
             self.publication_store.open(
               runtime,
               journal,
@@ -203,6 +199,7 @@ async fn InstalledLocalSubmission::run_file_effect(
               execution~,
             ),
           )
+          (self.publication_store.operation.unwrap(), store)
         },
         owner_current: current,
         execution_current: current,

@@ -1958,7 +1958,6 @@ pub struct NativeLocalEffectCompilation {
   _retained_sources : Array[LocalProjectMockEffectSourceInput]
   _retained_models : Array[NativeLocalEffectModelInput]
 }
-pub fn NativeLocalEffectCompilation::accept_file_work_in_original_read(Self, NativeLocalJournalCapture, NativeLocalRunPolicyBinding, @client_local_host.ClientLocalRunInstallationData, NativeLocalFileEffectSubmission, Int32, () -> @publication_store.Store raise) -> (NativeClientSubmittedIntentRecord, @publication_store.Store) raise
 pub fn NativeLocalEffectCompilation::accept_in_original_read(Self, NativeLocalJournalCapture, NativeLocalRunPolicyBinding, NativeClientSubmissionReference, NativeClientSubmittedPreparation, @actql/actql/run_publication.PublicationContract, String, Double) -> Result[Result[NativeClientSubmittedIntentRecord, NativeClientSubmittedEffectMaterialsIssue], NativeLocalAdoptionIssue]
 pub fn[I] NativeLocalEffectCompilation::adopt_file_effect_work(Self, @client_local_host.ClientRequestPreparation[I], I, @physical_resources.PreparationBodyBorrow[@run_publication_host.PreparedClientEffectComputation], Array[LocalProjectMockWriteInstallation], @client_local_host.ClientInstalledSequenceContracts, Int32, (NativeLocalFileEffectWork) -> Unit, () -> Unit, query_contracts? : (String, String)?, model_work? : (() -> NativeClientMockModelWork?)?) -> Result[(NativeLocalFileEffectWork, @client_local_host.ClientInstalledManagedRun), NativeLocalFileEffectAdoptionIssue] raise NativeLocalFileEffectPlanIssue
 pub fn[I] NativeLocalEffectCompilation::adopt_file_plan(Self, @client_local_host.ClientRequestPreparation[I], I, @physical_resources.PreparationBodyBorrow[@run_publication_host.PreparedClientEffectComputation], @client_local_host.ClientInstalledEffectManagedPlan, () -> Unit, (@run_publication_host.ClientModelReadScope) -> Unit) -> Result[@client_local_host.ClientInstalledManagedRun, NativeLocalFileEffectAdoptionIssue]
@@ -2342,18 +2341,17 @@ pub(all) enum NativeLocalFileEffectModelPlanIssue {
 }
 
 pub(all) struct NativeLocalFileEffectModelPorts {
-  operation : () -> NativeLocalStoreOperation?
   files : Array[LocalProjectMockFileSource]?
   adoption_cid : String
   models : Array[NativeClientMockModelWork]
-  await_io : async (NativeClientMockModelWork, @publication_store.Store) -> Unit
+  await_io : async (NativeClientMockModelWork, NativeLocalStoreOperation, @publication_store.Store) -> Unit
 }
 
 pub(all) struct NativeLocalFileEffectPorts[ScopeIssue] {
   arena : @installed_arena_control.InstalledArenaHost
   execution : @installed_arena_control.InstalledArenaRetainedExecution
   root_primitives : @physical_ports.LocalFilesystemPrimitives[@filesystem.NativeFilesystemIssue]?
-  open_store : () -> @publication_store.Store raise
+  open_store : () -> (NativeLocalStoreOperation, @publication_store.Store) raise
   owner_current : () -> Bool
   execution_current : () -> Bool
   clock : () -> String

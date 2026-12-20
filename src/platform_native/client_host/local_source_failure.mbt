@@ -83,7 +83,7 @@ fn NativeLocalJournalCapture::defer_late_source_failure(
             start,
             publisher,
             reference,
-            compiled,
+            @host.client_compiled_run_result_names(compiled),
             now(),
           )
           |> ignore
@@ -106,7 +106,7 @@ fn NativeLocalJournalCapture::retain_original_work_failure_in_original_read(
   start : NativeClientWorkFirstStart,
   publisher : NativeLocalPublisherBinding,
   reference : NativeClientSubmissionReference,
-  compiled : @host.ClientCompiledRun,
+  result_names : Array[String],
   observed_at : String,
   execution_unknown~ : Bool = false,
 ) -> Result[NativeClientSavedRunState, NativeLocalAdoptionIssue] {
@@ -181,7 +181,7 @@ fn NativeLocalJournalCapture::retain_original_work_failure_in_original_read(
             @publication.issue_effect_free_unpublished_run_state_wire(
               run_id,
               observed_at,
-              @host.client_compiled_run_result_names(compiled),
+              result_names,
               run.dispatch_reserved,
               false,
               max_wire,
@@ -212,4 +212,56 @@ fn NativeLocalJournalCapture::retain_original_work_failure_in_original_read(
       .map_err(issue => Journal(issue))
     })
   })
+}
+
+///|
+/// A File Effect failed while opening or reading its checked Source. Return
+/// the original physical children before deciding the saved stop observation.
+fn[ScopeIssue] NativeLocalFileEffectWork::retain_failed_source_in_original_read(
+  self : Self,
+  journal : NativeLocalJournalCapture,
+  policy : NativeLocalRunPolicyBinding,
+  reference : NativeClientSubmissionReference,
+  operation : NativeLocalStoreOperation,
+  store : @publication_store.Store,
+  start : NativeClientWorkFirstStart,
+  ports : NativeLocalFileEffectPorts[ScopeIssue],
+) -> Unit {
+  self.read_lifetime.stop()
+  let returned = ports.with_request(journal, () => {
+    self.acquisition.close_source_reads() is Ok(true)
+  }) catch {
+    _ => false
+  }
+  let (principal, connection) = policy.subjects()
+  guard journal.opening is JournalAcquired(host) &&
+    host.bind_original_run_publisher(
+      operation,
+      principal,
+      connection,
+      self.first.request,
+      self.first.definition,
+      policy.run_installation_name(),
+      store,
+      sdk_policy=policy.sdk_publication_store().map(_ => policy),
+    )
+    is Ok(publisher) else {
+    return
+  }
+  let prepared = self._retained_prepared
+  let names = []
+  for index in 0..<@host.prepared_client_effect_result_count(prepared) {
+    if @host.prepared_client_effect_result_name(prepared, index) is Some(name) {
+      names.push(name)
+    }
+  }
+  journal.retain_original_work_failure_in_original_read(
+    start,
+    publisher,
+    reference,
+    names,
+    (ports.clock)(),
+    execution_unknown=!returned,
+  )
+  |> ignore
 }

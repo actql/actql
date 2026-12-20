@@ -416,21 +416,11 @@ pub fn NativeLocalFileEffectWork::close_direct_request(
   if !self.stop_direct_source_scan() {
     return Ok(false)
   }
-  match self.acquisition.retry_failed_sources() {
-    Err(issue) => return Err(Source(issue))
+  match self.acquisition.close_source_reads() {
+    Err(issue) => return Err(issue)
     Ok(false) => return Ok(false)
     Ok(true) => ()
   }
-  match self.acquisition.close_captures() {
-    Err(issue) => return Err(Source(issue))
-    Ok(false) => return Ok(false)
-    Ok(true) => ()
-  }
-  if self.acquisition.return_reads() is Err(issue) {
-    return Err(Read(issue))
-  }
-  self.acquisition.source_reads.clear()
-  self.acquisition.source_reads.shrink_to_fit()
   if run is Some(managed) &&
     @local.quiesce_installed_managed_run(managed) is Err(issue) {
     return Err(Managed(issue))
@@ -538,9 +528,7 @@ pub fn NativeLocalFileEffectWork::close_request(
   for read in self.keyed_reads {
     match
       read.release((original, _) => {
-        @local.retire_installed_keyed_source_read(original).map(_ => {
-          true
-        })
+        @local.retire_installed_keyed_source_read(original).map(_ => true)
       }) {
       Err(_) => return Ok(false)
       Ok(_) => ()
@@ -617,4 +605,26 @@ pub fn finish_file_effect_keyed_lookup_cleanup(
   let work = @host.client_keyed_lookup_input_work(lookup)
   let quantum = Int64::max(1L, Int64::min(work, 2147483647L)).to_int()
   @host.cleanup_client_keyed_lookup_input(lookup, quantum)
+}
+
+///|
+fn NativeLocalFileEffectSources::close_source_reads(
+  self : Self,
+) -> Result[Bool, NativeLocalFileEffectCloseIssue] {
+  match self.retry_failed_sources() {
+    Err(issue) => return Err(Source(issue))
+    Ok(false) => return Ok(false)
+    Ok(true) => ()
+  }
+  match self.close_captures() {
+    Err(issue) => return Err(Source(issue))
+    Ok(false) => return Ok(false)
+    Ok(true) => ()
+  }
+  if self.return_reads() is Err(issue) {
+    return Err(Read(issue))
+  }
+  self.source_reads.clear()
+  self.source_reads.shrink_to_fit()
+  Ok(true)
 }

@@ -15,7 +15,10 @@ fn LocalCommandBusinessPreparation::file_effect_ports(
     arena,
     execution,
     root_primitives: None,
-    open_store: () => self.open_mock_effect_store(installation),
+    open_store: fn() raise Error {
+      let store = self.open_mock_effect_store(installation)
+      (business.operation.unwrap(), store)
+    },
     owner_current: () => self.owns_file_effect_read(state, run),
     execution_current: () => {
       !self.original.closing &&
