@@ -32,6 +32,16 @@ fn NativeLocalPublisherBinding::placed_start_current(
 }
 
 ///|
+fn NativeLocalPublisherBinding::owns_placed_compute(
+  self : Self,
+  request : @remote_site.DispatchRequest,
+) -> Bool {
+  let (definition, _) = @remote_site.dispatch_request_task_scope(request)
+  definition == @publication.publication_contract_identity(self.definition) &&
+  @remote_site.dispatch_request_journal_key(request)[0] == self.authority.scope
+}
+
+///|
 fn[T] NativeLocalPublisherBinding::with_placed_compute_write(
   self : Self,
   start : NativeClientWorkFirstStart,
@@ -41,13 +51,7 @@ fn[T] NativeLocalPublisherBinding::with_placed_compute_write(
     @journal.NativeRemoteJournalIssue,
   ],
 ) -> Result[T, NativeLocalPublisherBindingIssue] {
-  let (definition, _) = @remote_site.dispatch_request_task_scope(request)
-  guard definition ==
-    @publication.publication_contract_identity(self.definition) &&
-    @remote_site.dispatch_request_journal_key(request)[0] ==
-    self.authority.scope else {
-    return Err(SelectionMismatch)
-  }
+  guard self.owns_placed_compute(request) else { return Err(SelectionMismatch) }
   self.with_original_borrowed_journal((host, operations, loan) => {
     let reads = Some(operations.reads)
     host.journal
@@ -165,4 +169,35 @@ pub fn NativeLocalPublisherBinding::record_original_placed_compute_response(
   .map_err(issue => {
     Journal(placed_delivery_journal_issue(@journal.Protocol(issue)))
   })
+}
+
+///|
+fn[T] NativeLocalPublisherBinding::read_original_placed_compute(
+  self : Self,
+  start : NativeClientWorkFirstStart,
+  request : @remote_site.DispatchRequest,
+  read : (@sqlite.NativeStoreRead) -> Result[
+    T,
+    @journal.NativeRemoteJournalIssue,
+  ],
+) -> Result[T, NativeLocalPublisherBindingIssue] {
+  guard self.owns_placed_compute(request) else { return Err(SelectionMismatch) }
+  self.with_original_borrowed_journal(
+    (host, operations, loan) => {
+      // The Publisher already entered the SQLite Read. Reuse it for the
+      // fresh Start and Coordinator observations without opening a Write.
+      let prior = host.journal.publication_read_locked
+      host.journal.publication_read_locked = true
+      defer {
+        host.journal.publication_read_locked = prior
+      }
+      if !self.placed_start_current(host, operations.reads, start) {
+        return Err(AuthorizationDenied)
+      }
+      read(loan.rows.read_access()).map_err(issue => {
+        Journal(placed_delivery_journal_issue(issue))
+      })
+    },
+    snapshot=true,
+  )
 }

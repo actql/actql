@@ -758,6 +758,18 @@ fn check_borrowed_coordinator_response(
   assert_true(recovered_coordinator_dispatch_evidence(restored) is Some(_))
   assert_true(recovered_coordinator_dispatch_subject(restored) is Some(_))
   assert_true(recovered_coordinator_dispatch_measurement(restored) is Some(_))
+  let (delivery, current) = read_coordinator_consumer_in_original_read(
+    write.read_access(),
+    cold,
+    request,
+  ).unwrap()
+  assert_eq(
+    @remote.remote_input_binding_cid(
+      @remote.remote_poll_dispatch_input_binding(delivery),
+    ),
+    @remote.remote_input_binding_cid(input),
+  )
+  assert_true(matches(current))
   let (record, replay) = stage_coordinator_dispatch_response_in_original_write(
     write, cold, request, status,
   ).unwrap()
@@ -1236,6 +1248,19 @@ test "native Coordinator uses the caller's active Store Write and Read without t
     @remote.coordinator_dispatch_admission_durable_json(admission).unwrap(),
   )
   assert_eq(delivery, original)
+  let (consumer_delivery, record) = read_coordinator_consumer_in_original_read(
+    read, control, request,
+  ).unwrap()
+  assert_true(
+    @remote.coordinator_dispatch_intent_matches_request(record, request),
+  )
+  assert_eq(
+    @remote.remote_input_binding_cid(
+      @remote.remote_poll_dispatch_input_binding(consumer_delivery),
+    ),
+    @remote.remote_input_binding_cid(binding),
+  )
+  assert_eq(@remote.coordinator_dispatch_record_revision(record), 0)
   let foreign = @remote.create_coordinator_dispatch_journal(
     "foreign-coordinator",
   ).unwrap()
@@ -1243,10 +1268,18 @@ test "native Coordinator uses the caller's active Store Write and Read without t
     read_coordinator_dispatch_delivery_in_original_read(read, foreign, request)
     is Err(Protocol(@remote.ForeignCoordinator)),
   )
+  assert_true(
+    read_coordinator_consumer_in_original_read(read, foreign, request)
+    is Err(Protocol(@remote.ForeignCoordinator)),
+  )
   assert_true(read.transaction_active().unwrap())
   database.rollback_journal_write().unwrap()
   assert_true(
     read_coordinator_dispatch_delivery_in_original_read(read, control, request)
+    is Err(Physical(_)),
+  )
+  assert_true(
+    read_coordinator_consumer_in_original_read(read, control, request)
     is Err(Physical(_)),
   )
   database.close_checked().unwrap()

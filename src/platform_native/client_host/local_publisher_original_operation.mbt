@@ -28,6 +28,7 @@ fn[T] NativeLocalStoreOperation::with_publisher_journal_entries(
   self : NativeLocalStoreOperation,
   independent : NativePublisherJournalRead[T],
   borrowed : NativePublisherJournalWrite[T],
+  snapshot~ : Bool = false,
 ) -> Result[T, NativeLocalPublisherBindingIssue] {
   let receiver = self.receiver
   guard self.bridge is Some(bridge) &&
@@ -73,27 +74,34 @@ fn[T] NativeLocalStoreOperation::with_publisher_journal_entries(
   // The body result is retained before later current/return can fail. A lost
   // metadata COMMIT reply remains the original Journal Unknown, never a retry.
   let output : Ref[Result[T, NativeLocalPublisherBindingIssue]?] = Ref(None)
-  let captured = receiver.capture.with_current_adoption_material_in_original_read((
-      host,
-      _material,
-      operations,
-    ) => {
+  let capture = receiver.capture
+  let captured = capture.with_original_journal_queries((host, queries) => {
+    capture
+    .current_original_adoption_material(host, queries)
+    .bind(_ => {
       let operations = {
-        ..operations,
+        ..queries.operation_access(),
         publication_read: loan.read_entry(host.database),
       }
-      let result = match loan {
-        IndependentJournalRead => independent(host, operations)
-        BorrowedJournalWrite(write) => borrowed(host, operations, write)
+      let run = fn() -> Result[Unit, NativeLocalAdoptionIssue] {
+        let result : Result[T, NativeLocalPublisherBindingIssue] = match loan {
+          IndependentJournalRead => independent(host, operations)
+          BorrowedJournalWrite(write) => borrowed(host, operations, write)
+        }
+        output.val = Some(result)
+        match result {
+          Err(Journal(issue)) if issue.requires_transaction_reconciliation() =>
+            Err(Journal(issue))
+          _ => Ok(())
+        }
       }
-      output.val = Some(result)
-      match result {
-        Err(Journal(issue)) if issue.requires_transaction_reconciliation() =>
-          Err(Journal(issue))
-        _ => Ok(())
+      if snapshot {
+        queries.with_original_journal_snapshot(operations.reads, run)
+      } else {
+        run()
       }
-    },
-  )
+    })
+  })
   let body : Result[T, NativeLocalPublisherBindingIssue] = match
     (captured, output.val) {
     (Err(issue), value) => {
@@ -182,6 +190,7 @@ fn[T] NativeLocalPublisherBinding::with_original_journal_read(
 fn[T] NativeLocalPublisherBinding::with_original_borrowed_journal(
   self : Self,
   call : NativePublisherJournalWrite[T],
+  snapshot~ : Bool = false,
 ) -> Result[T, NativeLocalPublisherBindingIssue] {
   self
   .original_publisher_journal_operation()
@@ -189,6 +198,7 @@ fn[T] NativeLocalPublisherBinding::with_original_borrowed_journal(
     operation.with_publisher_journal_entries(
       (_, _) => Err(SelectionMismatch),
       call,
+      snapshot~,
     )
   })
 }

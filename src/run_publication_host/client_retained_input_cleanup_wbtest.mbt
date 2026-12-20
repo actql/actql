@@ -402,6 +402,41 @@ test "captured dependent dispatch uses the live Transfer at its placed Site" {
   assert_true(issue() is Err(RetainedInput(Input(ForeignTransfer))))
   assert_eq(transfer_reads.val, reads_before_revocation + 1)
   assert_eq(authorizations.val, grants_before_withdrawal + 1)
+
+  let (_, record) = @remote.commit_coordinator_dispatch_intent(
+    issued.admission,
+    true,
+  ).unwrap()
+  assert_true(
+    handoff.admit_current_consumer(poll, record, "site-b", 2)
+    is Err(AuthorizationUnavailable),
+  )
+  @remote.commit_coordinator_dispatch_transition(
+    @remote.prepare_coordinator_site_observation(
+      record,
+      0,
+      0,
+      0,
+      0,
+      false,
+      false,
+      None,
+    ).unwrap(),
+    true,
+  ).unwrap()
+  assert_true(
+    handoff.admit_current_consumer(poll, record, "site-b", 2) is Ok(_),
+  )
+  assert_true(
+    handoff.admit_current_consumer(poll, record, "site-b", 1)
+    is Err(InvalidBinding),
+  )
+  assert_true(
+    handoff.admit_current_consumer(poll, record, "site-a", 1)
+    is Err(InvalidBinding),
+  )
+  assert_eq(transfer_reads.val, reads_before_revocation + 1)
+  assert_eq(authorizations.val, grants_before_withdrawal + 1)
 }
 
 ///|

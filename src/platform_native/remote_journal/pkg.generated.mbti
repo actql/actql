@@ -71,6 +71,8 @@ pub fn prepare_sqlite_publication_source_inspection(@sqlite.NativeStoreOperation
 
 pub fn prepare_sqlite_source_inspection(String, Int64, Int64) -> Result[CoordinatorInitializationCleanup, NativeRemoteJournalIssue]
 
+pub fn read_coordinator_consumer_in_original_read(@sqlite.NativeStoreRead, @remote_site_protocol.CoordinatorDispatchJournal, @remote_site_protocol.DispatchRequest) -> Result[(@remote_site_protocol.RemotePollDispatch, @remote_site_protocol.CoordinatorDispatchIntentRecord), NativeRemoteJournalIssue]
+
 pub fn read_coordinator_dispatch_delivery_in_original_read(@sqlite.NativeStoreRead, @remote_site_protocol.CoordinatorDispatchJournal, @remote_site_protocol.DispatchRequest) -> Result[(String, String), NativeRemoteJournalIssue]
 
 pub fn read_coordinator_dispatch_observation_in_original_read(@sqlite.NativeStoreRead, @remote_site_protocol.CoordinatorDispatchJournal, @remote_site_protocol.DispatchRequest) -> Result[RecoveredCoordinatorDispatch, NativeRemoteJournalIssue]

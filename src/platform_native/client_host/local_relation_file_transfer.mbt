@@ -7,6 +7,7 @@ pub(all) enum NativeLocalFileTransferIssue {
   Physical(@resources.LedgerIssue)
   Delivery(NativeLocalPublisherBindingIssue)
   DispatchUnconfirmed
+  RetainedInput(@host.ClientRetainedTaskInputIssue)
   DispatchUnavailable(@remote_site.CoordinatorExecutionObservation)
 }
 
@@ -125,7 +126,7 @@ pub fn NativeClientRelationFileWork::prepare_original_file_compute_dispatch(
 ) -> Result[NativePlacedFileDispatch, NativeLocalFileTransferIssue] {
   execution
   .prepare_dispatch(self.run, coordinator, task_attempt, dispatch_id, handoff)
-  .map(dispatch => { dispatch, coordinator, observe_only: false, })
+  .map(dispatch => { dispatch, coordinator, handoff, observe_only: false, })
   .map_err(issue => Placement(issue))
 }
 
@@ -135,7 +136,50 @@ pub fn NativeClientRelationFileWork::prepare_original_file_compute_dispatch(
 struct NativePlacedFileDispatch {
   dispatch : @local.InstalledCapturedSiteDispatch
   coordinator : @remote_site.CoordinatorDispatchJournal
+  handoff : @host.ClientRetainedTaskHandoff
   mut observe_only : Bool
+}
+
+///|
+/// Lend the exact receiving Site the active Task's retained input route.
+/// The peer comes from the authenticated Site transport. The original Run
+/// publisher owns the Coordinator snapshot and the current Start check.
+pub fn NativeClientRelationFileWork::read_original_file_consumer_plan(
+  self : Self,
+  publisher : NativeLocalPublisherBinding,
+  original : NativePlacedFileDispatch,
+  consumer_cid : String,
+  peer_site : String,
+  peer_generation : Int32,
+) -> Result[@host.ClientRetainedConsumerPlan, NativeLocalFileTransferIssue] {
+  guard self.start is FirstValuesStart(start) else {
+    return Err(ForeignAcquisition)
+  }
+  guard original.dispatch.current(self.run) else {
+    return Err(Placement(@local.TaskNotCurrent))
+  }
+  let request = @remote_site.coordinator_dispatch_admission_request(
+    original.dispatch.delivery().admission,
+  )
+  guard @remote_site.dispatch_request_identity(request) == consumer_cid else {
+    return Err(RetainedInput(@host.InvalidBinding))
+  }
+  self.access.base.operation
+  .with_original_file_delivery_read(() => {
+    publisher.read_original_placed_compute(start, request, read => {
+      @journal.read_coordinator_consumer_in_original_read(
+        read,
+        original.coordinator,
+        request,
+      ).map(pair => {
+        let (delivery, record) = pair
+        original.handoff.admit_current_consumer(
+          delivery, record, peer_site, peer_generation,
+        )
+      })
+    })
+  })
+  .bind(result => result.map_err(issue => RetainedInput(issue)))
 }
 
 ///|

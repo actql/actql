@@ -14,6 +14,8 @@ import {
 // Values
 pub const REMOTE_RUN_MATERIALS_MAX_BYTES : Int32 = 262144
 
+pub fn admit_coordinator_delivery_envelope(DispatchRequest, String) -> Result[RemotePollDispatch, DispatchIssue]
+
 pub fn admit_coordinator_output_plan(DurableCoordinatorDispatchRecord, String, String, String, Int32, Int32, Int64) -> Result[(RemotePollOutput, RemoteOutputPlan), DispatchIssue]
 
 pub fn admit_dispatch_request(String, String, String, Int32, String, String, String, Int32, String, String, String, String, String, String, String, String, String) -> Result[DispatchRequest, DispatchIssue]

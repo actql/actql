@@ -74,12 +74,31 @@ pub fn read_coordinator_dispatch_delivery_in_original_read(
 }
 
 ///|
+/// Read the saved dispatch and the current history from one Coordinator
+/// transaction. The input route and authorization still belong to the Run.
+pub fn read_coordinator_consumer_in_original_read(
+  read : @sqlite.NativeStoreRead,
+  coordinator : @remote.CoordinatorDispatchJournal,
+  request : @remote.DispatchRequest,
+) -> Result[
+  (@remote.RemotePollDispatch, @remote.CoordinatorDispatchIntentRecord),
+  NativeRemoteJournalIssue,
+] {
+  read_original_coordinator_delivery(read, coordinator, request).bind(value => {
+    let (durable, _, delivery) = value
+    @remote.restore_durable_coordinator_dispatch_record(coordinator, durable)
+    .map(record => (delivery, record))
+    .map_err(issue => Protocol(issue))
+  })
+}
+
+///|
 fn read_original_coordinator_delivery(
   read : @sqlite.NativeStoreRead,
   coordinator : @remote.CoordinatorDispatchJournal,
   request : @remote.DispatchRequest,
 ) -> Result[
-  (@remote.DurableCoordinatorDispatchRecord, String),
+  (@remote.DurableCoordinatorDispatchRecord, String, @remote.RemotePollDispatch),
   NativeRemoteJournalIssue,
 ] {
   match original_coordinator_transaction(read) {
@@ -114,8 +133,8 @@ fn read_original_coordinator_delivery(
   }
   coordinator_original_delivery_bytes(read, attempt).bind(body => {
     let wire = @utf8.decode(body) catch { _ => return Err(StateCollision) }
-    @remote.coordinator_delivery_envelope_json(request, wire)
-    .map(original => (history, original))
+    @remote.admit_coordinator_delivery_envelope(request, wire)
+    .map(delivery => (history, wire, delivery))
     .map_err(issue => Protocol(issue))
   })
 }
@@ -139,7 +158,7 @@ pub fn claim_coordinator_initial_delivery_in_original_write(
   if scope[2] != destination.runtime_bundle_cid {
     return Err(Protocol(ForeignSite))
   }
-  let (current, wire) = match
+  let (current, wire, _) = match
     read_original_coordinator_delivery(
       write.read_access(),
       coordinator,
@@ -188,7 +207,7 @@ pub fn read_coordinator_dispatch_observation_in_original_read(
   coordinator : @remote.CoordinatorDispatchJournal,
   request : @remote.DispatchRequest,
 ) -> Result[RecoveredCoordinatorDispatch, NativeRemoteJournalIssue] {
-  let (durable, _) = match
+  let (durable, _, _) = match
     read_original_coordinator_delivery(read, coordinator, request) {
     Ok(value) => value
     Err(issue) => return Err(issue)
@@ -227,7 +246,7 @@ pub fn stage_coordinator_dispatch_response_in_original_write(
   ),
   NativeRemoteJournalIssue,
 ] {
-  let (current, _) = match
+  let (current, _, _) = match
     read_original_coordinator_delivery(
       write.read_access(),
       coordinator,

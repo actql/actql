@@ -55,6 +55,7 @@ pub struct ClientRetainedTaskHandoff {
   priv physical : ClientTransferInput
   read_transfer : () -> String
   current : ClientRetainedInputCurrent
+  max_binding_bytes : Int32
   max_chunks : Int32
   max_manifest_bytes : Int32
   max_referenced_bytes : Int64
@@ -176,6 +177,7 @@ pub fn prepare_client_retained_task_handoff(
     physical: input.physical,
     read_transfer,
     current,
+    max_binding_bytes,
     max_chunks,
     max_manifest_bytes,
     max_referenced_bytes,

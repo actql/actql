@@ -9094,11 +9094,13 @@ pub struct ClientRetainedTaskHandoff {
   saved : @remote_site_protocol.RemoteInputBinding
   read_transfer : () -> String
   current : ClientRetainedInputCurrent
+  max_binding_bytes : Int32
   max_chunks : Int32
   max_manifest_bytes : Int32
   max_referenced_bytes : Int64
   // private fields
 }
+pub fn ClientRetainedTaskHandoff::admit_current_consumer(Self, @remote_site_protocol.RemotePollDispatch, @remote_site_protocol.CoordinatorDispatchIntentRecord, String, Int32) -> Result[ClientRetainedConsumerPlan, ClientRetainedTaskInputIssue]
 
 pub struct ClientRetainedTaskInput {
   producer : ClientRetainedInputProducer
