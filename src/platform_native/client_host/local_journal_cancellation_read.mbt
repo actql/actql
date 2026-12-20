@@ -303,9 +303,7 @@ pub fn[T, Issue] NativeLocalJournalCapture::retained_cancellation_in_original_re
   })
   .bind(publication => {
     retain(identity).bind(_ => {
-      project(
-        identity,
-        self
+      let result = self
         .cancel_operation_in_original_read(
           principal,
           connection,
@@ -317,8 +315,12 @@ pub fn[T, Issue] NativeLocalJournalCapture::retained_cancellation_in_original_re
           publication,
           https_authority,
         )
-        .map(record => OriginalCancellation(record)),
-      )
+        .map(record => OriginalCancellation(record))
+      if result is Ok(OriginalCancellation(record)) &&
+        record.action is (AcceptCancellation | AlreadyRequested) {
+        self.signal_original_source_stop(request)
+      }
+      project(identity, result)
     })
   })
 }
@@ -422,15 +424,7 @@ fn NativeLocalJournalCapture::retained_public_cancellation_in_original_read(
     request,
     open_store,
     _ => Ok(()),
-    (identity, result) => {
-      let reply = retained_cancellation_reply(request, identity, result)
-      if request.attempt_id is Some(_) &&
-        result is Ok(OriginalCancellation(record)) &&
-        record.action is (AcceptCancellation | AlreadyRequested) {
-        self.signal_original_source_stop(request)
-      }
-      reply
-    },
+    (identity, result) => retained_cancellation_reply(request, identity, result),
     issue => issue,
   )
 }
