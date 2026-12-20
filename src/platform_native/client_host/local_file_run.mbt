@@ -1,11 +1,16 @@
 ///|
-/// An installed Site supplies the physical operations for one checked slot.
-pub type NativeLocalFilePlacement = (
-  NativeClientRelationFileWork,
-  NativeLocalPublisherBinding,
-  @host.ClientCapturedTaskRunMaterials,
-  Int32,
-) -> Result[@local.InstalledPlacedValuesTask?, @local.LocalValuesExecutionIssue]
+/// Borrow the original adopted Site operations for the selected File task.
+struct NativeLocalFilePlacement {
+  select : (
+    NativeClientRelationFileWork,
+    NativeLocalPublisherBinding,
+    @host.ClientCapturedTaskRunMaterials,
+    Int32,
+  ) -> Result[
+    @local.InstalledPlacedValuesTask?,
+    @local.LocalValuesExecutionIssue,
+  ]
+}
 
 ///|
 priv enum NativeLocalFileDispatch {
@@ -258,7 +263,7 @@ fn NativeLocalFileRun::select_placed_task(
     self.dispatch is Some(Accepted(original)) else {
     return None
   }
-  Some((work, task) => select(work, publisher, original, task))
+  Some((work, task) => (select.select)(work, publisher, original, task))
 }
 
 ///|

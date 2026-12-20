@@ -119,39 +119,45 @@ fn admit_original_execution_site(
 }
 
 ///|
+fn NativeLocalHostConnection::execution_site_original(
+  self : Self,
+  crypto : @crypto.Library,
+) -> Result[NativeLocalExecutionSite?, NativeLocalAdoptionIssue] {
+  guard self.session.settings.files.iter().any(file => file.name == "host.json") else {
+    return Ok(None)
+  }
+  let select = (name : String) => self.session.selected_configuration(name)
+  select("host.json")
+  .bind(admit_native_local_public_host_configuration)
+  .bind(configuration => {
+    guard configuration.execution_site_files() is Some(files) else {
+      return Ok(None)
+    }
+    admit_original_execution_site(select, files, crypto).bind(site => {
+      guard configuration.file_producer_selection() is Some(producer) else {
+        return Ok(Some(site))
+      }
+      admit_original_execution_site(
+        select,
+        producer.site,
+        crypto,
+        verified=Some((files, site)),
+      )
+      .bind(source => admit_original_file_producer(source, site, producer))
+      .map(file_producer => {
+        Some({ ..site, file_producer: Some(file_producer), })
+      })
+    })
+  })
+}
+
+///|
 /// Verify the signed runtime bundle named by the Site Journal binding while
 /// borrowing the exact administrator originals from the same adoption Read.
 pub fn NativeLocalJournalCapture::execution_site_in_original_read(
   self : Self,
 ) -> Result[NativeLocalExecutionSite?, NativeLocalAdoptionIssue] {
   self.with_current_adoption_material_in_original_read((host, _, _) => {
-    guard host.session.settings.files
-      .iter()
-      .any(file => file.name == "host.json") else {
-      return Ok(None)
-    }
-    let select = (name : String) => host.session.selected_configuration(name)
-    select("host.json")
-    .bind(admit_native_local_public_host_configuration)
-    .bind(configuration => {
-      guard configuration.execution_site_files() is Some(files) else {
-        return Ok(None)
-      }
-      admit_original_execution_site(select, files, self.crypto).bind(site => {
-        guard configuration.file_producer_selection() is Some(producer) else {
-          return Ok(Some(site))
-        }
-        admit_original_execution_site(
-          select,
-          producer.site,
-          self.crypto,
-          verified=Some((files, site)),
-        )
-        .bind(source => admit_original_file_producer(source, site, producer))
-        .map(file_producer => {
-          Some({ ..site, file_producer: Some(file_producer), })
-        })
-      })
-    })
+    host.execution_site_original(self.crypto)
   })
 }

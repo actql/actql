@@ -1939,6 +1939,8 @@ pub(all) enum NativeLocalFileModelPreparationIssue {
   ModelFileModule(@client_local_host.ClientRequestProgramPlanIssue)
 }
 
+type NativeLocalFilePlacement
+
 pub enum NativeLocalFilePreparationIssue {
   OriginalUnavailable
   Installation
@@ -1966,7 +1968,7 @@ pub fn NativeLocalFileProducer::prepare_transfer_intent(Self, @run_publication_h
 pub struct NativeLocalFileRun {
   mut declarations : NativeLocalDeclaredFileSources?
   mut sources : NativeLocalManagedFileSources?
-  placement : ((NativeClientRelationFileWork, NativeLocalPublisherBinding, @run_publication_host.ClientCapturedTaskRunMaterials, Int32) -> Result[@client_local_host.InstalledPlacedValuesTask?, @client_local_host.LocalValuesExecutionIssue])?
+  placement : NativeLocalFilePlacement?
   mut entry : NativeClientRelationFileWorkEntry?
   mut work : NativeClientRelationFileWork?
   mut failure : NativeClientRelationFileWorkFailure?
@@ -1984,7 +1986,7 @@ pub async fn NativeLocalFileRun::drive_original_whole_model(Self, NativeLocalHos
 pub fn NativeLocalFileRun::has_work(Self) -> Bool
 pub fn NativeLocalFileRun::matches_unused_entry(Self, NativeClientRelationFileWorkEntry) -> Bool
 pub fn NativeLocalFileRun::model_recovery(Self) -> NativeRecoveredWholeModelFiles?
-pub fn NativeLocalFileRun::new(placement? : ((NativeClientRelationFileWork, NativeLocalPublisherBinding, @run_publication_host.ClientCapturedTaskRunMaterials, Int32) -> Result[@client_local_host.InstalledPlacedValuesTask?, @client_local_host.LocalValuesExecutionIssue])?) -> Self
+pub fn NativeLocalFileRun::new(placement? : NativeLocalFilePlacement?) -> Self
 pub fn NativeLocalFileRun::prepare_declarations(Self, NativeLocalJournalCapture, NativeLocalDeclaredFileSourceOriginal, String, (Int64, Int64) -> Bool, effect_runtime? : NativeLocalPackagedRuntime?) -> Result[NativeLocalDeclaredFileSources, NativeLocalFilePreparationIssue]
 pub fn NativeLocalFileRun::prepare_installation(Self, NativeLocalJournalCapture, NativeLocalPackagedRuntime, NativeLocalSourceInstallation?, String, @program_check.CheckEnvironment) -> Result[@program_check.CheckEnvironment, NativeLocalFilePreparationIssue]
 pub fn[I] NativeLocalFileRun::prepare_original_local_file_model_module(Self, @client_local_host.ClientRequestPreparation[I], I, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientCompiledRun, @actql/actql/run_publication.PublicationContract, @run_publication_host.ClientTaskCompilation, NativeLocalDeclaredFileSources, @client_local_host.ClientInstalledSequenceContracts, Int32, ((@execution_relation.ExecutionCapacity, @execution_relation.GeneratedSequence, @execution_relation.GeneratedSequence?) -> @local.ManagedProvider)?, ((Int32, @execution_relation.ExecutionCapacity, @execution_relation.GeneratedSequence, @execution_relation.GeneratedSequence?) -> @local.ManagedProvider)?) -> Result[@client_local_host.ClientInstalledManagedCapturePlan, NativeLocalFileModelPreparationIssue]
@@ -1996,6 +1998,16 @@ pub fn NativeLocalFileRun::release_returned_store(Self) -> Unit
 pub fn NativeLocalFileRun::retain_work(Self, Result[NativeClientRelationFileWork, NativeClientRelationFileWorkFailure]) -> Unit
 pub fn NativeLocalFileRun::retire_declarations(Self) -> Unit
 pub fn NativeLocalFileRun::retire_model_publication(Self) -> Bool
+
+pub(all) struct NativeLocalFileSitePorts[P] {
+  coordinator : @remote_site_protocol.CoordinatorDispatchJournal
+  producer : @run_publication_host.ClientRemoteTaskPlacementOffer
+  offer : (NativeClientRelationFileWork, Int32) -> @run_publication_host.ClientRemoteTaskPlacementOffer?
+  registration_at : (@remote_site_protocol.RemoteRetainedInputDestination) -> @connector_sdk.CapabilityRegistration?
+  limits : @run_publication_host.PublicationOutputExportLimits
+  physical : NativePlacedFilePhysical[P]
+  refuse : (NativeLocalFileTransferIssue) -> @client_local_host.LocalValuesExecutionIssue
+}
 
 pub(all) enum NativeLocalFileSourceDeclarationIssue {
   Source(@client_row_source_host.RowHostIssue)
@@ -2256,6 +2268,7 @@ pub fn NativeLocalJournalCapture::bind_packaged_runtime_in_original_read(Self, N
 pub fn NativeLocalJournalCapture::bind_pending_checkpoint_read_in_original_read(Self, NativeLocalPackagedRuntime, (String, Bytes)?) -> Result[(NativeLocalPolicyAuthority, @client_local_host.ClientLocalRunInstallationData), NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::bind_requested_original_result_read_in_original_read(Self, NativeLocalRunPolicyBinding, NativeClientOriginalRunSelection, @publication_store.Store?, String, String, Double, (Int64, Int64) -> Bool, material_file? : String?, file_configuration? : String?, https_authority? : NativeLocalPolicyAuthority?, https_download? : Int64?) -> Result[NativeLocalReadPolicyBinding, NativeLocalReadBindingIssue]
 pub fn NativeLocalJournalCapture::bind_run_policy_profile_in_original_read(Self, String, String, String, String, String, https_authority? : NativeLocalPolicyAuthority?) -> Result[NativeLocalRunPolicyBinding, NativeLocalAdoptionIssue]
+pub fn[P] NativeLocalJournalCapture::borrow_file_site_placement_in_original_read(Self, (NativeLocalExecutionSite) -> NativeLocalFileSitePorts[P]?) -> Result[NativeLocalFilePlacement?, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::check_current(Self) -> NativeLocalJournalCaptureReply
 pub fn NativeLocalJournalCapture::check_current_in_original_read(Self) -> Result[Unit, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::claim_effect_start_in_original_read(Self, @run_publication_host.ClientRequestIdentity, String, String, () -> Bool, (NativeClientWorkFirstStart) -> Unit) -> Result[Result[Unit, NativeClientSourceWorkIssue], NativeLocalAdoptionIssue]
@@ -3896,8 +3909,6 @@ pub(all) struct NativeWholeModelResults {
 pub using @run_publication_host {type ClientCancellationJournalEncoding as NativeClientCancellationRecord}
 
 pub type NativeLocalAcceptedWork[Output, Failure] = async (NativeLocalAcceptedExecution) -> Result[Output, Failure] noraise
-
-pub type NativeLocalFilePlacement = (NativeClientRelationFileWork, NativeLocalPublisherBinding, @run_publication_host.ClientCapturedTaskRunMaterials, Int32) -> Result[@client_local_host.InstalledPlacedValuesTask?, @client_local_host.LocalValuesExecutionIssue]
 
 pub type NativeLocalJournalOpen = (String, Bool, Int64) -> Result[@sqlite.Database, @sqlite.NativeSqliteIssue]
 

@@ -819,6 +819,105 @@ pub(all) struct NativePlacedFilePhysical[P] {
 }
 
 ///|
+/// An installed Coordinator's current registration and physical loans.
+pub(all) struct NativeLocalFileSitePorts[P] {
+  coordinator : @remote_site.CoordinatorDispatchJournal
+  producer : @host.ClientRemoteTaskPlacementOffer
+  offer : (NativeClientRelationFileWork, Int32) -> @host.ClientRemoteTaskPlacementOffer?
+  registration_at : (@remote_site.RemoteRetainedInputDestination) -> @connector.CapabilityRegistration?
+  limits : @host.PublicationOutputExportLimits
+  physical : NativePlacedFilePhysical[P]
+  refuse : (NativeLocalFileTransferIssue) -> @local.LocalValuesExecutionIssue
+}
+
+///|
+/// Bind Local and HTTPS File Work to the same administrator originals.
+/// Borrow only installed handles here. Neither a Read nor a Write survives
+/// this turn into physical send, observation or input Transfer.
+pub fn[P] NativeLocalJournalCapture::borrow_file_site_placement_in_original_read(
+  self : Self,
+  borrow : (NativeLocalExecutionSite) -> NativeLocalFileSitePorts[P]?,
+) -> Result[NativeLocalFilePlacement?, NativeLocalAdoptionIssue] {
+  self.with_current_adoption_material_in_original_read((host, _, _) => {
+    host
+    .execution_site_original(self.crypto)
+    .bind(selected => {
+      guard selected is Some(site) && site.file_producer is Some(producer) else {
+        return Ok(None)
+      }
+      guard borrow(site) is Some(ports) else { return Err(CustodyLost) }
+      let select = fn(
+        work : NativeClientRelationFileWork,
+        publisher : NativeLocalPublisherBinding,
+        materials : @host.ClientCapturedTaskRunMaterials,
+        task : Int32,
+      ) -> Result[
+        @local.InstalledPlacedValuesTask?,
+        @local.LocalValuesExecutionIssue,
+      ] {
+        // A loan from another adopted Host cannot plan or send this Run.
+        if !physical_equal(work.access.base.host, host) {
+          return Err(@local.Fenced)
+        }
+        guard work.access.source is ManagedRelationFiles(_, _) &&
+          publisher.authority.scope ==
+          producer.movement.dispatch.coordinator_authority &&
+          (ports.offer)(work, task) is Some(offer) else {
+          return Ok(None)
+        }
+        let placement = match
+          work.plan_original_file_compute_placement(
+            materials,
+            task,
+            site,
+            [offer][:],
+            (site_key, site_generation, runtime_bundle_cid) => {
+              (ports.physical.current)({
+                site_key,
+                site_generation,
+                runtime_bundle_cid,
+              })
+            },
+            ports.registration_at,
+          ) {
+          Ok(value) => value
+          Err(Placement(@local.Placement(@host.NoEligibleRemoteSite))) =>
+            return Ok(None)
+          Err(issue) => return Err((ports.refuse)(issue))
+        }
+        guard work.start is FirstValuesStart(start) &&
+          @strategy.graph_task_original_index(
+            @strategy.captured_dag_graph(work.run),
+            task,
+          )
+          is Some(original_task) else {
+          return Err(@local.Fenced)
+        }
+        // This Work has the first-start claim. On an unknown response it
+        // observes the same attempt; no repeat or new attempt is authorized.
+        work
+        .placed_compute_task(
+          placement,
+          publisher,
+          ports.coordinator,
+          ports.producer,
+          1,
+          site,
+          1,
+          start.definition_cid + "/compute/" + original_task.to_string(),
+          ports.limits,
+          ports.physical,
+          ports.refuse,
+        )
+        .map(value => Some(value))
+        .map_err(ports.refuse)
+      }
+      Ok(Some({ select, }))
+    })
+  })
+}
+
+///|
 /// Drive the chosen File Compute as one ordinary DAG task. Transfer finishes
 /// before the durable Dispatch; subsequent turns observe that same attempt.
 pub fn[P] NativeClientRelationFileWork::placed_compute_task(

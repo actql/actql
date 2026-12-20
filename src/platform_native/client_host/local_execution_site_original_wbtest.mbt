@@ -159,6 +159,56 @@ test "adopted Site refuses a foreign runtime revision, wrong target, or altered 
 
 ///|
 #cfg(target="js")
+test "Local and HTTPS borrow File Site operations only for their adopted producer" {
+  for
+    journal_open in [
+      @local_journal.open_host_journal, @local_journal.open_configured_https_host_journal,
+    ] {
+    for producer in [false, true] {
+      let open = execution_site_fixture(
+        execution_site_runtime_bundle_cid,
+        "aarch64-apple-darwin",
+        false,
+        file_producer=producer,
+      )
+      let (journal, close) = open(journal_open)
+      defer close()
+      let borrowed : Array[(String, Int32, Bool)] = []
+      let unavailable = fn(
+        site : NativeLocalExecutionSite,
+      ) -> NativeLocalFileSitePorts[Unit]? {
+        borrowed.push(
+          (
+            site.binding.site_key,
+            site.binding.site_generation,
+            site.file_producer is Some(_),
+          ),
+        )
+        None
+      }
+      assert_true(
+        journal.borrow_file_site_placement_in_original_read(unavailable)
+        is Err(OriginalResourceScopePending),
+      )
+      assert_true(borrowed.is_empty())
+      let result = journal
+        .with_original_read(_ => {
+          journal.borrow_file_site_placement_in_original_read(unavailable)
+        })
+        .unwrap()
+      if producer {
+        assert_true(result is Err(CustodyLost))
+        assert_eq(borrowed, [("site-a", 7, true)])
+      } else {
+        assert_true(result is Ok(None))
+        assert_true(borrowed.is_empty())
+      }
+    }
+  }
+}
+
+///|
+#cfg(target="js")
 fn execution_site_test_cid(character : String) -> String {
   "sha256:" + character.repeat(64)
 }
