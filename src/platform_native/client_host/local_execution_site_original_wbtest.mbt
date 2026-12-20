@@ -884,7 +884,7 @@ test "Local and HTTPS lend both peers from one adopted gateway credential file" 
 #cfg(target="js")
 test "Local and HTTPS lend the forward mTLS route from the adopted gateway file" {
   let forward =
-    #|"input_transfer":{"origin":"https://127.0.0.1:51445","key":"forward private key","cert":"producer certificate","ca":"forward CA"},
+    #|"input_transfer":{"origin":"https://127.0.0.1:51445","key":"forward private key","cert":"producer certificate","ca":"forward CA","estimate":{"startup_ms":11,"fixed_ms":5,"per_row_ms":2,"per_wire_byte_ms":1,"retained_bytes":"3","execution_bytes":"4"}},
   let gateway = execution_site_gateway_credential_fixture.replace_all(
     old="\"output_transfer\":",
     new=forward + "\"output_transfer\":",
@@ -914,6 +914,23 @@ test "Local and HTTPS lend the forward mTLS route from the adopted gateway file"
     assert_eq(credentials.origin, "https://127.0.0.1:51445")
     assert_eq(credentials.key, "forward private key")
     assert_eq(credentials.ca, "forward CA")
+    let estimate = credentials.estimate.unwrap()
+    assert_eq(estimate.startup_ms, 11L)
+    let schedule = adopted_file_site_transfer_schedule(estimate).unwrap()
+    assert_eq(schedule.retained_bytes, 3L)
+    assert_eq(schedule.execution_bytes, 4L)
+    let lines = @cost.evaluate_rate_schedule(
+      schedule.rate,
+      Some(3L),
+      Some(12L),
+      None,
+    ).unwrap()
+    let duration = @cost.assess_serial(
+      1,
+      lines,
+      @cost.rate_schedule_work(schedule.rate),
+    ).unwrap()
+    assert_true(duration is @cost.Complete(23L))
     assert_eq(transfer.source.fingerprint, "producer certificate")
     assert_eq(transfer.source.binding.site_key, "file-producer")
     assert_eq(transfer.source.binding.site_generation, 2)
@@ -960,6 +977,7 @@ test "Local and HTTPS lend the forward mTLS route from the adopted gateway file"
         old="https://127.0.0.1:51445",
         new="https://127.0.0.1:51445/other",
       ),
+      gateway.replace_all(old="\"fixed_ms\":5", new="\"fixed_ms\":-5"),
     ] {
     let open = execution_site_fixture(
       execution_site_runtime_bundle_cid,

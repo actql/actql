@@ -1019,7 +1019,6 @@ pub(all) struct NativePlacedFilePhysical {
 ///|
 /// Current Site registration and physical loans for the adopted Coordinator.
 pub(all) struct NativeLocalFileSitePorts {
-  estimate : (@remote_site.RemoteRetainedInputDestination, Int64, Int64) -> NativeLocalFileSiteEstimate
   physical : NativePlacedFilePhysical
   refuse : (NativeLocalFileTransferIssue) -> @local.LocalValuesExecutionIssue
 }
@@ -1167,6 +1166,11 @@ pub fn NativeLocalJournalCapture::install_file_site_placement(
   guard gateway.input_transfer is Some(input_transfer) else {
     return Err(InvalidInput)
   }
+  let transfer_estimate = input_transfer.credentials.estimate.bind(settings => {
+    adopted_file_site_transfer_schedule(settings)
+    .to_option()
+    .map(transfer => (settings.startup_ms, transfer))
+  })
   let select = fn(
     work : NativeClientRelationFileWork,
     publisher : NativeLocalPublisherBinding,
@@ -1183,7 +1187,8 @@ pub fn NativeLocalJournalCapture::install_file_site_placement(
     if !physical_equal(work.access.base.host, host) {
       return Err(@local.Fenced)
     }
-    guard work.access.source is ManagedRelationFiles(owner, _) &&
+    guard transfer_estimate is Some((startup, transfer)) &&
+      work.access.source is ManagedRelationFiles(owner, _) &&
       work.capture_times is Some(_) &&
       gateway.output_transfer is Some(output_transfer) &&
       publisher.authority.scope ==
@@ -1230,14 +1235,13 @@ pub fn NativeLocalJournalCapture::install_file_site_placement(
     let candidate = @connector.prepared_managed_execution_candidate(prepared)
     let rows = statistics.rows.to_int64()
     let bytes = statistics.canonical_wire_bytes.to_int64()
-    let observed = (ports.estimate)(receiver.site.destination, rows, bytes)
     let estimate = plan_adopted_file_site_candidate(
       rows,
       bytes,
       @connector.managed_fixed_compute_candidate_duration(candidate),
       @connector.prepared_managed_execution_capacity(prepared),
-      observed.startup_milliseconds,
-      observed.transfer,
+      Some(startup),
+      Some(transfer),
       receiver.budget,
       physical.synchronous.transfer_authority.max_referenced_bytes,
     )

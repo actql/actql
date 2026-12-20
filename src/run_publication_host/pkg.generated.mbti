@@ -6500,6 +6500,7 @@ pub struct ClientHostExecutionSiteInputTransfer {
   key : String
   cert : String
   ca : String
+  estimate : ClientHostExecutionSiteTransferEstimate?
 }
 
 pub struct ClientHostExecutionSiteListener {
@@ -6528,6 +6529,15 @@ pub struct ClientHostExecutionSiteReceiverRegistration {
   operation_capability_cid : String
   issuer_capability_cid : String
   budget : @remote_site_protocol.RemoteDispatchBudget?
+}
+
+pub struct ClientHostExecutionSiteTransferEstimate {
+  startup_ms : Int64
+  fixed_ms : Int64
+  per_row_ms : Int64
+  per_wire_byte_ms : Int64
+  retained_bytes : Int64
+  execution_bytes : Int64
 }
 
 pub struct ClientHostFileProducerSelection {

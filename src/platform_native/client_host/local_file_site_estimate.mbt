@@ -1,18 +1,35 @@
 ///|
 /// The physically installed route lends its existing rate schedule and
 /// transfer workspace estimate. Unknown measurements stay unknown.
-pub(all) struct NativeLocalFileSiteTransferEstimate {
+priv struct NativeLocalFileSiteTransferEstimate {
   rate : @cost.RateSchedule
   retained_bytes : Int64
   execution_bytes : Int64
 }
 
 ///|
-/// The physical port reports observations for the adopted destination.
-/// The common Host computes the placement estimate against its captured task.
-pub(all) struct NativeLocalFileSiteEstimate {
-  startup_milliseconds : Int64?
-  transfer : NativeLocalFileSiteTransferEstimate?
+/// The route transports one verified chunk stream. Model its work with
+/// the common one-slot schedule; Transfer has no JOIN-pair dimension.
+fn adopted_file_site_transfer_schedule(
+  estimate : @host.ClientHostExecutionSiteTransferEstimate,
+) -> Result[NativeLocalFileSiteTransferEstimate, @cost.RateIssue] {
+  @cost.prepare_rate_schedule(
+    1,
+    [
+      {
+        work_slots: [0],
+        fixed_ms: Some(estimate.fixed_ms),
+        per_row_ms: Some(estimate.per_row_ms),
+        per_wire_byte_ms: Some(estimate.per_wire_byte_ms),
+        per_pair_ms: Some(0L),
+      },
+    ],
+    3,
+  ).map(rate => {
+    rate,
+    retained_bytes: estimate.retained_bytes,
+    execution_bytes: estimate.execution_bytes,
+  })
 }
 
 ///|

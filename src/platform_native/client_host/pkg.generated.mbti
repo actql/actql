@@ -29,7 +29,6 @@ import {
   "actql/actql/logical_request_scope",
   "actql/actql/model_execution",
   "actql/actql/parameter_binding",
-  "actql/actql/physical_cost",
   "actql/actql/physical_resources",
   "actql/actql/physical_strategy",
   "actql/actql/physical_strategy_host",
@@ -2007,11 +2006,6 @@ pub fn NativeLocalFileRun::retain_work(Self, Result[NativeClientRelationFileWork
 pub fn NativeLocalFileRun::retire_declarations(Self) -> Unit
 pub fn NativeLocalFileRun::retire_model_publication(Self) -> Bool
 
-pub(all) struct NativeLocalFileSiteEstimate {
-  startup_milliseconds : Int64?
-  transfer : NativeLocalFileSiteTransferEstimate?
-}
-
 pub struct NativeLocalFileSiteInstallation {
   site : NativeLocalExecutionSite
   coordinator : @remote_site_protocol.CoordinatorDispatchJournal
@@ -2022,15 +2016,8 @@ pub fn NativeLocalFileSiteInstallation::borrow_producer_site_journal(Self, @remo
 pub fn NativeLocalFileSiteInstallation::open_producer_runtime(Self, @execution_site.ExecutionSite, @runtime_bundle.NativeRuntimeBundleStore, @runtime_bundle.NativeActiveRuntimeBinding, Int64) -> Result[NativeLocalFileProducerRuntime, @remote_runtime.NativeRemoteRuntimeIssue]
 
 pub(all) struct NativeLocalFileSitePorts {
-  estimate : (@remote_site_protocol.RemoteRetainedInputDestination, Int64, Int64) -> NativeLocalFileSiteEstimate
   physical : NativePlacedFilePhysical
   refuse : (NativeLocalFileTransferIssue) -> @client_local_host.LocalValuesExecutionIssue
-}
-
-pub(all) struct NativeLocalFileSiteTransferEstimate {
-  rate : @physical_cost.RateSchedule
-  retained_bytes : Int64
-  execution_bytes : Int64
 }
 
 pub(all) enum NativeLocalFileSourceDeclarationIssue {

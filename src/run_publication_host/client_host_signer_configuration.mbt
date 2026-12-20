@@ -106,6 +106,17 @@ pub fn ClientHostExecutionSiteOutputTransfer::admits_output_intent(
 }
 
 ///|
+/// Measured startup, Transfer rate and workspace of the selected route.
+pub struct ClientHostExecutionSiteTransferEstimate {
+  startup_ms : Int64
+  fixed_ms : Int64
+  per_row_ms : Int64
+  per_wire_byte_ms : Int64
+  retained_bytes : Int64
+  execution_bytes : Int64
+}
+
+///|
 /// Client TLS for the File producer's Direct transfer to the execution Site.
 /// Both certificates are bound to the existing adopted peers by the Host.
 pub struct ClientHostExecutionSiteInputTransfer {
@@ -113,6 +124,7 @@ pub struct ClientHostExecutionSiteInputTransfer {
   key : String
   cert : String
   ca : String
+  estimate : ClientHostExecutionSiteTransferEstimate?
 }
 
 ///|
@@ -441,21 +453,65 @@ fn host_execution_site_output_transfer(
 }
 
 ///|
+fn host_execution_site_transfer_estimate(
+  cursor : @decode.Cursor,
+) -> ClientHostExecutionSiteTransferEstimate raise HostSignerConfigurationStop {
+  let fields = host_signer_decoded(
+    @decode.closed_object(cursor, [
+      "startup_ms", "fixed_ms", "per_row_ms", "per_wire_byte_ms", "retained_bytes",
+      "execution_bytes",
+    ]),
+  )
+  let quantity = fn(
+    name : String,
+    count_bytes : Bool,
+  ) raise HostSignerConfigurationStop {
+    let field = host_signer_decoded(@decode.required(fields, name))
+    let value = host_signer_decoded(
+      if count_bytes {
+        @decode.decimal_int64(field)
+      } else {
+        @decode.safe_integer(field)
+      },
+    )
+    if value < 0L {
+      raise HostSignerConfigurationStop(InvalidHostSignerConfiguration)
+    }
+    value
+  }
+  {
+    startup_ms: quantity("startup_ms", false),
+    fixed_ms: quantity("fixed_ms", false),
+    per_row_ms: quantity("per_row_ms", false),
+    per_wire_byte_ms: quantity("per_wire_byte_ms", false),
+    retained_bytes: quantity("retained_bytes", true),
+    execution_bytes: quantity("execution_bytes", true),
+  }
+}
+
+///|
 fn host_execution_site_input_transfer(
   cursor : @decode.Cursor,
 ) -> ClientHostExecutionSiteInputTransfer raise HostSignerConfigurationStop {
   let fields = host_signer_decoded(
-    @decode.closed_object(cursor, ["origin", "key", "cert", "ca"]),
+    @decode.closed_object(cursor, ["origin", "key", "cert", "ca", "estimate"]),
   )
   let origin = host_selected_text(fields, "origin")
   if !@credential.valid_origin(origin) {
     raise HostSignerConfigurationStop(InvalidHostSignerConfiguration)
+  }
+  let estimate = match @decode.field(fields, "estimate") {
+    Missing => None
+    Present(value) => Some(host_execution_site_transfer_estimate(value))
+    ExplicitNull =>
+      raise HostSignerConfigurationStop(InvalidHostSignerConfiguration)
   }
   {
     origin,
     key: host_selected_text(fields, "key"),
     cert: host_selected_text(fields, "cert"),
     ca: host_selected_text(fields, "ca"),
+    estimate,
   }
 }
 

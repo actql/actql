@@ -3064,7 +3064,6 @@ pub type NodePlacedFileHttpReply
 pub type NodePlacedFileSitePortsInput
 
 pub struct NodePlacedFileSiteSynchronous {
-  estimate : (@remote_site_protocol.RemoteRetainedInputDestination, Int64, Int64) -> @client_host.NativeLocalFileSiteEstimate
   physical : @client_host.NativePlacedFileSynchronousPhysical
   refuse : (@client_host.NativeLocalFileTransferIssue) -> @client_local_host.LocalValuesExecutionIssue
 }
