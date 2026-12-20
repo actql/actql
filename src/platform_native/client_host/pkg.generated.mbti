@@ -685,6 +685,10 @@ pub(all) suberror NativeLocalFileEffectTargetIssue {
   Physical(@row_source.NativeRelationFileIssue)
 }
 
+pub(all) suberror NativeLocalFileEffectUnrecordedFailure {
+  NativeLocalFileEffectUnrecordedFailure(Error, NativeLocalFileEffectFailureStateIssue)
+}
+
 pub(all) suberror NativeLocalModelRequestAdmissionIssue {
   ModelQuantitiesUnavailable
   ModelManagedPlan(@client_local_host.ClientInstalledManagedRunIssue)
@@ -2341,6 +2345,11 @@ pub struct NativeLocalFileEffectEvidence {
 pub fn NativeLocalFileEffectEvidence::close(Self) -> Result[Unit, NativeLocalEffectSourceIdentityIssue]
 pub fn NativeLocalFileEffectEvidence::publication_originals(Self) -> (@actql/actql/run_publication.RunEvidenceValue, @actql/actql/run_publication.PublicationContract)?
 pub fn NativeLocalFileEffectEvidence::stop_scan(Self) -> Bool
+
+pub(all) enum NativeLocalFileEffectFailureStateIssue {
+  Publisher(NativeLocalPublisherBindingIssue)
+  Journal(NativeLocalAdoptionIssue)
+}
 
 pub(all) enum NativeLocalFileEffectModelPlanIssue {
   Unsupported

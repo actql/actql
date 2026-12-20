@@ -2967,6 +2967,7 @@ pub(all) enum InstalledLocalSubmissionIssue {
   EffectAcceptance(@client_host.NativeClientSubmittedEffectMaterialsIssue)
   EffectPlan(@client_host.NativeLocalFileEffectPlanIssue)
   EffectProposal(@client_host.NativeLocalEffectProposalIssue)
+  EffectFailureUnrecorded(@client_host.NativeLocalFileEffectUnrecordedFailure)
   ModelApproval(@client_host.NativeLocalModelApprovalIssue)
   ModelRead(@run_publication_host.ClientModelReadPreparationIssue)
   SourceSave(@client_host.NativeLocalSourceSavePreparationIssue)

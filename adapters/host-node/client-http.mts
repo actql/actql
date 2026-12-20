@@ -206,6 +206,7 @@ function responseCode(error: ErrorCode | null | undefined) {
   if (error?.code === 'ClientRequestNotFound' ||
       error?.code === 'ResourceConnectionNotFound') return 404;
   if (error?.code === 'ResourceCatalogUnavailable') return 503;
+  if (error?.code === 'RunFailureRecordingUnavailable') return 503;
   if (error?.code === 'HeldRequestEvidenceUnavailable') return 503;
   if (error?.code === 'RunExplanationReadLimit' || error?.code === 'StaticExplanationReadLimit' ||
       error?.code === 'RunControlReadLimit') return 413;

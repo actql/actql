@@ -76,6 +76,11 @@ async fn LocalCommandBusinessPreparation::run_mock_file_effect(
       },
     ),
   ) catch {
+    @local_host.NativeLocalFileEffectUnrecordedFailure(failure, _) =>
+      project(failure) catch {
+        ClientStop(message) =>
+          stop(message + " (the Run failure could not be recorded)")
+      }
     issue => project(issue)
   }
 }

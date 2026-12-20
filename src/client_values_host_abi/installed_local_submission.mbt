@@ -97,6 +97,9 @@ pub(all) enum InstalledLocalSubmissionIssue {
   EffectAcceptance(@installed_host.NativeClientSubmittedEffectMaterialsIssue)
   EffectPlan(@installed_host.NativeLocalFileEffectPlanIssue)
   EffectProposal(@installed_host.NativeLocalEffectProposalIssue)
+  EffectFailureUnrecorded(
+    @installed_host.NativeLocalFileEffectUnrecordedFailure,
+  )
   ModelApproval(@installed_host.NativeLocalModelApprovalIssue)
   ModelRead(@host.ClientModelReadPreparationIssue)
   SourceSave(@installed_host.NativeLocalSourceSavePreparationIssue)
@@ -1497,6 +1500,8 @@ pub fn client_installed_configured_https_submit(
       let code = match issue {
         Submission(ConfiguredHttpsWrite(refusal)) =>
           refusal.refusal_code().unwrap_or("ClientHostFailure")
+        Submission(EffectFailureUnrecorded(_)) =>
+          "RunFailureRecordingUnavailable"
         Submission(
           SourceWork(
             AuthorizationDenied

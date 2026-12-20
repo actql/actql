@@ -217,6 +217,20 @@ fn NativeLocalJournalCapture::retain_original_work_failure_in_original_read(
 }
 
 ///|
+pub(all) enum NativeLocalFileEffectFailureStateIssue {
+  Publisher(NativeLocalPublisherBindingIssue)
+  Journal(NativeLocalAdoptionIssue)
+}
+
+///|
+pub(all) suberror NativeLocalFileEffectUnrecordedFailure {
+  NativeLocalFileEffectUnrecordedFailure(
+    Error,
+    NativeLocalFileEffectFailureStateIssue,
+  )
+}
+
+///|
 /// Publish the failed observation on the same started Run. Preserve a Model
 /// transport outcome before returning the physical children that prove it.
 fn[ScopeIssue] NativeLocalFileEffectWork::retain_failed_file_effect_in_original_read(
@@ -230,10 +244,13 @@ fn[ScopeIssue] NativeLocalFileEffectWork::retain_failed_file_effect_in_original_
   run : @local.ClientInstalledManagedRun,
   models : Array[NativeClientMockModelWork],
   ports : NativeLocalFileEffectPorts[ScopeIssue],
-) -> Unit {
+) -> Result[Unit, NativeLocalFileEffectFailureStateIssue] {
   self.read_lifetime.stop()
   let (principal, connection) = policy.subjects()
-  guard journal.opening is JournalAcquired(host) &&
+  guard journal.opening is JournalAcquired(host) else {
+    return Err(Journal(Closed))
+  }
+  let publisher = match
     host.bind_original_run_publisher(
       operation,
       principal,
@@ -243,9 +260,9 @@ fn[ScopeIssue] NativeLocalFileEffectWork::retain_failed_file_effect_in_original_
       policy.run_installation_name(),
       store,
       sdk_policy=policy.sdk_publication_store().map(_ => policy),
-    )
-    is Ok(publisher) else {
-    return
+    ) {
+    Ok(publisher) => publisher
+    Err(issue) => return Err(Publisher(issue))
   }
   let at = (ports.clock)()
   let model = models.get(0)
@@ -259,21 +276,25 @@ fn[ScopeIssue] NativeLocalFileEffectWork::retain_failed_file_effect_in_original_
         () => now.to_double(),
         _ => (),
         observe => observe(),
-      ) is Some(Ok(_))
+      )
+      is Some(Ok(_))
     _ => false
   }
   // A stopped receiver without an acknowledged settlement is still an
   // entered call whose outcome may be unknown.
-  let unsettled_call = model is Some(work) && work.entry_recorded &&
+  let unsettled_call = model is Some(work) &&
+    work.entry_recorded &&
     !(work.active is Some(active) &&
-      @infer.execution_stopped(active) &&
-      !@infer.unknown_calls(active))
+    @infer.execution_stopped(active) &&
+    !@infer.unknown_calls(active))
   let returned = ports.with_request(journal, () => {
     self.close_request(Some(run), models) is Ok(true)
   }) catch {
     _ => false
   }
-  if observed_model { return }
+  if observed_model {
+    return Ok(())
+  }
   let prepared = self._retained_prepared
   let names = []
   for index in 0..<@host.prepared_client_effect_result_count(prepared) {
@@ -281,7 +302,8 @@ fn[ScopeIssue] NativeLocalFileEffectWork::retain_failed_file_effect_in_original_
       names.push(name)
     }
   }
-  journal.retain_original_work_failure_in_original_read(
+  journal
+  .retain_original_work_failure_in_original_read(
     start,
     publisher,
     reference,
@@ -289,5 +311,6 @@ fn[ScopeIssue] NativeLocalFileEffectWork::retain_failed_file_effect_in_original_
     at,
     execution_unknown=unsettled_call || !returned,
   )
-  |> ignore
+  .map(_ => ())
+  .map_err(issue => Journal(issue))
 }

@@ -77,31 +77,45 @@ pub async fn[ScopeIssue] NativeLocalFileEffectWork::run_in_original_read(
   let retain_start = (start, operation, store) => {
     started = Some((start, operation, store))
   }
-  errdefer {
-    if started is Some((start, operation, store)) {
-      self.retain_failed_file_effect_in_original_read(
-        journal,
-        policy,
-        submission.reference,
-        operation,
-        store,
-        start,
-        run,
-        model.models,
-        ports,
+  let mut recording_issue = None
+  try {
+    errdefer (if started is Some((start, operation, store)) {
+      if self.retain_failed_file_effect_in_original_read(
+          journal,
+          policy,
+          submission.reference,
+          operation,
+          store,
+          start,
+          run,
+          model.models,
+          ports,
+        )
+        is Err(issue) {
+        recording_issue = Some(issue)
+      }
+    })
+    if self.first._retained_models.is_empty() {
+      self.run_direct_in_original_read(
+        journal, policy, installation, submission, run, installations, record_bytes,
+        ports, retain_start,
+      )
+    } else {
+      self.run_model_in_original_read(
+        journal, run, policy, submission, installation, installations, record_bytes,
+        model, ports, retain_start,
       )
     }
+  } catch {
+    failure => {
+      let reported : Error = match recording_issue {
+        Some(recording) =>
+          NativeLocalFileEffectUnrecordedFailure(failure, recording)
+        None => failure
+      }
+      raise reported
+    }
   }
-  if self.first._retained_models.is_empty() {
-    return self.run_direct_in_original_read(
-      journal, policy, installation, submission, run, installations, record_bytes,
-      ports, retain_start,
-    )
-  }
-  self.run_model_in_original_read(
-    journal, run, policy, submission, installation, installations, record_bytes,
-    model, ports, retain_start,
-  )
 }
 
 ///|
@@ -573,11 +587,7 @@ fn[ScopeIssue] NativeLocalFileEffectWork::run_direct_in_original_read(
     )
   }
   let (started, completed) = self.capture_file_sources_in_original_read(
-    journal,
-    run,
-    ports,
-    authorize,
-    progress,
+    journal, run, ports, authorize, progress,
   )
   let bound = self.first.bound
   let (host, captured, direct) = ports.with_request(journal, () => {

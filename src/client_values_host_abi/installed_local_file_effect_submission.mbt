@@ -271,6 +271,8 @@ fn installed_local_file_effect_issue(
 ) -> InstalledLocalSubmissionIssue {
   match original {
     InstalledLocalSubmissionStop(issue) => issue
+    @installed_host.NativeLocalFileEffectUnrecordedFailure(_, _) as failure =>
+      EffectFailureUnrecorded(failure)
     @installed_host.NativeLocalFileEffectAcceptanceIssue::Journal(issue)
     | @installed_host.NativeLocalFileEffectAcceptanceIssue::Publication(
       Binding(issue),
