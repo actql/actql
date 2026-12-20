@@ -909,6 +909,7 @@ test "Local and HTTPS lend the forward mTLS route from the adopted gateway file"
       .prepare_file_site_installation(fingerprint)
       .unwrap()
       .unwrap()
+    assert_true(adoption.has_transfer_estimate())
     let transfer = adoption.gateway.input_transfer.unwrap()
     let credentials = transfer.credentials
     assert_eq(credentials.origin, "https://127.0.0.1:51445")
@@ -967,6 +968,29 @@ test "Local and HTTPS lend the forward mTLS route from the adopted gateway file"
       journal.prepare_file_site_installation(fingerprint) is Err(SourceChanged),
     )
   }
+  let unpriced = forward.replace_all(
+    old=(
+      #|,"estimate":{"startup_ms":11,"fixed_ms":5,"per_row_ms":2,"per_wire_byte_ms":1,"retained_bytes":"3","execution_bytes":"4"}
+    ),
+    new="",
+  )
+  let open = execution_site_fixture(
+    execution_site_runtime_bundle_cid,
+    "aarch64-apple-darwin",
+    false,
+    file_producer=true,
+    receiver=true,
+    gateway=true,
+    gateway_wire=Some(gateway.replace_all(old=forward, new=unpriced)),
+  )
+  let (journal, close) = open(@local_journal.open_host_journal)
+  defer close()
+  let adoption = journal
+    .prepare_file_site_installation(cert => Some(cert))
+    .unwrap()
+    .unwrap()
+  assert_true(adoption.gateway.input_transfer is Some(_))
+  assert_false(adoption.has_transfer_estimate())
   for
     invalid in [
       gateway.replace_all(

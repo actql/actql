@@ -152,7 +152,8 @@ A measured `input_transfer.estimate` can supply `startup_ms`, `fixed_ms`,
 `per_row_ms`, and `per_wire_byte_ms` as nonnegative integers, plus
 `retained_bytes` and `execution_bytes` as decimal strings. File placement
 uses these coefficients with the captured row count and canonical wire
-size. When the route estimate is absent, its placement cost stays unknown.
+size. When the route estimate is absent, its placement cost stays unknown and
+the Host skips opening the File placement transfer and listener.
 
 ### `run_policy` and `effect_policy`
 

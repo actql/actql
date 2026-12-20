@@ -85,7 +85,8 @@ pub fn client_initialize_installed_file_site(
       Err(issue) => return Err(Adoption(issue))
     }
     let gateway = startup.gateway
-    guard gateway.listener is Some(listener) &&
+    guard startup.has_transfer_estimate() &&
+      gateway.listener is Some(listener) &&
       gateway.output_transfer is Some(output) &&
       gateway.input_transfer is Some(input) &&
       startup.site.receiver_registration is Some({ budget: Some(_), .. }) else {

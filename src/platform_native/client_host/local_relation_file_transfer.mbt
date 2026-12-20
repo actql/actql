@@ -1034,6 +1034,11 @@ pub struct NativeLocalFileSiteInstallation {
   priv receiver : NativeLocalFileReceiverRegistration?
   coordinator : @remote_site.CoordinatorDispatchJournal
   gateway : NativeLocalSiteGatewayOriginal
+  priv priced_input_transfer : (
+    NativeLocalSiteInputTransfer,
+    Int64,
+    NativeLocalFileSiteTransferEstimate,
+  )?
 }
 
 ///|
@@ -1077,6 +1082,13 @@ pub fn NativeLocalJournalCapture::prepare_file_site_installation(
             if gateway.peers.length() != 2 {
               return Ok(None)
             }
+            let priced_input_transfer = gateway.input_transfer.bind(route => {
+              route.credentials.estimate.bind(settings => {
+                adopted_file_site_transfer_schedule(settings)
+                .to_option()
+                .map(transfer => (route, settings.startup_ms, transfer))
+              })
+            })
             site
             .file_receiver_registration()
             .map(receiver => {
@@ -1087,6 +1099,7 @@ pub fn NativeLocalJournalCapture::prepare_file_site_installation(
                 receiver,
                 coordinator,
                 gateway,
+                priced_input_transfer,
               })
             })
           })
@@ -1095,6 +1108,14 @@ pub fn NativeLocalJournalCapture::prepare_file_site_installation(
     })
   })
   .bind(result => result)
+}
+
+///|
+/// A selected route without measured pricing cannot start placement I/O.
+pub fn NativeLocalFileSiteInstallation::has_transfer_estimate(
+  self : Self,
+) -> Bool {
+  self.priced_input_transfer is Some(_)
 }
 
 ///|
@@ -1163,7 +1184,9 @@ pub fn NativeLocalJournalCapture::install_file_site_placement(
     self.file_site_placement is None &&
     physical_equal(original.journal, self) &&
     physical_equal(producer_runtime.installation, original) &&
-    original.receiver is Some(receiver) else {
+    original.receiver is Some(receiver) &&
+    original.gateway.output_transfer is Some(output_transfer) &&
+    original.priced_input_transfer is Some((input_transfer, startup, transfer)) else {
     return Err(OriginalResourceScopePending)
   }
   let transfer_journal = match
@@ -1173,16 +1196,8 @@ pub fn NativeLocalJournalCapture::install_file_site_placement(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  let { host, site, coordinator, gateway, .. } = original
+  let { host, site, coordinator, .. } = original
   let producer = site.file_producer.unwrap()
-  guard gateway.input_transfer is Some(input_transfer) else {
-    return Err(InvalidInput)
-  }
-  let transfer_estimate = input_transfer.credentials.estimate.bind(settings => {
-    adopted_file_site_transfer_schedule(settings)
-    .to_option()
-    .map(transfer => (settings.startup_ms, transfer))
-  })
   let select = fn(
     work : NativeClientRelationFileWork,
     publisher : NativeLocalPublisherBinding,
@@ -1199,10 +1214,8 @@ pub fn NativeLocalJournalCapture::install_file_site_placement(
     if !physical_equal(work.access.base.host, host) {
       return Err(@local.Fenced)
     }
-    guard transfer_estimate is Some((startup, transfer)) &&
-      work.access.source is ManagedRelationFiles(owner, _) &&
+    guard work.access.source is ManagedRelationFiles(owner, _) &&
       work.capture_times is Some(_) &&
-      gateway.output_transfer is Some(output_transfer) &&
       publisher.authority.scope ==
       producer.movement.dispatch.coordinator_authority &&
       @local.installed_site_transfer_statistics(owner, work.run, task)
