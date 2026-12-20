@@ -140,6 +140,52 @@ pub fn plan_installed_captured_site_placement(
 }
 
 ///|
+/// Derive the registered consumer's request from the captured predecessor.
+pub fn InstalledCapturedSitePlacement::prepare_compute_request(
+  self : Self,
+  capacity : @connector.FixedComputeCapacity,
+  max_entries : Int32,
+  max_name_bytes : Int32,
+) -> Result[
+  @connector.ManagedFixedComputeRequest[Int32],
+  InstalledCapturedSiteDispatchIssue,
+] {
+  let run = self.run
+  let task = self.slot
+  if @strategy.next_captured_task(run) != Some(task) {
+    return Err(TaskNotCurrent)
+  }
+  guard @strategy.graph_task_owner(@strategy.captured_dag_graph(run), task)
+    is Some(owner) else {
+    return Err(Start(@strategy.ForeignCandidate))
+  }
+  let input = match
+    @strategy.captured_task_input(run, task, max_entries, max_name_bytes) {
+    Ok(read) => read
+    Err(issue) => return Err(Start(issue))
+  }
+  guard @strategy.captured_managed_operation_input_binding(
+      run,
+      0,
+      @execution.ordinary_relation_input_binding(input),
+    )
+    is Some(binding) else {
+    return Err(Start(@strategy.Compute(@connector.InputUnavailable)))
+  }
+  let obligations = match
+    @strategy.captured_next_managed_obligations(run, max_entries) {
+    Ok(value) => value
+    Err(_) => return Err(Start(@strategy.Compute(@connector.InvalidLimits)))
+  }
+  @connector.prepare_managed_fixed_compute_request_for_bindings(
+    owner,
+    [binding],
+    capacity,
+    obligations,
+  ).map_err(issue => Start(@strategy.Compute(issue)))
+}
+
+///|
 /// The checked slot owns the existing TaskExecution throughout Transfer,
 /// physical dispatch and completion.
 struct InstalledCapturedSiteExecution {

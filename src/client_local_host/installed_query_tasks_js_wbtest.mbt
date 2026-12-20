@@ -523,7 +523,6 @@ async test "placed Query compute reserves its selected task's original Transfer 
   let run = @host_driver.dispatch_driver_run(
     @builtin.configured_host_driver(value.setup),
   )
-  let graph = @strategy.captured_dag_graph(run)
   let subject = @publication_host.client_direct_acquisition_occurrence_subject(
     value.plan.direct_occurrences.unwrap(),
     0,
@@ -589,27 +588,13 @@ async test "placed Query compute reserves its selected task's original Transfer 
   ).unwrap()
   assert_eq(visited, ["unbound-site", "placed-site"])
   assert_eq(selected.destination().site_key, "placed-site")
-  let owner = @strategy.graph_task_owner(graph, slot).unwrap()
-  let read = @strategy.captured_task_input(run, slot, 100, 10000).unwrap()
-  let binding = @execution.ordinary_relation_input_binding(read)
-  let binding = match @strategy.captured_next_managed_operation_input(run, 0) {
-    Some((step, input)) =>
-      @execution.managed_input_binding_for_operation(
-        binding, owner, step, input,
-      ).unwrap()
-    None => binding
+  let capacity : @connector.FixedComputeCapacity = {
+    contract_cid: "sha256:7d59718b965451d8a19ccf7095b92777ba0cdd8c3bb71f437ab387801fe7271f",
+    max_rows: 10,
+    max_value_bytes: 100,
+    common_fragment: None,
   }
-  let compute : @connector.ManagedFixedComputeRequest[Int32] = @connector.prepare_managed_fixed_compute_request_for_bindings(
-    owner,
-    [binding],
-    {
-      contract_cid: "sha256:7d59718b965451d8a19ccf7095b92777ba0cdd8c3bb71f437ab387801fe7271f",
-      max_rows: 10,
-      max_value_bytes: 100,
-      common_fragment: None,
-    },
-    configured_local_next_managed_obligations(value.setup).unwrap(),
-  ).unwrap()
+  let compute = selected.prepare_compute_request(capacity, 100, 10000).unwrap()
   let original_rows =
     #|[{"id":1},{"id":2}]
   let transfer_bytes = @utf8.encode(original_rows).length().to_int64()
@@ -736,6 +721,10 @@ async test "placed Query compute reserves its selected task's original Transfer 
   assert_eq(offered_bytes, transfer_bytes)
   assert_eq(value.captures.length(), 1)
   assert_eq(@resources.ledger_usage(value.ledger), reserved)
+  assert_true(
+    selected.prepare_compute_request(capacity, 100, 10000)
+    is Err(TaskNotCurrent),
+  )
   assert_true(selected.start(run, candidate(chosen)) is Err(TaskNotCurrent))
   assert_eq(starts.val, 1)
   assert_true(started.charge_transfer(offered_bytes + 1L) is Err(TransferLimit))

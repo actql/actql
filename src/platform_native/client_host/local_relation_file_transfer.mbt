@@ -776,6 +776,13 @@ pub type NativePlacedFileProducerOutput = (
 /// I/O borrowed from one already adopted execution Site and its Transfer.
 /// The prepared execution's lifecycle owns these Transfer and output loans.
 pub(all) struct NativePlacedFilePhysical[P] {
+  compute_capacity : @connector.FixedComputeCapacity
+  compute_metadata_entries : Int32
+  compute_name_bytes : Int32
+  prepare_compute : (@connector.ManagedFixedComputeRequest[Int32]) -> Result[
+    @connector.PreparedManagedExecution[Int32, Unit, @strategy.RunIssue],
+    NativeLocalFileTransferIssue,
+  ]
   publish_producer : async (
     String,
     NativePlacedFileProducerOutput,
@@ -817,11 +824,6 @@ pub(all) struct NativePlacedFilePhysical[P] {
 pub fn[P] NativeClientRelationFileWork::placed_compute_task(
   self : Self,
   placement : @local.InstalledCapturedSitePlacement,
-  prepared : @connector.PreparedManagedExecution[
-    Int32,
-    Unit,
-    @strategy.RunIssue,
-  ],
   publisher : NativeLocalPublisherBinding,
   coordinator : @remote_site.CoordinatorDispatchJournal,
   producer_offer : @host.ClientRemoteTaskPlacementOffer,
@@ -859,6 +861,18 @@ pub fn[P] NativeClientRelationFileWork::placed_compute_task(
   )
   if !adopted.admits_dispatch(producer_request) {
     return Err(RetainedInput(@host.AuthorizationUnavailable))
+  }
+  let prepared = match
+    placement
+    .prepare_compute_request(
+      physical.compute_capacity,
+      physical.compute_metadata_entries,
+      physical.compute_name_bytes,
+    )
+    .map_err(issue => Placement(issue))
+    .bind(physical.prepare_compute) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
   }
   let delivery : Ref[NativePlacedFileDispatch?] = Ref(None)
   let producer_claimed = Ref(false)

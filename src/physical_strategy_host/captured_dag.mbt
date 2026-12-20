@@ -2120,6 +2120,15 @@ pub fn captured_next_managed_operation_input(
   input_index : Int32,
 ) -> (Int32, Int32)? {
   guard next_captured_task(run) is Some(task) else { return None }
+  captured_managed_operation_input_at(run, task, input_index)
+}
+
+///|
+fn captured_managed_operation_input_at(
+  run : CapturedDAG,
+  task : Int32,
+  input_index : Int32,
+) -> (Int32, Int32)? {
   for edge in run.graph.data_iter() {
     if edge.consumer == task && edge.input == input_index {
       return edge.operation_input
@@ -2131,6 +2140,27 @@ pub fn captured_next_managed_operation_input(
     }
   }
   None
+}
+
+///|
+/// Bind an input to the original operation of the next managed task.
+pub fn captured_managed_operation_input_binding(
+  run : CapturedDAG,
+  index : Int32,
+  binding : @execution.ManagedInputBinding,
+) -> @execution.ManagedInputBinding? {
+  guard next_captured_task(run) is Some(task) else { return None }
+  match captured_managed_operation_input_at(run, task, index) {
+    Some((step, operation_input)) =>
+      run.graph
+      .owners_at(task)
+      .bind(owner => {
+        @execution.managed_input_binding_for_operation(
+          binding, owner, step, operation_input,
+        )
+      })
+    None => Some(binding)
+  }
 }
 
 ///|
