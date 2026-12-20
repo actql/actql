@@ -211,7 +211,7 @@ test "Host signer projection enforces explicit byte and cardinality ceilings" {
 ///|
 test "Host configuration references the exact adopted execution Site originals" {
   let wire =
-    #|{"version":"actql-host/0.1","execution_site":{"site_binding":"site.json","bundle_manifest":"runtime.json","bundle_signature":"runtime.sig","bundle_trust":"trust.json"}}
+    #|{"version":"actql-host/0.1","execution_site":{"site_binding":"site.json","bundle_manifest":"runtime.json","bundle_signature":"runtime.sig","bundle_trust":"trust.json","signature_key_id":"runtime-key","target_triple":"aarch64-apple-darwin"}}
   let original = admit_client_host_signer_configuration(
     wire, host_signer_read_limits,
   ).unwrap()
@@ -220,6 +220,8 @@ test "Host configuration references the exact adopted execution Site originals" 
   assert_eq(selected.bundle_manifest, "runtime.json")
   assert_eq(selected.bundle_signature, "runtime.sig")
   assert_eq(selected.bundle_trust, "trust.json")
+  assert_eq(selected.signature_key_id, "runtime-key")
+  assert_eq(selected.target_triple, "aarch64-apple-darwin")
   assert_false(original.has_explicit_signers())
   for
     invalid in [

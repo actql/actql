@@ -17,20 +17,79 @@ fn admit_native_local_public_host_configuration(
 }
 
 ///|
-/// Documents lent by the adopted administrator, before Site authentication.
-pub struct NativeLocalExecutionSiteOriginals {
-  site_binding : Bytes
-  bundle_manifest : Bytes
-  bundle_signature : Bytes
-  bundle_trust : Array[@runtime_bundle.NativeRuntimeBundleTrust]
+/// Local adoption of one exact Site generation and its signed runtime.
+/// Network operations still require the gateway's authenticated peer.
+pub struct NativeLocalExecutionSite {
+  binding : @remote_site.SiteJournalBinding
+  manifest : @bundle.RemoteBundleManifest
 }
 
 ///|
-/// Borrow the selected originals from the same current adoption Read.
-/// The names identify files captured during adoption; no path is opened here.
-pub fn NativeLocalJournalCapture::execution_site_originals_in_original_read(
+fn admit_original_execution_site(
+  select : (String) -> Result[Bytes, NativeLocalAdoptionIssue],
+  files : @host.ClientHostExecutionSiteFiles,
+  crypto : @crypto.Library,
+) -> Result[NativeLocalExecutionSite, NativeLocalAdoptionIssue] {
+  let select_text = name => {
+    select(name).bind(body => {
+      Ok(@utf8.decode(body) catch { _ => return Err(Encoding) })
+    })
+  }
+  let binding = match
+    select_text(files.site_binding).bind(wire => {
+      @remote_site.admit_site_journal_binding_json(wire).map_err(_ => {
+        InvalidInput
+      })
+    }) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  let manifest = match select_text(files.bundle_manifest) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  let signature = match select_text(files.bundle_signature) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  let trust = match
+    select(files.bundle_trust).bind(body => {
+      @runtime_bundle.read_native_runtime_bundle_trust(body, (name, maximum) => {
+        match select(name) {
+          Ok(key) if key.length().to_int64() <= maximum =>
+            Some(@utf8.decode(key) catch { _ => return None })
+          _ => None
+        }
+      }).map_err(_ => InvalidInput)
+    }) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  @runtime_bundle.admit_signed_bundle(
+    crypto,
+    trust.map(entry => entry.authority),
+    "actql-remote-runtime-bundle-signature/0.1",
+    files.signature_key_id,
+    binding.runtime_revision,
+    manifest,
+    signature,
+    files.target_triple,
+  )
+  .map(manifest => { binding, manifest, })
+  .map_err(issue => {
+    match issue {
+      @runtime_bundle.Signature(physical) => Crypto(physical)
+      _ => InvalidInput
+    }
+  })
+}
+
+///|
+/// Verify the signed runtime bundle named by the Site Journal binding while
+/// borrowing the exact administrator originals from the same adoption Read.
+pub fn NativeLocalJournalCapture::execution_site_in_original_read(
   self : Self,
-) -> Result[NativeLocalExecutionSiteOriginals?, NativeLocalAdoptionIssue] {
+) -> Result[NativeLocalExecutionSite?, NativeLocalAdoptionIssue] {
   self.with_current_adoption_material_in_original_read((host, _, _) => {
     guard host.session.settings.files
       .iter()
@@ -38,43 +97,15 @@ pub fn NativeLocalJournalCapture::execution_site_originals_in_original_read(
       return Ok(None)
     }
     let select = (name : String) => host.session.selected_configuration(name)
-    let configuration = select("host.json").bind(
-      admit_native_local_public_host_configuration,
-    )
-    match configuration {
-      Err(issue) => Err(issue)
-      Ok(configuration) => {
-        guard configuration.execution_site_files() is Some(files) else {
-          return Ok(None)
-        }
-        select(files.site_binding).bind(site_binding => {
-          select(files.bundle_manifest).bind(bundle_manifest => {
-            select(files.bundle_signature).bind(bundle_signature => {
-              select(files.bundle_trust)
-              .bind(trust => {
-                @runtime_bundle.read_native_runtime_bundle_trust(trust, (
-                  name,
-                  maximum,
-                ) => {
-                  match select(name) {
-                    Ok(key) if key.length().to_int64() <= maximum =>
-                      Some(@utf8.decode(key) catch { _ => return None })
-                    _ => None
-                  }
-                }).map_err(_ => InvalidInput)
-              })
-              .map(bundle_trust => {
-                Some({
-                  site_binding,
-                  bundle_manifest,
-                  bundle_signature,
-                  bundle_trust,
-                })
-              })
-            })
-          })
-        })
+    select("host.json")
+    .bind(admit_native_local_public_host_configuration)
+    .bind(configuration => {
+      guard configuration.execution_site_files() is Some(files) else {
+        return Ok(None)
       }
-    }
+      admit_original_execution_site(select, files, self.crypto).map(site => {
+        Some(site)
+      })
+    })
   })
 }

@@ -6449,6 +6449,8 @@ pub struct ClientHostExecutionSiteFiles {
   bundle_manifest : String
   bundle_signature : String
   bundle_trust : String
+  signature_key_id : String
+  target_triple : String
 }
 
 type ClientHostSignerConfiguration

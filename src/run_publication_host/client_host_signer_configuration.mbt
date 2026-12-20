@@ -16,6 +16,8 @@ pub struct ClientHostExecutionSiteFiles {
   bundle_manifest : String
   bundle_signature : String
   bundle_trust : String
+  signature_key_id : String
+  target_triple : String
 }
 
 ///|
@@ -122,6 +124,7 @@ pub fn admit_client_host_signer_configuration(
         let fields = host_signer_decoded(
           @decode.closed_object(value, [
             "site_binding", "bundle_manifest", "bundle_signature", "bundle_trust",
+            "signature_key_id", "target_triple",
           ]),
         )
         Some({
@@ -136,6 +139,12 @@ pub fn admit_client_host_signer_configuration(
           ),
           bundle_trust: host_signer_text(
             host_signer_decoded(@decode.required(fields, "bundle_trust")),
+          ),
+          signature_key_id: host_signer_text(
+            host_signer_decoded(@decode.required(fields, "signature_key_id")),
+          ),
+          target_triple: host_signer_text(
+            host_signer_decoded(@decode.required(fields, "target_triple")),
           ),
         })
       }

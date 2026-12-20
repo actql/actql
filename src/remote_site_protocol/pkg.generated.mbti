@@ -120,6 +120,8 @@ pub fn admit_remote_site_poll_operation_json(String) -> Result[RemoteSitePollOpe
 
 pub fn admit_remote_source_observation_json(String, DispatchRequest) -> Result[RemoteSourceObservation, DispatchIssue]
 
+pub fn admit_site_journal_binding_json(String) -> Result[SiteJournalBinding, DispatchIssue]
+
 pub fn advance_durable_coordinator_output_record(DurableCoordinatorOutputRecord, CoordinatorOutputTransition) -> Result[DurableCoordinatorOutputRecord, DispatchIssue]
 
 pub fn classify_remote_runtime_admission(Bool, Bool, Bool, Bool, Bool, Bool, Bool, Bool) -> RemoteRuntimeAdmission
@@ -1231,6 +1233,12 @@ pub(all) enum RemoteSitePollOperation {
 type RemoteSourceObservation
 
 type SiteDispatchJournal
+
+pub struct SiteJournalBinding {
+  site_key : String
+  site_generation : Int32
+  runtime_revision : String
+}
 
 type SiteRestartTransition
 
