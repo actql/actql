@@ -617,6 +617,7 @@ fn NativeClientSourceWork::compute_task_scope(
             match issue {
               Acquisition(_)
               | BroadAcquisition(_)
+              | BroadResidualExecution(Local(_))
               | CooperativeAcquisition(_)
               | Execution(_) =>
                 NativeLocalSourceTaskFailure::Acquisition(Work(issue))

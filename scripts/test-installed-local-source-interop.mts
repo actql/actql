@@ -487,8 +487,12 @@ function inspectFailedOriginal(journal: string) {
   } finally { database.close(); }
 }
 
-async function checkFailedAcquisition(producer: 'sdk' | 'cli', fileSource = false, delayedClose = false) {
-  const name = `${producer}-${fileSource ? 'file' : 'duckdb'}-failed-acquisition${delayedClose ? '-close' : ''}`;
+async function checkFailedAcquisition(producer: 'sdk' | 'cli', {
+  source = 'duckdb', delayedClose = false,
+}: {source?: 'file' | 'duckdb' | 'duckdb-broad'; delayedClose?: boolean} = {}) {
+  const fileSource = source === 'file';
+  const broadResidual = source === 'duckdb-broad';
+  const name = `${producer}-${source}-failed-acquisition${delayedClose ? '-close' : ''}`;
   const {root, sourceDirectory, names, program, runtime, journal, sourceFiles} =
     await fixture(name, {fileSource});
   const unavailable = sourceFiles.at(-1);
@@ -501,7 +505,15 @@ async function checkFailedAcquisition(producer: 'sdk' | 'cli', fileSource = fals
     '', submission, JSON.stringify(names), ...(delayedClose && action === 'fail-acquisition' ? [unavailable] : [])],
     consumer, env, `sdk-${action}`);
   cliCall('adopt-before-acquisition-failure', ['adopt', '--json']);
-  await rename(unavailable, unavailable + '.withheld');
+  if (broadResidual) {
+    const document = JSON.parse(await readFile(program, 'utf8'));
+    // DuckDB can read both tables. The checked second acquisition must fail
+    // when the Local residual evaluates the divisor of a received row.
+    document.stages[1].steps[0].filter = 'id / (id - id) > 0';
+    await writeFile(program, JSON.stringify(document));
+  } else {
+    await rename(unavailable, unavailable + '.withheld');
+  }
   let submitPid: number;
   let failedReply: unknown;
   if (producer === 'sdk') {
@@ -516,12 +528,16 @@ async function checkFailedAcquisition(producer: 'sdk' | 'cli', fileSource = fals
     await writeFile(submission, original.stdout);
     const result = cliCall('cli-fail-acquisition', ['run', '--format', 'json', '--json', '--program-file', basename(program),
       '--submission-ref-file', basename(submission), '--operation-attempt-id', 'failed-acquisition'], 1);
-    assert.match(result.stderr, fileSource
-      ? /LocalOriginalSourceWorkUnavailable:source-(filesystem|unavailable)/u
-      : /LocalSourceWorkUnavailable:acquisition/u);
+    const expectedError = {
+      file: /LocalOriginalSourceWorkUnavailable:source-(filesystem|unavailable)/u,
+      duckdb: /LocalSourceWorkUnavailable:acquisition/u,
+      'duckdb-broad': /LocalSourceWorkUnavailable$/mu,
+    }[source];
+    assert.match(result.stderr, expectedError);
     submitPid = result.pid;
   }
-  for (const path of sourceFiles.slice(0, -1)) await rename(path, path + '.withheld');
+  const available = broadResidual ? sourceFiles : sourceFiles.slice(0, -1);
+  for (const path of available) await rename(path, path + '.withheld');
   const observed = sdkCall('failed-run-status');
   assert.notEqual(observed.pid, submitPid);
   const originalStatus: {ref: RunReference; runId: string} = JSON.parse(observed.stdout);
@@ -565,7 +581,9 @@ async function checkDuckDBSources() {
     await checkRepeatedAcquisitions(producer, 1);
     await checkFailedAcquisition(producer);
   }
-  await checkFailedAcquisition('sdk', false, true);
+  await checkFailedAcquisition('sdk', {delayedClose: true});
+  await checkFailedAcquisition('sdk', {source: 'duckdb-broad'});
+  await checkFailedAcquisition('cli', {source: 'duckdb-broad'});
   return {duckdb: samples, sourceAttemptLimit: {cli: true, sdk: true}};
 }
 
@@ -574,8 +592,8 @@ async function checkFileSources() {
   const sdkFile = await cross('sdk', {fileSource: true});
   assert.deepEqual(sdkFile.logical, nativeFile.logical);
   assert.deepEqual(sdkFile.progress, nativeFile.progress);
-  await checkFailedAcquisition('cli', true);
-  await checkFailedAcquisition('sdk', true);
+  await checkFailedAcquisition('cli', {source: 'file'});
+  await checkFailedAcquisition('sdk', {source: 'file'});
   return {nativeFile, sdkFile};
 }
 
