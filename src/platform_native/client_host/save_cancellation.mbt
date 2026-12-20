@@ -397,17 +397,41 @@ fn NativeClientRunJournal::retire_cancellable_save_entry_locked(
 }
 
 ///|
-fn NativeClientSubmittedIntentRecord::with_cancelled_save_recovery(
+fn NativeClientSubmittedIntentRecord::with_saved_work_recovery(
   self : Self,
   run : NativeClientRunRecord?,
 ) -> Self {
-  let pending = run
-    .map(value => self.cancelled_save_definition(value) is Some(_))
-    .unwrap_or(false)
-  if pending == self.needs_cancelled_save_recovery {
-    return self
+  {
+    ..self,
+    needs_cancelled_save_recovery: run is Some(original) &&
+      self.cancelled_save_definition(original) is Some(_),
+    unstarted_run_replay: run is Some(original) &&
+      self.can_replay_unstarted_run(original),
   }
-  { ..self, needs_cancelled_save_recovery: pending, }
+}
+
+///|
+fn NativeClientSubmittedIntentRecord::can_replay_unstarted_run(
+  self : Self,
+  run : NativeClientRunRecord,
+) -> Bool {
+  run.dispatch_reserved &&
+  !run.physical_start_claimed &&
+  !run.cancellation_requested() &&
+  run.checkpoint is None &&
+  run.debug_park is None &&
+  @host.client_submitted_intent_execution_profile(self.intent) != Debug &&
+  run.effect_material_originals is None &&
+  self.run_state_original is None &&
+  self.run_state_observation == Some((0L, None))
+}
+
+///|
+/// A replay hint from the authenticated original, never a physical start claim.
+pub fn NativeClientSubmittedIntentRecord::unstarted_run_replay(
+  self : Self,
+) -> Bool {
+  self.unstarted_run_replay
 }
 
 ///|
@@ -561,13 +585,22 @@ fn NativeLocalJournalCapture::retain_recovered_cancelled_save_in_original_read(
 }
 
 ///|
-/// Project a started original with an uncommitted publication in the same
-/// Journal snapshot. Only a later original stop or publication advances it.
-fn NativeClientRunJournal::observe_unfinished_save(
+/// Observe a reserved Run without a saved outcome in the same Journal
+/// snapshot. A reservation can precede its physical-start claim.
+fn NativeClientRunJournal::observe_unpublished_reserved_run(
   self : Self,
+  submission : NativeClientSubmittedIntentRecord,
   run : NativeClientRunRecord,
   reads : NativeClientJournalReadAccess,
+  include_started : Bool,
 ) -> Result[NativeClientSavedRunState?, NativeClientRunJournalIssue] {
+  guard submission.run_state_original is None &&
+    submission.run_state_observation == Some((0L, None)) &&
+    run.dispatch_reserved &&
+    run.publication_binding is Some(_) &&
+    (include_started || !run.physical_start_claimed || run.cancellation_requested()) else {
+    return Ok(None)
+  }
   guard @publication.run_definition_namespace(run.definition)
     is Some(namespace_id) &&
     @publication.run_definition_run_id(run.definition) is Ok(run_id) &&
@@ -583,6 +616,11 @@ fn NativeClientRunJournal::observe_unfinished_save(
     if committed {
       return Ok(None)
     }
+    let cancelled_before_start = run.cancellation_requested() &&
+      !run.physical_start_claimed
+    let control = run.work_control(false).map(facts => {
+      { ..facts, physically_unstarted: !run.physical_start_claimed, }
+    })
     guard @publication.issue_effect_free_unpublished_run_state_wire(
         run_id,
         admitted_at,
@@ -592,6 +630,7 @@ fn NativeClientRunJournal::observe_unfinished_save(
         65536,
         8192,
         64,
+        cancelled_before_start~,
       )
       is Ok(wire) &&
       @publication.prepare_run_state_observation(
@@ -601,7 +640,7 @@ fn NativeClientRunJournal::observe_unfinished_save(
         65536,
         8192,
         64,
-        control=run.work_control(false),
+        control~,
       )
       is Ok(projection) &&
       projection.wire(0L) is Ok(state_wire) else {

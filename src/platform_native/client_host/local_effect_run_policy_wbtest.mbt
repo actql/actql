@@ -256,7 +256,7 @@ test "Native Effect finite Policy commits with original material and reopens wit
         guard capture.prepare_run_policy_in_original_read(
             policy, reference, preparation, request, "not-a-time", 1003.0,
           )
-          is Ok(Accepted(again)) else {
+          is Ok(Accepted({ original: again, .. })) else {
           fail("finite.saved.lookup")
         }
         assert_eq(@host.client_local_run_policy_original_body(again), wire)

@@ -721,7 +721,7 @@ fn installed_local_observe_accepted_reply(
   scope : String,
   now : Double,
   kind~ : String = "already_satisfied",
-  defer_cancelled_save~ : Bool = false,
+  defer_recovery~ : Bool = false,
 ) -> Result[String?, InstalledLocalSubmissionIssue] {
   let (principal, connection) = policy.subjects()
   match
@@ -766,8 +766,11 @@ fn installed_local_observe_accepted_reply(
               Some(value)
             },
           )
-        AlreadyAdmitted(_) if defer_cancelled_save &&
-          record.needs_cancelled_save_recovery() => Ok(None)
+        AlreadyAdmitted(_) if defer_recovery &&
+          (
+            record.needs_cancelled_save_recovery() ||
+            record.unstarted_run_replay()
+          ) => Ok(None)
         AlreadyAdmitted(admission) =>
           installed_local_ready_reply(
             admission, submitted, intent, namespace_id, scope, kind,
@@ -1678,7 +1681,7 @@ async fn submit_installed_local(
             installation.namespace_id,
             scope,
             now,
-            defer_cancelled_save=true,
+            defer_recovery=true,
           ),
         )
       }

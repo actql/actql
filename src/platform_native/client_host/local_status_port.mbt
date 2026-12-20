@@ -722,13 +722,9 @@ pub fn NativeLocalJournalCapture::restore_status_original_in_original_read(
         .bind(pair => {
           let (submission, run) = pair
           match restore_native_saved_run_state(submission, run) {
-            Ok((None, false)) if submission.run_state_original is None &&
-              submission.run_state_observation == Some((0L, None)) &&
-              run.physical_start_claimed &&
-              run.dispatch_reserved &&
-              run.publication_binding is Some(_) =>
+            Ok((None, false)) =>
               host.journal
-              .observe_unfinished_save(run, reads)
+              .observe_unpublished_reserved_run(submission, run, reads, true)
               .map(value => (value, false))
             other => other
           }

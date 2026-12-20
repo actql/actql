@@ -312,6 +312,7 @@ pub fn NativeLocalJournalCapture::prepare_run_policy_in_original_read(
   request : @host.ClientRequestIdentity,
   observed_at : String,
   now : Double,
+  replay_unstarted~ : Bool = false,
 ) -> Result[NativeLocalRunPolicyPreparation, NativeLocalAdoptionIssue] {
   self.with_current_adoption_material_in_original_read((
     host,
@@ -340,6 +341,7 @@ pub fn NativeLocalJournalCapture::prepare_run_policy_in_original_read(
       },
       current_submission,
       operations~,
+      replay_unstarted~,
     )
     .map_err(issue => Journal(issue))
   })

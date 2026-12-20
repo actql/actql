@@ -593,14 +593,11 @@ fn NativeLocalHostConnection::lookup_submitted_run_state_with_authority(
             _ => None
           }
           match restore_native_saved_run_state(submitted, run, model~) {
-            Ok((None, false)) if run.cancellation_requested() &&
-              submitted.run_state_original is None &&
-              submitted.run_state_observation == Some((0L, None)) &&
-              run.physical_start_claimed &&
-              run.dispatch_reserved &&
-              reads is Some(original_reads) =>
+            Ok((None, false)) =>
               self.journal
-              .observe_unfinished_save(run, original_reads)
+              .observe_unpublished_reserved_run(
+                submitted, run, operations.reads, false,
+              )
               .map(value => (value, false))
             Ok((None, true)) if model_store is Some(_) && model is None =>
               Err(CustodyLost)

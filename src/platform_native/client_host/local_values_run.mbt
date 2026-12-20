@@ -137,20 +137,36 @@ fn[Failure] NativeLocalJournalCapture::prepare_and_accept_original_local_run(
 ] {
   let reference = selection.original.reference
   let scope = @host.client_request_authority_scope_cid(selection.request)
-  let (retention, issued_at, until) = match
-    self.prepare_local_compiled_run_in_original_read(
+  let policy_preparation = match
+    self.prepare_run_policy_in_original_read(
       policy,
       reference,
       selection.preparation,
       selection.request,
       ports.issue_time,
       (ports.clock)(),
+      replay_unstarted=selection.result_policy is Source &&
+        @host.prepared_client_composed_infer_count(prepared) == Some(0),
     ) {
-    Ok(ObserveAcceptedRun) => return Ok(None)
-    Ok(PrepareCompiledRun(retention, issued_at, until)) =>
-      (retention, issued_at, until)
-    Ok(RetentionUnavailable) => return Err((ports.refuse)(RetentionUnavailable))
+    Ok(value) => value
     Err(issue) => return Err((ports.refuse)(PolicyPreparation(issue)))
+  }
+  let (retention, issued_at, until, reopened) = match policy_preparation {
+    Accepted({ original, unstarted: Some((definition, accepted)), }) => {
+      let retention = @host.client_local_run_policy_original_retention(original)
+      guard @publication.run_definition_lifetime(definition) is Some((issued_at, until)) &&
+        @publication.result_retention_interval_state(retention, ports.issue_time) is Ok("available") else {
+        return Err((ports.refuse)(RetentionUnavailable))
+      }
+      (retention, issued_at, until, Some((definition, accepted)))
+    }
+    other =>
+      match other.compiled_run_preparation() {
+        ObserveAcceptedRun => return Ok(None)
+        PrepareCompiledRun(retention, issued_at, until) =>
+          (retention, issued_at, until, None)
+        RetentionUnavailable => return Err((ports.refuse)(RetentionUnavailable))
+      }
   }
   let compilation = match (ports.compile)(retention) {
     Ok(value) => value
@@ -189,15 +205,26 @@ fn[Failure] NativeLocalJournalCapture::prepare_and_accept_original_local_run(
     @host.client_compiled_run_serialization(compiled) is Some(_) {
     return Err((ports.refuse)(ResultPolicyUnavailable))
   }
-  guard @host.issue_client_compiled_run_definition(
-      compiled,
-      selection.namespace_id,
-      native_client_submission_request_id(reference),
-      issued_at,
-      until,
-    )
-    is Ok(definition) else {
-    return Err((ports.refuse)(DefinitionUnavailable))
+  let definition = match reopened {
+    Some((original, _)) => {
+      guard @host.check_client_compiled_run_definition(compiled, original) is Ok(_) else {
+        return Err((ports.refuse)(DefinitionUnavailable))
+      }
+      original
+    }
+    None => {
+      guard @host.issue_client_compiled_run_definition(
+          compiled,
+          selection.namespace_id,
+          native_client_submission_request_id(reference),
+          issued_at,
+          until,
+        )
+        is Ok(definition) else {
+        return Err((ports.refuse)(DefinitionUnavailable))
+      }
+      definition
+    }
   }
   let run : NativeLocalValuesRunDefinition = {
     compiled,
@@ -225,6 +252,9 @@ fn[Failure] NativeLocalJournalCapture::prepare_and_accept_original_local_run(
         Err(issue) => return Err((ports.refuse)(SourceRefusalWrite(issue)))
       }
     }
+  }
+  if reopened is Some((_, accepted)) {
+    return Ok(Some((run, accepted)))
   }
   match
     self.accept_local_compiled_run_in_original_read(

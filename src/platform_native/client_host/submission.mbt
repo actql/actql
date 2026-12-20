@@ -127,6 +127,7 @@ struct NativeClientSubmittedIntentRecord {
   restored_state_original : @host.ClientRetainedRunStateOriginal?
   // Replay hint from the Run already joined to this Submission snapshot.
   needs_cancelled_save_recovery : Bool
+  unstarted_run_replay : Bool
 }
 
 ///|
@@ -313,6 +314,7 @@ fn NativeClientRunJournal::inspect_submitted_intent_row_with_record(
     restart: None,
     restored_state_original: None,
     needs_cancelled_save_recovery: false,
+    unstarted_run_replay: false,
   }
   if record.reference.request_id != row.key {
     return Err(CustodyLost)
@@ -420,7 +422,7 @@ fn NativeClientRunJournal::retained_submission_with_run(
     return self
       .observe_submitted_request_cancellation(original, reads)
       .map(selected => {
-        let selected = selected.with_cancelled_save_recovery(current)
+        let selected = selected.with_saved_work_recovery(current)
         self.operation_submission = Some((selected, current))
         Some((selected, current))
       })
@@ -483,13 +485,14 @@ fn NativeClientRunJournal::retained_submission_with_run(
             snapshot,
           ),
           needs_cancelled_save_recovery: false,
+          unstarted_run_replay: false,
         }
         self
         .observe_submitted_request_cancellation(original, reads)
         .map(selected => {
           Some(
             (
-              selected.with_cancelled_save_recovery(selected_run.val),
+              selected.with_saved_work_recovery(selected_run.val),
               selected_run.val,
             ),
           )
@@ -736,6 +739,7 @@ fn NativeClientRunJournal::record_submitted_intent_locked(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
+  let retained_run : Ref[NativeClientRunRecord?] = Ref(None)
   let plan = match
     @host.prepare_client_submitted_journal_append(
       original_reference,
@@ -756,6 +760,9 @@ fn NativeClientRunJournal::record_submitted_intent_locked(
           ) {
           Ok(value) => value
           Err(_) => return Err(CustodyLost)
+        }
+        if @host.client_request_caller_id(record.request) == reference.request_id {
+          retained_run.val = Some(record)
         }
         Ok({
           request: record.request,
@@ -835,9 +842,10 @@ fn NativeClientRunJournal::record_submitted_intent_locked(
             snapshot,
           ),
           needs_cancelled_save_recovery: false,
+          unstarted_run_replay: false,
         },
         reads,
-      )
+      ).map(record => record.with_saved_work_recovery(retained_run.val))
     }
     Ok(@host.Append(plan)) => plan
     Err(@host.Observation(issue)) => return Err(issue)
@@ -953,6 +961,7 @@ fn NativeClientRunJournal::record_submitted_intent_locked(
     restart: decision,
     restored_state_original: None,
     needs_cancelled_save_recovery: false,
+    unstarted_run_replay: false,
   })
   .map_err(issue => Physical(issue))
 }

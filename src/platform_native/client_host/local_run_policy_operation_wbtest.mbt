@@ -231,7 +231,7 @@ test "finite Policy original routing retains its first issuance without resampli
             operations~,
           )
           .unwrap()
-        guard restored is Accepted(packet) else {
+        guard restored is Accepted({ original: packet, .. }) else {
           fail("saved original was not reused")
         }
         assert_eq(

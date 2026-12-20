@@ -423,7 +423,7 @@ test "Native canonical Saved restores the exact accepted SDK policy across close
         guard capture.prepare_run_policy_in_original_read(
             binding, reference, preparation, request, "unused", 1003.0,
           )
-          is Ok(Accepted(repeated)) else {
+          is Ok(Accepted({ original: repeated, .. })) else {
           abort(
             "Known Run did not restore its original Policy during preparation",
           )

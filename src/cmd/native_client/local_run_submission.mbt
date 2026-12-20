@@ -254,6 +254,9 @@ fn local_explicit_submission_preflight(
       match @local_host.native_client_submitted_run_admission(record) {
         None => ExplicitSubmissionInput(selection, original_intent)
         Some(_) => {
+          if record.unstarted_run_replay() {
+            return ExplicitSubmissionInput(selection, original_intent)
+          }
           if record.needs_cancelled_save_recovery() &&
             capture.admit_run_read_in_original_read(
               settings.principal,

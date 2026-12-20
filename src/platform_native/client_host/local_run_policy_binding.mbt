@@ -62,10 +62,17 @@ priv enum NativeLocalRunPolicyOrigin {
 }
 
 ///|
-/// This is a preparation decision, not durable acceptance or a dispatch permit.
-/// Only Pending requires a new checked compilation and first accept transaction.
+/// An accepted policy may carry the same Run and Submission for a first-start
+/// retry. Only the existing physical-start claim can grant execution.
+pub(all) struct NativeLocalAcceptedRunPolicy {
+  original : @host.ClientLocalRunPolicyOriginal
+  unstarted : (@publication.PublicationContract, NativeClientSubmittedIntentRecord)?
+}
+
+///|
+/// Pending requires a first acceptance. Accepted retains the original policy.
 pub(all) enum NativeLocalRunPolicyPreparation {
-  Accepted(@host.ClientLocalRunPolicyOriginal)
+  Accepted(NativeLocalAcceptedRunPolicy)
   Pending(@publication.PublicationContract, String)
 }
 
@@ -817,6 +824,7 @@ fn NativeLocalRunPolicyBinding::prepare_submission_policy_with_operations(
   current_read : () -> Bool,
   current_submission : () -> Bool,
   operations~ : NativeClientJournalOperationAccess,
+  replay_unstarted~ : Bool = false,
 ) -> Result[NativeLocalRunPolicyPreparation, NativeClientRunJournalIssue] {
   let reads = Some(operations.reads)
   match
@@ -880,7 +888,14 @@ fn NativeLocalRunPolicyBinding::prepare_submission_policy_with_operations(
         if !current_read() {
           return Err(AuthorizationDenied)
         }
-        return Ok(Accepted(saved))
+        let unstarted = if replay_unstarted &&
+          original.can_replay_unstarted_run(run) &&
+          current_submission() {
+          Some((run.definition, original))
+        } else {
+          None
+        }
+        return Ok(Accepted({ original: saved, unstarted, }))
       }
       // A pre-existing Run with missing admission is lost custody, not a new
       // first acceptance and not permission to issue another lifetime.

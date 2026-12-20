@@ -150,6 +150,11 @@ pub fn[Failure] NativeLocalJournalCapture::begin_prepared_local_submission(
   match native_local_submission_record_phase(original) {
     PreparationRefused(_, _) =>
       Ok(RefusedPreparation(original, original.recorded_initial_refusal()))
+    AlreadyAdmitted(_) if original.unstarted_run_replay() &&
+      native_client_submitted_preparation(preparation) is Computation(prepared) &&
+      @host.prepared_client_has_checked_sources(prepared) &&
+      @host.prepared_client_composed_infer_count(prepared) == Some(0) =>
+      Ok(PrepareRun(original))
     AlreadyAdmitted(existing) =>
       self
       .recover_cancelled_local_submission(

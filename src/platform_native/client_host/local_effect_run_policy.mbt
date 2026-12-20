@@ -22,7 +22,7 @@ pub fn NativeLocalRunPolicyBinding::accept_submitted_effect_values_run_policy(
     self.prepare_submission_policy(
       reference, preparation, request, observed_at, now,
     ) {
-    Ok(Accepted(saved)) => saved
+    Ok(Accepted(saved)) => saved.original
     Ok(Pending(retention, issued_at)) => {
       let ref_record = reference.original
       match
