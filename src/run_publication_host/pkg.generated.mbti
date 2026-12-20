@@ -6454,6 +6454,24 @@ pub struct ClientHostExecutionSiteFiles {
   target_triple : String
 }
 
+pub struct ClientHostExecutionSiteGatewayFiles {
+  key : String
+  cert : String
+  ca : String
+  peers : FixedArray[ClientHostExecutionSiteGatewayPeer]
+}
+
+pub struct ClientHostExecutionSiteGatewayPeer {
+  certificate : String
+  role : ClientHostExecutionSiteGatewayPeerRole
+}
+
+#derive(Eq)
+pub(all) enum ClientHostExecutionSiteGatewayPeerRole {
+  ExecutionSite
+  FileProducerSite
+}
+
 pub struct ClientHostFileProducerSelection {
   site : ClientHostExecutionSiteFiles
   coordinator_authority : String
@@ -6467,6 +6485,7 @@ pub struct ClientHostFileProducerSelection {
 
 type ClientHostSignerConfiguration
 pub fn ClientHostSignerConfiguration::execution_site_files(Self) -> ClientHostExecutionSiteFiles?
+pub fn ClientHostSignerConfiguration::execution_site_gateway_files(Self) -> ClientHostExecutionSiteGatewayFiles?
 pub fn ClientHostSignerConfiguration::file_producer_selection(Self) -> ClientHostFileProducerSelection?
 pub fn ClientHostSignerConfiguration::has_explicit_signers(Self) -> Bool
 pub fn ClientHostSignerConfiguration::original_wire(Self) -> String

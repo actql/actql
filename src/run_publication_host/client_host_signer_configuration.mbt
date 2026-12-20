@@ -6,6 +6,7 @@ struct ClientHostSignerConfiguration {
   explicit_signers : Bool
   execution_site : ClientHostExecutionSiteFiles?
   file_producer : ClientHostFileProducerSelection?
+  gateway : ClientHostExecutionSiteGatewayFiles?
   signers : Array[ClientHostSignerSelection]
 }
 
@@ -19,6 +20,27 @@ pub struct ClientHostExecutionSiteFiles {
   bundle_trust : String
   signature_key_id : String
   target_triple : String
+}
+
+///|
+#derive(Eq)
+pub(all) enum ClientHostExecutionSiteGatewayPeerRole {
+  ExecutionSite
+  FileProducerSite
+}
+
+///|
+pub struct ClientHostExecutionSiteGatewayPeer {
+  certificate : String
+  role : ClientHostExecutionSiteGatewayPeerRole
+}
+
+///|
+pub struct ClientHostExecutionSiteGatewayFiles {
+  key : String
+  cert : String
+  ca : String
+  peers : FixedArray[ClientHostExecutionSiteGatewayPeer]
 }
 
 ///|
@@ -169,6 +191,55 @@ fn host_file_producer_selection(
 }
 
 ///|
+fn host_execution_site_gateway_files(
+  cursor : @decode.Cursor,
+  site : ClientHostExecutionSiteFiles,
+  producer : ClientHostFileProducerSelection?,
+) -> ClientHostExecutionSiteGatewayFiles raise HostSignerConfigurationStop {
+  let fields = host_signer_decoded(
+    @decode.closed_object(cursor, ["key", "cert", "ca", "peers"]),
+  )
+  let list = host_signer_decoded(@decode.required(fields, "peers"))
+  guard @decode.array_length(list) is Some(count) &&
+    count > 0 &&
+    count <= (if producer is Some(_) { 2 } else { 1 }) else {
+    raise HostSignerConfigurationStop(InvalidHostSignerConfiguration)
+  }
+  let peers : Array[ClientHostExecutionSiteGatewayPeer] = []
+  for index in 0..<count {
+    guard @decode.element_at(list, index) is Some(peer) else {
+      raise HostSignerConfigurationStop(InvalidHostSignerConfiguration)
+    }
+    let fields = host_signer_decoded(
+      @decode.closed_object(peer, ["certificate", "site_binding"]),
+    )
+    let certificate = host_selected_text(fields, "certificate")
+    let site_binding = host_selected_text(fields, "site_binding")
+    let role = if site_binding == site.site_binding {
+      ExecutionSite
+    } else if producer is Some(source) &&
+      site_binding == source.site.site_binding {
+      FileProducerSite
+    } else {
+      raise HostSignerConfigurationStop(InvalidHostSignerConfiguration)
+    }
+    if peers.any(peer => peer.certificate == certificate || peer.role == role) {
+      raise HostSignerConfigurationStop(InvalidHostSignerConfiguration)
+    }
+    peers.push({ certificate, role, })
+  }
+  if !peers.any(peer => peer.role is ExecutionSite) {
+    raise HostSignerConfigurationStop(InvalidHostSignerConfiguration)
+  }
+  {
+    key: host_selected_text(fields, "key"),
+    cert: host_selected_text(fields, "cert"),
+    ca: host_selected_text(fields, "ca"),
+    peers: FixedArray::makei(peers.length(), index => peers[index]),
+  }
+}
+
+///|
 /// Project the explicit signers and execution Site selection from the exact
 /// Host wire. Their original files, authority and custody are admitted by
 /// their own Owners. Missing selections confer no default authority.
@@ -210,15 +281,15 @@ pub fn admit_client_host_signer_configuration(
       "actql-host/0.1" {
       return Err(InvalidHostSignerConfiguration)
     }
-    let (execution_site, file_producer) = match
+    let (execution_site, file_producer, gateway) = match
       @decode.field(root, "execution_site") {
-      Missing => (None, None)
+      Missing => (None, None, None)
       ExplicitNull => return Err(InvalidHostSignerConfiguration)
       Present(value) => {
         let fields = host_signer_decoded(
           @decode.closed_object(value, [
             "site_binding", "bundle_manifest", "bundle_signature", "bundle_trust",
-            "signature_key_id", "target_triple", "file_producer",
+            "signature_key_id", "target_triple", "file_producer", "gateway",
           ]),
         )
         let producer = match @decode.field(fields, "file_producer") {
@@ -226,7 +297,14 @@ pub fn admit_client_host_signer_configuration(
           ExplicitNull => return Err(InvalidHostSignerConfiguration)
           Present(value) => Some(host_file_producer_selection(value))
         }
-        (Some(host_execution_site_files(fields)), producer)
+        let site = host_execution_site_files(fields)
+        let gateway = match @decode.field(fields, "gateway") {
+          Missing => None
+          ExplicitNull => return Err(InvalidHostSignerConfiguration)
+          Present(gateway) =>
+            Some(host_execution_site_gateway_files(gateway, site, producer))
+        }
+        (Some(site), producer, gateway)
       }
     }
     let signers : Array[ClientHostSignerSelection] = []
@@ -291,7 +369,14 @@ pub fn admit_client_host_signer_configuration(
         true
       }
     }
-    Ok({ wire, explicit_signers, execution_site, file_producer, signers, })
+    Ok({
+      wire,
+      explicit_signers,
+      execution_site,
+      file_producer,
+      gateway,
+      signers,
+    })
   } catch {
     HostSignerConfigurationStop(issue) => Err(issue)
   }
@@ -314,6 +399,13 @@ pub fn ClientHostSignerConfiguration::file_producer_selection(
   self : Self,
 ) -> ClientHostFileProducerSelection? {
   self.file_producer
+}
+
+///|
+pub fn ClientHostSignerConfiguration::execution_site_gateway_files(
+  self : Self,
+) -> ClientHostExecutionSiteGatewayFiles? {
+  self.gateway
 }
 
 ///|

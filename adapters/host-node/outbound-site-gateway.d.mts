@@ -107,3 +107,22 @@ type OutboundSiteGateway = Readonly<{
 }>;
 
 export function startHttpsOutboundSiteGateway<Current = RetainedCurrent>(options: GatewayOptions<Current>): Promise<OutboundSiteGateway>;
+
+export type AdoptedOutboundSiteGatewayMaterial = Readonly<{
+  key: Uint8Array;
+  cert: Uint8Array;
+  ca: Uint8Array;
+  peers: readonly Readonly<{
+    fingerprint: string;
+    site_key: string;
+    site_generation: number;
+  }>[];
+}>;
+type AdoptedGatewayOperations<T> = T extends unknown
+  ? Omit<T, 'key' | 'cert' | 'ca' | 'siteAuthorities' | 'bearerAuthorities'>
+  : never;
+export function outboundSiteCertificateFingerprint(certificate: Uint8Array): string;
+export function startAdoptedHttpsOutboundSiteGateway<Current = RetainedCurrent>(
+  material: AdoptedOutboundSiteGatewayMaterial,
+  operations: AdoptedGatewayOperations<GatewayOptions<Current>>,
+): Promise<OutboundSiteGateway>;

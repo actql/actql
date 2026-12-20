@@ -119,35 +119,55 @@ fn admit_original_execution_site(
 }
 
 ///|
+fn NativeLocalHostConnection::execution_site_configuration_original(
+  self : Self,
+) -> Result[@host.ClientHostSignerConfiguration?, NativeLocalAdoptionIssue] {
+  guard self.session.settings.files.iter().any(file => file.name == "host.json") else {
+    return Ok(None)
+  }
+  self.session
+  .selected_configuration("host.json")
+  .bind(admit_native_local_public_host_configuration)
+  .map(value => Some(value))
+}
+
+///|
+fn NativeLocalHostConnection::admit_execution_site_original(
+  self : Self,
+  configuration : @host.ClientHostSignerConfiguration,
+  crypto : @crypto.Library,
+) -> Result[NativeLocalExecutionSite?, NativeLocalAdoptionIssue] {
+  guard configuration.execution_site_files() is Some(files) else {
+    return Ok(None)
+  }
+  let select = (name : String) => self.session.selected_configuration(name)
+  admit_original_execution_site(select, files, crypto).bind(site => {
+    guard configuration.file_producer_selection() is Some(producer) else {
+      return Ok(Some(site))
+    }
+    admit_original_execution_site(
+      select,
+      producer.site,
+      crypto,
+      verified=Some((files, site)),
+    )
+    .bind(source => admit_original_file_producer(source, site, producer))
+    .map(file_producer => Some({ ..site, file_producer: Some(file_producer), }))
+  })
+}
+
+///|
 fn NativeLocalHostConnection::execution_site_original(
   self : Self,
   crypto : @crypto.Library,
 ) -> Result[NativeLocalExecutionSite?, NativeLocalAdoptionIssue] {
-  guard self.session.settings.files.iter().any(file => file.name == "host.json") else {
-    return Ok(None)
-  }
-  let select = (name : String) => self.session.selected_configuration(name)
-  select("host.json")
-  .bind(admit_native_local_public_host_configuration)
+  self
+  .execution_site_configuration_original()
   .bind(configuration => {
-    guard configuration.execution_site_files() is Some(files) else {
-      return Ok(None)
+    match configuration {
+      Some(value) => self.admit_execution_site_original(value, crypto)
+      None => Ok(None)
     }
-    admit_original_execution_site(select, files, crypto).bind(site => {
-      guard configuration.file_producer_selection() is Some(producer) else {
-        return Ok(Some(site))
-      }
-      admit_original_execution_site(
-        select,
-        producer.site,
-        crypto,
-        verified=Some((files, site)),
-      )
-      .bind(source => admit_original_file_producer(source, site, producer))
-      .map(file_producer => {
-        Some({ ..site, file_producer: Some(file_producer), })
-      })
-    })
   })
 }
 
@@ -159,5 +179,96 @@ pub fn NativeLocalJournalCapture::execution_site_in_original_read(
 ) -> Result[NativeLocalExecutionSite?, NativeLocalAdoptionIssue] {
   self.with_current_adoption_material_in_original_read((host, _, _) => {
     host.execution_site_original(self.crypto)
+  })
+}
+
+///|
+pub struct NativeLocalSiteGatewayPeer {
+  fingerprint : String
+  binding : @remote_site.SiteJournalBinding
+}
+
+///|
+/// TLS material captured from this Host's adopted originals. The physical
+/// listener receives the projected peer keys and generations from this value.
+pub struct NativeLocalSiteGatewayOriginal {
+  key : Bytes
+  cert : Bytes
+  ca : Bytes
+  peers : FixedArray[NativeLocalSiteGatewayPeer]
+}
+
+///|
+fn NativeLocalHostConnection::site_gateway_original(
+  self : Self,
+  gateway : @host.ClientHostExecutionSiteGatewayFiles,
+  site : NativeLocalExecutionSite,
+  fingerprint : (Bytes) -> String?,
+) -> Result[NativeLocalSiteGatewayOriginal, NativeLocalAdoptionIssue] {
+  let peers : Array[NativeLocalSiteGatewayPeer] = []
+  for peer in gateway.peers {
+    let binding = match peer.role {
+      ExecutionSite => site.binding
+      FileProducerSite => {
+        guard site.file_producer is Some(original) else {
+          return Err(InvalidInput)
+        }
+        original.binding
+      }
+    }
+    let certificate = match
+      self.session.selected_configuration(peer.certificate) {
+      Ok(value) => value
+      Err(issue) => return Err(issue)
+    }
+    guard fingerprint(certificate) is Some(id) &&
+      !id.is_empty() &&
+      !peers.any(peer => peer.fingerprint == id) else {
+      return Err(InvalidInput)
+    }
+    peers.push({ fingerprint: id, binding, })
+  }
+  self.session
+  .selected_configuration(gateway.key)
+  .bind(key => {
+    self.session
+    .selected_configuration(gateway.cert)
+    .bind(cert => {
+      self.session
+      .selected_configuration(gateway.ca)
+      .map(ca => {
+        key,
+        cert,
+        ca,
+        peers: FixedArray::makei(peers.length(), index => peers[index]),
+      })
+    })
+  })
+}
+
+///|
+/// Bind the physical certificate fingerprint to the adopted Site before the
+/// original Read is returned. The callback only parses the given certificate.
+pub fn NativeLocalJournalCapture::site_gateway_in_original_read(
+  self : Self,
+  fingerprint : (Bytes) -> String?,
+) -> Result[NativeLocalSiteGatewayOriginal?, NativeLocalAdoptionIssue] {
+  self.with_current_adoption_material_in_original_read((host, _, _) => {
+    host
+    .execution_site_configuration_original()
+    .bind(configuration => {
+      guard configuration is Some(configuration) &&
+        configuration.execution_site_gateway_files() is Some(gateway) else {
+        return Ok(None)
+      }
+      host
+      .admit_execution_site_original(configuration, self.crypto)
+      .bind(site => {
+        guard site is Some(site) else { return Err(InvalidInput) }
+        host
+        .site_gateway_original(gateway, site, fingerprint)
+        .map(value => Some(value))
+      })
+    })
   })
 }

@@ -5,6 +5,7 @@ fn execution_site_fixture(
   target_triple : String,
   altered_signature : Bool,
   file_producer~ : Bool = false,
+  gateway~ : Bool = false,
 ) -> (NativeLocalJournalOpen) -> (NativeLocalJournalCapture, () -> Unit) {
   let (path, root_opening, custody) = product_staging_test_roots()
   let root = local_adoption_open_private_root(path, custody, root_opening~).unwrap()
@@ -24,6 +25,19 @@ fn execution_site_fixture(
     ",\"file_producer\":" +
     producer +
     "}}"
+  } else {
+    host
+  }
+  let gateway_files = [
+    ("gateway.key", "selected private key"),
+    ("gateway.crt", "selected server certificate"),
+    ("gateway-ca.crt", "selected CA"),
+    ("destination.crt", "selected destination certificate"),
+  ]
+  let host = if gateway {
+    let original =
+      #|,"gateway":{"key":"gateway.key","cert":"gateway.crt","ca":"gateway-ca.crt","peers":[{"certificate":"destination.crt","site_binding":"site.json"}]}}
+    host.strip_suffix("}}").unwrap().to_owned() + original + "}"
   } else {
     host
   }
@@ -68,18 +82,31 @@ fn execution_site_fixture(
     writer.append(@utf8.encode(body)).unwrap()
     writer.seal(name).unwrap() |> ignore
   }
+  if gateway {
+    for (name, body) in gateway_files {
+      let writer = root.create_writer(name + ".stage", 4096L).unwrap()
+      writer.append(@utf8.encode(body)).unwrap()
+      writer.seal(name).unwrap() |> ignore
+    }
+  }
   root.close().unwrap()
   journal_open => {
     let crypto = @crypto.bind_local_crypto(@node_filesystem.node_local_crypto()).unwrap()
+    let configuration_files = [
+      "host.json", "site.json", "runtime.json", "runtime.sig", "trust.json", "bundle.pub",
+      "producer.json",
+    ]
+    if gateway {
+      for (name, _) in gateway_files {
+        configuration_files.push(name)
+      }
+    }
     open_fixed_account_test_journal(
       path,
       "account.json",
       crypto,
       root_opening,
-      configuration_files=[
-        "host.json", "site.json", "runtime.json", "runtime.sig", "trust.json", "bundle.pub",
-        "producer.json",
-      ],
+      configuration_files~,
       journal_open~,
     )
   }
@@ -298,4 +325,51 @@ test "the administrator File producer lends only its original issuer and route t
   assert_false(
     producer.admits_transfer(original, transfer(cid("4"), cid("5"), 6)),
   )
+}
+
+///|
+#cfg(target="js")
+test "Local and HTTPS lend the adopted gateway credentials in the original Read" {
+  let fingerprint = (bytes : Bytes) => Some(@utf8.decode_lossy(bytes[:]))
+  for
+    journal_open in [
+      @local_journal.open_host_journal, @local_journal.open_configured_https_host_journal,
+    ] {
+    let open = execution_site_fixture(
+      execution_site_runtime_bundle_cid,
+      "aarch64-apple-darwin",
+      false,
+      gateway=true,
+    )
+    let (journal, close) = open(journal_open)
+    defer close()
+    assert_true(
+      journal.site_gateway_in_original_read(fingerprint)
+      is Err(OriginalResourceScopePending),
+    )
+    let gateway = journal
+      .with_original_read(_ => {
+        journal.site_gateway_in_original_read(fingerprint)
+      })
+      .unwrap()
+      .unwrap()
+      .unwrap()
+    assert_eq(gateway.key, @utf8.encode("selected private key"))
+    assert_eq(gateway.cert, @utf8.encode("selected server certificate"))
+    assert_eq(gateway.ca, @utf8.encode("selected CA"))
+    assert_eq(gateway.peers.length(), 1)
+    assert_eq(gateway.peers[0].fingerprint, "selected destination certificate")
+    assert_eq(gateway.peers[0].binding.site_key, "site-a")
+    assert_eq(gateway.peers[0].binding.site_generation, 7)
+    assert_eq(
+      gateway.peers[0].binding.runtime_revision,
+      execution_site_runtime_bundle_cid,
+    )
+    assert_true(
+      journal
+      .with_original_read(_ => journal.site_gateway_in_original_read(_ => None))
+      .unwrap()
+      is Err(InvalidInput),
+    )
+  }
 }

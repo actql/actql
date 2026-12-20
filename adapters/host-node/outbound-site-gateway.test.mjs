@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
-import {execFileSync} from 'node:child_process';
+import {execFile, execFileSync} from 'node:child_process';
 import {createHash, X509Certificate} from 'node:crypto';
 import {request as httpsRequest} from 'node:https';
 import {mkdir, mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import test from 'node:test';
+import {promisify} from 'node:util';
 import * as moon from
   '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import {runtimeCore} from '../host-common/runtime-core.mjs';
@@ -13,7 +14,11 @@ import {openSqliteDispatchJournal} from
   '../site-node/sqlite-dispatch-journal.mjs';
 import * as coordinatorCore from '../../packages/coordinator-core/index.mjs';
 import {residentCoordinator} from '../../scripts/fixtures/resident-coordinator.mjs';
-import {startHttpsOutboundSiteGateway} from './outbound-site-gateway.mjs';
+import {
+  outboundSiteCertificateFingerprint,
+  startAdoptedHttpsOutboundSiteGateway,
+  startHttpsOutboundSiteGateway,
+} from './outbound-site-gateway.mjs';
 const cid = digit => `sha256:${digit.repeat(64)}`;
 const physicalCid = value =>
   `sha256:${createHash('sha256').update(value).digest('hex')}`;
@@ -268,16 +273,15 @@ test('outbound gateway dispatches without an inbound Site listener',
     const root = await mkdtemp(join(scratch, 'outbound-gateway-'));
     t.after(() => rm(root, {recursive: true, force: true}));
     const certificates_ = await certificates(root);
-    const gateway = await startHttpsOutboundSiteGateway({
+    const fingerprint = outboundSiteCertificateFingerprint(certificates_.siteCertificate);
+    assert.equal(fingerprint, certificates_.siteFingerprint);
+    assert.equal(outboundSiteCertificateFingerprint(Buffer.from('invalid certificate')), '');
+    const gateway = await startAdoptedHttpsOutboundSiteGateway({
       key: certificates_.serverKey,
       cert: certificates_.serverCertificate,
       ca: certificates_.ca,
-      siteAuthorities: new Map([[
-        certificates_.siteFingerprint,
-        {siteKey: 'site-a', siteGeneration: 1},
-      ]]),
-      control,
-    });
+      peers: [{fingerprint, site_key: 'site-a', site_generation: 1}],
+    }, {control});
     t.after(() => gateway.close());
     const request = dispatch();
     const completion = gateway.dispatch({dispatch: request, inputBindingBody: '{}'});
@@ -291,7 +295,38 @@ test('outbound gateway dispatches without an inbound Site listener',
       cert: certificates_.siteCertificate,
       key: certificates_.siteKey,
     };
-    const polled = await post(gateway.origin, `${path}/poll`, siteMaterial);
+    const physicalPoll = async peer => {
+      const {stdout} = await promisify(execFile)(process.execPath, [
+        '--input-type=module', '--eval', `
+          import {readFileSync} from 'node:fs';
+          import {request} from 'node:https';
+          const [url, peer] = process.argv.slice(1);
+          const response = request(url, {
+            method: 'POST',
+            ca: readFileSync('ca.crt'),
+            cert: readFileSync(peer + '.crt'),
+            key: readFileSync(peer + '.key'),
+            minVersion: 'TLSv1.3',
+            headers: {'content-type': 'application/json', 'content-length': '2'},
+          }, async message => {
+            const chunks = [];
+            for await (const chunk of message) chunks.push(chunk);
+            console.log(JSON.stringify({
+              pid: process.pid, status: message.statusCode,
+              body: Buffer.concat(chunks).toString('utf8'),
+            }));
+          });
+          response.end('{}');
+        `, new URL(`${path}/poll`, gateway.origin).href, peer,
+      ], {cwd: root});
+      const result = JSON.parse(stdout);
+      assert.notEqual(result.pid, process.pid);
+      return result;
+    };
+    const refused = await physicalPoll('foreign');
+    assert.equal(refused.status, 404);
+    assert.equal(gateway.pending(), 1);
+    const polled = await physicalPoll('site');
     assert.equal(polled.status, 200);
     const envelope = control.admitPollDispatch(polled.body);
     const received = control.pollDispatchRequest(envelope);

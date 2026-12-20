@@ -59,6 +59,8 @@ pub fn client_begin_configured_https_request_body(InstalledLocalRuntime, @js_asy
 
 pub fn client_bind_result_access_clock() -> (String, String?) -> Bool
 
+pub fn client_borrow_installed_outbound_site_gateway(InstalledLocalRuntime, (Bytes) -> String) -> Result[NodeOutboundSiteGatewayInput, InstalledLocalRuntimeIssue]
+
 pub fn client_close_configured_https_request_body(ConfiguredHttpsRequestBody) -> Result[Unit, InstalledLocalRuntimeIssue]
 
 pub fn client_close_installed_local_runtime(InstalledLocalRuntime) -> @js_async.Promise[Result[Unit, InstalledLocalRuntimeIssue]]
@@ -2997,6 +2999,22 @@ pub type NodeConfiguredHttpsSite
 
 #external
 pub type NodeConfiguredHttpsSiteMaterialInput
+
+#external
+pub type NodeOutboundSiteGatewayInput
+
+pub struct NodeOutboundSiteGatewayMaterial {
+  key : Bytes
+  cert : Bytes
+  ca : Bytes
+  peers : FixedArray[NodeOutboundSiteGatewayPeer]
+}
+
+pub struct NodeOutboundSiteGatewayPeer {
+  fingerprint : String
+  site_key : String
+  site_generation : Int32
+}
 
 type StrategyHostManagedResultImport
 

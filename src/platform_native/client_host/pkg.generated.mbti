@@ -2396,6 +2396,7 @@ pub fn NativeLocalJournalCapture::select_original_submission_inputs(Self, @run_p
 pub fn NativeLocalJournalCapture::select_saved_run_original_in_original_read(Self, NativeLocalPolicyAuthority, NativeClientSavedRunSelector) -> Result[Result[NativeClientOriginalRunSelection, NativeClientSavedRunStateIssue], NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::select_signed_local_checkpoint_in_original_read(Self, String, String, String, String, Double) -> Result[NativeLocalCheckpointSelection?, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::selected_configuration_in_original_read(Self, String) -> Result[Bytes, NativeLocalAdoptionIssue]
+pub fn NativeLocalJournalCapture::site_gateway_in_original_read(Self, (Bytes) -> String?) -> Result[NativeLocalSiteGatewayOriginal?, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::source_free_model_approval_in_original_read(Self, LocalHostSettings, NativeLocalModelAuthorizationOriginal, @program_check.CheckEnvironment) -> Result[NativeLocalModelApproval, NativeLocalModelApprovalIssue]
 pub fn NativeLocalJournalCapture::submission_nonce_in_original_read(Self, String, String, String) -> Result[Bytes, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::submission_originals_in_original_read(Self) -> Result[(NativeClientRunJournal, NativeClientEpochAuthority), NativeLocalAdoptionIssue]
@@ -3199,6 +3200,18 @@ pub(all) enum NativeLocalSigningOriginalIssue {
   SigningOriginalUnavailable
   SigningCustody(NativeLocalAdoptionIssue)
   SigningJournal(NativeClientRunJournalIssue)
+}
+
+pub struct NativeLocalSiteGatewayOriginal {
+  key : Bytes
+  cert : Bytes
+  ca : Bytes
+  peers : FixedArray[NativeLocalSiteGatewayPeer]
+}
+
+pub struct NativeLocalSiteGatewayPeer {
+  fingerprint : String
+  binding : @remote_site_protocol.SiteJournalBinding
 }
 
 pub(all) struct NativeLocalSiteKeyedOutcome {

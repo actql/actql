@@ -101,6 +101,31 @@ it accepts. A project file cannot add to it.
 | `effect_policy` | object | The Host's decision for a delegated Effect Set decision. | `{"decision": "review"}` |
 | `signers` | object | Named signers the Host accepts for approvals, keyed by signer id. | none: approvals are signed with the local key `actql init` generated in the Store, which identifies the machine's user |
 
+### Execution Site gateway credentials
+
+An administrator can add `gateway` to the Host's `execution_site` selection.
+
+```json
+{
+  "key": "gateway.key",
+  "cert": "gateway.crt",
+  "ca": "gateway-ca.crt",
+  "peers": [
+    {
+      "certificate": "compute-site.crt",
+      "site_binding": "compute-site.json"
+    }
+  ]
+}
+```
+
+Use names in the same adopted installation file set for the gateway credential
+files and peer certificates. The existing installation file limit applies.
+Each peer's `site_binding` names the existing binding file for the selected execution Site or its configured File producer.
+Include the selected execution Site. The Host uses each binding's adopted Site
+key and generation for mTLS authentication. Dispatch and Transfer authorization
+continues to use the existing capabilities and grants.
+
 ### `run_policy` and `effect_policy`
 
 When the account configuration answers `delegate`, the Host consults these

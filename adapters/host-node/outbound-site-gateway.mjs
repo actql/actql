@@ -1,4 +1,4 @@
-import {createHash} from 'node:crypto';
+import {createHash, X509Certificate} from 'node:crypto';
 import {createServer} from 'node:https';
 import {projectRemoteDispatchResponse} from './remote-site-client.mjs';
 
@@ -57,6 +57,33 @@ function checkedBinding(value) {
   return Object.freeze({
     siteKey: value.siteKey,
     siteGeneration: value.siteGeneration,
+  });
+}
+
+// Certificate parsing stays at the physical TLS boundary. The shared Host
+// associates this fingerprint with the already adopted Site Journal binding.
+export function outboundSiteCertificateFingerprint(certificate) {
+  try {
+    return new X509Certificate(certificate).fingerprint256;
+  } catch {
+    return '';
+  }
+}
+
+// The admitted projection is returned after the original Host Read. Its peer
+// bindings are already checked; the adapter only converts TLS server inputs.
+export function startAdoptedHttpsOutboundSiteGateway(material, operations) {
+  const tlsBytes = bytes => Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  return startHttpsOutboundSiteGateway({
+    ...operations,
+    key: tlsBytes(material.key),
+    cert: tlsBytes(material.cert),
+    ca: tlsBytes(material.ca),
+    siteAuthorities: new Map(material.peers.map(peer => [
+      peer.fingerprint,
+      {siteKey: peer.site_key, siteGeneration: peer.site_generation},
+    ])),
+    bearerAuthorities: new Map(),
   });
 }
 
