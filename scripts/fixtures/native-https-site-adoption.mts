@@ -1,5 +1,5 @@
 import {readFile, writeFile} from 'node:fs/promises';
-import {join} from 'node:path';
+import {dirname, join} from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import {canonicalJson} from '../../adapters/host-node/local-account-config.mjs';
 import {residentSourceFixturePermission, writeFiniteValuesOperatorFixture} from '../test-native-local-source-result.mjs';
@@ -50,6 +50,38 @@ export async function adoptHttpsSiteForTest({directory, profile, site, environme
 // The packed consumer runs its fixture setup in the checkout process. Only
 // the adopted directory and Account wire cross into the installed consumer.
 if (process.argv[1] !== undefined && pathToFileURL(process.argv[1]).href === import.meta.url) {
-  const input: Parameters<typeof adoptHttpsSiteForTest>[0] = JSON.parse(await readFile(process.argv[2]!, 'utf8'));
-  process.stdout.write(await adoptHttpsSiteForTest(input));
+  type Adoption = Parameters<typeof adoptHttpsSiteForTest>[0];
+  const input: Adoption | (Omit<Adoption, 'environment'> & {profilePath: string; packageDirectory: string}) =
+    JSON.parse(await readFile(process.argv[2]!, 'utf8'));
+  if ('environment' in input) {
+    process.stdout.write(await adoptHttpsSiteForTest(input));
+  } else {
+    const {createInstalledLoaderParent} = await import('../../adapters/host-node/fixtures/installed-loader-parent.fixture.mjs');
+    type Ports = Parameters<typeof createInstalledLoaderParent>[0];
+    type Source = typeof import('../../adapters/host-node/installed-source.mjs');
+    const at = (path: string) => pathToFileURL(join(input.packageDirectory, path));
+    const runtimeUrl = at('_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js');
+    const [moon, preparation, servicePorts, sourceModule]: [
+      Ports['moon'] & Parameters<Source['loadInstalledSource']>[1]['moon'],
+      NonNullable<Ports['preparation']>, NonNullable<Ports['servicePorts']>, Source,
+    ] = await Promise.all([
+      import(runtimeUrl.href),
+      import(at('adapters/local-node/request-preparation-adapter.mjs').href),
+      import(at('adapters/host-node/installed-host-services.mjs').href),
+      import(at('adapters/host-node/installed-source.mjs').href),
+    ]);
+    const root = dirname(input.profilePath);
+    const principalId = 'operator';
+    const baseEnvironmentWire = await readFile(at('spec/local-check-environment.json'), 'utf8');
+    const parent = createInstalledLoaderParent({root, principalId, moon, preparation, servicePorts});
+    let environment: string;
+    try {
+      parent.open();
+      const source = await parent.load(sourceModule.loadInstalledSource, input.profilePath,
+        {root, principalId, moon, runtimeUrl, baseEnvironmentWire});
+      if (source === undefined) throw new Error('Packed Source declaration unavailable');
+      environment = source.environmentWire;
+    } finally { await parent.close(); }
+    process.stdout.write(await adoptHttpsSiteForTest({...input, environment}));
+  }
 }

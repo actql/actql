@@ -1,6 +1,8 @@
 // Original public read oracle shared unchanged by Source and normal-package callers.
 import assert from 'node:assert/strict';
+import test from 'node:test';
 import {inspect} from 'node:util';
+import {observeInstalledRowRunLedgers} from '../../../host-node/fixtures/installed-row-run-ledger-observer.fixture.mjs';
 import {decimal38, pending, resultBody} from './snowflake-response.fixture.mjs';
 import type {publicSnowflakeFixture} from './public-snowflake.fixture.mjs';
 import type {publicSnowflakePackageFixture} from './snowflake-public-package.fixture.mjs';
@@ -13,8 +15,26 @@ type ReadFixture = Pick<PublicFixture, 'observations'> & {
   client: Pick<PublicFixture['client'], 'check' | 'newSubmission' | 'startSource' | 'attach' | 'close'>;
   assertOriginalCredential?: (entry: PublicFixture['state']['requests'][number]) => void;
 };
-type Usage = Record<string,string>;
 type CompletedCheck = Extract<Awaited<ReturnType<PublicFixture['client']['check']>>, {outcome: 'completed'}>;
+type ReadUsage = Parameters<Parameters<typeof observeInstalledRowRunLedgers>[0]>[1];
+const ledgers = new Map<unknown, ReadUsage>();
+test.after(observeInstalledRowRunLedgers((ledger, read) => {ledgers.set(ledger, read);}));
+
+export function clearSnowflakeRunLedgers() {
+  ledgers.clear();
+}
+
+export function originalSnowflakeRunUsage() {
+  assert.equal(ledgers.size, 1, 'the Source uses the original Run Ledger');
+  const [read] = ledgers.values();
+  assert.ok(read);
+  const usage = read();
+  for (const field of ['heldBytes', 'reservedTransferBytes',
+    'reservedRetentionBytes', 'reservedExecutionBytes', 'uncertainTransferBytes'] as const) {
+    assert.equal(usage[field], 0n, `original ledger cleanup: ${field}`);
+  }
+  return usage;
+}
 
 const source = 'SELECT ACCOUNT_ID AS account_id, ACTIVE_USERS AS active_users, TREND AS trend ' +
   'FROM snowflake.usage_30d |> RESULT usage';
@@ -28,6 +48,7 @@ const expectedColumns = [
 export async function assertSnowflakePublicRead(
   t: Parameters<typeof publicSnowflakeFixture>[0], f: ReadFixture, entrance: 'Local' | 'HTTPS', {filtered = false} = {},
 ) {
+  clearSnowflakeRunLedgers();
   const sql = filtered ? source.replace(' |> RESULT', " WHERE ACCOUNT_ID = 'a1' |> RESULT") : source;
   const rows = filtered ? expected.slice(0, 1) : expected;
   assert.equal(f.state.resolutions, 0); assert.equal(f.state.requests.length, 0);
@@ -62,16 +83,9 @@ export async function assertSnowflakePublicRead(
   assert.equal(f.state.requests[1].path, '/api/v2/statements/public-source-original');
   assert.equal(f.state.resolutions, 2);
   await f.client.close();
-  const cleanup = f.observations.filter(([name]) => name === 'dispatch_cleanup_completed');
-  assert.equal(cleanup.length, 1, 'same dispatch cleanup completes exactly once');
-  const usage = (cleanup[0][1] as {resourceUsage: Usage}).resourceUsage;
-  // Holding issuance is cumulative; physical bytes and live reservations retire.
-  assert(BigInt(usage.attempts) > 0n, 'the original dispatch and Source attempted work');
-  for (const field of ['heldBytes', 'reservedTransferBytes',
-    'reservedRetentionBytes', 'reservedExecutionBytes', 'uncertainTransferBytes']) {
-    assert.equal(usage[field], '0', `original ledger cleanup: ${field}`);
-  }
-  assert(BigInt(usage.transferredBytes) > 0n, 'actual Provider input was charged');
-  t.diagnostic(JSON.stringify({entrance, filtered, firstClose: true, providerRequests: f.state.requests.length,
+  const usage = originalSnowflakeRunUsage();
+  assert(usage.attempts > 0n, 'the original dispatch and Source attempted work');
+  assert(usage.transferredBytes > 0n, 'actual Provider input was charged');
+  t.diagnostic(inspect({entrance, filtered, firstClose: true, providerRequests: f.state.requests.length,
     repeatedRead: true, attachedOriginal: true, sameSubmissionLookup: true, usage}));
 }

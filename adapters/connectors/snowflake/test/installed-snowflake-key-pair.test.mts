@@ -6,12 +6,12 @@ import {createHash, generateKeyPairSync, verify} from 'node:crypto';
 import {readFile, writeFile} from 'node:fs/promises';
 import test from 'node:test';
 import {loadInstalledSource, installedSourceIdentity} from '../../../host-node/installed-source.mjs';
-import {connectEmbeddedLocal} from '../../../host-node/embedded-local.mjs';
 import {checked} from '../../../host-common/runtime-result.mjs';
 import {installedSnowflakeFixture as fixture} from './installed-snowflake.fixture.mjs';
 import {installedFailureCode} from '../../../host-node/fixtures/installed-loader-parent.fixture.mjs';
 import {pending, resultBody, decimal38} from './snowflake-read.fixture.mjs';
-import {publicSnowflakeInstallation} from './public-snowflake.fixture.mjs';
+import {publicSnowflakeFixture} from './public-snowflake.fixture.mjs';
+import {clearSnowflakeRunLedgers, originalSnowflakeRunUsage} from './snowflake-public-read-case.fixture.mjs';
 type Fixture = Awaited<ReturnType<typeof fixture>>;
 type AcquisitionSize = Parameters<Fixture['moon']['clientProgramAcquisitionLedger']>[2];
 type StatementFailure = {
@@ -116,19 +116,14 @@ test('issuer selection changes installed identity without resolving or granting 
 });
 
 test('public Local SQL reaches the original key-pair Site and Named Result without attach resends', async t => {
-  const f = await publicSnowflakeInstallation(t);
-  const {tokenEnvironment, ...site} = f.site;
-  await writeFile(f.siteProfilePath, JSON.stringify({...site, authenticationType: 'KEYPAIR_JWT',
-    keyPair: {accountIdentifier: 'testorg-testaccount', user: 'operator', privateKeyEnvironment: 'KEY'}}));
-  const originalProfile = JSON.parse(await readFile(f.path, 'utf8'));
-  await writeFile(f.path, JSON.stringify({...originalProfile,
-    limits: {...originalProfile.limits, maxSecretBytes: 4096}}));
+  clearSnowflakeRunLedgers();
   let lookups = 0;
-  const client = await connectEmbeddedLocal({mode: 'local', owner: 'local', durability: 'durable',
-    installation: {...f.installation, resolveSourceSecret: async (value: {materialEnvironment: string}) => {
+  const f = await publicSnowflakeFixture(t, 'Local', {
+    keyPair: {accountIdentifier: 'testorg-testaccount', user: 'operator', privateKeyEnvironment: 'KEY'},
+    resolveSourceSecret: async (value: {materialEnvironment: string}) => {
       assert.equal(value.materialEnvironment, 'KEY'); lookups++; return pem(rsa);
-    }}});
-  t.after(() => client.close());
+    }});
+  const {client} = f;
   assert.equal(lookups, 0); assert.equal(f.state.requests.length, 0);
   f.state.onRequest = entry => {acceptJwt(entry); return f.state.requests.length === 1
     ? {status: 202, body: pending('keypair-public-original')}
@@ -148,11 +143,9 @@ test('public Local SQL reaches the original key-pair Site and Named Result witho
   assert.deepEqual(original.ref, run.ref); assert.deepEqual(await original.result('usage').all(), expected);
   assert.deepEqual(f.state.requests.map(r => r.method), ['POST', 'GET']); assert.equal(lookups, 2);
   await client.close();
-  const cleanup = f.observations.filter(([name]) => name === 'dispatch_cleanup_completed');
-  assert.equal(cleanup.length, 1);
-  for (const name of ['heldBytes', 'reservedTransferBytes', 'reservedRetentionBytes',
-    'reservedExecutionBytes', 'uncertainTransferBytes']) assert.equal((cleanup[0][1] as {resourceUsage: Record<string, string>}).resourceUsage[name], '0');
+  const usage = originalSnowflakeRunUsage();
   t.diagnostic(JSON.stringify({entrance: 'repository public Local, retained Core',
     physicalExchanges: 2, materialLookups: lookups, originalNamedResult: true,
-    sameRunAttachAndSubmission: true, originalCleanup: 1, usage: (cleanup[0][1] as {resourceUsage: Record<string, string>}).resourceUsage}));
+    sameRunAttachAndSubmission: true, originalCleanup: 1, usage},
+  (_, value) => typeof value === 'bigint' ? value.toString() : value));
 });

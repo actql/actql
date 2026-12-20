@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
 import {createHash, generateKeyPairSync, verify} from 'node:crypto';
-import {mkdtemp, readFile, writeFile} from 'node:fs/promises';
+import {mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
 import {createServer, type Server} from 'node:https';
 import type {IncomingMessage, ServerResponse, OutgoingHttpHeaders} from 'node:http';
 import type {AddressInfo} from 'node:net';
@@ -12,8 +12,9 @@ import type {Duplex} from 'node:stream';
 import type {TestContext} from 'node:test';
 import type * as NodePackage from '@actql/node';
 import type * as HttpHostPackage from '@actql/local-node/http-host';
-import {join} from 'node:path';
-import {tmpdir, userInfo} from 'node:os';
+import {isAbsolute, join} from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {tmpdir} from 'node:os';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import {metadataBody, readLimits, resultBody} from './snowflake-response.fixture.mjs';
 import configuration from './snowflake-public-alias.fixture.json' with {type: 'json'};
@@ -37,7 +38,7 @@ export async function publicSnowflakePackageFixture(t: Pick<TestContext, 'after'
   assert.equal(typeof node.connect, 'function');
   assert.equal(typeof httpHost.openInstalledRemoteHttpHost, 'function');
   const root = await mkdtemp(join(tmpdir(), 'actql-snowflake-public-installed-'));
-  t.diagnostic(`Retained Snowflake public installation: ${root}`);
+  t.diagnostic(`Snowflake public installation: ${root}`);
   execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes',
     '-keyout', 'server.key', '-out', 'server.crt', '-days', '1', '-subj', '/CN=localhost',
     '-addext', 'subjectAltName=DNS:localhost,IP:127.0.0.1'], {cwd: root, stdio: 'ignore'});
@@ -83,6 +84,7 @@ export async function publicSnowflakePackageFixture(t: Pick<TestContext, 'after'
       await stopped;
       assert.equal(state.sockets.size, 0);
     }
+    await rm(root, {recursive: true});
   });
   await new Promise<void>((resolve, reject) => {
     provider.once('error', reject); provider.listen(0, '127.0.0.1', resolve);
@@ -108,34 +110,43 @@ export async function publicSnowflakePackageFixture(t: Pick<TestContext, 'after'
     connectorId: 'snowflake', resource: 'usage_30d', database: 'PRODUCT', schema: 'USAGE',
     table: 'USAGE_30D', apiOrigin, bodies: [metadataBody().toString('base64')]}));
   const sourceProfilePath = join(root, 'installed-source.json');
-  await writeFile(sourceProfilePath, JSON.stringify({version: 'actql-installed-snowflake-source/0.1',
+  const profile = {version: 'actql-installed-snowflake-source/0.1',
     connectorId: 'snowflake', resource: 'usage_30d', database: 'PRODUCT', schema: 'USAGE', table: 'USAGE_30D',
     metadataPath, siteProfilePath, accountConfigurationWire: configuration.sourceAccountWire,
     limits: {...readLimits, maxRows: 3, maxTotalRows: 3, maxDescriptionBytes: 4096,
       maxDeclarationBytes: 200000, maxDeclarationNodes: 20000,
       ...(keyPair ? {maxSecretBytes: 4096} : {})},
-    queryAliases: [configuration.alias]}));
-  const keys = generateKeyPairSync('ed25519'), principal = userInfo().username, observations: [name: string, detail: unknown][] = [];
-  const installation = {sourceProfilePath, retainedRelationOutput: true,
-    resolveSourceSecret: async (context: {materialEnvironment?: string}) => {
+    queryAliases: [configuration.alias]};
+  await writeFile(sourceProfilePath, JSON.stringify(profile));
+  const observations: [name: string, detail: unknown][] = [];
+  const observe = (name: string, detail: unknown) => {observations.push([name, detail]);};
+  const directory = join(root, 'public-host');
+  const realization = 'row-source-acquired';
+  const packageDirectory = fileURLToPath(new URL('./', import.meta.resolve('@actql/local-node')));
+  const resolveSourceSecret = async (context: {materialEnvironment?: string}) => {
       state.resolutions++;
       if (!keyPair) return state.secret;
       assert.equal(context.materialEnvironment, 'ACTQL_SNOWFLAKE_TEST_KEY');
       return pair!.privateKey.export({type: 'pkcs8', format: 'pem'});
-    },
-    authorization: {accountConfiguration: configuration.hostAccountWire,
-      hostKey: {keyId: 'host', privateKey: keys.privateKey.export({type: 'pkcs8', format: 'pem'})},
-      reviewers: [{keyId: 'reviewer', reviewerId: 'reviewer', principalId: principal,
-        publicKey: keys.publicKey.export({type: 'spki', format: 'pem'})}],
-      observe(name: string, detail: unknown) { observations.push([name, detail]); }}};
+    };
+  const adoption = join(root, 'adoption.json');
+  const adopter = process.env.ACTQL_TEST_NATIVE_HTTPS_SITE_ADOPTER ?? '';
+  assert.ok(isAbsolute(adopter), 'The packed Source fixture requires the checkout adoption helper');
+  await writeFile(adoption, JSON.stringify({directory, profile, site, realization, packageDirectory,
+    profilePath: sourceProfilePath, sourceConnection: 'snowflake:snowflake', resources: ['usage_30d'],
+    results: ['usage'], artifactDirectory: join(packageDirectory, '_build/local-runtime')}),
+  {flag: 'wx', mode: 0o600});
+  const account = execFileSync(process.execPath, [adopter, adoption], {timeout: 20000});
   try {
     if (entrance === 'Local') {
-      client = await node.open({stateDir: join(root, 'public-host'), durability: 'durable', installation});
+      client = await node.open({stateDir: directory, durability: 'durable',
+        installation: {resolveSourceSecret, authorization: {observe}}});
     } else {
       priorCa = getCACertificates('default'); setDefaultCACertificates([...priorCa, cert.toString('utf8')]);
-      host = await httpHost.openInstalledRemoteHttpHost({...installation,
-        directory: join(root, 'public-host'),
-        authenticate: header => header === 'Bearer snowflake-public-test' ? principal : undefined});
+      host = await httpHost.openInstalledRemoteHttpHost({directory, resolveSourceSecret,
+        authenticate: header => header === 'Bearer snowflake-public-test' ? 'operator' : undefined,
+        authorization: {principal: 'operator', connection: 'cli', realization,
+          currentAccount: principal => principal === 'operator' ? account : undefined, observe}});
       server = createServer({key, cert}, host.handler);
       await new Promise<void>((resolve, reject) => {
         server!.once('error', reject); server!.listen(0, '127.0.0.1', resolve);
@@ -153,7 +164,7 @@ export async function publicSnowflakePackageFixture(t: Pick<TestContext, 'after'
     });
     throw error;
   }
-  return {root, client: client!, state, observations, installation,
+  return {root, client: client!, state, observations,
     ...(keyPair ? {assertOriginalCredential(entry: RequestEntry) {
       assert.equal(entry.headers['x-snowflake-authorization-token-type'], 'KEYPAIR_JWT');
       assert.match(entry.headers.authorization!, /^Bearer /u);
