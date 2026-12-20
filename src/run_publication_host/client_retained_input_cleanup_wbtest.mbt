@@ -181,6 +181,17 @@ fn retained_compute_placement_offer(
   let site = @site.create_site(
     site_key, site_generation, bundle, 4, 4, 1048576L, 1048576L,
   ).unwrap()
+  retained_compute_placement_offer_at(site, duration)
+}
+
+///|
+fn retained_compute_placement_offer_at(
+  site : @site.ExecutionSite,
+  duration : Int64,
+) -> ClientRemoteTaskPlacementOffer {
+  let site_key = @site.site_key(site)
+  let site_generation = @site.site_generation(site)
+  let bundle = @site.site_runtime_revision(site)
   let selection : ClientCapturedSiteRegistration = {
     destination: { site_key, site_generation, runtime_bundle_cid: bundle, },
     connector_registration: "local",
@@ -248,6 +259,40 @@ test "placement skips unadmitted registration before observing the Site" {
   assert_eq(original, retained_input_cid("5"))
   assert_eq(observed, [7])
   assert_eq(borrowed, [retained_input_cid("4")])
+}
+
+///|
+test "placement excludes a faster Site whose runtime is no longer accepting" {
+  let bundle = retained_input_cid("a")
+  let fast_site = @site.create_site(
+    "fast", 4, bundle, 4, 4, 1048576L, 1048576L,
+  ).unwrap()
+  let live_site = @site.create_site(
+    "live", 2, bundle, 4, 4, 1048576L, 1048576L,
+  ).unwrap()
+  let fast = retained_compute_placement_offer_at(fast_site, 1L)
+  let live = retained_compute_placement_offer_at(live_site, 5L)
+  let current = (key, generation, runtime) => {
+    let site = if key == "fast" { fast_site } else { live_site }
+    @site.site_binding_current(site, generation, runtime, key=Some(key))
+  }
+  let borrowed : Array[String] = []
+  let choose = () => {
+    choose_client_captured_site([fast, live][:], current, site => {
+      let key = site.destination.site_key
+      borrowed.push(key)
+      Some(key)
+    }).map(pair => pair.1)
+  }
+  assert_eq(choose().unwrap(), "fast")
+  borrowed.clear()
+  @site.begin_site_teardown(fast_site)
+  assert_eq(choose().unwrap(), "live")
+  assert_eq(borrowed, ["live"])
+  borrowed.clear()
+  @site.revoke_site(live_site)
+  assert_true(choose() is Err(NoEligibleRemoteSite))
+  assert_true(borrowed.is_empty())
 }
 
 ///|
