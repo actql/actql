@@ -118,7 +118,9 @@ packageDirectory: string, duckdbPackage = join(packageDirectory, 'package.json')
     'source-installation.json': JSON.stringify({...source, native: {...source.native, source: boundSource}}),
   };
   await mkdir(join(directory, run.native.run.store_name), {mode: 0o700});
-  for (const {database} of sources) await copyFile(database, join(directory, basename(database)));
+  for (const database of new Set(sources.map(source => source.database))) {
+    await copyFile(database, join(directory, basename(database)));
+  }
   await Promise.all(Object.entries(documents).map(([name, bytes]) =>
     writeFile(join(configurationDirectory, name), bytes, {flag: 'wx'})));
   await adoptNativeLocalForTest({runtime, directory, configurationDirectory, environment: processEnvironment});

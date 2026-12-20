@@ -260,9 +260,9 @@ export async function openTwoSourcePublicHost({connect, openInstalledRemoteHttpH
 }
 
 export async function adoptTwoSourceFixture({directory, mode, fixture, installation, duckdbPackage,
-  broad = false, equalContent = false, cancellation = false, resultNames}: {
+  broad = false, equalContent = false, sharedDatabase = false, cancellation = false, resultNames}: {
   directory: string; mode: Mode; fixture: TwoSourceFixture; installation: Installation; duckdbPackage: string;
-  broad?: boolean; equalContent?: boolean; cancellation?: boolean; resultNames: string[];
+  broad?: boolean; equalContent?: boolean; sharedDatabase?: boolean; cancellation?: boolean; resultNames: string[];
 }) {
   const adopter = process.env.ACTQL_TEST_QUERY_DUCKDB_ADOPTER ??
     fileURLToPath(new URL('./native-duckdb-query-adoption.mjs', import.meta.url));
@@ -272,8 +272,8 @@ export async function adoptTwoSourceFixture({directory, mode, fixture, installat
     acquisitionPlanning: {policy: 'priority',
       priority: broad ? ['broadQuery', 'nativeQuery'] : ['nativeQuery', 'broadQuery']},
   });
-  const sources = [source('left', installation.databases.left),
-    source('right', installation.databases[equalContent ? 'equal_content' : 'right'])] as const;
+  const rightDatabase = installation.databases[sharedDatabase ? 'left' : equalContent ? 'equal_content' : 'right'];
+  const sources = [source('left', installation.databases.left), source('right', rightDatabase)] as const;
   // Preserve the Host capacity and use the shared default for search revisions.
   const request: AdoptedDuckDbSources = {directory, sources, checkedEnvironment: fixture.checkedEnvironment,
     capacity: installation.hostCapacityPolicy, searchRevisions: 10, resultNames, cancellation,

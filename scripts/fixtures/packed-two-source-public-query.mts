@@ -193,12 +193,13 @@ try {
   const resumed = await runChild('recover-exact', repeatedProfile);
   assert.equal(resumed.provider.sourceReadSessions, 2);
 
-  const tupleCase = 'local-changed-tuple';
-  const originalTuple = await runChild('combined-crash', tupleCase, 'SIGKILL');
-  assert.deepEqual(originalTuple.provider.sourceProviderOpens, []);
-  const refusedTuple = await runChild('combined-refuse-tuple', tupleCase);
-  assert.deepEqual(refusedTuple.provider.sourceProviderOpens, []);
-  assert.equal(refusedTuple.provider.sourceReadSessions, 0);
+  for (const name of ['local-changed-tuple', 'https-changed-tuple']) {
+    const originalTuple = await runChild('crash-before', name, 'SIGKILL');
+    assert.deepEqual(originalTuple.provider.sourceProviderOpens, []);
+    const refusedTuple = await runChild('recover-changed-tuple', name);
+    assert.deepEqual(refusedTuple.provider.sourceProviderOpens, []);
+    assert.equal(refusedTuple.provider.sourceReadSessions, 0);
+  }
 
   for (const name of ['https-same-profile-started', 'https-delegated-source']) {
     await runChild('combined-crash', name, 'SIGKILL');
@@ -209,7 +210,7 @@ try {
   summary.status = 'passed';
   summary.publicSuccessCases = 12;
   summary.freshRetainedCases = 12;
-  summary.recoveryAndFailureScenarios = 19;
+  summary.recoveryAndFailureScenarios = 20;
   console.log('Packed two-source Local/HTTPS success, retained recovery, refusal, failure and cleanup acceptance passed');
 } catch (error) {
   summary.status = 'failed';

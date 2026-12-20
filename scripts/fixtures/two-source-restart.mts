@@ -43,12 +43,14 @@ for (const key of ['ACTQL_LOCAL_SOURCE_PROFILE', 'ACTQL_LOCAL_EFFECT_PROFILE', '
 const beforeDispatch = caseName === 'before-dispatch' || caseName === 'local-before-dispatch';
 const concurrentReplay = caseName === 'concurrent-replay';
 const repeatedSource = caseName === 'https-same-profile';
+const changedSourceTuple = caseName === 'local-changed-tuple' || caseName === 'https-changed-tuple';
 const reservedExact = caseName === 'exact-inventory' || caseName === 'local-exact-inventory' || concurrentReplay || repeatedSource;
 const changedSecondBinding = caseName === 'changed-second-binding' || caseName === 'local-changed-second-binding';
 const changedSecondGeneration = caseName === 'changed-second-generation' || caseName === 'local-changed-second-generation';
 const adoptedRecovery = concurrentReplay ? 'recover-concurrent'
   : beforeDispatch || reservedExact ? 'recover-exact'
   : changedSecondBinding ? 'recover-changed-binding'
+  : changedSourceTuple ? 'recover-changed-tuple'
   : changedSecondGeneration ? 'recover-changed-generation' : undefined;
 const afterFirstAcquisition = caseName === 'first-acquisition-crash' || caseName === 'local-first-acquisition-crash';
 const adoptedRestart = (adoptedRecovery !== undefined && (action === 'crash-before' || action === adoptedRecovery)) ||
@@ -144,7 +146,7 @@ async function exerciseAdoptedFirstStart() {
   const directory = resolve(root, `${caseName}-state`);
   const crash = action === 'crash-before' || action === 'crash-first';
   const expected = expectedTwoSourceResults(fixture, 'distinct').joined;
-  let document = fixture.program;
+  let document = changedSourceTuple ? fixture.leftOnly : fixture.program;
   if (repeatedSource) {
     const program = JSON.parse(document);
     program.stages[1].inputs.remote.connector = program.stages[0].inputs.remote.connector;
@@ -156,11 +158,12 @@ async function exerciseAdoptedFirstStart() {
       ...Array.from({length: 4}, () => ({id: 3, left_amount: 30, right_amount: 30})),
     ];
   }
+  const rightDatabase = changedSourceTuple ? installation.databases.left : installation.databases.right;
   const databases = crash
     ? await adoptTwoSourceFixture({directory, mode, fixture, installation, duckdbPackage: runtime.duckdbPackage,
-      resultNames: ['joined']})
+      sharedDatabase: changedSourceTuple, resultNames: [changedSourceTuple ? 'single_source' : 'joined']})
     : {left: resolve(directory, basename(installation.databases.left)),
-      right: resolve(directory, basename(installation.databases.right))};
+      right: resolve(directory, basename(rightDatabase))};
   const transport = mode === 'local' ? {mode} as const : {mode: 'remote', tls} as const;
   let replacement: {source_ref: string; source_contract_cid: string; table: string} | undefined;
   if (changedSecondGeneration && !crash) {
@@ -330,6 +333,39 @@ async function exerciseAdoptedFirstStart() {
         assert.equal((await attached.status()).status, beforeDispatch ? 'preparing' : 'running');
         assert.equal(starts, 0);
         assert.equal(acquired.snapshot().sourceIo, 0);
+        if (action === 'recover-changed-tuple') {
+          const [left, right] = previous.original.files;
+          assert.notEqual(left.source_ref, right.source_ref);
+          assert.equal(left.database_file, right.database_file);
+          assert.equal(left.schema, right.schema);
+          assert.equal(left.table, right.table);
+          const alternate = JSON.parse(fixture.leftOnly);
+          alternate.stages[0].inputs.remote.connector = JSON.parse(fixture.program).stages[1].inputs.remote.connector;
+          const alternateDocument = JSON.stringify(alternate);
+
+          await assert.rejects(client.startSource(alternateDocument, {format: 'json', submissionRef}),
+            {code: 'SubmissionConflict'});
+          const refused = acquired.snapshot();
+          assert.equal(refused.sourceIo, 0);
+          assert.equal(starts, 0);
+          assert.deepEqual(readTwoSourceJournal(directory), previous.journal);
+          assert.deepEqual(readReservedTwoSourceOriginal(directory), previous.original);
+          assert.deepEqual(await client.lookupSubmission(submissionRef), lookup);
+
+          // The alternate Source is independently readable using the same adopted Account and file.
+          const control = await client.startSource(alternateDocument, {format: 'json',
+            submissionRef: client.newSubmission({nonce: 'alternate-source-control'})});
+          assert.notDeepEqual(control.ref, previous.ref);
+          assert.equal((await control.wait({signal: AbortSignal.timeout(30_000)})).status, 'succeeded');
+          assert.deepEqual(await control.result('single_source').all(),
+            expectedTwoSourceResults(fixture, 'unused-right').single_source.rows);
+          assert.deepEqual(acquired.snapshot().sourceProviderOpens, [databases.left]);
+          const controlSources = readCommittedRunSourceEvidence(directory, control.ref.runDefinitionCid, [databases.left]);
+          assert.deepEqual(controlSources.map(evidence => evidence.source_ref), [right.source_ref]);
+          await report({pid: process.pid, ref: previous.ref, starts: 0, provider: refused,
+            journal: previous.journal, refusalCode: 'SubmissionConflict'});
+          return;
+        }
         if (action === 'recover-concurrent') {
           assert(replayLane === 'first' || replayLane === 'second');
           const release = resolve(root, `${caseName}.release`);
