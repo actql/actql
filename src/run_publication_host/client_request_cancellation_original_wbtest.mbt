@@ -4,12 +4,13 @@ fn request_cancellation_fixture_attempt(
 ) -> ClientJournalPhysicalRow {
   inventory_row(
     client_request_scope_cid(original.request),
-    client_preparing_attempt_body(
+    prepare_client_submission_preparing_attempt(
       @publication.run_definition_namespace(original.definition).unwrap(),
       original.reference,
       client_submitted_intent_cid(original.intent),
       "physical-first-submit-attempt",
-    ),
+      (_, _, _) => Ok(()),
+    ).unwrap().body,
   )
 }
 
@@ -512,12 +513,13 @@ test "request cancellation reads one genuine accepted request and immutable rece
   let attempt_key = client_preparing_attempt_point(reference).unwrap().key
   let attempt = inventory_row(
     attempt_key,
-    client_preparing_attempt_body(
+    prepare_client_submission_preparing_attempt(
       "local",
       reference,
       client_submitted_intent_cid(intent),
       "actual-submitter",
-    ),
+      (_, _, _) => Ok(()),
+    ).unwrap().body,
   )
   let submission = inventory_row(
     request,

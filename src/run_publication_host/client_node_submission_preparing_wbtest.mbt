@@ -421,12 +421,13 @@ test "the accepted Preparing transaction lends the actual first submit attempt a
     table,
     {
       ..row,
-      body: client_preparing_attempt_body(
+      body: prepare_client_submission_preparing_attempt(
         "local",
         original.reference,
         client_submitted_intent_cid(original.intent),
         "retry-attempt",
-      ),
+        (_, _, _) => Ok(()),
+      ).unwrap().body,
     },
   )
   assert_true(verify(copy) is Err("foreign"))

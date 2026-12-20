@@ -153,12 +153,13 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
     project(read, () => Ok(()), Some(foreign_binding)) is Err(InvalidOriginal),
   )
   let request_key = client_request_scope_cid(request)
-  let attempt = client_preparing_attempt_body(
+  let attempt = prepare_client_submission_preparing_attempt(
     "local",
     reference,
     client_submitted_intent_cid(intent),
     "first-cancelled-effect",
-  )
+    (_, _, _) => Ok(()),
+  ).unwrap().body
   let cancelled = client_request_cancellation_body(reference, intent, attempt)
   assert_true(
     project(
