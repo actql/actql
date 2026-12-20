@@ -134,7 +134,7 @@ pub fn[I] check_native_client_submitted_request_input(@client_local_host.ClientR
 
 pub fn close_native_local_packaged_runtime_reply(NativeLocalPackagedRuntime) -> NativeLocalPackagedRuntimeReply
 
-pub fn[J, R, E] close_original_local_host(() -> J?, (J) -> Result[Unit, E], () -> R?, (R) -> Result[Unit, E], () -> Result[Unit, E]) -> Result[Unit, E]
+pub fn[E] close_original_local_host(NativeLocalRetainedProductOpening?, NativeLocalAdoptionCapture?, NativeLocalPackagedRuntime?, @installed_arena_control.InstalledArenaPinnedLocalRead?, (NativeLocalHostCloseIssue) -> E, crypto? : @signature.Library, return_read_children? : () -> Result[Unit, E], after_installation? : () -> Unit, after_runtime? : () -> Unit, after_read? : () -> Unit) -> Result[Unit, E]
 
 pub fn[E] close_original_local_run_work(NativeLocalResidentSourceRun, NativeLocalFileRun, NativeClientValuesWork?, NativeClientValuesWorkFailure?, () -> Unit, () -> Unit, () -> Result[Unit, E], (Bool) -> Result[Unit, E], E) -> Result[Unit, E]
 
@@ -2553,6 +2553,14 @@ pub(all) enum NativeLocalFileWriteInstallationIssue {
   ForeignOriginal
 }
 
+pub(all) enum NativeLocalHostCloseIssue {
+  Installation(NativeLocalAdoptionCaptureIssue)
+  Runtime(NativeLocalPackagedRuntimeIssue)
+  Crypto(@signature.NativeSignatureIssue)
+  Read(@installed_arena_control.InstalledArenaPinnedLocalReadIssue)
+  ReadDomains(@installed_arena_control.InstalledArenaPinnedLocalReadIssue)
+}
+
 type NativeLocalHostConnection
 pub fn NativeLocalHostConnection::accept_submitted_effect_material_original(Self, @signature.Library, String, String, NativeClientSubmissionReference, NativeClientSubmittedPreparation, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientEffectAllowedRun, @actql/actql/run_publication.PublicationContract, @run_publication_host.ClientEffectIssuedNormalizationMaterials, Double, source_free_run_file? : String?) -> Result[NativeClientSubmittedIntentRecord, NativeClientSubmittedEffectMaterialsIssue]
 pub fn NativeLocalHostConnection::acquire_credential_issuer(Self, @signature.Library, String, String, String, String) -> Result[NativeLocalCredentialIssuerBinding, NativeLocalCredentialIssuerIssue]
@@ -3443,7 +3451,7 @@ pub(all) struct NativeLocalResultDeliveryGeometry {
 }
 
 type NativeLocalRetainedProductOpening
-pub fn NativeLocalRetainedProductOpening::close(Self, sdk_adoption? : NativeLocalAdoptionCapture) -> Result[Unit, NativeLocalAdoptionIssue]
+pub fn NativeLocalRetainedProductOpening::close(Self) -> Result[Unit, NativeLocalAdoptionIssue]
 pub fn NativeLocalRetainedProductOpening::has_operator_site(Self) -> Bool
 pub fn NativeLocalRetainedProductOpening::matches_sdk_source_profile(Self, String) -> Bool
 pub fn NativeLocalRetainedProductOpening::metadata_retained(Self) -> Int64

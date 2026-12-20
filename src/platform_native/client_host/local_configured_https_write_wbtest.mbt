@@ -47,10 +47,13 @@ test "configured HTTPS records a named write only in its authorized original Rea
       adoption => retained.val = Some(adoption),
     )
     .unwrap()
-  defer {
-    opening.close(sdk_adoption?=retained.val).unwrap()
-    resources.close().unwrap()
-  }
+  defer close_original_local_host(
+    Some(opening),
+    retained.val,
+    None,
+    Some(resources),
+    issue => issue,
+  ).unwrap()
   assert_true(journal.accepts_configured_https_peer("remote", principal))
   assert_false(journal.accepts_configured_https_peer("remote", "other"))
   assert_false(journal.accepts_configured_https_peer("local", principal))

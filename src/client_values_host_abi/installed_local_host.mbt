@@ -406,31 +406,30 @@ fn InstalledLocalRuntime::close_runtime_resources(
     }
   }
   @installed_host.close_original_local_host(
-    () => original.retained,
-    retained => {
-      retained
-      .close(sdk_adoption?=original.adoption)
-      .map_err(issue => Adoption(issue))
-      .map(_ => {
-        original.retained = None
-        original.adoption = None
-        original.journal = None
-        original.configured_https_scope = None
-      })
+    original.retained,
+    original.adoption,
+    original.runtime,
+    Some(original.read),
+    issue => {
+      match issue {
+        Runtime(cause) => Runtime(cause)
+        Crypto(cause) => Crypto(cause)
+        Read(cause) | ReadDomains(cause) => Read(cause)
+        Installation(
+          AdoptionOriginal(cause)
+          | AdoptionJournal(JournalAdoption(cause)),
+        ) => Adoption(cause)
+        Installation(_) => Adoption(OriginalResourceScopePending)
+      }
     },
-    () => original.runtime,
-    runtime => {
-      runtime
-      .close()
-      .map_err(issue => Runtime(issue))
-      .map(_ => original.runtime = None)
+    crypto=original.crypto,
+    after_installation=() => {
+      original.retained = None
+      original.adoption = None
+      original.journal = None
+      original.configured_https_scope = None
     },
-    () => {
-      original.crypto
-      .close_checked()
-      .map_err(issue => Crypto(issue))
-      .bind(_ => original.read.close().map_err(issue => Read(issue)))
-    },
+    after_runtime=() => original.runtime = None,
   )
 }
 

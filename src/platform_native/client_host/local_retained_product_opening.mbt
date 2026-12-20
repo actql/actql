@@ -1083,23 +1083,54 @@ pub fn NativeLocalRetainedProductOpening::open_sdk_journal(
 ///|
 pub fn NativeLocalRetainedProductOpening::close(
   self : NativeLocalRetainedProductOpening,
-  sdk_adoption? : NativeLocalAdoptionCapture,
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
-  self.resources
-  .finish_pending_leave()
+  self.resources.finish_pending_leave().bind(_ => self.close_retained_roots())
+}
+
+///|
+/// Finish the retained route's pending scope before returning the adoption.
+/// The adoption owns the actual Journal and keeps responsibility for retries.
+fn close_original_local_installation(
+  retained : NativeLocalRetainedProductOpening?,
+  adoption : NativeLocalAdoptionCapture?,
+) -> Result[Unit, NativeLocalAdoptionCaptureIssue] {
+  let returned = match retained {
+    Some(original) => original.resources.finish_pending_leave()
+    None => Ok(())
+  }
+  returned
+  .map_err(issue => AdoptionOriginal(issue))
   .bind(_ => {
-    guard sdk_adoption is Some(adoption) else { return Ok(()) }
-    match adoption.close().issue() {
+    match adoption {
+      Some(original) => {
+        native_timing_begin(19)
+        defer native_timing_end(19)
+        match original.close().issue() {
+          Some(issue) => Err(issue)
+          None => Ok(())
+        }
+      }
       None => Ok(())
-      Some(AdoptionOriginal(issue) | AdoptionJournal(JournalAdoption(issue))) =>
-        Err(issue)
-      Some(_) => Err(OriginalResourceScopePending)
     }
   })
   .bind(_ => {
-    if self.db is None && self.db_failure is None {
-      return Ok(())
+    match retained {
+      Some(original) =>
+        original
+        .close_retained_roots()
+        .map_err(issue => AdoptionOriginal(issue))
+      None => Ok(())
     }
+  })
+}
+
+///|
+fn NativeLocalRetainedProductOpening::close_retained_roots(
+  self : NativeLocalRetainedProductOpening,
+) -> Result[Unit, NativeLocalAdoptionIssue] {
+  let returned = if self.db is None && self.db_failure is None {
+    Ok(())
+  } else {
     self.resources.stage(
       @arena.HostSqlite,
       () => {
@@ -1119,7 +1150,8 @@ pub fn NativeLocalRetainedProductOpening::close(
       },
       cleanup=true,
     )
-  })
+  }
+  returned
   .bind(_ => {
     guard self.initial_product is Some(product) else { return Ok(()) }
     self.resources.stage(
@@ -1153,18 +1185,69 @@ pub fn NativeLocalRetainedProductOpening::close(
 }
 
 ///|
-/// Close the Journal and its route before the Runtime. Return the original
-/// Read only after both physical owners have acknowledged close.
-pub fn[J, R, E] close_original_local_host(
-  journal : () -> J?,
-  close_journal : (J) -> Result[Unit, E],
-  runtime : () -> R?,
-  close_runtime : (R) -> Result[Unit, E],
+pub(all) enum NativeLocalHostCloseIssue {
+  Installation(NativeLocalAdoptionCaptureIssue)
+  Runtime(NativeLocalPackagedRuntimeIssue)
+  Crypto(@crypto.NativeSignatureIssue)
+  Read(@arena.InstalledArenaPinnedLocalReadIssue)
+  ReadDomains(@arena.InstalledArenaPinnedLocalReadIssue)
+}
+
+///|
+/// Retire the installation, Runtime and original Read in their owning order.
+/// Read children must return before the Read, and caller aliases before its domains.
+pub fn[E] close_original_local_host(
+  retained : NativeLocalRetainedProductOpening?,
+  adoption : NativeLocalAdoptionCapture?,
+  runtime : NativeLocalPackagedRuntime?,
+  read : @arena.InstalledArenaPinnedLocalRead?,
+  map_issue : (NativeLocalHostCloseIssue) -> E,
+  crypto? : @crypto.Library,
+  return_read_children~ : () -> Result[Unit, E] = () => Ok(()),
+  after_installation~ : () -> Unit = () => (),
+  after_runtime~ : () -> Unit = () => (),
+  after_read~ : () -> Unit = () => (),
+) -> Result[Unit, E] {
+  close_original_local_host_in_order(
+    () => {
+      close_original_local_installation(retained, adoption)
+      .map_err(issue => map_issue(Installation(issue)))
+      .map(_ => after_installation())
+    },
+    () => {
+      guard runtime is Some(original) else { return Ok(()) }
+      native_timing_begin(18)
+      defer native_timing_end(18)
+      original
+      .close()
+      .map_err(issue => map_issue(Runtime(issue)))
+      .map(_ => after_runtime())
+    },
+    () => {
+      if crypto is Some(library) && library.close_checked() is Err(issue) {
+        return Err(map_issue(Crypto(issue)))
+      }
+      return_read_children().bind(_ => {
+        guard read is Some(original) else { return Ok(()) }
+        original
+        .return_read()
+        .map_err(issue => map_issue(Read(issue)))
+        .bind(_ => {
+          after_read()
+          original
+          .close_domains()
+          .map_err(issue => map_issue(ReadDomains(issue)))
+        })
+      })
+    },
+  )
+}
+
+///|
+fn[E] close_original_local_host_in_order(
+  close_installation : () -> Result[Unit, E],
+  close_runtime : () -> Result[Unit, E],
   close_read : () -> Result[Unit, E],
 ) -> Result[Unit, E] {
-  journal()
-  .map(close_journal)
-  .unwrap_or(Ok(()))
-  .bind(_ => runtime().map(close_runtime).unwrap_or(Ok(())))
-  .bind(_ => close_read())
+  close_installation().bind(_ => close_runtime()).bind(_ => close_read())
 }

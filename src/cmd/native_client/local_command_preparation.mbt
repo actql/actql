@@ -795,13 +795,6 @@ fn LocalCommandPreparationOriginal::close_checked(
   try {
     self.cleanup_stage = "leave-command-read"
     command_preparation_value(self.leave())
-    if self.retained_product is Some(original) {
-      self.cleanup_stage = "retained-installation"
-      command_preparation_value(
-        original.close().map_err(issue => CommandAdoption(issue)),
-      )
-      self.retained_product = None
-    }
     if self.remote_http is Some(remote) {
       self.cleanup_stage = "remote-http"
       command_preparation_value(remote.close(self))
@@ -850,15 +843,54 @@ fn LocalCommandPreparationOriginal::close_checked(
     }
     self.cleanup_stage = "business-execution"
     command_preparation_value(self.close_business_execution())
+    // With no Journal, the partial adoption still belongs to the original
+    // Read frame that return_host_read reenters for descriptor cleanup.
+    let adoption = if self.journal is Some(_) { self.adoption } else { None }
     command_preparation_value(
       @local_host.close_original_local_host(
-        () => self.journal,
-        journal => self.close_host_journal(journal),
-        () => self.runtime,
-        runtime => self.close_host_runtime(runtime),
-        () => self.return_host_read(),
+        self.retained_product,
+        adoption,
+        self.runtime,
+        self.original_read_owner,
+        issue => {
+          match issue {
+            Runtime(cause) => {
+              self.cleanup_stage = "runtime"
+              CommandRuntime(cause)
+            }
+            Crypto(cause) => CommandSignature(cause)
+            Read(cause) => {
+              self.cleanup_stage = "host-read"
+              command_original_read_issue(cause)
+            }
+            ReadDomains(cause) => {
+              self.cleanup_stage = "host-domains"
+              command_original_read_issue(cause)
+            }
+            Installation(cause) => {
+              self.cleanup_stage = "journal"
+              match cause {
+                AdoptionOriginal(issue) => CommandAdoption(issue)
+                AdoptionJournal(issue) => CommandJournal(issue)
+                _ => CommandCapture(cause)
+              }
+            }
+          }
+        },
+        return_read_children=() => self.return_host_read_children(),
+        after_installation=() => self.retained_product = None,
+        after_read=() => {
+          self.pair = None
+          self._retained_consumer = None
+          self.read = None
+          self.sqlite = None
+        },
       ),
     )
+    self.original_read_owner = None
+    self.read_domain = None
+    self.sqlite_domain = None
+    self.host = None
     self.closed = true
     Ok(())
   } catch {
@@ -867,32 +899,7 @@ fn LocalCommandPreparationOriginal::close_checked(
 }
 
 ///|
-fn LocalCommandPreparationOriginal::close_host_journal(
-  self : Self,
-  journal : @local_host.NativeLocalJournalCapture,
-) -> Result[Unit, LocalCommandPreparationIssue] {
-  native_timing_begin(19)
-  defer native_timing_end(19)
-  self.cleanup_stage = "journal"
-  match journal.close().issue() {
-    Some(issue) => Err(CommandJournal(issue))
-    None => Ok(())
-  }
-}
-
-///|
-fn LocalCommandPreparationOriginal::close_host_runtime(
-  self : Self,
-  runtime : @local_host.NativeLocalPackagedRuntime,
-) -> Result[Unit, LocalCommandPreparationIssue] {
-  native_timing_begin(18)
-  defer native_timing_end(18)
-  self.cleanup_stage = "runtime"
-  runtime.close().map_err(issue => CommandRuntime(issue))
-}
-
-///|
-fn LocalCommandPreparationOriginal::return_host_read(
+fn LocalCommandPreparationOriginal::return_host_read_children(
   self : Self,
 ) -> Result[Unit, LocalCommandPreparationIssue] {
   try {
@@ -923,7 +930,7 @@ fn LocalCommandPreparationOriginal::return_host_read(
           )
           self.read_failure = None
         }
-        if self.adoption is Some(adoption) {
+        if self.journal is None && self.adoption is Some(adoption) {
           self.cleanup_stage = "adoption"
           let reply = adoption.close()
           if reply.issue() is Some(issue) {
@@ -1061,24 +1068,6 @@ fn LocalCommandPreparationOriginal::return_host_read(
         )
         self.sqlite = None
       }
-      if self.original_read_owner is Some(original) {
-        self.cleanup_stage = "host-read"
-        command_preparation_value(
-          original.return_read().map_err(command_original_read_issue),
-        )
-        self.pair = None
-        self._retained_consumer = None
-        self.read = None
-        self.sqlite = None
-        self.cleanup_stage = "host-domains"
-        command_preparation_value(
-          original.close_domains().map_err(command_original_read_issue),
-        )
-        self.original_read_owner = None
-      }
-      self.read_domain = None
-      self.sqlite_domain = None
-      self.host = None
     }
     Ok(())
   } catch {
