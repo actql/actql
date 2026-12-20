@@ -1,6 +1,7 @@
 // An owned fresh process. The source driver and the pack-once driver supply
 // entry-point URLs; this file and its public acceptance helper stay unchanged.
 import assert from 'node:assert/strict';
+import {execFileSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {writeFileSync} from 'node:fs';
 import {access, copyFile, readFile, writeFile} from 'node:fs/promises';
@@ -41,6 +42,7 @@ for (const key of ['ACTQL_LOCAL_SOURCE_PROFILE', 'ACTQL_LOCAL_EFFECT_PROFILE', '
   assert.equal(process.env[key], undefined, `${key} must not leak into acceptance`);
 }
 const beforeDispatch = caseName === 'before-dispatch' || caseName === 'local-before-dispatch';
+const valuesReplay = caseName === 'values-before-dispatch' || caseName === 'local-values-before-dispatch';
 const concurrentReplay = caseName === 'concurrent-replay';
 const repeatedSource = caseName === 'https-same-profile';
 const changedSourceTuple = caseName === 'local-changed-tuple' || caseName === 'https-changed-tuple';
@@ -63,7 +65,7 @@ const adoptedSecondSourceInterruption =
   (pendingRightCleanup && ['cleanup-retry', 'recover-cleanup-retry'].includes(action)) ||
   (failedRightSource && ['failure-second', 'recover-failure-second'].includes(action)) ||
   (stoppedBeforeRightSource && ['cancel-second-boundary', 'recover-cancelled-second'].includes(action));
-const adoptedAcceptance = action === 'public-success' || action === 'retained' || adoptedRestart ||
+const adoptedAcceptance = action === 'public-success' || action === 'retained' || adoptedRestart || valuesReplay ||
   adoptedSecondSourceInterruption;
 const sdk: Pick<typeof import('@actql/node'), 'connect'> = await import(adoptedAcceptance ? '@actql/node' : runtime.sdk);
 const local: {
@@ -86,6 +88,111 @@ const noIo = () => {
   assert.deepEqual(provider.snapshot().sourceProviderOpens, [], 'recovery must not open either provider');
   assert.equal(provider.snapshot().sourceIo, 0, 'recovery must not execute Native provider SQL');
 };
+
+function observeCommittedUnstartedRun(directory: string, reserved: boolean, observe: () => void) {
+  const {prepare, exec} = DatabaseSync.prototype;
+  const originalWrite = new WeakSet<DatabaseSync>();
+  const journalPath = resolve(directory, 'state/client.sqlite3');
+  DatabaseSync.prototype.prepare = function(sql) {
+    const statement = prepare.call(this, sql);
+    if (this.location() === journalPath && /^\s*(UPDATE|INSERT)\b/iu.test(sql)) {
+      const run = statement.run;
+      const database = this;
+      statement.run = function(...values) {
+        const result: ReturnType<typeof run> = Reflect.apply(run, this, values);
+        if (values[0] === 'client_runs' && Number(result.changes) > 0) {
+          const wire = values.findLast(value => value instanceof Uint8Array);
+          if (wire !== undefined) {
+            const record = JSON.parse(Buffer.from(wire).toString('utf8'));
+            if (record.dispatch_reserved === reserved && !record.physical_start_claimed) originalWrite.add(database);
+          }
+        }
+        return result;
+      };
+    }
+    return statement;
+  };
+  DatabaseSync.prototype.exec = function(sql) {
+    const result = exec.call(this, sql);
+    if (sql === 'ROLLBACK') originalWrite.delete(this);
+    if (sql === 'COMMIT' && originalWrite.delete(this)) observe();
+    return result;
+  };
+  return () => {
+    DatabaseSync.prototype.prepare = prepare;
+    DatabaseSync.prototype.exec = exec;
+  };
+}
+
+async function exerciseAdoptedValuesReplay() {
+  const directory = resolve(root, `${caseName}-state`);
+  const custody = resolve(directory, 'submission-ref.json');
+  const transport = caseName.startsWith('local-') ? {mode: 'local'} as const : {mode: 'remote', tls} as const;
+  const crash = action === 'crash-before';
+  const cold = action === 'verify-values';
+  assert(crash || cold || action === 'recover-values');
+  if (crash) {
+    const adopt = process.env.ACTQL_TEST_INPUT_STAGE_ADOPTER;
+    assert(adopt, 'Packed Values need their same-version Native adopter');
+    execFileSync(process.execPath, [adopt, directory, '--source-only', '["main"]'], {timeout: 30_000});
+  }
+  let starts = 0;
+  let restore: (() => void) | undefined;
+  try {
+    await withPackedAdoptedHost({...transport, directory, realization: 'source-free-values',
+      observe: name => { if (name === 'physical_start_reserved') starts++; }}, async options => {
+      const client = await connect(options);
+      try {
+        const submissionRef: SubmissionRef = crash ? client.newSubmission({nonce: caseName})
+          : JSON.parse(await readFile(custody, 'utf8'));
+        const submit = () => client.startSource('SELECT 1 AS value', {format: 'sql', submissionRef});
+        if (crash) {
+          await writeFile(custody, JSON.stringify(submissionRef), {flag: 'wx', mode: 0o600});
+          restore = observeCommittedUnstartedRun(directory, false, () => {
+            const journal = readTwoSourceJournal(directory);
+            assert.equal(journal.length, 1);
+            assert.equal(journal[0].dispatch_reserved, 0);
+            assert.equal(journal[0].physical_start_reserved, 0);
+            assert.equal(starts, 0);
+            noIo();
+            writeFileSync(reportPath, JSON.stringify({pid: process.pid, submissionRef, journal, starts,
+              provider: provider.snapshot()}) + '\n', {flag: 'wx'});
+            process.kill(process.pid, 'SIGKILL');
+          });
+          await submit();
+          assert.fail('expected process loss after the Values Run was accepted');
+        }
+        const original: Pick<CrashReport, 'submissionRef' | 'journal'> & {pid: number} =
+          JSON.parse(await readFile(resolve(root, `${caseName}.crash-before.json`), 'utf8'));
+        assert.notEqual(process.pid, original.pid);
+        if (cold) {
+          const recovered: {pid: number} =
+            JSON.parse(await readFile(resolve(root, `${caseName}.recover-values.json`), 'utf8'));
+          assert.notEqual(process.pid, recovered.pid);
+        }
+        assert.deepEqual(submissionRef, original.submissionRef);
+        const lookup = await client.lookupSubmission(submissionRef);
+        assert.equal(lookup.kind, 'ready');
+        assert.equal(lookup.admission.ref.runDefinitionCid, original.journal[0].run_definition_cid);
+        const attached = await client.attach(lookup.admission.ref);
+        assert.equal((await attached.status()).status, cold ? 'succeeded' : 'preparing');
+        assert.equal(starts, 0);
+        const resumed = await submit();
+        assert.deepEqual(resumed.ref, attached.ref);
+        assert.equal((await resumed.wait({signal: AbortSignal.timeout(30_000)})).status, 'succeeded');
+        assert.deepEqual(await resumed.result('main').all(), [{value: 1}]);
+        assert.deepEqual((await submit()).ref, attached.ref);
+        assert.equal(starts, cold ? 0 : 1);
+        const journal = readTwoSourceJournal(directory);
+        assert.equal(journal.length, 1);
+        assert.equal(journal[0].physical_start_reserved, 1);
+        noIo();
+        await report({pid: process.pid, ref: attached.ref, journal, starts, provider: provider.snapshot()});
+      } finally {await client.close();}
+    });
+  } finally {restore?.();}
+}
+
 function readReservedTwoSourceOriginal(directory: string) {
   const db = new DatabaseSync(resolve(directory, 'state/client.sqlite3'), {readOnly: true});
   try {
@@ -201,9 +308,9 @@ async function exerciseAdoptedFirstStart() {
         database_file: basename(databases.right), schema: 'main', table: 'records'},
     ]);
   };
-  const {prepare, exec} = DatabaseSync.prototype;
   let submissionRef: SubmissionRef;
   let starts = 0;
+  let restore: (() => void) | undefined;
   const stop = (physicalClaim: boolean) => {
     const journal = readTwoSourceJournal(directory);
     assert.equal(journal.length, 1);
@@ -230,34 +337,7 @@ async function exerciseAdoptedFirstStart() {
       return Reflect.apply(create, this, [database, ...args]);
     };
   } else if (crash) {
-    const originalWrite = new WeakSet<DatabaseSync>();
-    const journalPath = resolve(directory, 'state/client.sqlite3');
-    DatabaseSync.prototype.prepare = function(sql) {
-      const statement = prepare.call(this, sql);
-      if (this.location() === journalPath && /^\s*(UPDATE|INSERT)\b/iu.test(sql)) {
-        const run = statement.run;
-        const database = this;
-        statement.run = function(...values) {
-          const result: ReturnType<typeof run> = Reflect.apply(run, this, values);
-          if (values[0] === 'client_runs' && Number(result.changes) > 0) {
-            const wire = values.findLast(value => value instanceof Uint8Array);
-            if (wire !== undefined) {
-              const record = JSON.parse(Buffer.from(wire).toString('utf8'));
-              if (record.dispatch_reserved === !beforeDispatch && !record.physical_start_claimed) originalWrite.add(database);
-            }
-          }
-          return result;
-        };
-      }
-      return statement;
-    };
-    DatabaseSync.prototype.exec = function(sql) {
-      const result = exec.call(this, sql);
-      if (sql === 'ROLLBACK') originalWrite.delete(this);
-      // The acceptance or reservation is durable before physical admission.
-      if (sql === 'COMMIT' && originalWrite.delete(this)) stop(false);
-      return result;
-    };
+    restore = observeCommittedUnstartedRun(directory, !beforeDispatch, () => stop(false));
   }
   const withHost = <Value,>(use: (options: NodeConnectionOptions) => Promise<Value>) =>
     withPackedAdoptedHost({...transport, directory, realization: 'duckdb-acquired', observe: name => {
@@ -442,8 +522,7 @@ async function exerciseAdoptedFirstStart() {
     });
   } finally {
     acquired.restore();
-    DatabaseSync.prototype.prepare = prepare;
-    DatabaseSync.prototype.exec = exec;
+    restore?.();
   }
 }
 
@@ -617,7 +696,9 @@ async function exerciseAdoptedSecondSourceInterruption() {
   } finally {captured.restore();}
 }
 
-if (adoptedRestart) {
+if (valuesReplay) {
+  await exerciseAdoptedValuesReplay();
+} else if (adoptedRestart) {
   provider.restore();
   await exerciseAdoptedFirstStart();
 } else if (adoptedSecondSourceInterruption) {

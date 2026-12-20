@@ -133,7 +133,7 @@ export async function openNativeGraphSourceHost<Host>({
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const [directory, profilePath, resultNames, store] = process.argv.slice(2);
   const cases = [{results: Object.fromEntries((JSON.parse(resultNames) as string[]).map(name => [name, {}]))}];
-  await openNativeGraphSourceHost({sourceOnly: false, installation: process.cwd(),
+  await openNativeGraphSourceHost({sourceOnly: profilePath === '--source-only', installation: process.cwd(),
     stateDirectory: directory, cases, observeDispatch() {}, standardResultStore: store === '--standard-result-store'},
   async () => {}, {readProfile: () => readFile(profilePath, 'utf8')});
 }
