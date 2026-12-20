@@ -451,7 +451,7 @@ test('placed output offers once and acknowledges only through the original owner
     await assert.rejects(post(gateway.origin, `${path}/poll`, tls), {code: 'ECONNREFUSED'});
   });
 
-test('placed startup lends the adopted Direct TLS exchange to its common owner', async t => {
+test('placed startup lends the adopted Direct TLS exchange and Site admission to its common owner', async t => {
   await mkdir(scratch, {recursive: true});
   const root = await mkdtemp(join(scratch, 'outbound-placed-input-'));
   t.after(() => rm(root, {recursive: true, force: true}));
@@ -473,6 +473,7 @@ test('placed startup lends the adopted Direct TLS exchange to its common owner',
   const ports = {};
   const openBundleJournal = () => assert.fail('this fixture lends only TLS');
   let close;
+  let gateway;
   const abi = {
     async clientInitializeInstalledFileSite(host, fingerprint, open, retire, openExisting) {
       assert.equal(host, original);
@@ -489,12 +490,25 @@ test('placed startup lends the adopted Direct TLS exchange to its common owner',
         url: origin + '/receipt', method: 'GET', headers: [], body: new Uint8Array(),
       });
       assert.deepEqual(response, {status: 409, body: Buffer.from([0, 255])});
+      const {siteAdmissionTimeoutMilliseconds: timeout, observeSiteAdmission} = exposed.transport;
+      assert.equal(timeout, 3000);
+      const envelope = '{"query":"startup admission"}';
+      const requestCid = physicalCid(envelope);
+      const observation = JSON.stringify({request_cid: requestCid, accepting: true});
+      const observed = observeSiteAdmission('site-a', 1, requestCid, envelope, timeout,
+        body => body === observation);
+      const site = {ca: material.ca, cert: material.siteCertificate, key: material.siteKey};
+      const path = '/v1/sites/site-a/generations/1/outbound';
+      assert.equal((await post(gateway.origin, path + '/poll', site)).body, envelope);
+      assert.equal((await post(gateway.origin, path + '/observations', site, observation,
+        {'actql-site-admission-request': requestCid})).status, 200);
+      assert.equal(await observed, true);
       return {$tag: 1, _0: true};
     },
   };
   t.after(() => close());
-  assert.equal(await initializeAdoptedPlacedFileSite(abi, original, {control}, {
-    prepare() { return ports; },
+  assert.equal(await initializeAdoptedPlacedFileSite(abi, original, {control, idlePollMilliseconds: 3000}, {
+    prepare(opened) { gateway = opened; return ports; },
     close() { return true; },
   }, openBundleJournal), true);
 });

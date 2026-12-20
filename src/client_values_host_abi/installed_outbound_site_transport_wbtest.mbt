@@ -42,6 +42,46 @@ async test "placed File transport observes a lost Node reply without resending" 
 }
 
 ///|
+extern "js" fn test_placed_file_admission_transport(
+  called : (String, Int32, String, String, Int32) -> Unit,
+) -> NodePlacedFileSitePortsInput =
+  #| called => ({transport: {
+  #|   siteAdmissionTimeoutMilliseconds: 123,
+  #|   async observeSiteAdmission(site, generation, cid, envelope, timeout, admit) {
+  #|     called(site, generation, cid, envelope, timeout);
+  #|     if (envelope === "lost") throw new Error("admission observation lost");
+  #|     return admit("original observation");
+  #|   },
+  #| }})
+
+///|
+async test "placed File startup lends the same Gateway admission observation" {
+  let attempts : Array[(String, Int32, String, String, Int32)] = []
+  let admission = test_placed_file_admission_transport((
+      site,
+      generation,
+      cid,
+      envelope,
+      timeout,
+    ) => attempts.push((site, generation, cid, envelope, timeout)))
+    .transport()
+    .admission()
+  let timeout = admission.timeout_milliseconds
+  assert_eq(timeout, 123)
+  let admit = body => body == "original observation"
+  assert_true(
+    (admission.observe)("receiver", 7, "cid", "query", timeout, admit),
+  )
+  assert_false(
+    (admission.observe)("receiver", 7, "cid", "lost", timeout, admit),
+  )
+  assert_eq(attempts, [
+    ("receiver", 7, "cid", "query", 123),
+    ("receiver", 7, "cid", "lost", 123),
+  ])
+}
+
+///|
 extern "js" fn test_placed_file_direct_exchange(
   called : (String, String, String, Bytes) -> Unit,
 ) -> NodePlacedFileSitePortsInput =

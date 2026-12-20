@@ -214,7 +214,11 @@ type PlacedFilePhysicalPorts = Readonly<{
 type PlacedFileTransportPorts<Current> = Readonly<{
   synchronous: unknown;
   transport: ReturnType<typeof bindPlacedFileGatewayDelivery<unknown, Current>> &
-    Pick<PlacedFilePhysicalPorts, 'sealStoredOutput'>;
+    Pick<PlacedFilePhysicalPorts, 'sealStoredOutput'> & Readonly<{
+      siteAdmissionTimeoutMilliseconds: number;
+      observeSiteAdmission(siteKey: string, siteGeneration: number, requestCid: string,
+        envelope: string, timeoutMilliseconds: number, admit: (body: string) => boolean): Promise<boolean>;
+    }>;
   exchangeInput: ReturnType<typeof bindDirectTransferHttps>;
 }>;
 

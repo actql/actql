@@ -21,6 +21,38 @@ extern "js" fn NodePlacedFileSitePortsInput::transport(
 ) -> NodePlacedFileSiteTransport = "ports => ports.transport"
 
 ///|
+extern "js" fn NodePlacedFileSiteTransport::admission_timeout(
+  self : Self,
+) -> Int32 = "port => port.siteAdmissionTimeoutMilliseconds"
+
+///|
+extern "js" fn NodePlacedFileSiteTransport::observe_site_admission(
+  self : Self,
+  site : String,
+  generation : Int32,
+  request_cid : String,
+  envelope : String,
+  timeout : Int32,
+  admit : (String) -> Bool,
+) -> @js_async.Promise[Bool] = "(port, site, generation, cid, envelope, timeout, admit) => port.observeSiteAdmission(site, generation, cid, envelope, timeout, admit)"
+
+///|
+fn NodePlacedFileSiteTransport::admission(
+  self : Self,
+) -> @installed_host.NativePlacedFileSiteAdmission {
+  {
+    timeout_milliseconds: self.admission_timeout(),
+    observe: async fn(site, generation, cid, envelope, timeout, admit) noraise {
+      self.observe_site_admission(
+        site, generation, cid, envelope, timeout, admit,
+      ).wait() catch {
+        _ => false
+      }
+    },
+  }
+}
+
+///|
 #external
 pub type NodePlacedFileTransportObservation
 

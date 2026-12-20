@@ -217,8 +217,15 @@ export async function initializeAdoptedPlacedFileSite(abi, original, operations,
       }
       const transport = bindPlacedFileGatewayDelivery(gateway, (...facts) =>
         abi.clientInstalledFileRetainedConsumerCurrentQuery(...facts));
+      const admissionGateway = gateway;
       return {synchronous: ports.synchronous,
-        transport: {...transport, sealStoredOutput: ports.sealStoredOutput}, exchangeInput};
+        transport: {...transport, sealStoredOutput: ports.sealStoredOutput,
+          siteAdmissionTimeoutMilliseconds: admissionGateway.siteAdmissionTimeoutMilliseconds,
+          observeSiteAdmission(siteKey, siteGeneration, requestCid, envelope, timeoutMilliseconds, admit) {
+            return admissionGateway.observeSiteAdmission({
+              siteKey, siteGeneration, requestCid, envelope, timeoutMilliseconds, admit,
+            });
+          }}, exchangeInput};
     },
     async () => {
       if (owner !== undefined) {

@@ -193,7 +193,12 @@ pub fn client_initialize_installed_file_site(
       _ => return Err(Adoption(OriginalResourceScopePending))
     }
     journal
-    .install_file_site_placement(startup, runtime, ports.original())
+    .install_file_site_placement(
+      startup,
+      runtime,
+      ports.original(),
+      admission=Some(ports.transport().admission()),
+    )
     .map_err(issue => Adoption(issue))
     .map(_ => true)
   })
