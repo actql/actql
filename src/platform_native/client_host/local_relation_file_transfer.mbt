@@ -693,36 +693,14 @@ priv enum NativePlacedFileTransferState[T] {
 priv struct NativePlacedFileTransferGate[T] {
   mut state : NativePlacedFileTransferState[T]
   mut started : Bool
-  mut release_input : (() -> Unit)?
 }
 
 ///|
-fn[T] NativePlacedFileTransferGate::begin_input_loan(
-  self : Self[T],
-  release : () -> Unit,
-) -> Unit {
-  self.started = true
-  self.release_input = Some(release)
-}
-
-///|
-fn[T] NativePlacedFileTransferGate::return_input_loan(self : Self[T]) -> Unit {
-  if self.release_input is Some(release) {
-    self.release_input = None
-    release()
-  }
-}
-
-///|
-fn[T] NativePlacedFileTransferGate::reclaim_input(
+fn[T] NativePlacedFileTransferGate::close(
   self : Self[T],
   stopped : () -> Bool,
 ) -> Bool {
-  if self.started && !stopped() {
-    return false
-  }
-  self.return_input_loan()
-  true
+  !self.started || stopped()
 }
 
 ///|
@@ -769,7 +747,8 @@ pub type NativePlacedFileProducerOutput = (
 
 ///|
 /// I/O borrowed from one already adopted execution Site and its Transfer.
-/// The prepared execution's lifecycle owns these Transfer and output loans.
+/// Transfer reads the exact retained producer output. Its physical reader stays
+/// with the Transfer until the receipt or a confirmed stop returns it.
 pub(all) struct NativePlacedFilePhysical[P] {
   compute_capacity : @connector.FixedComputeCapacity
   compute_metadata_entries : Int32
@@ -787,7 +766,6 @@ pub(all) struct NativePlacedFilePhysical[P] {
   transfer : async (
     NativeLocalFileProducer,
     @host.ClientRetainedInputProducer,
-    @host.PublicationOutputExport,
     @remote_site.RemoteRetainedInputDestination,
     (Int64) -> Result[Unit, @resources.LedgerIssue],
   ) -> Result[
@@ -820,7 +798,6 @@ pub(all) struct NativeLocalFileSitePorts[P] {
   producer : @host.ClientRemoteTaskPlacementOffer
   offer : (NativeClientRelationFileWork, Int32) -> @host.ClientRemoteTaskPlacementOffer?
   registration_at : (@remote_site.RemoteRetainedInputDestination) -> @connector.CapabilityRegistration?
-  limits : @host.PublicationOutputExportLimits
   physical : NativePlacedFilePhysical[P]
   refuse : (NativeLocalFileTransferIssue) -> @local.LocalValuesExecutionIssue
 }
@@ -937,7 +914,6 @@ fn[P] NativeLocalJournalCapture::borrow_file_site_placement_in_original_read(
           site,
           1,
           start.definition_cid + "/compute/" + original_task.to_string(),
-          ports.limits,
           ports.physical,
           ports.refuse,
         )
@@ -962,7 +938,6 @@ pub fn[P] NativeClientRelationFileWork::placed_compute_task(
   site : NativeLocalExecutionSite,
   task_attempt : Int32,
   dispatch_id : String,
-  limits : @host.PublicationOutputExportLimits,
   physical : NativePlacedFilePhysical[P],
   refuse : (NativeLocalFileTransferIssue) -> @local.LocalValuesExecutionIssue,
 ) -> Result[@local.InstalledPlacedValuesTask, NativeLocalFileTransferIssue] {
@@ -1007,28 +982,15 @@ pub fn[P] NativeClientRelationFileWork::placed_compute_task(
   let producer_claimed = Ref(false)
   let transfer : NativePlacedFileTransferGate[
     (@host.ClientRetainedInputProducer, @host.ClientRetainedTransferReceipt),
-  ] = { state: TransferNotStarted, started: false, release_input: None, }
+  ] = { state: TransferNotStarted, started: false, }
   let begin_transfer = async fn(
     execution : @local.InstalledCapturedSiteExecution,
     adopted : NativeLocalFileProducer,
-    acquisition : NativePlacedFileAcquisition,
     original : @host.ClientRetainedInputProducer,
   ) noraise {
-    let stream = match
-      @host.prepare_acquired_task_publication_export(
-        self.run,
-        acquisition.slot,
-        acquisition.source,
-        limits,
-      ) {
-      Ok(value) => value
-      Err(issue) => return Err(Output(issue))
-    }
-    // A pending or failed response can leave the physical Transfer reading
-    // from this same export. Only a receipt or confirmed stop ends the loan.
-    transfer.begin_input_loan(() => stream.cancel())
+    transfer.started = true
     match
-      (physical.transfer)(adopted, original, stream, destination, bytes => {
+      (physical.transfer)(adopted, original, destination, bytes => {
         execution.charge_transfer(bytes)
       }) {
       Ok(TransferReceived(receipt)) => Ok(TransferReceived((original, receipt)))
@@ -1107,7 +1069,7 @@ pub fn[P] NativeClientRelationFileWork::placed_compute_task(
                 if !execution.current() || !(physical.current)(destination) {
                   return Err(@local.Fenced)
                 }
-                Some((acquisition, producer))
+                Some(producer)
               }
               Ok(None) => return Ok(@local.AwaitingPlacedEvidence)
               Err(issue) => return Err(refuse(issue))
@@ -1117,10 +1079,10 @@ pub fn[P] NativeClientRelationFileWork::placed_compute_task(
           }
           let (original, receipt) = match
             transfer.advance(async fn() noraise {
-              guard first_transfer is Some((acquisition, producer)) else {
+              guard first_transfer is Some(producer) else {
                 return Err(TransferUnavailable)
               }
-              begin_transfer(execution, adopted, acquisition, producer)
+              begin_transfer(execution, adopted, producer)
             }) {
             Ok(Some(value)) => value
             Ok(None) => return Ok(@local.AwaitingPlacedEvidence)
@@ -1140,8 +1102,6 @@ pub fn[P] NativeClientRelationFileWork::placed_compute_task(
               adopted,
             ) {
             Ok(value) => {
-              // Preparation admitted the exact original Transfer and receipt.
-              transfer.return_input_loan()
               delivery.val = Some(value)
               value
             }
@@ -1200,7 +1160,7 @@ pub fn[P] NativeClientRelationFileWork::placed_compute_task(
           original.dispatch.delivery().admission,
         )
       })
-      transfer.reclaim_input(() => (physical.stopped)(request))
+      transfer.close(() => (physical.stopped)(request))
     },
     issue => refuse(Placement(issue)),
   )

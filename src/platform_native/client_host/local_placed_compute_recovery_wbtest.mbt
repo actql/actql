@@ -163,17 +163,17 @@ async test "placed File observes the original Transfer until its receipt is avai
   let transfer : NativePlacedFileTransferGate[String] = {
     state: TransferNotStarted,
     started: false,
-    release_input: None,
   }
   let starts = Ref(0)
   let observations = Ref(0)
-  let returned = Ref(0)
+  let stop_checks = Ref(0)
+  let stopped = () => {
+    stop_checks.val += 1
+    observations.val == 2
+  }
   let read_receipt = async fn() noraise {
     @async.pause()
     observations.val += 1
-    if returned.val != 0 {
-      return Err(TransferUnavailable)
-    }
     if observations.val == 1 {
       Ok(None)
     } else {
@@ -183,23 +183,22 @@ async test "placed File observes the original Transfer until its receipt is avai
   let begin = async fn() noraise {
     @async.pause()
     starts.val += 1
-    transfer.begin_input_loan(() => returned.val += 1)
+    transfer.started = true
     Ok(TransferWaiting(read_receipt))
   }
+  assert_true(transfer.close(stopped))
+  assert_eq(stop_checks.val, 0)
   assert_true(transfer.advance(begin) is Ok(None))
   assert_eq(observations.val, 0)
-  assert_eq(returned.val, 0)
+  assert_false(transfer.close(stopped))
   assert_true(transfer.advance(begin) is Ok(None))
-  assert_eq(returned.val, 0)
+  assert_false(transfer.close(stopped))
   assert_true(transfer.advance(begin) is Ok(Some("original receipt")))
-  assert_eq(returned.val, 0)
-  transfer.return_input_loan()
-  assert_eq(returned.val, 1)
   assert_true(transfer.advance(begin) is Err(TransferUnavailable))
   assert_eq(starts.val, 1)
   assert_eq(observations.val, 2)
-  assert_true(transfer.reclaim_input(() => true))
-  assert_eq(returned.val, 1)
+  assert_true(transfer.close(stopped))
+  assert_eq(stop_checks.val, 3)
 }
 
 ///|
@@ -207,14 +206,12 @@ async test "placed File keeps the failed Transfer input until the original stop 
   let transfer : NativePlacedFileTransferGate[String] = {
     state: TransferNotStarted,
     started: false,
-    release_input: None,
   }
   let starts = Ref(0)
-  let returned = Ref(0)
   let begin = async fn() noraise {
     @async.pause()
     starts.val += 1
-    transfer.begin_input_loan(() => returned.val += 1)
+    transfer.started = true
     Ok(
       TransferWaiting(async fn() noraise {
         @async.pause()
@@ -224,10 +221,8 @@ async test "placed File keeps the failed Transfer input until the original stop 
   }
   assert_true(transfer.advance(begin) is Ok(None))
   assert_true(transfer.advance(begin) is Err(DispatchUnconfirmed))
-  assert_false(transfer.reclaim_input(() => false))
-  assert_eq(returned.val, 0)
+  assert_false(transfer.close(() => false))
   assert_true(transfer.advance(begin) is Err(TransferUnavailable))
   assert_eq(starts.val, 1)
-  assert_true(transfer.reclaim_input(() => true))
-  assert_eq(returned.val, 1)
+  assert_true(transfer.close(() => true))
 }
