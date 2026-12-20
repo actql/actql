@@ -254,9 +254,9 @@ export async function openTwoSourcePublicHost({connect, openInstalledRemoteHttpH
 }
 
 export async function adoptTwoSourceFixture({directory, mode, fixture, installation, duckdbPackage,
-  broad = false, equalContent = false, resultNames}: {
+  broad = false, equalContent = false, cancellation = false, resultNames}: {
   directory: string; mode: Mode; fixture: TwoSourceFixture; installation: Installation; duckdbPackage: string;
-  broad?: boolean; equalContent?: boolean; resultNames: string[];
+  broad?: boolean; equalContent?: boolean; cancellation?: boolean; resultNames: string[];
 }) {
   const adopter = process.env.ACTQL_TEST_QUERY_DUCKDB_ADOPTER ??
     fileURLToPath(new URL('./native-duckdb-query-adoption.mjs', import.meta.url));
@@ -270,7 +270,8 @@ export async function adoptTwoSourceFixture({directory, mode, fixture, installat
     source('right', installation.databases[equalContent ? 'equal_content' : 'right'])] as const;
   // Preserve the Host capacity and use the shared default for search revisions.
   const request: AdoptedDuckDbSources = {directory, sources, checkedEnvironment: fixture.checkedEnvironment,
-    capacity: installation.hostCapacityPolicy, searchRevisions: 10, resultNames, configuredHttps: mode === 'https'};
+    capacity: installation.hostCapacityPolicy, searchRevisions: 10, resultNames, cancellation,
+    configuredHttps: mode === 'https'};
   execFileSync(process.execPath, [adopter, JSON.stringify(request), duckdbPackage], {timeout: 30_000});
   return {
     left: await realpath(resolve(directory, basename(sources[0].database))),
