@@ -45,6 +45,7 @@ type NodeOpenAdoptedFileProducer = (
   @site.ExecutionSite,
   @runtime_bundle.NativeRuntimeBundleStore,
   String,
+  String,
   Int64,
 ) -> Result[Unit, @remote_runtime.NativeRemoteRuntimeIssue]
 
@@ -153,6 +154,7 @@ pub fn client_initialize_installed_file_site(
     let open_producer : NodeOpenAdoptedFileProducer = (
       site,
       bundles,
+      observed_process_component_cid,
       process_hold_id,
       maximum,
     ) => {
@@ -161,7 +163,9 @@ pub fn client_initialize_installed_file_site(
       }
       producer_open_available.val = false
       startup
-      .open_producer_runtime(site, bundles, process_hold_id, maximum)
+      .open_producer_runtime(
+        site, bundles, observed_process_component_cid, process_hold_id, maximum,
+      )
       .map(runtime => producer.val = Some(runtime))
       .map_err(original => {
         pending_producer_cleanup.val = original.cleanup

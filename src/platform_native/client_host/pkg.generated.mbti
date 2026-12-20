@@ -2018,7 +2018,7 @@ pub struct NativeLocalFileSiteInstallation {
   // private fields
 }
 pub fn NativeLocalFileSiteInstallation::borrow_producer_site_journal(Self, @remote_site_protocol.SiteDispatchJournal, Int64) -> Result[@remote_journal.Journal, @remote_journal.NativeRemoteJournalIssue]
-pub fn NativeLocalFileSiteInstallation::open_producer_runtime(Self, @execution_site.ExecutionSite, @runtime_bundle.NativeRuntimeBundleStore, String, Int64) -> Result[NativeLocalFileProducerRuntime, NativeLocalFileProducerOpenFailure]
+pub fn NativeLocalFileSiteInstallation::open_producer_runtime(Self, @execution_site.ExecutionSite, @runtime_bundle.NativeRuntimeBundleStore, String, String, Int64) -> Result[NativeLocalFileProducerRuntime, NativeLocalFileProducerOpenFailure]
 
 pub(all) struct NativeLocalFileSitePorts {
   physical : NativePlacedFilePhysical

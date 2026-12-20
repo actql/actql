@@ -17,17 +17,20 @@ pub struct NativeLocalFileProducerOpenFailure {
 
 ///|
 /// Acquire the component named by the adopted, signed producer manifest.
-/// The physical owner lends its existing Store and process holding identity.
+/// The physical owner reports the component that this process actually uses
+/// and lends its existing Store and process holding identity.
 pub fn NativeLocalFileSiteInstallation::open_producer_runtime(
   self : Self,
   live_site : @site.ExecutionSite,
   bundles : @runtime_bundle.NativeRuntimeBundleStore,
+  observed_process_component_cid : String,
   process_hold_id : String,
   max_record_bytes : Int64,
 ) -> Result[NativeLocalFileProducerRuntime, NativeLocalFileProducerOpenFailure] {
   guard self.site.file_producer is Some(producer) &&
     @bundle.bundle_manifest_component(producer.manifest, "runtime_executable")
-    is Some(component) else {
+    is Some(component) &&
+    component.cid == observed_process_component_cid else {
     return Err({ issue: @remote_runtime.RuntimeUnsupported, cleanup: None, })
   }
   let control = match
@@ -48,7 +51,7 @@ pub fn NativeLocalFileSiteInstallation::open_producer_runtime(
   let release = () => bundles.release(process_hold_id) is Ok(_)
   let active = match
     bundles.acquire_active_component_with_custody(
-      component.cid,
+      observed_process_component_cid,
       target,
       process_hold_id,
       expected_runtime_bundle_cid=producer.binding.runtime_revision,
