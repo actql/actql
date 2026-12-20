@@ -3197,6 +3197,7 @@ pub(all) struct NativeLocalPreparedSubmission {
   reference : NativeClientSubmissionReference
   preparation : NativeClientSubmittedPreparation
   intent : @run_publication_host.ClientSubmittedIntent
+  preparing_attempt : (String, String)
 }
 
 pub(all) enum NativeLocalPreparedSubmissionIssue[Failure] {
@@ -3919,7 +3920,6 @@ pub(all) struct NativeLocalSubmissionOptions {
   name : String?
   restart : (NativeClientSubmissionReference, String)?
   initial_problem : @run_publication_host.ClientNodeSubmissionInitialProblem?
-  preparing_attempt : (String, String)
 }
 
 pub(all) struct NativeLocalSubmissionProfile {

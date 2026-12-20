@@ -218,6 +218,15 @@ async fn local_submission_start(
     .wire()
   }
   try {
+    let run_file = settings.run_file.unwrap_or_else(() => {
+      stop("LocalRunInstallationRequired")
+    })
+    let run = business.configuration.run_installation(
+      run_file,
+      local_host_result(
+        capture.selected_configuration_in_original_read(run_file),
+      ),
+    )
     let original = match
       capture.begin_prepared_local_submission(
         {
@@ -230,6 +239,7 @@ async fn local_submission_start(
           reference,
           preparation: business.preparation,
           intent: business.intent,
+          preparing_attempt: (run.namespace_id, attempt),
         },
         () => @env.now().to_double(),
         business.cancelled_submission_save_ports(settings, sqlite),
@@ -256,15 +266,6 @@ async fn local_submission_start(
       Err(Refusal(issue)) => stop(local_host_issue(issue))
       Err(Recovery(issue)) => raise issue
     }
-    let run_file = settings.run_file.unwrap_or_else(() => {
-      stop("LocalRunInstallationRequired")
-    })
-    let run = business.configuration.run_installation(
-      run_file,
-      local_host_result(
-        capture.selected_configuration_in_original_read(run_file),
-      ),
-    )
     let preparation = business.preparation
     guard @local_host.native_client_submitted_preparation(preparation)
       is Computation(prepared) else {

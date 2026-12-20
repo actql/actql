@@ -679,6 +679,7 @@ test "Native preparation refusal settles only the exact original preparing revis
         reference,
         preparation,
         intent,
+        preparing_attempt: ("local", "preparation-first-attempt"),
       }
       let recovery : NativeLocalCancelledSaveRecovery[Unit] = {
         clock: () => abort("Unexpected Save recovery clock"),
@@ -700,10 +701,10 @@ test "Native preparation refusal settles only the exact original preparing revis
       let problem = ("ClientProgramRejected", "operation_failed")
       let refused_input : NativeLocalPreparedSubmission = {
         ..input,
+        preparing_attempt: ("local", "preparation-refusal-attempt"),
         authority: AdoptedPolicy(policy, {
           name: None,
           restart: None,
-          preparing_attempt: ("local", "preparation-refusal-attempt"),
           initial_problem: Some({
             namespace_id: "local",
             attempt_id: "preparation-refusal-attempt",
