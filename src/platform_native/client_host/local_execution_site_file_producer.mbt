@@ -60,9 +60,8 @@ fn NativeLocalFileProducer::admits_dispatch(
 }
 
 ///|
-/// Derive movement roles from the adopted producer. The Transfer owner still
-/// owns the attempt, its byte ceiling, expiry and live authorization.
-pub fn NativeLocalFileProducer::prepare_transfer_intent(
+/// Derive movement roles from the adopted producer for this Work's exact edge.
+fn NativeLocalFileProducer::prepare_transfer_intent(
   self : Self,
   producer : @host.ClientRetainedInputProducer,
   transfer_attempt : String,

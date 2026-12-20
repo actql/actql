@@ -113,11 +113,11 @@ fn NativeClientRelationFileWork::prepare_original_file_compute_dispatch(
   task_attempt : Int32,
   dispatch_id : String,
   producer : @host.ClientRetainedInputProducer,
+  transfer_cid : String,
   receipt : @host.ClientRetainedTransferReceipt,
   transfer_destination : @remote_site.RemoteRetainedInputDestination,
   transfer_authority : @host.ClientRetainedTransferAuthority,
   publisher : NativeLocalPublisherBinding,
-  adopted : NativeLocalFileProducer,
 ) -> Result[NativePlacedFileDispatch, NativeLocalFileTransferIssue] {
   execution
   .prepare_dispatch(
@@ -131,10 +131,7 @@ fn NativeClientRelationFileWork::prepare_original_file_compute_dispatch(
     transfer_authority,
     () => publisher.authority.scope,
     authorize_route=Some(request => {
-      adopted.admits_transfer(
-        @host.client_retained_input_producer_dispatch(producer),
-        request,
-      )
+      @transfer.request_cid(request) == transfer_cid
     }),
   )
   .map(pair => {
@@ -763,10 +760,12 @@ pub(all) struct NativePlacedFilePhysical[P] {
     NativePlacedFileReceive,
   ) -> NativePlacedFileObservation? noraise
   stop_producer : (@remote_site.DispatchRequest) -> Bool
+  plan_transfer : async (@remote_site.RemoteRetainedInputIntent) -> Result[
+    @remote_site.RemoteRetainedInputPlan,
+    NativeLocalFileTransferIssue,
+  ] noraise
   transfer : async (
-    NativeLocalFileProducer,
-    @host.ClientRetainedInputProducer,
-    @remote_site.RemoteRetainedInputDestination,
+    @remote_site.RemoteRetainedInputPlan,
     (Int64) -> Result[Unit, @resources.LedgerIssue],
   ) -> Result[
     NativePlacedFileTransferProgress[@host.ClientRetainedTransferReceipt],
@@ -946,6 +945,11 @@ pub fn[P] NativeClientRelationFileWork::placed_compute_task(
     adopted.destination == destination else {
     return Err(RetainedInput(@host.AuthorizationUnavailable))
   }
+  guard @publication.run_definition_lifetime(self.definition)
+    is Some((_, until)) &&
+    @values.timestamp_epoch_milliseconds(until) is Some(transfer_deadline) else {
+    return Err(ForeignAcquisition)
+  }
   let producer_dispatch = match
     placement.prepare_producer_dispatch(
       coordinator,
@@ -981,23 +985,65 @@ pub fn[P] NativeClientRelationFileWork::placed_compute_task(
   let delivery : Ref[NativePlacedFileDispatch?] = Ref(None)
   let producer_claimed = Ref(false)
   let transfer : NativePlacedFileTransferGate[
-    (@host.ClientRetainedInputProducer, @host.ClientRetainedTransferReceipt),
+    (
+      @host.ClientRetainedInputProducer,
+      String,
+      @host.ClientRetainedTransferReceipt,
+    ),
   ] = { state: TransferNotStarted, started: false, }
+  let authority = physical.transfer_authority
+  let transfer_current = authority.input_current(
+    () => publisher.authority.scope,
+    Some(destination),
+    authorize_route=Some(request => {
+      adopted.admits_transfer(producer_request, request)
+    }),
+  )
   let begin_transfer = async fn(
     execution : @local.InstalledCapturedSiteExecution,
-    adopted : NativeLocalFileProducer,
     original : @host.ClientRetainedInputProducer,
   ) noraise {
-    transfer.started = true
+    if (authority.now_unix_ms)() >= transfer_deadline {
+      return Err(RetainedInput(@host.TransferExpired))
+    }
+    let intent = match
+      adopted.prepare_transfer_intent(
+        original,
+        dispatch_id + "/input",
+        transfer_deadline,
+        authority.max_referenced_bytes,
+      ) {
+      Ok(value) => value
+      Err(issue) => return Err(RetainedInput(issue))
+    }
+    let plan = match (physical.plan_transfer)(intent) {
+      Ok(value) => value
+      Err(issue) => return Err(issue)
+    }
     match
-      (physical.transfer)(adopted, original, destination, bytes => {
-        execution.charge_transfer(bytes)
-      }) {
-      Ok(TransferReceived(receipt)) => Ok(TransferReceived((original, receipt)))
+      @host.validate_client_retained_input_plan(
+        original, intent, plan, transfer_current,
+      ) {
+      Ok(_) => ()
+      Err(issue) => return Err(RetainedInput(issue))
+    }
+    // The physical plan wait and authorization can outlive the selected slot.
+    if !execution.current() {
+      return Err(Placement(@local.TaskNotCurrent))
+    }
+    let transfer_cid = @transfer.request_cid(
+      @remote_site.remote_retained_input_plan_transfer(plan),
+    )
+    transfer.started = true
+    match (physical.transfer)(plan, bytes => execution.charge_transfer(bytes)) {
+      Ok(TransferReceived(receipt)) =>
+        Ok(TransferReceived((original, transfer_cid, receipt)))
       Ok(TransferWaiting(observe)) =>
         Ok(
           TransferWaiting(async fn() noraise {
-            observe().map(receipt => receipt.map(value => (original, value)))
+            observe().map(receipt => {
+              receipt.map(value => (original, transfer_cid, value))
+            })
           }),
         )
       Err(issue) => Err(issue)
@@ -1077,12 +1123,12 @@ pub fn[P] NativeClientRelationFileWork::placed_compute_task(
           } else {
             None
           }
-          let (original, receipt) = match
+          let (original, transfer_cid, receipt) = match
             transfer.advance(async fn() noraise {
               guard first_transfer is Some(producer) else {
                 return Err(TransferUnavailable)
               }
-              begin_transfer(execution, adopted, producer)
+              begin_transfer(execution, producer)
             }) {
             Ok(Some(value)) => value
             Ok(None) => return Ok(@local.AwaitingPlacedEvidence)
@@ -1095,11 +1141,11 @@ pub fn[P] NativeClientRelationFileWork::placed_compute_task(
               task_attempt,
               dispatch_id,
               original,
+              transfer_cid,
               receipt,
               destination,
               physical.transfer_authority,
               publisher,
-              adopted,
             ) {
             Ok(value) => {
               delivery.val = Some(value)

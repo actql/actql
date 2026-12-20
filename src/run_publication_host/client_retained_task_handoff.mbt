@@ -83,6 +83,37 @@ pub(all) struct ClientRetainedTransferAuthority {
 }
 
 ///|
+/// Borrow live movement authorization for the selected Transfer destination.
+pub fn ClientRetainedTransferAuthority::input_current(
+  self : Self,
+  authority : () -> String,
+  destination : ClientRetainedInputDestination?,
+  authorize_route~ : ((@transfer.RemoteTransferRequest) -> Bool)? = None,
+) -> ClientRetainedInputCurrent {
+  install_client_retained_input_owner_current(
+    self.site_current,
+    authority,
+    self.now_unix_ms,
+    (producer, request) => {
+      if authorize_route is Some(allowed) && !allowed(request) {
+        return false
+      }
+      match @transfer.request_json(request) {
+        Ok(wire) =>
+          (self.authorized)(
+            @remote.dispatch_request_identity(
+              client_retained_input_producer_dispatch(producer),
+            ),
+            wire,
+          )
+        Err(_) => false
+      }
+    },
+    destination~,
+  )
+}
+
+///|
 fn read_current_client_retained_transfer(
   value : ClientRetainedTaskHandoff,
 ) -> Result[@transfer.RemoteTransferRecord, ClientRetainedTaskInputIssue] {
@@ -196,26 +227,10 @@ fn prepare_current_client_retained_task_handoff(
   (ClientRetainedTaskHandoff, ClientRetainedTaskInput),
   ClientRetainedTaskInputIssue,
 ] {
-  let current = install_client_retained_input_owner_current(
-    transfer_authority.site_current,
+  let current = transfer_authority.input_current(
     authority,
-    transfer_authority.now_unix_ms,
-    (producer, request) => {
-      if authorize_route is Some(allowed) && !allowed(request) {
-        return false
-      }
-      match @transfer.request_json(request) {
-        Ok(wire) =>
-          (transfer_authority.authorized)(
-            @remote.dispatch_request_identity(
-              client_retained_input_producer_dispatch(producer),
-            ),
-            wire,
-          )
-        Err(_) => false
-      }
-    },
-    destination~,
+    destination,
+    authorize_route~,
   )
   let (record, description) = match
     read_client_retained_task_transfer(
