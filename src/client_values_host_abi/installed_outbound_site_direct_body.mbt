@@ -16,6 +16,7 @@ pub struct NodePlacedDirectBodyReply {
 #export_name("clientBorrowPlacedDirectBody")
 pub fn client_borrow_placed_direct_body(
   delivery : @installed_host.NativePlacedFileOutputDelivery,
+  transport_cid : String,
   peer_site : String,
   peer_generation : Int32,
   verb : String,
@@ -23,10 +24,19 @@ pub fn client_borrow_placed_direct_body(
   request_cid : String,
   manifest_cid : String,
   observe_material : Bool,
+  observation_only : Bool,
 ) -> Result[NodePlacedDirectBody, Int32] {
   guard delivery.direct_ingress is Some(ingress) &&
+    ingress.matches_transfer(transport_cid) &&
     ingress.borrow_http_body(
-      peer_site, peer_generation, verb, path, request_cid, manifest_cid, observe_material,
+      peer_site,
+      peer_generation,
+      verb,
+      path,
+      request_cid,
+      manifest_cid,
+      observe_material,
+      observation_only~,
     )
     is Some(body) else {
     return Err(404)

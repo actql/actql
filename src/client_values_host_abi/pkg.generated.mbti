@@ -59,7 +59,7 @@ pub fn client_begin_configured_https_request_body(InstalledLocalRuntime, @js_asy
 
 pub fn client_bind_result_access_clock() -> (String, String?) -> Bool
 
-pub fn client_borrow_placed_direct_body(@client_host.NativePlacedFileOutputDelivery, String, Int32, String, String, String, String, Bool) -> Result[NodePlacedDirectBody, Int32]
+pub fn client_borrow_placed_direct_body(@client_host.NativePlacedFileOutputDelivery, String, String, Int32, String, String, String, String, Bool, Bool) -> Result[NodePlacedDirectBody, Int32]
 
 pub fn client_close_configured_https_request_body(ConfiguredHttpsRequestBody) -> Result[Unit, InstalledLocalRuntimeIssue]
 

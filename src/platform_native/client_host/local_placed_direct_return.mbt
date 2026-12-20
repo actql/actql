@@ -117,6 +117,14 @@ fn bind_placed_file_direct_ingress(
 }
 
 ///|
+pub fn NativePlacedFileDirectIngress::matches_transfer(
+  self : Self,
+  transport_cid : String,
+) -> Bool {
+  self.expectation.request_cid == transport_cid
+}
+
+///|
 /// Prepared before the physical listener reads. The loan spends no bytes and
 /// holds no Journal Write while that read is pending.
 pub struct NativePlacedFileDirectBody {
@@ -137,6 +145,7 @@ pub fn NativePlacedFileDirectIngress::borrow_http_body(
   request_cid : String,
   manifest_cid : String,
   observe_material : Bool,
+  observation_only~ : Bool = false,
 ) -> NativePlacedFileDirectBody? {
   let expectation = self.expectation
   guard expectation.borrow_request(
@@ -152,6 +161,9 @@ pub fn NativePlacedFileDirectIngress::borrow_http_body(
     return None
   }
   let control = verb == "POST" && (path == base || path == base + "/receipt")
+  guard !observation_only || (control && path == base + "/receipt") else {
+    return None
+  }
   let (bytes, operation) : (
     Int64,
     (Bytes) -> @transfer_client.NativeDirectDestinationOperation,

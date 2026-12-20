@@ -3720,7 +3720,8 @@ pub(all) struct NativePlacedFileDirectDestinationCapacity {
 pub struct NativePlacedFileDirectIngress {
   // private fields
 }
-pub fn NativePlacedFileDirectIngress::borrow_http_body(Self, String, Int32, String, String, String, String, Bool) -> NativePlacedFileDirectBody?
+pub fn NativePlacedFileDirectIngress::borrow_http_body(Self, String, Int32, String, String, String, String, Bool, observation_only? : Bool) -> NativePlacedFileDirectBody?
+pub fn NativePlacedFileDirectIngress::matches_transfer(Self, String) -> Bool
 
 pub struct NativePlacedFileDirectReturn {
   request_cid : String

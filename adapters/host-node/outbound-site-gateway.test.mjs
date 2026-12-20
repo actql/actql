@@ -310,12 +310,51 @@ test('placed output offers once and acknowledges only through the original owner
       },
       admitOutputReportReply: (wire, result) => wire === ackWire && result === report,
     };
-    const gateway = await startAdoptedHttpsOutboundSiteGateway({
-      key: material.serverKey.toString(), cert: material.serverCertificate.toString(),
-      ca: material.ca.toString(), peers: [{fingerprint: material.siteFingerprint,
-        site_key: 'site-a', site_generation: 1}],
-    }, {control: outputControl, idlePollMilliseconds: 10});
-    t.after(() => gateway.close());
+    const returnPath = '/v1/sites/publication-a/generations/3/transfers';
+    let gateway;
+    let returnListener;
+    let close;
+    let receivedBytes = 0;
+    let borrowed;
+    const abi = {
+      async clientInitializeInstalledFileSite(_, _fingerprint, open, retire) {
+        close = retire;
+        await open({
+          key: material.serverKey, cert: material.serverCertificate, ca: material.ca,
+          peers: [{fingerprint: material.siteFingerprint, site_key: 'site-a', site_generation: 1}],
+          output: {origin: 'https://127.0.0.1:0', route: 'direct',
+            source_site_key: 'site-a', source_site_generation: 1,
+            destination_site_key: 'publication-a', destination_site_generation: 3},
+        });
+        return {$tag: 1, _0: true};
+      },
+      clientBorrowPlacedDirectBody(original, transferCid, siteKey, generation, verb, path,
+        _requestCid, _manifestCid, _observe, observationOnly) {
+        assert.equal(original, plan);
+        assert.deepEqual([transferCid, siteKey, generation, verb], ['transfer', 'site-a', 1, 'POST']);
+        if (path !== returnPath || observationOnly) return {$tag: 0, _0: 404};
+        borrowed?.();
+        return {$tag: 1, _0: {
+          exact_bytes: 3,
+          receive(body) {
+            assert.deepEqual(body, Buffer.from('abc'));
+            receivedBytes += body.byteLength;
+            return {status: 200, body};
+          },
+        }};
+      },
+    };
+    assert.equal(await initializeAdoptedPlacedFileSite(abi, {}, {
+      control: outputControl, idlePollMilliseconds: 10,
+    }, {
+      async prepare(opened, _, openDirectReturn) {
+        gateway = opened;
+        returnListener = await openDirectReturn();
+      },
+      close() { return true; },
+    }), true);
+    t.after(() => close());
+    const postReturn = (peer, body) => postFromSiteProcess(root, returnListener.origin, returnPath, peer, body);
     const delivery = bindPlacedFileGatewayDelivery(gateway, () => assert.fail('no retained input'));
     const controller = new AbortController();
     t.after(() => controller.abort());
@@ -337,7 +376,8 @@ test('placed output offers once and acknowledges only through the original owner
     assert.equal(await confirmedPlan, plan);
     assert.equal(attempts, 2);
 
-    const options = {dispatch: request, intent, payloadRequest, transferRequest, envelope: outputEnvelope};
+    const options = {dispatch: request, intent, payloadRequest, transferRequest,
+      envelope: outputEnvelope, directDelivery: plan};
     let commits = 0;
     const receipt = Object.freeze({wire: ackWire});
     const receive = wire => {
@@ -346,7 +386,13 @@ test('placed output offers once and acknowledges only through the original owner
     };
     const received = delivery.receiveOutput(options, receive, controller.signal);
     received.catch(() => {});
+    assert.equal((await postReturn('site', 'abc')).status, 404);
     assert.equal((await poll()).body, outputEnvelope);
+    assert.equal((await postReturn('foreign', 'abc')).status, 404);
+    assert.equal((await postReturn('site', 'abcd')).status, 409);
+    assert.equal(receivedBytes, 0);
+    assert.equal((await postReturn('site', 'abc')).body, 'abc');
+    assert.equal(receivedBytes, 3);
     assert.equal((await poll()).status, 204);
     assert.equal((await postReport(reportWire)).status, 503);
     assert.equal((await poll()).status, 204);
@@ -354,12 +400,38 @@ test('placed output offers once and acknowledges only through the original owner
     assert.equal((await received).resultWire, reportWire);
     assert.equal((await received).originalObservation, receipt);
 
+    assert.equal((await postReturn('site', 'abc')).status, 404);
     const recovery = delivery.receiveOutput({...options, observeOnly: true}, receive, controller.signal);
     recovery.catch(() => {});
     assert.equal((await poll()).status, 204);
+    assert.equal((await postReturn('site', 'abc')).status, 404);
     assert.equal((await postReport(reportWire)).body, ackWire);
     assert.equal((await recovery).resultWire, reportWire);
     assert.equal(commits, 3);
+
+    const stopped = new AbortController();
+    const abandoned = delivery.receiveOutput(options, receive, stopped.signal);
+    abandoned.catch(() => {});
+    assert.equal((await poll()).body, outputEnvelope);
+    const bodyBorrowed = new Promise(resolve => { borrowed = resolve; });
+    const split = httpsRequest(new URL(returnPath, returnListener.origin), {
+      method: 'POST', ca: material.ca, cert: material.siteCertificate, key: material.siteKey,
+      headers: {'content-length': '3'},
+    });
+    const completed = new Promise((resolve, reject) => {
+      split.once('error', reject);
+      split.once('response', response => {
+        response.resume();
+        response.once('end', () => resolve(response.statusCode));
+      });
+    });
+    t.after(() => split.destroy());
+    split.write('a');
+    await bodyBorrowed;
+    stopped.abort();
+    split.end('bc');
+    assert.equal(await completed, 404);
+    assert.equal(receivedBytes, 3);
   });
 
 test('failed placement startup keeps the adopted listener until its physical owner returns',
@@ -376,24 +448,13 @@ test('failed placement startup keeps the adopted listener until its physical own
     });
     const startupIssue = new Error('physical acquisition pending');
     const returnPath = '/v1/sites/publication-a/generations/3/transfers';
-    const delivery = {};
     let listener;
     let returnListener;
     let close;
     let closes = 0;
-    let received = 0;
     const abi = {
-      clientBorrowPlacedDirectBody(original, siteKey, generation, verb, path) {
-        assert.equal(original, delivery);
-        assert.deepEqual([siteKey, generation, verb, path], ['site-a', 1, 'POST', returnPath]);
-        return {$tag: 1, _0: {
-          exact_bytes: 3,
-          receive(body) {
-            assert.deepEqual(body, Buffer.from('abc'));
-            received += 1;
-            return {status: 200, body};
-          },
-        }};
+      clientBorrowPlacedDirectBody() {
+        assert.fail('no output waiter has lent a body');
       },
       async clientInitializeInstalledFileSite(host, fingerprint, open, retire) {
         assert.equal(host, original);
@@ -412,7 +473,7 @@ test('failed placement startup keeps the adopted listener until its physical own
       async prepare(gateway, adoptedOutput, openDirectReturn) {
         assert.equal(adoptedOutput, output);
         listener = gateway;
-        returnListener = await openDirectReturn((_, path) => path === returnPath ? delivery : undefined);
+        returnListener = await openDirectReturn();
         throw startupIssue;
       },
       close() { return ++closes > 1; },
@@ -421,13 +482,7 @@ test('failed placement startup keeps the adopted listener until its physical own
     const path = '/v1/sites/site-a/generations/1/outbound/poll';
     assert.equal(await close(), false);
     assert.equal((await postFromSiteProcess(root, listener.origin, path, 'site')).status, 204);
-    assert.equal((await postFromSiteProcess(root, returnListener.origin, returnPath, 'foreign', 'abc')).status, 404);
-    assert.equal((await postFromSiteProcess(root, returnListener.origin, returnPath, 'site', 'abcd')).status, 409);
-    assert.equal(received, 0);
-    const returned = await postFromSiteProcess(root, returnListener.origin, returnPath, 'site', 'abc');
-    assert.equal(returned.status, 200);
-    assert.equal(returned.body, 'abc');
-    assert.equal(received, 1);
+    assert.equal((await postFromSiteProcess(root, returnListener.origin, returnPath, 'site', 'abc')).status, 404);
     assert.equal(await close(), true);
     assert.equal(await close(), true);
     assert.equal(closes, 2);

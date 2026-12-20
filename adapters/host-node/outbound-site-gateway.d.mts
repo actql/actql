@@ -59,7 +59,7 @@ type PlanDelivery = DispatchOperation & {
   maxReferencedBytes: bigint;
 };
 type OriginalOutputObservation = Readonly<{body: string; binding: SiteBinding}>;
-type WorkOutputDelivery = OutputDelivery & {envelope: string; observeOnly?: boolean};
+type WorkOutputDelivery = OutputDelivery & {envelope: string; observeOnly?: boolean; directDelivery?: unknown};
 type WorkPlanDelivery = PlanDelivery & {envelope: string};
 type PlanAnswer = Readonly<{
   plan: ReturnType<SiteControl['admitOutputPlan']>;
@@ -179,7 +179,7 @@ type PlacedDirectBody = Readonly<{
   exact_bytes: number;
   receive(body: Uint8Array): Readonly<{status: number; body: Uint8Array}>;
 }>;
-type OpenPlacedDirectReturn<Delivery> = (findDelivery: (requestCid: string, path: string) => Delivery | undefined) =>
+type OpenPlacedDirectReturn = () =>
   Promise<Readonly<{origin: string; close(): Promise<boolean>}>>;
 
 export function initializeAdoptedPlacedFileSite<Original, Ports, Current = RetainedCurrent, Delivery = unknown>(
@@ -188,15 +188,16 @@ export function initializeAdoptedPlacedFileSite<Original, Ports, Current = Retai
       construct: (material: AdoptedOutboundSiteGatewayMaterial &
         Readonly<{output: AdoptedPlacedFileOutputMaterial}>) => Promise<Ports>,
       close: () => Promise<boolean>): Promise<WorkAbiReply<boolean>>;
-    clientBorrowPlacedDirectBody(delivery: Delivery, peerSite: string, peerGeneration: number,
-      verb: string, path: string, requestCid: string, manifestCid: string, observe: boolean):
+    clientBorrowPlacedDirectBody(delivery: Delivery, transportCid: string, peerSite: string, peerGeneration: number,
+      verb: string, path: string, requestCid: string, manifestCid: string, observe: boolean,
+      observationOnly: boolean):
       WorkAbiReply<PlacedDirectBody>;
   }>,
   original: Original,
   operations: AdoptedGatewayOperations<GatewayOptions<Current>>,
   physical: Readonly<{
     prepare(gateway: OutboundSiteGateway<Current>, output: AdoptedPlacedFileOutputMaterial,
-      openDirectReturn: OpenPlacedDirectReturn<Delivery> | undefined): Ports | Promise<Ports>;
+      openDirectReturn: OpenPlacedDirectReturn | undefined): Ports | Promise<Ports>;
     close(): boolean | Promise<boolean>;
   }>,
 ): Promise<boolean>;

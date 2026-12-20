@@ -382,6 +382,21 @@ fn check_borrowed_publication_transferred_payload(
     )
     is None,
   )
+  assert_true(ingress.matches_transfer(request_cid))
+  assert_false(ingress.matches_transfer(cid(b"other-transport-entry")))
+  assert_true(
+    ingress.borrow_http_body(
+      "compute-site",
+      2,
+      "POST",
+      occurrence + "/commit",
+      "",
+      "",
+      false,
+      observation_only=true,
+    )
+    is None,
+  )
   let admission = ingress
     .borrow_http_body(
       "compute-site",
@@ -442,6 +457,7 @@ fn check_borrowed_publication_transferred_payload(
       request_cid,
       manifest.manifest_cid,
       true,
+      observation_only=true,
     )
     .unwrap()
   guard (observe.receive)(envelope)

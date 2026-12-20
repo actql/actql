@@ -124,7 +124,7 @@ function siteHeader(request, name) {
   return typeof value === 'string' ? value : '';
 }
 
-async function listenAdoptedDirectReturn(abi, material, findDelivery) {
+async function listenAdoptedDirectReturn(material, borrowBody) {
   const {output} = material;
   const location = new URL(output.origin);
   if (location.protocol !== 'https:' || location.username || location.password ||
@@ -148,15 +148,8 @@ async function listenAdoptedDirectReturn(abi, material, findDelivery) {
         replyJson(response, 404, {error: 'not_found'});
         return;
       }
-      const requestCid = siteHeader(request, 'actql-transfer-cid');
-      const path = request.url ?? '';
-      const delivery = findDelivery(requestCid, path);
-      if (delivery === undefined) {
-        replyJson(response, 404, {error: 'not_found'});
-        return;
-      }
-      const loan = abi.clientBorrowPlacedDirectBody(delivery, peer.site_key, peer.site_generation,
-        request.method ?? '', path, requestCid, siteHeader(request, 'actql-manifest-cid'),
+      const loan = borrowBody(peer, request.method ?? '', request.url ?? '',
+        siteHeader(request, 'actql-transfer-cid'), siteHeader(request, 'actql-manifest-cid'),
         siteHeader(request, 'actql-transfer-observe-material') === '1');
       if (loan.$tag === 0) {
         replyJson(response, loan._0, {error: 'not_found'});
@@ -213,9 +206,11 @@ export async function initializeAdoptedPlacedFileSite(abi, original, operations,
       gateway = await startAdoptedHttpsOutboundSiteGateway(material, operations);
       owner = physical;
       const openDirectReturn = material.output.route === 'direct'
-        ? findDelivery => {
+        ? () => {
           if (directReturn !== undefined) fail('DuplicatePlacedDirectReturnListener');
-          directReturn = listenAdoptedDirectReturn(abi, material, findDelivery);
+          directReturn = listenAdoptedDirectReturn(material, (peer, ...request) =>
+            gateway.borrowDirectReturnBody(peer.site_key, peer.site_generation, request,
+              (...facts) => abi.clientBorrowPlacedDirectBody(...facts)));
           return directReturn;
         }
         : undefined;
@@ -440,6 +435,7 @@ export async function startHttpsOutboundSiteGateway({
     const suppliedEnvelope = delivery?.dispatchEnvelope;
     const receiveOriginalObservation = delivery?.receiveOriginalObservation;
     const receiveOriginalOutput = delivery?.receiveOriginalOutput;
+    const directDelivery = delivery?.directDelivery;
     if (receiveOriginalOutput !== undefined && typeof receiveOriginalOutput !== 'function') {
       fail('InvalidOutboundOutputReceiver');
     }
@@ -479,6 +475,7 @@ export async function startHttpsOutboundSiteGateway({
     if (entry !== undefined) {
       if (entry.receiveOriginalObservation !== receiveOriginalObservation ||
           entry.receiveOriginalOutput !== receiveOriginalOutput ||
+          entry.directDelivery !== directDelivery ||
           entry.prepareWorkCurrent !== prepareWorkCurrent) {
         fail('OutboundObservationReceiverCollision');
       }
@@ -540,6 +537,7 @@ export async function startHttpsOutboundSiteGateway({
       inputBindingBody,
       receiveOriginalObservation,
       receiveOriginalOutput,
+      directDelivery,
       prepareWorkCurrent,
       observationOnly: delivery?.observeOutputOnly === true,
       oneOffer: (operation === 'dispatch' && receiveOriginalObservation !== undefined) ||
@@ -1063,11 +1061,13 @@ export async function startHttpsOutboundSiteGateway({
       payloadRequest,
       transferRequest,
       receiveOriginal,
+      directDelivery,
       envelope,
       observeOnly = false,
       signal,
     } = {}) {
-      if (typeof observeOnly !== 'boolean' || (observeOnly && receiveOriginal === undefined) ||
+      if ((directDelivery !== undefined && receiveOriginal === undefined) ||
+          typeof observeOnly !== 'boolean' || (observeOnly && receiveOriginal === undefined) ||
           ((receiveOriginal !== undefined || envelope !== undefined) &&
             (receiveOriginal === undefined || !text(envelope))) ||
           dispatch === undefined || intent === undefined ||
@@ -1078,7 +1078,7 @@ export async function startHttpsOutboundSiteGateway({
         dispatch,
         signal,
         'output',
-        {receiveOriginalOutput: receiveOriginal, outputEnvelope: envelope, observeOutputOnly: observeOnly},
+        {receiveOriginalOutput: receiveOriginal, directDelivery, outputEnvelope: envelope, observeOutputOnly: observeOnly},
         intent,
         payloadRequest,
         transferRequest,
@@ -1233,6 +1233,32 @@ export async function startHttpsOutboundSiteGateway({
         ));
       }
       return entries.length > 0;
+    },
+    borrowDirectReturnBody(siteKey, generation, request, lend) {
+      const binding = bindings.get(bindingKey(siteKey, generation));
+      if (admissionClosed || binding === undefined) return {$tag: 0, _0: 404};
+      let original;
+      for (const entry of pending.values()) {
+        if (entry.binding !== binding || entry.operation !== 'output' ||
+            entry.directDelivery === undefined || !(entry.offered || entry.observationOnly)) {
+          continue;
+        }
+        const observationOnly = entry.observationOnly;
+        const loan = lend(entry.directDelivery, entry.outputExpected[1], siteKey, generation, ...request, observationOnly);
+        if (loan.$tag !== 1) continue;
+        if (original !== undefined) return {$tag: 0, _0: 503};
+        original = {
+          exact_bytes: loan._0.exact_bytes,
+          receive(body) {
+            if (admissionClosed || pending.get(entry.key) !== entry ||
+                entry.observationOnly !== observationOnly) {
+              return {status: 404, body: Buffer.from('{"error":"not_found"}')};
+            }
+            return loan._0.receive(body);
+          },
+        };
+      }
+      return original === undefined ? {$tag: 0, _0: 404} : {$tag: 1, _0: original};
     },
     pending() {
       return pending.size;
