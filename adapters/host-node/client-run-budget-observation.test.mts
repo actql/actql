@@ -113,7 +113,8 @@ test('adopted HTTPS Run status preserves a real retained-budget failure and requ
         await closed;
       }
       try {
-        await host.close();
+        assert.deepEqual(await host.close(), {pending: false});
+        assert.deepEqual(await host.close(), {pending: false});
       } finally {
         setDefaultCACertificates(trust);
       }

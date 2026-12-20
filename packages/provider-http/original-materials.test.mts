@@ -134,13 +134,11 @@ test('actual HTTP Common readers bind original wire CID policies and finite acqu
   }
 });
 
-test('actual installed HTTP Host supplies the runtime and rejects reuse without Provider I/O', t => {
+test('actual HTTP registration is single-use and the adopted Host refuses the obsolete transport option', () => {
   const result = spawnSync(process.execPath, [fileURLToPath(new URL('./materials-host.fixture.mjs', import.meta.url))],
     {env:{PATH:process.env.PATH},encoding:'utf8',timeout:10000,maxBuffer:1024*1024});
   assert.equal(result.error, undefined);
   assert.equal(result.signal, null);
   assert.equal(result.status, 0, result.stderr);
-  assert.deepEqual(JSON.parse(result.stdout.trim()), {callbacks:2,hostClosed:true,providerCalls:0,
-    coreScopes:0,normalNumericProfile:null,publicE2E:0});
-  t.diagnostic('Actual Host registration/SQLite close only; no Run, Scope funding, SDK or Provider send');
+  assert.deepEqual(JSON.parse(result.stdout.trim()), {hostCallbacks: 0, providerCalls: 0, registrations: 1});
 });

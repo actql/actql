@@ -1,30 +1,41 @@
 import assert from 'node:assert/strict';
-import {mkdtemp, rm} from 'node:fs/promises';
+import {mkdtemp, readdir, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
+import {openInstalledRemoteHttpHost} from '../local-node/http-host.mjs';
 import {httpMaterialsConfiguration} from './original-materials.fixture.mjs';
 import {createInstalledHttpChatRegistration} from './index.mjs';
-import {openInstalledRemoteHttpHost} from '../../adapters/host-node/embedded-local.mjs';
 
-const register = createInstalledHttpChatRegistration(httpMaterialsConfiguration());
-const moon: unknown = await import(new URL(
+let providerCalls = 0;
+const register = createInstalledHttpChatRegistration({
+  ...httpMaterialsConfiguration(),
+  async fetch() {
+    providerCalls++;
+    throw new Error('Registration must not send a provider request');
+  },
+});
+const moon: Parameters<typeof register>[0] = await import(new URL(
   '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js', import.meta.url).href);
 const root = await mkdtemp(join(tmpdir(), 'actql-http-materials-host-'));
-let host: {close(): Promise<unknown>} | undefined, callbacks = 0, completed = false;
+let hostCallbacks = 0;
 try {
-  const options = {directory:root, authenticate:() => 'owner', llm: {transport: (actual: Parameters<typeof register>[0]) => {
-    callbacks++; assert.strictEqual(actual, moon); return register(actual);
-  }}};
-  host = await openInstalledRemoteHttpHost(options);
-  await host!.close(); await host!.close(); host = undefined;
-  await assert.rejects(openInstalledRemoteHttpHost(options), error =>
-    (error as Error).message === 'HTTPOriginalInstallationReused' || ((error as Error).cause as Error | undefined)?.message === 'HTTPOriginalInstallationReused');
-  assert.equal(callbacks, 2);
-  completed = true;
+  const obsolete = {directory: root, authenticate: () => 'operator',
+    authorization: {principal: 'operator', connection: 'cli', realization: 'source-free-values',
+      currentAccount: () => undefined},
+    llm: {transport(runtime: Parameters<typeof register>[0]) {
+      hostCallbacks++;
+      return register(runtime);
+    }}};
+  await assert.rejects(openInstalledRemoteHttpHost(obsolete),
+    {name: 'TypeError', message: 'InvalidInstalledRemoteHost'});
+  assert.equal(hostCallbacks, 0);
+  assert.deepEqual(await readdir(root), []);
+
+  const providers = register(moon);
+  assert.deepEqual(providers.map(provider => provider.providerId), ['models/http-materials']);
+  assert.throws(() => register(moon), /HTTPOriginalInstallationReused/u);
+  assert.equal(providerCalls, 0);
+  console.log(JSON.stringify({hostCallbacks, providerCalls, registrations: providers.length}));
 } finally {
-  if (host !== undefined) await host.close();
-  if (completed) await rm(root, {recursive:true,force:true});
-  else console.error(`HTTP Host failure namespace retained: ${root}`);
+  await rm(root, {recursive: true, force: true});
 }
-console.log(JSON.stringify({callbacks,hostClosed:true,providerCalls:0,coreScopes:0,
-  normalNumericProfile:null,publicE2E:0}));
