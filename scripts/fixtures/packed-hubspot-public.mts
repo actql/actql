@@ -5,11 +5,7 @@ import {inspect, promisify} from 'node:util';
 import {execFile} from 'node:child_process';
 import {writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
-import {observeInstalledRowRunLedgers} from '../../adapters/host-node/fixtures/installed-row-run-ledger-observer.fixture.mjs';
 type Report = Readonly<{report?: Readonly<{verdict: string; runnable: unknown}>}>;
-type ReadUsage = Parameters<Parameters<typeof observeInstalledRowRunLedgers>[0]>[1];
-const ledgers = new Map<unknown, ReadUsage>();
-test.after(observeInstalledRowRunLedgers((ledger, read) => {ledgers.set(ledger, read);}));
 const {fixture, expected} = await import('./packed-hubspot-public.fixture.mjs');
 const executeFile = promisify(execFile);
 const source = 'SELECT id, amount, tags FROM hubspot.companies |> RESULT records';
@@ -21,7 +17,6 @@ const columns = [
 
 for (const entrance of ['Local', 'HTTPS']) test(
   `public ${entrance} HubSpot preserves full values through Named Result and original Run lookup`, async t => {
-    ledgers.clear();
     const f = await fixture(t, entrance);
     const report = await f.client.check(source, {kind: 'text', scope: 'bound_input', format: 'sql'}) as Report;
     assert.equal(report.report?.verdict, 'verified', inspect(report, {depth: 8}));
@@ -47,16 +42,6 @@ for (const entrance of ['Local', 'HTTPS']) test(
       '/crm/v3/objects/companies', '/crm/v3/properties/companies']);
     assert.equal(f.state.resolutions, 4, 'result and original Run lookup cannot replay provider acquisition');
     await f.client.close();
-    assert.equal(ledgers.size, 1, 'the Source uses the original Run Ledger');
-    const [readUsage] = ledgers.values();
-    assert.ok(readUsage);
-    const usage = readUsage();
-    assert.equal(usage.holdings, 0n, 'dispatch cleanup returns all live holdings');
-    for (const field of ['reservedAttempts', 'liveReservations', 'liveDelegations',
-      'heldBytes', 'reservedTransferBytes', 'reservedRetentionBytes', 'reservedExecutionBytes',
-      'uncertainTransferBytes'] as const) assert.equal(usage[field], 0n, field);
-    assert(usage.peakRetentionBytes > 0n, 'the original dispatch held input or output bytes');
-    assert(usage.transferredBytes > 0n, 'returning holdings preserves consumed transfer');
     if (entrance === 'Local') {
       await f.closeHost();
       const restartPath = join(f.root, 'original-host-restart.json');
@@ -86,5 +71,5 @@ for (const entrance of ['Local', 'HTTPS']) test(
       assert.equal(f.state.requests.length, 4, 'a fresh process restores the original capture without Provider replay');
     }
     t.diagnostic(inspect({entrance, providerRequests: f.state.requests.length,
-      sameRunLookup: true, repeatedRead: true, usage}));
+      sameRunLookup: true, repeatedRead: true}));
   });

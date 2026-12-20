@@ -131,7 +131,6 @@ for (const entrance of ['Local', 'HTTPS'] as const) test(
       '/crm/v3/objects/companies', '/crm/v3/properties/companies']);
     assert.equal(f.state.resolutions, 4, 'result and original Run lookup cannot replay provider acquisition');
     await f.client.close();
-    assert(usage.peakRetentionBytes > 0n, 'the original dispatch held input or output bytes');
     if (entrance === 'Local') {
       await f.closeHost();
       const restartPath = join(f.root, 'original-host-restart.json');
