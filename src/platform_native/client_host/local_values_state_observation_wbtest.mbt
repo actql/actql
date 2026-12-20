@@ -1523,3 +1523,19 @@ test "typed Local Host requires independent RunRead even with current Publisher"
   assert_true(store.close().unwrap())
   host.close().unwrap() |> ignore
 }
+
+///|
+test "saved Run status distinguishes a malformed clock from Store failure" {
+  assert_true(
+    run_availability_query_issue(@publication_store.MalformedClock)
+    is Ok(@publication.ClockUncertain),
+  )
+  assert_true(
+    run_availability_query_issue(@publication_store.ClockRegression)
+    is Ok(@publication.ClockUncertain),
+  )
+  assert_true(
+    run_availability_query_issue(@publication_store.StateCollision)
+    is Ok(@publication.StoreQueryFailed),
+  )
+}

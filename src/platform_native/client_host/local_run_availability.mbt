@@ -14,7 +14,8 @@ fn run_availability_query_issue(
     | @publication_store.CleanupPending
     | @publication_store.ReaderBusy
     | @publication_store.Closed => Err(PublicationObservation(issue))
-    @publication_store.ClockRegression => Ok(@publication.ClockUncertain)
+    @publication_store.MalformedClock | @publication_store.ClockRegression =>
+      Ok(@publication.ClockUncertain)
     _ => Ok(@publication.StoreQueryFailed)
   }
 }

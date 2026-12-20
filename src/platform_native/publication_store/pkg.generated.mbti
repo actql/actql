@@ -273,6 +273,7 @@ pub(all) enum NativePublicationStoreIssue {
   EffectfulPublication(@run_publication.EffectfulPublicationCommitIssue)
   PublicationCommitIssuance(@run_publication.PublicationCommitIssuanceIssue)
   PublicationCommitConflict
+  MalformedClock
   ClockRegression
   DeliveryLimit
   DeliveryIncomplete

@@ -2441,6 +2441,24 @@ test "native Store refuses a durable clock below its live confirmed floor" {
   let replaced = database.read("trusted_clock", clock).unwrap()
   assert_eq(replaced.revision, revision)
   assert_eq(replaced.body, earlier)
+
+  for (malformed, invalid_utf8) in [
+    (b"\xef\xbb\xbf2026-09-20T01:00:00.000Z", false),
+    (b"\xff", true),
+  ] {
+    let before = database.read("trusted_clock", clock).unwrap()
+    let revision = database
+      .compare_exchange("trusted_clock", clock, before.revision, malformed)
+      .unwrap()
+    match store.observe_trusted_clock(clock, later) {
+      Err(MalformedClock) => assert_true(invalid_utf8)
+      Err(ClockRegression) => assert_false(invalid_utf8)
+      _ => fail("unexpected trusted clock refusal")
+    }
+    let retained = database.read("trusted_clock", clock).unwrap()
+    assert_eq(retained.revision, revision)
+    assert_eq(retained.body, malformed)
+  }
   assert_true(store.close().unwrap())
 }
 

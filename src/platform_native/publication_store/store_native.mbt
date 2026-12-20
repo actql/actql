@@ -3734,7 +3734,7 @@ fn Store::observe_trusted_clock_in_scope(
       sample.change(clock_contract_cid, current, clock_owner=Some(self.clocks)) {
       @run_host.RetainClock => return Ok(observed_at)
       @run_host.WriteClock(change) => change
-      @run_host.MalformedClock => return Err(StateCollision)
+      @run_host.MalformedClock => return Err(MalformedClock)
       @run_host.ClockRegression => return Err(ClockRegression)
     }
     let written = match change.expected_revision {

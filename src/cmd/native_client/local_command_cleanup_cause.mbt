@@ -551,6 +551,7 @@ fn command_preparation_cleanup_cause(
         EffectfulPublication(_) => "EffectfulPublication"
         PublicationCommitIssuance(_) => "PublicationCommitIssuance"
         PublicationCommitConflict => "PublicationCommitConflict"
+        MalformedClock => "MalformedClock"
         ClockRegression => "ClockRegression"
         DeliveryLimit => "DeliveryLimit"
         DeliveryIncomplete => "DeliveryIncomplete"
