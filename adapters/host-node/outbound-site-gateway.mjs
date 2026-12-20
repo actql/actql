@@ -610,8 +610,9 @@ export async function startHttpsOutboundSiteGateway({
       if (signal !== undefined) {
         waiter.abort = () => {
           entry.waiters.delete(waiter);
+          // A Cancel or Release offer keeps its cleanup custody when a waiter leaves.
           if ((entry.operation === 'dispatch' || entry.retained?.discardWithoutWaiters ||
-              entry.receiveOriginalObservation !== undefined ||
+              (entry.operation === 'query' && entry.receiveOriginalObservation !== undefined) ||
               entry.receiveOriginalOutput !== undefined) &&
               entry.waiters.size === 0 &&
               pending.get(entry.key) === entry) {
@@ -974,6 +975,10 @@ export async function startHttpsOutboundSiteGateway({
         observationAdmissionAttempted = true;
         observationReceipt = await receiveObservation(Object.freeze({body, binding}));
       }
+      const hasDurableOwner = matched.receiveOriginalObservation !== undefined ||
+        receiveObservation !== undefined;
+      const cleanupReceipt = matched.receiveOriginalObservation === undefined
+        ? observationReceipt : originalObservation;
       if (matched.operation === 'dispatch' && !statusReply &&
           projected.state.every(value => value === 0)) {
         matched.acceptanceObserved = true;
@@ -981,25 +986,24 @@ export async function startHttpsOutboundSiteGateway({
         return;
       }
       if (matched.operation === 'release' &&
-          !(receiveObservation === undefined
-            // This projection is from the admitted exact-request response,
-            // not received JSON or execution authority. CleanupReleased is
-            // independent of whether the existing execution has settled.
-            ? projected.state[2] === 2 && projected.state[3] === 0 &&
-              projected.state[4] === 0
-            : typeof observationReceipt?.canRetireReleaseDelivery === 'function' &&
-              observationReceipt.canRetireReleaseDelivery() === true)) {
+          !(hasDurableOwner
+            ? typeof cleanupReceipt?.canRetireReleaseDelivery === 'function' &&
+              cleanupReceipt.canRetireReleaseDelivery() === true
+            : projected.state[2] === 2 && projected.state[3] === 0 &&
+              projected.state[4] === 0)) {
         // A delayed query or a release-in-progress reply cannot discard the
         // exact Release offer. A durable receiver must project its current
-        // committed owner, including any later loss or quarantine.
+        // committed owner, including any later loss or quarantine. A gateway
+        // without a receiver observes release in the admitted response independently
+        // of the execution outcome.
         replyJson(response, 200, {accepted: true});
         return;
       }
       if (matched.operation === 'cancel' &&
-          !(receiveObservation === undefined
-            ? control.responseCanRetireCancellationDelivery(admitted)
-            : typeof observationReceipt?.canRetireCancellationDelivery === 'function' &&
-              observationReceipt.canRetireCancellationDelivery() === true)) {
+          !(hasDurableOwner
+            ? typeof cleanupReceipt?.canRetireCancellationDelivery === 'function' &&
+              cleanupReceipt.canRetireCancellationDelivery() === true
+            : control.responseCanRetireCancellationDelivery(admitted))) {
         // With a durable receiver, only its latest committed projection may
         // retire delivery; a known old released reply is not current evidence.
         // The receiver-free gateway retains its transport-only contract.
@@ -1211,13 +1215,13 @@ export async function startHttpsOutboundSiteGateway({
           admitCurrent: saved => retainedInput.admitRetainedInputCurrentReply(query, saved, limits),
         });
     },
-    release({dispatch, signal} = {}) {
+    release({dispatch, receiveOriginalObservation, signal} = {}) {
       if (dispatch === undefined) fail('InvalidOutboundDispatch');
-      return waitFor(dispatch, signal, 'release', undefined);
+      return waitFor(dispatch, signal, 'release', {receiveOriginalObservation});
     },
-    cancel({dispatch, signal} = {}) {
+    cancel({dispatch, receiveOriginalObservation, signal} = {}) {
       if (dispatch === undefined) fail('InvalidOutboundDispatch');
-      return waitFor(dispatch, signal, 'cancel', undefined);
+      return waitFor(dispatch, signal, 'cancel', {receiveOriginalObservation});
     },
     // Stop offering a dispatch the Site has not accepted; its waiters are
     // rejected. The Coordinator then learns the outcome by query.

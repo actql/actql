@@ -1340,7 +1340,7 @@ for (const boundary of ['before poll', 'after poll']) {
   });
 }
 
-for (const receiver of ['durable', 'transport']) {
+for (const receiver of ['durable', 'work', 'transport']) {
   test(`Release delivery preserves before-start cleanup with ${receiver} receiver`, {timeout: 15_000}, async t => {
     await mkdir(scratch, {recursive: true});
     const root = await mkdtemp(join(scratch, 'release-before-start-'));
@@ -1353,6 +1353,7 @@ for (const receiver of ['durable', 'transport']) {
     const siteMaterial = {ca: material.ca, cert: material.siteCertificate,
       key: material.siteKey};
     const coordinator = residentCoordinator(coordinatorCore, join(root, 'coordinator'), 'coordinator-a');
+    const receiveOriginalObservation = value => coordinator.observe(value);
     const gateway = await startHttpsOutboundSiteGateway({
       key: material.serverKey, cert: material.serverCertificate, ca: material.ca,
       siteAuthorities: new Map([[material.siteFingerprint,
@@ -1374,7 +1375,8 @@ for (const receiver of ['durable', 'transport']) {
     const record = siteStore.accept(control.prepareAdmission(
       control.createJournal(site), request), request, control);
     let completed = false;
-    const released = gateway.release({dispatch: request}).then(value => {
+    const released = gateway.release({dispatch: request,
+      ...(receiver === 'work' ? {receiveOriginalObservation} : {})}).then(value => {
       completed = true; return value;
     }).catch(error => error);
     const path = '/v1/sites/site-a/generations/1/outbound';
@@ -1666,6 +1668,55 @@ test('Cancel waiter applies the common retirement projection after durable admis
       if (expected) assert.deepEqual((await waiting).state, state);
     }
     assert.deepEqual(projected, cases.map(([, expected]) => expected));
+  });
+
+test('Cancel stays with the original Work when its waiter leaves and admission is unconfirmed',
+  {timeout: 15_000}, async t => {
+    await mkdir(scratch, {recursive: true});
+    const root = await mkdtemp(join(scratch, 'cancel-work-'));
+    t.after(() => rm(root, {recursive: true, force: true}));
+    const material = await certificates(root);
+    const siteMaterial = {ca: material.ca, cert: material.siteCertificate, key: material.siteKey};
+    const owner = residentCoordinator(coordinatorCore, join(root, 'coordinator'), 'coordinator-a');
+    const request = dispatch({dispatchId: 'original-work-cancel'});
+    owner.accept(commonDispatch(request));
+    let receives = 0;
+    const receiveOriginalObservation = observation => {
+      assert.equal(observation.binding.siteKey, 'site-a');
+      assert.equal(observation.binding.siteGeneration, 1);
+      assert.equal(control.responseCanRetireCancellationDelivery(observation.response), true);
+      if (++receives === 1) throw new Error('commit unconfirmed');
+      return owner.observe(observation);
+    };
+    const gateway = await startHttpsOutboundSiteGateway({
+      key: material.serverKey, cert: material.serverCertificate, ca: material.ca,
+      siteAuthorities: new Map([[material.siteFingerprint, {siteKey: 'site-a', siteGeneration: 1}]]),
+      control,
+      receiveObservation() { assert.fail('cleanup must return to the original Work'); },
+    });
+    t.after(() => gateway.close());
+    const controller = new AbortController();
+    const abandoned = gateway.cancel({dispatch: request, receiveOriginalObservation,
+      signal: controller.signal});
+    controller.abort();
+    await assert.rejects(abandoned, {name: 'AbortError'});
+    assert.equal(gateway.pending(), 1);
+    assert.throws(() => gateway.cancel({dispatch: request}), {code: 'OutboundObservationReceiverCollision'});
+
+    const waiting = gateway.cancel({dispatch: request, receiveOriginalObservation});
+    const route = '/v1/sites/site-a/generations/1/outbound';
+    assert.equal((await post(gateway.origin, `${route}/poll`, siteMaterial)).body,
+      control.pollCancelJson(request));
+    const body = JSON.stringify({version: 'actql-remote-dispatch-status/0.1',
+      dispatch_request_cid: control.identity(request), revision: 1,
+      state: [5, 0, 2, 0, 0], evidence: null, subject: null, measurement: null});
+    assert.equal((await post(gateway.origin, `${route}/observations`, siteMaterial, body)).status, 503);
+    assert.equal(gateway.pending(), 1);
+    assert.equal((await post(gateway.origin, `${route}/observations`, siteMaterial, body)).status, 200);
+    const answer = await waiting;
+    assert.equal(answer.originalObservation.canRetireCancellationDelivery(), true);
+    assert.equal(receives, 2);
+    assert.equal(gateway.pending(), 0);
   });
 
 // A single physical Site record goes through retained output, release, force

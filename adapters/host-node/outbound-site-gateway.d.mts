@@ -135,7 +135,13 @@ type OutboundSiteGateway<Current> = Readonly<{
   }): Promise<Reply>;
   retainedCurrent(options: DispatchOperation & {plan: RetainedPlan; queryId: string;
     limits: RetainedLimits}): Promise<RetainedCurrent>;
+  release<T extends {canRetireReleaseDelivery(): boolean}>(options: DispatchOperation & {
+    receiveOriginalObservation: OriginalSiteObserver<T>;
+  }): Promise<ObservedDispatch<T>>;
   release(options: DispatchOperation): Promise<DispatchAnswer>;
+  cancel<T extends {canRetireCancellationDelivery(): boolean}>(options: DispatchOperation & {
+    receiveOriginalObservation: OriginalSiteObserver<T>;
+  }): Promise<ObservedDispatch<T>>;
   cancel(options: DispatchOperation): Promise<DispatchAnswer>;
   withdraw(options: Pick<DispatchOperation, 'dispatch'>): boolean;
   pending(): number;
