@@ -7,6 +7,7 @@ fn execution_site_fixture(
   file_producer~ : Bool = false,
   receiver~ : Bool = false,
   gateway~ : Bool = false,
+  gateway_wire~ : String? = None,
 ) -> (NativeLocalJournalOpen) -> (NativeLocalJournalCapture, () -> Unit) {
   let (path, root_opening, custody) = product_staging_test_roots()
   let root = local_adoption_open_private_root(path, custody, root_opening~).unwrap()
@@ -43,7 +44,10 @@ fn execution_site_fixture(
     ("config.json", "{}"),
     ("environment.json", "{}"),
     ("source.json", "{}"),
-    ("gateway-tls.json", execution_site_gateway_credential_fixture),
+    (
+      "gateway-tls.json",
+      gateway_wire.unwrap_or(execution_site_gateway_credential_fixture),
+    ),
   ]
   let host = if gateway {
     let original =
@@ -577,6 +581,34 @@ test "Local and HTTPS lend both peers from one adopted gateway credential file" 
     .unwrap()
     assert_true(
       journal.prepare_file_site_installation(fingerprint) is Err(SourceChanged),
+    )
+  }
+}
+
+///|
+#cfg(target="js")
+test "adopted execution and issuer capabilities cannot authorize return Transfer" {
+  let fingerprint = (certificate : String) => Some(certificate)
+  for role in ["7", "8"] {
+    let replaced = execution_site_gateway_credential_fixture.replace_all(
+      old=execution_site_test_cid("a"),
+      new=execution_site_test_cid(role),
+    )
+    let open = execution_site_fixture(
+      execution_site_runtime_bundle_cid,
+      "aarch64-apple-darwin",
+      false,
+      file_producer=true,
+      receiver=true,
+      gateway=true,
+      gateway_wire=Some(replaced),
+    )
+    let (journal, close) = open(
+      @local_journal.open_configured_https_host_journal,
+    )
+    defer close()
+    assert_true(
+      journal.prepare_file_site_installation(fingerprint) is Err(InvalidInput),
     )
   }
 }

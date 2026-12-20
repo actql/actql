@@ -270,9 +270,23 @@ fn NativeLocalExecutionSite::admit_gateway_credentials(
     }
     peers.push({ fingerprint: id, binding, })
   }
-  if gateway.output_transfer is Some(output) &&
-    output.destination_site_key == self.binding.site_key {
-    return Err(InvalidInput)
+  if gateway.output_transfer is Some(output) {
+    guard self.receiver_registration is Some(receiver) &&
+      output.destination_site_key != self.binding.site_key else {
+      return Err(InvalidInput)
+    }
+    let execution_roles = [
+      receiver.operation_capability_cid,
+      receiver.issuer_capability_cid,
+    ]
+    // The adopted execution and issuer roles cannot become return grants.
+    if [
+        output.source_grant_cid,
+        output.destination_grant_cid,
+        output.route_capability_cid,
+      ].any(cid => execution_roles.contains(cid)) {
+      return Err(InvalidInput)
+    }
   }
   Ok({
     key: gateway.key,
