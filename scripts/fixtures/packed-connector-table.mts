@@ -12,5 +12,5 @@ assert.throws(() => createRequire(import.meta.url).resolve('@duckdb/node-api'),
 const result = await runInstalledConnectorTableAcceptance({connect,
   createInstalledConnectorTable, openInstalledRemoteHttpHost,
   directory: join(process.cwd(), 'connector-table-hosts'),
-  program: await readFile(new URL('./table-values.json', import.meta.url), 'utf8')});
+  program: await readFile(new URL('./values.json', import.meta.url), 'utf8')});
 console.log('PACKED_CONNECTOR_TABLE', JSON.stringify(result));

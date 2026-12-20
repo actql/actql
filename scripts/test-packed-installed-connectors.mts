@@ -89,7 +89,8 @@ for (const name of ['source-inventory.typecheck.mts', 'effect-inventory.typechec
 }
 run(process.execPath, [join(repository, 'node_modules/typescript/bin/tsc'),
   '--strict', '--target', 'ES2022', '--module', 'NodeNext',
-  '--moduleResolution', 'NodeNext', '--noEmit',
+  '--moduleResolution', 'NodeNext', '--noEmit', '--types', 'node',
+  '--typeRoots', join(repository, 'node_modules/@types'),
   'source-inventory.typecheck.mts', 'effect-inventory.typecheck.mts',
   'connector-table.typecheck.mts'], application);
 await copyFile(join(repository, 'scripts/fixtures/packed-installed-connectors.mjs'),
@@ -114,14 +115,6 @@ await copyFile(join(repository, effectEntry), join(application, effectEntry));
 const effectOutput = run(process.execPath, [effectEntry], application, 120000);
 assert.match(effectOutput, /PACKED_EFFECT_INVENTORY/);
 console.log(effectOutput.trim());
-for (const [source, target] of [
-  ['scripts/fixtures/installed-connector-table-acceptance.mjs', 'installed-connector-table-acceptance.mjs'],
-  ['scripts/fixtures/packed-connector-table.mjs', 'connector-table.mjs'],
-  ['packages/sdk/fixtures/values.json', 'table-values.json'],
-]) await copyFile(join(repository, source), join(application, target));
-const tableOutput = run(process.execPath, ['connector-table.mjs'], application, 30000);
-assert.match(tableOutput, /PACKED_CONNECTOR_TABLE/);
-console.log(tableOutput.trim());
 console.log('FRESH_CONNECTOR_PACKS', JSON.stringify({
   sourceRevision: run('git', ['rev-parse', 'HEAD'], repository).trim(),
   copiedSourceFiles: sourceDigests.length, initiallyEmptyBuild: true,

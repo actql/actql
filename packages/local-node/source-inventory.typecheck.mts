@@ -4,9 +4,14 @@ import {connect, openLocalHost} from '@actql/local-node';
 
 const paths: SourceProfilePaths = ['/profiles/first.json', '/profiles/second.json',
   '/profiles/third.json'];
-const installation: HostInstallation = {directory: '/host', sourceProfilePaths: paths};
-const remote: InstalledRemoteHostOptions = {...installation, directory: '/host',
-  authenticate: () => 'operator'};
+const installation = {directory: '/host', sourceProfilePaths: paths} satisfies HostInstallation;
+const remote: InstalledRemoteHostOptions = {directory: installation.directory,
+  authenticate: () => 'operator', authorization: {
+    principal: 'operator', connection: 'cli', realization: 'source-free-values',
+    currentAccount: () => undefined,
+  }};
+const acceptsInlineProfiles: Extract<keyof InstalledRemoteHostOptions, 'sourceProfilePath' |
+  'sourceProfilePaths'> extends never ? false : true = false;
 const singular: HostInstallation = {sourceProfilePath: '/profiles/one.json'};
 const absent: HostInstallation = {};
 // @ts-expect-error Local adopts the Source selection from its directory.
@@ -23,4 +28,4 @@ const empty: SourceProfilePaths = [];
 const malformed: SourceProfilePaths = ['/profiles/first.json', 2];
 // @ts-expect-error The caller cannot mutate the readonly published selection.
 paths.push('/profiles/fourth.json');
-void [remote, singular, absent, one, empty, malformed];
+void [remote, acceptsInlineProfiles, singular, absent, one, empty, malformed];

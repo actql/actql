@@ -61,6 +61,26 @@ assert.equal(manifest.peerDependencies['@duckdb/node-api'], '2.0.1-r.1');
 assert.equal(manifest.peerDependenciesMeta['@duckdb/node-api'].optional, true);
 auditPackedPackages(root, names);
 await copyFile(join(repository, 'packages/sdk/fixtures/values.json'), join(root, 'values.json'));
+// Test connector selection through the same Native-adopted installations as
+// the production runtime, using this consumer without optional DuckDB peers.
+const {writeFiniteValuesOperatorFixture} = await import('./test-native-local-source-result.mjs');
+const {adoptNativeLocalForTest} = await import('./fixtures/native-local-adoption.mjs');
+const runtime = join(local, '_build/local-runtime');
+const artifact = JSON.parse(await readFile(join(runtime, 'artifact.json'), 'utf8'));
+const connectorRoots = join(root, 'connector-table-hosts');
+await mkdir(connectorRoots, {mode: 0o700});
+for (const name of ['first', 'other', 'empty', 'http']) {
+  const directory = join(connectorRoots, name);
+  const configurationDirectory = await writeFiniteValuesOperatorFixture({artifactDirectory: runtime,
+    artifact, directory, resultName: 'answer'});
+  await adoptNativeLocalForTest({runtime, directory, configurationDirectory, environment});
+}
+for (const name of ['packed-connector-table.mjs', 'installed-connector-table-acceptance.mjs']) {
+  await copyFile(join(repository, 'scripts/fixtures', name), join(root, name));
+}
+const connectorOutput = run(process.execPath, ['packed-connector-table.mjs']);
+assert.match(connectorOutput, /PACKED_CONNECTOR_TABLE/);
+console.log(connectorOutput.trimEnd());
 await copyFile(join(repository, 'adapters/host-node/fixtures/query-amount-environment.json'),
   join(root, 'source-environment.json'));
 await copyFile(join(repository, 'spec/local-check-environment.json'), join(root, 'base-environment.json'));
@@ -89,7 +109,8 @@ await copyFile(join(repository, 'packages/local-node/effect-inventory.typecheck.
 // consumer. No schema dependency is installed just to make declarations work.
 console.log(run(process.execPath, [join(repository, 'node_modules/typescript/bin/tsc'),
   '--strict', '--target', 'ES2022', '--module', 'NodeNext',
-  '--moduleResolution', 'NodeNext', '--noEmit', 'short-queries.typecheck.mts',
+  '--moduleResolution', 'NodeNext', '--noEmit', '--types', 'node',
+  '--typeRoots', join(repository, 'node_modules/@types'), 'short-queries.typecheck.mts',
   'source-inventory.typecheck.mts', 'effect-inventory.typecheck.mts']).trimEnd());
 run('openssl', ['req', '-x509', '-nodes', '-newkey', 'rsa:2048',
   '-keyout', 'remote.key', '-out', 'remote.crt', '-days', '1',

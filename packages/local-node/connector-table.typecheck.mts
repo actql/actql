@@ -14,8 +14,10 @@ void connect({mode: 'local', owner: 'local', installation});
 void openLocalHost({mode: 'local', installation: {connectorTable}});
 // @ts-expect-error Local uses the installed registrations at its directory.
 void connect({mode: 'local', owner: 'local', installation: {connectorTable}});
-const http: InstalledRemoteHostOptions = {directory: '/host', connectorTable,
-  authenticate: () => 'owner'};
+const http: InstalledRemoteHostOptions = {directory: '/host', authenticate: () => 'owner',
+  authorization: {principal: 'owner', connection: 'local', realization: 'source-free-values',
+    currentAccount: () => undefined}};
+const acceptsTableAtHttps: 'connectorTable' extends keyof InstalledRemoteHostOptions ? true : false = false;
 void publishSource({sourceProfilePath: '/source.json', connectorTable});
 void publishEffect({effectProfilePath: '/effect.json', connectorTable});
 // @ts-expect-error A plain object is not an admitted table handle.
@@ -24,4 +26,4 @@ const forged: InstalledConnectorTable = {};
 createInstalledConnectorTable([{name: 'bad', source: {profileVersion: 'v', load: './provider.mjs'}}]);
 // @ts-expect-error The entry inventory is readonly.
 entries.push({name: 'later'});
-void [http, forged];
+void [http, forged, acceptsTableAtHttps];
