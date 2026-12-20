@@ -2,10 +2,10 @@ import assert from 'node:assert/strict';
 import {readFile, readdir, writeFile} from 'node:fs/promises';
 import {basename} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
-import {open, type RunReference} from '@actql/node';
+import {connect, open, type RunReference} from '@actql/node';
 
 const phase = process.argv[2];
-assert.ok(phase === 'submit' || phase === 'read');
+assert.ok(phase === 'submit' || phase === 'read' || phase === 'mock');
 const legacy = new Set(['client-requests.sqlite3', 'checkpoint-journal.sqlite3',
   'effect-ledger.sqlite3', 'delivery-attempts.sqlite3']);
 const observed = new WeakSet<DatabaseSync>();
@@ -29,11 +29,13 @@ for (const method of ['open', 'prepare', 'exec'] as const) {
   });
 }
 
-const client = await open();
+const client = phase === 'mock'
+  ? await connect({mode: 'local', profile: 'mock', installation: {directory: '.actql'}})
+  : await open();
 try {
-  const run = phase === 'submit'
-    ? await client.startSource('SELECT 42 AS n', {format: 'sql'})
-    : await client.attach(JSON.parse(await readFile('run.json', 'utf8')) as RunReference);
+  const run = phase === 'read'
+    ? await client.attach(JSON.parse(await readFile('run.json', 'utf8')) as RunReference)
+    : await client.startSource('SELECT 42 AS n', {format: 'sql'});
   const signal = AbortSignal.timeout(20_000);
   assert.equal((await run.wait({signal})).status, 'succeeded');
   assert.deepEqual(await run.result('main').all({signal}), [{n: 42}]);
