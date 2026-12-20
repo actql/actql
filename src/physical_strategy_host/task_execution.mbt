@@ -573,6 +573,18 @@ pub fn task_execution_managed_attempt(
 }
 
 ///|
+/// Lend the exact ordered inputs admitted when this task reserved its attempt.
+pub fn task_execution_managed_input_bindings(
+  run : CapturedDAG,
+  execution : TaskExecution,
+) -> Array[@execution.ManagedInputBinding]? {
+  if !captured_task_execution_current(run, execution.task, execution) {
+    return None
+  }
+  execution.admitted_managed_inputs.map(inputs => inputs.copy())
+}
+
+///|
 /// The selected Host owns the actual paid workspace and its pure output
 /// attachment together. The Relation outcome can observe only its identity.
 struct TaskOutputWorkspace {

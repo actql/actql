@@ -3667,7 +3667,7 @@ pub(all) enum NativeOriginalValuesPublicationPreparationIssue {
 pub fn NativeOriginalValuesPublicationPreparationIssue::save_was_cancelled(Self) -> Bool
 
 type NativePlacedFileCompute
-pub fn[P] NativePlacedFileCompute::complete(Self, @remote_site_completion.RemoteManagedCompletionPort[P, Int32], P, (Int32, Int32) -> Result[String, @client_local_host.LocalValuesExecutionIssue], managed_inputs? : Array[@execution_relation.ManagedProducerRead[Int32]]) -> Result[@client_local_host.InstalledPlacedValuesResult, @remote_site_completion.RemoteManagedTaskCompletionIssue]
+pub fn[P] NativePlacedFileCompute::complete(Self, @remote_site_completion.RemoteManagedCompletionPort[P, Int32], P, (Int32, Int32) -> Result[String, @client_local_host.LocalValuesExecutionIssue]) -> Result[@client_local_host.InstalledPlacedValuesResult, @remote_site_completion.RemoteManagedTaskCompletionIssue]
 
 type NativePlacedFileDispatch
 
@@ -3677,7 +3677,6 @@ pub(all) struct NativePlacedFileOutputMaterial[P] {
   port : @remote_site_completion.RemoteManagedCompletionPort[P, Int32]
   material : P
   read_row : (Int32, Int32) -> Result[String, @client_local_host.LocalValuesExecutionIssue]
-  managed_inputs : Array[@execution_relation.ManagedProducerRead[Int32]]?
 }
 
 pub(all) struct NativePlacedFilePhysical[P] {
@@ -3691,7 +3690,7 @@ pub(all) struct NativePlacedFilePhysical[P] {
   transfer_authority : @run_publication_host.ClientRetainedTransferAuthority
   send : async (String, (String, Int32, @remote_site_protocol.RemoteDispatchResponse) -> Result[NativePlacedFileObservation, NativeLocalFileTransferIssue], (String, String, Int32) -> Result[@run_publication_host.ClientRetainedConsumerPlan, NativeLocalFileTransferIssue]) -> NativePlacedFileObservation? noraise
   observe : async (@remote_site_protocol.DispatchRequest, (String, Int32, @remote_site_protocol.RemoteDispatchResponse) -> Result[NativePlacedFileObservation, NativeLocalFileTransferIssue], (String, String, Int32) -> Result[@run_publication_host.ClientRetainedConsumerPlan, NativeLocalFileTransferIssue]) -> NativePlacedFileObservation? noraise
-  receive_output : async (@remote_site_protocol.DispatchRequest, @remote_site_completion.RemoteManagedOutputProof) -> Result[NativePlacedFileOutputMaterial[P], NativeLocalFileTransferIssue] noraise
+  receive_output : async (@remote_site_protocol.DispatchRequest, @remote_site_completion.RemoteManagedOutputProof, Array[@execution_relation.ManagedInputBinding]) -> Result[NativePlacedFileOutputMaterial[P], NativeLocalFileTransferIssue] noraise
   current : (@remote_site_protocol.RemoteRetainedInputDestination) -> Bool
   stopped : (@remote_site_protocol.DispatchRequest?) -> Bool
 }

@@ -409,6 +409,17 @@ pub fn InstalledCapturedSiteExecution::prepare_dispatch(
 }
 
 ///|
+/// Prepare the receiver against the same original inputs as the reservation.
+pub fn InstalledCapturedSiteDispatch::completion_inputs(
+  self : Self,
+) -> Array[@execution.ManagedInputBinding]? {
+  @strategy.task_execution_managed_input_bindings(
+    self.original.placement.run,
+    self.original.execution,
+  )
+}
+
+///|
 /// Admit the original task's verified managed output through the common
 /// completion port. The opaque material remains owned by that transport.
 pub fn[P] InstalledCapturedSiteDispatch::complete(
@@ -416,7 +427,6 @@ pub fn[P] InstalledCapturedSiteDispatch::complete(
   port : @remote_completion.RemoteManagedCompletionPort[P, Int32],
   proof : @remote_completion.RemoteManagedCompletionProof[P],
   read_row : (Int32, Int32) -> Result[String, LocalValuesExecutionIssue],
-  managed_inputs? : Array[@execution.ManagedProducerRead[Int32]],
 ) -> Result[
   InstalledPlacedValuesResult,
   @remote_completion.RemoteManagedTaskCompletionIssue,
@@ -431,7 +441,6 @@ pub fn[P] InstalledCapturedSiteDispatch::complete(
     self.original.execution,
     request,
     proof,
-    managed_inputs?,
   ).map(pair => {
     let (completed, material) = pair
     placed_values_result(completed, material, read_row)

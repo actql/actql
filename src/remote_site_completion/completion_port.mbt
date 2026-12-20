@@ -70,6 +70,7 @@ pub fn[P, T] prepare_remote_managed_completion_port(
   verify_material : (P, String, String, String, Int64) -> (T, () -> Bool)?,
   inputs? : Array[@execution.ProducerRead],
   managed_inputs? : Array[@execution.ManagedProducerRead[T]],
+  common_inputs? : Array[@execution.ManagedInputBinding],
   obligations? : @execution.ManagedObligations,
   identity_issuer? : @execution.ManagedIdentityIssuer[T],
   attempt? : @execution.ManagedExecutionAttempt,
@@ -118,6 +119,7 @@ pub fn[P, T] prepare_remote_managed_completion_port(
       },
       inputs?,
       managed_inputs?,
+      common_inputs?,
       obligations?,
       identity_issuer?,
       attempt?,
@@ -280,7 +282,6 @@ pub fn[P, T] finish_remote_managed_task_completion(
   execution : @strategy.TaskExecution,
   request : @remote.DispatchRequest,
   proof : RemoteManagedCompletionProof[P],
-  managed_inputs? : Array[@execution.ManagedProducerRead[T]],
 ) -> Result[
   (@execution.ManagedCompletedOutput[T], @execution.ManagedRetainedOutput[T]),
   RemoteManagedTaskCompletionIssue,
@@ -308,12 +309,14 @@ pub fn[P, T] finish_remote_managed_task_completion(
     }
   }
   match
-    @strategy.complete_managed_task_execution(
+    @strategy.complete_managed_task_execution_with_inputs(
       run,
       execution,
       output,
       allocation?,
-      managed_inputs?,
+      managed_inputs?=@strategy.task_execution_managed_input_bindings(
+        run, execution,
+      ),
     ) {
     Ok(_) => Ok((output, material))
     Err(issue) => {

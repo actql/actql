@@ -3106,7 +3106,8 @@ type ClosedValuesLexicalFacts
 
 type InstalledCapturedSiteDispatch
 pub fn InstalledCapturedSiteDispatch::begin_physical_use(Self) -> Result[Unit, @physical_resources.LedgerIssue]
-pub fn[P] InstalledCapturedSiteDispatch::complete(Self, @remote_site_completion.RemoteManagedCompletionPort[P, Int32], @remote_site_completion.RemoteManagedCompletionProof[P], (Int32, Int32) -> Result[String, LocalValuesExecutionIssue], managed_inputs? : Array[@execution_relation.ManagedProducerRead[Int32]]) -> Result[InstalledPlacedValuesResult, @remote_site_completion.RemoteManagedTaskCompletionIssue]
+pub fn[P] InstalledCapturedSiteDispatch::complete(Self, @remote_site_completion.RemoteManagedCompletionPort[P, Int32], @remote_site_completion.RemoteManagedCompletionProof[P], (Int32, Int32) -> Result[String, LocalValuesExecutionIssue]) -> Result[InstalledPlacedValuesResult, @remote_site_completion.RemoteManagedTaskCompletionIssue]
+pub fn InstalledCapturedSiteDispatch::completion_inputs(Self) -> Array[@execution_relation.ManagedInputBinding]?
 pub fn InstalledCapturedSiteDispatch::current(Self, @physical_strategy_host.CapturedDAG) -> Bool
 pub fn InstalledCapturedSiteDispatch::delivery(Self) -> @run_publication_host.ClientCapturedSiteDispatch
 

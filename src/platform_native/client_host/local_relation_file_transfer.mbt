@@ -413,7 +413,6 @@ pub fn[P] NativePlacedFileCompute::complete(
   port : @remote_completion.RemoteManagedCompletionPort[P, Int32],
   material : P,
   read_row : (Int32, Int32) -> Result[String, @local.LocalValuesExecutionIssue],
-  managed_inputs? : Array[@execution.ManagedProducerRead[Int32]],
 ) -> Result[
   @local.InstalledPlacedValuesResult,
   @remote_completion.RemoteManagedTaskCompletionIssue,
@@ -422,7 +421,6 @@ pub fn[P] NativePlacedFileCompute::complete(
     port,
     { coordinator: self.record, output: self.output, material, },
     read_row,
-    managed_inputs?,
   )
 }
 
@@ -432,7 +430,6 @@ pub(all) struct NativePlacedFileOutputMaterial[P] {
   port : @remote_completion.RemoteManagedCompletionPort[P, Int32]
   material : P
   read_row : (Int32, Int32) -> Result[String, @local.LocalValuesExecutionIssue]
-  managed_inputs : Array[@execution.ManagedProducerRead[Int32]]?
 }
 
 ///|
@@ -813,6 +810,7 @@ pub(all) struct NativePlacedFilePhysical[P] {
   receive_output : async (
     @remote_site.DispatchRequest,
     @remote_completion.RemoteManagedOutputProof,
+    Array[@execution.ManagedInputBinding],
   ) -> Result[NativePlacedFileOutputMaterial[P], NativeLocalFileTransferIssue] noraise
   current : (@remote_site.RemoteRetainedInputDestination) -> Bool
   stopped : (@remote_site.DispatchRequest?) -> Bool
@@ -1143,7 +1141,11 @@ pub fn[P] NativeClientRelationFileWork::placed_compute_task(
       let request = @remote_site.coordinator_dispatch_admission_request(
         output.dispatched.delivery().admission,
       )
-      let received = match (physical.receive_output)(request, output.output) {
+      guard output.dispatched.completion_inputs() is Some(inputs) else {
+        return Err(@local.Fenced)
+      }
+      let received = match
+        (physical.receive_output)(request, output.output, inputs) {
         Ok(value) => value
         Err(issue) => return Err(refuse(issue))
       }
@@ -1154,12 +1156,7 @@ pub fn[P] NativeClientRelationFileWork::placed_compute_task(
         return Err(refuse(FileWork(issue)))
       }
       output
-      .complete(
-        received.port,
-        received.material,
-        received.read_row,
-        managed_inputs?=received.managed_inputs,
-      )
+      .complete(received.port, received.material, received.read_row)
       .map(value => @local.PlacedValuesCompleted(value))
       .map_err(issue => refuse(Completion(issue)))
     },

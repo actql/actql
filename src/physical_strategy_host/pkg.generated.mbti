@@ -1237,6 +1237,8 @@ pub fn task_execution_allocation_available(TaskRetainedAllocation) -> Bool
 
 pub fn task_execution_managed_attempt(CapturedDAG, TaskExecution) -> @execution_relation.ManagedExecutionAttempt?
 
+pub fn task_execution_managed_input_bindings(CapturedDAG, TaskExecution) -> Array[@execution_relation.ManagedInputBinding]?
+
 pub fn task_execution_numeric_capture_count(CapturedDAG, TaskExecution) -> Int32?
 
 pub fn task_execution_numeric_capture_work(CapturedDAG, TaskExecution, Int32) -> Int32?
