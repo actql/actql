@@ -2181,6 +2181,12 @@ pub fn NativeRemoteRuntime::cleanup_pending(self : NativeRemoteRuntime) -> Bool 
 }
 
 ///|
+/// Whether runtime shutdown has left its admission gate open.
+pub fn NativeRemoteRuntime::admission_open(self : NativeRemoteRuntime) -> Bool {
+  !self.closed
+}
+
+///|
 /// A transport disconnect or idle poll cannot close an owner whose physical
 /// output, execution, or cleanup responsibility is still live.
 pub fn NativeRemoteRuntime::retains_dispatch_resources(

@@ -162,6 +162,22 @@ pub fn NativeLocalFileSiteInstallation::open_producer_runtime(
 }
 
 ///|
+/// The runtime owns the Site passed to its verified registration at open.
+/// Closing the runtime or revoking that Site ends new producer use.
+fn NativeLocalFileProducerRuntime::site_current(
+  self : Self,
+  binding : @remote_site.RemoteRetainedInputDestination,
+) -> Bool {
+  self.runtime.admission_open() &&
+  binding.site_key == @site.site_key(self.live_site) &&
+  @site.site_binding_current(
+    self.live_site,
+    binding.site_generation,
+    binding.runtime_bundle_cid,
+  )
+}
+
+///|
 fn NativeLocalFileProducerRuntime::observe(
   self : Self,
   request : @remote_site.DispatchRequest,

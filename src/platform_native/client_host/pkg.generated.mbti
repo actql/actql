@@ -3795,7 +3795,7 @@ pub(all) struct NativePlacedFileSynchronousPhysical {
   compute_name_bytes : Int32
   prepare_compute : (@connector_sdk.ManagedFixedComputeRequest[Int32]) -> Result[@connector_sdk.PreparedManagedExecution[Int32, Unit, @physical_strategy_host.RunIssue]?, NativeLocalFileTransferIssue]
   now_unix_ms : () -> Int64
-  current : (@remote_site_protocol.RemoteRetainedInputDestination) -> Bool
+  destination_current : (@remote_site_protocol.RemoteRetainedInputDestination) -> Bool
 }
 
 pub(all) enum NativePlacedFileTransferProgress[T] {

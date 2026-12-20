@@ -97,6 +97,7 @@ type NativeRemotePhysicalManifestReader
 type NativeRemotePhysicalReader
 
 type NativeRemoteRuntime
+pub fn NativeRemoteRuntime::admission_open(Self) -> Bool
 pub fn NativeRemoteRuntime::claim_starts_as(Self, String) -> Result[Unit, NativeRemoteRuntimeIssue]
 pub fn NativeRemoteRuntime::cleanup(Self, @remote_site_protocol.DispatchRequest) -> Result[Bool, NativeRemoteRuntimeIssue]
 pub fn NativeRemoteRuntime::cleanup_pending(Self) -> Bool

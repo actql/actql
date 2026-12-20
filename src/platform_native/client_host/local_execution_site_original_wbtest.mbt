@@ -1382,6 +1382,20 @@ test "Local and configured HTTPS File producers use the original runtime and obs
     let producer = installation
       .open_producer_runtime(site, bundles, component, 65536L)
       .unwrap()
+    let binding : @remote_site.RemoteRetainedInputDestination = {
+      site_key: "file-producer",
+      site_generation: 2,
+      runtime_bundle_cid: cid,
+    }
+    assert_true(producer.site_current(binding))
+    assert_false(producer.site_current({ ..binding, site_key: "site-a", }))
+    assert_false(producer.site_current({ ..binding, site_generation: 1, }))
+    assert_false(
+      producer.site_current({
+        ..binding,
+        runtime_bundle_cid: execution_site_test_cid("b"),
+      }),
+    )
     assert_eq(bundles.inspect(cid).unwrap().unwrap().state[2], "1")
     let request = execution_site_test_dispatch(
       "main-coordinator",
@@ -1422,6 +1436,8 @@ test "Local and configured HTTPS File producers use the original runtime and obs
     assert_true(producer.runtime.retire_dispatch(request).unwrap())
     assert_eq(bundles.inspect(cid).unwrap().unwrap().state[2], "1")
     assert_true(producer.close())
+    assert_true(@site.site_binding_current(site, 2, cid))
+    assert_false(producer.site_current(binding))
     assert_false(bundles.release(claimant).unwrap())
     assert_eq(bundles.inspect(cid).unwrap().unwrap().state[2], "0")
     assert_true(

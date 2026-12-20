@@ -793,7 +793,7 @@ fn NativeClientRelationFileWork::prepare_file_producer_output(
 ///|
 /// Observe a durable producer first. If it has no receipt yet, query its
 /// original attempt through the adopted Site. This never starts the File read.
-async fn NativeClientRelationFileWork::prepare_original_file_producer(
+fn NativeClientRelationFileWork::prepare_original_file_producer(
   self : Self,
   placement : @local.InstalledCapturedSitePlacement,
   publisher : NativeLocalPublisherBinding,
@@ -801,12 +801,11 @@ async fn NativeClientRelationFileWork::prepare_original_file_producer(
   acquisition : NativePlacedFileAcquisition,
   dispatch : @host.ClientCapturedSiteDispatch,
   claim : Bool,
-  site_current : (@remote_site.RemoteRetainedInputDestination) -> Bool,
+  producer_runtime : NativeLocalFileProducerRuntime,
   publish : (NativePlacedFileReceive) -> NativePlacedFileObservation?,
   adopted : NativeLocalFileProducer,
   execution : @local.InstalledCapturedSiteExecution,
-  observe : async (@remote_site.DispatchRequest, NativePlacedFileReceive) -> NativePlacedFileObservation? noraise,
-) -> Result[@host.ClientRetainedInputProducer?, NativeLocalFileTransferIssue] noraise {
+) -> Result[@host.ClientRetainedInputProducer?, NativeLocalFileTransferIssue] {
   guard self.start is FirstValuesStart(start) else {
     return Err(ForeignAcquisition)
   }
@@ -874,7 +873,7 @@ async fn NativeClientRelationFileWork::prepare_original_file_producer(
     let body = match
       operation.with_original_file_delivery_read(() => {
         publisher.claim_original_placed_file(start, coordinator, dispatch, source_site => {
-          execution.current() && site_current(source_site)
+          execution.current() && producer_runtime.site_current(source_site)
         })
       }) {
       Ok(value) => value
@@ -925,7 +924,7 @@ async fn NativeClientRelationFileWork::prepare_original_file_producer(
     status.cleanup_complete {
     return Err(DispatchUnavailable(status))
   }
-  accept(observe(request, receive))
+  accept(producer_runtime.observe(request, receive))
 }
 
 ///|
@@ -1009,7 +1008,7 @@ pub(all) struct NativePlacedFileSynchronousPhysical {
     NativeLocalFileTransferIssue,
   ]
   now_unix_ms : () -> Int64
-  current : (@remote_site.RemoteRetainedInputDestination) -> Bool
+  destination_current : (@remote_site.RemoteRetainedInputDestination) -> Bool
 }
 
 ///|
@@ -1401,7 +1400,7 @@ pub fn NativeLocalJournalCapture::install_file_site_placement(
         task,
         [offer][:],
         (site_key, site_generation, runtime_bundle_cid) => {
-          (ports.physical.synchronous.current)({
+          (ports.physical.synchronous.destination_current)({
             site_key,
             site_generation,
             runtime_bundle_cid,
@@ -1538,11 +1537,15 @@ fn NativeClientRelationFileWork::placed_compute_task(
   let source_site = producer_dispatch.destination
   let authority : @host.ClientRetainedTransferAuthority = {
     site_current: (key, generation, revision) => {
-      [source_site, destination].any(expected => {
-        key == expected.site_key &&
-        generation == expected.site_generation.to_string() &&
-        revision == expected.runtime_bundle_cid &&
-        (physical.synchronous.current)(expected)
+      let local_producer = key == source_site.site_key
+      let expected = if local_producer { source_site } else { destination }
+      key == expected.site_key &&
+      generation == expected.site_generation.to_string() &&
+      revision == expected.runtime_bundle_cid &&
+      (if local_producer {
+        producer_runtime.site_current(source_site)
+      } else {
+        (physical.synchronous.destination_current)(destination)
       })
     },
     now_unix_ms: physical.synchronous.now_unix_ms,
@@ -1668,7 +1671,7 @@ fn NativeClientRelationFileWork::placed_compute_task(
       let original = match delivery.val {
         Some(original) => original
         None => {
-          if !(physical.synchronous.current)(destination) {
+          if !(physical.synchronous.destination_current)(destination) {
             return Err(@local.Fenced)
           }
           let first_transfer = if transfer.state is TransferNotStarted {
@@ -1687,7 +1690,7 @@ fn NativeClientRelationFileWork::placed_compute_task(
                 acquisition,
                 producer_dispatch,
                 claim,
-                physical.synchronous.current,
+                producer_runtime,
                 receive => {
                   // The parent holds this producer until all dependent
                   // Transfers return, including other checked branches.
@@ -1706,7 +1709,7 @@ fn NativeClientRelationFileWork::placed_compute_task(
                         authority,
                         () => {
                           execution.current() &&
-                          (physical.synchronous.current)(
+                          producer_runtime.site_current(
                             producer_dispatch.destination,
                           )
                         },
@@ -1717,11 +1720,10 @@ fn NativeClientRelationFileWork::placed_compute_task(
                 },
                 adopted,
                 execution,
-                (request, receive) => producer_runtime.observe(request, receive),
               ) {
               Ok(Some(producer)) => {
                 if !execution.current() ||
-                  !(physical.synchronous.current)(destination) {
+                  !(physical.synchronous.destination_current)(destination) {
                   return Err(@local.Fenced)
                 }
                 Some(producer)
@@ -1780,7 +1782,7 @@ fn NativeClientRelationFileWork::placed_compute_task(
         self.advance_original_file_compute(
           publisher,
           original,
-          physical.synchronous.current,
+          physical.synchronous.destination_current,
           (wire, receive) => (physical.send)(wire, receive, consumer_current),
           (request, receive) => {
             (physical.observe)(request, receive, consumer_current)
@@ -1874,7 +1876,7 @@ fn NativeClientRelationFileWork::placed_compute_task(
           max_referenced_bytes: return_limit,
           admit: wire => {
             if !output.dispatched.current(self.run) ||
-              !(physical.synchronous.current)(destination) {
+              !(physical.synchronous.destination_current)(destination) {
               return Err(Placement(@local.TaskNotCurrent))
             }
             self.access.base.operation
@@ -1905,7 +1907,7 @@ fn NativeClientRelationFileWork::placed_compute_task(
               }
               let root = self.access.base.host.session.root
               let site_current = () => {
-                (physical.synchronous.current)(destination)
+                (physical.synchronous.destination_current)(destination)
               }
               let payload = @remote_site.durable_coordinator_output_payload_request(
                 original,
@@ -2011,7 +2013,7 @@ fn NativeClientRelationFileWork::placed_compute_task(
         wire,
       ) => {
         if !output.dispatched.current(self.run) ||
-          !(physical.synchronous.current)(destination) {
+          !(physical.synchronous.destination_current)(destination) {
           return Err(Placement(@local.TaskNotCurrent))
         }
         let verified_seal = Ref(None)
@@ -2137,7 +2139,7 @@ fn NativeClientRelationFileWork::placed_compute_task(
       let decoded = match
         self.with_current_placed_output(
           output.dispatched,
-          () => (physical.synchronous.current)(destination),
+          () => (physical.synchronous.destination_current)(destination),
           () => {
             let expected = @remote_site.durable_coordinator_output_payload_request(
               delivered.original,
