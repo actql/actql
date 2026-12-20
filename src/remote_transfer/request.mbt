@@ -7,6 +7,12 @@ pub(all) enum RemoteTransferRoute {
 }
 
 ///|
+/// A destination verifies each chunk with at most one MiB per physical read.
+pub fn valid_destination_read_window(bytes : Int32) -> Bool {
+  bytes > 0 && bytes <= 1048576
+}
+
+///|
 #derive(Eq, Debug)
 pub(all) enum RemoteTransferIssue {
   InvalidTransfer

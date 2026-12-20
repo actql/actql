@@ -2107,8 +2107,7 @@ pub fn stream_destination_material_use(
     material.reading ||
     material.reader_cleanup is Some(_) ||
     !material.validated ||
-    max_read_bytes <= 0 ||
-    max_read_bytes > 1048576 {
+    !@transfer.valid_destination_read_window(max_read_bytes) {
     return Err(InvalidRequest)
   }
   let expected_cids = @transfer.request_chunk_cids(material.request)

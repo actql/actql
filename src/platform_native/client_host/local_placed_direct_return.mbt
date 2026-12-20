@@ -82,17 +82,10 @@ pub fn NativePlacedFileDirectReturn::chunk_bytes(
 }
 
 ///|
-/// Limits lent by the installed Direct destination on the existing Host.
-pub(all) struct NativePlacedFileDirectDestinationCapacity {
-  retained_bytes : Int64
-  retained_objects : Int64
-  read_frame_bytes : Int32
-}
-
-///|
 pub struct NativePlacedFileDirectIngress {
   priv expectation : NativePlacedFileDirectReturn
-  priv capacity : NativePlacedFileDirectDestinationCapacity
+  priv max_bytes : Int64
+  priv max_objects : Int64
   priv advance : (
     @transfer.RemoteTransferRequest,
     @transfer_client.NativeDirectDestinationOperation,
@@ -105,7 +98,8 @@ pub struct NativePlacedFileDirectIngress {
 ///|
 fn bind_placed_file_direct_ingress(
   expectation : NativePlacedFileDirectReturn,
-  capacity : NativePlacedFileDirectDestinationCapacity,
+  max_bytes : Int64,
+  max_objects : Int64,
   advance : (
     @transfer.RemoteTransferRequest,
     @transfer_client.NativeDirectDestinationOperation,
@@ -114,7 +108,7 @@ fn bind_placed_file_direct_ingress(
     NativeLocalFileTransferIssue,
   ],
 ) -> NativePlacedFileDirectIngress {
-  { expectation, capacity, advance, }
+  { expectation, max_bytes, max_objects, advance, }
 }
 
 ///|
@@ -176,8 +170,8 @@ pub fn NativePlacedFileDirectIngress::borrow_http_body(
     let operation = if path == base {
       _ => {
         @transfer_client.AdmitDirectDestination(
-          self.capacity.retained_bytes,
-          self.capacity.retained_objects,
+          self.max_bytes,
+          self.max_objects,
         )
       }
     } else {

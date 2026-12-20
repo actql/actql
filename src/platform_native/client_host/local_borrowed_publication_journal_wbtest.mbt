@@ -363,31 +363,30 @@ fn check_borrowed_publication_transferred_payload(
     })
   }
   let seal_available = Ref(false)
-  let ingress = bind_placed_file_direct_ingress(
-    direct,
-    { retained_bytes: 6L, retained_objects: 2L, read_frame_bytes: 2, },
-    (incoming, operation) => {
-      operations.val += 1
-      @transfer_client.advance_direct_destination(
-        transfer_journal,
-        root,
-        incoming,
-        Some(observed_time.val),
-        operation,
-      )
-      .map_err(issue => DirectOutputIngress(issue))
-      .bind(reply => {
-        finish_placed_direct_destination(operation, reply, store, payload, () => {
-          if !seal_available.val {
-            return Err(
-              placed_transfer_store_issue(@publication_store.CleanupPending),
-            )
-          }
-          seal_payload()
-        })
+  let ingress = bind_placed_file_direct_ingress(direct, 6L, 2L, (
+    incoming,
+    operation,
+  ) => {
+    operations.val += 1
+    @transfer_client.advance_direct_destination(
+      transfer_journal,
+      root,
+      incoming,
+      Some(observed_time.val),
+      operation,
+    )
+    .map_err(issue => DirectOutputIngress(issue))
+    .bind(reply => {
+      finish_placed_direct_destination(operation, reply, store, payload, () => {
+        if !seal_available.val {
+          return Err(
+            placed_transfer_store_issue(@publication_store.CleanupPending),
+          )
+        }
+        seal_payload()
       })
-    },
-  )
+    })
+  })
   let (base, occurrence) = @transfer_client.direct_destination_paths(request).unwrap()
   assert_true(
     ingress.borrow_http_body(

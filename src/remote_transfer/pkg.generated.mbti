@@ -205,6 +205,8 @@ pub fn transition_projection(RemoteTransferTransition) -> (Array[Int32], Array[I
 
 pub fn transition_projection_fixed(RemoteTransferTransition) -> (FixedArray[Int32], FixedArray[Int32])
 
+pub fn valid_destination_read_window(Int32) -> Bool
+
 // Errors
 
 // Types and methods

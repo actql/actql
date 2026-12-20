@@ -51,6 +51,21 @@ pub struct ClientHostExecutionSiteListener {
 }
 
 ///|
+/// The existing destination limits for a Direct return, selected in the
+/// adopted gateway file and applied by the durable destination owner.
+pub struct ClientHostExecutionSiteDirectReceiverLimits {
+  max_bytes : Int64
+  max_objects : Int64
+  max_read_bytes : Int32
+}
+
+///|
+pub enum ClientHostExecutionSiteOutputRoute {
+  DirectOutput(ClientHostExecutionSiteDirectReceiverLimits)
+  StoredOutput
+}
+
+///|
 /// The administrator's separate return route from the execution Site.
 pub struct ClientHostExecutionSiteOutputTransfer {
   destination_site_key : String
@@ -58,8 +73,18 @@ pub struct ClientHostExecutionSiteOutputTransfer {
   source_grant_cid : String
   destination_grant_cid : String
   route_capability_cid : String
-  route : @transfer.RemoteTransferRoute
+  route : ClientHostExecutionSiteOutputRoute
   origin : String
+}
+
+///|
+pub fn ClientHostExecutionSiteOutputTransfer::transfer_route(
+  self : Self,
+) -> @transfer.RemoteTransferRoute {
+  match self.route {
+    DirectOutput(_) => @transfer.DirectStream
+    StoredOutput => @transfer.TransferStore
+  }
 }
 
 ///|
@@ -72,8 +97,12 @@ pub fn ClientHostExecutionSiteOutputTransfer::admits_output_intent(
   intent.source_grant_cid == self.source_grant_cid &&
   intent.destination_grant_cid == self.destination_grant_cid &&
   intent.route_capability_cid == self.route_capability_cid &&
-  intent.transfer_route == self.route &&
-  intent.transfer_origin == self.origin
+  intent.transfer_route == self.transfer_route() &&
+  intent.transfer_origin == self.origin &&
+  (match self.route {
+    DirectOutput(limits) => intent.transfer_max_bytes <= limits.max_bytes
+    StoredOutput => true
+  })
 }
 
 ///|
@@ -305,6 +334,36 @@ fn host_execution_site_gateway_listener(
 }
 
 ///|
+fn host_execution_site_direct_receiver(
+  cursor : @decode.Cursor,
+) -> ClientHostExecutionSiteDirectReceiverLimits raise HostSignerConfigurationStop {
+  let fields = host_signer_decoded(
+    @decode.closed_object(cursor, ["max_bytes", "max_objects", "max_read_bytes"]),
+  )
+  let max_bytes = host_signer_decoded(
+    @decode.decimal_int64(
+      host_signer_decoded(@decode.required(fields, "max_bytes")),
+    ),
+  )
+  let max_objects = host_signer_decoded(
+    @decode.decimal_int64(
+      host_signer_decoded(@decode.required(fields, "max_objects")),
+    ),
+  )
+  let max_read_bytes = host_signer_decoded(
+    @decode.int32(
+      host_signer_decoded(@decode.required(fields, "max_read_bytes")),
+    ),
+  )
+  if max_bytes <= 0L ||
+    max_objects <= 0L ||
+    !@transfer.valid_destination_read_window(max_read_bytes) {
+    raise HostSignerConfigurationStop(InvalidHostSignerConfiguration)
+  }
+  { max_bytes, max_objects, max_read_bytes, }
+}
+
+///|
 fn host_execution_site_output_transfer(
   cursor : @decode.Cursor,
   producer : ClientHostFileProducerSelection,
@@ -312,7 +371,7 @@ fn host_execution_site_output_transfer(
   let fields = host_signer_decoded(
     @decode.closed_object(cursor, [
       "destination_site_key", "destination_site_generation", "source_grant_cid",
-      "destination_grant_cid", "route_capability_cid", "route", "origin",
+      "destination_grant_cid", "route_capability_cid", "route", "origin", "direct_receiver",
     ]),
   )
   let source_grant_cid = host_selected_text(fields, "source_grant_cid")
@@ -335,9 +394,14 @@ fn host_execution_site_output_transfer(
     destination_grant_cid == route_capability_cid {
     raise HostSignerConfigurationStop(InvalidHostSignerConfiguration)
   }
-  let route = match host_selected_text(fields, "route") {
-    "direct" => @transfer.DirectStream
-    "store" => @transfer.TransferStore
+  let route = match
+    (
+      host_selected_text(fields, "route"),
+      @decode.field(fields, "direct_receiver"),
+    ) {
+    ("direct", Present(value)) =>
+      DirectOutput(host_execution_site_direct_receiver(value))
+    ("store", Missing) => StoredOutput
     _ => raise HostSignerConfigurationStop(InvalidHostSignerConfiguration)
   }
   let origin = host_selected_text(fields, "origin")

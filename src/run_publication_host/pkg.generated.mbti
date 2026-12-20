@@ -6447,6 +6447,12 @@ pub(all) enum ClientFirstRunReadyObservation {
   WithoutSavedObservation
 }
 
+pub struct ClientHostExecutionSiteDirectReceiverLimits {
+  max_bytes : Int64
+  max_objects : Int64
+  max_read_bytes : Int32
+}
+
 pub struct ClientHostExecutionSiteFiles {
   site_binding : String
   bundle_manifest : String
@@ -6481,16 +6487,22 @@ pub struct ClientHostExecutionSiteListener {
   port : Int32
 }
 
+pub enum ClientHostExecutionSiteOutputRoute {
+  DirectOutput(ClientHostExecutionSiteDirectReceiverLimits)
+  StoredOutput
+}
+
 pub struct ClientHostExecutionSiteOutputTransfer {
   destination_site_key : String
   destination_site_generation : Int32
   source_grant_cid : String
   destination_grant_cid : String
   route_capability_cid : String
-  route : @remote_transfer.RemoteTransferRoute
+  route : ClientHostExecutionSiteOutputRoute
   origin : String
 }
 pub fn ClientHostExecutionSiteOutputTransfer::admits_output_intent(Self, @remote_site_protocol.RemoteOutputIntentProjection) -> Bool
+pub fn ClientHostExecutionSiteOutputTransfer::transfer_route(Self) -> @remote_transfer.RemoteTransferRoute
 
 pub struct ClientHostExecutionSiteReceiverRegistration {
   operation_capability_cid : String

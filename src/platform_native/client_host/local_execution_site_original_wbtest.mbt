@@ -442,7 +442,7 @@ test "the administrator File producer lends only its original issuer and route t
 ///|
 #cfg(target="js")
 let execution_site_gateway_credential_fixture : String =
-  #|{"key":"fixture gateway key","cert":"fixture gateway cert","ca":"fixture CA 根","peers":[{"certificate":"destination certificate","site_binding":"site.json"},{"certificate":"producer certificate","site_binding":"producer.json"}],"listener":{"host":"127.0.0.1","port":51443},"output_transfer":{"destination_site_key":"output-host","destination_site_generation":3,"source_grant_cid":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","destination_grant_cid":"sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","route_capability_cid":"sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc","route":"direct","origin":"https://127.0.0.1:51444"}}
+  #|{"key":"fixture gateway key","cert":"fixture gateway cert","ca":"fixture CA 根","peers":[{"certificate":"destination certificate","site_binding":"site.json"},{"certificate":"producer certificate","site_binding":"producer.json"}],"listener":{"host":"127.0.0.1","port":51443},"output_transfer":{"destination_site_key":"output-host","destination_site_generation":3,"source_grant_cid":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","destination_grant_cid":"sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","route_capability_cid":"sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc","route":"direct","origin":"https://127.0.0.1:51444","direct_receiver":{"max_bytes":"262144","max_objects":"32","max_read_bytes":4096}}}
 
 ///|
 #cfg(target="js")
@@ -597,12 +597,12 @@ test "Local and HTTPS lend both peers from one adopted gateway credential file" 
       fail("expected one retained TLS credential original")
     }
     // Independent SHA-256 and UTF-8 length of the original fixture bytes.
-    assert_eq(credential.get("size"), Some(Json::string("704")))
+    assert_eq(credential.get("size"), Some(Json::string("786")))
     assert_eq(
       credential.get("content_cid"),
       Some(
         Json::string(
-          "sha256:9cb8dcf564eefaf89c12ce44c8f6d0f9c175a113e302081ca06a0a83ae620136",
+          "sha256:671b4b5b317dc74660c02ff5b041d25920860ab3fbc9b1a6916d2e2db49e552e",
         ),
       ),
     )
@@ -633,6 +633,12 @@ test "Local and HTTPS lend both peers from one adopted gateway credential file" 
     assert_eq(credited.source_grant_cid, execution_site_test_cid("a"))
     assert_eq(credited.destination_grant_cid, execution_site_test_cid("b"))
     assert_eq(credited.route_capability_cid, execution_site_test_cid("c"))
+    guard credited.route is @host.DirectOutput(limits) else {
+      fail("expected the adopted Direct destination")
+    }
+    assert_eq(limits.max_bytes, 262144L)
+    assert_eq(limits.max_objects, 32L)
+    assert_eq(limits.max_read_bytes, 4096)
     let output : @remote_site.RemoteOutputIntentProjection = {
       store_authority_cid: execution_site_test_cid("d"),
       publication_attempt_cid: execution_site_test_cid("e"),
@@ -650,7 +656,12 @@ test "Local and HTTPS lend both peers from one adopted gateway credential file" 
       route_capability_cid: execution_site_test_cid("c"),
       transfer_origin: "https://127.0.0.1:51444",
     }
-    assert_true(credited.admits_output_intent(output))
+    assert_true(
+      credited.admits_output_intent({ ..output, transfer_max_bytes: 262144L, }),
+    )
+    assert_false(
+      credited.admits_output_intent({ ..output, transfer_max_bytes: 262145L, }),
+    )
     assert_false(
       credited.admits_output_intent({
         ..output,
@@ -718,6 +729,52 @@ test "adopted execution and issuer capabilities cannot authorize return Transfer
     defer close()
     assert_true(
       journal.prepare_file_site_installation(fingerprint) is Err(InvalidInput),
+    )
+  }
+}
+
+///|
+#cfg(target="js")
+test "the adopted Direct return requires destination storage and read limits" {
+  let fixture = execution_site_gateway_credential_fixture
+  for
+    invalid in [
+      fixture.replace_all(
+        old=(
+          #|,"direct_receiver":{"max_bytes":"262144","max_objects":"32","max_read_bytes":4096}
+        ),
+        new="",
+      ),
+      fixture.replace_all(
+        old="\"max_bytes\":\"262144\"",
+        new="\"max_bytes\":\"0\"",
+      ),
+      fixture.replace_all(
+        old="\"max_objects\":\"32\"",
+        new="\"max_objects\":\"0\"",
+      ),
+      fixture.replace_all(
+        old="\"max_read_bytes\":4096",
+        new="\"max_read_bytes\":1048577",
+      ),
+      fixture.replace_all(old="\"route\":\"direct\"", new="\"route\":\"store\""),
+    ] {
+    let open = execution_site_fixture(
+      execution_site_runtime_bundle_cid,
+      "aarch64-apple-darwin",
+      false,
+      file_producer=true,
+      receiver=true,
+      gateway=true,
+      gateway_wire=Some(invalid),
+    )
+    let (journal, close) = open(
+      @local_journal.open_configured_https_host_journal,
+    )
+    defer close()
+    assert_true(
+      journal.prepare_file_site_installation(cert => Some(cert))
+      is Err(InvalidInput),
     )
   }
 }

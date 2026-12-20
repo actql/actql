@@ -2013,7 +2013,6 @@ pub(all) struct NativeLocalFileSiteOffer {
   issuer : @remote_site_protocol.RemoteEvidenceIssuer
   startup_milliseconds : Int64?
   transfer : NativeLocalFileSiteTransferEstimate?
-  direct_destination_capacity : NativePlacedFileDirectDestinationCapacity?
 }
 
 pub(all) struct NativeLocalFileSitePorts {
@@ -3710,12 +3709,6 @@ type NativePlacedFileCompute
 pub struct NativePlacedFileDirectBody {
   bytes : Int64
   receive : (Bytes) -> Result[@remote_transfer_client.NativeDirectDestinationReply, NativeLocalFileTransferIssue]
-}
-
-pub(all) struct NativePlacedFileDirectDestinationCapacity {
-  retained_bytes : Int64
-  retained_objects : Int64
-  read_frame_bytes : Int32
 }
 
 pub struct NativePlacedFileDirectIngress {

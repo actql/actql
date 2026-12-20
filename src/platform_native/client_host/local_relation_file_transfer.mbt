@@ -1145,10 +1145,6 @@ pub fn NativeLocalJournalCapture::install_file_site_placement(
       is Some(statistics) else {
       return Ok(None)
     }
-    if output_transfer.route == @transfer.DirectStream &&
-      offer.direct_destination_capacity is None {
-      return Ok(None)
-    }
     match work.require_current(observe_fresh_run=true) {
       Ok(_) => ()
       Err(issue) => return Err((ports.refuse)(FileWork(issue)))
@@ -1240,7 +1236,6 @@ pub fn NativeLocalJournalCapture::install_file_site_placement(
       prepared,
       physical,
       ports.refuse,
-      direct_destination_capacity=offer.direct_destination_capacity,
     )
     .map(value => Some(value))
     .map_err(ports.refuse)
@@ -1274,7 +1269,6 @@ fn NativeClientRelationFileWork::placed_compute_task(
   ],
   physical : NativePlacedFilePhysical,
   refuse : (NativeLocalFileTransferIssue) -> @local.LocalValuesExecutionIssue,
-  direct_destination_capacity~ : NativePlacedFileDirectDestinationCapacity? = None,
 ) -> Result[@local.InstalledPlacedValuesTask, NativeLocalFileTransferIssue] {
   guard self.start is FirstValuesStart(start) else {
     return Err(ForeignAcquisition)
@@ -1653,6 +1647,11 @@ fn NativeClientRelationFileWork::placed_compute_task(
         let definition = @publication.publication_contract_identity(
           publication.result,
         )
+        let return_limit = match output_transfer.route {
+          @host.DirectOutput(limits) =>
+            Int64::min(authority.max_referenced_bytes, limits.max_bytes)
+          @host.StoredOutput => authority.max_referenced_bytes
+        }
         let intent = match
           @remote_site.prepare_remote_output_intent(request, {
             store_authority_cid: publisher.target_cid,
@@ -1665,10 +1664,10 @@ fn NativeClientRelationFileWork::placed_compute_task(
             ),
             coordinator_authority: publisher.authority.scope,
             transfer_attempt: dispatch_id + "/output",
-            transfer_route: output_transfer.route,
+            transfer_route: output_transfer.transfer_route(),
             destination_site_key: output_transfer.destination_site_key,
             destination_site_generation: output_transfer.destination_site_generation,
-            transfer_max_bytes: authority.max_referenced_bytes,
+            transfer_max_bytes: return_limit,
             transfer_expires_unix_ms: transfer_deadline,
             source_grant_cid: output_transfer.source_grant_cid,
             destination_grant_cid: output_transfer.destination_grant_cid,
@@ -1690,7 +1689,7 @@ fn NativeClientRelationFileWork::placed_compute_task(
           envelope,
           max_chunks: authority.max_chunks,
           max_manifest_bytes: authority.max_manifest_bytes,
-          max_referenced_bytes: authority.max_referenced_bytes,
+          max_referenced_bytes: return_limit,
           admit: wire => {
             if !output.dispatched.current(self.run) ||
               !(physical.synchronous.current)(destination) {
@@ -1707,7 +1706,7 @@ fn NativeClientRelationFileWork::placed_compute_task(
                   definition,
                   authority.max_chunks,
                   authority.max_manifest_bytes,
-                  authority.max_referenced_bytes,
+                  return_limit,
                 ).map_err(placed_delivery_journal_issue)
               })
             })
@@ -1730,64 +1729,66 @@ fn NativeClientRelationFileWork::placed_compute_task(
                 original,
               )
               let direct_ingress = match
-                (direct_return, direct_destination_capacity) {
-                (Some(expectation), Some(capacity)) =>
+                (direct_return, output_transfer.route) {
+                (Some(expectation), @host.DirectOutput(capacity)) =>
                   Some(
-                    bind_placed_file_direct_ingress(expectation, capacity, (
-                      request,
-                      operation,
-                    ) => {
-                      self.with_current_placed_output(
-                        output.dispatched,
-                        site_current,
-                        () => {
-                          @transfer_client.advance_direct_destination(
-                            transfer_journal,
-                            root,
-                            request,
-                            Some((authority.now_unix_ms)()),
-                            operation,
-                          )
-                          .map_err(issue => DirectOutputIngress(issue))
-                          .bind(reply => {
-                            finish_placed_direct_destination(
+                    bind_placed_file_direct_ingress(
+                      expectation,
+                      capacity.max_bytes,
+                      capacity.max_objects,
+                      (request, operation) => {
+                        self.with_current_placed_output(
+                          output.dispatched,
+                          site_current,
+                          () => {
+                            @transfer_client.advance_direct_destination(
+                              transfer_journal,
+                              root,
+                              request,
+                              Some((authority.now_unix_ms)()),
                               operation,
-                              reply,
-                              publisher.store,
-                              payload,
-                              () => {
-                                if output_reader.val is Some(reader) &&
-                                  !@transfer_client.destination_material_use_matches_transfer(
-                                    reader, transfer_journal, request,
-                                  ) {
-                                  return Err(ForeignAcquisition)
-                                }
-                                persist_placed_transfer_payload(
-                                  publisher.store,
-                                  publisher.definition,
-                                  attempt,
-                                  payload,
-                                  () => {
-                                    borrow_placed_direct_payload_reader(
-                                      output_reader, transfer_journal, root, request,
-                                    )
-                                  },
-                                  capacity.read_frame_bytes,
-                                  output_writer,
-                                ).bind(seal => {
-                                  return_placed_direct_payload_reader(
-                                    output_reader,
-                                  ).map(_ => seal)
-                                })
-                              },
                             )
-                          })
-                        },
-                      )
-                    }),
+                            .map_err(issue => DirectOutputIngress(issue))
+                            .bind(reply => {
+                              finish_placed_direct_destination(
+                                operation,
+                                reply,
+                                publisher.store,
+                                payload,
+                                () => {
+                                  if output_reader.val is Some(reader) &&
+                                    !@transfer_client.destination_material_use_matches_transfer(
+                                      reader, transfer_journal, request,
+                                    ) {
+                                    return Err(ForeignAcquisition)
+                                  }
+                                  persist_placed_transfer_payload(
+                                    publisher.store,
+                                    publisher.definition,
+                                    attempt,
+                                    payload,
+                                    () => {
+                                      borrow_placed_direct_payload_reader(
+                                        output_reader, transfer_journal, root, request,
+                                      )
+                                    },
+                                    capacity.max_read_bytes,
+                                    output_writer,
+                                  ).bind(seal => {
+                                    return_placed_direct_payload_reader(
+                                      output_reader,
+                                    ).map(_ => seal)
+                                  })
+                                },
+                              )
+                            })
+                          },
+                        )
+                      },
+                    ),
                   )
-                (Some(_), None) => return Err(TransferUnavailable)
-                _ => None
+                (None, @host.StoredOutput) => None
+                _ => return Err(TransferUnavailable)
               }
               let retain_store_payload = if direct_ingress is Some(_) {
                 None

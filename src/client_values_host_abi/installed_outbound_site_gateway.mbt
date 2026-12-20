@@ -80,7 +80,7 @@ pub fn client_initialize_installed_file_site(
       ca: gateway.ca,
       output: {
         origin: output.origin,
-        route: match output.route {
+        route: match output.transfer_route() {
           @transfer.DirectStream => "direct"
           @transfer.TransferStore => "store"
         },
