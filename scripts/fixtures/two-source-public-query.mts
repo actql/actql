@@ -253,8 +253,8 @@ export async function openTwoSourcePublicHost({connect, openInstalledRemoteHttpH
     }};
 }
 
-export async function exerciseTwoSourcePublicQuery({connect, root, fixture, installation, duckdb, tls}: AdoptedInputs & {
-  root: string; installation: Installation;
+export async function exerciseTwoSourcePublicQuery({connect, root, fixture, installation, duckdb, duckdbPackage, tls}: AdoptedInputs & {
+  root: string; installation: Installation; duckdbPackage: string;
 }) {
   const retained: Retained[] = [];
   const cases = [];
@@ -280,7 +280,7 @@ export async function exerciseTwoSourcePublicQuery({connect, root, fixture, inst
     const request: AdoptedDuckDbSources = {directory, sources, checkedEnvironment: fixture.checkedEnvironment,
       capacity: installation.hostCapacityPolicy, searchRevisions: 10,
       resultNames: Object.keys(results), configuredHttps: mode === 'https'};
-    execFileSync(process.execPath, [adopter, JSON.stringify(request)], {timeout: 30_000});
+    execFileSync(process.execPath, [adopter, JSON.stringify(request), duckdbPackage], {timeout: 30_000});
     const databases = {
       left: await realpath(resolve(directory, basename(sources[0].database))),
       right: await realpath(resolve(directory, basename(sources[1].database))),

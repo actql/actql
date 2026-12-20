@@ -253,7 +253,8 @@ if (action.startsWith('combined-')) {
   } finally {client.close(); await running.close();}
 } else if (action === 'public-success') {
   provider.restore();
-  const accepted = await exerciseTwoSourcePublicQuery({connect, root, fixture, installation, duckdb, tls});
+  const accepted = await exerciseTwoSourcePublicQuery({connect, root, fixture, installation,
+    duckdb, duckdbPackage: runtime.duckdbPackage, tls});
   const {retained} = accepted;
   await writeFile(resolve(root, 'retained-two-source.json'), JSON.stringify(retained, null, 2) + '\n');
   await report({cases: retained.length, provider: accepted.provider});

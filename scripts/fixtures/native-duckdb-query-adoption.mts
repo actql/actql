@@ -44,11 +44,10 @@ export function adoptNativeDuckDbQueryFixture({database, schema, table, alias, .
 export async function adoptNativeDuckDbSources({directory, sources, checkedEnvironment, capacity, reverseSourceFields,
   resultNames = ['main'], cancellation = false, sourceRead = 'allow', store, configuredHttps, searchRevisions,
   environment: processEnvironment}: AdoptedDuckDbSources,
-packageDirectory: string) {
+packageDirectory: string, duckdbPackage = join(packageDirectory, 'package.json')) {
   const runtime = await realpath(join(packageDirectory, '_build/local-runtime'));
   const artifact = JSON.parse(await readFile(join(runtime, 'artifact.json'), 'utf8'));
-  const require = createRequire(join(packageDirectory, 'package.json'));
-  const duckdbApi = createRequire(require.resolve('@duckdb/node-api'));
+  const duckdbApi = createRequire(createRequire(duckdbPackage).resolve('@duckdb/node-api'));
   const nativeBinding = createRequire(duckdbApi.resolve('@duckdb/node-bindings'));
   const {platform, arch} = process;
   const component = nativeBinding.resolve(`@duckdb/node-bindings-${platform}-${arch}/package.json`);
@@ -129,7 +128,7 @@ packageDirectory: string) {
 // The parent harness invokes only setup from the checkout. Submissions and
 // result reads run against the external installation.
 if (process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const [argument] = process.argv.slice(2);
+  const [argument, duckdbPackage] = process.argv.slice(2);
   assert(argument);
   const installation = process.cwd();
   const request: OpenInput | AdoptedDuckDbSources = JSON.parse(argument);
@@ -139,6 +138,6 @@ if (process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(
     assert(child && !child.startsWith('..') && !child.startsWith('/'));
   }
   const packageDirectory = join(installation, 'node_modules/@actql/local-node');
-  if ('sources' in request) await adoptNativeDuckDbSources(request, packageDirectory);
+  if ('sources' in request) await adoptNativeDuckDbSources(request, packageDirectory, duckdbPackage);
   else await adoptNativeDuckDbQueryFixture(request, packageDirectory);
 }
