@@ -406,8 +406,8 @@ fn InstalledLocalRuntime::close_runtime_resources(
     }
   }
   @installed_host.close_original_local_host(
-    () => {
-      guard original.retained is Some(retained) else { return Ok(()) }
+    () => original.retained,
+    retained => {
       retained
       .close(sdk_adoption?=original.adoption)
       .map_err(issue => Adoption(issue))
@@ -418,8 +418,8 @@ fn InstalledLocalRuntime::close_runtime_resources(
         original.configured_https_scope = None
       })
     },
-    () => {
-      guard original.runtime is Some(runtime) else { return Ok(()) }
+    () => original.runtime,
+    runtime => {
       runtime
       .close()
       .map_err(issue => Runtime(issue))

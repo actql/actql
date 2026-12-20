@@ -852,8 +852,10 @@ fn LocalCommandPreparationOriginal::close_checked(
     command_preparation_value(self.close_business_execution())
     command_preparation_value(
       @local_host.close_original_local_host(
-        () => self.close_host_journal(),
-        () => self.close_host_runtime(),
+        () => self.journal,
+        journal => self.close_host_journal(journal),
+        () => self.runtime,
+        runtime => self.close_host_runtime(runtime),
         () => self.return_host_read(),
       ),
     )
@@ -867,8 +869,8 @@ fn LocalCommandPreparationOriginal::close_checked(
 ///|
 fn LocalCommandPreparationOriginal::close_host_journal(
   self : Self,
+  journal : @local_host.NativeLocalJournalCapture,
 ) -> Result[Unit, LocalCommandPreparationIssue] {
-  guard self.journal is Some(journal) else { return Ok(()) }
   native_timing_begin(19)
   defer native_timing_end(19)
   self.cleanup_stage = "journal"
@@ -881,8 +883,8 @@ fn LocalCommandPreparationOriginal::close_host_journal(
 ///|
 fn LocalCommandPreparationOriginal::close_host_runtime(
   self : Self,
+  runtime : @local_host.NativeLocalPackagedRuntime,
 ) -> Result[Unit, LocalCommandPreparationIssue] {
-  guard self.runtime is Some(runtime) else { return Ok(()) }
   native_timing_begin(18)
   defer native_timing_end(18)
   self.cleanup_stage = "runtime"

@@ -136,7 +136,7 @@ pub fn[I] check_native_client_submitted_request_input(@client_local_host.ClientR
 
 pub fn close_native_local_packaged_runtime_reply(NativeLocalPackagedRuntime) -> NativeLocalPackagedRuntimeReply
 
-pub fn[E] close_original_local_host(() -> Result[Unit, E], () -> Result[Unit, E], () -> Result[Unit, E]) -> Result[Unit, E]
+pub fn[J, R, E] close_original_local_host(() -> J?, (J) -> Result[Unit, E], () -> R?, (R) -> Result[Unit, E], () -> Result[Unit, E]) -> Result[Unit, E]
 
 pub fn[E] close_original_local_run_work(NativeLocalResidentSourceRun, NativeLocalFileRun, NativeClientValuesWork?, NativeClientValuesWorkFailure?, () -> Unit, () -> Unit, () -> Result[Unit, E], (Bool) -> Result[Unit, E], E) -> Result[Unit, E]
 
