@@ -17,29 +17,46 @@ pub(all) struct InstalledLocalRuntimeSelection {
 }
 
 ///|
-#export_name("clientInstallLocalAuthorizationObserver")
-pub fn client_install_local_authorization_observer(
-  owner : InstalledLocalRuntime,
-  observer : (String, String, String) -> Unit,
-  cleanup : (String, String, String, FixedArray[Int64]) -> Unit,
+#external
+pub type InstalledLocalRunObserver
+
+///|
+extern "js" fn InstalledLocalRunObserver::enabled(self : Self) -> Bool = "(ports) => ports !== undefined"
+
+///|
+extern "js" fn InstalledLocalRunObserver::start(
+  self : Self,
+) -> (String, String, String) -> Unit = "(ports) => ports.start"
+
+///|
+extern "js" fn InstalledLocalRunObserver::cleanup(
+  self : Self,
+) -> (String, String, String, FixedArray[Int64]) -> Unit = "(ports) => ports.cleanup"
+
+///|
+extern "js" fn InstalledLocalRunObserver::close(self : Self) -> Unit = "(ports) => ports.close()"
+
+///|
+fn InstalledLocalRuntime::install_run_observer(
+  self : Self,
+  observer : InstalledLocalRunObserver,
 ) -> Bool {
-  match owner.journal {
-    Some(journal) =>
-      journal.install_authorization_observer(observer, (
-        namespace_id,
-        scope,
-        definition,
-        usage,
-      ) => {
-        cleanup(
-          namespace_id,
-          scope,
-          definition,
-          @resources.ledger_usage_values(usage),
-        )
-      })
-    None => false
-  }
+  guard self.journal is Some(journal) else { return false }
+  let cleanup = observer.cleanup()
+  self.run_observer = Some(observer)
+  journal.install_authorization_observer(observer.start(), (
+    namespace_id,
+    scope,
+    definition,
+    usage,
+  ) => {
+    cleanup(
+      namespace_id,
+      scope,
+      definition,
+      @resources.ledger_usage_values(usage),
+    )
+  })
 }
 
 ///|
@@ -77,6 +94,7 @@ struct InstalledLocalRuntime {
   requires_registered_sdk : Bool
   mut registered_sdk : InstalledRegisteredSdk?
   mut model_http : @installed_host.NativeModelCooperativeHttp?
+  mut run_observer : InstalledLocalRunObserver?
   mut check_context_key : Bytes?
 }
 
@@ -173,6 +191,7 @@ fn open_installed_local_runtime(
       requires_registered_sdk: selection.registered_sdk,
       registered_sdk: None,
       model_http: None,
+      run_observer: None,
       check_context_key: None,
     }
   }
@@ -346,7 +365,14 @@ async fn InstalledLocalRuntime::close_runtime(
       Err(issue) => return Err(issue)
     }
   }
-  self.close_runtime_resources()
+  self
+  .close_runtime_resources()
+  .map(_ => {
+    if self.run_observer is Some(observer) {
+      observer.close()
+      self.run_observer = None
+    }
+  })
 }
 
 ///|

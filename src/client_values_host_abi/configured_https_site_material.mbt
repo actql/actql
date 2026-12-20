@@ -58,10 +58,10 @@ fn InstalledLocalRuntime::prepare_configured_https_site(
 }
 
 ///|
-/// Lend the adopted Site to the installed constructor inside its original
-/// Read. The constructor must keep its token on failure until cleanup returns.
-#export_name("clientInitializeInstalledSiteMaterial")
-pub fn client_initialize_installed_site_material(
+/// The installed Host owns the same startup order for both Node entrances.
+/// Physical callbacks construct the adopted Site and lend diagnostics and I/O.
+#export_name("clientInitializeInstalledLocalPorts")
+pub fn client_initialize_installed_local_ports(
   original : InstalledLocalRuntime,
   runtime_window : Int64,
   observe_runtime : (ConfiguredHttpsRuntimeIo) -> @js_async.Promise[
@@ -69,8 +69,35 @@ pub fn client_initialize_installed_site_material(
   ],
   construct : (ConfiguredHttpsSiteMaterial, String) -> @js_async.Promise[Bool],
   close : () -> @js_async.Promise[Bool],
+  observe : () -> InstalledLocalRunObserver,
+  prepare_model : InstalledLocalModelHttpPrepare,
 ) -> @js_async.Promise[Result[Bool, String]] {
-  @js_async.Promise::from_async(async fn() noraise {
+  @js_async.Promise::from_async(() => {
+    original
+    .initialize_site_material(runtime_window, observe_runtime, construct, close)
+    .bind(site => {
+      let observer = observe()
+      if observer.enabled() && !original.install_run_observer(observer) {
+        return Err("LocalHostOpeningUnavailable")
+      }
+      if !original.install_model_http(prepare_model) {
+        return Err("LocalHostOpeningUnavailable")
+      }
+      Ok(site)
+    })
+  })
+}
+
+///|
+async fn InstalledLocalRuntime::initialize_site_material(
+  original : Self,
+  runtime_window : Int64,
+  observe_runtime : (ConfiguredHttpsRuntimeIo) -> @js_async.Promise[
+    ConfiguredHttpsRuntimeObservation,
+  ],
+  construct : (ConfiguredHttpsSiteMaterial, String) -> @js_async.Promise[Bool],
+  close : () -> @js_async.Promise[Bool],
+) -> Result[Bool, String] noraise {
     guard original.runtime is Some(runtime) &&
       original.journal is Some(journal) &&
       original.submission is None &&
@@ -151,5 +178,4 @@ pub fn client_initialize_installed_site_material(
     })
     .map_err(_ => "InstalledSourceInitializationUnavailable")
     .bind(value => value)
-  })
 }

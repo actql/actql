@@ -20,10 +20,9 @@ test('configured HTTPS drains the request and awaits one close before retrying t
     clientOpenInstalledConfiguredHttps: () => ({$tag: 1, _0: original}),
     clientAdmitInstalledConfiguredHttpsPeer() {assert.fail('failed authentication cannot reach authorization');},
     clientInstalledConfiguredHttpsScope: () => ({$tag: 1, _0: 'configured-test-scope'}),
-    clientInitializeInstalledSiteMaterial: async () => ({$tag: 1, _0: false}),
-    clientInstallLocalModelHttp(owner: unknown) {
+    async clientInitializeInstalledLocalPorts(owner: unknown) {
       assert.strictEqual(owner, original);
-      return true;
+      return {$tag: 1, _0: false};
     },
     async clientCloseInstalledLocalRuntime(owner: unknown) {
       assert.strictEqual(owner, original);

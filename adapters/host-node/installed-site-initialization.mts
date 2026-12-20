@@ -1,20 +1,26 @@
+import {prepareLocalRunObserver} from '../host-common/diagnostic-observer.mjs';
+
 import type {configuredHttpsSite, ConfiguredHttpsRuntimeIo, ConfiguredHttpsRuntimeReadFailure,
   ConfiguredHttpsSiteMaterial, ConfiguredHttpsSitePorts, ConfiguredHttpsSiteRuntime} from './configured-https-site.mjs';
 
+type ModelHttp = typeof import('./original-model-http-transport.mjs').prepareInstalledModelHttp;
+
 export type InstalledSiteAbi = Readonly<{
-  clientInitializeInstalledSiteMaterial(original: unknown, window: bigint,
+  clientInitializeInstalledLocalPorts(original: unknown, window: bigint,
     readRuntime: (io: ConfiguredHttpsRuntimeIo) => Promise<Readonly<{
       cid: string; returned: boolean; recover(): Promise<boolean>;
     }>>, construct: (input: ConfiguredHttpsSiteMaterial, runtimeIdentity: string) => Promise<boolean>,
-    close: () => Promise<boolean>): Promise<Readonly<{$tag: 1; _0: boolean}> | Readonly<{$tag: 0; _0: string}>>;
+    close: () => Promise<boolean>, observe: () => ReturnType<typeof prepareLocalRunObserver>,
+    prepareModelHttp: ModelHttp): Promise<Readonly<{$tag: 1; _0: boolean}> | Readonly<{$tag: 0; _0: string}>>;
 }>;
 
 export async function initializeInstalledSite(abi: InstalledSiteAbi, original: unknown,
-  runtime: () => Promise<ConfiguredHttpsSiteRuntime>, ports?: ConfiguredHttpsSitePorts) {
+  runtime: () => Promise<ConfiguredHttpsSiteRuntime>, observe: unknown, prepareModelHttp: ModelHttp,
+  ports?: ConfiguredHttpsSitePorts) {
   let site: ReturnType<typeof configuredHttpsSite> | undefined;
   let failure: {cause: unknown} | undefined;
   const {installedConfigurationChunkBytes} = await import('./source-profile-json.mjs');
-  const initialized = await abi.clientInitializeInstalledSiteMaterial(original,
+  const initialized = await abi.clientInitializeInstalledLocalPorts(original,
     BigInt(installedConfigurationChunkBytes), async io => {
       try {
         const [physical, loaded] = await Promise.all([import('./configured-https-site.mjs'), runtime()]);
@@ -33,7 +39,7 @@ export async function initializeInstalledSite(abi: InstalledSiteAbi, original: u
     }, async () => {
       await site?.close();
       return true;
-    });
+    }, () => prepareLocalRunObserver(observe), prepareModelHttp);
   if (failure !== undefined) throw failure.cause;
   if (initialized.$tag === 0) {
     throw Object.assign(new Error(initialized._0), {code: initialized._0});

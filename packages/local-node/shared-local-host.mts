@@ -19,8 +19,6 @@ type RegisteredSdkPhysicalLimits = Readonly<{
 type DuckDB = typeof import('../../adapters/connectors/duckdb/node/native-runtime.mjs');
 type DuckDBHost = Awaited<ReturnType<DuckDB['loadDuckDBNativeRuntime']>>['host'];
 type ModelHttp = typeof import('../../adapters/host-node/original-model-http-transport.mjs');
-type InstallRunObserver = import('../../adapters/host-common/diagnostic-observer.mjs').InstallRunObserver;
-type DiagnosticObserver = typeof import('../../adapters/host-common/diagnostic-observer.mjs');
 
 type InstalledSite = typeof import('../../adapters/host-node/installed-site-initialization.mjs');
 type SiteRuntime = import('../../adapters/host-node/configured-https-site.mjs').ConfiguredHttpsSiteRuntime;
@@ -32,8 +30,6 @@ type HostPort = import('../../adapters/host-node/installed-site-initialization.m
   clientAdmitInstalledLocalOptions(options: unknown): MoonResult<unknown, Readonly<{_0: string; _1: string}>>;
   clientOpenInstalledLocalSdk(root: string, artifact: string, state: string, operatorHome: string,
     profile: unknown, filesystem: unknown, crypto: unknown, openJournal: unknown, now: number): MoonResult<unknown>;
-  clientInstallLocalModelHttp(host: unknown, prepare: ModelHttp['prepareInstalledModelHttp']): boolean;
-  clientInstallLocalAuthorizationObserver(host: unknown, ...observers: Parameters<InstallRunObserver>): boolean;
   clientInstalledLocalRegisteredSdkSelected(options: unknown): boolean;
   clientInstalledLocalRegisteredSdkRouteMatches(admission: unknown, selector: string, modelId: string,
     apiMode: string, endpoint: string): boolean;
@@ -139,7 +135,6 @@ async function openInstalledLocalHost(options: Options, ownedByClient: boolean) 
     artifact, directory, homedir(), selected._0, io.nodeLocalFilesystem(), io.nodeLocalCrypto(), io.openNodeLocalJournal,
     Date.now()),
     'LocalHostOpeningUnavailable');
-  let observer: ReturnType<DiagnosticObserver['createDiagnosticObserver']> | undefined;
   let site: Site;
   try {
     const siteModule = new URL('./adapters/host-node/installed-site-initialization.mjs', import.meta.url);
@@ -148,17 +143,8 @@ async function openInstalledLocalHost(options: Options, ownedByClient: boolean) 
     const resolveSecret = options.installation === undefined ? undefined :
       Object.getOwnPropertyDescriptor(options.installation, 'resolveSourceSecret')?.value;
     site = await initializeInstalledSite(host, original, async (): Promise<SiteRuntime> => import(siteRuntime.href),
+      observe, prepareInstalledNodeModelHttp,
       {runtimeUrl: siteRuntime, ...(resolveSecret === undefined ? {} : {resolveSecret})});
-    if (observe !== undefined) {
-      const physical = new URL('./adapters/host-common/diagnostic-observer.mjs', import.meta.url);
-      const {bindLocalRunObserver}: DiagnosticObserver = await import(physical.href);
-      observer = bindLocalRunObserver(observe,
-        (...observers) => host.clientInstallLocalAuthorizationObserver(original, ...observers),
-        () => new ClientError('LocalHostOpeningUnavailable'));
-    }
-    if (!host.clientInstallLocalModelHttp(original, prepareInstalledNodeModelHttp)) {
-      throw new ClientError('LocalHostOpeningUnavailable');
-    }
     if (host.clientInstalledLocalRegisteredSdkSelected(selected._0)) {
       const loader: RegisteredSdk = await import(registeredSdk.href);
       const registrations = Object.getOwnPropertyDescriptor(options.installation!, 'modelSdkRegistrations')!.value;
@@ -182,7 +168,6 @@ async function openInstalledLocalHost(options: Options, ownedByClient: boolean) 
         })) throw new ClientError('LocalHostOpeningUnavailable');
     }
   } catch (error) {
-    observer?.close();
     requireHostReply(await host.clientCloseInstalledLocalRuntime(original), 'ClientCleanupPending');
     throw error;
   }
@@ -190,7 +175,6 @@ async function openInstalledLocalHost(options: Options, ownedByClient: boolean) 
   const connectionOptions = {mode, owner: 'local' as const, runtime: executionRuntime, durability, consentRefs};
   async function closeHost() {
     requireHostReply(await host.clientCloseInstalledLocalRuntime(original), 'ClientCleanupPending');
-    observer?.close();
   }
 
   async function connect(...options: []) {
@@ -351,7 +335,6 @@ async function openInstalledLocalHost(options: Options, ownedByClient: boolean) 
       },
       async close() {
         requireHostReply(await host.clientCloseInstalledLocalSdk(lease), 'ClientDispatchCleanupPending');
-        if (ownedByClient) observer?.close();
       },
     };
     try {

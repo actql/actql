@@ -19,8 +19,7 @@ pub type InstalledLocalModelHttpPrepare = (
 ) -> @js_async.Promise[@js_http.JsOriginalHttpTransport]
 
 ///|
-#export_name("clientInstallLocalModelHttp")
-pub fn client_install_local_model_http(
+fn InstalledLocalRuntime::install_model_http(
   owner : InstalledLocalRuntime,
   prepare : InstalledLocalModelHttpPrepare,
 ) -> Bool {

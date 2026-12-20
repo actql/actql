@@ -2,7 +2,6 @@ import {setTimeout as sleep} from 'node:timers/promises';
 import {bindRemoteHttpTransport, createClientHttpHandler} from './client-http.mjs';
 import {initializeInstalledSite, type InstalledSiteAbi} from './installed-site-initialization.mjs';
 import {retainInstalledHostInitializationFailure} from './installed-host-cleanup.mjs';
-import {bindLocalRunObserver, type InstallRunObserver} from '../host-common/diagnostic-observer.mjs';
 import {finishResultDeliverySink, writeResultDeliverySink} from '../host-common/result-delivery.mjs';
 
 import type {configuredHttpsSite, ConfiguredHttpsSitePorts, ConfiguredHttpsSiteRuntime} from './configured-https-site.mjs';
@@ -33,8 +32,6 @@ export type ConfiguredHttpsAbi = InstalledSiteAbi & Readonly<{
     configured: unknown, options: unknown, filesystem: unknown, crypto: unknown, journalOpen: unknown,
     now: number): Reply<unknown, OpenIssue>;
   clientInstalledConfiguredHttpsScope(original: unknown): Reply<string>;
-  clientInstallLocalModelHttp(original: unknown, prepare: ModelHttp): boolean;
-  clientInstallLocalAuthorizationObserver(original: unknown, ...observers: Parameters<InstallRunObserver>): boolean;
   clientBeginConfiguredHttpsRequestBody(original: unknown, signal: AbortSignal, operation: string): Promise<Reply<unknown>>;
   clientReserveConfiguredHttpsRequestBody(body: unknown, bytes: number, chunks: number,
     quantum: number, limit: number): Reply<void>;
@@ -189,10 +186,8 @@ export async function bindConfiguredHttpsHost({abi, runtime, startup, ingress, c
         'ClientCleanupPending')}});
   }
   const original = opened._0;
-  let observer: ReturnType<typeof bindLocalRunObserver>;
   const close = async () => {
     reply(await abi.clientCloseInstalledLocalRuntime(original), 'ClientCleanupPending');
-    observer?.close();
     return {pending: false as const};
   };
   const observedAccount = (principal: string) => () => currentAccount(principal);
@@ -209,13 +204,8 @@ export async function bindConfiguredHttpsHost({abi, runtime, startup, ingress, c
       observedAccount(request.principalId), requestWire(request), record), 'ClientCancellationDenied'));
   try {
     const scope = reply(abi.clientInstalledConfiguredHttpsScope(original), 'LocalHostOpeningUnavailable');
-    if (!abi.clientInstallLocalModelHttp(original, prepareModelHttp)) {
-      throw failure('LocalHostOpeningUnavailable');
-    }
-    observer = bindLocalRunObserver(observeAuthorization,
-      (...observers) => abi.clientInstallLocalAuthorizationObserver(original, ...observers),
-      () => failure('LocalHostOpeningUnavailable'));
-    const site = await initializeInstalledSite(abi, original, async () => runtime, sitePorts);
+    const site = await initializeInstalledSite(abi, original, async () => runtime,
+      observeAuthorization, prepareModelHttp, sitePorts);
     async function submitIntent(request: Request) {
       const {principalId, signal} = request;
       const {read, compute} = duckdb(signal);
