@@ -15,7 +15,8 @@ import {canonical, loadTwoSourceFixtures, installTwoSourceFixtures}
 
 type Provider = ReturnType<ReturnType<typeof import('./two-source-public-query.mjs').observeTwoSourceProvider>['snapshot']>;
 type Journal = ReturnType<typeof import('./two-source-public-query.mjs').readTwoSourceJournal>;
-type ReaderClosures = Awaited<ReturnType<typeof import('./two-source-public-query.mjs').verifyTwoSourceRetained>>;
+type ReaderClosures =
+  Awaited<ReturnType<typeof import('./two-source-public-query.mjs').verifyTwoSourceRetained>>['readerClosures'];
 type ChildReport = {cases?: number; provider: Provider; readerClosures?: ReaderClosures;
   journal?: Journal; refusalCode?: string};
 type ChildCommand = {action: string; caseName: string; status: number | null; signal: NodeJS.Signals | null;

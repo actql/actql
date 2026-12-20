@@ -24,12 +24,16 @@ type OpenInput = {
   store?: {capacityBytes: number; maxObjects: number; maxResultBytes: number};
 };
 
-type DuckDbSource = Pick<OpenInput, 'database' | 'schema' | 'table'> & {alias?: string; sourceRef?: string};
+type DuckDbSource = Pick<OpenInput, 'database' | 'schema' | 'table'> & {
+  alias?: string; sourceRef?: string;
+  acquisitionPlanning?: {policy: 'priority'; priority: ('nativeQuery' | 'broadQuery')[]};
+};
 type CheckedEnvironment = Awaited<ReturnType<typeof inspectNativeLocalSourceFixture>>['environment'];
-type AdoptedSources = Omit<OpenInput, keyof DuckDbSource | 'reverseSourceFields'> & {
+export type AdoptedDuckDbSources = Omit<OpenInput, keyof DuckDbSource | 'reverseSourceFields'> & {
   sources: readonly [DuckDbSource, ...DuckDbSource[]];
   reverseSourceFields?: boolean;
   configuredHttps?: boolean;
+  searchRevisions?: number;
   environment?: NodeJS.ProcessEnv;
 };
 
@@ -38,8 +42,8 @@ export function adoptNativeDuckDbQueryFixture({database, schema, table, alias, .
 }
 
 export async function adoptNativeDuckDbSources({directory, sources, checkedEnvironment, capacity, reverseSourceFields,
-  resultNames = ['main'], cancellation = false, sourceRead = 'allow', store, configuredHttps,
-  environment: processEnvironment}: AdoptedSources,
+  resultNames = ['main'], cancellation = false, sourceRead = 'allow', store, configuredHttps, searchRevisions,
+  environment: processEnvironment}: AdoptedDuckDbSources,
 packageDirectory: string) {
   const runtime = await realpath(join(packageDirectory, '_build/local-runtime'));
   const artifact = JSON.parse(await readFile(join(runtime, 'artifact.json'), 'utf8'));
@@ -60,11 +64,13 @@ packageDirectory: string) {
     run.native.run.result_payload_bytes = store.maxResultBytes;
   }
   const resident = source.native.source;
-  const bindings = sources.map(({database, schema, table, sourceRef = resident.source_ref}) => {
+  if (searchRevisions !== undefined) resident.search.max_revisions = searchRevisions;
+  const bindings = sources.map(({database, schema, table, sourceRef = resident.source_ref, acquisitionPlanning}) => {
     const contract = environment.connector_capabilities.find(entry => entry.source_ref === sourceRef)?.source_contract_cid;
     assert(typeof contract === 'string', sourceRef);
     return {source_ref: sourceRef, source_contract_cid: contract,
-      database_file: basename(database), memory_bytes: resident.memory_bytes, schema, table};
+      database_file: basename(database), memory_bytes: resident.memory_bytes, schema, table,
+      ...(acquisitionPlanning === undefined ? {} : {acquisition_planning: acquisitionPlanning})};
   });
   const [primary, ...additional] = bindings;
   Object.assign(resident, primary, {duckdb_library: library});
@@ -126,10 +132,13 @@ if (process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(
   const [argument] = process.argv.slice(2);
   assert(argument);
   const installation = process.cwd();
-  const request: OpenInput = JSON.parse(argument);
-  for (const path of [request.directory, request.database]) {
+  const request: OpenInput | AdoptedDuckDbSources = JSON.parse(argument);
+  const databases = 'sources' in request ? request.sources.map(source => source.database) : [request.database];
+  for (const path of [request.directory, ...databases]) {
     const child = relative(installation, path);
     assert(child && !child.startsWith('..') && !child.startsWith('/'));
   }
-  await adoptNativeDuckDbQueryFixture(request, join(installation, 'node_modules/@actql/local-node'));
+  const packageDirectory = join(installation, 'node_modules/@actql/local-node');
+  if ('sources' in request) await adoptNativeDuckDbSources(request, packageDirectory);
+  else await adoptNativeDuckDbQueryFixture(request, packageDirectory);
 }

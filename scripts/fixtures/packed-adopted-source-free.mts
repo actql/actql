@@ -4,22 +4,32 @@ import {join} from 'node:path';
 import {openInstalledRemoteHttpHost} from '@actql/local-node/http-host';
 import type {NodeConnectionOptions} from '@actql/node';
 import type {AddressInfo} from 'node:net';
+import type {ServerOptions} from 'node:https';
 
 type Observe = NonNullable<Parameters<typeof openInstalledRemoteHttpHost>[0]['authorization']['observe']>;
 
 export async function withPackedAdoptedSourceFree<T>(mode: 'local' | 'remote', directory: string,
   observe: Observe, use: (options: NodeConnectionOptions) => Promise<T>) {
+  const config = {directory, realization: 'source-free-values', observe};
+  if (mode === 'local') return withPackedAdoptedHost({mode, ...config}, use);
+  const [key, cert] = await Promise.all([readFile('remote.key'), readFile('remote.crt')]);
+  return withPackedAdoptedHost({mode, ...config, tls: {key, cert}}, use);
+}
+
+export async function withPackedAdoptedHost<T>({mode, directory, realization, observe, tls}: {
+  directory: string; realization: string; observe?: Observe;
+} & ({mode: 'local'; tls?: undefined} | {mode: 'remote'; tls: ServerOptions}),
+use: (options: NodeConnectionOptions) => Promise<T>) {
   if (mode === 'local') {
-    return use({mode, owner: 'local', durability: 'durable', installation: {directory, authorization: {observe}}});
+    return use({mode, owner: 'local', durability: 'durable',
+      installation: {directory, ...(observe === undefined ? {} : {authorization: {observe}})}});
   }
-  const [account, key, cert] = await Promise.all([
-    readFile(join(directory, 'source/account.json')), readFile('remote.key'), readFile('remote.crt'),
-  ]);
+  const account = await readFile(join(directory, 'source/account.json'));
   const host = await openInstalledRemoteHttpHost({directory, authorization: {
-    principal: 'operator', connection: 'cli', realization: 'source-free-values',
+    principal: 'operator', connection: 'cli', realization,
     currentAccount: subject => subject === 'operator' ? account : undefined, observe,
   }, authenticate: header => header === 'Bearer fixture-token' ? 'operator' : undefined});
-  const server = createServer({key, cert}, host.handler);
+  const server = createServer(tls, host.handler);
   try {
     await new Promise<void>((done, reject) => {
       server.once('error', reject);

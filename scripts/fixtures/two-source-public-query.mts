@@ -2,19 +2,23 @@
 // consumer. Callers supply ordinary public entry points, never a replacement
 // compiler, source provider, acquisition implementation or expected output.
 import assert from 'node:assert/strict';
+import {execFileSync} from 'node:child_process';
 import {existsSync} from 'node:fs';
-import {mkdir, readFile, writeFile} from 'node:fs/promises';
+import {mkdir, readFile, realpath, writeFile} from 'node:fs/promises';
 import {createServer} from 'node:https';
 import {userInfo} from 'node:os';
-import {resolve} from 'node:path';
+import {basename, resolve} from 'node:path';
+import {fileURLToPath} from 'node:url';
 import {DatabaseSync} from 'node:sqlite';
 import {exercisePublicQueryInput, observeSiblingResultReaders, observeTwoSourceProvider} from './public-query-input.mjs';
+import {withPackedAdoptedHost} from './packed-adopted-source-free.mjs';
 import type {FixtureConnection, PublicQuerySuccess} from './public-query-input.mjs';
 import type {Server, ServerOptions} from 'node:https';
 import type {AddressInfo} from 'node:net';
 import type {Client, EmbeddedLocalOptions, NodeConnectionOptions, RunReference} from '@actql/node';
 import type {HostInstallation} from '../../packages/local-node/index.d.ts';
 import type {openInstalledRemoteHttpHost as openRemote} from '../../adapters/host-node/embedded-local.mjs';
+import type {AdoptedDuckDbSources} from './native-duckdb-query-adoption.mjs';
 
 type FixtureRow = Record<string, string | number | null>;
 type ExpectedResult = {rows: readonly unknown[]; columns: NonNullable<PublicQuerySuccess['columns']>};
@@ -29,6 +33,7 @@ type InstallationFixture = {
 };
 type TwoSourceFixture = InstallationFixture & {
   expected: ExpectedResult; equalExpected: ExpectedResult; program: string; textProgram: string; leftOnly: string;
+  checkedEnvironment: NonNullable<AdoptedDuckDbSources['checkedEnvironment']>;
 };
 type Databases = Record<string, string>;
 type Installation = {databases: Databases; profiles: Record<string, string>;
@@ -51,13 +56,14 @@ type OpenInput = HostInputs & {
   hostCapacityPolicy: Installation['hostCapacityPolicy']; retainedRelationOutput?: boolean;
 } & ({sourceProfilePaths: NonNullable<HostInstallation['sourceProfilePaths']>; sourceProfilePath?: undefined} |
   {sourceProfilePath: string; sourceProfilePaths?: undefined});
-type Retained = Pick<OpenInput, 'mode' | 'directory' | 'hostCapacityPolicy'> & {
-  sourceProfilePaths: NonNullable<OpenInput['sourceProfilePaths']>;
+type Retained = Pick<OpenInput, 'mode' | 'directory'> & {
+  databases: Databases;
   variant: string; ref: RunReference; submissionRef: ReturnType<Client['newSubmission']>;
   submission: {document: string; format: 'json' | 'aql-text'};
 };
-type ObserveSelection = {status: unknown; selectedCandidate: unknown; selectionBasis: unknown;
-  nativeSupported: unknown; broadSupported: unknown};
+type AdoptedInputs = Pick<HostInputs, 'connect' | 'tls'> & {
+  duckdb: Parameters<typeof observeTwoSourceProvider>[0]; fixture: TwoSourceFixture;
+};
 
 export const canonical = (value: unknown): string => Array.isArray(value)
   ? '[' + value.map(canonical).join(',') + ']'
@@ -71,6 +77,7 @@ export async function loadTwoSourceFixtures(directory: string): Promise<TwoSourc
   return {rows: await json('database-rows.json'),
     expected: await json('two-source-join.expected.json'),
     equalExpected: await json('equal-content-join.expected.json'),
+    checkedEnvironment: await json('two-source.environment.json'),
     environments: {left: await json('left.environment.json'),
       right: await json('right.environment.json')},
     program: await readFile(resolve(directory, 'two-source-join.program.json'), 'utf8'),
@@ -246,131 +253,162 @@ export async function openTwoSourcePublicHost({connect, openInstalledRemoteHttpH
     }};
 }
 
-export async function exerciseTwoSourcePublicQuery({connect, openInstalledRemoteHttpHost,
-  root, fixture, installation, provider, tls, authorization}: HostInputs & {
-    root: string; fixture: TwoSourceFixture; installation: Installation; provider: ReturnType<typeof observeTwoSourceProvider>;
-  }) {
+export async function exerciseTwoSourcePublicQuery({connect, root, fixture, installation, duckdb, tls}: AdoptedInputs & {
+  root: string; installation: Installation;
+}) {
   const retained: Retained[] = [];
-  for (const mode of ['local', 'https'] as const) for (const variant of [
+  const cases = [];
+  const adopter = process.env.ACTQL_TEST_QUERY_DUCKDB_ADOPTER ??
+    fileURLToPath(new URL('./native-duckdb-query-adoption.mjs', import.meta.url));
+  const names = ['local', 'https'] as const;
+  for (const mode of names) for (const variant of [
     'distinct', 'equal-content', 'unused-right', 'broad', 'native-text', 'broad-text']) {
     const broad = variant === 'broad' || variant === 'broad-text';
-    const sourceProfilePaths: OpenInput['sourceProfilePaths'] = broad
-      ? [installation.profiles.left_broad, installation.profiles.right_broad]
-      : [installation.profiles.left,
-        installation.profiles[variant === 'equal-content' ? 'right_equal' : 'right']];
     const directory = resolve(root, `${mode}-${variant}-state`);
-    const expectedDatabases = variant === 'unused-right' ? [installation.databases.left]
-      : [installation.databases.left, installation.databases[variant === 'equal-content' ? 'equal_content' : 'right']];
+    const source = (side: 'left' | 'right', database: string): AdoptedDuckDbSources['sources'][number] => ({
+      database, schema: 'main', table: 'records', alias: side + '_records',
+      sourceRef: fixture.environments[side].schema_snapshots[0].source_ref,
+      acquisitionPlanning: {policy: 'priority',
+        priority: broad ? ['broadQuery', 'nativeQuery'] : ['nativeQuery', 'broadQuery']},
+    });
+    const sources = [source('left', installation.databases.left),
+      source('right', installation.databases[variant === 'equal-content' ? 'equal_content' : 'right'])] as const;
     const results = expectedTwoSourceResults(fixture, variant);
-    const text = variant.endsWith('-text') ? fixture.textProgram
-      : variant === 'unused-right' ? fixture.leftOnly : fixture.program;
-    const format = variant.endsWith('-text') ? 'aql-text' : 'json';
-    const observe = () => ({...provider.snapshot(), acceptedRuns: readTwoSourceJournal(directory).length});
-    const before = provider.snapshot();
-    const selections: ObserveSelection[] = [];
-    const observedAuthorization = {...authorization, observe(name: string, detail: {acquisition?: {selection?: ObserveSelection}}) {
-      if (name === 'acquisition_completed') selections.push(detail.acquisition?.selection!);
-    }};
-    const running = await openTwoSourcePublicHost({connect, openInstalledRemoteHttpHost,
-      mode, directory, sourceProfilePaths, tls, authorization: observedAuthorization,
-      hostCapacityPolicy: installation.hostCapacityPolicy});
-    try {
-      const checker = await running.connect();
-      const check = await checker.check('SELECT 1 AS value', {kind: 'text', scope: 'bound_input', format: 'sql'});
-      assert.equal(check.outcome, 'completed');
-      assert.match(check.report.context_ref, /^ctx:[0-9a-f]{64}$/u);
-      assert.match(check.report.inputs[0].revision, /^rev:[0-9a-f]{64}$/u);
-      assert.deepEqual({...check, report: {...check.report, context_ref: '<ctx>',
-        inputs: check.report.inputs.map(input => ({...input, revision: '<revision>'}))}},
-        {version: 'actql-check-outcome/0.1', outcome: 'completed',
-          reason_schema_cid: 'sha256:b76465d38c3fdd2a24ad3c42a5ad04e9aa5fcad23dd2d834019c3d04d7d060f4',
-          outcome_schema_cid: 'sha256:cc69bc07407ad96d74916e2c51f74ddddda24e60a267bccd2f13fcc3d56eb463',
-          report: {context_ref: '<ctx>', scope: {kind: 'bound_input'},
-            inputs: [{document_id: 'source', kind: 'text', revision: '<revision>', byte_length: 17}],
-            verdict: 'verified', runnable: {verdict: 'yes', reasons: []},
-            reasons: [], requirements: [],
-            coverage: {limits: [], unresolved: []}}});
-      assert.deepEqual(provider.snapshot(), before, 'plural check performs no provider I/O');
-      await exercisePublicQueryInput(connect, running.options, {
-        requestPrefix: `${mode}-${variant}`, observe, refusals: [],
-        successes: [{name: 'two-source-join', text, format, results,
-          sourceReadSessionCount: expectedDatabases.length}],
-        persistSubmission: ({submissionRef}) => writeFile(resolve(directory, 'submission-ref.json'),
-          JSON.stringify(submissionRef) + '\n', {flag: 'wx', mode: 0o600}),
-        completedCase: item => retained.push({mode, variant, directory, sourceProfilePaths,
-          hostCapacityPolicy: installation.hostCapacityPolicy,
-          ref: item.ref, submissionRef: item.submissionRef,
-          submission: {document: text, format}}),
-      });
-      const commands = provider.snapshot().sourceReadCommands.slice(before.sourceReadCommands.length);
-      const opens = provider.snapshot().sourceProviderOpens.slice(before.sourceProviderOpens.length);
-      assert.deepEqual([...new Set(commands.map(command => command.database))].sort(), [...expectedDatabases].sort());
-      for (const database of expectedDatabases) {
-        assert.equal(new Set(commands.filter(command => command.database === database).map(command => command.session)).size, 1);
-      }
-      assert.ok(opens.every(database => expectedDatabases.includes(database)), 'unused source performs zero provider opens');
-      assert.equal(selections.length, expectedDatabases.length);
-      for (const selected of selections) {
-        assert.equal(selected.status, 'selected');
-        assert.equal(selected.selectedCandidate, broad ? 'broadQuery' : 'nativeQuery');
-        assert.equal(selected.selectionBasis, 'explicitPriority');
-        assert.ok(selected.nativeSupported && selected.broadSupported,
-          'the common owner reports both eligible candidates before explicit priority');
-      }
-    } finally { await running.close(); }
+    // Use the shared Host's default search revisions. The single-Source Native
+    // adoption fixture limits revisions to four, which is insufficient for the
+    // existing text JOIN. The two-Source Host capacity is preserved verbatim.
+    const request: AdoptedDuckDbSources = {directory, sources, checkedEnvironment: fixture.checkedEnvironment,
+      capacity: installation.hostCapacityPolicy, searchRevisions: 10,
+      resultNames: Object.keys(results), configuredHttps: mode === 'https'};
+    execFileSync(process.execPath, [adopter, JSON.stringify(request)], {timeout: 30_000});
+    const databases = {
+      left: await realpath(resolve(directory, basename(sources[0].database))),
+      right: await realpath(resolve(directory, basename(sources[1].database))),
+    };
+    cases.push({mode, variant, broad, directory, databases, results});
   }
-  assert.equal(retained.length, 12);
-  return retained;
+  const provider = observeTwoSourceProvider(duckdb, observedDatabases(cases));
+  try {
+    for (const {mode, variant, broad, directory, databases, results} of cases) {
+      const expectedDatabases = variant === 'unused-right' ? [databases.left] : Object.values(databases);
+      const text = variant.endsWith('-text') ? fixture.textProgram
+        : variant === 'unused-right' ? fixture.leftOnly : fixture.program;
+      const format = variant.endsWith('-text') ? 'aql-text' : 'json';
+      const observe = () => ({...provider.snapshot(), acceptedRuns: readTwoSourceJournal(directory).length});
+      const before = provider.snapshot();
+      const transport = mode === 'local' ? {mode} as const : {mode: 'remote', tls} as const;
+      await withPackedAdoptedHost({...transport, directory, realization: 'duckdb-acquired'}, async options => {
+        const checker = await connect(options);
+        const check = await checker.check('SELECT 1 AS value', {kind: 'text', scope: 'bound_input', format: 'sql'})
+          .finally(() => checker.close());
+        assert.equal(check.outcome, 'completed');
+        assert.match(check.report.context_ref, /^ctx:[0-9a-f]{64}$/u);
+        assert.match(check.report.inputs[0].revision, /^rev:[0-9a-f]{64}$/u);
+        assert.deepEqual({...check, report: {...check.report, context_ref: '<ctx>',
+          inputs: check.report.inputs.map(input => ({...input, revision: '<revision>'}))}},
+          {version: 'actql-check-outcome/0.1', outcome: 'completed',
+            reason_schema_cid: 'sha256:b76465d38c3fdd2a24ad3c42a5ad04e9aa5fcad23dd2d834019c3d04d7d060f4',
+            outcome_schema_cid: 'sha256:cc69bc07407ad96d74916e2c51f74ddddda24e60a267bccd2f13fcc3d56eb463',
+            report: {context_ref: '<ctx>', scope: {kind: 'bound_input'},
+              inputs: [{document_id: 'source', kind: 'text', revision: '<revision>', byte_length: 17}],
+              verdict: 'verified', runnable: {verdict: 'yes', reasons: []},
+              reasons: [], requirements: [],
+              coverage: {limits: [], unresolved: []}}});
+        assert.deepEqual(provider.snapshot(), before, 'plural check performs no provider I/O');
+        await exercisePublicQueryInput(connect, options, {
+          requestPrefix: `${mode}-${variant}`, observe, refusals: [],
+          successes: [{name: 'two-source-join', text, format, results,
+            sourceReadSessionCount: expectedDatabases.length}],
+          persistSubmission: ({submissionRef}) => writeFile(resolve(directory, 'submission-ref.json'),
+            JSON.stringify(submissionRef) + '\n', {flag: 'wx', mode: 0o600}),
+          completedCase: item => retained.push({mode, variant, directory, databases,
+            ref: item.ref, submissionRef: item.submissionRef,
+            submission: {document: text, format}}),
+        });
+        const commands = provider.snapshot().sourceReadCommands.slice(before.sourceReadCommands.length);
+        const opens = provider.snapshot().sourceProviderOpens.slice(before.sourceProviderOpens.length);
+        assert.deepEqual([...new Set(commands.map(command => command.database))].sort(), [...expectedDatabases].sort());
+        for (const database of expectedDatabases) {
+          assert.equal(new Set(commands.filter(command => command.database === database).map(command => command.session)).size, 1);
+        }
+        assert.ok(opens.every(database => expectedDatabases.includes(database)), 'unused source performs zero provider opens');
+        for (const command of commands) {
+          assert(typeof command.sql === 'string', 'each physical read reports its SQL');
+          assert.equal(/\bWHERE\b/iu.test(command.sql), !broad,
+            'Native executes the predicate in DuckDB and Broad leaves it to the common Host');
+        }
+        const original = retained.at(-1);
+        assert(original);
+        const evidence = readCommittedRunSourceEvidence(directory, original.ref.runDefinitionCid);
+        assert.deepEqual(evidence.map(item => item.source_ref).sort(),
+          (variant === 'unused-right' ? ['left'] : ['left', 'right'])
+            .map(side => fixture.environments[side].schema_snapshots[0].source_ref).sort());
+        assert.equal(new Set(evidence.map(item => item.source_evidence_cid)).size, expectedDatabases.length);
+      });
+    }
+    assert.equal(retained.length, 12);
+    return {retained, provider: provider.snapshot()};
+  } finally { provider.restore(); }
 }
 
-export async function verifyTwoSourceRetained({connect, openInstalledRemoteHttpHost,
-  fixture, retained, provider, tls, authorization}: HostInputs & {
-    fixture: TwoSourceFixture; retained: readonly Retained[]; provider: ReturnType<typeof observeTwoSourceProvider>;
-  }) {
-  assert.deepEqual(provider.snapshot().sourceProviderOpens, []);
-  const readerClosures = [];
-  for (const item of retained) {
-    const before = readTwoSourceJournal(item.directory);
-    const running = await openTwoSourcePublicHost({connect, openInstalledRemoteHttpHost, tls, authorization, ...item});
-    const client = await running.connect();
-    try {
-      assert.deepEqual(JSON.parse(await readFile(resolve(item.directory, 'submission-ref.json'), 'utf8')),
-        item.submissionRef, 'fresh-process restoration uses the custody saved before first send');
-      const attached = await client.attach(item.ref);
-      assert.equal((await attached.status()).status, 'succeeded');
-      for (const [name, result] of Object.entries(expectedTwoSourceResults(fixture, item.variant))) {
-        assert.deepEqual(await attached.result(name).all(), result.rows);
-        assert.deepEqual((await attached.result(name).describe()).columns, result.columns);
-        const reader = attached.result(name).rows();
-        assert.deepEqual(await Array.fromAsync(reader), result.rows);
-        assert.equal(reader.state(), 'complete');
-        if (item.variant === 'distinct' || item.variant === 'broad-text') {
-          // One public consumer closes after a prefix while another consumer
-          // of the same durable Named Result must still receive every row.
-          const observations = await observeSiblingResultReaders(assert, attached.result(name), result.rows);
-          assert.deepEqual((await attached.result(name).describe()).columns, result.columns);
+function observedDatabases(cases: readonly Pick<Retained, 'directory' | 'databases'>[]) {
+  return Object.fromEntries(cases.flatMap(({directory, databases}) =>
+    Object.entries(databases).map(([name, path]) => [`${directory}/${name}`, path])));
+}
+
+export async function verifyTwoSourceRetained({connect, fixture, retained, duckdb, tls}: AdoptedInputs & {
+  retained: readonly Retained[];
+}) {
+  const provider = observeTwoSourceProvider(duckdb, observedDatabases(retained));
+  try {
+    assert.deepEqual(provider.snapshot().sourceProviderOpens, []);
+    const readerClosures: (Awaited<ReturnType<typeof observeSiblingResultReaders>> &
+      Pick<Retained, 'mode' | 'variant' | 'ref' | 'submissionRef'> & {result: string})[] = [];
+    for (const item of retained) {
+      const before = readTwoSourceJournal(item.directory);
+      const transport = item.mode === 'local' ? {mode: item.mode} as const : {mode: 'remote', tls} as const;
+      await withPackedAdoptedHost({...transport, directory: item.directory, realization: 'duckdb-acquired'}, async options => {
+        const client = await connect(options);
+        try {
+          assert.deepEqual(JSON.parse(await readFile(resolve(item.directory, 'submission-ref.json'), 'utf8')),
+            item.submissionRef, 'fresh-process restoration uses the custody saved before first send');
+          const attached = await client.attach(item.ref);
           assert.equal((await attached.status()).status, 'succeeded');
-          const observation = {mode: item.mode, variant: item.variant, ref: item.ref,
-            submissionRef: item.submissionRef, result: name, ...observations};
-          readerClosures.push(observation);
-          console.log('packed two-source reader-close acceptance ' + JSON.stringify(observation));
-        }
-      }
-      const lookup = await client.lookupSubmission(item.submissionRef);
-      assert.equal(lookup.kind, 'ready');
-      assert.deepEqual(lookup.submissionRef, item.submissionRef);
-      assert.deepEqual(lookup.admission.ref, item.ref);
-      assert.equal(typeof item.submission.document, 'string');
-      assert.ok(['json', 'aql-text'].includes(item.submission.format));
-      const resent = await client.startSource(item.submission.document,
-        {format: item.submission.format, submissionRef: item.submissionRef});
-      assert.deepEqual(resent.ref, item.ref);
-      assert.equal((await resent.status()).status, 'succeeded');
-      assert.deepEqual(readTwoSourceJournal(item.directory), before, 'retained access adds no admission or physical transition');
-      assert.deepEqual(provider.snapshot().sourceProviderOpens, [], 'fresh-process Result access never opens a source');
-      assert.equal(provider.snapshot().sourceIo, 0, 'fresh-process Result access does not execute provider SQL');
-    } finally { client.close(); await running.close(); }
-  }
-  assert.equal(readerClosures.length, 4, 'Native JSON and Broad text each cover Local and HTTPS');
-  return readerClosures;
+          for (const [name, result] of Object.entries(expectedTwoSourceResults(fixture, item.variant))) {
+            assert.deepEqual(await attached.result(name).all(), result.rows);
+            assert.deepEqual((await attached.result(name).describe()).columns, result.columns);
+            const reader = attached.result(name).rows();
+            assert.deepEqual(await Array.fromAsync(reader), result.rows);
+            assert.equal(reader.state(), 'complete');
+            if (item.variant === 'distinct' || item.variant === 'broad-text') {
+              // One public consumer closes after a prefix while another consumer
+              // of the same durable Named Result must still receive every row.
+              const observations = await observeSiblingResultReaders(assert, attached.result(name), result.rows);
+              assert.deepEqual((await attached.result(name).describe()).columns, result.columns);
+              assert.equal((await attached.status()).status, 'succeeded');
+              const observation = {mode: item.mode, variant: item.variant, ref: item.ref,
+                submissionRef: item.submissionRef, result: name, ...observations};
+              readerClosures.push(observation);
+              console.log('packed two-source reader-close acceptance ' + JSON.stringify(observation));
+            }
+          }
+          const lookup = await client.lookupSubmission(item.submissionRef);
+          assert.equal(lookup.kind, 'ready');
+          assert.deepEqual(lookup.submissionRef, item.submissionRef);
+          assert.deepEqual(lookup.admission.ref, item.ref);
+          assert.equal(typeof item.submission.document, 'string');
+          assert.ok(['json', 'aql-text'].includes(item.submission.format));
+          const resent = await client.startSource(item.submission.document,
+            {format: item.submission.format, submissionRef: item.submissionRef});
+          assert.deepEqual(resent.ref, item.ref);
+          assert.equal((await resent.status()).status, 'succeeded');
+          assert.deepEqual(readTwoSourceJournal(item.directory), before, 'retained access adds no admission or physical transition');
+          assert.deepEqual(provider.snapshot().sourceProviderOpens, [], 'fresh-process Result access never opens a source');
+          assert.equal(provider.snapshot().sourceIo, 0, 'fresh-process Result access does not execute provider SQL');
+        } finally { await client.close(); }
+      });
+    }
+    assert.equal(readerClosures.length, 4, 'Native JSON and Broad text each cover Local and HTTPS');
+    return {readerClosures, provider: provider.snapshot()};
+  } finally { provider.restore(); }
 }

@@ -346,6 +346,46 @@ test "DuckDB capture borrows the same Request Plan requirement and envelope once
 }
 
 ///|
+test "installed DuckDB priority selects either eligible provider for the same checked requirement" {
+  let requirement = original_row_requirement(
+    installed_source_read_prepared_fixture(),
+  )
+  let loader = publication_test_loader(publication_test_url())
+  let query = capture_parent_contract(loader, "actql-query-acquisition.json")
+  let evidence = capture_parent_contract(
+    loader, "actql-query-process-evidence.json",
+  )
+  let (source_ref, _) = @planning.query_requirement_source(requirement)
+  for
+    (first, second) in [
+      ("nativeQuery", "broadQuery"),
+      ("broadQuery", "nativeQuery"),
+    ] {
+    let policy : Json = { "policy": "priority", "priority": [first, second] }
+    let planning = check_installed_duckdb_planning(policy).unwrap()
+    let chosen = select_installed_duckdb_acquisition(
+      requirement,
+      "records.duckdb",
+      "main",
+      "records",
+      source_ref,
+      query,
+      evidence,
+      Some(planning),
+    ).unwrap()
+    let fields = client_duckdb_selection_fields(chosen.selection)
+    assert_eq(fields.get("status"), Some(Json::string("selected")))
+    assert_eq(fields.get("selectedCandidate"), Some(Json::string(first)))
+    assert_eq(
+      fields.get("selectionBasis"),
+      Some(Json::string("explicitPriority")),
+    )
+    assert_eq(fields.get("nativeSupported"), Some(Json::boolean(true)))
+    assert_eq(fields.get("broadSupported"), Some(Json::boolean(true)))
+  }
+}
+
+///|
 test "installed DuckDB envelope shares pending acceptance and rejects a short or Row budget" {
   let prepared = installed_source_read_prepared_fixture()
   let requirement = original_row_requirement(prepared)

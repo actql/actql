@@ -48,12 +48,13 @@ const {root, fixtureDirectory, runtime, installation, authorization: baseAuthori
 for (const key of ['ACTQL_LOCAL_SOURCE_PROFILE', 'ACTQL_LOCAL_EFFECT_PROFILE', 'ACTQL_LOCAL_STATE_DIR']) {
   assert.equal(process.env[key], undefined, `${key} must not leak into acceptance`);
 }
-const sdk: Pick<typeof import('@actql/node'), 'connect'> = await import(runtime.sdk);
+const adoptedAcceptance = action === 'public-success' || action === 'retained';
+const sdk: Pick<typeof import('@actql/node'), 'connect'> = await import(adoptedAcceptance ? '@actql/node' : runtime.sdk);
 const local: {
   connectEmbeddedLocal: (options: NodeConnectionOptions) => Promise<Client>;
   openInstalledRemoteHttpHost: PublicHostInput['openInstalledRemoteHttpHost'];
-} = await import(runtime.local);
-const connect: PublicHostInput['connect'] = runtime.embeddedLocal
+} = await import(adoptedAcceptance ? '@actql/local-node/http-host' : runtime.local);
+const connect: PublicHostInput['connect'] = !adoptedAcceptance && runtime.embeddedLocal
   ? options => options.mode === 'local' ? local.connectEmbeddedLocal(options) : sdk.connect(options)
   : sdk.connect;
 const {openInstalledRemoteHttpHost} = local;
@@ -251,15 +252,16 @@ if (action.startsWith('combined-')) {
     await report({ref: crash.ref, provider: provider.snapshot()});
   } finally {client.close(); await running.close();}
 } else if (action === 'public-success') {
-  const retained = await exerciseTwoSourcePublicQuery({connect, openInstalledRemoteHttpHost,
-    root, fixture, installation, provider, tls, authorization: baseAuthorization});
+  provider.restore();
+  const accepted = await exerciseTwoSourcePublicQuery({connect, root, fixture, installation, duckdb, tls});
+  const {retained} = accepted;
   await writeFile(resolve(root, 'retained-two-source.json'), JSON.stringify(retained, null, 2) + '\n');
-  await report({cases: retained.length, provider: provider.snapshot()});
+  await report({cases: retained.length, provider: accepted.provider});
 } else if (action === 'retained') {
+  provider.restore();
   const retained = JSON.parse(await readFile(resolve(root, 'retained-two-source.json'), 'utf8'));
-  const readerClosures = await verifyTwoSourceRetained({connect, openInstalledRemoteHttpHost,
-    fixture, retained, provider, tls, authorization: baseAuthorization});
-  await report({cases: retained.length, readerClosures, provider: provider.snapshot()});
+  const reopened = await verifyTwoSourceRetained({connect, fixture, retained, duckdb, tls});
+  await report({cases: retained.length, ...reopened});
 } else if (action === 'retained-output-success' || action === 'retained-output-replay') {
   const records: RunOriginal[] = [];
   for (const mode of ['local', 'https'] as const) {
