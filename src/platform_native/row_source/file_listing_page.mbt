@@ -262,6 +262,7 @@ fn file_listing_construction_inventory(
   // canonical fields/strings are borrowed, never copied as another JSON tree.
   @execution.compose_preparation_representation([
     projected,
+    native_file_listing_rows_inventory(),
     {
       record_headers: 2L * text.record_headers + 2L * hash.record_headers + 24L,
       reference_slots: 2L * text.reference_slots +

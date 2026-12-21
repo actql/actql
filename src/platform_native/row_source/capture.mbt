@@ -110,6 +110,7 @@ struct NativeRelationFileCapture {
   mut response_provider : NativeRelationFilePreparedProvider?
   mut run : @rows.RowRun?
   mut responses : @rows.RowRunResponseBorrow?
+  mut listing_rows : NativeFileListingRows?
   mut root : @files.Root?
   mut rejected_root : @files.NativeRootOpenFailure?
   mut observation : @files.NativeFileObservation?
@@ -826,6 +827,7 @@ fn prepare_native_relation_file_capture_original(
     response_provider: prepared_provider,
     run: None,
     responses: None,
+    listing_rows: None,
     root: None,
     rejected_root: None,
     observation: None,
@@ -1001,18 +1003,35 @@ fn prepare_native_relation_file_capture_original(
           Row(issue)
         }),
       )
+    } else if original
+      is (ManagedFileListingAcquisition(_, _, _, provider)
+      | ManagedFileQueryListingAcquisition(_, _, provider)) {
+      let borrow = () => {
+        match original {
+          ManagedFileListingAcquisition(acquisition, _, _, _) =>
+            @rows.borrow_row_input_run_responses(run, acquisition)
+          ManagedFileQueryListingAcquisition(acquisition, _, _) =>
+            @rows.borrow_row_run_responses(run, acquisition)
+          _ => Err(@rows.InvalidState)
+        }
+      }
+      let rows = file_require(
+        prepare_native_file_listing_rows(
+          run,
+          limits.page,
+          provider.issuer,
+          borrow,
+          responses => owner.responses = Some(responses),
+          () => owner.transport_retired && owner.transient_retired,
+        ).map_err(issue => Row(issue)),
+      )
+      owner.listing_rows = Some(rows)
     } else {
       file_require(
         @rows.begin_row_run_with_page_limits(
           run,
           limits.page,
           limits.page.max_rows,
-          reference_issuer=match original {
-            ManagedFileListingAcquisition(_, _, _, listing)
-            | ManagedFileQueryListingAcquisition(_, _, listing) =>
-              Some(listing.issuer)
-            _ => None
-          },
         ).map_err(issue => Row(issue)),
       )
       let borrowed = match original {
@@ -1050,9 +1069,7 @@ fn prepare_native_relation_file_capture_original(
         owner.listing_last_ms = now
       }
       file_require(
-        @rows.begin_row_run_listing_request(run, None, 0L).map_err(issue => {
-          Row(issue)
-        }),
+        owner.listing_rows.unwrap().begin_request().map_err(issue => Row(issue)),
       )
     }
     Ok(owner)
@@ -1093,6 +1110,13 @@ fn NativeRelationFileCapture::open_file(
           self.run.unwrap(),
           acquisition,
         ).map_err(issue => Row(issue)),
+      )
+    Some(
+      ManagedFileListingAcquisition(_, _, _, _)
+      | ManagedFileQueryListingAcquisition(_, _, _),
+    ) =>
+      file_require(
+        self.listing_rows.unwrap().begin_response().map_err(issue => Row(issue)),
       )
     _ =>
       file_require(
@@ -1371,12 +1395,10 @@ fn NativeRelationFileCapture::admit_response(
         raise FileCaptureStop(Unavailable)
       }
       file_require(
-        @rows.begin_charged_row_run_listing_page(
-          run,
-          self.charge.unwrap(),
-          body,
-          elapsed,
-        ).map_err(issue => Row(issue)),
+        self.listing_rows
+        .unwrap()
+        .begin_page(self.charge.unwrap(), body, elapsed)
+        .map_err(issue => Row(issue)),
       )
       self.charge = None
       self.bytes = Some(body)
@@ -1601,31 +1623,28 @@ fn NativeRelationFileCapture::advance_original(
             self.phase = Parsed
           }
         }
-      Listing => {
-        let poll = file_require(
-          @rows.advance_row_run_listing_page(
-            self.run.unwrap(),
-            quantum,
-            elapsed_ms.unwrap(),
-          ).map_err(issue => Row(issue)),
-        )
-        match poll {
-          @rows.ListingPageContinue(_) => ()
-          @rows.ListingPageComplete(..) => {
-            file_require(
-              @rows.finish_row_run(self.run.unwrap()).map_err(issue => {
-                Row(issue)
-              }),
-            )
+      Listing =>
+        match
+          file_require(
+            self.listing_rows
+            .unwrap()
+            .advance(quantum, elapsed_ms.unwrap())
+            .map_err(issue => Row(issue)),
+          ) {
+          ListingPending => ()
+          ListingPageReturned => {
             if !@rows.discard_relation_document_original(self.document.unwrap()) {
               raise FileCaptureStop(ForeignOriginal)
             }
             self.document = None
             self.bytes = None
-            self.phase = Parsed
+            self.transient_retired = true
+          }
+          ListingCaptured(capture) => {
+            self.result = Some(capture)
+            self.phase = Captured
           }
         }
-      }
       Parsed => {
         self.transient_retired = true
         if self.acquisition is Some(ManagedFileKeyedAcquisition(_, _, _, _)) {
@@ -1852,6 +1871,7 @@ pub fn NativeRelationFileCapture::close(
     self.result = None
     self.charge = None
     self.responses = None
+    self.listing_rows = None
     self.response_provider = None
     self.declaration = None
     self.acquisition = None

@@ -17,6 +17,8 @@ import {
 }
 
 // Values
+pub fn native_file_listing_rows_inventory() -> @execution_relation.PreparationRepresentationUnits
+
 pub fn native_ordered_target_capture_initial_capacity(NativeRelationFilePreparedProvider, Int32) -> @execution_relation.ExecutionCapacity?
 
 pub fn native_ordered_target_capture_selector_valid(NativeRelationFilePreparedProvider, String) -> Bool
@@ -54,6 +56,8 @@ pub fn native_relation_file_target_io_capacity(NativeRelationFilePreparedProvide
 pub fn native_relation_file_target_read_io_capacity(NativeRelationFilePreparedProvider, Int32, response_bytes? : Int32?, ordered_wire_utf16? : Int32?) -> @execution_relation.ExecutionCapacity?
 
 pub fn native_relation_file_target_update_construction(NativeRelationFilePreparedProvider, Int32, Int32, String) -> (@execution_relation.ExecutionCapacity, Int64)?
+
+pub fn prepare_native_file_listing_rows(@client_row_source_host.RowRun, @client_row_source_host.RowPageLimits, @value_admission.ReferenceIssuer, () -> Result[@client_row_source_host.RowRunResponseBorrow, @client_row_source_host.RowHostIssue], (@client_row_source_host.RowRunResponseBorrow) -> Unit, () -> Bool) -> Result[NativeFileListingRows, @client_row_source_host.RowHostIssue]
 
 pub fn prepare_native_managed_relation_file_input_capture(@installed_arena_control.InstalledArenaHost, @installed_arena_control.InstalledArenaRetainedExecution, @client_row_source_host.RowDeclaration, @client_local_host.ClientInstalledSourceRead, @client_local_host.ClientInstalledWholeSourceCapacity, @execution_relation.ExecutionCapacity, String, NativeRelationFileSelection, NativeRelationFileLimits, prepared_provider? : NativeRelationFilePreparedProvider?, root_primitives? : @physical_ports.LocalFilesystemPrimitives[@filesystem.NativeFilesystemIssue]) -> Result[NativeRelationFileCapture, NativeRelationFileFailure]
 
@@ -96,6 +100,21 @@ pub fn project_native_relation_file_listing_page(NativeRelationFilePreparedProvi
 // Errors
 
 // Types and methods
+pub(all) enum NativeFileListingProgress {
+  ListingPending
+  ListingPageReturned
+  ListingCaptured(@client_row_source_host.RowSourceCapture)
+}
+
+pub struct NativeFileListingRows {
+  // private fields
+}
+pub fn NativeFileListingRows::advance(Self, Int32, Int64) -> Result[NativeFileListingProgress, @client_row_source_host.RowHostIssue]
+pub fn NativeFileListingRows::begin_page(Self, @client_row_source_host.RowPageCharge, Bytes, Int64) -> Result[Unit, @client_row_source_host.RowHostIssue]
+pub fn NativeFileListingRows::begin_request(Self) -> Result[Unit, @client_row_source_host.RowHostIssue]
+pub fn NativeFileListingRows::begin_response(Self) -> Result[Unit, @client_row_source_host.RowHostIssue]
+pub fn NativeFileListingRows::charge(Self, Bytes) -> Result[@client_row_source_host.RowPageCharge, @client_row_source_host.RowHostIssue]
+
 pub(all) enum NativeManagedFileRowsInput {
   QueryRows(@client_row_source_host.RowAcquisition)
   WholeRows(@client_local_host.ClientInstalledWholeSourceCapacity)

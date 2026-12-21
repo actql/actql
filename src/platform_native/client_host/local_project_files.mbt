@@ -254,6 +254,15 @@ fn native_project_listing_sources(
       bytes,
       bytes,
     )
+    is Some(report) &&
+    @execution.preparation_representation_cost(
+      @row_file.native_file_listing_rows_inventory(),
+    )
+    is Some(driver) &&
+    @execution.execution_capacity(
+      @execution.execution_capacity_retained_bytes(report) + driver,
+      @execution.execution_capacity_execution_bytes(report) + driver,
+    )
     is Some(report) else {
     return Err(())
   }
@@ -405,7 +414,7 @@ async fn receive_project_directory(
     (_, wire) => known.contains(wire),
     _ => true,
   )
-  guard @rows.begin_row_run_with_page_limits(
+  guard @row_file.prepare_native_file_listing_rows(
       run,
       {
         max_bytes: limits.max_page_bytes,
@@ -413,15 +422,14 @@ async fn receive_project_directory(
         max_depth: 16,
         max_rows: limits.max_files,
       },
-      limits.max_files,
-      reference_issuer=Some(issuer),
+      issuer,
+      borrow,
+      _ => (),
+      () => stopped.val,
     )
-    is Ok(_) &&
-    borrow() is Ok(responses) &&
-    @rows.bind_row_run_response_borrow_cleanup(responses, () => stopped.val)
-    is Ok(_) &&
-    @rows.begin_row_run_response_attempt(responses) is Ok(_) &&
-    @rows.begin_row_run_listing_request(run, None, 0L) is Ok(_) &&
+    is Ok(listing) &&
+    listing.begin_request() is Ok(_) &&
+    listing.begin_response() is Ok(_) &&
     allowed() else {
     return project_listing_refused(read=Some(read))
   }
@@ -449,7 +457,7 @@ async fn receive_project_directory(
   }
   let items : Array[Json] = []
   let mut page_bytes = 64
-  let started = @env.now().reinterpret_as_int64()
+  let started = native_file_monotonic_now()
   let observed = (physical.list)(check_project, (
     path,
     version,
@@ -512,32 +520,25 @@ async fn receive_project_directory(
     "request_token": Json::null(),
     "next_token": Json::null(),
   }
-  let elapsed = @env.now().reinterpret_as_int64() - started
-  guard @rows.begin_row_run_listing_page(
-      run,
-      @utf8.encode(body.stringify()),
-      elapsed,
-    )
-    is Ok(_) else {
+  let page = @utf8.encode(body.stringify())
+  let now = native_file_monotonic_now()
+  guard started >= 0L &&
+    now >= started &&
+    listing.charge(page) is Ok(charge) &&
+    listing.begin_page(charge, page, now - started) is Ok(_) else {
     return refusal
   }
+  let mut last = now
   while allowed() {
-    match @rows.advance_row_run_listing_page(run, 64, elapsed) {
-      Ok(ListingPageComplete(..)) => break
-      Ok(ListingPageContinue(..)) => ()
-      Err(_) => return refusal
+    let now = native_file_monotonic_now()
+    if now < last {
+      return refusal
     }
-  }
-  guard allowed() &&
-    @rows.finish_row_run(run) is Ok(_) &&
-    @rows.begin_row_capture(run) is Ok(_) else {
-    return refusal
-  }
-  while allowed() {
-    match @rows.advance_row_capture(run, 64) {
-      Ok((true, _)) =>
-        return { ..refusal, capture: @rows.capture_row_run(run).to_option(), }
-      Ok((false, _)) => ()
+    last = now
+    match listing.advance(64, now - started) {
+      Ok(ListingPending | ListingPageReturned) => ()
+      Ok(ListingCaptured(capture)) =>
+        return { ..refusal, capture: Some(capture), }
       Err(_) => return refusal
     }
   }
