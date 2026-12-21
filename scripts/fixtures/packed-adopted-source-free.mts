@@ -8,7 +8,8 @@ import type {NodeConnectionOptions} from '@actql/node';
 import type {AddressInfo} from 'node:net';
 import type {ServerOptions} from 'node:https';
 
-type Observe = NonNullable<Parameters<typeof openInstalledRemoteHttpHost>[0]['authorization']['observe']>;
+type RemoteAuthorization = Parameters<typeof openInstalledRemoteHttpHost>[0]['authorization'];
+type Observe = NonNullable<RemoteAuthorization['observe']>;
 
 export async function withPackedAdoptedSourceFree<T>(mode: 'local' | 'remote', directory: string,
   observe: Observe, use: (options: NodeConnectionOptions) => Promise<T>) {
@@ -34,9 +35,9 @@ export async function withPackedAdoptedQueryHost<T>(mode: 'local' | 'remote', di
   } finally {guard?.close();}
 }
 
-export async function withPackedAdoptedHost<T>({mode, directory, realization, observe, tls, resolveSourceSecret}: {
+export async function withPackedAdoptedHost<T>({mode, directory, realization, observe, tls, resolveSourceSecret, decide}: {
   directory: string; realization: string; observe?: Observe; resolveSourceSecret?: () => never;
-} & ({mode: 'local'; tls?: undefined} | {mode: 'remote'; tls: ServerOptions}),
+} & ({mode: 'local'; tls?: undefined; decide?: undefined} | {mode: 'remote'; tls: ServerOptions; decide?: RemoteAuthorization['decide']}),
 use: (options: NodeConnectionOptions, closeHost?: () => Promise<void>) => Promise<T>) {
   if (mode === 'local') {
     return use({mode, owner: 'local', durability: 'durable',
@@ -48,6 +49,7 @@ use: (options: NodeConnectionOptions, closeHost?: () => Promise<void>) => Promis
     ...(resolveSourceSecret === undefined ? {} : {resolveSourceSecret}), authorization: {
     principal: 'operator', connection: 'cli', realization,
     currentAccount: subject => subject === 'operator' ? account : undefined, observe,
+    ...(decide === undefined ? {} : {decide}),
   }, authenticate: header => header === 'Bearer fixture-token' ? 'operator' : undefined});
   const server = createServer(tls, host.handler);
   try {

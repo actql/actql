@@ -37,6 +37,7 @@ export type AdoptedDuckDbSources = Omit<OpenInput, keyof DuckDbSource | 'reverse
   sources: readonly [DuckDbSource, ...DuckDbSource[]];
   reverseSourceFields?: boolean;
   configuredHttps?: boolean;
+  delegatedSource?: Readonly<{sourceRef: string; answeringAuthority: string}>;
   searchRevisions?: number;
   environment?: NodeJS.ProcessEnv;
 };
@@ -47,7 +48,7 @@ export function adoptNativeDuckDbQueryFixture({database, schema, table, alias, .
 
 export async function adoptNativeDuckDbSources({directory, sources, checkedEnvironment, capacity, reverseSourceFields,
   resultNames = ['main'], cancellation = false, sourceRead = 'allow', store, standardResultStore,
-  configuredHttps, searchRevisions,
+  configuredHttps, searchRevisions, delegatedSource,
   environment: processEnvironment}: AdoptedDuckDbSources,
 packageDirectory: string, duckdbPackage = join(packageDirectory, 'package.json')) {
   const runtime = await realpath(join(packageDirectory, '_build/local-runtime'));
@@ -97,15 +98,21 @@ packageDirectory: string, duckdbPackage = join(packageDirectory, 'package.json')
     environmentName: 'environment.json', capacity, configuredHttps});
   const {data_policy_cids: _, ...resultRead} = read.native.result_read;
   const retained = {...resultRead, accepted_run_policy: true, result_names: [...resultNames].sort()};
+  const delegatedRef = delegatedSource?.sourceRef;
+  if (delegatedRef !== undefined) {
+    assert(configuredHttps && bindings.some(binding => binding.source_ref === delegatedRef));
+  }
+  const directReadRefs = bindings.map(binding => binding.source_ref).filter(ref => ref !== delegatedRef).sort();
   const account = {version: 'actql-execution-account-config/0.1', account_id: 'operator', entries: [
     ...(cancellation ? [permission('cancel', 'run', 'cancel')] : []),
     permission('publish', 'run', ['publish', 'submit']),
     {...permission('read-result', 'result/main', 'read'),
       resource: {any_of: retained.result_names.map(name => 'result/' + name)}},
     permission('read-run', 'run', 'read'),
-    {...permission('read-source', resident.source_ref, 'read'),
-      outcome: sourceRead,
-      resource: {any_of: bindings.map(binding => binding.source_ref).sort()}},
+    ...(directReadRefs.length === 0 ? [] : [{...permission('read-source', resident.source_ref, 'read'),
+      outcome: sourceRead, resource: {any_of: directReadRefs}}]),
+    ...(delegatedRef === undefined ? [] : [{...permission('read-source-delegated', delegatedRef, 'read'),
+      outcome: 'delegate'}]),
     permission('write-source', 'duckdb-acquired', 'write'),
   ]};
   const boundSource = reverseSourceFields ? Object.fromEntries(Object.entries(resident).reverse()) : resident;
@@ -119,7 +126,10 @@ packageDirectory: string, duckdbPackage = join(packageDirectory, 'package.json')
         submission_ttl_ms: 86400000, journal_record_limit: 1024, journal_snapshot_bytes: 8388608,
         installation_files: [...written.files, 'read-installation.json', 'run-installation.json', 'source-installation.json'].sort(),
         run_policy_profile_file: 'profile.json', source_file: 'source-installation.json',
-        run_file: 'run-installation.json', read_file: 'read-installation.json'},
+        run_file: 'run-installation.json', read_file: 'read-installation.json',
+        ...(delegatedSource === undefined ? {} : {source_acquisition_answering_authorities: [{
+          source_ref: delegatedSource.sourceRef, answering_authorities: [delegatedSource.answeringAuthority],
+        }]})},
     }}),
     'read-installation.json': canonicalText({...read, native: {...read.native, result_read: retained}}),
     'run-installation.json': canonicalText(run),

@@ -6,36 +6,31 @@ import {createHash} from 'node:crypto';
 import {writeFileSync} from 'node:fs';
 import {access, copyFile, readFile, writeFile} from 'node:fs/promises';
 import {createRequire} from 'node:module';
-import {userInfo} from 'node:os';
 import {basename, resolve} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import {setTimeout as delay} from 'node:timers/promises';
 import {canonical, expectedTwoSourceResults, loadTwoSourceFixtures, observeTwoSourceProvider,
-  readTwoSourceJournal, openTwoSourcePublicHost, exerciseTwoSourcePublicQuery, adoptTwoSourceFixture,
+  readTwoSourceJournal, exerciseTwoSourcePublicQuery, adoptTwoSourceFixture,
   readCommittedRunSourceEvidence,
   verifyTwoSourceRetained} from './two-source-public-query.mjs';
 
 import {observeCommittedUnstartedRun, withPackedAdoptedHost} from './packed-adopted-source-free.mjs';
 import type {Client, NodeConnectionOptions, RunReference} from '@actql/node';
 
-type PublicHostInput = Parameters<typeof openTwoSourcePublicHost>[0];
 type Installation = Awaited<ReturnType<typeof import('./two-source-public-query.mjs').installTwoSourceFixtures>>;
 type SubmissionRef = ReturnType<Client['newSubmission']>;
 type Journal = ReturnType<typeof readTwoSourceJournal>;
 type Configuration = {
   root: string; fixtureDirectory: string; installation: Installation;
-  authorization: PublicHostInput['authorization'];
-  runtime: {sdk: string; local: string; duckdbPackage: string};
+  runtime: {sdk: string; duckdbPackage: string};
 };
 type ObservationDetail = {task?: number; ref?: RunReference};
-type InspectAcquisition = (input: {requestId: string; principalId: string;
-  connection: {mode: 'remote'; owner: 'remote'}}) => Promise<{state: string; ref?: RunReference}>;
 type CrashReport = {submissionRef: SubmissionRef; ref: RunReference; journal: Journal};
 type ProviderFailure = Error & {code?: string};
 const [configurationPath, action, caseName = action, replayLane] = process.argv.slice(2);
 const configuration: Configuration = JSON.parse(await readFile(configurationPath, 'utf8'));
-const {root, fixtureDirectory, runtime, installation, authorization: baseAuthorization} = configuration;
+const {root, fixtureDirectory, runtime, installation} = configuration;
 for (const key of ['ACTQL_LOCAL_SOURCE_PROFILE', 'ACTQL_LOCAL_EFFECT_PROFILE', 'ACTQL_LOCAL_STATE_DIR']) {
   assert.equal(process.env[key], undefined, `${key} must not leak into acceptance`);
 }
@@ -73,7 +68,7 @@ const adoptedSecondSourceInterruption =
   (failedRightSource && ['failure-second', 'recover-failure-second'].includes(action)) ||
   (stoppedBeforeRightSource && ['cancel-second-boundary', 'recover-cancelled-second'].includes(action));
 const adoptedAcceptance = action === 'public-success' || action === 'retained' || adoptedRestart || valuesReplay ||
-  adoptedSecondSourceInterruption;
+  adoptedSecondSourceInterruption || action === 'combined-crash' || action === 'combined-resume';
 const {connect}: Pick<typeof import('@actql/node'), 'connect'> =
   await import(adoptedAcceptance ? '@actql/node' : runtime.sdk);
 const duckdb = createRequire(runtime.duckdbPackage)('@duckdb/node-api');
@@ -731,36 +726,32 @@ if (valuesReplay) {
   await exerciseAdoptedSecondSourceInterruption();
 } else if (action === 'combined-crash' || action === 'combined-resume') {
   assert.equal(caseName, 'https-delegated-source');
-  const {openInstalledRemoteHttpHost}: Pick<PublicHostInput, 'openInstalledRemoteHttpHost'> =
-    await import(runtime.local);
+  provider.restore();
+  const crash = action === 'combined-crash';
   const directory = resolve(root, `${caseName}-state`);
-  const journalPath = resolve(directory, 'state/client.sqlite3');
-  const profilePath = resolve(root, `${caseName}.profile.json`);
-  const document = fixture.leftOnly;
-  let submissionRef: SubmissionRef;
+  const sourceRef = fixture.environments.left.schema_snapshots[0].source_ref;
+  const databases = crash
+    ? await adoptTwoSourceFixture({directory, mode: 'https', fixture, installation,
+      duckdbPackage: runtime.duckdbPackage, resultNames: ['single_source'],
+      delegatedSource: {sourceRef, answeringAuthority: 'host-policy'}})
+    : {left: resolve(directory, basename(installation.databases.left)),
+      right: resolve(directory, basename(installation.databases.right))};
+  const acquired = observeTwoSourceProvider(duckdb, databases);
+  const noSourceIo = () => {
+    assert.deepEqual(acquired.snapshot().sourceProviderOpens, []);
+    assert.equal(acquired.snapshot().sourceIo, 0);
+  };
+  let submissionRef: SubmissionRef | undefined;
   let decisions = 0;
   function journalRows() {
-    const db = new DatabaseSync(journalPath, {readOnly: true});
+    const db = new DatabaseSync(resolve(directory, 'state/client.sqlite3'), {readOnly: true});
     try {
       return db.prepare('SELECT namespace, record_key, revision, body FROM actql_records WHERE namespace IN (?, ?) ORDER BY namespace')
-        .all('client_runs', 'client_source_acquisition_originals') as {namespace: string; record_key: string; revision: number; body: Uint8Array}[];
+        .all('client_runs', 'client_source_acquisition_originals') as
+          {namespace: string; record_key: string; revision: number; body: Uint8Array}[];
     } finally {db.close();}
   }
-  if (action === 'combined-crash') {
-    const profile = JSON.parse(await readFile(installation.profiles.left, 'utf8'));
-    const account = JSON.parse(profile.accountConfigurationWire);
-    account.entries[0].outcome = 'delegate';
-    profile.accountConfigurationWire = canonical(account);
-    await writeFile(profilePath, canonical(profile));
-  }
-  const authorization: PublicHostInput['authorization'] = {...baseAuthorization,
-    answeringAuthorities: ['host-policy'],
-    decide(view: {subject: Readonly<Record<string, string>>}) {
-      decisions++;
-      return {decision: 'permit', subject: view.subject, authority: 'host-policy'};
-    },
-    async faultInjection(name: string, detail: ObservationDetail) {
-    if (action !== 'combined-crash' || name !== 'dispatch_reserved') return;
+  const restore = crash ? observeCommittedUnstartedRun(directory, true, () => {
     const [run, original] = journalRows();
     assert.equal(run.namespace, 'client_runs');
     const state = JSON.parse(Buffer.from(run.body).toString('utf8'));
@@ -770,44 +761,54 @@ if (valuesReplay) {
     assert.equal(original.revision, 0);
     const source = JSON.parse(Buffer.from(original.body).toString('utf8'));
     assert.equal(source.acquisitions.length, 1);
-    noIo();
+    assert.equal(source.acquisitions[0].source_ref, sourceRef);
+    assert.equal(source.acquisitions[0].delegated_read.authority, 'host-policy');
+    noSourceIo();
     assert.equal(decisions, 1);
-    writeFileSync(reportPath, JSON.stringify({ref: detail.ref, submissionRef,
-      requestId: JSON.parse(state.request).caller_request_id, provider: provider.snapshot()}));
+    assert(submissionRef);
+    const {ref} = readReservedTwoSourceOriginal(directory);
+    writeFileSync(reportPath, JSON.stringify({ref, submissionRef,
+      requestId: JSON.parse(state.request).caller_request_id, provider: acquired.snapshot()}));
     process.kill(process.pid, 'SIGKILL');
-    await new Promise(() => {});
-  }};
-  const running = await openTwoSourcePublicHost({connect, openInstalledRemoteHttpHost, directory,
-    sourceProfilePath: profilePath,
-    tls, authorization, hostCapacityPolicy: installation.hostCapacityPolicy});
-  const client = await running.connect();
+  }) : undefined;
   try {
-    if (action === 'combined-crash') {
-      submissionRef = client.newSubmission({nonce: caseName});
-      const run = await client.startSource(document, {format: 'json', submissionRef});
-      await run.wait({signal: AbortSignal.timeout(30_000)});
-      throw new Error('Source crash checkpoint did not run');
-    }
-    const crash = JSON.parse(await readFile(resolve(root, `${caseName}.combined-crash.json`), 'utf8'));
-    const lookup = await client.lookupSubmission(crash.submissionRef);
-    assert.equal(lookup.kind, 'ready');
-    assert.deepEqual(lookup.admission.ref, crash.ref);
-    const inspect = running.host?.inspectAcquisition as InspectAcquisition | undefined;
-    const inspectOriginal = () => inspect?.({requestId: crash.requestId, principalId: userInfo().username,
-      connection: {mode: 'remote', owner: 'remote'}});
-    if (inspect !== undefined) assert.equal((await inspectOriginal())?.state, 'not_started');
-    const run = await client.startSource(document, {format: 'json', submissionRef: crash.submissionRef});
-    assert.deepEqual(run.ref, crash.ref);
-    const state = await run.wait({signal: AbortSignal.timeout(30_000)});
-    assert.equal(state.status, 'failed');
-    assert.equal(state.control?.physical_stop, 'confirmed');
-    assert.equal(decisions, 0, 'replay must use the original admission without asking again');
-    noIo();
-    assert.equal(journalRows().filter(row => row.namespace === 'client_runs').length, 1);
-    await report({ref: crash.ref, provider: provider.snapshot()});
+    await withPackedAdoptedHost({mode: 'remote', directory, realization: 'duckdb-acquired', tls,
+      decide(view) {
+        decisions++;
+        assert.equal(view.tuple.resource, sourceRef);
+        assert.deepEqual(view.answeringAuthorities, ['host-policy']);
+        return {decision: 'permit', subject: view.subject, authority: 'host-policy'};
+      }}, async options => {
+      const client = await connect(options);
+      try {
+        if (crash) {
+          submissionRef = client.newSubmission({nonce: caseName});
+          const run = await client.startSource(fixture.leftOnly, {format: 'json', submissionRef});
+          await run.wait({signal: AbortSignal.timeout(30_000)});
+          throw new Error('Source crash checkpoint did not run');
+        }
+        const previous = JSON.parse(await readFile(resolve(root, `${caseName}.combined-crash.json`), 'utf8'));
+        const lookup = await client.lookupSubmission(previous.submissionRef);
+        assert.equal(lookup.kind, 'ready');
+        assert.deepEqual(lookup.admission.ref, previous.ref);
+        const [unstarted] = readTwoSourceJournal(directory);
+        assert.equal(unstarted.caller_request_id, previous.requestId);
+        assert.equal(unstarted.run_definition_cid, previous.ref.runDefinitionCid);
+        assert.equal(unstarted.physical_start_reserved, 0);
+        const run = await client.startSource(fixture.leftOnly, {format: 'json', submissionRef: previous.submissionRef});
+        assert.deepEqual(run.ref, previous.ref);
+        const state = await run.wait({signal: AbortSignal.timeout(30_000)});
+        assert.equal(state.status, 'failed');
+        assert.equal(state.control?.physical_stop, 'confirmed');
+        assert.equal(decisions, 0, 'replay must use the original admission without asking again');
+        noSourceIo();
+        assert.equal(journalRows().filter(row => row.namespace === 'client_runs').length, 1);
+        await report({ref: previous.ref, provider: acquired.snapshot()});
+      } finally {await client.close();}
+    });
   } finally {
-    try {await client.close();}
-    finally {await running.close();}
+    restore?.();
+    acquired.restore();
   }
 } else if (action === 'public-success') {
   provider.restore();

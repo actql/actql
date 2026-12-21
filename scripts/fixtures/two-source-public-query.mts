@@ -6,8 +6,6 @@ import {execFileSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {existsSync} from 'node:fs';
 import {mkdir, readFile, realpath, writeFile} from 'node:fs/promises';
-import {createServer} from 'node:https';
-import {userInfo} from 'node:os';
 import {basename, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {DatabaseSync} from 'node:sqlite';
@@ -15,10 +13,8 @@ import {exercisePublicQueryInput, observeSiblingResultReaders, observeTwoSourceP
 import {withPackedAdoptedHost} from './packed-adopted-source-free.mjs';
 import type {FixtureConnection, PublicQuerySuccess} from './public-query-input.mjs';
 import type {ServerOptions} from 'node:https';
-import type {AddressInfo} from 'node:net';
 import type {Client, NodeConnectionOptions, RunReference} from '@actql/node';
 import type {HostInstallation} from '../../packages/local-node/index.d.ts';
-import type {openInstalledRemoteHttpHost as openRemote} from '../../adapters/host-node/embedded-local.mjs';
 import type {AdoptedDuckDbSources} from './native-duckdb-query-adoption.mjs';
 
 type FixtureRow = Record<string, string | number | null>;
@@ -43,16 +39,6 @@ type FixtureInstaller = {DuckDBInstance: {create(database?: string): Promise<{
   connect(): Promise<FixtureConnection>; closeSync(): void;
 }>}};
 type Mode = 'local' | 'https';
-type HostInputs = {
-  connect(options: NodeConnectionOptions): Promise<Client>;
-  openInstalledRemoteHttpHost: typeof openRemote;
-  tls: ServerOptions; authorization?: HostInstallation['authorization'];
-};
-
-type OpenInput = HostInputs & {
-  directory: string; sourceProfilePath: string;
-  hostCapacityPolicy: Installation['hostCapacityPolicy'];
-};
 type Retained = {
   mode: Mode;
   directory: string;
@@ -61,7 +47,9 @@ type Retained = {
   submission: {document: string; format: 'json' | 'aql-text'};
   payload?: Awaited<ReturnType<typeof readJoinedPayload>>;
 };
-type AdoptedInputs = Pick<HostInputs, 'connect' | 'tls'> & {
+type AdoptedInputs = {
+  connect(options: NodeConnectionOptions): Promise<Client>;
+  tls: ServerOptions;
   duckdb: Parameters<typeof observeTwoSourceProvider>[0]; fixture: TwoSourceFixture;
 };
 
@@ -252,33 +240,11 @@ export function expectedTwoSourceResults(fixture: Pick<TwoSourceFixture, 'expect
     columns: fixture.expected.columns}};
 }
 
-export async function openTwoSourcePublicHost({connect, openInstalledRemoteHttpHost,
-  directory, sourceProfilePath, tls, authorization, hostCapacityPolicy}: OpenInput) {
-  const host = await openInstalledRemoteHttpHost({directory, sourceProfilePath, authorization, hostCapacityPolicy,
-    authenticate: header => header === 'Bearer fixture-token' ? userInfo().username : undefined});
-  const server = createServer(tls, host.handler);
-  try {
-    await new Promise<void>((done, reject) => {
-      server.once('error', reject);
-      server.listen(0, '127.0.0.1', done);
-    });
-  } catch (error) {
-    await host.close();
-    throw error;
-  }
-  const options: NodeConnectionOptions = {mode: 'remote', durability: 'durable', token: 'fixture-token',
-    endpoint: `https://127.0.0.1:${(server.address() as AddressInfo).port}/`};
-  return {connect: () => connect(options), host, async close() {
-    server.closeAllConnections();
-    try {await new Promise<void>(done => server.close(() => done()));}
-    finally {await host.close();}
-  }};
-}
-
 export async function adoptTwoSourceFixture({directory, mode, fixture, installation, duckdbPackage,
-  broad = false, equalContent = false, sharedDatabase = false, cancellation = false, resultNames}: {
+  broad = false, equalContent = false, sharedDatabase = false, cancellation = false, resultNames, delegatedSource}: {
   directory: string; mode: Mode; fixture: TwoSourceFixture; installation: Installation; duckdbPackage: string;
   broad?: boolean; equalContent?: boolean; sharedDatabase?: boolean; cancellation?: boolean; resultNames: string[];
+  delegatedSource?: AdoptedDuckDbSources['delegatedSource'];
 }) {
   const adopter = process.env.ACTQL_TEST_QUERY_DUCKDB_ADOPTER ??
     fileURLToPath(new URL('./native-duckdb-query-adoption.mjs', import.meta.url));
@@ -293,7 +259,7 @@ export async function adoptTwoSourceFixture({directory, mode, fixture, installat
   // Preserve the Host capacity and use the shared default for search revisions.
   const request: AdoptedDuckDbSources = {directory, sources, checkedEnvironment: fixture.checkedEnvironment,
     capacity: installation.hostCapacityPolicy, searchRevisions: 10, resultNames, cancellation,
-    configuredHttps: mode === 'https'};
+    configuredHttps: mode === 'https', ...(delegatedSource === undefined ? {} : {delegatedSource})};
   execFileSync(process.execPath, [adopter, JSON.stringify(request), duckdbPackage], {timeout: 30_000});
   return {
     left: await realpath(resolve(directory, basename(sources[0].database))),

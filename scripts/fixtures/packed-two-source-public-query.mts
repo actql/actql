@@ -2,17 +2,15 @@
 // The same acceptance helper and fresh-process driver back the source tests.
 import assert from 'node:assert/strict';
 import {execFile, spawnSync} from 'node:child_process';
-import {generateKeyPairSync} from 'node:crypto';
 import {access, mkdir, readFile, writeFile} from 'node:fs/promises';
 import {createRequire} from 'node:module';
-import {userInfo} from 'node:os';
 import {resolve} from 'node:path';
 import {setTimeout as delay} from 'node:timers/promises';
 import {fileURLToPath} from 'node:url';
 import {promisify} from 'node:util';
 import {connect} from '@actql/node';
 import {openInstalledRemoteHttpHost} from '@actql/local-node/http-host';
-import {canonical, loadTwoSourceFixtures, installTwoSourceFixtures}
+import {loadTwoSourceFixtures, installTwoSourceFixtures}
   from './two-source-public-query.mjs';
 
 type Provider = ReturnType<ReturnType<typeof import('./two-source-public-query.mjs').observeTwoSourceProvider>['snapshot']>;
@@ -55,25 +53,9 @@ try {
   for (const name of ['remote.key', 'remote.crt']) {
     await writeFile(resolve(root, name), await readFile(name));
   }
-  const keys = generateKeyPairSync('ed25519');
-  const authorization = {
-    accountConfiguration: canonical({version: 'actql-execution-account-config/0.1',
-      account_id: 'two-source-host', entries: [{entry_id: 'allow-owned-test-run',
-        outcome: 'allow', principal: {all: true}, connection: {all: true},
-        resource: {all: true}, operation: {any_of: ['write']}, exclusions: []},
-      {entry_id: 'read-owned-test-run-results', outcome: 'allow',
-        principal: {any_of: [userInfo().username]},
-        connection: {any_of: ['actql-remote-host']},
-        resource: {any_of: ['result/joined', 'result/single_source', 'run']},
-        operation: {any_of: ['read']}, exclusions: []}]}),
-    reviewers: [{keyId: 'fixture-reviewer-key', reviewerId: 'fixture-reviewer',
-      principalId: 'fixture-reviewer', publicKey: keys.publicKey.export({type: 'spki', format: 'pem'})}],
-    hostKey: {keyId: 'fixture-host-key', privateKey: keys.privateKey.export({type: 'pkcs8', format: 'pem'})},
-  };
   const configuration = resolve(root, 'two-source-configuration.json');
   await writeFile(configuration, JSON.stringify({root, fixtureDirectory, installation,
-    authorization, runtime: {sdk: '@actql/node', local: '@actql/local-node/http-host',
-      duckdbPackage}}, null, 2) + '\n');
+    runtime: {sdk: '@actql/node', duckdbPackage}}, null, 2) + '\n');
   async function runChild(action: string, caseName = action, expectedSignal?: NodeJS.Signals) {
     const started = performance.now();
     const result = spawnSync(process.execPath, [driver, configuration, action, caseName],
