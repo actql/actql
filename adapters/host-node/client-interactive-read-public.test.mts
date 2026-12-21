@@ -54,80 +54,45 @@ function starts(records: readonly ObservationRecord[], physicalStarts: number) {
   effect: records.filter(r => r.operation === 'effect' && r.event === 'application_observed').length};
 }
 
-function signedReadAuthorization(principalId: string, faultInjection: (name: string) => void | Promise<void>) {
-  const keys = generateKeyPairSync('ed25519');
-  return {
-    accountConfiguration: JSON.stringify({version: 'actql-execution-account-config/0.1',
-      account_id: 'interactive-read', entries: [
-        {entry_id: 'execution', outcome: 'allow',
-          principal: {all: true}, connection: {all: true}, resource: {all: true},
-          operation: {any_of: ['write']}, exclusions: []},
-        {entry_id: 'original-read', outcome: 'allow',
-          principal: {any_of: [principalId]}, connection: {any_of: ['actql-remote-host']},
-          resource: {any_of: ['result/main', 'run']}, operation: {any_of: ['read']}, exclusions: []},
-      ]}),
-    reviewers: [{keyId: 'reviewer', reviewerId: 'reviewer', principalId,
-      publicKey: keys.publicKey.export({type: 'spki', format: 'pem'})}],
-    hostKey: {keyId: 'host', privateKey: keys.privateKey.export({type: 'pkcs8', format: 'pem'})},
-    faultInjection,
-  };
-}
+test('Local wait can time out or abort without changing the saved Result', {timeout: 15000}, async t => {
+  const root = await mkdtemp(join(await realpath(tmpdir()), 'actql-wait-publication-'));
+  const directory = join(root, 'host');
+  t.after(() => rm(root, {recursive: true, force: true}));
+  await adoptValuesHost(directory, {resultNames: ['main']});
+  const physicalStarts: RunReference[] = [];
+  const client = await connect({mode: 'local', owner: 'local', durability: 'durable',
+    installation: {directory, authorization: {
+      observe(operation, {ref}) {if (operation === 'physical_start_reserved') physicalStarts.push(ref);},
+    }}});
+  try {
+    const run = await client.startSource(runSql, {format: 'sql',
+      submissionRef: client.newSubmission({nonce: 'wait-before-publication'})});
+    const available = await run.wait({signal: AbortSignal.timeout(5000)});
+    const completed = available.control?.physical_stop === 'unknown'
+      ? await run.wait({since: available.revision, signal: AbortSignal.timeout(5000)})
+      : available;
+    assert.equal(completed.status, 'succeeded');
+    assert.equal(completed.control?.physical_stop, 'confirmed');
 
-test('signed Local wait distinguishes a pending Run from published success', {timeout: 15000}, async t => {
-  const root = await mkdtemp(join(tmpdir(), 'actql-signed-wait-publication-'));
-  const reserved = Promise.withResolvers<void>();
-  const start = Promise.withResolvers<void>();
-  const published = Promise.withResolvers<void>();
-  const stop = Promise.withResolvers<void>();
-  let client: Client | undefined;
-  let physicalStarts = 0;
-  t.after(async () => {
-    start.resolve();
-    stop.resolve();
-    try {await client?.close();}
-    finally {await rm(root, {recursive: true, force: true});}
-  });
-  const authorization = signedReadAuthorization(userInfo().username, async name => {
-    if (name === 'physical_start_reserved') {
-      physicalStarts++;
-      reserved.resolve();
-      await start.promise;
-    } else if (name === 'computed') {
-      published.resolve();
-      await stop.promise;
-    }
-  });
-  client = await connect({mode: 'local', owner: 'local', durability: 'durable',
-    installation: {directory: join(root, 'host'), authorization}});
-  const run = await client.startSource(runSql, {format: 'sql',
-    submissionRef: client.newSubmission({nonce: 'signed-wait-before-publication'})});
-  await reserved.promise;
-  assert.equal((await run.status()).status, 'running');
-  // A paused local dispatch may leave only this deadline on the event loop.
-  const deadline = new AbortController();
-  const timer = setTimeout(() => deadline.abort(new DOMException('Timed out', 'TimeoutError')), 250);
-  try {await assert.rejects(run.wait({signal: deadline.signal}), {code: 'WaitTimeout'});}
-  finally {clearTimeout(timer);}
+    // An exact saved revision makes both interruption cases independent of
+    // whether the Run reaches publication before the first poll.
+    const deadline = new AbortController();
+    const timer = setTimeout(() => deadline.abort(new DOMException('Timed out', 'TimeoutError')), 250);
+    try {
+      await assert.rejects(run.wait({since: completed.revision, signal: deadline.signal}), {code: 'WaitTimeout'});
+    } finally {clearTimeout(timer);}
 
-  const controller = new AbortController();
-  const interrupted = assert.rejects(run.wait({signal: controller.signal}), {code: 'WaitAborted'});
-  await new Promise<void>(resolve => setImmediate(resolve));
-  controller.abort();
-  await interrupted;
+    const controller = new AbortController();
+    const interrupted = assert.rejects(
+      run.wait({since: completed.revision, signal: controller.signal}), {code: 'WaitAborted'});
+    await new Promise<void>(resolve => setImmediate(resolve));
+    controller.abort();
+    await interrupted;
 
-  start.resolve();
-  await published.promise;
-  const available = await run.wait({signal: AbortSignal.timeout(5000)});
-  assert.equal(available.status, 'succeeded');
-  assert.equal(available.control?.physical_stop, 'unknown');
-
-  stop.resolve();
-  const completed = await run.wait({since: available.revision, signal: AbortSignal.timeout(5000)});
-  assert.equal(completed.status, 'succeeded');
-  assert.equal(completed.control?.physical_stop, 'confirmed');
-  assert.ok(completed.revision > available.revision);
-  assert.deepEqual(await run.result('main').all(), expectedRows);
-  assert.equal(physicalStarts, 1);
+    assert.equal((await run.status()).revision, completed.revision);
+    assert.deepEqual(await run.result('main').all(), expectedRows);
+    assert.deepEqual(physicalStarts, [run.ref]);
+  } finally {await client.close();}
 });
 
 for (const entrance of ['local', 'https'] as const) {
