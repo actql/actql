@@ -10,6 +10,8 @@ import {adoptNativeLocalForTest} from './native-local-adoption.mjs';
 import {compositeVectorFacts, compositeVectorRows, compositeVectorSchema} from './composite-vector-source-input.mjs';
 import {sourceRankingFacts, sourceRankingRows, sourceRankingSchema} from './source-ranking-public-input.mjs';
 import {vectorScalarSourceRows, vectorScalarSourceSchema} from './vector-scalar-source-input.mjs';
+import {nearestCarrierSourceRows, nearestCarrierSourceSchemas} from './nearest-carrier-source-data.mjs';
+import {nearestRequiredSourceRows} from './nearest-required-public-input.mjs';
 
 type FixtureSource = {
   resource: string;
@@ -17,6 +19,7 @@ type FixtureSource = {
   schema: Readonly<Record<string, unknown>>;
   facts: object;
   rows: readonly object[];
+  identity?: string;
 };
 
 // A declared File locator uses a Text key. Keep the authored candidate keys
@@ -54,10 +57,25 @@ const rankingSources: FixtureSource[] = [
   rows: source.rows.map(row => ({...row, key: String(row.id)})),
 }));
 
+function nearestProfile(data: typeof nearestCarrierSourceRows) {
+  const sourceKeys = {queries: 'request_id', candidates: 'item_id'} as const;
+  const sources: FixtureSource[] = (['queries', 'candidates'] as const).map(resource => ({
+    resource, alias: resource, identity: sourceKeys[resource],
+    schema: nearestCarrierSourceSchemas[resource], rows: data[resource],
+    facts: {relation_keys: {candidate_keys: [[sourceKeys[resource]]]}},
+  }));
+  return {connection: 'files/nearest_fixture', sources};
+}
+
 const profiles = {
   'file-vector': {connection: 'files/vector-fixture', sources: [scalarVectorSource]},
   'file-composite-vector': {connection: 'files/composite_fixture', sources: compositeSources},
   'file-source-ranking': {connection: 'files/score_fixture', sources: rankingSources},
+  'file-nearest': nearestProfile(nearestCarrierSourceRows),
+  'file-nearest-required': nearestProfile(nearestCarrierSourceRows),
+  'file-nearest-ties': nearestProfile(nearestRequiredSourceRows.ties),
+  'file-nearest-empty': nearestProfile(nearestRequiredSourceRows.empty),
+  'file-carrier-peer-scope': nearestProfile(nearestCarrierSourceRows),
 };
 
 export async function adoptNativeFileQuery({directory, configuredHttps, sourceRead = 'allow', profile}: {
@@ -80,11 +98,11 @@ export async function adoptNativeFileQuery({directory, configuredHttps, sourceRe
     views: sources.map(({resource, schema, facts}) =>
       ({resource, resource_kind: 'record', data_classification: 'internal', schema, facts})),
     query_aliases: sources.map(({alias, resource}) => ({name: alias, resource})),
-    data: sources.map(({resource}) => ({resource, items_path: [connection, resource, 'rows'],
-      key_path: [connection, resource, 'key'], primary_identity: 'key'})),
+    data: sources.map(({resource, identity = 'key'}) => ({resource, items_path: [connection, resource, 'rows'],
+      key_path: [connection, resource, 'key'], primary_identity: identity})),
   }}};
   await writeFile(file, canonicalText({[connection]: Object.fromEntries(
-    sources.map(({resource, rows}) => [resource, {key: ['key'], rows}]))}), {flag: 'wx'});
+    sources.map(({resource, rows, identity = 'key'}) => [resource, {key: [identity], rows}]))}), {flag: 'wx'});
   const sourceFile = 'source-installation.json';
   const local = config.native.local;
   local.source_file = sourceFile;

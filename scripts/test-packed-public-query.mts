@@ -95,6 +95,12 @@ for (const [source, destination] of [
   ['scripts/fixtures/vector-scalar-source-input.mjs', 'vector-scalar-source-input.mjs'],
   ['scripts/fixtures/composite-vector-source-input.mjs', 'composite-vector-source-input.mjs'],
   ['scripts/fixtures/source-ranking-public-input.mjs', 'source-ranking-public-input.mjs'],
+  ['scripts/fixtures/nearest-carrier-source-data.mjs', 'nearest-carrier-source-data.mjs'],
+  ['scripts/fixtures/nearest-public-input.mjs', 'nearest-public-input.mjs'],
+  ['scripts/fixtures/nearest-carrier-public-input.mjs', 'nearest-carrier-public-input.mjs'],
+  ['scripts/fixtures/nearest-shorthand-public-input.mjs', 'nearest-shorthand-public-input.mjs'],
+  ['scripts/fixtures/nearest-required-public-input.mjs', 'nearest-required-public-input.mjs'],
+  ['scripts/fixtures/carrier-peer-scope-public-input.mjs', 'carrier-peer-scope-public-input.mjs'],
   ['scripts/fixtures/time-series-primary-source-input.mjs', 'time-series-primary-source-input.mjs'],
   ['scripts/fixtures/carrier-continuation-source-input.mjs', 'carrier-continuation-source-input.mjs'],
   ['scripts/fixtures/temporal-join-source-input.mjs', 'temporal-join-source-input.mjs'],
@@ -290,6 +296,17 @@ for (const [source, destination] of [
 ]) {
   await writeFile(join(root, destination), await readFile(join(repository, source)));
 }
+const nearestFixtures = join(root, 'nearest-keep');
+await mkdir(nearestFixtures);
+for (const name of ['common-minimal.program.json', 'expected-rows.json', 'expected-schema.json', 'kept.ordered.aql']) {
+  await writeFile(join(nearestFixtures, name),
+    await readFile(join(repository, 'spec/frontend/fixtures/nearest-keep', name)));
+}
+await mkdir(join(root, 'carrier-peer-scope'));
+for (const name of ['independent.program.json', 'expected.json']) {
+  await writeFile(join(root, 'carrier-peer-scope', name),
+    await readFile(join(repository, 'scripts/fixtures/carrier-peer-scope', name)));
+}
 // The transport coordinator compares each worker's completed inventory with
 // this registration, enumerated here from the authored fixture sources.
 await writeFile(join(root, 'public-query-inventory.json'), JSON.stringify({
@@ -351,6 +368,7 @@ const runtimeEnvironment: NodeJS.ProcessEnv = {...environment,
   NODE_EXTRA_CA_CERTS: runtimeCaPath,
   ACTQL_TEST_QUERY_DUCKDB_ADOPTER: join(repository, 'scripts/fixtures/native-duckdb-query-adoption.mjs'),
   ACTQL_TEST_QUERY_FILE_ADOPTER: join(repository, 'scripts/fixtures/native-file-query-adoption.mjs'),
+  ACTQL_TEST_QUERY_NEAREST_FIXTURES: nearestFixtures,
   ACTQL_TEST_INPUT_STAGE_ADOPTER: join(repository, 'scripts/fixtures/native-graph-source-host.mjs')};
 if (process.argv.includes('--distinct-join-order-only')) {
   runtimeEnvironment.ACTQL_TEST_DISTINCT_JOIN_ORDER_ONLY = '1';
@@ -359,6 +377,7 @@ if (process.argv.includes('--time-series-primary-only')) {
   runtimeEnvironment.ACTQL_TEST_TIME_SERIES_PRIMARY_ONLY = '1';
 }
 if (process.argv.includes('--calendar-only')) runtimeEnvironment.ACTQL_TEST_CALENDAR_ONLY = '1';
+if (process.argv.includes('--nearest-only')) runtimeEnvironment.ACTQL_TEST_NEAREST_ONLY = '1';
 if (process.argv.includes('--temporal-source-free-only')) {
   runtimeEnvironment.ACTQL_TEST_TEMPORAL_SOURCE_FREE_ONLY = '1';
 }

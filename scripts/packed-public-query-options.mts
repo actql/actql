@@ -96,6 +96,7 @@ const supported = new Set([
   '--join-star-only',
   '--keep-artifacts',
   '--lag-only',
+  '--nearest-only',
   '--limit-parameter-only',
   '--lower-only',
   '--match-with-producer-only',

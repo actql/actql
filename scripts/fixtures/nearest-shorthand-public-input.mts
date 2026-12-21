@@ -1,8 +1,6 @@
 import type {ClientSourceFormat} from '@actql/client-wire';
-import type {PublicQuerySuccess} from './fixtures/public-query-input.mjs';
-import {selectReleaseNearestCarrierCases} from './release-nearest-carrier-query-cases.mjs';
-import {nearestCarrierSourceRows} from './fixtures/nearest-carrier-source-data.mjs';
-import {nearestCarrierSchemaWires} from './fixtures/nearest-carrier-installed-source.mjs';
+import type {PublicQuerySuccess} from './public-query-input.mjs';
+import {nearestCarrierSourceRows, nearestCarrierSourceSchemas} from './nearest-carrier-source-data.mjs';
 // Independent L3 expectations from the original q=[1,0], a=[1,0], b=[0,1].
 // No compiler/runtime output supplies expected values, types or identities.
 const scalar = (type: string, nullable=false) => ({type, nullable});
@@ -10,7 +8,8 @@ const scalar = (type: string, nullable=false) => ({type, nullable});
 // Its field order is independent of compiler or observed Result output.
 type FieldContract = Readonly<Record<string, unknown>> & {type: string; element_type?: string};
 type TestColumn = NonNullable<PublicQuerySuccess['columns']>[number];
-const queryColumns = Object.entries(JSON.parse(nearestCarrierSchemaWires.queries) as Record<string, FieldContract>)
+const queryColumns = Object.entries(nearestCarrierSourceSchemas.queries)
+  .sort(([left], [right]) => left < right ? -1 : left === right ? 0 : 1)
   .map(([name,contract])=>({name,contract}));
 const hit = (withBody: boolean) => ({type:'object',nullable:false,additional_properties:false,fields:{
   query_key:{type:'object',nullable:false,additional_properties:false,fields:{request_id:scalar('string')}},
@@ -30,7 +29,7 @@ const bodyRows=withBodies.map(value=>({request_id:'q1',query_vec:[1,0],note:null
 // Ordinary JSON Program control, authored independently of text lowering.
 // Values consumes author contracts: the fixed f32 element type is emitted by
 // the existing checker and is accepted only in checked schema wires.
-const authorSchema = (wire: string) => Object.fromEntries(Object.entries(JSON.parse(wire) as Record<string, FieldContract>)
+const authorSchema = (schema: Record<string, FieldContract>) => Object.fromEntries(Object.entries(schema)
   .map(([name,contract])=>{
     if(contract.type !== 'vector') return [name,contract];
     const {element_type,...authored}=contract;
@@ -38,8 +37,8 @@ const authorSchema = (wire: string) => Object.fromEntries(Object.entries(JSON.pa
     return [name,authored];
   }));
 const jsonControl={version:'actql/0.1',id:'fixture.nearest_shorthand_control',stages:[{id:'main',inputs:{},steps:[
-  {values:{schema:authorSchema(nearestCarrierSchemaWires.queries),rows:nearestCarrierSourceRows.queries},as:'q'},
-  {values:{schema:authorSchema(nearestCarrierSchemaWires.candidates),rows:nearestCarrierSourceRows.candidates},as:'c'},
+  {values:{schema:authorSchema(nearestCarrierSourceSchemas.queries),rows:nearestCarrierSourceRows.queries},as:'q'},
+  {values:{schema:authorSchema(nearestCarrierSourceSchemas.candidates),rows:nearestCarrierSourceRows.candidates},as:'c'},
   {from:'q',to_vectors:{id:'request_id',vector:'embedding'},as:'qv'},
   {from:'c',to_vectors:{id:'item_id',vector:'embedding'},as:'cv'},
   {from:'cv',nearest:{queries:'qv',metric:'cosine',k:3}},
@@ -48,7 +47,7 @@ const jsonControl={version:'actql/0.1',id:'fixture.nearest_shorthand_control',st
   {derive:{hit:{object:{query_key:{object:{request_id:{field:'query_id'}}},candidate_key:{object:{item_id:{field:'candidate_id'}}},score:{field:'score'},rank:{field:'rank'},body:{field:'body'}}}}},
   {sort:[{field:'rank',dir:'asc',nulls:'first'}],as:'out'},
 ],results:{rows:{from:'out',fields:[...bodyColumns.map(column=>column.name),'hit']}}}],results:{answer:{from:{stage:'main',result:'rows'}}}};
-export function selectReleaseNearestShorthandCases() {
+export function nearestShorthandPublicFixtures() {
   const inputs: [string, ClientSourceFormat, string, ReturnType<typeof result>][] = [
     ['default','aql',base+'USING embedding K 2 AS hit'+ordered,result(defaults,[...queryColumns,{name:'hit',contract:hit(false)}])],
     ['explicit-default','sql','WITH q AS (FROM queries) FROM q |> NEAREST candidates AS c QUERY KEY (request_id) VECTOR embedding CANDIDATE KEY (c.item_id) VECTOR c.embedding METRIC cosine K 2 KEEP (q.*) AS hit'+ordered,result(defaults,[...queryColumns,{name:'hit',contract:hit(false)}])],
@@ -67,10 +66,4 @@ export function selectReleaseNearestShorthandCases() {
     ['removed-query-scope',base+'USING embedding K 2 AS hit |> SELECT queries.note'],
   ].map(([name,text])=>({name:'nearest-short-refusal-'+name,format:'aql' as const,text,expectedCode:'ClientProgramInvalidInput'}));
   return {successes,refusals};
-}
-
-export async function selectReleaseNearestShorthandMatrix(directory: string) {
-  const original = await selectReleaseNearestCarrierCases(directory);
-  const shorthand = selectReleaseNearestShorthandCases();
-  return {successes:[...original.successes,...shorthand.successes],refusals:[...original.refusals,...shorthand.refusals]};
 }

@@ -287,7 +287,8 @@ test('full corpus registration is internally consistent independently of worker 
   assert.deepEqual(new Set(actual.profiles.map(profile => profile.name)),
     new Set(['standard', 'analytic-offset', 'analytic-property', 'analytic-order',
       'calendar', 'source-free-temporal', 'source-free-syntax', 'file-vector',
-      'file-composite-vector', 'file-source-ranking']));
+      'file-composite-vector', 'file-source-ranking', 'file-nearest', 'file-nearest-ties',
+      'file-nearest-empty', 'file-nearest-required', 'file-carrier-peer-scope', 'source-free-nearest']));
   assert.deepEqual(actual.profiles.find(profile => profile.name === 'calendar')?.counts,
     {successes: 6, executionFailures: 0, refusals: 3});
   assert.deepEqual(actual.profiles.find(profile => profile.name === 'source-free-temporal')?.counts,
@@ -298,6 +299,18 @@ test('full corpus registration is internally consistent independently of worker 
     {successes: 5, executionFailures: 0, refusals: 2});
   assert.deepEqual(actual.profiles.find(profile => profile.name === 'file-source-ranking')?.counts,
     {successes: 6, executionFailures: 0, refusals: 4});
+  assert.deepEqual(actual.profiles.find(profile => profile.name === 'file-nearest')?.counts,
+    {successes: 16, executionFailures: 0, refusals: 9});
+  assert.deepEqual(actual.profiles.find(profile => profile.name === 'file-nearest-required')?.counts,
+    {successes: 2, executionFailures: 0, refusals: 10});
+  assert.deepEqual(actual.profiles.find(profile => profile.name === 'file-carrier-peer-scope')?.counts,
+    {successes: 10, executionFailures: 0, refusals: 2});
+  for (const name of ['file-nearest-ties', 'file-nearest-empty']) {
+    assert.deepEqual(actual.profiles.find(profile => profile.name === name)?.counts,
+      {successes: 2, executionFailures: 0, refusals: 0});
+  }
+  assert.deepEqual(actual.profiles.find(profile => profile.name === 'source-free-nearest')?.counts,
+    {successes: 5, executionFailures: 0, refusals: 0});
   // Every registered occurrence belongs to exactly one profile.
   assert.equal(actual.inventory!.length, actual.totalCases);
   assert.equal(new Set(actual.inventory).size, actual.totalCases);

@@ -8,6 +8,11 @@ import {timeSeriesPrimarySuccesses, timeSeriesPrimaryRefusals} from './time-seri
 import {vectorScalarSourceSuccesses, vectorScalarSourceRefusals} from './vector-scalar-source-input.mjs';
 import {compositeVectorSuccesses, compositeVectorRefusals} from './composite-vector-source-input.mjs';
 import {sourceRankingPublicSuccesses, sourceRankingPublicRefusals} from './source-ranking-public-input.mjs';
+import {nearestCarrierPublicFixtures} from './nearest-carrier-public-input.mjs';
+import {nearestCarrierFixtureDirectory} from './nearest-carrier-source-data.mjs';
+import {nearestRequiredSuccesses, nearestRequiredRefusals} from './nearest-required-public-input.mjs';
+import {nearestShorthandPublicFixtures} from './nearest-shorthand-public-input.mjs';
+import {carrierPeerSuccesses, carrierPeerRefusals} from './carrier-peer-scope-public-input.mjs';
 import type {PublicQuerySuccess} from './public-query-input.mjs';
 
 export const adoptedVectorSuccesses = vectorScalarSourceSuccesses.map(item => ({
@@ -43,6 +48,35 @@ export const adoptedRankingSuccesses = adoptTwoSourceCases(
 export const adoptedRankingRefusals = sourceRankingPublicRefusals.map(item =>
   ({...item, hostProfile: 'file-source-ranking'}));
 
+const nearestCarrier = await nearestCarrierPublicFixtures(nearestCarrierFixtureDirectory);
+const nearestShorthand = nearestShorthandPublicFixtures();
+function adoptNearestCases(cases: readonly AnswerCase[], profile: string) {
+  return cases.map(item => ({
+    ...item, hostProfile: item.format === 'json' ? 'source-free-nearest' : profile,
+    results: item.format === 'json' ? item.results : {main: item.results.answer},
+  }));
+}
+
+// Keep the three original fixture owners on independent Stores with the same
+// policy. The required cases also hold their different physical File inputs.
+export const adoptedNearestSuccesses = [
+  ...adoptNearestCases([...nearestCarrier.successes.map(item => ({
+    ...item, sourceReadCount: 2, sourceReadSessionCount: 2,
+  })), ...nearestShorthand.successes], 'file-nearest'),
+  ...([
+    ['ties', 'file-nearest-ties'],
+    ['empty', 'file-nearest-empty'],
+    ['shared-producer', 'file-nearest-required'],
+  ] as const).flatMap(([name, profile]) => adoptNearestCases(
+    nearestRequiredSuccesses.filter(item => item.name.startsWith(`nearest-required-${name}-`)), profile)),
+  ...adoptNearestCases(carrierPeerSuccesses, 'file-carrier-peer-scope'),
+];
+export const adoptedNearestRefusals = [
+  ...[...nearestCarrier.refusals, ...nearestShorthand.refusals].map(item => ({...item, hostProfile: 'file-nearest'})),
+  ...nearestRequiredRefusals.map(item => ({...item, hostProfile: 'file-nearest-required'})),
+  ...carrierPeerRefusals.map(item => ({...item, hostProfile: 'file-carrier-peer-scope'})),
+];
+
 // These are installed acceptance ceilings, not observed input sizes or Host
 // defaults. Preserve each corpus's declared envelope and the execution budget.
 export const analyticPropertyCapacity = Object.freeze({
@@ -68,6 +102,12 @@ const profiles = new Map<string, Readonly<Record<string, number>>>([
   ['file-vector', {}],
   ['file-composite-vector', {}],
   ['file-source-ranking', {}],
+  ['file-nearest', {}],
+  ['file-nearest-required', {}],
+  ['file-nearest-ties', {}],
+  ['file-nearest-empty', {}],
+  ['file-carrier-peer-scope', {}],
+  ['source-free-nearest', {}],
 ]);
 const adoptedSourceFreeProfiles = new Map([
   ...[...calendarSourceSuccesses, ...calendarSourceRefusals].map(({name}) => [name, 'calendar'] as const),

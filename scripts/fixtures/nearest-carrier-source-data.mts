@@ -1,10 +1,13 @@
 // Original independent NEAREST inputs; this module never evaluates a query.
 import {readFile} from 'node:fs/promises';
+import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
-export const nearestCarrierFixtureDirectory = fileURLToPath(new URL('../../spec/frontend/fixtures/nearest-keep/', import.meta.url));
+export const nearestCarrierFixtureDirectory = process.env.ACTQL_TEST_QUERY_NEAREST_FIXTURES
+  ?? fileURLToPath(new URL('../../spec/frontend/fixtures/nearest-keep/', import.meta.url));
 type OriginalValues = {rows: Readonly<Record<string, unknown>>[]};
 type OriginalProgram = {stages: readonly {steps: readonly {values?: OriginalValues}[]}[]};
-const program = JSON.parse(await readFile(new URL('../../spec/frontend/fixtures/nearest-keep/common-minimal.program.json', import.meta.url), 'utf8')) as OriginalProgram;
+const program = JSON.parse(await readFile(join(nearestCarrierFixtureDirectory, 'common-minimal.program.json'),
+  'utf8')) as OriginalProgram;
 const original = program.stages[0].steps.filter(step => step.values).map(step => step.values);
 const freeze = <Value,>(value: Value): Value => {
   if (value !== null && typeof value === 'object') {
