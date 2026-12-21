@@ -16,7 +16,7 @@ import {fileURLToPath} from 'node:url';
 import type {AddressInfo} from 'node:net';
 import * as generatedCommon from
   '../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
-import {connect} from '../../../../packages/sdk/index.mjs';
+import {connect, type RunReference} from '../../../../packages/sdk/index.mjs';
 import type {InstalledRemoteHostOptions} from '@actql/local-node/http-host';
 import {adoptHttpsSiteForTest, withHttpsSiteSourceFixture} from
   '../../../../scripts/fixtures/native-https-site-adoption.mjs';
@@ -279,8 +279,9 @@ async function installation(t: TestContext, {faults = [], retainedRelationOutput
       requestMemory, retainedRelationOutput, authorization: hostAuthorization ?? sourceHostAuthorization});
     return openClient(host);
   };
-  const adopt = async ({selectedSite = site, results = ['issues']}: {
+  const adopt = async ({selectedSite = site, results = ['issues'], observe}: {
     selectedSite?: typeof site; results?: readonly string[];
+    observe?: InstalledRemoteHostOptions['authorization']['observe'];
   } = {}) => {
     const {openInstalledRemoteHttpHost} = await import('@actql/local-node/http-host');
     const packageDirectory = fileURLToPath(new URL('.', import.meta.resolve('@actql/local-node')));
@@ -294,6 +295,7 @@ async function installation(t: TestContext, {faults = [], retainedRelationOutput
       authenticate, resolveSourceSecret: secret, authorization: {
         principal: owner, connection: 'cli', realization: 'row-source-acquired',
         currentAccount: principal => principal === owner ? account : undefined,
+        observe,
       }}));
   };
   const openAdopted = async () => {
@@ -1634,12 +1636,13 @@ test('a parser-refused GitHub raw response remains charged without a Result', as
 });
 
 test('GitHub acquisition-only Named Result publishes through its original whole-input Plan', async t => {
-  const observations: {name: string; detail: Detail}[] = [];
-  const setup = await installation(t, {observe(name, detail) {
-    observations.push({name, detail});
-  }});
+  const setup = await installation(t);
   await setup.publish();
-  const {client, close} = await setup.open();
+  const starts: RunReference[] = [];
+  const open = await setup.adopt({observe(event, {ref}) {
+    if (event === 'physical_start_reserved') starts.push(ref);
+  }});
+  const {client, close} = await open();
   const before = setup.api.seen().length;
   const input = JSON.parse(program);
   input.id = 'github-acquisition-result';
@@ -1656,13 +1659,18 @@ test('GitHub acquisition-only Named Result publishes through its original whole-
     {number: '5', title: 'Issue 5', author: 'octocat'}];
   assert.deepEqual(await execution.result('issues').all(), expected);
   assert.equal(setup.api.seen().length, before + 2);
-  assert.equal(observations.filter(value => value.name === 'acquisition_completed').length, 1);
-  assert.equal(observations.filter(value => value.name === 'computed').length, 1);
-  assert.equal(observations.filter(value => value.name === 'dispatch_failed').length, 0);
+  assert.equal(state.control?.physical_stop, 'confirmed');
+  assert.deepEqual(starts, [execution.ref]);
+  // The common Whole Source result tests in installed_whole_source_result_js_wbtest
+  // exercise the individual acquisition and Compute steps on this original Plan.
+  const plan = await execution.plan();
   await client.close();
   await close();
-  const reopened = await setup.open();
+  const reopened = await open();
   const saved = await reopened.client.attach(execution.ref);
+  assert.deepEqual(saved.ref, execution.ref);
+  assert.deepEqual(await saved.plan(), plan);
   assert.deepEqual(await saved.result('issues').all(), expected);
+  assert.deepEqual(starts, [execution.ref]);
   assert.equal(setup.api.seen().length, before + 2);
 });
