@@ -177,6 +177,43 @@ fn[Failure] NativeLocalJournalCapture::prepare_original_compiled_admission(
         RetentionUnavailable => return Err((ports.refuse)(RetentionUnavailable))
       }
   }
+  // An explicit Values realization decision is independent of Run control.
+  // Accounts with no matching realization entry retain ordinary Run admission.
+  if reopened is None &&
+    policy.https_write is None &&
+    selection.result_policy is OrdinaryValues(_, _) {
+    let decision = self.with_current_adoption_material_in_original_read((
+      host,
+      material,
+      _operations,
+    ) => {
+      guard physical_equal(host, policy.host) else { return Err(CustodyLost) }
+      self.operation_account(host, material, {
+        principal: policy.principal,
+        connection: policy.connection,
+        resource: "source-free-values",
+        operation: "write",
+      })
+    })
+    let problem = match decision {
+      Ok(@authorization.Allow(_) | @authorization.Deny(NoMatch)) => None
+      Ok(@authorization.Delegate(_)) =>
+        Some(@authorization.DELEGATION_UNAVAILABLE_CODE)
+      Ok(@authorization.Deny(reason)) =>
+        Some(@authorization.deny_reason_error_code(reason))
+      Err(issue) => return Err((ports.refuse)(ConfigurationPreparation(issue)))
+    }
+    if problem is Some(code) {
+      return Err(
+        self.record_compiled_preparation_refusal(
+          policy,
+          selection,
+          ports,
+          (code, @host.client_submit_problem_classification(code)),
+        ),
+      )
+    }
+  }
   let compilation = match (ports.compile)(retention) {
     Ok(value) => value
     Err(issue) => return Err(issue)
@@ -252,7 +289,7 @@ fn[Failure] NativeLocalJournalCapture::prepare_original_compiled_admission(
       Ok(false) => {
         let code = "ACTQL_E_ACCOUNT_DENIED"
         return Err(
-          self.record_compiled_source_refusal(
+          self.record_compiled_preparation_refusal(
             policy,
             selection,
             ports,
@@ -269,7 +306,7 @@ fn[Failure] NativeLocalJournalCapture::prepare_original_compiled_admission(
     Err(AcquisitionDeferred) => {
       let code = "ClientProgramRejected"
       return Err(
-        self.record_compiled_source_refusal(
+        self.record_compiled_preparation_refusal(
           policy,
           selection,
           ports,
@@ -282,7 +319,9 @@ fn[Failure] NativeLocalJournalCapture::prepare_original_compiled_admission(
         return Err((ports.refuse)(SourceInstallationCapacity(issue)))
       }
       return Err(
-        self.record_compiled_source_refusal(policy, selection, ports, problem),
+        self.record_compiled_preparation_refusal(
+          policy, selection, ports, problem,
+        ),
       )
     }
   }
@@ -290,7 +329,7 @@ fn[Failure] NativeLocalJournalCapture::prepare_original_compiled_admission(
 }
 
 ///|
-fn[Failure] NativeLocalJournalCapture::record_compiled_source_refusal(
+fn[Failure] NativeLocalJournalCapture::record_compiled_preparation_refusal(
   self : Self,
   policy : NativeLocalRunPolicyBinding,
   selection : NativeLocalCompiledRunSelection,
@@ -454,7 +493,7 @@ async fn[Output, Work, Failure] NativeLocalJournalCapture::prepare_original_loca
         Ok(value) => value
         Err(SourceDecisionRefused(problem)) =>
           return Err(
-            self.record_compiled_source_refusal(
+            self.record_compiled_preparation_refusal(
               policy, compiled_selection, compiled_ports, problem,
             ),
           )
