@@ -39,6 +39,7 @@ import {INSTALLED_SALESFORCE_SOURCE_VERSION,
 import {numberText, openSalesforceEffectSiteFixture} from
   './salesforce-effect-site.fixture.mjs';
 import {effectProgram} from './installed-salesforce-effect.fixture.mjs';
+import {numberProgram} from './adopted-salesforce-source.fixture.mjs';
 
 const sqliteRecorderUrl = new URL('../../../host-node/fixtures/sqlite-open-record.fixture.mjs', import.meta.url);
 const {registerSqliteOpenRecorder, sqliteOpens} = await import(sqliteRecorderUrl.href);
@@ -344,47 +345,6 @@ async function installation(t: TestContext, {readable = ['Test_Record__c'],
     open, queries, retainCleanup: (close: () => unknown) => closers.push(close),
     connection: `salesforce:${org.orgId}`};
 }
-
-test('published Salesforce original views explicitly supply visible query aliases for Check', async t => {
-  const setup = await installation(t, {numberFields: true});
-  const publication = await setup.publish();
-  const profile = JSON.parse(await readFile(setup.profilePath, 'utf8'));
-  assert.equal(profile.queryAliases.length, 1);
-  const [alias] = profile.queryAliases;
-  const [catalogView] = JSON.parse(publication.declared.catalog).source_views;
-  assert.equal(alias.name, 'crm_main.Test_Record__c');
-  assert.equal(alias.sourceRef, 'connector://crm-main/Test_Record__c#records');
-  assert.equal(alias.sourceViewContractCid, catalogView.contract_cid);
-  assert.match(alias.schemaContractCid, /^sha256:[0-9a-f]{64}$/u);
-  assert.equal(alias.schemaContractCid, catalogView.output.schema.cid);
-  const {client} = await setup.open();
-  const before = setup.org.seen.length;
-  const document = JSON.parse(numberProgram);
-  document.stages[0].inputs.remote.view = 'records';
-  const checked = await client.check(document, {kind: 'program', scope: 'bound_input'}) as CompletedCheck;
-  assert.equal(checked.report.verdict, 'verified', JSON.stringify(checked.report));
-  assert.deepEqual(checked.report.runnable, {verdict: 'yes', reasons: []});
-  assert.equal(setup.org.seen.length, before);
-  assert.equal(setup.queries().length, 0);
-});
-
-test('a Salesforce publication without explicit visible aliases remains protected at Check', async t => {
-  const setup = await installation(t, {numberFields: true});
-  await setup.publish();
-  await writeFile(setup.profilePath, JSON.stringify({...setup.profile, queryAliases: []}));
-  const {client} = await setup.open();
-  const before = setup.org.seen.length;
-  const document = JSON.parse(numberProgram);
-  document.stages[0].inputs.remote.view = 'records';
-  const checked = await client.check(document, {kind: 'program', scope: 'bound_input'}) as CompletedCheck;
-  assert.equal(checked.report.verdict, 'undetermined');
-  assert.deepEqual(checked.report.coverage.unresolved,
-    [{boundary: 'source_resolution', reason: 'unresolved_protected'}]);
-  assert.deepEqual(checked.report.runnable,
-    {verdict: 'no', reasons: [{code: 'unresolved_protected'}]});
-  assert.equal(setup.org.seen.length, before);
-  assert.equal(setup.queries().length, 0);
-});
 
 test('public Client reads a published Salesforce source to a Named Result',
   async t => {
@@ -2123,22 +2083,6 @@ test('a runtime without the value violation entry is refused before provider I/O
       error => ((error as HostError).primaryFailure ?? (error as HostError)).code === 'InvalidSalesforceSourceRuntime');
     assert.equal(published.org.seen.length, before);
   });
-
-// A Program reading the declared Number(15,2) `Amount__c` through the scan,
-// filter and select acquisition chain.
-const numberProgram = JSON.stringify({version: 'actql/0.1',
-  id: 'salesforce-number', stages: [
-    {id: 'acquire',
-      inputs: {remote: {connector: 'crm-main', resource: 'Test_Record__c'}},
-      steps: [{filter: "Id <> 'none'", as: 'filtered'},
-        {select: ['Id', 'Amount__c'], as: 'captured'}],
-      results: {r: {from: 'captured', fields: ['Id', 'Amount__c']}}},
-    {id: 'compute',
-      inputs: {x: {result: {stage: 'acquire', result: 'r'}}},
-      steps: [{select: ['Id', 'Amount__c'], as: 'out'}],
-      results: {r: {from: 'out', fields: ['Id', 'Amount__c']}}},
-  ],
-  results: {records: {from: {stage: 'compute', result: 'r'}}}});
 
 test('Salesforce Number16 reaches its exact Named Result and same Run Host reopen', async t => {
   const setup = await installation(t, {numberFields: true, storedRecords: [

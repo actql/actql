@@ -2,18 +2,17 @@ import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
 import {createHash, generateKeyPairSync} from 'node:crypto';
 import {mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
-import {createServer} from 'node:https';
-import type {AddressInfo} from 'node:net';
 import {tmpdir} from 'node:os';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import {basename, join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import test, {type TestContext} from 'node:test';
-import {openInstalledRemoteHttpHost} from '@actql/local-node/http-host';
 import {connect as connectLocal} from '@actql/node';
+import type {Client} from '../../../../packages/sdk/index.mjs';
 import {canonicalJson} from '../../../host-node/local-account-config.mjs';
 import {adoptHttpsSiteForTest, withHttpsSiteSourceFixture} from '../../../../scripts/fixtures/native-https-site-adoption.mjs';
-import {connect} from '../../../../packages/sdk/index.mjs';
+import {numberProgram, openAdoptedSalesforceHttps, salesforceLocalPackage, salesforceSourceRealization} from
+  './adopted-salesforce-source.fixture.mjs';
 import {INSTALLED_SALESFORCE_SITE_VERSION} from '../host/installed-salesforce-site.mjs';
 import {INSTALLED_SALESFORCE_SOURCE_VERSION, publishInstalledSalesforceSource} from '../host/installed-salesforce-source.mjs';
 import type {ResourceDiscoveryHandler} from '../../../host-node/in-process-client.mjs';
@@ -21,12 +20,14 @@ import {openSalesforceEffectSiteFixture} from
   './salesforce-effect-site.fixture.mjs';
 
 type Publish = Parameters<typeof publishInstalledSalesforceSource>[1];
+type CompletedCheck = Extract<Awaited<ReturnType<Client['check']>>, {outcome: 'completed'}>;
 type SiteFixture = Parameters<typeof openSalesforceEffectSiteFixture>[1];
 type InstalledSource = Parameters<Parameters<typeof withHttpsSiteSourceFixture>[1]>[0];
 type DiscoveryOptions = {changes?: Record<string, unknown>; readable?: string[];
   resources?: string[]; connectorId?: string};
+type PublicationOptions = DiscoveryOptions & {visibleAliases?: boolean};
 const owner = 'operator';
-const packageUrl = new URL('./', import.meta.resolve('@actql/local-node'));
+const packageUrl = salesforceLocalPackage;
 const runtimeUrl = new URL('_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js', packageUrl);
 const providerUrl = new URL('_build/js/release/build/connectors/salesforce/host_node/host_node.js', packageUrl);
 const commonMoon: SiteFixture['commonMoon'] & Publish['moon'] = await import(runtimeUrl.href);
@@ -37,9 +38,9 @@ const resolveSecret = async () => 'test-only-secret';
 const cid = (digit: string) => `sha256:${digit.repeat(64)}`;
 
 // Both public transports borrow the same adopted Salesforce publication.
-async function discoveryHost(t: TestContext) {
+async function discoveryHost(t: TestContext, orgOptions: Pick<SiteFixture, 'numberFields'> = {}) {
   const org = await openSalesforceEffectSiteFixture(t, {commonMoon,
-    salesforceMoon, runInvocationCid: cid('1'), dispatchRequestCid: cid('2')});
+    salesforceMoon, runInvocationCid: cid('1'), dispatchRequestCid: cid('2'), ...orgOptions});
   const root = await mkdtemp(join(tmpdir(), 'actql-salesforce-discovery-'));
   const closers: (() => Promise<void>)[] = [];
   const defaultCertificates = getCACertificates('default');
@@ -99,14 +100,14 @@ async function discoveryHost(t: TestContext) {
     await writeFile(sourceProfilePath, JSON.stringify(source));
     return source;
   };
-  const publish = async (options?: DiscoveryOptions, principalId = owner) => {
+  const publish = async (options: PublicationOptions = {}, principalId = owner) => {
     const source = await configure(options);
     const published = await publishInstalledSalesforceSource(source, {root, principalId,
       moon: commonMoon, providerMoon: salesforceMoon, runtimeBundleCid, resolveSecret});
     const views = published.declared.source_views.map(body => JSON.parse(body));
     const declaration = published.declared as typeof published.declared &
       {views: readonly {resource: string; source_ref: string; view_cid: string}[]};
-    const queryAliases = declaration.views.map(view => ({name: `crm_main.${view.resource}`,
+    const queryAliases = options.visibleAliases === false ? [] : declaration.views.map(view => ({name: `crm_main.${view.resource}`,
       sourceRef: view.source_ref, sourceViewContractCid: view.view_cid,
       schemaContractCid: views.find(body => body.contract_cid === view.view_cid).output.schema.cid}));
     await writeFile(sourceProfilePath, JSON.stringify({...source, queryAliases}));
@@ -123,7 +124,7 @@ async function discoveryHost(t: TestContext) {
     const site = JSON.parse(await readFile(profilePath, 'utf8'));
     const profile = JSON.parse(await readFile(sourceProfilePath, 'utf8'));
     const account = await adoptHttpsSiteForTest({directory, profile, site, environment,
-      realization: 'salesforce-acquired', sourceConnection, resources: readableResources, results: ['rows'],
+      realization: salesforceSourceRealization, sourceConnection, resources: readableResources, results: ['rows'],
       siteFile: basename(profilePath)});
     adopted = {directory, account};
     return adopted;
@@ -132,29 +133,17 @@ async function discoveryHost(t: TestContext) {
     if (options !== undefined) await configure(options);
     const {directory, account} = await adopt();
     let currentAccount = account;
-    const installed = await openInstalledRemoteHttpHost({directory,
+    const installed = await openAdoptedSalesforceHttps({directory,
       resolveSourceSecret: resolveSecret, authorization: {principal: owner, connection: 'cli',
-        realization: 'salesforce-acquired', currentAccount: principal => principal === owner ? currentAccount : undefined},
-      authenticate: header => ({'Bearer owner-token': owner,
-        'Bearer other-token': 'other-principal'})[header as 'Bearer owner-token' | 'Bearer other-token']});
-    const server = createServer({key, cert}, installed.handler);
-    await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
-    let closed = false;
-    const close = async () => {
-      if (closed) return;
-      server.closeAllConnections();
-      await new Promise<void>(resolve => server.close(() => resolve()));
-      await installed.close();
-      closed = true;
-    };
-    closers.push(close);
-    const client = (token: string) => connect({mode: 'remote', durability: 'durable',
-      endpoint: `https://127.0.0.1:${(server.address() as AddressInfo).port}/`, token});
-    return {client, close, replaceCurrentAccount(next: (account: Buffer) => Buffer) {
+        realization: salesforceSourceRealization, currentAccount: principal => principal === owner ? currentAccount : undefined},
+      authenticate: header => header === 'Bearer owner-token' ? owner
+        : header === 'Bearer other-token' ? 'other-principal' : undefined}, {key, cert});
+    closers.push(installed.close);
+    return {...installed, replaceCurrentAccount(next: (account: Buffer) => Buffer) {
       currentAccount = next(account);
     }};
   };
-  return {org, open, publish, configure, withSource, generationPath, connection: sourceConnection,
+  return {org, open, publish, configure, withSource, generationPath, sourceProfilePath, connection: sourceConnection,
     async connectLocal() {
       const {directory} = await adopt();
       return connectLocal({mode: 'local', owner: 'local', durability: 'durable',
@@ -399,4 +388,48 @@ test('Check hides an unconfirmed resource and discovery hides a non-disclosed ta
     [{name: 'Test_Record__c', outcome: 'described'}]);
   await assert.rejects(client.inspectResource(host.connection, 'Missing__c'), {code: 'ResourceDiscoveryDenied'});
   assert.equal(host.org.seen.length, before);
+});
+
+test('published Salesforce original views explicitly supply visible query aliases for Check', async t => {
+  const setup = await discoveryHost(t, {numberFields: true});
+  const publication = await setup.publish({resources: ['Test_Record__c']});
+  const profile = JSON.parse(await readFile(setup.sourceProfilePath, 'utf8'));
+  assert.equal(profile.queryAliases.length, 1);
+  const [alias] = profile.queryAliases;
+  const [catalogView] = JSON.parse(publication.declared.catalog).source_views;
+  assert.equal(alias.name, 'crm_main.Test_Record__c');
+  assert.equal(alias.sourceRef, 'connector://crm-main/Test_Record__c#records');
+  assert.equal(alias.sourceViewContractCid, catalogView.contract_cid);
+  assert.match(alias.schemaContractCid, /^sha256:[0-9a-f]{64}$/u);
+  assert.equal(alias.schemaContractCid, catalogView.output.schema.cid);
+  const host = await setup.open();
+  const client = await host.client('owner-token');
+  t.after(() => client.close());
+  const before = setup.org.seen.length;
+  const document = JSON.parse(numberProgram);
+  document.stages[0].inputs.remote.view = 'records';
+  const checked = await client.check(document, {kind: 'program', scope: 'bound_input'}) as CompletedCheck;
+  assert.equal(checked.report.verdict, 'verified', JSON.stringify(checked.report));
+  assert.deepEqual(checked.report.runnable, {verdict: 'yes', reasons: []});
+  assert.equal(setup.org.seen.length, before);
+  assert.equal(setup.org.seen.filter(({path}) => path?.startsWith('/services/data/v62.0/query')).length, 0);
+});
+
+test('a Salesforce publication without explicit visible aliases remains protected at Check', async t => {
+  const setup = await discoveryHost(t, {numberFields: true});
+  await setup.publish({resources: ['Test_Record__c'], visibleAliases: false});
+  const host = await setup.open();
+  const client = await host.client('owner-token');
+  t.after(() => client.close());
+  const before = setup.org.seen.length;
+  const document = JSON.parse(numberProgram);
+  document.stages[0].inputs.remote.view = 'records';
+  const checked = await client.check(document, {kind: 'program', scope: 'bound_input'}) as CompletedCheck;
+  assert.equal(checked.report.verdict, 'undetermined');
+  assert.deepEqual(checked.report.coverage.unresolved,
+    [{boundary: 'source_resolution', reason: 'unresolved_protected'}]);
+  assert.deepEqual(checked.report.runnable,
+    {verdict: 'no', reasons: [{code: 'unresolved_protected'}]});
+  assert.equal(setup.org.seen.length, before);
+  assert.equal(setup.org.seen.filter(({path}) => path?.startsWith('/services/data/v62.0/query')).length, 0);
 });
