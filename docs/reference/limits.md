@@ -26,7 +26,7 @@ every resolved limit with its source.
 
 | Quantity | Default | Set by |
 | --- | --- | --- |
-| Rows admitted by a local Values lowering sequence | 100 across its Values roots | Host profile; `valuesMaxRows` configures only the source-free, single-task Values profile, not every Program using `VALUES` |
+| Rows admitted by a local Values lowering sequence | 100 across its Values roots | Host Run policy; `native.run.source_free.values_max_rows` configures the source-free, single-task Values profile |
 | Rows read from a source per Run | Connector contract | Connector |
 | Logical retained and execution byte capacities | 512 MiB for each counter in the default Local policy | Host policy |
 | Transfer bytes and total work | Separate admitted Host and operation limits | Host and selected profile |
@@ -91,20 +91,17 @@ Program parsing and checking retain their separate compiler limits. It does not
 increase acquired Source/Model/Effect budgets or the independent 512 MiB retained/workspace
 budgets. A finite work selection is not sufficient workload admission.
 
-`installation: {valuesMaxRows: 2000}` selects the configurable **single-task**
-Values profile. The option accepts a positive signed 32-bit integer; this is a
-representation bound, not a workload admission guarantee or a separate 10,000-row
-product cap. Cell, value, byte, work and Host resource limits still apply.
+`native.run.source_free.values_max_rows` in the selected Run configuration
+selects the **single-task** Values profile. The setting accepts positive signed
+32-bit integers, including ceilings above 10,000 rows. Workload admission still
+applies independent checks for cells, values, bytes, work and Host resources.
 It is not a general increase to the ordinary multi-task
 profile's capacity. A single authored Stage can normalize into several tasks,
 as a two-root Values JOIN does; that Program is refused under this explicit
-profile even when each input contains only one row. Omit this option to use
-the ordinary profile within its existing limits, rather than using it as a
-blanket setting for a mixed workload. See the
+profile even when each input contains only one row. Omit the setting to use
+the ordinary profile within its existing limits. See the
 [Local Host profile](../../packages/local-node/README.md).
 
-For an adopted Host, the operator can select the same profile with
-`native.run.source_free.values_max_rows` in the selected Run configuration.
 CLI, Local SDK and HTTPS apply that value during authored Values preparation.
 When no row limit is selected, the ordinary profile retains the 100-row limit.
 

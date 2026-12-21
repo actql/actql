@@ -394,11 +394,9 @@ fn InstalledLocalSubmission::prepare(
         verify_request_value_policy=file_sources.map(sources => {
           subject => sources.verify_request_value_policy(subject)
         }),
-        values_max_rows=match
-          installation.source_free.bind(values => values.values_max_rows) {
-          Some(limit) => Some(limit)
-          None => owner.values_max_rows
-        },
+        values_max_rows=installation.source_free.bind(values => {
+          values.values_max_rows
+        }),
       ).map_err(issue => Preparation(issue)),
     )
     self.body = Some(body)

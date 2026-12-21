@@ -246,14 +246,15 @@ A request-snapshot refusal before submission remains a separate preparation
 failure, rather than an accepted Compute failure.
 
 The source-free Values profile derives its row demand from the checked authored
-input and closed outputs. The HTTP Host can select a positive signed 32-bit
-`valuesMaxRows` ceiling for a single-task Values Program. This representation bound is not
-a workload admission guarantee; there is no separate 10,000-row product cap. The
+input and closed outputs. A Host administrator can select a positive signed
+32-bit `native.run.source_free.values_max_rows` ceiling in the Run configuration
+for a single-task Values Program. CLI, Local SDK and HTTPS use that setting
+and apply their shared workload admission checks. The
 already checked Program uses that selected ceiling in compilation,
 compute/import/export capacity and Named Result row-index workspace; cells,
 values, work, wire and the selected memory
 ceilings remain independently bounded. Sort scratch still consumes that finite
-workspace and can require more than one index per row. This option does not
+workspace and can require more than one index per row. This setting does not
 enable acquired, Graph, INFER, multi-task or Effect profiles. A configured
 profile's original is saved with request acceptance and bound into the Run's
 execution context. Restart/attach reads the original successful Run without

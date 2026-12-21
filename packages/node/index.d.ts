@@ -45,10 +45,6 @@ export type InstalledModelSdkRegistration = Readonly<{
 
 export type EmbeddedHostInstallation = Readonly<{
   directory?: string;
-  /** Explicit row bound for the installed source-free, single-task Values profile.
-   * Positive signed 32-bit integer; the upper bound is the Core integer representation,
-   * not an admitted workload size. Work, value, byte and resource admission still apply. */
-  valuesMaxRows?: number;
   /** Explicit positive signed-32-bit work limit for each source-free Local
    * Compute fragment/sequence counter. Core supplies the default when omitted.
    * The same selection also bounds preparation of those runtime Fragments.

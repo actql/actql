@@ -11,7 +11,6 @@ pub(all) struct InstalledLocalRuntimeSelection {
   source_profile : String?
   capacity_policy : Json?
   request_limits : @resources.LedgerLimits
-  values_max_rows : Int32?
   source_free_max_work : Int32?
   registered_sdk : Bool
 }
@@ -70,7 +69,6 @@ struct InstalledLocalRuntime {
   crypto : @local_crypto.Library
   capacity_policy : Json?
   request_limits : @resources.LedgerLimits
-  values_max_rows : Int32?
   source_free_max_work : Int32?
   mut runtime : @installed_host.NativeLocalPackagedRuntime?
   mut retained : @installed_host.NativeLocalRetainedProductOpening?
@@ -192,7 +190,6 @@ fn open_installed_local_runtime(
       crypto,
       capacity_policy: selection.capacity_policy,
       request_limits: selection.request_limits,
-      values_max_rows: selection.values_max_rows,
       source_free_max_work: selection.source_free_max_work,
       runtime: None,
       retained: None,
@@ -703,7 +700,6 @@ fn open_installed_local_packaged_sdk(
       source_profile: options.source_profile,
       capacity_policy: options.capacity_policy,
       request_limits: limits,
-      values_max_rows: options.values_max_rows,
       source_free_max_work: options.source_free_max_work,
       registered_sdk: options.registered_sdk,
       diagnostic_ceiling: 4096,

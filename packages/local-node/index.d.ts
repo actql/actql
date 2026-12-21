@@ -100,8 +100,6 @@ export type HostInstallation = Readonly<{
    * It does not limit original Program parsing/checking and is not a global
    * Run/Host quota or memory grant. */
   sourceFreeMaxWork?: number;
-  /** Optional finite output row limit for source-free Values execution. */
-  valuesMaxRows?: number;
   /** Finite initial Request/Run Ledger memory limits, selected before admission.
    * Both safe-integer byte quantities are required; Core checks the installed
    * envelope and derives checking/collection row ceilings from the same pair.
@@ -136,7 +134,7 @@ export type HostInstallation = Readonly<{
 }>;
 /** The embedded Host adopts configuration and authority from this directory. */
 export type LocalHostInstallation = Readonly<Pick<HostInstallation,
-  'authorization' | 'directory' | 'sourceProfilePath' | 'hostCapacityPolicy' | 'requestMemory' | 'valuesMaxRows'>>;
+  'authorization' | 'directory' | 'sourceProfilePath' | 'hostCapacityPolicy' | 'requestMemory'>>;
 type LocalConnectionOptions = Readonly<{
   mode: 'local'; owner?: 'local'; runtime?: 'embedded'; durability?: 'volatile' | 'durable';
   consentRefs?: readonly string[]; profile?: string; installation?: LocalHostInstallation;

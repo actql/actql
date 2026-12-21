@@ -44,10 +44,10 @@ async function invoke(directory, facts, phase) {
   }
 }
 
-test('invalid explicit row configurations are refused before installing a Host', async () => {
-  for (const valuesMaxRows of [null, 0, -1, 1.5, 2147483648, Number.MAX_SAFE_INTEGER, NaN, Infinity, '121']) {
+test('caller-supplied Values row limits are refused before installing a Host', async () => {
+  for (const valuesMaxRows of [121, null, 0, -1, 1.5, 2147483648, Number.MAX_SAFE_INTEGER, NaN, Infinity, '121']) {
     await assert.rejects(connect({mode: 'local', owner: 'local',
-      installation: {valuesMaxRows}}), {code: 'InvalidLocalValuesRowLimit'});
+      installation: {valuesMaxRows}}), {code: 'ClientExecutionProfileUnsupported'});
   }
   await assert.rejects(openPublicHttpHost({directory: '/unused',
     authenticate: () => 'operator', valuesMaxRows: 121,

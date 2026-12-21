@@ -140,7 +140,6 @@ pub(all) struct InstalledLocalOptionsSelection {
   source_profile : String?
   capacity_policy : Json?
   request_limits : @resources.LedgerLimits
-  values_max_rows : Int32?
   source_free_max_work : Int32?
   registered_sdk : Bool
 }
@@ -159,7 +158,6 @@ pub fn client_admit_installed_local_options(
   let mut memory = None
   let mut source_profile = None
   let mut capacity_policy = None
-  let mut values_max_rows = None
   let mut source_free_max_work = None
   let mut sdk_registrations = false
   let mut registered_transport = false
@@ -232,15 +230,6 @@ pub fn client_admit_installed_local_options(
               }
               capacity_policy = Some(policy)
             }
-            "valuesMaxRows" => {
-              let count = installed_local_option_integer(value)
-              guard count > 0.0 && count <= 2147483647.0 else {
-                return Err(
-                  ("InvalidLocalValuesRowLimit", "installation.valuesMaxRows"),
-                )
-              }
-              values_max_rows = Some(count.to_int())
-            }
             "sourceFreeMaxWork" => {
               let work = installed_local_option_integer(value)
               guard work > 0.0 && work <= 2147483647.0 else {
@@ -293,7 +282,6 @@ pub fn client_admit_installed_local_options(
     source_profile,
     capacity_policy,
     request_limits,
-    values_max_rows,
     source_free_max_work,
     registered_sdk: sdk_registrations,
   })
