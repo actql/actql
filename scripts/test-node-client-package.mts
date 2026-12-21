@@ -48,8 +48,8 @@ type InstalledRemoteHost = Awaited<ReturnType<
 type RestartHost = {child: ChildProcessWithoutNullStreams; port: number; recovery?: string};
 
 const repository = fileURLToPath(new URL('../', import.meta.url));
-const graphOnly = process.argv.includes('--graph-only');
 const projectionOnly = process.argv.includes('--projection-only');
+const graphOnly = !projectionOnly && process.argv.includes('--graph-only');
 const build = join(repository, '_build');
 await mkdir(build, {recursive: true});
 // The installation, states and bundles of this run; removed after it passed.
@@ -89,15 +89,15 @@ function runAsync(command: string, args: readonly string[], cwd: string, extraEn
 
 // Historical parser tests remain internal fixture checks. Installed Programs
 // use independent JSON machine input; no compatibility text entry is exposed.
-const parserBridges = ['aql_text_test_bridge', 'query_program_test_bridge'];
-const parserArtifacts = run('moon', ['build', '--target', 'js', '--debug', '--frozen',
-  '--output-json', ...parserBridges.map(owner => 'src/' + owner)], repository);
-for (const owner of parserBridges) {
-  stageNodeRuntime(owner, linkedMoonJsSource(parserArtifacts, owner), repository, 'debug');
+if (!graphOnly) {
+  const parserBridges = ['aql_text_test_bridge', 'query_program_test_bridge'];
+  const parserArtifacts = run('moon', ['build', '--target', 'js', '--debug', '--frozen',
+    '--output-json', ...parserBridges.map(owner => 'src/' + owner)], repository);
+  for (const owner of parserBridges) {
+    stageNodeRuntime(owner, linkedMoonJsSource(parserArtifacts, owner), repository, 'debug');
+  }
+  run('node', ['--test', 'scripts/aql-text.test.mjs', 'scripts/query-program.test.mjs'], repository);
 }
-run('node', ['--test', 'scripts/aql-text.test.mjs', 'scripts/query-program.test.mjs'], repository);
-const machineValues = await readFile(join(repository,
-  'packages/sdk/fixtures/values.json'), 'utf8');
 
 for (const name of ['client-wire', 'sdk', 'local-node',
   'node']) {
@@ -141,19 +141,66 @@ await writeFile(join(root, 'host-policy.typecheck.mts'), await readFile(
   join(repository, 'packages/node/host-policy.typecheck.mts')));
 run('node', [join(repository, 'node_modules/typescript/bin/tsc'), '--noEmit',
   '--strict', '--module', 'NodeNext', '--moduleResolution', 'NodeNext',
-  '--target', 'ES2022', '--lib', 'ES2022,DOM,ES2024.String', 'host-policy.typecheck.mts'], root);
+  '--target', 'ES2022', '--lib', 'ES2022,DOM,ES2024.String', '--types', 'node',
+  '--typeRoots', join(repository, 'node_modules/@types'), 'host-policy.typecheck.mts'], root);
+// Run the same keyed Graph Program in both the distribution and projection smokes.
+await copyFile(join(repository, 'scripts/fixtures/graph-parallel.program.json'), join(root, 'graph-parallel.json'));
+await copyFile(join(repository, 'scripts/fixtures/node-client-graph-smoke.mjs'), join(root, 'node-client-graph-smoke.mjs'));
+run('openssl', ['req', '-x509', '-nodes', '-newkey', 'rsa:2048',
+  '-keyout', 'remote.key', '-out', 'remote.crt', '-days', '1',
+  '-subj', '/CN=localhost', '-addext', 'subjectAltName=DNS:localhost,IP:127.0.0.1'], root);
+if (!projectionOnly) {
+  await writeFile(join(root, 'graph-client.mjs'), `
+import {connect} from '@actql/node';
+import {checkCurrentGraph} from './node-client-graph-smoke.mjs';
+const [directory, endpoint] = process.argv.slice(2);
+const client = await connect(endpoint === undefined
+  ? {mode: 'local', owner: 'local', durability: 'durable', installation: {directory}}
+  : {mode: 'remote', endpoint, token: 'fixture-token', durability: 'durable'});
+try { await checkCurrentGraph(client, endpoint === undefined ? 'local' : 'remote'); }
+finally { await client.close(); }
+`);
+  const localDirectory = join(root, 'graph-local-state');
+  const remoteDirectory = join(root, 'graph-remote-state');
+  const fixture = {sourceOnly: true, standardResultStore: true, installation: root,
+    cases: [{results: {answer: {}}}], observeDispatch() {}};
+  await openNativeGraphSourceHost({...fixture, stateDirectory: localDirectory}, async () => {});
+  await runAsync(process.execPath, ['graph-client.mjs', localDirectory], root);
+  const installedRequire = createRequire(join(root, 'package.json'));
+  const {openInstalledRemoteHttpHost: openAdoptedHost}: typeof import('../packages/local-node/http-host.mjs') =
+    await import(pathToFileURL(installedRequire.resolve('@actql/local-node/http-host')).href);
+  const graphHost = await openNativeGraphSourceHost({...fixture, stateDirectory: remoteDirectory}, openAdoptedHost);
+  const graphServer = createServer({key: await readFile(join(root, 'remote.key')),
+    cert: await readFile(join(root, 'remote.crt'))}, graphHost.handler);
+  try {
+    await new Promise<void>((resolve, reject) => {
+      graphServer.once('error', reject);
+      graphServer.listen(0, '127.0.0.1', resolve);
+    });
+    const address = graphServer.address();
+    assert(address && typeof address === 'object');
+    await runAsync(process.execPath, ['graph-client.mjs', remoteDirectory, `https://127.0.0.1:${address.port}/`], root,
+      {NODE_EXTRA_CA_CERTS: join(root, 'remote.crt')});
+  } finally {
+    graphServer.closeAllConnections();
+    try {
+      if (graphServer.listening) await new Promise<void>((resolve, reject) =>
+        graphServer.close(error => error ? reject(error) : resolve()));
+    } finally { assert.deepEqual(await graphHost.close(), {pending: false}); }
+  }
+  console.log('packed Graph Local and HTTPS smoke passed');
+}
+if (graphOnly) {
+  scratch.passed();
+  process.exit(0);
+}
+const machineValues = await readFile(join(repository, 'packages/sdk/fixtures/values.json'), 'utf8');
 await writeFile(join(root, 'values.json'), machineValues);
 const sourceProgram = await readFile(join(repository,
   'adapters/connectors/duckdb/node/examples/program.json'), 'utf8');
 await writeFile(join(root, 'source-program.json'), sourceProgram);
 const queryFrontend: QueryFrontend = await import(pathToFileURL(join(repository,
   '_build/js/debug/build/query_program_test_bridge/query_program_test_bridge.js')).href);
-// Current Graph acceptance uses the admitted keyed Program, never the retired
-// frontend tuple generator. Rich snapshot/identity acceptance is registered
-// separately in test-packed-graph.mjs.
-await writeFile(join(root, 'graph-parallel.json'),
-  await readFile(join(repository,
-    'scripts/fixtures/graph-parallel.program.json'), 'utf8'));
 const pairExpectedProgram = JSON.parse(await readFile(join(repository,
   'spec/frontend/fixtures/query-pair.expected-program.json'), 'utf8'));
 const pairExpectedRows = JSON.parse(await readFile(join(repository,
@@ -1062,7 +1109,7 @@ console.log('Packed DuckDB Local Host example publishes both Results through the
 
 environment.ACTQL_LOCAL_SOURCE_PROFILE = sourceProfilePath;
 
-if (!graphOnly && !projectionOnly) {
+if (!projectionOnly) {
   const directory = join(root, 'acquired-lost-ack-state');
   await adoptNativeDuckDbSources({
     directory, sources: [{database: databasePath, schema: 'main', table: 'records',
@@ -1195,6 +1242,7 @@ import {createRequire} from 'node:module';
 import {connect, ClientError} from '@actql/node';
 import {connectInProcess} from '@actql/sdk/host-port';
 import {getSubmissionAttempt, getSubmissionInput, getSubmissionOutcome} from '@actql/sdk';
+import {checkCurrentGraph} from './node-client-graph-smoke.mjs';
 
 const hostCapacityPolicy = JSON.parse(JSON.parse(
   readFileSync('source-profile.json', 'utf8')).checkEnvironmentWire).host_policy_profile.capacity;
@@ -1250,36 +1298,6 @@ const computedValuesQueryDocument = readFileSync('query-computed-values.json',
 const pairQueryDocument = readFileSync('query-pair.json', 'utf8');
 const pairExpectedRows = JSON.parse(readFileSync(
   'query-pair.expected-rows.json', 'utf8'));
-async function checkCurrentGraph(client, suffix) {
-  const program = JSON.parse(readFileSync('graph-parallel.json', 'utf8'));
-  const execution = await client.startSource(JSON.stringify(program),
-    {format: 'json', requestId: 'packed-graph-' + suffix});
-  const state = await execution.wait();
-  assert.equal(state.status, 'succeeded', JSON.stringify(state));
-  const result = execution.result('answer');
-  assert.deepEqual((await result.describe()).columns,
-    [{name: 'key', contract: {type: 'number', nullable: false}}]);
-  const reader = result.rows();
-  // Independently keyed parallel self-loops must not collapse by endpoints.
-  assert.deepEqual(await Array.fromAsync(reader), [{key: 10}, {key: 11}]);
-  assert.equal(reader.state(), 'complete');
-
-  program.id = 'packed-graph-trail';
-  program.stages[0].steps.splice(3, 1,
-    {from: 'g', match_nodes: {definition: 'N', label: 'Node',
-      bindings: {identity: 'element'}, where: 'true', fields: ['element']},
-    as: 'seeds'},
-    {from: 'g', traverse: {start: {from: 'seeds', id: 'element'},
-      direction: 'out', min_hops: 2, max_hops: 2, path_mode: 'trail',
-      emit: 'paths'}, as: 'paths'});
-  program.stages[0].results.out = {from: 'paths', fields: ['hop_count']};
-  const trail = await client.startSource(JSON.stringify(program),
-    {format: 'json', requestId: 'packed-property-trail-' + suffix});
-  assert.equal((await trail.wait()).status, 'succeeded');
-  // Two distinct edge keys permit exactly the two two-hop permutations.
-  assert.deepEqual(await trail.result('answer').all(),
-    [{hop_count: 2}, {hop_count: 2}]);
-}
 async function checkQueryPair(client, suffix) {
   const execution = await client.startSource(pairQueryDocument,
     {format: 'json', requestId: 'packed-query-pair-' + suffix});
@@ -1881,7 +1899,6 @@ assert.deepEqual(await computedValuesQueryLocal.result('answer').all(),
   [{id: 2}]);
 await checkOrderScopes(installedLocal, 'local');
 await checkQueryPair(installedLocal, 'local');
-await checkCurrentGraph(installedLocal, 'local');
 await checkValuesCte(installedLocal, 'local');
 await checkPipeSnapshots(installedLocal, 'local');
 await checkNullOrder(installedLocal, 'local');
@@ -2109,12 +2126,6 @@ assert.deepEqual(await computedValuesQueryRemote.result('answer').all(),
   [{id: 2}]);
 await checkOrderScopes(installedRemote, 'remote');
 await checkQueryPair(installedRemote, 'remote');
-await checkCurrentGraph(installedRemote, 'remote');
-if (process.env.ACTQL_GRAPH_ONLY === '1') {
-  installedRemote.close();
-  console.log('packed Graph Local and HTTP smoke passed');
-  process.exit(0);
-}
 await checkValuesCte(installedRemote, 'remote');
 await checkPipeSnapshots(installedRemote, 'remote');
 await checkNullOrder(installedRemote, 'remote');
@@ -2350,10 +2361,6 @@ assert.equal(local.profile.owner, 'local');
 assert.equal(calls.length, connected.length);
 local.close();
 `);
-run('openssl', ['req', '-x509', '-nodes', '-newkey', 'rsa:2048',
-  '-keyout', 'remote.key', '-out', 'remote.crt', '-days', '1',
-  '-subj', '/CN=localhost',
-  '-addext', 'subjectAltName=DNS:localhost,IP:127.0.0.1'], root);
 if (projectionOnly) {
   const localDirectory = join(root, 'projection-local-state');
   const remoteDirectory = join(root, 'projection-remote-state');
@@ -2459,20 +2466,12 @@ try {
   const endpoint = `https://127.0.0.1:${(remoteServer.address() as AddressInfo).port}/`;
   await runAsync(process.execPath, ['smoke.mjs'], root, {
     ACTQL_TEST_REMOTE_ENDPOINT: endpoint,
-    ACTQL_GRAPH_ONLY: graphOnly ? '1' : '0',
     ACTQL_PROJECTION_ONLY: '0',
     NODE_EXTRA_CA_CERTS: join(root, 'remote.crt'),
   });
 } finally {
   releaseDispatch();
   await new Promise(resolve => remoteServer.close(resolve));
-}
-if (graphOnly) {
-  await remoteHost.close();
-  console.log('packed Graph Local and HTTP smoke passed');
-  // The smoke process exited and the in-process Host is closed.
-  scratch.passed();
-  process.exit(0);
 }
 const acquiredOriginal = JSON.parse(await readFile(join(root,
   'acquired-remote-original.json'), 'utf8'));
