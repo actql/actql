@@ -1739,6 +1739,11 @@ fn NativeClientRunJournal::claim_physical_start_action(
       if record.checkpoint is Some(_) {
         return Err(Checkpoint(NeedsOriginalContinuation))
       }
+      match self.has_pre_dispatch_source_refusal_locked(record, reads) {
+        Ok(false) => ()
+        Ok(true) => return Ok(PhysicalStartUnavailable)
+        Err(issue) => return Err(issue)
+      }
       self
       .save_with_operations(
         { ..record, physical_start_claimed: true, },

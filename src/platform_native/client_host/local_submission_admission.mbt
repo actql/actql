@@ -199,8 +199,31 @@ pub fn[Failure] NativeLocalJournalCapture::begin_prepared_local_submission(
         Ok(value) => value
         Err(issue) => return Err(Recording(Journal(issue)))
       }
-      if replay_unstarted {
-        return Ok(PrepareRun(original))
+      if replay_unstarted &&
+        native_client_submitted_preparation(preparation)
+        is Computation(prepared) {
+        let selection_current = match authority {
+          SelectedSubjects(_, _, current) => current
+          AdoptedPolicy(_, _) => () => true
+        }
+        return self
+          .recover_delegated_source_pre_dispatch_refusal(
+            read,
+            original.reference,
+            existing,
+            prepared,
+            recovery.clock,
+            selection_current,
+            https_write,
+          )
+          .map(retained => {
+            if retained {
+              ExistingRun(existing, original.reference, None)
+            } else {
+              PrepareRun(original)
+            }
+          })
+          .map_err(issue => Recording(Journal(issue)))
       }
       self
       .recover_cancelled_local_submission(

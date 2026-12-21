@@ -263,6 +263,7 @@ fn encode_client_source_acquisition_originals(
     Unit,
     ClientJournalEncodingIssue,
   ],
+  delegated_reads~ : FixedArray[Json?]? = None,
 ) -> Result[Bytes, ClientJournalEncodingIssue] {
   let items : Array[Json] = []
   // The two inputs of a checked keyed join share an authored task. The first
@@ -282,6 +283,10 @@ fn encode_client_source_acquisition_originals(
       (keyed_pair || item.coordinates[2] == index) else {
       return Err(Encoding)
     }
+    if delegated_reads.bind(reads => reads[index]) is Some(permit) {
+      guard json is Object(fields) else { return Err(Encoding) }
+      fields["delegated_read"] = permit
+    }
     items.push(json)
   }
   let document : Json = {
@@ -294,8 +299,13 @@ fn encode_client_source_acquisition_originals(
     "environment_cid": Json::string(source.environment_cid),
     "acquisitions": Json::array(items),
   }
-  // Two typed occurrences and the row envelope bound the JSON geometry.
-  let nodes = 128
+  // Legacy rows retain their existing geometry. Adopted rows use the same
+  // byte ceiling: every JSON node needs at least one wire byte.
+  let nodes = if delegated_reads is Some(_) {
+    CLIENT_SOURCE_ADMISSION_EVIDENCE_BYTES
+  } else {
+    128
+  }
   let depth = 5
   try {
     let measure = @encode.measuring_writer(

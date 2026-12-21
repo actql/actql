@@ -325,10 +325,21 @@ fn NativeClientRunJournal::accept_original_submitted_run(
   local_run_policy_original~ : @host.ClientLocalRunPolicyOriginal? = None,
   run_observation_originals~ : @host.ClientRunObservationOriginals? = None,
   run_plan_original~ : NativeClientCapturedRunPlan? = None,
+  source_delegation~ : @host.ClientSourceDelegationOriginal? = None,
   current_fence~ : (() -> Bool)? = None,
   operations~ : NativeClientJournalOperationAccess,
 ) -> Result[NativeClientSubmittedIntentRecord, NativeClientRunJournalIssue] {
   let reads = Some(operations.reads)
+  let source_row = match source_delegation {
+    None => None
+    Some(original) => {
+      guard current_fence is Some(_) &&
+        original.mutation_for(request, definition) is Some(row) else {
+        return Err(CustodyLost)
+      }
+      Some(row)
+    }
+  }
   if task_materials is Some(_) &&
     (
       publication_policy_originals is None ||
@@ -573,6 +584,28 @@ fn NativeClientRunJournal::accept_original_submitted_run(
         ) {
         Ok(value) => value
         Err(issue) => return Err(issue)
+      }
+      if source_row is Some(expected) {
+        let table = expected.target.namespace_name
+        let key = expected.target.key
+        if original.run_admission is Some(_) {
+          guard (operations.reads.read_bounded)(
+              table,
+              key,
+              expected.body.length().to_int64(),
+            )
+            is Ok(row) &&
+            row.revision == 0L &&
+            row.body == expected.body else {
+            return Err(CustodyLost)
+          }
+        } else {
+          match (operations.insert)(table, key, expected.body) {
+            Ok(0L) => ()
+            Ok(_) => return Err(CustodyLost)
+            Err(issue) => return Err(Physical(issue))
+          }
+        }
       }
       if original.run_admission is Some(admission) {
         if @host.client_request_identity_relation(admission.request, request) !=

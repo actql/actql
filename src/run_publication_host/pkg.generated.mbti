@@ -2393,6 +2393,10 @@ pub fn client_source_acquisition_matches_effect_program(PreparedClientEffectComp
 
 pub fn client_source_acquisition_matches_program(PreparedClientProgram, Int32, Int32, @sourceview_resolution.SourceAcquisition) -> Bool
 
+pub fn client_source_acquisition_read_tuple_cid(@execution_authorization.AccessTuple) -> String?
+
+pub fn client_source_acquisition_subject_cid(ClientSourceAcquisitionOriginal) -> String?
+
 pub fn client_source_computation_matches(ClientSourcePreparation, ClientSubmittedIntent, @program_check.CheckEnvironment) -> Bool
 
 pub fn client_source_computation_material(ClientSourcePreparation) -> (String, String?)
@@ -3353,6 +3357,8 @@ pub fn[E] observe_client_request_cancellation(ClientRequestIdentity, @run_public
 
 pub fn[Record] observe_client_request_lookup(Bool, Record?) -> ClientRequestLookupObservation[Record]
 
+pub fn[E] observe_client_source_delegation_original(ClientRequestIdentity, @run_publication.PublicationContract, (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E], (Int32, Int32, Int32) -> Bool, E) -> Result[Bool, E]
+
 pub fn observe_client_source_input_query(ClientSourceInput, source_path? : String, calls_out? : @ref.Ref[Int64]?, limits? : @query_syntax.QueryLimits?) -> Result[(Result[@query_syntax.Query, @source_frontend.Issue], Int64, Bool), ClientSourcePreparationIssue]
 
 pub fn observe_client_submitted_intent(ClientSubmittedIntent, (ClientSubmittedIntent, String)?) -> Result[ClientSubmittedIntentObservation, ClientSubmittedIntentIssue]
@@ -3428,6 +3434,8 @@ pub fn prepare_checked_effect_free_client_program(@program_check.CheckedProgram,
 pub fn prepare_claimed_client_model_read(ClientModelReadScope, ClientCompiledRun, @run_publication.PublicationContract, ClientInferPlanGraph, Int64, Int64, (ClientModelReadPreparation) -> Unit) -> Result[(ClientModelReadPreparation, ClientModelReadConsumer), ClientModelReadPreparationIssue]
 
 pub fn prepare_client_acquisition_task_input(PreparedClientProgram, Int32) -> Result[ClientAcquisitionTaskInput, ClientTaskDispatchIssue]
+
+pub fn prepare_client_adopted_source_pre_dispatch_refusal(ClientSavedSubmissionSnapshot, PreparedClientProgram, String, (Int64, Int64) -> Bool) -> Result[ClientJournalPhysicalWritePlan?, ClientSavedRunStateUpdateIssue]
 
 pub fn prepare_client_authoring_context(PreparedClientProgram, Int32, Int32, Int32) -> Result[ClientAuthoringContextPreparation, ClientAuthoringContextIssue]
 
@@ -3766,6 +3774,8 @@ pub fn prepare_client_serialization(PreparedClientProgram, Int32, Int32, max_wor
 pub fn prepare_client_source_acquisition(PreparedClientProgram, Int32, Int32) -> Result[@sourceview_resolution.SourceAcquisition, ClientSourceAcquisitionIssue]
 
 pub fn prepare_client_source_computation(ClientSubmittedIntent, @program_check.CheckEnvironment, String, public_primary? : Bool, publication_environment? : @client_source_publication.PreparedPublishedQueryEnvironment?) -> Result[ClientSourcePreparation, ClientSourcePreparationIssue]
+
+pub fn prepare_client_source_delegation_original(PreparedClientProgram, ClientRequestIdentity, @run_publication.PublicationContract, ClientSourceAcquisitionOriginals, FixedArray[@execution_authorization.DispatchAuthorization?], String, String, (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue]) -> Result[ClientSourceDelegationOriginal, ClientJournalEncodingIssue]
 
 pub fn prepare_client_source_input(ClientSubmittedIntent, @program_check.CheckEnvironment, String) -> Result[ClientSourceInput, ClientSourcePreparationIssue]
 
@@ -9743,6 +9753,10 @@ pub(all) struct ClientSourceAcquisitionOriginals {
   environment_cid : String
   acquisitions : FixedArray[ClientSourceAcquisitionOriginal]
 }
+
+type ClientSourceDelegationOriginal
+pub fn ClientSourceDelegationOriginal::current_account(Self, @execution_authorization.AdmittedAccountConfiguration) -> Bool
+pub fn ClientSourceDelegationOriginal::mutation_for(Self, ClientRequestIdentity, @run_publication.PublicationContract) -> ClientJournalPhysicalMutation?
 
 type ClientSourceFreeProjectBindings
 pub fn ClientSourceFreeProjectBindings::has_connectors_file(Self) -> Bool

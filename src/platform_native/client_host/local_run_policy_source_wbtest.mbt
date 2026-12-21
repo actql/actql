@@ -164,3 +164,557 @@ test "Source Policy acceptance refuses an absent managed Plan despite original c
     ),
   )
 }
+
+///|
+fn source_policy_compilation(
+  prepared : @host.PreparedClientProgram,
+  scope : String,
+) -> @host.ClientCompiledRun {
+  let manifests = @host.admit_client_compilation_manifests(
+    @environment.compiler_grammar_manifest_wire(),
+    @environment.compiler_barrier_contract_manifest_wire(),
+    10000,
+    1000,
+    20,
+  ).unwrap()
+  let tasks = @host.issue_prepared_client_task_compilation(
+    prepared,
+    manifests,
+    @host.prepared_client_values_sequence_limits(prepared),
+    1000,
+    1000,
+    65536,
+    8192,
+    64,
+  ).unwrap()
+  @host.issue_client_task_compiled_run(
+    prepared,
+    tasks,
+    scope,
+    "sha256:" + "b".repeat(64),
+    "2099-01-01T00:00:00.000Z",
+  ).unwrap()
+}
+
+///|
+fn source_policy_delegation_account(
+  prepared : @host.PreparedClientProgram,
+  connection : String,
+) -> String {
+  let selected = @host.client_direct_acquisition_occurrence_subject(
+    @host.select_client_direct_acquisition_occurrences(prepared, 1000000).unwrap(),
+    0,
+  ).unwrap()
+  let source = @planning.selected_source_evidence_facts(selected.source).unwrap()
+  let wire =
+    #|{"version":"actql-execution-account-config/0.1","account_id":"fixture","entries":[{"entry_id":"read","outcome":"delegate","principal":{"any_of":["operator"]},"connection":{"any_of":["CONNECTION"]},"resource":{"any_of":["SOURCE"]},"operation":{"any_of":["read"]},"exclusions":[]},{"entry_id":"read-run","outcome":"allow","principal":{"any_of":["operator"]},"connection":{"any_of":["CONNECTION"]},"resource":{"any_of":["run"]},"operation":{"any_of":["read"]},"exclusions":[]},{"entry_id":"write","outcome":"allow","principal":{"any_of":["operator"]},"connection":{"any_of":["CONNECTION"]},"resource":{"any_of":["selected-realization"]},"operation":{"any_of":["write"]},"exclusions":[]}]}
+  wire
+  .replace_all(old="CONNECTION", new=connection)
+  .replace(old="\"SOURCE\"", new=Json::string(source.source_ref).stringify())
+}
+
+///|
+fn source_policy_delegation(
+  prepared : @host.PreparedClientProgram,
+  request : @host.ClientRequestIdentity,
+  definition : @publication.PublicationContract,
+  account : @authorization.AdmittedAccountConfiguration,
+  connection : String,
+) -> @host.ClientSourceDelegationOriginal raise {
+  let principal = "operator"
+  let occurrences = @host.select_client_direct_acquisition_occurrences(
+    prepared, 1000000,
+  ).unwrap()
+  let selected = @host.client_direct_acquisition_occurrence_subject(
+    occurrences, 0,
+  ).unwrap()
+  let facts = @planning.selected_source_evidence_facts(selected.source).unwrap()
+  let tuple : @authorization.AccessTuple = {
+    principal,
+    connection,
+    resource: facts.source_ref,
+    operation: "read",
+  }
+  let source : @host.ClientSourceAcquisitionOriginal = {
+    coordinates: [0, 0, 0],
+    source_ref: facts.source_ref,
+    source_contract_cid: facts.source_contract_cid,
+    carrier_schema_contract_cid: facts.carrier_schema_contract_cid,
+    source_data_policy_cid: facts.source_data_policy_cid,
+    data_classification: facts.data_classification,
+    source_view_contract_cid: facts.source_view_contract_cid,
+    whole_input: false,
+    selection_cids: [
+      "sha256:" + "c".repeat(64),
+      "sha256:" + "d".repeat(64),
+      "sha256:" + "e".repeat(64),
+    ],
+    read_tuple_cid: @host.client_source_acquisition_read_tuple_cid(tuple).unwrap(),
+    physical_binding_cid: "sha256:" + "1".repeat(64),
+    connector_id: "policy-source",
+    connector_registration: "fixture",
+    connector_revision: "fixture",
+    binding_cid: "sha256:" + "2".repeat(64),
+  }
+  guard @authorization.evaluate_account(account, tuple) is Delegate(matched) else {
+    fail("Source Account did not delegate the checked read")
+  }
+  let subject_cid = @host.client_source_acquisition_subject_cid(source).unwrap()
+  let context_cid = @host.client_request_scope_cid(request)
+  let decision = @authorization.prepare_decision_request(
+    matched,
+    configuration_cid=account.configuration_cid(),
+    boundary=Acquisition,
+    subject_cid~,
+    context_cid~,
+    answering_authorities=["host-policy"],
+  ).unwrap()
+  let answer = @authorization.admit_host_answer(
+    decision,
+    Permit({ subject: decision.subject(), authority: "host-policy", }, []),
+  ).unwrap()
+  let accepted = @authorization.bind_dispatch_authorization(
+    account,
+    tuple,
+    Acquisition,
+    subject_cid,
+    context_cid,
+    delegated_action=Some(answer),
+  ).unwrap()
+  @host.prepare_client_source_delegation_original(
+    prepared,
+    request,
+    definition,
+    {
+      environment_cid: @host.prepared_client_check_environment_cid(prepared),
+      acquisitions: [source],
+    },
+    [Some(accepted)],
+    principal,
+    connection,
+    (_, _, _) => Ok(()),
+  ).unwrap()
+}
+
+///|
+test "Source delegation commits with the Run and cold reads preserve its unstarted claim" {
+  let name = "source-delegation-admission-original"
+  let (database, journal, epoch, reference) = submitted_test_setup(name)
+  let (intent, _, prepared) = source_policy_preparation()
+  let scope = "sha256:" + "a".repeat(64)
+  let request = prepare_native_local_values_submission_identity(
+    prepared, scope, reference,
+  ).unwrap()
+  let compiled = source_policy_compilation(prepared, scope)
+  let definition = @host.issue_client_compiled_run_definition(
+    compiled,
+    "local",
+    reference.request_id,
+    "1970-01-01T00:00:01.002Z",
+    "2099-01-01T00:00:00.000Z",
+  ).unwrap()
+  let account = @authorization.admit_account_configuration_json(
+    source_policy_delegation_account(prepared, "cli"),
+  ).unwrap()
+  let original = source_policy_delegation(
+    prepared, request, definition, account, "cli",
+  )
+  let mutation = original.mutation_for(request, definition).unwrap()
+  journal
+  .record_submitted_intent(epoch, reference, intent, scope, true, 1001.0)
+  .unwrap()
+  |> ignore
+  let accept = current => {
+    journal.accept_original_submitted_run(
+      epoch,
+      reference,
+      @host.client_submitted_intent_cid(intent),
+      request,
+      definition,
+      scope,
+      true,
+      request_observed_at=Some(1002.0),
+      source_delegation=Some(original),
+      current_fence=Some(current),
+      operations=standalone_journal_access(database),
+    )
+  }
+  let fences = Ref(0)
+  assert_true(
+    accept(() => {
+      fences.val += 1
+      fences.val == 1
+    })
+    is Err(AuthorizationDenied),
+  )
+  assert_true(journal.retained(request).unwrap() is None)
+  assert_true(
+    database.read(mutation.target.namespace_name, mutation.target.key)
+    is Err(@sqlite.NotFound),
+  )
+  assert_true(accept(() => true).unwrap().run_admission is Some(_))
+  assert_true(accept(() => true).unwrap().run_admission is Some(_))
+  journal
+  .reserve_dispatch_with_operations(
+    request,
+    true,
+    operations=standalone_journal_access(database),
+  )
+  .unwrap()
+  |> ignore
+  database.close_checked().unwrap()
+  let restored = epoch_test_database(name)
+  let cold = open_native_client_run_journal(restored, 8).unwrap()
+  defer restored.close_checked().unwrap() |> ignore
+  let before = cold.retained(request).unwrap().unwrap()
+  assert_true(before.dispatch_reserved)
+  assert_false(before.physical_start_claimed)
+  let reads = Ref(0)
+  assert_true(
+    @host.observe_client_source_delegation_original(
+      request,
+      before.definition,
+      (table, key, limit) => {
+        reads.val += 1
+        restored
+        .read_with_body_limit(table, key, limit)
+        .map(row => Some({ key, revision: row.revision, body: row.body, }))
+      },
+      (_, _, _) => true,
+      @sqlite.Collision,
+    ).unwrap(),
+  )
+  assert_eq(reads.val, 1)
+  let after = cold.retained(request).unwrap().unwrap()
+  assert_eq(after.revision, before.revision)
+  assert_false(after.physical_start_claimed)
+}
+
+///|
+#cfg(target="js")
+test "adopted HTTPS settles only an exact delegated Source reservation without a physical claim" {
+  let (intent, preparation, prepared) = source_policy_preparation()
+  let (parent, _, _) = product_staging_test_roots()
+  let path = parent + "/delegated-source"
+  let principal = "operator"
+  let connection = "actql-remote-host"
+  let scope = @host.client_configured_host_scope_cid(
+    path,
+    principal,
+    None,
+    None,
+  )
+  let wire = source_policy_delegation_account(prepared, connection)
+  let account = @authorization.admit_account_configuration_json(wire).unwrap()
+  let current_account = @utf8.encode(wire)
+  let filesystem = @node_filesystem.node_local_filesystem()
+  let resources = open_fixed_test_read_resources()
+  let (host, read, pair) = resources.originals().unwrap()
+  let opening = prepare_native_local_retained_product_opening(
+    path,
+    4096,
+    host,
+    pair,
+    read,
+    epoch_test_crypto(),
+    0L,
+    journal_open=@local_journal.open_configured_https_host_journal,
+    root_primitives=filesystem,
+    shared=true,
+  )
+  let adopted = Ref(None)
+  let (capture, _) = opening
+    .open_initial_configured_https_journal(
+      parent,
+      "delegated-source",
+      principal,
+      connection,
+      scope,
+      current_account,
+      "1970-01-01T00:00:01.000Z",
+      604800000.0,
+      1000,
+      67108864L,
+      67108864L,
+      filesystem.read_effective_account,
+      original => adopted.val = Some(original),
+    )
+    .unwrap()
+  defer close_original_local_host(
+    () => (Some(opening), adopted.val),
+    () => None,
+    Some(resources),
+    issue => issue,
+  ).unwrap()
+  let compiled = source_policy_compilation(prepared, scope)
+  let (_, epoch) = capture
+    .with_original_read(_ => {
+      capture
+      .issue_configured_https_epoch_in_original_read(
+        principal, current_account, 1000.0,
+      )
+      .unwrap()
+    })
+    .unwrap()
+  for name in ["reserved", "claimed", "unreserved", "no-decision"] {
+    let reference = prepare_native_client_submission_reference(epoch, name).unwrap()
+    let request = prepare_native_local_values_submission_identity(
+      prepared, scope, reference,
+    ).unwrap()
+    let definition = @host.issue_client_compiled_run_definition(
+      compiled,
+      "local",
+      reference.request_id,
+      "1970-01-01T00:00:01.002Z",
+      "2099-01-01T00:00:00.000Z",
+    ).unwrap()
+    let delegated = if name == "no-decision" {
+      None
+    } else {
+      Some(
+        source_policy_delegation(
+          prepared, request, definition, account, connection,
+        ),
+      )
+    }
+    let original = capture
+      .with_original_read(_ => {
+        let write = capture
+          .admit_configured_https_write_in_original_read(
+            principal,
+            () => Some(current_account),
+            "selected-realization",
+          )
+          .unwrap()
+        capture
+        .record_submitted_intent_in_original_read(
+          principal,
+          connection,
+          scope,
+          reference,
+          intent,
+          1001.0,
+          https_write=Some(write),
+          preparing_attempt=Some(("local", name)),
+        )
+        .unwrap()
+        |> ignore
+        let original = capture
+          .with_original_journal_queries((owner, queries) => {
+            let operations = queries.operation_access()
+            owner.journal
+            .accept_original_submitted_run(
+              owner.epoch,
+              reference,
+              @host.client_submitted_intent_cid(intent),
+              request,
+              definition,
+              scope,
+              true,
+              request_observed_at=Some(1002.0),
+              source_delegation=delegated,
+              run_observation_originals=Some(
+                @host.capture_client_run_observation_originals(
+                  compiled, definition,
+                ).unwrap(),
+              ),
+              current_fence=Some(() => {
+                write.current(capture, principal, connection, scope) &&
+                delegated
+                .map(decision => decision.current_account(account))
+                .unwrap_or(true)
+              }),
+              operations~,
+            )
+            .map_err(issue => NativeLocalAdoptionIssue::Journal(issue))
+            .map(accepted => accepted.run_admission.unwrap())
+          })
+          .unwrap()
+        if name != "unreserved" {
+          capture
+          .with_original_journal_queries((owner, queries) => {
+            owner.journal
+            .reserve_dispatch_with_operations(
+              request,
+              true,
+              operations=queries.operation_access(),
+            )
+            .map_err(issue => NativeLocalAdoptionIssue::Journal(issue))
+          })
+          .unwrap()
+          |> ignore
+        }
+        original
+      })
+      .unwrap()
+    let observed = capture
+      .with_original_read(_ => {
+        capture
+        .with_original_journal_queries((owner, queries) => {
+          owner.journal
+          .retained(request, reads=Some(queries.access()))
+          .map_err(issue => NativeLocalAdoptionIssue::Journal(issue))
+        })
+        .unwrap()
+        .unwrap()
+      })
+      .unwrap()
+    if name == "claimed" {
+      // The original claimant wins after the retry has seen an unstarted Run.
+      let (claimed, recovered) = capture
+        .with_original_read(_ => {
+          let write = capture
+            .admit_configured_https_write_in_original_read(
+              principal,
+              () => Some(current_account),
+              "selected-realization",
+            )
+            .unwrap()
+          let read = capture
+            .admit_submitted_run_read_in_original_read(
+              scope,
+              principal,
+              connection,
+              Some(write),
+            )
+            .unwrap()
+          let claimed = capture
+            .with_original_journal_queries((owner, queries) => {
+              owner.journal
+              .claim_physical_start_with_operations(
+                request,
+                true,
+                operations=queries.operation_access(),
+              )
+              .map_err(issue => NativeLocalAdoptionIssue::Journal(issue))
+            })
+            .unwrap()
+          let recovered = capture.recover_delegated_source_pre_dispatch_refusal(
+            read,
+            reference,
+            original,
+            prepared,
+            () => "1970-01-01T00:00:01.004Z",
+            () => true,
+            Some(write),
+          )
+          (claimed, recovered)
+        })
+        .unwrap()
+      assert_true(claimed)
+      assert_true(recovered is Ok(true))
+    }
+    let retry = () => {
+      capture
+      .with_original_read(_ => {
+        let write = capture
+          .admit_configured_https_write_in_original_read(
+            principal,
+            () => Some(current_account),
+            "selected-realization",
+          )
+          .unwrap()
+        let policy = capture
+          .bind_configured_https_write_policy_in_original_read(write)
+          .unwrap()
+        capture.begin_prepared_local_submission(
+          {
+            authority: AdoptedPolicy(policy, {
+              name: None,
+              restart: None,
+              initial_problem: None,
+            }),
+            scope,
+            reference,
+            preparation,
+            intent,
+            preparing_attempt: ("local", name),
+          },
+          () => 1004.0,
+          {
+            clock: () => "1970-01-01T00:00:01.004Z",
+            bind_publisher: (_, _) => {
+              abort("a Source retry must not open its publisher")
+            },
+            read_error: issue => issue,
+            save_error: issue => issue,
+          },
+        )
+      })
+      .unwrap()
+    }
+    for _ in 0..<2 {
+      match retry() {
+        Ok(PrepareRun(_)) if name == "no-decision" => ()
+        Ok(ExistingRun(admission, retained, None)) if name != "no-decision" => {
+          assert_eq(retained.wire, reference.wire)
+          assert_eq(admission.run_definition_cid, original.run_definition_cid)
+          assert_eq(admission.revision, original.revision)
+        }
+        Err(Recording(Journal(Journal(AuthorizationDenied)))) =>
+          fail("Retry lost write or RunRead authority: " + name)
+        Err(Recording(Journal(Journal(CapacityExceeded)))) =>
+          fail("Retry could not fund the original refusal: " + name)
+        Err(Recording(Journal(Journal(CustodyLost)))) =>
+          fail("Retry lost exact Journal custody: " + name)
+        Ok(PrepareRun(_)) => fail("Retry attempted a new preparation: " + name)
+        _ =>
+          fail("Retry did not preserve the original Source admission: " + name)
+      }
+    }
+    let (record, run, claimed_after) = capture
+      .with_original_read(_ => {
+        capture
+        .with_original_journal_queries((owner, queries) => {
+          let reads = Some(queries.access())
+          owner.journal
+          .saved_run_state_locked(reference, request, reads~)
+          .map_err(issue => NativeLocalAdoptionIssue::Journal(issue))
+          .map(pair => {
+            let claimed = if name == "reserved" {
+              Some(
+                owner.journal
+                .claim_physical_start_with_operations(
+                  request,
+                  true,
+                  operations=queries.operation_access(),
+                )
+                .unwrap(),
+              )
+            } else {
+              None
+            }
+            (pair.0, pair.1, claimed)
+          })
+        })
+        .unwrap()
+      })
+      .unwrap()
+    assert_eq(run.dispatch_reserved, observed.dispatch_reserved)
+    assert_eq(
+      run.revision,
+      observed.revision +
+      (if name == "reserved" || name == "claimed" { 1L } else { 0L }),
+    )
+    assert_eq(run.physical_start_claimed, name == "claimed")
+    if name == "reserved" {
+      let (saved, _) = restore_native_saved_run_state(record, run).unwrap()
+      let wire = saved.unwrap().wire()
+      guard @json.parse(wire) is Object(fields) &&
+        fields.get("control") is Some(Object(control)) else {
+        fail("Expected the original confirmed Source control")
+      }
+      assert_eq(fields.get("status"), Some(Json::string("failed")))
+      guard fields.get("result_availability") is Some(Object(results)) else {
+        fail("Expected availability for the checked Source result")
+      }
+      assert_eq(results.length(), 1)
+      assert_true(results.get("out") is Some(_))
+      assert_eq(control.get("physical_stop"), Some(Json::string("confirmed")))
+      assert_eq(saved.unwrap().control_revision(), run.revision)
+      assert_eq(claimed_after, Some(false))
+    } else {
+      assert_true(record.run_state_original is None)
+    }
+  }
+}

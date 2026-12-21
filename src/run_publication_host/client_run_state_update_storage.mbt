@@ -385,15 +385,10 @@ fn prepare_client_unstarted_run_failure(
   }
   let wire = match pending.companion {
     Compiled(compiled) =>
-      @publication.issue_effect_free_unpublished_run_state_wire(
+      issue_client_computation_pre_dispatch_failure(
         run_id,
         at,
         client_compiled_run_result_names(compiled),
-        true,
-        true,
-        65536,
-        8192,
-        64,
       )
     Effect(materials) if !reserved =>
       @publication.issue_confirmed_dispatch_barrier_failure_run_state_wire(
@@ -423,6 +418,93 @@ fn prepare_client_unstarted_run_failure(
     _ => return Err(OriginalUnavailable)
   }
   guard wire is Ok(wire) else { return Err(OriginalUnavailable) }
+  prepare_client_unstarted_run_failure_state(
+    snapshot,
+    row,
+    run.request,
+    run.definition,
+    wire,
+    revision,
+    repeat,
+  )
+}
+
+///|
+/// The adopted Source owner has already verified the retained decision and
+/// checked the exact reservation in its existing Journal Write.
+pub fn prepare_client_adopted_source_pre_dispatch_refusal(
+  snapshot : ClientSavedSubmissionSnapshot,
+  prepared : PreparedClientProgram,
+  at : String,
+  fund : (Int64, Int64) -> Bool,
+) -> Result[ClientJournalPhysicalWritePlan?, ClientSavedRunStateUpdateIssue] {
+  guard client_saved_submission_run_identity(snapshot)
+    is Some((request, definition)) &&
+    snapshot.run is Some(row) &&
+    !snapshot.cancellation_requested() &&
+    snapshot.inspection is Some(original) &&
+    original.checkpoint is None &&
+    snapshot.record.run_state_observation == Some((0L, None)) &&
+    snapshot.record.run_state_original is None &&
+    prepare_client_request_identity(
+      prepared,
+      client_request_authority_scope_cid(request),
+      client_request_caller_id(request),
+      client_request_input_cid(request),
+    )
+    is Ok(checked) &&
+    client_request_identity_relation(request, checked) is SameRequest else {
+    return Err(OriginalUnavailable)
+  }
+  guard row.revision < 2147483647L else { return Err(RevisionExhausted) }
+  guard client_saved_run_state_update_construction_capacity()
+    is Some((retained, working)) &&
+    fund(retained, working) else {
+    return Err(Encoding(CapacityExceeded))
+  }
+  let names : Array[String] = []
+  for index in 0..<prepared_client_result_count(prepared) {
+    guard prepared_client_result_name(prepared, index) is Some(name) else {
+      return Err(OriginalUnavailable)
+    }
+    names.push(name)
+  }
+  guard @publication.run_definition_run_id(definition) is Ok(run_id) &&
+    issue_client_computation_pre_dispatch_failure(run_id, at, names) is Ok(wire) else {
+    return Err(OriginalUnavailable)
+  }
+  prepare_client_unstarted_run_failure_state(
+    snapshot,
+    row,
+    request,
+    definition,
+    wire,
+    row.revision + 1L,
+    false,
+  )
+}
+
+///|
+fn issue_client_computation_pre_dispatch_failure(
+  run_id : String,
+  at : String,
+  names : Array[String],
+) -> Result[String, @publication.RunStateIssue] {
+  @publication.issue_effect_free_unpublished_run_state_wire(
+    run_id, at, names, true, true, 65536, 8192, 64,
+  )
+}
+
+///|
+fn prepare_client_unstarted_run_failure_state(
+  snapshot : ClientSavedSubmissionSnapshot,
+  row : ClientJournalPhysicalRow,
+  request : ClientRequestIdentity,
+  definition : @publication.PublicationContract,
+  wire : String,
+  revision : Int64,
+  repeat : Bool,
+) -> Result[ClientJournalPhysicalWritePlan?, ClientSavedRunStateUpdateIssue] {
   let control : @publication.RunControlFacts = {
     revision: revision.to_int(),
     cancellation_requested: false,
@@ -432,8 +514,8 @@ fn prepare_client_unstarted_run_failure(
   }
   prepare_client_run_state_update_body(
     snapshot,
-    run.request,
-    run.definition,
+    request,
+    definition,
     None,
     wire,
     row_construction_funded=true,

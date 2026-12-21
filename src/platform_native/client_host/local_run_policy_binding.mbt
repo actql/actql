@@ -966,14 +966,30 @@ fn NativeLocalRunPolicyBinding::accept_submitted_run_with_operations(
   operations~ : NativeClientJournalOperationAccess,
   managed~ : @local.ClientInstalledManagedRun? = None,
   infer_materials~ : @host.ClientLocalNodeInferFirstWriteMaterials? = None,
+  source_delegation~ : @host.ClientSourceDelegationOriginal? = None,
 ) -> Result[NativeClientSubmittedIntentRecord, NativeClientRunJournalIssue] {
+  let current_authority = () => {
+    guard current() else { return false }
+    match source_delegation {
+      None => true
+      Some(original) =>
+        match self.https_write {
+          Some(write) =>
+            write.authority
+            .configured_https_write_account()
+            .map(account => original.current_account(account))
+            .unwrap_or(false)
+          None => original.current_account(self.host.session.configuration)
+        }
+    }
+  }
   match
     self.host.journal.authorize_submitted_run(
       self.host.epoch,
       reference,
       request,
       self.scope,
-      current(),
+      current_authority(),
       now,
       operations~,
     ) {
@@ -1048,14 +1064,15 @@ fn NativeLocalRunPolicyBinding::accept_submitted_run_with_operations(
     request,
     definition,
     self.scope,
-    current(),
+    current_authority(),
     request_observed_at=Some(now),
     local_run_policy_original=Some(original),
     publication_policy_originals=publication_policy,
     task_materials~,
     run_observation_originals=Some(observation),
     run_plan_original=plan,
-    current_fence=Some(current),
+    current_fence=Some(current_authority),
+    source_delegation~,
     operations~,
   )
 }
