@@ -85,6 +85,11 @@ pub fn client_initialize_installed_file_site(
       startup.site.receiver_registration is Some({ budget: Some(_), .. }) else {
       return Ok(false)
     }
+    // The adopted bundle catalog requires its original Store lock. Detect an
+    // absent physical lock port before retaining Store or listener cleanup.
+    guard original.root_primitives.open_advisory_lock is Some(_) else {
+      return Err(Adoption(Filesystem(@local_filesystem.UnsupportedTarget)))
+    }
     let producer : Ref[@installed_host.NativeLocalFileProducerRuntime?] = Ref(
       None,
     )
