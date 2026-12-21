@@ -595,6 +595,81 @@ async test "placed Query compute reserves its selected task's original Transfer 
     installed_query_task_placement_offer("unbound-site", cid, 1L),
     installed_query_task_placement_offer("placed-site", cid, 2L),
   ]
+  value.owner.publication_definition = Some(definition)
+  let capacity : @connector.FixedComputeCapacity = {
+    contract_cid: "sha256:7d59718b965451d8a19ccf7095b92777ba0cdd8c3bb71f437ab387801fe7271f",
+    max_rows: 10,
+    max_value_bytes: 100,
+    common_fragment: None,
+  }
+  let before_quote = @resources.ledger_usage(value.ledger)
+  assert_true(
+    prepare_installed_site_compute_request(
+      run,
+      slot,
+      { ..capacity, max_rows: 1, },
+      100,
+      10000,
+    )
+    is Ok(None),
+  )
+  let compute = prepare_installed_site_compute_request(
+      run, slot, capacity, 100, 10000,
+    )
+    .unwrap()
+    .unwrap()
+  // Exercise the checked Site selection before creating any local registration.
+  let offer = {
+    ..offers[1],
+    estimate: @strategy.SiteCandidateEstimated(
+      2L,
+      @strategy.DefaultSiteComputeEstimate,
+    ),
+  }
+  let authority = "fixture-coordinator"
+  let admission_query = @remote_site.prepare_remote_site_admission_query(
+    offer.site.site_admission_scope(authority),
+    "fixture-placement",
+    100L,
+  ).unwrap()
+  let plan_site = (offer, now) => {
+    plan_checked_installed_captured_site(
+      value.owner,
+      materials,
+      slot,
+      [offer][:],
+      (_, _, _) => true,
+      site => Some(site),
+      admit_registration=Some(site => {
+        @remote_site.remote_site_admission_query_matches(
+          admission_query,
+          site.site_admission_scope(authority),
+          now,
+        )
+      }),
+    )
+  }
+  assert_true(
+    plan_site(
+      { ..offer, estimate: @strategy.SiteCandidateMissingDuration, },
+      1L,
+    )
+    is Err(Placement(NoEligibleRemoteSite)),
+  )
+  assert_true(plan_site(offer, 100L) is Err(Placement(NoEligibleRemoteSite)))
+  let (checked_run, producer, planned, receiver) = plan_site(offer, 1L).unwrap()
+  assert_true(physical_equal(checked_run, run))
+  assert_eq(producer, 0)
+  assert_true(planned.destination() == receiver.destination)
+  assert_true(receiver.destination == offer.site.destination)
+  assert_true(
+    planned.accepts_obligations(
+      @connector.managed_fixed_compute_request_obligations(compute),
+    ),
+  )
+  assert_eq(@resources.ledger_usage(value.ledger), before_quote)
+  assert_eq(@strategy.next_captured_task(run), Some(slot))
+
   let registry = () => {
     @connector.prepare_capability_registry(
       [
@@ -611,7 +686,6 @@ async test "placed Query compute reserves its selected task's original Transfer 
   }
   let chosen = registry()
   let registration = @connector.capability_registration_at(chosen, 0).unwrap()
-  value.owner.publication_definition = Some(definition)
   assert_true(
     plan_installed_captured_site_placement(
       value.owner,
@@ -643,30 +717,8 @@ async test "placed Query compute reserves its selected task's original Transfer 
   ).unwrap()
   assert_eq(visited, ["unbound-site", "placed-site"])
   assert_eq(selected.destination().site_key, "placed-site")
-  let capacity : @connector.FixedComputeCapacity = {
-    contract_cid: "sha256:7d59718b965451d8a19ccf7095b92777ba0cdd8c3bb71f437ab387801fe7271f",
-    max_rows: 10,
-    max_value_bytes: 100,
-    common_fragment: None,
-  }
-  let before_quote = @resources.ledger_usage(value.ledger)
-  assert_true(
-    prepare_installed_site_compute_request(
-      run,
-      slot,
-      { ..capacity, max_rows: 1, },
-      100,
-      10000,
-    )
-    is Ok(None),
-  )
   assert_eq(@resources.ledger_usage(value.ledger), before_quote)
   assert_eq(@strategy.next_captured_task(run), Some(slot))
-  let compute = prepare_installed_site_compute_request(
-      run, slot, capacity, 100, 10000,
-    )
-    .unwrap()
-    .unwrap()
 
   let output = installed_placed_completion(value.owner, run, slot).unwrap()
   assert_true(

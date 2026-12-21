@@ -79,6 +79,51 @@ pub fn plan_installed_captured_site_placement(
   registration_at : (@remote_site.RemoteRetainedInputDestination) -> @connector.CapabilityRegistration?,
   admit_registration~ : ((@publication_host.ClientCapturedSiteRegistration) -> Bool)? = None,
 ) -> Result[InstalledCapturedSitePlacement, InstalledCapturedSiteDispatchIssue] {
+  let borrow = (site : @publication_host.ClientCapturedSiteRegistration) => {
+    guard registration_at(site.destination) is Some(registration) &&
+      @connector.capability_registration_selection_key(registration) ==
+      site.connector_registration &&
+      @connector.capability_description(registration).fixed_compute &&
+      @connector.capability_registration_available(registration) else {
+      return None
+    }
+    Some(registration)
+  }
+  plan_checked_installed_captured_site(
+    owner,
+    materials,
+    selected_slot,
+    offers,
+    site_current,
+    borrow,
+    admit_registration~,
+  ).map(choice => {
+    let (run, producer, placement, registration) = choice
+    { run, slot: selected_slot, producer, placement, registration, }
+  })
+}
+
+///|
+/// Bind the chosen Site to the original checked slot before any execution
+/// starts. The caller can borrow its original registration without preparing a
+/// physical lifecycle or reserving the slot.
+fn[T] plan_checked_installed_captured_site(
+  owner : ClientInstalledManagedRun,
+  materials : @publication_host.ClientCapturedTaskRunMaterials,
+  selected_slot : Int32,
+  offers : ArrayView[@publication_host.ClientRemoteTaskPlacementOffer],
+  site_current : (String, Int32, String) -> Bool,
+  borrow : (@publication_host.ClientCapturedSiteRegistration) -> T?,
+  admit_registration~ : ((@publication_host.ClientCapturedSiteRegistration) -> Bool)? = None,
+) -> Result[
+  (
+    @strategy.CapturedDAG,
+    Int32,
+    @publication_host.ClientCapturedSitePlacement,
+    T,
+  ),
+  InstalledCapturedSiteDispatchIssue,
+] {
   let prepared = @publication_host.client_captured_task_run_materials_prepared(
     materials,
   )
@@ -113,16 +158,6 @@ pub fn plan_installed_captured_site_placement(
   guard installed_captured_site_source(run) is Some(producer) else {
     return Err(Placement(@publication_host.NoEligibleRemoteSite))
   }
-  let borrow = (site : @publication_host.ClientCapturedSiteRegistration) => {
-    guard registration_at(site.destination) is Some(registration) &&
-      @connector.capability_registration_selection_key(registration) ==
-      site.connector_registration &&
-      @connector.capability_description(registration).fixed_compute &&
-      @connector.capability_registration_available(registration) else {
-      return None
-    }
-    Some(registration)
-  }
   @publication_host.plan_client_captured_site_placement(
     materials,
     task,
@@ -137,8 +172,8 @@ pub fn plan_installed_captured_site_placement(
     if @strategy.next_captured_task(run) != Some(selected_slot) {
       return Err(TaskNotCurrent)
     }
-    let (placement, registration) = choice
-    Ok({ run, slot: selected_slot, producer, placement, registration, })
+    let (placement, original) = choice
+    Ok((run, producer, placement, original))
   })
 }
 
