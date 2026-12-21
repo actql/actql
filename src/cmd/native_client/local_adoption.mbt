@@ -206,6 +206,15 @@ async fn execute_native_local_adoption(
         model_count,
         http_effect=settings.effect_http_installation is Some(_),
         model_signing_files~,
+      ) &&
+      !@run_host.client_local_configuration_file_count_supported(
+        count,
+        host_file,
+        allowed,
+        model_count,
+        http_effect=settings.effect_http_installation is Some(_),
+        model_signing_files~,
+        file_site_placement=true,
       ) {
       stop("LocalModelHttpConfigurationLimit")
     }

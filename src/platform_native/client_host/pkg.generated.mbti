@@ -1635,6 +1635,8 @@ pub(all) struct NativeFileEffectRowTerminal {
   receipt : @actql/actql/run_publication.PublicationContract
 }
 
+type NativeFileModelTerminal
+
 pub(all) enum NativeHostInitializationIssue {
   Initial(@host_bootstrap.NativeBackedInitializationIssue)
   Host(@client_local_host.ClientHostInitializationIssue)
@@ -1677,7 +1679,6 @@ pub struct NativeLocalAdoptedHttpsSiteDocuments {
   site_file : String
   site : Bytes
   principal : String
-  registration : String?
 }
 
 pub struct NativeLocalAdoptedRequestEnvironment {
@@ -2442,6 +2443,11 @@ pub(all) struct NativeLocalFileEffectPorts[ScopeIssue] {
   report_target : (NativeLocalFileEffectTargetIssue) -> Unit
 }
 
+pub(all) struct NativeLocalFileEffectRunOutcome {
+  accepted : NativeClientSubmittedIntentRecord
+  failure : Error?
+}
+
 pub(all) enum NativeLocalFileEffectSourceIssue {
   Route
   Read(@client_local_host.ClientInstalledManagedRunIssue)
@@ -2517,7 +2523,7 @@ pub fn NativeLocalFileEffectWork::close_request(Self, @client_local_host.ClientI
 pub fn NativeLocalFileEffectWork::issue_direct_file_source_evidence(Self, @client_local_host.ClientInstalledManagedRun, @run_publication_host.PreparedClientEffectRun, @physical_strategy_host.CapturedEffectRunDAG, String, String) -> Result[NativeLocalFileEffectEvidence, NativeLocalEffectSourceIdentityIssue]
 pub fn NativeLocalFileEffectWork::new(NativeLocalEffectCompilation, @run_publication_host.PreparedClientEffectComputation, @client_local_host.ClientInstalledEffectManagedPlan, Array[Array[@execution_relation.ExecutionCapacity]]) -> Self
 pub fn NativeLocalFileEffectWork::retire_direct_source_evidence(Self) -> Result[Unit, NativeLocalEffectSourceIdentityIssue]
-pub async fn[ScopeIssue] NativeLocalFileEffectWork::run_in_original_read(Self, NativeLocalJournalCapture, NativeLocalRunPolicyBinding, @client_local_host.ClientLocalRunInstallationData, NativeLocalFileEffectSubmission, @client_local_host.ClientInstalledManagedRun, Array[LocalProjectMockWriteInstallation], Int32, NativeLocalFileEffectPorts[ScopeIssue], model~ : NativeLocalFileEffectModelPorts, registered? : NativeLocalRegisteredEffectPorts?) -> NativeClientSubmittedIntentRecord
+pub async fn[ScopeIssue] NativeLocalFileEffectWork::run_in_original_read(Self, NativeLocalJournalCapture, NativeLocalRunPolicyBinding, @client_local_host.ClientLocalRunInstallationData, NativeLocalFileEffectSubmission, @client_local_host.ClientInstalledManagedRun, Array[LocalProjectMockWriteInstallation], Int32, NativeLocalFileEffectPorts[ScopeIssue], model~ : NativeLocalFileEffectModelPorts, registered? : NativeLocalRegisteredEffectPorts?) -> NativeLocalFileEffectRunOutcome
 pub fn NativeLocalFileEffectWork::stop_direct_source_scan(Self) -> Bool
 
 pub(all) enum NativeLocalFileModelPreparationIssue {
@@ -2570,7 +2576,7 @@ pub struct NativeLocalFileRun {
   mut failure : NativeClientRelationFileWorkFailure?
   mut acquisition_failure : NativeLocalSourceAcquisitionFailure?
   mut model_recovery : NativeRecoveredWholeModelFiles?
-  mut failed_model : (() -> Result[Unit, NativeLocalAdoptionIssue])?
+  mut model_terminal : Result[NativeFileModelTerminal, NativeLocalAdoptionIssue]?
   // private fields
 }
 pub fn[Input] NativeLocalFileRun::admit_installed_whole_model_resume(Self, NativeLocalJournalCapture, NativeOriginalModelResumeRequest[Input], NativeOriginalModelHttpRecovery, NativeClaimedModelResume, (Int32, @execution_relation.GeneratedSequence, @execution_relation.GeneratedSequence?) -> @local.ManagedProvider, (NativeLocalModelReadOwnership) -> Unit, (@client_local_host.ClientInstalledManagedRun) -> Unit, declared_source? : NativeLocalDeclaredFileSourceOriginal?) -> Result[@client_local_host.ClientInstalledManagedRun, NativeInstalledWholeModelResumeIssue]
@@ -2581,7 +2587,7 @@ pub fn NativeLocalFileRun::close_work(Self) -> Bool
 pub fn NativeLocalFileRun::declared_sources(Self) -> NativeLocalDeclaredFileSources?
 pub async fn NativeLocalFileRun::drive_original_whole_model(Self, NativeLocalHostConnection, NativeLocalStoreOperation, @publication_store.Store, NativeClientRelationFileWorkEntry, Array[String], String, () -> String, (Int32, @driver.LocalManagedDispatchOperations[Int32]) -> ((Int32) -> Result[@client_local_host.LocalScheduledModelStep, @client_local_host.LocalValuesExecutionIssue])?, NativeLocalModelReadOwnership, Array[NativeClientMockModelWork], @actql/actql/run_publication.PublicationContract, (NativeClientMockModelIssue) -> Unit, terminal? : (NativeLocalPublisherBinding, NativeClientSubmissionReference)?, resumed_namespace? : String?, yield_turn? : async () -> Bool noraise) -> Result[NativeCompletedOriginalModelWork, NativeClientSourceWorkIssue] noraise
 pub fn NativeLocalFileRun::file_diagnostic_publication(Self, NativeLocalJournalCapture, NativeLocalRunPolicyBinding, @program_check.CheckEnvironment) -> String?
-pub fn NativeLocalFileRun::finish_failed_model(Self) -> Result[Unit, NativeLocalAdoptionIssue]
+pub fn NativeLocalFileRun::finish_model_terminal(Self) -> Result[Unit, NativeLocalAdoptionIssue]
 pub async fn NativeLocalFileRun::finish_placed_transfer_cleanup(Self) -> Bool noraise
 pub fn NativeLocalFileRun::has_project_listings(Self) -> Bool
 pub fn NativeLocalFileRun::has_work(Self) -> Bool
@@ -2768,7 +2774,6 @@ pub struct NativeLocalHttpsSiteSelection {
   profile_wire : String
   profile_version : String?
   query_aliases_wire : String
-  registration : String?
   connector_id : String?
   site_file : String
 }

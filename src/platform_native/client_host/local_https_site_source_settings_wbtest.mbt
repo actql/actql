@@ -15,7 +15,10 @@ test "HTTPS Site configuration retains its provider wire and needs its selected 
   let source = admit_native_local_source_original("source.json", original)
   guard source is HttpsSite(site) else { fail("selected HTTPS Site original") }
   assert_eq(site.sites[0].profile_wire, profile)
-  assert_eq(site.sites[0].registration, Some("notion"))
+  assert_eq(
+    site.sites[0].profile_version,
+    Some("actql-installed-notion-source/0.1"),
+  )
   assert_eq(source.original_configuration(), ("source.json", original))
   assert_true(source.site_file_is_selected(["notion-site.json"]))
   assert_false(source.site_file_is_selected(["foreign-site.json"]))
@@ -146,15 +149,83 @@ test "adopted HTTPS inventory retains both exact Site selections" {
     Some("gh-hello"),
     Some("gh-copy"),
   ])
-  assert_eq(site.sites.map(site_selection => site_selection.registration), [
-    Some("github"),
-    Some("github"),
+  assert_eq(site.sites.map(site_selection => site_selection.profile_version), [
+    Some("actql-installed-github-source/0.1"),
+    Some("actql-installed-github-source/0.1"),
   ])
   assert_false(original.site_file_is_selected(["github-site.json"]))
   assert_false(original.site_file_is_selected(["github-site-copy.json"]))
   assert_true(
     original.site_file_is_selected(["github-site-copy.json", "github-site.json"]),
   )
+  let operator : Json = {
+    "account_config": "account.json",
+    "version": "actql-config/0.1",
+    "native": {
+      "local": {
+        "account_id": "operator",
+        "principal": "operator",
+        "connection": "cli",
+        "state_parent": "/test/local",
+        "state_name": "state",
+        "managed_root": "/test/local",
+        "sqlite_library": "/test/libsqlite.dylib",
+        "signature_library": "/test/libcrypto.dylib",
+        "submission_ttl_ms": 60000,
+        "journal_record_limit": 8,
+        "journal_snapshot_bytes": 8388608,
+        "installation_files": [
+          "github-site-copy.json", "github-site.json", "profile.json", "read-installation.json",
+          "retention.json", "run-installation.json", "runtime.json", "store.json",
+        ],
+        "source_file": "config.json",
+      },
+      "source": { "kind": "https_site", "sites": [first, second] },
+    },
+  }
+  let operator_text = operator.stringify()
+  let settings = admit_native_local_operator_settings(
+    native_local_operator_settings_cursor(None, operator_text),
+  )
+  let files = settings.selected_configuration_names(
+    "config.json", "environment.json",
+  )
+  assert_eq(files.length(), 10)
+  assert_true(
+    @host.client_local_configuration_file_count_supported(
+      files.length(),
+      false,
+      0,
+      0,
+    ),
+  )
+  assert_false(
+    @host.client_local_configuration_file_count_supported(
+      files.length() + 1,
+      false,
+      0,
+      0,
+    ),
+  )
+  let operator_wire = @utf8.encode(operator_text)
+  let inline = admit_native_local_source_original(
+    "config.json",
+    operator_wire,
+    operator_configuration=true,
+  )
+  guard inline is HttpsSite(inline_site) else {
+    fail("operator-selected HTTPS Site inventory")
+  }
+  assert_eq(inline.original_configuration(), ("config.json", operator_wire))
+  assert_eq(
+    inline_site.sites.map(site => site.profile_wire),
+    site.sites.map(site => site.profile_wire),
+  )
+  assert_eq(inline_site.sites.map(site => site.site_file), [
+    "github-site.json", "github-site-copy.json",
+  ])
+  assert_false(inline.site_file_is_selected(["github-site.json"]))
+  assert_true(inline.site_file_is_selected(settings.installation_files))
   for
     invalid in [
       configured([]),

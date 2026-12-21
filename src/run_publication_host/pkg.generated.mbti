@@ -87,6 +87,8 @@ pub const CLIENT_EFFECT_RUN_EXPLANATION_RECORD_BYTES : Int32 = 65677
 
 pub const CLIENT_EFFECT_SAVED_RESPONSE_BYTES : Int32 = 1048576
 
+pub const CLIENT_LOCAL_ORDINARY_HOST_FILE_LIMIT : Int32 = 11
+
 pub const CLIENT_MODEL_EVIDENCE_FILE_REFERENCE_BYTES : Int32 = 68
 
 pub const CLIENT_MODEL_RESOURCE_CUT_MAX_WIRE_BYTES : Int32 = 3145728
@@ -1567,9 +1569,9 @@ pub fn client_local_configuration_custody_body(Bytes, (UInt64, UInt64, Int64)) -
 
 pub fn client_local_configuration_custody_record(String, (UInt64, UInt64, Int64)) -> Result[Bytes, ClientLocalOriginalCodecIssue]
 
-pub fn client_local_configuration_file_count_supported(Int32, Bool, Int32, Int32, http_effect? : Bool, model_signing_files? : Int32) -> Bool
+pub fn client_local_configuration_file_count_supported(Int32, Bool, Int32, Int32, http_effect? : Bool, model_signing_files? : Int32, file_site_placement? : Bool) -> Bool
 
-pub fn client_local_configuration_selection_body(Array[ClientLocalOriginalConfigurationFile], ClientLocalOriginalManagedRoot?, model_files? : Int32, model_bindings? : Int32, http_effect? : Bool, model_signing_files? : Int32) -> Result[Bytes, ClientLocalOriginalCodecIssue]
+pub fn client_local_configuration_selection_body(Array[ClientLocalOriginalConfigurationFile], ClientLocalOriginalManagedRoot?, model_files? : Int32, model_bindings? : Int32, http_effect? : Bool, model_signing_files? : Int32, file_site_placement? : Bool) -> Result[Bytes, ClientLocalOriginalCodecIssue]
 
 pub fn client_local_configuration_selection_limits(Int32, Int32, http_effect? : Bool, model_signing_files? : Int32) -> (Int32, Int32, Int32)?
 
@@ -3617,7 +3619,7 @@ pub fn prepare_client_local_journal_first_write(ClientLocalJournalFirstAdoption,
 
 pub fn prepare_client_local_journal_installation(@execution_authorization.AdmittedAccountConfiguration, Bytes, Bytes, ClientLocalInitializationPhysical, retained_initialization? : Bytes?, selected_state_name? : String) -> Result[ClientLocalJournalInstallationOriginal, ClientLocalJournalAdoptionIssue]
 
-pub fn prepare_client_local_journal_settings_original(Array[ClientLocalJournalSettingsFile], ClientLocalOriginalManagedRoot?, model_files? : Int32, model_bindings? : Int32, http_effect? : Bool, model_signing_files? : Int32) -> Result[ClientLocalJournalSettingsOriginal, ClientLocalOriginalCodecIssue]
+pub fn prepare_client_local_journal_settings_original(Array[ClientLocalJournalSettingsFile], ClientLocalOriginalManagedRoot?, model_files? : Int32, model_bindings? : Int32, http_effect? : Bool, model_signing_files? : Int32, file_site_placement? : Bool) -> Result[ClientLocalJournalSettingsOriginal, ClientLocalOriginalCodecIssue]
 
 pub fn prepare_client_local_node_captured_task_first_write_materials(ClientCapturedTaskRunMaterials, (Int64, Int64) -> Bool, () -> Bool) -> Result[ClientLocalNodeCapturedTaskFirstWriteMaterials, ClientJournalEncodingIssue]
 
@@ -6645,6 +6647,7 @@ pub fn ClientHostSignerConfiguration::file_producer_selection(Self) -> ClientHos
 pub fn ClientHostSignerConfiguration::has_explicit_signers(Self) -> Bool
 pub fn ClientHostSignerConfiguration::original_wire(Self) -> String
 pub fn ClientHostSignerConfiguration::select_signer(Self, String) -> ClientHostSignerSelection?
+pub fn ClientHostSignerConfiguration::selects_file_site_placement(Self) -> Bool
 pub fn ClientHostSignerConfiguration::signer_at(Self, Int32) -> ClientHostSignerSelection?
 pub fn ClientHostSignerConfiguration::signer_count(Self) -> Int32
 

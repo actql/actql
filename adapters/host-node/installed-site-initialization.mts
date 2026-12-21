@@ -1,3 +1,4 @@
+import {installedConnectors} from '../connectors-builtin/installations.generated.mjs';
 import {prepareInstalledHostObserver} from './installed-host-observation.mjs';
 import {ClientError} from '@actql/sdk';
 import type {HostObservationConnection} from '../../packages/local-node/observation.js';
@@ -9,6 +10,9 @@ import type {initializeAdoptedPlacedFileSite, OpenBundleJournal} from './outboun
 import type {remoteSiteControl} from '../host-common/remote-site-control.mjs';
 
 type ModelHttp = typeof import('./original-model-http-transport.mjs').prepareInstalledModelHttp;
+
+const sourceProfiles = installedConnectors.flatMap(({source, registration}) =>
+  source === undefined || registration === undefined ? [] : [{profile_version: source.profileVersion, registration}]);
 
 type ResourceDiscoveryAuthority = Readonly<{principal: string;
   select(connection: string, members: readonly (string | undefined)[]): number;
@@ -40,6 +44,7 @@ export async function discoverInstalledSite(site: ReturnType<typeof configuredHt
 
 export type InstalledSiteAbi = Readonly<{
   clientInitializeInstalledLocalPorts(original: unknown, loadedHostComponentCid: string, window: bigint,
+    borrowSourceCatalog: () => readonly Readonly<{profile_version: string; registration: string}>[],
     readRuntime: (io: ConfiguredHttpsRuntimeIo) => Promise<Readonly<{
       cid: string; returned: boolean; recover(): Promise<boolean>;
     }>>, construct: (input: ConfiguredHttpsSiteMaterial, runtimeIdentity: string) => Promise<boolean>,
@@ -79,7 +84,9 @@ export async function initializeInstalledSite(abi: InstalledSiteAbi, original: u
   let failure: {cause: unknown} | undefined;
   const {installedConfigurationChunkBytes} = await import('./source-profile-json.mjs');
   const initialized = await abi.clientInitializeInstalledLocalPorts(original, fileSite?.componentCid ?? '',
-    BigInt(installedConfigurationChunkBytes), async io => {
+    BigInt(installedConfigurationChunkBytes),
+    () => sourceProfiles,
+    async io => {
       try {
         const [physical, loaded] = await Promise.all([
           import('./configured-https-site.mjs'), observationRuntime ?? runtime(),

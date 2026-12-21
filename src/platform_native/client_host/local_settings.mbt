@@ -24,6 +24,7 @@ priv struct NativeLocalConfigurationSelection {
   manifest_cid : String
   original : @host.ClientLocalJournalSettingsOriginal
   operator_host : NativeLocalOperatorHostOriginal?
+  placement_host : @host.ClientHostSignerConfiguration?
   model_providers : Array[String]?
   selected_calendar : Bool
 }
@@ -36,6 +37,7 @@ fn local_adoption_configuration_count_supported(
   models : Array[NativeLocalModelConfigurationSelection]?,
   effect_http~ : NativeLocalHttpEffectFiles? = None,
   model_authorization~ : NativeLocalModelAuthorizationOriginal? = None,
+  file_site_placement~ : Bool? = Some(false),
 ) -> Bool {
   if effect_http is Some(effect) &&
     !local_http_effect_files_selected(names, effect) {
@@ -74,14 +76,23 @@ fn local_adoption_configuration_count_supported(
       )
     }
   }
-  @host.client_local_configuration_file_count_supported(
-    names.length(),
-    host,
-    allowed,
-    models.map(values => values.length()).unwrap_or(0),
-    http_effect=effect_http is Some(_),
-    model_signing_files~,
-  )
+  let model_bindings = models.map(values => values.length()).unwrap_or(0)
+  let supported = placement => {
+    @host.client_local_configuration_file_count_supported(
+      names.length(),
+      host,
+      allowed,
+      model_bindings,
+      http_effect=effect_http is Some(_),
+      model_signing_files~,
+      file_site_placement=placement,
+    )
+  }
+  match file_site_placement {
+    Some(placement) => supported(placement)
+    // Preparation can bound the name snapshot before it borrows host.json.
+    None => supported(false) || supported(true)
+  }
 }
 
 ///|
@@ -119,6 +130,27 @@ fn read_native_local_configuration_file(
     Err(issue) => Err(issue)
     Ok((body, generation)) =>
       select_native_local_configuration_file(name, body, generation, crypto)
+  }
+}
+
+///|
+fn select_native_local_host_file(
+  source : @filesystem.Root,
+  crypto : @crypto.Library,
+  operator : NativeLocalOperatorHostOriginal?,
+  construction : ((@authorization.AccountConfigurationConstruction) -> Bool)?,
+) -> Result[NativeLocalSelectedFile, NativeLocalAdoptionIssue] {
+  match operator {
+    None =>
+      read_native_local_configuration_file(
+        source, "host.json", crypto, construction,
+      )
+    Some(original) =>
+      original.check_current().bind(_ => {
+        select_native_local_configuration_file(
+          "host.json", original.body, original.generation, crypto,
+        )
+      })
   }
 }
 
@@ -418,7 +450,7 @@ fn quote_native_local_settings_original(
   let retained : @authorization.AccountConfigurationConstructionUnits = {
     ..local_account_construction_zero,
     record_headers: 2L + 2L * count,
-    reference_slots: 2L + 6L * count,
+    reference_slots: 3L + 6L * count,
     scalar_words: 3L * count,
   }
   prepare({
@@ -452,6 +484,7 @@ fn select_native_local_configuration(
       model_configurations,
       effect_http~,
       model_authorization~,
+      file_site_placement=None,
     ) {
     return Err(ConfigurationLimit)
   }
@@ -462,8 +495,10 @@ fn select_native_local_configuration(
     !quote_native_local_settings_original(names.length(), prepare) {
     return Err(ConfigurationLimit)
   }
+  let extended_host = names.contains("host.json") &&
+    names.length() > @host.CLIENT_LOCAL_ORDINARY_HOST_FILE_LIMIT
   let file_construction = if model_configurations is Some(_) ||
-    effect_http is Some(_) {
+    effect_http is Some(_) || extended_host {
     guard construction is Some(_) else { return Err(ConfigurationLimit) }
     construction
   } else {
@@ -488,6 +523,23 @@ fn select_native_local_configuration(
       return Err(InvalidInput)
     }
   }
+  let host_file = if extended_host {
+    match
+      select_native_local_host_file(
+        source, crypto, operator_host, file_construction,
+      ) {
+      Ok(file) => Some(file)
+      Err(issue) => return Err(issue)
+    }
+  } else {
+    None
+  }
+  let placement_host = host_file.bind(file => {
+    match admit_native_local_public_host_configuration(file.body) {
+      Ok(config) if config.selects_file_site_placement() => Some(config)
+      _ => None
+    }
+  })
   let has_registered = model_configurations is Some(models) &&
     models.any(model => model.files is RegisteredModelFiles(_, _))
   let loaded = model_configurations.map(models => {
@@ -559,6 +611,7 @@ fn select_native_local_configuration(
       model_bindings,
       http_effect=effect_http is Some(_),
       model_signing_files~,
+      file_site_placement=placement_host is Some(_),
     ) {
     return Err(ConfigurationLimit)
   }
@@ -569,20 +622,14 @@ fn select_native_local_configuration(
       })
       is Some(value) {
       value
-    } else if name == "host.json" && operator_host is Some(original) {
-      match original.check_current() {
-        Ok(_) =>
-          match
-            select_native_local_configuration_file(
-              name,
-              original.body,
-              original.generation,
-              crypto,
-            ) {
+    } else if name == "host.json" {
+      match host_file {
+        Some(file) => file
+        None =>
+          match select_native_local_host_file(source, crypto, operator_host, file_construction) {
             Ok(value) => value
             Err(issue) => return Err(issue)
           }
-        Err(issue) => return Err(issue)
       }
     } else {
       match
@@ -647,6 +694,7 @@ fn select_native_local_configuration(
       model_bindings~,
       http_effect=effect_http is Some(_),
       model_signing_files~,
+      file_site_placement=placement_host is Some(_),
     ) {
     Ok(value) => value
     Err(@host.ConfigurationLimit) => return Err(ConfigurationLimit)
@@ -676,6 +724,7 @@ fn select_native_local_configuration(
     manifest_cid,
     original,
     operator_host,
+    placement_host,
     selected_calendar,
     model_providers: model_configurations.map(models => {
       models.map(model => model.provider_id)

@@ -11,11 +11,12 @@ type SiteSelection = Readonly<{
 }>;
 
 export async function adoptHttpsSiteForTest({directory, profile, site, environment, realization,
-  sourceConnection, resources, results, resultBytes, cancellation = false, additionalSources = [], siteFile = 'installed-site.json', principal = 'operator',
+  sourceConnection, resources, results, resultBytes, cancellation = false, additionalSources = [],
+  siteFile = 'installed-site.json', principal = 'operator', sourceInOperatorConfig = false,
   artifactDirectory = fileURLToPath(new URL('./_build/local-runtime', import.meta.resolve('@actql/local-node')))}: {
   directory: string; profile: object; site: object; environment: string; realization: string;
   sourceConnection: string; resources: readonly string[]; results: readonly string[]; resultBytes?: number; cancellation?: boolean;
-  siteFile?: string; additionalSources?: readonly SiteSelection[];
+  siteFile?: string; additionalSources?: readonly SiteSelection[]; sourceInOperatorConfig?: boolean;
   principal?: string;
   artifactDirectory?: string;
 }) {
@@ -23,10 +24,12 @@ export async function adoptHttpsSiteForTest({directory, profile, site, environme
   const source = await writeFiniteValuesOperatorFixture({artifactDirectory, artifact, directory, resultBytes});
   const read = async (name: string) => JSON.parse(await readFile(join(source, name), 'utf8'));
   const write = (name: string, document: object) => writeFile(join(source, name), canonicalJson(document));
-  const config = await read('config.json');
+  const configFile = 'config.json';
+  const sourceFile = sourceInOperatorConfig ? configFile : 'source-installation.json';
+  const config = await read(configFile);
   config.native.local.principal = principal;
   config.native.check_environment.evidence_bundle_cid = JSON.parse(environment).evidence_bundle_cid;
-  config.native.local.source_file = 'source-installation.json';
+  config.native.local.source_file = sourceFile;
   const sites: readonly SiteSelection[] = [{profile, site, sourceConnection, siteFile, resources}, ...additionalSources];
   const siteDocuments = new Map<string, string>();
   const sourceReads = new Map<string, Readonly<{resource: string; connection: string}>>();
@@ -40,7 +43,8 @@ export async function adoptHttpsSiteForTest({directory, profile, site, environme
       sourceReads.set(JSON.stringify([connection, resource]), {resource, connection});
     }
   }
-  config.native.local.installation_files.push(config.native.local.source_file, ...siteDocuments.keys());
+  config.native.local.installation_files.push(...siteDocuments.keys());
+  if (sourceFile !== configFile) config.native.local.installation_files.push(sourceFile);
   config.native.local.installation_files.sort();
   const permission = residentSourceFixturePermission;
   const account = await read('account.json');
@@ -59,12 +63,14 @@ export async function adoptHttpsSiteForTest({directory, profile, site, environme
   retained.native.result_read.accepted_run_policy = true;
   // The provider wire can contain byte-exact values such as GCS object prefixes.
   const selected = sites.map(item => ({profile_wire: JSON.stringify(item.profile), site_file: item.siteFile}));
+  const selection = {kind: 'https_site', ...(selected.length === 1 ? selected[0] : {sites: selected})};
+  if (sourceFile === configFile) config.native.source = selection;
+  else await writeFile(join(source, sourceFile),
+    JSON.stringify({version: 'actql-config/0.1', native: {source: selection}}));
   await Promise.all([
-    write('config.json', config), write('account.json', account),
+    write(configFile, config), write('account.json', account),
     write('read-installation.json', retained),
     ...Array.from(siteDocuments, ([name, document]) => writeFile(join(source, name), document)),
-    writeFile(join(source, 'source-installation.json'), JSON.stringify({version: 'actql-config/0.1',
-      native: {source: {kind: 'https_site', ...(selected.length === 1 ? selected[0] : {sites: selected})}}})),
     writeFile(join(source, 'environment.json'), environment),
   ]);
   await adoptNativeLocalForTest({runtime: artifactDirectory, directory, configurationDirectory: source});

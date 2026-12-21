@@ -67,3 +67,34 @@ async test "HTTPS Site returns the same cleanup after the physical acknowledgeme
     outcome.failure is Some(@installed_host.RowLimit("GitHubReadRowLimit")),
   )
 }
+
+///|
+test "adopted HTTPS selects only a unique matching Source in the package catalog" {
+  let github = {
+    profile_version: "actql-installed-github-source/0.1",
+    registration: "github",
+  }
+  let acme = {
+    profile_version: "actql-installed-acme-rest-source/0.1",
+    registration: "acme",
+  }
+  assert_eq(
+    configured_https_source_registration([github, acme], github.profile_version),
+    Some("github"),
+  )
+  assert_eq(
+    configured_https_source_registration([github, acme], acme.profile_version),
+    Some("acme"),
+  )
+  assert_eq(
+    configured_https_source_registration([acme], github.profile_version),
+    None,
+  )
+  assert_eq(
+    configured_https_source_registration(
+      [github, github],
+      github.profile_version,
+    ),
+    None,
+  )
+}

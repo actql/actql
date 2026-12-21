@@ -1112,6 +1112,8 @@ pub fn model_raw_response_value(BoundModelRawResponse) -> RunEvidenceValue
 
 pub fn model_scoped_private_holding_cid(PublicationContract, String, String, String, String, Int32, String, String) -> String?
 
+pub fn model_slot_attempt_category(String) -> String?
+
 pub fn model_source_observation_fields(ModelSourceObservation) -> (String, String, String)
 
 pub fn model_source_observation_interval(Array[ModelSourceObservation]) -> (String, String)?

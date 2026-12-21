@@ -519,7 +519,7 @@ fn[ScopeIssue] NativeLocalFileEffectWork::retain_failed_file_effect_in_original_
   models : Array[NativeClientMockModelWork],
   ports : NativeLocalFileEffectPorts[ScopeIssue],
   targets_returned : Bool,
-) -> Result[Unit, NativeLocalFileEffectFailureStateIssue] {
+) -> Result[NativeClientSavedRunState, NativeLocalFileEffectFailureStateIssue] {
   let (principal, connection) = policy.subjects()
   guard journal.opening is JournalAcquired(host) else {
     return Err(Journal(Closed))
@@ -583,6 +583,5 @@ fn[ScopeIssue] NativeLocalFileEffectWork::retain_failed_file_effect_in_original_
     execution_unknown~,
     model_failure~,
   )
-  .map(_ => ())
   .map_err(issue => Journal(issue))
 }

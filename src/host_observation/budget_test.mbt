@@ -479,11 +479,13 @@ test "fact history copies custody and rejects damaged digests" {
 test "durable Journal budget only repeats the saved Owner fact" {
   let last = Some("succeeded;7;0;1")
   assert_eq(
-    decide_journal_observation_charge(2L, 20L, 2L, 20L, 1L, last, last),
+    @host_observation.decide_journal_observation_charge(
+      2L, 20L, 2L, 20L, 1L, last, last,
+    ),
     Ok(ObservationRepeated),
   )
   assert_eq(
-    decide_journal_observation_charge(
+    @host_observation.decide_journal_observation_charge(
       2L,
       20L,
       2L,
@@ -495,7 +497,15 @@ test "durable Journal budget only repeats the saved Owner fact" {
     Err(ObservationRunLimit),
   )
   assert_eq(
-    decide_journal_observation_charge(2L, 20L, 2L, 20L, 1L, None, None),
+    @host_observation.decide_journal_observation_charge(
+      2L,
+      20L,
+      2L,
+      20L,
+      1L,
+      None,
+      None,
+    ),
     Err(ObservationRunLimit),
   )
 }

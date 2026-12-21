@@ -249,7 +249,7 @@ async fn InstalledLocalSubmission::run_file_effect(
         work.await_cooperative_file_effect_http(operation)
       },
     }
-    let accepted = work.run_in_original_read(
+    let outcome = work.run_in_original_read(
       journal,
       policy,
       installation,
@@ -304,7 +304,9 @@ async fn InstalledLocalSubmission::run_file_effect(
     ) catch {
       issue => return Err(project_issue(issue))
     }
-    guard @installed_host.native_client_submitted_run_admission(accepted)
+    guard @installed_host.native_client_submitted_run_admission(
+        outcome.accepted,
+      )
       is Some(admitted) else {
       return Err(PublicationUnavailable)
     }

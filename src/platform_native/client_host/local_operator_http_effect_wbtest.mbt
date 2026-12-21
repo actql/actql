@@ -165,6 +165,7 @@ test "Operator HTTP Effect registration retains each adopted validator outcome" 
         manifest_cid: local_adoption_digest(crypto, manifest).unwrap(),
         original,
         operator_host: None,
+        placement_host: None,
         model_providers: None,
         selected_calendar: false,
       },

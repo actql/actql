@@ -87,6 +87,12 @@ pub(all) struct NativeLocalRegisteredEffectPorts {
 }
 
 ///|
+pub(all) struct NativeLocalFileEffectRunOutcome {
+  accepted : NativeClientSubmittedIntentRecord
+  failure : Error?
+}
+
+///|
 /// Run the accepted Effect from the adopted File Work. The checked occurrence
 /// selects its Model once; both paths publish the same kind of waiting review.
 pub async fn[ScopeIssue] NativeLocalFileEffectWork::run_in_original_read(
@@ -101,14 +107,14 @@ pub async fn[ScopeIssue] NativeLocalFileEffectWork::run_in_original_read(
   ports : NativeLocalFileEffectPorts[ScopeIssue],
   model~ : NativeLocalFileEffectModelPorts,
   registered~ : NativeLocalRegisteredEffectPorts? = None,
-) -> NativeClientSubmittedIntentRecord raise Error {
+) -> NativeLocalFileEffectRunOutcome raise Error {
   let mut started = None
-  let retain_start = (start, operation, store) => {
-    started = Some((start, operation, store))
+  let retain_start = (accepted, start, operation, store) => {
+    started = Some((accepted, start, operation, store))
   }
-  let mut recording_issue = None
+  let mut recorded = Ok(None)
   try {
-    errdefer (if started is Some((start, operation, store)) {
+    errdefer (if started is Some((accepted, start, operation, store)) {
       self.read_lifetime.stop()
       let targets_returned = match registered {
         Some(physical) =>
@@ -117,7 +123,7 @@ pub async fn[ScopeIssue] NativeLocalFileEffectWork::run_in_original_read(
           }
         None => true
       }
-      if self.retain_failed_file_effect_in_original_read(
+      recorded = self.retain_failed_file_effect_in_original_read(
           journal,
           policy,
           submission.reference,
@@ -128,12 +134,9 @@ pub async fn[ScopeIssue] NativeLocalFileEffectWork::run_in_original_read(
           model.models,
           ports,
           targets_returned,
-        )
-        is Err(recording) {
-        recording_issue = Some(recording)
-      }
+        ).map(saved => if saved.is_unpublished_terminal() { Some(accepted) } else { None })
     })
-    if self.first._retained_models.is_empty() {
+    let accepted = if self.first._retained_models.is_empty() {
       self.run_direct_in_original_read(
         journal, policy, installation, submission, run, installations, record_bytes,
         ports, retain_start, registered,
@@ -144,15 +147,15 @@ pub async fn[ScopeIssue] NativeLocalFileEffectWork::run_in_original_read(
         model, ports, retain_start,
       )
     }
+    { accepted, failure: None }
   } catch {
-    failure => {
-      let reported : Error = match recording_issue {
-        Some(recording) =>
-          NativeLocalFileEffectUnrecordedFailure(failure, recording)
-        None => failure
+    failure =>
+      match recorded {
+        Ok(Some(accepted)) => { accepted, failure: Some(failure) }
+        Ok(None) => raise failure
+        Err(recording) =>
+          raise NativeLocalFileEffectUnrecordedFailure(failure, recording)
       }
-      raise reported
-    }
   }
 }
 
@@ -454,6 +457,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_model_in_original_read(
   model : NativeLocalFileEffectModelPorts,
   ports : NativeLocalFileEffectPorts[ScopeIssue],
   retain_start : (
+    NativeClientSubmittedIntentRecord,
     NativeClientWorkFirstStart,
     NativeLocalStoreOperation,
     @publication_store.Store,
@@ -506,7 +510,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_model_in_original_read(
   }
   if work.claim_start_in_original_read(
       connection,
-      start => retain_start(start, operation, store),
+      start => retain_start(accepted, start, operation, store),
       https_write~,
     )
     is Err(issue) {
@@ -586,6 +590,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_direct_in_original_read(
   max_bytes : Int32,
   ports : NativeLocalFileEffectPorts[ScopeIssue],
   retain_start : (
+    NativeClientSubmittedIntentRecord,
     NativeClientWorkFirstStart,
     NativeLocalStoreOperation,
     @publication_store.Store,
@@ -623,7 +628,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_direct_in_original_read(
       current,
       token => {
         self.source_start = Some(token)
-        retain_start(token, operation, store)
+        retain_start(accepted, token, operation, store)
       },
       https_write~,
     ),

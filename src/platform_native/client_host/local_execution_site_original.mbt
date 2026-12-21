@@ -190,7 +190,12 @@ fn NativeLocalHostConnection::execution_site_configuration_original(
   }
   self.session
   .selected_configuration("host.json")
-  .bind(admit_native_local_public_host_configuration)
+  .bind(original => {
+    match self.session.settings.placement_host {
+      Some(configuration) => Ok(configuration)
+      None => admit_native_local_public_host_configuration(original)
+    }
+  })
   .map(value => Some(value))
 }
 

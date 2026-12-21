@@ -472,8 +472,11 @@ pub async fn NativeLocalFileRun::drive_original_whole_model(
           if terminal is Some((publisher, reference)) &&
             failure.failed_initial_model is Some(start) &&
             works.length() == 1 {
-            works[0].observe_file_model_stop = Some(work => {
-              self.defer_unknown_http_stop(work, start, publisher, reference)
+            works[0].file_stop_notice = Some({
+              file: self,
+              start,
+              publisher,
+              reference,
             })
           }
           // A stopped Model can leave an unknown outcome while its original
@@ -489,32 +492,16 @@ pub async fn NativeLocalFileRun::drive_original_whole_model(
                 work.closed_http_failure_observed() {
                 // Keep the acknowledged outcome before returning the Model
                 // and File children. Only their close permits a terminal Write.
-                let capture = operation.receiver.capture
-                let proof = work
+                self.model_terminal = Some(
+                  work
                   .bind_stopped_http_failure(store, publisher.definition)
-                  .map_err(issue => NativeLocalAdoptionIssue::Journal(issue))
-                let compiled = work.compiled
-                self.failed_model = Some(() => {
-                  proof.bind(model_failure => {
-                    capture
-                    .with_original_read(_ => {
-                      let names = @host.client_compiled_run_result_names(
-                        compiled,
-                      )
-                      capture
-                      .retain_original_work_failure_in_original_read(
-                        start,
-                        publisher,
-                        reference,
-                        names,
-                        clock(),
-                        model_failure=Some(model_failure),
-                      )
-                      .map(_ => ())
-                    })
-                    .bind(result => result)
-                  })
-                })
+                  .map(proof =>
+                    work.file_model_terminal(
+                      publisher, reference, FailedModel(start, proof),
+                    )
+                  )
+                  .map_err(issue => Journal(issue)),
+                )
                 break
               }
               work.retain_scheduled_http_terminal(

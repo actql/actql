@@ -310,7 +310,7 @@ fn InstalledLocalSubmission::close_request(
       self.entered = false
     }
     self.file
-    .finish_failed_model()
+    .finish_model_terminal()
     .map_err(issue => InstalledLocalSubmissionIssue::Journal(issue))
     .bind(_ => {
       if self.effect_mapping is Some(loan) {

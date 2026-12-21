@@ -374,11 +374,13 @@ has a separate exclusive creation proof; ordinary open or physical absence is
 not that proof.
 
 The explicitly selected runtime configuration originals accompany account
-adoption. The bounded selection admits at most ten distinct single-component
-file names, each with at most 64 KiB of exact bytes. It excludes the separately
-bound account file. Its immutable manifest records raw-content digests, source
-file generations and the actual selected private managed-root identity. The
-manifest is bounded to 8 KiB and is included in the initialization intent.
+adoption. The ordinary inventory allows ten distinct single-component file
+names and one separately selected `host.json`. A Host that selects File
+placement across separate Sites admits up to sixteen files, including
+`host.json`. Each selected file has a 64 KiB limit. The Account file is bound
+separately. The immutable manifest records raw-content digests, source file
+generations and the selected private managed-root identity. The initialization
+intent includes the manifest, which has an 8 KiB limit.
 
 Finalization stores this manifest and the selected original bytes in the
 existing SQLite transaction with Submission epoch custody and final adoption.

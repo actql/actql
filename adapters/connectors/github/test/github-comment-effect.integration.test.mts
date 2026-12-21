@@ -953,18 +953,18 @@ test('the Host retries the same Journal close after Effect recovery without rese
     assert.equal(commentSends(setup.api).length, 1);
   });
 
-test('a pull request or another repository\'s Issue is refused before any approval or send',
-  async t => {
+for (const adoptedTransport of ['local', 'https'] as const) {
+  test(`an ineligible Issue target retains its failed Run over ${adoptedTransport}`, async t => {
+    const setup = await installation(t, {adopt: true, adoptedTransport});
+    const host = await (adoptedTransport === 'local' ? setup.openLocal() : setup.openHost());
+    const client = await host.as('owner-token');
     for (const subject of ['PR_8', 'I_B1', 'I_GONE']) {
-      const setup = await installation(t, {adopt: true});
-      const host = await setup.openHost();
-      const client = await host.as('owner-token');
       const submissionRef = client.newSubmission({nonce: `comment-${subject}`});
-      await assert.rejects(client.startSource(setup.program([{node_id: subject, comment: 'hello'}]),
-        {format: 'json', submissionRef}), {code: 'SubmissionUnknown'});
+      const run = await client.startSource(setup.program([{node_id: subject, comment: 'hello'}]),
+        {format: 'json', submissionRef});
       const accepted = await client.lookupSubmission(submissionRef);
       assert.equal(accepted.kind, 'ready');
-      const run = await client.attach(accepted.admission.ref);
+      assert.deepEqual(accepted.admission.ref, run.ref);
       const state = await run.status();
       assert.equal(state.status, 'failed', `${subject}: ${state.status}`);
       assert.equal(state.control?.physical_stop, 'confirmed');
@@ -972,9 +972,10 @@ test('a pull request or another repository\'s Issue is refused before any approv
       assert.equal(state.result_available, false);
       assert.equal(commentSends(setup.api).length, 0, subject);
       assert.equal(setup.state.comments.length, 0, subject);
-      await host.close();
     }
+    await host.close();
   });
+}
 
 test('an absent original comment confirmation stays unresolved without another mutation after restart',
   async t => {

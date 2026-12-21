@@ -223,6 +223,7 @@ test "Host configuration references the exact adopted execution Site originals" 
   assert_eq(selected.signature_key_id, "runtime-key")
   assert_eq(selected.target_triple, "aarch64-apple-darwin")
   assert_false(original.has_explicit_signers())
+  assert_false(original.selects_file_site_placement())
   for
     invalid in [
       wire.replace_all(old="\"bundle_trust\"", new="\"key\""),
@@ -237,17 +238,70 @@ test "Host configuration references the exact adopted execution Site originals" 
 }
 
 ///|
+test "File Site placement alone admits a sixteen-file configuration inventory" {
+  assert_true(client_local_configuration_file_count_supported(11, true, 0, 0))
+  assert_false(client_local_configuration_file_count_supported(12, true, 0, 0))
+  assert_false(
+    client_local_configuration_file_count_supported(
+      16,
+      false,
+      0,
+      0,
+      file_site_placement=true,
+    ),
+  )
+  assert_true(
+    client_local_configuration_file_count_supported(
+      16,
+      true,
+      0,
+      0,
+      file_site_placement=true,
+    ),
+  )
+  assert_false(
+    client_local_configuration_file_count_supported(
+      17,
+      true,
+      0,
+      0,
+      file_site_placement=true,
+    ),
+  )
+  assert_true(client_local_configuration_file_count_supported(15, true, 4, 1))
+  assert_false(
+    client_local_configuration_file_count_supported(
+      17,
+      true,
+      6,
+      1,
+      file_site_placement=true,
+    ),
+  )
+}
+
+///|
 test "File producer selection requires distinct configured execution, evidence and movement roles" {
   let digest = (part : String) => "sha256:" + part.repeat(64)
+  let budget = @remote.prepare_remote_dispatch_budget(65536L, 131072L).unwrap()
+  let budget_wire =
+    #|{"retained_bytes":"65536","execution_bytes":"131072","budget_cid":"BUDGET"}
+  let budget_wire = budget_wire.replace_all(
+    old="BUDGET",
+    new=@remote.remote_dispatch_budget_cid(budget),
+  )
   let site =
     #|{"site_binding":"site.json","bundle_manifest":"runtime.json","bundle_signature":"runtime.sig","bundle_trust":"trust.json","signature_key_id":"key-a","target_triple":"aarch64-apple-darwin"}
   let producer =
-    #|{"site":SITE,"coordinator_authority":"operator","operation_capability_cid":"OPERATION","evidence_issuer_capability_cid":"ISSUER","budget_cid":"BUDGET","source_grant_cid":"SOURCE","destination_grant_cid":"DESTINATION","route_capability_cid":"ROUTE"}
+    #|{"site":SITE,"coordinator_authority":"operator","operation_capability_cid":"OPERATION","evidence_issuer_capability_cid":"ISSUER","budget":BUDGET,"source_grant_cid":"SOURCE","destination_grant_cid":"DESTINATION","route_capability_cid":"ROUTE"}
   let producer = producer
-    .replace_all(old="SITE", new=site)
+    .replace_all(
+      old="SITE",
+      new=site.replace_all(old="site.json", new="producer.json"),
+    )
     .replace_all(old="OPERATION", new=digest("1"))
     .replace_all(old="ISSUER", new=digest("2"))
-    .replace_all(old="BUDGET", new=digest("3"))
+    .replace_all(old="BUDGET", new=budget_wire)
     .replace_all(old="SOURCE", new=digest("4"))
     .replace_all(old="DESTINATION", new=digest("5"))
     .replace_all(old="ROUTE", new=digest("6"))
@@ -256,15 +310,43 @@ test "File producer selection requires distinct configured execution, evidence a
     ",\"file_producer\":" +
     producer +
     "}}"
-  let selected = admit_client_host_signer_configuration(
-      wire, host_signer_read_limits,
-    )
-    .unwrap()
-    .file_producer_selection()
-    .unwrap()
+  let configuration = admit_client_host_signer_configuration(
+    wire, host_signer_read_limits,
+  ).unwrap()
+  assert_false(configuration.selects_file_site_placement())
+  let selected = configuration.file_producer_selection().unwrap()
   assert_eq(selected.source_grant_cid, digest("4"))
   assert_eq(selected.destination_grant_cid, digest("5"))
   assert_eq(selected.evidence_issuer_capability_cid, digest("2"))
+  let store =
+    #|,"runtime_store":{"root":"/var/actql/runtime","max_bytes":"131072","max_record_bytes":"65536","max_operations":2,"max_transfers":2}}
+  let gateway =
+    #|,"gateway":"gateway.json","receiver_registration":{"operation_capability_cid":"RECEIVE","issuer_capability_cid":"EVIDENCE","budget":BUDGET}}}
+  let enabled = wire
+    .strip_suffix("}}")
+    .unwrap()
+    .to_owned()
+    .replace_all(
+      old=producer,
+      new=producer.strip_suffix("}").unwrap().to_owned() + store,
+    ) +
+    gateway
+    .replace_all(old="RECEIVE", new=digest("7"))
+    .replace_all(old="EVIDENCE", new=digest("8"))
+    .replace_all(old="BUDGET", new=budget_wire)
+  assert_true(
+    admit_client_host_signer_configuration(enabled, host_signer_read_limits)
+    .unwrap()
+    .selects_file_site_placement(),
+  )
+  assert_false(
+    admit_client_host_signer_configuration(
+      enabled.replace_all(old="producer.json", new="site.json"),
+      host_signer_read_limits,
+    )
+    .unwrap()
+    .selects_file_site_placement(),
+  )
   for
     wrong in [
       wire.replace_all(old=digest("4"), new=digest("1")),

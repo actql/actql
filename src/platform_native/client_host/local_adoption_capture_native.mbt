@@ -120,10 +120,12 @@ fn prepare_local_existing_adoption_capture(
       model_configurations,
       effect_http~,
       model_authorization~,
+      file_site_placement=None,
     ) {
     return Err(ConfigurationLimit)
   }
-  if model_configurations is Some(_) || effect_http is Some(_) {
+  if model_configurations is Some(_) || effect_http is Some(_) ||
+    input.configuration_files.length() > @host.CLIENT_LOCAL_ORDINARY_HOST_FILE_LIMIT {
     guard construction is Some(prepare) else { return Err(ConfigurationLimit) }
     let slots = input.configuration_files.length().to_int64()
     // Snapshot array, input record, selected Model reference and bounded

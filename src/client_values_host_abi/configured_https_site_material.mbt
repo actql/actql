@@ -127,12 +127,28 @@ fn borrow_effect_check_context(
 }
 
 ///|
-/// For a composed package the build closes this selector over the same
-/// approved entries used to generate the package's physical loader.
-extern "js" fn configured_https_source_registration(
+/// A role projection of the checked package catalog used by the Site loader.
+pub(all) struct InstalledSourceProfile {
+  profile_version : String
+  registration : String
+}
+
+///|
+fn configured_https_source_registration(
+  catalog : FixedArray[InstalledSourceProfile],
   version : String,
-  builtin : String,
-) -> String = "(version, builtin) => { /* actql: packaged Source profiles */ return builtin; }"
+) -> String? {
+  let mut registration = None
+  for profile in catalog {
+    if profile.profile_version == version {
+      guard registration is None && !profile.registration.is_empty() else {
+        return None
+      }
+      registration = Some(profile.registration)
+    }
+  }
+  registration
+}
 
 ///|
 /// The existing JS Source constructor takes an opaque physical input. Keep
@@ -210,6 +226,7 @@ pub fn client_initialize_installed_local_ports(
   original : InstalledLocalRuntime,
   loaded_host_component_cid : String,
   runtime_window : Int64,
+  borrow_source_catalog : () -> FixedArray[InstalledSourceProfile],
   observe_runtime : (ConfiguredHttpsRuntimeIo) -> @js_async.Promise[
     ConfiguredHttpsRuntimeObservation,
   ],
@@ -221,7 +238,9 @@ pub fn client_initialize_installed_local_ports(
 ) -> @js_async.Promise[Result[Bool, String]] {
   @js_async.Promise::from_async(() => {
     let site = match
-      original.initialize_site_material(runtime_window, observe_runtime, construct, close) {
+      original.initialize_site_material(
+        runtime_window, borrow_source_catalog, observe_runtime, construct, close,
+      ) {
       Ok(value) => value
       Err(issue) => return Err(issue)
     }
@@ -246,6 +265,7 @@ pub fn client_initialize_installed_local_ports(
 async fn InstalledLocalRuntime::initialize_site_material(
   original : Self,
   runtime_window : Int64,
+  borrow_source_catalog : () -> FixedArray[InstalledSourceProfile],
   observe_runtime : (ConfiguredHttpsRuntimeIo) -> @js_async.Promise[
     ConfiguredHttpsRuntimeObservation,
   ],
@@ -283,17 +303,12 @@ async fn InstalledLocalRuntime::initialize_site_material(
         guard adopted.source is Some(@installed_host.HttpsSite(selection)) else {
           return Err("InvalidInstalledSourceProfile")
         }
+        let catalog = borrow_source_catalog()
         let registrations = FixedArray::make(sources.length(), "")
         for index in 0..<sources.length() {
-          let source = sources[index]
-          guard source.profile_version is Some(version) else {
-            return Err("InvalidInstalledSourceProfile")
-          }
-          let registration = configured_https_source_registration(
-            version,
-            source.registration.unwrap_or(""),
-          )
-          if registration.is_empty() {
+          guard sources[index].profile_version is Some(version) &&
+            configured_https_source_registration(catalog, version)
+            is Some(registration) else {
             return Err("InvalidInstalledSourceProfile")
           }
           registrations[index] = registration

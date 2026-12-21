@@ -909,6 +909,19 @@ pub fn ClientHostSignerConfiguration::file_producer_selection(
 }
 
 ///|
+/// Select the separate Site inventory from the same operator Host original.
+pub fn ClientHostSignerConfiguration::selects_file_site_placement(
+  self : Self,
+) -> Bool {
+  self.execution_site is Some(destination) &&
+  self.file_producer is Some(source) &&
+  source.site.site_binding != destination.site_binding &&
+  source.runtime_store is Some(_) &&
+  self.gateway_file is Some(_) &&
+  self.receiver_registration is Some({ budget: Some(_), .. })
+}
+
+///|
 pub fn ClientHostSignerConfiguration::execution_site_gateway_file(
   self : Self,
 ) -> String? {
