@@ -34,6 +34,38 @@ pub fn[T] NativeClientMockModelWork::observe_original_http_terminal(
 }
 
 ///|
+/// A scheduled Model uses its retained Store and publication Read for a
+/// physical terminal, whether it was entered initially or after a checkpoint.
+fn NativeClientMockModelWork::retain_scheduled_http_terminal(
+  self : Self,
+  operation : NativeLocalStoreOperation,
+  publisher : NativeLocalPublisherBinding,
+  reference : NativeClientSubmissionReference,
+  connection : String,
+  model_issue : (NativeClientMockModelIssue) -> @local.LocalValuesExecutionIssue,
+  operation_issue : (NativeLocalStoreOperationIssue) -> @local.LocalValuesExecutionIssue,
+) -> Unit {
+  let at = (self.current_time)()
+  guard @values.timestamp_epoch_milliseconds(at) is Some(now) else { return }
+  self.observe_original_http_terminal(
+    Some(publisher),
+    reference,
+    connection,
+    () => at,
+    () => now.to_double(),
+    issue => ignore(model_issue(issue)),
+    observe => {
+      self.with_scheduled_model_original_read(
+        operation,
+        () => observe().map_err(issue => model_issue(Original(issue))),
+        operation_issue,
+      )
+    },
+  )
+  |> ignore
+}
+
+///|
 // Read only the entered transport retained by this Work. A reserved Run,
 // missing response row or accepted cancellation is insufficient evidence.
 fn NativeClientMockModelWork::closed_http_unknown_observed(self : Self) -> Bool {

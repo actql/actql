@@ -213,6 +213,7 @@ async fn InstalledLocalSubmission::run_original_model(
   self : Self,
   host : @installed_host.NativeLocalHostConnection,
   operation : @installed_host.NativeLocalStoreOperation,
+  publisher : @installed_host.NativeLocalPublisherBinding,
   store : @local_store.Store,
   store_record_bytes : Int64,
   policy : @installed_host.NativeLocalRunPolicyBinding,
@@ -265,7 +266,7 @@ async fn InstalledLocalSubmission::run_original_model(
     reads.original_model_group_wait_driver(
       self.model.work,
       operation,
-      store,
+      publisher,
       store_record_bytes,
       accepted,
       connection,
@@ -408,6 +409,7 @@ fn InstalledLocalSubmission::original_model_execution(
         .run_original_model(
           host,
           operation,
+          publisher,
           store,
           store_record_bytes,
           policy,

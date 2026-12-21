@@ -296,6 +296,7 @@ fn LocalCommandPreparationOriginal::configured_model_wait_driver(
   selection : LocalCommandBusinessPreparation,
   business : LocalCommandBusinessOriginal,
   operation : @local_host.NativeLocalStoreOperation,
+  publisher : @local_host.NativeLocalPublisherBinding,
   accepted : @local_host.NativeClientSubmittedIntentRecord,
   store_record_bytes : Int64,
 ) -> @local_values.LocalScheduledModelDriver? raise ClientStop {
@@ -303,7 +304,7 @@ fn LocalCommandPreparationOriginal::configured_model_wait_driver(
   guard configuration.model_authorization is Some(authorization) else {
     return None
   }
-  guard business.model_run is Some(model) && business.store is Some(store) else {
+  guard business.model_run is Some(model) else {
     stop("LocalOriginalModelDecisionUnavailable")
   }
   let approval = (match configuration.declared_file_source {
@@ -325,7 +326,7 @@ fn LocalCommandPreparationOriginal::configured_model_wait_driver(
     model.owner.original_model_group_wait_driver(
       business.model_work,
       operation,
-      store,
+      publisher,
       store_record_bytes,
       accepted,
       selection.connection,

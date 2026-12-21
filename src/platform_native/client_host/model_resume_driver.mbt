@@ -239,6 +239,18 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_original_model_resume_dr
         let (active, works) = pair
         let work = works[active]
         let terminal : Ref[NativeResumedModelPublication?] = Ref(None)
+        let observe_terminal = (model : NativeClientMockModelWork) => {
+          if terminal.val is Some(publication) {
+            model.retain_scheduled_http_terminal(
+              operation,
+              publication.publisher,
+              publication.reference,
+              connection,
+              model_issue,
+              operation_issue,
+            )
+          }
+        }
         let driver = work.original_model_execution_driver(
           operation,
           store,
@@ -246,16 +258,7 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_original_model_resume_dr
           () => Err(@local.Fenced),
           model_issue,
           operation_issue,
-          () => {
-            if terminal.val is Some(publication) {
-              publication.observe_terminal(
-                request.clock,
-                connection,
-                model_issue,
-                operation_issue,
-              )
-            }
-          },
+          () => observe_terminal(work),
         )
         let driver = if works.length() == 1 {
           driver
@@ -279,6 +282,7 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_original_model_resume_dr
               request.clock,
               model_issue,
               operation_issue,
+              observe_terminal,
             ) {
             Ok(value) => value
             Err(cause) => return Err(issue(ResumeWork(cause)))
@@ -507,7 +511,6 @@ pub struct NativeResumedModelPublication {
   priv journal : NativeLocalJournalCapture
   priv operation : NativeLocalStoreOperation
   priv reference : NativeClientSubmissionReference
-  priv model : NativeClientMockModelWork
   priv models : Array[NativeClientMockModelWork]
   priv graphs : Array[@host.ClientInferPlanGraph]
   priv result_policy_cid : String
@@ -586,7 +589,6 @@ pub fn NativeOriginalModelResumeExecution::prepare_publication(
             retention,
           },
           operation: self.operation,
-          model: self.work,
           models: self.works,
           graphs: plan.materials.compilation.infers,
           result_policy_cid: @publication.captured_effect_dependency_body_cid(
@@ -602,36 +604,6 @@ pub fn NativeOriginalModelResumeExecution::prepare_publication(
       })
     })
   })
-}
-
-///|
-/// Record a confirmed transport outcome while the resumed scheduler still
-/// owns the same Work, Store and publication Read.
-fn NativeResumedModelPublication::observe_terminal(
-  self : Self,
-  clock : () -> String,
-  connection : String,
-  model_issue : (NativeClientMockModelIssue) -> @local.LocalValuesExecutionIssue,
-  operation_issue : (NativeLocalStoreOperationIssue) -> @local.LocalValuesExecutionIssue,
-) -> Unit {
-  let at = clock()
-  guard @values.timestamp_epoch_milliseconds(at) is Some(now) else { return }
-  self.model.observe_original_http_terminal(
-    Some(self.publisher),
-    self.reference,
-    connection,
-    () => at,
-    () => now.to_double(),
-    issue => ignore(model_issue(issue)),
-    observe => {
-      self.model.with_scheduled_model_original_read(
-        self.operation,
-        () => observe().map_err(issue => model_issue(Original(issue))),
-        operation_issue,
-      )
-    },
-  )
-  |> ignore
 }
 
 ///|
