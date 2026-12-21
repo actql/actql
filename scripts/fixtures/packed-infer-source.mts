@@ -170,6 +170,20 @@ try {
         const lookup = await client.lookupRequest(requestId);
         assert.equal(lookup.kind, 'found');
         const run = await client.attach(lookup.ref);
+        let inspected: Awaited<ReturnType<typeof run.inspect>> | undefined;
+        if (replay && !inputLimit) {
+          const journal = new DatabaseSync(join(root, 'state', 'client.sqlite3'), {readOnly: true});
+          try {
+            const settlements = journal.prepare(`SELECT CAST(body AS TEXT) AS body FROM actql_records
+              WHERE namespace = 'client_model_call_settlements'`).all();
+            assert.equal(settlements.length, 1, 'the Model failure settlement was committed before cold open');
+            assert.ok(JSON.parse(String(settlements[0].body)).evidence
+              .some(({role}: {role: string}) => role === 'model_attempt_outcome'));
+          } finally {journal.close();}
+          // Inspect first in this cold process so a prior status or cancellation
+          // cannot populate the saved Model proof for it.
+          inspected = await run.inspect();
+        }
         const saved = await run.status();
         assert.equal(saved.status, 'failed');
         assert.equal(saved.terminal_error?.code,
@@ -178,6 +192,13 @@ try {
         assert.equal(saved.control.physical_stop, 'confirmed');
         assert.equal(saved.result_available, false);
         assert.equal(saved.result_availability?.[resultName]?.reason, 'not_published');
+        if (inspected !== undefined) {
+          assert.deepEqual(inspected.run_ref, run.ref);
+          assert.equal(inspected.run_state.run_id, saved.run_id);
+          assert.equal(inspected.run_state.status, saved.status);
+          assert.equal(inspected.run_state.control_revision, saved.control.revision);
+          assert.deepEqual(inspected.run_state.legacy_state, saved);
+        }
         const custody = join(root, 'failed-model.json');
         if (replay) {
           assert.deepEqual({ref: run.ref, state: saved}, JSON.parse(readFileSync(custody, 'utf8')));
@@ -190,6 +211,7 @@ try {
           assert.equal(requestCancellation.revision, saved.control.revision);
           assert.deepEqual(requestCancellation.ref, run.ref);
           assert.deepEqual(await run.status(), saved);
+          if (inspected !== undefined) assert.deepEqual(await run.inspect(), inspected);
         } else {
           writeFileSync(custody, JSON.stringify({ref: run.ref, state: saved}),
             {flag: 'wx', mode: 0o600});

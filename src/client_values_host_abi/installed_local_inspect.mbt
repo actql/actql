@@ -69,12 +69,56 @@ fn inspect_installed_run(
     is Some(limits) else {
     return Err("InvalidRunInspectRequest")
   }
-  owner
-  .with_saved_run(run_ref, (journal, authority, selected, _) => {
-    journal
-    .inspect_saved_run_in_original_read(authority, selected, limits)
-    .map_err(issue => Adoption(issue))
-    .bind(view => view.map_err(issue => SavedState(issue)))
+  let (original, connection) = match owner {
+    LocalStatus(lease) => (lease.original, Some(lease.connection))
+    ConfiguredHttpsStatus(runtime, _, _) => (runtime, None)
+  }
+  let owned_read : Ref[InstalledLocalSavedRead?] = Ref(None)
+  let reply = owner.with_saved_run(run_ref, (
+    journal,
+    authority,
+    selected,
+    install,
+  ) => {
+    let inspected = journal.inspect_saved_run_in_original_read(
+      authority, selected, limits,
+    )
+    match inspected {
+      Ok(Err(ModelProofRequired)) => {
+        // Only a saved Model locator needs the original Store. Keep the
+        // admitted Read and reopen the snapshot for proof and projection.
+        let (runtime, read, store) = match
+          begin_saved_run_observation(original, connection, owner) {
+          Ok(value) => value
+          Err(issue) => return Err(issue)
+        }
+        owned_read.val = Some(read)
+        store
+        .open_saved_run_observation(
+          runtime,
+          journal,
+          install,
+          original.root_primitives,
+        )
+        .bind(opened => {
+          journal
+          .inspect_saved_run_in_original_read(
+            authority,
+            selected,
+            limits,
+            model_store=Some((opened.0, run_ref.namespace_id, opened.1)),
+          )
+          .map_err(issue => Adoption(issue))
+          .bind(view => view.map_err(issue => SavedState(issue)))
+        })
+      }
+      Ok(view) => view.map_err(issue => SavedState(issue))
+      Err(issue) => Err(Adoption(issue))
+    }
   })
-  .map_err(installed_local_inspect_failure)
+  let reply = match owned_read.val {
+    Some(read) => original.return_saved_read(read, reply)
+    None => reply
+  }
+  reply.map_err(installed_local_inspect_failure)
 }

@@ -561,38 +561,10 @@ fn NativeLocalHostConnection::lookup_submitted_run_state_with_authority(
         .saved_run_state_locked(reference, request, reads~)
         .bind(saved => {
           let (submitted, run) = saved
-          let model = match (authority.capture, model_store) {
-            (Some(captured), Some((store, namespace_id, operation))) if operations.reads.before_metadata_construction
-              is Some(_) =>
-              Some(
-                (
-                  (attempt, raw) => {
-                    captured.restore_saved_model_failure_locked(
-                      authority,
-                      run,
-                      store,
-                      namespace_id,
-                      operation,
-                      (attempt, raw),
-                      operations,
-                    )
-                  },
-                  (attempt, digest) => {
-                    captured.restore_saved_dependent_model_unknown_locked(
-                      authority,
-                      run,
-                      store,
-                      namespace_id,
-                      operation,
-                      (attempt, digest),
-                      operations,
-                    )
-                  },
-                ),
-              )
-            _ => None
-          }
-          match restore_native_saved_run_state(submitted, run, model~) {
+          match
+            authority.restore_saved_run_with_evidence(
+              submitted, run, operations, model_store,
+            ) {
             Ok((None, false)) =>
               self.journal
               .observe_unpublished_accepted_run(
@@ -601,8 +573,6 @@ fn NativeLocalHostConnection::lookup_submitted_run_state_with_authority(
                 operations.reads,
               )
               .map(value => (value, false))
-            Ok((None, true)) if model_store is Some(_) && model is None =>
-              Err(CustodyLost)
             other => other
           }
         })
@@ -621,4 +591,52 @@ fn NativeLocalHostConnection::lookup_submitted_run_state_with_authority(
       (None, false) => Err(Unavailable)
     }
   })
+}
+
+///|
+// Status and Inspect restore the saved state from the same authenticated
+// Model evidence ports. Neither locator changes the admitted Run original.
+fn NativeLocalPolicyAuthority::restore_saved_run_with_evidence(
+  authority : Self,
+  submitted : NativeClientSubmittedIntentRecord,
+  run : NativeClientRunRecord,
+  operations : NativeClientJournalOperationAccess,
+  model_store : (@publication_store.Store, String, NativeLocalStoreOperation)?,
+) -> Result[(NativeClientSavedRunState?, Bool), NativeClientRunJournalIssue] {
+  let model = match (authority.capture, model_store) {
+    (Some(captured), Some((store, namespace_id, operation))) if operations.reads.before_metadata_construction
+      is Some(_) =>
+      Some(
+        (
+          (attempt, raw) => {
+            captured.restore_saved_model_failure_locked(
+              authority,
+              run,
+              store,
+              namespace_id,
+              operation,
+              (attempt, raw),
+              operations,
+            )
+          },
+          (attempt, digest) => {
+            captured.restore_saved_dependent_model_unknown_locked(
+              authority,
+              run,
+              store,
+              namespace_id,
+              operation,
+              (attempt, digest),
+              operations,
+            )
+          },
+        ),
+      )
+    _ => None
+  }
+  match restore_native_saved_run_state(submitted, run, model~) {
+    Ok((None, true)) if model_store is Some(_) && model is None =>
+      Err(CustodyLost)
+    other => other
+  }
 }

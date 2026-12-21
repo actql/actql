@@ -296,13 +296,18 @@ fn installed_local_status_scope_issue(
 }
 
 ///|
-async fn refresh_original_publication_status(
+fn begin_saved_run_observation(
   original : InstalledLocalRuntime,
   connection : @host.ClientLocalConnectionLease?,
   owner : InstalledPublicationStatusOwner,
-  reference : InstalledLocalRunRef,
-  now : () -> Double,
-) -> Result[String, InstalledLocalRuntimeIssue] {
+) -> Result[
+  (
+    @installed_host.NativeLocalPackagedRuntime,
+    InstalledLocalSavedRead,
+    InstalledLocalStoreAccess,
+  ),
+  InstalledLocalRuntimeIssue,
+] {
   guard original.runtime is Some(runtime) &&
     original.journal is Some(_) &&
     original.saved_read is None else {
@@ -323,6 +328,53 @@ async fn refresh_original_publication_status(
   let store = live
     .map(submission => submission.publication_store)
     .unwrap_or(read.publication_store)
+  Ok((runtime, read, store))
+}
+
+///|
+fn InstalledLocalStoreAccess::open_saved_run_observation(
+  self : Self,
+  runtime : @installed_host.NativeLocalPackagedRuntime,
+  capture : @installed_host.NativeLocalJournalCapture,
+  install : () -> Result[
+    @client.ClientLocalRunInstallationData,
+    InstalledLocalRuntimeIssue,
+  ],
+  root_primitives : @local_filesystem.LocalRootPrimitives,
+) -> Result[
+  (@local_store.Store, @installed_host.NativeLocalStoreOperation),
+  InstalledLocalRuntimeIssue,
+] {
+  let opened = match self.store {
+    Some(actual) => Ok(actual)
+    None =>
+      install().bind(installation => {
+        self
+        .open(runtime, capture, installation, root_primitives)
+        .map_err(issue => Submission(issue))
+      })
+  }
+  opened.bind(actual => {
+    guard self.operation is Some(operation) else {
+      return Err(Adoption(CustodyLost))
+    }
+    Ok((actual, operation))
+  })
+}
+
+///|
+async fn refresh_original_publication_status(
+  original : InstalledLocalRuntime,
+  connection : @host.ClientLocalConnectionLease?,
+  owner : InstalledPublicationStatusOwner,
+  reference : InstalledLocalRunRef,
+  now : () -> Double,
+) -> Result[String, InstalledLocalRuntimeIssue] {
+  let (runtime, read, store) = match
+    begin_saved_run_observation(original, connection, owner) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
   let reply = @installed_host.native_local_status_saved_run(
       reference.namespace_id,
       {
@@ -344,25 +396,15 @@ async fn refresh_original_publication_status(
         observe: (project, _) => {
           owner
           .with_saved_run(reference, (capture, authority, selected, install) => {
-            let opened = match store.store {
-              Some(actual) => Ok(actual)
-              None =>
-                install().bind(installation => {
-                  store
-                  .open(
-                    runtime,
-                    capture,
-                    installation,
-                    original.root_primitives,
-                  )
-                  .map_err(issue => Submission(issue))
-                })
-            }
-            opened.bind(actual => {
-              guard store.operation is Some(operation) else {
-                return Err(Adoption(CustodyLost))
-              }
-              Ok(project(capture, authority, selected, actual, operation))
+            store
+            .open_saved_run_observation(
+              runtime,
+              capture,
+              install,
+              original.root_primitives,
+            )
+            .map(opened => {
+              project(capture, authority, selected, opened.0, opened.1)
             })
           })
           .map_err(installed_local_status_scope_issue)
