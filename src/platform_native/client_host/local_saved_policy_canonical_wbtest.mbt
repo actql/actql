@@ -446,7 +446,7 @@ test "Native canonical Saved restores the exact accepted SDK policy across close
           abort("Saved SDK test preparation unavailable")
         }
         assert_true(
-          capture.prepare_and_accept_original_local_run(
+          capture.prepare_original_compiled_admission(
             binding,
             prepared,
             {
@@ -464,6 +464,7 @@ test "Native canonical Saved restores the exact accepted SDK policy across close
               selection_current: None,
               refuse: issue => issue,
             },
+            false,
           )
           is Ok(None),
         )
