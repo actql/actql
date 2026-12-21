@@ -1091,7 +1091,7 @@
         {
           "path": "spec/contracts/actql-stage-contracts.json",
           "pointer": "/schemas/model_slot_capture",
-          "cid": "sha256:a9d707b52b274a066a3b30d196c2b2da4144db960b5eae9695ac86e1fd3f503a",
+          "cid": "sha256:5b5d0ebeb7f805783f5c124420573618052511444fcc83c74e003761b0686f53",
           "version": "actql-stage-contract-registry/0.1"
         },
         {
@@ -2197,7 +2197,7 @@
         {
           "owner": "actql.protocol.artifacts",
           "version": "actql/0.1",
-          "document_cid": "sha256:90168fe9379d6f4744b46acc08c42fd101c9da5d51d9332a215baa373f5367e8"
+          "document_cid": "sha256:f11b76e23940bda31a73f7f7f4f24bb064d321c6cff567370995ef6a29579aa9"
         }
       ]
     },
@@ -2357,7 +2357,7 @@
         {
           "owner": "actql.protocol.artifacts",
           "version": "actql/0.1",
-          "document_cid": "sha256:90168fe9379d6f4744b46acc08c42fd101c9da5d51d9332a215baa373f5367e8"
+          "document_cid": "sha256:f11b76e23940bda31a73f7f7f4f24bb064d321c6cff567370995ef6a29579aa9"
         }
       ]
     },
@@ -2406,7 +2406,7 @@
         {
           "owner": "actql.protocol.artifacts",
           "version": "actql/0.1",
-          "document_cid": "sha256:90168fe9379d6f4744b46acc08c42fd101c9da5d51d9332a215baa373f5367e8"
+          "document_cid": "sha256:f11b76e23940bda31a73f7f7f4f24bb064d321c6cff567370995ef6a29579aa9"
         }
       ]
     },
@@ -2544,7 +2544,7 @@
         {
           "owner": "actql.protocol.artifacts",
           "version": "actql/0.1",
-          "document_cid": "sha256:90168fe9379d6f4744b46acc08c42fd101c9da5d51d9332a215baa373f5367e8"
+          "document_cid": "sha256:f11b76e23940bda31a73f7f7f4f24bb064d321c6cff567370995ef6a29579aa9"
         }
       ]
     },
@@ -2599,7 +2599,7 @@
         {
           "owner": "actql.protocol.artifacts",
           "version": "actql/0.1",
-          "document_cid": "sha256:90168fe9379d6f4744b46acc08c42fd101c9da5d51d9332a215baa373f5367e8"
+          "document_cid": "sha256:f11b76e23940bda31a73f7f7f4f24bb064d321c6cff567370995ef6a29579aa9"
         },
         {
           "owner": "actql.protocol.run",

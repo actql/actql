@@ -389,10 +389,10 @@ fn advance_partial_model_restore(
     reservation: None,
     input_tokens: None,
     output_tokens: None,
-    category: if saved.outcome == "ok" {
-      "ok"
-    } else {
-      "provider_failure"
+    category: match saved.outcome {
+      "ok" => "ok"
+      "failed:budget_exceeded" => "contract_violation"
+      _ => "provider_failure"
     },
     failure: None,
     work: 0,
@@ -403,10 +403,10 @@ fn advance_partial_model_restore(
   }
   state.attempt_slots.push(state.progress.slot)
   if saved.outcome != "ok" {
-    return accept_failed_model_slot(
+    return adopt_model_no_response_failure(
       state,
       saved_model_failure(saved.outcome).unwrap(),
-      restored=true,
+      true,
     )
   }
   state.restored_binding = Some(saved.binding)

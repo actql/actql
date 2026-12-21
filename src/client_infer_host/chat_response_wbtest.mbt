@@ -270,6 +270,13 @@ test "strict Model terminal diagnostic requires the exact retained HTTP Attempt 
       (
         200,
         (
+          #|{"usage":{"prompt_tokens":1,"completion_tokens":1000},"choices":[{"index":0,"message":{"role":"assistant","content":"{\"reason\":null,\"risk\":\"high\"}"},"finish_reason":"stop"}]}
+        ),
+        "ACTQL_E_MODEL_BUDGET_EXCEEDED",
+      ),
+      (
+        200,
+        (
           #|{"id":"first","model":"actual","usage":{"prompt_tokens":0},"choices":[{"index":0,"message":{"role":"assistant","content":"{\"risk\":17,\"reason\":null}"},"finish_reason":"stop"}]}
         ),
         "ACTQL_E_MODEL_SCHEMA_INVALID",
@@ -337,15 +344,27 @@ test "strict Model terminal diagnostic requires the exact retained HTTP Attempt 
     let outcome = @model.model_attempt_outcome(proof)
     let outcome_wire = @publication.run_evidence_value_json(outcome)
     let accounting_wire = @publication.run_evidence_value_json(accounting)
-    if status == 200 {
-      assert_true(outcome_wire.contains("\"reported_response\""))
-      assert_true(outcome_wire.contains("\"response_complete\":false"))
-      assert_true(accounting_wire.contains("\"input_tokens\":0"))
+    let budget_failure = code == "ACTQL_E_MODEL_BUDGET_EXCEEDED"
+    if budget_failure {
+      assert_true(outcome_wire.contains("\"category\":\"contract_violation\""))
+      assert_true(outcome_wire.contains("\"failure\":\"budget_exceeded\""))
+      assert_true(accounting_wire.contains("\"input_tokens\":1"))
+      assert_true(accounting_wire.contains("\"output_tokens\":1000"))
+      assert_eq(
+        @model.model_execution_quantity_usage(active.model.unwrap()).consumed.tokens,
+        1001L,
+      )
     } else {
-      assert_false(outcome_wire.contains("\"reported_response\""))
-      assert_true(accounting_wire.contains("\"input_tokens\":null"))
+      if status == 200 {
+        assert_true(outcome_wire.contains("\"reported_response\""))
+        assert_true(outcome_wire.contains("\"response_complete\":false"))
+        assert_true(accounting_wire.contains("\"input_tokens\":0"))
+      } else {
+        assert_false(outcome_wire.contains("\"reported_response\""))
+        assert_true(accounting_wire.contains("\"input_tokens\":null"))
+      }
+      assert_true(accounting_wire.contains("\"output_tokens\":null"))
     }
-    assert_true(accounting_wire.contains("\"output_tokens\":null"))
     let evidence = @publication.bind_model_slot_attempt_evidence(
       slot,
       attempt,
@@ -447,10 +466,18 @@ test "strict Model terminal diagnostic requires the exact retained HTTP Attempt 
       @model.model_call_settlement_strict_failure_retired(settlement),
     )
     assert_true(@model.model_call_settlement_failure_raw(settlement) is None)
-    assert_true(
-      fixture_finish(active, initial_work=work)
-      is Failed(Model(@model.Provider(_)), ..),
-    )
+    let terminal = fixture_finish(active, initial_work=work)
+    if budget_failure {
+      assert_true(
+        terminal is Failed(Model(@model.Ledger(@resources.TokenLimit)), ..),
+      )
+      assert_eq(
+        @model.model_execution_quantity_usage(active.model.unwrap()).consumed.tokens,
+        1001L,
+      )
+    } else {
+      assert_true(terminal is Failed(Model(@model.Provider(_)), ..))
+    }
     assert_true(@model.model_call_settlement_strict_failure_retired(settlement))
     assert_eq(f.calls.val, 1)
     assert_true(acquire_output(active) is None)

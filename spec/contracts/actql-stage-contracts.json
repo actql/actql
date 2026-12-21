@@ -3294,7 +3294,8 @@
             "failed:refusal",
             "failed:schema_invalid",
             "failed:safety_rejected",
-            "failed:truncated"
+            "failed:truncated",
+            "failed:budget_exceeded"
           ]
         },
         "typed_value_artifact_cid": {
@@ -4994,7 +4995,7 @@
     "catalog_generation": "sha256:9b53ba0d40b1795ed953f33e2cbc7b5e2c649bea8992712e3a6df0de73e47c52",
     "input_normalization": "sha256:288bdc94b5c45567c71b8b7129303d5358ba5418e6219bdbb9a2e96ca1d2690b",
     "numeric_observation": "sha256:a6339065c171308f9c4fa637ce2110b75b5cbaa0a4d6d0e708ca52cef0d69688",
-    "model_slot_capture": "sha256:a9d707b52b274a066a3b30d196c2b2da4144db960b5eae9695ac86e1fd3f503a",
+    "model_slot_capture": "sha256:5b5d0ebeb7f805783f5c124420573618052511444fcc83c74e003761b0686f53",
     "behavioral_repair": "sha256:9571db73c3ba7869603bc3e9ba15054172e05a79f056348d5f74b1638e9fdc45",
     "local_dependencies": "sha256:22a2636742d270464988e350adc168af898987e83f620cba893efb091d9f49e8",
     "recovery_link": "sha256:76a96bfbd35b3614ea8ae4cea96ec13953d164c8a8a36868d791d2fae41f7d85",

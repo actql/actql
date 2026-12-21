@@ -159,7 +159,7 @@ pub(all) struct ModelCaptureBundle {
 // remain a separate subset; failed calls never fabricate a typed response.
 priv enum AdoptedModelSlot {
   Success(Int32)
-  NoResponseFailure(ModelProviderFailure)
+  NoResponseFailure(ModelSlotFailure)
   UnresolvedUnknown
 }
 
@@ -384,7 +384,7 @@ fn advance_model(
     // The failure was already charged when adopted. Fencing the entire
     // execution here also covers a later cleanup scan of another frame.
     state.stop_requested = true
-    return @bounded.Failed(Provider(failure), 0, 0)
+    return @bounded.Failed(failure.execution_issue(), 0, 0)
   }
   // An asynchronously saved or unconfirmed entry owns the original attempt
   // before any final stop/authority check. A confirmed absence owns no attempt.
@@ -477,11 +477,15 @@ fn advance_model(
     return advance_model_physical_preflight(state)
   }
   if state.progress.phase is AwaitPhysicalResponse {
-    return advance_model_physical_response(state, reader)
+    return retain_model_response_budget_failure(
+      state,
+      advance_model_physical_response(state, reader),
+    )
   }
   if state.progress.phase is DecodePhysicalResponse(prepared, physical, cursor) {
-    return advance_encoded_model_response(
-      state, prepared, physical, cursor, reader,
+    return retain_model_response_budget_failure(
+      state,
+      advance_encoded_model_response(state, prepared, physical, cursor, reader),
     )
   }
   if state.progress.phase
@@ -1369,9 +1373,9 @@ fn advance_model_execution_owned(
       Ok(Completed(bundle, progress, work))
     }
     Ok(@bounded.FailedWith(issue, progress~, work~)) => {
-      // Provider failure adoption already recorded its own attempt. The
-      // incremented Slot cursor can now point at an unrelated window peer.
-      if !(issue is Provider(_)) {
+      // Adopted failures already recorded their attempt. The advanced slot
+      // cursor can now point at an unrelated window peer.
+      if !(issue is Provider(_)) && !(state.progress.phase is FailAfterSettlement) {
         finish_model_attempt_failure(state, issue)
       }
       Ok(Failed(issue, progress, work))

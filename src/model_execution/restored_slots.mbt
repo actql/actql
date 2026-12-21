@@ -45,15 +45,16 @@ pub fn start_restored_model_slot_replay(
 }
 
 ///|
-fn saved_model_failure(outcome : String) -> ModelProviderFailure? {
+fn saved_model_failure(outcome : String) -> ModelSlotFailure? {
   match outcome {
-    "failed:rate_limit" => Some(RateLimit)
-    "failed:timeout" => Some(Timeout)
-    "failed:provider_error" => Some(ProviderError)
-    "failed:refusal" => Some(Refusal)
-    "failed:schema_invalid" => Some(SchemaInvalid)
-    "failed:safety_rejected" => Some(SafetyRejected)
-    "failed:truncated" => Some(Truncated)
+    "failed:rate_limit" => Some(ProviderFailure(RateLimit))
+    "failed:timeout" => Some(ProviderFailure(Timeout))
+    "failed:provider_error" => Some(ProviderFailure(ProviderError))
+    "failed:refusal" => Some(ProviderFailure(Refusal))
+    "failed:schema_invalid" => Some(ProviderFailure(SchemaInvalid))
+    "failed:safety_rejected" => Some(ProviderFailure(SafetyRejected))
+    "failed:truncated" => Some(ProviderFailure(Truncated))
+    "failed:budget_exceeded" => Some(TokenBudgetExceeded)
     _ => None
   }
 }
@@ -88,7 +89,7 @@ fn begin_restored_model_slot(
       Err(issue) => return @bounded.Failed(InvocationEvidence(issue), 1, 1)
       Ok(_) => ()
     }
-    return accept_failed_model_slot(state, failure, restored=true)
+    return adopt_model_no_response_failure(state, failure, true)
   }
   guard read.storage.bundle is Some(bundle) else {
     return @bounded.Failed(OutputIdentity, 1, 1)

@@ -242,9 +242,18 @@ fn bind_model_slot_attempt_originals(
     if category != Some("ok") || failure is Some(_) {
       return Err(mismatch)
     }
-  } else if category != Some("provider_failure") ||
-    failure.map(value => "failed:" + value) != Some(adopted) {
-    return Err(mismatch)
+  } else {
+    let matches = match (category, failure) {
+      (Some("provider_failure"), Some(value)) if value != "budget_exceeded" =>
+        adopted == "failed:" + value
+      (Some("contract_violation"), Some("budget_exceeded")) =>
+        adopted == "failed:budget_exceeded" &&
+        model_attempt_token_overrun(accounting)
+      _ => false
+    }
+    if !matches {
+      return Err(mismatch)
+    }
   }
   let basis = contract_string_from_value(authority.value, "basis")
   let answering = contract_string_from_value(
@@ -262,6 +271,17 @@ fn bind_model_slot_attempt_originals(
     return Err(mismatch)
   }
   Ok({ slot, attempt, accounting, outcome, authority, })
+}
+
+///|
+fn model_attempt_token_overrun(accounting : RunEvidenceValue) -> Bool {
+  guard @json.object_field(accounting.value, "reservation") is Some(reservation) &&
+    model_scope_count(reservation, "tokens") is Some(limit) &&
+    model_scope_count(accounting.value, "input_tokens") is Some(input) &&
+    model_scope_count(accounting.value, "output_tokens") is Some(output) else {
+    return false
+  }
+  input > limit || output > limit - input
 }
 
 ///|
@@ -617,6 +637,8 @@ fn bind_model_http_failure_original(
       (
         "ACTQL_E_MODEL_PROVIDER_ERROR", "The Model provider returned an HTTP error",
       )
+    "budget_exceeded" if success_status =>
+      ("ACTQL_E_MODEL_BUDGET_EXCEEDED", "The Model response exceeded the token budget")
     "schema_invalid" if success_status => model_http_schema_invalid_diagnostic()
     "refusal" if success_status =>
       ("ACTQL_E_MODEL_REFUSAL", "The Model provider refused the request")

@@ -26,8 +26,13 @@ pub fn model_execution_issued_slot_capture(
     Err(issue) => return Err(issue)
   }
   let outcome = adopted_model_slot_outcome(adopted)
-  if (outcome == "ok") != (trace.category == "ok") ||
-    (outcome != "ok" && trace.category != "provider_failure") {
+  let category = match adopted {
+    Success(_) => "ok"
+    NoResponseFailure(ProviderFailure(_)) => "provider_failure"
+    NoResponseFailure(TokenBudgetExceeded) => "contract_violation"
+    _ => return Err(OutputIdentity)
+  }
+  if trace.category != category {
     return Err(OutputIdentity)
   }
   try {

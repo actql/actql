@@ -2200,7 +2200,7 @@ fn generated_protocol_schema_nodes_0(nodes : Array[ProtocolSchemaRule]) -> Unit 
       None,
       [
         "ok", "failed:rate_limit", "failed:timeout", "failed:provider_error", "failed:refusal",
-        "failed:schema_invalid", "failed:safety_rejected", "failed:truncated",
+        "failed:schema_invalid", "failed:safety_rejected", "failed:truncated", "failed:budget_exceeded",
       ],
       0,
       0,
