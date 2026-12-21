@@ -20,7 +20,8 @@ type Journal = ReturnType<typeof import('./two-source-public-query.mjs').readTwo
 type ReaderClosures =
   Awaited<ReturnType<typeof import('./two-source-public-query.mjs').verifyTwoSourceRetained>>['readerClosures'];
 type ChildReport = {cases?: number; provider: Provider; readerClosures?: ReaderClosures;
-  journal?: Journal; refusalCode?: string; pid?: number; starts?: number};
+  journal?: Journal; refusalCode?: string; pid?: number; starts?: number; ref?: unknown;
+  status?: {status: string; control?: {physical_stop?: string}}};
 type ChildCommand = {action: string; caseName: string; status: number | null; signal: NodeJS.Signals | null;
   expectedSignal: NodeJS.Signals | null; elapsedMs: number; error: string | null};
 type Summary = {
@@ -224,11 +225,25 @@ try {
     assert.deepEqual(cold.journal, resumed.journal);
   }
 
-  for (const name of ['https-same-profile-started', 'https-delegated-source']) {
-    await runChild('combined-crash', name, 'SIGKILL');
-    const restarted = await runChild('combined-resume', name);
-    assert.equal(restarted.provider.sourceIo, 0);
-  }
+  const repeatedStarted = 'https-same-profile-started';
+  const startedCrash = await runChild('crash-first', repeatedStarted, 'SIGKILL');
+  assert.equal(startedCrash.starts, 1);
+  assert.equal(startedCrash.provider.sourceReadSessions, 1);
+  assert.equal(startedCrash.journal?.[0].physical_start_reserved, 1);
+  const startedCold = await runChild('recover-started', repeatedStarted);
+  assert.notEqual(startedCold.pid, startedCrash.pid);
+  assert.deepEqual(startedCold.ref, startedCrash.ref);
+  assert.deepEqual(startedCold.journal, startedCrash.journal);
+  assert.equal(startedCold.starts, 0);
+  assert.deepEqual(startedCold.provider.sourceProviderOpens, []);
+  assert.equal(startedCold.provider.sourceIo, 0);
+  assert.equal(startedCold.status?.status, 'needs_reconciliation');
+  assert.equal(startedCold.status?.control?.physical_stop, 'unknown');
+
+  const delegated = 'https-delegated-source';
+  await runChild('combined-crash', delegated, 'SIGKILL');
+  const delegatedCold = await runChild('combined-resume', delegated);
+  assert.equal(delegatedCold.provider.sourceIo, 0);
 
   summary.status = 'passed';
   summary.publicSuccessCases = 12;

@@ -45,6 +45,7 @@ const namedValuesReplay = caseName === 'named-values-before-dispatch' || caseNam
 const valuesReplay = namedValuesReplay || caseName === 'values-before-dispatch' || caseName === 'local-values-before-dispatch';
 const concurrentReplay = caseName === 'concurrent-replay';
 const repeatedSource = caseName === 'https-same-profile';
+const repeatedSourceStarted = caseName === 'https-same-profile-started';
 const singleSourceRecovery = caseName === 'local-one-source' || caseName === 'local-cancel';
 const cancelledBeforeStart = caseName === 'local-cancel';
 const distinctSourceRecovery = caseName === 'https-two-profiles';
@@ -58,7 +59,8 @@ const adoptedRecovery = concurrentReplay ? 'recover-concurrent'
   : changedSecondBinding ? 'recover-changed-binding'
   : changedSourceTuple ? 'recover-changed-tuple'
   : changedSecondGeneration ? 'recover-changed-generation' : undefined;
-const afterFirstAcquisition = caseName === 'first-acquisition-crash' || caseName === 'local-first-acquisition-crash';
+const afterFirstAcquisition = repeatedSourceStarted ||
+  caseName === 'first-acquisition-crash' || caseName === 'local-first-acquisition-crash';
 const adoptedRestart = (adoptedRecovery !== undefined && (action === 'crash-before' || action === adoptedRecovery)) ||
   (concurrentReplay && action === 'verify-concurrent') ||
   (namedSourceReplay && action === 'verify-source') ||
@@ -242,7 +244,7 @@ async function exerciseAdoptedFirstStart() {
   const resultName = singleSource ? 'single_source' : 'joined';
   const expected = expectedTwoSourceResults(fixture, singleSource ? 'unused-right' : 'distinct')[resultName];
   let document = singleSource ? fixture.leftOnly : fixture.program;
-  if (repeatedSource) {
+  if (repeatedSource || repeatedSourceStarted) {
     const program = JSON.parse(document);
     program.stages[1].inputs.remote.connector = program.stages[0].inputs.remote.connector;
     program.stages[1].steps[0].filter = 'id >= 1';
@@ -321,7 +323,11 @@ async function exerciseAdoptedFirstStart() {
   if (action === 'crash-first') {
     const create = duckdb.DuckDBInstance.create;
     duckdb.DuckDBInstance.create = function(database?: string, ...args: unknown[]) {
-      if (database === databases.right) stop(true);
+      // The repeated Source opens the left database again for its second occurrence.
+      const nextSource = repeatedSourceStarted
+        ? database === databases.left && acquired.snapshot().sourceReadSessions === 1
+        : database === databases.right;
+      if (nextSource) stop(true);
       return Reflect.apply(create, this, [database, ...args]);
     };
   } else if (crash) {
@@ -731,18 +737,11 @@ if (valuesReplay) {
   provider.restore();
   await exerciseAdoptedSecondSourceInterruption();
 } else if (action === 'combined-crash' || action === 'combined-resume') {
-  const delegated = caseName === 'https-delegated-source';
-  const started = caseName === 'https-same-profile-started';
-  assert(delegated || started);
+  assert.equal(caseName, 'https-delegated-source');
   const directory = resolve(root, `${caseName}-state`);
   const journalPath = resolve(directory, 'state/client.sqlite3');
   const profilePath = resolve(root, `${caseName}.profile.json`);
-  const program = JSON.parse(delegated ? fixture.leftOnly : fixture.program);
-  if (started) {
-    program.stages[1].inputs.remote.connector = program.stages[0].inputs.remote.connector;
-    program.stages[1].steps[0].filter = 'id >= 1';
-  }
-  const document = JSON.stringify(program);
+  const document = fixture.leftOnly;
   let submissionRef: SubmissionRef;
   let decisions = 0;
   function journalRows() {
@@ -755,31 +754,29 @@ if (valuesReplay) {
   if (action === 'combined-crash') {
     const profile = JSON.parse(await readFile(installation.profiles.left, 'utf8'));
     const account = JSON.parse(profile.accountConfigurationWire);
-    if (delegated) account.entries[0].outcome = 'delegate';
+    account.entries[0].outcome = 'delegate';
     profile.accountConfigurationWire = canonical(account);
     await writeFile(profilePath, canonical(profile));
   }
   const authorization: PublicHostInput['authorization'] = {...baseAuthorization,
-    ...(delegated ? {answeringAuthorities: ['host-policy'],
-      decide(view: {subject: Readonly<Record<string, string>>}) {
+    answeringAuthorities: ['host-policy'],
+    decide(view: {subject: Readonly<Record<string, string>>}) {
       decisions++;
       return {decision: 'permit', subject: view.subject, authority: 'host-policy'};
-    }} : {}),
+    },
     async faultInjection(name: string, detail: ObservationDetail) {
-    if (action !== 'combined-crash' || (started
-      ? name !== 'acquisition_completed' || detail.task !== 0 : name !== 'dispatch_reserved')) return;
+    if (action !== 'combined-crash' || name !== 'dispatch_reserved') return;
     const [run, original] = journalRows();
     assert.equal(run.namespace, 'client_runs');
     const state = JSON.parse(Buffer.from(run.body).toString('utf8'));
     assert.equal(state.dispatch_reserved, true);
-    assert.equal(state.physical_start_claimed, started);
+    assert.equal(state.physical_start_claimed, false);
     assert.equal(original.namespace, 'client_source_acquisition_originals');
     assert.equal(original.revision, 0);
     const source = JSON.parse(Buffer.from(original.body).toString('utf8'));
-    assert.equal(source.acquisitions.length, delegated ? 1 : 2);
-    if (started) assert.equal(provider.snapshot().sourceReadSessions, 1);
-    else noIo();
-    if (delegated) assert.equal(decisions, 1);
+    assert.equal(source.acquisitions.length, 1);
+    noIo();
+    assert.equal(decisions, 1);
     writeFileSync(reportPath, JSON.stringify({ref: detail.ref, submissionRef,
       requestId: JSON.parse(state.request).caller_request_id, provider: provider.snapshot()}));
     process.kill(process.pid, 'SIGKILL');
@@ -803,21 +800,13 @@ if (valuesReplay) {
     const inspect = running.host?.inspectAcquisition as InspectAcquisition | undefined;
     const inspectOriginal = () => inspect?.({requestId: crash.requestId, principalId: userInfo().username,
       connection: {mode: 'remote', owner: 'remote'}});
-    if (inspect !== undefined) assert.equal((await inspectOriginal())?.state, started ? 'started_unknown' : 'not_started');
+    if (inspect !== undefined) assert.equal((await inspectOriginal())?.state, 'not_started');
     const run = await client.startSource(document, {format: 'json', submissionRef: crash.submissionRef});
     assert.deepEqual(run.ref, crash.ref);
-    if (delegated) {
-      const state = await run.wait({signal: AbortSignal.timeout(30_000)});
-      assert.equal(state.status, 'failed');
-      assert.equal(state.control?.physical_stop, 'confirmed');
-      assert.equal(decisions, 0, 'replay must use the original admission without asking again');
-    } else {
-      noIo();
-      if (inspect !== undefined) assert.equal((await inspectOriginal())?.state, 'started_unknown');
-      const state = await run.reconcile();
-      assert.equal(state.status, 'needs_reconciliation');
-      assert.equal(state.control?.physical_stop, 'unknown');
-    }
+    const state = await run.wait({signal: AbortSignal.timeout(30_000)});
+    assert.equal(state.status, 'failed');
+    assert.equal(state.control?.physical_stop, 'confirmed');
+    assert.equal(decisions, 0, 'replay must use the original admission without asking again');
     noIo();
     assert.equal(journalRows().filter(row => row.namespace === 'client_runs').length, 1);
     await report({ref: crash.ref, provider: provider.snapshot()});
