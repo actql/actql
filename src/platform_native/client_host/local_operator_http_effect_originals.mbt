@@ -205,11 +205,13 @@ pub fn NativeLocalJournalCapture::adopted_sdk_https_effect_in_original_read(
     }
     local_operator_http_effect_cursor(profile.body, fund).bind(cursor => {
       // The acquisition already matched these selected files and Account.
-      // Choose only the registered GitHub Site port on the same Read.
-      if @decode.open_object(cursor)
+      // Startup currently lends only the installed GitHub Effect Site.
+      guard @decode.open_object(cursor)
         .to_option()
-        .bind(object => operator_http_effect_text(object, "version")) !=
-        Some(@github.installed_comment_profile_version) {
+        .bind(object => operator_http_effect_text(object, "version"))
+        is Some(version) &&
+        version == @github.installed_comment_profile_version &&
+        @builtin.installed_effect_registration(version) is Some(registration) else {
         return Ok(None)
       }
       let size = profile.body.length().to_int64()
@@ -229,7 +231,7 @@ pub fn NativeLocalJournalCapture::adopted_sdk_https_effect_in_original_read(
           publication_file: effect.publication,
           publication: publication.body,
           principal: settings.principal,
-          registration: "github",
+          registration,
         }),
       )
     })
