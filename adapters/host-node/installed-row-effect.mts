@@ -479,6 +479,8 @@ export function borrowInstalledRowEffectSavedCreate(adapter: object, input: Save
   const extent = recovery === undefined ? undefined : recipe?.memberOperations[recovery.operationIndex]?.extent;
   const writeSlot = recipe?.credentialOperations?.find(operation => operation.phase === 'write');
   const physicalExtent = writeSlot === undefined ? undefined : recipe?.rowOperations[writeSlot.operationIndex]?.extent;
+  const checkSlot = recipe?.credentialOperations?.find(operation => operation.phase === 'resume-check');
+  const checkExtent = checkSlot === undefined ? undefined : recipe?.rowOperations[checkSlot.operationIndex]?.extent;
   const confirmationSlot = recipe?.credentialOperations?.find(operation => operation.phase === 'resume-confirm');
   const confirmationExtent = confirmationSlot === undefined ? undefined : recipe?.rowOperations[confirmationSlot.operationIndex]?.extent;
   const current = () => {
@@ -487,6 +489,9 @@ export function borrowInstalledRowEffectSavedCreate(adapter: object, input: Save
   current();
   if (driver === undefined || target === undefined || extent === undefined || physicalExtent === undefined ||
       recovery?.inputExtent !== undefined || owner.resources !== undefined || owned.issueCapability !== undefined) {
+    fail('InstalledEffectRecoveryUnavailable');
+  }
+  if (owned.check !== undefined && (checkExtent === undefined || driver.targetCheck === undefined)) {
     fail('InstalledEffectRecoveryUnavailable');
   }
   const site = installedRowCredentialOperationSite(owner.site.credential);
@@ -544,8 +549,21 @@ export function borrowInstalledRowEffectSavedCreate(adapter: object, input: Save
           head.requestCid !== selected.projection.requestCid))) fail('InvalidInstalledRowEffectDispatch');
     return selected;
   };
+  const lendRead = (rowIndex: number, head: SavedCreateHead, projected: ReturnType<
+    NonNullable<typeof driver.targetCheck>['projectRequest']>) => {
+    const {projection} = row(rowIndex, head);
+    const request = Object.freeze({...projected, secretPath: projection.secretPath});
+    return {
+      request,
+      prepareExchange(grantCid: string) {
+        return bindInstalledEffectHttpExchange(request, credential, grantCid, input.signal,
+          () => { row(rowIndex, head); });
+      },
+    };
+  };
   return Object.freeze({
     physicalExtent,
+    checkExtent,
     confirmationExtent,
     projectRequest: (rowIndex: number, head?: SavedCreateHead) => row(rowIndex, head).projection,
     prepareExchange(rowIndex: number, head: SavedCreateHead, grantCid: string) {
@@ -553,17 +571,24 @@ export function borrowInstalledRowEffectSavedCreate(adapter: object, input: Save
       return bindInstalledEffectHttpExchange(selected.projection, credential, grantCid, input.signal,
         () => { row(rowIndex, head); });
     },
+    prepareCheck(rowIndex: number, head: SavedCreateHead) {
+      const selected = row(rowIndex, head), check = driver.targetCheck;
+      if (check === undefined) fail('InstalledEffectRecoveryUnavailable');
+      return Object.freeze({
+        ...lendRead(rowIndex, head, check.projectRequest(selected.request)),
+        projectResponse(receipt: SavedCreateReceipt & {accepted: boolean}) {
+          row(rowIndex, head);
+          check.projectResponse(selected.request, receipt);
+          return {targetCurrent: true};
+        },
+      });
+    },
     prepareConfirmation(rowIndex: number, head: SavedCreateHead, providerEvidence: unknown) {
       const selected = row(rowIndex, head), confirmation = driver.confirmation;
       if (confirmation === undefined || confirmationExtent === undefined) fail('InstalledEffectConfirmationPlanUnavailable');
-      const projected = confirmation.projectRequest(selected.request, providerEvidence);
-      const request = Object.freeze({...projected, secretPath: selected.projection.secretPath});
       return Object.freeze({
-        request, physicalExtent: confirmationExtent,
-        prepareExchange(grantCid: string) {
-          return bindInstalledEffectHttpExchange(request, credential, grantCid, input.signal,
-            () => { row(rowIndex, head); });
-        },
+        ...lendRead(rowIndex, head, confirmation.projectRequest(selected.request, providerEvidence)),
+        physicalExtent: confirmationExtent,
         projectResponse(receipt: SavedCreateReceipt & {accepted: boolean}) {
           row(rowIndex, head);
           return savedCreateProjection(confirmation.projectResponse(selected.request, providerEvidence, receipt));

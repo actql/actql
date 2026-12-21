@@ -70,14 +70,20 @@ type ConfirmationReceipt = Readonly<{
   observation: Readonly<{useCid: string; statusCode: number; body: Uint8Array}>;
   headers?: unknown;
 }>;
+type FinalizedReadRequest = Omit<FinalizedHttpRequest, 'requestCid' | 'body'> & {body?: string};
 type FinalizedConfirmation = Readonly<{
-  projectRequest(request: unknown, providerEvidence: unknown): Omit<FinalizedHttpRequest, 'requestCid' | 'body'> & {body?: string};
+  projectRequest(request: unknown, providerEvidence: unknown): FinalizedReadRequest;
   projectResponse(request: unknown, providerEvidence: unknown, receipt: ConfirmationReceipt): unknown;
+}>;
+type FinalizedTargetCheck = Readonly<{
+  projectRequest(request: unknown): FinalizedReadRequest;
+  projectResponse(request: unknown, receipt: ConfirmationReceipt): void;
 }>;
 type SavedMemberInput = RecoveryContext & Readonly<{memberIndexes: readonly number[]}>;
 type FinalizedHttpDriver = Readonly<{
   projectRequest(request: unknown, requestTag: string): FinalizedHttpRequest;
   confirmation?: FinalizedConfirmation;
+  targetCheck?: FinalizedTargetCheck;
   recoverMemberRequests(context: SavedMemberInput): Readonly<{requests: readonly (readonly unknown[])[]}>;
 }>;
 const finalizedHttpDrivers = new WeakMap<object, FinalizedHttpDriver>();
@@ -226,6 +232,7 @@ export function deriveInstalledRowWrite(write: unknown, connectorRegistration: u
       }};
   }
   const check = data(write, 'check', true);
+  let finalizedTargetCheck: FinalizedTargetCheck | undefined;
   let checkOptions, constructionCheck: CheckConstruction | null | undefined = check === undefined ? undefined : null;
   if (check !== undefined) {
     const resource = data(check, 'resource'), operation = data(check, 'operation');
@@ -255,38 +262,53 @@ export function deriveInstalledRowWrite(write: unknown, connectorRegistration: u
       metadataTextUnits += resource.length + operation.length + checkOrigin.length + checkMethod.length + template.target.length;
       for (const [name, value] of readHeaders) metadataTextUnits += name.length + value.length;
       for (const name of readResponseHeaders) metadataTextUnits += name.length;
+      const checkContext = (request: unknown) => Object.freeze({resource, value: original(request).value, request});
+      const constructBody = (context: ReturnType<typeof checkContext>, control?: ControlConstruction) =>
+        control === undefined ? Reflect.apply(body, check, [context]) : control(check, body, [context]);
+      const checkRequest = (value: unknown): FinalizedReadRequest => {
+        let body: string | undefined;
+        if (value !== undefined || checkMethod !== 'GET') {
+          if (typeof value !== 'string' || value.length > requestBytes || Buffer.byteLength(value) > requestBytes) fail();
+          body = value;
+        }
+        return {connectorRegistration, resource, origin: checkOrigin, operation, method: checkMethod,
+          path: template.target, headers: template.headers, responseHeaders: readResponseHeaders,
+          ...(body === undefined ? {} : {body}), ...(secretPath === undefined ? {} : {secretPath}),
+          maxRequestBytes: requestBytes, maxResponseBytes: responseBytes};
+      };
+      const projectCheck = (context: ReturnType<typeof checkContext>, receipt: Readonly<{
+        accepted: unknown; observation: Readonly<{useCid: unknown; statusCode: unknown; body: unknown}>; headers?: unknown;
+      }>,
+        control?: ControlConstruction) => {
+        const projection = Object.freeze({...context, accepted: receipt.accepted, observation: receipt.observation,
+          ...(Object.hasOwn(receipt, 'headers') ? {headers: receipt.headers} : {})});
+        return control === undefined ? Reflect.apply(project, check, [projection]) : control(check, project, [projection]);
+      };
+      finalizedTargetCheck = Object.freeze({
+        projectRequest(request) {
+          return checkRequest(constructBody(checkContext(request)));
+        },
+        projectResponse(request, receipt) {
+          if (projectCheck(checkContext(request), receipt) !== undefined) fail();
+        },
+      });
       checkOptions = {check: description,
         async checkRequest({request, authorization, credential, callResource, signal, controlConstruction}: CheckContext) {
-          const {value: mappedValue} = original(request);
           if (authorization?.scope?.resourceOrigin !== checkOrigin) fail();
           signal?.throwIfAborted();
-          const context = Object.freeze({resource, value: mappedValue, request});
-          const value = controlConstruction === undefined ? Reflect.apply(body, check, [context])
-            : controlConstruction(check, body, [context]);
-          // Existing metadata GET operations carry no entity body. Keep
-          // that original wire distinction; an empty String adds HTTP framing.
-          const absentBody = value === undefined && checkMethod === 'GET';
-          if (!absentBody && typeof value !== 'string') {
-            // Invalid async provider work stays in this SAME original child
-            // until settlement. Rejection preserves its original cause.
-            await value;
-            fail();
-          }
-          if (!absentBody && (value!.length > requestBytes || Buffer.byteLength(value!) > requestBytes)) fail();
+          const context = checkContext(request);
+          const candidate = constructBody(context, controlConstruction);
+          // Keep any invalid asynchronous callback joined by this original owner.
+          if (candidate !== undefined && typeof candidate !== 'string') {await candidate; fail();}
+          const physical = checkRequest(candidate);
           const observed = await invokeScopedCredentialOperation({authorization, credential, callResource,
-            operation, method: checkMethod, path: template.target, headers: template.headers,
-            ...(absentBody ? {} : {body: value}),
-            responseHeaders: readResponseHeaders, maxRequestBytes: requestBytes, maxResponseBytes: responseBytes, signal}) as TransportObservation;
+            operation: physical.operation, method: physical.method, path: physical.path, headers: physical.headers,
+            ...(physical.body === undefined ? {} : {body: physical.body}), responseHeaders: physical.responseHeaders,
+            maxRequestBytes: physical.maxRequestBytes, maxResponseBytes: physical.maxResponseBytes, signal}) as TransportObservation;
           signal?.throwIfAborted();
-          const projection = Object.freeze({resource, value: mappedValue, request,
-            accepted: observed.accepted,
+          const projected = projectCheck(context, {accepted: observed.accepted,
             observation: Object.freeze({useCid: observed.useCid, statusCode: observed.statusCode, body: observed.body}),
-            ...(Object.hasOwn(observed, 'headers') ? {headers: observed.headers} : {})});
-          // The HTTP child keeps its physical holdings. The synchronous native
-          // projector uses the same Run's separately retained control frame;
-          // an invalid async result stays joined by that original owner.
-          const projected = controlConstruction === undefined ? Reflect.apply(project, check, [projection])
-            : controlConstruction(check, project, [projection]);
+            ...(Object.hasOwn(observed, 'headers') ? {headers: observed.headers} : {})}, controlConstruction);
           if (projected !== undefined) {await projected; fail();}
         }};
     }
@@ -524,6 +546,7 @@ export function deriveInstalledRowWrite(write: unknown, connectorRegistration: u
   if (finalization !== undefined) {
     finalizedHttpDrivers.set(driver, Object.freeze({
       recoverMemberRequests: driver.recoverMemberRequests,
+      ...(finalizedTargetCheck === undefined ? {} : {targetCheck: finalizedTargetCheck}),
       ...(finalizedConfirmation === undefined ? {} : {confirmation: finalizedConfirmation}),
       projectRequest(request: unknown, requestTag: string) {
         if (!cid(requestTag)) fail();

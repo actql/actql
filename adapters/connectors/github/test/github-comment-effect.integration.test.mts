@@ -261,11 +261,13 @@ async function installation(t: TestContext, {faults = [], commit, existingCombin
     const providerAccess = [entry('comment-commit', commit ?? 'delegate', connection, 'issue_comments', 'effect'),
       {...entry('target-read', 'allow', connection, 'issues', 'read'),
         resource: {any_of: ['issue_comments', 'issues']}}];
+    const cancel = {...entry('original-run-cancel', 'allow', adoptedConnection, 'run', 'cancel'),
+      principal: {any_of: [adoptedPrincipal]}};
     const review = residentSourceFixturePermission('reviewer-run', 'run', 'resolve');
     const attestation = residentSourceFixturePermission('host-attestation', attestationResource, 'sign');
     const issuer = residentSourceFixturePermission('effect-issuer', 'credential/' + site.credentialAuthorityId, 'issue');
     configuration = canonicalJson({...account, account_id: 'github-comment-host',
-      entries: [...account.entries, ...providerAccess, review, attestation, issuer]
+      entries: [...account.entries, ...providerAccess, cancel, review, attestation, issuer]
         .sort((left, right) => left.entry_id.localeCompare(right.entry_id))});
     await writeFile(accountPath, configuration, {mode: 0o600});
     await writeFile(join(source, issuerFile), canonicalJson({version: 'actql-config/0.1',
@@ -564,7 +566,7 @@ for (const adoptedTransport of ['local', 'https'] as const) {
     assert.equal(commentSends(setup.api).length, 1);
     assert.equal(sent.variables.subjectId, 'I_7');
     assert.equal(logicalCommentBody(sent.variables.body), rows[0].comment);
-    assert.equal(subjectChecks(setup.api).length, 1);
+    assert.equal(subjectChecks(setup.api).length, 2);
     assert.deepEqual(confirmationReads(setup.api).map(read => read.variables), [{id: 'IC_1000'}]);
     await reopened.close();
     const beforeColdRead = setup.api.seen().length;
@@ -574,6 +576,49 @@ for (const adoptedTransport of ['local', 'https'] as const) {
     assert.equal(saved.status, 'succeeded');
     assert.deepEqual(saved.rows, rows);
     assert.equal(setup.api.seen().length, beforeColdRead);
+  });
+
+  test(`a registered GitHub CREATE refuses a moved Issue before the send over ${adoptedTransport}`, async t => {
+    const setup = await installation(t, {adopt: true, adoptedTransport});
+    const open = adoptedTransport === 'local' ? setup.openLocal : setup.openHost;
+    const first = await open();
+    const {execution, state} = await submitted(setup, first, 'comment-moved',
+      [{node_id: 'I_7', comment: 'hello'}]);
+    const preview = requireGithubCommentPreview(state);
+    assert.equal(subjectChecks(setup.api).length, 1);
+    await first.close();
+
+    const approving = await open();
+    const original = await (await approving.as('owner-token')).attach(execution.ref);
+    assert.deepEqual(requireGithubCommentPreview(await original.status()), preview);
+    // The saved Preview still names the original repository.
+    setup.state.subjects.set('I_7', {type: 'Issue', repository: 'R_other', number: 7});
+    await resolveAdoptedComment(setup, approving, execution, preview, adoptedTransport, 'approved');
+    await waitFor(() => subjectChecks(setup.api).length === 2);
+    const failed = await waitFor(async () => {
+      const current = await original.status();
+      return terminal.includes(current.status) ? current : undefined;
+    });
+    assert.equal(failed.status, 'failed', JSON.stringify(failed));
+    assert.equal(failed.run_id, preview.runId);
+    assert.equal(subjectChecks(setup.api).length, 2);
+    assert.deepEqual(commentSends(setup.api), []);
+    assert.deepEqual(confirmationReads(setup.api), []);
+    assert.equal(setup.state.comments.length, 0);
+    assert.ok(failed.control);
+    const cancellation = await original.cancel({...original.ref, cancelId: 'refused-target-cancel',
+      expectedRevision: failed.control.revision});
+    assert.ok(cancellation.kind === 'accepted' || cancellation.kind === 'already_satisfied');
+    assert.equal(cancellation.cancellation.kind, 'already_terminal');
+    assert.deepEqual(await original.status(), failed);
+    await approving.close();
+
+    const priorRequests = setup.api.seen().length;
+    const saved = await setup.coldSaved(execution.ref, false);
+    assert.notEqual(saved.pid, process.pid);
+    assert.equal(saved.runId, preview.runId);
+    assert.equal(saved.status, 'failed');
+    assert.equal(setup.api.seen().length, priorRequests);
   });
 
   test(`a registered GitHub CREATE keeps an unknown reply without resending over ${adoptedTransport}`, async t => {
@@ -889,22 +934,6 @@ test('a pull request or another repository\'s Issue is refused before any approv
       assert.equal(commentSends(setup.api).length, 0, subject);
       assert.equal(setup.state.comments.length, 0, subject);
     }
-  });
-
-test('a subject that stops being an Issue after approval is refused before the send',
-  async t => {
-    const setup = await installation(t);
-    const first = await setup.openHost();
-    const {execution} = await submitted(setup, first, 'comment-moved',
-      [{node_id: 'I_7', comment: 'hello'}]);
-    await approvedAndStopped(setup, first, execution);
-    // After approval, the node now resolves into another repository.
-    setup.state.subjects.set('I_7', {type: 'Issue', repository: 'R_other',
-      number: 7});
-    const {state} = await resumed(setup, execution);
-    assert.equal(state.status, 'failed', JSON.stringify(state));
-    assert.equal(commentSends(setup.api).length, 0);
-    assert.equal(setup.state.comments.length, 0);
   });
 
 test('an absent original comment confirmation stays unresolved without another mutation after restart',

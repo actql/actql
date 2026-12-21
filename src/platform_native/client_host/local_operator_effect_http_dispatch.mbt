@@ -33,8 +33,9 @@ type NativeOperatorEffectHttpBinding = (
 
 ///|
 priv enum NativeOperatorEffectHttpPurpose {
-  Mutation
-  ConfirmResponse(String)
+  Mutation(@effect.EffectLedgerEntry)
+  ConfirmResponse(@effect.EffectLedgerEntry, String)
+  CheckTarget
 }
 
 ///|
@@ -47,7 +48,6 @@ fn NativeLocalEffectResumeOriginal::retain_operator_effect_http_grant_in_origina
   bind_target : NativeOperatorEffectHttpBinding,
   installed_operation : @credential_resource.NativeCredentialOperation,
   operations : NativeClientJournalOperationAccess,
-  dispatching : @effect.EffectLedgerEntry,
   purpose : NativeOperatorEffectHttpPurpose,
 ) -> Result[
   (@credential.LocalCredentialGrant, Bytes),
@@ -59,13 +59,6 @@ fn NativeLocalEffectResumeOriginal::retain_operator_effect_http_grant_in_origina
     self.record.checkpoint is Some(checkpoint) &&
     self.request == claim.request &&
     self.request == selected.run.request &&
-    self.unit_definition_cid == dispatching.unit_definition_cid &&
-    dispatching.state is @effect.Dispatching &&
-    dispatching.attempt_sequence == 1L &&
-    dispatching.logical_request_scope_cid ==
-    @host.client_request_scope_cid(self.request) &&
-    dispatching.effect_preview_cid ==
-    checkpoint.artifact.checkpoint.required_artifact_cid &&
     !self.settlement_only &&
     self.authority_current(resume_write=true) &&
     selected.issuer is Some(issuer_name) else {
@@ -73,9 +66,25 @@ fn NativeLocalEffectResumeOriginal::retain_operator_effect_http_grant_in_origina
   }
   let capture = read.owner.capture
   let preview = read.original.preview
-  guard read.original.ordered_row_key(member_index, row_index) is Some(key) &&
-    dispatching.dispatch_key_cid == @effect.effect_dispatch_key_cid(key) else {
+  guard read.original.ordered_row_key(member_index, row_index) is Some(key) else {
     return Err(ChangedIntent)
+  }
+  let key_cid = @effect.effect_dispatch_key_cid(key)
+  let request_scope = @host.client_request_scope_cid(self.request)
+  let preview_cid = checkpoint.artifact.checkpoint.required_artifact_cid
+  let dispatch = match purpose {
+    Mutation(dispatch) | ConfirmResponse(dispatch, _) => Some(dispatch)
+    CheckTarget => None
+  }
+  if dispatch is Some(dispatching) {
+    guard dispatching.unit_definition_cid == self.unit_definition_cid &&
+      dispatching.state is @effect.Dispatching &&
+      dispatching.attempt_sequence == 1L &&
+      dispatching.logical_request_scope_cid == request_scope &&
+      dispatching.effect_preview_cid == preview_cid &&
+      dispatching.dispatch_key_cid == key_cid else {
+      return Err(ChangedIntent)
+    }
   }
   guard operations.reads.http_effect_original_funding() is Some(fund) else {
     return Err(CapacityExceeded)
@@ -84,8 +93,11 @@ fn NativeLocalEffectResumeOriginal::retain_operator_effect_http_grant_in_origina
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  guard target.invocation_cid == self.invocation_cid &&
-    (!(purpose is Mutation) || target.request_cid == dispatching.canonical_request_cid) else {
+  guard target.invocation_cid == self.invocation_cid else {
+    return Err(ChangedIntent)
+  }
+  if purpose is Mutation(dispatching) &&
+    target.request_cid != dispatching.canonical_request_cid {
     return Err(ChangedIntent)
   }
   let owner = self.host
@@ -106,19 +118,26 @@ fn NativeLocalEffectResumeOriginal::retain_operator_effect_http_grant_in_origina
     principal: self.principal,
     connection: target.connection,
     resource: target.resource,
-    operation: if purpose is Mutation { "effect" } else { "read" },
+    operation: if purpose is Mutation(_) {
+      "effect"
+    } else {
+      "read"
+    },
   }
   let authorized = match purpose {
-    Mutation => @host.bind_client_saved_effect_target_authorization(
-      account,
-      tuple,
-      dispatching.effect_preview_cid,
-      self.authentication.authority_context_cid,
-      claim.approval,
-      self.registration.reviewer_id,
-      checkpoint.artifact.checkpoint.requirements,
-    ) is Ok(_)
-    ConfirmResponse(_) => @authorization.evaluate_account(account, tuple) is @authorization.Allow(_)
+    Mutation(_) =>
+      @host.bind_client_saved_effect_target_authorization(
+        account,
+        tuple,
+        preview_cid,
+        self.authentication.authority_context_cid,
+        claim.approval,
+        self.registration.reviewer_id,
+        checkpoint.artifact.checkpoint.requirements,
+      )
+      is Ok(_)
+    CheckTarget | ConfirmResponse(_, _) =>
+      @authorization.evaluate_account(account, tuple) is @authorization.Allow(_)
   }
   if !authorized { return Err(AuthorizationDenied) }
   let request = match (target.project)() {
@@ -131,7 +150,11 @@ fn NativeLocalEffectResumeOriginal::retain_operator_effect_http_grant_in_origina
     (
       (installed_operation.verb is @http.Post && request.verb == "POST") ||
       (installed_operation.verb is @http.Patch && request.verb == "PATCH") ||
-      (purpose is ConfirmResponse(_) && installed_operation.verb is @http.Get && request.verb == "GET")
+      (
+        !(purpose is Mutation(_)) &&
+        installed_operation.verb is @http.Get &&
+        request.verb == "GET"
+      )
     ) else {
     return Err(AuthorizationDenied)
   }
@@ -152,18 +175,48 @@ fn NativeLocalEffectResumeOriginal::retain_operator_effect_http_grant_in_origina
     return Err(AuthorizationDenied)
   }
   let (occurrence, request_cid, original_key) = match purpose {
-    Mutation => (
-      dispatching.cid,
-      dispatching.canonical_request_cid,
-      dispatching.logical_item_locator_cid,
-    )
-    ConfirmResponse(use_cid) => {
+    Mutation(dispatching) =>
+      (
+        dispatching.cid,
+        dispatching.canonical_request_cid,
+        dispatching.logical_item_locator_cid,
+      )
+    ConfirmResponse(_, use_cid) => {
       guard @sha.text_hex(
         "actql-effect-confirmation-request/0.1\u{0}" + use_cid + "\u{0}" +
         target.origin + "\u{0}" + request.operation + "\u{0}" + request.verb +
         "\u{0}" + request.path + "\u{0}" + body_cid,
       ) is Ok(digest) else { return Err(Encoding) }
       (use_cid, "sha256:" + digest, use_cid)
+    }
+    CheckTarget => {
+      // Scope a repeatable read to this claim and row independently of the
+      // mutation occurrence. A replacement claimant cannot lend its grant.
+      guard @sha.text_hex(
+          "actql-effect-target-check-request/0.1\u{0}" +
+          claim.intent_id +
+          "\u{0}" +
+          claim.claim.claimant +
+          "\u{0}" +
+          claim.claim.generation.to_string() +
+          "\u{0}" +
+          key_cid +
+          "\u{0}" +
+          target.origin +
+          "\u{0}" +
+          request.operation +
+          "\u{0}" +
+          request.verb +
+          "\u{0}" +
+          request.path +
+          "\u{0}" +
+          body_cid,
+        )
+        is Ok(digest) else {
+        return Err(Encoding)
+      }
+      let cid = "sha256:" + digest
+      (cid, cid, cid)
     }
   }
   guard @credential.prepare_local_credential_grant(
@@ -188,7 +241,7 @@ fn NativeLocalEffectResumeOriginal::retain_operator_effect_http_grant_in_origina
         request_path: request.path,
         resource_origin: target.origin,
         run_invocation_cid: self.invocation_cid,
-        submission_scope_cid: dispatching.logical_request_scope_cid,
+        submission_scope_cid: request_scope,
         unit_definition_cid: self.unit_definition_cid,
       },
       expires_at,
@@ -345,8 +398,13 @@ async fn[Cause] NativeLocalEffectResumeOriginal::drive_operator_approved_effect_
   let retain : NativeResumeEffectGrantRetention = (operations, dispatch) => {
     self
     .retain_operator_effect_http_grant_in_original_write(
-      selected, member_index, row_index, bind_target, installed_operation, operations,
-      dispatch, Mutation,
+      selected,
+      member_index,
+      row_index,
+      bind_target,
+      installed_operation,
+      operations,
+      Mutation(dispatch),
     )
     .bind(value => self.prepare_operator_effect_http_use(value, installed_operation))
     .map(prepared => retained.val = Some(prepared))
@@ -388,6 +446,7 @@ pub(all) struct NativeRegisteredEffectHttpRow {
   revision : String
   resource : String
   request_cid : String
+  dispatch_key_cid : String
   request : NativeOperatorEffectHttpRequest
   operation : @credential_resource.NativeCredentialOperation
   response_bytes : Int32
@@ -403,19 +462,19 @@ pub(all) struct NativeRegisteredEffectSavedResponse {
 }
 
 ///|
-pub(all) struct NativeRegisteredEffectConfirmation[Cause] {
+pub(all) struct NativeRegisteredEffectRead[Reply, Cause] {
   resource : String
   request : NativeOperatorEffectHttpRequest
   operation : @credential_resource.NativeCredentialOperation
   extent : @local.ClientInstalledEffectOperationExtent
   exchange : @credential_resource.NativeLocalCredentialExchange[Cause]
-  project : (@credential_resource.NativeCredentialResponse) -> String?
+  project : (@credential_resource.NativeCredentialResponse) -> Reply?
 }
 
 ///|
 pub(all) enum NativeRegisteredEffectProjection[Cause] {
   RegisteredTerminal(String)
-  RegisteredConfirmation(NativeRegisteredEffectConfirmation[Cause])
+  RegisteredConfirmation(NativeRegisteredEffectRead[String, Cause])
 }
 
 ///|
@@ -451,6 +510,78 @@ fn[T] NativeLocalEffectResumeOriginal::with_saved_http_receipt_read(
 }
 
 ///|
+fn[Reply, Cause] NativeLocalEffectResumeOriginal::prepare_saved_registered_http_read(
+  self : Self,
+  policy : NativeLocalRunPolicyBinding,
+  controlled : NativeLocalStoreOperation,
+  run_id : String,
+  member_index : Int32,
+  ordinal : Int32,
+  row : NativeRegisteredEffectHttpRow,
+  read : NativeRegisteredEffectRead[Reply, Cause],
+  purpose : NativeOperatorEffectHttpPurpose,
+  require_original : (NativeClientRunJournal, NativeClientJournalReadAccess?) -> Result[
+    Unit,
+    NativeClientRunJournalIssue,
+  ],
+) -> Result[NativeOperatorEffectHttpUse, NativeLocalInitialHostAttestationIssue] {
+  if read.operation.resource_origin != row.operation.resource_origin {
+    return Err(HostAttestationJournal(AuthorizationDenied))
+  }
+  let selected = match
+    self.select_operator_effect_http_installation(policy, run_id, controlled~) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  self.with_approved_effect_read(
+    () => {
+      controlled.receiver.capture
+      .with_original_journal_queries((host, queries) => {
+        let operations = queries.operation_access()
+        let reads = Some(operations.reads)
+        let journal = host.journal
+        journal
+        .transaction_with_reads(
+          () => {
+            require_original(journal, reads).bind(_ => {
+              self
+              .retain_operator_effect_http_grant_in_original_write(
+                selected,
+                member_index,
+                ordinal,
+                (_, _, _) => {
+                  Ok({
+                    authority: row.authority,
+                    registration: row.registration,
+                    connection: row.connection,
+                    revision: row.revision,
+                    resource: read.resource,
+                    origin: read.operation.resource_origin,
+                    invocation_cid: self.invocation_cid,
+                    request_cid: row.request_cid,
+                    project: () => Ok(read.request),
+                  })
+                },
+                read.operation,
+                operations,
+                purpose,
+              )
+              .bind(value => {
+                self.prepare_operator_effect_http_use(value, read.operation)
+              })
+            })
+          },
+          reads~,
+        )
+        .map_err(issue => Journal(issue))
+      })
+      .map_err(issue => HostAttestationOriginal(issue))
+    },
+    controlled~,
+  )
+}
+
+///|
 /// Confirm the specific provider object selected by the stored mutation
 /// response. Its read grant has separate scope and one physical use.
 async fn[Cause] NativeLocalEffectResumeOriginal::confirm_saved_registered_http_row(
@@ -463,53 +594,27 @@ async fn[Cause] NativeLocalEffectResumeOriginal::confirm_saved_registered_http_r
   dispatch : NativeClientEffectDispatchClaim,
   row : NativeRegisteredEffectHttpRow,
   response : NativeRegisteredEffectSavedResponse,
-  confirmation : NativeRegisteredEffectConfirmation[Cause],
+  confirmation : NativeRegisteredEffectRead[String, Cause],
   exchange : @credential_resource.NativeLocalCredentialExchange[Cause],
   unsent : Cause,
 ) -> Result[String, NativeLocalInitialHostAttestationIssue] noraise {
-  if confirmation.operation.resource_origin != row.operation.resource_origin {
-    return Err(HostAttestationJournal(AuthorizationDenied))
-  }
-  let selected = match self.select_operator_effect_http_installation(policy, run_id, controlled~) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
-  let borrowed = self.with_saved_http_receipt_read(
-    dispatch,
-    controlled,
-    (operations, current) => {
-      let reads = Some(operations.reads)
-      dispatch.journal.transaction_with_reads(
-        () => {
-          if !current() { return Err(AuthorizationDenied) }
-          dispatch.journal.require_effect_dispatch_locked(dispatch, reads~).bind(_ => {
-            self.retain_operator_effect_http_grant_in_original_write(
-              selected,
-              member_index,
-              ordinal,
-              (_, _, _) => Ok({
-                authority: row.authority,
-                registration: row.registration,
-                connection: row.connection,
-                revision: row.revision,
-                resource: confirmation.resource,
-                origin: confirmation.operation.resource_origin,
-                invocation_cid: self.invocation_cid,
-                request_cid: response.request_cid,
-                project: () => Ok(confirmation.request),
-              }),
-              confirmation.operation,
-              operations,
-              dispatch.dispatching,
-              ConfirmResponse(response.use_cid),
-            ).bind(value => self.prepare_operator_effect_http_use(value, confirmation.operation))
-          })
-        },
-        reads~,
-      )
-    },
-  )
-  let prepared = match borrowed {
+  let prepared = match
+    self.prepare_saved_registered_http_read(
+      policy,
+      controlled,
+      run_id,
+      member_index,
+      ordinal,
+      row,
+      confirmation,
+      ConfirmResponse(dispatch.dispatching, response.use_cid),
+      (journal, reads) => {
+        if !self.authority_current(dispatch=Some(dispatch)) {
+          return Err(AuthorizationDenied)
+        }
+        journal.require_effect_dispatch_locked(dispatch, reads~).map(_ => ())
+      },
+    ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
@@ -521,6 +626,124 @@ async fn[Cause] NativeLocalEffectResumeOriginal::confirm_saved_registered_http_r
       }
     Err(_) => Err(HostAttestationUnavailable)
   }
+}
+
+///|
+async fn[Cause] NativeLocalEffectResumeOriginal::check_saved_registered_http_target(
+  self : Self,
+  policy : NativeLocalRunPolicyBinding,
+  controlled : NativeLocalStoreOperation,
+  run_id : String,
+  ordinal : Int32,
+  row : NativeRegisteredEffectHttpRow,
+  check : NativeRegisteredEffectRead[Unit, Cause],
+  exchange : @credential_resource.NativeLocalCredentialExchange[Cause],
+  unsent : Cause,
+) -> Result[Bool, NativeLocalInitialHostAttestationIssue] noraise {
+  guard self.action is Some(Claimed(claim)) else {
+    return Err(HostAttestationUnavailable)
+  }
+  let prepared = match
+    self.prepare_saved_registered_http_read(
+      policy,
+      controlled,
+      run_id,
+      0,
+      ordinal,
+      row,
+      check,
+      CheckTarget,
+      (journal, reads) => {
+        let now = @env.now().reinterpret_as_int64()
+        journal
+        .effect_resume_fence_locked(claim, now, reads~)
+        .bind(fence => {
+          if fence is Current {
+            Ok(())
+          } else {
+            Err(AuthorizationDenied)
+          }
+        })
+      },
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  self
+  .observe_operator_effect_http_use(prepared, exchange, unsent, controlled~)
+  .map(response => (check.project)(response) is Some(_))
+  .map_err(_ => HostAttestationUnavailable)
+}
+
+///|
+/// Finish the original Run only after the read has returned and the original
+/// claim and all untouched Effect rows still match under the Journal Write.
+fn NativeLocalEffectResumeOriginal::retain_registered_target_refusal(
+  self : Self,
+  controlled : NativeLocalStoreOperation,
+) -> Result[NativeClientSavedRunState, NativeLocalInitialHostAttestationIssue] {
+  guard self.action is Some(Claimed(claim)) else {
+    return Err(HostAttestationUnavailable)
+  }
+  self.with_approved_effect_read(
+    () => {
+      controlled.receiver.capture
+      .with_original_journal_queries((_, queries) => {
+        let operations = queries.operation_access()
+        let reads = Some(operations.reads)
+        let journal = claim.journal
+        journal
+        .transaction_with_reads(
+          () => {
+            if !self.authority_current(resume_write=true) {
+              return Err(AuthorizationDenied)
+            }
+            let (submitted, run) = match
+              journal.saved_run_state_locked(
+                self.reference,
+                self.request,
+                reads~,
+              ) {
+              Ok(value) => value
+              Err(issue) => return Err(issue)
+            }
+            guard !run.cancellation_requested() &&
+              run.checkpoint is Some(checkpoint) &&
+              checkpoint.artifact.checkpoint_cid == claim.checkpoint_cid &&
+              checkpoint.resolution_cid == Some(claim.resolution_cid) &&
+              !checkpoint.settlement_only else {
+              return Err(CustodyLost)
+            }
+            let now = @env.now().reinterpret_as_int64()
+            guard @host.client_effect_unsent_checkpoint_successor(
+                checkpoint,
+                claim.intent_id,
+                claim.claim,
+                now,
+                false,
+                true,
+              )
+              is Ok((ClosedUnsentEffect(_), Some(next))) else {
+              return Err(CustodyLost)
+            }
+            // The refusal leaves the prepared rows and custody revision intact.
+            journal
+            .save_observed_run({ ..run, checkpoint: Some(next), }, run, operations)
+            .bind(saved => {
+              restore_native_saved_run_state(submitted, saved).bind(value => {
+                guard value.0 is Some(state) else { return Err(CustodyLost) }
+                Ok(state)
+              })
+            })
+          },
+          reads~,
+        )
+        .map_err(issue => Journal(issue))
+      })
+      .map_err(issue => HostAttestationOriginal(issue))
+    },
+    controlled~,
+  )
 }
 
 ///|

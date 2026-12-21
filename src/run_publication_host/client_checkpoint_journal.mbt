@@ -667,8 +667,8 @@ fn[E] decode_client_checkpoint_journal_row_in_format(
       Some(authorization)
     }
   }
-  let companion_effect = companion &&
-    artifact.checkpoint.kind == @checkpoint.EffectSet
+  let effect_set = artifact.checkpoint.kind == @checkpoint.EffectSet
+  let companion_effect = companion && effect_set
   let retained_unknown_effect = companion_effect &&
     state.status == NeedsReconciliation &&
     !unknown_effects.is_empty() &&
@@ -682,6 +682,13 @@ fn[E] decode_client_checkpoint_journal_row_in_format(
     state.run_id == run_id else {
     return Err(invalid)
   }
+  // The Native Journal can refuse a signed Effect before its first
+  // dispatch. Its admitted decision and untouched ledger are the evidence.
+  let refused_effect_revalidation = effect_set &&
+    state.status == Failed &&
+    @checkpoint.issue_revalidation_failed_run_state(
+      run_id, updated_at, declared_results, [], limits,
+    ) == Ok(state_wire)
   let resolution_cid = match
     client_checkpoint_optional_text(object, "resolution_cid") {
     Ok(value) => value
@@ -706,6 +713,7 @@ fn[E] decode_client_checkpoint_journal_row_in_format(
           { authorization_context_cid, environment_binding_cid, },
           state.status == Succeeded ||
           retained_unknown_effect ||
+          refused_effect_revalidation ||
           (
             effect_authorization is Some(_) &&
             (
@@ -765,7 +773,6 @@ fn[E] decode_client_checkpoint_journal_row_in_format(
     return Err(invalid)
   }
   let mut approval = None
-  let mut refused_effect_revalidation = false
   let expected = match (resolution_cid, verified_wire) {
     (None, None) if (
         companion ||
@@ -886,24 +893,24 @@ fn[E] decode_client_checkpoint_journal_row_in_format(
               run_id, updated_at, declared_results, unknown_effects, limits,
             )
           } else if state.status == Failed &&
-            effect_authorization is Some(_) &&
+            (effect_authorization is Some(_) || refused_effect_revalidation) &&
             !settlement_only &&
             unknown_effects.is_empty() &&
             (companion || ledger_wires.is_empty()) {
-            if (
-                artifact.checkpoint.kind == @checkpoint.ModelInvocation ||
-                (target_read && ledger_wires.is_empty()) ||
-                (companion_effect && !ledger_wires.is_empty())
-              ) &&
-              @checkpoint.issue_revalidation_failed_run_state(
-                run_id,
-                updated_at,
-                declared_results,
-                [],
-                limits,
-              ) ==
-              Ok(state_wire) {
-              refused_effect_revalidation = companion_effect
+            if refused_effect_revalidation ||
+              (
+                (
+                  artifact.checkpoint.kind == @checkpoint.ModelInvocation ||
+                  (target_read && ledger_wires.is_empty())
+                ) &&
+                @checkpoint.issue_revalidation_failed_run_state(
+                  run_id,
+                  updated_at,
+                  declared_results,
+                  [],
+                  limits,
+                ) == Ok(state_wire)
+              ) {
               Ok(state_wire)
             } else {
               @checkpoint.issue_lifecycle_run_state(
@@ -994,7 +1001,8 @@ fn[E] decode_client_checkpoint_journal_row_in_format(
   }
   if refused_effect_revalidation &&
     !effect_ledger.all(entry => entry.state is @effect.Prepared) &&
-    !effect_is_partially_applied(heads.iter().map(item => item.1).collect()) {
+    (effect_authorization is None ||
+    !effect_is_partially_applied(heads.iter().map(item => item.1).collect())) {
     return Err(invalid)
   }
   if (state.status == Failed || state.status == NeedsReconciliation) &&

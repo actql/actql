@@ -4446,20 +4446,12 @@ pub struct NativeRecoveredWholeModelFiles {
 pub(all) struct NativeRegisteredEffectApplication[Cause] {
   extent : @client_local_host.ClientInstalledEffectOperationExtent
   confirmation_extent : @client_local_host.ClientInstalledEffectOperationExtent?
+  target_check : (@client_local_host.ClientInstalledEffectOperationExtent, (Int32, NativeRegisteredEffectHttpRow) -> Result[NativeRegisteredEffectRead[Unit, Cause], NativeLocalInitialHostAttestationIssue])?
   request : (Int32) -> Result[NativeRegisteredEffectHttpRow, NativeLocalInitialHostAttestationIssue]
   exchange : (Int32, String, String) -> async (@credential_resource.NativeLocalCredentialExchangeRequest, () -> Bool) -> Result[@http_client.NativeHttpResponse, @effect_application.EffectSendFailure[Cause]] noraise
   unsent : Cause
   project : async (Int32, NativeRegisteredEffectSavedResponse) -> Result[NativeRegisteredEffectProjection[Cause], NativeLocalInitialHostAttestationIssue] noraise
   return_transport : async () -> Bool noraise
-}
-
-pub(all) struct NativeRegisteredEffectConfirmation[Cause] {
-  resource : String
-  request : NativeOperatorEffectHttpRequest
-  operation : @credential_resource.NativeCredentialOperation
-  extent : @client_local_host.ClientInstalledEffectOperationExtent
-  exchange : async (@credential_resource.NativeLocalCredentialExchangeRequest, () -> Bool) -> Result[@http_client.NativeHttpResponse, @effect_application.EffectSendFailure[Cause]] noraise
-  project : (@credential_resource.NativeCredentialResponse) -> String?
 }
 
 pub(all) struct NativeRegisteredEffectHttpRow {
@@ -4469,6 +4461,7 @@ pub(all) struct NativeRegisteredEffectHttpRow {
   revision : String
   resource : String
   request_cid : String
+  dispatch_key_cid : String
   request : NativeOperatorEffectHttpRequest
   operation : @credential_resource.NativeCredentialOperation
   response_bytes : Int32
@@ -4476,7 +4469,16 @@ pub(all) struct NativeRegisteredEffectHttpRow {
 
 pub(all) enum NativeRegisteredEffectProjection[Cause] {
   RegisteredTerminal(String)
-  RegisteredConfirmation(NativeRegisteredEffectConfirmation[Cause])
+  RegisteredConfirmation(NativeRegisteredEffectRead[String, Cause])
+}
+
+pub(all) struct NativeRegisteredEffectRead[Reply, Cause] {
+  resource : String
+  request : NativeOperatorEffectHttpRequest
+  operation : @credential_resource.NativeCredentialOperation
+  extent : @client_local_host.ClientInstalledEffectOperationExtent
+  exchange : async (@credential_resource.NativeLocalCredentialExchangeRequest, () -> Bool) -> Result[@http_client.NativeHttpResponse, @effect_application.EffectSendFailure[Cause]] noraise
+  project : (@credential_resource.NativeCredentialResponse) -> Reply?
 }
 
 pub(all) struct NativeRegisteredEffectRecoveryRead {

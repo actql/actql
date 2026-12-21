@@ -231,10 +231,21 @@ export function configuredHttpsSite(runtime: ConfiguredHttpsSiteRuntime, ports?:
                 saved = savedCreate = loan;
                 return Object.freeze({
                   physicalExtent: loan.physicalExtent,
+                  checkExtent: loan.checkExtent,
                   confirmationExtent: loan.confirmationExtent,
                   projectRequest: loan.projectRequest,
                   selectEffectHttp(...args: Parameters<SavedCreate['prepareExchange']>) {
                     return selectEffectHttp(loan.prepareExchange(...args));
+                  },
+                  prepareCheck(...args: Parameters<SavedCreate['prepareCheck']>) {
+                    const check = loan.prepareCheck(...args);
+                    return Object.freeze({
+                      request: check.request,
+                      selectEffectHttp(grantCid: string) {
+                        return selectEffectHttp(check.prepareExchange(grantCid));
+                      },
+                      projectResponse: check.projectResponse,
+                    });
                   },
                   prepareConfirmation(...args: Parameters<SavedCreate['prepareConfirmation']>) {
                     const confirmation = loan.prepareConfirmation(...args);

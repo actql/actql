@@ -678,9 +678,7 @@ pub fn ClientEffectClosedOriginal::prepare_unsent_refusal(
     run_definition_cid == definition_cid else {
     return Err(InvalidOriginal)
   }
-  guard self.current is Some((row, (run, policy, observation))) &&
-    checkpoint.state.status == @publication.Resuming &&
-    checkpoint.resume_intent is Some(intent) else {
+  guard self.current is Some((row, (run, policy, observation))) else {
     return Ok((EffectNoLongerResuming, None))
   }
   let cancelled = run.cancellation_requested()
@@ -696,6 +694,61 @@ pub fn ClientEffectClosedOriginal::prepare_unsent_refusal(
     (revoked_binding is None || revoked_binding == Some(checkpoint.binding)) {
     return Ok((EffectNoLongerResuming, None))
   }
+  client_effect_unsent_checkpoint_successor(
+    checkpoint, intent_id, claim, now_ms, cancelled, revalidation,
+  ).bind(value => {
+    let (result, successor) = value
+    guard successor is Some(successor) else { return Ok((result, None)) }
+    guard client_effect_ledger_base_witness(
+        run.request,
+        run.definition,
+        checkpoint,
+      )
+      is Some(witness) else {
+      return Err(InvalidOriginal)
+    }
+    encode_effect_checkpoint_on_run(
+      run,
+      policy,
+      observation,
+      successor,
+      Some(before_encode),
+      companion=self.companion,
+    ).map(body => {
+      (
+        result,
+        Some(
+          effect_run_checkpoint_plan(row, body, [
+            { namespace_name: "client_runs", row, },
+            {
+              namespace_name: "client_effect_custody",
+              row: { key: row.key, revision: 0L, body: witness, },
+            },
+          ]),
+        ),
+      )
+    })
+  })
+}
+
+///|
+/// Prepare the terminal Checkpoint from the same fenced, unsent rows.
+/// The caller owns validation of current authority and the exact custody Write.
+pub fn client_effect_unsent_checkpoint_successor(
+  checkpoint : ClientCheckpointJournalRecord,
+  intent_id : String,
+  claim : @checkpoint.ResumeClaim,
+  now_ms : Int64,
+  cancelled : Bool,
+  revalidation : Bool,
+) -> Result[
+  (ClientEffectUnsentRefusal, ClientCheckpointJournalRecord?),
+  ClientEffectResolutionOriginalIssue,
+] {
+  guard checkpoint.state.status == @publication.Resuming &&
+    checkpoint.resume_intent is Some(intent) else {
+    return Ok((EffectNoLongerResuming, None))
+  }
   guard checkpoint.resume_intent_id == Some(intent_id) &&
     @checkpoint.decide_resume_fence(intent, claim, now_ms) ==
     @checkpoint.FenceCurrent else {
@@ -705,10 +758,7 @@ pub fn ClientEffectClosedOriginal::prepare_unsent_refusal(
     !checkpoint.unknown_effects.is_empty() {
     return Ok((EffectAlreadyEntered, None))
   }
-  guard now_ms > 0L &&
-    @values.epoch_milliseconds_timestamp(now_ms) is Some(at) &&
-    client_effect_ledger_base_witness(run.request, run.definition, checkpoint)
-    is Some(witness) else {
+  guard now_ms > 0L && @values.epoch_milliseconds_timestamp(now_ms) is Some(at) else {
     return Err(InvalidOriginal)
   }
   let limits = client_checkpoint_journal_limits()
@@ -740,7 +790,7 @@ pub fn ClientEffectClosedOriginal::prepare_unsent_refusal(
   state_wire
   .bind(wire => @checkpoint.admit_run_state_wire(wire, limits))
   .map_err(issue => ClientEffectResolutionOriginalIssue::State(issue))
-  .bind(state => {
+  .map(state => {
     let successor = {
       ..checkpoint,
       updated_at: at,
@@ -748,26 +798,6 @@ pub fn ClientEffectClosedOriginal::prepare_unsent_refusal(
       resume_intent: Some({ ..intent, state: @checkpoint.ResumeCompleted, }),
       settlement_only: false,
     }
-    encode_effect_checkpoint_on_run(
-      run,
-      policy,
-      observation,
-      successor,
-      Some(before_encode),
-      companion=self.companion,
-    ).map(body => {
-      (
-        ClosedUnsentEffect(state),
-        Some(
-          effect_run_checkpoint_plan(row, body, [
-            { namespace_name: "client_runs", row, },
-            {
-              namespace_name: "client_effect_custody",
-              row: { key: row.key, revision: 0L, body: witness, },
-            },
-          ]),
-        ),
-      )
-    })
+    (ClosedUnsentEffect(state), Some(successor))
   })
 }

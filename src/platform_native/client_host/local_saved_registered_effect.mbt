@@ -13,6 +13,13 @@ pub(all) struct NativeRegisteredEffectRecoveryRead {
 pub(all) struct NativeRegisteredEffectApplication[Cause] {
   extent : @local.ClientInstalledEffectOperationExtent
   confirmation_extent : @local.ClientInstalledEffectOperationExtent?
+  target_check : (
+    @local.ClientInstalledEffectOperationExtent,
+    (Int32, NativeRegisteredEffectHttpRow) -> Result[
+      NativeRegisteredEffectRead[Unit, Cause],
+      NativeLocalInitialHostAttestationIssue,
+    ],
+  )?
   request : (Int32) -> Result[
     NativeRegisteredEffectHttpRow, NativeLocalInitialHostAttestationIssue,
   ]
@@ -31,11 +38,21 @@ fn[Cause] NativeRegisteredEffectApplication::application_capacity(
   self : NativeRegisteredEffectApplication[Cause],
 ) -> @execution.ExecutionCapacity? {
   let write = @local.installed_effect_operation_extent_capacity(self.extent)
-  match self.confirmation_extent {
+  let application = match self.confirmation_extent {
     None => Some(write)
     Some(read) => saved_effect_file_next_phase_capacity(
       write, @local.installed_effect_operation_extent_capacity(read),
     )
+  }
+  match self.target_check {
+    None => application
+    Some((check, _)) =>
+      application.bind(capacity => {
+        saved_effect_file_next_phase_capacity(
+          @local.installed_effect_operation_extent_capacity(check),
+          capacity,
+        )
+      })
   }
 }
 
@@ -171,16 +188,55 @@ async fn[Cause] NativeLocalSavedEffectFileWork::drive_registered_rows(
   operation : NativeLocalStoreOperation,
   physical : NativeRegisteredEffectApplication[Cause],
   row_count : Int32,
-) -> Result[Unit, NativeLocalSavedEffectAnswerIssue] noraise {
+) -> Result[NativeClientSavedRunState?, NativeLocalSavedEffectAnswerIssue] noraise {
   guard @publication.run_definition_run_id(original.materials.run_definition)
     is Ok(run_id) && self.ledger is Some(ledger) else {
     return Err(SavedEffectAnswerResume(HostAttestationUnavailable))
   }
+  let rows = Array(capacity=row_count)
   for ordinal in 0..<row_count {
-    let row = match (physical.request)(ordinal) {
-      Ok(row) => row
+    match (physical.request)(ordinal) {
+      Ok(row) => rows.push(row)
       Err(issue) => return Err(SavedEffectAnswerResume(issue))
     }
+  }
+  if physical.target_check is Some((extent, prepare_check)) {
+    for ordinal, row in rows {
+      let check = match prepare_check(ordinal, row) {
+        Ok(value) => value
+        Err(issue) => return Err(SavedEffectAnswerResume(issue))
+      }
+      let transfer = match
+        self.reserve_registered_effect_transfer(ledger, extent) {
+        Ok(value) => value
+        Err(issue) => return Err(SavedEffectAnswerApplication(Resource(issue)))
+      }
+      let checked = continuation.check_saved_registered_http_target(
+        policy,
+        operation,
+        run_id,
+        ordinal,
+        row,
+        check,
+        transfer.observe(check.exchange, physical.unsent),
+        physical.unsent,
+      )
+      let returned = self.return_registered_effect_transfer(
+        ledger,
+        physical.return_transport,
+      )
+      match checked.bind(value => returned.map(_ => value)) {
+        Ok(true) => ()
+        Ok(false) =>
+          return continuation
+            .retain_registered_target_refusal(operation)
+            .map(value => Some(value))
+            .map_err(issue => SavedEffectAnswerResume(issue))
+        Err(issue) => return Err(SavedEffectAnswerResume(issue))
+      }
+    }
+  }
+  for ordinal, row in rows {
     let transfer = match self.reserve_registered_effect_transfer(ledger, physical.extent) {
       Ok(transfer) => transfer
       Err(issue) => return Err(SavedEffectAnswerApplication(Resource(issue)))
@@ -232,5 +288,5 @@ async fn[Cause] NativeLocalSavedEffectFileWork::drive_registered_rows(
       Err(issue) => return Err(SavedEffectAnswerResume(issue))
     }
   }
-  Ok(())
+  Ok(None)
 }

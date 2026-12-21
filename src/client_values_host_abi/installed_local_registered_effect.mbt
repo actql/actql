@@ -81,6 +81,11 @@ extern "js" fn InstalledSavedEffectRows::confirmation_extent(
 ) -> @client.ClientInstalledEffectOperationExtent? = "rows => rows.confirmationExtent"
 
 ///|
+extern "js" fn InstalledSavedEffectRows::check_extent(
+  self : Self,
+) -> @client.ClientInstalledEffectOperationExtent? = "rows => rows.checkExtent"
+
+///|
 priv struct InstalledRegisteredEffectRequest {
   authority : String
   connectorRegistration : String
@@ -88,6 +93,7 @@ priv struct InstalledRegisteredEffectRequest {
   connectorRevision : String
   http : InstalledEffectHttpRequest
   requestCid : String
+  dispatchKeyCid : String
 }
 
 ///|
@@ -190,6 +196,7 @@ fn InstalledSavedEffectRows::request(
     revision: row.connectorRevision,
     resource: http.resource,
     request_cid: row.requestCid,
+    dispatch_key_cid: row.dispatchKeyCid,
     request,
     operation,
     response_bytes: http.maxResponseBytes,
@@ -255,12 +262,25 @@ extern "js" fn InstalledSavedEffectProjection::has_evidence(self : Self) -> Bool
   "value => value?.providerEvidence !== undefined"
 
 ///|
-extern "js" fn InstalledSavedEffectProjection::outcome_wire(self : Self) -> String? =
-  "value => value.outcomeWire"
+extern "js" fn InstalledSavedEffectProjection::outcome_wire(
+  self : Self,
+) -> String? = "value => value?.outcomeWire"
 
 ///|
 #external
-priv type InstalledSavedEffectConfirmation
+priv type InstalledSavedEffectRead
+
+///|
+extern "js" fn InstalledSavedEffectRows::prepare_check(
+  self : Self,
+  ordinal : Int32,
+  dispatch_key_cid : String,
+  request_cid : String,
+) -> InstalledSavedEffectRead =
+  #| (rows, ordinal, dispatchKeyCid, requestCid) => {
+  #|   try { return rows.prepareCheck(ordinal, {dispatchKeyCid, requestCid}); }
+  #|   catch { return undefined; }
+  #| }
 
 ///|
 extern "js" fn InstalledSavedEffectRows::prepare_confirmation(
@@ -268,7 +288,7 @@ extern "js" fn InstalledSavedEffectRows::prepare_confirmation(
   ordinal : Int32,
   response : @installed_host.NativeRegisteredEffectSavedResponse,
   projection : InstalledSavedEffectProjection,
-) -> InstalledSavedEffectConfirmation =
+) -> InstalledSavedEffectRead =
   #| (rows, ordinal, response, projected) => {
   #|   const head = {dispatchKeyCid: response.dispatch_key_cid, requestCid: response.request_cid};
   #|   try { return rows.prepareConfirmation(ordinal, head, projected.providerEvidence); }
@@ -276,21 +296,20 @@ extern "js" fn InstalledSavedEffectRows::prepare_confirmation(
   #| }
 
 ///|
-extern "js" fn InstalledSavedEffectConfirmation::supplied(self : Self) -> Bool =
-  "confirmation => confirmation !== undefined"
+extern "js" fn InstalledSavedEffectRead::supplied(self : Self) -> Bool = "confirmation => confirmation !== undefined"
 
 ///|
-extern "js" fn InstalledSavedEffectConfirmation::request(
+extern "js" fn InstalledSavedEffectRead::request(
   self : Self,
 ) -> InstalledEffectHttpRequest = "confirmation => confirmation.request"
 
 ///|
-extern "js" fn InstalledSavedEffectConfirmation::extent(
+extern "js" fn InstalledSavedEffectRead::extent(
   self : Self,
 ) -> @client.ClientInstalledEffectOperationExtent = "confirmation => confirmation.physicalExtent"
 
 ///|
-extern "js" fn InstalledSavedEffectConfirmation::select_http(
+extern "js" fn InstalledSavedEffectRead::select_http(
   self : Self,
   grant_cid : String,
 ) -> InstalledEffectHttpSelection? =
@@ -300,7 +319,7 @@ extern "js" fn InstalledSavedEffectConfirmation::select_http(
   #| }
 
 ///|
-extern "js" fn InstalledSavedEffectConfirmation::project_response(
+extern "js" fn InstalledSavedEffectRead::project_response(
   self : Self,
   use_cid : String,
   status : Int32,
@@ -308,14 +327,18 @@ extern "js" fn InstalledSavedEffectConfirmation::project_response(
   accepted : Bool,
   names : FixedArray[String],
   values : FixedArray[String],
-) -> String? =
-  #| (confirmation, useCid, statusCode, body, accepted, names, values) => {
+) -> InstalledSavedEffectProjection =
+  #| (read, useCid, statusCode, body, accepted, names, values) => {
   #|   try {
-  #|     const projected = confirmation.projectResponse({observation: {useCid, statusCode, body},
-  #|       accepted, headers: names.map((name, index) => [name, values[index]])});
-  #|     return projected.outcomeWire;
+  #|     return read.projectResponse({observation: {useCid, statusCode, body}, accepted,
+  #|       headers: names.map((name, index) => [name, values[index]])});
   #|   } catch { return undefined; }
   #| }
+
+///|
+extern "js" fn InstalledSavedEffectProjection::target_current(
+  self : Self,
+) -> Bool = "value => value?.targetCurrent === true"
 
 ///|
 fn InstalledRegisteredEffectWork::exchange(
@@ -336,6 +359,46 @@ fn InstalledRegisteredEffectWork::exchange(
       selected.maxReads,
     )(request, current)
   }
+}
+
+///|
+fn[Reply] InstalledRegisteredEffectWork::bind_read(
+  self : Self,
+  read : InstalledSavedEffectRead,
+  extent : @client.ClientInstalledEffectOperationExtent,
+  reply : (InstalledSavedEffectProjection) -> Reply?,
+) -> Result[
+  @installed_host.NativeRegisteredEffectRead[
+    Reply,
+    @js_http.JsOriginalHttpIssue,
+  ],
+  @installed_host.NativeLocalInitialHostAttestationIssue,
+] {
+  let http = read.request().fields()
+  http
+  .native_operation()
+  .map(pair => {
+    let (request, operation) = pair
+    {
+      resource: http.resource,
+      request,
+      operation,
+      extent,
+      exchange: self.exchange(cid => read.select_http(cid)),
+      project: answer => {
+        reply(
+          read.project_response(
+            answer.use_cid,
+            answer.status,
+            answer.body,
+            @connector_io.http_status_succeeded(answer.status),
+            FixedArray::from_array(answer.headers.map(header => header.name)),
+            FixedArray::from_array(answer.headers.map(header => header.value)),
+          ),
+        )
+      },
+    }
+  })
 }
 
 ///|
@@ -361,23 +424,11 @@ async fn InstalledRegisteredEffectWork::project(
     guard confirmation.supplied() else {
       return Err(HostAttestationUnavailable)
     }
-    let http = confirmation.request().fields()
-    return http.native_operation().map(pair => {
-      let (request, operation) = pair
-      RegisteredConfirmation({
-        resource: http.resource,
-        request,
-        operation,
-        extent: confirmation.extent(),
-        exchange: self.exchange(cid => confirmation.select_http(cid)),
-        project: answer => confirmation.project_response(
-          answer.use_cid, answer.status, answer.body,
-          @connector_io.http_status_succeeded(answer.status),
-          FixedArray::from_array(answer.headers.map(header => header.name)),
-          FixedArray::from_array(answer.headers.map(header => header.value)),
-        ),
+    return self
+      .bind_read(confirmation, confirmation.extent(), value => {
+        value.outcome_wire()
       })
-    })
+      .map(value => RegisteredConfirmation(value))
   }
   match (kind, value.outcome_wire()) {
     (TerminalResponse, Some(wire)) => Ok(RegisteredTerminal(wire))
@@ -400,6 +451,30 @@ fn InstalledRegisteredEffectWork::borrow(
   Ok({
     extent: rows.extent(),
     confirmation_extent: rows.confirmation_extent(),
+    target_check: rows
+    .check_extent()
+    .map(extent => {
+      (
+        extent,
+        (ordinal, row) => {
+          let target = rows.prepare_check(
+            ordinal,
+            row.dispatch_key_cid,
+            row.request_cid,
+          )
+          guard target.supplied() else {
+            return Err(HostAttestationUnavailable)
+          }
+          self.bind_read(target, extent, reply => {
+            if reply.target_current() {
+              Some(())
+            } else {
+              None
+            }
+          })
+        },
+      )
+    }),
     request: ordinal => rows.request(ordinal),
     exchange: (ordinal, key_cid, request_cid) => {
       self.exchange(cid => rows.select_http(ordinal, key_cid, request_cid, cid))
