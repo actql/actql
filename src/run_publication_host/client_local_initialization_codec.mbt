@@ -162,28 +162,12 @@ fn client_local_initialization_body_for_installation(
   allow_prepared_wire~ : Bool,
 ) -> Result[Bytes, ClientLocalOriginalCodecIssue] {
   let account_size = account_original.length()
-  let oversized = account_size > @authorization.MAX_CONFIG_INPUT_BYTES
   if physical.source_generation.2 != account_size.to_int64() ||
     settings_original.length() > 8192 ||
-    (
-      oversized &&
-      (!allow_prepared_wire || !account.original_wire_was_prepared())
+    !client_local_account_original_matches(
+      account, account_original, allow_prepared_wire,
     ) {
     return Err(InvalidOriginal)
-  }
-  // An already admitted wire keeps the actual immutable original. Typed
-  // admission and other same-CID encodings still use the existing proof.
-  if !account.retains_original_bytes(account_original) {
-    if oversized {
-      return Err(InvalidOriginal)
-    }
-    let wire = @utf8.decode(account_original) catch {
-      _ => return Err(InvalidOriginal)
-    }
-    guard @authorization.admit_account_configuration_json(wire) is Ok(original) &&
-      original.configuration_cid() == account.configuration_cid() else {
-      return Err(InvalidOriginal)
-    }
   }
   client_local_initialization_record_body(
     account,
@@ -191,6 +175,27 @@ fn client_local_initialization_body_for_installation(
     content_cid="sha256:" + @sha.hex(account_original),
     settings_cid="sha256:" + @sha.hex(settings_original),
   )
+}
+
+///|
+// A larger wire must already have been funded by the original Read. For
+// ordinary sized inputs, the existing semantic proof also admits typed Accounts.
+fn client_local_account_original_matches(
+  account : @authorization.AdmittedAccountConfiguration,
+  account_original : Bytes,
+  allow_prepared_wire : Bool,
+) -> Bool {
+  if account_original.length() > @authorization.MAX_CONFIG_INPUT_BYTES {
+    return allow_prepared_wire &&
+      account.original_wire_was_prepared() &&
+      account.retains_original_bytes(account_original)
+  }
+  if account.retains_original_bytes(account_original) {
+    return true
+  }
+  let wire = @utf8.decode(account_original) catch { _ => return false }
+  @authorization.admit_account_configuration_json(wire) is Ok(original) &&
+  original.configuration_cid() == account.configuration_cid()
 }
 
 ///|

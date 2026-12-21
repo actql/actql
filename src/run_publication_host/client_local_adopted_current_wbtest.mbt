@@ -156,6 +156,58 @@ test "current checks retain original material and reject changed account or adop
 }
 
 ///|
+test "adopted current material retains the exact funded Account above one MiB" {
+  let wire = @utf8.decode(adopted_current_test_account_original)
+  let padding = " ".repeat(@authorization.MAX_CONFIG_INPUT_BYTES)
+  let body = @utf8.encode(padding + wire)
+  let equivalent = @utf8.encode("\t" + padding + wire)
+  let funded = @authorization.admit_account_configuration_json_prepared(
+      padding + wire,
+      _ => true,
+    )
+    .unwrap()
+    .unwrap()
+  let unfunded = @authorization.admit_account_configuration_json(padding + wire).unwrap()
+  let store = Ref(0)
+  let current = Ref(
+    adopted_current_test_observation(
+      store,
+      account=funded,
+      account_original=body,
+    ),
+  )
+  let material = bind_client_local_adopted_host_material(store, () => {
+    adopted_current_test_ok(current.val)
+  }).unwrap()
+  assert_true(client_local_adopted_current_account(material, store) is Ok(_))
+  current.val = adopted_current_test_observation(
+    store,
+    account=funded,
+    account_original=equivalent,
+  )
+  assert_true(
+    client_local_adopted_current_account(material, store) is Err(ChangedCurrent),
+  )
+  assert_true(
+    bind_client_local_adopted_host_material(store, () => {
+      adopted_current_test_ok(current.val)
+    })
+    is Err(InvalidOriginal),
+  )
+  current.val = adopted_current_test_observation(
+    store,
+    account=unfunded,
+    account_original=body,
+  )
+  assert_true(
+    bind_client_local_adopted_host_material(store, () => {
+      adopted_current_test_ok(current.val)
+    })
+    is Err(InvalidOriginal),
+  )
+}
+
+///|
 test "current loss at the next scope boundary does not return a retained CID" {
   let store = Ref(0)
   let calls = Ref(0)

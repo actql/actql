@@ -200,26 +200,10 @@ fn[Store, E] bind_client_local_adopted_material(
   guard adoption_identity(row, generation) is Some(adoption_cid) else {
     return Err(InvalidOriginal)
   }
-  // Preserve the actual source bytes as well as the configuration identity.
-  // Configuration canonicalization cannot excuse replacement of its original.
-  if account_original.length() > 1048576 {
+  // Use the same original Account proof as initialization after the file
+  // and committed adoption have both been observed.
+  if !client_local_account_original_matches(account, account_original, true) {
     return Err(InvalidOriginal)
-  }
-  // Wire admission already validated these exact private original bytes.
-  // Do not decode, admit or hash them again merely to bind Host material.
-  // Typed Accounts and other spellings retain the existing full check.
-  if !account.retains_original_bytes(account_original) {
-    let account_wire = @utf8.decode(account_original) catch {
-      _ => return Err(InvalidOriginal)
-    }
-    let original = match
-      @authorization.admit_account_configuration_json(account_wire) {
-      Ok(value) => value
-      Err(_) => return Err(InvalidOriginal)
-    }
-    if original.configuration_cid() != account.configuration_cid() {
-      return Err(InvalidOriginal)
-    }
   }
   let material = {
     store,
