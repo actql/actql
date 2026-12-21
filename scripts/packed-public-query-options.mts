@@ -161,6 +161,8 @@ const supported = new Set([
   '--upper-only',
   '--union-budget-only',
   '--vector-scalar-only',
+  '--composite-vector-only',
+  '--source-ranking-only',
   '--window-group-only',
   '--window-scalar-only',
 ]);

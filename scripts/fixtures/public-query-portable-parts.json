@@ -1,6 +1,6 @@
 {
-  "fullInventorySha256": "4c91c1342326041fc7292d353c0a5b26d28d964e6e74e0596d71881a2ed1ac4d",
-  "totalCases": 4383,
+  "fullInventorySha256": "3d9c362ffa3d9f17e71d555883477e6479a852cf96e299b93a98c34bb6faa1e7",
+  "totalCases": 4400,
   "parts": {
     "portable-1": {
       "totalCases": 1499,
@@ -8,8 +8,8 @@
       "receiptPrefixes": []
     },
     "portable-2": {
-      "totalCases": 1439,
-      "inventorySha256": "f7a1bf178071dfa03e5bc29dfe6a8029a4a3b95a81cb7c37c2448bb3dc8b7212",
+      "totalCases": 1448,
+      "inventorySha256": "b96fe49fc78f41e6703072baed7a152b7f92defd204ceecdc6340b6f243cb56a",
       "receiptPrefixes": [
         "time-series-primary",
         "carrier-continuation",
@@ -24,8 +24,8 @@
       ]
     },
     "portable-3": {
-      "totalCases": 1445,
-      "inventorySha256": "a270a49050484796bc92d3430d66b70759b5b21e5324e2b7ec276b00d499ec3e",
+      "totalCases": 1453,
+      "inventorySha256": "af703f73ca57626628d2cfc2ebe2dc5ce11b2fc911c4b6d7979d97fc93b1a3e7",
       "receiptPrefixes": [
         "carrier-continuation",
         "ranking-fusion",

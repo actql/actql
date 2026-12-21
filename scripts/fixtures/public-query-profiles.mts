@@ -6,6 +6,9 @@ import {sequenceSourceSuccesses, sequenceSourceRefusals} from './sequence-source
 import {temporalJoinSourceSuccesses, temporalJoinSourceRefusals} from './temporal-join-source-input.mjs';
 import {timeSeriesPrimarySuccesses, timeSeriesPrimaryRefusals} from './time-series-primary-source-input.mjs';
 import {vectorScalarSourceSuccesses, vectorScalarSourceRefusals} from './vector-scalar-source-input.mjs';
+import {compositeVectorSuccesses, compositeVectorRefusals} from './composite-vector-source-input.mjs';
+import {sourceRankingPublicSuccesses, sourceRankingPublicRefusals} from './source-ranking-public-input.mjs';
+import type {PublicQuerySuccess} from './public-query-input.mjs';
 
 export const adoptedVectorSuccesses = vectorScalarSourceSuccesses.map(item => ({
   ...item, hostProfile: 'file-vector',
@@ -15,6 +18,30 @@ export const adoptedVectorSuccesses = vectorScalarSourceSuccesses.map(item => ({
 export const adoptedVectorRefusals = vectorScalarSourceRefusals.map(item => ({
   ...item, hostProfile: 'file-vector',
 }));
+
+type AnswerCase = PublicQuerySuccess & {
+  results: {answer: NonNullable<PublicQuerySuccess['results']>[string]};
+};
+
+function adoptTwoSourceCases(successes: readonly AnswerCase[], hostProfile: string, connector: string) {
+  return successes.map(item => ({
+    ...item, hostProfile,
+    // Bind the same independent Programs to the declared File connection.
+    text: item.format === 'json'
+      ? item.text.replaceAll(`"connector":"${connector}"`, `"connector":"files/${connector}"`)
+      : item.text,
+    results: item.format === 'json' ? item.results : {main: item.results.answer},
+  }));
+}
+
+export const adoptedCompositeSuccesses = adoptTwoSourceCases(
+  compositeVectorSuccesses, 'file-composite-vector', 'composite_fixture');
+export const adoptedCompositeRefusals = compositeVectorRefusals.map(item =>
+  ({...item, hostProfile: 'file-composite-vector'}));
+export const adoptedRankingSuccesses = adoptTwoSourceCases(
+  sourceRankingPublicSuccesses, 'file-source-ranking', 'score_fixture');
+export const adoptedRankingRefusals = sourceRankingPublicRefusals.map(item =>
+  ({...item, hostProfile: 'file-source-ranking'}));
 
 // These are installed acceptance ceilings, not observed input sizes or Host
 // defaults. Preserve each corpus's declared envelope and the execution budget.
@@ -39,6 +66,8 @@ const profiles = new Map<string, Readonly<Record<string, number>>>([
   ['source-free-temporal', {}],
   ['source-free-syntax', {}],
   ['file-vector', {}],
+  ['file-composite-vector', {}],
+  ['file-source-ranking', {}],
 ]);
 const adoptedSourceFreeProfiles = new Map([
   ...[...calendarSourceSuccesses, ...calendarSourceRefusals].map(({name}) => [name, 'calendar'] as const),

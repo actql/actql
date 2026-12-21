@@ -8,6 +8,8 @@ export const sourceRankingRows = Object.freeze({
 });
 const columns = ['id', 'score', 'rank'].map(name => ({name, contract: number}));
 const contract = Object.freeze({domain: 'Relevance', normalization: 'Identity', range: Object.freeze([0, 1])});
+export const sourceRankingFacts = {relation_keys: {candidate_keys: [['id']]},
+  relation_scores: {s: contract}};
 const policies = [
   {name: 'max', policy: 'max', text: "'max'", score: 0.5},
   {name: 'weighted', policy: {weighted_sum: {left: 0.5, right: 0.5}},

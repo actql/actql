@@ -53,14 +53,14 @@ function source(format: 'sql' | 'aql-text', roleText: string) {
     ? bindings + ', hits AS (' + nearest + ') SELECT hit FROM hits ' + order
     : bindings + ' ' + nearest + ' |> SELECT hit |> ' + order;
 }
-export const compositeVectorSuccesses: PublicQuerySuccess[] = [{name: 'composite-vector-json', format: 'json',
+export const compositeVectorSuccesses = [{name: 'composite-vector-json', format: 'json',
   text: JSON.stringify(compositeVectorProgram), results: compositeVectorResults,
   sourceReadCount: 2, sourceReadSessionCount: 2},
 ...['implicit', 'explicit'].flatMap(role => (['sql', 'aql-text'] as const).map(format => ({
   name: `composite-vector-${role}-${format}`, format,
   text: source(format, role === 'explicit' ? roles : ''),
   results: compositeVectorResults, sourceReadCount: 2, sourceReadSessionCount: 2,
-})))];
+})))] satisfies PublicQuerySuccess[];
 export const compositeVectorRefusals = (['sql', 'aql-text'] as const).map(format => ({
   name: `composite-vector-reordered-query-key-${format}`, format,
   text: source(format, roles.replace('QUERY KEY (b, a)', 'QUERY KEY (a, b)')),

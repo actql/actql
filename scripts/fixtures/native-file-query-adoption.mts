@@ -1,0 +1,120 @@
+import assert from 'node:assert/strict';
+import {readFile, realpath, writeFile} from 'node:fs/promises';
+import {join, resolve} from 'node:path';
+import {pathToFileURL} from 'node:url';
+import {hostResultStorePolicy} from '../../adapters/host-node/host-result-service-recipe.cjs';
+import {canonicalText} from '../check-canonical-json.mjs';
+import {residentSourceFixturePermission as permission,
+  writeFiniteValuesOperatorFixture} from '../test-native-local-source-result.mjs';
+import {adoptNativeLocalForTest} from './native-local-adoption.mjs';
+import {compositeVectorFacts, compositeVectorRows, compositeVectorSchema} from './composite-vector-source-input.mjs';
+import {sourceRankingFacts, sourceRankingRows, sourceRankingSchema} from './source-ranking-public-input.mjs';
+import {vectorScalarSourceRows, vectorScalarSourceSchema} from './vector-scalar-source-input.mjs';
+
+type FixtureSource = {
+  resource: string;
+  alias: string;
+  schema: Readonly<Record<string, unknown>>;
+  facts: object;
+  rows: readonly object[];
+};
+
+// A declared File locator uses a Text key. Keep the authored candidate keys
+// in the Catalog so the query still checks and executes with those keys.
+const fileKey = {type: 'string', nullable: false};
+const scalarVectorSource: FixtureSource = {
+  resource: 'vectors',
+  alias: 'vectors',
+  schema: {id: vectorScalarSourceSchema.id, key: fileKey,
+    left_vector: {...vectorScalarSourceSchema.left_vector, element_type: 'f32'},
+    right_vector: {...vectorScalarSourceSchema.right_vector, element_type: 'f32'}},
+  facts: {relation_keys: {candidate_keys: [['id'], ['key']]}},
+  // File addresses these records by a text key. The query and independent
+  // expected rows retain the numeric id and both Vector columns.
+  rows: vectorScalarSourceRows.map(row => ({...row, key: String(row.id)})),
+};
+
+const compositeSources: FixtureSource[] = Object.entries(compositeVectorRows).map(([resource, rows]) => ({
+  resource,
+  alias: resource,
+  schema: {...compositeVectorSchema, key: fileKey,
+    embedding: {...compositeVectorSchema.embedding, element_type: 'f32'}},
+  facts: {relation_keys: {candidate_keys: [...compositeVectorFacts.relation_keys.candidate_keys, ['key']]}},
+  rows: rows.map(row => ({...row, key: JSON.stringify([row.b, row.a])})),
+}));
+
+const rankingSources: FixtureSource[] = [
+  {resource: 'left', alias: 'l', rows: sourceRankingRows.left},
+  {resource: 'right', alias: 'r', rows: sourceRankingRows.right},
+].map(source => ({
+  ...source,
+  schema: {...sourceRankingSchema, key: fileKey},
+  facts: {...sourceRankingFacts,
+    relation_keys: {candidate_keys: [...sourceRankingFacts.relation_keys.candidate_keys, ['key']]}},
+  rows: source.rows.map(row => ({...row, key: String(row.id)})),
+}));
+
+const profiles = {
+  'file-vector': {connection: 'files/vector-fixture', sources: [scalarVectorSource]},
+  'file-composite-vector': {connection: 'files/composite_fixture', sources: compositeSources},
+  'file-source-ranking': {connection: 'files/score_fixture', sources: rankingSources},
+};
+
+export async function adoptNativeFileQuery({directory, configuredHttps, sourceRead = 'allow', profile}: {
+  directory: string; configuredHttps: boolean; sourceRead?: 'allow' | 'deny'; profile: keyof typeof profiles;
+}, installation: string) {
+  const runtime = await realpath(join(installation, 'node_modules/@actql/local-node/_build/local-runtime'));
+  const artifact = JSON.parse(await readFile(join(runtime, 'artifact.json'), 'utf8'));
+  const source = await writeFiniteValuesOperatorFixture({artifactDirectory: runtime, artifact,
+    directory, configuredHttps});
+  const read = async (name: string) => JSON.parse(await readFile(join(source, name), 'utf8'));
+  const [config, account, run, readInstallation] = await Promise.all([
+    read('config.json'), read('account.json'), read('run-installation.json'), read('read-installation.json'),
+  ]);
+  const {connection, sources} = profiles[profile];
+  const file = join(directory, 'query-source.json');
+  const connections = {version: 'actql-connectors/0.1', connections: {
+    [connection]: {connector: connection},
+  }};
+  const catalog = {connections: {[connection]: {
+    views: sources.map(({resource, schema, facts}) =>
+      ({resource, resource_kind: 'record', data_classification: 'internal', schema, facts})),
+    query_aliases: sources.map(({alias, resource}) => ({name: alias, resource})),
+    data: sources.map(({resource}) => ({resource, items_path: [connection, resource, 'rows'],
+      key_path: [connection, resource, 'key'], primary_identity: 'key'})),
+  }}};
+  await writeFile(file, canonicalText({[connection]: Object.fromEntries(
+    sources.map(({resource, rows}) => [resource, {key: ['key'], rows}]))}), {flag: 'wx'});
+  const sourceFile = 'source-installation.json';
+  const local = config.native.local;
+  local.source_file = sourceFile;
+  local.submission_ttl_ms = 86400000;
+  local.journal_record_limit = 1024;
+  local.installation_files = [...local.installation_files, sourceFile].sort();
+  account.entries.push(permission('file-https-submit', 'https-source-query', 'write'),
+    permission('read-answer', 'result/answer', 'read'),
+    ...sources.map(({resource}) => ({...permission(`read-file-${resource}`, resource, 'read'),
+      outcome: sourceRead, connection: {any_of: [connection]}})));
+  account.entries.sort((left: {entry_id: string}, right: {entry_id: string}) =>
+    left.entry_id.localeCompare(right.entry_id));
+  // The legacy cohort used the ordinary Store for all its Runs.
+  run.native.run.store_capacity_bytes = hostResultStorePolicy.capacityBytes;
+  run.native.run.store_objects = hostResultStorePolicy.maxObjects;
+  const {data_policy_cids: _, ...resultRead} = readInstallation.native.result_read;
+  readInstallation.native.result_read = {...resultRead, accepted_run_policy: true,
+    result_names: ['answer', 'main']};
+  await Promise.all(Object.entries({'config.json': config, 'account.json': account,
+    'run-installation.json': run, 'read-installation.json': readInstallation,
+    [sourceFile]: {version: 'actql-config/0.1', native: {source: {
+      kind: 'declared_file', connections: canonicalText(connections), catalog: canonicalText(catalog),
+      data_file: file,
+    }}},
+  }).map(([name, body]) => writeFile(join(source, name), canonicalText(body))));
+  await adoptNativeLocalForTest({runtime, directory, configurationDirectory: source});
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+  const [options, installation] = process.argv.slice(2);
+  assert(options && installation);
+  await adoptNativeFileQuery(JSON.parse(options), installation);
+}

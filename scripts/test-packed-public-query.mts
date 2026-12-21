@@ -93,6 +93,8 @@ for (const [source, destination] of [
   ['scripts/fixtures/calendar-source-input.mjs', 'calendar-source-input.mjs'],
   ['scripts/fixtures/release-sourcefree-io.mjs', 'release-sourcefree-io.mjs'],
   ['scripts/fixtures/vector-scalar-source-input.mjs', 'vector-scalar-source-input.mjs'],
+  ['scripts/fixtures/composite-vector-source-input.mjs', 'composite-vector-source-input.mjs'],
+  ['scripts/fixtures/source-ranking-public-input.mjs', 'source-ranking-public-input.mjs'],
   ['scripts/fixtures/time-series-primary-source-input.mjs', 'time-series-primary-source-input.mjs'],
   ['scripts/fixtures/carrier-continuation-source-input.mjs', 'carrier-continuation-source-input.mjs'],
   ['scripts/fixtures/temporal-join-source-input.mjs', 'temporal-join-source-input.mjs'],
@@ -348,7 +350,7 @@ const runtimeEnvironment: NodeJS.ProcessEnv = {...environment,
   PATH: `${dirname(process.execPath)}:/usr/bin:/bin`,
   NODE_EXTRA_CA_CERTS: runtimeCaPath,
   ACTQL_TEST_QUERY_DUCKDB_ADOPTER: join(repository, 'scripts/fixtures/native-duckdb-query-adoption.mjs'),
-  ACTQL_TEST_QUERY_VECTOR_ADOPTER: join(repository, 'scripts/fixtures/native-vector-query-adoption.mjs'),
+  ACTQL_TEST_QUERY_FILE_ADOPTER: join(repository, 'scripts/fixtures/native-file-query-adoption.mjs'),
   ACTQL_TEST_INPUT_STAGE_ADOPTER: join(repository, 'scripts/fixtures/native-graph-source-host.mjs')};
 if (process.argv.includes('--distinct-join-order-only')) {
   runtimeEnvironment.ACTQL_TEST_DISTINCT_JOIN_ORDER_ONLY = '1';
@@ -512,6 +514,10 @@ if (process.argv.includes('--graph-shortest-only')) {
 if (process.argv.includes('--vector-scalar-only')) {
   runtimeEnvironment.ACTQL_TEST_VECTOR_SCALAR_ONLY = '1';
 }
+const compositeVectorOnly = process.argv.includes('--composite-vector-only');
+const sourceRankingOnly = process.argv.includes('--source-ranking-only');
+if (compositeVectorOnly) runtimeEnvironment.ACTQL_TEST_COMPOSITE_VECTOR_ONLY = '1';
+if (sourceRankingOnly) runtimeEnvironment.ACTQL_TEST_SOURCE_RANKING_ONLY = '1';
 if (process.argv.includes('--window-group-only')) {
   runtimeEnvironment.ACTQL_TEST_WINDOW_GROUP_ONLY = '1';
 }
@@ -911,7 +917,7 @@ if (process.argv.includes('--cancellation-only')) {
 await installDuckDB();
 const twoSourceExampleOnly = process.argv.includes('--two-source-example-only');
 const plannerSelectionOnly = process.argv.includes('--planner-selection-only');
-const narrowPublicQuery = process.argv.some(flag => ['--calendar-only', '--temporal-source-free-only', '--source-free-syntax-only', '--optional-output-as-only', '--boolean-cast-only', '--analytic-output-scope-only', '--vector-scalar-only', '--window-group-only', '--sequence-source-only', '--ranking-fusion-only', '--temporal-join-only', '--time-series-primary-only', '--carrier-continuation-only', '--lag-only', '--event-dedupe-only', '--row-watermark-only', '--aggregate-filter-only', '--grouped-rows-boundary-only', '--positive-limit-only', '--hex-integer-only', '--unpivot-multicolumn-only', '--unpivot-row-label-only', '--from-unpivot-only', '--pipe-pivot-only', '--pipe-unpivot-only', '--graph-relation-join-only', '--traversal-join-only', '--graph-rows-join-only', '--between-only', '--ifnull-coalesce-reuse-only', '--negated-predicate-reuse-only', '--abs-only', '--distinct-aggregate-order-only', '--analytic-distinct-frame-only', '--countif-distinct-only', '--min-max-distinct-only', '--pipe-distinct-only', '--set-corresponding-only', '--set-inner-by-name-only', '--set-by-name-list-only', '--lower-only', '--short-rows-only', '--order-window-only', '--upper-only', '--window-scalar-only', '--analytic-string-agg-only', '--sqrt-only', '--unnest-checked-array-only', '--correlated-unnest-only', '--in-unnest-literal-array-only', '--membership-expression-reuse-only', '--array-literal-only', '--unnest-source-only', '--unnest-parameter-path-only', '--ceiling-only', '--unary-plus-only', '--replace-call-only', '--character-length-only', '--select-all-only', '--star-exclusion-only', '--typed-json-literal-only', '--analytic-partition-expression-only', '--graph-subtraction-only', '--graph-graft-only', '--graph-union-only', '--statistical-aggregate-only', '--limit-parameter-only', '--ifnull-only', '--having-object-property-only', '--analytic-partition-property-only', '--analytic-countif-only', '--analytic-frame-parameter-only', '--grouped-in-only', '--analytic-profiles-only', '--analytic-order-only', '--source-free-only',
+const narrowPublicQuery = process.argv.some(flag => ['--composite-vector-only', '--source-ranking-only', '--calendar-only', '--temporal-source-free-only', '--source-free-syntax-only', '--optional-output-as-only', '--boolean-cast-only', '--analytic-output-scope-only', '--vector-scalar-only', '--window-group-only', '--sequence-source-only', '--ranking-fusion-only', '--temporal-join-only', '--time-series-primary-only', '--carrier-continuation-only', '--lag-only', '--event-dedupe-only', '--row-watermark-only', '--aggregate-filter-only', '--grouped-rows-boundary-only', '--positive-limit-only', '--hex-integer-only', '--unpivot-multicolumn-only', '--unpivot-row-label-only', '--from-unpivot-only', '--pipe-pivot-only', '--pipe-unpivot-only', '--graph-relation-join-only', '--traversal-join-only', '--graph-rows-join-only', '--between-only', '--ifnull-coalesce-reuse-only', '--negated-predicate-reuse-only', '--abs-only', '--distinct-aggregate-order-only', '--analytic-distinct-frame-only', '--countif-distinct-only', '--min-max-distinct-only', '--pipe-distinct-only', '--set-corresponding-only', '--set-inner-by-name-only', '--set-by-name-list-only', '--lower-only', '--short-rows-only', '--order-window-only', '--upper-only', '--window-scalar-only', '--analytic-string-agg-only', '--sqrt-only', '--unnest-checked-array-only', '--correlated-unnest-only', '--in-unnest-literal-array-only', '--membership-expression-reuse-only', '--array-literal-only', '--unnest-source-only', '--unnest-parameter-path-only', '--ceiling-only', '--unary-plus-only', '--replace-call-only', '--character-length-only', '--select-all-only', '--star-exclusion-only', '--typed-json-literal-only', '--analytic-partition-expression-only', '--graph-subtraction-only', '--graph-graft-only', '--graph-union-only', '--statistical-aggregate-only', '--limit-parameter-only', '--ifnull-only', '--having-object-property-only', '--analytic-partition-property-only', '--analytic-countif-only', '--analytic-frame-parameter-only', '--grouped-in-only', '--analytic-profiles-only', '--analytic-order-only', '--source-free-only',
   '--qualified-star-only',
   '--distinct-join-order-only',
   '--right-join-only',
@@ -1099,7 +1105,7 @@ if (process.argv.includes('--calendar-only') || process.argv.includes('--tempora
   }
   return;
 }
-if (process.argv.includes('--vector-scalar-only')) {
+if (process.argv.includes('--vector-scalar-only') || compositeVectorOnly || sourceRankingOnly) {
   await exerciseRetainedQueryRestart({ACTQL_TEST_RETAINED_COHORT_ONLY: '1'});
   return;
 }
