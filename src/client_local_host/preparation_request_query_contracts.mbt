@@ -49,11 +49,14 @@ fn[I] admit_request_query_acquisition_contracts_for_original(
   guard request_query_acquisition_constructor_capacity(
       prepared, direct, query, evidence,
     )
-    is Some((quote, protocol_workspace)) else {
+    is Some((quote, protocol_quote)) else {
     raise Preparation(Policy)
   }
   owner.phase = Selecting
-  let admitted = try {
+  let admitted : Result[
+    @planning.QueryEvidenceContracts,
+    ClientRequestProgramPlanIssue,
+  ] = try {
     reserve_request_domain_graph_construction(
       owner,
       input,
@@ -66,11 +69,27 @@ fn[I] admit_request_query_acquisition_contracts_for_original(
       Err(issue) => raise ModelSource(issue)
       Ok(value) => value
     }
-    // Only the immutable protocol bodies survive admission. The raw JSON
-    // parser, normalization and hash writer have returned. The downstream
-    // Query issuers and all of their output backing are still funded.
+    // The immutable protocol bodies retain their actual container geometry
+    // and conservative text backing. The parser and hash writer have returned.
+    // The downstream Query issuers and their output backing are still funded.
+    guard @row_source_host.row_acquisition_contracts_retained_capacity(
+        query.length(),
+        evidence.length(),
+        contracts,
+      )
+      is Some(retained) &&
+      retained <= @execution.execution_capacity_retained_bytes(protocol_quote) else {
+      raise ClientRequestProgramPlanIssue::Preparation(Policy)
+    }
     return_request_query_construction_workspace(
-      owner, input, prepared, protocol_workspace,
+      owner,
+      input,
+      prepared,
+      @execution.execution_capacity_execution_bytes(protocol_quote) - retained,
+      retained_workspace=@execution.execution_capacity_retained_bytes(
+          protocol_quote,
+        ) -
+        retained,
     )
     Ok(contracts)
   } catch {
@@ -141,7 +160,7 @@ fn request_query_acquisition_constructor_capacity(
   direct : @publication_host.ClientDirectAcquisitionOccurrences,
   query : String,
   evidence : String,
-) -> (@execution.ExecutionCapacity, Int64)? {
+) -> (@execution.ExecutionCapacity, @execution.ExecutionCapacity)? {
   let count = @publication_host.client_direct_acquisition_occurrence_count(
     direct,
   )
@@ -211,12 +230,8 @@ fn request_query_acquisition_constructor_capacity(
     retained = next_retained
     execution = next_execution
   }
-  let protocol_workspace = @execution.execution_capacity_execution_bytes(
-      protocols,
-    ) -
-    @execution.execution_capacity_retained_bytes(protocols)
   @execution.execution_capacity(retained, execution).map(quote => {
-    (quote, protocol_workspace)
+    (quote, protocols)
   })
 }
 

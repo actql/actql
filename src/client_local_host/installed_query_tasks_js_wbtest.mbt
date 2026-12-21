@@ -909,7 +909,7 @@ test "installed Query port-only cleanup preserves original Source custody until 
 }
 
 ///|
-test "installed Query returns only the closed protocol parser workspace" {
+test "installed Query retains admitted protocol trees after returning parser capacity" {
   let (parent, input, prepared, _) = request_whole_source_fixture(
     text=installed_query_tasks_document,
   )
@@ -920,17 +920,28 @@ test "installed Query returns only the closed protocol parser workspace" {
   let (contracts, direct) = admit_request_query_acquisition_contracts(
     parent, input, original_row_query_contract_fixture, original_row_evidence_contract_fixture,
   )
-  let (quote, protocol_workspace) = request_query_acquisition_constructor_capacity(
+  let (quote, protocol_quote) = request_query_acquisition_constructor_capacity(
     prepared, direct, original_row_query_contract_fixture, original_row_evidence_contract_fixture,
   ).unwrap()
-  assert_true(protocol_workspace > 0L)
+  let protocols_retained = @row_source_host.row_acquisition_contracts_retained_capacity(
+    original_row_query_contract_fixture.length(),
+    original_row_evidence_contract_fixture.length(),
+    contracts,
+  ).unwrap()
+  let returned_r = @execution.execution_capacity_retained_bytes(protocol_quote) -
+    protocols_retained
+  let returned_e = @execution.execution_capacity_execution_bytes(protocol_quote) -
+    protocols_retained
+  assert_true(
+    protocols_retained > 0L && returned_e > returned_r && returned_r > 0L,
+  )
   assert_true(@planning.query_evidence_contract_usage(contracts).1 > 0)
   let retained = @execution.execution_capacity_retained_bytes(quote)
   let execution = @execution.execution_capacity_execution_bytes(quote)
-  assert_true(execution - protocol_workspace > retained)
+  assert_true(execution - returned_e > retained - returned_r)
   assert_eq(
     @resources.preparation_capacity_working_extents(capacity, input).unwrap(),
-    (before_r + retained, before_e + execution - protocol_workspace),
+    (before_r + retained - returned_r, before_e + execution - returned_e),
   )
   abort_request_preparation_after_cleanup(parent).unwrap()
   assert_eq(@resources.ledger_usage(parent.ledger).live_reservations, 0)
@@ -1107,6 +1118,115 @@ test "installed Query protocol constructor refuses one-short before contract adm
       assert_eq(@resources.ledger_usage(parent.ledger).live_reservations, 0)
     }
   }
+}
+
+///|
+test "original provider RowRun funds the charged reply independently on both axes" {
+  let (parent, _, prepared, _) = request_whole_source_fixture(
+    text=installed_query_tasks_document,
+  )
+  let contracts = prepare_installed_sequence_contracts(
+    source_query_original_registry,
+    source_query_original_values,
+    Some(source_query_original_fragment),
+    None,
+  ).unwrap()
+  let requirement = prepare_local_query_requirement(
+    prepared,
+    0,
+    0,
+    contracts,
+    source_query_original_values,
+    Some(source_query_original_fragment),
+    None,
+  ).unwrap()
+  let acquisition = @row_source_host.prepare_row_acquisition(
+    pure_provider_declaration(),
+    requirement,
+    original_row_query_contract_fixture,
+    original_row_evidence_contract_fixture,
+  ).unwrap()
+  let provider = installed_json_source_reader_capacity(
+    [4, 6, 3, 4, 2, 3, 2, 2, 5, 7, 8, 2, 9, 10, 11, 4],
+    1,
+    3,
+  ).unwrap()
+  let body = b"[{\"id\":1}]"
+  let bytes = body.length().to_int64()
+  let reply = @execution.add_execution_capacity(
+    provider,
+    @execution.execution_capacity(bytes, bytes).unwrap(),
+  ).unwrap()
+  let combined = @row_source_host.row_acquisition_provider_capacity(
+    acquisition,
+    Some(reply),
+  ).unwrap()
+  for (r_short, e_short) in [(0L, 0L), (1L, 0L), (0L, 1L)] {
+    let ledger = @resources.create_ledger({
+      planning_work: 0,
+      attempts: 1,
+      holdings: 1,
+      transfer_bytes: bytes,
+      retained_bytes: @execution.execution_capacity_retained_bytes(combined) -
+      r_short,
+      execution_bytes: @execution.execution_capacity_execution_bytes(combined) -
+      e_short +
+      bytes,
+    }).unwrap()
+    let run = @row_source_host.start_accounted_provider_row_acquisition(
+      acquisition,
+      Some(provider),
+      "charged-reply-growth",
+      _ => true,
+      ledger,
+      bytes,
+      bytes,
+    ).unwrap()
+    @row_source_host.begin_row_run(run, body.length(), 3, 3).unwrap()
+    let borrow = @row_source_host.borrow_row_run_responses(run, acquisition).unwrap()
+    let received = Ref(Some(body))
+    @row_source_host.bind_row_run_response_borrow_cleanup(borrow, () => {
+      received.val is None
+    }).unwrap()
+    @row_source_host.begin_row_run_response_attempt(borrow).unwrap()
+    let charge = @row_source_host.charge_row_run_page(
+      run,
+      received.val.unwrap(),
+    ).unwrap()
+    let before = @resources.ledger_usage(ledger)
+    let result = @row_source_host.grow_row_run_response_capacity(borrow, reply)
+    assert_eq(before.attempts, 1)
+    assert_eq(before.transferred_bytes, bytes)
+    assert_true(
+      @row_source_host.row_run_response_charge_current(borrow, charge),
+    )
+    if r_short == 1L {
+      assert_true(result is Err(Physical(RetentionLimit)))
+      assert_eq(@resources.ledger_usage(ledger), before)
+    } else if e_short == 1L {
+      assert_true(result is Err(Physical(ExecutionLimit)))
+      assert_eq(@resources.ledger_usage(ledger), before)
+    } else {
+      result.unwrap()
+      let usage = @resources.ledger_usage(ledger)
+      assert_eq(
+        usage.reserved_execution_bytes,
+        before.reserved_execution_bytes + bytes,
+      )
+      assert_eq(
+        usage.reserved_retention_bytes,
+        before.reserved_retention_bytes + bytes,
+      )
+    }
+    assert_true(@row_source_host.close_accounted_row_run(run) is Err(_))
+    received.val = None
+    @row_source_host.close_accounted_row_run(run).unwrap()
+    let closed = @resources.ledger_usage(ledger)
+    assert_eq(closed.attempts, 1)
+    assert_eq(closed.transferred_bytes, bytes)
+    assert_eq(closed.live_reservations, 0)
+  }
+  abort_request_preparation_after_cleanup(parent).unwrap()
 }
 
 ///|
