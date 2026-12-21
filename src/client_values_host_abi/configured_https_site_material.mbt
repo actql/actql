@@ -90,6 +90,16 @@ extern "js" fn InstalledEffectMappingBorrow::observe_create_target(
   #| }
 
 ///|
+extern "js" fn InstalledEffectMappingBorrow::retain_recovery(
+  self : Self,
+  keys : FixedArray[@effect.EffectDispatchKey],
+) -> @js_async.Promise[@effect_review.EffectConnectorRecovery] =
+  #| async (loan, keys) => {
+  #|   const recovery = await loan.retainRecovery(keys);
+  #|   return {kind: recovery.kind, observation_cid: recovery.observationCid, wire: recovery.wire};
+  #| }
+
+///|
 /// The adopted Request owns its Site loan until the checker and its children
 /// return. A denied Mapping uses the same base catalog as an absent Mapping.
 fn borrow_effect_check_context(

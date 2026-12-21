@@ -26,7 +26,7 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_file_effect_review_outputs_in_
   bind_dependencies : (NativeLocalEffectPreview) -> Unit raise Error,
   ports : NativeLocalFileEffectPorts[ScopeIssue],
   registered_targets~ : Array[NativeLocalRegisteredEffectPreviewTarget]? = None,
-) -> Unit raise Error {
+) -> NativeLocalEffectPreview raise Error {
   let { captured, proposals, materials, execution, limits, } = inputs
   let preview = ports.with_request(journal, () => {
     let preview = self.build_preview(
@@ -57,6 +57,7 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_file_effect_review_outputs_in_
       managed_run=Some(run),
     )
   })
+  preview
 }
 
 ///|
@@ -182,6 +183,7 @@ fn[ScopeIssue] NativeLocalFileEffectWork::finish_model_effect_in_original_read(
     },
     ports,
   )
+  |> ignore
   match
     self.save_review_in_original_read(
       journal,

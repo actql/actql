@@ -104,7 +104,7 @@ import {createInstalledRowEffectRecoveredMembers, createInstalledRowEffectRecove
 import {createInstalledRowEffectPhysicalRoute} from './installed-row-effect-physical-route.mjs';
 import {createInstalledRowEffectRecovery} from './installed-row-effect-recovery.mjs';
 import {createInstalledRowEffectCaptureEntry} from './installed-row-effect-capture-entry.mjs';
-import {createInstalledRowEffectCaptureStage} from './installed-row-effect-capture-stage.mjs';
+import {createInstalledRowEffectCaptureStage, finalizeCapturedEffectMemberRequests} from './installed-row-effect-capture-stage.mjs';
 import {createInstalledRowEffectCaptureValues} from './installed-row-effect-capture-values.mjs';
 import {createInstalledRowEffectFootprint, createInstalledRowEffectPreview,
   createInstalledRowEffectPreviewContext} from './installed-row-effect-preview.mjs';
@@ -242,6 +242,7 @@ type CreateTargetLoan = Readonly<{
     footprint: unknown;
     footprintWire: string;
   }>>;
+  retainRecovery(keys: readonly unknown[]): Promise<Readonly<{kind: string; observationCid: string; wire: string}>>;
   close(): Promise<boolean>;
 }>;
 const createTargetLoans = new WeakMap<Owner, (input: CreateTargetInput) => CreateTargetLoan>();
@@ -664,12 +665,15 @@ function createRowEffectStage(owners: readonly Owner[], environmentWire: string,
     const requestChildren: Parameters<typeof prepareInstalledRowCaptureChild>[0]['children'] = [];
     const rowsOf: Parameters<typeof createInstalledRowEffectCaptureRows<Member>>[0]['rowsOf'] = [];
     const observations: Parameters<typeof createInstalledRowEffectCaptureRows<Member>>[0]['observations'] = [];
+    let observed: Readonly<{description: Awaited<ReturnType<typeof describeMember>>;
+      entries: Parameters<typeof finalizeCapturedEffectMemberRequests>[0]['requests']}> | undefined;
     let started = false, running = false, closing = false;
     const retireRequestAliases = () => {
       if (running) return false;
       rowsOf.length = 0;
       observations.length = 0;
       proposalRows = undefined;
+      observed = undefined;
       return true;
     };
     const assertCurrent = () => {
@@ -735,6 +739,7 @@ function createRowEffectStage(owners: readonly Owner[], environmentWire: string,
           assertCurrent();
           const capability = admitCapability(member, entries, description, runInvocationCid, dispatchRequestCid, controlConstruction);
           const footprint = footprintOf(member, entries, controlConstruction);
+          observed = {description, entries};
           return Object.freeze({
             descriptor: Object.freeze({effectId: member.effectId, stageIndex: member.stageIndex,
               memberIndex: member.memberIndex, resource: member.resource}),
@@ -746,6 +751,29 @@ function createRowEffectStage(owners: readonly Owner[], environmentWire: string,
               value: row.entry.value, requestCid: row.entry.requestCid,
               identityWire: row.identityWire!, proposalWire: row.proposalWire!}))),
           });
+        } finally {running = false;}
+      },
+      async retainRecovery(keys) {
+        if (running || observed === undefined) return fail('InstalledEffectRecoveryUnavailable');
+        const {description, entries} = observed;
+        observed = undefined;
+        running = true;
+        try {
+          assertCurrent();
+          const finalized = await finalizeCapturedEffectMemberRequests({
+            member, owned, recipe, managedEffect, moon, prepared, identity, requests: entries,
+            keys, dispatchKeyCid: effect.dispatchKeyCid, requestChildren, requestEntry,
+            retireRequestAliases, assertCurrent, signal, fail,
+          });
+          assertCurrent();
+          return controlConstruction(undefined, () => {
+            const value = owned.recoveryEntry?.({member, current: description, entries: finalized});
+            if (value === undefined || typeof value.kind !== 'string' ||
+                typeof value.observationCid !== 'string' || typeof value.wire !== 'string') {
+              return fail('InstalledEffectRecoveryUnavailable');
+            }
+            return {kind: value.kind, observationCid: value.observationCid, wire: value.wire};
+          }, []);
         } finally {running = false;}
       },
       close() {

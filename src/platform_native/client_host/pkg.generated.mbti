@@ -17,6 +17,7 @@ import {
   "actql/actql/connectors/duckdb/standard_host",
   "actql/actql/connectors/local",
   "actql/actql/connectors/local/driver",
+  "actql/actql/connectors/mock/review",
   "actql/actql/connectors/salesforce/catalog",
   "actql/actql/connectors_builtin",
   "actql/actql/decode_core",
@@ -2267,6 +2268,7 @@ pub(all) struct NativeLocalEffectReviewMaterials {
   authoring_cid : String
   store_authority : String
   snapshots : Array[@actql/actql/run_publication.CapturedResultSnapshot]
+  connector_recovery : Array[@review.EffectConnectorRecovery]
 }
 
 pub(all) enum NativeLocalEffectReviewSaveIssue {
@@ -3368,6 +3370,7 @@ pub(all) enum NativeLocalReadSink {
 
 pub(all) struct NativeLocalRegisteredEffectPorts {
   observe_target : async (NativeLocalRegisteredEffectTargetInput) -> Result[NativeLocalRegisteredEffectPreviewTarget, NativeLocalFileEffectTargetIssue] noraise
+  retain_recovery : async (FixedArray[@effect_application.EffectDispatchKey]) -> Result[@review.EffectConnectorRecovery, NativeLocalFileEffectTargetIssue] noraise
   return_targets : async () -> Bool noraise
   stop : () -> Unit
 }

@@ -25,6 +25,40 @@ struct NativeLocalSavedEffectApprovalOriginal {
   checkpoint : @checkpoint.PersistedCheckpoint
   unit_definition_cid : String
   authority : String
+  connector_recovery : Array[@mock_review.EffectConnectorRecovery]
+}
+
+///|
+fn saved_effect_connector_recovery(
+  fields : @decode.ObjectView,
+  preview : @publication.EffectPreviewIdentity,
+) -> Result[
+  Array[@mock_review.EffectConnectorRecovery],
+  NativeClientRunJournalIssue,
+] {
+  guard @decode.lookup(fields, "connector_recovery") is Some(cursor) else {
+    return Ok([])
+  }
+  guard @decode.elements(cursor) is Ok(entries) &&
+    entries.length() == @publication.effect_preview_member_count(preview) else {
+    return Err(CustodyLost)
+  }
+  let recovered : Array[@mock_review.EffectConnectorRecovery] = []
+  for index, entry in entries {
+    guard @decode.closed_object(entry, [
+        "member_index", "kind", "observation_cid", "wire",
+      ])
+      is Ok(entry_fields) &&
+      @decode.lookup(entry_fields, "member_index") is Some(member_index) &&
+      @decode.int32(member_index) == Ok(index) &&
+      epoch_text(entry_fields, "kind") is Some(kind) &&
+      epoch_text(entry_fields, "observation_cid") is Some(observation_cid) &&
+      epoch_text(entry_fields, "wire") is Some(wire) else {
+      return Err(CustodyLost)
+    }
+    recovered.push({ kind, observation_cid, wire, })
+  }
+  Ok(recovered)
 }
 
 ///|
@@ -39,6 +73,7 @@ fn saved_effect_review_fields_from_cursor(
     "review_projection_cid", "authoring_context_cid", "captured_run_wire", "captured_run_cid",
     "result_definition_wires", "result_artifact_wires", "result_derivation_wires",
     "result_ordering_wires", "result_retention_wires", "result_schema_wires", "result_codec_cids",
+    "connector_recovery",
   ]
   let fields = match @decode.closed_object(cursor, names) {
     Ok(value) => value
@@ -522,6 +557,11 @@ fn saved_effect_approval_original_from_fields(
     Ok(value) => value
     Err(_) => return Err(Journal(CustodyLost))
   }
+  let connector_recovery = match
+    saved_effect_connector_recovery(fields, preview) {
+    Ok(value) => value
+    Err(issue) => return Err(Journal(issue))
+  }
   Ok({
     materials,
     invocation,
@@ -546,5 +586,6 @@ fn saved_effect_approval_original_from_fields(
     checkpoint: persisted,
     unit_definition_cid: unit,
     authority,
+    connector_recovery,
   })
 }

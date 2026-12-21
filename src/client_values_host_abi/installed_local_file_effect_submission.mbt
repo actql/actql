@@ -227,6 +227,11 @@ async fn InstalledLocalSubmission::run_file_effect(
               _ => Err(ObservationUnavailable)
             }
           },
+          retain_recovery: async fn(keys) noraise {
+            Ok(mapping.retain_recovery(keys).wait()) catch {
+              _ => Err(ObservationUnavailable)
+            }
+          },
           return_targets: async fn() noraise {
             mapping.return_targets().wait() catch {
               _ => false

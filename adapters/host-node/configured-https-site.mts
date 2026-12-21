@@ -197,6 +197,11 @@ export function configuredHttpsSite(runtime: ConfiguredHttpsSiteRuntime, ports?:
               if (targets !== undefined) throw new Error('InstalledEffectTargetCleanupPending');
               return borrowed.release();
             },
+            retainRecovery(keys: readonly unknown[]) {
+              borrowed.environment();
+              if (targets === undefined || targets === 'opening') throw new Error('InstalledEffectRecoveryUnavailable');
+              return targets.retainRecovery(keys);
+            },
             returnTargets: () => targets === 'opening' ? Promise.resolve(false)
               : targets === undefined ? Promise.resolve(true) : returnTarget(targets),
           });

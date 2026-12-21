@@ -78,6 +78,10 @@ pub(all) struct NativeLocalRegisteredEffectPorts {
     NativeLocalRegisteredEffectPreviewTarget,
     NativeLocalFileEffectTargetIssue,
   ] noraise
+  retain_recovery : async (FixedArray[@effect.EffectDispatchKey]) -> Result[
+    @mock_review.EffectConnectorRecovery,
+    NativeLocalFileEffectTargetIssue,
+  ] noraise
   return_targets : async () -> Bool noraise
   stop : () -> Unit
 }
@@ -757,7 +761,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_direct_in_original_read(
     Ok(value) => value
     Err(issue) => raise NativeLocalDirectFileEffectIssue::Journal(issue)
   }
-  self.prepare_file_effect_review_outputs_in_original_read(
+  let preview = self.prepare_file_effect_review_outputs_in_original_read(
     journal,
     run,
     { captured, proposals, materials: self.first.materials, execution, limits, },
@@ -781,8 +785,58 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_direct_in_original_read(
     ports,
     registered_targets~,
   )
-  if registered is Some(physical) && !(physical.return_targets)() {
-    raise NativeLocalDirectFileEffectIssue::Target(CleanupPending)
+  let connector_recovery = match registered {
+    None => []
+    Some(physical) => {
+      let keys = FixedArray::from_array(preview._retained_keys[0])
+      let recovery = match
+        operation.with_original_controlled_work(
+          installation.namespace_id,
+          @host.client_request_authority_scope_cid(request),
+          @publication.publication_contract_identity(self.first.definition),
+          async fn() noraise {
+            (physical.retain_recovery)(keys).map_err(issue => {
+              NativeLocalDirectFileEffectIssue::Target(issue)
+            })
+          },
+          issue => NativeLocalDirectFileEffectIssue::Store(issue),
+          stop=Some(physical.stop),
+        ) {
+        Ok(recovery) => recovery
+        Err(issue) => raise issue
+      }
+      progress()
+      // Transfer the sealed wire to the original Request before returning the
+      // connector's capture. The review writer accounts for its own encoding.
+      ports.with_request(journal, () => {
+        let construction = proposals.construction.unwrap_or_else(() => {
+          raise NativeLocalEffectPreviewIssue::Stage(Construction, None)
+        })
+        let capacity = @execution.preparation_representation_cost({
+          record_headers: 2L,
+          reference_slots: 4L,
+          scalar_words: 0L,
+          owned_utf16_units: recovery.kind.length().to_int64() +
+          recovery.observation_cid.length().to_int64() +
+          recovery.wire.length().to_int64(),
+          owned_wire_bytes: 0L,
+        }).bind(bytes => @execution.execution_capacity(bytes, bytes))
+        match construction.prepare_body_result(capacity) {
+          Ok(_) => ()
+          Err(issue) => {
+            (ports.report_proposal)(issue)
+            raise NativeLocalEffectPreviewIssue::Stage(
+              Construction,
+              Some(issue),
+            )
+          }
+        }
+      })
+      if !(physical.return_targets)() {
+        raise NativeLocalDirectFileEffectIssue::Target(CleanupPending)
+      }
+      [recovery]
+    }
   }
   match
     self.save_review_in_original_read(
@@ -796,6 +850,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_direct_in_original_read(
       Some(current),
       max_bytes,
       https_write~,
+      connector_recovery~,
     ) {
     Ok(_) => accepted
     Err(issue) => raise NativeLocalDirectFileEffectIssue::Review(issue)

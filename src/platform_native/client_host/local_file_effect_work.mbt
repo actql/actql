@@ -256,6 +256,7 @@ fn NativeLocalFileEffectWork::save_review_in_original_read(
   direct_current : (() -> Bool)?,
   max_bytes : Int32,
   https_write~ : NativeLocalConfiguredHttpsWrite? = None,
+  connector_recovery~ : Array[@mock_review.EffectConnectorRecovery] = [],
 ) -> Result[
   @host.ClientCheckpointWaitingProjection,
   NativeLocalEffectReviewSaveIssue,
@@ -292,6 +293,7 @@ fn NativeLocalFileEffectWork::save_review_in_original_read(
       ),
       store_authority: installation.store_authority_cid,
       snapshots: computation.snapshots,
+      connector_recovery,
     }
   }
   let direct = fn() -> NativeLocalDirectEffectReviewOwner? {
