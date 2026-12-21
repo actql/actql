@@ -76,7 +76,7 @@ test('two installed sources use normal public Local/HTTPS execution and owned re
       authorization, runtime: {
         sdk: new URL('../../packages/sdk/index.mjs', import.meta.url).href,
         local: new URL('./embedded-local.mjs', import.meta.url).href,
-        embeddedLocal: true, duckdbPackage,
+        duckdbPackage,
       }}, null, 2) + '\n');
     const report = async (caseName, action) => JSON.parse(await readFile(
       resolve(root, `${caseName}.${action}.json`), 'utf8'));
@@ -150,7 +150,7 @@ test('combined Journal resumes and inspects the original configured Source witho
       authorization: hostAuthorization(), runtime: {
         sdk: new URL('../../packages/sdk/index.mjs', import.meta.url).href,
         local: new URL('./embedded-local.mjs', import.meta.url).href,
-        embeddedLocal: true, duckdbPackage,
+        duckdbPackage,
       }}), {mode: 0o600});
     for (const [name, action] of [
       ['local-one-source', 'recover-exact'],
@@ -165,11 +165,14 @@ test('combined Journal resumes and inspects the original configured Source witho
         await runChild(configuration, action, name);
       });
     }
-    for (const name of ['https-delegated-source', 'https-same-profile-started']) {
-      await t.test(name, async () => {
-        await runChild(configuration, 'combined-crash', name, 'SIGKILL');
-        await runChild(configuration, 'combined-resume', name);
-      });
-    }
+    await t.test('https-delegated-source', async () => {
+      await runChild(configuration, 'combined-crash', 'https-delegated-source', 'SIGKILL');
+      await runChild(configuration, 'combined-resume', 'https-delegated-source');
+    });
+    await t.test('https-same-profile-started', async () => {
+      const name = 'https-same-profile-started';
+      await runChild(configuration, 'crash-first', name, 'SIGKILL');
+      await runChild(configuration, 'recover-started', name);
+    });
     scratch.passed();
   });
