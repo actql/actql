@@ -4002,7 +4002,7 @@ test "cold Store reclaims the original carrier staging files and capacity" {
 
 ///|
 test "live carrier staging returns the original reservation after file release" {
-  let (store, db, state, _, fixture, _, _) = native_result_staging_test_store(
+  let (store, db, state, authority, fixture, library, root) = native_result_staging_test_store(
     "live-carrier-stage", 64L,
   )
   let first = store
@@ -4027,20 +4027,64 @@ test "live carrier staging returns the original reservation after file release" 
   assert_eq(reader.next(2).unwrap().bytes, b"c")
   assert_true(reader.next(2).unwrap().eof)
   reader.finish().unwrap()
+  let pending_reader = first.open_reader().unwrap()
+  assert_eq(pending_reader.next(1).unwrap().bytes, b"a")
+  assert_true(first.file.unwrap().release() is Err(@retained_file.InvalidState))
+  assert_true(store.close() is Err(CleanupPending))
+  assert_true(
+    db.scan_after(@publication.PUBLICATION_STORE_INDEX_NAMESPACE, "")
+    is Err(@sqlite.NotFound),
+  )
+  let name = @run_host.client_local_journal_database_filename()
+  let journal = state.inspect_generation(name).unwrap().unwrap()
+  let ownership = store.root.private_ownership().unwrap()
+  fn require_writer_refused() -> Unit raise {
+    let contender = library
+      .open_existing_database(root + "/state/" + name, 65536L)
+      .unwrap()
+    defer contender.close_checked().unwrap()
+    let refused = open_store_owned_with_custody(
+      CombinedJournal(
+        (contender, state, { device: journal.device, inode: journal.inode, }),
+      ),
+      root + "/results",
+      authority,
+      64L,
+      8L,
+      65536L,
+      true,
+      root_ownership=Some(ownership),
+    )
+    guard refused is Err(CleanupRequired(failure)) else {
+      fail("another writer acquired the original carrier's Store")
+    }
+    assert_true(failure.issue() is Filesystem(@filesystem.Lock(_)))
+    failure.retry_cleanup().unwrap()
+  }
+  require_writer_refused()
   test_fail_root_sync(first.area.unwrap(), 1)
   assert_true(first.release() is Err(Filesystem(@filesystem.Cleanup(_))))
   assert_false(first.release_confirmed())
+  assert_true(pending_reader.next(1) is Err(@retained_file.InvalidState))
+  require_writer_refused()
   assert_eq(store.capacity_usage().unwrap().reserved_bytes, 6L)
-  assert_true(store.close() is Err(CleanupPending))
-  first.release().unwrap()
-  assert_true(first.release_confirmed())
+  second.release().unwrap()
   let remaining = store.capacity_usage().unwrap()
   assert_eq((remaining.reserved_bytes, remaining.reserved_objects), (3L, 1L))
-  second.release().unwrap()
+  assert_true(store.close() is Err(CleanupPending))
+  require_writer_refused()
+  first.release().unwrap()
+  assert_true(first.release_confirmed())
   let remaining = store.capacity_usage().unwrap()
   assert_eq((remaining.reserved_bytes, remaining.reserved_objects), (0L, 0L))
   assert_true(store.close().unwrap())
   db.close_checked().unwrap()
+  let (reopened, reopened_db) = reopen_native_result_staging_test_store(
+    library, root, state, ownership, authority, 64L,
+  )
+  assert_eq(reopened.capacity_usage().unwrap().reserved_bytes, 0L)
+  assert_true(reopened.close().unwrap())
+  reopened_db.close_checked().unwrap()
   state.close().unwrap()
 }
 
