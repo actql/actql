@@ -42,7 +42,7 @@ test "Native file Request keeps Query admission errors terminal" {
           selected
           is Err(NativeFileQueryContracts(ModelSource(InvalidContracts))),
         )
-      None => assert_true(selected is Ok(MissingQueryContracts))
+      None => assert_true(selected is Ok(MissingQueryContracts(_)))
     }
     abort_request_preparation_after_cleanup(parent).unwrap()
     assert_eq(@resources.ledger_usage(parent.ledger).live_reservations, 0)
@@ -934,6 +934,99 @@ test "installed Query returns only the closed protocol parser workspace" {
   )
   abort_request_preparation_after_cleanup(parent).unwrap()
   assert_eq(@resources.ledger_usage(parent.ledger).live_reservations, 0)
+}
+
+///|
+test "Native Query returns finished writers after retaining the original capture requirements" {
+  let contracts = prepare_installed_sequence_contracts(
+    source_query_original_registry,
+    source_query_original_values,
+    Some(source_query_original_fragment),
+    None,
+  ).unwrap()
+  for complete in [true, false] {
+    let (parent, input, prepared, request) = request_whole_source_fixture(
+      text=installed_query_tasks_document,
+    )
+    guard prepare_request_native_file_source_inputs(
+        parent,
+        input,
+        request,
+        None,
+      )
+      is Ok(MissingQueryContracts(direct)) else {
+      fail("the checked Query occurrences are already selected")
+    }
+    let capacity = parent.program_capacity.unwrap()
+    let funded = Ref((0L, 0L))
+    let captured = Ref([])
+    let result : Result[Array[ClientInstalledCaptureCapacity], String] = collect_request_native_query_capture_inputs(
+      parent,
+      input,
+      prepared,
+      direct,
+      original_row_query_contract_fixture,
+      original_row_evidence_contract_fixture,
+      protocols => {
+        assert_true(parent.phase == Selecting) catch {
+          _ => return Err("phase")
+        }
+        funded.val = @resources.preparation_capacity_working_extents(
+          capacity, input,
+        ).unwrap()
+        let declaration = pure_provider_declaration()
+        let captures = Array::makei(2, index => {
+          let requirement = prepare_capture_input_query_requirement(
+            prepared,
+            direct,
+            index,
+            contracts,
+            None,
+            None,
+          ).unwrap()
+          let selected = @row_source_host.prepare_row_source(
+            requirement, declaration,
+          ).unwrap()
+          let acquisition = @row_source_host.prepare_declared_row_acquisition_with_contracts(
+            selected,
+            declaration.connector_registration,
+            protocols,
+          ).unwrap()
+          installed_row_capture_capacity(acquisition).unwrap()
+        })
+        captured.val = captures
+        if complete {
+          Ok((captures, captures))
+        } else {
+          Err("collector")
+        }
+      },
+      _ => "request",
+    )
+    let after = @resources.preparation_capacity_working_extents(capacity, input).unwrap()
+    if complete {
+      let captures = result.unwrap()
+      assert_true(physical_equal(captures, captured.val))
+      let (r, e) = request_query_finished_capture_capacity(
+        prepared, direct, captures,
+      ).unwrap()
+      assert_true(r > 0L && e > r)
+      assert_eq(after, (funded.val.0 - r, funded.val.1 - e))
+      for capture in captures {
+        assert_true(
+          @encode.document_bytes(
+            @planning.query_requirement_document(capture.requirement),
+          ) >
+          0,
+        )
+      }
+    } else {
+      assert_true(result is Err("collector"))
+      assert_eq(after, funded.val)
+    }
+    abort_request_preparation_after_cleanup(parent).unwrap()
+    assert_eq(@resources.ledger_usage(parent.ledger).live_reservations, 0)
+  }
 }
 
 ///|

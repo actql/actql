@@ -95,6 +95,7 @@ fn[I] return_request_query_construction_workspace(
   input : I,
   prepared : @publication_host.PreparedClientProgram,
   execution_workspace : Int64,
+  retained_workspace~ : Int64 = 0L,
 ) -> Unit raise ClientRequestProgramPlanIssue {
   guard owner.phase == Selecting &&
     owner.input is Some(original) &&
@@ -103,14 +104,16 @@ fn[I] return_request_query_construction_workspace(
     physical_equal(body, prepared) &&
     owner.program_capacity is Some(capacity) &&
     owner.program_domain_quote is Some((r, e)) &&
-    execution_workspace >= 0L &&
+    retained_workspace >= 0L &&
+    retained_workspace < r &&
+    execution_workspace >= retained_workspace &&
     execution_workspace <= e else {
     raise Preparation(ForeignOriginal)
   }
   let result = @resources.reconcile_current_working_preparation_phase(
     capacity,
     input,
-    r,
+    r - retained_workspace,
     e - execution_workspace,
   )
   guard owner.phase == Selecting &&
@@ -214,5 +217,152 @@ fn request_query_acquisition_constructor_capacity(
     @execution.execution_capacity_retained_bytes(protocols)
   @execution.execution_capacity(retained, execution).map(quote => {
     (quote, protocol_workspace)
+  })
+}
+
+///|
+/// Run the installed Native/Node Query capture constructor under the same
+/// original Request. Its returned requirements own the completed documents.
+/// This scope returns writer backing before any physical RowRun can reserve.
+pub fn[I, T, E] collect_request_native_query_capture_inputs(
+  owner : ClientRequestPreparation[I],
+  input : I,
+  prepared : @publication_host.PreparedClientProgram,
+  direct : @publication_host.ClientDirectAcquisitionOccurrences,
+  query : String,
+  evidence : String,
+  collect : (@planning.QueryEvidenceContracts) -> Result[
+    (T, Array[ClientInstalledCaptureCapacity]),
+    E,
+  ],
+  refuse_file : (ClientRequestNativeFileSourceIssue) -> E,
+) -> Result[T, E] {
+  let refuse = issue => refuse_file(NativeFileQueryContracts(issue))
+  preparation_module_call(
+    () => {
+      guard owner.phase == ProgramPlanReserved &&
+        owner.input is Some(original) &&
+        physical_equal(original, input) &&
+        owner.compiled_program is Some(body) &&
+        physical_equal(body, prepared) &&
+        owner.program_capacity is Some(capacity) &&
+        owner.program_domain_quote is None &&
+        !owner.program_body_attempted &&
+        installed_direct_occurrences_match_owner(direct, Pure(prepared)) else {
+        return Err(refuse(Preparation(ForeignOriginal)))
+      }
+      let (protocols, _) = admit_request_query_acquisition_contracts_for_original(
+        owner, input, prepared, direct, query, evidence,
+      ) catch {
+        issue => return Err(refuse(issue))
+      }
+      let extent = match
+        @resources.preparation_capacity_working_extents(capacity, input) {
+        Err(issue) => return Err(refuse(Preparation(Capacity(issue))))
+        Ok(extent) => extent
+      }
+      owner.program_domain_quote = Some(extent)
+      owner.phase = Selecting
+      let (inputs, captures) = match collect(protocols) {
+        Err(issue) => return Err(issue)
+        Ok(value) => value
+      }
+      guard owner.program_domain_quote == Some(extent) &&
+        request_query_finished_capture_capacity(prepared, direct, captures)
+        is Some((retained, execution)) else {
+        return Err(refuse(Preparation(ForeignOriginal)))
+      }
+      return_request_query_construction_workspace(
+        owner,
+        input,
+        prepared,
+        execution,
+        retained_workspace=retained,
+      ) catch {
+        issue => return Err(refuse(issue))
+      }
+      owner.phase = ProgramPlanReserved
+      Ok(inputs)
+    },
+    () => if owner.phase == Selecting { owner.phase = ProgramBodyFailed },
+  )
+}
+
+///|
+// The only variable backing returned here belongs to the two finished writer
+// bodies. Keep the original protocols, CIDs, schema and collection backing.
+fn request_query_finished_capture_capacity(
+  prepared : @publication_host.PreparedClientProgram,
+  direct : @publication_host.ClientDirectAcquisitionOccurrences,
+  captures : Array[ClientInstalledCaptureCapacity],
+) -> (Int64, Int64)? {
+  guard captures.length() ==
+    @publication_host.client_direct_acquisition_occurrence_count(direct) &&
+    request_local_query_finished_writer_bytes() is Some(writer_workspace) else {
+    return None
+  }
+  let mut unused_documents = 0L
+  for index, capture in captures {
+    guard capture.acquisition is Some(acquisition) &&
+      physical_equal(
+        @row_source_host.row_acquisition_requirement(acquisition),
+        capture.requirement,
+      ) &&
+      @publication_host.client_direct_acquisition_occurrence_at(direct, index)
+      is Some((stage, source, task)) &&
+      task == index &&
+      @publication_host.client_query_requirement_matches_program(
+        prepared,
+        stage,
+        source,
+        capture.requirement,
+      ) else {
+      return None
+    }
+    let request = @planning.query_material_request(
+      @planning.query_requirement_material(capture.requirement),
+    )
+    let requirement = @planning.query_requirement_document(capture.requirement)
+    guard request_query_completed_document_surplus(request) is Some(request) &&
+      request_query_completed_document_surplus(requirement) is Some(requirement) &&
+      @execution.checked_preparation_add_product(unused_documents, request, 1L)
+      is Some(retained) &&
+      @execution.checked_preparation_add_product(retained, requirement, 1L)
+      is Some(next) else {
+      return None
+    }
+    unused_documents = next
+  }
+  guard @execution.checked_preparation_add_product(
+      unused_documents,
+      writer_workspace,
+      captures.length().to_int64(),
+    )
+    is Some(execution) else {
+    return None
+  }
+  Some((unused_documents, execution))
+}
+
+///|
+// Same writer inventory, now bounded by the actual immutable UTF-8 document
+// size. Keep its text (including conservative string backing), exact wire
+// bound, and all fixed controls. No re-encoding or provider work is needed.
+fn request_query_completed_document_surplus(
+  document : @encode.EncodedDocument,
+) -> Int64? {
+  let limit = installed_local_query_material_limits().max_bytes
+  let emitted = @encode.document_bytes(document)
+  guard emitted <= limit &&
+    @encode.text_writer_construction_inventory(limit, 1, 0) is Some(quoted) &&
+    @encode.text_writer_construction_inventory(emitted, 1, 0) is Some(actual) else {
+    return None
+  }
+  @execution.preparation_representation_cost({
+    record_headers: 0L,
+    reference_slots: 0L,
+    scalar_words: 0L,
+    owned_utf16_units: quoted.owned_utf16_units - actual.owned_utf16_units,
+    owned_wire_bytes: (limit - emitted).to_int64(),
   })
 }

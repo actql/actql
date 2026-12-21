@@ -76,12 +76,15 @@ pub fn[I] prepare_native_local_file_request_module(
   try {
     let selected = match
       @local.prepare_request_native_file_source_inputs(
-        parent, input, request, bodies,
+        parent,
+        input,
+        request,
+        None,
       ) {
       Ok(value) => value
       Err(issue) => raise FilePreparationStop(FileInputs(issue))
     }
-    let (protocols, direct) = match selected {
+    let direct = match selected {
       @local.WholeSourceInputs(direct, originals) =>
         return prepare_native_local_whole_files_request_module(
           parent,
@@ -95,20 +98,30 @@ pub fn[I] prepare_native_local_file_request_module(
           originals,
           site~,
         )
-      @local.QuerySourceInputs(protocols, direct) => (protocols, direct)
-      @local.MissingQueryContracts =>
-        raise FilePreparationStop(MissingQueryContracts)
+      @local.MissingQueryContracts(direct) => direct
+      @local.QuerySourceInputs(_, _) => raise FilePreparationStop(Selection)
     }
-    let (sources, capacities, transport, executing) = native_capture_inputs_result(
-      @local.collect_request_native_capture_inputs(parent, input, prepared, () => {
-        Ok(
-          collect_native_query_capture_inputs(
+    guard bodies is Some((query, evidence)) else {
+      raise FilePreparationStop(MissingQueryContracts)
+    }
+    let (sources, capacities, transport, executing) = native_local_file_preparation_result(
+      @local.collect_request_native_query_capture_inputs(
+        parent,
+        input,
+        prepared,
+        direct,
+        query,
+        evidence,
+        protocols => {
+          let collected = collect_native_query_capture_inputs(
             prepared, sources, direct, protocols, contracts, assets, site,
-          ),
-        ) catch {
-          FilePreparationStop(issue) => Err(issue)
-        }
-      }),
+          ) catch {
+            FilePreparationStop(issue) => return Err(issue)
+          }
+          Ok((collected, collected.1))
+        },
+        issue => FileInputs(issue),
+      ),
     )
     prepare_native_installed_capture_module(
       parent,

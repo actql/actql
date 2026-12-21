@@ -866,7 +866,7 @@ pub enum ClientRequestNativeFileSourceInputs {
     @planning.QueryEvidenceContracts,
     @publication_host.ClientDirectAcquisitionOccurrences,
   )
-  MissingQueryContracts
+  MissingQueryContracts(@publication_host.ClientDirectAcquisitionOccurrences)
 }
 
 ///|
@@ -1000,7 +1000,7 @@ pub fn[I] prepare_request_native_file_source_inputs(
       owner.program_domain_quote = None
       owner.phase = ProgramPlanReserved
       guard bodies is Some((query, evidence)) else {
-        return Ok(MissingQueryContracts)
+        return Ok(MissingQueryContracts(direct))
       }
       let (contracts, occurrences) = admit_request_query_acquisition_contracts_for_original(
         owner, input, prepared, direct, query, evidence,
