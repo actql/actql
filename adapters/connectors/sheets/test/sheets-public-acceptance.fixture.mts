@@ -15,10 +15,10 @@ import {blankGridRows, columns, errorGridRows, expectedRows, sheetsRoutes}
 import {rangeProgram} from './sheets-range-program.fixture.mjs';
 import {clearProgram} from './sheets-clear-program.fixture.mjs';
 import type {KeyObject} from 'node:crypto';
-import type {AddressInfo} from 'node:net';
 import type {TestContext} from 'node:test';
 import type {Client, Execution, RunReference, RunState} from '@actql/sdk';
-import type {connect as connectLocal, LocalRunObserver, publishEffect, publishSource} from '@actql/local-node';
+import type {LocalRunObserver, publishEffect, publishSource} from '@actql/local-node';
+import type {connect as connectLocal} from '@actql/node';
 import type {openInstalledRemoteHttpHost as openRemoteHost} from '@actql/local-node/http-host';
 import type {canonicalJson as configurationJson} from '@actql/sdk/host-port';
 import type {fixtureCertificates as certificates, openHttpsExchangeFixture as httpsFixture}
@@ -41,38 +41,31 @@ type ApiOptions = NonNullable<Parameters<typeof httpsFixture>[1]>;
 type Fault = NonNullable<ApiOptions['faults']>[number];
 type ApprovalPolicy = 'delegate' | 'allow' | 'deny';
 type InstallationOptions = Readonly<{
-  faults?: readonly Fault[]; commit?: ApprovalPolicy; reviewerPrincipal?: string;
-  rangeCommand?: RangeCommand; resumeAfterAnswer?: boolean;
+  faults?: readonly Fault[]; commit?: ApprovalPolicy; rangeCommand?: RangeCommand;
 }>;
 type ReplayRefusal = 'different-principal' | 'different-account' | 'different-root' | 'changed-profile';
 type RouteState = Parameters<typeof sheetsRoutes>[0];
 type FixtureState = RouteState & Required<Pick<RouteState, 'appended'>> & {
   acceptanceComplete?: boolean; physicalAppendObserved?: boolean;
 };
-type Observation = Readonly<{
-  ref?: RunReference; resourceUsage?: Readonly<Record<string, string>>;
-  code?: unknown; cause?: Readonly<{code?: unknown}>; error?: Readonly<{code?: unknown}>; reason?: unknown;
-}>;
 type Diagnostic = Readonly<{
   code?: unknown; message?: unknown; issue?: unknown; cause?: Diagnostic; primaryFailure?: Diagnostic;
   cleanupPending?: unknown; outcome?: Readonly<{problem?: unknown}>;
 }>;
-export type OpenPublishedSheetsSource = (input: Readonly<{
+export type AdoptPublishedSheetsSite = (input: Readonly<{
   root: string;
   profilePath: string;
   profile: object;
   site: object;
   sourceConnection: string;
   principal: string;
-  resolveSourceSecret(): Promise<string>;
-  observe: LocalRunObserver;
-  local: boolean;
-  tls: Pick<Awaited<ReturnType<typeof certificates>>, 'key' | 'cert'>;
-}>) => Promise<Readonly<{client: Client; close(): Promise<void>}>>;
+  resources: readonly string[];
+  cancellation: boolean;
+}>) => Promise<Readonly<{directory: string; account: Uint8Array}>>;
 
 type Acceptance = Readonly<{
   connect(options: Readonly<{mode: 'remote'; endpoint: string; token: string; durability: 'durable'}>): Promise<Client>;
-  connectEmbeddedLocal: typeof connectLocal;
+  connectLocal: typeof connectLocal;
   openInstalledRemoteHttpHost: typeof openRemoteHost;
   publishInstalledSource: typeof publishSource;
   publishInstalledEffect: typeof publishEffect;
@@ -80,7 +73,7 @@ type Acceptance = Readonly<{
   fixtureCertificates: typeof certificates;
   openHttpsExchangeFixture: typeof httpsFixture;
   replayEntry: URL; scratch: string;
-  openPublishedSource: OpenPublishedSheetsSource;
+  adoptPublishedSite: AdoptPublishedSheetsSite;
 }>;
 
 // Close live handles even when the caller retains the original fixture custody.
@@ -95,10 +88,10 @@ export async function closeSheetsAcceptanceCustody({root, closers = [],
   }
 }
 
-export async function registerSheetsAcceptance({connect, connectEmbeddedLocal,
+export async function registerSheetsAcceptance({connect, connectLocal,
   openInstalledRemoteHttpHost, publishInstalledSource, publishInstalledEffect,
   canonicalJson, fixtureCertificates, openHttpsExchangeFixture,
-  replayEntry, scratch, openPublishedSource}: Acceptance) {
+  replayEntry, scratch, adoptPublishedSite}: Acceptance) {
 // Independent profile versions, not values extracted from implementation source.
 const SHEETS_SITE_VERSION = 'actql-installed-sheets-site/0.1';
 const SHEETS_SOURCE_VERSION = 'actql-installed-sheets-source/0.1';
@@ -117,7 +110,7 @@ const outcomePolls = 400;
 const resumedOutcomePolls = outcomePolls + Math.ceil((resumeLeaseMs + 100) / pollIntervalMs);
 const secret = async () => 'fixture-only-secret';
 const pem = (key: KeyObject) => key.export({type: key.type === 'private' ? 'pkcs8' : 'spki', format: 'pem'});
-const reviewerKeys = generateKeyPairSync('ed25519'), hostKeys = generateKeyPairSync('ed25519');
+const reviewerKeys = generateKeyPairSync('ed25519');
 const signer = {keyId: 'reviewer-key', reviewerId: 'reviewer',
   sign: (bytes: Uint8Array) => sign(null, bytes, reviewerKeys.privateKey)};
 const entry = (entry_id: string, outcome: string, connection: string, resource: string, operation: string) => ({
@@ -140,12 +133,6 @@ const configuration = (connection: string, commit: ApprovalPolicy = 'delegate', 
     {entry_id: 'run', outcome: 'allow', exclusions: [], principal: {all: true},
       connection: {all: true}, resource: {all: true}, operation: {any_of: ['write']}},
   ].sort((a, b) => a.entry_id < b.entry_id ? -1 : a.entry_id > b.entry_id ? 1 : 0)});
-const authorization = (accountConfiguration: string, reviewerPrincipal = 'reviewer-principal') => ({accountConfiguration,
-  reviewers: [{keyId: 'reviewer-key', reviewerId: 'reviewer',
-    principalId: reviewerPrincipal, publicKey: pem(reviewerKeys.publicKey)}],
-  reviewReaders: [reviewerPrincipal], hostKey: {keyId: 'host-key', privateKey: pem(hostKeys.privateKey)},
-  leaseMs: resumeLeaseMs, resumeAfterAnswer: false});
-
 const readProgram = JSON.stringify({version: 'actql/0.1', id: 'sheets-read', stages: [{
   id: 'read', inputs: {sheet: {connector: 'sheet-book', resource: 'rows'}},
   steps: [{filter: 'true', as: 'scanned'},
@@ -177,10 +164,11 @@ const settled = (execution: Execution) => until(async () => {
   return terminal.has(current.status) || current.status === 'waiting_checkpoint' ? current : undefined;
 });
 
-async function installation(t: TestContext, {faults = [], commit = 'delegate', reviewerPrincipal,
-  rangeCommand = false, resumeAfterAnswer = false}: InstallationOptions = {}) {
+async function installation(t: TestContext, {faults = [], commit = 'delegate',
+  rangeCommand = false}: InstallationOptions = {}) {
   const state: FixtureState = {appended: [], ...(rangeCommand ? {rangeCommand, updated: [], cleared: []} : {})};
-  const observations: [name: string, detail: Observation | undefined][] = [];
+  const observations: [name: Parameters<LocalRunObserver>[0], detail: Parameters<LocalRunObserver>[1]][] = [];
+  const observe: LocalRunObserver = (name, detail) => { observations.push([name, detail]); };
   const api = await openHttpsExchangeFixture(t, {routes: sheetsRoutes(state), faults});
   const root = await mkdtemp(join(scratch, 'host-'));
   const closers: Close[] = [];
@@ -223,54 +211,49 @@ async function installation(t: TestContext, {faults = [], commit = 'delegate', r
       throw error;
     }
   };
-  function openEffect(local: true): Promise<ConnectedLocal>;
-  function openEffect(local?: false): Promise<ConnectedRemote>;
-  function openEffect(local: boolean): Promise<Connection>;
-  async function openEffect(local = false): Promise<Connection> {
-    const openObserved = async <Value,>(action: () => Promise<Value>) => {
-      try { return await action(); }
-      catch (error) {
-        const tag = (value: unknown) => typeof value === 'string' && /^[A-Za-z][A-Za-z0-9_]{0,100}$/u.test(value)
-          ? value : undefined;
-        const causes = [];
-        for (let cause = error as Diagnostic | undefined, depth = 0; cause && depth < 4; cause = cause.cause, depth++) {
-          causes.push({code: tag(cause.code), messageTag: tag(cause.message),
-            primaryCode: tag(cause.primaryFailure?.code),
-            primaryTag: tag(cause.primaryFailure?.message), cleanupPending: cause.cleanupPending});
-        }
-        t.diagnostic(JSON.stringify({initialization: causes}));
-        throw error;
-      }
-    };
-    const options = {directory, effectProfilePath, resolveEffectSecret: secret,
-      authorization: {...authorization(account, reviewerPrincipal), resumeAfterAnswer,
-        observe(name: string, detail: Observation | undefined) {
-          observations.push([name, detail]);
-        }}, ...(rangeCommand ? {sourceProfilePath, resolveSourceSecret: secret} : {})};
-    if (local) {
-      const client = await openObserved(() => connectEmbeddedLocal({mode: 'local', owner: 'local', durability: 'durable',
-        installation: options}));
-      closers.push(() => client.close());
-      return {client};
-    }
-    const host = await openObserved(() => openInstalledRemoteHttpHost({...options,
-      authenticate: header => new Map([['owner-token', owner], ['reviewer-token', 'reviewer-principal']])
-        .get(header?.replace(/^Bearer /u, '') as string)}));
+  let adoptedSite: ReturnType<AdoptPublishedSheetsSite> | undefined;
+  const adopted = (cancellation: boolean) => adoptedSite ??= adoptPublishedSite({
+    root, profilePath: sourceProfilePath, profile: sourceProfile, site, sourceConnection: connection,
+    principal: owner, resources: rangeCommand ? ['rows', 'range_target'] : ['rows'], cancellation,
+  });
+
+  async function openLocal(cancellation: boolean): Promise<ConnectedLocal> {
+    const {directory} = await adopted(cancellation);
+    const client = await connectLocal({mode: 'local', owner: 'local', durability: 'durable',
+      installation: {directory, resolveSourceSecret: secret, authorization: {observe}}});
+    closers.push(() => client.close());
+    return {client};
+  }
+
+  async function openRemote(cancellation: boolean): Promise<ConnectedRemote> {
+    const {directory, account} = await adopted(cancellation);
+    const host = await openInstalledRemoteHttpHost({directory, resolveSourceSecret: secret,
+      authorization: {principal: owner, connection: 'cli', realization: 'row-source-acquired', observe,
+        currentAccount: principal => principal === owner || principal === 'reviewer-principal' ? account : undefined},
+      authenticate: header => new Map([['Bearer owner-token', owner], ['Bearer reviewer-token', 'reviewer-principal']])
+        .get(header ?? '')});
     const server = createServer({key: tls.key, cert: tls.cert}, host.handler);
-    await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
     let closed = false;
     const close = async () => {
       if (closed) return;
-      server.closeAllConnections();
-      await new Promise<Error | undefined>(resolve => server.close(resolve));
+      if (server.listening) {
+        server.closeAllConnections();
+        await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+      }
       await host.close();
       closed = true;
     };
     closers.push(close);
+    await new Promise<void>((resolve, reject) => {
+      server.once('error', reject);
+      server.listen(0, '127.0.0.1', resolve);
+    });
     const as = async (token: string) => {
       let client;
       try {
-        client = await connect({mode: 'remote', endpoint: `https://127.0.0.1:${(server.address() as AddressInfo).port}/`,
+        const address = server.address();
+        assert(address && typeof address === 'object');
+        client = await connect({mode: 'remote', endpoint: `https://127.0.0.1:${address.port}/`,
           token, durability: 'durable'});
       } catch (error) {
         t.diagnostic(JSON.stringify({code: (error as Diagnostic).code, cause: (error as Diagnostic).cause?.code,
@@ -282,36 +265,40 @@ async function installation(t: TestContext, {faults = [], commit = 'delegate', r
     };
     return {as, close};
   }
+  // Submit the original Sheets Programs through the adopted Host. Provider
+  // declarations do not install a dispatch owner for Sheets Effects.
+  function openEffect(local: true): Promise<ConnectedLocal>;
+  function openEffect(local?: false): Promise<ConnectedRemote>;
+  function openEffect(local: boolean): Promise<Connection>;
+  function openEffect(local = false): Promise<Connection> {
+    return local ? openLocal(true) : openRemote(true);
+  }
+
   async function openRead(local: boolean): Promise<Client> {
-    const {client, close} = await openPublishedSource({
-      root, profilePath: sourceProfilePath, profile: sourceProfile, site,
-      sourceConnection: connection, principal: owner, resolveSourceSecret: secret, local, tls,
-      observe(name, detail) { observations.push([name, detail]); },
-    });
-    closers.push(close);
-    return client;
+    return local ? (await openLocal(false)).client : (await openRemote(false)).as('owner-token');
   }
   return {api, state, publish, openEffect, openRead, root, observations,
     async replayInNewProcess(ref: RunReference, expectedStatus: RunState['status'], expectedRows?: readonly unknown[],
         observeReadOnly?: true, refusal?: ReplayRefusal) {
       const configPath = join(root, 'replay-fixture.json');
-      const configured = authorization(refusal === 'different-account'
-        ? canonicalJson({...JSON.parse(account), account_id: 'different-sheets-account'}) : account,
-      reviewerPrincipal);
+      const {directory} = await adopted(true);
       const selectedDirectory = refusal === 'different-root' ? join(root, 'different-installation') : directory;
       if (refusal === 'different-root') await cp(directory, selectedDirectory, {recursive: true, errorOnExist: true});
-      const profilePath = join(directory, 'source', 'run-policy-profile.json');
-      const originalProfile = refusal === 'changed-profile' ? await readFile(profilePath) : undefined;
-      if (originalProfile !== undefined) await writeFile(profilePath, Buffer.concat([originalProfile, Buffer.from(' ')]));
-      await writeFile(configPath, JSON.stringify({ref, expectedStatus,
-        observeReadOnly,
-        ...(refusal === undefined ? {} : {expectedRefusal: 'InstalledHostJournalCleanupPending'}),
-        ...(refusal === 'different-principal' ? {alternatePrincipal: `${owner}-different`} : {}),
-        ...(expectedRows === undefined ? {} : {expectedRows}),
-        installation: {directory: selectedDirectory, effectProfilePath,
-          ...(rangeCommand ? {sourceProfilePath} : {}),
-          authorization: configured}}), {mode: 0o600});
+      const changed = refusal === 'changed-profile' ? join(directory, 'source', 'source-installation.json') :
+        refusal === 'different-account' ? join(directory, 'source', 'account.json') : undefined;
+      const original = changed === undefined ? undefined : await readFile(changed);
       try {
+        if (changed !== undefined && original !== undefined) {
+          await writeFile(changed, refusal === 'different-account'
+            ? canonicalJson({...JSON.parse(original.toString('utf8')), account_id: 'different-sheets-account'})
+            : Buffer.concat([original, Buffer.from(' ')]));
+        }
+        await writeFile(configPath, JSON.stringify({ref, expectedStatus,
+          observeReadOnly,
+          ...(refusal === undefined ? {} : {expectedRefusal: 'InstalledHostJournalCleanupPending'}),
+          ...(refusal === 'different-principal' ? {alternatePrincipal: `${owner}-different`} : {}),
+          ...(expectedRows === undefined ? {} : {expectedRows}),
+          directory: selectedDirectory}), {mode: 0o600});
         const database = join(selectedDirectory, 'state', 'client.sqlite3');
         const before = refusal === undefined ? undefined : await readFile(database);
         const {stdout} = await promisify(execFile)(process.execPath,
@@ -320,7 +307,7 @@ async function installation(t: TestContext, {faults = [], commit = 'delegate', r
         assert.match(stdout, refusal === undefined ? /SHEETS_REPLAY_VERIFIED/u : /SHEETS_REPLAY_REFUSED/u);
         if (before !== undefined) assert.deepEqual(await readFile(database), before);
       } finally {
-        if (originalProfile !== undefined) await writeFile(profilePath, originalProfile);
+        if (changed !== undefined && original !== undefined) await writeFile(changed, original);
       }
     },
     async revoke() {
@@ -369,8 +356,7 @@ const row = {text: '=literal e\u0301\r\n', number: 0, flag: false};
 
 test('Sheets clear Command retains original requests through Local and HTTPS approval and cold restore', async t => {
   for (const local of [true, false]) {
-    const setup = await installation(t, {rangeCommand: 'clear', resumeAfterAnswer: true,
-      ...(local ? {reviewerPrincipal: owner} : {})});
+    const setup = await installation(t, {rangeCommand: 'clear'});
     const [command] = (await setup.publish(true)).commands!;
     assert.equal(command.commandRef, 'command:sheet-book.sheets.clear_range.v1');
     const first = await setup.openEffect(local);
@@ -409,8 +395,7 @@ test('Sheets clear Command retains original requests through Local and HTTPS app
 });
 
 test('Sheets clear keeps a lost response Unknown after cold restart without resend', async t => {
-  const setup = await installation(t, {rangeCommand: 'clear', reviewerPrincipal: owner, resumeAfterAnswer: true,
-    faults: [{kind: 'apply-then-lose-reply', method: 'POST', pathname: '/v4/spreadsheets/book:batchUpdate'}]});
+  const setup = await installation(t, {rangeCommand: 'clear', faults: [{kind: 'apply-then-lose-reply', method: 'POST', pathname: '/v4/spreadsheets/book:batchUpdate'}]});
   const [command] = (await setup.publish(true)).commands!;
   const first = await setup.openEffect(true), client = first.client;
   const execution = await client.startSource(clearProgram(command.commandRef), {
@@ -423,21 +408,15 @@ test('Sheets clear keeps a lost response Unknown after cold restart without rese
   const unknown = await until(async () => {
     const current = await execution.status();
     lastStatus = current.status;
-    return current.status === 'needs_reconciliation' || terminal.has(current.status) ||
-      setup.observations.some(([name]) => name === 'effect_resume_failed') ? current : undefined;
+    return current.status === 'needs_reconciliation' || terminal.has(current.status) ? current : undefined;
   }, resumedOutcomePolls).catch(error => {
     t.diagnostic(JSON.stringify({phase: 'clear-post-approval', status: lastStatus,
       clearedBatches: setup.state.cleared!.length,
-      resumeClaims: setup.observations.filter(([name]) => name === 'resume_claimed').length,
-      resumeFailures: setup.observations.filter(([name]) => name === 'effect_resume_failed')
-        .map(([, detail]) => typeof detail?.code === 'string' && /^[A-Za-z][A-Za-z0-9_]{0,100}$/u.test(detail.code)
-          ? detail.code : 'UnavailableErrorTag')}));
+      observations: setup.observations.map(([name]) => name)}));
     throw error;
   });
   assert.equal(unknown.status, 'needs_reconciliation', JSON.stringify({status: unknown.status,
-    resumeFailures: setup.observations.filter(([name]) => name === 'effect_resume_failed')
-      .map(([, detail]) => typeof detail?.code === 'string' && /^[A-Za-z][A-Za-z0-9_]{0,100}$/u.test(detail.code)
-        ? detail.code : 'UnavailableErrorTag')}));
+    observations: setup.observations.map(([name]) => name)}));
   assert.equal(unknown.result_available, false);
   assert.equal(setup.state.cleared!.length, 1);
   const before = setup.api.seen().length;
@@ -453,8 +432,7 @@ test('Sheets clear keeps a lost response Unknown after cold restart without rese
 test('Sheets range Command uses the real Local and HTTPS approval owners and original saved request', async t => {
   const rows = [row, {...row, text: 'second', number: -2.5, flag: true}];
   for (const local of [true, false]) {
-    const setup = await installation(t, {rangeCommand: true, resumeAfterAnswer: true,
-      ...(local ? {reviewerPrincipal: owner} : {})});
+    const setup = await installation(t, {rangeCommand: true});
     const [command] = (await setup.publish(true)).commands!;
     assert.equal(command.resource, 'range_target');
     const first = await setup.openEffect(local);
@@ -468,17 +446,11 @@ test('Sheets range Command uses the real Local and HTTPS approval owners and ori
     await execution.reconcile();
     const done = await until(async () => {
       const current = await execution.status();
-      return terminal.has(current.status) || current.status === 'needs_reconciliation' ||
-        setup.observations.some(([name]) => name === 'effect_resume_failed')
-        ? current : undefined;
+      return terminal.has(current.status) || current.status === 'needs_reconciliation' ? current : undefined;
     });
-    const safeTag = (value: unknown) => typeof value === 'string' && /^[A-Za-z][A-Za-z0-9_]{0,100}$/u.test(value)
-      ? value : undefined;
     assert.equal(done.status, 'succeeded', JSON.stringify({status: done.status,
       nextAction: done.next_action?.kind, updates: setup.state.updated!.length,
-      observations: setup.observations.map(([name, detail]) => ({name,
-        code: safeTag(detail?.code), cause: safeTag(detail?.cause?.code),
-        error: safeTag(detail?.error?.code), reason: safeTag(detail?.reason)}))}));
+      observations: setup.observations.map(([name]) => name)}));
     assert.deepEqual(await execution.result('answer').all(), [{rows}]);
     assert.deepEqual(setup.state.updated, [[
       [{stringValue: '=literal e\u0301\r\n'}, {numberValue: 0}, {boolValue: false}],
@@ -493,8 +465,7 @@ test('Sheets range Command uses the real Local and HTTPS approval owners and ori
 });
 
 test('Sheets range Command retains an unknown acknowledgement across process restart without resend', async t => {
-  const setup = await installation(t, {rangeCommand: true, reviewerPrincipal: owner, resumeAfterAnswer: true,
-    faults: [{kind: 'apply-then-lose-reply', method: 'POST', pathname: '/v4/spreadsheets/book:batchUpdate'}]});
+  const setup = await installation(t, {rangeCommand: true, faults: [{kind: 'apply-then-lose-reply', method: 'POST', pathname: '/v4/spreadsheets/book:batchUpdate'}]});
   const [command] = (await setup.publish(true)).commands!;
   const first = await setup.openEffect(true);
   const client = first.client;
@@ -509,21 +480,15 @@ test('Sheets range Command retains an unknown acknowledgement across process res
   const unknown = await until(async () => {
     const value = await execution.status();
     lastStatus = value.status;
-    return value.status === 'needs_reconciliation' || terminal.has(value.status) ||
-      setup.observations.some(([name]) => name === 'effect_resume_failed') ? value : undefined;
+    return value.status === 'needs_reconciliation' || terminal.has(value.status) ? value : undefined;
   }, resumedOutcomePolls).catch(error => {
     t.diagnostic(JSON.stringify({phase: 'range-post-approval', status: lastStatus,
       updatedBatches: setup.state.updated!.length,
-      resumeClaims: setup.observations.filter(([name]) => name === 'resume_claimed').length,
-      resumeFailures: setup.observations.filter(([name]) => name === 'effect_resume_failed')
-        .map(([, detail]) => typeof detail?.code === 'string' && /^[A-Za-z][A-Za-z0-9_]{0,100}$/u.test(detail.code)
-          ? detail.code : 'UnavailableErrorTag')}));
+      observations: setup.observations.map(([name]) => name)}));
     throw error;
   });
   assert.equal(unknown.status, 'needs_reconciliation', JSON.stringify({status: unknown.status,
-    resumeFailures: setup.observations.filter(([name]) => name === 'effect_resume_failed')
-      .map(([, detail]) => typeof detail?.code === 'string' && /^[A-Za-z][A-Za-z0-9_]{0,100}$/u.test(detail.code)
-        ? detail.code : 'UnavailableErrorTag')}));
+    observations: setup.observations.map(([name]) => name)}));
   assert.equal(unknown.result_available, false);
   assert.equal(setup.state.updated!.length, 1);
   const before = setup.api.seen().length;
@@ -589,7 +554,7 @@ test('Sheets partial success retains the successful prefix and stops after an un
 });
 
 test('Sheets Local append approves a complete Set and retains equal rows as separate sends', async t => {
-  const setup = await installation(t, {reviewerPrincipal: owner, resumeAfterAnswer: true});
+  const setup = await installation(t);
   const {first, execution, state} = await preparedAppend(setup, [row, row], {local: true});
   assert.equal(state.status, 'waiting_checkpoint', JSON.stringify(state));
   assert.equal(setup.state.appended.length, 0);
@@ -693,7 +658,7 @@ test('Sheets unrepresentable cells and missing approval refuse before physical a
 test('Sheets cleanup retry keeps the same Journal owner and never repeats append', async t => {
   const setup = await installation(t);
   const execution = await approvedAppend(setup, [row]);
-  const fault = failFirstCombinedJournalClose(join(setup.root, 'state'), t.mock);
+  const fault = failFirstCombinedJournalClose(join(setup.root, 'adopted'), t.mock);
   const resumed = await setup.openEffect();
   const attached = await (await resumed.as('owner-token')).attach(execution.ref);
   assert.equal((await settled(attached)).status, 'succeeded');

@@ -74,6 +74,19 @@ all-principals permissions.
 
 ```sh
 node acceptance.mjs setup
+node acceptance.mjs publish local normal
+node acceptance.mjs publish https normal
+```
+
+After publication, adopt each case with the installed Native CLI and its
+operator configuration before opening a Node Host. Bind the case's
+`account.json`, `source.json`, `site.json`, checked Source environment and
+publication to the case's `state/` directory. For HTTPS select the current OS
+principal, connection `cli` and realization `row-source-acquired`. The Node
+Host opens that existing directory and reads the case's Account for HTTPS
+authorization.
+
+```sh
 node acceptance.mjs read local normal
 node acceptance.mjs read https normal
 ```
@@ -91,7 +104,11 @@ original submission without another credential use.
 
 After explicit permission, change only `appendPermissionConfirmed` to true.
 Inspect the marker, numeric target and two-row limit before submitting.
-Run these commands **once, in order**, as separate processes:
+Publish the collection Mapping with `node acceptance.mjs publish https append`
+before adopting `append-https/state`. This retains the Mapping for the original
+Values/create Program. The adopted Host currently lacks Sheets Effect dispatch
+for append. These commands retain the intended acceptance boundary and run
+**once, in order**, as separate processes:
 
 ```sh
 node acceptance.mjs append-start https
@@ -100,8 +117,7 @@ node acceptance.mjs resume https
 node acceptance.mjs replay https
 ```
 
-The first command publishes the collection Mapping and submits a normal
-Values/create Program. It retains the original submission and Run references,
+`append-start` retains the original submission and Run references,
 waits at the common Effect Set Checkpoint, and checks zero append credential
 uses. Approval resolves that Set using the separate reviewer's installed key;
 it does not create per-row approvals. The next process resumes the **same Run**,

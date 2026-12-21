@@ -3,9 +3,9 @@
 // All product imports must resolve from the external release installation.
 import assert from 'node:assert/strict';
 import {generateKeyPairSync, randomBytes, sign, type KeyObject} from 'node:crypto';
+import {readFileSync} from 'node:fs';
 import {mkdir, readFile, writeFile} from 'node:fs/promises';
 import {createServer} from 'node:https';
-import type {AddressInfo} from 'node:net';
 import {userInfo} from 'node:os';
 import {join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
@@ -70,59 +70,81 @@ const account = canonicalJson({version: 'actql-execution-account-config/0.1',
     entry('append', 'delegate', 'append_rows', 'effect'),
     entry('append-read', 'allow', 'append_rows', 'read'),
     entry('read', 'allow', 'rows', 'read'),
-    {entry_id: 'run', outcome: 'allow', principal: {any_of: [owner]},
-      connection: {all: true}, resource: {all: true},
+    {entry_id: 'host-publish', outcome: 'allow', principal: {any_of: [owner]},
+      connection: {any_of: ['cli']}, resource: {any_of: ['run']},
+      operation: {any_of: ['publish', 'submit']}, exclusions: []},
+    {entry_id: 'host-read', outcome: 'allow', principal: {any_of: [owner]},
+      connection: {any_of: ['cli']}, resource: {any_of: ['run', 'result/answer']},
+      operation: {any_of: ['read']}, exclusions: []},
+    {entry_id: 'host-write', outcome: 'allow', principal: {any_of: [owner]},
+      connection: {any_of: ['cli']}, resource: {any_of: ['row-source-acquired']},
       operation: {any_of: ['write']}, exclusions: []},
-  ]});
+    {entry_id: 'host-review', outcome: 'allow', principal: {any_of: [reviewer]},
+      connection: {any_of: ['cli']}, resource: {any_of: ['run']},
+      operation: {any_of: ['read', 'resolve']}, exclusions: []},
+  ].sort((left, right) => left.entry_id.localeCompare(right.entry_id))});
 async function json(path: string, value: unknown) {
   await writeFile(path, `${JSON.stringify(value, null, 2)}\n`, {flag: 'wx', mode: 0o600});
 }
 const readJson = async <Value,>(path: string): Promise<Value> => JSON.parse(await readFile(path, 'utf8'));
-const authorization = (keys: HostKeys) => ({accountConfiguration: account,
-  reviewers: [{keyId: 'reviewer-key', reviewerId: 'reviewer',
-    principalId: reviewer, publicKey: keys.reviewerPublic}],
-  reviewReaders: [reviewer],
-  hostKey: {keyId: 'host-key', privateKey: keys.hostPrivate},
-  leaseMs: 10_000, resumeAfterAnswer: false});
 const closes: (() => Promise<void>)[] = [];
-async function open(directory: string, effect: boolean, mode: string) {
-  const keys = await readJson<HostKeys>(join(root, 'host-keys.json'));
+async function open(directory: string, mode: string) {
+  const state = join(directory, 'state');
   const token = accessToken();
-  const installation = {directory: join(directory, 'state'),
-    ...(effect ? {effectProfilePath: join(directory, 'effect.json'), resolveEffectSecret: async () => token}
-      : {sourceProfilePath: join(directory, 'source.json'), resolveSourceSecret: async () => token}),
-    authorization: authorization(keys)};
   if (mode === 'local') {
-    const client = await localConnect({mode: 'local', owner: 'local', durability: 'durable', installation});
+    const client = await localConnect({mode: 'local', owner: 'local', durability: 'durable',
+      installation: {directory: state, resolveSourceSecret: async () => token}});
     closes.push(() => client.close());
     return {client};
   }
+  const keys = await readJson<HostKeys>(join(root, 'host-keys.json'));
+  const accountFile = join(directory, 'account.json');
   const tlsRoot = config.tlsDirectory ?? join(root, 'tls');
   const tls = {key: await readFile(join(tlsRoot, 'resource.key')),
     cert: await readFile(join(tlsRoot, 'resource.crt')),
     ca: await readFile(join(tlsRoot, 'ca.crt'))};
-  setDefaultCACertificates([...getCACertificates('default'), tls.ca.toString('utf8')]);
+  const trust = getCACertificates('default');
+  setDefaultCACertificates([...trust, tls.ca.toString('utf8')]);
+  closes.push(async () => { setDefaultCACertificates(trust); });
   const ownerToken = keys.ownerToken, reviewerToken = keys.reviewerToken;
-  const host = await openInstalledRemoteHttpHost({...installation,
-    authenticate: header => new Map([[ownerToken, owner], [reviewerToken, reviewer]])
-      .get(header?.replace(/^Bearer /u, '') as string)});
+  const host = await openInstalledRemoteHttpHost({directory: state,
+    resolveSourceSecret: async () => token,
+    authorization: {principal: owner, connection: 'cli', realization: 'row-source-acquired',
+      currentAccount: selected => selected === owner || selected === reviewer ? readFileSync(accountFile) : undefined},
+    authenticate: header => new Map([[`Bearer ${ownerToken}`, owner], [`Bearer ${reviewerToken}`, reviewer]])
+      .get(header ?? '')});
+  closes.push(async () => { await host.close(); });
   const server = createServer(tls, host.handler);
   await new Promise<void>((resolve, reject) => {
     server.once('error', reject); server.listen(0, '127.0.0.1', resolve);
   });
   closes.push(async () => {
     server.closeAllConnections();
-    await new Promise(resolve => server.close(resolve)); await host.close();
+    await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
   });
+  const address = server.address();
+  assert(address && typeof address === 'object');
+  const endpoint = `https://127.0.0.1:${address.port}/`;
   async function as(selected: 'owner' | 'reviewer') {
-    const client = await remoteConnect({mode: 'remote',
-      endpoint: `https://127.0.0.1:${(server.address() as AddressInfo).port}/`,
+    const client = await remoteConnect({mode: 'remote', endpoint,
       token: selected === 'reviewer' ? reviewerToken : ownerToken, durability: 'durable'});
     closes.push(() => client.close());
     return client;
   }
   return {client: await as('owner'), as};
 }
+type Mapping = Readonly<{target: string; mappingRef: string}>;
+
+function appendMapping(publication: unknown): Mapping {
+  assert(typeof publication === 'object' && publication !== null && 'mappings' in publication &&
+    Array.isArray(publication.mappings));
+  const mapping: unknown = publication.mappings[0];
+  assert(typeof mapping === 'object' && mapping !== null &&
+    'target' in mapping && typeof mapping.target === 'string' &&
+    'mappingRef' in mapping && typeof mapping.mappingRef === 'string');
+  return {target: mapping.target, mappingRef: mapping.mappingRef};
+}
+
 async function settled(execution: Execution) {
   const deadline = performance.now() + 60_000;
   while (performance.now() < deadline) {
@@ -184,6 +206,7 @@ try {
           credentialPrivateKeyPath: join(root, 'credential-signing.key'),
           journalRoot: join(directory, 'credential-journal'), tokenEnvironment: 'ACTQL_SHEETS_ACCESS_TOKEN'};
         await json(join(directory, 'site.json'), site);
+        await writeFile(join(directory, 'account.json'), account, {flag: 'wx', mode: 0o600});
         const base = {siteProfilePath: join(directory, 'site.json'),
           publicationPath: join(directory, 'publication.json'), connectorId: 'sheet-book',
           accountConfigurationWire: account};
@@ -193,13 +216,25 @@ try {
       }
     }
     console.log('SHEETS_REAL_SETUP_READY');
+  } else if (action === 'publish') {
+    const token = accessToken();
+    const directory = join(root, `${selectedCase}-${transport}`);
+    if (selectedCase === 'append') {
+      assert.equal(transport, 'https');
+      assert.equal(config.appendPermissionConfirmed, true, 'Explicit resource-owner append permission required');
+      const publication = await publishEffect({effectProfilePath: join(directory, 'effect.json'),
+        directory: join(directory, 'state'), resolveEffectSecret: async () => token});
+      await json(join(directory, 'mapping.json'), appendMapping(publication));
+    } else {
+      assert.ok(Object.hasOwn(cases, selectedCase));
+      await publishSource({sourceProfilePath: join(directory, 'source.json'),
+        directory: join(directory, 'state'), resolveSourceSecret: async () => token});
+    }
+    console.log('SHEETS_REAL_PUBLICATION_READY', transport, selectedCase);
   } else if (action === 'read') {
     const shape = cases[selectedCase]; assert.ok(shape);
     const directory = join(root, `${selectedCase}-${transport}`);
-    const token = accessToken();
-    await publishSource({sourceProfilePath: join(directory, 'source.json'),
-      directory: join(directory, 'state'), resolveSourceSecret: async () => token});
-    const {client} = await open(directory, false, transport);
+    const {client} = await open(directory, transport);
     const submissionRef = client.newSubmission();
     await json(join(directory, 'submission.json'), submissionRef);
     const execution = await client.startSource(program, {format: 'json', submissionRef});
@@ -229,12 +264,8 @@ try {
     if (action === 'append-start') {
       assert.equal(config.appendPermissionConfirmed, true, 'Explicit resource-owner append permission required');
       // EXCL custody record below prevents repeating the original submission.
-      const token = accessToken();
-      const {mappings: [mapping]} = await publishEffect({effectProfilePath: join(directory, 'effect.json'),
-        directory: join(directory, 'state'), resolveEffectSecret: async () => token}) as {
-          mappings: readonly [Readonly<{target: unknown; mappingRef: unknown}>, ...unknown[]];
-        };
-      const {client} = await open(directory, true, transport);
+      const mapping = await readJson<Mapping>(join(directory, 'mapping.json'));
+      const {client} = await open(directory, transport);
       const submissionRef = client.newSubmission();
       await json(join(directory, 'submission.json'), submissionRef);
       const document = JSON.stringify({version: 'actql/0.1', id: 'sheets-real-append', stages: [{
@@ -249,9 +280,10 @@ try {
     } else {
       const ref = await readJson<RunReference>(join(directory, 'run.json'));
       const beforeOpening = credentialCounts(directory);
-      const host = await open(directory, true, transport);
+      const host = await open(directory, transport);
       if (action === 'approve') {
-        const client = await host.as!('reviewer');
+        assert(host.as);
+        const client = await host.as('reviewer');
         const {items} = await client.checkpoints();
         assert.equal(items.length, 1); assert.equal(items[0].kind, 'effect_set');
         const answer = await client.resolveCheckpoints([{checkpoint: items[0], decision: 'approved'}], {

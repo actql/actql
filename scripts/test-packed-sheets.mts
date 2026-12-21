@@ -20,10 +20,8 @@ const repository = fileURLToPath(new URL('../', import.meta.url));
 const state = checkoutState(repository);
 if (!state.clean) throw new Error('Build inputs differ from HEAD');
 const selection = sheetsPackedSelection(process.argv.slice(2));
-if (!selection.rangeOnly) {
-  assert(process.env.ACTQL_TEST_NATIVE_LOCAL_CLI,
-    'Set ACTQL_TEST_NATIVE_LOCAL_CLI to the Native Local adopter from the matching package cohort');
-}
+assert(process.env.ACTQL_TEST_NATIVE_LOCAL_CLI,
+  'Set ACTQL_TEST_NATIVE_LOCAL_CLI to the Native Local adopter from the matching package cohort');
 // Existing admission checks source, normal prepack, archive bytes and modes.
 // A foreign release is refused before creating an installation, Site or Run.
 const normalRelease = selection.directory === undefined ? undefined
@@ -86,7 +84,7 @@ const directory = await withPackedQueryEvidence({
   const checked = assertAllTestsPassed('node', process.execPath, args, {status: 0, stdout});
   if (selection.rangeOnly) {
     const expected = countRegisteredNodeTests([sheetsPackedTestFile], sheetsPackedRangePattern,
-      {cwd: root, env: environment});
+      options);
     assert.equal(checked.counts!.tests, expected, 'All registered Sheets range Command cases must run');
   }
   await normalRelease?.verifyUnchanged();

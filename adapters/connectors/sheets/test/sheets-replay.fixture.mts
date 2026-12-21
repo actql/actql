@@ -10,7 +10,7 @@ type ReplayInput = Readonly<{
   ref: RunReference;
   expectedStatus: RunState['status'];
   expectedRows?: readonly unknown[];
-  installation: Installation;
+  directory: string;
   alternatePrincipal?: string;
   observeReadOnly?: true;
   expectedRefusal?: string;
@@ -21,7 +21,7 @@ type ConnectLocal = (options: EmbeddedLocalOptions & Readonly<{owner: 'local'; i
 // Runs in a fresh process through the same public Local entry as initial use.
 // It has no saved internal Owner handles and reconstructs only from Host files.
 export async function replaySavedAppend(connectLocal: ConnectLocal, configPath: string) {
-  const {ref, expectedStatus, expectedRows, installation, alternatePrincipal, observeReadOnly, expectedRefusal} =
+  const {ref, expectedStatus, expectedRows, directory, alternatePrincipal, observeReadOnly, expectedRefusal} =
     JSON.parse(await readFile(configPath, 'utf8')) as ReplayInput;
   if (alternatePrincipal !== undefined) {
     const original = os.userInfo;
@@ -32,8 +32,7 @@ export async function replaySavedAppend(connectLocal: ConnectLocal, configPath: 
   let resolvedSecrets = 0;
   const resolve = async () => { resolvedSecrets++; return 'fixture-only-secret'; };
   const open = () => connectLocal({mode: 'local', owner: 'local', durability: 'durable',
-    installation: {...installation, resolveEffectSecret: resolve,
-      ...(installation.sourceProfilePath ? {resolveSourceSecret: resolve} : {})}});
+    installation: {directory, resolveSourceSecret: resolve}});
   if (expectedRefusal !== undefined) {
     await assert.rejects(async () => {
       const client = await open();
