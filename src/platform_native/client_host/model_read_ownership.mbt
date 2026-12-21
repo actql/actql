@@ -274,7 +274,7 @@ pub async fn NativeLocalModelReadOwnership::retain_values_input_refusal(
   works : Array[NativeClientMockModelWork],
   observed_at : () -> String,
 ) -> Result[Unit, NativeLocalStoreOperationIssue] noraise {
-  guard failure.issue is Execution(Driver(Configuration(CommonInputRows))) &&
+  guard failure.issue is Execution(Driver(Configuration(ModelItemLimit))) &&
     failure.failed_start is Some(start) else {
     return Ok(())
   }

@@ -135,7 +135,7 @@ pub fn native_original_managed_model_provider(
   let compute_issue = issue => {
     retain_issue(issue)
     match issue {
-      Model(@infer.Model(@model.ItemLimit)) => @connector.CommonInputRows
+      Model(@infer.Model(@model.ItemLimit)) => @connector.ModelItemLimit
       _ => @connector.ComputeUnsupported
     }
   }

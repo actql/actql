@@ -1692,6 +1692,8 @@ fn local_file_fixed_compute_failure_message(
       "LocalOriginalSourceWorkUnavailable:compute-driver-fixed-capacity-contract"
     CommonInputRows =>
       "LocalOriginalSourceWorkUnavailable:compute-driver-fixed-input-rows"
+    ModelItemLimit =>
+      "LocalOriginalSourceWorkUnavailable:compute-driver-model-item-limit"
     CommonFragmentUnsupported =>
       "LocalOriginalSourceWorkUnavailable:compute-driver-fixed-unsupported-fragment"
     LogicalIdentityUnsupported =>

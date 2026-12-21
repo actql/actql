@@ -234,7 +234,7 @@ fn NativeLocalPreparedValuesTasks::finish(
               | GraphDeltaRejected(_)
               | GraphNumericPropertyInput,
             )
-            | Configuration(CommonInputRows)
+            | Configuration(ModelItemLimit)
             | ExecutionCapacityRefusal(
               @resources.RetentionLimit
               | @resources.ExecutionLimit,

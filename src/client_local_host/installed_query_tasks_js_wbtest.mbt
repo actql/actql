@@ -819,6 +819,7 @@ fn installed_original_filter_driver_case(
             InvalidLimits => "FixedCompute.InvalidLimits"
             CapacityContract => "FixedCompute.CapacityContract"
             CommonInputRows => "FixedCompute.CommonInputRows"
+            ModelItemLimit => "FixedCompute.ModelItemLimit"
             CommonFragmentUnsupported =>
               "FixedCompute.CommonFragmentUnsupported"
             LogicalIdentityUnsupported =>
@@ -828,6 +829,12 @@ fn installed_original_filter_driver_case(
             ControlWorkLimit => "FixedCompute.ControlWorkLimit"
             Execution(_) => "FixedCompute.Execution"
             GraphPropertyConflict => "FixedCompute.GraphPropertyConflict"
+            GraphEndpointConflict => "FixedCompute.GraphEndpointConflict"
+            GraphDeltaRejected(_) => "FixedCompute.GraphDeltaRejected"
+            GraphWorkLimit => "FixedCompute.GraphWorkLimit"
+            GraphWorkspaceLimit => "FixedCompute.GraphWorkspaceLimit"
+            GraphOutputLimit => "FixedCompute.GraphOutputLimit"
+            GraphNumericPropertyInput => "FixedCompute.GraphNumericPropertyInput"
             Cost(_) => "FixedCompute.Cost"
             Guard(_) => "FixedCompute.Guard"
           }

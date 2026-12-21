@@ -61,6 +61,7 @@ fn local_managed_compute_failure_cause(
       @connector.InvalidLimits => "compute.invalid_limits"
       @connector.CapacityContract => "compute.capacity_contract"
       @connector.CommonInputRows => "compute.common_input_rows"
+      @connector.ModelItemLimit => "compute.model_item_limit"
       @connector.CommonFragmentUnsupported =>
         "compute.common_fragment_unsupported"
       @connector.LogicalIdentityUnsupported =>
