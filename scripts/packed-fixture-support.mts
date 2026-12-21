@@ -126,8 +126,6 @@ export function rewritePackedFixtureSource(text: string, {repository, path, supp
         "import {openInstalledRemoteHttpHost} from '@actql/local-node/http-host';");
     }
     if (path === 'adapters/host-node/client-owner-observations-public.test.mjs' ||
-        path === 'adapters/host-node/client-values-row-limit.test.mjs' ||
-        path === 'adapters/host-node/client-values-row-limit.fixture.mjs' ||
         path === 'adapters/host-node/client-cancellation-public.fixture.mjs') {
       text = text.replace(
         "import {connectEmbeddedLocal, openInstalledRemoteHttpHost} from './embedded-local.mjs';",

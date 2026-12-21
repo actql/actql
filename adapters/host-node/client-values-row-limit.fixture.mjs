@@ -1,19 +1,16 @@
 // Exercise the installed Host configuration entry, not a post-lowering edit.
 import assert from 'node:assert/strict';
-import {generateKeyPairSync} from 'node:crypto';
 import {readFile, realpath, writeFile} from 'node:fs/promises';
 import {createServer} from 'node:https';
 import {join} from 'node:path';
-import {userInfo} from 'node:os';
 import {mock} from 'node:test';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
-import {connect} from '../../packages/sdk/index.mjs';
+import {connect} from '../../packages/node/index.mjs';
+import {openInstalledRemoteHttpHost} from '../../packages/local-node/http-host.mjs';
 import {localSqliteCombinedFormat} from '../store-local/local-sqlite-format.generated.mjs';
-import {connectEmbeddedLocal, openInstalledRemoteHttpHost} from './embedded-local.mjs';
 import {observeHostSqlite} from './fixtures/host-sqlite-observation.mjs';
-import {canonicalJson} from './local-account-config.mjs';
 
-const {directory, entrance, output, ref, submissionRef: originalSubmission,
+const {directory, entrance, accountFile, output, ref, submissionRef: originalSubmission,
   interruptAfterRows, originalAttemptId} = JSON.parse(process.argv[2]);
 const hostDirectory = join(await realpath(directory), 'host');
 const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
@@ -67,34 +64,24 @@ function savedAdmissions() {
     ORDER BY d.attempt_cid LIMIT 3`).all();
   });
 }
-const keys = generateKeyPairSync('ed25519');
 let computes = 0;
-const authorization = {
-  accountConfiguration: canonicalJson({version: 'actql-execution-account-config/0.1',
-    account_id: 'read-row-capacity', entries: [{entry_id: 'owner-read', outcome: 'allow',
-      principal: {any_of: [userInfo().username]}, connection: {any_of: ['actql-remote-host']},
-      resource: {any_of: ['result/answer', 'run']}, operation: {any_of: ['read']}, exclusions: []},
-    {entry_id: 'write', outcome: 'allow',
-      principal: {all: true}, connection: {all: true}, resource: {all: true},
-      operation: {any_of: ['write']}, exclusions: []}]}),
-  reviewers: [{keyId: 'reviewer', reviewerId: 'reviewer', principalId: userInfo().username,
-    publicKey: keys.publicKey.export({type: 'spki', format: 'pem'})}],
-  hostKey: {keyId: 'host', privateKey: keys.privateKey.export({type: 'pkcs8', format: 'pem'})},
-  observe(name, detail) {
-    if (name === 'computed') computes++;
-    console.log('INSTALLED_READ_121_OWNER', name, detail?.code ?? '', detail?.cause?.constructor?.name ?? '');
-  },
-};
-const installation = {directory: join(directory, 'host'), authorization,
-  ...(ref === undefined ? {valuesMaxRows: 121} : {})};
+function observe(name) {
+  if (name === 'physical_start_reserved') computes++;
+}
 let client, host, server;
 const originalCAs = getCACertificates('default');
 try {
-  if (entrance === 'local') client = await connectEmbeddedLocal({mode: 'local', owner: 'local', installation});
+  if (entrance === 'local') client = await connect({mode: 'local',
+    installation: {directory: hostDirectory, authorization: {observe}}});
   else {
-    const [key, cert] = await Promise.all(['host.key', 'host.crt'].map(name => readFile(join(directory, name))));
-    setDefaultCACertificates([...originalCAs, cert.toString('utf8')]);
-    host = await openInstalledRemoteHttpHost({...installation, authenticate: () => userInfo().username});
+    const [ca, key, cert, account] = await Promise.all(
+      ['ca.crt', 'resource.key', 'resource.crt'].map(name => readFile(join(directory, name)))
+        .concat(readFile(accountFile)));
+    setDefaultCACertificates([...originalCAs, ca.toString('utf8')]);
+    host = await openInstalledRemoteHttpHost({directory: hostDirectory,
+      authenticate: header => header === 'Bearer fixture-token' ? 'operator' : undefined,
+      authorization: {principal: 'operator', connection: 'cli', realization: 'source-free-values',
+        currentAccount: principal => principal === 'operator' ? account : undefined, observe}});
     server = createServer({key, cert}, host.handler);
     await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
     client = await connect({mode: 'remote', token: 'fixture-token', endpoint: `https://127.0.0.1:${server.address().port}/`});

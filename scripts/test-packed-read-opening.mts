@@ -69,6 +69,7 @@ const custodyInputs = join(root, 'submission-custody-inputs.json');
 await writeFile(custodyInputs, JSON.stringify({scratch: root, runtime: {
   client: '@actql/node', sdk: '@actql/sdk', httpHost: '@actql/local-node/http-host'}}));
 environment.ACTQL_SUBMISSION_CUSTODY_ACCEPTANCE_INPUTS = custodyInputs;
+environment.ACTQL_TEST_VALUES_HOST_ADOPTER = join(repository, 'adapters/host-node/fixtures/adopted-values-host.mjs');
 const groups = [
   {name: 'opening-and-receipt-local', file: 'client-read-opening-local.test.mjs'},
   {name: 'opening-and-receipt-https', file: 'client-read-opening-https.test.mjs'},

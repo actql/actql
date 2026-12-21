@@ -1,18 +1,38 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {execFileSync} from 'node:child_process';
+import {createServer} from 'node:https';
 import {readFile, writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
+import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import {fileURLToPath} from 'node:url';
 import {createOwnedScratch} from '../../scripts/owned-scratch.mjs';
-import {open} from '../../packages/node/index.mjs';
+import {connect, open} from '../../packages/node/index.mjs';
+import {fixtureCertificates} from '../site-node/https-exchange-fixture.mjs';
 import {valuesHostPolicyOriginal} from './local-values-capacity.mjs';
 import {openInstalledRemoteHttpHost as openPublicHttpHost} from '../../packages/local-node/http-host.mjs';
-import {connectEmbeddedLocal, openInstalledRemoteHttpHost} from './embedded-local.mjs';
 
 const expected = JSON.parse(await readFile(new URL('./fixtures/read-121.expected.json', import.meta.url), 'utf8'));
 const fixture = fileURLToPath(new URL('./client-values-row-limit.fixture.mjs', import.meta.url));
+
+function adopt(directory, policy) {
+  const packedAdopter = process.env.ACTQL_TEST_VALUES_HOST_ADOPTER;
+  const adopter = packedAdopter ??
+    fileURLToPath(new URL('./fixtures/adopted-values-host.mjs', import.meta.url));
+  const runtime = packedAdopter === undefined
+    ? fileURLToPath(new URL('../../packages/local-node/_build/local-runtime/', import.meta.url))
+    : fileURLToPath(new URL('./_build/local-runtime/', import.meta.resolve('@actql/local-node/http-host')));
+  return execFileSync(process.execPath, [adopter, directory, JSON.stringify(policy), runtime],
+    {encoding: 'utf8', timeout: 15000});
+}
+
+async function prepareRestart(directory, entrance) {
+  const accountFile = adopt(join(directory, 'host'),
+    {configuredHttps: entrance === 'https', resultNames: ['answer'], valuesMaxRows: 121});
+  if (entrance === 'https') await fixtureCertificates(directory);
+  return accountFile;
+}
 
 async function invoke(directory, facts, phase) {
   try {
@@ -38,11 +58,13 @@ test('finite Values policy originals retain represented row budgets without a pr
 
 test('invalid explicit row configurations are refused before installing a Host', async () => {
   for (const valuesMaxRows of [null, 0, -1, 1.5, 2147483648, Number.MAX_SAFE_INTEGER, NaN, Infinity, '121']) {
-    await assert.rejects(connectEmbeddedLocal({mode: 'local', owner: 'local',
-      installation: {valuesMaxRows}}), {message: 'InvalidLocalValuesRowLimit'});
-    await assert.rejects(openInstalledRemoteHttpHost({directory: '/unused',
-      authenticate: () => 'principal', valuesMaxRows}), {message: 'InvalidLocalValuesRowLimit'});
+    await assert.rejects(connect({mode: 'local', owner: 'local',
+      installation: {valuesMaxRows}}), {code: 'InvalidLocalValuesRowLimit'});
   }
+  await assert.rejects(openPublicHttpHost({directory: '/unused',
+    authenticate: () => 'operator', valuesMaxRows: 121,
+    authorization: {principal: 'operator', connection: 'cli', realization: 'source-free-values',
+      currentAccount: () => undefined}}), {message: 'InvalidInstalledRemoteHost'});
 });
 
 // This is policy configuration plus a real small Run, not a 100k-row workload.
@@ -65,16 +87,48 @@ for (const valuesMaxRows of [10001, 100000]) {
     }
     scratch.passed();
   });
-  test(`HTTP Host accepts explicit ${valuesMaxRows}-row policy at its public installation boundary`, async () => {
+  test(`HTTPS uses an adopted ${valuesMaxRows}-row Values policy for a single-task Run`, async () => {
     const scratch = await createOwnedScratch({parent: tmpdir(), prefix: 'actql-http-values-policy-',
       label: 'HTTP Values policy configuration'});
-    let host;
+    const directory = join(scratch.path, 'host');
+    const accountFile = adopt(directory, {configuredHttps: true, resultNames: ['answer'], valuesMaxRows});
+    const account = await readFile(accountFile);
+    const {ca, cert, key} = await fixtureCertificates(scratch.path);
+    const trust = getCACertificates('default');
+    setDefaultCACertificates([...trust, ca.toString('utf8')]);
+    let host, server, client;
     try {
-      host = await openPublicHttpHost({directory: scratch.path,
-        authenticate: () => 'principal', valuesMaxRows});
-      assert.equal(typeof host.handler, 'function');
+      host = await openPublicHttpHost({directory,
+        authenticate: header => header === 'Bearer values-policy' ? 'operator' : undefined,
+        authorization: {principal: 'operator', connection: 'cli', realization: 'source-free-values',
+          currentAccount: principal => principal === 'operator' ? account : undefined}});
+      server = createServer({key, cert}, host.handler);
+      await new Promise((resolve, reject) => {
+        server.once('error', reject);
+        server.listen(0, '127.0.0.1', resolve);
+      });
+      client = await connect({mode: 'remote', token: 'values-policy',
+        endpoint: `https://127.0.0.1:${server.address().port}/`});
+      // A default policy allows at most 100 Values rows. Exercise the selected
+      // policy without materializing its maximum.
+      const rows = Array.from({length: 101}, (_, id) => ({id}));
+      const run = await client.start({version: 'actql/0.1', id: 'values-policy',
+        stages: [{id: 'main', inputs: {}, steps: [{as: 'input', values: {
+          schema: {id: {type: 'number', nullable: false}}, rows,
+        }}], results: {rows: {from: 'input', fields: ['id']}}}],
+        results: {answer: {from: {stage: 'main', result: 'rows'}}}});
+      assert.equal((await run.wait({signal: AbortSignal.timeout(10000)})).status, 'succeeded');
+      assert.deepEqual(await run.result('answer').all(), rows);
     } finally {
-      await host?.close();
+      try {await client?.close();}
+      finally {
+        if (server !== undefined) {
+          server.closeAllConnections();
+          await new Promise(resolve => server.close(resolve));
+        }
+        try {await host?.close();}
+        finally {setDefaultCACertificates(trust);}
+      }
     }
     scratch.passed();
   });
@@ -117,11 +171,9 @@ for (const entrance of ['local', 'https']) {
       const scratch = await createOwnedScratch({parent: tmpdir(), prefix: 'actql-installed-read-prefix-',
         label: `${entrance} installed interrupted read recovery`});
       const directory = scratch.path;
-      execFileSync('openssl', ['req', '-x509', '-nodes', '-newkey', 'rsa:2048',
-        '-keyout', 'host.key', '-out', 'host.crt', '-days', '1', '-subj', '/CN=localhost',
-        '-addext', 'subjectAltName=DNS:localhost,IP:127.0.0.1'], {cwd: directory, stdio: 'ignore'});
+      const accountFile = await prepareRestart(directory, entrance);
       const initialOutput = join(directory, 'initial.json');
-      await invoke(directory, {directory, entrance, output: initialOutput, interruptAfterRows: 120}, 'initial');
+      await invoke(directory, {directory, entrance, accountFile, output: initialOutput, interruptAfterRows: 120}, 'initial');
       // The original Host and execution process have exited before recovery.
       const initial = JSON.parse(await readFile(initialOutput, 'utf8'));
       assert.notEqual(initial.pid, process.pid);
@@ -137,7 +189,7 @@ for (const entrance of ['local', 'https']) {
         initial.submissionRef);
       const originalAttemptId = initial.attempt.attempt.attempt_id;
       const restoredOutput = join(directory, 'restored.json');
-      await invoke(directory, {directory, entrance, output: restoredOutput, ref: initial.ref,
+      await invoke(directory, {directory, entrance, accountFile, output: restoredOutput, ref: initial.ref,
         submissionRef: initial.submissionRef, originalAttemptId}, 'restored');
       const restored = JSON.parse(await readFile(restoredOutput, 'utf8'));
       assert.notEqual(restored.pid, process.pid);
@@ -205,11 +257,9 @@ for (const entrance of ['local', 'https']) {
     {timeout: 40000}, async () => {
       const scratch = await createOwnedScratch({parent: tmpdir(), prefix: 'actql-installed-read-121-', label: `${entrance} installed row capacity`});
       const directory = scratch.path;
-      execFileSync('openssl', ['req', '-x509', '-nodes', '-newkey', 'rsa:2048',
-        '-keyout', 'host.key', '-out', 'host.crt', '-days', '1', '-subj', '/CN=localhost',
-        '-addext', 'subjectAltName=DNS:localhost,IP:127.0.0.1'], {cwd: directory, stdio: 'ignore'});
+      const accountFile = await prepareRestart(directory, entrance);
       const output = join(directory, 'initial.json');
-      await invoke(directory, {directory, entrance, output}, 'initial');
+      await invoke(directory, {directory, entrance, accountFile, output}, 'initial');
       const initial = JSON.parse(await readFile(output, 'utf8'));
       assert.equal(initial.status.status, 'succeeded');
       assert.equal(initial.computes, 1);
@@ -219,7 +269,7 @@ for (const entrance of ['local', 'https']) {
       assert.notEqual(initial.attempt.hostReleaseReceipt, null);
       assert.deepEqual(initial.description.columns, [{name: 'id', contract: {type: 'number', nullable: false}}]);
       const restoredOutput = join(directory, 'restored.json');
-      await invoke(directory, {directory, entrance,
+      await invoke(directory, {directory, entrance, accountFile,
         output: restoredOutput, ref: initial.ref, submissionRef: initial.submissionRef}, 'restored');
       const restored = JSON.parse(await readFile(restoredOutput, 'utf8'));
       assert.deepEqual(restored.ref, initial.ref);
