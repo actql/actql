@@ -104,7 +104,7 @@ export async function registeredPublicQueryInventory({includeInputs = false} = {
 
   const kinds = ['successes', 'executionFailures', 'refusals'] as const;
   const counts = Object.fromEntries(kinds.map(kind => [kind, inputs[kind].length]));
-  const profiles = publicQueryProfiles(inputs);
+  const profiles = publicQueryProfiles(inputs, true);
   const entries = profiles.flatMap(profile => kinds.flatMap(kind => profile.inputs[kind].map((item, position): InventoryEntry =>
     [profile.name, kind, position, item.name,
       createHash('sha256').update(encodeRetainedFixture(item)).digest('hex')])));

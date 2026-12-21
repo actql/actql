@@ -1,4 +1,10 @@
 import {analyticOffsetCapacity} from './analytic-offset-source-input.mjs';
+import {calendarSourceSuccesses, calendarSourceRefusals} from './calendar-source-input.mjs';
+import {inUnnestLiteralArraySuccesses, inUnnestLiteralArrayRefusals} from './in-unnest-literal-array-source-input.mjs';
+import {publicAqlFormatCases} from './public-aql-format-input.mjs';
+import {sequenceSourceSuccesses, sequenceSourceRefusals} from './sequence-source-input.mjs';
+import {temporalJoinSourceSuccesses, temporalJoinSourceRefusals} from './temporal-join-source-input.mjs';
+import {timeSeriesPrimarySuccesses, timeSeriesPrimaryRefusals} from './time-series-primary-source-input.mjs';
 
 // These are installed acceptance ceilings, not observed input sizes or Host
 // defaults. Preserve each corpus's declared envelope and the execution budget.
@@ -14,11 +20,25 @@ export const analyticOrderCapacity = Object.freeze({
   max_analytic_output_wire_bytes: 1048576,
   max_analytic_partition_wire_bytes: 1048576,
 });
-const profiles = new Map([
+const profiles = new Map<string, Readonly<Record<string, number>>>([
   ['standard', analyticPropertyCapacity],
   ['analytic-property', analyticPropertyCapacity],
   ['analytic-order', analyticOrderCapacity],
   ['analytic-offset', Object.freeze({...analyticOffsetCapacity})],
+  ['calendar', {}],
+  ['source-free-temporal', {}],
+  ['source-free-syntax', {}],
+]);
+const adoptedSourceFreeProfiles = new Map([
+  ...[...calendarSourceSuccesses, ...calendarSourceRefusals].map(({name}) => [name, 'calendar'] as const),
+  ...[...sequenceSourceSuccesses, ...sequenceSourceRefusals, ...temporalJoinSourceSuccesses,
+    ...temporalJoinSourceRefusals, ...timeSeriesPrimarySuccesses, ...timeSeriesPrimaryRefusals]
+    .map(({name}) => [name, 'source-free-temporal'] as const),
+  ...[...publicAqlFormatCases.successes, ...publicAqlFormatCases.refusals,
+    ...inUnnestLiteralArraySuccesses.filter(item => item.name.startsWith('in-unnest-literal-array-') &&
+      item.sourceReadCount === 0 && item.sourceReadSessionCount === 0),
+    ...inUnnestLiteralArrayRefusals.filter(item => item.name.startsWith('in-unnest-literal-array-'))]
+    .map(({name}) => [name, 'source-free-syntax'] as const),
 ]);
 
 // A Host cannot change its installation profile between requests. Partition
@@ -30,13 +50,13 @@ type FixturesByKind = Record<QueryKind, ProfiledFixture>;
 type Profile = {name: string; capacity: NonNullable<ReturnType<typeof profiles.get>>};
 
 export function publicQueryProfiles<Fixture extends ProfiledFixture>(
-  inputs: Partial<Record<QueryKind, readonly Fixture[]>>,
+  inputs: Partial<Record<QueryKind, readonly Fixture[]>>, sourceFreeProfiles?: boolean,
 ): (Profile & {inputs: Record<QueryKind, Fixture[]>})[];
 export function publicQueryProfiles<Fixtures extends FixturesByKind>(
-  inputs: {readonly [Kind in QueryKind]?: readonly Fixtures[Kind][]},
+  inputs: {readonly [Kind in QueryKind]?: readonly Fixtures[Kind][]}, sourceFreeProfiles?: boolean,
 ): (Profile & {inputs: {[Kind in QueryKind]: Fixtures[Kind][]}})[];
 export function publicQueryProfiles<Fixture extends ProfiledFixture>(
-  inputs: Partial<Record<QueryKind, readonly Fixture[]>>,
+  inputs: Partial<Record<QueryKind, readonly Fixture[]>>, sourceFreeProfiles = false,
 ) {
   const groups = new Map<string, {
     name: string;
@@ -45,7 +65,9 @@ export function publicQueryProfiles<Fixture extends ProfiledFixture>(
   }>();
   for (const kind of ['successes', 'refusals', 'executionFailures'] as const) {
     for (const item of inputs[kind] ?? []) {
-      const name = item.hostProfile ?? 'standard';
+      const adoptedProfile = sourceFreeProfiles && item.name !== undefined
+        ? adoptedSourceFreeProfiles.get(item.name) : undefined;
+      const name = adoptedProfile ?? item.hostProfile ?? 'standard';
       const capacity = profiles.get(name);
       if (capacity === undefined) throw new Error(`Unknown public query profile: ${name}`);
       if (!groups.has(name)) groups.set(name, {name, capacity,

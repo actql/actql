@@ -353,7 +353,7 @@ const inputStageResultOnly = process.env.ACTQL_TEST_INPUT_STAGE_RESULT_ONLY === 
 const typedSubscriptOnly = process.env.ACTQL_TEST_TYPED_SUBSCRIPT_ONLY === '1';
 const adoptedSourceFree = inputStageResultOnly || typedSubscriptOnly || graphRemainingOperationsOnly;
 const sourceFreeOnly = process.env.ACTQL_TEST_SOURCE_FREE_ONLY === '1' ||
-  adoptedSourceFree || temporalSourceFreeOnly || sourceFreeSyntaxOnly;
+  adoptedSourceFree;
 const inferOnly = process.env.ACTQL_TEST_INFER_REFUSAL_ONLY === '1';
 const joinOnly = process.env.ACTQL_TEST_JOIN_ORDER_ONLY === '1';
 const groupOnly = process.env.ACTQL_TEST_GROUP_SCOPE_ONLY === '1';
@@ -421,7 +421,7 @@ const distinctJoinOrderOnly = process.env.ACTQL_TEST_DISTINCT_JOIN_ORDER_ONLY ==
 const booleanCastOnly = process.env.ACTQL_TEST_BOOLEAN_CAST_ONLY === '1';
 const analyticOutputScopeOnly = process.env.ACTQL_TEST_ANALYTIC_OUTPUT_SCOPE_ONLY === '1';
 const optionalOutputAsOnly = process.env.ACTQL_TEST_OPTIONAL_OUTPUT_AS_ONLY === '1';
-const scopeOnly = calendarOnly || optionalOutputAsOnly || booleanCastOnly || analyticOutputScopeOnly || distinctJoinOrderOnly || windowGroupOnly || sequenceSourceOnly || rankingFusionOnly || temporalJoinOnly || timeSeriesPrimaryOnly || carrierContinuationOnly || lagOnly || rowWatermarkOnly || eventDedupeOnly || aggregateFilterOnly || distinctOrderReceiverOnly || groupOrderRangeAliasOnly || groupedRowsBoundaryOnly || positiveLimitOnly || hexIntegerOnly || unpivotMulticolumnOnly || unpivotRowLabelOnly || fromUnpivotOnly || pipePivotOnly || pipeUnpivotOnly || matchWithProducerOnly || betweenOnly || ifnullCoalesceReuseOnly || negatedPredicateReuseOnly || concatReuseOnly || absOnly || distinctAggregateOrderOnly || analyticDistinctFrameOnly || countifDistinctOnly || minMaxDistinctOnly || pipeDistinctOnly || setCorrespondingOnly || setInnerByNameOnly || groupByAllOnly || setByNameListOnly || lowerOnly || shortRowsOnly || orderWindowOnly || upperOnly || windowScalarOnly || analyticStringAggOnly || sqrtOnly || unnestCheckedArrayOnly || inUnnestLiteralArrayOnly || correlatedUnnestOnly || graphAnyDirectionOnly || arrayLiteralOnly || graphQuantifierFormsOnly || graphAbbreviatedOnly || pipeJoinRangesOnly || pipeJoinInputOnly || unnestOnly || unnestParameterPathOnly || ceilingOnly || fullJoinScopeOnly || orderAggregateExpressionOnly || selectAggregateExpressionOnly || havingAggregateOnly || unaryPlusOnly || replaceCallOnly || characterLengthOnly || selectAllOnly || starExclusionOnly || typedJsonOnly || analyticPartitionExpressionOnly || graphSubtractionOnly || graphUnionOnly || graphGraftOnly || statisticalAggregateOnly || graphDifferenceOnly || limitParameterOnly || ifnullOnly || aggregatePropertyOrderOnly || computedObjectPropertyOnly || havingObjectPropertyOnly || analyticPartitionPropertyOnly || analyticCountifOnly || analyticFrameParameterOnly || analyticOffsetOnly || joinPropertyOnly || analyticProfilesOnly || analyticOrderOnly || process.env.ACTQL_TEST_PIPE_SCOPE_ONLY === '1' || scopedOrderOnly || inferOnly || joinOnly || groupOnly || groupSelectScopeOnly || groupPropertyOnly || havingProjectionOnly || implicitPropertyOnly || groupStarOnly || groupOrdinalOnly || sourceFreeOnly || cteValueTableOnly || compositionOnly || resultOnly || dataOnly || acquiredDataOnly || dataSetStrategyOnly || graphOnly || graphRowsOnly || graphTraverseOnly || orderOrdinalOnly || distinctOrderOnly || graphPropertyPredicateOnly || graphProjectionPropertyOnly || sourceGraphMemberOnly || orderPropertyOnly || quotedIdentifiersOnly || graphEqualityOnly || graphDiagnosticsOnly || graphTraversePathsOnly || graphMatchOnly || aggregatePropertyOnly || analyticPropertyOnly || subgraphOnly || groupedInOnly || qualifiedStarOnly || starReplaceOnly || qualifyOnly || namedWindowOnly || rightJoinOnly || joinStarOnly || membershipReuseOnly || graphRowsJoinOnly || traversalJoinOnly || graphRelationJoinOnly;
+const scopeOnly = optionalOutputAsOnly || booleanCastOnly || analyticOutputScopeOnly || distinctJoinOrderOnly || windowGroupOnly || sequenceSourceOnly || rankingFusionOnly || temporalJoinOnly || timeSeriesPrimaryOnly || carrierContinuationOnly || lagOnly || rowWatermarkOnly || eventDedupeOnly || aggregateFilterOnly || distinctOrderReceiverOnly || groupOrderRangeAliasOnly || groupedRowsBoundaryOnly || positiveLimitOnly || hexIntegerOnly || unpivotMulticolumnOnly || unpivotRowLabelOnly || fromUnpivotOnly || pipePivotOnly || pipeUnpivotOnly || matchWithProducerOnly || betweenOnly || ifnullCoalesceReuseOnly || negatedPredicateReuseOnly || concatReuseOnly || absOnly || distinctAggregateOrderOnly || analyticDistinctFrameOnly || countifDistinctOnly || minMaxDistinctOnly || pipeDistinctOnly || setCorrespondingOnly || setInnerByNameOnly || groupByAllOnly || setByNameListOnly || lowerOnly || shortRowsOnly || orderWindowOnly || upperOnly || windowScalarOnly || analyticStringAggOnly || sqrtOnly || unnestCheckedArrayOnly || inUnnestLiteralArrayOnly || correlatedUnnestOnly || graphAnyDirectionOnly || arrayLiteralOnly || graphQuantifierFormsOnly || graphAbbreviatedOnly || pipeJoinRangesOnly || pipeJoinInputOnly || unnestOnly || unnestParameterPathOnly || ceilingOnly || fullJoinScopeOnly || orderAggregateExpressionOnly || selectAggregateExpressionOnly || havingAggregateOnly || unaryPlusOnly || replaceCallOnly || characterLengthOnly || selectAllOnly || starExclusionOnly || typedJsonOnly || analyticPartitionExpressionOnly || graphSubtractionOnly || graphUnionOnly || graphGraftOnly || statisticalAggregateOnly || graphDifferenceOnly || limitParameterOnly || ifnullOnly || aggregatePropertyOrderOnly || computedObjectPropertyOnly || havingObjectPropertyOnly || analyticPartitionPropertyOnly || analyticCountifOnly || analyticFrameParameterOnly || analyticOffsetOnly || joinPropertyOnly || analyticProfilesOnly || analyticOrderOnly || process.env.ACTQL_TEST_PIPE_SCOPE_ONLY === '1' || scopedOrderOnly || inferOnly || joinOnly || groupOnly || groupSelectScopeOnly || groupPropertyOnly || havingProjectionOnly || implicitPropertyOnly || groupStarOnly || groupOrdinalOnly || sourceFreeOnly || cteValueTableOnly || compositionOnly || resultOnly || dataOnly || acquiredDataOnly || dataSetStrategyOnly || graphOnly || graphRowsOnly || graphTraverseOnly || orderOrdinalOnly || distinctOrderOnly || graphPropertyPredicateOnly || graphProjectionPropertyOnly || sourceGraphMemberOnly || orderPropertyOnly || quotedIdentifiersOnly || graphEqualityOnly || graphDiagnosticsOnly || graphTraversePathsOnly || graphMatchOnly || aggregatePropertyOnly || analyticPropertyOnly || subgraphOnly || groupedInOnly || qualifiedStarOnly || starReplaceOnly || qualifyOnly || namedWindowOnly || rightJoinOnly || joinStarOnly || membershipReuseOnly || graphRowsJoinOnly || traversalJoinOnly || graphRelationJoinOnly;
 const joinOrder = JSON.parse(await readFile('join-order-cases.json', 'utf8'));
 const joinChain = JSON.parse(await readFile('join-chain-cases.json', 'utf8'));
 const groupScope = JSON.parse(await readFile('group-scope-cases.json', 'utf8'));
@@ -442,8 +442,10 @@ const dataSetStrategyInputs = {
 // expected Program. Both source and JSON use the same hand-authored rows/types.
 const analyticOrderInputs = [...analyticOrderSuccesses,
   analyticOrderObjectReproduction(await readFile('analytic-order-property-repro.program.json', 'utf8'))];
-const scopeInputs = calendarOnly ? {successes: calendarSourceSuccesses, refusals: calendarSourceRefusals}
-  : analyticOutputScopeOnly ? {successes: analyticOutputScopeSuccesses, refusals: analyticOutputScopeRefusals}
+const selectedAdoptedProfile = calendarOnly ? 'calendar' : temporalSourceFreeOnly ? 'source-free-temporal'
+  : sourceFreeSyntaxOnly ? 'source-free-syntax' : undefined;
+const fullQueryCorpus = !scopeOnly && selectedAdoptedProfile === undefined;
+const scopeInputs = analyticOutputScopeOnly ? {successes: analyticOutputScopeSuccesses, refusals: analyticOutputScopeRefusals}
   : optionalOutputAsOnly ? {successes: optionalOutputAsSuccesses, refusals: optionalOutputAsRefusals,
     executionFailures: optionalOutputAsExecutionFailures}
   : booleanCastOnly ? {successes: booleanCastSuccesses, refusals: booleanCastRefusals,
@@ -603,6 +605,8 @@ const scopeInputs = calendarOnly ? {successes: calendarSourceSuccesses, refusals
   refusals: [...queryRefusals, ...sourceFreeRefusals, ...publicAqlFormatCases.refusals, ...queryCompositionRefusals, ...pipeResultRefusals, ...relationDataRefusals, ...acquiredDataRefusals, ...graphSourceRefusals, ...scope.refusals, ...inferRefusals, ...joinOrder.refusals, ...groupStarRefusals, ...groupOrdinalRefusals],
   executionFailures: [...pipeResultExecutionFailures, ...graphSourceExecutionFailures]};
 if (!scopeOnly) {
+  scopeInputs.successes.push(...calendarSourceSuccesses);
+  scopeInputs.refusals.push(...calendarSourceRefusals);
   scopeInputs.successes.push(...timeSeriesPrimarySuccesses);
   scopeInputs.refusals.push(...timeSeriesPrimaryRefusals);
   scopeInputs.successes.push(...carrierContinuationSuccesses);
@@ -947,50 +951,12 @@ let expectedRetainedCohorts = 0;
 const expectedInventory = [], completedInventory = [];
 // Host profiles are immutable within an installation. Keep each fixture's
 // declared analytic envelope, including when the full corpus combines profiles.
-function sourceFreeSuccess({sourceRows, ...item}: PublicQuerySuccess): QueryCases['successes'] {
-  assert.equal(sourceRows, undefined, item.name);
-  return item;
-}
-const temporalInputs: Cohort = {
-  successes: [...sequenceSourceSuccesses, ...timeSeriesPrimarySuccesses, ...temporalJoinSourceSuccesses]
-    .map(sourceFreeSuccess),
-  refusals: [...sequenceSourceRefusals, ...timeSeriesPrimaryRefusals, ...temporalJoinSourceRefusals],
-  executionFailures: [],
-};
-const syntaxInputs: Cohort = {
-  successes: [...publicAqlFormatCases.successes, ...inUnnestLiteralArraySuccesses.filter(item =>
-    item.name.startsWith('in-unnest-literal-array-') && item.sourceReadCount === 0 && item.sourceReadSessionCount === 0)]
-    .map(sourceFreeSuccess),
-  refusals: [...publicAqlFormatCases.refusals, ...inUnnestLiteralArrayRefusals.filter(item =>
-    item.name.startsWith('in-unnest-literal-array-'))],
-  executionFailures: [],
-};
-const adoptedCaseNames = new Set([
-  ...temporalInputs.successes, ...temporalInputs.refusals, ...syntaxInputs.successes, ...syntaxInputs.refusals,
-].map(item => item.name));
-const normalInputs = scopeInputs as Cohort;
-const normalProfiles = calendarOnly || temporalSourceFreeOnly || sourceFreeSyntaxOnly ? [] : publicQueryProfiles<QueryCases>(
-  scopeOnly ? normalInputs : {
-    ...normalInputs,
-    successes: normalInputs.successes.filter(item => !adoptedCaseNames.has(item.name)),
-    refusals: normalInputs.refusals.filter(item => !adoptedCaseNames.has(item.name)),
-  });
-const profiles: {name: string; capacity: Readonly<Record<string, number>>; inputs: Cohort}[] = normalProfiles;
-if (calendarOnly || !scopeOnly) {
-  profiles.push({name: 'calendar', capacity: {}, inputs: {
-    successes: calendarSourceSuccesses, refusals: calendarSourceRefusals, executionFailures: [],
-  }});
-}
-if (temporalSourceFreeOnly || !scopeOnly) {
-  profiles.push({name: 'source-free-temporal', capacity: {}, inputs: temporalInputs});
-}
-if (sourceFreeSyntaxOnly || !scopeOnly) {
-  profiles.push({name: 'source-free-syntax', capacity: {}, inputs: syntaxInputs});
-}
-const profileCohorts = profiles.map(profile => ({...profile,
-  cohorts: graphRemainingOperationsOnly
-    ? graphRemainingOperationCohortInputs(profile.inputs).flatMap(publicQueryCohorts<QueryCases>)
-    : publicQueryCohorts<QueryCases>(profile.inputs)}));
+const profileCohorts = publicQueryProfiles<QueryCases>(scopeInputs as Cohort, !scopeOnly)
+  .filter(profile => selectedAdoptedProfile === undefined || profile.name === selectedAdoptedProfile)
+  .map(profile => ({...profile,
+    cohorts: graphRemainingOperationsOnly
+      ? graphRemainingOperationCohortInputs(profile.inputs).flatMap(publicQueryCohorts<QueryCases>)
+      : publicQueryCohorts<QueryCases>(profile.inputs)}));
 for (const {name: profileName, capacity: analyticCapacity, inputs: profileInputs,
   cohorts, cohortIndexes, cohortInventories}
   of partitionPublicQueryProfiles<QueryCases, typeof profileCohorts[number]>(profileCohorts, portablePart, inventoryKeys)) {
@@ -1409,7 +1375,7 @@ try {
       await submissionCause?.close();
     }
   }
-  if (!scopeOnly && profileName === 'standard' &&
+  if (fullQueryCorpus && profileName === 'standard' &&
       (transport === undefined || transport === 'tail')) await exerciseExactPhysicalTargets();
 } finally {
   DuckDBPreparedStatement.prototype.stream = stream;
@@ -1450,9 +1416,9 @@ if (transport !== 'tail') {
     `retained-cohort-results.${transport}.json`, encodeRetainedFixture(retainedCohorts));
   if (transport !== undefined) await writeFile(`transport-completion.${transport}.json`,
     JSON.stringify({mode: transport, expectedInventory, completedInventory, expectedRetainedCohorts,
-      ciPart, needsTail: !scopeOnly && (portablePart === undefined || portablePart === 1), complete: true}) + '\n', {flag: 'wx'});
+      ciPart, needsTail: fullQueryCorpus && (portablePart === undefined || portablePart === 1), complete: true}) + '\n', {flag: 'wx'});
 }
-if (!scopeOnly && (transport === undefined || transport === 'tail'))
+if (fullQueryCorpus && (transport === undefined || transport === 'tail'))
   await import('./packed-two-source-public-query.mjs');
 }
 
