@@ -69,6 +69,20 @@ fn local_managed_compute_failure_cause(
       @connector.NegativeQuantity => "compute.negative_quantity"
       @connector.Cost(_) => "compute.cost"
       @connector.GraphPropertyConflict => "compute.graph_property_conflict"
+      @connector.GraphEndpointConflict => "compute.graph_endpoint_conflict"
+      @connector.GraphDeltaRejected(Malformed) =>
+        "compute.graph_delta_malformed"
+      @connector.GraphDeltaRejected(WrongBase) =>
+        "compute.graph_delta_wrong_base"
+      @connector.GraphDeltaRejected(BeforeMismatch) =>
+        "compute.graph_delta_before_mismatch"
+      @connector.GraphDeltaRejected(WrongTarget) =>
+        "compute.graph_delta_wrong_target"
+      @connector.GraphNumericPropertyInput =>
+        "compute.graph_numeric_property_input"
+      @connector.GraphWorkLimit => "compute.graph_work_limit"
+      @connector.GraphWorkspaceLimit => "compute.graph_workspace_limit"
+      @connector.GraphOutputLimit => "compute.graph_output_limit"
       @connector.Guard(_) => "compute.guard"
       @connector.ControlWorkLimit => "compute.control_work_limit"
       @connector.Execution(original) =>

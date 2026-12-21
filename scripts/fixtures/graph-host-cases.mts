@@ -96,3 +96,17 @@ export function isGraphRowSelectionProfile(value: string): value is GraphRowSele
 export function graphRowSelectionStateName(profile: GraphRowSelectionProfile, mode: string) {
   return `${profile}-${mode}`;
 }
+
+export const graphRemainingProfiles = [
+  'delta-application', 'delta-relation-composition', 'delta-diff', 'graph-union', 'graph-graft',
+  'graph-reach', 'graph-shortest', 'graph-mean', 'graph-subtraction',
+] as const;
+export type GraphRemainingProfile = typeof graphRemainingProfiles[number];
+
+export function isGraphRemainingProfile(profile: string): profile is GraphRemainingProfile {
+  return graphRemainingProfiles.some(candidate => candidate === profile);
+}
+
+export function graphRemainingStateName(profile: GraphRemainingProfile, mode: string, partition?: string) {
+  return [profile, mode, partition].filter(part => part !== undefined).join('-');
+}

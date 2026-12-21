@@ -166,7 +166,7 @@ async fn[E] NativeLocalJournalCapture::publish_original_local_values(
         }
         if first is Some(start) && issue.close() {
           stopped.val = Some(
-            (start, original_values_memory_failure_message(issue.issue)),
+            (start, original_values_failure_message(issue.issue)),
           )
         } else {
           (input.retain_work)(opened)

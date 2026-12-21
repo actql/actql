@@ -67,7 +67,7 @@ export const graphMeanSourceOracles = [
   {name: 'graph-mean-json-empty-graphs', format: 'json', text: JSON.stringify(empty),
     results: {nodes: {...results.nodes, rows: []}, edges: {...results.edges, rows: []}}, sourceReadCount: 0},
   ...(['nodes', 'edges'] as const).map(kind => ({name: 'graph-mean-aql-generator-' + kind,
-    format: 'aql-text', text: prefix + ', combined AS (' + call + ') ' +
+    format: 'aql-text' as const, text: prefix + ', combined AS (' + call + ') ' +
       (kind === 'nodes'
         ? 'FROM combined |> node_rows() |> SELECT p, part, node_key, labels |> RESULT nodes'
         : 'FROM combined |> edge_rows() |> WHERE w > 0 |> SELECT w, part, edge_key, labels |> ORDER BY edge_key |> RESULT edges'),
@@ -80,7 +80,7 @@ export const graphMeanSourceOracles = [
       ', combined AS (' + call.replace('[g, g, g]', '[doubled, g, doubled]') + ') ' +
       'FROM combined |> edge_rows() |> SELECT w, part, edge_key, labels |> ORDER BY edge_key |> RESULT edges',
     results: {edges: asymmetricResults.edges}, sourceReadCount: 0},
-];
+] as const;
 
 export function graphMeanSourcePartition(partition: string | undefined) {
   return partition === 'basic' ? graphMeanSourceOracles.slice(0, 4) : graphMeanSourceOracles.slice(4);

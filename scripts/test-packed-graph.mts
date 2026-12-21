@@ -6,7 +6,7 @@ import {fileURLToPath} from 'node:url';
 import {createOwnedScratch} from './owned-scratch.mjs';
 import {nodeTestArguments} from './test-execution.mjs';
 import {createPackedGraphCommand} from './fixtures/packed-graph-command.mjs';
-import {graphSelectorDeriveStateName} from './fixtures/graph-host-cases.mjs';
+import {graphSelectorDeriveStateName, type GraphRemainingProfile} from './fixtures/graph-host-cases.mjs';
 import {createCommandEvidence} from './packed-query-evidence.mjs';
 import {CLIENT_PACKAGES, checkoutState, packedClientPackage, packedNpmCache} from './packed-client-packages.mjs';
 import {certificates} from '../adapters/site-node/https-test-certificates.mjs';
@@ -94,6 +94,17 @@ if (selectedProfiles === 0) {
     await adoptNativeGraphResultFixture(root, join(root, graphSelectorDeriveStateName(mode)), 'answer');
   }
 }
+const remainingGraphProfiles: readonly GraphRemainingProfile[] =
+  deltaApplicationOnly ? ['delta-application']
+    : deltaRelationOnly ? ['delta-relation-composition']
+    : deltaDiffOnly ? ['delta-diff']
+    : unionOnly ? ['graph-union']
+    : subtractionOnly ? ['graph-subtraction']
+    : remainingOperationsOnly ? ['graph-graft', 'graph-reach', 'graph-shortest', 'graph-mean'] : [];
+if (remainingGraphProfiles.length > 0) {
+  const {adoptNativePackedRemainingGraphFixtures} = await import('./fixtures/native-graph-source-host.mjs');
+  await adoptNativePackedRemainingGraphFixtures(root, remainingGraphProfiles);
+}
 if (remainingFailuresOnly) {
   const {openNativeGraphSourceHost} = await import('./fixtures/native-graph-source-host.mjs');
   const {graphGraftSourceSuccesses} = await import('./fixtures/graph-graft-source-input.mjs');
@@ -129,7 +140,7 @@ for (const name of CLIENT_PACKAGES) {
 const acceptance = {
   version:'graph-packed-acceptance/0.1',node:process.version,
   source,
-  packages:digests,paths:['embedded-local','remote-https'],
+  packages:digests,paths:['adopted-local','remote-https'],
   selection:selectorDeriveOnly ? 'selector-derive' : deltaApplicationOnly ? 'delta-application'
     : deltaRelationOnly ? 'delta-relation' : deltaDiffOnly ? 'delta-diff' : unionOnly ? 'union' : subtractionOnly ? 'subtraction'
     : remainingOperationsOnly ? 'remaining-operations' : remainingFailuresOnly ? 'remaining-failures' : 'all',

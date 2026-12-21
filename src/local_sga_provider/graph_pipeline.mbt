@@ -245,6 +245,46 @@ fn issue() -> @connector.FixedComputeIssue {
 }
 
 ///|
+fn union_failure(cause : @sga.UnionIssue) -> @connector.FixedComputeIssue {
+  match cause {
+    @sga.UnionEndpointConflict => @connector.GraphEndpointConflict
+    @sga.UnionFoldProperty(@sga.UnionPropertyConflict) =>
+      @connector.GraphPropertyConflict
+    @sga.UnionFoldProperty(@sga.UnionPropertyNumericInput) =>
+      @connector.GraphNumericPropertyInput
+    @sga.UnionFoldWorkLimit => @connector.GraphWorkLimit
+    @sga.UnionFoldWorkspaceLimit => @connector.GraphWorkspaceLimit
+    _ => issue()
+  }
+}
+
+///|
+fn delta_apply_failure(
+  cause : @sga.DeltaApplyIssue,
+) -> @connector.FixedComputeIssue {
+  match cause {
+    @sga.DeltaApplyInvalidInput
+    | @sga.DeltaApplyKernel(
+      @delta_kernel.InvalidDelta
+      | @delta_kernel.InvalidDeltaContract,
+    ) => @connector.GraphDeltaRejected(Malformed)
+    @sga.DeltaApplyKernel(@delta_kernel.WrongBase) =>
+      @connector.GraphDeltaRejected(WrongBase)
+    @sga.DeltaApplyKernel(@delta_kernel.BeforeMismatch) =>
+      @connector.GraphDeltaRejected(BeforeMismatch)
+    @sga.DeltaApplyKernel(@delta_kernel.TargetMismatch) =>
+      @connector.GraphDeltaRejected(WrongTarget)
+    @sga.DeltaApplyControlWorkLimit => @connector.GraphWorkLimit
+    @sga.DeltaApplyWorkspaceLimit
+    | @sga.DeltaApplyKernel(@delta_kernel.WorkspaceLimit) =>
+      @connector.GraphWorkspaceLimit
+    @sga.DeltaApplyKernel(@delta_kernel.OutputLimit) =>
+      @connector.GraphOutputLimit
+    _ => issue()
+  }
+}
+
+///|
 fn accepts_traverse(value : @lower.PreparedGraphTraverse) -> Bool {
   let hop_count = @lower.graph_traverse_hop_count(value)
   let bounds = if @lower.graph_traverse_patterned(value) {
@@ -708,11 +748,7 @@ fn advance_execution(
               work,
             )
           Ok(@sga.UnionFailed(cause, progress~, work~)) => {
-            let failure = match cause {
-              @sga.UnionFoldProperty(@sga.UnionPropertyConflict) =>
-                @connector.GraphPropertyConflict
-              _ => issue()
-            }
+            let failure = union_failure(cause)
             guard terminal_poll(value, progress, work, false, failure~)
               is Some(poll) else {
               return fail_execution(value)
@@ -857,8 +893,10 @@ fn advance_execution(
               progress,
               work,
             )
-          Ok(@sga.DeltaApplyFailed(_, progress~, work~)) => {
-            guard terminal_poll(value, progress, work, false) is Some(poll) else {
+          Ok(@sga.DeltaApplyFailed(cause, progress~, work~)) => {
+            let failure = delta_apply_failure(cause)
+            guard terminal_poll(value, progress, work, false, failure~)
+              is Some(poll) else {
               return fail_execution(value)
             }
             return Ok(poll)
@@ -2220,7 +2258,7 @@ pub fn provider(
             ),
           ) {
           Ok(active) => Some(active)
-          Err(_) => return Err(issue())
+          Err(cause) => return Err(delta_apply_failure(cause))
         }
       }
       if direct_diff {

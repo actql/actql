@@ -1704,6 +1704,24 @@ fn local_file_fixed_compute_failure_message(
       "LocalOriginalSourceWorkUnavailable:compute-driver-fixed-control-work"
     GraphPropertyConflict =>
       "LocalOriginalSourceWorkUnavailable:compute-driver-graph-property-conflict"
+    GraphEndpointConflict =>
+      "LocalOriginalSourceWorkUnavailable:compute-driver-graph-endpoint-conflict"
+    GraphDeltaRejected(Malformed) =>
+      "LocalOriginalSourceWorkUnavailable:compute-driver-graph-delta-malformed"
+    GraphDeltaRejected(WrongBase) =>
+      "LocalOriginalSourceWorkUnavailable:compute-driver-graph-delta-wrong-base"
+    GraphDeltaRejected(BeforeMismatch) =>
+      "LocalOriginalSourceWorkUnavailable:compute-driver-graph-delta-before-mismatch"
+    GraphDeltaRejected(WrongTarget) =>
+      "LocalOriginalSourceWorkUnavailable:compute-driver-graph-delta-wrong-target"
+    GraphNumericPropertyInput =>
+      "LocalOriginalSourceWorkUnavailable:compute-driver-graph-numeric-property-input"
+    GraphWorkLimit =>
+      "LocalOriginalSourceWorkUnavailable:compute-driver-graph-work-limit"
+    GraphWorkspaceLimit =>
+      "LocalOriginalSourceWorkUnavailable:compute-driver-graph-workspace-limit"
+    GraphOutputLimit =>
+      "LocalOriginalSourceWorkUnavailable:compute-driver-graph-output-limit"
     Execution(original) => local_file_sequence_failure_message(original)
     Cost(original) => local_file_cost_failure_message(original)
     Guard(original) => local_file_guard_failure_message(original)

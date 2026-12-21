@@ -11,7 +11,14 @@ import {adoptNativeLocalForTest} from './native-local-adoption.mjs';
 import {calendarSourceArtifact, calendarSourceArtifactLimits, calendarSourceSelection} from './calendar-source-input.mjs';
 import {graphCombinedCancellationStateName, graphCombinedSnapshotStateName, graphKeyedStateName, graphPresenceAggregationProfiles, graphPresenceStateName, graphProjectionStateName,
   graphRelationSubgraphCases, graphRelationSubgraphStateName, graphRowSelectionProfiles,
-  graphRowSelectionStateName, graphSelectorDeriveStateName, graphTraversalStateName} from './graph-host-cases.mjs';
+  graphPublicHostCases, graphRemainingProfiles, graphRemainingStateName, graphRowSelectionStateName,
+  graphSelectorDeriveStateName, graphTraversalStateName, isGraphRemainingProfile,
+  type GraphRemainingProfile} from './graph-host-cases.mjs';
+
+import {graphReachSourceSuccesses} from './graph-reach-source-input.mjs';
+import {graphShortestSourceSuccesses} from './graph-shortest-source-input.mjs';
+import {graphMeanSourceOracles, graphMeanSourcePartition} from './graph-mean-source-input.mjs';
+import {graphGraftSourceSuccesses} from './graph-graft-source-input.mjs';
 
 export type NativeGraphHostOptions = InstalledRemoteHostOptions;
 export async function adoptNativeGraphResultFixture(
@@ -24,6 +31,30 @@ export async function adoptNativeGraphResultFixture(
 export async function adoptNativeGraphCancellationFixture(installation: string, stateDirectory: string) {
   await openNativeGraphSourceHost({sourceOnly: true, cancelRun: true, installation, stateDirectory,
     cases: [{results: {answer: {}, nodes: {}, edges: {}}}], observeDispatch() {}}, async () => {});
+}
+
+export async function adoptNativeRemainingGraphFixture(installation: string, stateDirectory: string,
+  profile: GraphRemainingProfile, partition?: string) {
+  const answer = {results: {answer: {}}};
+  const cases = profile === 'graph-reach' ? graphReachSourceSuccesses
+    : profile === 'graph-shortest' ? graphShortestSourceSuccesses
+    : profile === 'graph-mean' ? [...graphMeanSourcePartition(partition), graphMeanSourceOracles[0]]
+    : profile === 'graph-graft' ? [answer, graphGraftSourceSuccesses[0]] : [answer];
+  await openNativeGraphSourceHost({sourceOnly: true, standardResultStore: true,
+    cancelRun: profile === 'graph-graft' || profile === 'graph-reach' ||
+      profile === 'graph-shortest' || (profile === 'graph-mean' && partition === 'asymmetric'),
+    installation, stateDirectory, cases, observeDispatch() {}}, async () => {});
+}
+
+export async function adoptNativePackedRemainingGraphFixtures(installation: string,
+  selected: readonly GraphRemainingProfile[] = graphRemainingProfiles) {
+  for (const testCase of graphPublicHostCases) {
+    const {mode, profile} = testCase;
+    if (!isGraphRemainingProfile(profile) || !selected.includes(profile)) continue;
+    const partition = 'partition' in testCase && typeof testCase.partition === 'string' ? testCase.partition : undefined;
+    await adoptNativeRemainingGraphFixture(installation,
+      join(installation, graphRemainingStateName(profile, mode, partition)), profile, partition);
+  }
 }
 
 export async function adoptNativePackedGraphFixtures(installation: string) {
@@ -47,6 +78,7 @@ export async function adoptNativePackedGraphFixtures(installation: string) {
       }
     }
   }
+  await adoptNativePackedRemainingGraphFixtures(installation);
   const {cases}: {cases: readonly unknown[]} =
     JSON.parse(await readFile(join(installation, 'fixtures/graph-traverse-nodes.expected.json'), 'utf8'));
   for (const index of cases.keys()) for (const mode of ['local', 'remote']) {

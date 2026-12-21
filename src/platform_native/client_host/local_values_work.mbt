@@ -228,7 +228,12 @@ fn NativeLocalPreparedValuesTasks::finish(
                 ),
               ),
             )
-            | Configuration(GraphPropertyConflict)
+            | Configuration(
+              GraphPropertyConflict
+              | GraphEndpointConflict
+              | GraphDeltaRejected(_)
+              | GraphNumericPropertyInput,
+            )
             | Configuration(CommonInputRows)
             | ExecutionCapacityRefusal(
               @resources.RetentionLimit
@@ -683,11 +688,20 @@ pub fn NativeClientValuesWork::publication_entry_limits(
 }
 
 ///|
-fn original_values_memory_failure_message(
+fn original_values_failure_message(
   failure : NativeClientValuesWorkIssue,
 ) -> String? {
-  guard failure is Execution(Driver(issue)) &&
-    @local_driver.local_managed_failure_budget(issue)
+  guard failure is Execution(Driver(issue)) else { return None }
+  if issue
+    is Configuration(
+      GraphPropertyConflict
+      | GraphEndpointConflict
+      | GraphDeltaRejected(_)
+      | GraphNumericPropertyInput,
+    ) {
+    return @local_driver.local_managed_failure_cause(issue)
+  }
+  guard @local_driver.local_managed_failure_budget(issue)
     is Some((dimension, true, requested, remaining, policy)) else {
     return None
   }

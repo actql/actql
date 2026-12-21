@@ -56,6 +56,7 @@ pub(all) enum UnionPropertyIssue {
   UnionPropertyComparison(@value.CompleteEqualityIssue)
   UnionPropertyOrder(@value.CompleteOrderIssue)
   UnionPropertyArithmetic(@exact.Issue)
+  UnionPropertyNumericInput
 }
 
 ///|
@@ -199,7 +200,11 @@ fn advance_union_property(
           strategy => {
             guard value.left.value is @value.Number(first) &&
               right.value is @value.Number(second) else {
-              return union_property_failed(value, InvalidUnionProperty, work)
+              return union_property_failed(
+                value,
+                UnionPropertyNumericInput,
+                work,
+              )
             }
             let result = match strategy {
               @graph_type.UnionNumberSum => first + second

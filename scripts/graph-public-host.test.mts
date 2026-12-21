@@ -1,10 +1,9 @@
 import assert from 'node:assert/strict';
-import {createHash, generateKeyPairSync} from 'node:crypto';
-import {access, mkdir, mkdtemp, readFile, readdir, realpath, rm} from 'node:fs/promises';
+import {createHash} from 'node:crypto';
+import {access, mkdir, mkdtemp, readFile, realpath, rm} from 'node:fs/promises';
 import {createServer, type Server} from 'node:https';
 import {syncBuiltinESMExports} from 'node:module';
 import type {AddressInfo} from 'node:net';
-import {userInfo} from 'node:os';
 import {join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import {fileURLToPath} from 'node:url';
@@ -15,6 +14,7 @@ import {graphCombinedCancellationStateName, graphCombinedSnapshotStateName, grap
   graphPublicHostCases, graphRelationSubgraphCases, graphProjectionStateName, graphRelationSubgraphStateName, graphRowSelectionStateName,
   graphSelectorDeriveStateName, graphTraversalStateName,
   isGraphRowSelectionProfile, type GraphRowSelectionProfile,
+  graphRemainingStateName, isGraphRemainingProfile, type GraphRemainingProfile,
   isGraphPresenceAggregationProfile, type GraphPresenceAggregationProfile} from './fixtures/graph-host-cases.mjs';
 import {observeGraphSnapshotFiles} from './fixtures/graph-snapshot-observation.mjs';
 import {canonicalText} from './check-canonical-json.mjs';
@@ -29,23 +29,14 @@ import {graphMeanSourceOracles, graphMeanSourcePartition} from './fixtures/graph
 import {graphGraftSourceSuccesses} from './fixtures/graph-graft-source-input.mjs';
 
 type SdkModule = typeof import('../packages/sdk/index.mjs');
-type EmbeddedModule = typeof import('../adapters/host-node/embedded-local.mjs');
 type Client = Awaited<ReturnType<SdkModule['connect']>>;
 type Run = Awaited<ReturnType<Client['startSource']>>;
 type SubmissionOutcome = NonNullable<ReturnType<SdkModule['getSubmissionOutcome']>>;
 type RejectedSubmission = Extract<SubmissionOutcome, {kind: 'not_accepted'}>;
-type SampleResult = {rows: readonly GraphRow[]; columns: readonly object[]};
-type GraphSample = {name: string; text: string; format: NonNullable<Parameters<Client['startSource']>[1]>['format'];
-  results: Record<string, SampleResult>};
 type GraphProperties = GraphRow & {p?: number | null; weight?: number | null};
-type CheckObservation = {kind?: string; code?: string; report?: {diagnostics?: unknown}};
 type GraphProjection = 'node_rows' | 'edge_rows';
 type GraphRow = Record<string, unknown> & {node_ids?: readonly unknown[]; edge_ids?: readonly unknown[]};
 type FixtureStep = {values: {schema: object; rows: Record<string, unknown>[]}; graph?: object; as?: string};
-type SnapshotObservation = {task: number; cid: string; bytes: number; verifiedReadBytes: number;
-  sourceReleased: boolean; restored: boolean; temporaryBodyReclaimed: boolean};
-type PhysicalObservation = {task: number; work: string|number|bigint; ref: Run['ref'];
-  carrierSnapshots?: readonly SnapshotObservation[]; relationSnapshots?: readonly SnapshotObservation[]; code?: string};
 // The same independent oracle runs against source and repository-external
 // tarballs. The packed branch imports no checkout implementation or toolchain.
 const packed = process.env.ACTQL_GRAPH_PACKED === '1';
@@ -588,11 +579,25 @@ async function useGraphFixtureTls(t: TestContext, mode: 'local' | 'remote') {
   return tls;
 }
 
+type GraphStoreObservation = {
+  starts: readonly string[];
+  snapshots: ReturnType<typeof observeGraphSnapshotFiles>;
+};
+
+function assertGraphSnapshotStagingEmpty(directory: string) {
+  const database = new DatabaseSync(join(directory, 'state', 'client.sqlite3'), {readOnly: true});
+  try {
+    const pending = database.prepare(`SELECT 1 FROM actql_records
+      WHERE namespace = 'publication_result_staging' LIMIT 1`).get();
+    assert.equal(pending, undefined, 'reclaimed snapshots leave no Store staging reservation');
+  } finally {
+    database.close();
+  }
+}
+
 async function withAdoptedGraphStore<T>(t: TestContext, mode: 'local' | 'remote', directory: string,
-  tls: Awaited<ReturnType<typeof useGraphFixtureTls>>, use: (client: Client, observation: {
-    starts: readonly string[];
-    snapshots: ReturnType<typeof observeGraphSnapshotFiles>;
-  }) => Promise<T>) {
+  tls: Awaited<ReturnType<typeof useGraphFixtureTls>>,
+  use: (client: Client, observation: GraphStoreObservation) => Promise<T>) {
   const {connect: connectNode} = await import('@actql/node');
   const {openInstalledRemoteHttpHost} = await import('@actql/local-node/http-host');
   const journal = join(directory, 'state', 'client.sqlite3');
@@ -625,12 +630,7 @@ async function withAdoptedGraphStore<T>(t: TestContext, mode: 'local' | 'remote'
         token: 'fixture-token'});
     }
     const result = await use(client, {starts, snapshots});
-    const database = new DatabaseSync(journal, {readOnly: true});
-    try {
-      const pending = database.prepare(`SELECT 1 FROM actql_records
-        WHERE namespace = 'publication_result_staging' LIMIT 1`).get();
-      assert.equal(pending, undefined, 'reclaimed snapshots leave no Store staging reservation');
-    } finally { database.close(); }
+    assertGraphSnapshotStagingEmpty(directory);
     return result;
   } finally {
     try {
@@ -1071,16 +1071,19 @@ async function checkAdoptedGraphRowSelection(t: TestContext, profile: GraphRowSe
   });
 }
 
-async function prepareAdoptedGraphStoreFixture(t: TestContext, name: string, cancellation = false) {
+async function prepareAdoptedGraphStoreFixture(t: TestContext, name: string,
+  adopt?: (installation: string, directory: string) => Promise<void>) {
   if (packed) return fileURLToPath(new URL(name, import.meta.url));
   const parent = await mkdtemp(join(fileURLToPath(scratch), name + '-'));
   t.after(() => rm(parent, {recursive: true, force: true}));
   const directory = join(parent, name);
-  const {adoptNativeGraphCancellationFixture, adoptNativeGraphResultFixture} =
-    await import('./fixtures/native-graph-source-host.mjs');
   const installation = fileURLToPath(new URL('../', import.meta.url));
-  if (cancellation) await adoptNativeGraphCancellationFixture(installation, directory);
-  else await adoptNativeGraphResultFixture(installation, directory, 'answer');
+  if (adopt !== undefined) {
+    await adopt(installation, directory);
+  } else {
+    const {adoptNativeGraphResultFixture} = await import('./fixtures/native-graph-source-host.mjs');
+    await adoptNativeGraphResultFixture(installation, directory, 'answer');
+  }
   return directory;
 }
 
@@ -1195,92 +1198,19 @@ async function checkAdoptedCombinedGraphSnapshotRun(t: TestContext, mode: 'local
 
 async function checkAdoptedCombinedGraphCancellation(t: TestContext, mode: 'local' | 'remote') {
   const tls = await useGraphFixtureTls(t, mode);
-  const directory = await prepareAdoptedGraphStoreFixture(t, graphCombinedCancellationStateName(mode), true);
+  const directory = await prepareAdoptedGraphStoreFixture(t, graphCombinedCancellationStateName(mode),
+    async (installation, state) => {
+      const {adoptNativeGraphCancellationFixture} = await import('./fixtures/native-graph-source-host.mjs');
+      await adoptNativeGraphCancellationFixture(installation, state);
+    });
   await checkAdoptedCombinedGraphSnapshotRun(t, mode, directory, tls);
 
-  const sample = graphGraftSourceSuccesses[0];
-  const document = JSON.parse(sample.text);
-  document.id += '-cancel-operation';
-  const text = JSON.stringify(document);
-  const stopped = await withAdoptedGraphStore(t, mode, directory, tls, async (client, {starts, snapshots}) => {
-    assert.deepEqual(snapshots(), []);
-    const submissionRef = client.newSubmission({nonce: `${document.id}-${mode}`});
-    const options = {format: 'json' as const, submissionRef};
-    const held = Promise.withResolvers<void>();
-    const release = Promise.withResolvers<void>();
-    const deadline = new AbortController();
-    const sleep = timers.setTimeout;
-    let graphTurns = 0;
-    const schedule = t.mock.method(timers, 'setTimeout', async <T,>(
-      delay?: number, value?: T, timerOptions?: Parameters<typeof sleep>[2],
-    ) => {
-      const ready = await sleep(delay, value, timerOptions);
-      if (delay === 0 && value === true && timerOptions !== undefined &&
-          snapshots().some(item => item.original?.task === 2 && item.reclaimed)) {
-        // The Host schedules only after incomplete Compute advances. Task 2
-        // has already returned its snapshot, so this turn belongs to Graft.
-        // Configured HTTPS submits can schedule without an AbortSignal.
-        graphTurns++;
-        if (graphTurns === 1) {
-          held.resolve();
-          await release.promise;
-        }
-      }
-      return ready;
-    });
-    syncBuiltinESMExports();
-    const submission = client.startSource(text, options);
-    try {
-      await Promise.race([
-        held.promise,
-        submission.then(() => assert.fail('Graft settled before its incomplete task 3 scheduler turn')),
-        sleep(15_000, undefined, {ref:false, signal:deadline.signal}).then(() =>
-          assert.fail('Graft did not reach its incomplete task 3 scheduler turn')),
-      ]);
-      const lookup = await client.lookupSubmission(submissionRef);
-      assert.equal(lookup.kind, 'ready');
-      const run = await client.attach(lookup.admission.ref);
-      const before = snapshots();
-      assert.deepEqual(starts, [run.ref.runDefinitionCid]);
-      assert.deepEqual(before.map(item => item.original), [{run:run.ref.runDefinitionCid, task:2}]);
-      assert.ok(before[0].bytes > 0);
-      assert.equal(before[0].verifiedReadBytes, before[0].bytes);
-      assert.equal(before[0].reclaimed, true);
-
-      assert.equal((await run.cancel()).kind, 'accepted');
-      const pending = await run.status();
-      assert.equal(pending.control?.cancellation_requested, true);
-      assert.equal(pending.control?.physical_stop, 'unknown');
-      assert.equal(pending.status, 'running');
-      assert.deepEqual(snapshots(), before, 'the held advance has no completed Graft snapshot');
-
-      release.resolve();
-      assert.deepEqual((await submission).ref, run.ref);
-      const status = await run.wait({signal: AbortSignal.timeout(15_000)});
-      assert.equal(status.status, 'cancelled', JSON.stringify(status));
-      assert.equal(status.control?.physical_stop, 'confirmed');
-      for (const name of Object.keys(sample.results)) {
-        assert.equal(status.result_availability[name]?.state, 'unavailable', `missing availability for ${name}`);
-        await assert.rejects(run.result(name).all());
-      }
-      assert.equal(graphTurns, 1, 'cancellation fences the next Graft advance');
-      const replay = await client.startSource(text, options);
-      assert.deepEqual(replay.ref, run.ref);
-      assert.equal((await replay.status()).status, 'cancelled');
-      assert.deepEqual(starts, [run.ref.runDefinitionCid]);
-      assert.equal(graphTurns, 1, 'the same submission does not advance Compute again');
-      assert.deepEqual(snapshots(), before, 'cancellation and replay leave only the reclaimed constructor snapshot');
-      await assert.rejects(access(join(directory, 'requests', 'client-requests.sqlite3')), {code:'ENOENT'});
-      return {ref:run.ref, status};
-    } finally {
-      deadline.abort();
-      release.resolve();
-      try { await submission.catch(() => {}); }
-      finally {
-        schedule.mock.restore();
-        syncBuiltinESMExports();
-      }
-    }
+  const stopped = await withAdoptedGraphStore(t, mode, directory, tls, async (client, observation) => {
+    assert.deepEqual(observation.snapshots(), []);
+    const result = await assertAdoptedGraphOperationCancellation(t, mode, client, observation, graphGraftSourceSuccesses[0], 3);
+    assert.deepEqual(result.priorSnapshots.map(item => item.original), [{run:result.ref.runDefinitionCid, task:2}]);
+    await assert.rejects(access(join(directory, 'requests', 'client-requests.sqlite3')), {code:'ENOENT'});
+    return result;
   });
 
   assertCombinedGraphRun(directory, stopped.ref, 2);
@@ -1298,6 +1228,421 @@ async function checkAdoptedCombinedGraphCancellation(t: TestContext, mode: 'loca
     assert.deepEqual(snapshots(), []);
   });
   assertCombinedGraphRun(directory, stopped.ref, 2);
+}
+
+async function assertAdoptedGraphOperationCancellation(t: TestContext, mode: 'local' | 'remote', client: Client,
+  {starts, snapshots}: GraphStoreObservation, sample: {text: string; results: object}, task: number) {
+  const document = JSON.parse(sample.text);
+  document.id += '-cancel-operation';
+  const text = JSON.stringify(document);
+  const startsBefore = starts.length;
+  const snapshotsBefore = snapshots().length;
+  const currentSnapshots = () => snapshots().slice(snapshotsBefore);
+  const submissionRef = client.newSubmission({nonce: `${document.id}-${mode}`});
+  const options = {format: 'json' as const, submissionRef};
+  const held = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  const deadline = new AbortController();
+  const sleep = timers.setTimeout;
+  let graphTurns = 0;
+  const schedule = t.mock.method(timers, 'setTimeout', async <T,>(
+    delay?: number, value?: T, timerOptions?: Parameters<typeof sleep>[2],
+  ) => {
+    const ready = await sleep(delay, value, timerOptions);
+    if (delay !== 0 || value !== true || timerOptions === undefined) return ready;
+    const observed = currentSnapshots();
+    if (observed.some(item => item.original?.task === task - 1 && item.reclaimed) &&
+        observed.every(item => item.original !== undefined && item.original.task < task)) {
+      // The driver schedules after positive incomplete work. The preceding
+      // task already returned its snapshot, so this turn belongs to the operation.
+      // Configured HTTPS submits can schedule without an AbortSignal.
+      graphTurns++;
+      if (graphTurns === 1) {
+        held.resolve();
+        await release.promise;
+      }
+    }
+    return ready;
+  });
+  syncBuiltinESMExports();
+  const submission = client.startSource(text, options);
+  try {
+    await Promise.race([
+      held.promise,
+      submission.then(() => assert.fail(`Graph operation settled before its incomplete task ${task} scheduler turn`)),
+      sleep(15_000, undefined, {ref:false, signal:deadline.signal}).then(() =>
+        assert.fail(`Graph operation did not reach its incomplete task ${task} scheduler turn`)),
+    ]);
+    const lookup = await client.lookupSubmission(submissionRef);
+    assert.equal(lookup.kind, 'ready');
+    const run = await client.attach(lookup.admission.ref);
+    const before = currentSnapshots();
+    assert.deepEqual(starts.slice(startsBefore), [run.ref.runDefinitionCid]);
+    assert.ok(before.some(item => item.original?.task === task - 1));
+    for (const item of before) {
+      assert.equal(item.original?.run, run.ref.runDefinitionCid);
+      assert.ok(item.original.task < task);
+      assert.ok(item.bytes > 0);
+      assert.equal(item.verifiedReadBytes, item.bytes);
+      assert.equal(item.reclaimed, true);
+    }
+
+    assert.equal((await run.cancel()).kind, 'accepted');
+    const pending = await run.status();
+    assert.equal(pending.control?.cancellation_requested, true);
+    assert.equal(pending.control?.physical_stop, 'unknown');
+    assert.equal(pending.status, 'running');
+    assert.deepEqual(currentSnapshots(), before, 'the held operation has no completed snapshot');
+
+    release.resolve();
+    assert.deepEqual((await submission).ref, run.ref);
+    const status = await run.wait({signal: AbortSignal.timeout(15_000)});
+    assert.equal(status.status, 'cancelled', JSON.stringify(status));
+    assert.equal(status.control?.physical_stop, 'confirmed');
+    for (const name of Object.keys(sample.results)) {
+      assert.equal(status.result_availability[name]?.state, 'unavailable', `missing availability for ${name}`);
+      await assert.rejects(run.result(name).all());
+    }
+    assert.equal(graphTurns, 1, 'cancellation fences the next Graph advance');
+    const replay = await client.startSource(text, options);
+    assert.deepEqual(replay.ref, run.ref);
+    assert.equal((await replay.status()).status, 'cancelled');
+    assert.deepEqual(starts.slice(startsBefore), [run.ref.runDefinitionCid]);
+    assert.equal(graphTurns, 1, 'the same submission does not advance Compute again');
+    assert.deepEqual(currentSnapshots(), before, 'cancellation and replay leave only the reclaimed input snapshots');
+    return {ref:run.ref, status, priorSnapshots:before};
+  } finally {
+    deadline.abort();
+    release.resolve();
+    try { await submission.catch(() => {}); }
+    finally {
+      schedule.mock.restore();
+      syncBuiltinESMExports();
+    }
+  }
+}
+
+
+async function assertFailedGraphRun(client: Client, run: Run, message: string) {
+  const state = await run.wait();
+  assert.equal(state.status, 'failed', JSON.stringify(state));
+  assert.equal(state.control?.physical_stop, 'confirmed');
+  assert.equal(state.terminal_error?.message, message);
+  assert.equal(state.result_availability.answer.state, 'unavailable');
+  await assert.rejects(run.result('answer').all());
+  const attached = await client.attach(run.ref);
+  assert.deepEqual(await attached.status(), state);
+  await assert.rejects(attached.result('answer').all());
+}
+
+async function checkRemainingAdoptedGraph(t: TestContext, profile: GraphRemainingProfile,
+  mode: 'local' | 'remote', partition?: string) {
+  const tls = await useGraphFixtureTls(t, mode);
+  const directory = await prepareAdoptedGraphStoreFixture(t, graphRemainingStateName(profile, mode, partition),
+    async (installation, state) => {
+      const {adoptNativeRemainingGraphFixture} = await import('./fixtures/native-graph-source-host.mjs');
+      await adoptNativeRemainingGraphFixture(installation, state, profile, partition);
+    });
+  await withAdoptedGraphStore(t, mode, directory, tls, async (client, observation) => {
+    const {snapshots, starts} = observation;
+    const forRun = (run: Run) => snapshots().filter(item => item.original?.run === run.ref.runDefinitionCid);
+    const checkGraphSnapshots = (run: Run, expected: readonly (readonly [number, string])[]) => {
+      const observed = forRun(run).filter(item => item.rowCount === undefined);
+      assert.deepEqual(observed.map(item => item.original?.task), expected.map(([task]) => task));
+      // These physical reads and reclamation pair with the independent Graph
+      // handoff and Local Relation source-revocation whiteboxes.
+      for (const [task, bytes] of expected) assertFixedGraphSnapshot(observed, run, task, bytes);
+    };
+    if (['graph-reach', 'graph-shortest', 'graph-mean'].includes(profile)) {
+      const samples = profile === 'graph-reach' ? graphReachSourceSuccesses
+        : profile === 'graph-shortest' ? graphShortestSourceSuccesses
+          : graphMeanSourcePartition(partition);
+      for (const sample of samples) {
+        const submissionRef = client.newSubmission({nonce: `${sample.name}-${mode}`});
+        let run;
+        try {
+          run = await client.startSource(sample.text, {format: sample.format, submissionRef});
+        } catch (error) {
+          t.diagnostic(`${sample.name} rejected: ${JSON.stringify(getSubmissionOutcome(error))}`);
+          throw error;
+        }
+        const state = await run.wait();
+        assert.equal(state.status, 'succeeded', JSON.stringify(state));
+        const started = starts.slice();
+        const completed = snapshots();
+        assert.equal(started.filter(ref => ref === run.ref.runDefinitionCid).length, 1);
+        const attached = await client.attach(run.ref);
+        for (const [name, expected] of Object.entries(sample.results)) {
+          assert.ok(expected);
+          assert.deepEqual(await run.result(name).all(), expected.rows, sample.name);
+          assert.deepEqual((await run.result(name).describe()).columns, expected.columns, sample.name);
+          assert.deepEqual(await attached.result(name).all(), expected.rows, sample.name);
+        }
+        const repeated = await client.startSource(sample.text, {format: sample.format, submissionRef});
+        assert.deepEqual(repeated.ref, run.ref);
+        assert.deepEqual(starts, started, 'Result reads and same intent must not claim another physical start');
+        assert.deepEqual(snapshots(), completed, 'Result reads and same intent must not produce another snapshot');
+        const retained = forRun(run).filter(item => item.rowCount !== undefined);
+        if (Object.values(sample.results).some(result => result !== undefined && result.rows.length > 0)) {
+          assert.ok(retained.length > 0, `${sample.name}: Graph query must traverse the retained Relation Store`);
+        }
+        for (const receipt of retained) {
+          assert.equal(receipt.verifiedReadBytes, receipt.bytes);
+          assert.equal(receipt.reclaimed, true);
+        }
+        assertGraphSnapshotStagingEmpty(directory);
+        t.diagnostic(`Completed authored Graph fixture: ${sample.name}`);
+      }
+      // Observe the operation itself, not its small constructor or zero-hop
+      // control, which may finish without yielding. These authored controls
+      // retain their independent success expectations above.
+      if (profile !== 'graph-mean' || partition === 'asymmetric') {
+        const cancellationSample = profile === 'graph-reach'
+          ? graphReachSourceSuccesses.find(sample => sample.name === 'graph-reach-json-connected-out')
+          : profile === 'graph-shortest'
+            ? graphShortestSourceSuccesses.find(sample => sample.name === 'graph-shortest-json-weighted-parallel-edges')
+            : graphMeanSourceOracles[0];
+        assert.ok(cancellationSample, 'the operation-specific cancellation control must exist');
+        if (profile === 'graph-shortest') {
+          // Extra heavier parallel edges keep the authored winner and give
+          // Shortest itself enough work to yield before its output is saved.
+          const weighted = JSON.parse(cancellationSample.text);
+          const edges = weighted.stages[0].steps[1].values.rows;
+          for (let index = 0; index < 14; index++) {
+            edges.push({edge_key:20 + index, src:1, dst:2, w:3 + index});
+          }
+          weighted.id += '-bounded-advance';
+          const text = JSON.stringify(weighted);
+          const control = await client.startSource(text,
+            {format:'json', submissionRef:client.newSubmission({nonce:weighted.id})});
+          assert.equal((await control.wait()).status, 'succeeded');
+          for (const [name, expected] of Object.entries(cancellationSample.results)) {
+            assert.ok(expected);
+            assert.deepEqual(await control.result(name).all(), expected.rows);
+            assert.deepEqual((await control.result(name).describe()).columns, expected.columns);
+          }
+          await assertAdoptedGraphOperationCancellation(t, mode, client, observation, {...cancellationSample, text}, 3);
+        } else {
+          await assertAdoptedGraphOperationCancellation(t, mode, client, observation, cancellationSample, 3);
+        }
+        assertGraphSnapshotStagingEmpty(directory);
+      }
+      return;
+    }
+    if (profile === 'graph-subtraction') {
+      // Small authored cases cover both projections without multiplying every
+      // property strategy by every transport/failure. Conditional p crosses the
+      // real Relation Store before the guaranteed final projection.
+      for (const [kind,projection] of [
+        ['empty-right','node_rows'], ['empty-right','edge_rows'],
+        ['self-remove','node_rows'], ['explicit-equality-keeps-nodes','node_rows'],
+        ['remove-one-node-endpoint-closure','node_rows'],
+        ['keep-nodes-remove-one-parallel-edge','edge_rows'],
+        ['numeric-strategy-is-addition','node_rows'], ['numeric-strategy-is-addition','edge_rows'],
+      ] as const) {
+        const {document,rightSnapshot,expectedSnapshot,expectedRows,expected,fields} =
+          subtractionScenario(presenceFixture,kind,projection);
+        const run = await client.startSource(canonicalText(document),{format:'json',submissionRef:client.newSubmission({nonce:`${document.id}-${mode}`})});
+        const state = await run.wait();
+        assert.equal(state.status,'succeeded',JSON.stringify(state));
+        assert.deepEqual(await run.result('answer').all(),graphIdentityRowWire(expected!));
+        assert.deepEqual(await (await client.attach(run.ref)).result('answer').all(),graphIdentityRowWire(expected!));
+        assert.deepEqual((await run.result('answer').describe()).columns.map(column=>column.name),fields);
+        checkGraphSnapshots(run, ([[3,presenceSnapshot],[5,rightSnapshot!],[6,expectedSnapshot!]] as const));
+        assertFixedGraphSnapshot(forRun(run), run, 7,
+          canonicalText(graphIdentityRowWire(expectedRows!)), expectedRows!.length, `subtraction retained ${kind}/${projection}`);
+        assertGraphSnapshotStagingEmpty(directory);
+      }
+      for (const kind of ['shared-payload-conflict','shared-null-numeric-rejected','endpoint-conflict-before-induced-closure'] as const) {
+        const {document} = subtractionScenario(presenceFixture,kind);
+        const run = await client.startSource(canonicalText(document),{format:'json',submissionRef:client.newSubmission({nonce:`${document.id}-${mode}`})});
+        const message = kind === 'endpoint-conflict-before-induced-closure' ? 'compute.graph_endpoint_conflict'
+          : kind === 'shared-null-numeric-rejected' ? 'compute.graph_numeric_property_input' : 'compute.graph_property_conflict';
+        await assertFailedGraphRun(client, run, message);
+        assertGraphSnapshotStagingEmpty(directory);
+      }
+      for (const invalid of [{with:['right']},{with:'right',extra:true}] as const) {
+        const {document} = subtractionScenario(presenceFixture,'empty-right');
+        document.stages[0].steps[6].subtract_graphs = invalid;
+        const requestId = `subtraction-invalid-${mode}-${cid(invalid)}`;
+        const submissionRef = client.newSubmission({nonce: requestId});
+        const before = {starts: starts.slice(), snapshots: snapshots()};
+        await assertRejectedSubmission(client, canonicalText(document), submissionRef, 'ClientProgramInvalidInput');
+        assert.deepEqual(starts, before.starts);
+        assert.deepEqual(snapshots(), before.snapshots);
+      }
+      return;
+    }
+    if (profile === 'graph-union' || profile === 'graph-graft') {
+      const graft = profile === 'graph-graft';
+      const graftDocument = (document: {id: string; stages: {steps: Record<string, unknown>[]}[]}) => {
+        if (!graft) return;
+        document.id = document.id.replace('union-', 'graft-');
+        for (const step of document.stages[0].steps) if (step.union_graphs) {
+          if ((step.union_graphs as {with: string[]}).with[0] === 'applied') step.from = 'applied';
+          step.graft_graph = {with: (step.union_graphs as {with: string[]}).with[0] === 'applied' ? 'g' : (step.union_graphs as {with: string[]}).with[0]};
+          delete step.union_graphs;
+        }
+      };
+      for (const projection of ['node_rows','edge_rows'] as const) for (const numeric of [false,true] as const) for (const empty of [false,true] as const) {
+        if (graft && numeric) continue;
+        const {document,graphSnapshots,relationSnapshots:expectedStores,fields,expected} =
+          unionGraphScenario(presenceFixture,projection,{numeric,empty});
+        graftDocument(document);
+        const run = await client.startSource(canonicalText(document),{format:'json',submissionRef:client.newSubmission({nonce:`${document.id}-${mode}`})});
+        const state = await run.wait();
+        assert.equal(state.status,'succeeded',JSON.stringify(state));
+        // Preserve the independently specified canonical Graph row order on
+        // both initial read and reattach; sorting actual results hides damage.
+        const startsBeforeRead = starts.slice();
+        const snapshotsBeforeRead = snapshots();
+        assert.equal(startsBeforeRead.filter(ref => ref === run.ref.runDefinitionCid).length, 1);
+        assert.deepEqual(await run.result('answer').all(),graphIdentityRowWire(expected!));
+        assert.deepEqual(await (await client.attach(run.ref)).result('answer').all(),graphIdentityRowWire(expected!));
+        assert.deepEqual(starts, startsBeforeRead);
+        assert.deepEqual(snapshots(), snapshotsBeforeRead);
+        assert.deepEqual((await run.result('answer').describe()).columns.map(column=>column.name),fields);
+        checkGraphSnapshots(run, graphSnapshots);
+        const observed = forRun(run);
+        for (const [task,rows] of expectedStores) {
+          assertFixedGraphSnapshot(observed, run, task, canonicalText(graphIdentityRowWire(rows)), rows.length, `union retained task ${task}`);
+        }
+        assertGraphSnapshotStagingEmpty(directory);
+      }
+      const conflict = unionEndpointConflictScenario(presenceFixture);
+      graftDocument(conflict.document);
+      const rejected = await client.startSource(canonicalText(conflict.document),{
+        format:'json',submissionRef:client.newSubmission({nonce:`${conflict.document.id}-${mode}`}),
+      });
+      await assertFailedGraphRun(client, rejected, 'compute.graph_endpoint_conflict');
+      assertGraphSnapshotStagingEmpty(directory);
+      const {document} = unionGraphScenario(presenceFixture,'node_rows');
+      graftDocument(document);
+      (document.stages[0].steps[6][graft ? 'graft_graph' : 'union_graphs'] as {extra?: boolean}).extra = true;
+      const before = {starts: starts.slice(), snapshots: snapshots()};
+      const requestId = `union-extra-field-${mode}`;
+      const submissionRef = client.newSubmission({nonce: requestId});
+      await assertRejectedSubmission(client, canonicalText(document), submissionRef, 'ClientProgramInvalidInput');
+      assert.deepEqual(starts, before.starts);
+      assert.deepEqual(snapshots(), before.snapshots);
+      if (graft) {
+        await assertAdoptedGraphOperationCancellation(t, mode, client, observation, graphGraftSourceSuccesses[0], 3);
+        assertGraphSnapshotStagingEmpty(directory);
+      }
+      return;
+    }
+    if (profile === 'delta-diff') {
+      for (const projection of ['node_rows','edge_rows'] as const) for (const unchanged of [false,true] as const) {
+        const {document,delta,target,retained,expected,fields} =
+          deltaDiffScenario(presenceFixture,projection,{unchanged});
+        const run = await client.startSource(canonicalText(document),
+          {format:'json',submissionRef:client.newSubmission({nonce:`${document.id}-${mode}`})});
+        const state = await run.wait();
+        assert.equal(state.status,'succeeded',JSON.stringify(state));
+        assert.deepEqual(await run.result('answer').all(),graphIdentityRowWire(expected!));
+        assert.deepEqual(await (await client.attach(run.ref)).result('answer').all(),graphIdentityRowWire(expected!));
+        assert.deepEqual((await run.result('answer').describe()).columns.map(column=>column.name),fields);
+        checkGraphSnapshots(run, ([[3,presenceSnapshot],[5,target],[7,target]] as const));
+        const observed = forRun(run);
+        // The generated Delta itself crosses the real Relation Store; final
+        // Graph equivalence alone cannot prove its exact actions or custody.
+        // Its JSON column wraps the complete independent Delta body once.
+        for (const [task,rows] of [[6,[{delta:{$json:delta}}]],[8,graphIdentityRowWire(retained)]] as const) {
+          assertFixedGraphSnapshot(observed, run, task, canonicalText(rows), rows.length, `Graph diff retained task ${task}`);
+        }
+        assertGraphSnapshotStagingEmpty(directory);
+      }
+      const {document} = deltaDiffScenario(presenceFixture,'node_rows');
+      (document.stages[0].steps[6].graph_diff as {extra?: boolean}).extra = true;
+      const requestId = `delta-diff-extra-field-${mode}`;
+      const submissionRef = client.newSubmission({nonce: requestId});
+      const before = {starts: starts.slice(), snapshots: snapshots()};
+      await assertRejectedSubmission(client, canonicalText(document), submissionRef, 'ClientProgramInvalidInput');
+      assert.deepEqual(starts, before.starts);
+      assert.deepEqual(snapshots(), before.snapshots);
+      return;
+    }
+    if (profile === 'delta-relation-composition') {
+      for (const [operation,emptyTarget] of [
+        ['keyed-distinct',false],['whole-distinct',false],['group',false],['edge-group',false],
+        ['group',true],['edge-group',true],
+      ] as const) {
+        const {document,target,retained,derived,output,expected,fields,columns} =
+          deltaRelationCompositionScenario(presenceFixture,operation,{emptyTarget});
+        if (emptyTarget) {
+          // An ignored fixture option must not turn this into a duplicate
+          // populated case. Empty data retains the admitted declaration body.
+          const [,contractCid,contract,nodes,edges] = JSON.parse(target);
+          assert.deepEqual([nodes,edges],[[],[]]);
+          assert.deepEqual(contract,presenceContract);
+          assert.equal(contractCid,cid(presenceContract));
+          assert.deepEqual(retained,[]);
+          assert.deepEqual(expected,[]);
+        }
+        const run = await client.startSource(canonicalText(document),
+          {format:'json',submissionRef:client.newSubmission({nonce:`${document.id}-${mode}`})});
+        const state = await run.wait();
+        assert.equal(state.status,'succeeded',JSON.stringify(state));
+        assert.deepEqual(await run.result('answer').all(),graphIdentityRowWire(expected!));
+        assert.deepEqual(await (await client.attach(run.ref)).result('answer').all(),graphIdentityRowWire(expected!));
+        const observedColumns = (await run.result('answer').describe()).columns;
+        assert.deepEqual(observedColumns.map(column=>column.name),fields);
+        if (columns) assert.deepEqual(observedColumns,columns);
+        else assert.deepEqual(observedColumns[1],{name:'bucket',contract:number});
+        checkGraphSnapshots(run, ([[3,presenceSnapshot],[5,target]] as const));
+        // Do not infer intermediate optional cells from a dense final Result.
+        // The real Store revokes each saved output before verified reload.
+        const observed = forRun(run);
+        const expectedStores: [number, readonly GraphRow[]][] = operation === 'edge-group' ? [[6,retained!]]
+          : [[6,retained!],[7,derived!],[8,output!]];
+        for (const [task,rows] of expectedStores) {
+          assertFixedGraphSnapshot(observed, run, task, canonicalText(graphIdentityRowWire(rows)), rows.length, `${operation} retained task ${task}`);
+        }
+        assertGraphSnapshotStagingEmpty(directory);
+      }
+      const {document} = deltaRelationCompositionScenario(presenceFixture,'group');
+      (document.stages[0].steps[8].group as {aggregates: {m: {expr: string}}}).aggregates.m.expr = 'if(false, p, bucket)';
+      const requestId = `delta-conditional-group-${mode}`;
+      const submissionRef = client.newSubmission({nonce: requestId});
+      const before = {starts: starts.slice(), snapshots: snapshots()};
+      await assertRejectedSubmission(client, canonicalText(document), submissionRef, 'ClientProgramInvalidInput');
+      assert.deepEqual(starts, before.starts);
+      assert.deepEqual(snapshots(), before.snapshots);
+      return;
+    }
+    if (profile === 'delta-application') {
+      for (const projection of ['node_rows','edge_rows'] as const) {
+        const {document,target,retained,expected,fields} = deltaApplicationScenario(projection);
+        const run = await client.startSource(canonicalText(document),
+          {format:'json',submissionRef:client.newSubmission({nonce:`${document.id}-${mode}`})});
+        const state = await run.wait();
+        assert.equal(state.status,'succeeded',JSON.stringify(state));
+        assert.deepEqual(await run.result('answer').all(),graphIdentityRowWire(expected!));
+        assert.deepEqual(await (await client.attach(run.ref)).result('answer').all(),graphIdentityRowWire(expected!));
+        assert.deepEqual((await run.result('answer').describe()).columns.map(column=>column.name),fields);
+        checkGraphSnapshots(run, ([[3,presenceSnapshot],[5,target]] as const));
+        // Observe the full sparse rows before projection, through the real
+        // Relation Store. Missing, NULL and value must not be reconstructed
+        // from the final result, nor from a Graph-only snapshot roundtrip.
+        const observed = forRun(run);
+        // Sparse node filtering retains a separate selected-operation output.
+        // The dense edge suffix stays fused; its bridge output is still saved
+        // and revoked before that suffix, without inventing another checkpoint.
+        for (const task of projection === 'node_rows' ? [6,7] : [6]) {
+          assertFixedGraphSnapshot(observed, run, task, canonicalText(graphIdentityRowWire(retained)), retained.length);
+        }
+        assertGraphSnapshotStagingEmpty(directory);
+      }
+      for (const failure of ['malformed','wrong-base','wrong-target'] as const) {
+        const {document} = deltaApplicationScenario('node_rows',failure);
+        const run = await client.startSource(canonicalText(document),
+          {format:'json',submissionRef:client.newSubmission({nonce:`${document.id}-${mode}`})});
+        await assertFailedGraphRun(client, run, 'compute.graph_delta_' + failure.replaceAll('-', '_'));
+        assertGraphSnapshotStagingEmpty(directory);
+      }
+      return;
+    }
+  });
 }
 
 // The shared registration retains scientific names and drives packed selection.
@@ -1343,492 +1688,8 @@ for (const {mode,profile,name,partition} of graphPublicHostCases as readonly (ty
       await checkAdoptedGraphTraversals(t, profile, mode);
       return;
     }
-    const directory = await mkdtemp(new URL(`${mode}-`, scratch) as unknown as string);
-    t.diagnostic(`Retained Host regression evidence: ${directory}`);
-    const snapshots = new Map<string, readonly SnapshotObservation[] | undefined>();
-    const relationSnapshots = new Map<string, readonly SnapshotObservation[] | undefined>();
-    const snapshotWaiters = new Map<string, () => void>();
-    const physicalSteps: string[] = [];
-    let cancellationTask: number | undefined;
-    let cancellationBarrier: PromiseWithResolvers<number> | undefined;
-    let releaseCancellation: PromiseWithResolvers<void> | undefined;
-    // Never leave a fixture-held physical execution blocking Host close.
-    t.after(() => releaseCancellation?.resolve());
-    function recordSnapshots(detail: PhysicalObservation) {
-      snapshots.set(detail.ref.runDefinitionCid, detail.carrierSnapshots);
-      relationSnapshots.set(detail.ref.runDefinitionCid, detail.relationSnapshots);
-      snapshotWaiters.get(detail.ref.runDefinitionCid)?.();
-    }
-    const keys = generateKeyPairSync('ed25519');
-    const authorization = {accountConfiguration:canonicalText({
-      version:'actql-execution-account-config/0.1', account_id:'graph-test-owner',
-      entries:[{entry_id:'graph-test-allow', outcome:'allow', principal:{all:true},
-        connection:{all:true}, resource:{all:true}, operation:{all:true}, exclusions:[]}]}),
-      observe(name: string, detail: PhysicalObservation) {
-        if (name === 'dispatch_failed') t.diagnostic(`Dispatch failure: ${detail.code}`);
-      },
-      hostKey:{keyId:'graph-test-host', privateKey:keys.privateKey.export({type:'pkcs8',format:'pem'})},
-      reviewers:[{keyId:'graph-test-reviewer', reviewerId:'graph-test-reviewer',
-        principalId:userInfo().username, publicKey:keys.publicKey.export({type:'spki',format:'pem'})}],
-      async faultInjection(name: string, detail: PhysicalObservation) {
-        physicalSteps.push(name);
-        if (name === 'local_compute_advanced' && detail.task === cancellationTask) {
-          assert.ok(BigInt(detail.work) > 0n);
-          cancellationBarrier!.resolve(detail.task);
-          await releaseCancellation!.promise;
-        }
-        if (name === 'computed') recordSnapshots(detail);
-      },
-    };
-    const waitForCompletedSnapshots = async (run: Run) => {
-      if (relationSnapshots.has(run.ref.runDefinitionCid)) return;
-      const signal = AbortSignal.timeout(5_000);
-      await new Promise<void>((resolve, reject) => {
-        const abort = () => reject(signal.reason);
-        signal.addEventListener('abort', abort, {once: true});
-        snapshotWaiters.set(run.ref.runDefinitionCid, () => {
-          signal.removeEventListener('abort', abort);
-          snapshotWaiters.delete(run.ref.runDefinitionCid);
-          resolve();
-        });
-      });
-    };
-    let material: {ca: Buffer; siteKey: Buffer; siteCertificate: Buffer} | undefined;
-    if (mode === 'remote') {
-      if (packed) {
-        const read = (name: string) => readFile(new URL(`./tls/${name}`, import.meta.url));
-        material = {ca:await read('ca.crt'),siteKey:await read('site.key'),siteCertificate:await read('site.crt')};
-      } else {
-        const {certificates} = await import('../adapters/site-node/https-agent-harness.mjs');
-        const tlsDirectory = await mkdtemp(new URL('tls-', scratch) as unknown as string);
-        material = await certificates(tlsDirectory);
-      }
-      const previousCAs = getCACertificates('default');
-      // Trust the synthetic fixture CA; TLS and hostname checks stay enabled.
-      setDefaultCACertificates([...previousCAs,material!.ca.toString('utf8')]);
-      t.after(() => setDefaultCACertificates(previousCAs));
-    }
-    const {connectEmbeddedLocal, openInstalledRemoteHttpHost}: Pick<EmbeddedModule, 'connectEmbeddedLocal'|'openInstalledRemoteHttpHost'> = await import(packed
-      ? new URL('./adapters/host-node/embedded-local.mjs', import.meta.resolve('@actql/local-node')) as unknown as string
-      : '../adapters/host-node/embedded-local.mjs');
-    async function openClient() {
-      let client: Client | undefined;
-      let host: Awaited<ReturnType<EmbeddedModule['openInstalledRemoteHttpHost']>> | undefined;
-      let server: Server | undefined;
-      let closing: Promise<void> | undefined;
-      const close = () => closing ??= (async () => {
-        try {
-          await client?.close();
-        } finally {
-          try {
-            if (server?.listening) {
-              await new Promise<void>((resolve, reject) =>
-                server!.close(error => error ? reject(error) : resolve()));
-            }
-          } finally {
-            await host?.close();
-          }
-        }
-      })();
-      t.after(close);
-      if (mode === 'local') {
-        client = await connectEmbeddedLocal({mode, owner:'local', installation:{directory,authorization}}) as unknown as Client;
-      } else {
-        host = await openInstalledRemoteHttpHost({directory,authorization,
-          authenticate:(header: string | undefined) => header === 'Bearer synthetic-test-token' ? userInfo().username : undefined});
-        server = createServer({key:material!.siteKey, cert:material!.siteCertificate},host.handler);
-        const listening = server;
-        await new Promise<void>((resolve,reject) => {listening.once('error',reject);listening.listen(0,'127.0.0.1',resolve);});
-        const endpoint = `https://127.0.0.1:${(server.address() as AddressInfo).port}/`;
-        client = await connect({mode,endpoint,token:'synthetic-test-token'});
-      }
-      return {client,close};
-    }
-    const {client} = await openClient();
-    async function assertOperationCancellation(sample: {text: string;results: object}, task: number,
-      cancellationClient = client) {
-      // Hold after positive work from an incomplete advance of the operation itself.
-      const document = JSON.parse(sample.text);
-      document.id += '-cancel-operation';
-      const text = JSON.stringify(document);
-      const options = {format: 'json' as const, submissionRef: cancellationClient.newSubmission({
-        nonce: `${document.id}-${mode}`,
-      })};
-      cancellationTask = task;
-      cancellationBarrier = Promise.withResolvers();
-      releaseCancellation = Promise.withResolvers();
-      const starts = () => physicalSteps.filter(name => name === 'physical_start_reserved').length;
-      const completed = () => physicalSteps.filter(name => name === 'computed').length;
-      const startsBefore = starts();
-      const completedBefore = completed();
-      let cancelled: Run;
-      try {
-        cancelled = await cancellationClient.startSource(text, options);
-        const observedTask = await Promise.race([
-          cancellationBarrier.promise,
-          cancelled.wait({signal: AbortSignal.timeout(15_000)}).then(state => {
-            throw new Error(`Graph operation settled before its cancellation barrier: ${JSON.stringify(state)}`);
-          }),
-        ]);
-        assert.equal(observedTask, task);
-        assert.equal(starts(), startsBefore + 1);
-        await cancelled.cancel();
-        const pending = await cancelled.status();
-        assert.equal(pending.control!.cancellation_requested, true);
-        assert.notEqual(pending.control!.physical_stop, 'confirmed');
-        assert.notEqual(pending.status, 'cancelled');
-        assert.equal(completed(), completedBefore);
-        assert.equal(snapshots.has(cancelled.ref.runDefinitionCid), false);
-      } finally {
-        cancellationTask = undefined;
-        releaseCancellation.resolve();
-      }
-      const stopped = await cancelled.wait({signal: AbortSignal.timeout(15_000)});
-      assert.equal(stopped.status, 'cancelled', JSON.stringify(stopped));
-      assert.equal(stopped.control!.physical_stop, 'confirmed');
-      for (const name of Object.keys(sample.results)) {
-        assert.equal(stopped.result_availability[name]?.state, 'unavailable', `missing availability for ${name}`);
-        await assert.rejects(cancelled.result(name).all());
-      }
-      const advanced = physicalSteps.filter(name => name === 'local_compute_advanced').length;
-      const repeated = await cancellationClient.startSource(text, options);
-      assert.deepEqual(repeated.ref, cancelled.ref);
-      assert.equal((await repeated.status()).status, 'cancelled');
-      assert.equal(starts(), startsBefore + 1);
-      assert.equal(completed(), completedBefore);
-      assert.equal(physicalSteps.filter(name => name === 'local_compute_advanced').length, advanced);
-      assert.deepEqual(await readdir(`${directory}/carrier-snapshots`), []);
-      return {ref: cancelled.ref, status: stopped};
-    }
-    if (['graph-reach', 'graph-shortest', 'graph-mean'].includes(profile)) {
-      const samples = profile === 'graph-reach' ? graphReachSourceSuccesses
-        : profile === 'graph-shortest' ? graphShortestSourceSuccesses
-          : graphMeanSourcePartition(partition);
-      for (const sample of samples as readonly GraphSample[]) {
-        const submissionRef = client.newSubmission({nonce: `${sample.name}-${mode}`});
-        let run;
-        try {
-          run = await client.startSource(sample.text, {format: sample.format, submissionRef});
-        } catch (error) {
-          let checked: CheckObservation;
-          try {
-            checked = await (client.check as (input: unknown, options: object) => Promise<CheckObservation>)(sample.format === 'json' ? JSON.parse(sample.text) : sample.text,
-              {kind: sample.format === 'json' ? 'program' : 'text', scope: 'bound_input',
-                ...(sample.format === 'json' ? {} : {format: sample.format}), parameters: null,
-                signal: AbortSignal.timeout(5_000)});
-          } catch (checkError) { checked = {kind: 'unavailable', code: (checkError as NodeJS.ErrnoException).code}; }
-          t.diagnostic(`${sample.name} rejected: ${JSON.stringify({
-            problem: (getSubmissionOutcome(error) as RejectedSubmission | undefined)?.problem, kind: checked.kind,
-            diagnostics: checked.report?.diagnostics, code: checked.code,
-          })}`);
-          throw error;
-        }
-        const state = await run.wait();
-        assert.equal(state.status, 'succeeded', JSON.stringify(state));
-        // Result publication is durable before the physical completion hook.
-        // Observe that exact hook before asserting its Store receipts/counts;
-        // an absent observation must never become an empty successful receipt.
-        await waitForCompletedSnapshots(run);
-        const physicalCount = () => physicalSteps.filter(name =>
-          name === 'physical_start_reserved' || name === 'computed').length;
-        const completedCount = physicalCount();
-        const attached = await client.attach(run.ref);
-        for (const [name, expected] of Object.entries(sample.results)) {
-          assert.deepEqual(await run.result(name).all(), expected.rows, sample.name);
-          assert.deepEqual((await run.result(name).describe()).columns, expected.columns, sample.name);
-          assert.deepEqual(await attached.result(name).all(), expected.rows, sample.name);
-        }
-        const repeated = await client.startSource(sample.text, {format: sample.format, submissionRef});
-        assert.deepEqual(repeated.ref, run.ref);
-        assert.equal(physicalCount(), completedCount, 'Result reads and same intent must not repeat Compute');
-        const retained = relationSnapshots.get(run.ref.runDefinitionCid) ?? [];
-        if (Object.values(sample.results).some(result => result.rows.length > 0)) {
-          assert.ok(retained.length > 0, `${sample.name}: Graph query must traverse the retained Relation Store`);
-        }
-        for (const receipt of retained) {
-          assert.equal(receipt.restored, true);
-          assert.equal(receipt.sourceReleased, true);
-          assert.equal(receipt.temporaryBodyReclaimed, true);
-        }
-        assert.deepEqual(await readdir(`${directory}/carrier-snapshots`), []);
-        t.diagnostic(`Completed authored Graph fixture: ${sample.name}`);
-      }
-      // Observe the operation itself, not its small constructor or zero-hop
-      // control, which may finish without yielding. These authored controls
-      // retain their independent success expectations above.
-      if (profile !== 'graph-mean' || partition === 'asymmetric') {
-        const cancellationSample = profile === 'graph-reach'
-          ? graphReachSourceSuccesses.find(sample => sample.name === 'graph-reach-json-connected-out')
-          : profile === 'graph-shortest'
-            ? graphShortestSourceSuccesses.find(sample => sample.name === 'graph-shortest-json-weighted-parallel-edges')
-            : graphMeanSourceOracles[0];
-        assert.ok(cancellationSample, 'the operation-specific cancellation control must exist');
-        await assertOperationCancellation(cancellationSample, 3);
-      }
-      return;
-    }
-    if (profile === 'graph-subtraction') {
-      // Small authored cases cover both projections without multiplying every
-      // property strategy by every transport/failure. Conditional p crosses the
-      // real Relation Store before the guaranteed final projection.
-      for (const [kind,projection] of [
-        ['empty-right','node_rows'], ['empty-right','edge_rows'],
-        ['self-remove','node_rows'], ['explicit-equality-keeps-nodes','node_rows'],
-        ['remove-one-node-endpoint-closure','node_rows'],
-        ['keep-nodes-remove-one-parallel-edge','edge_rows'],
-        ['numeric-strategy-is-addition','node_rows'], ['numeric-strategy-is-addition','edge_rows'],
-      ] as const) {
-        const {document,rightSnapshot,expectedSnapshot,expectedRows,expected,fields} =
-          subtractionScenario(presenceFixture,kind,projection);
-        const run = await client.startSource(canonicalText(document),{format:'json',submissionRef:client.newSubmission({nonce:`${document.id}-${mode}`})});
-        const state = await run.wait();
-        assert.equal(state.status,'succeeded',JSON.stringify(state));
-        assert.deepEqual(await run.result('answer').all(),graphIdentityRowWire(expected!));
-        assert.deepEqual(await (await client.attach(run.ref)).result('answer').all(),graphIdentityRowWire(expected!));
-        assert.deepEqual((await run.result('answer').describe()).columns.map(column=>column.name),fields);
-        assert.deepEqual(snapshots.get(run.ref.runDefinitionCid),
-          ([[3,presenceSnapshot],[5,rightSnapshot!],[6,expectedSnapshot!]] as const).map(([task,bytes])=>({
-            task,cid:'sha256:'+createHash('sha256').update(bytes).digest('hex'),
-            bytes:Buffer.byteLength(bytes),verifiedReadBytes:Buffer.byteLength(bytes),
-            sourceReleased:true,restored:true,temporaryBodyReclaimed:true,
-          })));
-        const bytes = canonicalText(graphIdentityRowWire(expectedRows!));
-        const rowsStore = relationSnapshots.get(run.ref.runDefinitionCid)!.find(entry=>entry.task === 7);
-        assert.deepEqual(rowsStore,{
-          task:7,cid:cid(graphIdentityRowWire(expectedRows!)),bytes:Buffer.byteLength(bytes),
-          verifiedReadBytes:Buffer.byteLength(bytes),rows:expectedRows!.length,
-          sourceReleased:true,sourceReadRejected:true,restored:true,temporaryBodyReclaimed:true,
-        },`subtraction retained ${kind}/${projection}`);
-        assert.deepEqual(await readdir(`${directory}/carrier-snapshots`),[]);
-      }
-      for (const kind of ['shared-payload-conflict','shared-null-numeric-rejected','endpoint-conflict-before-induced-closure'] as const) {
-        const {document} = subtractionScenario(presenceFixture,kind);
-        const run = await client.startSource(canonicalText(document),{format:'json',submissionRef:client.newSubmission({nonce:`${document.id}-${mode}`})});
-        const state = await run.wait();
-        assert.equal(state.status,'failed',JSON.stringify(state));
-        assert.equal(state.control!.physical_stop,'confirmed');
-        await assert.rejects(run.result('answer').all());
-        assert.deepEqual(await readdir(`${directory}/carrier-snapshots`),[]);
-      }
-      for (const invalid of [{with:['right']},{with:'right',extra:true}] as const) {
-        const {document} = subtractionScenario(presenceFixture,'empty-right');
-        document.stages[0].steps[6].subtract_graphs = invalid;
-        const requestId = `subtraction-invalid-${mode}-${cid(invalid)}`;
-        const submissionRef = client.newSubmission({nonce: requestId});
-        const before = physicalSteps.length;
-        await assertRejectedSubmission(client, canonicalText(document), submissionRef, 'ClientProgramInvalidInput');
-        assert.deepEqual(physicalSteps.slice(before),[]);
-      }
-      return;
-    }
-    if (profile === 'graph-union' || profile === 'graph-graft') {
-      const graft = profile === 'graph-graft';
-      const graftDocument = (document: {id: string; stages: {steps: Record<string, unknown>[]}[]}) => {
-        if (!graft) return;
-        document.id = document.id.replace('union-', 'graft-');
-        for (const step of document.stages[0].steps) if (step.union_graphs) {
-          if ((step.union_graphs as {with: string[]}).with[0] === 'applied') step.from = 'applied';
-          step.graft_graph = {with: (step.union_graphs as {with: string[]}).with[0] === 'applied' ? 'g' : (step.union_graphs as {with: string[]}).with[0]};
-          delete step.union_graphs;
-        }
-      };
-      for (const projection of ['node_rows','edge_rows'] as const) for (const numeric of [false,true] as const) for (const empty of [false,true] as const) {
-        if (graft && numeric) continue;
-        const {document,graphSnapshots,relationSnapshots:expectedStores,fields,expected} =
-          unionGraphScenario(presenceFixture,projection,{numeric,empty});
-        graftDocument(document);
-        const run = await client.startSource(canonicalText(document),{format:'json',submissionRef:client.newSubmission({nonce:`${document.id}-${mode}`})});
-        const state = await run.wait();
-        assert.equal(state.status,'succeeded',JSON.stringify(state));
-        // Preserve the independently specified canonical Graph row order on
-        // both initial read and reattach; sorting actual results hides damage.
-        // The original computed hook follows publication; include it before
-        // freezing the no-recomputation counters for subsequent Saved reads.
-        await waitForCompletedSnapshots(run);
-        const startsBeforeRead = physicalSteps.filter(step => step === 'physical_start_reserved').length;
-        const computesBeforeRead = physicalSteps.filter(step => step === 'computed').length;
-        assert.deepEqual(await run.result('answer').all(),graphIdentityRowWire(expected!));
-        assert.deepEqual(await (await client.attach(run.ref)).result('answer').all(),graphIdentityRowWire(expected!));
-        assert.equal(physicalSteps.filter(step => step === 'physical_start_reserved').length,startsBeforeRead);
-        assert.equal(physicalSteps.filter(step => step === 'computed').length,computesBeforeRead);
-        assert.deepEqual((await run.result('answer').describe()).columns.map(column=>column.name),fields);
-        assert.deepEqual(snapshots.get(run.ref.runDefinitionCid),graphSnapshots.map(([task,bytes])=>({
-          task,cid:'sha256:'+createHash('sha256').update(bytes).digest('hex'),
-          bytes:Buffer.byteLength(bytes),verifiedReadBytes:Buffer.byteLength(bytes),
-          sourceReleased:true,restored:true,temporaryBodyReclaimed:true,
-        })));
-        const observed = relationSnapshots.get(run.ref.runDefinitionCid);
-        for (const [task,rows] of expectedStores) {
-          const bytes = canonicalText(graphIdentityRowWire(rows));
-          assert.deepEqual(observed!.find(entry=>entry.task === task),{
-            task,cid:cid(graphIdentityRowWire(rows)),bytes:Buffer.byteLength(bytes),verifiedReadBytes:Buffer.byteLength(bytes),rows:rows.length,
-            sourceReleased:true,sourceReadRejected:true,restored:true,temporaryBodyReclaimed:true,
-          },`union retained task ${task}`);
-        }
-        assert.deepEqual(await readdir(`${directory}/carrier-snapshots`),[]);
-      }
-      const conflict = unionEndpointConflictScenario(presenceFixture);
-      graftDocument(conflict.document);
-      const rejected = await client.startSource(canonicalText(conflict.document),{
-        format:'json',submissionRef:client.newSubmission({nonce:`${conflict.document.id}-${mode}`}),
-      });
-      const failure = await rejected.wait();
-      assert.equal(failure.status,'failed',JSON.stringify(failure));
-      assert.equal(failure.control!.physical_stop,'confirmed');
-      await assert.rejects(rejected.result('answer').all());
-      await assert.rejects((await client.attach(rejected.ref)).result('answer').all());
-      assert.deepEqual(await readdir(`${directory}/carrier-snapshots`),[]);
-      const {document} = unionGraphScenario(presenceFixture,'node_rows');
-      graftDocument(document);
-      (document.stages[0].steps[6][graft ? 'graft_graph' : 'union_graphs'] as {extra?: boolean}).extra = true;
-      const before = physicalSteps.length;
-      const requestId = `union-extra-field-${mode}`;
-      const submissionRef = client.newSubmission({nonce: requestId});
-      await assertRejectedSubmission(client, canonicalText(document), submissionRef, 'ClientProgramInvalidInput');
-      assert.deepEqual(physicalSteps.slice(before),[]);
-      if (graft) await assertOperationCancellation(graphGraftSourceSuccesses[0], 3);
-      return;
-    }
-    if (profile === 'delta-diff') {
-      for (const projection of ['node_rows','edge_rows'] as const) for (const unchanged of [false,true] as const) {
-        const {document,delta,target,retained,expected,fields} =
-          deltaDiffScenario(presenceFixture,projection,{unchanged});
-        const run = await client.startSource(canonicalText(document),
-          {format:'json',submissionRef:client.newSubmission({nonce:`${document.id}-${mode}`})});
-        const state = await run.wait();
-        assert.equal(state.status,'succeeded',JSON.stringify(state));
-        assert.deepEqual(await run.result('answer').all(),graphIdentityRowWire(expected!));
-        assert.deepEqual(await (await client.attach(run.ref)).result('answer').all(),graphIdentityRowWire(expected!));
-        assert.deepEqual((await run.result('answer').describe()).columns.map(column=>column.name),fields);
-        assert.deepEqual(snapshots.get(run.ref.runDefinitionCid),
-          ([[3,presenceSnapshot],[5,target],[7,target]] as const).map(([task,bytes])=>({
-            task,cid:'sha256:'+createHash('sha256').update(bytes).digest('hex'),
-            bytes:Buffer.byteLength(bytes),verifiedReadBytes:Buffer.byteLength(bytes),
-            sourceReleased:true,restored:true,temporaryBodyReclaimed:true,
-          })));
-        const observed = relationSnapshots.get(run.ref.runDefinitionCid);
-        // The generated Delta itself crosses the real Relation Store; final
-        // Graph equivalence alone cannot prove its exact actions or custody.
-        // Its JSON column wraps the complete independent Delta body once.
-        for (const [task,rows] of [[6,[{delta:{$json:delta}}]],[8,graphIdentityRowWire(retained)]] as const) {
-          const bytes = canonicalText(rows);
-          assert.deepEqual(observed!.find(entry=>entry.task === task),{
-            task,cid:cid(rows),bytes:Buffer.byteLength(bytes),
-            verifiedReadBytes:Buffer.byteLength(bytes),rows:rows.length,
-            sourceReleased:true,sourceReadRejected:true,restored:true,temporaryBodyReclaimed:true,
-          },`Graph diff retained task ${task}`);
-        }
-        assert.deepEqual(await readdir(`${directory}/carrier-snapshots`),[]);
-      }
-      const {document} = deltaDiffScenario(presenceFixture,'node_rows');
-      (document.stages[0].steps[6].graph_diff as {extra?: boolean}).extra = true;
-      const requestId = `delta-diff-extra-field-${mode}`;
-      const submissionRef = client.newSubmission({nonce: requestId});
-      const before = physicalSteps.length;
-      await assertRejectedSubmission(client, canonicalText(document), submissionRef, 'ClientProgramInvalidInput');
-      assert.deepEqual(physicalSteps.slice(before),[]);
-      return;
-    }
-    if (profile === 'delta-relation-composition') {
-      for (const [operation,emptyTarget] of [
-        ['keyed-distinct',false],['whole-distinct',false],['group',false],['edge-group',false],
-        ['group',true],['edge-group',true],
-      ] as const) {
-        const {document,target,retained,derived,output,expected,fields,columns} =
-          deltaRelationCompositionScenario(presenceFixture,operation,{emptyTarget});
-        if (emptyTarget) {
-          // An ignored fixture option must not turn this into a duplicate
-          // populated case. Empty data retains the admitted declaration body.
-          const [,contractCid,contract,nodes,edges] = JSON.parse(target);
-          assert.deepEqual([nodes,edges],[[],[]]);
-          assert.deepEqual(contract,presenceContract);
-          assert.equal(contractCid,cid(presenceContract));
-          assert.deepEqual(retained,[]);
-          assert.deepEqual(expected,[]);
-        }
-        const run = await client.startSource(canonicalText(document),
-          {format:'json',submissionRef:client.newSubmission({nonce:`${document.id}-${mode}`})});
-        const state = await run.wait();
-        assert.equal(state.status,'succeeded',JSON.stringify(state));
-        assert.deepEqual(await run.result('answer').all(),graphIdentityRowWire(expected!));
-        assert.deepEqual(await (await client.attach(run.ref)).result('answer').all(),graphIdentityRowWire(expected!));
-        const observedColumns = (await run.result('answer').describe()).columns;
-        assert.deepEqual(observedColumns.map(column=>column.name),fields);
-        if (columns) assert.deepEqual(observedColumns,columns);
-        else assert.deepEqual(observedColumns[1],{name:'bucket',contract:number});
-        assert.deepEqual(snapshots.get(run.ref.runDefinitionCid),
-          ([[3,presenceSnapshot],[5,target]] as const).map(([task,bytes])=>({
-            task,cid:'sha256:'+createHash('sha256').update(bytes).digest('hex'),
-            bytes:Buffer.byteLength(bytes),verifiedReadBytes:Buffer.byteLength(bytes),
-            sourceReleased:true,restored:true,temporaryBodyReclaimed:true,
-          })));
-        // Do not infer intermediate optional cells from a dense final Result.
-        // The real Store revokes each saved output before verified reload.
-        const observed = relationSnapshots.get(run.ref.runDefinitionCid);
-        const expectedStores: [number, readonly GraphRow[]][] = operation === 'edge-group' ? [[6,retained!]]
-          : [[6,retained!],[7,derived!],[8,output!]];
-        for (const [task,rows] of expectedStores) {
-          const bytes = canonicalText(graphIdentityRowWire(rows));
-          assert.deepEqual(observed!.find(entry=>entry.task === task),{
-            task,cid:cid(graphIdentityRowWire(rows)),bytes:Buffer.byteLength(bytes),
-            verifiedReadBytes:Buffer.byteLength(bytes),rows:rows!.length,
-            sourceReleased:true,sourceReadRejected:true,restored:true,temporaryBodyReclaimed:true,
-          },`${operation} retained task ${task}`);
-        }
-        assert.deepEqual(await readdir(`${directory}/carrier-snapshots`),[]);
-      }
-      const {document} = deltaRelationCompositionScenario(presenceFixture,'group');
-      (document.stages[0].steps[8].group as {aggregates: {m: {expr: string}}}).aggregates.m.expr = 'if(false, p, bucket)';
-      const requestId = `delta-conditional-group-${mode}`;
-      const submissionRef = client.newSubmission({nonce: requestId});
-      const before = physicalSteps.length;
-      await assertRejectedSubmission(client, canonicalText(document), submissionRef, 'ClientProgramInvalidInput');
-      assert.deepEqual(physicalSteps.slice(before),[]);
-      return;
-    }
-    if (profile === 'delta-application') {
-      for (const projection of ['node_rows','edge_rows'] as const) {
-        const {document,target,retained,expected,fields} = deltaApplicationScenario(projection);
-        const run = await client.startSource(canonicalText(document),
-          {format:'json',submissionRef:client.newSubmission({nonce:`${document.id}-${mode}`})});
-        const state = await run.wait();
-        assert.equal(state.status,'succeeded',JSON.stringify(state));
-        assert.deepEqual(await run.result('answer').all(),graphIdentityRowWire(expected!));
-        assert.deepEqual(await (await client.attach(run.ref)).result('answer').all(),graphIdentityRowWire(expected!));
-        assert.deepEqual((await run.result('answer').describe()).columns.map(column=>column.name),fields);
-        assert.deepEqual(snapshots.get(run.ref.runDefinitionCid),
-          ([[3,presenceSnapshot],[5,target]] as const).map(([task,bytes])=>({
-            task,cid:'sha256:'+createHash('sha256').update(bytes).digest('hex'),
-            bytes:Buffer.byteLength(bytes),verifiedReadBytes:Buffer.byteLength(bytes),
-            sourceReleased:true,restored:true,temporaryBodyReclaimed:true,
-          })));
-        // Observe the full sparse rows before projection, through the real
-        // Relation Store. Missing, NULL and value must not be reconstructed
-        // from the final result, nor from a Graph-only snapshot roundtrip.
-        const observed = relationSnapshots.get(run.ref.runDefinitionCid);
-        // Sparse node filtering retains a separate selected-operation output.
-        // The dense edge suffix stays fused; its bridge output is still saved
-        // and revoked before that suffix, without inventing another checkpoint.
-        for (const task of projection === 'node_rows' ? [6,7] : [6]) {
-          const bytes = canonicalText(graphIdentityRowWire(retained));
-          assert.deepEqual(observed!.find(entry=>entry.task === task),{
-            task,cid:cid(graphIdentityRowWire(retained)),bytes:Buffer.byteLength(bytes),
-            verifiedReadBytes:Buffer.byteLength(bytes),rows:retained.length,
-            sourceReleased:true,sourceReadRejected:true,restored:true,temporaryBodyReclaimed:true,
-          });
-        }
-        assert.deepEqual(await readdir(`${directory}/carrier-snapshots`),[]);
-      }
-      for (const failure of ['malformed','wrong-base','wrong-target'] as const) {
-        const {document} = deltaApplicationScenario('node_rows',failure);
-        const run = await client.startSource(canonicalText(document),
-          {format:'json',submissionRef:client.newSubmission({nonce:`${document.id}-${mode}`})});
-        const state = await run.wait();
-        assert.equal(state.status,'failed',JSON.stringify(state));
-        assert.equal(state.control!.physical_stop,'confirmed');
-        await assert.rejects(run.result('answer').all());
-        assert.deepEqual(await readdir(`${directory}/carrier-snapshots`),[]);
-      }
+    if (isGraphRemainingProfile(profile)) {
+      await checkRemainingAdoptedGraph(t, profile, mode, partition);
       return;
     }
     assert.fail(`unhandled Graph fixture profile ${profile}`);

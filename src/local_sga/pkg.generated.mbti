@@ -551,6 +551,7 @@ pub(all) enum UnionPropertyIssue {
   UnionPropertyComparison(@value_admission.CompleteEqualityIssue)
   UnionPropertyOrder(@value_admission.CompleteOrderIssue)
   UnionPropertyArithmetic(@exact_binary64.Issue)
+  UnionPropertyNumericInput
 }
 
 // Type aliases

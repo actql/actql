@@ -378,6 +378,12 @@ pub(all) enum FixedComputeIssue {
   GraphPropertyConflict
   Guard(@execution_relation.FixedInputGuardIssue)
   ControlWorkLimit
+  GraphEndpointConflict
+  GraphDeltaRejected(GraphDeltaRejection)
+  GraphWorkLimit
+  GraphWorkspaceLimit
+  GraphOutputLimit
+  GraphNumericPropertyInput
 }
 
 type FixedComputeRequest
@@ -386,6 +392,13 @@ pub enum FixedComputeSelection {
   Proposed(FixedComputeChoice)
   Deferred
   NoCandidates
+}
+
+pub(all) enum GraphDeltaRejection {
+  Malformed
+  WrongBase
+  BeforeMismatch
+  WrongTarget
 }
 
 type InstalledBundles[A, C, E]

@@ -39,6 +39,20 @@ pub(all) enum FixedComputeIssue {
   GraphPropertyConflict
   Guard(@execution.FixedInputGuardIssue)
   ControlWorkLimit
+  GraphEndpointConflict
+  GraphDeltaRejected(GraphDeltaRejection)
+  GraphWorkLimit
+  GraphWorkspaceLimit
+  GraphOutputLimit
+  GraphNumericPropertyInput
+}
+
+///|
+pub(all) enum GraphDeltaRejection {
+  Malformed
+  WrongBase
+  BeforeMismatch
+  WrongTarget
 }
 
 ///|
