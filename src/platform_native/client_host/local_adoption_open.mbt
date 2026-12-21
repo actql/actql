@@ -372,10 +372,31 @@ fn begin_native_local_host_adoption_original(
     Some((_, generation)) => generation
   }
   let intent_cid = "sha256:" + @sha.hex(intent_body)
-  let content_evidence_key = match (initialization, borrowed) {
-    (ConfiguredHttpsGenesis(_, _, _), _) => None
-    (_, Some((opening, _))) if opening.configured_https_policy is Some(_) =>
+  let content_evidence_key = match (initialization, borrowed, saved_account) {
+    (ConfiguredHttpsGenesis(_, _, _), _, _) => None
+    (_, Some((opening, _)), _) if opening.configured_https_policy is Some(_) =>
       None
+    (_, Some((opening, _)), Some(account)) if opening.settings
+      is Some((_, @host.SdkProduct(_), _)) => {
+      let store_name = @host.client_local_product_sdk_settings().store
+      guard settings.files.iter().find_first(file => file.name == store_name)
+        is Some(store) &&
+        @host.client_local_product_store_authority_for_original(
+          source_path,
+          account.principal,
+          store.body,
+        )
+        is Ok(authority) else {
+        return Err(ContentEvidenceKeyUnavailable)
+      }
+      match
+        open_native_retained_standard_content_evidence_key(
+          parent, journal_installation, authority, crypto, custody,
+        ) {
+        Ok(value) => Some(value)
+        Err(issue) => return Err(issue)
+      }
+    }
     _ =>
       match
         open_native_content_evidence_key(

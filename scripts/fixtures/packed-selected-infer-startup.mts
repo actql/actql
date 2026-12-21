@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import {readFile, readdir, writeFile} from 'node:fs/promises';
 import {basename} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
-import {connect, open, type RunReference} from '@actql/node';
+import {connect, open} from '@actql/node';
+import type {RunReference} from '@actql/sdk';
 
 const phase = process.argv[2];
 assert.ok(phase === 'submit' || phase === 'read' || phase === 'mock');

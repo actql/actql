@@ -41,12 +41,19 @@ for (const [name, body] of Object.entries(mockProjectFiles({
   await mkdir(dirname(filename), {recursive: true});
   await writeFile(filename, body);
 }
-for (const [pkg, phase, cwd] of [['node', 'submit', root], ['local-node', 'read', root], ['node', 'mock', mock]]) {
-  const output = run(process.execPath, ['--no-lazy', '--require', `@actql/${pkg}/selected-infer-startup`,
-    startup, phase], 60_000, cwd);
+function checkPhase(label: string, phase: string, cwd: string, preload: string[] = []) {
+  const output = run(process.execPath, [...preload, startup, phase], 60_000, cwd);
   const report = JSON.parse(output.trim()) as {phase: string; oldDatabaseOpens: number};
   assert.equal(report.phase, phase);
   assert.equal(report.oldDatabaseOpens, 0);
-  console.log(output.trim());
+  console.log(JSON.stringify({case: label, ...report}));
 }
+for (const [pkg, phase, cwd] of [['node', 'submit', root], ['local-node', 'read', root], ['node', 'mock', mock]]) {
+  checkPhase(`selected-${phase}`, phase, cwd, ['--no-lazy', '--require', `@actql/${pkg}/selected-infer-startup`]);
+}
+checkPhase('stock-reads-selected', 'read', root);
+const stock = join(root, 'stock');
+await mkdir(stock, {mode: 0o700});
+checkPhase('stock-submit', 'submit', stock);
+checkPhase('stock-cold-read', 'read', stock);
 scratch.passed();

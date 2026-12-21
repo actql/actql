@@ -475,6 +475,26 @@ fn[T] NativeLocalRetainedProductOpening::observe_product(
                 manifest,
               ).map_err(_ => CustodyLost),
             )
+            if !configured_https &&
+              role is @host.SdkProduct(_) &&
+              physical.account.bootstrap_profile() ==
+              Some(@authorization.local_standard_profile_identity()) {
+              // A retained Standard installation may open its original
+              // checkpoint key only after the issuer completed key startup.
+              let target = @host.ReadKey({
+                namespace_name: @host.CLIENT_CONTENT_EVIDENCE_STARTUP_NAMESPACE,
+                key: @host.CLIENT_CONTENT_EVIDENCE_STARTUP_KEY,
+              })
+              match
+                queries.funded_row(
+                  target,
+                  @host.CLIENT_CONTENT_EVIDENCE_STARTUP_BYTES.to_int64(),
+                  NativeLocalJournalReadQueries::fund_bounded_row,
+                ) {
+                Err(NotFound) => ()
+                _ => return Err(ContentEvidenceKeyUnavailable)
+              }
+            }
             select(queries, physical, installed, manifest.body, role).map(value => {
               ((manifest.body, role, custody_cid), value)
             })

@@ -60,6 +60,51 @@ fn open_native_content_evidence_key(
 }
 
 ///|
+/// The retained Standard SDK Account and Store have already been matched to
+/// this installation. That recipe's key lives under its protected checkpoints
+/// Root and is bound to the exact admitted Store authority.
+fn open_native_retained_standard_content_evidence_key(
+  parent : @filesystem.Root,
+  installation : @host.ClientLocalJournalInstallationOriginal,
+  authority : String,
+  crypto : @crypto.Library,
+  custody : NativeLocalAdoptionOpenFailure?,
+) -> Result[Bytes, NativeLocalAdoptionIssue] {
+  guard custody is Some(owner) else { return Err(CustodyLost) }
+  let name = "checkpoints"
+  guard parent.inspect_directory(name) is Ok(Some(expected)) else {
+    return Err(ContentEvidenceKeyUnavailable)
+  }
+  local_adoption_open_child(parent, name, custody).bind(root => {
+    owner.content_key_root = Some(root)
+    guard root.private_ownership() is Ok(actual) && actual == expected else {
+      return Err(ContentEvidenceKeyUnavailable)
+    }
+    open_native_content_evidence_key(
+      root,
+      installation,
+      authority,
+      crypto,
+      fresh=false,
+    ).bind(key => {
+      guard parent.inspect_directory(name) is Ok(Some(current)) &&
+        current == expected &&
+        root.private_ownership() is Ok(held) &&
+        held == expected else {
+        return Err(ContentEvidenceKeyUnavailable)
+      }
+      root
+      .close()
+      .map_err(issue => Filesystem(issue))
+      .map(_ => {
+        owner.content_key_root = None
+        key
+      })
+    })
+  })
+}
+
+///|
 /// Keep the original epoch custody refusal in the captured Journal Read.
 /// The encryption key is borrowed only from the adopted private installation.
 fn native_content_evidence_key(
