@@ -396,6 +396,7 @@ pub async fn NativeLocalFileRun::drive_original_whole_model(
   works : Array[NativeClientMockModelWork],
   retention : @publication.PublicationContract,
   retain_issue : (NativeClientMockModelIssue) -> Unit,
+  terminal~ : (NativeLocalPublisherBinding, NativeClientSubmissionReference)? = None,
   resumed_namespace~ : String? = None,
   yield_turn~ : async () -> Bool noraise = () => true,
 ) -> Result[NativeCompletedOriginalModelWork, NativeClientSourceWorkIssue] noraise {
@@ -467,7 +468,34 @@ pub async fn NativeLocalFileRun::drive_original_whole_model(
       match failure.issue() {
         LocalExecution(ModelApprovalPending(wire)) =>
           Ok(WaitingOriginalModel(wire))
-        issue => Err(issue)
+        issue => {
+          // A stopped Model can leave an unknown outcome while its original
+          // File Work still owns cleanup. The saved state cannot claim stop.
+          if terminal is Some((publisher, reference)) &&
+            reads.file_work() is Some(file) &&
+            !file.physical_children_closed {
+            for work in works {
+              work.retain_scheduled_http_terminal(
+                operation,
+                publisher,
+                reference,
+                publisher.authority.connection,
+                cause => {
+                  retain_issue(cause)
+                  @local.Fenced
+                },
+                cause => {
+                  retain_issue(
+                    Start(OriginalOperation(OriginalOperation(None, cause))),
+                  )
+                  @local.Fenced
+                },
+                false,
+              )
+            }
+          }
+          Err(issue)
+        }
       }
   }
 }

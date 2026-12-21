@@ -296,6 +296,10 @@ async fn InstalledLocalSubmission::run_original_model(
           store,
           entry,
           generations,
+          (
+            publisher,
+            @installed_host.native_client_submitted_intent_reference(accepted),
+          ),
           attempt,
           clock,
           model,

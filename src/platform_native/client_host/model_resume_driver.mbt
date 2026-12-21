@@ -239,10 +239,7 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_original_model_resume_dr
         let (active, works) = pair
         let work = works[active]
         let terminal : Ref[NativeResumedModelPublication?] = Ref(None)
-        let observe_terminal = (
-          model : NativeClientMockModelWork,
-          files_stopped : Bool,
-        ) => {
+        let observe_terminal = (model : NativeClientMockModelWork) => {
           if terminal.val is Some(publication) {
             model.retain_scheduled_http_terminal(
               operation,
@@ -251,7 +248,7 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_original_model_resume_dr
               connection,
               model_issue,
               operation_issue,
-              files_stopped,
+              true,
             )
           }
         }
@@ -266,7 +263,9 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_original_model_resume_dr
             let files_stopped = !(read_owner.val.bind(reads => reads.file_work())
               is Some(file) &&
               !file.physical_children_closed)
-            observe_terminal(work, files_stopped)
+            if files_stopped {
+              observe_terminal(work)
+            }
           },
         )
         let driver = if works.length() == 1 {
@@ -487,6 +486,9 @@ async fn NativeOriginalModelResumeExecution::open_whole_file_work(
     self.works,
     retention,
     retain_issue,
+    terminal=self.terminal.val.map(publication => {
+      (publication.publisher, publication.reference)
+    }),
     resumed_namespace=Some(self.namespace_id),
     yield_turn~,
   )
