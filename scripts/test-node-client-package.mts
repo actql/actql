@@ -141,7 +141,7 @@ await writeFile(join(root, 'host-policy.typecheck.mts'), await readFile(
   join(repository, 'packages/node/host-policy.typecheck.mts')));
 run('node', [join(repository, 'node_modules/typescript/bin/tsc'), '--noEmit',
   '--strict', '--module', 'NodeNext', '--moduleResolution', 'NodeNext',
-  '--target', 'ES2022', 'host-policy.typecheck.mts'], root);
+  '--target', 'ES2022', '--lib', 'ES2022,DOM,ES2024.String', 'host-policy.typecheck.mts'], root);
 await writeFile(join(root, 'values.json'), machineValues);
 const sourceProgram = await readFile(join(repository,
   'adapters/connectors/duckdb/node/examples/program.json'), 'utf8');

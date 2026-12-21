@@ -1,5 +1,13 @@
 import {connect, open, type HostCapacityPolicy, type HostLookupExecutionPolicy} from '@actql/node';
-import {openInstalledRemoteHttpHost} from '@actql/local-node/http-host';
+import {openInstalledRemoteHttpHost, type InstalledRemoteHostOptions} from '@actql/local-node/http-host';
+
+// HTTPS selects these policies from the adopted Host configuration.
+type AdoptedPolicies = 'hostCapacityPolicy' | 'hostLookupExecutionPolicy' |
+  'sourceNamespace' | 'sourceSelectorNamespace' | 'sourceFreeMaxWork';
+type Assert<T extends true> = T;
+export type RemotePoliciesComeFromAdoption =
+  Assert<Extract<AdoptedPolicies, keyof InstalledRemoteHostOptions> extends never ? true : false>;
+declare const httpsAuthorization: InstalledRemoteHostOptions['authorization'];
 const policy: HostCapacityPolicy = {
   "max_aggregate_array_items": 1000,
   "max_artifact_bytes": 1000,
@@ -21,20 +29,17 @@ const policy: HostCapacityPolicy = {
   "version": "actql-capacity-host-policy/0.1"
 };
 void connect({mode: 'local', owner: 'local', installation: {hostCapacityPolicy: policy}});
-void openInstalledRemoteHttpHost({directory: '/tmp/typecheck-only', authenticate: () => 'owner', hostCapacityPolicy: policy});
 void connect({mode: 'local', owner: 'local', installation: {sourceNamespace: 'queries'}});
-void openInstalledRemoteHttpHost({directory: '/tmp/typecheck-only', authenticate: () => 'owner', sourceNamespace: 'queries'});
 // @ts-expect-error Completeness is established by the Host, not a caller boolean.
 void connect({mode: 'local', owner: 'local', installation: {sourceNamespace: {name: 'queries', complete: true}}});
 // @ts-expect-error A partial map is not a complete capacity policy.
 void connect({mode: 'local', owner: 'local', installation: {hostCapacityPolicy: {max_effect_items: 1}}});
 // @ts-expect-error Capacity values are numeric contract fields.
-void openInstalledRemoteHttpHost({directory: '/tmp/typecheck-only', authenticate: () => 'owner', hostCapacityPolicy: {...policy, max_effect_items: '1'}});
+void connect({mode: 'local', owner: 'local', installation: {hostCapacityPolicy: {...policy, max_effect_items: '1'}}});
 // @ts-expect-error A caller cannot mutate the selected policy through its public type.
 policy.max_effect_items = 2;
 
 void connect({mode: 'local', owner: 'local', installation: {sourceSelectorNamespace: 'registrations'}});
-void openInstalledRemoteHttpHost({directory: '/tmp/typecheck-only', authenticate: () => 'owner', sourceSelectorNamespace: 'registrations'});
 // @ts-expect-error Namespace completeness is not a caller-supplied success flag.
 void connect({mode: 'local', owner: 'local', installation: {sourceSelectorNamespace: {name: 'registrations', complete: true}}});
 
@@ -45,7 +50,6 @@ const lookup: HostLookupExecutionPolicy = {
   max_total_duration_ms: 30000,
 };
 void connect({mode: 'local', owner: 'local', installation: {hostLookupExecutionPolicy: lookup}});
-void openInstalledRemoteHttpHost({directory: '/tmp/typecheck-only', authenticate: () => 'owner', hostLookupExecutionPolicy: lookup});
 // @ts-expect-error Lookup ceilings are a complete closed contract, not a partial map.
 void connect({mode: 'local', owner: 'local', installation: {hostLookupExecutionPolicy: {max_total_request_bytes: 1}}});
 // @ts-expect-error A caller cannot mutate the captured policy through its public type.
@@ -74,8 +78,6 @@ void open({installation: {verifyRequestValuePolicy: async () => true}});
 // from the normative capacity contract and compiler/check work.
 void open({installation: {sourceFreeMaxWork: 30000000}});
 void connect({mode: 'local', installation: {sourceFreeMaxWork: 30000000}});
-void openInstalledRemoteHttpHost({directory: '/tmp/typecheck-only',
-  authenticate: () => 'owner', sourceFreeMaxWork: 30000000});
 // @ts-expect-error Work selection is a numeric signed-Int boundary, not text.
 void open({installation: {sourceFreeMaxWork: '30000000'}});
 
@@ -84,7 +86,7 @@ const memory = {retainedBytes: 1073741824, executionBytes: 1073741824} as const;
 void open({installation: {requestMemory: memory}});
 void connect({mode: 'local', installation: {requestMemory: memory}});
 void openInstalledRemoteHttpHost({directory: '/tmp/typecheck-only',
-  authenticate: () => 'owner', requestMemory: memory});
+  authenticate: () => 'owner', authorization: httpsAuthorization, requestMemory: memory});
 // @ts-expect-error Both independent byte ceilings are required.
 void open({installation: {requestMemory: {retainedBytes: 1073741824}}});
 // @ts-expect-error Byte ceilings are exact numeric configuration, not text.
