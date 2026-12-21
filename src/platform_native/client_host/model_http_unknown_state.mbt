@@ -1,14 +1,14 @@
 ///|
 /// Observe the physical terminal once on the original Work. Its writer runs
 /// under the returned publication Read and rechecks the original evidence.
-/// Unknown survives a failure to write its public observation.
+/// A failed observation keeps the original physical evidence and reports the
+/// recording issue to the same owner.
 pub fn[T] NativeClientMockModelWork::observe_original_http_terminal(
   self : Self,
   publisher : NativeLocalPublisherBinding?,
   reference : NativeClientSubmissionReference,
   connection : String,
   clock : () -> String,
-  now : () -> Double,
   retain_issue : (NativeClientMockModelIssue) -> Unit,
   with_read : (
     () -> Result[@publication.BoundModelHttpFailure?, NativeLocalAdoptionIssue],
@@ -22,13 +22,22 @@ pub fn[T] NativeClientMockModelWork::observe_original_http_terminal(
   }
   Some(
     with_read(() => {
-      self.retain_http_terminal_in_original_read(
-        publisher,
-        reference,
-        connection,
-        clock(),
-        now(),
-      )
+      let at = clock()
+      let observed = match @values.timestamp_epoch_milliseconds(at) {
+        Some(now) =>
+          self.retain_http_terminal_in_original_read(
+            publisher,
+            reference,
+            connection,
+            at,
+            now.to_double(),
+          )
+        None => Err(Encoding)
+      }
+      observed.map_err(issue => {
+        retain_issue(Original(issue))
+        issue
+      })
     }),
   )
 }
@@ -45,19 +54,16 @@ fn NativeClientMockModelWork::retain_scheduled_http_terminal(
   model_issue : (NativeClientMockModelIssue) -> @local.LocalValuesExecutionIssue,
   operation_issue : (NativeLocalStoreOperationIssue) -> @local.LocalValuesExecutionIssue,
 ) -> Unit {
-  let at = (self.current_time)()
-  guard @values.timestamp_epoch_milliseconds(at) is Some(now) else { return }
   self.observe_original_http_terminal(
     Some(publisher),
     reference,
     connection,
-    () => at,
-    () => now.to_double(),
+    self.current_time,
     issue => ignore(model_issue(issue)),
     observe => {
       self.with_scheduled_model_original_read(
         operation,
-        () => observe().map_err(issue => model_issue(Original(issue))),
+        () => Ok(observe()),
         operation_issue,
       )
     },
@@ -259,7 +265,8 @@ fn NativeClientMockModelWork::retain_http_terminal_in_original_read(
             Err(issue) => return Err(issue)
           }
           let proof = if strict_failure {
-            match self.bind_stopped_http_failure(publisher.store, run.definition) {
+            match
+              self.bind_stopped_http_failure(publisher.store, run.definition) {
               Ok(value) => Some(value)
               Err(issue) => return Err(issue)
             }

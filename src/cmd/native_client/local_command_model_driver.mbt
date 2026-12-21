@@ -275,7 +275,6 @@ fn LocalCommandBusinessPreparation::observe_configured_model_terminal(
     reference,
     self.connection,
     local_utc_now,
-    () => @env.now().to_double(),
     issue => self.original.retain_primary(CommandBusinessModel(issue)),
     observe => {
       self.with_model_driver_read(business, () => {
