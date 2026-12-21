@@ -49,8 +49,9 @@ test('public HTTPS Effect approval, restart and lost reply retain Owner outcomes
       const host = await openInstalledRemoteHttpHost({...options,
         observation: adapter.connection});
       return Object.freeze({...host, async close() {
-        await host.close();
+        const receipt = await host.close();
         await adapter.close();
+        return receipt;
       }});
     }}) as InventoryReceipt;
   assert.equal(result.successfulPluralRuns, 1);
