@@ -2,12 +2,13 @@
 // launcher; the separate packed consumer uses the installed public Node SDK.
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
-import {createHash, generateKeyPairSync} from 'node:crypto';
+import {createHash} from 'node:crypto';
 import {copyFile, mkdir, readFile, readdir, realpath, rename, writeFile} from 'node:fs/promises';
 import {join, resolve} from 'node:path';
 import {installedLocalRuntimeEnvironment} from '../../packages/native-cli/lib/local-runtime.mjs';
 import {canonicalText} from '../check-canonical-json.mjs';
 import {configureModelTask} from '../native-cli-model-scenario.mjs';
+import {writeAdoptedModelAuthorization} from './adopted-model-authorization.mjs';
 import {prepareNativeNumericOperator} from '../test-native-cli-source-free-install.mjs';
 import {adoptedDirectModelCredential, adoptedDirectModelProfile, isAdoptedDirectModelCase,
   type adoptedDirectModelCases} from './direct-model-physical.fixture.mjs';
@@ -17,9 +18,6 @@ const json = async (name: string) => JSON.parse(await readFile(name, 'utf8'));
 const write = (name: string, value: unknown) => writeFile(name, canonicalText(value), {mode: 0o600});
 const taskId = 'model-task:first.v1', provider = 'models/http';
 const principal = 'numeric-operator', connection = 'cli';
-const reviewerId = 'direct-model-reviewer', reviewerKey = 'direct-model-reviewer-key';
-const hostKey = 'direct-model-host-key', issuer = 'direct-model-issuer', attester = 'direct-model-attester';
-const native = (kind: string, data: object) => ({version: 'actql-config/0.1', native: {[kind]: data}});
 const permit = (id: string, resource: string, operations: string[], selected = connection, subject = principal) => ({
   entry_id: id, outcome: 'allow', principal: {any_of: [subject]}, connection: {any_of: [selected]},
   resource: {any_of: [resource]}, operation: {any_of: operations}, exclusions: [],
@@ -75,27 +73,7 @@ async function prepareDirectModelProject(project: string, peer: string, expected
     certPath, dataPolicy: assets['result-policy'], runtimeSha256: localRuntime.sha256,
     selection: {prefix: 'model', taskId, model, token: adoptedDirectModelCredential, provider, apiMode}, itemCount: 1, projectRegistry: false, originalTask: {prompt, task}});
 
-  const signing = async (key: string, purpose: string, signer: string) => {
-    const pem = generateKeyPairSync('ed25519');
-    const publicKey = pem.publicKey.export({type: 'spki', format: 'pem'});
-    await writeFile(join(directory, key + '.pem'), pem.privateKey.export({type: 'pkcs8', format: 'pem'}), {mode: 0o600, flag: 'wx'});
-    await write(join(directory, key + '.json'), native('signing_key', {checkpoint_kinds: ['model_invocation'],
-      connection, enabled: true, key_id: key, principal: signer, private_key_file: key + '.pem',
-      public_key_pem: publicKey, purpose, resource: 'key/' + key}));
-    return publicKey;
-  };
-  const reviewPublicKey = await signing(reviewerKey, 'reviewer_proof', principal);
-  await signing(hostKey, 'host_attestation', attester);
-  const materials = {
-    'model-authorization.json': native('model_authorization', {answering_authorities: [reviewerId],
-      host_key_file: hostKey + '.json', issuer_file: 'model-issuer.json', review_readers: [principal],
-      reviewers: [{reviewer_file: 'model-reviewer.json', signing_key_file: reviewerKey + '.json'}]}),
-    'model-reviewer.json': native('model_reviewer', {connection, enabled: true, key_id: reviewerKey,
-      principal, public_key_pem: reviewPublicKey, reviewer_id: reviewerId}),
-    'model-issuer.json': native('credential_issuer', {connection, enabled: true,
-      expires_at: '2099-01-01T00:00:00.000Z', issuer_authority: issuer, max_uses: 2, principal}),
-  };
-  for (const [name, body] of Object.entries(materials)) await write(join(directory, name), body);
+  const authorization = await writeAdoptedModelAuthorization(directory, principal, connection);
 
   const environment = await json(join(directory, 'environment.json'));
   environment.model_task_contracts = [configured.task];
@@ -107,14 +85,13 @@ async function prepareDirectModelProject(project: string, peer: string, expected
   const configuration = await json(join(directory, 'config.json'));
   configuration.native.check_environment.evidence_bundle_cid = environment.evidence_bundle_cid;
   Object.assign(configuration.native.local, {model_http_installations: [configured.installation],
-    model_authorization_file: 'model-authorization.json'});
-  configuration.native.local.installation_files.push(...configured.files, ...Object.keys(materials),
-    hostKey + '.json', reviewerKey + '.json');
+    model_authorization_file: authorization.file});
+  configuration.native.local.installation_files.push(...configured.files, ...authorization.files);
   const account = await json(join(directory, 'account.json'));
-  account.entries.push(permit('direct-issuer', 'credential/' + issuer, ['issue']),
+  account.entries.push(permit('direct-issuer', 'credential/' + authorization.issuer, ['issue']),
     permit('direct-raw', configured.task.contract_cid!, ['model_raw_capture'], provider),
     permit('direct-resolve', 'run', ['resolve']),
-    permit('direct-sign', 'key/' + hostKey, ['sign'], connection, attester),
+    permit('direct-sign', 'key/' + authorization.hostKey, ['sign'], connection, authorization.attester),
     {...permit('direct-task', configured.task.contract_cid!, ['infer'], provider), outcome: 'delegate'});
   if (caseId === 'direct-project-https') {
     account.entries.push(permit('direct-https-submit', 'source-free-values', ['write']));

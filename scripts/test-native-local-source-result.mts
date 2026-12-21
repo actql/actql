@@ -328,20 +328,22 @@ export function finiteValuesOperatorAccount(omitRead?: FixtureRunRead, cancellat
 // Install the existing finite Values originals for a public adopted HTTPS fixture.
 export async function writeFiniteValuesOperatorFixture({artifactDirectory, artifact, directory,
   omitRead, cancellation = false, resultName = 'main', resultNames = [resultName],
-  computeOutcome = 'allow', configuredHttps, resultFormats, resultBytes}: {
+  computeOutcome = 'allow', configuredHttps, resultFormats, resultBytes, capacity, storeObjects}: {
   artifactDirectory: string; artifact: Parameters<typeof writeFiniteSourcePolicyFixture>[0]['artifact'];
   directory: string; omitRead?: FixtureRunRead; cancellation?: boolean; resultName?: string;
   resultNames?: string[]; computeOutcome?: 'allow' | 'delegate'; configuredHttps?: boolean;
-  resultFormats?: ReadFixture['native']['result_read']['formats']; resultBytes?: number;
+  resultFormats?: ReadFixture['native']['result_read']['formats']; resultBytes?: number; capacity?: JsonObject;
+  storeObjects?: number;
 }) {
   const sourceDirectory = join(directory, 'source');
   await mkdir(directory, {mode: 0o700});
   await mkdir(sourceDirectory, {mode: 0o700});
   const {runOriginal, readOriginal} = await inspectNativeLocalSourceFixture();
   const policy = await writeFiniteSourcePolicyFixture({artifactDirectory, artifact, root: directory, sourceDirectory,
-    run: runOriginal, read: readOriginal, environmentName: 'environment.json', configuredHttps});
+    run: runOriginal, read: readOriginal, environmentName: 'environment.json', configuredHttps, capacity});
   const runPolicy = runOriginal.native.run;
   assert(runPolicy.source_free);
+  if (storeObjects !== undefined) runPolicy.store_objects = storeObjects;
   readOriginal.native.result_read.result_names = resultNames;
   if (resultFormats !== undefined) readOriginal.native.result_read.formats = resultFormats;
   if (resultBytes !== undefined) {

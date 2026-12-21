@@ -59,6 +59,7 @@ type ConfigureModelTask = {
   project: string; endpoint: string; certPath: string; dataPolicy: string; runtimeSha256: string;
   selection: ModelSelection; itemCount: number; projectRegistry: boolean;
   originalTask?: Pick<TaskFixture, 'task' | 'prompt'>;
+  executionLimits?: {attempts: number; requestBytes: number; tokens: number; durationMs: number};
 };
 type BundledEnvironment = {
   model_task_contracts: ModelTask[]; host_policy_profile: {capacity: object}; evidence_bundle_cid?: string;
@@ -224,6 +225,7 @@ const write = (path: string, body: unknown, flag = 'wx') => writeFile(path, cano
 
 export async function configureModelTask({
   project, endpoint, certPath, dataPolicy, runtimeSha256, selection, itemCount, projectRegistry, originalTask,
+  executionLimits,
 }: ConfigureModelTask) {
   const {prefix, taskId, model, token, provider} = selection;
   const file = (suffix: string) => `${prefix}-${suffix}.json`;
@@ -231,7 +233,8 @@ export async function configureModelTask({
   const fixture = await json<TaskFixture>(new URL('./fixtures/public-model-task-signed64.json', import.meta.url));
   const task = {...(originalTask?.task ?? fixture.task), task_id: taskId, version: taskId, connector_id: provider,
     authored_model_selector: model, max_items: itemCount,
-    generation_config: {...fixture.task.generation_config, max_output_tokens: 100}};
+    generation_config: (executionLimits && originalTask?.task.generation_config) ??
+      {...fixture.task.generation_config, max_output_tokens: 100}};
   const dependentInput = selection.receivesModelOutput ? nativeDependentModelInput(fixture.output_schema) : undefined;
   if (dependentInput) {
     task.input_contract = dependentInput;
@@ -253,7 +256,11 @@ export async function configureModelTask({
   responseProfile.operation.endpoint = endpoint;
   Object.assign(responseProfile.task, {contract_cid: boundTask.contract_cid,
     input_schema_cid: task.input_schema_cid, output_schema_cid: task.output_schema_cid});
-  Object.assign(responseProfile.limits, {request_bytes: requestBytes, response_bytes: 65536,
+  const requestLimit = executionLimits?.requestBytes ?? requestBytes;
+  const attempts = executionLimits?.attempts ?? itemCount;
+  const tokens = executionLimits?.tokens ?? 1024;
+  const durationMs = executionLimits?.durationMs ?? 6000;
+  Object.assign(responseProfile.limits, {request_bytes: requestLimit, response_bytes: 65536,
     header_bytes: 4096, adapter_holding_bytes: 131072, adapter_workspace_bytes: 65536,
     active_slots: 1, unsettled_slots: 1, chunk_bytes: 4096});
   const profile = seal(responseProfile);
@@ -264,9 +271,10 @@ export async function configureModelTask({
   const backoff = seal({version: 'actql-model-backoff/0.1', delays_ms: []});
   const execution = seal({version: 'actql-model-execution-contract/0.1',
     model_task_contract_cid: boundTask.contract_cid, retry_classification_contract_cid: retry.self_cid,
-    backoff_contract_cid: backoff.self_cid, max_attempts_per_slot: 1, max_total_attempts: itemCount,
-    max_total_cost_units: 0, max_total_duration_ms: 6000 * itemCount, max_total_wire_bytes: 131072 * itemCount,
-    max_total_token_reservation: 1024 * itemCount, media_input_contracts: {}, default_publication: 'outcomes'});
+    backoff_contract_cid: backoff.self_cid, max_attempts_per_slot: 1, max_total_attempts: attempts,
+    max_total_cost_units: 0, max_total_duration_ms: durationMs * attempts,
+    max_total_wire_bytes: (executionLimits ? requestLimit + 65536 : 131072) * attempts,
+    max_total_token_reservation: tokens * attempts, media_input_contracts: {}, default_publication: 'outcomes'});
   const files = {
     [file('credential')]: {version: 'actql-config/0.1', native: {preparation_credential: {
       credential_file: keyFile, provider_file: file('provider')}}},
@@ -278,9 +286,10 @@ export async function configureModelTask({
       adapter_kind: 'portable-http', api_mode: selection.apiMode, model_defaults: defaults},
     [file('execution')]: {contract_cid: execution.self_cid, contract: canonicalText(execution),
       prompt: canonicalText(originalTask?.prompt ?? fixture.prompt), retry_policy: canonicalText(retry), backoff: canonicalText(backoff)},
-    [file('policy')]: {ca_path: certPath, connect_timeout_ms: 1500, operation_timeout_ms: 4000,
+    [file('policy')]: {ca_path: certPath, connect_timeout_ms: Math.min(1500, durationMs),
+      operation_timeout_ms: Math.min(4000, durationMs),
       credential_expires_at_ms: Date.now() + 172800000, max_projection_frames: 1000,
-      attempt_tokens: 1024, attempt_cost_units: 0, input_classification: 'internal',
+      attempt_tokens: tokens, attempt_cost_units: 0, input_classification: 'internal',
       provider_region: 'explicit-fixture-region', provider_retention: false, provider_training_use: false,
       retention_contract_file: file('retention'), metadata_retention_file: file('metadata'),
       clock_contract_file: file('clock'), data_policy_file: file('data'),

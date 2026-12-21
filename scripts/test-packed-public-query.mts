@@ -264,10 +264,9 @@ for (const [source, destination] of [
   ['scripts/fixtures/source-graph-member-input.mjs', 'source-graph-member-input.mjs'],
   ['scripts/fixtures/string-values-restart.mjs', 'string-values-restart.mjs'],
   ['scripts/fixtures/retained-fixture-values.mjs', 'retained-fixture-values.mjs'],
-  ['scripts/fixtures/installed-infer-fixture.mjs', 'installed-infer-fixture.mjs'],
-  ['scripts/fixtures/model-provider-binding-fixture.mjs', 'model-provider-binding-fixture.mjs'],
   ['scripts/fixtures/infer-source-expectation.mjs', 'infer-source-expectation.mjs'],
   ['scripts/fixtures/packed-infer-source.mjs', 'packed-infer-source.mjs'],
+  ['scripts/fixtures/committed-model-settlement.fixture.mjs', 'committed-model-settlement.fixture.mjs'],
   ['scripts/fixtures/packed-public-query.mjs', 'acceptance.mjs'],
   ['scripts/fixtures/packed-query-journal.mjs', 'packed-query-journal.mjs'],
   ['scripts/fixtures/packed-query-transports.mjs', 'packed-query-transports.mjs'],
@@ -827,7 +826,9 @@ for (const name of ['NODE_PATH', 'MOON_HOME', 'ACTQL_LOCAL_SOURCE_PROFILE',
   delete runtimeEnvironment[name];
 }
 const exerciseInferSource = () => exercisePackedInferSource({root, directory,
-  run, environment: runtimeEnvironment, sourceSha: revision.stdout.trim(),
+  run, environment: {...runtimeEnvironment,
+    ACTQL_TEST_INFER_SOURCE_ADOPTER: join(repository, 'scripts', 'fixtures', 'native-source-infer-adoption.mjs')},
+  sourceSha: revision.stdout.trim(),
   inputFieldsOnly: process.argv.includes('--infer-input-fields-only')});
 if (process.argv.includes('--infer-source-only') ||
   process.argv.includes('--infer-input-fields-only')) {

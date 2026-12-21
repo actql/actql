@@ -19,8 +19,10 @@ export async function nativeLocalAdoptionRuntimeForTest(runtime = checkoutRuntim
 
 export async function adoptNativeLocalForTest({
   runtime = checkoutRuntime, directory, configurationDirectory, cwd = dirname(directory), environment = process.env,
+  initializeSigning = false,
 }: {
   runtime?: string; directory: string; configurationDirectory?: string; cwd?: string; environment?: NodeJS.ProcessEnv;
+  initializeSigning?: boolean;
 }) {
   const cli = environment.ACTQL_TEST_NATIVE_LOCAL_CLI;
   assert(cli, 'The installed Local fixture needs its staged Native executable');
@@ -28,6 +30,7 @@ export async function adoptNativeLocalForTest({
   const configuration = configurationDirectory === undefined
     ? ['--state-dir', directory]
     : ['--config-root', configurationDirectory, '--config-file', 'config.json'];
-  execFileSync(cli, ['--mode', 'local', ...configuration, 'adopt', '--json'],
+  const signing = initializeSigning ? ['--initialize-signing'] : [];
+  execFileSync(cli, ['--mode', 'local', ...configuration, 'adopt', ...signing, '--json'],
     {cwd, env, timeout: 15000});
 }

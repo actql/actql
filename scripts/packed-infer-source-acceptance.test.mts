@@ -6,7 +6,6 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import test, {type TestContext} from 'node:test';
 import {parse, type Node} from 'acorn';
-import {configuration} from './fixtures/installed-infer-fixture.mjs';
 import {expectedColumns, sourceCases, sourceRuntimeRefusals} from './fixtures/infer-source-expectation.mjs';
 import {exercisePackedInferSource} from './packed-infer-source-acceptance.mjs';
 
@@ -159,47 +158,6 @@ type AstNode = Node & {
   property: AstNode;
   computed?: boolean;
 };
-
-test('Source INFER Hosts retain the same authored Environment capacity as their Model original', async () => {
-  const source = await readFile(new URL('./fixtures/packed-infer-source.mjs', import.meta.url), 'utf8');
-  const tree = parse(source, {ecmaVersion: 'latest', sourceType: 'module'});
-  const calls: AstNode[] = [];
-  function visit(value: unknown): void {
-    if (value === null || typeof value !== 'object') return;
-    const node = value as AstNode;
-    if (node.type === 'CallExpression' && node.callee.type === 'Identifier' &&
-        ['connect', 'openInstalledRemoteHttpHost'].includes(node.callee.name!)) calls.push(node);
-    for (const value of Object.values(node)) {
-      if (Array.isArray(value)) value.forEach(visit);
-      else if (value !== null && typeof value === 'object') visit(value);
-    }
-  }
-  visit(tree);
-  const baseEnvironment = JSON.parse(await readFile(new URL('../spec/local-check-environment.json', import.meta.url), 'utf8'));
-  const {installation} = configuration(baseEnvironment);
-  const authorization = Object.freeze({fixture: 'same-authorization'});
-  const modelTransport = () => {throw new Error('NoProviderExecutionInSourceControl');};
-  const entrances = calls.filter(call => call.callee.name === 'openInstalledRemoteHttpHost' ||
-    call.arguments[0]?.properties?.some(property => property.key.name === 'installation'));
-  assert.equal(entrances.length, 2, 'exercise the actual Local and HTTPS Host option expressions');
-  for (const call of entrances) {
-    const argument = call.arguments[0];
-    const options = new Function('root', 'authorization', 'installation',
-      'modelTransport', 'baseEnvironment', 'userInfo',
-      `return (${source.slice(argument.start, argument.end)});`)(
-      'fixture-root', authorization, installation, modelTransport,
-      baseEnvironment, () => ({username: 'fixture-owner'}));
-    const selected = call.callee.name === 'connect' ? options.installation : options;
-    assert.equal(selected.hostCapacityPolicy, baseEnvironment.host_policy_profile.capacity,
-      'the Host must select the same original policy that configuration encoded');
-    assert.equal(selected.modelInstallation, installation);
-    assert.equal(selected.authorization, authorization);
-    assert.equal(selected.llm.transport, modelTransport);
-    assert.deepEqual(JSON.parse(selected.modelInstallation.environmentWire).host_policy_profile.capacity,
-      selected.hostCapacityPolicy, 'no replacement policy or derived capacity');
-  }
-});
-
 
 test('Source INFER retains the public implicit main Result for success and refused reads', async () => {
   // These authored read-only programs have no explicit RESULT. The public
