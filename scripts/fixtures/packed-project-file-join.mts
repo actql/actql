@@ -9,8 +9,6 @@ import {observeRecordApprovalDescriptors} from './record-approval/scoped-fds.fix
 
 type Client = Awaited<ReturnType<typeof open>>;
 type Execution = Awaited<ReturnType<Client['attach']>>;
-type RunState = Awaited<ReturnType<Execution['wait']>>;
-type ResultState = RunState & {next_action?: Extract<RunState['next_action'], {kind: 'read_result'}>};
 type Reference = Parameters<Client['attach']>[0];
 type Handoff = {case: string; ref: Reference; resultName?: string; complete: boolean};
 type ErrorFacts = {name?: string; code?: string | number};
@@ -67,13 +65,16 @@ try {
     run = await client.startSource(sql, {format: 'sql'});
     original = {case: report.case, ref: run.ref, complete: false};
     await save(handoffPath, original);
-    const terminal = await run.wait() as ResultState;
+    const terminal = await run.wait();
     assert.equal(terminal.status, 'succeeded');
     assert.equal(terminal.result_available, true);
-    assert(Array.isArray(terminal.next_action?.results) && terminal.next_action.results.length === 1);
-    resultName = terminal.next_action.results[0];
+    const action = terminal.next_action;
+    assert(action?.kind === 'read_result');
+    assert.equal(action.results.length, 1);
+    resultName = action.results[0];
     original.resultName = resultName;
     report.physicalStop = terminal.control?.physical_stop ?? 'unobserved';
+    assert.equal(report.physicalStop, 'confirmed');
   } else {
     run = await client.attach(original!.ref);
     resultName = original!.resultName!;
