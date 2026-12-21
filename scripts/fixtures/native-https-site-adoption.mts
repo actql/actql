@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict';
 import {readFile, writeFile} from 'node:fs/promises';
 import {dirname, join} from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
@@ -27,17 +28,28 @@ export async function adoptHttpsSiteForTest({directory, profile, site, environme
   config.native.check_environment.evidence_bundle_cid = JSON.parse(environment).evidence_bundle_cid;
   config.native.local.source_file = 'source-installation.json';
   const sites: readonly SiteSelection[] = [{profile, site, sourceConnection, siteFile, resources}, ...additionalSources];
-  config.native.local.installation_files.push(config.native.local.source_file, ...sites.map(item => item.siteFile));
+  const siteDocuments = new Map<string, string>();
+  const sourceReads = new Map<string, Readonly<{resource: string; connection: string}>>();
+  for (const item of sites) {
+    const document = canonicalJson(item.site);
+    const prior = siteDocuments.get(item.siteFile);
+    assert(prior === undefined || prior === document, 'Conflicting documents for one adopted Site file');
+    siteDocuments.set(item.siteFile, document);
+    for (const resource of item.resources) {
+      const connection = item.sourceConnection;
+      sourceReads.set(JSON.stringify([connection, resource]), {resource, connection});
+    }
+  }
+  config.native.local.installation_files.push(config.native.local.source_file, ...siteDocuments.keys());
   config.native.local.installation_files.sort();
   const permission = residentSourceFixturePermission;
   const account = await read('account.json');
   account.entries = [permission('publish', 'run', ['publish', 'submit']), permission('run-read', 'run', 'read'),
     ...(cancellation ? [permission('cancel', 'run', 'cancel')] : []), permission('source-write', realization, 'write'),
     ...results.map((name, index) => permission(`result-${index}-read`, `result/${name}`, 'read')),
-    ...sites.flatMap(item => item.resources.map(resource => ({resource, connection: item.sourceConnection})))
-      .map(({resource, connection}, index) => ({
-        ...permission(`vendor-${index}-read`, resource, 'read'), connection: {any_of: [connection]},
-      }))].map(entry => ({...entry, principal: {any_of: [principal]}}))
+    ...Array.from(sourceReads.values(), ({resource, connection}, index) => ({
+      ...permission(`vendor-${index}-read`, resource, 'read'), connection: {any_of: [connection]},
+    }))].map(entry => ({...entry, principal: {any_of: [principal]}}))
     .toSorted((left, right) => left.entry_id.localeCompare(right.entry_id));
   const retained = await read('read-installation.json');
   retained.native.result_read.principal = principal;
@@ -49,7 +61,8 @@ export async function adoptHttpsSiteForTest({directory, profile, site, environme
   const selected = sites.map(item => ({profile_wire: JSON.stringify(item.profile), site_file: item.siteFile}));
   await Promise.all([
     write('config.json', config), write('account.json', account),
-    write('read-installation.json', retained), ...sites.map(item => write(item.siteFile, item.site)),
+    write('read-installation.json', retained),
+    ...Array.from(siteDocuments, ([name, document]) => writeFile(join(source, name), document)),
     writeFile(join(source, 'source-installation.json'), JSON.stringify({version: 'actql-config/0.1',
       native: {source: {kind: 'https_site', ...(selected.length === 1 ? selected[0] : {sites: selected})}}})),
     writeFile(join(source, 'environment.json'), environment),
@@ -64,10 +77,12 @@ type InstalledSource = Awaited<ReturnType<Source['loadInstalledSource']>>;
 type SiteFixture = Readonly<{
   profilePath: string; packageDirectory: string; principalId?: string; resolveSecret?: unknown;
 }>;
+type AdoptedSiteSource = Exclude<Parameters<Source['loadInstalledSource']>[0], string | undefined>;
+type AdoptedSiteInput = Omit<AdoptedSiteSource, 'current'>;
 
-export function withHttpsSiteSourceFixture<T>(input: SiteFixture,
+export function withHttpsSiteSourceFixture<T>(input: SiteFixture & {adoptedSource?: AdoptedSiteInput},
   use: (source: NonNullable<InstalledSource>) => T | Promise<T>): Promise<T> {
-  return withHttpsSiteFixture(input, parent => parent.source, use);
+  return withHttpsSiteFixture(input, parent => parent.source(input.adoptedSource ?? input.profilePath), use);
 }
 
 export function withHttpsSiteSourceInventoryFixture<T>(input: SiteFixture,
@@ -79,7 +94,7 @@ export function withHttpsSiteSourceInventoryFixture<T>(input: SiteFixture,
 // Borrow the package's own declaration and physical runtime for Native adoption.
 async function withHttpsSiteFixture<Loaded, T>({profilePath, packageDirectory, principalId = 'operator',
   resolveSecret}: SiteFixture, load: (parent: {
-  source: Promise<InstalledSource>;
+  source(selection: string | AdoptedSiteInput): Promise<InstalledSource>;
   sources(additionalPaths: readonly string[]): ReturnType<Source['loadInstalledSources']>;
 }) => Promise<Loaded | undefined>, use: (source: Loaded) => T | Promise<T>): Promise<T> {
   const {createInstalledLoaderParent} = await import('../../adapters/host-node/fixtures/installed-loader-parent.fixture.mjs');
@@ -97,19 +112,24 @@ async function withHttpsSiteFixture<Loaded, T>({profilePath, packageDirectory, p
   ]);
   const root = dirname(profilePath);
   const baseEnvironmentWire = (await readFile(at('spec/local-check-environment.json'), 'utf8')).trimEnd();
-  const parent = createInstalledLoaderParent({root, principalId, moon, preparation, servicePorts});
+  let current = true;
+  const assertCurrent = () => {if (!current) throw new Error('ClosedSourceDeclarationFixture');};
+  const parent = createInstalledLoaderParent({root, principalId, moon, preparation, servicePorts, assertCurrent});
   try {
     parent.open();
     const options = {root, principalId, moon, runtimeUrl, baseEnvironmentWire, resolveSecret};
     const source = await load({
-      get source() {return parent.load(sourceModule.loadInstalledSource, profilePath, options);},
+      source(selection) {
+        return parent.load(sourceModule.loadInstalledSource,
+          typeof selection === 'string' ? selection : {...selection, current: assertCurrent}, options);
+      },
       sources(additionalPaths) {
         return parent.load(sourceModule.loadInstalledSources, [profilePath, ...additionalPaths], options);
       },
     });
     if (source === undefined) throw new Error('Packed Source declaration unavailable');
     return await use(source);
-  } finally { await parent.close(); }
+  } finally { await parent.close(); current = false; }
 }
 
 // The packed consumer runs its fixture setup in the checkout process. Only

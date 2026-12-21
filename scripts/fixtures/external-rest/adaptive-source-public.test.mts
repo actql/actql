@@ -7,8 +7,8 @@ import {dirname, join} from 'node:path';
 import {performance} from 'node:perf_hooks';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import test from 'node:test';
-import {fileURLToPath, pathToFileURL} from 'node:url';
-import {connect, createInstalledConnectorTable} from '@actql/local-node';
+import {fileURLToPath} from 'node:url';
+import {connect} from '@actql/local-node';
 import {openInstalledRemoteHttpHost} from '@actql/local-node/http-host';
 import {connect as connectRemote} from '@actql/sdk';
 import {installedNotionFixture} from '../../../adapters/connectors/notion/test/installed-notion.fixture.mjs';
@@ -17,11 +17,13 @@ import {canonicalJson} from '../../../adapters/host-node/local-account-config.mj
 import {fixtureCertificates} from '../../../adapters/site-node/https-exchange-fixture.mjs';
 import {writeRestConnector} from '../../connector-authoring.mjs';
 import {adoptHttpsSiteForTest} from '../native-https-site-adoption.mjs';
+import {composeRestSourceHost, generatedRestEnvironment} from './composed-source.mjs';
+import {loadComposedRestPublicHost} from './installed-modules.mjs';
 import {externalRestConfiguration} from './configuration.mjs';
 import {externalRestDefinition, externalRestProgram} from './provider.fixture.mjs';
 import {createInstalledFamilyScenario} from './fixture-source/adapters/host-node/fixtures/installed-family-scenario.fixture.mjs';
 import type {TestContext} from 'node:test';
-import type {HostInstallation} from '@actql/local-node';
+import type {EmbeddedHostInstallation, EmbeddedLocalOptions} from '@actql/node';
 import type {Client} from '@actql/sdk';
 
 type Run = Awaited<ReturnType<Client['startSource']>>;
@@ -31,7 +33,7 @@ type FixtureOptions = {
   pageBytes?: number;
   pageCount?: number;
   namedView?: boolean;
-  requestMemory?: HostInstallation['requestMemory'];
+  requestMemory?: EmbeddedHostInstallation['requestMemory'];
   localSteps?: readonly object[];
 };
 
@@ -42,10 +44,11 @@ async function expectRun(run: Run, status: 'succeeded' | 'failed') {
   assert.equal(outcome.status, status, JSON.stringify(outcome));
   return outcome;
 }
-async function connectFixture(t: TestContext, installation: HostInstallation) {
+async function connectFixture(t: TestContext, installation: EmbeddedHostInstallation,
+  open: (options: EmbeddedLocalOptions) => Promise<Client> = connect, closeHostAssets?: () => Promise<void>) {
   try {
-    const client = await connect({mode: 'local', owner: 'local', installation});
-    t.after(() => client.close());
+    const client = await open({mode: 'local', owner: 'local', installation});
+    t.after(async () => {await client.close(); await closeHostAssets?.();});
     return client;
   } catch (failure) {
     const cause = (failure as {primaryFailure?: unknown} | undefined)?.primaryFailure;
@@ -109,18 +112,10 @@ async function start(t: TestContext, id: string, {response, pageBytes = 256, pag
   const outputRoot = join(family.root, 'generated');
   await writeFile(definitionPath, JSON.stringify(definition));
   writeRestConnector({definitionPath, outputRoot, installedToolkit: true});
-  const {installedConnectors} = await import(pathToFileURL(join(outputRoot, 'index.mjs')).href);
-  const prepared = externalRestConfiguration(family, {
-    connectorId, profileVersion: 'actql-installed-acme-rest-source/0.1',
-  });
-  for (const [name, value] of Object.entries(prepared.files)) {
-    await family.writeProjectInput(name, JSON.stringify(value));
-  }
-  const token = randomBytes(32).toString('base64url');
-  const client = await connectFixture(t, {
-    ...prepared.installation, connectorTable: createInstalledConnectorTable(installedConnectors),
-    resolveSourceSecret: async () => token,
-    ...(requestMemory === undefined ? {} : {requestMemory}),
+  const host = await composeRestSourceHost({connectorRoot: outputRoot});
+  const client = await openRestFixture(t, family, host, requestMemory).catch(async error => {
+    await host.close();
+    throw error;
   });
   const program = externalRestProgram(connectorId);
   const [stage] = program.stages;
@@ -129,6 +124,27 @@ async function start(t: TestContext, id: string, {response, pageBytes = 256, pag
     stages: [{...stage, steps: [...localSteps, ...stage.steps]}],
   }), {format: 'json'});
   return {run, exchanges};
+}
+
+async function openRestFixture(t: TestContext, family: Parameters<typeof externalRestConfiguration>[0] & {
+  writeProjectInput(name: string, content: string): Promise<string>;
+}, host: Awaited<ReturnType<typeof composeRestSourceHost>>, requestMemory: FixtureOptions['requestMemory']) {
+  const prepared = externalRestConfiguration(family, {connectorId, profileVersion: host.profileVersion});
+  for (const [name, value] of Object.entries(prepared.files)) {
+    await family.writeProjectInput(name, JSON.stringify(value));
+  }
+  const {directory, sourceProfilePath} = prepared.installation;
+  const environment = await generatedRestEnvironment(host, sourceProfilePath);
+  await adoptHttpsSiteForTest({directory, environment, artifactDirectory: host.artifactDirectory,
+    profile: prepared.files['rest-source.json'], site: prepared.files['rest-site.json'], siteFile: 'rest-site.json',
+    realization: 'row-source-acquired', sourceConnection: `${host.registration}:${connectorId}`,
+    resources: ['customers'], results: ['rows']});
+  const token = randomBytes(32).toString('base64url');
+  const {connect: open} = await loadComposedRestPublicHost(host.nodeEntry);
+  return connectFixture(t, {
+    directory, resolveSourceSecret: async () => token,
+    ...(requestMemory === undefined ? {} : {requestMemory}),
+  }, open, host.close);
 }
 
 const smallReply = () => ({status: 200, body: JSON.stringify({data: [row], next_cursor: null})});
@@ -261,7 +277,7 @@ type SiteListFixture = Readonly<{
 }>;
 
 async function readInstalledList(t: TestContext, fixture: SiteListFixture, connector: string, resource: string, fields: string[],
-requestMemory?: HostInstallation['requestMemory'], entrance: 'Local' | 'HTTPS' = 'Local') {
+requestMemory?: EmbeddedHostInstallation['requestMemory'], entrance: 'Local' | 'HTTPS' = 'Local') {
   const client = await connectSourceSite(t, fixture, connector, resource, requestMemory, entrance);
   const program = externalRestProgram(fixture.profile.connectorId);
   program.stages[0].inputs.customers.resource = resource;
@@ -273,7 +289,7 @@ requestMemory?: HostInstallation['requestMemory'], entrance: 'Local' | 'HTTPS' =
 }
 
 async function connectSourceSite(t: TestContext, fixture: SiteListFixture, connector: string,
-  resource: string, requestMemory: HostInstallation['requestMemory'], entrance: 'Local' | 'HTTPS') {
+  resource: string, requestMemory: EmbeddedHostInstallation['requestMemory'], entrance: 'Local' | 'HTTPS') {
   const directory = join(fixture.root, 'public-state');
   const loaded = await fixture.load();
   const environment = loaded.environmentWire;

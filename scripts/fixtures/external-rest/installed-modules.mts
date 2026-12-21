@@ -178,9 +178,19 @@ export async function loadExternalRestModules(options: ModuleSelection): Promise
       publicSdk:createRequire(paths.node)('@actql/sdk'),paths,
       loadedInstallationExports:Object.freeze([]),builtin:'notion'});
   }
-  const connector = await import(pathToFileURL(paths.connector!).href);
   assert.equal(typeof node.connect, 'function');
   assert.equal(typeof host.createInstalledConnectorTable, 'function');
+  const {entries, installationExports} = await inspectGeneratedRestInstallation(paths.connector!);
+  const connectorTable = host.createInstalledConnectorTable(entries);
+  // Same canonical Node require-context as the installed public caller. The
+  // conformance helper captures its original getter once before start/await.
+  const publicSdk = createRequire(paths.node)('@actql/sdk');
+  return Object.freeze({connect: (options: Parameters<LoadedModules['connect']>[0]) => Reflect.apply(node.connect, node, [options]) as ReturnType<LoadedModules['connect']>,
+    publicSdk, connectorTable, paths, loadedInstallationExports: installationExports});
+}
+
+export async function inspectGeneratedRestInstallation(path: string) {
+  const connector = await import(pathToFileURL(path).href);
   assert(Array.isArray(connector.installedConnectors) && connector.installedConnectors.length === 1);
   assert.equal(connector.installedConnectors[0].providerBundle, undefined);
   assert.equal(connector.installedConnectors[0].effect, undefined);
@@ -191,11 +201,9 @@ export async function loadExternalRestModules(options: ModuleSelection): Promise
   const installation = await Reflect.apply(source.load, source, []) as Record<string, unknown> | undefined;
   const installationExports = ['check', 'identityParts', 'load', 'publish'];
   for (const name of installationExports) assert.equal(typeof installation?.[name], 'function');
-  const connectorTable = host.createInstalledConnectorTable(connector.installedConnectors);
-  // Same canonical Node require-context as the installed public caller. The
-  // conformance helper captures its original getter once before start/await.
-  const publicSdk = createRequire(paths.node)('@actql/sdk');
-  return Object.freeze({connect: (options: Parameters<LoadedModules['connect']>[0]) => Reflect.apply(node.connect, node, [options]) as ReturnType<LoadedModules['connect']>,
-    publicSdk, connectorTable, paths,
-    loadedInstallationExports: Object.freeze(installationExports)});
+  return {entries: connector.installedConnectors, installationExports: Object.freeze(installationExports)};
+}
+
+export async function loadComposedRestPublicHost(nodeEntry: string): Promise<typeof import('@actql/node')> {
+  return import(pathToFileURL(nodeEntry).href);
 }

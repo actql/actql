@@ -136,8 +136,9 @@ scheduling, not cancellation authority or a product fault flag. No Result or
 successful Saved claim is made by this case.
 
 `construction-normal-case.test.mjs` creates two distinct absolute files with
-identical valid generated Source-profile bytes and supplies them through the
-existing public `sourceProfilePaths` installation input. Its closed authored
+identical valid generated Source-profile bytes and retains both through Native
+adoption. It composes the test Host using the installed generated npm manifest
+and opens that Host through its public Local entry. Its closed authored
 `constructor-oracles.json` identifies the expected duplicate-binding primary.
 It records the actual initialization error, original cause/primaryFailure,
 cleanup-pending value and exposed handle presence without invoking a handle.

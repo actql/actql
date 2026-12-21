@@ -102,8 +102,14 @@ const descriptors = (entries: readonly CopyDescriptor[]) => {
 // external composition carries concrete source owners separately from those
 // same destination names; callers never reinterpret a destination as a path
 // in the Core checkout.
+export function localNodePackageInputs(root: string, options: {buildInputs: BuildInputs}): ExternalLocalNodePackageInputs;
+export function localNodePackageInputs(root: string, options?: {buildInputs?: BuildInputs}): ReturnType<typeof stockInputs>;
 export function localNodePackageInputs(root: string, {buildInputs}: {buildInputs?: BuildInputs} = {}) {
   if (buildInputs !== undefined) return externalInputs(root, buildInputs);
+  return stockInputs(root);
+}
+
+function stockInputs(root: string) {
   const selection = connectorManifestSelection(root);
   const installations = readHostBundles(root, {selection});
   const table = join(root, 'adapters/connectors-builtin/installations.generated.mjs');

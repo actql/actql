@@ -5,14 +5,13 @@ import {readFile, writeFile, mkdir, lstat} from 'node:fs/promises';
 import {join, resolve} from 'node:path';
 import {performance} from 'node:perf_hooks';
 import {observeOwnScopedStateFds} from './conformance.mjs';
-import {loadExternalRestModules} from './installed-modules.mjs';
+import {inspectGeneratedRestInstallation, loadComposedRestPublicHost, resolveExternalRestModules} from './installed-modules.mjs';
 
 import type {Client} from '@actql/node';
-import type {HostInstallation} from '@actql/local-node';
 
 type Configuration = {
   consumerRoot: string; outputRoot: string; connectorPackage: string; stateRoots: string[];
-  installation: Pick<HostInstallation, 'authorization' | 'directory' | 'sourceProfilePath' | 'sourceProfilePaths'>;
+  installation: {directory: string}; composedNodeEntry: string;
   fixtureSecretPath: string; constructionOraclePath: string;
 };
 type FailureData = null | string | boolean | number | FailureData[] | {[name: string]: FailureData};
@@ -31,19 +30,19 @@ assert(configurationPath && phase === 'construct',
   'Usage: consumer.mjs <fresh-own-configuration.json> construct');
 const configuration: Configuration = JSON.parse(await readFile(configurationPath, 'utf8'));
 const consumerRoot = resolve(configuration.consumerRoot);
-const {connect, connectorTable, paths: productModules,
-  loadedInstallationExports} = await loadExternalRestModules({consumerRoot,
-  connectorPackage: configuration.connectorPackage});
+const productModules = await resolveExternalRestModules({consumerRoot, connectorPackage: configuration.connectorPackage});
+assert(productModules.connector);
+const {installationExports: loadedInstallationExports} = await inspectGeneratedRestInstallation(productModules.connector);
+const {connect} = await loadComposedRestPublicHost(configuration.composedNodeEntry);
 const outputRoot = resolve(configuration.outputRoot, phase);
 await mkdir(outputRoot, {recursive: true});
 await writeFile(join(outputRoot, 'installation-module.json'), JSON.stringify({
-  productModules, loadedInstallationExports, generatedInstallationLoaded: true,
+  productModules, composedNodeEntry: configuration.composedNodeEntry,
+  loadedInstallationExports, generatedInstallationLoaded: true,
   HostOpened: false,
 }, null, 2) + '\n', {flag: 'wx'});
 const startedAt = new Date().toISOString(), started = performance.now();
-const sourceProfileKeys = ['authorization', 'directory', 'sourceProfilePath', 'sourceProfilePaths'];
-assert(configuration.installation && Object.keys(configuration.installation)
-  .every(key => sourceProfileKeys.includes(key)), 'Only original public installation configuration is accepted');
+assert.deepEqual(Object.keys(configuration.installation), ['directory']);
 const failureData = (value: unknown, depth = 0): FailureData => {
   if (value === null || typeof value === 'string' || typeof value === 'boolean' || typeof value === 'number') return value;
   if (depth >= 3 || value === undefined) return {omitted: typeof value};
@@ -60,7 +59,7 @@ const failureData = (value: unknown, depth = 0): FailureData => {
 let secretResolutions = 0, client: Client | undefined, rejected = false, primary: unknown;
 try {
   client = await connect({mode:'local',owner:'local',installation:{
-    ...configuration.installation,connectorTable,
+    directory: configuration.installation.directory,
     async resolveSourceSecret() { secretResolutions++; return readFile(configuration.fixtureSecretPath,'utf8'); },
   }});
 } catch (cause) { rejected = true; primary = cause; }

@@ -1659,6 +1659,7 @@ pub struct NativeLocalAdoptedHttpsEffectDocuments {
 
 pub struct NativeLocalAdoptedHttpsSiteDocuments {
   profile : String
+  profile_version : String?
   site_file : String
   site : Bytes
   principal : String
@@ -2688,6 +2689,7 @@ pub struct NativeLocalHttpEffectFiles {
 
 pub struct NativeLocalHttpsSiteSelection {
   profile_wire : String
+  profile_version : String?
   query_aliases_wire : String
   registration : String?
   connector_id : String?

@@ -320,6 +320,7 @@ pub fn admit_native_local_check_environment(
 ///|
 pub struct NativeLocalAdoptedHttpsSiteDocuments {
   profile : String
+  profile_version : String?
   site_file : String
   site : Bytes
   principal : String
@@ -358,7 +359,7 @@ pub fn NativeLocalJournalCapture::adopted_sdk_source_in_original_read(
       let count = selection.sites.length().to_int64()
       if count > 1L {
         let metadata = operator_metadata_price(
-          operator_metadata_units(count + 2L, 7L * count, 0L, 0L),
+          operator_metadata_units(count + 2L, 8L * count, 0L, 0L),
         ) catch {
           _ => return Err(ConfigurationLimit)
         }
@@ -373,6 +374,7 @@ pub fn NativeLocalJournalCapture::adopted_sdk_source_in_original_read(
           Ok(site) =>
             sites.push({
               profile: selected.profile_wire,
+              profile_version: selected.profile_version,
               site_file: selected.site_file,
               site,
               principal: settings.principal,

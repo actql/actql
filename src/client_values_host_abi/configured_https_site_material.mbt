@@ -127,6 +127,14 @@ fn borrow_effect_check_context(
 }
 
 ///|
+/// For a composed package the build closes this selector over the same
+/// approved entries used to generate the package's physical loader.
+extern "js" fn configured_https_source_registration(
+  version : String,
+  builtin : String,
+) -> String = "(version, builtin) => { /* actql: packaged Source profiles */ return builtin; }"
+
+///|
 /// The existing JS Source constructor takes an opaque physical input. Keep
 /// the original documents and the generic capacity's input representation.
 #external
@@ -136,7 +144,10 @@ pub type NodeConfiguredHttpsSiteMaterialInput
 extern "js" fn NodeConfiguredHttpsSiteMaterialInput::from_sources(
   principal : String,
   sources : FixedArray[@installed_host.NativeLocalAdoptedHttpsSiteDocuments],
-) -> NodeConfiguredHttpsSiteMaterialInput = "(principal, sources) => ({principal, sources})"
+  registrations : FixedArray[String],
+) -> NodeConfiguredHttpsSiteMaterialInput =
+  #|(principal, sources, registrations) => ({principal, sources: sources.map(
+  #|  ({profile, site_file, site, principal}, index) => ({profile, site_file, site, principal, registration: registrations[index]}))})
 
 ///|
 extern "js" fn NodeConfiguredHttpsSiteMaterialInput::from_effect(
@@ -260,9 +271,23 @@ async fn InstalledLocalRuntime::initialize_site_material(
     let (physical_input, base_environment, prepare_publication) = match
       (context, sources, effect) {
       (Some(adopted), [first, ..], _) => {
-        guard adopted.source is Some(@installed_host.HttpsSite(selection)) &&
-          sources.all(source => source.registration is Some(_)) else {
+        guard adopted.source is Some(@installed_host.HttpsSite(selection)) else {
           return Err("InvalidInstalledSourceProfile")
+        }
+        let registrations = FixedArray::make(sources.length(), "")
+        for index in 0..<sources.length() {
+          let source = sources[index]
+          guard source.profile_version is Some(version) else {
+            return Err("InvalidInstalledSourceProfile")
+          }
+          let registration = configured_https_source_registration(
+            version,
+            source.registration.unwrap_or(""),
+          )
+          if registration.is_empty() {
+            return Err("InvalidInstalledSourceProfile")
+          }
+          registrations[index] = registration
         }
         guard runtime.installed_assets() is Ok((assets, _)) &&
           journal.configured_https_site_base_in_original_read(
@@ -287,6 +312,7 @@ async fn InstalledLocalRuntime::initialize_site_material(
           NodeConfiguredHttpsSiteMaterialInput::from_sources(
             first.principal,
             FixedArray::from_array(sources),
+            registrations,
           ),
           base_environment,
           prepare,

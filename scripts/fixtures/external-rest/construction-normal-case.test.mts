@@ -13,11 +13,13 @@ import {performance} from 'node:perf_hooks';
 import {createInstalledFamilyScenario} from './fixture-source/adapters/host-node/fixtures/installed-family-scenario.fixture.mjs';
 import {runInstalledFamilyProcess} from './fixture-source/adapters/host-node/fixtures/installed-family-process.fixture.mjs';
 import {inventory} from '../../package-release.mjs';
-import {normalNpmPackJsonArgs, parseNpmPackJson} from '../../packed-client-packages.mjs';
+import {normalNpmPackJsonArgs, packedNpmCache, parseNpmPackJson} from '../../packed-client-packages.mjs';
 import {verifyNodeBenchmarkPackages, nodeBenchmarkFailure} from '../../node-benchmark-evidence.mjs';
 import {externalRestDefinition, externalRestProvider} from './provider.fixture.mjs';
 import {externalRestConfiguration} from './configuration.mjs';
 import {prepareExternalRestCohort} from './installed-modules.mjs';
+import {composeRestSourceHost, generatedRestEnvironment} from './composed-source.mjs';
+import {adoptHttpsSiteForTest} from '../native-https-site-adoption.mjs';
 
 type ChildCommand = {name: string; command: string; args: string[]; cwd?: string;
   startedAt?: string; endedAt?: string; code?: number; failure?: ReturnType<typeof nodeBenchmarkFailure>};
@@ -69,7 +71,7 @@ test('two identical valid REST profiles reject their duplicate binding and retir
   let family: Awaited<ReturnType<typeof createInstalledFamilyScenario>> | undefined;
   let primary: unknown, before: Awaited<ReturnType<typeof verifyNodeBenchmarkPackages>> | undefined;
   let expectedPlugin: Awaited<ReturnType<typeof inventory>> | undefined, pluginRoot: string | undefined;
-  const env = {...process.env, npm_config_cache: join(output, 'npm-cache')};
+  const env = {...process.env, npm_config_cache: packedNpmCache(output)};
   const runTool = async (name: string, command: string, args: string[], cwd: string) => {
     const startedAt = new Date().toISOString();
     try {
@@ -96,7 +98,12 @@ test('two identical valid REST profiles reject their duplicate binding and retir
       provider, maxRequestBytes: 4096});
     await save(join(output, 'fixture-paths.json'), {paths: family.paths,
       resourceHttps: family.resourceHttps, providerTokenPath: family.providerTokenPath});
-    const author = join(output, 'author'), packageRoot = join(output, 'connector-package');
+    await mkdir(consumer);
+    await writeFile(join(consumer, 'package.json'), '{"private":true,"type":"module"}\n');
+    const framework = manifest.packages.map(pkg => join(dirname(artifactManifestPath), pkg.file));
+    const install = ['install', '--offline', '--no-audit', '--no-fund'];
+    await runTool('install-author-framework', 'npm', [...install, ...framework], consumer);
+    const author = join(consumer, 'author'), packageRoot = join(output, 'connector-package');
     const cli = join(root, 'scripts/connector.mjs'), introductionStart = performance.now();
     await runInstalledFamilyProcess({script: cli, args: ['init', author, 'acme'], cwd: root, env,
       output: join(output, 'author-init-process.json')});
@@ -117,18 +124,18 @@ test('two identical valid REST profiles reject their duplicate binding and retir
     assert.equal(packed.name, '@actql-connectors/acme');
     const connectorTar = join(artifacts, packed.filename), tarBytes = await readFile(connectorTar);
     assert.equal(packed.integrity, 'sha512-' + createHash('sha512').update(tarBytes).digest('base64'));
-    await mkdir(consumer);await writeFile(join(consumer, 'package.json'), '{"private":true,"type":"module"}\n');
-    // Default npm lifecycle, exact selected five framework tars plus the new
-    // generated JS package. No prepack/compiler/provider supplier is rerun.
-    await runTool('install-normal-six', 'npm', ['install', '--offline', '--no-audit', '--no-fund',
-      ...manifest.packages.map(pkg => join(dirname(artifactManifestPath), pkg.file)), connectorTar], consumer);
+    // Keep the same verified author framework when installing the generated npm package.
+    await runTool('install-normal-six', 'npm', [...install, connectorTar], consumer);
     before = await verifyNodeBenchmarkPackages(manifest, artifactManifestPath, consumer);
     pluginRoot = join(consumer, 'node_modules/@actql-connectors/acme');
     assert.deepEqual(await inventory(pluginRoot), expectedPlugin);
     await save(join(output, 'installed-before.json'), {framework: before, connector: expectedPlugin,
       connectorTarSha256: sha(tarBytes), connectorTarIntegrity: packed.integrity});
-    const prepared = externalRestConfiguration(family, {connectorId: 'rest-acme',
-      profileVersion: 'actql-installed-acme-rest-source/0.1'});
+    const stockPackage = join(consumer, 'node_modules/@actql/local-node');
+    const host = await composeRestSourceHost({connectorRoot: pluginRoot, stockPackage});
+    t.after(() => host.close());
+    const connectorId = 'rest-acme';
+    const prepared = externalRestConfiguration(family, {connectorId, profileVersion: host.profileVersion});
     for (const [name, value] of Object.entries(prepared.files)) await family.writeProjectInput(name, JSON.stringify(value));
     const secondProfile=await family.writeProjectInput('rest-source-duplicate.json',
       JSON.stringify(prepared.files['rest-source.json']));
@@ -138,12 +145,20 @@ test('two identical valid REST profiles reject their duplicate binding and retir
     await save(join(output,'duplicate-profile-inputs.json'),{firstProfile,secondProfile,
       firstSha256:sha(await readFile(firstProfile)),secondSha256:sha(await readFile(secondProfile)),
       validProfileBytesIdentical:true});
-    const {sourceProfilePath,...otherInstallation}=prepared.installation;
-    const duplicateInstallation={...otherInstallation,sourceProfilePaths:[firstProfile,secondProfile]};
+    const environment = await generatedRestEnvironment(host, firstProfile);
+    const directory = family.paths.state;
+    const site = prepared.files['rest-site.json'];
+    const sourceConnection = `${host.registration}:${connectorId}`;
+    const first = JSON.parse(await readFile(firstProfile, 'utf8'));
+    const second = JSON.parse(await readFile(secondProfile, 'utf8'));
+    await adoptHttpsSiteForTest({directory, environment, artifactDirectory: host.artifactDirectory,
+      realization: 'row-source-acquired', results: ['rows'], profile: first, site, sourceConnection,
+      siteFile: 'rest-site.json', resources: ['customers'],
+      additionalSources: [{profile: second, site, siteFile: 'rest-site.json', sourceConnection, resources: ['customers']}]});
     const descriptor = join(output, 'consumer.json'), resultRoot = join(output, 'public');
     await save(descriptor, {consumerRoot: consumer, connectorPackage: '@actql-connectors/acme',
-      connectorId: 'rest-acme', outputRoot: resultRoot, mode: selected.mode,
-      fixtureSecretPath: family.providerTokenPath, installation: duplicateInstallation,
+      connectorId, outputRoot: resultRoot, mode: selected.mode,
+      fixtureSecretPath: family.providerTokenPath, installation: {directory}, composedNodeEntry: host.nodeEntry,
       constructionOraclePath: fileURLToPath(new URL('./constructor-oracles.json',import.meta.url)),
       stateRoots: [family.paths.state, family.paths.credentialJournal]});
     const child = fileURLToPath(new URL('./construction-consumer.mjs', import.meta.url));
