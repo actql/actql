@@ -111,28 +111,30 @@ pub fn select_client_local_node_values_installed_policy(
     ) else {
     return Err(InvalidOriginal)
   }
-  // Choose one retained profile before admission. The window identifies its
-  // family only; the exact body and the installed Account are checked below.
-  let allow_retained_transport = retained_other_transport_scope is Some(_)
-  let retained_https = allow_retained_transport &&
-    retained_run_profile_is_https(profile_text)
-  let retained_https_read_only = bootstrap is ConfiguredHost && retained_https
-  let (bootstrap, https_scope) = match bootstrap {
-    ConfiguredHost if retained_https_read_only =>
-      (ConfiguredHttpsHost, retained_other_transport_scope)
-    ConfiguredHttpsHost if allow_retained_transport && !retained_https =>
-      (ConfiguredHost, None)
-    _ => (bootstrap, https_scope)
-  }
+  // Cross-transport reads can restore the other admitted profile only when
+  // the caller already owns the corresponding retained scope.
+  let retained_alternate = retained_other_transport_scope.bind(_ => {
+    match bootstrap {
+      ConfiguredHost => Some(ConfiguredHttpsHost)
+      ConfiguredHttpsHost => Some(ConfiguredHost)
+      StandardLocal => None
+    }
+  })
   let (profile, result_policy) = match
-    admit_client_local_run_policy_profile_with_result(
-      profile_text,
-      originals,
-      bootstrap~,
+    select_client_local_run_policy_profile(
+      profile_text, originals, bootstrap, retained_alternate,
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
+  let retained_https_read_only = bootstrap is ConfiguredHost &&
+    profile.bootstrap is ConfiguredHttpsHost
+  let https_scope = match (bootstrap, profile.bootstrap) {
+    (ConfiguredHost, ConfiguredHttpsHost) => retained_other_transport_scope
+    (ConfiguredHttpsHost, ConfiguredHost) => None
+    _ => https_scope
+  }
+  let bootstrap = profile.bootstrap
   let profile_cid = client_local_run_policy_profile_cid(profile)
   let (principal, connection, read) = match
     @publication.local_sdk_requested_named_result_read_candidate_connection(

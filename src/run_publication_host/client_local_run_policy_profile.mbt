@@ -76,18 +76,6 @@ fn run_profile_windows(
 }
 
 ///|
-fn retained_run_profile_is_https(wire : String) -> Bool {
-  guard run_profile_value(wire) is Some(value) else { return false }
-  let (available, deletion) = run_profile_windows(ConfiguredHttpsHost, false)
-  @canonical.object_field(value, "available_for_ms")
-  is Some(@canonical.Number(observed_available)) &&
-  observed_available == available &&
-  @canonical.object_field(value, "delete_after_ms")
-  is Some(@canonical.Number(observed_deletion)) &&
-  observed_deletion == deletion
-}
-
-///|
 fn run_profile_wire(
   policy : String,
   retention : String,
@@ -226,31 +214,49 @@ pub fn admit_client_local_run_policy_profile(
   wire : String,
   originals : ClientLocalProductCommonOriginals,
 ) -> Result[ClientLocalRunPolicyProfile, ClientLocalRunPolicyProfileIssue] {
-  let bootstrap = if retained_run_profile_is_https(wire) {
-    ConfiguredHttpsHost
-  } else {
-    StandardLocal
-  }
-  admit_client_local_run_policy_profile_with_result(wire, originals, bootstrap~).map(
-    pair => pair.0,
-  )
+  // An original profile can be restored independently of the current caller's
+  // transport. Reconstruct the complete admitted body for each retained form.
+  select_client_local_run_policy_profile(
+    wire,
+    originals,
+    StandardLocal,
+    Some(ConfiguredHttpsHost),
+  ).map(pair => pair.0)
 }
 
 ///|
-fn admit_client_local_run_policy_profile_with_result(
+fn select_client_local_run_policy_profile(
   wire : String,
   originals : ClientLocalProductCommonOriginals,
-  bootstrap~ : ClientLocalProductBootstrapProfile = StandardLocal,
+  bootstrap : ClientLocalProductBootstrapProfile,
+  retained_alternate : ClientLocalProductBootstrapProfile?,
 ) -> Result[
   (ClientLocalRunPolicyProfile, @publication.CapturedEffectDependencyBody),
   ClientLocalRunPolicyProfileIssue,
 ] {
   client_local_run_policy_profile_with_result(originals, bootstrap~).bind(pair => {
-    if wire == pair.0.wire {
-      Ok(pair)
-    } else {
-      Err(ForeignProfile)
+    let (profile, result_policy) = pair
+    if wire == profile.wire {
+      return Ok(pair)
     }
+    guard retained_alternate is Some(alternate) else {
+      return Err(ForeignProfile)
+    }
+    run_profile_wire(
+      profile.result_policy_cid,
+      profile.retention_contract_cid,
+      profile.metadata_retention_policy_cid,
+      profile.clock_contract_cid,
+      alternate,
+    ).bind(canonical => {
+      if canonical == wire {
+        Ok(
+          ({ ..profile, wire: canonical, bootstrap: alternate, }, result_policy),
+        )
+      } else {
+        Err(ForeignProfile)
+      }
+    })
   })
 }
 

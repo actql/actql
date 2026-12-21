@@ -271,9 +271,11 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
   let configured = client_local_product_sdk_bootstrap_originals(
     "/private/effect-capture-source-fixture", at,
   ).unwrap()
-  let (_, result_policy) = admit_client_local_run_policy_profile_with_result(
+  let (_, result_policy) = select_client_local_run_policy_profile(
     client_local_run_policy_profile_wire(configured.profile),
     configured.original.common,
+    StandardLocal,
+    None,
   ).unwrap()
   let installed_policy : ClientLocalNodeValuesInstalledPolicy = {
     profile,
