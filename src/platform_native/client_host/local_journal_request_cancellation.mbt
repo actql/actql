@@ -78,6 +78,7 @@ pub fn NativeLocalJournalCapture::cancel_installed_request_in_original_read(
           })
         },
         operations,
+        return_refused_write=self.return_refused_cancellation_write(),
       )
       .map_err(issue => NativeLocalAdoptionIssue::Journal(issue))
       .map(result => {
@@ -129,6 +130,7 @@ fn NativeClientRunJournal::record_original_request_cancellation(
     NativeClientRunJournalIssue,
   ],
   operations : NativeClientJournalOperationAccess,
+  return_refused_write~ : Bool = false,
 ) -> Result[
   (@host.ClientRunCancellationAction, (String, Int64)?)?,
   NativeClientRunJournalIssue,
@@ -307,5 +309,6 @@ fn NativeClientRunJournal::record_original_request_cancellation(
       Ok(Some(@host.client_request_cancellation_journal_write_outcome(plan)))
     },
     reads~,
+    return_refused_write~,
   )
 }

@@ -293,8 +293,20 @@ test "Native first Run Write honors the original Request cancellation after reop
 }
 
 ///|
-test "Native Request cancellation records one cancellation head for the admitted Run" {
-  let name = "client-admitted-request-cancellation"
+fn admitted_request_cancellation_fixture(
+  name : String,
+) -> (
+  @sqlite.Database,
+  NativeClientRunJournal,
+  @host.ClientRequestIdentity,
+  NativeClientSubmissionReference,
+  String,
+  NativeClientJournalOperationAccess,
+  (String, () -> Bool, NativeClientJournalOperationAccess, Bool) -> Result[
+    (@host.ClientRunCancellationAction, (String, Int64)?)?,
+    NativeClientRunJournalIssue,
+  ],
+) raise {
   let (database, journal, authority, reference) = named_test_setup(name)
   let scope = "sha256:" + "a".repeat(64)
   let (intent, preparation, request, compiled, definition) = submitted_run_test_input(
@@ -315,31 +327,63 @@ test "Native Request cancellation records one cancellation head for the admitted
   ).unwrap()
   journal
   .resolve_submitted_name(
-    authority, name_key, index, intent, Some(reference), scope, 1001.0,
-    () => true, operations,
+    authority,
+    name_key,
+    index,
+    intent,
+    Some(reference),
+    scope,
+    1001.0,
+    () => true,
+    operations,
     preparing_attempt=Some((namespace_id, "original-submit")),
   )
   .unwrap()
   |> ignore
   journal
   .accept_submitted_run(
-    authority, reference, preparation, request, compiled, definition, scope,
-    true, 1002.0,
+    authority, reference, preparation, request, compiled, definition, scope, true,
+    1002.0,
   )
   .unwrap()
   |> ignore
-  let cancel = (request_id, current) => {
+  let cancel = (request_id, current, operations, return_refused_write) => {
     journal.record_original_request_cancellation(
-      authority, namespace_id, scope, actor, request_id, current,
-      _ => Err(CustodyLost), operations,
+      authority,
+      namespace_id,
+      scope,
+      actor,
+      request_id,
+      current,
+      _ => Err(CustodyLost),
+      operations,
+      return_refused_write~,
     )
+  }
+  (database, journal, request, reference, cid, operations, cancel)
+}
+
+///|
+test "Native Request cancellation records one cancellation head for the admitted Run" {
+  let (database, journal, request, reference, cid, operations, cancel_original) = admitted_request_cancellation_fixture(
+    "client-admitted-request-cancellation",
+  )
+  let request_name = "named-cancelled-request"
+  let cancel = (request_id, current) => {
+    cancel_original(request_id, current, operations, false)
   }
   assert_true(cancel(request_name, () => false) is Err(AuthorizationDenied))
   assert_eq(cancellation_custody(database, 8).unwrap().0, 0)
-  assert_true(cancel(request_name, () => true) is Ok(Some((AcceptCancellation, Some((original, 1L))))) &&
-    original == cid)
-  assert_true(cancel(reference.request_id, () => true) is Ok(Some((AlreadyRequested, Some((original, 1L))))) &&
-    original == cid)
+  assert_true(
+    cancel(request_name, () => true)
+    is Ok(Some((AcceptCancellation, Some((original, 1L))))) &&
+    original == cid,
+  )
+  assert_true(
+    cancel(reference.request_id, () => true)
+    is Ok(Some((AlreadyRequested, Some((original, 1L))))) &&
+    original == cid,
+  )
   assert_eq(cancellation_custody(database, 8).unwrap().0, 1)
   guard journal.lookup(request, true) is Ok(Retained(run)) else {
     fail("the cancellation lost the original Run")
@@ -347,6 +391,68 @@ test "Native Request cancellation records one cancellation head for the admitted
   assert_true(run.cancellation_requested())
   assert_false(run.physical_start_claimed)
   database.close_checked().unwrap()
+}
+
+///|
+#cfg(target="native")
+test "Native Request cancellation rolls back an active COMMIT refusal and quarantines a lost reply" {
+  for reply_lost in [false, true] {
+    let (database, journal, request, _, cid, operations, cancel) = admitted_request_cancellation_fixture(
+      "client-request-cancel-commit-" + reply_lost.to_string(),
+    )
+    let calls : Array[String] = []
+    let reads = {
+      ..journal_test_read_access(database, calls),
+      before_submitted_decode: operations.reads.before_submitted_decode,
+    }
+    let operations = { ..operations, reads, }
+    if reply_lost {
+      client_test_fail_commit_reply(database, 1)
+    } else {
+      client_test_fail_commit(database, 1)
+    }
+    let cancelled = cancel(
+      "named-cancelled-request",
+      () => true,
+      operations,
+      true,
+    )
+    if reply_lost {
+      assert_true(
+        cancelled is Err(JournalStepFailed(step, None)) &&
+        journal_test_original_commit_failure(step, true),
+      )
+      assert_eq(calls[calls.length() - 1], "fence")
+      assert_true(database.transaction_fenced())
+      assert_true(
+        journal.lookup_with_reads(request, true, reads=Some(reads))
+        is Err(Fenced),
+      )
+    } else {
+      assert_true(
+        cancelled is Err(JournalStepFailed(CommitRolledBack(observation), None)) &&
+        observation.result is Err({ reply: SqlNotIssued, .. }) &&
+        observation.state is Some(Ok(@sqlite.ActiveSqliteTransaction)),
+      )
+      assert_eq(calls[calls.length() - 1], "rollback")
+      assert_false(database.transaction_fenced())
+      assert_true(
+        database.transaction_state() is Ok(@sqlite.NoActiveSqliteTransaction),
+      )
+      assert_eq(cancellation_custody(database, 8).unwrap().0, 0)
+      guard journal.lookup_with_reads(request, true, reads=Some(reads))
+        is Ok(Retained(run)) else {
+        fail("the original Journal route lost its Run after rollback")
+      }
+      assert_false(run.cancellation_requested())
+      assert_true(
+        cancel("named-cancelled-request", () => true, operations, true)
+        is Ok(Some((AcceptCancellation, Some((original, 1L))))) &&
+        original == cid,
+      )
+    }
+    database.close_checked().unwrap()
+  }
 }
 
 ///|

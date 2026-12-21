@@ -118,6 +118,18 @@ fn NativeLocalJournalCapture::lookup_cancellation_in_original_read(
 }
 
 ///|
+/// The active Source needs its exact Read back after a refused COMMIT and
+/// confirmed rollback.
+fn NativeLocalJournalCapture::return_refused_cancellation_write(
+  self : Self,
+) -> Bool {
+  self.original_resources is Some(resources) &&
+  resources.combined_store_operation is Some(operation) &&
+  operation.receiver.source_control is Some(control) &&
+  control.reading
+}
+
+///|
 /// Record through the same Journal transaction and original Store observer.
 /// This retains the existing cancellation Owner, immutable intent, current
 /// fences and lost-COMMIT uncertainty. A record is never physical stop ACK.
@@ -159,12 +171,6 @@ fn NativeLocalJournalCapture::cancel_operation_in_original_read(
         }
       }
     }
-    // The active Source lends this exact Read for control and needs it
-    // back before resuming the original work.
-    let return_refused_write = self.original_resources is Some(resources) &&
-      resources.combined_store_operation is Some(operation) &&
-      operation.receiver.source_control is Some(control) &&
-      control.reading
     let result = host.journal.cancel_operation_with_operations(
       request,
       namespace_id,
@@ -173,7 +179,7 @@ fn NativeLocalJournalCapture::cancel_operation_in_original_read(
       current,
       publication,
       operations,
-      return_refused_write~,
+      return_refused_write=self.return_refused_cancellation_write(),
     )
     match failure.val {
       Some(issue) => Err(issue)
