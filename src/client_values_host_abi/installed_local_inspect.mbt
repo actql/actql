@@ -73,7 +73,7 @@ fn inspect_installed_run(
     LocalStatus(lease) => (lease.original, Some(lease.connection))
     ConfiguredHttpsStatus(runtime, _, _) => (runtime, None)
   }
-  let (runtime, read, store) = match
+  let (runtime, read, store, _) = match
     begin_saved_run_observation(original, connection, owner) {
     Ok(value) => value
     Err(issue) => return Err(installed_local_inspect_failure(issue))

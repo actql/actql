@@ -304,29 +304,41 @@ fn begin_saved_run_observation(
   original : InstalledLocalRuntime,
   connection : @host.ClientLocalConnectionLease?,
   owner : InstalledPublicationStatusOwner,
+  published~ : Bool = false,
 ) -> Result[
   (
     @installed_host.NativeLocalPackagedRuntime,
     InstalledLocalSavedRead,
     InstalledLocalStoreAccess,
+    Bool,
   ),
   InstalledLocalRuntimeIssue,
 ] {
-  guard original.runtime is Some(runtime) &&
-    original.journal is Some(_) &&
-    original.saved_read is None else {
+  guard original.runtime is Some(runtime) && original.journal is Some(_) else {
     return Err(SavedRead(ReadPending))
   }
-  let read = original.own_saved_read(connection)
-  let live = match owner {
-    ConfiguredHttpsStatus(_, _, _) if original.submission is Some(active) =>
-      Some(active)
-    _ => original.retained_carrier_cleanup
-  }
-  let store = live
-    .map(submission => submission.publication_store)
-    .unwrap_or(read.publication_store)
-  Ok((runtime, read, store))
+  // Status may use a published Store during terminal cleanup. Its loan
+  // cannot perform a Write or return the delivery's retained Store.
+  original
+  .acquire_saved_read(connection, read => {
+    published && !read.running && read.terminal is Some(_)
+  })
+  .map(selection => {
+    let (read, owned) = selection
+    let store = if owned {
+      let live = match owner {
+        ConfiguredHttpsStatus(_, _, _) if original.submission is Some(active) =>
+          Some(active)
+        _ => original.retained_carrier_cleanup
+      }
+      live
+      .map(submission => submission.publication_store)
+      .unwrap_or(read.publication_store)
+    } else {
+      read.publication_store
+    }
+    (runtime, read, store, owned)
+  })
 }
 
 ///|
@@ -369,28 +381,11 @@ async fn refresh_original_publication_status(
   now : () -> Double,
   published : Bool,
 ) -> Result[String, InstalledLocalRuntimeIssue] {
-  // Published status can observe the Store retained for terminal cleanup.
-  let borrowed = match
-    original.borrow_saved_read(read => {
-      published && !read.running && read.terminal is Some(_)
-    }) {
+  let (runtime, read, store, owned) = match
+    begin_saved_run_observation(original, connection, owner, published~) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  let (runtime, read, store) = match borrowed {
-    Some(read) => {
-      guard original.runtime is Some(runtime) else {
-        return Err(SavedRead(ReadPending))
-      }
-      (runtime, read, read.publication_store)
-    }
-    None =>
-      match begin_saved_run_observation(original, connection, owner) {
-        Ok(value) => value
-        Err(issue) => return Err(issue)
-      }
-  }
-  let owned = borrowed is None
   let reply = @installed_host.native_local_status_saved_run(
       reference.namespace_id,
       {

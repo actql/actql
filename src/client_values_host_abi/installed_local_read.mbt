@@ -492,14 +492,15 @@ fn InstalledLocalRuntime::own_saved_read(
 }
 
 ///|
-fn InstalledLocalRuntime::borrow_saved_read(
+fn InstalledLocalRuntime::acquire_saved_read(
   self : Self,
+  connection : @host.ClientLocalConnectionLease?,
   permitted : (InstalledLocalSavedRead) -> Bool,
-) -> Result[InstalledLocalSavedRead?, InstalledLocalRuntimeIssue] {
+) -> Result[(InstalledLocalSavedRead, Bool), InstalledLocalRuntimeIssue] {
   match self.saved_read {
-    None => Ok(None)
+    None => Ok((self.own_saved_read(connection), true))
     Some(read) if read.publication_store.store is Some(_) && permitted(read) =>
-      Ok(Some(read))
+      Ok((read, false))
     Some(_) => Err(SavedRead(ReadPending))
   }
 }
@@ -579,11 +580,10 @@ fn InstalledLocalRuntime::lookup_original_delivery_attempt(
   }
   // Delivery owns the Store until its payload and terminal write return.
   // Metadata lookup takes a fresh authorized Journal Read against that Store.
-  let borrowed = match original.borrow_saved_read(_ => true) {
+  let (read, owned) = match original.acquire_saved_read(connection, _ => true) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  let read = borrowed.unwrap_or_else(() => original.own_saved_read(connection))
   let reply = journal
     .with_original_read(_ => {
       let https_subject = match https {
@@ -610,7 +610,7 @@ fn InstalledLocalRuntime::lookup_original_delivery_attempt(
     })
     .map_err(issue => Adoption(issue))
     .bind(value => value)
-  if borrowed is None {
+  if owned {
     original.return_saved_read(read, reply)
   } else {
     reply
