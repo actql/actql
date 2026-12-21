@@ -178,23 +178,6 @@ priv struct InstalledLocalSavedReadSelection {
 }
 
 ///|
-fn InstalledLocalRuntime::prepare_saved_read(
-  self : Self,
-  read : InstalledLocalSavedRead,
-  journal : @installed_host.NativeLocalJournalCapture,
-  runtime : @installed_host.NativeLocalPackagedRuntime,
-  input : Json,
-  now : Double,
-) -> Result[InstalledLocalSavedReadSelection, InstalledLocalRuntimeIssue] {
-  journal
-  .with_original_read(_ => {
-    self.prepare_saved_read_in_original(read, journal, runtime, input, now)
-  })
-  .map_err(issue => Adoption(issue))
-  .bind(value => value)
-}
-
-///|
 fn InstalledLocalRuntime::prepare_saved_read_in_original(
   self : Self,
   read : InstalledLocalSavedRead,
@@ -923,33 +906,35 @@ async fn finish_installed_result_read(
     Err(issue) => return Err(installed_result_delivery_issue(issue))
   }
   let at = now()
-  let selected = match https {
-    None => original.prepare_saved_read(read, journal, runtime, parsed, at)
-    Some((principal, current)) =>
-      journal
-      .with_original_read(_ => {
-        guard current() is Some(account) else {
-          return Err(Adoption(Journal(AuthorizationDenied)))
+  let selected = journal
+    .with_original_read(_ => {
+      let (https_subject, format) = match https {
+        None => (None, "jsonl")
+        Some((principal, current)) => {
+          guard current() is Some(account) else {
+            return Err(Adoption(Journal(AuthorizationDenied)))
+          }
+          guard parsed is Object(fields) &&
+            fields.get("format")
+            is Some(String("csv" | "json" | "jsonl" as format)) else {
+            return Err(Adoption(InvalidInput))
+          }
+          (Some((principal, account)), format)
         }
-        guard parsed is Object(fields) &&
-          fields.get("format")
-          is Some(String("csv" | "json" | "jsonl" as format)) else {
-          return Err(Adoption(InvalidInput))
-        }
-        original.prepare_saved_read_in_original(
-          read,
-          journal,
-          runtime,
-          parsed,
-          at,
-          format~,
-          https_subject=Some((principal, account)),
-          https_download=true,
-        )
-      })
-      .map_err(issue => Adoption(issue))
-      .bind(value => value)
-  }
+      }
+      original.prepare_saved_read_in_original(
+        read,
+        journal,
+        runtime,
+        parsed,
+        at,
+        format~,
+        https_subject~,
+        https_download=https_subject is Some(_),
+      )
+    })
+    .map_err(issue => Adoption(issue))
+    .bind(value => value)
   let reply = match selected {
     Ok(selected) =>
       selected.deliver(
