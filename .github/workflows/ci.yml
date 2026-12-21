@@ -2776,6 +2776,8 @@ jobs:
           node scripts/build-local-node-adapters.mjs
           node --test adapters/host-node/client-run-budget-observation.test.mjs
       - name: Test Salesforce Site Catalog and bounded query acquisition
+        env:
+          ACTQL_TEST_NATIVE_LOCAL_CLI: ${{ runner.temp }}/client-native-local/actql-native-client
         run: |
           npm run check:salesforce-site
           node --test --test-name-pattern='a missing or altered durable Effect input or upstream dependency' adapters/connectors/salesforce/test/read-compute-effect.acceptance.test.mjs
