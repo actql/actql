@@ -154,6 +154,13 @@ test "Source Policy acceptance refuses an absent managed Plan despite original c
     "sha256:" + "a".repeat(64),
     "source-policy-no-managed-plan",
   ).unwrap()
+  let definition = @host.issue_client_compiled_run_definition(
+    compiled,
+    "local",
+    @host.client_request_caller_id(request),
+    "1970-01-01T00:00:01.002Z",
+    "2099-01-01T00:00:00.000Z",
+  ).unwrap()
   assert_true(@host.client_compiled_run_matches(compiled, prepared))
   assert_true(
     !native_local_run_policy_compilation_original(
@@ -161,6 +168,7 @@ test "Source Policy acceptance refuses an absent managed Plan despite original c
       request,
       compiled,
       None,
+      definition,
     ),
   )
 }
