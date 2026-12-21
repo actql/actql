@@ -175,3 +175,21 @@ test "adopted HTTPS inventory retains both exact Site selections" {
     )
   }
 }
+
+///|
+test "resource discovery borrows only one installed Site for a connection" {
+  assert_eq(native_local_discovery_source_index("absent", []), -1)
+  assert_eq(native_local_discovery_source_index("absent", [Some("alpha")]), 0)
+  assert_eq(
+    native_local_discovery_source_index("beta", [Some("alpha"), Some("beta")]),
+    1,
+  )
+  assert_eq(
+    native_local_discovery_source_index("beta", [Some("alpha"), None]),
+    -1,
+  )
+  assert_eq(
+    native_local_discovery_source_index("beta", [Some("beta"), Some("beta")]),
+    -1,
+  )
+}

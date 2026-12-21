@@ -315,6 +315,8 @@ pub fn native_local_check_environment_selection(String) -> (String, String) rais
 
 pub fn native_local_check_observation(@signature.Library, Bytes, String, String, @program_check.CheckEnvironment, NativeLocalCheckDocuments, String) -> @client_local_host.LocalBoundCheckObservation?
 
+pub fn native_local_discovery_source_index(String, FixedArray[String?]) -> Int32
+
 pub fn native_local_effect_artifact_measurement_capacity(Int64) -> @execution_relation.ExecutionCapacity?
 
 pub fn native_local_effect_artifact_metadata_capacity() -> @execution_relation.ExecutionCapacity?

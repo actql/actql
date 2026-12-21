@@ -6,8 +6,9 @@ pub type InstalledResourceDiscoveryAuthority
 extern "js" fn installed_resource_discovery_authority(
   principal : String,
   visible : (String, String) -> Result[Bool, String],
+  select : (String, FixedArray[String?]) -> Int32,
 ) -> InstalledResourceDiscoveryAuthority =
-  #|(principal, visible) => ({principal, visible})
+  #|(principal, visible, select) => ({principal, visible, select})
 
 ///|
 priv enum InstalledResourceDiscoveryCaller {
@@ -43,35 +44,41 @@ fn InstalledLocalRuntime::resource_discovery_authority(
     }
   }
   Ok(
-    installed_resource_discovery_authority(principal, (connection, resource) => {
-      journal
-      .with_original_read(_ => {
-        match caller {
-          Local(lease) => {
-            guard lease.is_open() else { return Err("ClientConnectionDenied") }
-            journal
-            .authorize_in_original_read({
-              principal,
-              connection,
-              resource,
-              operation: "read",
-            })
-            .map(outcome => outcome is @authorization.Allow(_))
-            .map_err(_ => "ResourceDiscoveryDenied")
+    installed_resource_discovery_authority(
+      principal,
+      (connection, resource) => {
+        journal
+        .with_original_read(_ => {
+          match caller {
+            Local(lease) => {
+              guard lease.is_open() else {
+                return Err("ClientConnectionDenied")
+              }
+              journal
+              .authorize_in_original_read({
+                principal,
+                connection,
+                resource,
+                operation: "read",
+              })
+              .map(outcome => outcome is @authorization.Allow(_))
+              .map_err(_ => "ResourceDiscoveryDenied")
+            }
+            Https(_, account) =>
+              journal
+              .configured_https_check_subject_in_original_read(
+                principal,
+                account(),
+              )
+              .map(subject => (subject.3)(connection, resource))
+              .map_err(_ => "ResourceDiscoveryDenied")
           }
-          Https(_, account) =>
-            journal
-            .configured_https_check_subject_in_original_read(
-              principal,
-              account(),
-            )
-            .map(subject => (subject.3)(connection, resource))
-            .map_err(_ => "ResourceDiscoveryDenied")
-        }
-      })
-      .map_err(_ => "ResourceDiscoveryDenied")
-      .bind(value => value)
-    }),
+        })
+        .map_err(_ => "ResourceDiscoveryDenied")
+        .bind(value => value)
+      },
+      @installed_host.native_local_discovery_source_index,
+    ),
   )
 }
 
