@@ -8,6 +8,7 @@ import {localSqliteCombinedFormat, localSqlitePublicationFormat} from '../store-
 import {open} from '../../packages/node/index.mjs';
 import {installNodeClientSubmission} from './client-submission.mjs';
 import {CapturedRunExecutionError, CapturedRunPublicationError} from './entry.mjs';
+import {adoptValuesHost} from './fixtures/adopted-values-host.mjs';
 
 function program(rows, steps, fields) {
   return {version: 'actql/0.1', id: 'values-fragment-capacity', stages: [{
@@ -32,9 +33,11 @@ test('execution failure wrapper retains the exact first failure and cleanup hand
   assert.equal(error.cleanupPending, true);
 });
 
-async function withClient(valuesMaxRows, run, installation = {}) {
-  const directory = await mkdtemp(join(tmpdir(), 'actql-fragment-capacity-'));
-  const client = await open({stateDir: directory, installation: {...installation, valuesMaxRows}});
+async function withClient(valuesMaxRows, run, {resultNames = ['answer'], storeObjects} = {}) {
+  const root = await mkdtemp(join(tmpdir(), 'actql-fragment-capacity-'));
+  const directory = join(root, 'host');
+  await adoptValuesHost(directory, {resultNames, storeObjects, valuesMaxRows});
+  const client = await open({stateDir: directory});
   let closed = false;
   try { await run(client, directory); }
   finally {
@@ -48,7 +51,7 @@ async function withClient(valuesMaxRows, run, installation = {}) {
       }
     }
     assert.equal(closed, true, 'original Client cleanup must settle');
-    if (closed) await rm(directory, {recursive: true, force: true});
+    if (closed) await rm(root, {recursive: true, force: true});
   }
 }
 
@@ -74,7 +77,7 @@ test('Node Local submission requires the Journal capacity check', () => {
 
 // Measure the saved wire at the reserved revision widths, keeping the actual
 // Result observations unless the caller selects the all-unknown observation.
-function atMaximumWidths(body, {allUnknown = false} = {}) {
+function atMaximumWidths(body, {allUnknown = false, unknownReason = 'verification_pending'} = {}) {
   const row = JSON.parse(body);
   const original = JSON.parse(row.run_state_original);
   const state = JSON.parse(original.state);
@@ -83,7 +86,7 @@ function atMaximumWidths(body, {allUnknown = false} = {}) {
     if (allUnknown) {
       value.next_action.kind = 'refresh_availability';
       for (const observation of Object.values(value.result_availability)) {
-        observation.reason = 'store_query_failed';
+        observation.reason = unknownReason;
         observation.state = 'unknown';
       }
       value.result_available = false;
@@ -93,7 +96,7 @@ function atMaximumWidths(body, {allUnknown = false} = {}) {
   state.revision = Number.MAX_SAFE_INTEGER;
   row.run_state_revision = Number.MAX_SAFE_INTEGER;
   const admission = JSON.parse(row.run_admission);
-  admission.admitted_revision = String(Number.MAX_SAFE_INTEGER);
+  admission.admitted_revision = '9223372036854775807';
   row.run_admission = JSON.stringify(admission);
   original.state = JSON.stringify(state);
   row.run_state_key = JSON.stringify(key);
@@ -131,8 +134,10 @@ test('Node inline VALUES reserves 262144 Journal bytes and refuses 262145 before
     try {
       assert.equal((await accepted.wait()).status, 'succeeded');
       const saved = records(directory).submissions.find(row => row.record_key !== first[0].record_key);
-      assert.equal(atMaximumWidths(saved.body), 262144);
-      assert.equal(Buffer.byteLength(saved.body), 262144 - 63);
+      assert.equal(atMaximumWidths(saved.body, {allUnknown: true}), 262144);
+      // The observed Store failure has a shorter reason than the
+      // VerificationPending state reserved at submission.
+      assert.equal(Buffer.byteLength(saved.body), 262144 - 70);
       const {state} = JSON.parse(JSON.parse(saved.body).run_state_original);
       assert.equal(JSON.parse(state).result_availability.answer.reason, 'store_query_failed');
     } finally {await rename(hidden, payload);}
@@ -142,7 +147,7 @@ test('Node inline VALUES reserves 262144 Journal bytes and refuses 262145 before
     assert.equal(before.runs.length, 2);
     assert.equal(before.committed.length, 2);
 
-    for (const options of [{}, {requestId: 'inline-values-overflow'}]) {
+    for (const options of [{}, {requestId: 'inline-values-overflow'.padEnd(36, 'x')}]) {
       await assert.rejects(submit(padding + 1, options), error => {
         assert.equal(error.code, 'SubmissionRefused');
         assert.equal(error.outcome.reason, 'admission_capacity');
@@ -184,10 +189,10 @@ test('Node admits a different waiting intent after a capacity refusal leaves the
   });
 });
 
-test('Node reserves the larger all-available terminal Journal row for many Results', async () => {
+test('Node reserves the largest terminal Journal row for many Results', async () => {
+  const names = Array.from({length: 16}, (_, index) => `result${index}`);
   await withClient(100000, async (client, directory) => {
     const input = program([{id: 1}, {id: 2}], [], ['id']);
-    const names = Array.from({length: 16}, (_, index) => `result${index}`);
     input.results = Object.fromEntries(names.map(name => [name, input.results.answer]));
     const source = JSON.stringify(input);
     const submit = padding => client.startSource(' '.repeat(padding) + source, {format: 'json'});
@@ -201,8 +206,10 @@ test('Node reserves the larger all-available terminal Journal row for many Resul
     await verifyAvailable(await submit(0));
     const [original] = records(directory).submissions;
     const available = atMaximumWidths(original.body);
-    assert.ok(available > atMaximumWidths(original.body, {allUnknown: true}));
-    const padding = 262144 - available;
+    assert.ok(available > atMaximumWidths(original.body,
+      {allUnknown: true, unknownReason: 'store_query_failed'}));
+    const verificationPending = atMaximumWidths(original.body, {allUnknown: true});
+    const padding = 262144 - Math.max(available, verificationPending);
     const run = await submit(padding);
     await verifyAvailable(run);
     assert.deepEqual(await run.result(names.at(-1)).all(), [{id: 1}, {id: 2}]);
@@ -211,12 +218,12 @@ test('Node reserves the larger all-available terminal Journal row for many Resul
     const saved = before.submissions.find(row => row.record_key !== original.record_key);
     const state = JSON.parse(JSON.parse(JSON.parse(saved.body).run_state_original).state);
     assert.ok(Object.values(state.result_availability).every(result => result.reason === 'confirmed_present'));
-    assert.equal(atMaximumWidths(saved.body), 262144);
+    assert.equal(Math.max(atMaximumWidths(saved.body), atMaximumWidths(saved.body, {allUnknown: true})), 262144);
     assert.ok(Buffer.byteLength(saved.body) <= 262144);
     await assert.rejects(submit(padding + 1), error => error.code === 'SubmissionRefused' &&
       error.outcome?.reason === 'admission_capacity' && error.outcome.guarantee === 'attempt_uncommitted_unconsumed');
     assert.deepEqual(records(directory), before);
-  });
+  }, {resultNames: names.toSorted(), storeObjects: 32});
 });
 
 test('Node bounds a named task graph before writing Preparing', async () => {
@@ -311,22 +318,14 @@ test('a configured row ceiling still prevents admission of an over-limit Values 
   });
 });
 
-test('a demanded expression failure retains its original typed dispatch cause', async () => {
-  const failures = [];
+test('a demanded expression failure leaves its Named Result unavailable', async () => {
   await withClient(100, async client => {
     const input = program([{id: 0}], [
       {from: 'input', derive: {quotient: '1 / id'}, as: 'derived'},
     ], ['quotient']);
     const run = await client.start(input);
     const state = await run.wait({signal: AbortSignal.timeout(10000)});
-    assert.notEqual(state.status, 'succeeded');
+    assert.equal(state.status, 'failed');
     assert.equal(state.result_available, false);
-    assert.equal(failures.length, 1);
-    assert.equal(failures[0].code, 'CapturedRunExecutionFailed');
-    assert.equal(failures[0].primaryCode, 'MoonBitHostFailure');
-    assert.equal(Number.isInteger(failures[0].issueTag), true);
-    assert.equal(Number.isInteger(failures[0].nestedIssueTag), true);
-  }, {authorization: {observe(event, detail) {
-    if (event === 'dispatch_failed') failures.push(detail);
-  }}});
+  });
 });

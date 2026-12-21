@@ -68,6 +68,57 @@ test "Native Local Values profile accepts source-free original preparation" {
 }
 
 ///|
+test "Native Local Values preserves the original demanded arithmetic failure" {
+  let database = epoch_test_database("values-arithmetic-failure")
+  defer database.close_checked().unwrap()
+  initialize_native_client_run_journal(database).unwrap()
+  let journal = open_native_client_run_journal(database, 8).unwrap()
+  let prepared = @host.prepare_effect_free_client_program(
+    (
+      #|{"version":"actql/0.1","id":"values-arithmetic","stages":[{"id":"main","inputs":{},"steps":[{"as":"input","values":{"schema":{"id":{"type":"number","nullable":false}},"rows":[{"id":0}]}},{"from":"input","derive":{"quotient":"1 / id"},"as":"derived"}],"results":{"rows":{"from":"derived","fields":["quotient"]}}}],"results":{"answer":{"from":{"stage":"main","result":"rows"}}}}
+    ),
+    Json,
+    preparation_environment_original().unwrap(),
+    None,
+    @host.client_standard_program_preparation_limits(),
+  ).unwrap()
+  let (request, _, compiled, definition) = journal_test_prepared_run(
+    prepared, "values-arithmetic-request", "values-arithmetic-run",
+  )
+  journal.bind_run(request, prepared, compiled, definition, true).unwrap()
+  |> ignore
+  let assets = @host.client_local_product_assets()
+  let failure = open_native_client_local_values_work(
+    journal,
+    request,
+    prepared,
+    compiled,
+    definition,
+    native_values_work_test_installed_contracts(),
+    assets.values,
+    Some(assets.fragment),
+    assets.ordered,
+    16,
+    1000,
+    () => true,
+  ).unwrap_err()
+  assert_true(
+    failure.issue
+    is Execution(
+      Driver(
+        Configuration(
+          Execution(
+            Rows(_, Evaluation(0, _, { kind: Scalar(ArithmeticFailure), .. })),
+          ),
+        ),
+      ),
+    ),
+  )
+  assert_true(failure.close())
+  assert_false(journal.claim_physical_start(request, true).unwrap())
+}
+
+///|
 test "Native Local Values work rejects current denial before binding any Run" {
   let database = epoch_test_database("values-denied-before-bind")
   initialize_native_client_run_journal(database).unwrap()
