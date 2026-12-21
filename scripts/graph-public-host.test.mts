@@ -1,17 +1,18 @@
 import assert from 'node:assert/strict';
 import {createHash, generateKeyPairSync} from 'node:crypto';
-import {access, mkdir, mkdtemp, readFile, readdir, realpath} from 'node:fs/promises';
+import {access, mkdir, mkdtemp, readFile, readdir, realpath, rm} from 'node:fs/promises';
 import {createServer, type Server} from 'node:https';
 import {registerHooks} from 'node:module';
 import type {AddressInfo} from 'node:net';
 import {userInfo} from 'node:os';
 import {join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
-import {fileURLToPath} from 'node:url';
+import {fileURLToPath, pathToFileURL} from 'node:url';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import test, {type TestContext} from 'node:test';
 import {graphKeyedStateName, graphPresenceStateName, graphPublicHostCases, graphRelationSubgraphCases,
-  graphProjectionStateName, graphRelationSubgraphStateName, graphRowSelectionStateName, graphTraversalStateName,
+  graphProjectionStateName, graphRelationSubgraphStateName, graphRowSelectionStateName,
+  graphSelectorDeriveStateName, graphTraversalStateName,
   isGraphRowSelectionProfile, type GraphRowSelectionProfile,
   isGraphPresenceAggregationProfile, type GraphPresenceAggregationProfile} from './fixtures/graph-host-cases.mjs';
 import {observeGraphSnapshotFiles} from './fixtures/graph-snapshot-observation.mjs';
@@ -586,9 +587,11 @@ async function checkGraphTraversal(client: Client, mode: 'local' | 'remote', ind
   assert.deepEqual(await (await client.attach(traversed.ref)).result('answer').all(),expected,scenario.name);
 }
 
-async function useGraphFixtureTls(t: TestContext, mode: 'local' | 'remote') {
+async function useGraphFixtureTls(t: TestContext, mode: 'local' | 'remote', sourceTls?: [Buffer, Buffer, Buffer]) {
   const readTls = (name: string) => readFile(new URL(`./tls/${name}`, import.meta.url));
-  const tls = mode === 'remote' ? await Promise.all([readTls('ca.crt'), readTls('site.key'), readTls('site.crt')]) : undefined;
+  const tls = mode === 'remote'
+    ? sourceTls ?? await Promise.all([readTls('ca.crt'), readTls('site.key'), readTls('site.crt')])
+    : undefined;
   if (tls) {
     const previous = getCACertificates('default');
     setDefaultCACertificates([...previous, tls[0].toString('utf8')]);
@@ -1073,9 +1076,79 @@ async function checkAdoptedGraphRowSelection(t: TestContext, profile: GraphRowSe
   });
 }
 
+async function checkAdoptedSelectorDerive(t: TestContext, mode: 'local' | 'remote') {
+  let name = graphSelectorDeriveStateName(mode);
+  let sourceTls: [Buffer, Buffer, Buffer] | undefined;
+  if (!packed) {
+    const parent = await mkdtemp(join(fileURLToPath(scratch), 'selector-derive-'));
+    t.after(() => rm(parent, {recursive: true, force: true}));
+    const directory = join(parent, name);
+    const {adoptNativeGraphResultFixture} = await import('./fixtures/native-graph-source-host.mjs');
+    await adoptNativeGraphResultFixture(fileURLToPath(new URL('../', import.meta.url)), directory, 'answer');
+    name = pathToFileURL(directory).href;
+    if (mode === 'remote') {
+      const tlsDirectory = join(parent, 'tls');
+      await mkdir(tlsDirectory);
+      const {certificates} = await import('../adapters/site-node/https-test-certificates.mjs');
+      const {ca, siteKey, siteCertificate} = await certificates(tlsDirectory);
+      sourceTls = [ca, siteKey, siteCertificate];
+    }
+  }
+  const tls = await useGraphFixtureTls(t, mode, sourceTls);
+  await withAdoptedGraphStore(t, mode, name, tls, async (client, {starts, snapshots}) => {
+    for (const [selector,projection,empty] of [
+      ['definition','node_rows',false], ['definition','edge_rows',false], ['definition','edge_rows',true],
+      ['label','node_rows',true], ['label','node_rows',false], ['label','edge_rows',false],
+      ['fixture','node_rows',false],
+    ] as const) {
+      const {document,retained,derived,expected,snapshot} = selector === 'fixture'
+        ? minimalSelectorDeriveScenario() : selectorDeriveScenario(selector,projection,empty);
+      const run = await client.startSource(canonicalText(document),
+        {format:'json',submissionRef:client.newSubmission({nonce:`${document.id}-${mode}`})});
+      const state = await run.wait();
+      assert.equal(state.status,'succeeded',JSON.stringify(state));
+      assert.deepEqual(await run.result('answer').all(),graphIdentityRowWire(expected!));
+      assert.deepEqual(await (await client.attach(run.ref)).result('answer').all(),graphIdentityRowWire(expected!));
+      const columns = (await run.result('answer').describe()).columns;
+      assert.deepEqual(columns.map(column=>column.name),['id','z']);
+      assert.equal(columns[1].contract.nullable,projection === 'node_rows');
+      const stages: [number, readonly GraphRow[]][] = selector === 'label' ? [[4,retained],[5,retained],[6,derived]]
+        : selector === 'fixture' ? [[3,retained],[4,retained],[5,derived]]
+        : [[4,retained],[6,derived]];
+      const runId = run.ref.runDefinitionCid;
+      const observed = snapshots().filter(item => item.original?.run === runId);
+      assert.equal(observed.length, stages.length + 1, document.id);
+      // The Graph handoff and Local Relation physical batches whitebox tests
+      // cover revocation of the original handle before restoration.
+      assertFixedGraphSnapshot(observed, run, selector === 'fixture' ? 2 : 3, snapshot, undefined, document.id);
+      for (const [task, rows] of stages) {
+        assertFixedGraphSnapshot(observed, run, task, canonicalText(graphIdentityRowWire(rows)), rows.length, document.id);
+      }
+      assert.equal(starts.filter(start => start === runId).length, 1, 'attach uses the published original');
+    }
+    // A common label cannot prove a property belonging to just one candidate,
+    // not even when no rows exist or the branch would never be evaluated.
+    for (const empty of [false,true] as const) {
+      const {document} = selectorDeriveScenario('label','node_rows',empty);
+      document.stages[0].steps[6].derive.z = 'if(false, q, 0)';
+      const requestId=`conditional-derive-${mode}-${empty}`;
+      const submissionRef=client.newSubmission({nonce:requestId});
+      const before = starts.length;
+      const beforeSnapshots = snapshots().length;
+      await assertRejectedSubmission(client, canonicalText(document), submissionRef, 'ClientProgramInvalidInput');
+      assert.deepEqual(starts.slice(before), []);
+      assert.equal(snapshots().length, beforeSnapshots);
+    }
+  });
+}
+
 // The shared registration retains scientific names and drives packed selection.
 for (const {mode,profile,name,partition} of graphPublicHostCases as readonly (typeof graphPublicHostCases[number] & {mode: 'local'|'remote';partition?: string})[]) {
   test(name, {timeout:60_000}, async t => {
+    if (profile === 'selector-derive') {
+      await checkAdoptedSelectorDerive(t, mode);
+      return;
+    }
     if (packed && isGraphRowSelectionProfile(profile)) {
       await checkAdoptedGraphRowSelection(t, profile, mode);
       return;
@@ -1715,46 +1788,6 @@ for (const {mode,profile,name,partition} of graphPublicHostCases as readonly (ty
           }));
           await assert.deepEqual(await readdir(`${directory}/carrier-snapshots`),[]);
         }, () => physicalSteps.length);
-      }
-      return;
-    }
-    if (profile === 'selector-derive') {
-      for (const [selector,projection,empty] of [
-        ['definition','node_rows',false], ['definition','edge_rows',false], ['definition','edge_rows',true],
-        ['label','node_rows',true], ['label','node_rows',false], ['label','edge_rows',false],
-        ['fixture','node_rows',false],
-      ] as const) {
-        const {document,retained,derived,expected,snapshot} = selector === 'fixture'
-          ? minimalSelectorDeriveScenario() : selectorDeriveScenario(selector,projection,empty);
-        const run = await client.startSource(canonicalText(document),
-          {format:'json',submissionRef:client.newSubmission({nonce:`${document.id}-${mode}`})});
-        const state = await run.wait();
-        assert.equal(state.status,'succeeded',JSON.stringify(state));
-        assert.deepEqual(await run.result('answer').all(),graphIdentityRowWire(expected!));
-        assert.deepEqual(await (await client.attach(run.ref)).result('answer').all(),graphIdentityRowWire(expected!));
-        const columns = (await run.result('answer').describe()).columns;
-        assert.deepEqual(columns.map(column=>column.name),['id','z']);
-        assert.equal(columns[1].contract.nullable,projection === 'node_rows');
-        await assertSnapshot(run,selector === 'fixture' ? 2 : 3,'sha256:'+createHash('sha256').update(snapshot).digest('hex'),snapshot);
-        const stages: [number, readonly GraphRow[]][] = selector === 'label' ? [[4,retained],[5,retained],[6,derived]]
-          : selector === 'fixture' ? [[3,retained],[4,retained],[5,derived]]
-          : [[4,retained],[6,derived]];
-        assert.deepEqual(relationSnapshots.get(run.ref.runDefinitionCid),stages.map(([task,rows])=>{
-          const bytes=canonicalText(graphIdentityRowWire(rows));
-          return {task,cid:cid(graphIdentityRowWire(rows)),bytes:Buffer.byteLength(bytes),verifiedReadBytes:Buffer.byteLength(bytes),
-            rows:rows.length,sourceReleased:true,sourceReadRejected:true,restored:true,temporaryBodyReclaimed:true};
-        }));
-      }
-      // A common label cannot prove a property belonging to just one candidate,
-      // not even when no rows exist or the branch would never be evaluated.
-      for (const empty of [false,true] as const) {
-        const {document} = selectorDeriveScenario('label','node_rows',empty);
-        document.stages[0].steps[6].derive.z = 'if(false, q, 0)';
-        const requestId=`conditional-derive-${mode}-${empty}`;
-        const submissionRef=client.newSubmission({nonce:requestId});
-        const before=physicalSteps.length;
-        await assertRejectedSubmission(client, canonicalText(document), submissionRef, 'ClientProgramInvalidInput');
-        assert.deepEqual(physicalSteps.slice(before),[]);
       }
       return;
     }

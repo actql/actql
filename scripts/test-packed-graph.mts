@@ -6,6 +6,7 @@ import {fileURLToPath} from 'node:url';
 import {createOwnedScratch} from './owned-scratch.mjs';
 import {nodeTestArguments} from './test-execution.mjs';
 import {createPackedGraphCommand} from './fixtures/packed-graph-command.mjs';
+import {graphSelectorDeriveStateName} from './fixtures/graph-host-cases.mjs';
 import {createCommandEvidence} from './packed-query-evidence.mjs';
 import {CLIENT_PACKAGES, checkoutState, packedClientPackage, packedNpmCache} from './packed-client-packages.mjs';
 import {certificates} from '../adapters/site-node/https-test-certificates.mjs';
@@ -87,6 +88,11 @@ if (selectedProfiles === 0) {
   await adoptNativeGraphResultFixture(root, join(root, 'typed-json-adopted'), 'answer');
   await run(process.execPath, nodeTestArguments(['typed-json-literal-public.test.mjs']), root,
     {...environment, PATH:[dirname(process.execPath),'/usr/bin','/bin'].join(':')}, true);
+} else if (selectorDeriveOnly) {
+  const {adoptNativeGraphResultFixture} = await import('./fixtures/native-graph-source-host.mjs');
+  for (const mode of ['local', 'remote']) {
+    await adoptNativeGraphResultFixture(root, join(root, graphSelectorDeriveStateName(mode)), 'answer');
+  }
 }
 if (remainingFailuresOnly) {
   const {openNativeGraphSourceHost} = await import('./fixtures/native-graph-source-host.mjs');
