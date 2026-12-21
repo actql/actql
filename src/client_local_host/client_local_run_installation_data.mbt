@@ -209,7 +209,8 @@ fn local_values_installation_data(
   compute : (Bytes, ClientInstalledSequenceContracts?)?,
 ) -> ClientLocalValuesInstallationData raise LocalRunInstallationDataStop {
   let settings = @decode.closed_object(
-    cursor, @publication_host.client_local_run_source_free_fields(),
+    cursor,
+    @publication_host.client_local_run_source_free_fields(),
   ).unwrap_or_else(() => {
     raise LocalRunInstallationDataStop(InvalidLocalValuesInstallation)
   })
@@ -231,9 +232,14 @@ fn local_values_installation_data(
     None => None
     Some(_) => Some(local_run_data_text(settings, "ordered", maximum=65536))
   }
-  let values_max_rows = @decode.lookup(settings, "values_max_rows").map(_ =>
-    local_run_data_quantity(settings, "values_max_rows", 2147483647L, minimum=1L).to_int(),
-  )
+  let values_max_rows = @decode.lookup(settings, "values_max_rows").map(_ => {
+    local_run_data_quantity(
+      settings,
+      "values_max_rows",
+      2147483647L,
+      minimum=1L,
+    ).to_int()
+  })
   let selected = match compute {
     None =>
       prepare_installed_sequence_contracts(

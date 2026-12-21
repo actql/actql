@@ -46,7 +46,10 @@ pub fn[E] prepare_client_request_cancellation_journal_write(
   match
     read("client_runs", target.key, CLIENT_RUN_JOURNAL_BODY_BYTES.to_int64()) {
     Err(issue) => Err(Observation(issue))
-    Ok(None) => prepare_client_request_cancellation_before_run(target, new_receipt, current)
+    Ok(None) =>
+      prepare_client_request_cancellation_before_run(
+        target, new_receipt, current,
+      )
     Ok(Some(before)) => {
       let definition = Ref(None)
       let (action, transfer) = match
@@ -128,7 +131,11 @@ pub fn[E] prepare_client_request_cancellation_before_run(
     target,
     action,
     run: None,
-    request_receipt: if action == AcceptCancellation { new_receipt } else { None },
+    request_receipt: if action == AcceptCancellation {
+      new_receipt
+    } else {
+      None
+    },
     transfer: None,
   })
 }

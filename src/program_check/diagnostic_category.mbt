@@ -64,7 +64,9 @@ fn parameter_diagnostic_category(
 ///|
 /// Use the same typed pipeline diagnostics for checked Programs and for
 /// frontends which have already lowered their authored input to a Program.
-pub fn pipeline_diagnostic_category(kind : @pipeline.IssueKind) -> DiagnosticCategory {
+pub fn pipeline_diagnostic_category(
+  kind : @pipeline.IssueKind,
+) -> DiagnosticCategory {
   match kind {
     InvalidLimits => InvalidConfiguration
     BudgetExceeded => CompileLimit

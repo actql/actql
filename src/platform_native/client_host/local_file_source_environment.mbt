@@ -408,7 +408,9 @@ pub fn native_local_file_source_publication(
   (@source_publication.PreparedPublishedQueryEnvironment, String),
   NativeLocalFilePreparationIssue,
 ] {
-  native_local_file_source_publication_wire(environment, sources, writes, visible).bind(wire => {
+  native_local_file_source_publication_wire(
+    environment, sources, writes, visible,
+  ).bind(wire => {
     @source_publication.prepare_published_query_environment(environment, wire)
     .map(value => (value, wire))
     .map_err(issue => Publication(issue))

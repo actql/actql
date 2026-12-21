@@ -3,9 +3,10 @@ fn authorization_code_family(code : String, prefix : String) -> Bool {
   if !code.has_prefix(prefix) || code.length() == prefix.length() {
     return false
   }
-  code.iter().drop(prefix.length()).all(char => {
-    (char >= 'A' && char <= 'Z') || char == '_'
-  })
+  code
+  .iter()
+  .drop(prefix.length())
+  .all(char => (char >= 'A' && char <= 'Z') || char == '_')
 }
 
 ///|

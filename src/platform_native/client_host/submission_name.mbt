@@ -163,7 +163,14 @@ fn NativeClientRunJournal::resolve_submitted_name(
         return Err(AuthorizationDenied)
       }
       let selected = self.resolve_submitted_name_locked(
-        authority, key, index, intent, candidate, scope, true, operations,
+        authority,
+        key,
+        index,
+        intent,
+        candidate,
+        scope,
+        true,
+        operations,
         preparing_attempt~,
       )
       if !current() {

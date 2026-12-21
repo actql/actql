@@ -60,11 +60,11 @@ test "original Contract body inventory covers bounded vector backing and admissi
   let body = contract_value_body_construction_inventory(original, geometry).unwrap()
   assert_eq(body.values.scalar_items, 6L)
   assert_eq(body.values.scalar_arrays, 3L)
-  let limits : Limits = { max_nodes: 8, max_depth: 2, max_text_bytes: 0 }
+  let limits : Limits = { max_nodes: 8, max_depth: 2, max_text_bytes: 0, }
   let admitted = admit_usage(original, cursor, limits).unwrap().0
   assert_eq(typed_steps_wire(admitted), wire)
   assert_true(
-    admit_usage(original, cursor, { ..limits, max_nodes: 7 }) is Err(_),
+    admit_usage(original, cursor, { ..limits, max_nodes: 7, }) is Err(_),
   )
   let malformed = json_steps_cursor("[[3],null,[1,0]]")
   assert_true(admit_usage(original, malformed, limits) is Err(_))

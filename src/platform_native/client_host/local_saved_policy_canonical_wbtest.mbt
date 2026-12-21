@@ -392,34 +392,47 @@ test "Native canonical Saved restores the exact accepted SDK policy across close
         )
         // The accepted Write has retained its Policy, but no dispatch or
         // physical-start claim yet. Both readers can observe this exact Run.
-        let (accepted, run, state) = capture.with_original_journal_queries((host, queries) => {
-          let reads = queries.access()
-          Ok(
-            host.journal.transaction_with_reads(
-              () => {
-                host.journal
-                .saved_run_state_locked(reference, request, reads=Some(reads))
-                .bind(pair => {
-                  let (submitted, run) = pair
+        let (accepted, run, state) = capture
+          .with_original_journal_queries((host, queries) => {
+            let reads = queries.access()
+            Ok(
+              host.journal.transaction_with_reads(
+                () => {
                   host.journal
-                  .observe_unpublished_accepted_run(submitted, run, reads)
-                  .map(state => (submitted, run, state))
-                })
-              },
-              reads=Some(reads),
-            ),
-          )
-        }).unwrap().unwrap()
+                  .saved_run_state_locked(reference, request, reads=Some(reads))
+                  .bind(pair => {
+                    let (submitted, run) = pair
+                    host.journal
+                    .observe_unpublished_accepted_run(submitted, run, reads)
+                    .map(state => (submitted, run, state))
+                  })
+                },
+                reads=Some(reads),
+              ),
+            )
+          })
+          .unwrap()
+          .unwrap()
         assert_false(run.dispatch_reserved)
         assert_false(run.physical_start_claimed)
         assert_true(accepted.can_replay_unstarted_run(run))
-        assert_false(accepted.can_replay_unstarted_run({ ..run, physical_start_claimed: true, }))
+        assert_false(
+          accepted.can_replay_unstarted_run({
+            ..run,
+            physical_start_claimed: true,
+          }),
+        )
         assert_true(supports_unstarted_computation_replay(preparation))
         let state = state.unwrap()
         assert_true(state.wire().contains("\"status\":\"preparing\""))
         assert_eq(state.control_revision(), run.revision)
         guard capture.prepare_run_policy_in_original_read(
-            binding, reference, preparation, request, issued_at, 1003.0,
+            binding,
+            reference,
+            preparation,
+            request,
+            issued_at,
+            1003.0,
             replay_unstarted=true,
           )
           is Ok(Accepted({ unstarted: Some((selected, _)), .. })) else {

@@ -14,7 +14,8 @@ fn native_local_check_revision(
   document : String,
 ) -> String? {
   let prefix = "actql-check-input/0.1\u{0000}" + role + "\u{0000}"
-  let message = match @scalar.admit_utf8_length(document, 1048576 - prefix.length()) {
+  let message = match
+    @scalar.admit_utf8_length(document, 1048576 - prefix.length()) {
     Ok(_) => prefix + document
     Err(LimitExceeded) => {
       // Large admitted documents still fit the existing physical HMAC input
@@ -61,7 +62,9 @@ pub fn native_local_check_observation(
   }
   let (reason, outcome) = @local_input.client_program_check_reporting_schema_cids()
   let tag = try {
-    let compiler = @json.parse(@local_input.client_program_check_compiler_identity())
+    let compiler = @json.parse(
+      @local_input.client_program_check_compiler_identity(),
+    )
     let checking_context = @json.parse(
       @local_input.client_program_check_context_identity(environment),
     )
@@ -88,7 +91,9 @@ pub fn native_local_check_observation(
         Text => "aql-text"
       },
       "document": revision,
-      "parameter_declarations": declarations.map(Json::string).unwrap_or(Json::null()),
+      "parameter_declarations": declarations
+      .map(Json::string)
+      .unwrap_or(Json::null()),
       "parameters": parameters.map(Json::string).unwrap_or(Json::null()),
     }
     let writer = @encode.writer(1048576, 8192, 32)
@@ -101,7 +106,11 @@ pub fn native_local_check_observation(
     publication_wire,
     reference: "ctx:" + @sha.hex_bytes(value),
     revision,
-    declarations_revision: if program { Some(revision) } else { declarations },
+    declarations_revision: if program {
+      Some(revision)
+    } else {
+      declarations
+    },
     parameters_revision: parameters,
     correlation: "corr:" + @sha.hex_bytes(correlation),
   })

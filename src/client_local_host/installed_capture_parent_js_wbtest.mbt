@@ -448,12 +448,13 @@ test "installed DuckDB estimates select exact providers and retain evidence for 
     421,
     303,
   )
-  for (milliseconds, expected, index) in [
-    (Json::number(10.0), "nativeQuery", 0),
-    (Json::number(20.0), "nativeQuery", 0),
-    (Json::number(30.0), "broadQuery", 1),
-    (Json::null(), "", -1),
-  ] {
+  for
+    (milliseconds, expected, index) in [
+      (Json::number(10.0), "nativeQuery", 0),
+      (Json::number(20.0), "nativeQuery", 0),
+      (Json::number(30.0), "broadQuery", 1),
+      (Json::null(), "", -1),
+    ] {
     let native = estimate(
       "records.duckdb",
       requirement_cid,
@@ -468,8 +469,14 @@ test "installed DuckDB estimates select exact providers and retain evidence for 
       "candidates": candidates,
     }).unwrap()
     let selected = select_installed_duckdb_acquisition(
-      requirement, "records.duckdb", "main", "records", source_ref, query,
-      evidence, Some(policy),
+      requirement,
+      "records.duckdb",
+      "main",
+      "records",
+      source_ref,
+      query,
+      evidence,
+      Some(policy),
     ).unwrap()
     guard @json.parse(selected.document) is Object(fields) else {
       fail("missing planning diagnostics")
@@ -492,10 +499,17 @@ test "installed DuckDB estimates select exact providers and retain evidence for 
       assert_eq(fields["reason"], Json::string("Deferred"))
       assert_eq(fields["selectedCandidate"], Json::null())
       assert_true(installed_duckdb_dispatch(selected) is Deferred)
-      guard fields["missing"] is Array(missing) else { fail("missing estimate gaps") }
-      assert_eq(missing, Array::makei(7, slot => {
-        Json::string("nativeQuery.workSlots[" + slot.to_string() + "].milliseconds")
-      }))
+      guard fields["missing"] is Array(missing) else {
+        fail("missing estimate gaps")
+      }
+      assert_eq(
+        missing,
+        Array::makei(7, slot => {
+          Json::string(
+            "nativeQuery.workSlots[" + slot.to_string() + "].milliseconds",
+          )
+        }),
+      )
     } else {
       assert_eq(fields["status"], Json::string("selected"))
       assert_eq(fields["reason"], Json::string("EstimatedFastest"))
@@ -519,31 +533,42 @@ test "installed DuckDB estimates select exact providers and retain evidence for 
     137,
     103,
   )
-  for (candidates, gaps) in [
-    (
-      Json::empty_object(),
-      ["nativeQuery.evidence", "broadQuery.evidence"],
-    ),
-    (
-      { "nativeQuery": foreign, "broadQuery": broad },
-      ["nativeQuery.inputConditions.requirementCid", "nativeQuery.inputConditions.source.database"],
-    ),
-  ] {
+  for
+    (candidates, gaps) in [
+      (Json::empty_object(), ["nativeQuery.evidence", "broadQuery.evidence"]),
+      (
+        { "nativeQuery": foreign, "broadQuery": broad },
+        [
+          "nativeQuery.inputConditions.requirementCid", "nativeQuery.inputConditions.source.database",
+        ],
+      ),
+    ] {
     let policy = check_installed_duckdb_planning({
       "policy": "estimatedLatency",
       "candidates": candidates,
     }).unwrap()
     let selected = select_installed_duckdb_acquisition(
-      requirement, "records.duckdb", "main", "records", source_ref, query,
-      evidence, Some(policy),
+      requirement,
+      "records.duckdb",
+      "main",
+      "records",
+      source_ref,
+      query,
+      evidence,
+      Some(policy),
     ).unwrap()
     assert_true(installed_duckdb_dispatch(selected) is Deferred)
     guard @json.parse(selected.document) is Object(fields) &&
       fields["missing"] is Array(missing) else {
       fail("missing original estimate gaps")
     }
-    assert_eq(missing[missing.length() - gaps.length():].to_owned(), gaps.map(Json::string))
-    guard fields["evidence"] is Object(admitted) else { fail("missing admitted estimates") }
+    assert_eq(
+      missing[missing.length() - gaps.length():].to_owned(),
+      gaps.map(Json::string),
+    )
+    guard fields["evidence"] is Object(admitted) else {
+      fail("missing admitted estimates")
+    }
     assert_false(admitted.contains("nativeQuery"))
   }
 }

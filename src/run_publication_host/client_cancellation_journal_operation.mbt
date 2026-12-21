@@ -379,9 +379,9 @@ pub fn client_cancel_paused_checkpoint_record(
   let pending_target = checkpoint.is_pending_target_resume()
   if !pending_target &&
     !(checkpoint.state.status == @publication.WaitingCheckpoint &&
-      checkpoint.resume_intent is None &&
-      checkpoint.unknown_effects.is_empty() &&
-      checkpoint.effect_ledger.all(entry => entry.state is @effect.Prepared) &&
+    checkpoint.resume_intent is None &&
+    checkpoint.unknown_effects.is_empty() &&
+    checkpoint.effect_ledger.all(entry => entry.state is @effect.Prepared) &&
     (
       checkpoint.artifact.checkpoint.kind != @checkpoint.ModelInvocation ||
       model_stop_confirmed()

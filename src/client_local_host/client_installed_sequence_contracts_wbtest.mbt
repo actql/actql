@@ -160,10 +160,7 @@ test "shared Run consumes the existing Native document and exact SDK Compute ori
 test "selected Run original bounds explicit Values rows to a positive signed 32-bit integer" {
   let assets = @publication_host.client_local_product_assets()
   let originals = @publication_host.client_local_product_finite_originals(
-    "/private/local",
-    "/private/lib/sqlite.dylib",
-    "/private/lib/crypto.dylib",
-    "2026-10-12T00:00:00.000Z",
+    "/private/local", "/private/lib/sqlite.dylib", "/private/lib/crypto.dylib", "2026-10-12T00:00:00.000Z",
     assets,
   ).unwrap()
   let run = originals.iter().find_first(entry => entry.0 == "run.json").unwrap().1

@@ -209,7 +209,8 @@ fn NativeClientJournalTransactionOperation::check_observation(
     is @host.TransactionAcknowledged {
     Ok(())
   } else if self is JournalCommitWithOriginalRollback &&
-    observation is {
+    observation
+    is {
       result: Err({ reply: SqlNotIssued | SqlRejected(_) | SqlReplyLost, .. }),
       state: Some(Ok(@sqlite.ActiveSqliteTransaction)),
     } {

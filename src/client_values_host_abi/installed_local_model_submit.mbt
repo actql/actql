@@ -230,7 +230,10 @@ async fn InstalledLocalSubmission::run_original_model(
   assets : @host.ClientLocalProductAssets,
   now : () -> Double,
   yield_turn : async () -> Bool noraise,
-) -> Result[@installed_host.NativeClientValuesWork?, InstalledLocalSubmissionIssue] noraise {
+) -> Result[
+  @installed_host.NativeClientValuesWork?,
+  InstalledLocalSubmissionIssue,
+] noraise {
   guard self.managed is Some(managed) && self.model.work.is_empty() else {
     return Err(Configuration)
   }
@@ -281,19 +284,21 @@ async fn InstalledLocalSubmission::run_original_model(
   operation.with_original_business_async(
     async fn() noraise {
       if file_entry is Some(entry) {
-        return self.run_original_file_model_to_checkpoint(
-          host,
-          operation,
-          store,
-          entry,
-          attempt,
-          clock,
-          model,
-          reads,
-          run.retention,
-          () => failure,
-          yield_turn,
-        ).map(_ => None)
+        return self
+          .run_original_file_model_to_checkpoint(
+            host,
+            operation,
+            store,
+            entry,
+            attempt,
+            clock,
+            model,
+            reads,
+            run.retention,
+            () => failure,
+            yield_turn,
+          )
+          .map(_ => None)
       }
       guard requirements is Some(requirements) else {
         return Err(Configuration)
@@ -381,7 +386,8 @@ fn InstalledLocalSubmission::original_model_execution(
   let request = selection.request
   let adopted = Ref(None)
   let has_file_sources = @host.prepared_client_has_checked_sources(prepared)
-  let result_policy_cid = "sha256:" + @sha.hex(@utf8.encode(assets.result_policy))
+  let result_policy_cid = "sha256:" +
+    @sha.hex(@utf8.encode(assets.result_policy))
   {
     source_free_result_policy: Some((result_policy_cid, assets.result_policy)),
     compile: _ => Ok(@host.Tasks(original.plan.compilation)),
@@ -452,7 +458,9 @@ fn InstalledLocalSubmission::original_model_execution(
                 .publish_completed_original_model_values(
                   operation,
                   publisher,
-                  @installed_host.native_client_submitted_intent_reference(accepted),
+                  @installed_host.native_client_submitted_intent_reference(
+                    accepted,
+                  ),
                   run,
                   completed,
                   self.model.work,

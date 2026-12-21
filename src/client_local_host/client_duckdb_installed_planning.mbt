@@ -329,7 +329,8 @@ fn configured_resident_duckdb_capture(
   match (selected.native, selected.broad, selected.outcome) {
     (Some(native), None, _) =>
       Ok(@duckdb_host.native_capture_configuration(native))
-    (None, Some(broad), _) => Ok(@duckdb_host.broad_capture_configuration(broad))
+    (None, Some(broad), _) =>
+      Ok(@duckdb_host.broad_capture_configuration(broad))
     (None, None, @planning.Deferred) => Err(Deferred)
     _ => Err(Selection)
   }

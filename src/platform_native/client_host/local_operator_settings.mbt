@@ -203,7 +203,9 @@ fn local_check_environment_fields(
   environment : @decode.Cursor,
 ) -> @decode.ObjectView raise NativeLocalOperatorSettingsIssue {
   match
-    @decode.closed_object(environment, ["file", "evidence_bundle_cid", "calendar_table"]) {
+    @decode.closed_object(environment, [
+      "file", "evidence_bundle_cid", "calendar_table",
+    ]) {
     Ok(value) => value
     Err(_) => operator_settings_stop("InvalidLocalConfiguration")
   }
@@ -650,7 +652,10 @@ pub fn admit_native_local_operator_settings(
             !installation_files.contains(file) &&
             file != configuration_name &&
             file != local_settings_text(root, "account_config") &&
-            @decode.lookup(check, "file").bind(value => @decode.text(value).to_option()) != Some(file) else {
+            @decode.lookup(check, "file").bind(value => {
+              @decode.text(value).to_option()
+            }) !=
+            Some(file) else {
             operator_settings_stop("InvalidLocalCalendarSelection")
           }
           Some(file)

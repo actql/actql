@@ -206,7 +206,12 @@ test "Native first Run Write honors the original Request cancellation after reop
   for attempt in ["original-submit", "replayed-submit"] {
     journal
     .record_submitted_intent_with_operations(
-      authority, reference, intent, scope, true, 1001.0,
+      authority,
+      reference,
+      intent,
+      scope,
+      true,
+      1001.0,
       operations~,
       preparing_attempt=Some((namespace_id, attempt)),
     )
@@ -221,14 +226,23 @@ test "Native first Run Write honors the original Request cancellation after reop
   }
   assert_eq(
     @host.read_client_submission_preparing_attempt(
-      namespace_id, reference.original, intent, read, CustodyLost,
+      namespace_id,
+      reference.original,
+      intent,
+      read,
+      CustodyLost,
     ).unwrap(),
     Some("original-submit"),
   )
   let publisher_calls = Ref(0)
   let cancel = () => {
     journal.record_original_request_cancellation(
-      authority, namespace_id, scope, "operator", reference.request_id, () => true,
+      authority,
+      namespace_id,
+      scope,
+      "operator",
+      reference.request_id,
+      () => true,
       _ => {
         publisher_calls.val += 1
         Err(CustodyLost)
@@ -241,7 +255,9 @@ test "Native first Run Write honors the original Request cancellation after reop
   assert_true(cancel() is Ok(Some((AlreadyRequested, None))))
   assert_eq(publisher_calls.val, 0)
   let receipt_key = @host.client_request_scope_cid(request)
-  let receipt = database.read(@host.CLIENT_REQUEST_CANCELLATION_NAMESPACE, receipt_key).unwrap()
+  let receipt = database
+    .read(@host.CLIENT_REQUEST_CANCELLATION_NAMESPACE, receipt_key)
+    .unwrap()
   database.close_checked().unwrap()
 
   let database = epoch_test_database(name)

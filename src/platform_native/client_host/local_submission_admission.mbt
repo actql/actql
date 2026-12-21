@@ -399,7 +399,7 @@ pub fn NativeClientSubmittedPreparationIssue::confirmed_problem(
                           | UnknownField(_),
                         )
                         | Graph(InvalidWeight),
-                        ..,
+                        ..
                       },
                     ),
                   ),
@@ -414,10 +414,14 @@ pub fn NativeClientSubmittedPreparationIssue::confirmed_problem(
       Some((@host.client_authored_query_input_problem, "invalid_input"))
     Request(CheckOutcome(Rejected(diagnostic))) if environment.source is None &&
       @local_input.client_is_authored_timestamp_pattern_failure(diagnostic) =>
-      Some((
-        @host.client_authored_query_refusal_code("ClientProgramTimestampPatternInvalid"),
-        "invalid_input",
-      ))
+      Some(
+        (
+          @host.client_authored_query_refusal_code(
+            "ClientProgramTimestampPatternInvalid",
+          ),
+          "invalid_input",
+        ),
+      )
     Request(CheckOutcome(Rejected(diagnostic))) if @checked.diagnostic_undeclared_parameter(
         diagnostic,
       )
@@ -493,7 +497,9 @@ pub fn NativeClientSubmittedPreparationIssue::confirmed_problem(
         Some(("ClientProgramInvalidInput", "invalid_input")) if issue
           is QueryLowering(ExpressionTyping({ kind: UnknownParameter(_), .. })) =>
           Some((@host.client_authored_query_parameter_problem, "invalid_input"))
-        Some(("ClientProgramInvalidInput", "invalid_input")) if environment.source is None || issue
+        Some(("ClientProgramInvalidInput", "invalid_input")) if environment.source
+          is None ||
+          issue
           is (QuerySyntax(_)
           | WrongQueryForm
           | QueryLowering(InvalidAnalyticFrame)) =>

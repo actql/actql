@@ -847,7 +847,9 @@ async fn NativeLocalJournalCapture::publish_original_resident_source(
                 Acquisition(issue) => (issue, true)
                 // The original Run's currentness fence can stop the DAG.
                 // A committed cancellation does not explain a provider error.
-                Progress(OriginalOperation(Start(NeedsOriginalReconciliation)) as issue) =>
+                Progress(
+                  OriginalOperation(Start(NeedsOriginalReconciliation)) as issue,
+                ) =>
                   (
                     issue,
                     operation.receiver.source_control

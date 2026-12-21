@@ -466,7 +466,8 @@ fn[T] with_finite_policy_observed_queries(
             match operation {
               JournalReadBegin => calls.push("read-begin")
               JournalBegin => calls.push("begin")
-              JournalCommit | JournalCommitWithOriginalRollback => calls.push("commit")
+              JournalCommit | JournalCommitWithOriginalRollback =>
+                calls.push("commit")
               JournalRollback => calls.push("rollback")
             }
             (reads.transaction)(operation)

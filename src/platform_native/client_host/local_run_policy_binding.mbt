@@ -66,7 +66,10 @@ priv enum NativeLocalRunPolicyOrigin {
 /// retry. Only the existing physical-start claim can grant execution.
 pub(all) struct NativeLocalAcceptedRunPolicy {
   original : @host.ClientLocalRunPolicyOriginal
-  unstarted : (@publication.PublicationContract, NativeClientSubmittedIntentRecord)?
+  unstarted : (
+    @publication.PublicationContract,
+    NativeClientSubmittedIntentRecord,
+  )?
 }
 
 ///|

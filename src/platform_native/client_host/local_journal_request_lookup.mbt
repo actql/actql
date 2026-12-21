@@ -171,17 +171,20 @@ fn NativeClientRunJournal::resolve_original_request_name_locked(
   principal : String,
   name : String,
 ) -> Result[(String, String)?, NativeClientRunJournalIssue] {
-  let (key, index) = match native_client_submitted_name_index(
-    namespace_id, principal, name, scope,
-  ) {
+  let (key, index) = match
+    native_client_submitted_name_index(namespace_id, principal, name, scope) {
     Ok(value) => value
     Err(NamedSubmission(InvalidName)) => return Ok(None)
     Err(issue) => return Err(issue)
   }
-  let row = match self.read_bounded_journal_point(
-    { key: { namespace_name: "client_submission_names", key: index, }, max_body_bytes: 16384L, },
-    Some(reads),
-  ) {
+  let row = match
+    self.read_bounded_journal_point(
+      {
+        key: { namespace_name: "client_submission_names", key: index, },
+        max_body_bytes: 16384L,
+      },
+      Some(reads),
+    ) {
     Ok(Some(row)) => row
     Ok(None) => return Ok(None)
     Err(issue) => return Err(issue)

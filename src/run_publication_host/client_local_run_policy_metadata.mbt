@@ -2,8 +2,8 @@
 /// The fields in the selected Run original's source_free section.
 pub fn client_local_run_source_free_fields() -> Array[String] {
   [
-    "registry", "values", "fragment", "ordered", "values_max_rows",
-    "result_policy_cid", "result_policy_wire",
+    "registry", "values", "fragment", "ordered", "values_max_rows", "result_policy_cid",
+    "result_policy_wire",
   ]
 }
 

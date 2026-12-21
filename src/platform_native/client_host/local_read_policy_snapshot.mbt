@@ -75,7 +75,8 @@ fn NativeLocalReadPolicyBinding::require_request_in_snapshot(
     Ok(_) => ()
     Err(issue) => return Err(issue)
   }
-  match self.require_request_constraints(original, request, observed_at, describe~) {
+  match
+    self.require_request_constraints(original, request, observed_at, describe~) {
     Ok(_) => ()
     Err(issue) => return Err(issue)
   }

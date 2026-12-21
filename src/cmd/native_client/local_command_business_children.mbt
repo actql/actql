@@ -292,7 +292,8 @@ fn LocalCommandPreparationOriginal::close_business_compute_children(
     }
     if business.effect_model is Some(state) {
       match state.close_request(business.request_run, business.model_work) {
-        Err(Review(issue) | Model(issue)) => return Err(CommandBusinessModel(issue))
+        Err(Review(issue) | Model(issue)) =>
+          return Err(CommandBusinessModel(issue))
         Err(Target(issue)) => return Err(local_effect_target_cause(issue))
         Err(Source(issue)) => return Err(CommandBusinessSource(issue))
         Err(Evidence(issue)) => return Err(CommandBusinessSourceIdentity(issue))

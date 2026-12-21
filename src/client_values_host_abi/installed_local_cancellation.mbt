@@ -117,7 +117,11 @@ pub fn client_installed_configured_https_cancel_request(
   guard original.configured_https_scope is Some(_) else {
     return Err("ClientConnectionDenied")
   }
-  installed_cancel_request(original, request_id, Some((principal, current_account)))
+  installed_cancel_request(
+    original,
+    request_id,
+    Some((principal, current_account)),
+  )
 }
 
 ///|
@@ -133,8 +137,8 @@ fn installed_cancel_request(
   .bind(value => value)
   .map_err(issue => {
     match issue {
-      @installed_host.Journal(AuthorizationDenied)
-      | ForeignAccount => "ClientRequestCancellationDenied"
+      @installed_host.Journal(AuthorizationDenied) | ForeignAccount =>
+        "ClientRequestCancellationDenied"
       _ => "ClientRequestCancellationUnavailable"
     }
   })

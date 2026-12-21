@@ -172,7 +172,9 @@ fn[E] read_client_submission_preparing_attempt_original(
   }
   let text = @utf8.decode(row.body) catch { _ => return Err(custody_lost) }
   let parts = text.split("\n").collect()
-  guard parts is [_, recorded_namespace, _, _, actual] else { return Err(custody_lost) }
+  guard parts is [_, recorded_namespace, _, _, actual] else {
+    return Err(custody_lost)
+  }
   let namespace_cid = recorded_namespace.to_owned()
   match namespace_id {
     Some(name) =>

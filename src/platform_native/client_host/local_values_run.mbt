@@ -158,8 +158,13 @@ fn[Failure] NativeLocalJournalCapture::prepare_and_accept_original_local_run(
   let (retention, issued_at, until, reopened) = match policy_preparation {
     Accepted({ original, unstarted: Some((definition, accepted)), }) => {
       let retention = @host.client_local_run_policy_original_retention(original)
-      guard @publication.run_definition_lifetime(definition) is Some((issued_at, until)) &&
-        @publication.result_retention_interval_state(retention, ports.issue_time) is Ok("available") else {
+      guard @publication.run_definition_lifetime(definition)
+        is Some((issued_at, until)) &&
+        @publication.result_retention_interval_state(
+          retention,
+          ports.issue_time,
+        )
+        is Ok("available") else {
         return Err((ports.refuse)(RetentionUnavailable))
       }
       (retention, issued_at, until, Some((definition, accepted)))
@@ -211,7 +216,8 @@ fn[Failure] NativeLocalJournalCapture::prepare_and_accept_original_local_run(
   }
   let definition = match reopened {
     Some((original, _)) => {
-      guard @host.check_client_compiled_run_definition(compiled, original) is Ok(_) else {
+      guard @host.check_client_compiled_run_definition(compiled, original)
+        is Ok(_) else {
         return Err((ports.refuse)(DefinitionUnavailable))
       }
       original
@@ -239,9 +245,13 @@ fn[Failure] NativeLocalJournalCapture::prepare_and_accept_original_local_run(
     if !ports.selection_current.map(check => check()).unwrap_or(true) {
       return (ports.refuse)(SourceRefusalAuthority)
     }
-    match self.record_local_preparation_refusal_in_original_read(
-      policy, selection.original, problem, ports.clock,
-    ) {
+    match
+      self.record_local_preparation_refusal_in_original_read(
+        policy,
+        selection.original,
+        problem,
+        ports.clock,
+      ) {
       Ok(_) => (ports.refuse)(SourcePreparationRefused(problem))
       Err(issue) => (ports.refuse)(SourceRefusalWrite(issue))
     }
@@ -251,7 +261,11 @@ fn[Failure] NativeLocalJournalCapture::prepare_and_accept_original_local_run(
       Ok(true) => ()
       Ok(false) => {
         let code = "ACTQL_E_ACCOUNT_DENIED"
-        return Err(record_source_refusal((code, @host.client_submit_problem_classification(code))))
+        return Err(
+          record_source_refusal(
+            (code, @host.client_submit_problem_classification(code)),
+          ),
+        )
       }
       Err(issue) => return Err((ports.refuse)(ConfigurationPreparation(issue)))
     }
@@ -261,7 +275,11 @@ fn[Failure] NativeLocalJournalCapture::prepare_and_accept_original_local_run(
     Err(CallbackFailed(issue)) => return Err(issue)
     Err(AcquisitionDeferred) => {
       let code = "ClientProgramRejected"
-      return Err(record_source_refusal((code, @host.client_submit_problem_classification(code))))
+      return Err(
+        record_source_refusal(
+          (code, @host.client_submit_problem_classification(code)),
+        ),
+      )
     }
     Err(InstallationCapacity(issue)) => {
       guard native_local_source_installation_problem(issue) is Some(problem) else {
@@ -819,8 +837,16 @@ pub async fn[Output, Failure] NativeLocalJournalCapture::run_original_local_work
   }
   let (run, accepted, operation, store, publisher, work) = match
     self.prepare_original_local_run(
-      host, policy, prepared, selection, result_policy, ports, prepare, special,
-      resident=inputs.resident is Some(_) && @host.prepared_client_acquisition_count(prepared) > 0,
+      host,
+      policy,
+      prepared,
+      selection,
+      result_policy,
+      ports,
+      prepare,
+      special,
+      resident=inputs.resident is Some(_) &&
+        @host.prepared_client_acquisition_count(prepared) > 0,
     ) {
     Ok(Observed(output)) => return Ok(output)
     Ok(Runnable(run, accepted, operation, store, publisher, entry)) =>

@@ -595,7 +595,11 @@ fn NativeLocalHostConnection::lookup_submitted_run_state_with_authority(
           match restore_native_saved_run_state(submitted, run, model~) {
             Ok((None, false)) =>
               self.journal
-              .observe_unpublished_accepted_run(submitted, run, operations.reads)
+              .observe_unpublished_accepted_run(
+                submitted,
+                run,
+                operations.reads,
+              )
               .map(value => (value, false))
             Ok((None, true)) if model_store is Some(_) && model is None =>
               Err(CustodyLost)

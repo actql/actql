@@ -13,7 +13,10 @@ test "only named Account and delegation failures receive a denial status" {
 
 ///|
 test "public Host errors retain named codes and hide private failures" {
-  assert_eq(client_public_http_error("ClientConnectionDenied"), (403, "ClientConnectionDenied"))
+  assert_eq(
+    client_public_http_error("ClientConnectionDenied"),
+    (403, "ClientConnectionDenied"),
+  )
   assert_eq(client_public_http_error("WaitTimeout"), (408, "WaitTimeout"))
   assert_eq(
     client_public_http_error("CheckpointLookupUnavailable"),
@@ -23,6 +26,9 @@ test "public Host errors retain named codes and hide private failures" {
     client_public_http_error("RunStateObservationUnavailable"),
     (503, "RunStateObservationUnavailable"),
   )
-  assert_eq(client_public_http_error("PrivateStorageFailure"), (500, "ClientHostFailure"))
+  assert_eq(
+    client_public_http_error("PrivateStorageFailure"),
+    (500, "ClientHostFailure"),
+  )
   assert_eq(client_public_http_error(""), (500, "ClientHostFailure"))
 }

@@ -130,9 +130,9 @@ async test "the original task scope rejects an incomplete stopped graph without 
 ///|
 async test "a refused scheduler turn fences the next advance of the same original task" {
   let owner = source_progress_fixture()
-  let original = open_source_free_local_tasks_guarded(
-    owner, 1, 100000, () => true,
-  ).unwrap()
+  let original = open_source_free_local_tasks_guarded(owner, 1, 100000, () => {
+    true
+  }).unwrap()
   let advances = Ref(0)
   let refused_at = Ref(None)
   let turns = Ref(0)
@@ -159,7 +159,11 @@ async test "a refused scheduler turn fences the next advance of the same origina
   }
   let authorize : async (Int32) -> Result[Unit, Unit] noraise = _ => Ok(())
   let result = drive_scheduled_local_task_execution(
-    scope, 1, authorize, () => 0.0, () => {
+    scope,
+    1,
+    authorize,
+    () => 0.0,
+    () => {
       turns.val += 1
       refused_at.val = Some(advances.val)
       false

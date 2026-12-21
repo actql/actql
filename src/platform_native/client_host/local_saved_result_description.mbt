@@ -33,14 +33,17 @@ pub fn NativeLocalReadPolicyBinding::describe_saved_result_in_original_read(
         if !funded(reply_limits.wire_bytes.to_int64()) {
           return Err(SavedResultUnavailable)
         }
-        let description_issue = (issue : @local_run.LocalSavedResultDescriptionIssue) => {
+        let description_issue = (
+          issue : @local_run.LocalSavedResultDescriptionIssue,
+        ) => {
           match issue {
             DescriptionTooLarge => {
               failure.val = "ResultDescriptionTooLarge"
               @host.SavedResultUnavailable
             }
             DescriptionGrantDenied => @host.SavedResultAccessDenied
-            DescriptionUnavailable | DescriptionInvalidClock => @host.SavedResultUnavailable
+            DescriptionUnavailable | DescriptionInvalidClock =>
+              @host.SavedResultUnavailable
           }
         }
         let (wire, grant) = match
@@ -60,9 +63,15 @@ pub fn NativeLocalReadPolicyBinding::describe_saved_result_in_original_read(
                   10000000L,
                 ).map_err(description_issue)
               } else {
-                self.local_manifest_read_terms(
-                  record.request, original, target, at, expires_at,
-                ).map_err(denied)
+                self
+                .local_manifest_read_terms(
+                  record.request,
+                  original,
+                  target,
+                  at,
+                  expires_at,
+                )
+                .map_err(denied)
               }
             },
             description_issue,
@@ -98,9 +107,11 @@ pub fn NativeLocalReadPolicyBinding::describe_saved_result_in_original_read(
   let (wire, original, target, clock_cid, clock, grant_use) = match prepared {
     Ok(value) => value
     Err(SavedResultAccessDenied) => return Err("ResultAccessDenied")
-    Err(SavedResultStorageFailure(SavedResultNativeStore(
-      MalformedClock | ClockRegression,
-    ))) => return Err("ClientHostFailure")
+    Err(
+      SavedResultStorageFailure(
+        SavedResultNativeStore(MalformedClock | ClockRegression),
+      ),
+    ) => return Err("ClientHostFailure")
     Err(_) => return Err(failure.val)
   }
   let stored = capture.with_original_journal_queries((host, queries) => {
@@ -165,11 +176,17 @@ fn NativeLocalReadPolicyBinding::local_manifest_read_terms(
     material_generation_cid: material.material_generation_cid,
     observed_at: at,
   }
-  self.retain_result_policy_original(request, facts, policy).bind(_ => {
+  self
+  .retain_result_policy_original(request, facts, policy)
+  .bind(_ => {
     self.read_admission_preimages(
-      request, facts, material.effective_data_policy_cid, expires_at~,
+      request,
+      facts,
+      material.effective_data_policy_cid,
+      expires_at~,
     )
-  }).map(terms => {
+  })
+  .map(terms => {
     principal_id: target.principal_id,
     purpose: target.purpose,
     data_ceiling_cid: terms.ceiling.cid,

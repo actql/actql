@@ -27,7 +27,12 @@ async fn local_execute_original_publish_model_file(
   )
   errdefer business.file.cancel_unclaimed_entry()
   let model_wait_driver = selection.original.configured_model_wait_driver(
-    selection, business, operation, publisher, accepted, run.store_record_bytes,
+    selection,
+    business,
+    operation,
+    publisher,
+    accepted,
+    run.store_record_bytes,
   )
   // The original execution was admitted before epoch/Run admission. Record
   // this attempt before suspending the parent; Err never proves non-entry.

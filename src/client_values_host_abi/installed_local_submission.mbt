@@ -394,7 +394,8 @@ fn InstalledLocalSubmission::prepare(
         verify_request_value_policy=file_sources.map(sources => {
           subject => sources.verify_request_value_policy(subject)
         }),
-        values_max_rows=match installation.source_free.bind(values => values.values_max_rows) {
+        values_max_rows=match
+          installation.source_free.bind(values => values.values_max_rows) {
           Some(limit) => Some(limit)
           None => owner.values_max_rows
         },
@@ -1212,7 +1213,8 @@ async fn InstalledLocalSubmission::run_computation(
               match issue {
                 QueryPlan(_, Some(InstallationCapacity(issue))) =>
                   SourceInstallationCapacity(issue)
-                QueryPlan(_, Some(AcquisitionDeferred)) => SourceAcquisitionDeferred
+                QueryPlan(_, Some(AcquisitionDeferred)) =>
+                  SourceAcquisitionDeferred
                 QueryPlan(issue, _) => SourcePlan(issue)
                 WholePlan(issue) => FilePreparation(issue)
                 WholeInstallationCapacity(issue) =>
@@ -1758,7 +1760,8 @@ async fn submit_installed_local(
         _ => None
       }
       // Authored diagnostics use the same visibility as ordinary Check.
-      let (refusal, refusal_report) = if prepared is Err(Preparation(Request(terminal))) &&
+      let (refusal, refusal_report) = if prepared
+        is Err(Preparation(Request(terminal))) &&
         refusal is Some((code, _)) &&
         !(@host.client_submission_problem_evidence(code) is NoneRequired) {
         match context.source {
@@ -1766,25 +1769,31 @@ async fn submit_installed_local(
             (
               refusal,
               original.authored_submit_refusal_report(
-                submission, input, scope, environment, publication_wire, terminal, code,
+                submission, input, scope, environment, publication_wire, terminal,
+                code,
               ),
             )
           Some(DeclaredFile(_)) if code == "ClientProgramInvalidInput" => {
             let visible = submission.parent is Some(owner) &&
               @client.reserve_request_native_static_observation(
                 owner, input, publication_wire, 0L,
-              ) is Ok(_) &&
+              )
+              is Ok(_) &&
               submission.file.file_diagnostic_publication(
                 journal, policy, environment,
-              ) is Some(visible_wire) &&
+              )
+              is Some(visible_wire) &&
               original.authored_submit_refusal_report(
                 submission, input, scope, environment, visible_wire, terminal, code,
-              ) is Some(_)
+              )
+              is Some(_)
             // The durable reply carries the input category. Do not give its
             // first delivery a report that lookup cannot read back.
             (
               if visible {
-                Some((@host.client_authored_query_input_problem, "invalid_input"))
+                Some(
+                  (@host.client_authored_query_input_problem, "invalid_input"),
+                )
               } else {
                 refusal
               },

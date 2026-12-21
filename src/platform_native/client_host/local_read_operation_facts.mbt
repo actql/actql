@@ -175,8 +175,9 @@ fn original_read_resource_visibility(
     Some(memo) =>
       (connection, resource) => {
         observe_read_account_evaluations(memo, () => {
-          memo.evaluate({ principal, connection, resource, operation: "read" })
-        }) is @authorization.Allow(_)
+          memo.evaluate({ principal, connection, resource, operation: "read", })
+        })
+        is @authorization.Allow(_)
       }
   }
 }

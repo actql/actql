@@ -68,11 +68,13 @@ pub fn contract_value_body_construction_inventory(
 ) -> ParameterValueBodyConstructionInventory? {
   guard parameter_value_body_geometry_valid(geometry) &&
     value_body_contract_bounds(original, geometry.array_items)
-      is Some((precision, vector_dimensions)) else {
+    is Some((precision, vector_dimensions)) else {
     return None
   }
   parameter_value_body_construction_inventory_owned(
-    precision, geometry, vector_dimensions~,
+    precision,
+    geometry,
+    vector_dimensions~,
   )
 }
 

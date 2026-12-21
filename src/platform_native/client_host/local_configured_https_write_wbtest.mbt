@@ -10,7 +10,10 @@ test "configured HTTPS refuses an invalid initial Account before creating or ope
     let principal = "operator"
     let connection = "actql-remote-host"
     let scope = @host.client_configured_host_scope_cid(
-      path, principal, None, None,
+      path,
+      principal,
+      None,
+      None,
     )
     let resources = open_fixed_test_read_resources()
     let (host, read, pair) = resources.originals().unwrap()
@@ -52,7 +55,8 @@ test "configured HTTPS refuses an invalid initial Account before creating or ope
         67108864L,
         filesystem.read_effective_account,
         selected => adoption.val = Some(selected),
-      ) is Err(AdoptionOriginal(Configuration(_))),
+      )
+      is Err(AdoptionOriginal(Configuration(_))),
     )
     assert_true(adoption.val is None)
     assert_eq(database_opens.val, 0)
@@ -380,7 +384,9 @@ test "configured HTTPS records a named write only in its authorized original Rea
     let recovery_account = Ref(account)
     let recovery_write = journal
       .admit_configured_https_write_in_original_read(
-        principal, () => Some(recovery_account.val), "selected-realization",
+        principal,
+        () => Some(recovery_account.val),
+        "selected-realization",
       )
       .unwrap()
     guard journal.lookup_submitted_intent_in_original_read(
@@ -391,20 +397,31 @@ test "configured HTTPS records a named write only in its authorized original Rea
         1004.0,
         https_write=Some(recovery_write),
       )
-      is Ok(Submitted(original)) && original.unstarted_run_replay else {
+      is Ok(Submitted(original)) &&
+      original.unstarted_run_replay else {
       abort("configured HTTPS fixture must retain the unstarted Run")
     }
     guard journal.resume_retained_submission_in_original_read(
-        original, scope, principal, connection, https_write=Some(recovery_write),
-      ) is Err(_) else {
+        original,
+        scope,
+        principal,
+        connection,
+        https_write=Some(recovery_write),
+      )
+      is Err(_) else {
       abort("a realization write did not authorize recovery of the Run")
     }
     let read_account =
       #|{"version":"actql-execution-account-config/0.1","account_id":"configured-fixture","entries":[{"entry_id":"read","outcome":"allow","principal":{"any_of":["operator"]},"connection":{"any_of":["actql-remote-host"]},"resource":{"any_of":["run"]},"operation":{"any_of":["read"]},"exclusions":[]}]}
     recovery_account.val = @utf8.encode(read_account)
     guard journal.resume_retained_submission_in_original_read(
-        original, scope, principal, connection, https_write=Some(recovery_write),
-      ) is Ok(true) else {
+        original,
+        scope,
+        principal,
+        connection,
+        https_write=Some(recovery_write),
+      )
+      is Ok(true) else {
       abort("the current Account authorized recovery of the original Run")
     }
   })

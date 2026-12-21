@@ -68,16 +68,29 @@ test "Runtime binding isolates only the adopted Calendar selection" {
       new="\"calendar\":{\"version\":\"actql-calendar-selection/0.1\"},\"capacity\":{",
     ),
   )
-  assert_true(local_runtime_capacity_environment_compatible(
-    authored, installed, selected_calendar=true,
-  ))
-  assert_false(local_runtime_capacity_environment_compatible(authored, installed))
-  let changed = runtime_operator_fixture(
-    authored.replace(old="\"max_input_codepoints\":4096", new="\"max_input_codepoints\":4095"),
+  assert_true(
+    local_runtime_capacity_environment_compatible(
+      authored,
+      installed,
+      selected_calendar=true,
+    ),
   )
-  assert_false(local_runtime_capacity_environment_compatible(
-    changed, installed, selected_calendar=true,
-  ))
+  assert_false(
+    local_runtime_capacity_environment_compatible(authored, installed),
+  )
+  let changed = runtime_operator_fixture(
+    authored.replace(
+      old="\"max_input_codepoints\":4096",
+      new="\"max_input_codepoints\":4095",
+    ),
+  )
+  assert_false(
+    local_runtime_capacity_environment_compatible(
+      changed,
+      installed,
+      selected_calendar=true,
+    ),
+  )
 }
 
 ///|

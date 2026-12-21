@@ -798,10 +798,17 @@ fn[E] decode_client_checkpoint_journal_row_in_format(
       artifact.checkpoint.kind == @checkpoint.EffectSet &&
       (state.status == Cancelled || state.status == NeedsReconciliation) &&
       (
-        (state.status == Cancelled && unknown_effects.is_empty() &&
-          cancelled_review is Some(confirm) && confirm()) ||
-        (@checkpoint.checkpoint_expired_at(artifact, updated_at) == Ok(true) &&
-          expired_review_marker is Some(original_marker) && original_marker(artifact))
+        (
+          state.status == Cancelled &&
+          unknown_effects.is_empty() &&
+          cancelled_review is Some(confirm) &&
+          confirm()
+        ) ||
+        (
+          @checkpoint.checkpoint_expired_at(artifact, updated_at) == Ok(true) &&
+          expired_review_marker is Some(original_marker) &&
+          original_marker(artifact)
+        )
       ) =>
       @checkpoint.issue_waiting_exit_run_state(
         run_id, updated_at, declared_results, unknown_effects, limits,

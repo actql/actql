@@ -153,8 +153,12 @@ fn InstalledLocalRuntime::check_observation(
     scope,
     input.scope,
     environment,
-    { document: input.document, format: input.format,
-      declarations: input.declarations, parameters: input.parameters },
+    {
+      document: input.document,
+      format: input.format,
+      declarations: input.declarations,
+      parameters: input.parameters,
+    },
     publication_wire,
   )
 }
@@ -290,7 +294,8 @@ fn InstalledLocalCheckWork::run(
   if plan_limits is Some((bytes, nodes, depth)) {
     match check_document() {
       Ok(_) => ()
-      Err(issue) => return Err(installed_plan_refusal(issue, "InvalidClientPlanRequest"))
+      Err(issue) =>
+        return Err(installed_plan_refusal(issue, "InvalidClientPlanRequest"))
     }
     try {
       ignore(
@@ -310,7 +315,8 @@ fn InstalledLocalCheckWork::run(
         ),
       )
     } catch {
-      issue => return Err(installed_plan_refusal(issue, "InvalidClientHostPlanView"))
+      issue =>
+        return Err(installed_plan_refusal(issue, "InvalidClientHostPlanView"))
     }
   }
   guard original.check_observation(input, scope, environment, publication_wire)

@@ -404,9 +404,9 @@ fn NativeClientSubmittedIntentRecord::with_saved_work_recovery(
   {
     ..self,
     needs_cancelled_save_recovery: run is Some(original) &&
-      self.cancelled_save_definition(original) is Some(_),
+    self.cancelled_save_definition(original) is Some(_),
     unstarted_run_replay: run is Some(original) &&
-      self.can_replay_unstarted_run(original),
+    self.can_replay_unstarted_run(original),
   }
 }
 
@@ -601,9 +601,12 @@ fn NativeClientRunJournal::observe_unpublished_accepted_run(
     }
     let cancelled_before_start = run.cancellation_requested() &&
       !run.physical_start_claimed
-    let control = run.work_control(false).map(facts => {
-      { ..facts, physically_unstarted: !run.physical_start_claimed, }
-    })
+    let control = run
+      .work_control(false)
+      .map(facts => {
+        ..facts,
+        physically_unstarted: !run.physical_start_claimed,
+      })
     guard @publication.issue_effect_free_unpublished_run_state_wire(
         run_id,
         admitted_at,

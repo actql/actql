@@ -218,7 +218,11 @@ fn local_runtime_capacity_environment_context(
   model~ : NativeLocalRuntimeModelProjection = PreserveModels,
   selected_calendar~ : Bool = false,
 ) -> String? {
-  guard local_runtime_capacity_environment_original(wire, model~, selected_calendar~)
+  guard local_runtime_capacity_environment_original(
+      wire,
+      model~,
+      selected_calendar~,
+    )
     is Some(context) else {
     return None
   }
@@ -596,7 +600,9 @@ fn NativeLocalHostConnection::bind_packaged_runtime_with_access(
       let compatible = match providers {
         None =>
           local_runtime_capacity_environment_compatible(
-            authored, installed, selected_calendar~,
+            authored,
+            installed,
+            selected_calendar~,
           )
         Some(providers) => {
           guard fund_local_runtime_configured_environment(
@@ -605,7 +611,10 @@ fn NativeLocalHostConnection::bind_packaged_runtime_with_access(
             return Err(CapacityExceeded)
           }
           local_runtime_configured_model_environment_compatible(
-            authored, installed, providers, selected_calendar~,
+            authored,
+            installed,
+            providers,
+            selected_calendar~,
           )
         }
       }

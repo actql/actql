@@ -761,7 +761,8 @@ fn NativeClientRunJournal::record_submitted_intent_locked(
           Ok(value) => value
           Err(_) => return Err(CustodyLost)
         }
-        if @host.client_request_caller_id(record.request) == reference.request_id {
+        if @host.client_request_caller_id(record.request) ==
+          reference.request_id {
           retained_run.val = Some(record)
         }
         Ok({

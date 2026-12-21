@@ -25,8 +25,11 @@ test "resident DuckDB adoption retains an optional per-Source acquisition policy
     issue => Err(issue)
   }
   assert_true(
-    invalid is Err(
-      NativeLocalOperatorSettingsIssue("InvalidLocalResidentSourceAcquisitionPlanning"),
+    invalid
+    is Err(
+      NativeLocalOperatorSettingsIssue(
+        "InvalidLocalResidentSourceAcquisitionPlanning",
+      ),
     ),
   )
 }

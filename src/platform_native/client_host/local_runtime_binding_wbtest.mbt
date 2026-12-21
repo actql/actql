@@ -32,7 +32,8 @@ test "Native runtime assets use the complete retained original not the 8K Policy
     new="\"source_free\":{\"values_max_rows\":121,",
   )
   let selected = local_runtime_original_assets(
-    environment, @utf8.encode(selected_limit),
+    environment,
+    @utf8.encode(selected_limit),
   ).unwrap()
   assert_eq(selected.result_policy, assets.result_policy)
   assert_eq(selected.values, assets.values)

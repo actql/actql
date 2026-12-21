@@ -384,7 +384,9 @@ fn NativeClientMockModelWork::original_model_execution_driver(
         return Err(model_issue(ForeignOriginal))
       }
       if http.installation.cooperative is Some(_) {
-        self.wait_cooperative_model_http(operation, model_issue, operation_issue)
+        self.wait_cooperative_model_http(
+          operation, model_issue, operation_issue,
+        )
       } else {
         Ok(
           @local.ModelAwaitPhysical(() => {

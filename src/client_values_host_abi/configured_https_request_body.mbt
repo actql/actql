@@ -176,7 +176,8 @@ fn ConfiguredHttpsRequestBody::close(
 ) -> Result[Unit, InstalledLocalRuntimeIssue] {
   match self.phase {
     Submitted | Closed => Ok(())
-    Returning => self.original.prepare_configured_https_in_original_scope(self.lane, () => {
+    Returning =>
+      self.original.prepare_configured_https_in_original_scope(self.lane, () => {
         self.close_preparation()
       })
     Reading | Prepared => {

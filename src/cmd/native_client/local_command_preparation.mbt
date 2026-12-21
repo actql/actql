@@ -907,7 +907,9 @@ fn LocalCommandPreparationOriginal::with_host_read_cleanup(
   guard self.host is Some(host) && self.read is Some(read) else {
     return Err(CommandUnavailable)
   }
-  self.begin_host_read_cleanup(host, read).bind(_ => {
+  self
+  .begin_host_read_cleanup(host, read)
+  .bind(_ => {
     let result = close()
     let returned = self.leave_host_read_cleanup(host, read)
     result.bind(_ => returned)

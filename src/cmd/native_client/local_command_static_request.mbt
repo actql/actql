@@ -188,7 +188,9 @@ fn LocalCheckContext::project_request(
     },
     resident~,
   )
-  let observation = if explain { None } else {
+  let observation = if explain {
+    None
+  } else {
     Some(self.observation(input, publication_wire))
   }
   let report = original.with_business_request(capture, () => {

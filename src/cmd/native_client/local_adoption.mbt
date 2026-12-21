@@ -128,7 +128,11 @@ async fn execute_native_local_adoption(
   let (environment_file, evidence_cid) = local_configuration(configuration)
   let environment = text_file(root, environment_file, 65536L)
   let check_environment = local_command_check_environment(
-    operation, child, environment, evidence_cid, admit=Some((body, evidence) => {
+    operation,
+    child,
+    environment,
+    evidence_cid,
+    admit=Some((body, evidence) => {
       guard settings.calendar_table is Some(table) else {
         return local_admitted_check_environment(body, evidence)
       }
@@ -137,14 +141,24 @@ async fn execute_native_local_adoption(
       } else {
         text_file(root, "host.json", 65536L)
       }
-      guard @run_host.admit_client_check_environment_wire(body, evidence) is Some(wire) else {
+      guard @run_host.admit_client_check_environment_wire(body, evidence)
+        is Some(wire) else {
         return None
       }
-      Some(local_host_result(@local_host.admit_native_local_calendar_environment(
-        wire, selected_root, table, @utf8.encode(host),
-        (retained, execution) => original.prepare_host_metadata(retained, execution) is Ok(_),
-        graph=true,
-      )))
+      Some(
+        local_host_result(
+          @local_host.admit_native_local_calendar_environment(
+            wire,
+            selected_root,
+            table,
+            @utf8.encode(host),
+            (retained, execution) => {
+              original.prepare_host_metadata(retained, execution) is Ok(_)
+            },
+            graph=true,
+          ),
+        ),
+      )
     }),
   )
   guard selected_root.private_ownership() is Ok(current) &&

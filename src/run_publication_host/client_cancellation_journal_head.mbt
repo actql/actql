@@ -93,8 +93,15 @@ pub fn[E] confirm_client_unanswered_review_cancellation(
     return false
   }
   observe_client_accepted_cancellation_original(
-    head, namespace_id, run.request, run.definition, revision, read, custody_lost,
-  ) is Ok(_)
+    head,
+    namespace_id,
+    run.request,
+    run.definition,
+    revision,
+    read,
+    custody_lost,
+  )
+  is Ok(_)
 }
 
 ///|

@@ -746,8 +746,9 @@ fn local_resident_source_binding(
   let database_schema = source_text(source, "schema")
   let table = source_text(source, "table")
   let memory_bytes = source_bytes(source, "memory_bytes")
-  let acquisition_planning = @decode.lookup(source, "acquisition_planning").map(
-    cursor => local_resident_duckdb_planning(cursor, body, funding),
+  let acquisition_planning = @decode.lookup(source, "acquisition_planning").map(cursor => {
+      local_resident_duckdb_planning(cursor, body, funding)
+    },
   )
   {
     source_ref,
@@ -791,9 +792,7 @@ fn local_resident_duckdb_planning(
   )
   let wire = operator_metadata_price(operator_metadata_units(2L, 2L, 0L, bytes))
   fund_operator_settings(funding, retained, retained + wire)
-  let policy = try {
-    @json.parse(@utf8.decode(body[span.start_byte:span.end_byte]))
-  } catch {
+  let policy = @json.parse(@utf8.decode(body[span.start_byte:span.end_byte])) catch {
     _ => operator_settings_stop(invalid)
   }
   @local.check_installed_duckdb_planning(policy).unwrap_or_else(() => {

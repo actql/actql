@@ -13,7 +13,10 @@ pub fn sdk_manifest_read_terms(
   attempt_id : String,
   expires_at : String,
   maximum_bytes : Int64,
-) -> Result[@publication.PublicationReadGrantTerms, LocalSavedResultDescriptionIssue] {
+) -> Result[
+  @publication.PublicationReadGrantTerms,
+  LocalSavedResultDescriptionIssue,
+] {
   let authorization = match
     node_values_sdk_read_authorization_wire(attempt_id) {
     Ok(wire) => node_values_sdk_read_hash(wire)
@@ -68,8 +71,10 @@ pub fn[Issue] prepare_local_saved_result_description(
     Err(_) => return Err(failure(DescriptionUnavailable))
   }
   match selected.issue_manifest_grant(terms, contract_limits) {
-    Ok(grant) if @publication.manifest_read_grant_allows_bytes(grant, bytes.to_int64()) =>
-      Ok((wire, grant))
+    Ok(grant) if @publication.manifest_read_grant_allows_bytes(
+        grant,
+        bytes.to_int64(),
+      ) => Ok((wire, grant))
     _ => Err(failure(DescriptionGrantDenied))
   }
 }

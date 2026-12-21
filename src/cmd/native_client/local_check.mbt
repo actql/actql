@@ -147,9 +147,13 @@ fn LocalCheckContext::observation(
   let authority = match self.capture {
     Some(capture) =>
       local_host_result(
-        capture.authority_scope_cid_in_original_read(self.audience, self.connection),
+        capture.authority_scope_cid_in_original_read(
+          self.audience,
+          self.connection,
+        ),
       )
-    None => Json::array([Json::string(self.audience), Json::string(self.connection)]).stringify()
+    None =>
+      Json::array([Json::string(self.audience), Json::string(self.connection)]).stringify()
   }
   @local_host.native_local_check_observation(
     self.crypto,
@@ -157,8 +161,12 @@ fn LocalCheckContext::observation(
     authority,
     "bound_input",
     self.environment,
-    { document: input.document, format: input.format,
-      declarations: input.declarations, parameters: input.parameters },
+    {
+      document: input.document,
+      format: input.format,
+      declarations: input.declarations,
+      parameters: input.parameters,
+    },
     publication_wire,
   ).unwrap_or_else(() => stop("LocalCheckContextUnavailable"))
 }

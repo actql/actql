@@ -2442,10 +2442,11 @@ test "native Store refuses a durable clock below its live confirmed floor" {
   assert_eq(replaced.revision, revision)
   assert_eq(replaced.body, earlier)
 
-  for (malformed, invalid_utf8) in [
-    (b"\xef\xbb\xbf2026-09-20T01:00:00.000Z", false),
-    (b"\xff", true),
-  ] {
+  for
+    (malformed, invalid_utf8) in [
+      (b"\xef\xbb\xbf2026-09-20T01:00:00.000Z", false),
+      (b"\xff", true),
+    ] {
     let before = database.read("trusted_clock", clock).unwrap()
     let revision = database
       .compare_exchange("trusted_clock", clock, before.revision, malformed)

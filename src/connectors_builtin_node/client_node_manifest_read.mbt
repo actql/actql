@@ -294,9 +294,11 @@ pub fn client_read_node_values_sdk_result_description(
         depth: contract_depth,
       },
       { wire_bytes: reply_wire_bytes, nodes: reply_nodes, depth: reply_depth, },
-      expires_at => @client_local_run.sdk_manifest_read_terms(
-        principal, purpose, attempt_id, expires_at, maximum_bytes,
-      ),
+      expires_at => {
+        @client_local_run.sdk_manifest_read_terms(
+          principal, purpose, attempt_id, expires_at, maximum_bytes,
+        )
+      },
       issue => issue,
     ) {
     Ok(value) => value

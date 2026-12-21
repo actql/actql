@@ -15,7 +15,10 @@ pub fn client_error_http_status(code : String) -> Int32 {
 }
 
 ///|
-extern "js" fn public_http_error_wire(status : Int32, code : String) -> WireValue = "(status, code) => ({status, code})"
+extern "js" fn public_http_error_wire(
+  status : Int32,
+  code : String,
+) -> WireValue = "(status, code) => ({status, code})"
 
 ///|
 #export_name("clientPublicHttpError")
