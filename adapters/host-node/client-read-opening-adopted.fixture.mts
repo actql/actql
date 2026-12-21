@@ -7,7 +7,6 @@ import {basename, dirname, join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import {mock} from 'node:test';
-import {isDeepStrictEqual} from 'node:util';
 import {connect} from '../../packages/node/index.mjs';
 import {withPackedAdoptedHost} from '../../scripts/fixtures/packed-adopted-source-free.mjs';
 import {holdDeliveryTerminator, type AdoptedReadInput} from './fixtures/installed-read-observation.mjs';
@@ -132,6 +131,7 @@ try {
         });
         const terminal = holdDeliveryTerminator(request.entrance);
         const iterator = reader[Symbol.asyncIterator]();
+        let priorRecordCid: string | undefined;
         try {
           assert.deepEqual(await iterator.next(), {done: false, value: {id: 1}});
           assert.deepEqual(await iterator.next(), {done: false, value: {id: 2}});
@@ -139,10 +139,14 @@ try {
           await terminal.reached;
           assert(pending, 'the physical payload returns before the terminator');
           const streaming = await result.deliveryAttempt(reader.attemptId);
-          assert(streaming.kind === 'found');
+          assert(streaming.kind === 'found' && streaming.record);
           assert.equal(streaming.attempt.attempt_id, reader.attemptId);
-          assert.equal(streaming.record?.state, 'streaming');
+          assert.equal(streaming.record.state, 'streaming');
+          assert.equal(streaming.record.sequence, 0);
+          assert.equal(streaming.record.result_delivery_receipt_cid, undefined);
+          assert.equal(streaming.record.delivery_attempt_cid, streaming.attempt.delivery_attempt_cid);
           assert.equal(streaming.hostReleaseReceipt, null);
+          priorRecordCid = streaming.record.delivery_record_cid;
           assert.deepEqual(records(), pending);
           terminal.release();
           assert.deepEqual(await iterator.next(), {done: true, value: undefined});
@@ -152,8 +156,7 @@ try {
           journalPort.mock.restore();
         }
         assert.equal(reader.state(), 'complete');
-        const beforeTerminal = pending;
-        assert(beforeTerminal && baseline);
+        assert(pending && baseline && priorRecordCid);
         assert.equal(writes, 1, 'one COMMIT advances the original terminal record');
         const kept = records();
         assert.deepEqual(kept, staged);
@@ -164,38 +167,17 @@ try {
         assert.equal(original.grant.max_uses, 1);
         assert.equal(original.usage.use_count, 1);
         assert.deepEqual(original.usage.delivery_attempt_cids, [original.attempt.delivery_attempt_cid]);
-        const headKey = JSON.stringify(['delivery_record_head', original.attempt.delivery_attempt_cid]);
-        const streaming = beforeTerminal.get(headKey);
-        assert(typeof streaming?.body === 'string');
-        const prior = JSON.parse(Buffer.from(streaming.body, 'hex').toString());
-        assert.equal(streaming.revision, 0);
-        assert.equal(prior.state, 'streaming');
-        assert.equal(prior.sequence, 0);
-        assert.equal(prior.result_delivery_receipt_cid, undefined);
-        assert.equal(prior.delivery_attempt_cid, original.attempt.delivery_attempt_cid);
-
         const observed = await result.deliveryAttempt(reader.attemptId);
         assert(observed.kind === 'found' && observed.record && observed.hostReleaseReceipt);
         assert.deepEqual(observed.attempt, original.attempt);
         assert.equal(observed.record.state, 'succeeded');
         assert.equal(observed.record.sequence, 1);
-        assert.equal(observed.record.prior_record_cid, prior.delivery_record_cid);
+        assert.equal(observed.record.prior_record_cid, priorRecordCid);
         const receipt = observed.hostReleaseReceipt;
         const delivered = '{"id":1}\n{"id":2}\n';
         assert.equal(receipt.delivered_byte_count, Buffer.byteLength(delivered));
         assert.equal(receipt.delivered_sha256, hash(delivered));
         assert.equal(observed.record.result_delivery_receipt_cid, receipt.result_delivery_receipt_cid);
-        const recordKey = JSON.stringify(['publication_contract', observed.record.delivery_record_cid]);
-        const receiptKey = JSON.stringify(['publication_contract', receipt.result_delivery_receipt_cid]);
-        const receiptRow = kept.get(receiptKey);
-        assert(typeof receiptRow?.body === 'string');
-        assert.equal(receiptRow.revision, 0);
-        assert.deepEqual(JSON.parse(Buffer.from(receiptRow.body, 'hex').toString()), receipt);
-        assert.deepEqual([...kept.keys()].filter(key => !beforeTerminal.has(key)).sort(), [recordKey, receiptKey].sort());
-        assert.deepEqual([...beforeTerminal.keys()]
-          .filter(key => !isDeepStrictEqual(beforeTerminal.get(key), kept.get(key))), [headKey]);
-        assert.equal(kept.get(headKey)?.revision, 1);
-        assert.equal(kept.get(headKey)?.body, kept.get(recordKey)?.body);
         assert.deepEqual(await result.deliveryAttempt(reader.attemptId), observed);
         assert.deepEqual(attempts(), baseline);
         assert.deepEqual(records(), kept);

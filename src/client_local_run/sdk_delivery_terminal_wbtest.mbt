@@ -325,6 +325,229 @@ test "SDK terminal proposal requires explicit sink completion and is not saved s
 }
 
 ///|
+// Use the shared driver with typed material, sink and journal ports. The
+// adapter fixture observes the actual descriptor return and SQLite COMMIT.
+async test "shared saved Result success returns its material before offering the exact terminal Write" {
+  let fixture = sdk_read_fixture()
+  defer (fixture.cleanup)()
+  let limits : @publication.CommittedPublicationLimits = {
+    wire_bytes: 1048576,
+    nodes: 100000,
+    depth: 64,
+  }
+  let publication = @publication.project_publication_request_context(
+    fixture.preflight.intent.request,
+  ).unwrap()
+  let context = context_cid()
+  let schema = fixture.result.output.result_schema_wire().unwrap()
+  let plan = fixture.owner
+    .prepare_store_commit_rows_from_fixed_schemas(
+      fixture.view,
+      [schema],
+      limits.wire_bytes,
+      limits.nodes,
+      limits.depth,
+    )
+    .unwrap()
+    .prepare_committed_publication(publication, context, limits)
+    .unwrap()
+  let (head_key, head_body) = plan.head_row()
+  let head = @publication.decode_committed_publication_head(head_body, limits).unwrap()
+  let rows : Map[(String, String), Bytes] = Map([])
+  plan
+  .visit_store_rows(issue => issue, (namespace_name, key, body) => {
+    rows[(namespace_name, key)] = body
+    Ok(())
+  })
+  .unwrap()
+  let result_key = @publication.committed_result_record_key(
+    head.index_cid(),
+    "answer",
+    limits,
+  ).unwrap()
+  let selected = @publication.select_stored_committed_result(
+    head,
+    publication,
+    context,
+    "answer",
+    rows[(@publication.COMMITTED_RESULT_RECORD_NAMESPACE, result_key)],
+    (namespace_name, key) => Ok(rows.get((namespace_name, key))),
+    key => Ok(rows.get((@publication.PUBLICATION_STORE_SCHEMA_NAMESPACE, key))),
+    limits,
+    issue => issue,
+  ).unwrap()
+  let request : @host.ClientSavedResultReadRequest = {
+    principal_id: "local-cli",
+    purpose: "read",
+    result_name: "answer",
+    attempt_id: "sdk-read-original",
+    format: "jsonl",
+    chunk_bytes: 16,
+    max_output_bytes: None,
+    limits,
+  }
+  let grant = selected
+    .issue_result_grant(
+      ["jsonl"],
+      {
+        principal_id: request.principal_id,
+        purpose: request.purpose,
+        data_ceiling_cid: "sha256:" + "1".repeat(64),
+        max_bytes: 16L,
+        max_uses: 1,
+        expires_at: "2026-10-14T00:00:00.001Z",
+        authorization_context_cid: "sha256:" + "2".repeat(64),
+      },
+      "sha256:" + "3".repeat(64),
+      limits,
+    )
+    .unwrap()
+  let at = "2026-10-13T00:00:06.000Z"
+  let original : @host.ClientSavedResultReadMaterials = {
+    publication,
+    selected,
+    head: {
+      namespace_name: @publication.PUBLICATION_STORE_INDEX_NAMESPACE,
+      row: { key: head_key, revision: 0L, body: head_body, },
+    },
+    grant,
+    read_evidence: b"original read evidence",
+    retained_evidence: None,
+    attempt: FreshSavedResult,
+  }
+  let writes : Array[@host.ClientJournalPhysicalWritePlan] = []
+  let events : Array[String] = []
+  let journal : @host.ClientSavedResultJournal[Unit, Unit, Unit, String] = {
+    read_original: read => {
+      guard read is ReadSavedResult(observed) else {
+        abort("Expected an original Result read")
+      }
+      @host.prepare_client_saved_result_read(request, observed, original, (), _ => {
+        Ok(None)
+      }).map(admission => {
+        original: SavedResultReadOriginal(admission),
+        stamp: Some(()),
+      })
+    },
+    compare_exchange: (write, _) => {
+      events.push(
+        if writes.is_empty() {
+          "START Write"
+        } else {
+          "terminal Write"
+        },
+      )
+      writes.push(write)
+      Committed(Some(()))
+    },
+    read_attempt: (_, _, _) => abort("The committed Write must not be retried"),
+  }
+  let delivered = b"{\"n\":1}\n"
+  let result = @host.client_read_saved_result(
+    request,
+    journal,
+    {
+      open: (material, format, _) => {
+        assert_eq(material.row_count, 1L)
+        assert_eq(format, "jsonl")
+        events.push("open material")
+        Ok({
+          read: (offset, _) => {
+            match offset {
+              0L => Ok(Some({ bytes: delivered, rows: 1L, }))
+              8L => Ok(None)
+              _ => abort("Unexpected material offset")
+            }
+          },
+          release: () => {
+            @async.pause()
+            events.push("return material")
+            Ok(())
+          },
+        })
+      },
+    },
+    {
+      write: bytes => {
+        assert_eq(bytes, delivered)
+        events.push("write bytes")
+        Ok(())
+      },
+      finish: () => {
+        @async.pause()
+        events.push("finish sink")
+        Ok(())
+      },
+    },
+    { read: () => Ok(at), },
+    () => false,
+  ).unwrap()
+  assert_eq(events, [
+    "START Write", "open material", "write bytes", "return material", "finish sink",
+    "terminal Write",
+  ])
+  assert_true(result.origin is FirstDelivery)
+  assert_eq(result.confirmed, 8L)
+  assert_eq(result.sha256, sdk_payload_expected_delivery_hash)
+  let delivery_key = @publication.publication_contract_identity(result.attempt)
+  let start = writes[0].mutations
+    .iter()
+    .find_first(change => change.target.namespace_name == "delivery_record_head")
+    .unwrap()
+  assert_eq(start.target.key, delivery_key)
+  assert_eq(start.expected_revision, None)
+  let terminal = writes[1]
+  assert_eq(terminal.guards.length(), 1)
+  let guard_row = terminal.guards[0]
+  assert_eq(guard_row.namespace_name, "delivery_record_head")
+  assert_eq(
+    (guard_row.row.key, guard_row.row.revision, guard_row.row.body),
+    (delivery_key, 0L, start.body),
+  )
+  assert_true(terminal.exact_replacement is None)
+  let receipt_key = @publication.publication_contract_identity(result.receipt)
+  let receipt_wire = @publication.publication_contract_json(result.receipt)
+  let record_key = @publication.publication_contract_identity(result.record)
+  let record_bytes = @utf8.encode(
+    @publication.publication_contract_json(result.record),
+  )
+  assert_eq(
+    terminal.mutations.map(change => {
+      (
+        change.target.namespace_name,
+        change.target.key,
+        change.expected_revision,
+        change.successor_revision(),
+        change.body,
+      )
+    }),
+    [
+      (
+        "publication_contract",
+        receipt_key,
+        None,
+        0L,
+        @utf8.encode(receipt_wire),
+      ),
+      ("publication_contract", record_key, None, 0L, record_bytes),
+      ("delivery_record_head", delivery_key, Some(0L), 1L, record_bytes),
+    ],
+  )
+  let record = @publication.project_delivery_record(result.record).unwrap()
+  assert_eq(record.state, "succeeded")
+  assert_eq(record.delivery_attempt_cid, delivery_key)
+  assert_eq(record.result_delivery_receipt_cid, Some(receipt_key))
+  guard @json.parse(receipt_wire) is Object(receipt) else {
+    fail("Expected the returned Host release receipt")
+  }
+  assert_eq(receipt.get("delivered_byte_count"), Some(@json.parse("8")))
+  assert_eq(
+    receipt.get("delivered_sha256"),
+    Some(Json::string(sdk_payload_expected_delivery_hash)),
+  )
+}
+
+///|
 test "SDK terminal observes actual saved receipt after lost ACK without proposing replay" {
   let fixture = sdk_read_fixture()
   defer (fixture.cleanup)()

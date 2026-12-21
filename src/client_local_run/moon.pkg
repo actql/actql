@@ -31,6 +31,7 @@ import {
   "actql/actql/s7_memory_test_bridge" @memory_test,
   "actql/actql/client_local_host/installed_families",
   "actql/actql/canonical_json" @identity,
+  "moonbitlang/core/async",
   "moonbitlang/core/debug",
   "moonbitlang/core/json",
 } for "wbtest"
