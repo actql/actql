@@ -13,8 +13,8 @@ import {openHostInitializationPreparation, closeHostInitializationPreparation}
 import {installLocalPreparationRegistry} from './local-preparation-registry.mjs';
 import {createLocalResultReadWorkspace} from './local-result-read-workspace.mjs';
 import {runtimeUnboxedReferenceOption} from '../host-common/compiler-binding.generated.mjs';
-import {runtimeField, runtimeIsBoxedSome, runtimeIsError, runtimeIsOk, runtimeIsOkRequired,
-  runtimeOptionalField, runtimeTag} from '../host-common/compiler-binding.generated.mjs';
+import {runtimeField, runtimeIsBoxedSome, runtimeIsError,
+  runtimeOptionalField} from '../host-common/compiler-binding.generated.mjs';
 // Private selected-namespace DATA reader. Exporting this pure operation does
 // not expose the startup issuer or authenticate a caller-created packet.
 export {snapshotInitialControlHostInput} from './initial-control-host-input.mjs';
@@ -28,7 +28,7 @@ import {configureInferEvidence} from './infer-evaluation-evidence.mjs';
 // Host in process; the journal and publication Store own durable physical I/O.
 import {snapshotHostCapacityPolicy, snapshotHostLookupExecutionPolicy, snapshotRequestMemory,
   selectInstalledHostEnvironment, selectInstalledLocalMaterializationEnvironment, localFilesLookupExecutionPolicy, localResourceLookupExecutionPolicy, localResourceResultReadLimits} from './installed-host-policy.mjs';
-import {createHash, createPublicKey, randomBytes, randomUUID} from 'node:crypto';
+import {createHash, createPublicKey, randomUUID} from 'node:crypto';
 import type {BinaryLike} from 'node:crypto';
 import type {HostInstallation} from '../../packages/local-node/index.d.ts';
 import type {ValuesEpochOptions} from './ordinary-host-journal.mjs';
@@ -36,7 +36,7 @@ import type {createClientDispatchSourceAcquisition} from './client-dispatch-sour
 import type {CapturedTaskJournalVisit, prepareOrdinarySourceManagedInstallation} from './ordinary-source-managed.mjs';
 import type {WireClientBodyByOperation, WireConnection, WireResolveItem, WireResolveResult, WireRunRef, WireRunState} from '../../packages/client-wire/index.d.ts';
 import {hostResultReadPolicy, hostResultStorePolicy} from './host-result-service-recipe.cjs';
-import {mkdir, readFile} from 'node:fs/promises';
+import {readFile} from 'node:fs/promises';
 import {userInfo} from 'node:os';
 import {join, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -52,8 +52,7 @@ export const assertOriginalHostRequestJournalFacilityCurrent =
 import {installNodeClientSubmission, issueNodeClientSubmissionEpoch, nodeSubmissionScopeCurrent} from './client-submission.mjs';
 import type {NodeValuesSourceSubmissionOriginal, NodeValuesSubmissionOriginal} from './client-submission.mjs';
 import {rejectLegacyHostControlRoot} from './host-root-format.mjs';
-import {installNodeClientRequestLookup} from './client-request-lookup.mjs';
-import {installNodeClientRunAttach, installNodeValuesRunAttach} from './client-run-attach.mjs';
+import {installNodeValuesRunAttach} from './client-run-attach.mjs';
 import {bindNodeValuesPublicationInstallation, RunObservationRefusal,
   type CompleteNodeValuesPublication} from './client-values-publication-installation.mjs';
 import {prepareCompletedEffectFreeRunPublication} from '../host-common/run-publication-preflight.mjs';
@@ -71,14 +70,12 @@ import {installNodeEffectCompiler} from './client-effect-compiler.mjs';
 import type {EffectDefinitionPreparation, EffectExecutionFacts, EffectResultPolicy} from './client-effect-run.mjs';
 import {runCapturedEffectComputation} from './entry.mjs';
 import {openAcquiredEffectComputation} from './acquired-effect-computation.mjs';
-import {matchesAcquiredEffectRefusal, selectAcquiredEffectSources, type NativePlanSource} from './acquired-effect-sources.mjs';
+import {selectAcquiredEffectSources, type NativePlanSource} from './acquired-effect-sources.mjs';
 import {withLocalExecutionPauseHandler} from '../local-node/retained-store.mjs';
 import {acquiredEffectContinuation} from './acquired-effect-continuation.mjs';
 import {canonicalJson as canonicalValueJson} from '../../packages/sdk/host-port.mjs';
 import {sourcePreparationPort} from '../../packages/sdk/internal/private-source-preparation.mjs';
-import {BOUND_SOURCE_INVENTORY, BOUND_SOURCE_SUBMISSION,
-  captureOrdinarySourceOriginals, ordinarySourceDescriptors} from './ordinary-source-binding.mjs';
-import {capturedDuckDBConfiguration} from './captured-duckdb-source.mjs';
+import {captureOrdinarySourceOriginals} from './ordinary-source-binding.mjs';
 import {recoverAdmittedEffectRun} from './effect-run-recovery.mjs';
 import {prepareEffectCaptureResources} from './effect-capture-resources.mjs';
 
@@ -921,8 +918,7 @@ import {admitCompletedEffectfulRecoveryRecord, retireCompletedEffectfulCapture,
   prepareEffectCaptureRecordHolding, releasePreparedResults, storeCompletedRunResultSet,
   withCaptureRecoveryResources} from
   '../host-common/completed-run-publication.mjs';
-import {installNodeClientProgramPreparation, retainPreparedSubmissionFailure} from
-  './client-program-preparation.mjs';
+import {installNodeClientProgramPreparation} from './client-program-preparation.mjs';
 import {sourceAliasPublication, sourceAliasPublicationOriginal,
   retireSourceAliasPublicationOriginal} from './source-alias-publication.mjs';
 import {installedModelEnvironment, readInstalledModelExecution, consumeInstalledModelPreparationRefusal,
@@ -962,8 +958,7 @@ import {prepareSourceManagedInstallation, assertSourceManagedInstallationCurrent
   prepareProjectSourceManagedInstallation}
   from './node-source-managed-installation.mjs';
 import {installNodeInferRun} from './installed-infer-run.mjs';
-import {openNodeComposedInferProvider, finishNodeInferOriginalReadScopes,
-  isModelCredentialRefusal} from './infer-operation.mjs';
+import {openNodeComposedInferProvider, finishNodeInferOriginalReadScopes} from './infer-operation.mjs';
 import {bindInferOriginalReadRecipe} from './infer-original-installation.mjs';
 import {installNodeModelContinuation} from './installed-model-continuation.mjs';
 import {installedModelCheckpointDeferral, openInstalledModelAuthorization} from './client-checkpoint-model-authorization.mjs';
@@ -975,26 +970,20 @@ import {checkNodeSavedModelSourceAcquisition, installNodeValuesPublicationBindin
 import {bindNodeModelWaitingCheckpoint} from './model-checkpoint-waiting-journal.mjs';
 import {MAX_MODEL_INPUT_BYTES} from './installed-model-input-custody.mjs';
 import {localSqliteFormat} from '../store-local/local-sqlite-format.generated.mjs';
-import {assertInstalledModelPreflight, assertOriginalModelPlanReplay, assertRestoredModelRunSelection,
-  originalModelPlanReplayRefusal, originalModelRunWire, prepareOriginalEffectReadCurrent, prepareOriginalEffectReadRequest,
-  prepareRestoredModelEffectRequest, rejectModelPlanReplay, retainOriginalEffectInput,
-  runWithEffectReadInput, runWithRestoredModelInput, selectedModelPlanRows, type ModelPlanBindings} from './installed-model-originals.mjs';
+import {assertInstalledModelPreflight, rejectModelPlanReplay, retainOriginalEffectInput,
+  runWithRestoredModelInput, selectedModelPlanRows} from './installed-model-originals.mjs';
 import {installNodeClientCheck} from './client-check.mjs';
 import {snapshotInstalledCalendar, installedCalendarIdentityCid,
   installedCalendarSelection} from './installed-calendar.mjs';
 import {checked, type SynchronousRuntimeData} from '../host-common/runtime-result.mjs';
 import type {NodeSqliteRecordLoan} from '../host-common/sqlite-transaction.mjs';
-import {installedRunWaitDecision, issueInstalledRunObservationKey,
-  issueInstalledUnpublishedRunState} from
-  '../host-common/run-state-observation.mjs';
+import {issueInstalledRunObservationKey} from '../host-common/run-state-observation.mjs';
 import {installedEffectIdentity, installedEffectPaths, loadInstalledEffects} from './installed-effect.mjs';
 import {composeInstalledEffects, installedEffectFor, installedUpdateTargets,
   installedUpdateTargetDisclosure} from './installed-effect-inventory.mjs';
 import {installedRowEffectDescriptors, validateInstalledUpdateOwnerSelections}
   from './installed-row-effect.mjs';
 import {installUpdateTargetOriginals} from './installed-update-originals.mjs';
-import {runUpdateSelectionCid, createUpdateTargetOriginalShapeControl}
-  from './update-target-original-shape.mjs';
 import {assertInstalledConnectorTable} from './installed-connectors.mjs';
 import {isEffectPreparationRefusal, refusedEffectPreparation} from '../host-common/effect-preparation-result.mjs';
 import {createInstalledEffectSite, installedEffectRecovery, installedEffectResumeLeaseMs, interruptedCompletionFailure,
@@ -1005,20 +994,19 @@ import {bindDirectJournalEffectRowDispatch, bindRunJournalRecordedEffect, bindRu
 import {installedTableCatalogObservation} from './installed-table-effect.mjs';
 import {checkpointView} from './checkpoint-runtime.mjs';
 import {installedSourceIdentity, installedSourcePaths, loadInstalledSources,
-  installedSourceFor, installedSourceReadAccesses, installedSourceReadBindings,
+  installedSourceFor, installedSourceReadAccesses,
   prepareInstalledSourceCheckpointInventory} from
   './installed-source.mjs';
 import {installedEffectCapturePorts, type SourceEffectInstallation, type SourceEffectRuntime} from './installed-source-inventory.mjs';
 import {createDiagnosticObserver} from
   '../host-common/diagnostic-observer.mjs';
-import {EffectResumeAuthorizationDenied} from './client-http.mjs';
 import type {createClientHttpHandler} from './client-http.mjs';
 import {createNodeInProcessClientHost} from './in-process-client.mjs';
 import {installHostObservation,
   captureManagedRunObservation, projectEffectPreflightFailure} from '../host-common/observation.mjs';
 import {effectApplyPreflightFailureObservation, prepareAuthorizedDirectEffectSet} from './effect-run-apply.mjs';
-import {installLocalHostStore, installNodeValuesClientDispatchOwner, type PrepareDispatchAcquisition,
-  installNodeRelationSampleStart, installNodeRelationSampleDebugEntry} from './client-dispatch-owner.mjs';
+import {installNodeValuesClientDispatchOwner, type PrepareDispatchAcquisition,
+  installNodeRelationSampleDebugEntry} from './client-dispatch-owner.mjs';
 import {installedHostRuntimeUrl as runtimeUrl, loadInstalledHostRuntime, localStateRoot,
   prepareOrdinaryHostJournal} from './ordinary-host-journal.mjs';
 import {hasCanonicalHostDatabase, rejectCanonicalHostState} from './canonical-host-root.mjs';
@@ -1034,17 +1022,14 @@ import {verifyInstalledConnectorBindings} from
   './installed-check-environment.mjs';
 import {bindNodeJournalReadFunding, installNodeValuesDeliveryAttempt, installNodeValuesResultDescription,
   installNodeValuesResultDelivery} from './result-access.mjs';
-import {installRunStateAuthority, installRunStateService,
-  authorizeRunStateRequest, inspectAuthorizedRunState, observeAuthorizedRunState} from '../host-common/run-state-access.mjs';
 import {runtimeCore} from '../host-common/runtime-core.mjs';
-import {decodeJournalWord64, encodeJournalWord64, journalNonnegativeI64, selectLocalNodeReadClock} from '../host-common/runtime-result-delivery-control.mjs';
+import {decodeJournalWord64, encodeJournalWord64, journalNonnegativeI64} from '../host-common/runtime-result-delivery-control.mjs';
 import {prepareHostJournalInstallation} from './node-host-journal-installation.mjs';
 import {enableNodeCompileCache} from './compile-cache.mjs';
 import * as publicationStoreModule from '../store-local/prepared-publication-store-ownership.mjs';
 import type {installLocalSnapshotStore} from
   '../local-node/retained-store.mjs';
 import {installCombinedCheckpointReads} from './client-checkpoint-review.mjs';
-import {createAuthorizationDecisionBudget} from '../host-common/authorization-gate.mjs';
 import {checkpointSigner, hasInstalledCheckpointOptions,
   openInstalledEffectCheckpointAuthorization, type InstalledCheckpointAuthorization,
   selectInstalledCheckpointProfile, installedCheckpointLimits, signedCheckpointProofs, withCombinedCheckpointDecision,
@@ -1053,23 +1038,21 @@ import {checkpointSigner, hasInstalledCheckpointOptions,
 import type {EffectAuthorizationJournal} from './client-checkpoints.mjs';
 import {ExecutionAuthorizationError, requireAuthorizedDispatch} from '../host-common/authorization-gate.mjs';
 import {checkpointRoles, installedEffectApprovalClaims, trustedReviewers, type EffectTarget} from './client-checkpoint-admission-inputs.mjs';
-import {createLocalCheckpointAnswer, createLocalSigningOriginalReader} from './local-checkpoint-answer.mjs';
+import {createLocalCheckpointAnswer} from './local-checkpoint-answer.mjs';
 import {installClientOwnerObservations} from './client-owner-observations.mjs';
 import {installClientStaticEffectExplanation, installClientStaticPlan, type ReadStaticPlan} from './client-interactive-plan.mjs';
 import type {ReadStaticExplanation} from './client-interactive-plan.mjs';
 import {installClientRunInspect} from './client-run-inspect.mjs';
 import {createClientOwnerCursorCodec} from './client-owner-cursor.mjs';
 import {bindSavedEffectObservations} from './client-effect-observations.mjs';
-import {assertEffectTargetReadBinding, effectTargetReadContinuation, isEffectTargetReadRefusal} from
+import {effectTargetReadContinuation, isEffectTargetReadRefusal} from
   './effect-target-read-continuation.mjs';
-import {EFFECT_TARGET_CONTINUATION} from './effect-target-read-inventory.mjs';
 import {canonicalJson, contentCid, createLocalAuthorizationGate,
   observeInstalledAccount} from './local-account-config.mjs';
 import {createLocalReadAuthorizations, createLocalReadConnectionAuthorization} from './local-result-authorization.mjs';
 import type {prepareCanonicalStandardAccount} from './ordinary-local-account.mjs';
 import {localContractLimits, localOutputLimits,
-  sourceFreeValuesPlan, sourceFreeValuesAdmissionEvidence, sourceFreePlanOriginal, sourceFreePlanExplanation,
-  sourceFreePlanExecutionOwner, sourceFreeTaskPlan, prepareTimedClientInvocation,
+  sourceFreeValuesPlan, sourceFreePlanOriginal, sourceFreeTaskPlan, prepareTimedClientInvocation,
   sourceFreeEffectPublicationPlanOriginal, acquiredEffectPublicationAdmission,
   openSourceFreeEffectComputation,
   acquiredTaskRunAdmission, inferTaskRunAdmission, restoreInferTaskRunAdmission, selectRestoredInferOccurrence, serializationTaskRunAdmission,
@@ -1083,10 +1066,13 @@ const require = createRequire(import.meta.url);
 const now = () => new Date().toISOString();
 const cid = (value: unknown) => `sha256:${createHash('sha256')
   .update(JSON.stringify(value)).digest('hex')}`;
-const plus = (date: string, milliseconds: number) => new Date(Date.parse(date) +
-  milliseconds).toISOString();
 const clientOperationError = (code: string, cause?: unknown) => Object.assign(
   new Error(code, cause === undefined ? undefined : {cause}), {code});
+class EffectResumeAuthorizationDenied extends Error {
+  readonly code = 'ExecutionAuthorizationDenied';
+
+  constructor() {super('ExecutionAuthorizationDenied');}
+}
 // The installed source-free Debug policy is canonical configuration. Common
 // admits it again alongside the original Run's compiled map and intent.
 const sourceFreeDebugProfile = '{"execution":{"breakpoints":[],"default_until":"terminal","guards":null,' +

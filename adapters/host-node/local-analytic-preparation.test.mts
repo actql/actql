@@ -5,7 +5,7 @@ import * as moon from '../../_build/js/release/build/connectors_builtin_node/con
 import {machineCid} from '../../scripts/actql-spec-family.mjs';
 import {canonicalText} from '../../scripts/check-canonical-json.mjs';
 import {checkedRequestProgramPreparation} from './client-program-preparation.mjs';
-import {publicClientErrorStatus, publicClientErrorCode} from './client-http.mjs';
+import {publicClientErrorReply} from './client-error-reply.mjs';
 
 const standard = JSON.parse(readFileSync('spec/local-check-environment.json', 'utf8'));
 const fields = ['max_analytic_input_wire_bytes', 'max_analytic_output_wire_bytes',
@@ -41,11 +41,10 @@ test('each missing analytic ceiling is a known preparation refusal, never HTTP 5
       {$tag: 0, _0: moon.clientProgramPreparationIssue(result)},
       () => moon.clientProgramPreparationIssueCode(result)), error => {
       assert.equal((error as {code: string}).code, 'ClientProgramRejected', field);
-      assert.equal(publicClientErrorStatus(error), 422);
-      assert.equal(publicClientErrorCode(error), 'ClientProgramRejected');
+      assert.deepEqual(publicClientErrorReply(error), {status: 422, code: 'ClientProgramRejected'});
       return true;
     });
     assert.ok(moon.clientProgramPreparationReady(prepare('SELECT 9 AS healthy')));
   }
-  assert.equal(publicClientErrorStatus({code: 'ClientProgramPreparationFailure'}), 500);
+  assert.equal(publicClientErrorReply({code: 'ClientProgramPreparationFailure'}).status, 500);
 });

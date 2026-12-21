@@ -4,7 +4,7 @@ import {ClientError} from '../../packages/sdk/index.mjs';
 import {projectClientCheckUnavailable} from './client-check.mjs';
 import {observeClientAuthorizationFailure} from
   './client-authentication-observation.mjs';
-import {clientWorkspaceMatches, validCheckpointPage, validCheckpointReview, admitAttachedRun,
+import {clientPublicHttpError, clientWorkspaceMatches, validCheckpointPage, validCheckpointReview, admitAttachedRun,
   prepareClientHostRequest, validClientProfile, validDeliveryAttemptLookup, validCancellationAttempt, validCancellationLookup,
   validRequestCancellation, validRequestLookup, validResolveResults,
   validResourceInspection, validResourceListing, validResourcePeek,
@@ -17,7 +17,7 @@ import {validWireEffectfulStaticPlanViewShape, validWirePlanViewShape, validRunI
 import {refuseUnownedRunState, type RunStateService} from '../host-common/run-state-access.mjs';
 import type {describeAuthorizedResult} from './result-access.mjs';
 import {authorizedLocalResultFrames, type NodeResultDelivery} from './in-process-result.mjs';
-import {publicClientErrorReply, publicClientErrorStatus} from './client-http.mjs';
+import {publicClientErrorReply} from './client-error-reply.mjs';
 
 import type {ClientHostOperation, WireClientBody, WireClientBodyByOperation, WireRunRef,
   WireConnection, WireOperationAttemptRef, WireRunState} from '../../packages/client-wire/index.js';
@@ -125,7 +125,7 @@ const publicError = (code: string, status: number) => {
   return error;
 };
 const fail: (code: string) => never = code => {
-  const error = publicError(code, publicClientErrorStatus({code}));
+  const error = publicError(code, clientPublicHttpError(code).status);
   localErrors.add(error);
   throw error;
 };

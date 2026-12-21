@@ -6,8 +6,9 @@ import {
 import {isLoopbackHttpRequest} from './loopback-http.mjs';
 import {observeClientAuthorizationFailure} from
   './client-authentication-observation.mjs';
+import {publicClientErrorReply} from './client-error-reply.mjs';
 import type {describeAuthorizedResult, deliverAuthorizedResult} from './result-access.mjs';
-import {clientPublicHttpError, httpsRequestBodyBudget, httpsRoutePrefix, clientHostOperations, clientWorkspaceMatches,
+import {httpsRequestBodyBudget, httpsRoutePrefix, clientHostOperations, clientWorkspaceMatches,
   admitAttachedRun, prepareClientHostRequest, validClientProfile, validResourceInspection, validResourceListing,
   validResourcePeek, validOwnerObservations, validCheckOutcome,
   validSubmissionAttempt} from
@@ -24,7 +25,6 @@ import type {DispatchedHandler, Handler, HandlerPorts, HostInstallation, ReplyCo
 
 type Delivery = Parameters<typeof deliverAuthorizedResult>;
 type DeliveryFormat = Delivery[1]['format'];
-type ErrorCode = Readonly<{code?: unknown}>;
 type Terminal = 'failed' | 'returned';
 type RequestFields = Readonly<Record<string, unknown>>;
 type RequestLifetime = Readonly<{
@@ -168,25 +168,6 @@ async function preparedJson(request: IncomingMessage, maxBytes: number, prepared
   prepared.beforeJson(wire);
   try { return JSON.parse(wire); }
   catch { invalid('InvalidClientRequest'); }
-}
-
-export class EffectResumeAuthorizationDenied extends Error {
-  readonly code = 'ExecutionAuthorizationDenied';
-
-  constructor() {super('ExecutionAuthorizationDenied');}
-}
-
-export function publicClientErrorReply(error: unknown) {
-  const original = (error as ErrorCode | null | undefined)?.code;
-  return clientPublicHttpError(typeof original === 'string' ? original : '');
-}
-
-export function publicClientErrorCode(error: unknown) {
-  return publicClientErrorReply(error).code;
-}
-
-export function publicClientErrorStatus(error: unknown) {
-  return publicClientErrorReply(error).status;
 }
 
 function sendError(response: ServerResponse, error: unknown) {
