@@ -302,7 +302,7 @@ test('full corpus registration is internally consistent independently of worker 
   assert.deepEqual(actual.profiles.find(profile => profile.name === 'file-nearest')?.counts,
     {successes: 16, executionFailures: 0, refusals: 9});
   assert.deepEqual(actual.profiles.find(profile => profile.name === 'file-nearest-required')?.counts,
-    {successes: 2, executionFailures: 0, refusals: 10});
+    {successes: 4, executionFailures: 0, refusals: 10});
   assert.deepEqual(actual.profiles.find(profile => profile.name === 'file-carrier-peer-scope')?.counts,
     {successes: 10, executionFailures: 0, refusals: 2});
   for (const name of ['file-nearest-ties', 'file-nearest-empty']) {

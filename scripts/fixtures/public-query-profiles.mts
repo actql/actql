@@ -67,6 +67,7 @@ export const adoptedNearestSuccesses = [
     ['ties', 'file-nearest-ties'],
     ['empty', 'file-nearest-empty'],
     ['shared-producer', 'file-nearest-required'],
+    ['relation-roles-omitted', 'file-nearest-required'],
   ] as const).flatMap(([name, profile]) => adoptNearestCases(
     nearestRequiredSuccesses.filter(item => item.name.startsWith(`nearest-required-${name}-`)), profile)),
   ...adoptNearestCases(carrierPeerSuccesses, 'file-carrier-peer-scope'),

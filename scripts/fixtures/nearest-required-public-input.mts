@@ -1,4 +1,4 @@
-// Adopted F04 tie/empty/shared-producer obligations. These inputs and results
+// Adopted F04 tie, empty, shared-producer and role-completion cases. These inputs and results
 // are authored independently; no lowering or runtime output is inspected.
 import {readFile} from 'node:fs/promises';
 import {join} from 'node:path';
@@ -19,6 +19,7 @@ const json = async <T,>(name: string): Promise<T> =>
   JSON.parse(await readFile(join(nearestCarrierFixtureDirectory, name), 'utf8')) as T;
 const base = await json<BaseProgram>('common-minimal.program.json');
 const {columns} = await json<{columns: ExpectedColumns}>('expected-schema.json');
+const keptRows = await json<readonly unknown[]>('expected-rows.json');
 export const nearestRequiredSourceRows = {
   ties: {queries: structuredClone(nearestCarrierSourceRows.queries), candidates: [
     {item_id: 'z', embedding: [1, 0], label: 'tie z'},
@@ -42,6 +43,8 @@ const definitions = [
 ];
 const kept = 'FROM queries AS q |> NEAREST candidates AS c QUERY KEY (q.request_id) VECTOR q.embedding CANDIDATE KEY (c.item_id) VECTOR c.embedding METRIC dot K 2 KEEP (q.note, c.label) AS neighbor';
 const shared = 'FROM queries AS q |> NEAREST queries AS c QUERY KEY (q.request_id) VECTOR q.embedding CANDIDATE KEY (c.request_id) VECTOR c.embedding METRIC dot K 1 AS neighbor |> SELECT neighbor, neighbor.rank AS rank';
+const omittedRoles = kept.replace('QUERY KEY (q.request_id) VECTOR q.embedding CANDIDATE KEY (c.item_id) VECTOR c.embedding ', '');
+const textFormats = ['sql', 'aql-text'] as const;
 
 const sqlInputs = 'WITH qv AS (FROM queries |> to_vectors(id: request_id, vector: embedding)), cv AS (FROM candidates |> to_vectors(id: item_id, vector: embedding)) ';
 function orderedNearest(source: string, format: 'sql' | 'aql-text') {
@@ -67,25 +70,42 @@ function control(definition: typeof definitions[number]) {
     results: {rows: {from: 'out', fields: ['neighbor', 'rank']}}}],
   results: {answer: {from: {stage: 'main', result: 'rows'}}}};
 }
-export const nearestRequiredSuccesses = definitions.flatMap(definition => [
+const requiredSuccesses = definitions.flatMap(definition => [
   {name: `nearest-required-${definition.name}-json`, format: 'json' as const, text: JSON.stringify(control(definition)),
     results: {answer: {rows: structuredClone(definition.expected), columns: structuredClone(definition.columns), unordered: true}},
     sourceReadCount: 0, sourceReadSessionCount: 0},
-  ...(['sql', 'aql-text'] as const).map(format => ({name: `nearest-required-${definition.name}-${format}`, format,
+  ...textFormats.map(format => ({name: `nearest-required-${definition.name}-${format}`, format,
     text: definition.name === 'shared-producer'
       ? (format === 'sql' ? `SELECT * FROM (${shared}) AS nearest_rows ORDER BY rank` : shared + ' |> ORDER BY rank')
       : orderedNearest(kept, format),
     results: {answer: {rows: structuredClone(definition.expected), columns: structuredClone(definition.columns), unordered: false}},
     sourceReadCount: definition.reads, sourceReadSessionCount: definition.reads})),
 ]);
+export const nearestRequiredSuccesses = [
+  ...requiredSuccesses,
+  ...textFormats.map(format => ({
+    name: `nearest-required-relation-roles-omitted-${format}`, format,
+    text: orderedNearest(omittedRoles, format),
+    results: {answer: {rows: keptRows, columns, unordered: false}},
+    sourceReadCount: 2, sourceReadSessionCount: 2,
+  })),
+];
 const rejected = [
   ['missing-query-vector', kept.replace(' VECTOR q.embedding', '')],
   ['missing-candidate-vector', kept.replace(' VECTOR c.embedding', '')],
-  ['relation-roles-omitted', kept.replace('QUERY KEY (q.request_id) VECTOR q.embedding CANDIDATE KEY (c.item_id) VECTOR c.embedding ', '')],
   ['nullable-query-key', kept.replace('QUERY KEY (q.request_id)', 'QUERY KEY (q.note)')],
   ['dimension-mismatch', kept.replace('VECTOR q.embedding', 'VECTOR VECTOR_CONCAT(q.embedding,q.embedding)')],
 ];
-export const nearestRequiredRefusals = rejected.flatMap(([name, text]) => (['sql', 'aql-text'] as const).map(format => ({
-  name: `nearest-required-${name}-${format}`, format,
-  text: orderedNearest(text, format), expectedCode: 'ClientProgramInvalidInput',
-})));
+const ambiguousQueries = 'WITH ambiguous_queries AS (FROM queries |> SELECT request_id, note, embedding, embedding AS alternate) ';
+export const nearestRequiredRefusals = [
+  ...rejected.flatMap(([name, text]) => textFormats.map(format => ({
+    name: `nearest-required-${name}-${format}`, format,
+    text: orderedNearest(text, format), expectedCode: 'ClientProgramInvalidInput',
+  }))),
+  ...textFormats.map(format => ({
+    name: `nearest-required-relation-roles-ambiguous-${format}`, format,
+    text: ambiguousQueries + omittedRoles.replace('FROM queries AS q', 'FROM ambiguous_queries AS q')
+      + ' |> ORDER BY neighbor.rank',
+    expectedCode: 'ClientProgramInvalidInput',
+  })),
+];
