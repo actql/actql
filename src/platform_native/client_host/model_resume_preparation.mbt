@@ -316,7 +316,7 @@ fn NativeLocalJournalCapture::original_model_resume_read_funding(
       .map_err(_ => CapacityExceeded)
     },
     bytes => {
-      if self.fund_model_waiting_store(bytes) {
+      if self.fund_model_captured_input_store(bytes) {
         Ok(())
       } else {
         Err(CapacityExceeded)

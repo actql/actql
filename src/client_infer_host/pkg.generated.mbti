@@ -296,6 +296,8 @@ pub fn prepare_deferred_model_input(Execution, @model_execution.ModelPreparedCal
 
 pub fn prepare_original_infer_capture_usage(Execution, @model_execution.OriginalModelPublicationCapacity, @model_execution.VerifiedModelCapture, Int64, Int64) -> Result[(Int64, Int64), Issue]
 
+pub fn prepare_original_model_captured_input(Execution, @model_execution.ModelPreparedCallSet, @run_publication_host.ClientSubmittedIntent, (Int32, Int32, Int32) -> Bool) -> Result[CapturedModelInput, @client_local_host.ClientInferRetainedInputIssue]
+
 pub fn prepare_original_model_current_state_writer(Execution, @run_publication_host.ClientModelReadScope, @physical_resources.OriginalResourcePark[@run_publication_host.ClientModelReadOrigin], Int32, Int32, Int32) -> Result[OriginalModelCurrentStateWriter, @physical_resources.OriginalStateWriteIssue]
 
 pub fn prepare_original_restored_send_mask(Execution) -> Result[Int32, Issue]
@@ -433,6 +435,12 @@ pub fn unknown_calls(Execution) -> Bool
 // Errors
 
 // Types and methods
+pub struct CapturedModelInput {
+  input_export : @client_local_host.ClientInferRetainedInputExport
+  receipt : @run_publication_host.ClientModelCapturedInputReceipt
+  body : Bytes
+}
+
 pub struct DeferredModelInput {
   input_export : @client_local_host.ClientInferRetainedInputExport
   receipt : @run_publication_host.ClientModelCapturedInputReceipt

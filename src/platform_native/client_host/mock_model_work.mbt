@@ -364,7 +364,7 @@ fn NativeClientMockModelWork::observe_model_step_in_original_read(
           return Err(Journal(ForeignRun))
         }
         if waiting_submission is Some(original) &&
-          !original.owns_model_waiting_run(record) {
+          !original.owns_model_run(record) {
           return Err(Journal(CustodyLost))
         }
         let current = if observe_account {

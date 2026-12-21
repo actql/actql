@@ -15,6 +15,7 @@ fn NativeClientMockModelWork::original_model_wait_driver(
   observe_terminal : (NativeClientMockModelWork, Bool) -> Unit,
   reads : NativeLocalModelReadOwnership,
   previous~ : NativeClaimedModelResume? = None,
+  direct_publisher~ : NativeLocalPublisherBinding? = None,
 ) -> @local.LocalScheduledModelDriver {
   self.original_model_execution_driver(
     operation,
@@ -68,6 +69,7 @@ fn NativeClientMockModelWork::original_model_wait_driver(
         observe_terminal,
       )
     },
+    initial_publication=direct_publisher.map(publisher => (accepted, publisher)),
   )
 }
 
@@ -123,6 +125,12 @@ pub fn NativeLocalModelReadOwnership::original_model_group_wait_driver(
         )
       },
       self,
+      direct_publisher=if works.length() == 1 &&
+        !@host.prepared_client_has_checked_sources(work.compiled.owner) {
+        Some(publisher)
+      } else {
+        None
+      },
     )
   }
   if works is [work] {

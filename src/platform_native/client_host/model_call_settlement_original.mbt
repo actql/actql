@@ -6,6 +6,17 @@
 pub fn NativeClientMockModelWork::commit_settlement_in_original_read(
   self : NativeClientMockModelWork,
 ) -> Result[Unit, NativeClientMockModelIssue] {
+  self.commit_original_model_settlement(None)
+}
+
+///|
+fn NativeClientMockModelWork::commit_original_model_settlement(
+  self : Self,
+  initial_publication : (
+    NativeClientSubmittedIntentRecord,
+    NativeLocalPublisherBinding,
+  )?,
+) -> Result[Unit, NativeClientMockModelIssue] {
   try {
     guard !self.closing &&
       !self.closed &&
@@ -24,11 +35,7 @@ pub fn NativeClientMockModelWork::commit_settlement_in_original_read(
     saved.journal_attempted = true
     mock_model_require(
       self.capture
-      .with_current_adoption_material_in_original_read((
-        host,
-        _material,
-        operations,
-      ) => {
+      .with_original_model_settlement_journal((host, operations, borrowed) => {
         let (authority, device, inode) = match store.custody_location() {
           Ok(value) => value
           Err(issue) => return Err(Journal(PublicationObservation(issue)))
@@ -124,6 +131,7 @@ pub fn NativeClientMockModelWork::commit_settlement_in_original_read(
         if entry.body != expected_entry {
           return Err(Journal(CustodyLost))
         }
+        let mut input_staged = false
         let committed = host.journal.with_model_clocked_write(
           Some(self.current_time),
           operations.reads,
@@ -161,6 +169,28 @@ pub fn NativeClientMockModelWork::commit_settlement_in_original_read(
                 ) {
                 Ok(current) if current == expected_entry => ()
                 Ok(_) => return Err(CustodyLost)
+                Err(issue) => return Err(issue)
+              }
+            }
+            if initial_publication is Some((submitted, publisher)) &&
+              self.resumption is None &&
+              saved.count == 1 &&
+              @model.model_call_settlement_success_raw(saved.original)
+              is Some(_) &&
+              !record.cancellation_requested() &&
+              publisher.current_in_mode(true, reads=Some(operations.reads)) {
+              guard borrowed is Some(write) else { return Err(CustodyLost) }
+              match
+                self.stage_initial_model_settlement_input(
+                  host,
+                  operations,
+                  write,
+                  store,
+                  record,
+                  submitted,
+                  saved.scope_cid,
+                ) {
+                Ok(_) => input_staged = true
                 Err(issue) => return Err(issue)
               }
             }
@@ -232,6 +262,13 @@ pub fn NativeClientMockModelWork::commit_settlement_in_original_read(
         match committed {
           Ok(_) => {
             saved.journal_recorded = true
+            if input_staged && borrowed is Some(write) {
+              return store
+                .recover_model_evidence_before_journal_write(write.rows, bytes => {
+                  self.capture.fund_model_captured_input_store(bytes)
+                })
+                .map_err(issue => Journal(PublicationObservation(issue)))
+            }
             Ok(())
           }
           Err(issue) => Err(Journal(issue))
@@ -243,6 +280,103 @@ pub fn NativeClientMockModelWork::commit_settlement_in_original_read(
   } catch {
     NativeMockModelStop(issue) => Err(issue)
   }
+}
+
+///|
+fn NativeLocalJournalCapture::with_original_model_settlement_journal(
+  self : Self,
+  commit : (
+    NativeLocalHostConnection,
+    NativeClientJournalOperationAccess,
+    NativeClientBorrowedJournalWrite?,
+  ) -> Result[Unit, NativeLocalAdoptionIssue],
+) -> Result[Unit, NativeLocalAdoptionIssue] {
+  self.with_original_journal_entries(
+    (host, queries) => {
+      self
+      .current_original_adoption_material(host, queries)
+      .bind(_ => commit(host, queries.operation_access(), None))
+    },
+    (host, queries, write) => {
+      self
+      .current_original_adoption_material(host, queries)
+      .bind(_ => commit(host, queries.operation_access(), Some(write)))
+    },
+  )
+}
+
+///|
+/// The same Write that acknowledges the successful first settlement retains
+/// its exact captured input and the existing Run-keyed scope location.
+fn NativeClientMockModelWork::stage_initial_model_settlement_input(
+  self : Self,
+  host : NativeLocalHostConnection,
+  operations : NativeClientJournalOperationAccess,
+  write : NativeClientBorrowedJournalWrite,
+  store : @publication_store.Store,
+  record : NativeClientRunRecord,
+  submitted : NativeClientSubmittedIntentRecord,
+  scope_cid : String,
+) -> Result[Unit, NativeClientRunJournalIssue] {
+  guard submitted.owns_model_run(record) &&
+    self.active is Some(active) &&
+    self.prepared is Some(prepared) &&
+    self.scope is Some(scope) &&
+    @publication.model_invocation_scope_cid(scope) == scope_cid else {
+    return Err(CustodyLost)
+  }
+  let fund = (bytes, nodes, depth) => {
+    self.capture.prepare_model_entry_construction(
+      Some(bytes),
+      nodes~,
+      depth~,
+      retain_output=true,
+    )
+    is Ok(_)
+  }
+  let fund_physical = bytes => {
+    self.capture.fund_model_captured_input_store(bytes)
+  }
+  guard @infer.prepare_original_model_captured_input(
+      active,
+      prepared,
+      submitted.intent,
+      fund,
+    )
+    is Ok(input) &&
+    @infer.prepared_input_export_matches(active, prepared, input.input_export) else {
+    return Err(CustodyLost)
+  }
+  let reads = operations.reads
+  let index = match
+    prepare_native_model_captured_input_scope_index(
+      reads,
+      input.receipt,
+      scope_cid,
+      fund_physical,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  self.capture
+  .read_saved_model_evidence_key(host, reads)
+  .bind(key => {
+    store
+    .stage_model_captured_input_in_journal_write(
+      write.rows,
+      input.receipt,
+      input.body,
+      self.capture.crypto,
+      key,
+      fund_physical,
+    )
+    .map_err(issue => PublicationObservation(issue))
+    .bind(_ => {
+      apply_client_journal_mutation(host.database, index, operations)
+      .map(_ => ())
+      .map_err(issue => Physical(issue))
+    })
+  })
 }
 
 ///|

@@ -117,7 +117,7 @@ fn NativeClientMockModelWork::prepare_waiting_in_original_read(
 /// The accepted submission owns the fixed request bytes even when the Run's
 /// caller input identity came from a source-free preparation. Match it to the
 /// already observed Run before exporting deferred input or continuation.
-fn NativeClientSubmittedIntentRecord::owns_model_waiting_run(
+fn NativeClientSubmittedIntentRecord::owns_model_run(
   self : Self,
   run : NativeClientRunRecord,
 ) -> Bool {
