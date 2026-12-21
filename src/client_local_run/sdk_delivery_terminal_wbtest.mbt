@@ -490,6 +490,54 @@ test "an exact streaming read keeps the Native immutable-row requirement" {
 }
 
 ///|
+test "saved delivery refuses a missing immutable streaming record under the original head" {
+  let fixture = sdk_read_fixture()
+  defer (fixture.cleanup)()
+  let first = sdk_payload_codec_first(fixture)
+  let rows = sdk_delivery_saved_rows(fixture)
+  let attempt_cid = @publication.publication_contract_identity(first.attempt)
+  let record_cid = @publication.publication_contract_identity(first.streaming)
+  let head_key = "delivery_record_head|" + attempt_cid
+  let record_key = "publication_contract|" + record_cid
+  let head = rows[head_key]
+  let record = rows[record_key]
+  assert_eq(head.revision, 0L)
+  assert_eq(record.revision, 0L)
+  assert_eq(head.body, record.body)
+  let points : Array[(String, String, Int32)] = []
+  fn observe() -> Result[
+    (@publication.PublicationContract, @publication.PublicationContract?),
+    @host.ClientPublicationDeliveryRecordIssue[String],
+  ] {
+    @host.observe_client_publication_delivery_record(
+      first.attempt,
+      head,
+      65536,
+      8192,
+      64,
+      (namespace_name, key, maximum) => {
+        points.push((namespace_name, key, maximum))
+        Ok(rows.get(namespace_name + "|" + key))
+      },
+      require_streaming_original=true,
+    )
+  }
+  let (streaming, receipt) = observe().unwrap()
+  assert_eq(@publication.publication_contract_identity(streaming), record_cid)
+  assert_true(receipt is None)
+  rows.remove(record_key)
+  points.clear()
+  assert_true(observe() is Err(MissingRecord))
+  assert_eq(points, [
+    (
+      @publication.PUBLICATION_STORE_CONTRACT_NAMESPACE,
+      record_cid,
+      head.body.length(),
+    ),
+  ])
+}
+
+///|
 test "SDK terminal refuses absent head partial contracts and query or current failure" {
   let fixture = sdk_read_fixture()
   defer (fixture.cleanup)()

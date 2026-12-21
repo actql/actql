@@ -256,8 +256,11 @@ export function readOpeningCases(entrance) {
         }
         if (initial) {
           initialHead = select(database).get('delivery_record_head', original.attempt.delivery_attempt_cid);
-          assert.equal(initialHead?.revision, 0);
-          assert.deepEqual(initialHead?.body, saved.body);
+          assert.ok(initialHead);
+          if (!remove) {
+            assert.equal(initialHead.revision, 0);
+            assert.deepEqual(initialHead.body, saved.body);
+          }
         }
         if (remove) {
           const deletion = database.prepare(
