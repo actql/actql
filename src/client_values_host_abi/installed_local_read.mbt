@@ -557,41 +557,32 @@ fn InstalledLocalRuntime::lookup_original_delivery_attempt(
     Ok(scope) => scope
     Err(issue) => return Err(issue)
   }
-  let reply = match https {
-    None =>
-      original
-      .prepare_saved_read(read, journal, runtime, parsed, now, lookup=true)
-      .bind(selected => {
-        journal
-        .with_original_read(
-          _ => selected.lookup_delivery_in_original_read(at),
-          resume_result=Some(selected.binding),
-        )
-        .map_err(issue => Adoption(issue))
-        .bind(value => value)
-      })
-    Some((principal, current_account)) =>
-      journal
-      .with_original_read(_ => {
-        guard current_account() is Some(account) else {
-          return Err(Adoption(Journal(AuthorizationDenied)))
+  let reply = journal
+    .with_original_read(_ => {
+      let https_subject = match https {
+        None => None
+        Some((principal, current_account)) => {
+          guard current_account() is Some(account) else {
+            return Err(Adoption(Journal(AuthorizationDenied)))
+          }
+          Some((principal, account))
         }
-        original
-        .prepare_saved_read_in_original(
-          read,
-          journal,
-          runtime,
-          parsed,
-          now,
-          lookup=true,
-          https_subject=Some((principal, account)),
-          https_download=true,
-        )
-        .bind(selected => selected.lookup_delivery_in_original_read(at))
-      })
-      .map_err(issue => Adoption(issue))
-      .bind(value => value)
-  }
+      }
+      original
+      .prepare_saved_read_in_original(
+        read,
+        journal,
+        runtime,
+        parsed,
+        now,
+        lookup=true,
+        https_subject~,
+        https_download=https_subject is Some(_),
+      )
+      .bind(selected => selected.lookup_delivery_in_original_read(at))
+    })
+    .map_err(issue => Adoption(issue))
+    .bind(value => value)
   original.return_saved_read(read, reply)
 }
 
