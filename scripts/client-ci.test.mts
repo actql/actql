@@ -22,6 +22,7 @@ import {parse as parseJavaScript, type AnyNode, type AwaitExpression, type CallE
 import {runRestActualCommon} from './ci-rest-actual-common.mjs';
 import {stagePackedModelDiagnostic} from './packed-fixture-support.mjs';
 import {CLIENT_PACKAGES} from './packed-client-packages.mjs';
+import {openNativeGraphSourceHost} from './fixtures/native-graph-source-host.mjs';
 import {lockedClientTransport} from './prepare-packed-client-install-cache.mjs';
 import {packedRecordApprovalInvocation, stagePackedRecordApprovalFixtures} from './record-approval-ci-input.mjs';
 import {optionalEffectCases} from './fixtures/two-source-optional-effect.mjs';
@@ -795,10 +796,14 @@ test('normal distribution executes all original Explanation consumers once after
     assert.equal(consumer!.run!.split(/\s+/u).filter(value => value === file).length, 1, file);
   }
   const prerequisite = job.steps.find(step => step.id === 'distribution-preparation');
+  const nativeRuntime = job.steps.find(step => step.id === 'distribution-local-runtime');
   assert(prerequisite && job.steps.indexOf(prerequisite) < job.steps.indexOf(consumer!));
-  assert.equal(consumer!.if!, "${{ !cancelled() && steps.distribution-preparation.outcome == 'success' }}");
+  assert(nativeRuntime && job.steps.indexOf(nativeRuntime) < job.steps.indexOf(consumer!));
+  const wireReady = "${{ !cancelled() && steps.distribution-preparation.outcome == 'success' }}";
+  assert.equal(consumer!.if!, "${{ !cancelled() && steps.distribution-preparation.outcome == 'success' && steps.distribution-local-runtime.outcome == 'success' }}");
   assert.equal(consumer!['continue-on-error'], undefined);
-  assert.deepEqual(consumer!.env!, {...prerequisite.env, ACTQL_TEST_LOCAL_NODE_PREBUILT: '1'});
+  assert.deepEqual(consumer!.env!, {...prerequisite.env, ACTQL_TEST_LOCAL_NODE_PREBUILT: '1',
+    ACTQL_TEST_NATIVE_LOCAL_CLI: nativeRuntime.with?.['test-cli-path']});
   const custody = 'adapters/host-node/client-preparation-custody-public.test.mjs';
   const callerJob = jobs['client-distribution-callers'];
   const custodyPreparation = callerJob.steps.find(step => step.id === 'distribution-preparation');
@@ -806,7 +811,7 @@ test('normal distribution executes all original Explanation consumers once after
   assert.equal(recipe.filter((command: string) => command.split(/\s+/u).includes(custody)).length, 1);
   assert.equal(custodySteps.length, 1);
   assert(custodyPreparation && callerJob.steps.indexOf(custodyPreparation) < callerJob.steps.indexOf(custodySteps[0]));
-  assert.equal(custodySteps[0].if, consumer!.if);
+  assert.equal(custodySteps[0].if, wireReady);
   assert.equal(custodySteps[0]['continue-on-error'], undefined);
   assert.match(readFileSync(new URL('../' + custody.replace(/\.mjs$/u, '.mts'), import.meta.url), 'utf8'),
     /test\('cold Explanation refuses foreign Facts and bounds the physical read before copying'/u);
@@ -930,11 +935,16 @@ test('the original client check succeeds only when every producer and acceptance
 });
 
 test('local commands remain available for each independently retryable group', () => {
+  const installDependencies = [
+    'npm ci',
+    'npm ci --prefix packages/provider-ai-sdk --ignore-scripts --legacy-peer-deps',
+    'npm ci --prefix adapters/connectors/duckdb/node --ignore-scripts',
+  ];
   for (const name of [...consumers, 'client-salesforce']) {
     const child = spawnSync(process.execPath, ['scripts/local-checks.mjs', 'run', name, '--dry-run'], {cwd: root, encoding: 'utf8'});
     assert.equal(child.status, 0, child.stderr);
     for (const command of runs(name)) {
-      if (command === 'npm ci' || command === 'npm ci --prefix packages/provider-ai-sdk --ignore-scripts --legacy-peer-deps') {
+      if (installDependencies.includes(command)) {
         assert(!child.stdout.includes(command), 'Local checks retain installed dependencies');
       } else assert(child.stdout.includes(name === 'client-packed'
         ? command.replace('${{ matrix.query-part }}', 'portable') : command));
@@ -1320,17 +1330,31 @@ test('packed Query Source Hosts and reopens retain the published fixture policy'
     clientLocalResourcePolicyModelRequestByteCeiling(value: object) {assert.equal(value, originalPolicy); return 65536n;},
     clientProgramCheckEnvironment: () => ({}),
   };
+  const projectionDirectory = '/app/projection-local-state';
+  const adoptedPolicies = new Map<string, unknown>();
+  await openNativeGraphSourceHost({sourceOnly: false, standardResultStore: true, installation: '/app',
+    stateDirectory: projectionDirectory, cases: [{results: {answer: {}}}], observeDispatch() {}},
+  async () => {}, {
+    async readProfile(path) {
+      assert.equal(path, '/app/source-profile.json');
+      return JSON.stringify({checkEnvironmentWire: publishedWire});
+    },
+    async adopt(_installation, directory, capacity) {adoptedPolicies.set(directory, capacity);},
+  });
   let checked = 0;
   function checkOptions(text: string, node: AnyNode, policy: unknown, embedded: boolean) {
     const options = new Function('hostCapacityPolicy', 'root', 'join', 'sourceProfilePath', 'process',
-      'remoteAuthorization', 'readFileSync',
+      'remoteAuthorization', 'readFileSync', 'directory',
       'return (' + text.slice(node.start, node.end) + ');')(policy, '/app', join, '/app/source-profile.json',
       {env: {}, cwd: () => '/app'}, remoteAuthorization, (path: string, encoding: 'utf8') => {
         assert.equal(path, 'remote-authorization.json'); assert.equal(encoding, 'utf8');
         return JSON.stringify(remoteAuthorization);
-      });
+      }, projectionDirectory);
     if (!embedded) assert.deepEqual(options.authorization, remoteAuthorization);
-    const selected = embedded ? options.installation?.hostCapacityPolicy : options.hostCapacityPolicy;
+    const selected = embedded
+      ? options.installation.directory === undefined ? options.installation.hostCapacityPolicy
+        : adoptedPolicies.get(options.installation.directory)
+      : options.hostCapacityPolicy;
     const effective = selectInstalledLocalMaterializationEnvironment(moon as LocalPolicyRuntime, baseWire.trimEnd(), selected);
     const composed = composeInstalledCheckEnvironment(moon, effective, effective, publishedWire);
     assert.deepEqual(JSON.parse(composed).host_policy_profile, published.host_policy_profile);

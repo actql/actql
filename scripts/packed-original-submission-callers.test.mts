@@ -36,8 +36,9 @@ type FakeFetch = typeof globalThis.fetch;
 const source = readFileSync(new URL('./test-node-client-package.mjs', import.meta.url), 'utf8');
 const tree = parse(source, {ecmaVersion: 'latest', sourceType: 'module'});
 function actor(name: string) {
-  const writer = tree.body.map(node => (node as SyntaxNode).expression?.argument).find(node =>
-    node?.callee?.name === 'writeFile' && node.arguments[0]?.arguments?.some(value => value.value === name));
+  const [writer] = nodes(tree, node => node.type === 'CallExpression' &&
+    node.callee.name === 'writeFile' && node.arguments[0]?.callee?.name === 'join' &&
+    node.arguments[0].arguments.some(value => value.value === name));
   assert(writer, name);
   assert.equal(writer.arguments[1].expressions.length, 0);
   return writer.arguments[1].quasis[0].value.cooked;
@@ -442,14 +443,25 @@ test('packed lost-reply callers keep the sent SDK candidate and only look it up'
   const client = await sdk.connect({mode: 'remote', endpoint: 'https://packed.example/', token: 'fixture-token', durability: 'durable'});
   t.after(() => client.close());
   const smoke = actor('smoke.mjs');
-  const fragments = [
-    'let remoteReplyLost = false;' + between(smoke, 'let remoteReplyLost = false;', "assert.equal((await resumedRemote.wait()).status, 'succeeded');"),
-    'let acquiredReplyLost = false;' + between(smoke, 'let acquiredReplyLost = false;', "assert.equal((await recoveredAcquired.wait()).status, 'succeeded');"),
+  const adopted = actor('adopted-acquired-lost-ack.mjs');
+  const attempts = [
+    () => new Function('assert', 'installedRemote', 'document', 'originalFetch', 'getSubmissionInput',
+      'return (async () => {let remoteReplyLost = false;' +
+      between(smoke, 'let remoteReplyLost = false;', "assert.equal((await resumedRemote.wait()).status, 'succeeded');") +
+      '})();')(assert, client, '{}', originalFetch, sdk.getSubmissionInput),
+    () => new Function('assert', 'client', 'acquiredDocument', 'originalFetch', 'getSubmissionInput',
+      'endpoint', 'signal', 'originalRef',
+      'return (async () => {let acquiredReplyLost = false; let checkedFailure;' +
+      between(adopted, 'let acquiredReplyLost = false;', 'const [reservedRef]') +
+      'await checkedFailure; globalThis.fetch = originalFetch; const reservedRef = originalRef();' +
+      'const foundAcquired = ' + between(adopted, 'const foundAcquired = ',
+        "assert.equal((await recoveredAcquired.wait({signal})).status, 'succeeded');") +
+      '})();')(assert, client, '{}', originalFetch, sdk.getSubmissionInput, 'https://packed.example',
+      AbortSignal.timeout(3000), () => outcomes.get(packets.at(-1)!.body.submissionRef.nonce)!.admission.ref),
   ];
-  for (const fragment of fragments) {
+  for (const attempt of attempts) {
     const before = packets.length;
-    await new Function('assert', 'installedRemote', 'document', 'acquiredDocument', 'originalFetch', 'getSubmissionInput',
-      'return (async () => {' + fragment + '})();')(assert, client, '{}', '{}', originalFetch, sdk.getSubmissionInput);
+    await attempt();
     assert.deepEqual(packets.slice(before).map(value => value.operation), ['submit-named-intent', 'lookup-submission', 'attach']);
     assert.deepEqual(packets[before + 1].body.submissionRef, packets[before].body.submissionRef);
     assert.deepEqual(packets[before + 2].body.ref, outcomes.get(packets[before].body.submissionRef.nonce)!.admission.ref);
