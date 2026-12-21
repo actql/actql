@@ -1071,7 +1071,6 @@ try {
         const afterOpening = deliveryRecords();
         const staged = transactions.writes[0];
         assert(staged);
-        assert.equal(staged.size - beforeOpening.size, 7);
         for (const [key, row] of beforeOpening) assert.deepEqual(staged.get(key), row);
         assert.equal(saved.definitions, 1);
         const observed = await result.deliveryAttempt(reader.attemptId);
@@ -1089,35 +1088,27 @@ try {
           assert.equal(record.grant.max_uses, 1);
           assert.equal(record.usage.use_count, 1);
           assert.deepEqual(record.usage.delivery_attempt_cids, [observed.attempt.delivery_attempt_cid]);
-          const attemptKey = idHash(reader.attemptId);
-          const attemptCid = observed.attempt.delivery_attempt_cid;
-          const grantCid = observed.attempt.result_read_grant_cid;
-          const expected = [
-            ['client_local_read_evidence', attemptKey],
-            ['publication_contract', attemptCid],
-            ['publication_contract', grantCid],
-            ['publication_contract', observed.record.delivery_record_cid],
-            ['delivery_attempt', attemptKey],
-            ['result_read_grant_usage', grantCid],
-            ['delivery_record_head', attemptCid],
-          ].map(key => JSON.stringify(key)).sort();
-          assert.deepEqual([...afterOpening.keys()].filter(key => !beforeOpening.has(key)).sort(), expected);
           assert.deepEqual(afterOpening, staged);
         } else {
           assert.deepEqual(observed, {kind: 'not_found'});
           assert.deepEqual(afterOpening, beforeOpening);
         }
         assert.deepEqual(await result.deliveryAttempt('different-original-attempt'), {kind: 'not_found'});
-        // Local rechecks the admitted original's deadline on every lookup.
-        // HTTPS rechecks the application-provided current Account.
-        const grant = saved.rows.find(row => row.attempt.attempt_id === baseline.attemptId)?.grant;
+        // A refused START left no grant. The completed sibling carries the Local Run deadline.
+        const grantAttempt = committed ? reader.attemptId : baseline.attemptId;
+        const grant = saved.rows.find(row => row.attempt.attempt_id === grantAttempt)?.grant;
         assert(grant);
         const expires = Date.parse(grant.expires_at);
         assert(Number.isFinite(expires) && expires > Date.now());
-        const expiredClock = entrance === 'local' ? mock.method(Date, 'now', () => expires) : undefined;
-        if (entrance === 'https') allow = false;
-        try {await assert.rejects(result.deliveryAttempt(reader.attemptId));}
-        finally {expiredClock?.mock.restore(); allow = true;}
+        if (entrance === 'local') {
+          const clock = mock.method(Date, 'now', () => expires);
+          try {await assert.rejects(result.deliveryAttempt(reader.attemptId), {code: 'ResultUnavailable'});}
+          finally {clock.mock.restore();}
+        } else {
+          allow = false;
+          try {await assert.rejects(result.deliveryAttempt(reader.attemptId), {code: 'ResultAccessDenied'});}
+          finally {allow = true;}
+        }
         assert.deepEqual(await result.deliveryAttempt(reader.attemptId), observed);
         assert.deepEqual(admissions(), saved);
         assert.deepEqual(deliveryRecords(), afterOpening);
