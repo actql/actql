@@ -62,7 +62,7 @@ extern "js" fn InstalledEffectMappingBorrow::borrow_saved_rows(
   #|   try {
   #|     return owner.borrowSavedCreate({member: input.selected_effect,
   #|       recovery: input.recovery, rows: input.rows, current: input.current,
-  #|       afterValueWire: input.after_value_wire, reserveRecovery: input.reserve});
+  #|       afterValueWire: input.after_value_wire, checkedPreview: input.checked_preview, reserveRecovery: input.reserve});
   #|   } catch (error) {
   #|     return {refusal: error?.code};
   #|   }
@@ -88,6 +88,11 @@ extern "js" fn InstalledSavedEffectRows::extent(
 extern "js" fn InstalledSavedEffectRows::confirmation_extent(
   self : Self,
 ) -> @client.ClientInstalledEffectOperationExtent? = "rows => rows.confirmationExtent"
+
+///|
+extern "js" fn InstalledSavedEffectRows::prepare_member_check(
+  self : Self,
+) -> InstalledSavedEffectRead = "rows => rows.prepareMemberCheck?.()"
 
 ///|
 extern "js" fn InstalledSavedEffectRows::check_extent(
@@ -353,6 +358,37 @@ extern "js" fn InstalledSavedEffectProjection::target_current(
 ) -> Bool = "value => value?.targetCurrent === true"
 
 ///|
+extern "js" fn InstalledSavedEffectProjection::has_target_decision(
+  self : Self,
+) -> Bool = "value => typeof value?.targetCurrent === 'boolean'"
+
+///|
+extern "js" fn InstalledSavedEffectProjection::target_version(
+  self : Self,
+) -> String? = "value => typeof value?.versionCid === 'string' ? value.versionCid : undefined"
+
+///|
+extern "js" fn InstalledSavedEffectProjection::target_absent(
+  self : Self,
+) -> Bool = #| value => value?.state === 'absent'
+
+///|
+fn InstalledSavedEffectProjection::matches_saved_target(
+  self : Self,
+  expected_version : String?,
+) -> Bool? {
+  match expected_version {
+    Some(expected) =>
+      match self.target_version() {
+        Some(version) => Some(version == expected)
+        None if self.target_absent() => Some(false)
+        None => None
+      }
+    None => Some(self.target_current())
+  }
+}
+
+///|
 fn InstalledRegisteredEffectWork::exchange(
   self : Self,
   select : (String) -> InstalledEffectHttpSelection?,
@@ -464,9 +500,21 @@ fn InstalledRegisteredEffectWork::borrow(
       Err(HostAttestationOriginal(TransactionUnknown))
     }
   }
+  let selected_check = rows.prepare_member_check()
+  let member_check = if selected_check.supplied() {
+    match self.bind_read(selected_check, selected_check.extent(), reply => {
+      if reply.has_target_decision() { Some(reply.target_current()) } else { None }
+    }) {
+      Ok(read) => Some(read)
+      Err(issue) => return Err(issue)
+    }
+  } else {
+    None
+  }
   Ok({
     extent: rows.extent(),
     confirmation_extent: rows.confirmation_extent(),
+    member_check,
     target_check: rows
     .check_extent()
     .map(extent => {
@@ -481,12 +529,11 @@ fn InstalledRegisteredEffectWork::borrow(
           guard target.supplied() else {
             return Err(HostAttestationUnavailable)
           }
+          guard input.rows.get(ordinal) is Some(selected) else {
+            return Err(HostAttestationUnavailable)
+          }
           self.bind_read(target, extent, reply => {
-            if reply.target_current() {
-              Some(())
-            } else {
-              None
-            }
+            reply.matches_saved_target(selected.guard_version_cid)
           })
         },
       )

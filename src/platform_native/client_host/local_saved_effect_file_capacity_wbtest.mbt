@@ -71,3 +71,51 @@ test "saved target transfer shares funded working bytes and retains consumed his
   assert_eq(@resources.ledger_usage(ledger), completed)
   assert_true(@resources.capacity_reservation_matches(ledger, working, 8L, 8L))
 }
+
+///|
+test "registered saved Effect accounts one member read before the row operations" {
+  let extent = (operation, retained, peak) => {
+    @local.prepare_installed_effect_operation_extent(
+      operation,
+      @execution.execution_capacity(retained, peak).unwrap(),
+      0L,
+      true,
+    ).unwrap()
+  }
+  let member_extent = extent("describe", 11L, 120L)
+  let target_extent = extent("observe", 7L, 30L)
+  let check : NativeRegisteredEffectRead[Bool, Unit] = {
+    resource: "record",
+    request: { operation: "describe", verb: "GET", path: "/describe", body: "", },
+    operation: {
+      resource_origin: "https://example.invalid",
+      operation: "describe",
+      path: "/describe",
+      secret_path: "test",
+      verb: Get,
+      max_request_bytes: 0,
+      request_headers: None,
+      response_headers: None,
+    },
+    extent: member_extent,
+    exchange: (_, _) => Err(@effect.DefinitelyNotSent(())),
+    project: _ => None,
+  }
+  let original : NativeRegisteredEffectApplication[Unit] = {
+    extent: extent("write", 23L, 90L),
+    confirmation_extent: Some(extent("confirm", 19L, 110L)),
+    member_check: None,
+    target_check: Some((target_extent, (_, _) => Err(HostAttestationUnavailable))),
+    request: _ => Err(HostAttestationUnavailable),
+    exchange: (_, _, _) => (_, _) => Err(@effect.DefinitelyNotSent(())),
+    unsent: (),
+    project: (_, _) => Err(HostAttestationUnavailable),
+    return_transport: () => true,
+  }
+  let create = original.application_capacity().unwrap()
+  assert_eq(@execution.execution_capacity_retained_bytes(create), 49L)
+  assert_eq(@execution.execution_capacity_execution_bytes(create), 140L)
+  let update = { ..original, member_check: Some(check), }.application_capacity().unwrap()
+  assert_eq(@execution.execution_capacity_retained_bytes(update), 60L)
+  assert_eq(@execution.execution_capacity_execution_bytes(update), 151L)
+}

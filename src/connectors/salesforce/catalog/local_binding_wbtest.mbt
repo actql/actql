@@ -188,6 +188,10 @@ test "Local catalog binding never accepts an equal-resource Site observation" {
       local_catalog_test_binding(),
     ),
   )
+  let original = prepare_owned_write_projection(
+    site, site.binding, "Account", WriteUpdateById, ["Name"], 1,
+  ).unwrap()
+  assert_true(recheck_write_projection(original, local_observation) is Err(ForeignCurrentObservation))
 }
 
 ///|

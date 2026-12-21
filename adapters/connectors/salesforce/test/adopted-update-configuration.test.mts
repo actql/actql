@@ -166,7 +166,22 @@ test('registered Update retains the constructed request against the saved dispat
   org.setNameUpdateable(true);
   const resumedDispatch = {runInvocationCid, dispatchRequestCid: cid('9')};
   const fresh = await driver.describe({member, ...resumedDispatch, label: 'fresh'});
-  driver.recheckRequests({entries: [{request: requestRows[0]}], current: fresh});
+  const entriesToSend = [{request: requestRows[0]}];
+  driver.recheckRequests({entries: entriesToSend, current: fresh});
+  const originalTarget = observed[order[0]];
+  const readTarget = async (useId: string) => (await driver.observeTargets({
+    entries: entriesToSend, current: fresh,
+    authorizationForRow: () => ({...org.observe, useId}),
+  }))[0];
+  org.setRecord('a00000000000001', {Name: 'changed-outside'});
+  const driftedTarget = await readTarget('recovered-update-drifted-target');
+  assert.equal(driftedTarget.identity, originalTarget.identity);
+  assert.deepEqual(driftedTarget.before, {Name: 'changed-outside'});
+  assert.notEqual(driftedTarget.versionCid, originalTarget.versionCid);
+  assert.equal(org.seen.filter(exchange => exchange.method === 'PATCH').length, 0);
+  org.setRecord('a00000000000001', {Name: 'record-1'});
+  const currentTarget = await readTarget('recovered-update-current-target');
+  assert.deepEqual(currentTarget, originalTarget);
   const decision = await org.authorization.authorize('effect_commit', {
     connection: org.site.connection, resource: member.resource, operation: 'effect',
   }, {subjectCid: runInvocationCid});

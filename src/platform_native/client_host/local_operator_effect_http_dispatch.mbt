@@ -659,7 +659,7 @@ async fn[Cause] NativeLocalEffectResumeOriginal::check_saved_registered_http_tar
   run_id : String,
   ordinal : Int32,
   row : NativeRegisteredEffectHttpRow,
-  check : NativeRegisteredEffectRead[Unit, Cause],
+  check : NativeRegisteredEffectRead[Bool, Cause],
   exchange : @credential_resource.NativeLocalCredentialExchange[Cause],
   unsent : Cause,
 ) -> Result[Bool, NativeLocalInitialHostAttestationIssue] noraise {
@@ -694,8 +694,13 @@ async fn[Cause] NativeLocalEffectResumeOriginal::check_saved_registered_http_tar
   }
   self
   .observe_operator_effect_http_use(prepared, exchange, unsent, controlled~)
-  .map(response => (check.project)(response) is Some(_))
   .map_err(_ => HostAttestationUnavailable)
+  .bind(response => {
+    match (check.project)(response) {
+      Some(current) => Ok(current)
+      None => Err(HostAttestationUnavailable)
+    }
+  })
 }
 
 ///|
