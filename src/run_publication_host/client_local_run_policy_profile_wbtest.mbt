@@ -218,6 +218,10 @@ test "an Effect uses the 24 and 25 hour window without changing the HTTPS defaul
   ).unwrap()
   let wire = client_local_run_policy_profile_wire(profile)
   assert_eq(admit_client_local_run_policy_profile(wire, common), Ok(profile))
+  assert_true(
+    select_client_local_run_policy_profile(wire, common, ConfiguredHost, None)
+    is Err(ForeignProfile),
+  )
   assert_eq(
     admit_client_local_run_policy_profile(
       wire.replace(old="\"read_for_ms\":3600000", new="\"read_for_ms\":3600001"),
