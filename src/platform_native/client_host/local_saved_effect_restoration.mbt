@@ -625,28 +625,30 @@ fn NativeLocalSavedEffectReview::read_saved_effect_capture(
     Ok(_) => ()
     Err(issue) => return Err(issue)
   }
-  let (extent, layout) = match
-    self.store.effect_capture_restore_construction(definition, cid) {
-    Ok(value) => value
-    Err(issue) => return Err(Journal(PublicationObservation(issue)))
-  }
-  match
-    self.capture.prepare_private_store_layouts_construction(
-      1,
-      _ => Some(layout),
-      additional_retained=self._retained_constructor_bytes,
-    ) {
-    Ok(retained) => self._retained_constructor_bytes = retained
-    Err(Original(issue)) => return Err(issue)
-    Err(_) => return Err(Encoding)
-  }
-  match self.saved_capture_store_current() {
-    Ok(_) => ()
-    Err(issue) => return Err(issue)
-  }
-  extent
-  .read_original_wire(self.capture.crypto, key)
-  .map_err(issue => Journal(PublicationObservation(issue)))
+  self.store
+  .observe_effect_capture(
+    definition,
+    cid,
+    self.capture.crypto,
+    layout => {
+      match
+        self.capture.prepare_private_store_layouts_construction(
+          1,
+          _ => Some(layout),
+          additional_retained=self._retained_constructor_bytes,
+        ) {
+        Ok(retained) => self._retained_constructor_bytes = retained
+        Err(Original(issue)) => return Err(issue)
+        Err(_) => return Err(Encoding)
+      }
+      self.capture.check_original_read_lifetime().map(_ => key)
+    },
+    @publication_store.standalone_publication_read_entry(),
+  )
+  .map_err(issue => {
+    NativeLocalAdoptionIssue::Journal(PublicationObservation(issue))
+  })
+  .bind(value => value)
 }
 
 ///|

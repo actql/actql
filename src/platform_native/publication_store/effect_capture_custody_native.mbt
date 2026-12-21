@@ -97,30 +97,17 @@ struct EffectCaptureCustody {
 }
 
 ///|
-// Scalar observation tied to this exact Store and holding. The authenticated
-// continuation supplies the expected semantic identity, never the row key.
-struct EffectCaptureReadExtent {
-  store : Store
-  holding : String
-  semantic_cid : String
-  header : @sqlite.NativeJournalHeader
-}
-
-///|
-/// Observe only the original capture's SQLite type, revision and extent.
-pub fn Store::effect_capture_restore_construction(
+/// Fund the exact ciphertext extent and authenticate its body in one Store
+/// Read. The continued Run supplies its semantic identity, never the row key.
+pub fn[Issue] Store::observe_effect_capture(
   self : Store,
   definition : @publication.PublicationContract,
   semantic_cid : String,
-) -> Result[
-  (EffectCaptureReadExtent, PrivateEvidenceCustodyConstruction),
-  NativePublicationStoreIssue,
-] {
-  self.with_read(fn(store_read) {
-    match require_store_open(self) {
-      Ok(_) => ()
-      Err(issue) => return Err(issue)
-    }
+  crypto : @signature.Library,
+  fund : (PrivateEvidenceCustodyConstruction) -> Result[Bytes, Issue],
+  entry : NativePublicationReadEntry,
+) -> Result[Result[String, Issue], NativePublicationStoreIssue] {
+  entry.with_read(self, read => {
     guard @publication.effect_computation_record_holding_cid(
         definition,
         self.authority_cid,
@@ -129,7 +116,7 @@ pub fn Store::effect_capture_restore_construction(
       return Err(InvalidConfiguration)
     }
     let header = match
-      store_read.observe_body_extent("effect_capture_custody", holding) {
+      read.rows.observe_body_extent("effect_capture_custody", holding) {
       Ok(value) => value
       Err(issue) => return Err(Database(issue))
     }
@@ -144,32 +131,22 @@ pub fn Store::effect_capture_restore_construction(
       // envelope dominates the UTF8 plaintext's byte and UTF16 unit counts.
       owned_utf16_units: layout.retained.owned_utf16_units + header.body_bytes,
     }
-    Ok(
-      ({ store: self, holding, semantic_cid, header, }, { ..layout, retained, }),
-    )
-  })
-}
-
-///|
-/// Open the exact observed capture extent after the caller funds it. This
-/// returns authenticated wire for the original constructor, without a new
-/// holding, cleanup handle or permission.
-pub fn EffectCaptureReadExtent::read_original_wire(
-  self : EffectCaptureReadExtent,
-  crypto : @signature.Library,
-  key : Bytes,
-) -> Result[String, NativePublicationStoreIssue] {
-  self.store.with_read(fn(read) {
-    self.store.read_private_evidence_wire_at_extent(
+    let key = match fund({ ..layout, retained, }) {
+      Ok(value) => value
+      Err(issue) => return Ok(Err(issue))
+    }
+    self
+    .read_private_evidence_wire_at_extent(
       "effect_capture_custody",
-      self.holding,
-      self.header,
+      holding,
+      header,
       "effect_capture",
-      self.semantic_cid,
+      semantic_cid,
       crypto,
       key,
-      read,
+      read.rows,
     )
+    .map(wire => Ok(wire))
   })
 }
 
