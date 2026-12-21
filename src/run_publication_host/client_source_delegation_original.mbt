@@ -224,10 +224,15 @@ pub fn ClientSourceDelegationOriginal::permits_current_read(
   client_request_identity_relation(self.request, request) is SameRequest &&
   self.decisions.any(decision => {
     @authorization.dispatch_authorization_basis(decision)
-      is HostPermit(subject, authority, _) &&
+    is HostPermit(subject, authority, _) &&
     authorities.contains(authority) &&
     @authorization.dispatch_authorization_matches(
-      decision, account, tuple, Acquisition, subject.subject_cid, client_request_scope_cid(request),
+      decision,
+      account,
+      tuple,
+      Acquisition,
+      subject.subject_cid,
+      client_request_scope_cid(request),
     )
   })
 }

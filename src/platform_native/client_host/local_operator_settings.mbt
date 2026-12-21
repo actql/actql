@@ -514,7 +514,8 @@ fn local_source_acquisition_answering_authorities(
   fields : @decode.ObjectView,
   funding : ((Int64, Int64) -> Bool)?,
 ) -> Array[(String, Array[String])] raise NativeLocalOperatorSettingsIssue {
-  guard @decode.lookup(fields, "source_acquisition_answering_authorities") is Some(cursor) else {
+  guard @decode.lookup(fields, "source_acquisition_answering_authorities")
+    is Some(cursor) else {
     return []
   }
   let invalid = "InvalidLocalSourceAcquisitionAnsweringAuthority"
@@ -522,12 +523,18 @@ fn local_source_acquisition_answering_authorities(
     operator_settings_stop(invalid)
   }
   operator_settings_array_prepare(funding, count)
-  guard @decode.elements(cursor) is Ok(entries) else { operator_settings_stop(invalid) }
+  guard @decode.elements(cursor) is Ok(entries) else {
+    operator_settings_stop(invalid)
+  }
   let scopes = @shape.key_admission()
   let selected : Array[(String, Array[String])] = []
   for entry in entries {
     let fields = native_local_operator_settings_object(
-      funding, entry, ["source_ref", "answering_authorities"], 4, invalid,
+      funding,
+      entry,
+      ["source_ref", "answering_authorities"],
+      4,
+      invalid,
     )
     let source = local_settings_text(fields, "source_ref")
     guard !source.contains("\u{0}") &&
@@ -539,13 +546,18 @@ fn local_source_acquisition_answering_authorities(
     // Fund both the original slots and the answering-authority owner's sorted list.
     operator_settings_array_prepare(funding, count)
     operator_settings_array_prepare(funding, count)
-    guard @decode.elements(values) is Ok(values) else { operator_settings_stop(invalid) }
+    guard @decode.elements(values) is Ok(values) else {
+      operator_settings_stop(invalid)
+    }
     let names : Array[String] = []
     for value in values {
-      guard @decode.text(value) is Ok(name) else { operator_settings_stop(invalid) }
+      guard @decode.text(value) is Ok(name) else {
+        operator_settings_stop(invalid)
+      }
       names.push(name)
     }
-    guard @authorization.admit_decision_answering_authorities(names) is Ok(authorities) else {
+    guard @authorization.admit_decision_answering_authorities(names)
+      is Ok(authorities) else {
       operator_settings_stop(invalid)
     }
     selected.push((source, authorities))
@@ -723,7 +735,9 @@ pub fn admit_native_local_operator_settings(
     snapshot_bytes: snapshot,
     installation_files,
     calendar_table,
-    source_acquisition_answering_authorities: local_source_acquisition_answering_authorities(fields, funding),
+    source_acquisition_answering_authorities: local_source_acquisition_answering_authorities(
+      fields, funding,
+    ),
     initial_host_signing,
     effect_http_installation,
     model_authorization_file: match

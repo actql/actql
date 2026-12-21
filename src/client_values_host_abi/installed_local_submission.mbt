@@ -1617,7 +1617,10 @@ fn installed_local_submit_policy(
     ConfiguredHttps(principal, realization, account) =>
       journal
       .admit_configured_https_write_in_original_read(
-        principal, account, realization, source_answer~,
+        principal,
+        account,
+        realization,
+        source_answer~,
       )
       .map_err(issue => ConfiguredHttpsWrite(issue))
       .bind(write => {

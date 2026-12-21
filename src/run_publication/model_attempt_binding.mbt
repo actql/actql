@@ -638,7 +638,9 @@ fn bind_model_http_failure_original(
         "ACTQL_E_MODEL_PROVIDER_ERROR", "The Model provider returned an HTTP error",
       )
     "budget_exceeded" if success_status =>
-      ("ACTQL_E_MODEL_BUDGET_EXCEEDED", "The Model response exceeded the token budget")
+      (
+        "ACTQL_E_MODEL_BUDGET_EXCEEDED", "The Model response exceeded the token budget",
+      )
     "schema_invalid" if success_status => model_http_schema_invalid_diagnostic()
     "refusal" if success_status =>
       ("ACTQL_E_MODEL_REFUSAL", "The Model provider refused the request")

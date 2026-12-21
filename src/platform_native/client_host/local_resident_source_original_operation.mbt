@@ -62,7 +62,8 @@ pub fn NativeLocalHostConnection::prepare_original_cooperative_resident_source_w
 ) -> Result[NativeLocalResidentSourceEntry, NativeClientSourceWorkIssue] {
   if source_delegation is Some(original) &&
     !resident_source_delegation_matches_work(
-      original, request, definition, prepared, managed, installations, principal, connection,
+      original, request, definition, prepared, managed, installations, principal,
+      connection,
     ) {
     return Err(OriginalRunNotCurrent)
   }
@@ -481,9 +482,14 @@ fn NativeLocalJournalCapture::resident_sources_allowed_before_selection(
         tuple => {
           match self.evaluate_read_account(account, tuple) {
             @authorization.Allow(_) => true
-            @authorization.Delegate(_) => allow_configured_delegation &&
+            @authorization.Delegate(_) =>
+              allow_configured_delegation &&
               write.source_answer is Some(_) &&
-              self.source_acquisition_answering_authorities(write, tuple.resource) is Some(_)
+              self.source_acquisition_answering_authorities(
+                write,
+                tuple.resource,
+              )
+              is Some(_)
             _ => false
           }
         },

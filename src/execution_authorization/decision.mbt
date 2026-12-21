@@ -126,7 +126,8 @@ pub fn prepare_decision_request(
   if !valid_cid(context_cid) {
     return Err(InvalidContextCid)
   }
-  let authorities = match admit_decision_answering_authorities(answering_authorities) {
+  let authorities = match
+    admit_decision_answering_authorities(answering_authorities) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }

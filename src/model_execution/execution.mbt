@@ -1375,7 +1375,8 @@ fn advance_model_execution_owned(
     Ok(@bounded.FailedWith(issue, progress~, work~)) => {
       // Adopted failures already recorded their attempt. The advanced slot
       // cursor can now point at an unrelated window peer.
-      if !(issue is Provider(_)) && !(state.progress.phase is FailAfterSettlement) {
+      if !(issue is Provider(_)) &&
+        !(state.progress.phase is FailAfterSettlement) {
         finish_model_attempt_failure(state, issue)
       }
       Ok(Failed(issue, progress, work))

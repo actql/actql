@@ -685,7 +685,9 @@ fn NativeLocalRetainedProductOpening::select_operator_adoption(
     if !settings.source_acquisition_answering_authorities.is_empty() {
       guard source is Some(Resident(original)) &&
         settings.source_acquisition_answering_authorities.all(selection => {
-          original.settings.sources.any(source => source.source_ref == selection.0)
+          original.settings.sources.any(source => {
+            source.source_ref == selection.0
+          })
         }) else {
         return Err(CustodyLost)
       }
