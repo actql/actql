@@ -2423,6 +2423,11 @@ pub(all) struct NativeLocalFileEffectPorts[ScopeIssue] {
   report_target : (NativeLocalFileEffectTargetIssue) -> Unit
 }
 
+pub(all) struct NativeLocalFileEffectRunOutcome {
+  accepted : NativeClientSubmittedIntentRecord
+  failure : Error?
+}
+
 pub(all) enum NativeLocalFileEffectSourceIssue {
   Route
   Read(@client_local_host.ClientInstalledManagedRunIssue)
@@ -2498,7 +2503,7 @@ pub fn NativeLocalFileEffectWork::close_request(Self, @client_local_host.ClientI
 pub fn NativeLocalFileEffectWork::issue_direct_file_source_evidence(Self, @client_local_host.ClientInstalledManagedRun, @run_publication_host.PreparedClientEffectRun, @physical_strategy_host.CapturedEffectRunDAG, String, String) -> Result[NativeLocalFileEffectEvidence, NativeLocalEffectSourceIdentityIssue]
 pub fn NativeLocalFileEffectWork::new(NativeLocalEffectCompilation, @run_publication_host.PreparedClientEffectComputation, @client_local_host.ClientInstalledEffectManagedPlan, Array[Array[@execution_relation.ExecutionCapacity]]) -> Self
 pub fn NativeLocalFileEffectWork::retire_direct_source_evidence(Self) -> Result[Unit, NativeLocalEffectSourceIdentityIssue]
-pub async fn[ScopeIssue] NativeLocalFileEffectWork::run_in_original_read(Self, NativeLocalJournalCapture, NativeLocalRunPolicyBinding, @client_local_host.ClientLocalRunInstallationData, NativeLocalFileEffectSubmission, @client_local_host.ClientInstalledManagedRun, Array[LocalProjectMockWriteInstallation], Int32, NativeLocalFileEffectPorts[ScopeIssue], model~ : NativeLocalFileEffectModelPorts, registered? : NativeLocalRegisteredEffectPorts?) -> NativeClientSubmittedIntentRecord
+pub async fn[ScopeIssue] NativeLocalFileEffectWork::run_in_original_read(Self, NativeLocalJournalCapture, NativeLocalRunPolicyBinding, @client_local_host.ClientLocalRunInstallationData, NativeLocalFileEffectSubmission, @client_local_host.ClientInstalledManagedRun, Array[LocalProjectMockWriteInstallation], Int32, NativeLocalFileEffectPorts[ScopeIssue], model~ : NativeLocalFileEffectModelPorts, registered? : NativeLocalRegisteredEffectPorts?) -> NativeLocalFileEffectRunOutcome
 pub fn NativeLocalFileEffectWork::stop_direct_source_scan(Self) -> Bool
 
 pub(all) enum NativeLocalFileModelPreparationIssue {

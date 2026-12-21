@@ -48,8 +48,7 @@ async fn LocalCommandBusinessPreparation::run_mock_file_effect(
   } else {
     issue => self.stop_mock_model_effect_review(issue)
   }
-  ignore(
-    state.run_in_original_read(
+  let outcome = state.run_in_original_read(
       self.capture,
       policy,
       installation,
@@ -74,14 +73,21 @@ async fn LocalCommandBusinessPreparation::run_mock_file_effect(
           self.drive_original_model_io(work, store)
         },
       },
-    ),
   ) catch {
-    @local_host.NativeLocalFileEffectUnrecordedFailure(failure, _) =>
+    @local_host.NativeLocalFileEffectUnrecordedFailure(failure, _) => {
       project(failure) catch {
         ClientStop(message) =>
           stop(message + " (the Run failure could not be recorded)")
       }
-    issue => project(issue)
+      return
+    }
+    issue => {
+      project(issue)
+      return
+    }
+  }
+  if outcome.failure is Some(issue) {
+    project(issue)
   }
 }
 

@@ -1362,11 +1362,11 @@ try {
       parameterDeclarations: input.parameterDeclarations, parameters: input.parameters,
     });
     if (failSource) {
-      await assert.rejects(submit, {code: 'SubmissionUnknown'});
+      const run = await submit;
       const {submissionRef} = identity;
       const lookup = await client.lookupSubmission(submissionRef);
       assert.equal(lookup.kind, 'ready');
-      const run = await client.attach(lookup.admission.ref);
+      assert.deepEqual(lookup.admission.ref, run.ref);
       const state = await run.status();
       assert.equal(state.status, 'failed');
       assert.equal(state.control.physical_stop, 'confirmed');
