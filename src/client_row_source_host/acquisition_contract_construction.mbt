@@ -78,6 +78,60 @@ fn row_contract_raw_json_shape(
 }
 
 ///|
+fn row_contract_canonical_shape(
+  nodes : Int64,
+  normalizing~ : Bool,
+) -> @shape.CollectionConstructionExtent? {
+  @shape.collection_construction_extent({
+    // Canonical values, object (key,value) tuples and frozen containers.
+    // Canonical object output arrays coexist with their duplicate-key Map.
+    records: 3L * nodes + 1L,
+    record_references: 4L * nodes + 2L,
+    record_words: nodes + 2L,
+    reference_arrays: nodes,
+    reference_items: nodes,
+    scalar_arrays: 0L,
+    scalar_items: 0L,
+    maps: if normalizing {
+      nodes
+    } else {
+      0L
+    },
+    map_entries: if normalizing {
+      nodes
+    } else {
+      0L
+    },
+  })
+}
+
+///|
+/// The exact admitted immutable protocols carry the original encoder's node
+/// count. Keep the source text backing and bound normalized strings by their
+/// emitted wire size. Only the frozen arrays survive the duplicate-key Maps.
+pub fn row_acquisition_contracts_retained_capacity(
+  query_units : Int32,
+  evidence_units : Int32,
+  protocols : @planning.QueryEvidenceContracts,
+) -> Int64? {
+  guard query_units >= 0 && evidence_units >= 0 else { return None }
+  let raw_units = query_units.to_int64() + evidence_units.to_int64()
+  let (encoded_bytes, nodes) = @planning.query_evidence_contract_usage(
+    protocols,
+  )
+  guard row_contract_canonical_shape(nodes.to_int64(), normalizing=false)
+    is Some(canonical) else {
+    return None
+  }
+  @execution.preparation_representation_cost(
+    row_contract_collection_units(
+      canonical,
+      raw_units + encoded_bytes.to_int64(),
+    ),
+  )
+}
+
+///|
 /// Native constructor peak of admit_row_acquisition_contracts, before entry.
 /// Input Strings are borrowed from the SAME funded Source reader. Raw Json,
 /// both canonical trees, normalized keys, pending/refusal frames, object sort
@@ -102,19 +156,7 @@ pub fn row_acquisition_contracts_construction_capacity(
   )
   let depth = row_contract_depth.to_int64()
   guard row_contract_raw_json_shape(raw_nodes) is Some(raw) &&
-    @shape.collection_construction_extent({
-      // Canonical values, object (key,value) tuples and frozen containers.
-      // Canonical object output arrays coexist with their duplicate-key Map.
-      records: 3L * canonical_nodes + 1L,
-      record_references: 4L * canonical_nodes + 2L,
-      record_words: canonical_nodes + 2L,
-      reference_arrays: canonical_nodes,
-      reference_items: canonical_nodes,
-      scalar_arrays: 0L,
-      scalar_items: 0L,
-      maps: canonical_nodes,
-      map_entries: canonical_nodes,
-    })
+    row_contract_canonical_shape(canonical_nodes, normalizing=true)
     is Some(canonical) &&
     @shape.collection_construction_extent({
       // from_json has at most three explicit pending frames per open level;

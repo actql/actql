@@ -10,7 +10,7 @@ import {userInfo} from 'node:os';
 import {join, resolve} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import {connect} from '@actql/node';
-import {canonical, cid, configuration, expected} from
+import {canonical, configuration, configureAcquiredInferSource, expected, program, sourceRef} from
   './installed-acquired-infer-fixture.mjs';
 
 const mode = process.argv[2];
@@ -20,48 +20,10 @@ const replaying = mode === 'replay' || mode === 'replay-changed';
 const capturing = mode === 'capture' || mode === 'capture-change';
 const root = resolve(mode === 'replay' ? 'capture' : mode === 'replay-changed' ? 'capture-change' : mode);
 const hostRoot = join(root, 'host');
-const sourceRef = 'connector://crm/main/r#v';
 mkdirSync(root, {recursive: true});
 const base = JSON.parse(readFileSync('base-environment.json', 'utf8'));
 const environment: FixtureEnvironment = JSON.parse(readFileSync('source-environment.json', 'utf8'));
-const policy = environment.contract_registry.find(item => item.kind === 'data_policy')!;
-const {cid: oldPolicy, ...policyBody} = policy;
-assert.equal(cid(policyBody), oldPolicy);
-policy.body.classification = 'public';
-policy.cid = cid({...policyBody, body: policy.body});
-const schema = environment.contract_registry.find(item => item.kind === 'carrier_schema')!;
-const {cid: oldSchema, ...schemaBody} = schema;
-assert.equal(cid(schemaBody), oldSchema);
-schema.body.fields.amount = {nullable: true, type: 'string'};
-schema.cid = cid({...schemaBody, body: schema.body});
-const view = environment.source_views[0]!;
-const {contract_cid: oldView, ...viewBody} = view;
-assert.equal(cid(viewBody), oldView);
-view.output.data_policy.cid = policy.cid;
-view.output.schema.cid = schema.cid;
-view.contract_cid = cid({...viewBody, output: view.output});
-const catalog = environment.connector_catalogs[0]!;
-catalog.contracts = environment.contract_registry.map(item => structuredClone(item))
-  .sort((a, b) => a.cid < b.cid ? -1 : a.cid > b.cid ? 1 : 0);
-catalog.source_views = [structuredClone(view)];
-delete catalog.catalog_cid;
-catalog.catalog_cid = cid(catalog);
-for (const capability of environment.connector_capabilities) {
-  capability.source_contract_cid = view.contract_cid;
-  capability.source_view_contract_cid = view.contract_cid;
-  capability.capability_contract_cids = [...new Set([...capability.capability_contract_cids,
-      'sha256:47112468a7a5ff4ab42cc78e92dc667230a320ba3d9961bca3f738ae9f50c6f3'])].sort();
-}
-for (const snapshot of environment.schema_snapshots) {
-  snapshot.carrier_schema_contract_cid = schema.cid;
-  snapshot.source_contract_cid = view.contract_cid;
-  snapshot.source_view_contract_cid = view.contract_cid;
-  snapshot.source_data_policy_cid = policy.cid;
-  snapshot.data_classification = 'public';
-}
-environment.host_policy_profile = base.host_policy_profile;
-delete environment.evidence_bundle_cid;
-environment.evidence_bundle_cid = cid(environment);
+configureAcquiredInferSource(environment, base.host_policy_profile);
 const database = join(root, 'records.duckdb');
 const {DuckDBInstance} = createRequire(new URL(
   './node_modules/@actql/local-node/package.json', import.meta.url))(
@@ -222,15 +184,7 @@ const client = await connect({mode: 'local', owner: 'local',
             }))}), () => true),
     }]},
   }});
-const program = {version: 'actql/0.1', id: 'packed-acquired-infer',
-  stages: [{id: 'main', inputs: {source: {connector: 'crm/main', resource: 'r'}},
-    steps: [{filter: 'id = id'}, {select: ['id', 'amount']},
-      {assert_rows: {unique_by: ['id']}},
-      {infer: {contract: 'model-task:packed-acquired-risk.v1', key: 'id',
-        input: {text: {field: 'amount'}}}, as: 'captured'}],
-    results: {captured: {from: 'captured',
-      fields: ['id', 'outcome', 'value']}}}],
-  results: {answer: {from: {stage: 'main', result: 'captured'}}}};
+
 try {
   const submissionPath = join(root, 'submission.json');
   const submissionRef = replaying

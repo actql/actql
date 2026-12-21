@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import {createServer, type ServerOptions} from 'node:https';
 
 export function packedInferHttpPeer(tls: ServerOptions,
-  reply: (text: string) => {id: string; risk: string; completionTokens?: number}) {
-  const model = 'packed-risk-model';
+  reply: (text: string) => {id: string; risk: string; completionTokens?: number},
+  {model = 'packed-risk-model', instructions = 'Classify urgency.'} = {}) {
   let failure: unknown;
   const server = createServer(tls, async (request, response) => {
     try {
@@ -19,7 +19,7 @@ export function packedInferHttpPeer(tls: ServerOptions,
       assert.equal(selected, model);
       const {text} = JSON.parse(messages[1].content);
       assert.equal(typeof text, 'string');
-      assert.deepEqual(messages, [{role: 'system', content: 'Classify urgency.'},
+      assert.deepEqual(messages, [{role: 'system', content: instructions},
         {role: 'user', content: JSON.stringify({text})}]);
       const {id, risk, completionTokens = 2} = reply(text);
       response.writeHead(200, {'content-type': 'application/json'}).end(JSON.stringify({

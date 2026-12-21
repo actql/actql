@@ -122,6 +122,9 @@ type NodeSqliteRuntime = Readonly<{
   clientNodeSelectJournalTemporaryStorage(database: ConnectionConfiguration): boolean;
   clientNodeBoundJournalPages(database: ConnectionConfiguration, pages: number): boolean;
   clientNodeConfigureObservationBusyTimeout(database: ConnectionConfiguration): void;
+  clientDecideNodeJournalObservationCharge(records: bigint, bytes: bigint, maxRecords: bigint,
+    maxBytes: bigint, recordBytes: bigint, lastOwnerFact: string | undefined, ownerFact: string | undefined):
+      'accepted' | 'repeated' | 'limited';
   clientCreateNodeJournalDatabase(path: string, closedOptions: boolean, primary: boolean): DatabaseSync;
   clientRetainSqliteInspectionFileClose(fd: number, close: (fd: number) => void): () => void;
   clientInspectSqliteJournalDirectory(options: unknown, open: () => unknown): string[];

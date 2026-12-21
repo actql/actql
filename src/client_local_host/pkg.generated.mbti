@@ -552,6 +552,8 @@ pub fn[T, E] collect_client_capture_inputs(ClientCaptureInputInventory[T], () ->
 
 pub fn[I, T, E] collect_request_native_capture_inputs(ClientRequestPreparation[I], I, @run_publication_host.PreparedClientProgram, () -> Result[T, E]) -> Result[T, ClientCaptureInputIssue[E]]
 
+pub fn[I, T, E] collect_request_native_query_capture_inputs(ClientRequestPreparation[I], I, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientDirectAcquisitionOccurrences, String, String, (@query_planning.QueryEvidenceContracts) -> Result[(T, Array[ClientInstalledCaptureCapacity]), E], (ClientRequestNativeFileSourceIssue) -> E) -> Result[T, E]
+
 pub fn command_installed_effect_debug_control(ClientInstalledManagedRun, @run_publication_host.PreparedClientEffectRun, @run_publication_host.ClientRequestIdentity, @physical_strategy_host.CapturedEffectRunDAG, @execution_authorization.AdmittedAccountConfiguration, String, String, Int32, (Int32, String, String, Int32)?, Bool, Int32) -> Result[Unit, @physical_strategy_host.CapturedTaskControlIssue]
 
 pub fn[I, P] compile_effect_program_check_preparation(ClientProgramCheckPreparation[I, P], update_targets? : @query_program.UpdateTargetPublication?, store_targets? : @query_program.StoreTargetPublication?, command_targets? : @query_program.CommandTargetPublication?, source_input? : @run_publication_host.ClientSourceInput?, execution_profile? : @run_publication_host.ClientExecutionProfile) -> @run_publication_host.PreparedClientEffectComputation raise ClientProgramCheckPreparationIssue
@@ -2922,7 +2924,7 @@ pub enum ClientRequestFileSourceIssue {
 pub enum ClientRequestNativeFileSourceInputs {
   WholeSourceInputs(@run_publication_host.ClientDirectAcquisitionOccurrences, Array[@sourceview_resolution.SourceAcquisition])
   QuerySourceInputs(@query_planning.QueryEvidenceContracts, @run_publication_host.ClientDirectAcquisitionOccurrences)
-  MissingQueryContracts
+  MissingQueryContracts(@run_publication_host.ClientDirectAcquisitionOccurrences)
 }
 
 pub enum ClientRequestNativeFileSourceIssue {

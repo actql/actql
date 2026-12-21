@@ -33,6 +33,12 @@ priv struct InstalledLocalCheckInput {
 }
 
 ///|
+priv struct InstalledLocalStaticRead {
+  limits : (Int32, Int32, Int32)
+  explanation : Bool
+}
+
+///|
 priv struct InstalledLocalCheckWork {
   connection : @host.ClientLocalConnectionLease?
   file : @installed_host.NativeLocalFileRun
@@ -232,6 +238,15 @@ fn installed_plan_refusal(
 }
 
 ///|
+fn installed_static_read_request_issue(explanation : Bool) -> String {
+  if explanation {
+    "InvalidClientStaticExplanationRequest"
+  } else {
+    "InvalidClientPlanRequest"
+  }
+}
+
+///|
 fn InstalledLocalCheckWork::run(
   self : Self,
   original : InstalledLocalRuntime,
@@ -240,7 +255,7 @@ fn InstalledLocalCheckWork::run(
   environment : @checked.CheckEnvironment,
   publication : @source_publication.PreparedPublishedQueryEnvironment,
   publication_wire : String,
-  plan_limits~ : (Int32, Int32, Int32)? = None,
+  static_read~ : InstalledLocalStaticRead? = None,
 ) -> Result[String, String] {
   let policy = @client.client_local_resource_policy()
   let limits = original.request_limits
@@ -293,29 +308,73 @@ fn InstalledLocalCheckWork::run(
         input.declarations,
         environment,
         publication,
-        static_check=plan_limits is None,
+        static_check=static_read is None,
       ),
     ) catch {
       issue => Err(issue)
     }
   }
-  if plan_limits is Some((bytes, nodes, depth)) {
+  if static_read is Some(read) {
     match check_document() {
       Ok(_) => ()
       Err(issue) =>
-        return Err(installed_plan_refusal(issue, "InvalidClientPlanRequest"))
+        return Err(
+          installed_plan_refusal(
+            issue,
+            installed_static_read_request_issue(read.explanation),
+          ),
+        )
+    }
+    let (bytes, nodes, depth) = read.limits
+    let manifests = @installed_host.native_local_request_compilation_manifests()
+    let kind = @client.finish_request_checked_computation(
+      parent, input, environment, publication,
+    ) catch {
+      issue =>
+        return Err(installed_plan_refusal(issue, "InvalidClientHostPlanView"))
+    }
+    if read.explanation {
+      guard @client.client_local_preparation_initial_limits(policy)
+        is Some(work) else {
+        return Err("StaticExplanationReadLimit")
+      }
+      let explanation = match kind {
+        Pure =>
+          @client.request_prepared_static_pure_explanation_output(
+            parent,
+            input,
+            manifests,
+            bytes,
+            nodes,
+            depth,
+            work.planning_work,
+            None,
+          )
+        Effect =>
+          @client.request_prepared_static_effect_explanation_wire(
+            parent,
+            input,
+            manifests,
+            bytes,
+            nodes,
+            depth,
+            work.planning_work,
+          )
+      }
+      return explanation.map_err(issue => {
+        match issue {
+          Encoding(_) | Presentation(ExplanationPresentationLimit) =>
+            "StaticExplanationReadLimit"
+          _ => "InvalidClientHostStaticExplanationView"
+        }
+      })
     }
     try {
-      ignore(
-        @client.finish_request_checked_computation(
-          parent, input, environment, publication,
-        ),
-      )
       return Ok(
         @client.request_prepared_static_plan_view(
           parent,
           input,
-          @installed_host.native_local_request_compilation_manifests(),
+          manifests,
           bytes,
           nodes,
           depth,
@@ -381,16 +440,17 @@ pub fn client_installed_local_static_plan(
   lease : InstalledLocalSdkLease,
   request : InstalledLocalCheckRequest,
   site : NodeConfiguredHttpsSite,
+  explanation : Bool,
 ) -> Result[String, String] {
   guard lease.connection.is_open() else { return Err("ClientConnectionDenied") }
   guard installed_static_plan_limits(request) is Some(limits) else {
-    return Err("InvalidClientPlanRequest")
+    return Err(installed_static_read_request_issue(explanation))
   }
   lease.original.check_installed_request(
     request,
     connection=Some(lease.connection),
     site=Some(site),
-    plan_limits=Some(limits),
+    static_read=Some({ limits, explanation, }),
   )
 }
 
@@ -402,18 +462,19 @@ pub fn client_installed_configured_https_static_plan(
   account : () -> Bytes?,
   request : InstalledLocalCheckRequest,
   site : NodeConfiguredHttpsSite,
+  explanation : Bool,
 ) -> Result[String, String] {
   guard original.configured_https_scope is Some(_) else {
     return Err("ClientConnectionDenied")
   }
   guard installed_static_plan_limits(request) is Some(limits) else {
-    return Err("InvalidClientPlanRequest")
+    return Err(installed_static_read_request_issue(explanation))
   }
   original.check_installed_request(
     request,
-    https=Some((principal, account())),
+    https=Some((principal, account)),
     site=Some(site),
-    plan_limits=Some(limits),
+    static_read=Some({ limits, explanation, }),
   )
 }
 
@@ -446,7 +507,7 @@ pub fn client_installed_configured_https_check(
   }
   original.check_installed_request(
     request,
-    https=Some((principal, account())),
+    https=Some((principal, account)),
     site=Some(site),
   )
 }
@@ -470,9 +531,9 @@ fn InstalledLocalRuntime::check_installed_request(
   original : Self,
   request : InstalledLocalCheckRequest,
   connection~ : @host.ClientLocalConnectionLease? = None,
-  https~ : (String, Bytes?)? = None,
+  https~ : (String, () -> Bytes?)? = None,
   site~ : NodeConfiguredHttpsSite? = None,
-  plan_limits~ : (Int32, Int32, Int32)? = None,
+  static_read~ : InstalledLocalStaticRead? = None,
 ) -> Result[String, String] {
   guard original.journal is Some(journal) && original.runtime is Some(runtime) else {
     return Err("ClientConnectionDenied")
@@ -480,11 +541,12 @@ fn InstalledLocalRuntime::check_installed_request(
   guard original.static_check is None && original.submission is None else {
     return Err("ClientDispatchCleanupPending")
   }
-  let planning = plan_limits is Some(_)
+  let planning = static_read is Some(_)
+  let explaining = static_read.map(read => read.explanation).unwrap_or(false)
   guard installed_local_check_input(request, planning~) is Some(input) else {
     return Err(
       if planning {
-        "InvalidClientPlanRequest"
+        installed_static_read_request_issue(explaining)
       } else {
         "InvalidCheckRequest"
       },
@@ -497,8 +559,10 @@ fn InstalledLocalRuntime::check_installed_request(
       installed_check_unavailable(original)
     }
   }
+  let observe_https = () => https.map(pair => (pair.0, (pair.1)()))
   let result = journal.with_original_read(_ => {
-    let https_subject = if https is Some((principal, account)) {
+    let subject = observe_https()
+    let https_subject = if subject is Some((principal, account)) {
       guard journal.configured_https_check_subject_in_original_read(
           principal, account,
         )
@@ -535,6 +599,21 @@ fn InstalledLocalRuntime::check_installed_request(
         }
         (scope, None)
       }
+    }
+    let may_explain = fn(https_subject : (String, Bytes?)?) {
+      let authority = match https_subject {
+        Some((caller, Some(account))) =>
+          journal.admit_configured_https_run_read_in_original_read(
+            caller, account,
+          )
+        Some((_, None)) => return false
+        None =>
+          journal.admit_run_read_in_original_read(principal, subject_connection)
+      }
+      authority is Ok(read) && read.run_read_scope() == scope
+    }
+    if explaining && !may_explain(subject) {
+      return Err("RunObservationAccessDenied")
     }
     guard runtime.installed_assets() is Ok((assets, _)) &&
       journal.adopted_sdk_request_environment_in_original_read(policy, assets)
@@ -595,20 +674,29 @@ fn InstalledLocalRuntime::check_installed_request(
       environment,
       publication,
       publication_wire,
-      plan_limits~,
+      static_read~,
     )
     let cleanup = original.return_static_check(check)
     let returned = journal.resume_original_read_after_preparation()
     guard cleanup is Ok(_) && returned is Ok(_) else {
       return Err("ClientDispatchCleanupPending")
     }
-    guard connection.map(lease => lease.is_open()).unwrap_or(true) &&
-      journal.authority_scope_cid_in_original_read(
-        principal, subject_connection,
-      )
-      is Ok(current) &&
-      current == scope else {
+    guard connection.map(lease => lease.is_open()).unwrap_or(true) else {
       return Err("ClientConnectionDenied")
+    }
+    if explaining {
+      // Read the current Account after the compiler's scope has returned.
+      if !may_explain(observe_https()) {
+        return Err("RunObservationAccessDenied")
+      }
+    } else {
+      guard journal.authority_scope_cid_in_original_read(
+          principal, subject_connection,
+        )
+        is Ok(current) &&
+        current == scope else {
+        return Err("ClientConnectionDenied")
+      }
     }
     report
   })

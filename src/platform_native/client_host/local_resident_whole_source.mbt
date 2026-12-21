@@ -199,7 +199,7 @@ pub fn[I] NativeLocalFileRun::prepare_resident_request(
       None,
     ) {
     Err(issue) => Err(WholePlan(FileInputs(issue)))
-    Ok(MissingQueryContracts) =>
+    Ok(MissingQueryContracts(_)) =>
       prepare_native_local_resident_capture_module(
         parent,
         input,

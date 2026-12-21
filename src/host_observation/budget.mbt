@@ -163,12 +163,17 @@ pub fn charge_observation(
         Err(_) => return Err(ObservationRecordLimit)
       }
   }
-  if hash is Some(value) && budget.fact_hashes.contains(value) {
-    return Ok(ObservationRepeated)
-  }
-  if budget.records >= budget.max_records ||
-    record_bytes > budget.max_bytes - budget.bytes {
-    return Err(ObservationRunLimit)
+  match
+    decide_observation_charge(
+      hash is Some(value) && budget.fact_hashes.contains(value),
+      budget.records.to_int64(),
+      budget.bytes.to_int64(),
+      budget.max_records.to_int64(),
+      budget.max_bytes.to_int64(),
+      record_bytes.to_int64(),
+    ) {
+    Ok(ObservationCharged) => ()
+    decision => return decision
   }
   budget.records = budget.records + 1
   budget.bytes = budget.bytes + record_bytes
@@ -176,6 +181,47 @@ pub fn charge_observation(
     budget.fact_hashes.push(value)
   }
   Ok(ObservationCharged)
+}
+
+///|
+fn decide_observation_charge(
+  repeated : Bool,
+  records : Int64,
+  bytes : Int64,
+  max_records : Int64,
+  max_bytes : Int64,
+  record_bytes : Int64,
+) -> Result[ObservationCharge, ObservationIssue] {
+  if repeated {
+    Ok(ObservationRepeated)
+  } else if records >= max_records || record_bytes > max_bytes - bytes {
+    Err(ObservationRunLimit)
+  } else {
+    Ok(ObservationCharged)
+  }
+}
+
+///|
+/// The combined Journal's existing custody record retains the last verified
+/// Owner fact. The transaction supplies the admitted row and the original
+/// request binding. A decision neither writes that row nor confirms its Write.
+pub fn decide_journal_observation_charge(
+  records : Int64,
+  bytes : Int64,
+  max_records : Int64,
+  max_bytes : Int64,
+  record_bytes : Int64,
+  last_owner_fact : String?,
+  owner_fact : String?,
+) -> Result[ObservationCharge, ObservationIssue] {
+  decide_observation_charge(
+    owner_fact is Some(fact) && last_owner_fact == Some(fact),
+    records,
+    bytes,
+    max_records,
+    max_bytes,
+    record_bytes,
+  )
 }
 
 ///|

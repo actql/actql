@@ -8,6 +8,7 @@ import {withPackedQueryEvidence} from './packed-query-evidence.mjs';
 import {packedClientPackage, packedNpmCache, pinnedDuckDBPackage} from './packed-client-packages.mjs';
 
 const repository = fileURLToPath(new URL('../', import.meta.url));
+const adoptedOnly = process.argv.includes('--adopted-only');
 const revision = spawnSync('git', ['rev-parse', 'HEAD'], {cwd: repository,
   encoding: 'utf8'});
 if (revision.status !== 0) throw new Error('PackedAcquiredRevisionUnavailable');
@@ -30,10 +31,8 @@ async ({root, directory, run, recordTarball}) => {
     join(root, `actql-${name}-0.0.0-development.tgz`))],
   {cwd: root, env, timeout: 240000});
   for (const [source, name] of [
-    ['scripts/fixtures/packed-acquired-infer.mjs', 'acceptance.mjs'],
-    ['scripts/fixtures/model-custody-fixture.mjs', 'model-custody-fixture.mjs'],
-    ['scripts/fixtures/model-provider-binding-fixture.mjs',
-      'model-provider-binding-fixture.mjs'],
+    ['scripts/fixtures/packed-adopted-acquired-infer.mjs', 'adopted-acceptance.mjs'],
+    ['scripts/fixtures/packed-infer-http-peer.mjs', 'packed-infer-http-peer.mjs'],
     ['scripts/fixtures/installed-infer-fixture.mjs', 'installed-infer-fixture.mjs'],
     ['scripts/fixtures/installed-acquired-infer-fixture.mjs',
       'installed-acquired-infer-fixture.mjs'],
@@ -44,14 +43,37 @@ async ({root, directory, run, recordTarball}) => {
   const runtimeEnv: NodeJS.ProcessEnv = {...env, PATH: `${dirname(process.execPath)}:/usr/bin:/bin`};
   for (const name of ['NODE_PATH', 'NODE_OPTIONS', 'MOON_HOME',
     'ACTQL_LOCAL_SOURCE_PROFILE', 'ACTQL_LOCAL_STATE_DIR']) delete runtimeEnv[name];
-  for (const mode of ['success', 'cancel', 'usage', 'capture', 'replay',
+  const runtime = JSON.parse(await readFile(join(root, 'node_modules/@actql/local-node/_build/local-runtime/artifact.json'), 'utf8'));
+  assert.equal(runtime.sourceSha, revision.stdout.trim());
+  assert(runtimeEnv.ACTQL_TEST_NATIVE_LOCAL_CLI, 'The packed test requires its staged Native adopter');
+  run('openssl', ['req', '-x509', '-nodes', '-newkey', 'rsa:2048',
+    '-keyout', 'remote.key', '-out', 'remote.crt', '-days', '1', '-subj', '/CN=localhost',
+    '-addext', 'subjectAltName=DNS:localhost,IP:127.0.0.1'], {cwd: root, env: runtimeEnv, timeout: 30000});
+  const adopter = join(repository, 'scripts/fixtures/native-source-infer-adoption.mjs');
+  for (const transport of ['local', 'remote']) {
+    for (const phase of ['submit', 'reread', 'usage', 'usage-reread']) {
+      console.log(run(process.execPath, ['adopted-acceptance.mjs', transport, phase, adopter],
+        {cwd: root, env: {...runtimeEnv, NODE_EXTRA_CA_CERTS: join(root, 'remote.crt')},
+          timeout: 120000}).trimEnd());
+    }
+  }
+  if (adoptedOnly) return;
+
+  // The adopted cohort above owns the token-limit case. Preserve the
+  // existing post-response cancellation and late capture/replay cases.
+  for (const [source, name] of [
+    ['scripts/fixtures/packed-acquired-infer.mjs', 'acceptance.mjs'],
+    ['scripts/fixtures/model-custody-fixture.mjs', 'model-custody-fixture.mjs'],
+    ['scripts/fixtures/model-provider-binding-fixture.mjs', 'model-provider-binding-fixture.mjs'],
+  ]) await writeFile(join(root, name), await readFile(join(repository, source)));
+  for (const mode of ['success', 'cancel', 'capture', 'replay',
     'capture-change', 'replay-changed']) {
     console.log(run(process.execPath, ['acceptance.mjs', mode],
       {cwd: root, env: runtimeEnv, timeout: 120000}).trimEnd());
   }
   const calls = (await readFile(join(root, 'provider-calls.jsonl'), 'utf8'))
     .trim().split('\n').map(line => JSON.parse(line).mode);
-  assert.deepEqual(calls, ['success', 'cancel', 'usage', 'capture', 'capture-change']);
+  assert.deepEqual(calls, ['success', 'cancel', 'capture', 'capture-change']);
   for (const capture of ['capture', 'capture-change']) {
     assert.deepEqual(JSON.parse(await readFile(join(root, capture, 'capture-boundary.json'), 'utf8')),
       {calls: 1, name: 'infer_capture_committed'});

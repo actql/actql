@@ -4,7 +4,7 @@
 import type {StatementSync} from 'node:sqlite';
 import type {ObservationContext} from '../../packages/local-node/observation.js';
 import type {SynchronousRuntimeData} from '../host-common/runtime-result.mjs';
-import type {createSqliteTransaction} from '../host-common/sqlite-transaction.mjs';
+import {nodeSqliteConnectionRuntime, type createSqliteTransaction} from '../host-common/sqlite-transaction.mjs';
 import {snapshotObservationContext, type ObservationStorage} from '../host-common/observation.mjs';
 import {localSqliteObservationFormat} from '../store-local/local-sqlite-format.generated.mjs';
 
@@ -36,7 +36,7 @@ const validRef = (ref: RunReference) => typeof ref?.namespaceId === 'string' &&
   ref.namespaceId.length <= 256 && cid(ref.authorityScopeCid) && cid(ref.runDefinitionCid);
 const fail = () => { throw new Error('ObservationBudgetUnavailable'); };
 // A physical storage bound, not the Run outcome or equivalence classifier.
-const factKey = (value: unknown) => typeof value === 'string' && value.length <= 64 &&
+const factKey = (value: unknown): value is string => typeof value === 'string' && value.length <= 64 &&
   /^[a-z_]{1,24};(?:0|[1-9][0-9]{0,15});[01?];[01?]$/u.test(value);
 
 export function openClientObservationStorage(database: ObservationDatabase,
@@ -52,6 +52,7 @@ export function openClientObservationStorage(database: ObservationDatabase,
     Object.keys(formats[0]).sort().join(',') !== 'singleton,version') fail();
   const args = (ref: RunReference) => [ref.namespaceId, ref.authorityScopeCid, ref.runDefinitionCid];
   const retained = prepareRequest();
+  const {clientDecideNodeJournalObservationCharge: decideCharge} = nodeSqliteConnectionRuntime();
   const select = database.prepare(`SELECT namespace_id, authority_scope_cid,
     run_definition_cid, caller_request_id, scope, configuration_revision,
     CASE WHEN length(context_json) <= 256 THEN context_json
@@ -95,10 +96,12 @@ export function openClientObservationStorage(database: ObservationDatabase,
             if (context === undefined || JSON.stringify(context) !== row.context_json) return undefined;
           } catch { return undefined; }
         }
-        if (ownerFactKey !== undefined && row.owner_fact_key === ownerFactKey) {
+        const decision = decideCharge(BigInt(row.records), BigInt(row.bytes), BigInt(maxRecords),
+          BigInt(maxBytes), BigInt(bytes), row.owner_fact_key ?? undefined, ownerFactKey);
+        if (decision === 'repeated') {
           return Object.freeze({accepted: false, repeated: true});
         }
-        if (row.records >= maxRecords || bytes > maxBytes - row.bytes) {
+        if (decision === 'limited') {
           return Object.freeze({accepted: false});
         }
         database.prepare(`UPDATE client_observation_runs SET records = records + 1,

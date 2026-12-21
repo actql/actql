@@ -50,7 +50,8 @@ type HostPort = import('../../adapters/host-node/installed-site-initialization.m
   clientInstalledLocalCheck(lease: unknown, request: unknown, site: SiteRequest | undefined): MoonResult<string, string>;
   clientInstalledLocalResourceDiscovery(lease: unknown): import(
     '../../adapters/host-node/installed-site-initialization.mjs').ResourceDiscoveryAdmission;
-  clientInstalledLocalStaticPlan(lease: unknown, request: unknown, site: SiteRequest | undefined): MoonResult<string, string>;
+  clientInstalledLocalStaticPlan(lease: unknown, request: unknown, site: SiteRequest | undefined,
+    explanation: boolean): MoonResult<string, string>;
   clientInstalledLocalSubmit(lease: unknown, request: string, now: number,
     read: (limits: string) => ReturnType<DuckDBHost['bindCooperativeDuckDBRead']>,
     compute: (limits: string) => ReturnType<DuckDBHost['bindCooperativeDuckDBCompute']>,
@@ -245,9 +246,10 @@ async function openInstalledLocalHost(options: Options, ownedByClient: boolean) 
           return discoverInstalledSite(site, operation, {...request, signal: pending},
             host.clientInstalledLocalResourceDiscovery(lease));
         }
-        if (operation === 'plan') {
+        if (operation === 'plan' || operation === 'static-explanation') {
           signal?.throwIfAborted();
-          const reply = host.clientInstalledLocalStaticPlan(lease, request, site?.request(signal));
+          const reply = host.clientInstalledLocalStaticPlan(
+            lease, request, site?.request(signal), operation === 'static-explanation');
           signal?.throwIfAborted();
           return JSON.parse(requireHostOperationReply(reply));
         }

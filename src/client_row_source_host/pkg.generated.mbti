@@ -445,6 +445,8 @@ pub fn row_acquisition_columns(RowAcquisition) -> Array[String]
 
 pub fn row_acquisition_contracts_construction_capacity(Int32, Int32) -> @execution_relation.ExecutionCapacity?
 
+pub fn row_acquisition_contracts_retained_capacity(Int32, Int32, @query_planning.QueryEvidenceContracts) -> Int64?
+
 pub fn row_acquisition_execution_capacity(RowAcquisition) -> Int64
 
 pub fn row_acquisition_is_listing(RowAcquisition) -> Bool

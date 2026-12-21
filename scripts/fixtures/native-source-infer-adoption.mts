@@ -7,6 +7,10 @@ import {configureModelTask} from '../native-cli-model-scenario.mjs';
 import {residentSourceFixturePermission, writeFiniteValuesOperatorFixture} from '../test-native-local-source-result.mjs';
 import {writeAdoptedModelAuthorization} from './adopted-model-authorization.mjs';
 import {configuration} from './installed-infer-fixture.mjs';
+import {configuration as acquiredConfiguration, configureAcquiredInferSource,
+  instructions as acquiredInstructions, sourceRef as acquiredSourceRef} from './installed-acquired-infer-fixture.mjs';
+import {writeNativeDuckDbSources, type AdoptedDuckDbSources} from './native-duckdb-query-adoption.mjs';
+import type {FixtureEnvironment} from './source-multi-infer-evidence.mjs';
 import {nativeFileModelEffectPolicy} from './native-file-model-effect-policy.mjs';
 import {writeDeclaredQuerySource} from './native-file-query-adoption.mjs';
 import {adoptNativeLocalForTest} from './native-local-adoption.mjs';
@@ -22,7 +26,8 @@ assert.equal(createHash('sha256').update(await readFile(cli)).digest('hex'), art
   'Source INFER adopts with the Native producer of the installed runtime');
 const baseOption = options.find(option => option.startsWith('--base-environment='));
 const base = await read(baseOption?.slice('--base-environment='.length) ?? 'base-environment.json');
-const {installation} = configuration(base);
+const acquiredDatabase = options.find(option => option.startsWith('--acquired-duckdb='))?.slice('--acquired-duckdb='.length);
+const {installation} = acquiredDatabase === undefined ? configuration(base) : acquiredConfiguration(base);
 const [original] = JSON.parse(installation.environmentWire).model_task_contracts;
 const inputLimit = options.includes('--host-infer-items');
 const declaredFile = options.includes('--declared-file');
@@ -34,15 +39,28 @@ const filePolicy = declaredFile ? nativeFileModelEffectPolicy() : undefined;
 const capacity = inputLimit
   ? {...base.host_policy_profile.capacity, max_infer_items: 1}
   : base.host_policy_profile.capacity;
-const source = await writeFiniteValuesOperatorFixture({
-  artifactDirectory: runtime, artifact, directory, configuredHttps: mode === 'remote', capacity,
-  // Use the Model fixture's object allowance for the saved evidence and Result.
-  storeObjects: 32, cancellation: options.includes('--allow-run-cancellation'),
-  ...(options.includes('--result-answer') ? {resultName: 'answer'} : {}),
-});
+assert(acquiredDatabase === undefined || (!declaredFile && !inputLimit));
+type AcquiredEnvironment = FixtureEnvironment & NonNullable<AdoptedDuckDbSources['checkedEnvironment']>;
+const acquired = acquiredDatabase === undefined ? undefined : {
+  ...configureAcquiredInferSource<AcquiredEnvironment>(await read('source-environment.json'), base.host_policy_profile),
+  database: acquiredDatabase,
+};
+const source = acquired !== undefined
+  ? (await writeNativeDuckDbSources({
+    directory, sources: [{sourceRef: acquiredSourceRef, database: acquired.database, schema: 'main', table: 'records',
+      acquisitionPlanning: {policy: 'priority', priority: ['nativeQuery', 'broadQuery']}}],
+    checkedEnvironment: acquired.environment, resultNames: ['answer'], configuredHttps: mode === 'remote',
+    capacity, standardResultStore: true,
+  }, resolve('node_modules/@actql/local-node'))).configurationDirectory
+  : await writeFiniteValuesOperatorFixture({
+    artifactDirectory: runtime, artifact, directory, configuredHttps: mode === 'remote', capacity,
+    // Use the Model fixture's object allowance for the saved evidence and Result.
+    storeObjects: 32, cancellation: options.includes('--allow-run-cancellation'),
+    ...(options.includes('--result-answer') ? {resultName: 'answer'} : {}),
+  });
 const prompt = {
   version: 'actql-model-prompt/0.1',
-  payload: {format: 'actql.openai_chat_prompt/0.1', instructions: 'Classify urgency.'},
+  payload: {format: 'actql.openai_chat_prompt/0.1', instructions: acquired === undefined ? 'Classify urgency.' : acquiredInstructions},
 };
 const cid = (body: unknown) => 'sha256:' + createHash('sha256').update(canonicalText(body)).digest('hex');
 const task = {...original, prompt_template_cid: cid(prompt), data_handling: {
@@ -50,7 +68,7 @@ const task = {...original, prompt_template_cid: cid(prompt), data_handling: {
 }};
 const configured = await configureModelTask({
   project: source, endpoint, certPath: resolve(certificate),
-  dataPolicy: filePolicy === undefined
+  dataPolicy: acquired !== undefined ? canonicalText(acquired.dataPolicy) : filePolicy === undefined
     ? await readFile(join(runtime, 'data', 'result-policy.json'), 'utf8')
     : canonicalText(filePolicy.modelRawDataPolicy),
   runtimeSha256: artifact.localRuntime.sha256,

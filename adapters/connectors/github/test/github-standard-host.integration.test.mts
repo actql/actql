@@ -284,7 +284,7 @@ async function installation(t: TestContext, {faults = [], retainedRelationOutput
         secondSource ? secondProfilePath : mixedProfilePath]}
         : {sourceProfilePath: profilePath}),
       resolveSourceSecret: secret,
-      requestMemory, retainedRelationOutput, authorization: hostAuthorization ?? sourceHostAuthorization});
+      retainedRelationOutput, authorization: hostAuthorization ?? sourceHostAuthorization});
     return openClient(host);
   };
   const adopt = async ({selectedSite = site, results = ['issues'], cancellation = false, observe}: {
@@ -300,6 +300,7 @@ async function installation(t: TestContext, {faults = [], retainedRelationOutput
       resources: issueComments ? ['issues', 'issue_comments'] : ['issues'], results,
       siteFile: basename(sitePath), principal: owner, cancellation});
     return async () => openClient(await openInstalledRemoteHttpHost({directory: hostRoot,
+      ...(requestMemory === undefined ? {} : {requestMemory}),
       authenticate, resolveSourceSecret: secret, authorization: {
         principal: owner, connection: 'cli', realization: 'row-source-acquired',
         currentAccount: principal => principal === owner ? account : undefined,
@@ -368,12 +369,8 @@ for (const withComment of [false, true]) {
 }
 
 async function startUnevenIssueRead(t: TestContext, executionBytes: number) {
-  const failures: Detail[] = [];
   const setup = await installation(t, {
     requestMemory: {retainedBytes: 100_000_000, executionBytes},
-    observe(name, detail) {
-      if (name === 'dispatch_failed') failures.push(detail);
-    },
   });
   const published = await setup.publish();
   const sizes = [32768, 2048, 4096] as const;
@@ -392,29 +389,32 @@ async function startUnevenIssueRead(t: TestContext, executionBytes: number) {
     assert.equal(Buffer.byteLength(body), expectedBytes);
     return {body};
   };
-  const {client} = await setup.open();
+  const {client} = await setup.openAdopted();
   const submissionRef = client.newSubmission({nonce: 'github-uneven-budget-' + executionBytes});
   const run = await client.startSource(program, {format: 'json', submissionRef});
-  return {run, client, setup, failures, submissionRef};
+  return {run, client, setup, submissionRef};
 }
 
 test('uneven GitHub pages fit a finite installed execution reservation', async t => {
-  const {run, setup, failures} = await startUnevenIssueRead(t, 240_000_000);
+  const {run, setup} = await startUnevenIssueRead(t, 240_000_000);
   const state = await run.wait();
   assert.equal(state.status, 'succeeded', JSON.stringify(state));
   const rows = await run.result('issues').all();
   assert.deepEqual(rows.map(row => row.number), ['1', '2', '3']);
   assert.equal(listings(setup.api).length, 3);
-  assert.deepEqual(failures, []);
+  assert.equal(state.terminal_error, undefined);
 });
 
 test('uneven GitHub pages stop at a refused execution reservation without another request', async t => {
-  const {run, setup, failures, client, submissionRef} = await startUnevenIssueRead(t, 210_000_000);
+  const {run, setup, client, submissionRef} = await startUnevenIssueRead(t, 210_000_000);
   const state = await run.wait();
   assert.equal(state.status, 'failed', JSON.stringify(state));
   assert.equal(state.result_available, false);
   assert.equal(state.result_availability.issues.state, 'unavailable');
-  assert.deepEqual(failures.map(detail => detail.code), ['MoonBitHostFailure']);
+  // The common RowRun test checks the execution refusal independently of
+  // retained capacity. The public receipt confirms the stopped, unpublished Run.
+  assert.equal(state.terminal_error?.code, 'ACTQL_E_UNPUBLISHED_RUN');
+  assert.equal(state.control?.physical_stop, 'confirmed');
   await assert.rejects(run.result('issues').all(), {code: 'ResultAccessDenied'});
   assert.equal(listings(setup.api).length, 1);
   const attaching = await client.startSource(program, {format: 'json', submissionRef});
