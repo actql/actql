@@ -250,7 +250,7 @@ type CreateTargetLoan = Readonly<{
 }>;
 const createTargetLoans = new WeakMap<Owner, Readonly<{
   borrow(input: CreateTargetInput): CreateTargetLoan;
-  savedCapability(body: SavedCreatePreview, mapping: InstalledMapping, requests: readonly unknown[]): string;
+  savedCapability(original: SavedEffectMember, mapping: InstalledMapping, requests: readonly unknown[]): string;
 }>>();
 const ROUTING_VERSION = 'actql-installed-row-effect-routing/0.1';
 
@@ -454,12 +454,13 @@ export function borrowInstalledRowEffectCreateTargets(adapter: object, input: Cr
 }
 
 type SavedCreateInput = Readonly<{
-  previewWire: string;
+  member: SavedEffectMember;
   recovery: Readonly<{kind: string; observation_cid: string; wire: string}>;
-  keys: readonly unknown[];
+  rows: readonly Readonly<{source_index: number; key: unknown}>[];
   signal: AbortSignal;
+  afterValueWire(ordinal: number): string | undefined;
   current(): boolean;
-  reserveRecovery(extent: object, previewWire: string, recoveryWire: string, rows: number): boolean;
+  reserveRecovery(extent: object, maxPreviewBytes: number): boolean;
 }>;
 type SavedCreateHead = Readonly<{dispatchKeyCid: string; requestCid: string}>;
 type SavedCreateReceipt = Readonly<{
@@ -474,12 +475,10 @@ function savedCreateProjection(projected: unknown) {
     outcomeWire: value?.outcome === undefined ? undefined : canonicalJson(value.outcome),
   };
 }
-type SavedCreatePreview = Readonly<{invocation_cid: string; effects: readonly Readonly<{
-  effect_id: string; effect_kind: string; source_binding_cid: string;
-  capability_evidence_cid: string; target: string; mapping: string; resolved_mapping_contract_cid: string;
-  row_order: readonly string[];
-  changes: readonly Readonly<{row_preview_cid: string; row_idempotency_key: string; after?: {value?: unknown}}>[];
-}>[]}>;
+type SavedEffectMember = Readonly<{
+  invocation_cid: string; effect_id: string; kind: string; binding_cid: string;
+  capability_cid: string; target: string; mapping: string; mapping_cid: string;
+}>;
 
 // Native lends its authenticated Capture, Preview and keys in dispatch order.
 // The saved Read funds this registered recovery extent and the actual
@@ -514,41 +513,40 @@ export function borrowInstalledRowEffectSavedCreate(adapter: object, input: Save
   const {authority} = site.construction.issuer;
   const credential = {scope: site.construction.scope, maxSecretBytes: site.construction.limits.maxSecretBytes,
     ca: site.credential.ca, resolveSecret: site.credential.resolveSecret, now: site.credential.now};
-  if (typeof input.previewWire !== 'string' || !input.previewWire.isWellFormed() ||
-      Buffer.byteLength(input.previewWire) > owner.limits.preview.maxWireBytes ||
-      !input.reserveRecovery(extent, input.previewWire, input.recovery.wire, input.keys.length)) fail('InstalledEffectRecoveryUnavailable');
+  const original = input.member;
+  const count = input.rows.length;
+  if (original.kind !== 'create' || original.binding_cid !== bindingCid ||
+      count === 0 || count > owner.limits.maxRows ||
+      !input.reserveRecovery(extent, owner.limits.preview.maxWireBytes)) {
+    fail('InstalledEffectRecoveryUnavailable');
+  }
   current();
-  const body = JSON.parse(input.previewWire) as SavedCreatePreview;
-  const preview = body?.effects?.[0];
-  if (body?.effects?.length !== 1 || preview?.effect_kind !== 'create' ||
-      preview.source_binding_cid !== bindingCid || !Array.isArray(preview.changes) ||
-      !Array.isArray(preview.row_order) || preview.changes.length === 0 ||
-      input.keys.length !== preview.changes.length ||
-      preview.changes.length > owner.limits.maxRows) fail('InstalledEffectContinuationMismatch');
   const mapping = owner.installed.find(candidate =>
-    candidate.mappingCid === preview.resolved_mapping_contract_cid &&
-    candidate.mappingRef === preview.mapping && candidate.target === preview.target &&
+    candidate.mappingCid === original.mapping_cid &&
+    candidate.mappingRef === original.mapping && candidate.target === original.target &&
     candidate.rules.some(rule => rule.effect_kind === 'create'));
   if (mapping === undefined) fail('InstalledRowEffectMappingNotInstalled');
-  const order = moon.clientEffectPreviewSourceIndexes(preview, () => fail('InstalledRowEffectPreviewOrderMismatch'));
   const effect = runtimeCore(moon).effectApplicationControl;
-  const requestTags = new Array<string>(input.keys.length);
-  for (const [index, sourceIndex] of order.entries()) {
-    const tag = effect.dispatchKeyCid(input.keys[index]);
-    if (tag !== preview.changes[sourceIndex].row_idempotency_key) fail('InstalledRowEffectPreviewOrderMismatch');
-    requestTags[sourceIndex] = tag;
+  const requestTags = new Array<string>(count);
+  const changes = new Array<Readonly<{after: {value: unknown}}>>(count);
+  for (const [ordinal, {source_index: sourceIndex, key}] of input.rows.entries()) {
+    const valueWire = input.afterValueWire(ordinal);
+    if (valueWire === undefined) fail('InstalledRowEffectContinuationMismatch');
+    requestTags[sourceIndex] = effect.dispatchKeyCid(key);
+    changes[sourceIndex] = {after: {value: JSON.parse(valueWire)}};
   }
   const {kind, observation_cid: observationCid, wire} = input.recovery;
   const {requests: [restored]} = driver.recoverMemberRequests({
-    members: [{kind: 'create', resource: mapping.resource}], body,
+    members: [{kind: 'create', resource: mapping.resource}],
+    body: {effects: [{changes}]},
     durable: {connectorRecovery: [{memberIndex: 0, kind, observationCid, wire}]},
     memberIndexes: [0], requestTags: [requestTags],
   });
   current();
-  if (target.savedCapability(body, mapping, restored) !== preview.capability_evidence_cid) {
+  if (target.savedCapability(original, mapping, restored) !== original.capability_cid) {
     fail('InstalledRowEffectInstallationChanged');
   }
-  const rows = order.map(sourceIndex => {
+  const rows = input.rows.map(({source_index: sourceIndex}) => {
     const request = restored[sourceIndex], dispatchKeyCid = requestTags[sourceIndex];
     const projected = driver.projectRequest(request, dispatchKeyCid);
     if (projected.secretPath === undefined) fail('InstalledEffectCredentialSelectionUnavailable');
@@ -975,12 +973,12 @@ function createRowEffectStage(owners: readonly Owner[], environmentWire: string,
   };
   createTargetLoans.set(singular, {
     borrow: borrowCreateTarget,
-    savedCapability(body, mapping, requests) {
-      const member = retainMember<RowMember>(singular, {kind: 'create', effectId: body.effects[0].effect_id,
+    savedCapability(original, mapping, requests) {
+      const member = retainMember<RowMember>(singular, {kind: 'create', effectId: original.effect_id,
         memberIndex: 0, mapping, resource: mapping.resource});
       const entries = requests.map(request => ({request, requestCid: singular.owned.requestCid(request)}));
-      return admitCapability(member, entries, undefined, body.invocation_cid,
-        memberDispatch(body.invocation_cid, member)).identity;
+      return admitCapability(member, entries, undefined, original.invocation_cid,
+        memberDispatch(original.invocation_cid, member)).identity;
     },
   });
   let constructionClosed = false;

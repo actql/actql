@@ -4719,12 +4719,29 @@ pub(all) struct NativeRegisteredEffectRead[Reply, Cause] {
   project : (@credential_resource.NativeCredentialResponse) -> Reply?
 }
 
+pub(all) struct NativeRegisteredEffectRecoveryMember {
+  invocation_cid : String
+  effect_id : String
+  kind : String
+  binding_cid : String
+  capability_cid : String
+  target : String
+  mapping : String
+  mapping_cid : String
+}
+
 pub(all) struct NativeRegisteredEffectRecoveryRead {
-  preview_wire : String
+  selected_effect : NativeRegisteredEffectRecoveryMember
   recovery : @review.EffectConnectorRecovery
-  keys : FixedArray[@effect_application.EffectDispatchKey]
+  rows : FixedArray[NativeRegisteredEffectRecoveryRow]
+  after_value_wire : (Int32) -> String?
   current : () -> Bool
-  reserve : (@client_local_host.ClientInstalledEffectOperationExtent) -> Bool
+  reserve : (@client_local_host.ClientInstalledEffectOperationExtent, Int32) -> Bool
+}
+
+pub(all) struct NativeRegisteredEffectRecoveryRow {
+  source_index : Int32
+  key : @effect_application.EffectDispatchKey
 }
 
 pub(all) struct NativeRegisteredEffectSavedResponse {

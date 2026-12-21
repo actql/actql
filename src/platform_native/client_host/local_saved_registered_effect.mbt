@@ -1,12 +1,31 @@
 ///|
-/// Lend the exact saved Preview and already admitted dispatch keys to the
-/// installed connector. Its recovery allocation belongs to this Read.
+pub(all) struct NativeRegisteredEffectRecoveryMember {
+  invocation_cid : String
+  effect_id : String
+  kind : String
+  binding_cid : String
+  capability_cid : String
+  target : String
+  mapping : String
+  mapping_cid : String
+}
+
+///|
+pub(all) struct NativeRegisteredEffectRecoveryRow {
+  source_index : Int32
+  key : @effect.EffectDispatchKey
+}
+
+///|
+/// Lend the admitted member and its rows in original dispatch order.
+/// The caller reserves the recovery extent before projecting row values.
 pub(all) struct NativeRegisteredEffectRecoveryRead {
-  preview_wire : String
+  selected_effect : NativeRegisteredEffectRecoveryMember
   recovery : @mock_review.EffectConnectorRecovery
-  keys : FixedArray[@effect.EffectDispatchKey]
+  rows : FixedArray[NativeRegisteredEffectRecoveryRow]
+  after_value_wire : (Int32) -> String?
   current : () -> Bool
-  reserve : (@local.ClientInstalledEffectOperationExtent) -> Bool
+  reserve : (@local.ClientInstalledEffectOperationExtent, Int32) -> Bool
 }
 
 ///|
@@ -62,56 +81,127 @@ fn[Cause] NativeLocalEffectResumeOriginal::borrow_saved_registered_effect(
   original : NativeLocalSavedEffectApprovalOriginal,
   journal : NativeLocalJournalCapture,
   borrow : (NativeRegisteredEffectRecoveryRead) -> Result[
-    NativeRegisteredEffectApplication[Cause], NativeLocalInitialHostAttestationIssue,
+    NativeRegisteredEffectApplication[Cause],
+    NativeLocalInitialHostAttestationIssue,
   ],
-) -> Result[(NativeRegisteredEffectApplication[Cause], Int32), NativeLocalSavedEffectAnswerIssue] {
+) -> Result[
+  (NativeRegisteredEffectApplication[Cause], Int32),
+  NativeLocalSavedEffectAnswerIssue,
+] {
+  let preview = original.preview
+  let value = original.preview_original
   guard original.connector_recovery is [recovery] &&
-    @publication.effect_preview_row_count(original.preview, 0) is Some(count) else {
+    original.row_keys is [keys] &&
+    @publication.effect_preview_member_count(preview) == 1 &&
+    @publication.effect_preview_row_count(preview, 0) is Some(count) &&
+    @publication.effect_preview_member_effect_id(preview, 0) is Some(effect_id) &&
+    @publication.effect_preview_member_kind(preview, 0) is Some(kind) &&
+    @publication.effect_preview_member_source_binding_cid(preview, 0)
+    is Some(binding_cid) &&
+    @publication.effect_preview_member_capability_evidence_cid(preview, 0)
+    is Some(capability_cid) &&
+    @publication.effect_preview_member_resolved_contract(preview, 0)
+    is Some(Mapping(mapping, mapping_cid)) &&
+    @canonical.object_field(value, "invocation_cid")
+    is Some(@canonical.String(invocation_cid)) &&
+    @canonical.object_field(value, "effects") is Some(@canonical.Array(effects)) &&
+    @canonical.array_at(effects, 0) is Some(member_value) &&
+    @canonical.object_field(member_value, "target")
+    is Some(@canonical.String(target)) else {
     return Err(SavedEffectAnswerResume(HostAttestationUnavailable))
   }
   let raw = @resources.managed_reference_array_placement(count.to_int64())
   if journal.prepare_model_entry_construction(
       None,
       additional_controls=Some({
-        record_headers: 5L,
-        reference_slots: count.to_int64() + 18L,
-        scalar_words: 0L,
+        record_headers: count.to_int64() + 7L,
+        reference_slots: count.to_int64() * 3L + 27L,
+        scalar_words: count.to_int64(),
         owned_utf16_units: 0L,
         owned_wire_bytes: raw,
       }),
       retain_output=true,
-    ) is Err(issue) {
+    )
+    is Err(issue) {
     return Err(SavedEffectAnswerAdoption(issue))
   }
-  let admitted : Array[@effect.EffectDispatchKey] = Array(capacity=count)
+  let rows : Array[NativeRegisteredEffectRecoveryRow] = Array(capacity=count)
   for ordinal in 0..<count {
-    guard original.ordered_row_key(0, ordinal) is Some(key) else {
+    guard @publication.effect_preview_ordered_row_identity(preview, 0, ordinal)
+      is Some(row) &&
+      @publication.effect_preview_row_index(preview, 0, row)
+      is Some(source_index) &&
+      keys.get(source_index) is Some(key) &&
+      @publication.effect_preview_row_key(preview, 0, source_index) ==
+      Some(@effect.effect_dispatch_key_cid(key)) else {
       return Err(SavedEffectAnswerAdoption(CustodyLost))
     }
-    admitted.push(key)
+    rows.push({ source_index, key, })
   }
-  let reserve = extent => {
-    journal.with_original_journal_queries((_, queries) => {
-      let capacity = @local.installed_effect_operation_extent_capacity(extent)
-      let limit = original.wire_limits.max_wire_bytes
-      guard queries.operation_access().reads.http_effect_original_funding() is Some(fund) &&
-        @scalar.utf8_length_within(original.preview_wire, limit) is Some(preview) &&
-        @scalar.utf8_length_within(recovery.wire, limit) is Some(saved) &&
-        @execution.checked_preparation_add_product(
-          @execution.execution_capacity_execution_bytes(capacity),
-          (preview.to_int64() + saved.to_int64()),
-          3L,
-        ) is Some(execution) else { return Ok(false) }
-      Ok(fund(
-        @execution.execution_capacity_retained_bytes(capacity),
-        execution,
-      ))
-    }) is Ok(true)
+  let mut reserved = false
+  let reserve = (extent, max_preview_bytes) => {
+    reserved = journal.with_original_journal_queries((_, queries) => {
+        let capacity = @local.installed_effect_operation_extent_capacity(extent)
+        let limit = original.wire_limits.max_wire_bytes
+        guard queries.operation_access().reads.http_effect_original_funding()
+          is Some(fund) &&
+          @scalar.utf8_length_within(
+            original.preview_wire,
+            Int32::min(limit, max_preview_bytes),
+          )
+          is Some(preview) &&
+          @scalar.utf8_length_within(recovery.wire, limit) is Some(saved) &&
+          @execution.checked_preparation_add_product(
+            @execution.execution_capacity_execution_bytes(capacity),
+            preview.to_int64() + saved.to_int64(),
+            3L,
+          )
+          is Some(execution) else {
+          return Ok(false)
+        }
+        Ok(
+          fund(
+            @execution.execution_capacity_retained_bytes(capacity),
+            execution,
+          ),
+        )
+      })
+      is Ok(true)
+    reserved
   }
   borrow({
-    preview_wire: original.preview_wire,
+    selected_effect: {
+      invocation_cid,
+      effect_id,
+      kind,
+      binding_cid,
+      capability_cid,
+      target,
+      mapping,
+      mapping_cid,
+    },
     recovery,
-    keys: FixedArray::from_array(admitted),
+    rows: FixedArray::from_array(rows),
+    after_value_wire: ordinal => {
+      guard reserved &&
+        !self.retired &&
+        original.ordered_row_original(0, ordinal) is Some(change) &&
+        @canonical.object_field(change, "after") is Some(after) &&
+        @canonical.object_field(after, "value") is Some(value) else {
+        return None
+      }
+      let limits = original.wire_limits
+      Some(
+        @canonical.stringify_value(
+          value,
+          limits.max_wire_bytes,
+          limits.max_nodes,
+          limits.max_depth,
+        ),
+      ) catch {
+        _ => None
+      }
+    },
     current: () => !self.retired,
     reserve,
   })

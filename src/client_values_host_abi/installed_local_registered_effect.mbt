@@ -60,15 +60,24 @@ extern "js" fn InstalledEffectMappingBorrow::borrow_saved_rows(
 ) -> InstalledSavedEffectRows =
   #| (owner, input) => {
   #|   try {
-  #|     return owner.borrowSavedCreate({previewWire: input.preview_wire,
-  #|       recovery: input.recovery, keys: input.keys, current: input.current,
-  #|       reserveRecovery: input.reserve});
-  #|   } catch { return undefined; }
+  #|     return owner.borrowSavedCreate({member: input.selected_effect,
+  #|       recovery: input.recovery, rows: input.rows, current: input.current,
+  #|       afterValueWire: input.after_value_wire, reserveRecovery: input.reserve});
+  #|   } catch (error) {
+  #|     return {refusal: error?.code};
+  #|   }
   #| }
 
 ///|
 extern "js" fn InstalledSavedEffectRows::supplied(self : Self) -> Bool =
-  "rows => rows !== undefined"
+  "rows => typeof rows?.projectRequest === 'function'"
+
+///|
+extern "js" fn InstalledSavedEffectRows::refused(self : Self) -> Bool =
+  #| rows => ['InstalledEffectRecoveryUnavailable', 'InstalledRowEffectContinuationMismatch',
+  #|   'InstalledRowEffectMappingNotInstalled', 'InstalledRowEffectInstallationChanged',
+  #|   'InvalidInstalledRowWrite', 'OriginalEffectTargetUnavailable',
+  #|   'ForeignInstalledEffectOccurrence', 'InstalledEffectTargetCleanupPending'].includes(rows?.refusal)
 
 ///|
 extern "js" fn InstalledSavedEffectRows::extent(
@@ -449,7 +458,11 @@ fn InstalledRegisteredEffectWork::borrow(
 ] {
   let rows = self.mapping.borrow_saved_rows(input)
   guard rows.supplied() else {
-    return Err(HostAttestationUnavailable)
+    return if rows.refused() {
+      Err(HostAttestationUnavailable)
+    } else {
+      Err(HostAttestationOriginal(TransactionUnknown))
+    }
   }
   Ok({
     extent: rows.extent(),
