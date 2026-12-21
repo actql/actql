@@ -14,9 +14,9 @@ import {DatabaseSync} from 'node:sqlite';
 import {exercisePublicQueryInput, observeSiblingResultReaders, observeTwoSourceProvider} from './public-query-input.mjs';
 import {withPackedAdoptedHost} from './packed-adopted-source-free.mjs';
 import type {FixtureConnection, PublicQuerySuccess} from './public-query-input.mjs';
-import type {Server, ServerOptions} from 'node:https';
+import type {ServerOptions} from 'node:https';
 import type {AddressInfo} from 'node:net';
-import type {Client, EmbeddedLocalOptions, NodeConnectionOptions, RunReference} from '@actql/node';
+import type {Client, NodeConnectionOptions, RunReference} from '@actql/node';
 import type {HostInstallation} from '../../packages/local-node/index.d.ts';
 import type {openInstalledRemoteHttpHost as openRemote} from '../../adapters/host-node/embedded-local.mjs';
 import type {AdoptedDuckDbSources} from './native-duckdb-query-adoption.mjs';
@@ -49,15 +49,13 @@ type HostInputs = {
   tls: ServerOptions; authorization?: HostInstallation['authorization'];
 };
 
-type FixtureLocalOptions = EmbeddedLocalOptions & {
-  installation: NonNullable<EmbeddedLocalOptions['installation']> & {retainedRelationOutput: boolean};
-};
 type OpenInput = HostInputs & {
-  mode: Mode; directory: string;
-  hostCapacityPolicy: Installation['hostCapacityPolicy']; retainedRelationOutput?: boolean;
-} & ({sourceProfilePaths: NonNullable<HostInstallation['sourceProfilePaths']>; sourceProfilePath?: undefined} |
-  {sourceProfilePath: string; sourceProfilePaths?: undefined});
-type Retained = Pick<OpenInput, 'mode' | 'directory'> & {
+  directory: string; sourceProfilePath: string;
+  hostCapacityPolicy: Installation['hostCapacityPolicy'];
+};
+type Retained = {
+  mode: Mode;
+  directory: string;
   databases: Databases;
   variant: string; ref: RunReference; submissionRef: ReturnType<Client['newSubmission']>;
   submission: {document: string; format: 'json' | 'aql-text'};
@@ -255,32 +253,26 @@ export function expectedTwoSourceResults(fixture: Pick<TwoSourceFixture, 'expect
 }
 
 export async function openTwoSourcePublicHost({connect, openInstalledRemoteHttpHost,
-  mode, directory, sourceProfilePath, sourceProfilePaths, tls, authorization,
-  hostCapacityPolicy, retainedRelationOutput = false}: OpenInput) {
-  let host: Awaited<ReturnType<typeof openRemote>> | undefined, server: Server | undefined;
-  const profiles = sourceProfilePath === undefined ? {sourceProfilePaths} : {sourceProfilePath};
-  let options: NodeConnectionOptions = {mode: 'local', owner: 'local', durability: 'durable',
-    installation: {directory, ...profiles, retainedRelationOutput, hostCapacityPolicy,
-      ...(authorization === undefined ? {} : {authorization})}} as FixtureLocalOptions;
-  if (mode === 'https') {
-    host = await openInstalledRemoteHttpHost({directory, ...profiles, authorization, hostCapacityPolicy,
-      retainedRelationOutput,
-      authenticate: header => header === 'Bearer fixture-token' ? userInfo().username : undefined});
-    server = createServer(tls, host.handler);
-    await new Promise<void>(resolve => server!.listen(0, '127.0.0.1', resolve));
-    options = {mode: 'remote', durability: 'durable', token: 'fixture-token',
-      endpoint: `https://127.0.0.1:${(server.address() as AddressInfo).port}/`};
+  directory, sourceProfilePath, tls, authorization, hostCapacityPolicy}: OpenInput) {
+  const host = await openInstalledRemoteHttpHost({directory, sourceProfilePath, authorization, hostCapacityPolicy,
+    authenticate: header => header === 'Bearer fixture-token' ? userInfo().username : undefined});
+  const server = createServer(tls, host.handler);
+  try {
+    await new Promise<void>((done, reject) => {
+      server.once('error', reject);
+      server.listen(0, '127.0.0.1', done);
+    });
+  } catch (error) {
+    await host.close();
+    throw error;
   }
-  let serverClosed = false;
-  return {options, connect: () => connect(options), host,
-    async close() {
-      if (server && !serverClosed) {
-        server.closeAllConnections();
-        await new Promise<Error | undefined>(resolve => server!.close(resolve));
-        serverClosed = true;
-      }
-      await host?.close();
-    }};
+  const options: NodeConnectionOptions = {mode: 'remote', durability: 'durable', token: 'fixture-token',
+    endpoint: `https://127.0.0.1:${(server.address() as AddressInfo).port}/`};
+  return {connect: () => connect(options), host, async close() {
+    server.closeAllConnections();
+    try {await new Promise<void>(done => server.close(() => done()));}
+    finally {await host.close();}
+  }};
 }
 
 export async function adoptTwoSourceFixture({directory, mode, fixture, installation, duckdbPackage,

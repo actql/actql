@@ -153,18 +153,22 @@ test('combined Journal resumes and inspects the original configured Source witho
         embeddedLocal: true, duckdbPackage,
       }}), {mode: 0o600});
     for (const [name, action] of [
-      ['local-one-source', 'combined-resume'],
-      ['https-same-profile', 'combined-resume'],
-      ['https-two-profiles', 'combined-resume'],
-      ['https-delegated-source', 'combined-resume'],
-      ['local-changed-tuple', 'combined-refuse-tuple'],
-      ['https-changed-tuple', 'combined-refuse-tuple'],
-      ['https-same-profile-started', 'combined-resume'],
-      ['local-cancel', 'combined-cancel'],
+      ['local-one-source', 'recover-exact'],
+      ['https-same-profile', 'recover-exact'],
+      ['https-two-profiles', 'recover-exact'],
+      ['local-changed-tuple', 'recover-changed-tuple'],
+      ['https-changed-tuple', 'recover-changed-tuple'],
+      ['local-cancel', 'recover-cancel-before-start'],
     ]) {
       await t.test(name, async () => {
-        await runChild(configuration, 'combined-crash', name, 'SIGKILL');
+        await runChild(configuration, 'crash-before', name, 'SIGKILL');
         await runChild(configuration, action, name);
+      });
+    }
+    for (const name of ['https-delegated-source', 'https-same-profile-started']) {
+      await t.test(name, async () => {
+        await runChild(configuration, 'combined-crash', name, 'SIGKILL');
+        await runChild(configuration, 'combined-resume', name);
       });
     }
     scratch.passed();

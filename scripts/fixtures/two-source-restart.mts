@@ -33,7 +33,6 @@ type InspectAcquisition = (input: {requestId: string; principalId: string;
   connection: {mode: 'remote'; owner: 'remote'}}) => Promise<{state: string; ref?: RunReference}>;
 type CrashReport = {submissionRef: SubmissionRef; ref: RunReference; journal: Journal};
 type ProviderFailure = Error & {code?: string};
-type SubmissionFailure = ProviderFailure & {submissionRef?: SubmissionRef; cause?: {code: string}};
 const [configurationPath, action, caseName = action, replayLane] = process.argv.slice(2);
 const configuration: Configuration = JSON.parse(await readFile(configurationPath, 'utf8'));
 const {root, fixtureDirectory, runtime, installation, authorization: baseAuthorization} = configuration;
@@ -46,11 +45,15 @@ const namedValuesReplay = caseName === 'named-values-before-dispatch' || caseNam
 const valuesReplay = namedValuesReplay || caseName === 'values-before-dispatch' || caseName === 'local-values-before-dispatch';
 const concurrentReplay = caseName === 'concurrent-replay';
 const repeatedSource = caseName === 'https-same-profile';
+const singleSourceRecovery = caseName === 'local-one-source' || caseName === 'local-cancel';
+const cancelledBeforeStart = caseName === 'local-cancel';
+const distinctSourceRecovery = caseName === 'https-two-profiles';
 const changedSourceTuple = caseName === 'local-changed-tuple' || caseName === 'https-changed-tuple';
-const reservedExact = caseName === 'exact-inventory' || caseName === 'local-exact-inventory' || concurrentReplay || repeatedSource;
+const reservedExact = caseName === 'exact-inventory' || caseName === 'local-exact-inventory' || concurrentReplay || repeatedSource || singleSourceRecovery || distinctSourceRecovery;
 const changedSecondBinding = caseName === 'changed-second-binding' || caseName === 'local-changed-second-binding';
 const changedSecondGeneration = caseName === 'changed-second-generation' || caseName === 'local-changed-second-generation';
 const adoptedRecovery = concurrentReplay ? 'recover-concurrent'
+  : cancelledBeforeStart ? 'recover-cancel-before-start'
   : beforeDispatch || reservedExact ? 'recover-exact'
   : changedSecondBinding ? 'recover-changed-binding'
   : changedSourceTuple ? 'recover-changed-tuple'
@@ -235,8 +238,10 @@ async function exerciseAdoptedFirstStart() {
   const mode = caseName.startsWith('local-') ? 'local' : 'https';
   const directory = resolve(root, `${caseName}-state`);
   const crash = action === 'crash-before' || action === 'crash-first';
-  const expected = expectedTwoSourceResults(fixture, 'distinct').joined;
-  let document = changedSourceTuple ? fixture.leftOnly : fixture.program;
+  const singleSource = changedSourceTuple || singleSourceRecovery;
+  const resultName = singleSource ? 'single_source' : 'joined';
+  const expected = expectedTwoSourceResults(fixture, singleSource ? 'unused-right' : 'distinct')[resultName];
+  let document = singleSource ? fixture.leftOnly : fixture.program;
   if (repeatedSource) {
     const program = JSON.parse(document);
     program.stages[1].inputs.remote.connector = program.stages[0].inputs.remote.connector;
@@ -251,7 +256,7 @@ async function exerciseAdoptedFirstStart() {
   const rightDatabase = changedSourceTuple ? installation.databases.left : installation.databases.right;
   const databases = crash
     ? await adoptTwoSourceFixture({directory, mode, fixture, installation, duckdbPackage: runtime.duckdbPackage,
-      sharedDatabase: changedSourceTuple, resultNames: [changedSourceTuple ? 'single_source' : 'joined']})
+      sharedDatabase: changedSourceTuple, cancellation: cancelledBeforeStart, resultNames: [resultName]})
     : {left: resolve(directory, basename(installation.databases.left)),
       right: resolve(directory, basename(rightDatabase))};
   const transport = mode === 'local' ? {mode} as const : {mode: 'remote', tls} as const;
@@ -455,6 +460,24 @@ async function exerciseAdoptedFirstStart() {
             journal: previous.journal, refusalCode: 'SubmissionConflict'});
           return;
         }
+        if (cancelledBeforeStart) {
+          const cancelled = await attached.cancel();
+          assert.equal(cancelled.kind, 'accepted');
+          const status = await attached.status();
+          assert.equal(status.status, 'cancelled');
+          assert.equal(status.control?.physical_stop, 'confirmed');
+          assert.equal(starts, 0);
+          const provider = acquired.snapshot();
+          assert.equal(provider.sourceIo, 0);
+          assert.deepEqual(provider.sourceProviderOpens, []);
+          const journal = readTwoSourceJournal(directory);
+          assert.equal(journal.length, 1);
+          assert.equal(journal[0].run_definition_cid, previous.ref.runDefinitionCid);
+          assert.equal(journal[0].physical_start_reserved, 0);
+          assert.deepEqual(readReservedTwoSourceOriginal(directory), previous.original);
+          await report({pid: process.pid, ref: attached.ref, status, starts, provider, journal});
+          return;
+        }
         if (action === 'recover-concurrent') {
           assert(replayLane === 'first' || replayLane === 'second');
           const release = resolve(root, `${caseName}.release`);
@@ -493,22 +516,24 @@ async function exerciseAdoptedFirstStart() {
           return;
         }
         assert.equal((await resumed.wait({signal: AbortSignal.timeout(30_000)})).status, 'succeeded');
-        assert.deepEqual(await resumed.result('joined').all(), expected.rows);
-        assert.deepEqual((await resumed.result('joined').describe()).columns, expected.columns);
+        assert.deepEqual(await resumed.result(resultName).all(), expected.rows);
+        assert.deepEqual((await resumed.result(resultName).describe()).columns, expected.columns);
         assert.equal(starts, 1);
-        const byDatabase = repeatedSource ? [databases.left, databases.left] : Object.values(databases).sort();
+        const byDatabase = singleSource ? [databases.left]
+          : repeatedSource ? [databases.left, databases.left] : Object.values(databases).sort();
         const settled = acquired.snapshot();
         assert.deepEqual(settled.sourceProviderOpens.slice().sort(), byDatabase);
-        assert.equal(settled.sourceReadSessions, 2);
+        assert.equal(settled.sourceReadSessions, byDatabase.length);
         assert.deepEqual(settled.sourceReadCommands.map(command => command.database).sort(), byDatabase);
         const sources = readCommittedRunSourceEvidence(directory, resumed.ref.runDefinitionCid, Object.values(databases));
-        const originalSources = repeatedSource ? [previous.original.files[0], previous.original.files[0]] : previous.original.files;
+        const originalSources = singleSource ? [previous.original.files[0]]
+          : repeatedSource ? [previous.original.files[0], previous.original.files[0]] : previous.original.files;
         assert.deepEqual(sources.map(item => item.source_ref).sort(),
           originalSources.map(file => file.source_ref).sort());
         const originalContracts = originalSources.map(file => fixture.checkedEnvironment.connector_capabilities
           .find(capability => capability.source_ref === file.source_ref)?.source_contract_cid);
         assert.deepEqual(sources.map(item => item.source_contract_cid).sort(), originalContracts.sort());
-        assert.equal(new Set(sources.map(item => item.source_evidence_cid)).size, 2);
+        assert.equal(new Set(sources.map(item => item.source_evidence_cid)).size, byDatabase.length);
         const repeat = await submit();
         assert.deepEqual(repeat.ref, resumed.ref);
         assert.equal(starts, 1);
@@ -705,22 +730,19 @@ if (valuesReplay) {
 } else if (adoptedSecondSourceInterruption) {
   provider.restore();
   await exerciseAdoptedSecondSourceInterruption();
-} else if (action.startsWith('combined-')) {
+} else if (action === 'combined-crash' || action === 'combined-resume') {
+  const delegated = caseName === 'https-delegated-source';
+  const started = caseName === 'https-same-profile-started';
+  assert(delegated || started);
   const directory = resolve(root, `${caseName}-state`);
   const journalPath = resolve(directory, 'state/client.sqlite3');
-  const mode = caseName.startsWith('local-') ? 'local' : 'https';
   const profilePath = resolve(root, `${caseName}.profile.json`);
-  const sameProfile = caseName.includes('same-profile');
-  const distinctProfiles = caseName.includes('two-profiles');
-  const delegated = caseName === 'https-delegated-source';
-  const single = !sameProfile && !distinctProfiles;
-  const program = JSON.parse(single ? fixture.leftOnly : fixture.program);
-  if (sameProfile) {
+  const program = JSON.parse(delegated ? fixture.leftOnly : fixture.program);
+  if (started) {
     program.stages[1].inputs.remote.connector = program.stages[0].inputs.remote.connector;
     program.stages[1].steps[0].filter = 'id >= 1';
   }
   const document = JSON.stringify(program);
-  const crashFirst = caseName.endsWith('started');
   let submissionRef: SubmissionRef;
   let decisions = 0;
   function journalRows() {
@@ -733,30 +755,9 @@ if (valuesReplay) {
   if (action === 'combined-crash') {
     const profile = JSON.parse(await readFile(installation.profiles.left, 'utf8'));
     const account = JSON.parse(profile.accountConfigurationWire);
-    // Keep authorization independent of the tuple CID comparison.
-    const database = installation.databases.left;
-    account.entries[0].resource = {any_of: [database, database + '-alternate-resource']};
     if (delegated) account.entries[0].outcome = 'delegate';
     profile.accountConfigurationWire = canonical(account);
     await writeFile(profilePath, canonical(profile));
-  } else if (action === 'combined-refuse-tuple') {
-    const [run, original] = journalRows();
-    assert.equal(run.namespace, 'client_runs');
-    assert.equal(original.namespace, 'client_source_acquisition_originals');
-    const saved = JSON.parse(Buffer.from(original.body).toString('utf8'));
-    const binding = saved.acquisitions[0].physical_binding_cid;
-    const tupleCid = (resource: string) => 'sha256:' + createHash('sha256')
-      .update(canonical({connection: 'local-database', resource, operation: 'read'})).digest('hex');
-    assert.equal(saved.acquisitions[0].read_tuple_cid, tupleCid(installation.databases.left));
-    // Simulate the same immutable original acquired with the other Account-
-    // allowed resource. Neither the target CID nor the selected provider changes.
-    saved.acquisitions[0].read_tuple_cid = tupleCid(installation.databases.left + '-alternate-resource');
-    assert.equal(saved.acquisitions[0].physical_binding_cid, binding);
-    const db = new DatabaseSync(journalPath);
-    try {
-      assert.equal(db.prepare('UPDATE actql_records SET body = ? WHERE namespace = ? AND record_key = ? AND revision = 0')
-        .run(Buffer.from(JSON.stringify(saved)), original.namespace, original.record_key).changes, 1);
-    } finally {db.close();}
   }
   const authorization: PublicHostInput['authorization'] = {...baseAuthorization,
     ...(delegated ? {answeringAuthorities: ['host-policy'],
@@ -765,18 +766,18 @@ if (valuesReplay) {
       return {decision: 'permit', subject: view.subject, authority: 'host-policy'};
     }} : {}),
     async faultInjection(name: string, detail: ObservationDetail) {
-    if (action !== 'combined-crash' || (crashFirst
+    if (action !== 'combined-crash' || (started
       ? name !== 'acquisition_completed' || detail.task !== 0 : name !== 'dispatch_reserved')) return;
     const [run, original] = journalRows();
     assert.equal(run.namespace, 'client_runs');
     const state = JSON.parse(Buffer.from(run.body).toString('utf8'));
     assert.equal(state.dispatch_reserved, true);
-    assert.equal(state.physical_start_claimed, crashFirst);
+    assert.equal(state.physical_start_claimed, started);
     assert.equal(original.namespace, 'client_source_acquisition_originals');
     assert.equal(original.revision, 0);
     const source = JSON.parse(Buffer.from(original.body).toString('utf8'));
-    assert.equal(source.acquisitions.length, single ? 1 : 2);
-    if (crashFirst) assert.equal(provider.snapshot().sourceReadSessions, 1);
+    assert.equal(source.acquisitions.length, delegated ? 1 : 2);
+    if (started) assert.equal(provider.snapshot().sourceReadSessions, 1);
     else noIo();
     if (delegated) assert.equal(decisions, 1);
     writeFileSync(reportPath, JSON.stringify({ref: detail.ref, submissionRef,
@@ -784,8 +785,8 @@ if (valuesReplay) {
     process.kill(process.pid, 'SIGKILL');
     await new Promise(() => {});
   }};
-  const running = await openTwoSourcePublicHost({connect, openInstalledRemoteHttpHost, mode, directory,
-    ...(distinctProfiles ? {sourceProfilePaths: [profilePath, installation.profiles.right] as [string, string]} : {sourceProfilePath: profilePath}),
+  const running = await openTwoSourcePublicHost({connect, openInstalledRemoteHttpHost, directory,
+    sourceProfilePath: profilePath,
     tls, authorization, hostCapacityPolicy: installation.hostCapacityPolicy});
   const client = await running.connect();
   try {
@@ -802,49 +803,28 @@ if (valuesReplay) {
     const inspect = running.host?.inspectAcquisition as InspectAcquisition | undefined;
     const inspectOriginal = () => inspect?.({requestId: crash.requestId, principalId: userInfo().username,
       connection: {mode: 'remote', owner: 'remote'}});
-    if (inspect !== undefined) assert.equal((await inspectOriginal())?.state, crashFirst ? 'started_unknown' : 'not_started');
-    if (action === 'combined-refuse-tuple') {
-      await assert.rejects(client.startSource(document, {format: 'json', submissionRef: crash.submissionRef}), error => {
-        assert.equal((error as SubmissionFailure).code, 'SubmissionUnknown');
-        assert.equal((error as SubmissionFailure).cause?.code, 'ClientRunStartDenied');
-        return true;
-      });
-      noIo();
-    } else if (action === 'combined-cancel') {
-      const attached = await client.attach(crash.ref);
-      await attached.cancel();
-      const state = await attached.status();
-      assert.equal(state.status, 'cancelled');
+    if (inspect !== undefined) assert.equal((await inspectOriginal())?.state, started ? 'started_unknown' : 'not_started');
+    const run = await client.startSource(document, {format: 'json', submissionRef: crash.submissionRef});
+    assert.deepEqual(run.ref, crash.ref);
+    if (delegated) {
+      const state = await run.wait({signal: AbortSignal.timeout(30_000)});
+      assert.equal(state.status, 'failed');
       assert.equal(state.control?.physical_stop, 'confirmed');
-      noIo();
+      assert.equal(decisions, 0, 'replay must use the original admission without asking again');
     } else {
-      const run = await client.startSource(document, {format: 'json', submissionRef: crash.submissionRef});
-      assert.deepEqual(run.ref, crash.ref);
-      if (crashFirst) {
-        noIo();
-        if (inspect !== undefined) assert.equal((await inspectOriginal())?.state, 'started_unknown');
-        const state = await run.reconcile();
-        assert.equal(state.status, 'needs_reconciliation');
-        assert.equal(state.control?.physical_stop, 'unknown');
-        noIo();
-      } else if (delegated) {
-        const state = await run.wait({signal: AbortSignal.timeout(30_000)});
-        assert.equal(state.status, 'failed');
-        assert.equal(state.control?.physical_stop, 'confirmed');
-        assert.equal(decisions, 0, 'replay must use the original admission without asking again');
-        noIo();
-      } else {
-        assert.equal((await run.wait({signal: AbortSignal.timeout(30_000)})).status, 'succeeded');
-        const result = await run.result(single ? 'single_source' : 'joined').all();
-        if (sameProfile) assert.equal(result.length, 6);
-        else assert.deepEqual(result, single ? expectedTwoSourceResults(fixture, 'unused-right').single_source.rows : fixture.expected.rows);
-        assert.equal(provider.snapshot().sourceReadSessions, single ? 1 : 2);
-        if (inspect !== undefined) assert.equal((await inspectOriginal())?.state, 'completed_retained');
-      }
+      noIo();
+      if (inspect !== undefined) assert.equal((await inspectOriginal())?.state, 'started_unknown');
+      const state = await run.reconcile();
+      assert.equal(state.status, 'needs_reconciliation');
+      assert.equal(state.control?.physical_stop, 'unknown');
     }
+    noIo();
     assert.equal(journalRows().filter(row => row.namespace === 'client_runs').length, 1);
     await report({ref: crash.ref, provider: provider.snapshot()});
-  } finally {client.close(); await running.close();}
+  } finally {
+    try {await client.close();}
+    finally {await running.close();}
+  }
 } else if (action === 'public-success') {
   provider.restore();
   const accepted = await exerciseTwoSourcePublicQuery({connect, root, fixture, installation,
