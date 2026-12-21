@@ -398,7 +398,7 @@ async function installation(t: TestContext, {readable = ['Test_Record__c'], adop
     connection, openAdopted};
 }
 
-test('public Client reads a published Salesforce source to a Named Result',
+test('a missing Salesforce publication refuses Host startup without provider I/O',
   async t => {
     const setup = await installation(t);
     const start = setup.org.seen.length;
@@ -411,11 +411,16 @@ test('public Client reads a published Salesforce source to a Named Result',
       return true;
     });
     assert.equal(setup.org.seen.length, start);
+  });
+
+testAdoptedSource('public Client reads a published Salesforce source to a Named Result',
+  async (t, transport) => {
+    const setup = await installation(t);
     const declaration = await setup.publish();
     assert.deepEqual(JSON.parse(declaration.declared.catalog).source_views[0].pushdown.operations,
       ['projection']);
     const published = setup.org.seen.length;
-    const {client} = await setup.open();
+    const {client} = await setup.openAdopted(transport);
     // The Host start restored the publication without provider I/O.
     assert.equal(setup.org.seen.length, published);
     const listing = await client.resources(setup.connection);
@@ -1244,8 +1249,8 @@ test(sourceDenied ? 'coinstalled Source denial leaves an independent Salesforce 
     const openEffect = async () => {
       const host = await openLegacyHost({
         directory: join(setup.root, 'state'),
-        authenticate: header => tokens.get(
-          header?.replace(/^Bearer /u, '') as string),
+        authenticate: (header?: string) => header === undefined
+          ? undefined : tokens.get(header.replace(/^Bearer /u, '')),
         sourceProfilePath: setup.profilePath,
         resolveSourceSecret: secret,
         effectProfilePath: effectPath, resolveEffectSecret: secret,
