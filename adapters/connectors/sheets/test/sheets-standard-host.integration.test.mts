@@ -1,9 +1,11 @@
 import {connect} from '../../../../packages/sdk/index.mjs';
 import {canonicalJson} from '../../../../packages/sdk/host-port.mjs';
-import {connectEmbeddedLocal, openInstalledRemoteHttpHost} from '../../../../adapters/host-node/embedded-local.mjs';
-import {publishInstalledEffect} from '../../../../adapters/host-node/installed-effect.mjs';
-import {publishInstalledSource} from '../../../../adapters/host-node/installed-source.mjs';
+import {openInstalledRemoteHttpHost} from '@actql/local-node/http-host';
+import {connectEmbeddedLocal} from '../../../../adapters/host-node/embedded-local.mjs';
+import {publishEffect as publishInstalledEffect,
+  publishSource as publishInstalledSource} from '@actql/local-node';
 import {fixtureCertificates, openHttpsExchangeFixture} from '../../../site-node/https-exchange-fixture.mjs';
+import {createPublishedSheetsSourceOpener} from './sheets-adopted-source.fixture.mjs';
 import {registerSheetsAcceptance} from './sheets-public-acceptance.fixture.mjs';
 import {fileURLToPath} from 'node:url';
 // The existing Sheets gate owns the pure declaration/recovery regressions too.
@@ -16,5 +18,7 @@ import '../../../host-common/captured-effect-dependency-schemas.test.mjs';
 await registerSheetsAcceptance({connect, connectEmbeddedLocal,
   openInstalledRemoteHttpHost, publishInstalledSource, publishInstalledEffect,
   canonicalJson, fixtureCertificates, openHttpsExchangeFixture,
+  openPublishedSource: createPublishedSheetsSourceOpener(
+    fileURLToPath(new URL('../../../../scripts/fixtures/native-https-site-adoption.mjs', import.meta.url))),
   replayEntry: new URL('./sheets-replay-source.fixture.mjs', import.meta.url),
   scratch: fileURLToPath(new URL('../../../../_build/sheets-host/', import.meta.url))});

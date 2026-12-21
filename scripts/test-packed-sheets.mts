@@ -20,6 +20,10 @@ const repository = fileURLToPath(new URL('../', import.meta.url));
 const state = checkoutState(repository);
 if (!state.clean) throw new Error('Build inputs differ from HEAD');
 const selection = sheetsPackedSelection(process.argv.slice(2));
+if (!selection.rangeOnly) {
+  assert(process.env.ACTQL_TEST_NATIVE_LOCAL_CLI,
+    'Set ACTQL_TEST_NATIVE_LOCAL_CLI to the Native Local adopter from the matching package cohort');
+}
 // Existing admission checks source, normal prepack, archive bytes and modes.
 // A foreign release is refused before creating an installation, Site or Run.
 const normalRelease = selection.directory === undefined ? undefined
@@ -75,8 +79,10 @@ const directory = await withPackedQueryEvidence({
     await copyFile(join(repository, path), join(root, path));
     assert.deepEqual(await readFile(join(root, path)), await readFile(join(repository, path)));
   }
+  const options = {cwd: root, env: {...environment,
+    ACTQL_TEST_SHEETS_SITE_ADOPTER: join(repository, 'scripts/fixtures/native-https-site-adoption.mjs')}};
   const args = nodeTestArguments(selection.testArguments);
-  const stdout = run(process.execPath, args, {cwd: root, env: environment, timeout: 180_000});
+  const stdout = run(process.execPath, args, {...options, timeout: 180_000});
   const checked = assertAllTestsPassed('node', process.execPath, args, {status: 0, stdout});
   if (selection.rangeOnly) {
     const expected = countRegisteredNodeTests([sheetsPackedTestFile], sheetsPackedRangePattern,

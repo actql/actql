@@ -18,7 +18,7 @@ import type {KeyObject} from 'node:crypto';
 import type {AddressInfo} from 'node:net';
 import type {TestContext} from 'node:test';
 import type {Client, Execution, RunReference, RunState} from '@actql/sdk';
-import type {connect as connectLocal, publishEffect, publishSource} from '@actql/local-node';
+import type {connect as connectLocal, LocalRunObserver, publishEffect, publishSource} from '@actql/local-node';
 import type {openInstalledRemoteHttpHost as openRemoteHost} from '@actql/local-node/http-host';
 import type {canonicalJson as configurationJson} from '@actql/sdk/host-port';
 import type {fixtureCertificates as certificates, openHttpsExchangeFixture as httpsFixture}
@@ -50,12 +50,26 @@ type FixtureState = RouteState & Required<Pick<RouteState, 'appended'>> & {
   acceptanceComplete?: boolean; physicalAppendObserved?: boolean;
 };
 type Observation = Readonly<{
+  ref?: RunReference; resourceUsage?: Readonly<Record<string, string>>;
   code?: unknown; cause?: Readonly<{code?: unknown}>; error?: Readonly<{code?: unknown}>; reason?: unknown;
 }>;
 type Diagnostic = Readonly<{
   code?: unknown; message?: unknown; issue?: unknown; cause?: Diagnostic; primaryFailure?: Diagnostic;
   cleanupPending?: unknown; outcome?: Readonly<{problem?: unknown}>;
 }>;
+export type OpenPublishedSheetsSource = (input: Readonly<{
+  root: string;
+  profilePath: string;
+  profile: object;
+  site: object;
+  sourceConnection: string;
+  principal: string;
+  resolveSourceSecret(): Promise<string>;
+  observe: LocalRunObserver;
+  local: boolean;
+  tls: Pick<Awaited<ReturnType<typeof certificates>>, 'key' | 'cert'>;
+}>) => Promise<Readonly<{client: Client; close(): Promise<void>}>>;
+
 type Acceptance = Readonly<{
   connect(options: Readonly<{mode: 'remote'; endpoint: string; token: string; durability: 'durable'}>): Promise<Client>;
   connectEmbeddedLocal: typeof connectLocal;
@@ -66,6 +80,7 @@ type Acceptance = Readonly<{
   fixtureCertificates: typeof certificates;
   openHttpsExchangeFixture: typeof httpsFixture;
   replayEntry: URL; scratch: string;
+  openPublishedSource: OpenPublishedSheetsSource;
 }>;
 
 // Close live handles even when the caller retains the original fixture custody.
@@ -83,7 +98,7 @@ export async function closeSheetsAcceptanceCustody({root, closers = [],
 export async function registerSheetsAcceptance({connect, connectEmbeddedLocal,
   openInstalledRemoteHttpHost, publishInstalledSource, publishInstalledEffect,
   canonicalJson, fixtureCertificates, openHttpsExchangeFixture,
-  replayEntry, scratch}: Acceptance) {
+  replayEntry, scratch, openPublishedSource}: Acceptance) {
 // Independent profile versions, not values extracted from implementation source.
 const SHEETS_SITE_VERSION = 'actql-installed-sheets-site/0.1';
 const SHEETS_SOURCE_VERSION = 'actql-installed-sheets-source/0.1';
@@ -174,21 +189,22 @@ async function installation(t: TestContext, {faults = [], commit = 'delegate', r
   const credential = generateKeyPairSync('ed25519');
   await writeFile(join(root, 'credential.key'), pem(credential.privateKey), {mode: 0o600});
   const siteProfilePath = join(root, 'site.json');
-  await writeFile(siteProfilePath, JSON.stringify({version: SHEETS_SITE_VERSION,
+  const site = {version: SHEETS_SITE_VERSION,
     apiOrigin: api.origin, spreadsheetId: 'book', appendSheetId: 7,
     gridRange: rangeCommand ? {sheetId: 7, startRow: 2, endRow: 4, startColumn: 0, endColumn: 3}
       : {sheetId: 0, startRow: 0, endRow: 4, startColumn: 0, endColumn: 3}, columns,
     namespaceId: 'fixture-namespace', environment: 'test', siteKey: 'sheet-site', siteGeneration: 1,
     credentialAuthorityId: 'authority', credentialKeyId: 'credential-key',
     credentialPrivateKeyPath: join(root, 'credential.key'), journalRoot: join(root, 'credential-journal'),
-    tokenEnvironment: 'ACTQL_TEST_SHEETS_TOKEN', caPath: api.caPath}));
+    tokenEnvironment: 'ACTQL_TEST_SHEETS_TOKEN', caPath: api.caPath};
+  await writeFile(siteProfilePath, JSON.stringify(site));
   const connection = `sheets:${new URL(api.origin).host}/book`;
   let account = configuration(connection, commit, rangeCommand);
   const base = {siteProfilePath, publicationPath: join(root, 'publication.json'),
     connectorId: 'sheet-book', accountConfigurationWire: account};
   const sourceProfilePath = join(root, 'source.json'), effectProfilePath = join(root, 'effect.json');
-  await writeFile(sourceProfilePath, JSON.stringify({...base, version: SHEETS_SOURCE_VERSION,
-    ...(rangeCommand ? {rangeCommand} : {})}));
+  const sourceProfile = {...base, version: SHEETS_SOURCE_VERSION, ...(rangeCommand ? {rangeCommand} : {})};
+  await writeFile(sourceProfilePath, JSON.stringify(sourceProfile));
   await writeFile(effectProfilePath, JSON.stringify({...base, version: SHEETS_EFFECT_VERSION,
     ...(rangeCommand ? {rangeCommand}
       : {sources: columns.map(column => ({target: column.name, field: column.name, null_behavior: 'reject'}))})}));
@@ -207,10 +223,10 @@ async function installation(t: TestContext, {faults = [], commit = 'delegate', r
       throw error;
     }
   };
-  function open(effect: boolean, local: true): Promise<ConnectedLocal>;
-  function open(effect: boolean, local?: false): Promise<ConnectedRemote>;
-  function open(effect: boolean, local: boolean): Promise<Connection>;
-  async function open(effect: boolean, local = false): Promise<Connection> {
+  function openEffect(local: true): Promise<ConnectedLocal>;
+  function openEffect(local?: false): Promise<ConnectedRemote>;
+  function openEffect(local: boolean): Promise<Connection>;
+  async function openEffect(local = false): Promise<Connection> {
     const openObserved = async <Value,>(action: () => Promise<Value>) => {
       try { return await action(); }
       catch (error) {
@@ -226,11 +242,11 @@ async function installation(t: TestContext, {faults = [], commit = 'delegate', r
         throw error;
       }
     };
-    const options = {directory, ...(effect ? {effectProfilePath, resolveEffectSecret: secret}
-      : {sourceProfilePath, resolveSourceSecret: secret}), authorization: {...authorization(account, reviewerPrincipal), resumeAfterAnswer,
+    const options = {directory, effectProfilePath, resolveEffectSecret: secret,
+      authorization: {...authorization(account, reviewerPrincipal), resumeAfterAnswer,
         observe(name: string, detail: Observation | undefined) {
           observations.push([name, detail]);
-        }}, ...(effect && rangeCommand ? {sourceProfilePath, resolveSourceSecret: secret} : {})};
+        }}, ...(rangeCommand ? {sourceProfilePath, resolveSourceSecret: secret} : {})};
     if (local) {
       const client = await openObserved(() => connectEmbeddedLocal({mode: 'local', owner: 'local', durability: 'durable',
         installation: options}));
@@ -266,7 +282,16 @@ async function installation(t: TestContext, {faults = [], commit = 'delegate', r
     };
     return {as, close};
   }
-  return {api, state, publish, open, root, observations,
+  async function openRead(local: boolean): Promise<Client> {
+    const {client, close} = await openPublishedSource({
+      root, profilePath: sourceProfilePath, profile: sourceProfile, site,
+      sourceConnection: connection, principal: owner, resolveSourceSecret: secret, local, tls,
+      observe(name, detail) { observations.push([name, detail]); },
+    });
+    closers.push(close);
+    return client;
+  }
+  return {api, state, publish, openEffect, openRead, root, observations,
     async replayInNewProcess(ref: RunReference, expectedStatus: RunState['status'], expectedRows?: readonly unknown[],
         observeReadOnly?: true, refusal?: ReplayRefusal) {
       const configPath = join(root, 'replay-fixture.json');
@@ -322,7 +347,7 @@ function preparedAppend(setup: Setup, rows: readonly RawRow[],
 async function preparedAppend(setup: Setup, rows: readonly RawRow[],
   {local = false, nonce = 'append-once'}: Readonly<{local?: boolean; nonce?: string}> = {}): Promise<PreparedAppend<Connection>> {
   const [mapping] = (await setup.publish(true)).mappings!;
-  const first = await setup.open(true, local);
+  const first = await setup.openEffect(local);
   const client = first.client ?? await first.as('owner-token');
   const execution = await client.startSource(appendProgram(mapping, rows), {
     format: 'json', submissionRef: client.newSubmission({nonce})});
@@ -334,7 +359,7 @@ async function approvedAppend(setup: Setup, rows: readonly RawRow[]) {
   assert.equal(initial.state.status, 'waiting_checkpoint', JSON.stringify(initial.state));
   assert.equal(setup.state.appended.length, 0);
   await initial.first.close();
-  const reviewer = await setup.open(true);
+  const reviewer = await setup.openEffect();
   await approve(reviewer, initial.execution);
   assert.equal(setup.state.appended.length, 0);
   await reviewer.close();
@@ -348,7 +373,7 @@ test('Sheets clear Command retains original requests through Local and HTTPS app
       ...(local ? {reviewerPrincipal: owner} : {})});
     const [command] = (await setup.publish(true)).commands!;
     assert.equal(command.commandRef, 'command:sheet-book.sheets.clear_range.v1');
-    const first = await setup.open(true, local);
+    const first = await setup.openEffect(local);
     const client = first.client ?? await first.as('owner-token');
     const execution = await client.startSource(clearProgram(command.commandRef), {
       format: 'json', submissionRef: client.newSubmission({nonce: 'clear-once'})});
@@ -357,7 +382,7 @@ test('Sheets clear Command retains original requests through Local and HTTPS app
     assert.equal(setup.state.cleared!.length, 0, 'metadata acquisition is not a clear grant');
     const capturedCalls = setup.api.seen().length;
     if (first.client) await first.client.close(); else await first.close();
-    const resumed = await setup.open(true, local);
+    const resumed = await setup.openEffect(local);
     const resumedClient = resumed.client ?? await resumed.as('owner-token');
     const restored = await resumedClient.attach(execution.ref);
     assert.equal(setup.api.seen().length, capturedCalls, 'restore does not reacquire the target');
@@ -387,7 +412,7 @@ test('Sheets clear keeps a lost response Unknown after cold restart without rese
   const setup = await installation(t, {rangeCommand: 'clear', reviewerPrincipal: owner, resumeAfterAnswer: true,
     faults: [{kind: 'apply-then-lose-reply', method: 'POST', pathname: '/v4/spreadsheets/book:batchUpdate'}]});
   const [command] = (await setup.publish(true)).commands!;
-  const first = await setup.open(true, true), client = first.client;
+  const first = await setup.openEffect(true), client = first.client;
   const execution = await client.startSource(clearProgram(command.commandRef), {
     format: 'json', submissionRef: client.newSubmission({nonce: 'clear-unknown'})});
   assert.equal((await settled(execution)).status, 'waiting_checkpoint');
@@ -432,7 +457,7 @@ test('Sheets range Command uses the real Local and HTTPS approval owners and ori
       ...(local ? {reviewerPrincipal: owner} : {})});
     const [command] = (await setup.publish(true)).commands!;
     assert.equal(command.resource, 'range_target');
-    const first = await setup.open(true, local);
+    const first = await setup.openEffect(local);
     const client = first.client ?? await first.as('owner-token');
     const execution = await client.startSource(rangeProgram(command.commandRef, rows),
       {format: 'json', submissionRef: client.newSubmission({nonce: 'range-once'})});
@@ -471,7 +496,7 @@ test('Sheets range Command retains an unknown acknowledgement across process res
   const setup = await installation(t, {rangeCommand: true, reviewerPrincipal: owner, resumeAfterAnswer: true,
     faults: [{kind: 'apply-then-lose-reply', method: 'POST', pathname: '/v4/spreadsheets/book:batchUpdate'}]});
   const [command] = (await setup.publish(true)).commands!;
-  const first = await setup.open(true, true);
+  const first = await setup.openEffect(true);
   const client = first.client;
   const rows = [row, {...row, text: 'second', number: -2.5, flag: true}];
   const execution = await client.startSource(rangeProgram(command.commandRef, rows),
@@ -546,7 +571,7 @@ test('Sheets partial success retains the successful prefix and stops after an un
   setup.state.onAppend = () => {
     if (setup.state.appended.length === 2) throw new Error('FixtureSecondReplyLost');
   };
-  const resumed = await setup.open(true);
+  const resumed = await setup.openEffect();
   const attached = await (await resumed.as('owner-token')).attach(execution.ref);
   const unknown = await until(async () => {
     const current = await attached.status();
@@ -577,7 +602,7 @@ test('Sheets Local append approves a complete Set and retains equal rows as sepa
   assert.deepEqual(await execution.result('answer').all(), [row, row]);
   assert.equal(setup.state.appended.length, 2);
   await first.client.close();
-  const reopened = await setup.open(true, true);
+  const reopened = await setup.openEffect(true);
   const replay = await reopened.client.attach(execution.ref);
   assert.equal((await replay.status()).status, 'succeeded');
   assert.deepEqual(await replay.result('answer').all(), [row, row]);
@@ -604,7 +629,7 @@ for (const [name, faults, cancel, applied] of [
       };
       t.after(releaseReply);
     }
-    const resumed = await setup.open(true);
+    const resumed = await setup.openEffect();
     const attached = await (await resumed.as('owner-token')).attach(execution.ref);
     if (cancel) {
       await until(async () => setup.state.physicalAppendObserved);
@@ -624,7 +649,7 @@ for (const [name, faults, cancel, applied] of [
     assert.equal((await attached.reconcile()).status, 'needs_reconciliation');
     assert.equal(sends(), 1);
     await resumed.close();
-    const reopened = await setup.open(true);
+    const reopened = await setup.openEffect();
     const replay = await (await reopened.as('owner-token')).attach(execution.ref);
     assert.equal((await replay.status()).status, 'needs_reconciliation');
     assert.equal((await replay.reconcile()).status, 'needs_reconciliation');
@@ -643,7 +668,7 @@ for (const name of ['changed numeric tab', 'revoked account']) {
     const execution = await approvedAppend(setup, [row]);
     if (name === 'changed numeric tab') setup.state.appendSheetId = 8;
     else await setup.revoke();
-    const resumed = await setup.open(true);
+    const resumed = await setup.openEffect();
     const attached = await (await resumed.as('owner-token')).attach(execution.ref);
     const failed = await settled(attached);
     assert.equal(failed.status, 'failed', JSON.stringify(failed));
@@ -669,7 +694,7 @@ test('Sheets cleanup retry keeps the same Journal owner and never repeats append
   const setup = await installation(t);
   const execution = await approvedAppend(setup, [row]);
   const fault = failFirstCombinedJournalClose(join(setup.root, 'state'), t.mock);
-  const resumed = await setup.open(true);
+  const resumed = await setup.openEffect();
   const attached = await (await resumed.as('owner-token')).attach(execution.ref);
   assert.equal((await settled(attached)).status, 'succeeded');
   await until(async () => (await attached.status()).control?.physical_stop === 'confirmed');
@@ -687,7 +712,7 @@ test('Sheets cleanup retry keeps the same Journal owner and never repeats append
   fault.assertClosed();
   await resumed.close();
   const count = setup.api.seen().filter(item => item.pathname.endsWith(':batchUpdate')).length;
-  const reopened = await setup.open(true);
+  const reopened = await setup.openEffect();
   const replay = await (await reopened.as('owner-token')).attach(execution.ref);
   assert.equal((await replay.status()).status, 'succeeded');
   assert.deepEqual(await replay.result('answer').all(), [row]);
@@ -704,8 +729,7 @@ test('Sheets read uses the installed public Local and HTTPS owners and retained 
     setup.state.gridRows = gridRows;
     await setup.publish(false);
     assert.equal(setup.api.seen().length, 1, 'publication checks numeric sheet identity once');
-    const host = await setup.open(false, local);
-    const client = host.client ?? await host.as('owner-token');
+    const client = await setup.openRead(local);
     assert.equal(setup.api.seen().length, 1, 'Host loading does not acquire Source data');
     const submissionRef = client.newSubmission({nonce: 'read-once'});
     let execution;
@@ -732,8 +756,7 @@ test('Sheets evaluated formula errors fail the public read without publishing NU
   const setup = await installation(t);
   setup.state.gridRows = errorGridRows;
   await setup.publish(false);
-  const host = await setup.open(false);
-  const client = await host.as('owner-token');
+  const client = await setup.openRead(false);
   const execution = await client.startSource(readProgram, {format: 'json',
     submissionRef: client.newSubmission({nonce: 'formula-error'})});
   const state = await settled(execution);
@@ -747,7 +770,7 @@ test('Sheets append keeps one common approval across restart and saves acknowled
   const setup = await installation(t);
   const writes = () => setup.api.seen().filter(item => item.pathname.endsWith(':batchUpdate')).length;
   const [mapping] = (await setup.publish(true)).mappings!;
-  const first = await setup.open(true);
+  const first = await setup.openEffect();
   const client = await first.as('owner-token');
   const rows = [{text: '=literal e\u0301\r\n', number: 0, flag: false}];
   const execution = await client.startSource(appendProgram(mapping, rows), {
@@ -757,7 +780,7 @@ test('Sheets append keeps one common approval across restart and saves acknowled
   assert.equal(setup.state.appended.length, 0);
   assert.equal(writes(), 0);
   await first.close();
-  const second = await setup.open(true);
+  const second = await setup.openEffect();
   const reviewer = await second.as('reviewer-token');
   const checkpoints = (await reviewer.checkpoints()).items;
   assert.equal(checkpoints.length, 1);
@@ -767,14 +790,14 @@ test('Sheets append keeps one common approval across restart and saves acknowled
   assert.deepEqual(answer.results.map(item => item.status), ['committed']);
   assert.equal(setup.state.appended.length, 0);
   await second.close();
-  const third = await setup.open(true);
+  const third = await setup.openEffect();
   const attached = await (await third.as('owner-token')).attach(execution.ref);
   const done = await settled(attached);
   assert.equal(done.status, 'succeeded', JSON.stringify(done));
   assert.deepEqual(await attached.result('answer').all(), rows);
   assert.deepEqual(setup.state.appended, [[{stringValue: '=literal e\u0301\r\n'}, {numberValue: 0}, {boolValue: false}]]);
   await third.close();
-  const fourth = await setup.open(true);
+  const fourth = await setup.openEffect();
   const replay = await (await fourth.as('owner-token')).attach(execution.ref);
   assert.equal((await replay.status()).status, 'succeeded');
   assert.deepEqual(await replay.result('answer').all(), rows);
