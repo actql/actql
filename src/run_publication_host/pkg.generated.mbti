@@ -1751,6 +1751,8 @@ pub fn client_local_run_policy_upgrade_legacy_runs(ClientLocalRunPolicyUpgrade) 
 
 pub fn client_local_run_policy_upgrade_read_wire(ClientLocalRunPolicyUpgrade) -> String
 
+pub fn client_local_run_source_free_fields() -> Array[String]
+
 pub fn client_local_runtime_policy_upgrade_body(ClientLocalRuntimePolicyUpgrade) -> Bytes
 
 pub fn client_local_runtime_policy_upgrade_policy(ClientLocalRuntimePolicyUpgrade) -> ClientLocalRunPolicyUpgrade

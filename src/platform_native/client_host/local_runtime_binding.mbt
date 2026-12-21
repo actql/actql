@@ -56,9 +56,10 @@ fn local_runtime_original_assets(
       ]),
     )
     let values = read_policy_decoded(
-      @decode.closed_object(read_policy_field(fields, "source_free"), [
-        "registry", "values", "fragment", "ordered", "result_policy_cid", "result_policy_wire",
-      ]),
+      @decode.closed_object(
+        read_policy_field(fields, "source_free"),
+        @host.client_local_run_source_free_fields(),
+      ),
     )
     let environment = @utf8.decode(environment) catch {
       _ => return Err(CustodyLost)

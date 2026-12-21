@@ -137,7 +137,7 @@ fn local_run_policy_source_free_original(
 ) -> @publication.CapturedEffectDependencyBody raise LocalReadPolicyStop {
   let values = read_policy_decoded(
     @decode.closed_object(read_policy_field(fields, "source_free"), [
-      "registry", "values", "fragment", "ordered", "result_policy_cid", "result_policy_wire",
+      "result_policy_cid", "result_policy_wire",
     ]),
   )
   let policy_wire = read_policy_text(values, "result_policy_wire", 8192)

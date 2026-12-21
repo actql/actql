@@ -208,10 +208,9 @@ fn local_values_installation_data(
   cursor : @decode.Cursor,
   compute : (Bytes, ClientInstalledSequenceContracts?)?,
 ) -> ClientLocalValuesInstallationData raise LocalRunInstallationDataStop {
-  let settings = @decode.closed_object(cursor, [
-    "registry", "values", "fragment", "ordered", "values_max_rows",
-    "result_policy_cid", "result_policy_wire",
-  ]).unwrap_or_else(() => {
+  let settings = @decode.closed_object(
+    cursor, @publication_host.client_local_run_source_free_fields(),
+  ).unwrap_or_else(() => {
     raise LocalRunInstallationDataStop(InvalidLocalValuesInstallation)
   })
   let cid = local_run_data_text(settings, "result_policy_cid", maximum=71)

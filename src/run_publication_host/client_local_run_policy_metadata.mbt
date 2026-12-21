@@ -1,4 +1,13 @@
 ///|
+/// The fields in the selected Run original's source_free section.
+pub fn client_local_run_source_free_fields() -> Array[String] {
+  [
+    "registry", "values", "fragment", "ordered", "values_max_rows",
+    "result_policy_cid", "result_policy_wire",
+  ]
+}
+
+///|
 // This metadata projection retains original Source nodes and spans. Compute
 // bodies are not Policy inputs and do not pass through the 8-KiB Policy reader.
 // The complete original still passes the unchanged 64-KiB Source intake.
@@ -51,9 +60,10 @@ pub fn client_local_run_policy_metadata_cursor(
     ])
     is Some(run_fields) &&
     local_policy_source_field(run_fields, "source_free") is Some(values_field) &&
-    local_policy_source_fields(values_field.value, [
-      "registry", "values", "fragment", "ordered", "result_policy_cid", "result_policy_wire",
-    ])
+    local_policy_source_fields(
+      values_field.value,
+      client_local_run_source_free_fields(),
+    )
     is Some(values_fields) else {
     return Err(UnsupportedAsset)
   }
