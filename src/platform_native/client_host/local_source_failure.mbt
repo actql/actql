@@ -106,20 +106,16 @@ fn NativeLocalJournalCapture::defer_late_source_failure(
     self.with_original_read(_ => {
       if finish_stopped_source_execution(operation, source.managed, returned) {
         attempted.val = true
-        if cancelled {
-          self.finish_original_pure_cancelled(publisher, reference, compiled)
-          |> ignore
-        } else {
-          self.retain_original_work_failure_in_original_read(
-            source.start,
-            publisher,
-            reference,
-            @host.client_compiled_run_result_names(compiled),
-            now(),
-            source_failure=source.failure,
-          )
-          |> ignore
-        }
+        self.finish_closed_original_source_in_original_read(
+          source,
+          publisher,
+          reference,
+          compiled,
+          now,
+          cancelled,
+          None,
+        )
+        |> ignore
         true
       } else {
         false
@@ -128,6 +124,51 @@ fn NativeLocalJournalCapture::defer_late_source_failure(
     is Ok(true)
   }
   { managed: source.managed, managed_return: None, finish, }
+}
+
+///|
+/// The original Work has confirmed physical close and returned its children.
+fn NativeLocalJournalCapture::finish_closed_original_source_in_original_read(
+  self : Self,
+  source : NativeLocalFailedSourceWork,
+  publisher : NativeLocalPublisherBinding,
+  reference : NativeClientSubmissionReference,
+  compiled : @host.ClientCompiledRun,
+  now : () -> String,
+  stop_requested : Bool,
+  primary : NativeLocalValuesExecutionPublicationIssue?,
+) -> Result[
+  (NativeClientSavedRunState, NativeLocalValuesExecutionPublicationIssue?),
+  NativeLocalValuesExecutionPublicationIssue,
+] {
+  if stop_requested {
+    return self
+      .finish_original_pure_cancelled(publisher, reference, compiled)
+      .map(value => (value, None))
+  }
+  match
+    self.retain_original_work_failure_in_original_read(
+      source.start,
+      publisher,
+      reference,
+      @host.client_compiled_run_result_names(compiled),
+      now(),
+      source_failure=source.failure,
+    ) {
+    Ok(saved) => Ok((saved, primary))
+    // A peer cancellation advances the Run beyond the failure writer's
+    // original revision. The common cancellation writer must authenticate
+    // the accepted head and witness before reclaiming or retaining anything.
+    Err(Journal(CustodyLost) as issue) =>
+      match
+        self.finish_original_pure_cancelled(publisher, reference, compiled) {
+        Ok(saved) => Ok((saved, None))
+        Err(CancelledTerminal(cause) as cancelled) if cause.requires_transaction_reconciliation() =>
+          Err(cancelled)
+        Err(_) => Err(primary.unwrap_or(TerminalRetention(issue)))
+      }
+    Err(issue) => Err(primary.unwrap_or(TerminalRetention(issue)))
+  }
 }
 
 ///|

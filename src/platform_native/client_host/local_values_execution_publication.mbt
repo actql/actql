@@ -731,22 +731,15 @@ async fn NativeLocalJournalCapture::drive_original_local_source_publication(
     stopped_source is Some(source) &&
     managed_return is Some(returned) &&
     finish_stopped_source_execution(operation, source.managed, returned) {
-    if stop_requested {
-      return self
-        .finish_original_pure_cancelled(publisher, reference, run.compiled)
-        .map(value => (value, None))
-    }
-    if self.retain_original_work_failure_in_original_read(
-        source.start,
-        publisher,
-        reference,
-        @host.client_compiled_run_result_names(run.compiled),
-        now(),
-        source_failure=source.failure,
-      )
-      is Ok(confirmed) {
-      return Ok((confirmed, Some(issue)))
-    }
+    return self.finish_closed_original_source_in_original_read(
+      source,
+      publisher,
+      reference,
+      run.compiled,
+      now,
+      stop_requested,
+      Some(issue),
+    )
   }
   match saved {
     Ok((pending, evidence_entries)) =>

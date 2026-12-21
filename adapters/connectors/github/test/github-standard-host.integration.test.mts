@@ -11,6 +11,7 @@ import {createRequire} from 'node:module';
 import {userInfo} from 'node:os';
 import {basename, join} from 'node:path';
 import test, {after, type TestContext} from 'node:test';
+import {setTimeout as delay} from 'node:timers/promises';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import {fileURLToPath} from 'node:url';
 import type {AddressInfo} from 'node:net';
@@ -60,6 +61,7 @@ type ParametersAtInstall = {
   observe?: Diagnostic; faultInjection?: Diagnostic;
   secondSource?: boolean; mixedSource?: boolean;
   issueComments?: boolean;
+  beforeIssueReply?: () => Promise<void>;
   requestMemory?: InstalledRemoteHostOptions['requestMemory'];
 };
 type PublicHost = Awaited<ReturnType<typeof import('@actql/local-node/http-host').openInstalledRemoteHttpHost>>;
@@ -150,7 +152,7 @@ const program = JSON.stringify({version: 'actql/0.1', id: 'github-read',
 
 async function installation(t: TestContext, {faults = [], retainedRelationOutput = false,
   observe, faultInjection, secondSource = false, mixedSource = false, issueComments = false,
-  requestMemory}: ParametersAtInstall = {}) {
+  beforeIssueReply, requestMemory}: ParametersAtInstall = {}) {
   // The provider's current state; tests change it after publication while
   // the local Site profile stays fixed.
   const state: FixtureWorld = {
@@ -163,8 +165,14 @@ async function installation(t: TestContext, {faults = [], retainedRelationOutput
         {number: 1, title: 'Copy 1'}, {number: 5, title: 'Copy 5'}]});
     state.names.set('octocat/copy', 'R_copy');
   }
-  const api = await openHttpsExchangeFixture(t, {faults,
-    routes: [graphqlRoute(() => state)]});
+  const issues = graphqlRoute(() => state);
+  const api = await openHttpsExchangeFixture(t, {faults, routes: beforeIssueReply === undefined ? [issues] : [
+    {...issues, bodyIncludes: 'query ActqlIssues(', async handle(exchange) {
+      await beforeIssueReply();
+      return issues.handle(exchange);
+    }},
+    issues,
+  ]});
   const root = await mkdtemp(join(scratch, 'host-'));
   const closers: Array<() => unknown> = [];
   t.after(() => cleanUpGitHubSourceFixture(closers, root));
@@ -279,8 +287,8 @@ async function installation(t: TestContext, {faults = [], retainedRelationOutput
       requestMemory, retainedRelationOutput, authorization: hostAuthorization ?? sourceHostAuthorization});
     return openClient(host);
   };
-  const adopt = async ({selectedSite = site, results = ['issues'], observe}: {
-    selectedSite?: typeof site; results?: readonly string[];
+  const adopt = async ({selectedSite = site, results = ['issues'], cancellation = false, observe}: {
+    selectedSite?: typeof site; results?: readonly string[]; cancellation?: boolean;
     observe?: InstalledRemoteHostOptions['authorization']['observe'];
   } = {}) => {
     const {openInstalledRemoteHttpHost} = await import('@actql/local-node/http-host');
@@ -290,7 +298,7 @@ async function installation(t: TestContext, {faults = [], retainedRelationOutput
     const account = await adoptHttpsSiteForTest({directory: hostRoot, profile, site: selectedSite, environment,
       realization: 'row-source-acquired', sourceConnection: connection,
       resources: issueComments ? ['issues', 'issue_comments'] : ['issues'], results,
-      siteFile: basename(sitePath), principal: owner});
+      siteFile: basename(sitePath), principal: owner, cancellation});
     return async () => openClient(await openInstalledRemoteHttpHost({directory: hostRoot,
       authenticate, resolveSourceSecret: secret, authorization: {
         principal: owner, connection: 'cli', realization: 'row-source-acquired',
@@ -488,6 +496,74 @@ test('public Client reads published GitHub Issues to a Named Result', async t =>
   for (const entry of setup.api.seen()) {
     assert.equal(entry.headers['x-github-api-version'], '2026-03-10');
     assert.equal(entry.authorized, true);
+  }
+});
+
+test('GitHub Source confirms a peer cancellation only after the original Work closes', async t => {
+  const held = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  const started = Promise.withResolvers<RunReference>();
+  const cleaned: RunReference[] = [];
+  const setup = await installation(t, {beforeIssueReply() {
+    held.resolve();
+    return release.promise;
+  }});
+  await setup.publish();
+  const open = await setup.adopt({cancellation: true, observe(name, {ref}) {
+    if (name === 'physical_start_reserved') started.resolve(ref);
+    if (name === 'dispatch_cleanup_completed') cleaned.push(ref);
+  }});
+  const original = await open();
+  const peer = await open();
+  const signal = AbortSignal.timeout(15_000);
+  const submission = original.client.startSource(program, {format: 'json', signal,
+    submissionRef: original.client.newSubmission({nonce: 'github-peer-stop'})});
+  void submission.catch(() => {});
+  try {
+    const [ref] = await Promise.race([
+      Promise.all([started.promise, held.promise]),
+      delay(10_000, undefined, {signal, ref: false}).then(() => assert.fail('GitHub Source did not reach the peer')),
+    ]);
+    const run = await peer.client.attach(ref, {signal});
+    const before = await run.status({signal});
+    assert.equal(before.status, 'running');
+    assert.equal(before.control?.physical_stop, 'unknown');
+    assert(before.control);
+
+    const cancelRef = {...ref, cancelId: 'github-peer-stop', expectedRevision: before.control.revision};
+    const accepted = await run.cancel({...cancelRef, attemptId: 'github-peer-stop', signal});
+    assert.equal(accepted.kind, 'accepted');
+    assert(accepted.cancellation);
+    const found = {kind: 'found', cancellation: accepted.cancellation};
+    assert.deepEqual(await run.lookupCancellation(cancelRef, {signal}), found);
+    const pending = await run.status({signal});
+    assert.equal(pending.status, 'running');
+    assert.deepEqual(pending.control, {revision: accepted.cancellation.revision,
+      cancellation_requested: true, physical_stop: 'unknown'});
+    assert.equal(pending.result_available, false);
+    assert.equal(listings(setup.api).length, 1);
+    assert.deepEqual(cleaned, []);
+
+    release.resolve();
+    assert.deepEqual((await submission).ref, ref);
+    const stopped = await run.wait({signal});
+    assert.equal(stopped.status, 'cancelled');
+    assert.deepEqual(stopped.control, {revision: accepted.cancellation.revision + 1,
+      cancellation_requested: true, physical_stop: 'confirmed'});
+    assert.equal(stopped.result_available, false);
+    assert.deepEqual(cleaned, [ref]);
+    assert.deepEqual(await run.lookupCancellation(cancelRef, {signal}), found);
+    await original.close();
+    await peer.close();
+
+    const reopened = await open();
+    const cold = await reopened.client.attach(ref, {signal});
+    assert.deepEqual(await cold.lookupCancellation(cancelRef, {signal}), found);
+    assert.deepEqual(await cold.status({signal}), stopped);
+    assert.equal(listings(setup.api).length, 1);
+  } finally {
+    release.resolve();
+    await Promise.allSettled([submission]);
   }
 });
 
