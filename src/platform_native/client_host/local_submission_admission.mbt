@@ -371,9 +371,19 @@ pub fn NativeClientSubmittedPreparationIssue::confirmed_problem(
           ),
         ),
       ),
-    ) if environment.source is None &&
-      @checked.pipeline_diagnostic_category(kind) is InvalidInput =>
-      Some((@host.client_authored_query_input_problem, "invalid_input"))
+    ) if @checked.pipeline_diagnostic_category(kind) is InvalidInput &&
+      (
+        environment.source is None ||
+        (environment.source is Some(DeclaredFile(_)) &&
+          kind is Vector(MissingScoreContract | ScoreContractMismatch))
+      ) => {
+      let code = if environment.source is None {
+        @host.client_authored_query_input_problem
+      } else {
+        "ClientProgramInvalidInput"
+      }
+      Some((code, "invalid_input"))
+    }
     Request(
       QueryLowering(
         Publication(
