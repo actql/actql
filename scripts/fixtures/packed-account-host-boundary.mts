@@ -60,7 +60,8 @@ for (const [setting, authorization] of authorizationSettings) {
     const stateDir = resolve(`account-boundary-local-${setting}`);
     if (authorization !== undefined) {
       const before = journal.transactionCount(stateDir);
-      await assert.rejects(open({stateDir, installation: {authorization}}),
+      // Invalid JavaScript input must be refused before the adopted Journal is entered.
+      await assert.rejects(Reflect.apply(open, undefined, [{stateDir, installation: {authorization}}]),
         {code: 'ClientExecutionProfileUnsupported'});
       assert.equal(journal.transactionCount(stateDir), before);
     }
