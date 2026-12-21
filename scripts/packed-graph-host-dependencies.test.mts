@@ -65,7 +65,8 @@ test('packed Graph exit zero with zero discovered cases still fails and retains 
 });
 
 test('packed Graph Host families have disjoint complete Local and HTTPS selections', () => {
-  const profiles = ['graph','combined-graph-snapshots','graph-projections','graph-definitions','graph-labels',
+  const profiles = ['graph','combined-graph-snapshots','combined-graph-cancellation',
+    'graph-projections','graph-definitions','graph-labels',
     'graph-traversal-modes','graph-traversal-selectors','presence-filter',
     'presence-selection','selector-derive','relation-subgraph','presence-keyed-distinct',
     'presence-whole-distinct','presence-group','delta-application',

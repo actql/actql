@@ -3,6 +3,7 @@
 const profiles = {
   graph: 'keyed constructor and TRAIL reach public Named Results through',
   'combined-graph-snapshots': 'Combined Journal Graph and Relation snapshots survive public',
+  'combined-graph-cancellation': 'Combined Journal Graph cancellation waits for physical stop through public',
   'graph-projections': 'Graph row projections preserve presence through Store and public',
   'graph-definitions': 'Graph definition selection preserves typed rows through Store and public',
   'graph-labels': 'Graph label selection preserves typed rows through Store and public',
@@ -43,6 +44,10 @@ export function graphTraversalStateName(mode: string, index: number) {
 
 export function graphKeyedStateName(mode: string) {
   return `graph-keyed-${mode}`;
+}
+
+export function graphCombinedSnapshotStateName(mode: string) {
+  return `combined-graph-snapshots-${mode}`;
 }
 
 export function graphProjectionStateName(mode: string) {

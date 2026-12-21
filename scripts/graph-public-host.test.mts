@@ -10,7 +10,7 @@ import {DatabaseSync} from 'node:sqlite';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import test, {type TestContext} from 'node:test';
-import {graphKeyedStateName, graphPresenceStateName, graphPublicHostCases, graphRelationSubgraphCases,
+import {graphCombinedSnapshotStateName, graphKeyedStateName, graphPresenceStateName, graphPublicHostCases, graphRelationSubgraphCases,
   graphProjectionStateName, graphRelationSubgraphStateName, graphRowSelectionStateName,
   graphSelectorDeriveStateName, graphTraversalStateName,
   isGraphRowSelectionProfile, type GraphRowSelectionProfile,
@@ -600,11 +600,11 @@ async function useGraphFixtureTls(t: TestContext, mode: 'local' | 'remote', sour
   return tls;
 }
 
-async function withAdoptedGraphStore(t: TestContext, mode: 'local' | 'remote', name: string,
+async function withAdoptedGraphStore<T>(t: TestContext, mode: 'local' | 'remote', name: string,
   tls: Awaited<ReturnType<typeof useGraphFixtureTls>>, use: (client: Client, observation: {
     starts: readonly string[];
     snapshots: ReturnType<typeof observeGraphSnapshotFiles>;
-  }) => Promise<void>) {
+  }) => Promise<T>) {
   const {connect: connectNode} = await import('@actql/node');
   const {openInstalledRemoteHttpHost} = await import('@actql/local-node/http-host');
   const directory = fileURLToPath(new URL(name, import.meta.url));
@@ -637,13 +637,14 @@ async function withAdoptedGraphStore(t: TestContext, mode: 'local' | 'remote', n
       client = await connect({mode, endpoint: `https://127.0.0.1:${(listening.address() as AddressInfo).port}/`,
         token: 'fixture-token'});
     }
-    await use(client, {starts, snapshots});
+    const result = await use(client, {starts, snapshots});
     const database = new DatabaseSync(journal, {readOnly: true});
     try {
       const pending = database.prepare(`SELECT 1 FROM actql_records
         WHERE namespace = 'publication_result_staging' LIMIT 1`).get();
       assert.equal(pending, undefined, 'reclaimed snapshots leave no Store staging reservation');
     } finally { database.close(); }
+    return result;
   } finally {
     try {
       await client?.close();
@@ -1076,16 +1077,16 @@ async function checkAdoptedGraphRowSelection(t: TestContext, profile: GraphRowSe
   });
 }
 
-async function checkAdoptedSelectorDerive(t: TestContext, mode: 'local' | 'remote') {
-  let name = graphSelectorDeriveStateName(mode);
+async function prepareAdoptedGraphStoreFixture(t: TestContext, mode: 'local' | 'remote', name: string) {
+  let selected = new URL(name, import.meta.url);
   let sourceTls: [Buffer, Buffer, Buffer] | undefined;
   if (!packed) {
-    const parent = await mkdtemp(join(fileURLToPath(scratch), 'selector-derive-'));
+    const parent = await mkdtemp(join(fileURLToPath(scratch), name + '-'));
     t.after(() => rm(parent, {recursive: true, force: true}));
     const directory = join(parent, name);
     const {adoptNativeGraphResultFixture} = await import('./fixtures/native-graph-source-host.mjs');
     await adoptNativeGraphResultFixture(fileURLToPath(new URL('../', import.meta.url)), directory, 'answer');
-    name = pathToFileURL(directory).href;
+    selected = pathToFileURL(directory);
     if (mode === 'remote') {
       const tlsDirectory = join(parent, 'tls');
       await mkdir(tlsDirectory);
@@ -1094,7 +1095,11 @@ async function checkAdoptedSelectorDerive(t: TestContext, mode: 'local' | 'remot
       sourceTls = [ca, siteKey, siteCertificate];
     }
   }
-  const tls = await useGraphFixtureTls(t, mode, sourceTls);
+  return {name: selected.href, directory: fileURLToPath(selected), tls: await useGraphFixtureTls(t, mode, sourceTls)};
+}
+
+async function checkAdoptedSelectorDerive(t: TestContext, mode: 'local' | 'remote') {
+  const {name, tls} = await prepareAdoptedGraphStoreFixture(t, mode, graphSelectorDeriveStateName(mode));
   await withAdoptedGraphStore(t, mode, name, tls, async (client, {starts, snapshots}) => {
     for (const [selector,projection,empty] of [
       ['definition','node_rows',false], ['definition','edge_rows',false], ['definition','edge_rows',true],
@@ -1142,9 +1147,64 @@ async function checkAdoptedSelectorDerive(t: TestContext, mode: 'local' | 'remot
   });
 }
 
+function assertCombinedGraphRun(directory: string, ref: Run['ref'], count = 1) {
+  const db = new DatabaseSync(join(directory, 'state', 'client.sqlite3'), {readOnly:true});
+  try {
+    const rows = db.prepare(
+      "SELECT json_extract(CAST(body AS TEXT), '$.run_definition') AS definition, " +
+      "json_extract(CAST(body AS TEXT), '$.physical_start_claimed') AS claimed " +
+      "FROM actql_records WHERE namespace = 'client_runs'").all();
+    assert.equal(rows.length, count);
+    const row = rows.find(entry => JSON.parse(String(entry.definition)).run_definition_cid === ref.runDefinitionCid);
+    assert.equal(row?.claimed, 1);
+  } finally {
+    db.close();
+  }
+}
+
+async function checkAdoptedCombinedGraphSnapshots(t: TestContext, mode: 'local' | 'remote') {
+  const {name, directory, tls} = await prepareAdoptedGraphStoreFixture(t, mode, graphCombinedSnapshotStateName(mode));
+  const document = structuredClone(presenceFixture);
+  document.id = 'combined-graph-node-rows';
+  document.stages[0].steps[4] = {from:'g',node_rows:true,as:'rows'};
+  const expected = graphIdentityRowWire([{id:presenceIdentity('M',[3],['number']),labels:[]},
+    ...[1,2].map(key => ({id:nodeIdentity(key),labels:['Owner','Person']}))]);
+  const original = await withAdoptedGraphStore(t, mode, name, tls, async (client, {starts, snapshots}) => {
+    assert.deepEqual(snapshots(), []);
+    const run = await client.startSource(canonicalText(document),
+      {format:'json',submissionRef:client.newSubmission({nonce:document.id})});
+    const state = await run.wait();
+    assert.equal(state.status, 'succeeded', JSON.stringify(state));
+    assert.deepEqual(await run.result('answer').all(), expected);
+    assert.deepEqual((await run.result('answer').describe()).columns.map(column => column.name), ['id','labels']);
+    assertCombinedGraphRun(directory, run.ref);
+    await assert.rejects(access(join(directory, 'requests', 'client-requests.sqlite3')), {code:'ENOENT'});
+    assert.deepEqual(starts, [run.ref.runDefinitionCid]);
+    const observed = snapshots();
+    const retainedRows = graphIdentityRowWire(presenceRows.node_rows);
+    assert.equal(observed.length, 2);
+    assertFixedGraphSnapshot(observed, run, 3, presenceSnapshot);
+    assertFixedGraphSnapshot(observed, run, 4, canonicalText(retainedRows), retainedRows.length);
+    return run.ref;
+  });
+
+  await withAdoptedGraphStore(t, mode, name, tls, async (client, {starts, snapshots}) => {
+    const attached = await client.attach(original);
+    assert.deepEqual(attached.ref, original);
+    assert.deepEqual(await attached.result('answer').all(), expected);
+    assert.deepEqual(starts, [], 'cold attachment does not claim another physical start');
+    assert.deepEqual(snapshots(), [], 'cold attachment does not reproduce the Graph or Relation snapshots');
+  });
+  assertCombinedGraphRun(directory, original);
+}
+
 // The shared registration retains scientific names and drives packed selection.
 for (const {mode,profile,name,partition} of graphPublicHostCases as readonly (typeof graphPublicHostCases[number] & {mode: 'local'|'remote';partition?: string})[]) {
   test(name, {timeout:60_000}, async t => {
+    if (profile === 'combined-graph-snapshots') {
+      await checkAdoptedCombinedGraphSnapshots(t, mode);
+      return;
+    }
     if (profile === 'selector-derive') {
       await checkAdoptedSelectorDerive(t, mode);
       return;
@@ -1193,15 +1253,15 @@ for (const {mode,profile,name,partition} of graphPublicHostCases as readonly (ty
       relationSnapshots.set(detail.ref.runDefinitionCid, detail.relationSnapshots);
       snapshotWaiters.get(detail.ref.runDefinitionCid)?.();
     }
-    const combinedSnapshots = profile === 'combined-graph-snapshots';
-    const keys = combinedSnapshots ? undefined : generateKeyPairSync('ed25519');
+    const combinedCancellation = profile === 'combined-graph-cancellation';
+    const keys = combinedCancellation ? undefined : generateKeyPairSync('ed25519');
     const authorization = {accountConfiguration:canonicalText({
       version:'actql-execution-account-config/0.1', account_id:'graph-test-owner',
       entries:[{entry_id:'graph-test-allow', outcome:'allow', principal:{all:true},
         connection:{all:true}, resource:{all:true}, operation:{all:true}, exclusions:[]}]}),
       observe(name: string, detail: PhysicalObservation) {
         if (name === 'dispatch_failed') t.diagnostic(`Dispatch failure: ${detail.code}`);
-        if (combinedSnapshots) {
+        if (combinedCancellation) {
           physicalSteps.push(name);
           if (name === 'computed') recordSnapshots(detail);
         }
@@ -1295,7 +1355,7 @@ for (const {mode,profile,name,partition} of graphPublicHostCases as readonly (ty
       return {client,close};
     }
     const {client,close} = await openClient();
-    if (combinedSnapshots) {
+    if (combinedCancellation) {
       const snapshotDirectory = join(directory, 'carrier-snapshots');
       await assert.rejects(access(snapshotDirectory), {code:'ENOENT'});
       const document = structuredClone(presenceFixture);
@@ -1310,21 +1370,7 @@ for (const {mode,profile,name,partition} of graphPublicHostCases as readonly (ty
       assert.deepEqual(await run.result('answer').all(), expected);
       assert.deepEqual((await run.result('answer').describe()).columns.map(column => column.name), ['id','labels']);
 
-      function assertCombinedRun(ref = run.ref, count = 1) {
-        const db = new DatabaseSync(join(directory, 'state', 'client.sqlite3'), {readOnly:true});
-        try {
-          const rows = db.prepare(
-            "SELECT json_extract(CAST(body AS TEXT), '$.run_definition') AS definition, " +
-            "json_extract(CAST(body AS TEXT), '$.physical_start_claimed') AS claimed " +
-            "FROM actql_records WHERE namespace = 'client_runs'").all();
-          assert.equal(rows.length, count);
-          const row = rows.find(entry => JSON.parse(String(entry.definition)).run_definition_cid === ref.runDefinitionCid);
-          assert.equal(row?.claimed, 1);
-        } finally {
-          db.close();
-        }
-      }
-      assertCombinedRun();
+      assertCombinedGraphRun(directory, run.ref);
       await assert.rejects(access(join(directory, 'requests', 'client-requests.sqlite3')), {code:'ENOENT'});
       await waitForCompletedSnapshots(run);
       const runWork = () => physicalSteps.filter(name => name === 'physical_start_reserved' || name === 'computed');
@@ -1335,7 +1381,7 @@ for (const {mode,profile,name,partition} of graphPublicHostCases as readonly (ty
       assert.deepEqual(attached.ref, run.ref);
       assert.deepEqual(await attached.result('answer').all(), expected);
       await reopened.close();
-      assertCombinedRun();
+      assertCombinedGraphRun(directory, run.ref);
       assert.deepEqual(runWork(), ['physical_start_reserved','computed']);
 
       const retainedRows = graphIdentityRowWire(presenceRows.node_rows);
@@ -1354,7 +1400,7 @@ for (const {mode,profile,name,partition} of graphPublicHostCases as readonly (ty
       const cancellation = await openClient();
       const stopped = await assertOperationCancellation(graphGraftSourceSuccesses[0], 3, cancellation.client);
       await cancellation.close();
-      assertCombinedRun(stopped.ref, 2);
+      assertCombinedGraphRun(directory, stopped.ref, 2);
       const afterCancellation = await openClient();
       const recovered = await afterCancellation.client.attach(stopped.ref);
       const recoveredState = await recovered.status();
@@ -1384,7 +1430,7 @@ for (const {mode,profile,name,partition} of graphPublicHostCases as readonly (ty
       const startsBefore = starts();
       const completedBefore = completed();
       const gate = Symbol.for(combinedCancellationGate);
-      if (combinedSnapshots) Reflect.set(globalThis, gate, (advancedTask: number) => {
+      if (combinedCancellation) Reflect.set(globalThis, gate, (advancedTask: number) => {
         if (advancedTask !== task) return undefined;
         cancellationBarrier!.resolve(advancedTask);
         return releaseCancellation!.promise;
@@ -1408,7 +1454,7 @@ for (const {mode,profile,name,partition} of graphPublicHostCases as readonly (ty
         assert.equal(completed(), completedBefore);
         assert.equal(snapshots.has(cancelled.ref.runDefinitionCid), false);
       } finally {
-        if (combinedSnapshots) Reflect.deleteProperty(globalThis, gate);
+        if (combinedCancellation) Reflect.deleteProperty(globalThis, gate);
         cancellationTask = undefined;
         releaseCancellation.resolve();
       }
