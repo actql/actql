@@ -4310,6 +4310,7 @@ pub(all) struct NativeOperatorEffectHttpRequest {
   path : String
   body : String
 }
+pub fn NativeOperatorEffectHttpRequest::physical_method(Self) -> @http_client.NativeHttpMethod?
 
 pub enum NativeOriginalModelContinuation {
   RunOriginalModel(NativeClaimedModelResume)

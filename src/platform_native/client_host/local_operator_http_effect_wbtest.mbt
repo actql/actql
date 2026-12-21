@@ -219,3 +219,28 @@ test "Operator HTTP Effect registration retains each adopted validator outcome" 
   }
   crypto.close_checked().unwrap()
 }
+
+///|
+test "registered HTTP Effect methods agree with the installed operation and original phase" {
+  let request : NativeOperatorEffectHttpRequest = {
+    operation: "test:row:write",
+    verb: "PUT",
+    path: "/records",
+    body: "{}",
+  }
+  assert_eq(request.physical_method(), Some(@http.Put))
+  assert_true(request.matches_operation_method(@http.Put, true))
+  assert_false(request.matches_operation_method(@http.Put, false))
+  assert_false(request.matches_operation_method(@http.Patch, true))
+  let read = { ..request, verb: "GET", body: "", }
+  assert_true(read.matches_operation_method(@http.Get, false))
+  assert_false(read.matches_operation_method(@http.Get, true))
+  for (wire, verb) in [("POST", @http.Post), ("PATCH", @http.Patch)] {
+    let projected = { ..request, verb: wire, }
+    assert_true(projected.matches_operation_method(verb, true))
+    assert_true(projected.matches_operation_method(verb, false))
+  }
+  for wire in ["DELETE", "HEAD", "put"] {
+    assert_eq({ ..request, verb: wire, }.physical_method(), None)
+  }
+}
