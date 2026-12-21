@@ -277,15 +277,9 @@ async function exercise(client: Client) {
       assert.equal(reply.kind, 'accepted');
       assert.deepEqual(reply.cancellation.ref, run.ref);
       const completed = await returned;
-      if ('error' in completed) {
-        if (!acquired) throw completed.error;
-        assert.ok(completed.error instanceof ClientError);
-        assert.equal(completed.error.code, 'SubmissionUnknown');
-        const original = await client.lookupSubmission(submissionRef, {signal});
-        assert.equal(original.kind, 'ready');
-        assert.deepEqual(original.admission.ref, run.ref);
-      } else assert.deepEqual(completed.run.ref, run.ref);
-      const state = await run.status({signal});
+      if ('error' in completed) throw completed.error;
+      assert.deepEqual(completed.run.ref, admitted.admission.ref);
+      const state = await completed.run.status({signal});
       assert.equal(state.run_id, active.run_id);
       assert.equal(state.status, 'cancelled', JSON.stringify(state));
       assert.ok(state.control);
@@ -294,7 +288,7 @@ async function exercise(client: Client) {
       assert.equal(state.control.revision, reply.cancellation.revision + 1);
       assert.equal(state.result_available, false);
       assert.equal(state.result_availability.answer.reason, 'not_published');
-      await assert.rejects(run.result('answer').all({signal}));
+      await assert.rejects(completed.run.result('answer').all({signal}));
       assert.equal(calls, 1);
       save('settled-cancel.json', {ref: run.ref, state, pid: process.pid});
       console.log(JSON.stringify({mode, transport, state, calls}));

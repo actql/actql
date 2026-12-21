@@ -222,6 +222,7 @@ fn InstalledLocalSubmission::original_model_provider(
 priv enum InstalledLocalInitialModelOutcome {
   ModelWorkReady(@installed_host.NativeCompletedOriginalModelWork)
   ModelStateObserved(@installed_host.NativeClientSavedRunState)
+  FileModelCancellationPending
 }
 
 ///|
@@ -408,7 +409,14 @@ async fn InstalledLocalSubmission::run_original_model(
           issue => ModelCancellationTerminal(issue),
           file=original.source.map(_ => self.file),
         )
-        .map(saved => saved.map(state => ModelStateObserved(state)))
+        .map(saved => {
+          saved.map(outcome => {
+            match outcome {
+              ObservedModelCancellation(state) => ModelStateObserved(state)
+              DeferredFileModelCancellation => FileModelCancellationPending
+            }
+          })
+        })
       }
     }),
   )
@@ -507,12 +515,11 @@ fn InstalledLocalSubmission::original_model_execution(
           yield_turn,
         )
         .bind(outcome => {
-          let work = match outcome {
-            ModelStateObserved(state) =>
-              return (ports.finish)(accepted, state, None)
-            ModelWorkReady(value) => value
+          if outcome is ModelStateObserved(state) {
+            return (ports.finish)(accepted, state, None)
           }
-          if !(work is @installed_host.WaitingOriginalModel(_)) {
+          if outcome is ModelWorkReady(work) &&
+            !(work is @installed_host.WaitingOriginalModel(_)) {
             return (ports.authoring)().bind(authoring => {
               publisher
               .original_values_publication_intent(
@@ -545,6 +552,8 @@ fn InstalledLocalSubmission::original_model_execution(
               })
             })
           }
+          // A deferred cancellation can use the original admission. Submit
+          // releases the reply only after close_request confirms its terminal Write.
           guard @installed_host.native_client_submitted_run_admission(accepted)
             is Some(admitted) else {
             return Err(PublicationUnavailable)

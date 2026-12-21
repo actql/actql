@@ -879,6 +879,11 @@ pub(all) struct LocalRegisteredModelInstallationSettings {
   policy_file : String
 }
 
+pub enum NativeAcknowledgedModelCancellation {
+  ObservedModelCancellation(NativeClientSavedRunState)
+  DeferredFileModelCancellation
+}
+
 type NativeAtomicValuesTerminal
 pub fn NativeAtomicValuesTerminal::committed(Self) -> (NativeClientSavedRunState, String)?
 pub fn NativeAtomicValuesTerminal::observe_publication(Self, @actql/actql/platform_native/run_publication.NativePreparedCapturedRunPublication, Int32) -> Result[(NativeClientSavedRunState, NativeLocalObservedRunState), NativeLocalObservedRunStateIssue]?
@@ -4322,7 +4327,7 @@ pub struct NativeOriginalModelCancellation {
   publisher : NativeLocalPublisherBinding
   reference : NativeClientSubmissionReference
 }
-pub fn[Issue] NativeOriginalModelCancellation::finish_acknowledged_http_cancellation(Self, NativeLocalStoreOperation, (NativeClientMockModelIssue) -> Issue, (NativeLocalStoreOperationIssue) -> Issue, (NativeLocalAdoptionIssue) -> Issue, file? : NativeLocalFileRun?) -> Result[NativeClientSavedRunState?, Issue]
+pub fn[Issue] NativeOriginalModelCancellation::finish_acknowledged_http_cancellation(Self, NativeLocalStoreOperation, (NativeClientMockModelIssue) -> Issue, (NativeLocalStoreOperationIssue) -> Issue, (NativeLocalAdoptionIssue) -> Issue, file? : NativeLocalFileRun?) -> Result[NativeAcknowledgedModelCancellation?, Issue]
 
 pub enum NativeOriginalModelContinuation {
   RunOriginalModel(NativeClaimedModelResume)

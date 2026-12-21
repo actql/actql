@@ -184,6 +184,12 @@ fn NativeLocalJournalCapture::retain_acknowledged_model_cancellation(
 }
 
 ///|
+pub enum NativeAcknowledgedModelCancellation {
+  ObservedModelCancellation(NativeClientSavedRunState)
+  DeferredFileModelCancellation
+}
+
+///|
 /// Settle only the stopped, acknowledged Model Work before returning the
 /// same Business loan. The ordinary scheduler has already fenced advancement.
 pub fn[Issue] NativeOriginalModelCancellation::finish_acknowledged_http_cancellation(
@@ -193,7 +199,7 @@ pub fn[Issue] NativeOriginalModelCancellation::finish_acknowledged_http_cancella
   operation_issue : (NativeLocalStoreOperationIssue) -> Issue,
   journal_issue : (NativeLocalAdoptionIssue) -> Issue,
   file~ : NativeLocalFileRun? = None,
-) -> Result[NativeClientSavedRunState?, Issue] {
+) -> Result[NativeAcknowledgedModelCancellation?, Issue] {
   let work = self.work
   guard !work.closing &&
     !work.closed &&
@@ -216,24 +222,33 @@ pub fn[Issue] NativeOriginalModelCancellation::finish_acknowledged_http_cancella
     return Ok(None)
   }
   if file is Some(file) {
-    if file.model_terminal is None {
-      file.model_terminal = Some(Ok(work.file_model_terminal(
-        self.publisher, self.reference, AcknowledgedCancellation,
-      )))
-    }
-    return Ok(None)
-  }
-  work.with_scheduled_model_original_read(operation, () => {
-    work.capture
-    .retain_acknowledged_model_cancellation(
-      self.publisher,
-      self.reference,
-      (work.current_time)(),
-      @host.client_compiled_run_result_names(work.compiled),
+    guard file.model_terminal is None else { return Ok(None) }
+    file.model_terminal = Some(
+      Ok(
+        work.file_model_terminal(
+          self.publisher,
+          self.reference,
+          AcknowledgedCancellation,
+        ),
+      ),
     )
-    .map(saved => Some(saved))
-    .map_err(journal_issue)
-  }, operation_issue)
+    return Ok(Some(DeferredFileModelCancellation))
+  }
+  work.with_scheduled_model_original_read(
+    operation,
+    () => {
+      work.capture
+      .retain_acknowledged_model_cancellation(
+        self.publisher,
+        self.reference,
+        (work.current_time)(),
+        @host.client_compiled_run_result_names(work.compiled),
+      )
+      .map(saved => Some(ObservedModelCancellation(saved)))
+      .map_err(journal_issue)
+    },
+    operation_issue,
+  )
 }
 
 ///|
