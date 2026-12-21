@@ -71,3 +71,15 @@ export type GraphPresenceAggregationProfile = typeof graphPresenceAggregationPro
 export function isGraphPresenceAggregationProfile(value: string): value is GraphPresenceAggregationProfile {
   return graphPresenceAggregationProfiles.some(profile => profile === value);
 }
+
+export const graphRowSelectionProfiles = ['graph-definitions', 'graph-labels'] as const;
+
+export type GraphRowSelectionProfile = typeof graphRowSelectionProfiles[number];
+
+export function isGraphRowSelectionProfile(value: string): value is GraphRowSelectionProfile {
+  return graphRowSelectionProfiles.some(profile => profile === value);
+}
+
+export function graphRowSelectionStateName(profile: GraphRowSelectionProfile, mode: string) {
+  return `${profile}-${mode}`;
+}

@@ -10,7 +10,8 @@ import {nativeFixtureContractCid} from './native-finite-run-policy.mjs';
 import {adoptNativeLocalForTest} from './native-local-adoption.mjs';
 import {calendarSourceArtifact, calendarSourceArtifactLimits, calendarSourceSelection} from './calendar-source-input.mjs';
 import {graphKeyedStateName, graphPresenceAggregationProfiles, graphPresenceStateName, graphProjectionStateName,
-  graphRelationSubgraphCases, graphRelationSubgraphStateName, graphTraversalStateName} from './graph-host-cases.mjs';
+  graphRelationSubgraphCases, graphRelationSubgraphStateName, graphRowSelectionProfiles,
+  graphRowSelectionStateName, graphTraversalStateName} from './graph-host-cases.mjs';
 
 export type NativeGraphHostOptions = InstalledRemoteHostOptions;
 export async function adoptNativeGraphResultFixture(
@@ -24,6 +25,9 @@ export async function adoptNativePackedGraphFixtures(installation: string) {
   for (const mode of ['local', 'remote']) {
     await adoptNativeGraphResultFixture(installation, join(installation, graphKeyedStateName(mode)), 'answer');
     await adoptNativeGraphResultFixture(installation, join(installation, graphProjectionStateName(mode)), 'answer');
+    for (const profile of graphRowSelectionProfiles) {
+      await adoptNativeGraphResultFixture(installation, join(installation, graphRowSelectionStateName(profile, mode)), 'answer');
+    }
     for (const index of graphRelationSubgraphCases.keys()) {
       await adoptNativeGraphResultFixture(installation,
         join(installation, graphRelationSubgraphStateName(mode, index)), 'answer');

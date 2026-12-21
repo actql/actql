@@ -11,7 +11,8 @@ import {fileURLToPath} from 'node:url';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import test, {type TestContext} from 'node:test';
 import {graphKeyedStateName, graphPresenceStateName, graphPublicHostCases, graphRelationSubgraphCases,
-  graphProjectionStateName, graphRelationSubgraphStateName, graphTraversalStateName,
+  graphProjectionStateName, graphRelationSubgraphStateName, graphRowSelectionStateName, graphTraversalStateName,
+  isGraphRowSelectionProfile, type GraphRowSelectionProfile,
   isGraphPresenceAggregationProfile, type GraphPresenceAggregationProfile} from './fixtures/graph-host-cases.mjs';
 import {observeGraphSnapshotFiles} from './fixtures/graph-snapshot-observation.mjs';
 import {canonicalText} from './check-canonical-json.mjs';
@@ -958,9 +959,127 @@ async function checkAdoptedGraphProjections(t: TestContext, mode: 'local' | 'rem
   });
 }
 
+async function checkGraphRowSelection(client: Client, mode: 'local' | 'remote', profile: GraphRowSelectionProfile,
+  {starts, snapshotCount, checkSnapshots}: {
+    starts: readonly string[];
+    snapshotCount: () => number;
+    checkSnapshots: (run: Run, graph: string, rows: readonly GraphRow[]) => Promise<void>;
+  }) {
+  async function reject(document: object, nonce: string) {
+    const before = starts.length;
+    const beforeSnapshots = snapshotCount();
+    await assertRejectedSubmission(client, canonicalText(document), client.newSubmission({nonce}),
+      'ClientProgramInvalidInput');
+    assert.deepEqual(starts.slice(before), []);
+    assert.equal(snapshotCount(), beforeSnapshots);
+  }
+
+  if (profile === 'graph-definitions') {
+    for (const projection of ['node_rows','edge_rows'] as const) for (const [empty,alternate] of [[false,false],[true,false],[false,true]] as const) {
+      const {document,retained,expected,snapshot,key} = definitionScenario(projection,empty,alternate);
+      const run = await client.startSource(canonicalText(document),{format:'json',submissionRef:client.newSubmission({nonce:`${document.id}-${alternate}-${mode}`})});
+      const state = await run.wait();
+      assert.equal(state.status,'succeeded',JSON.stringify(state));
+      assert.deepEqual(await run.result('answer').all(),graphIdentityRowWire(expected!));
+      assert.deepEqual(await (await client.attach(run.ref)).result('answer').all(),graphIdentityRowWire(expected!));
+      const columns = (await run.result('answer').describe()).columns;
+      assert.deepEqual(columns.map(column=>column.name),['id',key,'value']);
+      assert.deepEqual(columns[2].contract,projection==='node_rows' && !alternate ? {type:'number',nullable:true} : number);
+      await checkSnapshots(run, snapshot, graphIdentityRowWire(retained));
+    }
+    for (const body of [{definition:'Unknown'},{definition:'E'},{definition:'N',label:'Person'},{}] as const) {
+      const {document} = definitionScenario('node_rows',false);
+      document.stages[0].steps[4].node_rows = body;
+      const requestId = `invalid-definition-${JSON.stringify(body)}-${mode}`;
+      await reject(document, requestId);
+    }
+    for (const collision of ['id','person_key'] as const) {
+      const {document} = definitionScenario('node_rows',false);
+      for (const label of document.stages[0].steps[3].graph.nodes[0].labels)
+        label.properties.columns[0].to = collision;
+      const requestId = `selected-collision-${collision}-${mode}`;
+      await reject(document, requestId);
+    }
+    const minimal = await client.startSource(canonicalText(definitionFixture),
+      {format:'json',submissionRef:client.newSubmission({nonce:`minimal-definition-${mode}`})});
+    const minimalState = await minimal.wait();
+    assert.equal(minimalState.status,'succeeded',JSON.stringify(minimalState));
+    assert.deepEqual(await minimal.result('answer').all(),[{value:7},{value:null}]);
+    assert.deepEqual((await minimal.result('answer').describe()).columns,
+      [{name:'value',contract:{type:'number',nullable:true}}]);
+    return;
+  }
+  for (const projection of ['node_rows','edge_rows'] as const) for (const empty of [false,true] as const) {
+    const {document,retained,snapshot,expected} = labelScenario(projection,empty);
+    const run = await client.startSource(canonicalText(document),{format:'json',submissionRef:client.newSubmission({nonce:`${document.id}-${mode}`})});
+    const state = await run.wait();
+    assert.equal(state.status,'succeeded',JSON.stringify(state));
+    assert.deepEqual(await run.result('answer').all(),graphIdentityRowWire(expected!));
+    assert.deepEqual(await (await client.attach(run.ref)).result('answer').all(),graphIdentityRowWire(expected!));
+    const columns = (await run.result('answer').describe()).columns;
+    assert.deepEqual(columns.map(column=>column.name),['id','value']);
+    assert.deepEqual(columns[1].contract,projection==='node_rows' ? {type:'number',nullable:true} : number);
+    await checkSnapshots(run, snapshot, graphIdentityRowWire(retained));
+  }
+  for (const projection of ['node_rows','edge_rows'] as const) {
+    const invalid = [{label:'Unknown'},
+      {label:projection==='node_rows' ? 'Link' : 'Person'},
+      {label:'Person',definition:'N'}, {label:'Person',extra:true}, {label:7}];
+    for (const body of invalid) {
+      const {document} = labelScenario(projection,false);
+      document.stages[0].steps[4][projection] = body;
+      const requestId = `invalid-label-${projection}-${JSON.stringify(body)}-${mode}`;
+      await reject(document, requestId);
+    }
+    // Actual non-NULL sample data cannot prove Conditional presence. Both
+    // populated and empty selection must reject before Run/I/O/dispatch.
+    for (const empty of [false,true] as const) for (const reference of ['projection','predicate'] as const) {
+      const {document} = labelScenario(projection,empty);
+      const field = projection==='node_rows' ? 'q' : 'score';
+      document.stages[0].steps[5] = reference==='projection'
+        ? {select:['id',field],as:'guaranteed'}
+        : {filter:`${field} IS NOT NULL`,as:'guaranteed'};
+      const requestId = `conditional-label-${projection}-${empty}-${reference}-${mode}`;
+      await reject(document, requestId);
+    }
+  }
+  const labelMinimal = await client.startSource(canonicalText(labelFixture),
+    {format:'json',submissionRef:client.newSubmission({nonce:`minimal-label-${mode}`})});
+  const labelMinimalState = await labelMinimal.wait();
+  assert.equal(labelMinimalState.status,'succeeded',JSON.stringify(labelMinimalState));
+  assert.deepEqual(await labelMinimal.result('answer').all(),[{value:9},{value:7},{value:null}]);
+  assert.deepEqual((await labelMinimal.result('answer').describe()).columns,
+    [{name:'value',contract:{type:'number',nullable:true}}]);
+}
+
+async function checkAdoptedGraphRowSelection(t: TestContext, profile: GraphRowSelectionProfile,
+  mode: 'local' | 'remote') {
+  const tls = await useGraphFixtureTls(t, mode);
+  await withAdoptedGraphStore(t, mode, graphRowSelectionStateName(profile, mode), tls, async (client, {starts, snapshots}) => {
+    await checkGraphRowSelection(client, mode, profile, {
+      starts,
+      snapshotCount: () => snapshots().length,
+      async checkSnapshots(run, graph, rows) {
+        const runId = run.ref.runDefinitionCid;
+        const observed = snapshots().filter(item => item.original?.run === runId);
+        assert.equal(observed.length, 2);
+        // The Graph handoff and Local Relation physical batches whitebox
+        // tests assert that the original handles are revoked before reload.
+        assertFixedGraphSnapshot(observed, run, 3, graph);
+        assertFixedGraphSnapshot(observed, run, 4, canonicalText(rows), rows.length);
+        assert.equal(starts.filter(start => start === runId).length, 1, 'attach uses the published original');
+      },
+    });
+  });
+}
+
 // The shared registration retains scientific names and drives packed selection.
 for (const {mode,profile,name,partition} of graphPublicHostCases as readonly (typeof graphPublicHostCases[number] & {mode: 'local'|'remote';partition?: string})[]) {
   test(name, {timeout:60_000}, async t => {
+    if (packed && isGraphRowSelectionProfile(profile)) {
+      await checkAdoptedGraphRowSelection(t, profile, mode);
+      return;
+    }
     if (packed && profile === 'graph-projections') {
       await checkAdoptedGraphProjections(t, mode);
       return;
@@ -1674,105 +1793,20 @@ for (const {mode,profile,name,partition} of graphPublicHostCases as readonly (ty
       });
       return;
     }
-    if (profile === 'graph-definitions') {
-      for (const projection of ['node_rows','edge_rows'] as const) for (const [empty,alternate] of [[false,false],[true,false],[false,true]] as const) {
-        const {document,retained,expected,snapshot,key} = definitionScenario(projection,empty,alternate);
-        const run = await client.startSource(canonicalText(document),{format:'json',submissionRef:client.newSubmission({nonce:`${document.id}-${alternate}-${mode}`})});
-        const state = await run.wait();
-        assert.equal(state.status,'succeeded',JSON.stringify(state));
-        assert.deepEqual(await run.result('answer').all(),graphIdentityRowWire(expected!));
-        assert.deepEqual(await (await client.attach(run.ref)).result('answer').all(),graphIdentityRowWire(expected!));
-        const columns = (await run.result('answer').describe()).columns;
-        assert.deepEqual(columns.map(column=>column.name),['id',key,'value']);
-        assert.deepEqual(columns[2].contract,projection==='node_rows' && !alternate ? {type:'number',nullable:true} : number);
-        await assertSnapshot(run,3,'sha256:'+createHash('sha256').update(snapshot).digest('hex'),snapshot);
-        const stream = canonicalText(graphIdentityRowWire(retained));
-        assert.deepEqual(relationSnapshots.get(run.ref.runDefinitionCid),[
-          {task:4,cid:cid(graphIdentityRowWire(retained)),bytes:Buffer.byteLength(stream),verifiedReadBytes:Buffer.byteLength(stream),
-            rows:retained.length,sourceReleased:true,sourceReadRejected:true,restored:true,temporaryBodyReclaimed:true},
-        ]);
-      }
-      for (const body of [{definition:'Unknown'},{definition:'E'},{definition:'N',label:'Person'},{}] as const) {
-        const {document} = definitionScenario('node_rows',false);
-        document.stages[0].steps[4].node_rows = body;
-        const requestId = `invalid-definition-${JSON.stringify(body)}-${mode}`;
-        const submissionRef = client.newSubmission({nonce: requestId});
-        const before = physicalSteps.length;
-        await assertRejectedSubmission(client, canonicalText(document), submissionRef, 'ClientProgramInvalidInput');
-        assert.deepEqual(physicalSteps.slice(before),[]);
-      }
-      for (const collision of ['id','person_key'] as const) {
-        const {document} = definitionScenario('node_rows',false);
-        for (const label of document.stages[0].steps[3].graph.nodes[0].labels)
-          label.properties.columns[0].to = collision;
-        const requestId = `selected-collision-${collision}-${mode}`;
-        const submissionRef = client.newSubmission({nonce: requestId});
-        const before = physicalSteps.length;
-        await assertRejectedSubmission(client, canonicalText(document), submissionRef, 'ClientProgramInvalidInput');
-        assert.deepEqual(physicalSteps.slice(before),[]);
-      }
-      const minimal = await client.startSource(canonicalText(definitionFixture),
-        {format:'json',submissionRef:client.newSubmission({nonce:`minimal-definition-${mode}`})});
-      const minimalState = await minimal.wait();
-      assert.equal(minimalState.status,'succeeded',JSON.stringify(minimalState));
-      assert.deepEqual(await minimal.result('answer').all(),[{value:7},{value:null}]);
-      assert.deepEqual((await minimal.result('answer').describe()).columns,
-        [{name:'value',contract:{type:'number',nullable:true}}]);
-      return;
-    }
-    if (profile === 'graph-labels') {
-      for (const projection of ['node_rows','edge_rows'] as const) for (const empty of [false,true] as const) {
-        const {document,retained,snapshot,expected} = labelScenario(projection,empty);
-        const run = await client.startSource(canonicalText(document),{format:'json',submissionRef:client.newSubmission({nonce:`${document.id}-${mode}`})});
-        const state = await run.wait();
-        assert.equal(state.status,'succeeded',JSON.stringify(state));
-        assert.deepEqual(await run.result('answer').all(),graphIdentityRowWire(expected!));
-        assert.deepEqual(await (await client.attach(run.ref)).result('answer').all(),graphIdentityRowWire(expected!));
-        const columns = (await run.result('answer').describe()).columns;
-        assert.deepEqual(columns.map(column=>column.name),['id','value']);
-        assert.deepEqual(columns[1].contract,projection==='node_rows' ? {type:'number',nullable:true} : number);
-        await assertSnapshot(run,3,'sha256:'+createHash('sha256').update(snapshot).digest('hex'),snapshot);
-        const stream = canonicalText(graphIdentityRowWire(retained));
-        assert.deepEqual(relationSnapshots.get(run.ref.runDefinitionCid),[
-          {task:4,cid:cid(graphIdentityRowWire(retained)),bytes:Buffer.byteLength(stream),verifiedReadBytes:Buffer.byteLength(stream),
-            rows:retained.length,sourceReleased:true,sourceReadRejected:true,restored:true,temporaryBodyReclaimed:true},
-        ]);
-      }
-      for (const projection of ['node_rows','edge_rows'] as const) {
-        const invalid = [{label:'Unknown'},
-          {label:projection==='node_rows' ? 'Link' : 'Person'},
-          {label:'Person',definition:'N'}, {label:'Person',extra:true}, {label:7}];
-        for (const body of invalid) {
-          const {document} = labelScenario(projection,false);
-          document.stages[0].steps[4][projection] = body;
-          const requestId = `invalid-label-${projection}-${JSON.stringify(body)}-${mode}`;
-          const submissionRef = client.newSubmission({nonce: requestId});
-          const before = physicalSteps.length;
-          await assertRejectedSubmission(client, canonicalText(document), submissionRef, 'ClientProgramInvalidInput');
-          assert.deepEqual(physicalSteps.slice(before),[]);
-        }
-        // Actual non-NULL sample data cannot prove Conditional presence. Both
-        // populated and empty selection must reject before Run/I/O/dispatch.
-        for (const empty of [false,true] as const) for (const reference of ['projection','predicate'] as const) {
-          const {document} = labelScenario(projection,empty);
-          const field = projection==='node_rows' ? 'q' : 'score';
-          document.stages[0].steps[5] = reference==='projection'
-            ? {select:['id',field],as:'guaranteed'}
-            : {filter:`${field} IS NOT NULL`,as:'guaranteed'};
-          const requestId = `conditional-label-${projection}-${empty}-${reference}-${mode}`;
-          const submissionRef = client.newSubmission({nonce: requestId});
-          const before = physicalSteps.length;
-          await assertRejectedSubmission(client, canonicalText(document), submissionRef, 'ClientProgramInvalidInput');
-          assert.deepEqual(physicalSteps.slice(before),[]);
-        }
-      }
-      const labelMinimal = await client.startSource(canonicalText(labelFixture),
-        {format:'json',submissionRef:client.newSubmission({nonce:`minimal-label-${mode}`})});
-      const labelMinimalState = await labelMinimal.wait();
-      assert.equal(labelMinimalState.status,'succeeded',JSON.stringify(labelMinimalState));
-      assert.deepEqual(await labelMinimal.result('answer').all(),[{value:9},{value:7},{value:null}]);
-      assert.deepEqual((await labelMinimal.result('answer').describe()).columns,
-        [{name:'value',contract:{type:'number',nullable:true}}]);
+    if (isGraphRowSelectionProfile(profile)) {
+      await checkGraphRowSelection(client, mode, profile, {
+        starts: physicalSteps,
+        snapshotCount: () => snapshots.size + relationSnapshots.size,
+        async checkSnapshots(run, graph, rows) {
+          const bytes = Buffer.byteLength(canonicalText(rows));
+          const graphCid = 'sha256:' + createHash('sha256').update(graph).digest('hex');
+          await assertSnapshot(run, 3, graphCid, graph);
+          assert.deepEqual(relationSnapshots.get(run.ref.runDefinitionCid), [
+            {task:4,cid:cid(rows),bytes,verifiedReadBytes:bytes,rows:rows.length,
+              sourceReleased:true,sourceReadRejected:true,restored:true,temporaryBodyReclaimed:true},
+          ]);
+        },
+      });
       return;
     }
     for (const [index, scenario] of traversalCases(profile)) {
