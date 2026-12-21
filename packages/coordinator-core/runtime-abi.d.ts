@@ -143,6 +143,7 @@ declare module '*/dist/remote_coordinator_abi.js' {
   ): Result<BundleHoldScope>;
   export function coordinatorBundleHoldScopeProjection(value: BundleHoldScope): string[];
   export function coordinatorCanRetireCancellationDelivery(record: IntentRecord): boolean;
+  export function coordinatorCanRetireReleaseDelivery(record: IntentRecord): boolean;
   export function coordinatorCheckedOutputIntentCid(checked: CheckedOutputPlan): string;
   export function coordinatorCheckedOutputPlanCid(checked: CheckedOutputPlan): string;
   export function coordinatorCheckedOutputPublicationFacts(checked: CheckedOutputPlan): string[];

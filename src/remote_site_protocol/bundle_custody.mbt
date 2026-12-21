@@ -4,6 +4,7 @@
 pub(all) enum RemoteSitePollOperation {
   Run(RemotePollOperation)
   BundleCustody(RemotePollBundleCustody)
+  SiteAdmission(RemoteSiteAdmissionQuery)
 }
 
 ///|
@@ -109,7 +110,10 @@ pub fn admit_remote_site_poll_operation_json(
     Err(_) =>
       match admit_remote_poll_operation_json(body) {
         Ok(operation) => Ok(Run(operation))
-        Err(issue) => Err(issue)
+        Err(_) =>
+          admit_remote_site_admission_query_json(body).map(query => {
+            SiteAdmission(query)
+          })
       }
   }
 }

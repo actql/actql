@@ -7,29 +7,6 @@ fn option(matches : @argparse.Matches, name : String) -> Result[String, String] 
 }
 
 ///|
-priv suberror TrustConfigurationStop {
-  TrustConfigurationStop
-}
-
-///|
-fn[T] trust_decoded(
-  value : Result[T, @decode.Issue],
-) -> T raise TrustConfigurationStop {
-  match value {
-    Ok(result) => result
-    Err(_) => raise TrustConfigurationStop
-  }
-}
-
-///|
-fn trust_text(
-  object : @decode.ObjectView,
-  key : String,
-) -> String raise TrustConfigurationStop {
-  trust_decoded(@decode.text(trust_decoded(@decode.required(object, key))))
-}
-
-///|
 fn parse_int64(value : String, name : String) -> Result[Int64, String] {
   let parsed : Int64 = @string.from_str(value) catch {
     _ => return Err("invalid integer option --" + name)
@@ -134,71 +111,12 @@ fn load_trust_configuration(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  try {
-    let source = match
-      @source.parse_json_bytes(@utf8.encode(body), {
-        max_input_bytes: 1048576,
-        max_nodes: 8192,
-        max_depth: 4,
-      }) {
-      Ok(value) => value
-      Err(_) => raise TrustConfigurationStop
-    }
-    let cursor = trust_decoded(
-      @decode.admit(source, {
-        max_nodes: 8192,
-        max_depth: 4,
-        max_string_bytes: 16384,
-        max_total_string_bytes: 1048576,
-      }),
-    )
-    let object = trust_decoded(
-      @decode.closed_object(cursor, ["authorities", "version"]),
-    )
-    if trust_text(object, "version") != "actql-native-runtime-bundle-trust/0.1" {
-      raise TrustConfigurationStop
-    }
-    let authorities = trust_decoded(@decode.required(object, "authorities"))
-    let count = match @decode.array_length(authorities) {
-      Some(value) if value > 0 && value <= 1024 => value
-      _ => raise TrustConfigurationStop
-    }
-    let result : Array[@runtime_bundle.NativeRuntimeBundleTrust] = []
-    for index = 0; index < count; index = index + 1 {
-      guard @decode.element_at(authorities, index) is Some(value) else {
-        raise TrustConfigurationStop
-      }
-      let entry = trust_decoded(
-        @decode.closed_object(value, [
-          "admit_new_bundles", "issuer_authority", "key_id", "public_key_name",
-        ]),
-      )
-      let public_key = match
-        read_text_file(
-          authority_root,
-          trust_text(entry, "public_key_name"),
-          16384L,
-        ) {
-        Ok(key) => key
-        Err(_) => raise TrustConfigurationStop
-      }
-      result.push({
-        authority: {
-          issuer_authority: trust_text(entry, "issuer_authority"),
-          key_id: trust_text(entry, "key_id"),
-          public_key_pem: public_key,
-        },
-        admit_new_bundles: trust_decoded(
-          @decode.boolean(
-            trust_decoded(@decode.required(entry, "admit_new_bundles")),
-          ),
-        ),
-      })
-    }
-    Ok(result)
-  } catch {
-    TrustConfigurationStop => Err("invalid runtime bundle trust configuration")
-  }
+  @runtime_bundle.read_native_runtime_bundle_trust(@utf8.encode(body), (
+    name,
+    maximum,
+  ) => read_text_file(authority_root, name, maximum).to_option()).map_err(_ => {
+    "invalid runtime bundle trust configuration"
+  })
 }
 
 ///|

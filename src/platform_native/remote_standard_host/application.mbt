@@ -697,7 +697,9 @@ pub fn open_native_remote_observed_output_manifest_reader(
 }
 
 ///|
-fn open_native_remote_observed_transfer_source(
+/// Lend the same exact observed Runtime output to a Direct or Store sender.
+/// The returned source owns the original manifest reader until confirmed stop.
+pub fn open_native_remote_observed_transfer_source(
   runtime : @runtime.NativeRemoteRuntime,
   journal : @journal.Journal,
   dispatch : @remote.DispatchRequest,

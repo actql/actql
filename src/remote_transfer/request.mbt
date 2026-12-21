@@ -7,6 +7,15 @@ pub(all) enum RemoteTransferRoute {
 }
 
 ///|
+/// A destination verifies each chunk with at most one MiB per physical read.
+pub let destination_read_window_limit : Int32 = 1048576
+
+///|
+pub fn valid_destination_read_window(bytes : Int32) -> Bool {
+  bytes > 0 && bytes <= destination_read_window_limit
+}
+
+///|
 #derive(Eq, Debug)
 pub(all) enum RemoteTransferIssue {
   InvalidTransfer
@@ -444,6 +453,12 @@ pub fn request_manifest(
   request : RemoteTransferRequest,
 ) -> @manifest.PhysicalManifest {
   request.physical
+}
+
+///|
+/// The peer whose authenticated connection may present this Transfer.
+pub fn request_source_site(request : RemoteTransferRequest) -> (String, Int32) {
+  (request.source_site_key, request.source_site_generation)
 }
 
 ///|

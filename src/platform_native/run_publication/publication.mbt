@@ -1215,24 +1215,69 @@ fn commit_result(
 }
 
 ///|
+/// Form the identity of this publication request before producing output.
+/// Authorization and Store admission remain with the publication service.
+pub fn NativeRunPublicationIntent::issue_request(
+  self : Self,
+  run_definition : @publication.PublicationContract,
+  definitions : Array[@publication.PublicationContract],
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Result[@publication.PublicationContract, NativeRunPublicationIssue] {
+  issuance_result(
+    @publication.issue_publication_request(
+      run_definition,
+      definitions,
+      self.namespace_id,
+      self.authority_scope_cid,
+      self.publication_policy_cid,
+      self.publication_target_cid,
+      self.requested_at,
+      max_wire_bytes,
+      max_nodes,
+      max_depth,
+    ),
+  )
+}
+
+///|
 fn issue_request(
   service : NativeRunPublicationService,
   run_definition : @publication.PublicationContract,
   definitions : Array[@publication.PublicationContract],
   intent : NativeRunPublicationIntent,
 ) -> Result[@publication.PublicationContract, NativeRunPublicationIssue] {
+  intent.issue_request(
+    run_definition,
+    definitions,
+    service.max_wire_bytes,
+    service.max_nodes,
+    service.max_depth,
+  )
+}
+
+///|
+/// Form the attempt for the same occurrence the existing publisher will save.
+pub fn NativeRunPublicationOccurrence::issue_attempt(
+  self : Self,
+  request : @publication.PublicationContract,
+  run_definition : @publication.PublicationContract,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Result[@publication.PublicationContract, NativeRunPublicationIssue] {
   issuance_result(
-    @publication.issue_publication_request(
+    @publication.issue_publication_attempt(
+      request,
       run_definition,
-      definitions,
-      intent.namespace_id,
-      intent.authority_scope_cid,
-      intent.publication_policy_cid,
-      intent.publication_target_cid,
-      intent.requested_at,
-      service.max_wire_bytes,
-      service.max_nodes,
-      service.max_depth,
+      self.attempt_id,
+      self.fence_cid,
+      self.external_idempotency_key,
+      self.started_at,
+      max_wire_bytes,
+      max_nodes,
+      max_depth,
     ),
   )
 }
@@ -1265,18 +1310,12 @@ pub fn prepare_effect_free_run_publication_native(
     Err(issue) => return Err(issue)
   }
   let attempt = match
-    issuance_result(
-      @publication.issue_publication_attempt(
-        request,
-        run_definition,
-        occurrence.attempt_id,
-        occurrence.fence_cid,
-        occurrence.external_idempotency_key,
-        occurrence.started_at,
-        service.max_wire_bytes,
-        service.max_nodes,
-        service.max_depth,
-      ),
+    occurrence.issue_attempt(
+      request,
+      run_definition,
+      service.max_wire_bytes,
+      service.max_nodes,
+      service.max_depth,
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
@@ -1778,18 +1817,12 @@ pub fn commit_prepared_effect_free_run_publication_native(
     preparation.request,
     () => {
       let expected_attempt = match
-        issuance_result(
-          @publication.issue_publication_attempt(
-            preparation.request,
-            evidence.run_definition,
-            occurrence.attempt_id,
-            occurrence.fence_cid,
-            occurrence.external_idempotency_key,
-            occurrence.started_at,
-            service.max_wire_bytes,
-            service.max_nodes,
-            service.max_depth,
-          ),
+        occurrence.issue_attempt(
+          preparation.request,
+          evidence.run_definition,
+          service.max_wire_bytes,
+          service.max_nodes,
+          service.max_depth,
         ) {
         Ok(value) => value
         Err(issue) => return Err(issue)
@@ -1835,18 +1868,12 @@ pub fn publish_effect_free_run_native(
     intent,
     request,
     () => {
-      issuance_result(
-        @publication.issue_publication_attempt(
-          request,
-          evidence.run_definition,
-          occurrence.attempt_id,
-          occurrence.fence_cid,
-          occurrence.external_idempotency_key,
-          occurrence.started_at,
-          service.max_wire_bytes,
-          service.max_nodes,
-          service.max_depth,
-        ),
+      occurrence.issue_attempt(
+        request,
+        evidence.run_definition,
+        service.max_wire_bytes,
+        service.max_nodes,
+        service.max_depth,
       )
     },
     occurrence.committed_at,

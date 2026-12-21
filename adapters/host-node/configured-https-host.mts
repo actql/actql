@@ -104,6 +104,7 @@ type Startup = Readonly<{
   filesystem: unknown;
   crypto: unknown;
   openConfiguredHttpsJournal: unknown;
+  fileSite?: Parameters<typeof initializeInstalledSite>[7];
 }> & (Readonly<{state: string; operatorHome: string; adopted: Readonly<{
   principal: string; connection: string; account: Uint8Array;
 }>; initialize?: undefined; configured?: undefined}> |
@@ -209,7 +210,7 @@ export async function bindConfiguredHttpsHost({abi, runtime, startup, ingress, c
     installProjectDirectory(abi, original);
     const scope = reply(abi.clientInstalledConfiguredHttpsScope(original), 'LocalHostOpeningUnavailable');
     const site = await initializeInstalledSite(abi, original, async () => runtime,
-      observeAuthorization, prepareModelHttp, sitePorts, observation);
+      observeAuthorization, prepareModelHttp, sitePorts, observation, startup.fileSite);
     const staticRead = ({principalId, signal, ...request}: Request, explanation: boolean) => {
       signal?.throwIfAborted();
       const view = operationReply(abi.clientInstalledConfiguredHttpsStaticPlan(original, principalId,

@@ -200,3 +200,47 @@ test "resident clock renders ISO 8601 UTC timestamps" {
   )
   assert_eq(@remote_resident_site.resident_utc_timestamp(-1L), None)
 }
+
+///|
+test "Resident poll and dispatch use the same generation and execution scope" {
+  let delegation = resident_delegation()
+  let request = resident_request(
+    delegation.coordinator_authority,
+    2,
+    delegation.runtime_bundle_cid,
+    delegation.connector_revision,
+    resident_cid("3"),
+    delegation.evidence_issuer_capability_cid,
+    delegation.grant_cid,
+  )
+  let scope = @remote.dispatch_request_site_admission_scope(request)
+  let query = @remote.prepare_remote_site_admission_query(scope, "query-a", 10L).unwrap()
+  guard @remote.remote_site_admission_query_current_scope(query, 9L)
+    is Some(polled) else {
+    fail("current admission must carry its exact installed scope")
+    return
+  }
+  assert_true(
+    @remote_resident_site.check_resident_execution_scope(delegation, polled, 2)
+    is Ok(_),
+  )
+  assert_true(
+    @remote_resident_site.check_resident_dispatch_delegation(
+      delegation, request, 2,
+    )
+    is Ok(_),
+  )
+  assert_true(
+    @remote_resident_site.check_resident_execution_scope(delegation, polled, 3)
+    is Err(StaleGeneration),
+  )
+  assert_true(
+    @remote_resident_site.check_resident_dispatch_delegation(
+      delegation, request, 3,
+    )
+    is Err(StaleGeneration),
+  )
+  assert_true(
+    @remote.remote_site_admission_query_current_scope(query, 10L) is None,
+  )
+}

@@ -215,3 +215,28 @@ test "Coordinator retained producer rechecks current custody after reconstructio
   ).unwrap()
   assert_false(client_retained_input_producer_available(producer))
 }
+
+///|
+test "Coordinator retained producer admits one snapshot and rereads for custody" {
+  let (prepared, compilation, admission, definition) = retained_input_run(
+    "coordinator-snapshot-run",
+  )
+  let edge = prepare_client_retained_input_edge(
+    prepared, compilation, admission, definition, 1, 0,
+  ).unwrap()
+  let fixture = retained_coordinator_fixture(edge)
+  let saved = retained_coordinator_complete(fixture)
+  let wire = @remote.durable_coordinator_dispatch_record_json(saved)
+  let mut reads = 0
+  let producer = prepare_client_retained_input_producer_from_coordinator(edge, () => {
+    reads += 1
+    if reads == 1 {
+      Some(("authority-a", wire))
+    } else {
+      None
+    }
+  }).unwrap()
+  assert_eq(reads, 1)
+  assert_false(client_retained_input_producer_available(producer))
+  assert_eq(reads, 2)
+}

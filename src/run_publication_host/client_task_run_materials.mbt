@@ -115,6 +115,16 @@ pub fn client_captured_task_run_materials_prepared(
 }
 
 ///|
+pub fn client_captured_task_run_materials_match_request(
+  value : ClientCapturedTaskRunMaterials,
+  request : ClientRequestIdentity,
+  definition : @publication.PublicationContract,
+) -> Bool {
+  physical_equal(value.request, request) &&
+  physical_equal(value.definition, definition)
+}
+
+///|
 /// The Request supplies its retained parameter cursor and funds the existing
 /// material codec. Only the original completed Definition of this captured
 /// Pure compilation can be projected. No checked input or Run is reissued.

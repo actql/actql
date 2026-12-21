@@ -1001,8 +1001,8 @@ pub fn client_close_installed_local_sdk(
     }
     if original.submission is Some(submission) &&
       physical_equal(submission.connection, lease.connection) {
-      let returned = submission.finish_original_model_transport()
-      match returned.bind(_ => submission.close()) {
+      let returned = submission.close_after_physical_children()
+      match returned {
         Err(issue) =>
           return Err(installed_close_public_issue(Submission(issue)))
         Ok(_) => original.submission = None

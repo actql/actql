@@ -22,10 +22,12 @@ import {
 options(
   targets: {
     "journal_native.mbt": [ "native" ],
+    "journal_shared.mbt": [ "native", "js" ],
+    "journal_open_unsupported.mbt": [ "not", "native" ],
     "journal_transaction_fault_native_wbtest.mbt": [ "native" ],
     "destination_admission_native_wbtest.mbt": [ "native" ],
     "open_close_custody_native_wbtest.mbt": [ "native" ],
-    "journal_unsupported.mbt": [ "not", "native" ],
+    "journal_unsupported.mbt": [ "wasm" ],
     "journal_unsupported_wbtest.mbt": [ "not", "native" ],
   },
 )

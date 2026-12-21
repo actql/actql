@@ -234,3 +234,57 @@ pub fn managed_obligations_retain_source(
     identity.need is EstablishedBy(BeforeDiscard)
   })
 }
+
+///|
+/// Canonical preimage for the existing Dispatch obligations CID. The Run
+/// and checked task are bound separately by the Dispatch. Result names here
+/// are the checked occurrences within that task, never process-local tokens.
+pub fn managed_obligations_cid(
+  obligations : ManagedObligations,
+) -> Result[String, ManagedObligationIssue] {
+  let identities = obligations.identities.map(identity => {
+    let domain = match identity.domain {
+      LogicalRow => "logical_row"
+      OrderedRows => "ordered_rows"
+      LogicalRelation => "logical_relation"
+    }
+    let subject = match identity.subject {
+      ReceivedValidationRows => "received_validation_rows"
+      ReceivedNativeRows => "received_native_rows"
+      AcquisitionOutput => "acquisition_output"
+      TaskOutput => "task_output"
+      NamedResult => "named_result"
+    }
+    let need = match identity.need {
+      UnestablishedRetained => "unestablished_retained"
+      EstablishedBy(BeforeCidOperation) => "before_cid_operation"
+      EstablishedBy(BeforePublication) => "before_publication"
+      EstablishedBy(BeforeDiscard) => "before_discard"
+    }
+    let occurrence = identity.occurrence
+      .map(managed_result_occurrence_name)
+      .unwrap_or("")
+    domain + ":" + subject + ":" + need + ":" + occurrence
+  })
+  identities.sort_by((left, right) => left.lexical_compare(right))
+  let context = match obligations.publication {
+    ManagedUse => "managed_use"
+    LogicalContentAddressed => "logical_content_addressed"
+  }
+  let consumer = match obligations.consumer {
+    MaterialBinding => "material_binding"
+    LogicalContentIdentity => "logical_content_identity"
+  }
+  let body = StringBuilder()
+  body.write_string(
+    "actql-remote-task-obligations/0.1:" + context + ":" + consumer + ":",
+  )
+  for identity in identities {
+    body.write_string(@utf8.encode(identity).length().to_string())
+    body.write_string(":")
+    body.write_string(identity)
+  }
+  @sha.text_hex(body.to_string())
+  .map(digest => "sha256:" + digest)
+  .map_err(_ => InvalidLimits)
+}

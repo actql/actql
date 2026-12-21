@@ -149,7 +149,8 @@ pub fn poll_operation(
   match poll_site_operation(client, url) {
     Ok(None) => Ok(None)
     Ok(Some(@remote.Run(operation))) => Ok(Some(operation))
-    Ok(Some(@remote.BundleCustody(_))) => Err(Protocol(@remote.InvalidDispatch))
+    Ok(Some(@remote.BundleCustody(_) | @remote.SiteAdmission(_))) =>
+      Err(Protocol(@remote.InvalidDispatch))
     Err(issue) => Err(issue)
   }
 }

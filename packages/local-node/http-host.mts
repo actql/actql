@@ -44,7 +44,7 @@ export async function openInstalledRemoteHttpHost(options: InstalledRemoteHostOp
   if (!(account instanceof Uint8Array)) throw new TypeError('InvalidRemoteHostAuthorization');
 
   const state = resolve(directory), operatorHome = homedir();
-  const host = await loadInstalledNodeHostAbi<HostAbi>();
+  const {host, componentCid} = await loadInstalledNodeHostAbi<HostAbi>();
   const selected = host.clientAdmitInstalledLocalOptions({mode: 'local', owner: 'local', installation: {
     ...(requestMemory === undefined ? {} : {requestMemory}),
     ...(resolveSourceSecret === undefined ? {} : {resolveSourceSecret}),
@@ -69,7 +69,8 @@ export async function openInstalledRemoteHttpHost(options: InstalledRemoteHostOp
     startup:{root, artifact, state, operatorHome, options:selected._0,
       filesystem:io.nodeLocalFilesystem(), crypto:io.nodeLocalCrypto(),
       openConfiguredHttpsJournal:io.openNodeConfiguredHttpsJournal,
-      adopted:{principal,connection,account}},
+      adopted:{principal,connection,account},
+      fileSite: {componentCid, openBundleJournal: io.openNodeLocalJournal}},
     ingress:{authenticate, loopbackHttp, maxRequestBytes,
       workspaceForPrincipal: () => workspaceId},
     currentAccount, realization, observeAuthorization: authorization.observe, observation,

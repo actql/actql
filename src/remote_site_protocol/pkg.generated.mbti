@@ -14,7 +14,11 @@ import {
 // Values
 pub const REMOTE_RUN_MATERIALS_MAX_BYTES : Int32 = 262144
 
+pub fn admit_coordinator_delivery_envelope(DispatchRequest, String) -> Result[RemotePollDispatch, DispatchIssue]
+
 pub fn admit_coordinator_output_plan(DurableCoordinatorDispatchRecord, String, String, String, Int32, Int32, Int64) -> Result[(RemotePollOutput, RemoteOutputPlan), DispatchIssue]
+
+pub fn admit_coordinator_output_plan_for_poll(DurableCoordinatorDispatchRecord, RemotePollOutput, String, String, Int32, Int32, Int64) -> Result[(RemotePollOutput, RemoteOutputPlan), DispatchIssue]
 
 pub fn admit_dispatch_request(String, String, String, Int32, String, String, String, Int32, String, String, String, String, String, String, String, String, String) -> Result[DispatchRequest, DispatchIssue]
 
@@ -114,9 +118,13 @@ pub fn admit_remote_retained_input_plan_json(String, String, RemoteRetainedInput
 
 pub fn admit_remote_retained_input_result_json(String, String, RemoteRetainedInputPlan) -> Result[RemoteRetainedInputResult, DispatchIssue]
 
+pub fn admit_remote_site_admission_observation_json(RemoteSiteAdmissionQuery, String, Int64) -> Result[Bool, DispatchIssue]
+
 pub fn admit_remote_site_poll_operation_json(String) -> Result[RemoteSitePollOperation, DispatchIssue]
 
 pub fn admit_remote_source_observation_json(String, DispatchRequest) -> Result[RemoteSourceObservation, DispatchIssue]
+
+pub fn admit_site_journal_binding_json(String) -> Result[SiteJournalBinding, DispatchIssue]
 
 pub fn advance_durable_coordinator_output_record(DurableCoordinatorOutputRecord, CoordinatorOutputTransition) -> Result[DurableCoordinatorOutputRecord, DispatchIssue]
 
@@ -143,6 +151,8 @@ pub fn confirm_remote_runtime_completed_cleanup_restoration(DispatchRecord, Remo
 pub fn confirm_remote_runtime_completed_restoration(DispatchRecord, RemoteRuntimeCustody) -> Bool
 
 pub fn coordinator_can_retire_cancellation_delivery(CoordinatorDispatchIntentRecord) -> Bool
+
+pub fn coordinator_can_retire_release_delivery(CoordinatorDispatchIntentRecord) -> Bool
 
 pub fn coordinator_completion_evidence_available(CoordinatorDispatchIntentRecord) -> Bool
 
@@ -199,6 +209,8 @@ pub fn coordinator_output_admission_key(CoordinatorOutputAdmission) -> Array[Str
 pub fn coordinator_output_initial_poll_json(CoordinatorOutputRecord) -> Result[String, DispatchIssue]
 
 pub fn coordinator_output_intent_kind(CoordinatorOutputAdmission) -> DispatchAcceptance
+
+pub fn coordinator_output_occurrence_key(RemotePollOutput) -> String
 
 pub fn coordinator_output_record_key(CoordinatorOutputRecord) -> Array[String]
 
@@ -264,6 +276,10 @@ pub fn dispatch_request_journal_key(DispatchRequest) -> Array[String]
 
 pub fn dispatch_request_json(DispatchRequest) -> Result[String, DispatchIssue]
 
+pub fn dispatch_request_obligations_cid(DispatchRequest) -> String
+
+pub fn dispatch_request_site_admission_scope(DispatchRequest) -> RemoteSiteAdmissionScope
+
 pub fn dispatch_request_task_scope(DispatchRequest) -> (String, String)
 
 pub fn dispatch_transition_attempt_identity(DispatchTransition) -> Result[String, DispatchIssue]
@@ -304,6 +320,8 @@ pub fn durable_coordinator_dispatch_record_subject(DurableCoordinatorDispatchRec
 
 pub fn durable_coordinator_output_admit_transfer_reply_json(DurableCoordinatorOutputRecord, String) -> Result[String, DispatchIssue]
 
+pub fn durable_coordinator_output_occurrence_key(DurableCoordinatorOutputRecord) -> String
+
 pub fn durable_coordinator_output_payload_request(DurableCoordinatorOutputRecord) -> @publication_payload.PublicationPayloadRequest
 
 pub fn durable_coordinator_output_prepare_result_json(DurableCoordinatorOutputRecord, String, String) -> Result[String, DispatchIssue]
@@ -317,6 +335,8 @@ pub fn durable_coordinator_output_record_poll_json(DurableCoordinatorOutputRecor
 pub fn durable_coordinator_output_record_revision(DurableCoordinatorOutputRecord) -> Int32
 
 pub fn durable_coordinator_output_request_json(DurableCoordinatorOutputRecord) -> Result[String, DispatchIssue]
+
+pub fn durable_coordinator_output_transfer_request(DurableCoordinatorOutputRecord) -> @remote_transfer.RemoteTransferRequest
 
 pub fn durable_coordinator_output_transfer_request_cid(DurableCoordinatorOutputRecord) -> String
 
@@ -370,6 +390,8 @@ pub fn prepare_coordinator_outcome_unknown(CoordinatorDispatchIntentRecord) -> R
 
 pub fn prepare_coordinator_output_intent(CoordinatorDispatchJournal, RemotePollOutput, @publication_payload.PublicationPayloadRequest, @remote_transfer.RemoteTransferRequest) -> Result[CoordinatorOutputAdmission, DispatchIssue]
 
+pub fn prepare_coordinator_output_release_observation(CoordinatorDispatchIntentRecord, RemoteDispatchResponse) -> Result[CoordinatorDispatchTransition, DispatchIssue]
+
 pub fn prepare_coordinator_output_success(CoordinatorOutputRecord, RemoteOutputResult) -> Result[CoordinatorOutputTransition, DispatchIssue]
 
 pub fn prepare_coordinator_output_success_json(CoordinatorOutputRecord, String) -> Result[CoordinatorOutputTransition, DispatchIssue]
@@ -386,7 +408,11 @@ pub fn prepare_dispatch_cancellation(SiteDispatchJournal, DispatchRequest) -> Re
 
 pub fn prepare_dispatch_request(String, String, String, Int32, String, String, Int32, String, String, String, String, String, String, String, String, String) -> Result[DispatchRequest, DispatchIssue]
 
+pub fn prepare_durable_coordinator_output_offer(DurableCoordinatorOutputRecord) -> Result[(DurableCoordinatorOutputRecord, String)?, DispatchIssue]
+
 pub fn prepare_durable_coordinator_output_record(RemotePollOutput, RemoteOutputPlan) -> Result[DurableCoordinatorOutputRecord, DispatchIssue]
+
+pub fn prepare_durable_coordinator_output_report(DurableCoordinatorOutputRecord, String) -> Result[(DurableCoordinatorOutputRecord?, String, @remote_transfer.RemoteTransferRequest, String, String), DispatchIssue]
 
 pub fn prepare_durable_execution_evidence(DispatchRecord, RemoteExecutionEvidence) -> Result[DispatchTransition, DispatchIssue]
 
@@ -407,6 +433,8 @@ pub fn prepare_reconcile_failed_execution(DispatchRecord) -> Result[DispatchTran
 pub fn prepare_reject_execution_evidence(DispatchRecord) -> Result[DispatchTransition, DispatchIssue]
 
 pub fn prepare_remote_dispatch_budget(Int64, Int64) -> Result[RemoteDispatchBudget, DispatchIssue]
+
+pub fn prepare_remote_dispatch_status(DispatchRecord, RemoteExecutionEvidence?, RemoteManagedOutputSubject?, RemoteManagedOutputMeasurement?, source_observation? : RemoteSourceObservation?) -> Result[RemoteDispatchResponse, DispatchIssue]
 
 pub fn prepare_remote_effect_checkpoint_report(DispatchRequest, @checkpoint_runtime.PersistedCheckpoint, @checkpoint_runtime.WireLimits) -> Result[RemoteEffectCheckpointReport, DispatchIssue]
 
@@ -432,9 +460,13 @@ pub fn prepare_remote_output_intent(DispatchRequest, RemoteOutputIntentProjectio
 
 pub fn prepare_remote_output_plan(RemotePollOutput, RemoteManagedOutputSubject, @publication_payload.PublicationPayloadRequest, @remote_transfer.RemoteTransferRequest) -> Result[RemoteOutputPlan, DispatchIssue]
 
+pub fn prepare_remote_output_plan_poll(DispatchRequest, RemoteOutputIntent) -> Result[(RemotePollOutput, String), DispatchIssue]
+
 pub fn prepare_remote_output_report_custody(RemotePollOutput, @publication_payload.PublicationPayloadRequest, @remote_transfer.RemoteTransferRequest, RemoteOutputResult) -> Result[RemoteOutputReportCustody, DispatchIssue]
 
 pub fn prepare_remote_output_result(RemotePollOutput, @publication_payload.PublicationPayloadRequest, String, @remote_transfer.RemoteTransferRecord) -> Result[RemoteOutputResult, DispatchIssue]
+
+pub fn prepare_remote_poll_retained_input_current(RemoteRetainedInputPlan, String) -> Result[(RemotePollRetainedCurrent, String), DispatchIssue]
 
 pub fn prepare_remote_retained_input_current_reply(RemotePollRetainedCurrent, @remote_transfer.RemoteTransferRecord, @remote_transfer.RemoteTransferDestinationReceipt) -> Result[RemoteRetainedCurrentReply, DispatchIssue]
 
@@ -452,11 +484,15 @@ pub fn prepare_remote_runtime_reclaim_unknown(DispatchRecord) -> Result[RemoteRu
 
 pub fn prepare_remote_runtime_success(DispatchRecord, RemoteRuntimeCustody) -> Result[RemoteRuntimeSuccessAction, DispatchIssue]
 
+pub fn prepare_remote_site_admission_query(RemoteSiteAdmissionScope, String, Int64) -> Result[RemoteSiteAdmissionQuery, DispatchIssue]
+
 pub fn prepare_remote_source_observation(DispatchRequest, Int32, @run_publication.RunEvidenceValue, @run_publication.RunEvidenceValue, String, String) -> Result[RemoteSourceObservation, DispatchIssue]
 
 pub fn prepare_retain_remote_output(DispatchRecord, String, String) -> Result[DispatchTransition, DispatchIssue]
 
 pub fn prepare_site_generation_restart(SiteDispatchJournal, @execution_site.ExecutionSite) -> Result[SiteRestartTransition, DispatchIssue]
+
+pub fn project_adopted_remote_managed_registration(SiteJournalBinding, @remote_bundle.RemoteBundleManifest, String, String) -> Result[(RemoteExecutionCapability, RemoteEvidenceIssuer), DispatchIssue]
 
 pub fn refresh_remote_completed_cleanup_observation(DispatchRecord, DurableDispatchRecord) -> Result[Unit, DispatchIssue]
 
@@ -480,9 +516,13 @@ pub fn remote_dispatch_budget_cid(RemoteDispatchBudget) -> String
 
 pub fn remote_dispatch_budget_json(RemoteDispatchBudget) -> Result[String, DispatchIssue]
 
+pub fn remote_dispatch_cancellation_cleanup_status(RemoteDispatchResponse) -> Result[RemoteDispatchResponse, DispatchIssue]
+
 pub fn remote_dispatch_reply_json(DispatchRecord) -> Result[String, DispatchIssue]
 
 pub fn remote_dispatch_response_can_retire_cancellation_delivery(RemoteDispatchResponse) -> Bool
+
+pub fn remote_dispatch_response_can_retire_release_delivery(RemoteDispatchResponse) -> Bool
 
 pub fn remote_dispatch_response_evidence(RemoteDispatchResponse) -> RemoteExecutionEvidence?
 
@@ -601,6 +641,8 @@ pub fn remote_managed_output_subject_matches_evidence(RemoteManagedOutputSubject
 pub fn remote_managed_output_subject_matches_measurement(RemoteManagedOutputSubject, RemoteManagedOutputMeasurement) -> Bool
 
 pub fn remote_managed_output_subject_projection(RemoteManagedOutputSubject) -> Array[String]
+
+pub fn remote_managed_output_subject_result_contracts(RemoteManagedOutputSubject) -> (String, String)
 
 pub fn remote_managed_output_subject_retention(RemoteManagedOutputSubject) -> (String, String, String, Int64)
 
@@ -826,7 +868,17 @@ pub fn remote_runtime_step_transition(RemoteRuntimeStep) -> Result[DispatchTrans
 
 pub fn remote_runtime_success_action_code(RemoteRuntimeSuccessAction) -> Int32
 
+pub fn remote_site_admission_observation_json(RemoteSiteAdmissionQuery, Bool) -> Result[String, DispatchIssue]
+
+pub fn remote_site_admission_query_current_scope(RemoteSiteAdmissionQuery, Int64) -> RemoteSiteAdmissionScope?
+
+pub fn remote_site_admission_query_matches(RemoteSiteAdmissionQuery, RemoteSiteAdmissionScope, Int64) -> Bool
+
+pub fn remote_site_admission_query_wire(RemoteSiteAdmissionQuery) -> (String, String)
+
 pub fn remote_source_observation_json(RemoteSourceObservation) -> String
+
+pub fn remote_source_observation_matches_capture(RemoteSourceObservation, Int32, String) -> Bool
 
 pub fn remote_source_observation_matches_dispatch(RemoteSourceObservation, DispatchRequest) -> Bool
 
@@ -964,6 +1016,8 @@ pub(all) struct DurableCoordinatorOutputPublicationFacts {
 }
 
 type DurableCoordinatorOutputRecord
+pub fn DurableCoordinatorOutputRecord::matches_plan(Self, RemotePollOutput, RemoteOutputPlan) -> Bool
+pub fn DurableCoordinatorOutputRecord::same_plan(Self, Self) -> Bool
 
 type DurableDispatchRecord
 
@@ -1221,14 +1275,34 @@ pub(all) enum RemoteRuntimeSuccessAction {
   RuntimeSuccessFinished
 }
 
+type RemoteSiteAdmissionQuery
+
+#derive(Eq)
+pub(all) struct RemoteSiteAdmissionScope {
+  coordinator_authority : String
+  site_key : String
+  site_generation : Int32
+  runtime_bundle_cid : String
+  connector_registration : String
+  connector_revision : String
+  strategy_revision : String
+}
+
 pub(all) enum RemoteSitePollOperation {
   Run(RemotePollOperation)
   BundleCustody(RemotePollBundleCustody)
+  SiteAdmission(RemoteSiteAdmissionQuery)
 }
 
 type RemoteSourceObservation
 
 type SiteDispatchJournal
+
+pub struct SiteJournalBinding {
+  site_key : String
+  site_generation : Int32
+  runtime_revision : String
+}
 
 type SiteRestartTransition
 

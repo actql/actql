@@ -2624,15 +2624,9 @@ pub fn[E] PayloadWriter::append_stream(
   next : () -> Result[Bytes?, E],
   finish : () -> Result[Bytes, E],
 ) -> Result[Result[Unit, E], NativePublicationStoreIssue] {
-  let key = record_key(@payload.publication_payload_record_request(self.record))
-  guard !self.closed && self.store.active_writers.contains(key) else {
-    return Err(Closed)
-  }
-  if self.store.require_operation_ready(false, false) is Err(issue) {
-    return Err(issue)
-  }
-  if self.store.retained_data_current() is Err(issue) {
-    return Err(issue)
+  match self.require_original_payload_append() {
+    Ok(_) => ()
+    Err(issue) => return Err(issue)
   }
   let next_fragment = () => {
     next().map(chunk => chunk.map(bytes => @payload.EncodedPayloadBytes(bytes)))
@@ -2653,6 +2647,38 @@ pub fn[E] PayloadWriter::append_stream(
     NativePayloadAppendRefused(issue) => Err(issue)
     _ => Err(StateCollision)
   }
+}
+
+///|
+/// Lend bounded physical append to an existing source stream. The source
+/// must settle before seal. No Journal scope is entered for each fragment.
+pub fn[T] PayloadWriter::with_original_payload_append(
+  self : PayloadWriter,
+  stream : ((Bytes) -> Result[Unit, NativePublicationStoreIssue]) -> Result[
+    T,
+    NativePublicationStoreIssue,
+  ],
+) -> Result[T, NativePublicationStoreIssue] {
+  self
+  .require_original_payload_append()
+  .bind(_ => stream(chunk => self.append_file(chunk)))
+}
+
+///|
+fn PayloadWriter::require_original_payload_append(
+  self : PayloadWriter,
+) -> Result[Unit, NativePublicationStoreIssue] {
+  let key = record_key(@payload.publication_payload_record_request(self.record))
+  guard !self.closed && self.store.active_writers.contains(key) else {
+    return Err(Closed)
+  }
+  if self.store.require_operation_ready(false, false) is Err(issue) {
+    return Err(issue)
+  }
+  if self.store.retained_data_current() is Err(issue) {
+    return Err(issue)
+  }
+  Ok(())
 }
 
 ///|
@@ -2955,6 +2981,29 @@ fn Store::reconcile_payload_in_scope(
     return Err(StateCollision)
   }
   self.verify_sealed_payload(store_read, record).map(info => Some(info))
+}
+
+///|
+/// Confirm the physical output seal on the existing Publisher Write. A Site
+/// report carries the digest it claims, while this Store verifies the exact
+/// retained generation and its bytes before the Coordinator can acknowledge.
+pub fn Store::confirm_remote_output_payload_in_original_write(
+  self : Self,
+  write : @sqlite.NativeStoreWrite,
+  request : @payload.PublicationPayloadRequest,
+  digest : String,
+) -> Result[NativePublicationPayloadInfo, NativePublicationStoreIssue] {
+  self.with_borrowed_journal_write(write, rows => {
+    self
+    .reconcile_payload_in_scope(rows.read_access(), request)
+    .bind(seal => {
+      if seal is Some(original) && original.physical_digest == digest {
+        Ok(original)
+      } else {
+        Err(StateCollision)
+      }
+    })
+  })
 }
 
 ///|
@@ -6528,6 +6577,36 @@ pub fn Store::reclaim_payload(
   self.with_write(
     fn(store_write) {
       self.reclaim_payload_in_scope(store_write, material_generation_cid)
+    },
+    cleanup_work=true,
+  )
+}
+
+///|
+/// Retire a private Transfer payload only if the original request still owns
+/// its exact generation. Named Result staging belongs to the Publisher.
+pub fn Store::reclaim_private_payload_request(
+  self : Self,
+  request : @payload.PublicationPayloadRequest,
+) -> Result[Unit, NativePublicationStoreIssue] {
+  if @payload.publication_payload_request_store_authority(request) !=
+    self.authority_cid {
+    return Err(StateCollision)
+  }
+  let key = record_key(request)
+  self.with_write(
+    write => {
+      let read = write.read_access()
+      match read.read_with_body_limit(RESULT_STAGING_NAMESPACE, key, 1024L) {
+        Ok(_) => return Err(ExistingPayload)
+        Err(@sqlite.NotFound) => ()
+        Err(issue) => return Err(Database(issue))
+      }
+      match self.acquire_payload_cleanup_in_scope(read, request) {
+        Ok(owner) => owner.retry_in_scope(write).map(_ => ())
+        Err(Database(@sqlite.NotFound)) => Ok(())
+        Err(issue) => Err(issue)
+      }
     },
     cleanup_work=true,
   )

@@ -250,6 +250,40 @@ fn claim_native_client_retained_work_first_start_with_operations(
 ///|
 // This observes the same original start responsibility; it never mints a
 // replacement token from retained flags. A later Checkpoint owns continuation.
+fn NativeClientWorkFirstStart::observe_original_claim(
+  self : NativeClientWorkFirstStart,
+  journal : NativeClientRunJournal,
+  request : @host.ClientRequestIdentity,
+  current : () -> Bool,
+  reads~ : NativeClientJournalReadAccess? = None,
+  observe_fresh_run~ : Bool = false,
+) -> Result[NativeClientRunRecord, NativeClientSourceWorkIssue] {
+  if !physical_equal(self.journal, journal) ||
+    !(@host.client_request_identity_relation(self.request, request)
+    is @host.SameRequest) {
+    return Err(Journal(ForeignRun))
+  }
+  if !current() {
+    return Err(AuthorizationDenied)
+  }
+  let record = match
+    journal.lookup_with_reads(request, true, reads~, observe_fresh_run~) {
+    Ok(Retained(record)) => record
+    Ok(_) => return Err(NeedsOriginalReconciliation)
+    Err(issue) => return Err(Journal(issue))
+  }
+  if record.physical_start_claimed &&
+    record.checkpoint is None &&
+    record.revision >= self.observed_revision &&
+    @publication.publication_contract_identity(record.definition) ==
+    self.definition_cid {
+    Ok(record)
+  } else {
+    Err(NeedsOriginalReconciliation)
+  }
+}
+
+///|
 fn NativeClientWorkFirstStart::require_current(
   self : NativeClientWorkFirstStart,
   journal : NativeClientRunJournal,
@@ -258,32 +292,15 @@ fn NativeClientWorkFirstStart::require_current(
   reads~ : NativeClientJournalReadAccess? = None,
   observe_fresh_run~ : Bool = false,
 ) -> Result[Unit, NativeClientSourceWorkIssue] {
-  if !physical_equal(self.journal, journal) ||
-    !(@host.client_request_identity_relation(self.request, request)
-    is @host.SameRequest) {
-    return Err(Journal(ForeignRun))
-  }
-  let record = match
-    require_native_client_work_current_record(
-      journal,
-      request,
-      current,
-      reads~,
-      observe_fresh_run~,
-    ) {
-    Ok(record) => record
-    Err(issue) => return Err(issue)
-  }
-  if record.physical_start_claimed &&
-    !record.cancellation_requested() &&
-    record.checkpoint is None &&
-    record.revision >= self.observed_revision &&
-    @publication.publication_contract_identity(record.definition) ==
-    self.definition_cid {
-    Ok(())
-  } else {
-    Err(NeedsOriginalReconciliation)
-  }
+  self
+  .observe_original_claim(journal, request, current, reads~, observe_fresh_run~)
+  .bind(record => {
+    if record.cancellation_requested() {
+      Err(NeedsOriginalReconciliation)
+    } else {
+      Ok(())
+    }
+  })
 }
 
 ///|

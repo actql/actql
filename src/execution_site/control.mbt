@@ -145,8 +145,10 @@ pub fn site_binding_current(
   site : ExecutionSite,
   generation : Int32,
   runtime_revision : String,
+  key~ : String? = None,
 ) -> Bool {
   site_available(site) &&
+  (key is None || key == Some(site.key)) &&
   site.generation == generation &&
   site.runtime_revision == runtime_revision
 }

@@ -101,6 +101,79 @@ it accepts. A project file cannot add to it.
 | `effect_policy` | object | The Host's decision for a delegated Effect Set decision. | `{"decision": "review"}` |
 | `signers` | object | Named signers the Host accepts for approvals, keyed by signer id. | none: approvals are signed with the local key `actql init` generated in the Store, which identifies the machine's user |
 
+### Execution Site receiver registration
+
+Set `execution_site.receiver_registration.operation_capability_cid` and
+`execution_site.receiver_registration.issuer_capability_cid` to the
+administrator's existing Resident `--operation-capability-cid` and
+`--issuer-capability-cid` values. The Host admits the receiver for File
+Compute placement only when both roles and the implementation match the
+adopted Site key, generation and signed runtime bundle.
+
+### Execution Site gateway credentials
+
+An administrator can set `execution_site.gateway` in `host.json` to the name
+of one private installation file, for example `gateway-tls.json`. Include
+that file in the adopted installation file set. The Host applies the
+existing installation file and byte limits to the whole file.
+
+The file contains the PEM values for the listener and the exact peer
+certificates. Each peer has a `site_binding` reference to the existing
+binding file for the selected execution Site or its configured File
+producer. Include the selected execution Site.
+
+```json
+{
+  "key": "<gateway private key PEM>",
+  "cert": "<gateway certificate PEM>",
+  "ca": "<CA certificate PEM>",
+  "peers": [
+    {
+      "certificate": "<compute Site certificate PEM>",
+      "site_binding": "compute-site.json"
+    }
+  ]
+}
+```
+
+Keep the private key in this private file. The Host uses each adopted Site
+key and generation for mTLS authentication. Dispatch and Transfer
+authorization continues to use the existing capabilities and grants.
+
+For a configured File producer, the same private file can carry an
+`input_transfer` object with `origin`, `key`, `cert`, and `ca`. The origin
+is the execution Site's HTTPS authority without a path. The PEM client
+certificate must match the adopted File producer peer. The execution Site's
+adopted peer certificate supplies the destination pin. These fields are
+included in the same file's adoption byte count. The listener's TLS material
+and the return Transfer's origin and grants retain their own roles.
+
+A measured `input_transfer.estimate` can supply `startup_ms`, `fixed_ms`,
+`per_row_ms`, and `per_wire_byte_ms` as nonnegative integers, plus
+`retained_bytes` and `execution_bytes` as decimal strings. File placement
+uses these coefficients with the captured row count and canonical wire
+size. When the route estimate is absent, its placement cost stays unknown and
+the Host skips opening the File placement transfer and listener.
+
+Set `receiver_limits` independently on `input_transfer` and
+`output_transfer` from the corresponding receiver's existing settings.
+The decimal strings `max_bytes` and `max_objects` name the receiver's
+`--max-bytes` and `--max-objects`. The positive integers `max_chunks`,
+`max_manifest_bytes` and `max_binding_bytes` name the existing
+`--max-chunks`, `--max-manifest-bytes` and `--max-binding-bytes`.
+Placement requires both selections. For a Direct return, the existing
+`direct_receiver` storage limits also apply.
+
+The File producer can select its existing RuntimeBundle Store in
+`execution_site.file_producer.runtime_store`. Set `root` to the producer's
+absolute Resident `--runtime-root` directory and supply the producer's
+`--max-bytes` and `--max-record-bytes` as the decimal string fields
+`max_bytes` and `max_record_bytes`. Use the producer's existing
+`--max-operations` and `--max-transfers` as the integer fields
+`max_operations` and `max_transfers`. The producer's signed bundle, existing
+Store catalog and actual execution component must agree. Omitting this
+selection leaves the File producer ineligible for placement.
+
 ### `run_policy` and `effect_policy`
 
 When the account configuration answers `delegate`, the Host consults these
