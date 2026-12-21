@@ -365,7 +365,7 @@ await test('Local delegated preparation refusal', async () => {
     await assert.rejects(query, (error: ClientError) => {
       original = error; assert.equal(error.code, 'SubmissionPreparationFailed');
       const outcome = getSubmissionOutcome(error);
-      assert.equal(outcome?.kind, 'not_accepted');
+      assert.equal(outcome?.kind, 'preparation_failed');
       assert.equal(outcome.problem.code, 'ACTQL_E_DELEGATION_UNAVAILABLE');
       assert.equal(error.execution, undefined); assert.equal(error.executionRef, undefined);
       assert.equal(getSubmissionInput(error)!.requestId, 'held-query'); return true;

@@ -3,10 +3,10 @@
 // optional cohort adds a separate Provider consumer to the ordinary cases.
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
-import {createHash, generateKeyPairSync, randomUUID, type KeyObject} from 'node:crypto';
-import {copyFile, mkdir, readFile, writeFile} from 'node:fs/promises';
+import {createHash, randomUUID} from 'node:crypto';
+import {copyFile, mkdir, readFile, realpath, writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
-import {tmpdir, userInfo} from 'node:os';
+import {tmpdir} from 'node:os';
 import {fileURLToPath} from 'node:url';
 import {createOwnedScratch} from './owned-scratch.mjs';
 import {releaseInterfaceCheck} from './release-interface-check.mjs';
@@ -15,7 +15,8 @@ import {preparePackedClientInstallCache} from './prepare-packed-client-install-c
 import {stageOrdinaryParityTransport, verifyInstalledOrdinaryParityTransport} from './ordinary-parity-transport.mjs';
 import {auditPackedPackages} from './packed-package-boundaries.mjs';
 import {prepareShortQueryInstallations, stageShortQueryFixtures} from './packed-fixture-support.mjs';
-import {canonicalText} from './check-canonical-json.mjs';
+import {adoptNativeLocalForTest} from './fixtures/native-local-adoption.mjs';
+import {writeFiniteValuesOperatorFixture} from './test-native-local-source-result.mjs';
 import {observeNpmPackageRelease} from './release-registry-observation.mjs';
 import {nodePackages, nodeReleaseIncludesProvider, verifyPackageRelease} from './package-release.mjs';
 import {releaseInstallSelection, publicNpmRegistry, publicConsumerEnvironment,
@@ -121,8 +122,9 @@ async function installNodeAndSdk() {
     results.push(await interfaces.verifyConsumer(consumer, names));
   }
   const local = join(root, 'node');
-  await prepareShortQueryInstallations(local, process.env.ACTQL_TEST_NATIVE_LOCAL_CLI === undefined
-    ? environment : {...environment, ACTQL_TEST_NATIVE_LOCAL_CLI: process.env.ACTQL_TEST_NATIVE_LOCAL_CLI});
+  const adoptionEnvironment = process.env.ACTQL_TEST_NATIVE_LOCAL_CLI === undefined
+    ? environment : {...environment, ACTQL_TEST_NATIVE_LOCAL_CLI: process.env.ACTQL_TEST_NATIVE_LOCAL_CLI};
+  await prepareShortQueryInstallations(local, adoptionEnvironment);
   for (const filename of ['MOONBIT-CORE-LICENSE', 'MOONBIT-CORE-NOTICE']) {
     assert.deepEqual(await readFile(join(local, 'node_modules/@actql/local-node', filename)),
       await readFile(join(repository, 'packages/local-node', filename)), 'Pinned Core notice bytes must survive installation');
@@ -149,30 +151,22 @@ async function installNodeAndSdk() {
   const document = JSON.parse(await readFile(join(approval, 'values.json'), 'utf8'));
   await writeFile(join(approval, 'expected.json'), JSON.stringify(document.stages[0].steps[0].values.rows));
   await copyFile(join(repository, 'scripts/fixtures/release-pre-run-refusal.mjs'), join(approval, 'client.mjs'));
-  const reviewer = generateKeyPairSync('ed25519'), host = generateKeyPairSync('ed25519');
-  const pem = (key: KeyObject) => key.export({type: key.type === 'private' ? 'pkcs8' : 'spki', format: 'pem'});
-  await writeFile(join(approval, 'reviewer.key'), pem(reviewer.privateKey), {mode: 0o600});
-  await writeFile(join(approval, 'authorization.json'), JSON.stringify({
-    accountConfiguration: canonicalText({version: 'actql-execution-account-config/0.1',
-      account_id: 'packed-embedded-account', entries: [{entry_id: 'read-original', exclusions: [],
-        connection: {any_of: ['actql-remote-host']}, operation: {any_of: ['read']},
-        outcome: 'allow', principal: {any_of: [userInfo().username]}, resource: {any_of: ['run']}},
-      {entry_id: 'run-acceptance', exclusions: [],
-        connection: {any_of: ['actql-remote-host']}, operation: {any_of: ['write']},
-        outcome: 'delegate', principal: {all: true}, resource: {any_of: ['source-free-values']}}]}),
-    reviewers: [{keyId: 'reviewer-key', reviewerId: 'reviewer', principalId: userInfo().username,
-      publicKey: pem(reviewer.publicKey)}], reviewReaders: [userInfo().username],
-    hostKey: {keyId: 'host-key', privateKey: pem(host.privateKey)}, leaseMs: 10000,
-  }), {mode: 0o600});
-  for (const [step, expected] of [['submit', 'delegation-refused'], ['lookup', 'original-refusal-preserved']]) {
+  await copyFile(join(repository, 'scripts/fixtures/packed-query-journal.mjs'), join(approval, 'packed-query-journal.mjs'));
+  const runtime = await realpath(join(local, 'node_modules/@actql/local-node/_build/local-runtime'));
+  const artifact = JSON.parse(await readFile(join(runtime, 'artifact.json'), 'utf8'));
+  for (const [name, computeOutcome] of [['state', 'delegate'], ['allow-state', 'allow']] as const) {
+    const directory = join(approval, name);
+    const configurationDirectory = await writeFiniteValuesOperatorFixture({
+      artifactDirectory: runtime, artifact, directory, resultName: 'answer', computeOutcome,
+    });
+    await adoptNativeLocalForTest({runtime, directory, configurationDirectory, environment: adoptionEnvironment});
+  }
+  for (const [step, expected] of [
+    ['submit', 'delegation-refused'], ['lookup', 'original-refusal-preserved'], ['allow', 'values-allowed'],
+  ]) {
     const observed = await run(process.execPath, ['client.mjs', step], approval);
     assert.equal(observed.stdout.trim(), expected); results.push(observed);
   }
-  const {existsSync} = await import('node:fs');
-  const events = existsSync(join(approval, 'embedded-events.log'))
-    ? (await readFile(join(approval, 'embedded-events.log'), 'utf8')).split('\n') : [];
-  assert.equal(events.filter(v => v === 'computed').length, 0);
-  assert.equal(events.filter(v => v === 'physical_start_reserved').length, 0);
   await stageShortQueryFixtures({repository, destination: local});
   await copyFile(join(repository, 'scripts/fixtures/packed-short-queries.typecheck.mts'), join(local, 'short-queries.typecheck.mts'));
   results.push(await run(process.execPath, [join(repository, 'node_modules/typescript/bin/tsc'),
