@@ -12,6 +12,8 @@ import {nativeReleaseInstallSelection, nativeStandaloneEnvironment, extractNativ
   verifyNativeStandaloneInstallation, nativeStandaloneAcceptanceScope} from './release-native-install.mjs';
 import {platformKey, macOSProductVersion, admitInstalledBinary} from '../packages/native-cli/bin/actql.mjs';
 import {runNativeInstallCommand} from './release-install-child.mjs';
+import {admitInstalledLocalRuntime, installedLocalRuntimeEnvironment} from '../packages/native-cli/lib/local-runtime.mjs';
+import {writeFiniteValuesOperatorFixture} from './test-native-local-source-result.mjs';
 
 type NativeCommand = Awaited<ReturnType<typeof runNativeInstallCommand>>;
 type CommandArguments = Parameters<typeof runNativeInstallCommand>;
@@ -91,7 +93,31 @@ export async function runNativeStandaloneInstall(args: readonly string[]) {
     const nativeHome = join(root, 'native-remote-home'); await mkdir(nativeHome); await mkdir(join(nativeHome, 'tmp'));
     hostEnv.ACTQL_TEST_NATIVE_STANDALONE_HOME = nativeHome;
     hostEnv.NODE_EXTRA_CA_CERTS = join(host, 'remote.crt');
-    await run(process.execPath, ['host-acceptance.mjs', installed.executable], {cwd: host, env: hostEnv, state: join(host, 'host-state')});
+    const state = join(host, 'host-state');
+    const runtime = join(host, 'node_modules/@actql/local-node/_build/local-runtime');
+    const hostArtifact = JSON.parse(await readFile(join(runtime, 'artifact.json'), 'utf8'));
+    assert.equal(hostArtifact.sourceSha, hostManifest.sourceSha);
+    const localRuntime = artifact!.localRuntime;
+    if (localRuntime !== undefined) {
+      const runtimeSelection = {root: installed.directory,
+        expected: {sourceSha: standalone.sourceSha, platform, localRuntimeSha256: localRuntime.sha256},
+        metadata: localRuntime};
+      const nativeEnvironment = installedLocalRuntimeEnvironment({...runtimeSelection,
+        platformFacts: facts, environment: env});
+      assert(nativeEnvironment.ACTQL_NATIVE_LOCAL_RUNTIME);
+      hostEnv.ACTQL_TEST_NATIVE_STANDALONE_RUNTIME = nativeEnvironment.ACTQL_NATIVE_LOCAL_RUNTIME;
+      const remoteHttp = admitInstalledLocalRuntime(runtimeSelection).libraries.find(member => member.role === 'remote-http');
+      if (remoteHttp !== undefined) hostEnv.ACTQL_TEST_NATIVE_HTTP_LIBRARY = join(installed.directory, remoteHttp.path);
+      if (standalone.sourceSha === hostManifest.sourceSha) {
+        const configurationDirectory = await writeFiniteValuesOperatorFixture({
+          artifactDirectory: installed.directory, artifact: artifact!, directory: state, cancellation: true});
+        await run(installed.executable, ['--mode', 'local', '--config-root', configurationDirectory,
+          '--config-file', 'config.json', 'adopt', '--json'], {cwd: host, env: nativeEnvironment});
+      }
+    }
+    // Remote-only releases use the installed SDK's configured genesis. The
+    // selected standalone executable still owns every Native Remote command.
+    await run(process.execPath, ['host-acceptance.mjs', installed.executable], {cwd: host, env: hostEnv, state});
     await verifyPublicConsumer(host, hostManifest, 'node'); await observeHost('after'); await audit();
     await verifyReleaseSet(selection.directory, {expectedSha256: fixed.sha256});
     const result = {schemaVersion: 'actql-native-public-install/0.1', manifestSha256: fixed.sha256,

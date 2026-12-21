@@ -4,14 +4,16 @@ import {isDeepStrictEqual} from 'node:util';
 import {spawn} from 'node:child_process';
 import {createServer} from 'node:https';
 import {mkdir, readFile, writeFile} from 'node:fs/promises';
+import {chmodSync, lstatSync} from 'node:fs';
 import {isAbsolute, join} from 'node:path';
-import {userInfo} from 'node:os';
+import {DatabaseSync} from 'node:sqlite';
 import {connect} from '@actql/node';
 import {openInstalledRemoteHttpHost} from '@actql/local-node/http-host';
 
 import type {IncomingMessage, ServerResponse} from 'node:http';
 import type {AddressInfo} from 'node:net';
 import type {Client, RunReference} from '@actql/node';
+import type {ConfiguredHttpsAbi} from '../../adapters/host-node/configured-https-host.mjs';
 
 type Command = {args: readonly string[]; pid: number | null; startedAt: string; endedAt: string;
   code: number | null; signal: NodeJS.Signals | null; terminationReason: string | null;
@@ -38,62 +40,103 @@ const root = process.cwd(), records: Command[] = [];
 // Only the standalone acceptance harness selects this environment. The Host
 // driver is separate; its Native children have no Node/npm/tool search path.
 const standaloneHome = process.env.ACTQL_TEST_NATIVE_STANDALONE_HOME;
+const standaloneRuntime = process.env.ACTQL_TEST_NATIVE_STANDALONE_RUNTIME;
 const childEnvironment = standaloneHome === undefined ? undefined : {
   PATH: '', HOME: standaloneHome, TMPDIR: join(standaloneHome, 'tmp'), LANG: 'C',
+  ...(standaloneRuntime === undefined ? {} : {ACTQL_NATIVE_LOCAL_RUNTIME: standaloneRuntime}),
 };
-// Authentication identifies the caller; the operator still supplies the exact
-// Account permissions for the pure request and its two independent read scopes.
-const authorization = {accountConfiguration: JSON.stringify({
-  version: 'actql-execution-account-config/0.1', account_id: 'native-release-http',
-  entries: [{entry_id: 'compute-write', outcome: 'allow',
-    principal: {any_of: [userInfo().username]},
-    connection: {any_of: ['actql-remote-host']},
-    resource: {any_of: ['source-free-values']},
-    operation: {any_of: ['write']}, exclusions: []},
-  {entry_id: 'result-main-read', outcome: 'allow',
-    principal: {any_of: [userInfo().username]},
-    connection: {any_of: ['actql-remote-host']},
-    resource: {any_of: ['result/main']},
-    operation: {any_of: ['read']}, exclusions: []},
-  {entry_id: 'run-read', outcome: 'allow',
-    principal: {any_of: [userInfo().username]},
-    connection: {any_of: ['actql-remote-host']},
-    resource: {any_of: ['run']},
-    operation: {any_of: ['read']}, exclusions: []}],
-})};
+const principal = 'operator', connection = 'cli';
+const hostName = 'host-state', hostDirectory = join(root, hostName);
+const installedHost = (path: string) => new URL(path, import.meta.resolve('@actql/local-node/http-host')).href;
+
+type BootstrapAbi = Pick<ConfiguredHttpsAbi,
+  'clientInitializeInstalledConfiguredHttps' | 'clientCloseInstalledLocalRuntime'> & {
+    clientAdmitInstalledLocalOptions(options: unknown): Readonly<{$tag: 1; _0: unknown}> |
+      Readonly<{$tag: 0; _0: Readonly<{_0: string}>}>;
+  };
+
+async function initializeInstalledHost() {
+  const shared: typeof import('../../packages/local-node/shared-local-host.mjs') =
+    await import(installedHost('./shared-local-host.mjs'));
+  const cleanup: typeof import('../../adapters/host-node/installed-host-cleanup.mjs') =
+    await import(installedHost('./adapters/host-node/installed-host-cleanup.mjs'));
+  const [abi, {runtime, artifact, io}] = await Promise.all([
+    shared.loadInstalledNodeHostAbi<BootstrapAbi>(), shared.loadInstalledNodeRuntimeOriginals(),
+  ]);
+  const selected = abi.clientAdmitInstalledLocalOptions({mode: 'local', owner: 'local'});
+  assert.equal(selected.$tag, 1, 'Installed Host defaults must admit configured HTTPS startup');
+  const permission = (entry_id: string, resource: string, ...operations: string[]) => ({
+    connection: {any_of: [connection]}, entry_id, exclusions: [], operation: {any_of: operations},
+    outcome: 'allow', principal: {any_of: [principal]}, resource: {any_of: [resource]},
+  });
+  const account = Buffer.from(JSON.stringify({
+    account_id: principal, entries: [
+      permission('cancel', 'run', 'cancel'),
+      permission('compute-write', 'source-free-values', 'write'),
+      permission('publish', 'run', 'publish', 'submit'),
+      permission('result-main-read', 'result/main', 'read'),
+      permission('run-read', 'run', 'read'),
+    ], version: 'actql-execution-account-config/0.1',
+  }));
+  const opened = abi.clientInitializeInstalledConfiguredHttps(runtime, artifact, root, hostName, {
+    principal, connection, account_wire: account, ttl_ms: 604800000, max_records: 100000,
+    max_snapshot_bytes: 67108864n, max_retained_intent_bytes: 67108864n,
+  }, selected._0, io.nodeLocalFilesystem(), io.nodeLocalCrypto(), io.openNodeConfiguredHttpsJournal, Date.now());
+  const initialized = await cleanup.retainInstalledRuntimeOpening(opened,
+    original => abi.clientCloseInstalledLocalRuntime(original), (code, cause) => new Error(code, {cause}));
+  await initialized.close();
+}
+
+// The release parent has already installed the selected SDK. Its configured
+// genesis owns the fresh Journal for the configured HTTPS Host.
+// A cold reopen must use the directory left by the first original owner.
+if (!sharedSavedRestart && lstatSync(hostDirectory, {throwIfNoEntry: false}) === undefined) {
+  // The installed SDK's configuration owner requires a private parent.
+  chmodSync(root, 0o700);
+  await initializeInstalledHost();
+}
+
 let computes = 0;
 const sharedDispatches: RunReference[] = [];
-const sharedDispatch = sharedClients ? Promise.withResolvers<void>() : undefined;
-async function beforeDispatch(ref: RunReference) {
-  computes++;
-  if (sharedDispatch === undefined) return;
-  sharedDispatches.push(ref);
-  assert(sharedDispatches.length <= 2, 'Only the two original submissions may dispatch');
-  if (sharedDispatches.length === 2) sharedDispatch.resolve();
-  // Hold the first claimed Run until the other independent command has also
-  // claimed its original Run. A pair of sequential executions cannot pass.
-  const deadline = setTimeout(() => sharedDispatch.reject(Error('Second original dispatch did not overlap')), 10_000);
-  try {await sharedDispatch.promise;}
-  finally {clearTimeout(deadline);}
+function readOverlap(first: RunReference, second: RunReference) {
+  const db = new DatabaseSync(join(hostDirectory, 'state', 'client.sqlite3'), {readOnly: true});
+  try {
+    return db.prepare(`WITH originals AS (
+      SELECT json_extract(CAST(body AS TEXT), '$.run_state_original') AS original
+      FROM actql_records WHERE namespace = 'client_submitted_intents'
+    ), states AS (
+      SELECT json_extract(original, '$.run_definition_cid') AS runDefinitionCid,
+        json_extract(original, '$.state') AS state FROM originals
+    )
+    SELECT DISTINCT runDefinitionCid, json_extract(state, '$.status') AS status,
+      json_extract(state, '$.control.physical_stop') AS physicalStop
+    FROM states WHERE runDefinitionCid IN (?, ?) ORDER BY runDefinitionCid`)
+      .all(first.runDefinitionCid, second.runDefinitionCid).map(row => ({...row}));
+  } finally {db.close();}
 }
-const hostDirectory = join(root, 'host-state');
-const operatorAccount = sharedClients || sharedSavedRestart ? undefined
-  : await readFile(join(hostDirectory, 'source', 'account.json'));
+let overlap: ReturnType<typeof readOverlap> | undefined;
+let overlapFailure: unknown;
+const operatorAccount = await readFile(join(hostDirectory, 'source', 'account.json'));
 let accountAvailable = true;
-const host = operatorAccount === undefined
-  ? await openInstalledRemoteHttpHost({directory: hostDirectory, authorization,
-    beforeDispatch, authenticate: header => header === 'Bearer fixture-token' ? userInfo().username : undefined})
-  : await openInstalledRemoteHttpHost({
-    directory: hostDirectory,
-    authenticate: header => header === 'Bearer fixture-token' ? 'operator' : undefined,
-    authorization: {
-      principal: 'operator', connection: 'cli', realization: 'source-free-values',
-      currentAccount: principal => principal === 'operator' && accountAvailable ? operatorAccount : undefined,
-      observe(event) {
-        if (event === 'physical_start_reserved') computes++;
-      },
+const host = await openInstalledRemoteHttpHost({
+  directory: hostDirectory,
+  authenticate: header => header === 'Bearer fixture-token' ? principal : undefined,
+  authorization: {
+    principal, connection, realization: 'source-free-values',
+    currentAccount: subject => subject === principal && accountAvailable ? operatorAccount : undefined,
+    observe(event, {ref}) {
+      if (event !== 'physical_start_reserved') return;
+      computes++;
+      if (sharedClients) sharedDispatches.push(ref);
+      // The adopted observer cannot block dispatch. Preserve the requirement
+      // that both originals are in flight when the second claims physical start.
+      if (sharedClients && sharedDispatches.length === 2) {
+        try {overlap = readOverlap(sharedDispatches[0], ref);}
+        catch (error) {overlapFailure = error;}
+      }
     },
-  });
+  },
+});
 const certificate = await readFile('remote.crt');
 let loseNamedReply = false, lostNamedStatus: number | undefined, lostNamedReplies = 0, namedSubmissions = 0;
 function observeNamedReply(request: IncomingMessage, response: ServerResponse) {
@@ -183,6 +226,9 @@ const sharedQueries = [
   {name: 'second', sql: 'SELECT 19 AS id UNION ALL SELECT 23 AS id ORDER BY id', rows: [{id: 19}, {id: 23}]},
 ];
 
+const namedReceipt = 'native-shared-host-acceptance.json';
+const restartReceipt = 'native-shared-host-restart-acceptance.json';
+
 async function submitSharedNamed({programFile, requestName, submissionFile, requestId, attemptId}: NamedInput, mayLoseReply = false): Promise<NamedAttempt> {
   const args = ['aql', '--program-file', programFile, '--format', 'sql',
     '--request-name', requestName, '--submission-ref-file', submissionFile, '--request-id', requestId,
@@ -201,7 +247,7 @@ async function submitSharedNamed({programFile, requestName, submissionFile, requ
   return {answer};
 }
 
-async function sharedClientCase() {
+async function namedSubmissionCase() {
   const actors: Actor[] = sharedQueries.map(query => ({...query,
     programFile: `query-${query.name}.sql`, requestId: `native-shared-${query.name}`,
     requestName: `native-shared-name-${query.name}`, attemptId: `native-shared-submit-${query.name}`,
@@ -238,8 +284,8 @@ async function sharedClientCase() {
   assert.notEqual(originalLookup!.pid, lost[0].unknownPid);
   assert.equal(lostNamedReplies, 1);
   assert.equal(lostNamedStatus, 200);
-  assert.equal(namedSubmissions, 2, 'Original lookup must not resend the uncertain submission');
-  assert.notDeepEqual(actors[0].admission!.ref, actors[1].admission!.ref);
+  assert.equal(namedSubmissions, actors.length, 'Original lookup must not resend the uncertain submission');
+  if (sharedClients) assert.notDeepEqual(actors[0].admission!.ref, actors[1].admission!.ref);
   await parallel(actors.map(actor => async () => {
     assert.equal(JSON.parse(await run('wait', '--ref-file', actor.refFile)).status, 'succeeded');
     const rows = (await run('read', '--ref-file', actor.refFile, '--result-name', 'main',
@@ -266,7 +312,7 @@ async function sharedClientCase() {
   }));
   const [original, other] = actors;
   const proposals = [['duplicate', original.programFile], ['conflict', other.programFile]];
-  const [duplicate, conflict] = await parallel(proposals.map(([kind, programFile]) => async () => {
+  const propose = ([kind, programFile]: string[]) => async () => {
     const requestId = `native-shared-${kind}`, submissionFile = `submission-${kind}.json`;
     const candidate = JSON.parse(await run('new-submission', '--request-id', requestId));
     assert.notDeepEqual(candidate, original.submission);
@@ -274,7 +320,8 @@ async function sharedClientCase() {
     const {answer} = await submitSharedNamed({programFile, requestId, submissionFile,
       requestName: original.requestName, attemptId: `native-shared-attempt-${kind}`});
     return answer;
-  }));
+  };
+  const [duplicate, conflict] = await parallel(proposals.map(propose));
   assert.equal(duplicate!.kind, 'observed');
   assert.equal(duplicate!.intentCid, original.outcome!.intentCid);
   assert.equal(duplicate!.outcome.kind, 'ready');
@@ -282,9 +329,9 @@ async function sharedClientCase() {
   assert.deepEqual(duplicate!.outcome.admission!.ref, original.admission!.ref);
   assert.equal(conflict!.kind, 'conflict');
   assert.equal(conflict!.reason, 'intent');
-  assert.equal(conflict!.intentCid, other.outcome!.intentCid);
+  if (sharedClients) assert.equal(conflict!.intentCid, other.outcome!.intentCid);
   assert.notEqual(conflict!.intentCid, original.outcome!.intentCid);
-  assert.equal(namedSubmissions, 4);
+  assert.equal(namedSubmissions, actors.length + 2);
 
   const lostAlias = {programFile: original.programFile, requestName: original.requestName,
     submissionFile: 'submission-lost-alias.json', requestId: 'native-shared-lost-alias',
@@ -309,27 +356,29 @@ async function sharedClientCase() {
   assert.deepEqual(retainedOriginal.submissionRef, original.submission);
   assert.equal(retainedOriginal.intentCid, original.outcome!.intentCid);
   assert.deepEqual(retainedOriginal.admission!.ref, original.admission!.ref);
-  assert.equal(namedSubmissions, 5, 'Lookups must never resend either lost reply');
-  assert.equal(computes, 2, 'Named duplicate, conflict and Saved reads must not dispatch again');
+  assert.equal(namedSubmissions, actors.length + 3, 'Lookups must never resend either lost reply');
+  assert.equal(computes, actors.length, 'Named duplicate, conflict and Saved reads must not dispatch again');
   assert.equal(sharedDispatches.length, actors.length);
   for (const actor of actors) {
     assert(sharedDispatches.some(ref => isDeepStrictEqual(ref, actor.admission!.ref)),
-      'The held dispatch must belong to the original Run');
+      'The dispatch must belong to the original Run');
   }
-  await writeFile('native-shared-host-acceptance.json', JSON.stringify({
+  await writeFile(namedReceipt, JSON.stringify({
     version: 'actql-native-shared-host-acceptance/0.1',
     scope: 'parallel-named-lost-reply-recovery-and-saved-client-detach', ownerPid: process.pid, actors, computes,
     named: {duplicate, conflict, namedSubmissions, lostNamedReplies, lostNamedStatus,
       lostAcceptedCandidate: {unknownPid: lost[0].unknownPid, lookupPid: originalLookup!.pid},
       lostAlias: {unknownPid: aliasPid, lookupPid: aliasLookup!.pid!, unresolvedAlias, retainedOriginal}},
-    sharedDispatches, sdkClientCloseReturned: true, operations: records,
+    sharedDispatches, ...(sharedClients ? {physicalOverlapAtSecondStart: overlap ?? null} : {}),
+    sdkClientCloseReturned: true, operations: records,
     unexecuted: ['active-cancel-isolation', 'client-crash', 'owner-restart'],
   }, null, 2));
 }
 // A new explicit owner opens the original successful state only after the
 // first owner has actually exited. No submission or execution is reconstructed.
 async function sharedSavedRestartCase() {
-  const original: OriginalHostReceipt = JSON.parse(await readFile('native-shared-host-acceptance.json', 'utf8'));
+  const original: OriginalHostReceipt = JSON.parse(await readFile(namedReceipt, 'utf8'));
+  assert.notEqual(process.pid, original.ownerPid);
   assert.equal(original.actors.length, sharedQueries.length);
   for (const {name, rows: expected} of sharedQueries) {
     const actor = original.actors.find(actor => actor.name === name);
@@ -346,10 +395,11 @@ async function sharedSavedRestartCase() {
     assert.deepEqual(rows, expected);
   }
   assert.equal(computes, 0, 'Owner restart and Saved reads must not dispatch another Compute');
-  await writeFile('native-shared-host-restart-acceptance.json', JSON.stringify({
+  await writeFile(restartReceipt, JSON.stringify({
     version: 'actql-native-shared-host-restart-acceptance/0.1',
     scope: 'explicit-owner-restart-after-graceful-exit', originalOwnerPid: original.ownerPid,
-    ownerPid: process.pid, originalActors: original.actors.map(actor => actor.name), computes, operations: records,
+    ownerPid: process.pid, originalActors: original.actors.map(actor => actor.name), computes,
+    operations: records,
     unexecuted: ['owner-crash-recovery', 'active-cancel-isolation', 'client-crash'],
   }, null, 2), {flag: 'wx'});
 }
@@ -485,8 +535,7 @@ try {
     await sharedSavedRestartCase();
     console.log('Installed Native shared Host: explicit owner restart and SAME original Saved reads passed');
   } else if (sharedClients) {
-    await sharedClientCase();
-    console.log('Installed Native shared Host: parallel named queries, conflict, original Saved and detached-client independence passed');
+    await namedSubmissionCase();
   } else if (pythonSdk) {
     await pythonSdkCase();
   } else {
@@ -509,4 +558,15 @@ if (standaloneHome !== undefined || sharedClients || sharedSavedRestart) {
   });
   assert.equal(acknowledgement, 'observed\n');
   console.log(JSON.stringify({stage: 'close-observation-ack', pid: process.pid}));
+}
+if (sharedClients) {
+  if (overlapFailure !== undefined) throw new Error('Unable to read both original Runs at the second physical start',
+    {cause: overlapFailure});
+  const evidence = `Original Runs at the second physical start: ${JSON.stringify(overlap ?? null)}`;
+  assert.ok(overlap, evidence);
+  assert.deepEqual(overlap.map(state => state.runDefinitionCid), sharedDispatches.map(ref => ref.runDefinitionCid).sort(),
+    evidence);
+  assert.ok(overlap.every(({status, physicalStop}) =>
+    (status === 'preparing' || status === 'running') && physicalStop === 'unknown'), evidence);
+  console.log('Installed Native shared Host: parallel named queries, conflict, original Saved and detached-client independence passed');
 }
