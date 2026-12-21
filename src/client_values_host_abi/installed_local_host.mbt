@@ -472,14 +472,21 @@ struct InstalledLocalSdkLease {
 pub fn client_acquire_installed_local_sdk(
   original : InstalledLocalRuntime,
   owns_runtime : Bool,
-) -> Result[InstalledLocalSdkLease, InstalledLocalRuntimeIssue] {
+) -> Result[InstalledLocalSdkLease, (String, InstalledLocalRuntimeIssue)] {
   guard original.journal is Some(_) &&
     original.configured_https_scope is None &&
     (!original.requires_registered_sdk || original.registered_sdk is Some(_)) &&
     original.connections.connect() is Some(connection) else {
-    return Err(Adoption(Closed))
+    return Err(installed_connection_public_issue(Adoption(Closed)))
   }
   Ok({ original, connection, owns_runtime, })
+}
+
+///|
+fn installed_connection_public_issue(
+  issue : InstalledLocalRuntimeIssue,
+) -> (String, InstalledLocalRuntimeIssue) {
+  ("ClientConnectionDenied", issue)
 }
 
 ///|
@@ -720,13 +727,13 @@ pub fn client_installed_local_connect(
   lease : InstalledLocalSdkLease,
   workspace : String,
   now : Double,
-) -> Result[String, InstalledLocalRuntimeIssue] {
+) -> Result[String, (String, InstalledLocalRuntimeIssue)] {
   let original = lease.original
   guard lease.connection.is_open() &&
     original.journal is Some(journal) &&
     original.runtime is Some(runtime) &&
     original.saved_read is None else {
-    return Err(Adoption(Closed))
+    return Err(installed_connection_public_issue(Adoption(Closed)))
   }
   let connected = journal.with_original_read(_ => {
     journal
@@ -763,10 +770,11 @@ pub fn client_installed_local_connect(
     })
   })
   let reply = connected.map_err(issue => Adoption(issue)).bind(value => value)
-  match original.saved_read {
+  let returned = match original.saved_read {
     Some(read) => original.return_saved_read(read, reply)
     None => reply
   }
+  returned.map_err(installed_connection_public_issue)
 }
 
 ///|

@@ -986,7 +986,7 @@ fn installed_delivery_attempt_issue(
 #export_name("clientCloseInstalledLocalSdk")
 pub fn client_close_installed_local_sdk(
   lease : InstalledLocalSdkLease,
-) -> @js_async.Promise[Result[Unit, InstalledLocalRuntimeIssue]] {
+) -> @js_async.Promise[Result[Unit, (String, InstalledLocalRuntimeIssue)]] {
   @js_async.Promise::from_async(() => {
     let original = lease.original
     lease.connection.seal()
@@ -994,14 +994,16 @@ pub fn client_close_installed_local_sdk(
       check.connection is Some(connection) &&
       physical_equal(connection, lease.connection) {
       if original.return_static_check(check) is Err(_) {
-        return Err(Adoption(OriginalResourceScopePending))
+        return Err(
+          installed_close_public_issue(Adoption(OriginalResourceScopePending)),
+        )
       }
     }
     if original.checkpoint_answer is Some(answer) &&
       answer.connection is Some(connection) &&
       physical_equal(connection, lease.connection) {
       if original.close_checkpoint_answer() is Err(issue) {
-        return Err(issue)
+        return Err(installed_close_public_issue(issue))
       }
     }
     if original.saved_read is Some(read) &&
@@ -1009,22 +1011,30 @@ pub fn client_close_installed_local_sdk(
       physical_equal(connection, lease.connection) {
       match original.close_saved_read(read) {
         Ok(_) => ()
-        Err(issue) => return Err(issue)
+        Err(issue) => return Err(installed_close_public_issue(issue))
       }
     }
     if original.submission is Some(submission) &&
       physical_equal(submission.connection, lease.connection) {
       let returned = submission.finish_original_model_transport()
       match returned.bind(_ => submission.close()) {
-        Err(issue) => return Err(Submission(issue))
+        Err(issue) =>
+          return Err(installed_close_public_issue(Submission(issue)))
         Ok(_) => original.submission = None
       }
     }
     lease.connection.release()
     if lease.owns_runtime {
-      original.close_runtime()
+      original.close_runtime().map_err(installed_close_public_issue)
     } else {
       Ok(())
     }
   })
+}
+
+///|
+fn installed_close_public_issue(
+  issue : InstalledLocalRuntimeIssue,
+) -> (String, InstalledLocalRuntimeIssue) {
+  ("ClientDispatchCleanupPending", issue)
 }

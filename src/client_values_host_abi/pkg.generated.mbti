@@ -49,7 +49,7 @@ import {
 }
 
 // Values
-pub fn client_acquire_installed_local_sdk(InstalledLocalRuntime, Bool) -> Result[InstalledLocalSdkLease, InstalledLocalRuntimeIssue]
+pub fn client_acquire_installed_local_sdk(InstalledLocalRuntime, Bool) -> Result[InstalledLocalSdkLease, (String, InstalledLocalRuntimeIssue)]
 
 pub fn client_admit_installed_configured_https_peer(InstalledLocalRuntime, String, String, String) -> Result[String?, String]
 
@@ -63,7 +63,7 @@ pub fn client_close_configured_https_request_body(ConfiguredHttpsRequestBody) ->
 
 pub fn client_close_installed_local_runtime(InstalledLocalRuntime) -> @js_async.Promise[Result[Unit, InstalledLocalRuntimeIssue]]
 
-pub fn client_close_installed_local_sdk(InstalledLocalSdkLease) -> @js_async.Promise[Result[Unit, InstalledLocalRuntimeIssue]]
+pub fn client_close_installed_local_sdk(InstalledLocalSdkLease) -> @js_async.Promise[Result[Unit, (String, InstalledLocalRuntimeIssue)]]
 
 pub fn client_drive_authorized_result(@run_publication_js.JsResultDeliveryIO) -> @js_async.Promise[@run_publication_js.JsResultDeliveryRowReply]
 
@@ -135,7 +135,7 @@ pub fn client_installed_local_checkpoint_review(InstalledLocalSdkLease, String, 
 
 pub fn client_installed_local_checkpoints(InstalledLocalSdkLease, String, Int32, String, Double) -> Result[String, (String, InstalledLocalRuntimeIssue)]
 
-pub fn client_installed_local_connect(InstalledLocalSdkLease, String, Double) -> Result[String, InstalledLocalRuntimeIssue]
+pub fn client_installed_local_connect(InstalledLocalSdkLease, String, Double) -> Result[String, (String, InstalledLocalRuntimeIssue)]
 
 pub fn client_installed_local_delivery_attempt(InstalledLocalSdkLease, String, Double) -> Result[String, (String, InstalledLocalRuntimeIssue)]
 

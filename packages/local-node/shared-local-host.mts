@@ -44,9 +44,9 @@ type HostPort = import('../../adapters/host-node/installed-site-initialization.m
     credential: string, admission: unknown, projection: RegisteredSdkProjection, generation: unknown,
     limits: RegisteredSdkPhysicalLimits) => RegisteredSdkAttempt | undefined): boolean;
   clientCloseInstalledLocalRuntime(host: unknown): Promise<MoonResult<unknown>>;
-  clientAcquireInstalledLocalSdk(host: unknown, ownsRuntime: boolean): MoonResult<unknown>;
+  clientAcquireInstalledLocalSdk(host: unknown, ownsRuntime: boolean): MoonResult<unknown, OperationIssue>;
   clientSealInstalledLocalSdk(lease: unknown): void;
-  clientInstalledLocalConnect(lease: unknown, workspace: string, now: number): MoonResult<string>;
+  clientInstalledLocalConnect(lease: unknown, workspace: string, now: number): MoonResult<string, OperationIssue>;
   clientInstalledLocalCheck(lease: unknown, request: unknown, site: SiteRequest | undefined): MoonResult<string, string>;
   clientInstalledLocalResourceDiscovery(lease: unknown): import(
     '../../adapters/host-node/installed-site-initialization.mjs').ResourceDiscoveryAdmission;
@@ -85,7 +85,7 @@ type HostPort = import('../../adapters/host-node/installed-site-initialization.m
   clientInstalledLocalRead(lease: unknown, request: string,
     write: (bytes: Uint8Array) => Promise<boolean>, finish: () => Promise<boolean>,
     now: () => number, signal: AbortSignal): Promise<MoonResult<void, OperationIssue>>;
-  clientCloseInstalledLocalSdk(lease: unknown): Promise<MoonResult<void>>;
+  clientCloseInstalledLocalSdk(lease: unknown): Promise<MoonResult<void, OperationIssue>>;
 };
 type LocalIo = {
   nodeLocalFilesystem(): unknown;
@@ -94,11 +94,6 @@ type LocalIo = {
   openNodeConfiguredHttpsJournal: unknown;
 };
 type ResultFrames = typeof import('../../adapters/host-node/in-process-result.mjs');
-
-function requireHostReply<T>(reply: MoonResult<T>, code: string): T {
-  if (reply.$tag === 1) return reply._0;
-  throw new ClientError(code, {cause: reply._0});
-}
 
 function requireHostOperationReply<T>(reply: MoonResult<T, string | OperationIssue>): T {
   return requireInstalledHostOperation(reply, (code, cause) =>
@@ -204,7 +199,7 @@ async function openInstalledLocalHost(options: Options, ownedByClient: boolean) 
   const connectionOptions = {mode, owner: 'local' as const, runtime: executionRuntime, durability, consentRefs};
   async function connect(...options: []) {
     if (options.length !== 0) throw new ClientError('InvalidConnectionOptions');
-    const lease = requireHostReply(host.clientAcquireInstalledLocalSdk(original, ownedByClient), 'ClientConnectionDenied');
+    const lease = requireHostOperationReply(host.clientAcquireInstalledLocalSdk(original, ownedByClient));
     const lifetime = new AbortController();
     const yieldTurn = (signal = lifetime.signal) => sleep(0, true, {signal}).catch(() => false);
     let maxRowBytes: number;
@@ -218,7 +213,7 @@ async function openInstalledLocalHost(options: Options, ownedByClient: boolean) 
       async perform(operation, request, signal) {
         if (operation === 'connect') {
           const reply = host.clientInstalledLocalConnect(lease, request.connection.workspaceId ?? '', Date.now());
-          const profile = JSON.parse(requireHostReply(reply, 'ClientConnectionDenied'));
+          const profile = JSON.parse(requireHostOperationReply(reply));
           maxRowBytes = profile.limits.maxRowWireBytes;
           return profile;
         }
@@ -353,7 +348,7 @@ async function openInstalledLocalHost(options: Options, ownedByClient: boolean) 
         lifetime.abort();
       },
       async close() {
-        requireHostReply(await host.clientCloseInstalledLocalSdk(lease), 'ClientDispatchCleanupPending');
+        requireHostOperationReply(await host.clientCloseInstalledLocalSdk(lease));
       },
     };
     try {
