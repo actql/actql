@@ -347,6 +347,8 @@ pub fn NativeClientSubmittedPreparationIssue::confirmed_problem(
   environment : NativeLocalAdoptedRequestEnvironment,
 ) -> (String, String)? {
   match self {
+    Request(Preparation(ProgramCheck(Compilation(ValuesProfileUnsupported)))) =>
+      Some(("ClientProgramUnsupported", "implementation_limit"))
     Request(
       QueryLowering(
         Publication(

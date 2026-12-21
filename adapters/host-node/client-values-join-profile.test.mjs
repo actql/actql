@@ -5,6 +5,7 @@ import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {open} from '../../packages/node/index.mjs';
 import {getSubmissionAttempt, getSubmissionOutcome} from '../../packages/sdk/index.mjs';
+import {adoptValuesHost} from './fixtures/adopted-values-host.mjs';
 
 const number = {type: 'number', nullable: false};
 const string = {type: 'string', nullable: false};
@@ -38,19 +39,23 @@ function program({orders = [order], customers = [customer], filtered = true,
   }], results: {answer: {from: {stage: 'main', result: 'rows'}}}};
 }
 
-async function withClient(run, installation = {}) {
-  const directory = await mkdtemp(join(tmpdir(), 'actql-values-join-profile-'));
+async function withClient(run, valuesMaxRows) {
+  const root = await mkdtemp(join(tmpdir(), 'actql-values-join-profile-'));
+  const directory = join(root, 'host');
   let client, closed = false;
   try {
-    client = await open({stateDir: directory, installation});
+    if (valuesMaxRows !== undefined) {
+      await adoptValuesHost(directory, {valuesMaxRows, resultNames: ['answer']});
+    }
+    client = await open({stateDir: directory});
     await run(client, async () => {
       await client.close();
-      client = await open({stateDir: directory, installation});
+      client = await open({stateDir: directory});
       return client;
     });
   } finally {
     if (client) {await client.close(); closed = true;}
-    if (closed) await rm(directory, {recursive: true, force: true});
+    if (closed) await rm(root, {recursive: true, force: true});
   }
 }
 
@@ -157,6 +162,6 @@ for (const named of [false, true]) {
       assert.deepEqual(await client.lookupSubmission(original.submissionRef), original);
       client = await reopen();
       assert.deepEqual(await client.lookupSubmission(original.submissionRef), original);
-    }, {valuesMaxRows: 2000});
+    }, 2000);
   });
 }
