@@ -81,30 +81,8 @@ fn NativeLocalConfiguredHttpsWrite::source_decision(
     connection: self.authority.connection,
     scope: self.authority.scope,
     answer,
-    current_account: () => self.current_source_decision_account(),
+    current_account: () => self.authority.configured_https_write_account(),
   })
-}
-
-///|
-fn NativeLocalConfiguredHttpsWrite::current_source_decision_account(
-  self : Self,
-) -> @authorization.AdmittedAccountConfiguration? {
-  let authority = self.authority
-  guard authority.purpose
-    is WriteConfiguredHttps(principal, realization, account) &&
-    authority.capture is Some(capture) &&
-    capture.check_current_in_original_read() is Ok(_) &&
-    capture.configured_https_write_observation(principal, realization, account)
-    is Ok(
-      (host, (subject, connection, scope), current, @authorization.Allow(_)),
-    ) &&
-    physical_equal(host, authority.host) &&
-    subject == authority.principal &&
-    connection == authority.connection &&
-    scope == authority.scope else {
-    return None
-  }
-  Some(current)
 }
 
 ///|
@@ -150,7 +128,8 @@ fn NativeLocalPolicyAuthority::configured_https_write_account(
     self.capture is Some(capture) &&
     capture.check_current_in_original_read() is Ok(_) &&
     capture.configured_https_write_observation(principal, realization, account)
-    is Ok((_, _, admitted, @authorization.Allow(_))) else {
+    is Ok((_, subject, admitted, @authorization.Allow(_))) &&
+    subject == (self.principal, self.connection, self.scope) else {
     return None
   }
   Some(admitted)

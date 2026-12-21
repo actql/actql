@@ -232,17 +232,8 @@ pub fn NativeLocalJournalCapture::restore_operator_salesforce_effect_in_original
     return Err(CustodyLost)
   }
   self.with_current_adoption_material_in_original_read((_, _, operations) => {
-    guard operations.reads.before_metadata_construction is Some(prepare) else {
+    guard operations.reads.http_effect_original_funding() is Some(fund) else {
       return Err(ConfigurationLimit)
-    }
-    let fund = (retained, execution) => {
-      let peak = Int64::max(retained, execution)
-      let raw = if @resources.has_managed_allocator_placement() {
-        peak
-      } else {
-        0L
-      }
-      prepare(retained, peak, raw) is Ok(_)
     }
     local_operator_http_effect_cursor(original.site.0, fund).bind(site_cursor => {
       guard @salesforce_host.decode_salesforce_effect_site(
