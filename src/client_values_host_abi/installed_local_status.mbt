@@ -363,22 +363,28 @@ async fn refresh_original_publication_status(
   now : () -> Double,
   published : Bool,
 ) -> Result[String, InstalledLocalRuntimeIssue] {
-  let active = original.saved_read
-  let (runtime, read, store) = match active {
-    // Published status can observe the Store retained for terminal cleanup.
-    Some(read) if published &&
-      !read.running &&
-      read.terminal is Some(_) &&
-      read.publication_store.store is Some(_) &&
-      original.runtime is Some(runtime) =>
+  // Published status can observe the Store retained for terminal cleanup.
+  let borrowed = match
+    original.borrow_saved_read(read => {
+      published && !read.running && read.terminal is Some(_)
+    }) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  let (runtime, read, store) = match borrowed {
+    Some(read) => {
+      guard original.runtime is Some(runtime) else {
+        return Err(SavedRead(ReadPending))
+      }
       (runtime, read, read.publication_store)
-    _ =>
+    }
+    None =>
       match begin_saved_run_observation(original, connection, owner) {
         Ok(value) => value
         Err(issue) => return Err(issue)
       }
   }
-  let owned = active is None
+  let owned = borrowed is None
   let reply = @installed_host.native_local_status_saved_run(
       reference.namespace_id,
       {

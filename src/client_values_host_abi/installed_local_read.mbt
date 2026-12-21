@@ -185,20 +185,10 @@ fn InstalledLocalRuntime::prepare_saved_read(
   runtime : @installed_host.NativeLocalPackagedRuntime,
   input : Json,
   now : Double,
-  lookup~ : Bool = false,
-  format~ : String = "jsonl",
 ) -> Result[InstalledLocalSavedReadSelection, InstalledLocalRuntimeIssue] {
   journal
   .with_original_read(_ => {
-    self.prepare_saved_read_in_original(
-      read,
-      journal,
-      runtime,
-      input,
-      now,
-      lookup~,
-      format~,
-    )
+    self.prepare_saved_read_in_original(read, journal, runtime, input, now)
   })
   .map_err(issue => Adoption(issue))
   .bind(value => value)
@@ -260,14 +250,14 @@ fn InstalledLocalRuntime::prepare_saved_read_in_original(
       Ok(_) => ()
       Err(issue) => return Err(Adoption(issue))
     }
-    // A stopped Graph still has the admitted Store for its pending physical
-    // return. Observe Results using that same loan without closing it.
+    // Reuse the saved Read's open Store. A fresh Read can borrow the
+    // stopped Graph's Store while its physical return is pending.
     let retained = self.retained_carrier_cleanup.bind(submission => {
       submission.publication_store.store
     })
-    let store = match (lookup, read.publication_store.store, retained) {
-      (true, Some(store), _) | (_, _, Some(store)) => Ok(store)
-      _ =>
+    let store = match (read.publication_store.store, retained) {
+      (Some(store), _) | (_, Some(store)) => Ok(store)
+      (None, None) =>
         read.publication_store
         .open(runtime, journal, installation, self.root_primitives)
         .map_err(issue => Submission(issue))
@@ -519,6 +509,19 @@ fn InstalledLocalRuntime::own_saved_read(
 }
 
 ///|
+fn InstalledLocalRuntime::borrow_saved_read(
+  self : Self,
+  permitted : (InstalledLocalSavedRead) -> Bool,
+) -> Result[InstalledLocalSavedRead?, InstalledLocalRuntimeIssue] {
+  match self.saved_read {
+    None => Ok(None)
+    Some(read) if read.publication_store.store is Some(_) && permitted(read) =>
+      Ok(Some(read))
+    Some(_) => Err(SavedRead(ReadPending))
+  }
+}
+
+///|
 fn InstalledLocalRuntime::begin_saved_read(
   self : Self,
   wire : String,
@@ -593,12 +596,11 @@ fn InstalledLocalRuntime::lookup_original_delivery_attempt(
   }
   // Delivery owns the Store until its payload and terminal write return.
   // Metadata lookup takes a fresh authorized Journal Read against that Store.
-  let borrowed = original.saved_read
-  let read = match borrowed {
-    Some(read) if read.publication_store.store is Some(_) => read
-    Some(_) => return Err(SavedRead(ReadPending))
-    None => original.own_saved_read(connection)
+  let borrowed = match original.borrow_saved_read(_ => true) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
   }
+  let read = borrowed.unwrap_or_else(() => original.own_saved_read(connection))
   let reply = journal
     .with_original_read(_ => {
       let https_subject = match https {
