@@ -30,6 +30,7 @@ pub fn client_http_request_body_lane(
     | "wait"
     | "read"
     | "result-describe"
+    | "delivery-attempt"
     | "cancel"
     | "cancel-request"
     | "lookup-cancellation" => SourceControl

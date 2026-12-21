@@ -84,7 +84,7 @@ export type ConfiguredHttpsAbi = InstalledSiteAbi & Readonly<{
   clientInstalledConfiguredHttpsDescribeResult(original: unknown, principal: string, account: Uint8Array,
     wire: string, now: number): Reply<string>;
   clientInstalledConfiguredHttpsDeliveryAttempt(original: unknown, principal: string, account: CurrentAccount,
-    wire: string, now: number): Reply<string>;
+    wire: string, now: number): Reply<string, OperationIssue>;
   clientInstalledConfiguredHttpsRead(original: unknown, principal: string, account: CurrentAccount,
     wire: string, write: ConsumeBytes, finish: FinishBytes, now: () => number,
     signal: AbortSignal): Promise<Reply<void, OperationIssue>>;
@@ -316,8 +316,8 @@ export async function bindConfiguredHttpsHost({abi, runtime, startup, ingress, c
       },
       deliveryAttempt(request) {
         const {principalId} = request;
-        return JSON.parse(reply(abi.clientInstalledConfiguredHttpsDeliveryAttempt(original, principalId,
-          observedAccount(principalId), requestWire(request), now()), 'ResultAccessDenied'));
+        return JSON.parse(operationReply(abi.clientInstalledConfiguredHttpsDeliveryAttempt(original, principalId,
+          observedAccount(principalId), requestWire(request), now())));
       },
       async deliverResult({indexKey: ref, principalId, resultName, format, attemptId}, sink, signal) {
         const result = await abi.clientInstalledConfiguredHttpsRead(original, principalId,

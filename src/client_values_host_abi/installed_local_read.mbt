@@ -470,23 +470,6 @@ async fn InstalledLocalRuntime::close_saved_read(
 }
 
 ///|
-fn InstalledLocalSdkLease::begin_saved_read(
-  self : Self,
-  wire : String,
-) -> Result[
-  (
-    @installed_host.NativeLocalJournalCapture,
-    @installed_host.NativeLocalPackagedRuntime,
-    InstalledLocalSavedRead,
-    Json,
-  ),
-  InstalledLocalRuntimeIssue,
-] {
-  guard self.connection.is_open() else { return Err(SavedRead(ReadPending)) }
-  self.original.begin_saved_read(wire, Some(self.connection))
-}
-
-///|
 fn InstalledLocalRuntime::begin_saved_read(
   self : Self,
   wire : String,
@@ -500,7 +483,8 @@ fn InstalledLocalRuntime::begin_saved_read(
   ),
   InstalledLocalRuntimeIssue,
 ] {
-  guard self.journal is Some(journal) &&
+  guard !(connection is Some(lease) && !lease.is_open()) &&
+    self.journal is Some(journal) &&
     self.runtime is Some(runtime) &&
     self.saved_read is None else {
     return Err(SavedRead(ReadPending))
@@ -529,27 +513,10 @@ pub fn client_installed_local_delivery_attempt(
   lease : InstalledLocalSdkLease,
   wire : String,
   now : Double,
-) -> Result[String, InstalledLocalRuntimeIssue] {
-  guard @values.epoch_milliseconds_timestamp(now.to_int64()) is Some(at) else {
-    return Err(SavedRead(Clock))
-  }
-  let (journal, runtime, read, parsed) = match lease.begin_saved_read(wire) {
-    Ok(scope) => scope
-    Err(issue) => return Err(issue)
-  }
-  let original = lease.original
-  let reply = original
-    .prepare_saved_read(read, journal, runtime, parsed, now, lookup=true)
-    .bind(selected => {
-      journal
-      .with_original_read(
-        _ => selected.lookup_delivery_in_original_read(at),
-        resume_result=Some(selected.binding),
-      )
-      .map_err(issue => Adoption(issue))
-      .bind(value => value)
-    })
-  original.return_saved_read(read, reply)
+) -> Result[String, (String, InstalledLocalRuntimeIssue)] {
+  lease.original
+  .lookup_original_delivery_attempt(wire, now, Some(lease.connection))
+  .map_err(installed_delivery_attempt_issue)
 }
 
 ///|
@@ -560,38 +527,71 @@ pub fn client_installed_configured_https_delivery_attempt(
   current_account : () -> Bytes?,
   wire : String,
   now : Double,
-) -> Result[String, InstalledLocalRuntimeIssue] {
+) -> Result[String, (String, InstalledLocalRuntimeIssue)] {
   guard original.configured_https_scope is Some(_) else {
-    return Err(Adoption(Closed))
+    return Err(installed_delivery_attempt_issue(Adoption(Closed)))
   }
+  original
+  .lookup_original_delivery_attempt(
+    wire,
+    now,
+    None,
+    https=Some((authenticated_principal, current_account)),
+  )
+  .map_err(installed_delivery_attempt_issue)
+}
+
+///|
+fn InstalledLocalRuntime::lookup_original_delivery_attempt(
+  original : Self,
+  wire : String,
+  now : Double,
+  connection : @host.ClientLocalConnectionLease?,
+  https~ : (String, () -> Bytes?)? = None,
+) -> Result[String, InstalledLocalRuntimeIssue] {
   guard @values.epoch_milliseconds_timestamp(now.to_int64()) is Some(at) else {
     return Err(SavedRead(Clock))
   }
   let (journal, runtime, read, parsed) = match
-    original.begin_saved_read(wire, None) {
+    original.begin_saved_read(wire, connection) {
     Ok(scope) => scope
     Err(issue) => return Err(issue)
   }
-  let reply = journal
-    .with_original_read(_ => {
-      guard current_account() is Some(account) else {
-        return Err(Adoption(Journal(AuthorizationDenied)))
-      }
+  let reply = match https {
+    None =>
       original
-      .prepare_saved_read_in_original(
-        read,
-        journal,
-        runtime,
-        parsed,
-        now,
-        lookup=true,
-        https_subject=Some((authenticated_principal, account)),
-        https_download=true,
-      )
-      .bind(selected => selected.lookup_delivery_in_original_read(at))
-    })
-    .map_err(issue => Adoption(issue))
-    .bind(value => value)
+      .prepare_saved_read(read, journal, runtime, parsed, now, lookup=true)
+      .bind(selected => {
+        journal
+        .with_original_read(
+          _ => selected.lookup_delivery_in_original_read(at),
+          resume_result=Some(selected.binding),
+        )
+        .map_err(issue => Adoption(issue))
+        .bind(value => value)
+      })
+    Some((principal, current_account)) =>
+      journal
+      .with_original_read(_ => {
+        guard current_account() is Some(account) else {
+          return Err(Adoption(Journal(AuthorizationDenied)))
+        }
+        original
+        .prepare_saved_read_in_original(
+          read,
+          journal,
+          runtime,
+          parsed,
+          now,
+          lookup=true,
+          https_subject=Some((principal, account)),
+          https_download=true,
+        )
+        .bind(selected => selected.lookup_delivery_in_original_read(at))
+      })
+      .map_err(issue => Adoption(issue))
+      .bind(value => value)
+  }
   original.return_saved_read(read, reply)
 }
 
@@ -622,9 +622,11 @@ pub fn client_installed_local_describe_result(
   guard @values.epoch_milliseconds_timestamp(now.to_int64()) is Some(at) else {
     return Err("InvalidResultAccessClock")
   }
-  let (journal, runtime, read, parsed) = match lease.begin_saved_read(wire) {
+  let (journal, runtime, read, parsed) = match
+    lease.original.begin_saved_read(wire, Some(lease.connection)) {
     Ok(scope) => scope
-    Err(issue) => return Err(installed_saved_result_public_code(issue, describe=true))
+    Err(issue) =>
+      return Err(installed_saved_result_public_code(issue, DescribeResult))
   }
   lease.original.describe_original_result(
     journal, runtime, read, parsed, now, at,
@@ -647,7 +649,8 @@ pub fn client_installed_configured_https_describe_result(
   let (journal, runtime, read, parsed) = match
     original.begin_saved_read(wire, None) {
     Ok(scope) => scope
-    Err(issue) => return Err(installed_saved_result_public_code(issue, describe=true))
+    Err(issue) =>
+      return Err(installed_saved_result_public_code(issue, DescribeResult))
   }
   original.describe_original_result(
     journal,
@@ -661,12 +664,22 @@ pub fn client_installed_configured_https_describe_result(
 }
 
 ///|
+priv enum InstalledSavedResultOperation {
+  DescribeResult
+  ReadResult
+  LookupDeliveryAttempt
+}
+
+///|
 fn installed_saved_result_public_code(
   issue : InstalledLocalRuntimeIssue,
-  describe~ : Bool = false,
+  operation : InstalledSavedResultOperation,
 ) -> String {
   match issue {
-    Adoption(Journal(AuthorizationDenied | ForeignRun | ChangedIntent) | CustodyLost)
+    Adoption(
+      Journal(AuthorizationDenied | ForeignRun | ChangedIntent)
+      | CustodyLost,
+    )
     | SavedRead(
       Binding(
         AuthorizationDenied
@@ -677,8 +690,9 @@ fn installed_saved_result_public_code(
     ) => "ResultAccessDenied"
     SavedRead(Result(SavedResultStorageFailure(Storage(Journal(CustodyLost))))) =>
       "ClientHostFailure"
-    _ if describe => "ResultDescriptionUnavailable"
+    _ if operation is DescribeResult => "ResultDescriptionUnavailable"
     SavedRead(Result(SavedResultUnavailable)) => "ResultUnavailable"
+    _ if operation is LookupDeliveryAttempt => "ClientHostFailure"
     _ => "ResultReadFailed"
   }
 }
@@ -737,7 +751,9 @@ fn InstalledLocalRuntime::describe_original_result(
         https_subject~,
         describe=true,
       )
-      .map_err(issue => installed_saved_result_public_code(issue, describe=true))
+      .map_err(issue => {
+        installed_saved_result_public_code(issue, DescribeResult)
+      })
       .bind(describe)
     })
     .map_err(_ => "ResultDescriptionUnavailable")
@@ -917,7 +933,14 @@ async fn finish_installed_result_read(
 fn installed_result_delivery_issue(
   issue : InstalledLocalRuntimeIssue,
 ) -> (String, InstalledLocalRuntimeIssue) {
-  (installed_saved_result_public_code(issue), issue)
+  (installed_saved_result_public_code(issue, ReadResult), issue)
+}
+
+///|
+fn installed_delivery_attempt_issue(
+  issue : InstalledLocalRuntimeIssue,
+) -> (String, InstalledLocalRuntimeIssue) {
+  (installed_saved_result_public_code(issue, LookupDeliveryAttempt), issue)
 }
 
 ///|

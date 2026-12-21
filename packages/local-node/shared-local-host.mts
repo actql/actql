@@ -29,6 +29,7 @@ type Site = Awaited<ReturnType<InstalledSite['initializeInstalledSite']>>;
 type SiteRequest = ReturnType<NonNullable<Site>['request']>;
 type Options = Parameters<typeof import('./index.d.ts').connect>[0];
 type MoonResult<T, Issue = unknown> = Readonly<{$tag: 1; _0: T}> | Readonly<{$tag: 0; _0: Issue}>;
+type OperationIssue = Readonly<{_0: string; _1: unknown}>;
 type HostPort = import('../../adapters/host-node/installed-site-initialization.mjs').InstalledSiteAbi & {
   clientAdmitInstalledLocalOptions(options: unknown): MoonResult<unknown, Readonly<{_0: string; _1: string}>>;
   clientOpenInstalledLocalSdk(root: string, artifact: string, state: string, operatorHome: string,
@@ -56,7 +57,7 @@ type HostPort = import('../../adapters/host-node/installed-site-initialization.m
   clientInstalledLocalLookupSubmission(lease: unknown, request: string, now: number): MoonResult<string, string>;
   clientInstalledLocalAttach(lease: unknown, request: string): MoonResult<string>;
   clientInstalledLocalStatus(lease: unknown, request: string, now: () => number):
-    Promise<MoonResult<string, Readonly<{_0: string; _1: unknown}>>>;
+    Promise<MoonResult<string, OperationIssue>>;
   clientInstalledLocalCancellation(lease: unknown, request: string, record: boolean): MoonResult<string, string>;
   clientInstalledLocalInspect(lease: unknown, request: string): MoonResult<string, string>;
   clientInstalledLocalRunPlan(lease: unknown, request: string): MoonResult<string, string>;
@@ -74,11 +75,12 @@ type HostPort = import('../../adapters/host-node/installed-site-initialization.m
     yieldTurn: () => Promise<boolean>): Promise<MoonResult<string>>;
   clientInstalledLocalWait(lease: unknown, request: string, now: () => number, stopped: () => string,
     delay: (milliseconds: number) => Promise<boolean>): Promise<MoonResult<string, string>>;
-  clientInstalledLocalDeliveryAttempt(lease: unknown, request: string, now: number): MoonResult<string>;
+  clientInstalledLocalDeliveryAttempt(lease: unknown, request: string, now: number):
+    MoonResult<string, OperationIssue>;
   clientInstalledLocalDescribeResult(lease: unknown, request: string, now: number): MoonResult<string, string>;
   clientInstalledLocalRead(lease: unknown, request: string,
     write: (bytes: Uint8Array) => Promise<boolean>, finish: () => Promise<boolean>,
-    now: () => number, signal: AbortSignal): Promise<MoonResult<void, Readonly<{_0: string; _1: unknown}>>>;
+    now: () => number, signal: AbortSignal): Promise<MoonResult<void, OperationIssue>>;
   clientCloseInstalledLocalSdk(lease: unknown): Promise<MoonResult<void>>;
 };
 type LocalIo = {
@@ -92,6 +94,12 @@ type ResultFrames = typeof import('../../adapters/host-node/in-process-result.mj
 function requireHostReply<T>(reply: MoonResult<T>, code: string): T {
   if (reply.$tag === 1) return reply._0;
   throw new ClientError(code, {cause: reply._0});
+}
+
+function requireHostOperationReply<T>(reply: MoonResult<T, OperationIssue>): T {
+  if (reply.$tag === 1) return reply._0;
+  const {_0: code, _1: cause} = reply._0;
+  throw new ClientError(code, {cause});
 }
 
 // Local and HTTPS open the same packaged Host. Keep the physical file and
@@ -269,8 +277,7 @@ async function openInstalledLocalHost(options: Options, ownedByClient: boolean) 
         if (operation === 'status') {
           signal?.throwIfAborted();
           const reply = await host.clientInstalledLocalStatus(lease, JSON.stringify(request), Date.now);
-          if (reply.$tag === 0) throw new ClientError(reply._0._0, {cause: reply._0._1});
-          return JSON.parse(reply._0);
+          return JSON.parse(requireHostOperationReply(reply));
         }
         if (operation === 'run-explanation' || operation === 'run-explanation-context') {
           signal?.throwIfAborted();
@@ -330,16 +337,13 @@ async function openInstalledLocalHost(options: Options, ownedByClient: boolean) 
                 try { await sink.finish(); return true; } catch { return false; }
               },
               Date.now, deliverySignal ?? lifetime.signal);
-            if (reply.$tag === 0) {
-              const {_0: code, _1: cause} = reply._0;
-              throw new ClientError(code, {cause});
-            }
+            requireHostOperationReply(reply);
           }, request, signal, {maxRowBytes});
         }
         if (operation === 'delivery-attempt') {
           signal?.throwIfAborted();
           const reply = host.clientInstalledLocalDeliveryAttempt(lease, JSON.stringify(request), Date.now());
-          return JSON.parse(requireHostReply(reply, 'ClientHostFailure'));
+          return JSON.parse(requireHostOperationReply(reply));
         }
         if (operation === 'result-describe') {
           signal?.throwIfAborted();
