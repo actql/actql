@@ -151,7 +151,7 @@ fn validate_existing_effectful_commit(
     Err(issue) => return Err(issue)
   }
   let projected = match
-    projection_result(@publication.project_public_index_read(index)) {
+    projection_result(@publication.project_publication_index_audit(index)) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }

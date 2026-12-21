@@ -4176,6 +4176,7 @@ fn Store::read_combined_publication_head(
   read : @sqlite.NativeStoreRead,
   key : String,
   limits : @publication.CommittedPublicationLimits,
+  effect_audit~ : Bool = false,
 ) -> Result[
   (
     @publication.CommittedPublicationHead,
@@ -4195,7 +4196,12 @@ fn Store::read_combined_publication_head(
     Err(issue) => return Err(Database(issue))
   }
   guard row.revision == 0L &&
-    @publication.decode_committed_publication_head(row.body, limits) is Ok(head) else {
+    @publication.decode_committed_publication_head(
+      row.body,
+      limits,
+      effect_audit~,
+    )
+    is Ok(head) else {
     return Err(StateCollision)
   }
   Ok(
@@ -4259,12 +4265,15 @@ fn Store::inspect_committed_publication_in_scope(
     Err(issue) => return Err(issue)
   }
   let identity = if self.borrowed_journal_root is Some(_) {
+    // This scoped lookup returns the index. Effect completion checks its
+    // original receipts, while Result delivery opens the Result-specific head.
     match
-      self.read_combined_publication_head(store_read, key, {
-        wire_bytes: max_wire_bytes,
-        nodes: max_nodes,
-        depth: max_depth,
-      }) {
+      self.read_combined_publication_head(
+        store_read,
+        key,
+        { wire_bytes: max_wire_bytes, nodes: max_nodes, depth: max_depth, },
+        effect_audit=true,
+      ) {
       Ok((head, _)) => head.index_cid()
       Err(Database(@sqlite.NotFound)) => return Ok(None)
       Err(issue) => return Err(issue)

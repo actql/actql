@@ -843,13 +843,29 @@ pub fn prepare_native_local_direct_effect_proposals(
         )
         .map_err(issue => NativeLocalEffectProposalIssue::Completed(issue))
         .require_native_local_effect_proposal(report)
+      // The Effect can consume a private Result without publishing a
+      // Named Result. Fund the private snapshot from its completed export.
+      let snapshot_slots = @execution.completed_relation_export_snapshot_workspace_slots(
+        receipt, depth,
+      )
+      let snapshot_capacity = @execution.preparation_representation_cost({
+        record_headers: 0L,
+        reference_slots: snapshot_slots.to_int64(),
+        scalar_words: 0L,
+        owned_utf16_units: 0L,
+        owned_wire_bytes: 0L,
+      }).bind(bytes => @execution.execution_capacity(0L, bytes))
       construction
       .prepare_body_result(
         native_local_effect_dependency_body_capacity(
           Int32::max(1, bytes),
           Int32::max(1, nodes),
           Int32::max(1, depth),
-        ),
+        ).bind(body => {
+          snapshot_capacity.bind(work => {
+            @execution.add_execution_capacity(body, work)
+          })
+        }),
       )
       .require_native_local_effect_proposal(report)
       let snapshot = @execution.start_completed_relation_export_snapshot(
@@ -858,7 +874,7 @@ pub fn prepare_native_local_direct_effect_proposals(
           wire.max_bytes,
           wire.max_nodes,
           wire.max_depth,
-          limits.max_result_workspace_entries,
+          snapshot_slots,
         )
         .map_err(issue => NativeLocalEffectProposalIssue::Completed(issue))
         .require_native_local_effect_proposal(report)

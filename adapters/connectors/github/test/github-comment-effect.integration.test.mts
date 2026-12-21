@@ -769,6 +769,42 @@ test('an existing combined Host publishes and observes a GitHub Effect with zero
   t.diagnostic(`SQLite open/create attempts: publisher and Hosts ${JSON.stringify(setup.observeJournal!())}, cold Host ${JSON.stringify(saved.journal)}`);
 });
 
+for (const adoptedTransport of ['local', 'https'] as const) {
+  test(`an adopted GitHub Effect without a Named Result sends once and reopens over ${adoptedTransport}`, async t => {
+    const setup = await installation(t, {adopt: true, adoptedTransport});
+    const open = adoptedTransport === 'local' ? setup.openLocal : setup.openHost;
+    const first = await open();
+    const {execution, state} = await submitted(setup, first, 'adopted-comment-without-result',
+      [{node_id: 'I_7', comment: 'command only'}], {publishResult: false});
+    const preview = requireGithubCommentPreview(state);
+    assert.deepEqual(commentSends(setup.api), []);
+    await first.close();
+    const second = await open();
+    const run = await (await second.as('owner-token')).attach(execution.ref);
+    await resolveAdoptedComment(setup, second, execution, preview, adoptedTransport, 'approved');
+    await waitFor(() => confirmationReads(setup.api).length === 1);
+    const done = await waitFor(async () => {
+      const current = await run.status();
+      return terminal.includes(current.status) ? current : undefined;
+    });
+    assert.equal(done.status, 'succeeded', JSON.stringify(done));
+    assert.equal(done.result_available, false);
+    assert.equal(subjectChecks(setup.api).length, 2);
+    assert.deepEqual(confirmationReads(setup.api).map(read => read.variables), [{id: 'IC_1000'}]);
+    await assert.rejects(run.result('answer').all(), {code: 'ResultAccessDenied', rowsYielded: 0});
+    await second.close();
+
+    const priorRequests = setup.api.seen().length;
+    const saved = await setup.coldSaved(execution.ref, false);
+    assert.equal(saved.runId, preview.runId);
+    assert.equal(saved.status, 'succeeded');
+    assert.equal(saved.resultAvailable, false);
+    assert.equal(setup.api.seen().length, priorRequests);
+    assert.deepEqual(commentSends(setup.api).map(({variables}) =>
+      [variables.subjectId, logicalCommentBody(variables.body)]), [['I_7', 'command only']]);
+  });
+}
+
 test('a combined GitHub Effect without a Named Result sends once and reopens as succeeded', async t => {
   const setup = await installation(t, {existingCombined: true});
   const first = await setup.openHost();

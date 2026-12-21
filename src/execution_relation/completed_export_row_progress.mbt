@@ -63,8 +63,13 @@ pub fn completed_output_export_workspace_slots(
   if values.max_depth < 0 || wire.max_depth < 0 {
     None
   } else {
-    Some(Int64::min(2147483647L, 8L + 2L * depth.to_int64()).to_int())
+    Some(completed_export_depth_workspace_slots(depth))
   }
+}
+
+///|
+fn completed_export_depth_workspace_slots(depth : Int32) -> Int32 {
+  Int64::min(2147483647L, 8L + 2L * depth.to_int64()).to_int()
 }
 
 ///|

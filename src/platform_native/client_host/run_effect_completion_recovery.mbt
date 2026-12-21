@@ -277,7 +277,7 @@ fn NativeLocalEffectResumeOriginal::complete_recovered_file_effect(
   }
   let (receipt, request, prepared, bindings, schemas) = match committed {
     Some(index) => {
-      guard @publication.project_public_index_read(index) is Ok(projected) &&
+      guard @publication.project_publication_index_audit(index) is Ok(projected) &&
         projected.namespace_id == publisher.namespace_id &&
         projected.authority_scope_cid == scope &&
         projected.run_definition_cid == definition_cid &&

@@ -602,7 +602,7 @@ pub(all) suberror NativeFileEffectCompletionIssue {
   FileEffectGenerationUnavailable
   FileEffectResultUnavailable
   FileEffectCleanupPending
-  FileEffectObservationFailed
+  FileEffectObservationFailed(NativeLocalObservedRunStateIssue)
   FileEffectSettlementFailed(NativeLocalSavedEffectPublicationIssue)
   FileEffectNeedsReconciliation
 }

@@ -25,9 +25,9 @@ fn prepared_file_publication_wire(
   max_bytes : Int32,
   max_nodes : Int32,
 ) -> Result[String, NativePublicationStoreIssue] {
-  if generations.is_empty() ||
-    committed_at.is_empty() ||
-    committed_at.length() > 64 {
+  // A command-only Effect has an original publication attempt and receipt
+  // even though it owns no Result payload generations.
+  if committed_at.is_empty() || committed_at.length() > 64 {
     return Err(InvalidConfiguration)
   }
   try {
@@ -201,7 +201,7 @@ fn Store::read_prepared_file_publication(
     })
     is Ok(cursor) &&
     @decode.elements(cursor) is Ok(elements) &&
-    elements.length() > 5 else {
+    elements.length() >= 5 else {
     return Err(StateCollision)
   }
   let fields = []

@@ -95,7 +95,7 @@ pub fn[E] read_client_committed_result_in_original(
             observed_at,
           )
           .map_err(invalid)
-          .bind(_ => Err(missing_head))
+          .bind(_ => Err(missing_result))
       }
       let retained = match
         read_client_captured_result_retention(

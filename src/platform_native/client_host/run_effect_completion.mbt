@@ -50,7 +50,7 @@ pub(all) suberror NativeFileEffectCompletionIssue {
   FileEffectGenerationUnavailable
   FileEffectResultUnavailable
   FileEffectCleanupPending
-  FileEffectObservationFailed
+  FileEffectObservationFailed(NativeLocalObservedRunStateIssue)
   FileEffectSettlementFailed(NativeLocalSavedEffectPublicationIssue)
   FileEffectNeedsReconciliation
 }
@@ -149,16 +149,18 @@ fn NativeLocalEffectResumeOriginal::finish_committed_file_effect_publication(
   now : String,
   remember_observation : (NativeLocalObservedRunState) -> Unit,
 ) -> NativeClientSavedRunState raise NativeFileEffectCompletionIssue {
-  let observed = self.host
-    .observe_effectful_publication_run_state(
+  let observed = match
+    self.host.observe_effectful_publication_run_state(
       prepared.publisher,
       prepared.pending,
       now,
       prepared.limits.max_nodes,
       16,
       1000,
-    )
-    .unwrap_or_else(() => raise FileEffectObservationFailed)
+    ) {
+    Ok(value) => value
+    Err(issue) => raise FileEffectObservationFailed(issue)
+  }
   remember_observation(observed)
   match
     self.settle_saved_publication_in_original_read(

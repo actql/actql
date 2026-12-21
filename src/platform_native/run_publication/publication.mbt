@@ -1108,7 +1108,7 @@ fn authorize_native_publication_request(
   let index_cid = match (stage, index) {
     ("request", None) => None
     ("commit" | "return_committed", Some(value)) => {
-      let projected = match @publication.project_public_index_read(value) {
+      let projected = match @publication.project_publication_index_audit(value) {
         Ok(value) => value
         Err(issue) => return Err(Projection(issue))
       }

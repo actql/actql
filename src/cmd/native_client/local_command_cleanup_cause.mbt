@@ -152,7 +152,8 @@ fn command_preparation_cleanup_cause(
         Completion(FileEffectResultUnavailable) =>
           "SavedPublicationResultUnavailable"
         Completion(FileEffectCleanupPending) => "SavedPublicationCleanupPending"
-        Completion(FileEffectObservationFailed) => "SavedPublicationObservation"
+        Completion(FileEffectObservationFailed(_)) =>
+          "SavedPublicationObservation"
         Completion(_) => "SavedPublicationCompletion"
         Construction => "SavedPublicationConstruction"
         Publisher(_) => "SavedPublicationPublisher"

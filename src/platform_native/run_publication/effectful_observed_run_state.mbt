@@ -102,7 +102,7 @@ fn NativeEffectfulRunStateOriginal::prepare_run_state_candidate(
     Ok(None) => return Err(Unavailable)
     Err(issue) => return Err(Publication(Store(issue)))
   }
-  let projected = match @publication.project_public_index_read(index) {
+  let projected = match @publication.project_publication_index_audit(index) {
     Ok(value) => value
     Err(issue) => return Err(Publication(Projection(issue)))
   }

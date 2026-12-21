@@ -243,6 +243,8 @@ fn[T, Cause] NativeLocalReadPolicyBinding::with_saved_result_original_in_origina
       Ok(reply) => Ok(reply)
       Err(@publication_store.StateCollision) if refusal.val is Some(issue) =>
         Err(issue)
+      Err(@publication_store.SelectedResultMissing) =>
+        Err(SavedResultAccessDenied)
       Err(@publication_store.Database(@sqlite.NotFound)) =>
         Err(SavedResultUnavailable)
       Err(issue) => Err(SavedResultStorageFailure(storage(issue)))

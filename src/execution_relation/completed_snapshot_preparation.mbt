@@ -32,6 +32,24 @@ struct CompletedRelationSnapshotPreparation {
 }
 
 ///|
+let completed_snapshot_owner_slots : Int32 = 4
+
+///|
+/// Bound the snapshot's private traversal and field inventory from the
+/// completed export. The field list is assembled after traversal has ended.
+pub fn completed_relation_export_snapshot_workspace_slots(
+  receipt : CompletedRelationExportReceipt,
+  observed_depth : Int32,
+) -> Int32 {
+  let field_slots = completed_snapshot_owner_slots.to_int64() +
+    receipt.fields.length().to_int64()
+  Int32::max(
+    Int64::min(2147483647L, field_slots).to_int(),
+    completed_export_depth_workspace_slots(observed_depth),
+  )
+}
+
+///|
 /// A logical-body snapshot emits the existing relation identity preimage in
 /// the same stepped traversal. That form does not construct a field list.
 pub fn start_completed_relation_export_snapshot(
@@ -59,12 +77,12 @@ pub fn start_completed_relation_export_snapshot(
   }
   let workspace = row_workspace(max_workspace_slots)
   // Owner, borrowed row view/order and private field inventory.
-  if !reserve_slots(workspace, 4) {
+  if !reserve_slots(workspace, completed_snapshot_owner_slots) {
     return Err(Admission(CaptureLimit))
   }
   let writer = @encode.writer(max_bytes, max_nodes, max_depth) catch {
     issue => {
-      release_slots(workspace, 4)
+      release_slots(workspace, completed_snapshot_owner_slots)
       return Err(Wire(Encoding(issue)))
     }
   }

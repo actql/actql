@@ -659,6 +659,8 @@ pub fn completed_relation_export_snapshot(CompletedOutputExport, CompletedRelati
 
 pub fn completed_relation_export_snapshot_extent(CompletedOutputExport, CompletedRelationExportReceipt) -> Result[(Int32, Int32, Int32, Int32), CompletedExportIssue]
 
+pub fn completed_relation_export_snapshot_workspace_slots(CompletedRelationExportReceipt, Int32) -> Int32
+
 pub fn completed_relation_identity_body_start_construction_capacity() -> ExecutionCapacity?
 
 pub fn completed_relation_identity_scan_body(CompletedRelationIdentityScan, CompletedRelationExportReceipt) -> String?
