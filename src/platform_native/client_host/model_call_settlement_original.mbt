@@ -207,11 +207,9 @@ fn NativeClientMockModelWork::commit_original_model_settlement(
               Err(issue) => return Err(Physical(issue))
             }
             let recovered = self.resumption.bind(resumed => {
-              match resumed.owner {
-                CheckpointOwner(claim) =>
-                  Some(claim.original.inventory.inventory)
-                SettledOwner(_) => None
-              }
+              resumed.owner
+              .checkpoint_claim()
+              .map(claim => claim.original.inventory.inventory)
             })
             if @model.model_call_predecessor_rows(saved.slot, true, recovered) !=
               Some(usage.reserved_objects) {

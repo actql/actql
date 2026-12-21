@@ -275,8 +275,18 @@ fn NativeModelCompletionOwner::request(
   self : Self,
 ) -> @host.ClientRequestIdentity {
   match self {
-    CheckpointOwner(claim) => claim.selected.request()
+    CheckpointOwner(claim) => claim.original.request
     SettledOwner(settled) => settled.request
+  }
+}
+
+///|
+fn NativeModelCompletionOwner::checkpoint_claim(
+  self : Self,
+) -> NativeClaimedModelResume? {
+  match self {
+    CheckpointOwner(claim) => Some(claim)
+    SettledOwner(_) => None
   }
 }
 
