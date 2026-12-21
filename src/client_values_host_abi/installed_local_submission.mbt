@@ -1400,6 +1400,7 @@ async fn InstalledLocalSubmission::run_computation(
           submitted,
           selection,
           model,
+          installation.store_record_bytes,
           contracts,
           runtime_assets.0,
           ports,

@@ -327,15 +327,14 @@ pub fn[T, Issue] NativeClientMockModelWork::with_scheduled_model_original_read(
 }
 
 ///|
-/// Convert the resumed Model's original step, bounded settlement, and physical
-/// wait into the same scheduler driver. Only the physical wait is supplied by
-/// the installed runtime.
-pub fn NativeClientMockModelWork::original_model_resume_driver(
+/// Advance the original Model with the same Store settlement and transport
+/// before and after a checkpoint.
+fn NativeClientMockModelWork::original_model_execution_driver(
   self : Self,
   operation : NativeLocalStoreOperation,
   store : @publication_store.Store,
-  limits : @model.ModelCaptureExportLimits,
-  wait : () -> Result[
+  store_record_bytes : Int64,
+  waiting : () -> Result[
     @local.LocalScheduledModelStep,
     @local.LocalValuesExecutionIssue,
   ],
@@ -343,6 +342,10 @@ pub fn NativeClientMockModelWork::original_model_resume_driver(
   operation_issue : (NativeLocalStoreOperationIssue) -> @local.LocalValuesExecutionIssue,
   observe_terminal : () -> Unit,
 ) -> @local.LocalScheduledModelDriver {
+  let limits = @model.model_call_settlement_export_limits(
+    store_record_bytes.to_int(),
+    self._retained_limits.model.max_work,
+  )
   self.original_scheduled_model_driver(
     step => {
       self.with_scheduled_model_original_read(
@@ -373,8 +376,34 @@ pub fn NativeClientMockModelWork::original_model_resume_driver(
         operation_issue,
       )
     },
-    wait,
-    () => Err(@local.Fenced),
+    () => {
+      guard self.provider_role is PortableHttp(http) else {
+        return Err(model_issue(ForeignOriginal))
+      }
+      if http.installation.cooperative is Some(_) {
+        self.wait_cooperative_model_http(operation, model_issue, operation_issue)
+      } else {
+        Ok(
+          @local.ModelAwaitPhysical(() => {
+            self.with_scheduled_model_original_read(
+              operation,
+              () => {
+                self.drive_native_model_http_step(
+                  Some(http.installation.runtime),
+                  store,
+                  model_issue,
+                  model_issue,
+                  model_issue,
+                  missing_call=Some(() => model_issue(ForeignOriginal)),
+                )
+              },
+              operation_issue,
+            )
+          }),
+        )
+      }
+    },
+    waiting,
     observe_terminal,
   )
 }

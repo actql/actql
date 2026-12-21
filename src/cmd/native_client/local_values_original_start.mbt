@@ -555,7 +555,7 @@ async fn local_execute_original_publish_model_values(
     .original_values_publication_intent(attempt, local_utc_now())
     .unwrap_or_else(() => stop("LocalGenerationUnavailable"))
   let model_wait_driver = selection.original.configured_model_wait_driver(
-    selection, business, operation, accepted,
+    selection, business, operation, accepted, run.store_record_bytes,
   )
   // The original execution was admitted before epoch/Run admission. Record
   // this attempt before suspending the parent; Err never proves non-entry.
@@ -583,9 +583,6 @@ async fn local_execute_original_publish_model_values(
       return waiting
     }
   }
-  guard business.model_work.get(0) is Some(leader) else {
-    stop("LocalOriginalModelUnavailable")
-  }
   let commit_timed = Ref(false)
   defer (if commit_timed.val { native_timing_end(4) })
   let published = selection.capture.publish_completed_original_model_values(
@@ -594,7 +591,6 @@ async fn local_execute_original_publish_model_values(
     reference,
     { compiled, definition, retention: run.retention, },
     work,
-    leader,
     business.model_work,
     model.owner.graphs(),
     result_policy_cid,

@@ -240,43 +240,12 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_original_model_resume_dr
       .bind(pair => {
         let (active, works) = pair
         let work = works[active]
-        let wait = () => {
-          if work.provider_role is PortableHttp(http) &&
-            http.installation.cooperative is Some(_) {
-            work.wait_cooperative_model_http(
-              operation, model_issue, operation_issue,
-            )
-          } else {
-            Ok(
-              @local.ModelAwaitPhysical(() => {
-                work.with_scheduled_model_original_read(
-                  operation,
-                  () => {
-                    work.drive_native_model_http_step(
-                      Some(runtime),
-                      store,
-                      model_issue,
-                      model_issue,
-                      model_issue,
-                      missing_call=Some(() => model_issue(ForeignOriginal)),
-                    )
-                  },
-                  operation_issue,
-                )
-              }),
-            )
-          }
-        }
-        let limits = @model.model_call_settlement_export_limits(
-          request.store_record_bytes.to_int(),
-          work._retained_limits.model.max_work,
-        )
         let terminal : Ref[NativeResumedModelPublication?] = Ref(None)
-        let driver = work.original_model_resume_driver(
+        let driver = work.original_model_execution_driver(
           operation,
           store,
-          limits,
-          wait,
+          request.store_record_bytes,
+          () => Err(@local.Fenced),
           model_issue,
           operation_issue,
           () => {
@@ -307,6 +276,7 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_original_model_resume_dr
               recovery.approval,
               operation,
               store,
+              request.store_record_bytes,
               request.subjects,
               request.clock,
               model_issue,

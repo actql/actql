@@ -274,7 +274,6 @@ pub fn[E] NativeLocalJournalCapture::publish_completed_original_model_values(
   reference : NativeClientSubmissionReference,
   run : NativeLocalValuesRunDefinition,
   work : NativeClientValuesWork,
-  model : NativeClientMockModelWork,
   models : Array[NativeClientMockModelWork],
   graphs : Array[@host.ClientInferPlanGraph],
   result_policy_cid : String,
@@ -286,6 +285,9 @@ pub fn[E] NativeLocalJournalCapture::publish_completed_original_model_values(
   refuse_model : (NativeClientMockModelIssue) -> E,
   refuse : (NativeLocalValuesExecutionPublicationIssue) -> E,
 ) -> Result[NativeClientSavedRunState, E] {
+  guard models.get(0) is Some(model) else {
+    return Err(refuse_model(ForeignOriginal))
+  }
   guard result_payload_bytes > 0L && result_payload_bytes <= 2147483647L else {
     return Err(refuse(Preparation(Limits)))
   }
@@ -342,7 +344,7 @@ pub fn[E] NativeLocalJournalCapture::publish_completed_original_model_values(
 }
 
 ///|
-/// Publish either recovered Model Work through its original terminal.
+/// Publish completed Model Work through its original terminal.
 fn[E] NativeLocalJournalCapture::publish_completed_original_model(
   self : Self,
   operation : NativeLocalStoreOperation,
@@ -361,21 +363,19 @@ fn[E] NativeLocalJournalCapture::publish_completed_original_model(
   refuse_model : (NativeClientMockModelIssue) -> E,
   refuse : (NativeLocalValuesExecutionPublicationIssue) -> E,
 ) -> Result[NativeClientSavedRunState, E] {
-  // The first original Work owns the evidence for every completed Model.
-  // The active claim may have selected a later Work for physical execution.
-  guard models.get(0) is Some(leader) else {
-    return Err(refuse_model(ForeignOriginal))
-  }
   match work {
     WaitingOriginalModel(_) => Err(refuse(TerminalMissing))
     CompletedOriginalModelValues(values) =>
       self.publish_completed_original_model_values(
-        operation, publisher, reference, run, values, leader, models, graphs, result_policy_cid,
+        operation, publisher, reference, run, values, models, graphs, result_policy_cid,
         result_payload_bytes, authoring, intent, occurrence, retain, refuse_model,
         refuse,
       )
     CompletedOriginalWholeModelFiles(file, generations) => {
       guard file.work is Some(work) else { return Err(refuse(SourceGeometry)) }
+      guard models.get(0) is Some(leader) else {
+        return Err(refuse_model(ForeignOriginal))
+      }
       self.publish_completed_original_model_file(
         operation,
         publisher,

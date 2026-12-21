@@ -210,11 +210,12 @@ fn InstalledLocalSubmission::original_model_provider(
 ///|
 /// Drive the first occurrence on the same task owner used for recovery.
 /// A waiting result is exposed only after the original Store confirms it.
-async fn InstalledLocalSubmission::run_original_model_to_checkpoint(
+async fn InstalledLocalSubmission::run_original_model(
   self : Self,
   host : @installed_host.NativeLocalHostConnection,
   operation : @installed_host.NativeLocalStoreOperation,
   store : @local_store.Store,
+  store_record_bytes : Int64,
   policy : @installed_host.NativeLocalRunPolicyBinding,
   request : @host.ClientRequestIdentity,
   prepared : @host.PreparedClientProgram,
@@ -229,7 +230,7 @@ async fn InstalledLocalSubmission::run_original_model_to_checkpoint(
   assets : @host.ClientLocalProductAssets,
   now : () -> Double,
   yield_turn : async () -> Bool noraise,
-) -> Result[Unit, InstalledLocalSubmissionIssue] noraise {
+) -> Result[@installed_host.NativeClientValuesWork?, InstalledLocalSubmissionIssue] noraise {
   guard self.managed is Some(managed) && self.model.work.is_empty() else {
     return Err(Configuration)
   }
@@ -266,6 +267,7 @@ async fn InstalledLocalSubmission::run_original_model_to_checkpoint(
       self.model.work,
       operation,
       store,
+      store_record_bytes,
       accepted,
       connection,
       original.approval,
@@ -291,7 +293,7 @@ async fn InstalledLocalSubmission::run_original_model_to_checkpoint(
           run.retention,
           () => failure,
           yield_turn,
-        )
+        ).map(_ => None)
       }
       guard requirements is Some(requirements) else {
         return Err(Configuration)
@@ -323,7 +325,7 @@ async fn InstalledLocalSubmission::run_original_model_to_checkpoint(
           }),
         ) {
         None => Err(InstalledLocalSubmissionIssue::UnsupportedProfile)
-        Some(Ok(_)) => Err(PublicationUnavailable)
+        Some(Ok(work)) => Ok(Some(work))
         Some(Err(stopped)) => {
           let observed = @installed_host.native_client_values_work_failure_issue(
             stopped,
@@ -331,7 +333,7 @@ async fn InstalledLocalSubmission::run_original_model_to_checkpoint(
           match (failure, self.model.issue, observed) {
             (Some(issue), _, _) => Err(issue)
             (None, Some(issue), _) => Err(ModelWork(issue))
-            (None, None, Execution(ModelApprovalPending(_))) => Ok(())
+            (None, None, Execution(ModelApprovalPending(_))) => Ok(None)
             _ => Err(Work(observed))
           }
         }
@@ -353,6 +355,7 @@ fn InstalledLocalSubmission::original_model_execution(
   submitted : InstalledLocalSubmissionReference,
   selection : @installed_host.NativeLocalValuesRunSelection,
   original : InstalledLocalModelRequest,
+  store_record_bytes : Int64,
   contracts : @client.ClientInstalledSequenceContracts,
   assets : @host.ClientLocalProductAssets,
   ports : @installed_host.NativeLocalValuesRunPorts[
@@ -367,13 +370,9 @@ fn InstalledLocalSubmission::original_model_execution(
   let request = selection.request
   let adopted = Ref(None)
   let has_file_sources = @host.prepared_client_has_checked_sources(prepared)
+  let result_policy_cid = "sha256:" + @sha.hex(@utf8.encode(assets.result_policy))
   {
-    source_free_result_policy: Some(
-      (
-        "sha256:" + @sha.hex(@utf8.encode(assets.result_policy)),
-        assets.result_policy,
-      ),
-    ),
+    source_free_result_policy: Some((result_policy_cid, assets.result_policy)),
     compile: _ => Ok(@host.Tasks(original.plan.compilation)),
     adopt: run => {
       self
@@ -407,10 +406,11 @@ fn InstalledLocalSubmission::original_model_execution(
           None
         }
         self
-        .run_original_model_to_checkpoint(
+        .run_original_model(
           host,
           operation,
           store,
+          store_record_bytes,
           policy,
           request,
           prepared,
@@ -426,7 +426,38 @@ fn InstalledLocalSubmission::original_model_execution(
           ports.clock,
           yield_turn,
         )
-        .bind(_ => {
+        .bind(work => {
+          if work is Some(completed) {
+            return (ports.authoring)().bind(authoring => {
+              publisher
+              .original_values_publication_intent(
+                selection.attempt,
+                (ports.publication_time)(),
+              )
+              .map_err(issue => Publisher(issue))
+              .bind(pair => {
+                journal
+                .publish_completed_original_model_values(
+                  operation,
+                  publisher,
+                  @installed_host.native_client_submitted_intent_reference(accepted),
+                  run,
+                  completed,
+                  self.model.work,
+                  original.plan.graphs,
+                  result_policy_cid,
+                  selection.result_payload_bytes,
+                  authoring,
+                  pair.0,
+                  pair.1,
+                  ports.retain,
+                  issue => ModelWork(issue),
+                  issue => self.publication_issue(issue),
+                )
+                .bind(state => (ports.finish)(accepted, state, None))
+              })
+            })
+          }
           guard @installed_host.native_client_submitted_run_admission(accepted)
             is Some(admitted) else {
             return Err(PublicationUnavailable)

@@ -1,10 +1,11 @@
 ///|
-/// Park the original Model task through the same stored checkpoint and Read
-/// return on either Local frontend.
-pub fn NativeClientMockModelWork::original_model_wait_driver(
+/// Advance the original Model and park it on the stored checkpoint when the
+/// admitted decision requires approval.
+fn NativeClientMockModelWork::original_model_wait_driver(
   self : Self,
   operation : NativeLocalStoreOperation,
   store : @publication_store.Store,
+  store_record_bytes : Int64,
   accepted : NativeClientSubmittedIntentRecord,
   connection : String,
   approval : NativeLocalModelApproval,
@@ -14,16 +15,10 @@ pub fn NativeClientMockModelWork::original_model_wait_driver(
   file_work~ : () -> NativeClientRelationFileWork? = () => None,
   previous~ : NativeClaimedModelResume? = None,
 ) -> @local.LocalScheduledModelDriver {
-  self.original_scheduled_model_driver(
-    step => {
-      self.with_scheduled_model_original_read(
-        operation,
-        () => step().map_err(model_issue),
-        operation_issue,
-      )
-    },
-    () => Err(@local.Fenced),
-    () => Err(@local.Fenced),
+  self.original_model_execution_driver(
+    operation,
+    store,
+    store_record_bytes,
     () => {
       // Source rows belong to the entered Business scope. Snapshot them on
       // that owner before lending the original Read to the sleeping Store.
@@ -64,6 +59,8 @@ pub fn NativeClientMockModelWork::original_model_wait_driver(
       )
       .bind(wire => Err(@local.ModelApprovalPending(wire)))
     },
+    model_issue,
+    operation_issue,
     () => (),
   )
 }
@@ -76,6 +73,7 @@ pub fn NativeLocalModelReadOwnership::original_model_group_wait_driver(
   works : Array[NativeClientMockModelWork],
   operation : NativeLocalStoreOperation,
   store : @publication_store.Store,
+  store_record_bytes : Int64,
   accepted : NativeClientSubmittedIntentRecord,
   connection : String,
   approval : NativeLocalModelApproval,
@@ -95,6 +93,7 @@ pub fn NativeLocalModelReadOwnership::original_model_group_wait_driver(
     work.original_model_wait_driver(
       operation,
       store,
+      store_record_bytes,
       accepted,
       connection,
       approval,
@@ -123,6 +122,7 @@ fn NativeLocalJournalCapture::original_resumed_model_group_driver(
   approval : NativeLocalModelApproval,
   operation : NativeLocalStoreOperation,
   store : @publication_store.Store,
+  store_record_bytes : Int64,
   subjects : (String, String),
   clock : () -> String,
   model_issue : (NativeClientMockModelIssue) -> @local.LocalValuesExecutionIssue,
@@ -180,6 +180,7 @@ fn NativeLocalJournalCapture::original_resumed_model_group_driver(
         work.original_model_wait_driver(
           operation,
           store,
+          store_record_bytes,
           submitted,
           connection,
           approval,

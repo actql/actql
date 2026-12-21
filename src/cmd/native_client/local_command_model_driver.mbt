@@ -297,6 +297,7 @@ fn LocalCommandPreparationOriginal::configured_model_wait_driver(
   business : LocalCommandBusinessOriginal,
   operation : @local_host.NativeLocalStoreOperation,
   accepted : @local_host.NativeClientSubmittedIntentRecord,
+  store_record_bytes : Int64,
 ) -> @local_values.LocalScheduledModelDriver? raise ClientStop {
   let configuration = selection.configuration
   guard configuration.model_authorization is Some(authorization) else {
@@ -325,6 +326,7 @@ fn LocalCommandPreparationOriginal::configured_model_wait_driver(
       business.model_work,
       operation,
       store,
+      store_record_bytes,
       accepted,
       selection.connection,
       approval,
