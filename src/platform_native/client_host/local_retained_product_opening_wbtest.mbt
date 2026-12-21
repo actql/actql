@@ -110,3 +110,68 @@ test "SDK Product does not initialize a root containing a malformed retired form
   assert_true(scanned is Ok(Ok(_)))
   assert_eq(names, [marker])
 }
+
+///|
+#cfg(target="js")
+test "SDK Product retains its initial Account through one Journal and a cold Read" {
+  let (parent, _, _) = product_staging_test_roots()
+  let path = parent + "/sdk-installation"
+  let filesystem = @node_filesystem.node_local_filesystem()
+  let opens = []
+  let account_cids = []
+  for fresh_at in [Some("1970-01-01T00:00:01.000Z"), None] {
+    let resources = open_fixed_test_read_resources()
+    let (host, read, pair) = resources.originals().unwrap()
+    let opening = prepare_native_local_retained_product_opening(
+      path,
+      4096,
+      host,
+      pair,
+      read,
+      epoch_test_crypto(),
+      0L,
+      journal_open=(filename, fresh, limit) => {
+        opens.push(fresh)
+        @local_journal.open_host_journal(filename, fresh, limit)
+      },
+      root_primitives=filesystem,
+      shared=true,
+    )
+    let adoption = Ref(None)
+    let journal = Ref(None)
+    defer close_original_local_host(
+      () => (Some(opening), adoption.val),
+      () => None,
+      Some(resources),
+      issue => issue,
+    ).unwrap()
+    assert_eq(
+      opening
+      .open_adopted_sdk_journal(
+        filesystem.read_effective_account,
+        value => adoption.val = Some(value),
+        value => journal.val = Some(value),
+        operator_home=parent,
+        source_profile=None,
+        require_mock=false,
+        https=None,
+        fresh_at~,
+      )
+      .unwrap(),
+      None,
+    )
+    let journal = journal.val.unwrap()
+    let (account_id, account_cid) = journal
+      .with_original_read(_ => {
+        let account = journal.configuration_in_original_read().unwrap()
+        (account.account_id(), account.configuration_cid())
+      })
+      .unwrap()
+    let (principal, _) = @host.client_local_product_default_control()
+    assert_eq(account_id, principal)
+    account_cids.push(account_cid)
+  }
+  assert_eq(opens, [true, false])
+  assert_eq(account_cids.length(), 2)
+  assert_eq(account_cids[0], account_cids[1])
+}

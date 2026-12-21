@@ -77,9 +77,22 @@ pub fn NativeLocalRetainedProductOpening::open_initial_configured_https_journal(
   .open_initial_product_journal(
     parent_directory,
     name,
-    observed_at,
     ConfiguredHttpsGenesis(principal, connection, scope),
-    Some(account_original),
+    (source, prepare_account) => {
+      local_account_decode(account_original, Some(prepare_account)).bind(account => {
+        @host.client_local_product_sdk_bootstrap_with_installed_account(
+          source,
+          observed_at,
+          account,
+          account_original,
+          principal,
+          connection,
+          ConfiguredHttpsHost,
+        )
+        .map(files => (files, account.account_id()))
+        .map_err(_ => NativeLocalAdoptionIssue::InvalidInput)
+      })
+    },
     (ttl_ms, max_records, max_snapshot_bytes, Some(max_retained_intent_bytes)),
     read_effective_account,
     retain,
@@ -108,9 +121,13 @@ fn NativeLocalRetainedProductOpening::open_initial_sdk_journal(
   self.open_initial_product_journal(
     path[:separator].to_owned(),
     path[separator + 1:].to_owned(),
-    observed_at,
     SharedGenesis,
-    None,
+    (source, _) => {
+      let (account_id, _) = @host.client_local_product_default_control()
+      @host.client_local_product_sdk_bootstrap_originals(source, observed_at)
+      .map(files => (files, account_id))
+      .map_err(_ => NativeLocalAdoptionIssue::InvalidInput)
+    },
     (
       roles.journal_ttl_ms,
       roles.journal_record_limit,
@@ -127,9 +144,14 @@ fn NativeLocalRetainedProductOpening::open_initial_product_journal(
   self : Self,
   parent_directory : String,
   name : String,
-  observed_at : String,
   initialization : NativeLocalJournalInitialization,
-  account_original : Bytes?,
+  select_configuration : (
+    String,
+    (@authorization.AccountConfigurationConstruction) -> Bool,
+  ) -> Result[
+    (@host.ClientLocalProductSDKBootstrapOriginals, String),
+    NativeLocalAdoptionIssue,
+  ],
   limits : (Double, Int32, Int64, Int64?),
   read_effective_account : (Bytes) -> Int32,
   retain : (NativeLocalAdoptionCapture) -> Unit,
@@ -144,32 +166,12 @@ fn NativeLocalRetainedProductOpening::open_initial_product_journal(
   let source = self.parent_path + "/source"
   let roles = @host.client_local_product_sdk_settings()
   let prepared = resources.stage(@arena.HostRead, () => {
-    let construction = Some(units => {
-      resources.prepare_account_construction(units)
-    })
+    let prepare_account = units => resources.prepare_account_construction(units)
+    let construction = Some(prepare_account)
     let input = native_local_sdk_adoption_input(self.parent_path, source, roles)
-    let selection = match (initialization, account_original) {
-      (SharedGenesis, None) =>
-        @host.client_local_product_sdk_bootstrap_originals(source, observed_at)
-        .map(files => (files, input.account_id))
-        .map_err(_ => NativeLocalAdoptionIssue::InvalidInput)
-      (ConfiguredHttpsGenesis(principal, connection, _), Some(wire)) =>
-        local_account_decode(wire, construction).bind(account => {
-          @host.client_local_product_sdk_bootstrap_with_installed_account(
-            source,
-            observed_at,
-            account,
-            wire,
-            principal,
-            connection,
-            ConfiguredHttpsHost,
-          )
-          .map(files => (files, account.account_id()))
-          .map_err(_ => NativeLocalAdoptionIssue::InvalidInput)
-        })
-      _ => Err(InvalidInput)
-    }
-    selection.bind(selected => {
+    // Select under this opening's Read before staging any configuration.
+    // This opening retains the staged material and the single Journal duty.
+    select_configuration(source, prepare_account).bind(selected => {
       let (files, account_id) = selected
       prepare_native_local_product_configuration_capture_in_current_read_context(
         parent_directory,
