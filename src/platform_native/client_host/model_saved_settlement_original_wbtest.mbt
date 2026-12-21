@@ -141,7 +141,8 @@ test "saved Model failure Journal points bind the original Entry and selected se
   let first = saved_model_journal_rows(run, store, binding, 0)
   let adjacent = saved_model_journal_rows(run, store, binding, 1)
   assert_true(first.0 != adjacent.0)
-  for (attempt, _, entry, settlement) in [first, adjacent] {
+  let write = (rows : (String, String, Bytes, Bytes)) => {
+    let (attempt, _, entry, settlement) = rows
     database.insert("client_model_call_originals", attempt, entry).unwrap()
     |> ignore
     database
@@ -149,6 +150,16 @@ test "saved Model failure Journal points bind the original Entry and selected se
     .unwrap()
     |> ignore
   }
+  write(first)
+  let settlement = database
+    .scan_after("client_model_call_settlements", "")
+    .unwrap()
+  assert_eq(settlement.key, first.0)
+  assert_true(
+    database.scan_after("client_model_call_settlements", first.0)
+    is Err(@sqlite.NotFound),
+  )
+  write(adjacent)
   let cap = first.2.length().to_int64() + first.3.length().to_int64()
   let calls : Array[String] = []
   let reads = journal_test_read_access(database, calls)
@@ -170,6 +181,7 @@ test "saved Model failure Journal points bind the original Entry and selected se
   let locator = (first.0, first.1)
   let selected = select(store, locator, cap).unwrap()
   assert_eq(selected.raw_cid, Some(first.1))
+  assert_eq(selected.outcome_cid, "sha256:" + "a".repeat(64))
   assert_eq(@publication.run_evidence_value_identity(selected.attempt), first.0)
   assert_eq(calls, [
     "fenced",

@@ -1637,6 +1637,18 @@ fn managed_capture_fixture_work(
     @resources.ledger_usage(ledger).transferred_bytes - before,
     expected_transfer,
   )
+  if query && listing is None {
+    // A completed File read is observed again without another transfer.
+    assert_true(
+      capture_owner
+      .advance(32)
+      .managed_capture_stage("observe completed File read"),
+    )
+    assert_eq(
+      @resources.ledger_usage(ledger).transferred_bytes - before,
+      expected_transfer,
+    )
+  }
   let capture = capture_owner
     .capture()
     .managed_capture_stage("original stage 262")
