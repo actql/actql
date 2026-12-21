@@ -70,14 +70,16 @@ fn installed_local_adopted_run(
 pub fn client_installed_local_attach(
   lease : InstalledLocalSdkLease,
   wire : String,
-) -> Result[String, InstalledLocalRuntimeIssue] {
+) -> Result[String, (String, InstalledLocalRuntimeIssue)] {
   let original = lease.original
-  guard lease.connection.is_open() else { return Err(Adoption(Closed)) }
+  guard lease.connection.is_open() else {
+    return Err(("RunStateAccessDenied", Adoption(Closed)))
+  }
   let parsed = @json.parse(wire) catch {
-    _ => return Err(Adoption(InvalidInput))
+    _ => return Err(("RunStateAccessDenied", Adoption(InvalidInput)))
   }
   guard installed_local_run_ref(parsed) is Some(run_ref) else {
-    return Err(Adoption(InvalidInput))
+    return Err(("RunStateAccessDenied", Adoption(InvalidInput)))
   }
   original
   .with_installed_source_control_read(journal => {
@@ -88,6 +90,9 @@ pub fn client_installed_local_attach(
   })
   .map_err(issue => Adoption(issue))
   .bind(value => value)
+  .map_err(issue => {
+    installed_run_read_public_issue(issue, "RunStateAccessDenied")
+  })
 }
 
 ///|
@@ -122,7 +127,7 @@ pub fn client_installed_configured_https_attach(
   .map_err(issue => Adoption(issue))
   .bind(value => value.map_err(issue => Adoption(issue)))
   .map_err(issue => {
-    configured_https_run_read_issue(issue, "RunStateAccessDenied")
+    installed_run_read_public_issue(issue, "RunStateAccessDenied")
   })
 }
 

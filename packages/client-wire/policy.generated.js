@@ -1309,6 +1309,12 @@ function _M0FP35actql5actql20client__wire__policy27client__error__http__status(c
     case "ClientRequestCancellationUnavailable": {
       return 503;
     }
+    case "CheckpointLookupUnavailable": {
+      return 503;
+    }
+    case "RunStateObservationUnavailable": {
+      return 503;
+    }
     case "RunFailureRecordingUnavailable": {
       return 503;
     }

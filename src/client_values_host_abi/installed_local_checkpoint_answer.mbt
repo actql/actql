@@ -272,7 +272,7 @@ pub fn client_installed_local_checkpoints(
   limit : Int32,
   checkpoint_id : String,
   now : Double,
-) -> Result[String, InstalledLocalRuntimeIssue] {
+) -> Result[String, (String, InstalledLocalRuntimeIssue)] {
   read_installed_checkpoints(
     lease.original,
     Some(lease.connection),
@@ -281,7 +281,9 @@ pub fn client_installed_local_checkpoints(
     limit,
     checkpoint_id,
     now,
-  )
+  ).map_err(issue => {
+    installed_run_read_public_issue(issue, "CheckpointLookupUnavailable")
+  })
 }
 
 ///|
@@ -307,7 +309,7 @@ pub fn client_installed_configured_https_checkpoints(
     checkpoint_id,
     now,
   ).map_err(issue => {
-    configured_https_run_read_issue(issue, "CheckpointLookupUnavailable")
+    installed_run_read_public_issue(issue, "CheckpointLookupUnavailable")
   })
 }
 

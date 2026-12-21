@@ -255,6 +255,10 @@ for (const entrance of ['local', 'https'] as const) {
         assert.deepEqual(await run.result('main').all(), expectedRows);
         assert.equal((await run.inspect()).capabilities.static_plan, true);
         assert.deepEqual((await run.plan()).run_ref, run.ref);
+        const attached = await client.attach(run.ref);
+        assert.deepEqual(attached.ref, run.ref);
+        const missing = {...run.ref, runDefinitionCid: `sha256:${'0'.repeat(64)}`};
+        await assert.rejects(client.attach(missing), {code: 'RunStateAccessDenied', status: 403});
         assert.equal(starts, 1);
       } finally {await client.close();}
     });

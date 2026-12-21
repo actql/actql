@@ -233,12 +233,12 @@ fn installed_run_status_public_issue(
   match issue {
     Adoption(Journal(ForeignRun)) => ("RunStateAccessDenied", issue)
     _ =>
-      configured_https_run_read_issue(issue, "RunStateObservationUnavailable")
+      installed_run_read_public_issue(issue, "RunStateObservationUnavailable")
   }
 }
 
 ///|
-fn configured_https_run_read_issue(
+fn installed_run_read_public_issue(
   issue : InstalledLocalRuntimeIssue,
   fallback : String,
 ) -> (String, InstalledLocalRuntimeIssue) {
@@ -278,7 +278,7 @@ pub fn client_installed_configured_https_reconcile(
       yield_turn,
     )
     .map_err(issue => {
-      configured_https_run_read_issue(issue, "RunStateObservationUnavailable")
+      installed_run_read_public_issue(issue, "RunStateObservationUnavailable")
     })
   })
 }

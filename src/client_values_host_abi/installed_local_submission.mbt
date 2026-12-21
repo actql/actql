@@ -1480,6 +1480,22 @@ fn InstalledLocalSubmission::publication_issue(
 }
 
 ///|
+fn installed_submit_public_issue(
+  issue : InstalledLocalRuntimeIssue,
+) -> (String, InstalledLocalRuntimeIssue) {
+  let code = match issue {
+    Submission(ConfiguredHttpsWrite(refusal)) =>
+      refusal.refusal_code().unwrap_or("ClientHostFailure")
+    Submission(EffectFailureUnrecorded(_)) => "RunFailureRecordingUnavailable"
+    Submission(
+      SourceWork(AuthorizationDenied | OriginalOperation(AuthorizationDenied)),
+    ) => "ACTQL_E_ACCOUNT_DENIED"
+    _ => "ClientHostFailure"
+  }
+  (code, issue)
+}
+
+///|
 #export_name("clientInstalledLocalSubmit")
 pub fn client_installed_local_submit(
   lease : InstalledLocalSdkLease,
@@ -1489,7 +1505,7 @@ pub fn client_installed_local_submit(
   compute : @duckdb_node.NodeInstalledCooperativeCompute,
   yield_turn : () -> @js_async.Promise[Bool],
   site : NodeConfiguredHttpsSite,
-) -> @js_async.Promise[Result[String, InstalledLocalRuntimeIssue]] {
+) -> @js_async.Promise[Result[String, (String, InstalledLocalRuntimeIssue)]] {
   @js_async.Promise::from_async(() => {
     submit_installed_local(
       lease.original,
@@ -1504,7 +1520,7 @@ pub fn client_installed_local_submit(
         site_stop: site.stop_port(),
       },
       () => await_installed_local_turn(yield_turn),
-    )
+    ).map_err(installed_submit_public_issue)
   })
 }
 
@@ -1550,22 +1566,7 @@ pub fn client_installed_configured_https_submit(
       },
       () => await_installed_local_turn(yield_turn),
       request_body=Some(request_body),
-    ).map_err(issue => {
-      let code = match issue {
-        Submission(ConfiguredHttpsWrite(refusal)) =>
-          refusal.refusal_code().unwrap_or("ClientHostFailure")
-        Submission(EffectFailureUnrecorded(_)) =>
-          "RunFailureRecordingUnavailable"
-        Submission(
-          SourceWork(
-            AuthorizationDenied
-            | OriginalOperation(AuthorizationDenied),
-          ),
-        ) => "ACTQL_E_ACCOUNT_DENIED"
-        _ => "ClientHostFailure"
-      }
-      (code, issue)
-    })
+    ).map_err(installed_submit_public_issue)
   })
 }
 

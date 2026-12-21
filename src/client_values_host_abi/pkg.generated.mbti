@@ -123,7 +123,7 @@ pub fn client_installed_configured_https_submit(InstalledLocalRuntime, String, S
 
 pub fn client_installed_configured_https_wait(InstalledLocalRuntime, String, () -> Bytes?, String, () -> Double, () -> String, (Int32) -> @js_async.Promise[Bool]) -> @js_async.Promise[Result[String, String]]
 
-pub fn client_installed_local_attach(InstalledLocalSdkLease, String) -> Result[String, InstalledLocalRuntimeIssue]
+pub fn client_installed_local_attach(InstalledLocalSdkLease, String) -> Result[String, (String, InstalledLocalRuntimeIssue)]
 
 pub fn client_installed_local_cancel_request(InstalledLocalSdkLease, String) -> Result[String, String]
 
@@ -133,7 +133,7 @@ pub fn client_installed_local_check(InstalledLocalSdkLease, InstalledLocalCheckR
 
 pub fn client_installed_local_checkpoint_review(InstalledLocalSdkLease, String, Int32, Double) -> Result[String, String]
 
-pub fn client_installed_local_checkpoints(InstalledLocalSdkLease, String, Int32, String, Double) -> Result[String, InstalledLocalRuntimeIssue]
+pub fn client_installed_local_checkpoints(InstalledLocalSdkLease, String, Int32, String, Double) -> Result[String, (String, InstalledLocalRuntimeIssue)]
 
 pub fn client_installed_local_connect(InstalledLocalSdkLease, String, Double) -> Result[String, InstalledLocalRuntimeIssue]
 
@@ -153,7 +153,7 @@ pub fn client_installed_local_read(InstalledLocalSdkLease, String, (Bytes) -> @j
 
 pub fn client_installed_local_read_model_resume_recovery_page(InstalledLocalSdkLease, String, Double) -> Result[@client_host.NativeModelResumeRecoveryPage, InstalledLocalRuntimeIssue]
 
-pub fn client_installed_local_reconcile(InstalledLocalSdkLease, String, () -> Double, () -> @js_async.Promise[Bool]) -> @js_async.Promise[Result[String, InstalledLocalRuntimeIssue]]
+pub fn client_installed_local_reconcile(InstalledLocalSdkLease, String, () -> Double, () -> @js_async.Promise[Bool]) -> @js_async.Promise[Result[String, (String, InstalledLocalRuntimeIssue)]]
 
 pub fn client_installed_local_registered_sdk_route_matches(@model_execution.AdmittedStructuredModelProvider, String, String, String, String) -> Bool
 
@@ -173,7 +173,7 @@ pub fn client_installed_local_static_plan(InstalledLocalSdkLease, InstalledLocal
 
 pub fn client_installed_local_status(InstalledLocalSdkLease, String, () -> Double) -> @js_async.Promise[Result[String, (String, InstalledLocalRuntimeIssue)]]
 
-pub fn client_installed_local_submit(InstalledLocalSdkLease, String, Double, (String) -> (String, Int64, Int32, Int32, ((@host_node.NativeNodeReadStatement, (String) -> Bool, (Int32, String) -> Bool) -> @js_async.Promise[Bool]) -> @js_async.Promise[Bool], () -> Bool, () -> Bool, (Int64) -> Bool) -> @js_async.Promise[@host_node.NodeSourceSettlement], (String) -> (Int64, Int32, Int32, (Int64) -> Bool, (() -> @js_async.Promise[Bool], (@host_node.NativeNodeReadStatement, Bool, (String) -> Bool, (Int32, String) -> Bool) -> @js_async.Promise[Bool], () -> @js_async.Promise[Bool]) -> @js_async.Promise[Bool], () -> Bool) -> @js_async.Promise[@host_node.NodeComputeSettlement], () -> @js_async.Promise[Bool], NodeConfiguredHttpsSite) -> @js_async.Promise[Result[String, InstalledLocalRuntimeIssue]]
+pub fn client_installed_local_submit(InstalledLocalSdkLease, String, Double, (String) -> (String, Int64, Int32, Int32, ((@host_node.NativeNodeReadStatement, (String) -> Bool, (Int32, String) -> Bool) -> @js_async.Promise[Bool]) -> @js_async.Promise[Bool], () -> Bool, () -> Bool, (Int64) -> Bool) -> @js_async.Promise[@host_node.NodeSourceSettlement], (String) -> (Int64, Int32, Int32, (Int64) -> Bool, (() -> @js_async.Promise[Bool], (@host_node.NativeNodeReadStatement, Bool, (String) -> Bool, (Int32, String) -> Bool) -> @js_async.Promise[Bool], () -> @js_async.Promise[Bool]) -> @js_async.Promise[Bool], () -> Bool) -> @js_async.Promise[@host_node.NodeComputeSettlement], () -> @js_async.Promise[Bool], NodeConfiguredHttpsSite) -> @js_async.Promise[Result[String, (String, InstalledLocalRuntimeIssue)]]
 
 pub fn client_installed_local_wait(InstalledLocalSdkLease, String, () -> Double, () -> String, (Int32) -> @js_async.Promise[Bool]) -> @js_async.Promise[Result[String, String]]
 

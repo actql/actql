@@ -36,6 +36,7 @@ declare module '*/adapters/host-node/installed-host-cleanup.mjs' {
 
 declare module '*/adapters/host-common/runtime-result.mjs' {
   export const checked: typeof import('../../adapters/host-common/runtime-result.mjs').checked;
+  export const requireInstalledHostOperation: typeof import('../../adapters/host-common/runtime-result.mjs').requireInstalledHostOperation;
 }
 
 declare module '*/adapters/host-common/owned-invocation-context.mjs' {

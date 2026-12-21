@@ -20,6 +20,17 @@ export function moonBitHostFailure(cause: unknown): Error {
   return Object.assign(new Error('MoonBitHostFailure', {cause}), {code: 'MoonBitHostFailure'});
 }
 
+type HostOperationIssue = string | Readonly<{_0: string; _1: unknown}>;
+
+export function requireInstalledHostOperation<T>(
+  reply: Readonly<{$tag: 1; _0: T}> | Readonly<{$tag: 0; _0: HostOperationIssue}>,
+  failure: (code: string, cause?: unknown) => Error,
+): T {
+  if (reply.$tag === 1) return reply._0;
+  const issue = reply._0;
+  throw typeof issue === 'string' ? failure(issue) : failure(issue._0, issue._1);
+}
+
 export class StrategyHostError extends Error {
   declare code: string;
   declare primaryFailure?: unknown;

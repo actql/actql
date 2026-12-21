@@ -8,6 +8,7 @@ import {ClientError} from '@actql/sdk';
 import {connectInProcess} from '@actql/sdk/host-port';
 import {retainInstalledHostInitializationFailure, retainInstalledRuntimeOpening} from
   './adapters/host-node/installed-host-cleanup.mjs';
+import {requireInstalledHostOperation} from './adapters/host-common/runtime-result.mjs';
 import {clientErrorHttpStatus, type WireResolveItem} from '@actql/client-wire';
 import type {InstalledRuntimeOpening} from '../../adapters/host-node/installed-host-cleanup.mjs';
 
@@ -51,11 +52,11 @@ type HostPort = import('../../adapters/host-node/installed-site-initialization.m
   clientInstalledLocalSubmit(lease: unknown, request: string, now: number,
     read: (limits: string) => ReturnType<DuckDBHost['bindCooperativeDuckDBRead']>,
     compute: (limits: string) => ReturnType<DuckDBHost['bindCooperativeDuckDBCompute']>,
-    yieldTurn: () => Promise<boolean>, site: SiteRequest | undefined): Promise<MoonResult<string>>;
+    yieldTurn: () => Promise<boolean>, site: SiteRequest | undefined): Promise<MoonResult<string, OperationIssue>>;
   clientInstalledLocalLookupRequest(lease: unknown, requestId: string): MoonResult<string, string>;
   clientInstalledLocalCancelRequest(lease: unknown, requestId: string): MoonResult<string, string>;
   clientInstalledLocalLookupSubmission(lease: unknown, request: string, now: number): MoonResult<string, string>;
-  clientInstalledLocalAttach(lease: unknown, request: string): MoonResult<string>;
+  clientInstalledLocalAttach(lease: unknown, request: string): MoonResult<string, OperationIssue>;
   clientInstalledLocalStatus(lease: unknown, request: string, now: () => number):
     Promise<MoonResult<string, OperationIssue>>;
   clientInstalledLocalCancellation(lease: unknown, request: string, record: boolean): MoonResult<string, string>;
@@ -64,7 +65,7 @@ type HostPort = import('../../adapters/host-node/installed-site-initialization.m
   clientInstalledLocalRunExplanation(lease: unknown, request: string, context: boolean): MoonResult<string, string>;
   clientInstalledLocalLookupControlOperation(lease: unknown, request: string): MoonResult<string, string>;
   clientInstalledLocalCheckpoints(lease: unknown, after: string, limit: number,
-    checkpointId: string, now: number): MoonResult<string>;
+    checkpointId: string, now: number): MoonResult<string, OperationIssue>;
   clientInstalledLocalCheckpointReview(lease: unknown, checkpointCid: string,
     maxBytes: number, now: number): MoonResult<string, string>;
   clientInstalledLocalSignEffectCheckpoint(lease: unknown, checkpointId: string,
@@ -72,7 +73,7 @@ type HostPort = import('../../adapters/host-node/installed-site-initialization.m
   clientInstalledLocalResolve(lease: unknown, items: readonly WireResolveItem[], now: () => number,
     yieldTurn: () => Promise<boolean>): MoonResult<string, string>;
   clientInstalledLocalReconcile(lease: unknown, request: string, now: () => number,
-    yieldTurn: () => Promise<boolean>): Promise<MoonResult<string>>;
+    yieldTurn: () => Promise<boolean>): Promise<MoonResult<string, OperationIssue>>;
   clientInstalledLocalWait(lease: unknown, request: string, now: () => number, stopped: () => string,
     delay: (milliseconds: number) => Promise<boolean>): Promise<MoonResult<string, string>>;
   clientInstalledLocalDeliveryAttempt(lease: unknown, request: string, now: number):
@@ -96,10 +97,9 @@ function requireHostReply<T>(reply: MoonResult<T>, code: string): T {
   throw new ClientError(code, {cause: reply._0});
 }
 
-function requireHostOperationReply<T>(reply: MoonResult<T, OperationIssue>): T {
-  if (reply.$tag === 1) return reply._0;
-  const {_0: code, _1: cause} = reply._0;
-  throw new ClientError(code, {cause});
+function requireHostOperationReply<T>(reply: MoonResult<T, string | OperationIssue>): T {
+  return requireInstalledHostOperation(reply, (code, cause) =>
+    new ClientError(code, {cause, status: clientErrorHttpStatus(code)}));
 }
 
 // Local and HTTPS open the same packaged Host. Keep the physical file and
@@ -204,8 +204,7 @@ async function openInstalledLocalHost(options: Options, ownedByClient: boolean) 
         signal?.throwIfAborted();
         const reply = host.clientInstalledLocalSignEffectCheckpoint(lease,
           summary.checkpointId, summary.checkpointCid, decision === 'approved', Date.now());
-        if (reply.$tag === 0) throw new ClientError(reply._0);
-        return reply._0;
+        return requireHostOperationReply(reply);
       },
       async perform(operation, request, signal) {
         if (operation === 'connect') {
@@ -226,14 +225,13 @@ async function openInstalledLocalHost(options: Options, ownedByClient: boolean) 
             limits => async (...args) =>
               (await load()).bindCooperativeDuckDBCompute(JSON.parse(limits), pending)(...args),
             () => yieldTurn(pending), site?.request(pending));
-          return JSON.parse(requireHostReply(reply, 'ClientHostFailure'));
+          return JSON.parse(requireHostOperationReply(reply));
         }
         if (operation === 'check') {
           signal?.throwIfAborted();
           const reply = host.clientInstalledLocalCheck(lease, request, site?.request(signal));
           signal?.throwIfAborted();
-          if (reply.$tag === 0) throw new ClientError(reply._0);
-          return JSON.parse(reply._0);
+          return JSON.parse(requireHostOperationReply(reply));
         }
         if (operation === 'resources' || operation === 'resource-inspect' || operation === 'resource-peek') {
           const pending = signal === undefined ? lifetime.signal : AbortSignal.any([signal, lifetime.signal]);
@@ -244,36 +242,28 @@ async function openInstalledLocalHost(options: Options, ownedByClient: boolean) 
           signal?.throwIfAborted();
           const reply = host.clientInstalledLocalStaticPlan(lease, request, site?.request(signal));
           signal?.throwIfAborted();
-          if (reply.$tag === 0) throw new ClientError(reply._0);
-          return JSON.parse(reply._0);
+          return JSON.parse(requireHostOperationReply(reply));
         }
         if ((operation === 'lookup-request' || operation === 'cancel-request') && 'requestId' in request) {
           signal?.throwIfAborted();
           const reply = operation === 'cancel-request'
             ? host.clientInstalledLocalCancelRequest(lease, request.requestId)
             : host.clientInstalledLocalLookupRequest(lease, request.requestId);
-          if (reply.$tag === 0) {
-            const code = reply._0;
-            throw new ClientError(code, operation === 'cancel-request'
-              ? {status: clientErrorHttpStatus(code)} : undefined);
-          }
-          return JSON.parse(reply._0);
+          return JSON.parse(requireHostOperationReply(reply));
         }
         if (operation === 'lookup-submission') {
           signal?.throwIfAborted();
           const reply = host.clientInstalledLocalLookupSubmission(lease, JSON.stringify(request), Date.now());
-          if (reply.$tag === 0) throw new ClientError(reply._0);
-          return JSON.parse(reply._0);
+          return JSON.parse(requireHostOperationReply(reply));
         }
         if (operation === 'attach') {
           const reply = host.clientInstalledLocalAttach(lease, JSON.stringify(request));
-          return JSON.parse(requireHostReply(reply, 'RunAccessDenied'));
+          return JSON.parse(requireHostOperationReply(reply));
         }
         if (operation === 'cancel' || operation === 'lookup-cancellation') {
           signal?.throwIfAborted();
           const reply = host.clientInstalledLocalCancellation(lease, JSON.stringify(request), operation === 'cancel');
-          if (reply.$tag === 0) throw new ClientError(reply._0);
-          return JSON.parse(reply._0);
+          return JSON.parse(requireHostOperationReply(reply));
         }
         if (operation === 'status') {
           signal?.throwIfAborted();
@@ -284,8 +274,7 @@ async function openInstalledLocalHost(options: Options, ownedByClient: boolean) 
           signal?.throwIfAborted();
           const reply = host.clientInstalledLocalRunExplanation(lease, JSON.stringify(request),
             operation === 'run-explanation-context');
-          if (reply.$tag === 0) throw new ClientError(reply._0);
-          return JSON.parse(reply._0);
+          return JSON.parse(requireHostOperationReply(reply));
         }
         if (operation === 'inspect-run' || operation === 'run-plan' || operation === 'lookup-control-operation') {
           signal?.throwIfAborted();
@@ -293,40 +282,36 @@ async function openInstalledLocalHost(options: Options, ownedByClient: boolean) 
           const reply = operation === 'inspect-run' ? host.clientInstalledLocalInspect(lease, wire) :
             operation === 'run-plan' ? host.clientInstalledLocalRunPlan(lease, wire) :
             host.clientInstalledLocalLookupControlOperation(lease, wire);
-          if (reply.$tag === 0) throw new ClientError(reply._0);
-          return JSON.parse(reply._0);
+          return JSON.parse(requireHostOperationReply(reply));
         }
         if (operation === 'checkpoints' && 'after' in request && 'limit' in request) {
           signal?.throwIfAborted();
           const reply = host.clientInstalledLocalCheckpoints(lease, request.after, request.limit,
             request.checkpointId ?? '', Date.now());
-          return JSON.parse(requireHostReply(reply, 'ClientHostFailure'));
+          return JSON.parse(requireHostOperationReply(reply));
         }
         if (operation === 'checkpoint-review' && 'checkpointCid' in request && 'maxBytes' in request) {
           signal?.throwIfAborted();
           const reply = host.clientInstalledLocalCheckpointReview(lease, request.checkpointCid, request.maxBytes,
             Date.now());
-          if (reply.$tag === 0) throw new ClientError(reply._0);
-          return JSON.parse(reply._0);
+          return JSON.parse(requireHostOperationReply(reply));
         }
         if (operation === 'resolve' && 'items' in request) {
           signal?.throwIfAborted();
           const reply = host.clientInstalledLocalResolve(lease, request.items, Date.now, yieldTurn);
-          if (reply.$tag === 0) throw new ClientError(reply._0);
-          return JSON.parse(reply._0);
+          return JSON.parse(requireHostOperationReply(reply));
         }
         if (operation === 'reconcile') {
           signal?.throwIfAborted();
           const reply = await host.clientInstalledLocalReconcile(lease, JSON.stringify(request), Date.now, yieldTurn);
-          return JSON.parse(requireHostReply(reply, 'RunStateObservationUnavailable'));
+          return JSON.parse(requireHostOperationReply(reply));
         }
         if (operation === 'wait') {
           const pending = signal === undefined ? lifetime.signal : AbortSignal.any([signal, lifetime.signal]);
           const reply = await host.clientInstalledLocalWait(lease, JSON.stringify(request), Date.now,
             () => pending.aborted ? pending.reason?.name ?? 'AbortError' : '',
             milliseconds => sleep(milliseconds, true, {signal: pending}).catch(() => false));
-          if (reply.$tag === 0) throw new ClientError(reply._0);
-          return JSON.parse(reply._0);
+          return JSON.parse(requireHostOperationReply(reply));
         }
         if (operation === 'read') {
           return authorizedLocalResultFrames(async (input, sink, deliverySignal) => {
@@ -349,8 +334,7 @@ async function openInstalledLocalHost(options: Options, ownedByClient: boolean) 
         if (operation === 'result-describe') {
           signal?.throwIfAborted();
           const reply = host.clientInstalledLocalDescribeResult(lease, JSON.stringify(request), Date.now());
-          if (reply.$tag === 0) throw new ClientError(reply._0);
-          return JSON.parse(reply._0);
+          return JSON.parse(requireHostOperationReply(reply));
         }
         throw new ClientError('ClientExecutionProfileUnsupported');
       },
