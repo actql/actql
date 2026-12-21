@@ -91,9 +91,18 @@ try {
   results.push(await run('npm', ['ls', 'react', 'react-dom', '--all', '--json']));
   auditPackedPackages(consumer, manifest.cohort.packages);
   if (stop) {
+    const cli = environment.ACTQL_TEST_NATIVE_LOCAL_CLI;
+    assert(cli, 'The Explorer stop case needs the staged Native Local adopter');
+    environment.ACTQL_TEST_NATIVE_LOCAL_CLI = resolve(cli);
+    const artifact = JSON.parse(await readFile(
+      join(consumer, 'node_modules/@actql/local-node/_build/local-runtime/artifact.json'), 'utf8'));
+    assert.equal(artifact.sourceSha, manifest.sourceSha, 'The packed Native runtime has a different source');
+    assert.equal(createHash('sha256').update(await readFile(environment.ACTQL_TEST_NATIVE_LOCAL_CLI)).digest('hex'),
+      artifact.binarySha256, 'The Native adopter differs from the packed runtime original');
+    const setup = fileURLToPath(new URL('./fixtures/packed-explorer-stop-provider.mjs', import.meta.url));
     const fixture = join(consumer, 'stop.mjs');
     await copyFile(new URL('./fixtures/packed-explorer-stop.mjs', import.meta.url), fixture);
-    results.push(await run(process.execPath, [fixture]));
+    results.push(await run(process.execPath, [fixture, setup]));
   } else if (interactive) {
     const project = scaffoldProject(join(consumer, 'project'), savedContext ? 'churn-risk-mock' : 'deal-review-mock');
     const fixture = join(consumer, 'saved-context.mjs');

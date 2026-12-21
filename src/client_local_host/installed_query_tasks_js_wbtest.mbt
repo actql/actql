@@ -1051,6 +1051,91 @@ async test "a refused cooperative Source does not start its dependent JOIN" {
 }
 
 ///|
+async test "a returned Query Source cannot start Compute after cancellation while waiting" {
+  let value = installed_query_tasks_fixture(
+    pending=true,
+    retained_provider=true,
+  )
+  let dag = @host_driver.dispatch_driver_run(
+    @builtin.configured_host_driver(value.setup),
+  )
+  let current = Ref(true)
+  let after_source_attempts = Ref(0)
+  let selected : Array[Int32] = []
+  let cleanups : Array[@resources.LedgerUsage] = []
+  observe_installed_managed_run_cleanup(value.owner, usage => {
+    cleanups.push(usage)
+  })
+  let scope = prepare_installed_pending_source_scope(
+    value.owner,
+    value.plan.prepared,
+    value.plan.request,
+    value.setup,
+    1,
+    10000,
+    () => current.val,
+    async fn(slot, original, ledger) noraise {
+      let capture = try! (value.acquire)(
+        slot.occurrence,
+        Some((slot, original, ledger)),
+      )
+      if slot.occurrence == 1 {
+        // The selected physical wait has a valid capture to return. The
+        // original scope loses currentness before that return is observed.
+        @async.pause()
+        after_source_attempts.val = @resources.ledger_usage(ledger).attempts
+        current.val = false
+      }
+      Ok(capture)
+    },
+    _ => MissingOutput,
+    cleanup_ready=Some(() => {
+      for original in value.owner.reads {
+        if original is Some(read) &&
+          retire_installed_source_read(read) is Err(_) {
+          return false
+        }
+      }
+      true
+    }),
+  ).unwrap()
+  let authorize : async (Int32) -> Result[Unit, Unit] noraise = task => {
+    selected.push(task)
+    Ok(())
+  }
+  let result = drive_scheduled_local_task_execution(
+    scope,
+    1,
+    authorize,
+    () => 0.0,
+    () => true,
+  )
+  guard result is Err((failure, None)) else {
+    fail("the stopped scope cannot return a Compute Result")
+  }
+  assert_true(local_values_execution_failure_issue(failure) is Fenced)
+  assert_eq(selected, [0, 1])
+  assert_true(@strategy.captured_task_completed(dag, 1))
+  assert_eq(@strategy.next_captured_task(dag), Some(2))
+  assert_true(after_source_attempts.val > 0)
+  assert_eq(
+    @resources.ledger_usage(value.ledger).attempts,
+    after_source_attempts.val,
+  )
+  assert_false(retry_local_values_execution_failure_cleanup(failure))
+  assert_true(cleanups.is_empty())
+  for original in value.provider_pages {
+    original.val = None
+  }
+  assert_true(retry_local_values_execution_failure_cleanup(failure))
+  close_installed_query_tasks_fixture(value)
+  retire_installed_managed_run(value.owner).unwrap()
+  assert_eq(cleanups.length(), 1)
+  assert_eq(cleanups[0].attempts, after_source_attempts.val)
+  assert_false(@resources.ledger_usage_has_pending_resources(cleanups[0]))
+}
+
+///|
 async test "the pending DAG refuses a capture outside its selected Read on the same Ledger" {
   let value = installed_query_tasks_fixture(pending=true)
   let acquisition = prepared_installed_managed_capture_acquisition(
@@ -1142,6 +1227,7 @@ async fn check_pending_query_sources(refuse_right~ : Bool) -> Unit {
     @planning.query_requirement_cid(requirements[1]),
   )
   let held_before_right = Ref(0L)
+  let after_source_attempts = Ref(0)
   let cleanups : Array[@resources.LedgerUsage] = []
   observe_installed_managed_run_cleanup(value.owner, usage => {
     cleanups.push(usage)
@@ -1172,7 +1258,14 @@ async fn check_pending_query_sources(refuse_right~ : Bool) -> Unit {
           return Err(Fenced)
         }
       }
-      Ok(try! (value.acquire)(occurrence, Some((slot, original, ledger))))
+      let capture = try! (value.acquire)(
+        occurrence,
+        Some((slot, original, ledger)),
+      )
+      if occurrence == 1 {
+        after_source_attempts.val = @resources.ledger_usage(ledger).attempts
+      }
+      Ok(capture)
     },
     _ => MissingOutput,
   ).unwrap()
@@ -1217,6 +1310,11 @@ async fn check_pending_query_sources(refuse_right~ : Bool) -> Unit {
   } else {
     let (execution, _) = driven.unwrap()
     assert_eq(selected, [0, 1, 2])
+    assert_true(after_source_attempts.val > 0)
+    assert_eq(
+      @resources.ledger_usage(value.ledger).attempts,
+      after_source_attempts.val + 1,
+    )
     assert_eq(execution.rows().unwrap(), ["{\"id\":2}"])
     assert_true(execution.close())
   }
