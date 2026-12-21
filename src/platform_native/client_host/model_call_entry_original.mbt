@@ -179,7 +179,8 @@ fn NativeClientMockModelWork::matches_model_call_journal_run(
         Some(resumed) =>
           // The shared cold constructor checked the original Source scope.
           // The resulting bound Model scope must still be the approved scope.
-          return resumed.claim.matches_run(record) &&
+          return resumed.owner is CheckpointOwner(claim) &&
+            claim.matches_run(record) &&
             resumed.input() is Some(input) &&
             self.scope is Some(scope) &&
             @publication.model_invocation_scope_cid(scope) ==
@@ -430,9 +431,9 @@ fn NativeClientMockModelWork::persist_model_entry_original(
           return Err(ForeignRun)
         }
         match (self.resumption, resume_at) {
-          (Some(resumed), Some(at)) => {
+          (Some(resumed), Some(at)) if resumed.owner is CheckpointOwner(claim) => {
             guard self.restored_model_entries ==
-              resumed.claim.original.inventory.inventory.entered_slots &&
+              claim.original.inventory.inventory.entered_slots &&
               capture.operation_scope(
                 host,
                 material,
@@ -448,7 +449,7 @@ fn NativeClientMockModelWork::persist_model_entry_original(
               is Ok(account) else {
               return Err(AuthorizationDenied)
             }
-            match resumed.claim.authorize_current_entry(record, account, at) {
+            match claim.authorize_current_entry(record, account, at) {
               Ok(_) => ()
               Err(issue) => return Err(issue)
             }
@@ -482,8 +483,11 @@ fn NativeClientMockModelWork::persist_model_entry_original(
           Err(@sqlite.NotFound) => return Err(CustodyLost)
           Err(issue) => return Err(Physical(issue))
         }
-        let recovered = self.resumption.map(resumed => {
-          resumed.claim.original.inventory.inventory
+        let recovered = self.resumption.bind(resumed => {
+          match resumed.owner {
+            CheckpointOwner(claim) => Some(claim.original.inventory.inventory)
+            SettledOwner(_) => None
+          }
         })
         // A recovered unanswered Entry still consumes its slot and one row.
         if @model.model_call_predecessor_rows(slot, false, recovered) !=

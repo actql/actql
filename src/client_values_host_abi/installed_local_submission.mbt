@@ -746,6 +746,9 @@ fn installed_local_observe_accepted_reply(
   now : Double,
   kind~ : String = "already_satisfied",
   defer_recovery~ : Bool = false,
+  retain_admission~ : (@installed_host.NativeClientSubmittedRunAdmission) -> Unit = _ => {
+    ()
+  },
 ) -> Result[String?, InstalledLocalSubmissionIssue] {
   let (principal, connection) = policy.subjects()
   match
@@ -807,7 +810,10 @@ fn installed_local_observe_accepted_reply(
         AlreadyAdmitted(admission) =>
           installed_local_ready_reply(
             admission, submitted, intent, namespace_id, scope, kind,
-          ).map(value => Some(value))
+          ).map(value => {
+            retain_admission(admission)
+            Some(value)
+          })
         AwaitingAdmission => Ok(None)
       }
     }
@@ -1706,6 +1712,9 @@ async fn submit_installed_local(
           grow_window=original.retained_carrier_cleanup is Some(_),
         ),
       )
+      let accepted : Ref[@installed_host.NativeClientSubmittedRunAdmission?] = Ref(
+        None,
+      )
       let existing = if submitted.name is Some((name, _)) {
         require_installed_local_submission(
           installed_local_named_existing_reply(
@@ -1739,10 +1748,55 @@ async fn submit_installed_local(
             scope,
             now,
             defer_recovery=true,
+            retain_admission=admission => accepted.val = Some(admission),
           ),
         )
       }
       if existing is Some(reply) {
+        if accepted.val is Some(admitted) &&
+          original.retained_carrier_cleanup is None &&
+          require_installed_local_submission(
+            journal
+            .has_settled_model_completion_in_original_read(
+              admitted,
+              submitted.reference,
+            )
+            .map_err(issue => Journal(issue)),
+          ) {
+          guard runtime.installed_assets() is Ok(assets) else {
+            return Err(Environment)
+          }
+          let configured = original.retained.bind(retained => {
+            retained.operator_model_http_installations()
+          })
+          let completed = submission.complete_retained_model_submission(
+            host,
+            journal,
+            runtime,
+            original,
+            assets,
+            policy,
+            () => {
+              match authority {
+                AdoptedLocal => Ok(policy)
+                ConfiguredHttps(_) =>
+                  installed_local_submit_policy(
+                    journal,
+                    authority,
+                    source_answer~,
+                  )
+              }
+            },
+            installation,
+            input,
+            submitted.attempt,
+            admitted,
+            submitted.reference,
+            configured.unwrap_or([][:]),
+            yield_turn,
+          )
+          return completed.map(_ => reply)
+        }
         return Ok(reply)
       }
       // A retained Graph cleanup still owns this Store loan. An already

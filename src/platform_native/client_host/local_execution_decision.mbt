@@ -12,12 +12,18 @@ fn NativeLocalValuesOriginalAccess::install_execution_decision_recorder(
 ) -> Bool {
   let attempt = match resumption {
     None => 1
-    Some(start) => {
-      guard start.claim.lease.execution_attempt() is Some(attempt) else {
-        return false
+    Some(start) =>
+      match start.owner {
+        CheckpointOwner(claim) => {
+          guard claim.lease.execution_attempt() is Some(attempt) else {
+            return false
+          }
+          attempt
+        }
+        // The original placement and attempt were recorded before the call.
+        // Completion has no new physical placement to record.
+        SettledOwner(_) => return true
       }
-      attempt
-    }
   }
   let original_steps : Ref[Array[Array[@host.ClientAttemptOriginalStep]]?] = Ref(
     None,
@@ -78,7 +84,7 @@ fn NativeLocalValuesOriginalAccess::install_execution_decision_recorder(
                     None => record.checkpoint is None
                     Some(start) =>
                       record.publication_binding == Some(start.binding) &&
-                      start.claim.owns_recorded_model_response(
+                      start.owner.owns_recorded_model_response(
                         record,
                         (start.clock)(),
                       )

@@ -29,10 +29,11 @@ pub(all) struct NativeOriginalModelResumeRequest[Input] {
 
 ///|
 pub struct NativeOriginalModelResumeExecution {
-  recovery : NativeOriginalModelHttpRecovery
+  plan : NativeOriginalModelHttpRecoveryPlan
+  original : @host.ClientModelResumePreparationOriginal
   work : NativeClientMockModelWork
   priv works : Array[NativeClientMockModelWork]
-  priv claim : NativeClaimedModelResume
+  priv owner : NativeModelCompletionOwner
   priv managed : @local.ClientInstalledManagedRun
   priv requirements : @local.ClientLocalRequirements?
   driver : @local.LocalScheduledModelDriver
@@ -127,7 +128,8 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_original_model_resume_dr
               prepare_native_saved_model_request(
                 request.parent,
                 request.input,
-                selected,
+                selected.request(),
+                selected.run_definition_cid(),
                 saved,
               ),
             ) catch {
@@ -161,161 +163,221 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_original_model_resume_dr
       OriginalModelNotClaimed(reason) =>
         return Ok(OriginalModelResumeNotClaimed(reason))
     }
-    let plan = recovery.plan
-    let definition = recovery.original.definition
-    let read_owner : Ref[NativeLocalModelReadOwnership?] = Ref(None)
-    let keep_reads = reads => {
-      read_owner.val = Some(reads)
-      retain_reads(reads)
+    self
+    .prepare_original_model_completion_work(
+      runtime,
+      request,
+      recovery.plan,
+      recovery.original,
+      CheckpointOwner(claim),
+      Some((selected, claim, recovery)),
+      provider,
+      retain_reads,
+      retain_managed,
+      retain_work,
+      issue,
+      model_issue,
+      operation_issue,
+      file_admission,
+    )
+    .map(execution => OriginalModelResumeReady(execution))
+  })
+}
+
+///|
+fn[Input, Issue] NativeLocalJournalCapture::prepare_original_model_completion_work(
+  self : Self,
+  runtime : NativeLocalPackagedRuntime,
+  request : NativeOriginalModelResumeRequest[Input],
+  plan : NativeOriginalModelHttpRecoveryPlan,
+  saved : @host.ClientModelResumePreparationOriginal,
+  owner : NativeModelCompletionOwner,
+  checkpoint : (
+    NativeLocalCheckpointSelection,
+    NativeClaimedModelResume,
+    NativeOriginalModelHttpRecovery,
+  )?,
+  provider : (
+    NativeOriginalModelHttpRecoveryPlan,
+    Int32,
+    @execution.GeneratedSequence,
+    @execution.GeneratedSequence?,
+  ) -> @compute_local.ManagedProvider,
+  retain_reads : (NativeLocalModelReadOwnership) -> Unit,
+  retain_managed : (
+    @local.ClientInstalledManagedRun,
+    @local.ClientLocalRequirements?,
+  ) -> Unit,
+  retain_work : (NativeClientMockModelWork) -> Unit,
+  issue : (NativeOriginalModelResumeIssue) -> Issue,
+  model_issue : (NativeClientMockModelIssue) -> @local.LocalValuesExecutionIssue,
+  operation_issue : (NativeLocalStoreOperationIssue) -> @local.LocalValuesExecutionIssue,
+  file_admission : ((
+    NativeOriginalModelResumeRequest[Input],
+    NativeOriginalModelHttpRecovery,
+    NativeClaimedModelResume,
+    (NativeLocalModelReadOwnership) -> Unit,
+    (@local.ClientInstalledManagedRun) -> Unit,
+  ) -> Result[@local.ClientInstalledManagedRun, Issue])?,
+) -> Result[NativeOriginalModelResumeExecution, Issue] {
+  let definition = saved.definition
+  let operation = request.operation
+  let store = request.store
+  let (principal, connection) = request.subjects
+  let store_issue = cause => issue(ResumeStore(cause))
+  let read_owner : Ref[NativeLocalModelReadOwnership?] = Ref(None)
+  let keep_reads = reads => {
+    read_owner.val = Some(reads)
+    retain_reads(reads)
+  }
+  let admitted = if @host.prepared_client_has_checked_sources(
+      plan.materials.prepared,
+    ) {
+    guard file_admission is Some(admit) &&
+      checkpoint is Some((_, claim, recovery)) else {
+      return Err(issue(ResumeFileUnavailable))
     }
-    let admitted = if @host.prepared_client_has_checked_sources(
-        plan.materials.prepared,
+    admit(request, recovery, claim, keep_reads, managed => {
+      retain_managed(managed, None)
+    }).map(managed => (managed, None))
+  } else {
+    operation
+    .enter_business_from_original_read()
+    .map_err(store_issue)
+    .bind(_ => {
+      let admitted = admit_original_recovered_model_work(
+          request.parent,
+          request.input,
+          owner.request(),
+          definition,
+          plan,
+          request.contracts,
+          (index, prefix, suffix) => provider(plan, index, prefix, suffix),
+          keep_reads,
+        )
+        .map_err(cause => issue(ResumeAdmission(cause)))
+        .map(pair => {
+          let (managed, requirements) = pair
+          retain_managed(managed, Some(requirements))
+          (managed, Some(requirements))
+        })
+      operation.finish_original_business(admitted, store_issue)
+    })
+  }
+  admitted.bind(pair => {
+    let (managed, requirements) = pair
+    match
+      self.prepare_model_entry_construction(
+        None,
+        additional_controls=Some({
+          // The driver retains the publication cell, its optional value,
+          // and the failure observer for the same Work.
+          record_headers: 3L,
+          reference_slots: 8L,
+          scalar_words: 0L,
+          owned_utf16_units: 0L,
+          owned_wire_bytes: 0L,
+        }),
+        retain_output=true,
       ) {
-      guard file_admission is Some(admit) else {
-        return Err(issue(ResumeFileUnavailable))
-      }
-      admit(request, recovery, claim, keep_reads, managed => {
-        retain_managed(managed, None)
-      }).map(managed => (managed, None))
-    } else {
-      operation
-      .enter_business_from_original_read()
-      .map_err(store_issue)
-      .bind(_ => {
-        let admitted = admit_original_recovered_model_work(
-            request.parent,
-            request.input,
-            selected.request(),
-            definition,
-            plan,
-            request.contracts,
-            (index, prefix, suffix) => provider(plan, index, prefix, suffix),
-            keep_reads,
-          )
-          .map_err(cause => issue(ResumeAdmission(cause)))
-          .map(pair => {
-            let (managed, requirements) = pair
-            retain_managed(managed, Some(requirements))
-            (managed, Some(requirements))
-          })
-        operation.finish_original_business(admitted, store_issue)
-      })
+      Ok(_) => ()
+      Err(cause) => return Err(issue(ResumeWork(Original(cause))))
     }
-    admitted.bind(pair => {
-      let (managed, requirements) = pair
-      match
-        self.prepare_model_entry_construction(
-          None,
-          additional_controls=Some({
-            // The driver retains the publication cell, its optional value,
-            // and the failure observer for the same Work.
-            record_headers: 3L,
-            reference_slots: 8L,
-            scalar_words: 0L,
-            owned_utf16_units: 0L,
-            owned_wire_bytes: 0L,
-          }),
-          retain_output=true,
-        ) {
-        Ok(_) => ()
-        Err(cause) => return Err(issue(ResumeWork(Original(cause))))
+    self
+    .attach_original_model_http_resume_in_original_read(
+      runtime,
+      plan,
+      definition,
+      owner,
+      operation,
+      store,
+      principal,
+      connection,
+      request.namespace_id,
+      request.clock,
+      retain_work,
+    )
+    .map_err(cause => issue(ResumeWork(cause)))
+    .bind(pair => {
+      let (active, works) = pair
+      let work = works[active]
+      let terminal : Ref[NativeResumedModelPublication?] = Ref(None)
+      let observe_terminal = (
+        model : NativeClientMockModelWork,
+        physical_stop_confirmed : Bool,
+      ) => {
+        if terminal.val is Some(publication) {
+          model.retain_scheduled_http_terminal(
+            operation,
+            publication.publisher,
+            publication.reference,
+            connection,
+            model_issue,
+            operation_issue,
+            physical_stop_confirmed,
+          )
+        }
       }
-      self
-      .attach_original_model_http_resume_in_original_read(
-        runtime,
-        plan,
-        definition,
-        claim,
+      let driver = work.original_model_execution_driver(
         operation,
         store,
-        principal,
-        connection,
-        request.namespace_id,
-        request.clock,
-        retain_work,
+        request.store_record_bytes,
+        () => Err(@local.Fenced),
+        model_issue,
+        operation_issue,
+        () => {
+          work.observe_scheduled_model_terminal(
+            read_owner.val.bind(reads => reads.file_children_closed()),
+            observe_terminal,
+          )
+        },
       )
-      .map_err(cause => issue(ResumeWork(cause)))
-      .bind(pair => {
-        let (active, works) = pair
-        let work = works[active]
-        let terminal : Ref[NativeResumedModelPublication?] = Ref(None)
-        let observe_terminal = (
-          model : NativeClientMockModelWork,
-          physical_stop_confirmed : Bool,
-        ) => {
-          if terminal.val is Some(publication) {
-            model.retain_scheduled_http_terminal(
-              operation,
-              publication.publisher,
-              publication.reference,
-              connection,
-              model_issue,
-              operation_issue,
-              physical_stop_confirmed,
-            )
-          }
+      let driver = if works.length() == 1 {
+        driver
+      } else {
+        guard read_owner.val is Some(reads) &&
+          checkpoint is Some((selected, claim, recovery)) else {
+          return Err(issue(ResumeFileUnavailable))
         }
-        let driver = work.original_model_execution_driver(
-          operation,
-          store,
-          request.store_record_bytes,
-          () => Err(@local.Fenced),
-          model_issue,
-          operation_issue,
-          () => {
-            work.observe_scheduled_model_terminal(
-              read_owner.val.bind(reads => reads.file_children_closed()),
-              observe_terminal,
-            )
-          },
-        )
-        let driver = if works.length() == 1 {
-          driver
-        } else {
-          guard read_owner.val is Some(reads) else {
-            return Err(issue(ResumeFileUnavailable))
-          }
-          match
-            self.original_resumed_model_group_driver(
-              reads,
-              works,
-              active,
-              driver,
-              selected,
-              claim,
-              recovery.approval,
-              operation,
-              store,
-              request.store_record_bytes,
-              request.subjects,
-              request.clock,
-              model_issue,
-              operation_issue,
-              observe_terminal,
-            ) {
-            Ok(value) => value
-            Err(cause) => return Err(issue(ResumeWork(cause)))
-          }
-        }
-        Ok(
-          OriginalModelResumeReady({
-            recovery,
-            claim,
-            managed,
-            requirements,
-            work,
+        match
+          self.original_resumed_model_group_driver(
+            reads,
             works,
+            active,
             driver,
+            selected,
+            claim,
+            recovery.approval,
             operation,
             store,
-            request: selected.request(),
-            subjects: request.subjects,
-            namespace_id: request.namespace_id,
-            contracts: request.contracts,
-            clock: request.clock,
-            terminal,
-          }),
-        )
+            request.store_record_bytes,
+            request.subjects,
+            request.clock,
+            model_issue,
+            operation_issue,
+            observe_terminal,
+          ) {
+          Ok(value) => value
+          Err(cause) => return Err(issue(ResumeWork(cause)))
+        }
+      }
+      Ok({
+        plan,
+        original: saved,
+        owner,
+        managed,
+        requirements,
+        work,
+        works,
+        driver,
+        operation,
+        store,
+        request: owner.request(),
+        subjects: request.subjects,
+        namespace_id: request.namespace_id,
+        contracts: request.contracts,
+        clock: request.clock,
+        terminal,
       })
     })
   })
@@ -336,7 +398,7 @@ async fn NativeOriginalModelResumeExecution::open_values_work(
 ) -> Result[NativeCompletedOriginalModelWork, NativeClientValuesWorkFailure]? noraise {
   guard self.requirements is Some(requirements) else { return None }
   let (principal, connection) = self.subjects
-  let plan = self.recovery.plan
+  let plan = self.plan
   host
   .open_original_values_work(
     self.operation,
@@ -345,18 +407,19 @@ async fn NativeOriginalModelResumeExecution::open_values_work(
     self.request,
     plan.materials.prepared,
     plan.compiled,
-    self.recovery.original.definition,
+    self.original.definition,
     self.contracts,
     assets.values,
     Some(assets.fragment),
     assets.ordered,
     requirements,
     managed=Some(self.managed),
+    publisher=self.terminal.val.map(value => value.publisher),
     decision_store=Some(self.store),
     scheduled_model=Some(self.driver),
     schedule_clock~,
     yield_turn~,
-    resumed_model=Some((self.claim, self.namespace_id, self.clock)),
+    resumed_model=Some((self.owner, self.namespace_id, self.clock)),
     retain_opened=Some(retain_opened),
   )
   .map(complete_original_model_values_work)
@@ -418,9 +481,7 @@ pub async fn NativeOriginalModelResumeExecution::drive_work_in_original_read(
   self.operation.with_original_model_work(
     self.namespace_id,
     @host.client_request_authority_scope_cid(self.request),
-    @publication.publication_contract_identity(
-      self.recovery.original.definition,
-    ),
+    @publication.publication_contract_identity(self.original.definition),
     async fn() noraise {
       if file is Some(original) {
         return self
@@ -463,13 +524,13 @@ async fn NativeOriginalModelResumeExecution::open_whole_file_work(
   retain_issue : (NativeClientMockModelIssue) -> Unit,
   yield_turn~ : async () -> Bool noraise = () => true,
 ) -> Result[NativeCompletedOriginalModelWork, NativeClientSourceWorkIssue] noraise {
-  let plan = self.recovery.plan
+  let plan = self.plan
   match
     host.journal.validate_prepared_run_binding(
       self.request,
       plan.materials.prepared,
       plan.compiled,
-      self.recovery.original.definition,
+      self.original.definition,
     ) {
     Err(issue) => return Err(Journal(issue))
     Ok(_) => ()
@@ -533,8 +594,8 @@ pub fn NativeOriginalModelResumeExecution::prepare_publication(
   sdk_policy~ : NativeLocalRunPolicyBinding? = None,
 ) -> Result[NativeResumedModelPublication, NativeResumedModelPublicationIssue] {
   let (principal, connection) = self.subjects
-  let plan = self.recovery.plan
-  let saved = self.recovery.original
+  let plan = self.plan
+  let saved = self.original
   if self.requirements is None &&
     host.journal.validate_prepared_run_binding(
       self.request,

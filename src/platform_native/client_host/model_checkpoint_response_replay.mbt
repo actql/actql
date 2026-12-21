@@ -13,7 +13,7 @@ priv struct NativeRecordedModelResponse {
 /// Restore one settled call into the same original prepared Model scope.
 /// The physical reads return before Core replaces the slot; no Entry is made
 /// and the provider is never called by this operation.
-fn NativeClaimedModelResume::restore_recorded_model_response(
+fn NativeModelWorkResumption::restore_recorded_model_response(
   self : Self,
   capture : NativeLocalJournalCapture,
   principal : String,
@@ -24,21 +24,22 @@ fn NativeClaimedModelResume::restore_recorded_model_response(
   slot : Int32,
   require_raw : Bool,
   clock : () -> String,
-  original~ : NativeCompletedModelScope? = None,
 ) -> Result[Unit, NativeClientMockModelIssue] {
-  let scope = original
-    .map(value => value.input.scope)
-    .unwrap_or(self.original.input.scope)
-  let inventory = original
-    .map(value => value.inventory)
-    .unwrap_or(self.original.inventory)
+  guard self.input() is Some(input) && self.inventory() is Some(inventory) else {
+    return Err(ForeignOriginal)
+  }
+  let scope = input.scope
+  let claim = match self.owner {
+    CheckpointOwner(claim) => Some(claim)
+    SettledOwner(_) => None
+  }
   guard @model.prepared_model_scope(prepared) is Some(prepared_scope) &&
     @publication.model_invocation_scope_cid(prepared_scope) ==
     @publication.model_invocation_scope_cid(scope) else {
     return Err(ForeignOriginal)
   }
   let mut held = None
-  let returned = self.with_recorded_model_run(
+  let returned = self.owner.with_recorded_model_run(
     capture,
     principal,
     connection,
@@ -46,8 +47,8 @@ fn NativeClaimedModelResume::restore_recorded_model_response(
     (record, queries, current, at) => {
       capture
       .read_resumed_model_response_locked(
-        self, record, store, namespace_id, scope, inventory, slot, require_raw, at,
-        queries, current,
+        claim, record, store, namespace_id, scope, inventory, slot, require_raw,
+        at, queries, current,
       )
       .map(response => held = Some(response))
     },
@@ -90,7 +91,7 @@ fn NativeClaimedModelResume::restore_pending_model_attempt(
   }
   let attempt_cid = recorded.cid
   let scope_cid = @publication.model_invocation_scope_cid(scope)
-  self
+  NativeModelCompletionOwner::CheckpointOwner(self)
   .with_recorded_model_run(capture, principal, connection, clock, (
     record,
     queries,
@@ -154,7 +155,7 @@ fn NativeClaimedModelResume::matches_prepared_response_scope(
 }
 
 ///|
-fn[T] NativeClaimedModelResume::with_recorded_model_run(
+fn[T] NativeModelCompletionOwner::with_recorded_model_run(
   self : Self,
   capture : NativeLocalJournalCapture,
   principal : String,
@@ -167,7 +168,10 @@ fn[T] NativeClaimedModelResume::with_recorded_model_run(
     String,
   ) -> Result[T, NativeClientRunJournalIssue],
 ) -> Result[T, NativeLocalAdoptionIssue] {
-  let request = self.original.request
+  let request = match self {
+    CheckpointOwner(claim) => claim.original.request
+    SettledOwner(settled) => settled.request
+  }
   let authority_scope = @host.client_request_authority_scope_cid(request)
   capture.with_original_journal_queries((host, queries) => {
     let material = match
@@ -238,7 +242,7 @@ fn NativeRecordedModelResponse::release(self : Self) -> Unit {
 /// the provider body is neither opened nor submitted again.
 fn NativeLocalJournalCapture::read_resumed_model_response_locked(
   self : Self,
-  resumed : NativeClaimedModelResume,
+  claim : NativeClaimedModelResume?,
   run : NativeClientRunRecord,
   store : @publication_store.Store,
   namespace_id : String,
@@ -256,8 +260,12 @@ fn NativeLocalJournalCapture::read_resumed_model_response_locked(
     slot < slots.length() &&
     slots[slot] is Settled(attempt) &&
     queries.write_host is Some(host) &&
-    @publication.publication_contract_identity(run.definition) ==
-    resumed.original.input.receipt.run_definition_cid else {
+    (match claim {
+      Some(claim) =>
+        @publication.publication_contract_identity(run.definition) ==
+        claim.original.input.receipt.run_definition_cid
+      None => attempt.has_ordinal
+    }) else {
     return Err(CustodyLost)
   }
   let operations = queries.operation_access()
@@ -277,15 +285,7 @@ fn NativeLocalJournalCapture::read_resumed_model_response_locked(
       run,
       binding,
       store_authority,
-      ResumeSettlement({
-        lease: resumed.lease,
-        grant: resumed.original.grant,
-        scope,
-        slot,
-        attempt,
-        require_raw,
-        at,
-      }),
+      ResumeSettlement({ claim, scope, slot, attempt, require_raw, at, }),
       self.max_snapshot_bytes,
       reads,
     ) {
@@ -497,14 +497,10 @@ fn NativeClientMockModelWork::restore_resumed_model_history(
   guard resumed.inventory() is Some(inventory) else {
     return Err(ForeignOriginal)
   }
-  let preceding = match resumed.mode {
-    SettledPredecessor(previous) => Some(previous)
-    _ => None
-  }
   for slot in self.restored_model_entries..<inventory.inventory.entered_slots {
     let restored = match inventory.slots[slot] {
       Settled(_) =>
-        resumed.claim.restore_recorded_model_response(
+        resumed.restore_recorded_model_response(
           self.capture,
           self.principal,
           resumed.connection,
@@ -514,10 +510,10 @@ fn NativeClientMockModelWork::restore_resumed_model_history(
           slot,
           self.requires_model_output_dependencies(),
           self.current_time,
-          original=preceding,
         )
-      Pending(_) if preceding is None =>
-        resumed.claim.restore_pending_model_attempt(
+      Pending(_) if resumed.mode is ClaimedModel &&
+        resumed.owner is CheckpointOwner(claim) =>
+        claim.restore_pending_model_attempt(
           self.capture,
           self.principal,
           resumed.connection,

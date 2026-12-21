@@ -309,9 +309,10 @@ fn NativeClientMockModelWork::observe_model_step_in_original_read(
     }
     if self.resumption is Some(resumed) &&
       resumed.mode is ClaimedModel &&
+      resumed.owner is CheckpointOwner(claim) &&
       self.provider_role is PortableHttp(http) {
       mock_model_require(
-        resumed.claim
+        claim
         .renew_if_due(
           self.capture,
           self.principal,
@@ -377,18 +378,19 @@ fn NativeClientMockModelWork::observe_model_step_in_original_read(
           None
         }
         let action = match (self.resumption, current) {
-          (Some(resumed), Some(account)) if resumed.mode is ClaimedModel =>
-            match resumed.claim.authorize_current_entry(record, account, at) {
+          (Some(resumed), Some(account)) if resumed.mode is ClaimedModel &&
+            resumed.owner is CheckpointOwner(claim) =>
+            match claim.authorize_current_entry(record, account, at) {
               Ok(value) => Some(value)
               Err(_) if (
                   self.entry_recorded ||
-                  resumed.claim.original.inventory.inventory.entered_slots > 0
+                  claim.original.inventory.inventory.entered_slots > 0
                 ) &&
-                resumed.claim.owns_recorded_model_response(record, at) => None
+                resumed.owner.owns_recorded_model_response(record, at) => None
               Err(issue) => return Err(Journal(issue))
             }
           (Some(resumed), _) if !physical &&
-            resumed.claim.owns_recorded_model_response(record, at) => None
+            resumed.owner.owns_recorded_model_response(record, at) => None
           (None, _) if record.checkpoint is None => None
           _ => return Err(Journal(ForeignRun))
         }
@@ -716,7 +718,13 @@ fn NativeClientMockModelWork::open_original_model(
             admitted
           }
         }
-        mock_model_require(work.bind_preflight(active))
+        mock_model_require(
+          work.bind_preflight(
+            active,
+            completion_only=self.resumption is Some(resumed) &&
+              resumed.owner is SettledOwner(_),
+          ),
+        )
         egress
       }
     }
@@ -857,10 +865,13 @@ fn NativeClientMockModelWork::bind_prepared(
       resource,
       operation: "infer",
     })
+    let settled = self.resumption is Some(resumed) &&
+      resumed.owner is SettledOwner(_)
     let entry = match outcome {
-      @authorization.Allow(entry) if self.resumption is None => entry
-      @authorization.Delegate(original) if self.model_waiting_enabled ||
-        self.resumption is Some(_) => original.entry_id
+      @authorization.Allow(entry) if self.resumption is None || settled => entry
+      @authorization.Delegate(original) if !settled &&
+        (self.model_waiting_enabled || self.resumption is Some(_)) =>
+        original.entry_id
       _ => return Err(Account(outcome))
     }
     let provider = match self.provider_role {
@@ -931,8 +942,11 @@ fn NativeClientMockModelWork::bind_prepared(
     self.scope = Some(bound)
     // An initial Delegate can only retain the wait. A resumed Delegate with
     // expired send authority may still restore a recorded response.
-    if outcome is @authorization.Delegate(_) &&
-      self.resume_authorization is None {
+    if settled ||
+      (
+        outcome is @authorization.Delegate(_) &&
+        self.resume_authorization is None
+      ) {
       return Ok(())
     }
     let admission = mock_model_require(

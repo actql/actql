@@ -4101,6 +4101,8 @@ pub fn[Plan, E] read_client_saved_submission_with_task_original(ClientSubmission
 
 pub fn[Plan, E] read_client_scanned_submission_with_task_original(ClientJournalPhysicalRow, (String, String) -> Result[ClientJournalPhysicalRow?, E], (ClientJournalPhysicalRow) -> Result[ClientRunJournalInspection, E], E, ClientTaskMaterialsOriginal[Plan]?, before_construction? : ((ClientSubmittedJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue])?) -> Result[ClientSavedSubmissionSnapshot, E]
 
+pub fn[E] read_client_settled_model_preparation(ClientSavedSubmissionSnapshot, String, String, E, (Int64) -> Result[Unit, E]) -> Result[ClientModelResumePreparationOriginal?, E]
+
 pub fn[E] read_client_source_delegation_original(ClientRequestIdentity, @run_publication.PublicationContract, (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E], (Int32, Int32, Int32) -> Bool, E) -> Result[ClientJournalPhysicalExactRow?, E]
 
 pub fn[E] read_client_submission_preparing_attempt(String, ClientSubmissionReferenceRecord, ClientSubmittedIntent, (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E], E) -> Result[String?, E]

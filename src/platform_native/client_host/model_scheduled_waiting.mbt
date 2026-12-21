@@ -162,23 +162,26 @@ fn NativeLocalJournalCapture::original_resumed_model_group_driver(
   let (principal, connection) = subjects
   let submitted = if active + 1 < works.length() {
     match
-      claim.with_recorded_model_run(self, principal, connection, clock, (
-        _,
-        queries,
-        _,
-        _,
-      ) => {
-        guard queries.write_host is Some(host) else { return Err(CustodyLost) }
-        host.journal
-        .retained_submission_with_run(
-          selected.reference(),
-          reads=Some(queries.access()),
-        )
-        .bind(original => {
-          guard original is Some((intent, _)) else { return Err(CustodyLost) }
-          Ok(intent)
-        })
-      }) {
+      NativeModelCompletionOwner::CheckpointOwner(claim).with_recorded_model_run(
+        self,
+        principal,
+        connection,
+        clock,
+        (_, queries, _, _) => {
+          guard queries.write_host is Some(host) else {
+            return Err(CustodyLost)
+          }
+          host.journal
+          .retained_submission_with_run(
+            selected.reference(),
+            reads=Some(queries.access()),
+          )
+          .bind(original => {
+            guard original is Some((intent, _)) else { return Err(CustodyLost) }
+            Ok(intent)
+          })
+        },
+      ) {
       Ok(intent) => Some(intent)
       Err(issue) => return Err(Original(issue))
     }
