@@ -165,10 +165,6 @@ pub fn prepare_salesforce_row_projection(
     Ok(_) => ()
     Err(issue) => return Err(Undeclared(issue))
   }
-  let pushdown = @context.program_identity_source_pushdown(
-    @planning.query_requirement_program(requirement),
-    @sourcequery.selected_contract(selected),
-  )
   let generated = @query.query_generated_sequence(sequence)
   let filter = @sourcequery.query_acquisition_filter_index(query)
   let provider_plan = if @execution.generated_sequence_step_index_at(
@@ -178,7 +174,11 @@ pub fn prepare_salesforce_row_projection(
     @execution.generated_sequence_step_at(generated, 0)
     is Some(@lower.RowStep(kernel)) &&
     @lower.kernel_body(kernel) is @lower.Filter(expression) {
-    salesforce_provider_projection(bound, pushdown, expression)
+    salesforce_provider_projection(
+      bound,
+      @planning.query_requirement_source_pushdown(requirement),
+      expression,
+    )
   } else {
     bound
   }

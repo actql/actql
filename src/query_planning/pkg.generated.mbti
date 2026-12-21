@@ -143,6 +143,8 @@ pub fn query_requirement_source_evidence_facts(QueryRequirement) -> QuerySourceE
 
 pub fn query_requirement_source_evidence_members(QueryRequirement) -> Result[@check_environment.ConnectorSourceEvidenceMembers, @check_environment.SourceEvidenceMemberIssue]
 
+pub fn query_requirement_source_pushdown(QueryRequirement) -> @check_environment.SourcePushdown?
+
 pub fn query_requirement_usage(QueryRequirement) -> (Int32, Int32, Int32)
 
 pub fn query_scan_scope(QueryRequirement, QueryMaterialBudget) -> String raise @encode_core.EncodeFailure

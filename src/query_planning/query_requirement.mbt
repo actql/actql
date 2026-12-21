@@ -9,6 +9,7 @@ struct QueryRequirement {
   cid : String
   source_ref : String
   source_contract_cid : String
+  source_pushdown : @environment.SourcePushdown?
   input_contract_cid : String
   output_contract_cid : String
   stage : String
@@ -172,6 +173,12 @@ pub fn prepare_query_requirement(
     @environment.source_view_data_policy(policy),
   )
   let source_contract_cid = @acquisition.selected_cid(selected)
+  // Resolve the checked declaration in the runtime that owns the Program's
+  // maps. The selected declaration travels with this requirement to providers.
+  let source_pushdown = @context.program_identity_source_pushdown(
+    program,
+    @acquisition.selected_contract(selected),
+  )
   let stage = @program_refs.stage_definition_id(
     @context.stage_identity_definition(stage_identity),
   )
@@ -301,6 +308,7 @@ pub fn prepare_query_requirement(
       cid,
       source_ref,
       source_contract_cid,
+      source_pushdown,
       input_contract_cid,
       output_contract_cid,
       stage,
@@ -354,6 +362,13 @@ pub fn query_requirement_guards(value : QueryRequirement) -> QueryLogicalGuards 
 ///|
 pub fn query_requirement_source(value : QueryRequirement) -> (String, String) {
   (value.source_ref, value.source_contract_cid)
+}
+
+///|
+pub fn query_requirement_source_pushdown(
+  value : QueryRequirement,
+) -> @environment.SourcePushdown? {
+  value.source_pushdown
 }
 
 ///|

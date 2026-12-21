@@ -446,7 +446,7 @@ test('public Client reads a published Salesforce source to a Named Result',
     assert.equal(paths.includes('/services/data/v62.0/sobjects/'), false);
   });
 
-test('public Salesforce integer filters send only proven comparisons and keep scalar failures local', async t => {
+testAdoptedSource('public Salesforce integer filters send only proven comparisons and keep scalar failures local', async (t, transport) => {
   const setup = await installation(t, {
     integerFilters: {Score__c: true, Gate__c: false},
     storedRecords: [
@@ -458,28 +458,29 @@ test('public Salesforce integer filters send only proven comparisons and keep sc
   const declaration = await setup.publish();
   assert.deepEqual(JSON.parse(declaration.declared.catalog).source_views[0].pushdown.operations,
     ['filter', 'projection']);
-  const {client} = await setup.open();
+  const {client} = await setup.openAdopted(transport);
+  const selectedRows = [{External_Key__c: 'key-2', Name: 'record-2'}];
   const cases = [
     {filter: 'Score__c >= 4 AND Score__c < 8', clause: ' WHERE Score__c >= 4 AND Score__c < 8',
-      keys: ['key-2']},
+      rows: selectedRows},
     {filter: 'Score__c >= 4 AND Gate__c < 5', clause: ' WHERE Score__c >= 4',
-      keys: ['key-2']},
-    {filter: 'Score__c >= 4 AND 1 / Gate__c > 0', clause: '', keys: undefined},
+      rows: selectedRows},
+    {filter: 'Score__c >= 4 AND 1 / Gate__c > 0', clause: '', rows: undefined},
   ];
-  for (const [index, {filter, clause, keys}] of cases.entries()) {
+  for (const [index, {filter, clause, rows}] of cases.entries()) {
     const document = JSON.parse(program);
     document.stages[0].steps[0].filter = filter;
     const before = setup.queries().length;
     const run = await client.startSource(JSON.stringify(document), {format: 'json',
       submissionRef: client.newSubmission({nonce: `salesforce-integer-${index}`})});
     const outcome = await run.wait();
-    assert.equal(outcome.status, keys === undefined ? 'failed' : 'succeeded', JSON.stringify(outcome));
+    assert.equal(outcome.status, rows === undefined ? 'failed' : 'succeeded', JSON.stringify(outcome));
     const [request] = setup.queries().slice(before);
     assert.equal(setup.queries().length, before + 1);
     const sent = new URL(request!.path!, setup.org.origin).searchParams.get('q');
     assert.equal(sent?.slice(sent.indexOf(' FROM ')), ` FROM Test_Record__c${clause}`);
-    if (keys !== undefined) {
-      assert.deepEqual((await run.result('records').all()).map(row => row.External_Key__c), keys);
+    if (rows !== undefined) {
+      assert.deepEqual(await run.result('records').all(), rows);
     }
   }
 });
