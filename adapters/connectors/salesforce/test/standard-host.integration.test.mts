@@ -14,7 +14,7 @@ import type {AddressInfo} from 'node:net';
 import {userInfo} from 'node:os';
 import {basename, join, sep} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
-import {localSqliteCombinedFormat} from '../../../store-local/local-sqlite-format.generated.mjs';
+import {localSqliteCombinedFormat, localSqlitePublicationFormat} from '../../../store-local/local-sqlite-format.generated.mjs';
 import test, {after, type TestContext} from 'node:test';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import {fileURLToPath} from 'node:url';
@@ -24,6 +24,7 @@ import * as generatedSalesforce from
   '../../../../_build/js/release/build/connectors/salesforce/host_node/host_node.js';
 import {connect, getSubmissionOutcome, type RunReference, type SubmissionOutcome} from '../../../../packages/sdk/index.mjs';
 import {connect as connectLocal} from '@actql/node';
+import type {LocalRunObserver} from '@actql/local-node';
 import {publishInstalledEffect} from '../../../host-node/installed-effect.mjs';
 import {openHostInitializationPreparation, closeHostInitializationPreparation}
   from '../../../local-node/request-preparation-adapter.mjs';
@@ -371,11 +372,12 @@ async function installation(t: TestContext, {readable = ['Test_Record__c'], adop
     return {directory, account};
   };
   const adopt = () => adoption ??= adoptInstalledSource();
-  const openAdopted = async (transport: SourceTransport) => {
+  const openAdopted = async (transport: SourceTransport, observe?: LocalRunObserver) => {
     const {directory, account} = await adopt();
     if (transport === 'local') {
       const client = await connectLocal({mode: 'local', owner: 'local', durability: 'durable',
-        installation: {directory, resolveSourceSecret: secret}});
+        installation: {directory, resolveSourceSecret: secret,
+          ...(observe === undefined ? {} : {authorization: {observe}})}});
       const close = () => client.close();
       closers.push(close);
       return {client, close};
@@ -383,7 +385,8 @@ async function installation(t: TestContext, {readable = ['Test_Record__c'], adop
     const installed = await openAdoptedSalesforceHttps({directory, resolveSourceSecret: secret,
       authenticate: header => header === 'Bearer owner-token' ? owner : undefined,
       authorization: {principal: owner, connection: 'cli', realization: salesforceSourceRealization,
-        currentAccount: principal => principal === owner ? account : undefined}},
+        currentAccount: principal => principal === owner ? account : undefined,
+        ...(observe === undefined ? {} : {observe})}},
     {key: tlsKey, cert: tlsCertificate});
     closers.push(installed.close);
     const client = await installed.client('owner-token');
@@ -1078,12 +1081,15 @@ test('two-view cleanup retry retains both capture owners without rereading',
     assert.equal(setup.queries().length, reads);
   });
 
-test('retained Salesforce acquisition failure publishes nothing or rereads',
-  async t => {
-    const setup = await installation(t, {retainedRelationOutput: true,
-      queryFailureStatus: 503});
+testAdoptedSource('retained Salesforce acquisition failure publishes nothing or rereads',
+  async (t, transport) => {
+    const setup = await installation(t, {queryFailureStatus: 503});
     await setup.publish();
-    const {client, close} = await setup.open();
+    const {directory} = await setup.adopt();
+    const cleanups: RunReference[] = [];
+    const {client, close} = await setup.openAdopted(transport, (name, {ref}) => {
+      if (name === 'dispatch_cleanup_completed') cleanups.push(ref);
+    });
     const requestId = 'salesforce-retained-source-failure';
     const submissionRef = client.newSubmission({nonce: requestId});
     const execution = await client.startSource(program, {format: 'json', submissionRef});
@@ -1092,12 +1098,16 @@ test('retained Salesforce acquisition failure publishes nothing or rereads',
     assert.equal(state.result_available, false);
     await assert.rejects(execution.result('records').all());
     assert.equal(setup.queries().length, 1);
-    await assertNoSnapshotFiles(t, setup.root);
     const resent = await client.startSource(program, {format: 'json', submissionRef});
     assert.deepEqual(resent.ref, execution.ref);
     assert.equal(setup.queries().length, 1);
     await close();
-    const reopened = await setup.open();
+    assert.deepEqual(cleanups, [execution.ref]);
+    // The adopted Store keeps both carrier staging and retained Results under its
+    // admitted results root, with each allocation in an alloc-* directory.
+    const resultsRoot = join(directory, localSqlitePublicationFormat.storeLocation.resultsDirectory);
+    assert.deepEqual((await readdir(resultsRoot)).filter(name => name.startsWith('alloc-')), []);
+    const reopened = await setup.openAdopted(transport);
     const attached = await reopened.client.attach(execution.ref);
     assert.equal((await attached.wait()).status, 'failed');
     await assert.rejects(attached.result('records').all());
