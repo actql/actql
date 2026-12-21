@@ -755,18 +755,18 @@ async fn list_salesforce_resources(
   let mut truncated = false
   for index in 0..<catalog.listing_size() {
     let (name, outcome) = catalog.listing_entry(index)
+    if !name.to_lower().contains(query) {
+      continue
+    }
     match disclose(name, observation) {
       Err(Some(cause)) => return salesforce_discovery_rethrow(cause)
       Err(None) => return salesforce_discovery_code(DiscoveryDenied)
       Ok(false) => continue
       Ok(true) => ()
     }
-    if !name.to_lower().contains(query) {
-      continue
-    }
     if names.length() == limit {
       truncated = true
-      continue
+      break
     }
     names.push(name)
     outcomes.push(outcome)
