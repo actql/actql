@@ -23,11 +23,22 @@ pub fn PreparedPublishedQueryEnvironment::publishes_source_view(
   resource : String,
   view : String,
 ) -> Bool {
-  self.context.inputs.iter().any(input => {
+  self.context.inputs
+  .iter()
+  .any(input => {
     input.source is @query_program.Captured(body) &&
-    @decode.lookup_original_field(body, "connector").bind(field => @decode.text(field).to_option()) == Some(connector) &&
-    @decode.lookup_original_field(body, "resource").bind(field => @decode.text(field).to_option()) == Some(resource) &&
-    @decode.lookup_original_field(body, "view").bind(field => @decode.text(field).to_option()) == Some(view)
+    @decode.lookup_original_field(body, "connector").bind(field => {
+      @decode.text(field).to_option()
+    }) ==
+    Some(connector) &&
+    @decode.lookup_original_field(body, "resource").bind(field => {
+      @decode.text(field).to_option()
+    }) ==
+    Some(resource) &&
+    @decode.lookup_original_field(body, "view").bind(field => {
+      @decode.text(field).to_option()
+    }) ==
+    Some(view)
   })
 }
 

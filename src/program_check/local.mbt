@@ -117,7 +117,7 @@ fn construct_local_after_declarations(
         model_tasks~,
         derived_capacity_limits~,
         collected_inputs_out~,
-    retain_rejected_source_resolution~,
+        retain_rejected_source_resolution~,
       ) catch {
         e => raise Source(e)
       }

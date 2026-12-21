@@ -48,7 +48,9 @@ pub fn[I] original_source_field_refusal_visible(
     @checked.diagnostic_cause(diagnostic) is Source(issue) &&
     @checked.source_diagnostic_is_unknown_view_field(issue) &&
     owner.held_program is Some(program) &&
-    @syntax.stages(program).iter().all(stage => @syntax.stage_table_input_count(stage) == 0) &&
+    @syntax.stages(program)
+    .iter()
+    .all(stage => @syntax.stage_table_input_count(stage) == 0) &&
     check.check_registry is Some(registry) &&
     @checked.parsed_check_source_resolution(registry) is Some(resolved) &&
     @sourceviews.count(resolved) > 0 else {

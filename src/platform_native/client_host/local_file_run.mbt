@@ -170,7 +170,8 @@ pub fn NativeLocalRunPolicyBinding::site_diagnostic_visibility(
     let reference = "connector://\{connector}/\{resource}#\{view}"
     describe(reference) is Some(profile) &&
     @rows.row_declaration_view(profile.declaration, reference) is Some(selected) &&
-    selected.view_cid == view_cid && visible(profile.connection, selected.resource)
+    selected.view_cid == view_cid &&
+    visible(profile.connection, selected.resource)
   }
 }
 
