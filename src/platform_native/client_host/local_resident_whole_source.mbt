@@ -25,6 +25,7 @@ async fn NativeLocalResidentWholeSource::read(
     capture: None,
     close: () => true,
     stopped: true,
+    failure: None,
   }
   guard @local.render_installed_catalog_source_sql(
       capacity,

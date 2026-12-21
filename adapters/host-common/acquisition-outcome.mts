@@ -10,6 +10,16 @@
 type UncheckedFailure = {readonly code?: unknown; readonly message?: unknown};
 type UncheckedRecovery = {readonly close?: unknown; readonly cleanup?: unknown; readonly cleanupPending?: unknown};
 const outcomes = new Set<unknown>(['not_started', 'stopped', 'unknown']);
+const declaredReadRefusals = new WeakMap<object, string>();
+
+// The registered reader projects its own refusal from the original Read.
+export function retainDeclaredReadRefusal(error: Error, diagnostic: string) {
+  declaredReadRefusals.set(error, diagnostic);
+}
+
+export function declaredReadRefusal(error: unknown): string | undefined {
+  return error !== null && typeof error === 'object' ? declaredReadRefusals.get(error) : undefined;
+}
 
 export class AcquisitionOpenError extends Error {
   declare readonly code: string;
@@ -38,6 +48,8 @@ export class AcquisitionOpenError extends Error {
     this.code = this.message;
     this.outcome = outcome;
     this.recovery = recovery;
+    const diagnostic = declaredReadRefusal(cause);
+    if (diagnostic !== undefined) retainDeclaredReadRefusal(this, diagnostic);
     if (classificationFailed) Object.defineProperty(this, 'classificationFailure',
       {value: classificationFailure});
   }

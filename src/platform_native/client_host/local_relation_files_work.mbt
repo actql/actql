@@ -728,7 +728,10 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
     snapshots.map(ports => (ports.1)()).unwrap_or(true) &&
     retire.map(close => close()).unwrap_or(true)
   })
-  let mut acquisition_failure : NativeClientSourceWorkIssue? = None
+  let mut acquisition_failure : (
+    NativeClientSourceWorkIssue,
+    NativeLocalSourceReadFailure?,
+  )? = None
   let acquire_task = async fn(
     slot : @local.ClientInstalledPendingSourceSlot,
     original : @local.ClientInstalledManagedRun,
@@ -780,13 +783,13 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
       let observed = read(() => access.require_execution_current(first) is Ok(_))
       retain_site_cleanup(observed.close)
       guard observed.capture is Some(capture) else {
-        acquisition_failure = Some(Configuration)
+        acquisition_failure = Some((Configuration, observed.failure))
         return Err(@local.Fenced)
       }
       return Ok(capture)
     }
     acquire(slot.occurrence, Some((slot, original))).map_err(issue => {
-      acquisition_failure = Some(issue)
+      acquisition_failure = Some((issue, None))
       @local.Fenced
     })
   }
@@ -798,7 +801,7 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
       PendingWholeCapture(issue) => CaptureIdentity(issue)
       PendingWholeInput(issue) => InstalledCapture(issue)
     }
-    acquisition_failure = Some(original)
+    acquisition_failure = Some((original, None))
     @local.Fenced
   }
   let capture_received = () => {
@@ -812,7 +815,7 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
       owner.capture_times = Some((started, value.1))
     })
     .map_err(issue => {
-      acquisition_failure = Some(issue)
+      acquisition_failure = Some((issue, None))
       @local.Fenced
     })
   }
@@ -851,12 +854,12 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
           })
         })
         .map_err(issue => {
-          acquisition_failure = Some(issue)
+          acquisition_failure = Some((issue, None))
           @local.Fenced
         })
       },
       refuse: issue => {
-        acquisition_failure = Some(KeyedSource(issue))
+        acquisition_failure = Some((KeyedSource(issue), None))
         @local.Fenced
       },
     }
@@ -912,26 +915,32 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
       .map_err(issue => issue.0)
   }
   let computed = match progress {
-    Err(failure) =>
+    Err(failure) => {
+      let (issue, diagnostic) = match
+        (access.base.primary, acquisition_failure) {
+        (Some(issue), _) =>
+          (NativeClientSourceWorkIssue::OriginalOperation(issue), None)
+        (None, Some(failure)) => failure
+        (None, None) =>
+          (
+            model_failure_holder
+            .bind(value => value.val)
+            .unwrap_or(
+              LocalExecution(
+                @local.local_values_execution_failure_issue(failure),
+              ),
+            ),
+            None,
+          )
+      }
       return Err(
         relation_file_work_failure(
-          match (access.base.primary, acquisition_failure) {
-            (Some(issue), _) => OriginalOperation(issue)
-            (None, Some(issue)) => issue
-            (None, None) =>
-              model_failure_holder
-              .bind(value => value.val)
-              .unwrap_or(
-                LocalExecution(
-                  @local.local_values_execution_failure_issue(failure),
-                ),
-              )
-          },
+          issue,
           access=Some(access.base),
           entry=Some(entry),
           failed_acquisition=if acquisition_failure is Some(_) &&
             start is FirstValuesStart(start) {
-            Some((start, managed))
+            Some({ start, managed, failure: diagnostic, })
           } else {
             None
           },
@@ -952,6 +961,7 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
           }),
         ),
       )
+    }
     Ok(value) => value
   }
   owner.execution = Some(computed)

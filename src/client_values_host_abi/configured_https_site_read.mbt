@@ -279,13 +279,14 @@ extern "js" fn NodeConfiguredHttpsSite::read_original(
 extern "js" fn NodeConfiguredHttpsSiteOutcome::read_fields(
   self : Self,
   captured : (@rows.RowSourceCapture, () -> Bool) -> @installed_host.NativeLocalSiteReadOutcome,
-  refused : (() -> Bool, Bool) -> @installed_host.NativeLocalSiteReadOutcome,
-  recovering : (() -> @js_async.Promise[Bool]) -> @installed_host.NativeLocalSiteReadOutcome,
+  refused : (() -> Bool, Bool, String) -> @installed_host.NativeLocalSiteReadOutcome,
+  recovering : (() -> @js_async.Promise[Bool], String) -> @installed_host.NativeLocalSiteReadOutcome,
 ) -> @installed_host.NativeLocalSiteReadOutcome =
   #| (outcome, captured, refused, recovering) => {
   #|   if (outcome.capture !== undefined) return captured(outcome.capture, outcome.close);
-  #|   if (outcome.recover !== undefined) return recovering(outcome.recover);
-  #|   return refused(outcome.close, outcome.stopped);
+  #|   const code = typeof outcome.failureCode === 'string' ? outcome.failureCode : '';
+  #|   if (outcome.recover !== undefined) return recovering(outcome.recover, code);
+  #|   return refused(outcome.close, outcome.stopped, code);
   #| }
 
 ///|
@@ -320,6 +321,28 @@ fn retry_site_physical_close(
       }
     }
   }
+}
+
+///|
+fn NodeConfiguredHttpsSiteOutcome::observe(
+  self : Self,
+) -> @installed_host.NativeLocalSiteReadOutcome {
+  let refused = (close, stopped, code) => @installed_host.NativeLocalSiteReadOutcome::{
+    capture: None,
+    close,
+    stopped,
+    failure: @installed_host.admit_native_local_source_read_failure(code),
+  }
+  self.read_fields(
+    (capture, close) => {
+      capture: Some(capture),
+      close,
+      stopped: false,
+      failure: None,
+    },
+    refused,
+    (recover, code) => refused(retry_site_physical_close(recover), false, code),
+  )
 }
 
 ///|
@@ -400,17 +423,15 @@ fn NodeConfiguredHttpsSite::physical_ports(
           configured_https_source_facts,
         )
         .wait() catch {
-          _ => return { capture: None, close: () => false, stopped: false, }
+          _ =>
+            return {
+              capture: None,
+              close: () => false,
+              stopped: false,
+              failure: None,
+            }
         }
-      original.read_fields(
-        (capture, close) => { capture: Some(capture), close, stopped: false, },
-        (close, stopped) => { capture: None, close, stopped, },
-        recover => {
-          capture: None,
-          close: retry_site_physical_close(recover),
-          stopped: false,
-        },
-      )
+      original.observe()
     },
     read_keyed: async fn(input) noraise {
       let original = self

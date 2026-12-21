@@ -688,42 +688,55 @@ test('retained GitHub rows keep Event times through a fixed window', async t => 
 
 test('retained row source admits its exact row ceiling and refuses one more',
   async t => {
-    const observations: Observation[] = [];
-    const setup = await installation(t, {retainedRelationOutput: true,
-      observe(name, detail) { observations.push([name, detail]); }});
+    const setup = await installation(t);
     const repository = setup.state.repositories.get('R_hello')!;
     repository.issues = Array.from({length: 100}, (_, index) =>
       ({number: index + 1}));
     setup.state.pageSize = 100;
     await setup.publish();
-    const {client} = await setup.open();
+    const open = await setup.adopt();
+    const {client, close} = await open();
     const exact = await client.startSource(program, {format: 'json',
       submissionRef: client.newSubmission({nonce: 'github-retained-exact-row-ceiling'})});
     const exactState = await exact.wait();
     assert.equal(exactState.status, 'succeeded', JSON.stringify(exactState));
-    assert.deepEqual(await exact.result('issues').all(),
-      Array.from({length: 100}, (_, index) => ({number: String(index + 1),
-        title: `Issue ${index + 1}`, author: 'octocat'})));
+    const expected = Array.from({length: 100}, (_, index) => ({number: String(index + 1),
+      title: `Issue ${index + 1}`, author: 'octocat'}));
+    assert.deepEqual(await exact.result('issues').all(), expected);
     const beforeExtra = listings(setup.api).length;
+    assert.equal(beforeExtra, 1);
     repository.issues.push({number: 101});
     const submissionRef = client.newSubmission({nonce: 'github-retained-one-over-row-ceiling'});
     const excess = await client.startSource(program, {format: 'json',
       submissionRef});
     const excessState = await excess.wait();
     assert.equal(excessState.status, 'failed', JSON.stringify(excessState));
-    assert.ok(observations.some(([name, detail]) =>
-      name === 'dispatch_failed' && detail.code === 'GitHubReadRowLimit'),
-    JSON.stringify(observations));
+    const rowLimit = {code: 'ACTQL_E_SOURCE_ROW_LIMIT', message: 'GitHubReadRowLimit'};
+    assert.deepEqual(excessState.terminal_error, rowLimit);
+    assert.equal(excessState.control?.physical_stop, 'confirmed');
     assert.equal(excessState.result_available, false);
     assert.equal(excessState.result_availability.issues.state, 'unavailable');
     await assert.rejects(excess.result('issues').all(),
       {code: 'ResultAccessDenied'});
     assert.equal(listings(setup.api).length, beforeExtra + 2);
     assert.deepEqual(await carrierSnapshots(setup.root), []);
+    const requests = setup.api.seen().length;
     const resent = await client.startSource(program, {format: 'json',
       submissionRef});
     assert.deepEqual(resent.ref, excess.ref);
     assert.equal(listings(setup.api).length, beforeExtra + 2);
+    await client.close();
+    await close();
+    const reopened = await open();
+    const cold = await reopened.client.startSource(program, {format: 'json',
+      submissionRef});
+    assert.deepEqual(cold.ref, excess.ref);
+    const coldState = await cold.status();
+    assert.equal(coldState.status, 'failed');
+    assert.deepEqual(coldState.terminal_error, rowLimit);
+    assert.equal(coldState.result_availability.issues.state, 'unavailable');
+    assert.deepEqual(await (await reopened.client.attach(exact.ref)).result('issues').all(), expected);
+    assert.equal(setup.api.seen().length, requests);
   });
 
 const twoRowSourceProgram = (): Program =>

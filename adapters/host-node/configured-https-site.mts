@@ -1,4 +1,4 @@
-import {acquisitionOutcome} from '../host-common/acquisition-outcome.mjs';
+import {acquisitionOutcome, declaredReadRefusal} from '../host-common/acquisition-outcome.mjs';
 import {checked} from '../host-common/runtime-result.mjs';
 import {closeInstalledAccountConstruction, completeInstalledSourceInitialization,
   createInstalledHostServices, retireInstalledSourceInitialization} from './installed-host-services.mjs';
@@ -50,10 +50,11 @@ const stoppedRead = () => ({capture: undefined, close: () => true, stopped: true
 
 function failedRead(cause: unknown) {
   const {outcome, recovery} = acquisitionOutcome(cause);
-  if (outcome === 'not_started' || outcome === 'stopped') return stoppedRead();
-  if (recovery === undefined) return {capture: undefined, close: () => false, stopped: false};
+  const failureCode = declaredReadRefusal(cause);
+  if (outcome === 'not_started' || outcome === 'stopped') return {...stoppedRead(), failureCode};
+  if (recovery === undefined) return {capture: undefined, close: () => false, stopped: false, failureCode};
   const held = recovery as Recovery;
-  return {recover: async () => {
+  return {failureCode, recover: async () => {
     await held.close();
     return await held.cleanup() !== false && held.cleanupPending() === false;
   }};

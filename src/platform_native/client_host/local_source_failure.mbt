@@ -1,4 +1,36 @@
 ///|
+/// Provider diagnostics admitted for a public Source terminal.
+pub enum NativeLocalSourceReadFailure {
+  GitHubReadRowLimit
+}
+
+///|
+fn NativeLocalSourceReadFailure::diagnostic(self : Self) -> (String, String) {
+  match self {
+    GitHubReadRowLimit => ("ACTQL_E_SOURCE_ROW_LIMIT", "GitHubReadRowLimit")
+  }
+}
+
+///|
+pub fn admit_native_local_source_read_failure(
+  code : String,
+) -> NativeLocalSourceReadFailure? {
+  let failure = NativeLocalSourceReadFailure::GitHubReadRowLimit
+  if code == failure.diagnostic().1 {
+    Some(failure)
+  } else {
+    None
+  }
+}
+
+///|
+priv struct NativeLocalFailedSourceWork {
+  start : NativeClientWorkFirstStart
+  managed : @local.ClientInstalledManagedRun
+  failure : NativeLocalSourceReadFailure?
+}
+
+///|
 struct NativeLocalSourceAcquisitionFailure {
   managed : @local.ClientInstalledManagedRun
   mut managed_return : Result[Unit, @local.ClientInstalledManagedRunIssue]?
@@ -57,8 +89,7 @@ fn finish_original_local_source_failure(
 fn NativeLocalJournalCapture::defer_late_source_failure(
   self : Self,
   operation : NativeLocalStoreOperation,
-  managed : @local.ClientInstalledManagedRun,
-  start : NativeClientWorkFirstStart,
+  source : NativeLocalFailedSourceWork,
   publisher : NativeLocalPublisherBinding,
   reference : NativeClientSubmissionReference,
   compiled : @host.ClientCompiledRun,
@@ -73,18 +104,19 @@ fn NativeLocalJournalCapture::defer_late_source_failure(
       return true
     }
     self.with_original_read(_ => {
-      if finish_stopped_source_execution(operation, managed, returned) {
+      if finish_stopped_source_execution(operation, source.managed, returned) {
         attempted.val = true
         if cancelled {
           self.finish_original_pure_cancelled(publisher, reference, compiled)
           |> ignore
         } else {
           self.retain_original_work_failure_in_original_read(
-            start,
+            source.start,
             publisher,
             reference,
             @host.client_compiled_run_result_names(compiled),
             now(),
+            source_failure=source.failure,
           )
           |> ignore
         }
@@ -95,7 +127,7 @@ fn NativeLocalJournalCapture::defer_late_source_failure(
     })
     is Ok(true)
   }
-  { managed, managed_return: None, finish, }
+  { managed: source.managed, managed_return: None, finish, }
 }
 
 ///|
@@ -110,6 +142,7 @@ fn NativeLocalJournalCapture::retain_original_work_failure_in_original_read(
   observed_at : String,
   execution_unknown~ : Bool = false,
   failure_message~ : String? = None,
+  source_failure~ : NativeLocalSourceReadFailure? = None,
   model_failure~ : @publication.BoundModelHttpFailure? = None,
   stopped_http_entry~ : (@publication.BoundModelInvocationScope, Int32, String)? = None,
 ) -> Result[NativeClientSavedRunState, NativeLocalAdoptionIssue] {
@@ -271,6 +304,13 @@ fn NativeLocalJournalCapture::retain_original_work_failure_in_original_read(
                 is Ok(run_id) else {
                 return Err(CustodyLost)
               }
+              let (code, message) = match source_failure {
+                Some(failure) => {
+                  let (code, message) = failure.diagnostic()
+                  (Some(code), Some(message))
+                }
+                None => (None, failure_message)
+              }
               @publication.issue_effect_free_unpublished_run_state_wire(
                 run_id,
                 observed_at,
@@ -286,7 +326,8 @@ fn NativeLocalJournalCapture::retain_original_work_failure_in_original_read(
                   Some(Failed)
                 },
                 execution_unknown~,
-                failure_message~,
+                failure_code=code,
+                failure_message=message,
               )
             }
           }

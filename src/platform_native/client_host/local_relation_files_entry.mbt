@@ -34,6 +34,7 @@ pub(all) struct NativeLocalSiteReadOutcome {
   capture : @rows.RowSourceCapture?
   close : () -> Bool
   stopped : Bool
+  failure : NativeLocalSourceReadFailure?
 }
 
 ///|

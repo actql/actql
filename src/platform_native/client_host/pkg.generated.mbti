@@ -92,6 +92,8 @@ pub fn admit_native_local_source_installation(String, String, operator_configura
 
 pub fn admit_native_local_source_original(String, Bytes, operator_configuration? : Bool, funding? : (Int64, Int64) -> Bool) -> NativeLocalSourceInstallation raise NativeLocalOperatorSettingsIssue
 
+pub fn admit_native_local_source_read_failure(String) -> NativeLocalSourceReadFailure?
+
 pub fn[Input, Providers] admit_original_recovered_model_work(@client_local_host.ClientRequestPreparation[Input], Input, @run_publication_host.ClientRequestIdentity, @actql/actql/run_publication.PublicationContract, NativeSavedModelWorkPreparation[Providers], @client_local_host.ClientInstalledSequenceContracts, (Int32, @execution_relation.GeneratedSequence, @execution_relation.GeneratedSequence?) -> @local.ManagedProvider, (NativeLocalModelReadOwnership) -> Unit) -> Result[(@client_local_host.ClientInstalledManagedRun, @client_local_host.ClientLocalRequirements), NativeRecoveredModelAdmissionIssue]
 
 pub fn begin_existing_native_local_host_adoption_in_current_read_context_with_custody(String, String, String, String, String, @signature.Library, Int32, root_primitives? : @physical_ports.LocalFilesystemPrimitives[@filesystem.NativeFilesystemIssue], configuration_files? : Array[String], managed_root_path? : String?) -> Result[NativeLocalAdoptionSession, NativeLocalAdoptionOpenFailure]
@@ -3847,6 +3849,7 @@ pub(all) struct NativeLocalSiteReadOutcome {
   capture : @client_row_source_host.RowSourceCapture?
   close : () -> Bool
   stopped : Bool
+  failure : NativeLocalSourceReadFailure?
 }
 
 pub(all) struct NativeLocalSiteSources {
@@ -3863,6 +3866,10 @@ pub(all) enum NativeLocalSourceInstallation {
   HttpsSite(NativeLocalHttpsSiteSourceOriginal)
 }
 pub fn NativeLocalSourceInstallation::site_file_is_selected(Self, Array[String]) -> Bool
+
+pub enum NativeLocalSourceReadFailure {
+  GitHubReadRowLimit
+}
 
 pub(all) enum NativeLocalSourceSavePreparationIssue {
   ResultContexts(NativeClientSourcePublicationIssue)

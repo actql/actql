@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {AcquisitionOpenError, acquisitionFailure, acquisitionOutcome,
-  acquisitionEndHandoff} from './acquisition-outcome.mjs';
+  acquisitionEndHandoff, declaredReadRefusal, retainDeclaredReadRefusal} from './acquisition-outcome.mjs';
 
 test('throwing code classification preserves the original reason and stated outcome', () => {
   for (const secondary of [undefined, null, false, Object.freeze(new Error('CodeGetterFailure'))]) {
@@ -74,6 +74,19 @@ test('existing inner acquisition keeps its original end statement and recovery',
   const handoff = acquisitionEndHandoff(); assert.equal(handoff.retain(inner), inner);
   assert.deepEqual(handoff.outcome(), {outcome: 'unknown', recovery});
   assert.throws(() => acquisitionFailure(reason, 'invalid'), {message: 'InvalidAcquisitionOutcome'});
+});
+
+test('only the original declared read refusal survives acquisition wrapping', () => {
+  const reason = Object.freeze(Object.assign(new Error('DeclaredReadRefusal'), {code: 'DeclaredReadRefusal'}));
+  const unrelated = acquisitionFailure(reason, 'stopped');
+  assert.equal(declaredReadRefusal(unrelated), undefined);
+  retainDeclaredReadRefusal(reason, 'DeclaredReadRefusal');
+  const inner = acquisitionFailure(reason, 'stopped');
+  const outer = new AcquisitionOpenError(inner, 'unknown');
+  assert.equal(declaredReadRefusal(inner), 'DeclaredReadRefusal');
+  assert.equal(declaredReadRefusal(outer), 'DeclaredReadRefusal');
+  assert.equal(outer.cause, inner);
+  assert.equal(declaredReadRefusal(unrelated), undefined);
 });
 
 test('primitive normal Error and plain-object reasons preserve existing labels and identities', () => {

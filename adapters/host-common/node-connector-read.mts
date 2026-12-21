@@ -3,6 +3,7 @@
 import {withHttpsCredentialRunResponseOriginal} from '../site-node/https-credential-resource.mjs';
 import {invokeScopedCredentialOperation, invocationBindingsMatch} from './owned-invocation-context.mjs';
 import {credentialHttpAdmission} from './remote-credential-control.mjs';
+import {retainDeclaredReadRefusal} from './acquisition-outcome.mjs';
 
 type Method<Result = unknown> = (...args: unknown[]) => Result;
 export type Transport = Parameters<typeof invokeScopedCredentialOperation>[0];
@@ -43,9 +44,9 @@ type Execution = Readonly<{
   prepare(): Preparation; run(read: unknown, ports: Ports): Promise<ReadOutput>;
   current?(): void;
 }>;
-const fail: (code: string, details?: object) => never = (code, details = {}) => {
-  throw Object.assign(new Error(code), {code, ...details});
-};
+const connectorReadError = (code: string, details = {}) =>
+  Object.assign(new Error(code), {code, ...details});
+const fail: (code: string) => never = code => { throw connectorReadError(code); };
 // Escaped failures retain the original read until the Reader retires it.
 // Ticket consumption and codec retirement do not release these aliases or ACK
 // the Credential/RowRun owners. No public field exposes or manufactures them.
@@ -140,12 +141,14 @@ export async function runNodeConnectorRead({credential, callResource, authorizat
     const output = await run(prefix.read, ports);
     if (output.kind === 'stopped') {
       const code = output.hasCause ? (output.cause as CodedCause)?.code ?? output.code : output.code;
-      fail(code, {
+      const failure = connectorReadError(code, {
         stopped: true, ...JSON.parse(output.detailsWire),
         acceptedPages: Object.freeze(output.acceptedPages.map(page => Object.freeze(page))),
         unfetched: Object.freeze(output.unfetched),
         ...(output.hasCause ? {cause: output.cause} : {}),
       });
+      if (!output.hasCause) retainDeclaredReadRefusal(failure, output.code);
+      throw failure;
     }
     return Object.freeze(output.pages.map(page => Object.freeze(page)));
   } catch (cause) {

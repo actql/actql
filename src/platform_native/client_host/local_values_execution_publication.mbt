@@ -687,10 +687,7 @@ priv struct NativeLocalSourcePublicationWork {
     (@native_publication.NativePreparedCapturedRunPublication, Int32),
     NativeLocalValuesExecutionPublicationIssue,
   ]
-  stopped_source : (
-    NativeClientWorkFirstStart,
-    @local.ClientInstalledManagedRun,
-  )?
+  stopped_source : NativeLocalFailedSourceWork?
 }
 
 ///|
@@ -721,7 +718,7 @@ async fn NativeLocalJournalCapture::drive_original_local_source_publication(
     stop~,
   )
   let managed_return = stopped_source.map(source => {
-    @local.retire_installed_managed_run(source.1)
+    @local.retire_installed_managed_run(source.managed)
   })
   if operation.return_business_to_original_read() is Err(issue) {
     return match saved {
@@ -731,20 +728,21 @@ async fn NativeLocalJournalCapture::drive_original_local_source_publication(
   }
   retain(BusinessEntered(false))
   if saved is Err(issue) &&
-    stopped_source is Some((start, managed)) &&
+    stopped_source is Some(source) &&
     managed_return is Some(returned) &&
-    finish_stopped_source_execution(operation, managed, returned) {
+    finish_stopped_source_execution(operation, source.managed, returned) {
     if stop_requested {
       return self
         .finish_original_pure_cancelled(publisher, reference, run.compiled)
         .map(value => (value, None))
     }
     if self.retain_original_work_failure_in_original_read(
-        start,
+        source.start,
         publisher,
         reference,
         @host.client_compiled_run_result_names(run.compiled),
         now(),
+        source_failure=source.failure,
       )
       is Ok(confirmed) {
       return Ok((confirmed, Some(issue)))
@@ -858,15 +856,19 @@ async fn NativeLocalJournalCapture::publish_original_resident_source(
                 Progress(issue) => (issue, false)
               }
               if finish_stopped && work.original_start is Some(start) {
+                let source : NativeLocalFailedSourceWork = {
+                  start,
+                  managed: entry.managed,
+                  failure: None,
+                }
                 if work.close() {
                   original.work = None
-                  stopped_source = Some((start, entry.managed))
+                  stopped_source = Some(source)
                 } else {
                   original.acquisition_failure = Some(
                     self.defer_late_source_failure(
                       operation,
-                      entry.managed,
-                      start,
+                      source,
                       publisher,
                       reference,
                       run.compiled,
@@ -937,12 +939,11 @@ async fn NativeLocalJournalCapture::publish_original_local_file(
         Ok(_) => None
         Err(failure) => {
           let stopped = failure.take_closed_acquisition()
-          if failure.failed_acquisition is Some((start, managed)) {
+          if failure.failed_acquisition is Some(source) {
             original.acquisition_failure = Some(
               self.defer_late_source_failure(
                 operation,
-                managed,
-                start,
+                source,
                 publisher,
                 selection.original.reference,
                 run.compiled,
