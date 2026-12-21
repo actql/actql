@@ -66,10 +66,17 @@ export function adoptedDuckDbSourceAccount(sourceRefs: readonly string[], result
   ]};
 }
 
-export async function adoptNativeDuckDbSources({directory, sources, checkedEnvironment, capacity, reverseSourceFields,
+export async function adoptNativeDuckDbSources(options: AdoptedDuckDbSources,
+packageDirectory: string, duckdbPackage?: string) {
+  const {runtime, configurationDirectory} = await writeNativeDuckDbSources(options, packageDirectory, duckdbPackage);
+  await adoptNativeLocalForTest({runtime, directory: options.directory, configurationDirectory,
+    environment: options.environment});
+  return join(configurationDirectory, 'account.json');
+}
+
+export async function writeNativeDuckDbSources({directory, sources, checkedEnvironment, capacity, reverseSourceFields,
   resultNames = ['main'], cancellation = false, sourceRead = 'allow', store, standardResultStore,
-  configuredHttps, searchRevisions, delegatedSource,
-  environment: processEnvironment}: AdoptedDuckDbSources,
+  configuredHttps, searchRevisions, delegatedSource}: AdoptedDuckDbSources,
 packageDirectory: string, duckdbPackage = join(packageDirectory, 'package.json')) {
   const runtime = await realpath(join(packageDirectory, '_build/local-runtime'));
   const artifact = JSON.parse(await readFile(join(runtime, 'artifact.json'), 'utf8'));
@@ -151,8 +158,7 @@ packageDirectory: string, duckdbPackage = join(packageDirectory, 'package.json')
   }
   await Promise.all(Object.entries(documents).map(([name, bytes]) =>
     writeFile(join(configurationDirectory, name), bytes, {flag: 'wx'})));
-  await adoptNativeLocalForTest({runtime, directory, configurationDirectory, environment: processEnvironment});
-  return join(configurationDirectory, 'account.json');
+  return {runtime, configurationDirectory};
 }
 
 // The parent harness invokes only setup from the checkout. Submissions and

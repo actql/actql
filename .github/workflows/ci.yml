@@ -2643,6 +2643,8 @@ jobs:
       - name: Test packed acquired INFER capture and replay
         if: ${{ matrix.group == 'infer' && !cancelled() && steps.client-inputs.outcome == 'success' }}
         id: packed-acquired-infer
+        env:
+          ACTQL_TEST_NATIVE_LOCAL_CLI: ${{ runner.temp }}/client-native-local/actql-native-client
         run: node scripts/test-packed-acquired-infer.mjs
       - name: Retain packed acquired INFER evidence
         if: matrix.group == 'infer' && always() && steps.packed-acquired-infer.outputs.evidence-directory != ''
