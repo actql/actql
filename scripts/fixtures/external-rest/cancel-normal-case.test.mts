@@ -20,6 +20,7 @@ import {externalRestConfiguration} from './configuration.mjs';
 import {runInstalledFamilyProcess} from './fixture-source/adapters/host-node/fixtures/installed-family-process.fixture.mjs';
 import {prepareExternalRestCohort} from './installed-modules.mjs';
 import {publishStandardRestBarrier} from './publish-barrier.mjs';
+import {adoptExternalRestCancellationSource} from './adopted-source.mjs';
 
 type CaseInput = Parameters<typeof prepareExternalRestCohort>[0] & {
   kind: 'actql-standard-rest-normal/0.1'; outputRoot: string; accountConfigurationPath: string; mode: 'paged';
@@ -143,10 +144,15 @@ test('one generated npm REST connector cancels during its held original second p
     const prepared = externalRestConfiguration(family, {connectorId: 'rest-acme',
       profileVersion: 'actql-installed-acme-rest-source/0.1'});
     for (const [name, value] of Object.entries(prepared.files)) await family.writeProjectInput(name, JSON.stringify(value));
+    const fixtureSecretPath = family.providerTokenPath;
+    assert(fixtureSecretPath);
+    await adoptExternalRestCancellationSource({consumerRoot: consumer, connectorPackage: '@actql-connectors/acme',
+      directory: family.paths.state, profilePath: prepared.installation.sourceProfilePath,
+      resolveSecret: () => readFile(fixtureSecretPath, 'utf8')});
     const descriptor = join(output, 'consumer.json'), resultRoot = join(output, 'public');
     await save(descriptor, {consumerRoot: consumer, connectorPackage: '@actql-connectors/acme',
       connectorId: 'rest-acme', outputRoot: resultRoot, mode: selected.mode,
-      fixtureSecretPath: family.providerTokenPath, installation: prepared.installation,
+      fixtureSecretPath, installation: {directory: family.paths.state},
       stateRoots: [family.paths.state, family.paths.credentialJournal]});
     const child = fileURLToPath(new URL('./cancel-consumer.mjs', import.meta.url));
     const childEnv = {...env, HOME: family.paths.home};

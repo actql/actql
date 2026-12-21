@@ -10,11 +10,10 @@ import {externalRestProgram, externalRestProvider} from './provider.fixture.mjs'
 import {loadExternalRestModules} from './installed-modules.mjs';
 
 import type {Client} from '@actql/node';
-import type {HostInstallation} from '@actql/local-node';
 
 type Configuration = {
   consumerRoot: string; outputRoot: string; connectorPackage: string; connectorId: string; stateRoots: string[];
-  installation: Pick<HostInstallation, 'authorization' | 'directory' | 'sourceProfilePath' | 'sourceProfilePaths'>;
+  installation: {directory: string};
   fixtureSecretPath: string; mode?: string;
 };
 
@@ -23,7 +22,7 @@ assert(configurationPath && phase === 'cancel',
   'Usage: consumer.mjs <fresh-own-configuration.json> cancel');
 const configuration: Configuration = JSON.parse(await readFile(configurationPath, 'utf8'));
 const consumerRoot = resolve(configuration.consumerRoot);
-const {connect, publicSdk, connectorTable, paths: productModules,
+const {connect, publicSdk, paths: productModules,
   loadedInstallationExports} = await loadExternalRestModules({consumerRoot,
   connectorPackage: configuration.connectorPackage});
 const outputRoot = resolve(configuration.outputRoot, phase);
@@ -33,7 +32,7 @@ await writeFile(join(outputRoot, 'installation-module.json'), JSON.stringify({
   HostOpened: false,
 }, null, 2) + '\n', {flag: 'wx'});
 const startedAt = new Date().toISOString(), started = performance.now();
-const sourceProfileKeys = ['authorization', 'directory', 'sourceProfilePath', 'sourceProfilePaths'];
+const sourceProfileKeys = ['directory'];
 assert(configuration.installation && Object.keys(configuration.installation)
   .every(key => sourceProfileKeys.includes(key)), 'Only original public installation configuration is accepted');
 externalRestProvider({mode: configuration.mode});
@@ -41,8 +40,7 @@ let secretResolutions = 0;
 let client: Client;
 try {
   client = await connect({mode: 'local', owner: 'local', installation: {
-    ...configuration.installation,
-    connectorTable,
+    directory: configuration.installation.directory,
     // One ordinary Host secret resolver, outside all author/provider code.
     async resolveSourceSecret() {
       secretResolutions++;

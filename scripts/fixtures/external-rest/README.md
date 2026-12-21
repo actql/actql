@@ -124,7 +124,9 @@ The prepared ordinary case retains that same explicit observation dependency.
 ## Opt-in cancellation and construction controls
 
 `cancel-normal-case.test.mjs` consumes the same explicit descriptor as the
-positive normal case, with `mode: "paged"`. It holds the original second
+positive normal case, with `mode: "paged"`. It uses the matching staged
+Native adopter in `ACTQL_TEST_NATIVE_LOCAL_CLI` and the installed Local runtime
+from the selected cohort. It holds the original second
 cursor response through the existing asynchronous HTTPS handler, captures
 the admitted original Run, and sends one public cancellation with its observed
 control revision. Acceptance, the later `cancelled`/physical-stop observation,
