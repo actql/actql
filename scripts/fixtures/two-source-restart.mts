@@ -26,7 +26,7 @@ type Journal = ReturnType<typeof readTwoSourceJournal>;
 type Configuration = {
   root: string; fixtureDirectory: string; installation: Installation;
   authorization: PublicHostInput['authorization'];
-  runtime: {sdk: string; local: string; embeddedLocal: boolean; duckdbPackage: string};
+  runtime: {sdk: string; local: string; duckdbPackage: string};
 };
 type ObservationDetail = {task?: number; ref?: RunReference};
 type InspectAcquisition = (input: {requestId: string; principalId: string;
@@ -74,15 +74,8 @@ const adoptedSecondSourceInterruption =
   (stoppedBeforeRightSource && ['cancel-second-boundary', 'recover-cancelled-second'].includes(action));
 const adoptedAcceptance = action === 'public-success' || action === 'retained' || adoptedRestart || valuesReplay ||
   adoptedSecondSourceInterruption;
-const sdk: Pick<typeof import('@actql/node'), 'connect'> = await import(adoptedAcceptance ? '@actql/node' : runtime.sdk);
-const local: {
-  connectEmbeddedLocal: (options: NodeConnectionOptions) => Promise<Client>;
-  openInstalledRemoteHttpHost: PublicHostInput['openInstalledRemoteHttpHost'];
-} = await import(adoptedAcceptance ? '@actql/local-node/http-host' : runtime.local);
-const connect: PublicHostInput['connect'] = !adoptedAcceptance && runtime.embeddedLocal
-  ? options => options.mode === 'local' ? local.connectEmbeddedLocal(options) : sdk.connect(options)
-  : sdk.connect;
-const {openInstalledRemoteHttpHost} = local;
+const {connect}: Pick<typeof import('@actql/node'), 'connect'> =
+  await import(adoptedAcceptance ? '@actql/node' : runtime.sdk);
 const duckdb = createRequire(runtime.duckdbPackage)('@duckdb/node-api');
 const fixture = await loadTwoSourceFixtures(fixtureDirectory);
 const tls = {key: await readFile(resolve(root, 'remote.key')),
@@ -738,6 +731,8 @@ if (valuesReplay) {
   await exerciseAdoptedSecondSourceInterruption();
 } else if (action === 'combined-crash' || action === 'combined-resume') {
   assert.equal(caseName, 'https-delegated-source');
+  const {openInstalledRemoteHttpHost}: Pick<PublicHostInput, 'openInstalledRemoteHttpHost'> =
+    await import(runtime.local);
   const directory = resolve(root, `${caseName}-state`);
   const journalPath = resolve(directory, 'state/client.sqlite3');
   const profilePath = resolve(root, `${caseName}.profile.json`);

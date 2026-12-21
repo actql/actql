@@ -73,7 +73,7 @@ try {
   const configuration = resolve(root, 'two-source-configuration.json');
   await writeFile(configuration, JSON.stringify({root, fixtureDirectory, installation,
     authorization, runtime: {sdk: '@actql/node', local: '@actql/local-node/http-host',
-      embeddedLocal: false, duckdbPackage}}, null, 2) + '\n');
+      duckdbPackage}}, null, 2) + '\n');
   async function runChild(action: string, caseName = action, expectedSignal?: NodeJS.Signals) {
     const started = performance.now();
     const result = spawnSync(process.execPath, [driver, configuration, action, caseName],
