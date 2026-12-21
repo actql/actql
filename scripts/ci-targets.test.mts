@@ -1774,7 +1774,20 @@ test('REST demand controls have one prepared public package owner without narrow
   const adapters = steps.findIndex(step => stepCalls(step, 'scripts/build-local-node-adapters.mjs'));
   assert(adapters >= 0 && adapters < steps.indexOf(owner));
   assert(jobs.host.needs.includes('native-cli-linux-local'));
-  assert.deepEqual(jobs['host-connectors'].needs, ['select-targets']);
+  const connectors = jobs['host-connectors'];
+  assert.deepEqual(connectors.needs, ['select-targets', 'native-cli-linux-local']);
+  const runtimePreparation = connectors.steps.findIndex(step => step.id === 'host-runtime-preparation');
+  const stage = connectors.steps.findIndex(step => step.id === 'connector-local-runtime');
+  const inventory = connectors.steps.findIndex(step => stepCalls(step, 'scripts/test-packed-installed-connectors.mjs'));
+  assert(runtimePreparation >= 0 && runtimePreparation < stage && stage < inventory);
+  const staged = connectors.steps[stage];
+  assert.equal(staged.uses, './.github/actions/stage-linux-local-runtime');
+  for (const member of ['artifact-id', 'artifact-run-id', 'artifact-run-attempt', 'artifact-source-sha', 'manifest-sha256']) {
+    assert.equal(staged.with[member], '${{ needs.native-cli-linux-local.outputs.' + member + ' }}');
+  }
+  assert(connectors.steps[inventory].if?.includes("steps.connector-local-runtime.outcome == 'success'"));
+  assert(staged.with['test-cli-path']);
+  assert.equal(staged.with['test-cli-path'], connectors.steps[inventory].env.ACTQL_TEST_NATIVE_LOCAL_CLI);
   assert(jobs.check.needs.includes('host-connectors'));
   for (const prepare of ['scripts/build-runtime-packages.mjs', 'scripts/build-local-node-adapters.mjs']) {
     const localPrepared = local.calls.findIndex(call => call.argv.includes(prepare));

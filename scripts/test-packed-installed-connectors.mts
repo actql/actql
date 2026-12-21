@@ -1,5 +1,5 @@
-// A new producer starts without any compiled runtime or package output.
-// Only source inputs are copied; consumers install real tarballs outside it.
+// A new producer starts with source inputs and proves its build outputs absent.
+// Only the admitted Native Local payload is staged before normal prepack.
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
@@ -7,17 +7,39 @@ import {copyFile, mkdir, readFile, writeFile} from 'node:fs/promises';
 import {existsSync} from 'node:fs';
 import {join, dirname} from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {admitInstalledLocalRuntime} from '../packages/native-cli/lib/local-runtime.mjs';
 import {createOwnedScratch} from './owned-scratch.mjs';
 import {prepareCopiedTypeScript} from './copied-typescript-preparation.mjs';
 import {auditPackedPackages} from './packed-package-boundaries.mjs';
-import {packedNpmCache, normalNpmPackJsonArgs, parseNpmPackJson, normalPackSourceInputs, initializeNormalPackSourceIndex} from './packed-client-packages.mjs';
+import {checkoutState, packedNpmCache, normalNpmPackJsonArgs, parseNpmPackJson, normalPackSourceInputs, initializeNormalPackSourceIndex} from './packed-client-packages.mjs';
 import {localNodePackageInputs} from './local-node-package-inputs.mjs';
 import {preparePackedClientInstallCache} from './prepare-packed-client-install-cache.mjs';
 
 type PackEntry = {filename: string; files: {path: string; size: number}[]};
 
 const repository = fileURLToPath(new URL('../', import.meta.url));
-assert(process.env.ACTQL_TEST_NATIVE_LOCAL_CLI, 'Stage the matching Native Local adopter for GitHub inventory');
+const cli = process.env.ACTQL_TEST_NATIVE_LOCAL_CLI;
+assert(cli, 'Stage the matching Native Local adopter for GitHub inventory');
+const source = checkoutState(repository);
+assert(source.clean, 'The packed connector fixture requires the clean Native producer source');
+
+const nativePackageRuntime = '_build/local-runtime';
+const stagedRuntime = join(repository, 'packages/local-node', nativePackageRuntime);
+const artifactWire = await readFile(join(stagedRuntime, 'artifact.json'));
+const artifact = JSON.parse(artifactWire.toString('utf8')) as {
+  sourceSha: string; platform: string; binarySha256: string;
+  localRuntime: Parameters<typeof admitInstalledLocalRuntime>[0]['metadata'];
+};
+assert.equal(artifact.sourceSha, source.revision, 'Packed connector Native runtime source differs');
+const binarySha256 = createHash('sha256').update(await readFile(cli)).digest('hex');
+assert.equal(binarySha256, artifact.binarySha256, 'Packed connector Native adopter differs');
+const runtimeOptions = {expected: {sourceSha: source.revision, platform: artifact.platform,
+  localRuntimeSha256: artifact.localRuntime.sha256}, metadata: artifact.localRuntime};
+const runtime = admitInstalledLocalRuntime({root: stagedRuntime, ...runtimeOptions});
+const nativeMembers = [artifact.localRuntime.path,
+  ...[...runtime.libraries, ...runtime.assets, ...runtime.licenses].map(member => member.path)];
+const nativePackageFiles = ['artifact.json', ...nativeMembers].map(member => join(nativePackageRuntime, member));
+
 const names = ['client-wire', 'sdk', 'run-host-core', 'local-node', 'node'];
 const scratch = await createOwnedScratch({parent: join(repository, '..', '.codex-scratch'),
   prefix: 'packed-installed-connectors-', label: 'fresh packed installed Connectors'});
@@ -60,6 +82,17 @@ for (const name of names) {
 }
 await prepareCopiedTypeScript({source: repository, root: producer, environment,
   run: (command, args, cwd, _environment, timeout) => run(command, args, cwd, timeout)});
+// Keep the Native cohort separate from the source index and source digests.
+// The copied producer still builds every JS asset through normal prepack.
+const producerRuntime = join(producer, 'packages/local-node', nativePackageRuntime);
+await mkdir(producerRuntime, {recursive: true});
+await writeFile(join(producerRuntime, 'artifact.json'), artifactWire, {flag: 'wx'});
+for (const member of nativeMembers) {
+  const output = join(producerRuntime, member);
+  await mkdir(dirname(output), {recursive: true});
+  await copyFile(join(stagedRuntime, member), output);
+}
+admitInstalledLocalRuntime({root: producerRuntime, ...runtimeOptions});
 const inputs = localNodePackageInputs(producer);
 const packs = [];
 for (const name of names) {
@@ -70,7 +103,7 @@ for (const name of names) {
   packs.push({name, path, sha256: createHash('sha256').update(await readFile(path)).digest('hex')});
   if (name === 'local-node') {
     for (const file of [...inputs.runtimeFiles.map(path => '_build/js/release/build/' + path),
-      ...inputs.dataFiles]) {
+      ...inputs.dataFiles, ...nativePackageFiles]) {
       assert.ok(pack.files.some(entry => entry.path === file && entry.size > 0),
         `Missing declared package payload: ${file}`);
     }
@@ -84,6 +117,9 @@ await writeFile(join(application, 'package.json'), '{"private":true,"type":"modu
 run('npm', ['install', '--ignore-scripts', '--offline', '--no-audit', '--no-fund',
   '--no-save', ...packs.map(pack => pack.path)], application);
 auditPackedPackages(application, names);
+const installedRuntime = join(application, 'node_modules/@actql/local-node', nativePackageRuntime);
+assert.deepEqual(await readFile(join(installedRuntime, 'artifact.json')), artifactWire);
+admitInstalledLocalRuntime({root: installedRuntime, ...runtimeOptions});
 for (const name of ['source-inventory.typecheck.mts', 'effect-inventory.typecheck.mts',
   'connector-table.typecheck.mts']) {
   await copyFile(join(repository, 'packages/local-node', name), join(application, name));
@@ -118,7 +154,8 @@ const effectOutput = run(process.execPath, [effectEntry], application, 120000);
 assert.match(effectOutput, /PACKED_EFFECT_INVENTORY/);
 console.log(effectOutput.trim());
 console.log('FRESH_CONNECTOR_PACKS', JSON.stringify({
-  sourceRevision: run('git', ['rev-parse', 'HEAD'], repository).trim(),
+  sourceRevision: source.revision,
+  nativeRuntime: {sourceSha: artifact.sourceSha, manifestSha256: artifact.localRuntime.sha256, binarySha256},
   copiedSourceFiles: sourceDigests.length, initiallyEmptyBuild: true,
   sourceInputSha256: createHash('sha256').update(JSON.stringify(sourceDigests)).digest('hex'),
   runtimes: await Promise.all(inputs.runtimeFiles.map(async path => ({path,

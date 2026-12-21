@@ -1156,7 +1156,7 @@ jobs:
         if: ${{ !cancelled() && steps.cold-runtime-preparation.outcome == 'success' }}
         run: node scripts/local-checks.mjs test node -- adapters/host-node/original-metadata-physical-port.test.mjs
   host-connectors:
-    needs: [select-targets]
+    needs: [select-targets, native-cli-linux-local]
     if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && !cancelled() && !inputs.performance_matrix && !inputs.packed_query_evidence_probe && needs.select-targets.result == 'success' && needs.select-targets.outputs.profile == 'full' }}
     runs-on: ubuntu-24.04
     name: host (connectors)
@@ -1177,8 +1177,21 @@ jobs:
           node scripts/stage-node-runtime.mjs --local-package
           node scripts/build-sdk-package.mjs --prepare-core-js
           node scripts/build-node-directory-native.mjs
-      - name: Test Local runtime source and external connector builds
+      - name: Stage the original Native Local runtime for the packed connector tests
+        id: connector-local-runtime
         if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' }}
+        uses: ./.github/actions/stage-linux-local-runtime
+        with:
+          artifact-id: ${{ needs.native-cli-linux-local.outputs.artifact-id }}
+          artifact-run-id: ${{ needs.native-cli-linux-local.outputs.artifact-run-id }}
+          artifact-run-attempt: ${{ needs.native-cli-linux-local.outputs.artifact-run-attempt }}
+          artifact-source-sha: ${{ needs.native-cli-linux-local.outputs.artifact-source-sha }}
+          manifest-sha256: ${{ needs.native-cli-linux-local.outputs.manifest-sha256 }}
+          test-cli-path: ${{ runner.temp }}/client-native-local/actql-native-client
+      - name: Test Local runtime source and external connector builds
+        if: ${{ !cancelled() && steps.connector-local-runtime.outcome == 'success' }}
+        env:
+          ACTQL_TEST_NATIVE_LOCAL_CLI: ${{ runner.temp }}/client-native-local/actql-native-client
         run: |
           node --test --test-name-pattern '^ordinary Local source binds its finite native delivery images to the actual build inputs$' scripts/runtime-package-inputs.test.mjs
           npm run check:local-node-source-assets
