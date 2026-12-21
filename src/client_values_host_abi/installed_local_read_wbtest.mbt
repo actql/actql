@@ -4,13 +4,17 @@ async test "an HTTPS delivery retains one pending terminal write through Host cl
   let read : InstalledLocalSavedRead = {
     connection: None,
     publication_store: local_store_access(),
-    running: false,
+    running: true,
     terminal: Some(() => {
       tries.val += 1
       tries.val == 2
     }),
   }
   assert_true(read.close() is Err(SavedRead(ReadPending)))
+  assert_eq(tries.val, 0)
+  read.running = false
+  assert_true(read.close() is Err(SavedRead(ReadPending)))
+  assert_eq(tries.val, 1)
   assert_true(read.terminal is Some(_))
   assert_true(read.close() is Ok(_))
   assert_true(read.terminal is None)

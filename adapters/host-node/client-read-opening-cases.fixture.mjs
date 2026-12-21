@@ -184,6 +184,26 @@ export function readOpeningCases(entrance) {
     }});
   }
 
+  cases.push({name: `${entrance}: adopted published Run read persists its receipt after the payload returns`, run: async () => {
+    const scratch = await createReadScratch('actql-read-completion-', `${entrance} durable receipt`);
+    const directory = scratch.path;
+    const original = await observeAdoptedRead(directory, {entrance, observeCompletion: true}, 'original.json');
+    const publication = readStoredPublicationOriginals(directory, original.ref);
+    assert.deepEqual(original.counters, {lost: 0, readers: 1, physicalStarts: 1});
+    const restored = await observeAdoptedRead(directory,
+      {entrance, ref: original.ref, attemptId: original.attemptId}, 'restart.json');
+    assert.deepEqual(restored.ref, original.ref);
+    assert.equal(restored.status, 'succeeded');
+    assert.deepEqual(restored.first, original.observed);
+    assert.deepEqual(restored.second, original.observed);
+    assert.deepEqual(restored.admissions, original.admissions);
+    assert.deepEqual(restored.records, original.records);
+    assert.deepEqual(restored.counters, {lost: 0, readers: 0, physicalStarts: 0});
+    assert.deepEqual(readStoredPublicationOriginals(directory, restored.ref), publication);
+    scratch.passed();
+    scratch.close();
+  }});
+
   for (const {part, remove = false} of [
     {part: 'record'}, {part: 'receipt'}, {part: 'grant'}, {part: 'initial record'}, {part: 'unrelated record'},
     {part: 'attempt pointer'},
@@ -193,17 +213,16 @@ export function readOpeningCases(entrance) {
     cases.push({name: `${entrance}: a ${damage} saved delivery ${part} does not affect a sibling attempt`, run: async () => {
       const initial = part === 'initial record';
       const retainStreaming = part === 'unrelated record';
-      const faultAtOpening = initial || retainStreaming;
-      const createScratch = faultAtOpening ? createInstalledReadScratch : createReadScratch;
-      const scratch = await createScratch('actql-delivery-originals-', `${entrance} ${damage} ${part}`);
-      const seeded = faultAtOpening
-        ? await observeReadOpening(scratch.path, entrance, 'after-commit')
+      const seedStreaming = initial || retainStreaming;
+      const scratch = await createReadScratch('actql-delivery-originals-', `${entrance} ${damage} ${part}`);
+      const seeded = seedStreaming
+        ? await observeAdoptedRead(scratch.path, {entrance, exitAfterStartCommit: true}, 'stopped.json', 'stopped.log', 19)
         : await observeAdoptedRead(scratch.path, {entrance, completedAttempts: 2}, 'original.json');
       const {ref, admissions} = seeded;
-      const deliveries = faultAtOpening ? [seeded.observed, seeded.baseline] : seeded.deliveries;
+      const deliveries = seedStreaming ? [seeded.observed, seeded.baseline] : seeded.deliveries;
       const [original, sibling] = retainStreaming ? deliveries.toReversed() : deliveries;
       assert.equal(original.record.state, initial ? 'streaming' : 'succeeded');
-      assert.deepEqual(seeded.counters, faultAtOpening
+      assert.deepEqual(seeded.counters, seedStreaming
         ? {lost: 1, readers: 1, physicalStarts: 1}
         : {lost: 0, readers: 2, physicalStarts: 1});
       assert.equal(sibling.record.state, retainStreaming ? 'streaming' : 'succeeded');
@@ -252,8 +271,7 @@ export function readOpeningCases(entrance) {
         }
       } finally {database.close();}
 
-      const observe = faultAtOpening ? observeInstalledRead : observeAdoptedRead;
-      const reopened = await observe(scratch.path, {entrance, ref,
+      const reopened = await observeAdoptedRead(scratch.path, {entrance, ref,
         attemptId: sibling.attempt.attempt_id, damagedAttemptId: original.attempt.attempt_id,
         ...(part === 'grant' && remove ? {missingGrant: true} : {})}, 'restart.json');
       assert.deepEqual(reopened.ref, ref);

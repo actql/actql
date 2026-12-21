@@ -27,7 +27,8 @@ export function observeInstalledRead(directory: string, input: object, name: str
 }
 
 export type AdoptedReadInput = {entrance: 'local' | 'https'} & (
-  {ref?: undefined; completedAttempts?: number; exitAfterStartCommit?: true} |
+  {ref?: undefined; completedAttempts?: number; exitAfterStartCommit?: true;
+    observeCompletion?: true} |
   {ref: WireRunRef; attemptId: string; damagedAttemptId?: string; missingGrant?: true; replayFormats?: true}
 );
 

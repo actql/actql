@@ -235,3 +235,138 @@ async test "a lost terminal failure reply keeps the primary failure through reco
     assert_eq((writes.val, attempts.val), (1, 2))
   }
 }
+
+///|
+async test "lost Result START reply never resumes delivery after original readback" {
+  let target : ClientJournalPhysicalKey = {
+    namespace_name: @publication.PUBLICATION_STORE_DELIVERY_HEAD_NAMESPACE,
+    key: "original head",
+  }
+  let plan : ClientJournalPhysicalWritePlan = {
+    guards: [],
+    mutations: [{ target, expected_revision: None, body: b"streaming", }],
+    exact_replacement: None,
+  }
+  let successor : ClientJournalPhysicalRow = {
+    key: target.key,
+    revision: 0L,
+    body: b"streaming",
+  }
+  let readbacks : Array[(FixedArray[ClientJournalPhysicalRow?], Bool)] = [
+    ([Some(successor)], true),
+    ([None], true),
+    ([Some({ ..successor, body: b"foreign", })], true),
+    ([Some(successor)], false),
+  ]
+  for (rows, available) in readbacks {
+    let observations = Ref(0)
+    let journal : ClientSavedResultJournal[String, Unit, String, String] = {
+      read_original: _ => abort("cannot reopen an original START"),
+      compare_exchange: (_, _) => abort("no second START write"),
+      read_attempt: (owner, observed, compare) => {
+        observations.val += 1
+        assert_eq(owner, "original write owner")
+        assert_true(
+          observed is ObserveSavedResultWrite(Some("original mark"), mutations) &&
+          physical_equal(mutations, plan.mutations),
+        )
+        if available {
+          Ok(
+            compare({ original: SavedResultWriteOriginal(rows), stamp: None, }),
+          )
+        } else {
+          Err(SavedResultAccessDenied)
+        }
+      },
+    }
+    let outcome = confirm_saved_result_write(
+      journal,
+      SavedResultStartWrite,
+      "original attempt",
+      Some("original mark"),
+      plan,
+      OutcomeUnknown(Some("original write owner"), Some("lost START reply")),
+    )
+    assert_true(
+      outcome
+      is Err(
+        {
+          issue: SavedResultCommitUnknown(
+            SavedResultStartWrite,
+            "original attempt",
+            Some("lost START reply"),
+          ),
+          attempt,
+          retry_terminal: false,
+        },
+      ) &&
+      attempt == (if available { None } else { Some("original write owner") }),
+    )
+    assert_eq(observations.val, 1)
+  }
+}
+
+///|
+async test "exact terminal readback confirms the original lost COMMIT without another write" {
+  let target : ClientJournalPhysicalKey = {
+    namespace_name: @publication.PUBLICATION_STORE_DELIVERY_HEAD_NAMESPACE,
+    key: "original head",
+  }
+  let receipt : ClientJournalPhysicalKey = {
+    namespace_name: @publication.PUBLICATION_STORE_CONTRACT_NAMESPACE,
+    key: "original receipt",
+  }
+  let record : ClientJournalPhysicalKey = {
+    namespace_name: @publication.PUBLICATION_STORE_CONTRACT_NAMESPACE,
+    key: "original terminal",
+  }
+  let plan : ClientJournalPhysicalWritePlan = {
+    guards: [
+      {
+        namespace_name: target.namespace_name,
+        row: { key: target.key, revision: 0L, body: b"streaming", },
+      },
+    ],
+    mutations: [
+      { target: receipt, expected_revision: None, body: b"receipt", },
+      { target: record, expected_revision: None, body: b"terminal", },
+      { target, expected_revision: Some(0L), body: b"terminal", },
+    ],
+    exact_replacement: None,
+  }
+  let writes = Ref(0)
+  let observations = Ref(0)
+  let journal : ClientSavedResultJournal[Unit, Unit, String, String] = {
+    read_original: _ => abort("terminal recovery cannot open another read"),
+    compare_exchange: (original, _) => {
+      assert_true(physical_equal(original, plan))
+      writes.val += 1
+      OutcomeUnknown(Some("original write owner"), Some("lost terminal reply"))
+    },
+    read_attempt: (owner, _, compare) => {
+      assert_eq(owner, "original write owner")
+      observations.val += 1
+      Ok(
+        compare({
+          original: SavedResultWriteOriginal([
+            Some({ key: receipt.key, revision: 0L, body: b"receipt", }),
+            Some({ key: record.key, revision: 0L, body: b"terminal", }),
+            Some({ key: target.key, revision: 1L, body: b"terminal", }),
+          ]),
+          stamp: None,
+        }),
+      )
+    },
+  }
+  let (pending, write) = bind_saved_result_terminal_write(
+    journal,
+    "original attempt",
+    (),
+    None,
+    plan,
+  )
+  assert_true(write() is Ok(RecoveredDeliveryCommit))
+  assert_false(pending())
+  assert_true(write() is Ok(RecoveredDeliveryCommit))
+  assert_eq((writes.val, observations.val), (1, 1))
+}
