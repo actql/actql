@@ -53,6 +53,15 @@ export function openClientObservationStorage(database: ObservationDatabase,
   const args = (ref: RunReference) => [ref.namespaceId, ref.authorityScopeCid, ref.runDefinitionCid];
   const retained = prepareRequest();
   const {clientDecideNodeJournalObservationCharge: decideCharge} = nodeSqliteConnectionRuntime();
+  let writeKnown = true;
+  function write<Result extends SynchronousRuntimeData>(body: () => Result): Result {
+    if (!writeKnown) return fail();
+    try { return transaction.run(body); }
+    catch (error) {
+      if (error instanceof Error && 'outcome' in error && error.outcome === 'unknown') writeKnown = false;
+      throw error;
+    }
+  }
   const select = database.prepare(`SELECT namespace_id, authority_scope_cid,
     run_definition_cid, caller_request_id, scope, configuration_revision,
     CASE WHEN length(context_json) <= 256 THEN context_json
@@ -68,7 +77,7 @@ export function openClientObservationStorage(database: ObservationDatabase,
       if (!validRef(ref) || typeof requestId !== 'string' || requestId.length > 256 ||
         !safe(maxRuns) || maxRuns < 1 || maxRuns > 1024 ||
         !label(scope) || !label(revision)) fail();
-      return transaction.run(() => {
+      return write(() => {
         if (retained(ref) !== requestId || select.get(...args(ref))) fail();
         if (database.prepare('SELECT count(*) AS n FROM client_observation_runs').get()!.n as number >= maxRuns) fail();
         const observed: ObservationContext | undefined = snapshotObservationContext(context);
@@ -81,7 +90,7 @@ export function openClientObservationStorage(database: ObservationDatabase,
       if (!validRef(ref) || !label(scope) || !label(revision) || !safe(bytes) ||
         !safe(maxRecords) || !safe(maxBytes) ||
         ownerFactKey !== undefined && !factKey(ownerFactKey)) fail();
-      return transaction.run(() => {
+      return write(() => {
         const row = select.get(...args(ref));
         const original = retained(ref);
         if (!row || row.caller_request_id !== original ||

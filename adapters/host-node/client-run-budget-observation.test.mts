@@ -8,10 +8,13 @@ import test from 'node:test';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import {fileURLToPath} from 'node:url';
 import {openInstalledRemoteHttpHost} from '@actql/local-node/http-host';
+import {openLocalHost} from '@actql/local-node';
+import {createHostObservationConnection, type ObservationRecord} from '@actql/local-node/observation';
 import {connect} from '../../packages/sdk/index.mjs';
 import {adoptNativeLocalForTest} from '../../scripts/fixtures/native-local-adoption.mjs';
 import {writeFiniteValuesOperatorFixture} from '../../scripts/test-native-local-source-result.mjs';
 import {fixtureCertificates} from '../site-node/https-exchange-fixture.mjs';
+import {adoptValuesHost} from './fixtures/adopted-values-host.mjs';
 
 const runtime = fileURLToPath(new URL('../../packages/local-node/_build/local-runtime', import.meta.url));
 const retainedBytes = 192 * 1024 * 1024;
@@ -32,6 +35,92 @@ const program = JSON.stringify({version: 'actql/0.1', id: 'budget-observation', 
     {as: 'counted', from: 'matched', group: {by: [], aggregates: {n: {fn: 'count'}}}},
   ], results: {ordered: {from: 'counted', fields: ['n']}},
 }], results: {answer: {from: {stage: 'input', result: 'ordered'}}}});
+
+for (const transport of ['local', 'https'] as const) {
+  test(`adopted ${transport} observes the original Run once and returns its observation connection`, async t => {
+    const root = await realpath(await mkdtemp(join(tmpdir(), 'actql-installed-observation-')));
+    t.after(() => rm(root, {recursive: true, force: true}));
+    const directory = join(root, 'host');
+    const account = await readFile(await adoptValuesHost(directory,
+      {configuredHttps: transport === 'https', resultNames: ['answer']}, runtime));
+    const records: ObservationRecord[] = [];
+    const observation = createHostObservationConnection({include: ['run'], correlation: {include: ['run']},
+      deliver(record) { records.push(record); }});
+    const source = JSON.stringify({version: 'actql/0.1', id: 'installed-observation', stages: [{
+      id: 'input', inputs: {}, steps: [values('rows', 'n', 1)],
+      results: {ordered: {from: 'rows', fields: ['n']}},
+    }], results: {answer: {from: {stage: 'input', result: 'ordered'}}}});
+    const tls = transport === 'https' ? await fixtureCertificates(root) : undefined;
+    if (tls) {
+      const trust = getCACertificates('default');
+      t.after(() => setDefaultCACertificates(trust));
+      setDefaultCACertificates([...trust, tls.ca.toString('utf8')]);
+    }
+
+    async function withClient<T>(use: (client: Awaited<ReturnType<typeof connect>>) => Promise<T>,
+      selectedObservation = observation) {
+      if (transport === 'local') {
+        const host = await openLocalHost({mode: 'local', owner: 'local', durability: 'durable',
+          installation: {directory, observation: selectedObservation}});
+        try {
+          const client = await host.connect();
+          try { return await use(client); }
+          finally { await client.close(); }
+        } finally { await host.close(); }
+      }
+      assert.ok(tls);
+      const host = await openInstalledRemoteHttpHost({directory, observation: selectedObservation,
+        authenticate: header => header === 'Bearer observer' ? 'operator' : undefined,
+        authorization: {principal: 'operator', connection: 'cli', realization: 'source-free-values',
+          currentAccount: principal => principal === 'operator' ? account : undefined}});
+      const server = createServer({key: tls.key, cert: tls.cert}, host.handler).listen(0, '127.0.0.1');
+      try {
+        await once(server, 'listening');
+        const address = server.address();
+        assert(address && typeof address === 'object');
+        const client = await connect({mode: 'remote', durability: 'durable',
+          endpoint: `https://127.0.0.1:${address.port}/`, token: 'observer'});
+        try { return await use(client); }
+        finally { await client.close(); }
+      } finally {
+        if (server.listening) {
+          const closed = once(server, 'close');
+          server.close();
+          server.closeAllConnections();
+          await closed;
+        }
+        assert.deepEqual(await host.close(), {pending: false});
+      }
+    }
+
+    await assert.rejects(withClient(async () => {}, Object.freeze({...observation})), {
+      code: transport === 'local' ? 'LocalHostOpeningUnavailable' : 'InstalledHostInitializationFailed',
+    });
+    const original = await withClient(async client => {
+      const submissionRef = client.newSubmission({nonce: 'installed-observation'});
+      const run = await client.startSource(source, {format: 'json', submissionRef});
+      assert.equal((await run.wait({signal: AbortSignal.timeout(10_000)})).status, 'succeeded');
+      assert.deepEqual(await run.result('answer').all(), [{n: 0}]);
+      return {ref: run.ref, submissionRef};
+    });
+    assert.equal(observation.status()?.cleanupPending, false);
+    assert.equal(observation.status()?.budgetUnavailable, 0);
+    const lifecycle = () => records.filter(record =>
+      record.event === 'definition_admitted' || record.event === 'physical_start_reserved');
+    assert.deepEqual(lifecycle().map(record => record.event), ['definition_admitted', 'physical_start_reserved']);
+    for (const record of lifecycle()) {
+      assert.equal(record.attributes['actql.run.definition_cid'], original.ref.runDefinitionCid);
+    }
+    await withClient(async client => {
+      const replay = await client.startSource(source, {format: 'json', submissionRef: original.submissionRef});
+      assert.deepEqual(replay.ref, original.ref);
+      assert.equal((await replay.status()).status, 'succeeded');
+      assert.deepEqual(await replay.result('answer').all(), [{n: 0}]);
+    });
+    assert.equal(lifecycle().length, 2);
+    assert.equal(observation.status()?.cleanupPending, false);
+  });
+}
 
 test('adopted HTTPS Run status preserves a real retained-budget failure and requires current Run access', async t => {
   const root = await realpath(await mkdtemp(join(tmpdir(), 'actql-budget-observation-')));

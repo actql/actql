@@ -154,17 +154,7 @@ fn journal_metadata_original_read_resources(
   let pair = host.bind_local_host_resources(read, sqlite).unwrap()
   host.prepare_local_host_read_consumer(pair, 65536L, workspace).unwrap()
   |> ignore
-  let original : NativeLocalJournalOriginalResources = {
-    host,
-    pair,
-    read,
-    metadata_retained: 0L,
-    account_construction_issue: None,
-    active_phase: None,
-    interrupted: false,
-    store_operation: None,
-    combined_store_operation: None,
-  }
+  let original = native_local_journal_original_resources(host, pair, read, 0L)
   let database : Ref[@sqlite.Database?] = Ref(None)
   let journal : Ref[NativeClientRunJournal?] = Ref(None)
   { host, read_domain, sqlite_domain, read, pair, original, database, journal, }

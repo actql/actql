@@ -139,6 +139,41 @@ test('the combined Journal keeps exact cumulative byte limits above the signed 3
   } finally { db.close(); }
 });
 
+test('a lost telemetry COMMIT reply disables that writer while the semantic connection stays usable', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'actql-observation-commit-'));
+  const path = join(directory, 'journal.sqlite3');
+  const primary = setup(path);
+  primary.db.exec('PRAGMA journal_mode = WAL');
+  const secondary = new DatabaseSync(path);
+  try {
+    admit(primary.db);
+    let loseCommit = false;
+    const transaction = createSqliteTransaction({
+      get isTransaction() { return secondary.isTransaction; },
+      exec(sql) {
+        secondary.exec(sql);
+        if (loseCommit && sql === 'COMMIT') throw new Error('ObservationCommitReplyLost');
+      },
+    }, 'ClientObservation');
+    const storage = openClientObservationStorage(secondary, transaction, () => () => 'original');
+    storage.initialize({...binding, requestId: 'original'});
+    loseCommit = true;
+    const fact = {...charge, ownerFactKey: 'succeeded;7;0;1'};
+    assert.throws(() => storage.consume(fact), {code: 'ClientObservationCommitOutcomeUnknown'});
+    assert.throws(() => storage.consume(fact), {message: 'ObservationBudgetUnavailable'});
+
+    const primaryTransaction = createSqliteTransaction(primary.db, 'OriginalJournal');
+    primaryTransaction.run(() => admit(primary.db, {...ref, runDefinitionCid: `sha256:${'c'.repeat(64)}`}, 'next'));
+    assert.equal(acceptedRuns(primary.db), 2);
+    assert.deepEqual(primary.storage.consume(fact), {accepted: false, repeated: true});
+    assert.equal(primary.db.prepare('SELECT records FROM client_observation_runs').get()!.records, 1);
+  } finally {
+    secondary.close();
+    primary.db.close();
+    rmSync(directory, {recursive: true, force: true});
+  }
+});
+
 test('observation cursor is scoped and damaged custody cannot reset a budget', () => {
   const {db, storage} = setup(':memory:');
   try {

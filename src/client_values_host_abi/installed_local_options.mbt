@@ -218,6 +218,7 @@ pub fn client_admit_installed_local_options(
           let value = installed_local_option_own(installation, field)
           match field {
             "directory" if installed_local_option_is_directory(value) => ()
+            "observation" if installed_local_option_is_record(value) => ()
             "resolveSourceSecret" | "resolveEffectSecret" if installed_local_option_is_callback(
                 value,
               ) => ()

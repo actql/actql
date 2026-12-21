@@ -36,6 +36,26 @@ extern "js" fn InstalledLocalRunObserver::cleanup(
 extern "js" fn InstalledLocalRunObserver::close(self : Self) -> Unit = "(ports) => ports.close()"
 
 ///|
+extern "js" fn InstalledLocalRunObserver::open_observation(
+  self : Self,
+) -> ((String, Int64?, () -> Bool) -> Bool)? = "(ports) => ports.openObservation"
+
+///|
+extern "js" fn InstalledLocalRunObserver::accepted(
+  self : Self,
+) -> ((String, String, String, String) -> Unit)? = "(ports) => ports.accepted"
+
+///|
+extern "js" fn InstalledLocalRunObserver::close_observation_storage(
+  self : Self,
+) -> () -> Bool = "(ports) => ports.closeObservationStorage"
+
+///|
+extern "js" fn InstalledLocalRunObserver::drain_observation(
+  self : Self,
+) -> @js_async.Promise[Bool] = "(ports) => ports.drainObservation === undefined ? Promise.resolve(true) : ports.drainObservation()"
+
+///|
 fn InstalledLocalRuntime::install_run_observer(
   self : Self,
   observer : InstalledLocalRunObserver,
@@ -43,19 +63,25 @@ fn InstalledLocalRuntime::install_run_observer(
   guard self.journal is Some(journal) else { return false }
   let cleanup = observer.cleanup()
   self.run_observer = Some(observer)
-  journal.install_authorization_observer(observer.start(), (
-    namespace_id,
-    scope,
-    definition,
-    usage,
-  ) => {
-    cleanup(
-      namespace_id,
-      scope,
-      definition,
-      @resources.ledger_usage_values(usage),
-    )
-  })
+  if observer.open_observation() is Some(open) &&
+    !journal.lend_observation_journal(
+      open,
+      observer.close_observation_storage(),
+    ) {
+    return false
+  }
+  journal.install_authorization_observer(
+    observer.start(),
+    (namespace_id, scope, definition, usage) => {
+      cleanup(
+        namespace_id,
+        scope,
+        definition,
+        @resources.ledger_usage_values(usage),
+      )
+    },
+    accepted=observer.accepted(),
+  )
 }
 
 ///|
@@ -391,8 +417,17 @@ async fn InstalledLocalRuntime::close_runtime(
       Err(issue) => return Err(issue)
     }
   }
+  match self.close_runtime_operations() {
+    Err(issue) => return Err(issue)
+    Ok(_) => ()
+  }
+  if self.run_observer is Some(observer) {
+    guard (observer.drain_observation().wait() catch { _ => false }) else {
+      return Err(Adoption(OriginalResourceScopePending))
+    }
+  }
   self
-  .close_runtime_resources()
+  .close_runtime_originals()
   .map(_ => {
     if self.run_observer is Some(observer) {
       observer.close()
@@ -403,6 +438,15 @@ async fn InstalledLocalRuntime::close_runtime(
 
 ///|
 fn InstalledLocalRuntime::close_runtime_resources(
+  original : Self,
+) -> Result[Unit, InstalledLocalRuntimeIssue] {
+  original
+  .close_runtime_operations()
+  .bind(_ => original.close_runtime_originals())
+}
+
+///|
+fn InstalledLocalRuntime::close_runtime_operations(
   original : Self,
 ) -> Result[Unit, InstalledLocalRuntimeIssue] {
   if original.static_check is Some(check) {
@@ -431,6 +475,13 @@ fn InstalledLocalRuntime::close_runtime_resources(
       Ok(_) => original.retained_carrier_cleanup = None
     }
   }
+  Ok(())
+}
+
+///|
+fn InstalledLocalRuntime::close_runtime_originals(
+  original : Self,
+) -> Result[Unit, InstalledLocalRuntimeIssue] {
   @installed_host.close_original_local_host(
     () => (original.retained, original.adoption),
     () => original.runtime,

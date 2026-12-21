@@ -283,6 +283,7 @@ pub fn NativeLocalJournalCapture::install_authorization_observer(
   self : NativeLocalJournalCapture,
   observer : (String, String, String) -> Unit,
   cleanup : (String, String, String, @resources.LedgerUsage) -> Unit,
+  accepted~ : ((String, String, String, String) -> Unit)? = None,
 ) -> Bool {
   guard !self.closing &&
     self.opening is JournalAcquired(host) &&
@@ -291,6 +292,7 @@ pub fn NativeLocalJournalCapture::install_authorization_observer(
   }
   host.journal.authorization_observer = Some(observer)
   host.journal.cleanup_observer = Some(cleanup)
+  host.journal.accepted_observer = accepted
   true
 }
 

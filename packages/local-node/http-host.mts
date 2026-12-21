@@ -15,7 +15,7 @@ type HostAbi = ConfiguredHttpsAbi & {
 type DuckDBHost = Awaited<ReturnType<typeof loadDuckDBNativeRuntime>>['host'];
 const hostFields = new Set<PropertyKey>([
   'directory', 'workspaceId', 'authenticate', 'authorization', 'resolveSourceSecret', 'resolveEffectSecret',
-  'loopbackHttp', 'maxRequestBytes', 'requestMemory',
+  'loopbackHttp', 'maxRequestBytes', 'requestMemory', 'observation',
 ] satisfies (keyof InstalledRemoteHostOptions)[]);
 const authorityFields = new Set<PropertyKey>([
   'principal', 'connection', 'realization', 'currentAccount', 'observe', 'decide',
@@ -26,7 +26,7 @@ export async function openInstalledRemoteHttpHost(options: InstalledRemoteHostOp
       Reflect.ownKeys(options).some(key => !hostFields.has(key))) {
     throw new TypeError('InvalidInstalledRemoteHost');
   }
-  const {directory, workspaceId = '', authenticate, authorization, resolveSourceSecret, resolveEffectSecret,
+  const {directory, workspaceId = '', authenticate, authorization, resolveSourceSecret, resolveEffectSecret, observation,
     loopbackHttp = false, maxRequestBytes = 65536, requestMemory} = options;
   if (typeof directory !== 'string' || directory.length === 0 ||
       typeof workspaceId !== 'string' || typeof authenticate !== 'function' ||
@@ -72,7 +72,7 @@ export async function openInstalledRemoteHttpHost(options: InstalledRemoteHostOp
       adopted:{principal,connection,account}},
     ingress:{authenticate, loopbackHttp, maxRequestBytes,
       workspaceForPrincipal: () => workspaceId},
-    currentAccount, realization, observeAuthorization: authorization.observe,
+    currentAccount, realization, observeAuthorization: authorization.observe, observation,
     ...(authorization.decide === undefined ? {} : {decide: authorization.decide}),
     prepareModelHttp: prepareInstalledNodeModelHttp,
     sitePorts:{runtimeUrl, resolveSecret:resolveSourceSecret, resolveEffectSecret},

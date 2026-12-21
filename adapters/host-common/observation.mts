@@ -67,6 +67,7 @@ export type ObservationStorage = Readonly<{
 }>;
 type JournalPort = Readonly<{
   observationStorage(): ObservationStorage | undefined; closeObservationStorage?(): SynchronousRuntimeData;
+  observationCleanupPending?(): boolean;
 }>;
 type ManagedUsageReader = () => SynchronousRuntimeData;
 type ObservationProjection = NonNullable<ReturnType<typeof installHostObservation>>;
@@ -872,7 +873,7 @@ export function installHostObservation(connection: ObservationConnection | undef
     },
     status: () => Object.freeze({...counts, queued: queue.length,
       queuedBytes, active: pending.size, activeSegments, closed,
-      cleanupPending: closed && (!storageClosed || pending.size !== 0),
+      cleanupPending: closed && (!storageClosed || pending.size !== 0 || journal?.observationCleanupPending?.() === true),
       loss: Object.freeze({...diagnostics})}),
     waitForDeliveries,
     async close() {

@@ -1,5 +1,6 @@
-import {prepareLocalRunObserver} from '../host-common/diagnostic-observer.mjs';
+import {prepareInstalledHostObserver} from './installed-host-observation.mjs';
 import {ClientError} from '@actql/sdk';
+import type {HostObservationConnection} from '../../packages/local-node/observation.js';
 
 import type {configuredHttpsSite, ConfiguredHttpsRuntimeIo, ConfiguredHttpsRuntimeReadFailure,
   ConfiguredHttpsSiteMaterial, ConfiguredHttpsSitePorts, ConfiguredHttpsSiteRuntime} from './configured-https-site.mjs';
@@ -38,20 +39,23 @@ export type InstalledSiteAbi = Readonly<{
     readRuntime: (io: ConfiguredHttpsRuntimeIo) => Promise<Readonly<{
       cid: string; returned: boolean; recover(): Promise<boolean>;
     }>>, construct: (input: ConfiguredHttpsSiteMaterial, runtimeIdentity: string) => Promise<boolean>,
-    close: () => Promise<boolean>, observe: () => ReturnType<typeof prepareLocalRunObserver>,
+    close: () => Promise<boolean>, observe: () => ReturnType<typeof prepareInstalledHostObserver>,
     prepareModelHttp: ModelHttp): Promise<Readonly<{$tag: 1; _0: boolean}> | Readonly<{$tag: 0; _0: string}>>;
 }>;
 
 export async function initializeInstalledSite(abi: InstalledSiteAbi, original: unknown,
   runtime: () => Promise<ConfiguredHttpsSiteRuntime>, observe: unknown, prepareModelHttp: ModelHttp,
-  ports?: ConfiguredHttpsSitePorts) {
+  ports?: ConfiguredHttpsSitePorts, observation?: HostObservationConnection) {
   let site: ReturnType<typeof configuredHttpsSite> | undefined;
+  const observationRuntime = observation === undefined ? undefined : await runtime();
   let failure: {cause: unknown} | undefined;
   const {installedConfigurationChunkBytes} = await import('./source-profile-json.mjs');
   const initialized = await abi.clientInitializeInstalledLocalPorts(original,
     BigInt(installedConfigurationChunkBytes), async io => {
       try {
-        const [physical, loaded] = await Promise.all([import('./configured-https-site.mjs'), runtime()]);
+        const [physical, loaded] = await Promise.all([
+          import('./configured-https-site.mjs'), observationRuntime ?? runtime(),
+        ]);
         site = physical.configuredHttpsSite(loaded, ports);
         return {cid: await site.readRuntimeIdentity(io), returned: true, recover: async () => true};
       } catch (cause) {
@@ -67,7 +71,7 @@ export async function initializeInstalledSite(abi: InstalledSiteAbi, original: u
     }, async () => {
       await site?.close();
       return true;
-    }, () => prepareLocalRunObserver(observe), prepareModelHttp);
+    }, () => prepareInstalledHostObserver(observe, observation, observationRuntime), prepareModelHttp);
   if (failure !== undefined) throw failure.cause;
   if (initialized.$tag === 0) {
     throw Object.assign(new Error(initialized._0), {code: initialized._0});

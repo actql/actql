@@ -164,7 +164,7 @@ function configuredRequestPreparation(abi: ConfiguredHttpsAbi, host: unknown) {
 // Installation, Account and Request admission remain with their existing owners.
 // This binder lends them to the fixed Host and adapts the Node wire/sink.
 export async function bindConfiguredHttpsHost({abi, runtime, startup, ingress, currentAccount,
-  realization, duckdb, prepareModelHttp, sitePorts, observeAuthorization, decide, now = Date.now}: Readonly<{
+  realization, duckdb, prepareModelHttp, sitePorts, observeAuthorization, observation, decide, now = Date.now}: Readonly<{
   abi: ConfiguredHttpsAbi;
   runtime: RemoteHostRequestRuntime & ConfiguredHttpsSiteRuntime;
   startup: Startup;
@@ -173,6 +173,7 @@ export async function bindConfiguredHttpsHost({abi, runtime, startup, ingress, c
   realization: string;
   sitePorts?: ConfiguredHttpsSitePorts;
   observeAuthorization?: unknown;
+  observation?: Parameters<typeof initializeInstalledSite>[6];
   decide?: Parameters<typeof bindHostSourceDecision>[0];
   duckdb(signal: AbortSignal | undefined): Readonly<{read: Read; compute: Compute}>;
   prepareModelHttp: ModelHttp;
@@ -204,7 +205,7 @@ export async function bindConfiguredHttpsHost({abi, runtime, startup, ingress, c
   try {
     const scope = reply(abi.clientInstalledConfiguredHttpsScope(original), 'LocalHostOpeningUnavailable');
     const site = await initializeInstalledSite(abi, original, async () => runtime,
-      observeAuthorization, prepareModelHttp, sitePorts);
+      observeAuthorization, prepareModelHttp, sitePorts, observation);
     const staticRead = ({principalId, signal, ...request}: Request, explanation: boolean) => {
       signal?.throwIfAborted();
       const view = operationReply(abi.clientInstalledConfiguredHttpsStaticPlan(original, principalId,

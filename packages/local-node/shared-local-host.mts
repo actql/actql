@@ -138,6 +138,8 @@ async function openInstalledLocalHost(options: Options, ownedByClient: boolean) 
   }
   const authorization = options.installation === undefined ? undefined :
     Object.getOwnPropertyDescriptor(options.installation, 'authorization')?.value;
+  const observation = options.installation === undefined ? undefined :
+    Object.getOwnPropertyDescriptor(options.installation, 'observation')?.value;
   const observe = authorization === undefined ? undefined :
     Object.getOwnPropertyDescriptor(authorization, 'observe')?.value;
   const decide: SourceDecider | undefined = authorization === undefined ? undefined :
@@ -171,7 +173,7 @@ async function openInstalledLocalHost(options: Options, ownedByClient: boolean) 
       Object.getOwnPropertyDescriptor(options.installation, 'resolveEffectSecret')?.value;
     site = await initializeInstalledSite(host, original, async (): Promise<SiteRuntime> => import(siteRuntime.href),
       observe, prepareInstalledNodeModelHttp,
-      {runtimeUrl: siteRuntime, resolveSecret, resolveEffectSecret});
+      {runtimeUrl: siteRuntime, resolveSecret, resolveEffectSecret}, observation);
     if (host.clientInstalledLocalRegisteredSdkSelected(selected._0)) {
       const loader: RegisteredSdk = await import(registeredSdk.href);
       const registrations = Object.getOwnPropertyDescriptor(options.installation!, 'modelSdkRegistrations')!.value;

@@ -426,7 +426,8 @@ fn NativeClientRunJournal::accept_original_submitted_run(
       Some(wire)
     }
   }
-  self.transaction_with_reads(
+  let inserted = self.accepted_observer.map(_ => Ref(false))
+  let accepted = self.transaction_with_reads(
     () => {
       if current_fence is Some(current) && !current() {
         return Err(AuthorizationDenied)
@@ -565,6 +566,7 @@ fn NativeClientRunJournal::accept_original_submitted_run(
           request,
           definition,
           operations~,
+          inserted=if original.run_admission is None { inserted } else { None },
           run_observation_originals=if original.run_admission is None {
             observation_wire
           } else {
@@ -827,4 +829,16 @@ fn NativeClientRunJournal::accept_original_submitted_run(
     },
     reads~,
   )
+  if accepted is Ok(_) &&
+    inserted is Some({ val: true, }) &&
+    self.accepted_observer is Some(observe) &&
+    @publication.run_definition_namespace(definition) is Some(namespace_id) {
+    observe(
+      namespace_id,
+      @host.client_request_authority_scope_cid(request),
+      @publication.publication_contract_identity(definition),
+      @host.client_request_caller_id(request),
+    )
+  }
+  accepted
 }
