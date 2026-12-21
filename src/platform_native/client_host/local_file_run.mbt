@@ -8,6 +8,7 @@ pub struct NativeLocalFileRun {
   mut failure : NativeClientRelationFileWorkFailure?
   mut acquisition_failure : NativeLocalSourceAcquisitionFailure?
   mut model_recovery : NativeRecoveredWholeModelFiles?
+  mut failed_model : (() -> Result[Unit, NativeLocalAdoptionIssue])?
 }
 
 ///|
@@ -20,6 +21,7 @@ pub fn NativeLocalFileRun::new() -> Self {
     failure: None,
     acquisition_failure: None,
     model_recovery: None,
+    failed_model: None,
   }
 }
 
@@ -368,4 +370,14 @@ pub fn NativeLocalFileRun::close_after_execution(
     release_managed()
   }
   before_entry() && self.close_entry_after_original_return()
+}
+
+///|
+/// Retain the acknowledged Model outcome after the same execution and its
+/// physical children returned. The pending writer owns the original proof.
+pub fn NativeLocalFileRun::finish_failed_model(
+  self : Self,
+) -> Result[Unit, NativeLocalAdoptionIssue] {
+  guard self.failed_model is Some(finish) else { return Ok(()) }
+  finish().map(_ => self.failed_model = None)
 }

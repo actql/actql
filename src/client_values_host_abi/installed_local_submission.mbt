@@ -285,7 +285,7 @@ fn InstalledLocalSubmission::close_request(
       )
       self.entered = false
     }
-    Ok(())
+    self.file.finish_failed_model().map_err(issue => Journal(issue))
   } catch {
     InstalledLocalSubmissionStop(issue) => Err(issue)
   }

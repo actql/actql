@@ -21,7 +21,8 @@ assert.ok(['success', 'capture', 'replay', 'refusal', 'runtime-refusal',
   'terminal-failure', 'terminal-reread', 'file-reread', 'cancel', 'cancel-reread'].includes(phase));
 const terminalFailure = phase === 'terminal-failure' || phase === 'terminal-reread';
 const inputLimit = terminalFailure && caseName === 'host-infer-items';
-const declaredFile = caseName === 'file-minimal';
+const tokenBudget = terminalFailure && ['token-budget', 'file-token-budget'].includes(caseName);
+const declaredFile = caseName === 'file-minimal' || caseName === 'file-token-budget';
 const cancellation = phase === 'cancel' || phase === 'cancel-reread';
 const originalPhase = phase === 'replay' ? 'capture' : terminalFailure ? 'terminal-failure' :
   phase === 'file-reread' ? 'success' : cancellation ? 'cancel' : phase;
@@ -32,7 +33,7 @@ const fixture: typeof sourceCases[keyof typeof sourceCases] & {
   source: "FROM drive.files |> INFER `model-task:packed-risk.v1` ITEM KEY (id) " +
     'INPUT (text = notes) AS assessment |> SELECT assessment',
   columns: expectedColumns, rows: expectedRows, inputWire: '"urgent"', calls: 1,
-} : sourceCases[caseName as keyof typeof sourceCases];
+} : sourceCases[tokenBudget ? 'minimal' : caseName as keyof typeof sourceCases];
 const source = inputLimit
   ? "FROM (SELECT 'ticket-1' AS id UNION ALL SELECT 'ticket-2' AS id) " +
     "|> ASSERT UNIQUE BY (id) |> EXTEND 'urgent' AS text " +
@@ -87,10 +88,11 @@ const peer = createServer(tls, async (request, response) => {
     if (fixture.noResponse) {
       response.writeHead(503, {'content-type': 'text/plain'}).end('Controlled provider unavailable');
     } else {
+      const completionTokens = tokenBudget ? 1000 : 2;
       response.writeHead(200, {'content-type': 'application/json'}).end(JSON.stringify({
         id: 'packed-source-request', object: 'chat.completion', created: 1, model,
         choices: [{index: 0, message: {role: 'assistant', content: '{"reason":null,"risk":"high"}'}, finish_reason: 'stop'}],
-        usage: {prompt_tokens: 1, completion_tokens: 2, total_tokens: 3},
+        usage: {prompt_tokens: 1, completion_tokens: completionTokens, total_tokens: 1 + completionTokens},
       }));
     }
   } catch (error) {
@@ -141,7 +143,7 @@ try {
           results: {[resultName]: originalModelProgram.results.answer}};
         if (!replay) {
           try {
-            if (inputLimit) await client.startSource(source, {format: 'aql-text', requestId});
+            if (inputLimit || declaredFile) await client.startSource(source, {format: 'aql-text', requestId});
             else await client.start(program, {requestId});
           } catch (error) {
             // The original Run is addressable even if submit cannot send its
@@ -161,12 +163,14 @@ try {
         }
         const saved = await run.status();
         assert.equal(saved.status, 'failed');
-        assert.equal(saved.terminal_error?.code,
-          inputLimit ? 'ACTQL_E_UNPUBLISHED_RUN' : 'ACTQL_E_MODEL_PROVIDER_ERROR');
+        const expectedError = inputLimit ? 'ACTQL_E_UNPUBLISHED_RUN'
+          : tokenBudget ? 'ACTQL_E_MODEL_BUDGET_EXCEEDED' : 'ACTQL_E_MODEL_PROVIDER_ERROR';
+        assert.equal(saved.terminal_error?.code, expectedError);
         assert.ok(saved.control);
         assert.equal(saved.control.physical_stop, 'confirmed');
         assert.equal(saved.result_available, false);
         assert.equal(saved.result_availability?.[resultName]?.reason, 'not_published');
+        await assert.rejects(run.result(resultName).all());
         if (inspected !== undefined) {
           assert.deepEqual(inspected.run_ref, run.ref);
           assert.equal(inspected.run_state.run_id, saved.run_id);
@@ -193,7 +197,7 @@ try {
         }
         assert.equal(calls, replay || inputLimit ? 0 : 1);
         console.log(JSON.stringify({transport, phase, caseName, ref: run.ref, status: saved.status,
-          terminalError: saved.terminal_error, controlRevision: saved.control.revision, calls}));
+          terminalError: saved.terminal_error, controlRevision: saved.control.revision, calls, fileWithheld}));
         return;
       }
       if (declaredFile) {

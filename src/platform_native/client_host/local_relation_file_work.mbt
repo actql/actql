@@ -64,6 +64,7 @@ struct NativeClientRelationFileWorkFailure {
     NativeClientWorkFirstStart,
     @local.ClientInstalledManagedRun,
   )?
+  failed_initial_model : NativeClientWorkFirstStart?
 }
 
 ///|
@@ -128,8 +129,9 @@ fn relation_file_work_failure(
     NativeClientWorkFirstStart,
     @local.ClientInstalledManagedRun,
   )? = None,
+  failed_initial_model~ : NativeClientWorkFirstStart? = None,
 ) -> NativeClientRelationFileWorkFailure {
-  { issue, access, cleanup, entry, failed_acquisition, }
+  { issue, access, cleanup, entry, failed_acquisition, failed_initial_model, }
 }
 
 ///|

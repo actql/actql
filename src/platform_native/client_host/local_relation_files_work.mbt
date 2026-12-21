@@ -935,6 +935,12 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
           } else {
             None
           },
+          failed_initial_model=if model_results is Some(_) &&
+            start is FirstValuesStart(start) {
+            Some(start)
+          } else {
+            None
+          },
           cleanup=Some(() => {
             @local.retry_local_values_execution_failure_cleanup(failure) &&
             (if pre_captured is Some(_) {

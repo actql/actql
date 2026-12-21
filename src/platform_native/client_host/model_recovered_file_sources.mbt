@@ -478,6 +478,37 @@ pub async fn NativeLocalFileRun::drive_original_whole_model(
             )
             is Some(physical_stop_confirmed) {
             for work in works {
+              if failure.failed_initial_model is Some(start) &&
+                work.closed_http_failure_observed() {
+                // Keep the acknowledged outcome before returning the Model
+                // and File children. Only their close permits a terminal Write.
+                let capture = operation.receiver.capture
+                let proof = work
+                  .bind_stopped_http_failure(store, publisher.definition)
+                  .map_err(issue => NativeLocalAdoptionIssue::Journal(issue))
+                let names = @host.client_compiled_run_result_names(
+                  work.compiled,
+                )
+                self.failed_model = Some(() => {
+                  proof.bind(model_failure => {
+                    capture
+                    .with_original_read(_ => {
+                      capture
+                      .retain_original_work_failure_in_original_read(
+                        start,
+                        publisher,
+                        reference,
+                        names,
+                        clock(),
+                        model_failure=Some(model_failure),
+                      )
+                      .map(_ => ())
+                    })
+                    .bind(result => result)
+                  })
+                })
+                break
+              }
               work.retain_scheduled_http_terminal(
                 operation,
                 publisher,

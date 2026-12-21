@@ -41,14 +41,14 @@ function expectedSelection(inputFieldsOnly: boolean) {
     positiveCases: fullPositiveCases,
     refusalCases: fullRefusalCases,
     runtimeRefusalCases: fullRuntimeRefusalCases,
-    terminalFailureCases: ['provider-error', 'host-infer-items'],
+    terminalFailureCases: ['provider-error', 'host-infer-items', 'token-budget', 'file-token-budget'],
     captureCases: fullCaptureCases,
   };
 }
 
 type Selection = ReturnType<typeof expectedSelection>;
 
-function expectedCommands(selection: Selection) {
+function expectedCommands(selection: Selection, inputFieldsOnly: boolean) {
   return ['local', 'remote'].flatMap(transport => [
     ...selection.positiveCases.map(name => [transport, 'success', name]),
     ...selection.refusalCases.map(name => [transport, 'refusal', name]),
@@ -56,19 +56,24 @@ function expectedCommands(selection: Selection) {
     ...selection.terminalFailureCases.flatMap(name => [
       [transport, 'terminal-failure', name], [transport, 'terminal-reread', name],
     ]),
+    ...(inputFieldsOnly ? [] : ['success', 'file-reread', 'cancel', 'cancel-reread']
+      .map(phase => [transport, phase, 'file-minimal'])),
     ...selection.captureCases.flatMap(name => [
       [transport, 'capture', name], [transport, 'replay', name],
     ]),
   ]);
 }
 
-function expectedProviderCalls(selection: Selection) {
+function expectedProviderCalls(selection: Selection, inputFieldsOnly: boolean) {
   return ['local', 'remote'].flatMap(transport => [
     ...selection.positiveCases
       .filter(name => !['empty', 'folded-empty'].includes(name))
       .map(name => `${transport}:success:${name}`),
-    ...selection.terminalFailureCases.filter(name => name === 'provider-error')
-      .map(name => `${transport}:terminal-failure:${name}`),
+    ...(inputFieldsOnly ? [] : [
+      `${transport}:terminal-failure:provider-error`, `${transport}:terminal-failure:token-budget`,
+      `${transport}:terminal-failure:file-token-budget`,
+      `${transport}:success:file-minimal`, `${transport}:cancel:file-minimal`,
+    ]),
     ...selection.captureCases.map(name => `${transport}:capture:${name}`),
   ]);
 }
@@ -84,8 +89,8 @@ async function fixture(t: TestContext, inputFieldsOnly: boolean, failAt?: string
   await writeFile(callPath, '');
   const environment = Object.freeze({ACTQL_ORCHESTRATION_CONTROL: 'not-runtime'});
   const selection = expectedSelection(inputFieldsOnly);
-  const commands = expectedCommands(selection);
-  const providerCalls = expectedProviderCalls(selection);
+  const commands = expectedCommands(selection, inputFieldsOnly);
+  const providerCalls = expectedProviderCalls(selection, inputFieldsOnly);
   const calls: string[][] = [];
   const messages: string[] = [];
   t.mock.method(console, 'log', (value: string) => messages.push(value));
@@ -118,8 +123,8 @@ for (const inputFieldsOnly of [false, true]) {
     const f = await fixture(t, inputFieldsOnly);
     await exercisePackedInferSource(f.options);
     assert.deepEqual(f.calls, f.commands);
-    assert.equal(f.calls.length, inputFieldsOnly ? 14 : 94);
-    assert.equal(f.providerCalls.length, inputFieldsOnly ? 8 : 52);
+    assert.equal(f.calls.length, inputFieldsOnly ? 14 : 110);
+    assert.equal(f.providerCalls.length, inputFieldsOnly ? 8 : 60);
     assert.deepEqual(await f.provenance(), {
       sourceSha, commonConnectionSha, ...f.selection,
     });
@@ -190,13 +195,13 @@ test('Source INFER retains the public implicit main Result for success and refus
   assert.equal(selected?.init?.value, 'main', 'pin the authored public contract, not observed Run output');
   const reads = nodes.filter(node => node.type === 'CallExpression' &&
     node.callee.type === 'MemberExpression' && node.callee.property.name === 'result');
-  // Initial + two attached + resend selectors; failed initial/attached each
-  // retain both all/describe. Stream and same-Run assertions use those readers.
-  assert.equal(reads.length, 8);
+  // Values success, refusal and replay use eight reads. File success and cold
+  // reopen use two, and the terminal proof cases actively refuse one read.
+  assert.equal(reads.length, 11);
   for (const call of reads) assert.equal(call.arguments[0]?.name, 'resultName');
   const unavailable = nodes.filter(node => node.type === 'MemberExpression' &&
     node.object.type === 'MemberExpression' && node.object.property.name === 'result_availability');
-  assert.equal(unavailable.length, 3);
+  assert.equal(unavailable.length, 4);
   for (const field of unavailable) {
     assert.equal(field.computed, true);
     assert.equal(field.property.name, 'resultName');
