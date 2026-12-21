@@ -79,6 +79,111 @@ pub struct NativeOriginalModelCancellation {
 }
 
 ///|
+priv enum NativeFileModelTerminalObservation {
+  FailedModel(NativeClientWorkFirstStart, @publication.BoundModelHttpFailure)
+  UnknownModel(
+    NativeClientWorkFirstStart,
+    @publication.BoundModelInvocationScope,
+    Int32,
+    String
+  )
+  AcknowledgedCancellation
+}
+
+///|
+priv struct NativeFileModelStopNotice {
+  file : NativeLocalFileRun
+  start : NativeClientWorkFirstStart
+  publisher : NativeLocalPublisherBinding
+  reference : NativeClientSubmissionReference
+}
+
+///|
+struct NativeFileModelTerminal {
+  capture : NativeLocalJournalCapture
+  publisher : NativeLocalPublisherBinding
+  reference : NativeClientSubmissionReference
+  compiled : @host.ClientCompiledRun
+  clock : () -> String
+  observation : NativeFileModelTerminalObservation
+}
+
+///|
+fn NativeClientMockModelWork::file_model_terminal(
+  self : Self,
+  publisher : NativeLocalPublisherBinding,
+  reference : NativeClientSubmissionReference,
+  observation : NativeFileModelTerminalObservation,
+) -> NativeFileModelTerminal {
+  {
+    capture: self.capture,
+    publisher,
+    reference,
+    compiled: self.compiled,
+    clock: self.current_time,
+    observation,
+  }
+}
+
+///|
+fn NativeFileModelTerminal::retain_after_file_return(
+  self : Self,
+) -> Result[Unit, NativeLocalAdoptionIssue] {
+  let capture = self.capture
+  capture
+  .with_original_read(_ => {
+    let names = @host.client_compiled_run_result_names(self.compiled)
+    let at = (self.clock)()
+    let retained = match self.observation {
+      FailedModel(start, proof) =>
+        capture.retain_original_work_failure_in_original_read(
+          start, self.publisher, self.reference, names, at, model_failure=Some(proof),
+        )
+      UnknownModel(start, scope, slot, attempt) =>
+        capture.retain_original_work_failure_in_original_read(
+          start,
+          self.publisher,
+          self.reference,
+          names,
+          at,
+          execution_unknown=true,
+          stopped_http_entry=Some((scope, slot, attempt)),
+        )
+      AcknowledgedCancellation =>
+        capture.retain_acknowledged_model_cancellation(
+          self.publisher, self.reference, at, names,
+        )
+    }
+    retained.map(_ => ())
+  })
+  .bind(result => result)
+}
+
+///|
+fn NativeLocalJournalCapture::retain_acknowledged_model_cancellation(
+  self : Self,
+  publisher : NativeLocalPublisherBinding,
+  reference : NativeClientSubmissionReference,
+  at : String,
+  names : Array[String],
+) -> Result[NativeClientSavedRunState, NativeLocalAdoptionIssue] {
+  self.retain_cancelled_save_in_original_read(
+    publisher,
+    reference,
+    at,
+    names,
+    (_, run, _) => {
+      if run.checkpoint is None && run.effect_material_originals is None {
+        Ok(false)
+      } else {
+        Err(CustodyLost)
+      }
+    },
+    model_settled=true,
+  )
+}
+
+///|
 /// Settle only the stopped, acknowledged Model Work before returning the
 /// same Business loan. The ordinary scheduler has already fenced advancement.
 pub fn[Issue] NativeOriginalModelCancellation::finish_acknowledged_http_cancellation(
@@ -110,41 +215,24 @@ pub fn[Issue] NativeOriginalModelCancellation::finish_acknowledged_http_cancella
     @infer.stopped_attempt_count(active) == Some(1) else {
     return Ok(None)
   }
-  let capture = work.capture
-  let compiled = work.compiled
-  let clock = work.current_time
-  let publisher = self.publisher
-  let reference = self.reference
-  let retain = () => {
-    capture.retain_cancelled_save_in_original_read(
-      publisher,
-      reference,
-      clock(),
-      @host.client_compiled_run_result_names(compiled),
-      (_, run, _) => {
-        if run.checkpoint is None && run.effect_material_originals is None {
-          Ok(false)
-        } else {
-          Err(CustodyLost)
-        }
-      },
-      model_settled=true,
-    )
-  }
   if file is Some(file) {
-    // The File Work still owns the captured input. Its existing deferred
-    // writer may publish terminal state only after returning those children.
-    if file.failed_model is None {
-      file.failed_model = Some(() => {
-        capture
-        .with_original_read(_ => retain().map(_ => ()))
-        .bind(result => result)
-      })
+    if file.model_terminal is None {
+      file.model_terminal = Some(Ok(work.file_model_terminal(
+        self.publisher, self.reference, AcknowledgedCancellation,
+      )))
     }
     return Ok(None)
   }
   work.with_scheduled_model_original_read(operation, () => {
-    retain().map(saved => Some(saved)).map_err(journal_issue)
+    work.capture
+    .retain_acknowledged_model_cancellation(
+      self.publisher,
+      self.reference,
+      (work.current_time)(),
+      @host.client_compiled_run_result_names(work.compiled),
+    )
+    .map(saved => Some(saved))
+    .map_err(journal_issue)
   }, operation_issue)
 }
 
@@ -242,7 +330,7 @@ fn NativeLocalFileRun::defer_unknown_http_stop(
   publisher : NativeLocalPublisherBinding,
   reference : NativeClientSubmissionReference,
 ) -> Unit {
-  guard self.failed_model is None &&
+  guard self.model_terminal is None &&
     work.closed_http_unknown_observed() &&
     work.active is Some(active) &&
     @infer.stopped_attempt_count(active) == Some(1) &&
@@ -254,26 +342,9 @@ fn NativeLocalFileRun::defer_unknown_http_stop(
     physical_equal(http.store, publisher.store) else {
     return
   }
-  let capture = work.capture
-  let compiled = work.compiled
-  let clock = work.current_time
-  self.failed_model = Some(() => {
-    capture
-    .with_original_read(_ => {
-      capture
-      .retain_original_work_failure_in_original_read(
-        start,
-        publisher,
-        reference,
-        @host.client_compiled_run_result_names(compiled),
-        clock(),
-        execution_unknown=true,
-        stopped_http_entry=Some((scope, slot, attempt)),
-      )
-      .map(_ => ())
-    })
-    .bind(result => result)
-  })
+  self.model_terminal = Some(Ok(work.file_model_terminal(
+    publisher, reference, UnknownModel(start, scope, slot, attempt),
+  )))
 }
 
 ///|

@@ -31,7 +31,7 @@ struct NativeClientMockModelWork {
   mut entry_recording : Bool
   mut entry_recorded : Bool
   mut entry_attempt : (Int32, String)?
-  mut observe_file_model_stop : ((NativeClientMockModelWork) -> Unit)?
+  mut file_stop_notice : NativeFileModelStopNotice?
   mut entry_not_recorded : Bool
   mut entry_issue : NativeLocalAdoptionIssue?
   mut settlement_raw_funding : @publication.BoundModelRawResponse?
@@ -169,7 +169,7 @@ fn prepare_native_client_model_work(
     entry_recording: false,
     entry_recorded: false,
     entry_attempt: None,
-    observe_file_model_stop: None,
+    file_stop_notice: None,
     entry_not_recorded: false,
     entry_issue: None,
     settlement_raw_funding: None,
@@ -1385,9 +1385,14 @@ pub fn NativeClientMockModelWork::close(
     if self.advancing {
       return Err(ForeignOriginal)
     }
-    if self.observe_file_model_stop is Some(observe) {
-      observe(self)
-      self.observe_file_model_stop = None
+    if self.file_stop_notice is Some(notice) {
+      notice.file.defer_unknown_http_stop(
+        self,
+        notice.start,
+        notice.publisher,
+        notice.reference,
+      )
+      self.file_stop_notice = None
     }
     self.closing = true
     self.acknowledged_http_call = None
