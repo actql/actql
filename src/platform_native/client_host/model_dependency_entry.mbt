@@ -45,9 +45,22 @@ fn NativeClientRunJournal::read_dependent_model_entry_locked(
   maximum : Int64,
   reads : NativeClientJournalReadAccess,
 ) -> Result[Bytes, NativeClientRunJournalIssue] {
-  guard self.transaction_active &&
-    physical_equal(self.database, reads.database) &&
-    saved_effect_capture_cid_valid(attempt_cid) &&
+  guard self.transaction_active && physical_equal(self.database, reads.database) else {
+    return Err(CustodyLost)
+  }
+  read_native_dependent_model_entry_in_snapshot(
+    attempt_cid, digest, maximum, reads,
+  )
+}
+
+///|
+fn read_native_dependent_model_entry_in_snapshot(
+  attempt_cid : String,
+  digest : String,
+  maximum : Int64,
+  reads : NativeClientJournalReadAccess,
+) -> Result[Bytes, NativeClientRunJournalIssue] {
+  guard saved_effect_capture_cid_valid(attempt_cid) &&
     saved_effect_capture_cid_valid(digest) &&
     maximum > 0L else {
     return Err(CustodyLost)

@@ -2,7 +2,7 @@
 // A read-only continuation of the selected saved Run observation. The
 // stopped receiver has no settlement or Raw. Its sealed Entry nominates
 // only the already completed producers on this exact Run and Store.
-fn NativeLocalJournalCapture::restore_saved_dependent_model_unknown_locked(
+fn NativeLocalJournalCapture::restore_saved_dependent_model_unknown_in_snapshot(
   self : Self,
   authority : NativeLocalPolicyAuthority,
   run : NativeClientRunRecord,
@@ -52,14 +52,12 @@ fn NativeLocalJournalCapture::restore_saved_dependent_model_unknown_locked(
     return Err(ForeignRun)
   }
   let dependency = match
-    host.journal
-    .read_dependent_model_entry_locked(
+    read_native_dependent_model_entry_in_snapshot(
       locator.0,
       locator.1,
       self.max_snapshot_bytes,
       reads,
-    )
-    .bind(body => {
+    ).bind(body => {
       admit_native_saved_dependent_model_entry(reads, run, body, locator.0)
     }) {
     Ok(value) => value
@@ -76,7 +74,7 @@ fn NativeLocalJournalCapture::restore_saved_dependent_model_unknown_locked(
         Err(issue) => return Err(issue)
       }
       let original = match
-        host.journal.read_saved_model_settlement_locked(
+        read_native_model_settlement_in_snapshot(
           run,
           binding,
           store_authority,

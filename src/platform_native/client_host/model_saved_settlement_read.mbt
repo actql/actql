@@ -1,7 +1,7 @@
 ///|
 // Only the current saved RunRead lends the original Store, epoch key and
 // Journal transaction. The roles below are encrypted evidence metadata.
-fn NativeLocalJournalCapture::restore_saved_model_failure_locked(
+fn NativeLocalJournalCapture::restore_saved_model_failure_in_snapshot(
   self : NativeLocalJournalCapture,
   authority : NativeLocalPolicyAuthority,
   run : NativeClientRunRecord,
@@ -40,7 +40,7 @@ fn NativeLocalJournalCapture::restore_saved_model_failure_locked(
     Err(issue) => return Err(issue)
   }
   let original = match
-    host.journal.read_saved_model_settlement_locked(
+    read_native_model_settlement_in_snapshot(
       run,
       binding,
       store_authority,

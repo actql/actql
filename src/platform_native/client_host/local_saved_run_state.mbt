@@ -609,7 +609,7 @@ fn NativeLocalPolicyAuthority::restore_saved_run_with_evidence(
       Some(
         (
           (attempt, raw) => {
-            captured.restore_saved_model_failure_locked(
+            captured.restore_saved_model_failure_in_snapshot(
               authority,
               run,
               store,
@@ -620,7 +620,7 @@ fn NativeLocalPolicyAuthority::restore_saved_run_with_evidence(
             )
           },
           (attempt, digest) => {
-            captured.restore_saved_dependent_model_unknown_locked(
+            captured.restore_saved_dependent_model_unknown_in_snapshot(
               authority,
               run,
               store,

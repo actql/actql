@@ -6,7 +6,7 @@ pub fn NativeLocalJournalCapture::inspect_saved_run_in_original_read(
   authority : NativeLocalPolicyAuthority,
   original : NativeClientOriginalRunSelection,
   limits : (Int32, Int32, Int32),
-  model_store~ : (@publication_store.Store, String, NativeLocalStoreOperation)? = None,
+  model_store : (@publication_store.Store, String, NativeLocalStoreOperation),
 ) -> Result[
   Result[String, NativeClientSavedRunStateIssue],
   NativeLocalAdoptionIssue,
@@ -18,36 +18,23 @@ pub fn NativeLocalJournalCapture::inspect_saved_run_in_original_read(
   self.with_original_journal_queries((host, queries) => {
     let operations = queries.operation_access()
     let reads = operations.reads
-    let inspect = () => {
-      host.journal
-      .read_selected_saved_run_locked(host.epoch, original, reads)
-      .map_err(issue => NativeClientSavedRunStateIssue::Journal(issue))
-      .bind(pair => {
-        let (submission, run) = pair
-        native_saved_run_inspect(original, run, limits, () => {
-          authority.restore_saved_run_with_evidence(
-            submission, run, operations, model_store,
-          )
+    queries.with_original_journal_snapshot(reads, () => {
+      let inspected = host.journal
+        .read_selected_saved_run_locked(host.epoch, original, reads)
+        .map_err(issue => NativeClientSavedRunStateIssue::Journal(issue))
+        .bind(pair => {
+          let (submission, run) = pair
+          native_saved_run_inspect(original, run, limits, () => {
+            authority.restore_saved_run_with_evidence(
+              submission,
+              run,
+              operations,
+              Some(model_store),
+            )
+          })
         })
-      })
-    }
-    if model_store is Some(_) {
-      // The saved Model proof requires the same authenticated Journal
-      // transaction that supplies the original Store Read to status.
-      host.journal
-      .transaction_with_reads(
-        () => {
-          match inspect() {
-            Err(Journal(issue)) => Err(issue)
-            result => Ok(result)
-          }
-        },
-        reads=Some(reads),
-      )
-      .map_err(issue => Journal(issue))
-    } else {
-      queries.with_original_journal_snapshot(reads, () => Ok(inspect()))
-    }
+      Ok(inspected)
+    })
   })
 }
 

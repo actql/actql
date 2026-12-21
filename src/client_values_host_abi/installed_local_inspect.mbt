@@ -73,52 +73,37 @@ fn inspect_installed_run(
     LocalStatus(lease) => (lease.original, Some(lease.connection))
     ConfiguredHttpsStatus(runtime, _, _) => (runtime, None)
   }
-  let owned_read : Ref[InstalledLocalSavedRead?] = Ref(None)
+  let (runtime, read, store) = match
+    begin_saved_run_observation(original, connection, owner) {
+    Ok(value) => value
+    Err(issue) => return Err(installed_local_inspect_failure(issue))
+  }
   let reply = owner.with_saved_run(run_ref, (
     journal,
     authority,
     selected,
     install,
   ) => {
-    let inspected = journal.inspect_saved_run_in_original_read(
-      authority, selected, limits,
+    store
+    .open_saved_run_observation(
+      runtime,
+      journal,
+      install,
+      original.root_primitives,
     )
-    match inspected {
-      Ok(Err(ModelProofRequired)) => {
-        // Only a saved Model locator needs the original Store. Keep the
-        // admitted Read and reopen the snapshot for proof and projection.
-        let (runtime, read, store) = match
-          begin_saved_run_observation(original, connection, owner) {
-          Ok(value) => value
-          Err(issue) => return Err(issue)
-        }
-        owned_read.val = Some(read)
-        store
-        .open_saved_run_observation(
-          runtime,
-          journal,
-          install,
-          original.root_primitives,
-        )
-        .bind(opened => {
-          journal
-          .inspect_saved_run_in_original_read(
-            authority,
-            selected,
-            limits,
-            model_store=Some((opened.0, run_ref.namespace_id, opened.1)),
-          )
-          .map_err(issue => Adoption(issue))
-          .bind(view => view.map_err(issue => SavedState(issue)))
-        })
-      }
-      Ok(view) => view.map_err(issue => SavedState(issue))
-      Err(issue) => Err(Adoption(issue))
-    }
+    .bind(opened => {
+      journal
+      .inspect_saved_run_in_original_read(
+        authority,
+        selected,
+        limits,
+        (opened.0, run_ref.namespace_id, opened.1),
+      )
+      .map_err(issue => Adoption(issue))
+      .bind(view => view.map_err(issue => SavedState(issue)))
+    })
   })
-  let reply = match owned_read.val {
-    Some(read) => original.return_saved_read(read, reply)
-    None => reply
-  }
-  reply.map_err(installed_local_inspect_failure)
+  original
+  .return_saved_read(read, reply)
+  .map_err(installed_local_inspect_failure)
 }
