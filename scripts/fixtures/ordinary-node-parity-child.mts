@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
+import {execFileSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {createWriteStream} from 'node:fs';
 import {readFile, writeFile} from 'node:fs/promises';
-import {basename} from 'node:path';
+import {basename, isAbsolute, join} from 'node:path';
 import {createInterface} from 'node:readline';
 import {pipeline} from 'node:stream/promises';
 import type {ClientHostOperation} from '@actql/client-wire';
@@ -121,7 +122,9 @@ Promise<NamedResult[]> {
   return named;
 }
 
-const [mode, stateDir, fixturePath, receiptPath, previousPath, ...rest] = process.argv.slice(2);
+const args = process.argv.slice(2);
+const adoption = args[0] === '--adopt-values-host' ? args.splice(0, 3).slice(1) : undefined;
+const [mode, stateDir, fixturePath, receiptPath, previousPath, ...rest] = args;
 assert(mode === 'fresh' || mode === 'saved');
 assert(stateDir && fixturePath && receiptPath && rest.length === 0);
 assert.equal(previousPath !== undefined, mode === 'saved');
@@ -135,6 +138,21 @@ if (original) {
   assert.equal(original.mode, 'fresh');
   assert.equal(original.requestSha256, requestSha256);
   assert.notEqual(original.pid, process.pid);
+}
+
+assert.equal(adoption !== undefined, request.profile === 'explicit_large');
+let hostStateDir = stateDir;
+if (adoption !== undefined) {
+  const [adopter, artifactDirectory] = adoption;
+  assert(adopter && artifactDirectory && isAbsolute(adopter) && isAbsolute(artifactDirectory));
+  // Keep the adopted Host inside the state directory scoped by the close observation.
+  hostStateDir = join(stateDir, 'values-host');
+  if (mode === 'fresh') {
+    assert(request.inputRows !== undefined);
+    execFileSync(process.execPath, [adopter, hostStateDir, JSON.stringify({valuesMaxRows: request.inputRows}),
+      artifactDirectory], {timeout: 30000, env: {...process.env,
+        ACTQL_TEST_NATIVE_LOCAL_CLI: join(artifactDirectory, 'bin', 'actql-native-client')}});
+  }
 }
 
 const observerCatalog = process.env.ACTQL_S0_NODE_OBSERVER_CATALOG;
@@ -177,11 +195,7 @@ let observationFailed = false;
 try {
   client = await phase('open', async () => {
     const {open} = await import('@actql/node');
-    if (request.profile === 'explicit_large') {
-      assert(request.inputRows !== undefined);
-      return open({stateDir, durability: 'durable', installation: {valuesMaxRows: request.inputRows}});
-    }
-    return open({stateDir, durability: 'durable'});
+    return open({stateDir: hostStateDir, durability: 'durable'});
   });
   const connected = client;
   if (mode === 'fresh' && request.format === 'aql-text') {

@@ -184,11 +184,14 @@ try {
   await copyFile(join(repository, 'scripts/fixtures/ordinary-node-parity-child.mjs'), workloadNode);
   await copyFile(join(repository, 'scripts/fixtures/observe-node-sqlite.mjs'), join(root, 'observe-node-sqlite.mjs'));
   const nativeLauncher = join(launcherRoot, 'bin', 'actql.mjs');
+  const valuesHostAdopter = join(repository, 'adapters/host-node/fixtures/adopted-values-host.mjs');
   const pythonWorker = (facade: 'sync' | 'async') => ({executable: python.interpreter,
     arguments: ['-I', '-B', pythonFixture, releaseParity ? '--workload' : '--workload-observed', facade], env});
   workloads = await observeOrdinaryWorkloads(join(root, 'workloads'), sourceSha,
     {node: stage.node.manifestSha256, native: stage.native.manifestSha256, python: python.manifestSha256}, {
-      node: point => observeProcessOrdinaryWorkload(point, {executable: process.execPath, arguments: [workloadNode],
+      node: point => observeProcessOrdinaryWorkload(point, {executable: process.execPath,
+        arguments: [workloadNode, ...(point.request.profile === 'explicit_large'
+          ? ['--adopt-values-host', valuesHostAdopter, platformDir] : [])],
         env: {...env, ...(!releaseParity ? {ACTQL_S0_NODE_OBSERVE: '1'} : {}), ACTQL_S0_OBSERVE_CLOSE: '1',
           ...(nodeObservation ? {ACTQL_S0_NODE_OBSERVER_CATALOG: nodeObservation.path,
             ACTQL_S0_NODE_OBSERVER_CATALOG_SHA256: nodeObservation.sha256} : {})}}),
