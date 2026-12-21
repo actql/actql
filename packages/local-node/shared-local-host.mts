@@ -27,13 +27,16 @@ type DuckDBHost = Awaited<ReturnType<DuckDB['loadDuckDBNativeRuntime']>>['host']
 type ModelHttp = typeof import('../../adapters/host-node/original-model-http-transport.mjs');
 
 type InstalledSite = typeof import('../../adapters/host-node/installed-site-initialization.mjs');
+type InstalledFileSiteAbi = import('../../adapters/host-node/installed-site-initialization.mjs').InstalledFileSiteAbi;
+type OpenBundleJournal = import('../../adapters/host-node/outbound-site-gateway.mjs').OpenBundleJournal;
 type SiteRuntime = import('../../adapters/host-node/configured-https-site.mjs').ConfiguredHttpsSiteRuntime;
 type Site = Awaited<ReturnType<InstalledSite['initializeInstalledSite']>>;
 type SiteRequest = ReturnType<NonNullable<Site>['request']>;
 type Options = Parameters<typeof import('./index.d.ts').connect>[0];
 type MoonResult<T, Issue = unknown> = Readonly<{$tag: 1; _0: T}> | Readonly<{$tag: 0; _0: Issue}>;
 type OperationIssue = Readonly<{_0: string; _1: unknown}>;
-type HostPort = import('../../adapters/host-node/installed-site-initialization.mjs').InstalledSiteAbi & {
+type HostPort = import('../../adapters/host-node/installed-site-initialization.mjs').InstalledSiteAbi &
+  InstalledFileSiteAbi & {
   clientAdmitInstalledLocalOptions(options: unknown): MoonResult<unknown, Readonly<{_0: string; _1: string}>>;
   clientOpenInstalledLocalSdk(root: string, artifact: string, state: string, operatorHome: string,
     profile: unknown, filesystem: unknown, crypto: unknown, openJournal: unknown, now: number): InstalledRuntimeOpening<unknown>;
@@ -90,7 +93,7 @@ type HostPort = import('../../adapters/host-node/installed-site-initialization.m
 type LocalIo = {
   nodeLocalFilesystem(): unknown;
   nodeLocalCrypto(): unknown;
-  openNodeLocalJournal: unknown;
+  openNodeLocalJournal: OpenBundleJournal;
   openNodeConfiguredHttpsJournal: unknown;
 };
 type ResultFrames = typeof import('../../adapters/host-node/in-process-result.mjs');
@@ -170,13 +173,14 @@ async function openInstalledLocalHost(options: Options, ownedByClient: boolean) 
     const siteModule = new URL('./adapters/host-node/installed-site-initialization.mjs', import.meta.url);
     const siteRuntime = new URL('./_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js', import.meta.url);
     const installedSite: InstalledSite = await import(siteModule.href);
-    const {initializeInstalledSite} = installedSite;
+    const {initializeInstalledSite, initializeInstalledFileSite} = installedSite;
     discoverInstalledSite = installedSite.discoverInstalledSite;
     const resolveSecret = options.installation === undefined ? undefined :
       Object.getOwnPropertyDescriptor(options.installation, 'resolveSourceSecret')?.value;
     site = await initializeInstalledSite(host, original, async (): Promise<SiteRuntime> => import(siteRuntime.href),
       observe, prepareInstalledNodeModelHttp,
       {runtimeUrl: siteRuntime, ...(resolveSecret === undefined ? {} : {resolveSecret})}, componentCid);
+    await initializeInstalledFileSite(host, original, io.openNodeLocalJournal);
     if (host.clientInstalledLocalRegisteredSdkSelected(selected._0)) {
       const loader: RegisteredSdk = await import(registeredSdk.href);
       const registrations = Object.getOwnPropertyDescriptor(options.installation!, 'modelSdkRegistrations')!.value;

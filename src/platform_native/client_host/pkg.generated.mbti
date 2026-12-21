@@ -2597,10 +2597,10 @@ pub fn NativeLocalFileSiteInstallation::adopts_placed_file_producer(Self) -> Boo
 pub fn NativeLocalFileSiteInstallation::borrow_producer_site_journal(Self, @remote_site_protocol.SiteDispatchJournal, Int64) -> Result[@remote_journal.Journal, @remote_journal.NativeRemoteJournalIssue]
 pub fn NativeLocalFileSiteInstallation::open_adopted_producer_site(Self, @runtime_bundle.NativeRuntimeBundleOpenPorts) -> Result[(@execution_site.ExecutionSite, @runtime_bundle.NativeRuntimeBundleStore, Int64), @runtime_bundle.NativeRuntimeBundleStoreOpenError]
 pub fn NativeLocalFileSiteInstallation::open_producer_runtime(Self, @execution_site.ExecutionSite, @runtime_bundle.NativeRuntimeBundleStore, String, Int64) -> Result[NativeLocalFileProducerRuntime, NativeLocalFileProducerOpenFailure]
+pub fn NativeLocalFileSiteInstallation::receiver_destination(Self) -> @remote_site_protocol.RemoteRetainedInputDestination?
 
 pub(all) struct NativeLocalFileSitePorts {
   physical : NativePlacedFilePhysical
-  refuse : (NativeLocalFileTransferIssue) -> @client_local_host.LocalValuesExecutionIssue
 }
 
 pub(all) enum NativeLocalFileSourceDeclarationIssue {
@@ -4507,7 +4507,6 @@ pub(all) struct NativePlacedFileSiteAdmission {
 }
 
 pub(all) struct NativePlacedFileSynchronousPhysical {
-  prepare_compute : (@connector_sdk.ManagedFixedComputeRequest[Int32]) -> Result[@connector_sdk.PreparedManagedExecution[Int32, Unit, @physical_strategy_host.RunIssue]?, NativeLocalFileTransferIssue]
   now_unix_ms : () -> Int64
   destination_current : (@remote_site_protocol.RemoteRetainedInputDestination) -> Bool
 }

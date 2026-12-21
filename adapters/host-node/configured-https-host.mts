@@ -101,6 +101,7 @@ type Startup = Readonly<{
   crypto: unknown;
   openConfiguredHttpsJournal: unknown;
   componentCid?: string;
+  initializeFileSite?: (original: unknown) => Promise<void>;
 }> & (Readonly<{state: string; operatorHome: string; adopted: Readonly<{
   principal: string; connection: string; account: Uint8Array;
 }>; initialize?: undefined; configured?: undefined}> |
@@ -205,6 +206,7 @@ export async function bindConfiguredHttpsHost({abi, runtime, startup, ingress, c
     const scope = reply(abi.clientInstalledConfiguredHttpsScope(original), 'LocalHostOpeningUnavailable');
     const site = await initializeInstalledSite(abi, original, async () => runtime,
       observeAuthorization, prepareModelHttp, sitePorts, startup.componentCid);
+    await startup.initializeFileSite?.(original);
     async function submitIntent(request: Request) {
       const {principalId, signal} = request;
       const {read, compute} = duckdb(signal);

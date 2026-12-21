@@ -1,24 +1,17 @@
 ///|
-/// These callbacks and handles are issued by the common Host and forwarded by
-/// Node. Node's Promise functions live on a separate physical transport port.
-pub struct NodePlacedFileSiteSynchronous {
-  physical : @installed_host.NativePlacedFileSynchronousPhysical
-  refuse : (@installed_host.NativeLocalFileTransferIssue) -> @client.LocalValuesExecutionIssue
-}
-
-///|
 #external
 pub type NodePlacedFileSiteTransport
 
 ///|
-extern "js" fn NodePlacedFileSitePortsInput::synchronous(
-  self : Self,
-) -> NodePlacedFileSiteSynchronous = "ports => ports.synchronous"
+extern "js" fn node_placed_file_epoch_ms() -> Int64 = "() => BigInt(Date.now())"
 
 ///|
 extern "js" fn NodePlacedFileSitePortsInput::transport(
   self : Self,
 ) -> NodePlacedFileSiteTransport = "ports => ports.transport"
+
+///|
+extern "js" fn NodePlacedFileSiteTransport::is_open(self : Self) -> Bool = "port => port.isOpen()"
 
 ///|
 extern "js" fn NodePlacedFileSiteTransport::observe_site_admission(
@@ -154,13 +147,17 @@ async fn NodePlacedFileSitePortsInput::original_http_exchange(
 /// An interrupted observation stays unresolved and cannot issue another send.
 fn NodePlacedFileSitePortsInput::original(
   self : Self,
+  destination : @remote.RemoteRetainedInputDestination,
 ) -> @installed_host.NativeLocalFileSitePorts {
-  let ports = self.synchronous()
   let transport = self.transport()
   {
-    refuse: ports.refuse,
     physical: {
-      synchronous: ports.physical,
+      synchronous: {
+        now_unix_ms: node_placed_file_epoch_ms,
+        destination_current: selected => {
+          selected == destination && transport.is_open()
+        },
+      },
       exchange_input: async fn(request) noraise {
         self.original_http_exchange(
           request.url,

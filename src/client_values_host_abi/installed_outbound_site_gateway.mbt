@@ -82,7 +82,8 @@ pub fn client_initialize_installed_file_site(
       gateway.listener is Some(listener) &&
       gateway.output_transfer is Some(output) &&
       gateway.input_transfer is Some(input) &&
-      startup.site.receiver_registration is Some({ budget: Some(_), .. }) else {
+      startup.receiver_destination() is Some(destination) &&
+      output.transfer_route() is @transfer.DirectStream else {
       return Ok(false)
     }
     // The adopted bundle catalog requires its original Store lock. Detect an
@@ -201,7 +202,7 @@ pub fn client_initialize_installed_file_site(
     .install_file_site_placement(
       startup,
       runtime,
-      ports.original(),
+      ports.original(destination),
       admission=Some(ports.transport().admission()),
     )
     .map_err(issue => Adoption(issue))

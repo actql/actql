@@ -199,10 +199,12 @@ export async function initializeAdoptedPlacedFileSite(abi, original, operations,
   let gateway;
   let owner;
   let directReturn;
+  let transportOpen = false;
   const result = await abi.clientInitializeInstalledFileSite(original,
     outboundSiteCertificateFingerprint,
     async material => {
-      gateway = await startAdoptedHttpsOutboundSiteGateway(material, operations);
+      const transportOperations = typeof operations === 'function' ? await operations() : operations;
+      gateway = await startAdoptedHttpsOutboundSiteGateway(material, transportOperations);
       owner = physical;
       const input = material.input;
       const exchangeInput = input === undefined ? undefined : bindDirectTransferHttps({
@@ -218,8 +220,10 @@ export async function initializeAdoptedPlacedFileSite(abi, original, operations,
       const transport = bindPlacedFileGatewayDelivery(gateway, (...facts) =>
         abi.clientInstalledFileRetainedConsumerCurrentQuery(...facts));
       const admissionGateway = gateway;
-      return {synchronous: ports.synchronous,
+      transportOpen = true;
+      return {
         transport: {...transport, sealStoredOutput: ports.sealStoredOutput,
+          isOpen: () => transportOpen,
           observeSiteAdmission(siteKey, siteGeneration, requestCid, envelope, timeoutMilliseconds, admit) {
             return admissionGateway.observeSiteAdmission({
               siteKey, siteGeneration, requestCid, envelope, timeoutMilliseconds, admit,
@@ -227,6 +231,7 @@ export async function initializeAdoptedPlacedFileSite(abi, original, operations,
           }}, exchangeInput};
     },
     async () => {
+      transportOpen = false;
       if (owner !== undefined) {
         if (await owner.close() !== true) return false;
         owner = undefined;
@@ -464,7 +469,7 @@ export async function startHttpsOutboundSiteGateway({
     if (prepareWorkCurrent !== undefined &&
         (typeof prepareWorkCurrent !== 'function' ||
           receiveOriginalObservation === undefined ||
-          typeof receiveRetainedInput !== 'function')) {
+          (receiveRetainedInput !== undefined && typeof receiveRetainedInput !== 'function'))) {
       fail('InvalidOutboundRetainedInputReceiver');
     }
     const savedEnvelope = operation === 'dispatch'
@@ -697,9 +702,14 @@ export async function startHttpsOutboundSiteGateway({
         return;
       }
       const {envelope} = original;
+      // An installed Work's current port owns admission of the producer's
+      // reply. The standalone gateway can still lend its separate receiver.
+      const admission = receiveRetainedInput === undefined
+        ? {admitOriginal: original.admit}
+        : {admitCurrent: original.admit};
       const saved = await waitFor(original.dispatch, signal,
         'retained-current', undefined, undefined, undefined, undefined, undefined, undefined,
-        {envelope, admitCurrent: original.admit, discardWithoutWaiters: true, returnSaved: true});
+        {envelope, ...admission, discardWithoutWaiters: true, returnSaved: true});
       signal.throwIfAborted();
       // A stopped Work must return its waiter before any report escapes.
       if (waiter !== undefined && pending.get(waiter.key) !== waiter) {

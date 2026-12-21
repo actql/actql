@@ -4,11 +4,12 @@ import {loadInstalledNodeHostAbi, loadInstalledNodeRuntimeOriginals, prepareInst
 
 import type {ConfiguredHttpsAbi} from '../../adapters/host-node/configured-https-host.mjs';
 import type {bindConfiguredHttpsHost} from '../../adapters/host-node/configured-https-host.mjs';
+import type {InstalledFileSiteAbi, initializeInstalledFileSite} from '../../adapters/host-node/installed-site-initialization.mjs';
 import type {loadDuckDBNativeRuntime} from '../../adapters/connectors/duckdb/node/native-runtime.mjs';
 import type {InstalledRemoteHostOptions} from './http-host.d.ts';
 
 type FixedHost = Parameters<typeof bindConfiguredHttpsHost>[0];
-type HostAbi = ConfiguredHttpsAbi & {
+type HostAbi = ConfiguredHttpsAbi & InstalledFileSiteAbi & {
   clientAdmitInstalledLocalOptions(options: unknown):
     Readonly<{$tag: 1; _0: unknown}> | Readonly<{$tag: 0; _0: Readonly<{_0: string; _1: string}>}>;
 };
@@ -66,7 +67,12 @@ export async function openInstalledRemoteHttpHost(options: InstalledRemoteHostOp
     startup:{root, artifact, state, operatorHome, options:selected._0,
       filesystem:io.nodeLocalFilesystem(), crypto:io.nodeLocalCrypto(),
       openConfiguredHttpsJournal:io.openNodeConfiguredHttpsJournal,
-      adopted:{principal,connection,account}, componentCid},
+      adopted:{principal,connection,account}, componentCid,
+      async initializeFileSite(original) {
+        const entry = new URL('./adapters/host-node/installed-site-initialization.mjs', import.meta.url);
+        const site: {initializeInstalledFileSite: typeof initializeInstalledFileSite} = await import(entry.href);
+        await site.initializeInstalledFileSite(host, original, io.openNodeLocalJournal);
+      }},
     ingress:{authenticate, loopbackHttp, maxRequestBytes,
       workspaceForPrincipal: () => workspaceId},
     currentAccount, realization, observeAuthorization: authorization.observe,

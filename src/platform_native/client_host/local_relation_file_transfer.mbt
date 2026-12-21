@@ -1000,10 +1000,6 @@ pub type NativePlacedFileProducerOutput = () -> Result[
 ///|
 /// Synchronous preparation and custody from the admitted implementation.
 pub(all) struct NativePlacedFileSynchronousPhysical {
-  prepare_compute : (@connector.ManagedFixedComputeRequest[Int32]) -> Result[
-    @connector.PreparedManagedExecution[Int32, Unit, @strategy.RunIssue]?,
-    NativeLocalFileTransferIssue,
-  ]
   now_unix_ms : () -> Int64
   destination_current : (@remote_site.RemoteRetainedInputDestination) -> Bool
 }
@@ -1131,7 +1127,25 @@ priv struct NativeLocalFileSiteObservation {
 /// Current Site registration and physical loans for the adopted Coordinator.
 pub(all) struct NativeLocalFileSitePorts {
   physical : NativePlacedFilePhysical
-  refuse : (NativeLocalFileTransferIssue) -> @local.LocalValuesExecutionIssue
+}
+
+///|
+pub fn NativeLocalFileSiteInstallation::receiver_destination(
+  self : Self,
+) -> @remote_site.RemoteRetainedInputDestination? {
+  self.receiver.map(receiver => receiver.site.destination)
+}
+
+///|
+fn placed_file_execution_issue(
+  issue : NativeLocalFileTransferIssue,
+) -> @local.LocalValuesExecutionIssue {
+  match issue {
+    Physical(_) | Placement(Start(@strategy.Physical(_))) =>
+      @local.InvalidLimits
+    Output(_) | OutputDecode(_) | Completion(_) => @local.MissingOutput
+    _ => @local.Fenced
+  }
 }
 
 ///|
@@ -1318,6 +1332,7 @@ pub fn NativeLocalJournalCapture::install_file_site_placement(
   let producer = site.file_producer.unwrap()
   let destination = receiver.site.destination
   let physical = ports.physical
+  let refuse = placed_file_execution_issue
   let compute_limits = @remote_output.native_remote_retained_compute_limits()
   let observe = async fn(
     work : NativeClientRelationFileWork,
@@ -1391,7 +1406,7 @@ pub fn NativeLocalJournalCapture::install_file_site_placement(
     }
     match work.require_current(observe_fresh_run=true) {
       Ok(_) => ()
-      Err(issue) => return Err((ports.refuse)(FileWork(issue)))
+      Err(issue) => return Err(refuse(FileWork(issue)))
     }
     let compute = match
       @local.prepare_installed_site_compute_request(
@@ -1403,7 +1418,7 @@ pub fn NativeLocalJournalCapture::install_file_site_placement(
       ) {
       Ok(Some(value)) => value
       Ok(None) => return Ok(None)
-      Err(issue) => return Err((ports.refuse)(Placement(issue)))
+      Err(issue) => return Err(refuse(Placement(issue)))
     }
     if output_transfer.route is @host.StoredOutput &&
       physical.seal_stored_output is None {
@@ -1427,18 +1442,22 @@ pub fn NativeLocalJournalCapture::install_file_site_placement(
         (physical.synchronous.now_unix_ms)(),
       )
     }
-    // The checked output and the existing observation must still belong to
-    // this destination before the implementation is asked to prepare.
+    // Price and reserve the existing bounded decoder against the exact
+    // output limits. Transfer has its own admitted byte ceiling.
     guard (physical.synchronous.destination_current)(destination) &&
-      admission_current(receiver.site) else {
+      admission_current(receiver.site) &&
+      @remote_output.native_remote_standard_transfer_source_capacity(
+        output_receiver.limits,
+      )
+      is Some(decode_capacity) else {
       return Ok(None)
     }
-    let prepared = match (physical.synchronous.prepare_compute)(compute) {
-      Ok(Some(value)) => value
-      Ok(None) => return Ok(None)
-      Err(issue) => return Err((ports.refuse)(issue))
+    let capacity : @connector.ExecutionCapacity = {
+      transfer_bytes: input_limits.max_bytes,
+      retained_bytes: decode_capacity.retained_bytes,
+      scratch_bytes: decode_capacity.execution_bytes,
+      execution_bytes: decode_capacity.execution_bytes,
     }
-    let candidate = @connector.prepared_managed_execution_candidate(prepared)
     let rows = observed.statistics.rows.to_int64()
     let bytes = observed.statistics.canonical_wire_bytes.to_int64()
     // The adopted receiver and readiness observation do not supply a Compute
@@ -1447,7 +1466,7 @@ pub fn NativeLocalJournalCapture::install_file_site_placement(
       rows,
       bytes,
       @cost.Unknown,
-      @connector.prepared_managed_execution_capacity(prepared),
+      capacity,
       Some(startup),
       Some(transfer),
       receiver.budget,
@@ -1456,9 +1475,6 @@ pub fn NativeLocalJournalCapture::install_file_site_placement(
     if !prefer_adopted_file_site_candidate(local_estimate, estimate) {
       return Ok(None)
     }
-    let registration = @connector.managed_fixed_compute_candidate_registration(
-      candidate,
-    )
     let offer : @host.ClientRemoteTaskPlacementOffer = {
       key: receiver.site.destination.site_key,
       site: receiver.site,
@@ -1467,10 +1483,11 @@ pub fn NativeLocalJournalCapture::install_file_site_placement(
       estimate,
     }
     let placement = match
-      @local.plan_installed_captured_site_placement(
+      @local.plan_installed_coordinator_file_placement(
         owner,
         materials,
         task,
+        compute,
         [offer][:],
         (site_key, site_generation, runtime_bundle_cid) => {
           (ports.physical.synchronous.destination_current)({
@@ -1479,12 +1496,12 @@ pub fn NativeLocalJournalCapture::install_file_site_placement(
             runtime_bundle_cid,
           })
         },
-        _ => Some(registration),
-        admit_registration=Some(admission_current),
+        _ => Some(receiver.budget),
+        admission_current,
       ) {
       Ok(value) => value
       Err(@local.Placement(@host.NoEligibleRemoteSite)) => return Ok(None)
-      Err(issue) => return Err((ports.refuse)(Placement(issue)))
+      Err(issue) => return Err(refuse(Placement(issue)))
     }
     guard work.start is FirstValuesStart(start) &&
       @strategy.graph_task_original_index(
@@ -1498,7 +1515,7 @@ pub fn NativeLocalJournalCapture::install_file_site_placement(
       work.placed_file_publication(task, intent, occurrence) {
       Ok(Some(value)) => value
       Ok(None) => return Ok(None)
-      Err(issue) => return Err((ports.refuse)(issue))
+      Err(issue) => return Err(refuse(issue))
     }
     // This Work has the first-start claim. On an unknown response it
     // observes the same attempt; no repeat or new attempt is authorized.
@@ -1520,13 +1537,13 @@ pub fn NativeLocalJournalCapture::install_file_site_placement(
       output_receiver,
       task,
       compute,
-      prepared,
+      capacity,
       producer_runtime,
       physical,
-      ports.refuse,
+      refuse,
       file,
     )
-    .map_err(ports.refuse)
+    .map_err(refuse)
   }
   self.file_site_placement = Some({ observe, select, })
   Ok(())
@@ -1553,11 +1570,7 @@ fn NativeClientRelationFileWork::placed_compute_task(
   receiver : NativePlacedFileOutputReceiver,
   checked_task : Int32,
   compute : @connector.ManagedFixedComputeRequest[Int32],
-  prepared : @connector.PreparedManagedExecution[
-    Int32,
-    Unit,
-    @strategy.RunIssue,
-  ],
+  capacity : @connector.ExecutionCapacity,
   producer_runtime : NativeLocalFileProducerRuntime,
   physical : NativePlacedFilePhysical,
   refuse : (NativeLocalFileTransferIssue) -> @local.LocalValuesExecutionIssue,
@@ -1737,10 +1750,80 @@ fn NativeClientRelationFileWork::placed_compute_task(
       receive,
     )
   }
+  let returned = () => {
+    if !input_returned.val ||
+      !transfer.close(() => delivery.val is None || remote_returned.val) {
+      return false
+    }
+    if output_writer.val is None &&
+      output_reader.val is None &&
+      admitted_store_reader.val is None &&
+      decoded_output.val is None &&
+      output_plan.val is None {
+      return true
+    }
+    self.access.base.operation
+    .with_original_file_delivery_read(() => {
+      if output_writer.val is Some(writer) {
+        match writer.cancel() {
+          Ok(_) => output_writer.val = None
+          Err(issue) => return Err(Journal(PublicationObservation(issue)))
+        }
+      }
+      if decoded_output.val is Some(decoded) {
+        if !@remote_output.finish_native_remote_retained_task_output(decoded) {
+          return Ok(Err(TransferUnavailable))
+        }
+        decoded_output.val = None
+      }
+      Ok(
+        return_placed_store_output_reader(admitted_store_reader)
+        .bind(_ => return_placed_direct_payload_reader(output_reader))
+        .bind(_ => {
+          retire_placed_output_plan(
+            output_plan,
+            transfer_journal,
+            self.access.base.host.session.root,
+            publisher.store,
+          )
+        }),
+      )
+    })
+    .bind(result => result)
+    is Ok(_)
+  }
+  let disposed = Ref(false)
+  let released = () => disposed.val && returned()
+  let hooks : @connector.ExecutionLifecycleOperations[@strategy.RunIssue] = {
+    // The File owner drives cancellation and release against the original
+    // dispatch. These hooks only observe the return of those physical loans.
+    cancel: () => (),
+    dispose: () => disposed.val = true,
+    settled: () => (),
+    retention_released: released,
+    scratch_released: released,
+    released: () => (),
+    ready: () => {
+      if remote_returned.val && decoded_output.val is Some(_) {
+        Ok(())
+      } else {
+        Err(@strategy.MissingOutput)
+      }
+    },
+  }
   placement
-  .values_task(
+  .coordinator_values_task(
     compute,
-    prepared,
+    capacity,
+    hooks,
+    () => {
+      guard decoded_output.val is Some(decoded) else {
+        return Err(@strategy.MissingOutput)
+      }
+      Ok(
+        @remote_output.native_remote_retained_task_output_wire_bytes(decoded).to_int64(),
+      )
+    },
     async fn(execution) noraise {
       let original = match delivery.val {
         Some(original) => original
@@ -2292,48 +2375,7 @@ fn NativeClientRelationFileWork::placed_compute_task(
       .map(value => @local.PlacedValuesCompleted(value))
       .map_err(refuse)
     },
-    () => {
-      if !input_returned.val ||
-        !transfer.close(() => delivery.val is None || remote_returned.val) {
-        return false
-      }
-      if output_writer.val is None &&
-        output_reader.val is None &&
-        admitted_store_reader.val is None &&
-        decoded_output.val is None &&
-        output_plan.val is None {
-        return true
-      }
-      self.access.base.operation
-      .with_original_file_delivery_read(() => {
-        if output_writer.val is Some(writer) {
-          match writer.cancel() {
-            Ok(_) => output_writer.val = None
-            Err(issue) => return Err(Journal(PublicationObservation(issue)))
-          }
-        }
-        if decoded_output.val is Some(decoded) {
-          if !@remote_output.finish_native_remote_retained_task_output(decoded) {
-            return Ok(Err(TransferUnavailable))
-          }
-          decoded_output.val = None
-        }
-        Ok(
-          return_placed_store_output_reader(admitted_store_reader)
-          .bind(_ => return_placed_direct_payload_reader(output_reader))
-          .bind(_ => {
-            retire_placed_output_plan(
-              output_plan,
-              transfer_journal,
-              self.access.base.host.session.root,
-              publisher.store,
-            )
-          }),
-        )
-      })
-      .bind(result => result)
-      is Ok(_)
-    },
+    returned,
     issue => refuse(Placement(issue)),
   )
   .map_err(issue => Placement(issue))

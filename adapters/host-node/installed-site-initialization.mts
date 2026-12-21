@@ -4,6 +4,8 @@ import {ClientError} from '@actql/sdk';
 import type {configuredHttpsSite, ConfiguredHttpsRuntimeIo, ConfiguredHttpsRuntimeReadFailure,
   ConfiguredHttpsSiteMaterial, ConfiguredHttpsSitePorts, ConfiguredHttpsSiteRuntime} from './configured-https-site.mjs';
 import type {ResourceDiscoveryRequest} from './in-process-client.mjs';
+import type {initializeAdoptedPlacedFileSite, OpenBundleJournal} from './outbound-site-gateway.mjs';
+import type {remoteSiteControl} from '../host-common/remote-site-control.mjs';
 
 type ModelHttp = typeof import('./original-model-http-transport.mjs').prepareInstalledModelHttp;
 
@@ -41,6 +43,27 @@ export type InstalledSiteAbi = Readonly<{
     close: () => Promise<boolean>, observe: () => ReturnType<typeof prepareLocalRunObserver>,
     prepareModelHttp: ModelHttp): Promise<Readonly<{$tag: 1; _0: boolean}> | Readonly<{$tag: 0; _0: string}>>;
 }>;
+
+export type InstalledFileSiteAbi = Parameters<typeof initializeAdoptedPlacedFileSite<unknown>>[0] &
+  Parameters<typeof remoteSiteControl>[0];
+
+export async function initializeInstalledFileSite(
+  abi: InstalledFileSiteAbi, original: unknown, openBundleJournal: OpenBundleJournal,
+) {
+  const {initializeAdoptedPlacedFileSite} = await import('./outbound-site-gateway.mjs');
+  try {
+    await initializeAdoptedPlacedFileSite(abi, original, async () => {
+      const {remoteSiteControl} = await import('../host-common/remote-site-control.mjs');
+      return {control: remoteSiteControl(abi)};
+    }, {
+      // Direct Transfer is owned by the installed gateway.
+      prepare: () => ({}),
+      close: () => true,
+    }, openBundleJournal);
+  } catch (cause) {
+    throw new ClientError('LocalHostOpeningUnavailable', {cause});
+  }
+}
 
 export async function initializeInstalledSite(abi: InstalledSiteAbi, original: unknown,
   runtime: () => Promise<ConfiguredHttpsSiteRuntime>, observe: unknown, prepareModelHttp: ModelHttp,

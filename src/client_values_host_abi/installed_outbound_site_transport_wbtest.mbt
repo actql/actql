@@ -2,10 +2,11 @@
 extern "js" fn test_placed_file_transport_ports(
   sent : (String) -> Unit,
   observed : () -> Unit,
+  open : () -> Bool,
 ) -> NodePlacedFileSitePortsInput =
-  #| (sent, observed) => ({
-  #|   synchronous: {physical: {}},
+  #| (sent, observed, open) => ({
   #|   transport: {
+  #|     isOpen: open,
   #|     async send(wire) {
   #|       sent(wire);
   #|       throw new Error("test acknowledgement lost");
@@ -21,10 +22,21 @@ extern "js" fn test_placed_file_transport_ports(
 async test "placed File transport observes a lost Node reply without resending" {
   let envelopes : Array[String] = []
   let observations = Ref(0)
-  let ports = test_placed_file_transport_ports(wire => envelopes.push(wire), () => {
-    observations.val += 1
-  }).original()
+  let open = Ref(true)
   let cid = "sha256:" + "a".repeat(64)
+  let destination : @remote.RemoteRetainedInputDestination = {
+    site_key: "recipient",
+    site_generation: 1,
+    runtime_bundle_cid: cid,
+  }
+  let ports = test_placed_file_transport_ports(
+    wire => envelopes.push(wire),
+    () => observations.val += 1,
+    () => open.val,
+  ).original(destination)
+  let current_destination = ports.physical.synchronous.destination_current
+  assert_true(current_destination(destination))
+  assert_false(current_destination({ ..destination, site_generation: 2, }))
   let request = @remote.prepare_dispatch_request(
     "coordinator", cid, "task", 1, "dispatch", "recipient", 1, cid, "local", "local/1",
     "strategy/1", cid, cid, cid, cid, cid,
@@ -39,6 +51,8 @@ async test "placed File transport observes a lost Node reply without resending" 
   assert_true((ports.physical.observe)(request, receive, current) is None)
   assert_eq(envelopes, ["exact-envelope"])
   assert_eq(observations.val, 1)
+  open.val = false
+  assert_false(current_destination(destination))
 }
 
 ///|
@@ -84,7 +98,6 @@ extern "js" fn test_placed_file_direct_exchange(
   called : (String, String, String, Bytes) -> Unit,
 ) -> NodePlacedFileSitePortsInput =
   #| called => ({
-  #|   synchronous: {physical: {}},
   #|   transport: {},
   #|   async exchangeInput({url, method, headers, body}) {
   #|     called(url, method, headers[0].value, body);

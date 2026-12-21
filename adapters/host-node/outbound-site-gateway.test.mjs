@@ -2002,6 +2002,58 @@ test('retained current receiver query keeps delivery pending across stale replie
     assert.equal(gateway.pending(), 0);
   });
 
+test('installed File work lends producer current through its own admission port',
+  {timeout: 15_000}, async t => {
+    await mkdir(scratch, {recursive: true});
+    const root = await mkdtemp(join(scratch, 'installed-file-current-'));
+    t.after(() => rm(root, {recursive: true, force: true}));
+    const material = await certificates(root);
+    const producer = dispatch({dispatchId: 'file-producer'});
+    const consumer = dispatch({dispatchId: 'file-consumer', siteKey: 'site-b', siteGeneration: 7});
+    const consumerCid = control.identity(consumer);
+    const consumerSite = {siteKey: 'site-b', siteGeneration: 7};
+    const sourceTls = {ca: material.ca, cert: material.siteCertificate, key: material.siteKey};
+    const consumerTls = {ca: material.ca, cert: material.foreignCertificate, key: material.foreignKey};
+    const gateway = await startHttpsOutboundSiteGateway({
+      key: material.serverKey, cert: material.serverCertificate, ca: material.ca, control,
+      siteAuthorities: new Map([
+        [material.siteFingerprint, {siteKey: 'site-a', siteGeneration: 1}],
+        [new X509Certificate(material.foreignCertificate).fingerprint256, consumerSite],
+      ]),
+    });
+    t.after(() => gateway.close());
+    const signal = new AbortController();
+    const envelope = JSON.stringify({challenge: 'file-current'});
+    const wire = JSON.stringify({challenge: 'file-current', current: true});
+    const admissions = [];
+    const prepared = Promise.withResolvers();
+    const pending = gateway.query({dispatch: consumer, signal: signal.signal,
+      receiveOriginalObservation: () => assert.fail('No consumer observation was supplied'),
+      prepareRetainedConsumerCurrent: request => {
+        assert.deepEqual(request, {binding: consumerSite, consumerCid, queryId: 'file-current'});
+        prepared.resolve();
+        return {dispatch: producer, envelope, admit(saved) {
+          assert.deepEqual(saved, {wire, cid: physicalCid(wire)});
+          admissions.push(saved);
+          return saved;
+        }};
+      },
+    });
+    pending.catch(() => {});
+    t.after(() => signal.abort());
+    const source = '/v1/sites/site-a/generations/1/outbound';
+    const borrowed = post(gateway.origin, '/v1/sites/site-b/generations/7/outbound/retained-consumer-current',
+      consumerTls, '{}', {'actql-dispatch-cid': consumerCid, 'actql-retained-current-query': 'file-current'});
+    borrowed.catch(() => {});
+    await prepared.promise;
+    assert.equal((await post(gateway.origin, source + '/poll', sourceTls)).body, envelope);
+    assert.equal((await post(gateway.origin, source + '/observations', sourceTls, wire)).status, 200);
+    assert.deepEqual(await borrowed, {status: 200, body: JSON.stringify({query: envelope, reply: wire})});
+    assert.equal(admissions.length, 2);
+    signal.abort();
+    await assert.rejects(pending);
+  });
+
 test('authenticated placed consumer borrows the original producer current reply',
   {timeout: 15_000}, async t => {
     await mkdir(scratch, {recursive: true});
