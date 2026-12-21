@@ -5,14 +5,19 @@ import {adoptNativeLocalForTest} from '../../../scripts/fixtures/native-local-ad
 import {writeFiniteValuesOperatorFixture} from '../../../scripts/test-native-local-source-result.mjs';
 
 type ValuesPolicy = Pick<Parameters<typeof writeFiniteValuesOperatorFixture>[0],
-  'cancellation' | 'configuredHttps' | 'resultNames' | 'valuesMaxRows'>;
+  'cancellation' | 'configuredHttps' | 'resultNames' | 'resultBytes' | 'valuesMaxRows'> &
+  {maxArtifactRows?: number};
 
-export async function adoptValuesHost(directory: string, policy: ValuesPolicy,
+export async function adoptValuesHost(directory: string, {maxArtifactRows, ...policy}: ValuesPolicy,
   artifactDirectory = fileURLToPath(new URL('../../../packages/local-node/_build/local-runtime/', import.meta.url))) {
   const runtime = await realpath(artifactDirectory);
   const artifact = JSON.parse(await readFile(join(runtime, 'artifact.json'), 'utf8'));
+  const capacity = maxArtifactRows === undefined ? undefined : {
+    ...JSON.parse(await readFile(join(runtime, 'data/environment.json'), 'utf8')).host_policy_profile.capacity,
+    max_artifact_rows: maxArtifactRows,
+  };
   const configurationDirectory = await writeFiniteValuesOperatorFixture({
-    artifactDirectory: runtime, artifact, directory, ...policy,
+    artifactDirectory: runtime, artifact, directory, ...policy, capacity,
   });
   await adoptNativeLocalForTest({runtime, directory, configurationDirectory});
   return join(configurationDirectory, 'account.json');

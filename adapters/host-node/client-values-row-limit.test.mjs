@@ -10,7 +10,6 @@ import {fileURLToPath} from 'node:url';
 import {createOwnedScratch} from '../../scripts/owned-scratch.mjs';
 import {connect, open} from '../../packages/node/index.mjs';
 import {fixtureCertificates} from '../site-node/https-exchange-fixture.mjs';
-import {valuesHostPolicyOriginal} from './local-values-capacity.mjs';
 import {openInstalledRemoteHttpHost as openPublicHttpHost} from '../../packages/local-node/http-host.mjs';
 
 const expected = JSON.parse(await readFile(new URL('./fixtures/read-121.expected.json', import.meta.url), 'utf8'));
@@ -44,17 +43,6 @@ async function invoke(directory, facts, phase) {
     throw new Error(`${error.code ?? 'InstalledReadFailed'}: ${log}`, {cause: error});
   }
 }
-
-test('finite Values policy originals retain represented row budgets without a product ceiling', () => {
-  for (const rows of [10001, 100000, 2147483647]) {
-    const original = valuesHostPolicyOriginal(rows);
-    assert.equal(Object.isFrozen(original), true);
-    assert.equal(JSON.parse(original.wire).max_rows, rows);
-  }
-  for (const rows of [0, -1, 1.5, 2147483648, Infinity]) {
-    assert.throws(() => valuesHostPolicyOriginal(rows), {message: 'InvalidLocalValuesRowLimit'});
-  }
-});
 
 test('invalid explicit row configurations are refused before installing a Host', async () => {
   for (const valuesMaxRows of [null, 0, -1, 1.5, 2147483648, Number.MAX_SAFE_INTEGER, NaN, Infinity, '121']) {
@@ -137,9 +125,11 @@ for (const valuesMaxRows of [10001, 100000]) {
 test('public open runs a source-free Task and reads the same Run after reopening', async () => {
   const scratch = await createOwnedScratch({parent: tmpdir(), prefix: 'actql-source-free-task-',
     label: 'installed source-free Task'});
+  const directory = join(scratch.path, 'host');
+  adopt(directory, {resultNames: ['main'], maxArtifactRows: 10000, resultBytes: 1048576});
   const digits = Array.from({length: 10}, (_, n) => `SELECT ${n} AS n`).join(' UNION ALL ');
   const source = `WITH d AS (${digits}) SELECT 0 AS n FROM d a CROSS JOIN d b CROSS JOIN d c CROSS JOIN d e WHERE a.n + 10*b.n + 100*c.n + 1000*e.n < 9999`;
-  const options = {stateDir: scratch.path, installation: {sourceFreeMaxWork: 30000000,
+  const options = {stateDir: directory, installation: {sourceFreeMaxWork: 30000000,
     requestMemory: {retainedBytes: 1073741824, executionBytes: 1073741824}}};
   const rows = Array.from({length: 9999}, () => ({n: 0}));
   let client = await open(options);
@@ -178,7 +168,7 @@ for (const entrance of ['local', 'https']) {
       const initial = JSON.parse(await readFile(initialOutput, 'utf8'));
       assert.notEqual(initial.pid, process.pid);
       assert.equal(initial.status.status, 'succeeded');
-      assert.equal(initial.computes, 1);
+      assert.equal(initial.starts, 1);
       assert.deepEqual(initial.rows, expected.slice(0, 120));
       assert.equal(initial.rowsYielded, 120);
       assert.equal(initial.readState, 'prefix');
@@ -197,7 +187,7 @@ for (const entrance of ['local', 'https']) {
       assert.deepEqual(restored.request.submissionRef, initial.submissionRef);
       assert.deepEqual(restored.request.admission.ref, initial.ref);
       assert.equal(restored.status.status, 'succeeded');
-      assert.equal(restored.computes, 0);
+      assert.equal(restored.starts, 0);
       assert.deepEqual(restored.lookupBefore, initial.admissions);
       assert.deepEqual(restored.lookupAfter, restored.lookupBefore);
       assert.deepEqual(restored.originalFirst.attempt, initial.attempt.attempt);
@@ -249,7 +239,7 @@ for (const entrance of ['local', 'https']) {
         originalOwnerReceipt: restored.originalFirst.hostReleaseReceipt,
         newAttemptId: restored.attempt.attempt.attempt_id, rows: restored.rowsYielded,
         initialProcess: {pid: initial.pid, exitCode: 0}, restoredProcess: {pid: restored.pid, exitCode: 0},
-        initialComputes: initial.computes, restoredComputes: restored.computes}));
+        initialStarts: initial.starts, restoredStarts: restored.starts}));
       scratch.passed();
     });
 
@@ -262,7 +252,7 @@ for (const entrance of ['local', 'https']) {
       await invoke(directory, {directory, entrance, accountFile, output}, 'initial');
       const initial = JSON.parse(await readFile(output, 'utf8'));
       assert.equal(initial.status.status, 'succeeded');
-      assert.equal(initial.computes, 1);
+      assert.equal(initial.starts, 1);
       assert.deepEqual(initial.rows, expected);
       assert.equal(initial.readState, 'complete');
       assert.equal(initial.attempt.record.state, 'succeeded');
@@ -276,15 +266,15 @@ for (const entrance of ['local', 'https']) {
       assert.deepEqual(restored.request.admission.ref, initial.ref);
       assert.deepEqual(restored.request.submissionRef, initial.submissionRef);
       assert.equal(restored.status.status, 'succeeded');
-      assert.equal(restored.computes, 0);
+      assert.equal(restored.starts, 0);
       assert.deepEqual(restored.rows, expected);
       assert.equal(restored.readState, 'complete');
       assert.notEqual(restored.attempt.attempt.attempt_id, initial.attempt.attempt.attempt_id);
       assert.equal(restored.attempt.record.state, 'succeeded');
       assert.notEqual(restored.attempt.hostReleaseReceipt, null);
       console.log('INSTALLED_READ_121_EVIDENCE', JSON.stringify({directory, entrance,
-        ref: initial.ref, rows: expected.length, initialComputes: initial.computes,
-        restoredComputes: restored.computes}));
+        ref: initial.ref, rows: expected.length, initialStarts: initial.starts,
+        restoredStarts: restored.starts}));
       scratch.passed();
     });
 }

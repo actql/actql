@@ -64,9 +64,9 @@ function savedAdmissions() {
     ORDER BY d.attempt_cid LIMIT 3`).all();
   });
 }
-let computes = 0;
+let starts = 0;
 function observe(name) {
-  if (name === 'physical_start_reserved') computes++;
+  if (name === 'physical_start_reserved') starts++;
 }
 let client, host, server;
 const originalCAs = getCACertificates('default');
@@ -122,7 +122,7 @@ try {
   const grants = admissions.map(row => JSON.parse(row.grant_wire));
   console.log('INSTALLED_READ_121_PHASE', 'receipt', attempt.record?.state);
   await writeFile(output, JSON.stringify({pid: process.pid, ref: run.ref, submissionRef, status, request,
-    description, rows, attempt, readState: reader.state(), rowsYielded: reader.rowsYielded(), computes,
+    description, rows, attempt, readState: reader.state(), rowsYielded: reader.rowsYielded(), starts,
     originalFirst, originalSecond, originalAfterRead, lookupBefore, lookupAfter, admissions, attempts, grants}));
 } catch (error) {
   console.log('INSTALLED_READ_121_FAILURE', error.code ?? error.name, error.message);
