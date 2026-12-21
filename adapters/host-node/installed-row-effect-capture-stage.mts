@@ -142,7 +142,8 @@ export async function finalizeCapturedEffectMemberRequests({
   dispatchKeyCid, requestChildren, requestEntry, retireRequestAliases, assertCurrent, signal, fail,
 }: Readonly<{
   member: Member; owned: StageOwner['owned']; recipe: ReturnType<StageControls['recipeOf']>;
-  managedEffect: StageInputs['managedEffect']; moon: RowOptions['moon']; prepared: unknown; identity: unknown;
+  managedEffect: Parameters<typeof prepareInstalledEffectRequestChild>[0]['run'] | undefined;
+  moon: object; prepared: unknown; identity: unknown;
   requests: Entries[number]; keys: readonly unknown[]; dispatchKeyCid(key: unknown): string;
   requestChildren: RowOptions['requestChildren']; requestEntry: Requests['requestEntry'];
   retireRequestAliases: RowOptions['retireRequestAliases']; assertCurrent?: RowOptions['assertCurrent'];
@@ -150,19 +151,21 @@ export async function finalizeCapturedEffectMemberRequests({
 }>): Promise<Entries[number]> {
   if (owned.finalizeRequest === undefined) return requests;
   const operationIndex = recipe?.requestFinalization?.operationIndex;
-  if (managedEffect?.runtime !== moon || managedEffect.prepared !== prepared ||
-      managedEffect.request !== identity || operationIndex === undefined ||
+  if (managedEffect === undefined || managedEffect.runtime !== moon ||
+      managedEffect.prepared !== prepared || managedEffect.request !== identity ||
+      recipe === undefined || operationIndex === undefined ||
       !Number.isSafeInteger(operationIndex) ||
-      operationIndex < 0 || operationIndex >= recipe!.rowOperations.length ||
-      operationIndex === recipe!.requestConstruction?.operationIndex) {
-    fail('InstalledEffectRequestFinalizationPlanUnavailable');
+      operationIndex < 0 || operationIndex >= recipe.rowOperations.length ||
+      operationIndex === recipe.requestConstruction?.operationIndex) {
+    return fail('InstalledEffectRequestFinalizationPlanUnavailable');
   }
+  const operation = recipe.rowOperations[operationIndex].operation!;
   const rows = [];
   for (const [rowIndex, original] of requests.entries()) {
     const requestTag = dispatchKeyCid(keys[rowIndex]);
     const preparedRequest = await prepareInstalledRowCaptureChild({children: requestChildren,
-      create: () => prepareInstalledEffectRequestChild({run: managedEffect!, memberIndex: member.memberIndex,
-        rowIndex, operationIndex, operation: recipe!.rowOperations[operationIndex].operation!,
+      create: () => prepareInstalledEffectRequestChild({run: managedEffect, memberIndex: member.memberIndex,
+        rowIndex, operationIndex, operation,
         construct: () => owned.finalizeRequest!({request: original.request, requestTag}),
         requestsRetired: retireRequestAliases}), assertCurrent, signal});
     const entry = requestEntry(member, {value: original.value, selector: original.target}, preparedRequest) as Entry;
