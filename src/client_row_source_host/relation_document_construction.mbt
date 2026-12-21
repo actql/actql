@@ -363,7 +363,7 @@ fn relation_document_typed_construction(
         limits.max_depth,
       )
       is Some(value) else {
-      // Json, Vector, references and any future unaccounted shape refuse.
+      // Json, references and any future unaccounted shape refuse.
       return None
     }
     parts.push(relation_construction_collection_units(value.returned))

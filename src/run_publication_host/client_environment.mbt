@@ -96,7 +96,8 @@ pub fn admit_local_relation_check_environment_from_wire(
   }
   admit_client_check_environment_from_wire(
     wire,
-    { text_time, veca: false, },
+    // Local relation execution uses the shared Vector evaluator and its bounds.
+    { text_time, veca: true, },
     { rela: true, sga: graph, tea, calendar, text_rank: false, },
     numeric_profile=Some(@numeric.builtin_profile()),
     graph~,

@@ -129,7 +129,6 @@ test "relation document retained inventory refuses missing backing bounds and un
   for
     unsupported in [
       @contract.primitive(@contract.JsonType, nullable=true),
-      @contract.vector_contract(2.0, nullable=false).unwrap(),
       @contract.content_reference_contract(
         Some("text/plain"),
         nullable=false,
@@ -194,10 +193,37 @@ test "relation document inventory shares raw backing and sums every simultaneous
 }
 
 ///|
+test "declared File projections reserve Vector scalar backing" {
+  let limits = relation_document_construction_test_limits()
+  let vector = {
+    ..relation_document_construction_test_projection(
+      @contract.vector_contract(2.0, nullable=true).unwrap(),
+    ),
+    writable_fields: 0,
+  }
+  let scalar = {
+    ..relation_document_construction_test_projection(
+      @contract.primitive(@contract.NumberType, nullable=true),
+    ),
+    writable_fields: 0,
+  }
+  let retained = relation_document_projection_retained_inventory(
+    vector, limits, 1L,
+  ).unwrap()
+  let baseline = relation_document_projection_retained_inventory(
+    scalar, limits, 1L,
+  ).unwrap()
+  assert_true(retained.scalar_words > baseline.scalar_words)
+  let construction = relation_document_projection_construction_inventory(
+    vector, limits,
+  ).unwrap()
+  assert_true(construction.scalar_words >= retained.scalar_words)
+}
+
+///|
 test "relation document inventory refuses unsupported fields even inside nested checked contracts" {
   let limits = relation_document_construction_test_limits()
   let json = @contract.primitive(@contract.JsonType, nullable=true)
-  let vector = @contract.vector_contract(2.0, nullable=false).unwrap()
   let reference = @contract.content_reference_contract(
     Some("text/plain"),
     nullable=false,
@@ -206,7 +232,6 @@ test "relation document inventory refuses unsupported fields even inside nested 
   for
     unsupported in [
       json,
-      vector,
       reference,
       @contract.array_contract(json, nullable=false).unwrap(),
     ] {

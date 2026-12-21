@@ -51,12 +51,31 @@ test "original Contract body inventory retains native text date timestamp and ar
 }
 
 ///|
+test "original Contract body inventory covers bounded vector backing and admission" {
+  let vector = @contract.vector_contract(2.0, nullable=true).unwrap()
+  let original = @contract.array_contract(vector, nullable=false).unwrap()
+  let wire = "[[3,4],null,[1,0]]"
+  let cursor = json_steps_cursor(wire)
+  let geometry = @decode.observe_subtree_construction_geometry(cursor)
+  let body = contract_value_body_construction_inventory(original, geometry).unwrap()
+  assert_eq(body.values.scalar_items, 6L)
+  assert_eq(body.values.scalar_arrays, 3L)
+  let limits : Limits = { max_nodes: 8, max_depth: 2, max_text_bytes: 0 }
+  let admitted = admit_usage(original, cursor, limits).unwrap().0
+  assert_eq(typed_steps_wire(admitted), wire)
+  assert_true(
+    admit_usage(original, cursor, { ..limits, max_nodes: 7 }) is Err(_),
+  )
+  let malformed = json_steps_cursor("[[3],null,[1,0]]")
+  assert_true(admit_usage(original, malformed, limits) is Err(_))
+}
+
+///|
 test "original Contract body inventory refuses unsupported constructors and malformed geometry" {
   let geometry = @decode.observe_subtree_construction_geometry(
     json_steps_cursor("\"borrowed\""),
   )
   let json = @contract.primitive(@contract.JsonType, nullable=false)
-  let vector = @contract.vector_contract(2.0, nullable=false).unwrap()
   let content = @contract.content_reference_contract(
     Some("text/plain"),
     nullable=false,
@@ -65,7 +84,6 @@ test "original Contract body inventory refuses unsupported constructors and malf
   for
     original in [
       json,
-      vector,
       content,
       @contract.array_contract(json, nullable=false).unwrap(),
     ] {

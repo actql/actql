@@ -2,7 +2,7 @@
 /// Construction DATA for the existing Parameter-supported Value body. The
 /// caller keeps the original admitted ParameterType and its default Cursor;
 /// these quantities do not check either, authorize a read, reserve resources
-/// or describe Json/Vector/reference/authored-field admission. The complete
+/// or describe Json/reference/authored-field admission. The complete
 /// Value phase adds entry/indexed/refusal controls; its caller still adds its
 /// own metadata, Parameter constraints and declaration construction.
 #derive(Eq, Debug)
@@ -21,14 +21,22 @@ pub(all) struct ParameterValueBodyConstructionInventory {
 // Inspect only the original checked type, never its syntax or default value.
 // Its actual declaration reader alone owns constraints and precision law.
 // The caller backs this bounded metadata stack before requesting the inventory.
-// Json, Vector and reference constructors have different inventories.
-fn value_body_contract_precision(original : @contract.Contract) -> Int32? {
+fn value_body_contract_bounds(
+  original : @contract.Contract,
+  array_items : Int32,
+) -> (Int32, Int64)? {
   let pending = [original]
-  let mut largest = 0
+  let mut precision = 0
+  let mut vector_dimensions = 0L
   while pending.pop() is Some(current) {
     match current.shape {
-      @contract.Decimal(precision~, ..) =>
-        largest = Int32::max(largest, precision)
+      @contract.Decimal(precision=digits, ..) =>
+        precision = Int32::max(precision, digits)
+      @contract.Vector(dimensions~) =>
+        vector_dimensions = Int64::max(
+          vector_dimensions,
+          Int64::min(dimensions.to_int64(), array_items.to_int64()),
+        )
       @contract.Array(item, ..) => pending.push(item)
       @contract.Object(fields) =>
         for index in 0..<@contract.field_count(fields) {
@@ -43,7 +51,7 @@ fn value_body_contract_precision(original : @contract.Contract) -> Int32? {
       _ => return None
     }
   }
-  Some(largest)
+  Some((precision, vector_dimensions))
 }
 
 ///|
@@ -53,16 +61,19 @@ fn value_body_contract_precision(original : @contract.Contract) -> Int32? {
 /// justified construction envelope; this function attests neither source nor
 /// bound. The caller funds metadata inspection before entry and retains the
 /// original input/Contract while its actual admission enforces the bounds.
-/// Json, Vector and reference admission need their own original inventories.
+/// Json and reference admission need their own original inventories.
 pub fn contract_value_body_construction_inventory(
   original : @contract.Contract,
   geometry : @decode.SubtreeConstructionGeometry,
 ) -> ParameterValueBodyConstructionInventory? {
   guard parameter_value_body_geometry_valid(geometry) &&
-    value_body_contract_precision(original) is Some(precision) else {
+    value_body_contract_bounds(original, geometry.array_items)
+      is Some((precision, vector_dimensions)) else {
     return None
   }
-  parameter_value_body_construction_inventory_owned(precision, geometry)
+  parameter_value_body_construction_inventory_owned(
+    precision, geometry, vector_dimensions~,
+  )
 }
 
 ///|
@@ -99,6 +110,7 @@ pub fn parameter_syntax_value_body_construction_inventory(
 fn parameter_value_body_construction_inventory_owned(
   precision : Int32,
   geometry : @decode.SubtreeConstructionGeometry,
+  vector_dimensions~ : Int64 = 0L,
 ) -> ParameterValueBodyConstructionInventory? {
   let g = geometry
   let n = g.nodes.to_int64()
@@ -107,6 +119,9 @@ fn parameter_value_body_construction_inventory_owned(
   let f = g.fields.to_int64()
   let t = if precision == 0 { 0L } else { g.texts.to_int64() }
   let containers = a + o
+  // Vector elements occupy Double slots in the builder's transferred backing.
+  // Each allocated vector consumes an input array and positive component count.
+  let vector_items = Int64::min(a * vector_dimensions, g.array_items.to_int64())
   // A Value alternative owns at most1H1R2W. A possible Decimal text adds its
   // actual DecimalValue(1H1R2W) and coefficient String header. Only an original
   // checked type containing Decimal selects that bounded alternative envelope;
@@ -119,8 +134,8 @@ fn parameter_value_body_construction_inventory_owned(
     record_words: 2L * n + 2L * t,
     reference_arrays: containers,
     reference_items: g.array_items.to_int64() + f,
-    scalar_arrays: 0L,
-    scalar_items: 0L,
+    scalar_arrays: Int64::min(a, vector_items),
+    scalar_items: vector_items,
     maps: 0L,
     map_entries: 0L,
   }
@@ -128,7 +143,7 @@ fn parameter_value_body_construction_inventory_owned(
   // are <=2N+1 retained frames and one popped current frame. The largest
   // Parameter-supported alternative is TypedObjectFind:3R and3 scalars+tag.
   // Each retained child Cursor owns1H2R1W; tree/usage remain original borrows.
-  // ArrayBuilder:1H1R2W. Per Object: original typed record1H3R1W,
+  // ArrayBuilder or VectorBuilder:1H1R2W. Per Object: original typed record1H3R1W,
   // ObjectBuilder1H3R3W and its same-fields Some1H1R1W. Output backing above
   // is not charged a second time. Original child Maps own exactly these keys.
   let frames = 2L * n + 2L
