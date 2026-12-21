@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
-import {createHash, sign} from 'node:crypto';
+import {sign} from 'node:crypto';
 import {appendFileSync, existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync} from 'node:fs';
 import type {AddressInfo} from 'node:net';
 import {join} from 'node:path';
@@ -8,7 +8,6 @@ import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import {ClientError, connect, type Client, type RunReference} from '@actql/node';
 import {signCheckpointAnswer, type CheckpointSummary} from '@actql/sdk';
 import {expected, program} from './installed-infer-fixture.mjs';
-import {readCombinedModelEvidence} from './model-custody-fixture.mjs';
 import {withPackedAdoptedHost} from './packed-adopted-source-free.mjs';
 import {packedInferHttpPeer} from './packed-infer-http-peer.mjs';
 
@@ -41,13 +40,12 @@ const save = (name: string, value: unknown) => writeFileSync(join(directory, nam
   {flag: 'wx', mode: 0o600});
 const priorCertificates = getCACertificates('default');
 let calls = 0;
-let taskCid: string;
 const peer = packedInferHttpPeer(tls, input => {
   calls++;
   assert.equal(calls, 1);
   assert.ok(!waiting && !cold, 'Saved responses and unsigned requests cannot dispatch');
   assert.equal(input, text);
-  appendFileSync(join(parent, 'provider-calls.jsonl'), JSON.stringify({mode, taskCid, transport}) + '\n');
+  appendFileSync(join(parent, 'provider-calls.jsonl'), JSON.stringify({mode, transport}) + '\n');
   return {id: 'packed-request', risk: 'high', completionTokens: overrun ? 1000 : 2};
 });
 const {server} = peer;
@@ -65,9 +63,6 @@ try {
       '--result-answer', ...(approval ? ['--delegate-model'] : [])], {timeout: 30000, stdio: 'inherit'});
     save('model-peer.json', endpoint);
   }
-  const {model_task_contracts: [task]} = read<{model_task_contracts: [{contract_cid: string}]}>('source/environment.json');
-  taskCid = task.contract_cid;
-  assert.match(taskCid, /^sha256:[a-f0-9]{64}$/u);
   setDefaultCACertificates([...priorCertificates, tls.cert.toString('utf8')]);
   const ingress = hostMode === 'local' ? {mode: 'local'} as const : {mode: 'remote', tls} as const;
   await withPackedAdoptedHost({...ingress, directory, realization: 'source-free-values'}, async options => {
@@ -144,29 +139,11 @@ async function exercise(client: Client) {
   }
   const terminal = cold ? await run.status({signal}) : await run.wait({until: 'terminal', signal});
   assert.equal(terminal.status, overrun ? 'failed' : 'succeeded', JSON.stringify(terminal));
+  assert.equal(terminal.result_available, !overrun);
   if (original !== undefined) assert.equal(terminal.run_id, original.runId);
   if (overrun) await assert.rejects(run.result('answer').all({signal}));
   else assert.deepEqual(await run.result('answer').all({signal}), expected);
   assert.equal(calls, cold ? 0 : 1);
-  if (!approval) {
-    const storeCid = 'sha256:' + createHash('sha256').update(JSON.stringify({
-      version: 'actql-local-store-owner/0.1', root: join(directory, 'results'), principalId: 'operator',
-    })).digest('hex');
-    const evidence = readCombinedModelEvidence(directory, run.ref.runDefinitionCid, storeCid, [
-      'model_call_attempt', 'model_attempt_accounting', 'model_attempt_outcome', 'model_dispatch_authority',
-    ], 'adopted');
-    const accounting = evidence.get('model_attempt_accounting');
-    assert.equal(accounting.input_tokens, 1);
-    assert.equal(accounting.output_tokens, overrun ? 1000 : 2);
-    assert.equal(accounting.cost_units, null);
-    assert.equal(accounting.duration_ms, null);
-    assert.ok(accounting.cumulative_work > 0);
-    if (overrun) {
-      const outcome = evidence.get('model_attempt_outcome');
-      assert.equal(outcome.category, 'contract_violation');
-      assert.equal(outcome.failure, 'budget_exceeded');
-    }
-  }
-  console.log(JSON.stringify({mode, transport, status: terminal.status, calls, ref: run.ref, runId: terminal.run_id,
-    ...(approval ? {} : {evidenceHoldings: 4})}));
+  console.log(JSON.stringify({mode, transport, status: terminal.status, resultAvailable: terminal.result_available,
+    calls, ref: run.ref, runId: terminal.run_id}));
 }

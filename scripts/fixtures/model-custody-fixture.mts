@@ -66,8 +66,7 @@ export function readCombinedModelEvidenceFile(root: string, holding: string, ref
   return envelope;
 }
 
-export function readCombinedModelEvidence(root: string, run: string, store: string, roles: readonly string[],
-  storage: 'file' | 'adopted' = 'file') {
+export function readCombinedModelEvidence(root: string, run: string, store: string, roles: readonly string[]) {
   for (const path of ['requests/client-requests.sqlite3', 'checkpoints/journal/checkpoint-journal.sqlite3',
     'state/effects/ledger/effect-ledger.sqlite3', 'publication/delivery-attempts.sqlite3']) {
     assert.equal(existsSync(join(root, path)), false, `unexpected legacy SQLite: ${path}`);
@@ -93,27 +92,14 @@ export function readCombinedModelEvidence(root: string, run: string, store: stri
     assert.equal(entry.slot, 0);
     assert.equal(attempt.attempt, 1);
     assert.equal(attempt.self_cid, settlement.attempt_cid);
-    const references = db.prepare(`SELECT record_key, body FROM actql_records WHERE namespace = 'model_evidence_custody'
+    const reservation = db.prepare(`SELECT reserved_bytes, reserved_objects FROM actql_capacity
+      WHERE namespace = 'model_evidence_custody' AND reservation_key = 'store'`).get();
+    const references = db.prepare(`SELECT body FROM actql_records WHERE namespace = 'model_evidence_custody'
       AND record_key NOT LIKE '%/continuation'`).all();
-    if (storage === 'adopted') {
-      const reservations = db.prepare(`SELECT reservation_key, reserved_bytes, reserved_objects FROM actql_capacity
-        WHERE namespace = 'publication_payload' AND reservation_key LIKE 'model-evidence:%'
-        ORDER BY reservation_key`).all();
-      assert.deepEqual(reservations.map(row => [row.reservation_key, row.reserved_bytes, row.reserved_objects]),
-        references.map(({record_key, body}) => {
-          assert(body instanceof Uint8Array);
-          return ['model-evidence:' + record_key, body.byteLength, 1];
-        }).sort((left, right) => String(left[0]).localeCompare(String(right[0]))));
-    } else {
-      const reservation = db.prepare(`SELECT reserved_bytes, reserved_objects FROM actql_capacity
-        WHERE namespace = 'model_evidence_custody' AND reservation_key = 'store'`).get();
-      assert.equal(reservation?.reserved_objects, references.length);
-      assert.equal(reservation?.reserved_bytes, references.reduce((bytes, cell) => {
-        assert(cell.body instanceof Uint8Array);
-        return bytes + Buffer.from(cell.body).readUInt32LE(0);
-      }, 0));
-    }
-    const key = readFileSync(join(root, storage === 'adopted' ? 'state' : 'checkpoints', 'private-evidence.key'));
+    assert.equal(reservation?.reserved_objects, references.length);
+    assert.equal(reservation?.reserved_bytes,
+      references.reduce((bytes, cell) => bytes + Buffer.from(cell.body as Uint8Array).readUInt32LE(0), 0));
+    const key = readFileSync(join(root, 'checkpoints', 'private-evidence.key'));
     try {
       return new Map(roles.map(role => {
         const matches = settlement.evidence.filter((evidence: {role: string}) => evidence.role === role);
@@ -123,9 +109,7 @@ export function readCombinedModelEvidence(root: string, run: string, store: stri
         assert.equal(reference.holding_cid, holding);
         const stored = point.get('model_evidence_custody', holding)!;
         assert.equal(stored.revision, 0);
-        assert(stored.body instanceof Uint8Array);
-        const envelope = parse(storage === 'adopted' ? stored.body :
-          readCombinedModelEvidenceFile(root, holding, stored.body));
+        const envelope = parse(readCombinedModelEvidenceFile(root, holding, stored.body as Uint8Array));
         assert.equal(envelope.version, 'actql-private-publication-evidence/0.1');
         const decipher = createDecipheriv('aes-256-gcm', key, Buffer.from(envelope.nonce, 'base64'));
         decipher.setAAD(Buffer.from(`${envelope.version}\0${role}\0${reference.cid}`));

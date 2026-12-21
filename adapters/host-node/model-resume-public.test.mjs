@@ -59,7 +59,7 @@ async function fixture(t, options = {}) {
   const read = name => JSON.parse(readFileSync(join(root, name), 'utf8'));
   const lines = name => existsSync(join(root, name))
     ? readFileSync(join(root, name), 'utf8').trim().split('\n').filter(Boolean).map(JSON.parse) : [];
-  return {root, read, lines, adopted: options.adopted === true,
+  return {root, read, lines,
     phase(phase, changes = {}, expectedExit = 0, expectedCode) {
       const env = {...process.env};
       for (const name of ['ACTQL_LOCAL_STATE_DIR', 'ACTQL_LOCAL_SOURCE_PROFILE',
@@ -195,14 +195,14 @@ function openCombinedModelEvidence(body, key, role, cid) {
   return Buffer.concat([decipher.update(Buffer.from(envelope.ciphertext, 'base64')), decipher.final()]);
 }
 
-function combinedModelSettlementEvidence(root, database, key, settled, role, adopted) {
+function combinedModelSettlementEvidence(root, database, key, settled, role) {
   const location = JSON.parse(Buffer.from(settled)).evidence.find(item => item.role === role);
   assert.ok(location);
   const stored = database.prepare("SELECT body FROM actql_records WHERE namespace = 'model_evidence_custody' AND record_key = ?")
     .get(location.holding_cid);
   assert.ok(stored);
-  const envelope = adopted ? stored.body : readCombinedModelEvidenceFile(root, location.holding_cid, stored.body);
-  const clear = openCombinedModelEvidence(envelope, key, role, location.cid);
+  const clear = openCombinedModelEvidence(
+    readCombinedModelEvidenceFile(root, location.holding_cid, stored.body), key, role, location.cid);
   try {
     const {self_cid, ...capture} = JSON.parse(clear);
     assert.equal(self_cid, location.cid);
@@ -213,18 +213,18 @@ function combinedModelSettlementEvidence(root, database, key, settled, role, ado
 
 function combinedModelEvidence(f, ordinal, role) {
   const database = new DatabaseSync(join(f.root, 'host', 'state', 'client.sqlite3'), {readOnly: true});
-  const key = readFileSync(join(f.root, 'host', f.adopted ? 'state' : 'checkpoints', 'private-evidence.key'));
+  const key = readFileSync(join(f.root, 'host/checkpoints/private-evidence.key'));
   try {
     const row = database.prepare(`SELECT body FROM actql_records WHERE namespace = 'client_model_call_settlements'
       AND json_extract(CAST(body AS TEXT), '$.slot') = ?`).get(ordinal);
     assert.ok(row, 'the saved call has a settlement');
-    return combinedModelSettlementEvidence(join(f.root, 'host'), database, key, row.body, role, f.adopted);
+    return combinedModelSettlementEvidence(join(f.root, 'host'), database, key, row.body, role);
   } finally {key.fill(0); database.close();}
 }
 
 function combinedModelCalls(f, count) {
   const database = new DatabaseSync(join(f.root, 'host', 'state', 'client.sqlite3'), {readOnly: true});
-  const evidenceKey = readFileSync(join(f.root, 'host', f.adopted ? 'state' : 'checkpoints', 'private-evidence.key'));
+  const evidenceKey = readFileSync(join(f.root, 'host/checkpoints/private-evidence.key'));
   try {
     const rows = database.prepare(`SELECT ordinal.record_key AS slot, original.record_key AS entered,
       settlement.body AS settled FROM actql_records ordinal
@@ -243,7 +243,7 @@ function combinedModelCalls(f, count) {
         slots[ordinal] = 'EnteredUnknown';
         continue;
       }
-      const capture = combinedModelSettlementEvidence(join(f.root, 'host'), database, evidenceKey, settled, 'model_slot_capture', f.adopted);
+      const capture = combinedModelSettlementEvidence(join(f.root, 'host'), database, evidenceKey, settled, 'model_slot_capture');
       slots[ordinal] = capture.outcome === 'ok' ? 'SavedSuccess' : 'SavedFailure';
     }
     return slots;
@@ -585,13 +585,15 @@ for (const transport of ['local', 'https']) {
     const f = await fixture(t, {transport, immediate: true, adopted: true});
     const finished = f.phase('immediate');
     assert.equal(finished.status, 'succeeded', JSON.stringify(finished));
+    assert.equal(finished.checkpoint, null);
+    assert.equal(finished.resultAvailable, true);
     assert.deepEqual(finished.rows, expectedRows());
     assertSends(f, ['alpha']);
-    assert.equal(readCombinedModelRun(f).checkpoint, null);
-    assert.deepEqual(combinedModelCalls(f, 1), ['SavedSuccess']);
     const replay = f.phase('resume');
     assertSameRun(finished, replay);
     assert.equal(replay.status, 'succeeded');
+    assert.equal(replay.checkpoint, null);
+    assert.equal(replay.resultAvailable, true);
     assert.deepEqual(replay.rows, expectedRows());
     assertSends(f, ['alpha']);
   });

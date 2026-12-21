@@ -1492,6 +1492,7 @@ const execute = async () => { try {
       const otherRows = options.secondModelScope && terminal.status === 'succeeded'
         ? await run!.result('other').all() : undefined;
       output({runId: terminal.run_id, status: terminal.status, rows, otherRows, resolution,
+        ...(options.adopted ? {checkpoint: terminal.checkpoint ?? null, resultAvailable: terminal.result_available} : {}),
         cancellation: savedResponseCancellation});
     }
   }
