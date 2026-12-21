@@ -169,11 +169,7 @@ fn NativeLocalJournalCapture::prepare_project_listings(
     connectors: connector_original,
   }
   let fund_metadata = (units, retain_output) => {
-    guard @execution.preparation_representation_cost(units) is Some(bytes) &&
-      journal.fund_saved_result_read_metadata(bytes, bytes, retain_output~) else {
-      return Err(())
-    }
-    Ok(())
+    journal.fund_project_listing_construction(units, retain_output)
   }
   let fund = units => fund_metadata(units, true)
   let working = units => fund_metadata(units, false)
@@ -244,6 +240,49 @@ fn NativeLocalJournalCapture::prepare_project_listings(
 }
 
 ///|
+/// Keep the complete logical inventory in the original Read ledger. The
+/// codecs allocate text and wire buffers separately from records and arrays,
+/// so their combined tariff is not the requested Native contiguous span.
+fn NativeLocalJournalCapture::fund_project_listing_construction(
+  self : Self,
+  units : @execution.PreparationRepresentationUnits,
+  retain_output : Bool,
+) -> Result[Unit, Unit] {
+  guard @execution.preparation_representation_cost(units) is Some(bytes) &&
+    @execution.checked_preparation_add_product(
+      units.reference_slots,
+      units.scalar_words,
+      1L,
+    )
+    is Some(slots) &&
+    @resources.managed_text_reference_placement(
+      units.owned_utf16_units,
+      reference_slots=slots,
+    )
+    is Some(text_or_array) else {
+    return Err(())
+  }
+  let raw = Int64::max(
+    text_or_array,
+    Int64::max(
+      @resources.managed_record_placement(
+        units.reference_slots,
+        units.scalar_words,
+      ),
+      @resources.managed_byte_buffer_placement(units.owned_wire_bytes),
+    ),
+  )
+  self
+  .with_original_journal_queries((_, queries) => {
+    queries
+    .reserve_metadata_construction(bytes, bytes, raw, retain_output~)
+    .map_err(issue => Journal(issue))
+  })
+  .map(_ => ())
+  .map_err(_ => ())
+}
+
+///|
 fn native_project_listing_sources(
   original : NativeLocalProjectFiles,
   catalogs : Array[NativeLocalProjectListingCatalog],
@@ -267,9 +306,7 @@ fn native_project_listing_sources(
     is Some(driver) &&
     @execution.execution_capacity(
       @execution.execution_capacity_retained_bytes(report) + driver,
-      @execution.execution_capacity_execution_bytes(report) +
-      driver +
-      physical_workspace,
+      @execution.execution_capacity_execution_bytes(report) + driver,
     )
     is Some(report) else {
     return Err(())
