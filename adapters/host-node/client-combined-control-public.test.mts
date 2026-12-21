@@ -341,6 +341,7 @@ test(`combined ${operation} COMMIT refused before SQLite still allows cleanup of
     const run = await fixture.client.attach(started, {signal});
     const pending = await run.status({signal});
     assert.equal(pending.status, 'running');
+    await assert.rejects(run.result('answer').all({signal}), {code: 'ResultUnavailable'});
     assert.ok(pending.control);
     const cancelRef = {...run.ref, cancelId: 'cancel-uncommitted', expectedRevision: pending.control.revision};
     armed = true;
