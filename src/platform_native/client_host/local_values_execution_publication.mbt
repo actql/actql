@@ -98,11 +98,9 @@ async fn[E] NativeLocalJournalCapture::publish_original_local_values(
   let stopped : Ref[(NativeClientWorkFirstStart, String?)?] = Ref(None)
   let pending_carrier : Ref[NativeClientValuesWorkFailure?] = Ref(None)
   let cancelled_at_turn = Ref(false)
-  // Only a combined Values Graph has this asynchronous control boundary.
-  // Keep its existing Compute owner and expose the original Read while the
-  // scheduler is waiting, then fence the next advance on a committed stop.
-  let graph_turn = if store.uses_combined_publication() &&
-    @host.prepared_client_has_graph_task_output(prepared) {
+  // The combined Store lends its original Read to control operations while
+  // the Values scheduler is waiting. Fence the next advance on a committed stop.
+  let cooperative_turn = if store.uses_combined_publication() {
     yield_turn
   } else {
     None
@@ -133,7 +131,7 @@ async fn[E] NativeLocalJournalCapture::publish_original_local_values(
       publisher=Some(publisher),
       decision_store=Some(store),
       yield_turn=async fn() noraise {
-        match graph_turn {
+        match cooperative_turn {
           None => true
           Some(turn) => {
             let (proceed, stop_requested) = operation.with_original_run_control(

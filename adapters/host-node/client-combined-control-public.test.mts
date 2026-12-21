@@ -42,7 +42,10 @@ async function installed(t: TestContext, mode: 'local' | 'remote', original?: {
   const accountFile = original?.accountFile ?? await adoptValuesHost(directory,
     {resultNames: ['answer'], cancellation: true});
   if (mode === 'local') {
-    const client = await connectLocal({mode, owner: mode, installation: {directory}});
+    const observe = original?.observe;
+    const client = await connectLocal({mode, owner: mode, installation: {
+      directory, ...(observe === undefined ? {} : {authorization: {observe}}),
+    }});
     t.after(() => client.close());
     return {client, directory, passed: () => scratch.passed()};
   }
@@ -99,6 +102,38 @@ async function stoppedRun(run: Execution) {
 }
 
 for (const mode of ['local', 'remote'] as const) {
+  test(`${mode}: cancellation stops a plain Values Run after physical start`, async t => {
+    const scratch = await controlScratch(t);
+    const accountFile = await adoptValuesHost(join(scratch.path, 'host'), {
+      configuredHttps: mode === 'remote', cancellation: true, resultNames: ['main'],
+    });
+    const started = Promise.withResolvers<RunReference>();
+    const fixture = await installed(t, mode, {
+      scratch, accountFile, realization: 'source-free-values',
+      observe(name, detail) {if (name === 'physical_start_reserved') started.resolve(detail.ref);},
+    });
+    const signal = AbortSignal.timeout(15000);
+    const digits = Array.from({length: 10}, (_, value) => `SELECT ${value} AS n`).join(' UNION ALL ');
+    const source = `WITH d AS (${digits}) SELECT COUNT(*) AS n FROM d a CROSS JOIN d b CROSS JOIN d c ` +
+      'CROSS JOIN d e CROSS JOIN d f WHERE a.n+10*b.n+100*c.n+1000*e.n+10000*f.n<99999';
+    const submissionRef = fixture.client.newSubmission({nonce: 'plain-values-control'});
+    const submission = fixture.client.startSource(source, {format: 'sql', submissionRef, signal});
+    const ref = await Promise.race([started.promise,
+      submission.then(() => assert.fail('Values settled before its physical start was observed'))]);
+    const run = await fixture.client.attach(ref, {signal});
+    const pending = await run.status({signal});
+    assert.equal(pending.status, 'running');
+    assert.equal(pending.control?.physical_stop, 'unknown');
+    assert.equal((await run.cancel({signal})).kind, 'accepted');
+    assert.deepEqual((await submission).ref, ref);
+    const done = await run.wait({signal});
+    assert.equal(done.status, 'cancelled');
+    assert.equal(done.control?.physical_stop, 'confirmed');
+    assert.equal(done.result_available, false);
+    assert.deepEqual((await fixture.client.attach(ref, {signal})).ref, ref);
+    fixture.passed();
+  });
+
   test(`${mode}: the original Result description outlives payload availability`, async t => {
     const wallClock = Date.now;
     let offset = 0;
