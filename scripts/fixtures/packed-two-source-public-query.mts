@@ -18,7 +18,7 @@ type Journal = ReturnType<typeof import('./two-source-public-query.mjs').readTwo
 type ReaderClosures =
   Awaited<ReturnType<typeof import('./two-source-public-query.mjs').verifyTwoSourceRetained>>['readerClosures'];
 type ChildReport = {cases?: number; provider: Provider; readerClosures?: ReaderClosures;
-  journal?: Journal; refusalCode?: string; pid?: number; starts?: number; ref?: unknown;
+  journal?: Journal; refusalCode?: string; pid?: number; starts?: number; decisions?: number; ref?: unknown;
   status?: {status: string; control?: {physical_stop?: string}}};
 type ChildCommand = {action: string; caseName: string; status: number | null; signal: NodeJS.Signals | null;
   expectedSignal: NodeJS.Signals | null; elapsedMs: number; error: string | null};
@@ -222,15 +222,18 @@ try {
   assert.equal(startedCold.status?.status, 'needs_reconciliation');
   assert.equal(startedCold.status?.control?.physical_stop, 'unknown');
 
-  const delegated = 'https-delegated-source';
-  await runChild('combined-crash', delegated, 'SIGKILL');
-  const delegatedCold = await runChild('combined-resume', delegated);
-  assert.equal(delegatedCold.provider.sourceIo, 0);
+  for (const delegated of ['https-delegated-source', 'local-delegated-source']) {
+    await runChild('combined-crash', delegated, 'SIGKILL');
+    const delegatedCold = await runChild('combined-resume', delegated);
+    assert.equal(delegatedCold.provider.sourceIo, 0);
+  }
+  await runChild('delegated-permit', 'local-delegated-permit');
+  await runChild('delegated-deny', 'local-delegated-deny');
 
   summary.status = 'passed';
   summary.publicSuccessCases = 12;
   summary.freshRetainedCases = 12;
-  summary.recoveryAndFailureScenarios = 26;
+  summary.recoveryAndFailureScenarios = 28;
   console.log('Packed two-source Local/HTTPS success, retained recovery, refusal, failure and cleanup acceptance passed');
 } catch (error) {
   summary.status = 'failed';

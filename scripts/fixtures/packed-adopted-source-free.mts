@@ -37,11 +37,16 @@ export async function withPackedAdoptedQueryHost<T>(mode: 'local' | 'remote', di
 
 export async function withPackedAdoptedHost<T>({mode, directory, realization, observe, tls, resolveSourceSecret, decide}: {
   directory: string; realization: string; observe?: Observe; resolveSourceSecret?: () => never;
-} & ({mode: 'local'; tls?: undefined; decide?: undefined} | {mode: 'remote'; tls: ServerOptions; decide?: RemoteAuthorization['decide']}),
+  decide?: RemoteAuthorization['decide'];
+} & ({mode: 'local'; tls?: undefined} | {mode: 'remote'; tls: ServerOptions}),
 use: (options: NodeConnectionOptions, closeHost?: () => Promise<void>) => Promise<T>) {
   if (mode === 'local') {
+    const authorization = {
+      ...(observe === undefined ? {} : {observe}),
+      ...(decide === undefined ? {} : {decide}),
+    };
     return use({mode, owner: 'local', durability: 'durable',
-      installation: {directory, ...(observe === undefined ? {} : {authorization: {observe}}),
+      installation: {directory, ...(observe === undefined && decide === undefined ? {} : {authorization}),
         ...(resolveSourceSecret === undefined ? {} : {resolveSourceSecret})}});
   }
   const account = await readFile(join(directory, 'source/account.json'));

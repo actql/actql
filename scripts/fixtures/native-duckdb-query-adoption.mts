@@ -37,7 +37,7 @@ export type AdoptedDuckDbSources = Omit<OpenInput, keyof DuckDbSource | 'reverse
   sources: readonly [DuckDbSource, ...DuckDbSource[]];
   reverseSourceFields?: boolean;
   configuredHttps?: boolean;
-  delegatedSource?: Readonly<{sourceRef: string; answeringAuthority: string}>;
+  delegatedSource?: Readonly<{sourceRef: string; answeringAuthority: string; outcome?: 'delegate' | 'deny'}>;
   searchRevisions?: number;
   environment?: NodeJS.ProcessEnv;
 };
@@ -47,8 +47,9 @@ export function adoptNativeDuckDbQueryFixture({database, schema, table, alias, .
 }
 
 export function adoptedDuckDbSourceAccount(sourceRefs: readonly string[], resultNames: readonly string[],
-  {cancellation = false, sourceRead = 'allow', delegatedRef}: {
+  {cancellation = false, sourceRead = 'allow', delegatedRef, delegatedOutcome = 'delegate'}: {
     cancellation?: boolean; sourceRead?: 'allow' | 'deny'; delegatedRef?: string;
+    delegatedOutcome?: 'delegate' | 'deny';
   } = {}) {
   const directReadRefs = sourceRefs.filter(ref => ref !== delegatedRef).sort();
   return {version: 'actql-execution-account-config/0.1', account_id: 'operator', entries: [
@@ -60,7 +61,7 @@ export function adoptedDuckDbSourceAccount(sourceRefs: readonly string[], result
     ...(directReadRefs.length === 0 ? [] : [{...permission('read-source', directReadRefs[0], 'read'),
       outcome: sourceRead, resource: {any_of: directReadRefs}}]),
     ...(delegatedRef === undefined ? [] : [{...permission('read-source-delegated', delegatedRef, 'read'),
-      outcome: 'delegate'}]),
+      outcome: delegatedOutcome}]),
     permission('write-source', 'duckdb-acquired', 'write'),
   ]};
 }
@@ -119,10 +120,10 @@ packageDirectory: string, duckdbPackage = join(packageDirectory, 'package.json')
   const retained = {...resultRead, accepted_run_policy: true, result_names: [...resultNames].sort()};
   const delegatedRef = delegatedSource?.sourceRef;
   if (delegatedRef !== undefined) {
-    assert(configuredHttps && bindings.some(binding => binding.source_ref === delegatedRef));
+    assert(bindings.some(binding => binding.source_ref === delegatedRef));
   }
   const account = adoptedDuckDbSourceAccount(bindings.map(binding => binding.source_ref),
-    retained.result_names, {cancellation, sourceRead, delegatedRef});
+    retained.result_names, {cancellation, sourceRead, delegatedRef, delegatedOutcome: delegatedSource?.outcome});
   const boundSource = reverseSourceFields ? Object.fromEntries(Object.entries(resident).reverse()) : resident;
   const documents = {
     'account.json': canonicalText(account),
