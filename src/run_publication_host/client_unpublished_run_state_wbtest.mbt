@@ -16,6 +16,7 @@ test "unpublished saved RunState restores exact no-Manifest metadata" {
   ).unwrap()
   assert_eq(restored.state_wire(), client_unpublished_state)
   assert_eq(restored.wire(), client_unpublished_envelope)
+  assert_false(restored.needs_physical_reconciliation())
 }
 
 ///|
@@ -272,12 +273,9 @@ test "dependent Unknown requires the exact selected Entry proof" {
   ).unwrap()
   let state = observation.wire(0L).unwrap()
   let plain = prepare_client_unpublished_run_state_original(definition, state).unwrap()
-  assert_eq(
-    restore_client_run_state_original(definition, plain.wire())
-    .unwrap()
-    .state_wire(),
-    state,
-  )
+  let restored = restore_client_run_state_original(definition, plain.wire()).unwrap()
+  assert_eq(restored.state_wire(), state)
+  assert_true(restored.needs_physical_reconciliation())
   let attempt = "sha256:" + "a".repeat(64)
   let digest = "sha256:" + "b".repeat(64)
   let original = prepare_client_dependent_model_unknown_run_state_original(

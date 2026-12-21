@@ -285,18 +285,10 @@ fn NativeLocalJournalCapture::retain_original_work_failure_in_original_read(
             if original.run_state_original is Some(_) {
               guard original.restored_state_original is Some(saved) &&
                 saved.resolve() is Ok(prior) &&
-                prior.original_manifest() is None else {
+                prior.needs_physical_reconciliation() else {
                 return Err(CustodyLost)
               }
-              let wire = prior.state_wire()
-              guard (@json.parse(wire) catch { _ => return Err(CustodyLost) })
-                is Object(state) &&
-                state.get("status") is Some(String("needs_reconciliation")) &&
-                state.get("next_action") is Some(Object(action)) &&
-                action.get("kind") is Some(String("reconcile_run")) else {
-                return Err(CustodyLost)
-              }
-              Some(wire)
+              Some(prior.state_wire())
             } else {
               None
             }

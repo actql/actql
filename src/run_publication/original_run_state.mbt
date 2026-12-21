@@ -10,6 +10,25 @@ pub fn validate_original_unpublished_run_state(
   max_depth : Int32,
   model_failure~ : (String, BoundModelHttpFailure)? = None,
 ) -> Result[RunOutcomeStatus, PublicationContractIssue] {
+  validate_original_unpublished_run_observation(
+    definition,
+    wire,
+    max_bytes,
+    max_nodes,
+    max_depth,
+    model_failure~,
+  ).map(observation => observation.0)
+}
+
+///|
+pub fn validate_original_unpublished_run_observation(
+  definition : PublicationContract,
+  wire : String,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  model_failure~ : (String, BoundModelHttpFailure)? = None,
+) -> Result[(RunOutcomeStatus, RunNextAction), PublicationContractIssue] {
   if definition.name != "run_definition" {
     return Err(InvalidField("run_definition"))
   }
@@ -98,7 +117,7 @@ pub fn validate_original_unpublished_run_state(
     NoAction
   }
   match validate_run_state(status, names, observations, false, action, false) {
-    Ok(_) => Ok(status)
+    Ok(_) => Ok((status, action))
     Err(_) => Err(InvalidField("run_state"))
   }
 }

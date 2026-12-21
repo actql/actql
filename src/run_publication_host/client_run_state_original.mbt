@@ -4,6 +4,7 @@
 struct ClientRunStateOriginal {
   manifest : @publication.PublicationContract?
   status : @publication.RunOutcomeStatus
+  reconcile_run : Bool
   state_wire : String
   wire : String
 }
@@ -23,6 +24,13 @@ pub fn ClientRunStateOriginal::is_unpublished_terminal(
 ) -> Bool {
   self.manifest is None &&
   self.status is (@publication.Failed | @publication.Cancelled)
+}
+
+///|
+pub fn ClientRunStateOriginal::needs_physical_reconciliation(
+  self : ClientRunStateOriginal,
+) -> Bool {
+  self.reconcile_run
 }
 
 ///|
@@ -80,8 +88,8 @@ pub fn prepare_client_unpublished_run_state_original(
     )
     (attempt_cid, failure)
   })
-  let status = match
-    @publication.validate_original_unpublished_run_state(
+  let (status, action) = match
+    @publication.validate_original_unpublished_run_observation(
       definition,
       state_wire,
       65536,
@@ -97,6 +105,7 @@ pub fn prepare_client_unpublished_run_state_original(
     None,
     state_wire,
     status,
+    reconcile_run=action is ReconcileRun,
     locator~,
   )
 }
@@ -111,11 +120,13 @@ pub fn prepare_client_dependent_model_unknown_run_state_original(
   entry_digest : String,
 ) -> Result[ClientRunStateOriginal, ClientJournalDecodingIssue] {
   guard valid_client_request_cid(attempt_cid) &&
-    valid_client_request_cid(entry_digest) &&
-    @publication.validate_original_unpublished_run_state(
+    valid_client_request_cid(entry_digest) else {
+    return Err(CustodyLost)
+  }
+  guard @publication.validate_original_unpublished_run_observation(
       definition, state_wire, 65536, 8192, 64,
     )
-    is Ok(@publication.NeedsReconciliation) else {
+    is Ok((@publication.NeedsReconciliation, action)) else {
     return Err(CustodyLost)
   }
   encode_client_run_state_original(
@@ -123,6 +134,7 @@ pub fn prepare_client_dependent_model_unknown_run_state_original(
     None,
     state_wire,
     @publication.NeedsReconciliation,
+    reconcile_run=action is ReconcileRun,
     locator=Some(DependentModelUnknown(attempt_cid, entry_digest)),
   )
 }
@@ -141,6 +153,7 @@ fn encode_client_run_state_original(
   manifest : @publication.PublicationContract?,
   state_wire : String,
   status : @publication.RunOutcomeStatus,
+  reconcile_run~ : Bool = false,
   locator~ : ClientRunStateModelLocator? = None,
 ) -> Result[ClientRunStateOriginal, ClientJournalDecodingIssue] {
   encode_client_run_state_original_body(
@@ -148,7 +161,7 @@ fn encode_client_run_state_original(
     manifest.map(@publication.publication_contract_json),
     state_wire,
     locator,
-  ).map(wire => { manifest, status, state_wire, wire, })
+  ).map(wire => { manifest, status, reconcile_run, state_wire, wire, })
 }
 
 ///|

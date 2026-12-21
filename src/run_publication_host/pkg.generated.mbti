@@ -9353,6 +9353,7 @@ pub(all) enum ClientRunStartIssue {
 
 type ClientRunStateOriginal
 pub fn ClientRunStateOriginal::is_unpublished_terminal(Self) -> Bool
+pub fn ClientRunStateOriginal::needs_physical_reconciliation(Self) -> Bool
 pub fn ClientRunStateOriginal::original_manifest(Self) -> @run_publication.PublicationContract?
 pub fn ClientRunStateOriginal::state_wire(Self) -> String
 pub fn ClientRunStateOriginal::wire(Self) -> String
