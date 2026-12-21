@@ -17,7 +17,6 @@ import {runtimeField, runtimeIsBoxedSome, runtimeIsError,
   runtimeOptionalField} from '../host-common/compiler-binding.generated.mjs';
 // Private selected-namespace DATA reader. Exporting this pure operation does
 // not expose the startup issuer or authenticate a caller-created packet.
-export {snapshotInitialControlHostInput} from './initial-control-host-input.mjs';
 export {snapshotInitialControlHostInput as readInitialControlHostInput}
   from './initial-control-host-input.mjs';
 import {installClientControlHistoryLookup, installClientRunPlan, installClientRunResume,
@@ -45,10 +44,6 @@ import {existsSync} from 'node:fs';
 import {isClientSubmitRejection, validClientConnection} from '../../packages/client-wire/index.mjs';
 import {createEmbeddedHostRegistry, installedEffectSettlements, installedHostShutdown, managedPreparationRetirementContinuation,
   bindManagedComputeRunObservation, managedComputeUsageReader} from './embedded-local-lifecycle.mjs';
-import {originalClientRequestJournalFacility} from './client-request-journal-facility.mjs';
-// Keep the startup's correspondence check against the original native operations.
-export const assertOriginalHostRequestJournalFacilityCurrent =
-  originalClientRequestJournalFacility.assertOriginalClientRequestJournalFacilityCurrent;
 import {installNodeClientSubmission, issueNodeClientSubmissionEpoch, nodeSubmissionScopeCurrent} from './client-submission.mjs';
 import type {NodeValuesSourceSubmissionOriginal, NodeValuesSubmissionOriginal} from './client-submission.mjs';
 import {rejectLegacyHostControlRoot} from './host-root-format.mjs';
@@ -562,7 +557,7 @@ type ManagedRunInventoryRuntime = Readonly<{
     missing: undefined, refusal: string, check: (run: LocalPlanRun & ComputeRunRetention) => void):
     (LocalPlanRun & ComputeRunRetention) | undefined;
 }>;
-export type HostInitializationFlightsRuntime = Readonly<{
+type HostInitializationFlightsRuntime = Readonly<{
   clientNodeHostInitializationFlightsOpen(): object;
   clientNodeInitializeHostJournal<T>(owner: object, prepare: () => Promise<T>): Promise<T>;
   clientNodeInitializeHostValues<T>(owner: object, canOpen: boolean, canClose: boolean,
@@ -1120,7 +1115,7 @@ export function assertSourceManagedHostPreparation(originals: unknown,
 // Fixed namespace projection for the actual selected Host/Journal supplier.
 // The same registry entry retained these originals before root-format I/O;
 // copied paths, matching CIDs or this record alone cannot issue a facility.
-export function readHostJournalPreparation(originals: unknown) {
+function readHostJournalPreparation(originals: unknown) {
   assertInitialControlHostPreparation(originals);
   return profiles.hostJournalPreparation(originals.host, originals.installation,
     originals.generation) as JournalPreparationOriginal;
@@ -1141,7 +1136,7 @@ function installedResultEvidenceKey({effectInstallation, mockAccount}:
 
 // Only the fixed startup calls this after the same pending SDK request has
 // produced its opaque checked Program. Bounds DATA cannot issue its service.
-export function readHostResultPublicationRunRequirements(originals: unknown, prepared: object) {
+function readHostResultPublicationRunRequirements(originals: unknown, prepared: object) {
   assertSourceManagedHostPreparation(originals);
   originalSourceManagedHostRequest(originals, prepared);
   const moon = ((originals as HostStartupOriginals).installation as HostStartupInstallation).projectRuntime;
@@ -1152,7 +1147,7 @@ export function readHostResultPublicationRunRequirements(originals: unknown, pre
   return Object.freeze({resultCount, maxRows, maxContractBytes: localContractLimits.maxWireBytes});
 }
 
-export function readHostEffectResultPublicationRunRequirements(originals: unknown, prepared: object) {
+function readHostEffectResultPublicationRunRequirements(originals: unknown, prepared: object) {
   assertSourceManagedHostPreparation(originals);
   originalSourceManagedHostRequest(originals, prepared);
   const moon = ((originals as HostStartupOriginals).installation as HostStartupInstallation).projectRuntime;
