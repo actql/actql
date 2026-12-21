@@ -10,8 +10,7 @@ import {publicClientErrorReply} from './client-error-reply.mjs';
 import type {describeAuthorizedResult, deliverAuthorizedResult} from './result-access.mjs';
 import {httpsRequestBodyBudget, httpsRoutePrefix, clientHostOperations, clientWorkspaceMatches,
   admitAttachedRun, prepareClientHostRequest, validClientProfile, validResourceInspection, validResourceListing,
-  validResourcePeek, validOwnerObservations, validCheckOutcome,
-  validSubmissionAttempt} from
+  validResourcePeek, validSubmissionAttempt} from
   '../../packages/client-wire/index.mjs';
 import {validWireEffectfulStaticPlanViewShape, validWirePlanViewShape, validRunInspectView,
   validWireRunPlanViewShape, validWireRunExplanationViewShape, validWireRunExplanationContextViewShape, validWireRunSampleShape, validWireStaticExplanationViewShape,
@@ -478,9 +477,7 @@ export function createClientHttpHandler({
           });
         } finally { observer.release(); }
       } else if (operation === 'owner-observations') {
-        const views = await invoke(observeOwners);
-        if (!validOwnerObservations(views,ref!,body)) invalid('InvalidClientHostOwnerObservations');
-        sendJson(views);
+        sendJson(await invoke(observeOwners));
       } else if (operation === 'wait') {
         const observer = observationAttempt(response);
         try {
@@ -501,15 +498,9 @@ export function createClientHttpHandler({
       } else if (operation === 'cancel-request') {
         sendJson(await invoke(cancelRequest));
       } else if (operation === 'check') {
-        // Every valid check outcome uses the same transport status; it
-        // establishes neither a verified report nor execution success.
         const observer = observationAttempt(response);
         try {
-          const outcome = await invoke(check, observer.signal);
-          if (!validCheckOutcome(outcome)) {
-            invalid('InvalidClientHostCheckOutcome');
-          }
-          sendJson(outcome);
+          sendJson(await invoke(check, observer.signal));
         } finally { observer.release(); }
       } else if (operation === 'resources' ||
           operation === 'resource-inspect' || operation === 'resource-peek') {
