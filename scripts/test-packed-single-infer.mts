@@ -76,6 +76,9 @@ async ({root, directory, run, recordTarball}) => {
     if (!recoveryOnly && !approvalOnly) {
       modes.push('settled-cancel', 'settled-cancel-replay');
     }
+    if (!recoveryOnly && !approvalOnly && !cancellationOnly) {
+      modes.push('capture-multi', 'replay-multi');
+    }
     for (const mode of modes) {
       try {
         console.log(run(process.execPath, ['packed-single-infer-adopted.mjs', mode, transport],
@@ -94,6 +97,9 @@ async ({root, directory, run, recordTarball}) => {
         approvalOnly ? ['approval-approve', 'approval-stop-cancel'] :
         ['success', 'cancel', 'failure', 'capture', 'approval-approve', 'approval-stop-cancel'];
       if (!approvalOnly) modes.push('settled-cancel');
+      if (!approvalOnly && !cancellationOnly) {
+        modes.push('capture-multi', 'capture-multi', 'capture-multi');
+      }
       return modes.map(mode => ({mode, transport}));
     });
     if (JSON.stringify(calls.map(({mode, transport}) => ({mode, transport}))) !==
@@ -102,10 +108,12 @@ async ({root, directory, run, recordTarball}) => {
     }
     for (const transport of ['local', 'http']) {
       if (approvalOnly || cancellationOnly) continue;
-      const boundary = JSON.parse(await readFile(join(root,
-        `capture-boundary-${transport}.json`), 'utf8'));
-      if (boundary.calls !== 1 || boundary.boundary !== 'infer_model_settlement_committed') {
-        throw new Error(`${transport}: capture process did not stop at its accepted boundary`);
+      for (const [mode, slots] of [['capture', 1], ['capture-multi', 3]] as const) {
+        const boundary = JSON.parse(await readFile(join(root,
+          `${mode}-boundary-${transport}.json`), 'utf8'));
+        if (boundary.calls !== slots || boundary.boundary !== 'infer_model_settlement_committed') {
+          throw new Error(`${transport} ${mode}: capture process did not stop at its accepted boundary`);
+        }
       }
     }
   }

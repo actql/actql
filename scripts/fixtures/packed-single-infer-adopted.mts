@@ -17,7 +17,7 @@ import {stopAfterCommittedModelSettlement} from './committed-model-settlement.fi
 const [mode, transport] = process.argv.slice(2);
 assert.ok(['success', 'cancel', 'failure', 'capture', 'replay', 'approval-wait', 'approval-approve',
   'approval-replay', 'approval-stop-wait', 'approval-stop-cancel', 'approval-stop-replay',
-  'settled-cancel', 'settled-cancel-replay'].includes(mode));
+  'settled-cancel', 'settled-cancel-replay', 'capture-multi', 'replay-multi'].includes(mode));
 assert(transport === 'local' || transport === 'http');
 const hostMode = transport === 'local' ? 'local' : 'remote';
 const approval = mode.startsWith('approval-');
@@ -46,17 +46,33 @@ async function stageHttpsCancellation(request: IncomingMessage): Promise<void> {
 }
 const held = mode === 'cancel' || mode === 'approval-stop-cancel' || settledCancel;
 const waiting = mode === 'approval-wait' || mode === 'approval-stop-wait';
-const captureReplay = mode === 'replay';
+const multiSlot = mode === 'capture-multi' || mode === 'replay-multi';
+const captureMode = multiSlot ? 'capture-multi' : 'capture';
+const capturing = mode === captureMode;
+const captureReplay = mode === 'replay' || mode === 'replay-multi';
 const approvalReplay = mode === 'approval-replay' || mode === 'approval-stop-replay';
 const cold = captureReplay || approvalReplay || settledCancelReplay;
 const reopening = cold || mode === 'approval-approve' || mode === 'approval-stop-cancel';
 const overrun = mode === 'failure';
 const submittedProgram = structuredClone(program);
 const text = approval ? 'urgent e\u0301 \u00e9\r\nline' : 'urgent';
-submittedProgram.stages[0]!.steps[0]!.values!.rows[0]!.text = text;
+const slots = [{id: 'a', text, risk: 'high'}];
+if (multiSlot) {
+  slots.push({id: 'b', text: 'routine', risk: 'low'}, {id: 'c', text: 'moderate', risk: 'medium'});
+}
+const steps = submittedProgram.stages[0]!.steps;
+steps[0]!.values!.rows = slots.map(({id, text}) => ({id, text}));
+if (multiSlot) {
+  const singleRowFilter = steps.findIndex(step => step.filter !== undefined);
+  assert.ok(singleRowFilter >= 0);
+  steps.splice(singleRowFilter, 1);
+}
+const expectedRows = multiSlot ? slots.map(({id, risk}) => ({
+  assessment: {input_key: {id}, outcome: 'ok', value: {reason: null, risk}},
+})) : expected;
 const parent = realpathSync(process.cwd());
-const directory = join(parent, transport, approvalStop ? 'approval-stop' : approval ? 'approval' : captureReplay ? 'capture' : settledCancelReplay ? 'settled-cancel' : mode);
-const boundaryPath = join(parent, `capture-boundary-${transport}.json`);
+const directory = join(parent, transport, approvalStop ? 'approval-stop' : approval ? 'approval' : captureReplay ? captureMode : settledCancelReplay ? 'settled-cancel' : mode);
+const boundaryPath = join(parent, `${captureMode}-boundary-${transport}.json`);
 type CaptureBoundary = {boundary: string; calls: number; runId: string; pid: number};
 const certificateRoot = join(parent, transport, 'adopted-tls');
 mkdirSync(certificateRoot, {recursive: true, mode: 0o700});
@@ -76,16 +92,17 @@ const peerEntered = Promise.withResolvers<void>();
 const releasePeer = Promise.withResolvers<void>();
 let calls = 0;
 const peer = packedInferHttpPeer(tls, async input => {
-  calls++;
-  assert.equal(calls, 1);
+  const slot = slots[calls++];
   assert.ok(!waiting && !cold, 'Saved responses and unsigned requests cannot dispatch');
-  assert.equal(input, text);
+  assert.ok(slot, 'a call must match an authored slot');
+  assert.equal(input, slot.text);
   appendFileSync(join(parent, 'provider-calls.jsonl'), JSON.stringify({mode, transport}) + '\n');
   if (held) {
     peerEntered.resolve();
     await releasePeer.promise;
   }
-  return {id: 'packed-request', risk: 'high', completionTokens: overrun ? 1000 : 2};
+  return {id: multiSlot ? `packed-request-${slot.id}` : 'packed-request',
+    risk: slot.risk, completionTokens: overrun ? 1000 : 2};
 });
 const {server} = peer;
 try {
@@ -100,6 +117,7 @@ try {
     const endpoint = `https://localhost:${(server.address() as AddressInfo).port}/v1/chat/completions`;
     execFileSync(process.execPath, [adopter, directory, endpoint, hostMode, certificatePath,
       '--result-answer', ...(approval ? ['--delegate-model'] : []),
+      ...(multiSlot ? [`--model-items=${slots.length}`] : []),
       ...(held || approvalStop ? ['--allow-run-cancellation', '--hold-provider'] : [])], {timeout: 30000, stdio: 'inherit'});
     save('model-peer.json', endpoint);
   }
@@ -126,10 +144,11 @@ async function exercise(client: Client) {
   const signal = AbortSignal.timeout(20000);
   const submissionRef = reopening ? read<SubmissionRef>('submission.json') : client.newSubmission({nonce: 'packed-single-infer'});
   if (!reopening) save('submission.json', submissionRef);
-  if (mode === 'capture') {
+  if (capturing) {
     stopAfterCommittedModelSettlement({
+      accepts: () => !multiSlot || calls === slots.length,
       stop(boundary, _detail, runId) {
-        assert.equal(calls, 1);
+        assert.equal(calls, slots.length);
         const captured: CaptureBoundary = {boundary, calls, runId, pid: process.pid};
         writeFileSync(boundaryPath, JSON.stringify(captured), {flag: 'wx', mode: 0o600});
         writeSync(1, JSON.stringify({mode, transport, ...captured}) + '\n');
@@ -142,7 +161,7 @@ async function exercise(client: Client) {
   const retained = captured === undefined ? undefined : await client.lookupSubmission(submissionRef, {signal});
   if (captured !== undefined) {
     assert.equal(captured.boundary, 'infer_model_settlement_committed');
-    assert.equal(captured.calls, 1);
+    assert.equal(captured.calls, slots.length);
     assert.notEqual(captured.pid, process.pid);
     assert.ok(retained?.kind === 'ready', 'the capture must retain the original accepted admission');
     assert.deepEqual(retained.submissionRef, submissionRef);
@@ -260,7 +279,7 @@ async function exercise(client: Client) {
     run = await client.attach(saved.admission.ref, {signal});
   }
   if (retained?.kind === 'ready') assert.deepEqual(run.ref, retained.admission.ref);
-  if (mode === 'capture') {
+  if (capturing) {
     const state = await run.wait({until: 'terminal', signal});
     assert.fail(`Capture reached ${state.status} without the committed Model settlement cut`);
   }
@@ -336,8 +355,8 @@ async function exercise(client: Client) {
     assert.deepEqual(terminal, saved.state);
     await assert.rejects(run.result('answer').all({signal}));
   } else if (overrun) await assert.rejects(run.result('answer').all({signal}));
-  else assert.deepEqual(await run.result('answer').all({signal}), expected);
-  assert.equal(calls, cold ? 0 : 1);
+  else assert.deepEqual(await run.result('answer').all({signal}), expectedRows);
+  assert.equal(calls, cold ? 0 : slots.length);
   console.log(JSON.stringify({mode, transport, status: terminal.status, resultAvailable: terminal.result_available,
     calls, ref: run.ref, runId: terminal.run_id}));
 }
