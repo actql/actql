@@ -508,7 +508,7 @@ fn InstalledLocalRuntime::begin_saved_read(
   // An active Work lends its Read for control only. A Result grant needs an
   // independent saved Read, which cannot open while the Work owns the scope.
   if self.submission is Some(_) {
-    return Err(SavedRead(Result(SavedResultAccessDenied)))
+    return Err(SavedRead(Result(SavedResultUnavailable)))
   }
   let parsed = @json.parse(wire) catch {
     _ => return Err(Adoption(InvalidInput))
