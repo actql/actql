@@ -469,6 +469,13 @@ pub async fn NativeLocalFileRun::drive_original_whole_model(
         LocalExecution(ModelApprovalPending(wire)) =>
           Ok(WaitingOriginalModel(wire))
         issue => {
+          if terminal is Some((publisher, reference)) &&
+            failure.failed_initial_model is Some(start) &&
+            works.length() == 1 {
+            works[0].observe_file_model_stop = Some(work => {
+              self.defer_unknown_http_stop(work, start, publisher, reference)
+            })
+          }
           // A stopped Model can leave an unknown outcome while its original
           // File Work still owns cleanup. The saved state cannot claim stop.
           if terminal is Some((publisher, reference)) &&

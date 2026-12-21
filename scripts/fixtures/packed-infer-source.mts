@@ -84,6 +84,7 @@ const peer = createServer(tls, async (request, response) => {
       response.once('close', peerRetired.resolve);
       peerEntered.resolve();
       await releasePeer.promise;
+      return;
     }
     if (fixture.noResponse) {
       response.writeHead(503, {'content-type': 'text/plain'}).end('Controlled provider unavailable');
@@ -340,6 +341,8 @@ async function exerciseDeclaredFileModel(client: Awaited<ReturnType<typeof conne
     assert.equal(observed.result_available, terminal.result_available);
     if (cancellation) {
       assert.deepEqual(observed.control, terminal.control);
+      assert.deepEqual(await run.reconcile({signal}), terminal);
+      assert.deepEqual(await run.status({signal}), terminal);
     } else {
       assert.equal(observed.result_availability?.[resultName]?.reason, 'confirmed_present');
       assert.deepEqual(await run.result(resultName).all({signal}), fixture.rows);
@@ -371,9 +374,11 @@ async function exerciseDeclaredFileModel(client: Awaited<ReturnType<typeof conne
       const terminal = await run.status({signal});
       assert.equal(terminal.control?.cancellation_requested, true);
       assert.equal(terminal.status, 'needs_reconciliation');
-      assert.equal(terminal.next_action.kind, 'reconcile_run');
-      assert.equal(terminal.control?.physical_stop, 'unknown');
+      assert.deepEqual(terminal.next_action, {kind: 'reconcile_run', reason: 'execution_unknown'});
+      assert.equal(terminal.control?.physical_stop, 'confirmed');
+      assert.equal(terminal.control.revision, pending.control.revision + 1);
       assert.equal(terminal.result_available, false);
+      assert.equal(terminal.result_availability?.[resultName]?.reason, 'not_published');
       writeFileSync(savedFile, JSON.stringify({ref: run.ref, terminal, pid: process.pid}), {flag: 'wx'});
     } finally {
       releasePeer.resolve();

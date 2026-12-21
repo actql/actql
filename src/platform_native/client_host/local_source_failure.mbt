@@ -111,6 +111,7 @@ fn NativeLocalJournalCapture::retain_original_work_failure_in_original_read(
   execution_unknown~ : Bool = false,
   failure_message~ : String? = None,
   model_failure~ : @publication.BoundModelHttpFailure? = None,
+  stopped_http_entry~ : (@publication.BoundModelInvocationScope, Int32, String)? = None,
 ) -> Result[NativeClientSavedRunState, NativeLocalAdoptionIssue] {
   let max_wire = 65536
   let max_nodes = 8192
@@ -154,11 +155,85 @@ fn NativeLocalJournalCapture::retain_original_work_failure_in_original_read(
           }
           // A saved terminal can change the Submission without advancing
           // the Run's control revision, so both originals matter here.
-          guard run.revision == start.observed_revision &&
-            run.work_control(!execution_unknown) is Some(control) &&
-            original.run_state_original is None &&
-            original.run_state_observation == Some((0L, None)) else {
+          guard run.work_control(
+              !execution_unknown || stopped_http_entry is Some(_),
+            )
+            is Some(control) else {
             return Err(CustodyLost)
+          }
+          let prior_unknown = if stopped_http_entry
+            is Some((scope, slot, attempt)) {
+            guard execution_unknown &&
+              model_failure is None &&
+              physical_equal(start.journal, journal) &&
+              @publication.publication_contract_identity(run.definition) ==
+              start.definition_cid &&
+              run.dispatch_reserved &&
+              run.physical_start_claimed &&
+              run.checkpoint is None &&
+              run.effect_material_originals is None else {
+              return Err(CustodyLost)
+            }
+            if run.cancellation_head is Some(head) {
+              guard head.observed_revision > start.observed_revision &&
+                (
+                  head.observed_revision == run.revision ||
+                  original.restored_state_original
+                  is Some({ control: Some((_, true)), .. })
+                ) else {
+                return Err(CustodyLost)
+              }
+              match
+                journal.confirmed_save_cancellation(
+                  run,
+                  publisher.namespace_id,
+                  operations.reads,
+                ) {
+                Ok(_) => ()
+                Err(issue) => return Err(issue)
+              }
+            } else if run.revision != start.observed_revision &&
+              !(original.restored_state_original
+              is Some({ control: Some((_, true)), .. })) {
+              return Err(CustodyLost)
+            }
+            match
+              confirm_unsettled_file_model_entry(
+                run,
+                scope,
+                slot,
+                attempt,
+                self.max_snapshot_bytes,
+                operations.reads,
+              ) {
+              Ok(_) => ()
+              Err(issue) => return Err(issue)
+            }
+            if original.run_state_original is Some(_) {
+              guard original.restored_state_original is Some(saved) &&
+                saved.resolve() is Ok(prior) &&
+                prior.original_manifest() is None else {
+                return Err(CustodyLost)
+              }
+              let wire = prior.state_wire()
+              guard (@json.parse(wire) catch { _ => return Err(CustodyLost) })
+                is Object(state) &&
+                state.get("status") is Some(String("needs_reconciliation")) &&
+                state.get("next_action") is Some(Object(action)) &&
+                action.get("kind") is Some(String("reconcile_run")) else {
+                return Err(CustodyLost)
+              }
+              Some(wire)
+            } else {
+              None
+            }
+          } else {
+            guard run.revision == start.observed_revision &&
+              original.run_state_original is None &&
+              original.run_state_observation == Some((0L, None)) else {
+              return Err(CustodyLost)
+            }
+            None
           }
           let publication = match
             install_native_client_cancellation_publication(
@@ -179,8 +254,9 @@ fn NativeLocalJournalCapture::retain_original_work_failure_in_original_read(
             Ok(true) => return Err(CustodyLost)
             Err(issue) => return Err(issue)
           }
-          let state = match model_failure {
-            Some(failure) =>
+          let state = match (prior_unknown, model_failure) {
+            (Some(wire), _) => Ok(wire)
+            (None, Some(failure)) =>
               @publication.issue_bound_model_http_failed_run_state_wire(
                 run.definition,
                 failure,
@@ -190,7 +266,7 @@ fn NativeLocalJournalCapture::retain_original_work_failure_in_original_read(
                 max_nodes,
                 max_depth,
               )
-            None => {
+            (None, None) => {
               guard @publication.run_definition_run_id(run.definition)
                 is Ok(run_id) else {
                 return Err(CustodyLost)

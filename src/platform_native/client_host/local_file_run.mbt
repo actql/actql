@@ -373,8 +373,8 @@ pub fn NativeLocalFileRun::close_after_execution(
 }
 
 ///|
-/// Retain the acknowledged Model outcome after the same execution and its
-/// physical children returned. The pending writer owns the original proof.
+/// Retain the Model observation after the same execution and its physical
+/// children return. The pending writer owns the original observation.
 pub fn NativeLocalFileRun::finish_failed_model(
   self : Self,
 ) -> Result[Unit, NativeLocalAdoptionIssue] {

@@ -231,7 +231,7 @@ fn NativeClientMockModelWork::persist_model_entry_original(
   prepared : @model.ModelPreparedCallSet,
   admission : @host.ClientInferDispatchAdmission,
   entry : @model.ModelCallEntry,
-) -> Result[Unit, NativeLocalAdoptionIssue] {
+) -> Result[(Int32, String), NativeLocalAdoptionIssue] {
   let request = self.request
   let compiled = self.compiled
   let definition = self.definition
@@ -247,8 +247,11 @@ fn NativeClientMockModelWork::persist_model_entry_original(
   } else {
     None
   }
-  capture
-  .with_current_adoption_material_in_original_read((host, material, operations) => {
+  capture.with_current_adoption_material_in_original_read((
+    host,
+    material,
+    operations,
+  ) => {
     guard self.model_output_dependency_scope_current() &&
       @host.client_infer_dispatch_matches_run(admission, compiled, definition) &&
       @model.model_call_entry_persistence_originals(entry, prepared, admission)
@@ -516,12 +519,13 @@ fn NativeClientMockModelWork::persist_model_entry_original(
         .map_err(issue => Physical(issue))
       },
     )
-    .map_err(issue => Journal(issue))
-  })
-  .map(original => {
-    if original is Some((staged, proof)) {
-      staged.entered = Some(proof)
-    }
+    .map_err(issue => NativeLocalAdoptionIssue::Journal(issue))
+    .map(original => {
+      if original is Some((staged, proof)) {
+        staged.entered = Some(proof)
+      }
+      (slot, key)
+    })
   })
 }
 

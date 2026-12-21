@@ -30,6 +30,8 @@ struct NativeClientMockModelWork {
   mut entry : @model.ModelCallEntry?
   mut entry_recording : Bool
   mut entry_recorded : Bool
+  mut entry_attempt : (Int32, String)?
+  mut observe_file_model_stop : ((NativeClientMockModelWork) -> Unit)?
   mut entry_not_recorded : Bool
   mut entry_issue : NativeLocalAdoptionIssue?
   mut settlement_raw_funding : @publication.BoundModelRawResponse?
@@ -165,6 +167,8 @@ fn prepare_native_client_model_work(
     entry: None,
     entry_recording: false,
     entry_recorded: false,
+    entry_attempt: None,
+    observe_file_model_stop: None,
     entry_not_recorded: false,
     entry_issue: None,
     settlement_raw_funding: None,
@@ -982,6 +986,7 @@ fn NativeClientMockModelWork::bind_prepared(
         self.entry = Some(entry)
         self.entry_recording = false
         self.entry_recorded = false
+        self.entry_attempt = None
         self.entry_not_recorded = false
         self.entry_issue = None
         @model.model_call_entry_persistence(entry, prepared, () => {
@@ -1069,8 +1074,9 @@ pub fn NativeClientMockModelWork::persist_entry_in_original_read(
     }
   }
   match self.persist_model_entry_original(prepared, admission, entry) {
-    Ok(_) => {
+    Ok(attempt) => {
       self.entry_recorded = true
+      self.entry_attempt = Some(attempt)
       Ok(())
     }
     Err(issue) => {
@@ -1363,6 +1369,10 @@ pub fn NativeClientMockModelWork::close(
     if self.advancing {
       return Err(ForeignOriginal)
     }
+    if self.observe_file_model_stop is Some(observe) {
+      observe(self)
+      self.observe_file_model_stop = None
+    }
     self.closing = true
     self.settlement_raw_funding = None
     self.account = None
@@ -1476,6 +1486,7 @@ pub fn NativeClientMockModelWork::close(
         self.admission = None
         self.scope = None
         self.entry = None
+        self.entry_attempt = None
         self.settlement = None
         self.first_start = None
         self.resumption = None

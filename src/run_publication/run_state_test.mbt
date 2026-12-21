@@ -560,6 +560,27 @@ test "Effect-free unknown execution uses Run reconciliation" {
     ),
   )
   assert_false(wire.contains("\"effects\""))
+  let stopped = @run_publication.prepare_run_state_observation(
+    wire,
+    "run-unknown",
+    1L,
+    8192,
+    128,
+    16,
+    control=Some({
+      revision: 3,
+      cancellation_requested: true,
+      physically_unstarted: false,
+      pre_dispatch_failure_confirmed: false,
+      physical_close_confirmed: true,
+    }),
+  ).unwrap()
+  let stopped_wire = stopped.wire(1L).unwrap()
+  assert_eq(stopped.control_revision_and_stop(), Some((3L, true)))
+  assert_true(stopped_wire.contains("\"status\":\"needs_reconciliation\""))
+  assert_true(stopped_wire.contains("\"kind\":\"reconcile_run\""))
+  assert_true(stopped_wire.contains("\"reason\":\"not_published\""))
+  assert_true(stopped_wire.contains("\"result_available\":false"))
   assert_true(
     @run_publication.issue_effect_free_unpublished_run_state_wire(
       "run-unknown",

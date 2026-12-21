@@ -154,6 +154,95 @@ fn NativeClientMockModelWork::closed_http_unknown_observed(self : Self) -> Bool 
 }
 
 ///|
+// Capture the original attempt before Model close drops its Work. The File
+// Run's existing deferred writer runs only after the File/DAG children return.
+fn NativeLocalFileRun::defer_unknown_http_stop(
+  self : Self,
+  work : NativeClientMockModelWork,
+  start : NativeClientWorkFirstStart,
+  publisher : NativeLocalPublisherBinding,
+  reference : NativeClientSubmissionReference,
+) -> Unit {
+  guard self.failed_model is None &&
+    work.closed_http_unknown_observed() &&
+    work.active is Some(active) &&
+    @infer.stopped_attempt_count(active) == Some(1) &&
+    work.scope is Some(scope) &&
+    work.entry_attempt is Some((slot, attempt)) &&
+    @infer.stopped_attempt_slot(active, 0) == Some(slot) &&
+    work.provider_role is PortableHttp(http) &&
+    !(http.installation.run_policy.egress is NativeEgressPending(_)) &&
+    physical_equal(http.store, publisher.store) else {
+    return
+  }
+  let capture = work.capture
+  let compiled = work.compiled
+  let clock = work.current_time
+  self.failed_model = Some(() => {
+    capture
+    .with_original_read(_ => {
+      capture
+      .retain_original_work_failure_in_original_read(
+        start,
+        publisher,
+        reference,
+        @host.client_compiled_run_result_names(compiled),
+        clock(),
+        execution_unknown=true,
+        stopped_http_entry=Some((scope, slot, attempt)),
+      )
+      .map(_ => ())
+    })
+    .bind(result => result)
+  })
+}
+
+///|
+fn confirm_unsettled_file_model_entry(
+  run : NativeClientRunRecord,
+  scope : @publication.BoundModelInvocationScope,
+  slot : Int32,
+  attempt : String,
+  maximum : Int64,
+  reads : NativeClientJournalReadAccess,
+) -> Result[Unit, NativeClientRunJournalIssue] {
+  let ordinal = @model.model_call_entry_journal_ordinal_key(scope, slot)
+  let indexed = match
+    read_native_saved_model_row(
+      reads,
+      ordinal.namespace_name,
+      ordinal.key,
+      @model.MODEL_SCOPE_INDEX_CID_BYTES.to_int64(),
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  guard @model.read_model_call_recovery_ordinal(0L, indexed) is Ok(key) &&
+    key == attempt else {
+    return Err(CustodyLost)
+  }
+  match (reads.read_bounded)("client_model_call_settlements", attempt, 1L) {
+    Err(@sqlite.NotFound) => ()
+    Ok(_) | Err(@sqlite.BodyTooLarge) => return Err(CustodyLost)
+    Err(issue) => return Err(Physical(issue))
+  }
+  read_native_saved_model_row(
+    reads, "client_model_call_originals", attempt, maximum,
+  ).bind(body => {
+    read_native_saved_model_entry(
+      run,
+      reads,
+      body,
+      attempt,
+      @publication.model_invocation_scope_cid(scope),
+      slot,
+      false,
+      None,
+    ).map(_ => ())
+  })
+}
+
+///|
 /// Confirm retirement of the original acknowledged strict failure. The
 /// terminal writer must also recheck the retained Run/Store and typed proof.
 fn NativeClientMockModelWork::closed_http_failure_observed(self : Self) -> Bool {
