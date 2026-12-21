@@ -602,6 +602,7 @@ export async function runInstalledSaveCancellationReplay({root, consumer, binary
       const before = json(await command(status));
       assert.equal(before.state.status, 'running');
       assert.equal(before.cancellation_requested, true);
+      assert.equal(before.state.control?.physical_stop, 'unknown');
       assert.equal(BigInt(before.controlRevision), BigInt(original.controlRevision) + 1n);
       if (producer === 'cli') {
         const child = spawnSync(process.execPath, sdkArgs('replay'), {
@@ -619,7 +620,12 @@ export async function runInstalledSaveCancellationReplay({root, consumer, binary
       const final = json(await command(status));
       assert.deepEqual(final.ref, original.ref);
       assert.equal(final.state.status, 'cancelled');
-      assert.equal(final.controlRevision, before.controlRevision);
+      assert.equal(final.cancellation_requested, true);
+      assert.equal(final.state.control?.physical_stop, 'confirmed');
+      assert.equal(BigInt(final.controlRevision), BigInt(before.controlRevision) + 1n);
+      const observed = json(await command(status));
+      assert.equal(observed.controlRevision, final.controlRevision);
+      assert.deepEqual(observed.state.control, final.state.control);
       assert.equal(save.get(original.ref.runDefinitionCid), undefined);
       assert.equal(database.prepare("SELECT count(*) AS count FROM actql_records WHERE namespace = 'client_runs'").get()!.count, 1);
       assert.equal(database.prepare("SELECT count(*) AS count FROM actql_records WHERE namespace = 'public_index'").get()!.count, 0);

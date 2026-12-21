@@ -1440,7 +1440,8 @@ async function checkDirectFileEffect(mode: 'local' | 'remote',
     configuration: join(project, 'actql.config.json'), stateDirectory: state,
   })], project, environment, 'direct-file-effect-adopt');
   const target = join(project, 'mock/data.json');
-  const handoff = join(project, 'effect-reference.json');
+  const handoffName = 'effect-reference.json';
+  const handoff = join(project, handoffName);
   const cancellation = approval === 'cancel-request' || approval === 'cancel-run';
   const effectInput = {...effectDefinition.effect, cancelRequestName: cancellation ? 'paused-file-effect' : undefined};
   const step = (phase: 'submit' | 'approve' | 'approve-crash' | 'recover' | 'cold' | 'fail-source' | 'cold-failed'
@@ -1453,7 +1454,7 @@ async function checkDirectFileEffect(mode: 'local' | 'remote',
   if (approval === 'cancel-prepared') {
     const first = step('prepare-crash');
     const lookup = () => JSON.parse(child([cli, '--mode', 'local', '--config', join(project, 'actql.config.json'),
-      '--state-dir', state, 'lookup-submission', '--submission-ref-file', handoff],
+      '--state-dir', state, 'lookup-submission', '--submission-ref-file', handoffName],
     project, environment, 'direct-file-effect-' + name + '-cli-lookup').stdout);
     const preparing = lookup();
     assert.equal(preparing.phase, 'preparing');
