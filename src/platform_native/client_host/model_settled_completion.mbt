@@ -214,47 +214,54 @@ fn[InstalledInput] NativeLocalJournalCapture::read_settled_model_completion(
               fund,
             ).bind(inventory => {
               guard !inventory.inventory.unresolved &&
-                inventory.inventory.slots == 1 &&
-                inventory.slots[0] is Settled(attempt) &&
-                attempt.has_ordinal &&
+                inventory.inventory.slots > 0 &&
+                inventory.inventory.entered_slots == inventory.inventory.slots &&
                 current() else {
                 return Err(CustodyLost)
               }
-              let selection = ResumeSettlement({
-                claim: None,
-                scope: input.scope,
-                slot: 0,
-                attempt,
-                require_raw: false,
-                at: (request.clock)(),
-              })
-              // Authenticate Entry and settlement before handing the original
-              // Work to preparation. Its later scheduler Read checks again
-              // after the Business loan and authenticates the response leaves.
-              read_native_model_settlement_in_snapshot(
-                run,
-                binding,
-                store_authority,
-                selection,
-                self.max_snapshot_bytes,
-                reads,
-              ).bind(_ => {
-                host.journal
-                .recheck_model_run_cut(identity, reads)
-                .map(_ => {
-                  Some(
-                    (
-                      preparation,
-                      {
-                        request: identity,
-                        definition_cid,
-                        revision: run.revision,
-                        binding,
-                        saved: { input, inventory, },
-                      },
-                    ),
-                  )
+              let at = (request.clock)()
+              // The settled owner cannot send. Authenticate every original
+              // Entry and settlement on this snapshot before lending Work.
+              // The scheduler later authenticates the response leaves.
+              for slot, observed in inventory.slots {
+                guard observed is Settled(attempt) && attempt.has_ordinal else {
+                  return Err(CustodyLost)
+                }
+                let selection = ResumeSettlement({
+                  claim: None,
+                  scope: input.scope,
+                  slot,
+                  attempt,
+                  require_raw: false,
+                  at,
                 })
+                if read_native_model_settlement_in_snapshot(
+                    run,
+                    binding,
+                    store_authority,
+                    selection,
+                    self.max_snapshot_bytes,
+                    reads,
+                  )
+                  is Err(issue) {
+                  return Err(issue)
+                }
+              }
+              host.journal
+              .recheck_model_run_cut(identity, reads)
+              .map(_ => {
+                Some(
+                  (
+                    preparation,
+                    {
+                      request: identity,
+                      definition_cid,
+                      revision: run.revision,
+                      binding,
+                      saved: { input, inventory, },
+                    },
+                  ),
+                )
               })
             })
           })

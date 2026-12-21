@@ -173,28 +173,6 @@ fn NativeClientMockModelWork::commit_original_model_settlement(
                 Err(issue) => return Err(issue)
               }
             }
-            if initial_publication is Some((submitted, publisher)) &&
-              self.resumption is None &&
-              saved.count == 1 &&
-              @model.model_call_settlement_success_raw(saved.original)
-              is Some(_) &&
-              !record.cancellation_requested() &&
-              publisher.current_in_mode(true, reads=Some(operations.reads)) {
-              guard borrowed is Some(write) else { return Err(CustodyLost) }
-              match
-                self.stage_initial_model_settlement_input(
-                  host,
-                  operations,
-                  write,
-                  store,
-                  record,
-                  submitted,
-                  saved.scope_cid,
-                ) {
-                Ok(_) => input_staged = true
-                Err(issue) => return Err(issue)
-              }
-            }
             let usage = match
               read_client_journal_capacity(
                 host.database,
@@ -214,6 +192,30 @@ fn NativeClientMockModelWork::commit_original_model_settlement(
             if @model.model_call_predecessor_rows(saved.slot, true, recovered) !=
               Some(usage.reserved_objects) {
               return Err(CustodyLost)
+            }
+            // The final settled slot can hand off the complete invocation.
+            // Its captured input gives recovery no authority for a new call.
+            if initial_publication is Some((submitted, publisher)) &&
+              self.resumption is None &&
+              saved.slot == saved.count - 1 &&
+              @model.model_call_settlement_success_raw(saved.original)
+              is Some(_) &&
+              !record.cancellation_requested() &&
+              publisher.current_in_mode(true, reads=Some(operations.reads)) {
+              guard borrowed is Some(write) else { return Err(CustodyLost) }
+              match
+                self.stage_initial_model_settlement_input(
+                  host,
+                  operations,
+                  write,
+                  store,
+                  record,
+                  submitted,
+                  saved.scope_cid,
+                ) {
+                Ok(_) => input_staged = true
+                Err(issue) => return Err(issue)
+              }
             }
             let body = match
               @model.encode_model_call_settlement_index(
