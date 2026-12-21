@@ -126,3 +126,51 @@ async test "the original task scope rejects an incomplete stopped graph without 
     assert_false(finalized.val)
   }
 }
+
+///|
+async test "a refused scheduler turn fences the next advance of the same original task" {
+  let owner = source_progress_fixture()
+  let original = open_source_free_local_tasks_guarded(
+    owner, 1, 100000, () => true,
+  ).unwrap()
+  let advances = Ref(0)
+  let refused_at = Ref(None)
+  let turns = Ref(0)
+  let scope = {
+    ..original,
+    prepare_original: expected => {
+      (original.prepare_original)(expected).map(plan => {
+        plan.map(value => {
+          ..value,
+          start_original: () => {
+            (value.start_original)().map(task => {
+              task.map(active => {
+                ..active,
+                advance_compute_original: quantum => {
+                  advances.val += 1
+                  (active.advance_compute_original)(quantum)
+                },
+              })
+            })
+          },
+        })
+      })
+    },
+  }
+  let authorize : async (Int32) -> Result[Unit, Unit] noraise = _ => Ok(())
+  let result = drive_scheduled_local_task_execution(
+    scope, 1, authorize, () => 0.0, () => {
+      turns.val += 1
+      refused_at.val = Some(advances.val)
+      false
+    },
+  )
+  guard result is Err((failure, None)) && refused_at.val is Some(count) else {
+    fail("the original task must stop at its scheduler turn")
+  }
+  assert_true(local_values_execution_failure_issue(failure) is Fenced)
+  assert_eq(turns.val, 1)
+  assert_true(count > 0)
+  assert_eq(advances.val, count)
+  assert_true(retry_local_values_execution_failure_cleanup(failure))
+}
