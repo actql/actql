@@ -153,7 +153,7 @@ pub fn native_original_managed_model_provider(
         @infer.InvalidAdvance
       })
     },
-    _ => @connector.ComputeUnsupported,
+    issue => compute_issue(Model(issue)),
     retain_completed=active => {
       current_reads() is Some(reads) && reads.retain_completed(index, active)
     },
