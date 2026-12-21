@@ -3715,6 +3715,7 @@ pub(all) enum NativeLocalSavedEffectPublicationIssue {
   Journal(NativeClientRunJournalIssue)
   Service(@actql/actql/platform_native/run_publication.NativeRunPublicationIssue)
   Observation(NativeLocalObservedRunStateIssue)
+  Completion(NativeFileEffectCompletionIssue)
   Construction
   Publisher(NativeLocalPublisherBindingIssue)
 }

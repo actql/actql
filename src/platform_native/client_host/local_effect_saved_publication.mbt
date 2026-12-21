@@ -4,6 +4,7 @@ pub(all) enum NativeLocalSavedEffectPublicationIssue {
   Journal(NativeClientRunJournalIssue)
   Service(@native_publication.NativeRunPublicationIssue)
   Observation(NativeLocalObservedRunStateIssue)
+  Completion(NativeFileEffectCompletionIssue)
   Construction
   Publisher(NativeLocalPublisherBindingIssue)
 }

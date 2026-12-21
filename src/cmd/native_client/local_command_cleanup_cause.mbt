@@ -143,6 +143,17 @@ fn command_preparation_cleanup_cause(
         Journal(_) => "SavedPublicationJournal"
         Service(_) => "SavedPublicationService"
         Observation(_) => "SavedPublicationObservation"
+        Completion(FileEffectReceiptUnavailable(issue)) =>
+          command_preparation_cleanup_cause(CommandSavedEffectCompletion(issue))
+        Completion(FileEffectOutputFailed(issue)) =>
+          command_preparation_cleanup_cause(CommandSavedEffectOutput(issue))
+        Completion(FileEffectGenerationUnavailable) =>
+          "SavedPublicationGenerationUnavailable"
+        Completion(FileEffectResultUnavailable) =>
+          "SavedPublicationResultUnavailable"
+        Completion(FileEffectCleanupPending) => "SavedPublicationCleanupPending"
+        Completion(FileEffectObservationFailed) => "SavedPublicationObservation"
+        Completion(_) => "SavedPublicationCompletion"
         Construction => "SavedPublicationConstruction"
         Publisher(_) => "SavedPublicationPublisher"
       }

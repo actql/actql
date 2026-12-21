@@ -196,23 +196,13 @@ fn NativeLocalEffectResumeOriginal::settle_recovered_file_effect_in_original_rea
     Ok(_) => ()
     Err(issue) => return Err(issue)
   }
-  @publication.client_reconcile_recorded_effect(
-    next => {
-      match self.read_recovered_file_effect_members(publisher, original) {
-        Ok(members) => next(members)
-        Err(issue) => Err(issue)
-      }
-    },
-    @publication.AppliedReceipts,
-    members => {
-      self.complete_recovered_file_effect(
-        publisher, original, members, observed_at, restore_unstaged,
-      )
-    },
-    result => result.unwrap_or(Err(Construction)),
-  ) catch {
-    _ => Err(Construction)
-  }
+  self
+  .read_recovered_file_effect_members(publisher, original)
+  .bind(members => {
+    self.complete_recovered_file_effect(
+      publisher, original, members, observed_at, restore_unstaged,
+    )
+  })
 }
 
 ///|
@@ -512,7 +502,7 @@ fn NativeLocalEffectResumeOriginal::restore_unstaged_file_effect_publication(
   let saved = NativeFileEffectPublication::new(members)
   let evidence = match saved.prepare_file_effect_members_evidence(original) {
     Ok(value) => value
-    Err(_) => return Err(Construction)
+    Err(issue) => return Err(Completion(FileEffectReceiptUnavailable(issue)))
   }
   match
     self.claim_for_recovered_file_publication(
@@ -523,39 +513,37 @@ fn NativeLocalEffectResumeOriginal::restore_unstaged_file_effect_publication(
     Err(issue) => return Err(issue)
   }
   answer.recovered_publication = Some(saved)
-  let prepared = self.stage_file_effect_publication_in_original_read(
-    publisher,
-    original,
-    saved,
-    evidence,
-    installed.installation.result_payload_bytes,
-    now,
-    service => answer._retained_publication_service = Some(service),
-    restore_unstaged=true,
-  ) catch {
-    FileEffectCommitFailed(issue) => return Err(Service(issue))
-    FileEffectServiceFailed(issue) => return Err(issue)
-    _ => return Err(Construction)
-  }
-  let outcome = saved.commit_publication(prepared) catch {
-    FileEffectCommitFailed(issue) => return Err(Service(issue))
-    _ => return Err(Construction)
-  }
-  guard outcome is @publication.Published(_) else {
-    return Err(
-      Service(@native_publication.Store(@publication_store.RecoveryRequired)),
-    )
-  }
-  Ok(
-    self.finish_committed_file_effect_publication(
-      prepared,
-      members,
+  try {
+    let prepared = self.stage_file_effect_publication_in_original_read(
+      publisher,
+      original,
+      saved,
+      evidence,
+      installed.installation.result_payload_bytes,
       now,
-      installed.observe_publication,
-    ),
-  ) catch {
-    FileEffectSettlementFailed(issue) => Err(issue)
-    _ => Err(Construction)
+      service => answer._retained_publication_service = Some(service),
+      restore_unstaged=true,
+    )
+    guard saved.commit_publication(prepared) is @publication.Published(_) else {
+      return Err(
+        Service(@native_publication.Store(@publication_store.RecoveryRequired)),
+      )
+    }
+    Ok(
+      self.finish_committed_file_effect_publication(
+        prepared,
+        members,
+        now,
+        installed.observe_publication,
+      ),
+    )
+  } catch {
+    FileEffectSaveCancelled(publisher) =>
+      self.retain_cancelled_file_save_in_original_read(publisher, now)
+    FileEffectCommitFailed(issue) => Err(Service(issue))
+    FileEffectServiceFailed(issue) | FileEffectSettlementFailed(issue) =>
+      Err(issue)
+    issue => Err(Completion(issue))
   }
 }
 
