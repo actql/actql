@@ -125,15 +125,26 @@ fn NativeClientRunJournal::read_source_delegation_for_refusal(
     admission.run_definition_cid else {
     return Err(CustodyLost)
   }
+  self.read_source_delegation_receipt(run, reads).map(receipt => (run, receipt))
+}
+
+///|
+fn NativeClientRunJournal::read_source_delegation_receipt(
+  self : Self,
+  run : NativeClientRunRecord,
+  reads : NativeClientJournalReadAccess,
+) -> Result[@host.ClientJournalPhysicalExactRow?, NativeClientRunJournalIssue] {
   let receipt : Ref[@host.ClientJournalPhysicalExactRow?] = Ref(None)
+  let read_access = Some(reads)
+  let construction = run_metadata_construction(self.database, read_access)
   @host.observe_client_source_delegation_original(
-    request,
+    run.request,
     run.definition,
     (table, key, limit) => {
       self
       .read_bounded_journal_point(
         { key: { namespace_name: table, key, }, max_body_bytes: limit, },
-        Some(reads),
+        read_access,
       )
       .map(row => {
         receipt.val = row.map(original => {
@@ -144,19 +155,20 @@ fn NativeClientRunJournal::read_source_delegation_for_refusal(
       })
     },
     (bytes, nodes, depth) => {
-      match run_metadata_construction(self.database, Some(reads)) {
-        None => false
-        Some(construct) =>
-          construct(bytes.to_int64(), nodes.to_int64(), depth.to_int64())
-          is Ok(_)
-      }
+      // Standalone Journals use the same bounded decoder without a scoped
+      // construction callback. Installed Journals fund the active Read.
+      construction
+      .map(fund => {
+        fund(bytes.to_int64(), nodes.to_int64(), depth.to_int64()) is Ok(_)
+      })
+      .unwrap_or(true)
     },
     NativeClientRunJournalIssue::CustodyLost,
   ).bind(delegated => {
     if !delegated {
-      Ok((run, None))
-    } else if receipt.val is Some(original) {
-      Ok((run, Some(original)))
+      Ok(None)
+    } else if receipt.val is Some(_) {
+      Ok(receipt.val)
     } else {
       Err(CustodyLost)
     }
@@ -217,13 +229,19 @@ fn NativeClientRunJournal::retain_delegated_source_pre_dispatch_refusal_locked(
 }
 
 ///|
-// Consult the saved Submission inside the existing physical claim Write. A
-// refusal advances the Run's revision but leaves its original claim unset.
+// Only a Run with an exact delegated acquisition can have this refusal.
+// Check the saved Submission inside the same Write as the physical claim.
 fn NativeClientRunJournal::has_pre_dispatch_source_refusal_locked(
   self : Self,
   run : NativeClientRunRecord,
-  reads : NativeClientJournalReadAccess?,
+  reads : NativeClientJournalReadAccess,
 ) -> Result[Bool, NativeClientRunJournalIssue] {
+  match self.read_source_delegation_receipt(run, reads) {
+    Ok(None) => return Ok(false)
+    Ok(Some(_)) => ()
+    Err(issue) => return Err(issue)
+  }
+  let reads = Some(reads)
   let key = @host.client_request_caller_id(run.request)
   let row = match
     client_journal_read(self.database, "client_submitted_intents", key, reads~) {

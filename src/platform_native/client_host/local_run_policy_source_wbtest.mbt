@@ -716,6 +716,53 @@ test "adopted HTTPS settles only an exact delegated Source reservation without a
                 )
                 .unwrap(),
               )
+            } else if name == "no-decision" {
+              let operations = queries.operation_access()
+              let original_reads = operations.reads
+              let ordinary = {
+                ..operations,
+                reads: {
+                  ..original_reads,
+                  read: (table, key) => {
+                    if table == "client_submitted_intents" {
+                      abort(
+                        "ordinary physical start must not read a Submission",
+                      )
+                    }
+                    (original_reads.read)(table, key)
+                  },
+                  read_bounded: (table, key, limit) => {
+                    if table == "client_submitted_intents" {
+                      abort(
+                        "ordinary physical start must not read a Submission",
+                      )
+                    }
+                    (original_reads.read_bounded)(table, key, limit)
+                  },
+                  before_submitted_decode: Some(_ => {
+                    abort(
+                      "ordinary physical start must not decode a Submission",
+                    )
+                  }),
+                },
+              }
+              let first = owner.journal
+                .claim_physical_start_with_operations(
+                  request,
+                  true,
+                  operations=ordinary,
+                )
+                .unwrap()
+              if owner.journal
+                .claim_physical_start_with_operations(
+                  request,
+                  true,
+                  operations=ordinary,
+                )
+                .unwrap() {
+                abort("ordinary physical start must claim only once")
+              }
+              Some(first)
             } else {
               None
             }
@@ -750,6 +797,9 @@ test "adopted HTTPS settles only an exact delegated Source reservation without a
       assert_eq(claimed_after, Some(false))
     } else {
       assert_true(record.run_state_original is None)
+      if name == "no-decision" {
+        assert_eq(claimed_after, Some(true))
+      }
     }
   }
 }
