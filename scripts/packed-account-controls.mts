@@ -78,7 +78,7 @@ export async function runPackedAccountControls({prepared, root, repository, comm
   assert(record && typeof command === 'function');
   assert(isAbsolute(root) && isAbsolute(repository) && isAbsolute(prepared.consumer));
   const collection = join(root, 'collection'), application = join(collection, 'account-controls');
-  await mkdir(application, {recursive: true});
+  await mkdir(application, {recursive: true, mode: 0o700});
   const prefix = join(collection, 'account-controls');
   const software = join(prepared.consumer, 'node_modules'), alias = join(application, 'node_modules');
   let primary: unknown, linked = false;

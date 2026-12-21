@@ -2,7 +2,7 @@
 // by the required Node22/24 same-artifact runner, never by these doubles.
 import test, {type TestContext} from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtemp, mkdir, readFile, writeFile, readlink, access, rm, unlink, symlink} from 'node:fs/promises';
+import {mkdtemp, mkdir, readFile, writeFile, readlink, access, rm, stat, unlink, symlink} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -48,6 +48,7 @@ test('Account helper stages only its two members and uses the same installed art
   await runPackedAccountControls({...f, command: async (command, args, options) => {
     assert.equal(command, process.execPath); assert.equal(options.timeout, 120000);
     assert.equal(options.name, 'account-controls');
+    assert.equal((await stat(options.cwd)).mode & 0o777, 0o700);
     assert.equal(await readlink(join(options.cwd, 'node_modules')), join(f.prepared.consumer, 'node_modules'));
     assert.deepEqual(packedAccountMembers, ['scripts/fixtures/packed-account-construction.mjs',
       'scripts/fixtures/record-approval/scoped-fds.fixture.mjs']);
