@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
 import {execFile} from 'node:child_process';
-import {mkdtemp, rm} from 'node:fs/promises';
+import {mkdtemp, realpath, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {promisify} from 'node:util';
 import {fileURLToPath} from 'node:url';
 import test from 'node:test';
 import {open} from '../../packages/node/index.mjs';
+import {adoptValuesHost} from './fixtures/adopted-values-host.mjs';
 
 const exec = promisify(execFile);
 const entry = new URL('../../packages/node/index.mjs', import.meta.url).href;
@@ -26,8 +27,10 @@ const valuesProgram = rows => ({
 
 for (const n of [100, 500, 1000]) for (const read of [false, true]) {
   test(`finite Values ${n} closes and reopens original Result, read=${read}`, async () => {
-    const stateDir = await mkdtemp(join(tmpdir(), 'actql-values-cleanup-'));
-    const client = await open({stateDir, installation: {valuesMaxRows: 2000}});
+    const directory = await mkdtemp(join(await realpath(tmpdir()), 'actql-values-cleanup-'));
+    const stateDir = join(directory, 'host');
+    await adoptValuesHost(stateDir, {resultNames: ['answer'], valuesMaxRows: 2000});
+    const client = await open({stateDir});
     let closed = false, reopenedClosed = false;
     try {
       const expected = rowsFor(n);
@@ -41,8 +44,7 @@ for (const n of [100, 500, 1000]) for (const read of [false, true]) {
       const {stdout} = await exec(process.execPath, ['--input-type=module', '--eval', `
         import assert from 'node:assert/strict';
         import {open} from ${JSON.stringify(entry)};
-        const client = await open({stateDir: process.env.CLEANUP_STATE,
-          installation: {valuesMaxRows: 2000}});
+        const client = await open({stateDir: process.env.CLEANUP_STATE});
         try {
           const ref = JSON.parse(process.env.CLEANUP_REF);
           const run = await client.attach(ref);
@@ -59,7 +61,7 @@ for (const n of [100, 500, 1000]) for (const read of [false, true]) {
       if (!closed) await client.close().catch(() => {});
       // A failing cleanup retains its test-owned store for diagnosis; never
       // remove a pending exclusion to make a reopen assertion pass.
-      if (closed && reopenedClosed) await rm(stateDir, {recursive: true, force: true});
+      if (closed && reopenedClosed) await rm(directory, {recursive: true, force: true});
     }
   });
 }
