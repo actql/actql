@@ -213,7 +213,7 @@ export async function pinnedDuckDBPackage(repository: string) {
 // job when ACTQL_TEST_NPM_CACHE is set, otherwise private to the root.
 export function packedNpmCache(root: string) {
   const shared = process.env.ACTQL_TEST_NPM_CACHE;
-  return shared === undefined || shared === '' ? join(root, 'npm-cache')
+  return shared === undefined || shared === '' ? resolve(root, 'npm-cache')
     : resolve(shared);
 }
 

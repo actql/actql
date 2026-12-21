@@ -12,7 +12,7 @@ import fsPromises from 'node:fs/promises';
 import {syncBuiltinESMExports} from 'node:module';
 import './npm-pack-json.test.mjs';
 import './normal-pack-source-inputs.test.mjs';
-import {packClientPackages, packedClientPackage, pinnedDuckDBPackage, acquireRunHostClientPackages} from
+import {packClientPackages, packedClientPackage, packedNpmCache, pinnedDuckDBPackage, acquireRunHostClientPackages} from
   './packed-client-packages.mjs';
 import {packedFixtureSupport, packedReadOpeningFixtureInputs, rewritePackedFixtureSource}
   from './packed-fixture-support.mjs';
@@ -314,6 +314,16 @@ test('acquired-source consumers read the native adapter pin explicitly', async t
   assert.equal(await pinnedDuckDBPackage(repository), '@duckdb/node-api@1.2.3-r.4');
   await writeFile(manifest, '{}');
   await assert.rejects(pinnedDuckDBPackage(repository), /MissingPinnedDuckDBDependency/u);
+});
+
+test('the private npm cache stays beside a relative pack destination when npm changes cwd', t => {
+  const previous = process.env.ACTQL_TEST_NPM_CACHE;
+  delete process.env.ACTQL_TEST_NPM_CACHE;
+  t.after(() => {
+    if (previous === undefined) delete process.env.ACTQL_TEST_NPM_CACHE;
+    else process.env.ACTQL_TEST_NPM_CACHE = previous;
+  });
+  assert.equal(packedNpmCache('../client-packages'), resolve('../client-packages/npm-cache'));
 });
 
 // A repository with one file in each build input directory, an ignored
