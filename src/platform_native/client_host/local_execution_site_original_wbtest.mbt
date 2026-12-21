@@ -11,7 +11,7 @@ fn execution_site_fixture(
   producer_store_root? : String,
   gateway~ : Bool = false,
   gateway_wire~ : String? = None,
-  runtime_material~ : (String, String)? = None,
+  runtime_material~ : (String, String, String)? = None,
 ) -> (NativeLocalJournalOpen) -> (NativeLocalJournalCapture, () -> Unit) {
   let (path, root_opening, custody) = product_staging_test_roots()
   let root = local_adoption_open_private_root(path, custody, root_opening~).unwrap()
@@ -85,10 +85,12 @@ fn execution_site_fixture(
     #|{"bundle_name":"native-runtime","components":[{"bytes":"12","cid":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","role":"runtime_executable"}],"connector_registration":"local","connector_revision":"local/1","issuer_authority":"bundle-authority-a","revision":"native/1","strategy_revision":"strategy/1","target_triple":"aarch64-apple-darwin","version":"actql-remote-runtime-bundle/0.1"}
   // Same independently signed vector as Native RuntimeBundle admission.
   let signature = "mbxtoDzdPMPGrO2vJ-BqAHLgZ8mShCscH6TY2yGTWX5vQCUW2eFcxGC9kGVLAwrmL8Dq1H-39S30NH9hokXaDg"
-  let (manifest, signature) = runtime_material.unwrap_or((manifest, signature))
   let public_key = "-----BEGIN PUBLIC KEY-----\n" +
     "MCowBQYDK2VwAyEA0EqyMnQrtKs6E2i9RhXk5tAiSrcaAWuvhSCjMsl3hzc=\n" +
     "-----END PUBLIC KEY-----\n"
+  let (manifest, signature, public_key) = runtime_material.unwrap_or(
+    (manifest, signature, public_key),
+  )
   for
     (name, body) in [
       ("account.json", account),
@@ -1270,19 +1272,22 @@ test "Local and configured HTTPS File producers use the original runtime and obs
     )
   }
   let root = open_root(root_path).unwrap()
-  let artifact = b"runtime-one"
-  let writer = root
-    .create_writer("runtime-stage", artifact.length().to_int64())
-    .unwrap()
-  writer.append(artifact).unwrap()
+  let module_bytes = b"node-module"
+  let executable_bytes = b"runtime-one"
+  let writer = root.create_writer("runtime-stage", 22L).unwrap()
+  writer.append(module_bytes).unwrap()
+  writer.append(executable_bytes).unwrap()
   let generation = writer.seal("runtime-component").unwrap()
   root.close().unwrap()
-  let component = "sha256:" + @sha.hex(artifact)
+  let node_component = "sha256:" + @sha.hex(module_bytes)
+  let native_component = "sha256:" + @sha.hex(executable_bytes)
   let manifest =
-    #|{"bundle_name":"native-runtime","components":[{"bytes":"11","cid":"COMPONENT","role":"runtime_executable"}],"connector_registration":"local","connector_revision":"local/1","issuer_authority":"bundle-authority-a","revision":"native/1","strategy_revision":"strategy/1","target_triple":"aarch64-apple-darwin","version":"actql-remote-runtime-bundle/0.1"}
-  let manifest = manifest.replace_all(old="COMPONENT", new=component)
+    #|{"bundle_name":"native-runtime","components":[{"bytes":"11","cid":"sha256:b464c471c90eefbeaf058e3ef883868b51fc1cbcac6ca0b29203b3d8e9e5e09c","role":"node_host_module"},{"bytes":"11","cid":"sha256:5cbfccb321655cdc50146d4dad052ac646ba09180cefd34d8c48cd248166346f","role":"runtime_executable"}],"connector_registration":"local","connector_revision":"local/1","issuer_authority":"bundle-authority-a","revision":"native/1","strategy_revision":"strategy/1","target_triple":"aarch64-apple-darwin","version":"actql-remote-runtime-bundle/0.1"}
   let cid = "sha256:" + @sha.hex(@utf8.encode(manifest))
-  let signature = "uEiiGpn1eP-fd03qFXRUB1ADYqE_0kekPwA1HCXMGSdhuk_ecyOECxmymphETVciPuhlFiiA5CS_NW17mTeXAg"
+  let signature = "BUGeC4NUSCHMM_FGKQ4hE1l3EeSru3EjunQMO7cVIvdaIiY4dCETFN6PyAAVoquDbeG_SdnSpD39nRX_IMPjAg"
+  let public_key = "-----BEGIN PUBLIC KEY-----\n" +
+    "MCowBQYDK2VwAyEAmIgW7KGhR/tUW/119YqVM2KQrF2LTPNIJWNoGR32HmI=\n" +
+    "-----END PUBLIC KEY-----\n"
   let crypto = @crypto.bind_local_crypto(@node_filesystem.node_local_crypto()).unwrap()
   let fresh = Ref(true)
   let ports : @runtime_bundle.NativeRuntimeBundleOpenPorts = {
@@ -1303,9 +1308,7 @@ test "Local and configured HTTPS File producers use the original runtime and obs
       authority: {
         issuer_authority: "bundle-authority-a",
         key_id: "key-a",
-        public_key_pem: "-----BEGIN PUBLIC KEY-----\n" +
-        "MCowBQYDK2VwAyEA0EqyMnQrtKs6E2i9RhXk5tAiSrcaAWuvhSCjMsl3hzc=\n" +
-        "-----END PUBLIC KEY-----\n",
+        public_key_pem: public_key,
       },
       admit_new_bundles: true,
     },
@@ -1344,7 +1347,7 @@ test "Local and configured HTTPS File producers use the original runtime and obs
       receiver_budget=true,
       gateway=true,
       gateway_wire=Some(gateway),
-      runtime_material=Some((manifest, signature)),
+      runtime_material=Some((manifest, signature, public_key)),
     )
     let (host, close) = open(journal_open)
     defer close()
@@ -1361,7 +1364,13 @@ test "Local and configured HTTPS File producers use the original runtime and obs
     let hold_id = "adopted-file-producer"
     let wrong = @site.create_site("file-producer", 1, cid, 2, 2, 65536L, 65536L).unwrap()
     assert_true(
-      installation.open_producer_runtime(wrong, bundles, component, 65536L)
+      installation.open_producer_runtime(
+        wrong,
+        bundles,
+        node_component,
+        65536L,
+        process_component=@runtime_bundle.NodeHostModule,
+      )
       is Err(
         {
           issue: @remote_runtime.Journal(@journal.StaleSiteBinding),
@@ -1386,34 +1395,58 @@ test "Local and configured HTTPS File producers use the original runtime and obs
     assert_true(@site.settle_site_transfer_destination(second_transfer))
     assert_true(
       bundles.acquire_active_component_with_custody(
-        component,
+        node_component,
         target,
         hold_id,
         expected_runtime_bundle_cid=execution_site_test_cid("b"),
+        process_component=@runtime_bundle.NodeHostModule,
       )
       is Err(RefusedBeforeHolding(@runtime_bundle.ComponentMismatch)),
+    )
+    assert_true(
+      bundles.acquire_active_component(node_component, target, hold_id)
+      is Err(@runtime_bundle.ComponentMismatch),
     )
     assert_false(bundles.release(hold_id).unwrap())
     assert_true(
       installation.open_producer_runtime(
         site,
         bundles,
-        execution_site_test_cid("9"),
+        native_component,
         65536L,
+        process_component=@runtime_bundle.NodeHostModule,
       )
       is Err({ issue: @remote_runtime.RuntimeUnsupported, cleanup: None, }),
     )
     assert_eq(bundles.inspect(cid).unwrap().unwrap().state[2], "0")
     let failure = installation
-      .open_producer_runtime(site, bundles, component, 0L)
+      .open_producer_runtime(
+        site,
+        bundles,
+        node_component,
+        0L,
+        process_component=@runtime_bundle.NodeHostModule,
+      )
       .unwrap_err()
     assert_true(failure.issue is @remote_runtime.Journal(_))
     assert_eq(bundles.inspect(cid).unwrap().unwrap().state[2], "1")
     assert_true(failure.cleanup.unwrap()())
     assert_eq(bundles.inspect(cid).unwrap().unwrap().state[2], "0")
     let producer = installation
-      .open_producer_runtime(site, bundles, component, 65536L)
+      .open_producer_runtime(
+        site,
+        bundles,
+        node_component,
+        65536L,
+        process_component=@runtime_bundle.NodeHostModule,
+      )
       .unwrap()
+    let native_runtime = bundles
+      .acquire_active_component(native_component, target, hold_id)
+      .unwrap()
+    assert_eq(bundles.inspect(cid).unwrap().unwrap().state[2], "2")
+    bundles.verify_active_component_binding(native_runtime).unwrap()
+    assert_true(bundles.release(hold_id).unwrap())
     let binding : @remote_site.RemoteRetainedInputDestination = {
       site_key: "file-producer",
       site_generation: 2,

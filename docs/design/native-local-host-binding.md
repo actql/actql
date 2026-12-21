@@ -382,6 +382,11 @@ separately. The immutable manifest records raw-content digests, source file
 generations and the selected private managed-root identity. The initialization
 intent includes the manifest, which has an 8 KiB limit.
 
+Two Sites can select the same signed runtime Bundle CID. The Node File producer
+binds the loaded Host module to `node_host_module`. The Native Resident binds its
+loaded executable to `runtime_executable`. Each process retains its own holding
+in its active Bundle Store.
+
 Finalization stores this manifest and the selected original bytes in the
 existing SQLite transaction with Submission epoch custody and final adoption.
 Reopening checks the selected manifest and original bytes, source generations

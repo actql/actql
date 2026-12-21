@@ -68,11 +68,9 @@ pub fn NativeLocalFileSiteInstallation::open_producer_runtime(
   bundles : @runtime_bundle.NativeRuntimeBundleStore,
   observed_process_component_cid : String,
   max_record_bytes : Int64,
+  process_component~ : @runtime_bundle.NativeRuntimeProcessComponent,
 ) -> Result[NativeLocalFileProducerRuntime, NativeLocalFileProducerOpenFailure] {
-  guard self.site.file_producer is Some(producer) &&
-    @bundle.bundle_manifest_component(producer.manifest, "runtime_executable")
-    is Some(component) &&
-    component.cid == observed_process_component_cid else {
+  guard self.site.file_producer is Some(producer) else {
     return Err({ issue: @remote_runtime.RuntimeUnsupported, cleanup: None, })
   }
   let control = match
@@ -107,8 +105,11 @@ pub fn NativeLocalFileSiteInstallation::open_producer_runtime(
       target,
       process_hold_id,
       expected_runtime_bundle_cid=producer.binding.runtime_revision,
+      process_component~,
     ) {
     Ok(value) => value
+    Err(RefusedBeforeHolding(ComponentMismatch)) =>
+      return Err({ issue: @remote_runtime.RuntimeUnsupported, cleanup: None, })
     Err(RefusedBeforeHolding(issue)) =>
       return Err({ issue: @remote_runtime.Bundle(issue), cleanup: None, })
     Err(HoldingUnconfirmed(issue)) =>

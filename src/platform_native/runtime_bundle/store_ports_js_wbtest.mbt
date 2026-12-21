@@ -120,6 +120,16 @@ test "Node opens the signed RuntimeBundle catalog through the original physical 
     )
     is Err(RefusedBeforeHolding(ComponentMismatch)),
   )
+  assert_true(
+    store.acquire_active_component_with_custody(
+      component,
+      target,
+      "node-host",
+      process_component=NodeHostModule,
+    )
+    is Err(RefusedBeforeHolding(ComponentMismatch)),
+  )
+  assert_false(store.release("node-host").unwrap())
   let binding = store
     .acquire_active_component(component, target, "pid-1")
     .unwrap()

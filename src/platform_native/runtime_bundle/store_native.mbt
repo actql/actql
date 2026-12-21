@@ -2818,6 +2818,7 @@ fn NativeRuntimeBundleStore::bind_active_component(
   observed_target_triple : String,
   process_hold_id : String,
   expected_runtime_bundle_cid : String?,
+  process_component : NativeRuntimeProcessComponent,
 ) -> Result[NativeActiveRuntimeBinding, NativeRuntimeBundleStoreIssue] {
   let catalog = match load_catalog(self) {
     Ok(value) => value
@@ -2834,27 +2835,29 @@ fn NativeRuntimeBundleStore::bind_active_component(
     return Err(StateCollision)
   }
   let entry = catalog.entries[index]
-  match verify_component(self, entry) {
-    Ok(_) => ()
-    Err(issue) => return Err(issue)
-  }
   let projection = @bundle.bundle_manifest_projection(entry.manifest)
-  if observed_component_cid != projection[5] ||
-    observed_target_triple != projection[4] ||
-    observed_target_triple != self.target_triple {
+  guard observed_target_triple == projection[4] &&
+    observed_target_triple == self.target_triple &&
+    @bundle.bundle_manifest_component(
+      entry.manifest,
+      process_component.manifest_role(),
+    )
+    is Some(component) &&
+    component.cid == observed_component_cid else {
     return Err(ComponentMismatch)
   }
-  Ok(
+  verify_component(self, entry).map(_ => {
     native_active_runtime_binding(
       runtime_bundle_cid,
-      projection[5],
+      process_component,
+      component.cid,
       projection[4],
       projection[7],
       projection[8],
       projection[9],
       process_hold_id,
-    ),
-  )
+    )
+  })
 }
 
 ///|
@@ -2885,6 +2888,7 @@ pub fn NativeRuntimeBundleStore::acquire_active_component_with_custody(
   observed_target_triple : String,
   process_hold_id : String,
   expected_runtime_bundle_cid? : String,
+  process_component~ : NativeRuntimeProcessComponent = RuntimeExecutable,
 ) -> Result[NativeActiveRuntimeBinding, NativeRuntimeBundleProcessAcquireError] {
   if !bounded(process_hold_id, 512) {
     return Err(RefusedBeforeHolding(InvalidConfiguration))
@@ -2892,6 +2896,7 @@ pub fn NativeRuntimeBundleStore::acquire_active_component_with_custody(
   let binding = match
     self.bind_active_component(
       observed_component_cid, observed_target_triple, process_hold_id, expected_runtime_bundle_cid,
+      process_component,
     ) {
     Ok(value) => value
     Err(issue) => return Err(RefusedBeforeHolding(issue))
@@ -2936,11 +2941,16 @@ fn NativeRuntimeBundleStore::active_entry_for_binding(
     return Err(ComponentMismatch)
   }
   let projection = @bundle.bundle_manifest_projection(entry.manifest)
-  if projection[5] != binding.component_cid ||
-    projection[4] != binding.target_triple ||
-    projection[7] != binding.connector_registration ||
-    projection[8] != binding.connector_revision ||
-    projection[9] != binding.strategy_revision {
+  guard projection[4] == binding.target_triple &&
+    projection[7] == binding.connector_registration &&
+    projection[8] == binding.connector_revision &&
+    projection[9] == binding.strategy_revision &&
+    @bundle.bundle_manifest_component(
+      entry.manifest,
+      binding.process_component.manifest_role(),
+    )
+    is Some(component) &&
+    component.cid == binding.component_cid else {
     return Err(ComponentMismatch)
   }
   for hold in entry.holds {

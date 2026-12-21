@@ -521,7 +521,10 @@ fn open_site_environment(
   }
   let active_runtime = match
     bundles.acquire_active_component_with_custody(
-      loaded_component_cid, target, process_hold_id,
+      loaded_component_cid,
+      target,
+      process_hold_id,
+      process_component=@bundle.RuntimeExecutable,
     ) {
     Ok(value) => value
     Err(RefusedBeforeHolding(_)) =>

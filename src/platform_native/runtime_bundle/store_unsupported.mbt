@@ -408,7 +408,9 @@ pub fn NativeRuntimeBundleStore::acquire_active_component_with_custody(
   _observed_target_triple : String,
   _process_hold_id : String,
   expected_runtime_bundle_cid? : String,
+  process_component~ : NativeRuntimeProcessComponent = RuntimeExecutable,
 ) -> Result[NativeActiveRuntimeBinding, NativeRuntimeBundleProcessAcquireError] {
   ignore(expected_runtime_bundle_cid)
+  ignore(process_component)
   Err(RefusedBeforeHolding(UnsupportedTarget))
 }

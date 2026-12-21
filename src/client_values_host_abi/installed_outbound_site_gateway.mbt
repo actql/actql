@@ -186,7 +186,11 @@ pub fn client_initialize_installed_file_site(
     bundle_store.val = Some(bundles)
     let runtime = match
       startup.open_producer_runtime(
-        site, bundles, observed_process_component_cid, maximum,
+        site,
+        bundles,
+        observed_process_component_cid,
+        maximum,
+        process_component=@runtime_bundle.NodeHostModule,
       ) {
       Ok(value) => value
       Err(failure) => {
