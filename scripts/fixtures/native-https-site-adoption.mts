@@ -6,11 +6,12 @@ import {residentSourceFixturePermission, writeFiniteValuesOperatorFixture} from 
 import {adoptNativeLocalForTest} from './native-local-adoption.mjs';
 
 export async function adoptHttpsSiteForTest({directory, profile, site, environment, realization,
-  sourceConnection, resources, results, cancellation = false, siteFile = 'installed-site.json',
+  sourceConnection, resources, results, cancellation = false, siteFile = 'installed-site.json', principal = 'operator',
   artifactDirectory = fileURLToPath(new URL('./_build/local-runtime', import.meta.resolve('@actql/local-node')))}: {
   directory: string; profile: object; site: object; environment: string; realization: string;
   sourceConnection: string; resources: readonly string[]; results: readonly string[]; cancellation?: boolean;
   siteFile?: string;
+  principal?: string;
   artifactDirectory?: string;
 }) {
   const artifact = JSON.parse(await readFile(join(artifactDirectory, 'artifact.json'), 'utf8'));
@@ -18,6 +19,7 @@ export async function adoptHttpsSiteForTest({directory, profile, site, environme
   const read = async (name: string) => JSON.parse(await readFile(join(source, name), 'utf8'));
   const write = (name: string, document: object) => writeFile(join(source, name), canonicalJson(document));
   const config = await read('config.json');
+  config.native.local.principal = principal;
   config.native.check_environment.evidence_bundle_cid = JSON.parse(environment).evidence_bundle_cid;
   config.native.local.source_file = 'source-installation.json';
   config.native.local.installation_files.push(config.native.local.source_file, siteFile);
@@ -29,8 +31,10 @@ export async function adoptHttpsSiteForTest({directory, profile, site, environme
     ...results.map((name, index) => permission(`result-${index}-read`, `result/${name}`, 'read')),
     ...resources.map((resource, index) => ({
       ...permission(`vendor-${index}-read`, resource, 'read'), connection: {any_of: [sourceConnection]},
-    }))].toSorted((left, right) => left.entry_id.localeCompare(right.entry_id));
+    }))].map(entry => ({...entry, principal: {any_of: [principal]}}))
+    .toSorted((left, right) => left.entry_id.localeCompare(right.entry_id));
   const retained = await read('read-installation.json');
+  retained.native.result_read.principal = principal;
   retained.native.result_read.result_names = [...results].sort();
   // Read only the effective policy bound to this committed Source Run.
   delete retained.native.result_read.data_policy_cids;
