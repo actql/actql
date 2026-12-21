@@ -1208,7 +1208,7 @@ pub fn[I] original_failed_query_text(ClientRequestPreparation[I], I) -> (String,
 
 pub fn original_recursive_result_snapshot_capacity(@execution_relation.ManagedResultOccurrence, Int32, Int32, Int32) -> (Int64, Int64)?
 
-pub fn[I] original_source_field_refusal_visible(ClientRequestPreparation[I], I, ClientRequestTerminalIssue, (String, String, String, String) -> Bool) -> Bool
+pub fn[I] original_source_field_refusal_visible(ClientRequestPreparation[I], (String, String, String, String) -> Bool) -> Bool
 
 pub fn[I] parse_request_query_syntax(ClientRequestPreparation[I], I, String, @source_frontend.Format, source_path? : String, lexical_work? : Int32?) -> @query_syntax.Query raise ClientRequestQuerySyntaxIssue
 
