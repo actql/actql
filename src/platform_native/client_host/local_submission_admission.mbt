@@ -54,7 +54,7 @@ fn supports_unstarted_computation_replay(
   preparation : NativeClientSubmittedPreparation,
 ) -> Bool {
   native_client_submitted_preparation(preparation) is Computation(prepared) &&
-  @host.prepared_client_composed_infer_count(prepared) == Some(0) &&
+  @host.prepared_client_composed_infer_count(prepared) is Some(_) &&
   @host.prepared_client_serialization_occurrences(prepared).is_empty()
 }
 

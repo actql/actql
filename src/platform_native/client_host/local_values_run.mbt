@@ -147,10 +147,7 @@ fn[Failure] NativeLocalJournalCapture::prepare_original_compiled_admission(
       selection.request,
       ports.issue_time,
       (ports.clock)(),
-      replay_unstarted=match selection.result_policy {
-        Source | OrdinaryValues(_, _) => true
-        SourceFree(_, _) => false
-      },
+      replay_unstarted=true,
     ) {
     Ok(value) => value
     Err(issue) => return Err((ports.refuse)(PolicyPreparation(issue)))
@@ -365,8 +362,15 @@ fn[Failure] NativeLocalJournalCapture::accept_original_compiled_admission(
   Failure,
 ] {
   let { run, managed, issued_at, reopened, } = candidate
-  if reopened is Some(accepted) {
+  // Model FirstWrite is part of the accepted original. On replay the same
+  // admission verifies its materials against the saved Run before any Work.
+  if reopened is Some(accepted) &&
+    !@host.client_compiled_run_has_infers(run.compiled) {
     return Ok(Some((run, accepted)))
+  }
+  let materials = infer_materials()
+  if reopened is Some(_) && materials is None {
+    return Err((ports.refuse)(Acceptance(Journal(CustodyLost))))
   }
   match
     self.accept_local_compiled_run_in_original_read(
@@ -380,7 +384,7 @@ fn[Failure] NativeLocalJournalCapture::accept_original_compiled_admission(
       issued_at,
       ports.clock,
       managed~,
-      infer_materials=infer_materials(),
+      infer_materials=materials,
       source_delegation~,
     ) {
     Ok(ObserveWinningRun) => Ok(None)
