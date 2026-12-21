@@ -350,6 +350,23 @@ test "dependent Unknown requires the exact selected Entry proof" {
     .unwrap()
     .unwrap()
   assert_eq(untouched.val, 1)
+  assert_eq(
+    retained
+    .model_terminal_for_cancellation(
+      (_, _) => Err("wrong Model operation"),
+      read_unknown,
+    )
+    .unwrap(),
+    false,
+  )
+  assert_true(
+    retained.model_terminal_for_cancellation(
+      (_, _) => Err("wrong Model operation"),
+      (_, _) => Err("lost original Entry"),
+    )
+    is Err(SavedModelObservation("lost original Entry")),
+  )
+  assert_eq(untouched.val, 2)
   assert_eq(restored.control_revision, 9L)
   assert_eq(restored.state_wire, state)
   assert_true(retained.resolve() is Err(CustodyLost))
@@ -508,4 +525,61 @@ test "signed unpublished state requires an accepted cancellation before confirmi
 ///|
 test "signed unpublished state requires the original execution after a physical claim" {
   verify_unpublished_preclaim_stop(true, true, "unknown")
+}
+
+///|
+test "Model terminal cancellation depends on the exact saved failure settlement" {
+  let (definition, _) = client_saved_manifest_fixture()
+  let run_id = @publication.run_definition_run_id(definition).unwrap()
+  let wire = @publication.issue_effect_free_unpublished_run_state_wire(
+    run_id,
+    "2026-10-21T00:00:01.000Z",
+    ["answer"],
+    true,
+    false,
+    65536,
+    8192,
+    64,
+    observed_terminal_outcome=Some(@publication.Failed),
+  ).unwrap()
+  let observation = @publication.prepare_run_state_observation(
+    wire, run_id, 0L, 65536, 8192, 64,
+  ).unwrap()
+  let attempt = "sha256:" + "c".repeat(64)
+  let raw = "sha256:" + "d".repeat(64)
+  let state = encode_client_run_state_original(
+    definition,
+    None,
+    observation.wire(0L).unwrap(),
+    @publication.Failed,
+    locator=Some(ModelFailure(attempt, raw)),
+  ).unwrap()
+  let original = admit_client_retained_run_state_original(
+    definition,
+    state.wire(),
+    0L,
+    observation.key(),
+  ).unwrap()
+  let verify_unknown = (_, _) => Err("wrong Model disposition")
+  assert_true(
+    original
+    .model_terminal_for_cancellation(
+      (candidate, evidence) => {
+        if (candidate, evidence) == (attempt, raw) {
+          Ok(())
+        } else {
+          Err("wrong Model locator")
+        }
+      },
+      verify_unknown,
+    )
+    .unwrap(),
+  )
+  assert_true(
+    original.model_terminal_for_cancellation(
+      (_, _) => Err("missing settlement"),
+      verify_unknown,
+    )
+    is Err(SavedModelObservation("missing settlement")),
+  )
 }

@@ -358,6 +358,26 @@ pub fn[E] restore_client_saved_run_state(
 }
 
 ///|
+/// Observe the retained Model disposition for cancellation. The caller
+/// checks the original Journal evidence on the same read. This operation
+/// never lends the state wire or any private Model diagnostic.
+pub fn[E] ClientRetainedRunStateOriginal::model_terminal_for_cancellation(
+  self : Self,
+  observe_failure : (String, String) -> Result[Unit, E],
+  observe_unknown : (String, String) -> Result[Unit, E],
+) -> Result[Bool, ClientSavedRunStateRestoreIssue[E]] {
+  let verified = match self.model_locator {
+    Some(ModelFailure(attempt, raw)) => observe_failure(attempt, raw)
+    Some(DependentModelUnknown(attempt, entry)) =>
+      observe_unknown(attempt, entry)
+    None => return Err(InvalidSavedState)
+  }
+  verified
+  .map(_ => self.original.is_unpublished_terminal())
+  .map_err(issue => SavedModelObservation(issue))
+}
+
+///|
 /// Return the public original only after resolving the exact selected proof.
 pub fn ClientRetainedRunStateOriginal::resolve(
   self : Self,

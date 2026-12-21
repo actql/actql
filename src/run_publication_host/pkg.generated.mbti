@@ -9060,6 +9060,7 @@ pub struct ClientRetainedRunStateOriginal {
   // private fields
 }
 pub fn ClientRetainedRunStateOriginal::matches(Self, @run_publication.PublicationContract, String, Int64, String) -> Bool
+pub fn[E] ClientRetainedRunStateOriginal::model_terminal_for_cancellation(Self, (String, String) -> Result[Unit, E], (String, String) -> Result[Unit, E]) -> Result[Bool, ClientSavedRunStateRestoreIssue[E]]
 pub fn ClientRetainedRunStateOriginal::resolve(Self, resolve_model_failure? : ((String, String) -> @run_publication.BoundModelHttpFailure?)?, resolve_dependent_model_unknown? : ((String, String) -> Bool)?) -> Result[ClientRunStateOriginal, ClientJournalDecodingIssue]
 
 pub struct ClientRetainedSourceCleanup {
