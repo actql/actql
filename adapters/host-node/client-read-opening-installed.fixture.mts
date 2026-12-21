@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import {createHash, generateKeyPairSync} from 'node:crypto';
-import {writeFileSync} from 'node:fs';
 import {realpath, readdir, readFile, writeFile} from 'node:fs/promises';
 import {createServer} from 'node:https';
 import {registerHooks} from 'node:module';
@@ -17,11 +16,11 @@ import type {WireRunRef, WireSubmissionRef} from '../../packages/client-wire/ind
 import type {prepareLocalPayloadReader} from '../connectors/local/site/root-payload-reader.mjs';
 import type {createLocalReadAuthorizations} from './local-result-authorization.mjs';
 import type {createClientHttpHandler} from './client-http.mjs';
+import {readDeliveryRecords, savedDeliveryRecords, savedReadAdmissions} from './fixtures/read-opening-journal.mjs';
 import type {createNodeInProcessClientHost} from './in-process-client.mjs';
 
-const {directory, entrance, phase, exitAfterStartCommit, completion, failedReadCommitLoss, capacity, terminator, reorder, lookupFailures, deliveryObservation, intentConflictPhase, runObservation, queryLanguage, retainedQueryTime, missingRunRecord, invalidOperationInput, unsupportedWrite, output, ref, attemptId, damagedAttemptId, missingGrant, submissionRef, replayFormats} = JSON.parse(process.argv[2]) as {
+const {directory, entrance, phase, completion, failedReadCommitLoss, capacity, terminator, reorder, lookupFailures, deliveryObservation, intentConflictPhase, runObservation, queryLanguage, retainedQueryTime, missingRunRecord, invalidOperationInput, unsupportedWrite, output, ref, attemptId, damagedAttemptId, missingGrant, submissionRef, replayFormats} = JSON.parse(process.argv[2]) as {
   directory: string; entrance: 'local' | 'https'; phase?: 'before-commit' | 'after-commit';
-  exitAfterStartCommit?: true;
   completion?: 'commit' | 'fail' | 'lost-reply'; failedReadCommitLoss?: true; capacity?: 'rows' | 'all'; terminator?: 'rows' | 'all'; reorder?: boolean; lookupFailures?: true;
   deliveryObservation?: 'normal' | 'before-commit' | 'after-commit' | 'revoked';
   intentConflictPhase?: 'ready' | 'not_accepted';
@@ -41,7 +40,6 @@ const idHash = (id: string) => createHash('sha256').update(id).digest('hex');
 const keys = generateKeyPairSync('ed25519');
 const originalExec = DatabaseSync.prototype.exec;
 let armed: string | undefined;
-let beforeStartExit: Readonly<{ref: WireRunRef; attemptId: string}> | undefined;
 let deliveryTransactions: {before: WeakMap<DatabaseSync, ReturnType<typeof readDeliveryRecords>>;
   writes: ReturnType<typeof readDeliveryRecords>[]} | undefined;
 let terminalReplyLoss: {id: string; state: 'failed' | 'succeeded'} | undefined;
@@ -88,21 +86,6 @@ DatabaseSync.prototype.exec = function (this: DatabaseSync, sql: string) {
     armed = undefined;
     lost++;
     if (phase === 'after-commit' || deliveryObservation === 'after-commit') Reflect.apply(originalExec, this, [sql]);
-    const exiting = beforeStartExit;
-    if (exiting !== undefined) {
-      assert.equal(phase, 'after-commit');
-      const entries = admissions();
-      const selected = entries.rows.find(entry => entry.attempt.attempt_id === exiting.attemptId);
-      assert(selected);
-      const records = deliveryRecords();
-      const record = records.get(JSON.stringify(['delivery_record_head', selected.attempt.delivery_attempt_cid]));
-      assert(typeof record?.body === 'string');
-      assert.equal(record.revision, 0);
-      writeFileSync(output, JSON.stringify({...exiting, admissions: entries, records: [...records.values()],
-        originalRecord: JSON.parse(Buffer.from(record.body, 'hex').toString('utf8')),
-        counters: {lost, readers, physicalStarts}}));
-      process.exit(19);
-    }
     throw new Error('InjectedDeliveryStartReply');
   }
   if (terminalReplyLoss !== undefined && sql === 'COMMIT' && this.location('main') === journalPath &&
@@ -276,44 +259,8 @@ const installation = {directory: hostDirectory, authorization,
   ...(capacity !== undefined && ref === undefined ? {valuesMaxRows: 121} : {})};
 const trust = getCACertificates('default');
 
-function admissions() {
-  const database = new DatabaseSync(journalPath, {readOnly: true, allowExtension: false});
-  try {
-    const rows = database.prepare(`SELECT CAST(attempt.body AS TEXT) AS attempt, CAST(grant_row.body AS TEXT) AS grant,
-        CAST(usage_row.body AS TEXT) AS usage
-      FROM actql_records AS member JOIN actql_records AS attempt
-        ON attempt.namespace = 'publication_contract' AND attempt.record_key = CAST(member.body AS TEXT)
-      LEFT JOIN actql_records AS grant_row ON grant_row.namespace = 'publication_contract'
-        AND grant_row.record_key = json_extract(CAST(attempt.body AS TEXT), '$.result_read_grant_cid')
-      JOIN actql_records AS usage_row ON usage_row.namespace = 'result_read_grant_usage'
-        AND usage_row.record_key = json_extract(CAST(attempt.body AS TEXT), '$.result_read_grant_cid')
-      WHERE member.namespace = 'delivery_attempt' ORDER BY member.record_key`).all();
-    const count = database.prepare("SELECT count(*) AS n FROM actql_records WHERE namespace = 'delivery_attempt'").get()?.n;
-    assert.equal(rows.length, count);
-    const definitions = database.prepare("SELECT count(*) AS n FROM actql_records WHERE namespace = 'client_runs'").get()?.n;
-    const saved = rows.map(row => ({attempt: JSON.parse(String(row.attempt)),
-      grant: row.grant === null ? null : JSON.parse(String(row.grant)), usage: JSON.parse(String(row.usage))}));
-    assert.deepEqual(saved.filter(row => row.grant === null).map(row => row.attempt.attempt_id),
-      missingGrant ? [damagedAttemptId] : []);
-    return {rows: saved, definitions};
-  } finally {database.close();}
-}
-
-function readDeliveryRecords(database: DatabaseSync) {
-  const rows = database.prepare(`SELECT namespace, record_key, revision, hex(body) AS body
-    FROM actql_records
-    WHERE namespace IN ('client_local_read_evidence', 'publication_contract',
-      'delivery_attempt', 'result_read_grant_usage', 'delivery_record_head')
-    ORDER BY namespace, record_key`).all();
-  return new Map(rows.map(row => [JSON.stringify([row.namespace, row.record_key]), row]));
-}
-
-function deliveryRecords() {
-  const database = new DatabaseSync(journalPath, {readOnly: true, allowExtension: false});
-  try {
-    return readDeliveryRecords(database);
-  } finally {database.close();}
-}
+const admissions = () => savedReadAdmissions(journalPath, missingGrant ? damagedAttemptId : undefined);
+const deliveryRecords = () => savedDeliveryRecords(journalPath);
 
 function assertCommittedDeliveryStart(attemptId: string) {
   const {rows} = admissions();
@@ -1067,7 +1014,6 @@ try {
       const publicationDirectory = join(hostDirectory, 'publication');
       const filesBeforeOpening = (await readdir(publicationDirectory, {recursive: true})).sort();
       const reader = result.rows();
-      if (exitAfterStartCommit) beforeStartExit = {ref: run.ref, attemptId: reader.attemptId};
       armed = reader.attemptId;
       const rows: unknown[] = [];
       let failure: unknown;

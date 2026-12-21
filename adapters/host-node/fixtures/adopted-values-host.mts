@@ -5,7 +5,7 @@ import {adoptNativeLocalForTest} from '../../../scripts/fixtures/native-local-ad
 import {writeFiniteValuesOperatorFixture} from '../../../scripts/test-native-local-source-result.mjs';
 
 type ValuesPolicy = Pick<Parameters<typeof writeFiniteValuesOperatorFixture>[0],
-  'cancellation' | 'configuredHttps' | 'resultNames' | 'resultBytes' | 'storeObjects' | 'valuesMaxRows'> &
+  'cancellation' | 'configuredHttps' | 'resultNames' | 'resultBytes' | 'resultFormats' | 'storeObjects' | 'valuesMaxRows'> &
   {maxArtifactRows?: number};
 
 export async function adoptValuesHost(directory: string, {maxArtifactRows, ...policy}: ValuesPolicy,

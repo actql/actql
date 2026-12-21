@@ -5,7 +5,7 @@ import {join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import {canonicalJson} from '../../packages/sdk/host-port.mjs';
 import {localSqliteCombinedFormat} from '../store-local/local-sqlite-format.generated.mjs';
-import {createInstalledReadScratch, observeInstalledRead} from './fixtures/installed-read-observation.mjs';
+import {createInstalledReadScratch, createReadScratch, observeAdoptedRead, observeInstalledRead} from './fixtures/installed-read-observation.mjs';
 
 async function observeReadOpening(directory, entrance, phase) {
   const original = await observeInstalledRead(directory, {entrance, phase}, 'original.json');
@@ -87,9 +87,9 @@ export function readOpeningCases(entrance) {
   }
 
   cases.push({name: `${entrance}: a process exit after delivery START preserves the unfinished original without replay`, run: async () => {
-    const scratch = await createInstalledReadScratch('actql-delivery-start-exit-', `${entrance} delivery START exit`);
-    const stopped = await observeInstalledRead(scratch.path,
-      {entrance, phase: 'after-commit', exitAfterStartCommit: true}, 'stopped.json', 'stopped.log', 19);
+    const scratch = await createReadScratch('actql-delivery-start-exit-', `${entrance} delivery START exit`);
+    const stopped = await observeAdoptedRead(scratch.path,
+      {entrance, exitAfterStartCommit: true}, 'stopped.json', 'stopped.log', 19);
     assert.deepEqual(stopped.counters, {lost: 1, readers: 1, physicalStarts: 1});
     const {ref, attemptId, admissions} = stopped;
     assert.equal(admissions.rows.length, 2, 'one completed baseline and one unfinished delivery');
@@ -103,7 +103,7 @@ export function readOpeningCases(entrance) {
     assert.equal(stopped.originalRecord.delivery_attempt_cid, selected.attempt.delivery_attempt_cid);
     assert.ok(stopped.records.length > 0);
 
-    const cold = await observeInstalledRead(scratch.path, {entrance, ref, attemptId,
+    const cold = await observeAdoptedRead(scratch.path, {entrance, ref, attemptId,
       ...(entrance === 'https' ? {replayFormats: true} : {})}, 'restart.json');
     assert.deepEqual(cold.ref, ref);
     assert.equal(cold.status, 'succeeded');
@@ -191,18 +191,21 @@ export function readOpeningCases(entrance) {
   ]) {
     const damage = remove ? 'missing' : 'foreign';
     cases.push({name: `${entrance}: a ${damage} saved delivery ${part} does not affect a sibling attempt`, run: async () => {
-      const scratch = await createInstalledReadScratch('actql-delivery-originals-', `${entrance} ${damage} ${part}`);
       const initial = part === 'initial record';
       const retainStreaming = part === 'unrelated record';
       const faultAtOpening = initial || retainStreaming;
+      const createScratch = faultAtOpening ? createInstalledReadScratch : createReadScratch;
+      const scratch = await createScratch('actql-delivery-originals-', `${entrance} ${damage} ${part}`);
       const seeded = faultAtOpening
         ? await observeReadOpening(scratch.path, entrance, 'after-commit')
-        : await observeInstalledRead(scratch.path, {entrance, terminator: 'rows'}, 'original.json');
+        : await observeAdoptedRead(scratch.path, {entrance, completedAttempts: 2}, 'original.json');
       const {ref, admissions} = seeded;
-      const deliveries = faultAtOpening ? [seeded.observed, seeded.baseline] : [seeded.original, seeded.freshAttempt];
+      const deliveries = faultAtOpening ? [seeded.observed, seeded.baseline] : seeded.deliveries;
       const [original, sibling] = retainStreaming ? deliveries.toReversed() : deliveries;
       assert.equal(original.record.state, initial ? 'streaming' : 'succeeded');
-      if (faultAtOpening) assert.deepEqual(seeded.counters, {lost: 1, readers: 1, physicalStarts: 1});
+      assert.deepEqual(seeded.counters, faultAtOpening
+        ? {lost: 1, readers: 1, physicalStarts: 1}
+        : {lost: 0, readers: 2, physicalStarts: 1});
       assert.equal(sibling.record.state, retainStreaming ? 'streaming' : 'succeeded');
       assert.equal(admissions.rows.length, 2);
       assert.notEqual(original.attempt.attempt_id, sibling.attempt.attempt_id);
@@ -249,7 +252,8 @@ export function readOpeningCases(entrance) {
         }
       } finally {database.close();}
 
-      const reopened = await observeInstalledRead(scratch.path, {entrance, ref,
+      const observe = faultAtOpening ? observeInstalledRead : observeAdoptedRead;
+      const reopened = await observe(scratch.path, {entrance, ref,
         attemptId: sibling.attempt.attempt_id, damagedAttemptId: original.attempt.attempt_id,
         ...(part === 'grant' && remove ? {missingGrant: true} : {})}, 'restart.json');
       assert.deepEqual(reopened.ref, ref);
