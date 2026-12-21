@@ -909,6 +909,34 @@ test "installed Query port-only cleanup preserves original Source custody until 
 }
 
 ///|
+test "installed Query returns only the closed protocol parser workspace" {
+  let (parent, input, prepared, _) = request_whole_source_fixture(
+    text=installed_query_tasks_document,
+  )
+  let capacity = parent.program_capacity.unwrap()
+  let (before_r, before_e) = @resources.preparation_capacity_working_extents(
+    capacity, input,
+  ).unwrap()
+  let (contracts, direct) = admit_request_query_acquisition_contracts(
+    parent, input, original_row_query_contract_fixture, original_row_evidence_contract_fixture,
+  )
+  let (quote, protocol_workspace) = request_query_acquisition_constructor_capacity(
+    prepared, direct, original_row_query_contract_fixture, original_row_evidence_contract_fixture,
+  ).unwrap()
+  assert_true(protocol_workspace > 0L)
+  assert_true(@planning.query_evidence_contract_usage(contracts).1 > 0)
+  let retained = @execution.execution_capacity_retained_bytes(quote)
+  let execution = @execution.execution_capacity_execution_bytes(quote)
+  assert_true(execution - protocol_workspace > retained)
+  assert_eq(
+    @resources.preparation_capacity_working_extents(capacity, input).unwrap(),
+    (before_r + retained, before_e + execution - protocol_workspace),
+  )
+  abort_request_preparation_after_cleanup(parent).unwrap()
+  assert_eq(@resources.ledger_usage(parent.ledger).live_reservations, 0)
+}
+
+///|
 test "installed Query protocol constructor refuses one-short before contract admission on each axis" {
   for axis in 0..<2 {
     for shortage in [0L, 1L] {
@@ -934,7 +962,7 @@ test "installed Query protocol constructor refuses one-short before contract adm
         abort_request_preparation_after_cleanup(parent).unwrap()
         fail("direct Query fixture required")
       }
-      let quote = request_query_acquisition_constructor_capacity(
+      let (quote, _) = request_query_acquisition_constructor_capacity(
         prepared, direct, "{}", "{}",
       ).unwrap()
       let retained = @execution.execution_capacity_retained_bytes(quote)

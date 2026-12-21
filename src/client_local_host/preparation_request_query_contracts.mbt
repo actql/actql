@@ -49,19 +49,31 @@ fn[I] admit_request_query_acquisition_contracts_for_original(
   guard request_query_acquisition_constructor_capacity(
       prepared, direct, query, evidence,
     )
-    is Some(quote) else {
+    is Some((quote, protocol_workspace)) else {
     raise Preparation(Policy)
   }
   owner.phase = Selecting
-  let reserved = Ok(
+  let admitted = try {
     reserve_request_domain_graph_construction(
       owner,
       input,
       prepared,
       @execution.execution_capacity_execution_bytes(quote),
       retained_bytes=@execution.execution_capacity_retained_bytes(quote),
-    ),
-  ) catch {
+    )
+    let contracts = match
+      @row_source_host.admit_row_acquisition_contracts(query, evidence) {
+      Err(issue) => raise ModelSource(issue)
+      Ok(value) => value
+    }
+    // Only the immutable protocol bodies survive admission. The raw JSON
+    // parser, normalization and hash writer have returned. The downstream
+    // Query issuers and all of their output backing are still funded.
+    return_request_query_construction_workspace(
+      owner, input, prepared, protocol_workspace,
+    )
+    Ok(contracts)
+  } catch {
     issue => Err(issue)
   }
   // A current callback may retire the original parent. Never revive it by
@@ -69,17 +81,52 @@ fn[I] admit_request_query_acquisition_contracts_for_original(
   if owner.phase == Selecting {
     owner.phase = ProgramPlanReserved
   }
-  match reserved {
+  match admitted {
     Err(issue) => raise issue
-    Ok(_) => ()
+    Ok(contracts) => (contracts, direct)
   }
-  let contracts = match
-    @row_source_host.admit_row_acquisition_contracts(query, evidence) {
-    Err(issue) => raise ModelSource(issue)
-    Ok(value) => value
+}
+
+///|
+// Consume the exact absolute quote installed on this Request. A reentrant
+// current check may retire it but cannot transfer the credit to another owner.
+fn[I] return_request_query_construction_workspace(
+  owner : ClientRequestPreparation[I],
+  input : I,
+  prepared : @publication_host.PreparedClientProgram,
+  execution_workspace : Int64,
+) -> Unit raise ClientRequestProgramPlanIssue {
+  guard owner.phase == Selecting &&
+    owner.input is Some(original) &&
+    physical_equal(original, input) &&
+    owner.compiled_program is Some(body) &&
+    physical_equal(body, prepared) &&
+    owner.program_capacity is Some(capacity) &&
+    owner.program_domain_quote is Some((r, e)) &&
+    execution_workspace >= 0L &&
+    execution_workspace <= e else {
+    raise Preparation(ForeignOriginal)
   }
-  owner.program_domain_quote = None
-  (contracts, direct)
+  let result = @resources.reconcile_current_working_preparation_phase(
+    capacity,
+    input,
+    r,
+    e - execution_workspace,
+  )
+  guard owner.phase == Selecting &&
+    owner.input is Some(original) &&
+    physical_equal(original, input) &&
+    owner.compiled_program is Some(body) &&
+    physical_equal(body, prepared) &&
+    owner.program_capacity is Some(original_capacity) &&
+    physical_equal(original_capacity, capacity) &&
+    owner.program_domain_quote == Some((r, e)) else {
+    raise Preparation(ForeignOriginal)
+  }
+  match result {
+    Err(issue) => raise Preparation(Capacity(issue))
+    Ok(_) => owner.program_domain_quote = None
+  }
 }
 
 ///|
@@ -91,7 +138,7 @@ fn request_query_acquisition_constructor_capacity(
   direct : @publication_host.ClientDirectAcquisitionOccurrences,
   query : String,
   evidence : String,
-) -> @execution.ExecutionCapacity? {
+) -> (@execution.ExecutionCapacity, Int64)? {
   let count = @publication_host.client_direct_acquisition_occurrence_count(
     direct,
   )
@@ -161,5 +208,11 @@ fn request_query_acquisition_constructor_capacity(
     retained = next_retained
     execution = next_execution
   }
-  @execution.execution_capacity(retained, execution)
+  let protocol_workspace = @execution.execution_capacity_execution_bytes(
+      protocols,
+    ) -
+    @execution.execution_capacity_retained_bytes(protocols)
+  @execution.execution_capacity(retained, execution).map(quote => {
+    (quote, protocol_workspace)
+  })
 }
