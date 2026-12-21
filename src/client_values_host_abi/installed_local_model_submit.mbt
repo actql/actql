@@ -207,6 +207,12 @@ fn InstalledLocalSubmission::original_model_provider(
 }
 
 ///|
+priv enum InstalledLocalInitialModelOutcome {
+  ModelWorkReady(@installed_host.NativeCompletedOriginalModelWork)
+  ModelInputsObserved(@installed_host.NativeClientSavedRunState)
+}
+
+///|
 /// Drive the first occurrence on the same task owner used for recovery.
 /// A waiting result is exposed only after the original Store confirms it.
 async fn InstalledLocalSubmission::run_original_model(
@@ -233,10 +239,7 @@ async fn InstalledLocalSubmission::run_original_model(
   assets : @host.ClientLocalProductAssets,
   now : () -> Double,
   yield_turn : async () -> Bool noraise,
-) -> Result[
-  @installed_host.NativeCompletedOriginalModelWork,
-  InstalledLocalSubmissionIssue,
-] noraise {
+) -> Result[InstalledLocalInitialModelOutcome, InstalledLocalSubmissionIssue] noraise {
   guard self.managed is Some(managed) && self.model.work.is_empty() else {
     return Err(Configuration)
   }
@@ -290,24 +293,26 @@ async fn InstalledLocalSubmission::run_original_model(
     @publication.publication_contract_identity(run.definition),
     async fn() noraise {
       if file_entry is Some((entry, generations)) {
-        return self.run_original_file_model(
-          host,
-          operation,
-          store,
-          entry,
-          generations,
-          (
-            publisher,
-            @installed_host.native_client_submitted_intent_reference(accepted),
-          ),
-          attempt,
-          clock,
-          model,
-          reads,
-          run.retention,
-          () => failure,
-          yield_turn,
-        )
+        return self
+          .run_original_file_model(
+            host,
+            operation,
+            store,
+            entry,
+            generations,
+            (
+              publisher,
+              @installed_host.native_client_submitted_intent_reference(accepted),
+            ),
+            attempt,
+            clock,
+            model,
+            reads,
+            run.retention,
+            () => failure,
+            yield_turn,
+          )
+          .map(value => ModelWorkReady(value))
       }
       guard requirements is Some(requirements) else {
         return Err(Configuration)
@@ -344,7 +349,8 @@ async fn InstalledLocalSubmission::run_original_model(
             let observed = @installed_host.native_client_values_work_failure_issue(
               stopped,
             )
-            if reads.retain_values_input_refusal(
+            match
+              reads.retain_values_input_refusal(
                 operation,
                 publisher,
                 @installed_host.native_client_submitted_intent_reference(
@@ -353,9 +359,11 @@ async fn InstalledLocalSubmission::run_original_model(
                 stopped,
                 self.model.work,
                 clock,
-              )
-              is Err(issue) {
-              return Err(Work(OriginalOperation(Some(observed), issue)))
+              ) {
+              Ok(Some(state)) => return Ok(ModelInputsObserved(state))
+              Ok(None) => ()
+              Err(issue) =>
+                return Err(Work(OriginalOperation(Some(observed), issue)))
             }
             if failure is Some(issue) {
               return Err(issue)
@@ -364,7 +372,9 @@ async fn InstalledLocalSubmission::run_original_model(
               return Err(ModelWork(issue))
             }
           }
-          @installed_host.complete_original_model_values_work(opened).map_err(stopped => {
+          @installed_host.complete_original_model_values_work(opened)
+          .map(value => ModelWorkReady(value))
+          .map_err(stopped => {
             Work(
               @installed_host.native_client_values_work_failure_issue(stopped),
             )
@@ -461,7 +471,12 @@ fn InstalledLocalSubmission::original_model_execution(
           ports.clock,
           yield_turn,
         )
-        .bind(work => {
+        .bind(outcome => {
+          let work = match outcome {
+            ModelInputsObserved(state) =>
+              return (ports.finish)(accepted, state, None)
+            ModelWorkReady(value) => value
+          }
           if !(work is @installed_host.WaitingOriginalModel(_)) {
             return (ports.authoring)().bind(authoring => {
               publisher

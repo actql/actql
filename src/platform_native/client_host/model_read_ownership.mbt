@@ -278,10 +278,10 @@ pub async fn NativeLocalModelReadOwnership::retain_values_input_refusal(
   failure : NativeClientValuesWorkFailure,
   works : Array[NativeClientMockModelWork],
   observed_at : () -> String,
-) -> Result[Unit, NativeLocalStoreOperationIssue] noraise {
-  guard failure.issue is Execution(Driver(Configuration(ModelItemLimit))) &&
-    failure.failed_start is Some(start) else {
-    return Ok(())
+) -> Result[NativeClientSavedRunState?, NativeLocalStoreOperationIssue] noraise {
+  guard failure.failed_start is Some(start) &&
+    works.iter().all(work => !work.entry_recorded) else {
+    return Ok(None)
   }
   async fn stop() -> Bool noraise {
     for work in works {
@@ -304,7 +304,7 @@ pub async fn NativeLocalModelReadOwnership::retain_values_input_refusal(
         observed_at(),
         execution_unknown=!stopped,
       )
-      .map(_ => ())
+      .map(state => Some(state))
       .map_err(issue => StoreOperationCapture(issue))
     },
     issue => issue,
