@@ -214,13 +214,12 @@ fn source_policy_delegation_account(
 }
 
 ///|
-fn source_policy_delegation(
+fn source_policy_decision_request(
   prepared : @host.PreparedClientProgram,
   request : @host.ClientRequestIdentity,
-  definition : @publication.PublicationContract,
   account : @authorization.AdmittedAccountConfiguration,
   connection : String,
-) -> @host.ClientSourceDelegationOriginal raise {
+) -> (@host.ClientSourceAcquisitionOriginal, @authorization.DecisionRequest) raise {
   let principal = "operator"
   let occurrences = @host.select_client_direct_acquisition_occurrences(
     prepared, 1000000,
@@ -269,6 +268,24 @@ fn source_policy_delegation(
     context_cid~,
     answering_authorities=["host-policy"],
   ).unwrap()
+  (source, decision)
+}
+
+///|
+fn source_policy_delegation(
+  prepared : @host.PreparedClientProgram,
+  request : @host.ClientRequestIdentity,
+  definition : @publication.PublicationContract,
+  account : @authorization.AdmittedAccountConfiguration,
+  connection : String,
+) -> @host.ClientSourceDelegationOriginal raise {
+  let (source, decision) = source_policy_decision_request(
+    prepared, request, account, connection,
+  )
+  let subject = decision.subject()
+  let tuple = subject.tuple
+  let subject_cid = subject.subject_cid
+  let context_cid = subject.context_cid
   let answer = @authorization.admit_host_answer(
     decision,
     Permit({ subject: decision.subject(), authority: "host-policy", }, []),
@@ -290,7 +307,7 @@ fn source_policy_delegation(
       acquisitions: [source],
     },
     [Some(accepted)],
-    principal,
+    tuple.principal,
     connection,
     (_, _, _) => Ok(()),
   ).unwrap()
@@ -392,8 +409,9 @@ test "Source delegation commits with the Run and cold reads preserve its unstart
 
 ///|
 #cfg(target="js")
-test "adopted HTTPS settles only an exact delegated Source reservation without a physical claim" {
-  let (intent, preparation, prepared) = source_policy_preparation()
+fn open_source_policy_https_test(
+  prepared : @host.PreparedClientProgram,
+) -> (NativeLocalJournalCapture, () -> Unit, String, String) {
   let (parent, _, _) = product_staging_test_roots()
   let path = parent + "/delegated-source"
   let principal = "operator"
@@ -405,8 +423,6 @@ test "adopted HTTPS settles only an exact delegated Source reservation without a
     None,
   )
   let wire = source_policy_delegation_account(prepared, connection)
-  let account = @authorization.admit_account_configuration_json(wire).unwrap()
-  let current_account = @utf8.encode(wire)
   let filesystem = @node_filesystem.node_local_filesystem()
   let resources = open_fixed_test_read_resources()
   let (host, read, pair) = resources.originals().unwrap()
@@ -430,7 +446,7 @@ test "adopted HTTPS settles only an exact delegated Source reservation without a
       principal,
       connection,
       scope,
-      current_account,
+      @utf8.encode(wire),
       "1970-01-01T00:00:01.000Z",
       604800000.0,
       1000,
@@ -440,12 +456,31 @@ test "adopted HTTPS settles only an exact delegated Source reservation without a
       original => adopted.val = Some(original),
     )
     .unwrap()
-  defer close_original_local_host(
-    () => (Some(opening), adopted.val),
-    () => None,
-    Some(resources),
-    issue => issue,
-  ).unwrap()
+  (
+    capture,
+    () => {
+      close_original_local_host(
+        () => (Some(opening), adopted.val),
+        () => None,
+        Some(resources),
+        issue => issue,
+      ).unwrap()
+    },
+    scope,
+    wire,
+  )
+}
+
+///|
+#cfg(target="js")
+test "adopted HTTPS settles only an exact delegated Source reservation without a physical claim" {
+  let (intent, preparation, prepared) = source_policy_preparation()
+  let (capture, close, scope, wire) = open_source_policy_https_test(prepared)
+  defer close()
+  let principal = "operator"
+  let connection = "actql-remote-host"
+  let account = @authorization.admit_account_configuration_json(wire).unwrap()
+  let current_account = @utf8.encode(wire)
   let compiled = source_policy_compilation(prepared, scope)
   let (_, epoch) = capture
     .with_original_read(_ => {
@@ -717,4 +752,104 @@ test "adopted HTTPS settles only an exact delegated Source reservation without a
       assert_true(record.run_state_original is None)
     }
   }
+}
+
+///|
+#cfg(target="js")
+async test "adopted Source answer binds the original acquisition and rechecks the configured Account" {
+  let (_, _, prepared) = source_policy_preparation()
+  let (capture, close, scope, wire) = open_source_policy_https_test(prepared)
+  defer close()
+  let account = @authorization.admit_account_configuration_json(wire).unwrap()
+  let current = Ref(@utf8.encode(wire))
+  let (_, epoch) = capture
+    .with_original_read(_ => {
+      capture
+      .issue_configured_https_epoch_in_original_read(
+        "operator",
+        current.val,
+        1000.0,
+      )
+      .unwrap()
+    })
+    .unwrap()
+  let reference = prepare_native_client_submission_reference(
+    epoch, "source-decision",
+  ).unwrap()
+  let request = prepare_native_local_values_submission_identity(
+    prepared, scope, reference,
+  ).unwrap()
+  let changed = prepare_native_local_values_submission_identity(
+    prepared,
+    scope,
+    prepare_native_client_submission_reference(epoch, "other").unwrap(),
+  ).unwrap()
+  let (source, decision) = source_policy_decision_request(
+    prepared, request, account, "actql-remote-host",
+  )
+  let calls = Ref(0)
+  let port : NativeLocalSourceHostAnswer = offered => {
+    calls.val += 1
+    Permit({ subject: offered.subject(), authority: "host-policy", }, [])
+  }
+  let (invoke, admit, wrong_request, wrong_source, before_selection) = capture
+    .with_original_read(_ => {
+      let write = capture
+        .admit_configured_https_write_in_original_read(
+          "operator",
+          () => Some(current.val),
+          "selected-realization",
+          source_answer=Some(port),
+        )
+        .unwrap()
+      let policy = capture
+        .bind_configured_https_write_policy_in_original_read(write)
+        .unwrap()
+      let before_selection = capture.resident_sources_allowed_before_selection(
+        policy, prepared,
+      )
+      let (invoke, admit) = write
+        .prepare_source_decision(request, source, decision)
+        .unwrap()
+      (
+        invoke,
+        admit,
+        write.prepare_source_decision(changed, source, decision),
+        write.prepare_source_decision(
+          request,
+          { ..source, physical_binding_cid: "sha256:" + "f".repeat(64), },
+          decision,
+        ),
+        before_selection,
+      )
+    })
+    .unwrap()
+  assert_true(before_selection is Ok(false))
+  assert_true(wrong_request is None)
+  assert_true(wrong_source is None)
+  assert_eq(calls.val, 0)
+  let answer = invoke()
+  assert_eq(calls.val, 1)
+  let (accepted, foreign) = capture
+    .with_original_read(_ => {
+      (
+        admit(answer),
+        admit(
+          Permit({ subject: decision.subject(), authority: "unregistered", }, []),
+        ),
+      )
+    })
+    .unwrap()
+  guard accepted is Some(permit) &&
+    @authorization.dispatch_authorization_basis(permit)
+    is HostPermit(subject, "host-policy", _) else {
+    fail("The scoped Host answer did not admit the original Source")
+  }
+  assert_eq(subject.context_cid, @host.client_request_scope_cid(request))
+  assert_true(foreign is None)
+  current.val = @utf8.encode(
+    wire.replace(old="\"entry_id\":\"read\"", new="\"entry_id\":\"read-new\""),
+  )
+  assert_true(capture.with_original_read(_ => admit(answer)).unwrap() is None)
+  assert_eq(calls.val, 1)
 }

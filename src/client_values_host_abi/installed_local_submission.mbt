@@ -1564,6 +1564,7 @@ pub fn client_installed_configured_https_submit(
   yield_turn : () -> @js_async.Promise[Bool],
   site : NodeConfiguredHttpsSite,
   request_body : ConfiguredHttpsRequestBody,
+  source_decision : NodeConfiguredSourceDecision,
 ) -> @js_async.Promise[Result[String, (String, InstalledLocalRuntimeIssue)]] {
   @js_async.Promise::from_async(() => {
     guard original.configured_https_scope is Some(_) &&
@@ -1592,6 +1593,7 @@ pub fn client_installed_configured_https_submit(
       },
       () => await_installed_local_turn(yield_turn),
       request_body=Some(request_body),
+      source_answer=source_decision.host_answer(),
     ).map_err(installed_submit_public_issue)
   })
 }
@@ -1600,6 +1602,7 @@ pub fn client_installed_configured_https_submit(
 fn installed_local_submit_policy(
   journal : @installed_host.NativeLocalJournalCapture,
   authority : InstalledLocalSubmitAuthority,
+  source_answer~ : @installed_host.NativeLocalSourceHostAnswer? = None,
 ) -> Result[
   @installed_host.NativeLocalRunPolicyBinding,
   InstalledLocalSubmissionIssue,
@@ -1612,7 +1615,7 @@ fn installed_local_submit_policy(
     ConfiguredHttps(principal, realization, account) =>
       journal
       .admit_configured_https_write_in_original_read(
-        principal, account, realization,
+        principal, account, realization, source_answer~,
       )
       .map_err(issue => ConfiguredHttpsWrite(issue))
       .bind(write => {
@@ -1633,6 +1636,7 @@ async fn submit_installed_local(
   physical : InstalledLocalSourcePorts,
   yield_turn : async () -> Bool noraise,
   request_body~ : ConfiguredHttpsRequestBody? = None,
+  source_answer~ : @installed_host.NativeLocalSourceHostAnswer? = None,
 ) -> Result[String, InstalledLocalRuntimeIssue] noraise {
   guard lease.is_open() &&
     original.journal is Some(journal) &&
@@ -1644,7 +1648,7 @@ async fn submit_installed_local(
   let submitted = journal.with_original_read_async(host => {
     try {
       let policy = require_installed_local_submission(
-        installed_local_submit_policy(journal, authority),
+        installed_local_submit_policy(journal, authority, source_answer~),
       )
       let (principal, connection) = policy.subjects()
       let scope = match policy.configured_https_write() {

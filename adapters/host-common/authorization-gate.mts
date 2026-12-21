@@ -392,6 +392,50 @@ function immediateBinding(answer: Answer, view: HostView): Answer {
   return answer;
 }
 
+function answerFailureDetail(answer: Answer): string {
+  if (answer.kind !== 'failure') return '';
+  if (FAILURE_REASONS.has(answer.failure!)) return answer.failure!;
+  const error = answer.error as {code?: unknown; message?: unknown} | undefined;
+  return String(error?.code ?? error?.message ?? 'adapter_error');
+}
+
+type ReceiveSourceAnswer = (kind: Answer['kind'], subject: readonly string[],
+  authority: string, claims: readonly string[], failure: string) => void;
+
+// The adopted runtime supplies its own opaque, scoped DecisionRequest projection.
+// Only normalize the same callback answer here. Admission belongs to MoonBit.
+export function bindHostSourceDecision(
+  decide: (view: HostView & {boundary: 'acquisition'}, options: Readonly<{signal: AbortSignal}>) => Awaitable<unknown>,
+  signal: AbortSignal,
+) {
+  return async (wire: string, receive: ReceiveSourceAnswer): Promise<boolean> => {
+    let answer: Answer;
+    try {
+      signal.throwIfAborted();
+      const bound: BoundRequest = JSON.parse(wire);
+      if (bound.ok !== true || bound.subject.boundary !== 'acquisition') return false;
+      const {principal, connection, resource, operation, subject_cid} = bound.subject;
+      const view = Object.freeze({
+        boundary: 'acquisition' as const,
+        tuple: Object.freeze({principal, connection, resource, operation}),
+        subject: Object.freeze({...bound.subject}),
+        subjectArtifactCid: subject_cid,
+        decisionSubjectCid: await decisionSubjectCid(bound.subject),
+        answeringAuthorities: Object.freeze([...bound.answering_authorities]),
+        requiredClaims: Object.freeze([...bound.required_claims]),
+      });
+      signal.throwIfAborted();
+      answer = immediateBinding(answerOf(await decide(view, {signal})), view);
+    } catch (error) {
+      answer = {kind: 'failure', failure: 'adapter_error', error};
+    }
+    if (signal.aborted) return false;
+    receive(answer.kind, answer.subject ?? [], answer.authority ?? '', answer.claims ?? [],
+      answerFailureDetail(answer));
+    return true;
+  };
+}
+
 function requireRuntime(runtime: Runtime | undefined): Runtime {
   for (const name of [
     'executionAuthorizationAdmit', 'executionAuthorizationMissing',
@@ -1082,12 +1126,7 @@ function gateFor(core: Core, context: Context, decide: Decide | undefined): Gate
       answer.subject ?? [],
       answer.authority ?? '',
       answer.claims ?? [],
-      answer.kind === 'failure'
-        ? (FAILURE_REASONS.has(answer.failure!) ? answer.failure!
-          : String((answer.error as {code?: unknown} | undefined)?.code ??
-            (answer.error as {message?: unknown} | undefined)?.message ??
-            'adapter_error'))
-        : '',
+      answerFailureDetail(answer),
     );
     const projected = JSON.parse(
       moon.executionAuthorizationDecisionJson(runtimeDecision)) as RuntimeOutcome;

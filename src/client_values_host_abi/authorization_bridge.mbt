@@ -259,22 +259,15 @@ pub fn execution_authorization_request_json(
 }
 
 ///|
-/// Admit one Host answer. `kind` is permit, reject, defer or failure; the
-/// echoed subject is the fixed ten-field projection. A malformed or
-/// unbindable answer is a decision failure, never a rejection or a permit.
-pub fn execution_authorization_answer(
-  request : AuthorizationRequest,
+fn authorization_host_answer(
   kind : String,
   subject : Array[String],
   authority : String,
   claims : Array[String],
   failure : String,
-) -> AuthorizationDecision {
-  guard request.request is Some(bound) else {
-    return { action: None, issue: "NoDecisionRequest", }
-  }
+) -> @authorization.HostAnswer {
   let malformed : @authorization.HostAnswer = Failure(MalformedAnswer)
-  let answer : @authorization.HostAnswer = match kind {
+  match kind {
     "failure" =>
       Failure(
         match failure {
@@ -301,6 +294,26 @@ pub fn execution_authorization_answer(
       }
     _ => malformed
   }
+}
+
+///|
+/// Admit one Host answer. `kind` is permit, reject, defer or failure; the
+/// echoed subject is the fixed ten-field projection. A malformed or
+/// unbindable answer is a decision failure, never a rejection or a permit.
+pub fn execution_authorization_answer(
+  request : AuthorizationRequest,
+  kind : String,
+  subject : Array[String],
+  authority : String,
+  claims : Array[String],
+  failure : String,
+) -> AuthorizationDecision {
+  guard request.request is Some(bound) else {
+    return { action: None, issue: "NoDecisionRequest", }
+  }
+  let answer = authorization_host_answer(
+    kind, subject, authority, claims, failure,
+  )
   match @authorization.admit_host_answer(bound, answer) {
     Ok(action) => { action: Some(action), issue: "", }
     Err(issue) =>

@@ -468,6 +468,10 @@ fn NativeLocalJournalCapture::resident_sources_allowed_before_selection(
         policy.connection,
         ResidentSourceRefs(sources),
         tuple => {
+          // Delegate still needs Host-selected answering authorities for this
+          // Acquisition tuple. The old Host supplied authorization.answeringAuthorities
+          // (host-policy in https-delegated-source). The adopted Account registers
+          // the delegation, but has no answering-authority selection for Source reads.
           self.evaluate_read_account(account, tuple) is @authorization.Allow(_)
         },
       ),

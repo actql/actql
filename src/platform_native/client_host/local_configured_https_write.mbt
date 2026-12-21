@@ -1,8 +1,12 @@
 ///|
+pub type NativeLocalSourceHostAnswer = async (@authorization.DecisionRequest) -> @authorization.HostAnswer noraise
+
+///|
 /// A named write belongs to the authenticated HTTPS request's original Read.
 /// Its Account memo cannot authorize a later Read or a different scope.
 struct NativeLocalConfiguredHttpsWrite {
   authority : NativeLocalPolicyAuthority
+  source_answer : NativeLocalSourceHostAnswer?
 }
 
 ///|
@@ -32,6 +36,7 @@ pub fn NativeLocalJournalCapture::admit_configured_https_write_in_original_read(
   authenticated_principal : String,
   current_account : () -> Bytes?,
   installed_realization : String,
+  source_answer~ : NativeLocalSourceHostAnswer? = None,
 ) -> Result[
   NativeLocalConfiguredHttpsWrite,
   NativeLocalConfiguredHttpsWriteIssue,
@@ -50,6 +55,7 @@ pub fn NativeLocalJournalCapture::admit_configured_https_write_in_original_read(
     return Err(ConfiguredHttpsWriteDecision(decision))
   }
   Ok({
+    source_answer,
     authority: {
       host,
       crypto: self.crypto,
@@ -64,6 +70,91 @@ pub fn NativeLocalJournalCapture::admit_configured_https_write_in_original_read(
       configured_read_account: Some(self.read_account_memo(account)),
     },
   })
+}
+
+///|
+/// Lend the callback only for a DecisionRequest already bound by the installed
+/// Host to approved answering authorities. The caller owns the callback wait
+/// and enters the original Read again before admitting its answer.
+pub fn NativeLocalConfiguredHttpsWrite::prepare_source_decision(
+  self : Self,
+  original : @host.ClientRequestIdentity,
+  source : @host.ClientSourceAcquisitionOriginal,
+  decision : @authorization.DecisionRequest,
+) -> (
+  async () -> @authorization.HostAnswer noraise,
+  (@authorization.HostAnswer) -> @authorization.DispatchAuthorization?,
+)? {
+  let subject = decision.subject()
+  let authority = self.authority
+  guard self.source_answer is Some(answer) &&
+    @host.client_request_authority_scope_cid(original) == authority.scope &&
+    @host.client_request_scope_cid(original) == subject.context_cid &&
+    subject.boundary is Acquisition &&
+    subject.tuple ==
+    {
+      principal: authority.principal,
+      connection: authority.connection,
+      resource: source.source_ref,
+      operation: "read",
+    } &&
+    @host.client_source_acquisition_read_tuple_cid(subject.tuple) ==
+    Some(source.read_tuple_cid) &&
+    @host.client_source_acquisition_subject_cid(source) ==
+    Some(subject.subject_cid) &&
+    self.current_source_decision_account() is Some(account) &&
+    account.account_id() == subject.account_id &&
+    account.configuration_cid() == subject.configuration_cid &&
+    @authorization.evaluate_account(account, subject.tuple) is Delegate(matched) &&
+    matched.entry_id == subject.entry_id else {
+    return None
+  }
+  let invoke : async () -> @authorization.HostAnswer noraise = () => {
+    answer(decision)
+  }
+  Some(
+    (
+      invoke,
+      host_answer => {
+        guard self.current_source_decision_account() is Some(current) &&
+          current.configuration_cid() == subject.configuration_cid &&
+          @authorization.admit_host_answer(decision, host_answer)
+          is Ok(AuthorizedForDispatch(HostPermit(_, _, _)) as admitted) else {
+          return None
+        }
+        @authorization.bind_dispatch_authorization(
+          current,
+          subject.tuple,
+          Acquisition,
+          subject.subject_cid,
+          subject.context_cid,
+          delegated_action=Some(admitted),
+        ).to_option()
+      },
+    ),
+  )
+}
+
+///|
+fn NativeLocalConfiguredHttpsWrite::current_source_decision_account(
+  self : Self,
+) -> @authorization.AdmittedAccountConfiguration? {
+  let authority = self.authority
+  guard authority.purpose
+    is WriteConfiguredHttps(principal, realization, account) &&
+    authority.capture is Some(capture) &&
+    capture.check_current_in_original_read() is Ok(_) &&
+    capture.configured_https_write_observation(principal, realization, account)
+    is Ok(
+      (host, (subject, connection, scope), current, @authorization.Allow(_)),
+    ) &&
+    physical_equal(host, authority.host) &&
+    subject == authority.principal &&
+    connection == authority.connection &&
+    scope == authority.scope else {
+    return None
+  }
+  Some(current)
 }
 
 ///|

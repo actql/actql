@@ -1866,6 +1866,7 @@ pub(all) struct NativeLocalConfiguredHttpsOpening {
 pub fn NativeLocalConfiguredHttpsOpening::scope(Self, String) -> String
 
 type NativeLocalConfiguredHttpsWrite
+pub fn NativeLocalConfiguredHttpsWrite::prepare_source_decision(Self, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientSourceAcquisitionOriginal, @execution_authorization.DecisionRequest) -> (async () -> @execution_authorization.HostAnswer noraise, (@execution_authorization.HostAnswer) -> @execution_authorization.DispatchAuthorization?)?
 
 pub(all) enum NativeLocalConfiguredHttpsWriteIssue {
   ConfiguredHttpsWriteAdoption(NativeLocalAdoptionIssue)
@@ -2773,7 +2774,7 @@ pub fn NativeLocalJournalCapture::accept_submitted_run_in_original_read(Self, St
 pub fn NativeLocalJournalCapture::accepts_configured_https_peer(Self, String, String) -> Bool
 pub fn NativeLocalJournalCapture::admit_configured_https_result_read_in_original_read(Self, String, Bytes, String) -> Result[NativeLocalPolicyAuthority, NativeLocalRunReadAdmissionIssue]
 pub fn NativeLocalJournalCapture::admit_configured_https_run_read_in_original_read(Self, String, Bytes) -> Result[NativeLocalPolicyAuthority, NativeLocalRunReadAdmissionIssue]
-pub fn NativeLocalJournalCapture::admit_configured_https_write_in_original_read(Self, String, () -> Bytes?, String) -> Result[NativeLocalConfiguredHttpsWrite, NativeLocalConfiguredHttpsWriteIssue]
+pub fn NativeLocalJournalCapture::admit_configured_https_write_in_original_read(Self, String, () -> Bytes?, String, source_answer? : (async (@execution_authorization.DecisionRequest) -> @execution_authorization.HostAnswer noraise)?) -> Result[NativeLocalConfiguredHttpsWrite, NativeLocalConfiguredHttpsWriteIssue]
 pub fn NativeLocalJournalCapture::admit_model_http_installation_in_original_read(Self, NativeLocalPackagedRuntime, NativeModelHttpExecution, @run_publication_host.ClientInferOccurrence, @check_environment.Limits, Int32) -> Result[NativeModelHttpInstallation, NativeClientModelHttpIssue]
 pub fn NativeLocalJournalCapture::admit_registered_sdk_model_in_original_read(Self, NativeLocalPackagedRuntime, @run_publication_host.ClientInferOccurrence, @check_environment.ModelExecutionContract, @check_environment.SingleAttemptModelDependencies, NativeRegisteredSdkModelOriginal, @check_environment.Limits, ((@model_execution.AdmittedStructuredModelProvider, (String, String, String, String, String, String, String), (String, Double, Double, Int64, Int64?)) -> Result[NativeRegisteredSdkPreparation, @model_execution.ModelExecutionIssue])?) -> Result[NativeModelHttpInstallation, NativeClientModelHttpIssue]
 pub fn NativeLocalJournalCapture::admit_run_read_in_original_read(Self, String, String) -> Result[NativeLocalPolicyAuthority, NativeLocalRunReadAdmissionIssue]
@@ -4513,6 +4514,8 @@ pub type NativeLocalAcceptedWork[Output, Failure] = async (NativeLocalAcceptedEx
 pub type NativeLocalJournalOpen = (String, Bool, Int64) -> Result[@sqlite.Database, @sqlite.NativeSqliteIssue]
 
 pub type NativeLocalSiteRead = async (String, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, @client_local_host.ClientInstalledPendingSourceSlot, @client_local_host.ClientInstalledManagedRun, @physical_resources.Ledger, () -> Bool) -> NativeLocalSiteReadOutcome noraise
+
+pub type NativeLocalSourceHostAnswer = async (@execution_authorization.DecisionRequest) -> @execution_authorization.HostAnswer noraise
 
 pub type NativeModelCooperativeHttp = async (@model_execution.ModelOriginalHttpUse, @filesystem.PrivateFileProjection, NativeModelCooperativeHttpPolicy, Bytes, () -> Bool) -> NativeModelCooperativeHttpObservation noraise
 

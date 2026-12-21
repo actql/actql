@@ -18,7 +18,7 @@ const hostFields = new Set<PropertyKey>([
   'loopbackHttp', 'maxRequestBytes', 'requestMemory',
 ] satisfies (keyof InstalledRemoteHostOptions)[]);
 const authorityFields = new Set<PropertyKey>([
-  'principal', 'connection', 'realization', 'currentAccount', 'observe',
+  'principal', 'connection', 'realization', 'currentAccount', 'observe', 'decide',
 ] satisfies (keyof InstalledRemoteHostOptions['authorization'])[]);
 
 export async function openInstalledRemoteHttpHost(options: InstalledRemoteHostOptions) {
@@ -35,7 +35,8 @@ export async function openInstalledRemoteHttpHost(options: InstalledRemoteHostOp
       typeof authorization !== 'object' || authorization === null ||
       Reflect.ownKeys(authorization).some(key => !authorityFields.has(key)) ||
       typeof authorization.principal !== 'string' || typeof authorization.connection !== 'string' ||
-      typeof authorization.realization !== 'string' || typeof authorization.currentAccount !== 'function') {
+      typeof authorization.realization !== 'string' || typeof authorization.currentAccount !== 'function' ||
+      (authorization.decide !== undefined && typeof authorization.decide !== 'function')) {
     throw new TypeError('InvalidInstalledRemoteHost');
   }
   const {principal, connection, realization, currentAccount} = authorization;
@@ -69,6 +70,7 @@ export async function openInstalledRemoteHttpHost(options: InstalledRemoteHostOp
     ingress:{authenticate, loopbackHttp, maxRequestBytes,
       workspaceForPrincipal: () => workspaceId},
     currentAccount, realization, observeAuthorization: authorization.observe,
+    ...(authorization.decide === undefined ? {} : {decide: authorization.decide}),
     prepareModelHttp: prepareInstalledNodeModelHttp,
     sitePorts:{runtimeUrl, ...(resolveSourceSecret === undefined ? {} : {resolveSecret:resolveSourceSecret})},
     duckdb: signal => ({
