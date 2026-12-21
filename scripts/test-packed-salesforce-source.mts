@@ -351,13 +351,14 @@ try {
   const principal = userInfo().username;
   const sourceEnvironment = await withHttpsSiteSourceFixture({profilePath, packageDirectory,
     principalId: principal}, source => source.environmentWire);
-  await adoptHttpsSiteForTest({directory: childEnvironment.ACTQL_LOCAL_STATE_DIR,
+  const sourceAdoption = {
     profile: JSON.parse(await readFile(profilePath, 'utf8')),
     site: JSON.parse(await readFile(join(root, 'site.json'), 'utf8')),
     siteFile: 'site.json', environment: sourceEnvironment, realization: 'salesforce-acquired',
     sourceConnection: `salesforce:${orgId}`, resources: ['Test_Record__c', 'Other_Record__c'],
     results: ['records'], principal,
-    artifactDirectory: await realpath(join(packageDirectory, '_build/local-runtime'))});
+    artifactDirectory: await realpath(join(packageDirectory, '_build/local-runtime'))};
+  await adoptHttpsSiteForTest({...sourceAdoption, directory: childEnvironment.ACTQL_LOCAL_STATE_DIR});
   const adoptedSourceEnvironment = {HOME: childEnvironment.HOME, PATH: childEnvironment.PATH,
     ACTQL_LOCAL_STATE_DIR: childEnvironment.ACTQL_LOCAL_STATE_DIR};
   // A new process: the Host restores the publication without provider I/O
@@ -2880,9 +2881,12 @@ try {
       await copyFile(join(repository, 'scripts', 'fixtures', name), join(root, name));
     }
     for (const transport of ['local', 'https']) {
+      await adoptHttpsSiteForTest({...sourceAdoption, directory: join(root, 'source-authorization-' + transport),
+        cancellation: true});
       const before = server.seen.length;
       const evidence = JSON.parse((await runChild('packed-source-authorization.mjs',
-        {...childEnvironment, NODE_EXTRA_CA_CERTS: join(root, 'org.crt')}, [transport])).trim());
+        {HOME: childEnvironment.HOME, PATH: childEnvironment.PATH, NODE_EXTRA_CA_CERTS: join(root, 'org.crt')},
+        [transport])).trim());
       assert.deepEqual(server.seen.slice(before).map(item => item.path), [
         '/services/data/v62.0/sobjects/Test_Record__c/describe',
         '/services/data/v62.0/sobjects/Test_Record__c/describe',

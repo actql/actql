@@ -2,54 +2,50 @@ import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {createServer, type Server} from 'node:https';
 import type {AddressInfo} from 'node:net';
-import type {Client} from '../../packages/sdk/index.mjs';
+import type {Client} from '@actql/sdk';
+import type {openInstalledRemoteHttpHost} from '@actql/local-node/http-host';
 import {readFile, writeFile} from 'node:fs/promises';
 import {userInfo} from 'node:os';
-import {resolve} from 'node:path';
+import {join, resolve} from 'node:path';
+import {canonicalJson} from '@actql/sdk/host-port';
 import {observePackedQueryJournal} from './packed-query-journal.mjs';
 
 const journal = observePackedQueryJournal();
 const transport = process.argv[2];
+assert(transport === 'local' || transport === 'https');
 const directory = resolve('source-authorization-' + transport);
-const accountConfig = directory + '-account.json';
+const accountPath = join(directory, 'source', 'account.json');
 const principal = userInfo().username;
-const siteKey = 'source-authorization-site';
+const connection = 'cli';
+const realization = 'salesforce-acquired';
 const program = await readFile('source-program.json', 'utf8');
-const grant = (entry_id: string, resource: string, operation: string) => ({entry_id, outcome: 'allow', exclusions: [],
-  principal: {any_of: [principal]}, connection: {any_of: [siteKey]},
-  resource: {any_of: [resource]}, operation: {any_of: [operation]}});
-const read = grant('a-run-read', 'run', 'read');
-const submit = [grant('c-run-submit', 'run', 'submit'),
-  grant('d-source-write', 'salesforce-acquired', 'write')];
-const result = grant('e-result-read', 'result/records', 'read');
-const accounts = (...entries: ReturnType<typeof grant>[]) => writeFile(accountConfig, JSON.stringify({
-  version: 'actql-execution-account-config/0.1',
-  account_id: 'packed-current-source-account', entries,
-}, (_, value) => value && typeof value === 'object' && !Array.isArray(value)
-  ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0))
-  : value), {mode: 0o600});
-const installation = {directory, sourceProfilePath: process.env.ACTQL_LOCAL_SOURCE_PROFILE,
-  authorization: {accountConfig, siteKey}};
+const adoptedAccount = await readFile(accountPath);
+const account = JSON.parse(adoptedAccount.toString('utf8')) as {entries: readonly {entry_id: string}[]};
+let currentAccount: Uint8Array = adoptedAccount;
+function withoutGrants(...ids: string[]) {
+  const entries = account.entries.filter(entry => !ids.includes(entry.entry_id));
+  assert.equal(account.entries.length - entries.length, ids.length);
+  return Buffer.from(canonicalJson({...account, entries}));
+}
+async function selectAccount(wire: Uint8Array) {
+  // Local owns the adopted file original. HTTPS receives the operator's current bytes.
+  if (transport === 'local') await writeFile(accountPath, wire);
+  else currentAccount = wire;
+}
 
-type RemoteHost = typeof import('../../packages/local-node/http-host.js').openInstalledRemoteHttpHost;
 let client: Client | undefined;
-let host: Awaited<ReturnType<RemoteHost>> | undefined;
+let host: Awaited<ReturnType<typeof openInstalledRemoteHttpHost>> | undefined;
 let server: Server | undefined;
 let connectionPrincipal = principal;
 const submissionStatuses: number[] = [];
 try {
-  await accounts(read, ...submit, result);
+  const {connect} = await import('@actql/node');
   if (transport === 'local') {
-    const moduleName = '@actql/local-node' as string;
-    const {connect} = await import(moduleName) as typeof import('../../packages/local-node/index.js');
-    client = await connect({mode: 'local', owner: 'local', durability: 'durable', installation});
+    client = await connect({mode: 'local', owner: 'local', durability: 'durable', installation: {directory}});
   } else {
-    assert.equal(transport, 'https');
-    const hostModule = '@actql/local-node/http-host' as string;
-    const clientModule = '@actql/node' as string;
-    const {openInstalledRemoteHttpHost} = await import(hostModule) as {openInstalledRemoteHttpHost: RemoteHost};
-    const {connect} = await import(clientModule) as typeof import('../../packages/node/index.js');
-    host = await openInstalledRemoteHttpHost({...installation,
+    const {openInstalledRemoteHttpHost} = await import('@actql/local-node/http-host');
+    host = await openInstalledRemoteHttpHost({directory, authorization: {principal, connection, realization,
+      currentAccount: identity => identity === principal ? currentAccount : undefined},
       authenticate: value => value === 'Bearer source-authorization' ? connectionPrincipal : undefined});
     const handle = host.handler;
     server = createServer({key: await readFile('org.key'), cert: await readFile('org.crt')}, (request, response) => {
@@ -67,11 +63,14 @@ try {
   const requestName = 'configured-source-auth';
   const {getSubmissionAttempt, getSubmissionOutcome} = await import('@actql/sdk');
   const rejectedSubmission = client.newSubmission({nonce: 'invalid-configured-source'});
-  await accounts(read, result);
+  await selectAccount(withoutGrants('publish', 'source-write'));
   await assert.rejects(client.startSource('SELECT', {format: 'sql',
     submissionRef: rejectedSubmission}), error => {
     assert(error instanceof Error && 'code' in error);
-    assert.equal(error.code, 'SubmissionNotAccepted');
+    const cause = error.cause;
+    const diagnostic = cause instanceof Error && 'code' in cause && typeof cause.code === 'string'
+      ? `Host refused with ${cause.code}` : undefined;
+    assert.equal(error.code, 'SubmissionNotAccepted', diagnostic);
     assert.equal(getSubmissionAttempt(error)?.kind, 'recorded');
     const outcome = getSubmissionOutcome(error);
     assert.equal(outcome?.kind, 'not_accepted');
@@ -80,7 +79,7 @@ try {
     return true;
   });
   assert.equal(journal.counts(directory).runs, 0);
-  await accounts(read, ...submit, result);
+  await selectAccount(adoptedAccount);
   const run = await client.startSource(program, {format: 'json', requestId: requestName});
   const outcome = getSubmissionOutcome(run);
   assert.equal(outcome?.kind, 'ready');
@@ -103,7 +102,7 @@ try {
   const cancelRef = observed.cancellation.cancelRef;
   assert.equal((await client.cancelRequest(requestId)).kind, 'already_terminal');
 
-  await accounts(...submit, result);
+  await selectAccount(withoutGrants('run-read'));
   assert.deepEqual(await run.lookupCancellation(cancelRef),
     {kind: 'found', cancellation: observed.cancellation});
 
