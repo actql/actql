@@ -93,8 +93,6 @@ for (const [source, destination] of [
   ['scripts/fixtures/calendar-source-input.mjs', 'calendar-source-input.mjs'],
   ['scripts/fixtures/release-sourcefree-io.mjs', 'release-sourcefree-io.mjs'],
   ['scripts/fixtures/vector-scalar-source-input.mjs', 'vector-scalar-source-input.mjs'],
-  ['scripts/fixtures/vector-scalar-installed-source.mjs', 'vector-scalar-installed-source.mjs'],
-  ['scripts/fixtures/packed-vector-scalar-source.mjs', 'packed-vector-scalar-source.mjs'],
   ['scripts/fixtures/time-series-primary-source-input.mjs', 'time-series-primary-source-input.mjs'],
   ['scripts/fixtures/carrier-continuation-source-input.mjs', 'carrier-continuation-source-input.mjs'],
   ['scripts/fixtures/temporal-join-source-input.mjs', 'temporal-join-source-input.mjs'],
@@ -350,6 +348,7 @@ const runtimeEnvironment: NodeJS.ProcessEnv = {...environment,
   PATH: `${dirname(process.execPath)}:/usr/bin:/bin`,
   NODE_EXTRA_CA_CERTS: runtimeCaPath,
   ACTQL_TEST_QUERY_DUCKDB_ADOPTER: join(repository, 'scripts/fixtures/native-duckdb-query-adoption.mjs'),
+  ACTQL_TEST_QUERY_VECTOR_ADOPTER: join(repository, 'scripts/fixtures/native-vector-query-adoption.mjs'),
   ACTQL_TEST_INPUT_STAGE_ADOPTER: join(repository, 'scripts/fixtures/native-graph-source-host.mjs')};
 if (process.argv.includes('--distinct-join-order-only')) {
   runtimeEnvironment.ACTQL_TEST_DISTINCT_JOIN_ORDER_ONLY = '1';
@@ -999,8 +998,6 @@ try {
     const reports = ['transport-processes.json',
       ...(graphArgumentChecksSelected
         ? ['graph-argument-check.local.json', 'graph-argument-check.remote.json'] : []),
-      ...(process.argv.includes('--vector-scalar-only')
-        ? ['vector-scalar-receipts.local.json', 'vector-scalar-receipts.remote.json'] : []),
       ...((process.argv.includes('--window-group-only') ||
         (!narrowPublicQuery && !twoSourceExampleOnly && !plannerSelectionOnly))
         ? ['window-group-receipts.local.json', 'window-group-receipts.remote.json'] : []),
@@ -1102,7 +1099,10 @@ if (process.argv.includes('--calendar-only') || process.argv.includes('--tempora
   }
   return;
 }
-if (process.argv.includes('--vector-scalar-only')) return;
+if (process.argv.includes('--vector-scalar-only')) {
+  await exerciseRetainedQueryRestart({ACTQL_TEST_RETAINED_COHORT_ONLY: '1'});
+  return;
+}
 if (process.argv.includes('--distinct-join-order-only')) return;
 if (process.argv.includes('--window-group-only')) return;
 if (process.argv.includes('--sequence-source-only')) return;

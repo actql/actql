@@ -286,11 +286,13 @@ test('full corpus registration is internally consistent independently of worker 
   const kinds = ['successes', 'executionFailures', 'refusals'] as const;
   assert.deepEqual(new Set(actual.profiles.map(profile => profile.name)),
     new Set(['standard', 'analytic-offset', 'analytic-property', 'analytic-order',
-      'calendar', 'source-free-temporal', 'source-free-syntax']));
+      'calendar', 'source-free-temporal', 'source-free-syntax', 'file-vector']));
   assert.deepEqual(actual.profiles.find(profile => profile.name === 'calendar')?.counts,
     {successes: 6, executionFailures: 0, refusals: 3});
   assert.deepEqual(actual.profiles.find(profile => profile.name === 'source-free-temporal')?.counts,
     {successes: 43, executionFailures: 0, refusals: 25});
+  assert.deepEqual(actual.profiles.find(profile => profile.name === 'file-vector')?.counts,
+    {successes: 12, executionFailures: 0, refusals: 8});
   // Every registered occurrence belongs to exactly one profile.
   assert.equal(actual.inventory!.length, actual.totalCases);
   assert.equal(new Set(actual.inventory).size, actual.totalCases);

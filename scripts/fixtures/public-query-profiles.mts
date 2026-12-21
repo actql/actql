@@ -5,6 +5,16 @@ import {publicAqlFormatCases} from './public-aql-format-input.mjs';
 import {sequenceSourceSuccesses, sequenceSourceRefusals} from './sequence-source-input.mjs';
 import {temporalJoinSourceSuccesses, temporalJoinSourceRefusals} from './temporal-join-source-input.mjs';
 import {timeSeriesPrimarySuccesses, timeSeriesPrimaryRefusals} from './time-series-primary-source-input.mjs';
+import {vectorScalarSourceSuccesses, vectorScalarSourceRefusals} from './vector-scalar-source-input.mjs';
+
+export const adoptedVectorSuccesses = vectorScalarSourceSuccesses.map(item => ({
+  ...item, hostProfile: 'file-vector',
+  // Text without an explicit RESULT uses the shared Host's default main.
+  results: item.format === 'json' ? item.results : {main: item.results.answer},
+}));
+export const adoptedVectorRefusals = vectorScalarSourceRefusals.map(item => ({
+  ...item, hostProfile: 'file-vector',
+}));
 
 // These are installed acceptance ceilings, not observed input sizes or Host
 // defaults. Preserve each corpus's declared envelope and the execution budget.
@@ -28,6 +38,7 @@ const profiles = new Map<string, Readonly<Record<string, number>>>([
   ['calendar', {}],
   ['source-free-temporal', {}],
   ['source-free-syntax', {}],
+  ['file-vector', {}],
 ]);
 const adoptedSourceFreeProfiles = new Map([
   ...[...calendarSourceSuccesses, ...calendarSourceRefusals].map(({name}) => [name, 'calendar'] as const),

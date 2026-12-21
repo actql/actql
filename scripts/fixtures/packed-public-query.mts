@@ -185,7 +185,7 @@ import {computedObjectPropertySuccesses, computedObjectPropertyRefusals, compute
 import {groupPropertySuccesses, groupPropertyRefusals, groupHavingImplicitAliasSuccesses, groupHavingImplicitAliasRefusals, orderGroupedSubexpressionSuccesses, orderGroupedSubexpressionRefusals, groupedImplicitPropertyNameSuccesses, groupedImplicitPropertyNameRefusals, havingGroupedSubexpressionSuccesses, havingGroupedSubexpressionRefusals, sqlGroupedSubexpressionSuccesses, sqlGroupedSubexpressionRefusals, pipeAggregateOrderSuccesses, pipeAggregateOrderRefusals, pipeAggregateExpressionSuccesses, pipeAggregateExpressionRefusals}
   from './group-property-source-input.mjs';
 import {uniquePublicQueryCases, publicQueryCohorts, partitionPublicQueryProfiles, publicQueryInventoryKeys as inventoryKeys, configurePublicQueryEvidenceContracts} from './public-query-cases.mjs';
-import {publicQueryProfiles} from './public-query-profiles.mjs';
+import {adoptedVectorSuccesses, adoptedVectorRefusals, publicQueryProfiles} from './public-query-profiles.mjs';
 import {quotedIdentifierSuccesses, quotedIdentifierRefusals}
   from './quoted-identifier-source-input.mjs';
 import {orderOrdinalSuccesses, orderOrdinalRefusals}
@@ -322,6 +322,7 @@ const analyticPropertyOnly = process.env.ACTQL_TEST_ANALYTIC_PROPERTY_ONLY === '
 const graphRemainingOperationsOnly = process.env.ACTQL_TEST_GRAPH_REMAINING_OPERATIONS_ONLY === '1';
 const timeSeriesPrimaryOnly = process.env.ACTQL_TEST_TIME_SERIES_PRIMARY_ONLY === '1';
 const calendarOnly = process.env.ACTQL_TEST_CALENDAR_ONLY === '1';
+const vectorScalarOnly = process.env.ACTQL_TEST_VECTOR_SCALAR_ONLY === '1';
 const temporalSourceFreeOnly = process.env.ACTQL_TEST_TEMPORAL_SOURCE_FREE_ONLY === '1';
 const sourceFreeSyntaxOnly = process.env.ACTQL_TEST_SOURCE_FREE_SYNTAX_ONLY === '1';
 const windowGroupOnly = process.env.ACTQL_TEST_WINDOW_GROUP_ONLY === '1';
@@ -443,7 +444,7 @@ const dataSetStrategyInputs = {
 const analyticOrderInputs = [...analyticOrderSuccesses,
   analyticOrderObjectReproduction(await readFile('analytic-order-property-repro.program.json', 'utf8'))];
 const selectedAdoptedProfile = calendarOnly ? 'calendar' : temporalSourceFreeOnly ? 'source-free-temporal'
-  : sourceFreeSyntaxOnly ? 'source-free-syntax' : undefined;
+  : sourceFreeSyntaxOnly ? 'source-free-syntax' : vectorScalarOnly ? 'file-vector' : undefined;
 const fullQueryCorpus = !scopeOnly && selectedAdoptedProfile === undefined;
 const scopeInputs = analyticOutputScopeOnly ? {successes: analyticOutputScopeSuccesses, refusals: analyticOutputScopeRefusals}
   : optionalOutputAsOnly ? {successes: optionalOutputAsSuccesses, refusals: optionalOutputAsRefusals,
@@ -605,6 +606,8 @@ const scopeInputs = analyticOutputScopeOnly ? {successes: analyticOutputScopeSuc
   refusals: [...queryRefusals, ...sourceFreeRefusals, ...publicAqlFormatCases.refusals, ...queryCompositionRefusals, ...pipeResultRefusals, ...relationDataRefusals, ...acquiredDataRefusals, ...graphSourceRefusals, ...scope.refusals, ...inferRefusals, ...joinOrder.refusals, ...groupStarRefusals, ...groupOrdinalRefusals],
   executionFailures: [...pipeResultExecutionFailures, ...graphSourceExecutionFailures]};
 if (!scopeOnly) {
+  scopeInputs.successes.push(...adoptedVectorSuccesses);
+  scopeInputs.refusals.push(...adoptedVectorRefusals);
   scopeInputs.successes.push(...calendarSourceSuccesses);
   scopeInputs.refusals.push(...calendarSourceRefusals);
   scopeInputs.successes.push(...timeSeriesPrimarySuccesses);
@@ -1080,7 +1083,8 @@ if (prepareNativeGraph) {
   console.log('Prepared original standard DuckDB fixture for Native Graph');
   return;
 }
-const checkModes: Mode[] = transport === 'tail' ? [] : transport === undefined ? ['local', 'remote'] : [transport];
+const checkModes: Mode[] = transport === 'tail' || profileName === 'file-vector' ? []
+  : transport === undefined ? ['local', 'remote'] : [transport];
 const checkAdoption = {database, capacity: hostCapacityPolicy, checkedEnvironment: environment};
 const checkAql = profileName === 'standard' && cohorts.some(cohort =>
   cohort.successes.some(item => item.name === 'aql-parameter'));
@@ -1222,7 +1226,8 @@ const calendarProfile = profileName === 'calendar';
 const guardSourceIo = calendarProfile || profileName === 'source-free-temporal' || profileName === 'source-free-syntax' ||
   sequenceSourceOnly || timeSeriesPrimaryOnly || temporalJoinOnly;
 const useAdoptedSourceFree = adoptedSourceFree || guardSourceIo;
-const realization = useAdoptedSourceFree ? 'source-free-values' : 'duckdb-acquired';
+const realization = profileName === 'file-vector' ? 'https-source-query'
+  : useAdoptedSourceFree ? 'source-free-values' : 'duckdb-acquired';
 const sourceFreeColdNames = new Set([
   ...calendarSourceSuccesses, ...sequenceSourceSuccesses,
   ...timeSeriesPrimarySuccesses, ...temporalJoinSourceSuccesses,
@@ -1343,6 +1348,72 @@ async function exerciseAdoptedDuckDb(mode: Mode, directory: string, cohort: Coho
   }));
   assert.equal(new Set(starts).size, starts.length, 'Replaying a saved query cannot start it again');
 }
+async function exerciseAdoptedVectorFile(mode: Mode, directory: string, cohort: Cohort) {
+  const adopt = process.env.ACTQL_TEST_QUERY_VECTOR_ADOPTER;
+  assert(adopt, 'File Vector cases need their same-version Native adopter');
+  const prepare = (directory: string, sourceRead: 'allow' | 'deny') =>
+    execFileSync(process.execPath, [adopt, JSON.stringify({directory, sourceRead,
+      configuredHttps: mode === 'remote'}), process.cwd()], {timeout: 30000});
+  prepare(directory, 'allow');
+  const protectedCase = cohort.refusals.find(item => item.name === 'vector-scalar-array-not-vector-sql');
+  const deniedDirectory = directory + '-denied';
+  if (protectedCase) prepare(deniedDirectory, 'deny');
+  const fs = process.getBuiltinModule('node:fs') as typeof import('node:fs');
+  const {openSync, readSync, closeSync} = fs;
+  const identities = (protectedCase ? [directory, deniedDirectory] : [directory])
+    .map(root => fs.statSync(join(root, 'vectors.json'), {bigint: true}));
+  const handles = new Map<number, boolean>();
+  const start = sourceReadSessions;
+  let bodyReads = 0;
+  fs.openSync = (...args: Parameters<typeof openSync>) => {
+    const fd = openSync(...args);
+    if (typeof args[0] === 'string' && basename(args[0]) === 'vectors.json') {
+      const current = fs.fstatSync(fd, {bigint: true});
+      if (identities.some(({dev, ino}) => current.dev === dev && current.ino === ino)) handles.set(fd, false);
+    }
+    return fd;
+  };
+  fs.readSync = ((...args: Parameters<typeof readSync>) => {
+    const count = readSync(...args);
+    const [fd] = args;
+    if (count > 0 && handles.has(fd)) {
+      bodyReads++;
+      if (!handles.get(fd)) {
+        handles.set(fd, true);
+        sourceReadSessions++;
+        sourceReads++;
+        sourceIo++;
+      }
+    }
+    return count;
+  }) as typeof readSync;
+  fs.closeSync = fd => {
+    closeSync(fd);
+    handles.delete(fd);
+  };
+  try {
+    await withPackedAdoptedQueryHost(mode, directory, realization, () => {},
+      options => exercisePublicQueryInput(connect, options, {
+        ...cohort, requestPrefix: `packed-vector-${mode}`, observe: observe(directory),
+        prepareCase: () => worker?.check(), completedCase: recordCohort(mode, directory, cohort),
+      }));
+    if (protectedCase !== undefined) {
+      await withPackedAdoptedQueryHost(mode, deniedDirectory, realization, () => {},
+        options => exercisePublicQueryInput(connect, options, {
+          requestPrefix: `packed-vector-hidden-${mode}`, observe: observe(deniedDirectory),
+          successes: [], refusals: [{...protectedCase, expectedCode: 'ClientProgramRejected'}],
+        }));
+    }
+    const expected = cohort.successes.reduce((sum, item) => sum + (item.sourceReadSessionCount ?? 0), 0);
+    assert.equal(sourceReadSessions - start, expected);
+    assert.equal(bodyReads, expected, 'Each acquisition reads the one File body once');
+    assert.equal(handles.size, 0, 'All File descriptors have been returned');
+  } finally {
+    fs.openSync = openSync;
+    fs.readSync = readSync;
+    fs.closeSync = closeSync;
+  }
+}
 try {
   for (const mode of ['local', 'remote'] as const) {
     if (transport !== undefined && transport !== mode) continue;
@@ -1358,7 +1429,8 @@ try {
     try {
       for (const [index, cohort] of cohorts.entries()) {
         const directory = cohortDirectory(root, cohortIndexes[index]);
-        if (useAdoptedSourceFree) await exerciseAdoptedSourceFree(mode, directory, cohort);
+        if (profileName === 'file-vector') await exerciseAdoptedVectorFile(mode, directory, cohort);
+        else if (useAdoptedSourceFree) await exerciseAdoptedSourceFree(mode, directory, cohort);
         else await exerciseAdoptedDuckDb(mode, directory, cohort);
         const acceptedRuns = observe(directory)().acceptedRuns;
         assert.equal(acceptedRuns, cohortRunCount(cohort));
