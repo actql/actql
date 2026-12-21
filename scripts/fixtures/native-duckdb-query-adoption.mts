@@ -46,6 +46,25 @@ export function adoptNativeDuckDbQueryFixture({database, schema, table, alias, .
   return adoptNativeDuckDbSources({...options, sources: [{database, schema, table, alias}]}, packageDirectory);
 }
 
+export function adoptedDuckDbSourceAccount(sourceRefs: readonly string[], resultNames: readonly string[],
+  {cancellation = false, sourceRead = 'allow', delegatedRef}: {
+    cancellation?: boolean; sourceRead?: 'allow' | 'deny'; delegatedRef?: string;
+  } = {}) {
+  const directReadRefs = sourceRefs.filter(ref => ref !== delegatedRef).sort();
+  return {version: 'actql-execution-account-config/0.1', account_id: 'operator', entries: [
+    ...(cancellation ? [permission('cancel', 'run', 'cancel')] : []),
+    permission('publish', 'run', ['publish', 'submit']),
+    {...permission('read-result', 'result/main', 'read'),
+      resource: {any_of: resultNames.map(name => 'result/' + name)}},
+    permission('read-run', 'run', 'read'),
+    ...(directReadRefs.length === 0 ? [] : [{...permission('read-source', directReadRefs[0], 'read'),
+      outcome: sourceRead, resource: {any_of: directReadRefs}}]),
+    ...(delegatedRef === undefined ? [] : [{...permission('read-source-delegated', delegatedRef, 'read'),
+      outcome: 'delegate'}]),
+    permission('write-source', 'duckdb-acquired', 'write'),
+  ]};
+}
+
 export async function adoptNativeDuckDbSources({directory, sources, checkedEnvironment, capacity, reverseSourceFields,
   resultNames = ['main'], cancellation = false, sourceRead = 'allow', store, standardResultStore,
   configuredHttps, searchRevisions, delegatedSource,
@@ -102,19 +121,8 @@ packageDirectory: string, duckdbPackage = join(packageDirectory, 'package.json')
   if (delegatedRef !== undefined) {
     assert(configuredHttps && bindings.some(binding => binding.source_ref === delegatedRef));
   }
-  const directReadRefs = bindings.map(binding => binding.source_ref).filter(ref => ref !== delegatedRef).sort();
-  const account = {version: 'actql-execution-account-config/0.1', account_id: 'operator', entries: [
-    ...(cancellation ? [permission('cancel', 'run', 'cancel')] : []),
-    permission('publish', 'run', ['publish', 'submit']),
-    {...permission('read-result', 'result/main', 'read'),
-      resource: {any_of: retained.result_names.map(name => 'result/' + name)}},
-    permission('read-run', 'run', 'read'),
-    ...(directReadRefs.length === 0 ? [] : [{...permission('read-source', resident.source_ref, 'read'),
-      outcome: sourceRead, resource: {any_of: directReadRefs}}]),
-    ...(delegatedRef === undefined ? [] : [{...permission('read-source-delegated', delegatedRef, 'read'),
-      outcome: 'delegate'}]),
-    permission('write-source', 'duckdb-acquired', 'write'),
-  ]};
+  const account = adoptedDuckDbSourceAccount(bindings.map(binding => binding.source_ref),
+    retained.result_names, {cancellation, sourceRead, delegatedRef});
   const boundSource = reverseSourceFields ? Object.fromEntries(Object.entries(resident).reverse()) : resident;
   const documents = {
     'account.json': canonicalText(account),

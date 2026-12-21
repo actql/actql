@@ -13,6 +13,7 @@ import {createTransportOwner, requireCompleteInventory, sourceFixturePaths, obse
   from './fixtures/packed-query-transport-owner.mjs';
 import {encodeRetainedFixture} from './fixtures/retained-fixture-values.mjs';
 import {publicQueryResultOracles} from './fixtures/public-query-input.mjs';
+import {adoptedDuckDbSourceAccount} from './fixtures/native-duckdb-query-adoption.mjs';
 
 type SyntaxNode = import('acorn').Node & {
   name: string; value: unknown; operator: string; id: SyntaxNode; key: SyntaxNode;
@@ -308,34 +309,24 @@ test('exact physical HTTPS targets forward only their authored Run and Result ob
   ]);
 });
 
-test('packed two-source observations retain the same scoped policy as their source registration', async () => {
-  const {parse} = await import('acorn');
-  const accountFrom = async (path: string) => {
-    const source = await readFile(new URL(path, import.meta.url), 'utf8');
-    const syntax = parse(source, {sourceType: 'module', ecmaVersion: 'latest'});
-    const accounts: SyntaxNode[] = [];
-    const visit = (node: SyntaxNode | null | undefined) => {
-      if (node === null || typeof node !== 'object') return;
-      if (node.type === 'Property' && node.key.name === 'accountConfiguration') accounts.push(node.value as SyntaxNode);
-      for (const value of Object.values(node)) {
-        if (Array.isArray(value)) value.forEach(visit);
-        else if (value !== null && typeof value === 'object') visit(value as unknown as SyntaxNode);
-      }
-    };
-    visit(syntax as unknown as SyntaxNode);
-    assert.equal(accounts.length, 1);
-    const [account] = accounts;
-    return JSON.parse(Function('canonical', 'userInfo',
-      `return (${source.slice(account.start, account.end)});`)(JSON.stringify,
-        () => ({username: 'two-source-operator'})));
-  };
-  const packed = await accountFrom('./fixtures/packed-two-source-public-query.mjs');
-  const source = await accountFrom('../adapters/host-node/two-source-public-host.test.mjs');
-  assert.deepEqual(packed, source, 'ordinary packed observations use the existing source operator policy');
-  assert.deepEqual(packed.entries[1], {entry_id: 'read-owned-test-run-results', outcome: 'allow',
-    principal: {any_of: ['two-source-operator']}, connection: {any_of: ['actql-remote-host']},
-    resource: {any_of: ['result/joined', 'result/single_source', 'run']},
-    operation: {any_of: ['read']}, exclusions: []});
+test('two-source adoption scopes Run and Result observations to the original Account', () => {
+  const sources = ['left-source', 'right-source'];
+  const results = ['joined', 'single_source'];
+  const scope = {principal: {any_of: ['operator']}, connection: {any_of: ['cli']},
+    operation: {any_of: ['read']}, exclusions: []};
+  const resource = (entry_id: string, outcome: string, resources: string[]) =>
+    ({entry_id, outcome, ...scope, resource: {any_of: resources}});
+  for (const delegatedRef of [undefined, sources[0]]) {
+    const account = adoptedDuckDbSourceAccount(sources, results, {delegatedRef});
+    assert.equal(account.account_id, 'operator');
+    const reads = account.entries.filter(entry => entry.operation.any_of.includes('read'));
+    assert.deepEqual(reads, [
+      resource('read-result', 'allow', ['result/joined', 'result/single_source']),
+      resource('read-run', 'allow', ['run']),
+      resource('read-source', 'allow', delegatedRef === undefined ? sources : [sources[1]]),
+      ...(delegatedRef === undefined ? [] : [resource('read-source-delegated', 'delegate', [delegatedRef])]),
+    ]);
+  }
 });
 
 test('documented two-source HTTPS example presents the adopted Account to the public Host', async () => {
