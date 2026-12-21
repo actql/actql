@@ -95,11 +95,9 @@ export type LoadOptions = Readonly<{
   resolveSecret?: unknown;
   connectorTable?: unknown;
 }>;
-type InventoryLoaderPorts = Readonly<{
-  loadInstalledSource: {
-    (path: string, options: LoadOptions): Promise<InventoryMember>;
-    (path: string | undefined, options: LoadOptions): Promise<InventoryMember | undefined>;
-  };
+type InventoryLoaderPorts<Selection> = Readonly<{
+  loadInstalledSource(selection: Selection, options: LoadOptions): Promise<InventoryMember>;
+  validatePlural?(selections: readonly Selection[]): boolean;
   installedSourceConfigurationReader(services: EnvironmentInputs[0]): ConfigurationReader | undefined;
   installedSourceEnvironmentConstructionReader(services: LoadOptions['installationServices'],
     moon: LoadOptions['moon']): unknown;
@@ -179,7 +177,7 @@ export function installedSourcePaths({sourceProfilePath, sourceProfilePaths}: So
     workspace: {nodes: 2n * count + 2n, text: 0n, wire: 0n}}, select);
 }
 
-function validPluralSourcePaths(paths: unknown): paths is readonly string[] {
+export function validPluralSourcePaths(paths: unknown): paths is readonly string[] {
   return Array.isArray(paths) && paths.length >= 2 &&
     Array.from(paths).every(path => typeof path === 'string' && isAbsolute(path)) &&
     new Set(paths).size === paths.length;
@@ -243,21 +241,22 @@ export function prepareInstalledSourceCheckpointInventory(profile: SourceProfile
   });
 }
 
-export function createInstalledSourceInventoryLoader({loadInstalledSource,
-  installedSourceConfigurationReader, installedSourceEnvironmentConstructionReader}: InventoryLoaderPorts) {
-  return async function loadInstalledSources(paths: readonly string[], options: LoadOptions) {
+export function createInstalledSourceInventoryLoader<Selection>({loadInstalledSource, validatePlural,
+  installedSourceConfigurationReader, installedSourceEnvironmentConstructionReader}: InventoryLoaderPorts<Selection>) {
+  return async function loadInstalledSources(selections: readonly Selection[], options: LoadOptions) {
     // Capture the options once: later callbacks cannot switch the admitted
     // service/runtime or revive a missing-services diagnostic path.
     options = Object.freeze({...options});
     installedSourceEnvironmentConstructionReader(options?.installationServices, options?.moon);
-    if (paths.length < 2) return loadInstalledSource(paths[0], options);
-    if (!validPluralSourcePaths(paths)) {
+    if (selections.length === 0) return undefined;
+    if (selections.length === 1) return loadInstalledSource(selections[0], options);
+    if (validatePlural !== undefined && !validatePlural(selections)) {
       throw new TypeError('InvalidInstalledSourceProfiles');
     }
     const configurationReader = options.installationServices === undefined ? undefined
       : installedSourceConfigurationReader(options.installationServices);
     const construct = captureSourceAliasConstruction(configurationReader!, options.moon);
-    const {sources, closed} = construct(sourceMemberCollectionConstructionGeometry(BigInt(paths.length)),
+    const {sources, closed} = construct(sourceMemberCollectionConstructionGeometry(BigInt(selections.length)),
       () => ({sources: [] as InventoryMember[], closed: new Set<InventoryMember>()}));
     const close = async () => {
       const failures = [];
@@ -269,8 +268,8 @@ export function createInstalledSourceInventoryLoader({loadInstalledSource,
       if (failures.length) throw new AggregateError(failures, 'InstalledSourceCleanupPending');
     };
     try {
-      for (const path of paths) {
-        const source = await loadInstalledSource(path, options);
+      for (const selection of selections) {
+        const source = await loadInstalledSource(selection, options);
         sources.push(source);
       }
       // All original member constructors are now retained. Observe their exact
@@ -315,6 +314,9 @@ export function createInstalledSourceInventoryLoader({loadInstalledSource,
             bindings.set(binding.connectorId, binding);
           }
         }
+      }
+      if (environmentWire === undefined || environmentOriginal === undefined) {
+        throw new TypeError('ForeignInstalledEnvironmentOriginal');
       }
       Object.freeze(sources);
       const {queryAliases} = construct(sourceAliasCollectionConstructionGeometry(sources), () => {

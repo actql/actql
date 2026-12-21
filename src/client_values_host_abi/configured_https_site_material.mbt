@@ -119,7 +119,10 @@ fn borrow_effect_check_context(
     return Err("ClientHostFailure")
   }
   journal
-  .admit_effect_check_environment_in_original_read(context, original.environment)
+  .admit_effect_check_environment_in_original_read(
+    context,
+    original.environment,
+  )
   .map_err(_ => "ClientHostFailure")
 }
 
@@ -130,9 +133,10 @@ fn borrow_effect_check_context(
 pub type NodeConfiguredHttpsSiteMaterialInput
 
 ///|
-extern "js" fn NodeConfiguredHttpsSiteMaterialInput::from_original(
-  input : @installed_host.NativeLocalAdoptedHttpsSiteDocuments,
-) -> NodeConfiguredHttpsSiteMaterialInput = "input => input"
+extern "js" fn NodeConfiguredHttpsSiteMaterialInput::from_sources(
+  principal : String,
+  sources : FixedArray[@installed_host.NativeLocalAdoptedHttpsSiteDocuments],
+) -> NodeConfiguredHttpsSiteMaterialInput = "(principal, sources) => ({principal, sources})"
 
 ///|
 extern "js" fn NodeConfiguredHttpsSiteMaterialInput::from_effect(
@@ -143,14 +147,12 @@ extern "js" fn NodeConfiguredHttpsSiteMaterialInput::from_effect(
 /// Original input and empty material token for the installed Site constructor.
 pub struct ConfiguredHttpsSiteMaterial {
   input : NodeConfiguredHttpsSiteMaterialInput
-  has_source : Bool
   effect : @installed_host.NativeLocalAdoptedHttpsEffectDocuments?
   capacity : @resources.PreparationCapacity[
     NodeConfiguredHttpsSiteMaterialInput,
     Unit,
   ]
   root : String
-  registration : String
   base_environment_wire : String
   accept_cleanup : () -> Unit
   prepare_publication : (@checked.CheckEnvironment) -> Result[
@@ -251,14 +253,15 @@ async fn InstalledLocalRuntime::initialize_site_material(
     guard journal.adopted_sdk_https_effect_in_original_read() is Ok(effect) else {
       return Err("InstalledEffectInitializationUnavailable")
     }
-    let source = context.bind(adopted => adopted.https_site)
-    if source is None && effect is None {
+    let sources = context.bind(adopted => adopted.https_sites).unwrap_or([])
+    if sources.is_empty() && effect is None {
       return Ok(false)
     }
-    let (physical_input, registration, base_environment, prepare_publication) = match
-      (context, source, effect) {
-      (Some(adopted), Some(input), _) => {
-        guard input.installation.registration is Some(registration) else {
+    let (physical_input, base_environment, prepare_publication) = match
+      (context, sources, effect) {
+      (Some(adopted), [first, ..], _) => {
+        guard adopted.source is Some(@installed_host.HttpsSite(selection)) &&
+          sources.all(source => source.registration is Some(_)) else {
           return Err("InvalidInstalledSourceProfile")
         }
         guard runtime.installed_assets() is Ok((assets, _)) &&
@@ -276,18 +279,20 @@ async fn InstalledLocalRuntime::initialize_site_material(
           guard @checked.checking_environment_cid(loaded) == environment_cid else {
             return Err("ForeignInstalledEnvironmentOriginal")
           }
-          input
-          .prepare_publication(loaded)
+          selection
+          .prepare_publication(journal, loaded)
           .map_err(_ => "InvalidPublicSourcePublication")
         }
         (
-          NodeConfiguredHttpsSiteMaterialInput::from_original(input),
-          registration,
+          NodeConfiguredHttpsSiteMaterialInput::from_sources(
+            first.principal,
+            FixedArray::from_array(sources),
+          ),
           base_environment,
           prepare,
         )
       }
-      (_, None, Some(input)) => {
+      (_, [], Some(input)) => {
         guard journal.configured_effect_site_seed_in_original_read() is Ok(seed) else {
           return Err("InstalledEffectInitializationUnavailable")
         }
@@ -298,7 +303,6 @@ async fn InstalledLocalRuntime::initialize_site_material(
         }
         (
           NodeConfiguredHttpsSiteMaterialInput::from_effect(input),
-          input.registration,
           seed,
           prepare,
         )
@@ -319,11 +323,9 @@ async fn InstalledLocalRuntime::initialize_site_material(
     let retained = construct(
       {
         input: physical_input,
-        has_source: source is Some(_),
         effect,
         capacity,
         root,
-        registration,
         base_environment_wire: base_environment,
         accept_cleanup: () => owner.accept_cleanup(),
         prepare_publication,

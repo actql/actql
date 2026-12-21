@@ -5,12 +5,16 @@ import {canonicalJson} from '../../adapters/host-node/local-account-config.mjs';
 import {residentSourceFixturePermission, writeFiniteValuesOperatorFixture} from '../test-native-local-source-result.mjs';
 import {adoptNativeLocalForTest} from './native-local-adoption.mjs';
 
+type SiteSelection = Readonly<{
+  profile: object; site: object; sourceConnection: string; siteFile: string; resources: readonly string[];
+}>;
+
 export async function adoptHttpsSiteForTest({directory, profile, site, environment, realization,
-  sourceConnection, resources, results, resultBytes, cancellation = false, siteFile = 'installed-site.json', principal = 'operator',
+  sourceConnection, resources, results, resultBytes, cancellation = false, additionalSources = [], siteFile = 'installed-site.json', principal = 'operator',
   artifactDirectory = fileURLToPath(new URL('./_build/local-runtime', import.meta.resolve('@actql/local-node')))}: {
   directory: string; profile: object; site: object; environment: string; realization: string;
   sourceConnection: string; resources: readonly string[]; results: readonly string[]; resultBytes?: number; cancellation?: boolean;
-  siteFile?: string;
+  siteFile?: string; additionalSources?: readonly SiteSelection[];
   principal?: string;
   artifactDirectory?: string;
 }) {
@@ -22,16 +26,18 @@ export async function adoptHttpsSiteForTest({directory, profile, site, environme
   config.native.local.principal = principal;
   config.native.check_environment.evidence_bundle_cid = JSON.parse(environment).evidence_bundle_cid;
   config.native.local.source_file = 'source-installation.json';
-  config.native.local.installation_files.push(config.native.local.source_file, siteFile);
+  const sites: readonly SiteSelection[] = [{profile, site, sourceConnection, siteFile, resources}, ...additionalSources];
+  config.native.local.installation_files.push(config.native.local.source_file, ...sites.map(item => item.siteFile));
   config.native.local.installation_files.sort();
   const permission = residentSourceFixturePermission;
   const account = await read('account.json');
   account.entries = [permission('publish', 'run', ['publish', 'submit']), permission('run-read', 'run', 'read'),
     ...(cancellation ? [permission('cancel', 'run', 'cancel')] : []), permission('source-write', realization, 'write'),
     ...results.map((name, index) => permission(`result-${index}-read`, `result/${name}`, 'read')),
-    ...resources.map((resource, index) => ({
-      ...permission(`vendor-${index}-read`, resource, 'read'), connection: {any_of: [sourceConnection]},
-    }))].map(entry => ({...entry, principal: {any_of: [principal]}}))
+    ...sites.flatMap(item => item.resources.map(resource => ({resource, connection: item.sourceConnection})))
+      .map(({resource, connection}, index) => ({
+        ...permission(`vendor-${index}-read`, resource, 'read'), connection: {any_of: [connection]},
+      }))].map(entry => ({...entry, principal: {any_of: [principal]}}))
     .toSorted((left, right) => left.entry_id.localeCompare(right.entry_id));
   const retained = await read('read-installation.json');
   retained.native.result_read.principal = principal;
@@ -39,12 +45,13 @@ export async function adoptHttpsSiteForTest({directory, profile, site, environme
   // Read only the effective policy bound to this committed Source Run.
   delete retained.native.result_read.data_policy_cids;
   retained.native.result_read.accepted_run_policy = true;
+  // The provider wire can contain byte-exact values such as GCS object prefixes.
+  const selected = sites.map(item => ({profile_wire: JSON.stringify(item.profile), site_file: item.siteFile}));
   await Promise.all([
     write('config.json', config), write('account.json', account),
-    write('read-installation.json', retained), write(siteFile, site),
-    // The provider wire can contain byte-exact values such as GCS object prefixes.
+    write('read-installation.json', retained), ...sites.map(item => write(item.siteFile, item.site)),
     writeFile(join(source, 'source-installation.json'), JSON.stringify({version: 'actql-config/0.1',
-      native: {source: {kind: 'https_site', profile_wire: JSON.stringify(profile), site_file: siteFile}}})),
+      native: {source: {kind: 'https_site', ...(selected.length === 1 ? selected[0] : {sites: selected})}}})),
     writeFile(join(source, 'environment.json'), environment),
   ]);
   await adoptNativeLocalForTest({runtime: artifactDirectory, directory, configurationDirectory: source});
@@ -54,10 +61,27 @@ export async function adoptHttpsSiteForTest({directory, profile, site, environme
 type Source = typeof import('../../adapters/host-node/installed-source.mjs');
 type InstalledSource = Awaited<ReturnType<Source['loadInstalledSource']>>;
 
-// Borrow the package's own declaration and physical runtime for Native adoption.
-export async function withHttpsSiteSourceFixture<T>({profilePath, packageDirectory, principalId = 'operator',
-  resolveSecret}: {profilePath: string; packageDirectory: string; principalId?: string; resolveSecret?: unknown},
+type SiteFixture = Readonly<{
+  profilePath: string; packageDirectory: string; principalId?: string; resolveSecret?: unknown;
+}>;
+
+export function withHttpsSiteSourceFixture<T>(input: SiteFixture,
   use: (source: NonNullable<InstalledSource>) => T | Promise<T>): Promise<T> {
+  return withHttpsSiteFixture(input, parent => parent.source, use);
+}
+
+export function withHttpsSiteSourceInventoryFixture<T>(input: SiteFixture,
+  additionalPaths: readonly string[],
+  use: (source: NonNullable<Awaited<ReturnType<Source['loadInstalledSources']>>>) => T | Promise<T>): Promise<T> {
+  return withHttpsSiteFixture(input, parent => parent.sources(additionalPaths), use);
+}
+
+// Borrow the package's own declaration and physical runtime for Native adoption.
+async function withHttpsSiteFixture<Loaded, T>({profilePath, packageDirectory, principalId = 'operator',
+  resolveSecret}: SiteFixture, load: (parent: {
+  source: Promise<InstalledSource>;
+  sources(additionalPaths: readonly string[]): ReturnType<Source['loadInstalledSources']>;
+}) => Promise<Loaded | undefined>, use: (source: Loaded) => T | Promise<T>): Promise<T> {
   const {createInstalledLoaderParent} = await import('../../adapters/host-node/fixtures/installed-loader-parent.fixture.mjs');
   type Ports = Parameters<typeof createInstalledLoaderParent>[0];
   const at = (path: string) => pathToFileURL(join(packageDirectory, path));
@@ -72,12 +96,17 @@ export async function withHttpsSiteSourceFixture<T>({profilePath, packageDirecto
     import(at('adapters/host-node/installed-source.mjs').href),
   ]);
   const root = dirname(profilePath);
-  const baseEnvironmentWire = await readFile(at('spec/local-check-environment.json'), 'utf8');
+  const baseEnvironmentWire = (await readFile(at('spec/local-check-environment.json'), 'utf8')).trimEnd();
   const parent = createInstalledLoaderParent({root, principalId, moon, preparation, servicePorts});
   try {
     parent.open();
-    const source = await parent.load(sourceModule.loadInstalledSource, profilePath,
-      {root, principalId, moon, runtimeUrl, baseEnvironmentWire, resolveSecret});
+    const options = {root, principalId, moon, runtimeUrl, baseEnvironmentWire, resolveSecret};
+    const source = await load({
+      get source() {return parent.load(sourceModule.loadInstalledSource, profilePath, options);},
+      sources(additionalPaths) {
+        return parent.load(sourceModule.loadInstalledSources, [profilePath, ...additionalPaths], options);
+      },
+    });
     if (source === undefined) throw new Error('Packed Source declaration unavailable');
     return await use(source);
   } finally { await parent.close(); }

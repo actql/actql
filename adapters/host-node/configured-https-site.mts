@@ -5,36 +5,41 @@ import {borrowInstalledSourceInitialization, closeInstalledAccountConstruction, 
 import {readInstalledSourceEnvironment} from './installed-funded-environment.mjs';
 import {loadAdoptedInstalledEffect} from './installed-effect.mjs';
 import {borrowInstalledRowEffectCreateTargets, borrowInstalledRowEffectSavedCreate, installedRowEffectMappingAccess} from './installed-row-effect.mjs';
-import {loadInstalledSource} from './installed-source.mjs';
+import {loadAdoptedInstalledSources} from './installed-source.mjs';
+import {findInstalledSource} from './installed-source-inventory.mjs';
+import type {InventoryMember} from './installed-source-inventory.mjs';
 import {installedRuntimeBundleCid} from './source-profile-json.mjs';
 import type {createInstalledRowSource} from './installed-row-source.mjs';
 import type {InstalledKeyedRowOperations} from './installed-row-run.mjs';
 import type {ResourceDiscoveryHandler, ResourceDiscoveryRequest, ResourceDiscoveryVisibility} from './in-process-client.mjs';
 
-type Load = Parameters<typeof loadInstalledSource>[1];
+type Load = Parameters<typeof loadAdoptedInstalledSources>[1];
 export type ConfiguredHttpsSiteRuntime = Load['moon'] &
   Parameters<typeof createInstalledHostServices>[0]['moon'];
 export type ConfiguredHttpsSitePorts = Pick<Load, 'resolveSecret' | 'runtimeUrl'> &
   Readonly<{resolveEffectSecret?: Load['resolveSecret']}>;
 type SiteDocuments = Readonly<{profile: string; site_file: string; site: Uint8Array; principal: string}>;
+type SourceDocuments = SiteDocuments & Readonly<{registration: string}>;
+type SiteInput = Readonly<{principal: string; sources?: readonly SourceDocuments[]}>;
 type EffectDocuments = SiteDocuments & Readonly<{
   publication_file: string; publication: Uint8Array; registration: string;
 }>;
 export type ConfiguredHttpsSiteMaterial = Readonly<{
-  input: SiteDocuments;
-  has_source: boolean;
+  input: SiteInput;
   effect: EffectDocuments | undefined;
   capacity: unknown;
   root: string;
-  registration: string;
   base_environment_wire: string;
   accept_cleanup(): void;
   prepare_publication(environment: unknown): unknown;
 }>;
 type SiteAdapter = Pick<Awaited<ReturnType<typeof createInstalledRowSource>>,
   'managedEffectPlanSelection' | 'openPhysicalCapture' | 'prepareKeyed' | 'openKeyed'>;
-type Source = Awaited<ReturnType<typeof loadInstalledSource>> & Partial<SiteAdapter> &
-  Readonly<{discovery?: ResourceDiscoveryHandler}>;
+type SourceMember = InventoryMember & Partial<SiteAdapter> & Readonly<{discovery?: ResourceDiscoveryHandler}>;
+type SourceInventory = Awaited<ReturnType<typeof loadAdoptedInstalledSources>>;
+type PhysicalSourceInventory = SourceMember |
+  (Omit<Extract<NonNullable<SourceInventory>, {sources: unknown}>, 'sources'> &
+    Readonly<{sources: readonly SourceMember[]}>);
 type RegisteredEffect = Awaited<ReturnType<typeof loadAdoptedInstalledEffect>>;
 type EffectPlan = NonNullable<RegisteredEffect['prepareManagedPlan']>;
 type SavedCreate = ReturnType<typeof borrowInstalledRowEffectSavedCreate>;
@@ -68,9 +73,9 @@ function failedRead(cause: unknown) {
 
 export function configuredHttpsSite(runtime: ConfiguredHttpsSiteRuntime, ports?: ConfiguredHttpsSitePorts) {
   let services: ReturnType<typeof createInstalledHostServices> | undefined;
-  let source: Source | undefined;
+  let source: PhysicalSourceInventory | undefined;
   let effect: RegisteredEffect | undefined;
-  let effectMaterial: Readonly<{input: SiteDocuments; publication: unknown; checker: unknown;
+  let effectMaterial: Readonly<{input: SiteInput; publication: unknown; checker: unknown;
     access: NonNullable<ReturnType<typeof installedRowEffectMappingAccess>>;
     prepareManagedPlan: EffectPlan | undefined}> | undefined;
   let closing = false;
@@ -91,7 +96,7 @@ export function configuredHttpsSite(runtime: ConfiguredHttpsSiteRuntime, ports?:
       })});
     },
     async load(original: ConfiguredHttpsSiteMaterial, runtimeIdentity: string) {
-      const {input, capacity, root, registration, base_environment_wire: baseEnvironmentWire} = original;
+      const {input, capacity, root, base_environment_wire: baseEnvironmentWire} = original;
       services = createInstalledHostServices({
         root, principalId: input.principal, moon: runtime, assertCurrent, accountCurrent: assertCurrent,
         sourceMaterial: {input, capacity},
@@ -99,10 +104,9 @@ export function configuredHttpsSite(runtime: ConfiguredHttpsSiteRuntime, ports?:
       original.accept_cleanup();
       const options = {...ports, root, principalId: input.principal, moon: runtime, baseEnvironmentWire,
         installationServices: services, readRuntimeIdentity: async () => runtimeIdentity};
-      if (original.has_source) {
-        source = await loadInstalledSource({
-          profile: input.profile, siteFile: input.site_file, site: input.site, registration, current: assertCurrent,
-        }, options);
+      if (input.sources !== undefined) {
+        source = await loadAdoptedInstalledSources(input.sources.map(({profile, site_file, site, registration}) =>
+          ({profile, siteFile: site_file, site, registration, current: assertCurrent})), options);
       }
       const selected = original.effect;
       if (selected !== undefined) {
@@ -125,13 +129,20 @@ export function configuredHttpsSite(runtime: ConfiguredHttpsSiteRuntime, ports?:
       return true;
     },
     async discover(input: ResourceDiscoveryRequest, visible: ResourceDiscoveryVisibility) {
-      if (closing || source?.discovery === undefined) {
+      let discovery: ResourceDiscoveryHandler | undefined;
+      if (source !== undefined && 'sources' in source) {
+        const matching = source.sources.filter(member => member.sourceAccess?.connection === input.request.resourceConnection);
+        if (matching.length === 1) discovery = matching[0].discovery;
+      } else {
+        discovery = source?.discovery;
+      }
+      if (closing || discovery === undefined) {
         throw Object.assign(new Error('ClientOperationUnavailable'), {code: 'ClientOperationUnavailable'});
       }
       const signal = input.request.signal === undefined ? discoveryLifetime.signal
         : AbortSignal.any([discoveryLifetime.signal, input.request.signal]);
       signal.throwIfAborted();
-      const pending = Promise.resolve(source.discovery(
+      const pending = Promise.resolve(discovery(
         {...input, request: {...input.request, signal}} as ResourceDiscoveryRequest, visible));
       discoveryReads.add(pending);
       try {
@@ -143,7 +154,7 @@ export function configuredHttpsSite(runtime: ConfiguredHttpsSiteRuntime, ports?:
     request(signal: AbortSignal | undefined) {
       const stop = new AbortController();
       const sourceSignal = signal === undefined ? stop.signal : AbortSignal.any([signal, stop.signal]);
-      let keyedPreparation: ReturnType<NonNullable<SiteAdapter['prepareKeyed']>> | undefined;
+      let keyedPreparations: Map<unknown, ReturnType<NonNullable<SiteAdapter['prepareKeyed']>>> | undefined;
       let savedCreate: SavedCreate | undefined;
       let effectHttp: EffectHttpExchange | undefined;
       const selectEffectHttp = (exchange: EffectHttpExchange) => {
@@ -283,10 +294,10 @@ export function configuredHttpsSite(runtime: ConfiguredHttpsSiteRuntime, ports?:
           });
         },
         describe(ref: string) {
-          if (!source?.admitsSource(ref)) return undefined;
-          const connection = source.sourceAccess?.connection;
+          const selected = findInstalledSource<SourceMember>(source, ref);
+          const connection = selected?.sourceAccess?.connection;
           if (connection === undefined) return undefined;
-          const profile = source.managedEffectPlanSelection?.(undefined, ref);
+          const profile = selected?.managedEffectPlanSelection?.(undefined, ref);
           if (profile === undefined) return undefined;
           return {connection, declaration: profile.declaration, provider: profile.provider,
             listing_report: profile.listingReport, input_limits: profile.inputLimits,
@@ -295,11 +306,12 @@ export function configuredHttpsSite(runtime: ConfiguredHttpsSiteRuntime, ports?:
         async read(ref: string, preparedProgram: unknown, requestIdentity: unknown,
           occurrence: Occurrence, managedRun: unknown, ledger: unknown, current: () => boolean,
           sourceFacts: (original: unknown) => unknown) {
-          if (!source?.admitsSource(ref) || source.openPhysicalCapture === undefined) {
+          const selected = findInstalledSource<SourceMember>(source, ref);
+          if (selected?.openPhysicalCapture === undefined) {
             return stoppedRead();
           }
           try {
-            const {capture, close} = await source.openPhysicalCapture({preparedProgram, requestIdentity,
+            const {capture, close} = await selected.openPhysicalCapture({preparedProgram, requestIdentity,
               occurrence, managedRun, ledger, current, sourceFacts, signal: sourceSignal});
             return {capture, close: () => {try {close(); return true;} catch {return false;}}, stopped: false};
           } catch (cause) {
@@ -313,19 +325,22 @@ export function configuredHttpsSite(runtime: ConfiguredHttpsSiteRuntime, ports?:
           locator: () => Promise<unknown>, chargeVerification: (bytes: number) => unknown,
           captureContent: (bytes: Uint8Array, mediaType: string, cid: string, readSubjectCid: string) => unknown,
           referenceIssuer: unknown) {
-          if (!source?.admitsSource(ref) || source.prepareKeyed === undefined ||
-              source.openKeyed === undefined || !current()) return stoppedRead();
+          const selected = findInstalledSource<SourceMember>(source, ref);
+          if (selected?.prepareKeyed === undefined || selected.openKeyed === undefined || !current()) return stoppedRead();
           let preparedKeyed;
           try {
-            keyedPreparation ??= source.prepareKeyed({
-              preparedProgram, keyedAcquisition, requestIdentity, sourceFacts, target,
-            });
-            ({prepared: preparedKeyed} = await keyedPreparation);
+            keyedPreparations ??= new Map();
+            let preparation = keyedPreparations.get(keyedAcquisition);
+            if (preparation === undefined) {
+              preparation = selected.prepareKeyed({preparedProgram, keyedAcquisition, requestIdentity, sourceFacts, target});
+              keyedPreparations.set(keyedAcquisition, preparation);
+            }
+            ({prepared: preparedKeyed} = await preparation);
           } catch {
             return stoppedRead();
           }
           try {
-            const {originalCapture, close, closePhysical} = await source.openKeyed({
+            const {originalCapture, close, closePhysical} = await selected.openKeyed({
               preparedProgram, keyedAcquisition, request, managedRun, ledger, preparedKeyed, signal: sourceSignal,
               originalSite: {source: ref, current, rowAcquisition, rows},
               capturedResourcePath: async () => checked(await locator()) as string,

@@ -19,7 +19,7 @@ import * as generatedCommon from
   '../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import {connect, type RunReference} from '../../../../packages/sdk/index.mjs';
 import type {InstalledRemoteHostOptions} from '@actql/local-node/http-host';
-import {adoptHttpsSiteForTest, withHttpsSiteSourceFixture} from
+import {adoptHttpsSiteForTest, withHttpsSiteSourceFixture, withHttpsSiteSourceInventoryFixture} from
   '../../../../scripts/fixtures/native-https-site-adoption.mjs';
 import {publishInstalledSourceProfile} from
   '../../../host-node/installed-source.mjs';
@@ -198,18 +198,15 @@ async function installation(t: TestContext, {faults = [], retainedRelationOutput
   const profilePath = join(root, 'source-profile.json');
   await writeFile(profilePath, JSON.stringify(profile));
   const secondProfilePath = join(root, 'source-profile-copy.json');
+  const secondConnection = `github:${new URL(api.origin).host}/octocat/copy`;
+  const secondSite = {...site, repo: 'copy', siteKey: 'github-site-copy',
+    journalRoot: join(root, 'credential-journal-copy')};
+  const secondProfile = {...profile, siteProfilePath: join(root, 'github-site-copy.json'),
+    publicationPath: join(root, 'github-publication-copy.json'), connectorId: 'gh-copy',
+    accountConfigurationWire: accountConfiguration(secondConnection)};
   if (secondSource) {
-    const secondSitePath = join(root, 'github-site-copy.json');
-    await writeFile(secondSitePath, JSON.stringify({...site,
-      repo: 'copy',
-      siteKey: 'github-site-copy',
-      journalRoot: join(root, 'credential-journal-copy')}));
-    await writeFile(secondProfilePath, JSON.stringify({...profile,
-      siteProfilePath: secondSitePath,
-      publicationPath: join(root, 'github-publication-copy.json'),
-      connectorId: 'gh-copy',
-      accountConfigurationWire: accountConfiguration(
-        `github:${new URL(api.origin).host}/octocat/copy`)}));
+    await writeFile(secondProfile.siteProfilePath, JSON.stringify(secondSite));
+    await writeFile(secondProfilePath, JSON.stringify(secondProfile));
   }
   const mixedProfilePath = join(root, 'duckdb-source-profile.json');
   let duckdb: DuckDB | undefined;
@@ -287,18 +284,24 @@ async function installation(t: TestContext, {faults = [], retainedRelationOutput
       retainedRelationOutput, authorization: hostAuthorization ?? sourceHostAuthorization});
     return openClient(host);
   };
-  const adopt = async ({selectedSite = site, results = ['issues'], cancellation = false, observe}: {
+  const adopt = async ({selectedSite = site, results = ['issues'], cancellation = false, observe, githubPair = false}: {
     selectedSite?: typeof site; results?: readonly string[]; cancellation?: boolean;
-    observe?: InstalledRemoteHostOptions['authorization']['observe'];
+    observe?: InstalledRemoteHostOptions['authorization']['observe']; githubPair?: boolean;
   } = {}) => {
     const {openInstalledRemoteHttpHost} = await import('@actql/local-node/http-host');
     const packageDirectory = fileURLToPath(new URL('.', import.meta.resolve('@actql/local-node')));
-    const environment = await withHttpsSiteSourceFixture({profilePath, packageDirectory,
-      principalId: owner, resolveSecret: secret}, source => source.environmentWire);
+    const input = {profilePath, packageDirectory, principalId: owner, resolveSecret: secret};
+    const environment = githubPair
+      ? await withHttpsSiteSourceInventoryFixture(input, [secondProfilePath], source => source.environmentWire)
+      : await withHttpsSiteSourceFixture(input, source => source.environmentWire);
     const account = await adoptHttpsSiteForTest({directory: hostRoot, profile, site: selectedSite, environment,
       realization: 'row-source-acquired', sourceConnection: connection,
       resources: issueComments ? ['issues', 'issue_comments'] : ['issues'], results,
-      siteFile: basename(sitePath), principal: owner, cancellation});
+      siteFile: basename(sitePath), principal: owner, cancellation,
+      ...(githubPair ? {additionalSources: [{profile: secondProfile, site: secondSite,
+        siteFile: basename(secondProfile.siteProfilePath), sourceConnection: secondConnection,
+        resources: ['issues']}]} : {}),
+    });
     return async () => openClient(await openInstalledRemoteHttpHost({directory: hostRoot,
       ...(requestMemory === undefined ? {} : {requestMemory}),
       authenticate, resolveSourceSecret: secret, authorization: {
@@ -902,6 +905,53 @@ const useDuckDBAsSecondSource = (document: Program) => {
   return document;
 };
 
+function githubJoinedResults() {
+  const joined = [
+    {number: '1', left_title: 'Issue 1', right_title: 'Copy 1'},
+    {number: '5', left_title: 'Issue 5', right_title: 'Copy 5'},
+  ];
+  const consumedA = joined.map(({number, left_title}) =>
+    ({number, left_title}));
+  const consumedB = joined.map(({number, right_title}) =>
+    ({number, right_title}));
+  return {joined, consumedA, consumedB};
+}
+
+test('adopted GitHub Sites retain the original joined Named Results', async t => {
+  const setup = await installation(t, {secondSource: true});
+  await setup.publish();
+  const beforeOpen = setup.api.seen().length;
+  const events: string[] = [];
+  const open = await setup.adopt({githubPair: true, results: ['joined', 'consumed_a', 'consumed_b'],
+    observe(event) {events.push(event);}});
+  const {client, close} = await open();
+  assert.equal(setup.api.seen().length, beforeOpen);
+  const document = JSON.stringify(twoRowSourceProgram());
+  const submissionRef = client.newSubmission({nonce: 'github-adopted-two-source-join'});
+  const run = await client.startSource(document, {format: 'json', submissionRef});
+  const state = await run.wait();
+  assert.equal(state.status, 'succeeded', JSON.stringify(state));
+  const {joined, consumedA, consumedB} = githubJoinedResults();
+  assert.deepEqual(await run.result('joined').all(), joined);
+  assert.deepEqual(await run.result('consumed_a').all(), consumedA);
+  assert.deepEqual(await run.result('consumed_b').all(), consumedB);
+  assert.deepEqual(listings(setup.api).map(request => request.variables.id), ['R_hello', 'R_hello', 'R_copy']);
+  assert.deepEqual(await carrierSnapshots(setup.root), []);
+  const resent = await client.startSource(document, {format: 'json', submissionRef});
+  assert.deepEqual(resent.ref, run.ref);
+  assert.equal(listings(setup.api).length, 3);
+  await client.close();
+  await close();
+  assert.deepEqual(events, ['physical_start_reserved', 'dispatch_cleanup_completed']);
+
+  const reopened = await open();
+  const attached = await reopened.client.attach(run.ref);
+  assert.deepEqual(await attached.result('joined').all(), joined);
+  assert.deepEqual(await attached.result('consumed_a').all(), consumedA);
+  assert.deepEqual(await attached.result('consumed_b').all(), consumedB);
+  assert.equal(listings(setup.api).length, 3);
+});
+
 test('two installed row sources retain a joined public Named Result',
   async t => {
     let outputRepresentations;
@@ -922,14 +972,7 @@ test('two installed row sources retain a joined public Named Result',
       });
     const state = await run.wait();
     assert.equal(state.status, 'succeeded', JSON.stringify(state));
-    const joined = [
-      {number: '1', left_title: 'Issue 1', right_title: 'Copy 1'},
-      {number: '5', left_title: 'Issue 5', right_title: 'Copy 5'},
-    ];
-    const consumedA = joined.map(({number, left_title}) =>
-      ({number, left_title}));
-    const consumedB = joined.map(({number, right_title}) =>
-      ({number, right_title}));
+    const {joined, consumedA, consumedB} = githubJoinedResults();
     assert.deepEqual(await run.result('joined').all(), joined);
     assert.deepEqual(await run.result('consumed_a').all(), consumedA);
     assert.deepEqual(await run.result('consumed_b').all(), consumedB);

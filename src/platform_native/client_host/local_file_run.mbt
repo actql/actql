@@ -90,6 +90,7 @@ pub fn NativeLocalFileRun::prepare_request_source_context(
     return native_local_https_site_source_publication(
       environment,
       source,
+      journal=Some(journal),
       checking=visible,
     ).map(pair => (environment, pair.0, pair.1))
   }

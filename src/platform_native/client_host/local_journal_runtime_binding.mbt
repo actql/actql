@@ -323,14 +323,14 @@ pub struct NativeLocalAdoptedHttpsSiteDocuments {
   site_file : String
   site : Bytes
   principal : String
-  installation : NativeLocalHttpsSiteSourceOriginal
+  registration : String?
 }
 
 ///|
 pub struct NativeLocalAdoptedRequestEnvironment {
   source : NativeLocalSourceInstallation?
   environment : @checked.CheckEnvironment
-  https_site : NativeLocalAdoptedHttpsSiteDocuments?
+  https_sites : Array[NativeLocalAdoptedHttpsSiteDocuments]?
 }
 
 ///|
@@ -354,25 +354,35 @@ pub fn NativeLocalJournalCapture::adopted_sdk_source_in_original_read(
     if body != source_body {
       return Err(SourceChanged)
     }
-    let https_site = match source {
-      HttpsSite(selection) =>
-        if site_material {
-          match
-            self.selected_configuration_in_original_read(selection.site_file) {
-            Err(issue) => return Err(issue)
-            Ok(site) =>
-              Some({
-                profile: selection.profile_wire,
-                site_file: selection.site_file,
-                site,
-                installation: selection,
-                principal: settings.principal,
-              })
-          }
-        } else {
-          None
+    let https_sites = if site_material && source is HttpsSite(selection) {
+      let count = selection.sites.length().to_int64()
+      if count > 1L {
+        let metadata = operator_metadata_price(
+          operator_metadata_units(count + 2L, 7L * count, 0L, 0L),
+        ) catch {
+          _ => return Err(ConfigurationLimit)
         }
-      _ => None
+        guard self.fund_saved_result_read_metadata(metadata, metadata) else {
+          return Err(ConfigurationLimit)
+        }
+      }
+      let sites = Array(capacity=selection.sites.length())
+      for selected in selection.sites {
+        match self.selected_configuration_in_original_read(selected.site_file) {
+          Err(issue) => return Err(issue)
+          Ok(site) =>
+            sites.push({
+              profile: selected.profile_wire,
+              site_file: selected.site_file,
+              site,
+              principal: settings.principal,
+              registration: selected.registration,
+            })
+        }
+      }
+      Some(sites)
+    } else {
+      None
     }
     self
     .read_adopted_sdk_check_environment_in_original_read(
@@ -380,7 +390,9 @@ pub fn NativeLocalJournalCapture::adopted_sdk_source_in_original_read(
       evidence,
       graph=host.graph_snapshot_store_selected(),
     )
-    .map(environment => Some({ source: Some(source), environment, https_site, }))
+    .map(environment => {
+      Some({ source: Some(source), environment, https_sites, })
+    })
   })
 }
 
@@ -401,7 +413,7 @@ pub fn NativeLocalJournalCapture::adopted_sdk_request_environment_in_original_re
     if !policy.is_sdk_product() {
       return self
         .adopted_operator_environment_in_original_read(graph~)
-        .map(environment => { source: None, environment, https_site: None, })
+        .map(environment => { source: None, environment, https_sites: None, })
     }
     let descriptor = @json.parse(assets.environment) catch {
       _ => return Err(Encoding)
@@ -417,7 +429,7 @@ pub fn NativeLocalJournalCapture::adopted_sdk_request_environment_in_original_re
       is Some(environment) else {
       return Err(Encoding)
     }
-    Ok({ source: None, environment, https_site: None, })
+    Ok({ source: None, environment, https_sites: None, })
   })
 }
 

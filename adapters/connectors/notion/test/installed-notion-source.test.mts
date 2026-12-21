@@ -90,8 +90,10 @@ test('configured HTTPS initializes and returns its adopted Notion Site from the 
   assert.ok(environment);
   await original.close();
 
-  const input={profile:JSON.stringify(f.profile),site_file:basename(f.profile.siteProfilePath),
-    site:await readFile(f.profile.siteProfilePath),principal:f.options.principalId};
+  const principal=f.options.principalId;
+  const input={principal,sources:[{profile:JSON.stringify(f.profile),
+    site_file:basename(f.profile.siteProfilePath),site:await readFile(f.profile.siteProfilePath),
+    principal,registration:'notion'}]};
   await rename(f.profile.siteProfilePath,f.profile.siteProfilePath+'.withheld');
   const {openHostInitializationPreparation,closeHostInitializationPreparation}:
     typeof import('../../../local-node/request-preparation-adapter.mjs')=await import(
@@ -120,8 +122,8 @@ test('configured HTTPS initializes and returns its adopted Notion Site from the 
     const site=configuredHttpsSite(selected,{runtimeUrl:new URL(f.commonUrl),resolveSecret:f.options.resolveSecret});
     let cleanupHandoffs=0;
     try{
-      const initialized=site.load({input,has_source:true,effect:undefined,capacity,
-        root:f.root,registration:'notion',prepare_publication,
+      const initialized=site.load({input,effect:undefined,capacity,
+        root:f.root,prepare_publication,
         accept_cleanup(){cleanupHandoffs++;},
         base_environment_wire:f.options.baseEnvironmentWire},f.options.runtimeBundleCid);
       if(failBeforeConstruction) await assert.rejects(initialized,{code:'InstalledSourceInitializationRuntimeUnavailable'});

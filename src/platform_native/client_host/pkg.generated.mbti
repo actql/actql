@@ -1662,14 +1662,13 @@ pub struct NativeLocalAdoptedHttpsSiteDocuments {
   site_file : String
   site : Bytes
   principal : String
-  installation : NativeLocalHttpsSiteSourceOriginal
+  registration : String?
 }
-pub fn NativeLocalAdoptedHttpsSiteDocuments::prepare_publication(Self, @program_check.CheckEnvironment) -> Result[@client_source_publication.PreparedPublishedQueryEnvironment, NativeLocalFilePreparationIssue]
 
 pub struct NativeLocalAdoptedRequestEnvironment {
   source : NativeLocalSourceInstallation?
   environment : @program_check.CheckEnvironment
-  https_site : NativeLocalAdoptedHttpsSiteDocuments?
+  https_sites : Array[NativeLocalAdoptedHttpsSiteDocuments]?
 }
 
 pub(all) enum NativeLocalAdoptedSdkOpenIssue {
@@ -2687,15 +2686,20 @@ pub struct NativeLocalHttpEffectFiles {
   issuer : String?
 }
 
-pub struct NativeLocalHttpsSiteSourceOriginal {
-  name : String
-  body : Bytes
+pub struct NativeLocalHttpsSiteSelection {
   profile_wire : String
   query_aliases_wire : String
   registration : String?
   connector_id : String?
   site_file : String
 }
+
+pub struct NativeLocalHttpsSiteSourceOriginal {
+  name : String
+  body : Bytes
+  sites : Array[NativeLocalHttpsSiteSelection]
+}
+pub fn NativeLocalHttpsSiteSourceOriginal::prepare_publication(Self, NativeLocalJournalCapture, @program_check.CheckEnvironment) -> Result[@client_source_publication.PreparedPublishedQueryEnvironment, NativeLocalFilePreparationIssue]
 
 pub(all) enum NativeLocalInitialHostAttestationIssue {
   HostAttestationUnavailable

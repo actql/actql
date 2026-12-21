@@ -2866,11 +2866,9 @@ pub(all) struct ConfiguredHttpsRuntimeObservation {
 
 pub struct ConfiguredHttpsSiteMaterial {
   input : NodeConfiguredHttpsSiteMaterialInput
-  has_source : Bool
   effect : @client_host.NativeLocalAdoptedHttpsEffectDocuments?
   capacity : @physical_resources.PreparationCapacity[NodeConfiguredHttpsSiteMaterialInput, Unit]
   root : String
-  registration : String
   base_environment_wire : String
   accept_cleanup : () -> Unit
   prepare_publication : (@program_check.CheckEnvironment) -> Result[@client_source_publication.PreparedPublishedQueryEnvironment, String]

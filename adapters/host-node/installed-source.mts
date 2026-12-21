@@ -47,7 +47,7 @@ import {readSourceProfileJson, installedRuntimeBundleCid, captureConfigurationRe
 import {retainInstalledHostServiceInstallation, installedSourceConfigurationReader, installedSourceEnvironmentConstructionReader, beginInstalledSourceInitialization, beginInstalledPublishedSourceInitialization, finishInstalledSourceInitialization, bindInstalledSourceConstruction, retainBoundInstalledSourceFailure, reserveInstalledSourceRuntimeIdentity, withInstalledSourceLoading} from './installed-host-services.mjs';
 import {splitSourceAliasProfile} from './source-alias-publication.mjs';
 import {createInstalledSourcePublicationRequests} from './installed-source-publication.mjs';
-import {createInstalledSourceInventoryLoader} from './installed-source-inventory.mjs';
+import {createInstalledSourceInventoryLoader, validPluralSourcePaths} from './installed-source-inventory.mjs';
 
 import {installedConnectors} from '../connectors-builtin/installations.generated.mjs';
 import {assertInstalledConnectorTable, installedBuiltinConnectorForProfile,
@@ -395,6 +395,10 @@ async function loadInstalledSourceMember(selection: string | AdoptedSourceSelect
 
 export {installedSourceReadAccesses, installedSourceReadBindings, installedSourcePaths,
   prepareInstalledSourceCheckpointInventory, installedSourceFor} from './installed-source-inventory.mjs';
-export const loadInstalledSources = createInstalledSourceInventoryLoader({
+export const loadInstalledSources = createInstalledSourceInventoryLoader<string>({
+  loadInstalledSource, installedSourceConfigurationReader, installedSourceEnvironmentConstructionReader,
+  validatePlural: validPluralSourcePaths,
+});
+export const loadAdoptedInstalledSources = createInstalledSourceInventoryLoader<AdoptedSourceSelection>({
   loadInstalledSource, installedSourceConfigurationReader, installedSourceEnvironmentConstructionReader,
 });

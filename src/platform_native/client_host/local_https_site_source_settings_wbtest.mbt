@@ -14,8 +14,8 @@ test "HTTPS Site configuration retains its provider wire and needs its selected 
   let original = @utf8.encode(body)
   let source = admit_native_local_source_original("source.json", original)
   guard source is HttpsSite(site) else { fail("selected HTTPS Site original") }
-  assert_eq(site.profile_wire, profile)
-  assert_eq(site.registration, Some("notion"))
+  assert_eq(site.sites[0].profile_wire, profile)
+  assert_eq(site.sites[0].registration, Some("notion"))
   assert_eq(source.original_configuration(), ("source.json", original))
   assert_true(source.site_file_is_selected(["notion-site.json"]))
   assert_false(source.site_file_is_selected(["foreign-site.json"]))
@@ -109,5 +109,69 @@ test "adopted HTTPS Site aliases lower SQL against the same checking Catalog" {
     } else {
       assert_true(publication is Err(Publication(_)))
     }
+  }
+}
+
+///|
+test "adopted HTTPS inventory retains both exact Site selections" {
+  let selection = (connector : String, file : String) => {
+    let provider : Json = {
+      "version": "actql-installed-github-source/0.1",
+      "connectorId": Json::string(connector),
+    }
+    let site_selection : Json = {
+      "site_file": Json::string(file),
+      "profile_wire": Json::string(provider.stringify()),
+    }
+    site_selection
+  }
+  let first = selection("gh-hello", "github-site.json")
+  let second = selection("gh-copy", "github-site-copy.json")
+  let configured = (sites : Array[Json]) => {
+    let body : Json = {
+      "version": "actql-config/0.1",
+      "native": {
+        "source": { "kind": "https_site", "sites": Json::array(sites) },
+      },
+    }
+    body.stringify()
+  }
+  let wire = @utf8.encode(configured([first, second]))
+  let original = admit_native_local_source_original("source.json", wire)
+  guard original is HttpsSite(site) else {
+    fail("selected HTTPS Site inventory")
+  }
+  assert_eq(original.original_configuration(), ("source.json", wire))
+  assert_eq(site.sites.map(site_selection => site_selection.connector_id), [
+    Some("gh-hello"),
+    Some("gh-copy"),
+  ])
+  assert_eq(site.sites.map(site_selection => site_selection.registration), [
+    Some("github"),
+    Some("github"),
+  ])
+  assert_false(original.site_file_is_selected(["github-site.json"]))
+  assert_false(original.site_file_is_selected(["github-site-copy.json"]))
+  assert_true(
+    original.site_file_is_selected(["github-site-copy.json", "github-site.json"]),
+  )
+  for
+    invalid in [
+      configured([]),
+      configured([first, selection("gh-copy", "host.json")]),
+    ] {
+    let refused = Ok(
+      admit_native_local_source_installation("source.json", invalid),
+    ) catch {
+      issue => Err(issue)
+    }
+    assert_true(
+      refused
+      is Err(
+        NativeLocalOperatorSettingsIssue(
+          "InvalidLocalHttpsSiteSourceInstallation",
+        ),
+      ),
+    )
   }
 }

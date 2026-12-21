@@ -513,6 +513,11 @@ fn NativeLocalResidentSourceSettingsOriginal::with_compute_contracts(
 pub struct NativeLocalHttpsSiteSourceOriginal {
   name : String
   body : Bytes
+  sites : Array[NativeLocalHttpsSiteSelection]
+}
+
+///|
+pub struct NativeLocalHttpsSiteSelection {
   profile_wire : String
   query_aliases_wire : String
   registration : String?
@@ -544,7 +549,8 @@ pub fn NativeLocalSourceInstallation::site_file_is_selected(
   installation_files : Array[String],
 ) -> Bool {
   match self {
-    HttpsSite(site) => installation_files.contains(site.site_file)
+    HttpsSite(source) =>
+      source.sites.all(site => installation_files.contains(site.site_file))
     _ => true
   }
 }
@@ -620,35 +626,12 @@ fn prepare_native_local_source_installation(
         body,
         material: local_declared_file_source_installation(source, funding),
       })
-    Some("https_site") => {
-      let invalid = "InvalidLocalHttpsSiteSourceInstallation"
-      let selected = native_local_operator_settings_object(
-        funding,
-        source,
-        ["kind", "profile_wire", "site_file"],
-        2,
-        invalid,
-      )
-      let profile_wire = source_text(selected, "profile_wire")
-      let site_file = source_text(selected, "site_file")
-      guard local_adoption_name(site_file) &&
-        site_file != name &&
-        site_file != "host.json" else {
-        operator_settings_stop(invalid)
-      }
-      let (query_aliases_wire, connector_id, registration) = native_https_site_profile_selection(
-        profile_wire, funding,
-      )
+    Some("https_site") =>
       return HttpsSite({
         name,
         body,
-        profile_wire,
-        query_aliases_wire,
-        registration,
-        connector_id,
-        site_file,
+        sites: native_https_site_selections(source, name, funding),
       })
-    }
     Some(_) =>
       operator_settings_stop("InvalidLocalDeclaredFileSourceInstallation")
     None => ()
@@ -679,6 +662,88 @@ fn prepare_native_local_source_installation(
     additional,
     settings,
   })
+}
+
+///|
+fn native_https_site_selections(
+  source : @decode.Cursor,
+  name : String,
+  funding : ((Int64, Int64) -> Bool)?,
+) -> Array[NativeLocalHttpsSiteSelection] raise NativeLocalOperatorSettingsIssue {
+  let invalid = "InvalidLocalHttpsSiteSourceInstallation"
+  match @decode.lookup_original_field(source, "sites") {
+    None => [native_https_site_selection(source, name, funding, single=true)]
+    Some(_) => {
+      let fields = native_local_operator_settings_object(
+        funding,
+        source,
+        ["kind", "sites"],
+        2,
+        invalid,
+      )
+      guard @decode.lookup(fields, "sites") is Some(sites) &&
+        @decode.array_length(sites) is Some(count) &&
+        count > 0 else {
+        operator_settings_stop(invalid)
+      }
+      let slots = count.to_int64()
+      let read = @shape.scale_collection_construction_extent(
+        @decode.indexed_child_construction_extent(),
+        slots,
+      ).unwrap_or_else(() => {
+        operator_settings_stop("LocalCommandPreparationLayoutUnavailable")
+      })
+      let retained = operator_metadata_price(
+        operator_metadata_units(1L, slots, 0L, 0L),
+      )
+      let working = operator_metadata_price(
+        operator_metadata_units(
+          read.record_headers,
+          read.reference_slots,
+          read.scalar_words,
+          0L,
+        ),
+      )
+      fund_operator_settings(funding, retained, retained + working)
+      let selected = Array(capacity=count)
+      for index in 0..<count {
+        guard @decode.element_at(sites, index) is Some(site) else {
+          operator_settings_stop(invalid)
+        }
+        selected.push(native_https_site_selection(site, name, funding))
+      }
+      selected
+    }
+  }
+}
+
+///|
+fn native_https_site_selection(
+  source : @decode.Cursor,
+  name : String,
+  funding : ((Int64, Int64) -> Bool)?,
+  single~ : Bool = false,
+) -> NativeLocalHttpsSiteSelection raise NativeLocalOperatorSettingsIssue {
+  let invalid = "InvalidLocalHttpsSiteSourceInstallation"
+  let fields = if single {
+    ["kind", "profile_wire", "site_file"]
+  } else {
+    ["profile_wire", "site_file"]
+  }
+  let selected = native_local_operator_settings_object(
+    funding, source, fields, 2, invalid,
+  )
+  let profile_wire = source_text(selected, "profile_wire")
+  let site_file = source_text(selected, "site_file")
+  guard local_adoption_name(site_file) &&
+    site_file != name &&
+    site_file != "host.json" else {
+    operator_settings_stop(invalid)
+  }
+  let (query_aliases_wire, connector_id, registration) = native_https_site_profile_selection(
+    profile_wire, funding,
+  )
+  { profile_wire, query_aliases_wire, registration, connector_id, site_file, }
 }
 
 ///|
@@ -717,6 +782,9 @@ fn native_https_site_profile_selection(
   }
   guard @decode.array_length(aliases) is Some(count) && count <= 1024 else {
     operator_settings_stop(invalid)
+  }
+  if count == 0 {
+    return ("[]", connector_id, registration)
   }
   // Byte offsets preserve the original request values and spelling until the
   // shared publication validator binds the aliases to the adopted Catalog.

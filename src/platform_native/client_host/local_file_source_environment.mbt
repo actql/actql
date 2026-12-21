@@ -314,6 +314,7 @@ fn native_local_file_publication_wire(
 fn native_local_https_site_source_publication(
   environment : @checked.CheckEnvironment,
   source : NativeLocalHttpsSiteSourceOriginal,
+  journal~ : NativeLocalJournalCapture? = None,
   checking~ : (
     NativeLocalJournalCapture,
     (String, String) -> Bool,
@@ -325,54 +326,84 @@ fn native_local_https_site_source_publication(
 ] {
   let aliases = match checking {
     Some((journal, allowed, Some(describe))) => {
-      let original = native_local_operator_settings_cursor(
-        Some((retained, working) => {
-          journal.fund_saved_result_read_metadata(retained, working)
-        }),
-        source.query_aliases_wire,
-        max_input_bytes=65536,
-      ) catch {
-        _ => return Err(Environment)
-      }
-      guard @decode.array_length(original) is Some(count) else {
-        return Err(Environment)
-      }
-      let units = source.query_aliases_wire.length().to_int64()
-      // The projection copies selected spans out of the admitted UTF-8 wire.
-      guard journal.fund_saved_result_read_metadata(2L * units, 3L * units) else {
-        return Err(Environment)
-      }
-      let wire = @utf8.encode(source.query_aliases_wire)
       let output = StringBuilder()
       output.write_char('[')
       let mut separated = false
-      for index in 0..<count {
-        guard @decode.element_at(original, index) is Some(entry) &&
-          @decode.lookup_original_field(entry, "sourceRef") is Some(field) &&
-          @decode.text(field) is Ok(reference) else {
-          return Err(Environment)
-        }
-        guard describe(reference) is Some(profile) &&
-          @rows.row_declaration_view(profile.declaration, reference)
-          is Some(view) &&
-          allowed(profile.connection, view.resource) else {
-          continue
-        }
-        let span = @decode.cursor_span(entry)
-        let item = @utf8.decode(wire[span.start_byte:span.end_byte]) catch {
+      for site in source.sites {
+        let original = native_local_operator_settings_cursor(
+          Some((retained, working) => {
+            journal.fund_saved_result_read_metadata(retained, working)
+          }),
+          site.query_aliases_wire,
+          max_input_bytes=65536,
+        ) catch {
           _ => return Err(Environment)
         }
-        if separated {
-          output.write_char(',')
+        guard @decode.array_length(original) is Some(count) else {
+          return Err(Environment)
         }
-        output.write_string(item)
-        separated = true
+        let units = site.query_aliases_wire.length().to_int64()
+        // The projection copies selected spans out of the admitted UTF-8 wire.
+        guard journal.fund_saved_result_read_metadata(2L * units, 3L * units) else {
+          return Err(Environment)
+        }
+        let wire = @utf8.encode(site.query_aliases_wire)
+        for index in 0..<count {
+          guard @decode.element_at(original, index) is Some(entry) &&
+            @decode.lookup_original_field(entry, "sourceRef") is Some(field) &&
+            @decode.text(field) is Ok(reference) else {
+            return Err(Environment)
+          }
+          guard describe(reference) is Some(profile) &&
+            @rows.row_declaration_view(profile.declaration, reference)
+            is Some(view) &&
+            allowed(profile.connection, view.resource) else {
+            continue
+          }
+          let span = @decode.cursor_span(entry)
+          let item = @utf8.decode(wire[span.start_byte:span.end_byte]) catch {
+            _ => return Err(Environment)
+          }
+          if separated {
+            output.write_char(',')
+          }
+          output.write_string(item)
+          separated = true
+        }
       }
       output.write_char(']')
       output.to_string()
     }
     Some(_) => "[]"
-    None => source.query_aliases_wire
+    None =>
+      match source.sites {
+        [site] => site.query_aliases_wire
+        _ => {
+          let units = source.sites.fold(
+            (total, site) => total + site.query_aliases_wire.length().to_int64(),
+            init=2L,
+          )
+          if journal is Some(read) &&
+            !read.fund_saved_result_read_metadata(2L * units, 6L * units) {
+            return Err(Environment)
+          }
+          let output = StringBuilder()
+          output.write_char('[')
+          let mut separated = false
+          for site in source.sites {
+            let wire = site.query_aliases_wire
+            if wire != "[]" {
+              if separated {
+                output.write_char(',')
+              }
+              output.write_string(wire[1:wire.length() - 1].to_owned())
+              separated = true
+            }
+          }
+          output.write_char(']')
+          output.to_string()
+        }
+      }
   }
   let wire = "{\"environmentCid\":\"" +
     @checked.checking_environment_cid(environment) +
@@ -385,17 +416,19 @@ fn native_local_https_site_source_publication(
 }
 
 ///|
-pub fn NativeLocalAdoptedHttpsSiteDocuments::prepare_publication(
+pub fn NativeLocalHttpsSiteSourceOriginal::prepare_publication(
   self : Self,
+  journal : NativeLocalJournalCapture,
   environment : @checked.CheckEnvironment,
 ) -> Result[
   @source_publication.PreparedPublishedQueryEnvironment,
   NativeLocalFilePreparationIssue,
 ] {
-  native_local_https_site_source_publication(environment, self.installation).map(pair => {
-      pair.0
-    },
-  )
+  native_local_https_site_source_publication(
+    environment,
+    self,
+    journal=Some(journal),
+  ).map(pair => pair.0)
 }
 
 ///|

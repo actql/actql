@@ -619,7 +619,7 @@ fn NativeLocalHostConnection::bind_packaged_runtime_with_access(
         }
       }
       if !compatible {
-        let (source_name, source_body, sources, site_connector) = match
+        let (source_name, source_body, sources, site_connectors) = match
           (self.session.resident_source, self.session.https_source) {
           (Some(source), None) =>
             (
@@ -629,10 +629,18 @@ fn NativeLocalHostConnection::bind_packaged_runtime_with_access(
                 (source.source_ref, source.source_contract_cid),
                 ..self.session.additional_resident_sources,
               ],
-              None,
+              [],
             )
-          (None, Some(site)) if site.connector_id is Some(connector) =>
-            (site.name, site.body, [], Some(connector))
+          (None, Some(site)) => {
+            let connectors = []
+            for selection in site.sites {
+              guard selection.connector_id is Some(connector) else {
+                return Err(RuntimeBinding(EnvironmentMismatch))
+              }
+              connectors.push(connector)
+            }
+            (site.name, site.body, [], connectors)
+          }
           _ => return Err(RuntimeBinding(EnvironmentMismatch))
         }
         guard !files.any(file => file.name == source_name) &&
@@ -673,7 +681,7 @@ fn NativeLocalHostConnection::bind_packaged_runtime_with_access(
           authored,
           installed,
           sources,
-          site_connector~,
+          site_connectors~,
         ) catch {
           _ => false
         }

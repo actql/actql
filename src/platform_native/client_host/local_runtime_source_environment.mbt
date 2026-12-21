@@ -161,15 +161,13 @@ fn local_runtime_source_catalog_contracts(
 }
 
 ///|
-/// An adopted Site may describe its existing commands and store mappings.
-/// Only the selected Catalog contributes those declarations. The Site must
-/// still reconstruct the same complete Environment before serving requests.
+/// Only the selected Catalogs contribute commands and store mappings. The
+/// Sites must still reconstruct this exact Environment before serving a Run.
 fn local_runtime_site_catalog_declarations_match(
   original : @canonical.CanonicalValue,
   installed : @canonical.CanonicalValue,
-  catalog : @canonical.CanonicalValue,
-  manifest_entry : @canonical.CanonicalValue,
-  connector : String,
+  catalogs : Array[@canonical.CanonicalValue],
+  manifests : Map[String, @canonical.CanonicalValue],
 ) -> Bool raise @encode.EncodeFailure {
   let command_identities : Set[String] = Set([])
   guard local_runtime_source_additions(
@@ -178,67 +176,77 @@ fn local_runtime_site_catalog_declarations_match(
       "command_contracts",
       added_identities=Some(command_identities),
     )
-    is Some(commands) &&
+    is Some(_) &&
     local_runtime_source_additions(original, installed, "mapping_contracts")
     is Some(mappings) &&
-    @canonical.object_field(catalog, "commands")
-    is Some(@canonical.Array(declared)) &&
-    @canonical.array_count(declared) == commands.length() else {
+    catalogs.length() == manifests.length() else {
     return false
   }
-  if commands.is_empty() {
-    return mappings.is_empty()
-  }
-  let declarations : Set[(String, String)] = Set([])
-  for index in 0..<@canonical.array_count(declared) {
-    let command = @canonical.array_at(declared, index).unwrap()
-    guard local_runtime_source_member_text(command, "connector_id") ==
-      Some(connector) &&
-      local_runtime_source_member_text(command, "command_id") is Some(name) &&
-      local_runtime_source_member_text(command, "contract_cid") is Some(cid) &&
-      !declarations.contains((name, cid)) &&
-      command_identities.contains(
-        @canonical.cid_value(command, 65536, 8192, 64),
-      ) else {
+  let declarations : Map[String, (String, String, Set[(String, String)])] = Map([],
+  )
+  let catalog_connectors : Set[String] = Set([])
+  for catalog in catalogs {
+    guard local_runtime_source_member_text(catalog, "connector_id")
+      is Some(connector) &&
+      manifests.get(connector) is Some(manifest) &&
+      !catalog_connectors.contains(connector) &&
+      @canonical.object_field(catalog, "commands")
+      is Some(@canonical.Array(commands)) else {
       return false
     }
-    declarations.insert((name, cid))
+    catalog_connectors.insert(connector)
+    let declared : Set[(String, String)] = Set([])
+    for index in 0..<@canonical.array_count(commands) {
+      let command = @canonical.array_at(commands, index).unwrap()
+      let identity = @canonical.cid_value(command, 65536, 8192, 64)
+      guard local_runtime_source_member_text(command, "connector_id") ==
+        Some(connector) &&
+        local_runtime_source_member_text(command, "command_id") is Some(name) &&
+        local_runtime_source_member_text(command, "contract_cid") is Some(cid) &&
+        !declared.contains((name, cid)) &&
+        command_identities.contains(identity) else {
+        return false
+      }
+      declared.insert((name, cid))
+      command_identities.remove(identity)
+    }
+    if !mappings.is_empty() && !declared.is_empty() {
+      guard local_runtime_source_member_text(catalog, "catalog_cid")
+        is Some(catalog_cid) else {
+        return false
+      }
+      let manifest_cid = @canonical.cid_value(manifest, 65536, 8192, 64)
+      declarations[manifest_cid] = (connector, catalog_cid, declared)
+    }
   }
-  if mappings.is_empty() {
-    return true
-  }
-  guard local_runtime_source_member_text(catalog, "catalog_cid")
-    is Some(catalog_cid) else {
-    return false
-  }
-  let manifest_cid = @canonical.cid_value(manifest_entry, 65536, 8192, 64)
-  let target_prefix = "connector://" + connector + "/"
   for mapping in mappings {
-    guard local_runtime_source_member_text(mapping, "target_ref")
-      is Some(target) &&
-      target.has_prefix(target_prefix) &&
-      target.length() > target_prefix.length() &&
-      local_runtime_source_member_text(mapping, "connector_manifest_cid") ==
-      Some(manifest_cid) &&
+    guard local_runtime_source_member_text(mapping, "connector_manifest_cid")
+      is Some(manifest) &&
+      declarations.get(manifest) is Some((connector, catalog_cid, commands)) &&
+      local_runtime_source_member_text(mapping, "target_ref") is Some(target) &&
       @canonical.object_field(mapping, "store_command") is Some(command) &&
       local_runtime_source_member_text(command, "catalog_cid") ==
       Some(catalog_cid) &&
       local_runtime_source_member_text(command, "command_ref") is Some(name) &&
       local_runtime_source_member_text(command, "command_contract_cid")
       is Some(cid) &&
-      declarations.contains((name, cid)) else {
+      commands.contains((name, cid)) else {
+      return false
+    }
+    let prefix = "connector://" + connector + "/"
+    if !target.has_prefix(prefix) || target.length() <= prefix.length() {
       return false
     }
   }
-  true
+  command_identities.is_empty()
 }
 
 ///|
-fn local_runtime_site_manifest_added_connector(
+fn local_runtime_site_manifest_additions(
   original : @canonical.CanonicalValue,
   installed : @canonical.CanonicalValue,
-  connector : String,
-) -> @canonical.CanonicalValue? raise @encode.EncodeFailure {
+  connectors : Set[String],
+) -> Map[String, @canonical.CanonicalValue]? raise @encode.EncodeFailure {
   guard @canonical.object_field(original, "connector_manifest") is Some(after) &&
     @canonical.object_field_count(after) == Some(2) &&
     local_runtime_source_member_text(after, "version") ==
@@ -252,21 +260,28 @@ fn local_runtime_site_manifest_added_connector(
       guard local_runtime_source_member_text(before, "version") ==
         Some("actql-connectors/0.1") &&
         local_runtime_source_additions(after, before, "connectors")
-        is Some([entry]) else {
+        is Some(added) else {
         return None
       }
-      entry
+      added
     }
-    None => {
-      guard @canonical.array_count(entries) == 1 else { return None }
-      @canonical.array_at(entries, 0).unwrap()
+    None =>
+      Array::makei(@canonical.array_count(entries), index => {
+        @canonical.array_at(entries, index).unwrap()
+      })
+  }
+  guard added.length() == connectors.length() else { return None }
+  let by_connector : Map[String, @canonical.CanonicalValue] = Map([])
+  for entry in added {
+    guard local_runtime_source_member_text(entry, "connector_id")
+      is Some(connector) &&
+      connectors.contains(connector) &&
+      !by_connector.contains(connector) else {
+      return None
     }
+    by_connector[connector] = entry
   }
-  if local_runtime_source_member_text(added, "connector_id") == Some(connector) {
-    Some(added)
-  } else {
-    None
-  }
+  Some(by_connector)
 }
 
 ///|
@@ -277,7 +292,7 @@ fn local_runtime_source_installations_environment_compatible(
   original : @canonical.CanonicalValue,
   installed : @canonical.CanonicalValue,
   selected : Array[(String, String)],
-  site_connector~ : String? = None,
+  site_connectors~ : Array[String] = [],
 ) -> Bool raise @encode.EncodeFailure {
   guard local_runtime_source_additions(original, installed, "schema_snapshots")
     is Some(snapshots) &&
@@ -299,14 +314,16 @@ fn local_runtime_source_installations_environment_compatible(
   // A selected Site recreates its Catalog from the actual provider on open,
   // where its complete Check Environment must match this adopted original.
   // Before opening the provider, admit only additions for that connector.
-  let sources = if site_connector is Some(connector) {
-    guard local_runtime_site_manifest_added_connector(
-        original, installed, connector,
-      )
-      is Some(manifest_entry) &&
-      catalogs is [catalog] &&
+  let connectors : Set[String] = Set([])
+  for connector in site_connectors {
+    connectors.insert(connector)
+  }
+  let site = !connectors.is_empty()
+  let sources = if site {
+    guard local_runtime_site_manifest_additions(original, installed, connectors)
+      is Some(manifests) &&
       local_runtime_site_catalog_declarations_match(
-        original, installed, catalog, manifest_entry, connector,
+        original, installed, catalogs, manifests,
       ) else {
       return false
     }
@@ -335,8 +352,10 @@ fn local_runtime_source_installations_environment_compatible(
       by_view.get(cid) is Some(view) &&
       local_runtime_source_ref_matches_view(reference, view) &&
       (
-        site_connector is None ||
-        local_runtime_source_member_text(view, "connector_id") == site_connector
+        !site ||
+        local_runtime_source_member_text(view, "connector_id")
+        .map(connector => connectors.contains(connector))
+        .unwrap_or(false)
       ) else {
       return false
     }
@@ -344,11 +363,7 @@ fn local_runtime_source_installations_environment_compatible(
     used_views.insert(cid)
   }
   guard used_views.length() == by_view.length() &&
-    local_runtime_source_catalog_contracts(
-      catalogs,
-      by_view,
-      site_connector is Some(_),
-    )
+    local_runtime_source_catalog_contracts(catalogs, by_view, site)
     is Some(registered) else {
     return false
   }
@@ -371,7 +386,7 @@ fn local_runtime_source_installations_environment_compatible(
     left = after
     right = before
   }
-  if site_connector is Some(_) {
+  if site {
     // The adopted Host can supply its lookup component when the packaged base
     // has none. A packaged lookup component, if present, must still match.
     if @canonical.object_field(right, "host_policy_profile")

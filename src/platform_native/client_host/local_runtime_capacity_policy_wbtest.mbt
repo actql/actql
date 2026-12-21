@@ -347,17 +347,20 @@ test "Runtime admits only the acquired installation's additive Source evidence" 
       configured_source_environment_fixture(configured),
       installed,
       [],
-      site_connector=Some("crm/main"),
+      site_connectors=["crm/main"],
     ),
   )
   let command =
     #|{"command_id":"command:crm/main.upload","connector_id":"crm/main","contract_cid":"upload-original"}
   let manifest_cid = @canonical.cid_value(
-    local_runtime_site_manifest_added_connector(
+    local_runtime_site_manifest_additions(
       configured_source_environment_fixture(configured),
       installed,
-      "crm/main",
-    ).unwrap(),
+      Set(["crm/main"]),
+    )
+    .unwrap()
+    .get("crm/main")
+    .unwrap(),
     65536,
     8192,
     64,
@@ -383,7 +386,7 @@ test "Runtime admits only the acquired installation's additive Source evidence" 
       configured_source_environment_fixture(declared),
       installed,
       [],
-      site_connector=Some("crm/main"),
+      site_connectors=["crm/main"],
     ),
   )
   for
@@ -416,7 +419,7 @@ test "Runtime admits only the acquired installation's additive Source evidence" 
         configured_source_environment_fixture(text),
         installed,
         [],
-        site_connector=Some("crm/main"),
+        site_connectors=["crm/main"],
       ),
     )
   }
@@ -494,4 +497,72 @@ test "Runtime matches every added Source to the selected installation even when 
     accepts(authored.replace(old=other_view, new=shared_view), sources),
   )
   assert_false(accepts(authored.replace(old=warehouse, new=crm), sources))
+}
+
+///|
+test "Runtime admits exactly the catalog and manifest inventory of adopted HTTPS Sites" {
+  let views : Array[Json] = []
+  let snapshots : Array[Json] = []
+  let catalogs : Array[Json] = []
+  let manifests : Array[Json] = []
+  for connector in ["gh-hello", "gh-copy"] {
+    let view_cid = "issues-" + connector
+    let view : Json = {
+      "connector_id": Json::string(connector),
+      "contract_cid": Json::string(view_cid),
+      "view_id": "issues",
+    }
+    views.push(view)
+    snapshots.push({
+      "source_ref": Json::string("connector://" + connector + "/issues#issues"),
+      "source_contract_cid": Json::string("snapshot-" + connector),
+      "source_view_contract_cid": Json::string(view_cid),
+      "read_mode": "snapshot",
+    })
+    manifests.push({
+      "connector_id": Json::string(connector),
+      "connector": "github",
+      "connector_version": "github/0.1",
+    })
+    catalogs.push({
+      "connector_id": Json::string(connector),
+      "source_views": Json::array([view]),
+      "commands": [],
+      "contracts": [],
+    })
+  }
+  let configured = (catalogs : Array[Json]) => {
+    let wire : Json = {
+      "schema_snapshots": Json::array(snapshots),
+      "connector_capabilities": Json::array(snapshots),
+      "source_views": Json::array(views),
+      "connector_catalogs": Json::array(catalogs),
+      "contract_registry": [],
+      "command_contracts": [],
+      "mapping_contracts": [],
+      "connector_manifest": {
+        "version": "actql-connectors/0.1",
+        "connectors": Json::array(manifests),
+      },
+    }
+    configured_source_environment_fixture(wire.stringify())
+  }
+  let base = configured_source_environment_fixture(
+    (
+      #|{"schema_snapshots":[],"connector_capabilities":[],"source_views":[],"connector_catalogs":[],"contract_registry":[],"command_contracts":[],"mapping_contracts":[]}
+    ),
+  )
+  let accepts = (catalogs, site_connectors) => {
+    local_runtime_source_installations_environment_compatible(
+      configured(catalogs),
+      base,
+      [],
+      site_connectors~,
+    )
+  }
+  assert_true(accepts(catalogs, ["gh-hello", "gh-copy"]))
+  assert_false(accepts(catalogs, ["gh-hello"]))
+  assert_false(accepts(catalogs, ["gh-hello", "gh-foreign"]))
+  assert_false(accepts([catalogs[0]], ["gh-hello", "gh-copy"]))
+  assert_false(accepts([catalogs[0], catalogs[0]], ["gh-hello", "gh-copy"]))
 }
