@@ -277,10 +277,9 @@ export async function publishInstalledEffectProfile(path: unknown, {root, princi
 // or an invalid profile is refused before any Site or provider I/O; the
 // published generation is restored without provider I/O. Its Effect Ledger
 // lives under the Host's state root.
-async function loadEffect(path: unknown, options: LoadOptions, own: (value: LoadedEffect | undefined) => void,
-  adopted?: AdoptedEffectSelection) {
-  const {root, principalId, moon, runtimeUrl, readRuntimeIdentity, baseEnvironmentWire,
-    resolveSecret, connectorTable, installationServices} = options;
+async function loadEffect(path: unknown, {root, principalId, moon, runtimeUrl, readRuntimeIdentity,
+  baseEnvironmentWire, resolveSecret, connectorTable, installationServices}: LoadOptions,
+  own: (value: LoadedEffect | undefined) => void, adopted?: AdoptedEffectSelection) {
   // The SAME initial material owns profile/runtime input and stays pending
   // through the awaited installer. Plural composition uses this same entry.
   return withInstalledSourceLoading(installationServices, async () => {
