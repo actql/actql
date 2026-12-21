@@ -87,10 +87,8 @@ fn open_native_retained_standard_content_evidence_key(
       crypto,
       fresh=false,
     ).bind(key => {
-      guard parent.inspect_directory(name) is Ok(Some(current)) &&
-        current == expected &&
-        root.private_ownership() is Ok(held) &&
-        held == expected else {
+      // The Root checks its original name and descriptor after reading the key.
+      guard root.private_ownership() is Ok(held) && held == expected else {
         return Err(ContentEvidenceKeyUnavailable)
       }
       root
