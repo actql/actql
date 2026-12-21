@@ -67,16 +67,21 @@ fn check_local_github_effect_originals(
 }
 
 ///|
+fn NativeLocalConfigurationSelection::http_effect_file(
+  self : Self,
+  name : String,
+) -> NativeLocalSelectedFile? {
+  self.files.iter().find_first(file => file.name == name)
+}
+
+///|
 fn NativeLocalHttpEffectFiles::select_originals(
   self : Self,
   settings : NativeLocalConfigurationSelection,
 ) -> (NativeLocalSelectedFile, NativeLocalSelectedFile, NativeLocalSelectedFile)? {
-  let select = name => {
-    settings.files.iter().find_first(file => file.name == name)
-  }
-  guard select(self.profile) is Some(profile) &&
-    select(self.site) is Some(site) &&
-    select(self.publication) is Some(publication) else {
+  guard settings.http_effect_file(self.profile) is Some(profile) &&
+    settings.http_effect_file(self.site) is Some(site) &&
+    settings.http_effect_file(self.publication) is Some(publication) else {
     return None
   }
   Some((profile, site, publication))
@@ -144,8 +149,7 @@ fn select_local_operator_http_effect_originals(
     let issuer = match effect.issuer {
       None => None
       Some(name) => {
-        guard settings.files.iter().find_first(file => file.name == name)
-          is Some(file) else {
+        guard settings.http_effect_file(name) is Some(file) else {
           return Err(CustodyLost)
         }
         Some(file)
