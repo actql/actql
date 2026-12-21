@@ -113,38 +113,7 @@ pub async fn[ScopeIssue] NativeLocalFileEffectWork::run_in_original_read(
   let retain_start = (accepted, start, operation, store) => {
     started = Some((accepted, start, operation, store))
   }
-  let mut recorded = Ok(None)
   try {
-    errdefer (if started is Some((accepted, start, operation, store)) {
-      self.read_lifetime.stop()
-      let targets_returned = match registered {
-        Some(physical) =>
-          @async.protect_from_cancel(async fn() { (physical.return_targets)() }) catch {
-            _ => false
-          }
-        None => true
-      }
-      recorded = self
-        .retain_failed_file_effect_in_original_read(
-          journal,
-          policy,
-          submission.reference,
-          operation,
-          store,
-          start,
-          run,
-          model.models,
-          ports,
-          targets_returned,
-        )
-        .map(saved => {
-          if saved.is_unpublished_terminal() {
-            Some(accepted)
-          } else {
-            None
-          }
-        })
-    })
     let accepted = if self.first._retained_models.is_empty() {
       self.run_direct_in_original_read(
         journal, policy, installation, submission, run, installations, record_bytes,
@@ -158,13 +127,39 @@ pub async fn[ScopeIssue] NativeLocalFileEffectWork::run_in_original_read(
     }
     { accepted, failure: None, }
   } catch {
-    failure =>
-      match recorded {
-        Ok(Some(accepted)) => { accepted, failure: Some(failure), }
-        Ok(None) => raise failure
+    failure => {
+      guard started is Some((accepted, start, operation, store)) else {
+        raise failure
+      }
+      self.read_lifetime.stop()
+      let targets_returned = match registered {
+        Some(physical) =>
+          @async.protect_from_cancel(async fn() { (physical.return_targets)() }) catch {
+            _ => false
+          }
+        None => true
+      }
+      match
+        self.retain_failed_file_effect_in_original_read(
+          journal,
+          policy,
+          submission.reference,
+          operation,
+          store,
+          start,
+          run,
+          model.models,
+          ports,
+          targets_returned,
+          file_effect_terminal_failure(failure),
+        ) {
+        Ok(saved) if saved.is_unpublished_terminal() =>
+          { accepted, failure: Some(failure), }
+        Ok(_) => raise failure
         Err(recording) =>
           raise NativeLocalFileEffectUnrecordedFailure(failure, recording)
       }
+    }
   }
 }
 

@@ -223,7 +223,12 @@ async fn InstalledLocalSubmission::run_file_effect(
       (None, Some(mapping)) =>
         Some({
           observe_target: async fn(input) noraise {
-            Ok(mapping.observe_create_target(input).wait()) catch {
+            try {
+              match mapping.observe_create_target(input).wait() {
+                Some(target) => Ok(target)
+                None => Err(RejectedTarget)
+              }
+            } catch {
               _ => Err(ObservationUnavailable)
             }
           },

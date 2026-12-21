@@ -552,6 +552,8 @@ test "Effect-free unknown execution uses Run reconciliation" {
     128,
     16,
     execution_unknown=true,
+    failure_code=Some("ACTQL_E_EFFECT_TARGET_REFUSED"),
+    failure_message=Some("The Effect target was refused"),
   ).unwrap()
   assert_true(wire.contains("\"status\":\"needs_reconciliation\""))
   assert_true(
@@ -560,6 +562,7 @@ test "Effect-free unknown execution uses Run reconciliation" {
     ),
   )
   assert_false(wire.contains("\"effects\""))
+  assert_false(wire.contains("\"terminal_error\""))
   let stopped = @run_publication.prepare_run_state_observation(
     wire,
     "run-unknown",

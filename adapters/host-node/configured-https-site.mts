@@ -1,5 +1,6 @@
 import {acquisitionOutcome, declaredReadRefusal} from '../host-common/acquisition-outcome.mjs';
 import {checked} from '../host-common/runtime-result.mjs';
+import {isEffectPreparationRefusal} from '../host-common/effect-preparation-result.mjs';
 import {borrowInstalledSourceInitialization, closeInstalledAccountConstruction, completeInstalledSourceInitialization,
   createInstalledHostServices, retireInstalledSourceInitialization} from './installed-host-services.mjs';
 import {readInstalledSourceEnvironment} from './installed-funded-environment.mjs';
@@ -219,7 +220,13 @@ export function configuredHttpsSite(runtime: ConfiguredHttpsSiteRuntime, ports?:
               }
               targets = loan;
               return Object.freeze({
-                observe: loan.observe,
+                async observe() {
+                  try {return await loan.observe();}
+                  catch (cause) {
+                    if (isEffectPreparationRefusal(cause)) return undefined;
+                    throw cause;
+                  }
+                },
                 close: () => returnTarget(loan),
               });
             },

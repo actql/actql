@@ -64,10 +64,14 @@ extern "js" fn InstalledEffectMappingBorrow::return_targets(
 ) -> @js_async.Promise[Bool] = "value => value.returnTargets()"
 
 ///|
+/// An absent target is a definitive preparation refusal. Physical return
+/// is still confirmed separately by the original target loan.
 extern "js" fn InstalledEffectMappingBorrow::observe_create_target(
   self : Self,
   input : @installed_host.NativeLocalRegisteredEffectTargetInput,
-) -> @js_async.Promise[@installed_host.NativeLocalRegisteredEffectPreviewTarget] =
+) -> @js_async.Promise[
+  @installed_host.NativeLocalRegisteredEffectPreviewTarget?,
+] =
   #| async (loan, input) => {
   #|   const target = loan.borrowCreateTargets({
   #|     prepared: input.prepared, identity: input.request, compilation: input.compilation,
@@ -75,6 +79,7 @@ extern "js" fn InstalledEffectMappingBorrow::observe_create_target(
   #|     proposals: input.proposal_wires.map(changesWire => ({changesWire})), current: input.current,
   #|   });
   #|   const observed = await target.observe();
+  #|   if (observed === undefined) return undefined;
   #|   return {
   #|     binding: observed.bindingCid, connection: observed.connection, resource: observed.descriptor.resource,
   #|     permissions: observed.permissions, approval: observed.approval,

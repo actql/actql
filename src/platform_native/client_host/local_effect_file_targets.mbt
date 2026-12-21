@@ -2,6 +2,7 @@
 pub(all) suberror NativeLocalFileEffectTargetIssue {
   Unavailable
   SelectorUnavailable
+  RejectedTarget
   ObservationUnavailable
   RequestUnavailable
   ChangesUnavailable

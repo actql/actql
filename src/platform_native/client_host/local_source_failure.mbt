@@ -182,6 +182,7 @@ fn NativeLocalJournalCapture::retain_original_work_failure_in_original_read(
   observed_at : String,
   execution_unknown~ : Bool = false,
   failure_message~ : String? = None,
+  effect_failure~ : NativeLocalFileEffectTerminalFailure? = None,
   source_failure~ : NativeLocalSourceReadFailure? = None,
   model_failure~ : @publication.BoundModelHttpFailure? = None,
   stopped_http_entry~ : (@publication.BoundModelInvocationScope, Int32, String)? = None,
@@ -336,11 +337,14 @@ fn NativeLocalJournalCapture::retain_original_work_failure_in_original_read(
                 is Ok(run_id) else {
                 return Err(CustodyLost)
               }
-              let (code, message) = match source_failure {
-                Some(failure) => {
-                  let (code, message) = failure.diagnostic()
-                  (Some(code), Some(message))
-                }
+              let diagnostic = match (source_failure, effect_failure) {
+                (Some(failure), _) => Some(failure.diagnostic())
+                (None, Some(failure)) if !execution_unknown =>
+                  Some(failure.diagnostic())
+                _ => None
+              }
+              let (code, message) = match diagnostic {
+                Some((code, message)) => (Some(code), Some(message))
                 None => (None, failure_message)
               }
               @publication.issue_effect_free_unpublished_run_state_wire(
@@ -397,6 +401,46 @@ pub(all) suberror NativeLocalFileEffectUnrecordedFailure {
 }
 
 ///|
+/// Closed terminal diagnostics. No provider reply or exception text is saved.
+priv enum NativeLocalFileEffectTerminalFailure {
+  ApprovalRequired
+  TargetRefused
+  TargetUnavailable
+}
+
+///|
+fn file_effect_terminal_failure(
+  issue : Error,
+) -> NativeLocalFileEffectTerminalFailure? {
+  match issue {
+    NativeLocalDirectFileEffectIssue::ApprovalRequired => Some(ApprovalRequired)
+    NativeLocalDirectFileEffectIssue::Target(RejectedTarget)
+    | NativeLocalFileEffectTargetIssue::RejectedTarget => Some(TargetRefused)
+    NativeLocalDirectFileEffectIssue::Target(_)
+    | NativeLocalFileEffectTargetIssue::_ => Some(TargetUnavailable)
+    _ => None
+  }
+}
+
+///|
+fn NativeLocalFileEffectTerminalFailure::diagnostic(
+  self : Self,
+) -> (String, String) {
+  match self {
+    ApprovalRequired =>
+      (
+        "ACTQL_E_EFFECT_APPROVAL_REQUIRED", "The Effect Mapping requires approval",
+      )
+    TargetRefused =>
+      ("ACTQL_E_EFFECT_TARGET_REFUSED", "The Effect target was refused")
+    TargetUnavailable =>
+      (
+        "ACTQL_E_EFFECT_TARGET_UNAVAILABLE", "The Effect target could not be prepared",
+      )
+  }
+}
+
+///|
 /// Publish the failed observation on the same started Run. Preserve a Model
 /// transport outcome before returning the physical children that prove it.
 fn[ScopeIssue] NativeLocalFileEffectWork::retain_failed_file_effect_in_original_read(
@@ -411,6 +455,7 @@ fn[ScopeIssue] NativeLocalFileEffectWork::retain_failed_file_effect_in_original_
   models : Array[NativeClientMockModelWork],
   ports : NativeLocalFileEffectPorts[ScopeIssue],
   targets_returned : Bool,
+  effect_failure : NativeLocalFileEffectTerminalFailure?,
 ) -> Result[NativeClientSavedRunState, NativeLocalFileEffectFailureStateIssue] {
   let (principal, connection) = policy.subjects()
   guard journal.opening is JournalAcquired(host) else {
@@ -473,6 +518,7 @@ fn[ScopeIssue] NativeLocalFileEffectWork::retain_failed_file_effect_in_original_
     names,
     at,
     execution_unknown~,
+    effect_failure~,
     model_failure~,
   )
   .map_err(issue => Journal(issue))

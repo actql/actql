@@ -26,7 +26,7 @@ import {providerBindingOriginals} from '../../../../scripts/fixtures/model-provi
 import {configuration as modelConfiguration, expected as expectedModelRows, program as modelProgram} from
   '../../../../scripts/fixtures/installed-infer-fixture.mjs';
 import {observeEffectInput} from '../../../../scripts/fixtures/observe-effect-input-retirement.mjs';
-import {adoptNativeLocalForTest} from '../../../../scripts/fixtures/native-local-adoption.mjs';
+import {adoptNativeLocalForTest, nativeLocalAdoptionRuntimeForTest} from '../../../../scripts/fixtures/native-local-adoption.mjs';
 import {residentSourceFixturePermission, writeFiniteValuesOperatorFixture} from
   '../../../../scripts/test-native-local-source-result.mjs';
 import type {RunReference} from '../../../../packages/sdk/index.mjs';
@@ -953,11 +953,28 @@ test('the Host retries the same Journal close after Effect recovery without rese
     assert.equal(commentSends(setup.api).length, 1);
   });
 
+async function assertNativeEffectFailure(setup: Installation, state: Awaited<ReturnType<Execution['status']>>) {
+  const cli = process.env.ACTQL_TEST_NATIVE_LOCAL_CLI;
+  assert(cli);
+  const artifactDirectory = fileURLToPath(new URL('./_build/local-runtime', import.meta.resolve('@actql/local-node')));
+  const wire = execFileSync(cli, ['--mode', 'local', '--config-root', join(setup.hostRoot, 'source'),
+    '--config-file', 'config.json', 'status', state.run_id, '--json'], {
+    cwd: setup.hostRoot, encoding: 'utf8', timeout: 15_000,
+    env: {...process.env, ACTQL_NATIVE_LOCAL_RUNTIME: await nativeLocalAdoptionRuntimeForTest(artifactDirectory)},
+  });
+  const retained = JSON.parse(wire);
+  assert.equal(retained.run_id, state.run_id);
+  assert.equal(retained.status, 'failed');
+  assert.equal(retained.control?.physical_stop, 'confirmed');
+  assert.deepEqual(retained.terminal_error, state.terminal_error);
+}
+
 for (const adoptedTransport of ['local', 'https'] as const) {
   test(`an ineligible Issue target retains its failed Run over ${adoptedTransport}`, async t => {
     const setup = await installation(t, {adopt: true, adoptedTransport});
     const host = await (adoptedTransport === 'local' ? setup.openLocal() : setup.openHost());
     const client = await host.as('owner-token');
+    const failed = [];
     for (const subject of ['PR_8', 'I_B1', 'I_GONE']) {
       const submissionRef = client.newSubmission({nonce: `comment-${subject}`});
       const run = await client.startSource(setup.program([{node_id: subject, comment: 'hello'}]),
@@ -970,10 +987,15 @@ for (const adoptedTransport of ['local', 'https'] as const) {
       assert.equal(state.control?.physical_stop, 'confirmed');
       assert.equal(state.checkpoint, undefined);
       assert.equal(state.result_available, false);
+      assert.deepEqual(state.terminal_error, {code: 'ACTQL_E_EFFECT_TARGET_REFUSED', message: 'The Effect target was refused'}, subject);
+      failed.push(state);
       assert.equal(commentSends(setup.api).length, 0, subject);
       assert.equal(setup.state.comments.length, 0, subject);
     }
+    const requests = setup.api.seen().length;
     await host.close();
+    for (const state of failed) await assertNativeEffectFailure(setup, state);
+    assert.equal(setup.api.seen().length, requests);
   });
 }
 
@@ -1022,12 +1044,18 @@ for (const adoptedTransport of ['local', 'https'] as const) {
       assert.equal(state.status, 'failed', JSON.stringify(state));
       assert.equal(state.checkpoint, undefined);
       assert.equal(state.control?.physical_stop, 'confirmed');
+      assert.deepEqual(state.terminal_error, {code: 'ACTQL_E_EFFECT_APPROVAL_REQUIRED', message: 'The Effect Mapping requires approval'});
+      const requests = setup.api.seen().length;
       await host.close();
+      await assertNativeEffectFailure(setup, state);
 
       const reopened = await open();
       const original = await (await reopened.as('owner-token')).attach(execution.ref);
       assert.deepEqual(original.ref, execution.ref);
-      assert.equal((await original.status()).status, 'failed');
+      const cold = await original.status();
+      assert.equal(cold.status, 'failed');
+      assert.deepEqual(cold.terminal_error, state.terminal_error);
+      assert.equal(setup.api.seen().length, requests);
       assert.equal(commentSends(setup.api).length, 0);
       assert.equal(setup.state.comments.length, 0);
       await reopened.close();
