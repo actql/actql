@@ -399,12 +399,14 @@ async function installation(t: TestContext, {readable = ['Test_Record__c'], adop
     connection, adopt, openAdopted};
 }
 
-test('a missing Salesforce publication refuses Host startup without provider I/O',
-  async t => {
+testAdoptedSource('a missing Salesforce publication refuses Host startup without provider I/O',
+  async (t, transport) => {
     const setup = await installation(t);
+    await setup.publish();
+    await setup.adopt();
+    await rm(setup.profile.publicationPath);
     const start = setup.org.seen.length;
-    // A Host start without a publication refuses before any provider I/O.
-    await assert.rejects(setup.open(), error => {
+    await assert.rejects(setup.openAdopted(transport), error => {
       assert.equal((error as HostError).code,'InstalledHostInitializationFailed');
       assert.equal((error as HostError).primaryFailure?.code,'SalesforcePublicationMissing');
       assert.strictEqual((error as HostError).cause,(error as HostError).primaryFailure,'The same missing publication remains primary');
