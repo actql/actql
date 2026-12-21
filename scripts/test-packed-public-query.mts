@@ -265,6 +265,7 @@ for (const [source, destination] of [
   ['scripts/fixtures/string-values-restart.mjs', 'string-values-restart.mjs'],
   ['scripts/fixtures/retained-fixture-values.mjs', 'retained-fixture-values.mjs'],
   ['scripts/fixtures/infer-source-expectation.mjs', 'infer-source-expectation.mjs'],
+  ['scripts/fixtures/installed-infer-fixture.mjs', 'installed-infer-fixture.mjs'],
   ['scripts/fixtures/packed-infer-source.mjs', 'packed-infer-source.mjs'],
   ['scripts/fixtures/committed-model-settlement.fixture.mjs', 'committed-model-settlement.fixture.mjs'],
   ['scripts/fixtures/packed-public-query.mjs', 'acceptance.mjs'],

@@ -35,11 +35,13 @@ function expectedSelection(inputFieldsOnly: boolean) {
     positiveCases: ['minimal', 'folded-input', 'quoted-input'],
     refusalCases: ['unknown-input', 'duplicate-input'],
     runtimeRefusalCases: [],
+    terminalFailureCases: [],
     captureCases: ['minimal'],
   } : {
     positiveCases: fullPositiveCases,
     refusalCases: fullRefusalCases,
     runtimeRefusalCases: fullRuntimeRefusalCases,
+    terminalFailureCases: ['provider-error'],
     captureCases: fullCaptureCases,
   };
 }
@@ -51,6 +53,9 @@ function expectedCommands(selection: Selection) {
     ...selection.positiveCases.map(name => [transport, 'success', name]),
     ...selection.refusalCases.map(name => [transport, 'refusal', name]),
     ...selection.runtimeRefusalCases.map(name => [transport, 'runtime-refusal', name]),
+    ...selection.terminalFailureCases.flatMap(name => [
+      [transport, 'terminal-failure', name], [transport, 'terminal-reread', name],
+    ]),
     ...selection.captureCases.flatMap(name => [
       [transport, 'capture', name], [transport, 'replay', name],
     ]),
@@ -62,6 +67,7 @@ function expectedProviderCalls(selection: Selection) {
     ...selection.positiveCases
       .filter(name => !['empty', 'folded-empty'].includes(name))
       .map(name => `${transport}:success:${name}`),
+    ...selection.terminalFailureCases.map(name => `${transport}:terminal-failure:${name}`),
     ...selection.captureCases.map(name => `${transport}:capture:${name}`),
   ]);
 }
@@ -111,8 +117,8 @@ for (const inputFieldsOnly of [false, true]) {
     const f = await fixture(t, inputFieldsOnly);
     await exercisePackedInferSource(f.options);
     assert.deepEqual(f.calls, f.commands);
-    assert.equal(f.calls.length, inputFieldsOnly ? 14 : 86);
-    assert.equal(f.providerCalls.length, inputFieldsOnly ? 8 : 50);
+    assert.equal(f.calls.length, inputFieldsOnly ? 14 : 90);
+    assert.equal(f.providerCalls.length, inputFieldsOnly ? 8 : 52);
     assert.deepEqual(await f.provenance(), {
       sourceSha, commonConnectionSha, ...f.selection,
     });
@@ -127,6 +133,7 @@ for (const inputFieldsOnly of [false, true]) {
 for (const failAt of [
   'local:refusal:historical-key-hidden-lookup',
   'local:runtime-refusal:guard-duplicate',
+  'local:terminal-reread:provider-error',
   'local:capture:historical-key-frozen',
   'local:replay:historical-key-frozen',
 ]) {
@@ -188,7 +195,7 @@ test('Source INFER retains the public implicit main Result for success and refus
   for (const call of reads) assert.equal(call.arguments[0]?.name, 'resultName');
   const unavailable = nodes.filter(node => node.type === 'MemberExpression' &&
     node.object.type === 'MemberExpression' && node.object.property.name === 'result_availability');
-  assert.equal(unavailable.length, 2);
+  assert.equal(unavailable.length, 3);
   for (const field of unavailable) {
     assert.equal(field.computed, true);
     assert.equal(field.property.name, 'resultName');

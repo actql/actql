@@ -5,7 +5,8 @@ import {createServer} from 'node:https';
 import type {AddressInfo} from 'node:net';
 import {join, resolve} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
-import {connect} from '@actql/node';
+import {ClientError, connect} from '@actql/node';
+import {program as originalModelProgram} from './installed-infer-fixture.mjs';
 import {withPackedAdoptedHost} from './packed-adopted-source-free.mjs';
 import {stopAfterCommittedModelSettlement} from './committed-model-settlement.fixture.mjs';
 import {sourceCases, sourceRefusals, sourceRuntimeRefusals}
@@ -16,7 +17,10 @@ import {sourceCases, sourceRefusals, sourceRuntimeRefusals}
 const resultName = 'main';
 const [transport, phase, caseName = 'minimal'] = process.argv.slice(2);
 assert.ok(['local', 'remote'].includes(transport));
-assert.ok(['success', 'capture', 'replay', 'refusal', 'runtime-refusal'].includes(phase));
+assert.ok(['success', 'capture', 'replay', 'refusal', 'runtime-refusal',
+  'terminal-failure', 'terminal-reread'].includes(phase));
+const terminalFailure = phase === 'terminal-failure' || phase === 'terminal-reread';
+const originalPhase = phase === 'replay' ? 'capture' : terminalFailure ? 'terminal-failure' : phase;
 const fixture: typeof sourceCases[keyof typeof sourceCases] & {
   inputWire?: string;
   noResponse?: boolean;
@@ -24,18 +28,18 @@ const fixture: typeof sourceCases[keyof typeof sourceCases] & {
 const source = phase === 'refusal' ? sourceRefusals[caseName as keyof typeof sourceRefusals] :
   phase === 'runtime-refusal' ? sourceRuntimeRefusals[caseName as keyof typeof sourceRuntimeRefusals] : fixture?.source;
 assert.equal(typeof source, 'string', 'select one explicitly authored input');
-const root = join(process.cwd(), `${transport}-${caseName}-${phase === 'replay' ? 'capture' : phase}`);
-const requestId = `packed-infer-source-${transport}-${caseName}-${phase === 'replay' ? 'capture' : phase}`;
+const root = join(process.cwd(), `${transport}-${caseName}-${originalPhase}`);
+const requestId = `packed-infer-source-${transport}-${caseName}-${originalPhase}`;
 const tls = {cert: readFileSync('remote.crt'), key: readFileSync('remote.key')};
 const model = 'packed-risk-model';
 const endpointFile = join(root, 'model-peer.json');
-const replay = phase === 'replay';
+const replay = phase === 'replay' || phase === 'terminal-reread';
 let calls = 0;
 let peerFailure: unknown;
 const peer = createServer(tls, async (request, response) => {
   calls++;
   try {
-    assert.notEqual(phase, 'replay', 'retained capture must not redispatch');
+    assert.equal(replay, false, 'retained Model work must not redispatch');
     assert.notEqual(phase, 'refusal', 'invalid Source must not dispatch a Model');
     assert.notEqual(phase, 'runtime-refusal', 'ASSERT UNIQUE must precede Model dispatch');
     assert.equal(request.method, 'POST');
@@ -80,8 +84,8 @@ try {
   if (!replay) {
     const adopter = process.env.ACTQL_TEST_INFER_SOURCE_ADOPTER;
     assert(adopter);
-    execFileSync(process.execPath, [adopter, root, endpoint, transport, resolve('remote.crt')],
-      {timeout: 30000, stdio: 'inherit'});
+    execFileSync(process.execPath, [adopter, root, endpoint, transport, resolve('remote.crt'),
+      ...(terminalFailure ? ['--allow-run-cancellation'] : [])], {timeout: 30000, stdio: 'inherit'});
     writeFileSync(endpointFile, JSON.stringify(endpoint), {flag: 'wx'});
   }
   if (phase === 'capture') stopAfterCommittedModelSettlement({
@@ -95,6 +99,54 @@ try {
   await withPackedAdoptedHost({...ingress, directory: root, realization: 'source-free-values'}, async options => {
     const client = await connect(options);
     try {
+      if (terminalFailure) {
+        const stage = originalModelProgram.stages[0];
+        const steps = stage.steps.map(step => step.infer
+          ? {...step, infer: {...step.infer, on_non_success: 'fail'}}
+          : step);
+        const program = {...originalModelProgram, stages: [{...stage, steps}],
+          results: {[resultName]: originalModelProgram.results.answer}};
+        if (!replay) {
+          try {
+            await client.start(program, {requestId});
+          } catch (error) {
+            // The original Run is addressable even if submit cannot send its
+            // success reply on the failed driver's execution path.
+            assert.ok(error instanceof ClientError);
+            assert.equal(error.code, 'SubmissionUnknown');
+          }
+        }
+        const lookup = await client.lookupRequest(requestId);
+        assert.equal(lookup.kind, 'found');
+        const run = await client.attach(lookup.ref);
+        const saved = await run.status();
+        assert.equal(saved.status, 'failed');
+        assert.equal(saved.terminal_error?.code, 'ACTQL_E_MODEL_PROVIDER_ERROR');
+        assert.ok(saved.control);
+        assert.equal(saved.control.physical_stop, 'confirmed');
+        assert.equal(saved.result_available, false);
+        assert.equal(saved.result_availability?.[resultName]?.reason, 'not_published');
+        const custody = join(root, 'failed-model.json');
+        if (replay) {
+          assert.deepEqual({ref: run.ref, state: saved}, JSON.parse(readFileSync(custody, 'utf8')));
+          const cancelled = await run.cancel();
+          assert.equal(cancelled.kind, 'already_satisfied');
+          assert.equal(cancelled.cancellation.kind, 'already_terminal');
+          assert.equal(cancelled.cancellation.revision, saved.control.revision);
+          const requestCancellation = await client.cancelRequest(requestId);
+          assert.equal(requestCancellation.kind, 'already_terminal');
+          assert.equal(requestCancellation.revision, saved.control.revision);
+          assert.deepEqual(requestCancellation.ref, run.ref);
+          assert.deepEqual(await run.status(), saved);
+        } else {
+          writeFileSync(custody, JSON.stringify({ref: run.ref, state: saved}),
+            {flag: 'wx', mode: 0o600});
+        }
+        assert.equal(calls, replay ? 0 : 1);
+        console.log(JSON.stringify({transport, phase, ref: run.ref, status: saved.status,
+          terminalError: saved.terminal_error, controlRevision: saved.control.revision, calls}));
+        return;
+      }
       // Persist the original epoch-bound identity before submit/capture. Replay
       // must use this reference, never create new work under a reconnect's epoch.
       const referenceFile = join(root, 'submission-ref.json');

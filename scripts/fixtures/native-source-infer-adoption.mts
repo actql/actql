@@ -9,7 +9,7 @@ import {writeAdoptedModelAuthorization} from './adopted-model-authorization.mjs'
 import {configuration} from './installed-infer-fixture.mjs';
 import {adoptNativeLocalForTest} from './native-local-adoption.mjs';
 
-const [directory, endpoint, mode, certificate] = process.argv.slice(2);
+const [directory, endpoint, mode, certificate, option] = process.argv.slice(2);
 assert(mode === 'local' || mode === 'remote');
 const runtime = await realpath('node_modules/@actql/local-node/_build/local-runtime');
 const read = async (file: string) => JSON.parse(await readFile(file, 'utf8'));
@@ -25,7 +25,7 @@ const capacity = base.host_policy_profile.capacity;
 const source = await writeFiniteValuesOperatorFixture({
   artifactDirectory: runtime, artifact, directory, configuredHttps: mode === 'remote', capacity,
   // Use the Model fixture's object allowance for the saved evidence and Result.
-  storeObjects: 32,
+  storeObjects: 32, cancellation: option === '--allow-run-cancellation',
 });
 const prompt = {
   version: 'actql-model-prompt/0.1',
