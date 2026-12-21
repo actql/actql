@@ -4,7 +4,9 @@ import {mkdtemp, readFile, realpath, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {getSubmissionOutcome} from '../../packages/sdk/index.mjs';
+import {adoptValuesHost} from './fixtures/adopted-values-host.mjs';
 import {observeHostSqlite} from './fixtures/host-sqlite-observation.mjs';
+import {prepareSourceNodeClient} from './fixtures/source-node-client.mjs';
 import {localSqliteCombinedFormat} from '../store-local/local-sqlite-format.generated.mjs';
 import {clientValuesDiscloseSubmitProblem} from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import {createSubmissionDisclosure} from './client-submission.mjs';
@@ -75,14 +77,17 @@ test('combined Local Host retains the original preparation refusals across reope
   const directory = join(await realpath(root), 'host');
   const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
   const inspect = observeHostSqlite(t, path => path === join(directory, stateDirectory, journalDatabaseFile));
-  const {connectEmbeddedLocal} = await import('./embedded-local.mjs');
   let client, dispatches = 0;
   t.after(async () => {
     await client?.close();
     await rm(root, {recursive: true, force: true});
   });
-  const open = () => connectEmbeddedLocal({mode: 'local', owner: 'local', durability: 'durable',
-    installation: {directory, beforeDispatch() {dispatches++;}}});
+  await adoptValuesHost(directory, {});
+  const {connect} = await prepareSourceNodeClient({duckdb: false});
+  const open = () => connect({mode: 'local', owner: 'local', durability: 'durable',
+    installation: {directory, authorization: {
+      observe(name) {if (name === 'physical_start_reserved') dispatches++;},
+    }}});
   const census = () => inspect(prepare => {
     const {runs, submissions} = prepare(`SELECT
       (SELECT COUNT(*) FROM actql_records WHERE namespace = 'client_runs') AS runs,

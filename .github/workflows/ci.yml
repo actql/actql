@@ -1963,7 +1963,6 @@ jobs:
           adapters/host-node/source-request-lineage.test.mjs
           adapters/host-node/journal-lifecycle-limits.test.mjs
           adapters/host-node/client-pre-admission-refusal.test.mjs
-          adapters/host-node/client-timestamp-pattern-refusal.test.mjs
           adapters/host-node/submission-epoch-public.test.mjs
           adapters/host-node/client-named-submission-host.integration.test.mjs
           packages/sdk/submission-identity.test.mjs
@@ -2059,6 +2058,7 @@ jobs:
           scripts/packed-package-boundaries.test.mjs
           packages/sdk/index.test.mjs
           adapters/host-node/client-values-row-limit.test.mjs
+          adapters/host-node/client-timestamp-pattern-refusal.test.mjs
           scripts/connector-authoring.cli.test.mjs
           scripts/fixtures/external-rest/preparation.test.mjs
           adapters/host-node/client-workspace-installed.test.mjs
