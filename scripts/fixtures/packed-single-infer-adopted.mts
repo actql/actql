@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
 import {sign} from 'node:crypto';
-import {appendFileSync, existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync} from 'node:fs';
+import {appendFileSync, existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync, writeSync} from 'node:fs';
 import type {AddressInfo} from 'node:net';
 import {join} from 'node:path';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
@@ -10,21 +10,29 @@ import {signCheckpointAnswer, type CheckpointSummary} from '@actql/sdk';
 import {expected, program} from './installed-infer-fixture.mjs';
 import {withPackedAdoptedHost} from './packed-adopted-source-free.mjs';
 import {packedInferHttpPeer} from './packed-infer-http-peer.mjs';
+import {stopAfterCommittedModelSettlement} from './committed-model-settlement.fixture.mjs';
 
 const [mode, transport] = process.argv.slice(2);
-assert.ok(['success', 'failure', 'approval-wait', 'approval-approve', 'approval-replay'].includes(mode));
+assert.ok(['success', 'cancel', 'failure', 'capture', 'replay', 'approval-wait', 'approval-approve',
+  'approval-replay', 'approval-stop-wait', 'approval-stop-cancel', 'approval-stop-replay'].includes(mode));
 assert(transport === 'local' || transport === 'http');
 const hostMode = transport === 'local' ? 'local' : 'remote';
 const approval = mode.startsWith('approval-');
-const waiting = mode === 'approval-wait';
-const cold = mode === 'approval-replay';
-const reopening = cold || mode === 'approval-approve';
+const approvalStop = mode.startsWith('approval-stop-');
+const held = mode === 'cancel' || mode === 'approval-stop-cancel';
+const waiting = mode === 'approval-wait' || mode === 'approval-stop-wait';
+const captureReplay = mode === 'replay';
+const approvalReplay = mode === 'approval-replay' || mode === 'approval-stop-replay';
+const cold = captureReplay || approvalReplay;
+const reopening = cold || mode === 'approval-approve' || mode === 'approval-stop-cancel';
 const overrun = mode === 'failure';
 const submittedProgram = structuredClone(program);
 const text = approval ? 'urgent e\u0301 \u00e9\r\nline' : 'urgent';
 submittedProgram.stages[0]!.steps[0]!.values!.rows[0]!.text = text;
 const parent = realpathSync(process.cwd());
-const directory = join(parent, transport, approval ? 'approval' : mode);
+const directory = join(parent, transport, approvalStop ? 'approval-stop' : approval ? 'approval' : captureReplay ? 'capture' : mode);
+const boundaryPath = join(parent, `capture-boundary-${transport}.json`);
+type CaptureBoundary = {boundary: string; calls: number; runId: string; pid: number};
 const certificateRoot = join(parent, transport, 'adopted-tls');
 mkdirSync(certificateRoot, {recursive: true, mode: 0o700});
 const certificatePath = join(certificateRoot, 'host.crt');
@@ -39,13 +47,19 @@ const read = <T,>(name: string): T => JSON.parse(readFileSync(join(directory, na
 const save = (name: string, value: unknown) => writeFileSync(join(directory, name), JSON.stringify(value),
   {flag: 'wx', mode: 0o600});
 const priorCertificates = getCACertificates('default');
+const peerEntered = Promise.withResolvers<void>();
+const releasePeer = Promise.withResolvers<void>();
 let calls = 0;
-const peer = packedInferHttpPeer(tls, input => {
+const peer = packedInferHttpPeer(tls, async input => {
   calls++;
   assert.equal(calls, 1);
   assert.ok(!waiting && !cold, 'Saved responses and unsigned requests cannot dispatch');
   assert.equal(input, text);
   appendFileSync(join(parent, 'provider-calls.jsonl'), JSON.stringify({mode, transport}) + '\n');
+  if (held) {
+    peerEntered.resolve();
+    await releasePeer.promise;
+  }
   return {id: 'packed-request', risk: 'high', completionTokens: overrun ? 1000 : 2};
 });
 const {server} = peer;
@@ -60,7 +74,8 @@ try {
     assert(adopter);
     const endpoint = `https://localhost:${(server.address() as AddressInfo).port}/v1/chat/completions`;
     execFileSync(process.execPath, [adopter, directory, endpoint, hostMode, certificatePath,
-      '--result-answer', ...(approval ? ['--delegate-model'] : [])], {timeout: 30000, stdio: 'inherit'});
+      '--result-answer', ...(approval ? ['--delegate-model'] : []),
+      ...(held || approvalStop ? ['--allow-run-cancellation', '--hold-provider'] : [])], {timeout: 30000, stdio: 'inherit'});
     save('model-peer.json', endpoint);
   }
   setDefaultCACertificates([...priorCertificates, tls.cert.toString('utf8')]);
@@ -71,10 +86,12 @@ try {
     finally { await client.close(); }
   });
 } finally {
+  releasePeer.resolve();
   server.closeAllConnections();
   try {
     if (server.listening) await new Promise<void>((done, reject) => server.close(error => error ? reject(error) : done()));
   } finally {setDefaultCACertificates(priorCertificates);}
+  if (cold) assert.equal(calls, 0, 'cold replay must not send to the provider');
   peer.assertHealthy();
 }
 
@@ -83,6 +100,53 @@ async function exercise(client: Client) {
   const signal = AbortSignal.timeout(20000);
   const submissionRef = reopening ? read<SubmissionRef>('submission.json') : client.newSubmission({nonce: 'packed-single-infer'});
   if (!reopening) save('submission.json', submissionRef);
+  if (mode === 'capture') {
+    stopAfterCommittedModelSettlement({
+      stop(boundary, _detail, runId) {
+        assert.equal(calls, 1);
+        const captured: CaptureBoundary = {boundary, calls, runId, pid: process.pid};
+        writeFileSync(boundaryPath, JSON.stringify(captured), {flag: 'wx', mode: 0o600});
+        writeSync(1, JSON.stringify({mode, transport, ...captured}) + '\n');
+        process.exit(0);
+      },
+    });
+  }
+  const captured: CaptureBoundary | undefined = captureReplay
+    ? JSON.parse(readFileSync(boundaryPath, 'utf8')) : undefined;
+  const retained = captured === undefined ? undefined : await client.lookupSubmission(submissionRef, {signal});
+  if (captured !== undefined) {
+    assert.equal(captured.boundary, 'infer_model_settlement_committed');
+    assert.equal(captured.calls, 1);
+    assert.notEqual(captured.pid, process.pid);
+    assert.ok(retained?.kind === 'ready', 'the capture must retain the original accepted admission');
+    assert.deepEqual(retained.submissionRef, submissionRef);
+  }
+  if (mode === 'cancel') {
+    const started = client.start(submittedProgram, {submissionRef, signal});
+    const outcome = started.then(run => ({run}), error => ({error}));
+    try {
+      await Promise.race([peerEntered.promise, outcome.then(completed => {
+        if ('error' in completed) throw completed.error;
+        assert.fail('Model submit returned before the held provider entered');
+      })]);
+      const active = await client.lookupSubmission(submissionRef, {signal});
+      assert.equal(active.kind, 'ready');
+      const run = await client.attach(active.admission.ref, {signal});
+      await cancelHeldRun(run, signal, {returned: async () => {
+        const completed = await outcome;
+        if ('run' in completed) {
+          assert.deepEqual(completed.run.ref, run.ref);
+        } else {
+          assert.ok(completed.error instanceof ClientError);
+          assert.equal(completed.error.code, 'SubmissionUnknown');
+        }
+      }});
+    } finally {
+      releasePeer.resolve();
+      await outcome;
+    }
+    return;
+  }
   let run;
   try {
     run = await client.start(submittedProgram, {submissionRef, signal});
@@ -91,6 +155,11 @@ async function exercise(client: Client) {
     const saved = await client.lookupSubmission(submissionRef, {signal});
     assert.equal(saved.kind, 'ready');
     run = await client.attach(saved.admission.ref, {signal});
+  }
+  if (retained?.kind === 'ready') assert.deepEqual(run.ref, retained.admission.ref);
+  if (mode === 'capture') {
+    const state = await run.wait({until: 'terminal', signal});
+    assert.fail(`Capture reached ${state.status} without the committed Model settlement cut`);
   }
   if (waiting) {
     const state = await run.wait({signal});
@@ -112,9 +181,10 @@ async function exercise(client: Client) {
     console.log(JSON.stringify({mode, transport, status: state.status, calls, runId: state.run_id}));
     return;
   }
-  const original = reopening ? read<{ref: RunReference; runId: string; summary: CheckpointSummary}>('approval-run.json') : undefined;
+  const original = approval && reopening
+    ? read<{ref: RunReference; runId: string; summary: CheckpointSummary}>('approval-run.json') : undefined;
   if (original !== undefined) assert.deepEqual(run.ref, original.ref);
-  if (mode === 'approval-approve') {
+  if (mode === 'approval-approve' || mode === 'approval-stop-cancel') {
     assert(original);
     const state = await run.status({signal});
     assert.equal(state.status, 'waiting_checkpoint');
@@ -130,20 +200,86 @@ async function exercise(client: Client) {
     assert.equal(committed.results[0].decision, 'approved');
     assert.equal(committed.results[0].checkpointCid, original.summary.checkpointCid);
     save('signed-answer.json', {answer, resolution: committed.results[0]});
+    if (mode === 'approval-stop-cancel') {
+      await peerEntered.promise;
+      await cancelHeldRun(run, signal, {runId: original.runId});
+      return;
+    }
   }
-  if (cold) {
+  if (approvalReplay) {
     type Answer = Awaited<ReturnType<typeof signCheckpointAnswer>>;
     const {answer, resolution} = read<{answer: Answer; resolution: object}>('signed-answer.json');
     const repeated = await client.resolveCheckpoints([answer], {signal});
     assert.deepEqual(repeated.results, [{...resolution, status: 'duplicate'}]);
   }
-  const terminal = cold ? await run.status({signal}) : await run.wait({until: 'terminal', signal});
-  assert.equal(terminal.status, overrun ? 'failed' : 'succeeded', JSON.stringify(terminal));
-  assert.equal(terminal.result_available, !overrun);
+  // Start with a direct observation of the admitted Run. If that succeeds in
+  // a nonterminal state, wait for the same Run to finish before checking its Result.
+  const observed = cold ? await run.status({signal}) : undefined;
+  if (captured !== undefined && observed !== undefined) {
+    assert.equal(observed.run_id, captured.runId);
+    console.log(JSON.stringify({mode, transport, observation: 'first-status', status: observed.status,
+      resultAvailable: observed.result_available, calls, runId: observed.run_id}));
+  }
+  const terminal = observed === undefined || (captureReplay && observed.status === 'running')
+    ? await run.wait({until: 'terminal', signal}) : observed;
+  assert.equal(terminal.status, approvalStop ? 'needs_reconciliation' : overrun ? 'failed' : 'succeeded',
+    JSON.stringify(terminal));
+  assert.equal(terminal.result_available, !overrun && !approvalStop);
   if (original !== undefined) assert.equal(terminal.run_id, original.runId);
-  if (overrun) await assert.rejects(run.result('answer').all({signal}));
+  if (captured !== undefined) assert.equal(terminal.run_id, captured.runId);
+  if (approvalStop) {
+    const saved = read<{state: typeof terminal; pid: number}>('confirmed-stop.json');
+    assert.notEqual(process.pid, saved.pid);
+    assert.deepEqual(terminal, saved.state);
+    await assert.rejects(run.result('answer').all({signal}));
+  } else if (overrun) await assert.rejects(run.result('answer').all({signal}));
   else assert.deepEqual(await run.result('answer').all({signal}), expected);
   assert.equal(calls, cold ? 0 : 1);
   console.log(JSON.stringify({mode, transport, status: terminal.status, resultAvailable: terminal.result_available,
     calls, ref: run.ref, runId: terminal.run_id}));
+}
+
+async function cancelHeldRun(run: Awaited<ReturnType<Client['attach']>>, signal: AbortSignal,
+  {runId, returned}: {runId?: string; returned?: () => Promise<void>}) {
+  const active = await run.status({signal});
+  if (runId !== undefined) assert.equal(active.run_id, runId);
+  assert.equal(active.result_available, false);
+  assert.ok(active.control);
+  const reply = await run.cancel({expectedRevision: active.control.revision, signal});
+  assert.equal(reply.kind, 'accepted');
+  assert.equal(reply.cancellation.kind, 'accepted');
+  assert.deepEqual(reply.cancellation.ref, run.ref);
+  const beforeStop = await run.status({signal});
+  assert.equal(beforeStop.run_id, active.run_id);
+  assert.ok(beforeStop.control);
+  assert.equal(beforeStop.control.cancellation_requested, true);
+  assert.equal(beforeStop.control.physical_stop, 'unknown');
+  assert.equal(beforeStop.control.revision, reply.cancellation.revision);
+  assert.notEqual(beforeStop.status, 'cancelled');
+  assert.notEqual(beforeStop.status, 'succeeded');
+  assert.equal(beforeStop.result_available, false);
+  assert.equal(calls, 1);
+  releasePeer.resolve();
+  // A first Values observation can start at its own result revision. Wait
+  // for the original submit to return before reading its control state.
+  if (returned !== undefined) await returned();
+  let stopped = await run.status({signal});
+  while (stopped.control?.physical_stop !== 'confirmed') {
+    signal.throwIfAborted();
+    stopped = await run.wait({since: stopped.revision, signal});
+  }
+  // The real HTTP response was held until cancellation. The host fenced Raw
+  // capture, so physical retirement confirms stop while the attempt is unknown.
+  assert.equal(stopped.status, 'needs_reconciliation', JSON.stringify(stopped));
+  assert.deepEqual(stopped.next_action, {kind: 'reconcile_run', reason: 'execution_unknown'});
+  assert.equal(stopped.run_id, beforeStop.run_id);
+  assert.ok(stopped.control);
+  assert.equal(stopped.control.cancellation_requested, true);
+  assert.equal(stopped.control.revision, beforeStop.control.revision + 1);
+  assert.equal(stopped.result_available, false);
+  assert.equal(stopped.result_availability.answer.reason, 'not_published');
+  await assert.rejects(run.result('answer').all({signal}));
+  save('confirmed-stop.json', {state: stopped, pid: process.pid});
+  console.log(JSON.stringify({mode, transport, runId: stopped.run_id,
+    beforePhysicalStop: beforeStop.status, afterPhysicalStop: stopped.status, calls}));
 }

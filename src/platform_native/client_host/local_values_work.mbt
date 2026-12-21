@@ -30,7 +30,7 @@ priv enum NativeValuesWorkStart {
 ///|
 priv struct NativeResumedValuesStart {
   journal : NativeClientRunJournal
-  claim : NativeClaimedModelResume
+  owner : NativeModelCompletionOwner
   binding : String
   clock : () -> String
 }
@@ -47,7 +47,7 @@ fn NativeValuesWorkStart::journal(self : Self) -> NativeClientRunJournal {
 fn NativeValuesWorkStart::request(self : Self) -> @host.ClientRequestIdentity {
   match self {
     FirstValuesStart(start) => start.request
-    ResumedModelValuesStart(start) => start.claim.selected.request()
+    ResumedModelValuesStart(start) => start.owner.request()
   }
 }
 
@@ -287,7 +287,7 @@ fn prepare_native_client_local_values_work(
   managed~ : @local.ClientInstalledManagedRun? = None,
   decision_store~ : @publication_store.Store? = None,
   scheduled_model~ : @local.LocalScheduledModelDriver? = None,
-  resumed_model~ : (NativeClaimedModelResume, String, () -> String)? = None,
+  resumed_model~ : (NativeModelCompletionOwner, String, () -> String)? = None,
 ) -> Result[NativeLocalPreparedValuesTasks, NativeClientValuesWorkFailure] {
   if !current() {
     return Err(
@@ -339,13 +339,13 @@ fn prepare_native_client_local_values_work(
   // The existing acceptance transaction must already own this exact Run.
   // Unresolved history cannot be repaired by installing a supplied definition.
   let resumed = match resumed_model {
-    Some((claim, namespace_id, clock)) => {
+    Some((owner, namespace_id, clock)) => {
       guard original_access is Some(access) && decision_store is Some(store) else {
         return Err(local_values_work_failure(Configuration))
       }
       match
         access.admit_resumed_model_values_start(
-          claim, store, namespace_id, clock,
+          owner, store, namespace_id, clock,
         ) {
         Ok(value) => Some(value)
         Err(issue) => return Err(local_values_work_failure(issue))

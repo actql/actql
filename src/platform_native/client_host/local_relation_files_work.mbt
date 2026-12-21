@@ -307,7 +307,7 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
       guard decision_store is Some(store) else { return refuse(Configuration) }
       match
         access.base.admit_resumed_model_values_start(
-          recovery.claim,
+          CheckpointOwner(recovery.claim),
           store,
           namespace_id,
           current_time,

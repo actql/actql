@@ -199,7 +199,7 @@ pub fn prepare_native_client_resumed_model_http_work(
     namespace_id,
     current_time,
     output_receivers,
-    Some({ claim, connection, mode: ClaimedModel, }),
+    Some({ owner: CheckpointOwner(claim), connection, mode: ClaimedModel, }),
   )
 }
 
@@ -267,7 +267,7 @@ fn prepare_owned_native_client_model_http_work(
       ) => {
         host.journal
         .require_resumed_model_work_run(
-          resumed.claim,
+          resumed.owner,
           binding,
           operations.reads,
           () => {
@@ -424,20 +424,23 @@ fn NativeClientRunJournal::require_unstarted_model_work_run(
 ///|
 fn NativeClientRunJournal::require_resumed_model_work_run(
   self : Self,
-  claim : NativeClaimedModelResume,
+  owner : NativeModelCompletionOwner,
   binding : String,
   reads : NativeClientJournalReadAccess,
   current : () -> Bool,
   at : String,
 ) -> Result[Unit, NativeClientRunJournalIssue] {
-  let request = claim.original.request
+  let request = match owner {
+    CheckpointOwner(claim) => claim.original.request
+    SettledOwner(settled) => settled.request
+  }
   guard current() else { return Err(AuthorizationDenied) }
   let run = match self.retained(request, reads=Some(reads)) {
     Ok(Some(record)) => record
     Ok(None) => return Err(ForeignRun)
     Err(issue) => return Err(issue)
   }
-  guard claim.owns_recorded_model_response(run, at) &&
+  guard owner.owns_recorded_model_response(run, at) &&
     !run.cancellation_requested() &&
     run.publication_binding == Some(binding) &&
     current() else {
@@ -450,11 +453,17 @@ fn NativeClientRunJournal::require_resumed_model_work_run(
 fn NativeClientModelHttpWork::bind_preflight(
   self : Self,
   active : @infer.Execution,
+  completion_only~ : Bool = false,
 ) -> Result[Unit, NativeClientMockModelIssue] {
   let policy = self.installation.run_policy
   @infer.bind_quantity_capacity(active, policy.quantities)
   .bind(_ => {
     @infer.bind_physical_preflight(active, request => {
+      // Core keeps the physical provider's bounded setup shape. The settled
+      // send mask is empty, and even an unexpected preflight cannot open I/O.
+      if completion_only {
+        return Err(@model.CallEntryRefused)
+      }
       let slot = request.slot
       if slot < 0 || slot >= self.plans.length() || self.plans[slot] is Some(_) {
         return Err(@model.RequestIdentity)

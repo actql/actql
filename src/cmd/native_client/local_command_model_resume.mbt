@@ -233,8 +233,8 @@ async fn LocalCommandPreparationOriginal::run_original_model_resume(
     @local_host.OriginalModelResumeNotClaimed(_) =>
       stop("LocalOriginalModelClaimUnavailable")
   }
-  let plan = execution.recovery.plan
-  let definition = execution.recovery.original.definition
+  let plan = execution.plan
+  let definition = execution.original.definition
   let publication = match
     execution.prepare_publication(
       host,

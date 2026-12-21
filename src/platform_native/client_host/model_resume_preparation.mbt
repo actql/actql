@@ -242,10 +242,11 @@ pub fn NativeClientMockModelWork::original_model_renew_after_ms(
 ) -> Int64? {
   guard self.resumption is Some(resumed) &&
     self.observation_time is Some(at) &&
-    @checkpoint.model_invocation_grant_current(resumed.claim.original.grant, at) else {
+    resumed.owner is CheckpointOwner(claim) &&
+    @checkpoint.model_invocation_grant_current(claim.original.grant, at) else {
     return None
   }
-  Some(resumed.claim.renew_after_ms())
+  Some(claim.renew_after_ms())
 }
 
 ///|
@@ -316,7 +317,7 @@ fn NativeLocalJournalCapture::original_model_resume_read_funding(
       .map_err(_ => CapacityExceeded)
     },
     bytes => {
-      if self.fund_model_waiting_store(bytes) {
+      if self.fund_model_captured_input_store(bytes) {
         Ok(())
       } else {
         Err(CapacityExceeded)
@@ -360,7 +361,8 @@ pub struct NativeSavedModelWorkPreparation[Providers] {
 pub fn[Input] prepare_native_saved_model_request(
   owner : @local.ClientRequestPreparation[Input],
   input : Input,
-  selected : NativeLocalCheckpointSelection,
+  request : @host.ClientRequestIdentity,
+  definition_cid : String,
   saved : @host.ClientModelResumePreparationOriginal,
 ) -> (
   @host.ClientTaskRunMaterials,
@@ -370,8 +372,8 @@ pub fn[Input] prepare_native_saved_model_request(
   @local.prepare_installed_saved_model_recovery(
     owner,
     input,
-    selected.request(),
-    selected.run_definition_cid(),
+    request,
+    definition_cid,
     saved,
     { text_time: false, veca: false, },
     { rela: true, sga: false, tea: false, calendar: false, text_rank: false, },
@@ -385,7 +387,7 @@ pub fn[Input] prepare_native_saved_model_request(
 /// original Request scope and Provider port, which this does not start.
 pub fn[Providers, Issue] prepare_native_saved_model_work(
   saved : @host.ClientModelResumePreparationOriginal,
-  selected : NativeLocalCheckpointSelection,
+  selected : NativeLocalCheckpointSelection?,
   result_policy_cid : String,
   compile : () -> Result[
     (
@@ -419,7 +421,7 @@ pub fn[Providers, Issue] prepare_native_saved_model_work(
       return Err(issue(SavedModelGraphUnavailable))
     }
     providers(graphs).bind(installed => {
-      native_saved_model_command_preparation(saved, selected, compiled)
+      native_saved_model_command_preparation(saved, compiled, selected)
       .map_err(cause => issue(SavedModelRequest(cause)))
       .bind(preparation => {
         let bounds = Array(capacity=graphs.length())
@@ -493,48 +495,18 @@ pub fn[Issue] NativeLocalJournalCapture::prepare_registered_model_resume_in_orig
   Issue,
 ] {
   approval().bind(approved => {
-    prepare_native_saved_model_work(
+    self
+    .prepare_original_model_recovery_plan(
       saved,
-      selected,
+      Some(selected),
       result_policy_cid,
+      configured,
       compile,
-      graphs => {
-        self
-        .prepare_model_http_recovery_originals_in_original_read(
-          configured,
-          graphs,
-          @host.client_local_model_task_limits(),
-          registered~,
-        )
-        .map_err(transport_issue)
-      },
-      count => {
-        guard @execution.preparation_array_representation(
-            1L,
-            count.to_int64(),
-            true,
-          )
-          is Some(array) else {
-          return false
-        }
-        let bound = @infer.prepared_composed_bounds_construction()
-        let n = count.to_int64()
-        self.prepare_model_entry_construction(
-          None,
-          additional_controls=Some({
-            record_headers: array.record_headers + n * bound.record_headers,
-            reference_slots: array.reference_slots + n * bound.reference_slots,
-            scalar_words: array.scalar_words + n * bound.scalar_words,
-            owned_utf16_units: array.owned_utf16_units +
-            n * bound.owned_utf16_units,
-            owned_wire_bytes: array.owned_wire_bytes +
-            n * bound.owned_wire_bytes,
-          }),
-        )
-        is Ok(_)
-      },
+      transport_issue,
       preparation_issue,
-    ).map(plan => {
+      registered~,
+    )
+    .map(plan => {
       compiled: plan.compiled,
       installed: approved.binding,
       providers: plan.providers.1,
@@ -545,15 +517,78 @@ pub fn[Issue] NativeLocalJournalCapture::prepare_registered_model_resume_in_orig
 }
 
 ///|
+fn[Issue] NativeLocalJournalCapture::prepare_original_model_recovery_plan(
+  self : Self,
+  saved : @host.ClientModelResumePreparationOriginal,
+  selected : NativeLocalCheckpointSelection?,
+  result_policy_cid : String,
+  configured : ArrayView[LocalModelHttpInstallationSettings],
+  compile : () -> Result[
+    (
+      @host.ClientTaskRunMaterials,
+      @host.ClientAuthoringContextPreparation,
+      @host.ClientCompiledRun,
+    ),
+    Issue,
+  ],
+  transport_issue : (NativeClientModelHttpIssue) -> Issue,
+  preparation_issue : (NativeSavedModelWorkIssue) -> Issue,
+  registered~ : (
+    NativeLocalPackagedRuntime,
+    NativeRegisteredModelRecoverySelector,
+  )? = None,
+) -> Result[NativeOriginalModelHttpRecoveryPlan, Issue] {
+  prepare_native_saved_model_work(
+    saved,
+    selected,
+    result_policy_cid,
+    compile,
+    graphs => {
+      self
+      .prepare_model_http_recovery_originals_in_original_read(
+        configured,
+        graphs,
+        @host.client_local_model_task_limits(),
+        registered~,
+      )
+      .map_err(transport_issue)
+    },
+    count => {
+      guard @execution.preparation_array_representation(
+          1L,
+          count.to_int64(),
+          true,
+        )
+        is Some(array) else {
+        return false
+      }
+      let bound = @infer.prepared_composed_bounds_construction()
+      let n = count.to_int64()
+      self.prepare_model_entry_construction(
+        None,
+        additional_controls=Some({
+          record_headers: array.record_headers + n * bound.record_headers,
+          reference_slots: array.reference_slots + n * bound.reference_slots,
+          scalar_words: array.scalar_words + n * bound.scalar_words,
+          owned_utf16_units: array.owned_utf16_units +
+          n * bound.owned_utf16_units,
+          owned_wire_bytes: array.owned_wire_bytes + n * bound.owned_wire_bytes,
+        }),
+      )
+      is Ok(_)
+    },
+    preparation_issue,
+  )
+}
+
+///|
 /// Bind the scheduler slot to the actual invocation scope carried by the
 /// acknowledged lease. The compiled order alone cannot select the approved Work.
 fn[Providers] NativeSavedModelWorkPreparation::claimed_occurrence(
   self : NativeSavedModelWorkPreparation[Providers],
-  claim : NativeClaimedModelResume,
+  input : @host.ClientModelResumeInputOriginal,
 ) -> (Int32, @host.ClientInferPlanGraph, @infer.Limits)? {
-  let scope = @publication.model_invocation_scope_boundary(
-    claim.original.input.scope,
-  )
+  let scope = @publication.model_invocation_scope_boundary(input.scope)
   for index, graph in self.materials.compilation.infers {
     if @host.client_infer_occurrence_coordinates(graph.occurrence).0.to_int64() ==
       scope.task_index {
@@ -571,7 +606,7 @@ fn NativeLocalJournalCapture::attach_original_model_http_resume_in_original_read
   runtime : NativeLocalPackagedRuntime,
   plan : NativeOriginalModelHttpRecoveryPlan,
   definition : @publication.PublicationContract,
-  claim : NativeClaimedModelResume,
+  owner : NativeModelCompletionOwner,
   operation : NativeLocalStoreOperation,
   store : @publication_store.Store,
   principal : String,
@@ -583,9 +618,22 @@ fn NativeLocalJournalCapture::attach_original_model_http_resume_in_original_read
   (Int32, Array[NativeClientMockModelWork]),
   NativeClientMockModelIssue,
 ] {
-  guard claim.permits_entry &&
-    plan.claimed_occurrence(claim) is Some((active, graph, _)) &&
-    @publication.model_invocation_scope_boundary(claim.original.input.scope).inference_barrier_cid ==
+  let input = match owner {
+    CheckpointOwner(claim) => {
+      guard claim.permits_entry else { return Err(ForeignOriginal) }
+      claim.original.input
+    }
+    SettledOwner(settled) => {
+      guard plan.materials.compilation.infers.length() == 1 &&
+        @publication.model_invocation_scope_boundary(settled.saved.input.scope).principal ==
+        principal else {
+        return Err(ForeignOriginal)
+      }
+      settled.saved.input
+    }
+  }
+  guard plan.claimed_occurrence(input) is Some((active, graph, _)) &&
+    @publication.model_invocation_scope_boundary(input.scope).inference_barrier_cid ==
     @host.client_infer_plan_graph_barrier_cid(graph) else {
     return Err(ForeignOriginal)
   }
@@ -619,7 +667,7 @@ fn NativeLocalJournalCapture::attach_original_model_http_resume_in_original_read
     }
     let mode = if index == active {
       ClaimedModel
-    } else if index < active {
+    } else if index < active && owner is CheckpointOwner(claim) {
       let (task, _, _) = @host.client_infer_occurrence_coordinates(
         graph.occurrence,
       )
@@ -638,7 +686,7 @@ fn NativeLocalJournalCapture::attach_original_model_http_resume_in_original_read
     }
     let attached = prepare_owned_native_client_model_http_work(
       operation,
-      claim.selected.request(),
+      owner.request(),
       plan.compiled,
       definition,
       graph,
@@ -650,7 +698,7 @@ fn NativeLocalJournalCapture::attach_original_model_http_resume_in_original_read
       namespace_id,
       clock,
       Some(installations),
-      Some({ claim, connection, mode, }),
+      Some({ owner, connection, mode, }),
     )
     match attached {
       Ok(work) => {
@@ -1076,17 +1124,25 @@ pub fn[Work, Issue] NativeLocalJournalCapture::claim_original_model_work(
 /// resume selection. This does not admit a submission or authorize a send.
 pub fn native_saved_model_command_preparation(
   original : @host.ClientModelResumePreparationOriginal,
-  selected : NativeLocalCheckpointSelection,
   compiled : @host.ClientCompiledRun,
+  selected : NativeLocalCheckpointSelection?,
 ) -> Result[NativeClientSubmittedPreparation, NativeClientRunJournalIssue] {
   // The Journal has already joined the submitted intent with this Run.
   // SameRequest includes the original caller input binding.
-  guard selected.checkpoint_kind() == @checkpoint.ModelInvocation &&
-    @host.client_request_identity_relation(selected.request(), original.request)
-    is @host.SameRequest &&
-    selected.run_definition_cid() ==
-    @publication.publication_contract_identity(original.definition) &&
-    original.effect is None &&
+  if selected is Some(selected) &&
+    (
+      selected.checkpoint_kind() != @checkpoint.ModelInvocation ||
+      @host.client_request_identity_relation(
+        selected.request(),
+        original.request,
+      ) !=
+      @host.SameRequest ||
+      selected.run_definition_cid() !=
+      @publication.publication_contract_identity(original.definition)
+    ) {
+    return Err(ForeignRun)
+  }
+  guard original.effect is None &&
     compiled.compilation is @host.Tasks(_) &&
     @host.client_compiled_run_has_infers(compiled) &&
     @host.check_client_compiled_run_definition(compiled, original.definition)
@@ -1504,7 +1560,7 @@ pub fn NativeClaimedModelResume::authorize_send_in_original_read(
 
 ///|
 priv struct NativeModelWorkResumption {
-  claim : NativeClaimedModelResume
+  owner : NativeModelCompletionOwner
   connection : String
   mode : NativeModelResumptionMode
 }
@@ -1521,7 +1577,11 @@ fn NativeModelWorkResumption::input(
   self : Self,
 ) -> @host.ClientModelResumeInputOriginal? {
   match self.mode {
-    ClaimedModel => Some(self.claim.original.input)
+    ClaimedModel =>
+      match self.owner {
+        CheckpointOwner(claim) => Some(claim.original.input)
+        SettledOwner(settled) => Some(settled.saved.input)
+      }
     SettledPredecessor(previous) => Some(previous.input)
     WaitingSuccessor => None
   }
@@ -1532,7 +1592,11 @@ fn NativeModelWorkResumption::inventory(
   self : Self,
 ) -> NativeModelRecoveryInventory? {
   match self.mode {
-    ClaimedModel => Some(self.claim.original.inventory)
+    ClaimedModel =>
+      match self.owner {
+        CheckpointOwner(claim) => Some(claim.original.inventory)
+        SettledOwner(settled) => Some(settled.saved.inventory)
+      }
     SettledPredecessor(previous) => Some(previous.inventory)
     WaitingSuccessor => None
   }

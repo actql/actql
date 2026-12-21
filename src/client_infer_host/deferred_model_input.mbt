@@ -9,6 +9,13 @@ pub struct DeferredModelInput {
 }
 
 ///|
+pub struct CapturedModelInput {
+  input_export : @input.ClientInferRetainedInputExport
+  receipt : @publication_host.ClientModelCapturedInputReceipt
+  body : Bytes
+}
+
+///|
 fn emit_deferred_model_text(
   writer : @encode.Writer,
   key : String,
@@ -118,8 +125,59 @@ pub fn prepare_deferred_model_input(
   submitted : @publication_host.ClientSubmittedIntent,
   fund : (Int32, Int32, Int32) -> Bool,
 ) -> Result[DeferredModelInput, @input.ClientInferRetainedInputIssue] {
-  guard active.dispatch_admission is None &&
-    @model.prepared_model_scope(prepared) is Some(scope) &&
+  guard active.dispatch_admission is None else { return Err(BindingMismatch) }
+  with_original_model_captured_input(active, prepared, submitted, fund, (
+    scope,
+    submission,
+    input_export,
+    receipt,
+    body,
+  ) => {
+    let extent : @publication.PrivateEvidenceExtent = @publication.ModelInput
+    write_deferred_model_wire(extent.limit(), fund, writer => {
+      emit_deferred_model_continuation(scope, receipt, submission, writer)
+    }).map(continuation_wire => {
+      input_export,
+      receipt,
+      body,
+      continuation_wire,
+    })
+  })
+}
+
+///|
+/// Export the same fixed input for the direct settlement owner. The export
+/// carries no Checkpoint response or permission to enter a Model call.
+pub fn prepare_original_model_captured_input(
+  active : Execution,
+  prepared : @model.ModelPreparedCallSet,
+  submitted : @publication_host.ClientSubmittedIntent,
+  fund : (Int32, Int32, Int32) -> Bool,
+) -> Result[CapturedModelInput, @input.ClientInferRetainedInputIssue] {
+  with_original_model_captured_input(active, prepared, submitted, fund, (
+    _,
+    _,
+    input_export,
+    receipt,
+    body,
+  ) => Ok({ input_export, receipt, body, }))
+}
+
+///|
+fn[T] with_original_model_captured_input(
+  active : Execution,
+  prepared : @model.ModelPreparedCallSet,
+  submitted : @publication_host.ClientSubmittedIntent,
+  fund : (Int32, Int32, Int32) -> Bool,
+  consume : (
+    @publication.BoundModelInvocationScope,
+    @canonical.CanonicalValue,
+    @input.ClientInferRetainedInputExport,
+    @publication_host.ClientModelCapturedInputReceipt,
+    Bytes,
+  ) -> Result[T, @input.ClientInferRetainedInputIssue],
+) -> Result[T, @input.ClientInferRetainedInputIssue] {
+  guard @model.prepared_model_scope(prepared) is Some(scope) &&
     @publication.model_fixed_input_binding(scope) is Ok(binding) &&
     prepared_input_scope_snapshot(active, prepared) is Ok(snapshot) else {
     return Err(BindingMismatch)
@@ -172,13 +230,6 @@ pub fn prepare_deferred_model_input(
     let receipt = @publication_host.client_model_captured_input_receipt(
       run_id, definition_cid, body,
     )
-    write_deferred_model_wire(maximum, fund, writer => {
-      emit_deferred_model_continuation(scope, receipt, submission, writer)
-    }).map(continuation_wire => {
-      input_export: exported,
-      receipt,
-      body,
-      continuation_wire,
-    })
+    consume(scope, submission, exported, receipt, body)
   })
 }

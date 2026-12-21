@@ -89,7 +89,9 @@ fn NativeClientMockModelWork::commit_model_waiting_in_original_read(
   let fund_checkpoint = () => {
     fund(limits.max_wire_bytes, limits.max_nodes, limits.max_depth)
   }
-  let fund_physical = bytes => self.capture.fund_model_waiting_store(bytes)
+  let fund_physical = bytes => {
+    self.capture.fund_model_captured_input_store(bytes)
+  }
   let original = match
     self.prepare_waiting_in_original_read(
       submitted, authorities, installed_limits, fund, source_captures,
@@ -196,7 +198,7 @@ pub fn confirm_native_model_waiting_reply(
 ///|
 // The Store quotes its actual binary construction before reading, sealing or
 // copying. Only the metered wire remains live from the preceding constructors.
-fn NativeLocalJournalCapture::fund_model_waiting_store(
+fn NativeLocalJournalCapture::fund_model_captured_input_store(
   self : Self,
   bytes : Int64,
 ) -> Bool {
@@ -305,7 +307,7 @@ fn NativeClientMockModelWork::stage_model_waiting_in_original_write(
   }
   let receipt = original.input.receipt
   let scope_index = match
-    prepare_native_model_waiting_scope_index(
+    prepare_native_model_captured_input_scope_index(
       reads,
       receipt,
       @publication.model_invocation_scope_cid(original.scope),
@@ -473,7 +475,7 @@ fn native_model_waiting_stage_issue(
 }
 
 ///|
-fn prepare_native_model_waiting_scope_index(
+fn prepare_native_model_captured_input_scope_index(
   rows : NativeClientJournalReadAccess,
   receipt : @host.ClientModelCapturedInputReceipt,
   scope_cid : String,

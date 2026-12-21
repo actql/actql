@@ -15,6 +15,7 @@ fn NativeClientMockModelWork::original_model_wait_driver(
   observe_terminal : (NativeClientMockModelWork, Bool) -> Unit,
   reads : NativeLocalModelReadOwnership,
   previous~ : NativeClaimedModelResume? = None,
+  direct_publisher~ : NativeLocalPublisherBinding? = None,
 ) -> @local.LocalScheduledModelDriver {
   self.original_model_execution_driver(
     operation,
@@ -68,6 +69,7 @@ fn NativeClientMockModelWork::original_model_wait_driver(
         observe_terminal,
       )
     },
+    initial_publication=direct_publisher.map(publisher => (accepted, publisher)),
   )
 }
 
@@ -123,6 +125,12 @@ pub fn NativeLocalModelReadOwnership::original_model_group_wait_driver(
         )
       },
       self,
+      direct_publisher=if works.length() == 1 &&
+        !@host.prepared_client_has_checked_sources(work.compiled.owner) {
+        Some(publisher)
+      } else {
+        None
+      },
     )
   }
   if works is [work] {
@@ -154,23 +162,26 @@ fn NativeLocalJournalCapture::original_resumed_model_group_driver(
   let (principal, connection) = subjects
   let submitted = if active + 1 < works.length() {
     match
-      claim.with_recorded_model_run(self, principal, connection, clock, (
-        _,
-        queries,
-        _,
-        _,
-      ) => {
-        guard queries.write_host is Some(host) else { return Err(CustodyLost) }
-        host.journal
-        .retained_submission_with_run(
-          selected.reference(),
-          reads=Some(queries.access()),
-        )
-        .bind(original => {
-          guard original is Some((intent, _)) else { return Err(CustodyLost) }
-          Ok(intent)
-        })
-      }) {
+      NativeModelCompletionOwner::CheckpointOwner(claim).with_recorded_model_run(
+        self,
+        principal,
+        connection,
+        clock,
+        (_, queries, _, _) => {
+          guard queries.write_host is Some(host) else {
+            return Err(CustodyLost)
+          }
+          host.journal
+          .retained_submission_with_run(
+            selected.reference(),
+            reads=Some(queries.access()),
+          )
+          .bind(original => {
+            guard original is Some((intent, _)) else { return Err(CustodyLost) }
+            Ok(intent)
+          })
+        },
+      ) {
       Ok(intent) => Some(intent)
       Err(issue) => return Err(Original(issue))
     }

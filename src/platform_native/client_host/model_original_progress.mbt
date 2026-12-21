@@ -345,6 +345,10 @@ fn NativeClientMockModelWork::original_model_execution_driver(
   model_issue : (NativeClientMockModelIssue) -> @local.LocalValuesExecutionIssue,
   operation_issue : (NativeLocalStoreOperationIssue) -> @local.LocalValuesExecutionIssue,
   observe_terminal : () -> Unit,
+  initial_publication~ : (
+    NativeClientSubmittedIntentRecord,
+    NativeLocalPublisherBinding,
+  )? = None,
 ) -> @local.LocalScheduledModelDriver {
   let limits = @model.model_call_settlement_export_limits(
     store_record_bytes.to_int(),
@@ -362,7 +366,7 @@ fn NativeClientMockModelWork::original_model_execution_driver(
       self.with_scheduled_model_original_read(
         operation,
         () => {
-          self.settle_original_model_step(
+          self.settle_original_model_step_with_input(
             store,
             limits,
             step => {
@@ -375,6 +379,7 @@ fn NativeClientMockModelWork::original_model_execution_driver(
             },
             model_issue,
             model_issue,
+            initial_publication,
           )
         },
         operation_issue,
@@ -386,7 +391,10 @@ fn NativeClientMockModelWork::original_model_execution_driver(
       }
       if http.installation.cooperative is Some(_) {
         self.wait_cooperative_model_http(
-          operation, model_issue, operation_issue,
+          operation,
+          model_issue,
+          operation_issue,
+          observe_terminal~,
         )
       } else {
         Ok(
@@ -623,6 +631,29 @@ pub fn[Issue] NativeClientMockModelWork::settle_original_model_step(
   issue : (NativeClientMockModelIssue) -> Issue,
   export_issue : (NativeClientMockModelIssue) -> Issue,
 ) -> Result[Unit, Issue] {
+  self.settle_original_model_step_with_input(
+    store,
+    limits,
+    in_request,
+    issue,
+    export_issue,
+    None,
+  )
+}
+
+///|
+fn[Issue] NativeClientMockModelWork::settle_original_model_step_with_input(
+  self : Self,
+  store : @publication_store.Store,
+  limits : @model.ModelCaptureExportLimits,
+  in_request : (() -> Result[Bool, Issue]) -> Result[Bool, Issue],
+  issue : (NativeClientMockModelIssue) -> Issue,
+  export_issue : (NativeClientMockModelIssue) -> Issue,
+  initial_publication : (
+    NativeClientSubmittedIntentRecord,
+    NativeLocalPublisherBinding,
+  )?,
+) -> Result[Unit, Issue] {
   self
   .fund_settlement_export_in_original_read()
   .map_err(issue)
@@ -642,7 +673,9 @@ pub fn[Issue] NativeClientMockModelWork::settle_original_model_step(
     }
     self.persist_settlement_evidence_in_original_read(store).map_err(issue)
   })
-  .bind(_ => self.commit_settlement_in_original_read().map_err(issue))
+  .bind(_ => {
+    self.commit_original_model_settlement(initial_publication).map_err(issue)
+  })
   .bind(_ => {
     in_request(() => {
       self.acknowledge_saved_settlement().map(_ => true).map_err(issue)

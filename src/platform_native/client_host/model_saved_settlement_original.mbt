@@ -39,8 +39,7 @@ priv enum NativeSavedModelSettlementSelection {
 
 ///|
 priv struct NativeSavedModelResumeSettlement {
-  lease : @host.ClientModelResumeLease
-  grant : @checkpoint.ModelInvocationGrant
+  claim : NativeClaimedModelResume?
   scope : @publication.BoundModelInvocationScope
   slot : Int32
   attempt : NativeRecoveredModelAttempt
@@ -522,12 +521,10 @@ fn read_native_model_settlement_in_snapshot(
       (
         recorded.attempt.cid,
         recorded.slot >= 0 &&
-        run.checkpoint is Some(checkpoint) &&
-        recorded.lease.observes_saved_model_response(
-          checkpoint,
-          recorded.grant,
-          recorded.at,
-        ),
+        (match recorded.claim {
+          Some(claim) => claim.owns_recorded_model_response(run, recorded.at)
+          None => run.checkpoint is None && !run.cancellation_requested()
+        }),
       )
   }
   let resuming = selection is ResumeSettlement(_)
@@ -633,7 +630,8 @@ fn read_native_model_settlement_in_snapshot(
     ResumeSettlement(recorded) if slot == recorded.slot &&
       scope_cid == @publication.model_invocation_scope_cid(recorded.scope) =>
       match resume_location {
-        Some(location) if location.role == "model_raw_response" &&
+        Some(location) if recorded.claim is Some(_) &&
+          location.role == "model_raw_response" &&
           (count == 7 || count == 8) =>
           (Some(5), if count == 8 { Some(6) } else { None })
         Some(location) if location.role == "model_invocation_evidence" =>

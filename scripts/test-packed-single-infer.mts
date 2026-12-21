@@ -42,7 +42,8 @@ async ({root, directory, run, recordTarball}) => {
   {cwd: root, env, timeout: 240000});
   for (const name of ['installed-infer-fixture.mjs', 'model-provider-binding-fixture.mjs',
     'model-custody-fixture.mjs', 'packed-adopted-source-free.mjs', 'release-sourcefree-io.mjs',
-    'packed-infer-http-peer.mjs', 'packed-single-infer-adopted.mjs', 'packed-single-infer.mjs']) {
+    'packed-infer-http-peer.mjs', 'committed-model-settlement.fixture.mjs',
+    'packed-single-infer-adopted.mjs']) {
     await writeFile(join(root, name),
       await readFile(join(repository, 'scripts', 'fixtures', name)));
   }
@@ -63,19 +64,18 @@ async ({root, directory, run, recordTarball}) => {
     ACTQL_TEST_INFER_SOURCE_ADOPTER: join(repository, 'scripts/fixtures/native-source-infer-adoption.mjs')};
   for (const name of ['MOON_HOME', 'ACTQL_LOCAL_SOURCE_PROFILE',
     'ACTQL_LOCAL_EFFECT_PROFILE', 'ACTQL_LOCAL_STATE_DIR']) delete runtimeEnv[name];
-  const adoptedModes = new Set(['success', 'failure', 'approval-wait', 'approval-approve', 'approval-replay']);
   const modeFailures: Error[] = [];
   for (const transport of ['local', 'http']) {
-    const modes = recoveryOnly || cancellationOnly ? [] : approvalOnly
+    const modes = recoveryOnly ? [] : cancellationOnly
+      ? ['cancel', 'approval-stop-wait', 'approval-stop-cancel', 'approval-stop-replay'] : approvalOnly
       ? ['approval-wait', 'approval-approve', 'approval-replay',
         'approval-stop-wait', 'approval-stop-cancel', 'approval-stop-replay']
       : ['success', 'cancel', 'failure', 'capture', 'replay',
         'approval-wait', 'approval-approve', 'approval-replay',
         'approval-stop-wait', 'approval-stop-cancel', 'approval-stop-replay'];
     for (const mode of modes) {
-      const fixture = adoptedModes.has(mode) ? 'packed-single-infer-adopted.mjs' : 'packed-single-infer.mjs';
       try {
-        console.log(run(process.execPath, [fixture, mode, transport],
+        console.log(run(process.execPath, ['packed-single-infer-adopted.mjs', mode, transport],
           {cwd: root, env: runtimeEnv, timeout: 120000}).trimEnd());
       } catch (cause) {
         modeFailures.push(new Error(`${transport} ${mode}`, {cause}));
@@ -83,11 +83,12 @@ async ({root, directory, run, recordTarball}) => {
     }
   }
   if (modeFailures.length !== 0) throw new AggregateError(modeFailures, 'Packed single INFER modes failed');
-  if (!recoveryOnly && !cancellationOnly) {
+  if (!recoveryOnly) {
     const calls = (await readFile(join(root, 'provider-calls.jsonl'), 'utf8'))
       .trim().split('\n').map(line => JSON.parse(line));
     const expectedCalls = ['local', 'http'].flatMap(transport =>
-      (approvalOnly ? ['approval-approve', 'approval-stop-cancel'] :
+      (cancellationOnly ? ['cancel', 'approval-stop-cancel'] :
+        approvalOnly ? ['approval-approve', 'approval-stop-cancel'] :
         ['success', 'cancel', 'failure', 'capture', 'approval-approve', 'approval-stop-cancel']).map(mode =>
         ({mode, transport})));
     if (JSON.stringify(calls.map(({mode, transport}) => ({mode, transport}))) !==
@@ -95,10 +96,10 @@ async ({root, directory, run, recordTarball}) => {
       throw new Error(`Unexpected provider dispatches: ${JSON.stringify(calls)}`);
     }
     for (const transport of ['local', 'http']) {
-      if (approvalOnly) continue;
+      if (approvalOnly || cancellationOnly) continue;
       const boundary = JSON.parse(await readFile(join(root,
         `capture-boundary-${transport}.json`), 'utf8'));
-      if (boundary.calls !== 1 || boundary.boundary !== 'infer_capture_committed') {
+      if (boundary.calls !== 1 || boundary.boundary !== 'infer_model_settlement_committed') {
         throw new Error(`${transport}: capture process did not stop at its accepted boundary`);
       }
     }

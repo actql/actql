@@ -148,47 +148,73 @@ fn InstalledLocalSdkLease::open_original_model_resume_request(
       let input : InstalledLocalSubmissionInput = {
         admitted_intent: Some(intent),
       }
-      let resource_policy = @client.client_local_resource_policy()
-      let limits = original.request_limits
-      guard original.read.prepare_local_request_scope(input) is Some(scope) else {
-        return Err(Submission(Configuration))
-      }
-      let submission = new_installed_local_submission(self.connection, scope)
-      original.submission = Some(submission)
-      retain(submission)
-      journal
-      .suspend_original_read_for_preparation()
-      .map_err(issue => Adoption(issue))
-      .bind(_ => {
-        let prepared = submission.begin_request_preparation(
-          input, resource_policy, limits,
-        )
-        let returned = journal.resume_original_read_after_preparation()
-        prepared
-        .map_err(issue => Submission(issue))
-        .bind(_ => returned.map_err(issue => Adoption(issue)))
-      })
-      .bind(_ => {
-        guard scope.retained_execution() is Some(execution) else {
-          return Err(Submission(Configuration))
+      open_installed_model_completion_request(
+        original,
+        self.connection,
+        journal,
+        runtime,
+        policy,
+        installation,
+        input,
+        retain,
+      ).map_err(issue => {
+        match issue {
+          Journal(cause) => Adoption(cause)
+          _ => Submission(issue)
         }
-        submission.publication_store
-        .open(
-          runtime,
-          journal,
-          installation,
-          original.root_primitives,
-          execution~,
-        )
-        .map_err(issue => Submission(issue))
-      })
-      .bind(store => {
-        guard submission.publication_store.operation is Some(operation) else {
-          return Err(Submission(Configuration))
-        }
-        Ok({ submission, input, store, operation, policy, installation, })
       })
     })
+  })
+}
+
+///|
+fn open_installed_model_completion_request(
+  original : InstalledLocalRuntime,
+  connection : @host.ClientLocalConnectionLease,
+  journal : @installed_host.NativeLocalJournalCapture,
+  runtime : @installed_host.NativeLocalPackagedRuntime,
+  policy : @installed_host.NativeLocalRunPolicyBinding,
+  installation : @client.ClientLocalRunInstallationData,
+  input : InstalledLocalSubmissionInput,
+  retain : (InstalledLocalSubmission) -> Unit,
+) -> Result[InstalledLocalModelResumeOriginal, InstalledLocalSubmissionIssue] {
+  let resource_policy = @client.client_local_resource_policy()
+  let limits = original.request_limits
+  guard original.read.prepare_local_request_scope(input) is Some(scope) else {
+    return Err(Configuration)
+  }
+  let submission = new_installed_local_submission(connection, scope)
+  original.submission = Some(submission)
+  retain(submission)
+  journal
+  .suspend_original_read_for_preparation()
+  .map_err(issue => InstalledLocalSubmissionIssue::Journal(issue))
+  .bind(_ => {
+    let prepared = submission.begin_request_preparation(
+      input, resource_policy, limits,
+    )
+    let returned = journal.resume_original_read_after_preparation()
+    prepared.bind(_ => {
+      returned.map_err(issue => InstalledLocalSubmissionIssue::Journal(issue))
+    })
+  })
+  .bind(_ => {
+    guard scope.retained_execution() is Some(execution) else {
+      return Err(Configuration)
+    }
+    submission.publication_store.open(
+      runtime,
+      journal,
+      installation,
+      original.root_primitives,
+      execution~,
+    )
+  })
+  .bind(store => {
+    guard submission.publication_store.operation is Some(operation) else {
+      return Err(Configuration)
+    }
+    Ok({ submission, input, store, operation, policy, installation, })
   })
 }
 
@@ -421,7 +447,7 @@ fn InstalledLocalModelResumeOriginal::prepare_scheduled_work(
         principal,
         connection,
         execution.request_identity(),
-        execution.recovery.plan.materials.prepared,
+        execution.plan.materials.prepared,
         publication.run,
       ) {
       Ok((entry, generations)) =>
@@ -551,4 +577,148 @@ fn installed_whole_model_resume_issue(
     WholeModelFile(RecoveredFileModel(RecoveredModelModule(cause))) =>
       Compilation(cause)
   }
+}
+
+///|
+/// Continue an already accepted Model in the existing restoration scope.
+/// The original accepted Run still supplies the submit reply.
+async fn InstalledLocalSubmission::complete_retained_model_submission(
+  self : Self,
+  host : @installed_host.NativeLocalHostConnection,
+  journal : @installed_host.NativeLocalJournalCapture,
+  runtime : @installed_host.NativeLocalPackagedRuntime,
+  owner : InstalledLocalRuntime,
+  runtime_assets : (
+    @host.ClientLocalProductAssets,
+    @client.ClientInstalledSequenceContracts,
+  ),
+  policy : @installed_host.NativeLocalRunPolicyBinding,
+  current_policy : () -> Result[
+    @installed_host.NativeLocalRunPolicyBinding,
+    InstalledLocalSubmissionIssue,
+  ],
+  installation : @client.ClientLocalRunInstallationData,
+  input : InstalledLocalSubmissionInput,
+  attempt : String,
+  admitted : @installed_host.NativeClientSubmittedRunAdmission,
+  reference : @installed_host.NativeClientSubmissionReference,
+  configured : ArrayView[@installed_host.LocalModelHttpInstallationSettings],
+  yield_turn : async () -> Bool noraise,
+) -> Result[Unit, InstalledLocalSubmissionIssue] noraise {
+  // The intake Request has already consumed its codec phase. Return its
+  // scope before opening the existing pristine Model restoration phase.
+  let original = journal
+    .outside_original_read(() => self.close())
+    .map_err(issue => InstalledLocalSubmissionIssue::Journal(issue))
+    .bind(result => result)
+    .bind(_ => {
+      owner.submission = None
+      open_installed_model_completion_request(
+        owner,
+        self.connection,
+        journal,
+        runtime,
+        policy,
+        installation,
+        input,
+        _ => (),
+      )
+    })
+  let original = match original {
+    Ok(original) => original
+    Err(issue) => return Err(issue)
+  }
+  let submission = original.submission
+  guard submission.parent is Some(parent) else { return Err(Configuration) }
+  let (assets, contracts) = runtime_assets
+  let now = () => @env.now().to_double()
+  let clock = () => {
+    @values.epoch_milliseconds_timestamp(now().to_int64()).unwrap_or("")
+  }
+  let prepared = journal
+    .prepare_settled_model_completion_in_original_read(
+      runtime,
+      admitted,
+      reference,
+      {
+        parent,
+        input,
+        operation: original.operation,
+        store: original.store,
+        namespace_id: installation.namespace_id,
+        subjects: policy.subjects(),
+        store_record_bytes: installation.store_record_bytes,
+        contracts,
+        result_policy: "sha256:" + @sha.hex(@utf8.encode(assets.result_policy)),
+        installations: configured,
+        claimant: attempt,
+        clock,
+      },
+      (plan, index, prefix, suffix) => {
+        submission.original_model_provider(
+          plan.materials.compilation.infers[index],
+          plan.bounds[index],
+          index,
+          prefix,
+          suffix,
+        )
+      },
+      reads => submission.model.reads = Some(reads),
+      (managed, _) => {
+        submission.managed = Some(managed)
+        submission.parent = None
+      },
+      work => submission.model.work.push(work),
+      installed_model_resume_issue,
+      issue => {
+        if submission.model.issue is None {
+          submission.model.issue = Some(issue)
+        }
+        @client.Fenced
+      },
+      _ => @client.Fenced,
+      registered=Some((graph, limits) => {
+        owner
+        .prepare_registered_model_materials(
+          graph.occurrence,
+          limits,
+          saved=Some(@host.client_infer_plan_graph_execution_contract(graph)),
+        )
+        .map(selected => selected.map(value => value.1))
+      }),
+    )
+    .bind(value => {
+      guard value is Some(execution) else { return Ok(()) }
+      current_policy().bind(policy => {
+        // The settled evidence Read uses the adopted Account memo. An HTTPS
+        // publisher must borrow its own configured write memo after that Read.
+        let publisher = { ..original, policy, }
+        publisher
+        .retain_model_publication(host, journal, reference, execution, attempt)
+        .bind(_ => {
+          publisher.prepare_scheduled_work(
+            host, journal, execution, assets, attempt,
+          )
+        })
+      })
+    })
+  if prepared is Err(issue) {
+    return Err(issue)
+  }
+  guard submission.model.ready is Some(ready) &&
+    submission.model.publication is Some(publication) else {
+    return Ok(())
+  }
+  let work = ready(now, yield_turn)
+  submission.model.ready = None
+  work.bind(work => {
+    publication
+    .publish(
+      work,
+      stage => submission.retain_publication_stage(stage),
+      issue => ModelWork(issue),
+      issue => submission.publication_issue(issue),
+    )
+    .map(_ => ())
+  })
 }

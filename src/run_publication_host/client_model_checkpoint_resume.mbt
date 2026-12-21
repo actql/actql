@@ -949,3 +949,43 @@ pub fn ClientClosedModelCheckpointOriginal::prepare_resume(
     Err(issue) => Err(Resume(issue))
   }
 }
+
+///|
+/// Load the original compiler material from an admitted Submission snapshot.
+/// The caller still has to prove custody of a settled Model response.
+pub fn[E] read_client_settled_model_preparation(
+  snapshot : ClientSavedSubmissionSnapshot,
+  result_policy_wire : String,
+  retention_wire : String,
+  custody_lost : E,
+  fund : (Int64) -> Result[Unit, E],
+) -> Result[ClientModelResumePreparationOriginal?, E] {
+  guard snapshot.state_original is None &&
+    client_saved_submission_run_identity(snapshot)
+    is Some((request, definition)) &&
+    snapshot.task_materials is Some(materials_wire) else {
+    return Ok(None)
+  }
+  fund(3L * retention_wire.length().to_int64()).bind(_ => {
+    guard client_saved_run_retention(
+        @utf8.encode(retention_wire),
+        request,
+        definition,
+      )
+      is Ok(retention) else {
+      return Err(custody_lost)
+    }
+    read_client_run_result_policy(result_policy_wire, fund, custody_lost).map(result_policy => {
+      Some({
+        definition,
+        request,
+        intent: snapshot.record.intent,
+        materials_wire,
+        effect: None,
+        effect_packet_wire: None,
+        result_policy,
+        retention: Some(retention),
+      })
+    })
+  })
+}

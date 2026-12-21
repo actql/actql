@@ -333,14 +333,14 @@ fn NativeLocalValuesOriginalAccess::require_start_current(
 /// This closed Read does not write another first-start or renew a claim.
 fn NativeLocalValuesOriginalAccess::admit_resumed_model_values_start(
   self : Self,
-  claim : NativeClaimedModelResume,
+  owner : NativeModelCompletionOwner,
   store : @publication_store.Store,
   namespace_id : String,
   clock : () -> String,
   source~ : NativeLocalWorkSourceOriginal = SourceFree,
 ) -> Result[NativeResumedValuesStart, NativeClientValuesWorkIssue] {
-  guard claim.permits_entry &&
-    @host.client_request_identity_relation(self.request, claim.original.request) ==
+  guard !(owner is CheckpointOwner(claim) && !claim.permits_entry) &&
+    @host.client_request_identity_relation(self.request, owner.request()) ==
     @host.SameRequest &&
     self.operation.sqlite_original() is Ok(original) &&
     store.matches_original_operation(original) else {
@@ -366,14 +366,14 @@ fn NativeLocalValuesOriginalAccess::admit_resumed_model_values_start(
       .bind(binding => {
         self.host.journal
         .require_resumed_model_work_run(
-          claim,
+          owner,
           binding,
           operations.reads,
           current,
           at,
         )
         .map_err(issue => NativeClientValuesWorkIssue::Journal(issue))
-        .map(_ => { journal: self.host.journal, claim, binding, clock, })
+        .map(_ => { journal: self.host.journal, owner, binding, clock, })
       })
     },
     source~,
@@ -391,7 +391,7 @@ fn NativeLocalValuesOriginalAccess::require_resumed_values_current(
       let at = (start.clock)()
       self.host.journal
       .require_resumed_model_work_run(
-        start.claim,
+        start.owner,
         start.binding,
         operations.reads,
         current,
@@ -456,7 +456,7 @@ pub async fn NativeLocalHostConnection::open_original_values_work(
   publisher~ : NativeLocalPublisherBinding? = None,
   decision_store~ : @publication_store.Store? = None,
   scheduled_model~ : @local.LocalScheduledModelDriver? = None,
-  resumed_model~ : (NativeClaimedModelResume, String, () -> String)? = None,
+  resumed_model~ : (NativeModelCompletionOwner, String, () -> String)? = None,
   schedule_clock~ : () -> Double = () => 0.0,
   yield_turn~ : async () -> Bool noraise = () => true,
   retain_opened~ : ((
@@ -514,7 +514,7 @@ async fn NativeLocalHostConnection::open_original_values_work_with_rounds(
   publisher~ : NativeLocalPublisherBinding? = None,
   decision_store~ : @publication_store.Store? = None,
   scheduled_model~ : @local.LocalScheduledModelDriver? = None,
-  resumed_model~ : (NativeClaimedModelResume, String, () -> String)? = None,
+  resumed_model~ : (NativeModelCompletionOwner, String, () -> String)? = None,
   schedule_clock~ : () -> Double = () => 0.0,
   yield_turn~ : async () -> Bool noraise = () => true,
 ) -> Result[NativeClientValuesWork, NativeClientValuesWorkFailure] noraise {
