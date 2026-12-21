@@ -16,6 +16,7 @@ import {assertRemoteBrowserDependencyBoundary} from './installed-interface-corre
 import {linkedMoonJsSource} from './build-sdk-package.mjs';
 import {stageNodeRuntime} from './stage-node-runtime.mjs';
 import {groupedQueryCases, quotedLeadQuery} from './fixtures/grouped-query-programs.mjs';
+import {adoptNativeDuckDbSources} from './fixtures/native-duckdb-query-adoption.mjs';
 
 import type {ChildProcessWithoutNullStreams} from 'node:child_process';
 import type {AddressInfo} from 'node:net';
@@ -30,10 +31,9 @@ interface QueryFrontend {
     right: string, rightJson: string, rightFields: string, programId: string): string;
 }
 type DerivedProgram = {stages: {steps: {derive?: Record<string, unknown>}[]}[]};
-type SourceFixtureEnvironment = Record<string, unknown> & {
-  host_policy_profile: {capacity: HostCapacityPolicy};
-  evidence_bundle_cid?: string;
-};
+type SourceFixtureEnvironment = NonNullable<
+  Parameters<typeof adoptNativeDuckDbSources>[0]['checkedEnvironment']
+> & {host_policy_profile: {capacity: HostCapacityPolicy}};
 type AcquisitionRequest = {
   requestId: string;
   principalId: string;
@@ -685,13 +685,14 @@ const sourceSelector = {source_ref: 'connector://crm/main/r#v',
   source_view_contract_cid:
     'sha256:ffa240d28d8b7253cd0f9750544576ab92aac05eee6ee95626210b41978e5eb3',
   read_mode: 'snapshot'};
-sourceEnvironment.schema_snapshots = [{...sourceSelector,
+const schemaSnapshot = {...sourceSelector,
   output_carrier: 'relation',
   carrier_schema_contract_cid:
     'sha256:2fe8005dbfa26b68a2e50a3fc86a54b14f4d845275acfd3770b09ba7d4316bc4',
   source_data_policy_cid:
     'sha256:e29dbae5d01c451177772ccd55550b9ec4be9b47eb12e56afffea74cfdd879bf',
-  data_classification: 'unknown'}];
+  data_classification: 'unknown'};
+sourceEnvironment.schema_snapshots = [schemaSnapshot];
 sourceEnvironment.connector_capabilities = [{...sourceSelector,
   capability_contract_cids: [
     'sha256:47112468a7a5ff4ab42cc78e92dc667230a320ba3d9961bca3f738ae9f50c6f3'],
@@ -704,13 +705,13 @@ Object.assign(sourceEnvironment.host_policy_profile.capacity, {
 });
 // The fixture's existing capacity is an explicit operator selection. Preserve
 // the remaining policy fields from this same installed Host base publication.
-const sourceBaseEnvironment: {host_policy_profile: Record<string, unknown>} = JSON.parse(await readFile(join(root, 'node_modules',
+const sourceBaseEnvironment: Pick<SourceFixtureEnvironment, 'host_policy_profile'> = JSON.parse(await readFile(join(root, 'node_modules',
   '@actql', 'local-node', 'spec', 'local-check-environment.json'), 'utf8'));
 const hostCapacityPolicy = sourceEnvironment.host_policy_profile.capacity;
 sourceEnvironment.host_policy_profile = {...sourceBaseEnvironment.host_policy_profile,
   capacity: hostCapacityPolicy};
-delete sourceEnvironment.evidence_bundle_cid;
-sourceEnvironment.evidence_bundle_cid = machineCid(sourceEnvironment);
+const {evidence_bundle_cid: _originalEvidence, ...sourceEnvironmentBody} = sourceEnvironment;
+sourceEnvironment.evidence_bundle_cid = machineCid(sourceEnvironmentBody);
 const compileCapturedQuery = (...args: QueryInputs) => queryFrontend.compileCapturedQueryJson(
   ...args, canonicalText(sourceEnvironment), sourceEnvironment.evidence_bundle_cid!);
 const capturedQuery = compileCapturedQuery(
@@ -1050,6 +1051,132 @@ assert.deepEqual(exampleOutput.results.c, [{id: 3}, {id: 3}]);
 console.log('Packed DuckDB Local Host example publishes both Results through the public client');
 
 environment.ACTQL_LOCAL_SOURCE_PROFILE = sourceProfilePath;
+
+if (!graphOnly && !projectionOnly) {
+  const directory = join(root, 'acquired-lost-ack-state');
+  await adoptNativeDuckDbSources({
+    directory, sources: [{database: databasePath, schema: 'main', table: 'records',
+      sourceRef: sourceSelector.source_ref,
+      acquisitionPlanning: {policy: 'priority', priority: ['nativeQuery', 'broadQuery']}}],
+    checkedEnvironment: sourceEnvironment, capacity: hostCapacityPolicy,
+    resultNames: ['b', 'c'], standardResultStore: true, configuredHttps: true, environment,
+  }, join(root, 'node_modules', '@actql', 'local-node'));
+  await writeFile(join(root, 'adopted-acquired-lost-ack.mjs'), `
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {createServer} from 'node:https';
+import {resolve} from 'node:path';
+import {connect} from '@actql/node';
+import {DuckDBInstance} from '@duckdb/node-api';
+import {openInstalledRemoteHttpHost} from '@actql/local-node/http-host';
+import {getSubmissionInput} from '@actql/sdk';
+
+export async function verifyAcquiredLostAck(acquiredDocument, expectedRows) {
+  const directory = resolve('acquired-lost-ack-state');
+  const account = await readFile(resolve(directory, 'source', 'account.json'));
+  const tls = {key: await readFile('remote.key'), cert: await readFile('remote.crt')};
+  const physicalDatabase = resolve(directory, 'records.duckdb');
+  const entered = Promise.withResolvers();
+  const release = Promise.withResolvers();
+  const reserved = Promise.withResolvers();
+  const originalCreate = DuckDBInstance.create;
+  const originalFetch = globalThis.fetch;
+  const signal = AbortSignal.timeout(15_000);
+  let sourceOpens = 0;
+  let host, server, client, checkedFailure;
+  try {
+    host = await openInstalledRemoteHttpHost({directory,
+      authenticate: header => header === 'Bearer packed-test-token' ? 'operator' : undefined,
+      authorization: {principal: 'operator', connection: 'cli', realization: 'duckdb-acquired',
+        currentAccount: principal => principal === 'operator' ? account : undefined,
+        observe(name, detail) {
+          if (name === 'physical_start_reserved') reserved.resolve(detail.ref);
+        }},
+    });
+    server = createServer(tls, host.handler);
+    await new Promise((resolve, reject) => {
+      server.once('error', reject);
+      server.listen(0, '127.0.0.1', resolve);
+    });
+    const address = server.address();
+    assert(address && typeof address === 'object');
+    const endpoint = 'https://127.0.0.1:' + address.port;
+    client = await connect({mode: 'remote', endpoint, token: 'packed-test-token',
+      durability: 'durable'});
+
+    // Hold the exact acquired database at its original provider entry.
+    // The real submit response must follow release of this physical open.
+    DuckDBInstance.create = async function(path, options) {
+      if (path === physicalDatabase) {
+        sourceOpens++;
+        entered.resolve();
+        await release.promise;
+      }
+      return originalCreate.call(this, path, options);
+    };
+    let acquiredReplyLost = false;
+    let acquiredLostSubmissionRef;
+    globalThis.fetch = async (url, options) => {
+      const reply = await originalFetch(url, options);
+      const request = new URL(url);
+      if (!acquiredReplyLost && request.origin === endpoint &&
+          request.pathname === '/actql/client/0.1/submit-named-intent') {
+        await reply.arrayBuffer();
+        acquiredReplyLost = true;
+        throw new Error('AcquiredAcceptanceReplyLost');
+      }
+      return reply;
+    };
+    checkedFailure = assert.rejects(client.startSource(acquiredDocument,
+      {format: 'json', requestId: 'packed-acquired-lost-ack',
+        parameters: {minimum: 1}, signal}), error => {
+      assert.equal(error.code, 'SubmissionUnknown');
+      assert.equal(error.requestId, 'packed-acquired-lost-ack');
+      assert.equal(error.cause?.message, 'AcquiredAcceptanceReplyLost');
+      acquiredLostSubmissionRef = getSubmissionInput(error).submissionRef;
+      assert(acquiredLostSubmissionRef);
+      return true;
+    });
+    const [reservedRef] = await Promise.race([
+      Promise.all([reserved.promise, entered.promise]),
+      checkedFailure.then(() => assert.fail('Named submit replied before its Source was released')),
+    ]);
+    assert.equal(sourceOpens, 1);
+    assert.equal(acquiredReplyLost, false);
+    release.resolve();
+    await checkedFailure;
+    globalThis.fetch = originalFetch;
+    assert.equal(acquiredReplyLost, true);
+    const foundAcquired = await client.lookupSubmission(acquiredLostSubmissionRef, {signal});
+    assert.equal(foundAcquired.kind, 'ready');
+    assert.deepEqual(foundAcquired.submissionRef, acquiredLostSubmissionRef);
+    const recoveredAcquired = await client.attach(foundAcquired.admission.ref, {signal});
+    assert.deepEqual(recoveredAcquired.ref, foundAcquired.admission.ref);
+    assert.deepEqual(recoveredAcquired.ref, reservedRef);
+    assert.equal((await recoveredAcquired.wait({signal})).status, 'succeeded');
+    assert.deepEqual(await recoveredAcquired.result('b').all({signal}), expectedRows);
+    assert.equal(sourceOpens, 1, 'recovery did not reopen the physical Source');
+    console.log('Adopted DuckDB Host recovered the original after its submit reply was lost');
+  } finally {
+    release.resolve();
+    await checkedFailure?.catch(() => {});
+    globalThis.fetch = originalFetch;
+    DuckDBInstance.create = originalCreate;
+    try { await client?.close(); }
+    finally {
+      try {
+        if (server?.listening) {
+          server.closeAllConnections();
+          await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+        }
+      } finally {
+        if (host) assert.deepEqual(await host.close(), {pending: false});
+      }
+    }
+  }
+}
+`);
+}
 
 await writeFile(join(root, 'smoke.mjs'), `
 import assert from 'node:assert/strict';
@@ -2170,37 +2297,8 @@ const resumedRemote = await installedRemote.attach(recoveredRemote.admission.ref
 assert.deepEqual(resumedRemote.ref, recoveredRemote.admission.ref);
 assert.equal((await resumedRemote.wait()).status, 'succeeded');
 assert.deepEqual(await resumedRemote.result('answer').all(), rows);
-let acquiredReplyLost = false;
-let acquiredLostSubmissionRef;
-globalThis.fetch = async (url, options) => {
-  const reply = await originalFetch(url, options);
-  if (!acquiredReplyLost && new URL(url).pathname === '/actql/client/0.1/submit-named-intent') {
-    acquiredReplyLost = true;
-    await reply.arrayBuffer();
-    throw new Error('AcquiredAcceptanceReplyLost');
-  }
-  return reply;
-};
-try {
-  await assert.rejects(installedRemote.startSource(acquiredDocument,
-    {format: 'json', requestId: 'packed-acquired-lost-ack',
-      parameters: {minimum: 1}}), error => {
-    assert.equal(error.code, 'SubmissionUnknown');
-    assert.equal(error.requestId, 'packed-acquired-lost-ack');
-    acquiredLostSubmissionRef = getSubmissionInput(error).submissionRef;
-    assert(acquiredLostSubmissionRef);
-    return true;
-  });
-} finally { globalThis.fetch = originalFetch; }
-assert.equal(acquiredReplyLost, true);
-const foundAcquired = await installedRemote.lookupSubmission(acquiredLostSubmissionRef);
-assert.equal(foundAcquired.kind, 'ready');
-assert.deepEqual(foundAcquired.submissionRef, acquiredLostSubmissionRef);
-const recoveredAcquired = await installedRemote.attach(foundAcquired.admission.ref);
-assert.deepEqual(recoveredAcquired.ref, foundAcquired.admission.ref);
-assert.equal((await recoveredAcquired.wait()).status, 'succeeded');
-assert.deepEqual(await recoveredAcquired.result('b').all(),
-  acquiredLocal.b);
+const {verifyAcquiredLostAck} = await import('./adopted-acquired-lost-ack.mjs');
+await verifyAcquiredLostAck(acquiredDocument, acquiredLocal.b);
 const failDispatch = await originalFetch(new URL(
   '/__test/fail-next-dispatch', remoteOptions.endpoint), {method: 'POST'});
 assert.equal(failDispatch.status, 200);
