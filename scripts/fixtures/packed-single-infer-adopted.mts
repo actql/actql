@@ -11,20 +11,23 @@ import {ClientError, connect, type Client, type RunReference} from '@actql/node'
 import {signCheckpointAnswer, type CheckpointSummary} from '@actql/sdk';
 import {expected, program} from './installed-infer-fixture.mjs';
 import {instructions as acquiredInstructions, program as acquiredProgram} from './installed-acquired-infer-fixture.mjs';
-import {withPackedAdoptedHost} from './packed-adopted-source-free.mjs';
+import {observeCommittedUnstartedRun, withPackedAdoptedHost} from './packed-adopted-source-free.mjs';
 import {packedInferHttpPeer} from './packed-infer-http-peer.mjs';
 import {stopAfterCommittedModelSettlement} from './committed-model-settlement.fixture.mjs';
 
 const [mode, transport, input] = process.argv.slice(2);
 assert.ok(['success', 'cancel', 'failure', 'capture', 'replay', 'approval-wait', 'approval-approve',
   'approval-replay', 'approval-stop-wait', 'approval-stop-cancel', 'approval-stop-replay',
-  'settled-cancel', 'settled-cancel-replay', 'capture-multi', 'replay-multi'].includes(mode));
+  'settled-cancel', 'settled-cancel-replay', 'capture-multi', 'replay-multi',
+  'capture-unstarted', 'replay-unstarted'].includes(mode));
 assert(transport === 'local' || transport === 'http');
 const hostMode = transport === 'local' ? 'local' : 'remote';
 const approval = mode.startsWith('approval-');
 const approvalStop = mode.startsWith('approval-stop-');
 const settledCancel = mode === 'settled-cancel';
 const settledCancelReplay = mode === 'settled-cancel-replay';
+const captureUnstarted = mode === 'capture-unstarted';
+const replayUnstarted = mode === 'replay-unstarted';
 const acquired = input === 'duckdb';
 assert(input === undefined || acquired && (settledCancel || settledCancelReplay));
 const httpsCut = settledCancel && transport === 'http' ? {
@@ -55,7 +58,7 @@ const capturing = mode === captureMode;
 const captureReplay = mode === 'replay' || mode === 'replay-multi';
 const approvalReplay = mode === 'approval-replay' || mode === 'approval-stop-replay';
 const cold = captureReplay || approvalReplay || settledCancelReplay;
-const reopening = cold || mode === 'approval-approve' || mode === 'approval-stop-cancel';
+const reopening = cold || replayUnstarted || mode === 'approval-approve' || mode === 'approval-stop-cancel';
 const overrun = mode === 'failure';
 const valuesProgram = structuredClone(program);
 const text = approval ? 'urgent e\u0301 \u00e9\r\nline' : 'urgent';
@@ -76,7 +79,8 @@ const expectedRows = multiSlot ? slots.map(({id, risk}) => ({
 const submittedProgram = acquired ? acquiredProgram : valuesProgram;
 const parent = realpathSync(process.cwd());
 const directory = join(parent, transport, acquired ? 'settled-cancel-duckdb' :
-  approvalStop ? 'approval-stop' : approval ? 'approval' : captureReplay ? captureMode : settledCancelReplay ? 'settled-cancel' : mode);
+  approvalStop ? 'approval-stop' : approval ? 'approval' : captureReplay ? captureMode :
+    settledCancelReplay ? 'settled-cancel' : replayUnstarted ? 'capture-unstarted' : mode);
 const databaseName = 'acquired-records.duckdb';
 const boundaryPath = join(parent, `${captureMode}-boundary-${transport}.json`);
 type CaptureBoundary = {boundary: string; calls: number; runId: string; pid: number};
@@ -99,7 +103,7 @@ const releasePeer = Promise.withResolvers<void>();
 let calls = 0;
 const peer = packedInferHttpPeer(tls, async input => {
   const slot = slots[calls++];
-  assert.ok(!waiting && !cold, 'Saved responses and unsigned requests cannot dispatch');
+  assert.ok(!waiting && !cold && !captureUnstarted, 'Provider dispatch requires a live Model attempt');
   assert.ok(slot, 'a call must match an authored slot');
   assert.equal(input, slot.text);
   appendFileSync(join(parent, 'provider-calls.jsonl'),
@@ -172,6 +176,18 @@ async function exercise(client: Client) {
   const signal = AbortSignal.timeout(20000);
   const submissionRef = reopening ? read<SubmissionRef>('submission.json') : client.newSubmission({nonce: 'packed-single-infer'});
   if (!reopening) save('submission.json', submissionRef);
+  if (captureUnstarted) {
+    const restore = observeCommittedUnstartedRun(directory, false, () => {
+      assert.equal(calls, 0);
+      save('unstarted.json', {pid: process.pid});
+      writeSync(1, JSON.stringify({mode, transport, calls, pid: process.pid}) + '\n');
+      process.exit(0);
+    });
+    try {
+      await client.start(submittedProgram, {submissionRef, signal});
+      assert.fail('The original process must stop after accepting the unstarted Run');
+    } finally {restore();}
+  }
   if (capturing) {
     stopAfterCommittedModelSettlement({
       accepts: () => !multiSlot || calls === slots.length,
@@ -186,13 +202,25 @@ async function exercise(client: Client) {
   }
   const captured: CaptureBoundary | undefined = captureReplay
     ? JSON.parse(readFileSync(boundaryPath, 'utf8')) : undefined;
-  const retained = captured === undefined ? undefined : await client.lookupSubmission(submissionRef, {signal});
+  const retained = captured !== undefined || replayUnstarted ? await client.lookupSubmission(submissionRef, {signal}) : undefined;
   if (captured !== undefined) {
     assert.equal(captured.boundary, 'infer_model_settlement_committed');
     assert.equal(captured.calls, slots.length);
     assert.notEqual(captured.pid, process.pid);
     assert.ok(retained?.kind === 'ready', 'the capture must retain the original accepted admission');
     assert.deepEqual(retained.submissionRef, submissionRef);
+  }
+  let unstartedRunId: string | undefined;
+  if (replayUnstarted) {
+    assert.notEqual(read<{pid: number}>('unstarted.json').pid, process.pid);
+    assert.equal(retained?.kind, 'ready');
+    assert.deepEqual(retained.submissionRef, submissionRef);
+    const original = await client.attach(retained.admission.ref, {signal});
+    const before = await original.status({signal});
+    assert.equal(before.status, 'preparing', JSON.stringify(before));
+    assert.equal(before.result_available, false);
+    assert.equal(calls, 0);
+    unstartedRunId = before.run_id;
   }
   if (settledCancelReplay) {
     const run = await client.start(submittedProgram, {submissionRef, signal});
@@ -383,6 +411,7 @@ async function exercise(client: Client) {
   assert.equal(terminal.result_available, !overrun && !approvalStop);
   if (original !== undefined) assert.equal(terminal.run_id, original.runId);
   if (captured !== undefined) assert.equal(terminal.run_id, captured.runId);
+  if (unstartedRunId !== undefined) assert.equal(terminal.run_id, unstartedRunId);
   if (approvalStop) {
     const saved = read<{state: typeof terminal; pid: number}>('confirmed-stop.json');
     assert.notEqual(process.pid, saved.pid);
