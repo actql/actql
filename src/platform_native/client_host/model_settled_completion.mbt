@@ -106,10 +106,16 @@ fn[InstalledInput] NativeLocalJournalCapture::read_settled_model_completion(
       let fund = (bytes, nodes, depth) => {
         fund_read(bytes, nodes, depth) is Ok(_)
       }
+      let original_run = Ref(None)
       let selected = host.journal
-        .retained(identity, reads=Some(reads))
+        .read_saved_submission_snapshot(reference, Some(reads), original_run)
         .bind(retained => {
-          guard retained is Some(run) else { return Err(CustodyLost) }
+          guard retained is Some(snapshot) &&
+            original_run.val is Some(run) &&
+            @host.client_request_identity_relation(run.request, identity)
+            is @host.SameRequest else {
+            return Err(CustodyLost)
+          }
           guard run.dispatch_reserved &&
             run.physical_start_claimed &&
             !run.cancellation_requested() &&
@@ -143,25 +149,13 @@ fn[InstalledInput] NativeLocalJournalCapture::read_settled_model_completion(
             fund(index.body.length(), 4, 2) else {
             return Ok(None)
           }
-          let original_run = Ref(None)
-          let saved = match
-            host.journal.read_saved_submission_snapshot(
-              reference,
-              Some(reads),
-              original_run,
-            ) {
-            Ok(Some(snapshot)) if original_run.val is Some(retained) &&
-              retained.revision == run.revision =>
-              @host.read_client_settled_model_preparation(
-                snapshot,
-                result_policy_wire,
-                retention_wire,
-                NativeClientRunJournalIssue::CustodyLost,
-                fund_task,
-              )
-            Ok(_) => return Err(CustodyLost)
-            Err(issue) => return Err(issue)
-          }
+          let saved = @host.read_client_settled_model_preparation(
+            snapshot,
+            result_policy_wire,
+            retention_wire,
+            NativeClientRunJournalIssue::CustodyLost,
+            fund_task,
+          )
           guard saved is Ok(Some(preparation)) else {
             return saved.map(_ => None)
           }
@@ -234,6 +228,9 @@ fn[InstalledInput] NativeLocalJournalCapture::read_settled_model_completion(
                 require_raw: false,
                 at: (request.clock)(),
               })
+              // Authenticate Entry and settlement before handing the original
+              // Work to preparation. Its later scheduler Read checks again
+              // after the Business loan and authenticates the response leaves.
               read_native_model_settlement_in_snapshot(
                 run,
                 binding,
