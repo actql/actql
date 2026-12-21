@@ -641,6 +641,7 @@ async test "placed Query compute reserves its selected task's original Transfer 
     plan_checked_installed_captured_site(
       value.owner,
       materials,
+      definition,
       slot,
       [offer][:],
       (_, _, _) => true,
@@ -695,6 +696,7 @@ async test "placed Query compute reserves its selected task's original Transfer 
     plan_installed_captured_site_placement(
       value.owner,
       materials,
+      definition,
       slot,
       offers[:],
       (_, _, _) => true,
@@ -706,6 +708,7 @@ async test "placed Query compute reserves its selected task's original Transfer 
   let selected = plan_installed_captured_site_placement(
     value.owner,
     materials,
+    definition,
     slot,
     offers[:],
     (_, _, _) => true,
@@ -967,7 +970,7 @@ async test "Coordinator reserves one checked File slot and waits for the origina
     pending=true,
   )
   let (definition, materials) = installed_query_task_placement_materials(value)
-  value.owner.publication_definition = Some(definition)
+  assert_true(value.owner.publication_definition is None)
   let run = @host_driver.dispatch_driver_run(
     @builtin.configured_host_driver(value.setup),
   )
@@ -1018,10 +1021,11 @@ async test "Coordinator reserves one checked File slot and waits for the origina
     "fixture-checked-slot",
     100L,
   ).unwrap()
-  let plan = (offer, adopted_budget) => {
+  let plan = (offer, adopted_budget, run_definition) => {
     plan_installed_coordinator_file_placement(
       value.owner,
       materials,
+      run_definition,
       slot,
       request,
       [offer][:],
@@ -1042,14 +1046,16 @@ async test "Coordinator reserves one checked File slot and waits for the origina
   }
   let before = @resources.ledger_usage(value.ledger)
   assert_true(
-    plan({ ..offer, estimate: @strategy.SiteCandidateMissingDuration, }, budget)
+    plan({ ..offer, estimate: @strategy.SiteCandidateMissingDuration, }, budget, definition)
     is Err(Placement(NoEligibleRemoteSite)),
   )
   assert_true(
-    plan(offer, @remote_site.prepare_remote_dispatch_budget(41L, 20L).unwrap())
+    plan(offer, @remote_site.prepare_remote_dispatch_budget(41L, 20L).unwrap(), definition)
     is Err(Placement(NoEligibleRemoteSite)),
   )
-  let selected = plan(offer, budget).unwrap()
+  let (foreign_definition, _) = installed_query_task_placement_materials(value)
+  assert_true(plan(offer, budget, foreign_definition) is Err(ForeignRun))
+  let selected = plan(offer, budget, definition).unwrap()
   let stop_observed = Ref(false)
   let return_observed = Ref(false)
   let lifecycle = []
@@ -2344,6 +2350,7 @@ async fn check_pending_query_sources(
       let remote = plan_installed_captured_site_placement(
         value.owner,
         materials,
+        definition,
         index,
         offers[:],
         (_, _, _) => {

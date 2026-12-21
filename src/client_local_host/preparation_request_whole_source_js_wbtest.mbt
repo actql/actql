@@ -1605,6 +1605,7 @@ fn check_file_named_result_outputs(
     plan_installed_captured_site_placement(
       owner,
       materials,
+      definition,
       task,
       [][:],
       (_, _, _) => true,

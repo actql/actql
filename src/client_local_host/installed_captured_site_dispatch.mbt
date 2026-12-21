@@ -84,6 +84,7 @@ fn installed_captured_site_source(run : @strategy.CapturedDAG) -> Int32? {
 pub fn plan_installed_captured_site_placement(
   owner : ClientInstalledManagedRun,
   materials : @publication_host.ClientCapturedTaskRunMaterials,
+  definition : @publication.PublicationContract,
   selected_slot : Int32,
   offers : ArrayView[@publication_host.ClientRemoteTaskPlacementOffer],
   site_current : (String, Int32, String) -> Bool,
@@ -103,6 +104,7 @@ pub fn plan_installed_captured_site_placement(
   plan_checked_installed_captured_site(
     owner,
     materials,
+    definition,
     selected_slot,
     offers,
     site_current,
@@ -126,6 +128,7 @@ pub fn plan_installed_captured_site_placement(
 pub fn plan_installed_coordinator_file_placement(
   owner : ClientInstalledManagedRun,
   materials : @publication_host.ClientCapturedTaskRunMaterials,
+  definition : @publication.PublicationContract,
   selected_slot : Int32,
   original : @connector.ManagedFixedComputeRequest[Int32],
   offers : ArrayView[@publication_host.ClientRemoteTaskPlacementOffer],
@@ -153,6 +156,7 @@ pub fn plan_installed_coordinator_file_placement(
   plan_checked_installed_captured_site(
     owner,
     materials,
+    definition,
     selected_slot,
     offers,
     site_current,
@@ -166,11 +170,12 @@ pub fn plan_installed_coordinator_file_placement(
 
 ///|
 /// Bind the chosen Site to the original checked slot before any execution
-/// starts. The caller can borrow its original registration without preparing a
-/// physical lifecycle or reserving the slot.
+/// starts. The admitted Run already holds the Definition at this point.
+/// Its publication invocation is issued after Compute completes.
 fn[T] plan_checked_installed_captured_site(
   owner : ClientInstalledManagedRun,
   materials : @publication_host.ClientCapturedTaskRunMaterials,
+  definition : @publication.PublicationContract,
   selected_slot : Int32,
   offers : ArrayView[@publication_host.ClientRemoteTaskPlacementOffer],
   site_current : (String, Int32, String) -> Bool,
@@ -188,8 +193,7 @@ fn[T] plan_checked_installed_captured_site(
   let prepared = @publication_host.client_captured_task_run_materials_prepared(
     materials,
   )
-  guard owner.publication_definition is Some(definition) &&
-    @publication_host.client_captured_task_run_materials_match_request(
+  guard @publication_host.client_captured_task_run_materials_match_request(
       materials,
       owner.request,
       definition,

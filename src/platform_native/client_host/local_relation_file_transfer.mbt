@@ -1486,6 +1486,7 @@ pub fn NativeLocalJournalCapture::install_file_site_placement(
       @local.plan_installed_coordinator_file_placement(
         owner,
         materials,
+        work.definition,
         task,
         compute,
         [offer][:],
