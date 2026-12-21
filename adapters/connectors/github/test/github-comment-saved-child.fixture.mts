@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import {once} from 'node:events';
+import {readFile} from 'node:fs/promises';
+import {openInstalledRemoteHttpHost as openAdoptedHttpHost} from '@actql/local-node/http-host';
 import {createServer} from 'node:https';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import type {AddressInfo} from 'node:net';
@@ -16,12 +18,14 @@ type RunState = Awaited<ReturnType<Execution['status']>>;
 type Rows = Awaited<ReturnType<ReturnType<Execution['result']>['all']>>;
 type Observations = Awaited<ReturnType<Execution['observeOwners']>>;
 export type ColdSavedInput = Readonly<{
-  directory: string; effectProfilePath: string;
-  authorization: Parameters<typeof openInstalledRemoteHttpHost>[0]['authorization'];
-  key: string; cert: string; owner: string; ref: RunReference; readResult: boolean;
+  directory: string;
+  key: string; cert: string; ref: RunReference; readResult: boolean;
   observeOwners?: boolean;
-  hostCapacityPolicy?: Parameters<typeof openInstalledRemoteHttpHost>[0]['hostCapacityPolicy'];
-}>;
+}> & (Readonly<{adopted: {principal: string; connection: string; realization: string; accountPath: string}}>
+  | Readonly<{effectProfilePath: string; owner: string;
+    authorization: Parameters<typeof openInstalledRemoteHttpHost>[0]['authorization'];
+    hostCapacityPolicy?: Parameters<typeof openInstalledRemoteHttpHost>[0]['hostCapacityPolicy'];
+  }>);
 export type ColdSavedReceipt = Readonly<{
   pid: number; runId: RunState['run_id']; status: RunState['status']; rows: Rows | undefined;
   resultAvailable: RunState['result_available'];
@@ -32,12 +36,26 @@ export type ColdSavedReceipt = Readonly<{
 }>;
 
 const [input] = await once(process, 'message') as [ColdSavedInput];
-const {directory, effectProfilePath, authorization, key, cert, owner, ref, readResult} = input;
+const {directory, key, cert, ref, readResult} = input;
 const observeJournal = input.observeOwners ? observeCombinedRunJournal(directory) : undefined;
 setDefaultCACertificates([...getCACertificates('default'), cert]);
-const host = await openInstalledRemoteHttpHost({directory, effectProfilePath,
-  authenticate: header => header === 'Bearer owner-token' ? owner : undefined,
-  resolveEffectSecret: async () => 'test-only-token', authorization, hostCapacityPolicy: input.hostCapacityPolicy});
+const resolveSecret = async () => 'test-only-token';
+const owner = 'adopted' in input ? input.adopted.principal : input.owner;
+const authenticate = (header: string | undefined) => header === 'Bearer owner-token' ? owner : undefined;
+async function openHost() {
+  if ('adopted' in input) {
+    const {principal, connection, realization, accountPath} = input.adopted;
+    const account = await readFile(accountPath);
+    return openAdoptedHttpHost({directory, resolveSourceSecret: resolveSecret,
+      authenticate,
+      authorization: {principal, connection, realization,
+        currentAccount: subject => subject === principal ? account : undefined}});
+  }
+  return openInstalledRemoteHttpHost({directory, effectProfilePath: input.effectProfilePath,
+    authenticate,
+    resolveEffectSecret: resolveSecret, authorization: input.authorization, hostCapacityPolicy: input.hostCapacityPolicy});
+}
+const host = await openHost();
 const server = createServer({key, cert}, host.handler);
 let client: Client | undefined;
 let outcome: Omit<ColdSavedReceipt, 'firstClose' | 'journal'> | undefined;

@@ -12,6 +12,7 @@ import {mkdir, mkdtemp, readFile, rm, writeFile} from
 import {createServer} from 'node:https';
 import {registerHooks} from 'node:module';
 import {realpathSync} from 'node:fs';
+import {openInstalledRemoteHttpHost as openAdoptedHttpHost} from '@actql/local-node/http-host';
 import {DatabaseSync} from 'node:sqlite';
 import {userInfo} from 'node:os';
 import {basename, join} from 'node:path';
@@ -24,6 +25,9 @@ import {providerBindingOriginals} from '../../../../scripts/fixtures/model-provi
 import {configuration as modelConfiguration, expected as expectedModelRows, program as modelProgram} from
   '../../../../scripts/fixtures/installed-infer-fixture.mjs';
 import {observeEffectInput} from '../../../../scripts/fixtures/observe-effect-input-retirement.mjs';
+import {adoptNativeLocalForTest} from '../../../../scripts/fixtures/native-local-adoption.mjs';
+import {residentSourceFixturePermission, writeFiniteValuesOperatorFixture} from
+  '../../../../scripts/test-native-local-source-result.mjs';
 import type {RunReference} from '../../../../packages/sdk/index.mjs';
 import type {ColdSavedInput, ColdSavedReceipt} from './github-comment-saved-child.fixture.mjs';
 import {failFirstCombinedJournalClose} from '../../../site-node/combined-journal-close.fixture.mjs';
@@ -194,8 +198,8 @@ async function savedModelHost(onCall: () => void) {
   }]}};
 }
 
-async function installation(t: TestContext, {faults = [], commit, existingCombined = false}:
-  {faults?: Faults; commit?: string; existingCombined?: boolean} = {}) {
+async function installation(t: TestContext, {faults = [], commit, existingCombined = false, adopt = false}:
+  {faults?: Faults; commit?: string; existingCombined?: boolean; adopt?: boolean} = {}) {
   const {state, api} = await openGithubCommentExchange(t, faults);
   const root = await mkdtemp(join(scratch, 'host-'));
   const closers: Array<() => unknown> = [];
@@ -208,8 +212,16 @@ async function installation(t: TestContext, {faults = [], commit, existingCombin
   const authority = generateKeyPairSync('ed25519');
   await writeFile(join(root, 'credential.key'), authority.privateKey.export({
     type: 'pkcs8', format: 'pem'}));
-  const sitePath = join(root, 'github-site.json');
-  await writeFile(sitePath, JSON.stringify({
+  const hostRoot = join(root, 'state');
+  const adoptedPrincipal = 'operator', adoptedConnection = 'cli';
+  const packageEntry = adopt ? import.meta.resolve('@actql/local-node') : undefined;
+  const artifactDirectory = packageEntry === undefined ? undefined
+    : realpathSync(fileURLToPath(new URL('./_build/local-runtime', packageEntry)));
+  const source = artifactDirectory === undefined ? root : await writeFiniteValuesOperatorFixture({artifactDirectory,
+    artifact: JSON.parse(await readFile(join(artifactDirectory, 'artifact.json'), 'utf8')),
+    directory: hostRoot, configuredHttps: true, resultName: 'answer'});
+  const sitePath = join(source, 'github-site.json');
+  const site = {
     version: INSTALLED_GITHUB_SITE_VERSION, apiOrigin: api.origin,
     owner: 'octocat', repo: 'hello', namespaceId: 'namespace-a',
     environment: 'test', siteKey: 'github-site', siteGeneration: 1,
@@ -217,26 +229,53 @@ async function installation(t: TestContext, {faults = [], commit, existingCombin
     credentialKeyId: 'host-credential-key',
     credentialPrivateKeyPath: join(root, 'credential.key'),
     journalRoot: join(root, 'credential-journal'),
-    tokenEnvironment: 'ACTQL_TEST_GITHUB_TOKEN', caPath: api.caPath}));
+    tokenEnvironment: 'ACTQL_TEST_GITHUB_TOKEN', caPath: api.caPath};
+  await writeFile(sitePath, (adopt ? canonicalJson : JSON.stringify)(site));
   const connection = `github:${new URL(api.origin).host}/octocat/hello`;
-  const configuration = accountConfiguration(connection, {commit, model: existingCombined});
-  const effectProfilePath = join(root, 'effect-profile.json');
-  await writeFile(effectProfilePath, JSON.stringify({
+  const accountPath = join(source, 'account.json');
+  let configuration = accountConfiguration(connection, {commit, model: existingCombined});
+  if (adopt) {
+    const account = JSON.parse(await readFile(accountPath, 'utf8'));
+    const providerAccess = [entry('comment-commit', commit ?? 'delegate', connection, 'issue_comments', 'effect'),
+      {...entry('target-read', 'allow', connection, 'issues', 'read'),
+        resource: {any_of: ['issue_comments', 'issues']}}];
+    const review = {...residentSourceFixturePermission('reviewer-run', 'run', ['read', 'resolve']),
+      principal: {any_of: ['reviewer-principal']}};
+    configuration = canonicalJson({...account, account_id: 'github-comment-host',
+      entries: [...account.entries, ...providerAccess, review]
+        .sort((left, right) => left.entry_id.localeCompare(right.entry_id))});
+    await writeFile(accountPath, configuration, {mode: 0o600});
+  }
+  const effectProfilePath = join(source, 'effect-profile.json');
+  const publicationPath = join(source, 'github-publication.json');
+  const profile = {
     version: INSTALLED_GITHUB_EFFECT_VERSION, siteProfilePath: sitePath,
-    publicationPath: join(root, 'github-publication.json'),
-    connectorId: 'gh-hello', accountConfigurationWire: configuration,
+    publicationPath, connectorId: 'gh-hello', accountConfigurationWire: configuration,
     writes: [{resource: 'issue_comments', sources: [
       {target: 'subject_id', field: 'node_id', null_behavior: 'reject'},
-      {target: 'body', field: 'comment', null_behavior: 'reject'}]}]}));
-  const hostRoot = join(root, 'state');
+      {target: 'body', field: 'comment', null_behavior: 'reject'}]}]};
+  await writeFile(effectProfilePath, (adopt ? canonicalJson : JSON.stringify)(profile));
+  const adoptedAuthorization = {principal: adoptedPrincipal, connection: adoptedConnection,
+    realization: 'source-free-values'};
   let modelCalls = 0;
   const model = existingCombined ? await savedModelHost(() => modelCalls++) : undefined;
   const openHost = async (enableEffect = true, selectAuthorization?: (accountConfiguration: string) =>
-      Parameters<typeof openInstalledRemoteHttpHost>[0]['authorization']) => {
-    const host = await openInstalledRemoteHttpHost({directory: hostRoot,
-      authenticate: header => tokens.get(header?.replace(/^Bearer /u, '') as string),
-      ...(enableEffect ? {effectProfilePath, resolveEffectSecret: secret} : {}),
-      ...model, authorization: (selectAuthorization ?? checkpointAuthorization)(configuration)});
+      ReturnType<typeof checkpointAuthorization> | Omit<ReturnType<typeof checkpointAuthorization>, 'reviewers' | 'hostKey'>) => {
+    const authenticate = (header: string | undefined) => {
+      const token = header?.replace(/^Bearer /u, '');
+      if (token === undefined) return undefined;
+      return adopt && token === 'owner-token' ? adoptedPrincipal : tokens.get(token);
+    };
+    const account = adopt ? await readFile(accountPath) : undefined;
+    const host = account !== undefined
+      ? await openAdoptedHttpHost({directory: hostRoot, authenticate, resolveSourceSecret: secret, authorization: {
+        ...adoptedAuthorization,
+        currentAccount: principal => principal === adoptedPrincipal || principal === 'reviewer-principal'
+          ? account : undefined,
+      }})
+      : await openInstalledRemoteHttpHost({directory: hostRoot, authenticate,
+        ...(enableEffect ? {effectProfilePath, resolveEffectSecret: secret} : {}),
+        ...model, authorization: (selectAuthorization ?? checkpointAuthorization)(configuration)});
     const server = createServer({key: tlsKey, cert: tlsCertificate},
       host.handler);
     await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
@@ -274,8 +313,37 @@ async function installation(t: TestContext, {faults = [], commit, existingCombin
     await client.close();
     await priorHost.close();
   }
-  const published = await publishInstalledEffect({effectProfilePath,
-    directory: hostRoot, resolveEffectSecret: secret, hostCapacityPolicy: model?.hostCapacityPolicy}) as Published;
+  let published: Published;
+  if (packageEntry === undefined || artifactDirectory === undefined) {
+    published = await publishInstalledEffect({effectProfilePath, directory: hostRoot,
+      resolveEffectSecret: secret, hostCapacityPolicy: model?.hostCapacityPolicy}) as Published;
+  } else {
+    const runtimeUrl = new URL(import.meta.resolve('@actql/local-node/runtime'));
+    const bindings: Pick<typeof import('../../../host-node/installed-effect.mjs'), 'publishInstalledEffectProfile'> =
+      await import(new URL('./adapters/host-node/installed-effect.mjs', packageEntry).href);
+    published = await bindings.publishInstalledEffectProfile(effectProfilePath, {
+      root: hostRoot, principalId: adoptedPrincipal, moon: await import(runtimeUrl.href),
+      runtimeUrl, resolveSecret: secret,
+      baseEnvironmentWire: await readFile(new URL('./spec/local-check-environment.json', packageEntry), 'utf8'),
+    }) as Published;
+    const configFile = join(source, 'config.json');
+    const config = JSON.parse(await readFile(configFile, 'utf8'));
+    const originals = {profile_file: basename(effectProfilePath), site_file: basename(sitePath),
+      publication_file: basename(publicationPath)};
+    const reviewerFile = 'effect-reviewer.json';
+    config.native.local.account_id = 'github-comment-host';
+    config.native.local.effect_http_installation = originals;
+    config.native.local.reviewer_file = reviewerFile;
+    config.native.local.installation_files = [
+      ...config.native.local.installation_files, ...Object.values(originals), reviewerFile,
+    ].sort();
+    await writeFile(join(source, reviewerFile), canonicalJson({version: 'actql-config/0.1', native: {
+      effect_reviewer: {enabled: true, principal: 'reviewer-principal', connection: adoptedConnection,
+        key_id: signer.keyId, reviewer_id: signer.reviewerId, public_key_pem: pem(reviewerKeys.publicKey)},
+    }}));
+    await writeFile(configFile, canonicalJson(config));
+    await adoptNativeLocalForTest({runtime: artifactDirectory, directory: hostRoot, configurationDirectory: source});
+  }
   const [mapping] = published.mappings;
   // Alter the current generation of the held Effect input after the Host stops.
   const alterEffectInput = async () => {
@@ -288,9 +356,10 @@ async function installation(t: TestContext, {faults = [], commit, existingCombin
     await writeFile(generation, bytes);
   };
   const coldSaved = (ref: RunReference, readResult: boolean, observeOwners = false) => readColdSaved({directory: hostRoot,
-    effectProfilePath, authorization: checkpointAuthorization(configuration),
-    key: tlsKey.toString('utf8'), cert: tlsCertificate.toString('utf8'),
-    owner, ref, readResult, observeOwners, hostCapacityPolicy: model?.hostCapacityPolicy});
+    key: tlsKey.toString('utf8'), cert: tlsCertificate.toString('utf8'), ref, readResult, observeOwners,
+    ...(adopt ? {adopted: {...adoptedAuthorization, accountPath}}
+      : {effectProfilePath, authorization: checkpointAuthorization(configuration), owner,
+        hostCapacityPolicy: model?.hostCapacityPolicy})});
   return {api, state, mapping, hostRoot, openHost, coldSaved, alterEffectInput, original, observeJournal,
     program: (rows: readonly GithubCommentRow[], options?: Parameters<typeof githubCommentProgram>[2]) =>
       githubCommentProgram(mapping, rows, options)};
@@ -548,7 +617,7 @@ for (const existingCombined of [false, true]) {
 for (const fullDatabaseId of ['7362838366', '9007199254740993']) {
   test(`an approved comment with ID ${fullDatabaseId} is sent once and survives a process restart`,
     async t => {
-      const setup = await installation(t);
+      const setup = await installation(t, {adopt: true});
       setup.state.firstCommentDatabaseId = fullDatabaseId;
       const first = await setup.openHost();
       const {execution, state} = await submitted(setup, first, 'comment-once',
