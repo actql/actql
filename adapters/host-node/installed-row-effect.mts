@@ -236,6 +236,7 @@ type CreateTargetLoan = Readonly<{
     descriptor: Readonly<{effectId: string; stageIndex: number; memberIndex: number; resource: string}>;
     dispatchRequestCid: string;
     bindingCid: string;
+    connection: string;
     permissions: readonly string[];
     approval: string | undefined;
     rows: readonly Readonly<{identity: unknown; value: unknown; requestCid: string;
@@ -825,7 +826,7 @@ function createRowEffectStage(owners: readonly Owner[], environmentWire: string,
       fail('InstalledEffectProgramMismatch');
     }
     const [member] = members;
-    const {owned, resources} = ownerOf(member);
+    const {owned, resources, connection: targetConnection} = ownerOf(member);
     const recipe = recipeOf(member), capture = recipe?.captureConstruction;
     if (resources !== undefined || owned.check === undefined || recipe === undefined ||
         capture === undefined || recipe.physicalWrite !== undefined ||
@@ -916,7 +917,7 @@ function createRowEffectStage(owners: readonly Owner[], environmentWire: string,
           return Object.freeze({
             descriptor: Object.freeze({effectId: member.effectId, stageIndex: member.stageIndex,
               memberIndex: member.memberIndex, resource: member.resource}),
-            dispatchRequestCid, bindingCid, approval: approvalOf(member),
+            dispatchRequestCid, bindingCid, connection: targetConnection, approval: approvalOf(member),
             permissions: Object.freeze(permissionsOf(member)),
             capabilityCid: capability.identity, footprint,
             footprintWire: controlConstruction(undefined, JSON.stringify, [footprint]),

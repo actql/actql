@@ -53,6 +53,8 @@ priv struct NativeLocalEffectPreviewInputs {
 /// Each row borrows the canonical identity and proposal of the checked request.
 pub(all) struct NativeLocalRegisteredEffectPreviewTarget {
   binding : String
+  connection : String
+  resource : String
   permissions : Array[String]
   approval : String?
   capability : String

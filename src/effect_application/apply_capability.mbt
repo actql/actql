@@ -227,6 +227,21 @@ pub(all) enum EffectCommitRowIssue[Cause] {
 }
 
 ///|
+/// A Mapping's approval floor does not change Account routing.
+pub fn effect_commit_approval_admitted(
+  kind : String,
+  read_requirement : () -> String,
+  approved_resume : Bool,
+) -> Bool {
+  match kind {
+    "command" => true
+    "create" | "update" | "upsert" | "delete" =>
+      read_requirement() != "required" || approved_resume
+    _ => false
+  }
+}
+
+///|
 /// A fresh commit admits its original Preview row only after the Mapping's
 /// approval floor. The Host supplies the already admitted commit decision.
 pub fn[Row, Cause] admit_effect_commit_row(
@@ -237,17 +252,10 @@ pub fn[Row, Cause] admit_effect_commit_row(
   resolution_cid : String,
   admit_original : () -> Result[Row, Cause],
 ) -> Result[Row, EffectCommitRowIssue[Cause]] {
-  let requirement = match kind {
-    "command" => ""
-    "create" | "update" | "upsert" | "delete" => read_requirement()
-    _ => return Err(ApprovalRequired)
-  }
-  if requirement == "required" &&
-    (
-      decision_basis != "resumed" ||
-      checkpoint_cid.is_empty() ||
-      resolution_cid.is_empty()
-    ) {
+  let approved_resume = decision_basis == "resumed" &&
+    !checkpoint_cid.is_empty() &&
+    !resolution_cid.is_empty()
+  guard effect_commit_approval_admitted(kind, read_requirement, approved_resume) else {
     return Err(ApprovalRequired)
   }
   admit_original().map_err(cause => PreviewRejected(cause))

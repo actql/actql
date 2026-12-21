@@ -76,7 +76,8 @@ extern "js" fn InstalledEffectMappingBorrow::observe_create_target(
   #|   });
   #|   const observed = await target.observe();
   #|   return {
-  #|     binding: observed.bindingCid, permissions: observed.permissions, approval: observed.approval,
+  #|     binding: observed.bindingCid, connection: observed.connection, resource: observed.descriptor.resource,
+  #|     permissions: observed.permissions, approval: observed.approval,
   #|     capability: observed.capabilityCid, footprint: observed.footprintWire,
   #|     rows: observed.rows.map(row => ({identity_wire: row.identityWire, proposal_wire: row.proposalWire})),
   #|   };

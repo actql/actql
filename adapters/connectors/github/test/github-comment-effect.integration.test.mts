@@ -1011,16 +1011,28 @@ test('an absent original comment confirmation stays unresolved without another m
     assert.equal(setup.state.comments.length, 1);
   });
 
-test('an account allow without approval sends nothing: the Mapping requires approval',
-  async t => {
-    const setup = await installation(t, {commit: 'allow'});
-    const host = await setup.openHost();
-    const {state} = await submitted(setup, host, 'comment-allow',
-      [{node_id: 'I_7', comment: 'hello'}]);
-    assert.equal(state.status, 'failed', JSON.stringify(state));
-    assert.equal(commentSends(setup.api).length, 0);
-    assert.equal(setup.state.comments.length, 0);
-  });
+for (const adoptedTransport of ['local', 'https'] as const) {
+  test(`an account allow without approval sends nothing: the Mapping requires approval over ${adoptedTransport}`,
+    async t => {
+      const setup = await installation(t, {commit: 'allow', adopt: true, adoptedTransport});
+      const open = adoptedTransport === 'local' ? setup.openLocal : setup.openHost;
+      const host = await open();
+      const {execution, state} = await submitted(setup, host, 'comment-allow',
+        [{node_id: 'I_7', comment: 'hello'}]);
+      assert.equal(state.status, 'failed', JSON.stringify(state));
+      assert.equal(state.checkpoint, undefined);
+      assert.equal(state.control?.physical_stop, 'confirmed');
+      await host.close();
+
+      const reopened = await open();
+      const original = await (await reopened.as('owner-token')).attach(execution.ref);
+      assert.deepEqual(original.ref, execution.ref);
+      assert.equal((await original.status()).status, 'failed');
+      assert.equal(commentSends(setup.api).length, 0);
+      assert.equal(setup.state.comments.length, 0);
+      await reopened.close();
+    });
+}
 
 test('an Effect input altered after approval is refused before any send',
   async t => {

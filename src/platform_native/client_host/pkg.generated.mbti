@@ -618,6 +618,7 @@ pub(all) suberror NativeLocalDirectFileEffectIssue {
   Execution(@client_local_host.LocalValuesExecutionIssue)
   Store(NativeLocalStoreOperationIssue)
   Target(NativeLocalFileEffectTargetIssue)
+  ApprovalRequired
   Review(NativeLocalEffectReviewSaveIssue)
 }
 
@@ -3434,6 +3435,8 @@ pub(all) struct NativeLocalRegisteredEffectPreviewRow {
 
 pub(all) struct NativeLocalRegisteredEffectPreviewTarget {
   binding : String
+  connection : String
+  resource : String
   permissions : Array[String]
   approval : String?
   capability : String
