@@ -103,6 +103,7 @@ test "Request quoted Dedupe missing null placement retains its typed public refu
       "query_syntax_work/" + @debug.Debug::to_repr(issue).to_string()
     Err(QuerySyntax(Frontend(_))) => "query_syntax_frontend"
     Err(QuerySyntax(Overflow)) => "query_syntax_overflow"
+    Err(QueryWithParameterLimit(_)) => "query_parameter_limit"
     Err(Preparation(_)) => "preparation"
     Err(CheckOutcome(_)) => "check_outcome"
     Err(Publication(_)) => "publication"

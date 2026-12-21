@@ -105,6 +105,7 @@ fn request_subgraph_task_count(
         Preparation(_) => "preparation"
         QueryLowering(_) => "query_lowering"
         QuerySyntax(_) => "query_syntax"
+        QueryWithParameterLimit(_) => "query_parameter_limit"
         Publication(_) => "publication"
       }
       client_program_abort_request_preparation(parent).unwrap()
