@@ -3,7 +3,7 @@ import test from 'node:test';
 import {generateKeyPairSync} from 'node:crypto';
 import {spawnSync} from 'node:child_process';
 import {DatabaseSync, StatementSync} from 'node:sqlite';
-import {access, mkdir, mkdtemp, rm, writeFile} from 'node:fs/promises';
+import {access, mkdir, mkdtemp, realpath, rm, writeFile} from 'node:fs/promises';
 import {createServer} from 'node:https';
 import type {Server} from 'node:https';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
@@ -265,134 +265,103 @@ for (const entrance of ['local', 'https'] as const) {
   });
 }
 
-for (const entrance of ['local', 'https']) {
+for (const entrance of ['local', 'https'] as const) {
   test(`${entrance}: original Run Inspect is read-only`, async t => {
-    const root = await mkdtemp(join(tmpdir(), 'actql-interactive-read-public-'));
-    const principalId = userInfo().username;
-    const records: ObservationRecord[] = [];
-    const observation = createHostObservationConnection({deliver: record => {records.push(record);}});
-    let physicalStarts = 0, completed = false;
-    let client: Client | undefined, host: RemoteHost | undefined, server: Server | undefined;
-    const authorization = signedReadAuthorization(principalId, name => {
-      if (name === 'physical_start_reserved') physicalStarts++;
-    });
-    const installation = {directory: join(root, 'host'), authorization, observation};
-    const trust = getCACertificates('default');
+    const root = await mkdtemp(join(await realpath(tmpdir()), 'actql-interactive-read-public-'));
+    let completed = false;
     t.after(async () => {
-      try {
-        try {await client?.close();}
-        finally {
-          const listener = server;
-          try {
-            if (listener !== undefined) {
-              listener.closeAllConnections();
-              await new Promise<void>((resolve, reject) => listener.close(error => error ? reject(error) : resolve()));
-            }
-          } finally {await host?.close();}
-        }
-        if (completed) await rm(root, {recursive: true, force: true});
-        else t.diagnostic(`Failure custody retained at ${root}`);
-      } finally {setDefaultCACertificates(trust);}
+      if (completed) await rm(root, {recursive: true, force: true});
+      else t.diagnostic(`Failure custody retained at ${root}`);
     });
-    if (entrance === 'local') {
-      client = await connect({mode: 'local', owner: 'local', durability: 'durable', installation});
-    } else {
-      const certificates = await fixtureCertificates(root);
-      setDefaultCACertificates([...trust, certificates.ca.toString('utf8')]);
-      const remote = await openInstalledRemoteHttpHost({...installation, authenticate: () => principalId});
-      host = remote;
-      const listener = createServer({key: certificates.key, cert: certificates.cert}, remote.handler);
-      server = listener;
-      await new Promise<void>(resolve => listener.listen(0, '127.0.0.1', resolve));
-      const address = listener.address();
-      assert(address !== null && typeof address === 'object');
-      client = await connect({mode: 'remote', token: 'fixture-caller', durability: 'durable',
-        endpoint: `https://127.0.0.1:${address.port}/`});
+    const directory = join(root, 'host');
+    await adoptValuesHost(directory, {configuredHttps: entrance === 'https', resultNames: ['main']});
+    const tls = entrance === 'https' ? await fixtureCertificates(root) : undefined;
+    const trust = getCACertificates('default');
+    if (tls !== undefined) {
+      setDefaultCACertificates([...trust, tls.ca.toString('utf8')]);
+      t.after(() => setDefaultCACertificates(trust));
     }
+    const physicalStarts: RunReference[] = [];
+    const ingress = tls === undefined ? {mode: 'local' as const} : {mode: 'remote' as const, tls};
+    await withPackedAdoptedHost({...ingress, directory, realization: 'source-free-values',
+      observe(operation, {ref}) {if (operation === 'physical_start_reserved') physicalStarts.push(ref);}},
+    async options => {
+      const client = await connect(options);
+      try {
+        assert.deepEqual(physicalStarts, []);
+        const run = await client.startSource(runSql, {format: 'sql',
+          submissionRef: client.newSubmission({nonce: 'interactive-original'})});
+        const published = await run.wait({signal: AbortSignal.timeout(15000)});
+        assert.equal(published.status, 'succeeded');
+        // Compare Observe and Inspect after the dispatch has recorded its physical stop.
+        const state = published.control?.physical_stop === 'unknown'
+          ? await run.wait({since: published.revision, signal: AbortSignal.timeout(15000)})
+          : published;
+        assert.equal(state.status, 'succeeded');
+        assert.equal(state.control?.physical_stop, 'confirmed');
+        assert.deepEqual(await run.result('main').all(), expectedRows);
+        assert.deepEqual(physicalStarts, [run.ref]);
 
-    await drain(observation);
-    assert.deepEqual(starts(records, physicalStarts), {physical: 0, source: 0, compute: 0, model: 0, effect: 0});
+        // Automatic first admission retained the original opaque compiler map.
+        // Public read/attach below must never compile a replacement for that Run.
+        const originalPlan = await run.plan();
+        assert.deepEqual(originalPlan.run_ref, run.ref);
+        assert.equal(originalPlan.plan_view.observation, 'static');
+        assert.equal(originalPlan.plan_view.provider_io, 0);
+        assert.equal(originalPlan.plan_view.logical_map.compiled_plan_cid,
+          originalPlan.plan_view.compiled_plan_cid);
+        assert.deepEqual(await run.plan(), originalPlan);
+        const attached = await client.attach(run.ref);
+        assert.deepEqual(await attached.plan(), originalPlan);
+        const savedExplanation = await run.explain();
+        assert.deepEqual(savedExplanation.run_ref, run.ref);
+        const attempts = savedExplanation.execution_attempts;
+        assert.ok(attempts);
+        assert.equal(attempts.length, 1);
+        const originalSteps = new Set(originalPlan.plan_view.logical_map.steps.map(value => value.step_id));
+        assert.ok(attempts.some(attempt => attempt.logical_step_ids.some(id => originalSteps.has(id))));
+        for (const attempt of attempts) {
+          assert.equal(attempt.site, 'local');
+          assert.equal(attempt.candidates.filter(value => value.state === 'selected').length, 1);
+          assert.ok(attempt.quantities.some(value => value.name === 'memory_reserved' && value.kind === 'bound'));
+          assert.ok(attempt.quantities.some(value => value.name === 'temporary_disk_peak' && value.kind === 'estimate'));
+        }
+        assert.deepEqual((await attached.explain()).execution_attempts, attempts);
+        const planBytes = Buffer.byteLength(JSON.stringify(originalPlan));
+        assert.deepEqual(await attached.plan({maxWireBytes: planBytes}), originalPlan);
+        await assert.rejects(attached.plan({maxWireBytes: planBytes - 1}));
+        await assert.rejects(run.plan({maxNodes: 0}), {code: 'InvalidRunPlanRequest'});
 
-    // A positive execution witnesses the actual selected dispatcher observer.
-    // Source/Model/Effect providers are not installed in this Values profile;
-    // their zero counts do not claim acceptance of those other profiles.
-    const run = await client.startSource(runSql, {format: 'sql',
-      submissionRef: client.newSubmission({nonce: 'interactive-original'})});
-    const published = await run.wait({signal: AbortSignal.timeout(15000)});
-    assert.equal(published.status, 'succeeded');
-    // Compare Observe and Inspect after the dispatch has recorded its physical stop.
-    const state = published.control?.physical_stop === 'unknown'
-      ? await run.wait({since: published.revision, signal: AbortSignal.timeout(15000)})
-      : published;
-    assert.equal(state.status, 'succeeded');
-    assert.equal(state.control?.physical_stop, 'confirmed');
-    assert.deepEqual(await run.result('main').all(), expectedRows);
-    await drain(observation);
-    const before = starts(records, physicalStarts);
-    assert.equal(before.physical, 1); assert.equal(before.compute, 1);
-    assert.equal(before.source, 0); assert.equal(before.model, 0); assert.equal(before.effect, 0);
-
-    // Automatic first admission retained the original opaque compiler map.
-    // Public read/attach below must never compile a replacement for that Run.
-    const originalPlan = await run.plan();
-    assert.deepEqual(originalPlan.run_ref, run.ref);
-    assert.equal(originalPlan.plan_view.observation, 'static');
-    assert.equal(originalPlan.plan_view.provider_io, 0);
-    assert.equal(originalPlan.plan_view.logical_map.compiled_plan_cid,
-      originalPlan.plan_view.compiled_plan_cid);
-    assert.deepEqual(await run.plan(), originalPlan);
-    const attached = await client.attach(run.ref);
-    assert.deepEqual(await attached.plan(), originalPlan);
-    const savedExplanation = await run.explain();
-    assert.deepEqual(savedExplanation.run_ref, run.ref);
-    const attempts = savedExplanation.execution_attempts;
-    assert.ok(attempts && attempts.length > 0);
-    const originalSteps = new Set(originalPlan.plan_view.logical_map.steps.map(value => value.step_id));
-    assert.ok(attempts.some(attempt => attempt.logical_step_ids.some(id => originalSteps.has(id))));
-    for (const attempt of attempts) {
-      assert.equal(attempt.site, 'local');
-      assert.equal(attempt.candidates.filter(value => value.state === 'selected').length, 1);
-      assert.ok(attempt.quantities.some(value => value.name === 'memory_reserved' && value.kind === 'bound'));
-      assert.ok(attempt.quantities.some(value => value.name === 'temporary_disk_peak' && value.kind === 'estimate'));
-    }
-    assert.deepEqual((await attached.explain()).execution_attempts, attempts);
-    const planBytes = Buffer.byteLength(JSON.stringify(originalPlan));
-    assert.deepEqual(await attached.plan({maxWireBytes: planBytes}), originalPlan);
-    await assert.rejects(attached.plan({maxWireBytes: planBytes - 1}));
-    await assert.rejects(run.plan({maxNodes: 0}), {code: 'InvalidRunPlanRequest'});
-
-    assert(state.control);
-    for (let i = 0; i < 2; i++) {
-      const view = await run.inspect();
-      assert.deepEqual(view.run_ref, run.ref);
-      assert.equal(view.run_state.run_id, state.run_id);
-      assert.equal(view.run_state.status, 'succeeded');
-      assert.equal(view.run_state.control_revision, state.control.revision);
-      assert.equal(view.run_state.legacy_state?.control?.revision, state.control.revision);
-      for (const field of ['pause_pending', 'expiry_pending', 'cleanup_pending']) {
-        assert.equal(Object.hasOwn(view.run_state, field), false);
-      }
-      assert.equal(view.consistency, 'non_atomic'); assert.equal(view.observation_scope, 'owner_local');
-      assert.equal(view.logical_map_cid, null);
-      assert.deepEqual(view.available_operations, ['inspect']);
-      assert.deepEqual(view.sample, {state: 'unavailable', reason: 'not_supported'});
-      assert.equal(view.capabilities.inspect, true);
-      assert.equal(view.capabilities.static_plan, true);
-      for (const field of ['durable_control', 'cost_guard', 'execution_batch'] as const) {
-        assert.equal(view.capabilities[field], false);
-      }
-      assert.deepEqual(view.capabilities.sample_capture, []);
-      assert.deepEqual(view.capabilities.full_intermediate_retention, []);
-      assert.equal((await run.status()).control?.revision, state.control.revision);
-      assert.deepEqual(await run.result('main').all(), expectedRows);
-    }
-    await assert.rejects(run.inspect({maxDepth: 0}), {code: 'InvalidRunInspectRequest'});
-    await drain(observation);
-    assert.deepEqual(starts(records, physicalStarts), before);
-    t.diagnostic(JSON.stringify({entrance, readOnlyAdditionalStarts: {
-      physical: 0, source: 0, compute: 0, model: 0, effect: 0}, witnessedStarts: before,
-    observationStatus: observation.status(), originalRef: run.ref,
-    profile: 'source-free-values', uninstalledProviders: ['source', 'model', 'effect']}));
+        assert(state.control);
+        for (let i = 0; i < 2; i++) {
+          const view = await run.inspect();
+          assert.deepEqual(view.run_ref, run.ref);
+          assert.equal(view.run_state.run_id, state.run_id);
+          assert.equal(view.run_state.status, 'succeeded');
+          assert.equal(view.run_state.control_revision, state.control.revision);
+          assert.equal(view.run_state.legacy_state?.control?.revision, state.control.revision);
+          for (const field of ['pause_pending', 'expiry_pending', 'cleanup_pending']) {
+            assert.equal(Object.hasOwn(view.run_state, field), false);
+          }
+          assert.equal(view.consistency, 'non_atomic'); assert.equal(view.observation_scope, 'owner_local');
+          assert.equal(view.logical_map_cid, null);
+          assert.deepEqual(view.available_operations, ['inspect']);
+          assert.deepEqual(view.sample, {state: 'unavailable', reason: 'not_supported'});
+          assert.equal(view.capabilities.inspect, true);
+          assert.equal(view.capabilities.static_plan, true);
+          for (const field of ['durable_control', 'cost_guard', 'execution_batch'] as const) {
+            assert.equal(view.capabilities[field], false);
+          }
+          assert.deepEqual(view.capabilities.sample_capture, []);
+          assert.deepEqual(view.capabilities.full_intermediate_retention, []);
+          assert.equal((await run.status()).control?.revision, state.control.revision);
+          assert.deepEqual(await run.result('main').all(), expectedRows);
+        }
+        await assert.rejects(run.inspect({maxDepth: 0}), {code: 'InvalidRunInspectRequest'});
+        assert.deepEqual(physicalStarts, [run.ref]);
+        assert.deepEqual((await run.explain()).execution_attempts, attempts);
+      } finally {await client.close();}
+    });
     completed = true;
   });
 }
