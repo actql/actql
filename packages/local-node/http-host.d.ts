@@ -1,17 +1,7 @@
 import type {IncomingMessage, ServerResponse} from 'node:http';
-import type {HostInstallation, LocalRunObserver} from './index.js';
-export type {LocalRunObserver} from './index.js';
+import type {HostInstallation, LocalRunObserver, SourceDecider} from './index.js';
+export type {LocalRunObserver, SourceDecider, SourceDecisionView} from './index.js';
 export type {HostCapacityPolicy, HostLookupExecutionPolicy} from './host-policy.js';
-type SourceDecisionView = Readonly<{
-  boundary: 'acquisition';
-  tuple: Readonly<{principal: string; connection: string; resource: string; operation: string}>;
-  subject: Readonly<Record<'account_id' | 'configuration_cid' | 'entry_id' | 'principal' |
-    'connection' | 'resource' | 'operation' | 'boundary' | 'subject_cid' | 'context_cid', string>>;
-  subjectArtifactCid: string | null;
-  decisionSubjectCid: string;
-  answeringAuthorities: readonly string[];
-  requiredClaims: readonly string[];
-}>;
 export type InstalledRemoteHostOptions = Pick<HostInstallation, 'requestMemory' | 'resolveSourceSecret'> & Readonly<{
   directory: string;
   /** Stable service Workspace ID. Omission refuses asserted Workspace connections. */
@@ -32,7 +22,7 @@ export type InstalledRemoteHostOptions = Pick<HostInstallation, 'requestMemory' 
     realization: string;
     currentAccount(principal: string): Uint8Array | undefined;
     /** Answer a Source decision posed by this Host within its installed answering authority. */
-    decide?: (view: SourceDecisionView, options: Readonly<{signal: AbortSignal}>) => unknown;
+    decide?: SourceDecider;
     /** Optional diagnostics for the original Run’s start and confirmed cleanup. */
     observe?: LocalRunObserver;
   }>;

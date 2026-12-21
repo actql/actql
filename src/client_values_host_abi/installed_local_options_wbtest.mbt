@@ -32,6 +32,40 @@ test "installed Local admits its connected options" {
 }
 
 ///|
+extern "js" fn local_authorization_options_fixture(
+  kind : String,
+) -> InstalledLocalOptions =
+  #| (kind) => {
+  #|   const authorization = {decide: async () => ({decision: 'reject'})};
+  #|   if (kind === 'both') authorization.observe = () => {};
+  #|   if (kind === 'invalid') authorization.decide = 'not a function';
+  #|   if (kind === 'authority') authorization.answeringAuthorities = ['caller-selected'];
+  #|   return {mode: 'local', installation: {authorization}};
+  #| }
+
+///|
+test "installed Local accepts the Source callback and keeps authority in the Host" {
+  for kind in ["decide", "both"] {
+    assert_true(
+      client_admit_installed_local_options(
+        local_authorization_options_fixture(kind),
+      )
+      is Ok(_),
+    )
+  }
+  for kind in ["invalid", "authority"] {
+    assert_true(
+      client_admit_installed_local_options(
+        local_authorization_options_fixture(kind),
+      )
+      is Err(
+        ("ClientExecutionProfileUnsupported", "installation.authorization"),
+      ),
+    )
+  }
+}
+
+///|
 test "installed Local rejects settings without a product consumer" {
   for
     (wire, field) in [

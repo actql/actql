@@ -9,6 +9,7 @@ import {connectInProcess} from '@actql/sdk/host-port';
 import {retainInstalledHostInitializationFailure, retainInstalledRuntimeOpening} from
   './adapters/host-node/installed-host-cleanup.mjs';
 import {requireInstalledHostOperation} from './adapters/host-common/runtime-result.mjs';
+import type {SourceDecider} from './index.js';
 import {clientErrorHttpStatus, type WireResolveItem} from '@actql/client-wire';
 import type {InstalledRuntimeOpening} from '../../adapters/host-node/installed-host-cleanup.mjs';
 
@@ -20,6 +21,7 @@ type RegisteredSdkPhysicalLimits = Readonly<{
   request_bytes: number; response_bytes: number; chunk_bytes: number; chunks: number; header_bytes: number;
 }>;
 
+type SourceDecisionBinder = typeof import('../../adapters/host-common/authorization-gate.mjs').bindHostSourceDecision;
 type DuckDB = typeof import('../../adapters/connectors/duckdb/node/native-runtime.mjs');
 type DuckDBHost = Awaited<ReturnType<DuckDB['loadDuckDBNativeRuntime']>>['host'];
 type ModelHttp = typeof import('../../adapters/host-node/original-model-http-transport.mjs');
@@ -52,7 +54,8 @@ type HostPort = import('../../adapters/host-node/installed-site-initialization.m
   clientInstalledLocalSubmit(lease: unknown, request: string, now: number,
     read: (limits: string) => ReturnType<DuckDBHost['bindCooperativeDuckDBRead']>,
     compute: (limits: string) => ReturnType<DuckDBHost['bindCooperativeDuckDBCompute']>,
-    yieldTurn: () => Promise<boolean>, site: SiteRequest | undefined): Promise<MoonResult<string, OperationIssue>>;
+    yieldTurn: () => Promise<boolean>, site: SiteRequest | undefined,
+    decide?: ReturnType<SourceDecisionBinder>): Promise<MoonResult<string, OperationIssue>>;
   clientInstalledLocalLookupRequest(lease: unknown, requestId: string): MoonResult<string, string>;
   clientInstalledLocalCancelRequest(lease: unknown, requestId: string): MoonResult<string, string>;
   clientInstalledLocalLookupSubmission(lease: unknown, request: string, now: number): MoonResult<string, string>;
@@ -141,6 +144,12 @@ async function openInstalledLocalHost(options: Options, ownedByClient: boolean) 
     Object.getOwnPropertyDescriptor(options.installation, 'authorization')?.value;
   const observe = authorization === undefined ? undefined :
     Object.getOwnPropertyDescriptor(authorization, 'observe')?.value;
+  const decide: SourceDecider | undefined = authorization === undefined ? undefined :
+    Object.getOwnPropertyDescriptor(authorization, 'decide')?.value;
+  const bindSourceDecision = decide === undefined ? undefined :
+    await import(new URL('./adapters/host-common/authorization-gate.mjs', import.meta.url).href)
+      .then(({bindHostSourceDecision}: {bindHostSourceDecision: SourceDecisionBinder}) =>
+        (signal: AbortSignal) => bindHostSourceDecision(decide, signal));
   const directory = resolve(options.installation?.directory ?? process.env.ACTQL_LOCAL_STATE_DIR ??
     resolve(homedir(), '.actql-node'));
   const [{runtime, io, artifact}, {authorizedLocalResultFrames}] = await Promise.all([
@@ -224,7 +233,8 @@ async function openInstalledLocalHost(options: Options, ownedByClient: boolean) 
               (await load()).bindCooperativeDuckDBRead(JSON.parse(limits), pending)(...args),
             limits => async (...args) =>
               (await load()).bindCooperativeDuckDBCompute(JSON.parse(limits), pending)(...args),
-            () => yieldTurn(pending), site?.request(pending));
+            () => yieldTurn(pending), site?.request(pending),
+            bindSourceDecision?.(pending));
           return JSON.parse(requireHostOperationReply(reply));
         }
         if (operation === 'check') {

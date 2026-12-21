@@ -127,12 +127,13 @@ lists entries with an exact installed resident `source_ref` and a nonempty
 `answering_authorities` array of distinct identities. Omitting the setting
 selects no Source answering authorities.
 
-The Node HTTPS listener supplies the existing `authorization.decide` callback
-to `openInstalledRemoteHttpHost` from `@actql/local-node/http-host`. The Host
-consults it for a checked resident DuckDB acquisition when the current Account
-delegates that Source read. A permit returns the original acquisition subject
-and names an authority selected for that Source. Model Checkpoint reviewers
-have their own settings.
+For Local Node, pass `installation.authorization.decide` to `connect()` or
+`open()`. For the Node HTTPS listener, pass `authorization.decide` to
+`openInstalledRemoteHttpHost` from `@actql/local-node/http-host`. The Host
+consults the callback for a checked resident DuckDB acquisition when the
+current Account delegates that Source read. A permit returns the original
+acquisition subject and names an authority selected for that Source. Model
+Checkpoint reviewers have their own settings.
 
 ### `signers`
 

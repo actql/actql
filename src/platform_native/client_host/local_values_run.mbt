@@ -135,7 +135,7 @@ fn[Failure] NativeLocalJournalCapture::prepare_original_compiled_admission(
   selection : NativeLocalCompiledRunSelection,
   ports : NativeLocalCompiledRunPorts[Failure],
   resident : Bool,
-  allow_configured_delegation~ : Bool = false,
+  allow_source_delegation~ : Bool = false,
 ) -> Result[NativeLocalCompiledAdmission?, Failure] {
   let reference = selection.original.reference
   let scope = @host.client_request_authority_scope_cid(selection.request)
@@ -246,7 +246,7 @@ fn[Failure] NativeLocalJournalCapture::prepare_original_compiled_admission(
       self.resident_sources_allowed_before_selection(
         policy,
         prepared,
-        allow_configured_delegation~,
+        allow_source_delegation~,
       ) {
       Ok(true) => ()
       Ok(false) => {
@@ -421,11 +421,11 @@ async fn[Output, Work, Failure] NativeLocalJournalCapture::prepare_original_loca
   let infer_materials = special
     .bind(original => original.infer_materials)
     .unwrap_or(() => None)
-  let delegation = match policy.https_write {
-    Some(write) if write.source_answer is Some(_) =>
-      resident.map(installations => (write, installations))
-    _ => None
-  }
+  let delegation = resident.bind(installations => {
+    policy
+    .source_decision(self, selection.request)
+    .map(decision => (decision, installations))
+  })
   let original = match
     self.prepare_original_compiled_admission(
       policy,
@@ -433,7 +433,7 @@ async fn[Output, Work, Failure] NativeLocalJournalCapture::prepare_original_loca
       compiled_selection,
       compiled_ports,
       resident is Some(_),
-      allow_configured_delegation=delegation is Some(_),
+      allow_source_delegation=delegation is Some(_),
     ) {
     Ok(None) => return (ports.observe)().map(value => Observed(value))
     Ok(Some(value)) => value
@@ -441,10 +441,10 @@ async fn[Output, Work, Failure] NativeLocalJournalCapture::prepare_original_loca
   }
   let source_delegation = match
     (delegation, original.reopened, original.managed) {
-    (Some((write, installations)), None, Some(managed)) =>
+    (Some((decision, installations)), None, Some(managed)) =>
       match
-        self.authorize_configured_resident_source(
-          write,
+        self.authorize_resident_source(
+          decision,
           prepared,
           selection.request,
           original.run.definition,

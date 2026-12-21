@@ -19,6 +19,7 @@ struct NativeLocalRunPolicyBinding {
   sdk_read : @publication.LocalSDKResultReadSelection?
   sdk_store : @local.ClientLocalRunInstallationData?
   https_write : NativeLocalConfiguredHttpsWrite?
+  local_source_answer : NativeLocalSourceHostAnswer?
 }
 
 ///|
@@ -418,6 +419,7 @@ fn NativeLocalHostConnection::bind_run_policy_profile_with_capture(
     sdk_read,
     sdk_store,
     https_write: None,
+    local_source_answer: None,
   }
   let current = match (capture, https_authority) {
     (Some(_), Some(_)) => true

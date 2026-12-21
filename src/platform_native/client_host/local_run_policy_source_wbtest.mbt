@@ -912,14 +912,15 @@ async test "adopted Source answer binds the original acquisition and rechecks th
       let before_selection = capture.resident_sources_allowed_before_selection(
         policy, prepared,
       )
-      let (invoke, admit) = write
+      let source_decision = write.source_decision().unwrap()
+      let (invoke, admit) = source_decision
         .prepare_source_decision(request, source, decision)
         .unwrap()
       (
         invoke,
         admit,
-        write.prepare_source_decision(changed, source, decision),
-        write.prepare_source_decision(
+        source_decision.prepare_source_decision(changed, source, decision),
+        source_decision.prepare_source_decision(
           request,
           { ..source, physical_binding_cid: "sha256:" + "f".repeat(64), },
           decision,

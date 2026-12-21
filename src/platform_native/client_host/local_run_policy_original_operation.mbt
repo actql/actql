@@ -17,11 +17,19 @@ fn NativeLocalRunPolicyBinding::current_in_original_read(
       ) &&
       write.current(capture, self.principal, self.connection, self.scope)
   }
-  capture.with_current_adoption_material_in_original_read((
-    host,
-    material,
-    _operations,
-  ) => {
+  self.current_local_account_in_original_read(capture, request, new_submission)
+  is Some(_)
+}
+
+///|
+fn NativeLocalRunPolicyBinding::current_local_account_in_original_read(
+  self : Self,
+  capture : NativeLocalJournalCapture,
+  request : @host.ClientRequestIdentity?,
+  new_submission : Bool,
+) -> @authorization.AdmittedAccountConfiguration? {
+  capture
+  .with_current_adoption_material_in_original_read((host, material, _operations) => {
     if !physical_equal(host, self.host) ||
       !physical_equal(host.journal, self.host.journal) ||
       !(self.origin is Selected) ||
@@ -76,12 +84,12 @@ fn NativeLocalRunPolicyBinding::current_in_original_read(
     // Retained Account evaluation and file selection are synchronous. In
     // other scopes they may observe physical originals, so check on return.
     if capture.read_operation.may_reuse() {
-      Ok(())
+      Ok(material.account)
     } else {
-      capture.check_current_in_original_read()
+      capture.check_current_in_original_read().map(_ => material.account)
     }
   })
-  is Ok(_)
+  .to_option()
 }
 
 ///|
@@ -147,6 +155,7 @@ pub fn NativeLocalJournalCapture::bind_run_policy_profile_in_original_read(
 pub fn NativeLocalJournalCapture::bind_adopted_sdk_run_policy_in_original_read(
   self : NativeLocalJournalCapture,
   https_authority~ : NativeLocalPolicyAuthority? = None,
+  local_source_answer~ : NativeLocalSourceHostAnswer? = None,
 ) -> Result[NativeLocalRunPolicyBinding, NativeLocalAdoptionIssue] {
   if self.retained_operator_settings() is Some((settings, _, _)) {
     guard settings.run_policy_profile_file is Some(profile) &&
@@ -177,7 +186,8 @@ pub fn NativeLocalJournalCapture::bind_adopted_sdk_run_policy_in_original_read(
           )
           native_timing_count(31)
           match @local.admit_client_local_run_installation_data(cursor) {
-            Ok(store) => Ok({ ..policy, sdk_store: Some(store), })
+            Ok(store) =>
+              Ok({ ..policy, sdk_store: Some(store), local_source_answer, })
             Err(_) => Err(CustodyLost)
           }
         } catch {

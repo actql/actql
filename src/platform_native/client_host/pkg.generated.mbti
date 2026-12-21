@@ -1867,7 +1867,6 @@ pub(all) struct NativeLocalConfiguredHttpsOpening {
 pub fn NativeLocalConfiguredHttpsOpening::scope(Self, String) -> String
 
 type NativeLocalConfiguredHttpsWrite
-pub fn NativeLocalConfiguredHttpsWrite::prepare_source_decision(Self, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientSourceAcquisitionOriginal, @execution_authorization.DecisionRequest) -> (async () -> @execution_authorization.HostAnswer noraise, (@execution_authorization.HostAnswer) -> @execution_authorization.DispatchAuthorization?)?
 
 pub(all) enum NativeLocalConfiguredHttpsWriteIssue {
   ConfiguredHttpsWriteAdoption(NativeLocalAdoptionIssue)
@@ -2795,7 +2794,7 @@ pub fn NativeLocalJournalCapture::authorize_in_original_read(Self, @execution_au
 pub fn NativeLocalJournalCapture::authorize_preparation_grant_observation_in_original_read(Self, String, String, String) -> Result[Bool, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::authorize_preparation_raw_reference_in_original_read(Self, String, String, NativeLocalPreparationGrantReference) -> Result[Unit, NativeLocalPreparationRawReadIssue]
 pub fn[Failure] NativeLocalJournalCapture::begin_prepared_local_submission(Self, NativeLocalPreparedSubmission, () -> Double, NativeLocalCancelledSaveRecovery[Failure]) -> Result[NativeLocalPreparedSubmissionOutcome, NativeLocalPreparedSubmissionIssue[Failure]]
-pub fn NativeLocalJournalCapture::bind_adopted_sdk_run_policy_in_original_read(Self, https_authority? : NativeLocalPolicyAuthority?) -> Result[NativeLocalRunPolicyBinding, NativeLocalAdoptionIssue]
+pub fn NativeLocalJournalCapture::bind_adopted_sdk_run_policy_in_original_read(Self, https_authority? : NativeLocalPolicyAuthority?, local_source_answer? : (async (@execution_authorization.DecisionRequest) -> @execution_authorization.HostAnswer noraise)?) -> Result[NativeLocalRunPolicyBinding, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::bind_adopted_sdk_runtime_in_original_read(Self, NativeLocalPackagedRuntime, NativeLocalRunPolicyBinding, capacity_policy? : @json.Json?, https_authority? : NativeLocalPolicyAuthority?) -> Result[Unit, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::bind_configured_checkpoint_resolution_in_original_read(Self, NativeLocalPackagedRuntime, String, () -> Bytes?) -> Result[NativeLocalRunPolicyBinding, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::bind_configured_https_operator_in_original_read(Self, String, String, Bytes) -> Result[String, NativeLocalAdoptionIssue]

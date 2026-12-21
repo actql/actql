@@ -76,11 +76,25 @@ export type InferEvidenceCaptureScope = Readonly<{
   maxBytes: number;
 }>;
 
-/** Options of the HTTP Host and explicit Source or Effect installation operations. */
+/** The exact delegated acquisition selected by the installed Host. */
+export type SourceDecisionView = Readonly<{
+  boundary: 'acquisition';
+  tuple: Readonly<{principal: string; connection: string; resource: string; operation: string}>;
+  subject: Readonly<Record<'account_id' | 'configuration_cid' | 'entry_id' | 'principal' |
+    'connection' | 'resource' | 'operation' | 'boundary' | 'subject_cid' | 'context_cid', string>>;
+  subjectArtifactCid: string | null;
+  decisionSubjectCid: string;
+  answeringAuthorities: readonly string[];
+  requiredClaims: readonly string[];
+}>;
+/** Answer the installed Host's exact Source acquisition request. The callback may await. */
+export type SourceDecider = (view: SourceDecisionView, options: Readonly<{signal: AbortSignal}>) => unknown;
+
 export type LocalRunObserver = (operation: 'physical_start_reserved' | 'dispatch_cleanup_completed',
   detail: Readonly<{ref: RunReference; resourceUsage?: Readonly<Record<string, string>>}>,
   options: Readonly<{signal: AbortSignal}>) => unknown;
 
+/** Options of the installed Host and explicit Source or Effect installation operations. */
 export type HostInstallation = Readonly<{
   directory?: string;
   connectorTable?: InstalledConnectorTable;
@@ -110,7 +124,7 @@ export type HostInstallation = Readonly<{
   hostLookupExecutionPolicy?: HostLookupExecutionPolicy;
   resolveSourceSecret?: (...args: any[]) => any;
   resolveEffectSecret?: (...args: any[]) => any;
-  authorization?: Readonly<Record<string, unknown>>;
+  authorization?: Readonly<{observe?: LocalRunObserver; decide?: SourceDecider}>;
   modelInstallation?: Readonly<Record<string, unknown>>;
   calendarArtifact?: CalendarArtifactInstallation;
   llm?: Readonly<{transport: (...args: any[]) => any}>;

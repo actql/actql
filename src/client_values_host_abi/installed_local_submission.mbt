@@ -1533,6 +1533,7 @@ pub fn client_installed_local_submit(
   compute : @duckdb_node.NodeInstalledCooperativeCompute,
   yield_turn : () -> @js_async.Promise[Bool],
   site : NodeConfiguredHttpsSite,
+  source_decision : NodeConfiguredSourceDecision,
 ) -> @js_async.Promise[Result[String, (String, InstalledLocalRuntimeIssue)]] {
   @js_async.Promise::from_async(() => {
     submit_installed_local(
@@ -1548,6 +1549,7 @@ pub fn client_installed_local_submit(
         site_stop: site.stop_port(),
       },
       () => await_installed_local_turn(yield_turn),
+      source_answer=source_decision.host_answer(),
     ).map_err(installed_submit_public_issue)
   })
 }
@@ -1612,7 +1614,9 @@ fn installed_local_submit_policy(
   match authority {
     AdoptedLocal =>
       journal
-      .bind_adopted_sdk_run_policy_in_original_read()
+      .bind_adopted_sdk_run_policy_in_original_read(
+        local_source_answer=source_answer,
+      )
       .map_err(issue => Journal(issue))
     ConfiguredHttps(principal, realization, account) =>
       journal

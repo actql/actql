@@ -1008,6 +1008,7 @@ fn policy_binding_from_upgrade(
     sdk_read: None,
     sdk_store: None,
     https_write: None,
+    local_source_answer: None,
   })
 }
 

@@ -735,16 +735,13 @@ fn NativeLocalValuesOriginalAccess::work_allowed_in_original_read(
   require_local_submit~ : Bool = true,
 ) -> Bool {
   let scope = @host.client_request_authority_scope_cid(self.request)
+  let delegated = self.source_delegation.map(original => {
+    (self.request, original)
+  })
   if self.configured_https is Some(authority) {
     return physical_equal(authority.host, host) &&
       authority.scope == scope &&
-      authority.configured_https_source_current(
-        source,
-        capture,
-        delegated=self.source_delegation.map(original => {
-          (self.request, original)
-        }),
-      )
+      authority.configured_https_source_current(source, capture, delegated~)
   }
   if require_local_submit &&
     !(capture.original_submit_allowed(
@@ -758,8 +755,16 @@ fn NativeLocalValuesOriginalAccess::work_allowed_in_original_read(
     return false
   }
   native_local_work_source_allowed(self.principal, self.connection, source, tuple => {
-    capture.operation_account(host, material, tuple)
-    is Ok(@authorization.Allow(_))
+    match capture.operation_account(host, material, tuple) {
+      Ok(outcome) =>
+        capture.work_source_read_allowed(
+          material.account,
+          tuple,
+          outcome,
+          delegated,
+        )
+      Err(_) => false
+    }
   })
 }
 
@@ -779,19 +784,42 @@ fn NativeLocalPolicyAuthority::configured_https_source_current(
     return false
   }
   native_local_work_source_allowed(self.principal, self.connection, source, tuple => {
-    match capture.evaluate_read_account(account, tuple) {
-      @authorization.Allow(_) => true
-      @authorization.Delegate(_) => {
-        guard delegated is Some((request, original)) &&
-          capture.installed_source_answering_authorities(self, tuple.resource)
-          is Some(authorities) else {
-          return false
-        }
-        original.permits_current_read(request, account, tuple, authorities)
-      }
-      _ => false
-    }
+    capture.work_source_read_allowed(
+      account,
+      tuple,
+      capture.evaluate_read_account(account, tuple),
+      delegated,
+    )
   })
+}
+
+///|
+fn NativeLocalJournalCapture::work_source_read_allowed(
+  self : Self,
+  account : @authorization.AdmittedAccountConfiguration,
+  tuple : @authorization.AccessTuple,
+  outcome : @authorization.AccountOutcome,
+  delegated : (
+    @host.ClientRequestIdentity,
+    @host.ClientSourceDelegationOriginal,
+  )?,
+) -> Bool {
+  match outcome {
+    @authorization.Allow(_) => true
+    @authorization.Delegate(_) => {
+      guard delegated is Some((request, original)) &&
+        self.installed_source_answering_authorities(
+          tuple.principal,
+          tuple.connection,
+          tuple.resource,
+        )
+        is Some(authorities) else {
+        return false
+      }
+      original.permits_current_read(request, account, tuple, authorities)
+    }
+    _ => false
+  }
 }
 
 ///|

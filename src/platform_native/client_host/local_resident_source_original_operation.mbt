@@ -451,7 +451,7 @@ fn NativeLocalJournalCapture::resident_sources_allowed_before_selection(
   self : Self,
   policy : NativeLocalRunPolicyBinding,
   prepared : @host.PreparedClientProgram,
-  allow_configured_delegation~ : Bool = false,
+  allow_source_delegation~ : Bool = false,
 ) -> Result[Bool, NativeLocalAdoptionIssue] {
   guard @host.select_client_direct_acquisition_occurrences(prepared, 1000000)
     is Ok(occurrences) else {
@@ -470,6 +470,20 @@ fn NativeLocalJournalCapture::resident_sources_allowed_before_selection(
       sources.push(facts.source_ref)
     }
   }
+  let allowed = (source_ref : String, outcome : @authorization.AccountOutcome) => {
+    match outcome {
+      @authorization.Allow(_) => true
+      @authorization.Delegate(_) =>
+        allow_source_delegation &&
+        self.installed_source_answering_authorities(
+          policy.principal,
+          policy.connection,
+          source_ref,
+        )
+        is Some(_)
+      _ => false
+    }
+  }
   if policy.https_write is Some(write) {
     guard write.authority.configured_https_write_account() is Some(account) else {
       return Err(CustodyLost)
@@ -480,18 +494,7 @@ fn NativeLocalJournalCapture::resident_sources_allowed_before_selection(
         policy.connection,
         ResidentSourceRefs(sources),
         tuple => {
-          match self.evaluate_read_account(account, tuple) {
-            @authorization.Allow(_) => true
-            @authorization.Delegate(_) =>
-              allow_configured_delegation &&
-              write.source_answer is Some(_) &&
-              self.source_acquisition_answering_authorities(
-                write,
-                tuple.resource,
-              )
-              is Some(_)
-            _ => false
-          }
+          allowed(tuple.resource, self.evaluate_read_account(account, tuple))
         },
       ),
     )
@@ -505,7 +508,7 @@ fn NativeLocalJournalCapture::resident_sources_allowed_before_selection(
           resource: source,
           operation: "read",
         }) {
-        Ok(@authorization.Allow(_)) => ()
+        Ok(outcome) if allowed(source, outcome) => ()
         Ok(_) => return Ok(false)
         Err(issue) => return Err(issue)
       }

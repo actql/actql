@@ -1,7 +1,8 @@
 import type {HostCapacityPolicy, HostLookupExecutionPolicy, SourceProfilePaths, EffectProfilePaths,
   HostInstallation} from '@actql/local-node';
 export type {HostCapacityPolicy, HostLookupExecutionPolicy, SourceProfilePaths, EffectProfilePaths,
-  InstalledConnectorTable, CalendarArtifactInstallation, InferEvidenceCaptureScope} from '@actql/local-node';
+  InstalledConnectorTable, CalendarArtifactInstallation, InferEvidenceCaptureScope, SourceDecider,
+  SourceDecisionView} from '@actql/local-node';
 import type {Client, ConnectionOptions, ConnectionStringOptions, Durability} from '@actql/sdk';
 
 export {ClientError, RequestHeld, signCheckpointAnswer} from '@actql/sdk';
@@ -66,7 +67,7 @@ export type EmbeddedHostInstallation = Readonly<{
   effectProfilePath?: string;
   effectProfilePaths?: EffectProfilePaths;
   resolveEffectSecret?: (...args: any[]) => any;
-  authorization?: Readonly<Record<string, unknown>>;
+  authorization?: HostInstallation['authorization'];
   modelInstallation?: HostInstallation['modelInstallation'];
   calendarArtifact?: HostInstallation['calendarArtifact'];
   llm?: HostInstallation['llm'];

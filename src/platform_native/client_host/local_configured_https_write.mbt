@@ -73,66 +73,16 @@ pub fn NativeLocalJournalCapture::admit_configured_https_write_in_original_read(
 }
 
 ///|
-/// Lend the callback only for a DecisionRequest already bound by the installed
-/// Host to approved answering authorities. The caller owns the callback wait
-/// and enters the original Read again before admitting its answer.
-pub fn NativeLocalConfiguredHttpsWrite::prepare_source_decision(
+fn NativeLocalConfiguredHttpsWrite::source_decision(
   self : Self,
-  original : @host.ClientRequestIdentity,
-  source : @host.ClientSourceAcquisitionOriginal,
-  decision : @authorization.DecisionRequest,
-) -> (
-  async () -> @authorization.HostAnswer noraise,
-  (@authorization.HostAnswer) -> @authorization.DispatchAuthorization?,
-)? {
-  let subject = decision.subject()
-  let authority = self.authority
-  guard self.source_answer is Some(answer) &&
-    @host.client_request_authority_scope_cid(original) == authority.scope &&
-    @host.client_request_scope_cid(original) == subject.context_cid &&
-    subject.boundary is Acquisition &&
-    subject.tuple ==
-    {
-      principal: authority.principal,
-      connection: authority.connection,
-      resource: source.source_ref,
-      operation: "read",
-    } &&
-    @host.client_source_acquisition_read_tuple_cid(subject.tuple) ==
-    Some(source.read_tuple_cid) &&
-    @host.client_source_acquisition_subject_cid(source) ==
-    Some(subject.subject_cid) &&
-    self.current_source_decision_account() is Some(account) &&
-    account.account_id() == subject.account_id &&
-    account.configuration_cid() == subject.configuration_cid &&
-    @authorization.evaluate_account(account, subject.tuple) is Delegate(matched) &&
-    matched.entry_id == subject.entry_id else {
-    return None
-  }
-  let invoke : async () -> @authorization.HostAnswer noraise = () => {
-    answer(decision)
-  }
-  Some(
-    (
-      invoke,
-      host_answer => {
-        guard self.current_source_decision_account() is Some(current) &&
-          current.configuration_cid() == subject.configuration_cid &&
-          @authorization.admit_host_answer(decision, host_answer)
-          is Ok(AuthorizedForDispatch(HostPermit(_, _, _)) as admitted) else {
-          return None
-        }
-        @authorization.bind_dispatch_authorization(
-          current,
-          subject.tuple,
-          Acquisition,
-          subject.subject_cid,
-          subject.context_cid,
-          delegated_action=Some(admitted),
-        ).to_option()
-      },
-    ),
-  )
+) -> NativeLocalSourceDecision? {
+  self.source_answer.map(answer => {
+    principal: self.authority.principal,
+    connection: self.authority.connection,
+    scope: self.authority.scope,
+    answer,
+    current_account: () => self.current_source_decision_account(),
+  })
 }
 
 ///|

@@ -232,12 +232,11 @@ supplies `authorization.decide` to `openInstalledRemoteHttpHost` from
 client. The operator selects the answering identities for each Source in the
 [adopted Host configuration](../reference/configuration.md#source-acquisition-answering-authorities).
 
-The Local Node entry points, `connect({mode: 'local'})` and `open()`, already
-pass `installation.authorization.observe` to the adopted Host. The Local
-`installation.authorization.decide` callback is part of the Host migration.
-Until that wiring is complete, passing it to the adopted Local Host returns
-`ClientExecutionProfileUnsupported`. The Host policies also support the
-[Checkpoint approval flow](effects-and-approvals.md).
+For adopted Local Node, pass `installation.authorization.decide` to
+`connect({mode: 'local'})` or `open()`. The callback can await an answer and
+receives the request's abort signal. The installed Host calls it for delegated
+resident DuckDB reads. For review of Local Run and Effect operations, use the
+Host policies and [Checkpoint approval flow](effects-and-approvals.md).
 
 ### Signers
 

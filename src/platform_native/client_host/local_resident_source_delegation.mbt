@@ -1,12 +1,13 @@
 ///|
 fn NativeLocalJournalCapture::installed_source_answering_authorities(
   self : Self,
-  authority : NativeLocalPolicyAuthority,
+  principal : String,
+  connection : String,
   source_ref : String,
 ) -> Array[String]? {
   guard self.retained_operator_settings() is Some((settings, _, _)) &&
-    settings.principal == authority.principal &&
-    settings.connection == authority.connection else {
+    settings.principal == principal &&
+    settings.connection == connection else {
     return None
   }
   settings.source_acquisition_answering_authorities
@@ -16,12 +17,95 @@ fn NativeLocalJournalCapture::installed_source_answering_authorities(
 }
 
 ///|
-fn NativeLocalJournalCapture::source_acquisition_answering_authorities(
+// The transport supplies an answer port. Account and scope are projected from
+// the installed Run authority every time the common decision needs them.
+priv struct NativeLocalSourceDecision {
+  principal : String
+  connection : String
+  scope : String
+  answer : NativeLocalSourceHostAnswer
+  current_account : () -> @authorization.AdmittedAccountConfiguration?
+}
+
+///|
+fn NativeLocalRunPolicyBinding::source_decision(
   self : Self,
-  write : NativeLocalConfiguredHttpsWrite,
-  source_ref : String,
-) -> Array[String]? {
-  self.installed_source_answering_authorities(write.authority, source_ref)
+  capture : NativeLocalJournalCapture,
+  request : @host.ClientRequestIdentity,
+) -> NativeLocalSourceDecision? {
+  if self.https_write is Some(write) {
+    return write.source_decision()
+  }
+  self.local_source_answer.map(answer => {
+    principal: self.principal,
+    connection: self.connection,
+    scope: self.scope,
+    answer,
+    current_account: () => {
+      self.current_local_account_in_original_read(capture, Some(request), true)
+    },
+  })
+}
+
+///|
+/// Lend the callback only for a DecisionRequest already bound by the installed
+/// Host to approved answering authorities. The caller owns the callback wait
+/// and enters the original Read again before admitting its answer.
+fn NativeLocalSourceDecision::prepare_source_decision(
+  self : Self,
+  original : @host.ClientRequestIdentity,
+  source : @host.ClientSourceAcquisitionOriginal,
+  decision : @authorization.DecisionRequest,
+) -> (
+  async () -> @authorization.HostAnswer noraise,
+  (@authorization.HostAnswer) -> @authorization.DispatchAuthorization?,
+)? {
+  let subject = decision.subject()
+  guard @host.client_request_authority_scope_cid(original) == self.scope &&
+    @host.client_request_scope_cid(original) == subject.context_cid &&
+    subject.boundary is Acquisition &&
+    subject.tuple ==
+    {
+      principal: self.principal,
+      connection: self.connection,
+      resource: source.source_ref,
+      operation: "read",
+    } &&
+    @host.client_source_acquisition_read_tuple_cid(subject.tuple) ==
+    Some(source.read_tuple_cid) &&
+    @host.client_source_acquisition_subject_cid(source) ==
+    Some(subject.subject_cid) &&
+    (self.current_account)() is Some(account) &&
+    account.account_id() == subject.account_id &&
+    account.configuration_cid() == subject.configuration_cid &&
+    @authorization.evaluate_account(account, subject.tuple) is Delegate(matched) &&
+    matched.entry_id == subject.entry_id else {
+    return None
+  }
+  let invoke : async () -> @authorization.HostAnswer noraise = () => {
+    (self.answer)(decision)
+  }
+  Some(
+    (
+      invoke,
+      host_answer => {
+        guard (self.current_account)() is Some(current) &&
+          current.configuration_cid() == subject.configuration_cid &&
+          @authorization.admit_host_answer(decision, host_answer)
+          is Ok(AuthorizedForDispatch(HostPermit(_, _, _)) as admitted) else {
+          return None
+        }
+        @authorization.bind_dispatch_authorization(
+          current,
+          subject.tuple,
+          Acquisition,
+          subject.subject_cid,
+          subject.context_cid,
+          delegated_action=Some(admitted),
+        ).to_option()
+      },
+    ),
+  )
 }
 
 ///|
@@ -149,9 +233,9 @@ fn resident_source_delegation_matches_work(
 // Only an existing checked resident Query can offer a delegated acquisition.
 // The JS wait runs with the original Journal Read suspended. Its verified
 // answer is consumed in that same Read before the existing Run admission.
-async fn NativeLocalJournalCapture::authorize_configured_resident_source(
+async fn NativeLocalJournalCapture::authorize_resident_source(
   self : Self,
-  write : NativeLocalConfiguredHttpsWrite,
+  source_decision : NativeLocalSourceDecision,
   prepared : @host.PreparedClientProgram,
   request : @host.ClientRequestIdentity,
   definition : @publication.PublicationContract,
@@ -161,11 +245,8 @@ async fn NativeLocalJournalCapture::authorize_configured_resident_source(
   @host.ClientSourceDelegationOriginal?,
   NativeLocalSourceDelegationIssue,
 ] noraise {
-  if write.source_answer is None {
-    return Ok(None)
-  }
   let denied = resident_source_refused("ACTQL_E_ACCOUNT_DENIED")
-  guard write.current_source_decision_account() is Some(account) &&
+  guard (source_decision.current_account)() is Some(account) &&
     @host.select_client_direct_acquisition_occurrences(prepared, 1000000)
     is Ok(occurrences) else {
     return Err(denied)
@@ -192,8 +273,8 @@ async fn NativeLocalJournalCapture::authorize_configured_resident_source(
       return Err(SourceDecisionOriginal(CustodyLost))
     }
     let tuple : @authorization.AccessTuple = {
-      principal: write.authority.principal,
-      connection: write.authority.connection,
+      principal: source_decision.principal,
+      connection: source_decision.connection,
       resource: facts.source_ref,
       operation: "read",
     }
@@ -238,7 +319,11 @@ async fn NativeLocalJournalCapture::authorize_configured_resident_source(
     }
     originals.push(source)
     if outcomes[index] is Delegate(matched) {
-      guard self.source_acquisition_answering_authorities(write, tuple.resource)
+      guard self.installed_source_answering_authorities(
+          tuple.principal,
+          tuple.connection,
+          tuple.resource,
+        )
         is Some(authorities) &&
         @host.client_source_acquisition_subject_cid(source) is Some(subject_cid) &&
         @authorization.prepare_decision_request(
@@ -250,7 +335,7 @@ async fn NativeLocalJournalCapture::authorize_configured_resident_source(
           answering_authorities=authorities,
         )
         is Ok(decision) &&
-        write.prepare_source_decision(request, source, decision)
+        source_decision.prepare_source_decision(request, source, decision)
         is Some((invoke, admit)) else {
         return Err(denied)
       }
@@ -279,7 +364,11 @@ async fn NativeLocalJournalCapture::authorize_configured_resident_source(
           ),
         )
       }
-      guard self.source_acquisition_answering_authorities(write, tuple.resource) ==
+      guard self.installed_source_answering_authorities(
+          tuple.principal,
+          tuple.connection,
+          tuple.resource,
+        ) ==
         Some(authorities) &&
         admit(answer) is Some(permit) else {
         return Err(denied)
@@ -298,8 +387,8 @@ async fn NativeLocalJournalCapture::authorize_configured_resident_source(
         acquisitions: FixedArray::from_array(originals),
       },
       decisions,
-      write.authority.principal,
-      write.authority.connection,
+      source_decision.principal,
+      source_decision.connection,
       (bytes, nodes, depth) => {
         queries
         .prepare_row_construction(bytes, nodes, depth)

@@ -145,6 +145,19 @@ pub(all) struct InstalledLocalOptionsSelection {
 }
 
 ///|
+fn installed_local_authorization_shape(value : InstalledLocalOptions) -> Bool {
+  if !installed_local_option_is_record(value) {
+    return false
+  }
+  let keys = installed_local_option_keys(value)
+  !keys.is_empty() &&
+  keys.all(key => {
+    (key == "observe" || key == "decide") &&
+    installed_local_option_is_callback(installed_local_option_own(value, key))
+  })
+}
+
+///|
 /// Require every selected option to have a consumer before opening any Local
 /// resources. Grant and capacity preferences must never fall back to defaults.
 #export_name("clientAdmitInstalledLocalOptions")
@@ -214,11 +227,7 @@ pub fn client_admit_installed_local_options(
               ) => sdk_registrations = true
             "llm" if installed_local_registered_transport_shape(value) =>
               registered_transport = true
-            "authorization" if installed_local_option_is_record(value) &&
-              installed_local_option_keys(value).length() == 1 &&
-              installed_local_option_is_callback(
-                installed_local_option_own(value, "observe"),
-              ) => ()
+            "authorization" if installed_local_authorization_shape(value) => ()
             "hostCapacityPolicy" => {
               guard installed_local_option_capacity_policy(value)
                 is Some(policy) else {
