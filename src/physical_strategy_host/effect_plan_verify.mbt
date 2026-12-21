@@ -290,6 +290,12 @@ pub fn project_captured_effect_proposal_row(
       }
     }
   } else {
+    let fund_changes = before_encode.map(fund => {
+      fn(bytes, nodes, depth) {
+        fund(bytes, nodes, depth, 0) &&
+        captured_effect_proposal_plan_current(value)
+      }
+    })
     match value.terminal {
       Some(terminal) => {
         let row = match
@@ -302,12 +308,6 @@ pub fn project_captured_effect_proposal_row(
             return Err(Row(issue))
           }
         }
-        let fund_changes = before_encode.map(fund => {
-          fn(bytes, nodes, depth) {
-            fund(bytes, nodes, depth, 0) &&
-            captured_effect_proposal_plan_current(value)
-          }
-        })
         let changes = match
           @results.effect_plan_row_intended_changes_wire(
             row,
@@ -370,11 +370,14 @@ pub fn project_captured_effect_proposal_row(
             max_bytes,
             max_nodes,
             max_depth,
+            before_encode=fund_changes,
           ) {
           Ok(value) => value
           Err(issue) => {
+            let current = before_encode is None ||
+              captured_effect_proposal_plan_current(value)
             value.phase = Closed
-            return Err(Create(issue))
+            return Err(if current { Create(issue) } else { NotReady })
           }
         }
         ("null", changes)
