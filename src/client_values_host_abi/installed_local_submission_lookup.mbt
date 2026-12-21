@@ -1,22 +1,29 @@
 ///|
-// Both transports borrow an active Source Run's exact control Read. Idle
-// requests still read the installed journal under their own current Policy.
+fn InstalledLocalRuntime::active_run_control_store(
+  self : Self,
+) -> InstalledLocalStoreAccess? {
+  match self.submission {
+    Some(submission) => Some(submission.publication_store)
+    None =>
+      self.checkpoint_answer.bind(work => {
+        if work.registered_effect is Some(effect) && effect.active {
+          Some(work.publication_store)
+        } else {
+          None
+        }
+      })
+  }
+}
+
+///|
+// Both transports borrow the active Run's exact control Read. Idle requests
+// still read the installed journal under their own current Policy.
 fn[T] InstalledLocalRuntime::with_installed_source_control_read(
   self : Self,
   observe : (@installed_host.NativeLocalJournalCapture) -> T,
 ) -> Result[T, @installed_host.NativeLocalAdoptionIssue] {
   guard self.journal is Some(journal) else { return Err(Closed) }
-  let active = match self.submission {
-    Some(submission) => Some(submission.publication_store)
-    None => self.checkpoint_answer.bind(work => {
-      if work.registered_effect is Some(effect) && effect.active {
-        Some(work.publication_store)
-      } else {
-        None
-      }
-    })
-  }
-  match active {
+  match self.active_run_control_store() {
     None => journal.with_original_read(_ => observe(journal))
     Some(store) => {
       guard store.operation is Some(operation) else {
