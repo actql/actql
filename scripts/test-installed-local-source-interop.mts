@@ -665,7 +665,10 @@ setDefaultCACertificates([...getCACertificates('default'), cert.toString('utf8')
 const options = {
   directory: state,
   workspaceId: 'https-source-interop',
-  authenticate: authorization => authorization === 'Bearer phase2-source-fixture' ? 'operator' : undefined,
+  authenticate: authorization => {
+    if (authorization === 'Bearer phase2-source-fixture') return 'operator';
+    if (authorization === 'Bearer phase2-other-principal') return 'another-operator';
+  },
   authorization: {principal: 'operator', connection: 'cli', realization: '${httpsRealization}',
     currentAccount: principal => principal === 'operator' ? currentAccount : undefined,
     observe(event, detail) {
@@ -904,13 +907,21 @@ try {
       assert.equal(cancellation.kind, 'already_terminal');
       assert.equal(cancellation.requestId, savedRequestId);
       assert.deepEqual(cancellation.ref, run.ref);
+      const post = (command, body, token) => fetch(endpoint + 'actql/client/0.1/' + command, {
+        method: 'POST',
+        headers: {'content-type': 'application/json', authorization: 'Bearer ' + token},
+        body: JSON.stringify({connection: {mode: 'remote', owner: 'remote', runners: [], consentRefs: [],
+          workspaceId: 'https-source-interop'}, ...body}),
+      });
+      for (const [operation, body] of [
+        ['lookup-request', {requestId: savedRequestId}], ['attach', {ref: run.ref}],
+      ]) {
+        const denied = await post(operation, body, 'phase2-other-principal');
+        assert.equal(denied.status, 403, operation);
+        assert.deepEqual(await denied.json(), {code: 'ClientConnectionDenied'}, operation);
+      }
       const call = async (command, args = {}) => {
-        const response = await fetch(endpoint + 'actql/client/0.1/' + command, {
-          method: 'POST',
-          headers: {'content-type': 'application/json', authorization: 'Bearer phase2-source-fixture'},
-          body: JSON.stringify({connection: {mode: 'remote', owner: 'remote', runners: [], consentRefs: [],
-            workspaceId: 'https-source-interop'}, ref: run.ref, ...args}),
-        });
+        const response = await post(command, {ref: run.ref, ...args}, 'phase2-source-fixture');
         assert.equal(response.status, 200);
         return response.json();
       };
