@@ -234,6 +234,7 @@ test "Native first Run Write honors the original Request cancellation after reop
         Err(CustodyLost)
       },
       operations,
+      return_refused_write=false,
     )
   }
   assert_true(cancel() is Ok(Some((AcceptCancellation, None))))

@@ -705,7 +705,16 @@ fn[T] NativeClientRunJournal::transaction_with_reads(
   self : NativeClientRunJournal,
   work : () -> Result[T, NativeClientRunJournalIssue],
   reads~ : NativeClientJournalReadAccess? = None,
-  return_refused_write~ : Bool = false,
+) -> Result[T, NativeClientRunJournalIssue] {
+  self.transaction_with_commit_policy(work, reads~, return_refused_write=false)
+}
+
+///|
+fn[T] NativeClientRunJournal::transaction_with_commit_policy(
+  self : NativeClientRunJournal,
+  work : () -> Result[T, NativeClientRunJournalIssue],
+  reads~ : NativeClientJournalReadAccess? = None,
+  return_refused_write~ : Bool,
 ) -> Result[T, NativeClientRunJournalIssue] {
   native_timing_begin(7)
   defer native_timing_end(7)

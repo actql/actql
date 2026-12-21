@@ -1052,6 +1052,7 @@ test "Native cancellation routes the same original through its actual Journal op
       () => true,
       { binding: None, observe: (_, _) => Ok(false), },
       operations,
+      return_refused_write=false,
     )
     .unwrap()
   assert_eq(recorded.action, @host.AcceptCancellation)
@@ -1105,6 +1106,7 @@ test "Native cancellation routes the same original through its actual Journal op
       () => true,
       { binding: None, observe: (_, _) => Ok(false), },
       foreign_operations,
+      return_refused_write=false,
     )
     is Err(Physical(@sqlite.Collision)),
   )

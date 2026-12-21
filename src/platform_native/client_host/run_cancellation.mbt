@@ -493,6 +493,7 @@ pub fn NativeClientRunJournal::cancel_operation(
     current,
     publication,
     standalone_journal_access(self.database),
+    return_refused_write=false,
   )
 }
 
@@ -508,7 +509,7 @@ fn NativeClientRunJournal::cancel_operation_with_operations(
   current : () -> Bool,
   publication : NativeClientCancellationPublication,
   operations : NativeClientJournalOperationAccess,
-  return_refused_write~ : Bool = false,
+  return_refused_write~ : Bool,
 ) -> Result[NativeClientCancellationRecord, NativeClientRunJournalIssue] {
   let reads = Some(operations.reads)
   if !physical_equal(operations.reads.database, self.database) {
@@ -531,7 +532,7 @@ fn NativeClientRunJournal::cancel_operation_with_operations(
   if !current() {
     return Err(AuthorizationDenied)
   }
-  self.transaction_with_reads(
+  self.transaction_with_commit_policy(
     () => {
       self.record_run_cancellation_locked(
         request,

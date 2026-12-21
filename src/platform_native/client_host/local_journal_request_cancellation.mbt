@@ -130,7 +130,7 @@ fn NativeClientRunJournal::record_original_request_cancellation(
     NativeClientRunJournalIssue,
   ],
   operations : NativeClientJournalOperationAccess,
-  return_refused_write~ : Bool = false,
+  return_refused_write~ : Bool,
 ) -> Result[
   (@host.ClientRunCancellationAction, (String, Int64)?)?,
   NativeClientRunJournalIssue,
@@ -139,7 +139,7 @@ fn NativeClientRunJournal::record_original_request_cancellation(
     return Err(AuthorizationDenied)
   }
   let reads = Some(operations.reads)
-  self.transaction_with_reads(
+  self.transaction_with_commit_policy(
     () => {
       let read = (namespace_name, key, max_body_bytes) => {
         self.read_bounded_journal_point(
