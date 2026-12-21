@@ -26,7 +26,7 @@ const packageDirectory = fileURLToPath(new URL('../../packages/local-node/', imp
 const runtime = join(packageDirectory, '_build/local-runtime');
 const artifact = JSON.parse(await readFile(join(runtime, 'artifact.json'), 'utf8'));
 const {connect: connectLocal} = await prepareSourceNodeClient();
-const {connect} = await import('../../packages/sdk/index.mjs');
+const {connect, ClientError} = await import('../../packages/sdk/index.mjs');
 const {openInstalledRemoteHttpHost} = await import('../../packages/local-node/http-host.mjs');
 const sitePrincipal = 'operator';
 const siteConnection = 'cli';
@@ -269,7 +269,8 @@ test('HTTPS combined status refuses an unregistered Run with the public access c
   fixture.passed();
 });
 
-test('combined cancellation COMMIT refused before SQLite still allows cleanup of the same Run', {timeout: 20_000}, async t => {
+for (const operation of ['run.cancel()', 'client.cancelRequest()'] as const) {
+test(`combined ${operation} COMMIT refused before SQLite still allows cleanup of the same Run`, {timeout: 20_000}, async t => {
   const scratch = await controlScratch(t);
   const directory = join(scratch.path, 'host');
   const database = join(scratch.path, 'records.duckdb');
@@ -291,7 +292,7 @@ test('combined cancellation COMMIT refused before SQLite still allows cleanup of
   const sourceEntered = Promise.withResolvers<void>(), continueSource = Promise.withResolvers<void>();
   const physicalDatabase = join(directory, basename(database));
   const create = DuckDBInstance.create;
-  let started = false;
+  let started: RunReference | undefined;
   DuckDBInstance.create = async function(path, options) {
     if (started && path === physicalDatabase) {
       sourceEntered.resolve();
@@ -303,8 +304,11 @@ test('combined cancellation COMMIT refused before SQLite still allows cleanup of
   const exec = DatabaseSync.prototype.exec;
   let faults = 0, armed = false;
   DatabaseSync.prototype.exec = function(this: DatabaseSync, sql: string) {
-    if (armed && faults === 0 && sql === 'COMMIT' && this.prepare(`SELECT 1 FROM actql_records
-      WHERE namespace = 'client_cancellations' AND json_extract(CAST(body AS TEXT), '$.cancel_id') = 'cancel-uncommitted'`).get()) {
+    // The named Request uses a Host-issued cancellation ID. Arm only the
+    // exact cancellation call below, against this fixture's original Journal.
+    if (armed && faults === 0 && sql === 'COMMIT' &&
+        this.location('main') === join(directory, 'state/client.sqlite3') &&
+        this.prepare("SELECT 1 FROM actql_records WHERE namespace = 'client_cancellations'").get()) {
       faults++;
       throw new Error('TEST_CANCELLATION_COMMIT_REFUSED');
     }
@@ -312,11 +316,15 @@ test('combined cancellation COMMIT refused before SQLite still allows cleanup of
   };
   t.after(() => {DatabaseSync.prototype.exec = exec;});
   const fixture = await installed(t, 'remote', {scratch, accountFile, realization: 'duckdb-acquired',
-    observe: name => { if (name === 'physical_start_reserved') started = true; }});
+    observe: (name, details) => {
+      if (name === 'physical_start_reserved') started = details.ref;
+    }});
   const signal = AbortSignal.timeout(12_000);
-  const submissionRef = fixture.client.newSubmission({nonce: 'uncommitted-cancellation'});
+  const requestId = 'uncommitted-cancellation';
+  const submissionRef = fixture.client.newSubmission({nonce: requestId});
+  const identity = operation === 'run.cancel()' ? {submissionRef} : {requestId};
   const submit = fixture.client.startSource('FROM control.records |> SELECT id |> ORDER BY id |> RESULT answer',
-    {format: 'aql-text', submissionRef, signal});
+    {format: 'aql-text', ...identity, signal});
   void submit.catch(() => {});
   try {
     await Promise.race([sourceEntered.promise, submit.then(() => sourceEntered.promise),
@@ -324,19 +332,37 @@ test('combined cancellation COMMIT refused before SQLite still allows cleanup of
         assert.fail('The original Source did not reach its physical open');
       })]);
     await requireCombined(fixture.directory);
-    const saved = await fixture.client.lookupSubmission(submissionRef, {signal});
-    assert.equal(saved.kind, 'ready');
-    const run = await fixture.client.attach(saved.admission.ref, {signal});
+    assert.ok(started);
+    if (operation === 'run.cancel()') {
+      const saved = await fixture.client.lookupSubmission(submissionRef, {signal});
+      assert.equal(saved.kind, 'ready');
+      assert.deepEqual(saved.admission.ref, started);
+    }
+    const run = await fixture.client.attach(started, {signal});
     const pending = await run.status({signal});
     assert.equal(pending.status, 'running');
     assert.ok(pending.control);
     const cancelRef = {...run.ref, cancelId: 'cancel-uncommitted', expectedRevision: pending.control.revision};
     armed = true;
-    await assert.rejects(run.cancel({...cancelRef, signal}), {code: 'CancellationUnknown', cancelRef});
+    if (operation === 'run.cancel()') {
+      await assert.rejects(run.cancel({...cancelRef, signal}), {code: 'CancellationUnknown', cancelRef});
+    } else {
+      await assert.rejects(fixture.client.cancelRequest(requestId, {signal}), error => {
+        assert.ok(error instanceof ClientError && error.cause instanceof ClientError);
+        assert.equal(error.code, 'CancellationUnknown');
+        assert.equal(error.requestId, requestId);
+        assert.equal(error.cause.code, 'ClientRequestCancellationUnavailable');
+        assert.equal(error.cause.status, 503);
+        return true;
+      });
+    }
     assert.equal(faults, 1);
     armed = false;
-    assert.deepEqual(await run.lookupCancellation(cancelRef, {signal}), {kind: 'unknown', cancelRef});
-    t.diagnostic('Observed the original unknown cancellation after one refused COMMIT');
+    if (operation === 'run.cancel()') {
+      assert.deepEqual(await run.lookupCancellation(cancelRef, {signal}), {kind: 'unknown', cancelRef});
+    }
+    assert.deepEqual((await run.status({signal})).control, pending.control);
+    t.diagnostic('Observed the original Run after one refused cancellation COMMIT');
     continueSource.resolve();
     assert.deepEqual((await submit).ref, run.ref);
     const completed = await run.wait({signal});
@@ -349,6 +375,7 @@ test('combined cancellation COMMIT refused before SQLite still allows cleanup of
     fixture.passed();
   } finally {armed = false; continueSource.resolve();}
 });
+}
 
 test('combined wait polls a new process revision while holding only the original authorization', async () => {
   const scratch = await createOwnedScratch({parent: tmpdir(), prefix: 'actql-combined-wait-',
