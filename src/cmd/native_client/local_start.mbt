@@ -218,15 +218,7 @@ async fn local_submission_start(
     .wire()
   }
   try {
-    let run_file = settings.run_file.unwrap_or_else(() => {
-      stop("LocalRunInstallationRequired")
-    })
-    let run = business.configuration.run_installation(
-      run_file,
-      local_host_result(
-        capture.selected_configuration_in_original_read(run_file),
-      ),
-    )
+    let run = business.run_installation
     let original = match
       capture.begin_prepared_local_submission(
         {

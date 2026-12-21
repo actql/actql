@@ -7,6 +7,7 @@ priv struct LocalCommandBusinessPreparation {
   host : @local_host.NativeLocalHostConnection
   capture : @local_host.NativeLocalJournalCapture
   configuration : LocalCommandConfiguration
+  run_installation : LocalRunInstallation
   configuration_name : String
   configuration_body : Bytes
   environment_name : String
@@ -138,21 +139,16 @@ fn LocalCommandPreparationOriginal::prepare_business_submission(
   let intent = self.with_business_request(capture, () => {
     self.construct_business_intent()
   })
+  let run_installation = configuration.run_installation(
+    run_file,
+    local_host_result(capture.selected_configuration_in_original_read(run_file)),
+  )
   let (preparation, normalization, authoring) = self.prepare_business_request(
     capture,
     intent,
     environment,
     configuration.resident_source,
-    configuration.run_original
-    .bind(original => original.installation.source_free)
-    .bind(values => values.values_max_rows)
-    .map(limit => {
-      let body = local_host_result(
-        capture.selected_configuration_in_original_read(run_file),
-      )
-      ignore(configuration.run_installation(run_file, body))
-      limit
-    }),
+    run_installation.source_free.bind(values => values.values_max_rows),
   )
   if settings.model_http_installations is Some(_) &&
     self.project is Some(project) &&
@@ -243,6 +239,7 @@ fn LocalCommandPreparationOriginal::prepare_business_submission(
     host,
     capture,
     configuration,
+    run_installation,
     configuration_name,
     configuration_body,
     environment_name,
