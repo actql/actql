@@ -10,7 +10,7 @@ import {mock} from 'node:test';
 import {connect} from '../../packages/node/index.mjs';
 import {withPackedAdoptedHost} from '../../scripts/fixtures/packed-adopted-source-free.mjs';
 import {holdDeliveryTerminator, type AdoptedReadInput} from './fixtures/installed-read-observation.mjs';
-import {readDeliveryRecords, savedDeliveryRecords, savedReadAdmissions} from './fixtures/read-opening-journal.mjs';
+import {savedDeliveryRecords, savedReadAdmissions} from './fixtures/read-opening-journal.mjs';
 
 type Request = AdoptedReadInput & {directory: string; output: string};
 const request = JSON.parse(process.argv[2]) as Request;
@@ -23,8 +23,7 @@ const records = () => savedDeliveryRecords(journal);
 const authorities = getCACertificates('default');
 const hash = (data: string) => createHash('sha256').update(data).digest('hex');
 let physicalStarts = 0, readers = 0;
-let onPayloadReturn: (() => void) | undefined;
-const payloadDescriptors = new Set<number>();
+let payloadDescriptor: {descriptor: number; dev: bigint; ino: bigint} | undefined;
 const openSync = fs.openSync;
 mock.method(fs, 'openSync', (...args: Parameters<typeof openSync>) => {
   const descriptor = openSync(...args);
@@ -32,14 +31,13 @@ mock.method(fs, 'openSync', (...args: Parameters<typeof openSync>) => {
   if (typeof path === 'string' && dirname(path) === results && basename(path).startsWith('payload-') &&
       typeof flags === 'number' && (flags & (fs.constants.O_WRONLY | fs.constants.O_RDWR)) === 0) {
     readers++;
-    if (onPayloadReturn) payloadDescriptors.add(descriptor);
+    if (request.ref === undefined && request.observeCompletion) {
+      assert.equal(payloadDescriptor, undefined);
+      const {dev, ino} = fs.fstatSync(descriptor, {bigint: true});
+      payloadDescriptor = {descriptor, dev, ino};
+    }
   }
   return descriptor;
-});
-const closeSync = fs.closeSync;
-mock.method(fs, 'closeSync', (descriptor: number) => {
-  closeSync(descriptor);
-  if (payloadDescriptors.delete(descriptor)) onPayloadReturn?.();
 });
 syncBuiltinESMExports();
 const counters = (lost = 0) => ({lost, readers, physicalStarts});
@@ -105,30 +103,7 @@ try {
       const result = run.result('answer');
       if (request.observeCompletion) {
         const reader = result.rows();
-        const attemptKey = hash(reader.attemptId);
-        let pending: ReturnType<typeof records> | undefined;
         let baseline: ReturnType<typeof attempts> | undefined;
-        onPayloadReturn = () => {
-          assert.equal(pending, undefined);
-          pending = records();
-          baseline = attempts();
-        };
-        let writes = 0;
-        let staged: ReturnType<typeof records> | undefined;
-        const exec = DatabaseSync.prototype.exec;
-        // Observe the selected transaction before the real COMMIT returns.
-        const journalPort = mock.method(DatabaseSync.prototype, 'exec', function (this: DatabaseSync, sql: string) {
-          if (sql === 'COMMIT' && this.location('main') === journal && this.prepare(`SELECT 1
-            FROM actql_records AS member JOIN actql_records AS head
-              ON head.namespace = 'delivery_record_head' AND head.record_key = CAST(member.body AS TEXT)
-            WHERE member.namespace = 'delivery_attempt' AND member.record_key = ?
-              AND head.revision = 1 AND json_extract(CAST(head.body AS TEXT), '$.state') = 'succeeded'`).get(attemptKey)) {
-            assert(pending, 'the payload descriptor returned before terminal publication');
-            writes++;
-            staged = readDeliveryRecords(this);
-          }
-          return exec.call(this, sql);
-        });
         const terminal = holdDeliveryTerminator(request.entrance);
         const iterator = reader[Symbol.asyncIterator]();
         let priorRecordCid: string | undefined;
@@ -137,7 +112,19 @@ try {
           assert.deepEqual(await iterator.next(), {done: false, value: {id: 2}});
           assert.equal(reader.state(), 'prefix');
           await terminal.reached;
-          assert(pending, 'the physical payload returns before the terminator');
+          assert(payloadDescriptor, 'the original payload reader was opened');
+          const {descriptor, dev, ino} = payloadDescriptor;
+          let originalStillOpen = false;
+          try {
+            const current = fs.fstatSync(descriptor, {bigint: true});
+            // A different file can already own this numeric descriptor.
+            originalStillOpen = current.dev === dev && current.ino === ino;
+          } catch (error) {
+            if (!error || typeof error !== 'object' || !('code' in error) || error.code !== 'EBADF') throw error;
+          }
+          assert.equal(originalStillOpen, false, 'the physical payload returns before the terminator');
+          const pending = records();
+          baseline = attempts();
           const streaming = await result.deliveryAttempt(reader.attemptId);
           assert(streaming.kind === 'found' && streaming.record);
           assert.equal(streaming.attempt.attempt_id, reader.attemptId);
@@ -152,14 +139,10 @@ try {
           assert.deepEqual(await iterator.next(), {done: true, value: undefined});
         } finally {
           terminal.restore();
-          onPayloadReturn = undefined;
-          journalPort.mock.restore();
         }
         assert.equal(reader.state(), 'complete');
-        assert(pending && baseline && priorRecordCid);
-        assert.equal(writes, 1, 'one COMMIT advances the original terminal record');
+        assert(baseline && priorRecordCid);
         const kept = records();
-        assert.deepEqual(kept, staged);
         const [original] = baseline.rows;
         assert.equal(baseline.rows.length, 1);
         assert.equal(baseline.definitions, 1);

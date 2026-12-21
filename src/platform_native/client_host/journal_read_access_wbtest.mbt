@@ -72,6 +72,118 @@ fn journal_test_read_access(
 }
 
 ///|
+#cfg(target="js")
+test "routed delivery commits one exact terminal successor to the pinned SQLite Journal" {
+  let name = "journal-routed-delivery-terminal"
+  let database = epoch_test_database(name)
+  defer database.close_checked().unwrap()
+  initialize_native_client_run_journal(database).unwrap()
+  let journal = open_native_client_run_journal(database, 8).unwrap()
+  let peer = epoch_test_database(name)
+  defer peer.close_checked().unwrap()
+  assert_true(database.uses_pinned_local_journal())
+  let head : @host.ClientJournalPhysicalExactRow = {
+    namespace_name: @publication.PUBLICATION_STORE_DELIVERY_HEAD_NAMESPACE,
+    row: @host.ClientJournalPhysicalRow::{
+      key: "attempt",
+      revision: 0L,
+      body: b"streaming",
+    },
+  }
+  let contracts = @publication.PUBLICATION_STORE_CONTRACT_NAMESPACE
+  let plan : @host.ClientJournalPhysicalWritePlan = {
+    guards: [head],
+    mutations: [
+      {
+        target: { namespace_name: contracts, key: "receipt", },
+        expected_revision: None,
+        body: b"receipt",
+      },
+      {
+        target: { namespace_name: contracts, key: "terminal", },
+        expected_revision: None,
+        body: b"succeeded",
+      },
+      {
+        target: { namespace_name: head.namespace_name, key: head.row.key, },
+        expected_revision: Some(0L),
+        body: b"succeeded",
+      },
+    ],
+    exact_replacement: None,
+  }
+  database.begin_immediate().unwrap()
+  assert_eq(
+    database.insert(head.namespace_name, head.row.key, head.row.body).unwrap(),
+    0L,
+  )
+  database.commit().unwrap()
+  let snapshot = (source : @sqlite.Database) => {
+    plan.mutations.map(change => {
+      let row = source
+        .read(change.target.namespace_name, change.target.key)
+        .unwrap()
+      (row.revision, row.body)
+    })
+  }
+  let calls : Array[String] = []
+  let original = journal_test_read_access(database, calls)
+  let observations = []
+  let reads = {
+    ..original,
+    transaction: step => {
+      if step is JournalCommitForDelivery(issued) {
+        let before = peer.read(head.namespace_name, head.row.key).unwrap()
+        observations.push(
+          (
+            physical_equal(issued, plan),
+            (before.revision, before.body),
+            peer.read(contracts, "receipt") is Err(NotFound),
+            peer.read(contracts, "terminal") is Err(NotFound),
+            snapshot(database),
+          ),
+        )
+      }
+      (original.transaction)(step)
+    },
+  }
+  journal
+  .transaction_with_commit_policy(
+    () => {
+      for change in plan.mutations {
+        let { namespace_name, key, } = change.target
+        let revision = match change.expected_revision {
+          None => database.insert(namespace_name, key, change.body)
+          Some(previous) =>
+            database.compare_exchange(
+              namespace_name,
+              key,
+              previous,
+              change.body,
+            )
+        }
+        revision.unwrap() |> ignore
+      }
+      Ok(())
+    },
+    reads=Some(reads),
+    return_refused_write=false,
+    delivery_commit_plan=Some(plan),
+  )
+  .unwrap()
+  assert_eq(calls, ["fenced", "begin", "commit"])
+  let committed = snapshot(peer)
+  assert_eq(committed, [
+    (0L, b"receipt"),
+    (0L, b"succeeded"),
+    (1L, b"succeeded"),
+  ])
+  assert_eq(observations, [
+    (true, (head.row.revision, head.row.body), true, true, committed),
+  ])
+}
+
+///|
 test "original epoch routing preserves query order and the same canonical custody refusal" {
   let database = epoch_test_database("journal-routed-epoch")
   let crypto = epoch_test_crypto()
