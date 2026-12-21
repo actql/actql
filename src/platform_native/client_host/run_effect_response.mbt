@@ -512,6 +512,11 @@ async fn[Cause] NativeLocalEffectResumeOriginal::drive_approved_effect_row_http_
     }
     _ => None
   }
+  let abandon = match (self.subject, self.action) {
+    (Some(SavedSigningSubject(_)), Some(Claimed(claim))) =>
+      Some((claim.intent_id, claim.claim, locator))
+    _ => None
+  }
   run_native_effect_http_with_journal(
     () => {
       self.with_approved_effect_read(
@@ -533,6 +538,7 @@ async fn[Cause] NativeLocalEffectResumeOriginal::drive_approved_effect_row_http_
     max_response_bytes,
     issue => HostAttestationJournal(issue),
     retain_observation~,
+    abandon~,
   )
 }
 
@@ -549,6 +555,7 @@ async fn[Cause, Issue] run_native_effect_http_with_journal(
     Unit,
     Issue,
   ])? = None,
+  abandon~ : (String, @checkpoint.ResumeClaim, @effect.LogicalItemLocator)? = None,
 ) -> Result[
   @effect.EffectSendClaim[
     NativeClientEffectHttpObservation[Cause],
@@ -602,9 +609,25 @@ async fn[Cause, Issue] run_native_effect_http_with_journal(
     },
     (_, cause) => EffectHttpProvenUnsent(cause),
     dispatch => {
+      let abandoned = match abandon {
+        None => None
+        Some((intent, claim, locator)) => {
+          guard @values.epoch_milliseconds_timestamp(
+              @env.now().reinterpret_as_int64(),
+            )
+            is Some(at) else {
+            return Err(journal_issue(Encoding))
+          }
+          Some((intent, claim, locator, at))
+        }
+      }
       record(dispatch, (journal, operations, _) => {
         journal
-        .record_effect_row_unknown_with_operations(dispatch, operations)
+        .record_effect_row_unknown_with_operations(
+          dispatch,
+          operations,
+          abandoned?,
+        )
         .map(_ => ())
       })
     },

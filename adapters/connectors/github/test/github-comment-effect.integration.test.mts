@@ -575,6 +575,41 @@ for (const adoptedTransport of ['local', 'https'] as const) {
     assert.deepEqual(saved.rows, rows);
     assert.equal(setup.api.seen().length, beforeColdRead);
   });
+
+  test(`a registered GitHub CREATE keeps an unknown reply without resending over ${adoptedTransport}`, async t => {
+    const setup = await installation(t, {adopt: true, adoptedTransport, faults: [loseCommentReply]});
+    const open = adoptedTransport === 'local' ? setup.openLocal : setup.openHost;
+    const first = await open();
+    const {execution, state: held} = await submitted(setup, first, 'adopted-reply-lost',
+      [{node_id: 'I_7', comment: 'hello'}]);
+    const preview = requireGithubCommentPreview(held);
+    await first.close();
+
+    const approving = await open();
+    const original = await (await approving.as('owner-token')).attach(execution.ref);
+    await resolveAdoptedComment(setup, approving, execution, preview, adoptedTransport, 'approved');
+    await waitFor(() => commentSends(setup.api).length === 1);
+    const unknown = await waitFor(async () => {
+      const current = await original.status();
+      return terminal.includes(current.status) ? current : undefined;
+    });
+    requireUnresolvedGithubComment(unknown, preview.runId);
+    assert.equal(setup.state.comments.length, 1);
+    await approving.close();
+
+    const priorRequests = setup.api.seen().length;
+    const saved = await setup.coldSaved(execution.ref, false);
+    assert.notEqual(saved.pid, process.pid);
+    requireUnresolvedGithubComment({
+      run_id: saved.runId, status: saved.status, next_action: saved.nextAction,
+    }, preview.runId);
+    assert.equal(setup.api.seen().length, priorRequests);
+
+    const reopened = await open();
+    const attached = await (await reopened.as('owner-token')).attach(execution.ref);
+    requireUnresolvedGithubComment(await attached.reconcile(), preview.runId);
+    assertOneCommentAfterLostReply(setup, {subjectId: 'I_7', body: 'hello'});
+  });
 }
 
 function assertAppliedCommentHistory(saved: ColdSavedReceipt, ref: RunReference) {
@@ -870,33 +905,6 @@ test('a subject that stops being an Issue after approval is refused before the s
     assert.equal(state.status, 'failed', JSON.stringify(state));
     assert.equal(commentSends(setup.api).length, 0);
     assert.equal(setup.state.comments.length, 0);
-  });
-
-test('a reply lost after the comment was created stays unknown and is never resent',
-  async t => {
-    const setup = await installation(t, {faults: [loseCommentReply]});
-    const first = await setup.openHost();
-    const {execution, state: held} = await submitted(setup, first, 'comment-lost',
-      [{node_id: 'I_7', comment: 'hello'}]);
-    const preview = requireGithubCommentPreview(held);
-    await approvedAndStopped(setup, first, execution, preview);
-    const {host: second, state} = await resumed(setup, execution);
-    requireUnresolvedGithubComment(state, preview.runId);
-    // The comment exists at the provider, and was sent exactly once.
-    assert.equal(setup.state.comments.length, 1);
-    assert.equal(commentSends(setup.api).length, 1);
-    await second.close();
-    const priorRequests = setup.api.seen().length;
-    const saved = await setup.coldSaved(execution.ref, false);
-    requireUnresolvedGithubComment({
-      run_id: saved.runId, status: saved.status, next_action: saved.nextAction,
-    }, preview.runId);
-    assert.equal(setup.api.seen().length, priorRequests);
-    const third = await setup.openHost();
-    const reopened = await (await third.as('owner-token')).attach(execution.ref);
-    const reconciled = await reopened.reconcile();
-    requireUnresolvedGithubComment(reconciled, preview.runId);
-    assertOneCommentAfterLostReply(setup, {subjectId: 'I_7', body: 'hello'});
   });
 
 test('an absent original comment confirmation stays unresolved without another mutation after restart',
