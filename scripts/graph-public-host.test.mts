@@ -11,7 +11,7 @@ import {fileURLToPath} from 'node:url';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import test, {type TestContext} from 'node:test';
 import {graphKeyedStateName, graphPresenceStateName, graphPublicHostCases, graphRelationSubgraphCases,
-  graphRelationSubgraphStateName, graphTraversalStateName,
+  graphProjectionStateName, graphRelationSubgraphStateName, graphTraversalStateName,
   isGraphPresenceAggregationProfile, type GraphPresenceAggregationProfile} from './fixtures/graph-host-cases.mjs';
 import {observeGraphSnapshotFiles} from './fixtures/graph-snapshot-observation.mjs';
 import {canonicalText} from './check-canonical-json.mjs';
@@ -896,9 +896,75 @@ async function checkAdoptedPresenceAggregation(t: TestContext, profile: GraphPre
   }
 }
 
+async function checkGraphProjections(client: Client, mode: 'local' | 'remote',
+  {starts, snapshotCount, checkSnapshots}: {
+    starts: readonly string[];
+    snapshotCount: () => number;
+    checkSnapshots: (run: Run, rows: readonly GraphRow[]) => Promise<void>;
+  }) {
+  // Definitions, not sample values or IS NOT NULL, determine row presence.
+  // Refusal precedes durable Run acceptance and every physical step.
+  for (const selector of ['select','filter','dead-filter'] as const) {
+    const rejected = structuredClone(presenceFixture);
+    const requestId = `conditional-property-${selector}-${mode}`;
+    const submissionRef = client.newSubmission({nonce: requestId});
+    rejected.stages[0].steps[5] = selector === 'select'
+      ? {select:['p'],as:'projected'}
+      : {filter:selector === 'dead-filter' ? 'if(false, p > 0, true)' : 'p IS NOT NULL',as:'projected'};
+    rejected.stages[0].results.out.fields = selector === 'select' ? ['p'] : ['id'];
+    const before = starts.length;
+    const beforeSnapshots = snapshotCount();
+    await assertRejectedSubmission(client, canonicalText(rejected), submissionRef, 'ClientProgramInvalidInput');
+    assert.deepEqual(starts.slice(before), []);
+    assert.equal(snapshotCount(), beforeSnapshots);
+  }
+  for (const projection of ['node_rows','edge_rows'] as const) {
+    const document = structuredClone(presenceFixture);
+    document.id = `property-${projection}`;
+    document.stages[0].steps[4] = {from:'g',[projection]:true,as:'rows'};
+    const projected = await client.startSource(canonicalText(document),
+      {format:'json',submissionRef:client.newSubmission({nonce:`property-${projection}-${mode}`})});
+    const projectedState = await projected.wait();
+    assert.equal(projectedState.status,'succeeded',JSON.stringify(projectedState));
+    const actual = await projected.result('answer').all();
+    const expected = projection === 'node_rows'
+      ? [{id:presenceIdentity('M',[3],['number']),labels:[]},
+        ...[1,2].map(key=>({id:nodeIdentity(key),labels:['Owner','Person']}))]
+      : [10,11].map(key=>({id:presenceIdentity('E',[key,'a'],['number','string']),labels:['Link']}));
+    // node_rows/edge_rows preserve canonical Graph identity order. Compare
+    // the ordered oracle directly; sorting would hide a transport regression.
+    assert.deepEqual(actual,graphIdentityRowWire(expected!));
+    assert.deepEqual((await projected.result('answer').describe()).columns.map(column=>column.name),['id','labels']);
+    assert.deepEqual(await (await client.attach(projected.ref)).result('answer').all(),graphIdentityRowWire(expected!));
+    await checkSnapshots(projected, graphIdentityRowWire(presenceRows[projection]));
+  }
+}
+
+async function checkAdoptedGraphProjections(t: TestContext, mode: 'local' | 'remote') {
+  const tls = await useGraphFixtureTls(t, mode);
+  await withAdoptedGraphStore(t, mode, graphProjectionStateName(mode), tls, async (client, {starts, snapshots}) => {
+    await checkGraphProjections(client, mode, {
+      starts,
+      snapshotCount: () => snapshots().length,
+      async checkSnapshots(run, rows) {
+        const runId = run.ref.runDefinitionCid;
+        const observed = snapshots().filter(item => item.original?.run === runId);
+        assert.equal(observed.length, 2);
+        assertFixedGraphSnapshot(observed, run, 3, presenceSnapshot);
+        assertFixedGraphSnapshot(observed, run, 4, canonicalText(rows), rows.length);
+        assert.equal(starts.filter(start => start === runId).length, 1, 'attach uses the published original');
+      },
+    });
+  });
+}
+
 // The shared registration retains scientific names and drives packed selection.
 for (const {mode,profile,name,partition} of graphPublicHostCases as readonly (typeof graphPublicHostCases[number] & {mode: 'local'|'remote';partition?: string})[]) {
   test(name, {timeout:60_000}, async t => {
+    if (packed && profile === 'graph-projections') {
+      await checkAdoptedGraphProjections(t, mode);
+      return;
+    }
     if (packed && isGraphPresenceAggregationProfile(profile)) {
       await checkAdoptedPresenceAggregation(t, profile, mode);
       return;
@@ -1594,51 +1660,18 @@ for (const {mode,profile,name,partition} of graphPublicHostCases as readonly (ty
       return;
     }
     if (profile === 'graph-projections') {
-      // Definitions, not sample values or IS NOT NULL, determine row presence.
-      // Refusal precedes durable Run acceptance and every physical step.
-      for (const selector of ['select','filter','dead-filter'] as const) {
-        const rejected = structuredClone(presenceFixture);
-        const requestId = `conditional-property-${selector}-${mode}`;
-        const submissionRef = client.newSubmission({nonce: requestId});
-        rejected.stages[0].steps[5] = selector === 'select'
-          ? {select:['p'],as:'projected'}
-          : {filter:selector === 'dead-filter' ? 'if(false, p > 0, true)' : 'p IS NOT NULL',as:'projected'};
-        rejected.stages[0].results.out.fields = selector === 'select' ? ['p'] : ['id'];
-        const before = physicalSteps.length;
-        await assertRejectedSubmission(client, canonicalText(rejected), submissionRef, 'ClientProgramInvalidInput');
-        assert.deepEqual(physicalSteps.slice(before),[]);
-      }
-      for (const projection of ['node_rows','edge_rows'] as const) {
-        const document = structuredClone(presenceFixture);
-        document.id = `property-${projection}`;
-        document.stages[0].steps[4] = {from:'g',[projection]:true,as:'rows'};
-        const projected = await client.startSource(canonicalText(document),
-          {format:'json',submissionRef:client.newSubmission({nonce:`property-${projection}-${mode}`})});
-        const projectedState = await projected.wait();
-        assert.equal(projectedState.status,'succeeded',JSON.stringify(projectedState));
-        const actual = await projected.result('answer').all();
-        const expected = projection === 'node_rows'
-          ? [{id:presenceIdentity('M',[3],['number']),labels:[]},
-            ...[1,2].map(key=>({id:nodeIdentity(key),labels:['Owner','Person']}))]
-          : [10,11].map(key=>({id:presenceIdentity('E',[key,'a'],['number','string']),labels:['Link']}));
-        // node_rows/edge_rows preserve canonical Graph identity order. Compare
-        // the ordered oracle directly; sorting would hide a transport regression.
-        assert.deepEqual(actual,graphIdentityRowWire(expected!));
-        assert.deepEqual((await projected.result('answer').describe()).columns.map(column=>column.name),['id','labels']);
-        // The installed route saves the Graph, revokes its source, reloads it,
-        // and feeds ordinary Relation projection before public publication.
-        await assertSnapshot(projected,3,presenceSnapshotCid,presenceSnapshot);
-        // This is Relation retention, not the preceding Graph snapshot. The
-        // exact full stream is saved, original cell access is refused, then the
-        // same completion is imported and only guaranteed columns are projected.
-        const stream = canonicalText(graphIdentityRowWire(presenceRows[projection]));
-        assert.deepEqual(relationSnapshots.get(projected.ref.runDefinitionCid),[
-          {task:4,cid:cid(graphIdentityRowWire(presenceRows[projection])),bytes:Buffer.byteLength(stream),
-            verifiedReadBytes:Buffer.byteLength(stream),rows:presenceRows[projection].length,
-            sourceReleased:true,sourceReadRejected:true,restored:true,temporaryBodyReclaimed:true},
-        ]);
-        assert.deepEqual(await (await client.attach(projected.ref)).result('answer').all(),graphIdentityRowWire(expected!));
-      }
+      await checkGraphProjections(client, mode, {
+        starts: physicalSteps,
+        snapshotCount: () => snapshots.size + relationSnapshots.size,
+        async checkSnapshots(run, rows) {
+          await assertSnapshot(run, 3, presenceSnapshotCid, presenceSnapshot);
+          const bytes = Buffer.byteLength(canonicalText(rows));
+          assert.deepEqual(relationSnapshots.get(run.ref.runDefinitionCid), [
+            {task:4,cid:cid(rows),bytes,verifiedReadBytes:bytes,rows:rows.length,
+              sourceReleased:true,sourceReadRejected:true,restored:true,temporaryBodyReclaimed:true},
+          ]);
+        },
+      });
       return;
     }
     if (profile === 'graph-definitions') {

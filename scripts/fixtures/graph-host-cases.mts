@@ -45,6 +45,10 @@ export function graphKeyedStateName(mode: string) {
   return `graph-keyed-${mode}`;
 }
 
+export function graphProjectionStateName(mode: string) {
+  return `graph-projections-${mode}`;
+}
+
 export function graphPresenceStateName(profile: string, mode: string, empty: boolean) {
   return `${profile}-${mode}-${empty ? 'empty' : 'values'}`;
 }
