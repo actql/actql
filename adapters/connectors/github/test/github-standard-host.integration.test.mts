@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
 import {generateKeyPairSync} from 'node:crypto';
-import {mkdir, mkdtemp, readFile, readdir, rm, writeFile} from 'node:fs/promises';
+import {mkdir, mkdtemp, readFile, readdir, rm, unlink, writeFile} from 'node:fs/promises';
 import {createServer} from 'node:https';
 import {createRequire} from 'node:module';
 import {userInfo} from 'node:os';
@@ -279,21 +279,24 @@ async function installation(t: TestContext, {faults = [], retainedRelationOutput
       requestMemory, retainedRelationOutput, authorization: hostAuthorization ?? sourceHostAuthorization});
     return openClient(host);
   };
-  const openAdopted = async () => {
+  const adopt = async (selectedSite = site) => {
     const {openInstalledRemoteHttpHost} = await import('@actql/local-node/http-host');
     const packageDirectory = fileURLToPath(new URL('.', import.meta.resolve('@actql/local-node')));
     const environment = await withHttpsSiteSourceFixture({profilePath, packageDirectory,
       principalId: owner, resolveSecret: secret}, source => source.environmentWire);
-    const account = await adoptHttpsSiteForTest({directory: hostRoot, profile, site, environment,
+    const account = await adoptHttpsSiteForTest({directory: hostRoot, profile, site: selectedSite, environment,
       realization: 'row-source-acquired', sourceConnection: connection,
       resources: issueComments ? ['issues', 'issue_comments'] : ['issues'], results: ['issues'],
       siteFile: basename(sitePath), principal: owner});
-    const host = await openInstalledRemoteHttpHost({directory: hostRoot,
+    return async () => openClient(await openInstalledRemoteHttpHost({directory: hostRoot,
       authenticate, resolveSourceSecret: secret, authorization: {
         principal: owner, connection: 'cli', realization: 'row-source-acquired',
         currentAccount: principal => principal === owner ? account : undefined,
-      }});
-    return openClient(host);
+      }}));
+  };
+  const openAdopted = async () => {
+    const open = await adopt();
+    return open();
   };
   const openClient = async <Host extends TestHost>(host: Host) => {
     const server = createServer({key: tlsKey, cert: tlsCertificate},
@@ -307,7 +310,7 @@ async function installation(t: TestContext, {faults = [], retainedRelationOutput
     closers.push(() => client.close());
     return {client, close, host};
   };
-  return {api, state, root, site, sitePath, profile, publish, open, openAdopted, duckdb,
+  return {api, state, root, site, profile, publish, open, adopt, openAdopted, duckdb,
     connection};
 }
 
@@ -429,17 +432,26 @@ const assertAcquisitionReleased = (observations: readonly Observation[]) => {
 const onlyGraphql = (api: Api) => api.seen().every(entry =>
   entry.method === 'POST' && entry.pathname === '/graphql');
 
+function githubStartupRefusal(code: string) {
+  return (error: unknown) => {
+    const failure = error as HostFailure;
+    assert.equal(failure.code, 'InstalledHostInitializationFailed');
+    assert.equal(failure.primaryFailure?.code, code);
+    assert.strictEqual(failure.cause, failure.primaryFailure);
+    assert.equal(failure.cleanupHandle.status().pending, false);
+    return true;
+  };
+}
+
 test('GitHub Issues refuses an unpublished repository binding before provider I/O', async t => {
   const setup = await installation(t);
-  // A Host start without a publication refuses before any provider I/O.
-  await assert.rejects(setup.open(), error => {
-    assert.equal((error as HostFailure).code,'InstalledHostInitializationFailed');
-    assert.equal((error as HostFailure).primaryFailure?.code,'GitHubPublicationMissing');
-    assert.strictEqual((error as HostFailure).cause,(error as HostFailure).primaryFailure);
-    assert.equal((error as HostFailure).cleanupHandle.status().pending,false);
-    return true;
-  });
-  assert.equal(setup.api.seen().length, 0);
+  await setup.publish();
+  const open = await setup.adopt();
+  // Install the checked declaration before testing startup with its publication missing.
+  await unlink(setup.profile.publicationPath);
+  const before = setup.api.seen().length;
+  await assert.rejects(open(), githubStartupRefusal('GitHubPublicationMissing'));
+  assert.equal(setup.api.seen().length, before);
 });
 
 test('public Client reads published GitHub Issues to a Named Result', async t => {
@@ -1382,16 +1394,9 @@ test('a renamed repository binding is refused until it is published again',
   async t => {
     const setup = await installation(t);
     await setup.publish();
-    await writeFile(setup.sitePath, JSON.stringify({...setup.site,
-      repo: 'hello-renamed'}));
+    const open = await setup.adopt({...setup.site, repo: 'hello-renamed'});
     const seen = setup.api.seen().length;
-    await assert.rejects(setup.open(), error => {
-      assert.equal((error as HostFailure).code, 'InstalledHostInitializationFailed');
-      assert.equal((error as HostFailure).primaryFailure?.code, 'GitHubRepositoryBindingChanged');
-      assert.strictEqual((error as HostFailure).cause, (error as HostFailure).primaryFailure);
-      assert.equal((error as HostFailure).cleanupHandle.status().pending, false);
-      return true;
-    });
+    await assert.rejects(open(), githubStartupRefusal('GitHubRepositoryBindingChanged'));
     assert.equal(setup.api.seen().length, seen);
   });
 

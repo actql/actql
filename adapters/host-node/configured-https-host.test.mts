@@ -3,7 +3,7 @@ import {once} from 'node:events';
 import {createServer} from 'node:http';
 import test from 'node:test';
 import {bindConfiguredHttpsHost} from './configured-https-host.mjs';
-import {retainInstalledRuntimeOpening} from './installed-host-cleanup.mjs';
+import {retainInstalledHostInitializationFailure, retainInstalledRuntimeOpening} from './installed-host-cleanup.mjs';
 
 type HostInputs = Parameters<typeof bindConfiguredHttpsHost>[0];
 const runtime: HostInputs['runtime'] = await import(new URL(
@@ -109,4 +109,26 @@ test('configured HTTPS drains the request and awaits one close before retrying t
   confirm = true;
   assert.deepEqual(await host.close(), {pending: false});
   assert.deepEqual(closeOwners, [original, original]);
+});
+
+test('nested initialization exposes the primary failure and retains both cleanup owners', async () => {
+  const primary = new Error('SourceInitializationFailed');
+  let returned = false;
+  const calls: string[] = [];
+  const inner = await retainInstalledHostInitializationFailure(primary, {
+    sourceProfile: {close() {
+      calls.push('source');
+      if (!returned) throw new Error('SourceClosePending');
+    }},
+  });
+  const outer = await retainInstalledHostInitializationFailure(inner, {
+    journal: {close() {calls.push('journal');}},
+  });
+  assert.equal(outer.cause, primary);
+  assert.equal(outer.primaryFailure, primary);
+  assert.equal(outer.cleanupPending, true);
+  assert.deepEqual(calls, ['source', 'source']);
+  returned = true;
+  assert.equal((await outer.cleanupHandle.retry()).pending, false);
+  assert.deepEqual(calls, ['source', 'source', 'source', 'journal']);
 });

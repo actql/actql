@@ -189,7 +189,7 @@ export async function retainInstalledHostInitializationFailure(cause: unknown,
   try { primaryFailure = (cause as ObservedFailure | null | undefined)?.primaryFailure ?? cause; }
   catch { /* Diagnostic access never replaces the original thrown value. */ }
   const failure = Object.assign(new Error('InstalledHostInitializationFailed',
-    {cause}), {code: 'InstalledHostInitializationFailed',
+    {cause: primaryFailure}), {code: 'InstalledHostInitializationFailed',
     primaryFailure}) as InitializationFailure;
   let originalErrors: readonly unknown[] = [];
   let observationFailure: CleanupIssue | undefined;
