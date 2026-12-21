@@ -623,3 +623,48 @@ test "funded Local Project selection retains every supported table" {
   )
   assert_true(original.local_files(0, 100, 2) is Err(LocalIcebergUnsupported))
 }
+
+///|
+test "funded Project connection and CSV member retain only their returned representations" {
+  let wire =
+    #|{"version":"actql-connectors/0.1","connections":{"local":{"connector":"local","root":"./data","tables":{"small":{"path":"small.csv","columns":{"id":"int64"}}}}}}
+  let connections = admit_client_project_connections(wire).unwrap()
+  let outer_peak = @execution.preparation_representation_cost(
+    client_project_connections_admission_construction_inventory(wire).unwrap(),
+  ).unwrap()
+  let outer_retained = @execution.preparation_representation_cost(
+    connections.retained_inventory().unwrap(),
+  ).unwrap()
+  assert_true(outer_retained < outer_peak)
+  let charges : Array[(String, Int64)] = []
+  let result = connections.funded_local_files(
+    0,
+    100,
+    2,
+    units => {
+      charges.push(
+        ("retained", @execution.preparation_representation_cost(units).unwrap()),
+      )
+      Ok(())
+    },
+    issue => client_project_local_files_issue_code(issue),
+    working=Some(units => {
+      charges.push(
+        ("working", @execution.preparation_representation_cost(units).unwrap()),
+      )
+      Ok(())
+    }),
+  )
+  assert_true(result is Ok(_))
+  guard charges
+    is [
+      ("working", entry_peak),
+      ("working", overlap),
+      ("retained", table),
+      ("retained", wrapper),
+    ] else {
+    fail("member and nested table peaks precede their retained outputs")
+  }
+  assert_true(entry_peak < overlap)
+  assert_true(table + wrapper < overlap)
+}

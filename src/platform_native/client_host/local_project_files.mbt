@@ -175,12 +175,15 @@ fn NativeLocalJournalCapture::prepare_project_listings(
     Ok(())
   }
   let fund = units => fund_metadata(units, true)
+  let working = units => fund_metadata(units, false)
   guard @host.client_project_connections_admission_construction_inventory(
       connections,
     )
     is Some(inventory) &&
-    fund(inventory) is Ok(_) &&
-    @host.admit_client_project_connections(connections) is Ok(connections) else {
+    working(inventory) is Ok(_) &&
+    @host.admit_client_project_connections(connections) is Ok(connections) &&
+    connections.retained_inventory() is Some(retained) &&
+    fund(retained) is Ok(_) else {
     return Err(())
   }
   let catalogs : Array[NativeLocalProjectListingCatalog] = []
@@ -192,6 +195,7 @@ fn NativeLocalJournalCapture::prepare_project_listings(
         32,
         fund,
         _ => (),
+        working=Some(working),
       )
       is Ok(entry) &&
       native_local_project_absolute_path(
@@ -226,7 +230,7 @@ fn NativeLocalJournalCapture::prepare_project_listings(
     principal,
     fund,
     _ => (),
-    prepare_working=Some(units => fund_metadata(units, false)),
+    prepare_working=Some(working),
     visible=(connection, resource) => {
       resource == "files" && visible(connection, resource)
     },

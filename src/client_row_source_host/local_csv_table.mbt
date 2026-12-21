@@ -259,3 +259,48 @@ pub fn prepare_local_csv_table(
     Err(_) => Err(InvalidLocalCsvColumns)
   }
 }
+
+///|
+/// The selected table keeps its typed vectors and emitted view strings after
+/// the declaration trees and writers have returned.
+pub fn LocalCsvTable::retained_inventory(
+  self : Self,
+) -> @execution.PreparationRepresentationUnits? {
+  let view = self.view
+  let mut text = self.path.length().to_int64() +
+    view.resource.length().to_int64() +
+    view.resource_kind.length().to_int64() +
+    view.schema_wire.length().to_int64() +
+    view.schema_cid.length().to_int64()
+  for wire in [view.request_schema_wire, view.facts_wire, view.acquisition_wire] {
+    if wire is Some(original) {
+      text += original.length().to_int64()
+    }
+  }
+  for names in [self.column_names, self.keys] {
+    for name in names {
+      text += name.length().to_int64()
+    }
+  }
+  let names = self.column_names.length().to_int64()
+  let keys = self.keys.length().to_int64()
+  let flags = self.integer_columns.length().to_int64()
+  let table : @execution.PreparationRepresentationUnits = {
+    record_headers: 10L + names + keys,
+    reference_slots: 12L,
+    scalar_words: 0L,
+    owned_utf16_units: text,
+    owned_wire_bytes: 0L,
+  }
+  guard @execution.preparation_array_representation(1L, names, false)
+    is Some(columns) &&
+    @execution.preparation_array_representation(1L, flags, true)
+    is Some(integers) &&
+    @execution.preparation_array_representation(1L, keys, true)
+    is Some(key_columns) else {
+    return None
+  }
+  @execution.compose_preparation_representation([
+    table, columns, integers, key_columns,
+  ])
+}

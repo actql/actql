@@ -63,13 +63,14 @@ pub fn[E] ClientProjectConnections::funded_local_files(
   max_depth : Int32,
   grow : (@execution.PreparationRepresentationUnits) -> Result[Unit, E],
   issue : (ClientProjectLocalFilesIssue) -> E,
+  working~ : ((@execution.PreparationRepresentationUnits) -> Result[Unit, E])? = None,
 ) -> Result[ClientProjectLocalFiles, E] {
   guard self.at(index) is Some((connection, "local", wire)) &&
     client_project_connections_admission_construction_inventory(wire)
     is Some(inventory) else {
     return Err(issue(InvalidLocalFilesConnection))
   }
-  grow(inventory).bind(_ => {
+  working.unwrap_or(grow)(inventory).bind(_ => {
     project_local_files_from_entry(
       connection,
       wire,
@@ -78,13 +79,54 @@ pub fn[E] ClientProjectConnections::funded_local_files(
       csv_only=true,
       table_funding=table => {
         guard @row_host.local_csv_table_construction_inventory(table)
-          is Some(inventory) else {
+          is Some(table_inventory) else {
           return Err(issue(InvalidLocalFilesConnection))
         }
-        grow(inventory)
+        match working {
+          None => grow(table_inventory)
+          Some(prepare) => {
+            // The bounded member cursor is still live inside this callback.
+            guard @execution.compose_preparation_representation([
+                inventory, table_inventory,
+              ])
+              is Some(overlap) else {
+              return Err(issue(InvalidLocalFilesConnection))
+            }
+            prepare(overlap)
+          }
+        }
+      },
+      retain_table=table => {
+        guard working is Some(_) else { return Ok(()) }
+        guard table.retained_inventory() is Some(retained) else {
+          return Err(issue(InvalidLocalFilesConnection))
+        }
+        grow(retained)
       },
       issue~,
-    )
+    ).bind(original => {
+      guard working is Some(_) else { return Ok(original) }
+      // Connection aliases the catalog entry. The returned root and table
+      // vector survive after the preserving parser and cursor have returned.
+      let wrapper : @execution.PreparationRepresentationUnits = {
+        record_headers: 2L,
+        reference_slots: 3L,
+        scalar_words: 1L,
+        owned_utf16_units: original.root.length().to_int64(),
+        owned_wire_bytes: 0L,
+      }
+      guard @execution.preparation_array_representation(
+          1L,
+          original.csv_tables.length().to_int64(),
+          true,
+        ).bind(array => {
+          @execution.compose_preparation_representation([wrapper, array])
+        })
+        is Some(retained) else {
+        return Err(issue(InvalidLocalFilesConnection))
+      }
+      grow(retained).map(_ => original)
+    })
   })
 }
 
@@ -96,6 +138,7 @@ fn[E] project_local_files_from_entry(
   max_depth : Int32,
   csv_only~ : Bool,
   table_funding~ : (@decode.Cursor) -> Result[Unit, E],
+  retain_table~ : (@row_host.LocalCsvTable) -> Result[Unit, E] = _ => Ok(()),
   issue~ : (ClientProjectLocalFilesIssue) -> E,
 ) -> Result[ClientProjectLocalFiles, E] {
   guard project_metadata_cursor(@utf8.encode(wire)) is Ok(original) &&
@@ -147,7 +190,11 @@ fn[E] project_local_files_from_entry(
           @row_host.prepare_local_csv_table(
             resource, table, max_path_bytes, max_depth,
           ) {
-          Ok(Some(table)) => csv_tables.push(table)
+          Ok(Some(table)) =>
+            match retain_table(table) {
+              Ok(_) => csv_tables.push(table)
+              Err(issue) => return Err(issue)
+            }
           Ok(None) => return Err(issue(InvalidLocalFilesConnection))
           Err(cause) => return Err(issue(CsvTable(cause)))
         }

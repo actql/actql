@@ -8302,9 +8302,10 @@ pub(all) enum ClientProjectConfigurationIssue {
 type ClientProjectConnections
 pub fn ClientProjectConnections::at(Self, Int32) -> (String, String, String)?
 pub fn ClientProjectConnections::count(Self) -> Int32
-pub fn[E] ClientProjectConnections::funded_local_files(Self, Int32, Int32, Int32, (@execution_relation.PreparationRepresentationUnits) -> Result[Unit, E], (ClientProjectLocalFilesIssue) -> E) -> Result[ClientProjectLocalFiles, E]
+pub fn[E] ClientProjectConnections::funded_local_files(Self, Int32, Int32, Int32, (@execution_relation.PreparationRepresentationUnits) -> Result[Unit, E], (ClientProjectLocalFilesIssue) -> E, working? : ((@execution_relation.PreparationRepresentationUnits) -> Result[Unit, E])?) -> Result[ClientProjectLocalFiles, E]
 pub fn ClientProjectConnections::local_files(Self, Int32, Int32, Int32) -> Result[ClientProjectLocalFiles, ClientProjectLocalFilesIssue]
 pub fn ClientProjectConnections::original_wire(Self) -> String
+pub fn ClientProjectConnections::retained_inventory(Self) -> @execution_relation.PreparationRepresentationUnits?
 pub fn ClientProjectConnections::salesforce_mock(Self, Int32) -> Result[ClientProjectSalesforceMockEntry, Unit]
 
 pub struct ClientProjectLocalCsvSelection {

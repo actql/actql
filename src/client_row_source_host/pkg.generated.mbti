@@ -723,6 +723,7 @@ pub(all) struct LocalCsvTable {
 }
 pub fn LocalCsvTable::observed_extent_transport(Self, LocalCsvPageTransport, Int32, Int64) -> (LocalCsvPageTransport, Int32)?
 pub fn LocalCsvTable::page_transport(Self, Int64, Int64, Int64, Int64) -> LocalCsvPageTransport?
+pub fn LocalCsvTable::retained_inventory(Self) -> @execution_relation.PreparationRepresentationUnits?
 
 #derive(Eq, @debug.Debug)
 pub(all) enum LocalCsvTableIssue {

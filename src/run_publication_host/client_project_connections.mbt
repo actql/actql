@@ -69,3 +69,28 @@ pub fn ClientProjectConnections::at(
 ) -> (String, String, String)? {
   self.entries.get(index)
 }
+
+///|
+/// Only the extracted entry strings and index survive the preserving parse.
+/// The outer Project wire is borrowed from the installation's text owner.
+pub fn ClientProjectConnections::retained_inventory(
+  self : Self,
+) -> @execution.PreparationRepresentationUnits? {
+  let count = self.entries.length().to_int64()
+  let mut units = 0L
+  for (name, connector, wire) in self.entries {
+    units += name.length().to_int64() +
+      connector.length().to_int64() +
+      wire.length().to_int64()
+  }
+  let entries : @execution.PreparationRepresentationUnits = {
+    record_headers: 1L + 4L * count,
+    reference_slots: 2L + 3L * count,
+    scalar_words: 0L,
+    owned_utf16_units: units,
+    owned_wire_bytes: 0L,
+  }
+  @execution.preparation_array_representation(1L, count, true).bind(array => {
+    @execution.compose_preparation_representation([entries, array])
+  })
+}
