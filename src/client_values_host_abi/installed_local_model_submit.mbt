@@ -221,7 +221,7 @@ fn InstalledLocalSubmission::original_model_provider(
 ///|
 priv enum InstalledLocalInitialModelOutcome {
   ModelWorkReady(@installed_host.NativeCompletedOriginalModelWork)
-  ModelInputsObserved(@installed_host.NativeClientSavedRunState)
+  ModelStateObserved(@installed_host.NativeClientSavedRunState)
 }
 
 ///|
@@ -283,6 +283,7 @@ async fn InstalledLocalSubmission::run_original_model(
     }
     @client.Fenced
   }
+  let mut cancellation = None
   let model = match
     reads.original_model_group_wait_driver(
       self.model.work,
@@ -296,6 +297,11 @@ async fn InstalledLocalSubmission::run_original_model(
       issue => retain_issue(StoreOperation(issue)),
       issue => retain_issue(Journal(issue)),
       waiting=original.catalog is None,
+      retain_cancellation=if original.source is None {
+        Some(stage => cancellation = Some(stage))
+      } else {
+        None
+      },
     ) {
     Ok(value) => value
     Err(issue) => return Err(ModelWork(issue))
@@ -373,7 +379,7 @@ async fn InstalledLocalSubmission::run_original_model(
                 self.model.work,
                 clock,
               ) {
-              Ok(Some(state)) => return Ok(ModelInputsObserved(state))
+              Ok(Some(state)) => return Ok(ModelStateObserved(state))
               Ok(None) => ()
               Err(issue) =>
                 return Err(Work(OriginalOperation(Some(observed), issue)))
@@ -396,6 +402,18 @@ async fn InstalledLocalSubmission::run_original_model(
       }
     },
     issue => StoreOperation(issue),
+    finish_cancellation=cancellation.map(stage => {
+      () => {
+        stage
+        .finish_acknowledged_http_cancellation(
+          operation,
+          issue => ModelWork(issue),
+          issue => StoreOperation(issue),
+          issue => ModelCancellationTerminal(issue),
+        )
+        .map(saved => saved.map(state => ModelStateObserved(state)))
+      }
+    }),
   )
 }
 
@@ -493,7 +511,7 @@ fn InstalledLocalSubmission::original_model_execution(
         )
         .bind(outcome => {
           let work = match outcome {
-            ModelInputsObserved(state) =>
+            ModelStateObserved(state) =>
               return (ports.finish)(accepted, state, None)
             ModelWorkReady(value) => value
           }

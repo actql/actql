@@ -2,8 +2,10 @@ import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
 import {sign} from 'node:crypto';
 import {appendFileSync, existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync, writeSync} from 'node:fs';
+import type {IncomingMessage} from 'node:http';
 import type {AddressInfo} from 'node:net';
 import {join} from 'node:path';
+import {setImmediate as nextIoTurn} from 'node:timers/promises';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import {ClientError, connect, type Client, type RunReference} from '@actql/node';
 import {signCheckpointAnswer, type CheckpointSummary} from '@actql/sdk';
@@ -14,23 +16,46 @@ import {stopAfterCommittedModelSettlement} from './committed-model-settlement.fi
 
 const [mode, transport] = process.argv.slice(2);
 assert.ok(['success', 'cancel', 'failure', 'capture', 'replay', 'approval-wait', 'approval-approve',
-  'approval-replay', 'approval-stop-wait', 'approval-stop-cancel', 'approval-stop-replay'].includes(mode));
+  'approval-replay', 'approval-stop-wait', 'approval-stop-cancel', 'approval-stop-replay',
+  'settled-cancel', 'settled-cancel-replay'].includes(mode));
 assert(transport === 'local' || transport === 'http');
 const hostMode = transport === 'local' ? 'local' : 'remote';
 const approval = mode.startsWith('approval-');
 const approvalStop = mode.startsWith('approval-stop-');
-const held = mode === 'cancel' || mode === 'approval-stop-cancel';
+const settledCancel = mode === 'settled-cancel';
+const settledCancelReplay = mode === 'settled-cancel-replay';
+const httpsCut = settledCancel && transport === 'http' ? {
+  queued: Promise.withResolvers<void>(),
+  release: Promise.withResolvers<void>(),
+} : undefined;
+async function stageHttpsCancellation(request: IncomingMessage): Promise<void> {
+  if (httpsCut === undefined || request.method !== 'POST' ||
+      request.url !== '/actql/client/0.1/cancel') return;
+  // Hold the original IncomingMessage at the test application's listener.
+  // Its entire body arrives before the provider is released. The real
+  // Host receives it at the Journal cut with no subsequent socket delivery.
+  const length = Number(request.headers['content-length']);
+  assert.ok(Number.isSafeInteger(length) && length > 0 && length < request.readableHighWaterMark);
+  while (!request.complete) {
+    assert.ok(!request.destroyed);
+    await nextIoTurn();
+  }
+  assert.equal(request.readableLength, length);
+  httpsCut.queued.resolve();
+  await httpsCut.release.promise;
+}
+const held = mode === 'cancel' || mode === 'approval-stop-cancel' || settledCancel;
 const waiting = mode === 'approval-wait' || mode === 'approval-stop-wait';
 const captureReplay = mode === 'replay';
 const approvalReplay = mode === 'approval-replay' || mode === 'approval-stop-replay';
-const cold = captureReplay || approvalReplay;
+const cold = captureReplay || approvalReplay || settledCancelReplay;
 const reopening = cold || mode === 'approval-approve' || mode === 'approval-stop-cancel';
 const overrun = mode === 'failure';
 const submittedProgram = structuredClone(program);
 const text = approval ? 'urgent e\u0301 \u00e9\r\nline' : 'urgent';
 submittedProgram.stages[0]!.steps[0]!.values!.rows[0]!.text = text;
 const parent = realpathSync(process.cwd());
-const directory = join(parent, transport, approvalStop ? 'approval-stop' : approval ? 'approval' : captureReplay ? 'capture' : mode);
+const directory = join(parent, transport, approvalStop ? 'approval-stop' : approval ? 'approval' : captureReplay ? 'capture' : settledCancelReplay ? 'settled-cancel' : mode);
 const boundaryPath = join(parent, `capture-boundary-${transport}.json`);
 type CaptureBoundary = {boundary: string; calls: number; runId: string; pid: number};
 const certificateRoot = join(parent, transport, 'adopted-tls');
@@ -79,7 +104,8 @@ try {
     save('model-peer.json', endpoint);
   }
   setDefaultCACertificates([...priorCertificates, tls.cert.toString('utf8')]);
-  const ingress = hostMode === 'local' ? {mode: 'local'} as const : {mode: 'remote', tls} as const;
+  const ingress = hostMode === 'local' ? {mode: 'local'} as const
+    : {mode: 'remote', tls, beforeRequest: httpsCut === undefined ? undefined : stageHttpsCancellation} as const;
   await withPackedAdoptedHost({...ingress, directory, realization: 'source-free-values'}, async options => {
     const client = await connect(options);
     try { await exercise(client); }
@@ -120,6 +146,83 @@ async function exercise(client: Client) {
     assert.notEqual(captured.pid, process.pid);
     assert.ok(retained?.kind === 'ready', 'the capture must retain the original accepted admission');
     assert.deepEqual(retained.submissionRef, submissionRef);
+  }
+  if (settledCancelReplay) {
+    const run = await client.start(submittedProgram, {submissionRef, signal});
+    const saved = read<{ref: RunReference; state: Awaited<ReturnType<typeof run.status>>; pid: number}>('settled-cancel.json');
+    assert.notEqual(process.pid, saved.pid);
+    assert.deepEqual(run.ref, saved.ref);
+    assert.deepEqual(await run.status({signal}), saved.state);
+    await assert.rejects(run.result('answer').all({signal}));
+    assert.equal(calls, 0);
+    console.log(JSON.stringify({mode, transport, state: saved.state, calls}));
+    return;
+  }
+  if (settledCancel) {
+    const submitting = client.start(submittedProgram, {submissionRef, signal});
+    const returned = submitting.then(run => ({run}), error => ({error}));
+    try {
+      await Promise.race([peerEntered.promise, returned.then(completed => {
+        if ('error' in completed) throw completed.error;
+        assert.fail('Model submit returned before the held provider entered');
+      })]);
+      const admitted = await client.lookupSubmission(submissionRef, {signal});
+      assert.equal(admitted.kind, 'ready');
+      const run = await client.attach(admitted.admission.ref, {signal});
+      const active = await run.status({signal});
+      assert.ok(active.control);
+      assert.equal(active.status, 'running');
+      assert.equal(active.result_available, false);
+      const expectedRevision = active.control.revision;
+      const committed = Promise.withResolvers<void>();
+      let reachedSettlement = false;
+      // The existing cut is inside the synchronous settlement turn. The
+      // cancellation runs at the next scheduler yield, after its Core ACK.
+      stopAfterCommittedModelSettlement({
+        stop(_boundary, _detail, runId) {
+          assert.equal(runId, active.run_id);
+          assert.equal(calls, 1);
+          reachedSettlement = true;
+          committed.resolve();
+          httpsCut?.release.resolve();
+        },
+      });
+      const cancel = () => run.cancel({expectedRevision, signal});
+      const cancellation = httpsCut === undefined ? committed.promise.then(cancel) : cancel();
+      if (httpsCut !== undefined) {
+        await Promise.race([httpsCut.queued.promise, cancellation.then(() => {
+          assert.fail('HTTPS cancellation reached the Host before its settlement cut');
+        })]);
+      }
+      releasePeer.resolve();
+      const reply = await Promise.race([cancellation, returned.then(() => {
+        assert.ok(reachedSettlement, 'Model submit returned before settlement');
+        return cancellation;
+      })]);
+      assert.equal(reply.kind, 'accepted');
+      assert.deepEqual(reply.cancellation.ref, run.ref);
+      const completed = await returned;
+      if ('error' in completed) throw completed.error;
+      assert.deepEqual(completed.run.ref, run.ref);
+      const state = await run.status({signal});
+      assert.equal(state.run_id, active.run_id);
+      assert.equal(state.status, 'cancelled', JSON.stringify(state));
+      assert.ok(state.control);
+      assert.equal(state.control.cancellation_requested, true);
+      assert.equal(state.control.physical_stop, 'confirmed');
+      assert.equal(state.control.revision, reply.cancellation.revision + 1);
+      assert.equal(state.result_available, false);
+      assert.equal(state.result_availability.answer.reason, 'not_published');
+      await assert.rejects(run.result('answer').all({signal}));
+      assert.equal(calls, 1);
+      save('settled-cancel.json', {ref: run.ref, state, pid: process.pid});
+      console.log(JSON.stringify({mode, transport, state, calls}));
+    } finally {
+      httpsCut?.release.resolve();
+      releasePeer.resolve();
+      await returned;
+    }
+    return;
   }
   if (mode === 'cancel') {
     const started = client.start(submittedProgram, {submissionRef, signal});

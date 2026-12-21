@@ -96,6 +96,7 @@ pub(all) enum InstalledLocalSubmissionIssue {
   Work(@installed_host.NativeClientValuesWorkIssue)
   SourceWork(@installed_host.NativeClientSourceWorkIssue)
   ModelWork(@installed_host.NativeClientMockModelIssue)
+  ModelCancellationTerminal(@installed_host.NativeLocalAdoptionIssue)
   EffectAcceptance(@installed_host.NativeClientSubmittedEffectMaterialsIssue)
   EffectPlan(@installed_host.NativeLocalFileEffectPlanIssue)
   EffectProposal(@installed_host.NativeLocalEffectProposalIssue)
@@ -1550,6 +1551,7 @@ fn installed_submit_public_issue(
     Submission(ConfiguredHttpsWrite(refusal)) =>
       refusal.refusal_code().unwrap_or("ClientHostFailure")
     Submission(EffectFailureUnrecorded(_)) => "RunFailureRecordingUnavailable"
+    Submission(ModelCancellationTerminal(_)) => "RunStateObservationUnavailable"
     Submission(
       SourceWork(AuthorizationDenied | OriginalOperation(AuthorizationDenied)),
     ) => "ACTQL_E_ACCOUNT_DENIED"

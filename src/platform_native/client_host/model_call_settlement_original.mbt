@@ -417,9 +417,19 @@ pub fn NativeClientMockModelWork::acknowledge_saved_settlement(
     let retain = !self.closing &&
       self.provider_role is PortableHttp(_) &&
       @model.model_call_settlement_retains_strict_failure(saved.original)
+    let acknowledged_call = if !self.closing &&
+      saved.count == 1 &&
+      @model.model_call_settlement_success_raw(saved.original) is Some(_) &&
+      self.provider_role is PortableHttp(http) &&
+      http.cooperative_calls.get(0) is Some(call) {
+      call
+    } else {
+      None
+    }
     if !@model.acknowledge_model_call_settlement(saved.original) {
       return Err(ForeignOriginal)
     }
+    self.acknowledged_http_call = acknowledged_call
     if retain {
       saved.store_phase = ModelStoreAcknowledged
     } else {

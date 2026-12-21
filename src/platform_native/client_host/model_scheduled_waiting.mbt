@@ -89,6 +89,7 @@ pub fn NativeLocalModelReadOwnership::original_model_group_wait_driver(
   operation_issue : (NativeLocalStoreOperationIssue) -> @local.LocalValuesExecutionIssue,
   confirmation_issue : (NativeLocalAdoptionIssue) -> @local.LocalValuesExecutionIssue,
   waiting~ : Bool = true,
+  retain_cancellation~ : ((NativeSourceFreeModelCancellation) -> Unit)? = None,
 ) -> Result[@local.LocalScheduledModelDriver, NativeClientMockModelIssue] {
   guard works.length() == self.graphs().length() else {
     return Err(ForeignOriginal)
@@ -102,7 +103,7 @@ pub fn NativeLocalModelReadOwnership::original_model_group_wait_driver(
       }
     }
   }
-  let bind = (work : NativeClientMockModelWork) => {
+  let bind = (work : NativeClientMockModelWork, direct_publisher) => {
     work.original_model_wait_driver(
       operation,
       publisher.store,
@@ -125,18 +126,23 @@ pub fn NativeLocalModelReadOwnership::original_model_group_wait_driver(
         )
       },
       self,
-      direct_publisher=if works.length() == 1 &&
-        !@host.prepared_client_has_checked_sources(work.compiled.owner) {
-        Some(publisher)
-      } else {
-        None
-      },
+      direct_publisher~,
     )
   }
   if works is [work] {
-    return Ok(bind(work))
+    let direct_publisher = if !@host.prepared_client_has_checked_sources(
+        work.compiled.owner,
+      ) {
+      if retain_cancellation is Some(retain) {
+        retain({ work, publisher, reference: accepted.reference, })
+      }
+      Some(publisher)
+    } else {
+      None
+    }
+    return Ok(bind(work, direct_publisher))
   }
-  let drivers = works.map(bind)
+  let drivers = works.map(work => bind(work, None))
   Ok(self.scheduled_driver(index => drivers.get(index)))
 }
 

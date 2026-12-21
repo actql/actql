@@ -70,6 +70,71 @@ pub fn[T] NativeClientMockModelWork::observe_original_http_terminal(
 }
 
 ///|
+/// The single source-free Work and its original Run publication from the
+/// initial Model driver. The step still needs a live stop and a current Read.
+pub struct NativeSourceFreeModelCancellation {
+  work : NativeClientMockModelWork
+  publisher : NativeLocalPublisherBinding
+  reference : NativeClientSubmissionReference
+}
+
+///|
+/// Settle only the stopped, acknowledged Model Work before returning the
+/// same Business loan. The ordinary scheduler has already fenced advancement.
+pub fn[Issue] NativeSourceFreeModelCancellation::finish_acknowledged_http_cancellation(
+  self : Self,
+  operation : NativeLocalStoreOperation,
+  model_issue : (NativeClientMockModelIssue) -> Issue,
+  operation_issue : (NativeLocalStoreOperationIssue) -> Issue,
+  journal_issue : (NativeLocalAdoptionIssue) -> Issue,
+) -> Result[NativeClientSavedRunState?, Issue] {
+  let work = self.work
+  guard !work.closing &&
+    !work.closed &&
+    work.acknowledged_http_call is Some(call) &&
+    call.io is Stopped &&
+    work.entry is Some(entry) &&
+    call.entry is Some(original_entry) &&
+    physical_equal(entry, original_entry) &&
+    work.active is Some(active) else {
+    return Ok(None)
+  }
+  @infer.cancel(active) |> ignore
+  if !@infer.execution_stopped(active) &&
+    @infer.advance_cancelled(active, 31) is Err(issue) {
+    return Err(model_issue(Model(issue)))
+  }
+  guard @infer.execution_stopped(active) &&
+    !@infer.unknown_calls(active) &&
+    @infer.stopped_attempt_count(active) == Some(1) else {
+    return Ok(None)
+  }
+  work.with_scheduled_model_original_read(
+    operation,
+    () => {
+      work.capture
+      .retain_cancelled_save_in_original_read(
+        self.publisher,
+        self.reference,
+        (work.current_time)(),
+        @host.client_compiled_run_result_names(work.compiled),
+        (_, run, _) => {
+          if run.checkpoint is None && run.effect_material_originals is None {
+            Ok(false)
+          } else {
+            Err(CustodyLost)
+          }
+        },
+        model_settled=true,
+      )
+      .map(saved => Some(saved))
+      .map_err(journal_issue)
+    },
+    operation_issue,
+  )
+}
+
+///|
 /// A scheduled Model uses its retained Store and publication Read for a
 /// physical terminal, whether it was entered initially or after a checkpoint.
 fn NativeClientMockModelWork::retain_scheduled_http_terminal(

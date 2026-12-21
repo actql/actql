@@ -73,6 +73,9 @@ async ({root, directory, run, recordTarball}) => {
       : ['success', 'cancel', 'failure', 'capture', 'replay',
         'approval-wait', 'approval-approve', 'approval-replay',
         'approval-stop-wait', 'approval-stop-cancel', 'approval-stop-replay'];
+    if (!recoveryOnly && !approvalOnly) {
+      modes.push('settled-cancel', 'settled-cancel-replay');
+    }
     for (const mode of modes) {
       try {
         console.log(run(process.execPath, ['packed-single-infer-adopted.mjs', mode, transport],
@@ -86,11 +89,13 @@ async ({root, directory, run, recordTarball}) => {
   if (!recoveryOnly) {
     const calls = (await readFile(join(root, 'provider-calls.jsonl'), 'utf8'))
       .trim().split('\n').map(line => JSON.parse(line));
-    const expectedCalls = ['local', 'http'].flatMap(transport =>
-      (cancellationOnly ? ['cancel', 'approval-stop-cancel'] :
+    const expectedCalls = ['local', 'http'].flatMap(transport => {
+      const modes = cancellationOnly ? ['cancel', 'approval-stop-cancel'] :
         approvalOnly ? ['approval-approve', 'approval-stop-cancel'] :
-        ['success', 'cancel', 'failure', 'capture', 'approval-approve', 'approval-stop-cancel']).map(mode =>
-        ({mode, transport})));
+        ['success', 'cancel', 'failure', 'capture', 'approval-approve', 'approval-stop-cancel'];
+      if (!approvalOnly) modes.push('settled-cancel');
+      return modes.map(mode => ({mode, transport}));
+    });
     if (JSON.stringify(calls.map(({mode, transport}) => ({mode, transport}))) !==
         JSON.stringify(expectedCalls)) {
       throw new Error(`Unexpected provider dispatches: ${JSON.stringify(calls)}`);
