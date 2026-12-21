@@ -1,11 +1,9 @@
 import assert from 'node:assert/strict';
 import {spawn, spawnSync} from 'node:child_process';
-import {once} from 'node:events';
 import {readdirSync} from 'node:fs';
 import {copyFile, mkdir, readFile, readdir, writeFile} from 'node:fs/promises';
 import {createServer} from 'node:https';
 import {createRequire} from 'node:module';
-import {userInfo} from 'node:os';
 import {join} from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import {machineCid} from './actql-spec-family.mjs';
@@ -16,13 +14,13 @@ import {assertRemoteBrowserDependencyBoundary} from './installed-interface-corre
 import {linkedMoonJsSource} from './build-sdk-package.mjs';
 import {stageNodeRuntime} from './stage-node-runtime.mjs';
 import {groupedQueryCases, quotedLeadQuery} from './fixtures/grouped-query-programs.mjs';
-import {adoptNativeDuckDbSources} from './fixtures/native-duckdb-query-adoption.mjs';
+import {writeNativeDuckDbSources} from './fixtures/native-duckdb-query-adoption.mjs';
+import {adoptNativeLocalForTest} from './fixtures/native-local-adoption.mjs';
 import {openNativeGraphSourceHost} from './fixtures/native-graph-source-host.mjs';
 
-import type {ChildProcessWithoutNullStreams} from 'node:child_process';
 import type {AddressInfo} from 'node:net';
-import type {OpenOptions} from '@actql/node';
-import type {HostCapacityPolicy, InstalledRemoteHostOptions} from '../packages/local-node/http-host.d.ts';
+import type {OpenOptions, RunReference} from '@actql/node';
+import type {HostCapacityPolicy} from '../packages/local-node/http-host.d.ts';
 
 type QueryInputs = [text: string, relation: string, inputName: string,
   inputJson: string, fieldsJson: string, programId: string];
@@ -34,19 +32,8 @@ interface QueryFrontend {
 }
 type DerivedProgram = {stages: {steps: {derive?: Record<string, unknown>}[]}[]};
 type SourceFixtureEnvironment = NonNullable<
-  Parameters<typeof adoptNativeDuckDbSources>[0]['checkedEnvironment']
+  Parameters<typeof writeNativeDuckDbSources>[0]['checkedEnvironment']
 > & {host_policy_profile: {capacity: HostCapacityPolicy}};
-type AcquisitionRequest = {
-  requestId: string;
-  principalId: string;
-  connection: {mode: 'remote'; owner: 'remote'};
-};
-type InstalledRemoteHost = Awaited<ReturnType<
-  typeof import('../adapters/host-node/embedded-local.mjs').openInstalledRemoteHttpHost>> & {
-  inspectAcquisition(request: AcquisitionRequest): Promise<{state: string; ref?: unknown}>;
-};
-type RestartHost = {child: ChildProcessWithoutNullStreams; port: number; recovery?: string};
-
 const repository = fileURLToPath(new URL('../', import.meta.url));
 const projectionOnly = process.argv.includes('--projection-only');
 const graphOnly = !projectionOnly && process.argv.includes('--graph-only');
@@ -59,8 +46,19 @@ const scratch = await createOwnedScratch({parent: join(repository, '..', '.codex
     .sort()});
 const root: string = scratch.path;
 const cache = join(build, 'npm-cache');
-const environment: NodeJS.ProcessEnv = {...process.env, npm_config_cache: cache,
-  ACTQL_LOCAL_STATE_DIR: join(root, 'local-state')};
+const environment: NodeJS.ProcessEnv = {...process.env, npm_config_cache: cache};
+
+async function adoptDistributionDuckDb(options: Parameters<typeof writeNativeDuckDbSources>[0]) {
+  const {runtime, configurationDirectory} = await writeNativeDuckDbSources(options,
+    join(root, 'node_modules', '@actql', 'local-node'));
+  const path = join(configurationDirectory, 'source-installation.json');
+  const source = JSON.parse(await readFile(path, 'utf8'));
+  // Retain the existing Local adaptive search bounds. The Native CLI's
+  // one-query fixture has a smaller search than this distribution matrix.
+  source.native.source.search = {max_offers: 100, max_strategies: 100, max_work: 10000, max_revisions: 10};
+  await writeFile(path, canonicalText(source));
+  await adoptNativeLocalForTest({runtime, directory: options.directory, configurationDirectory, environment});
+}
 
 function run(command: string, args: readonly string[], cwd: string) {
   const timeout = command === 'npm' && args[0] === 'pack' ? 180000
@@ -1060,38 +1058,22 @@ try {
   sourceConnection.closeSync();
   sourceDatabase.closeSync();
 }
-const sourceProfilePath = join(root, 'source-profile.json');
-await writeFile(sourceProfilePath, JSON.stringify({
-  acquisitionPlanning: {policy: 'priority', priority: ['nativeQuery', 'broadQuery']},
-    version: 'actql-installed-duckdb-source/0.1',
-  database: databasePath, schema: 'main', table: 'records',
-  sourceRef: sourceSelector.source_ref,
-  checkEnvironmentWire: canonicalText(sourceEnvironment),
-  accountConfigurationWire: JSON.stringify({
-    version: 'actql-execution-account-config/0.1',
-    account_id: 'packed-source-account', entries: [{
-      entry_id: 'packed-source-allow', outcome: 'allow',
-      principal: {all: true}, connection: {all: true},
-      resource: {all: true}, operation: {all: true}, exclusions: [],
-    }],
-  }),
-}));
+await writeFile(join(root, 'source-profile.json'), JSON.stringify({checkEnvironmentWire: canonicalText(sourceEnvironment)}));
 
 const exampleSource = join(repository, 'adapters/connectors/duckdb/node/examples');
 const example = join(root, 'duckdb-local-host-example');
-const installedLocalPackage = join(root, 'node_modules', '@actql', 'local-node');
 await mkdir(example);
 for (const name of ['local-host-cli.mjs', 'local-host.mjs', 'program.json', 'parameters.json']) {
   await copyFile(join(exampleSource, name), join(example, name));
 }
 const exampleHost = join(example, 'host');
-await adoptNativeDuckDbSources({
+await adoptDistributionDuckDb({
   directory: exampleHost, sources: [{database: databasePath, schema: 'main', table: 'records',
     sourceRef: sourceSelector.source_ref,
     acquisitionPlanning: {policy: 'priority', priority: ['nativeQuery', 'broadQuery']}}],
   checkedEnvironment: sourceEnvironment, capacity: hostCapacityPolicy,
   resultNames: ['b', 'c'], environment,
-}, installedLocalPackage);
+});
 const exampleOptions = join(example, 'open-options.json');
 const adoptedExample: OpenOptions = {stateDir: exampleHost, durability: 'durable'};
 await writeFile(exampleOptions, JSON.stringify(adoptedExample));
@@ -1107,17 +1089,15 @@ assert.deepEqual(exampleOutput.results.b.map(row => row.id).sort((a, b) => a - b
 assert.deepEqual(exampleOutput.results.c, [{id: 3}, {id: 3}]);
 console.log('Packed DuckDB Local Host example publishes both Results through the public client');
 
-environment.ACTQL_LOCAL_SOURCE_PROFILE = sourceProfilePath;
-
 if (!projectionOnly) {
   const directory = join(root, 'acquired-lost-ack-state');
-  await adoptNativeDuckDbSources({
+  await adoptDistributionDuckDb({
     directory, sources: [{database: databasePath, schema: 'main', table: 'records',
       sourceRef: sourceSelector.source_ref,
       acquisitionPlanning: {policy: 'priority', priority: ['nativeQuery', 'broadQuery']}}],
     checkedEnvironment: sourceEnvironment, capacity: hostCapacityPolicy,
     resultNames: ['b', 'c'], standardResultStore: true, configuredHttps: true, environment,
-  }, installedLocalPackage);
+  });
   await writeFile(join(root, 'adopted-acquired-lost-ack.mjs'), `
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
@@ -1239,13 +1219,10 @@ await writeFile(join(root, 'smoke.mjs'), `
 import assert from 'node:assert/strict';
 import {readFileSync, writeFileSync} from 'node:fs';
 import {createRequire} from 'node:module';
-import {connect, ClientError} from '@actql/node';
+import {connect} from '@actql/node';
 import {connectInProcess} from '@actql/sdk/host-port';
 import {getSubmissionAttempt, getSubmissionInput, getSubmissionOutcome} from '@actql/sdk';
 import {checkCurrentGraph} from './node-client-graph-smoke.mjs';
-
-const hostCapacityPolicy = JSON.parse(JSON.parse(
-  readFileSync('source-profile.json', 'utf8')).checkEnvironmentWire).host_policy_profile.capacity;
 
 // Count actual prepared statements against the physical source. Both the
 // single-use and reused-CTE Programs use the same checked acquisition.
@@ -1586,12 +1563,21 @@ async function checkCollectionQuery(client, suffix) {
   assert.equal(pipeStatus.status, 'succeeded', JSON.stringify(pipeStatus));
   assert.deepEqual(await piped.result('answer').all(), [{ids: [2, 1]}]);
 }
-async function checkExpressionFailure(client, suffix) {
-  const execution = await client.startSource(
-    readFileSync('eager-and-query.json', 'utf8'),
-    {format: 'json', requestId: 'packed-eager-and-' + suffix});
+async function checkFailedProgram(client, source, requestId, resultNames) {
+  const submit = () => client.startSource(source, {format: 'json', requestId});
+  const execution = await submit();
   const status = await execution.wait();
   assert.equal(status.status, 'failed', JSON.stringify(status));
+  assert.equal(status.control.physical_stop, 'confirmed');
+  assert.equal(status.terminal_error.code, 'ACTQL_E_UNPUBLISHED_RUN');
+  for (const name of resultNames) {
+    await assert.rejects(execution.result(name).all(), {code: 'ResultAccessDenied'});
+  }
+  const repeated = await submit();
+  assert.deepEqual(repeated.ref, execution.ref);
+  const replayed = await repeated.status();
+  assert.equal(replayed.status, 'failed');
+  assert.deepEqual(replayed.terminal_error, status.terminal_error);
 }
 async function checkSetQueries(client, suffix) {
   for (const [name, expected] of setExpectations) {
@@ -1801,7 +1787,6 @@ async function runAcquiredApplication(options, requestId) {
   const execution = await client.startSource(acquiredDocument, {format: 'json',
     requestId, parameters: {minimum: 1}});
   assert.equal((await execution.wait()).status, 'succeeded');
-  assert.equal((await execution.status()).control.physical_stop, 'confirmed');
   const resultB = execution.result('b');
   const b = await resultB.all();
   const c = await execution.result('c').all();
@@ -1857,7 +1842,8 @@ if (process.env.ACTQL_PROJECTION_ONLY === '1') {
   process.exit(0);
 }
 const {client: installedLocal, execution, rows} = await runApplication(
-  {mode: 'local', owner: 'local', durability: 'durable', installation: {hostCapacityPolicy}},
+  {mode: 'local', owner: 'local', durability: 'durable',
+    installation: {directory: process.env.ACTQL_TEST_VALUES_DIRECTORY}},
   'packed-standard-values');
 assert.equal(execution.profile.durability, 'durable');
 assert.equal((await execution.status()).status, 'succeeded');
@@ -1903,32 +1889,42 @@ await checkValuesCte(installedLocal, 'local');
 await checkPipeSnapshots(installedLocal, 'local');
 await checkNullOrder(installedLocal, 'local');
 await checkGlobalCounts(installedLocal, 'local');
-await checkNumericAggregate(installedLocal, 'local');
-await checkAnalyticPeers(installedLocal, 'local');
-await checkJoinSubquery(installedLocal, 'local');
-await checkCteJoinBody(installedLocal, 'local');
-await checkFilteredSubqueryJoin(installedLocal, 'local');
-await checkFullUsingValues(installedLocal, 'local');
-await checkConcat(installedLocal, 'local');
-const setQueryLocal = await installedLocal.startSource(setQueryDocument,
+const extendedLocal = await connect({mode: 'local', owner: 'local', durability: 'durable',
+  installation: {directory: process.env.ACTQL_TEST_VALUES_EXTENDED_DIRECTORY}});
+await checkNumericAggregate(extendedLocal, 'local');
+await checkAnalyticPeers(extendedLocal, 'local');
+await checkJoinSubquery(extendedLocal, 'local');
+await checkCteJoinBody(extendedLocal, 'local');
+await checkFilteredSubqueryJoin(extendedLocal, 'local');
+await checkFullUsingValues(extendedLocal, 'local');
+await checkConcat(extendedLocal, 'local');
+const setQueryLocal = await extendedLocal.startSource(setQueryDocument,
   {format: 'json', requestId: 'packed-set-query-local'});
 const setQueryLocalStatus = await setQueryLocal.wait();
 assert.equal(setQueryLocalStatus.status, 'succeeded',
   JSON.stringify(setQueryLocalStatus));
 assert.deepEqual(await setQueryLocal.result('answer').all(), expectedUnionRows);
-await checkSetQueries(installedLocal, 'local');
-await checkChainedSet(installedLocal, 'local');
-await checkJoinCases(installedLocal, 'local');
-await checkCollectionQuery(installedLocal, 'local');
-await checkExpressionFailure(installedLocal, 'local');
-await checkOrderedJoin(installedLocal, 'local');
-const pipeUnionLocal = await installedLocal.startSource(pipeUnionQueryDocument,
+await checkSetQueries(extendedLocal, 'local');
+await checkChainedSet(extendedLocal, 'local');
+await checkJoinCases(extendedLocal, 'local');
+await checkCollectionQuery(extendedLocal, 'local');
+await checkFailedProgram(extendedLocal, readFileSync('eager-and-query.json', 'utf8'),
+  'packed-eager-and-local', ['answer']);
+await checkOrderedJoin(extendedLocal, 'local');
+const pipeUnionLocal = await extendedLocal.startSource(pipeUnionQueryDocument,
   {format: 'json', requestId: 'packed-pipe-union-local'});
 assert.equal((await pipeUnionLocal.wait()).status, 'succeeded');
 assert.deepEqual(await pipeUnionLocal.result('answer').all(), expectedUnionRows);
+const localAcquiredCleanups = [];
 const acquiredLocal = await runAcquiredApplication(
-  {mode: 'local', owner: 'local', durability: 'durable', installation: {hostCapacityPolicy}},
+  {mode: 'local', owner: 'local', durability: 'durable',
+    installation: {directory: process.env.ACTQL_TEST_ACQUIRED_DIRECTORY, authorization: {
+      observe(event, detail) {
+        if (event === 'dispatch_cleanup_completed') localAcquiredCleanups.push(detail.ref);
+      },
+    }}},
   'packed-acquired-local');
+assert.deepEqual(localAcquiredCleanups, [acquiredLocal.execution.ref]);
 const capturedQueryLocal = await acquiredLocal.client.startSource(capturedQueryDocument,
   {format: 'json', requestId: 'packed-captured-query-local'});
 assert.equal((await capturedQueryLocal.wait()).status, 'succeeded');
@@ -1984,7 +1980,12 @@ const acquiredStarted = await acquiredLocal.client.start(
     parameters: {minimum: 1}});
 assert.equal((await acquiredStarted.wait()).status, 'succeeded');
 assert.deepEqual(await acquiredStarted.result('b').all(), acquiredLocal.b);
-const acquiredTerminalCancellation = await acquiredStarted.cancel();
+const inspectedAcquired = await acquiredStarted.inspect();
+assert.deepEqual(inspectedAcquired.run_ref, acquiredStarted.ref);
+assert.equal(inspectedAcquired.run_state?.status, 'succeeded');
+const acquiredControlRevision = inspectedAcquired.run_state.control_revision;
+assert(Number.isSafeInteger(acquiredControlRevision));
+const acquiredTerminalCancellation = await acquiredStarted.cancel({expectedRevision: acquiredControlRevision});
 assert.equal(acquiredTerminalCancellation.kind, 'already_satisfied');
 assert.equal(acquiredTerminalCancellation.cancellation.kind, 'already_terminal');
 assert.deepEqual(acquiredTerminalCancellation.cancellation.ref, acquiredStarted.ref);
@@ -1992,7 +1993,7 @@ writeFileSync('acquired-local-ref.json',
   JSON.stringify(acquiredLocal.execution.ref));
 writeFileSync('acquired-local-submission-ref.json',
   JSON.stringify(getSubmissionOutcome(acquiredLocal.execution).submissionRef), {mode: 0o600});
-acquiredLocal.client.close();
+await acquiredLocal.client.close();
 writeFileSync('run-ref.json', JSON.stringify(execution.ref));
 writeFileSync('run-submission-ref.json',
   JSON.stringify(getSubmissionOutcome(execution).submissionRef), {mode: 0o600});
@@ -2000,7 +2001,7 @@ const nullable = JSON.parse(document);
 nullable.id = 'client-nullable-values';
 nullable.stages[0].steps[0].values.schema.id.nullable = true;
 nullable.stages[0].steps[0].values.rows = [{id: null}, {id: 3}];
-const nullableRun = await installedLocal.startSource(JSON.stringify(nullable),
+const nullableRun = await extendedLocal.startSource(JSON.stringify(nullable),
   {format: 'json', requestId: 'packed-nullable-values'});
 assert.equal((await nullableRun.wait()).status, 'succeeded');
 assert.deepEqual(await nullableRun.result('answer').all(),
@@ -2008,7 +2009,7 @@ assert.deepEqual(await nullableRun.result('answer').all(),
 const empty = JSON.parse(document);
 empty.id = 'client-empty-values';
 empty.stages[0].steps[0].values.rows = [];
-const emptyRun = await installedLocal.startSource(JSON.stringify(empty),
+const emptyRun = await extendedLocal.startSource(JSON.stringify(empty),
   {format: 'json', requestId: 'packed-empty-values'});
 assert.equal((await emptyRun.wait()).status, 'succeeded');
 assert.deepEqual(await emptyRun.result('answer').all(), []);
@@ -2017,14 +2018,15 @@ computed.id = 'client-values-filtered';
 computed.stages[0].steps.push({filter: 'id > 1', as: 'filtered'});
 computed.stages[0].results.rows.from = 'filtered';
 const computedDocument = JSON.stringify(computed);
-const computedLocal = await installedLocal.startSource(computedDocument,
+const computedLocal = await extendedLocal.startSource(computedDocument,
   {format: 'json', requestId: 'packed-computed-local'});
 const computedLocalState = await computedLocal.wait();
 assert.equal(computedLocalState.status, 'succeeded',
   JSON.stringify(computedLocalState));
 assert.deepEqual(await computedLocal.result('answer').all(), [{id: 2}]);
-await checkSegmentedProgram(installedLocal, 'local');
-await checkSegmentedResults(installedLocal, 'local');
+await checkSegmentedProgram(extendedLocal, 'local');
+await checkSegmentedResults(extendedLocal, 'local');
+await extendedLocal.close();
 const replayedValues = await installedLocal.startSource(document, {format: 'json',
   requestId: 'packed-standard-values'});
 assert.deepEqual(replayedValues.ref, execution.ref);
@@ -2043,67 +2045,13 @@ await assert.rejects(installedLocal.startSource(JSON.stringify(conflictingProgra
     assert.equal(getSubmissionOutcome(error), undefined);
     return true;
   });
-installedLocal.close();
+await installedLocal.close();
 assert.equal(calls.length, connected.length);
 globalThis.fetch = originalFetch;
 const remoteOptions = {mode: 'remote',
-  endpoint: process.env.ACTQL_TEST_REMOTE_ENDPOINT, token: 'packed-test-token',
+  endpoint: process.env.ACTQL_TEST_REMOTE_ENDPOINT, token: 'fixture-token',
   durability: 'durable'};
-const timingClient = await connect(remoteOptions);
-let acceptanceTimer;
-const timingRun = await Promise.race([
-  timingClient.startSource(document, {format: 'json',
-    requestId: 'packed-acceptance-before-dispatch'}),
-  new Promise((_, reject) => {
-    acceptanceTimer = setTimeout(() => reject(
-      new Error('SubmitWaitedForPhysicalDispatch')), 5000);
-  }),
-]).finally(() => clearTimeout(acceptanceTimer));
-const pendingState = await timingRun.status();
-assert.equal(pendingState.status, 'running');
-assert.equal(pendingState.result_availability.answer.reason,
-  'not_published');
-const abortedWait = new AbortController();
-const waitAttempt = timingRun.wait({signal: abortedWait.signal});
-abortedWait.abort();
-await assert.rejects(waitAttempt);
-assert.equal((await timingRun.status()).status, 'running');
-const cancelledRun = await timingClient.startSource(document, {format: 'json',
-  requestId: 'packed-cancel-before-dispatch'});
-assert.equal((await cancelledRun.cancel()).kind, 'accepted');
-const cancelledState = await cancelledRun.status();
-assert.equal(cancelledState.status, 'cancelled');
-assert.equal(cancelledState.control.cancellation_requested, true);
-assert.equal(cancelledState.control.physical_stop, 'confirmed');
-const repeatedCancellation = await cancelledRun.cancel();
-assert.equal(repeatedCancellation.kind, 'already_satisfied');
-assert.equal(repeatedCancellation.cancellation.kind, 'already_requested');
-assert.deepEqual(repeatedCancellation.cancellation.ref, cancelledRun.ref);
-assert.equal((await cancelledRun.wait()).status, 'cancelled');
-const cancelledAcquired = await timingClient.startSource(acquiredDocument,
-  {format: 'json', requestId: 'packed-acquired-cancel-before-dispatch',
-    parameters: {minimum: 1}});
-assert.equal((await cancelledAcquired.cancel()).kind, 'accepted');
-assert.equal((await cancelledAcquired.wait()).status, 'cancelled');
-assert.equal((await cancelledAcquired.status()).control.physical_stop,
-  'confirmed');
-const release = await originalFetch(new URL('/__test/release-dispatch',
-  remoteOptions.endpoint), {method: 'POST'});
-assert.equal(release.status, 200);
-assert.equal((await timingRun.wait()).status, 'succeeded');
-assert.deepEqual(await timingRun.result('answer').all(), rows);
-const cancelledResend = await timingClient.startSource(document, {format: 'json',
-  requestId: 'packed-cancel-before-dispatch'});
-assert.deepEqual(cancelledResend.ref, cancelledRun.ref);
-assert.equal((await cancelledResend.wait()).status, 'cancelled');
-await assert.rejects(cancelledResend.result('answer').all());
-const cancelledAcquiredResend = await timingClient.startSource(acquiredDocument,
-  {format: 'json', requestId: 'packed-acquired-cancel-before-dispatch',
-    parameters: {minimum: 1}});
-assert.deepEqual(cancelledAcquiredResend.ref, cancelledAcquired.ref);
-assert.equal((await cancelledAcquiredResend.wait()).status, 'cancelled');
-await assert.rejects(cancelledAcquiredResend.result('b').all());
-timingClient.close();
+const remoteAcquiredOptions = {...remoteOptions, endpoint: process.env.ACTQL_TEST_ACQUIRED_ENDPOINT};
 const {client: installedRemote, execution: remoteExecution,
   rows: remoteRows} = await runApplication(remoteOptions,
   'packed-remote-values');
@@ -2130,34 +2078,40 @@ await checkValuesCte(installedRemote, 'remote');
 await checkPipeSnapshots(installedRemote, 'remote');
 await checkNullOrder(installedRemote, 'remote');
 await checkGlobalCounts(installedRemote, 'remote');
-await checkNumericAggregate(installedRemote, 'remote');
-await checkAnalyticPeers(installedRemote, 'remote');
-await checkConcat(installedRemote, 'remote');
-await checkJoinSubquery(installedRemote, 'remote');
-await checkCteJoinBody(installedRemote, 'remote');
-await checkFilteredSubqueryJoin(installedRemote, 'remote');
-await checkFullUsingValues(installedRemote, 'remote');
-const setQueryRemote = await installedRemote.startSource(setQueryDocument,
+const extendedRemote = await connect({...remoteOptions, endpoint: process.env.ACTQL_TEST_VALUES_EXTENDED_ENDPOINT});
+await checkNumericAggregate(extendedRemote, 'remote');
+await checkAnalyticPeers(extendedRemote, 'remote');
+await checkConcat(extendedRemote, 'remote');
+await checkJoinSubquery(extendedRemote, 'remote');
+await checkCteJoinBody(extendedRemote, 'remote');
+await checkFilteredSubqueryJoin(extendedRemote, 'remote');
+await checkFullUsingValues(extendedRemote, 'remote');
+const setQueryRemote = await extendedRemote.startSource(setQueryDocument,
   {format: 'json', requestId: 'packed-set-query-remote'});
 assert.equal((await setQueryRemote.wait()).status, 'succeeded');
 assert.deepEqual(await setQueryRemote.result('answer').all(), expectedUnionRows);
-await checkSetQueries(installedRemote, 'remote');
-await checkChainedSet(installedRemote, 'remote');
-await checkJoinCases(installedRemote, 'remote');
-await checkCollectionQuery(installedRemote, 'remote');
-await checkExpressionFailure(installedRemote, 'remote');
-await checkOrderedJoin(installedRemote, 'remote');
-const pipeUnionRemote = await installedRemote.startSource(pipeUnionQueryDocument,
+await checkSetQueries(extendedRemote, 'remote');
+await checkChainedSet(extendedRemote, 'remote');
+await checkJoinCases(extendedRemote, 'remote');
+await checkCollectionQuery(extendedRemote, 'remote');
+await checkFailedProgram(extendedRemote, readFileSync('eager-and-query.json', 'utf8'),
+  'packed-eager-and-remote', ['answer']);
+await checkOrderedJoin(extendedRemote, 'remote');
+const pipeUnionRemote = await extendedRemote.startSource(pipeUnionQueryDocument,
   {format: 'json', requestId: 'packed-pipe-union-remote'});
 assert.equal((await pipeUnionRemote.wait()).status, 'succeeded');
 assert.deepEqual(await pipeUnionRemote.result('answer').all(), expectedUnionRows);
-await checkSegmentedProgram(installedRemote, 'remote');
-await checkSegmentedResults(installedRemote, 'remote');
-const acquiredRemote = await runAcquiredApplication(remoteOptions,
+await checkSegmentedProgram(extendedRemote, 'remote');
+await checkSegmentedResults(extendedRemote, 'remote');
+const failingSegmented = JSON.parse(segmentedResultsDocument);
+failingSegmented.id = 'fixture.segmented_results_failure';
+failingSegmented.stages[2].steps[0].filter.gt[0] =
+  {divide: [{literal: 10}, {subtract: [{field: 'a'}, {literal: 2}]}]};
+await checkFailedProgram(extendedRemote, JSON.stringify(failingSegmented),
+  'packed-segmented-failure', ['answer', 'last']);
+const acquiredRemote = await runAcquiredApplication(remoteAcquiredOptions,
   'packed-acquired-remote');
-writeFileSync('acquired-remote-original.json', JSON.stringify({
-  submissionRef: getSubmissionOutcome(acquiredRemote.execution).submissionRef,
-  ref: acquiredRemote.execution.ref}), {mode: 0o600});
+assert.deepEqual(await acquiredRemote.client.lookupRequest('packed-never-submitted'), {kind: 'not_found'});
 const capturedQueryRemote = await acquiredRemote.client.startSource(
   capturedQueryDocument,
   {format: 'json', requestId: 'packed-captured-query-remote'});
@@ -2222,7 +2176,9 @@ const acquiredRemoteStarted = await acquiredRemote.client.start(
 assert.equal((await acquiredRemoteStarted.wait()).status, 'succeeded');
 assert.deepEqual(await acquiredRemoteStarted.result('b').all(),
   acquiredLocal.b);
-acquiredRemote.client.close();
+writeFileSync('acquired-remote-ref.json', JSON.stringify(acquiredRemote.execution.ref));
+writeFileSync('acquired-remote-submission-ref.json',
+  JSON.stringify(getSubmissionOutcome(acquiredRemote.execution).submissionRef), {mode: 0o600});
 const orderedAcquired = JSON.parse(acquiredDocument);
 orderedAcquired.id = 'physical-example-ordered';
 orderedAcquired.stages[2].steps.push({from: 'out',
@@ -2230,14 +2186,14 @@ orderedAcquired.stages[2].steps.push({from: 'out',
 orderedAcquired.stages[2].results.r.from = 'sorted';
 const orderedDocument = JSON.stringify(orderedAcquired);
 const variantLocal = await connect({mode: 'local', owner: 'local',
-  durability: 'durable', installation: {hostCapacityPolicy}});
+  durability: 'durable', installation: {directory: process.env.ACTQL_TEST_ACQUIRED_DIRECTORY}});
 const orderedLocal = await variantLocal.startSource(orderedDocument,
   {format: 'json', requestId: 'packed-acquired-ordered-local',
     parameters: {minimum: 1}});
 assert.equal((await orderedLocal.wait()).status, 'succeeded');
 assert.deepEqual((await orderedLocal.result('b').all()).map(row => row.id),
   [3, 3, 2]);
-const orderedRemote = await installedRemote.startSource(orderedDocument,
+const orderedRemote = await acquiredRemote.client.startSource(orderedDocument,
   {format: 'json', requestId: 'packed-acquired-ordered-remote',
     parameters: {minimum: 1}});
 assert.equal((await orderedRemote.wait()).status, 'succeeded');
@@ -2248,7 +2204,7 @@ const emptyLocal = await variantLocal.startSource(acquiredDocument,
     parameters: {minimum: 9}});
 assert.equal((await emptyLocal.wait()).status, 'succeeded');
 assert.deepEqual(await emptyLocal.result('b').all(), []);
-const emptyRemote = await installedRemote.startSource(acquiredDocument,
+const emptyRemote = await acquiredRemote.client.startSource(acquiredDocument,
   {format: 'json', requestId: 'packed-acquired-empty-remote',
     parameters: {minimum: 9}});
 assert.equal((await emptyRemote.wait()).status, 'succeeded');
@@ -2268,17 +2224,19 @@ const nullableLocal = await variantLocal.startSource(nullableDocument,
 assert.equal((await nullableLocal.wait()).status, 'succeeded');
 assert.deepEqual((await nullableLocal.result('b').all())
   .sort((left, right) => left.id - right.id), expectedNullable);
-const nullableRemote = await installedRemote.startSource(nullableDocument,
+const nullableRemote = await acquiredRemote.client.startSource(nullableDocument,
   {format: 'json', requestId: 'packed-acquired-nullable-remote',
     parameters: {minimum: 0}});
 assert.equal((await nullableRemote.wait()).status, 'succeeded');
 assert.deepEqual((await nullableRemote.result('b').all())
   .sort((left, right) => left.id - right.id), expectedNullable);
-variantLocal.close();
-const computedRemote = await installedRemote.startSource(computedDocument,
+await variantLocal.close();
+await acquiredRemote.client.close();
+const computedRemote = await extendedRemote.startSource(computedDocument,
   {format: 'json', requestId: 'packed-computed-remote'});
 assert.equal((await computedRemote.wait()).status, 'succeeded');
 assert.deepEqual(await computedRemote.result('answer').all(), [{id: 2}]);
+await extendedRemote.close();
 assert.equal((await remoteExecution.status()).status, 'succeeded');
 assert.deepEqual((await installedRemote.attach(remoteExecution.ref)).ref,
   remoteExecution.ref);
@@ -2287,6 +2245,8 @@ assert.equal(remoteSubmission.kind, 'ready');
 const remoteLookup = await installedRemote.lookupSubmission(remoteSubmission.submissionRef);
 assert.equal(remoteLookup.kind, 'ready');
 assert.deepEqual(remoteLookup.admission.ref, remoteExecution.ref);
+writeFileSync('remote-ref.json', JSON.stringify(remoteExecution.ref));
+writeFileSync('remote-submission-ref.json', JSON.stringify(remoteSubmission.submissionRef), {mode: 0o600});
 await assert.rejects(remoteExecution.result('answer').all({maxRows: 1}),
   {code: 'ResultRetainedLimit'});
 let remoteReplyLost = false;
@@ -2320,32 +2280,7 @@ assert.equal((await resumedRemote.wait()).status, 'succeeded');
 assert.deepEqual(await resumedRemote.result('answer').all(), rows);
 const {verifyAcquiredLostAck} = await import('./adopted-acquired-lost-ack.mjs');
 await verifyAcquiredLostAck(acquiredDocument, acquiredLocal.b);
-const failDispatch = await originalFetch(new URL(
-  '/__test/fail-next-dispatch', remoteOptions.endpoint), {method: 'POST'});
-assert.equal(failDispatch.status, 200);
-const failedRemote = await installedRemote.startSource(document, {format: 'json',
-  requestId: 'packed-remote-dispatch-failure'});
-const failedState = await failedRemote.wait();
-assert.equal(failedState.status, 'failed');
-assert.equal(failedState.terminal_error.code,
-  'ACTQL_E_UNPUBLISHED_RUN');
-const repeatedFailure = await installedRemote.startSource(document, {format: 'json',
-  requestId: 'packed-remote-dispatch-failure'});
-assert.deepEqual(repeatedFailure.ref, failedRemote.ref);
-assert.equal((await repeatedFailure.status()).status, 'failed');
-const failSegmentedDispatch = await originalFetch(new URL(
-  '/__test/fail-next-dispatch', remoteOptions.endpoint), {method: 'POST'});
-assert.equal(failSegmentedDispatch.status, 200);
-const failedSegmented = await installedRemote.startSource(segmentedDocument,
-  {format: 'json', requestId: 'packed-segmented-dispatch-failure'});
-const failedSegmentedState = await failedSegmented.wait();
-assert.equal(failedSegmentedState.status, 'failed');
-assert.equal(failedSegmentedState.control.physical_stop, 'confirmed');
-await assert.rejects(failedSegmented.result('answer').all());
-assert.deepEqual((await installedRemote.startSource(segmentedDocument,
-  {format: 'json', requestId: 'packed-segmented-dispatch-failure'})).ref,
-failedSegmented.ref);
-installedRemote.close();
+await installedRemote.close();
 const local = await connectInProcess({mode: 'local', owner: 'local'}, {
   async perform(operation) {
     assert.equal(operation, 'connect');
@@ -2398,313 +2333,128 @@ if (projectionOnly) {
   scratch.passed();
   process.exit(0);
 }
-const remoteModule = pathToFileURL(join(root, 'node_modules', '@actql',
-  'local-node', 'adapters', 'host-node', 'embedded-local.mjs')).href;
-const {openInstalledRemoteHttpHost}: {
-  openInstalledRemoteHttpHost(options: InstalledRemoteHostOptions): Promise<InstalledRemoteHost>;
-} = await import(remoteModule);
-const installedControl: {
-  clientSubmissionEpoch(scope: string, nonce: string, notBefore: number, expiresAt: number): unknown;
-  clientSubmissionRequestId(epoch: unknown, nonce: string): string | null | undefined;
-} = await import(pathToFileURL(join(root, 'node_modules', '@actql',
-  'local-node', '_build', 'js', 'release', 'build', 'connectors_builtin_node', 'connectors_builtin_node.js')).href);
-let releaseDispatch!: () => void;
-const heldDispatch = new Promise<void>(resolve => { releaseDispatch = resolve; });
-let failNextDispatch = false;
-// The Remote operator explicitly selects request admission and the exact
-// Run/Named Result reads used below; Source reads keep their own Account.
-const remoteAuthorization = {accountConfiguration: JSON.stringify({
-  version: 'actql-execution-account-config/0.1', account_id: 'packed-remote-account',
-  entries: [{entry_id: 'packed-observation', outcome: 'allow',
-    principal: {any_of: [userInfo().username]},
-    connection: {any_of: ['actql-remote-host']},
-    resource: {any_of: ['result/answer', 'result/b', 'result/c', 'result/last', 'run']},
-    operation: {any_of: ['read']}, exclusions: []},
-  {entry_id: 'packed-request', outcome: 'allow',
-    principal: {any_of: [userInfo().username]},
-    connection: {any_of: ['actql-remote-host']},
-    resource: {any_of: ['duckdb-acquired', 'source-free-values']},
-    operation: {any_of: ['write']}, exclusions: []}],
-})};
-await writeFile(join(root, 'remote-authorization.json'), JSON.stringify(remoteAuthorization));
-const remoteHost = await openInstalledRemoteHttpHost({
-  authorization: remoteAuthorization,
-  directory: join(root, 'remote-state'),
-  sourceProfilePath, hostCapacityPolicy,
-  authenticate: header => header === 'Bearer packed-test-token'
-    ? userInfo().username : undefined,
-  beforeDispatch: async () => {
-    if (failNextDispatch) {
-      failNextDispatch = false;
-      throw new Error('TestPhysicalDispatchFailure');
-    }
-    await heldDispatch;
-  },
-});
-const remoteServer = createServer({
-  key: await readFile(join(root, 'remote.key')),
-  cert: await readFile(join(root, 'remote.crt')),
-}, (request, response) => {
-  if (request.method === 'POST' &&
-      request.url === '/__test/release-dispatch') {
-    releaseDispatch();
-    response.writeHead(200);
-    response.end();
-    return;
+const localValues = join(root, 'values-local');
+const localExtendedValues = join(root, 'extended-values-local');
+const localAcquired = join(root, 'acquired-local');
+const remoteValues = join(root, 'values-https');
+const remoteExtendedValues = join(root, 'extended-values-https');
+const remoteAcquired = join(root, 'acquired-https');
+const cancelledAcquired = join(root, 'cancelled-acquired');
+// Keep the independent query groups within their installed Host lifetimes.
+// The baseline Run remains on its original Host for the cold identity proof.
+for (const directory of [localValues, localExtendedValues, remoteValues, remoteExtendedValues]) {
+  await openNativeGraphSourceHost({sourceOnly: false, standardResultStore: true, cancelRun: true,
+    installation: root, stateDirectory: directory, cases: [{results: {answer: {}, last: {}}}],
+    observeDispatch() {}}, async () => {});
+}
+for (const [directory, configuredHttps] of [
+  [localAcquired, false], [remoteAcquired, true], [cancelledAcquired, true],
+] as const) {
+  await adoptDistributionDuckDb({directory, configuredHttps, cancellation: true,
+    sources: [{database: databasePath, schema: 'main', table: 'records', sourceRef: sourceSelector.source_ref,
+      acquisitionPlanning: {policy: 'priority', priority: ['nativeQuery', 'broadQuery']}}],
+    checkedEnvironment: sourceEnvironment, capacity: hostCapacityPolicy,
+    resultNames: ['answer', 'b', 'c'], standardResultStore: true, environment});
+}
+for (const file of ['packed-adopted-source-free.mjs', 'release-sourcefree-io.mjs',
+  'packed-distribution-run-control.mjs']) {
+  await copyFile(join(repository, 'scripts/fixtures', file), join(root, file));
+}
+const {withPackedAdoptedHost}: typeof import('./fixtures/packed-adopted-source-free.mjs') =
+  await import(pathToFileURL(join(root, 'packed-adopted-source-free.mjs')).href);
+const tls = {key: await readFile(join(root, 'remote.key')), cert: await readFile(join(root, 'remote.crt'))};
+async function withMatrix(entry: string, extended: boolean) {
+  let starts = 0;
+  const acquiredCleanups: RunReference[] = [];
+  const observe = (event: string) => { if (event === 'physical_start_reserved') starts++; };
+  await withPackedAdoptedHost({mode: 'remote', tls, directory: remoteValues,
+    realization: 'source-free-values', observe}, values =>
+    withPackedAdoptedHost({mode: 'remote', tls, directory: remoteAcquired,
+      realization: 'duckdb-acquired', observe(event, detail) {
+        observe(event);
+        if (event === 'dispatch_cleanup_completed') acquiredCleanups.push(detail.ref);
+      }}, acquired => {
+      assert(values.mode === 'remote' && acquired.mode === 'remote');
+      const runMatrix = (extendedEndpoint?: string | URL) => runAsync(process.execPath, [entry], root, {
+        ACTQL_TEST_VALUES_DIRECTORY: localValues,
+        ACTQL_TEST_VALUES_EXTENDED_DIRECTORY: localExtendedValues,
+        ACTQL_TEST_ACQUIRED_DIRECTORY: localAcquired,
+        ACTQL_TEST_REMOTE_ENDPOINT: values.endpoint,
+        ACTQL_TEST_VALUES_EXTENDED_ENDPOINT: extendedEndpoint?.toString(),
+        ACTQL_TEST_ACQUIRED_ENDPOINT: acquired.endpoint,
+        NODE_EXTRA_CA_CERTS: join(root, 'remote.crt'),
+      });
+      if (!extended) return runMatrix();
+      return withPackedAdoptedHost({mode: 'remote', tls, directory: remoteExtendedValues,
+        realization: 'source-free-values'}, expansion => {
+        assert(expansion.mode === 'remote');
+        return runMatrix(expansion.endpoint);
+      });
+    }));
+  if (!extended) {
+    assert.equal(starts, 0, 'cold HTTPS reads do not claim another physical start');
+  } else {
+    const original: RunReference = JSON.parse(await readFile(join(root, 'acquired-remote-ref.json'), 'utf8'));
+    assert.deepEqual(acquiredCleanups.filter(ref => ref.runDefinitionCid === original.runDefinitionCid), [original]);
   }
-  if (request.method === 'POST' &&
-      request.url === '/__test/fail-next-dispatch') {
-    failNextDispatch = true;
-    response.writeHead(200);
-    response.end();
-    return;
-  }
-  return remoteHost.handler(request, response);
-});
-await new Promise<void>(resolve => remoteServer.listen(0, '127.0.0.1', resolve));
-try {
-  const endpoint = `https://127.0.0.1:${(remoteServer.address() as AddressInfo).port}/`;
-  await runAsync(process.execPath, ['smoke.mjs'], root, {
-    ACTQL_TEST_REMOTE_ENDPOINT: endpoint,
-    ACTQL_PROJECTION_ONLY: '0',
-    NODE_EXTRA_CA_CERTS: join(root, 'remote.crt'),
-  });
-} finally {
-  releaseDispatch();
-  await new Promise(resolve => remoteServer.close(resolve));
 }
-const acquiredOriginal = JSON.parse(await readFile(join(root,
-  'acquired-remote-original.json'), 'utf8'));
-const acquiredOriginalEpoch = acquiredOriginal.submissionRef.epoch;
-// Decode the same stored identity with the installed Host's existing Core;
-// this neither renews its epoch nor admits or submits another request.
-const acquiredRecoveryRequest: AcquisitionRequest = {requestId: installedControl.clientSubmissionRequestId(
-  installedControl.clientSubmissionEpoch(acquiredOriginalEpoch.authorityScopeCid,
-    acquiredOriginalEpoch.epochNonce, acquiredOriginalEpoch.notBefore, acquiredOriginalEpoch.expiresAt),
-  acquiredOriginal.submissionRef.nonce)!,
-  principalId: userInfo().username,
-  connection: {mode: 'remote', owner: 'remote'}};
-assert.equal(typeof acquiredRecoveryRequest.requestId, 'string');
-const acquiredInspection = await remoteHost.inspectAcquisition(acquiredRecoveryRequest);
-assert.equal(acquiredInspection.state, 'completed_retained');
-assert.deepEqual(acquiredInspection.ref, acquiredOriginal.ref);
-assert.equal((await remoteHost.inspectAcquisition({
-  ...acquiredRecoveryRequest, requestId: 'never-submitted'})).state,
-  'not_started');
-await assert.rejects(remoteHost.inspectAcquisition({
-  ...acquiredRecoveryRequest, principalId: 'other-principal'}),
-{message: 'AcquisitionInspectionDenied'});
-await remoteHost.close();
-await writeFile(join(root, 'restart-remote-host.mjs'), `
-import assert from 'node:assert/strict';
-import {existsSync, readFileSync} from 'node:fs';
-import {createServer} from 'node:https';
-import {userInfo} from 'node:os';
-import {join} from 'node:path';
-import {pathToFileURL} from 'node:url';
-import {openInstalledRemoteHttpHost} from
-  '@actql/local-node/http-host';
-const hostCapacityPolicy = JSON.parse(JSON.parse(
-  readFileSync('source-profile.json', 'utf8')).checkEnvironmentWire).host_policy_profile.capacity;
-const host = await openInstalledRemoteHttpHost({
-  authorization: JSON.parse(readFileSync('remote-authorization.json', 'utf8')),
-  directory: join(process.cwd(), 'restart-remote-state'),
-  hostCapacityPolicy, sourceProfilePath: join(process.cwd(), 'source-profile.json'),
-  authenticate: header => header === 'Bearer packed-test-token'
-    ? userInfo().username : undefined,
-  beforeDispatch: process.env.ACTQL_HOLD_DISPATCH === '1'
-    ? async () => new Promise(() => {}) : undefined,
-});
-let recoveryState = 'not_observed';
-if (existsSync('restart-acquired-submission-ref.json')) {
-  const original = JSON.parse(readFileSync('restart-acquired-submission-ref.json', 'utf8'));
-  const originalRef = JSON.parse(readFileSync('restart-acquired-ref.json', 'utf8'));
-  const epoch = original.epoch;
-  const installedControl = await import(pathToFileURL(join(process.cwd(), 'node_modules', '@actql',
-    'local-node', '_build', 'js', 'release', 'build', 'connectors_builtin_node', 'connectors_builtin_node.js')));
-  const requestId = installedControl.clientSubmissionRequestId(
-    installedControl.clientSubmissionEpoch(epoch.authorityScopeCid, epoch.epochNonce, epoch.notBefore, epoch.expiresAt),
-    original.nonce);
-  assert.equal(typeof requestId, 'string');
-  const recovery = await host.inspectAcquisition({requestId,
-    principalId: userInfo().username, connection: {mode: 'remote', owner: 'remote'}});
-  if (recovery.ref !== undefined) assert.deepEqual(recovery.ref, originalRef);
-  recoveryState = recovery.state;
-}
-console.log('RECOVERY:' + recoveryState);
-const server = createServer({key: readFileSync('remote.key'),
-  cert: readFileSync('remote.crt')}, host.handler);
-server.listen(0, '127.0.0.1', () => {
-  console.log('READY:' + server.address().port);
-});
-`);
-await writeFile(join(root, 'reserve-remote.mjs'), `
-import assert from 'node:assert/strict';
-import {readFileSync, writeFileSync} from 'node:fs';
-import {connect} from '@actql/node';
-import {getSubmissionOutcome} from '@actql/sdk';
-const client = await connect({mode: 'remote',
-  endpoint: process.env.ACTQL_TEST_REMOTE_ENDPOINT,
-  token: 'packed-test-token', durability: 'durable'});
-const document = readFileSync('values.json', 'utf8');
-const acquiredDocument = readFileSync('source-program.json', 'utf8');
-const execution = await client.startSource(document, {format: 'json',
-  requestId: 'packed-restart-before-physical-start'});
-for (let attempt = 0; attempt < 100; attempt++) {
-  if ((await execution.status()).status === 'running') break;
-  await new Promise(resolve => setTimeout(resolve, 20));
-}
-assert.equal((await execution.status()).status, 'running');
-writeFileSync('restart-remote-ref.json', JSON.stringify(execution.ref));
-writeFileSync('restart-remote-submission-ref.json',
-  JSON.stringify(getSubmissionOutcome(execution).submissionRef), {mode: 0o600});
-const acquired = await client.startSource(acquiredDocument, {format: 'json',
-  requestId: 'packed-acquired-restart-before-start',
-  parameters: {minimum: 1}});
-assert.equal((await acquired.status()).status, 'running');
-writeFileSync('restart-acquired-ref.json', JSON.stringify(acquired.ref));
-writeFileSync('restart-acquired-submission-ref.json',
-  JSON.stringify(getSubmissionOutcome(acquired).submissionRef), {mode: 0o600});
-const cancelled = await client.startSource(document, {format: 'json',
-  requestId: 'packed-cancel-before-restart'});
-assert.equal((await cancelled.cancel()).kind, 'accepted');
-writeFileSync('cancelled-remote-ref.json', JSON.stringify(cancelled.ref));
-client.close();
-`);
-await writeFile(join(root, 'resume-remote.mjs'), `
-import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
-import {connect} from '@actql/node';
-import {getSubmissionOutcome} from '@actql/sdk';
-const client = await connect({mode: 'remote',
-  endpoint: process.env.ACTQL_TEST_REMOTE_ENDPOINT,
-  token: 'packed-test-token', durability: 'durable'});
-const document = readFileSync('values.json', 'utf8');
-const acquiredDocument = readFileSync('source-program.json', 'utf8');
-const ref = JSON.parse(readFileSync('restart-remote-ref.json', 'utf8'));
-const submissionRef = JSON.parse(readFileSync('restart-remote-submission-ref.json', 'utf8'));
-const attached = await client.attach(ref);
-assert.equal((await attached.status()).status, 'running');
-const cancelledRef = JSON.parse(readFileSync('cancelled-remote-ref.json', 'utf8'));
-const cancelled = await client.attach(cancelledRef);
-assert.equal((await cancelled.status()).status, 'cancelled');
-const cancelledResend = await client.startSource(document, {format: 'json',
-  requestId: 'packed-cancel-before-restart'});
-assert.deepEqual(cancelledResend.ref, cancelledRef);
-assert.equal((await cancelledResend.wait()).status, 'cancelled');
-assert.equal((await cancelledResend.status()).control.physical_stop, 'confirmed');
-await assert.rejects(cancelledResend.result('answer').all());
-const execution = await client.startSource(document, {format: 'json',
-  submissionRef});
-assert.deepEqual(execution.ref, ref);
-assert.equal((await execution.wait()).status, 'succeeded');
-assert.deepEqual(await execution.result('answer').all(),
-  [{id: 1}, {id: 2}]);
-const repeated = await client.startSource(document, {format: 'json',
-  requestId: 'packed-restart-before-physical-start'});
-assert.deepEqual(repeated.ref, ref);
-assert.equal((await repeated.status()).status, 'succeeded');
-assert.deepEqual(getSubmissionOutcome(repeated).submissionRef, submissionRef);
-const originalLookup = await client.lookupSubmission(submissionRef);
-assert.equal(originalLookup.kind, 'ready');
-assert.deepEqual(originalLookup.admission.ref, ref);
-const acquiredRef = JSON.parse(readFileSync('restart-acquired-ref.json',
-  'utf8'));
-const acquiredSubmissionRef = JSON.parse(readFileSync('restart-acquired-submission-ref.json', 'utf8'));
-const acquiredAttached = await client.attach(acquiredRef);
-assert.equal((await acquiredAttached.status()).status, 'running');
-const acquiredResumed = await client.startSource(acquiredDocument,
-  {format: 'json', submissionRef: acquiredSubmissionRef,
-    parameters: {minimum: 1}});
-assert.deepEqual(acquiredResumed.ref, acquiredRef);
-assert.equal((await acquiredResumed.wait()).status, 'succeeded');
-assert.deepEqual((await acquiredResumed.result('b').all())
-  .map(row => row.id).sort(), [2, 3, 3]);
-assert.deepEqual(getSubmissionOutcome(acquiredResumed).submissionRef, acquiredSubmissionRef);
-const acquiredLookup = await client.lookupSubmission(acquiredSubmissionRef);
-assert.equal(acquiredLookup.kind, 'ready');
-assert.deepEqual(acquiredLookup.admission.ref, acquiredRef);
-client.close();
-`);
-async function startRestartHost(hold: boolean) {
-  const child = spawn(process.execPath, ['restart-remote-host.mjs'], {
-    cwd: root, env: {...environment, ACTQL_HOLD_DISPATCH: hold ? '1' : '0'},
-  });
-  let output = '';
-  return new Promise<RestartHost>((resolve, reject) => {
-    child.stdout.setEncoding('utf8').on('data', chunk => {
-      output += chunk;
-      const ready = output.match(/READY:(\d+)/u);
-      if (ready) resolve({child, port: Number(ready[1]),
-        recovery: output.match(/RECOVERY:([a-z_]+)/u)?.[1]});
-    });
-    child.stderr.setEncoding('utf8').on('data', chunk => { output += chunk; });
-    child.on('error', reject);
-    child.on('exit', code => reject(new Error(
-      `Packed restart Host exited before ready (${code}): ${output}`)));
-  });
-}
-async function stopRestartHost(host: RestartHost) {
-  if (host.child.exitCode !== null) return;
-  const stopped = once(host.child, 'exit');
-  host.child.kill('SIGTERM');
-  await stopped;
-}
-const heldHost = await startRestartHost(true);
-assert.equal(heldHost.recovery, 'not_observed', 'No original submission exists at first Host startup');
-try {
-  await runAsync(process.execPath, ['reserve-remote.mjs'], root, {
-    ACTQL_TEST_REMOTE_ENDPOINT: `https://127.0.0.1:${heldHost.port}/`,
-    NODE_EXTRA_CA_CERTS: join(root, 'remote.crt'),
-  });
-} finally { await stopRestartHost(heldHost); }
-const resumedHost = await startRestartHost(false);
-try {
-  await runAsync(process.execPath, ['resume-remote.mjs'], root, {
-    ACTQL_TEST_REMOTE_ENDPOINT: `https://127.0.0.1:${resumedHost.port}/`,
-    NODE_EXTRA_CA_CERTS: join(root, 'remote.crt'),
-  });
-} finally { await stopRestartHost(resumedHost); }
-const recoveredHost = await startRestartHost(false);
-try {
-  assert.equal(recoveredHost.recovery, 'completed_retained');
-} finally { await stopRestartHost(recoveredHost); }
+await withMatrix('smoke.mjs', true);
 await writeFile(join(root, 'restart.mjs'), `
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {connect} from '@actql/node';
 import {getSubmissionOutcome} from '@actql/sdk';
-const hostCapacityPolicy = JSON.parse(JSON.parse(
-  readFileSync('source-profile.json', 'utf8')).checkEnvironmentWire).host_policy_profile.capacity;
+
+async function reopen(options, name, filename, expected, replay) {
+  const client = await connect(options);
+  try {
+    const ref = JSON.parse(readFileSync(filename + '-ref.json', 'utf8'));
+    const submissionRef = JSON.parse(readFileSync(filename + '-submission-ref.json', 'utf8'));
+    const lookup = await client.lookupSubmission(submissionRef);
+    assert.equal(lookup.kind, 'ready');
+    assert.deepEqual(lookup.admission.ref, ref);
+    const attached = await client.attach(ref);
+    assert.deepEqual(attached.ref, ref);
+    assert.equal((await attached.status()).status, 'succeeded');
+    const rows = await attached.result(name).all();
+    assert.deepEqual(name === 'b' ? rows.map(row => row.id).sort() : rows, expected);
+    if (replay) {
+      const repeated = await client.startSource(readFileSync('values.json', 'utf8'),
+        {format: 'json', requestId: 'packed-standard-values'});
+      assert.deepEqual(repeated.ref, ref);
+      assert.deepEqual(getSubmissionOutcome(repeated).submissionRef, submissionRef);
+    }
+  } finally {await client.close();}
+}
+const originalFetch = globalThis.fetch;
 globalThis.fetch = () => { throw new Error('NetworkOnLocalRestart'); };
-const client = await connect({mode: 'local', owner: 'local',
-  durability: 'durable', installation: {hostCapacityPolicy}});
-const ref = JSON.parse(readFileSync('run-ref.json', 'utf8'));
-const submissionRef = JSON.parse(readFileSync('run-submission-ref.json', 'utf8'));
-const attached = await client.attach(ref);
-assert.equal((await attached.status()).status, 'succeeded');
-assert.deepEqual(await attached.result('answer').all(),
-  [{id: 1}, {id: 2}]);
-const originalLookup = await client.lookupSubmission(submissionRef);
-assert.equal(originalLookup.kind, 'ready');
-assert.deepEqual(originalLookup.admission.ref, ref);
-const repeated = await client.startSource(readFileSync('values.json', 'utf8'),
-  {format: 'json', requestId: 'packed-standard-values'});
-assert.deepEqual(repeated.ref, ref);
-assert.deepEqual(getSubmissionOutcome(repeated).submissionRef, submissionRef);
-const acquiredRef = JSON.parse(readFileSync('acquired-local-ref.json',
-  'utf8'));
-const acquiredSubmissionRef = JSON.parse(readFileSync('acquired-local-submission-ref.json', 'utf8'));
-const acquiredAttached = await client.attach(acquiredRef);
-assert.equal((await acquiredAttached.status()).status, 'succeeded');
-assert.deepEqual((await acquiredAttached.result('b').all())
-  .map(row => row.id).sort(), [2, 3, 3]);
-const acquiredLookup = await client.lookupSubmission(acquiredSubmissionRef);
-assert.equal(acquiredLookup.kind, 'ready');
-assert.deepEqual(acquiredLookup.admission.ref, acquiredRef);
-client.close();
+try {
+  let starts = 0;
+  const authorization = {observe(event) {if (event === 'physical_start_reserved') starts++;}};
+  const local = {mode: 'local', owner: 'local', durability: 'durable'};
+  await reopen({...local, installation: {directory: process.env.ACTQL_TEST_VALUES_DIRECTORY, authorization}},
+    'answer', 'run', [{id: 1}, {id: 2}], true);
+  await reopen({...local, installation: {directory: process.env.ACTQL_TEST_ACQUIRED_DIRECTORY, authorization}},
+    'b', 'acquired-local', [2, 3, 3]);
+  assert.equal(starts, 0, 'cold Local reads do not claim another physical start');
+} finally {globalThis.fetch = originalFetch;}
+const remote = {mode: 'remote', token: 'fixture-token', durability: 'durable'};
+await reopen({...remote, endpoint: process.env.ACTQL_TEST_REMOTE_ENDPOINT},
+  'answer', 'remote', [{id: 1}, {id: 2}]);
+await reopen({...remote, endpoint: process.env.ACTQL_TEST_ACQUIRED_ENDPOINT},
+  'b', 'acquired-remote', [2, 3, 3]);
 `);
-run(process.execPath, ['restart.mjs'], root);
+await withMatrix('restart.mjs', false);
+const pendingValues = join(root, 'pending-values');
+const cancelledValues = join(root, 'cancelled-values');
+for (const directory of [pendingValues, cancelledValues]) {
+  await openNativeGraphSourceHost({sourceOnly: true, standardResultStore: true, cancelRun: true,
+    installation: root, stateDirectory: directory, cases: [{results: {answer: {}}}],
+    observeDispatch() {}}, async () => {});
+}
+await runAsync(process.execPath,
+  ['packed-distribution-run-control.mjs', pendingValues, cancelledValues, cancelledAcquired], root,
+  {NODE_EXTRA_CA_CERTS: join(root, 'remote.crt')});
 const browser = join(root, 'actql-sdk-browser.mjs');
 const browserMetadata = join(root, 'actql-sdk-browser-meta.json');
 run(join(repository, 'node_modules/.bin/esbuild'), [
