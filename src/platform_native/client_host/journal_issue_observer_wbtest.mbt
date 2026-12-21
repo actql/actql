@@ -20,7 +20,7 @@ fn test_observe_adoption(
     UninstalledBootstrapProfile => emit(104)
     LegacyHostRootFormat => emit(132)
     CustodyLost => emit(105)
-    SourceChanged => emit(106)
+    SourceChanged | AccountChangedInPlace => emit(106)
     AmbiguousInitialization => emit(107)
     InterruptedInitialization => emit(130)
     ContentEvidenceKeyUnavailable => emit(131)

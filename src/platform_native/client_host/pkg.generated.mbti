@@ -1731,6 +1731,7 @@ pub(all) enum NativeLocalAdoptionIssue {
   LegacyHostRootFormat
   CustodyLost
   SourceChanged
+  AccountChangedInPlace
   AmbiguousInitialization
   InterruptedInitialization
   ContentEvidenceKeyUnavailable
@@ -3683,6 +3684,7 @@ pub(all) enum NativeLocalRunReadAdmissionIssue {
 
 pub(all) enum NativeLocalRuntimeBindingIssue {
   EnvironmentMismatch
+  CapacityPolicyMismatch
   SourceOriginalChanged
   InstalledAssetsMismatch
 }

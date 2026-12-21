@@ -28,6 +28,8 @@ test "saved Result description and delivery agree on an original access refusal"
     Adoption(Journal(ForeignRun)),
     Adoption(Journal(ChangedIntent)),
     Adoption(CustodyLost),
+    Adoption(AccountChangedInPlace),
+    SavedRead(Result(SavedResultStorageFailure(Storage(AccountChangedInPlace)))),
     SavedRead(
       Binding(Adoption(Journal(PublicationObservation(RecoveryRequired)))),
     ),
@@ -55,4 +57,18 @@ test "saved Result description and delivery agree on an original access refusal"
   )
   assert_eq(installed_result_delivery_issue(expired).0, "ResultUnavailable")
   assert_eq(installed_delivery_attempt_issue(expired).0, "ResultUnavailable")
+}
+
+///|
+test "Host connect distinguishes a capacity mismatch from refused authority" {
+  assert_eq(
+    installed_connection_public_issue(
+      Adoption(Journal(RuntimeBinding(CapacityPolicyMismatch))),
+    ).0,
+    "InstalledHostConfigurationMismatch",
+  )
+  assert_eq(
+    installed_connection_public_issue(Adoption(Journal(AuthorizationDenied))).0,
+    "ClientConnectionDenied",
+  )
 }

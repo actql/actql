@@ -126,7 +126,7 @@ async function refusedRead(result: ReturnType<Execution['result']>) {
   let original: ObservedFailure | undefined;
   try {await result.all();} catch (error) {original = error as ObservedFailure;}
   assert(original, 'Current Account restriction must refuse the actual public Result read');
-  assert.equal(original.code, 'ResultReadFailed');
+  assert.equal(original.code, 'ResultAccessDenied');
   assert.equal(original.rowsYielded, 0);
   return {code: original.code, rowsYielded: original.rowsYielded};
 }

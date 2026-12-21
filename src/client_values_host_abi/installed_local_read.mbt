@@ -700,15 +700,20 @@ fn installed_saved_result_public_code(
   match issue {
     Adoption(
       Journal(AuthorizationDenied | ForeignRun | ChangedIntent)
-      | CustodyLost,
+      | CustodyLost
+      | AccountChangedInPlace,
     )
     | SavedRead(
       Binding(
         AuthorizationDenied
         | Journal(AuthorizationDenied)
+        | Adoption(AccountChangedInPlace)
         | Adoption(Journal(PublicationObservation(RecoveryRequired))),
       )
-      | Result(SavedResultAccessDenied),
+      | Result(
+        SavedResultAccessDenied
+        | SavedResultStorageFailure(Storage(AccountChangedInPlace)),
+      ),
     ) => "ResultAccessDenied"
     SavedRead(Result(SavedResultStorageFailure(Storage(Journal(CustodyLost))))) =>
       "ClientHostFailure"

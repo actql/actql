@@ -59,6 +59,7 @@ struct NativeClientRunJournal {
 ///|
 pub(all) enum NativeLocalRuntimeBindingIssue {
   EnvironmentMismatch
+  CapacityPolicyMismatch
   SourceOriginalChanged
   InstalledAssetsMismatch
 }

@@ -66,7 +66,8 @@ pub fn client_error_http_status(code : String) -> Int32 {
     | "ClientProgramUnsupported"
     | "ClientProgramAnalysisLimit"
     | "ClientProgramImplementationLimit" => 422
-    "ClientRequestIntentConflict"
+    "InstalledHostConfigurationMismatch"
+    | "ClientRequestIntentConflict"
     | "ResumeClaimStale"
     | "ClientSubmittedIntentConflict"
     | "ClientCancellationIntentConflict"

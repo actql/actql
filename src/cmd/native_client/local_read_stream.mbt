@@ -4,6 +4,7 @@ fn local_read_issue(issue : @local_host.NativeLocalReadBindingIssue) -> String {
     MaterialUnavailable => "LocalResultMaterialUnavailable"
     FileOutputUnavailable => "LocalResultFileOutputUnavailable"
     FileOutput(_) => "LocalResultFileOutputFailed"
+    Adoption(AccountChangedInPlace) => "ResultAccessDenied"
     Adoption(issue) => local_host_issue(issue)
     OriginalRead(primary, _) =>
       "LocalReadOriginalReturnPending" +

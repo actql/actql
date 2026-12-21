@@ -59,9 +59,8 @@ fn NativeLocalHostConnection::check_binding_read_original(
 fn NativeLocalHostConnection::observe_binding_read_original(
   self : NativeLocalHostConnection,
   construction~ : ((@authorization.AccountConfigurationConstruction) -> Bool)? = None,
-  account_changed_in_place~ : Ref[Bool]? = None,
 ) -> Result[@filesystem.NativeFileGeneration, NativeLocalAdoptionIssue] {
-  match self.session.check_original(construction~, account_changed_in_place~) {
+  match self.session.check_original(construction~) {
     Ok(_) => ()
     Err(issue) => return Err(issue)
   }

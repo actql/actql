@@ -531,7 +531,17 @@ pub fn client_acquire_installed_local_sdk(
 fn installed_connection_public_issue(
   issue : InstalledLocalRuntimeIssue,
 ) -> (String, InstalledLocalRuntimeIssue) {
-  ("ClientConnectionDenied", issue)
+  let code = match issue {
+    Adoption(
+      Journal(RuntimeBinding(CapacityPolicyMismatch))
+      | InstallationReadTransactionFailure(
+        Journal(RuntimeBinding(CapacityPolicyMismatch)),
+        _,
+      ),
+    ) => "InstalledHostConfigurationMismatch"
+    _ => "ClientConnectionDenied"
+  }
+  (code, issue)
 }
 
 ///|

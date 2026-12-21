@@ -28,6 +28,7 @@ fn local_runtime_binding_issue(
 ) -> String {
   match issue {
     EnvironmentMismatch => "PackagedLocalRuntimeEnvironmentMismatch"
+    CapacityPolicyMismatch => "InstalledHostConfigurationMismatch"
     SourceOriginalChanged => "PackagedLocalRuntimeSourceChanged"
     InstalledAssetsMismatch => "PackagedLocalRuntimeAssetsMismatch"
   }
@@ -36,7 +37,7 @@ fn local_runtime_binding_issue(
 ///|
 fn local_host_issue(issue : @local_host.NativeLocalAdoptionIssue) -> String {
   match issue {
-    SourceChanged => "LocalConfigurationChanged"
+    SourceChanged | AccountChangedInPlace => "LocalConfigurationChanged"
     CustodyLost => "LocalHostCustodyLost"
     ContentEvidenceKeyUnavailable => "ContentEvidenceKeyUnavailable"
     Journal(Checkpoint(Expired)) => "CheckpointExpired"

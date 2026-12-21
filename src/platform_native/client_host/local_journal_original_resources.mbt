@@ -552,7 +552,6 @@ fn NativeLocalJournalOriginalResources::check_journal_current(
   self : NativeLocalJournalOriginalResources,
   host : NativeLocalHostConnection,
   retained_runtime~ : Bool = false,
-  account_changed_in_place~ : Ref[Bool]? = None,
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
   let mut admitted = false
   defer (if !admitted && host.journal_stamp is Some(owner) {
@@ -579,7 +578,6 @@ fn NativeLocalJournalOriginalResources::check_journal_current(
           construction=Some(value => {
             original.prepare_account_construction(value)
           }),
-          account_changed_in_place~,
         )
       })
     },

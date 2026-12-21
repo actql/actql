@@ -25,8 +25,8 @@ function explicitPort(pid = 43) {
     originalAccountRetained: true, canonicalAccountUnchanged: true});
   Object.assign(cases[2], {accountId: 'packed-account-operator', rawBytes: 1048577,
     originalAccountRetained: true, sameLiveHost: true, currentControls: {
-    sameAccountRestriction: {code: 'ResultReadFailed', sameAccountId: true, rowsYielded: 0},
-    changedAccount: {code: 'ResultReadFailed', differentAccountId: true, rowsYielded: 0}, restoredRows: [{n: 7}],
+    sameAccountRestriction: {code: 'ResultAccessDenied', sameAccountId: true, rowsYielded: 0},
+    changedAccount: {code: 'ResultAccessDenied', differentAccountId: true, rowsYielded: 0}, restoredRows: [{n: 7}],
   }});
   return {case: 'packed-account-construction', pid, complete: true, cleanup: [], cases};
 }

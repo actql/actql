@@ -570,7 +570,7 @@ fn NativeLocalHostConnection::bind_packaged_runtime_with_access(
         original_assets.environment,
         requested,
       ) {
-      return Err(RuntimeBinding(EnvironmentMismatch))
+      return Err(RuntimeBinding(CapacityPolicyMismatch))
     }
   }
   let manifest = match current.manifest() {

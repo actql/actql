@@ -233,7 +233,7 @@ pub fn NativeLocalJournalCapture::bind_adopted_sdk_runtime_in_original_read(
       }
       if capacity_policy is Some(requested) &&
         !local_runtime_selected_capacity_matches(assets.environment, requested) {
-        return Err(RuntimeBinding(EnvironmentMismatch))
+        return Err(RuntimeBinding(CapacityPolicyMismatch))
       }
       host.retain_packaged_runtime_original(
         {

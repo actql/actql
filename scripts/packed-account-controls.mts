@@ -64,8 +64,8 @@ export function assertPackedAccountOutcome(actual: AccountOutcome, pid: number) 
   assert(installed.rawBytes! > 1048576); assert.equal(installed.sameLiveHost, true);
   assert.equal(installed.originalAccountRetained, true);
   assert.deepEqual(installed.currentControls, {
-    sameAccountRestriction: {code: 'ResultReadFailed', sameAccountId: true, rowsYielded: 0},
-    changedAccount: {code: 'ResultReadFailed', differentAccountId: true, rowsYielded: 0},
+    sameAccountRestriction: {code: 'ResultAccessDenied', sameAccountId: true, rowsYielded: 0},
+    changedAccount: {code: 'ResultAccessDenied', differentAccountId: true, rowsYielded: 0},
     restoredRows: [{n: 7}],
   });
 }

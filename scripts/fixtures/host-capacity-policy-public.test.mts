@@ -49,7 +49,7 @@ test('installed Node package snapshots a matching capacity policy before loading
   } finally {await client.close();}
   await assert.rejects(connect({...local, installation:
     {directory, hostCapacityPolicy: {...selected, max_effect_items: 4321}}}),
-  {code: 'ClientConnectionDenied'});
+  {code: 'InstalledHostConfigurationMismatch'});
   await assertOriginalResult(directory, ref, scope);
 });
 
@@ -75,7 +75,7 @@ for (const initial of ['absent', 'undefined']) {
       assert.equal(client.profile.scopeRef, scope);
       ref = run.ref;
     } finally {await client.close();}
-    await assert.rejects(connect({...local, installation}), {code: 'ClientConnectionDenied'});
+    await assert.rejects(connect({...local, installation}), {code: 'InstalledHostConfigurationMismatch'});
     await assertOriginalResult(directory, ref, scope);
   });
 }

@@ -61,6 +61,7 @@ pub(all) enum NativeLocalAdoptionIssue {
   LegacyHostRootFormat
   CustodyLost
   SourceChanged
+  AccountChangedInPlace
   AmbiguousInitialization
   InterruptedInitialization
   ContentEvidenceKeyUnavailable
@@ -318,7 +319,6 @@ pub fn begin_native_local_host_adoption(
 fn NativeLocalAdoptionSession::check_original(
   self : NativeLocalAdoptionSession,
   construction~ : ((@authorization.AccountConfigurationConstruction) -> Bool)? = None,
-  account_changed_in_place~ : Ref[Bool]? = None,
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
   if self.closed {
     return Err(Closed)
@@ -330,7 +330,7 @@ fn NativeLocalAdoptionSession::check_original(
     return Err(failure.issue())
   }
   self
-  .check_original_after_read_custody(construction~, account_changed_in_place~)
+  .check_original_after_read_custody(construction~)
   .map_err(issue => self.retain_read_issue(issue))
 }
 
@@ -338,7 +338,6 @@ fn NativeLocalAdoptionSession::check_original(
 fn NativeLocalAdoptionSession::check_original_after_read_custody(
   self : NativeLocalAdoptionSession,
   construction~ : ((@authorization.AccountConfigurationConstruction) -> Bool)? = None,
-  account_changed_in_place~ : Ref[Bool]? = None,
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
   if self.closed {
     return Err(Closed)
@@ -362,8 +361,7 @@ fn NativeLocalAdoptionSession::check_original_after_read_custody(
   if intent != self.intent_body {
     return Err(SourceChanged)
   }
-  match
-    self.check_account_source_original(construction, account_changed_in_place~) {
+  match self.check_account_source_original(construction) {
     Ok(_) => ()
     Err(issue) => return Err(issue)
   }
@@ -383,7 +381,6 @@ fn NativeLocalAdoptionSession::check_original_after_read_custody(
 fn NativeLocalAdoptionSession::check_account_source_original(
   self : Self,
   construction : ((@authorization.AccountConfigurationConstruction) -> Bool)?,
-  account_changed_in_place~ : Ref[Bool]? = None,
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
   guard self.source_root.inspect_generation(self.source_name)
     is Ok(Some(selected)) else {
@@ -391,12 +388,13 @@ fn NativeLocalAdoptionSession::check_account_source_original(
   }
   let original = self.source_generation
   if selected != original {
-    if account_changed_in_place is Some(changed) &&
-      selected.device == original.device &&
-      selected.inode == original.inode {
-      changed.val = true
-    }
-    return Err(SourceChanged)
+    return Err(
+      if selected.device == original.device && selected.inode == original.inode {
+        AccountChangedInPlace
+      } else {
+        SourceChanged
+      },
+    )
   }
   let (source, observed) = match
     local_account_read(
@@ -412,11 +410,13 @@ fn NativeLocalAdoptionSession::check_account_source_original(
     return Err(SourceChanged)
   }
   if source != self.source_body {
-    if account_changed_in_place is Some(changed) &&
-      self.source_root.verify_generation(self.source_name, original) {
-      changed.val = true
-    }
-    return Err(SourceChanged)
+    return Err(
+      if self.source_root.verify_generation(self.source_name, original) {
+        AccountChangedInPlace
+      } else {
+        SourceChanged
+      },
+    )
   }
   Ok(())
 }
