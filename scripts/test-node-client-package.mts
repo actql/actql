@@ -134,7 +134,9 @@ for (const name of ['host-port.mjs', 'host-port.d.mts']) {
 for (const name of ['host-capacity-policy-public.test.mjs', 'host-capacity-policy-scope.mjs']) {
   await writeFile(join(root, name), await readFile(join(repository, 'scripts/fixtures', name)));
 }
-run('node', ['--test', 'host-capacity-policy-public.test.mjs'], root);
+await runAsync('node', ['--test', 'host-capacity-policy-public.test.mjs'], root, {
+  ACTQL_TEST_HOST_CAPACITY_ADOPTER: join(repository, 'scripts/fixtures/host-capacity-policy-scope.mjs'),
+});
 await writeFile(join(root, 'host-policy.typecheck.mts'), await readFile(
   join(repository, 'packages/node/host-policy.typecheck.mts')));
 run('node', [join(repository, 'node_modules/typescript/bin/tsc'), '--noEmit',
