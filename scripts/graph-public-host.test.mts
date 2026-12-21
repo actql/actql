@@ -7,7 +7,7 @@ import type {AddressInfo} from 'node:net';
 import {userInfo} from 'node:os';
 import {join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
-import {fileURLToPath, pathToFileURL} from 'node:url';
+import {fileURLToPath} from 'node:url';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import test, {type TestContext} from 'node:test';
 import {graphCombinedSnapshotStateName, graphKeyedStateName, graphPresenceStateName, graphPublicHostCases, graphRelationSubgraphCases,
@@ -152,7 +152,6 @@ const expectedSnapshot = canonicalText(['actql-graph-snapshot/0.1',cid(graphCont
   [{id:identity('N',1),key:['a',1],props:{id:1,tenant:'a'}}],
   [10,11].map(key => ({id:identity('E',key),key:['a',key],props:{key,src:1,dst:1,tenant:'a'},
     src:identity('N',1),dst:identity('N',1)}))]);
-const snapshotCid = 'sha256:' + createHash('sha256').update(expectedSnapshot).digest('hex');
 
 const {contract:presenceContract,identity:presenceIdentity,nodeIdentity,
   snapshot:presenceSnapshot,snapshotCid:presenceSnapshotCid,rows:presenceRows} =
@@ -587,27 +586,32 @@ async function checkGraphTraversal(client: Client, mode: 'local' | 'remote', ind
   assert.deepEqual(await (await client.attach(traversed.ref)).result('answer').all(),expected,scenario.name);
 }
 
-async function useGraphFixtureTls(t: TestContext, mode: 'local' | 'remote', sourceTls?: [Buffer, Buffer, Buffer]) {
-  const readTls = (name: string) => readFile(new URL(`./tls/${name}`, import.meta.url));
-  const tls = mode === 'remote'
-    ? sourceTls ?? await Promise.all([readTls('ca.crt'), readTls('site.key'), readTls('site.crt')])
-    : undefined;
-  if (tls) {
-    const previous = getCACertificates('default');
-    setDefaultCACertificates([...previous, tls[0].toString('utf8')]);
-    t.after(() => setDefaultCACertificates(previous));
+async function useGraphFixtureTls(t: TestContext, mode: 'local' | 'remote') {
+  if (mode === 'local') return undefined;
+  let tls: [Buffer, Buffer, Buffer];
+  if (packed) {
+    const readTls = (name: string) => readFile(new URL(`./tls/${name}`, import.meta.url));
+    tls = await Promise.all([readTls('ca.crt'), readTls('site.key'), readTls('site.crt')]);
+  } else {
+    const directory = await mkdtemp(join(fileURLToPath(scratch), 'graph-tls-'));
+    t.after(() => rm(directory, {recursive: true, force: true}));
+    const {certificates} = await import('../adapters/site-node/https-test-certificates.mjs');
+    const {ca, siteKey, siteCertificate} = await certificates(directory);
+    tls = [ca, siteKey, siteCertificate];
   }
+  const previous = getCACertificates('default');
+  setDefaultCACertificates([...previous, tls[0].toString('utf8')]);
+  t.after(() => setDefaultCACertificates(previous));
   return tls;
 }
 
-async function withAdoptedGraphStore<T>(t: TestContext, mode: 'local' | 'remote', name: string,
+async function withAdoptedGraphStore<T>(t: TestContext, mode: 'local' | 'remote', directory: string,
   tls: Awaited<ReturnType<typeof useGraphFixtureTls>>, use: (client: Client, observation: {
     starts: readonly string[];
     snapshots: ReturnType<typeof observeGraphSnapshotFiles>;
   }) => Promise<T>) {
   const {connect: connectNode} = await import('@actql/node');
   const {openInstalledRemoteHttpHost} = await import('@actql/local-node/http-host');
-  const directory = fileURLToPath(new URL(name, import.meta.url));
   const journal = join(directory, 'state', 'client.sqlite3');
   const snapshots = observeGraphSnapshotFiles(t.mock, await realpath(join(directory, 'results')), journal);
   t.after(snapshots.close);
@@ -665,7 +669,8 @@ async function withAdoptedGraphStore<T>(t: TestContext, mode: 'local' | 'remote'
 async function checkAdoptedGraphTraversals(t: TestContext, profile: string, mode: 'local' | 'remote') {
   const tls = await useGraphFixtureTls(t, mode);
   for (const [index, scenario] of traversalCases(profile)) {
-    await withAdoptedGraphStore(t, mode, graphTraversalStateName(mode, index), tls, async (client, {starts, snapshots}) => {
+    const directory = await prepareAdoptedGraphStoreFixture(t, graphTraversalStateName(mode, index));
+    await withAdoptedGraphStore(t, mode, directory, tls, async (client, {starts, snapshots}) => {
       let establishedSnapshots: ReturnType<typeof snapshots> | undefined;
       let originalRef: string | undefined;
       await checkGraphTraversal(client, mode, index, scenario, async (run, rows) => {
@@ -695,7 +700,8 @@ function assertFixedGraphSnapshot(observed: ReturnType<ReturnType<typeof observe
 
 async function checkAdoptedKeyedGraph(t: TestContext, mode: 'local' | 'remote') {
   const tls = await useGraphFixtureTls(t, mode);
-  await withAdoptedGraphStore(t, mode, graphKeyedStateName(mode), tls, async (client, {starts, snapshots}) => {
+  const directory = await prepareAdoptedGraphStoreFixture(t, graphKeyedStateName(mode));
+  await withAdoptedGraphStore(t, mode, directory, tls, async (client, {starts, snapshots}) => {
     const evidence: string[] = [];
     await checkKeyedGraph(client, mode, t, {starts, snapshotCount: () => snapshots().length}, async run => {
       const carriers = snapshots().filter(item => item.original?.run === run.ref.runDefinitionCid && item.rowCount === undefined);
@@ -777,7 +783,8 @@ async function checkAdoptedPresenceFilter(t: TestContext, profile: string, mode:
   const tls = await useGraphFixtureTls(t, mode);
   for (const empty of [false,true] as const) {
     const name = graphPresenceStateName(profile, mode, empty);
-    await withAdoptedGraphStore(t, mode, name, tls, async (client, {starts, snapshots}) => {
+    const directory = await prepareAdoptedGraphStoreFixture(t, name);
+    await withAdoptedGraphStore(t, mode, directory, tls, async (client, {starts, snapshots}) => {
       await checkPresenceFilter(client, mode, empty, profile, async (run, expected) => {
         const relations = snapshots().filter(item => item.rowCount !== undefined);
         assert.equal(relations.length, expected.length);
@@ -814,7 +821,8 @@ async function checkAdoptedRelationSubgraphs(t: TestContext, mode: 'local' | 're
   const tls = await useGraphFixtureTls(t, mode);
   for (const [index, scenario] of graphRelationSubgraphCases.entries()) {
     const name = graphRelationSubgraphStateName(mode, index);
-    await withAdoptedGraphStore(t, mode, name, tls, async (client, {starts, snapshots}) => {
+    const directory = await prepareAdoptedGraphStoreFixture(t, name);
+    await withAdoptedGraphStore(t, mode, directory, tls, async (client, {starts, snapshots}) => {
       await checkRelationSubgraph(client, mode, scenario, async (run, carriers, relations) => {
         const observed = snapshots();
         assert.equal(observed.length, carriers.length + relations.length, name);
@@ -888,7 +896,8 @@ async function checkAdoptedPresenceAggregation(t: TestContext, profile: GraphPre
   const tls = await useGraphFixtureTls(t, mode);
   for (const empty of [false,true] as const) {
     const name = graphPresenceStateName(profile, mode, empty);
-    await withAdoptedGraphStore(t, mode, name, tls, async (client, {starts, snapshots}) => {
+    const directory = await prepareAdoptedGraphStoreFixture(t, name);
+    await withAdoptedGraphStore(t, mode, directory, tls, async (client, {starts, snapshots}) => {
       await checkPresenceAggregation(client, mode, profile, empty, async (run, expected) => {
         const relations = snapshots().filter(item => item.rowCount !== undefined);
         assert.equal(relations.length, expected.length);
@@ -947,7 +956,8 @@ async function checkGraphProjections(client: Client, mode: 'local' | 'remote',
 
 async function checkAdoptedGraphProjections(t: TestContext, mode: 'local' | 'remote') {
   const tls = await useGraphFixtureTls(t, mode);
-  await withAdoptedGraphStore(t, mode, graphProjectionStateName(mode), tls, async (client, {starts, snapshots}) => {
+  const directory = await prepareAdoptedGraphStoreFixture(t, graphProjectionStateName(mode));
+  await withAdoptedGraphStore(t, mode, directory, tls, async (client, {starts, snapshots}) => {
     await checkGraphProjections(client, mode, {
       starts,
       snapshotCount: () => snapshots().length,
@@ -1059,7 +1069,8 @@ async function checkGraphRowSelection(client: Client, mode: 'local' | 'remote', 
 async function checkAdoptedGraphRowSelection(t: TestContext, profile: GraphRowSelectionProfile,
   mode: 'local' | 'remote') {
   const tls = await useGraphFixtureTls(t, mode);
-  await withAdoptedGraphStore(t, mode, graphRowSelectionStateName(profile, mode), tls, async (client, {starts, snapshots}) => {
+  const directory = await prepareAdoptedGraphStoreFixture(t, graphRowSelectionStateName(profile, mode));
+  await withAdoptedGraphStore(t, mode, directory, tls, async (client, {starts, snapshots}) => {
     await checkGraphRowSelection(client, mode, profile, {
       starts,
       snapshotCount: () => snapshots().length,
@@ -1077,30 +1088,20 @@ async function checkAdoptedGraphRowSelection(t: TestContext, profile: GraphRowSe
   });
 }
 
-async function prepareAdoptedGraphStoreFixture(t: TestContext, mode: 'local' | 'remote', name: string) {
-  let selected = new URL(name, import.meta.url);
-  let sourceTls: [Buffer, Buffer, Buffer] | undefined;
-  if (!packed) {
-    const parent = await mkdtemp(join(fileURLToPath(scratch), name + '-'));
-    t.after(() => rm(parent, {recursive: true, force: true}));
-    const directory = join(parent, name);
-    const {adoptNativeGraphResultFixture} = await import('./fixtures/native-graph-source-host.mjs');
-    await adoptNativeGraphResultFixture(fileURLToPath(new URL('../', import.meta.url)), directory, 'answer');
-    selected = pathToFileURL(directory);
-    if (mode === 'remote') {
-      const tlsDirectory = join(parent, 'tls');
-      await mkdir(tlsDirectory);
-      const {certificates} = await import('../adapters/site-node/https-test-certificates.mjs');
-      const {ca, siteKey, siteCertificate} = await certificates(tlsDirectory);
-      sourceTls = [ca, siteKey, siteCertificate];
-    }
-  }
-  return {name: selected.href, directory: fileURLToPath(selected), tls: await useGraphFixtureTls(t, mode, sourceTls)};
+async function prepareAdoptedGraphStoreFixture(t: TestContext, name: string) {
+  if (packed) return fileURLToPath(new URL(name, import.meta.url));
+  const parent = await mkdtemp(join(fileURLToPath(scratch), name + '-'));
+  t.after(() => rm(parent, {recursive: true, force: true}));
+  const directory = join(parent, name);
+  const {adoptNativeGraphResultFixture} = await import('./fixtures/native-graph-source-host.mjs');
+  await adoptNativeGraphResultFixture(fileURLToPath(new URL('../', import.meta.url)), directory, 'answer');
+  return directory;
 }
 
 async function checkAdoptedSelectorDerive(t: TestContext, mode: 'local' | 'remote') {
-  const {name, tls} = await prepareAdoptedGraphStoreFixture(t, mode, graphSelectorDeriveStateName(mode));
-  await withAdoptedGraphStore(t, mode, name, tls, async (client, {starts, snapshots}) => {
+  const tls = await useGraphFixtureTls(t, mode);
+  const directory = await prepareAdoptedGraphStoreFixture(t, graphSelectorDeriveStateName(mode));
+  await withAdoptedGraphStore(t, mode, directory, tls, async (client, {starts, snapshots}) => {
     for (const [selector,projection,empty] of [
       ['definition','node_rows',false], ['definition','edge_rows',false], ['definition','edge_rows',true],
       ['label','node_rows',true], ['label','node_rows',false], ['label','edge_rows',false],
@@ -1163,13 +1164,14 @@ function assertCombinedGraphRun(directory: string, ref: Run['ref'], count = 1) {
 }
 
 async function checkAdoptedCombinedGraphSnapshots(t: TestContext, mode: 'local' | 'remote') {
-  const {name, directory, tls} = await prepareAdoptedGraphStoreFixture(t, mode, graphCombinedSnapshotStateName(mode));
+  const tls = await useGraphFixtureTls(t, mode);
+  const directory = await prepareAdoptedGraphStoreFixture(t, graphCombinedSnapshotStateName(mode));
   const document = structuredClone(presenceFixture);
   document.id = 'combined-graph-node-rows';
   document.stages[0].steps[4] = {from:'g',node_rows:true,as:'rows'};
   const expected = graphIdentityRowWire([{id:presenceIdentity('M',[3],['number']),labels:[]},
     ...[1,2].map(key => ({id:nodeIdentity(key),labels:['Owner','Person']}))]);
-  const original = await withAdoptedGraphStore(t, mode, name, tls, async (client, {starts, snapshots}) => {
+  const original = await withAdoptedGraphStore(t, mode, directory, tls, async (client, {starts, snapshots}) => {
     assert.deepEqual(snapshots(), []);
     const run = await client.startSource(canonicalText(document),
       {format:'json',submissionRef:client.newSubmission({nonce:document.id})});
@@ -1188,7 +1190,7 @@ async function checkAdoptedCombinedGraphSnapshots(t: TestContext, mode: 'local' 
     return run.ref;
   });
 
-  await withAdoptedGraphStore(t, mode, name, tls, async (client, {starts, snapshots}) => {
+  await withAdoptedGraphStore(t, mode, directory, tls, async (client, {starts, snapshots}) => {
     const attached = await client.attach(original);
     assert.deepEqual(attached.ref, original);
     assert.deepEqual(await attached.result('answer').all(), expected);
@@ -1209,31 +1211,31 @@ for (const {mode,profile,name,partition} of graphPublicHostCases as readonly (ty
       await checkAdoptedSelectorDerive(t, mode);
       return;
     }
-    if (packed && isGraphRowSelectionProfile(profile)) {
+    if (isGraphRowSelectionProfile(profile)) {
       await checkAdoptedGraphRowSelection(t, profile, mode);
       return;
     }
-    if (packed && profile === 'graph-projections') {
+    if (profile === 'graph-projections') {
       await checkAdoptedGraphProjections(t, mode);
       return;
     }
-    if (packed && isGraphPresenceAggregationProfile(profile)) {
+    if (isGraphPresenceAggregationProfile(profile)) {
       await checkAdoptedPresenceAggregation(t, profile, mode);
       return;
     }
-    if (packed && profile === 'relation-subgraph') {
+    if (profile === 'relation-subgraph') {
       await checkAdoptedRelationSubgraphs(t, mode);
       return;
     }
-    if (packed && (profile === 'presence-filter' || profile === 'presence-selection')) {
+    if (profile === 'presence-filter' || profile === 'presence-selection') {
       await checkAdoptedPresenceFilter(t, profile, mode);
       return;
     }
-    if (packed && profile === 'graph') {
+    if (profile === 'graph') {
       await checkAdoptedKeyedGraph(t, mode);
       return;
     }
-    if (packed && (profile === 'graph-traversal-modes' || profile === 'graph-traversal-selectors')) {
+    if (profile === 'graph-traversal-modes' || profile === 'graph-traversal-selectors') {
       await checkAdoptedGraphTraversals(t, profile, mode);
       return;
     }
@@ -1292,16 +1294,6 @@ for (const {mode,profile,name,partition} of graphPublicHostCases as readonly (ty
           resolve();
         });
       });
-    };
-    const assertSnapshot = async (run: Run, task = 2, expectedCid = snapshotCid, expectedBytes = expectedSnapshot) => {
-      // This awaited installed fault hook observes the completed physical
-      // route, not an SDK-created diagnostic or a new execution authority.
-      if (!snapshots.has(run.ref.runDefinitionCid)) await new Promise<void>(resolve =>
-        snapshotWaiters.set(run.ref.runDefinitionCid,resolve));
-      assert.deepEqual(snapshots.get(run.ref.runDefinitionCid), [{task,cid:expectedCid,
-        bytes:Buffer.byteLength(expectedBytes),verifiedReadBytes:Buffer.byteLength(expectedBytes),
-        sourceReleased:true,restored:true,temporaryBodyReclaimed:true}]);
-      assert.deepEqual(await readdir(`${directory}/carrier-snapshots`), []);
     };
     let material: {ca: Buffer; siteKey: Buffer; siteCertificate: Buffer} | undefined;
     if (mode === 'remote') {
@@ -1806,97 +1798,6 @@ for (const {mode,profile,name,partition} of graphPublicHostCases as readonly (ty
       }
       return;
     }
-    if (profile === 'relation-subgraph') {
-      for (const scenario of graphRelationSubgraphCases) {
-        await checkRelationSubgraph(client, mode, scenario, async (run, carriers, relations) => {
-          assert.deepEqual(snapshots.get(run.ref.runDefinitionCid),carriers.map(([task,bytes])=>({
-            task,cid:cid(JSON.parse(bytes)),bytes:Buffer.byteLength(bytes),verifiedReadBytes:Buffer.byteLength(bytes),
-            sourceReleased:true,restored:true,temporaryBodyReclaimed:true,
-          })));
-          assert.deepEqual(relationSnapshots.get(run.ref.runDefinitionCid),relations.map(([task,rows])=>{
-            const bytes=canonicalText(rows);
-            return {task,cid:cid(rows),bytes:Buffer.byteLength(bytes),verifiedReadBytes:Buffer.byteLength(bytes),
-              rows:rows.length,sourceReleased:true,sourceReadRejected:true,restored:true,temporaryBodyReclaimed:true};
-          }));
-          assert.deepEqual(await readdir(`${directory}/carrier-snapshots`),[]);
-        });
-      }
-      return;
-    }
-    if (isGraphPresenceAggregationProfile(profile)) {
-      for (const empty of [false,true] as const) {
-        await checkPresenceAggregation(client, mode, profile, empty, async (run, expected) => {
-          assert.deepEqual(relationSnapshots.get(run.ref.runDefinitionCid), expected.map((rows,index) => {
-            const bytes = canonicalText(rows);
-            return {task:4+index,cid:cid(rows),bytes:Buffer.byteLength(bytes),
-              verifiedReadBytes:Buffer.byteLength(bytes),rows:rows.length,
-              sourceReleased:true,sourceReadRejected:true,restored:true,temporaryBodyReclaimed:true};
-          }));
-          await assert.deepEqual(await readdir(`${directory}/carrier-snapshots`),[]);
-        }, () => physicalSteps.length);
-      }
-      return;
-    }
-    if (profile === 'presence-filter' || profile === 'presence-selection') {
-      for (const empty of [false,true] as const) {
-        await checkPresenceFilter(client, mode, empty, profile, async (run, expectedSnapshots) => {
-          // Save each sparse intermediate through the real Relation Store,
-          // revoke source cell access, and reload before the next operation.
-          assert.deepEqual(relationSnapshots.get(run.ref.runDefinitionCid),
-            expectedSnapshots.map((rows,index) => {
-              const bytes = canonicalText(rows);
-              return {task:4+index,cid:cid(rows),bytes:Buffer.byteLength(bytes),
-                verifiedReadBytes:Buffer.byteLength(bytes),rows:rows.length,
-                sourceReleased:true,sourceReadRejected:true,restored:true,temporaryBodyReclaimed:true};
-            }));
-        });
-      }
-      return;
-    }
-    if (profile === 'graph') {
-      await checkKeyedGraph(client, mode, t, {starts: physicalSteps, snapshotCount: () => snapshots.size}, assertSnapshot);
-      return;
-    }
-    if (profile === 'graph-projections') {
-      await checkGraphProjections(client, mode, {
-        starts: physicalSteps,
-        snapshotCount: () => snapshots.size + relationSnapshots.size,
-        async checkSnapshots(run, rows) {
-          await assertSnapshot(run, 3, presenceSnapshotCid, presenceSnapshot);
-          const bytes = Buffer.byteLength(canonicalText(rows));
-          assert.deepEqual(relationSnapshots.get(run.ref.runDefinitionCid), [
-            {task:4,cid:cid(rows),bytes,verifiedReadBytes:bytes,rows:rows.length,
-              sourceReleased:true,sourceReadRejected:true,restored:true,temporaryBodyReclaimed:true},
-          ]);
-        },
-      });
-      return;
-    }
-    if (isGraphRowSelectionProfile(profile)) {
-      await checkGraphRowSelection(client, mode, profile, {
-        starts: physicalSteps,
-        snapshotCount: () => snapshots.size + relationSnapshots.size,
-        async checkSnapshots(run, graph, rows) {
-          const bytes = Buffer.byteLength(canonicalText(rows));
-          const graphCid = 'sha256:' + createHash('sha256').update(graph).digest('hex');
-          await assertSnapshot(run, 3, graphCid, graph);
-          assert.deepEqual(relationSnapshots.get(run.ref.runDefinitionCid), [
-            {task:4,cid:cid(rows),bytes,verifiedReadBytes:bytes,rows:rows.length,
-              sourceReleased:true,sourceReadRejected:true,restored:true,temporaryBodyReclaimed:true},
-          ]);
-        },
-      });
-      return;
-    }
-    for (const [index, scenario] of traversalCases(profile)) {
-      await checkGraphTraversal(client, mode, index, scenario, async (traversed, expected) => {
-        await assertSnapshot(traversed,2,cid(JSON.parse(traversalSnapshot)),traversalSnapshot);
-        const stream = canonicalText(expected);
-        assert.deepEqual(relationSnapshots.get(traversed.ref.runDefinitionCid),[
-          {task:scenario.relation_start ? 4 : 3,cid:cid(expected),bytes:Buffer.byteLength(stream),verifiedReadBytes:Buffer.byteLength(stream),
-            rows:expected.length,sourceReleased:true,sourceReadRejected:true,restored:true,temporaryBodyReclaimed:true},
-        ]);
-      });
-    }
+    assert.fail(`unhandled Graph fixture profile ${profile}`);
   });
 }
