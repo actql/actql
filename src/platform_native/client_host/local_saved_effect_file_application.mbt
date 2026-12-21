@@ -174,31 +174,14 @@ fn saved_effect_file_reserve_transfer(
 }
 
 ///|
-/// Apply the approved file rows under the original retained execution and
-/// Journal. The caller only lends its existing business scope and owns cleanup.
-pub fn NativeLocalSavedEffectFileWork::apply_in_original_read(
+fn NativeLocalSavedEffectFileWork::enter_application(
   work : Self,
-  capture : NativeLocalJournalCapture,
-  continuation : NativeLocalEffectResumeOriginal,
   capacity : @execution.ExecutionCapacity,
   initial_raw : Int64,
   execution : @arena.InstalledArenaRetainedExecution,
-  operation : NativeLocalStoreOperation,
-  rows : Array[NativeLocalSavedEffectFileRow],
   in_business : (() -> Unit raise) -> Unit raise,
-  current : () -> Bool,
   retain : (NativeLocalSavedEffectApplicationIssue) -> Unit,
 ) -> Unit raise {
-  native_timing_begin(36)
-  defer native_timing_end(36)
-  continuation
-  .prepare_saved_publication_construction_in_original_read()
-  .map_err(issue => Publication(issue))
-  |> require_saved_effect_application_admission
-  continuation
-  .prepare_file_application_controls_in_original_read()
-  .map_err(issue => Resume(issue))
-  |> require_saved_effect_application_admission
   guard work.application_base_retained is None else {
     stop_saved_effect_application_value("LocalOriginalEffectEntryUnavailable")
   }
@@ -252,6 +235,14 @@ pub fn NativeLocalSavedEffectFileWork::apply_in_original_read(
       })
     work.ledger = Some(ledger)
   })
+}
+
+///|
+fn claim_saved_effect_application(
+  operation : NativeLocalStoreOperation,
+  continuation : NativeLocalEffectResumeOriginal,
+  retain : (NativeLocalSavedEffectApplicationIssue) -> Unit,
+) -> Unit raise {
   in_saved_effect_application_journal(
     operation,
     () => {
@@ -271,6 +262,36 @@ pub fn NativeLocalSavedEffectFileWork::apply_in_original_read(
     },
     retain,
   )
+}
+
+///|
+/// Apply the approved file rows under the original retained execution and
+/// Journal. The caller only lends its existing business scope and owns cleanup.
+pub fn NativeLocalSavedEffectFileWork::apply_in_original_read(
+  work : Self,
+  capture : NativeLocalJournalCapture,
+  continuation : NativeLocalEffectResumeOriginal,
+  capacity : @execution.ExecutionCapacity,
+  initial_raw : Int64,
+  execution : @arena.InstalledArenaRetainedExecution,
+  operation : NativeLocalStoreOperation,
+  rows : Array[NativeLocalSavedEffectFileRow],
+  in_business : (() -> Unit raise) -> Unit raise,
+  current : () -> Bool,
+  retain : (NativeLocalSavedEffectApplicationIssue) -> Unit,
+) -> Unit raise {
+  native_timing_begin(36)
+  defer native_timing_end(36)
+  continuation
+  .prepare_saved_publication_construction_in_original_read()
+  .map_err(issue => Publication(issue))
+  |> require_saved_effect_application_admission
+  continuation
+  .prepare_file_application_controls_in_original_read()
+  .map_err(issue => Resume(issue))
+  |> require_saved_effect_application_admission
+  work.enter_application(capacity, initial_raw, execution, in_business, retain)
+  claim_saved_effect_application(operation, continuation, retain)
   let root_primitives = capture.session.retained_product.bind(product => {
     product.root_primitives
   })

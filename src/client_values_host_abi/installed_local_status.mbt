@@ -263,6 +263,7 @@ pub fn client_installed_configured_https_reconcile(
   wire : String,
   now : () -> Double,
   yield_turn : () -> @js_async.Promise[Bool],
+  site : NodeConfiguredHttpsSite,
 ) -> @js_async.Promise[Result[String, (String, InstalledLocalRuntimeIssue)]] {
   @js_async.Promise::from_async(() => {
     guard original.configured_https_scope is Some(_) &&
@@ -280,6 +281,7 @@ pub fn client_installed_configured_https_reconcile(
       wire,
       now,
       yield_turn,
+      site,
     )
     .map_err(issue => {
       installed_run_read_public_issue(issue, "RunStateObservationUnavailable")

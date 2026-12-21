@@ -1,44 +1,61 @@
 ///|
-/// Confirm every answer and return its loans before handing off Model targets.
+/// Return every original answer Read before entering its acknowledged work.
 #export_name("clientInstalledLocalResolve")
 pub fn client_installed_local_resolve(
   lease : InstalledLocalSdkLease,
   items : FixedArray[InstalledLocalSignedCheckpointItem],
   now : () -> Double,
   yield_turn : () -> @js_async.Promise[Bool],
+  site : NodeConfiguredHttpsSite,
 ) -> Result[String, String] {
-  resolve_installed_local_model_checkpoint_batch(lease, items, now, targets => {
-    lease.start_original_model_targets(targets, now, yield_turn).map(_ => ())
+  resolve_installed_local_checkpoint_batch(lease, items, now, targets => {
+    lease.start_original_checkpoint_targets(targets, now, yield_turn, site).map(_ => ())
   })
 }
 
 ///|
-fn InstalledLocalSdkLease::start_original_model_targets(
+priv enum InstalledLocalAnsweredWork {
+  ModelAnswerWork(InstalledLocalSubmission)
+  RegisteredEffectAnswerWork(@installed_host.NativeLocalCheckpointSelection)
+}
+
+///|
+fn InstalledLocalSdkLease::start_original_checkpoint_targets(
   self : Self,
   targets : Array[@installed_host.NativeLocalCheckpointSelection],
   now : () -> Double,
   yield_turn : () -> @js_async.Promise[Bool],
+  site : NodeConfiguredHttpsSite,
   configured_reviewer~ : (String, () -> Bytes?)? = None,
 ) -> Result[@js_async.Promise[Unit]?, InstalledLocalRuntimeIssue] {
-  start_acknowledged_model_targets(
+  start_acknowledged_checkpoint_targets(
     targets,
     target => {
+      if target.checkpoint_kind() == @checkpoint.EffectSet {
+        return Ok(Some(RegisteredEffectAnswerWork(target)))
+      }
       self.handoff_original_model_target(
         target,
         now,
         _ => Ok(()),
         configured_reviewer~,
-      )
+      ).map(work => work.map(submission => ModelAnswerWork(submission)))
     },
-    submission => {
-      self.drive_original_model_target(submission, now, yield_turn) |> ignore
-      self.connection.is_open() && self.original.submission is None
+    work => {
+      match work {
+        ModelAnswerWork(submission) =>
+          self.drive_original_model_target(submission, now, yield_turn) |> ignore
+        RegisteredEffectAnswerWork(target) =>
+          self.drive_original_effect_target(target, now, site, configured_reviewer) |> ignore
+      }
+      self.connection.is_open() && self.original.submission is None &&
+      self.original.checkpoint_answer is None
     },
   )
 }
 
 ///|
-fn[Target, Work] start_acknowledged_model_targets(
+fn[Target, Work] start_acknowledged_checkpoint_targets(
   targets : Array[Target],
   handoff : (Target) -> Result[Work?, InstalledLocalRuntimeIssue],
   drive_and_return : async (Work) -> Bool noraise,
@@ -70,10 +87,11 @@ pub fn client_installed_local_reconcile(
   wire : String,
   now : () -> Double,
   yield_turn : () -> @js_async.Promise[Bool],
+  site : NodeConfiguredHttpsSite,
 ) -> @js_async.Promise[Result[String, (String, InstalledLocalRuntimeIssue)]] {
   @js_async.Promise::from_async(() => {
     lease
-    .reconcile_original_run(LocalStatus(lease), wire, now, yield_turn)
+    .reconcile_original_run(LocalStatus(lease), wire, now, yield_turn, site)
     .map_err(issue => {
       installed_run_read_public_issue(issue, "RunStateObservationUnavailable")
     })
@@ -87,6 +105,7 @@ async fn InstalledLocalSdkLease::reconcile_original_run(
   wire : String,
   now : () -> Double,
   yield_turn : () -> @js_async.Promise[Bool],
+  site : NodeConfiguredHttpsSite,
 ) -> Result[String, InstalledLocalRuntimeIssue] noraise {
   let parsed = @json.parse(wire) catch {
     _ => return Err(Adoption(InvalidInput))
@@ -114,8 +133,9 @@ async fn InstalledLocalSdkLease::reconcile_original_run(
         now(),
         configured_reviewer,
       ) {
-      Ok(ReconciledEffect(state)) =>
-        return installed_local_project_saved_status(state)
+      Ok(ResumeEffect(target)) =>
+        return self.drive_original_effect_target(target, now, site, configured_reviewer)
+          .bind(installed_local_project_saved_status)
       Ok(ResumeModel(target)) => {
         let observed = Ref(None)
         let result = self.handoff_original_model_target(

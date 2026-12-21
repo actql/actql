@@ -242,6 +242,7 @@ async function installation(t: TestContext, {faults = [], commit, existingCombin
     artifact: JSON.parse(await readFile(join(artifactDirectory, 'artifact.json'), 'utf8')),
     directory: hostRoot, configuredHttps: adoptedTransport === 'https', resultName: 'answer'});
   const sitePath = join(source, 'github-site.json');
+  const issuerFile = 'effect-issuer.json';
   const site = {
     version: INSTALLED_GITHUB_SITE_VERSION, apiOrigin: api.origin,
     owner: 'octocat', repo: 'hello', namespaceId: 'namespace-a',
@@ -262,10 +263,15 @@ async function installation(t: TestContext, {faults = [], commit, existingCombin
         resource: {any_of: ['issue_comments', 'issues']}}];
     const review = residentSourceFixturePermission('reviewer-run', 'run', 'resolve');
     const attestation = residentSourceFixturePermission('host-attestation', attestationResource, 'sign');
+    const issuer = residentSourceFixturePermission('effect-issuer', 'credential/' + site.credentialAuthorityId, 'issue');
     configuration = canonicalJson({...account, account_id: 'github-comment-host',
-      entries: [...account.entries, ...providerAccess, review, attestation]
+      entries: [...account.entries, ...providerAccess, review, attestation, issuer]
         .sort((left, right) => left.entry_id.localeCompare(right.entry_id))});
     await writeFile(accountPath, configuration, {mode: 0o600});
+    await writeFile(join(source, issuerFile), canonicalJson({version: 'actql-config/0.1',
+      native: {credential_issuer: {enabled: true, issuer_authority: site.credentialAuthorityId,
+        principal: adoptedPrincipal, connection: adoptedConnection, max_uses: 1,
+        expires_at: '2099-01-01T00:00:00.000Z'}}}), {mode: 0o600});
   }
   const effectProfilePath = join(source, 'effect-profile.json');
   const publicationPath = join(source, 'github-publication.json');
@@ -350,7 +356,7 @@ async function installation(t: TestContext, {faults = [], commit, existingCombin
     const configFile = join(source, 'config.json');
     const config = JSON.parse(await readFile(configFile, 'utf8'));
     const originals = {profile_file: basename(effectProfilePath), site_file: basename(sitePath),
-      publication_file: basename(publicationPath)};
+      publication_file: basename(publicationPath), issuer_file: issuerFile};
     config.native.local.account_id = 'github-comment-host';
     config.native.local.effect_http_installation = originals;
     config.native.local.initial_host_signing = {
@@ -383,7 +389,7 @@ async function installation(t: TestContext, {faults = [], commit, existingCombin
   };
   const coldSaved = (ref: RunReference, readResult: boolean, observeOwners = false) => readColdSaved({directory: hostRoot,
     key: tlsKey.toString('utf8'), cert: tlsCertificate.toString('utf8'), ref, readResult, observeOwners,
-    ...(adopt ? {adopted: {...adoptedAuthorization, accountPath}}
+    ...(adopt ? {adopted: {...adoptedAuthorization, accountPath, transport: adoptedTransport}}
       : {effectProfilePath, authorization: checkpointAuthorization(configuration), owner,
         hostCapacityPolicy: model?.hostCapacityPolicy})});
   return {api, state, mapping, hostRoot, openHost, openLocal, coldSaved, alterEffectInput, original, observeJournal,
@@ -481,6 +487,30 @@ const confirmationReads = (api: Api) => api.seen().filter(entry => entry.pathnam
   .map(entry => JSON.parse(entry.body) as Recorded)
   .filter(request => request.query.startsWith('query ActqlConfirmComment('));
 
+async function resolveAdoptedComment(setup: Installation, reopened: Host, execution: Execution,
+  preview: CommentPreview, transport: 'local' | 'https', decision: 'approved' | 'rejected') {
+  const reviewer = await reopened.as('owner-token');
+  const {items} = await reviewer.checkpoints({checkpointId: preview.checkpointId});
+  assert.equal(items.length, 1);
+  const [checkpoint] = items;
+  assert.equal(checkpoint.checkpointCid, preview.checkpointCid);
+  const answer = await (async () => {
+    if (transport === 'local') {
+      return decision === 'approved' ? reviewer.approve(preview.checkpointId) : reviewer.reject(preview.checkpointId);
+    }
+    const key = createPrivateKey(await readFile(join(setup.hostRoot, 'state', 'local-signing-key.pem')));
+    const publicKey = createPublicKey(key).export({format: 'der', type: 'spki'}).subarray(-32);
+    const keyId = 'sha256:' + createHash('sha256').update(canonicalJson({
+      algorithm: 'ed25519', public_key: publicKey.toString('base64'),
+      version: 'actql-local-signing-public-key/0.1',
+    })).digest('hex');
+    return reviewer.resolveCheckpoints([{checkpoint, decision}],
+      {signer: {keyId, reviewerId: 'operator', authorityScopeCid: execution.ref.authorityScopeCid,
+        sign: bytes => sign(null, bytes, key)}});
+  })();
+  assert.deepEqual(answer.results.map(item => item.status), ['committed']);
+}
+
 for (const adoptedTransport of ['local', 'https'] as const) {
   test(`a registered GitHub CREATE retains one approval checkpoint over ${adoptedTransport}`, async t => {
     const setup = await installation(t, {adopt: true, adoptedTransport});
@@ -500,30 +530,50 @@ for (const adoptedTransport of ['local', 'https'] as const) {
     assert.equal(subjectChecks(setup.api).length, 1);
     assert.deepEqual(commentSends(setup.api), []);
 
-    const reviewer = await reopened.as('owner-token');
-    const {items} = await reviewer.checkpoints({checkpointId: preview.checkpointId});
-    assert.equal(items.length, 1);
-    const [checkpoint] = items;
-    assert.equal(checkpoint.checkpointCid, preview.checkpointCid);
-    const rejection = {checkpoint, decision: 'rejected'} as const;
-    const answer = await (async () => {
-      if (adoptedTransport === 'local') return reviewer.reject(preview.checkpointId);
-      const key = createPrivateKey(await readFile(join(setup.hostRoot, 'state', 'local-signing-key.pem')));
-      const publicKey = createPublicKey(key).export({format: 'der', type: 'spki'}).subarray(-32);
-      const keyId = 'sha256:' + createHash('sha256').update(canonicalJson({
-        algorithm: 'ed25519', public_key: publicKey.toString('base64'),
-        version: 'actql-local-signing-public-key/0.1',
-      })).digest('hex');
-      return reviewer.resolveCheckpoints([rejection],
-        {signer: {keyId, reviewerId: 'operator', authorityScopeCid: execution.ref.authorityScopeCid,
-          sign: bytes => sign(null, bytes, key)}});
-    })();
-    assert.deepEqual(answer.results.map(item => item.status), ['committed']);
+    await resolveAdoptedComment(setup, reopened, execution, preview, adoptedTransport, 'rejected');
     const cancelled = await original.status();
     assert.equal(cancelled.status, 'cancelled');
     assert.equal(cancelled.run_id, preview.runId);
     assert.equal(subjectChecks(setup.api).length, 1);
     assert.deepEqual(commentSends(setup.api), []);
+  });
+
+  test(`a registered GitHub CREATE publishes the approved original over ${adoptedTransport}`, async t => {
+    const setup = await installation(t, {adopt: true, adoptedTransport});
+    const open = adoptedTransport === 'local' ? setup.openLocal : setup.openHost;
+    const host = await open();
+    const rows = [{node_id: 'I_7', comment: 'approved after reopening'}];
+    const {execution, state} = await submitted(setup, host, 'adopted-approve', rows);
+    const preview = requireGithubCommentPreview(state);
+    await host.close();
+
+    const reopened = await open();
+    const original = await (await reopened.as('owner-token')).attach(execution.ref);
+    assert.deepEqual(original.ref, execution.ref);
+    assert.deepEqual(requireGithubCommentPreview(await original.status()), preview);
+    await resolveAdoptedComment(setup, reopened, execution, preview, adoptedTransport, 'approved');
+    await waitFor(() => confirmationReads(setup.api).length === 1);
+    const completed = await waitFor(async () => {
+      const current = await original.status();
+      return terminal.includes(current.status) ? current : undefined;
+    });
+    assert.equal(completed.status, 'succeeded', JSON.stringify(completed));
+    assert.equal(completed.run_id, preview.runId);
+    assert.deepEqual(await original.result('answer').all(), rows);
+    const [sent] = commentSends(setup.api);
+    assert.equal(commentSends(setup.api).length, 1);
+    assert.equal(sent.variables.subjectId, 'I_7');
+    assert.equal(logicalCommentBody(sent.variables.body), rows[0].comment);
+    assert.equal(subjectChecks(setup.api).length, 1);
+    assert.deepEqual(confirmationReads(setup.api).map(read => read.variables), [{id: 'IC_1000'}]);
+    await reopened.close();
+    const beforeColdRead = setup.api.seen().length;
+    const saved = await setup.coldSaved(execution.ref, true);
+    assert.notEqual(saved.pid, process.pid);
+    assert.equal(saved.runId, preview.runId);
+    assert.equal(saved.status, 'succeeded');
+    assert.deepEqual(saved.rows, rows);
+    assert.equal(setup.api.seen().length, beforeColdRead);
   });
 }
 

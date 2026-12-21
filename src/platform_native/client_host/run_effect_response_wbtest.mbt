@@ -460,10 +460,14 @@ test "approved HTTP response confirms a lost Write reply on the original fenced 
         operations,
         retain_staged=plan => staged = Some(plan),
       )
-      .map_err(issue => NativeLocalAdoptionIssue::Journal(issue))
+      .map_err(issue => HostAttestationJournal(issue))
     assert_true(
       refused
-      is Err(Journal(JournalStepFailed(ScopeStep(@sqlite.Commit, _, _), None))),
+      is Err(
+        HostAttestationJournal(
+          JournalStepFailed(ScopeStep(@sqlite.Commit, _, _), None),
+        ),
+      ),
     )
     assert_true(staged is Some(_))
     let (_, before_lookup) = database.read_data_version().unwrap()

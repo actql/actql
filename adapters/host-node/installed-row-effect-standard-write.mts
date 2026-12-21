@@ -50,6 +50,48 @@ type RecoveryContext = Readonly<{
   requestTags?: readonly (readonly unknown[])[];
 }>;
 
+type FinalizedHttpRequest = Readonly<{
+  connectorRegistration: string;
+  resource: string;
+  origin: string;
+  operation: string;
+  method: string;
+  path: string;
+  headers: PhysicalRequest['headers'];
+  responseHeaders: ReturnType<typeof ownResponseHeaderNames>;
+  body: string;
+  requestCid: string;
+  secretPath?: string;
+  maxRequestBytes: number;
+  maxResponseBytes: number;
+}>;
+type ConfirmationReceipt = Readonly<{
+  accepted: boolean;
+  observation: Readonly<{useCid: string; statusCode: number; body: Uint8Array}>;
+  headers?: unknown;
+}>;
+type FinalizedConfirmation = Readonly<{
+  projectRequest(request: unknown, providerEvidence: unknown): Omit<FinalizedHttpRequest, 'requestCid' | 'body'> & {body?: string};
+  projectResponse(request: unknown, providerEvidence: unknown, receipt: ConfirmationReceipt): unknown;
+}>;
+type SavedMemberInput = RecoveryContext & Readonly<{memberIndexes: readonly number[]}>;
+type FinalizedHttpDriver = Readonly<{
+  projectRequest(request: unknown, requestTag: string): FinalizedHttpRequest;
+  confirmation?: FinalizedConfirmation;
+  recoverMemberRequests(context: SavedMemberInput): Readonly<{requests: readonly (readonly unknown[])[]}>;
+}>;
+const finalizedHttpDrivers = new WeakMap<object, FinalizedHttpDriver>();
+
+// Project DATA from an original stamped request on its registered driver.
+// The Native Journal retains authority to claim, send and record the row.
+export function finalizedRowHttpProjector(driver: object) {
+  return finalizedHttpDrivers.get(driver)?.projectRequest;
+}
+
+export function finalizedRowHttpRecovery(driver: object) {
+  return finalizedHttpDrivers.get(driver);
+}
+
 // Standard CREATE plumbing for the SAME Row Effect, not another lifecycle.
 export function deriveInstalledRowWrite(write: unknown, connectorRegistration: unknown,
   validation?: HttpRequestValidation) {
@@ -78,6 +120,8 @@ export function deriveInstalledRowWrite(write: unknown, connectorRegistration: u
 
   if (data(write, 'kind') !== 'create' || !text(connectorRegistration)) fail();
   const operation = data(write, 'operation'), resourceKind = data(write, 'resourceKind');
+  const secretPath = data(write, 'secretPath', true);
+  if (secretPath !== undefined && (!text(secretPath) || secretPath.length > 4096 || secretPath.includes(String.fromCharCode(0)))) fail();
   const boundaryCid = data(write, 'boundaryCid'), http = data(write, 'http');
   const origin = data(http, 'origin'), method = data(http, 'method') as string, path = data(http, 'path');
   const maxRequestBytes = data(http, 'maxRequestBytes') as number, maxResponseBytes = data(http, 'maxResponseBytes') as number;
@@ -112,6 +156,7 @@ export function deriveInstalledRowWrite(write: unknown, connectorRegistration: u
   for (const name of responseHeaders) metadataTextUnits += name.length;
   const confirmation = data(write, 'confirmation', true);
   let confirmationOptions, constructionConfirmation: ConfirmationConstruction | undefined;
+  let finalizedConfirmation: FinalizedConfirmation | undefined;
   if (confirmation !== undefined) {
     const resource = data(confirmation, 'resource'), readOperation = data(confirmation, 'operation');
     const readHttp = data(confirmation, 'http'), body = data(confirmation, 'body') as ProviderCallback, project = data(confirmation, 'project') as ProviderCallback;
@@ -130,28 +175,49 @@ export function deriveInstalledRowWrite(write: unknown, connectorRegistration: u
     metadataTextUnits += resource.length + readOperation.length + readOrigin.length + readMethod.length + template.target.length;
     for (const [name, value] of readHeaders) metadataTextUnits += name.length + value.length;
     for (const name of readResponseHeaders) metadataTextUnits += name.length;
+    const contextOf = (request: unknown, providerEvidence: unknown) =>
+      Object.freeze({resource, value: physicalOriginal(request).value, request, providerEvidence});
+    const requestBody = (context: ReturnType<typeof contextOf>, control?: ControlConstruction) =>
+      control === undefined ? Reflect.apply(body, confirmation, [context]) : control(confirmation, body, [context]);
+    const projectReply = (context: ReturnType<typeof contextOf>, reply: object, control?: ControlConstruction) => {
+      const facts = Object.freeze({...context, ...reply});
+      return control === undefined ? Reflect.apply(project, confirmation, [facts]) : control(confirmation, project, [facts]);
+    };
+    const boundedBody = (body: unknown): string | undefined => {
+      if (body === undefined && readMethod === 'GET') return undefined;
+      if (typeof body !== 'string' || body.length > requestBytes || Buffer.byteLength(body) > requestBytes) fail();
+      return body;
+    };
+    finalizedConfirmation = Object.freeze({
+      projectRequest(request, providerEvidence) {
+        const body = boundedBody(requestBody(contextOf(request, providerEvidence)));
+        return Object.freeze({connectorRegistration, resource, origin: readOrigin, operation: readOperation,
+          method: readMethod, path: template.target, headers: template.headers, responseHeaders: readResponseHeaders,
+          ...(body === undefined ? {} : {body}), ...(secretPath === undefined ? {} : {secretPath}),
+          maxRequestBytes: requestBytes, maxResponseBytes: responseBytes});
+      },
+      projectResponse(request, providerEvidence, receipt) {
+        if (receipt.observation.body.byteLength > responseBytes) fail();
+        return projectReply(contextOf(request, providerEvidence), {accepted: receipt.accepted,
+          observation: receipt.observation, ...(Object.hasOwn(receipt, 'headers') ? {headers: receipt.headers} : {})});
+      },
+    });
     confirmationOptions = {confirmation: constructionConfirmation,
       async confirmResponse({request, providerEvidence, authorization, credential, callResource, signal, controlConstruction}: ConfirmationContext) {
-        const {value} = physicalOriginal(request);
         if (authorization?.scope?.resourceOrigin !== readOrigin) fail();
         signal?.throwIfAborted();
-        const context = Object.freeze({resource, value, request, providerEvidence});
-        const preparedBody = controlConstruction === undefined ? Reflect.apply(body, confirmation, [context])
-          : controlConstruction(confirmation, body, [context]);
-        const absentBody = preparedBody === undefined && readMethod === 'GET';
-        if (!absentBody && typeof preparedBody !== 'string') {await preparedBody; fail();}
-        if (!absentBody && (preparedBody!.length > requestBytes || Buffer.byteLength(preparedBody!) > requestBytes)) fail();
+        const context = contextOf(request, providerEvidence);
+        const candidate = requestBody(context, controlConstruction);
+        if (!(candidate === undefined && readMethod === 'GET') && typeof candidate !== 'string') {await candidate; fail();}
+        const preparedBody = boundedBody(candidate);
         const observed = await invokeScopedCredentialOperation({authorization, credential, callResource,
           operation: readOperation, method: readMethod, path: template.target, headers: template.headers,
-          ...(absentBody ? {} : {body: preparedBody}), responseHeaders: readResponseHeaders,
+          ...(preparedBody === undefined ? {} : {body: preparedBody}), responseHeaders: readResponseHeaders,
           maxRequestBytes: requestBytes, maxResponseBytes: responseBytes, signal}) as TransportObservation;
         signal?.throwIfAborted();
-        const facts = Object.freeze({resource, value, request, providerEvidence,
-          accepted: observed.accepted,
+        const projected = projectReply(context, {accepted: observed.accepted,
           observation: Object.freeze({useCid: observed.useCid, statusCode: observed.statusCode, body: observed.body}),
-          ...(Object.hasOwn(observed, 'headers') ? {headers: observed.headers} : {})});
-        const projected: unknown = controlConstruction === undefined ? Reflect.apply(project, confirmation, [facts])
-          : controlConstruction(confirmation, project, [facts]);
+          ...(Object.hasOwn(observed, 'headers') ? {headers: observed.headers} : {})}, controlConstruction);
         // An invalid async pure projector stays inside this same read child;
         // its eventual value is never accepted as a synchronous provider fact.
         if (nodeTypes.isPromise(projected) || (projected !== null && typeof projected === 'object' &&
@@ -434,7 +500,7 @@ export function deriveInstalledRowWrite(write: unknown, connectorRegistration: u
     recoverRequests(context: RecoveryContext) {
       return restoreMembers(context, context.members.map((_, index) => index));
     },
-    recoverMemberRequests(context: RecoveryContext & {memberIndexes: readonly number[]}) {
+    recoverMemberRequests(context: SavedMemberInput) {
       return restoreMembers(context, context.memberIndexes);
     },
     requestFacts(request: unknown) { return {value: original(request).value}; },
@@ -455,6 +521,19 @@ export function deriveInstalledRowWrite(write: unknown, connectorRegistration: u
         ...(Object.hasOwn(context, 'headers') ? {headers: context.headers} : {})})]);
     },
   });
+  if (finalization !== undefined) {
+    finalizedHttpDrivers.set(driver, Object.freeze({
+      recoverMemberRequests: driver.recoverMemberRequests,
+      ...(finalizedConfirmation === undefined ? {} : {confirmation: finalizedConfirmation}),
+      projectRequest(request: unknown, requestTag: string) {
+        if (!cid(requestTag)) fail();
+        const {exact, resource, requestCid} = physicalOriginal(request, requestTag);
+        return Object.freeze({connectorRegistration, resource, origin, operation, method, path: exact.target,
+          headers: exact.headers, responseHeaders, body: exact.body, requestCid,
+          ...(secretPath === undefined ? {} : {secretPath}), maxRequestBytes, maxResponseBytes});
+      },
+    }));
+  }
   return Object.freeze({driver, construction: Object.freeze({
     write: Object.freeze({operation, maxRequestBytes, maxResponseBytes}),
     check: constructionCheck, metadataTextUnits,

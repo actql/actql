@@ -75,9 +75,9 @@ type HostPort = import('../../adapters/host-node/installed-site-initialization.m
   clientInstalledLocalSignEffectCheckpoint(lease: unknown, checkpointId: string,
     checkpointCid: string, approve: boolean, now: number): MoonResult<WireResolveItem, string>;
   clientInstalledLocalResolve(lease: unknown, items: readonly WireResolveItem[], now: () => number,
-    yieldTurn: () => Promise<boolean>): MoonResult<string, string>;
+    yieldTurn: () => Promise<boolean>, site: SiteRequest | undefined): MoonResult<string, string>;
   clientInstalledLocalReconcile(lease: unknown, request: string, now: () => number,
-    yieldTurn: () => Promise<boolean>): Promise<MoonResult<string, OperationIssue>>;
+    yieldTurn: () => Promise<boolean>, site: SiteRequest | undefined): Promise<MoonResult<string, OperationIssue>>;
   clientInstalledLocalWait(lease: unknown, request: string, now: () => number, stopped: () => string,
     delay: (milliseconds: number) => Promise<boolean>): Promise<MoonResult<string, string>>;
   clientInstalledLocalDeliveryAttempt(lease: unknown, request: string, now: number):
@@ -307,12 +307,12 @@ async function openInstalledLocalHost(options: Options, ownedByClient: boolean) 
         }
         if (operation === 'resolve' && 'items' in request) {
           signal?.throwIfAborted();
-          const reply = host.clientInstalledLocalResolve(lease, request.items, Date.now, yieldTurn);
+          const reply = host.clientInstalledLocalResolve(lease, request.items, Date.now, yieldTurn, site?.request(signal));
           return JSON.parse(requireHostOperationReply(reply));
         }
         if (operation === 'reconcile') {
           signal?.throwIfAborted();
-          const reply = await host.clientInstalledLocalReconcile(lease, JSON.stringify(request), Date.now, yieldTurn);
+          const reply = await host.clientInstalledLocalReconcile(lease, JSON.stringify(request), Date.now, yieldTurn, site?.request(signal));
           return JSON.parse(requireHostOperationReply(reply));
         }
         if (operation === 'wait') {

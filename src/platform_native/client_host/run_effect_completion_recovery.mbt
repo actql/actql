@@ -1,17 +1,19 @@
 ///|
 // Confirm actual terminal rows on the original Journal before exposing even
 // an observation. Neither a Dispatching row nor a missing receipt is unsent.
-fn NativeClientRunJournal::recover_file_effect_members_locked(
+fn NativeClientRunJournal::recover_effect_members_locked(
   self : Self,
   record : NativeClientRunRecord,
-  preview : @publication.EffectPreviewIdentity,
-  limits : @checkpoint.WireLimits,
+  original : NativeLocalSavedEffectApprovalOriginal,
   reads : NativeClientJournalReadAccess,
   cancellation_expected~ : Bool = false,
 ) -> Result[
   Array[@publication.PublicationContract],
   NativeClientRunJournalIssue,
 ] {
+  let preview = original.preview
+  let limits = original.wire_limits
+  let registered_http = !original.connector_recovery.is_empty()
   guard self.transaction_active &&
     record.checkpoint is Some(checkpoint) &&
     checkpoint.state.status == @publication.Resuming &&
@@ -72,11 +74,12 @@ fn NativeClientRunJournal::recover_file_effect_members_locked(
         dispatch_cid,
         reads=Some(reads),
       ) {
-      Ok(Some(value)) if value.protocol is @host.FileOriginal(_) => value
+      Ok(Some(value)) if (value.protocol is @host.HttpOriginal(_, _)) ==
+        registered_http => value
       Err(issue) => return Err(issue)
       _ => return Err(CustodyLost)
     }
-    match require_client_file_response_binding(record, dispatch, response) {
+    match require_client_effect_response_binding(record, dispatch, response) {
       Ok(_) => ()
       Err(issue) => return Err(issue)
     }
@@ -214,7 +217,6 @@ fn NativeLocalEffectResumeOriginal::read_recovered_file_effect_members(
   Array[@publication.PublicationContract],
   NativeLocalSavedEffectPublicationIssue,
 ] {
-  let limits = original.wire_limits
   publisher
   .with_original_journal_read((host, operations) => {
     if !physical_equal(host, self.host) {
@@ -233,12 +235,7 @@ fn NativeLocalEffectResumeOriginal::read_recovered_file_effect_members(
           Ok(_) => return Err(Checkpoint(StaleRevision))
           Err(issue) => return Err(issue)
         }
-        host.journal.recover_file_effect_members_locked(
-          record,
-          original.preview,
-          limits,
-          reads,
-        )
+        host.journal.recover_effect_members_locked(record, original, reads)
       },
       reads=Some(reads),
     )

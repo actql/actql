@@ -59,7 +59,8 @@ export type ConfiguredHttpsAbi = InstalledSiteAbi & Readonly<{
     after: string, limit: number, checkpointId: string, now: number): Reply<string, OperationIssue>;
   clientInstalledConfiguredHttpsResolve(original: unknown, principal: string, account: CurrentAccount,
     items: Parameters<NonNullable<HttpInputs['resolve']>>[0]['items'], now: () => number,
-    yieldTurn: () => Promise<boolean>): Reply<string, string>;
+    yieldTurn: () => Promise<boolean>,
+    site: ReturnType<ReturnType<typeof configuredHttpsSite>['request']> | undefined): Reply<string, string>;
   clientInstalledConfiguredHttpsCheckpointReview(original: unknown, principal: string, account: Uint8Array,
     checkpointCid: string, maxBytes: number, now: number): Reply<string, string>;
   clientInstalledConfiguredHttpsLookupRequest(original: unknown, principal: string, account: Uint8Array,
@@ -75,7 +76,8 @@ export type ConfiguredHttpsAbi = InstalledSiteAbi & Readonly<{
   clientInstalledConfiguredHttpsStatus(original: unknown, principal: string, account: CurrentAccount,
     wire: string, now: () => number): Promise<Reply<string, OperationIssue>>;
   clientInstalledConfiguredHttpsReconcile(original: unknown, principal: string, account: CurrentAccount,
-    wire: string, now: () => number, yieldTurn: () => Promise<boolean>): Promise<Reply<string, OperationIssue>>;
+    wire: string, now: () => number, yieldTurn: () => Promise<boolean>,
+    site: ReturnType<ReturnType<typeof configuredHttpsSite>['request']> | undefined): Promise<Reply<string, OperationIssue>>;
   clientInstalledConfiguredHttpsWait(original: unknown, principal: string, account: CurrentAccount,
     wire: string, now: () => number, stopped: () => string,
     delay: (milliseconds: number) => Promise<boolean>): Promise<Reply<string, string>>;
@@ -256,9 +258,10 @@ export async function bindConfiguredHttpsHost({abi, runtime, startup, ingress, c
           original, principalId, accountBytes(principalId, 'RunStateAccessDenied'),
           after, limit, checkpointId ?? '', now())));
       },
-      resolve({principalId, items}) {
+      resolve({principalId, items, signal}) {
+        signal?.throwIfAborted();
         const result = abi.clientInstalledConfiguredHttpsResolve(
-          original, principalId, observedAccount(principalId), items, now, () => sleep(0, true));
+          original, principalId, observedAccount(principalId), items, now, () => sleep(0, true), site?.request(signal));
         return JSON.parse(operationReply(result));
       },
       lookupRequest({principalId, requestId}) {
@@ -298,7 +301,7 @@ export async function bindConfiguredHttpsHost({abi, runtime, startup, ingress, c
         const {principalId, signal} = request;
         signal?.throwIfAborted();
         return JSON.parse(operationReply(await abi.clientInstalledConfiguredHttpsReconcile(original, principalId,
-          observedAccount(principalId), requestWire(request), now, () => sleep(0, true))));
+          observedAccount(principalId), requestWire(request), now, () => sleep(0, true), site?.request(signal))));
       },
       async wait(request) {
         const {principalId, signal} = request;

@@ -514,22 +514,39 @@ fn NativeLocalEffectResumeOriginal::authority_current(
 fn[T] NativeLocalEffectResumeOriginal::with_approved_effect_read(
   self : Self,
   work : () -> Result[T, NativeLocalInitialHostAttestationIssue],
+  controlled? : NativeLocalStoreOperation,
 ) -> Result[T, NativeLocalInitialHostAttestationIssue] {
   guard self.prepared && !self.retired else {
     return Err(HostAttestationUnavailable)
   }
   match self.subject {
-    Some(SavedSigningSubject(read)) =>
-      read.owner.capture
-      .with_original_read(host => {
+    Some(SavedSigningSubject(read)) => {
+      let capture = read.owner.capture
+      let enter = host => {
         if physical_equal(host, self.host) {
           work()
         } else {
           Err(HostAttestationUnavailable)
         }
-      })
+      }
+      let result = match controlled {
+        None => capture.with_original_read(enter)
+        Some(operation) => {
+          guard physical_equal(operation.receiver.capture, capture) else {
+            return Err(HostAttestationUnavailable)
+          }
+          operation.with_original_source_control_read(capture => {
+            match capture.opening {
+              JournalAcquired(host) => enter(host)
+              _ => Err(HostAttestationUnavailable)
+            }
+          })
+        }
+      }
+      result
       .map_err(issue => HostAttestationOriginal(issue))
       .bind(result => result)
+    }
     Some(ResidentSigningSubject(_)) => work()
     Some(ModelSigningSubject(_)) | None => Err(HostAttestationUnavailable)
   }

@@ -176,7 +176,7 @@ async function load(provider: CommentProvider, registration: Registration, check
         connectorRegistration: registration.registration, connectorRevision: registration.revision,
         connection: opened.connection, site: opened.site,
         authorization: opened.authorization, runtimeBundleCid, bindingCid, ledgerRoot, installation,
-        write: commentWrite(providerMoon, site.apiOrigin, repository, commentLimits, boundaryCid),
+        write: commentWrite(providerMoon, site.apiOrigin, repository, commentLimits, boundaryCid, site.tokenEnvironment),
       });
     },
     retainFailure: (opened, cause) => retainInstalledHostInitializationFailure(cause, {installedEffect: opened.site}),
@@ -186,11 +186,13 @@ async function load(provider: CommentProvider, registration: Registration, check
 // The row Host consumes this same driver declaration on every installed path.
 export function commentWrite(providerMoon: CommentProvider, origin: string,
   repository: Parameters<typeof projectGitHubCommentConfirmation>[0]['repository'],
-  commentLimits: Parameters<typeof projectGitHubCommentConfirmation>[0]['limits'], boundaryCid: string): NonNullable<EffectOptions['write']> {
+  commentLimits: Parameters<typeof projectGitHubCommentConfirmation>[0]['limits'], boundaryCid: string,
+  secretPath?: string): NonNullable<EffectOptions['write']> {
   const createExchange = JSON.parse(providerMoon.githubCommentExchangeJson(origin, true)) as CommentExchange;
   const readExchange = JSON.parse(providerMoon.githubCommentExchangeJson(origin, false)) as CommentExchange;
   return {
     kind: 'create', ...createExchange, resourceKind: 'issue_comment', boundaryCid,
+    ...(secretPath === undefined ? {} : {secretPath}),
     request({resource, value}: Readonly<{resource: string; value: unknown}>) {
       if (typeof providerMoon.githubCommentEffectOutcomeJson !== 'function') fail('InvalidGitHubCommentSend');
       return providerMoon.githubLogicalCommentRequest(origin, resource, value);

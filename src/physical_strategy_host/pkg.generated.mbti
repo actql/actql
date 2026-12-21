@@ -195,11 +195,11 @@ pub fn captured_effect_command_key_validation_matches(CapturedEffectCommandKeyVa
 
 pub fn captured_effect_command_requires_input_key(CapturedEffectInputs, Int32, Int32) -> Result[Bool, CapturedEffectCommandKeyIssue]
 
+pub fn captured_effect_create_proposal_assignment_count(CapturedEffectProposalPlan) -> Int32?
+
 pub fn captured_effect_dependency_port_census_geometry(CapturedEffectDependencyPortCensus) -> (Int32, Int32, Int32, Int32, Int64)
 
 pub fn captured_effect_dependency_unit_count(CapturedEffectRunDAG) -> Int32
-
-pub fn captured_effect_create_proposal_assignment_count(CapturedEffectProposalPlan) -> Int32?
 
 pub fn captured_effect_input_at(CapturedEffectInputs, Int32) -> CapturedEffectInput?
 

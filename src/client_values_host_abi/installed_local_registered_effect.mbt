@@ -1,0 +1,473 @@
+///|
+/// The checkpoint answer retains the same installed mapping and any
+/// uncertain physical close until the connector returns them.
+priv struct InstalledRegisteredEffectWork {
+  site : NodeConfiguredHttpsSite
+  mapping : InstalledEffectMappingBorrow
+  mut active : Bool
+  mut transport : @js_http.JsOriginalHttpTransport?
+  mut returning : @js_async.Promise[Bool]?
+}
+
+///|
+fn InstalledRegisteredEffectWork::start_transport_return(
+  self : Self,
+) -> @js_async.Promise[Bool]? {
+  if self.returning is Some(pending) {
+    return Some(pending)
+  }
+  guard self.transport is Some(transport) else { return None }
+  let pending = @js_async.Promise::from_async(async fn() {
+    let returned = transport.stop()
+    if returned {
+      self.transport = None
+    }
+    self.returning = None
+    returned
+  })
+  self.returning = Some(pending)
+  Some(pending)
+}
+
+///|
+async fn InstalledRegisteredEffectWork::return_transport(self : Self) -> Bool noraise {
+  match self.start_transport_return() {
+    None => true
+    Some(pending) => pending.wait() catch { _ => false }
+  }
+}
+
+///|
+fn InstalledRegisteredEffectWork::close(self : Self) -> Bool {
+  if self.active {
+    self.site.abort()
+    return false
+  }
+  if self.start_transport_return() is Some(_) {
+    return false
+  }
+  self.mapping.release()
+}
+
+///|
+#external
+priv type InstalledSavedEffectRows
+
+///|
+extern "js" fn InstalledEffectMappingBorrow::borrow_saved_rows(
+  self : Self,
+  input : @installed_host.NativeRegisteredEffectRecoveryRead,
+) -> InstalledSavedEffectRows =
+  #| (owner, input) => {
+  #|   try {
+  #|     return owner.borrowSavedCreate({previewWire: input.preview_wire,
+  #|       recovery: input.recovery, keys: input.keys, current: input.current,
+  #|       reserveRecovery: input.reserve});
+  #|   } catch { return undefined; }
+  #| }
+
+///|
+extern "js" fn InstalledSavedEffectRows::supplied(self : Self) -> Bool =
+  "rows => rows !== undefined"
+
+///|
+extern "js" fn InstalledSavedEffectRows::extent(
+  self : Self,
+) -> @client.ClientInstalledEffectOperationExtent = "rows => rows.physicalExtent"
+
+///|
+extern "js" fn InstalledSavedEffectRows::confirmation_extent(
+  self : Self,
+) -> @client.ClientInstalledEffectOperationExtent? = "rows => rows.confirmationExtent"
+
+///|
+priv struct InstalledRegisteredEffectRequest {
+  authority : String
+  connectorRegistration : String
+  connection : String
+  connectorRevision : String
+  http : InstalledEffectHttpRequest
+  requestCid : String
+}
+
+///|
+#external
+priv type InstalledEffectHttpRequest
+
+///|
+priv struct InstalledEffectHttpFields {
+  origin : String
+  resource : String
+  operation : String
+  verb : String
+  path : String
+  body : String
+  headerFields : FixedArray[String]
+  responseHeaders : FixedArray[String]
+  secretPath : String
+  maxRequestBytes : Int32
+  maxResponseBytes : Int32
+}
+
+///|
+extern "js" fn InstalledEffectHttpRequest::fields(
+  self : Self,
+) -> InstalledEffectHttpFields =
+  #| row => ({...row, verb: row.method, body: row.body ?? '', headerFields: row.headers.flat()})
+
+///|
+extern "js" fn InstalledSavedEffectRows::physical_request(
+  self : Self,
+  ordinal : Int32,
+) -> InstalledRegisteredEffectRequest? =
+  #| (rows, ordinal) => {
+  #|   try {
+  #|     const row = rows.projectRequest(ordinal);
+  #|     return {...row, http: row};
+  #|   } catch { return undefined; }
+  #| }
+
+///|
+fn InstalledEffectHttpFields::native_operation(
+  self : Self,
+) -> Result[
+  (
+    @installed_host.NativeOperatorEffectHttpRequest,
+    @credential_resource.NativeCredentialOperation,
+  ),
+  @installed_host.NativeLocalInitialHostAttestationIssue,
+] {
+  let fields = self.headerFields
+  let names = self.responseHeaders
+  guard @connector_io.credential_request_headers(
+      Array::makei(fields.length() / 2, index => (fields[2 * index], fields[2 * index + 1])),
+    ) is Ok(headers) &&
+    @connector_io.credential_response_header_names(
+      Array::makei(names.length(), index => names[index]),
+    )
+    is Some(response_headers) else { return Err(HostAttestationUnavailable) }
+  let verb : @physical_http.NativeHttpMethod = match self.verb {
+    "GET" => Get
+    "POST" => Post
+    "PATCH" => Patch
+    _ => return Err(HostAttestationUnavailable)
+  }
+  Ok((
+    {operation: self.operation, verb: self.verb, path: self.path, body: self.body},
+    {
+      resource_origin: self.origin,
+      operation: self.operation,
+      path: self.path,
+      secret_path: self.secretPath,
+      verb,
+      max_request_bytes: self.maxRequestBytes,
+      request_headers: Some(headers),
+      response_headers: Some(response_headers),
+    },
+  ))
+}
+
+///|
+fn InstalledSavedEffectRows::request(
+  self : Self,
+  ordinal : Int32,
+) -> Result[
+  @installed_host.NativeRegisteredEffectHttpRow,
+  @installed_host.NativeLocalInitialHostAttestationIssue,
+] {
+  guard self.physical_request(ordinal) is Some(row) else {
+    return Err(HostAttestationUnavailable)
+  }
+  let http = row.http.fields()
+  let (request, operation) = match http.native_operation() {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  Ok({
+    authority: row.authority,
+    registration: row.connectorRegistration,
+    connection: row.connection,
+    revision: row.connectorRevision,
+    resource: http.resource,
+    request_cid: row.requestCid,
+    request,
+    operation,
+    response_bytes: http.maxResponseBytes,
+  })
+}
+
+///|
+extern "js" fn NodeConfiguredHttpsSite::prepare_effect_http(
+  self : Self,
+  url : String,
+  path : String,
+  expires : Double,
+  verb : String,
+  names : FixedArray[String],
+  values : FixedArray[String],
+  body : String,
+) -> @js_async.Promise[@js_http.JsOriginalHttpTransport] =
+  #| async (site, url, path, expires, verb, names, values, body) =>
+  #|   site.prepareEffectHttp(url, path, expires, verb, names, values, body)
+
+///|
+priv struct InstalledEffectHttpSelection {
+  maxResponseBytes : Int32
+  readQuantum : Int32
+  maxReads : Int32
+}
+
+///|
+extern "js" fn InstalledSavedEffectRows::select_http(
+  self : Self,
+  ordinal : Int32,
+  key_cid : String,
+  request_cid : String,
+  grant_cid : String,
+) -> InstalledEffectHttpSelection? =
+  #| (rows, ordinal, dispatchKeyCid, requestCid, grantCid) => {
+  #|   try { return rows.selectEffectHttp(ordinal, {dispatchKeyCid, requestCid}, grantCid); }
+  #|   catch { return undefined; }
+  #| }
+
+///|
+#external
+priv type InstalledSavedEffectProjection
+
+///|
+extern "js" fn NodeConfiguredHttpsSite::project_saved_response(
+  self : Self,
+  ordinal : Int32,
+  response : @installed_host.NativeRegisteredEffectSavedResponse,
+) -> @js_async.Promise[InstalledSavedEffectProjection] =
+  #| async (site, ordinal, response) => {
+  #|   const head = {dispatchKeyCid: response.dispatch_key_cid, requestCid: response.request_cid};
+  #|   const observation = {useCid: response.use_cid, statusCode: response.status_code, body: response.body};
+  #|   return site.projectSavedResponse(ordinal, head, {observation});
+  #| }
+
+///|
+extern "js" fn InstalledSavedEffectProjection::kind(self : Self) -> String =
+  "value => value?.kind ?? ''"
+
+///|
+extern "js" fn InstalledSavedEffectProjection::has_evidence(self : Self) -> Bool =
+  "value => value?.providerEvidence !== undefined"
+
+///|
+extern "js" fn InstalledSavedEffectProjection::outcome_wire(self : Self) -> String? =
+  "value => value.outcomeWire"
+
+///|
+#external
+priv type InstalledSavedEffectConfirmation
+
+///|
+extern "js" fn InstalledSavedEffectRows::prepare_confirmation(
+  self : Self,
+  ordinal : Int32,
+  response : @installed_host.NativeRegisteredEffectSavedResponse,
+  projection : InstalledSavedEffectProjection,
+) -> InstalledSavedEffectConfirmation =
+  #| (rows, ordinal, response, projected) => {
+  #|   const head = {dispatchKeyCid: response.dispatch_key_cid, requestCid: response.request_cid};
+  #|   try { return rows.prepareConfirmation(ordinal, head, projected.providerEvidence); }
+  #|   catch { return undefined; }
+  #| }
+
+///|
+extern "js" fn InstalledSavedEffectConfirmation::supplied(self : Self) -> Bool =
+  "confirmation => confirmation !== undefined"
+
+///|
+extern "js" fn InstalledSavedEffectConfirmation::request(
+  self : Self,
+) -> InstalledEffectHttpRequest = "confirmation => confirmation.request"
+
+///|
+extern "js" fn InstalledSavedEffectConfirmation::extent(
+  self : Self,
+) -> @client.ClientInstalledEffectOperationExtent = "confirmation => confirmation.physicalExtent"
+
+///|
+extern "js" fn InstalledSavedEffectConfirmation::select_http(
+  self : Self,
+  grant_cid : String,
+) -> InstalledEffectHttpSelection? =
+  #| (confirmation, grantCid) => {
+  #|   try { return confirmation.selectEffectHttp(grantCid); }
+  #|   catch { return undefined; }
+  #| }
+
+///|
+extern "js" fn InstalledSavedEffectConfirmation::project_response(
+  self : Self,
+  use_cid : String,
+  status : Int32,
+  body : Bytes,
+  accepted : Bool,
+  names : FixedArray[String],
+  values : FixedArray[String],
+) -> String? =
+  #| (confirmation, useCid, statusCode, body, accepted, names, values) => {
+  #|   try {
+  #|     const projected = confirmation.projectResponse({observation: {useCid, statusCode, body},
+  #|       accepted, headers: names.map((name, index) => [name, values[index]])});
+  #|     return projected.outcomeWire;
+  #|   } catch { return undefined; }
+  #| }
+
+///|
+fn InstalledRegisteredEffectWork::exchange(
+  self : Self,
+  select : (String) -> InstalledEffectHttpSelection?,
+) -> @credential_resource.NativeLocalCredentialExchange[@js_http.JsOriginalHttpIssue] {
+  async fn(request, current) noraise {
+    guard select(request.grant_cid) is Some(selected) else {
+      return Err(@effect.DefinitelyNotSent(InvalidOriginalHttpRequest))
+    }
+    client_original_credential_http_exchange(
+      (url, path, expires, verb, names, values, body) => {
+        self.site.prepare_effect_http(url, path, expires, verb, names, values, body)
+      },
+      transport => self.transport = Some(transport),
+      selected.maxResponseBytes,
+      selected.readQuantum,
+      selected.maxReads,
+    )(request, current)
+  }
+}
+
+///|
+async fn InstalledRegisteredEffectWork::project(
+  self : Self,
+  rows : InstalledSavedEffectRows,
+  ordinal : Int32,
+  response : @installed_host.NativeRegisteredEffectSavedResponse,
+) -> Result[
+  @installed_host.NativeRegisteredEffectProjection[@js_http.JsOriginalHttpIssue],
+  @installed_host.NativeLocalInitialHostAttestationIssue,
+] noraise {
+  let value = self.site.project_saved_response(ordinal, response).wait() catch {
+    _ => return Err(HostAttestationUnavailable)
+  }
+  let kind : @effect.EffectResponseProjection = match value.kind() {
+    "provider-response" => ProviderResponse
+    "typed-response" | "typed-success-response" | "typed-failure-response" => TerminalResponse
+    _ => Unverified
+  }
+  if @effect.effect_response_needs_confirmation(kind, () => value.has_evidence()) {
+    let confirmation = rows.prepare_confirmation(ordinal, response, value)
+    guard confirmation.supplied() else {
+      return Err(HostAttestationUnavailable)
+    }
+    let http = confirmation.request().fields()
+    return http.native_operation().map(pair => {
+      let (request, operation) = pair
+      RegisteredConfirmation({
+        resource: http.resource,
+        request,
+        operation,
+        extent: confirmation.extent(),
+        exchange: self.exchange(cid => confirmation.select_http(cid)),
+        project: answer => confirmation.project_response(
+          answer.use_cid, answer.status, answer.body,
+          @connector_io.http_status_succeeded(answer.status),
+          FixedArray::from_array(answer.headers.map(header => header.name)),
+          FixedArray::from_array(answer.headers.map(header => header.value)),
+        ),
+      })
+    })
+  }
+  match (kind, value.outcome_wire()) {
+    (TerminalResponse, Some(wire)) => Ok(RegisteredTerminal(wire))
+    _ => Err(HostAttestationUnavailable)
+  }
+}
+
+///|
+fn InstalledRegisteredEffectWork::borrow(
+  self : Self,
+  input : @installed_host.NativeRegisteredEffectRecoveryRead,
+) -> Result[
+  @installed_host.NativeRegisteredEffectApplication[@js_http.JsOriginalHttpIssue],
+  @installed_host.NativeLocalInitialHostAttestationIssue,
+] {
+  let rows = self.mapping.borrow_saved_rows(input)
+  guard rows.supplied() else {
+    return Err(HostAttestationUnavailable)
+  }
+  Ok({
+    extent: rows.extent(),
+    confirmation_extent: rows.confirmation_extent(),
+    request: ordinal => rows.request(ordinal),
+    exchange: (ordinal, key_cid, request_cid) => {
+      self.exchange(cid => rows.select_http(ordinal, key_cid, request_cid, cid))
+    },
+    unsent: InvalidOriginalHttpRequest,
+    project: (ordinal, response) => self.project(rows, ordinal, response),
+    return_transport: () => self.return_transport(),
+  })
+}
+
+///|
+async fn InstalledLocalSdkLease::drive_original_effect_target(
+  self : Self,
+  selected : @installed_host.NativeLocalCheckpointSelection,
+  now : () -> Double,
+  site : NodeConfiguredHttpsSite,
+  configured_reviewer : (String, () -> Bytes?)?,
+) -> Result[@installed_host.NativeClientSavedRunState, InstalledLocalRuntimeIssue] noraise {
+  let original = self.original
+  let (work, journal, runtime) = match original.open_checkpoint_answer(Some(self.connection)) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  let result = journal.with_original_read_async(async fn(_) noraise {
+    let policy = match installed_checkpoint_run_policy(journal, runtime, configured_reviewer) {
+      Ok(policy) => policy
+      Err(issue) => return Err(issue)
+    }
+    guard policy.sdk_publication_store() is Some(installation) else {
+      return Err(Adoption(CustodyLost))
+    }
+    let (saved, operation, store) = match
+      work.open_saved_effect_answer(original, journal, runtime, installation) {
+      Ok(value) => value
+      Err(issue) => return Err(issue)
+    }
+    let continuation = match saved.restore_application_in_original_read(
+      original.request_limits,
+      journal,
+      operation,
+      store,
+      runtime,
+      policy,
+      installation,
+      selected,
+      now(),
+      configured_reviewer~,
+    ) {
+      Ok(continuation) => continuation
+      Err(issue) => return Err(installed_saved_effect_answer_issue(issue))
+    }
+    defer {
+      if work.registered_effect is Some(registered) {
+        registered.active = false
+      }
+    }
+    saved.continue_application_in_original_read(
+      journal, operation, store, policy, installation, continuation, now,
+      input => {
+        let mapping = site.borrow_effect_mapping(policy.source_diagnostic_visibility(journal))
+        guard mapping.supplied() else { return Err(HostAttestationUnavailable) }
+        let registered = {site, mapping, active: true, transport: None, returning: None}
+        work.registered_effect = Some(registered)
+        registered.borrow(input)
+      },
+      stop=site.stop_port(),
+    ).map_err(installed_saved_effect_answer_issue)
+  }).map_err(issue => Adoption(issue)).bind(value => value)
+  let returned = original.close_checkpoint_answer()
+  result.bind(state => returned.map(_ => state))
+}

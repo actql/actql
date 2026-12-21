@@ -97,6 +97,8 @@ import {installedEffectSavedControlEntryLimit, installedEffectSavedControlRespon
 import {installedRowCredentialOperationSite} from './installed-row-source.mjs';
 import {createHash} from 'node:crypto';
 import {types as nodeTypes} from 'node:util';
+import {bindInstalledEffectHttpExchange} from './installed-effect-http-transport.mjs';
+import {finalizedRowHttpRecovery} from './installed-row-effect-standard-write.mjs';
 import {createInstalledRowEffectDriverControls} from './installed-row-effect-driver.mjs';
 import {createInstalledRowEffectConstruction} from './installed-row-effect-construction.mjs';
 import {createInstalledRowEffectClaims, createInstalledRowEffectRecoveryEntries} from './installed-row-effect-claims.mjs';
@@ -245,7 +247,10 @@ type CreateTargetLoan = Readonly<{
   retainRecovery(keys: readonly unknown[]): Promise<Readonly<{kind: string; observationCid: string; wire: string}>>;
   close(): Promise<boolean>;
 }>;
-const createTargetLoans = new WeakMap<Owner, (input: CreateTargetInput) => CreateTargetLoan>();
+const createTargetLoans = new WeakMap<Owner, Readonly<{
+  borrow(input: CreateTargetInput): CreateTargetLoan;
+  savedCapability(body: SavedCreatePreview, mapping: InstalledMapping, requests: readonly unknown[]): string;
+}>>();
 const ROUTING_VERSION = 'actql-installed-row-effect-routing/0.1';
 
 const CAPABILITY_VERSION = 'actql-installed-row-effect-capability/0.1';
@@ -430,7 +435,150 @@ export function borrowInstalledRowEffectCreateTargets(adapter: object, input: Cr
   if (owner === undefined || !('connection' in owner)) fail('ForeignInstalledEffectOccurrence');
   const borrow = createTargetLoans.get(owner);
   if (borrow === undefined) fail('InstalledEffectCaptureConstructionUnavailable');
-  return borrow(input);
+  return borrow.borrow(input);
+}
+
+type SavedCreateInput = Readonly<{
+  previewWire: string;
+  recovery: Readonly<{kind: string; observation_cid: string; wire: string}>;
+  keys: readonly unknown[];
+  signal: AbortSignal;
+  current(): boolean;
+  reserveRecovery(extent: object, previewWire: string, recoveryWire: string, rows: number): boolean;
+}>;
+type SavedCreateHead = Readonly<{dispatchKeyCid: string; requestCid: string}>;
+type SavedCreateReceipt = Readonly<{
+  observation: Readonly<{useCid: string; statusCode: number; body: Uint8Array}>;
+  headers?: unknown;
+}>;
+function savedCreateProjection(projected: unknown) {
+  const value = projected as {kind?: string; providerEvidence?: unknown; outcome?: unknown} | undefined;
+  return {
+    kind: value?.kind,
+    providerEvidence: value?.providerEvidence,
+    outcomeWire: value?.outcome === undefined ? undefined : canonicalJson(value.outcome),
+  };
+}
+type SavedCreatePreview = Readonly<{invocation_cid: string; effects: readonly Readonly<{
+  effect_id: string; effect_kind: string; source_binding_cid: string;
+  capability_evidence_cid: string; target: string; mapping: string; resolved_mapping_contract_cid: string;
+  row_order: readonly string[];
+  changes: readonly Readonly<{row_preview_cid: string; row_idempotency_key: string; after?: {value?: unknown}}>[];
+}>[]}>;
+
+// Native lends its authenticated Capture, Preview and keys in dispatch order.
+// The saved Read funds this registered recovery extent and the actual
+// Preview input before the first decode. The loan has no authority to send.
+export function borrowInstalledRowEffectSavedCreate(adapter: object, input: SavedCreateInput) {
+  const owner = rowInstallations.get(adapter);
+  if (owner === undefined || !('connection' in owner)) fail('ForeignInstalledEffectOccurrence');
+  const {owned, moon, bindingCid, connection, connectorRevision} = owner;
+  const driver = finalizedRowHttpRecovery(owned), target = createTargetLoans.get(owner);
+  const recipe = owner.managedPlanRecipes === undefined ? owner.managedPlanRecipe : owner.managedPlanRecipes.create;
+  const recovery = recipe?.recoveryConstruction;
+  const extent = recovery === undefined ? undefined : recipe?.memberOperations[recovery.operationIndex]?.extent;
+  const writeSlot = recipe?.credentialOperations?.find(operation => operation.phase === 'write');
+  const physicalExtent = writeSlot === undefined ? undefined : recipe?.rowOperations[writeSlot.operationIndex]?.extent;
+  const confirmationSlot = recipe?.credentialOperations?.find(operation => operation.phase === 'resume-confirm');
+  const confirmationExtent = confirmationSlot === undefined ? undefined : recipe?.rowOperations[confirmationSlot.operationIndex]?.extent;
+  const current = () => {
+    if (!input.current()) fail('OriginalEffectTargetUnavailable');
+  };
+  current();
+  if (driver === undefined || target === undefined || extent === undefined || physicalExtent === undefined ||
+      recovery?.inputExtent !== undefined || owner.resources !== undefined || owned.issueCapability !== undefined) {
+    fail('InstalledEffectRecoveryUnavailable');
+  }
+  const site = installedRowCredentialOperationSite(owner.site.credential);
+  if (!('construction' in site) || site.construction === undefined) fail('InstalledEffectRecoveryUnavailable');
+  const {authority} = site.construction.issuer;
+  const credential = {scope: site.construction.scope, maxSecretBytes: site.construction.limits.maxSecretBytes,
+    ca: site.credential.ca, resolveSecret: site.credential.resolveSecret, now: site.credential.now};
+  if (typeof input.previewWire !== 'string' || !input.previewWire.isWellFormed() ||
+      Buffer.byteLength(input.previewWire) > owner.limits.preview.maxWireBytes ||
+      !input.reserveRecovery(extent, input.previewWire, input.recovery.wire, input.keys.length)) fail('InstalledEffectRecoveryUnavailable');
+  current();
+  const body = JSON.parse(input.previewWire) as SavedCreatePreview;
+  const preview = body?.effects?.[0];
+  if (body?.effects?.length !== 1 || preview?.effect_kind !== 'create' ||
+      preview.source_binding_cid !== bindingCid || !Array.isArray(preview.changes) ||
+      !Array.isArray(preview.row_order) || preview.changes.length === 0 ||
+      input.keys.length !== preview.changes.length ||
+      preview.changes.length > owner.limits.maxRows) fail('InstalledEffectContinuationMismatch');
+  const mapping = owner.installed.find(candidate =>
+    candidate.mappingCid === preview.resolved_mapping_contract_cid &&
+    candidate.mappingRef === preview.mapping && candidate.target === preview.target &&
+    candidate.rules.some(rule => rule.effect_kind === 'create'));
+  if (mapping === undefined) fail('InstalledRowEffectMappingNotInstalled');
+  const order = moon.clientEffectPreviewSourceIndexes(preview, () => fail('InstalledRowEffectPreviewOrderMismatch'));
+  const effect = runtimeCore(moon).effectApplicationControl;
+  const requestTags = new Array<string>(input.keys.length);
+  for (const [index, sourceIndex] of order.entries()) {
+    const tag = effect.dispatchKeyCid(input.keys[index]);
+    if (tag !== preview.changes[sourceIndex].row_idempotency_key) fail('InstalledRowEffectPreviewOrderMismatch');
+    requestTags[sourceIndex] = tag;
+  }
+  const {kind, observation_cid: observationCid, wire} = input.recovery;
+  const {requests: [restored]} = driver.recoverMemberRequests({
+    members: [{kind: 'create', resource: mapping.resource}], body,
+    durable: {connectorRecovery: [{memberIndex: 0, kind, observationCid, wire}]},
+    memberIndexes: [0], requestTags: [requestTags],
+  });
+  current();
+  if (target.savedCapability(body, mapping, restored) !== preview.capability_evidence_cid) {
+    fail('InstalledRowEffectInstallationChanged');
+  }
+  const rows = order.map(sourceIndex => {
+    const request = restored[sourceIndex], dispatchKeyCid = requestTags[sourceIndex];
+    const projected = driver.projectRequest(request, dispatchKeyCid);
+    if (projected.secretPath === undefined) fail('InstalledEffectCredentialSelectionUnavailable');
+    return {request, projection: Object.freeze({
+      ...projected, secretPath: projected.secretPath, authority, bindingCid, connection, connectorRevision, dispatchKeyCid,
+    })};
+  });
+  const row = (rowIndex: number, head?: SavedCreateHead) => {
+    current();
+    const selected = rows[rowIndex];
+    if (selected === undefined ||
+        (head !== undefined && (head.dispatchKeyCid !== selected.projection.dispatchKeyCid ||
+          head.requestCid !== selected.projection.requestCid))) fail('InvalidInstalledRowEffectDispatch');
+    return selected;
+  };
+  return Object.freeze({
+    physicalExtent,
+    confirmationExtent,
+    projectRequest: (rowIndex: number, head?: SavedCreateHead) => row(rowIndex, head).projection,
+    prepareExchange(rowIndex: number, head: SavedCreateHead, grantCid: string) {
+      const selected = row(rowIndex, head);
+      return bindInstalledEffectHttpExchange(selected.projection, credential, grantCid, input.signal,
+        () => { row(rowIndex, head); });
+    },
+    prepareConfirmation(rowIndex: number, head: SavedCreateHead, providerEvidence: unknown) {
+      const selected = row(rowIndex, head), confirmation = driver.confirmation;
+      if (confirmation === undefined || confirmationExtent === undefined) fail('InstalledEffectConfirmationPlanUnavailable');
+      const projected = confirmation.projectRequest(selected.request, providerEvidence);
+      const request = Object.freeze({...projected, secretPath: selected.projection.secretPath});
+      return Object.freeze({
+        request, physicalExtent: confirmationExtent,
+        prepareExchange(grantCid: string) {
+          return bindInstalledEffectHttpExchange(request, credential, grantCid, input.signal,
+            () => { row(rowIndex, head); });
+        },
+        projectResponse(receipt: SavedCreateReceipt & {accepted: boolean}) {
+          row(rowIndex, head);
+          return savedCreateProjection(confirmation.projectResponse(selected.request, providerEvidence, receipt));
+        },
+      });
+    },
+    projectResponse(rowIndex: number, head: SavedCreateHead, receipt: SavedCreateReceipt) {
+      const selected = row(rowIndex, head);
+      if (receipt.observation.body.byteLength > selected.projection.maxResponseBytes) {
+        fail('InstalledEffectRecoveryUnavailable');
+      }
+      return savedCreateProjection(owned.project({request: selected.request, ...receipt}));
+    },
+    close() { rows.length = 0; },
+  });
 }
 
 function createRowEffectStage(owners: readonly [Owner], environmentWire: string): SingleStage;
@@ -619,7 +767,7 @@ function createRowEffectStage(owners: readonly Owner[], environmentWire: string,
   }
   const {installed, installedCommands, connectorId, bindingCid,
     connectorRegistration, connectorRevision, connection, site, sourceInitialization} = singular;
-  createTargetLoans.set(singular, input => {
+  const borrowCreateTarget = (input: CreateTargetInput): CreateTargetLoan => {
     const {prepared, identity, compilation, managed, plan, invocation, signal, current: assertOriginal} = input;
     let proposalRows: CreateTargetInput['proposals'] | undefined = input.proposals;
     const current = (): undefined => {
@@ -784,6 +932,16 @@ function createRowEffectStage(owners: readonly Owner[], environmentWire: string,
         return closingFlight;
       },
     });
+  };
+  createTargetLoans.set(singular, {
+    borrow: borrowCreateTarget,
+    savedCapability(body, mapping, requests) {
+      const member = retainMember<RowMember>(singular, {kind: 'create', effectId: body.effects[0].effect_id,
+        memberIndex: 0, mapping, resource: mapping.resource});
+      const entries = requests.map(request => ({request, requestCid: singular.owned.requestCid(request)}));
+      return admitCapability(member, entries, undefined, body.invocation_cid,
+        memberDispatch(body.invocation_cid, member)).identity;
+    },
   });
   let constructionClosed = false;
   const adapter = Object.freeze({

@@ -36,7 +36,7 @@ fn read_client_effect_response_record(
 }
 
 ///|
-fn require_client_file_response_binding(
+fn require_client_effect_response_binding(
   record : NativeClientRunRecord,
   dispatch : @effect.EffectLedgerEntry,
   response : @host.ClientEffectJournalResponse,
@@ -78,9 +78,10 @@ fn effect_ledger_custody_with_responses(
         match saved {
           None => Ok(None)
           Some(response) =>
-            require_client_file_response_binding(record, entry, response).map(_ => {
-              Some(response.metadata)
-            })
+            require_client_effect_response_binding(record, entry, response).map(_ => {
+                Some(response.metadata)
+              },
+            )
         }
       })
     },
@@ -399,17 +400,17 @@ type NativeResumeEffectGrantRetention = (
 fn confirm_approved_effect_http_response_commit(
   store : @publication_store.Store,
   database : @sqlite.Database,
-  result : Result[Unit, NativeLocalAdoptionIssue],
+  result : Result[Unit, NativeLocalInitialHostAttestationIssue],
   staged : @host.ClientJournalPhysicalWritePlan?,
-) -> Result[Unit, NativeLocalAdoptionIssue] {
+) -> Result[Unit, NativeLocalInitialHostAttestationIssue] {
   guard result is Err(unconfirmed) else { return result }
   let observation : @host.ClientJournalCommitObservation[
     Unit,
     Unit,
     Unit,
-    NativeLocalAdoptionIssue,
+    NativeLocalInitialHostAttestationIssue,
   ] = match unconfirmed {
-    Journal(
+    HostAttestationJournal(
       JournalStepFailed(
         SqlStep(@sqlite.Commit, _)
         | ScopeStep(@sqlite.Commit, _, _),
@@ -465,6 +466,7 @@ async fn[Cause] NativeLocalEffectResumeOriginal::drive_approved_effect_row_http_
   send : @host.ClientEffectHttpSend[Cause],
   max_response_bytes : Int32,
   retain_resume_grant? : NativeResumeEffectGrantRetention,
+  controlled? : NativeLocalStoreOperation,
 ) -> Result[
   @effect.EffectSendClaim[
     NativeClientEffectHttpObservation[Cause],
@@ -483,43 +485,49 @@ async fn[Cause] NativeLocalEffectResumeOriginal::drive_approved_effect_row_http_
       let store = read.owner.store
       Some(write => {
         let mut staged = None
-        let result = capture
-          .with_original_read(_ => {
-            capture.with_original_journal_queries((host, queries) => {
+        let result = self.with_approved_effect_read(
+          () => {
+            capture
+            .with_original_journal_queries((host, queries) => {
               write(host.journal, queries.operation_access(), plan => {
                 staged = Some(plan)
               }).map_err(issue => Journal(issue))
             })
-          })
-          .bind(result => result)
+            .map_err(issue => {
+              match issue {
+                Journal(cause) => HostAttestationJournal(cause)
+                _ => HostAttestationOriginal(issue)
+              }
+            })
+          },
+          controlled?,
+        )
         confirm_approved_effect_http_response_commit(
           store,
           self.host.database,
           result,
           staged,
-        ).map_err(issue => {
-          match issue {
-            Journal(cause) => HostAttestationJournal(cause)
-            _ => HostAttestationOriginal(issue)
-          }
-        })
+        )
       })
     }
     _ => None
   }
   run_native_effect_http_with_journal(
     () => {
-      self.with_approved_effect_read(() => {
-        self.dispatch_row_with_resume_grant(
-          preview,
-          member_index,
-          row_index,
-          locator,
-          key,
-          basis,
-          retain_resume_grant?,
-        )
-      })
+      self.with_approved_effect_read(
+        () => {
+          self.dispatch_row_with_resume_grant(
+            preview,
+            member_index,
+            row_index,
+            locator,
+            key,
+            basis,
+            retain_resume_grant?,
+          )
+        },
+        controlled?,
+      )
     },
     send,
     max_response_bytes,

@@ -6,10 +6,20 @@ fn[T] InstalledLocalRuntime::with_installed_source_control_read(
   observe : (@installed_host.NativeLocalJournalCapture) -> T,
 ) -> Result[T, @installed_host.NativeLocalAdoptionIssue] {
   guard self.journal is Some(journal) else { return Err(Closed) }
-  match self.submission {
+  let active = match self.submission {
+    Some(submission) => Some(submission.publication_store)
+    None => self.checkpoint_answer.bind(work => {
+      if work.registered_effect is Some(effect) && effect.active {
+        Some(work.publication_store)
+      } else {
+        None
+      }
+    })
+  }
+  match active {
     None => journal.with_original_read(_ => observe(journal))
-    Some(submission) => {
-      guard submission.publication_store.operation is Some(operation) else {
+    Some(store) => {
+      guard store.operation is Some(operation) else {
         return Err(OriginalResourceScopePending)
       }
       operation.with_original_source_control_read(observe)

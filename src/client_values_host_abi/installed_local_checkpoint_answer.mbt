@@ -5,6 +5,7 @@ priv struct InstalledLocalCheckpointAnswerWork {
   connection : @host.ClientLocalConnectionLease?
   publication_store : InstalledLocalStoreAccess
   mut effect : @installed_host.NativeLocalSavedEffectAnswer?
+  mut registered_effect : InstalledRegisteredEffectWork?
 }
 
 ///|
@@ -26,7 +27,7 @@ pub(all) struct InstalledLocalSignedCheckpointItem {
 ///|
 // The SDK admits the bounded batch before invoking the bridge. The entire
 // batch returns its Journal and Store loans before Work may take ownership.
-fn resolve_installed_local_model_checkpoint_batch(
+fn resolve_installed_local_checkpoint_batch(
   lease : InstalledLocalSdkLease,
   items : FixedArray[InstalledLocalSignedCheckpointItem],
   now : () -> Double,
@@ -153,7 +154,13 @@ fn InstalledLocalRuntime::close_checkpoint_answer(
 ) -> Result[Unit, InstalledLocalRuntimeIssue] {
   match self.checkpoint_answer {
     None => Ok(())
-    Some(work) =>
+    Some(work) => {
+      if work.registered_effect is Some(registered) {
+        if !registered.close() {
+          return Err(Adoption(OriginalResourceScopePending))
+        }
+        work.registered_effect = None
+      }
       (match work.effect {
         None =>
           work.publication_store.close().map_err(issue => Submission(issue))
@@ -180,6 +187,7 @@ fn InstalledLocalRuntime::close_checkpoint_answer(
               })
           }
       }).map(_ => self.checkpoint_answer = None)
+    }
   }
 }
 
@@ -229,6 +237,7 @@ pub fn client_installed_configured_https_resolve(
   items : FixedArray[InstalledLocalSignedCheckpointItem],
   now : () -> Double,
   yield_turn : () -> @js_async.Promise[Bool],
+  site : NodeConfiguredHttpsSite,
 ) -> Result[String, String] {
   guard original.configured_https_scope is Some(_) else {
     return Err("CheckpointAnswerDenied")
@@ -243,10 +252,11 @@ pub fn client_installed_configured_https_resolve(
       connection.seal()
       connection.release()
     }
-    let started = lease.start_original_model_targets(
+    let started = lease.start_original_checkpoint_targets(
       targets,
       now,
       yield_turn,
+      site,
       configured_reviewer=reviewer,
     )
     if started is Ok(Some(work)) {
@@ -469,20 +479,10 @@ fn[T] with_installed_checkpoint_store(
     @installed_host.NativeLocalPackagedRuntime,
   ) -> Result[T, InstalledLocalRuntimeIssue],
 ) -> Result[T, InstalledLocalRuntimeIssue] {
-  guard connection.map(lease => lease.is_open()).unwrap_or(true) &&
-    original.journal is Some(journal) &&
-    original.runtime is Some(runtime) &&
-    original.submission is None &&
-    original.saved_read is None &&
-    original.checkpoint_answer is None else {
-    return Err(Adoption(OriginalResourceScopePending))
+  let (work, journal, runtime) = match original.open_checkpoint_answer(connection) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
   }
-  let work = {
-    connection,
-    publication_store: local_store_access(),
-    effect: None,
-  }
-  original.checkpoint_answer = Some(work)
   let reply = journal
     .with_original_read(_ => perform(original, work, journal, runtime))
     .map_err(issue => Adoption(issue))
@@ -492,6 +492,36 @@ fn[T] with_installed_checkpoint_store(
     Err(issue) => Err(issue)
     Ok(value) => returned.map(_ => value)
   }
+}
+
+///|
+fn InstalledLocalRuntime::open_checkpoint_answer(
+  self : Self,
+  connection : @host.ClientLocalConnectionLease?,
+) -> Result[
+  (
+    InstalledLocalCheckpointAnswerWork,
+    @installed_host.NativeLocalJournalCapture,
+    @installed_host.NativeLocalPackagedRuntime,
+  ),
+  InstalledLocalRuntimeIssue,
+] {
+  guard connection.map(lease => lease.is_open()).unwrap_or(true) &&
+    self.journal is Some(journal) &&
+    self.runtime is Some(runtime) &&
+    self.submission is None &&
+    self.saved_read is None &&
+    self.checkpoint_answer is None else {
+    return Err(Adoption(OriginalResourceScopePending))
+  }
+  let work = {
+    connection,
+    publication_store: local_store_access(),
+    effect: None,
+    registered_effect: None,
+  }
+  self.checkpoint_answer = Some(work)
+  Ok((work, journal, runtime))
 }
 
 ///|
