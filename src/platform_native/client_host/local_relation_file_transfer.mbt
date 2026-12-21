@@ -1176,7 +1176,7 @@ pub fn NativeLocalJournalCapture::prepare_file_site_installation(
   }
   self
   .with_original_read(_ => {
-    self.with_current_adoption_material_in_original_read((host, _, _) => {
+    self.with_current_adoption_material_in_original_read((host, material, _) => {
       host
       .execution_site_configuration_original()
       .bind(configuration => {
@@ -1184,8 +1184,8 @@ pub fn NativeLocalJournalCapture::prepare_file_site_installation(
           configuration.execution_site_gateway_file() is Some(gateway_file) else {
           return Ok(None)
         }
-        host
-        .admit_execution_site_original(configuration, self.crypto)
+        self
+        .admit_execution_site_original(host, material, configuration)
         .bind(selected => {
           guard selected is Some(site) &&
             site.file_producer is Some(producer) &&

@@ -200,16 +200,20 @@ fn NativeLocalHostConnection::execution_site_configuration_original(
 }
 
 ///|
-fn NativeLocalHostConnection::admit_execution_site_original(
+fn NativeLocalJournalCapture::admit_execution_site_original(
   self : Self,
+  host : NativeLocalHostConnection,
+  material : @host.ClientLocalAdoptedHostMaterial[
+    @sqlite.Database,
+    NativeLocalAdoptionIssue,
+  ],
   configuration : @host.ClientHostSignerConfiguration,
-  crypto : @crypto.Library,
 ) -> Result[NativeLocalExecutionSite?, NativeLocalAdoptionIssue] {
   guard configuration.execution_site_files() is Some(files) else {
     return Ok(None)
   }
-  let select = (name : String) => self.session.selected_configuration(name)
-  admit_original_execution_site(select, files, crypto).bind(original => {
+  let select = (name : String) => host.session.selected_configuration(name)
+  admit_original_execution_site(select, files, self.crypto).bind(original => {
     let site = {
       ..original,
       receiver_registration: configuration.execution_site_receiver_registration(),
@@ -217,30 +221,48 @@ fn NativeLocalHostConnection::admit_execution_site_original(
     guard configuration.file_producer_selection() is Some(producer) else {
       return Ok(Some(site))
     }
-    admit_original_execution_site(
-      select,
-      producer.site,
-      crypto,
-      verified=Some((files, site)),
-    )
-    .bind(source => admit_original_file_producer(source, site, producer))
-    .map(file_producer => Some({ ..site, file_producer: Some(file_producer), }))
+    let authority = match producer.coordinator_authority {
+      Some(pinned) => Ok(pinned)
+      None => self.file_site_coordinator_scope_in_original_read(host, material)
+    }
+    authority.bind(coordinator_authority => {
+      admit_original_execution_site(
+        select,
+        producer.site,
+        self.crypto,
+        verified=Some((files, site)),
+      )
+      .bind(source => {
+        admit_original_file_producer(
+          source, site, producer, coordinator_authority,
+        )
+      })
+      .map(file_producer => {
+        Some({ ..site, file_producer: Some(file_producer), })
+      })
+    })
   })
 }
 
 ///|
-fn NativeLocalHostConnection::execution_site_original(
+/// The configured Host and the Local Host expose their original submission
+/// scope through the same Read used to select the Site.
+fn NativeLocalJournalCapture::file_site_coordinator_scope_in_original_read(
   self : Self,
-  crypto : @crypto.Library,
-) -> Result[NativeLocalExecutionSite?, NativeLocalAdoptionIssue] {
-  self
-  .execution_site_configuration_original()
-  .bind(configuration => {
-    match configuration {
-      Some(value) => self.admit_execution_site_original(value, crypto)
-      None => Ok(None)
-    }
-  })
+  host : NativeLocalHostConnection,
+  material : @host.ClientLocalAdoptedHostMaterial[
+    @sqlite.Database,
+    NativeLocalAdoptionIssue,
+  ],
+) -> Result[String, NativeLocalAdoptionIssue] {
+  if host.configured_https_policy is Some(policy) {
+    return Ok(@host.client_local_node_values_installed_scope_cid(policy))
+  }
+  let (principal, connection) = match self.retained_operator_settings() {
+    Some((settings, _, _)) => (settings.principal, settings.connection)
+    None => @host.client_local_product_default_control()
+  }
+  self.operation_scope(host, material, principal, connection)
 }
 
 ///|
@@ -249,8 +271,15 @@ fn NativeLocalHostConnection::execution_site_original(
 pub fn NativeLocalJournalCapture::execution_site_in_original_read(
   self : Self,
 ) -> Result[NativeLocalExecutionSite?, NativeLocalAdoptionIssue] {
-  self.with_current_adoption_material_in_original_read((host, _, _) => {
-    host.execution_site_original(self.crypto)
+  self.with_current_adoption_material_in_original_read((host, material, _) => {
+    host
+    .execution_site_configuration_original()
+    .bind(configuration => {
+      match configuration {
+        Some(value) => self.admit_execution_site_original(host, material, value)
+        None => Ok(None)
+      }
+    })
   })
 }
 

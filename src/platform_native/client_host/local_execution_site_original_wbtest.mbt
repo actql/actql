@@ -5,6 +5,7 @@ fn execution_site_fixture(
   target_triple : String,
   altered_signature : Bool,
   file_producer~ : Bool = false,
+  pin_coordinator~ : Bool = true,
   receiver~ : Bool = false,
   receiver_budget~ : Bool = false,
   producer_budget_cid~ : String = execution_site_producer_budget_cid,
@@ -27,6 +28,14 @@ fn execution_site_fixture(
       .replace_all(old="SOURCE", new=execution_site_test_cid("4"))
       .replace_all(old="DESTINATION", new=execution_site_test_cid("5"))
       .replace_all(old="ROUTE", new=execution_site_test_cid("6"))
+    let producer = if pin_coordinator {
+      producer
+    } else {
+      producer.replace_all(
+        old="\"coordinator_authority\":\"main-coordinator\",",
+        new="",
+      )
+    }
     let producer = match producer_store_root {
       Some(path) =>
         producer.strip_suffix("}").unwrap().to_owned() +
@@ -222,11 +231,12 @@ test "Local and HTTPS return one original File Site and its gateway after the ad
       @local_journal.open_host_journal, @local_journal.open_configured_https_host_journal,
     ] {
     for
-      (producer, receiver, gateway) in [
-        (false, false, false),
-        (true, false, true),
-        (true, true, false),
-        (true, true, true),
+      (producer, receiver, gateway, pin) in [
+        (false, false, false, true),
+        (true, false, true, true),
+        (true, true, false, true),
+        (true, true, true, true),
+        (true, true, true, false),
       ] {
       let open = execution_site_fixture(
         execution_site_runtime_bundle_cid,
@@ -235,6 +245,7 @@ test "Local and HTTPS return one original File Site and its gateway after the ad
         file_producer=producer,
         receiver~,
         gateway~,
+        pin_coordinator=pin,
       )
       let (journal, close) = open(journal_open)
       defer close()
@@ -263,10 +274,21 @@ test "Local and HTTPS return one original File Site and its gateway after the ad
         assert_eq(certificates, [
           "destination certificate", "producer certificate",
         ])
+        let authority = if pin {
+          "main-coordinator"
+        } else {
+          let (principal, connection) = @host.client_local_product_default_control()
+          journal
+          .with_original_read(_ => {
+            journal.authority_scope_cid_in_original_read(principal, connection)
+          })
+          .unwrap()
+          .unwrap()
+        }
         assert_true(
           @remote_site.prepare_coordinator_dispatch_intent(
             original.coordinator,
-            execution_site_test_dispatch("main-coordinator", cid("1"), cid("2")),
+            execution_site_test_dispatch(authority, cid("1"), cid("2")),
           )
           is Ok(_),
         )

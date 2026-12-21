@@ -387,6 +387,11 @@ binds the loaded Host module to `node_host_module`. The Native Resident binds it
 loaded executable to `runtime_executable`. Each process retains its own holding
 in its active Bundle Store.
 
+The File producer can pin `coordinator_authority` in its Host configuration.
+With the field omitted, the producer and Coordinator use the submission scope
+of the same adopted Host. A receiver can obtain this scope from the Client's
+submission epoch when it selects its existing Coordinator authority.
+
 Finalization stores this manifest and the selected original bytes in the
 existing SQLite transaction with Submission epoch custody and final adoption.
 Reopening checks the selected manifest and original bytes, source generations

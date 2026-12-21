@@ -6621,7 +6621,7 @@ pub fn ClientHostExecutionSiteTransferReceiverLimits::manifest_chunks(Self) -> I
 pub struct ClientHostFileProducerSelection {
   site : ClientHostExecutionSiteFiles
   runtime_store : ClientHostFileProducerStoreSelection?
-  coordinator_authority : String
+  coordinator_authority : String?
   operation_capability_cid : String
   evidence_issuer_capability_cid : String
   budget : @remote_site_protocol.RemoteDispatchBudget

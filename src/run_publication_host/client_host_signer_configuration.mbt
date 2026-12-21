@@ -174,7 +174,7 @@ pub struct ClientHostFileProducerStoreSelection {
 pub struct ClientHostFileProducerSelection {
   site : ClientHostExecutionSiteFiles
   runtime_store : ClientHostFileProducerStoreSelection?
-  coordinator_authority : String
+  coordinator_authority : String?
   operation_capability_cid : String
   evidence_issuer_capability_cid : String
   budget : @remote.RemoteDispatchBudget
@@ -383,6 +383,13 @@ fn host_file_producer_selection(
     ExplicitNull =>
       raise HostSignerConfigurationStop(InvalidHostSignerConfiguration)
   }
+  let coordinator_authority = match
+    @decode.field(fields, "coordinator_authority") {
+    Missing => None
+    Present(value) => Some(host_signer_text(value))
+    ExplicitNull =>
+      raise HostSignerConfigurationStop(InvalidHostSignerConfiguration)
+  }
   let operation_capability_cid = host_selected_text(
     fields, "operation_capability_cid",
   )
@@ -411,7 +418,7 @@ fn host_file_producer_selection(
   {
     site,
     runtime_store,
-    coordinator_authority: host_selected_text(fields, "coordinator_authority"),
+    coordinator_authority,
     operation_capability_cid,
     evidence_issuer_capability_cid,
     budget,

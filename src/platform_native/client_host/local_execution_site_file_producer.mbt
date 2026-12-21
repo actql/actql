@@ -16,6 +16,7 @@ fn admit_original_file_producer(
   source : NativeLocalExecutionSite,
   destination : NativeLocalExecutionSite,
   selected : @host.ClientHostFileProducerSelection,
+  coordinator_authority : String,
 ) -> Result[NativeLocalFileProducer, NativeLocalAdoptionIssue] {
   if source.binding.site_key == destination.binding.site_key {
     return Err(InvalidInput)
@@ -37,7 +38,7 @@ fn admit_original_file_producer(
     budget: selected.budget,
     movement: {
       dispatch: {
-        coordinator_authority: selected.coordinator_authority,
+        coordinator_authority,
         site_key: binding.site_key,
         runtime_bundle_cid: binding.runtime_revision,
         connector_registration,
