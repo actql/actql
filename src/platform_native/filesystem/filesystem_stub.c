@@ -1311,7 +1311,7 @@ void *actql_native_filesystem_observe_file(
     return observation;
   }
   char *text = actql_copy_text(name, length);
-  if (text == NULL || length <= 0 || !actql_valid_name(text, (size_t)length)) {
+  if (text == NULL || length <= 0 || !actql_valid_file_component(text, (size_t)length)) {
     free(text); return observation;
   }
   struct stat parent;
@@ -1352,7 +1352,7 @@ int32_t actql_native_filesystem_observed_file_current(
   }
   if (!actql_observed_file_root_matches(root, original)) return 1;
   char *text = actql_copy_text(name, length);
-  if (text == NULL || length <= 0 || !actql_valid_name(text, (size_t)length)) {
+  if (text == NULL || length <= 0 || !actql_valid_file_component(text, (size_t)length)) {
     free(text); return 1;
   }
   struct stat current;
@@ -1360,6 +1360,43 @@ int32_t actql_native_filesystem_observed_file_current(
     actql_observed_file_matches(&original->original, &current);
   free(text);
   return matches ? 0 : 1;
+}
+
+
+int64_t actql_native_filesystem_observed_file_mtime_seconds(actql_native_observed_file_stat *value) {
+#ifdef __APPLE__
+  return (int64_t)value->original.st_mtimespec.tv_sec;
+#else
+  return (int64_t)value->original.st_mtim.tv_sec;
+#endif
+}
+
+int32_t actql_native_filesystem_observed_file_mtime_nanos(actql_native_observed_file_stat *value) {
+#ifdef __APPLE__
+  return (int32_t)value->original.st_mtimespec.tv_nsec;
+#else
+  return (int32_t)value->original.st_mtim.tv_nsec;
+#endif
+}
+
+int32_t actql_native_filesystem_directory_entry_kind(
+  actql_native_filesystem_root *root, moonbit_bytes_t name, int32_t length
+) {
+  if (root == NULL || root->fd < 0 ||
+      root->census_cleanup_unconfirmed || root->namespace_cleanup_unconfirmed)
+    return -1;
+  char *text = actql_copy_text(name, length);
+  if (text == NULL || !actql_valid_file_component(text, (size_t)length)) {
+    free(text);
+    return -1;
+  }
+  struct stat entry;
+  int stat_status = fstatat(root->fd, text, &entry, AT_SYMLINK_NOFOLLOW);
+  free(text);
+  if (stat_status != 0) return -1;
+  if (S_ISDIR(entry.st_mode)) return 1;
+  if (S_ISREG(entry.st_mode)) return 2;
+  return 0;
 }
 
 int32_t actql_native_filesystem_observed_file_reader(
@@ -2877,7 +2914,7 @@ void *actql_native_filesystem_open_child_root(
     actql_replace_bounded_error(&child->error, child->diagnostic_ceiling, "directory name allocation failed");
     return child;
   }
-  if (!actql_valid_name(name_text, (size_t)length)) {
+  if (!actql_valid_file_component(name_text, (size_t)length)) {
     free(name_text);
     actql_replace_bounded_error(&child->error, child->diagnostic_ceiling, "invalid directory name");
     return child;

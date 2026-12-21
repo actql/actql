@@ -73,6 +73,18 @@ pub fn Root::observe_file(
   if !valid_object_name(name) {
     return Err(InvalidName)
   }
+  self.observe_file_component(name)
+}
+
+///|
+/// Observe one ordinary file basename relative to the already opened Root.
+pub fn Root::observe_file_component(
+  self : Root,
+  name : String,
+) -> Result[NativeFileObservation, NativeFilesystemIssue] {
+  if !valid_file_component(name) {
+    return Err(InvalidName)
+  }
   let bytes = @utf8.encode(name)
   let stat = observe_file_ffi(self, bytes, bytes.length())
   let kind = observed_file_kind_ffi(stat)
@@ -134,7 +146,7 @@ pub fn NativeFileObservation::open_reader_with_custody(
     Ok(value) => value
     Err(issue) => return Err(reader_open_failure(issue))
   }
-  match self.root.open_reader_with_custody(self.name, generation) {
+  match self.root.open_file_reader_with_custody(self.name, generation) {
     Err(failure) => Err(failure)
     Ok(reader) => {
       let matches = observed_file_reader_ffi(self.root, reader, self.stat)
@@ -218,4 +230,48 @@ pub fn NativeFileObservation::command_component_member(
       @utf8.encode(declared_sha256),
     ),
   )
+}
+
+///|
+#borrow(stat)
+extern "C" fn observed_file_mtime_seconds_ffi(
+  stat : NativeObservedFileStat,
+) -> Int64 = "actql_native_filesystem_observed_file_mtime_seconds"
+
+///|
+#borrow(stat)
+extern "C" fn observed_file_mtime_nanos_ffi(
+  stat : NativeObservedFileStat,
+) -> Int32 = "actql_native_filesystem_observed_file_mtime_nanos"
+
+///|
+pub fn NativeFileObservation::modified(self : Self) -> (Int64, Int32) {
+  (
+    observed_file_mtime_seconds_ffi(self.stat),
+    observed_file_mtime_nanos_ffi(self.stat),
+  )
+}
+
+///|
+#borrow(root, name)
+extern "C" fn directory_entry_kind_ffi(
+  root : Root,
+  name : Bytes,
+  length : Int32,
+) -> Int32 = "actql_native_filesystem_directory_entry_kind"
+
+///|
+/// Passive classification does not follow a symbolic link or select a file.
+pub fn Root::directory_entry_kind(
+  self : Root,
+  name : String,
+) -> Result[NativeDirectoryMemberKind?, NativeFilesystemIssue] {
+  guard valid_file_component(name) else { return Err(InvalidName) }
+  let encoded = @utf8.encode(name)
+  match directory_entry_kind_ffi(self, encoded, encoded.length()) {
+    0 => Ok(None)
+    1 => Ok(Some(Directory))
+    2 => Ok(Some(File))
+    _ => Err(GenerationMismatch)
+  }
 }

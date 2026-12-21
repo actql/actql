@@ -130,6 +130,7 @@ fn NativeLocalJournalCapture::prepare_project_listings(
   principal : String,
   scope : String,
   visible : (String, String) -> Bool,
+  physical_workspace~ : Int64 = 0L,
 ) -> Result[NativeLocalProjectListings?, Unit] {
   guard journal.check_original_read_lifetime() is Ok(_) &&
     journal.opening is JournalAcquired(host) else {
@@ -236,10 +237,9 @@ fn NativeLocalJournalCapture::prepare_project_listings(
     },
   ).bind(check => {
     let current = () => journal.owner_project_current(selected)
-    native_project_listing_sources(original, catalogs, journal, scope, current).map(site => {
-        Some({ check, site, })
-      },
-    )
+    native_project_listing_sources(
+      original, catalogs, journal, scope, current, physical_workspace,
+    ).map(site => Some({ check, site, }))
   })
 }
 
@@ -250,9 +250,11 @@ fn native_project_listing_sources(
   journal : NativeLocalJournalCapture,
   scope : String,
   project_current : () -> Bool,
+  physical_workspace : Int64,
 ) -> Result[NativeLocalSiteSources, Unit] {
   let limits = project_file_listing_limits
   let bytes = limits.max_page_bytes.to_int64()
+  let working = 4L * bytes + physical_workspace
   guard @rows.row_listing_report_inventory(
       limits.max_files.to_int64(),
       bytes,
@@ -265,7 +267,9 @@ fn native_project_listing_sources(
     is Some(driver) &&
     @execution.execution_capacity(
       @execution.execution_capacity_retained_bytes(report) + driver,
-      @execution.execution_capacity_execution_bytes(report) + driver,
+      @execution.execution_capacity_execution_bytes(report) +
+      driver +
+      physical_workspace,
     )
     is Some(report) else {
     return Err(())
@@ -293,7 +297,7 @@ fn native_project_listing_sources(
           limits.max_files,
         ),
         transfer_bytes: bytes,
-        execution_bytes: 4L * bytes,
+        execution_bytes: working,
       })
     },
     read: async fn(
@@ -333,7 +337,7 @@ fn native_project_listing_sources(
               nonce,
               stop,
               bytes,
-              4L * bytes,
+              working,
             )
             is Ok(run) else {
             return project_listing_refused(read=Some(read))
@@ -350,7 +354,7 @@ fn native_project_listing_sources(
               nonce,
               stop,
               bytes,
-              4L * bytes,
+              working,
               expected_ledger=Some(ledger),
             )
             is Ok(run) else {

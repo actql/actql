@@ -156,6 +156,7 @@ fn LocalCommandPreparationOriginal::prepare_business_request(
   intent : @run_host.ClientSubmittedIntent,
   environment : @checked.CheckEnvironment,
   resident : @local_host.NativeLocalResidentSourceSettingsOriginal?,
+  project : @source_publication.PreparedPublishedQueryEnvironment?,
   values_max_rows : Int32?,
 ) -> (
   @local_host.NativeClientSubmittedPreparation,
@@ -181,10 +182,9 @@ fn LocalCommandPreparationOriginal::prepare_business_request(
         stage=Some("request-intake-return"),
       )
     }
-    let (publication, _) = local_command_project_publication(
-      environment,
-      resident~,
-    )
+    let publication = project.unwrap_or_else(() => {
+      local_command_project_publication(environment, resident~).0
+    })
     match
       @local_host.prepare_native_client_authored_request_input(
         parent,
@@ -322,40 +322,39 @@ fn LocalCommandBusinessPreparation::adopt_request_run(
     None
   }
   self.original.with_business_request(self.capture, () => {
-    let captured = match self.file_source {
-      Some(sources) => {
-        guard @local_host.native_client_submitted_preparation(self.preparation)
-          is Computation(prepared) else {
-          stop("LocalBusinessOriginalUnavailable")
-        }
-        match
-          business.file.prepare_request(
-            parent,
-            input,
-            prepared,
-            request,
-            self.installed_contracts,
-            self.assets,
-            query_contracts,
-            declarations=Some(sources),
-          ) {
-          Ok(_) => ()
-          Err(issue) =>
-            local_command_file_preparation_failure(self.original, issue)
-        }
-        true
+    let captured = if self.file_source is Some(_) || self.site is Some(_) {
+      guard @local_host.native_client_submitted_preparation(self.preparation)
+        is Computation(prepared) else {
+        stop("LocalBusinessOriginalUnavailable")
       }
-      None if self.resident_source is Some(_) => {
-        guard resident_root is Some(root) else {
-          stop("LocalBusinessOriginalUnavailable")
-        }
-        match
-          self.prepare_resident_request_capture(parent, input, request, root) {
-          Ok(_) => true
-          Err(issue) => return Err(issue)
-        }
+      match
+        business.file.prepare_request(
+          parent,
+          input,
+          prepared,
+          request,
+          self.installed_contracts,
+          self.assets,
+          query_contracts,
+          declarations=self.file_source,
+          site=self.site,
+        ) {
+        Ok(_) => ()
+        Err(issue) =>
+          local_command_file_preparation_failure(self.original, issue)
       }
-      None => false
+      true
+    } else if self.resident_source is Some(_) {
+      guard resident_root is Some(root) else {
+        stop("LocalBusinessOriginalUnavailable")
+      }
+      match
+        self.prepare_resident_request_capture(parent, input, request, root) {
+        Ok(_) => true
+        Err(issue) => return Err(issue)
+      }
+    } else {
+      false
     }
     let run = match
       selected.adopt_computation_request(

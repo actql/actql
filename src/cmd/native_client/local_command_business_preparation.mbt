@@ -24,6 +24,7 @@ priv struct LocalCommandBusinessPreparation {
   normalization : @run_host.ClientLocalNormalization?
   authoring : @run_host.ClientAuthoringContextPreparation?
   file_source : @local_host.NativeLocalDeclaredFileSources?
+  site : @local_host.NativeLocalSiteSources?
   resident_source : @local_host.NativeLocalResidentSourceSettingsOriginal?
   installed_contracts : @local_values.ClientInstalledSequenceContracts
   assets : @run_host.ClientLocalProductAssets
@@ -125,6 +126,14 @@ fn LocalCommandPreparationOriginal::prepare_business_submission(
     Some(capture),
     settings,
   )
+  let (environment, project) = self.project_directory_context(
+    capture,
+    environment,
+    settings.principal,
+    scope,
+    eligible=configuration.resident_source is None &&
+      configuration.https_source is None,
+  )
   let producer : LocalCommandBusinessInput = {
     root: input_root,
     operation,
@@ -148,6 +157,7 @@ fn LocalCommandPreparationOriginal::prepare_business_submission(
     intent,
     environment,
     configuration.resident_source,
+    project.map(value => value.0),
     run_installation.source_free.bind(values => values.values_max_rows),
   )
   if settings.model_http_installations is Some(_) &&
@@ -196,6 +206,7 @@ fn LocalCommandPreparationOriginal::prepare_business_submission(
             runtime.assets,
             supplied,
             model_installed=model_compilation is Some(_),
+            project_listing=self.file.has_project_listings(),
           ) {
           Ok(value) => value
           Err(ModelSourceUnavailable) =>
@@ -257,6 +268,7 @@ fn LocalCommandPreparationOriginal::prepare_business_submission(
     normalization,
     authoring,
     file_source,
+    site: self.file.source_site_ports(inputs, None, None).0,
     resident_source,
     installed_contracts: match resident_source {
       Some(source) => source.settings.installed_contracts
@@ -389,4 +401,30 @@ fn LocalCommandPreparationOriginal::business_file_declarations(
       original.file_sources,
     ),
   )
+}
+
+///|
+fn LocalCommandPreparationOriginal::project_directory_context(
+  self : Self,
+  capture : @local_host.NativeLocalJournalCapture,
+  environment : @checked.CheckEnvironment,
+  principal : String,
+  scope : String,
+  eligible~ : Bool,
+) -> (
+  @checked.CheckEnvironment,
+  (@source_publication.PreparedPublishedQueryEnvironment, String)?,
+) raise ClientStop {
+  if !eligible || self.business_file_declarations() is Some(_) {
+    return (environment, None)
+  }
+  match
+    self.file.prepare_native_project_directory(
+      capture, environment, principal, scope,
+    ) {
+    Ok(Some((environment, publication, wire))) =>
+      (environment, Some((publication, wire)))
+    Ok(None) => (environment, None)
+    Err(issue) => local_command_file_preparation_failure(self, issue)
+  }
 }

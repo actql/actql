@@ -145,6 +145,18 @@ pub fn Root::open_child_with_custody(
   if !valid_object_name(name) {
     return Err({ original_issue: InvalidName, root: None, })
   }
+  self.open_directory_component_with_custody(name)
+}
+
+///|
+/// Borrow one ordinary directory basename under the same entered Root.
+pub fn Root::open_directory_component_with_custody(
+  self : Root,
+  name : String,
+) -> Result[Root, NativeRootOpenFailure] {
+  if !valid_file_component(name) {
+    return Err({ original_issue: InvalidName, root: None, })
+  }
   if !root_read_available_ffi(self) {
     return Err({ original_issue: scoped_read_refusal(-1), root: None, })
   }

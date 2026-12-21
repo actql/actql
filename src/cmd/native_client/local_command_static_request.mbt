@@ -45,6 +45,7 @@ fn LocalCommandPreparationOriginal::check_original_request(
     input,
     false,
     configuration.resident_source,
+    project_directory=configuration.https_source is None,
   )
   command_check_invalid_exit.val = local_check_invalid_exit(wire)
   local_check_reply(
@@ -165,6 +166,7 @@ fn LocalCheckContext::project_request(
   explain : Bool,
   resident : @local_host.NativeLocalResidentSourceSettingsOriginal?,
   installed_contracts~ : @local_values.ClientInstalledSequenceContracts? = None,
+  project_directory~ : Bool = false,
   explanation_current~ : (() -> Bool)? = None,
 ) -> String raise ClientStop {
   guard original.business is Some(business) &&
@@ -179,15 +181,30 @@ fn LocalCheckContext::project_request(
   if explanation_current is Some(current) && (!explain || !current()) {
     stop("LocalRunStateReadAuthorizationDenied")
   }
-  let (publication, publication_wire) = local_command_project_publication(
-    self.environment,
-    checking=if explain {
-      None
-    } else {
-      Some((capture, self.audience, self.connection))
-    },
-    resident~,
+  let scope = local_host_result(
+    capture.authority_scope_cid_in_original_read(self.audience, self.connection),
   )
+  let (environment, project) = original.project_directory_context(
+    capture,
+    self.environment,
+    self.audience,
+    scope,
+    eligible=project_directory && resident is None,
+  )
+  let (publication, publication_wire) = match project {
+    Some(project) => project
+    None =>
+      local_command_project_publication(
+        environment,
+        checking=if explain {
+          None
+        } else {
+          Some((capture, self.audience, self.connection))
+        },
+        resident~,
+      )
+  }
+  let self = { ..self, environment, }
   let observation = if explain {
     None
   } else {
