@@ -24,8 +24,11 @@ type StringRecord = Record<Transport, RetainedString>;
 type RetainedCohort = {
   mode: Transport;
   directory: string;
+  profileName: string;
   samples: {source: PublicQuerySuccess; ref: RunReference; submissionRef: NonNullable<StartOptions['submissionRef']>}[];
-  expectedSampleNames?: string[];
+  expectedSampleNames: string[];
+  acceptedRuns: number;
+  guardSourceIo: boolean;
   realization: string;
 };
 type ReadyLookup = Extract<Awaited<ReturnType<Client['lookupSubmission']>>, {kind: 'ready'}>;
@@ -76,11 +79,9 @@ async function readRetainedCohort(cohort: RetainedCohort, options: NodeConnectio
   const client = await connect(options);
   try {
     const before = accepted(cohort.directory);
-    assert.ok(cohort.samples.length >= 1 && cohort.samples.length <= 2);
-    if (cohort.expectedSampleNames !== undefined) {
-      assert.deepEqual(cohort.samples.map(sample => sample.source.name), cohort.expectedSampleNames,
-        'Fresh-process Graph reader requires every original boundary sample');
-    }
+    assert.equal(before, cohort.acceptedRuns);
+    assert.deepEqual(cohort.samples.map(sample => sample.source.name), cohort.expectedSampleNames,
+      'Fresh-process reader requires every selected original Result');
     for (const {source, ref, submissionRef} of cohort.samples) {
       const execution = await client.attach(ref);
       assert.equal((await execution.status()).status, 'succeeded');
@@ -101,6 +102,7 @@ async function readRetainedCohort(cohort: RetainedCohort, options: NodeConnectio
       assert.equal((await replayed.status()).status, 'succeeded');
       const lookup = await client.lookupSubmission(submissionRef);
       assert.equal(lookup.kind, 'ready');
+      assert.deepEqual(lookup.submissionRef, submissionRef);
       assert.deepEqual((lookup as ReadyLookup).admission.ref, ref);
       assert.equal(accepted(cohort.directory), before,
         'reopened cohort attach/replay/lookup must preserve the original Run');
@@ -116,7 +118,7 @@ for (const cohort of cohorts) {
   const beforePhysical = physicalDispatches.length;
   await withPackedAdoptedQueryHost(cohort.mode, cohort.directory, cohort.realization, event => {
     if (event === 'physical_start_reserved') physicalDispatches.push(event);
-  }, options => readRetainedCohort(cohort, options));
+  }, options => readRetainedCohort(cohort, options), cohort.guardSourceIo);
   assert.equal(physicalDispatches.length, beforePhysical,
     'Restored Result attach/replay/lookup must not dispatch or advance Compute');
   completedRoots.push(cohort.directory);

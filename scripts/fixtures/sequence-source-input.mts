@@ -1,4 +1,4 @@
-import type {PublicQuerySuccess} from './public-query-input.mjs';
+import type {FixtureRefusal, PublicQuerySuccess} from './public-query-input.mjs';
 
 type SequenceCase = PublicQuerySuccess & {
   results: Readonly<Record<string, {rows: readonly ReturnType<typeof first>[]; columns: typeof columns}>>;
@@ -74,4 +74,6 @@ export const sequenceSourceRefusals=[
  ['zero-output-guard',valid.replace('max_output_rows: 2','max_output_rows: 0')],
  ['invalid-overlap',valid.replace("overlap: 'disallow'","overlap: 'invented'")],
  ['json-predicate-adapter',valid.replace('e.kind = 1','{literal: true}')],
-].map(([name,text])=>({name:'sequence-'+name,format:'aql-text',text,expectedCode:'ClientProgramInvalidInput'}));
+].map(([name,text])=>({
+  name:'sequence-'+name,format:'aql-text',text,expectedCode:'ClientProgramInvalidInput',
+} satisfies FixtureRefusal));

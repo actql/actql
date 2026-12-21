@@ -16,6 +16,7 @@ const seriesRows = [{start, end: '2000-01-02T00:00:00.000Z'},
   {start: '2000-01-02T00:00:00.000Z', end}];
 const seriesColumns = [{name: 'start', contract: timestamp}, {name: 'end', contract: timestamp}];
 const month = {start, end: '2000-02-01T00:00:00.000Z'};
+const formats = ['json', 'sql', 'aql-text'] as const;
 const bucketColumns = [...seriesColumns, {name: 'month', contract: {
   type: 'object', nullable: false, additional_properties: false,
   fields: {start: timestamp, end: timestamp},
@@ -37,10 +38,11 @@ export const calendarSourceSuccesses = [false, true].flatMap(bucket => {
     : 'SELECT start,`end` FROM days ORDER BY start');
   const rows = bucket ? seriesRows.map(row => ({...row, month})) : seriesRows;
   const columns = bucket ? bucketColumns : seriesColumns;
-  return ['json', 'sql', 'aql-text'].map(format => ({
+  return formats.map(format => ({
     name: `calendar-${bucket ? 'month-bucket' : 'day-series'}-${format}`, format,
     text: format === 'json' ? JSON.stringify(control(bucket)) : text,
-    results: {answer: {rows, columns}}, sourceReadCount: 0, sourceReadSessionCount: 0,
+    results: {[format === 'json' ? 'answer' : 'main']: {rows, columns}},
+    sourceReadCount: 0, sourceReadSessionCount: 0,
   }));
 });
 
@@ -51,7 +53,7 @@ const nullUnitProgram = control(false);
 nullUnitProgram.stages[0].steps[0].calendar_series!.unit = null;
 const nullUnitText = `WITH days AS (calendar_series(start:'${start}',end:'${end}',unit:NULL,timezone:'UTC')) ` +
   'SELECT start,`end` FROM days ORDER BY start';
-export const calendarSourceRefusals = ['json', 'sql', 'aql-text'].map(format => ({
+export const calendarSourceRefusals = formats.map(format => ({
   name: `calendar-null-unit-${format}`, format,
   text: format === 'json' ? JSON.stringify(nullUnitProgram) : nullUnitText,
   expectedCode: 'ClientProgramInvalidInput',

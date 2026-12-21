@@ -15,27 +15,6 @@ export const releaseSourcefreeRefusalNames = Object.freeze([
   'wrong-parameter-value', 'nonfinite',
 ].map(name => `in-unnest-literal-array-${name}`));
 
-export const releaseSourcefreeFixturePaths = Object.freeze([
-  'scripts/release-sourcefree-query-cases.mjs',
-  'scripts/release-calendar-query-cases.mjs',
-  'scripts/fixtures/calendar-source-input.mjs',
-  'scripts/fixtures/public-aql-format-input.mjs',
-  'scripts/release-sequence-query-cases.mjs',
-  'scripts/release-time-series-query-cases.mjs',
-  'scripts/release-temporal-join-query-cases.mjs',
-  'scripts/fixtures/temporal-join-source-input.mjs',
-  'scripts/fixtures/time-series-primary-source-input.mjs',
-  'scripts/fixtures/release-sourcefree-authorization.mjs',
-  'scripts/fixtures/release-time-series-reread.mjs',
-  'scripts/fixtures/release-sourcefree-query.mjs',
-  'scripts/fixtures/packed-query-journal.mjs',
-  'scripts/fixtures/release-sourcefree-io.mjs',
-  'scripts/fixtures/in-unnest-literal-array-source-input.mjs',
-  'scripts/fixtures/in-unnest-source-input.mjs',
-  'scripts/fixtures/sequence-source-input.mjs',
-  'scripts/fixtures/public-query-input.mjs',
-]);
-
 // Selection preserves the authored rows, ordered schema and parameters by
 // identity. It neither evaluates source nor changes the development harness.
 export function selectReleaseSourcefreeQueryCases({

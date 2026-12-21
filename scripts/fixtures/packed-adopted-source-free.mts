@@ -3,6 +3,7 @@ import {createServer} from 'node:https';
 import {join, resolve} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import {openInstalledRemoteHttpHost} from '@actql/local-node/http-host';
+import {guardReleaseSourcefreeIo} from './release-sourcefree-io.mjs';
 import type {NodeConnectionOptions} from '@actql/node';
 import type {AddressInfo} from 'node:net';
 import type {ServerOptions} from 'node:https';
@@ -15,23 +16,36 @@ export async function withPackedAdoptedSourceFree<T>(mode: 'local' | 'remote', d
 }
 
 export async function withPackedAdoptedQueryHost<T>(mode: 'local' | 'remote', directory: string,
-  realization: string, observe: Observe, use: (options: NodeConnectionOptions) => Promise<T>) {
+  realization: string, observe: Observe, use: (options: NodeConnectionOptions) => Promise<T>,
+  guardProviderIo = false) {
   const config = {directory, realization, observe};
-  if (mode === 'local') return withPackedAdoptedHost({mode, ...config}, use);
-  const [key, cert] = await Promise.all([readFile('remote.key'), readFile('remote.crt')]);
-  return withPackedAdoptedHost({mode, ...config, tls: {key, cert}}, use);
+  const ingress = mode === 'local' ? {mode} : {mode, tls: {
+    key: await readFile('remote.key'), cert: await readFile('remote.crt'),
+  }};
+  const guard = guardProviderIo ? guardReleaseSourcefreeIo() : undefined;
+  try {
+    const value = await withPackedAdoptedHost({...ingress, ...config,
+      resolveSourceSecret: guard?.resolveSourceSecret}, options => {
+      if (options.mode === 'remote') guard?.allowTransportOrigin(new URL(options.endpoint).origin);
+      return use(options);
+    });
+    guard?.assertQuiet();
+    return value;
+  } finally {guard?.close();}
 }
 
-export async function withPackedAdoptedHost<T>({mode, directory, realization, observe, tls}: {
-  directory: string; realization: string; observe?: Observe;
+export async function withPackedAdoptedHost<T>({mode, directory, realization, observe, tls, resolveSourceSecret}: {
+  directory: string; realization: string; observe?: Observe; resolveSourceSecret?: () => never;
 } & ({mode: 'local'; tls?: undefined} | {mode: 'remote'; tls: ServerOptions}),
 use: (options: NodeConnectionOptions, closeHost?: () => Promise<void>) => Promise<T>) {
   if (mode === 'local') {
     return use({mode, owner: 'local', durability: 'durable',
-      installation: {directory, ...(observe === undefined ? {} : {authorization: {observe}})}});
+      installation: {directory, ...(observe === undefined ? {} : {authorization: {observe}}),
+        ...(resolveSourceSecret === undefined ? {} : {resolveSourceSecret})}});
   }
   const account = await readFile(join(directory, 'source/account.json'));
-  const host = await openInstalledRemoteHttpHost({directory, authorization: {
+  const host = await openInstalledRemoteHttpHost({directory,
+    ...(resolveSourceSecret === undefined ? {} : {resolveSourceSecret}), authorization: {
     principal: 'operator', connection: 'cli', realization,
     currentAccount: subject => subject === 'operator' ? account : undefined, observe,
   }, authenticate: header => header === 'Bearer fixture-token' ? 'operator' : undefined});

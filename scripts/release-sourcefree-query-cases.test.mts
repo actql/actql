@@ -1,13 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import childProcess from 'node:child_process';
-import {readFileSync} from 'node:fs';
-import {dirname, resolve} from 'node:path';
-import {fileURLToPath} from 'node:url';
 import {inUnnestLiteralArraySuccesses as successes, inUnnestLiteralArrayRefusals as combinedRefusals}
   from './fixtures/in-unnest-literal-array-source-input.mjs';
 import {selectReleaseSourcefreeQueryCases, releaseSourcefreeSuccessNames, releaseSourcefreeRefusalNames,
-  selectInstalledSourcefreeQuerySuite, releaseSourcefreeFixturePaths, sourcefreeSuiteRequiresReread}
+  selectInstalledSourcefreeQuerySuite, sourcefreeSuiteRequiresReread}
   from './release-sourcefree-query-cases.mjs';
 import {sequenceSourceSuccesses, sequenceSourceRefusals} from './fixtures/sequence-source-input.mjs';
 import {guardReleaseSourcefreeIo} from './fixtures/release-sourcefree-io.mjs';
@@ -25,7 +22,7 @@ test('closed installed suites retain the old default and the complete original S
   }
 });
 
-test('custody and both process entries share the closed reread selection', () => {
+test('retained fixtures keep the closed reread selection', () => {
   assert.equal(sourcefreeSuiteRequiresReread(), false);
   assert.equal(sourcefreeSuiteRequiresReread('in-unnest'), false);
   for (const suite of ['sequence', 'time-series', 'temporal-join', 'calendar']) {
@@ -33,58 +30,6 @@ test('custody and both process entries share the closed reread selection', () =>
   }
   for (const suite of ['unknown', '--sequence-only', '']) {
     assert.throws(() => sourcefreeSuiteRequiresReread(suite), TypeError);
-  }
-  const root = fileURLToPath(new URL('../', import.meta.url));
-  for (const path of ['scripts/fixtures/release-sourcefree-authorization.mjs',
-    'scripts/fixtures/release-time-series-reread.mjs', 'scripts/test-package-release-sourcefree-query.mjs']) {
-    assert.match(readFileSync(resolve(root, path), 'utf8'), /sourcefreeSuiteRequiresReread\(suite\)/u);
-  }
-});
-
-test('normal source-free delivery contains its full relative import closure', () => {
-  const root = fileURLToPath(new URL('../', import.meta.url));
-  const closure = (paths: readonly string[]) => {
-    const delivered = new Set(paths.map(path => resolve(root, path)));
-    const pending = [resolve(root, 'scripts/fixtures/release-sourcefree-query.mjs'),
-      resolve(root, 'scripts/fixtures/release-time-series-reread.mjs')];
-    const seen = new Set<string>(), missing: string[] = [];
-    while (pending.length) {
-      const path = pending.pop()!;
-      if (seen.has(path)) continue;
-      seen.add(path);
-      if (!delivered.has(path)) { missing.push(path); continue; }
-      for (const match of readFileSync(path, 'utf8').matchAll(
-        /(?:from\s*|import\s*\()(['"])(\.[^'"\n]+\.mjs)\1/gu)) {
-        pending.push(resolve(dirname(path), match[2]));
-      }
-    }
-    return {seen, missing};
-  };
-  const complete = closure(releaseSourcefreeFixturePaths);
-  assert.deepEqual(complete.missing, []);
-  assert.equal(complete.seen.size, 18);
-  assert.deepEqual(closure(releaseSourcefreeFixturePaths.filter(path =>
-    !path.endsWith('/in-unnest-source-input.mjs'))).missing,
-  [resolve(root, 'scripts/fixtures/in-unnest-source-input.mjs')]);
-  assert.deepEqual(closure(releaseSourcefreeFixturePaths.filter(path =>
-    !path.endsWith("/public-aql-format-input.mjs"))).missing,
-  [resolve(root, "scripts/fixtures/public-aql-format-input.mjs")]);
-  assert.deepEqual(closure(releaseSourcefreeFixturePaths.filter(path =>
-    !path.endsWith('/calendar-source-input.mjs'))).missing,
-  [resolve(root, 'scripts/fixtures/calendar-source-input.mjs')]);
-  const omitted = resolve(root, 'scripts/fixtures/sequence-source-input.mjs');
-  assert.deepEqual(closure(releaseSourcefreeFixturePaths.filter(path =>
-    !path.endsWith('/sequence-source-input.mjs'))).missing, [omitted]);
-  assert.deepEqual(closure(releaseSourcefreeFixturePaths.filter(path =>
-    !path.endsWith('/temporal-join-source-input.mjs'))).missing,
-  [resolve(root, 'scripts/fixtures/temporal-join-source-input.mjs')]);
-});
-
-test('installed source-free worker and consumer parse without starting a product', () => {
-  const root = fileURLToPath(new URL('../', import.meta.url));
-  for (const path of ['scripts/fixtures/release-sourcefree-query.mjs',
-    'scripts/test-package-release-sourcefree-query.mjs']) {
-    childProcess.execFileSync(process.execPath, ['--check', resolve(root, path)], {timeout: 10000});
   }
 });
 

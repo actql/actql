@@ -124,6 +124,7 @@ test('combined Graph selection stays narrow and rereads after both producers exi
   readModes(branch.test);
   assert.ok(modes.includes('--graph-graft-only'));
   assert.ok(modes.includes('--graph-remaining-operations-only'));
+  assert.ok(modes.includes('--calendar-only'));
   const end = driver.indexOf("if (process.argv.includes('--source-graph-member-only'))", branch.end);
   assert.ok(source >= 0 && branch.start > source && end >= branch.end);
   const first = branch.consequent.body[0];
@@ -137,14 +138,14 @@ test('combined Graph selection stays narrow and rereads after both producers exi
   const corpus = await readFile(new URL('./fixtures/packed-public-query.mjs', import.meta.url), 'utf8');
   assert.ok(corpus.includes('graphRemainingOperationsOnly ? graphRemainingOperationInputs'));
   assert.match(corpus, /graphRemainingOperationCohortInputs\(profile.inputs\)\.flatMap\(\(?publicQueryCohorts\)?\)/u);
-  assert.ok(corpus.includes('saved.expectedSampleNames = [...boundaryNames]'));
+  assert.ok(corpus.includes('expectedSampleNames, acceptedRuns: cohortRunCount(cohort), guardSourceIo, samples: []'));
   assert.ok(corpus.includes('cohort.samples.map(sample => sample.source.name), cohort.expectedSampleNames'));
   const reader = await readFile(new URL('./fixtures/string-values-restart.mts', import.meta.url), 'utf8');
   assert.ok(reader.includes('cohort.samples.map(sample => sample.source.name), cohort.expectedSampleNames'));
-  assert.ok(reader.includes('cohort.samples.length >= 1 && cohort.samples.length <= 2'));
+  assert.ok(corpus.includes('index === 0 || index === cohort.successes.length - 1 || sourceFreeColdNames.has(item.name)'));
   assert.ok(corpus.includes('inputStageResultOnly || typedSubscriptOnly || graphRemainingOperationsOnly'));
   assert.ok(corpus.includes('assert.equal(starts.length, cohortRunCount(cohort)'));
-  assert.ok(reader.includes('withPackedAdoptedSourceFree(cohort.mode, cohort.directory'));
+  assert.ok(reader.includes('withPackedAdoptedQueryHost(cohort.mode, cohort.directory, cohort.realization'));
   assert.ok(reader.includes("if (event === 'physical_start_reserved') physicalDispatches.push(event)"));
   assert.ok(reader.includes('assert.equal(physicalDispatches.length, beforePhysical'));
 });

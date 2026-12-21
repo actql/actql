@@ -29,7 +29,7 @@ export const publicAqlFormatCases = Object.freeze({
     {name: 'aql-retired-data', format: 'aql', text: 'DATA rows = SELECT 1 AS id; FROM rows |> SELECT id',
       expectedCode: 'ClientProgramInvalidInput'},
     {name: 'aql-undeclared', format: 'aql', text: 'SELECT @missing AS id',
-      expectedCode: 'ClientProgramInvalidInput'},
+      expectedCode: 'ClientProgramParameterUndeclared'},
   ] satisfies FixtureRefusal[]),
 });
 

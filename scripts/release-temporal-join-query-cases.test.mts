@@ -97,6 +97,6 @@ test('temporal independent audit parses without executing a product', async () =
   const root = fileURLToPath(new URL('../', import.meta.url));
   execFileSync(process.execPath, ['--check', resolve(root,
     'scripts/release-temporal-join-public-audit.mjs')], {timeout: 10000});
-  const consumer = await readFile(resolve(root, 'scripts/test-package-release-sourcefree-query.mjs'), 'utf8');
+  const consumer = await readFile(resolve(root, 'scripts/test-packed-public-query.mts'), 'utf8');
   assert.ok(consumer.includes('--temporal-join-only'));
 });

@@ -38,19 +38,20 @@ test('typed subscript packed selection stays narrow and reuses original retained
   assert.ok(driver.includes("['scripts/fixtures/typed-subscript-input.mjs', 'typed-subscript-input.mjs']"));
   assert.ok(driver.includes("runtimeEnvironment.ACTQL_TEST_TYPED_SUBSCRIPT_ONLY = '1'"));
   assert.ok(corpus.includes('typedSubscriptOnly ? {successes: typedSubscriptSuccesses'));
-  const retained = corpus.slice(corpus.indexOf('const recordCohort ='),
+  const retained = corpus.slice(corpus.indexOf('const useAdoptedSourceFree ='),
     corpus.indexOf('for (const [index, cohort] of cohorts.entries())'));
   assert.ok(corpus.includes('const adoptedSourceFree = inputStageResultOnly || typedSubscriptOnly'));
-  assert.ok(retained.includes('graphRemainingOperationsOnly || adoptedSourceFree'));
-  assert.ok(retained.includes('saved.expectedSampleNames = [...boundaryNames]'));
-  assert.ok(retained.includes('adoptedSourceFree: true'), 'Replay opens the same adopted installation');
-  assert.ok(corpus.includes("await exerciseAdoptedSourceFree('local', directory, cohort)"));
-  assert.ok(corpus.includes("await exerciseAdoptedSourceFree('remote', directory, cohort)"));
+  assert.ok(retained.includes('const useAdoptedSourceFree = adoptedSourceFree || guardSourceIo'));
+  assert.ok(retained.includes('expectedSampleNames, acceptedRuns: cohortRunCount(cohort), guardSourceIo, samples: []'));
+  assert.ok(retained.includes('const saved: RetainedCohort = {mode, profileName, directory, realization,'),
+    'Replay opens the same adopted installation');
+  assert.ok(corpus.includes("for (const mode of ['local', 'remote'] as const)"));
+  assert.ok(corpus.includes('if (useAdoptedSourceFree) await exerciseAdoptedSourceFree(mode, directory, cohort)'));
   assert.ok(retained.includes("if (event === 'physical_start_reserved')"));
   assert.ok(retained.includes('assert.equal(starts.length, cohortRunCount(cohort)'),
     'Initial execution provides a positive control for the adopted dispatch observer');
   const restart = driver.indexOf("await exerciseRetainedQueryRestart({ACTQL_TEST_RETAINED_COHORT_ONLY: '1'})");
   assert.ok(restart > end);
-  assert.ok(driver.slice(driver.indexOf("if (process.argv.includes('--graph-graft-only')"), restart)
+  assert.ok(driver.slice(driver.indexOf("if (process.argv.includes('--calendar-only') ||"), restart)
     .includes("process.argv.includes('--typed-subscript-only')"));
 });

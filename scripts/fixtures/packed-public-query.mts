@@ -1,4 +1,4 @@
-import {publicAqlFormatCases} from './public-aql-format-input.mjs';
+import {exercisePublicAqlFormatCheck, publicAqlFormatCases} from './public-aql-format-input.mjs';
 import {optionalOutputAsSuccesses, optionalOutputAsRefusals, optionalOutputAsExecutionFailures} from './optional-output-as-source-input.mjs';
 import {booleanCastSuccesses, booleanCastRefusals, booleanCastExecutionFailures} from './boolean-cast-source-input.mjs';
 import {analyticOutputScopeSuccesses, analyticOutputScopeRefusals} from './analytic-output-scope-source-input.mjs';
@@ -6,6 +6,7 @@ import {windowGroupSourceSuccesses, windowGroupSourceRefusals} from './window-gr
 import {sequenceSourceSuccesses, sequenceSourceRefusals} from './sequence-source-input.mjs';
 import {temporalJoinSourceSuccesses, temporalJoinSourceRefusals} from './temporal-join-source-input.mjs';
 import {timeSeriesPrimarySuccesses, timeSeriesPrimaryRefusals} from './time-series-primary-source-input.mjs';
+import {calendarSourceSuccesses, calendarSourceRefusals} from './calendar-source-input.mjs';
 import {rankingFusionSourceSuccesses, rankingFusionSourceRefusals} from './ranking-fusion-source-input.mjs';
 import {carrierContinuationSuccesses, carrierContinuationRefusals} from './carrier-continuation-source-input.mjs';
 import {lagSourceSuccesses, lagSourceRefusals} from './lag-source-input.mjs';
@@ -143,7 +144,7 @@ import {createRequire} from 'node:module';
 import {basename, join, resolve} from 'node:path';
 import {mock} from 'node:test';
 import {observeGraphSnapshotFiles} from './graph-snapshot-observation.mjs';
-import {withPackedAdoptedQueryHost, withPackedAdoptedSourceFree} from './packed-adopted-source-free.mjs';
+import {withPackedAdoptedQueryHost} from './packed-adopted-source-free.mjs';
 import {observePackedQueryJournal} from './packed-query-journal.mjs';
 import {exercisePackedGraphArgumentChecks, exercisePackedPublicChecks} from './packed-public-check.mjs';
 const journal = observePackedQueryJournal();
@@ -241,7 +242,7 @@ type QueryCaseResult = Parameters<NonNullable<Parameters<typeof exercisePublicQu
 type RetainedCohort = {mode: Mode; profileName: string; directory: string; realization: string;
   samples: {source: QueryCases['successes']; ref: QueryCaseResult['ref'];
     submissionRef: QueryCaseResult['submissionRef']}[];
-  expectedSampleNames?: (string | undefined)[]};
+  expectedSampleNames: string[]; acceptedRuns: number; guardSourceIo: boolean};
 type SourceRead = {session?: number; sql?: string; columns: string[]};
 type DuckPrepared = {stream(...args: unknown[]): unknown; columnCount: number; columnName(index: number): string};
 type DuckExtracted = {prepare(index: number): Promise<DuckPrepared>};
@@ -320,6 +321,9 @@ const distinctOrderOnly = process.env.ACTQL_TEST_DISTINCT_ORDER_ONLY === '1';
 const analyticPropertyOnly = process.env.ACTQL_TEST_ANALYTIC_PROPERTY_ONLY === '1';
 const graphRemainingOperationsOnly = process.env.ACTQL_TEST_GRAPH_REMAINING_OPERATIONS_ONLY === '1';
 const timeSeriesPrimaryOnly = process.env.ACTQL_TEST_TIME_SERIES_PRIMARY_ONLY === '1';
+const calendarOnly = process.env.ACTQL_TEST_CALENDAR_ONLY === '1';
+const temporalSourceFreeOnly = process.env.ACTQL_TEST_TEMPORAL_SOURCE_FREE_ONLY === '1';
+const sourceFreeSyntaxOnly = process.env.ACTQL_TEST_SOURCE_FREE_SYNTAX_ONLY === '1';
 const windowGroupOnly = process.env.ACTQL_TEST_WINDOW_GROUP_ONLY === '1';
 const sequenceSourceOnly = process.env.ACTQL_TEST_SEQUENCE_SOURCE_ONLY === '1';
 const carrierContinuationOnly = process.env.ACTQL_TEST_CARRIER_CONTINUATION_ONLY === '1';
@@ -348,7 +352,8 @@ const unnestOnly = process.env.ACTQL_TEST_UNNEST_SOURCE_ONLY === '1';
 const inputStageResultOnly = process.env.ACTQL_TEST_INPUT_STAGE_RESULT_ONLY === '1';
 const typedSubscriptOnly = process.env.ACTQL_TEST_TYPED_SUBSCRIPT_ONLY === '1';
 const adoptedSourceFree = inputStageResultOnly || typedSubscriptOnly || graphRemainingOperationsOnly;
-const sourceFreeOnly = process.env.ACTQL_TEST_SOURCE_FREE_ONLY === '1' || adoptedSourceFree;
+const sourceFreeOnly = process.env.ACTQL_TEST_SOURCE_FREE_ONLY === '1' ||
+  adoptedSourceFree || temporalSourceFreeOnly || sourceFreeSyntaxOnly;
 const inferOnly = process.env.ACTQL_TEST_INFER_REFUSAL_ONLY === '1';
 const joinOnly = process.env.ACTQL_TEST_JOIN_ORDER_ONLY === '1';
 const groupOnly = process.env.ACTQL_TEST_GROUP_SCOPE_ONLY === '1';
@@ -416,7 +421,7 @@ const distinctJoinOrderOnly = process.env.ACTQL_TEST_DISTINCT_JOIN_ORDER_ONLY ==
 const booleanCastOnly = process.env.ACTQL_TEST_BOOLEAN_CAST_ONLY === '1';
 const analyticOutputScopeOnly = process.env.ACTQL_TEST_ANALYTIC_OUTPUT_SCOPE_ONLY === '1';
 const optionalOutputAsOnly = process.env.ACTQL_TEST_OPTIONAL_OUTPUT_AS_ONLY === '1';
-const scopeOnly = optionalOutputAsOnly || booleanCastOnly || analyticOutputScopeOnly || distinctJoinOrderOnly || windowGroupOnly || sequenceSourceOnly || rankingFusionOnly || temporalJoinOnly || timeSeriesPrimaryOnly || carrierContinuationOnly || lagOnly || rowWatermarkOnly || eventDedupeOnly || aggregateFilterOnly || distinctOrderReceiverOnly || groupOrderRangeAliasOnly || groupedRowsBoundaryOnly || positiveLimitOnly || hexIntegerOnly || unpivotMulticolumnOnly || unpivotRowLabelOnly || fromUnpivotOnly || pipePivotOnly || pipeUnpivotOnly || matchWithProducerOnly || betweenOnly || ifnullCoalesceReuseOnly || negatedPredicateReuseOnly || concatReuseOnly || absOnly || distinctAggregateOrderOnly || analyticDistinctFrameOnly || countifDistinctOnly || minMaxDistinctOnly || pipeDistinctOnly || setCorrespondingOnly || setInnerByNameOnly || groupByAllOnly || setByNameListOnly || lowerOnly || shortRowsOnly || orderWindowOnly || upperOnly || windowScalarOnly || analyticStringAggOnly || sqrtOnly || unnestCheckedArrayOnly || inUnnestLiteralArrayOnly || correlatedUnnestOnly || graphAnyDirectionOnly || arrayLiteralOnly || graphQuantifierFormsOnly || graphAbbreviatedOnly || pipeJoinRangesOnly || pipeJoinInputOnly || unnestOnly || unnestParameterPathOnly || ceilingOnly || fullJoinScopeOnly || orderAggregateExpressionOnly || selectAggregateExpressionOnly || havingAggregateOnly || unaryPlusOnly || replaceCallOnly || characterLengthOnly || selectAllOnly || starExclusionOnly || typedJsonOnly || analyticPartitionExpressionOnly || graphSubtractionOnly || graphUnionOnly || graphGraftOnly || statisticalAggregateOnly || graphDifferenceOnly || limitParameterOnly || ifnullOnly || aggregatePropertyOrderOnly || computedObjectPropertyOnly || havingObjectPropertyOnly || analyticPartitionPropertyOnly || analyticCountifOnly || analyticFrameParameterOnly || analyticOffsetOnly || joinPropertyOnly || analyticProfilesOnly || analyticOrderOnly || process.env.ACTQL_TEST_PIPE_SCOPE_ONLY === '1' || scopedOrderOnly || inferOnly || joinOnly || groupOnly || groupSelectScopeOnly || groupPropertyOnly || havingProjectionOnly || implicitPropertyOnly || groupStarOnly || groupOrdinalOnly || sourceFreeOnly || cteValueTableOnly || compositionOnly || resultOnly || dataOnly || acquiredDataOnly || dataSetStrategyOnly || graphOnly || graphRowsOnly || graphTraverseOnly || orderOrdinalOnly || distinctOrderOnly || graphPropertyPredicateOnly || graphProjectionPropertyOnly || sourceGraphMemberOnly || orderPropertyOnly || quotedIdentifiersOnly || graphEqualityOnly || graphDiagnosticsOnly || graphTraversePathsOnly || graphMatchOnly || aggregatePropertyOnly || analyticPropertyOnly || subgraphOnly || groupedInOnly || qualifiedStarOnly || starReplaceOnly || qualifyOnly || namedWindowOnly || rightJoinOnly || joinStarOnly || membershipReuseOnly || graphRowsJoinOnly || traversalJoinOnly || graphRelationJoinOnly;
+const scopeOnly = calendarOnly || optionalOutputAsOnly || booleanCastOnly || analyticOutputScopeOnly || distinctJoinOrderOnly || windowGroupOnly || sequenceSourceOnly || rankingFusionOnly || temporalJoinOnly || timeSeriesPrimaryOnly || carrierContinuationOnly || lagOnly || rowWatermarkOnly || eventDedupeOnly || aggregateFilterOnly || distinctOrderReceiverOnly || groupOrderRangeAliasOnly || groupedRowsBoundaryOnly || positiveLimitOnly || hexIntegerOnly || unpivotMulticolumnOnly || unpivotRowLabelOnly || fromUnpivotOnly || pipePivotOnly || pipeUnpivotOnly || matchWithProducerOnly || betweenOnly || ifnullCoalesceReuseOnly || negatedPredicateReuseOnly || concatReuseOnly || absOnly || distinctAggregateOrderOnly || analyticDistinctFrameOnly || countifDistinctOnly || minMaxDistinctOnly || pipeDistinctOnly || setCorrespondingOnly || setInnerByNameOnly || groupByAllOnly || setByNameListOnly || lowerOnly || shortRowsOnly || orderWindowOnly || upperOnly || windowScalarOnly || analyticStringAggOnly || sqrtOnly || unnestCheckedArrayOnly || inUnnestLiteralArrayOnly || correlatedUnnestOnly || graphAnyDirectionOnly || arrayLiteralOnly || graphQuantifierFormsOnly || graphAbbreviatedOnly || pipeJoinRangesOnly || pipeJoinInputOnly || unnestOnly || unnestParameterPathOnly || ceilingOnly || fullJoinScopeOnly || orderAggregateExpressionOnly || selectAggregateExpressionOnly || havingAggregateOnly || unaryPlusOnly || replaceCallOnly || characterLengthOnly || selectAllOnly || starExclusionOnly || typedJsonOnly || analyticPartitionExpressionOnly || graphSubtractionOnly || graphUnionOnly || graphGraftOnly || statisticalAggregateOnly || graphDifferenceOnly || limitParameterOnly || ifnullOnly || aggregatePropertyOrderOnly || computedObjectPropertyOnly || havingObjectPropertyOnly || analyticPartitionPropertyOnly || analyticCountifOnly || analyticFrameParameterOnly || analyticOffsetOnly || joinPropertyOnly || analyticProfilesOnly || analyticOrderOnly || process.env.ACTQL_TEST_PIPE_SCOPE_ONLY === '1' || scopedOrderOnly || inferOnly || joinOnly || groupOnly || groupSelectScopeOnly || groupPropertyOnly || havingProjectionOnly || implicitPropertyOnly || groupStarOnly || groupOrdinalOnly || sourceFreeOnly || cteValueTableOnly || compositionOnly || resultOnly || dataOnly || acquiredDataOnly || dataSetStrategyOnly || graphOnly || graphRowsOnly || graphTraverseOnly || orderOrdinalOnly || distinctOrderOnly || graphPropertyPredicateOnly || graphProjectionPropertyOnly || sourceGraphMemberOnly || orderPropertyOnly || quotedIdentifiersOnly || graphEqualityOnly || graphDiagnosticsOnly || graphTraversePathsOnly || graphMatchOnly || aggregatePropertyOnly || analyticPropertyOnly || subgraphOnly || groupedInOnly || qualifiedStarOnly || starReplaceOnly || qualifyOnly || namedWindowOnly || rightJoinOnly || joinStarOnly || membershipReuseOnly || graphRowsJoinOnly || traversalJoinOnly || graphRelationJoinOnly;
 const joinOrder = JSON.parse(await readFile('join-order-cases.json', 'utf8'));
 const joinChain = JSON.parse(await readFile('join-chain-cases.json', 'utf8'));
 const groupScope = JSON.parse(await readFile('group-scope-cases.json', 'utf8'));
@@ -437,7 +442,8 @@ const dataSetStrategyInputs = {
 // expected Program. Both source and JSON use the same hand-authored rows/types.
 const analyticOrderInputs = [...analyticOrderSuccesses,
   analyticOrderObjectReproduction(await readFile('analytic-order-property-repro.program.json', 'utf8'))];
-const scopeInputs = analyticOutputScopeOnly ? {successes: analyticOutputScopeSuccesses, refusals: analyticOutputScopeRefusals}
+const scopeInputs = calendarOnly ? {successes: calendarSourceSuccesses, refusals: calendarSourceRefusals}
+  : analyticOutputScopeOnly ? {successes: analyticOutputScopeSuccesses, refusals: analyticOutputScopeRefusals}
   : optionalOutputAsOnly ? {successes: optionalOutputAsSuccesses, refusals: optionalOutputAsRefusals,
     executionFailures: optionalOutputAsExecutionFailures}
   : booleanCastOnly ? {successes: booleanCastSuccesses, refusals: booleanCastRefusals,
@@ -941,7 +947,47 @@ let expectedRetainedCohorts = 0;
 const expectedInventory = [], completedInventory = [];
 // Host profiles are immutable within an installation. Keep each fixture's
 // declared analytic envelope, including when the full corpus combines profiles.
-const profileCohorts = publicQueryProfiles<QueryCases>(scopeInputs as Cohort).map(profile => ({...profile,
+function sourceFreeSuccess({sourceRows, ...item}: PublicQuerySuccess): QueryCases['successes'] {
+  assert.equal(sourceRows, undefined, item.name);
+  return item;
+}
+const temporalInputs: Cohort = {
+  successes: [...sequenceSourceSuccesses, ...timeSeriesPrimarySuccesses, ...temporalJoinSourceSuccesses]
+    .map(sourceFreeSuccess),
+  refusals: [...sequenceSourceRefusals, ...timeSeriesPrimaryRefusals, ...temporalJoinSourceRefusals],
+  executionFailures: [],
+};
+const syntaxInputs: Cohort = {
+  successes: [...publicAqlFormatCases.successes, ...inUnnestLiteralArraySuccesses.filter(item =>
+    item.name.startsWith('in-unnest-literal-array-') && item.sourceReadCount === 0 && item.sourceReadSessionCount === 0)]
+    .map(sourceFreeSuccess),
+  refusals: [...publicAqlFormatCases.refusals, ...inUnnestLiteralArrayRefusals.filter(item =>
+    item.name.startsWith('in-unnest-literal-array-'))],
+  executionFailures: [],
+};
+const adoptedCaseNames = new Set([
+  ...temporalInputs.successes, ...temporalInputs.refusals, ...syntaxInputs.successes, ...syntaxInputs.refusals,
+].map(item => item.name));
+const normalInputs = scopeInputs as Cohort;
+const normalProfiles = calendarOnly || temporalSourceFreeOnly || sourceFreeSyntaxOnly ? [] : publicQueryProfiles<QueryCases>(
+  scopeOnly ? normalInputs : {
+    ...normalInputs,
+    successes: normalInputs.successes.filter(item => !adoptedCaseNames.has(item.name)),
+    refusals: normalInputs.refusals.filter(item => !adoptedCaseNames.has(item.name)),
+  });
+const profiles: {name: string; capacity: Readonly<Record<string, number>>; inputs: Cohort}[] = normalProfiles;
+if (calendarOnly || !scopeOnly) {
+  profiles.push({name: 'calendar', capacity: {}, inputs: {
+    successes: calendarSourceSuccesses, refusals: calendarSourceRefusals, executionFailures: [],
+  }});
+}
+if (temporalSourceFreeOnly || !scopeOnly) {
+  profiles.push({name: 'source-free-temporal', capacity: {}, inputs: temporalInputs});
+}
+if (sourceFreeSyntaxOnly || !scopeOnly) {
+  profiles.push({name: 'source-free-syntax', capacity: {}, inputs: syntaxInputs});
+}
+const profileCohorts = profiles.map(profile => ({...profile,
   cohorts: graphRemainingOperationsOnly
     ? graphRemainingOperationCohortInputs(profile.inputs).flatMap(publicQueryCohorts<QueryCases>)
     : publicQueryCohorts<QueryCases>(profile.inputs)}));
@@ -1206,16 +1252,24 @@ const retainedStrings: Partial<Record<Transport, QueryCaseResult & {
 }>> = {};
 const cohortDirectory = (root: string, index: number) => index === 0 ? root : `${root}-cohort-${index + 1}`;
 const cohortRunCount = (cohort: Cohort) => cohort.successes.length + cohort.executionFailures.length;
-const realization = adoptedSourceFree ? 'source-free-values' : 'duckdb-acquired';
+const calendarProfile = profileName === 'calendar';
+const guardSourceIo = calendarProfile || profileName === 'source-free-temporal' || profileName === 'source-free-syntax' ||
+  sequenceSourceOnly || timeSeriesPrimaryOnly || temporalJoinOnly;
+const useAdoptedSourceFree = adoptedSourceFree || guardSourceIo;
+const realization = useAdoptedSourceFree ? 'source-free-values' : 'duckdb-acquired';
+const sourceFreeColdNames = new Set([
+  ...calendarSourceSuccesses, ...sequenceSourceSuccesses,
+  ...timeSeriesPrimarySuccesses, ...temporalJoinSourceSuccesses,
+].map(item => item.name));
 const recordCohort = (mode: Mode, directory: string, cohort: Cohort) => {
-  // Save independently authored boundary oracles for the existing fresh-process
-  // public Client regression; it never imports or reruns the partition helper.
-  const boundaryNames = new Set([cohort.successes[0]?.name,
-    cohort.successes.at(-1)?.name]);
-  const saved: RetainedCohort = {mode, profileName, directory, realization, samples: []};
-  if (adoptedSourceFree) {
-    saved.expectedSampleNames = [...boundaryNames];
-  }
+  // Retain every source-free release oracle and both cohort boundaries for
+  // the fresh-process reader. The reader does not repartition these cases.
+  const expectedSampleNames = cohort.successes.filter((item, index) =>
+    index === 0 || index === cohort.successes.length - 1 || sourceFreeColdNames.has(item.name))
+    .map(item => item.name);
+  const boundaryNames = new Set(expectedSampleNames);
+  const saved: RetainedCohort = {mode, profileName, directory, realization,
+    expectedSampleNames, acceptedRuns: cohortRunCount(cohort), guardSourceIo, samples: []};
   if (cohort.successes.length > 0) retainedCohorts.push(saved);
   return async (item: QueryCaseResult) => {
     if (item.name === 'exact-string-values') {
@@ -1250,7 +1304,8 @@ async function exerciseAdoptedSourceFree(mode: Mode, directory: string, cohort: 
   assert(adopt, 'Source-free cases need their same-version Native adopter');
   const names = [...new Set(cohort.successes.flatMap(item => Object.keys(publicQueryResultOracles(item))))];
   execFileSync(process.execPath, [adopt, directory, sourceProfilePath, JSON.stringify(names),
-    ...(graphRemainingOperationsOnly ? ['--standard-result-store'] : [])], {timeout: 30000});
+    ...(graphRemainingOperationsOnly || guardSourceIo ? ['--standard-result-store'] : []),
+    ...(calendarProfile ? ['--calendar'] : [])], {timeout: 30000});
   const snapshots = inputStageResultOnly
     ? observeGraphSnapshotFiles(mock, await realpath(join(directory, 'results')), join(directory, 'state/client.sqlite3'))
     : undefined;
@@ -1258,21 +1313,30 @@ async function exerciseAdoptedSourceFree(mode: Mode, directory: string, cohort: 
   const completed: {run: string; rows: number}[] = [];
   const record = recordCohort(mode, directory, cohort);
   try {
-    await withPackedAdoptedSourceFree(mode, directory, (event, detail) => {
+    await withPackedAdoptedQueryHost(mode, directory, realization, (event, detail) => {
       if (event === 'physical_start_reserved') starts.push(detail.ref.runDefinitionCid);
-    }, options => exercisePublicQueryInput(connect, options, {
-      ...cohort, requestPrefix: mode === 'local' ? 'packed-local' : 'packed-http',
-      observe: observe(directory), prepareCase,
-      async completedCase(item) {
-        if (snapshots !== undefined) {
-          const original = cohort.successes.find(value => value.name === item.name)!;
-          const rows = original.results?.answer?.rows;
-          assert.ok(rows);
-          completed.push({run: item.ref.runDefinitionCid, rows: rows.length});
+    }, async options => {
+      if (profileName === 'source-free-syntax' && cohort.successes.some(item => item.name === 'aql-parameter')) {
+        const checking = await connect(options);
+        try {
+          await exercisePublicAqlFormatCheck(checking, await import('@actql/sdk'));
+          assert.equal(observe(directory)().acceptedRuns, 0, 'CHECK cannot accept a Run');
+        } finally {await checking.close();}
+      }
+      await exercisePublicQueryInput(connect, options, {
+        ...cohort, requestPrefix: mode === 'local' ? 'packed-local' : 'packed-http',
+        observe: observe(directory), prepareCase,
+        async completedCase(item) {
+          if (snapshots !== undefined) {
+            const original = cohort.successes.find(value => value.name === item.name)!;
+            const rows = original.results?.answer?.rows;
+            assert.ok(rows);
+            completed.push({run: item.ref.runDefinitionCid, rows: rows.length});
+          }
+          await record(item);
         }
-        await record(item);
-      },
-    }));
+      });
+    }, guardSourceIo);
     if (snapshots === undefined) {
       assert.equal(starts.length, cohortRunCount(cohort), 'Every admitted query starts once');
       assert.equal(new Set(starts).size, starts.length, 'Replaying a saved query cannot start it again');
@@ -1328,7 +1392,7 @@ try {
     try {
       for (const [index, cohort] of cohorts.entries()) {
         const directory = cohortDirectory(root, cohortIndexes[index]);
-        if (adoptedSourceFree) await exerciseAdoptedSourceFree(mode, directory, cohort);
+        if (useAdoptedSourceFree) await exerciseAdoptedSourceFree(mode, directory, cohort);
         else await exerciseAdoptedDuckDb(mode, directory, cohort);
         const acceptedRuns = observe(directory)().acceptedRuns;
         assert.equal(acceptedRuns, cohortRunCount(cohort));
@@ -1378,9 +1442,9 @@ if (transport !== 'tail') {
   await unpivotRowLabelReceipts.complete();
   await unpivotMulticolumnReceipts.complete();
   assert.equal(retainedCohorts.length, expectedRetainedCohorts * (transport === undefined ? 2 : 1));
-  if (graphRemainingOperationsOnly) for (const cohort of retainedCohorts) {
+  for (const cohort of retainedCohorts) {
     assert.deepEqual(cohort.samples.map(sample => sample.source.name), cohort.expectedSampleNames,
-      'Every authored Graph restart boundary must be retained before producer exit');
+      'Every selected restart oracle must be retained before producer exit');
   }
   await writeFile(transport === undefined ? 'retained-cohort-results.json' :
     `retained-cohort-results.${transport}.json`, encodeRetainedFixture(retainedCohorts));

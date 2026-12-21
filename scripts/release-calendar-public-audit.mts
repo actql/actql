@@ -25,14 +25,15 @@ export function auditCalendarTransport(report: SourcefreeTransportReport) {
   assert.deepEqual(report.providerObservation,{forbiddenProcesses:0,forbiddenFetches:0,sourceSecrets:0});
   let rows=0;
   for(const [index,actual] of report.completed.entries()) {
+    const expected = successes[index];
     assert(actual.ref&&Object.keys(actual.ref).length);assert(actual.submissionRef&&Object.keys(actual.submissionRef).length);
-    assert.deepEqual(actual.observedResults,successes[index].results);
+    assert.deepEqual(actual.observedResults,expected.results);
     assert.equal(actual.beforeSubmit.acceptedRuns,index);assert.equal(actual.beforeRead.acceptedRuns,index+1);
     for(const key of ['sourceIo','sourceReads','sourceReadSessions'] as const) {
       assert.equal(actual.beforeSubmit[key],0);assert.equal(actual.beforeRead[key],0);
     }
     assert.deepEqual(actual.afterReplay,actual.beforeRead);
-    rows+=actual.observedResults.answer.rows.length;
+    rows+=actual.observedResults[expected.format === 'json' ? 'answer' : 'main'].rows.length;
   }
   const reread=report.freshProcessReread;
   assert.equal(reread.mode,report.mode);assert.equal(reread.suite,'calendar');

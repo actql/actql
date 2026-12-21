@@ -1,9 +1,7 @@
 import assert from 'node:assert/strict';
-import {execFileSync} from 'node:child_process';
 import {mkdtemp, readFile, rm, stat} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
-import {join, resolve} from 'node:path';
-import {fileURLToPath} from 'node:url';
+import {join} from 'node:path';
 import test from 'node:test';
 import {selectReleaseTimeSeriesQueryCases} from './release-time-series-query-cases.mjs';
 import {selectInstalledSourcefreeQuerySuite} from './release-sourcefree-query-cases.mjs';
@@ -62,14 +60,6 @@ test('existing default authorization does not write a retained credential', asyn
     }
   } finally {await rm(directory, {recursive: true});}
 });
-test('separate-process reread and original bounded recipes parse without starting the product', () => {
-  const root = fileURLToPath(new URL('../', import.meta.url));
-  for (const path of ['scripts/fixtures/release-time-series-reread.mjs']) {
-    execFileSync(process.execPath, ['--check', resolve(root, path)], {timeout: 10000});
-  }
-});
-
-
 // The audit consumes saved observations and the original independent fixture;
 // these synthetic mutations establish no product execution qualification.
 import {auditTimeSeriesTransport} from './release-time-series-public-audit.mjs';

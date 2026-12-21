@@ -14,8 +14,9 @@ export function selectReleaseCalendarQueryCases({successes = calendarSourceSucce
   for (const item of successes) {
     assert.equal(item.sourceReadCount, 0);
     assert.equal(item.sourceReadSessionCount, 0);
-    assert.ok(Array.isArray(item.results.answer.rows));
-    assert.ok(Array.isArray(item.results.answer.columns));
+    const resultName = item.format === 'json' ? 'answer' : 'main';
+    assert.ok(Array.isArray(item.results[resultName].rows));
+    assert.ok(Array.isArray(item.results[resultName].columns));
   }
   // The original fixture is a framed file. Its independently pinned canonical
   // artifact is the body without that one known terminal LF, not trim/normalize.

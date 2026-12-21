@@ -6,7 +6,7 @@ import {mkdtemp, rm, stat} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {selectReleaseCalendarQueryCases} from './release-calendar-query-cases.mjs';
-import {selectInstalledSourcefreeQuerySuite, releaseSourcefreeFixturePaths,
+import {selectInstalledSourcefreeQuerySuite,
   releaseSourcefreeSuccessNames, releaseSourcefreeRefusalNames} from './release-sourcefree-query-cases.mjs';
 import {calendarSourceSuccesses, calendarSourceRefusals, calendarSourceSelection, calendarSourceArtifactLimits}
   from './fixtures/calendar-source-input.mjs';
@@ -21,7 +21,7 @@ test('Calendar release selection preserves all six independent Program text rows
   for(const [index,value] of cases.successes.entries()) {
     assert.equal(value,calendarSourceSuccesses[index]);
     const oracle=index<3?original:original.bucketed;
-    assert.deepEqual(value.results.answer,{rows:oracle.rows,columns:oracle.columns});
+    assert.deepEqual(value.results[value.format==='json'?'answer':'main'],{rows:oracle.rows,columns:oracle.columns});
     assert.equal(value.sourceReadCount,0);assert.equal(value.sourceReadSessionCount,0);
   }
   assert.deepEqual(cases.calendarArtifact.selection,calendarSourceSelection);
@@ -37,8 +37,6 @@ test('Calendar suite is closed while the original default normal refusal invento
   assert.throws(()=>selectReleaseCalendarQueryCases({successes:[...calendarSourceSuccesses,...calendarSourceSuccesses]}));
   assert.deepEqual(selectInstalledSourcefreeQuerySuite().successes.map(v=>v.name),releaseSourcefreeSuccessNames);
   assert.deepEqual(selectInstalledSourcefreeQuerySuite().refusals.map(v=>v.name),releaseSourcefreeRefusalNames);
-  assert(releaseSourcefreeFixturePaths.includes('scripts/release-calendar-query-cases.mjs'));
-  assert(releaseSourcefreeFixturePaths.includes('scripts/fixtures/calendar-source-input.mjs'));
 });
 
 test('Calendar NULL-unit refusals change only the independently typed unit selector', () => {

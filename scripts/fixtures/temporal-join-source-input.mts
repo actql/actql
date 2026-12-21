@@ -1,4 +1,4 @@
-import type {PublicQuerySuccess} from './public-query-input.mjs';
+import type {FixtureRefusal, PublicQuerySuccess} from './public-query-input.mjs';
 
 type TemporalCase = PublicQuerySuccess & {
   results: Readonly<Record<string, {
@@ -46,4 +46,6 @@ export const temporalJoinSourceRefusals=[
   ['interval-full',variants[2].call.replace("kind: 'left'","kind: 'full'")],
   ['interval-zero-bound',variants[2].call.replace('max_output_rows: 3','max_output_rows: 0')],
   ['unknown-right-field',variants[2].call.replace('end: r.finish','end: r.missing')],
-].map(([name,call])=>({name:'temporal-'+name,format:'aql-text',text:source(call),expectedCode:'ClientProgramInvalidInput'}));
+].map(([name,call])=>({
+  name:'temporal-'+name,format:'aql-text',text:source(call),expectedCode:'ClientProgramInvalidInput',
+} satisfies FixtureRefusal));

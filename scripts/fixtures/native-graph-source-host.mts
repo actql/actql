@@ -8,6 +8,7 @@ import {canonicalText} from '../check-canonical-json.mjs';
 import {writeFiniteValuesOperatorFixture} from '../test-native-local-source-result.mjs';
 import {nativeFixtureContractCid} from './native-finite-run-policy.mjs';
 import {adoptNativeLocalForTest} from './native-local-adoption.mjs';
+import {calendarSourceArtifact, calendarSourceArtifactLimits, calendarSourceSelection} from './calendar-source-input.mjs';
 import {graphKeyedStateName, graphPresenceAggregationProfiles, graphPresenceStateName, graphRelationSubgraphCases,
   graphRelationSubgraphStateName, graphTraversalStateName} from './graph-host-cases.mjs';
 
@@ -45,6 +46,7 @@ type SourceHostInput = {
   sourceOnly: boolean;
   cancelRun?: boolean;
   standardResultStore?: boolean;
+  calendar?: boolean;
   installation: string;
   stateDirectory?: string;
   cases: readonly {results: object}[];
@@ -57,7 +59,7 @@ type FixtureInputs = {
 
 async function adoptGraphOperator(installation: string, directory: string,
   capacity: HostCapacityPolicy | undefined, resultNames: readonly string[], account: Uint8Array,
-  standardResultStore: boolean) {
+  standardResultStore: boolean, calendar = false) {
   const runtime = await realpath(join(installation, 'node_modules/@actql/local-node/_build/local-runtime'));
   const artifact = JSON.parse(await readFile(join(runtime, 'artifact.json'), 'utf8'));
   const source = await writeFiniteValuesOperatorFixture({artifactDirectory: runtime, artifact, directory});
@@ -79,6 +81,17 @@ async function adoptGraphOperator(installation: string, directory: string,
   const path = join(source, 'environment.json');
   const environment = JSON.parse(await readFile(path, 'utf8'));
   delete environment.evidence_bundle_cid;
+  if (calendar) {
+    const table = 'calendar-table.json';
+    config.native.check_environment.calendar_table = table;
+    config.native.local.installation_files.push('host.json');
+    environment.host_policy_profile.calendar = calendarSourceSelection;
+    await Promise.all([
+      writeFile(join(source, table), calendarSourceArtifact.slice(0, -1), {flag: 'wx'}),
+      writeFile(join(source, 'host.json'), canonicalText({version: 'actql-host/0.1',
+        calendar: {...calendarSourceArtifactLimits, max_selection_work: 10000}}), {flag: 'wx'}),
+    ]);
+  }
   // Preserve the preceding SGA Host's finite Graph defaults in the adopted
   // test original. An explicit profile still owns every supplied ceiling.
   environment.host_policy_profile.capacity = {
@@ -99,7 +112,7 @@ async function adoptGraphOperator(installation: string, directory: string,
 }
 
 export async function openNativeGraphSourceHost<Host>({
-  sourceOnly, cancelRun = false, standardResultStore = false, installation,
+  sourceOnly, cancelRun = false, standardResultStore = false, calendar = false, installation,
   stateDirectory = join(installation, 'sga-native-state'), cases, observeDispatch,
 }: SourceHostInput, openHost: (options: NativeGraphHostOptions) => Promise<Host>, {
   readProfile = readFile, adopt = adoptGraphOperator,
@@ -123,7 +136,7 @@ export async function openNativeGraphSourceHost<Host>({
       grant('publish', ['run'], ['publish', 'submit']),
       grant('read-original', ['run', ...names.map(name => 'result/' + name)], ['read']),
       grant('request-original', [realization], ['write'])]}));
-  await adopt(installation, stateDirectory, capacity, names, account, standardResultStore);
+  await adopt(installation, stateDirectory, capacity, names, account, standardResultStore, calendar);
   return openHost({directory: stateDirectory,
     authorization: {principal, connection, realization,
       currentAccount: subject => subject === principal ? account : undefined,
@@ -139,6 +152,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   const cases = [{results: Object.fromEntries((JSON.parse(resultNames) as string[]).map(name => [name, {}]))}];
   await openNativeGraphSourceHost({sourceOnly: profilePath === '--source-only', installation: process.cwd(),
     stateDirectory: directory, cases, observeDispatch() {},
-    cancelRun: options.includes('--allow-run-cancellation'), standardResultStore: options.includes('--standard-result-store')},
+    cancelRun: options.includes('--allow-run-cancellation'), standardResultStore: options.includes('--standard-result-store'),
+    calendar: options.includes('--calendar')},
   async () => {}, {readProfile: () => readFile(profilePath, 'utf8')});
 }
