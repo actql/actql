@@ -285,13 +285,14 @@ async function namedSubmissionCase() {
   assert.equal(lostNamedReplies, 1);
   assert.equal(lostNamedStatus, 200);
   assert.equal(namedSubmissions, actors.length, 'Original lookup must not resend the uncertain submission');
-  if (sharedClients) assert.notDeepEqual(actors[0].admission!.ref, actors[1].admission!.ref);
+  assert.notDeepEqual(actors[0].admission!.ref, actors[1].admission!.ref);
   await parallel(actors.map(actor => async () => {
     assert.equal(JSON.parse(await run('wait', '--ref-file', actor.refFile)).status, 'succeeded');
     const rows = (await run('read', '--ref-file', actor.refFile, '--result-name', 'main',
       '--attempt-id', `native-shared-first-read-${actor.name}`)).trimEnd().split('\n').map(JSON.parse as (text: string) => unknown);
     assert.deepEqual(rows, actor.rows);
   }));
+  assert.equal(sharedDispatches.length, actors.length, 'Only the original submissions dispatch');
   const detached = await connect({mode: 'remote', endpoint: `https://127.0.0.1:${(schemaServer.address() as AddressInfo).port}/`,
     token: 'fixture-token', durability: 'durable'});
   try {
@@ -329,7 +330,7 @@ async function namedSubmissionCase() {
   assert.deepEqual(duplicate!.outcome.admission!.ref, original.admission!.ref);
   assert.equal(conflict!.kind, 'conflict');
   assert.equal(conflict!.reason, 'intent');
-  if (sharedClients) assert.equal(conflict!.intentCid, other.outcome!.intentCid);
+  assert.equal(conflict!.intentCid, other.outcome!.intentCid);
   assert.notEqual(conflict!.intentCid, original.outcome!.intentCid);
   assert.equal(namedSubmissions, actors.length + 2);
 
