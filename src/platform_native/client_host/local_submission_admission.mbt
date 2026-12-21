@@ -432,8 +432,14 @@ pub fn NativeClientSubmittedPreparationIssue::confirmed_problem(
               ),
             ),
           ),
-        ) if environment.source is None =>
-          Some((@host.client_authored_query_input_problem, "invalid_input"))
+        ) =>
+          match environment.source {
+            None =>
+              Some((@host.client_authored_query_input_problem, "invalid_input"))
+            Some(DeclaredFile(_)) =>
+              Some(("ClientProgramInvalidInput", "invalid_input"))
+            _ => None
+          }
         Source(
           SourceView(
             Program(

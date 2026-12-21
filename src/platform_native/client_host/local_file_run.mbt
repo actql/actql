@@ -140,6 +140,57 @@ pub fn NativeLocalFileRun::declared_sources(
 }
 
 ///|
+/// Lend the admitted Account for a failed File submission's diagnostic.
+/// The caller persists the result only under the same current submission authority.
+fn NativeLocalRunPolicyBinding::file_diagnostic_visibility(
+  self : Self,
+  capture : NativeLocalJournalCapture,
+) -> (String, String) -> Bool {
+  let principal = self.principal
+  match self.https_write {
+    Some(write) =>
+      match write.authority.configured_read_account {
+        Some(account) =>
+          (connection, resource) => {
+            observe_read_account_evaluations(account, () => {
+              account.evaluate({ principal, connection, resource, operation: "read" })
+            }) is @authorization.Allow(_)
+          }
+        None => (_, _) => false
+      }
+    None => {
+      let account = self.host.session.configuration
+      (connection, resource) => {
+        capture.evaluate_read_account(account, {
+          principal, connection, resource, operation: "read",
+        }) is @authorization.Allow(_)
+      }
+    }
+  }
+}
+
+///|
+/// Project the visible alias wire from the same declarations, without preparing
+/// another Catalog. The Request funds this projection before making the copy.
+pub fn NativeLocalFileRun::file_diagnostic_publication(
+  self : Self,
+  capture : NativeLocalJournalCapture,
+  policy : NativeLocalRunPolicyBinding,
+  environment : @checked.CheckEnvironment,
+) -> String? {
+  guard self.declarations is Some(source) else { return None }
+  let visible = policy.file_diagnostic_visibility(capture)
+  native_local_file_source_publication_wire(
+    environment,
+    source.declarations,
+    source.effect_writes,
+    Some((declaration, resource) => {
+      visible(declaration._retained_connection, resource)
+    }),
+  ).to_option()
+}
+
+///|
 pub fn[I] NativeLocalFileRun::prepare_request(
   self : Self,
   parent : @local.ClientRequestPreparation[I],

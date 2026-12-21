@@ -23,7 +23,8 @@ pub fn[I] original_failed_query_text(
 ) -> (String, @frontend.Format)? {
   guard owner.input is Some(original) &&
     physical_equal(original, input) &&
-    (owner.phase == QuerySyntaxFailed || owner.phase == QueryLoweringFailed) &&
+    (owner.phase == QuerySyntaxFailed || owner.phase == QueryLoweringFailed ||
+      owner.phase == ProgramCheck) &&
     owner.native_query_declarations is None &&
     owner.native_parameters is None &&
     owner.query_syntax is Some(query) else {

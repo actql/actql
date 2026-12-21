@@ -1753,15 +1753,43 @@ async fn submit_installed_local(
         _ => None
       }
       // Authored diagnostics use the same visibility as ordinary Check.
-      let refusal_report = if context.source is None &&
-        prepared is Err(Preparation(Request(terminal))) &&
+      let (refusal, refusal_report) = if prepared is Err(Preparation(Request(terminal))) &&
         refusal is Some((code, _)) &&
         !(@host.client_submission_problem_evidence(code) is NoneRequired) {
-        original.authored_submit_refusal_report(
-          submission, input, scope, environment, publication_wire, terminal, code,
-        )
+        match context.source {
+          None =>
+            (
+              refusal,
+              original.authored_submit_refusal_report(
+                submission, input, scope, environment, publication_wire, terminal, code,
+              ),
+            )
+          Some(DeclaredFile(_)) if code == "ClientProgramInvalidInput" => {
+            let visible = submission.parent is Some(owner) &&
+              @client.reserve_request_native_static_observation(
+                owner, input, publication_wire, 0L,
+              ) is Ok(_) &&
+              submission.file.file_diagnostic_publication(
+                journal, policy, environment,
+              ) is Some(visible_wire) &&
+              original.authored_submit_refusal_report(
+                submission, input, scope, environment, visible_wire, terminal, code,
+              ) is Some(_)
+            // The durable reply carries the input category. Do not give its
+            // first delivery a report that lookup cannot read back.
+            (
+              if visible {
+                Some((@host.client_authored_query_input_problem, "invalid_input"))
+              } else {
+                refusal
+              },
+              None,
+            )
+          }
+          _ => (refusal, None)
+        }
       } else {
-        None
+        (refusal, None)
       }
       if prepared is Err(_) || prepared is Ok((_, _, _, Some(_))) {
         require_installed_local_submission(submission.close_request())

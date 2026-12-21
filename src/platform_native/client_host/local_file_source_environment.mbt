@@ -284,6 +284,19 @@ pub fn native_local_file_publication(
   (@source_publication.PreparedPublishedQueryEnvironment, String),
   NativeLocalFilePreparationIssue,
 ] {
+  native_local_file_publication_wire(environment, aliases, updates).bind(wire => {
+    @source_publication.prepare_published_query_environment(environment, wire)
+    .map(value => (value, wire))
+    .map_err(issue => Publication(issue))
+  })
+}
+
+///|
+fn native_local_file_publication_wire(
+  environment : @checked.CheckEnvironment,
+  aliases : Array[Json],
+  updates : Array[Json],
+) -> Result[String, NativeLocalFilePreparationIssue] {
   let body : Json = {
     "environmentCid": Json::string(
       @checked.checking_environment_cid(environment),
@@ -294,11 +307,7 @@ pub fn native_local_file_publication(
   guard local_project_mock_relation_wire(body) is Ok(wire) else {
     return Err(Environment)
   }
-  match
-    @source_publication.prepare_published_query_environment(environment, wire) {
-    Ok(value) => Ok((value, wire))
-    Err(issue) => Err(Publication(issue))
-  }
+  Ok(wire)
 }
 
 ///|
@@ -399,10 +408,24 @@ pub fn native_local_file_source_publication(
   (@source_publication.PreparedPublishedQueryEnvironment, String),
   NativeLocalFilePreparationIssue,
 ] {
+  native_local_file_source_publication_wire(environment, sources, writes, visible).bind(wire => {
+    @source_publication.prepare_published_query_environment(environment, wire)
+    .map(value => (value, wire))
+    .map_err(issue => Publication(issue))
+  })
+}
+
+///|
+fn native_local_file_source_publication_wire(
+  environment : @checked.CheckEnvironment,
+  sources : Array[LocalProjectMockSourceDeclaration],
+  writes : Array[LocalProjectMockWriteInstallation],
+  visible : ((LocalProjectMockSourceDeclaration, String) -> Bool)?,
+) -> Result[String, NativeLocalFilePreparationIssue] {
   let aliases = collect_native_local_file_source_aliases(sources, visible) catch {
     FilePreparationStop(issue) => return Err(issue)
   }
-  native_local_file_publication(
+  native_local_file_publication_wire(
     environment,
     aliases,
     native_local_file_effect_update_aliases(writes, visible),
