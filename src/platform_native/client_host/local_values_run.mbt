@@ -439,7 +439,8 @@ async fn[Output, Work, Failure] NativeLocalJournalCapture::prepare_original_loca
     Ok(Some(value)) => value
     Err(issue) => return Err(issue)
   }
-  let source_delegation = match (delegation, original.reopened, original.managed) {
+  let source_delegation = match
+    (delegation, original.reopened, original.managed) {
     (Some((write, installations)), None, Some(managed)) =>
       match
         self.authorize_configured_resident_source(

@@ -7,7 +7,9 @@ pub fn NativeLocalJournalCapture::fund_saved_result_read_metadata(
   execution : Int64,
 ) -> Bool {
   self.with_original_journal_queries((_, queries) => {
-    queries.fund_read_metadata(retained, execution).map_err(issue => Journal(issue))
+    queries
+    .fund_read_metadata(retained, execution)
+    .map_err(issue => Journal(issue))
   })
   is Ok(_)
 }
