@@ -358,7 +358,7 @@ async function installation(t: TestContext, {readable = ['Test_Record__c'], adop
     item.path!.startsWith('/services/data/v62.0/query'));
   const connection = `salesforce:${org.orgId}`;
   let adoption: Promise<{directory: string; account: Buffer}> | undefined;
-  const adopt = async () => {
+  const adoptInstalledSource = async () => {
     const directory = join(root, 'adopted');
     const environment = await withHttpsSiteSourceFixture({profilePath,
       packageDirectory: fileURLToPath(salesforceLocalPackage), principalId: owner, resolveSecret: secret},
@@ -369,8 +369,9 @@ async function installation(t: TestContext, {readable = ['Test_Record__c'], adop
       results: ['records'], siteFile: basename(sitePath), principal: owner});
     return {directory, account};
   };
+  const adopt = () => adoption ??= adoptInstalledSource();
   const openAdopted = async (transport: SourceTransport) => {
-    const {directory, account} = await (adoption ??= adopt());
+    const {directory, account} = await adopt();
     if (transport === 'local') {
       const client = await connectLocal({mode: 'local', owner: 'local', durability: 'durable',
         installation: {directory, resolveSourceSecret: secret}});
@@ -395,7 +396,7 @@ async function installation(t: TestContext, {readable = ['Test_Record__c'], adop
   };
   return {org, root, profile, profilePath, sitePath, siteDocument, publish,
     open, queries, retainCleanup: (close: () => unknown) => closers.push(close),
-    connection, openAdopted};
+    connection, adopt, openAdopted};
 }
 
 test('a missing Salesforce publication refuses Host startup without provider I/O',
@@ -1589,13 +1590,25 @@ test('a publication of another connection or Site generation is refused',
       assert.equal((await originalFailure!.cleanupHandle!.retry()).pending, false,
         'the same refused initialization must retire before another generation');
     }
-    // An altered publication is refused as well.
-    await writeFile(setup.sitePath, JSON.stringify(setup.siteDocument));
-    const body = JSON.parse(await readFile(setup.profile.publicationPath,
-      'utf8'));
+    assert.equal(setup.queries().length, 0);
+  });
+
+testAdoptedSource('an altered Salesforce publication refuses Host startup without provider I/O',
+  async (t, transport) => {
+    const setup = await installation(t);
+    await setup.publish();
+    await setup.adopt();
+    const original = await readFile(setup.profile.publicationPath, 'utf8');
+    const body = JSON.parse(original);
     body.evidence.describeResponseSha256[0] = 'f'.repeat(64);
     await writeFile(setup.profile.publicationPath, JSON.stringify(body));
-    await assert.rejects(setup.open());
+    const start = setup.org.seen.length;
+    await assert.rejects(setup.openAdopted(transport));
+    assert.equal(setup.org.seen.length, start);
+    await writeFile(setup.profile.publicationPath, original);
+    const {close} = await setup.openAdopted(transport);
+    await close();
+    assert.equal(setup.org.seen.length, start);
     assert.equal(setup.queries().length, 0);
   });
 
