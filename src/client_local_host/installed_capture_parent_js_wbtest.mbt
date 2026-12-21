@@ -602,3 +602,95 @@ test "installed DuckDB envelope shares pending acceptance and rejects a short or
   ).unwrap()
   assert_false(installed_duckdb_capture_capacity_accepts(row, selected))
 }
+
+///|
+test "installed DuckDB selects the only eligible Broad provider without estimates" {
+  let prepared = single_installed_prepared(
+    document=source_query_original_document.replace(
+      old="id > 0",
+      new="id + 1 > 2",
+    ),
+  )
+  let requirement = original_row_requirement(prepared)
+  let (source_ref, _) = @planning.query_requirement_source(requirement)
+  let loader = publication_test_loader(publication_test_url())
+  let planning = check_installed_duckdb_planning({
+    "policy": "estimatedLatency",
+    "candidates": Json::empty_object(),
+  }).unwrap()
+  let selected = select_installed_duckdb_acquisition(
+    requirement,
+    "records.duckdb",
+    "main",
+    "records",
+    source_ref,
+    capture_parent_contract(loader, "actql-query-acquisition.json"),
+    capture_parent_contract(loader, "actql-query-process-evidence.json"),
+    Some(planning),
+  ).unwrap()
+  guard @json.parse(selected.document) is Object(fields) else {
+    fail("missing planning diagnostics")
+  }
+  assert_eq(fields["policy"], Json::string("estimatedLatency"))
+  assert_eq(fields["selectionBasis"], Json::string("onlyEligible"))
+  assert_eq(fields["status"], Json::string("selected"))
+  assert_eq(fields["selectedCandidate"], Json::string("broadQuery"))
+  assert_eq(fields["selectedIndex"], Json::number(0.0))
+  assert_eq(fields["nativeSupported"], Json::boolean(false))
+  assert_eq(fields["broadSupported"], Json::boolean(true))
+  assert_true(installed_duckdb_dispatch(selected) is Broad(_))
+}
+
+///|
+test "query acquisition observation binds the checked Source and ordered output rows" {
+  let requirement = original_row_requirement(
+    installed_source_read_prepared_fixture(),
+  )
+  let (source_ref, _) = @planning.query_requirement_source(requirement)
+  // Keep the received order independent of any later Compute sort.
+  let rows = "[{\"id\":3},{\"id\":1},{\"id\":2}]"
+  let ordered_cid = "sha256:" + @sha.text_hex(rows).unwrap()
+  let received : @planning.QueryReceiptMaterial = {
+    rows_cid: ordered_cid,
+    rows: 3,
+    bytes: rows.length(),
+  }
+  let artifacts = @planning.build_native_query_record_artifacts(
+    requirement,
+    received,
+    1,
+    _ => "id",
+    "fixture-process",
+    "1",
+    {
+      max_work: 4096,
+      max_fields: 16,
+      max_parameters: 16,
+      max_bytes: 16000,
+      max_nodes: 1000,
+      max_depth: 16,
+    },
+  ).unwrap()
+  let (observation, _, _, _) = @planning.build_query_observation_artifact(
+    artifacts,
+    { max_bytes: 16000, max_nodes: 1000, max_depth: 16, },
+  ).unwrap()
+  guard @json.parse(@encode.document_text(observation)) is Object(fields) &&
+    fields["owner"] is Object(owner) &&
+    fields["coverage"] is Object(coverage) &&
+    fields["output"] is Object(output) else {
+    fail("missing acquisition observation")
+  }
+  assert_eq(fields["version"], Json::string("actql-query-observation/0.1"))
+  assert_eq(
+    fields["requirement_cid"],
+    Json::string(@planning.query_requirement_cid(requirement)),
+  )
+  assert_eq(fields["source_ref"], Json::string(source_ref))
+  assert_eq(fields["retention"], Json::string("process"))
+  assert_eq(owner["stage"], Json::string("acquire"))
+  assert_eq(owner["input"], Json::string("remote"))
+  assert_eq(coverage["complete"], Json::boolean(true))
+  assert_eq(output["row_count"], Json::number(3.0))
+  assert_eq(output["rows_cid"], Json::string(ordered_cid))
+}
