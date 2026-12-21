@@ -57,12 +57,12 @@ test('configured HTTPS drains the request and awaits one close before retrying t
     clientAdmitInstalledConfiguredHttpsPeer() {assert.fail('failed authentication cannot reach authorization');},
     clientInstalledConfiguredHttpsScope: () => ({$tag: 1, _0: 'configured-test-scope'}),
     async clientInitializeInstalledLocalPorts(
-      ...args: Parameters<HostInputs['abi']['clientInitializeInstalledLocalPorts']>
+      ...[owner, loadedHostComponentCid, , , , , , , , initializeFileSite]:
+        Parameters<HostInputs['abi']['clientInitializeInstalledLocalPorts']>
     ) {
-      const [owner, loadedHostComponentCid] = args;
       assert.strictEqual(owner, original);
       assert.equal(loadedHostComponentCid, component);
-      assert.equal(await args[8](), true);
+      assert.equal(await initializeFileSite(), true);
       return {$tag: 1, _0: false};
     },
     async clientInitializeInstalledFileSite(
