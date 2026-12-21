@@ -1026,7 +1026,7 @@ test('an Effect input altered after approval is refused before any send',
   });
 
 test('a different comment body for the same submission leaves its only dispatch unchanged', async t => {
-  const setup = await installation(t, {existingCombined: true});
+  const setup = await installation(t, {adopt: true});
   const first = await setup.openHost();
   const client = await first.as('owner-token');
   const submissionRef = client.newSubmission({nonce: 'comment-original-body'});
@@ -1041,8 +1041,13 @@ test('a different comment body for the same submission leaves its only dispatch 
   });
   await assert.rejects(client.startSource(changed, options), {code: 'SubmissionConflict'});
   assert.equal(commentSends(setup.api).length, 0);
-  await approvedAndStopped(setup, first, execution, requireGithubCommentPreview(held));
-  const {host, state: done} = await resumed(setup, execution);
+  const preview = requireGithubCommentPreview(held);
+  await first.close();
+  const host = await setup.openHost();
+  const attached = await (await host.as('owner-token')).attach(execution.ref);
+  await resolveAdoptedComment(setup, host, execution, preview, 'https', 'approved');
+  await waitFor(() => confirmationReads(setup.api).length === 1);
+  const done = await attached.wait({until: 'terminal'});
   assert.equal(done.status, 'succeeded', JSON.stringify(done));
   await host.close();
 
