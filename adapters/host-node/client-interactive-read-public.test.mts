@@ -126,37 +126,61 @@ test('signed Local wait distinguishes a pending Run from published success', {ti
   assert.equal(physicalStarts, 1);
 });
 
-test('Local can reopen the saved execution attempt for a single-row SQL Run', async t => {
-  const directory = await mkdtemp(join(tmpdir(), 'actql-saved-execution-attempt-'));
-  let completed = false;
-  t.after(async () => {
-    if (completed) await rm(directory, {recursive: true, force: true});
-    else t.diagnostic(`Failure custody retained at ${directory}`);
+for (const entrance of ['local', 'https'] as const) {
+  test(`${entrance}: a cold Host reopens the saved execution attempt for a single-row SQL Run`, async t => {
+    const root = await mkdtemp(join(await realpath(tmpdir()), 'actql-saved-execution-attempt-'));
+    let completed = false;
+    t.after(async () => {
+      if (completed) await rm(root, {recursive: true, force: true});
+      else t.diagnostic(`Failure custody retained at ${root}`);
+    });
+    const directory = join(root, 'host');
+    await adoptValuesHost(directory, {configuredHttps: entrance === 'https', resultNames: ['main']});
+    const tls = entrance === 'https' ? await fixtureCertificates(root) : undefined;
+    if (tls !== undefined) {
+      const trust = getCACertificates('default');
+      setDefaultCACertificates([...trust, tls.ca.toString('utf8')]);
+      t.after(() => setDefaultCACertificates(trust));
+    }
+    const ingress = tls === undefined ? {mode: 'local' as const} : {mode: 'remote' as const, tls};
+    const physicalStarts: RunReference[] = [];
+    const withClient = <T,>(use: (client: Client) => Promise<T>) =>
+      withPackedAdoptedHost({...ingress, directory, realization: 'source-free-values',
+        observe(operation, {ref}) {if (operation === 'physical_start_reserved') physicalStarts.push(ref);}},
+      async options => {
+        const client = await connect(options);
+        try {return await use(client);}
+        finally {await client.close();}
+      });
+
+    const {reference, attempts} = await withClient(async client => {
+      const run = await client.startSource('SELECT 1 AS n', {format: 'sql',
+        submissionRef: client.newSubmission({nonce: 'single-row-execution-attempt'})});
+      assert.equal((await run.wait({signal: AbortSignal.timeout(15000)})).status, 'succeeded');
+      const explanation = await run.explain();
+      assert.deepEqual(explanation.run_ref, run.ref);
+      const attempts = explanation.execution_attempts;
+      assert.ok(attempts);
+      assert.equal(attempts.length, 1);
+      assert.equal(attempts[0]?.site, 'local');
+      assert.equal(attempts[0]?.candidates.filter(candidate => candidate.state === 'selected').length, 1);
+      return {reference: run.ref, attempts};
+    });
+    assert.deepEqual(physicalStarts, [reference]);
+
+    await withClient(async client => {
+      const run = await client.attach(reference);
+      assert.deepEqual(run.ref, reference);
+      assert.equal((await run.wait({signal: AbortSignal.timeout(15000)})).status, 'succeeded');
+      const explanation = await run.explain();
+      assert.deepEqual(explanation.run_ref, reference);
+      assert.deepEqual(explanation.execution_attempts, attempts);
+      assert.deepEqual(await run.result('main').all(), [{n: 1}]);
+    });
+    assert.deepEqual(physicalStarts, [reference]);
+    completed = true;
   });
-  const open = () => connect({mode: 'local', owner: 'local', durability: 'durable', installation: {directory}});
-  const original = await open();
-  let reference: RunReference;
-  let attempts: Awaited<ReturnType<Execution['explain']>>['execution_attempts'];
-  try {
-    const run = await original.startSource('SELECT 1 AS n', {format: 'sql',
-      submissionRef: original.newSubmission({nonce: 'single-row-execution-attempt'})});
-    assert.equal((await run.wait()).status, 'succeeded');
-    reference = run.ref;
-    attempts = (await run.explain()).execution_attempts;
-    assert.ok(attempts);
-    assert.equal(attempts.length, 1);
-    assert.equal(attempts[0]?.site, 'local');
-    assert.equal(attempts[0]?.candidates.filter(candidate => candidate.state === 'selected').length, 1);
-  } finally {await original.close();}
-  const reopened = await open();
-  try {
-    const run = await reopened.attach(reference);
-    assert.equal((await run.wait()).status, 'succeeded');
-    assert.deepEqual((await run.explain()).execution_attempts, attempts);
-    assert.deepEqual(await run.result('main').all(), [{n: 1}]);
-  } finally {await reopened.close();}
-  completed = true;
-});
+}
 
 test('Local confirms a lost execution attempt reply and completes the same Run', async t => {
   const directory = await mkdtemp(join(tmpdir(), 'actql-execution-attempt-commit-'));
