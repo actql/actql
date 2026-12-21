@@ -87,6 +87,20 @@ pub fn admit_native_local_credential_issuer_selection(
         max_total_string_bytes: 2048,
       }),
     )
+    decode_native_local_credential_issuer_selection(cursor)
+  } catch {
+    LocalCredentialIssuerStop(issue) => Err(issue)
+  }
+}
+
+///|
+fn decode_native_local_credential_issuer_selection(
+  cursor : @decode.Cursor,
+) -> Result[
+  NativeLocalCredentialIssuerSelection,
+  NativeLocalCredentialIssuerIssue,
+] {
+  try {
     let root = local_issuer_decoded(
       @decode.closed_object(cursor, ["version", "native"]),
     )

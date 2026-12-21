@@ -3,6 +3,7 @@ package "actql/actql/connectors/github/catalog"
 
 import {
   "actql/actql/connector_io",
+  "actql/actql/decode_core",
   "moonbitlang/core/debug",
   "moonbitlang/core/json",
 }
@@ -61,6 +62,8 @@ pub fn finalize_comment_request(String, String, String, String) -> Result[Finali
 pub fn header_value(HeaderObservation, String) -> String?
 
 pub let installed_comment_profile_version : String
+
+pub let installed_repository_publication_version : String
 
 pub fn issue_comment_subjects_request(String, String, Int32, String?) -> Result[String, GraphqlRequestIssue]
 
@@ -127,6 +130,10 @@ pub let pull_requests_query : String
 pub fn pull_requests_request(String, Int32, String?, PullRequestFilters) -> Result[String, GraphqlRequestIssue]
 
 pub fn rate_limit_basis(HeaderObservation) -> RateLimitBasis
+
+pub fn read_installed_comment_profile(@decode_core.Cursor, Bytes) -> InstalledCommentProfile?
+
+pub fn read_installed_repository_publication(@decode_core.Cursor, String, String, String, String) -> Result[InstalledRepositoryPublication, InstalledRepositoryPublicationIssue]
 
 pub fn repository_access_valid(String, String) -> Bool
 
@@ -306,6 +313,23 @@ pub(all) enum GraphqlResponseIssue {
 #derive(Eq, @debug.Debug)
 pub(all) struct HeaderObservation {
   entries : Array[(String, String)]
+}
+
+pub struct InstalledCommentProfile {
+  connector_id : String
+  site_path : String
+  publication_path : String
+}
+
+pub struct InstalledRepositoryPublication {
+  database_id : Int64
+  node_id : String
+  catalog_cid : String
+}
+
+pub(all) enum InstalledRepositoryPublicationIssue {
+  InvalidPublication
+  BindingChanged
 }
 
 #derive(Eq, @debug.Debug)

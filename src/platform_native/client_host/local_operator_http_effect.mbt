@@ -34,20 +34,11 @@ fn local_operator_http_effect_file(
 }
 
 ///|
-fn local_operator_http_effect_references(
-  profile : Bytes,
-  account : Bytes,
-  fund : (Int64, Int64) -> Bool,
-) -> Result[(String, String)?, NativeLocalAdoptionIssue] {
-  local_operator_http_effect_cursor(profile, fund).map(cursor => {
-    @salesforce_host.salesforce_effect_profile_references(cursor, account)
-  })
-}
-
-///|
 fn local_operator_http_effect_cursor(
   body : Bytes,
   fund : (Int64, Int64) -> Bool,
+  max_input_bytes~ : Int32 = 65536,
+  max_nodes~ : Int32 = 8192,
 ) -> Result[@decode.Cursor, NativeLocalAdoptionIssue] {
   let size = body.length().to_int64()
   let input = local_account_file_read_construction(size, false).execution
@@ -60,8 +51,8 @@ fn local_operator_http_effect_cursor(
       native_local_operator_settings_cursor(
         Some(fund),
         wire,
-        max_input_bytes=65536,
-        max_nodes=8192,
+        max_input_bytes~,
+        max_nodes~,
       ),
     )
   } catch {
@@ -78,10 +69,6 @@ fn local_operator_http_effect_origins_match(
   account : Bytes,
   prepare : (@authorization.AccountConfigurationConstruction) -> Bool,
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
-  guard settings.files.iter().find_first(file => file.name == effect.profile)
-    is Some(profile) else {
-    return Err(CustodyLost)
-  }
   let fund = (retained, execution) => {
     prepare({
       retained: {
@@ -94,14 +81,9 @@ fn local_operator_http_effect_origins_match(
       },
     })
   }
-  local_operator_http_effect_references(profile.body, account, fund).bind(views => {
-    guard views is Some((site_path, publication_path)) &&
-      site_path == source_path + "/" + effect.site &&
-      publication_path == source_path + "/" + effect.publication else {
-      return Err(CustodyLost)
-    }
-    Ok(())
-  })
+  select_local_operator_http_effect_originals(
+    effect, settings, source_path, account, fund,
+  ).map(_ => ())
 }
 
 ///|
@@ -117,6 +99,7 @@ pub fn NativeLocalJournalCapture::read_adopted_operator_http_effect_in_original_
   self.with_current_adoption_material_in_original_read((host, _, operations) => {
     guard self.retained_operator_settings() is Some((settings, _, _)) &&
       settings.effect_http_installation is Some(effect) &&
+      local_http_effect_files_selected(settings.installation_files, effect) &&
       settings.principal == policy.principal &&
       settings.connection == policy.connection &&
       policy.current_in_original_read(self, None, false) &&
@@ -126,11 +109,7 @@ pub fn NativeLocalJournalCapture::read_adopted_operator_http_effect_in_original_
         profile_path,
       )
       is Some(profile_name) &&
-      profile_name == effect.profile &&
-      host.session.settings.files
-      .iter()
-      .find_first(file => file.name == profile_name)
-      is Some(profile) else {
+      profile_name == effect.profile else {
       return Err(CustodyLost)
     }
     guard operations.reads.before_metadata_construction is Some(prepare) else {
@@ -145,40 +124,17 @@ pub fn NativeLocalJournalCapture::read_adopted_operator_http_effect_in_original_
       }
       prepare(retained, peak, raw) is Ok(_)
     }
-    let profile_body = profile.body
-    let views = match
-      local_operator_http_effect_references(
-        profile_body,
+    let (profile, site, publication) = match
+      select_local_operator_http_effect_originals(
+        effect,
+        host.session.settings,
+        host.session.source_path,
         host.session.source_body,
         fund,
+        issuer_subject=Some((settings.principal, settings.connection)),
       ) {
       Ok(value) => value
       Err(issue) => return Err(issue)
-    }
-    guard views is Some((site_path, publication_path)) &&
-      local_operator_http_effect_file(
-        settings.installation_files,
-        host.session.source_path,
-        site_path,
-      )
-      is Some(site_name) &&
-      local_operator_http_effect_file(
-        settings.installation_files,
-        host.session.source_path,
-        publication_path,
-      )
-      is Some(publication_name) &&
-      site_name == effect.site &&
-      publication_name == effect.publication &&
-      host.session.settings.files
-      .iter()
-      .find_first(file => file.name == site_name)
-      is Some(site) &&
-      host.session.settings.files
-      .iter()
-      .find_first(file => file.name == publication_name)
-      is Some(publication) else {
-      return Err(CustodyLost)
     }
     let run = match
       host.lookup_submitted_run_original_by_id_with_operations(
@@ -198,7 +154,7 @@ pub fn NativeLocalJournalCapture::read_adopted_operator_http_effect_in_original_
     }
     Ok({
       run,
-      profile: (profile_body, profile.content_cid),
+      profile: (profile.body, profile.content_cid),
       site: (site.body, site.content_cid),
       publication: (publication.body, publication.content_cid),
       issuer: effect.issuer,

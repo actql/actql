@@ -915,3 +915,176 @@ test "Native canonical Journal commits response and counted witness in one Write
     })
   })
 }
+
+///|
+test "Native canonical adoption binds the installed GitHub Effect originals" {
+  with_canonical_saved_policy_resources(fixture => {
+    let top = @env.get_env_var("ACTQL_TEST_INSTALLED_PROCESS_ROOT").unwrap()
+    let crypto = epoch_test_crypto()
+    let connection = "github:github.fixture.invalid/fixture/repository"
+    let account =
+      #|{"account_id":"github-fixture","entries":[{"connection":{"any_of":["local"]},"entry_id":"issuer","exclusions":[],"operation":{"any_of":["issue"]},"outcome":"allow","principal":{"any_of":["operator"]},"resource":{"any_of":["credential/fixture-issuer"]}},{"connection":{"any_of":["github:github.fixture.invalid/fixture/repository"]},"entry_id":"repo","exclusions":[],"operation":{"any_of":["effect"]},"outcome":"allow","principal":{"any_of":["operator"]},"resource":{"any_of":["issue_comments"]}}],"version":"actql-execution-account-config/0.1"}
+    // The installed gh-fixture declaration over GitHub source-views.json.
+    let publication =
+      #|{"version":"actql-github-publication/0.1","apiOrigin":"https://github.fixture.invalid","owner":"fixture","repo":"repository","connectorId":"gh-fixture","catalogCid":"sha256:d3718dd7f7d689bf404349669cf664ebea6ac78deb48bc7e29b374fd05da008a","repository":{"id":1729,"node_id":"R_fixture"}}
+    let issuer =
+      #|{"version":"actql-config/0.1","native":{"credential_issuer":{"enabled":true,"issuer_authority":"fixture-issuer","principal":"operator","connection":"local","max_uses":1,"expires_at":"2026-10-12T00:00:00.000Z"}}}
+    let effect : NativeLocalHttpEffectFiles = {
+      profile: "effect.json",
+      site: "site.json",
+      publication: "publication.json",
+      issuer: Some("issuer.json"),
+    }
+    for
+      (case, account_wire, publication_wire, issuer_wire) in [
+        ("original", account, publication, issuer),
+        (
+          "foreign-publication",
+          account,
+          publication.replace(old="\"repository\"", new="\"other-repository\""),
+          issuer,
+        ),
+        (
+          "foreign-account",
+          account.replace(old="github-fixture", new="another-account"),
+          publication,
+          issuer,
+        ),
+        (
+          "foreign-issuer",
+          account,
+          publication,
+          issuer.replace(old="fixture-issuer", new="other-issuer"),
+        ),
+      ] {
+      let name = "github-effect-" + case
+      let parent = top + "/" + name
+      let source = parent + "/source"
+      let account_json = Json::string(account_wire).stringify()
+      let profile =
+        $|{"version":"actql-installed-github-effect/0.1","connectorId":"gh-fixture","accountConfigurationWire":\{account_json},"siteProfilePath":"\{source}/site.json","publicationPath":"\{source}/publication.json","writes":[{"resource":"issue_comments","sources":[{"target":"subject_id","field":"node_id","null_behavior":"reject"},{"target":"body","field":"comment","null_behavior":"reject"}]}]}
+      let site =
+        $|{"version":"actql-installed-github-site/0.1","apiOrigin":"https://github.fixture.invalid","owner":"fixture","repo":"repository","namespaceId":"fixture","environment":"test","siteKey":"fixture-site","siteGeneration":1,"credentialAuthorityId":"fixture-issuer","credentialKeyId":"fixture-key","credentialPrivateKeyPath":"\{parent}/absent.key","journalRoot":"\{parent}/absent-credential-journal","tokenEnvironment":"ACTQL_TEST_UNUSED_PROVIDER_TOKEN"}
+      let files = [
+        ("account.json", @utf8.encode(account)),
+        (effect.profile, @utf8.encode(profile)),
+        (effect.site, @utf8.encode(site)),
+        (effect.publication, @utf8.encode(publication_wire)),
+        (effect.issuer.unwrap(), @utf8.encode(issuer_wire)),
+      ]
+      let staged : Result[Result[Unit, Error], NativeLocalAdoptionIssue] = fixture.original.stage(
+        @arena.HostRead,
+        () => {
+          let product = prepare_native_local_product_configuration_capture_in_current_read_context(
+            top, name, 256,
+          ).unwrap()
+          product
+          .stage_installation_configuration(files, effect_http=Some(effect))
+          .unwrap()
+          let construction = Some(value => {
+            fixture.original.prepare_account_construction(value)
+          })
+          let capture = prepare_native_local_initial_adoption_capture_in_current_read_context(
+            {
+              parent_path: parent,
+              state_name: @host.client_local_journal_state_directory(),
+              source_path: source,
+              source_name: "account.json",
+              account_id: "github-fixture",
+              configuration_files: files[1:].to_owned().map(file => file.0),
+              managed_root_path: Some(
+                parent +
+                "/" +
+                @host.client_local_publication_results_directory(),
+              ),
+            },
+            crypto,
+            256,
+            effect_http=Some(effect),
+            construction~,
+          ).unwrap()
+          let reply = capture.open(
+            product=Some(product),
+            construction~,
+            canonical_journal=true,
+            journal_open=Some(@local_journal.open_host_journal),
+          )
+          let result : Result[Unit, Error] = try {
+            if case == "original" {
+              assert_true(reply.issue() is None)
+              guard capture.original_session() is Some(session) else {
+                fail(
+                  "The matching GitHub declaration did not adopt its original",
+                )
+              }
+              assert_true(session.canonical_journal is Some(_))
+              assert_true(
+                session.root.verify_generation(
+                  "initialization.json",
+                  session.intent_generation,
+                ),
+              )
+              for file in files[1:] {
+                assert_eq(
+                  session.selected_configuration(file.0).unwrap(),
+                  file.1,
+                )
+              }
+              let configuration = session.configuration
+              assert_true(
+                configuration.retains_original_bytes(@utf8.encode(account)),
+              )
+              let access : @authorization.AccessTuple = {
+                principal: "operator",
+                connection,
+                resource: "issue_comments",
+                operation: "effect",
+              }
+              assert_true(
+                @authorization.evaluate_account(configuration, access)
+                is Allow("repo"),
+              )
+              for other in ["github", "local", connection + "-other"] {
+                assert_true(
+                  @authorization.evaluate_account(configuration, {
+                    ..access,
+                    connection: other,
+                  })
+                  is Deny(NoMatch),
+                )
+              }
+              assert_true(
+                @authorization.evaluate_account(configuration, {
+                  ..access,
+                  connection: "local",
+                  resource: "credential/fixture-issuer",
+                  operation: "issue",
+                })
+                is Allow("issuer"),
+              )
+            } else {
+              assert_true(reply.issue() is Some(AdoptionOriginal(CustodyLost)))
+              assert_true(capture.original_session() is None)
+            }
+            Ok(())
+          } catch {
+            issue => Err(issue)
+          }
+          guard capture.close().issue() is None else { return Err(CustodyLost) }
+          product.close().map(_ => result)
+        },
+      )
+      match staged {
+        Ok(Ok(_)) => ()
+        Ok(Err(issue)) => raise issue
+        Err(OriginalResourceLeave(_, _)) =>
+          fail(case + ": original Read did not return")
+        Err(OriginalResources(_)) => fail(case + ": original Read unavailable")
+        Err(ConfigurationLimit) => fail(case + ": construction budget refused")
+        Err(CustodyLost) => fail(case + ": adoption cleanup refused")
+        Err(_) => fail(case + ": adoption stage failed")
+      }
+    }
+    crypto.close_checked().unwrap()
+  })
+}

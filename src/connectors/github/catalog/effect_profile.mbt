@@ -93,3 +93,82 @@ pub fn check_comment_profile_writes(
   }
   Ok(())
 }
+
+///|
+pub struct InstalledCommentProfile {
+  connector_id : String
+  site_path : String
+  publication_path : String
+}
+
+///|
+fn original_comment_profile_field(
+  cursor : @decode.Cursor,
+) -> CommentProfileField? {
+  guard @decode.closed_object(cursor, ["target", "field", "null_behavior"])
+    is Ok(object) &&
+    installed_repository_text(object, "target") is Some(target) &&
+    installed_repository_text(object, "field") is Some(field) &&
+    installed_repository_text(object, "null_behavior") is Some(null_behavior) else {
+    return None
+  }
+  Some({ target, field, null_behavior, })
+}
+
+///|
+fn original_comment_profile_write(
+  cursor : @decode.Cursor,
+) -> CommentProfileWrite? {
+  guard @decode.closed_object(cursor, ["resource", "sources"]) is Ok(object) &&
+    installed_repository_text(object, "resource") is Some(resource) &&
+    @decode.required(object, "sources").bind(@decode.elements) is Ok(elements) &&
+    elements.length() <= max_comment_profile_fields else {
+    return None
+  }
+  let sources = []
+  for element in elements {
+    guard original_comment_profile_field(element) is Some(source) else {
+      return None
+    }
+    sources.push(source)
+  }
+  Some({ resource, sources, })
+}
+
+///|
+/// Admit the authored mapping and check the exact current Account original.
+/// The caller still owns selecting and checking the two configuration paths.
+pub fn read_installed_comment_profile(
+  cursor : @decode.Cursor,
+  current_account : Bytes,
+) -> InstalledCommentProfile? {
+  guard @decode.closed_object(cursor, [
+      "version", "connectorId", "accountConfigurationWire", "siteProfilePath", "publicationPath",
+      "writes",
+    ])
+    is Ok(object) &&
+    installed_repository_text(object, "version") ==
+    Some(installed_comment_profile_version) &&
+    installed_repository_text(object, "connectorId") is Some(connector_id) &&
+    !connector_id.is_empty() &&
+    installed_repository_text(object, "accountConfigurationWire")
+    is Some(account) &&
+    !account.is_empty() &&
+    @utf8.encode(account) == current_account &&
+    installed_repository_text(object, "siteProfilePath") is Some(site_path) &&
+    installed_repository_text(object, "publicationPath")
+    is Some(publication_path) &&
+    @decode.required(object, "writes").bind(@decode.elements) is Ok(elements) &&
+    elements.length() <= max_comment_profile_writes else {
+    return None
+  }
+  let writes = []
+  for element in elements {
+    guard original_comment_profile_write(element) is Some(write) else {
+      return None
+    }
+    writes.push(write)
+  }
+  guard check_comment_profile_writes(writes) is Ok(_) else { return None }
+  Some({ connector_id, site_path, publication_path, })
+}

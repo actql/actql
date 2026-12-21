@@ -100,15 +100,6 @@ fn published_repository(
 }
 
 ///|
-fn publication_member(object : @decode.ObjectView, key : String) -> String? {
-  guard @decode.lookup(object, key) is Some(field) &&
-    @decode.text(field) is Ok(value) else {
-    return None
-  }
-  Some(value)
-}
-
-///|
 fn decode_publication(
   wire : String,
   target : PublicationTarget,
@@ -133,36 +124,29 @@ fn decode_publication(
       max_string_bytes: publication_limit,
       max_total_string_bytes: publication_limit,
     })
-    is Ok(root) &&
-    @decode.open_object(root) is Ok(object) else {
+    is Ok(root) else {
     raise InvalidPublication
   }
-  if publication_member(object, "version") != Some(publication_version) ||
-    publication_member(object, "connectorId") != Some(target.connector_id) {
-    raise InvalidPublication
-  }
-  if publication_member(object, "apiOrigin") != Some(target.api_origin) ||
-    publication_member(object, "owner") != Some(target.owner) ||
-    publication_member(object, "repo") != Some(target.repo) {
-    raise BindingChanged
-  }
-  guard publication_member(object, "catalogCid") is Some(catalog_cid) &&
-    @decode.lookup(object, "repository") is Some(repository) &&
-    @decode.open_object(repository) is Ok(repository) &&
-    @decode.lookup(repository, "id") is Some(id) &&
-    @decode.safe_integer(id) is Ok(id) &&
-    id > 0L &&
-    publication_member(repository, "node_id") is Some(node_id) else {
-    raise InvalidPublication
+  let publication = match
+    @catalog.read_installed_repository_publication(
+      root,
+      target.api_origin,
+      target.owner,
+      target.repo,
+      target.connector_id,
+    ) {
+    Ok(value) => value
+    Err(InvalidPublication) => raise InvalidPublication
+    Err(BindingChanged) => raise BindingChanged
   }
   published_repository_result(
     publication_version,
     target.api_origin,
     target.owner,
     target.repo,
-    id.to_double(),
-    node_id,
-    catalog_cid,
+    publication.database_id.to_double(),
+    publication.node_id,
+    publication.catalog_cid,
     target.connector_id,
   )
 }

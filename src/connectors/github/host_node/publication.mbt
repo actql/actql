@@ -35,7 +35,7 @@ priv suberror PublicationFailure {
 }
 
 ///|
-let publication_version = "actql-github-publication/0.1"
+let publication_version = @catalog.installed_repository_publication_version
 
 ///|
 let publication_limit : Int32 = 1024 * 1024
