@@ -100,6 +100,11 @@ type ModelInvocation<Image extends {role: string}> = {
     verify(project: string, certPath: string, fixture: ReturnType<typeof nativeJoinedModelRun>,
       providerCalls: () => number): Promise<unknown>;
   };
+  installedClientEffect?: {
+    adopt(project: string): Promise<void>;
+    verify(project: string, certPath: string, fixture: FileModelEffect,
+      providerCalls: () => number): Promise<unknown>;
+  };
 };
 type Custody = Awaited<ReturnType<typeof inspectNativeModelCustody>>;
 type ChatRequest = {model: string; messages?: readonly {role: unknown; content: unknown}[]};
@@ -508,7 +513,7 @@ async function readJoinedOutput(path: string) {
   return (await readNativeFixtureFile(path)).bytes;
 }
 
-async function effectTargetSnapshot(path: string) {
+export async function effectTargetSnapshot(path: string) {
   const {bytes, original} = await readNativeFixtureFile(path);
   return {bytes: new TextDecoder('utf-8', {fatal: true}).decode(bytes),
     sha256: createHash('sha256').update(bytes).digest('hex'),
@@ -572,12 +577,15 @@ export function requireNativeModelCommandFailure(timing: string, expected: Expec
 export async function observeInstalledModel<Image extends {role: string}>({root, binary, modelImage, prepareProject,
   environment, runtimeSha256, assets, records, joinedFile = false, terminal = null, referenceControl = false,
   dependent = null, fileModelEffect = false, includeReview = false, standardProviderPair = false,
-  standardApiMode, mismatchedProviderKind = false, queryEndpoint = false, installedClientJoin}: ModelInvocation<Image>) {
+  standardApiMode, mismatchedProviderKind = false, queryEndpoint = false, installedClientJoin,
+  installedClientEffect}: ModelInvocation<Image>) {
   assert(!includeReview || joinedFile);
   assert(!standardProviderPair || joinedFile);
   assert(!mismatchedProviderKind || (standardApiMode && !joinedFile && !dependent));
-  assert(installedClientJoin === undefined ? modelImage?.role === 'model-http' : standardProviderPair,
-    'Use the installed Model HTTPS member or the installed client’s paired HTTP providers');
+  assert(installedClientJoin === undefined || standardProviderPair);
+  assert(installedClientEffect === undefined || fileModelEffect);
+  assert(installedClientJoin || installedClientEffect || modelImage?.role === 'model-http',
+    'Use the installed Model HTTPS member or the installed client’s adopted HTTP providers');
   assert(!fileModelEffect || !joinedFile);
   await mkdir(root, {mode: 0o700});
   if (fileModelEffect) root = await realpath(root);
@@ -749,13 +757,22 @@ export async function observeInstalledModel<Image extends {role: string}>({root,
         selections, joined, dependent, itemCount: terminal?.items ?? 1, mismatchedProviderKind,
         adoptedTasks: installedClientJoin !== undefined});
     }
-    if (installedClientJoin !== undefined) {
-      assert(joined);
-      await installedClientJoin.adopt(project);
+    if (installedClientJoin || installedClientEffect) {
+      const adoption = installedClientJoin ?? installedClientEffect;
+      assert(adoption);
+      await adoption.adopt(project);
       assert.equal(calls.length, 0);
-      const evidence = await installedClientJoin.verify(project, certPath, joined, () => calls.length);
+      const providerCalls = () => calls.length;
+      let evidence: unknown;
+      if (installedClientJoin) {
+        assert(joined);
+        evidence = await installedClientJoin.verify(project, certPath, joined, providerCalls);
+      } else {
+        assert(installedClientEffect && effect);
+        evidence = await installedClientEffect.verify(project, certPath, effect, providerCalls);
+      }
       if (serverFailure) throw serverFailure;
-      assert.equal(calls.length, 2);
+      assert.equal(calls.length, expectedSends);
       for (const peer of peers.values()) assert.deepEqual(peer, {tcp: 1, tls: 1, posts: 1});
       return {fixture: 'controlled-installed-client', evidence, calls, peers: observePeers()};
     }

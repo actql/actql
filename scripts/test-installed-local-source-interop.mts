@@ -1,7 +1,7 @@
 // Cross-process acceptance against an already prepared, same-version consumer.
 import assert from 'node:assert/strict';
 import {execFile, execFileSync, spawnSync} from 'node:child_process';
-import {mkdir, readdir, readFile, rename, stat, writeFile} from 'node:fs/promises';
+import {mkdir, readdir, readFile, realpath, rename, stat, writeFile} from 'node:fs/promises';
 import {createRequire} from 'node:module';
 import {tmpdir} from 'node:os';
 import {setTimeout as delay} from 'node:timers/promises';
@@ -21,7 +21,7 @@ import {after as effectAfter, before as effectBefore, definition as effectDefini
   from '../adapters/host-node/fixtures/mock-nullable-update.fixture.mjs';
 import {nativeFiniteRunPolicyFixture, nativeFixtureContractCid} from './fixtures/native-finite-run-policy.mjs';
 import {writeAdoptedModelAuthorization} from './fixtures/adopted-model-authorization.mjs';
-import {observeInstalledModel} from './native-cli-model-scenario.mjs';
+import {effectTargetSnapshot, observeInstalledModel} from './native-cli-model-scenario.mjs';
 import {prepareNativeNumericOperator} from './test-native-cli-source-free-install.mjs';
 import {admitInstalledLocalRuntime} from '../packages/native-cli/lib/local-runtime.mjs';
 import {observeSiblingResultReaders, observeTwoSourceProvider} from './fixtures/public-query-input.mjs';
@@ -1227,11 +1227,15 @@ if (crashAfterReceipt || crashAfterPreparing || failSource) {
   };
 }
 const input = JSON.parse(fixture);
+const modeled = input.modelDocumentPath !== undefined;
+const document = input.modelDocumentPath ?? 'nullable-update.aql';
+if (modeled) process.chdir(project);
 const starts = [];
 const authorization = {observe(name, detail) {
   if (name === 'physical_start_reserved') starts.push(detail.ref);
 }};
-const directory = join(project, '.actql');
+const directory = modeled ? project : join(project, '.actql');
+const answerFile = handoff + '.answer';
 let host, server, client, currentAccount, deniedAccount;
 try {
   if (mode === 'local') {
@@ -1239,29 +1243,34 @@ try {
   } else {
     assert.equal(mode, 'remote');
     const {openInstalledRemoteHttpHost} = await import('@actql/local-node/http-host');
-    const account = JSON.parse(await readFile(join(directory, 'source/account.json'), 'utf8'));
-    const realization = 'nullable-write';
-    account.entries.push({entry_id: 'https-effect-submit', outcome: 'allow',
-      principal: {any_of: ['local-cli']}, connection: {any_of: ['local']},
-      resource: {any_of: [realization]}, operation: {any_of: ['write']}, exclusions: []});
-    account.entries.sort((left, right) => left.entry_id.localeCompare(right.entry_id));
-    currentAccount = Buffer.from(JSON.stringify(account));
-    const restricted = structuredClone(account);
-    const runGrant = restricted.entries.find(entry => entry.entry_id === 'local-run');
-    runGrant.operation.any_of = runGrant.operation.any_of.filter(operation => operation !== 'resolve');
-    deniedAccount = Buffer.from(JSON.stringify(restricted));
+    const accountWire = await readFile(join(directory, 'source/account.json'));
+    const account = JSON.parse(accountWire);
+    const principal = account.account_id;
+    const {connection, realization} = input.https ?? {connection: 'local', realization: 'nullable-write'};
+    if (!modeled) {
+      account.entries.push({entry_id: 'https-effect-submit', outcome: 'allow',
+        principal: {any_of: [principal]}, connection: {any_of: [connection]},
+        resource: {any_of: [realization]}, operation: {any_of: ['write']}, exclusions: []});
+      account.entries.sort((left, right) => left.entry_id.localeCompare(right.entry_id));
+      const restricted = structuredClone(account);
+      const runGrant = restricted.entries.find(entry => entry.entry_id === 'local-run');
+      runGrant.operation.any_of = runGrant.operation.any_of.filter(operation => operation !== 'resolve');
+      deniedAccount = Buffer.from(JSON.stringify(restricted));
+    }
+    currentAccount = modeled ? accountWire : Buffer.from(JSON.stringify(account));
     host = await openInstalledRemoteHttpHost({directory,
-      authenticate: header => header === 'Bearer file-effect-check' ? 'local-cli' : undefined,
-      authorization: {...authorization, principal: 'local-cli', connection: 'local', realization,
-        currentAccount: principal => principal === 'local-cli' ? currentAccount : undefined}});
-    const [key, cert] = await Promise.all(['host.key', 'host.crt'].map(name => readFile(join(project, name))));
+      authenticate: header => header === 'Bearer file-effect-check' ? principal : undefined,
+      authorization: {...authorization, principal, connection, realization,
+        currentAccount: subject => subject === principal ? currentAccount : undefined}});
+    const [key, cert] = await Promise.all((input.tls ?? ['host.key', 'host.crt'].map(name => join(project, name)))
+      .map(name => readFile(name)));
     server = createServer({key, cert}, host.handler);
     await new Promise((resolve, reject) => {server.once('error', reject); server.listen(0, '127.0.0.1', resolve);});
     client = await connect({mode, endpoint: 'https://127.0.0.1:' + server.address().port + '/',
       token: 'file-effect-check', durability: 'durable'});
   }
   if (crashAfterPreparing || phase === 'cancel-prepared' || phase === 'cold-prepared-cancelled') {
-    const source = await readFile(join(project, 'nullable-update.aql'), 'utf8');
+    const source = await readFile(join(project, document), 'utf8');
     const submit = submissionRef => client.startSource(source, {
       format: input.format, stopBefore: 'commit', submissionRef,
       parameterDeclarations: input.parameterDeclarations, parameters: input.parameters,
@@ -1303,9 +1312,9 @@ try {
     const identity = input.cancelRequestName === undefined
       ? {submissionRef: client.newSubmission({nonce: 'direct-file-effect'})}
       : {requestId: input.cancelRequestName};
-    const source = await readFile(join(project, 'nullable-update.aql'), 'utf8');
+    const source = await readFile(join(project, document), 'utf8');
     const submit = client.startSource(source, {
-      format: input.format, stopBefore: 'commit', ...identity,
+      format: input.format, ...(modeled ? {} : {stopBefore: 'commit'}), ...identity,
       parameterDeclarations: input.parameterDeclarations, parameters: input.parameters,
     });
     if (failSource) {
@@ -1324,19 +1333,29 @@ try {
     } else {
       const run = await submit;
       const {submissionRef} = getSubmissionOutcome(run);
-      const state = await run.status();
+      const state = modeled ? await run.wait({signal: AbortSignal.timeout(15000)}) : await run.status();
       assert.equal(state.status, 'waiting_checkpoint');
       assert.deepEqual(starts, [run.ref]);
-      await writeFile(handoff, JSON.stringify({submissionRef, ref: run.ref, checkpoint: state.checkpoint.id}),
+      if (modeled) {
+        const {items} = await client.checkpoints();
+        assert.equal(items.length, 1);
+        assert.equal(items[0].kind, 'effect_set');
+        assert.equal(items[0].checkpointId, state.checkpoint.id);
+        assert.equal(items[0].checkpointCid, state.checkpoint.checkpoint_cid);
+        assert.equal(state.result_available, false);
+      }
+      await writeFile(handoff, JSON.stringify({submissionRef, ref: run.ref, checkpoint: state.checkpoint.id,
+        runId: state.run_id}),
         {flag: 'wx'});
-      console.log(JSON.stringify(run.ref));
+      console.log(JSON.stringify(modeled ? {ref: run.ref, state} : run.ref));
     }
   } else {
-    const {submissionRef, ref, checkpoint} = JSON.parse(await readFile(handoff, 'utf8'));
+    const {submissionRef, ref, checkpoint, runId} = JSON.parse(await readFile(handoff, 'utf8'));
     const lookup = await client.lookupSubmission(submissionRef);
     assert.equal(lookup.kind, 'ready');
     assert.deepEqual(lookup.admission.ref, ref);
     const run = await client.attach(ref);
+    let resolution;
     const cancelling = phase === 'cancel-request' || phase === 'cancel-run' || phase === 'cold-cancelled';
     if (cancelling) {
       const cancelRequest = () => client.cancelRequest(input.cancelRequestName);
@@ -1352,46 +1371,72 @@ try {
         assert.deepEqual(result.ref, ref);
       }
     } else if (phase === 'approve' || phase === 'approve-crash') {
-      assert.equal((await run.status()).status, 'waiting_checkpoint');
+      const waiting = await run.status();
+      assert.equal(waiting.status, 'waiting_checkpoint');
+      if (modeled) {
+        assert.equal(waiting.run_id, runId);
+        assert.equal(waiting.result_available, false);
+      }
+      let answer;
       if (mode === 'remote') {
-        const {items: [summary]} = await client.checkpoints({checkpointId: checkpoint});
+        const {items} = await client.checkpoints({checkpointId: checkpoint});
+        assert.equal(items.length, 1);
+        const [summary] = items;
         assert.equal(summary.checkpointId, checkpoint);
+        assert.equal(summary.checkpointCid, waiting.checkpoint.checkpoint_cid);
         const key = createPrivateKey(await readFile(join(directory, 'state/local-signing-key.pem')));
         const publicKey = createPublicKey(key).export({format: 'der', type: 'spki'}).subarray(-32);
         const keyId = 'sha256:' + createHash('sha256').update(JSON.stringify({
           algorithm: 'ed25519', public_key: publicKey.toString('base64'),
           version: 'actql-local-signing-public-key/0.1',
         })).digest('hex');
-        const signer = {keyId, reviewerId: 'local-cli', authorityScopeCid: ref.authorityScopeCid,
+        const signer = {keyId, reviewerId: JSON.parse(currentAccount).account_id, authorityScopeCid: ref.authorityScopeCid,
           sign: bytes => sign(null, bytes, key)};
         const approved = await signCheckpointAnswer(summary, 'approved', signer);
-        const rejected = await signCheckpointAnswer(summary, 'rejected', signer);
         const target = join(project, 'mock/data.json');
-        const before = await readFile(target);
-        const authorized = currentAccount;
-        currentAccount = deniedAccount;
-        await assert.rejects(client.resolveCheckpoints([approved]), {code: 'CheckpointAnswerDenied', status: 403});
-        assert.equal((await run.status()).status, 'waiting_checkpoint');
-        assert.deepEqual(await readFile(target), before);
-        currentAccount = authorized;
-        const committed = await client.resolveCheckpoints([approved]);
-        assert.equal(committed.results[0].status, 'committed');
-        assert.equal(committed.results[0].decision, 'approved');
-        const replacement = await stat(target, {bigint: true});
-        assert.equal((await client.resolveCheckpoints([approved])).results[0].status, 'duplicate');
-        assert.equal((await client.resolveCheckpoints([rejected])).results[0].status, 'conflicting');
-        assert.equal((await stat(target, {bigint: true})).ino, replacement.ino);
+        if (deniedAccount) {
+          const before = await readFile(target);
+          const authorized = currentAccount;
+          currentAccount = deniedAccount;
+          await assert.rejects(client.resolveCheckpoints([approved]), {code: 'CheckpointAnswerDenied', status: 403});
+          assert.equal((await run.status()).status, 'waiting_checkpoint');
+          assert.deepEqual(await readFile(target), before);
+          currentAccount = authorized;
+        }
+        answer = await client.resolveCheckpoints([approved]);
+        assert.deepEqual(answer.signed, [approved]);
+        if (deniedAccount) {
+          const replacement = await stat(target, {bigint: true});
+          const rejected = await signCheckpointAnswer(summary, 'rejected', signer);
+          assert.equal((await client.resolveCheckpoints([approved])).results[0].status, 'duplicate');
+          assert.equal((await client.resolveCheckpoints([rejected])).results[0].status, 'conflicting');
+          assert.equal((await stat(target, {bigint: true})).ino, replacement.ino);
+        }
       } else {
-        const answer = await client.approve(checkpoint);
-        assert.equal(answer.results[0].status, 'committed');
-        assert.equal(answer.results[0].decision, 'approved');
+        answer = await client.approve(checkpoint);
       }
+      assert.equal(answer.results.length, 1);
+      [resolution] = answer.results;
+      assert.equal(resolution.status, 'committed');
+      assert.equal(resolution.decision, 'approved');
+      if (modeled) {
+        assert.equal(answer.signed.length, 1);
+        assert.equal(resolution.checkpointCid, waiting.checkpoint.checkpoint_cid);
+        await writeFile(answerFile, JSON.stringify({signed: answer.signed, resolution}), {flag: 'wx', mode: 0o600});
+      }
+    } else if (phase === 'replay') {
+      const saved = JSON.parse(await readFile(answerFile, 'utf8'));
+      const replay = await client.resolveCheckpoints(saved.signed);
+      assert.deepEqual(replay.results, [{...saved.resolution, status: 'duplicate'}]);
+      [resolution] = replay.results;
     }
     if (phase === 'recover') {
       await assert.rejects(run.result(input.resultName).all());
       assert.equal((await run.reconcile()).status, 'succeeded');
     }
-    const state = await run.status();
+    const state = modeled && phase === 'approve'
+      ? await run.wait({until: 'terminal', signal: AbortSignal.timeout(15000)}) : await run.status();
+    let rows;
     if (cancelling) {
       assert.equal(state.status, 'cancelled');
       assert.equal(state.control.cancellation_requested, true);
@@ -1403,10 +1448,20 @@ try {
       await assert.rejects(run.result(input.resultName).all());
     } else {
       assert.equal(state.status, 'succeeded');
-      assert.deepEqual(await run.result(input.resultName).all(), input.expectedRows);
+      rows = await run.result(input.resultName).all();
+      assert.deepEqual(rows, input.expectedRows);
+      if (modeled) {
+        assert.equal(state.run_id, runId);
+        assert.equal(state.result_available, true);
+        if (phase === 'cold') {
+          const inspection = await run.inspect();
+          assert.equal(inspection.run_state.run_id, runId);
+          assert.equal(inspection.run_state.status, 'succeeded');
+        }
+      }
     }
     assert.deepEqual(starts, []);
-    console.log(JSON.stringify(run.ref));
+    console.log(JSON.stringify(modeled ? {ref: run.ref, state, rows, resolution} : run.ref));
   }
 } finally {
   try { await client?.close(); }
@@ -1601,12 +1656,24 @@ try {
 }
 `;
 
-async function adoptJoinedModelClient(project: string, runtime: string, environment: NodeJS.ProcessEnv, https: boolean) {
+async function adoptInstalledModelClient(project: string, runtime: string, environment: NodeJS.ProcessEnv,
+  https: boolean, fileEffect = false) {
   const source = join(project, 'source');
   await mkdir(source, {mode: 0o700});
   const read = async (directory: string, name: string) => JSON.parse(await readFile(join(directory, name), 'utf8'));
   const configuration = await read(project, 'operator.json');
   const local = configuration.native.local;
+  if (fileEffect) {
+    // Select the same File originals used by the Native CLI Effect scenario.
+    local.source_file = 'config.json';
+    configuration.native.source = {kind: 'declared_file', data_file: join(project, 'mock/data.json'),
+      connections: await readFile(join(project, 'connectors.json'), 'utf8'),
+      catalog: await readFile(join(project, 'mock/catalog.json'), 'utf8')};
+    assert(environment.HOME);
+    const operator = join(environment.HOME, '.config', 'actql');
+    await mkdir(operator, {recursive: true, mode: 0o700});
+    await writeFile(join(operator, 'host.json'), await readFile(join(project, 'host.json')), {mode: 0o600});
+  }
   const credentials = await Promise.all(local.model_http_installations.map(async (installation: {credential_installation: string}) =>
     (await read(project, installation.credential_installation)).native.preparation_credential.credential_file as string));
   const files: string[] = [...local.installation_files, 'environment.json', 'account.json', ...credentials];
@@ -1621,11 +1688,11 @@ async function adoptJoinedModelClient(project: string, runtime: string, environm
     resource: {any_of: [resource]}, operation: {any_of: [operation]}, exclusions: [],
   });
   account.entries.push(grant('joined-model-issuer', 'credential/' + authorization.issuer, 'issue'),
-    grant('joined-model-resolve', 'run', 'resolve'),
     grant('joined-model-attestation', 'key/' + authorization.hostKey, 'sign', authorization.attester));
+  if (!fileEffect) account.entries.push(grant('joined-model-resolve', 'run', 'resolve'));
   const selected: Record<string, unknown> = {'config.json': configuration, 'account.json': account};
-  if (https) {
-    account.entries.push(grant('joined-model-https-submit', httpsRealization, 'write'));
+  if (https) account.entries.push(grant('joined-model-https-submit', httpsRealization, 'write'));
+  if (https && !fileEffect) {
     const run = await read(source, 'run.json');
     const {dependencies, profile, retainedPolicy} = nativeFiniteRunPolicyFixture(run.native.run.source_free.result_policy_cid, true);
     run.native.run.retention_policy_wire = canonicalText(retainedPolicy);
@@ -1639,10 +1706,10 @@ async function adoptJoinedModelClient(project: string, runtime: string, environm
   account.entries.sort((left: {entry_id: string}, right: {entry_id: string}) => left.entry_id.localeCompare(right.entry_id));
   await Promise.all(Object.entries(selected).map(([name, body]) => writeFile(join(source, name), canonicalText(body), {mode: 0o600})));
   await adoptNativeLocalForTest({directory: project, configurationDirectory: source, runtime,
-    environment, initializeSigning: true});
+    environment, initializeSigning: true, cwd: fileEffect ? project : undefined});
 }
 
-async function checkJoinedModelClient(mode: 'local' | 'remote') {
+async function installedModelInputs(name: string, maxRows: number, additionalResultNames: string[]) {
   const metadata = artifact.localRuntime;
   assert(metadata);
   const original = admitInstalledLocalRuntime({root: platformPackage, expected: {
@@ -1656,18 +1723,23 @@ async function checkJoinedModelClient(mode: 'local' | 'remote') {
   assert(resultPolicy && sqlite && crypto);
   const assets = {...Object.fromEntries(files), 'result-policy': resultPolicy};
   const runtimeWire = await readFile(join(platformPackage, metadata.path), 'utf8');
-  const root = join(scratch.path, 'joined-model-' + mode);
-  const home = join(scratch.path, 'home-joined-model-' + mode);
+  const root = join(scratch.path, name);
+  const home = join(await realpath(scratch.path), 'home-' + name);
   await mkdir(home, {mode: 0o700});
   const binary = join(platformPackage, 'bin/actql-native-client');
   const environment = {...process.env, HOME: home, ACTQL_TEST_NATIVE_LOCAL_CLI: binary};
-  const evidence = await observeInstalledModel({root, binary, environment, assets, runtimeSha256: metadata.sha256,
-    records: report, joinedFile: true, standardProviderPair: true,
-    prepareProject: project => prepareNativeNumericOperator({project, assets, runtimeWire, maxRows: 16,
+  return {root, binary, environment, assets, runtimeSha256: metadata.sha256, records: report,
+    prepareProject: (project: string) => prepareNativeNumericOperator({project, assets, runtimeWire, maxRows,
       libraries: {sqlite: join(platformPackage, sqlite.path), crypto: join(platformPackage, crypto.path)},
-      additionalResultNames: ['answer']}),
+      additionalResultNames})};
+}
+
+async function checkJoinedModelClient(mode: 'local' | 'remote') {
+  const inputs = await installedModelInputs('joined-model-' + mode, 16, ['answer']);
+  const {root, environment} = inputs;
+  const evidence = await observeInstalledModel({...inputs, joinedFile: true, standardProviderPair: true,
     installedClientJoin: {
-      adopt: project => adoptJoinedModelClient(project, platformPackage, environment, mode === 'remote'),
+      adopt: project => adoptInstalledModelClient(project, platformPackage, environment, mode === 'remote'),
       async verify(project, certificate, fixture, providerCalls) {
         const program = join(root, 'program.json');
         const handoff = join(root, 'original.json');
@@ -1697,6 +1769,56 @@ async function checkJoinedModelClient(mode: 'local' | 'remote') {
   console.log(`Installed ${mode} joined Model published both provider replies and reread the Run without a resend`);
 }
 
+async function checkDirectFileModelEffect(mode: 'local' | 'remote') {
+  const name = 'direct-file-model-effect-' + mode;
+  const inputs = await installedModelInputs(name, 100, []);
+  const evidence = await observeInstalledModel({...inputs, fileModelEffect: true, installedClientEffect: {
+    adopt: project => adoptInstalledModelClient(project, platformPackage, inputs.environment, mode === 'remote', true),
+    async verify(project, certificate, fixture, providerCalls) {
+      const target = join(project, 'mock/data.json');
+      const handoff = join(project, 'effect-reference.json');
+      const input = {modelDocumentPath: fixture.document, format: 'aql-text', resultName: fixture.resultName,
+        expectedRows: fixture.rows, https: {connection: 'cli', realization: httpsRealization},
+        tls: [join(dirname(certificate), 'key.pem'), certificate]};
+      const step = async (phase: 'submit' | 'approve' | 'cold' | 'replay') => {
+        const child = execFileAsync(process.execPath, ['--input-type=module', '-e', directFileEffectOperation,
+          project, phase, handoff, JSON.stringify(input), mode], {cwd: consumer, timeout: 30000,
+          env: {...inputs.environment, NODE_EXTRA_CA_CERTS: certificate}});
+        const {stdout} = await child;
+        assert(child.child.pid);
+        return {...JSON.parse(stdout), pid: child.child.pid, modelCalls: providerCalls()};
+      };
+      const before = await effectTargetSnapshot(target);
+      assert.equal(before.bytes, fixture.before);
+      const submitted = await step('submit');
+      assert.equal(submitted.modelCalls, 1);
+      assert.deepEqual(await effectTargetSnapshot(target), before);
+      const approved = await step('approve');
+      assert.equal(approved.modelCalls, 1);
+      const applied = await effectTargetSnapshot(target);
+      assert.equal(applied.bytes, fixture.after);
+      assert.notEqual(applied.inode, before.inode);
+      const cold = await step('cold');
+      assert.equal(cold.modelCalls, 1);
+      assert.deepEqual(await effectTargetSnapshot(target), applied);
+      const replay = await step('replay');
+      assert.equal(replay.modelCalls, 1);
+      assert.deepEqual(await effectTargetSnapshot(target), applied);
+      assert.equal(new Set([submitted.pid, approved.pid, cold.pid, replay.pid]).size, 4);
+      for (const completed of [approved, cold, replay]) {
+        assert.deepEqual(completed.ref, submitted.ref);
+        assert.equal(completed.state.run_id, submitted.state.run_id);
+        assert.deepEqual(completed.rows, fixture.rows);
+      }
+      return {submitted, approved, cold, replay, providerCalls: providerCalls(),
+        targetBeforeApproval: {sha256: before.sha256, inode: before.inode},
+        targetAfterApproval: {sha256: applied.sha256, inode: applied.inode}};
+    },
+  }});
+  report.push({mode, fileModelEffect: evidence});
+  console.log(`Installed ${mode} File Model Effect approved one row and reopened the original Run without new work`);
+}
+
 try {
   const checks = await Promise.allSettled([
     checkDuckDBSources(), checkFileSources(), checkCancelledSaveReplay(), checkHttpsSourceReplay(),
@@ -1708,6 +1830,7 @@ try {
     checkDirectFileEffect('local', 'cancel-prepared'), checkDirectFileEffect('remote', 'cancel-prepared'),
   ]);
   checks.push(...await Promise.allSettled([checkJoinedModelClient('local'), checkJoinedModelClient('remote')]));
+  checks.push(...await Promise.allSettled([checkDirectFileModelEffect('local'), checkDirectFileModelEffect('remote')]));
   const failures = checks.flatMap(result => result.status === 'rejected' ? [result.reason] : []);
   const [duckdb, file] = checks;
   const comparison = {sourceSha,
