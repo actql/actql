@@ -1,14 +1,15 @@
 // One original installed Host, its physical TLS listeners, two independent
 // Source clients and the existing Native Remote cancellation operations.
 import assert from 'node:assert/strict';
-import {spawn} from 'node:child_process';
+import {execFile, spawn} from 'node:child_process';
 import {createServer} from 'node:https';
 import {createRequire} from 'node:module';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import {userInfo} from 'node:os';
-import {readFile, writeFile} from 'node:fs/promises';
-import {join, resolve} from 'node:path';
+import {readFile, realpath, writeFile} from 'node:fs/promises';
+import {basename, dirname, join, resolve} from 'node:path';
 import {setTimeout as delay} from 'node:timers/promises';
+import {promisify} from 'node:util';
 import type {IncomingMessage, ServerResponse} from 'node:http';
 import type {ServerOptions} from 'node:https';
 import type {InstalledRemoteHostOptions} from '@actql/local-node/http-host';
@@ -16,12 +17,13 @@ import type {InstalledRemoteHostOptions} from '@actql/local-node/http-host';
 type Configuration = {
   outputRoot: string; certificate: string; privateKey: string;
   scenario?: string; consumerRoot?: string; connectorPackage?: string;
-  installation?: Omit<InstalledRemoteHostOptions, 'authenticate'>;
+  installation?: {directory: string; sourceProfilePath: string};
   fixtureSecretPath?: string; executable?: string; clientScript?: string;
   nativeCrashExecutable?: string; nativeCrashContext?: string; nativeHttpLibrary?: string;
   programPath?: string; originalRefRoot?: string; pageEntered?: {first: string; second: string};
 };
-type HostOptions = {beforeDispatch(): void; authenticate(authorization: string | undefined): string | undefined;
+type HostOptions = {observe: NonNullable<InstalledRemoteHostOptions['authorization']['observe']>;
+  authenticate: InstalledRemoteHostOptions['authenticate'];
   resolveSourceSecret(): Promise<string>};
 type RequestHandler = (request: IncomingMessage, response: ServerResponse) => unknown;
 type FixtureHost = {handler: RequestHandler; close(): unknown};
@@ -44,7 +46,7 @@ type RunStatus = {status: string; result_available: boolean;
   control: {cancellation_requested: boolean; physical_stop: string; revision: number}};
 type Cancellation = {kind: string; cancellation: {kind: string; ref: unknown}};
 type Failure = {name?: unknown; code?: unknown; message?: unknown};
-type Shutdown = {storeCleanupPending?: unknown; pendingRetentionCount: number | null;
+type Shutdown = {pending: false} | {storeCleanupPending?: unknown; pendingRetentionCount: number | null;
   authorizationCleanupPending?: unknown; diagnosticDeliveryPending?: unknown};
 type Report = {passed: boolean; scope: string; completedOriginalSaved?: boolean;
   interruptedOriginalStatusObserved?: boolean; firstSourceSurvivedClientCrash?: boolean;
@@ -53,15 +55,70 @@ type Report = {passed: boolean; scope: string; completedOriginalSaved?: boolean;
   hostCloseReturned?: boolean; hostCloseReturn?: Shutdown; closeFailure?: Failure};
 
 
-// Fixture-only constructor/listener ports let inert lifecycle controls exercise
-// this actual entry. The CLI always uses the normal installed public factories.
-async function openFixtureHost(configuration: Configuration, options: HostOptions) {
-  const require = createRequire(join(configuration.consumerRoot!, 'package.json'));
-  const {openInstalledRemoteHttpHost} = await import(pathToFileURL(require.resolve('@actql/local-node/http-host')).href) as typeof import('@actql/local-node/http-host');
+const connection = 'cli';
+const realization = 'row-source-acquired';
+
+// Prepare the checked environment of the exact installed connector before Native adoption.
+async function prepareAdoptedSource(configuration: Configuration, require: NodeJS.Require,
+  principal: string, resolveSecret: HostOptions['resolveSourceSecret']) {
+  const {directory, sourceProfilePath} = configuration.installation!;
+  assert(configuration.nativeCrashExecutable, 'The installed Source fixture needs its admitted Native executable');
+  const packageDirectory = dirname(require.resolve('@actql/local-node'));
   const {createInstalledConnectorTable} = await import(pathToFileURL(require.resolve('@actql/local-node')).href) as typeof import('@actql/local-node');
   const connector = await import(pathToFileURL(require.resolve(configuration.connectorPackage!)).href) as {installedConnectors: Parameters<typeof createInstalledConnectorTable>[0]};
-  return openInstalledRemoteHttpHost({...configuration.installation!,
-    connectorTable: createInstalledConnectorTable(connector.installedConnectors), ...options});
+  const connectorTable = createInstalledConnectorTable(connector.installedConnectors);
+  const {createInstalledLoaderParent} = await import('../../adapters/host-node/fixtures/installed-loader-parent.fixture.mjs');
+  type Ports = Parameters<typeof createInstalledLoaderParent>[0];
+  type Source = typeof import('../../adapters/host-node/installed-source.mjs');
+  const at = (path: string) => pathToFileURL(join(packageDirectory, path));
+  const runtimeUrl = at('_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js');
+  const [moon, preparation, servicePorts, {loadInstalledSource}]: [
+    Ports['moon'] & Parameters<Source['loadInstalledSource']>[1]['moon'],
+    NonNullable<Ports['preparation']>, NonNullable<Ports['servicePorts']>, Source,
+  ] = await Promise.all([
+    import(runtimeUrl.href),
+    import(at('adapters/local-node/request-preparation-adapter.mjs').href),
+    import(at('adapters/host-node/installed-host-services.mjs').href),
+    import(at('adapters/host-node/installed-source.mjs').href),
+  ]);
+  const root = dirname(sourceProfilePath);
+  const baseEnvironmentWire = await readFile(at('spec/local-check-environment.json'), 'utf8');
+  const parent = createInstalledLoaderParent({root, principalId: principal, moon, preparation, servicePorts});
+  let environment: string;
+  try {
+    parent.open();
+    const source = await parent.load(loadInstalledSource, sourceProfilePath,
+      {root, principalId: principal, moon, runtimeUrl, baseEnvironmentWire, resolveSecret, connectorTable});
+    assert(source, 'Installed Source declaration unavailable');
+    environment = source.environmentWire;
+  } finally { await parent.close(); }
+
+  const profile: {siteProfilePath: string} = JSON.parse(await readFile(sourceProfilePath, 'utf8'));
+  const site = JSON.parse(await readFile(profile.siteProfilePath, 'utf8'));
+  const input = join(configuration.outputRoot, 'source-adoption-input.json');
+  await writeFile(input, JSON.stringify({directory, profile, site, environment, principal, realization,
+    siteFile: basename(profile.siteProfilePath), sourceConnection: 'acme:rest-acme',
+    resources: ['customers'], results: ['rows'], cancellation: true,
+    artifactDirectory: join(packageDirectory, '_build/local-runtime')}), {mode: 0o600, flag: 'wx'});
+  const adopter = await realpath(new URL('./native-https-site-adoption.mjs', import.meta.url));
+  await promisify(execFile)(process.execPath, [adopter, input], {timeout: 20_000, maxBuffer: 1_048_576,
+    env: {...process.env, ACTQL_TEST_NATIVE_LOCAL_CLI: configuration.nativeCrashExecutable}});
+}
+
+// The inert constructor/listener ports exercise lifecycle failure handling.
+// The ordinary entry opens the installed public HTTPS Host on the adopted state.
+async function openFixtureHost(configuration: Configuration, {authenticate, observe, resolveSourceSecret}: HostOptions) {
+  const require = createRequire(join(configuration.consumerRoot!, 'package.json'));
+  const {openInstalledRemoteHttpHost} = await import(pathToFileURL(require.resolve('@actql/local-node/http-host')).href) as typeof import('@actql/local-node/http-host');
+  const {directory} = configuration.installation!;
+  const principal = userInfo().username;
+  if (configuration.scenario !== 'owner-recover') {
+    await prepareAdoptedSource(configuration, require, principal, resolveSourceSecret);
+  }
+  const account = await readFile(join(directory, 'source', 'account.json'));
+  return openInstalledRemoteHttpHost({directory, authenticate, resolveSourceSecret,
+    authorization: {principal, connection, realization,
+      currentAccount: identity => identity === principal ? account : undefined, observe}});
 }
 
 export async function runSharedHostSourceFixture(configuration: Configuration, {
@@ -166,7 +223,7 @@ export async function runSharedHostSourceFixture(configuration: Configuration, {
   const report: Report = {passed: false, scope: 'same-Host cancellation with another original Source Read still held'};
   try {
   host = await openHost(configuration, {
-    beforeDispatch() {dispatches++;},
+    observe(event) {if (event === 'physical_start_reserved') dispatches++;},
     authenticate: header => header === 'Bearer fixture-token' ? userInfo().username : undefined,
     async resolveSourceSecret() {secretResolutions++; return readFile(configuration.fixtureSecretPath!, 'utf8');},
   });
@@ -321,17 +378,22 @@ export async function runSharedHostSourceFixture(configuration: Configuration, {
       // a synthesized ACK from the listener's close or the later FD observation.
       const fields = returned !== null && typeof returned === 'object'
         ? Object.getOwnPropertyDescriptors(returned) : {};
-      const pendingRetention = fields.pendingRetention?.value;
-      report.hostCloseReturn = {
-        storeCleanupPending: fields.storeCleanupPending?.value,
-        pendingRetentionCount: Array.isArray(pendingRetention) ? pendingRetention.length : null,
-        authorizationCleanupPending: fields.authorizationCleanupPending?.value,
-        diagnosticDeliveryPending: fields.diagnosticDeliveryPending?.value,
-      };
-      assert.equal(report.hostCloseReturn.storeCleanupPending, false);
-      assert.equal(report.hostCloseReturn.pendingRetentionCount, 0);
-      assert.equal(report.hostCloseReturn.authorizationCleanupPending, false);
-      assert.equal(report.hostCloseReturn.diagnosticDeliveryPending, false);
+      if (openHost === openFixtureHost) {
+        assert.deepEqual(returned, {pending: false} as const);
+        report.hostCloseReturn = returned;
+      } else {
+        const pendingRetention = fields.pendingRetention?.value;
+        report.hostCloseReturn = {
+          storeCleanupPending: fields.storeCleanupPending?.value,
+          pendingRetentionCount: Array.isArray(pendingRetention) ? pendingRetention.length : null,
+          authorizationCleanupPending: fields.authorizationCleanupPending?.value,
+          diagnosticDeliveryPending: fields.diagnosticDeliveryPending?.value,
+        };
+        assert.equal(report.hostCloseReturn.storeCleanupPending, false);
+        assert.equal(report.hostCloseReturn.pendingRetentionCount, 0);
+        assert.equal(report.hostCloseReturn.authorizationCleanupPending, false);
+        assert.equal(report.hostCloseReturn.diagnosticDeliveryPending, false);
+      }
     } catch (error) {
       report.hostCloseReturned ??= false; retainFailure(error);
       const failure = error as Failure | null | undefined;
