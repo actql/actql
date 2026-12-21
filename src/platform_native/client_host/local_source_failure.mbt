@@ -1,23 +1,22 @@
 ///|
 /// Provider diagnostics admitted for a public Source terminal.
 pub enum NativeLocalSourceReadFailure {
-  GitHubReadRowLimit
+  RowLimit(String)
 }
 
 ///|
 fn NativeLocalSourceReadFailure::diagnostic(self : Self) -> (String, String) {
   match self {
-    GitHubReadRowLimit => ("ACTQL_E_SOURCE_ROW_LIMIT", "GitHubReadRowLimit")
+    RowLimit(message) => ("ACTQL_E_SOURCE_ROW_LIMIT", message)
   }
 }
 
 ///|
-pub fn admit_native_local_source_read_failure(
-  code : String,
+pub fn admit_native_local_source_row_limit(
+  message : String,
 ) -> NativeLocalSourceReadFailure? {
-  let failure = NativeLocalSourceReadFailure::GitHubReadRowLimit
-  if code == failure.diagnostic().1 {
-    Some(failure)
+  if !message.is_empty() && message.length() <= 128 {
+    Some(RowLimit(message))
   } else {
     None
   }

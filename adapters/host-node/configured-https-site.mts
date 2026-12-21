@@ -50,11 +50,11 @@ const stoppedRead = () => ({capture: undefined, close: () => true, stopped: true
 
 function failedRead(cause: unknown) {
   const {outcome, recovery} = acquisitionOutcome(cause);
-  const failureCode = declaredReadRefusal(cause);
-  if (outcome === 'not_started' || outcome === 'stopped') return {...stoppedRead(), failureCode};
-  if (recovery === undefined) return {capture: undefined, close: () => false, stopped: false, failureCode};
+  const refusal = declaredReadRefusal(cause);
+  if (outcome === 'not_started' || outcome === 'stopped') return {...stoppedRead(), refusal};
+  if (recovery === undefined) return {capture: undefined, close: () => false, stopped: false, refusal};
   const held = recovery as Recovery;
-  return {failureCode, recover: async () => {
+  return {refusal, recover: async () => {
     await held.close();
     return await held.cleanup() !== false && held.cleanupPending() === false;
   }};

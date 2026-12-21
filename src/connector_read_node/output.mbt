@@ -35,7 +35,12 @@ extern "js" fn stopped_read(
   details_wire : String,
   accepted_pages : FixedArray[NodeAcceptedPage],
   next : NodeUnfetched,
-) -> NodeReadOutput = "(code, detailsWire, acceptedPages, unfetched) => ({kind: 'stopped', code, detailsWire, acceptedPages, unfetched, hasCause: false})"
+  row_limit : Bool,
+) -> NodeReadOutput =
+  #| (code, detailsWire, acceptedPages, unfetched, rowLimit) => ({
+  #|   kind: 'stopped', code, detailsWire, acceptedPages, unfetched, hasCause: false,
+  #|   ...(rowLimit ? {refusal: {kind: 'row_limit', message: code}} : {}),
+  #| })
 
 ///|
 extern "js" fn stopped_read_with_cause(
@@ -82,7 +87,13 @@ pub fn[Issue, Quota] output(
         Some(Original(cause)) =>
           stopped_read_with_cause(report.diagnostic, wire, pages, next, cause)
         Some(MissingOutcome) | None =>
-          stopped_read(report.diagnostic, wire, pages, next)
+          stopped_read(
+            report.diagnostic,
+            wire,
+            pages,
+            next,
+            stopped.issue is Allowance(RowLimit),
+          )
       }
     }
   }

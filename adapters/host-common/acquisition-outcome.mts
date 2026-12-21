@@ -10,14 +10,15 @@
 type UncheckedFailure = {readonly code?: unknown; readonly message?: unknown};
 type UncheckedRecovery = {readonly close?: unknown; readonly cleanup?: unknown; readonly cleanupPending?: unknown};
 const outcomes = new Set<unknown>(['not_started', 'stopped', 'unknown']);
-const declaredReadRefusals = new WeakMap<object, string>();
+export type DeclaredReadRefusal = Readonly<{kind: 'row_limit'; message: string}>;
+const declaredReadRefusals = new WeakMap<object, DeclaredReadRefusal>();
 
 // The registered reader projects its own refusal from the original Read.
-export function retainDeclaredReadRefusal(error: Error, diagnostic: string) {
-  declaredReadRefusals.set(error, diagnostic);
+export function retainDeclaredReadRefusal(error: Error, refusal: DeclaredReadRefusal) {
+  declaredReadRefusals.set(error, refusal);
 }
 
-export function declaredReadRefusal(error: unknown): string | undefined {
+export function declaredReadRefusal(error: unknown) {
   return error !== null && typeof error === 'object' ? declaredReadRefusals.get(error) : undefined;
 }
 

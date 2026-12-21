@@ -3,7 +3,7 @@
 import {withHttpsCredentialRunResponseOriginal} from '../site-node/https-credential-resource.mjs';
 import {invokeScopedCredentialOperation, invocationBindingsMatch} from './owned-invocation-context.mjs';
 import {credentialHttpAdmission} from './remote-credential-control.mjs';
-import {retainDeclaredReadRefusal} from './acquisition-outcome.mjs';
+import {retainDeclaredReadRefusal, type DeclaredReadRefusal} from './acquisition-outcome.mjs';
 
 type Method<Result = unknown> = (...args: unknown[]) => Result;
 export type Transport = Parameters<typeof invokeScopedCredentialOperation>[0];
@@ -28,7 +28,8 @@ export type Ports = Readonly<{
 type Stopped = Readonly<{kind: 'stopped'; code: string; detailsWire: string;
   acceptedPages: readonly Page[]; unfetched: Readonly<{page: number; after: string | undefined}>}>;
 export type ReadOutput = Readonly<{kind: 'complete'; pages: readonly Page[]}> |
-  (Stopped & (Readonly<{hasCause: false}> | Readonly<{hasCause: true; cause: unknown}>));
+  (Stopped & (Readonly<{hasCause: false; refusal?: DeclaredReadRefusal}> |
+    Readonly<{hasCause: true; cause: unknown}>));
 export type Prefix = {read: unknown};
 
 export type Preparation = Readonly<{kind: 'ready'; read: unknown} | {kind: 'refused'; code: string}>;
@@ -147,7 +148,8 @@ export async function runNodeConnectorRead({credential, callResource, authorizat
         unfetched: Object.freeze(output.unfetched),
         ...(output.hasCause ? {cause: output.cause} : {}),
       });
-      if (!output.hasCause) retainDeclaredReadRefusal(failure, output.code);
+      if (!output.hasCause && output.refusal !== undefined)
+        retainDeclaredReadRefusal(failure, output.refusal);
       throw failure;
     }
     return Object.freeze(output.pages.map(page => Object.freeze(page)));

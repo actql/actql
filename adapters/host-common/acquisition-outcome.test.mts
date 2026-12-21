@@ -77,14 +77,15 @@ test('existing inner acquisition keeps its original end statement and recovery',
 });
 
 test('only the original declared read refusal survives acquisition wrapping', () => {
-  const reason = Object.freeze(Object.assign(new Error('DeclaredReadRefusal'), {code: 'DeclaredReadRefusal'}));
+  const refusal = Object.freeze({kind: 'row_limit', message: 'ProviderRowLimit'} as const);
+  const reason = Object.freeze(Object.assign(new Error(refusal.message), {code: refusal.message, refusal}));
   const unrelated = acquisitionFailure(reason, 'stopped');
   assert.equal(declaredReadRefusal(unrelated), undefined);
-  retainDeclaredReadRefusal(reason, 'DeclaredReadRefusal');
+  retainDeclaredReadRefusal(reason, refusal);
   const inner = acquisitionFailure(reason, 'stopped');
   const outer = new AcquisitionOpenError(inner, 'unknown');
-  assert.equal(declaredReadRefusal(inner), 'DeclaredReadRefusal');
-  assert.equal(declaredReadRefusal(outer), 'DeclaredReadRefusal');
+  assert.equal(declaredReadRefusal(inner), refusal);
+  assert.equal(declaredReadRefusal(outer), refusal);
   assert.equal(outer.cause, inner);
   assert.equal(declaredReadRefusal(unrelated), undefined);
 });
