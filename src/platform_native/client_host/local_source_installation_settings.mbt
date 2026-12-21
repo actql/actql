@@ -612,7 +612,9 @@ fn prepare_native_local_source_installation(
     text, funding, operator_configuration,
   )
   let kind = local_source_installation_kind(source, funding)
-  if operator_configuration && kind != Some("declared_file") {
+  if operator_configuration &&
+    kind != Some("declared_file") &&
+    kind != Some("https_site") {
     operator_settings_stop("InvalidLocalDeclaredFileSourceInstallation")
   }
   let binding_cost = operator_metadata_price(

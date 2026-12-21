@@ -155,6 +155,74 @@ test "adopted HTTPS inventory retains both exact Site selections" {
   assert_true(
     original.site_file_is_selected(["github-site-copy.json", "github-site.json"]),
   )
+  let operator : Json = {
+    "account_config": "account.json",
+    "version": "actql-config/0.1",
+    "native": {
+      "local": {
+        "account_id": "operator",
+        "principal": "operator",
+        "connection": "cli",
+        "state_parent": "/test/local",
+        "state_name": "state",
+        "managed_root": "/test/local",
+        "sqlite_library": "/test/libsqlite.dylib",
+        "signature_library": "/test/libcrypto.dylib",
+        "submission_ttl_ms": 60000,
+        "journal_record_limit": 8,
+        "journal_snapshot_bytes": 8388608,
+        "installation_files": [
+          "github-site-copy.json", "github-site.json", "profile.json", "read-installation.json",
+          "retention.json", "run-installation.json", "runtime.json", "store.json",
+        ],
+        "source_file": "config.json",
+      },
+      "source": { "kind": "https_site", "sites": [first, second] },
+    },
+  }
+  let operator_text = operator.stringify()
+  let settings = admit_native_local_operator_settings(
+    native_local_operator_settings_cursor(None, operator_text),
+  )
+  let files = settings.selected_configuration_names(
+    "config.json", "environment.json",
+  )
+  assert_eq(files.length(), 10)
+  assert_true(
+    @host.client_local_configuration_file_count_supported(
+      files.length(),
+      false,
+      0,
+      0,
+    ),
+  )
+  assert_false(
+    @host.client_local_configuration_file_count_supported(
+      files.length() + 1,
+      false,
+      0,
+      0,
+    ),
+  )
+  let operator_wire = @utf8.encode(operator_text)
+  let inline = admit_native_local_source_original(
+    "config.json",
+    operator_wire,
+    operator_configuration=true,
+  )
+  guard inline is HttpsSite(inline_site) else {
+    fail("operator-selected HTTPS Site inventory")
+  }
+  assert_eq(inline.original_configuration(), ("config.json", operator_wire))
+  assert_eq(
+    inline_site.sites.map(site => site.profile_wire),
+    site.sites.map(site => site.profile_wire),
+  )
+  assert_eq(inline_site.sites.map(site => site.site_file), [
+    "github-site.json", "github-site-copy.json",
+  ])
+  assert_false(inline.site_file_is_selected(["github-site.json"]))
+  assert_true(inline.site_file_is_selected(settings.installation_files))
   for
     invalid in [
       configured([]),

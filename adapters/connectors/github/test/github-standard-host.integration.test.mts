@@ -17,8 +17,9 @@ import {fileURLToPath} from 'node:url';
 import type {AddressInfo} from 'node:net';
 import * as generatedCommon from
   '../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
+import {connect as connectNode} from '@actql/node';
 import {connect, type RunReference} from '../../../../packages/sdk/index.mjs';
-import type {InstalledRemoteHostOptions} from '@actql/local-node/http-host';
+import {openInstalledRemoteHttpHost, type InstalledRemoteHostOptions} from '@actql/local-node/http-host';
 import {adoptHttpsSiteForTest, withHttpsSiteSourceFixture, withHttpsSiteSourceInventoryFixture} from
   '../../../../scripts/fixtures/native-https-site-adoption.mjs';
 import {publishInstalledSourceProfile} from
@@ -56,6 +57,8 @@ type Detail = {
 };
 type Observation = readonly [name: string, detail: Detail];
 type Diagnostic = (name: string, detail: Detail) => unknown;
+const adoptedModes = ['https', 'local'] as const;
+type AdoptedMode = typeof adoptedModes[number];
 type ParametersAtInstall = {
   faults?: Faults; retainedRelationOutput?: boolean;
   observe?: Diagnostic; faultInjection?: Diagnostic;
@@ -104,7 +107,15 @@ after(() => rm(tlsRoot, {recursive: true, force: true}));
 const owner = userInfo().username;
 const runtimeUrl = new URL('../../../../_build/js/release/build/' +
   'connectors_builtin_node/connectors_builtin_node.js', import.meta.url);
-const secret = async () => 'test-only-token';
+const fixtureToken = 'test-only-token';
+const tokenEnvironment = 'ACTQL_TEST_GITHUB_TOKEN';
+const previousToken = process.env[tokenEnvironment];
+process.env[tokenEnvironment] = fixtureToken;
+after(() => {
+  if (previousToken === undefined) delete process.env[tokenEnvironment];
+  else process.env[tokenEnvironment] = previousToken;
+});
+const secret = async () => fixtureToken;
 const tokens = new Map([['owner-token', owner]]);
 const authenticate: InstalledRemoteHostOptions['authenticate'] = header =>
   header === undefined ? undefined : tokens.get(header.replace(/^Bearer /u, ''));
@@ -186,7 +197,7 @@ async function installation(t: TestContext, {faults = [], retainedRelationOutput
     credentialKeyId: 'host-credential-key',
     credentialPrivateKeyPath: join(root, 'credential.key'),
     journalRoot: join(root, 'credential-journal'),
-    tokenEnvironment: 'ACTQL_TEST_GITHUB_TOKEN', caPath: api.caPath};
+    tokenEnvironment, caPath: api.caPath};
   const sitePath = join(root, 'github-site.json');
   await writeFile(sitePath, JSON.stringify(site));
   const connection = `github:${new URL(api.origin).host}/octocat/hello`;
@@ -288,7 +299,6 @@ async function installation(t: TestContext, {faults = [], retainedRelationOutput
     selectedSite?: typeof site; results?: readonly string[]; cancellation?: boolean;
     observe?: InstalledRemoteHostOptions['authorization']['observe']; githubPair?: boolean;
   } = {}) => {
-    const {openInstalledRemoteHttpHost} = await import('@actql/local-node/http-host');
     const packageDirectory = fileURLToPath(new URL('.', import.meta.resolve('@actql/local-node')));
     const input = {profilePath, packageDirectory, principalId: owner, resolveSecret: secret};
     const environment = githubPair
@@ -298,21 +308,34 @@ async function installation(t: TestContext, {faults = [], retainedRelationOutput
       realization: 'row-source-acquired', sourceConnection: connection,
       resources: issueComments ? ['issues', 'issue_comments'] : ['issues'], results,
       siteFile: basename(sitePath), principal: owner, cancellation,
-      ...(githubPair ? {additionalSources: [{profile: secondProfile, site: secondSite,
+      ...(githubPair ? {sourceInOperatorConfig: true,
+        additionalSources: [{profile: secondProfile, site: secondSite,
         siteFile: basename(secondProfile.siteProfilePath), sourceConnection: secondConnection,
         resources: ['issues']}]} : {}),
     });
-    return async () => openClient(await openInstalledRemoteHttpHost({directory: hostRoot,
-      ...(requestMemory === undefined ? {} : {requestMemory}),
-      authenticate, resolveSourceSecret: secret, authorization: {
-        principal: owner, connection: 'cli', realization: 'row-source-acquired',
-        currentAccount: principal => principal === owner ? account : undefined,
-        observe,
-      }}));
+    return async (mode: AdoptedMode = 'https') => {
+      if (mode === 'local') {
+        const client = await connectNode({mode: 'local', owner: 'local', durability: 'durable',
+          installation: {directory: hostRoot,
+            ...(requestMemory === undefined ? {} : {requestMemory}),
+            ...(observe === undefined ? {} : {authorization: {observe}}),
+          }});
+        const close = () => client.close();
+        closers.push(close);
+        return {client, close};
+      }
+      return openClient(await openInstalledRemoteHttpHost({directory: hostRoot,
+        ...(requestMemory === undefined ? {} : {requestMemory}),
+        authenticate, resolveSourceSecret: secret, authorization: {
+          principal: owner, connection: 'cli', realization: 'row-source-acquired',
+          currentAccount: principal => principal === owner ? account : undefined,
+          observe,
+        }}));
+    };
   };
-  const openAdopted = async () => {
+  const openAdopted = async (mode?: AdoptedMode) => {
     const open = await adopt();
-    return open();
+    return open(mode);
   };
   const openClient = async <Host extends TestHost>(host: Host) => {
     const server = createServer({key: tlsKey, cert: tlsCertificate},
@@ -331,6 +354,10 @@ async function installation(t: TestContext, {faults = [], retainedRelationOutput
 }
 
 const listings = (api: Api) => issueReads(api);
+
+function testAdopted(name: string, run: (t: TestContext, mode: AdoptedMode) => Promise<void>) {
+  for (const mode of adoptedModes) test(`${name} (${mode})`, t => run(t, mode));
+}
 
 for (const withComment of [false, true]) {
   test(`GitHub comment Source reads nine issues with ${withComment ? 'one comment in three requests' : 'no comments in two requests'}`, async t => {
@@ -438,11 +465,13 @@ const assertAcquisitionReleased = (observations: readonly Observation[]) => {
   const finished = observations.filter(([name]) =>
     name === 'dispatch_cleanup_completed');
   assert.ok(finished.length > 0, 'the shared acquisition owner completed cleanup');
-  const usage = finished.at(-1)![1].resourceUsage;
+  assertRunResourcesReleased(finished.at(-1)![1].resourceUsage);
+};
+function assertRunResourcesReleased(usage: Readonly<Record<string, string>>) {
   for (const key of ['reservedTransferBytes', 'heldBytes',
     'reservedRetentionBytes', 'reservedExecutionBytes',
     'uncertainTransferBytes']) assert.equal(usage[key], '0', key);
-};
+}
 // Every provider request is the GraphQL endpoint: no name-addressed REST.
 const onlyGraphql = (api: Api) => api.seen().every(entry =>
   entry.method === 'POST' && entry.pathname === '/graphql');
@@ -469,14 +498,15 @@ test('GitHub Issues refuses an unpublished repository binding before provider I/
   assert.equal(setup.api.seen().length, before);
 });
 
-test('public Client reads published GitHub Issues to a Named Result', async t => {
+testAdopted('public Client reads published GitHub Issues to a Named Result', async (t, mode) => {
   const setup = await installation(t);
   const published = await setup.publish();
   // The publication stores the node ID in the form the reads compare.
   assert.deepEqual(published.repository, {id: repositoryId,
     node_id: 'R_hello'});
   assert.equal(setup.api.seen().length, 1);
-  const {client} = await setup.openAdopted();
+  const open = await setup.adopt();
+  const {client, close} = await open(mode);
   // The Host start restored the publication without provider I/O.
   assert.equal(setup.api.seen().length, 1);
   const execution = await client.startSource(program, {format: 'json',
@@ -500,6 +530,14 @@ test('public Client reads published GitHub Issues to a Named Result', async t =>
     assert.equal(entry.headers['x-github-api-version'], '2026-03-10');
     assert.equal(entry.authorized, true);
   }
+  const requests = setup.api.seen().length;
+  await client.close();
+  await close();
+  const reopened = await open(mode === 'https' ? 'local' : 'https');
+  const saved = await reopened.client.attach(execution.ref);
+  assert.deepEqual(saved.ref, execution.ref);
+  assert.deepEqual(await saved.result('issues').all(), rows);
+  assert.equal(setup.api.seen().length, requests);
 });
 
 test('GitHub Source confirms a peer cancellation only after the original Work closes', async t => {
@@ -917,14 +955,14 @@ function githubJoinedResults() {
   return {joined, consumedA, consumedB};
 }
 
-test('adopted GitHub Sites retain the original joined Named Results', async t => {
+testAdopted('adopted GitHub Sites retain the original joined Named Results', async (t, mode) => {
   const setup = await installation(t, {secondSource: true});
   await setup.publish();
   const beforeOpen = setup.api.seen().length;
   const events: string[] = [];
   const open = await setup.adopt({githubPair: true, results: ['joined', 'consumed_a', 'consumed_b'],
     observe(event) {events.push(event);}});
-  const {client, close} = await open();
+  const {client, close} = await open(mode);
   assert.equal(setup.api.seen().length, beforeOpen);
   const document = JSON.stringify(twoRowSourceProgram());
   const submissionRef = client.newSubmission({nonce: 'github-adopted-two-source-join'});
@@ -944,12 +982,19 @@ test('adopted GitHub Sites retain the original joined Named Results', async t =>
   await close();
   assert.deepEqual(events, ['physical_start_reserved', 'dispatch_cleanup_completed']);
 
-  const reopened = await open();
-  const attached = await reopened.client.attach(run.ref);
-  assert.deepEqual(await attached.result('joined').all(), joined);
-  assert.deepEqual(await attached.result('consumed_a').all(), consumedA);
-  assert.deepEqual(await attached.result('consumed_b').all(), consumedB);
+  for (const readMode of [mode, mode === 'https' ? 'local' : 'https'] as const) {
+    const reopened = await open(readMode);
+    const attached = await reopened.client.attach(run.ref);
+    assert.deepEqual(attached.ref, run.ref);
+    assert.deepEqual(await attached.result('joined').all(), joined);
+    assert.deepEqual(await attached.result('consumed_a').all(), consumedA);
+    assert.deepEqual(await attached.result('consumed_b').all(), consumedB);
+    await reopened.client.close();
+    await reopened.close();
+  }
   assert.equal(listings(setup.api).length, 3);
+  assert.equal(setup.api.seen().length, beforeOpen + 3);
+  assert.deepEqual(events, ['physical_start_reserved', 'dispatch_cleanup_completed']);
 });
 
 test('two installed row sources retain a joined public Named Result',
@@ -1498,8 +1543,8 @@ for (const [phase, event] of [
     t => verifyLostRetainedStoreAcknowledgement(t, phase, event));
 }
 
-test('retained row source does not publish after a later page fails',
-  async t => {
+testAdopted('retained row source does not publish after a later page fails',
+  async (t, mode) => {
     const setup = await installation(t);
     await setup.publish();
     const normal = graphqlRoute(() => ({...setup.state, answer: undefined}));
@@ -1510,7 +1555,8 @@ test('retained row source does not publish after a later page fails',
         'x-ratelimit-reset': '1790000000'},
         body: {data: null, errors: [{type: 'RATE_LIMITED',
           message: 'API rate limit exceeded'}]}};
-    const {client} = await setup.openAdopted();
+    const open = await setup.adopt();
+    const {client, close} = await open(mode);
     const submissionRef = client.newSubmission({nonce: 'github-retained-later-page-failure'});
     const run = await client.startSource(program, {format: 'json',
       submissionRef});
@@ -1526,6 +1572,15 @@ test('retained row source does not publish after a later page fails',
       submissionRef});
     assert.deepEqual(resent.ref, run.ref);
     assert.equal(listings(setup.api).length, 2);
+    const requests = setup.api.seen().length;
+    await client.close();
+    await close();
+    const reopened = await open(mode === 'https' ? 'local' : 'https');
+    const saved = await reopened.client.attach(run.ref);
+    assert.deepEqual(saved.ref, run.ref);
+    assert.deepEqual(await saved.status(), state);
+    await assert.rejects(saved.result('issues').all(), {code: 'ResultAccessDenied'});
+    assert.equal(setup.api.seen().length, requests);
   });
 
 test('a renamed repository binding is refused until it is published again',
@@ -1538,15 +1593,15 @@ test('a renamed repository binding is refused until it is published again',
     assert.equal(setup.api.seen().length, seen);
   });
 
-test('a rate limit stated in an HTTP 200 stops the Run without a Result',
-  async t => {
+testAdopted('a rate limit stated in an HTTP 200 stops the Run without a Result',
+  async (t, mode) => {
     const setup = await installation(t);
     await setup.publish();
     setup.state.answer = () => ({
       headers: {'x-ratelimit-remaining': '0', 'x-ratelimit-reset': '1790000000'},
       body: {data: null, errors: [{type: 'RATE_LIMITED',
         message: 'API rate limit exceeded'}]}});
-    const {client} = await setup.openAdopted();
+    const {client} = await setup.openAdopted(mode);
     const execution = await client.startSource(program, {format: 'json',
       submissionRef: client.newSubmission({nonce: 'github-read-limited'})});
     const state = await execution.wait();
@@ -1557,8 +1612,8 @@ test('a rate limit stated in an HTTP 200 stops the Run without a Result',
 
 // The local Site profile stays fixed in every case below; only the
 // provider's state changes after publication.
-const failsWithoutResult = async (setup: Setup, requestId: string) => {
-  const {client} = await setup.openAdopted();
+const failsWithoutResult = async (setup: Setup, requestId: string, mode: AdoptedMode) => {
+  const {client} = await setup.openAdopted(mode);
   const execution = await client.startSource(program, {format: 'json',
     submissionRef: client.newSubmission({nonce: requestId})});
   const state = await execution.wait();
@@ -1567,7 +1622,7 @@ const failsWithoutResult = async (setup: Setup, requestId: string) => {
   assert.equal(state.result_availability.issues.state, 'unavailable');
 };
 
-test('A, then a same-name B, then A again: every request stays on A', async t => {
+testAdopted('A, then a same-name B, then A again: every request stays on A', async (t, mode) => {
   const setup = await installation(t);
   await setup.publish();
   // B takes the name while the read runs; A keeps its node ID.
@@ -1585,7 +1640,7 @@ test('A, then a same-name B, then A again: every request stays on A', async t =>
       query: 'query ActqlIssues(', variables})}) as GraphQLReply; }
     finally { original.answer = answer; }
   };
-  const {client} = await setup.openAdopted();
+  const {client} = await setup.openAdopted(mode);
   const execution = await client.startSource(program, {format: 'json',
     submissionRef: client.newSubmission({nonce: 'github-read-aba'})});
   const state = await execution.wait();
@@ -1599,24 +1654,24 @@ test('A, then a same-name B, then A again: every request stays on A', async t =>
   assert.ok(onlyGraphql(setup.api));
 });
 
-test('a node answer for repository B is refused without a Result', async t => {
+testAdopted('a node answer for repository B is refused without a Result', async (t, mode) => {
   const setup = await installation(t);
   await setup.publish();
   const a = setup.state.repositories.get('R_hello')!;
   setup.state.repositories.set('R_hello', {...a, databaseId: 424242,
     issues: storedB});
-  await failsWithoutResult(setup, 'github-read-foreign');
+  await failsWithoutResult(setup, 'github-read-foreign', mode);
   assert.equal(listings(setup.api).length, 1);
 });
 
-test('a vanished or unreadable A is never replaced by a name lookup', async t => {
+testAdopted('a vanished or unreadable A is never replaced by a name lookup', async (t, mode) => {
   const setup = await installation(t);
   await setup.publish();
   setup.state.repositories.delete('R_hello');
   setup.state.repositories.set('R_other', {databaseId: 424242,
     nameWithOwner: 'octocat/hello', issues: storedB});
   setup.state.names.set('octocat/hello', 'R_other');
-  await failsWithoutResult(setup, 'github-read-vanished');
+  await failsWithoutResult(setup, 'github-read-vanished', mode);
   assert.ok(listings(setup.api).every(request =>
     request.variables.id === 'R_hello'));
   // Only the publication used a name.
@@ -1624,12 +1679,12 @@ test('a vanished or unreadable A is never replaced by a name lookup', async t =>
     .startsWith('query ActqlRepository(')).length, 1);
 });
 
-test('a changed node ID representation needs an explicit re-publication',
-  async t => {
+testAdopted('a changed node ID representation needs an explicit re-publication',
+  async (t, mode) => {
     const setup = await installation(t);
     await setup.publish();
     setup.state.repositories.get('R_hello')!.answerId = 'R_hello_next';
-    await failsWithoutResult(setup, 'github-read-id-spelling');
+    await failsWithoutResult(setup, 'github-read-id-spelling', mode);
     // A new explicit publication would record the current spelling; a read
     // never rewrites the binding.
     const publication = JSON.parse(await readFile(
@@ -1665,7 +1720,7 @@ test('an empty body is published as an empty string, not NULL', async t => {
     .sort((a, b) => (a[0] as number) - (b[0] as number)), [['1', ''], ['2', 'text']]);
 });
 
-test('a missing, null or invalid body fails the Run without a Result', async t => {
+testAdopted('a missing, null or invalid body fails the Run without a Result', async (t, mode) => {
   for (const [requestId, mutate] of [
     ['github-body-missing', (node: {body?: unknown}) => { delete node.body; }],
     ['github-body-null', (node: {body?: unknown}) => { node.body = null; }],
@@ -1680,7 +1735,7 @@ test('a missing, null or invalid body fails the Run without a Result', async t =
       for (const node of reply.body.data.node.issues.nodes) mutate(node);
       return reply;
     };
-    await failsWithoutResult(setup, requestId);
+    await failsWithoutResult(setup, requestId, mode);
   }
 });
 
@@ -1752,6 +1807,34 @@ test('a parser-refused GitHub raw response remains charged without a Result', as
   assert.equal(BigInt(usage.transferredBytes), BigInt(Buffer.byteLength(body)));
   assertAcquisitionReleased(observations);
   assert.equal(listings(setup.api).length, 1);
+});
+
+testAdopted('an adopted Run charges a malformed GitHub response and publishes no Result', async (t, mode) => {
+  const setup = await installation(t);
+  await setup.publish();
+  const body = '{"data":' + ' '.repeat(513);
+  setup.state.answer = () => ({body});
+  type Observe = NonNullable<InstalledRemoteHostOptions['authorization']['observe']>;
+  const observations: Parameters<Observe>[1][] = [];
+  const open = await setup.adopt({observe(name, detail) {
+    if (name === 'dispatch_cleanup_completed') observations.push(detail);
+  }});
+  const {client, close} = await open(mode);
+  const run = await client.startSource(program, {format: 'json',
+    submissionRef: client.newSubmission({nonce: 'github-raw-parser-refusal'})});
+  const state = await run.wait();
+  assert.equal(state.status, 'failed', JSON.stringify(state));
+  assert.equal(state.result_available, false);
+  await assert.rejects(run.result('issues').all(), {code: 'ResultAccessDenied'});
+  await client.close();
+  await close();
+  assert.equal(observations.length, 1);
+  assert.deepEqual(observations[0].ref, run.ref);
+  const usage = observations[0].resourceUsage;
+  assert.ok(usage);
+  assert.equal(BigInt(usage.transferredBytes), BigInt(Buffer.byteLength(body)));
+  assertRunResourcesReleased(usage);
+  assert.deepEqual(listings(setup.api).map(request => request.variables.id), ['R_hello']);
 });
 
 test('GitHub acquisition-only Named Result publishes through its original whole-input Plan', async t => {
