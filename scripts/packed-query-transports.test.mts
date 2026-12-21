@@ -397,26 +397,55 @@ test('two-source example setup forwards its existing declared source capacity', 
   }
 });
 
-test('planner Host observation policy leaves original provider read Deny independent', async () => {
+async function observePlannerAdoptions() {
   const {source, nodes} = await fixtureSyntax('./fixtures/planner-selection-public-query.mjs');
-  const account = nodes.find(node => node.type === 'VariableDeclarator' && node.id.name === 'accountConfiguration');
-  const accountConfiguration = Function('canonical', `return (${source.slice(account!.init.start, account!.init.end)});`)(JSON.stringify);
-  const declaration = nodes.find(node => node.type === 'FunctionDeclaration' && node.id.name === 'hostAuthorization');
-  const create = Function('generateKeyPairSync', 'accountConfiguration', 'canonical', 'userInfo',
-    `return (${source.slice(declaration!.start, declaration!.end)});`)(
-      () => ({publicKey: {export: () => 'public-fixture'}, privateKey: {export: () => 'private-fixture'}}),
-      accountConfiguration, JSON.stringify, () => ({username: 'planner-operator'}));
-  const observe = () => {};
-  const authorization = create(observe);
-  const policy = JSON.parse(authorization.accountConfiguration);
-  assert.equal(authorization.observe, observe);
-  assert.deepEqual(policy.entries[0], JSON.parse(accountConfiguration('allow', 'write', 'planner-selection-host')).entries[0]);
-  assert.deepEqual(policy.entries[1], {entry_id: 'read-original', outcome: 'allow',
-    principal: {any_of: ['planner-operator']}, connection: {any_of: ['actql-remote-host']},
-    resource: {any_of: ['result/selected', 'run']}, operation: {any_of: ['read']}, exclusions: []});
-  assert.deepEqual(JSON.parse(accountConfiguration('deny', 'read', 'provider-original')).entries,
-    [{entry_id: 'fixture-entry', outcome: 'deny', principal: {all: true}, connection: {all: true},
-      resource: {all: true}, operation: {any_of: ['read']}, exclusions: []}]);
+  const declaration = nodes.find(node => node.type === 'FunctionDeclaration' && node.id.name === 'adoptPlannerCase');
+  assert.ok(declaration);
+  assert.equal(declaration.type, 'FunctionDeclaration');
+  const checkedDatabase = '/consumer/records.duckdb';
+  const capacity = Object.freeze({max_artifact_rows: 1000});
+  const environment = Object.freeze({host_policy_profile: {capacity}});
+  const originalSource = {database: checkedDatabase, schema: 'main', table: 'records', sourceRef: 'original-source'};
+  const acquisitionPlanning = Object.freeze({policy: 'priority', priority: ['nativeQuery', 'broadQuery']});
+  const adoptions: {directory: string; sources: (typeof originalSource & {acquisitionPlanning: unknown})[];
+    capacity: typeof capacity; checkedEnvironment: typeof environment; sourceRead: string; configuredHttps: boolean;
+    resultNames: string[]}[] = [];
+  const inputs: {source: typeof originalSource; requirementCid: string}[] = [];
+  const install = {source: originalSource, environment,
+    acquisitionPlanningFor(_item: object, conditions: typeof inputs[number]) {
+      inputs.push(conditions);
+      return acquisitionPlanning;
+    }};
+  const setup = source.slice(declaration.start, declaration.end).replaceAll('import.meta.url',
+    JSON.stringify(new URL('./fixtures/planner-selection-public-query.mjs', import.meta.url)));
+  const create = Function('basename', 'resolve', 'requirementCidFor', 'realpath', 'process', 'execFileSync',
+    `return (${setup});`)(
+    (file: string) => file.split('/').at(-1), (...parts: string[]) => parts.join('/'),
+    () => 'checked-requirement', async (file: string) => file,
+    {execPath: 'node', env: {ACTQL_TEST_QUERY_DUCKDB_ADOPTER: '/checkout/native-duckdb-query-adoption.mjs'}},
+    (command: string, args: readonly string[]) => {
+      assert.equal(command, 'node');
+      assert.equal(args[0], '/checkout/native-duckdb-query-adoption.mjs');
+      adoptions.push(JSON.parse(args[1]));
+    });
+  for (const mode of ['local', 'https']) {
+    for (const denyRead of [false, true]) {
+      const directory = `/consumer/${mode}-${denyRead ? 'deny' : 'allow'}`;
+      assert.equal(await create(directory, mode, {denyRead}, install), directory + '/records.duckdb');
+    }
+  }
+  return {adoptions, inputs, originalSource, environment, capacity, acquisitionPlanning};
+}
+
+test('planner adopts a Source read Deny independently of Result and transport policy', async () => {
+  const {adoptions, originalSource, acquisitionPlanning} = await observePlannerAdoptions();
+  assert.deepEqual(adoptions.map(request => [request.configuredHttps, request.sourceRead]), [
+    [false, 'allow'], [false, 'deny'], [true, 'allow'], [true, 'deny'],
+  ]);
+  for (const request of adoptions) {
+    assert.deepEqual(request.resultNames, ['selected']);
+    assert.deepEqual(request.sources, [{...originalSource, acquisitionPlanning}]);
+  }
 });
 
 test('exact-string fresh Saved readers reuse only their original adopted installation', async () => {
@@ -468,30 +497,15 @@ test('exact-string fresh Saved readers reuse only their original adopted install
   assert.equal(clientCloses, 2);
 });
 
-test('planner Local and HTTPS constructors retain the supplied original source capacity', async () => {
-  const {source, nodes} = await fixtureSyntax('./fixtures/planner-selection-public-query.mjs');
-  const declaration = nodes.find(node => node.type === 'FunctionDeclaration' && node.id.name === 'openSingleSourcePublicHost');
-  const opened: HostOptions[] = [], connected: ConnectionOptions[] = [];
-  let closes = 0;
-  const create = Function('createServer', 'userInfo',
-    `return (${source.slice(declaration!.start, declaration!.end)});`)(() => ({
-      listen(_port: number, _host: string, callback: () => void) {callback();}, address() {return {port: 443};},
-      closeAllConnections() {}, close(callback: () => void) {callback();},
-    }), () => ({username: 'planner-operator'}));
-  const hostCapacityPolicy = Object.freeze({max_artifact_rows: 1000});
-  for (const mode of ['local', 'https']) {
-    const running = await create({mode, directory: mode, sourceProfilePath: 'original-source',
-      tls: {key: 'fixture', cert: 'fixture'}, authorization: {original: 'policy'}, hostCapacityPolicy,
-      async connect(options: ConnectionOptions) {connected.push(options);},
-      async openInstalledRemoteHttpHost(options: HostOptions) {
-        opened.push(options);return {handler() {}, async close() {closes++;}};
-      }});
-    await running.connect();
-    await running.close();
+test('planner Local and HTTPS adopters retain the source capacity and bind evidence to the installed database', async () => {
+  const {adoptions, inputs, environment, capacity} = await observePlannerAdoptions();
+  assert.equal(adoptions.length, 4);
+  for (const [index, request] of adoptions.entries()) {
+    assert.deepEqual(request.capacity, capacity);
+    assert.deepEqual(request.checkedEnvironment, environment);
+    assert.equal(inputs[index].source.database, request.directory + '/records.duckdb');
+    assert.equal(inputs[index].requirementCid, 'checked-requirement');
   }
-  assert.equal(connected[0].installation.hostCapacityPolicy, hostCapacityPolicy);
-  assert.equal(opened[0].hostCapacityPolicy, hostCapacityPolicy);
-  assert.equal(closes, 1);
 });
 
 test('planner refusals require the exact original durable preparation outcome', async () => {
@@ -514,8 +528,7 @@ test('planner refusals require the exact original durable preparation outcome', 
         {code: 'SubmissionPreparationFailed', outcome});},
         async lookupRequest() {assert.fail('legacy name lookup is not this original submission');},
         async lookupSubmission(ref: unknown) {assert.equal(ref, submissionRef);durableLookups++;return outcome;}},
-      provider: {snapshot: () => ({sourceIo: 0})}, before: {sourceIo: 0},
-      events: [], readSelection: () => ({original: 'selection'}), assertSelection() {},
+      provider: {snapshot: () => ({sourceIo: 0})}, before: {sourceIo: 0}, starts: 0,
       acceptedRuns(directory: string) {
         assert.equal(directory, 'original-fixture');
         runObservations++;
