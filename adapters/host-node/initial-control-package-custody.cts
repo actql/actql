@@ -499,22 +499,32 @@ function capturePackageCustody(inventory: unknown, localRoot: string, consumerEn
   const originalRequire = createRequire(join(root, 'package.json'));
   let namespace: unknown, publicNamespaces: Readonly<{local: unknown; node: unknown}> | undefined,
     registeredSdkPreparation: unknown, initialized = false, selectedSdk = false;
+
+  function requireStartupPhase() {
+    if (apply(preloading!, module, []) !== !ordinary) fail('InitialControlPackageCustodyUnavailable');
+  }
+
+  function loadCapturedLocalModule(path: string, unavailable: string) {
+    const source = apply(mapGet, mainSources, [path]) as ImageSource | undefined;
+    if (source === undefined) fail(unavailable);
+    return loader.loadSelectedModule(join(root, path), source.sha256);
+  }
+
   function initializeHostInputReader(): typeof import('./initial-control-host-input.mjs').snapshotInitialControlHostInput {
-    if (ordinary || initialized || apply(preloading!, module, []) !== true) {
+    if (ordinary || initialized) {
       fail('InitialControlPackageCustodyUnavailable');
     }
+    requireStartupPhase();
     // The selected image owns the reader Source before the loader seals.
-    const path = 'adapters/host-node/initial-control-host-input.mjs';
-    const source = apply(mapGet, mainSources, [path]) as ImageSource | undefined;
-    if (source === undefined) fail('NodeInitialControlInputUnavailable');
-    const namespace = loader.loadSelectedModule(join(root, path), source.sha256);
-    const reader = descriptor(namespace, 'snapshotInitialControlHostInput');
+    const input = loadCapturedLocalModule('adapters/host-node/initial-control-host-input.mjs',
+      'NodeInitialControlInputUnavailable');
+    const reader = descriptor(input, 'snapshotInitialControlHostInput');
     if (typeof reader?.value !== 'function') fail('NodeInitialControlInputUnavailable');
     return reader.value;
   }
 
   function initializeHostNamespace() {
-    if (apply(preloading!, module, []) !== !ordinary) fail('InitialControlPackageCustodyUnavailable');
+    requireStartupPhase();
     loader.assertCurrent();
     if (initialized) return namespace;
     if ((selectedSdk || requiredModules !== undefined && bundled) && ordinary) {
@@ -545,14 +555,8 @@ function capturePackageCustody(inventory: unknown, localRoot: string, consumerEn
       const entry = join(localTransport.root, 'index.js');
       if (realpathSync(originalRequire.resolve('undici')) !== entry) fail(unavailableLocalTransport);
       originalRequire('undici');
-      const transport = 'adapters/host-node/original-model-http-transport.mjs';
-      const source = apply(mapGet, mainSources, [transport]) as ImageSource | undefined;
-      if (source === undefined) fail(unavailableLocalTransport);
-      loader.loadSelectedModule(join(root, transport), source.sha256);
-      const adapter = 'adapters/host-node/model-http/normal-http-chat.mjs';
-      const selected = apply(mapGet, mainSources, [adapter]) as ImageSource | undefined;
-      if (selected === undefined) fail(unavailableLocalTransport);
-      loader.loadSelectedModule(join(root, adapter), selected.sha256);
+      loadCapturedLocalModule('adapters/host-node/original-model-http-transport.mjs', unavailableLocalTransport);
+      loadCapturedLocalModule('adapters/host-node/model-http/normal-http-chat.mjs', unavailableLocalTransport);
     }
     // Actual Source delivery precedes this compilation. Do not capture a
     // mutable pathname later or initialize a replacement caller namespace.
