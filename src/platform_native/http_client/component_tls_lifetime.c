@@ -105,3 +105,29 @@ const actql_http_component_tls_api *curl_actql_native_tls_api_v4(void) {
   };
   return &api;
 }
+
+// Called by OpenSSL during the current connection's handshake. Keep the
+// original chain verification and add the adopted leaf certificate pin.
+static int verify_peer_pin(X509_STORE_CTX *store, void *expected) {
+  if (X509_verify_cert(store) != 1) return 0;
+  X509 *leaf = X509_STORE_CTX_get0_cert(store);
+  unsigned char digest[EVP_MAX_MD_SIZE];
+  unsigned int length = 0;
+  if (!leaf || X509_digest(leaf, EVP_sha256(), digest, &length) != 1 ||
+      length != 32 || CRYPTO_memcmp(digest, expected, 32) != 0) {
+    X509_STORE_CTX_set_error(store, X509_V_ERR_APPLICATION_VERIFICATION);
+    return 0;
+  }
+  return 1;
+}
+
+// This callback and the SSL_CTX both belong to this component's OpenSSL.
+// libcurl retains hostname verification before any HTTP request is sent.
+__attribute__((visibility("default")))
+int curl_actql_native_configure_peer_pin_v1(void *easy, void *context, void *expected) {
+  (void)easy;
+  SSL_CTX *tls = context;
+  SSL_CTX_set_verify(tls, SSL_VERIFY_PEER, NULL);
+  SSL_CTX_set_cert_verify_callback(tls, verify_peer_pin, expected);
+  return 0; // CURLE_OK
+}

@@ -33,6 +33,7 @@ pub fn Client::poll_measured_bearer_post(Self, FixedArray[Int64], wait_milliseco
 pub fn Client::post_json(Self, String, Bytes) -> Result[NativeHttpResponse, NativeHttpIssue]
 pub fn Client::request(Self, NativeHttpMethod, String, Array[NativeHttpHeader], Bytes) -> Result[NativeHttpResponse, NativeHttpIssue]
 pub fn Client::request_bearer_file(Self, NativeHttpMethod, String, Array[NativeHttpHeader], Bytes, String, Int64, request_target? : @connector_io.CredentialRequestTarget?, response_headers? : @connector_io.CredentialResponseHeaderNames?) -> Result[NativeHttpResponse, NativeHttpIssue]
+pub fn Client::request_with_adopted_mtls(Self, NativeHttpAdoptedMtls, NativeHttpMethod, String, Array[NativeHttpHeader], Bytes) -> Result[NativeHttpResponse, NativeHttpIssue]
 pub fn Client::response_limit(Self) -> Result[Int64, NativeHttpIssue]
 pub fn Client::start_bearer_post(Self, String, Array[NativeHttpHeader], Bytes, String, Int64) -> Result[Unit, NativeHttpIssue]
 pub fn Client::start_projected_json_post(Self, String, ProjectedJsonPostHeaders, Bytes, @filesystem.PrivateFileProjection, Int64) -> Result[Unit, NativeHttpIssue]
@@ -40,6 +41,7 @@ pub fn Client::uses_library(Self, Library) -> Bool
 
 type Library
 pub fn Library::close_checked(Self) -> Result[Unit, NativeHttpIssue]
+pub fn Library::create_adopted_mtls_client_with_custody(Self, Int64, Int32, Int32) -> Result[Client, NativeHttpClientCreateError]
 pub fn Library::create_authenticated_client(Self, String, NativeHttpAuthentication, Int64, Int32, Int32) -> Result[Client, NativeHttpIssue]
 pub fn Library::create_authenticated_client_with_custody(Self, String, NativeHttpAuthentication, Int64, Int32, Int32) -> Result[Client, NativeHttpClientCreateError]
 pub fn Library::create_client(Self, String, String, String, Int64, Int32, Int32) -> Result[Client, NativeHttpIssue]
@@ -47,6 +49,13 @@ pub fn Library::create_client_with_custody(Self, String, String, String, Int64, 
 pub fn Library::create_projected_bearer_client_with_custody(Self, String, Int64, Int32, Int32) -> Result[Client, NativeHttpClientCreateError]
 pub fn Library::incremental_bearer_post_supported(Self) -> Bool
 pub fn Library::version(Self) -> String
+
+pub(all) struct NativeHttpAdoptedMtls {
+  ca_pem : Bytes
+  certificate_pem : Bytes
+  key_pem : Bytes
+  peer_fingerprint : String
+}
 
 pub(all) enum NativeHttpAuthentication {
   MutualTls(String, String)

@@ -17,4 +17,7 @@ typedef struct {
 
 typedef const actql_http_component_tls_api *(*actql_http_component_tls_api_fn)(void);
 
+// libcurl calls this hook with the current private OpenSSL context.
+typedef int (*actql_http_component_tls_pin_fn)(void *, void *, void *);
+
 #endif

@@ -119,6 +119,14 @@ enum {
   ACTQL_CURLOPT_SSL_VERIFYHOST = 81,
   ACTQL_CURLOPT_HTTP_VERSION = 84,
   ACTQL_CURLOPT_SSLKEY = 10087,
+  ACTQL_CURLOPT_FRESH_CONNECT = 74,
+  ACTQL_CURLOPT_FORBID_REUSE = 75,
+  ACTQL_CURLOPT_SSL_CTX_FUNCTION = 20108,
+  ACTQL_CURLOPT_SSL_CTX_DATA = 10109,
+  ACTQL_CURLOPT_SSL_SESSIONID_CACHE = 150,
+  ACTQL_CURLOPT_SSLCERT_BLOB = 40291,
+  ACTQL_CURLOPT_SSLKEY_BLOB = 40292,
+  ACTQL_CURLOPT_CAINFO_BLOB = 40309,
   ACTQL_CURLOPT_HEADERFUNCTION = 20079,
   ACTQL_CURLOPT_NOSIGNAL = 99,
   ACTQL_CURLOPT_POSTFIELDSIZE_LARGE = 30120,
@@ -189,6 +197,7 @@ typedef struct {
   bool tls_owned;
   bool failed_init_cleanup_confirmed;
   const actql_http_component_tls_api *tls_api;
+  actql_http_component_tls_pin_fn configure_peer_pin;
   actql_native_read_lifetime *original_read;
   bool init_owned;
   bool cleanup_threadsafe;
@@ -236,6 +245,7 @@ typedef struct {
   actql_native_http_transfer *transfer;
   bool incremental_started;
   bool projected_bearer_only;
+  bool adopted_mtls_only;
   bool constructor_failed;
   bool constructor_metadata_retired;
   int32_t test_retire_failures;
@@ -840,6 +850,12 @@ static void *actql_native_http_load_library_impl(
     return library;
   }
 #endif
+  if (library->tls_owned) {
+    void *configure = dlsym(library->dynamic_library,
+      "curl_actql_native_configure_peer_pin_v1");
+    if (configure && actql_http_same_image(configure, (void *)library->global_init))
+      library->configure_peer_pin = (actql_http_component_tls_pin_fn)configure;
+  }
   library->init_attempted = true;
 #if defined(ACTQL_SCOPED_READ_ALLOCATOR)
   if (library->command_load &&
@@ -1226,17 +1242,9 @@ void actql_native_http_test_fail_constructor_path(
   if (library != NULL) library->test_path_copy_failure_at = occurrence;
 }
 
-void *actql_native_http_create_client(
-  actql_native_http_library *library,
-  moonbit_bytes_t ca_path,
-  int32_t ca_path_length,
-  moonbit_bytes_t certificate_path,
-  int32_t certificate_path_length,
-  moonbit_bytes_t key_path,
-  int32_t key_path_length,
-  int64_t max_response_bytes,
-  int32_t connect_timeout_ms,
-  int32_t operation_timeout_ms
+static actql_native_http_client *actql_http_new_client(
+  actql_native_http_library *library, int64_t max_response_bytes,
+  int32_t connect_timeout_ms, int32_t operation_timeout_ms
 ) {
   actql_native_http_client *client = moonbit_make_external_object(
     actql_native_http_client_finalize,
@@ -1258,8 +1266,25 @@ void *actql_native_http_create_client(
       max_response_bytes < 0 || max_response_bytes > INT32_MAX ||
       connect_timeout_ms <= 0 || operation_timeout_ms < connect_timeout_ms) {
     actql_set_client_constructor_error(client, "invalid HTTP client configuration");
-    return client;
   }
+  return client;
+}
+
+void *actql_native_http_create_client(
+  actql_native_http_library *library,
+  moonbit_bytes_t ca_path,
+  int32_t ca_path_length,
+  moonbit_bytes_t certificate_path,
+  int32_t certificate_path_length,
+  moonbit_bytes_t key_path,
+  int32_t key_path_length,
+  int64_t max_response_bytes,
+  int32_t connect_timeout_ms,
+  int32_t operation_timeout_ms
+) {
+  actql_native_http_client *client = actql_http_new_client(library,
+    max_response_bytes, connect_timeout_ms, operation_timeout_ms);
+  if (client->constructor_failed) return client;
   client->ca_path = actql_copy_constructor_path(library, ca_path, ca_path_length);
   client->certificate_path = actql_copy_constructor_path(
     library, certificate_path,
@@ -1290,29 +1315,13 @@ static void *actql_http_create_authenticated_client(
   int32_t operation_timeout_ms,
   bool projected_bearer_only
 ) {
-  actql_native_http_client *client = moonbit_make_external_object(
-    actql_native_http_client_finalize,
-    sizeof(actql_native_http_client)
-  );
-  memset(client, 0, sizeof(*client));
-  atomic_init(&client->cancelled, false);
-  atomic_init(&client->closed, false);
-  atomic_init(&client->credential_close_unknown, false);
-  atomic_flag_clear(&client->lifecycle);
-  client->library = library;
-  client->holder_counted = actql_http_retain_child(library);
-  client->diagnostic_ceiling = library == NULL ? 0 : library->diagnostic_ceiling;
-  if (library != NULL) moonbit_incref(library);
-  client->max_response_bytes = max_response_bytes;
+  actql_native_http_client *client = actql_http_new_client(library,
+    max_response_bytes, connect_timeout_ms, operation_timeout_ms);
+  if (client->constructor_failed) return client;
   client->projected_bearer_only = projected_bearer_only;
-  client->connect_timeout_ms = connect_timeout_ms;
-  client->operation_timeout_ms = operation_timeout_ms;
   bool mutual = certificate_path_length > 0 || key_path_length > 0;
   bool bearer = bearer_path_length > 0;
-  if (!client->holder_counted ||
-      max_response_bytes < 0 || max_response_bytes > INT32_MAX ||
-      connect_timeout_ms <= 0 || operation_timeout_ms < connect_timeout_ms ||
-      (projected_bearer_only ? (!library->multi.init || mutual || bearer) : (!mutual && !bearer)) ||
+  if ((projected_bearer_only ? (!library->multi.init || mutual || bearer) : (!mutual && !bearer)) ||
       (mutual && (certificate_path_length <= 0 || key_path_length <= 0))) {
     actql_set_client_constructor_error(client, "invalid HTTP client configuration");
     return client;
@@ -1368,6 +1377,20 @@ void *actql_native_http_create_projected_bearer_client(
     operation_timeout_ms, true);
 }
 
+int32_t actql_native_http_adopted_mtls_supported(actql_native_http_library *library) {
+  return library && library->configure_peer_pin != NULL;
+}
+
+void *actql_native_http_create_adopted_mtls_client(
+  actql_native_http_library *library, int64_t max_response_bytes,
+  int32_t connect_timeout_ms, int32_t operation_timeout_ms
+) {
+  actql_native_http_client *client = actql_http_new_client(library,
+    max_response_bytes, connect_timeout_ms, operation_timeout_ms);
+  client->adopted_mtls_only = true;
+  return client;
+}
+
 int32_t actql_native_http_client_ready(actql_native_http_client *client) {
   if (!client || !client->library) return false;
   actql_http_library_lock(client->library);
@@ -1397,7 +1420,7 @@ static int32_t actql_native_http_client_post_json_owned(
   const actql_http_credential_header *credential_header
 ) {
   if (client == NULL || client->closed) return 3;
-  if (client->projected_bearer_only) return 6;
+  if (client->projected_bearer_only || client->adopted_mtls_only) return 6;
   if (atomic_load_explicit(&client->cancelled, memory_order_relaxed)) return 2;
   if (client->bearer_path != NULL &&
       (credential_header == NULL || credential_header->line_prefix == NULL)) return 6;
@@ -1689,6 +1712,21 @@ static size_t actql_receive_header_line(
   return length;
 }
 
+// The synchronous easy handle borrows these existing PEM buffers until cleanup.
+// This mirrors curl_blob (flags=0 is CURL_BLOB_NOCOPY).
+typedef struct {
+  void *data;
+  size_t len;
+  unsigned int flags;
+} actql_http_pem_blob;
+
+typedef struct {
+  actql_http_pem_blob ca;
+  actql_http_pem_blob certificate;
+  actql_http_pem_blob key;
+  unsigned char fingerprint[32];
+} actql_http_adopted_mtls;
+
 static int32_t actql_native_http_client_request_owned(
   actql_native_http_client *client,
   moonbit_bytes_t method,
@@ -1706,11 +1744,13 @@ static int32_t actql_native_http_client_request_owned(
   bool require_deadline,
   int64_t expires_at_milliseconds,
   actql_http_header_capture *capture,
-  bool incremental
+  bool incremental,
+  actql_http_adopted_mtls *adopted_mtls
 ) {
   actql_native_http_library *library = client ? client->library : NULL;
   if (client == NULL || client->closed) return 3;
   if (client->projected_bearer_only && (!incremental || !credential_projection)) return 6;
+  if (client->adopted_mtls_only != (adopted_mtls != NULL)) return 6;
   if (atomic_load_explicit(&client->cancelled, memory_order_relaxed)) return 2;
   if (credential_header != NULL && credential_header->line_prefix == NULL) return 6;
   actql_clear_response(client);
@@ -1838,10 +1878,25 @@ static int32_t actql_native_http_client_request_owned(
     }
   }
   ACTQL_SET(ACTQL_CURLOPT_HTTPHEADER, headers);
-  ACTQL_SET(ACTQL_CURLOPT_CAINFO, client->ca_path);
-  if (client->certificate_path != NULL) {
-    ACTQL_SET(ACTQL_CURLOPT_SSLCERT, client->certificate_path);
-    ACTQL_SET(ACTQL_CURLOPT_SSLKEY, client->key_path);
+  if (adopted_mtls) {
+    // Verify the exact leaf on this handshake before sending HTTP. No proxy,
+    // connection/session reuse or HTTP/2 stream replacement is permitted.
+    ACTQL_SET(ACTQL_CURLOPT_PROXY, "");
+    ACTQL_SET(ACTQL_CURLOPT_HTTP_VERSION, (long)ACTQL_CURL_HTTP_VERSION_1_1);
+    ACTQL_SET(ACTQL_CURLOPT_FRESH_CONNECT, 1L);
+    ACTQL_SET(ACTQL_CURLOPT_FORBID_REUSE, 1L);
+    ACTQL_SET(ACTQL_CURLOPT_SSL_SESSIONID_CACHE, 0L);
+    ACTQL_SET(ACTQL_CURLOPT_CAINFO_BLOB, &adopted_mtls->ca);
+    ACTQL_SET(ACTQL_CURLOPT_SSLCERT_BLOB, &adopted_mtls->certificate);
+    ACTQL_SET(ACTQL_CURLOPT_SSLKEY_BLOB, &adopted_mtls->key);
+    ACTQL_SET(ACTQL_CURLOPT_SSL_CTX_FUNCTION, library->configure_peer_pin);
+    ACTQL_SET(ACTQL_CURLOPT_SSL_CTX_DATA, adopted_mtls->fingerprint);
+  } else {
+    ACTQL_SET(ACTQL_CURLOPT_CAINFO, client->ca_path);
+    if (client->certificate_path != NULL) {
+      ACTQL_SET(ACTQL_CURLOPT_SSLCERT, client->certificate_path);
+      ACTQL_SET(ACTQL_CURLOPT_SSLKEY, client->key_path);
+    }
   }
   ACTQL_SET(ACTQL_CURLOPT_SSL_VERIFYPEER, 1L);
   ACTQL_SET(ACTQL_CURLOPT_SSL_VERIFYHOST, 2L);
@@ -1976,7 +2031,47 @@ int32_t actql_native_http_client_request(
     credential_line, credential_name_length, credential_line_length);
   int32_t result = actql_native_http_client_request_owned(client, method, method_length,
     url, url_length, NULL, headers, headers_length, body, body_length, client->bearer_path, NULL,
-    client->bearer_path ? &selected : NULL, false, 0, NULL, false);
+    client->bearer_path ? &selected : NULL, false, 0, NULL, false, NULL);
+  actql_http_end_request(client);
+  return result;
+}
+
+static int actql_http_fingerprint_digit(unsigned char digit) {
+  if (digit >= '0' && digit <= '9') return digit - '0';
+  if (digit >= 'A' && digit <= 'F') return digit - 'A' + 10;
+  return -1;
+}
+
+int32_t actql_native_http_client_request_adopted_mtls(
+  actql_native_http_client *client,
+  moonbit_bytes_t method, int32_t method_length,
+  moonbit_bytes_t url, int32_t url_length,
+  moonbit_bytes_t headers, int32_t headers_length,
+  moonbit_bytes_t body, int32_t body_length,
+  moonbit_bytes_t ca, int32_t ca_length,
+  moonbit_bytes_t certificate, int32_t certificate_length,
+  moonbit_bytes_t key, int32_t key_length,
+  moonbit_bytes_t pin, int32_t pin_length
+) {
+  if (ca_length <= 0 || certificate_length <= 0 || key_length <= 0 || pin_length != 95)
+    return 6;
+  actql_http_adopted_mtls original = {
+    .ca = {ca, (size_t)ca_length, 0},
+    .certificate = {certificate, (size_t)certificate_length, 0},
+    .key = {key, (size_t)key_length, 0},
+  };
+  for (size_t i = 0; i < sizeof(original.fingerprint); ++i) {
+    size_t offset = 3 * i;
+    int high = actql_http_fingerprint_digit(pin[offset]);
+    int low = actql_http_fingerprint_digit(pin[offset + 1]);
+    if (high < 0 || low < 0 || (i != 0 && pin[offset - 1] != ':')) return 6;
+    original.fingerprint[i] = (unsigned char)((high << 4) | low);
+  }
+  if (!actql_http_begin_request(client)) return 3;
+  int32_t result = client->adopted_mtls_only && client->library->configure_peer_pin ?
+    actql_native_http_client_request_owned(client, method, method_length,
+      url, url_length, NULL, headers, headers_length, body, body_length,
+      NULL, NULL, NULL, false, 0, NULL, false, &original) : 6;
   actql_http_end_request(client);
   return result;
 }
@@ -2007,7 +2102,7 @@ int32_t actql_native_http_client_request_bearer_file(
   int32_t result = path && (target_length == 0 || request_target) ?
     actql_native_http_client_request_owned(client, method, method_length,
       url, url_length, request_target, headers, headers_length, body, body_length, path, NULL, &selected,
-      true, expires_at_milliseconds, capture_headers ? &capture : NULL, false) : 6;
+      true, expires_at_milliseconds, capture_headers ? &capture : NULL, false, NULL) : 6;
   free(request_target);
   free(path);
   actql_http_end_request(client);
@@ -2038,7 +2133,7 @@ int32_t actql_native_http_client_start_bearer_post(
     char *path = actql_copy_text(secret_path, secret_path_length);
     result = path ? actql_native_http_client_request_owned(client, method, method_length,
       url, url_length, NULL, headers, headers_length, body, body_length, path, NULL, &selected,
-      true, expires_at_milliseconds, NULL, true) : 6;
+      true, expires_at_milliseconds, NULL, true, NULL) : 6;
     free(path);
   }
   actql_http_end_request(client);
@@ -2065,7 +2160,7 @@ int32_t actql_native_http_client_start_projected_json_post(
     result = projection ? actql_native_http_client_request_owned(client,
       (moonbit_bytes_t)method, sizeof(method) - 1, url, url_length, NULL,
       headers, headers_length, body, body_length, NULL, projection, &selected,
-      true, expires_at_milliseconds, NULL, true) : 5;
+      true, expires_at_milliseconds, NULL, true, NULL) : 5;
   }
   actql_http_end_request(client);
   return result;
@@ -2145,7 +2240,7 @@ int32_t actql_native_http_client_get_local_preparation(
   int32_t result = !projection ? 5 : (target_length == 0 || request_target) ?
     actql_native_http_client_request_owned(client, method, method_length,
       url, url_length, request_target, headers, headers_length, body, body_length, NULL, projection, &selected,
-      true, expires_at_milliseconds, capture_headers ? &capture : NULL, false) : 6;
+      true, expires_at_milliseconds, capture_headers ? &capture : NULL, false, NULL) : 6;
   free(request_target);
   actql_http_end_request(client);
   return result;

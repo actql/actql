@@ -37,6 +37,8 @@ CURL_EXPORTS = frozenset(('curl_global_init', 'curl_global_cleanup',
     'curl_version', 'curl_version_info', 'curl_easy_init', 'curl_easy_setopt',
     'curl_easy_perform', 'curl_easy_getinfo', 'curl_easy_cleanup',
     'curl_easy_strerror', 'curl_slist_append', 'curl_slist_free_all'))
+OWNED_TLS_EXPORTS = frozenset(('curl_actql_native_tls_api_v4',
+    'curl_actql_native_configure_peer_pin_v1'))
 MODEL_MULTI_EXPORTS = frozenset('curl_multi_' + name for name in (
     'init', 'add_handle', 'perform', 'poll', 'info_read', 'remove_handle', 'cleanup'))
 
@@ -89,7 +91,7 @@ def inspect_linux_component(library: Path, dynamic: str, exports: str) -> list[s
     require(len(dependencies) == len(set(dependencies)) and 'libc.so.6' in dependencies
             and set(dependencies) <= allowed, 'Unselected HTTP shared dependency')
     names = {line.split()[-1].split('@', 1)[0] for line in exports.splitlines() if line.strip()}
-    require(CURL_EXPORTS | {'curl_actql_native_tls_api_v4'} <= names,
+    require(CURL_EXPORTS | OWNED_TLS_EXPORTS <= names,
             'HTTP original Read/TLS cleanup or loader export is missing')
     return dependencies
 
@@ -388,7 +390,8 @@ def inspect_darwin_component(library, openssl, prefix, recipe, owned_openssl_rec
     require({'_' + name for name in CURL_EXPORTS} <= names,
             'Existing Native HTTP loader symbols are incomplete')
     if owned_openssl_receipt is not None:
-        require('_curl_actql_native_tls_api_v4' in names, 'Original Read/TLS cleanup export is missing')
+        require({'_' + name for name in OWNED_TLS_EXPORTS} <= names,
+                'Original Read/TLS cleanup or peer pin export is missing')
     run('observed-imports', ['/usr/bin/nm', '-u', str(library)])
     return observed_dependencies, minimum[1]
 

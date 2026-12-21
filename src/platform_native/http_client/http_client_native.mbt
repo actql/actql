@@ -141,6 +141,19 @@ extern "C" fn create_client_ffi(
 ) -> Client = "actql_native_http_create_client"
 
 ///|
+#borrow(library)
+extern "C" fn adopted_mtls_supported_ffi(library : Library) -> Bool = "actql_native_http_adopted_mtls_supported"
+
+///|
+#borrow(library)
+extern "C" fn create_adopted_mtls_client_ffi(
+  library : Library,
+  max_response_bytes : Int64,
+  connect_timeout_ms : Int32,
+  operation_timeout_ms : Int32,
+) -> Client = "actql_native_http_create_adopted_mtls_client"
+
+///|
 #borrow(library, ca_path, certificate_path, key_path, bearer_path)
 extern "C" fn create_authenticated_client_ffi(
   library : Library,
@@ -205,6 +218,28 @@ extern "C" fn client_request_ffi(
   credential_name_length : Int32,
   credential_line_length : Int32,
 ) -> Int32 = "actql_native_http_client_request"
+
+///|
+#borrow(client, verb_bytes, url, headers, body, ca, certificate, key, pin)
+extern "C" fn client_request_adopted_mtls_ffi(
+  client : Client,
+  verb_bytes : Bytes,
+  method_length : Int32,
+  url : Bytes,
+  url_length : Int32,
+  headers : Bytes,
+  headers_length : Int32,
+  body : Bytes,
+  body_length : Int32,
+  ca : Bytes,
+  ca_length : Int32,
+  certificate : Bytes,
+  certificate_length : Int32,
+  key : Bytes,
+  key_length : Int32,
+  pin : Bytes,
+  pin_length : Int32,
+) -> Int32 = "actql_native_http_client_request_adopted_mtls"
 
 ///|
 #borrow(client, verb, url, target, headers, body, secret_path, capture, credential_line)
@@ -531,6 +566,33 @@ pub fn Library::create_client_with_custody(
 }
 
 ///|
+/// Opens a bounded client on the original Library. Only requests with an
+/// adopted in-memory mTLS loan may use this client.
+pub fn Library::create_adopted_mtls_client_with_custody(
+  self : Library,
+  max_response_bytes : Int64,
+  connect_timeout_ms : Int32,
+  operation_timeout_ms : Int32,
+) -> Result[Client, NativeHttpClientCreateError] {
+  if max_response_bytes < 0L ||
+    max_response_bytes > 2147483647L ||
+    connect_timeout_ms <= 0 ||
+    operation_timeout_ms < connect_timeout_ms {
+    return Err(RefusedBeforeAcquisition(InvalidConfiguration))
+  }
+  if !library_ready_ffi(self) {
+    return Err(RefusedBeforeAcquisition(Closed))
+  }
+  if !adopted_mtls_supported_ffi(self) {
+    return Err(RefusedBeforeAcquisition(UnsupportedTarget))
+  }
+  let client = create_adopted_mtls_client_ffi(
+    self, max_response_bytes, connect_timeout_ms, operation_timeout_ms,
+  )
+  http_client_create_result_with_custody(self, client)
+}
+
+///|
 /// Create a client that authenticates by client certificate, by a bearer
 /// credential file read for every request, or by both.
 pub fn Library::create_authenticated_client(
@@ -794,6 +856,68 @@ pub fn Client::request(
   headers : Array[NativeHttpHeader],
   body : Bytes,
 ) -> Result[NativeHttpResponse, NativeHttpIssue] {
+  self.request_bounded(verb, url, headers, body, (verb_bytes, url, headers) => {
+    client_request_ffi(
+      self,
+      verb_bytes,
+      verb_bytes.length(),
+      url,
+      url.length(),
+      headers,
+      headers.length(),
+      body,
+      body.length(),
+      native_bearer_header_line,
+      native_bearer_header_name_length,
+      native_bearer_header_line.length(),
+    )
+  })
+}
+
+///|
+/// The existing mTLS loan is borrowed until this easy handle is closed.
+/// Chain, hostname and exact leaf verification precede the HTTP request.
+pub fn Client::request_with_adopted_mtls(
+  self : Client,
+  original : NativeHttpAdoptedMtls,
+  verb : NativeHttpMethod,
+  url : String,
+  headers : Array[NativeHttpHeader],
+  body : Bytes,
+) -> Result[NativeHttpResponse, NativeHttpIssue] {
+  let pin = @utf8.encode(original.peer_fingerprint)
+  self.request_bounded(verb, url, headers, body, (verb_bytes, url, headers) => {
+    client_request_adopted_mtls_ffi(
+      self,
+      verb_bytes,
+      verb_bytes.length(),
+      url,
+      url.length(),
+      headers,
+      headers.length(),
+      body,
+      body.length(),
+      original.ca_pem,
+      original.ca_pem.length(),
+      original.certificate_pem,
+      original.certificate_pem.length(),
+      original.key_pem,
+      original.key_pem.length(),
+      pin,
+      pin.length(),
+    )
+  })
+}
+
+///|
+fn Client::request_bounded(
+  self : Client,
+  verb : NativeHttpMethod,
+  url : String,
+  headers : Array[NativeHttpHeader],
+  body : Bytes,
+  exchange : (Bytes, Bytes, Bytes) -> Int32,
+) -> Result[NativeHttpResponse, NativeHttpIssue] {
   if !url.has_prefix("https://") ||
     url.length() > 8192 ||
     url.contains("\u{0}") ||
@@ -805,21 +929,7 @@ pub fn Client::request(
   }
   let encoded_method = @utf8.encode(method_name(verb))
   let encoded_url = @utf8.encode(url)
-  match
-    client_request_ffi(
-      self,
-      encoded_method,
-      encoded_method.length(),
-      encoded_url,
-      encoded_url.length(),
-      encoded_headers,
-      encoded_headers.length(),
-      body,
-      body.length(),
-      native_bearer_header_line,
-      native_bearer_header_name_length,
-      native_bearer_header_line.length(),
-    ) {
+  match exchange(encoded_method, encoded_url, encoded_headers) {
     0 =>
       Ok({
         status: client_status_ffi(self),
