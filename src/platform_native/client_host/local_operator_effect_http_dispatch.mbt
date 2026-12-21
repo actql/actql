@@ -69,17 +69,8 @@ fn NativeLocalEffectResumeOriginal::retain_operator_effect_http_grant_in_origina
     dispatching.dispatch_key_cid == @effect.effect_dispatch_key_cid(key) else {
     return Err(ChangedIntent)
   }
-  guard operations.reads.before_metadata_construction is Some(prepare) else {
+  guard operations.reads.http_effect_original_funding() is Some(fund) else {
     return Err(CapacityExceeded)
-  }
-  let fund = (retained, execution) => {
-    let peak = Int64::max(retained, execution)
-    let raw = if @resources.has_managed_allocator_placement() {
-      peak
-    } else {
-      0L
-    }
-    prepare(retained, peak, raw) is Ok(_)
   }
   let target = match bind_target(selected, preview, fund) {
     Ok(value) => value
