@@ -297,11 +297,7 @@ async fn InstalledLocalSubmission::run_original_model(
       issue => retain_issue(StoreOperation(issue)),
       issue => retain_issue(Journal(issue)),
       waiting=original.catalog is None,
-      retain_cancellation=if original.source is None {
-        Some(stage => cancellation = Some(stage))
-      } else {
-        None
-      },
+      retain_cancellation=Some(stage => cancellation = Some(stage)),
     ) {
     Ok(value) => value
     Err(issue) => return Err(ModelWork(issue))
@@ -410,6 +406,7 @@ async fn InstalledLocalSubmission::run_original_model(
           issue => ModelWork(issue),
           issue => StoreOperation(issue),
           issue => ModelCancellationTerminal(issue),
+          file=original.source.map(_ => self.file),
         )
         .map(saved => saved.map(state => ModelStateObserved(state)))
       }

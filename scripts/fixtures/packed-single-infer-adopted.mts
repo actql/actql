@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
 import {sign} from 'node:crypto';
-import {appendFileSync, existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync, writeSync} from 'node:fs';
+import {appendFileSync, existsSync, mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync, writeSync} from 'node:fs';
 import type {IncomingMessage} from 'node:http';
 import type {AddressInfo} from 'node:net';
 import {join} from 'node:path';
@@ -10,11 +10,12 @@ import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import {ClientError, connect, type Client, type RunReference} from '@actql/node';
 import {signCheckpointAnswer, type CheckpointSummary} from '@actql/sdk';
 import {expected, program} from './installed-infer-fixture.mjs';
+import {instructions as acquiredInstructions, program as acquiredProgram} from './installed-acquired-infer-fixture.mjs';
 import {withPackedAdoptedHost} from './packed-adopted-source-free.mjs';
 import {packedInferHttpPeer} from './packed-infer-http-peer.mjs';
 import {stopAfterCommittedModelSettlement} from './committed-model-settlement.fixture.mjs';
 
-const [mode, transport] = process.argv.slice(2);
+const [mode, transport, input] = process.argv.slice(2);
 assert.ok(['success', 'cancel', 'failure', 'capture', 'replay', 'approval-wait', 'approval-approve',
   'approval-replay', 'approval-stop-wait', 'approval-stop-cancel', 'approval-stop-replay',
   'settled-cancel', 'settled-cancel-replay', 'capture-multi', 'replay-multi'].includes(mode));
@@ -24,6 +25,8 @@ const approval = mode.startsWith('approval-');
 const approvalStop = mode.startsWith('approval-stop-');
 const settledCancel = mode === 'settled-cancel';
 const settledCancelReplay = mode === 'settled-cancel-replay';
+const acquired = input === 'duckdb';
+assert(input === undefined || acquired && (settledCancel || settledCancelReplay));
 const httpsCut = settledCancel && transport === 'http' ? {
   queued: Promise.withResolvers<void>(),
   release: Promise.withResolvers<void>(),
@@ -54,13 +57,13 @@ const approvalReplay = mode === 'approval-replay' || mode === 'approval-stop-rep
 const cold = captureReplay || approvalReplay || settledCancelReplay;
 const reopening = cold || mode === 'approval-approve' || mode === 'approval-stop-cancel';
 const overrun = mode === 'failure';
-const submittedProgram = structuredClone(program);
+const valuesProgram = structuredClone(program);
 const text = approval ? 'urgent e\u0301 \u00e9\r\nline' : 'urgent';
 const slots = [{id: 'a', text, risk: 'high'}];
 if (multiSlot) {
   slots.push({id: 'b', text: 'routine', risk: 'low'}, {id: 'c', text: 'moderate', risk: 'medium'});
 }
-const steps = submittedProgram.stages[0]!.steps;
+const steps = valuesProgram.stages[0]!.steps;
 steps[0]!.values!.rows = slots.map(({id, text}) => ({id, text}));
 if (multiSlot) {
   const singleRowFilter = steps.findIndex(step => step.filter !== undefined);
@@ -70,8 +73,11 @@ if (multiSlot) {
 const expectedRows = multiSlot ? slots.map(({id, risk}) => ({
   assessment: {input_key: {id}, outcome: 'ok', value: {reason: null, risk}},
 })) : expected;
+const submittedProgram = acquired ? acquiredProgram : valuesProgram;
 const parent = realpathSync(process.cwd());
-const directory = join(parent, transport, approvalStop ? 'approval-stop' : approval ? 'approval' : captureReplay ? captureMode : settledCancelReplay ? 'settled-cancel' : mode);
+const directory = join(parent, transport, acquired ? 'settled-cancel-duckdb' :
+  approvalStop ? 'approval-stop' : approval ? 'approval' : captureReplay ? captureMode : settledCancelReplay ? 'settled-cancel' : mode);
+const databaseName = 'acquired-records.duckdb';
 const boundaryPath = join(parent, `${captureMode}-boundary-${transport}.json`);
 type CaptureBoundary = {boundary: string; calls: number; runId: string; pid: number};
 const certificateRoot = join(parent, transport, 'adopted-tls');
@@ -96,14 +102,15 @@ const peer = packedInferHttpPeer(tls, async input => {
   assert.ok(!waiting && !cold, 'Saved responses and unsigned requests cannot dispatch');
   assert.ok(slot, 'a call must match an authored slot');
   assert.equal(input, slot.text);
-  appendFileSync(join(parent, 'provider-calls.jsonl'), JSON.stringify({mode, transport}) + '\n');
+  appendFileSync(join(parent, 'provider-calls.jsonl'),
+    JSON.stringify({mode, transport, ...(acquired ? {input} : {})}) + '\n');
   if (held) {
     peerEntered.resolve();
     await releasePeer.promise;
   }
   return {id: multiSlot ? `packed-request-${slot.id}` : 'packed-request',
     risk: slot.risk, completionTokens: overrun ? 1000 : 2};
-});
+}, acquired ? {model: 'packed-acquired-risk-model', instructions: acquiredInstructions} : undefined);
 const {server} = peer;
 try {
   const port = reopening ? Number(new URL(read<string>('model-peer.json')).port) : 0;
@@ -115,8 +122,22 @@ try {
     const adopter = process.env.ACTQL_TEST_INFER_SOURCE_ADOPTER;
     assert(adopter);
     const endpoint = `https://localhost:${(server.address() as AddressInfo).port}/v1/chat/completions`;
+    const database = acquired ? join(parent, transport, databaseName) : undefined;
+    if (database !== undefined) {
+      const {DuckDBInstance} = await import('@duckdb/node-api');
+      const instance = await DuckDBInstance.create(database);
+      const connection = await instance.connect();
+      try {
+        await connection.run('CREATE TABLE records(id DOUBLE, amount VARCHAR)');
+        await connection.run("INSERT INTO records VALUES (1, 'urgent')");
+      } finally {
+        connection.closeSync();
+        instance.closeSync();
+      }
+    }
     execFileSync(process.execPath, [adopter, directory, endpoint, hostMode, certificatePath,
       '--result-answer', ...(approval ? ['--delegate-model'] : []),
+      ...(database === undefined ? [] : ['--acquired-duckdb=' + database]),
       ...(multiSlot ? [`--model-items=${slots.length}`] : []),
       ...(held || approvalStop ? ['--allow-run-cancellation', '--hold-provider'] : [])], {timeout: 30000, stdio: 'inherit'});
     save('model-peer.json', endpoint);
@@ -124,11 +145,18 @@ try {
   setDefaultCACertificates([...priorCertificates, tls.cert.toString('utf8')]);
   const ingress = hostMode === 'local' ? {mode: 'local'} as const
     : {mode: 'remote', tls, beforeRequest: httpsCut === undefined ? undefined : stageHttpsCancellation} as const;
-  await withPackedAdoptedHost({...ingress, directory, realization: 'source-free-values'}, async options => {
-    const client = await connect(options);
-    try { await exercise(client); }
-    finally { await client.close(); }
-  });
+  const coldDatabase = acquired && settledCancelReplay ? join(directory, databaseName) : undefined;
+  if (coldDatabase !== undefined) renameSync(coldDatabase, coldDatabase + '.withheld');
+  try {
+    await withPackedAdoptedHost({...ingress, directory,
+      realization: acquired ? 'duckdb-acquired' : 'source-free-values'}, async options => {
+      const client = await connect(options);
+      try { await exercise(client); }
+      finally { await client.close(); }
+    });
+  } finally {
+    if (coldDatabase !== undefined) renameSync(coldDatabase + '.withheld', coldDatabase);
+  }
 } finally {
   releasePeer.resolve();
   server.closeAllConnections();
@@ -221,8 +249,14 @@ async function exercise(client: Client) {
       assert.equal(reply.kind, 'accepted');
       assert.deepEqual(reply.cancellation.ref, run.ref);
       const completed = await returned;
-      if ('error' in completed) throw completed.error;
-      assert.deepEqual(completed.run.ref, run.ref);
+      if ('error' in completed) {
+        if (!acquired) throw completed.error;
+        assert.ok(completed.error instanceof ClientError);
+        assert.equal(completed.error.code, 'SubmissionUnknown');
+        const original = await client.lookupSubmission(submissionRef, {signal});
+        assert.equal(original.kind, 'ready');
+        assert.deepEqual(original.admission.ref, run.ref);
+      } else assert.deepEqual(completed.run.ref, run.ref);
       const state = await run.status({signal});
       assert.equal(state.run_id, active.run_id);
       assert.equal(state.status, 'cancelled', JSON.stringify(state));

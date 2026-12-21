@@ -70,9 +70,9 @@ pub fn[T] NativeClientMockModelWork::observe_original_http_terminal(
 }
 
 ///|
-/// The single source-free Work and its original Run publication from the
+/// The single Model Work and its original Run publication from the
 /// initial Model driver. The step still needs a live stop and a current Read.
-pub struct NativeSourceFreeModelCancellation {
+pub struct NativeOriginalModelCancellation {
   work : NativeClientMockModelWork
   publisher : NativeLocalPublisherBinding
   reference : NativeClientSubmissionReference
@@ -81,12 +81,13 @@ pub struct NativeSourceFreeModelCancellation {
 ///|
 /// Settle only the stopped, acknowledged Model Work before returning the
 /// same Business loan. The ordinary scheduler has already fenced advancement.
-pub fn[Issue] NativeSourceFreeModelCancellation::finish_acknowledged_http_cancellation(
+pub fn[Issue] NativeOriginalModelCancellation::finish_acknowledged_http_cancellation(
   self : Self,
   operation : NativeLocalStoreOperation,
   model_issue : (NativeClientMockModelIssue) -> Issue,
   operation_issue : (NativeLocalStoreOperationIssue) -> Issue,
   journal_issue : (NativeLocalAdoptionIssue) -> Issue,
+  file~ : NativeLocalFileRun? = None,
 ) -> Result[NativeClientSavedRunState?, Issue] {
   let work = self.work
   guard !work.closing &&
@@ -109,29 +110,42 @@ pub fn[Issue] NativeSourceFreeModelCancellation::finish_acknowledged_http_cancel
     @infer.stopped_attempt_count(active) == Some(1) else {
     return Ok(None)
   }
-  work.with_scheduled_model_original_read(
-    operation,
-    () => {
-      work.capture
-      .retain_cancelled_save_in_original_read(
-        self.publisher,
-        self.reference,
-        (work.current_time)(),
-        @host.client_compiled_run_result_names(work.compiled),
-        (_, run, _) => {
-          if run.checkpoint is None && run.effect_material_originals is None {
-            Ok(false)
-          } else {
-            Err(CustodyLost)
-          }
-        },
-        model_settled=true,
-      )
-      .map(saved => Some(saved))
-      .map_err(journal_issue)
-    },
-    operation_issue,
-  )
+  let capture = work.capture
+  let compiled = work.compiled
+  let clock = work.current_time
+  let publisher = self.publisher
+  let reference = self.reference
+  let retain = () => {
+    capture.retain_cancelled_save_in_original_read(
+      publisher,
+      reference,
+      clock(),
+      @host.client_compiled_run_result_names(compiled),
+      (_, run, _) => {
+        if run.checkpoint is None && run.effect_material_originals is None {
+          Ok(false)
+        } else {
+          Err(CustodyLost)
+        }
+      },
+      model_settled=true,
+    )
+  }
+  if file is Some(file) {
+    // The File Work still owns the captured input. Its existing deferred
+    // writer may publish terminal state only after returning those children.
+    if file.failed_model is None {
+      file.failed_model = Some(() => {
+        capture
+        .with_original_read(_ => retain().map(_ => ()))
+        .bind(result => result)
+      })
+    }
+    return Ok(None)
+  }
+  work.with_scheduled_model_original_read(operation, () => {
+    retain().map(saved => Some(saved)).map_err(journal_issue)
+  }, operation_issue)
 }
 
 ///|

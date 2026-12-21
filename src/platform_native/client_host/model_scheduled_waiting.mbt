@@ -89,7 +89,7 @@ pub fn NativeLocalModelReadOwnership::original_model_group_wait_driver(
   operation_issue : (NativeLocalStoreOperationIssue) -> @local.LocalValuesExecutionIssue,
   confirmation_issue : (NativeLocalAdoptionIssue) -> @local.LocalValuesExecutionIssue,
   waiting~ : Bool = true,
-  retain_cancellation~ : ((NativeSourceFreeModelCancellation) -> Unit)? = None,
+  retain_cancellation~ : ((NativeOriginalModelCancellation) -> Unit)? = None,
 ) -> Result[@local.LocalScheduledModelDriver, NativeClientMockModelIssue] {
   guard works.length() == self.graphs().length() else {
     return Err(ForeignOriginal)
@@ -130,12 +130,12 @@ pub fn NativeLocalModelReadOwnership::original_model_group_wait_driver(
     )
   }
   if works is [work] {
+    if retain_cancellation is Some(retain) {
+      retain({ work, publisher, reference: accepted.reference, })
+    }
     let direct_publisher = if !@host.prepared_client_has_checked_sources(
         work.compiled.owner,
       ) {
-      if retain_cancellation is Some(retain) {
-        retain({ work, publisher, reference: accepted.reference, })
-      }
       Some(publisher)
     } else {
       None
