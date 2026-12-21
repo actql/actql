@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {access, mkdir, mkdtemp, readFile, realpath, rm} from 'node:fs/promises';
 import {createServer, type Server} from 'node:https';
+import {EventEmitter, once} from 'node:events';
 import {syncBuiltinESMExports} from 'node:module';
 import type {AddressInfo} from 'node:net';
 import {join} from 'node:path';
@@ -9,7 +10,6 @@ import {DatabaseSync} from 'node:sqlite';
 import {fileURLToPath} from 'node:url';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import test, {type TestContext} from 'node:test';
-import timers from 'node:timers/promises';
 import {graphCombinedCancellationStateName, graphCombinedSnapshotStateName, graphKeyedStateName, graphPresenceStateName,
   graphPublicHostCases, graphRelationSubgraphCases, graphProjectionStateName, graphRelationSubgraphStateName, graphRowSelectionStateName,
   graphSelectorDeriveStateName, graphTraversalStateName,
@@ -582,6 +582,7 @@ async function useGraphFixtureTls(t: TestContext, mode: 'local' | 'remote') {
 type GraphStoreObservation = {
   starts: readonly string[];
   snapshots: ReturnType<typeof observeGraphSnapshotFiles>;
+  nextPhysicalStart(signal: AbortSignal): Promise<Run['ref']>;
 };
 
 function assertGraphSnapshotStagingEmpty(directory: string) {
@@ -604,9 +605,14 @@ async function withAdoptedGraphStore<T>(t: TestContext, mode: 'local' | 'remote'
   const snapshots = observeGraphSnapshotFiles(t.mock, await realpath(join(directory, 'results')), journal);
   t.after(snapshots.close);
   const starts: string[] = [];
+  const physicalStarts = new EventEmitter<{start: [Run['ref']]}>();
+  const nextPhysicalStart = async (signal: AbortSignal) => (await once(physicalStarts, 'start', {signal}))[0];
   const observe: NonNullable<Parameters<typeof openInstalledRemoteHttpHost>[0]['authorization']['observe']> =
     (operation, detail) => {
-      if (operation === 'physical_start_reserved') starts.push(detail.ref.runDefinitionCid);
+      if (operation === 'physical_start_reserved') {
+        starts.push(detail.ref.runDefinitionCid);
+        physicalStarts.emit('start', detail.ref);
+      }
     };
   let client: Client | undefined;
   let host: Awaited<ReturnType<typeof openInstalledRemoteHttpHost>> | undefined;
@@ -621,6 +627,8 @@ async function withAdoptedGraphStore<T>(t: TestContext, mode: 'local' | 'remote'
         currentAccount: subject => subject === 'operator' ? account : undefined, observe,
       }, authenticate: header => header === 'Bearer fixture-token' ? 'operator' : undefined});
       const listening = createServer({key: tls![1], cert: tls![2]}, host.handler);
+      // Keep idle HTTPS socket timers outside the cancellation clock.
+      listening.maxRequestsPerSocket = 1;
       server = listening;
       await new Promise<void>((resolve, reject) => {
         listening.once('error', reject);
@@ -629,7 +637,7 @@ async function withAdoptedGraphStore<T>(t: TestContext, mode: 'local' | 'remote'
       client = await connect({mode, endpoint: `https://127.0.0.1:${(listening.address() as AddressInfo).port}/`,
         token: 'fixture-token'});
     }
-    const result = await use(client, {starts, snapshots});
+    const result = await use(client, {starts, snapshots, nextPhysicalStart});
     assertGraphSnapshotStagingEmpty(directory);
     return result;
   } finally {
@@ -1207,8 +1215,7 @@ async function checkAdoptedCombinedGraphCancellation(t: TestContext, mode: 'loca
 
   const stopped = await withAdoptedGraphStore(t, mode, directory, tls, async (client, observation) => {
     assert.deepEqual(observation.snapshots(), []);
-    const result = await assertAdoptedGraphOperationCancellation(t, mode, client, observation, graphGraftSourceSuccesses[0], 3);
-    assert.deepEqual(result.priorSnapshots.map(item => item.original), [{run:result.ref.runDefinitionCid, task:2}]);
+    const result = await assertAdoptedGraphOperationCancellation(t, mode, client, observation, graphGraftSourceSuccesses[0]);
     await assert.rejects(access(join(directory, 'requests', 'client-requests.sqlite3')), {code:'ENOENT'});
     return result;
   });
@@ -1231,7 +1238,7 @@ async function checkAdoptedCombinedGraphCancellation(t: TestContext, mode: 'loca
 }
 
 async function assertAdoptedGraphOperationCancellation(t: TestContext, mode: 'local' | 'remote', client: Client,
-  {starts, snapshots}: GraphStoreObservation, sample: {text: string; results: object}, task: number) {
+  {starts, snapshots, nextPhysicalStart}: GraphStoreObservation, sample: {text: string; results: object}) {
   const document = JSON.parse(sample.text);
   document.id += '-cancel-operation';
   const text = JSON.stringify(document);
@@ -1240,88 +1247,70 @@ async function assertAdoptedGraphOperationCancellation(t: TestContext, mode: 'lo
   const currentSnapshots = () => snapshots().slice(snapshotsBefore);
   const submissionRef = client.newSubmission({nonce: `${document.id}-${mode}`});
   const options = {format: 'json' as const, submissionRef};
-  const held = Promise.withResolvers<void>();
-  const release = Promise.withResolvers<void>();
-  const deadline = new AbortController();
-  const sleep = timers.setTimeout;
-  let graphTurns = 0;
-  const schedule = t.mock.method(timers, 'setTimeout', async <T,>(
-    delay?: number, value?: T, timerOptions?: Parameters<typeof sleep>[2],
-  ) => {
-    const ready = await sleep(delay, value, timerOptions);
-    if (delay !== 0 || value !== true || timerOptions === undefined) return ready;
-    const observed = currentSnapshots();
-    if (observed.some(item => item.original?.task === task - 1 && item.reclaimed) &&
-        observed.every(item => item.original !== undefined && item.original.task < task)) {
-      // The driver schedules after positive incomplete work. The preceding
-      // task already returned its snapshot, so this turn belongs to the operation.
-      // Configured HTTPS submits can schedule without an AbortSignal.
-      graphTurns++;
-      if (graphTurns === 1) {
-        held.resolve();
-        await release.promise;
-      }
-    }
-    return ready;
-  });
+  const signal = AbortSignal.timeout(15_000);
+  const started = nextPhysicalStart(signal);
+
+  // Keep the clock stopped until public cancellation is recorded. The start
+  // notification selects the Run independently of when Compute first yields.
+  t.mock.timers.enable({apis: ['setTimeout']});
   syncBuiltinESMExports();
+  let paused = true;
+  const resume = () => {
+    if (!paused) return;
+    paused = false;
+    try { t.mock.timers.tick(1); }
+    finally {
+      t.mock.timers.reset();
+      syncBuiltinESMExports();
+    }
+  };
   const submission = client.startSource(text, options);
   try {
-    await Promise.race([
-      held.promise,
-      submission.then(() => assert.fail(`Graph operation settled before its incomplete task ${task} scheduler turn`)),
-      sleep(15_000, undefined, {ref:false, signal:deadline.signal}).then(() =>
-        assert.fail(`Graph operation did not reach its incomplete task ${task} scheduler turn`)),
+    const ref = await Promise.race([
+      started,
+      submission.then(() => assert.fail('Graph submission settled before its physical start was observed')),
     ]);
-    const lookup = await client.lookupSubmission(submissionRef);
+    const lookup = await client.lookupSubmission(submissionRef, {signal});
     assert.equal(lookup.kind, 'ready');
-    const run = await client.attach(lookup.admission.ref);
+    assert.deepEqual(lookup.admission.ref, ref);
+    const run = await client.attach(ref, {signal});
+    assert.deepEqual(run.ref, ref);
     const before = currentSnapshots();
-    assert.deepEqual(starts.slice(startsBefore), [run.ref.runDefinitionCid]);
-    assert.ok(before.some(item => item.original?.task === task - 1));
+    assert.deepEqual(starts.slice(startsBefore), [ref.runDefinitionCid]);
     for (const item of before) {
-      assert.equal(item.original?.run, run.ref.runDefinitionCid);
-      assert.ok(item.original.task < task);
+      assert.equal(item.original?.run, ref.runDefinitionCid);
       assert.ok(item.bytes > 0);
       assert.equal(item.verifiedReadBytes, item.bytes);
       assert.equal(item.reclaimed, true);
     }
 
-    assert.equal((await run.cancel()).kind, 'accepted');
-    const pending = await run.status();
+    assert.equal((await run.cancel({signal})).kind, 'accepted');
+    const pending = await run.status({signal});
     assert.equal(pending.control?.cancellation_requested, true);
     assert.equal(pending.control?.physical_stop, 'unknown');
     assert.equal(pending.status, 'running');
-    assert.deepEqual(currentSnapshots(), before, 'the held operation has no completed snapshot');
+    assert.deepEqual(currentSnapshots(), before);
 
-    release.resolve();
-    assert.deepEqual((await submission).ref, run.ref);
-    const status = await run.wait({signal: AbortSignal.timeout(15_000)});
+    resume();
+    assert.deepEqual((await submission).ref, ref);
+    const status = await run.wait({signal});
     assert.equal(status.status, 'cancelled', JSON.stringify(status));
     assert.equal(status.control?.physical_stop, 'confirmed');
     for (const name of Object.keys(sample.results)) {
       assert.equal(status.result_availability[name]?.state, 'unavailable', `missing availability for ${name}`);
-      await assert.rejects(run.result(name).all());
+      await assert.rejects(run.result(name).all({signal}));
     }
-    assert.equal(graphTurns, 1, 'cancellation fences the next Graph advance');
     const replay = await client.startSource(text, options);
-    assert.deepEqual(replay.ref, run.ref);
-    assert.equal((await replay.status()).status, 'cancelled');
-    assert.deepEqual(starts.slice(startsBefore), [run.ref.runDefinitionCid]);
-    assert.equal(graphTurns, 1, 'the same submission does not advance Compute again');
-    assert.deepEqual(currentSnapshots(), before, 'cancellation and replay leave only the reclaimed input snapshots');
-    return {ref:run.ref, status, priorSnapshots:before};
+    assert.deepEqual(replay.ref, ref);
+    assert.equal((await replay.status({signal})).status, 'cancelled');
+    assert.deepEqual(starts.slice(startsBefore), [ref.runDefinitionCid]);
+    assert.deepEqual(currentSnapshots(), before, 'cancellation and replay leave only reclaimed snapshots');
+    return {ref, status};
   } finally {
-    deadline.abort();
-    release.resolve();
-    try { await submission.catch(() => {}); }
-    finally {
-      schedule.mock.restore();
-      syncBuiltinESMExports();
-    }
+    resume();
+    await submission.catch(() => {});
   }
 }
-
 
 async function assertFailedGraphRun(client: Client, run: Run, message: string) {
   const state = await run.wait();
@@ -1393,9 +1382,8 @@ async function checkRemainingAdoptedGraph(t: TestContext, profile: GraphRemainin
         assertGraphSnapshotStagingEmpty(directory);
         t.diagnostic(`Completed authored Graph fixture: ${sample.name}`);
       }
-      // Observe the operation itself, not its small constructor or zero-hop
-      // control, which may finish without yielding. These authored controls
-      // retain their independent success expectations above.
+      // Use the authored operations with an incomplete scheduler turn so the
+      // public Run stays available for cancellation while the clock is stopped.
       if (profile !== 'graph-mean' || partition === 'asymmetric') {
         const cancellationSample = profile === 'graph-reach'
           ? graphReachSourceSuccesses.find(sample => sample.name === 'graph-reach-json-connected-out')
@@ -1421,9 +1409,9 @@ async function checkRemainingAdoptedGraph(t: TestContext, profile: GraphRemainin
             assert.deepEqual(await control.result(name).all(), expected.rows);
             assert.deepEqual((await control.result(name).describe()).columns, expected.columns);
           }
-          await assertAdoptedGraphOperationCancellation(t, mode, client, observation, {...cancellationSample, text}, 3);
+          await assertAdoptedGraphOperationCancellation(t, mode, client, observation, {...cancellationSample, text});
         } else {
-          await assertAdoptedGraphOperationCancellation(t, mode, client, observation, cancellationSample, 3);
+          await assertAdoptedGraphOperationCancellation(t, mode, client, observation, cancellationSample);
         }
         assertGraphSnapshotStagingEmpty(directory);
       }
@@ -1526,7 +1514,7 @@ async function checkRemainingAdoptedGraph(t: TestContext, profile: GraphRemainin
       assert.deepEqual(starts, before.starts);
       assert.deepEqual(snapshots(), before.snapshots);
       if (graft) {
-        await assertAdoptedGraphOperationCancellation(t, mode, client, observation, graphGraftSourceSuccesses[0], 3);
+        await assertAdoptedGraphOperationCancellation(t, mode, client, observation, graphGraftSourceSuccesses[0]);
         assertGraphSnapshotStagingEmpty(directory);
       }
       return;

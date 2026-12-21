@@ -381,6 +381,7 @@ test "Native terminal Content policy preimages preserve the installed Run and sc
 fn open_node_publisher_test_store(
   host : NativeLocalHostConnection,
   authority : String,
+  capacity_bytes~ : Int64 = 4096L,
 ) -> @publication_store.Store {
   let parent = host.session.parent
   let name = @host.client_local_publication_results_directory()
@@ -396,7 +397,7 @@ fn open_node_publisher_test_store(
     None,
     host.session.parent_path + "/" + name,
     authority,
-    4096L,
+    capacity_bytes,
     8L,
     65536L,
     root_ownership=Some(owner),
