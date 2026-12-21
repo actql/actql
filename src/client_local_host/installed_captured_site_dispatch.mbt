@@ -15,7 +15,18 @@ struct InstalledCapturedSitePlacement {
   slot : Int32
   producer : Int32
   placement : @publication_host.ClientCapturedSitePlacement
-  registration : @connector.CapabilityRegistration
+  registration : InstalledCapturedSiteRegistration
+}
+
+///|
+priv enum InstalledCapturedSiteRegistration {
+  ConnectorRegistration(@connector.CapabilityRegistration)
+  CoordinatorRegistration(
+    @publication_host.ClientCapturedSiteRegistration,
+    @remote_site.RemoteDispatchBudget,
+    @connector.ManagedFixedComputeRequest[Int32],
+    () -> Bool,
+  )
 }
 
 ///|
@@ -97,6 +108,56 @@ pub fn plan_installed_captured_site_placement(
     site_current,
     borrow,
     admit_registration~,
+  ).map(choice => {
+    let (run, producer, placement, registration) = choice
+    {
+      run,
+      slot: selected_slot,
+      producer,
+      placement,
+      registration: ConnectorRegistration(registration),
+    }
+  })
+}
+
+///|
+/// Select the existing adopted Resident implementation using the common Site
+/// decision. The checked request and live admission are retained for start.
+pub fn plan_installed_coordinator_file_placement(
+  owner : ClientInstalledManagedRun,
+  materials : @publication_host.ClientCapturedTaskRunMaterials,
+  selected_slot : Int32,
+  original : @connector.ManagedFixedComputeRequest[Int32],
+  offers : ArrayView[@publication_host.ClientRemoteTaskPlacementOffer],
+  site_current : (String, Int32, String) -> Bool,
+  budget_at : (@publication_host.ClientCapturedSiteRegistration) -> @remote_site.RemoteDispatchBudget?,
+  admit_registration : (@publication_host.ClientCapturedSiteRegistration) -> Bool,
+) -> Result[InstalledCapturedSitePlacement, InstalledCapturedSiteDispatchIssue] {
+  let borrow = (site : @publication_host.ClientCapturedSiteRegistration) => {
+    guard budget_at(site) is Some(budget) &&
+      site.budget_cid == @remote_site.remote_dispatch_budget_cid(budget) else {
+      return None
+    }
+    let destination = site.destination
+    Some(
+      CoordinatorRegistration(site, budget, original, () => {
+        site_current(
+          destination.site_key,
+          destination.site_generation,
+          destination.runtime_bundle_cid,
+        ) &&
+        admit_registration(site)
+      }),
+    )
+  }
+  plan_checked_installed_captured_site(
+    owner,
+    materials,
+    selected_slot,
+    offers,
+    site_current,
+    borrow,
+    admit_registration=Some(admit_registration),
   ).map(choice => {
     let (run, producer, placement, registration) = choice
     { run, slot: selected_slot, producer, placement, registration, }
@@ -315,17 +376,14 @@ pub fn InstalledCapturedSiteExecution::execution(
 ///|
 fn[I] InstalledCapturedSitePlacement::start(
   self : Self,
+  registration : @connector.CapabilityRegistration,
   prepared : @connector.PreparedManagedExecution[I, Unit, @strategy.RunIssue],
 ) -> Result[InstalledCapturedSiteExecution, InstalledCapturedSiteDispatchIssue] {
   let run = self.run
   if @strategy.next_captured_task(run) != Some(self.slot) {
     return Err(TaskNotCurrent)
   }
-  @strategy.select_captured_managed_registration(
-    run,
-    self.slot,
-    self.registration,
-  )
+  @strategy.select_captured_managed_registration(run, self.slot, registration)
   .bind(_ => {
     @strategy.start_captured_managed_execution(run, self.slot, prepared)
   })
@@ -350,10 +408,13 @@ pub fn[I] InstalledCapturedSitePlacement::values_task(
   if @strategy.next_captured_task(self.run) != Some(self.slot) {
     return Err(TaskNotCurrent)
   }
+  guard self.registration is ConnectorRegistration(registration) else {
+    return Err(ForeignRegistration)
+  }
   let candidate = @connector.prepared_managed_execution_candidate(prepared)
   if !physical_equal(
       @connector.managed_fixed_compute_candidate_registration(candidate),
-      self.registration,
+      registration,
     ) ||
     !physical_equal(
       @connector.managed_fixed_compute_candidate_request(candidate),
@@ -366,18 +427,122 @@ pub fn[I] InstalledCapturedSitePlacement::values_task(
     ) {
     return Ok(None)
   }
-  let next = Ref(Some(prepared))
+  Ok(
+    Some(
+      self.started_values_task(
+        () => self.start(registration, prepared),
+        advance,
+        stopped,
+        refuse,
+      ),
+    ),
+  )
+}
+
+///|
+/// Drive the existing retained File Work under its Coordinator-owned attempt.
+/// The adopted budget caps this reservation. Dispatch still requires the
+/// Work's exact input receipt and the existing durable Coordinator write.
+pub fn InstalledCapturedSitePlacement::coordinator_values_task(
+  self : Self,
+  original : @connector.ManagedFixedComputeRequest[Int32],
+  capacity : @connector.ExecutionCapacity,
+  hooks : @connector.ExecutionLifecycleOperations[@strategy.RunIssue],
+  retained_bytes : () -> Result[Int64, @strategy.RunIssue],
+  advance : async (InstalledCapturedSiteExecution) -> Result[
+    InstalledPlacedValuesProgress,
+    LocalValuesExecutionIssue,
+  ] noraise,
+  stopped : () -> Bool,
+  refuse : (InstalledCapturedSiteDispatchIssue) -> LocalValuesExecutionIssue,
+) -> Result[InstalledPlacedValuesTask?, InstalledCapturedSiteDispatchIssue] {
+  if @strategy.next_captured_task(self.run) != Some(self.slot) {
+    return Err(TaskNotCurrent)
+  }
+  guard self.registration
+    is CoordinatorRegistration(site, budget, checked, current) &&
+    physical_equal(original, checked) else {
+    return Err(ForeignRegistration)
+  }
+  let (retained, execution) = @remote_site.remote_dispatch_budget_capacity(
+    budget,
+  )
+  if !@strategy.captured_coordinator_file_execution_supported(
+      self.run,
+      self.slot,
+      original,
+    ) ||
+    capacity.retained_bytes > retained ||
+    capacity.execution_bytes > execution ||
+    !self.placement.accepts_obligations(
+      @connector.managed_fixed_compute_request_obligations(original),
+    ) ||
+    !current() {
+    return Ok(None)
+  }
+  Ok(
+    Some(
+      self.started_values_task(
+        () => {
+          @strategy.start_captured_coordinator_file_execution(
+            self.run,
+            self.slot,
+            original,
+            site.connector_registration,
+            capacity,
+            current,
+            hooks,
+            retained_bytes,
+          )
+          .map(execution => { placement: self, execution, })
+          .map_err(issue => Start(issue))
+        },
+        advance,
+        stopped,
+        refuse,
+      ),
+    ),
+  )
+}
+
+///|
+fn InstalledCapturedSitePlacement::started_values_task(
+  self : Self,
+  start : () -> Result[
+    InstalledCapturedSiteExecution,
+    InstalledCapturedSiteDispatchIssue,
+  ],
+  advance : async (InstalledCapturedSiteExecution) -> Result[
+    InstalledPlacedValuesProgress,
+    LocalValuesExecutionIssue,
+  ] noraise,
+  stopped : () -> Bool,
+  refuse : (InstalledCapturedSiteDispatchIssue) -> LocalValuesExecutionIssue,
+) -> InstalledPlacedValuesTask {
+  let next = Ref(Some(start))
   let running : Ref[InstalledCapturedSiteExecution?] = Ref(None)
-  let task : InstalledPlacedValuesTask = {
+  let starting = Ref(false)
+  let closed = Ref(false)
+  {
     advance: () => {
+      if closed.val {
+        return Err(Fenced)
+      }
       let original = match running.val {
         Some(original) => original
         None => {
-          guard next.val is Some(prepared) else { return Err(Fenced) }
+          guard next.val is Some(start) else { return Err(Fenced) }
           next.val = None
-          match self.start(prepared) {
+          starting.val = true
+          let started = start()
+          starting.val = false
+          match started {
             Ok(original) => {
               running.val = Some(original)
+              if closed.val {
+                @strategy.close_task_execution(self.run, original.execution)
+                return Err(Fenced)
+              }
               original
             }
             Err(issue) => return Err(refuse(issue))
@@ -390,12 +555,16 @@ pub fn[I] InstalledCapturedSitePlacement::values_task(
       advance(original)
     },
     close: () => {
+      closed.val = true
       next.val = None
       if running.val is Some(original) {
         @strategy.close_task_execution(self.run, original.execution)
       }
     },
     reclaim: () => {
+      if starting.val {
+        return false
+      }
       guard running.val is Some(original) else { return true }
       match
         @strategy.reclaim_closed_task_execution(
@@ -411,7 +580,6 @@ pub fn[I] InstalledCapturedSitePlacement::values_task(
       }
     },
   }
-  Ok(Some(task))
 }
 
 ///|

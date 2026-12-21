@@ -516,10 +516,15 @@ fn installed_query_task_placement_materials(
 }
 
 ///|
+let checked_file_placement_document : String =
+  #|{"version":"actql/0.1","id":"placed-file-work","stages":[{"id":"capture","inputs":{"remote":{"connector":"pure-provider","resource":"records"}},"steps":[{"filter":"id > 0","as":"filtered"},{"select":["id"],"as":"selected"}],"results":{"rows":{"from":"selected","fields":["id"]}}},{"id":"compute","inputs":{"rows":{"result":{"stage":"capture","result":"rows"}}},"steps":[{"filter":"id > 1","as":"filtered"},{"select":["id"],"as":"selected"}],"results":{"rows":{"from":"selected","fields":["id"]}}}],"results":{"answer":{"from":{"stage":"compute","result":"rows"}}}}
+
+///|
 async test "placed Query compute reserves its selected task's original Transfer budget" {
-  let document =
-    #|{"version":"actql/0.1","id":"placed-file-work","stages":[{"id":"capture","inputs":{"remote":{"connector":"pure-provider","resource":"records"}},"steps":[{"filter":"id > 0","as":"filtered"},{"select":["id"],"as":"selected"}],"results":{"rows":{"from":"selected","fields":["id"]}}},{"id":"compute","inputs":{"rows":{"result":{"stage":"capture","result":"rows"}}},"steps":[{"filter":"id > 1","as":"filtered"},{"select":["id"],"as":"selected"}],"results":{"rows":{"from":"selected","fields":["id"]}}}],"results":{"answer":{"from":{"stage":"compute","result":"rows"}}}}
-  let value = installed_query_tasks_fixture(document~, pending=true)
+  let value = installed_query_tasks_fixture(
+    document=checked_file_placement_document,
+    pending=true,
+  )
   let (definition, materials) = installed_query_task_placement_materials(value)
   let run = @host_driver.dispatch_driver_run(
     @builtin.configured_host_driver(value.setup),
@@ -952,6 +957,196 @@ async test "placed Query compute reserves its selected task's original Transfer 
   assert_true((task.reclaim)())
   assert_eq(stop_checks.val, 2)
   assert_eq(starts.val, 1)
+  close_installed_query_tasks_fixture(value)
+}
+
+///|
+async test "Coordinator reserves one checked File slot and waits for the original stop and release" {
+  let value = installed_query_tasks_fixture(
+    document=checked_file_placement_document,
+    pending=true,
+  )
+  let (definition, materials) = installed_query_task_placement_materials(value)
+  value.owner.publication_definition = Some(definition)
+  let run = @host_driver.dispatch_driver_run(
+    @builtin.configured_host_driver(value.setup),
+  )
+  let subject = @publication_host.client_direct_acquisition_occurrence_subject(
+    value.plan.direct_occurrences.unwrap(),
+    0,
+  ).unwrap()
+  let capture = (value.acquire)(
+    0,
+    Some(({ task: 0, occurrence: 0, subject, }, value.owner, value.ledger)),
+  )
+  complete_installed_pending_source_capture(value.owner, run, 0, 0, capture).unwrap()
+  let slot = @strategy.next_captured_task(run).unwrap()
+  let limits : @connector.FixedComputeCapacity = {
+    contract_cid: "sha256:7d59718b965451d8a19ccf7095b92777ba0cdd8c3bb71f437ab387801fe7271f",
+    max_rows: 10,
+    max_value_bytes: 100,
+    common_fragment: None,
+  }
+  let request = prepare_installed_site_compute_request(
+      run, slot, limits, 100, 10000,
+    )
+    .unwrap()
+    .unwrap()
+  let foreign_request = prepare_installed_site_compute_request(
+      run, slot, limits, 100, 10000,
+    )
+    .unwrap()
+    .unwrap()
+  let budget = @remote_site.prepare_remote_dispatch_budget(40L, 20L).unwrap()
+  let initial = installed_query_task_placement_offer(
+    "placed-site",
+    "sha256:" + "a".repeat(64),
+    2L,
+  )
+  let offer : @publication_host.ClientRemoteTaskPlacementOffer = {
+    ..initial,
+    site: {
+      ..initial.site,
+      budget_cid: @remote_site.remote_dispatch_budget_cid(budget),
+    },
+    estimate: @strategy.SiteCandidateEstimated(2L, DefaultSiteComputeEstimate),
+  }
+  let authority = "fixture-coordinator"
+  let now = Ref(1L)
+  let query = @remote_site.prepare_remote_site_admission_query(
+    offer.site.site_admission_scope(authority),
+    "fixture-checked-slot",
+    100L,
+  ).unwrap()
+  let plan = (offer, adopted_budget) => {
+    plan_installed_coordinator_file_placement(
+      value.owner,
+      materials,
+      slot,
+      request,
+      [offer][:],
+      (key, generation, cid) => {
+        key == initial.site.destination.site_key &&
+        generation == initial.site.destination.site_generation &&
+        cid == initial.site.destination.runtime_bundle_cid
+      },
+      _ => Some(adopted_budget),
+      site => {
+        @remote_site.remote_site_admission_query_matches(
+          query,
+          site.site_admission_scope(authority),
+          now.val,
+        )
+      },
+    )
+  }
+  let before = @resources.ledger_usage(value.ledger)
+  assert_true(
+    plan({ ..offer, estimate: @strategy.SiteCandidateMissingDuration, }, budget)
+    is Err(Placement(NoEligibleRemoteSite)),
+  )
+  assert_true(
+    plan(offer, @remote_site.prepare_remote_dispatch_budget(41L, 20L).unwrap())
+    is Err(Placement(NoEligibleRemoteSite)),
+  )
+  let selected = plan(offer, budget).unwrap()
+  let stop_observed = Ref(false)
+  let return_observed = Ref(false)
+  let lifecycle = []
+  let hooks : @connector.ExecutionLifecycleOperations[@strategy.RunIssue] = {
+    cancel: () => lifecycle.push("cancel"),
+    dispose: () => lifecycle.push("dispose"),
+    settled: () => lifecycle.push("settled"),
+    retention_released: () => return_observed.val,
+    scratch_released: () => stop_observed.val,
+    released: () => lifecycle.push("released"),
+    ready: () => Err(@strategy.MissingOutput),
+  }
+  let capacity : @connector.ExecutionCapacity = {
+    transfer_bytes: 19L,
+    retained_bytes: 40L,
+    execution_bytes: 20L,
+    scratch_bytes: 20L,
+  }
+  let active : Ref[InstalledCapturedSiteExecution?] = Ref(None)
+  let advance : async (InstalledCapturedSiteExecution) -> Result[
+    InstalledPlacedValuesProgress,
+    LocalValuesExecutionIssue,
+  ] noraise = fn(execution) {
+    guard execution.current() else { return Err(Fenced) }
+    if active.val is Some(previous) {
+      guard physical_equal(previous, execution) else { return Err(Fenced) }
+    }
+    active.val = Some(execution)
+    Ok(AwaitingPlacedEvidence)
+  }
+  let prepare = (original, capacity) => {
+    selected.coordinator_values_task(
+      original,
+      capacity,
+      hooks,
+      () => Err(@strategy.MissingOutput),
+      advance,
+      () => stop_observed.val,
+      _ => Fenced,
+    )
+  }
+  assert_true(prepare(foreign_request, capacity) is Err(ForeignRegistration))
+  assert_true(
+    prepare(request, { ..capacity, retained_bytes: 41L, }) is Ok(None),
+  )
+  let stale = prepare(request, capacity).unwrap().unwrap()
+  now.val = 100L
+  assert_true((stale.advance)() is Err(Fenced))
+  assert_true((stale.reclaim)())
+  assert_true(active.val is None)
+  assert_eq(@resources.ledger_usage(value.ledger), before)
+  assert_eq(@strategy.next_captured_task(run), Some(slot))
+  now.val = 99L
+  let task = prepare(request, capacity).unwrap().unwrap()
+  assert_true((task.advance)() is Ok(AwaitingPlacedEvidence))
+  assert_true((task.advance)() is Ok(AwaitingPlacedEvidence))
+  let reserved = @resources.ledger_usage(value.ledger)
+  assert_eq(reserved.attempts, before.attempts)
+  assert_eq(
+    reserved.reserved_transfer_bytes,
+    before.reserved_transfer_bytes + 19L,
+  )
+  assert_eq(
+    reserved.reserved_retention_bytes,
+    before.reserved_retention_bytes + 40L,
+  )
+  assert_eq(
+    reserved.reserved_execution_bytes,
+    before.reserved_execution_bytes + 20L,
+  )
+  assert_true(prepare(request, capacity) is Err(TaskNotCurrent))
+  let started = active.val.unwrap()
+  assert_true(
+    started.borrow_acquisition_for_transfer(value.owner) is Some((0, source, _)) &&
+    physical_equal(
+      source,
+      @row_source_host.row_capture_source(capture).unwrap(),
+    ),
+  )
+  started.charge_transfer(19L).unwrap()
+  @strategy.begin_task_execution_use(run, started.execution()).unwrap()
+  (task.close)()
+  assert_false(started.current())
+  assert_eq(lifecycle, ["cancel", "dispose"])
+  assert_false((task.reclaim)())
+  stop_observed.val = true
+  assert_false((task.reclaim)())
+  assert_eq(lifecycle, ["cancel", "dispose", "settled"])
+  return_observed.val = true
+  assert_true((task.reclaim)())
+  assert_true((task.reclaim)())
+  assert_eq(lifecycle, ["cancel", "dispose", "settled", "released"])
+  let released = @resources.ledger_usage(value.ledger)
+  assert_eq(released.transferred_bytes, before.transferred_bytes + 19L)
+  assert_eq(released.reserved_transfer_bytes, before.reserved_transfer_bytes)
+  assert_eq(released.reserved_retention_bytes, before.reserved_retention_bytes)
+  assert_eq(released.reserved_execution_bytes, before.reserved_execution_bytes)
   close_installed_query_tasks_fixture(value)
 }
 

@@ -163,6 +163,8 @@ pub fn captured_completed_unit_results_match(CapturedCompletedUnitResults, Captu
 
 pub fn captured_compute_first_task(CapturedDAG) -> Int32
 
+pub fn captured_coordinator_file_execution_supported(CapturedDAG, Int32, @connector_sdk.ManagedFixedComputeRequest[Int32]) -> Bool
+
 pub fn captured_dag_cleanup_complete(CapturedDAG) -> Bool
 
 pub fn captured_dag_failure(CapturedDAG) -> (Int32, RunIssue)?
@@ -1162,6 +1164,8 @@ pub fn source_input_dag_retains_completed_read_at(CapturedDAG, @execution_relati
 pub fn source_inputs_dag_matches_original(@physical_strategy.CheckedDAG, @physical_strategy.CheckedDAG) -> Bool
 
 pub fn start_captured_any_result_borrow_export(CapturedAnyResultBorrow, @execution_relation.CompletedResultViewLimits, Int32, @execution_relation.ValueLimits, @execution_relation.RowWireLimits, @execution_relation.RowWireLimits, @execution_relation.RelationSchemaIdentityLimits, Int32, converted_output? : @execution_relation.CompletedOutput) -> Result[@execution_relation.CompletedResultRelationExportPreparation, @execution_relation.CompletedExportIssue]
+
+pub fn start_captured_coordinator_file_execution(CapturedDAG, Int32, @connector_sdk.ManagedFixedComputeRequest[Int32], String, @connector_sdk.ExecutionCapacity, () -> Bool, @connector_sdk.ExecutionLifecycleOperations[RunIssue], () -> Result[Int64, RunIssue]) -> Result[TaskExecution, RunIssue]
 
 pub fn start_captured_effect_command_key_validation(@bounded_execution.Control, CapturedEffectInputs, Int32, Int32, CapturedEffectLocalResultExport, Int32, Int32, Int32, Int32) -> Result[CapturedEffectCommandKeyValidation, CapturedEffectCommandKeyIssue]
 
