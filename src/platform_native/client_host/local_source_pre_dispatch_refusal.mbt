@@ -43,8 +43,11 @@ fn NativeLocalJournalCapture::recover_delegated_source_pre_dispatch_refusal(
       Err(issue) => return Err(issue)
     }
     let current = () => {
+      // The configured HTTPS write checks this same Read before consulting
+      // its live Account. Keep the independent RunRead ownership fence.
       selection_current() &&
-      authority.current_in_original_run_read(self) &&
+      authority.belongs_to_original_run_read(self) &&
+      (https_write is Some(_) || self.check_current_in_original_read() is Ok(_)) &&
       self.original_submit_allowed(
         host,
         material,

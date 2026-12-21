@@ -641,13 +641,14 @@ test "adopted HTTPS settles only an exact delegated Source reservation without a
       assert_true(recovered is Ok(true))
     }
     if name == "reserved" {
-      let fences = Ref(0)
-      let refused = capture
+      let live_account = Ref(current_account)
+      let recover = selection_current => {
+        capture
         .with_original_read(_ => {
           let write = capture
             .admit_configured_https_write_in_original_read(
               principal,
-              () => Some(current_account),
+              () => Some(live_account.val),
               "selected-realization",
             )
             .unwrap()
@@ -665,16 +666,35 @@ test "adopted HTTPS settles only an exact delegated Source reservation without a
             original,
             prepared,
             () => "1970-01-01T00:00:01.004Z",
-            () => {
-              fences.val += 1
-              fences.val == 1
-            },
+            selection_current,
             Some(write),
           )
         })
         .unwrap()
+      }
+      let fences = Ref(0)
+      let refused = recover(() => {
+        fences.val += 1
+        fences.val == 1
+      })
       assert_eq(fences.val, 2)
       assert_true(refused is Err(Journal(AuthorizationDenied)))
+      let denied_write = @utf8.encode(
+        wire.replace(
+          old="\"entry_id\":\"write\",\"outcome\":\"allow\"",
+          new="\"entry_id\":\"write\",\"outcome\":\"deny\"",
+        ),
+      )
+      fences.val = 0
+      let revoked = recover(() => {
+        fences.val += 1
+        if fences.val == 2 {
+          live_account.val = denied_write
+        }
+        true
+      })
+      assert_eq(fences.val, 2)
+      assert_true(revoked is Err(Journal(AuthorizationDenied)))
       let (unchanged, state) = capture
         .with_original_read(_ => {
           capture.with_original_journal_queries((owner, queries) => {
