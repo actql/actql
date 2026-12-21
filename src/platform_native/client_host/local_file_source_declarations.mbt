@@ -654,6 +654,7 @@ pub fn local_project_mock_row_bindings(
         limits,
         response_measured=true,
         ordered_fields~,
+        measure_flat_read=true,
       ) {
       Ok(value) => value
       Err(_) => return Err(InvalidSpecification)

@@ -332,6 +332,7 @@ fn file_capture_provider_capacity(
   ordered_projection~ : Bool = false,
   measured_transport_bytes~ : Int32? = None,
   measured_projection~ : @rows.RowPageLimits? = None,
+  measured_flat_read~ : Bool = false,
 ) -> @execution.ExecutionCapacity? {
   file_capture_provider_construction(
     selection,
@@ -343,6 +344,7 @@ fn file_capture_provider_capacity(
     ordered_projection~,
     measured_transport_bytes~,
     measured_projection~,
+    measured_flat_read~,
   ).map(value => value.0)
 }
 
@@ -357,6 +359,7 @@ fn file_capture_provider_construction(
   ordered_projection~ : Bool = false,
   measured_transport_bytes~ : Int32? = None,
   measured_projection~ : @rows.RowPageLimits? = None,
+  measured_flat_read~ : Bool = false,
 ) -> (@execution.ExecutionCapacity, @execution.PreparationRepresentationUnits)? {
   let page = match
     file_capture_response_backing_page(limits.page, response_bytes) {
@@ -371,6 +374,7 @@ fn file_capture_provider_construction(
           contract,
           limits.page,
           response_bytes,
+          measured_flat_read~,
         ) {
         Some(selected) => selected
         None => return None
@@ -637,22 +641,23 @@ fn file_capture_response_backing_page(
 }
 
 ///|
-// Only the original closed Text-row profile has a direct cumulative input
-// text bound. Other Contracts retain their full original projection envelope.
-// Do not infer Decimal rendering, reference envelopes or nested output sizes
-// from received byte length. NFC uses its existing generated output bound;
-// six bytes per UTF16 unit covers JSON escaping, with raw structural overhead.
+// Closed Text rows and the declared read-only flat profile bound their
+// constructor nodes and text by the received JSON. Number uses a scalar
+// value and Vector allocates slots for its input array members. Neither adds
+// rendered text. NFC and escaping keep the existing Text backing allowance.
+// Other Contracts retain their full projection envelope.
 fn file_capture_projection_backing_page(
   contract : @contract.Contract,
   page : @rows.RowPageLimits,
   response_bytes : Int32?,
+  measured_flat_read~ : Bool = false,
 ) -> @rows.RowPageLimits? {
   guard response_bytes is Some(bytes) else { return Some(page) }
   if bytes < 0 || bytes > page.max_bytes {
     return None
   }
   guard contract.shape is @contract.Object(fields) else { return Some(page) }
-  if file_capture_text_contract_nodes(contract) is None {
+  if !measured_flat_read && file_capture_text_contract_nodes(contract) is None {
     return Some(page)
   }
   guard @canonical.nfc_lf_retained_output_units(bytes.to_int64())
@@ -664,15 +669,28 @@ fn file_capture_projection_backing_page(
   Some({
     ..page,
     max_bytes: Int64::min(page.max_bytes.to_int64(), Int64::max(1L, bound)).to_int(),
-    // Closed Text rows add no nested value nodes. Retain the whole declared
-    // field frontier even for a tiny malformed input; valid and failed raw
-    // node traversal remains bounded by the received-byte count. Source
-    // projection still receives its original guards, not this quote geometry.
+    // Retain the declared field frontier even for a tiny malformed input.
+    // Each scalar or container node consumes at least one received byte.
+    // Admission still receives the original page limits.
     max_nodes: Int32::min(
       page.max_nodes,
       Int32::max(@contract.field_count(fields), Int32::max(1, bytes)),
     ),
   })
+}
+
+///|
+fn file_capture_flat_read_projection(contract : @contract.Contract) -> Bool {
+  guard !contract.nullable && contract.shape is @contract.Object(fields) else {
+    return false
+  }
+  for index in 0..<@contract.field_count(fields) {
+    match @contract.field_at(fields, index).unwrap().contract.shape {
+      @contract.Text(_) | @contract.Number | @contract.Vector(..) => ()
+      _ => return false
+    }
+  }
+  true
 }
 
 ///|

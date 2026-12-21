@@ -1276,6 +1276,7 @@ fn NativeRelationFileCapture::admit_response(
           prepared_contract=Some(provider.prepared_contract),
           response_bytes=Some(bytes.length()),
           ordered_projection=provider.ordered_key is Some(_),
+          measured_flat_read=provider.flat_read_measured,
         )
     }
     let capacity = capacity.unwrap_or_else(() => raise FileCaptureStop(Capacity))

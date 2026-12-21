@@ -10,6 +10,7 @@ struct NativeRelationFilePreparedProvider {
   ordered_key : @rows.RelationDocumentPreparedKey?
   capacity : @execution.ExecutionCapacity
   response_measured : Bool
+  flat_read_measured : Bool
 }
 
 ///|
@@ -19,6 +20,7 @@ pub fn prepare_native_relation_file_provider(
   limits : NativeRelationFileLimits,
   response_measured~ : Bool = false,
   ordered_fields~ : Array[String]? = None,
+  measure_flat_read~ : Bool = false,
 ) -> Result[NativeRelationFilePreparedProvider, NativeRelationFileIssue] {
   if !file_capture_selected_input_valid(selection, limits) {
     return Err(InvalidInput)
@@ -57,6 +59,7 @@ pub fn prepare_native_relation_file_provider(
   }
   prepare_native_relation_file_provider_original(
     declaration, selection, limits, prepared_contract, response_measured, ordered_key,
+    measure_flat_read,
   )
 }
 
@@ -68,15 +71,22 @@ fn prepare_native_relation_file_provider_original(
   prepared_contract : @rows.RelationDocumentPreparedContract,
   response_measured : Bool,
   ordered_key : @rows.RelationDocumentPreparedKey?,
+  measure_flat_read : Bool,
 ) -> Result[NativeRelationFilePreparedProvider, NativeRelationFileIssue] {
   let contract = @rows.relation_document_prepared_contract(prepared_contract)
+  let response_bytes = if response_measured { Some(1) } else { None }
+  let flat_read_measured = measure_flat_read &&
+    response_measured &&
+    ordered_key is None &&
+    file_capture_flat_read_projection(contract)
   guard file_capture_provider_capacity(
       selection,
       limits,
       contract,
       prepared_contract=Some(prepared_contract),
-      response_bytes=if response_measured { Some(1) } else { None },
+      response_bytes~,
       ordered_projection=ordered_key is Some(_),
+      measured_flat_read=flat_read_measured,
     )
     is Some(capacity) else {
     return Err(Capacity)
@@ -94,6 +104,7 @@ fn prepare_native_relation_file_provider_original(
     ordered_key,
     capacity,
     response_measured,
+    flat_read_measured,
   })
 }
 
@@ -111,6 +122,22 @@ pub fn NativeRelationFilePreparedProvider::capacity(
 /// data, not permission to inspect a row or dispatch a mutation.
 pub fn NativeRelationFilePreparedProvider::has_ordered_key(self : Self) -> Bool {
   self.ordered_key is Some(_)
+}
+
+///|
+fn NativeRelationFilePreparedProvider::read_projection_backing_page(
+  self : Self,
+  response_bytes : Int32?,
+) -> @rows.RowPageLimits? {
+  let contract = @rows.relation_document_prepared_contract(
+    self.prepared_contract,
+  )
+  file_capture_projection_backing_page(
+    contract,
+    self.limits.page,
+    response_bytes,
+    measured_flat_read=self.flat_read_measured,
+  )
 }
 
 ///|
@@ -181,9 +208,7 @@ fn file_provider_completed_query_capacity(
   let contract = @rows.relation_document_prepared_contract(
     provider.prepared_contract,
   )
-  guard file_capture_projection_backing_page(
-      contract,
-      provider.limits.page,
+  guard provider.read_projection_backing_page(
       if provider.response_measured {
         Some(response_bytes)
       } else {

@@ -334,6 +334,57 @@ test "completed Native Query keeps its full original typed projection and initia
 }
 
 ///|
+#cfg(target="native")
+test "declared flat File read quotes received backing with original admission limits" {
+  let declaration = capture_fixture_declaration()
+  let limits = capture_fixture_limits()
+  let selection : NativeRelationFileSelection = {
+    directory: "/fixture",
+    name: "rows.json",
+    resource: "records",
+    items_path: ["items"],
+    key_path: None,
+    primary_identity: "id",
+  }
+  let provider = prepare_native_relation_file_provider(
+    declaration,
+    selection,
+    limits,
+    response_measured=true,
+    measure_flat_read=true,
+  ).unwrap()
+  let full = prepare_native_relation_file_provider(
+    declaration,
+    selection,
+    limits,
+    response_measured=true,
+  ).unwrap()
+  let measured = provider.read_projection_backing_page(Some(62)).unwrap()
+  let expected_nodes = Int32::min(limits.page.max_nodes, 62)
+  assert_eq(measured.max_nodes, expected_nodes)
+  assert_true(measured.max_bytes >= 62)
+  assert_true(measured.max_bytes < limits.page.max_bytes)
+  assert_eq(provider.limits.page.max_bytes, limits.page.max_bytes)
+  assert_eq(measured.max_rows, limits.page.max_rows)
+  assert_eq(measured.max_depth, limits.page.max_depth)
+  assert_true(
+    @execution.execution_capacity_retained_bytes(provider.capacity()) <
+    @execution.execution_capacity_retained_bytes(full.capacity()),
+  )
+  assert_true(provider.read_projection_backing_page(Some(-1)) is None)
+  assert_true(
+    provider.read_projection_backing_page(Some(limits.page.max_bytes + 1))
+    is None,
+  )
+  let retained = file_provider_completed_query_capacity(provider, 62).unwrap()
+  let full_retained = file_provider_completed_query_capacity(full, 62).unwrap()
+  assert_true(
+    @execution.execution_capacity_retained_bytes(retained) <
+    @execution.execution_capacity_retained_bytes(full_retained),
+  )
+}
+
+///|
 test "relation file preflight rejects equivalent declaration foreign requirement and wrong resource" {
   let (declaration, requirement, acquisition) = capture_fixture_logical()
   let (other, other_requirement, _) = capture_fixture_logical()

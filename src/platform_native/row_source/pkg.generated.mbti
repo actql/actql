@@ -79,7 +79,7 @@ pub fn prepare_native_relation_file_listing_provider(@client_row_source_host.Row
 
 pub fn prepare_native_relation_file_ordered_target_io(NativeRelationFilePreparedProvider, Array[String], String, NativeRelationFileTargetMutation, (Int32) -> Bool, predecessor? : NativeRelationFileReplacementAck?, root_primitives? : @physical_ports.LocalFilesystemPrimitives[@filesystem.NativeFilesystemIssue]) -> Result[NativeRelationFileTargetIO, NativeRelationFileIssue]
 
-pub fn prepare_native_relation_file_provider(@client_row_source_host.RowDeclaration, NativeRelationFileSelection, NativeRelationFileLimits, response_measured? : Bool, ordered_fields? : Array[String]?) -> Result[NativeRelationFilePreparedProvider, NativeRelationFileIssue]
+pub fn prepare_native_relation_file_provider(@client_row_source_host.RowDeclaration, NativeRelationFileSelection, NativeRelationFileLimits, response_measured? : Bool, ordered_fields? : Array[String]?, measure_flat_read? : Bool) -> Result[NativeRelationFilePreparedProvider, NativeRelationFileIssue]
 
 pub fn prepare_native_relation_file_target_delete_io(NativeRelationFilePreparedProvider, String, String, String, (Int32) -> Bool, predecessor? : NativeRelationFileReplacementAck?, root_primitives? : @physical_ports.LocalFilesystemPrimitives[@filesystem.NativeFilesystemIssue]) -> Result[NativeRelationFileTargetIO, NativeRelationFileIssue]
 
