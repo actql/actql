@@ -36,6 +36,7 @@ struct NativeClientMockModelWork {
   mut entry_issue : NativeLocalAdoptionIssue?
   mut settlement_raw_funding : @publication.BoundModelRawResponse?
   mut settlement : NativeMockModelSettlement?
+  mut acknowledged_http_call : NativeModelCooperativeCall?
   mut effect_review : NativeMockEffectReview?
   mut publication_capacity : @model.OriginalModelPublicationCapacity?
   mut publication_retained : Int64
@@ -173,6 +174,7 @@ fn prepare_native_client_model_work(
     entry_issue: None,
     settlement_raw_funding: None,
     settlement: None,
+    acknowledged_http_call: None,
     effect_review: None,
     publication_capacity: None,
     publication_retained: 0L,
@@ -1388,6 +1390,7 @@ pub fn NativeClientMockModelWork::close(
       self.observe_file_model_stop = None
     }
     self.closing = true
+    self.acknowledged_http_call = None
     self.settlement_raw_funding = None
     self.account = None
     self.resume_authorization = None
@@ -1535,9 +1538,10 @@ fn[T] mock_model_require(
 /// this through the SAME Request before preparing this existing Native Work.
 pub fn native_client_mock_model_work_construction() -> @execution.PreparationRepresentationUnits {
   {
-    // Include the provider arm, pre-entry refusal and physical wait state.
-    record_headers: 15L,
-    reference_slots: 64L,
+    // Include the provider arm, pre-entry refusal, physical wait state and
+    // the bound source-free cancellation stage.
+    record_headers: 16L,
+    reference_slots: 68L,
     scalar_words: 23L,
     owned_utf16_units: 0L,
     owned_wire_bytes: 0L,

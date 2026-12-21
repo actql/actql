@@ -472,6 +472,28 @@ pub fn NativeLocalJournalCapture::configured_https_check_subject_in_original_rea
 }
 
 ///|
+/// A singleton carries its own discovery scope check. A plural inventory
+/// lends the handler only for one matching installed connection.
+pub fn native_local_discovery_source_index(
+  connection : String,
+  members : FixedArray[String?],
+) -> Int32 {
+  if members.length() == 1 {
+    return 0
+  }
+  let mut selected = -1
+  for index, registered_connection in members {
+    if registered_connection == Some(connection) {
+      if selected >= 0 {
+        return -1
+      }
+      selected = index
+    }
+  }
+  selected
+}
+
+///|
 /// A resource request borrows the adopted Operator identity without opening a
 /// Run or allocating a submission epoch.
 pub fn NativeLocalJournalCapture::local_resource_principal_in_original_read(

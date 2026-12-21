@@ -325,6 +325,8 @@ pub fn native_local_check_environment_selection(String) -> (String, String) rais
 
 pub fn native_local_check_observation(@signature.Library, Bytes, String, String, @program_check.CheckEnvironment, NativeLocalCheckDocuments, String) -> @client_local_host.LocalBoundCheckObservation?
 
+pub fn native_local_discovery_source_index(String, FixedArray[String?]) -> Int32
+
 pub fn native_local_effect_artifact_measurement_capacity(Int64) -> @execution_relation.ExecutionCapacity?
 
 pub fn native_local_effect_artifact_metadata_capacity() -> @execution_relation.ExecutionCapacity?
@@ -3174,7 +3176,7 @@ pub fn NativeLocalModelReadOwnership::definition(Self) -> @actql/actql/run_publi
 pub fn NativeLocalModelReadOwnership::file_work(Self) -> NativeClientRelationFileWork?
 pub fn NativeLocalModelReadOwnership::graphs(Self) -> Array[@run_publication_host.ClientInferPlanGraph]
 pub fn NativeLocalModelReadOwnership::open(Self, Int32, NativeClientMockModelWork, @execution_relation.GeneratedSequence, @execution_relation.GeneratedSequence?, Array[@local.ManagedProviderInput], works? : Array[NativeClientMockModelWork]?) -> Result[@client_infer_host.Execution, NativeClientMockModelIssue]
-pub fn NativeLocalModelReadOwnership::original_model_group_wait_driver(Self, Array[NativeClientMockModelWork], NativeLocalStoreOperation, NativeLocalPublisherBinding, Int64, NativeClientSubmittedIntentRecord, String, NativeLocalModelApproval, (NativeClientMockModelIssue) -> @client_local_host.LocalValuesExecutionIssue, (NativeLocalStoreOperationIssue) -> @client_local_host.LocalValuesExecutionIssue, (NativeLocalAdoptionIssue) -> @client_local_host.LocalValuesExecutionIssue, waiting? : Bool) -> Result[(Int32, @driver.LocalManagedDispatchOperations[Int32]) -> ((Int32) -> Result[@client_local_host.LocalScheduledModelStep, @client_local_host.LocalValuesExecutionIssue])?, NativeClientMockModelIssue]
+pub fn NativeLocalModelReadOwnership::original_model_group_wait_driver(Self, Array[NativeClientMockModelWork], NativeLocalStoreOperation, NativeLocalPublisherBinding, Int64, NativeClientSubmittedIntentRecord, String, NativeLocalModelApproval, (NativeClientMockModelIssue) -> @client_local_host.LocalValuesExecutionIssue, (NativeLocalStoreOperationIssue) -> @client_local_host.LocalValuesExecutionIssue, (NativeLocalAdoptionIssue) -> @client_local_host.LocalValuesExecutionIssue, waiting? : Bool, retain_cancellation? : ((NativeOriginalModelCancellation) -> Unit)?) -> Result[(Int32, @driver.LocalManagedDispatchOperations[Int32]) -> ((Int32) -> Result[@client_local_host.LocalScheduledModelStep, @client_local_host.LocalValuesExecutionIssue])?, NativeClientMockModelIssue]
 pub fn NativeLocalModelReadOwnership::prepare_model_works(Self, NativeLocalStoreOperation, @run_publication_host.ClientRequestIdentity, Array[NativeModelHttpInstallation], Array[@client_infer_host.Limits], @publication_store.Store, String, String, String, () -> String, (NativeClientMockModelWork) -> Unit) -> Result[Unit, NativeClientMockModelIssue]
 pub fn NativeLocalModelReadOwnership::release_completions(Self) -> Unit
 pub fn NativeLocalModelReadOwnership::retain_completed(Self, Int32, @client_infer_host.Execution) -> Bool
@@ -4131,7 +4133,7 @@ pub fn NativeLocalStoreOperation::source_execution_retired(Self) -> Bool
 pub fn NativeLocalStoreOperation::sqlite_original(Self) -> Result[@sqlite.NativeStoreOperationOriginal, NativeLocalStoreOperationIssue]
 pub async fn[T, Issue] NativeLocalStoreOperation::with_original_business_async(Self, async () -> Result[T, Issue] noraise, (NativeLocalStoreOperationIssue) -> Issue, entered_business? : (Bool) -> Unit) -> Result[T, Issue] noraise
 pub fn[T, Issue] NativeLocalStoreOperation::with_original_checkpoint_read(Self, (@sqlite.NativeStoreRead) -> Result[T, Issue], (NativeLocalStoreOperationIssue) -> Issue, (NativeLocalStoreOperationIssue) -> Issue) -> Result[T, Issue]
-pub async fn[T, Issue] NativeLocalStoreOperation::with_original_controlled_work(Self, String, String, String, async () -> Result[T, Issue] noraise, (NativeLocalStoreOperationIssue) -> Issue, entered_business? : (Bool) -> Unit, stop? : (() -> Unit)?) -> Result[T, Issue] noraise
+pub async fn[T, Issue] NativeLocalStoreOperation::with_original_controlled_work(Self, String, String, String, async () -> Result[T, Issue] noraise, (NativeLocalStoreOperationIssue) -> Issue, entered_business? : (Bool) -> Unit, stop? : (() -> Unit)?, finish_cancellation? : (() -> Result[T?, Issue])?) -> Result[T, Issue] noraise
 pub async fn[T] NativeLocalStoreOperation::with_original_run_control(Self, String, String, String, async () -> T noraise, stop? : (() -> Unit)?) -> (T, Bool) noraise
 pub fn[T] NativeLocalStoreOperation::with_original_source_control_read(Self, (NativeLocalJournalCapture) -> T) -> Result[T, NativeLocalAdoptionIssue]
 pub fn[T, Issue] NativeLocalStoreOperation::with_original_work_read(Self, (NativeLocalJournalCapture) -> Result[T, Issue], (NativeLocalJournalCapture) -> Result[Unit, NativeLocalStoreOperationIssue], () -> Unit) -> Result[(Result[T, Issue], Result[Unit, NativeLocalStoreOperationIssue]), NativeLocalStoreOperationIssue]
@@ -4407,6 +4409,14 @@ pub(all) struct NativeOperatorEffectHttpRequest {
   path : String
   body : String
 }
+pub fn NativeOperatorEffectHttpRequest::physical_method(Self) -> @http_client.NativeHttpMethod?
+
+pub struct NativeOriginalModelCancellation {
+  work : NativeClientMockModelWork
+  publisher : NativeLocalPublisherBinding
+  reference : NativeClientSubmissionReference
+}
+pub fn[Issue] NativeOriginalModelCancellation::finish_acknowledged_http_cancellation(Self, NativeLocalStoreOperation, (NativeClientMockModelIssue) -> Issue, (NativeLocalStoreOperationIssue) -> Issue, (NativeLocalAdoptionIssue) -> Issue, file? : NativeLocalFileRun?) -> Result[NativeClientSavedRunState?, Issue]
 
 pub enum NativeOriginalModelContinuation {
   RunOriginalModel(NativeClaimedModelResume)

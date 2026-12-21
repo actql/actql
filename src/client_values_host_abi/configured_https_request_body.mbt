@@ -45,18 +45,19 @@ fn InstalledLocalRuntime::begin_configured_https_request_body(
   original : InstalledLocalRuntime,
   requested : @client.ClientHttpRequestBodyLane,
 ) -> Result[ConfiguredHttpsRequestBody, InstalledLocalRuntimeIssue] {
+  let active = original.active_run_control_store() is Some(_)
   let lane = match requested {
-    SourceControl if original.submission is None => @client.Independent
+    SourceControl if !active => @client.Independent
     other => other
   }
   guard original.configured_https_scope is Some(_) &&
     original.https_body is None &&
-    (original.submission is None || lane is SourceControl) else {
+    (!active || lane is SourceControl) else {
     original.https_body_turn.release()
     return Err(Adoption(OriginalResourceScopePending))
   }
   // Acquire the original control Read before retaining a request body. A
-  // stopped Source may still own cleanup without an active control Read.
+  // stopped Work may still own cleanup without an active control Read.
   let prepared = original.prepare_configured_https_in_original_scope(lane, () => {
     original.open_configured_https_request_body(lane)
   })
@@ -226,7 +227,7 @@ fn[T] InstalledLocalRuntime::prepare_configured_https_in_original_scope(
   lane : @client.ClientHttpRequestBodyLane,
   prepare : () -> Result[T, InstalledLocalRuntimeIssue],
 ) -> Result[T, InstalledLocalRuntimeIssue] {
-  if lane is SourceControl && self.submission is Some(_) {
+  if lane is SourceControl && self.active_run_control_store() is Some(_) {
     self
     .with_installed_source_control_read(journal => {
       journal.outside_original_read(prepare)

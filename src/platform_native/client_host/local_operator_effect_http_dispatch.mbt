@@ -25,6 +25,34 @@ pub(all) struct NativeOperatorEffectHttpRequest {
 }
 
 ///|
+/// Project the installed method through the existing credential codec.
+pub fn NativeOperatorEffectHttpRequest::physical_method(
+  self : Self,
+) -> @http.NativeHttpMethod? {
+  match @connector_io.credential_method(self.verb) {
+    Some(Get) => Some(Get)
+    Some(Post) => Some(Post)
+    Some(Put) => Some(Put)
+    Some(Patch) => Some(Patch)
+    Some(Delete) | None => None
+  }
+}
+
+///|
+fn NativeOperatorEffectHttpRequest::matches_operation_method(
+  self : Self,
+  verb : @http.NativeHttpMethod,
+  mutation : Bool,
+) -> Bool {
+  let permitted = match verb {
+    Get => !mutation
+    Put => mutation
+    Post | Patch => true
+  }
+  permitted && self.physical_method() == Some(verb)
+}
+
+///|
 type NativeOperatorEffectHttpBinding = (
   NativeLocalOperatorHttpEffectOriginal,
   @publication.EffectPreviewIdentity,
@@ -147,14 +175,9 @@ fn NativeLocalEffectResumeOriginal::retain_operator_effect_http_grant_in_origina
   guard installed_operation.resource_origin == target.origin &&
     installed_operation.operation == request.operation &&
     installed_operation.path == request.path &&
-    (
-      (installed_operation.verb is @http.Post && request.verb == "POST") ||
-      (installed_operation.verb is @http.Patch && request.verb == "PATCH") ||
-      (
-        !(purpose is Mutation(_)) &&
-        installed_operation.verb is @http.Get &&
-        request.verb == "GET"
-      )
+    request.matches_operation_method(
+      installed_operation.verb,
+      purpose is Mutation(_),
     ) else {
     return Err(AuthorizationDenied)
   }

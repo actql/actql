@@ -484,10 +484,9 @@ fn NativeClientMockModelWork::persist_model_entry_original(
           Err(issue) => return Err(Physical(issue))
         }
         let recovered = self.resumption.bind(resumed => {
-          match resumed.owner {
-            CheckpointOwner(claim) => Some(claim.original.inventory.inventory)
-            SettledOwner(_) => None
-          }
+          resumed.owner
+          .checkpoint_claim()
+          .map(claim => claim.original.inventory.inventory)
         })
         // A recovered unanswered Entry still consumes its slot and one row.
         if @model.model_call_predecessor_rows(slot, false, recovered) !=

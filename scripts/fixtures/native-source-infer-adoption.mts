@@ -50,7 +50,7 @@ const source = acquired !== undefined
     directory, sources: [{sourceRef: acquiredSourceRef, database: acquired.database, schema: 'main', table: 'records',
       acquisitionPlanning: {policy: 'priority', priority: ['nativeQuery', 'broadQuery']}}],
     checkedEnvironment: acquired.environment, resultNames: ['answer'], configuredHttps: mode === 'remote',
-    capacity, standardResultStore: true,
+    capacity, standardResultStore: true, cancellation: options.includes('--allow-run-cancellation'),
   }, resolve('node_modules/@actql/local-node'))).configurationDirectory
   : await writeFiniteValuesOperatorFixture({
     artifactDirectory: runtime, artifact, directory, configuredHttps: mode === 'remote', capacity,

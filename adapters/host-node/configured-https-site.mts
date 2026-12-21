@@ -128,14 +128,12 @@ export function configuredHttpsSite(runtime: ConfiguredHttpsSiteRuntime, ports?:
       }
       return true;
     },
-    async discover(input: ResourceDiscoveryRequest, visible: ResourceDiscoveryVisibility) {
-      let discovery: ResourceDiscoveryHandler | undefined;
-      if (source !== undefined && 'sources' in source) {
-        const matching = source.sources.filter(member => member.sourceAccess?.connection === input.request.resourceConnection);
-        if (matching.length === 1) discovery = matching[0].discovery;
-      } else {
-        discovery = source?.discovery;
-      }
+    async discover(input: ResourceDiscoveryRequest,
+      select: (connection: string, members: readonly (string | undefined)[]) => number,
+      visible: ResourceDiscoveryVisibility) {
+      const members = source === undefined ? [] : 'sources' in source ? source.sources : [source];
+      const selected = select(input.request.resourceConnection, members.map(member => member.sourceAccess?.connection));
+      const discovery = members[selected]?.discovery;
       if (closing || discovery === undefined) {
         throw Object.assign(new Error('ClientOperationUnavailable'), {code: 'ClientOperationUnavailable'});
       }

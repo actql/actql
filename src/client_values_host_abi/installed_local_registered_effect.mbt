@@ -152,14 +152,17 @@ fn InstalledEffectHttpFields::native_operation(
       Array::makei(names.length(), index => names[index]),
     )
     is Some(response_headers) else { return Err(HostAttestationUnavailable) }
-  let verb : @physical_http.NativeHttpMethod = match self.verb {
-    "GET" => Get
-    "POST" => Post
-    "PATCH" => Patch
-    _ => return Err(HostAttestationUnavailable)
+  let request : @installed_host.NativeOperatorEffectHttpRequest = {
+    operation: self.operation,
+    verb: self.verb,
+    path: self.path,
+    body: self.body,
+  }
+  guard request.physical_method() is Some(verb) else {
+    return Err(HostAttestationUnavailable)
   }
   Ok((
-    {operation: self.operation, verb: self.verb, path: self.path, body: self.body},
+    request,
     {
       resource_origin: self.origin,
       operation: self.operation,

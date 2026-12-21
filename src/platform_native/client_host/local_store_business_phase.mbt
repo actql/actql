@@ -284,17 +284,27 @@ pub async fn[T, Issue] NativeLocalStoreOperation::with_original_controlled_work(
   issue : (NativeLocalStoreOperationIssue) -> Issue,
   entered_business~ : (Bool) -> Unit = _ => (),
   stop~ : (() -> Unit)? = None,
+  finish_cancellation~ : (() -> Result[T?, Issue])? = None,
 ) -> Result[T, Issue] noraise {
   self.with_original_business_async(
     async fn() noraise {
-      let (result, _) = self.with_original_run_control(
+      let (result, stop_requested) = self.with_original_run_control(
         namespace_id,
         scope,
         definition_cid,
         drive,
         stop~,
       )
-      result
+      guard stop_requested &&
+        result is Err(_) &&
+        finish_cancellation is Some(finish) else {
+        return result
+      }
+      match finish() {
+        Ok(Some(saved)) => Ok(saved)
+        Ok(None) => result
+        Err(issue) => Err(issue)
+      }
     },
     issue,
     entered_business~,

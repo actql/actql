@@ -29,10 +29,7 @@ fn NativeModelWorkResumption::restore_recorded_model_response(
     return Err(ForeignOriginal)
   }
   let scope = input.scope
-  let claim = match self.owner {
-    CheckpointOwner(claim) => Some(claim)
-    SettledOwner(_) => None
-  }
+  let claim = self.owner.checkpoint_claim()
   guard @model.prepared_model_scope(prepared) is Some(prepared_scope) &&
     @publication.model_invocation_scope_cid(prepared_scope) ==
     @publication.model_invocation_scope_cid(scope) else {
@@ -168,10 +165,7 @@ fn[T] NativeModelCompletionOwner::with_recorded_model_run(
     String,
   ) -> Result[T, NativeClientRunJournalIssue],
 ) -> Result[T, NativeLocalAdoptionIssue] {
-  let request = match self {
-    CheckpointOwner(claim) => claim.original.request
-    SettledOwner(settled) => settled.request
-  }
+  let request = self.request()
   let authority_scope = @host.client_request_authority_scope_cid(request)
   capture.with_original_journal_queries((host, queries) => {
     let material = match

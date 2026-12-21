@@ -173,9 +173,31 @@ fn NativeClientMockModelWork::commit_original_model_settlement(
                 Err(issue) => return Err(issue)
               }
             }
+            let usage = match
+              read_client_journal_capacity(
+                host.database,
+                "client_model_call_originals",
+                saved.scope_cid,
+                operations,
+              ) {
+              Ok(value) => value
+              Err(@sqlite.NotFound) => return Err(CustodyLost)
+              Err(issue) => return Err(Physical(issue))
+            }
+            let recovered = self.resumption.bind(resumed => {
+              resumed.owner
+              .checkpoint_claim()
+              .map(claim => claim.original.inventory.inventory)
+            })
+            if @model.model_call_predecessor_rows(saved.slot, true, recovered) !=
+              Some(usage.reserved_objects) {
+              return Err(CustodyLost)
+            }
+            // The final settled slot can hand off the complete invocation.
+            // Its captured input gives recovery no authority for a new call.
             if initial_publication is Some((submitted, publisher)) &&
               self.resumption is None &&
-              saved.count == 1 &&
+              saved.slot == saved.count - 1 &&
               @model.model_call_settlement_success_raw(saved.original)
               is Some(_) &&
               !record.cancellation_requested() &&
@@ -194,28 +216,6 @@ fn NativeClientMockModelWork::commit_original_model_settlement(
                 Ok(_) => input_staged = true
                 Err(issue) => return Err(issue)
               }
-            }
-            let usage = match
-              read_client_journal_capacity(
-                host.database,
-                "client_model_call_originals",
-                saved.scope_cid,
-                operations,
-              ) {
-              Ok(value) => value
-              Err(@sqlite.NotFound) => return Err(CustodyLost)
-              Err(issue) => return Err(Physical(issue))
-            }
-            let recovered = self.resumption.bind(resumed => {
-              match resumed.owner {
-                CheckpointOwner(claim) =>
-                  Some(claim.original.inventory.inventory)
-                SettledOwner(_) => None
-              }
-            })
-            if @model.model_call_predecessor_rows(saved.slot, true, recovered) !=
-              Some(usage.reserved_objects) {
-              return Err(CustodyLost)
             }
             let body = match
               @model.encode_model_call_settlement_index(
@@ -417,9 +417,19 @@ pub fn NativeClientMockModelWork::acknowledge_saved_settlement(
     let retain = !self.closing &&
       self.provider_role is PortableHttp(_) &&
       @model.model_call_settlement_retains_strict_failure(saved.original)
+    let acknowledged_call = if !self.closing &&
+      saved.count == 1 &&
+      @model.model_call_settlement_success_raw(saved.original) is Some(_) &&
+      self.provider_role is PortableHttp(http) &&
+      http.cooperative_calls.get(0) is Some(call) {
+      call
+    } else {
+      None
+    }
     if !@model.acknowledge_model_call_settlement(saved.original) {
       return Err(ForeignOriginal)
     }
+    self.acknowledged_http_call = acknowledged_call
     if retain {
       saved.store_phase = ModelStoreAcknowledged
     } else {

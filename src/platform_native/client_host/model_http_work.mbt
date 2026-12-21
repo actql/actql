@@ -430,10 +430,7 @@ fn NativeClientRunJournal::require_resumed_model_work_run(
   current : () -> Bool,
   at : String,
 ) -> Result[Unit, NativeClientRunJournalIssue] {
-  let request = match owner {
-    CheckpointOwner(claim) => claim.original.request
-    SettledOwner(settled) => settled.request
-  }
+  let request = owner.request()
   guard current() else { return Err(AuthorizationDenied) }
   let run = match self.retained(request, reads=Some(reads)) {
     Ok(Some(record)) => record

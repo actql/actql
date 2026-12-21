@@ -37,7 +37,7 @@ import {runtimeCore} from '../../../host-common/runtime-core.mjs';
 import {assertOneCommentAfterLostReply, githubCommentProgram, logicalCommentBody, loseCommentReply,
   openGithubCommentExchange, requireGithubCommentPreview, requireUnresolvedGithubComment,
   type GithubCommentRow} from './github-comment-exchange.fixture.mjs';
-import {commentSends} from './github-graphql.fixture.mjs';
+import {commentSends, graphqlRoute} from './github-graphql.fixture.mjs';
 import type {createInstalledRowEffectCommit} from '../../../host-node/installed-row-effect-commit.mjs';
 import type {RunJournalRowDispatch} from '../../../host-node/installed-row-effect-physical-route.mjs';
 
@@ -956,13 +956,23 @@ test('the Host retries the same Journal close after Effect recovery without rese
 test('a pull request or another repository\'s Issue is refused before any approval or send',
   async t => {
     for (const subject of ['PR_8', 'I_B1', 'I_GONE']) {
-      const setup = await installation(t);
+      const setup = await installation(t, {adopt: true});
       const host = await setup.openHost();
-      const {state} = await submitted(setup, host, `comment-${subject}`,
-        [{node_id: subject, comment: 'hello'}]);
+      const client = await host.as('owner-token');
+      const submissionRef = client.newSubmission({nonce: `comment-${subject}`});
+      await assert.rejects(client.startSource(setup.program([{node_id: subject, comment: 'hello'}]),
+        {format: 'json', submissionRef}), {code: 'SubmissionUnknown'});
+      const accepted = await client.lookupSubmission(submissionRef);
+      assert.equal(accepted.kind, 'ready');
+      const run = await client.attach(accepted.admission.ref);
+      const state = await run.status();
       assert.equal(state.status, 'failed', `${subject}: ${state.status}`);
+      assert.equal(state.control?.physical_stop, 'confirmed');
+      assert.equal(state.checkpoint, undefined);
+      assert.equal(state.result_available, false);
       assert.equal(commentSends(setup.api).length, 0, subject);
       assert.equal(setup.state.comments.length, 0, subject);
+      await host.close();
     }
   });
 
@@ -1181,17 +1191,34 @@ for (const [name, rows, bodies] of [
 ] as const) {
   test(`${name}: held, restarted, approved, sent exactly once each`,
     async t => {
-      const setup = await installation(t);
+      const setup = await installation(t, {adopt: true});
       const first = await setup.openHost();
       const {execution, state} = await submitted(setup, first,
         `comment-rows-${bodies.join('-')}`, rows);
       assert.equal(state.status, 'waiting_checkpoint', JSON.stringify(state));
       assert.equal(commentSends(setup.api).length, 0);
+      const preview = requireGithubCommentPreview(state);
       await first.close();
       const second = await setup.openHost();
-      await approve(second, execution);
-      await second.close();
-      const {host: third, state: done} = await resumed(setup, execution);
+      const reopened = await (await second.as('owner-token')).attach(execution.ref);
+      assert.deepEqual(requireGithubCommentPreview(await reopened.status()), preview);
+      const release = Promise.withResolvers<void>();
+      const confirmation = graphqlRoute(() => ({...setup.state, commentConfirmationAnswer: undefined}));
+      setup.state.commentConfirmationAnswer = async (query, variables) => {
+        await release.promise;
+        return confirmation.handle({body: JSON.stringify({query, variables})});
+      };
+      try {
+        await resolveAdoptedComment(setup, second, execution, preview, 'https', 'approved');
+        await waitFor(() => confirmationReads(setup.api).length === 1);
+        const active = await reopened.status();
+        assert.equal(active.run_id, state.run_id);
+        assert.equal(active.status, 'resuming', JSON.stringify(active));
+        assert.equal(active.control?.physical_stop, 'unknown');
+        assert.equal(active.result_available, false);
+        assert.equal(commentSends(setup.api).length, 1);
+      } finally { release.resolve(); }
+      const done = await reopened.wait({until: 'terminal'});
       assert.equal(done.status, 'succeeded', JSON.stringify(done));
       const sent = () => commentSends(setup.api).map(request =>
         logicalCommentBody(request.variables.body)).sort();
@@ -1201,12 +1228,17 @@ for (const [name, rows, bodies] of [
       bodies.map(body => ['I_7', body]));
       assert.equal(new Set(commentSends(setup.api).map(request =>
         /sha256:[0-9a-f]{64}/u.exec(request.variables.body)?.[0])).size, bodies.length);
-      await third.close();
-      // A further restart sends nothing more.
-      const fourth = await setup.openHost();
-      const again = await (await fourth.as('owner-token'))
-        .attach(execution.ref);
-      assert.equal((await again.status()).status, 'succeeded');
+      await second.close();
+      const requests = setup.api.seen().length;
+      const saved = await setup.coldSaved(execution.ref, true);
+      assert.equal(saved.status, 'succeeded');
+      assert.equal(saved.runId, done.run_id);
+      const rowBodies = (value: unknown) => {
+        assert.ok(Array.isArray(value));
+        return value.map((row: GithubCommentRow) => [row.node_id, row.comment]).sort();
+      };
+      assert.deepEqual(rowBodies(saved.rows), rowBodies(rows));
+      assert.equal(setup.api.seen().length, requests);
       assert.deepEqual(sent(), bodies);
     });
 }
