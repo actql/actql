@@ -470,7 +470,7 @@ test('Client Host negotiates a profile only after authentication and consent', a
   assert.equal(observed[0].principalId, 'principal-a');
 });
 
-test('Client Host binds a found request reply before sending its Run ref',
+test('Client Host forwards request lookup replies and denials',
   async t => {
     let reply = {kind: 'found', requestId: 'saved-id', ref,
       durability: 'volatile',
@@ -490,10 +490,6 @@ test('Client Host binds a found request reply before sending its Run ref',
           runners: [], consentRefs: []}, requestId: 'saved-id'}),
       });
       assert.deepEqual(await (await send()).json(), reply);
-      reply = {...reply, requestId: 'OTHER'};
-      const foreign = await send();
-      assert.equal(foreign.status, 500);
-      assert.deepEqual(await foreign.json(), {code: 'ClientHostFailure'});
       reply = {kind: 'not_found'};
       assert.deepEqual(await (await send()).json(), reply);
       reply = {kind: 'unknown', reason: 'store_query_failed'};
@@ -507,12 +503,12 @@ test('Client Host binds a found request reply before sending its Run ref',
     });
   });
 
-test('Client Host rejects foreign admissions and invalid attempt evidence',
+test('Client Host rejects foreign admissions and invalid submission evidence',
   async t => {
     const connection = {mode: 'remote', owner: 'remote',
       runners: [], consentRefs: []};
     let admission = {ref, durability: 'volatile', revision: 1};
-    let attempt = {kind: 'not_found'};
+    const attempt = {kind: 'not_found'};
     const {connection: _, ...intent} = submissionRequest(connection);
     const {attemptRef, submissionRef, intentCid} = intent;
     const issued = () => ({kind: 'recorded', attemptRef,
@@ -546,13 +542,6 @@ test('Client Host rejects foreign admissions and invalid attempt evidence',
         {code: 'ClientHostFailure'});
       assert.deepEqual(await (await send('delivery-attempt', {ref,
         resultName: 'answer', attemptId: 'read-a'})).json(), attempt);
-      attempt = {kind: 'found', attempt: {attempt_id: 'OTHER'},
-        record: {}, hostReleaseReceipt: {}};
-      const foreignAttempt = await send('delivery-attempt', {ref,
-        resultName: 'answer', attemptId: 'read-a'});
-      assert.equal(foreignAttempt.status, 500);
-      assert.deepEqual(await foreignAttempt.json(),
-        {code: 'ClientHostFailure'});
     });
   });
 

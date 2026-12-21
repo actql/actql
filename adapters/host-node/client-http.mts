@@ -9,8 +9,7 @@ import {observeClientAuthorizationFailure} from
 import type {describeAuthorizedResult, deliverAuthorizedResult} from './result-access.mjs';
 import {clientPublicHttpError, httpsRequestBodyBudget, httpsRoutePrefix, clientHostOperations, clientWorkspaceMatches,
   admitAttachedRun, prepareClientHostRequest, validClientProfile, validResourceInspection, validResourceListing,
-  validResourcePeek, validResultDescription, validOwnerObservations, validRequestLookup, validDeliveryAttemptLookup,
-  validCheckOutcome,
+  validResourcePeek, validOwnerObservations, validCheckOutcome,
   validSubmissionAttempt} from
   '../../packages/client-wire/index.mjs';
 import {validWireEffectfulStaticPlanViewShape, validWirePlanViewShape, validRunInspectView,
@@ -18,7 +17,7 @@ import {validWireEffectfulStaticPlanViewShape, validWirePlanViewShape, validRunI
   resumeControlOperationRef, validControlOperationLookup, withinResultDescriptionLimits} from '../../packages/client-wire/index.mjs';
 
 import type {IncomingMessage, ServerResponse} from 'node:http';
-import type {ClientHostOperation, WireClientBodyByOperation, WireConnection, WireRunRef} from '../../packages/client-wire/index.js';
+import type {ClientHostOperation, WireConnection, WireRunRef} from '../../packages/client-wire/index.js';
 import type {DispatchedHandler, Handler, HandlerPorts, HostInstallation, ReplyConsumer,
   ResourceDiscoveryRequest, RoutedBody}
   from './in-process-client.mjs';
@@ -395,22 +394,14 @@ export function createClientHttpHandler({
           };
           requestLifetime.bindRequest(resultRequest);
           if (describeResult === undefined) invalid('ClientOperationUnavailable');
-          const answer = await describeResult(resultRequest, observation.signal);
-          if (!validResultDescription(answer, body as WireClientBodyByOperation['result-describe'], body)) {
-            invalid('InvalidClientHostResultDescription');
-          }
-          sendJson(answer);
+          sendJson(await describeResult(resultRequest, observation.signal));
         } finally { observation.release(); }
       } else if (operation === 'attach') {
         const attached = admitAttachedRun(await invoke(attach), connection, ref!);
         if (attached.kind !== 'admitted') invalid('InvalidClientHostAdmission');
         sendJson(attached.admission);
       } else if (operation === 'lookup-request') {
-        const lookup = await invoke(lookupRequest);
-        if (!validRequestLookup(lookup, body.requestId)) {
-          invalid('InvalidClientHostLookupResponse');
-        }
-        sendJson(lookup);
+        sendJson(await invoke(lookupRequest));
       } else if (operation === 'status') {
         sendJson(await invoke(observeRun));
       } else if (operation === 'plan') {
@@ -568,13 +559,7 @@ export function createClientHttpHandler({
         const state = await invoke(reconcile);
         sendJson(state);
       } else if (operation === 'delivery-attempt') {
-        const lookup = await invoke(deliveryAttempt);
-        if (!validDeliveryAttemptLookup(lookup, {
-          attemptId: body.attemptId,
-          runDefinitionCid: body.ref!.runDefinitionCid,
-          resultName: body.resultName,
-        })) invalid('InvalidClientHostAttemptLookup');
-        sendJson(lookup);
+        sendJson(await invoke(deliveryAttempt));
       } else {
         if (!['json', 'jsonl', 'csv'].includes(body.format)) {
           invalid('InvalidClientRequest');

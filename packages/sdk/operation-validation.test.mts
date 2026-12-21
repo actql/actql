@@ -354,6 +354,19 @@ const cases: readonly OperationCase[] = [
   ['static check', 'validCheckOutcome', checked,
   f => f.client.check('SELECT 1 AS n', {kind: 'text', scope: 'bound_input', format: 'sql'})],
 ];
+test('request lookup rejects a wire reply for another request', async t => {
+  const {client} = await fixture(t, () => ({kind: 'found', requestId: 'OTHER',
+    ref, durability: 'durable', lookupExpiresAt: '2099-01-01T00:00:00.000Z'}));
+  await assert.rejects(client.lookupRequest('saved'), {code: 'InvalidHostRequestLookup'});
+});
+
+test('delivery lookup rejects invalid wire evidence for another attempt', async t => {
+  const {client} = await fixture(t, () => ({kind: 'found', attempt: {attempt_id: 'OTHER'},
+    record: {}, hostReleaseReceipt: {}}));
+  const run = await client.attach(ref);
+  await assert.rejects(run.result('answer').deliveryAttempt('read-a'), {code: 'InvalidHostAttemptLookup'});
+});
+
 for (const [name, validator, reply, invoke] of cases) {
   test(`${name} admits one captured reply and no repeated verification`, async t => {
     const original = await fixture(t, () => reply);
