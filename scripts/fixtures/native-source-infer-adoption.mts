@@ -20,12 +20,16 @@ const cli = process.env.ACTQL_TEST_NATIVE_LOCAL_CLI;
 assert(cli);
 assert.equal(createHash('sha256').update(await readFile(cli)).digest('hex'), artifact.binarySha256,
   'Source INFER adopts with the Native producer of the installed runtime');
-const base = await read('base-environment.json');
+const baseOption = options.find(option => option.startsWith('--base-environment='));
+const base = await read(baseOption?.slice('--base-environment='.length) ?? 'base-environment.json');
 const {installation} = configuration(base);
 const [original] = JSON.parse(installation.environmentWire).model_task_contracts;
 const inputLimit = options.includes('--host-infer-items');
 const declaredFile = options.includes('--declared-file');
 const heldProvider = options.includes('--hold-provider');
+const itemOption = options.find(option => option.startsWith('--model-items='));
+const itemCount = itemOption === undefined ? undefined : Number(itemOption.slice('--model-items='.length));
+if (itemCount !== undefined) assert(Number.isSafeInteger(itemCount) && itemCount > 0);
 const filePolicy = declaredFile ? nativeFileModelEffectPolicy() : undefined;
 const capacity = inputLimit
   ? {...base.host_policy_profile.capacity, max_infer_items: 1}
@@ -34,6 +38,7 @@ const source = await writeFiniteValuesOperatorFixture({
   artifactDirectory: runtime, artifact, directory, configuredHttps: mode === 'remote', capacity,
   // Use the Model fixture's object allowance for the saved evidence and Result.
   storeObjects: 32, cancellation: options.includes('--allow-run-cancellation'),
+  ...(options.includes('--result-answer') ? {resultName: 'answer'} : {}),
 });
 const prompt = {
   version: 'actql-model-prompt/0.1',
@@ -53,8 +58,8 @@ const configured = await configureModelTask({
     token: 'packed-infer-fixture-token', provider: task.connector_id, apiMode: 'chat-completions'},
   executionLimits: inputLimit
     ? {attempts: 2, requestBytes: 2000, tokens: 66, durationMs: 1000}
-    : {attempts: 1, requestBytes: 1000, tokens: 33, durationMs: heldProvider ? 6000 : 500},
-  itemCount: task.max_items, projectRegistry: false, originalTask: {task, prompt: {...prompt, self_cid: cid(prompt)}},
+    : {attempts: itemCount ?? 1, requestBytes: 1000, tokens: 33, durationMs: heldProvider ? 6000 : 500},
+  itemCount: itemCount ?? task.max_items, projectRegistry: false, originalTask: {task, prompt: {...prompt, self_cid: cid(prompt)}},
 });
 const {evidence_bundle_cid: _, ...environment} = await read(join(source, 'environment.json'));
 assert.deepEqual(environment.host_policy_profile.capacity, capacity);

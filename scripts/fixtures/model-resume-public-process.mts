@@ -28,6 +28,7 @@ type FixtureArguments = {
     'contextManager' | 'journalObserver', string>;
   root: string; phase: string; batches?: number; transport?: 'local' | 'https'; count?: number; acquired?: boolean;
   projectFiles?: boolean;
+  adopted?: boolean;
   secondModelScope?: boolean; modelUnitId?: string;
   checkpointTtlMs?: number; checkpointNowMs?: number; leaseMs?: number; maxReviewBytes?: number; resumeAfterAnswer?: boolean;
   previousGeneration?: string; providerRevision?: string; inputTexts?: string[]; onNonSuccess?: string;
@@ -331,7 +332,7 @@ const {canonical, cid, configuration} = await import(runtime.inferFixture) as ty
 const {providerBindingOriginals} = await import(runtime.providerFixture) as typeof import('./model-provider-binding-fixture.mjs');
 const {root, phase, transport = 'local', count = 1, acquired = false,
   checkpointTtlMs = 120_000, providerRevision = 'public-model-fixture-1'} = options;
-const owner = userInfo().username;
+const owner = options.adopted ? 'operator' : userInfo().username;
 const path = (name: string) => join(root, name);
 mkdirSync(root, {recursive: true});
 const read = <Value,>(name: string): Value => JSON.parse(readFileSync(path(name), 'utf8')) as Value;
@@ -518,6 +519,8 @@ let savedResponseCancellation: Awaited<ReturnType<typeof cancelPausedModelRun>> 
 let client: Client | undefined;
 let host: Awaited<ReturnType<typeof openRemoteHost>> | undefined;
 let server: Server | undefined;
+let provider: Server | undefined;
+let providerFailure: unknown;
 const observations: Observation[] = [];
 let projectSourceReport: {ref: ResultReference; inventory: unknown} | undefined;
 const output = (value: object) => {
@@ -866,19 +869,80 @@ async function cancelWithCommitReplyLoss() {
   assert.deepEqual(second, first);
   return {cancelRef, first, second, unknownCode: 'CancellationUnknown'};
 }
+async function openAdoptedModelProvider() {
+  const certPath = path('host.crt');
+  const certificate = readFileSync(certPath);
+  const endpointFile = path('adopted-model-endpoint.json');
+  const retainedEndpoint = existsSync(endpointFile) ? read<string>('adopted-model-endpoint.json') : undefined;
+  provider = createServer({key: readFileSync(path('host.key')), cert: certificate}, async (request, response) => {
+    try {
+      assert.equal(request.method, 'POST');
+      assert.equal(request.url, '/v1/chat/completions');
+      assert.equal(request.headers.authorization, 'Bearer packed-infer-fixture-token');
+      let wire = '';
+      for await (const bytes of request) {
+        wire += bytes;
+        assert.ok(Buffer.byteLength(wire) <= 1000);
+      }
+      const {messages, model} = JSON.parse(wire);
+      assert.equal(model, 'packed-risk-model');
+      const {text} = JSON.parse(messages[1].content);
+      assert.ok(fixtureRisk.has(text), `The fixed input changed: ${text}`);
+      assert.deepEqual(messages, [{role: 'system', content: 'Classify urgency.'},
+        {role: 'user', content: JSON.stringify({text})}]);
+      assert.ok(!calls().some(value => value.text === text), `Duplicate physical send: ${text}`);
+      log('provider-calls.jsonl', {text, providerRevision, phase});
+      response.writeHead(200, {'content-type': 'application/json'}).end(JSON.stringify({
+        id: `public-request-${text}`, model, object: 'chat.completion', created: 1,
+        choices: [{index: 0, message: {role: 'assistant',
+          content: JSON.stringify({reason: null, risk: fixtureRisk.get(text)})}, finish_reason: 'stop'}],
+        usage: {prompt_tokens: 1, completion_tokens: 2, total_tokens: 3},
+      }));
+    } catch (issue) {
+      providerFailure = issue;
+      response.destroy();
+    }
+  });
+  await new Promise<void>((resolve, reject) => {
+    provider!.once('error', reject);
+    provider!.listen(retainedEndpoint === undefined ? 0 : Number(new URL(retainedEndpoint).port), '127.0.0.1', resolve);
+  });
+  if (retainedEndpoint === undefined) {
+    const adopter = process.env.ACTQL_TEST_INFER_SOURCE_ADOPTER;
+    assert.ok(adopter, 'Adopted Model recovery needs the Native Model adopter');
+    const endpoint = `https://localhost:${(provider.address() as AddressInfo).port}/v1/chat/completions`;
+    const adoption = spawnSync(process.execPath, [adopter, path('host'), endpoint,
+      transport === 'https' ? 'remote' : 'local', certPath, '--result-answer',
+      `--base-environment=${runtime.environment}`,
+      `--model-items=${count}`],
+    {stdio: 'inherit', timeout: 30000});
+    assert.ifError(adoption.error);
+    assert.equal(adoption.status, 0, 'Native Model adoption failed');
+    save('adopted-model-endpoint.json', endpoint);
+  }
+}
 const execute = async () => { try {
   const open = async () => {
+  if (options.adopted) await openAdoptedModelProvider();
   if (transport === 'https') {
     setDefaultCACertificates([...getCACertificates('default'), readFileSync(path('host.crt'), 'utf8')]);
-    host = await openInstalledRemoteHttpHost({...installation,
-      authenticate: header => header === 'Bearer fixture-owner' ? owner :
-        header === 'Bearer fixture-metadata-only' ? 'fixture-metadata-only' : undefined});
+    const authenticate = (header: string | undefined) => header === 'Bearer fixture-owner' ? owner :
+      header === 'Bearer fixture-metadata-only' ? 'fixture-metadata-only' : undefined;
+    if (options.adopted) {
+      host = await openInstalledRemoteHttpHost({directory: path('host'), authenticate,
+        authorization: {principal: owner, connection: 'cli', realization: 'source-free-values',
+          currentAccount: principal => principal === owner ? readFileSync(path('host/source/account.json')) : undefined,
+          observe: authorization.observe}});
+    } else host = await openInstalledRemoteHttpHost({...installation, authenticate});
     server = createServer({key: readFileSync(path('host.key')), cert: readFileSync(path('host.crt'))}, host.handler);
     await new Promise<void>(resolve => server!.listen(0, '127.0.0.1', resolve));
     client = await connect({mode: 'remote', durability: 'durable',
       endpoint: `https://127.0.0.1:${(server!.address() as AddressInfo).port}/`,
       token: options.sourceCaptureReadAs === 'foreign-principal' ? 'fixture-metadata-only' : 'fixture-owner',
       ...(telemetry === undefined ? {} : {traceContext: () => options.observation!.parent})});
+  } else if (options.adopted) {
+    client = await connect({mode: 'local', owner: 'local', durability: 'durable',
+      installation: {directory: path('host'), authorization: {observe: authorization.observe}}});
   } else if (options.projectFiles) {
     const {directory: stateDir, ...options} = installation;
     client = await openLocal({stateDir, durability: 'durable', installation: options});
@@ -1472,6 +1536,10 @@ const execute = async () => { try {
     await new Promise(resolve => server!.close(resolve));
   }
   await host?.close();
+  if (provider !== undefined) {
+    provider.closeAllConnections();
+    await new Promise<void>((resolve, reject) => provider!.close(issue => issue ? reject(issue) : resolve()));
+  }
   if (host !== undefined && hostObservation !== undefined) assert.equal(hostObservation.status()?.closed, true);
   if (options.commitLoss !== undefined || options.sourceCaptureCommitLoss === true ||
       options.sourceCaptureStop !== undefined || phase === 'cancel-recovery-commit-refused')
@@ -1494,6 +1562,7 @@ const execute = async () => { try {
     assertJournalOpens();
     await assertNoLegacyModelDatabases(path('host'));
   }
+  if (providerFailure !== undefined) throw providerFailure;
 } };
 if (telemetryContext === undefined) await execute();
 else await telemetryContext.context.with(telemetryContext.parent, execute);

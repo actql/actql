@@ -59,7 +59,8 @@ async ({root, directory, run, recordTarball}) => {
   await writeFile(join(root, 'base-environment.json'),
     selectInstalledLocalMaterializationEnvironment(installedRuntime,
       baseEnvironment, hostCapacityPolicy));
-  const runtimeEnv: NodeJS.ProcessEnv = {...env, PATH: `${dirname(process.execPath)}:/usr/bin:/bin`};
+  const runtimeEnv: NodeJS.ProcessEnv = {...env, PATH: `${dirname(process.execPath)}:/usr/bin:/bin`,
+    ACTQL_TEST_INFER_SOURCE_ADOPTER: join(repository, 'scripts/fixtures/native-source-infer-adoption.mjs')};
   for (const name of ['MOON_HOME', 'ACTQL_LOCAL_SOURCE_PROFILE',
     'ACTQL_LOCAL_EFFECT_PROFILE', 'ACTQL_LOCAL_STATE_DIR']) delete runtimeEnv[name];
   for (const transport of ['local', 'http']) {

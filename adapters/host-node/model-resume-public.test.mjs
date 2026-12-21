@@ -51,7 +51,7 @@ async function fixture(t, options = {}) {
   const root = await mkdtemp(join(scratch, 'actql-public-model-resume-'));
   if (acceptance.preserveArtifacts === true || process.env.ACTQL_TEST_PRESERVE_SCRATCH === '1') t.diagnostic(`Model recovery artifacts: ${root}`);
   else t.after(() => rm(root, {recursive: true, force: true}));
-  if (options.transport === 'https') execFileSync('openssl', [
+  if (options.transport === 'https' || options.adopted) execFileSync('openssl', [
     'req', '-x509', '-nodes', '-newkey', 'rsa:2048', '-keyout', 'host.key',
     '-out', 'host.crt', '-days', '1', '-subj', '/CN=localhost',
     '-addext', 'subjectAltName=DNS:localhost,IP:127.0.0.1',
@@ -59,11 +59,13 @@ async function fixture(t, options = {}) {
   const read = name => JSON.parse(readFileSync(join(root, name), 'utf8'));
   const lines = name => existsSync(join(root, name))
     ? readFileSync(join(root, name), 'utf8').trim().split('\n').filter(Boolean).map(JSON.parse) : [];
-  return {root, read, lines,
+  return {root, read, lines, adopted: options.adopted === true,
     phase(phase, changes = {}, expectedExit = 0, expectedCode) {
       const env = {...process.env};
       for (const name of ['ACTQL_LOCAL_STATE_DIR', 'ACTQL_LOCAL_SOURCE_PROFILE',
         'ACTQL_LOCAL_EFFECT_PROFILE']) delete env[name];
+      if (options.adopted && packedInputs === undefined) env.ACTQL_TEST_INFER_SOURCE_ADOPTER =
+        fileURLToPath(new URL('../../scripts/fixtures/native-source-infer-adoption.mjs', import.meta.url));
       const result = spawnSync(process.execPath, [processFixture], {
         input: JSON.stringify({...options, runtime: acceptance.runtime, root, phase, ...changes}),
         encoding: 'utf8', timeout: phase === 'evidence-capacity' ? 180_000 : 45_000, maxBuffer: 4 * 1024 * 1024,
@@ -193,14 +195,14 @@ function openCombinedModelEvidence(body, key, role, cid) {
   return Buffer.concat([decipher.update(Buffer.from(envelope.ciphertext, 'base64')), decipher.final()]);
 }
 
-function combinedModelSettlementEvidence(root, database, key, settled, role) {
+function combinedModelSettlementEvidence(root, database, key, settled, role, adopted) {
   const location = JSON.parse(Buffer.from(settled)).evidence.find(item => item.role === role);
   assert.ok(location);
   const stored = database.prepare("SELECT body FROM actql_records WHERE namespace = 'model_evidence_custody' AND record_key = ?")
     .get(location.holding_cid);
   assert.ok(stored);
-  const clear = openCombinedModelEvidence(
-    readCombinedModelEvidenceFile(root, location.holding_cid, stored.body), key, role, location.cid);
+  const envelope = adopted ? stored.body : readCombinedModelEvidenceFile(root, location.holding_cid, stored.body);
+  const clear = openCombinedModelEvidence(envelope, key, role, location.cid);
   try {
     const {self_cid, ...capture} = JSON.parse(clear);
     assert.equal(self_cid, location.cid);
@@ -211,18 +213,18 @@ function combinedModelSettlementEvidence(root, database, key, settled, role) {
 
 function combinedModelEvidence(f, ordinal, role) {
   const database = new DatabaseSync(join(f.root, 'host', 'state', 'client.sqlite3'), {readOnly: true});
-  const key = readFileSync(join(f.root, 'host/checkpoints/private-evidence.key'));
+  const key = readFileSync(join(f.root, 'host', f.adopted ? 'state' : 'checkpoints', 'private-evidence.key'));
   try {
     const row = database.prepare(`SELECT body FROM actql_records WHERE namespace = 'client_model_call_settlements'
       AND json_extract(CAST(body AS TEXT), '$.slot') = ?`).get(ordinal);
     assert.ok(row, 'the saved call has a settlement');
-    return combinedModelSettlementEvidence(join(f.root, 'host'), database, key, row.body, role);
+    return combinedModelSettlementEvidence(join(f.root, 'host'), database, key, row.body, role, f.adopted);
   } finally {key.fill(0); database.close();}
 }
 
 function combinedModelCalls(f, count) {
   const database = new DatabaseSync(join(f.root, 'host', 'state', 'client.sqlite3'), {readOnly: true});
-  const evidenceKey = readFileSync(join(f.root, 'host/checkpoints/private-evidence.key'));
+  const evidenceKey = readFileSync(join(f.root, 'host', f.adopted ? 'state' : 'checkpoints', 'private-evidence.key'));
   try {
     const rows = database.prepare(`SELECT ordinal.record_key AS slot, original.record_key AS entered,
       settlement.body AS settled FROM actql_records ordinal
@@ -241,7 +243,7 @@ function combinedModelCalls(f, count) {
         slots[ordinal] = 'EnteredUnknown';
         continue;
       }
-      const capture = combinedModelSettlementEvidence(join(f.root, 'host'), database, evidenceKey, settled, 'model_slot_capture');
+      const capture = combinedModelSettlementEvidence(join(f.root, 'host'), database, evidenceKey, settled, 'model_slot_capture', f.adopted);
       slots[ordinal] = capture.outcome === 'ok' ? 'SavedSuccess' : 'SavedFailure';
     }
     return slots;
@@ -580,7 +582,7 @@ for (const transport of ['local', 'https']) {
   });
 
   test(`public Model ${transport}: immediate Allow finishes once across process restart`, async t => {
-    const f = await fixture(t, {transport, immediate: true});
+    const f = await fixture(t, {transport, immediate: true, adopted: true});
     const finished = f.phase('immediate');
     assert.equal(finished.status, 'succeeded', JSON.stringify(finished));
     assert.deepEqual(finished.rows, expectedRows());
