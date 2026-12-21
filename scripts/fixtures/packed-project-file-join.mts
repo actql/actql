@@ -44,11 +44,6 @@ try {
     await mkdir(left); await mkdir(right); await mkdir(nested);
     await writeFile(paths[0], 'abc', {flag: 'wx'});
     await writeFile(paths[1], '1234567', {flag: 'wx'});
-    await writeFile(join(directory, 'actql.config.json'), JSON.stringify({version: 'actql-config/0.1',
-      connectors: 'connectors.json'}), {flag: 'wx'});
-    await writeFile(join(directory, 'connectors.json'), JSON.stringify({version: 'actql-connectors/0.1',
-      connections: {left_source: {connector: 'local', root: './left-data', tables: {}},
-        right_source: {connector: 'local', root: './right-data', tables: {}}}}), {flag: 'wx'});
   } else {
     original = JSON.parse(await readFile(handoffPath, 'utf8'));
     assert.equal(original!.complete, true);

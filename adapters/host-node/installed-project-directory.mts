@@ -15,7 +15,7 @@ type OpenDirectory = (path: string, contentVersion: boolean, current: () => bool
   close(): Promise<boolean>;
 }>;
 export type InstalledProjectDirectoryAbi = Readonly<{
-  clientInstallLocalProjectFiles(original: unknown, directory: string, open: OpenDirectory): boolean;
+  clientInstallLocalProjectFiles(original: unknown, open: OpenDirectory): boolean;
 }>;
 
 const runtime = new URL('../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js', import.meta.url);
@@ -25,8 +25,8 @@ function fail(code: string): never {
   throw Object.assign(new Error(code), {code});
 }
 
-export function installProjectDirectory(abi: InstalledProjectDirectoryAbi, original: unknown, directory: string) {
-  if (!abi.clientInstallLocalProjectFiles(original, directory, (path, contentVersion, current, limits) => {
+export function installProjectDirectory(abi: InstalledProjectDirectoryAbi, original: unknown) {
+  if (!abi.clientInstallLocalProjectFiles(original, (path, contentVersion, current, limits) => {
     let child: ReturnType<typeof physicalReadChild> | undefined;
     let entered = false;
     let stopping = false;

@@ -433,6 +433,18 @@ export async function adoptProjectFileJoinForTest(runtime: string, directory: st
   const configurationDirectory = await writeFiniteValuesOperatorFixture({
     artifactDirectory: runtime, artifact, directory,
   });
+  const project = {version: 'actql-config/0.1', connectors: 'connectors.json'};
+  const connectors = {version: 'actql-connectors/0.1', connections: {
+    left_source: {connector: 'local', root: '../../left-data', tables: {}},
+    right_source: {connector: 'local', root: '../../right-data', tables: {}},
+  }};
+  const configPath = join(configurationDirectory, 'config.json');
+  const config = JSON.parse(await readFile(configPath, 'utf8'));
+  config.native.local.installation_files.push('actql.config.json', 'connectors.json');
+  config.native.local.installation_files.sort();
+  await writeFile(configPath, canonicalText(config));
+  await writeFile(join(configurationDirectory, 'actql.config.json'), canonicalText(project), {flag: 'wx'});
+  await writeFile(join(configurationDirectory, 'connectors.json'), canonicalText(connectors), {flag: 'wx'});
   const account = finiteValuesOperatorAccount();
   for (const connection of ['left_source', 'right_source']) {
     account.entries.push({...residentSourceFixturePermission(connection, 'files', 'read'),

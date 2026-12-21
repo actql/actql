@@ -180,7 +180,6 @@ export async function bindConfiguredHttpsHost({abi, runtime, startup, ingress, c
   prepareModelHttp: ModelHttp;
   now?: () => number;
 }>) {
-  const projectDirectory = process.cwd();
   const {root, artifact, configured, options, filesystem, crypto, openConfiguredHttpsJournal, initialize} = startup;
   const opened = startup.adopted !== undefined
     ? abi.clientOpenAdoptedConfiguredHttps(root, artifact, startup.state, startup.adopted.principal,
@@ -205,7 +204,7 @@ export async function bindConfiguredHttpsHost({abi, runtime, startup, ingress, c
     abi.clientInstalledConfiguredHttpsCancellation(original, request.principalId,
       observedAccount(request.principalId), requestWire(request), record)));
   try {
-    installProjectDirectory(abi, original, projectDirectory);
+    installProjectDirectory(abi, original);
     const scope = reply(abi.clientInstalledConfiguredHttpsScope(original), 'LocalHostOpeningUnavailable');
     const site = await initializeInstalledSite(abi, original, async () => runtime,
       observeAuthorization, prepareModelHttp, sitePorts, observation);

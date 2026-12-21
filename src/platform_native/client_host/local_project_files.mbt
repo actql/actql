@@ -31,125 +31,71 @@ pub type NativeLocalProjectDirectoryOpen = (
 ) -> NativeLocalProjectDirectory
 
 ///|
-pub struct NativeLocalProjectFiles {
-  priv directory : String
-  priv open : NativeLocalProjectDirectoryOpen
-  priv primitives : @local_primitives.LocalFilesystemPrimitives[
-    @filesystem.NativeFilesystemIssue,
-  ]
-  priv mut read_failure : @bounded_files.NativeBoundedTextFailure?
+pub type NativeLocalProjectFiles = NativeLocalProjectDirectoryOpen
+
+///|
+priv struct NativeLocalAdoptedProjectFiles {
+  directory : String
+  project : NativeLocalSelectedFile
+  connectors : NativeLocalSelectedFile
 }
 
 ///|
-pub fn native_local_project_files(
-  directory : String,
-  primitives : @local_primitives.LocalFilesystemPrimitives[
-    @filesystem.NativeFilesystemIssue,
-  ],
-  open : NativeLocalProjectDirectoryOpen,
-) -> NativeLocalProjectFiles? {
-  guard native_local_project_absolute_path(
-      directory,
-      ".",
-      ordinary_file=true,
-      ordinary_directory=true,
-    ) ==
-    Some(directory) else {
-    return None
+fn NativeLocalJournalCapture::owner_project_text(
+  self : Self,
+  selected : NativeLocalSelectedFile,
+) -> Result[String, Unit] {
+  self
+  .selected_configuration_in_original_read(selected.name)
+  .map_err(_ => ())
+  .bind(body => {
+    guard body == selected.body &&
+      self.fund_saved_result_read_metadata(
+        body.length().to_int64() * 2L,
+        body.length().to_int64() * 2L,
+      ) else {
+      return Err(())
+    }
+    Ok(@utf8.decode(body)) catch {
+      _ => Err(())
+    }
+  })
+}
+
+///|
+/// Recheck the selected installation files under the same entered Host Read.
+/// The adopted Root and its selected-file scratch allowance already own I/O.
+fn NativeLocalJournalCapture::owner_project_current(
+  self : Self,
+  selected : NativeLocalAdoptedProjectFiles,
+) -> Bool {
+  guard self.check_original_read_lifetime() is Ok(_) &&
+    self.opening is JournalAcquired(host) &&
+    host.session.source_path == selected.directory &&
+    host.session.source_root.private_ownership() is Ok(owner) &&
+    owner == host.session.source_ownership else {
+    return false
   }
-  Some({ directory, primitives, open, read_failure: None, })
-}
-
-///|
-pub fn NativeLocalProjectFiles::return_read(self : Self) -> Bool {
-  if self.read_failure is Some(failure) {
-    if failure.retry_cleanup() is Err(_) {
+  let check = (file : NativeLocalSelectedFile) => {
+    guard host.session.selected_configuration(file.name) is Ok(body) &&
+      body == file.body else {
       return false
     }
-    self.read_failure = None
-  }
-  true
-}
-
-///|
-fn NativeLocalProjectFiles::project_text(
-  self : Self,
-  journal : NativeLocalJournalCapture,
-  location : (String, String),
-  retain_output~ : Bool = true,
-) -> Result[@bounded_files.NativeBoundedTextOriginal?, Unit] {
-  guard journal.check_original_read_lifetime() is Ok(_) && self.return_read() else {
-    return Err(())
-  }
-  let (root, name) = location
-  match
-    @bounded_files.read_project_text_in_current_read(
-      root,
-      name,
-      4096,
-      bytes => {
-        journal.fund_saved_result_read_metadata(
-          8L * bytes + 65536L,
-          8L * bytes + 65536L,
-          retain_output~,
-        )
-      },
-      primitives=Some(self.primitives),
-    ) {
-    Ok(original) => Ok(Some(original))
-    Err(failure) => {
-      self.read_failure = Some(failure)
-      if !self.return_read() {
-        Err(())
-      } else if failure.issue() is @bounded_files.Missing {
-        Ok(None)
-      } else {
-        Err(())
+    match
+      local_adoption_read(
+        host.session.source_root,
+        file.name,
+        file.generation.size,
+      ) {
+      Ok((body, generation)) =>
+        generation == file.generation && body == file.body
+      Err(issue) => {
+        ignore(host.session.retain_read_issue(issue))
+        false
       }
     }
   }
-}
-
-///|
-fn NativeLocalProjectFiles::find_project(
-  self : Self,
-  journal : NativeLocalJournalCapture,
-  retain_output~ : Bool = true,
-) -> Result[((String, String), @bounded_files.NativeBoundedTextOriginal)?, Unit] {
-  let mut directory = self.directory
-  while directory != "/" {
-    let location = (directory, "actql.config.json")
-    match self.project_text(journal, location, retain_output~) {
-      Ok(Some(text)) => return Ok(Some((location, text)))
-      Ok(None) =>
-        match native_local_project_parent(directory) {
-          Some(parent) => directory = parent
-          None => return Ok(None)
-        }
-      Err(issue) => return Err(issue)
-    }
-  } nobreak {
-    Ok(None)
-  }
-}
-
-///|
-fn NativeLocalProjectFiles::project_documents_current(
-  self : Self,
-  journal : NativeLocalJournalCapture,
-  project : ((String, String), @bounded_files.NativeBoundedTextOriginal),
-  connectors : ((String, String), @bounded_files.NativeBoundedTextOriginal),
-) -> Bool {
-  guard self.find_project(journal, retain_output=false)
-    is Ok(Some((location, current))) &&
-    location == project.0 &&
-    project.1.same_project_file(current) else {
-    return false
-  }
-  match self.project_text(journal, connectors.0, retain_output=false) {
-    Ok(Some(current)) => connectors.1.same_project_file(current)
-    _ => false
-  }
+  check(selected.project) && check(selected.connectors)
 }
 
 ///|
@@ -185,12 +131,19 @@ fn NativeLocalJournalCapture::prepare_project_listings(
   scope : String,
   visible : (String, String) -> Bool,
 ) -> Result[NativeLocalProjectListings?, Unit] {
-  let (project_location, project_text) = match original.find_project(journal) {
-    Ok(None) => return Ok(None)
-    Ok(Some(project)) => project
-    Err(issue) => return Err(issue)
+  guard journal.check_original_read_lifetime() is Ok(_) &&
+    journal.opening is JournalAcquired(host) else {
+    return Err(())
   }
-  guard native_local_select_project_metadata(project_text.wire(), None)
+  let installation = host.session.settings.files
+  guard installation
+    .iter()
+    .find_first(file => file.name == NATIVE_REGISTERED_MODEL_PROJECT_FILE)
+    is Some(project_original) else {
+    return Ok(None)
+  }
+  guard journal.owner_project_text(project_original) is Ok(project_text) &&
+    native_local_select_project_metadata(project_text, None)
     is Ok((project, profile, named_profile)) else {
     return Err(())
   }
@@ -203,20 +156,17 @@ fn NativeLocalJournalCapture::prepare_project_listings(
     project.connectors_file() is Some(path) else {
     return Ok(None)
   }
-  guard native_local_input_file_location(
-      project_location.0,
-      path,
-      ordinary_file=false,
-    )
-    is Some(location) else {
+  guard registered_project_installation_file(path) is Some(name) &&
+    installation.iter().find_first(file => file.name == name)
+    is Some(connector_original) &&
+    journal.owner_project_text(connector_original) is Ok(connections) else {
     return Err(())
   }
-  let connector_text = match original.project_text(journal, location) {
-    Ok(Some(text)) => text
-    Ok(None) => return Err(())
-    Err(issue) => return Err(issue)
+  let selected : NativeLocalAdoptedProjectFiles = {
+    directory: host.session.source_path,
+    project: project_original,
+    connectors: connector_original,
   }
-  let connections = connector_text.wire()
   let fund_metadata = (units, retain_output) => {
     guard @execution.preparation_representation_cost(units) is Some(bytes) &&
       journal.fund_saved_result_read_metadata(bytes, bytes, retain_output~) else {
@@ -245,7 +195,7 @@ fn NativeLocalJournalCapture::prepare_project_listings(
       )
       is Ok(entry) &&
       native_local_project_absolute_path(
-        location.0,
+        selected.directory,
         entry.root,
         ordinary_file=true,
         ordinary_directory=true,
@@ -281,13 +231,7 @@ fn NativeLocalJournalCapture::prepare_project_listings(
       resource == "files" && visible(connection, resource)
     },
   ).bind(check => {
-    let current = () => {
-      original.project_documents_current(
-        journal,
-        (project_location, project_text),
-        (location, connector_text),
-      )
-    }
+    let current = () => journal.owner_project_current(selected)
     native_project_listing_sources(original, catalogs, journal, scope, current).map(site => {
         Some({ check, site, })
       },
@@ -481,7 +425,7 @@ async fn receive_project_directory(
     allowed() else {
     return project_listing_refused(read=Some(read))
   }
-  let physical = (original.open)(
+  let physical = original(
     binding.catalog.directory(),
     binding.content_version,
     allowed,

@@ -453,11 +453,6 @@ fn InstalledLocalRuntime::close_runtime_resources(
 fn InstalledLocalRuntime::close_runtime_operations(
   original : Self,
 ) -> Result[Unit, InstalledLocalRuntimeIssue] {
-  guard original.project_files
-    .map(project => project.return_read())
-    .unwrap_or(true) else {
-    return Err(Adoption(OriginalResourceScopePending))
-  }
   if original.static_check is Some(check) {
     guard check.connection is None &&
       original.return_static_check(check) is Ok(_) else {

@@ -128,7 +128,6 @@ export const prepareInstalledNodeModelHttp: ModelHttp['prepareInstalledModelHttp
 };
 
 async function openInstalledLocalHost(options: Options, ownedByClient: boolean) {
-  const projectDirectory = process.cwd();
   const frames = new URL('./adapters/host-node/in-process-result.mjs', import.meta.url);
   const duckdb = new URL('./adapters/connectors/duckdb/node/native-runtime.mjs', import.meta.url);
   const registeredSdk = new URL('./adapters/host-node/verified-model-sdk.mjs', import.meta.url);
@@ -166,7 +165,7 @@ async function openInstalledLocalHost(options: Options, ownedByClient: boolean) 
   try {
     const {installProjectDirectory}: typeof import('../../adapters/host-node/installed-project-directory.mjs') =
       await import(new URL('./adapters/host-node/installed-project-directory.mjs', import.meta.url).href);
-    installProjectDirectory(host, original, projectDirectory);
+    installProjectDirectory(host, original);
     const siteModule = new URL('./adapters/host-node/installed-site-initialization.mjs', import.meta.url);
     const siteRuntime = new URL('./_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js', import.meta.url);
     const installedSite: InstalledSite = await import(siteModule.href);
