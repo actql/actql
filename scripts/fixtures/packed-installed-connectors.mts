@@ -11,6 +11,7 @@ import net from 'node:net';
 import tls from 'node:tls';
 import type {AdoptedGitHubInventory, GitHubInventoryAdoption} from './native-github-inventory-adoption.mjs';
 const {openInstalledRemoteHttpHost} = await import('@actql/local-node/http-host');
+const {connect} = await import('@actql/node');
 
 const root = fileURLToPath(new URL('./node_modules/@actql/local-node/', import.meta.url));
 const {installedConnectors} = await import(pathToFileURL(join(root,
@@ -105,7 +106,7 @@ for (const [kind, directory, account] of [
   const host = await openInstalledRemoteHttpHost({directory, authenticate: () => principal,
     authorization: {principal, connection, realization: 'row-source-acquired',
       currentAccount: subject => subject === principal ? original : undefined},
-    resolveSourceSecret: resolveSecret,
+    ...(kind === 'source' ? {resolveSourceSecret: resolveSecret} : {resolveEffectSecret: resolveSecret}),
   });
   try {
     assert.equal(typeof host.handler, 'function');
@@ -117,6 +118,10 @@ for (const [kind, directory, account] of [
     }
   } finally { await host.close(); }
 }
+const local = await connect({mode: 'local', installation: {
+  directory: adopted.effectDirectory, resolveEffectSecret: resolveSecret,
+}});
+await local.close();
 assert.equal(networkCalls, 0);
 assert.equal(secretCalls, 0);
 const require = createRequire(import.meta.url);

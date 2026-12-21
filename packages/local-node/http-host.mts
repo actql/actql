@@ -14,7 +14,7 @@ type HostAbi = ConfiguredHttpsAbi & {
 };
 type DuckDBHost = Awaited<ReturnType<typeof loadDuckDBNativeRuntime>>['host'];
 const hostFields = new Set<PropertyKey>([
-  'directory', 'workspaceId', 'authenticate', 'authorization', 'resolveSourceSecret',
+  'directory', 'workspaceId', 'authenticate', 'authorization', 'resolveSourceSecret', 'resolveEffectSecret',
   'loopbackHttp', 'maxRequestBytes', 'requestMemory',
 ] satisfies (keyof InstalledRemoteHostOptions)[]);
 const authorityFields = new Set<PropertyKey>([
@@ -26,7 +26,7 @@ export async function openInstalledRemoteHttpHost(options: InstalledRemoteHostOp
       Reflect.ownKeys(options).some(key => !hostFields.has(key))) {
     throw new TypeError('InvalidInstalledRemoteHost');
   }
-  const {directory, workspaceId = '', authenticate, authorization, resolveSourceSecret,
+  const {directory, workspaceId = '', authenticate, authorization, resolveSourceSecret, resolveEffectSecret,
     loopbackHttp = false, maxRequestBytes = 65536, requestMemory} = options;
   if (typeof directory !== 'string' || directory.length === 0 ||
       typeof workspaceId !== 'string' || typeof authenticate !== 'function' ||
@@ -45,8 +45,11 @@ export async function openInstalledRemoteHttpHost(options: InstalledRemoteHostOp
 
   const state = resolve(directory), operatorHome = homedir();
   const host = await loadInstalledNodeHostAbi<HostAbi>();
-  const selected = host.clientAdmitInstalledLocalOptions({mode: 'local', owner: 'local',
-    ...(requestMemory === undefined ? {} : {installation: {requestMemory}})});
+  const selected = host.clientAdmitInstalledLocalOptions({mode: 'local', owner: 'local', installation: {
+    ...(requestMemory === undefined ? {} : {requestMemory}),
+    ...(resolveSourceSecret === undefined ? {} : {resolveSourceSecret}),
+    ...(resolveEffectSecret === undefined ? {} : {resolveEffectSecret}),
+  }});
   if (selected.$tag === 0) throw Object.assign(new Error(selected._0._0), {code:selected._0._0});
   const binderUrl = new URL('./adapters/host-node/configured-https-host.mjs', import.meta.url);
   const runtimeUrl = new URL('./_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js', import.meta.url);
@@ -72,7 +75,7 @@ export async function openInstalledRemoteHttpHost(options: InstalledRemoteHostOp
     currentAccount, realization, observeAuthorization: authorization.observe,
     ...(authorization.decide === undefined ? {} : {decide: authorization.decide}),
     prepareModelHttp: prepareInstalledNodeModelHttp,
-    sitePorts:{runtimeUrl, ...(resolveSourceSecret === undefined ? {} : {resolveSecret:resolveSourceSecret})},
+    sitePorts:{runtimeUrl, resolveSecret:resolveSourceSecret, resolveEffectSecret},
     duckdb: signal => ({
       read: limits => async (...args) =>
         (await duckdb()).bindCooperativeDuckDBRead(JSON.parse(limits), signal)(...args),

@@ -13,7 +13,8 @@ import type {ResourceDiscoveryHandler, ResourceDiscoveryRequest, ResourceDiscove
 type Load = Parameters<typeof loadInstalledSource>[1];
 export type ConfiguredHttpsSiteRuntime = Load['moon'] &
   Parameters<typeof createInstalledHostServices>[0]['moon'];
-export type ConfiguredHttpsSitePorts = Pick<Load, 'resolveSecret' | 'runtimeUrl'>;
+export type ConfiguredHttpsSitePorts = Pick<Load, 'resolveSecret' | 'runtimeUrl'> &
+  Readonly<{resolveEffectSecret?: Load['resolveSecret']}>;
 type SiteDocuments = Readonly<{profile: string; site_file: string; site: Uint8Array; principal: string}>;
 type EffectDocuments = SiteDocuments & Readonly<{
   publication_file: string; publication: Uint8Array; registration: string;
@@ -101,7 +102,7 @@ export function configuredHttpsSite(runtime: ConfiguredHttpsSiteRuntime, ports?:
           profile: selected.profile, siteFile: selected.site_file, site: selected.site,
           publicationFile: selected.publication_file, publication: selected.publication,
           registration: selected.registration, current: assertCurrent,
-        }, options);
+        }, {...options, resolveSecret: ports?.resolveEffectSecret ?? ports?.resolveSecret});
       }
       const loaded = source === undefined ? effect?.environmentWire : source.environmentOriginal;
       if (loaded === undefined) throw new Error('ForeignInstalledEnvironmentOriginal');
