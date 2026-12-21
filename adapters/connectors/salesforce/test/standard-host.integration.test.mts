@@ -83,7 +83,8 @@ type InstallationOptions = Pick<FixtureOptions, 'extraObjects' | 'writableObject
   'queryFailureOnRequest' | 'storedRecords' | 'recordsByResource' | 'queryPageSize' | 'queryResponse' |
   'temporalFields' | 'numberFields' | 'numberNativeType' | 'integerFilters' | 'multiPicklistFields' | 'geolocationFields' |
   'addressFields' | 'addressCodes' | 'addressCustom'> &
-  {readable?: string[]; adoptedReadable?: string[]; sourceResources?: string[]; retainedRelationOutput?: boolean; secondInstallation?: boolean};
+  {readable?: string[]; adoptedReadable?: string[]; adoptedResultBytes?: number; sourceResources?: string[];
+    retainedRelationOutput?: boolean; secondInstallation?: boolean};
 type OpenOptions = Pick<Parameters<typeof openLegacyHost>[0], 'authenticate' | 'authorization'>;
 type SourcePublishOptions = Parameters<typeof publishInstalledSalesforceSource>[1];
 type SourcePublication = Awaited<ReturnType<typeof publishInstalledSalesforceSource>>;
@@ -215,7 +216,7 @@ const program = JSON.stringify({version: 'actql/0.1', id: 'salesforce-read',
   results: {records: {from: {stage: 'compute', result: 'r'}}}});
 
 async function installation(t: TestContext, {readable = ['Test_Record__c'], adoptedReadable = readable,
-  sourceResources = ['Test_Record__c'], extraObjects = [],
+  adoptedResultBytes, sourceResources = ['Test_Record__c'], extraObjects = [],
   writableObjects = [],
   queryFailureStatus, queryFailureOnRequest, storedRecords, recordsByResource,
   queryPageSize, queryResponse, temporalFields = false,
@@ -366,7 +367,7 @@ async function installation(t: TestContext, {readable = ['Test_Record__c'], adop
     const account = await adoptHttpsSiteForTest({directory,
       profile: JSON.parse(await readFile(profilePath, 'utf8')), site: siteDocument, environment,
       realization: salesforceSourceRealization, sourceConnection: connection, resources: adoptedReadable,
-      results: ['records'], siteFile: basename(sitePath), principal: owner});
+      results: ['records'], resultBytes: adoptedResultBytes, siteFile: basename(sitePath), principal: owner});
     return {directory, account};
   };
   const adopt = () => adoption ??= adoptInstalledSource();
@@ -1794,9 +1795,10 @@ test('long text in several columns and many rows reaches the Named Result',
     // 60 rows of about 3 x 1,500 characters: each row fits one Local import
     // batch; the whole input spans several.
     const stored = records(60, 1500);
-    const setup = await installation(t, {storedRecords: stored});
+    // Cover both long-text columns in the retained payload and its read grant.
+    const setup = await installation(t, {storedRecords: stored, adoptedResultBytes: 256 * 1024});
     await setup.publish();
-    const {client, close} = await setup.open();
+    const {client, close} = await setup.openAdopted('https');
     const execution = await client.startSource(program, {format: 'json',
       submissionRef: client.newSubmission({nonce: 'long-rows'})});
     const state = await execution.wait();
@@ -1804,6 +1806,7 @@ test('long text in several columns and many rows reaches the Named Result',
     const rows = await execution.result('records').all();
     assert.deepEqual(rows.map(row => [row.External_Key__c, row.Name]).sort(),
       stored.map(row => [row.External_Key__c, row.Name]).sort());
+    assert.equal(setup.queries().length, 1);
     await close();
   });
 
