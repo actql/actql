@@ -31,9 +31,8 @@ export async function observeInstalledRead(directory: string,
   return observeReadProcess(child, directory, input, name, logName);
 }
 
-export type AdoptedReadInput = {entrance: 'local' | 'https'} & (
-  {ref?: undefined; completedAttempts?: number; exitAfterStartCommit?: true;
-    observeCompletion?: true} |
+export type AdoptedReadInput = {entrance: 'local' | 'https'; publicReceipt?: true} & (
+  {ref?: undefined; completedAttempts?: number; exitAfterStartCommit?: true} |
   {ref: WireRunRef; attemptId: string; damagedAttemptId?: string; missingGrant?: true; replayFormats?: true}
 );
 

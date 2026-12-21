@@ -184,22 +184,21 @@ export function readOpeningCases(entrance) {
     }});
   }
 
-  cases.push({name: `${entrance}: adopted published Run read persists its receipt after the payload returns`, run: async () => {
+  cases.push({name: `${entrance}: adopted published Run read retains the same receipt after restart`, run: async () => {
     const scratch = await createReadScratch('actql-read-completion-', `${entrance} durable receipt`);
-    const directory = scratch.path;
-    const original = await observeAdoptedRead(directory, {entrance, observeCompletion: true}, 'original.json');
-    const publication = readStoredPublicationOriginals(directory, original.ref);
-    assert.deepEqual(original.counters, {lost: 0, readers: 1, physicalStarts: 1});
-    const restored = await observeAdoptedRead(directory,
-      {entrance, ref: original.ref, attemptId: original.attemptId}, 'restart.json');
+    // The shared saved Result whitebox proves material return, sink finish and
+    // the single terminal Write in order. Here both peers observe the public receipt.
+    const original = await observeAdoptedRead(scratch.path, {entrance, publicReceipt: true}, 'original.json');
+    assert.equal(original.physicalStarts, 1);
+    const restored = await observeAdoptedRead(scratch.path, {
+      entrance, publicReceipt: true, ref: original.ref, attemptId: original.attemptId,
+    }, 'restart.json');
+    assert.notEqual(restored.pid, original.pid);
     assert.deepEqual(restored.ref, original.ref);
     assert.equal(restored.status, 'succeeded');
     assert.deepEqual(restored.first, original.observed);
     assert.deepEqual(restored.second, original.observed);
-    assert.deepEqual(restored.admissions, original.admissions);
-    assert.deepEqual(restored.records, original.records);
-    assert.deepEqual(restored.counters, {lost: 0, readers: 0, physicalStarts: 0});
-    assert.deepEqual(readStoredPublicationOriginals(directory, restored.ref), publication);
+    assert.equal(restored.physicalStarts, 0);
     scratch.passed();
     scratch.close();
   }});

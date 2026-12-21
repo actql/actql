@@ -326,7 +326,7 @@ test "SDK terminal proposal requires explicit sink completion and is not saved s
 
 ///|
 // Use the shared driver with typed material, sink and journal ports. The
-// adapter fixture observes the actual descriptor return and SQLite COMMIT.
+// packed tests observe the durable receipt through the public Client.
 async test "shared saved Result success returns its material before offering the exact terminal Write" {
   let fixture = sdk_read_fixture()
   defer (fixture.cleanup)()
@@ -544,6 +544,59 @@ async test "shared saved Result success returns its material before offering the
   assert_eq(
     receipt.get("delivered_sha256"),
     Some(Json::string(sdk_payload_expected_delivery_hash)),
+  )
+  let retained = {
+    ..original,
+    attempt: RetainedSavedResult(
+      result.attempt,
+      grant,
+      Some(result.record),
+      Some(result.receipt),
+    ),
+  }
+  let recovered = @host.client_read_saved_result(
+    request,
+    {
+      ..journal,
+      read_original: read => {
+        guard read is ReadSavedResult(observed) else {
+          abort("Expected the original retained delivery")
+        }
+        @host.prepare_client_saved_result_read(
+          request,
+          observed,
+          retained,
+          (),
+          _ => abort("A retained delivery must not open the grant-use point"),
+        ).map(original => {
+          original: SavedResultReadOriginal(original),
+          stamp: Some(()),
+        })
+      },
+      compare_exchange: (_, _) => {
+        abort("A retained delivery must not write again")
+      },
+    },
+    {
+      open: (_, _, _) => {
+        abort("A retained delivery must not reopen its material")
+      },
+    },
+    {
+      write: _ => abort("A retained delivery must not offer its material"),
+      finish: () => abort("A retained delivery must not finish the sink again"),
+    },
+    { read: () => Ok(at), },
+    () => false,
+  ).unwrap()
+  assert_true(recovered.origin is ConfirmedDelivery)
+  assert_eq(
+    @publication.publication_contract_identity(recovered.record),
+    record_key,
+  )
+  assert_eq(
+    @publication.publication_contract_identity(recovered.receipt),
+    receipt_key,
   )
 }
 

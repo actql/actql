@@ -9,7 +9,7 @@ import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import {mock} from 'node:test';
 import {connect} from '../../packages/node/index.mjs';
 import {withPackedAdoptedHost} from '../../scripts/fixtures/packed-adopted-source-free.mjs';
-import {holdDeliveryTerminator, type AdoptedReadInput} from './fixtures/installed-read-observation.mjs';
+import {type AdoptedReadInput} from './fixtures/installed-read-observation.mjs';
 import {savedDeliveryRecords, savedReadAdmissions} from './fixtures/read-opening-journal.mjs';
 
 type Request = AdoptedReadInput & {directory: string; output: string};
@@ -23,23 +23,19 @@ const records = () => savedDeliveryRecords(journal);
 const authorities = getCACertificates('default');
 const hash = (data: string) => createHash('sha256').update(data).digest('hex');
 let physicalStarts = 0, readers = 0;
-let payloadDescriptor: {descriptor: number; dev: bigint; ino: bigint} | undefined;
-const openSync = fs.openSync;
-mock.method(fs, 'openSync', (...args: Parameters<typeof openSync>) => {
-  const descriptor = openSync(...args);
-  const [path, flags] = args;
-  if (typeof path === 'string' && dirname(path) === results && basename(path).startsWith('payload-') &&
-      typeof flags === 'number' && (flags & (fs.constants.O_WRONLY | fs.constants.O_RDWR)) === 0) {
-    readers++;
-    if (request.ref === undefined && request.observeCompletion) {
-      assert.equal(payloadDescriptor, undefined);
-      const {dev, ino} = fs.fstatSync(descriptor, {bigint: true});
-      payloadDescriptor = {descriptor, dev, ino};
+if (!request.publicReceipt) {
+  const openSync = fs.openSync;
+  mock.method(fs, 'openSync', (...args: Parameters<typeof openSync>) => {
+    const descriptor = openSync(...args);
+    const [path, flags] = args;
+    if (typeof path === 'string' && dirname(path) === results && basename(path).startsWith('payload-') &&
+        typeof flags === 'number' && (flags & (fs.constants.O_WRONLY | fs.constants.O_RDWR)) === 0) {
+      readers++;
     }
-  }
-  return descriptor;
-});
-syncBuiltinESMExports();
+    return descriptor;
+  });
+  syncBuiltinESMExports();
+}
 const counters = (lost = 0) => ({lost, readers, physicalStarts});
 
 const ingress = request.entrance === 'local' ? {mode: 'local' as const} : {
@@ -62,6 +58,13 @@ try {
         assert.deepEqual(run.ref, request.ref);
         const status = (await run.status()).status;
         const result = run.result('answer');
+        if (request.publicReceipt) {
+          const first = await result.deliveryAttempt(request.attemptId);
+          const second = await result.deliveryAttempt(request.attemptId);
+          await writeFile(request.output, JSON.stringify({pid: process.pid, ref: run.ref,
+            status, first, second, physicalStarts}));
+          return;
+        }
         const before = attempts();
         const saved = records();
         const first = await result.deliveryAttempt(request.attemptId);
@@ -101,72 +104,26 @@ try {
       const run = await client.start(program, {submissionRef});
       assert.equal((await run.wait()).status, 'succeeded');
       const result = run.result('answer');
-      if (request.observeCompletion) {
+      if (request.publicReceipt) {
         const reader = result.rows();
-        let baseline: ReturnType<typeof attempts> | undefined;
-        const terminal = holdDeliveryTerminator(request.entrance);
-        const iterator = reader[Symbol.asyncIterator]();
-        let priorRecordCid: string | undefined;
-        try {
-          assert.deepEqual(await iterator.next(), {done: false, value: {id: 1}});
-          assert.deepEqual(await iterator.next(), {done: false, value: {id: 2}});
-          assert.equal(reader.state(), 'prefix');
-          await terminal.reached;
-          assert(payloadDescriptor, 'the original payload reader was opened');
-          const {descriptor, dev, ino} = payloadDescriptor;
-          let originalStillOpen = false;
-          try {
-            const current = fs.fstatSync(descriptor, {bigint: true});
-            // A different file can already own this numeric descriptor.
-            originalStillOpen = current.dev === dev && current.ino === ino;
-          } catch (error) {
-            if (!error || typeof error !== 'object' || !('code' in error) || error.code !== 'EBADF') throw error;
-          }
-          assert.equal(originalStillOpen, false, 'the physical payload returns before the terminator');
-          const pending = records();
-          baseline = attempts();
-          const streaming = await result.deliveryAttempt(reader.attemptId);
-          assert(streaming.kind === 'found' && streaming.record);
-          assert.equal(streaming.attempt.attempt_id, reader.attemptId);
-          assert.equal(streaming.record.state, 'streaming');
-          assert.equal(streaming.record.sequence, 0);
-          assert.equal(streaming.record.result_delivery_receipt_cid, undefined);
-          assert.equal(streaming.record.delivery_attempt_cid, streaming.attempt.delivery_attempt_cid);
-          assert.equal(streaming.hostReleaseReceipt, null);
-          priorRecordCid = streaming.record.delivery_record_cid;
-          assert.deepEqual(records(), pending);
-          terminal.release();
-          assert.deepEqual(await iterator.next(), {done: true, value: undefined});
-        } finally {
-          terminal.restore();
-        }
+        assert.deepEqual(await Array.fromAsync(reader), [{id: 1}, {id: 2}]);
         assert.equal(reader.state(), 'complete');
-        assert(baseline && priorRecordCid);
-        const kept = records();
-        const [original] = baseline.rows;
-        assert.equal(baseline.rows.length, 1);
-        assert.equal(baseline.definitions, 1);
-        assert.equal(original.attempt.attempt_id, reader.attemptId);
-        assert.equal(original.grant.max_uses, 1);
-        assert.equal(original.usage.use_count, 1);
-        assert.deepEqual(original.usage.delivery_attempt_cids, [original.attempt.delivery_attempt_cid]);
         const observed = await result.deliveryAttempt(reader.attemptId);
         assert(observed.kind === 'found' && observed.record && observed.hostReleaseReceipt);
-        assert.deepEqual(observed.attempt, original.attempt);
+        assert.equal(observed.attempt.attempt_id, reader.attemptId);
+        assert.equal(observed.record.delivery_attempt_cid, observed.attempt.delivery_attempt_cid);
         assert.equal(observed.record.state, 'succeeded');
         assert.equal(observed.record.sequence, 1);
-        assert.equal(observed.record.prior_record_cid, priorRecordCid);
+        assert.equal(typeof observed.record.prior_record_cid, 'string');
         const receipt = observed.hostReleaseReceipt;
         const delivered = '{"id":1}\n{"id":2}\n';
         assert.equal(receipt.delivered_byte_count, Buffer.byteLength(delivered));
         assert.equal(receipt.delivered_sha256, hash(delivered));
         assert.equal(observed.record.result_delivery_receipt_cid, receipt.result_delivery_receipt_cid);
         assert.deepEqual(await result.deliveryAttempt(reader.attemptId), observed);
-        assert.deepEqual(attempts(), baseline);
-        assert.deepEqual(records(), kept);
         assert.equal((await run.status()).status, 'succeeded');
-        await writeFile(request.output, JSON.stringify({ref: run.ref, attemptId: reader.attemptId, observed,
-          admissions: baseline, records: [...kept.values()], counters: counters()}));
+        await writeFile(request.output, JSON.stringify({pid: process.pid, ref: run.ref,
+          attemptId: reader.attemptId, observed, physicalStarts}));
         return;
       }
 
@@ -224,6 +181,8 @@ try {
   });
 } finally {
   setDefaultCACertificates(authorities);
-  mock.restoreAll();
-  syncBuiltinESMExports();
+  if (!request.publicReceipt) {
+    mock.restoreAll();
+    syncBuiltinESMExports();
+  }
 }
