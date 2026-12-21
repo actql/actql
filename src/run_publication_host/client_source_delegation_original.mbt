@@ -305,19 +305,19 @@ fn decode_client_source_delegation_original(
 }
 
 ///|
-/// Inspect the original under the caller's current RunRead. Missing older
-/// evidence returns false. A present but foreign decision never permits replay.
-pub fn[E] observe_client_source_delegation_original(
+/// Return the original delegated Source row under the caller's current RunRead.
+/// Missing delegation returns None. A present but foreign decision never permits replay.
+pub fn[E] read_client_source_delegation_original(
   request : ClientRequestIdentity,
   definition : @publication.PublicationContract,
   read : (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E],
   fund : (Int32, Int32, Int32) -> Bool,
   custody_lost : E,
-) -> Result[Bool, E] {
+) -> Result[ClientJournalPhysicalExactRow?, E] {
   let point = client_source_acquisition_original_point(request, definition)
   let bound = CLIENT_SOURCE_ADMISSION_EVIDENCE_BYTES
   let row = match read(point.namespace_name, point.key, bound.to_int64()) {
-    Ok(None) => return Ok(false)
+    Ok(None) => return Ok(None)
     Ok(Some(row)) => row
     Err(issue) => return Err(issue)
   }
@@ -375,7 +375,13 @@ pub fn[E] observe_client_source_delegation_original(
         delegated = true
       }
     }
-    Ok(delegated)
+    Ok(
+      if delegated {
+        Some({ namespace_name: point.namespace_name, row, })
+      } else {
+        None
+      },
+    )
   } catch {
     _ => Err(custody_lost)
   }

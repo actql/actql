@@ -388,7 +388,7 @@ test "Source delegation commits with the Run and cold reads preserve its unstart
   assert_false(before.physical_start_claimed)
   let reads = Ref(0)
   assert_true(
-    @host.observe_client_source_delegation_original(
+    @host.read_client_source_delegation_original(
       request,
       before.definition,
       (table, key, limit) => {
@@ -399,7 +399,8 @@ test "Source delegation commits with the Run and cold reads preserve its unstart
       },
       (_, _, _) => true,
       @sqlite.Collision,
-    ).unwrap(),
+    )
+    is Ok(Some(_)),
   )
   assert_eq(reads.val, 1)
   let after = cold.retained(request).unwrap().unwrap()

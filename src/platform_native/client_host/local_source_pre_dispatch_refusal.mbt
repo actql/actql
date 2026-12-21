@@ -129,25 +129,16 @@ fn NativeClientRunJournal::read_source_delegation_receipt(
   run : NativeClientRunRecord,
   reads : NativeClientJournalReadAccess,
 ) -> Result[@host.ClientJournalPhysicalExactRow?, NativeClientRunJournalIssue] {
-  let receipt : Ref[@host.ClientJournalPhysicalExactRow?] = Ref(None)
   let read_access = Some(reads)
   let construction = run_metadata_construction(self.database, read_access)
-  @host.observe_client_source_delegation_original(
+  @host.read_client_source_delegation_original(
     run.request,
     run.definition,
     (table, key, limit) => {
-      self
-      .read_bounded_journal_point(
+      self.read_bounded_journal_point(
         { key: { namespace_name: table, key, }, max_body_bytes: limit, },
         read_access,
       )
-      .map(row => {
-        receipt.val = row.map(original => {
-          namespace_name: table,
-          row: original,
-        })
-        row
-      })
     },
     (bytes, nodes, depth) => {
       // Standalone Journals use the same bounded decoder without a scoped
@@ -159,15 +150,7 @@ fn NativeClientRunJournal::read_source_delegation_receipt(
       .unwrap_or(true)
     },
     NativeClientRunJournalIssue::CustodyLost,
-  ).bind(delegated => {
-    if !delegated {
-      Ok(None)
-    } else if receipt.val is Some(_) {
-      Ok(receipt.val)
-    } else {
-      Err(CustodyLost)
-    }
-  })
+  )
 }
 
 ///|

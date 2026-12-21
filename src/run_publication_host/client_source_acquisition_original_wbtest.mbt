@@ -211,7 +211,7 @@ fn verify_delegated_source_original(
   )
   let reads = Ref(0)
   let observe = (body, revision, fund) => {
-    observe_client_source_delegation_original(
+    read_client_source_delegation_original(
       request,
       definition,
       (table, key, _) => {
@@ -232,34 +232,35 @@ fn verify_delegated_source_original(
       inventory,
       (_, _, _) => Ok(()),
     ).unwrap()
-    assert_eq(observe(legacy, 0L, (_, _, _) => true), Ok(false))
+    assert_true(observe(legacy, 0L, (_, _, _) => true) is Ok(None))
   }
   let measured_nodes = Ref(0)
-  assert_eq(
-    observe(exact.body, 0L, (_, nodes, _) => {
+  let restored = observe(exact.body, 0L, (_, nodes, _) => {
       measured_nodes.val = nodes
       true
-    }),
-    Ok(true),
-  )
+    })
+    .unwrap()
+    .unwrap()
+  assert_eq(restored.namespace_name, exact.target.namespace_name)
+  assert_eq(restored.row.key, exact.target.key)
+  assert_eq(restored.row.revision, 0L)
+  assert_eq(restored.row.body, exact.body)
   if count == 3 {
     assert_true(measured_nodes.val > 128)
   }
-  assert_eq(
-    observe(exact.body, 1L, (_, _, _) => true),
-    Err("source custody refused"),
+  assert_true(
+    observe(exact.body, 1L, (_, _, _) => true) is Err("source custody refused"),
   )
-  assert_eq(
-    observe(exact.body, 0L, (_, _, _) => false),
-    Err("source custody refused"),
+  assert_true(
+    observe(exact.body, 0L, (_, _, _) => false) is Err("source custody refused"),
   )
   let swapped = @utf8.decode(exact.body).replace_all(
     old=original.physical_binding_cid,
     new=changed.physical_binding_cid,
   )
-  assert_eq(
-    observe(@utf8.encode(swapped), 0L, (_, _, _) => true),
-    Err("source custody refused"),
+  assert_true(
+    observe(@utf8.encode(swapped), 0L, (_, _, _) => true)
+    is Err("source custody refused"),
   )
   assert_eq(reads.val, if count == 1 { 5 } else { 4 })
 }
