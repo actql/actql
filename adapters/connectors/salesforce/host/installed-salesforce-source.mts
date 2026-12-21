@@ -51,8 +51,8 @@ type DiscoveryReply = Readonly<
   {kind: 'rethrow'; cause: unknown}>;
 type Runtime = SequenceOptions['moon'] & Readonly<{
   clientProgramDiscoverSalesforceResources(catalog: object, request: ResourceDiscoveryRequest,
-    authorize: (resource: string, subjectCid: string) => Promise<Awaited<ReturnType<Authorization['authorize']>> | undefined>,
-    current: () => void,
+    authorize: (resource: string, subjectCid: string) => ReturnType<Authorization['authorize']>,
+    visible: (resource: string) => boolean, current: () => void,
     peek: (decision: Peek['decision'], resource: string, fields: Peek['fields'], maxRows: number,
       maxBytes: number) => ReturnType<Site['peek']>): Promise<DiscoveryReply>;
   clientProgramSalesforceSite(namespace: string, principal: string, environment: string,
@@ -339,18 +339,12 @@ export async function loadInstalledSalesforceSource(profile: ProfileInput, {moon
   const discovery: ResourceDiscoveryHandler = async (input, visible) => {
     const {signal} = input.request;
     const reply = await moon.clientProgramDiscoverSalesforceResources(observation, input,
-      async (resource, subjectCid) => {
-        if (visible !== undefined && !visible(site.connection, resource)) return undefined;
-        return site.authorization.authorize('acquisition',
-          {connection: site.connection, resource, operation: 'read'}, {subjectCid, signal});
-      },
+      (resource, subjectCid) => site.authorization.authorize('acquisition',
+        {connection: site.connection, resource, operation: 'read'}, {subjectCid, signal}),
+      resource => visible?.(site.connection, resource) ?? true,
       () => signal?.throwIfAborted(),
-      async (decision, resource, fields, maxRows, maxBytes) => {
-        const preview = await site.peek({decision, resource, fields, maxRows, maxBytes, signal});
-        // A physical preview can outlive the Account that authorized its start.
-        if (visible !== undefined && !visible(site.connection, resource)) fail('ResourcePeekDenied');
-        return preview;
-      });
+      (decision, resource, fields, maxRows, maxBytes) =>
+        site.peek({decision, resource, fields, maxRows, maxBytes, signal}));
     if (reply.kind === 'rethrow') throw reply.cause;
     if (reply.kind === 'refused') fail(reply.code, reply.cause);
     return reply.value;

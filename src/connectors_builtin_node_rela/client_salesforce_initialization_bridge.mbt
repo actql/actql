@@ -588,9 +588,15 @@ async fn[T] salesforce_discovery_await(
 ///|
 async fn authorize_salesforce_discovery_read(
   authorize : (String, String) -> @js_async.Promise[SalesforceDiscoveryDecision],
+  visible : (String) -> Bool,
   name : String,
   subject : String,
 ) -> Result[SalesforceDiscoveryRead, SalesforceDiscoveryCause?] {
+  match salesforce_discovery_visibility(visible, name) {
+    Ok(false) => return Ok(ReadWithheld)
+    Err(cause) => return Err(Some(cause))
+    Ok(true) => ()
+  }
   salesforce_discovery_await((done, refused) => {
     salesforce_discovery_authorize(authorize, name, subject, done, refused)
   }).map(value => value.decode())
@@ -606,8 +612,31 @@ extern "js" fn salesforce_discovery_guard(
   #|}
 
 ///|
+extern "js" fn salesforce_discovery_check_visibility(
+  visible : (String) -> Bool,
+  name : String,
+  observed : (Bool) -> Result[Bool, SalesforceDiscoveryCause],
+  failed : (SalesforceDiscoveryCause) -> Result[Bool, SalesforceDiscoveryCause],
+) -> Result[Bool, SalesforceDiscoveryCause] =
+  #|(visible, name, observed, failed) => {
+  #|  try { return observed(visible(name)); }
+  #|  catch (cause) { return failed(cause); }
+  #|}
+
+///|
+fn salesforce_discovery_visibility(
+  visible : (String) -> Bool,
+  name : String,
+) -> Result[Bool, SalesforceDiscoveryCause] {
+  salesforce_discovery_check_visibility(visible, name, value => Ok(value), cause => {
+    Err(cause)
+  })
+}
+
+///|
 async fn salesforce_resource_disclose(
   authorize : (String, String) -> @js_async.Promise[SalesforceDiscoveryDecision],
+  visible : (String) -> Bool,
   current : () -> Unit,
   name : String,
   subject : String,
@@ -617,7 +646,7 @@ async fn salesforce_resource_disclose(
   if !salesforce_discovery_guard(current, remember) {
     return Err(cause.val)
   }
-  match authorize_salesforce_discovery_read(authorize, name, subject) {
+  match authorize_salesforce_discovery_read(authorize, visible, name, subject) {
     Ok(ReadDispatch(_)) =>
       if salesforce_discovery_guard(current, remember) {
         Ok(true)
@@ -812,6 +841,7 @@ async fn peek_salesforce_resource(
   max_rows : Double,
   max_bytes : Double,
   authorize : (String, String) -> @js_async.Promise[SalesforceDiscoveryDecision],
+  visible : (String) -> Bool,
   peek : (SalesforceDiscoveryDecision, String, FixedArray[String], Int32, Int32) -> @js_async.Promise[
     SalesforcePeekOutput,
   ],
@@ -827,7 +857,7 @@ async fn peek_salesforce_resource(
     _ => return salesforce_discovery_code(InvalidRequest)
   }
   let decision = match
-    authorize_salesforce_discovery_read(authorize, name, subject) {
+    authorize_salesforce_discovery_read(authorize, visible, name, subject) {
     Ok(ReadDispatch(decision)) => decision
     Ok(ReadWithheld) | Err(None) => return salesforce_discovery_code(PeekDenied)
     Err(Some(cause)) => return salesforce_discovery_rethrow(cause)
@@ -838,7 +868,13 @@ async fn peek_salesforce_resource(
         peek, decision, name, fields, rows, bytes, done, refused,
       )
     }) {
-    Ok(output) => salesforce_discovery_reply(output.wire(connection, name))
+    // The Account may change while the physical preview is in flight.
+    Ok(output) =>
+      match salesforce_discovery_visibility(visible, name) {
+        Ok(true) => salesforce_discovery_reply(output.wire(connection, name))
+        Ok(false) => salesforce_discovery_code(PeekDenied)
+        Err(cause) => salesforce_discovery_rethrow(cause)
+      }
     Err(Some(cause)) =>
       match cause.decode_peek_issue() {
         Some(issue) => salesforce_discovery_failure(issue, cause)
@@ -854,6 +890,7 @@ pub fn client_program_discover_salesforce_resources(
   catalog : @salesforce_host.InstalledSalesforceResourceCatalog,
   input : SalesforceDiscoveryInput,
   authorize : (String, String) -> @js_async.Promise[SalesforceDiscoveryDecision],
+  visible : (String) -> Bool,
   current : () -> Unit,
   peek : (SalesforceDiscoveryDecision, String, FixedArray[String], Int32, Int32) -> @js_async.Promise[
     SalesforcePeekOutput,
@@ -868,7 +905,7 @@ pub fn client_program_discover_salesforce_resources(
       return salesforce_discovery_code(WrongScope(issue))
     }
     let disclose = async fn(name, subject) {
-      salesforce_resource_disclose(authorize, current, name, subject)
+      salesforce_resource_disclose(authorize, visible, current, name, subject)
     }
     match request {
       ListResources(query, limit) =>
@@ -879,7 +916,8 @@ pub fn client_program_discover_salesforce_resources(
         )
       PeekResource(resource, fields, rows, bytes) =>
         peek_salesforce_resource(
-          principal, connection, resource, fields, rows, bytes, authorize, peek,
+          principal, connection, resource, fields, rows, bytes, authorize, visible,
+          peek,
         )
     }
   })
