@@ -555,6 +555,7 @@ fn acquisition_runtime_case(
               @local.Registration => "compute-source-registration"
               @local.Candidate => "compute-source-candidate"
               @local.Selection => "compute-source-selection"
+              @local.Deferred => "compute-source-deferred"
             }
           @resident.Compute(@resident.Source(@resident.Query(_))) =>
             "compute-source-query"

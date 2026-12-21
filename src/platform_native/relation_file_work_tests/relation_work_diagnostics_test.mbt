@@ -228,6 +228,7 @@ fn relation_work_issue(issue : @client.NativeClientSourceWorkIssue) -> String {
     WholeModelOutcomeExport(_) => "WholeModelOutcomeExport (original retained)"
     CaptureIdentity(_) => "CaptureIdentity (original retained)"
     AuthorizationDenied => "AuthorizationDenied"
+    CancelledBeforeStart => "CancelledBeforeStart"
     Normalization(_) => "unexpected export-only Normalization"
     NeedsOriginalReconciliation => "NeedsOriginalReconciliation"
     OriginalRunNotCurrent => "OriginalRunNotCurrent"
@@ -254,6 +255,7 @@ fn relation_return_adoption_label(
     Configuration(_) => "Adoption.Configuration; original custody retained"
     ForeignAccount => "Adoption.ForeignAccount; original custody retained"
     UninstalledBootstrapProfile => "Adoption.UninstalledBootstrapProfile"
+    LegacyHostRootFormat => "Adoption.LegacyHostRootFormat"
     CustodyLost => "Adoption.CustodyLost; original custody retained"
     SourceChanged => "Adoption.SourceChanged; original custody retained"
     AmbiguousInitialization => "Adoption.AmbiguousInitialization"
@@ -299,6 +301,7 @@ fn relation_return_work_label(
 ) -> String {
   match issue {
     Configuration => "Work.Configuration; original custody retained"
+    CancelledBeforeStart => "Work.CancelledBeforeStart"
     FileWorkSourceBinding => "Work.FileWorkSourceBinding"
     FileWorkControlQuote => "Work.FileWorkControlQuote"
     FileWorkEntry(_) => "Work.FileWorkEntry; original custody retained"
