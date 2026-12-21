@@ -207,7 +207,7 @@ pub fn[Issue] NativeOriginalModelCancellation::finish_acknowledged_http_cancella
   }
   @infer.cancel(active) |> ignore
   if !@infer.execution_stopped(active) &&
-    @infer.advance_cancelled(active, 31) is Err(issue) {
+    @infer.advance_cancelled(active, NATIVE_MODEL_TURN_STEPS) is Err(issue) {
     return Err(model_issue(Model(issue)))
   }
   guard @infer.execution_stopped(active) &&

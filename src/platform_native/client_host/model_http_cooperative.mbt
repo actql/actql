@@ -309,7 +309,7 @@ async fn NativeClientMockModelWork::drive_cooperative_model_http(
       value is @model.PhysicalUnknown(_) &&
       self.active is Some(active) {
       @infer.cancel(active) |> ignore
-      match @infer.advance_cancelled(active, 31) {
+      match @infer.advance_cancelled(active, NATIVE_MODEL_TURN_STEPS) {
         Ok(_) if @infer.execution_stopped(active) => observe_terminal()
         Err(issue) => return Err(model_issue(Model(issue)))
         Ok(_) => ()

@@ -1,4 +1,7 @@
 ///|
+const NATIVE_MODEL_TURN_STEPS : Int32 = 31
+
+///|
 // Caller retention inside the existing Native Host, not another Model,
 // Resource, Journal or cleanup owner. The installing caller funds this fixed
 // control and retains it before attempting open; the original Model read
@@ -1166,7 +1169,7 @@ pub fn NativeClientMockModelWork::advance(
   self
   .enter_managed_model_step(active)
   .bind(_ => {
-    let progress = @infer.advance(active, 31)
+    let progress = @infer.advance(active, NATIVE_MODEL_TURN_STEPS)
     self
     .leave_managed_model_step(active, progress is Ok(_))
     .bind(_ => progress.map_err(issue => Model(issue)))
@@ -1467,7 +1470,7 @@ pub fn NativeClientMockModelWork::close(
         }
         @infer.cancel(active) |> ignore
         if !@infer.execution_stopped(active) {
-          match @infer.advance_cancelled(active, 31) {
+          match @infer.advance_cancelled(active, NATIVE_MODEL_TURN_STEPS) {
             Ok(@infer.Failed(@infer.Model(@model.UnknownCalls), ..)) if self.provider_role
               is PortableHttp(_) &&
               @infer.execution_stopped(active) =>
