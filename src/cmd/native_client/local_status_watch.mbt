@@ -208,7 +208,7 @@ fn local_status_watch_end() -> Bool {
 extern "C" fn local_status_watch_interrupted_ffi() -> Bool = "actql_native_client_status_watch_interrupted"
 
 ///|
-fn local_status_watch_now() -> Int64 {
+fn local_monotonic_now() -> Int64 {
   match @clock.read(true) {
     Ok(time) => time.milliseconds().unwrap_or(-1L)
     Err(_) => -1L
@@ -245,7 +245,7 @@ async fn local_watch_saved_run_status(
   let wire = local_status_watch_loop(options, {
     read_original,
     current,
-    now_ms: local_status_watch_now,
+    now_ms: local_monotonic_now,
     pause_ms: local_status_watch_pause,
     interrupted: local_status_watch_interrupted_ffi,
     progress: wire => {

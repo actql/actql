@@ -91,8 +91,25 @@ pub fn Root::observe_file(
   self : Root,
   name : String,
 ) -> Result[NativeFileObservation, NativeFilesystemIssue] {
+  self.observe_named_file(name, false)
+}
+
+///|
+pub fn Root::observe_file_component(
+  self : Root,
+  name : String,
+) -> Result[NativeFileObservation, NativeFilesystemIssue] {
+  self.observe_named_file(name, true)
+}
+
+///|
+fn Root::observe_named_file(
+  self : Root,
+  name : String,
+  ordinary : Bool,
+) -> Result[NativeFileObservation, NativeFilesystemIssue] {
   self
-  .child_path(name)
+  .child_path(name, ordinary~)
   .bind(self.primitives.name_info)
   .bind(value => {
     guard value is Some(stat) &&
@@ -123,7 +140,7 @@ pub fn NativeFileObservation::check_current(
   self : NativeFileObservation,
 ) -> Result[Unit, NativeFilesystemIssue] {
   self.root
-  .observe_file(self.name)
+  .observe_file_component(self.name)
   .bind(current => {
     if managed_file_stat_matches(self.stat, current.stat) {
       Ok(())
@@ -142,7 +159,7 @@ pub fn NativeFileObservation::open_reader_with_custody(
   .map_err(reader_open_failure)
   .bind(_ => {
     self.root
-    .open_reader_with_custody(self.name, local_generation(self.stat))
+    .open_file_reader_with_custody(self.name, local_generation(self.stat))
     .bind(reader => {
       match self.check_reader(reader) {
         Ok(_) => Ok(reader)
@@ -179,5 +196,31 @@ pub fn NativeFileObservation::check_reader(
         Err(GenerationMismatch)
       }
     })
+  })
+}
+
+///|
+pub fn NativeFileObservation::modified(
+  self : Self,
+) -> Result[(Int64, Int32), NativeFilesystemIssue] {
+  Ok((self.stat.modified.seconds, self.stat.modified.nanoseconds))
+}
+
+///|
+/// Classify the named entry with the installed non-following stat port.
+pub fn Root::directory_entry_kind(
+  self : Root,
+  name : String,
+) -> Result[NativeDirectoryMemberKind?, NativeFilesystemIssue] {
+  self
+  .child_path(name, ordinary=true)
+  .bind(self.primitives.name_info)
+  .bind(value => {
+    match value {
+      Some(stat) if local_mode_is(stat, 0o040000U) => Ok(Some(Directory))
+      Some(stat) if local_mode_is(stat, 0o100000U) => Ok(Some(File))
+      Some(_) => Ok(None)
+      None => Err(GenerationMismatch)
+    }
   })
 }

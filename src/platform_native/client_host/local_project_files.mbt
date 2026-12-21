@@ -589,3 +589,59 @@ async fn receive_project_directory(
   }
   refusal
 }
+
+///|
+pub fn NativeLocalFileRun::prepare_project_directory(
+  self : Self,
+  journal : NativeLocalJournalCapture,
+  environment : @checked.CheckEnvironment,
+  principal : String,
+  scope : String,
+  open_directory : NativeLocalProjectDirectoryOpen,
+  visibility~ : ((String, String) -> Bool)? = None,
+  physical_workspace~ : Int64 = 0L,
+) -> Result[
+  (
+    @checked.CheckEnvironment,
+    @source_publication.PreparedPublishedQueryEnvironment,
+    String,
+  )?,
+  NativeLocalFilePreparationIssue,
+] {
+  guard journal.opening is JournalAcquired(host) else {
+    return Err(Environment)
+  }
+  if host.session.retained_product.bind(product => product.operator_source)
+    is Some(_) {
+    return Ok(None)
+  }
+  let visible = visibility.unwrap_or((connection, resource) => {
+    journal.authorize_in_original_read({
+      principal,
+      connection,
+      resource,
+      operation: "read",
+    })
+    is Ok(@authorization.Allow(_))
+  })
+  journal
+  .prepare_project_listings(
+    open_directory,
+    environment,
+    principal,
+    scope,
+    visible,
+    physical_workspace~,
+  )
+  .map_err(_ => Environment)
+  .map(result => {
+    result.map(prepared => {
+      self.project_site = Some(prepared.site)
+      (
+        prepared.check.environment,
+        prepared.check.prepared,
+        prepared.check.publication,
+      )
+    })
+  })
+}

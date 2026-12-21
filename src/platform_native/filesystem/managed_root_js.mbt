@@ -251,8 +251,25 @@ pub fn Root::open_child_with_custody(
   self : Root,
   name : String,
 ) -> Result[Root, NativeRootOpenFailure] {
+  self.open_named_child_with_custody(name, false)
+}
+
+///|
+pub fn Root::open_directory_component_with_custody(
+  self : Root,
+  name : String,
+) -> Result[Root, NativeRootOpenFailure] {
+  self.open_named_child_with_custody(name, true)
+}
+
+///|
+fn Root::open_named_child_with_custody(
+  self : Root,
+  name : String,
+  ordinary : Bool,
+) -> Result[Root, NativeRootOpenFailure] {
   self
-  .child_path(name)
+  .child_path(name, ordinary~)
   .bind(path => {
     observe_local_directory(self.primitives, path, self.private).map(original => {
       primitives: self.primitives,

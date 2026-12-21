@@ -75,3 +75,29 @@ pub fn NativeFileObservation::command_component_member(
 ) -> Result[NativeObservedComponentMember, NativeFilesystemIssue] {
   Err(UnsupportedTarget)
 }
+
+///|
+#cfg(not(target="js"))
+pub fn Root::observe_file_component(
+  _self : Root,
+  _name : String,
+) -> Result[NativeFileObservation, NativeFilesystemIssue] {
+  Err(UnsupportedTarget)
+}
+
+///|
+#cfg(not(target="js"))
+pub fn NativeFileObservation::modified(
+  _self : Self,
+) -> Result[(Int64, Int32), NativeFilesystemIssue] {
+  Err(UnsupportedTarget)
+}
+
+///|
+#cfg(not(target="js"))
+pub fn Root::directory_entry_kind(
+  _self : Root,
+  _name : String,
+) -> Result[NativeDirectoryMemberKind?, NativeFilesystemIssue] {
+  Err(UnsupportedTarget)
+}

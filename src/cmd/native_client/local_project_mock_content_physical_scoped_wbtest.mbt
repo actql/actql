@@ -1198,7 +1198,7 @@ fn native_mock_readme_content_join_adopt(
         Some(
           (
             "2026-10-26T00:00:00.000Z",
-            local_status_watch_now(),
+            local_monotonic_now(),
             "explicit-native-component-issuer",
           ),
         )
@@ -1279,7 +1279,7 @@ fn native_mock_readme_content_join_adopt(
         first.request,
         "explicit-native-component-issuer",
         "2026-10-26T00:00:00.000Z",
-        local_status_watch_now(),
+        local_monotonic_now(),
         16384,
         1024,
         20,
@@ -1302,7 +1302,7 @@ fn native_mock_readme_content_join_adopt(
           first.request,
           "explicit-native-component-issuer",
           "2026-10-26T00:00:00.000Z",
-          local_status_watch_now(),
+          local_monotonic_now(),
           16384,
           1024,
           20,
@@ -1411,7 +1411,7 @@ fn native_mock_readme_content_join_adopt(
         max_text_units: 65536,
       },
       1048576,
-      local_status_watch_now,
+      local_monotonic_now,
       () => {
         if raw_store {
           "2026-10-26T00:00:00.001Z"
@@ -1451,7 +1451,7 @@ fn native_mock_readme_content_join_adopt(
           "sha256:" + "a".repeat(64),
           1,
           "2026-10-26T00:00:00.001Z",
-          local_status_watch_now(),
+          local_monotonic_now(),
           {
             max_bytes: 65536,
             max_nodes: 4096,
@@ -1837,7 +1837,7 @@ fn native_mock_readme_content_join_adopt(
             "ACTQL_TEST_NATIVE_LOOKUP_COMPLETION",
           ) ==
           Some("1") {
-          Some(("2026-10-26T00:00:00.002Z", local_status_watch_now()))
+          Some(("2026-10-26T00:00:00.002Z", local_monotonic_now()))
         } else {
           None
         },

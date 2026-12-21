@@ -73,7 +73,7 @@ pub fn Root::observe_file(
   if !valid_object_name(name) {
     return Err(InvalidName)
   }
-  self.observe_file_component(name)
+  self.observe_named_file(name)
 }
 
 ///|
@@ -85,6 +85,14 @@ pub fn Root::observe_file_component(
   if !valid_file_component(name) {
     return Err(InvalidName)
   }
+  self.observe_named_file(name)
+}
+
+///|
+fn Root::observe_named_file(
+  self : Root,
+  name : String,
+) -> Result[NativeFileObservation, NativeFilesystemIssue] {
   let bytes = @utf8.encode(name)
   let stat = observe_file_ffi(self, bytes, bytes.length())
   let kind = observed_file_kind_ffi(stat)
@@ -245,10 +253,14 @@ extern "C" fn observed_file_mtime_nanos_ffi(
 ) -> Int32 = "actql_native_filesystem_observed_file_mtime_nanos"
 
 ///|
-pub fn NativeFileObservation::modified(self : Self) -> (Int64, Int32) {
-  (
-    observed_file_mtime_seconds_ffi(self.stat),
-    observed_file_mtime_nanos_ffi(self.stat),
+pub fn NativeFileObservation::modified(
+  self : Self,
+) -> Result[(Int64, Int32), NativeFilesystemIssue] {
+  Ok(
+    (
+      observed_file_mtime_seconds_ffi(self.stat),
+      observed_file_mtime_nanos_ffi(self.stat),
+    ),
   )
 }
 

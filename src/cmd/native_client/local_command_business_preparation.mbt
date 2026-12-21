@@ -419,8 +419,13 @@ fn LocalCommandPreparationOriginal::project_directory_context(
     return (environment, None)
   }
   match
-    self.file.prepare_native_project_directory(
-      capture, environment, principal, scope,
+    self.file.prepare_project_directory(
+      capture,
+      environment,
+      principal,
+      scope,
+      open_native_project_directory,
+      physical_workspace=native_project_directory_workspace(),
     ) {
     Ok(Some((environment, publication, wire))) =>
       (environment, Some((publication, wire)))

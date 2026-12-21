@@ -23,3 +23,12 @@ pub fn Root::require_current_original_read(
 ) -> Result[Unit, NativeFilesystemIssue] {
   Err(UnsupportedTarget)
 }
+
+///|
+#cfg(not(target="js"))
+pub fn Root::open_directory_component_with_custody(
+  _self : Root,
+  _name : String,
+) -> Result[Root, NativeRootOpenFailure] {
+  Err({ original_issue: UnsupportedTarget, root: None, })
+}

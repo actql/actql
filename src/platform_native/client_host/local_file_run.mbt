@@ -141,25 +141,17 @@ pub fn NativeLocalFileRun::prepare_adopted_source_context(
       policy.source_diagnostic_visibility(journal),
     )
     match
-      journal.prepare_project_listings(
-        original,
+      self.prepare_project_directory(
+        journal,
         context.environment,
         principal,
         scope,
-        visibility,
+        original,
+        visibility=Some(visibility),
       ) {
-      Ok(Some(prepared)) => {
-        self.project_site = Some(prepared.site)
-        return Ok(
-          (
-            prepared.check.environment,
-            prepared.check.prepared,
-            prepared.check.publication,
-          ),
-        )
-      }
+      Ok(Some(prepared)) => return Ok(prepared)
       Ok(None) => ()
-      Err(_) => return Err(Environment)
+      Err(issue) => return Err(issue)
     }
   }
   self.prepare_request_source_context(

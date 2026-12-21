@@ -1,59 +1,4 @@
 ///|
-#cfg(target="native")
-pub fn NativeLocalFileRun::prepare_native_project_directory(
-  self : Self,
-  journal : NativeLocalJournalCapture,
-  environment : @checked.CheckEnvironment,
-  principal : String,
-  scope : String,
-) -> Result[
-  (
-    @checked.CheckEnvironment,
-    @source_publication.PreparedPublishedQueryEnvironment,
-    String,
-  )?,
-  NativeLocalFilePreparationIssue,
-] {
-  guard journal.opening is JournalAcquired(host) else {
-    return Err(Environment)
-  }
-  if host.session.retained_product.bind(product => product.operator_source)
-    is Some(_) {
-    return Ok(None)
-  }
-  let visible = (connection, resource) => {
-    journal.authorize_in_original_read({
-      principal,
-      connection,
-      resource,
-      operation: "read",
-    })
-    is Ok(@authorization.Allow(_))
-  }
-  journal
-  .prepare_project_listings(
-    open_native_project_directory,
-    environment,
-    principal,
-    scope,
-    visible,
-    physical_workspace=native_project_directory_workspace(),
-  )
-  .map_err(_ => Environment)
-  .map(result => {
-    result.map(prepared => {
-      self.project_site = Some(prepared.site)
-      (
-        prepared.check.environment,
-        prepared.check.prepared,
-        prepared.check.publication,
-      )
-    })
-  })
-}
-
-///|
-#cfg(target="native")
 fn native_project_directory_workspace() -> Int64 {
   // The recursive walk retains at most one Root/stream, current component and
   // prefix per level. The file reader reuses a single bounded chunk.
@@ -61,9 +6,8 @@ fn native_project_directory_workspace() -> Int64 {
 }
 
 ///|
-#cfg(target="native")
 priv struct NativeProjectDirectoryWalk {
-  limits : NativeLocalProjectDirectoryLimits
+  limits : @local_host.NativeLocalProjectDirectoryLimits
   content : Bool
   cleanup : Array[() -> Bool]
   mut entries : Int64
@@ -73,7 +17,6 @@ priv struct NativeProjectDirectoryWalk {
 }
 
 ///|
-#cfg(target="native")
 fn NativeProjectDirectoryWalk::retire_last(self : Self) -> Bool {
   guard self.cleanup.last() is Some(close) && close() else { return false }
   ignore(self.cleanup.pop())
@@ -81,13 +24,12 @@ fn NativeProjectDirectoryWalk::retire_last(self : Self) -> Bool {
 }
 
 ///|
-#cfg(target="native")
 fn open_native_project_directory(
   path : String,
   content : Bool,
   current : () -> Bool,
-  limits : NativeLocalProjectDirectoryLimits,
-) -> NativeLocalProjectDirectory {
+  limits : @local_host.NativeLocalProjectDirectoryLimits,
+) -> @local_host.NativeLocalProjectDirectory {
   let cleanup = []
   let stopping = Ref(false)
   let entered = Ref(false)
@@ -115,17 +57,19 @@ fn open_native_project_directory(
         return false
       }
       entered.val = true
-      let start = native_file_monotonic_now()
+      let start = local_monotonic_now()
       guard start >= 0L else { return false }
       let check = () => {
-        let now = native_file_monotonic_now()
+        let now = local_monotonic_now()
         !stopping.val &&
         current() &&
         now >= start &&
         now - start <= limits.duration_ms.to_int64()
       }
       let root = match
-        @filesystem.open_root_in_current_read_context_with_custody(path, 512) {
+        @local_filesystem.open_root_in_current_read_context_with_custody(
+          path, 512,
+        ) {
         Ok(root) => {
           cleanup.push(() => root.close() is Ok(_))
           root
@@ -145,10 +89,9 @@ fn open_native_project_directory(
 }
 
 ///|
-#cfg(target="native")
 fn NativeProjectDirectoryWalk::visit(
   self : Self,
-  root : @filesystem.Root,
+  root : @local_filesystem.Root,
   prefix : String,
   depth : Int32,
   check : () -> Bool,
@@ -205,10 +148,9 @@ fn NativeProjectDirectoryWalk::visit(
 }
 
 ///|
-#cfg(target="native")
 fn NativeProjectDirectoryWalk::observe(
   self : Self,
-  root : @filesystem.Root,
+  root : @local_filesystem.Root,
   name : String,
   relative : String,
   check : () -> Bool,
@@ -216,11 +158,11 @@ fn NativeProjectDirectoryWalk::observe(
 ) -> Result[Unit, Unit] {
   guard self.files > 0 &&
     root.observe_file_component(name) is Ok(observation) &&
-    observation.generation() is Ok({ size, .. }) else {
+    observation.generation() is Ok({ size, .. }) &&
+    observation.modified() is Ok((seconds, nanos)) else {
     return Err(())
   }
   self.files -= 1
-  let (seconds, nanos) = observation.modified()
   let reader = match observation.open_reader_with_custody() {
     Ok(reader) => {
       self.cleanup.push(() => reader.close() is Ok(_))
@@ -262,9 +204,8 @@ fn NativeProjectDirectoryWalk::observe(
 }
 
 ///|
-#cfg(target="native")
 fn native_project_directory_content_version(
-  reader : @filesystem.Reader,
+  reader : @local_filesystem.Reader,
   size : Int64,
   current : () -> Bool,
 ) -> String? {
@@ -286,7 +227,6 @@ fn native_project_directory_content_version(
 }
 
 ///|
-#cfg(target="native")
 fn native_project_file_media(name : String) -> String {
   let dot = name.rev_find(".")
   let extension = match dot {
