@@ -353,7 +353,8 @@ fn NativeLocalEffectResumeOriginal::complete_recovered_file_effect(
   }
   let set = match original.issue_applied_file_effect_set(members) {
     Ok(value) => value
-    Err(_) => return Err(Construction)
+    Err(issue) =>
+      return Err(Completion(FileEffectReceiptUnavailable(Set(issue))))
   }
   let final_evidence = match
     original.admit_file_effect_final(
@@ -426,15 +427,14 @@ fn NativeLocalEffectResumeOriginal::complete_recovered_file_effect(
       Ok(value) => value
       Err(issue) => return Err(Service(@native_publication.Issuance(issue)))
     }
-    match
+    let claim = match
       self.claim_for_recovered_file_publication(
         publisher,
         expected_revision=Some(self.record.revision),
       ) {
-      Ok(_) => ()
+      Ok(value) => value
       Err(issue) => return Err(issue)
     }
-    guard self.action is Some(Claimed(claim)) else { return Err(Construction) }
     match
       @native_publication.commit_recovered_effectful_index_native(
         service,
@@ -647,7 +647,8 @@ fn recover_prepared_file_effect_bindings(
         schema_original=Some(schema_original),
       ) {
       Ok(value) => value
-      Err(_) => return Err(Construction)
+      Err(issue) =>
+        return Err(Completion(FileEffectOutputFailed(Binding(issue))))
     }
     bindings.push(binding)
   }
@@ -659,7 +660,10 @@ fn NativeLocalEffectResumeOriginal::claim_for_recovered_file_publication(
   self : Self,
   publisher : NativeLocalPublisherBinding,
   expected_revision~ : Int64? = None,
-) -> Result[Unit, NativeLocalSavedEffectPublicationIssue] {
+) -> Result[
+  NativeClientEffectResumeClaim,
+  NativeLocalSavedEffectPublicationIssue,
+] {
   let claimed = publisher.with_original_journal_read((host, _) => {
     if !physical_equal(host, self.host) {
       return Err(SelectionMismatch)
@@ -667,8 +671,8 @@ fn NativeLocalEffectResumeOriginal::claim_for_recovered_file_publication(
     Ok(self.claim_original_resume(30000L, expected_revision~))
   })
   match claimed {
-    Ok(Ok(Claimed(_))) => Ok(())
-    Ok(Ok(_)) => Err(Construction)
+    Ok(Ok(Claimed(claim))) => Ok(claim)
+    Ok(Ok(Busy | SettlementOnly(_))) => Err(Construction)
     Ok(Err(issue)) => Err(Original(issue))
     Err(issue) => Err(Publisher(issue))
   }
