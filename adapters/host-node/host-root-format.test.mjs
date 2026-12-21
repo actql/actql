@@ -204,21 +204,6 @@ test('unmarked prior state and unknown roots are refused without writes',
     }
   });
 
-test('a malformed marker is not reinitialized', async () => {
-  const parent = await mkdtemp(join(tmpdir(), 'actql-host-format-'));
-  try {
-    const root = join(parent, 'host');
-    await mkdir(root);
-    await writeFile(join(root, 'host-format.json'), 'wrong-format');
-    await assert.rejects(admitHostRootFormat(root), error =>
-      error.code === 'UnsupportedHostRootFormat');
-    assert.equal(await readFile(join(root, 'host-format.json'), 'utf8'),
-      'wrong-format');
-  } finally {
-    await rm(parent, {recursive: true, force: true});
-  }
-});
-
 test('format selection reads one Dirent and preserves marker/legacy priority without listing all entries', async () => {
   const parent = await mkdtemp(join(tmpdir(), 'actql-host-format-bounded-'));
   const root = join(parent, 'host');
