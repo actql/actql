@@ -1794,6 +1794,7 @@ jobs:
           TMPDIR: ${{ github.workspace }}/_build
         run: node scripts/generate-client-host-wire.mjs
       - name: Stage the Native adopter for source-backed Local tests
+        id: distribution-local-runtime
         uses: ./.github/actions/stage-linux-local-runtime
         with:
           artifact-id: ${{ needs.native-cli-linux-local.outputs.artifact-id }}
@@ -1803,7 +1804,7 @@ jobs:
           manifest-sha256: ${{ needs.native-cli-linux-local.outputs.manifest-sha256 }}
           test-cli-path: ${{ runner.temp }}/client-native-local/actql-native-client
       - name: Test source-backed distribution contracts
-        if: ${{ !cancelled() && steps.distribution-preparation.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.distribution-preparation.outcome == 'success' && steps.distribution-local-runtime.outcome == 'success' }}
         env:
           TMPDIR: ${{ github.workspace }}/_build
           ACTQL_TEST_LOCAL_NODE_PREBUILT: '1'

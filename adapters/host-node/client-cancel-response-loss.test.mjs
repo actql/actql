@@ -290,6 +290,9 @@ for (const transport of ['in-process', 'https']) {
     });
     assert.deepEqual(f.counts(), {cancelCalls: 2, submits: 0});
     assert.deepEqual(sdk.explainCancellation(accepted), expected);
+  });
+
+  test(`${transport}: Run cancellation explains the original already-terminal Run`, async t => {
     const terminal = await fixture(t, transport, undefined, {physicalStart: true, terminal: true});
     const reply = await terminal.execution.cancel(terminal.cancelOptions());
     assert.deepEqual(sdk.explainCancellation(reply), {

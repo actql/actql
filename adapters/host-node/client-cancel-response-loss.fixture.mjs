@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
 import {generateKeyPairSync} from 'node:crypto';
-import {mkdir, mkdtemp, readFile, rm} from 'node:fs/promises';
+import {mkdir, mkdtemp, readFile, realpath, rm} from 'node:fs/promises';
 import {createServer} from 'node:http';
 import {createServer as createTlsServer} from 'node:https';
 import {registerHooks} from 'node:module';
@@ -72,18 +72,25 @@ globalThis[fixtureKey] = (original, local, [options, ...args]) => {
   }}, ...args);
   return local ? {...port, perform: (...request) => fixture.perform(port, request)} : port;
 };
-const hook = registerHooks({resolve(specifier, context, next) {
-  const resolved = next(specifier, context);
-  const url = wrappers.get(resolved.url);
-  return url === undefined ? resolved : {url, shortCircuit: true};
-}});
-const {connectEmbeddedLocal, openInstalledRemoteHttpHost} = await import('./embedded-local.mjs');
-hook.deregister();
+let heldHost;
+function loadHeldHost() {
+  // The in-flight cases still depend on a hold after the original reservation.
+  if (heldHost === undefined) {
+    const hook = registerHooks({resolve(specifier, context, next) {
+      const resolved = next(specifier, context);
+      const url = wrappers.get(resolved.url);
+      return url === undefined ? resolved : {url, shortCircuit: true};
+    }});
+    heldHost = import('./embedded-local.mjs').finally(() => hook.deregister());
+  }
+  return heldHost;
+}
 
 export async function fixture(t, transport, loss, {physicalStart = false, terminal = false,
   reply = null, runId = 'saved-run', targetOperation = 'cancel', cancelResponseCache,
   transformCancelReply, transformRunReply, transformLookupReply} = {}) {
-  const directory = await mkdtemp(join(tmpdir(), 'actql-cancel-loss-'));
+  const fixtureRoot = await mkdtemp(join(tmpdir(), 'actql-cancel-loss-'));
+  const directory = terminal ? join(await realpath(fixtureRoot), 'host') : fixtureRoot;
   let database, host, server, client;
   const reached = Promise.withResolvers(), release = Promise.withResolvers();
   const cut = physicalStart ? 'physical_start_reserved' : 'dispatch_reserved';
@@ -102,7 +109,7 @@ export async function fixture(t, transport, loss, {physicalStart = false, termin
     }
     await host?.close();
     database?.close();
-    await rm(directory, {recursive: true, force: true});
+    await rm(fixtureRoot, {recursive: true, force: true});
   });
   let authorized = true, cancelAllowed = true, cancelCalls = 0, submits = 0, credentialFailure;
   const operations = [];
@@ -141,14 +148,39 @@ export async function fixture(t, transport, loss, {physicalStart = false, termin
       return value;
     },
   };
-  boundary = opening;
+  boundary = terminal ? undefined : opening;
   try {
-    if (transport === 'in-process') {
-      client = await connectEmbeddedLocal({mode: 'local', owner: 'local', installation});
+    let openRemote;
+    if (terminal) {
+      const {adoptValuesHost} = await import('./fixtures/adopted-values-host.mjs');
+      const accountPath = await adoptValuesHost(directory, {
+        cancellation: true, configuredHttps: transport === 'https', resultNames: ['main'],
+      });
+      if (transport === 'in-process') {
+        const {open} = await import('@actql/node');
+        client = await open({stateDir: directory});
+      } else {
+        assert.equal(transport, 'https');
+        const {openInstalledRemoteHttpHost} = await import('@actql/local-node/http-host');
+        const account = await readFile(accountPath);
+        openRemote = () => openInstalledRemoteHttpHost({directory,
+          authenticate: header => header === 'Bearer test-token' ? 'operator' : undefined, authorization: {
+            principal: 'operator', connection: 'cli', realization: 'source-free-values',
+            currentAccount: subject => authorized && subject === 'operator' ? account : undefined,
+          }});
+      }
     } else {
-      host = await openInstalledRemoteHttpHost({...installation,
-        authenticate: () => principal, loopbackHttp: transport === 'http',
-        workspaceId: transport === 'http' ? 'local' : undefined});
+      const {connectEmbeddedLocal, openInstalledRemoteHttpHost} = await loadHeldHost();
+      if (transport === 'in-process') {
+        client = await connectEmbeddedLocal({mode: 'local', owner: 'local', installation});
+      } else {
+        openRemote = () => openInstalledRemoteHttpHost({...installation,
+          authenticate: () => principal, loopbackHttp: transport === 'http',
+          workspaceId: transport === 'http' ? 'local' : undefined});
+      }
+    }
+    if (openRemote !== undefined) {
+      host = await openRemote();
       const serve = (request, response) => {
         const operation = request.url.split('/').at(-1);
         const phase = phaseFor(operation);
