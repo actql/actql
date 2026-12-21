@@ -360,18 +360,18 @@ async function installation(t: TestContext, {readable = ['Test_Record__c'], adop
     item.path!.startsWith('/services/data/v62.0/query'));
   const connection = `salesforce:${org.orgId}`;
   let adoption: Promise<{directory: string; account: Buffer}> | undefined;
-  const adoptInstalledSource = async () => {
+  const adoptInstalledSource = async (site = siteDocument) => {
     const directory = join(root, 'adopted');
     const environment = await withHttpsSiteSourceFixture({profilePath,
       packageDirectory: fileURLToPath(salesforceLocalPackage), principalId: owner, resolveSecret: secret},
     source => source.environmentWire);
     const account = await adoptHttpsSiteForTest({directory,
-      profile: JSON.parse(await readFile(profilePath, 'utf8')), site: siteDocument, environment,
+      profile: JSON.parse(await readFile(profilePath, 'utf8')), site, environment,
       realization: salesforceSourceRealization, sourceConnection: connection, resources: adoptedReadable,
       results: ['records'], resultBytes: adoptedResultBytes, siteFile: basename(sitePath), principal: owner});
     return {directory, account};
   };
-  const adopt = () => adoption ??= adoptInstalledSource();
+  const adopt = (site?: typeof siteDocument) => adoption ??= adoptInstalledSource(site);
   const openAdopted = async (transport: SourceTransport, observe?: LocalRunObserver) => {
     const {directory, account} = await adopt();
     if (transport === 'local') {
@@ -1580,30 +1580,34 @@ test('a lost read permission acquires nothing and discloses nothing',
     assert.equal(setup.queries().length, 0);
   });
 
-test('a publication of another connection or Site generation is refused',
-  async t => {
-    const setup = await installation(t);
-    await setup.publish();
-    for (const change of [{siteGeneration: 2},
-      {connectionRevision: 'connection-revision-b'},
-      {orgId: '00D000000000009EAA'}]) {
-      await writeFile(setup.sitePath, JSON.stringify({...setup.siteDocument,
-        ...change}));
-      let originalFailure;
-      await assert.rejects(setup.open(), error => {
-        originalFailure = error as HostError;
-        assert.equal((error as HostError).code, 'InstalledHostInitializationFailed');
-        assert.equal((error as HostError).primaryFailure!.code, 'ForeignSalesforceDeclaration');
-        assert.strictEqual((error as HostError).cause, (error as HostError).primaryFailure);
-        const field = {siteGeneration: 'site_generation',
-          connectionRevision: 'connection_revision', orgId: 'org_id'}[Object.keys(change)[0]];
-        assert.deepEqual((error as HostError).primaryFailure!.fields, [field]);
+testAdoptedSource('a publication of another connection or Site generation is refused',
+  async (t, transport) => {
+    for (const [change, field] of [
+      [{siteGeneration: 2}, 'site_generation'],
+      [{connectionRevision: 'connection-revision-b'}, 'connection_revision'],
+      [{orgId: '00D000000000009EAA'}, 'org_id'],
+    ] as const) {
+      const setup = await installation(t);
+      await setup.publish();
+      // Native adopts the changed Site with the original publication and environment.
+      await setup.adopt({...setup.siteDocument, ...change});
+      const before = setup.org.seen.length;
+      let originalFailure: HostError | undefined;
+      await assert.rejects(setup.openAdopted(transport), error => {
+        const failure = error as HostError;
+        originalFailure = failure;
+        assert.equal(failure.code, 'InstalledHostInitializationFailed');
+        assert.equal(failure.primaryFailure?.code, 'ForeignSalesforceDeclaration');
+        assert.strictEqual(failure.cause, failure.primaryFailure);
+        assert.deepEqual(failure.primaryFailure?.fields, [field]);
         return true;
       }, JSON.stringify(change));
-      assert.equal((await originalFailure!.cleanupHandle!.retry()).pending, false,
+      assert.ok(originalFailure?.cleanupHandle);
+      assert.equal((await originalFailure.cleanupHandle.retry()).pending, false,
         'the same refused initialization must retire before another generation');
+      assert.equal(setup.org.seen.length, before);
+      assert.equal(setup.queries().length, 0);
     }
-    assert.equal(setup.queries().length, 0);
   });
 
 testAdoptedSource('an altered Salesforce publication refuses Host startup without provider I/O',
