@@ -371,7 +371,7 @@ pub fn[E] NativeLocalJournalCapture::publish_completed_original_model_values(
 
 ///|
 /// Publish completed Model Work through its original terminal.
-fn[E] NativeLocalJournalCapture::publish_completed_original_model(
+pub fn[E] NativeLocalJournalCapture::publish_completed_original_model(
   self : Self,
   operation : NativeLocalStoreOperation,
   publisher : NativeLocalPublisherBinding,

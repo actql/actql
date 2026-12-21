@@ -224,14 +224,17 @@ async fn InstalledLocalSubmission::run_original_model(
   attempt : String,
   original : InstalledLocalModelRequest,
   requirements : @client.ClientLocalRequirements?,
-  file_entry : @installed_host.NativeClientRelationFileWorkEntry?,
+  file_entry : (
+    @installed_host.NativeClientRelationFileWorkEntry,
+    Array[String],
+  )?,
   namespace_id : String,
   contracts : @client.ClientInstalledSequenceContracts,
   assets : @host.ClientLocalProductAssets,
   now : () -> Double,
   yield_turn : async () -> Bool noraise,
 ) -> Result[
-  @installed_host.NativeClientValuesWork?,
+  @installed_host.NativeCompletedOriginalModelWork,
   InstalledLocalSubmissionIssue,
 ] noraise {
   guard self.managed is Some(managed) && self.model.work.is_empty() else {
@@ -281,24 +284,26 @@ async fn InstalledLocalSubmission::run_original_model(
     Ok(value) => value
     Err(issue) => return Err(ModelWork(issue))
   }
-  operation.with_original_business_async(
+  operation.with_original_model_work(
+    namespace_id,
+    @host.client_request_authority_scope_cid(request),
+    @publication.publication_contract_identity(run.definition),
     async fn() noraise {
-      if file_entry is Some(entry) {
-        return self
-          .run_original_file_model_to_checkpoint(
-            host,
-            operation,
-            store,
-            entry,
-            attempt,
-            clock,
-            model,
-            reads,
-            run.retention,
-            () => failure,
-            yield_turn,
-          )
-          .map(_ => None)
+      if file_entry is Some((entry, generations)) {
+        return self.run_original_file_model(
+          host,
+          operation,
+          store,
+          entry,
+          generations,
+          attempt,
+          clock,
+          model,
+          reads,
+          run.retention,
+          () => failure,
+          yield_turn,
+        )
       }
       guard requirements is Some(requirements) else {
         return Err(Configuration)
@@ -330,28 +335,36 @@ async fn InstalledLocalSubmission::run_original_model(
           }),
         ) {
         None => Err(InstalledLocalSubmissionIssue::UnsupportedProfile)
-        Some(Ok(work)) => Ok(Some(work))
-        Some(Err(stopped)) => {
-          let observed = @installed_host.native_client_values_work_failure_issue(
-            stopped,
-          )
-          if reads.retain_values_input_refusal(
-              operation,
-              publisher,
-              @installed_host.native_client_submitted_intent_reference(accepted),
+        Some(opened) => {
+          if opened is Err(stopped) {
+            let observed = @installed_host.native_client_values_work_failure_issue(
               stopped,
-              self.model.work,
-              clock,
             )
-            is Err(issue) {
-            return Err(Work(OriginalOperation(Some(observed), issue)))
+            if reads.retain_values_input_refusal(
+                operation,
+                publisher,
+                @installed_host.native_client_submitted_intent_reference(
+                  accepted,
+                ),
+                stopped,
+                self.model.work,
+                clock,
+              )
+              is Err(issue) {
+              return Err(Work(OriginalOperation(Some(observed), issue)))
+            }
+            if failure is Some(issue) {
+              return Err(issue)
+            }
+            if self.model.issue is Some(issue) {
+              return Err(ModelWork(issue))
+            }
           }
-          match (failure, self.model.issue, observed) {
-            (Some(issue), _, _) => Err(issue)
-            (None, Some(issue), _) => Err(ModelWork(issue))
-            (None, None, Execution(ModelApprovalPending(_))) => Ok(None)
-            _ => Err(Work(observed))
-          }
+          @installed_host.complete_original_model_values_work(opened).map_err(stopped => {
+            Work(
+              @installed_host.native_client_values_work_failure_issue(stopped),
+            )
+          })
         }
       }
     },
@@ -416,7 +429,7 @@ fn InstalledLocalSubmission::original_model_execution(
               host, journal, operation, publisher, principal, connection, request,
               prepared, run,
             ) {
-            Ok((entry, _)) => Some(entry)
+            Ok(entry) => Some(entry)
             Err(issue) => return Err(issue)
           }
         } else {
@@ -445,7 +458,7 @@ fn InstalledLocalSubmission::original_model_execution(
           yield_turn,
         )
         .bind(work => {
-          if work is Some(completed) {
+          if !(work is @installed_host.WaitingOriginalModel(_)) {
             return (ports.authoring)().bind(authoring => {
               publisher
               .original_values_publication_intent(
@@ -455,14 +468,14 @@ fn InstalledLocalSubmission::original_model_execution(
               .map_err(issue => Publisher(issue))
               .bind(pair => {
                 journal
-                .publish_completed_original_model_values(
+                .publish_completed_original_model(
                   operation,
                   publisher,
                   @installed_host.native_client_submitted_intent_reference(
                     accepted,
                   ),
                   run,
-                  completed,
+                  work,
                   self.model.work,
                   original.plan.graphs,
                   result_policy_cid,

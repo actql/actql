@@ -350,14 +350,7 @@ async fn NativeOriginalModelResumeExecution::open_values_work(
     resumed_model=Some((self.claim, self.namespace_id, self.clock)),
     retain_opened=Some(retain_opened),
   )
-  .map(opened => {
-    match opened {
-      Ok(work) => Ok(CompletedOriginalModelValues(work))
-      Err(failure) if failure.issue is Execution(ModelApprovalPending(wire)) =>
-        Ok(WaitingOriginalModel(wire))
-      Err(failure) => Err(failure)
-    }
-  })
+  .map(complete_original_model_values_work)
 }
 
 ///|
@@ -365,6 +358,18 @@ pub enum NativeCompletedOriginalModelWork {
   WaitingOriginalModel(String)
   CompletedOriginalModelValues(NativeClientValuesWork)
   CompletedOriginalWholeModelFiles(NativeLocalFileRun, Array[String])
+}
+
+///|
+pub fn complete_original_model_values_work(
+  opened : Result[NativeClientValuesWork, NativeClientValuesWorkFailure],
+) -> Result[NativeCompletedOriginalModelWork, NativeClientValuesWorkFailure] {
+  match opened {
+    Ok(work) => Ok(CompletedOriginalModelValues(work))
+    Err(failure) if failure.issue is Execution(ModelApprovalPending(wire)) =>
+      Ok(WaitingOriginalModel(wire))
+    Err(failure) => Err(failure)
+  }
 }
 
 ///|
@@ -401,48 +406,38 @@ pub async fn NativeOriginalModelResumeExecution::drive_work_in_original_read(
   entered_business : (Bool) -> Unit,
   yield_turn~ : async () -> Bool noraise = () => true,
 ) -> Result[NativeCompletedOriginalModelWork, NativeOriginalModelDriveIssue] noraise {
-  let operation = self.operation
-  let driven = operation.with_original_business_async(
+  self.operation.with_original_model_work(
+    self.namespace_id,
+    @host.client_request_authority_scope_cid(self.request),
+    @publication.publication_contract_identity(
+      self.recovery.original.definition,
+    ),
     async fn() noraise {
-      entered_business(true)
-      let (result, _) = operation.with_original_run_control(
-        self.namespace_id,
-        @host.client_request_authority_scope_cid(self.request),
-        @publication.publication_contract_identity(
-          self.recovery.original.definition,
-        ),
-        async fn() noraise {
-          if file is Some(original) {
-            return self
-              .open_whole_file_work(
-                host,
-                original.file,
-                original.entry,
-                original.generations,
-                original.attempt,
-                original.reads,
-                original.retention,
-                retain_model_issue,
-                yield_turn~,
-              )
-              .map_err(issue => ModelFileWork(issue))
-          }
-          match
-            self.open_values_work(host, assets, now, retain_values, yield_turn~) {
-            Some(Ok(work)) => Ok(work)
-            Some(Err(issue)) => Err(ModelValuesWork(issue))
-            None => Err(ModelValuesUnavailable)
-          }
-        },
-      )
-      result
+      if file is Some(original) {
+        return self
+          .open_whole_file_work(
+            host,
+            original.file,
+            original.entry,
+            original.generations,
+            original.attempt,
+            original.reads,
+            original.retention,
+            retain_model_issue,
+            yield_turn~,
+          )
+          .map_err(issue => ModelFileWork(issue))
+      }
+      match
+        self.open_values_work(host, assets, now, retain_values, yield_turn~) {
+        Some(Ok(work)) => Ok(work)
+        Some(Err(issue)) => Err(ModelValuesWork(issue))
+        None => Err(ModelValuesUnavailable)
+      }
     },
     issue => ModelBusiness(issue),
+    entered_business~,
   )
-  if driven is Ok(_) {
-    entered_business(false)
-  }
-  driven
 }
 
 ///|
@@ -470,11 +465,12 @@ async fn NativeOriginalModelResumeExecution::open_whole_file_work(
     Err(issue) => return Err(Journal(issue))
     Ok(_) => ()
   }
-  let opened = file.drive_original_whole_model(
+  file.drive_original_whole_model(
     host,
     self.operation,
     self.store,
     entry,
+    generations,
     attempt,
     self.clock,
     self.driver,
@@ -485,15 +481,6 @@ async fn NativeOriginalModelResumeExecution::open_whole_file_work(
     resumed_namespace=Some(self.namespace_id),
     yield_turn~,
   )
-  match opened {
-    Ok(_) => Ok(CompletedOriginalWholeModelFiles(file, generations))
-    Err(failure) =>
-      match failure.issue() {
-        LocalExecution(ModelApprovalPending(wire)) =>
-          Ok(WaitingOriginalModel(wire))
-        issue => Err(issue)
-      }
-  }
 }
 
 ///|

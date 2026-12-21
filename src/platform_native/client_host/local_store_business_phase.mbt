@@ -269,6 +269,33 @@ pub async fn[T] NativeLocalStoreOperation::with_original_run_control(
 }
 
 ///|
+/// Lend status and cancellation the original Read while Model work can yield.
+pub async fn[T, Issue] NativeLocalStoreOperation::with_original_model_work(
+  self : Self,
+  namespace_id : String,
+  scope : String,
+  definition_cid : String,
+  drive : async () -> Result[T, Issue] noraise,
+  issue : (NativeLocalStoreOperationIssue) -> Issue,
+  entered_business~ : (Bool) -> Unit = _ => (),
+) -> Result[T, Issue] noraise {
+  let driven = self.with_original_business_async(
+    async fn() noraise {
+      entered_business(true)
+      let (result, _) = self.with_original_run_control(
+        namespace_id, scope, definition_cid, drive,
+      )
+      result
+    },
+    issue,
+  )
+  if driven is Ok(_) {
+    entered_business(false)
+  }
+  driven
+}
+
+///|
 /// Admit a separate authenticated operation while Run work is outside the
 /// Journal. The same Store receiver exchanges its existing physical scopes.
 pub fn[T] NativeLocalStoreOperation::with_original_source_control_read(

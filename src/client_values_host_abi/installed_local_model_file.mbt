@@ -135,12 +135,13 @@ fn InstalledLocalSubmission::prepare_original_model_file_entry(
 }
 
 ///|
-async fn InstalledLocalSubmission::run_original_file_model_to_checkpoint(
+async fn InstalledLocalSubmission::run_original_file_model(
   self : Self,
   host : @installed_host.NativeLocalHostConnection,
   operation : @installed_host.NativeLocalStoreOperation,
   store : @local_store.Store,
   entry : @installed_host.NativeClientRelationFileWorkEntry,
+  generations : Array[String],
   attempt : String,
   clock : () -> String,
   model : @client.LocalScheduledModelDriver,
@@ -148,12 +149,16 @@ async fn InstalledLocalSubmission::run_original_file_model_to_checkpoint(
   retention : @publication.PublicationContract,
   failure : () -> InstalledLocalSubmissionIssue?,
   yield_turn : async () -> Bool noraise,
-) -> Result[Unit, InstalledLocalSubmissionIssue] noraise {
+) -> Result[
+  @installed_host.NativeCompletedOriginalModelWork,
+  InstalledLocalSubmissionIssue,
+] noraise {
   let opened = self.file.drive_original_whole_model(
     host,
     operation,
     store,
     entry,
+    generations,
     attempt,
     clock,
     model,
@@ -166,11 +171,7 @@ async fn InstalledLocalSubmission::run_original_file_model_to_checkpoint(
   match (failure(), self.model.issue, opened) {
     (Some(issue), _, _) => Err(issue)
     (None, Some(issue), Err(_)) => Err(ModelWork(issue))
-    (None, None, Err(stopped)) =>
-      match stopped.issue() {
-        LocalExecution(ModelApprovalPending(_)) => Ok(())
-        issue => Err(SourceWork(issue))
-      }
-    (None, _, Ok(_)) => Err(PublicationUnavailable)
+    (None, None, Err(issue)) => Err(SourceWork(issue))
+    (None, _, Ok(completed)) => Ok(completed)
   }
 }

@@ -388,6 +388,7 @@ pub async fn NativeLocalFileRun::drive_original_whole_model(
   operation : NativeLocalStoreOperation,
   store : @publication_store.Store,
   entry : NativeClientRelationFileWorkEntry,
+  generations : Array[String],
   attempt : String,
   clock : () -> String,
   driver : @local.LocalScheduledModelDriver,
@@ -397,11 +398,11 @@ pub async fn NativeLocalFileRun::drive_original_whole_model(
   retain_issue : (NativeClientMockModelIssue) -> Unit,
   resumed_namespace~ : String? = None,
   yield_turn~ : async () -> Bool noraise = () => true,
-) -> Result[NativeClientRelationFileWork, NativeClientRelationFileWorkFailure] noraise {
+) -> Result[NativeCompletedOriginalModelWork, NativeClientSourceWorkIssue] noraise {
   let resumed = match (self.model_recovery, resumed_namespace) {
     (None, None) => None
     (Some(original), Some(namespace_id)) => Some((original, namespace_id))
-    _ => return Err(relation_file_work_failure(FileWorkSourceBinding))
+    _ => return Err(FileWorkSourceBinding)
   }
   let results : NativeWholeModelResults = {
     scope: index => reads.scope(index),
@@ -460,5 +461,13 @@ pub async fn NativeLocalFileRun::drive_original_whole_model(
     yield_turn~,
   )
   self.retain_work(opened)
-  opened
+  match opened {
+    Ok(_) => Ok(CompletedOriginalWholeModelFiles(self, generations))
+    Err(failure) =>
+      match failure.issue() {
+        LocalExecution(ModelApprovalPending(wire)) =>
+          Ok(WaitingOriginalModel(wire))
+        issue => Err(issue)
+      }
+  }
 }
