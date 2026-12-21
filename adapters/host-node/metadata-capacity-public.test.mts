@@ -6,6 +6,7 @@ import {realpath} from 'node:fs/promises';
 import {createOwnedScratch} from '../../scripts/owned-scratch.mjs';
 import {open} from '../../packages/node/index.mjs';
 import {adoptNativeLocalForTest} from '../../scripts/fixtures/native-local-adoption.mjs';
+import {adoptValuesHost} from './fixtures/adopted-values-host.mjs';
 
 // A large policy ceiling must not reserve its theoretical maximum before
 // this tiny actual result. Runtime growth remains under the same finite policy.
@@ -13,10 +14,10 @@ test('large metadata row policy permits a two-row result and preserves its origi
   const scratch = await createOwnedScratch({parent: await realpath(tmpdir()),
     prefix: 'actql-metadata-large-policy-', label: 'large metadata policy original'});
   const stateDir = join(scratch.path, 'state');
-  await adoptNativeLocalForTest({directory: stateDir});
+  await adoptValuesHost(stateDir, {resultNames: ['main'], valuesMaxRows: 10000000});
   let db;
   try {
-    db = await open({stateDir, installation: {valuesMaxRows: 10000000}});
+    db = await open({stateDir});
     const submissionRef = db.newSubmission({nonce: 'metadata-large-policy'});
     const run = await db.startSource('SELECT x FROM UNNEST([1, 2]) AS x', {
       format: 'sql', readOnly: true, submissionRef, signal: AbortSignal.timeout(20000),
