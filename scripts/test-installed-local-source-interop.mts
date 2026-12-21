@@ -1275,9 +1275,26 @@ const modeled = input.modelDocumentPath !== undefined;
 const document = input.modelDocumentPath ?? 'nullable-update.aql';
 if (modeled) process.chdir(project);
 const starts = [];
+let decisions = 0;
+let decisionPreview;
 const authorization = {observe(name, detail) {
   if (name === 'physical_start_reserved') starts.push(detail.ref);
-}};
+}, ...(input.decision === undefined ? {} : {async decide(view, {signal}) {
+  assert.equal(phase, 'submit');
+  assert.equal(view.boundary, 'effect_commit');
+  assert.equal(view.tuple.operation, 'effect');
+  assert.equal(view.tuple.connection, 'salesforce');
+  assert.equal(view.tuple.resource, 'Account');
+  assert.equal(view.subject.subject_cid, view.subjectArtifactCid);
+  decisionPreview = view.subjectArtifactCid;
+  assert.deepEqual(view.requiredClaims, ['effect_scope_approved']);
+  assert.equal(view.answeringAuthorities.length, 1);
+  await Promise.resolve();
+  signal.throwIfAborted();
+  decisions++;
+  return {decision: input.decision, subject: view.subject,
+    authority: view.answeringAuthorities[0], claims: view.requiredClaims};
+}})};
 const directory = modeled ? project : join(project, '.actql');
 const answerFile = handoff + '.answer';
 let host, server, client, currentAccount, deniedAccount;
@@ -1358,10 +1375,19 @@ try {
       : {requestId: input.cancelRequestName};
     const source = await readFile(join(project, document), 'utf8');
     const submit = client.startSource(source, {
-      format: input.format, ...(modeled ? {} : {stopBefore: 'commit'}), ...identity,
+      format: input.format, ...(modeled || input.decision !== undefined ? {} : {stopBefore: 'commit'}), ...identity,
       parameterDeclarations: input.parameterDeclarations, parameters: input.parameters,
     });
-    if (failSource) {
+    if (input.decision === 'reject') {
+      const run = await submit;
+      const state = await run.status();
+      assert.equal(state.status, 'failed');
+      assert.equal(state.result_available, false);
+      assert.equal((await client.checkpoints()).items.length, 0);
+      await assert.rejects(run.result(input.resultName).all());
+      assert.equal(decisions, 1);
+      console.log(JSON.stringify(run.ref));
+    } else if (failSource) {
       const run = await submit;
       const {submissionRef} = identity;
       const lookup = await client.lookupSubmission(submissionRef);
@@ -1379,6 +1405,13 @@ try {
       const {submissionRef} = getSubmissionOutcome(run);
       const state = modeled ? await run.wait({signal: AbortSignal.timeout(15000)}) : await run.status();
       assert.equal(state.status, 'waiting_checkpoint');
+      if (input.decision !== undefined) {
+        assert.equal(decisions, 1);
+        const {items} = await client.checkpoints();
+        assert.equal(items.length, 1);
+        assert.equal(items[0].kind, 'effect_set');
+        assert.equal(items[0].requiredArtifact.cid, decisionPreview);
+      }
       assert.deepEqual(starts, [run.ref]);
       if (modeled) {
         const {items} = await client.checkpoints();
@@ -1521,8 +1554,10 @@ try {
 
 async function checkDirectFileEffect(mode: 'local' | 'remote',
   approval: 'sdk' | 'cli' | 'crash' | 'source-failure' | 'cancel-request' | 'cancel-run'
-    | 'cancel-prepared' = 'sdk') {
-  const name = approval === 'sdk' ? mode : approval + '-' + mode;
+    | 'cancel-prepared' = 'sdk', decision?: 'permit' | 'reject') {
+  const name = decision === undefined
+    ? approval === 'sdk' ? mode : approval + '-' + mode
+    : 'decision-' + decision + '-' + mode;
   const project = join(scratch.path, 'direct-file-effect-' + name);
   const home = join(project, 'home');
   await mkdir(home, {recursive: true, mode: 0o700});
@@ -1548,7 +1583,7 @@ async function checkDirectFileEffect(mode: 'local' | 'remote',
   const handoffName = 'effect-reference.json';
   const handoff = join(project, handoffName);
   const cancellation = approval === 'cancel-request' || approval === 'cancel-run';
-  const effectInput = {...effectDefinition.effect, cancelRequestName: cancellation ? 'paused-file-effect' : undefined};
+  const effectInput = {...effectDefinition.effect, decision, cancelRequestName: cancellation ? 'paused-file-effect' : undefined};
   const step = (phase: 'submit' | 'approve' | 'approve-crash' | 'recover' | 'cold' | 'fail-source' | 'cold-failed'
     | 'cancel-request' | 'cancel-run' | 'cold-cancelled' | 'prepare-crash' | 'cancel-prepared'
     | 'cold-prepared-cancelled', requestId = '') =>
@@ -1584,6 +1619,7 @@ async function checkDirectFileEffect(mode: 'local' | 'remote',
   }
   const first = step('submit');
   assert.equal(await readFile(target, 'utf8'), effectBefore);
+  if (decision === 'reject') return;
   if (cancellation) {
     const cancelled = step(approval);
     const cold = step('cold-cancelled');
@@ -1868,6 +1904,8 @@ try {
     checkDuckDBSources(), checkFileSources(), checkCancelledSaveReplay(), checkHttpsSourceReplay(),
     checkFirstLocalOpening(), checkHttpsFailedAcquisition(), checkHttpsFailedSecondSourceTable(), checkTerminalContent(),
     checkDirectFileEffect('local'), checkDirectFileEffect('remote'),
+    checkDirectFileEffect('local', 'sdk', 'permit'), checkDirectFileEffect('remote', 'sdk', 'permit'),
+    checkDirectFileEffect('local', 'sdk', 'reject'), checkDirectFileEffect('remote', 'sdk', 'reject'),
     checkDirectFileEffect('local', 'cli'), checkDirectFileEffect('local', 'crash'),
     checkDirectFileEffect('local', 'source-failure'), checkDirectFileEffect('remote', 'source-failure'),
     checkDirectFileEffect('local', 'cancel-run'), checkDirectFileEffect('remote', 'cancel-request'),

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {bindHostSourceDecision} from './authorization-gate.mjs';
+import {bindHostDecision} from './authorization-gate.mjs';
 
 const subject = {
   account_id: 'source-account', configuration_cid: 'sha256:' + '1'.repeat(64),
@@ -14,7 +14,7 @@ const request = JSON.stringify({
 
 test('the adopted Source transport presents the existing Decide view and forwards only an answer', async () => {
   const {signal} = new AbortController();
-  const decide = bindHostSourceDecision((view, options) => {
+  const decide = bindHostDecision((view, options) => {
     assert.equal(options.signal, signal);
     assert.deepEqual(view.subject, subject);
     assert.deepEqual(view.tuple, {principal: subject.principal, connection: subject.connection,
@@ -32,13 +32,13 @@ test('the adopted Source transport presents the existing Decide view and forward
 test('the adopted Source transport refuses a foreign artifact or a late answer', async () => {
   const abort = new AbortController();
   const deliver: unknown[] = [];
-  const foreign = bindHostSourceDecision(view => ({
+  const foreign = bindHostDecision(view => ({
     decision: 'permit', subject: view.subject, authority: 'host-policy',
     subjectArtifactCid: 'sha256:' + '4'.repeat(64),
   }), abort.signal);
   assert.equal(await foreign(request, (...args) => { deliver.push(args); }), true);
   assert.deepEqual(deliver, [['failure', [], '', [], 'malformed_answer']]);
-  const late = bindHostSourceDecision(view => {
+  const late = bindHostDecision(view => {
     abort.abort();
     return {decision: 'permit', subject: view.subject, authority: 'host-policy'};
   }, abort.signal);
@@ -46,7 +46,7 @@ test('the adopted Source transport refuses a foreign artifact or a late answer',
 });
 
 test('the adopted Source transport forwards existing technical callback failure details', async () => {
-  const decide = bindHostSourceDecision(() => {
+  const decide = bindHostDecision(() => {
     throw Object.assign(new Error('decision failed'), {code: 'DecisionUnavailable'});
   }, new AbortController().signal);
   const answers: unknown[] = [];

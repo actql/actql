@@ -399,24 +399,25 @@ function answerFailureDetail(answer: Answer): string {
   return String(error?.code ?? error?.message ?? 'adapter_error');
 }
 
-type ReceiveSourceAnswer = (kind: Answer['kind'], subject: readonly string[],
+type ReceiveHostAnswer = (kind: Answer['kind'], subject: readonly string[],
   authority: string, claims: readonly string[], failure: string) => void;
 
 // The adopted runtime supplies its own opaque, scoped DecisionRequest projection.
 // Only normalize the same callback answer here. Admission belongs to MoonBit.
-export function bindHostSourceDecision(
-  decide: (view: HostView & {boundary: 'acquisition'}, options: Readonly<{signal: AbortSignal}>) => Awaitable<unknown>,
+export function bindHostDecision(
+  decide: (view: HostView & {boundary: 'acquisition' | 'activation' | 'effect_commit'}, options: Readonly<{signal: AbortSignal}>) => Awaitable<unknown>,
   signal: AbortSignal,
 ) {
-  return async (wire: string, receive: ReceiveSourceAnswer): Promise<boolean> => {
+  return async (wire: string, receive: ReceiveHostAnswer): Promise<boolean> => {
     let answer: Answer;
     try {
       signal.throwIfAborted();
       const bound: BoundRequest = JSON.parse(wire);
-      if (bound.ok !== true || bound.subject.boundary !== 'acquisition') return false;
-      const {principal, connection, resource, operation, subject_cid} = bound.subject;
+      if (bound.ok !== true) return false;
+      const {boundary, principal, connection, resource, operation, subject_cid} = bound.subject;
+      if (boundary !== 'acquisition' && boundary !== 'activation' && boundary !== 'effect_commit') return false;
       const view = Object.freeze({
-        boundary: 'acquisition' as const,
+        boundary,
         tuple: Object.freeze({principal, connection, resource, operation}),
         subject: Object.freeze({...bound.subject}),
         subjectArtifactCid: subject_cid,

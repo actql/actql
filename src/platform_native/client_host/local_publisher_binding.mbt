@@ -109,13 +109,14 @@ fn NativeLocalHostConnection::bind_run_publisher_with_operations(
   let purpose = match sdk_policy.bind(policy => policy.https_write) {
     None => PublishRun
     Some(write) => {
+      // Cleanup may have returned the entry Read. Recheck the same write
+      // authority in this Read without relying on the entry's Account memo.
       guard capture is Some(original) &&
-        write.current(
-          original,
-          principal,
-          connection,
-          @host.client_request_authority_scope_cid(request),
-        ) else {
+        write.authority.capture is Some(owner) &&
+        physical_equal(owner, original) &&
+        write.authority.principal == principal &&
+        write.authority.connection == connection &&
+        write.authority.current_for(self.journal, request) else {
         return Err(AuthorizationDenied)
       }
       write.authority.purpose

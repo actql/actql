@@ -127,13 +127,24 @@ lists entries with an exact installed resident `source_ref` and a nonempty
 `answering_authorities` array of distinct identities. Omitting the setting
 selects no Source answering authorities.
 
-For Local Node, pass `installation.authorization.decide` to `connect()` or
-`open()`. For the Node HTTPS listener, pass `authorization.decide` to
-`openInstalledRemoteHttpHost` from `@actql/local-node/http-host`. The Host
-consults the callback for a checked resident DuckDB acquisition when the
-current Account delegates that Source read. A permit returns the original
-acquisition subject and names an authority selected for that Source. Model
-Checkpoint reviewers have their own settings.
+### Delegated Host decisions
+
+Pass `installation.authorization.decide` to Local Node `connect()` or
+`open()`. Pass `authorization.decide` to the Node HTTPS listener through
+`openInstalledRemoteHttpHost` from `@actql/local-node/http-host`. Both use the
+same Host decision for an Account `delegate`.
+
+- `acquisition` identifies a checked resident DuckDB read. The configured
+  Source answering authorities above govern the answer.
+- `activation` identifies the original Model invocation. The installed Model
+  answering authorities and required claims govern the answer. A defer or
+  omission of the callback uses the existing Model Checkpoint.
+- `effect_commit` identifies the checked Effect Set Preview and target. The
+  existing Effect reviewer selection governs the answer. Effects that require
+  signed approval still wait for a signed Checkpoint answer.
+
+An answer echoes the supplied subject. A permit names an eligible authority
+and supplies the required claims. Account allows and denies apply directly.
 
 ### `signers`
 

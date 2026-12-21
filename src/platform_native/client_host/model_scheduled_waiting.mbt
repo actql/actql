@@ -16,50 +16,67 @@ fn NativeClientMockModelWork::original_model_wait_driver(
   reads : NativeLocalModelReadOwnership,
   previous~ : NativeClaimedModelResume? = None,
   direct_publisher~ : NativeLocalPublisherBinding? = None,
+  host_decision~ : NativeLocalSourceDecision? = None,
 ) -> @local.LocalScheduledModelDriver {
+  let mut deferred = false
+  let wait = () => {
+    // Source rows belong to the entered Business scope. Snapshot them on
+    // that owner before lending the original Read to the sleeping Store.
+    let source_captures = match reads.file_work() {
+      None => []
+      Some(file) =>
+        match file.capture_model_waiting_sources(self, previous) {
+          Ok(value) => value
+          Err(issue) => return Err(model_issue(issue))
+        }
+    }
+    self
+    .with_scheduled_model_original_read(
+      operation,
+      () => {
+        match
+          self.save_original_model_waiting(
+            accepted,
+            store,
+            connection,
+            approval.authorities,
+            approval.limits,
+            approval.binding,
+            source_captures,
+            previous~,
+          ) {
+          Ok((projection, returned)) => {
+            if returned is Some(issue) {
+              confirmation_issue(issue) |> ignore
+            }
+            Ok(projection.2.wire)
+          }
+          Err(WaitingWrite(issue)) => Err(model_issue(issue))
+          Err(WaitingConfirmation(issue)) => Err(confirmation_issue(issue))
+        }
+      },
+      operation_issue,
+    )
+    .bind(wire => Err(@local.ModelApprovalPending(wire)))
+  }
   self.original_model_execution_driver(
     operation,
     store,
     store_record_bytes,
     () => {
-      // Source rows belong to the entered Business scope. Snapshot them on
-      // that owner before lending the original Read to the sleeping Store.
-      let source_captures = match reads.file_work() {
-        None => []
-        Some(file) =>
-          match file.capture_model_waiting_sources(self, previous) {
-            Ok(value) => value
-            Err(issue) => return Err(model_issue(issue))
-          }
+      if deferred || host_decision is None {
+        return wait()
       }
-      self
-      .with_scheduled_model_original_read(
-        operation,
-        () => {
-          match
-            self.save_original_model_waiting(
-              accepted,
-              store,
-              connection,
-              approval.authorities,
-              approval.limits,
-              approval.binding,
-              source_captures,
-              previous~,
-            ) {
-            Ok((projection, returned)) => {
-              if returned is Some(issue) {
-                confirmation_issue(issue) |> ignore
-              }
-              Ok(projection.2.wire)
-            }
-            Err(WaitingWrite(issue)) => Err(model_issue(issue))
-            Err(WaitingConfirmation(issue)) => Err(confirmation_issue(issue))
-          }
-        },
-        operation_issue,
+      guard host_decision is Some(owner) else { return Err(@local.Fenced) }
+      Ok(
+        @local.ModelAwaitIo(() => {
+          self
+          .answer_model_activation(
+            operation, owner, accepted, approval, model_issue, operation_issue,
+          )
+          .map(waiting => deferred = waiting)
+        }),
       )
-      .bind(wire => Err(@local.ModelApprovalPending(wire)))
     },
     model_issue,
     operation_issue,
@@ -89,6 +106,7 @@ pub fn NativeLocalModelReadOwnership::original_model_group_wait_driver(
   operation_issue : (NativeLocalStoreOperationIssue) -> @local.LocalValuesExecutionIssue,
   confirmation_issue : (NativeLocalAdoptionIssue) -> @local.LocalValuesExecutionIssue,
   waiting~ : Bool = true,
+  policy~ : NativeLocalRunPolicyBinding? = None,
   retain_cancellation~ : ((NativeOriginalModelCancellation) -> Unit)? = None,
 ) -> Result[@local.LocalScheduledModelDriver, NativeClientMockModelIssue] {
   guard works.length() == self.graphs().length() else {
@@ -127,6 +145,9 @@ pub fn NativeLocalModelReadOwnership::original_model_group_wait_driver(
       },
       self,
       direct_publisher~,
+      host_decision=policy.bind(policy => {
+        policy.source_decision(work.capture, work.request)
+      }),
     )
   }
   if works is [work] {
@@ -235,4 +256,93 @@ fn NativeLocalJournalCapture::original_resumed_model_group_driver(
     }
   }
   Ok(reads.scheduled_driver(index => drivers.get(index)))
+}
+
+///|
+/// The original scheduler waits for the application with Business returned
+/// from its Read loan. A permit enters the existing Model Entry on recheck.
+async fn NativeClientMockModelWork::answer_model_activation(
+  self : Self,
+  operation : NativeLocalStoreOperation,
+  owner : NativeLocalSourceDecision,
+  accepted : NativeClientSubmittedIntentRecord,
+  approval : NativeLocalModelApproval,
+  model_issue : (NativeClientMockModelIssue) -> @local.LocalValuesExecutionIssue,
+  operation_issue : (NativeLocalStoreOperationIssue) -> @local.LocalValuesExecutionIssue,
+) -> Result[Bool, @local.LocalValuesExecutionIssue] noraise {
+  let denied = () => model_issue(Original(Journal(AuthorizationDenied)))
+  let selected = self.with_scheduled_model_original_read(
+    operation,
+    () => {
+      self
+      .observe_model_step_in_original_read(
+        physical=false,
+        waiting_submission=Some(accepted),
+      )
+      .map_err(model_issue)
+      .bind(_ => {
+        defer self.release_observed_step()
+        guard self.awaiting_model_approval() &&
+          self.scope is Some(scope) &&
+          self.account is Some(account) &&
+          @host.prepare_model_activation_decision(
+            scope,
+            account,
+            approval.authorities,
+          )
+          is Ok((decision, _)) &&
+          owner.matches(self.request, decision) else {
+          return Err(denied())
+        }
+        Ok(decision)
+      })
+    },
+    operation_issue,
+  )
+  guard selected is Ok(decision) else { return selected.map(_ => false) }
+  let answer = (owner.answer)(decision)
+  self.with_scheduled_model_original_read(
+    operation,
+    () => {
+      self
+      .observe_model_step_in_original_read(
+        physical=false,
+        waiting_submission=Some(accepted),
+      )
+      .map_err(model_issue)
+      .bind(_ => {
+        defer self.release_observed_step()
+        guard self.awaiting_model_approval() &&
+          self.active is Some(active) &&
+          self.prepared is Some(prepared) &&
+          self.scope is Some(scope) &&
+          self.account is Some(account) &&
+          self.observation_time is Some(at) &&
+          owner.matches(self.request, decision) else {
+          return Err(denied())
+        }
+        match @authorization.admit_host_answer(decision, answer) {
+          Ok(Checkpoint(_)) => Ok(true)
+          Ok(AuthorizedForDispatch(_) as action) => {
+            self.host_decision_current = Some(() => {
+              owner.matches(self.request, decision)
+            })
+            self
+            .bind_prepared_dispatch(
+              active,
+              prepared,
+              scope,
+              account,
+              at,
+              Some(action),
+            )
+            .map(_ => false)
+            .map_err(model_issue)
+          }
+          _ => Err(@local.ModelActivationRefused)
+        }
+      })
+    },
+    operation_issue,
+  )
 }

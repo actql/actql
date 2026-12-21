@@ -1,5 +1,5 @@
 ///|
-fn prepare_model_activation_decision(
+pub fn prepare_model_activation_decision(
   scope : @publication.BoundModelInvocationScope,
   account : @authorization.AdmittedAccountConfiguration,
   authorities : Array[@checkpoint.ReviewerAuthority],

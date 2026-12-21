@@ -1,7 +1,7 @@
 import type {HostCapacityPolicy, HostLookupExecutionPolicy, SourceProfilePaths, EffectProfilePaths,
   HostInstallation} from '@actql/local-node';
 export type {HostCapacityPolicy, HostLookupExecutionPolicy, SourceProfilePaths, EffectProfilePaths,
-  InstalledConnectorTable, CalendarArtifactInstallation, InferEvidenceCaptureScope, SourceDecider,
+  InstalledConnectorTable, CalendarArtifactInstallation, InferEvidenceCaptureScope, HostDecider, HostDecisionView, SourceDecider,
   SourceDecisionView} from '@actql/local-node';
 import type {Client, ConnectionOptions, ConnectionStringOptions, Durability} from '@actql/sdk';
 

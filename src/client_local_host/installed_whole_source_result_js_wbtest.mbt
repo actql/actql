@@ -918,6 +918,7 @@ fn whole_source_result_publication_fixture(
         InvalidLimits => "InvalidLimits"
         Fenced => "Fenced"
         ModelApprovalPending(_) => "Model approval pending"
+        ModelActivationRefused => "Model activation refused"
         UnsupportedGraph => "UnsupportedGraph"
         MissingLocalModule => "MissingLocalModule"
         Driver(Configuration(InputUnavailable)) =>

@@ -21,6 +21,7 @@ struct NativeClientMockModelWork {
   current_time : () -> String
   mut resumption : NativeModelWorkResumption?
   mut resume_authorization : @authorization.RuntimeAction?
+  mut host_decision_current : (() -> Bool)?
   mut restored_model_entries : Int32
   mut first_start : NativeClientWorkFirstStart?
   mut active : @infer.Execution?
@@ -159,6 +160,7 @@ fn prepare_native_client_model_work(
     current_time,
     resumption,
     resume_authorization: None,
+    host_decision_current: None,
     restored_model_entries: 0,
     first_start: None,
     active: None,
@@ -337,6 +339,9 @@ fn NativeClientMockModelWork::observe_model_step_in_original_read(
       self.provider_role is PortableHttp(_) ||
       !(self.prepared is Some(prepared) &&
       @model.prepared_model_send_authorized(prepared))
+    if self.host_decision_current is Some(current) && !current() {
+      return Err(Original(Journal(AuthorizationDenied)))
+    }
     let (account, resumed_action) = mock_model_require(
       self.capture
       .with_current_adoption_material_in_original_read((
@@ -954,6 +959,30 @@ fn NativeClientMockModelWork::bind_prepared(
       ) {
       return Ok(())
     }
+    self.bind_prepared_dispatch(
+      active,
+      prepared,
+      bound,
+      account,
+      at,
+      self.resume_authorization,
+    )
+  } catch {
+    NativeMockModelStop(issue) => Err(issue)
+  }
+}
+
+///|
+fn NativeClientMockModelWork::bind_prepared_dispatch(
+  self : Self,
+  active : @infer.Execution,
+  prepared : @model.ModelPreparedCallSet,
+  bound : @publication.BoundModelInvocationScope,
+  account : @authorization.AdmittedAccountConfiguration,
+  at : String,
+  delegated : @authorization.RuntimeAction?,
+) -> Result[Unit, NativeClientMockModelIssue] {
+  try {
     let admission = mock_model_require(
       @host.issue_client_infer_dispatch_admission(
         self.compiled,
@@ -962,7 +991,7 @@ fn NativeClientMockModelWork::bind_prepared(
         self.principal,
         at,
         model_scope=Some(bound),
-        delegated_action=self.resume_authorization,
+        delegated_action=delegated,
         observe_clock=self.current_time,
         observe_current=() => {
           // Entered Raw custody keeps its own current observation after a
@@ -1398,6 +1427,7 @@ pub fn NativeClientMockModelWork::close(
       self.file_stop_notice = None
     }
     self.closing = true
+    self.host_decision_current = None
     self.acknowledged_http_call = None
     self.settlement_raw_funding = None
     self.account = None

@@ -81,7 +81,8 @@ async ({root, directory, run, recordTarball}) => {
     if (!recoveryOnly && !approvalOnly) {
       modes.push('settled-cancel', 'settled-cancel-replay');
     }
-    if (withAcquired) modes.push('capture-multi', 'replay-multi', 'capture-unstarted', 'replay-unstarted');
+    if (withAcquired) modes.push('capture-multi', 'replay-multi', 'capture-unstarted', 'replay-unstarted',
+      'decision-allow', 'decision-permit', 'decision-defer', 'decision-reject', 'decision-foreign');
     const cases = modes.map(mode => [mode]);
     if (withAcquired) cases.push(['settled-cancel', 'duckdb'], ['settled-cancel-replay', 'duckdb']);
     for (const [mode, ...input] of cases) {
@@ -102,7 +103,7 @@ async ({root, directory, run, recordTarball}) => {
         approvalOnly ? ['approval-approve', 'approval-stop-cancel'] :
         ['success', 'cancel', 'failure', 'capture', 'approval-approve', 'approval-stop-cancel'];
       if (!approvalOnly) modes.push('settled-cancel');
-      if (withAcquired) modes.push('capture-multi', 'capture-multi', 'capture-multi', 'replay-unstarted');
+      if (withAcquired) modes.push('capture-multi', 'capture-multi', 'capture-multi', 'replay-unstarted', 'decision-allow', 'decision-permit');
       const expected = modes.map(mode => ({mode, transport}));
       return withAcquired ? [...expected, {mode: 'settled-cancel', transport, input: 'duckdb'}] : expected;
     });

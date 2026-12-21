@@ -215,7 +215,8 @@ fn NativeLocalPreparedValuesTasks::finish(
       // reservation. The publication owner still has to confirm cleanup.
       let failed_start = if issue
         is Execution(
-          Driver(
+          ModelActivationRefused
+          | Driver(
             Configuration(
               Execution(
                 Rows(

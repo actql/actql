@@ -1,6 +1,6 @@
 import type {IncomingMessage, ServerResponse} from 'node:http';
-import type {HostInstallation, LocalRunObserver, SourceDecider} from './index.js';
-export type {LocalRunObserver, SourceDecider, SourceDecisionView} from './index.js';
+import type {HostInstallation, LocalRunObserver, HostDecider} from './index.js';
+export type {LocalRunObserver, HostDecider, HostDecisionView, SourceDecider, SourceDecisionView} from './index.js';
 export type {HostCapacityPolicy, HostLookupExecutionPolicy} from './host-policy.js';
 export type InstalledRemoteHostOptions =
   Pick<HostInstallation, 'requestMemory' | 'resolveSourceSecret' | 'resolveEffectSecret' | 'observation'> & Readonly<{
@@ -22,8 +22,8 @@ export type InstalledRemoteHostOptions =
     connection: string;
     realization: string;
     currentAccount(principal: string): Uint8Array | undefined;
-    /** Answer a Source decision posed by this Host within its installed answering authority. */
-    decide?: SourceDecider;
+    /** Answer a delegated decision posed by this Host within its installed answering authority. */
+    decide?: HostDecider;
     /** Optional diagnostics for the original Run’s start and confirmed cleanup. */
     observe?: LocalRunObserver;
   }>;

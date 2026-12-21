@@ -1,4 +1,4 @@
-import {bindHostSourceDecision} from '../host-common/authorization-gate.mjs';
+import {bindHostDecision} from '../host-common/authorization-gate.mjs';
 import {setTimeout as sleep} from 'node:timers/promises';
 import {bindRemoteHttpTransport, createClientHttpHandler} from './client-http.mjs';
 import {discoverInstalledSite, initializeInstalledSite,
@@ -55,7 +55,7 @@ export type ConfiguredHttpsAbi = InstalledSiteAbi & InstalledProjectDirectoryAbi
     account: CurrentAccount, wire: string, now: number, read: Read, compute: Compute,
     yieldTurn: () => Promise<boolean>,
     site: ReturnType<ReturnType<typeof configuredHttpsSite>['request']> | undefined,
-    body: unknown, decide?: ReturnType<typeof bindHostSourceDecision>): Promise<Reply<string, OperationIssue>>;
+    body: unknown, decide?: ReturnType<typeof bindHostDecision>): Promise<Reply<string, OperationIssue>>;
   clientInstalledConfiguredHttpsCheckpoints(original: unknown, principal: string, account: Uint8Array,
     after: string, limit: number, checkpointId: string, now: number): Reply<string, OperationIssue>;
   clientInstalledConfiguredHttpsResolve(original: unknown, principal: string, account: CurrentAccount,
@@ -177,7 +177,7 @@ export async function bindConfiguredHttpsHost({abi, runtime, startup, ingress, c
   sitePorts?: ConfiguredHttpsSitePorts;
   observeAuthorization?: unknown;
   observation?: Parameters<typeof initializeInstalledSite>[6];
-  decide?: Parameters<typeof bindHostSourceDecision>[0];
+  decide?: Parameters<typeof bindHostDecision>[0];
   duckdb(signal: AbortSignal | undefined): Readonly<{read: Read; compute: Compute}>;
   prepareModelHttp: ModelHttp;
   now?: () => number;
@@ -224,7 +224,7 @@ export async function bindConfiguredHttpsHost({abi, runtime, startup, ingress, c
         observedAccount(principalId), requestWire(request), now(), read, compute,
         () => sleep(0, true, {signal}).catch(() => false), site?.request(signal),
         request[configuredRequestBody],
-        decide === undefined ? undefined : bindHostSourceDecision(decide, signal ?? uncancelledRequest));
+        decide === undefined ? undefined : bindHostDecision(decide, signal ?? uncancelledRequest));
       return JSON.parse(operationReply(result));
     }
     const handler = createClientHttpHandler({...ingress,

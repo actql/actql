@@ -226,17 +226,20 @@ approves or rejects it, and `deny` rejects immediately. `run_policy` does the
 same for decisions about the Run as a whole. These apply only to delegated
 decisions: they never override an account `deny`.
 
-For delegated resident Source reads over HTTPS, the listener application
-supplies `authorization.decide` to `openInstalledRemoteHttpHost` from
-`@actql/local-node/http-host`. The caller connects as an ordinary remote
-client. The operator selects the answering identities for each Source in the
-[adopted Host configuration](../reference/configuration.md#source-acquisition-answering-authorities).
-
 For adopted Local Node, pass `installation.authorization.decide` to
-`connect({mode: 'local'})` or `open()`. The callback can await an answer and
-receives the request's abort signal. The installed Host calls it for delegated
-resident DuckDB reads. For review of Local Run and Effect operations, use the
-Host policies and [Checkpoint approval flow](effects-and-approvals.md).
+`connect({mode: 'local'})` or `open()`. For Node HTTPS, the listener application
+passes `authorization.decide` to `openInstalledRemoteHttpHost` from
+`@actql/local-node/http-host`. A remote client connects to that listener as usual.
+
+The Host calls the callback when the current Account delegates a supported
+resident Source read, Model activation, or Effect commit. The callback
+receives the exact decision subject and an abort signal and can return its
+answer asynchronously. The Host checks the answer against its configured
+authority and claims. A deferred Model activation waits for the existing
+signed Checkpoint, and an Effect that requires signed approval keeps that
+requirement even when the callback permits it. See the
+[adopted Host configuration](../reference/configuration.md#delegated-host-decisions)
+and [Checkpoint approval flow](effects-and-approvals.md).
 
 ### Signers
 

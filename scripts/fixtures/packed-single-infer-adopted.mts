@@ -19,9 +19,12 @@ const [mode, transport, input] = process.argv.slice(2);
 assert.ok(['success', 'cancel', 'failure', 'capture', 'replay', 'approval-wait', 'approval-approve',
   'approval-replay', 'approval-stop-wait', 'approval-stop-cancel', 'approval-stop-replay',
   'settled-cancel', 'settled-cancel-replay', 'capture-multi', 'replay-multi',
-  'capture-unstarted', 'replay-unstarted'].includes(mode));
+  'capture-unstarted', 'replay-unstarted', 'decision-allow', 'decision-permit',
+  'decision-defer', 'decision-reject', 'decision-foreign'].includes(mode));
 assert(transport === 'local' || transport === 'http');
 const hostMode = transport === 'local' ? 'local' : 'remote';
+const decisionMode = mode.startsWith('decision-');
+const decisionRefused = mode === 'decision-reject' || mode === 'decision-foreign';
 const approval = mode.startsWith('approval-');
 const approvalStop = mode.startsWith('approval-stop-');
 const settledCancel = mode === 'settled-cancel';
@@ -51,7 +54,7 @@ async function stageHttpsCancellation(request: IncomingMessage): Promise<void> {
   await httpsCut.release.promise;
 }
 const held = mode === 'cancel' || mode === 'approval-stop-cancel' || settledCancel;
-const waiting = mode === 'approval-wait' || mode === 'approval-stop-wait';
+const waiting = mode === 'approval-wait' || mode === 'approval-stop-wait' || mode === 'decision-defer';
 const multiSlot = mode === 'capture-multi' || mode === 'replay-multi';
 const captureMode = multiSlot ? 'capture-multi' : 'capture';
 const capturing = mode === captureMode;
@@ -101,6 +104,8 @@ const priorCertificates = getCACertificates('default');
 const peerEntered = Promise.withResolvers<void>();
 const releasePeer = Promise.withResolvers<void>();
 let calls = 0;
+let decisions = 0;
+let decisionArtifact: string | null | undefined;
 const peer = packedInferHttpPeer(tls, async input => {
   const slot = slots[calls++];
   assert.ok(!waiting && !cold && !captureUnstarted, 'Provider dispatch requires a live Model attempt');
@@ -140,7 +145,7 @@ try {
       }
     }
     execFileSync(process.execPath, [adopter, directory, endpoint, hostMode, certificatePath,
-      '--result-answer', ...(approval ? ['--delegate-model'] : []),
+      '--result-answer', ...(approval || decisionMode && mode !== 'decision-allow' ? ['--delegate-model'] : []),
       ...(database === undefined ? [] : ['--acquired-duckdb=' + database]),
       ...(multiSlot ? [`--model-items=${slots.length}`] : []),
       ...(held || approvalStop ? ['--allow-run-cancellation', '--hold-provider'] : [])], {timeout: 30000, stdio: 'inherit'});
@@ -153,7 +158,24 @@ try {
   if (coldDatabase !== undefined) renameSync(coldDatabase, coldDatabase + '.withheld');
   try {
     await withPackedAdoptedHost({...ingress, directory,
-      realization: acquired ? 'duckdb-acquired' : 'source-free-values'}, async options => {
+      realization: acquired ? 'duckdb-acquired' : 'source-free-values',
+      decide: decisionMode ? async (view, {signal}) => {
+        assert.equal(calls, 0);
+        assert.equal(view.boundary, 'activation');
+        assert.equal(view.tuple.operation, 'infer');
+        assert.equal(view.subject.boundary, view.boundary);
+        assert.equal(view.subject.subject_cid, view.subjectArtifactCid);
+        assert.deepEqual(view.requiredClaims, ['invocation_scope_approved']);
+        assert.equal(view.answeringAuthorities.length, 1);
+        await nextIoTurn();
+        signal.throwIfAborted();
+        decisions++;
+        decisionArtifact = view.subjectArtifactCid;
+        if (mode === 'decision-defer') return {decision: 'defer', subject: view.subject};
+        return {decision: mode === 'decision-reject' ? 'reject' : 'permit', subject: view.subject,
+          authority: mode === 'decision-foreign' ? 'foreign-answerer' : view.answeringAuthorities[0],
+          claims: view.requiredClaims};
+      } : undefined}, async options => {
       const client = await connect(options);
       try { await exercise(client); }
       finally { await client.close(); }
@@ -168,6 +190,7 @@ try {
     if (server.listening) await new Promise<void>((done, reject) => server.close(error => error ? reject(error) : done()));
   } finally {setDefaultCACertificates(priorCertificates);}
   if (cold) assert.equal(calls, 0, 'cold replay must not send to the provider');
+  if (decisionMode) assert.equal(decisions, mode === 'decision-allow' ? 0 : 1);
   peer.assertHealthy();
 }
 
@@ -335,6 +358,16 @@ async function exercise(client: Client) {
     run = await client.attach(saved.admission.ref, {signal});
   }
   if (retained?.kind === 'ready') assert.deepEqual(run.ref, retained.admission.ref);
+  if (decisionRefused) {
+    const state = await run.status({signal});
+    assert.equal(state.status, 'failed');
+    assert.equal(state.result_available, false);
+    await assert.rejects(run.result('answer').all({signal}));
+    assert.equal((await client.checkpoints({signal})).items.length, 0);
+    assert.equal(calls, 0);
+    console.log(JSON.stringify({mode, transport, status: state.status, decisions, calls}));
+    return;
+  }
   if (capturing) {
     const state = await run.wait({until: 'terminal', signal});
     assert.fail(`Capture reached ${state.status} without the committed Model settlement cut`);
@@ -350,6 +383,7 @@ async function exercise(client: Client) {
     assert.equal(summary.subject.kind, 'run_unit');
     assert.equal(summary.subject.runDefinitionCid, run.ref.runDefinitionCid);
     assert.equal(summary.subject.runId, state.run_id);
+    if (mode === 'decision-defer') assert.equal(summary.requiredArtifact.cid, decisionArtifact);
     const reviewed = await client.reviewCheckpoint(summary, {signal});
     const review = JSON.parse(new TextDecoder().decode(reviewed.bytes));
     assert.equal(review.displayed_scope.model_invocation_scope_cid, summary.requiredArtifact.cid);

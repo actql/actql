@@ -124,7 +124,8 @@ pub async fn[ScopeIssue] NativeLocalFileEffectWork::run_in_original_read(
           }
         None => true
       }
-      recorded = self.retain_failed_file_effect_in_original_read(
+      recorded = self
+        .retain_failed_file_effect_in_original_read(
           journal,
           policy,
           submission.reference,
@@ -135,7 +136,14 @@ pub async fn[ScopeIssue] NativeLocalFileEffectWork::run_in_original_read(
           model.models,
           ports,
           targets_returned,
-        ).map(saved => if saved.is_unpublished_terminal() { Some(accepted) } else { None })
+        )
+        .map(saved => {
+          if saved.is_unpublished_terminal() {
+            Some(accepted)
+          } else {
+            None
+          }
+        })
     })
     let accepted = if self.first._retained_models.is_empty() {
       self.run_direct_in_original_read(
@@ -148,11 +156,11 @@ pub async fn[ScopeIssue] NativeLocalFileEffectWork::run_in_original_read(
         model, ports, retain_start,
       )
     }
-    { accepted, failure: None }
+    { accepted, failure: None, }
   } catch {
     failure =>
       match recorded {
-        Ok(Some(accepted)) => { accepted, failure: Some(failure) }
+        Ok(Some(accepted)) => { accepted, failure: Some(failure), }
         Ok(None) => raise failure
         Err(recording) =>
           raise NativeLocalFileEffectUnrecordedFailure(failure, recording)
@@ -571,8 +579,8 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_model_in_original_read(
     ports,
   )
   self.finish_model_effect_in_original_read(
-    journal, run, policy, store, installation, models, installations, record_bytes,
-    ports,
+    journal, run, policy, operation, store, installation, models, installations,
+    record_bytes, ports,
   )
   accepted
 }
@@ -828,6 +836,15 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_direct_in_original_read(
     },
     ports,
     registered_targets~,
+  )
+  self.require_delegated_effect_review(
+    journal,
+    operation,
+    policy,
+    installation.namespace_id,
+    preview,
+    installations,
+    registered_targets,
   )
   let connector_recovery = match registered {
     None => []

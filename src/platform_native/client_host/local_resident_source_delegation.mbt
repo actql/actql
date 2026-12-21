@@ -48,6 +48,22 @@ fn NativeLocalRunPolicyBinding::source_decision(
 }
 
 ///|
+fn NativeLocalSourceDecision::matches(
+  self : Self,
+  request : @host.ClientRequestIdentity,
+  decision : @authorization.DecisionRequest,
+) -> Bool {
+  let subject = decision.subject()
+  @host.client_request_authority_scope_cid(request) == self.scope &&
+  subject.tuple.principal == self.principal &&
+  (self.current_account)() is Some(account) &&
+  account.account_id() == subject.account_id &&
+  account.configuration_cid() == subject.configuration_cid &&
+  @authorization.evaluate_account(account, subject.tuple) is Delegate(matched) &&
+  matched.entry_id == subject.entry_id
+}
+
+///|
 /// Lend the callback only for a DecisionRequest already bound by the installed
 /// Host to approved answering authorities. The caller owns the callback wait
 /// and enters the original Read again before admitting its answer.

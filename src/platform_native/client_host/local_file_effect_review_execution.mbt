@@ -82,11 +82,12 @@ fn model_effect_publication_limits(
 ///|
 /// Finish the accepted Model Effect's Preview, saved computation and review
 /// from the proposal rows already retained by the original Work.
-fn[ScopeIssue] NativeLocalFileEffectWork::finish_model_effect_in_original_read(
+async fn[ScopeIssue] NativeLocalFileEffectWork::finish_model_effect_in_original_read(
   self : Self,
   journal : NativeLocalJournalCapture,
   run : @local.ClientInstalledManagedRun,
   policy : NativeLocalRunPolicyBinding,
+  operation : NativeLocalStoreOperation,
   store : @publication_store.Store,
   installation : @local.ClientLocalRunInstallationData,
   models : Array[NativeClientMockModelWork],
@@ -145,7 +146,7 @@ fn[ScopeIssue] NativeLocalFileEffectWork::finish_model_effect_in_original_read(
     Err(issue) => raise NativeLocalFileEffectModelIssue::Retention(issue)
   }
   let limits = self.first._retained_models[0]._retained_limits
-  self.prepare_file_effect_review_outputs_in_original_read(
+  let preview = self.prepare_file_effect_review_outputs_in_original_read(
     journal,
     run,
     {
@@ -183,7 +184,15 @@ fn[ScopeIssue] NativeLocalFileEffectWork::finish_model_effect_in_original_read(
     },
     ports,
   )
-  |> ignore
+  self.require_delegated_effect_review(
+    journal,
+    operation,
+    policy,
+    installation.namespace_id,
+    preview,
+    installations,
+    None,
+  )
   match
     self.save_review_in_original_read(
       journal,

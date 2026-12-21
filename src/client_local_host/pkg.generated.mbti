@@ -3385,6 +3385,7 @@ pub struct LocalValuesExecutionFailure {
 
 pub(all) enum LocalValuesExecutionIssue {
   ModelApprovalPending(String)
+  ModelActivationRefused
   InvalidLimits
   Fenced
   UnsupportedGraph
