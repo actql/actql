@@ -588,7 +588,7 @@ pub fn NativeLocalEffectCompilation::accept_in_original_read(
     retention,
     issued_at,
     now,
-    source_free=self.is_mock_values_create(),
+    source_free=self.is_source_free_create(),
   )
 }
 

@@ -445,6 +445,17 @@ fn NativeLocalJournalCapture::read_adopted_sdk_check_environment_in_original_rea
   graph~ : Bool = false,
 ) -> Result[@checked.CheckEnvironment, NativeLocalAdoptionIssue] {
   self
+  .read_adopted_check_wire_in_original_read(name, evidence)
+  .bind(wire => self.admit_adopted_check_wire_in_original_read(wire, graph~))
+}
+
+///|
+fn NativeLocalJournalCapture::read_adopted_check_wire_in_original_read(
+  self : Self,
+  name : String,
+  evidence : String,
+) -> Result[@environment.WireEnvironment, NativeLocalAdoptionIssue] {
+  self
   .selected_configuration_in_original_read(name)
   .bind(body => {
     let utf16 = body.length().to_int64() * 2L
@@ -452,65 +463,82 @@ fn NativeLocalJournalCapture::read_adopted_sdk_check_environment_in_original_rea
       return Err(ConfigurationLimit)
     }
     let text = @utf8.decode(body) catch { _ => return Err(Encoding) }
-    guard @host.client_project_model_environment_read_inventory(text).bind(
-        @execution.preparation_representation_cost,
+    self.admit_adopted_wire_text_in_original_read(text, evidence)
+  })
+}
+
+///|
+fn NativeLocalJournalCapture::admit_adopted_wire_text_in_original_read(
+  self : Self,
+  text : String,
+  evidence : String,
+) -> Result[@environment.WireEnvironment, NativeLocalAdoptionIssue] {
+  guard @host.client_project_model_environment_read_inventory(text).bind(
+      @execution.preparation_representation_cost,
+    )
+    is Some(bytes) &&
+    self.fund_saved_result_read_metadata(bytes, bytes) else {
+    return Err(ConfigurationLimit)
+  }
+  match @host.admit_client_check_environment_wire(text, evidence) {
+    Some(wire) => Ok(wire)
+    None => Err(CustodyLost)
+  }
+}
+
+///|
+fn NativeLocalJournalCapture::admit_adopted_check_wire_in_original_read(
+  self : Self,
+  wire : @environment.WireEnvironment,
+  graph~ : Bool,
+  calendar~ : Bool = true,
+) -> Result[@checked.CheckEnvironment, NativeLocalAdoptionIssue] {
+  guard @environment.model_tasks_admission_construction_extent(wire).bind(extent => {
+      @execution.preparation_representation_cost(
+        native_model_http_metadata_units(extent),
       )
-      is Some(bytes) &&
-      self.fund_saved_result_read_metadata(bytes, bytes) else {
-      return Err(ConfigurationLimit)
-    }
-    guard @host.admit_client_check_environment_wire(text, evidence)
-      is Some(wire) else {
-      return Err(CustodyLost)
-    }
-    guard @environment.model_tasks_admission_construction_extent(wire).bind(extent => {
-        @execution.preparation_representation_cost(
-          native_model_http_metadata_units(extent),
+    })
+    is Some(task_bytes) &&
+    @execution.preparation_representation_cost(
+      native_model_http_metadata_units(
+        @host.client_check_environment_wrapper_construction_extent(true),
+      ),
+    )
+    is Some(wrapper_bytes) &&
+    self.fund_saved_result_read_metadata(
+      task_bytes + wrapper_bytes,
+      task_bytes + wrapper_bytes,
+    ) else {
+    return Err(ConfigurationLimit)
+  }
+  if calendar &&
+    self
+    .retained_operator_settings()
+    .bind(selected => selected.0.calendar_table)
+    is Some(table) {
+    guard self.opening is JournalAcquired(host) else { return Err(CustodyLost) }
+    return self
+      .selected_configuration_in_original_read("host.json")
+      .bind(operator => {
+        admit_native_local_calendar_environment(
+          wire,
+          host.session.source_root,
+          table,
+          operator,
+          (retained, execution) => {
+            self.fund_saved_result_read_metadata(retained, execution)
+          },
+          graph~,
         )
       })
-      is Some(task_bytes) &&
-      @execution.preparation_representation_cost(
-        native_model_http_metadata_units(
-          @host.client_check_environment_wrapper_construction_extent(true),
-        ),
-      )
-      is Some(wrapper_bytes) &&
-      self.fund_saved_result_read_metadata(
-        task_bytes + wrapper_bytes,
-        task_bytes + wrapper_bytes,
-      ) else {
-      return Err(ConfigurationLimit)
-    }
-    if self
-      .retained_operator_settings()
-      .bind(selected => selected.0.calendar_table)
-      is Some(table) {
-      guard self.opening is JournalAcquired(host) else {
-        return Err(CustodyLost)
-      }
-      return self
-        .selected_configuration_in_original_read("host.json")
-        .bind(operator => {
-          admit_native_local_calendar_environment(
-            wire,
-            host.session.source_root,
-            table,
-            operator,
-            (retained, execution) => {
-              self.fund_saved_result_read_metadata(retained, execution)
-            },
-            graph~,
-          )
-        })
-    }
-    match
-      @host.admit_local_relation_check_environment_from_wire(
-        wire,
-        graph~,
-        tea=true,
-      ) {
-      Some(environment) => Ok(environment)
-      None => Err(CustodyLost)
-    }
-  })
+  }
+  match
+    @host.admit_local_relation_check_environment_from_wire(
+      wire,
+      graph~,
+      tea=true,
+    ) {
+    Some(environment) => Ok(environment)
+    None => Err(CustodyLost)
+  }
 }

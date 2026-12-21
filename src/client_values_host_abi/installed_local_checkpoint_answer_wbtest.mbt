@@ -35,7 +35,7 @@ test "acknowledged checkpoint replies survive an original Work refusal" {
 async test "acknowledged Model targets enter in order after the prior Work returns" {
   let events : Array[String] = []
   let held : Ref[String?] = Ref(None)
-  let started = start_acknowledged_model_targets(
+  let started = start_acknowledged_checkpoint_targets(
       ["first", "second", "third", "fourth"],
       target => {
         guard held.val is None else {

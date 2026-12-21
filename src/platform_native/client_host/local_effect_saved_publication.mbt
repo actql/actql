@@ -593,10 +593,9 @@ pub fn NativeLocalEffectResumeOriginal::retain_cancelled_file_save_in_original_r
         ),
         (journal, record, reads) => {
           journal
-          .recover_file_effect_members_locked(
+          .recover_effect_members_locked(
             record,
-            original.effect_preview(),
-            original.wire_limits,
+            original,
             reads,
             cancellation_expected=true,
           )

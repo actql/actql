@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {once} from 'node:events';
 import {readFile} from 'node:fs/promises';
 import {openInstalledRemoteHttpHost as openAdoptedHttpHost} from '@actql/local-node/http-host';
+import {connect as connectLocal} from '@actql/node';
 import {createServer} from 'node:https';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import type {AddressInfo} from 'node:net';
@@ -21,7 +22,8 @@ export type ColdSavedInput = Readonly<{
   directory: string;
   key: string; cert: string; ref: RunReference; readResult: boolean;
   observeOwners?: boolean;
-}> & (Readonly<{adopted: {principal: string; connection: string; realization: string; accountPath: string}}>
+}> & (Readonly<{adopted: {principal: string; connection: string; realization: string; accountPath: string;
+  transport?: 'local' | 'https'}}>
   | Readonly<{effectProfilePath: string; owner: string;
     authorization: Parameters<typeof openInstalledRemoteHttpHost>[0]['authorization'];
     hostCapacityPolicy?: Parameters<typeof openInstalledRemoteHttpHost>[0]['hostCapacityPolicy'];
@@ -55,16 +57,22 @@ async function openHost() {
     authenticate,
     resolveEffectSecret: resolveSecret, authorization: input.authorization, hostCapacityPolicy: input.hostCapacityPolicy});
 }
-const host = await openHost();
-const server = createServer({key, cert}, host.handler);
+const local = 'adopted' in input && input.adopted.transport === 'local';
+const host = local ? undefined : await openHost();
+const server = host === undefined ? undefined : createServer({key, cert}, host.handler);
 let client: Client | undefined;
 let outcome: Omit<ColdSavedReceipt, 'firstClose' | 'journal'> | undefined;
 let primary: unknown;
 try {
-  server.listen(0, '127.0.0.1');
-  await once(server, 'listening');
-  client = await connect({mode: 'remote', endpoint: `https://127.0.0.1:${(server.address() as AddressInfo).port}/`,
-    token: 'owner-token', durability: 'durable'});
+  if (server === undefined) {
+    client = await connectLocal({mode: 'local', durability: 'durable',
+      installation: {directory, resolveEffectSecret: resolveSecret}});
+  } else {
+    server.listen(0, '127.0.0.1');
+    await once(server, 'listening');
+    client = await connect({mode: 'remote', endpoint: `https://127.0.0.1:${(server.address() as AddressInfo).port}/`,
+      token: 'owner-token', durability: 'durable'});
+  }
   const original = await client.attach(ref);
   assert.deepEqual(original.ref, ref);
   const state = await original.status();
@@ -89,13 +97,13 @@ try {
   for (const close of [
     () => client?.close(),
     () => {
-      server.closeAllConnections();
-      if (server.listening) {
+      server?.closeAllConnections();
+      if (server?.listening) {
         return new Promise<void>((resolve, reject) => server.close(error =>
           error ? reject(error) : resolve()));
       }
     },
-    () => host.close(),
+    () => host?.close(),
   ]) {
     try { await close(); } catch (error) { primary ??= error; }
   }

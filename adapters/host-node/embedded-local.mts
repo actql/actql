@@ -4182,20 +4182,24 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       assertCurrent();
       const store = await (await prepareEffectPrivateEvidence()).effectCapture();
       const holdingCid = control.effectComputationRecordHoldingCid(definition, store.storeAuthorityCid);
-      const holding = await store.inspectPhysicalHolding(holdingCid) as EffectCaptureHolding | undefined;
-      assertCurrent();
-      if (holding === undefined) {
-        throw clientOperationError('ClientEffectCheckpointEvidenceUnavailable');
-      }
-      return store.readPrivateEvidence('effect_capture', holding.manifest_cid, holdingCid,
-        (_plaintext, read) => {
-          const consumed = read.observedHolding() as EffectCaptureHolding;
+      try {
+        return await store.readLocatedEffectCapture(holdingCid, observed => {
           assertCurrent();
-          if (!effectRetirementRuntime.clientMatchNodeEffectCaptureLocator(locator, effectCaptureLocator(consumed))) {
+          const actual = readEffectCaptureHolding(observed as EffectCaptureHolding);
+          if (!effectRetirementRuntime.clientMatchNodeEffectCaptureLocator(locator, actual)) {
             throw clientOperationError('ClientEffectCheckpointEvidenceUnavailable');
           }
-          return consume(read.releaseBytes(), consumed.manifest_cid);
+        }, (_plaintext, read) => {
+          assertCurrent();
+          const observed = read.observedHolding() as EffectCaptureHolding;
+          return consume(read.releaseBytes(), observed.manifest_cid);
         }, beforeRead);
+      } catch (error) {
+        if ((error as {code?: string} | undefined)?.code === 'PublicationPrivateEvidenceUnavailable') {
+          throw clientOperationError('ClientEffectCheckpointEvidenceUnavailable');
+        }
+        throw error;
+      }
     }
     function recoverEffectCaptureOriginal(locator: EffectCaptureLocator,
         definition: ReturnType<typeof control.describeNodeAdmittedRunDefinition>,

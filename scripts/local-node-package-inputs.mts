@@ -31,6 +31,7 @@ const hostAdapters = [
   'adapters/host-node/configured-https-host.mjs',
   'adapters/host-node/installed-project-directory.mjs',
   'adapters/host-node/original-model-http-transport.mjs',
+  'adapters/host-node/installed-effect-http-transport.mjs',
   'adapters/host-node/verified-model-sdk.mjs',
   'adapters/host-node/captured-duckdb-source.mjs',
   'adapters/host-node/installed-source.mjs',

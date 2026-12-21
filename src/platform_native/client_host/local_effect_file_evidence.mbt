@@ -424,21 +424,34 @@ pub fn NativeLocalEffectCompilation::issue_file_effect_values_evidence(
   retain : (NativeLocalFileEffectEvidence) -> Unit,
 ) -> Result[NativeLocalFileEffectEvidence, NativeLocalEffectSourceIdentityIssue] {
   let prepared = first.materials.prepared
-  guard first.is_mock_values_create() &&
-    @host.client_protocol_metadata_construction_bytes(16384, 1024L, copies=2)
+  guard @host.client_protocol_metadata_construction_bytes(
+      16384,
+      1024L,
+      copies=2,
+    )
     is Some((metadata, _)) else {
     return Err(Coverage)
   }
   try {
     let held = first.reserve_file_effect_evidence(run, metadata, retain)
-    direct_source_original(
+    // Registered target constructors lend the synchronous workspace from
+    // these same Run controls after the proposal's workspace has returned.
+    let controls = if @local.installed_effect_managed_plan_has_host_input(plan) {
+      @local.retain_installed_effect_operation_controls_before_construction(
+        run,
+        prepared,
+        first.request,
+        plan,
+      )
+    } else {
       @local.begin_installed_effect_operation_controls(
         run,
         prepared,
         first.request,
         plan,
-      ).map_err(issue => Installed(issue)),
-    )
+      )
+    }
+    direct_source_original(controls.map_err(issue => Installed(issue)))
     |> ignore
     let original = direct_source_original(
       @host.issue_client_effect_source_free_invocation_original(

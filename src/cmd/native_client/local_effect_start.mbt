@@ -260,7 +260,7 @@ async fn local_effect_prepare_start_with_clocks(
         original._retained_models.is_empty() &&
         (
           !original._retained_sources.is_empty() ||
-          (values_supported && original.is_mock_values_create())
+          (values_supported && original.is_source_free_create())
         ) &&
         selected.original.project is Some(project) &&
         project.mock_declarations is Some(_)

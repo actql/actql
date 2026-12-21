@@ -45,6 +45,7 @@ priv struct InstalledLocalCheckWork {
   scope : @installed_arena.InstalledLocalRequestScope[InstalledLocalCheckInput]
   mut parent : @client.ClientRequestPreparation[InstalledLocalCheckInput]?
   mut entered : Bool
+  mut effect_mapping : InstalledEffectMappingBorrow?
 }
 
 ///|
@@ -137,8 +138,15 @@ fn InstalledLocalCheckWork::close(self : Self) -> Result[Unit, String] {
   }
   self.scope
   .close()
-  .map(_ => self.file.retire_declarations())
   .map_err(_ => "ClientDispatchCleanupPending")
+  .bind(_ => {
+    self.file.retire_declarations()
+    if self.effect_mapping is Some(loan) {
+      guard loan.release() else { return Err("ClientDispatchCleanupPending") }
+      self.effect_mapping = None
+    }
+    Ok(())
+  })
 }
 
 ///|
@@ -441,7 +449,7 @@ pub fn client_installed_local_static_plan(
   lease.original.check_installed_request(
     request,
     connection=Some(lease.connection),
-    describe_site=site.physical_ports().map(ports => ports.describe),
+    site=Some(site),
     static_read=Some({ limits, explanation, }),
   )
 }
@@ -465,7 +473,7 @@ pub fn client_installed_configured_https_static_plan(
   original.check_installed_request(
     request,
     https=Some((principal, account)),
-    describe_site=site.physical_ports().map(ports => ports.describe),
+    site=Some(site),
     static_read=Some({ limits, explanation, }),
   )
 }
@@ -481,7 +489,7 @@ pub fn client_installed_local_check(
   lease.original.check_installed_request(
     request,
     connection=Some(lease.connection),
-    describe_site=site.physical_ports().map(ports => ports.describe),
+    site=Some(site),
   )
 }
 
@@ -500,7 +508,7 @@ pub fn client_installed_configured_https_check(
   original.check_installed_request(
     request,
     https=Some((principal, account)),
-    describe_site=site.physical_ports().map(ports => ports.describe),
+    site=Some(site),
   )
 }
 
@@ -524,7 +532,7 @@ fn InstalledLocalRuntime::check_installed_request(
   request : InstalledLocalCheckRequest,
   connection~ : @host.ClientLocalConnectionLease? = None,
   https~ : (String, () -> Bytes?)? = None,
-  describe_site~ : ((String) -> @installed_host.NativeLocalSiteProfile?)? = None,
+  site~ : NodeConfiguredHttpsSite? = None,
   static_read~ : InstalledLocalStaticRead? = None,
 ) -> Result[String, String] {
   guard original.journal is Some(journal) && original.runtime is Some(runtime) else {
@@ -612,34 +620,48 @@ fn InstalledLocalRuntime::check_installed_request(
       is Ok(context) else {
       return Err("ClientHostFailure")
     }
-    let file = @installed_host.NativeLocalFileRun::new()
-    let mut file_retained = false
-    defer (if !file_retained { file.retire_declarations() })
-    let source_context = file.prepare_adopted_source_context(
-      journal,
-      runtime,
-      context,
-      policy,
-      scope,
-      original.project_files,
-      checking=true,
-      https_visibility~,
-      describe_site~,
-    )
-    guard source_context is Ok((environment, publication, publication_wire)) &&
-      original.read.prepare_local_request_scope(input) is Some(scope_owner) &&
-      journal.suspend_original_read_for_preparation() is Ok(_) else {
+    guard original.read.prepare_local_request_scope(input) is Some(scope_owner) else {
       return Err("ClientHostFailure")
     }
     let check : InstalledLocalCheckWork = {
       connection,
-      file,
+      file: @installed_host.NativeLocalFileRun::new(),
       scope: scope_owner,
       parent: None,
       entered: false,
+      effect_mapping: None,
     }
-    file_retained = true
     original.static_check = Some(check)
+    let request_context = borrow_effect_check_context(
+      site,
+      context,
+      journal,
+      policy,
+      loan => check.effect_mapping = Some(loan),
+      read_visibility=https_visibility,
+    ).bind(context => {
+      check.file
+      .prepare_adopted_source_context(
+        journal,
+        runtime,
+        context,
+        policy,
+        scope,
+        original.project_files,
+        checking=true,
+        https_visibility~,
+        describe_site=site.bind(value => {
+          value.physical_ports().map(ports => ports.describe)
+        }),
+      )
+      .map_err(_ => "ClientHostFailure")
+    })
+    guard request_context is Ok((environment, publication, publication_wire)) &&
+      journal.suspend_original_read_for_preparation() is Ok(_) else {
+      return original
+        .return_static_check(check)
+        .bind(_ => Err("ClientHostFailure"))
+    }
     let report = check.run(
       original,
       input,

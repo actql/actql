@@ -40,8 +40,20 @@ pub(all) enum NativeLocalEffectProposalIssue {
 // A continuation of the SAME member's construction reservation. The recipe
 // contains the original checked-row/id terms; this record never supplies rows,
 // selects another occurrence, grants an attempt or refunds failed work.
+enum NativeLocalEffectCaptureFunding {
+  File(@local.ClientInstalledEffectOperationBorrow)
+  Registered(
+    @local.ClientInstalledManagedRun,
+    @host.PreparedClientEffectComputation,
+    @host.ClientRequestIdentity,
+    @local.ClientInstalledEffectManagedPlan,
+    @strategy.CapturedEffectInputs,
+  )
+}
+
+///|
 pub struct NativeLocalEffectCaptureConstruction {
-  operation : @local.ClientInstalledEffectOperationBorrow
+  funding : NativeLocalEffectCaptureFunding
   mut recipe : Array[@execution.ExecutionCapacity]
   mut retained : Int64
   mut workspace : Int64
@@ -60,12 +72,63 @@ pub fn NativeLocalEffectCaptureConstruction::new(
   workspace~ : Int64 = 0L,
 ) -> Self {
   {
-    operation,
+    funding: File(operation),
     recipe,
     retained: 0L,
     workspace,
     source_snapshot: None,
     source_copy: None,
+  }
+}
+
+///|
+/// The checked Result inventory keeps the original Run control reservation
+/// through the proposal and Preview constructors.
+fn NativeLocalEffectCaptureConstruction::registered(
+  run : @local.ClientInstalledManagedRun,
+  prepared : @host.PreparedClientEffectComputation,
+  request : @host.ClientRequestIdentity,
+  plan : @local.ClientInstalledEffectManagedPlan,
+  inputs : @strategy.CapturedEffectInputs,
+) -> Self {
+  {
+    funding: Registered(run, prepared, request, plan, inputs),
+    recipe: [],
+    retained: 0L,
+    workspace: 0L,
+    source_snapshot: None,
+    source_copy: None,
+  }
+}
+
+///|
+fn NativeLocalEffectCaptureConstruction::fixed_capacity(
+  self : Self,
+) -> @execution.ExecutionCapacity {
+  match self.funding {
+    File(_) => self.recipe[0]
+    // The fixed base is already held by the same managed Run's control.
+    Registered(_) => @execution.execution_capacity(0L, 0L).unwrap()
+  }
+}
+
+///|
+fn NativeLocalEffectCaptureConstruction::yield_operation_workspace(
+  self : Self,
+) -> Result[Unit, @local.ClientInstalledManagedRunIssue] {
+  match self.funding {
+    File(operation) =>
+      @local.yield_installed_effect_operation_construction_workspace(operation)
+    Registered(run, prepared, request, plan, inputs) =>
+      @local.reserve_installed_effect_registered_capture_capacity(
+        run,
+        prepared,
+        request,
+        plan,
+        inputs,
+        @execution.execution_capacity(0L, 0L).unwrap(),
+        workspace_returned=true,
+      ).map(_ => self.workspace = 0L)
   }
 }
 
@@ -604,7 +667,7 @@ pub fn NativeLocalEffectCaptureConstruction::reserve_source_snapshot(
     )
     is Some(snapshot_peak) &&
     native_local_effect_import_workspace(
-      self.recipe[0],
+      self.fixed_capacity(),
       Int64::max(self.workspace, snapshot_peak),
       additional,
       0L,
@@ -659,7 +722,7 @@ pub fn NativeLocalEffectCaptureConstruction::prepare_body_result(
     )
     is Some(retained) &&
     native_local_effect_import_workspace(
-      self.recipe[0],
+      self.fixed_capacity(),
       previous_workspace,
       self.source_snapshot.unwrap_or(0L),
       @execution.execution_capacity_execution_bytes(body) -
@@ -682,10 +745,7 @@ pub fn NativeLocalEffectCaptureConstruction::yield_returned_workspace(
   if self.source_snapshot is Some(_) || self.source_copy is Some(_) {
     return Err(AlreadyBound)
   }
-  @local.yield_installed_effect_operation_construction_workspace(self.operation).map(_ => {
-      self.workspace = 0L
-    },
-  )
+  self.yield_operation_workspace().map(_ => self.workspace = 0L)
 }
 
 ///|
@@ -695,7 +755,12 @@ pub fn NativeLocalEffectCaptureConstruction::yield_returned_workspace(
 pub fn NativeLocalEffectCaptureConstruction::yield_source_import_workspace(
   self : Self,
 ) -> Result[Unit, @local.ClientInstalledManagedRunIssue] {
-  let retained = @execution.execution_capacity_retained_bytes(self.recipe[0])
+  let retained = @execution.execution_capacity_retained_bytes(
+    self.fixed_capacity(),
+  )
+  if self.funding is Registered(_) {
+    return self.yield_returned_workspace()
+  }
   self
   .yield_returned_workspace()
   .map(_ => {
@@ -747,6 +812,25 @@ pub fn NativeLocalEffectCaptureConstruction::resize_result(
   retained : Int64,
   workspace : Int64,
 ) -> Result[Unit, NativeLocalEffectProposalIssue] {
+  let operation = match self.funding {
+    File(operation) => operation
+    Registered(run, prepared, request, plan, inputs) => {
+      let added = retained - self.retained
+      guard @execution.checked_preparation_add_product(added, workspace, 1L)
+        is Some(execution) &&
+        @execution.execution_capacity(added, execution) is Some(capacity) else {
+        return Err(Managed(InsufficientCapacity))
+      }
+      return @local.reserve_installed_effect_registered_capture_capacity(
+          run, prepared, request, plan, inputs, capacity,
+        )
+        .map_err(issue => NativeLocalEffectProposalIssue::Managed(issue))
+        .map(_ => {
+          self.retained = retained
+          self.workspace = workspace
+        })
+    }
+  }
   let original_r = @execution.execution_capacity_retained_bytes(basis[0])
   let original_e = @execution.execution_capacity_execution_bytes(basis[0])
   guard @execution.checked_preparation_add_product(original_r, retained, 1L)
@@ -766,7 +850,7 @@ pub fn NativeLocalEffectCaptureConstruction::resize_result(
     "native.mock.file.capture", recipe,
   ).bind(input => {
     @local.grow_installed_effect_operation_input(
-      self.operation,
+      operation,
       input,
       reuse_execution_peak=true,
     )
@@ -797,7 +881,7 @@ pub fn NativeLocalEffectCaptureConstruction::reserve_row_copy(
     )
     is Some(retained) &&
     native_local_effect_import_workspace(
-      self.recipe[0],
+      self.fixed_capacity(),
       self.workspace,
       self.source_snapshot.unwrap_or(0L),
       decoder,
@@ -822,7 +906,7 @@ pub fn NativeLocalEffectCaptureConstruction::reserve_source_row_copy(
     @execution.checked_preparation_add_product(prior, additional, 1L)
     is Some(source_copy) &&
     native_local_effect_import_workspace(
-      self.recipe[0],
+      self.fixed_capacity(),
       self.workspace,
       self.source_snapshot.unwrap_or(0L),
       decoder,

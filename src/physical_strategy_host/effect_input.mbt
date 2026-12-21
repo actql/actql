@@ -290,6 +290,64 @@ pub fn checked_effect_preview_member_indexes(
 }
 
 ///|
+pub(all) struct CapturedEffectRunPreviewLimits {
+  plan : @results.EffectPlanIdentityLimits
+  max_footprint_members : Int32
+  max_footprint_targets : Int32
+  max_footprint_work : Int32
+  max_source_work : Int32
+}
+
+///|
+pub(all) enum CapturedEffectRunPreviewIssue {
+  Binding(@effect_binding.EffectProgramRunPreviewIssue)
+  Footprint(@effect.EffectFootprintIssue)
+  Captured(RunIssue)
+}
+
+///|
+/// Bind the already admitted Preview from the target observer to the checked
+/// Run's exact Invocation, Effect stage and currently pinned source inputs.
+/// The target observer and the Host retain their authority and cleanup duties.
+pub fn bind_captured_effect_run_preview(
+  run : CapturedEffectRunDAG,
+  inputs : CapturedEffectInputs,
+  invocation : @publication.PublicationContract,
+  stage_index : Int32,
+  preview : @publication.EffectPreviewIdentity,
+  limits : CapturedEffectRunPreviewLimits,
+) -> Result[CapturedEffectPreviewInputs, CapturedEffectRunPreviewIssue] {
+  let bound = match
+    @effect_binding.bind_effect_program_run_preview(
+      captured_effect_run_owner(run),
+      invocation,
+      stage_index,
+      preview,
+      limits.plan.max_work,
+      limits.plan,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(Binding(issue))
+  }
+  match
+    @effect_binding.check_effect_program_run_preview_footprints(
+      bound,
+      limits.max_footprint_members,
+      limits.max_footprint_targets,
+      limits.max_footprint_work,
+    ) {
+    Ok(_) => ()
+    Err(issue) => return Err(Footprint(issue))
+  }
+  bind_captured_effect_preview_inputs(
+    run,
+    inputs,
+    bound,
+    limits.max_source_work,
+  ).map_err(issue => Captured(issue))
+}
+
+///|
 /// Bind a private Preview to the already pinned inputs of the same captured
 /// Run. A missing or revoked physical input cannot become Preview custody.
 pub fn bind_captured_effect_preview_inputs(

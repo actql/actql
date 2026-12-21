@@ -138,6 +138,60 @@ async function combinedFixture(t: TestContext) {
   return {store: await openStore(), openStore, directory};
 }
 
+test('located Effect capture checks the original holding before one ciphertext read', async t => {
+  const {store, directory} = await combinedFixture(t);
+  const capture = await store.openEffectCapture();
+  const holdingCid = cid('located Effect capture');
+  const wire = '{"capture":"original"}';
+  const object = await capture.preparePrivateEvidence('effect_capture', wire, semanticCid);
+  const original = {
+    version: 'actql-local-physical-holding/0.1', namespace: 'publication-private',
+    holding_cid: holdingCid, manifest_cid: semanticCid,
+    objects: [{cid: object.physicalCid, byte_count: object.bytes}],
+  };
+  await capture.commitPhysicalHolding(original, [object.prepared]);
+  const root = join(directory, 'publication');
+  const entry = join(root, 'physical-holdings', holdingCid.slice(7) + '.json');
+  const ciphertext = join(root, 'objects', object.physicalCid.slice(7));
+  let holdingReads = 0, objectReads = 0;
+  const open = fs.open;
+  const observed = t.mock.method(fs, 'open', async (...args: Parameters<typeof open>) => {
+    if (args[0] === entry) holdingReads++;
+    if (args[0] === ciphertext) objectReads++;
+    return open(...args);
+  });
+  syncBuiltinESMExports();
+  try {
+    const refused = new Error('changed capture locator');
+    await assert.rejects(capture.readLocatedEffectCapture(holdingCid, record => {
+      assert.deepEqual(record, original);
+      throw refused;
+    }, () => assert.fail('no unauthenticated bytes escape'), () => assert.fail('no ciphertext is reserved')),
+    error => error === refused);
+    assert.equal(holdingReads, 1);
+    assert.equal(objectReads, 0);
+
+    assert.equal(await capture.readLocatedEffectCapture(holdingCid, record => {
+      assert.deepEqual(record, original);
+      assert.equal(holdingReads, 2);
+      assert.equal(objectReads, 0);
+    }, (_bytes, read) => {
+      assert.deepEqual(read.observedHolding(), original);
+      assert.equal(objectReads, 1);
+      return read.releaseBytes();
+    }, bytes => {
+      assert.equal(bytes, object.bytes);
+      assert.equal(objectReads, 0);
+      return undefined;
+    }), wire);
+    assert.equal(holdingReads, 2);
+    assert.equal(objectReads, 1);
+  } finally {
+    observed.mock.restore();
+    syncBuiltinESMExports();
+  }
+});
+
 test('private envelope: exact original bytes are encrypted before the physical writer waits', async t => {
   const {store, directory} = await combinedFixture(t);
   const evidence = Uint8Array.from([0, 255, 13]);

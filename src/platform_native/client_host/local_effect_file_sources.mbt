@@ -411,8 +411,7 @@ pub fn NativeLocalEffectCompilation::open_file_effect_source_host(
   @local.ClientInstalledManagedRunIssue,
 ] {
   guard self._retained_models.is_empty() &&
-    captured_inputs.length() == self._retained_sources.length() &&
-    (!captured_inputs.is_empty() || self.is_mock_values_create()) else {
+    captured_inputs.length() == self._retained_sources.length() else {
     return Err(ForeignOriginal)
   }
   let sources = []

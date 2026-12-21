@@ -160,6 +160,7 @@ pub fn NativeLocalFileEffectWork::build_preview(
     String?,
   ) raise Error,
   report : (NativeLocalEffectProposalIssue) -> Unit,
+  registered_targets~ : Array[NativeLocalRegisteredEffectPreviewTarget]? = None,
 ) -> NativeLocalEffectPreview raise Error {
   build_native_local_effect_preview(
     {
@@ -168,6 +169,7 @@ pub fn NativeLocalFileEffectWork::build_preview(
       capture_recipes: state._retained_import_recipes,
       lookup: state.lookup,
       targets: state.targets,
+      registered_targets,
     },
     proposals,
     materials,
@@ -254,6 +256,7 @@ fn NativeLocalFileEffectWork::save_review_in_original_read(
   direct_current : (() -> Bool)?,
   max_bytes : Int32,
   https_write~ : NativeLocalConfiguredHttpsWrite? = None,
+  connector_recovery~ : Array[@mock_review.EffectConnectorRecovery] = [],
 ) -> Result[
   @host.ClientCheckpointWaitingProjection,
   NativeLocalEffectReviewSaveIssue,
@@ -290,6 +293,7 @@ fn NativeLocalFileEffectWork::save_review_in_original_read(
       ),
       store_authority: installation.store_authority_cid,
       snapshots: computation.snapshots,
+      connector_recovery,
     }
   }
   let direct = fn() -> NativeLocalDirectEffectReviewOwner? {
@@ -298,7 +302,7 @@ fn NativeLocalFileEffectWork::save_review_in_original_read(
       (
         proposals._retained_combined_source_unit is Some(_) ||
         (
-          self.first.is_mock_values_create() &&
+          self.first.is_source_free_create() &&
           self.direct_sources is Some(direct) &&
           direct._retained_values_publication is Some(_)
         )

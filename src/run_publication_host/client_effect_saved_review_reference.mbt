@@ -239,12 +239,12 @@ pub fn client_effect_target_checkpoint_review_body(
 }
 
 ///|
-fn confirm_effect_checkpoint_review(
+fn admit_effect_checkpoint_review(
   artifact : @checkpoint.SealedCheckpoint,
   request : ClientRequestIdentity,
   wire : String,
   limits : @checkpoint.WireLimits,
-) -> Result[String, ClientCheckpointJournalIssue] {
+) -> Result[@publication.RunEvidenceValue, ClientCheckpointJournalIssue] {
   guard @publication.admit_run_evidence_value(
       "review_projection",
       wire,
@@ -256,7 +256,20 @@ fn confirm_effect_checkpoint_review(
     effect_checkpoint_review_matches(artifact, request, review) else {
     return Err(InvalidMaterial)
   }
-  Ok(artifact.checkpoint.review_projection_cid)
+  Ok(review)
+}
+
+///|
+fn ClientEffectCheckpointOriginal::review_subject(
+  self : Self,
+) -> (@checkpoint.SealedCheckpoint, ClientRequestIdentity)? {
+  match self {
+    PendingEffect(original) =>
+      Some((original.checkpoint.artifact, original.run.request))
+    ClosedEffect(original) if original.checkpoint.resolution_cid is Some(_) =>
+      Some((original.checkpoint.artifact, original.request))
+    ClosedEffect(_) => None
+  }
 }
 
 ///|
@@ -268,17 +281,13 @@ pub fn ClientEffectCheckpointOriginal::confirm_review_original(
   wire : String,
   limits : @checkpoint.WireLimits,
 ) -> Result[String, ClientCheckpointJournalIssue] {
-  let (artifact, request) = match self {
-    PendingEffect(original) =>
-      (original.checkpoint.artifact, original.run.request)
-    ClosedEffect(original) if original.checkpoint.resolution_cid is Some(_) =>
-      (original.checkpoint.artifact, original.request)
-    ClosedEffect(_) => return Err(InvalidMaterial)
-  }
-  guard artifact.checkpoint_cid == checkpoint_cid else {
+  guard self.review_subject() is Some((artifact, request)) &&
+    artifact.checkpoint_cid == checkpoint_cid else {
     return Err(InvalidMaterial)
   }
-  confirm_effect_checkpoint_review(artifact, request, wire, limits)
+  admit_effect_checkpoint_review(artifact, request, wire, limits).map(
+    @publication.run_evidence_value_identity,
+  )
 }
 
 ///|
@@ -292,7 +301,7 @@ pub fn ClientEffectWaitingOriginal::confirm_public_review(
   max_nodes : Int32,
   max_depth : Int32,
 ) -> Result[String, ClientCheckpointJournalIssue] {
-  confirm_effect_checkpoint_review(
+  admit_effect_checkpoint_review(
     self.checkpoint.artifact,
     self.run.request,
     wire,

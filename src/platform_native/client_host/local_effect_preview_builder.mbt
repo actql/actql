@@ -45,6 +45,35 @@ priv struct NativeLocalEffectPreviewInputs {
   capture_recipes : Array[Array[@execution.ExecutionCapacity]]
   lookup : @host.ClientKeyedLookupInput?
   targets : Array[NativeLocalFileEffectTarget]
+  registered_targets : Array[NativeLocalRegisteredEffectPreviewTarget]?
+}
+
+///|
+/// Bounded observations from the registered Effect's own target read.
+/// Each row borrows the canonical identity and proposal of the checked request.
+pub(all) struct NativeLocalRegisteredEffectPreviewTarget {
+  binding : String
+  permissions : Array[String]
+  approval : String?
+  capability : String
+  footprint : String
+  rows : FixedArray[NativeLocalRegisteredEffectPreviewRow]
+}
+
+///|
+pub(all) struct NativeLocalRegisteredEffectPreviewRow {
+  identity_wire : String
+  proposal_wire : String
+}
+
+///|
+priv enum NativeLocalEffectPreviewMemberTarget {
+  FilePreviewTarget(
+    LocalProjectMockWriteInstallation,
+    Map[String, Json],
+    Map[String, Json],
+  )
+  RegisteredPreviewTarget(NativeLocalRegisteredEffectPreviewTarget)
 }
 
 ///|
@@ -98,7 +127,6 @@ pub(all) enum NativeLocalEffectPreviewStage {
   CheckedHeader
   MemberDescriptor
   TargetMapping
-  TerminalBody
 }
 
 ///|
@@ -158,7 +186,14 @@ fn build_native_local_effect_preview(
   retain : (NativeLocalEffectPreview) -> Unit,
   report : (NativeLocalEffectProposalIssue) -> Unit,
 ) -> NativeLocalEffectPreview raise Error {
-  let { captured, request, capture_recipes, lookup, targets, } = original
+  let {
+    captured,
+    request,
+    capture_recipes,
+    lookup,
+    targets,
+    registered_targets,
+  } = original
   // Target/request construction has returned its own scratch and each read
   // child acknowledged close. Re-enter this SAME capture's original warm
   // workspace before any Preview/receipt constructors, never a new slot.
@@ -311,12 +346,10 @@ fn build_native_local_effect_preview(
         },
       )
       let stage = @strategy.captured_effect_input_stage(input)
-      let headers = @checked.effect_program_static_headers(
-        @host.prepared_client_effect_computation_candidate(materials.prepared),
+      let header = @syntax.effect_header_at(checked_preview, index).unwrap_or_else(() => {
+          fail_native_local_effect_preview(CheckedHeader)
+        },
       )
-      let header = @syntax.effect_header_at(headers, index).unwrap_or_else(() => {
-        fail_native_local_effect_preview(CheckedHeader)
-      })
       let descriptor = @host.client_effect_member_descriptor(
         materials.prepared,
         stage,
@@ -328,20 +361,45 @@ fn build_native_local_effect_preview(
       let upserting = descriptor.2 == "upsert"
       guard descriptor.0 == index &&
         descriptor.6 is Some(result_name) &&
-        select_native_local_file_effect_installation(
-          installations,
-          descriptor.2,
-          descriptor.3,
-          descriptor.4,
-          descriptor.5,
-        )
-        is Some(selected) &&
-        entry._retained_artifact is Some(artifact) &&
-        native_local_effect_preview_json(selected.owner.1) is Object(owner) &&
-        native_local_effect_preview_json(selected.write.mapping.body)
-        is Object(mapping) &&
-        mapping.get("required_permissions") is Some(permissions) else {
+        entry._retained_artifact is Some(artifact) else {
         fail_native_local_effect_preview(TargetMapping)
+      }
+      let (target, binding, permissions, approval) = match registered_targets {
+        Some(originals) => {
+          guard creating &&
+            originals.get(index) is Some(selected) &&
+            selected.rows.length() == entry.rows.length() else {
+            fail_native_local_effect_preview(TargetMapping)
+          }
+          (
+            RegisteredPreviewTarget(selected),
+            selected.binding,
+            Json::array(selected.permissions.map(value => Json::string(value))),
+            selected.approval,
+          )
+        }
+        None => {
+          guard select_native_local_file_effect_installation(
+              installations,
+              descriptor.2,
+              descriptor.3,
+              descriptor.4,
+              descriptor.5,
+            )
+            is Some(selected) &&
+            native_local_effect_preview_json(selected.owner.1) is Object(owner) &&
+            native_local_effect_preview_json(selected.write.mapping.body)
+            is Object(mapping) &&
+            mapping.get("required_permissions") is Some(permissions) else {
+            fail_native_local_effect_preview(TargetMapping)
+          }
+          (
+            FilePreviewTarget(selected, owner, mapping),
+            selected.binding,
+            permissions,
+            Some("required"),
+          )
+        }
       }
       let source = @host.issue_client_effect_local_source_artifact(
           materials,
@@ -350,7 +408,7 @@ fn build_native_local_effect_preview(
           artifact,
           invocation,
           @host.client_effect_local_result_retention(artifact),
-          selected.binding,
+          binding,
           store_authority_cid,
           max_bytes,
           max_nodes,
@@ -395,119 +453,175 @@ fn build_native_local_effect_preview(
         .prepare_body_result(@execution.execution_capacity(0L, draft_row_bytes))
         .require_native_local_preview_proposal(report)
       }
-      let (changes, requests) = if creating {
-        let (changes, requests, retained) = construction.prepare_mock_file_create_preview(
-          entry.rows,
-          (
-            run_cid,
-            selected.binding,
-            @host.client_effect_local_identity_cid(identity),
-            descriptor.5,
-          ),
-          pending,
-          { max_wire_bytes: max_bytes, max_nodes, max_depth, },
-          draft_row_bytes,
-          report,
-        )
-        draft_row_bytes = retained
-        (changes, requests)
-      } else {
-        let changes : Array[Json] = []
-        let requests : Array[Json] = []
-        for _ in 0..<entry.rows.length() {
-          guard targets.get(target_index) is Some(target) &&
-            target.prepared_request() is Some((request_wire, request_cid)) else {
-            raise NativeLocalEffectPreviewIssue::TargetUnavailable
-          }
-          if measured_preview {
+      let (changes, capability, footprint) = match target {
+        RegisteredPreviewTarget(selected) => {
+          let changes : Array[Json] = []
+          for row in selected.rows {
             draft_row_bytes = construction.fund_preview_target_row(
-              request_wire, draft_row_bytes, report,
+              row.identity_wire,
+              draft_row_bytes,
+              report,
             )
+            draft_row_bytes = construction.fund_preview_target_row(
+              row.proposal_wire,
+              draft_row_bytes,
+              report,
+            )
+            let row_identity = native_local_effect_preview_json(
+              row.identity_wire,
+            )
+            let present = native_local_effect_preview_json(row.proposal_wire)
+            changes.push({
+              "target_row_identity": row_identity,
+              "target_guard": { "state": "not_applicable" },
+              "before": { "state": "absent" },
+              "after": present,
+              "intended_changes": present,
+              "row_preview_cid": Json::string(pending),
+              "row_idempotency_key": Json::string(pending),
+            })
           }
-          guard native_local_effect_preview_json(request_wire)
-            is Object(request) &&
-            request.get("target") is Some(target_value) &&
-            (!upserting || target_value is Array(_)) &&
-            effect_preview_text(request, "binding") == Some(selected.binding) &&
-            effect_preview_text(request, "mapping") == Some(descriptor.5) else {
-            raise NativeLocalEffectPreviewIssue::TargetUnavailable
-          }
-          let (before, target_guard, fields) : (Json, Json, Int32) = match
-            (request.get("before"), effect_preview_text(request, "version")) {
-            (Some(before), Some(version)) if !version.is_empty() =>
-              (
-                { "state": "present", "value": before },
-                { "state": "version", "version_cid": Json::string(version) },
-                5,
-              )
-            (None, None) if upserting &&
-              target_value is Array(_) &&
-              request.get("version") is None =>
-              ({ "state": "absent" }, { "state": "not_applicable" }, 3)
-            _ => raise NativeLocalEffectPreviewIssue::TargetUnavailable
-          }
-          let value = match request.get("value") {
-            None if deleting && request.length() == fields => Json::null()
-            Some(value) if !deleting &&
-              request.length() == fields + 1 &&
-              value is Object(_) => value
-            _ => raise NativeLocalEffectPreviewIssue::TargetUnavailable
-          }
-          target_index += 1
-          requests.push(Json::string(request_cid))
-          changes.push({
-            "target_row_identity": target_value,
-            "target_guard": target_guard,
-            "before": before,
-            "after": if deleting {
-              { "state": "absent" }
-            } else {
-              { "state": "present", "value": value }
-            },
-            "intended_changes": if deleting {
-              { "state": "not_applicable" }
-            } else {
-              { "state": "present", "value": value }
-            },
-            "row_preview_cid": Json::string(pending),
-            "row_idempotency_key": Json::string(pending),
-          })
+          draft_row_bytes = construction.fund_preview_target_row(
+            selected.footprint,
+            draft_row_bytes,
+            report,
+          )
+          (
+            changes,
+            selected.capability,
+            native_local_effect_preview_json(selected.footprint),
+          )
         }
-        (changes, requests)
+        FilePreviewTarget(selected, owner, mapping) => {
+          let (changes, requests) = if creating {
+            let (changes, requests, retained) = construction.prepare_mock_file_create_preview(
+              entry.rows,
+              (
+                run_cid,
+                selected.binding,
+                @host.client_effect_local_identity_cid(identity),
+                descriptor.5,
+              ),
+              pending,
+              { max_wire_bytes: max_bytes, max_nodes, max_depth, },
+              draft_row_bytes,
+              report,
+            )
+            draft_row_bytes = retained
+            (changes, requests)
+          } else {
+            let changes : Array[Json] = []
+            let requests : Array[Json] = []
+            for _ in 0..<entry.rows.length() {
+              guard targets.get(target_index) is Some(target) &&
+                target.prepared_request() is Some((request_wire, request_cid)) else {
+                raise NativeLocalEffectPreviewIssue::TargetUnavailable
+              }
+              if measured_preview {
+                draft_row_bytes = construction.fund_preview_target_row(
+                  request_wire, draft_row_bytes, report,
+                )
+              }
+              guard native_local_effect_preview_json(request_wire)
+                is Object(request) &&
+                request.get("target") is Some(target_value) &&
+                (!upserting || target_value is Array(_)) &&
+                effect_preview_text(request, "binding") ==
+                Some(selected.binding) &&
+                effect_preview_text(request, "mapping") == Some(descriptor.5) else {
+                raise NativeLocalEffectPreviewIssue::TargetUnavailable
+              }
+              let (before, target_guard, fields) : (Json, Json, Int32) = match
+                (request.get("before"), effect_preview_text(request, "version")) {
+                (Some(before), Some(version)) if !version.is_empty() =>
+                  (
+                    { "state": "present", "value": before },
+                    { "state": "version", "version_cid": Json::string(version) },
+                    5,
+                  )
+                (None, None) if upserting &&
+                  target_value is Array(_) &&
+                  request.get("version") is None =>
+                  ({ "state": "absent" }, { "state": "not_applicable" }, 3)
+                _ => raise NativeLocalEffectPreviewIssue::TargetUnavailable
+              }
+              let value = match request.get("value") {
+                None if deleting && request.length() == fields => Json::null()
+                Some(value) if !deleting &&
+                  request.length() == fields + 1 &&
+                  value is Object(_) => value
+                _ => raise NativeLocalEffectPreviewIssue::TargetUnavailable
+              }
+              target_index += 1
+              requests.push(Json::string(request_cid))
+              changes.push({
+                "target_row_identity": target_value,
+                "target_guard": target_guard,
+                "before": before,
+                "after": if deleting {
+                  { "state": "absent" }
+                } else {
+                  { "state": "present", "value": value }
+                },
+                "intended_changes": if deleting {
+                  { "state": "not_applicable" }
+                } else {
+                  { "state": "present", "value": value }
+                },
+                "row_preview_cid": Json::string(pending),
+                "row_idempotency_key": Json::string(pending),
+              })
+            }
+            (changes, requests)
+          }
+          // Wire projection of the existing installed row-driver contract: the
+          // selected implementation is single-serial without provider idempotency.
+          // This identity is not an Account decision, claim or send permission.
+          let registration = effect_preview_text(
+            owner, "connector_registration",
+          ).unwrap_or_else(() => {
+            raise NativeLocalEffectPreviewIssue::InstallationUnavailable
+          })
+          let capability = digest({
+            "version": "actql-installed-row-effect-capability/0.1",
+            "connector_registration": Json::string(registration),
+            "connector_revision": owner["connector_revision"],
+            "runtime_bundle_cid": owner["runtime_bundle_cid"],
+            "binding_cid": Json::string(selected.binding),
+            "connection": owner["connection"],
+            "resource": Json::string(selected.write.mapping.resource),
+            "mapping_cid": Json::string(descriptor.5),
+            "operation": Json::string(descriptor.2),
+            "route": "single_serial",
+            "idempotency": "unavailable",
+            "request_cids": Json::array(requests),
+          })
+          let scheme = digest({
+            "version": "actql-installed-row-effect-identity-scheme/0.1",
+            "connector_registration": Json::string(registration),
+            "resource": Json::string(selected.write.mapping.resource),
+            "mapping_cid": Json::string(descriptor.5),
+            "primary_identity": mapping["primary_identity"],
+          })
+          (
+            changes,
+            capability,
+            {
+              "kind": "opaque",
+              "provider_namespace": "local-mock-file",
+              "provider_boundary_cid": Json::string(selected.binding),
+              "resource_kind": Json::string(selected.write.mapping.resource),
+              "resource_identity_scheme_cid": Json::string(scheme),
+              "provider_object_identity_cids": [],
+            },
+          )
+        }
       }
       if changes.length() > max_nodes - row_count {
         raise NativeLocalEffectPreviewIssue::TargetUnavailable
       }
       row_count += changes.length()
-      // Wire projection of the existing installed row-driver contract: the
-      // selected implementation is single-serial without provider idempotency.
-      // This identity is not an Account decision, claim or send permission.
-      let registration = effect_preview_text(owner, "connector_registration").unwrap_or_else(() => {
-          raise NativeLocalEffectPreviewIssue::InstallationUnavailable
-        },
-      )
-      let capability = digest({
-        "version": "actql-installed-row-effect-capability/0.1",
-        "connector_registration": Json::string(registration),
-        "connector_revision": owner["connector_revision"],
-        "runtime_bundle_cid": owner["runtime_bundle_cid"],
-        "binding_cid": Json::string(selected.binding),
-        "connection": owner["connection"],
-        "resource": Json::string(selected.write.mapping.resource),
-        "mapping_cid": Json::string(descriptor.5),
-        "operation": Json::string(descriptor.2),
-        "route": "single_serial",
-        "idempotency": "unavailable",
-        "request_cids": Json::array(requests),
-      })
-      let scheme = digest({
-        "version": "actql-installed-row-effect-identity-scheme/0.1",
-        "connector_registration": Json::string(registration),
-        "resource": Json::string(selected.write.mapping.resource),
-        "mapping_cid": Json::string(descriptor.5),
-        "primary_identity": mapping["primary_identity"],
-      })
-      let body : Json = {
+      let body : Map[String, Json] = {
         "effect_id": Json::string(descriptor.1),
         "effect_kind": Json::string(descriptor.2),
         "target": Json::string(descriptor.3),
@@ -521,28 +635,23 @@ fn build_native_local_effect_preview(
           @host.client_effect_local_result_artifact_cid(artifact),
         ),
         "preview_strength": "full_diff",
-        "source_binding_cid": Json::string(selected.binding),
+        "source_binding_cid": Json::string(binding),
         "capability_evidence_cid": Json::string(capability),
         "authority_scope_cid": Json::string(
           @scope.logical_request_scope_authority(scope),
         ),
         "required_permissions": permissions,
-        "approval": "required",
         "on_item_failure": Json::string(descriptor.7),
-        "write_footprint": {
-          "kind": "opaque",
-          "provider_namespace": "local-mock-file",
-          "provider_boundary_cid": Json::string(selected.binding),
-          "resource_kind": Json::string(selected.write.mapping.resource),
-          "resource_identity_scheme_cid": Json::string(scheme),
-          "provider_object_identity_cids": [],
-        },
+        "write_footprint": footprint,
         "count": Json::number(changes.length().to_double()),
         "max_items": Json::number(changes.length().to_double()),
         "changes": Json::array(changes),
         "row_order": [],
         "effect_member_preview_cid": Json::string(pending),
         "executed": false,
+      }
+      if approval is Some(value) {
+        body["approval"] = Json::string(value)
       }
       let rules = @stage_results.effect_static_candidate_mapping_rules(
         @checked.effect_program_static_effects(
@@ -560,12 +669,9 @@ fn build_native_local_effect_preview(
         ) catch {
           _ => raise NativeLocalEffectPreviewIssue::PlanUnavailable
         }
-        guard body is Object(fields) else {
-          fail_native_local_effect_preview(TerminalBody)
-        }
-        fields["effect_plan_logical_cid"] = Json::string(cid)
+        body["effect_plan_logical_cid"] = Json::string(cid)
       }
-      effects.push(body)
+      effects.push(Json::object(body))
     }
     if target_index != targets.length() {
       raise NativeLocalEffectPreviewIssue::TargetUnavailable

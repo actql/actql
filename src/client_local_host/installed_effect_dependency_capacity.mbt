@@ -711,3 +711,96 @@ pub fn installed_effect_dependency_envelope_capacity(
     workspace_bytes: 0L,
   })
 }
+
+///|
+/// Grow the existing capture DATA reservation. Registered provider slots
+/// keep their own physical work and are never selected by this constructor.
+pub fn reserve_installed_effect_registered_capture_capacity(
+  owner : ClientInstalledManagedRun,
+  prepared : @publication_host.PreparedClientEffectComputation,
+  request : @publication_host.ClientRequestIdentity,
+  expected : ClientInstalledEffectManagedPlan,
+  inputs : @strategy.CapturedEffectInputs,
+  added : @execution.ExecutionCapacity,
+  workspace_returned~ : Bool = false,
+) -> Result[Unit, ClientInstalledManagedRunIssue] {
+  if owner.effect_operation_opening || owner.effect_operation_closing {
+    return Err(AlreadyBound)
+  }
+  guard owner.preparation is Some(preparation) &&
+    preparation is PlannedEffectManaged(admission, plan) &&
+    physical_equal(plan, expected) &&
+    plan.source_free is Some(_) &&
+    plan.model is None &&
+    plan.content is None &&
+    plan.operations is [demand] &&
+    demand.member_extents.search_by(extent => {
+      extent.host_input_limits is Some(_)
+    })
+    is Some(capture) &&
+    owner.ledger is Some(ledger) &&
+    owner.source_free_captured is Some(captured) &&
+    owner.effect_operation_controls is Some(control) &&
+    control.dependency_inputs is Some(original) &&
+    physical_equal(original, inputs) &&
+    @strategy.captured_effect_inputs_match_captured_run(inputs, captured) &&
+    @strategy.captured_effect_inputs_retained(inputs) &&
+    !control.construction_active &&
+    !control.ledger_codec_active &&
+    control.constructor_frame is None else {
+    return Err(ForeignOriginal)
+  }
+  let coordinate : ClientEffectOperationCoordinate = {
+    member_index: 0,
+    per_row: false,
+    operation_index: capture,
+    row_index: 0,
+    lookup_probes: None,
+  }
+  if control.coordinates.get(coordinate) is Some(slot) &&
+    owner.effect_operations.get(slot) is Some(Some(_)) {
+    return Err(AlreadyBound)
+  }
+  match check_installed_effect_managed_run_binding(owner, prepared, request) {
+    Err(issue) => return Err(issue)
+    Ok(_) => ()
+  }
+  if workspace_returned {
+    return complete_installed_effect_dependency_construction(
+      owner, prepared, request, plan,
+    )
+  }
+  owner.effect_operation_opening = true
+  defer {
+    owner.effect_operation_opening = false
+  }
+  retain_installed_effect_dependency_capacity(
+    owner, preparation, admission, plan, ledger, control, added,
+  )
+}
+
+///|
+/// Price the exact pinned Result view on that same capture reservation.
+pub fn reserve_installed_effect_registered_capture_result(
+  owner : ClientInstalledManagedRun,
+  prepared : @publication_host.PreparedClientEffectComputation,
+  request : @publication_host.ClientRequestIdentity,
+  plan : ClientInstalledEffectManagedPlan,
+  inputs : @strategy.CapturedEffectInputs,
+  index : Int32,
+  limits : @publication_host.PublicationOutputExportLimits,
+) -> Result[Unit, ClientInstalledManagedRunIssue] {
+  guard @strategy.captured_effect_local_result_at(inputs, index)
+    is Some(original) else {
+    return Err(ForeignOriginal)
+  }
+  let borrow = @strategy.captured_effect_local_result_borrow(original)
+  guard @strategy.captured_any_result_borrow_row_count(borrow) is Some(rows) &&
+    completed_unit_result_export_capacity(borrow, rows, limits, 0L, None)
+    is Some(capacity) else {
+    return Err(InsufficientCapacity)
+  }
+  reserve_installed_effect_registered_capture_capacity(
+    owner, prepared, request, plan, inputs, capacity,
+  )
+}

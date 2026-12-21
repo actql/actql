@@ -242,6 +242,15 @@ pub fn captured_effect_proposal_plan_field_only_count(
 }
 
 ///|
+/// The original CREATE Mapping supplies the proposal projection geometry.
+pub fn captured_effect_create_proposal_assignment_count(
+  value : CapturedEffectProposalPlan,
+) -> Int32? {
+  guard value.phase is Ready else { return None }
+  value.create_terminal.bind(@results.effect_create_row_assignment_count)
+}
+
+///|
 /// Project one checked Result row. This proposal is not a payload proof or
 /// apply permit; the later Preview binding verifies the same captured input.
 /// For a checked mapping, before_encode receives the measured next writer

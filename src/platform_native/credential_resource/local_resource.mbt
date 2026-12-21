@@ -111,6 +111,7 @@ pub fn install_native_local_credential_exchange_service(
 /// Only the physical values for one original credential use. The configured
 /// secret remains the installed adapter's responsibility.
 pub(all) struct NativeLocalCredentialExchangeRequest {
+  grant_cid : String
   use_cid : String
   verb : @http.NativeHttpMethod
   operation : String
@@ -201,6 +202,7 @@ pub async fn[Cause] observe_native_local_credential_exchange(
   let original = prepared.request
   let operation = prepared.operation
   let request : NativeLocalCredentialExchangeRequest = {
+    grant_cid: prepared.grant_cid,
     use_cid: prepared.use_cid,
     verb,
     operation: operation.operation,

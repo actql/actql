@@ -225,9 +225,8 @@ pub fn NativeLocalFileRun::declared_sources(
 }
 
 ///|
-/// Lend the admitted Account for a failed File submission's diagnostic.
-/// The caller persists the result only under the same current submission authority.
-fn NativeLocalRunPolicyBinding::source_diagnostic_visibility(
+/// Borrow field visibility from the Account admitted in the current Run Read.
+pub fn NativeLocalRunPolicyBinding::source_diagnostic_visibility(
   self : Self,
   capture : NativeLocalJournalCapture,
 ) -> (String, String) -> Bool {

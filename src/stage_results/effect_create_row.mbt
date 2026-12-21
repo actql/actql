@@ -42,10 +42,8 @@ pub fn effect_create_row_intended_changes_wire(
   guard @json.object_field_count(source_row) is Some(row_width) else {
     return Err(InvalidRow)
   }
-  let count = match (terminal.row_fields, terminal.values) {
-    (Some(fields), None) => @environment.mapping_row_fields_count(fields)
-    (None, Some(values)) => @decode.object_length(values).unwrap()
-    _ => return Err(InvalidRow)
+  guard effect_create_row_assignment_count(terminal) is Some(count) else {
+    return Err(InvalidRow)
   }
   let rule_count = effect_mapping_rule_count(literals.rules)
   let literal_count = effect_mapping_literal_count(literals)
@@ -152,6 +150,18 @@ pub fn effect_create_row_intended_changes_wire(
     _ => return Err(OutputLimit)
   }
   Ok(output)
+}
+
+///|
+/// The checked Mapping supplies the exact number of candidate assignments.
+pub fn effect_create_row_assignment_count(
+  terminal : EffectCreateRowTerminal,
+) -> Int32? {
+  match (terminal.row_fields, terminal.values) {
+    (Some(fields), None) => Some(@environment.mapping_row_fields_count(fields))
+    (None, Some(values)) => @decode.object_length(values)
+    _ => None
+  }
 }
 
 ///|

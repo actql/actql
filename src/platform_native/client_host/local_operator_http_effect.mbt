@@ -94,7 +94,7 @@ pub fn NativeLocalJournalCapture::read_adopted_operator_http_effect_in_original_
   self : Self,
   policy : NativeLocalRunPolicyBinding,
   run_id : String,
-  profile_path : String,
+  profile_path? : String,
 ) -> Result[NativeLocalOperatorHttpEffectOriginal, NativeLocalAdoptionIssue] {
   self.with_current_adoption_material_in_original_read((host, _, operations) => {
     guard self.retained_operator_settings() is Some((settings, _, _)) &&
@@ -102,14 +102,16 @@ pub fn NativeLocalJournalCapture::read_adopted_operator_http_effect_in_original_
       local_http_effect_files_selected(settings.installation_files, effect) &&
       settings.principal == policy.principal &&
       settings.connection == policy.connection &&
-      policy.current_in_original_read(self, None, false) &&
+      policy.current_in_original_read(self, None, false) else {
+      return Err(CustodyLost)
+    }
+    if profile_path is Some(path) &&
       local_operator_http_effect_file(
         settings.installation_files,
         host.session.source_path,
-        profile_path,
-      )
-      is Some(profile_name) &&
-      profile_name == effect.profile else {
+        path,
+      ) !=
+      Some(effect.profile) {
       return Err(CustodyLost)
     }
     guard operations.reads.http_effect_original_funding() is Some(fund) else {
@@ -210,7 +212,9 @@ pub fn NativeLocalJournalCapture::restore_operator_salesforce_effect_in_original
 ] {
   let original = match
     self.read_adopted_operator_http_effect_in_original_read(
-      policy, run_id, profile_path,
+      policy,
+      run_id,
+      profile_path~,
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
@@ -330,6 +334,7 @@ fn bind_operator_salesforce_effect_http(
   Ok({
     authority,
     registration: binding.connector_registration,
+    connection: binding.connector_registration,
     revision: binding.connector_revision,
     resource: @catalog.single_write_request_resource(request),
     origin: site.resource_origin,
@@ -395,7 +400,6 @@ pub async fn[Cause] NativeLocalEffectResumeOriginal::drive_operator_approved_sal
   self.drive_operator_approved_effect_http(
     policy,
     run_id,
-    profile_path,
     member_index,
     row_index,
     locator,
@@ -416,7 +420,8 @@ pub async fn[Cause] NativeLocalEffectResumeOriginal::drive_operator_approved_sal
     },
     max_response_bytes,
     installed_operation,
-    exchange,
+    _ => exchange,
     unsent,
+    profile_path~,
   )
 }

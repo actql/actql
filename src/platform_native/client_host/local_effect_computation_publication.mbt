@@ -705,9 +705,8 @@ fn issue_native_local_direct_effect_capture(
     report(Managed(InsufficientCapacity))
     raise NativeLocalEffectComputationIssue::Unavailable
   }
-  @local.yield_installed_effect_operation_construction_workspace(
-    construction.operation,
-  )
+  construction
+  .yield_operation_workspace()
   .map_err(issue => NativeLocalEffectProposalIssue::Managed(issue))
   .require_native_local_effect_computation(report)
   @local.reserve_installed_effect_dependency_capture(
@@ -754,9 +753,8 @@ fn issue_native_local_direct_effect_capture(
   )
   .map_err(issue => NativeLocalEffectProposalIssue::PublicCapture(issue))
   .require_native_local_effect_computation(report)
-  @local.yield_installed_effect_operation_construction_workspace(
-    construction.operation,
-  )
+  construction
+  .yield_operation_workspace()
   .map_err(issue => NativeLocalEffectProposalIssue::Managed(issue))
   .require_native_local_effect_computation(report)
   let issuer = @local.begin_installed_effect_dependency_capture(

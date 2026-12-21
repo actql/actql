@@ -26,7 +26,7 @@ fn LocalCommandBusinessPreparation::prepare_mock_effect_plan(
       (
         first._retained_models.is_empty() &&
         first.model_compiled is None &&
-        (!first._retained_sources.is_empty() || first.is_mock_values_create())
+        (!first._retained_sources.is_empty() || first.is_source_free_create())
       )
     ) &&
     self.original.project is Some(project) &&

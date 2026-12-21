@@ -1,7 +1,7 @@
 ///|
 priv enum InstalledLocalReconciliation {
   ResumeModel(@installed_host.NativeLocalCheckpointSelection)
-  ReconciledEffect(@installed_host.NativeClientSavedRunState)
+  ResumeEffect(@installed_host.NativeLocalCheckpointSelection)
 }
 
 ///|
@@ -17,8 +17,8 @@ fn select_installed_local_reconciliation(
     None => Some(lease.connection)
   }
   with_installed_checkpoint_store(lease.original, attached, (
-    original,
-    work,
+    _,
+    _,
     journal,
     runtime,
   ) => {
@@ -48,30 +48,7 @@ fn select_installed_local_reconciliation(
     .bind(selected => {
       match selected.checkpoint_kind() {
         @checkpoint.ModelInvocation => Ok(ResumeModel(selected))
-        @checkpoint.EffectSet =>
-          work.with_saved_effect_answer(
-            original,
-            journal,
-            runtime,
-            installation,
-            (saved, operation, store) => {
-              saved
-              .reconcile(
-                original.request_limits,
-                journal,
-                operation,
-                store,
-                runtime,
-                policy,
-                installation,
-                selected,
-                now,
-                configured_reviewer~,
-              )
-              .map(effect => ReconciledEffect(effect))
-              .map_err(installed_saved_effect_answer_issue)
-            },
-          )
+        @checkpoint.EffectSet => Ok(ResumeEffect(selected))
         _ => Err(Adoption(CustodyLost))
       }
     })

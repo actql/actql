@@ -410,8 +410,8 @@ fn[ScopeIssue] NativeLocalFileEffectWork::retain_failed_file_effect_in_original_
   run : @local.ClientInstalledManagedRun,
   models : Array[NativeClientMockModelWork],
   ports : NativeLocalFileEffectPorts[ScopeIssue],
+  targets_returned : Bool,
 ) -> Result[Unit, NativeLocalFileEffectFailureStateIssue] {
-  self.read_lifetime.stop()
   let (principal, connection) = policy.subjects()
   guard journal.opening is JournalAcquired(host) else {
     return Err(Journal(Closed))
@@ -446,11 +446,12 @@ fn[ScopeIssue] NativeLocalFileEffectWork::retain_failed_file_effect_in_original_
     !(work.active is Some(active) &&
     @infer.execution_stopped(active) &&
     !@infer.unknown_calls(active))
-  let returned = ports.with_request(journal, () => {
-    self.close_request(Some(run), models) is Ok(true)
-  }) catch {
-    _ => false
-  }
+  let returned = targets_returned &&
+    (ports.with_request(journal, () => {
+      self.close_request(Some(run), models) is Ok(true)
+    }) catch {
+      _ => false
+    })
   let execution_unknown = unsettled_call || !returned
   let model_failure = match model_failure {
     _ if execution_unknown => None

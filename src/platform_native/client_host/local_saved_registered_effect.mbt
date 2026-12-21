@@ -1,0 +1,236 @@
+///|
+/// Lend the exact saved Preview and already admitted dispatch keys to the
+/// installed connector. Its recovery allocation belongs to this Read.
+pub(all) struct NativeRegisteredEffectRecoveryRead {
+  preview_wire : String
+  recovery : @mock_review.EffectConnectorRecovery
+  keys : FixedArray[@effect.EffectDispatchKey]
+  current : () -> Bool
+  reserve : (@local.ClientInstalledEffectOperationExtent) -> Bool
+}
+
+///|
+pub(all) struct NativeRegisteredEffectApplication[Cause] {
+  extent : @local.ClientInstalledEffectOperationExtent
+  confirmation_extent : @local.ClientInstalledEffectOperationExtent?
+  request : (Int32) -> Result[
+    NativeRegisteredEffectHttpRow, NativeLocalInitialHostAttestationIssue,
+  ]
+  exchange : (
+    Int32, String, String,
+  ) -> @credential_resource.NativeLocalCredentialExchange[Cause]
+  unsent : Cause
+  project : async (
+    Int32, NativeRegisteredEffectSavedResponse,
+  ) -> Result[NativeRegisteredEffectProjection[Cause], NativeLocalInitialHostAttestationIssue] noraise
+  return_transport : async () -> Bool noraise
+}
+
+///|
+fn[Cause] NativeRegisteredEffectApplication::application_capacity(
+  self : NativeRegisteredEffectApplication[Cause],
+) -> @execution.ExecutionCapacity? {
+  let write = @local.installed_effect_operation_extent_capacity(self.extent)
+  match self.confirmation_extent {
+    None => Some(write)
+    Some(read) => saved_effect_file_next_phase_capacity(
+      write, @local.installed_effect_operation_extent_capacity(read),
+    )
+  }
+}
+
+///|
+fn[Cause] NativeLocalEffectResumeOriginal::borrow_saved_registered_effect(
+  self : Self,
+  original : NativeLocalSavedEffectApprovalOriginal,
+  journal : NativeLocalJournalCapture,
+  borrow : (NativeRegisteredEffectRecoveryRead) -> Result[
+    NativeRegisteredEffectApplication[Cause], NativeLocalInitialHostAttestationIssue,
+  ],
+) -> Result[(NativeRegisteredEffectApplication[Cause], Int32), NativeLocalSavedEffectAnswerIssue] {
+  guard original.connector_recovery is [recovery] &&
+    @publication.effect_preview_row_count(original.preview, 0) is Some(count) else {
+    return Err(SavedEffectAnswerResume(HostAttestationUnavailable))
+  }
+  let raw = @resources.managed_reference_array_placement(count.to_int64())
+  if journal.prepare_model_entry_construction(
+      None,
+      additional_controls=Some({
+        record_headers: 5L,
+        reference_slots: count.to_int64() + 18L,
+        scalar_words: 0L,
+        owned_utf16_units: 0L,
+        owned_wire_bytes: raw,
+      }),
+      retain_output=true,
+    ) is Err(issue) {
+    return Err(SavedEffectAnswerAdoption(issue))
+  }
+  let admitted : Array[@effect.EffectDispatchKey] = Array(capacity=count)
+  for ordinal in 0..<count {
+    guard original.ordered_row_key(0, ordinal) is Some(key) else {
+      return Err(SavedEffectAnswerAdoption(CustodyLost))
+    }
+    admitted.push(key)
+  }
+  let reserve = extent => {
+    journal.with_original_journal_queries((_, queries) => {
+      let capacity = @local.installed_effect_operation_extent_capacity(extent)
+      let limit = original.wire_limits.max_wire_bytes
+      guard queries.operation_access().reads.http_effect_original_funding() is Some(fund) &&
+        @scalar.utf8_length_within(original.preview_wire, limit) is Some(preview) &&
+        @scalar.utf8_length_within(recovery.wire, limit) is Some(saved) &&
+        @execution.checked_preparation_add_product(
+          @execution.execution_capacity_execution_bytes(capacity),
+          (preview.to_int64() + saved.to_int64()),
+          3L,
+        ) is Some(execution) else { return Ok(false) }
+      Ok(fund(
+        @execution.execution_capacity_retained_bytes(capacity),
+        execution,
+      ))
+    }) is Ok(true)
+  }
+  borrow({
+    preview_wire: original.preview_wire,
+    recovery,
+    keys: FixedArray::from_array(admitted),
+    current: () => !self.retired,
+    reserve,
+  })
+  .map(physical => (physical, count))
+  .map_err(issue => SavedEffectAnswerResume(issue))
+}
+
+///|
+priv struct NativeRegisteredEffectTransfer {
+  ledger : @resources.Ledger
+  reservation : @resources.Reservation
+  transfer : Int64
+}
+
+///|
+fn NativeLocalSavedEffectFileWork::reserve_registered_effect_transfer(
+  self : Self,
+  ledger : @resources.Ledger,
+  extent : @local.ClientInstalledEffectOperationExtent,
+) -> Result[NativeRegisteredEffectTransfer, @resources.LedgerIssue] {
+  let transfer = @local.installed_effect_operation_extent_transfer(extent)
+  @resources.reserve_attempt(ledger, transfer, 0L, 0L).map(reservation => {
+    self.reservation = Some(reservation)
+    { ledger, reservation, transfer, }
+  })
+}
+
+///|
+fn[Cause] NativeRegisteredEffectTransfer::observe(
+  self : Self,
+  send : @credential_resource.NativeLocalCredentialExchange[Cause],
+  accounting_failure : Cause,
+) -> @credential_resource.NativeLocalCredentialExchange[Cause] {
+  async fn(request, current) noraise {
+    let observed = send(request, current)
+    let charged = match observed {
+      Ok(response) => @resources.charge_transfer(
+        self.ledger, self.reservation,
+        request.body.length().to_int64() + response.body.length().to_int64(),
+      )
+      // Without a reply, the physical attempt may have used its whole window.
+      Err(@effect.PossiblySent(_)) =>
+        @resources.mark_transfer_uncertain(self.ledger, self.reservation, self.transfer)
+      Err(@effect.DefinitelyNotSent(_)) => Ok(())
+    }
+    match charged {
+      Ok(_) => observed
+      Err(_) => Err(@effect.PossiblySent(accounting_failure))
+    }
+  }
+}
+
+///|
+async fn NativeLocalSavedEffectFileWork::return_registered_effect_transfer(
+  self : Self,
+  ledger : @resources.Ledger,
+  return_transport : async () -> Bool noraise,
+) -> Result[Unit, NativeLocalInitialHostAttestationIssue] noraise {
+  guard self.reservation is Some(reservation) else { return Ok(()) }
+  if !return_transport() {
+    return Err(HostAttestationOriginal(OriginalResourceScopePending))
+  }
+  @resources.settle_reservation(ledger, reservation)
+  .map(_ => self.reservation = None)
+  .map_err(_ => HostAttestationJournal(CapacityExceeded))
+}
+
+///|
+async fn[Cause] NativeLocalSavedEffectFileWork::drive_registered_rows(
+  self : Self,
+  continuation : NativeLocalEffectResumeOriginal,
+  original : NativeLocalSavedEffectApprovalOriginal,
+  policy : NativeLocalRunPolicyBinding,
+  operation : NativeLocalStoreOperation,
+  physical : NativeRegisteredEffectApplication[Cause],
+  row_count : Int32,
+) -> Result[Unit, NativeLocalSavedEffectAnswerIssue] noraise {
+  guard @publication.run_definition_run_id(original.materials.run_definition)
+    is Ok(run_id) && self.ledger is Some(ledger) else {
+    return Err(SavedEffectAnswerResume(HostAttestationUnavailable))
+  }
+  for ordinal in 0..<row_count {
+    let row = match (physical.request)(ordinal) {
+      Ok(row) => row
+      Err(issue) => return Err(SavedEffectAnswerResume(issue))
+    }
+    let transfer = match self.reserve_registered_effect_transfer(ledger, physical.extent) {
+      Ok(transfer) => transfer
+      Err(issue) => return Err(SavedEffectAnswerApplication(Resource(issue)))
+    }
+    let exchange = (dispatch : @effect.EffectLedgerEntry) => {
+      transfer.observe(
+        (physical.exchange)(ordinal, dispatch.dispatch_key_cid, dispatch.canonical_request_cid),
+        physical.unsent,
+      )
+    }
+    let terminal = continuation.drive_saved_registered_http_row(
+      original,
+      policy,
+      operation,
+      run_id,
+      0,
+      ordinal,
+      row,
+      exchange,
+      physical.unsent,
+      async fn(dispatch, response) noraise {
+        if self.return_registered_effect_transfer(ledger, physical.return_transport) is Err(issue) {
+          return Err(issue)
+        }
+        match (physical.project)(ordinal, response) {
+          Ok(RegisteredTerminal(outcome)) => Ok(outcome)
+          Ok(RegisteredConfirmation(confirmation)) => {
+            let transfer = match
+              self.reserve_registered_effect_transfer(ledger, confirmation.extent) {
+              Ok(transfer) => transfer
+              Err(_) => return Err(HostAttestationJournal(CapacityExceeded))
+            }
+            let outcome = continuation.confirm_saved_registered_http_row(
+              policy, operation, run_id, 0, ordinal, dispatch, row, response,
+              confirmation, transfer.observe(confirmation.exchange, physical.unsent), physical.unsent,
+            )
+            let returned = self.return_registered_effect_transfer(ledger, physical.return_transport)
+            outcome.bind(value => returned.map(_ => value))
+          }
+          Err(issue) => Err(issue)
+        }
+      },
+    ) catch {
+      _ => Err(HostAttestationUnavailable)
+    }
+    let returned = self.return_registered_effect_transfer(ledger, physical.return_transport)
+    match terminal.bind(value => returned.map(_ => value)) {
+      Ok(receipt) => self.receipts.push(receipt)
+      Err(issue) => return Err(SavedEffectAnswerResume(issue))
+    }
+  }
+  Ok(())
+}

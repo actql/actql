@@ -150,6 +150,9 @@ type ScopedBeforeEvidenceRead = ((bytes: number) => void) & Readonly<{
   reserveEnvelope?: (wire: string) => undefined;
 }>;
 type BeforeEvidenceRead = ScopedBeforeEvidenceRead & ((bytes: number) => undefined);
+
+type CheckEffectCaptureHolding = (record: SelectedPhysicalHoldingRecord) => void;
+type PrivateEvidenceIdentity = string | CheckEffectCaptureHolding;
 export type ReadModelRawResponseDescriptor = <Value>(semanticCid: string, holdingCid: string,
   consume: ConsumeEvidence<Value>, beforeRead?: ScopedBeforeEvidenceRead) => Promise<Value>;
 type ReadPrivateEvidence = {
@@ -199,13 +202,38 @@ type PrivatePublicationEvidencePorts = Readonly<{
   exactUtf8WireMatches(bytes: Uint8Array, wire: string): boolean;
 }>;
 
-export function createPrivatePublicationEvidence(
-  configuration: Readonly<{storeAuthorityCid: string; maxObjectBytes: number; privateEvidenceKey?: Uint8Array}>,
+type PrivateEvidenceConfiguration = Readonly<{
+  storeAuthorityCid: string; maxObjectBytes: number; privateEvidenceKey?: Uint8Array;
+}>;
+type PrivateEvidenceReadPorts = Pick<PrivatePublicationEvidencePorts,
+  'active' | 'cidHex' | 'readPhysicalHolding' | 'readPhysicalHoldingDeletion' |
+  'consumeSelectedPhysicalHolding' | 'retainPhysicalHoldingReader' | 'confirmPhysicalHoldingDirectory' |
+  'materialRetentionCurrent' | 'retainMaterialOperation'>;
+
+const privateEvidenceAad = (name: string, semanticCid: string) => {
+  const text = `actql-private-publication-evidence/0.1\0${name}\0${semanticCid}`;
+  // Preserve the exact historical preimage without borrowing a larger pool
+  // slab through crypto/read/cleanup. String/control and crypto scratch are
+  // still separate original-envelope costs; exact extent is not a grant.
+  const bytes = Buffer.allocUnsafeSlow(Buffer.byteLength(text, 'utf8'));
+  bytes.write(text, 0, bytes.byteLength, 'utf8');
+  return bytes;
+};
+const privateEvidenceKey = (configuration: PrivateEvidenceConfiguration) => {
+  if (configuration.privateEvidenceKey === undefined) {
+    fail('PublicationPrivateEvidenceKeyUnavailable');
+  }
+  return configuration.privateEvidenceKey;
+};
+
+// The adopted Store can lend a private evidence reader without preparing
+// ciphertext, starting Store recovery or opening another transaction.
+export function createPrivatePublicationEvidenceReader(
+  configuration: PrivateEvidenceConfiguration,
   localContinuationEvidenceNames: readonly string[],
   {active, cidHex, readPhysicalHolding, readPhysicalHoldingDeletion, consumeSelectedPhysicalHolding,
-    retainPhysicalHoldingReader, confirmPhysicalHoldingDirectory, initializeRawConfirmation,
-    materialRetentionCurrent, retainMaterialOperation,
-    createPreparedObjectWriter, exactUtf8WireMatches}: PrivatePublicationEvidencePorts,
+    retainPhysicalHoldingReader, confirmPhysicalHoldingDirectory, materialRetentionCurrent,
+    retainMaterialOperation}: PrivateEvidenceReadPorts,
 ) {
   // Private evidence uses the prepared-object and physical-holding custody
   // already used by Transfer. A semantic alias before a durable owner would
@@ -215,21 +243,6 @@ export function createPrivatePublicationEvidence(
     holding?.namespace === 'publication-private' ||
     (holding?.namespace === 'local-continuation-private' &&
       localContinuationEvidenceNames.includes(name));
-  const privateEvidenceAad = (name: string, semanticCid: string) => {
-    const text = `actql-private-publication-evidence/0.1\0${name}\0${semanticCid}`;
-    // Preserve the exact historical preimage without borrowing a larger pool
-    // slab through crypto/read/cleanup. String/control and crypto scratch are
-    // still separate original-envelope costs; exact extent is not a grant.
-    const bytes = Buffer.allocUnsafeSlow(Buffer.byteLength(text, 'utf8'));
-    bytes.write(text, 0, bytes.byteLength, 'utf8');
-    return bytes;
-  };
-  const privateEvidenceKey = () => {
-    if (configuration.privateEvidenceKey === undefined) {
-      fail('PublicationPrivateEvidenceKeyUnavailable');
-    }
-    return configuration.privateEvidenceKey;
-  };
   const privateEvidenceField = (value: unknown, bytes?: number) => {
     if (typeof value !== 'string' || value.length % 4 !== 0) {
       fail('PublicationPrivateEvidenceCorrupt');
@@ -260,7 +273,7 @@ export function createPrivatePublicationEvidence(
     return decoded;
   };
   const readPrivateEvidenceObject = async (
-    name: string, semanticCid: string, holdingCid: string, index = 0, objectCount = 1,
+    name: string, identity: PrivateEvidenceIdentity, holdingCid: string, index = 0, objectCount = 1,
     originalHolding?: SelectedPhysicalHoldingRecord,
     retainOriginalRead?: (holding: SelectedPhysicalHoldingRecord) => undefined,
     beforeEnvelope?: (wire: string) => undefined,
@@ -269,13 +282,13 @@ export function createPrivatePublicationEvidence(
     if (typeof name !== 'string' || !/^[a-z][a-z0-9_]*$/u.test(name)) {
       fail('InvalidPublicationPrivateEvidence');
     }
-    cidHex(semanticCid);
+    if (typeof identity === 'string') cidHex(identity);
     cidHex(holdingCid);
     // This private getter reads the same immutable Store configuration with
     // no await/caller callback between size validation and copying. Do not add
     // an original-key alias to the async reader frame; only its copy escapes.
-    const key = Buffer.allocUnsafeSlow(privateEvidenceKey().byteLength);
-    key.set(privateEvidenceKey());
+    const key = Buffer.allocUnsafeSlow(privateEvidenceKey(configuration).byteLength);
+    key.set(privateEvidenceKey(configuration));
     try {
       // No plaintext or application callback escapes this private acquisition.
       // Admit the selected holding once; consume/hash its ciphertext once on
@@ -287,10 +300,19 @@ export function createPrivatePublicationEvidence(
         }
         holding = await readPhysicalHolding(holdingCid);
       }
-      if (!privateEvidenceHolding(holding, name) ||
-          holding.manifest_cid !== semanticCid ||
-          holding.objects.length !== objectCount) {
+      if (!privateEvidenceHolding(holding, name) || holding.objects.length !== objectCount) {
         fail('PublicationPrivateEvidenceUnavailable');
+      }
+      let semanticCid: string;
+      if (typeof identity === 'string') {
+        if (holding.manifest_cid !== identity) fail('PublicationPrivateEvidenceUnavailable');
+        semanticCid = identity;
+      } else {
+        if (typeof holding.manifest_cid !== 'string') fail('PublicationPrivateEvidenceCorrupt');
+        semanticCid = holding.manifest_cid;
+        cidHex(semanticCid);
+        identity(holding);
+        active();
       }
       const expectedBytes = holding.objects[index].byte_count;
       if (!Number.isSafeInteger(expectedBytes) || expectedBytes < 0 ||
@@ -367,7 +389,7 @@ export function createPrivatePublicationEvidence(
       key.fill(0);
     }
   };
-  const readScopedPrivateEvidence = async <Value,>(name: string, semanticCid: string, holdingCid: string,
+  const readScopedPrivateEvidence = async <Value,>(name: string, identity: PrivateEvidenceIdentity, holdingCid: string,
     consume: ConsumeEvidence<Value>, beforeRead: ScopedBeforeEvidenceRead | undefined, objectCount: number,
     maxEnvelopeBytes?: number) => {
     active();
@@ -397,7 +419,7 @@ export function createPrivatePublicationEvidence(
       confirm(binding: unknown) {
         if (!reading) fail('PublicationPrivateEvidenceUnavailable');
         if (!exactKeys(binding, ['name', 'semanticCid', 'holdingCid', 'wire']) ||
-            binding.name !== name || binding.semanticCid !== semanticCid ||
+            binding.name !== name || binding.semanticCid !== record?.manifest_cid ||
             binding.holdingCid !== holdingCid || binding.wire !== releaseBytes()) {
           fail('PublicationPrivateEvidenceConflict');
         }
@@ -414,7 +436,7 @@ export function createPrivatePublicationEvidence(
         return operation;
       }});
     try {
-      plaintext = await readPrivateEvidenceObject(name, semanticCid, holdingCid, 0, objectCount,
+      plaintext = await readPrivateEvidenceObject(name, identity, holdingCid, 0, objectCount,
         undefined, original => {
           record = original;
           const size = original.objects[0].byte_count;
@@ -451,6 +473,27 @@ export function createPrivatePublicationEvidence(
     readScopedPrivateEvidence('model_raw_descriptor', semanticCid, holdingCid,
       consume, beforeRead, 2, 12288);
 
+  const readLocatedEffectCapture = <Value,>(holdingCid: string, check: CheckEffectCaptureHolding,
+    consume: ConsumeEvidence<Value>, beforeRead: BeforeEvidenceRead) =>
+    readScopedPrivateEvidence('effect_capture', check, holdingCid, consume, beforeRead, 1);
+
+  return {readPrivateEvidenceObject, readPrivateEvidence, readModelRawResponseDescriptor, readLocatedEffectCapture};
+}
+
+export function createPrivatePublicationEvidence(
+  configuration: PrivateEvidenceConfiguration,
+  localContinuationEvidenceNames: readonly string[],
+  {active, cidHex, readPhysicalHolding, readPhysicalHoldingDeletion, consumeSelectedPhysicalHolding,
+    retainPhysicalHoldingReader, confirmPhysicalHoldingDirectory, initializeRawConfirmation,
+    materialRetentionCurrent, retainMaterialOperation,
+    createPreparedObjectWriter, exactUtf8WireMatches}: PrivatePublicationEvidencePorts,
+) {
+  const {readPrivateEvidenceObject, readPrivateEvidence, readModelRawResponseDescriptor, readLocatedEffectCapture} =
+    createPrivatePublicationEvidenceReader(configuration, localContinuationEvidenceNames, {
+      active, cidHex, readPhysicalHolding, readPhysicalHoldingDeletion, consumeSelectedPhysicalHolding,
+      retainPhysicalHoldingReader, confirmPhysicalHoldingDirectory, materialRetentionCurrent,
+      retainMaterialOperation,
+    });
   const preparePrivateEvidenceInput = async (name: string, input: string | Uint8Array,
     semanticCid: string, isWire: boolean) => {
     active();
@@ -463,7 +506,7 @@ export function createPrivatePublicationEvidence(
       fail('InvalidPublicationPrivateEvidence');
     }
     cidHex(semanticCid);
-    const key = privateEvidenceKey();
+    const key = privateEvidenceKey(configuration);
     // Share this exact original Store bound with upstream private exporters.
     // Preserve validation/key priority, bytes/AAD and refusal before copying,
     // crypto or Base64 construction. A clamp is not a memory reservation.
@@ -721,8 +764,8 @@ export function createPrivatePublicationEvidence(
     return operation;
   };
 
-  return {privateEvidenceKey,
-    readPrivateEvidence: readPrivateEvidence as ReadPrivateEvidence, readModelRawResponseDescriptor,
+  return {privateEvidenceKey: () => privateEvidenceKey(configuration),
+    readPrivateEvidence: readPrivateEvidence as ReadPrivateEvidence, readModelRawResponseDescriptor, readLocatedEffectCapture,
     preparePrivateEvidence, prepareModelRawEvidence, prepareLookupRawEvidence,
     confirmModelRawEvidence, confirmLookupRawEvidence,
     confirmModelRawCaptureOriginals, confirmPrivateEvidence};

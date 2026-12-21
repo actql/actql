@@ -17,6 +17,7 @@ pub(all) struct NativeLocalEffectReviewMaterials {
   authoring_cid : String
   store_authority : String
   snapshots : Array[@publication.CapturedResultSnapshot]
+  connector_recovery : Array[@mock_review.EffectConnectorRecovery]
 }
 
 ///|
@@ -168,6 +169,7 @@ fn NativeLocalJournalCapture::save_original_effect_review_in_original_read(
       authoring_cid,
       store_authority,
       snapshots,
+      connector_recovery,
     } = borrow_materials()
     if model is Some(work) &&
       (
@@ -216,6 +218,7 @@ fn NativeLocalJournalCapture::save_original_effect_review_in_original_read(
       captured,
       review_projection_cid,
       authoring_cid,
+      connector_recovery~,
     )
     let (bytes, nodes, depth) = @encode.finish_measurement_usage(measure)
     mock_model_require(
@@ -254,6 +257,7 @@ fn NativeLocalJournalCapture::save_original_effect_review_in_original_read(
       captured,
       review_projection_cid,
       authoring_cid,
+      connector_recovery~,
     )
     let continuation = @encode.finish(writer)
     guard @publication.run_definition_run_id(definition) is Ok(run_id) &&

@@ -250,7 +250,7 @@ test "Native returned import funds next Model body on the exact original reserva
       max_retained=retained,
       max_execution~,
       fn(construction) raise {
-        let operation = construction.operation
+        let funding = construction.funding
         construction
         .prepare_body_result(@execution.execution_capacity(10L, 40L))
         .unwrap()
@@ -263,7 +263,7 @@ test "Native returned import funds next Model body on the exact original reserva
         )
         construction.prepare_body_result(Some(frame)).unwrap()
         let entered = construction.prepare_body_result(Some(body))
-        assert_true(physical_equal(construction.operation, operation))
+        assert_true(physical_equal(construction.funding, funding))
         if max_execution < required {
           assert_true(entered is Err(Managed(InsufficientCapacity)))
           assert_eq(construction.retained, 10L + frame_r)
@@ -302,14 +302,14 @@ test "Native lookup measures beside its current tables on the original capture r
       max_retained=30L,
       max_execution=maximum,
       fn(construction) raise {
-        let operation = construction.operation
+        let funding = construction.funding
         construction.prepare_body_result(Some(returned_model)).unwrap()
         construction
         .prepare_body_result(Some(tables), previous_workspace_returned=true)
         .unwrap()
         assert_eq(construction.workspace, table_workspace)
         let measured = construction.prepare_body_result(Some(simultaneous))
-        assert_true(physical_equal(construction.operation, operation))
+        assert_true(physical_equal(construction.funding, funding))
         assert_eq(construction.retained, 0L)
         if maximum < required {
           assert_true(measured is Err(Managed(InsufficientCapacity)))
@@ -372,13 +372,13 @@ test "Native Model Result Artifact reserves measured bodies beside its original 
       max_retained=original + imported + retained,
       max_execution=maximum,
       fn(construction) raise {
-        let operation = construction.operation
+        let funding = construction.funding
         construction
         .prepare_body_result(@execution.execution_capacity(imported, imported))
         .unwrap()
         construction.prepare_body_result(Some(census)).unwrap()
         let admission = construction.prepare_body_result(Some(quote))
-        assert_true(physical_equal(operation, construction.operation))
+        assert_true(physical_equal(funding, construction.funding))
         if maximum < required {
           assert_true(admission is Err(Managed(InsufficientCapacity)))
           assert_eq(construction.retained, imported)
@@ -409,7 +409,7 @@ test "Native Unit Result row funding keeps its own writer beside its decoder" {
       max_retained=retained,
       max_execution=maximum,
       fn(construction) raise {
-        let original = construction.operation
+        let funding = construction.funding
         let reports : Array[LocalNativeMockEffectProposalIssue] = []
         let report = issue => reports.push(issue)
         {
@@ -430,7 +430,7 @@ test "Native Unit Result row funding keeps its own writer beside its decoder" {
         )
         let previous = construction.workspace
         let entered = admit(96, 5, 3)
-        assert_true(physical_equal(original, construction.operation))
+        assert_true(physical_equal(funding, construction.funding))
         assert_eq(construction.retained, 0L)
         if maximum == required {
           assert_true(entered && reports.is_empty())
@@ -465,7 +465,7 @@ test "Native proposal projection funds both pair arrays beside the decoded row" 
       max_retained=retained,
       max_execution=maximum,
       fn(construction) raise {
-        let original = construction.operation
+        let funding = construction.funding
         construction
         .prepare_body_result(@execution.execution_capacity(10L, 10L))
         .unwrap()
@@ -476,7 +476,7 @@ test "Native proposal projection funds both pair arrays beside the decoded row" 
           decoded,
           @execution.execution_capacity_execution_bytes(projection),
         )
-        assert_true(physical_equal(construction.operation, original))
+        assert_true(physical_equal(construction.funding, funding))
         assert_eq(construction.retained, 10L)
         if maximum == exact {
           entered.unwrap()
@@ -667,7 +667,7 @@ test "Native inventory Source binding funds the same operation before checking r
       max_retained=30L,
       max_execution=maximum,
       fn(construction) raise {
-        let operation = construction.operation
+        let funding = construction.funding
         let result = construction.bind_dependency_inventory_sources(
           prepared,
           [],
@@ -676,7 +676,7 @@ test "Native inventory Source binding funds the same operation before checking r
           32,
           Some(77L),
         )
-        assert_true(physical_equal(construction.operation, operation))
+        assert_true(physical_equal(construction.funding, funding))
         assert_eq(construction.retained, 0L)
         if maximum == 106L {
           assert_true(result is Err(Managed(InsufficientCapacity)))
@@ -721,7 +721,7 @@ test "Native Preview target parsing funds overlapping original rows before entry
       max_retained=30L,
       max_execution=maximum,
       fn(construction) raise {
-        let operation = construction.operation
+        let funding = construction.funding
         let mut refusal : LocalNativeMockEffectProposalIssue? = None
         let report = fn(issue) { refusal = Some(issue) }
         let first_held = construction.fund_preview_target_row(first, 0L, report)
@@ -738,7 +738,7 @@ test "Native Preview target parsing funds overlapping original rows before entry
           @local_host.NativeLocalEffectPreviewIssue::ProposalUnavailable => None
           error => raise error
         }
-        assert_true(physical_equal(construction.operation, operation))
+        assert_true(physical_equal(construction.funding, funding))
         assert_eq(construction.retained, 0L)
         assert_eq(first_row, @json.parse(first))
         if maximum == exact {

@@ -295,7 +295,7 @@ fn NativeClientRunJournal::record_effect_file_response_with_operations(
         Err(issue) => return Err(issue)
       }
       match
-        require_client_file_response_binding(
+        require_client_effect_response_binding(
           record,
           dispatch.dispatching,
           stored,

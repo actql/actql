@@ -36,7 +36,7 @@ interface OriginalReader {
   cancel(): Promise<void>;
   releaseLock(): void;
 }
-interface OriginalResponse {
+export interface OriginalResponse {
   status: number; headers: {get(name: string): string | null; raw(name: string): readonly string[]};
   body: {getReader(): OriginalReader; cancel(): Promise<void>};
 }

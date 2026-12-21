@@ -277,14 +277,19 @@ fn NativeLocalSavedEffectAnswer::finish(
     )
   }
   let rows = []
-  let physical = match original.file_writes {
-    Some((writes, _)) =>
-      continuation.prepare_saved_effect_file_rows_in_original_read(writes, rows)
-    None =>
-      continuation.prepare_adopted_file_effect_rows_in_original_read(
-        self.file,
-        rows,
-      )
+  let physical = if self.review.unwrap().approval_original is Some(approval) &&
+    !approval.connector_recovery.is_empty() {
+    None
+  } else {
+    match original.file_writes {
+      Some((writes, _)) =>
+        continuation.prepare_saved_effect_file_rows_in_original_read(writes, rows)
+      None =>
+        continuation.prepare_adopted_file_effect_rows_in_original_read(
+          self.file,
+          rows,
+        )
+    }
   }
   if physical is Some((physical, raw)) {
     let capacity = saved_effect_file_application_capacity(
@@ -358,8 +363,107 @@ fn NativeLocalSavedEffectAnswer::finish(
 }
 
 ///|
+pub async fn[Cause] NativeLocalSavedEffectAnswer::continue_application_in_original_read(
+  self : Self,
+  journal : NativeLocalJournalCapture,
+  operation : NativeLocalStoreOperation,
+  store : @publication_store.Store,
+  policy : NativeLocalRunPolicyBinding,
+  installation : @local.ClientLocalRunInstallationData,
+  continuation : NativeLocalEffectResumeOriginal,
+  now : () -> Double,
+  borrow : (NativeRegisteredEffectRecoveryRead) -> Result[
+    NativeRegisteredEffectApplication[Cause], NativeLocalInitialHostAttestationIssue,
+  ],
+  stop~ : (() -> Unit)? = None,
+) -> Result[NativeClientSavedRunState, NativeLocalSavedEffectAnswerIssue] noraise {
+  let original = adopted_saved_effect_original(policy, installation)
+  if continuation.settlement_only {
+    return self.finish_saved_effect_settlement(operation, store, original, continuation, now())
+  }
+  try {
+    let approval = require_saved_effect_answer(
+      continuation.application_original_in_original_read().map_err(issue => SavedEffectAnswerResume(issue)),
+    )
+    if approval.connector_recovery.is_empty() {
+      return Ok(self.finish(journal, operation, store, original, now()))
+    }
+    require_saved_effect_answer(
+      continuation.prepare_saved_publication_construction_in_original_read()
+      .map_err(issue => SavedEffectAnswerPublication(issue)),
+    )
+    let (physical, row_count) = require_saved_effect_answer(
+      continuation.borrow_saved_registered_effect(approval, journal, borrow),
+    )
+    guard self.application is Some(work) &&
+      self.scope.retained_execution() is Some(execution) &&
+      @local.installed_effect_operation_extent_physical(physical.extent) &&
+      physical.application_capacity() is Some(application) &&
+      saved_effect_file_application_capacity(
+        row_count,
+        application,
+        0L,
+      ) is Some(capacity) else {
+      return Err(SavedEffectAnswerAdoption(ConfigurationLimit))
+    }
+    work.enter_application(
+      capacity,
+      0L,
+      execution,
+      action => self.in_business(journal, action),
+      _ => self.failed = true,
+    )
+    claim_saved_effect_application(operation, continuation, _ => self.failed = true)
+    // The saved review opened its Store in the observation domain, before
+    // the original Request had an execution to lend during a physical wait.
+    let review_domain = operation.receiver.domain
+    operation.receiver.domain = StoreBusinessDomain(execution)
+    let request = approval.materials.request.unwrap()
+    let driven = operation.with_original_controlled_work(
+      installation.namespace_id,
+      @host.client_request_authority_scope_cid(request),
+      @publication.publication_contract_identity(approval.materials.run_definition),
+      async fn() noraise {
+        work.drive_registered_rows(continuation, approval, policy, operation, physical, row_count)
+      },
+      issue => SavedEffectAnswerStoreOperation(issue),
+      stop~,
+    )
+    // Publication uses the same acknowledged observation receiver. An
+    // uncertain return keeps its business domain for original cleanup.
+    if !operation.receiver.borrowed_read && operation.receiver.primary is None {
+      operation.receiver.domain = review_domain
+    }
+    require_saved_effect_answer(driven)
+    Ok(self.finish(journal, operation, store, original, now()))
+  } catch {
+    NativeLocalSavedEffectAnswerStop(issue) => Err(issue)
+    SavedEffectApplicationAdmission(issue) => Err(SavedEffectAnswerApplication(issue))
+    _ => Err(SavedEffectAnswerAdoption(TransactionUnknown))
+  }
+}
+
+///|
+fn NativeLocalSavedEffectAnswer::finish_saved_effect_settlement(
+  self : Self,
+  operation : NativeLocalStoreOperation,
+  store : @publication_store.Store,
+  original : NativeLocalSavedEffectOriginal,
+  continuation : NativeLocalEffectResumeOriginal,
+  now : Double,
+) -> Result[NativeClientSavedRunState, NativeLocalSavedEffectAnswerIssue] {
+  guard @values.epoch_milliseconds_timestamp(now.to_int64()) is Some(at) else {
+    return Err(SavedEffectAnswerAdoption(CustodyLost))
+  }
+  continuation
+  .settle_original_file_effect_in_original_read(operation, store, self, original, at)
+  .map_err(issue => SavedEffectAnswerPublication(issue))
+}
+
+///|
 pub(all) enum NativeLocalSavedEffectAnswerResult {
   SavedEffectAnswered(String)
+  SavedEffectApprovedForDispatch(String, NativeLocalCheckpointSelection)
   SavedEffectReviewerRejected
 }
 
@@ -380,6 +484,7 @@ priv enum NativeLocalSavedEffectAction[Reply] {
     (NativeLocalSavedEffectAnswerResult) -> Reply,
   )
   Settlement((NativeClientSavedRunState) -> Reply)
+  ResumeApplication((NativeLocalEffectResumeOriginal) -> Reply)
 }
 
 ///|
@@ -401,7 +506,7 @@ fn[Reply] NativeLocalSavedEffectAnswer::perform_action(
     ConfiguredAnswer(false, _) => Reject
     SignedAnswer(resolution, approval, _, _) =>
       SignedResolution(resolution, approval)
-    Settlement(_) => Reconcile
+    Settlement(_) | ResumeApplication(_) => Reconcile
   }
   try {
     self.restore(
@@ -452,7 +557,18 @@ fn[Reply] NativeLocalSavedEffectAnswer::perform_action(
       Err(JournalReturn | Resolution(_) | StateUnavailable) =>
         return Err(SavedEffectAnswerAdoption(TransactionUnknown))
     }
+    let registered = self.review
+      .unwrap()
+      .approval_original
+      .map(approval => !approval.connector_recovery.is_empty())
+      .unwrap_or(false)
     match answer {
+      ResumeApplication(emit) => {
+        guard self.continuation is Some(continuation) else {
+          return Err(SavedEffectAnswerAdoption(CustodyLost))
+        }
+        Ok(emit(continuation))
+      }
       Settlement(emit) => {
         guard self.continuation is Some(continuation) else {
           return Err(SavedEffectAnswerAdoption(CustodyLost))
@@ -460,21 +576,17 @@ fn[Reply] NativeLocalSavedEffectAnswer::perform_action(
         if !continuation.settlement_only {
           return Ok(emit(self.finish(journal, operation, store, original, now)))
         }
-        guard @values.epoch_milliseconds_timestamp(now.to_int64()) is Some(at) else {
-          return Err(SavedEffectAnswerAdoption(CustodyLost))
-        }
-        return continuation
-          .settle_original_file_effect_in_original_read(
-            operation, store, self, original, at,
-          )
-          .map(emit)
-          .map_err(_ => SavedEffectAnswerAdoption(TransactionUnknown))
+        self.finish_saved_effect_settlement(operation, store, original, continuation, now)
+        .map(emit)
       }
       SignedAnswer(_, _, _, emit) => {
         guard signed.val is Some(wire) else {
           return Err(SavedEffectAnswerAdoption(CustodyLost))
         }
         if self.continuation is Some(_) {
+          if registered {
+            return Ok(emit(SavedEffectApprovedForDispatch(wire, selected)))
+          }
           self.finish(journal, operation, store, original, now) |> ignore
         }
         Ok(emit(SavedEffectAnswered(wire)))
@@ -495,6 +607,36 @@ fn[Reply] NativeLocalSavedEffectAnswer::perform_action(
     NativeLocalSavedEffectAnswerStop(issue) => Err(issue)
     _ => Err(SavedEffectAnswerAdoption(TransactionUnknown))
   }
+}
+
+///|
+/// Reopen the approved original through the same saved review and authority.
+/// The returned continuation still needs the existing claim and dispatch Write.
+pub fn NativeLocalSavedEffectAnswer::restore_application_in_original_read(
+  self : Self,
+  limits : @resources.LedgerLimits,
+  journal : NativeLocalJournalCapture,
+  operation : NativeLocalStoreOperation,
+  store : @publication_store.Store,
+  runtime : NativeLocalPackagedRuntime,
+  policy : NativeLocalRunPolicyBinding,
+  installation : @local.ClientLocalRunInstallationData,
+  selected : NativeLocalCheckpointSelection,
+  now : Double,
+  configured_reviewer~ : (String, () -> Bytes?)? = None,
+) -> Result[NativeLocalEffectResumeOriginal, NativeLocalSavedEffectAnswerIssue] {
+  self.perform_action(
+    limits,
+    journal,
+    operation,
+    store,
+    runtime,
+    adopted_saved_effect_original(policy, installation),
+    selected,
+    ResumeApplication(continuation => continuation),
+    now,
+    configured_reviewer~,
+  )
 }
 
 ///|
@@ -614,35 +756,6 @@ pub fn NativeLocalSavedEffectAnswer::sign(
     NativeLocalSavedEffectAnswerStop(issue) => Err(issue)
     _ => Err(SavedEffectAnswerAdoption(TransactionUnknown))
   }
-}
-
-///|
-/// Reconcile an earlier approval using only its retained responses and Result.
-pub fn NativeLocalSavedEffectAnswer::reconcile(
-  self : Self,
-  limits : @resources.LedgerLimits,
-  journal : NativeLocalJournalCapture,
-  operation : NativeLocalStoreOperation,
-  store : @publication_store.Store,
-  runtime : NativeLocalPackagedRuntime,
-  policy : NativeLocalRunPolicyBinding,
-  installation : @local.ClientLocalRunInstallationData,
-  selected : NativeLocalCheckpointSelection,
-  now : Double,
-  configured_reviewer~ : (String, () -> Bytes?)? = None,
-) -> Result[NativeClientSavedRunState, NativeLocalSavedEffectAnswerIssue] {
-  self.perform_action(
-    limits,
-    journal,
-    operation,
-    store,
-    runtime,
-    adopted_saved_effect_original(policy, installation),
-    selected,
-    Settlement(state => state),
-    now,
-    configured_reviewer~,
-  )
 }
 
 ///|

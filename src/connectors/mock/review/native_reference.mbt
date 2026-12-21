@@ -1,4 +1,12 @@
 ///|
+/// Recovery data produced by the installed connector for this checked member.
+pub(all) struct EffectConnectorRecovery {
+  kind : String
+  observation_cid : String
+  wire : String
+}
+
+///|
 // One emitter supplies both the allocation-free measurement and exact private
 // continuation bytes. It borrows the already captured originals; it performs
 // no semantic checking, Source read, compilation, Model or Result execution.
@@ -19,6 +27,7 @@ pub fn emit_effect_review_reference(
   captured : @publication.PublicationContract,
   review_projection_cid : String,
   authoring_cid : String,
+  connector_recovery~ : Array[EffectConnectorRecovery] = [],
 ) -> Unit raise @encode.EncodeFailure {
   @encode.begin_object(writer)
   for
@@ -82,6 +91,23 @@ pub fn emit_effect_review_reference(
     @encode.begin_array(writer)
     for original in originals {
       @encode.string_value(writer, original)
+    }
+    @encode.end_array(writer)
+  }
+  if !connector_recovery.is_empty() {
+    @encode.key(writer, "connector_recovery")
+    @encode.begin_array(writer)
+    for index, original in connector_recovery {
+      @encode.begin_object(writer)
+      @encode.key(writer, "member_index")
+      @encode.number_value(writer, index.to_double())
+      @encode.key(writer, "kind")
+      @encode.string_value(writer, original.kind)
+      @encode.key(writer, "observation_cid")
+      @encode.string_value(writer, original.observation_cid)
+      @encode.key(writer, "wire")
+      @encode.string_value(writer, original.wire)
+      @encode.end_object(writer)
     }
     @encode.end_array(writer)
   }

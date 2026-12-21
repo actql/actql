@@ -180,6 +180,7 @@ pub(all) enum NativeLocalCredentialExchangeIssue[Cause] {
 }
 
 pub(all) struct NativeLocalCredentialExchangeRequest {
+  grant_cid : String
   use_cid : String
   verb : @http_client.NativeHttpMethod
   operation : String

@@ -274,7 +274,7 @@ fn open_installed_local_runtime(
     Ok(_) => Ok(original)
     Err(primary) => {
       original.connections.begin_close() |> ignore
-      match original.close_runtime_resources() {
+      match original.close_runtime_originals() {
         Ok(_) => Err(opening_refused(primary))
         Err(cleanup) =>
           Err(CleanupPending(original, primary.opening_refusal(), cleanup))
@@ -397,6 +397,9 @@ async fn InstalledLocalRuntime::close_runtime(
   guard self.connections.begin_close() else {
     return Err(Adoption(OriginalResourceScopePending))
   }
+  if self.close_runtime_requests() is Err(issue) {
+    return Err(issue)
+  }
   if self.https_runtime_material is Some(material) {
     guard material.close() else {
       return Err(Adoption(OriginalResourceScopePending))
@@ -421,10 +424,6 @@ async fn InstalledLocalRuntime::close_runtime(
       Err(issue) => return Err(issue)
     }
   }
-  match self.close_runtime_operations() {
-    Err(issue) => return Err(issue)
-    Ok(_) => ()
-  }
   if self.run_observer is Some(observer) {
     guard (observer.drain_observation().wait() catch { _ => false }) else {
       return Err(Adoption(OriginalResourceScopePending))
@@ -441,16 +440,7 @@ async fn InstalledLocalRuntime::close_runtime(
 }
 
 ///|
-fn InstalledLocalRuntime::close_runtime_resources(
-  original : Self,
-) -> Result[Unit, InstalledLocalRuntimeIssue] {
-  original
-  .close_runtime_operations()
-  .bind(_ => original.close_runtime_originals())
-}
-
-///|
-fn InstalledLocalRuntime::close_runtime_operations(
+async fn InstalledLocalRuntime::close_runtime_requests(
   original : Self,
 ) -> Result[Unit, InstalledLocalRuntimeIssue] {
   if original.static_check is Some(check) {
@@ -468,13 +458,13 @@ fn InstalledLocalRuntime::close_runtime_operations(
     }
   }
   if original.submission is Some(submission) {
-    match submission.close() {
+    match submission.return_effect_targets().bind(_ => submission.close()) {
       Err(issue) => return Err(Submission(issue))
       Ok(_) => original.submission = None
     }
   }
   if original.retained_carrier_cleanup is Some(submission) {
-    match submission.close() {
+    match submission.return_effect_targets().bind(_ => submission.close()) {
       Err(issue) => return Err(Submission(issue))
       Ok(_) => original.retained_carrier_cleanup = None
     }

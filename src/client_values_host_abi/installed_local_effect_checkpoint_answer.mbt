@@ -125,6 +125,8 @@ fn InstalledLocalCheckpointAnswerWork::resolve_saved_effect(
         configured_reviewer~,
       ) {
       Ok(SavedEffectAnswered(wire)) => Ok({ wire, target: None, })
+      Ok(SavedEffectApprovedForDispatch(wire, target)) =>
+        Ok({ wire, target: Some(target), })
       Ok(SavedEffectReviewerRejected) =>
         Ok(
           refused_installed_model_checkpoint_answer(
@@ -150,6 +152,27 @@ fn[T] InstalledLocalCheckpointAnswerWork::with_saved_effect_answer(
     @local_store.Store,
   ) -> Result[T, InstalledLocalRuntimeIssue],
 ) -> Result[T, InstalledLocalRuntimeIssue] {
+  self.open_saved_effect_answer(original, journal, runtime, installation).bind(pair => {
+    let (saved, operation, store) = pair
+    perform(saved, operation, store)
+  })
+}
+
+///|
+fn InstalledLocalCheckpointAnswerWork::open_saved_effect_answer(
+  self : Self,
+  original : InstalledLocalRuntime,
+  journal : @installed_host.NativeLocalJournalCapture,
+  runtime : @installed_host.NativeLocalPackagedRuntime,
+  installation : @client.ClientLocalRunInstallationData,
+) -> Result[
+  (
+    @installed_host.NativeLocalSavedEffectAnswer,
+    @installed_host.NativeLocalStoreOperation,
+    @local_store.Store,
+  ),
+  InstalledLocalRuntimeIssue,
+] {
   guard original.read.prepare_local_request_scope(()) is Some(scope) else {
     return Err(Adoption(OriginalResourceScopePending))
   }
@@ -159,6 +182,6 @@ fn[T] InstalledLocalCheckpointAnswerWork::with_saved_effect_answer(
     guard self.publication_store.operation is Some(operation) else {
       return Err(Adoption(CustodyLost))
     }
-    perform(saved, operation, store)
+    Ok((saved, operation, store))
   })
 }

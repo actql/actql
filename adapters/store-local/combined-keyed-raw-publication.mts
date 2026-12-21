@@ -125,7 +125,7 @@ export function bindCombinedKeyedRawPublication(
     initializeRawConfirmation: initialize, materialRetentionCurrent, retainMaterialOperation,
     ...prepared, exactUtf8WireMatches,
   };
-  const {preparePrivateEvidence, confirmPrivateEvidence, readPrivateEvidence,
+  const {preparePrivateEvidence, confirmPrivateEvidence, readPrivateEvidence, readLocatedEffectCapture,
     prepareLookupRawEvidence, confirmLookupRawEvidence, prepareModelRawEvidence,
     confirmModelRawEvidence, confirmModelRawCaptureOriginals, readModelRawResponseDescriptor} =
     createPrivatePublicationEvidence(configuration, [], evidencePorts);
@@ -173,7 +173,7 @@ export function bindCombinedKeyedRawPublication(
       await initialize();
       return {
         storeAuthorityCid: configuration.storeAuthorityCid,
-        preparePrivateEvidence, confirmPrivateEvidence, readPrivateEvidence,
+        preparePrivateEvidence, confirmPrivateEvidence, readPrivateEvidence, readLocatedEffectCapture,
         inspectPhysicalHolding: holdingReaders.inspectPhysicalHolding, readPhysicalHoldingDeletion,
         commitPhysicalHolding: holding.commitPhysicalHolding,
         retirePhysicalHolding: holding.retirePhysicalHolding,
