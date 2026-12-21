@@ -48,7 +48,8 @@ export type ConfiguredHttpsAbi = InstalledSiteAbi & Readonly<{
   clientInstalledConfiguredHttpsResourceDiscovery(original: unknown, principal: string,
     account: CurrentAccount): ResourceDiscoveryAdmission;
   clientInstalledConfiguredHttpsStaticPlan(original: unknown, principal: string, account: CurrentAccount,
-    request: unknown, site: ReturnType<ReturnType<typeof configuredHttpsSite>['request']> | undefined): Reply<string, string>;
+    request: unknown, site: ReturnType<ReturnType<typeof configuredHttpsSite>['request']> | undefined,
+    explanation: boolean): Reply<string, string>;
   clientInstalledConfiguredHttpsSubmit(original: unknown, principal: string, realization: string,
     account: CurrentAccount, wire: string, now: number, read: Read, compute: Compute,
     yieldTurn: () => Promise<boolean>,
@@ -204,6 +205,13 @@ export async function bindConfiguredHttpsHost({abi, runtime, startup, ingress, c
     const scope = reply(abi.clientInstalledConfiguredHttpsScope(original), 'LocalHostOpeningUnavailable');
     const site = await initializeInstalledSite(abi, original, async () => runtime,
       observeAuthorization, prepareModelHttp, sitePorts);
+    const staticRead = ({principalId, signal, ...request}: Request, explanation: boolean) => {
+      signal?.throwIfAborted();
+      const view = operationReply(abi.clientInstalledConfiguredHttpsStaticPlan(original, principalId,
+        observedAccount(principalId), request, site?.request(signal), explanation));
+      signal?.throwIfAborted();
+      return JSON.parse(view);
+    };
     async function submitIntent(request: Request) {
       const {principalId, signal} = request;
       const {read, compute} = duckdb(signal);
@@ -235,11 +243,11 @@ export async function bindConfiguredHttpsHost({abi, runtime, startup, ingress, c
           observedAccount(principalId), connection.workspaceId ?? '', now()),
         'ClientConnectionDenied'));
       },
-      plan({principalId, signal, ...request}, consume) {
-        signal?.throwIfAborted();
-        const view = operationReply(abi.clientInstalledConfiguredHttpsStaticPlan(original, principalId,
-          observedAccount(principalId), request, site?.request(signal)));
-        return consume(JSON.parse(view), () => signal?.throwIfAborted());
+      plan(request, consume) {
+        return consume(staticRead(request, false), () => request.signal?.throwIfAborted());
+      },
+      staticEffectExplanation(request, consume) {
+        return consume(staticRead(request, true));
       },
       submitIntent,
       submitNamedIntent: submitIntent,

@@ -103,6 +103,8 @@ let expectedPhysicalStarts = [];
 try {
   if (action === 'plan-values') {
     console.log(JSON.stringify(await client.plan('SELECT 42 AS answer', {format: 'sql'})));
+  } else if (action === 'explain-source') {
+    console.log(JSON.stringify(await client.explain(JSON.parse(await readFile(input, 'utf8')))));
   } else if (action === 'first-open-values' || action === 'read-default-values') {
     const existing = await client.lookupRequest('first-local');
     const result = await client.sql('SELECT 42 AS answer', undefined, {requestId: 'first-local'});
@@ -731,6 +733,15 @@ try {
       }
       assert.deepEqual(starts, []);
     }
+  } else if (operation === 'explain-source') {
+    client = await connect(connection);
+    const program = JSON.parse(await readFile(input, 'utf8'));
+    currentAccount = undefined;
+    await assert.rejects(client.explain(program), {code: 'RunObservationAccessDenied'});
+    currentAccount = account;
+    const explanation = await client.explain(program);
+    assert.deepEqual(starts, []);
+    console.log(JSON.stringify({explanation, provider: provider.snapshot()}));
   } else if (operation === 'failed-submit' || operation === 'failed-replay') {
     client = await connect(connection);
     const first = operation === 'failed-submit';
@@ -950,7 +961,7 @@ async function prepareHttpsSourceFixture(name: string, preferBroadForSecond = fa
 }
 
 async function checkHttpsSourceReplay() {
-  const {root, expected, sourceFiles, program, journal, env, remote} =
+  const {root, sourceDirectory, expected, sourceFiles, program, journal, env, remote} =
     await prepareHttpsSourceFixture('https-source-replay', true);
   const [left, right] = sourceFiles;
   const databases = {left, right};
@@ -959,6 +970,28 @@ async function checkHttpsSourceReplay() {
   const localPlan = child(['--input-type=module', '-e', sdkOperation, root, 'plan-values', program],
     consumer, env, 'sdk-plan-values');
   assert.deepEqual(JSON.parse(remotePlan.stdout), JSON.parse(localPlan.stdout));
+  for (const file of sourceFiles) await rename(file, file + '.plan-held');
+  try {
+    const planned = JSON.parse(remote('explain-source', databases).stdout);
+    assert.deepEqual(planned.provider, {
+      sourceIo: 0, sourceReads: 0, sourceReadSessions: 0, sourceReadCommands: [], sourceProviderOpens: [],
+    });
+    const local = child(['--input-type=module', '-e', sdkOperation, root, 'explain-source', program],
+      consumer, env, 'sdk-explain-source');
+    assert.deepEqual(JSON.parse(local.stdout), planned.explanation);
+    assert.equal(planned.explanation.plan.provider_io, 0);
+    const native = child([cli, '--mode', 'local', '--config-root', sourceDirectory, '--config-file', 'config.json',
+      'explain', '--format', 'aql-json', '--program-file', basename(program), '--explanation-json'],
+    root, env, 'cli-explain-source');
+    const nativeExplanation = JSON.parse(native.stdout);
+    const operators = (steps: readonly {operator: string | null}[]) => steps.map(step => step.operator);
+    const logicalOperators = operators(planned.explanation.plan.logical_map.steps);
+    assert.equal(nativeExplanation.plan.provider_io, 0);
+    assert.deepEqual(operators(nativeExplanation.plan.logical_map.steps), logicalOperators);
+    assert(logicalOperators.includes('join'));
+  } finally {
+    for (const file of sourceFiles) await rename(file + '.plan-held', file);
+  }
   const submitted = remote('submit', databases);
   const {ref, provider}: {ref: RunReference; provider: ReturnType<ReturnType<typeof observeTwoSourceProvider>['snapshot']>} =
     JSON.parse(submitted.stdout);
