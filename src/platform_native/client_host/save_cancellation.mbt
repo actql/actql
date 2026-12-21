@@ -574,6 +574,7 @@ fn NativeClientRunJournal::observe_unpublished_accepted_run(
   submission : NativeClientSubmittedIntentRecord,
   run : NativeClientRunRecord,
   reads : NativeClientJournalReadAccess,
+  reconcile_unobserved_start~ : Bool = false,
 ) -> Result[NativeClientSavedRunState?, NativeClientRunJournalIssue] {
   // The first accepted Write retains its policy before Store binding.
   let accepted_before_reservation = !run.dispatch_reserved &&
@@ -617,6 +618,11 @@ fn NativeClientRunJournal::observe_unpublished_accepted_run(
         8192,
         64,
         cancelled_before_start~,
+        // An explicit recovery Read can observe the original claim without
+        // holding live Work. Neither that claim nor the missing outcome
+        // confirms physical stop or permits another dispatch.
+        execution_unknown=reconcile_unobserved_start &&
+          run.physical_start_claimed,
       )
       is Ok(wire) &&
       @publication.prepare_run_state_observation(

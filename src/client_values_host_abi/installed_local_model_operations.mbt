@@ -98,14 +98,15 @@ async fn InstalledLocalSdkLease::reconcile_original_run(
     ConfiguredHttpsStatus(_, principal, account) => Some((principal, account))
     LocalStatus(_) => None
   }
-  let status = () => {
+  let status = (reconcile_unobserved_start : Bool) => {
     owner
-    .saved_status(reference, now())
+    .saved_status(reference, now(), reconcile_unobserved_start~)
     .bind(saved => saved.map_err(issue => SavedState(issue)))
     .bind(installed_local_project_saved_status)
   }
-  if self.original.submission is None &&
-    self.original.retained_carrier_cleanup is None {
+  let reconcile_unobserved_start = self.original.submission is None &&
+    self.original.retained_carrier_cleanup is None
+  if reconcile_unobserved_start {
     match
       select_installed_local_reconciliation(
         self,
@@ -146,7 +147,7 @@ async fn InstalledLocalSdkLease::reconcile_original_run(
               is Err(issue) {
               return Err(issue)
             }
-            return status()
+            return status(false)
           }
           Ok(None) => ()
           Err(issue) => return Err(issue)
@@ -159,7 +160,7 @@ async fn InstalledLocalSdkLease::reconcile_original_run(
       Err(issue) => return Err(issue)
     }
   }
-  status()
+  status(reconcile_unobserved_start)
 }
 
 ///|

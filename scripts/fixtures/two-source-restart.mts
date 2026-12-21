@@ -498,7 +498,8 @@ async function exerciseAdoptedFirstStart() {
         assert.deepEqual(resumed.ref, previous.ref);
         if (afterFirstAcquisition) {
           const status = await resumed.reconcile();
-          assert.equal(status.status, 'running');
+          assert.equal(status.status, 'needs_reconciliation');
+          assert.deepEqual(status.next_action, {kind: 'reconcile_run', reason: 'execution_unknown'});
           assert.equal(status.control?.physical_stop, 'unknown');
           await assert.rejects(attached.result('joined').all(), {code: 'ResultAccessDenied'});
           assert.equal(starts, 0);

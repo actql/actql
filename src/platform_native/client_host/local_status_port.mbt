@@ -704,6 +704,7 @@ pub fn NativeLocalJournalCapture::restore_status_original_in_original_read(
   original : NativeClientOriginalRunSelection,
   now : Double,
   model_store~ : (@publication_store.Store, String, NativeLocalStoreOperation)? = None,
+  reconcile_unobserved_start~ : Bool = false,
 ) -> Result[
   Result[NativeClientSavedRunState, NativeClientSavedRunStateIssue],
   NativeLocalAdoptionIssue,
@@ -722,6 +723,7 @@ pub fn NativeLocalJournalCapture::restore_status_original_in_original_read(
           authority,
           operations=queries.operation_access(),
           model_store~,
+          reconcile_unobserved_start~,
         ),
       )
     }
@@ -734,7 +736,12 @@ pub fn NativeLocalJournalCapture::restore_status_original_in_original_read(
           match restore_native_saved_run_state(submission, run) {
             Ok((None, false)) =>
               host.journal
-              .observe_unpublished_accepted_run(submission, run, reads)
+              .observe_unpublished_accepted_run(
+                submission,
+                run,
+                reads,
+                reconcile_unobserved_start~,
+              )
               .map(value => (value, false))
             other => other
           }

@@ -298,3 +298,83 @@ test "unpublished observation is restored from the same submission without chang
   database.close_checked().unwrap()
   authority.crypto.close_checked().unwrap()
 }
+
+///|
+test "reconciliation reports an unobserved physical start without changing the Run" {
+  let (database, journal, authority, reference) = submitted_test_setup(
+    "run-unobserved-physical-start",
+  )
+  let scope = "sha256:" + "a".repeat(64)
+  let (intent, preparation, request, compiled, definition) = submitted_run_test_input(
+    reference, "unobserved-physical-start",
+  )
+  journal
+  .record_submitted_intent(authority, reference, intent, scope, true, 1001.0)
+  .unwrap()
+  |> ignore
+  journal
+  .accept_submitted_run(
+    authority, reference, preparation, request, compiled, definition, scope, true,
+    1002.0,
+  )
+  .unwrap()
+  |> ignore
+  let operations = standalone_journal_access(database)
+  let namespace_id = @publication.run_definition_namespace(definition).unwrap()
+  let binding = installed_publication_binding(namespace_id, "fixture", 1UL, 2UL).unwrap()
+  journal.bind_publication(request, binding, () => true, operations).unwrap()
+  let start = claim_native_client_retained_work_first_start_with_operations(
+    journal,
+    request,
+    () => true,
+    operations~,
+  ).unwrap()
+  let run_key = @host.client_request_scope_cid(request)
+  let before = database.read("client_runs", run_key).unwrap()
+  let before_submission = database
+    .read("client_submitted_intents", reference.request_id)
+    .unwrap()
+  let observe = (reconcile_unobserved_start : Bool) => {
+    journal
+    .transaction_with_reads(
+      () => {
+        journal
+        .saved_run_state_locked(
+          reference,
+          request,
+          reads=Some(operations.reads),
+        )
+        .bind(pair => {
+          let (submitted, run) = pair
+          journal.observe_unpublished_accepted_run(
+            submitted,
+            run,
+            operations.reads,
+            reconcile_unobserved_start~,
+          )
+        })
+      },
+      reads=Some(operations.reads),
+    )
+    .unwrap()
+    .unwrap()
+  }
+  let status = observe(false)
+  assert_true(status.wire().contains("\"status\":\"running\""))
+  let reconciled = observe(true)
+  assert_true(reconciled.wire().contains("\"status\":\"needs_reconciliation\""))
+  assert_true(reconciled.wire().contains("\"kind\":\"reconcile_run\""))
+  assert_true(reconciled.wire().contains("\"physical_stop\":\"unknown\""))
+  assert_eq(reconciled.control_revision(), start.observed_revision)
+  assert_eq(observe(false).wire(), status.wire())
+  let after = database.read("client_runs", run_key).unwrap()
+  assert_eq(after.revision, before.revision)
+  assert_eq(after.body, before.body)
+  let after_submission = database
+    .read("client_submitted_intents", reference.request_id)
+    .unwrap()
+  assert_eq(after_submission.revision, before_submission.revision)
+  assert_eq(after_submission.body, before_submission.body)
+  database.close_checked().unwrap()
+  authority.crypto.close_checked().unwrap()
+}

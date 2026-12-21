@@ -40,6 +40,7 @@ fn InstalledPublicationStatusOwner::saved_status(
   self : Self,
   reference : InstalledLocalRunRef,
   now : Double,
+  reconcile_unobserved_start~ : Bool = false,
 ) -> Result[
   Result[
     @installed_host.NativeClientSavedRunState,
@@ -49,7 +50,12 @@ fn InstalledPublicationStatusOwner::saved_status(
 ] {
   self.with_saved_run(reference, (journal, authority, selected, _) => {
     journal
-    .restore_status_original_in_original_read(authority, selected, now)
+    .restore_status_original_in_original_read(
+      authority,
+      selected,
+      now,
+      reconcile_unobserved_start~,
+    )
     .map_err(issue => Adoption(issue))
   })
 }

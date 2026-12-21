@@ -531,6 +531,7 @@ fn NativeLocalHostConnection::lookup_submitted_run_state_with_authority(
   authority : NativeLocalPolicyAuthority,
   operations~ : NativeClientJournalOperationAccess,
   model_store~ : (@publication_store.Store, String, NativeLocalStoreOperation)? = None,
+  reconcile_unobserved_start~ : Bool = false,
 ) -> Result[NativeClientSavedRunState, NativeClientSavedRunStateIssue] {
   let reads = Some(operations.reads)
   // Status is already admitted in this Read. The Model evidence readers
@@ -571,6 +572,7 @@ fn NativeLocalHostConnection::lookup_submitted_run_state_with_authority(
                 submitted,
                 run,
                 operations.reads,
+                reconcile_unobserved_start~,
               )
               .map(value => (value, false))
             other => other
