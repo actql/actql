@@ -43,6 +43,7 @@ const definitions = [
 ];
 const kept = 'FROM queries AS q |> NEAREST candidates AS c QUERY KEY (q.request_id) VECTOR q.embedding CANDIDATE KEY (c.item_id) VECTOR c.embedding METRIC dot K 2 KEEP (q.note, c.label) AS neighbor';
 const shared = 'FROM queries AS q |> NEAREST queries AS c QUERY KEY (q.request_id) VECTOR q.embedding CANDIDATE KEY (c.request_id) VECTOR c.embedding METRIC dot K 1 AS neighbor |> SELECT neighbor, neighbor.rank AS rank';
+// docs/spec/query-text.md, NEAREST KEEP source projection, completes only proven unique Relation roles.
 const omittedRoles = kept.replace('QUERY KEY (q.request_id) VECTOR q.embedding CANDIDATE KEY (c.item_id) VECTOR c.embedding ', '');
 const textFormats = ['sql', 'aql-text'] as const;
 
