@@ -10,6 +10,8 @@ pub fn admit_observation_scope(String, String, String, String, ObservationPurpos
 
 pub fn charge_observation(ObservationBudget, ObservationScope, String, String?, Int32) -> Result[ObservationCharge, ObservationIssue]
 
+pub fn decide_journal_observation_charge(Int64, Int64, Int64, Int64, Int64, String?, String?) -> Result[ObservationCharge, ObservationIssue]
+
 pub fn observation_budget_snapshot(ObservationBudget) -> ObservationBudgetSnapshot
 
 pub fn observation_scope_key(ObservationScope) -> String

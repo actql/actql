@@ -20,6 +20,8 @@ pub fn client_configure_node_local_sqlite(SqliteDatabase, Bool) -> Bool
 
 pub fn client_create_node_journal_database(String, Bool, Bool) -> SqliteDatabase
 
+pub fn client_decide_node_journal_observation_charge(Int64, Int64, Int64, Int64, Int64, String?, String?) -> String
+
 pub fn client_initialize_node_sqlite_catalog(SqliteDatabase, String) -> Bool
 
 pub fn client_inspect_sqlite_journal_directory(SqliteJournalDirectoryValue, () -> SqliteJournalDirectoryValue) -> SqliteJournalDirectoryNames

@@ -124,6 +124,21 @@ test('unchanged Owner facts survive reopen without spending another Run allowanc
   }
 });
 
+test('the combined Journal keeps exact cumulative byte limits above the signed 32-bit range', () => {
+  const {db, storage} = setup(':memory:');
+  try {
+    admit(db);
+    storage.initialize({...binding, requestId: 'original'});
+    const bytes = 2 ** 31 + 1;
+    const limit = {...charge, bytes, maxBytes: bytes + 1};
+    assert.deepEqual(storage.consume(limit), {accepted: true, context: undefined});
+    assert.deepEqual(storage.consume({...limit, bytes: 2}), {accepted: false});
+    assert.deepEqual(storage.consume({...limit, bytes: 1}), {accepted: true, context: undefined});
+    assert.deepEqual(storage.consume({...limit, bytes: 0}), {accepted: false});
+    assert.equal(db.prepare('SELECT bytes FROM client_observation_runs').get()!.bytes, bytes + 1);
+  } finally { db.close(); }
+});
+
 test('observation cursor is scoped and damaged custody cannot reset a budget', () => {
   const {db, storage} = setup(':memory:');
   try {
