@@ -83,7 +83,7 @@ type InstallationOptions = Pick<FixtureOptions, 'extraObjects' | 'writableObject
   'queryFailureOnRequest' | 'storedRecords' | 'recordsByResource' | 'queryPageSize' | 'queryResponse' |
   'temporalFields' | 'numberFields' | 'numberNativeType' | 'integerFilters' | 'multiPicklistFields' | 'geolocationFields' |
   'addressFields' | 'addressCodes' | 'addressCustom'> &
-  {readable?: string[]; sourceResources?: string[]; retainedRelationOutput?: boolean; secondInstallation?: boolean};
+  {readable?: string[]; adoptedReadable?: string[]; sourceResources?: string[]; retainedRelationOutput?: boolean; secondInstallation?: boolean};
 type OpenOptions = Pick<Parameters<typeof openLegacyHost>[0], 'authenticate' | 'authorization'>;
 type SourcePublishOptions = Parameters<typeof publishInstalledSalesforceSource>[1];
 type SourcePublication = Awaited<ReturnType<typeof publishInstalledSalesforceSource>>;
@@ -214,7 +214,7 @@ const program = JSON.stringify({version: 'actql/0.1', id: 'salesforce-read',
   ],
   results: {records: {from: {stage: 'compute', result: 'r'}}}});
 
-async function installation(t: TestContext, {readable = ['Test_Record__c'],
+async function installation(t: TestContext, {readable = ['Test_Record__c'], adoptedReadable = readable,
   sourceResources = ['Test_Record__c'], extraObjects = [],
   writableObjects = [],
   queryFailureStatus, queryFailureOnRequest, storedRecords, recordsByResource,
@@ -365,7 +365,7 @@ async function installation(t: TestContext, {readable = ['Test_Record__c'],
     source => source.environmentWire);
     const account = await adoptHttpsSiteForTest({directory,
       profile: JSON.parse(await readFile(profilePath, 'utf8')), site: siteDocument, environment,
-      realization: salesforceSourceRealization, sourceConnection: connection, resources: readable,
+      realization: salesforceSourceRealization, sourceConnection: connection, resources: adoptedReadable,
       results: ['records'], siteFile: basename(sitePath), principal: owner});
     return {directory, account};
   };
@@ -1467,27 +1467,29 @@ test('equal coinstalled Catalogs cannot mask another Site binding',
     assert.equal(setup.org.seen.length, before);
   });
 
-test('a Program outside the published declaration fails Check without I/O',
-  async t => {
+const undeclaredSourceProgram = program.replace('"External_Key__c", "Name"]',
+  '"External_Key__c", "Missing__c"]').replaceAll('External_Key__c', 'Missing__c');
+
+testAdoptedSource('a Program outside the published declaration fails Check without I/O',
+  async (t, transport) => {
     const setup = await installation(t);
     await setup.publish();
-    const {client} = await setup.open();
+    const {client} = await setup.openAdopted(transport);
     const before = setup.org.seen.length;
-    const undeclared = program.replace('"External_Key__c", "Name"]',
-      '"External_Key__c", "Missing__c"]')
-      .replaceAll('External_Key__c', 'Missing__c');
-    await assert.rejects(client.startSource(undeclared, {format: 'json',
-      submissionRef: client.newSubmission({nonce: 'undeclared-1'})}), error => {
-        assert.equal((error as HostError).code, 'SubmissionNotAccepted');
-        const outcome = getSubmissionOutcome(error) as NotAccepted;
-        // Missing projected fields are an invalid bound Program under the
-        // published schema (check_invalid_input), before any Run acceptance.
-        assert.equal(outcome.kind, 'not_accepted');
-        assert.deepEqual(outcome.problem,
-          {code: 'ClientProgramInvalidInput', classification: 'invalid_input'});
-        assert.equal(Object.hasOwn(outcome, 'admission'), false);
-        return true;
-      });
+    const submissionRef = client.newSubmission({nonce: 'undeclared-1'});
+    const expectedProblem = {code: 'ClientProgramInvalidInput', classification: 'invalid_input'};
+    await assert.rejects(client.startSource(undeclaredSourceProgram, {format: 'json', submissionRef}), error => {
+      assert.equal((error as HostError).code, 'SubmissionNotAccepted');
+      const outcome = getSubmissionOutcome(error) as NotAccepted;
+      // The bound Program is refused before any Run is accepted.
+      assert.equal(outcome.kind, 'not_accepted');
+      assert.deepEqual(outcome.problem, expectedProblem);
+      assert.equal(Object.hasOwn(outcome, 'admission'), false);
+      return true;
+    });
+    const lookedUp = await client.lookupSubmission(submissionRef);
+    assert.equal(lookedUp.kind, 'not_accepted');
+    assert.deepEqual(lookedUp.problem, expectedProblem);
     assert.equal(setup.org.seen.length, before);
     // The IN input previously used as an unsupported sentinel now has its
     // own succeeded-Result/one-read test below. Unsupported pre-Run waiting
@@ -1495,6 +1497,25 @@ test('a Program outside the published declaration fails Check without I/O',
     // provider work": exact terminal refusal, zero Run/Checkpoint/provider
     // I/O, and the same original outcome after restart.
   });
+
+for (const visibility of ['account', 'publication'] as const) {
+  testAdoptedSource(`protected field refusal with no ${visibility} disclosure`, async (t, transport) => {
+    const setup = await installation(t, visibility === 'account' ? {adoptedReadable: []} : {});
+    await setup.publish();
+    if (visibility === 'publication') {
+      await writeFile(setup.profilePath, JSON.stringify({...setup.profile, queryAliases: []}));
+    }
+    const {client} = await setup.openAdopted(transport);
+    const before = setup.org.seen.length;
+    await assert.rejects(client.startSource(undeclaredSourceProgram, {format: 'json',
+      submissionRef: client.newSubmission({nonce: 'protected-undeclared'})}), error => {
+      assert.equal((error as HostError).code, 'SubmissionUnknown');
+      assert.equal(getSubmissionOutcome(error), undefined);
+      return true;
+    });
+    assert.equal(setup.org.seen.length, before);
+  });
+}
 
 testAdoptedSource('a supported Salesforce IN filter reaches the Named Result with one read', async (t, transport) => {
   const setup = await installation(t);

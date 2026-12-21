@@ -1780,6 +1780,15 @@ async fn submit_installed_local(
         physical.site is Some(_),
       )
       let refusal = match prepared {
+        Err(Preparation(Request(terminal))) if context.source is Some(HttpsSite(_)) &&
+          physical.site is Some(site) &&
+          submission.parent is Some(parent) &&
+          @client.original_source_field_refusal_visible(
+            parent,
+            input,
+            terminal,
+            policy.site_diagnostic_visibility(journal, publication, site.describe),
+          ) => Some((@host.client_authored_query_input_problem, "invalid_input"))
         Err(Preparation(issue)) => issue.confirmed_problem(context)
         _ => None
       }

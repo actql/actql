@@ -72,6 +72,7 @@ pub struct ParsedCheckRegistry {
   priv mut start : EnvironmentAdmissionStart
   priv mut available : Bool
   priv collected_source_inputs : Ref[@source_inputs.Inputs?]
+  priv mut rejected_source_resolution : @sourceviews.Resolved?
 }
 
 ///|
@@ -170,9 +171,9 @@ pub fn parsed_catalog_construction_extent(
   // These are fixed constructor roles, not borrowed Catalog/body backing.
   {
     ..domain,
-    // One fixed Ref and its existing-registry field retain original Inputs.
+    // One Ref retains the collected Inputs, and one slot holds the rejected selection.
     record_headers: domain.record_headers + 10L,
-    reference_slots: domain.reference_slots + 11L,
+    reference_slots: domain.reference_slots + 12L,
     scalar_words: domain.scalar_words + 15L,
   }
 }
@@ -204,7 +205,13 @@ pub fn observe_parsed_check_registry(
     } else {
       Registry(prepare_environment_registry(wire, b, None), b, None)
     }
-    Ok({ prelude, start, available: true, collected_source_inputs: Ref(None), })
+    Ok({
+      prelude,
+      start,
+      available: true,
+      collected_source_inputs: Ref(None),
+      rejected_source_resolution: None,
+    })
   } catch {
     issue => Err(Check(Environment(issue)))
   }
@@ -397,6 +404,9 @@ fn construct_after_parsed_check_registry(
     environment_start=Some(prepared.start),
     source_context~,
     collected_inputs_out=Some(prepared.collected_source_inputs),
+    retain_rejected_source_resolution=Some(resolved => {
+      prepared.rejected_source_resolution = Some(resolved)
+    }),
   )
 }
 
@@ -410,6 +420,19 @@ pub fn parsed_check_collected_source_inputs(
     None
   } else {
     prepared.collected_source_inputs.val
+  }
+}
+
+///|
+/// Borrow the Source selections made by the original Catalog. A sole view
+/// stays bound by that complete Catalog, independent of disclosure policy.
+pub fn parsed_check_source_resolution(
+  prepared : ParsedCheckRegistry,
+) -> @sourceviews.Resolved? {
+  match prepared.start {
+    Registered(_, _, _, _, views, _) =>
+      Some(@sourceviews.pipeline_resolution(views))
+    _ => prepared.rejected_source_resolution
   }
 }
 
@@ -432,9 +455,9 @@ pub fn parsed_catalog_retained_extent(
   // Keep the original continuation/budget/control envelope conservatively.
   {
     ..domain,
-    // One fixed Ref and its existing-registry field retain original Inputs.
+    // One Ref retains the collected Inputs, and one slot holds the rejected selection.
     record_headers: domain.record_headers + 10L,
-    reference_slots: domain.reference_slots + 11L,
+    reference_slots: domain.reference_slots + 12L,
     scalar_words: domain.scalar_words + 15L,
   }
 }

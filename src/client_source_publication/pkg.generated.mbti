@@ -88,6 +88,7 @@ pub(all) enum PreparedPublicationIssue {
 pub struct PreparedPublishedQueryEnvironment {
   // private fields
 }
+pub fn PreparedPublishedQueryEnvironment::publishes_source_view(Self, String, String, String) -> Bool
 
 pub(all) enum PublicationIssue {
   Publication

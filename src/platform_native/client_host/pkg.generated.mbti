@@ -3541,6 +3541,7 @@ pub fn NativeLocalRunPolicyBinding::prepare_submission_policy(Self, NativeClient
 pub fn NativeLocalRunPolicyBinding::retention_dependency_bodies_in_original_read(Self, NativeLocalJournalCapture, @run_publication_host.ClientRequestIdentity) -> Result[Array[@actql/actql/run_publication.CapturedEffectDependencyBody], NativeLocalAdoptionIssue]
 pub fn NativeLocalRunPolicyBinding::run_installation_name(Self) -> String
 pub fn NativeLocalRunPolicyBinding::sdk_publication_store(Self) -> @client_local_host.ClientLocalRunInstallationData?
+pub fn NativeLocalRunPolicyBinding::site_diagnostic_visibility(Self, NativeLocalJournalCapture, @client_source_publication.PreparedPublishedQueryEnvironment, (String) -> NativeLocalSiteProfile?) -> (String, String, String, String) -> Bool
 pub fn NativeLocalRunPolicyBinding::subjects(Self) -> (String, String)
 
 pub(all) enum NativeLocalRunPolicyPreparation {

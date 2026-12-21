@@ -37,6 +37,46 @@ pub fn[I] original_failed_query_text(
 }
 
 ///|
+/// Disclose a field refusal only through every original selected Source view.
+/// No second semantic check, Source resolution, or authored report is needed.
+pub fn[I] original_source_field_refusal_visible(
+  owner : ClientRequestPreparation[I],
+  input : I,
+  terminal : ClientRequestTerminalIssue,
+  visible : (String, String, String, String) -> Bool,
+) -> Bool {
+  guard owner.phase == ProgramCheck &&
+    owner.input is Some(original) &&
+    physical_equal(original, input) &&
+    owner.program_check is Some(check) &&
+    terminal is CheckOutcome(@checked.Rejected(diagnostic) as outcome) &&
+    check.check_outcome is Some(held) &&
+    physical_equal(held, outcome) &&
+    @checked.diagnostic_cause(diagnostic) is Source(issue) &&
+    @checked.source_diagnostic_is_unknown_view_field(issue) &&
+    owner.held_program is Some(program) &&
+    @syntax.stages(program).iter().all(stage => @syntax.stage_table_input_count(stage) == 0) &&
+    check.check_registry is Some(registry) &&
+    @checked.parsed_check_source_resolution(registry) is Some(resolved) &&
+    @sourceviews.count(resolved) > 0 else {
+    return false
+  }
+  for index in 0..<@sourceviews.count(resolved) {
+    let selected = @sourceviews.at(resolved, index).unwrap()
+    let declaration = @sourceviews.declaration(selected)
+    if !visible(
+        declaration.connector,
+        declaration.resource,
+        @sourceviews.selected_name(selected),
+        @sourceviews.selected_cid(selected),
+      ) {
+      return false
+    }
+  }
+  true
+}
+
+///|
 /// This accepts the report produced by the original Query owner. A report
 /// with only masked Source findings cannot justify disclosing the issue.
 pub fn authored_query_refusal_report(wire : String, code : String) -> Json? {

@@ -112,6 +112,7 @@ fn prepare_catalog_source(
   graph~ : Bool = false,
   source_preparation~ : @stages.Source? = None,
   collected_inputs_out~ : Ref[@source_inputs.Inputs?]? = None,
+  retain_rejected_source_resolution~ : ((@sourceviews.Resolved) -> Unit)? = None,
 ) -> @context.ProgramSourceIdentity raise SourceFailure {
   let source = prepare_catalog_stage_source(program, limits, source_preparation)
   let (views, locals) = match
@@ -141,6 +142,21 @@ fn prepare_catalog_source(
     model_tasks~,
     derived_capacity_limits~,
     graph~,
+  ) catch {
+    issue if retain_rejected_source_resolution is Some(retain) &&
+      source_diagnostic_is_unknown_view_field(issue) => {
+      retain(@sourceviews.pipeline_resolution(views))
+      raise issue
+    }
+    issue => raise issue
+  }
+}
+
+///|
+pub fn source_diagnostic_is_unknown_view_field(issue : SourceFailure) -> Bool {
+  issue
+  is SourceView(
+    Program(Program(Pipeline(_, { kind: Operation(UnknownField(_)), .. }))),
   )
 }
 

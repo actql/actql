@@ -35,6 +35,7 @@ fn construct_local_after_declarations(
   environment_start~ : EnvironmentAdmissionStart? = None,
   source_context~ : @context.SourceViewContextInput? = None,
   collected_inputs_out~ : Ref[@source_inputs.Inputs?]? = None,
+  retain_rejected_source_resolution~ : ((@sourceviews.Resolved) -> Unit)? = None,
 ) -> (
   @context.ProgramSourceIdentity,
   @context.StageRequirementClosure,
@@ -116,6 +117,7 @@ fn construct_local_after_declarations(
         model_tasks~,
         derived_capacity_limits~,
         collected_inputs_out~,
+    retain_rejected_source_resolution~,
       ) catch {
         e => raise Source(e)
       }

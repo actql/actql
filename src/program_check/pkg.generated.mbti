@@ -651,6 +651,8 @@ pub fn parsed_check_registry_remaining_work(ParsedCheckRegistry) -> Result[Int32
 
 pub fn parsed_check_requests_inspection_bound(ParsedCheckRegistry) -> Int64
 
+pub fn parsed_check_source_resolution(ParsedCheckRegistry) -> @sourceview_resolution.Resolved?
+
 pub fn parsed_check_values_inspection_bound(ParsedCheckRegistry) -> Int64
 
 pub fn parsed_check_views_inspection_bound(ParsedCheckRegistry) -> Int64
@@ -974,6 +976,8 @@ pub fn source_catalog_usage(PreparedSourceCatalog) -> SourceCatalogUsage
 pub fn source_context_diagnostic(@pipeline_check_context.SourceViewContextIssue) -> CheckDiagnostic
 
 pub fn source_declarations_diagnostic(@stage_parameters.Issue) -> CheckDiagnostic
+
+pub fn source_diagnostic_is_unknown_view_field(SourceFailure) -> Bool
 
 pub fn source_egress_axis_at(SourceExecution, Int32) -> SourceEgressAxis?
 

@@ -142,7 +142,7 @@ pub fn NativeLocalFileRun::declared_sources(
 ///|
 /// Lend the admitted Account for a failed File submission's diagnostic.
 /// The caller persists the result only under the same current submission authority.
-fn NativeLocalRunPolicyBinding::file_diagnostic_visibility(
+fn NativeLocalRunPolicyBinding::source_diagnostic_visibility(
   self : Self,
   capture : NativeLocalJournalCapture,
 ) -> (String, String) -> Bool {
@@ -151,6 +151,27 @@ fn NativeLocalRunPolicyBinding::file_diagnostic_visibility(
     None => Some(capture.read_account_memo(self.host.session.configuration))
   }
   original_read_resource_visibility(account, self.principal)
+}
+
+///|
+/// The adopted Site's current declaration supplies the connection and resource
+/// for the same Account visibility decision used by Check.
+pub fn NativeLocalRunPolicyBinding::site_diagnostic_visibility(
+  self : Self,
+  capture : NativeLocalJournalCapture,
+  publication : @source_publication.PreparedPublishedQueryEnvironment,
+  describe : (String) -> NativeLocalSiteProfile?,
+) -> (String, String, String, String) -> Bool {
+  let visible = self.source_diagnostic_visibility(capture)
+  (connector, resource, view, view_cid) => {
+    guard publication.publishes_source_view(connector, resource, view) else {
+      return false
+    }
+    let reference = "connector://\{connector}/\{resource}#\{view}"
+    describe(reference) is Some(profile) &&
+    @rows.row_declaration_view(profile.declaration, reference) is Some(selected) &&
+    selected.view_cid == view_cid && visible(profile.connection, selected.resource)
+  }
 }
 
 ///|
@@ -163,7 +184,7 @@ pub fn NativeLocalFileRun::file_diagnostic_publication(
   environment : @checked.CheckEnvironment,
 ) -> String? {
   guard self.declarations is Some(source) else { return None }
-  let visible = policy.file_diagnostic_visibility(capture)
+  let visible = policy.source_diagnostic_visibility(capture)
   native_local_file_source_publication_wire(
     environment,
     source.declarations,
