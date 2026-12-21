@@ -78,6 +78,7 @@ pub(all) struct LocalHostSettings {
   ]?
   effect_http_installation : NativeLocalHttpEffectFiles?
   model_authorization_file : String?
+  calendar_table : String?
 }
 
 ///|
@@ -188,17 +189,24 @@ pub fn native_local_check_environment_selection(
   guard @decode.lookup(native, "check_environment") is Some(environment) else {
     operator_settings_stop("InvalidLocalConfiguration")
   }
-  let environment = match
-    @decode.closed_object(environment, ["file", "evidence_bundle_cid"]) {
-    Ok(value) => value
-    Err(_) => operator_settings_stop("InvalidLocalConfiguration")
-  }
+  let environment = local_check_environment_fields(environment)
   guard text_field(environment, "file") is Some(file) &&
     !file.is_empty() &&
     text_field(environment, "evidence_bundle_cid") is Some(cid) else {
     operator_settings_stop("InvalidLocalConfiguration")
   }
   (file, cid)
+}
+
+///|
+fn local_check_environment_fields(
+  environment : @decode.Cursor,
+) -> @decode.ObjectView raise NativeLocalOperatorSettingsIssue {
+  match
+    @decode.closed_object(environment, ["file", "evidence_bundle_cid", "calendar_table"]) {
+    Ok(value) => value
+    Err(_) => operator_settings_stop("InvalidLocalConfiguration")
+  }
 }
 
 ///|
@@ -629,6 +637,27 @@ pub fn admit_native_local_operator_settings(
         funding, value, installation_files,
       )
   }
+  let calendar_table = match @decode.lookup(native, "check_environment") {
+    None => None
+    Some(original) => {
+      let check = local_check_environment_fields(original)
+      match @decode.lookup(check, "calendar_table") {
+        None => None
+        Some(value) => {
+          guard @decode.text(value) is Ok(file) &&
+            local_adoption_name(file) &&
+            installation_files.contains("host.json") &&
+            !installation_files.contains(file) &&
+            file != configuration_name &&
+            file != local_settings_text(root, "account_config") &&
+            @decode.lookup(check, "file").bind(value => @decode.text(value).to_option()) != Some(file) else {
+            operator_settings_stop("InvalidLocalCalendarSelection")
+          }
+          Some(file)
+        }
+      }
+    }
+  }
   let settings : LocalHostSettings = {
     account_file: local_settings_text(root, "account_config"),
     account_id: local_settings_text(fields, "account_id"),
@@ -643,6 +672,7 @@ pub fn admit_native_local_operator_settings(
     record_limit: records,
     snapshot_bytes: snapshot,
     installation_files,
+    calendar_table,
     initial_host_signing,
     effect_http_installation,
     model_authorization_file: match

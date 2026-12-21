@@ -150,6 +150,18 @@ pub fn graph_only_providers(
 }
 
 ///|
+/// The installed native product uses the standard Graph and temporal
+/// providers. Calendar checking also requires a selected table.
+pub fn native_product_providers(
+  capacity : @execution.ExecutionCapacity,
+) -> Array[@local.ManagedProvider] {
+  let records = selected_record_limits()
+  installed_client_family_composition
+  .filter(family => !(family is Vectors))
+  .map(family => construct_installed_client_family(family, records, capacity))
+}
+
+///|
 fn construct_installed_client_family(
   family : InstalledClientFamily,
   records : @record_storage.Limits,

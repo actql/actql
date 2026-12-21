@@ -313,6 +313,7 @@ pub fn admit_native_local_check_environment(
     body,
     evidence,
     graph=@installed_families.has_graph(),
+    tea=true,
   )
 }
 
@@ -411,6 +412,7 @@ pub fn NativeLocalJournalCapture::adopted_sdk_request_environment_in_original_re
         assets.environment,
         evidence,
         graph~,
+        tea=true,
       )
       is Some(environment) else {
       return Err(Encoding)
@@ -479,7 +481,18 @@ fn NativeLocalJournalCapture::read_adopted_sdk_check_environment_in_original_rea
       ) else {
       return Err(ConfigurationLimit)
     }
-    match @host.admit_local_relation_check_environment_from_wire(wire, graph~) {
+    if self.retained_operator_settings().bind(selected => selected.0.calendar_table) is Some(table) {
+      guard self.opening is JournalAcquired(host) else { return Err(CustodyLost) }
+      return self.selected_configuration_in_original_read("host.json").bind(operator => {
+        admit_native_local_calendar_environment(
+          wire, host.session.source_root, table, operator,
+          (retained, execution) => self.fund_saved_result_read_metadata(retained, execution), graph~,
+        )
+      })
+    }
+    match @host.admit_local_relation_check_environment_from_wire(
+      wire, graph~, tea=true,
+    ) {
       Some(environment) => Ok(environment)
       None => Err(CustodyLost)
     }

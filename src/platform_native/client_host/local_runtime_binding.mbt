@@ -135,6 +135,7 @@ let local_runtime_environment_max_depth = 64
 fn local_runtime_capacity_environment_original(
   wire : String,
   model~ : NativeLocalRuntimeModelProjection = PreserveModels,
+  selected_calendar~ : Bool = false,
 ) -> @canonical.CanonicalValue? {
   let source = match
     @source.parse_json_bytes_preserving(@utf8.encode(wire), {
@@ -156,6 +157,16 @@ fn local_runtime_capacity_environment_original(
       @canonical.object_field(profile, "capacity") is Some(capacity) &&
       @canonical.object_without_field(profile, "capacity") is Some(other_policy) else {
       return None
+    }
+    // The adopted Project selects and pins this table under the original Read.
+    // The packaged runtime still owns every other checking policy field.
+    let other_policy = if selected_calendar {
+      match @canonical.object_without_field(other_policy, "calendar") {
+        Some(policy) => policy
+        None => return None
+      }
+    } else {
+      other_policy
     }
     let capacity_wire = @canonical.stringify_value(capacity, 65536, 8192, 64)
     let capacity_cid = @canonical.cid_value(capacity, 65536, 8192, 64)
@@ -204,8 +215,9 @@ fn local_runtime_selected_capacity_matches(
 fn local_runtime_capacity_environment_context(
   wire : String,
   model~ : NativeLocalRuntimeModelProjection = PreserveModels,
+  selected_calendar~ : Bool = false,
 ) -> String? {
-  guard local_runtime_capacity_environment_original(wire, model~)
+  guard local_runtime_capacity_environment_original(wire, model~, selected_calendar~)
     is Some(context) else {
     return None
   }
@@ -218,10 +230,11 @@ fn local_runtime_capacity_environment_context(
 fn local_runtime_capacity_environment_compatible(
   original : String,
   installed : String,
+  selected_calendar~ : Bool = false,
 ) -> Bool {
   match
     (
-      local_runtime_capacity_environment_context(original),
+      local_runtime_capacity_environment_context(original, selected_calendar~),
       local_runtime_capacity_environment_context(installed),
     ) {
     (Some(original), Some(installed)) => original == installed
@@ -316,12 +329,14 @@ fn local_runtime_configured_model_environment_compatible(
   original : String,
   installed : String,
   providers : Array[String],
+  selected_calendar~ : Bool = false,
 ) -> Bool {
   match
     (
       local_runtime_capacity_environment_context(
         original,
         model=SelectConfiguredModels(providers),
+        selected_calendar~,
       ),
       local_runtime_capacity_environment_context(
         installed,
@@ -576,9 +591,12 @@ fn NativeLocalHostConnection::bind_packaged_runtime_with_access(
       let authored = original_assets.environment
       let installed = assets.environment
       let providers = self.session.settings.model_providers
+      let selected_calendar = self.session.settings.selected_calendar
       let compatible = match providers {
         None =>
-          local_runtime_capacity_environment_compatible(authored, installed)
+          local_runtime_capacity_environment_compatible(
+            authored, installed, selected_calendar~,
+          )
         Some(providers) => {
           guard fund_local_runtime_configured_environment(
             authored, installed, operations,
@@ -586,7 +604,7 @@ fn NativeLocalHostConnection::bind_packaged_runtime_with_access(
             return Err(CapacityExceeded)
           }
           local_runtime_configured_model_environment_compatible(
-            authored, installed, providers,
+            authored, installed, providers, selected_calendar~,
           )
         }
       }
@@ -631,6 +649,7 @@ fn NativeLocalHostConnection::bind_packaged_runtime_with_access(
         guard local_runtime_capacity_environment_original(
             authored,
             model=authored_model,
+            selected_calendar~,
           )
           is Some(authored) &&
           local_runtime_capacity_environment_original(

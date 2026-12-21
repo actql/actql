@@ -302,12 +302,9 @@ fn prepare_native_client_local_values_work(
   }
   let graph_snapshots = @host.prepared_client_has_graph_task_output(prepared)
   let relation_snapshots = @local.input_stage_relation_snapshot_tasks(prepared)
-  let snapshots = if (graph_snapshots || !relation_snapshots.is_empty()) &&
-    managed is Some(_) &&
-    original_access is Some(_) {
+  let snapshot_store = if managed is Some(_) && original_access is Some(_) {
     match decision_store {
-      Some(store) if store.uses_combined_publication() =>
-        Some(NativeLocalCarrierSnapshots::new(store, definition))
+      Some(store) if store.uses_combined_publication() => Some(store)
       _ => None
     }
   } else {
@@ -318,7 +315,8 @@ fn prepare_native_client_local_values_work(
       !model &&
       !native_client_local_values_profile_supported(
         prepared,
-        graph_storage=snapshots is Some(_),
+        graph_storage=snapshot_store is Some(_) &&
+          (graph_snapshots || !relation_snapshots.is_empty()),
       )
     ) ||
     finalization_quantum <= 0 ||
@@ -444,6 +442,17 @@ fn prepare_native_client_local_values_work(
   guard selected is Some(setup) else {
     return Err(local_values_work_failure(Configuration))
   }
+  let local_module = @builtin.configured_local_module(
+    @builtin.configured_host_modules(setup),
+  )
+  let carrier_snapshots = local_module
+    .map(@local_driver.local_dispatch_has_carrier_path)
+    .unwrap_or(false)
+  let snapshots = if graph_snapshots || carrier_snapshots || !relation_snapshots.is_empty() {
+    snapshot_store.map(store => NativeLocalCarrierSnapshots::new(store, definition))
+  } else {
+    None
+  }
   let run = @driver.dispatch_driver_run(@builtin.configured_host_driver(setup))
   // Claim only the accepted immutable Run through its existing journal.
   if !current() {
@@ -498,7 +507,9 @@ fn prepare_native_client_local_values_work(
     carrier_storage=snapshots.map(storage => {
       index => {
         let required_relation = relation_snapshots.contains(index)
-        if graph_snapshots || required_relation {
+        if graph_snapshots || required_relation || local_module.map(installed => {
+          @local_driver.local_dispatch_carrier_path(installed, index)
+        }).unwrap_or(false) {
           Some(storage.task(index, required_relation~))
         } else {
           None

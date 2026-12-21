@@ -1355,6 +1355,7 @@ fn LocalCommandPreparationOriginal::prepare_adoption(
   resident_source~ : @local_host.NativeLocalRuntimeSourceOriginal? = None,
   https_source~ : @local_host.NativeLocalHttpsSiteSourceOriginal? = None,
   additional_resident_sources~ : Array[(String, String)] = [],
+  selected_calendar~ : Bool = false,
   initialization~ : @local_host.NativeLocalJournalInitialization,
 ) -> Result[
   @local_host.NativeLocalAdoptionSession,
@@ -1420,6 +1421,7 @@ fn LocalCommandPreparationOriginal::prepare_adoption(
         retained_sdk_read~,
         read_effective_account=@effective_account.read_native_effective_account,
         retained_product=self.retained_product,
+        selected_calendar~,
         initialization~,
       )
       .issue()

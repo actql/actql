@@ -793,6 +793,7 @@ async fn LocalCommandPreparationOriginal::execute_adopted_command(
         local_project_mock_task_limits().bodies,
       ),
       model_authorization=configuration.model_authorization,
+      selected_calendar=settings.calendar_table is Some(_),
     ),
     stage=Some("adoption-open"),
   )

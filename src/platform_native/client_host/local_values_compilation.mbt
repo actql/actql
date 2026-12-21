@@ -15,7 +15,7 @@ pub fn native_local_request_compilation_manifests() -> @host.ClientCompilationMa
 ///|
 let local_request_provider_factory : (@execution.ExecutionCapacity) -> Array[
   @compute_local.ManagedProvider,
-] = @installed_families.graph_only_providers
+] = @installed_families.native_product_providers
 
 ///|
 /// Module construction must reuse the exact factory retained by compilation.

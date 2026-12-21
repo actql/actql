@@ -10,6 +10,7 @@ import {
   "actql/actql/model_execution" @model,
   "actql/actql/client_infer_host" @infer,
   "actql/actql/check_environment" @environment,
+  "actql/actql/calendar_profile" @calendar,
   "actql/actql/client_local_host" @local,
   "actql/actql/client_local_preparation" @local_input,
   "actql/actql/client_local_host/installed_families",

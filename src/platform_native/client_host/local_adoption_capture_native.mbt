@@ -249,6 +249,7 @@ pub fn NativeLocalAdoptionCapture::open(
   retained_sdk_read~ : Bool = false,
   read_effective_account? : (Bytes) -> Int32,
   retained_product~ : NativeLocalRetainedProductOpening? = None,
+  selected_calendar~ : Bool = false,
   initialization~ : NativeLocalJournalInitialization = WithOperationCustody,
 ) -> NativeLocalAdoptionCaptureReply {
   if self.closing {
@@ -300,6 +301,7 @@ pub fn NativeLocalAdoptionCapture::open(
         retained_sdk_read~,
         read_effective_account?,
         retained_product~,
+        selected_calendar~,
         initialization~,
       ) {
       Ok(session) => AdoptionAcquired(session)

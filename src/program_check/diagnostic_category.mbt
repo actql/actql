@@ -62,6 +62,58 @@ fn parameter_diagnostic_category(
 }
 
 ///|
+/// Use the same typed pipeline diagnostics for checked Programs and for
+/// frontends which have already lowered their authored input to a Program.
+pub fn pipeline_diagnostic_category(kind : @pipeline.IssueKind) -> DiagnosticCategory {
+  match kind {
+    InvalidLimits => InvalidConfiguration
+    BudgetExceeded => CompileLimit
+    UnsupportedOperation(_) => UnsupportedImplementation
+    Operation(kind) => relation_diagnostic_category(kind)
+    Window(InvalidLimits) | Values(InvalidLimits) => InvalidConfiguration
+    Window(BudgetExceeded) | Values(BudgetExceeded) => CompileLimit
+    Window(_) => InvalidInput
+    Values(Decode(kind)) => decode_diagnostic_category(kind)
+    Values(Contract(BudgetExceeded) | Value(BudgetExceeded)) => CompileLimit
+    Values(Value(InvalidLimits)) => InvalidConfiguration
+    Values(_) => InvalidInput
+    TimeSeries(InvalidLimits | Temporal(InvalidLimits))
+    | Calendar(Options(InvalidLimits))
+    | Projection(InvalidLimits)
+    | Graph(InvalidLimits | ContractMismatch(InvalidLimits))
+    | Vector(InvalidLimits)
+    | Event(InvalidLimits | Temporal(InvalidLimits))
+    | Join(InvalidLimits)
+    | Append(InvalidLimits)
+    | Nest(InvalidLimits)
+    | Set(InvalidLimits | Schema(InvalidLimits))
+    | KeyEvidence(InvalidLimits) => InvalidConfiguration
+    TimeSeries(BudgetExceeded | Temporal(BudgetExceeded))
+    | Calendar(BudgetExceeded | Options(BudgetExceeded))
+    | Projection(BudgetExceeded)
+    | Graph(BudgetExceeded | ContractMismatch(BudgetExceeded))
+    | Vector(BudgetExceeded)
+    | Event(BudgetExceeded | Temporal(BudgetExceeded))
+    | Join(BudgetExceeded)
+    | Append(BudgetExceeded)
+    | Nest(BudgetExceeded)
+    | Set(BudgetExceeded | Schema(BudgetExceeded))
+    | KeyEvidence(LimitExceeded) => CompileLimit
+    TimeSeries(Decode(kind))
+    | Calendar(Options(Decode(kind)))
+    | Graph(Decode(kind))
+    | Vector(Decode(kind))
+    | Event(Decode(kind))
+    | KeyEvidence(Decode(kind)) => decode_diagnostic_category(kind)
+    GraphMatch(kind) => graph_match_diagnostic_category(kind)
+    // An ownership failure must not blame the author.
+    KeyEvidence(InputContractMismatch) | Vector(RankingInputMismatch) =>
+      UnclassifiedFailure
+    _ => InvalidInput
+  }
+}
+
+///|
 fn classify_diagnostic_cause(
   cause : LocalConstructionFailure,
 ) -> DiagnosticCategory {
@@ -69,52 +121,7 @@ fn classify_diagnostic_cause(
     return MissingInput
   }
   if diagnostic_pipeline_cause(cause) is Some(issue) {
-    return match issue.kind {
-      InvalidLimits => InvalidConfiguration
-      BudgetExceeded => CompileLimit
-      UnsupportedOperation(_) => UnsupportedImplementation
-      Operation(kind) => relation_diagnostic_category(kind)
-      Window(InvalidLimits) | Values(InvalidLimits) => InvalidConfiguration
-      Window(BudgetExceeded) | Values(BudgetExceeded) => CompileLimit
-      Window(_) => InvalidInput
-      Values(Decode(kind)) => decode_diagnostic_category(kind)
-      Values(Contract(BudgetExceeded) | Value(BudgetExceeded)) => CompileLimit
-      Values(Value(InvalidLimits)) => InvalidConfiguration
-      Values(_) => InvalidInput
-      TimeSeries(InvalidLimits | Temporal(InvalidLimits))
-      | Calendar(Options(InvalidLimits))
-      | Projection(InvalidLimits)
-      | Graph(InvalidLimits | ContractMismatch(InvalidLimits))
-      | Vector(InvalidLimits)
-      | Event(InvalidLimits | Temporal(InvalidLimits))
-      | Join(InvalidLimits)
-      | Append(InvalidLimits)
-      | Nest(InvalidLimits)
-      | Set(InvalidLimits | Schema(InvalidLimits))
-      | KeyEvidence(InvalidLimits) => InvalidConfiguration
-      TimeSeries(BudgetExceeded | Temporal(BudgetExceeded))
-      | Calendar(BudgetExceeded | Options(BudgetExceeded))
-      | Projection(BudgetExceeded)
-      | Graph(BudgetExceeded | ContractMismatch(BudgetExceeded))
-      | Vector(BudgetExceeded)
-      | Event(BudgetExceeded | Temporal(BudgetExceeded))
-      | Join(BudgetExceeded)
-      | Append(BudgetExceeded)
-      | Nest(BudgetExceeded)
-      | Set(BudgetExceeded | Schema(BudgetExceeded))
-      | KeyEvidence(LimitExceeded) => CompileLimit
-      TimeSeries(Decode(kind))
-      | Calendar(Options(Decode(kind)))
-      | Graph(Decode(kind))
-      | Vector(Decode(kind))
-      | Event(Decode(kind))
-      | KeyEvidence(Decode(kind)) => decode_diagnostic_category(kind)
-      GraphMatch(kind) => graph_match_diagnostic_category(kind)
-      // An ownership failure must not blame the author.
-      KeyEvidence(InputContractMismatch) | Vector(RankingInputMismatch) =>
-        UnclassifiedFailure
-      _ => InvalidInput
-    }
+    return pipeline_diagnostic_category(issue.kind)
   }
   if diagnostic_result_cause(cause) is Some(issue) {
     return match issue.kind {

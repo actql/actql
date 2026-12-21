@@ -46,6 +46,10 @@ pub fn local_compute_advance(LocalManagedAdvance) -> LocalComputeAdvance
 
 pub fn[E] local_compute_contribution(LocalDispatchModule, (LocalDispatchIssue) -> E, (LocalEstimateIssue) -> E) -> @physical_host_dispatch.ComputeContribution[Unit, E]
 
+pub fn local_dispatch_carrier_path(LocalDispatchModule, Int32) -> Bool
+
+pub fn local_dispatch_has_carrier_path(LocalDispatchModule) -> Bool
+
 pub fn local_dispatch_next_carrier_path(LocalDispatchModule) -> Bool
 
 pub fn local_dispatch_original_preparation(LocalDispatchModule) -> LocalDispatchPreparation?

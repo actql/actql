@@ -1003,6 +1003,7 @@ pub fn NativeLocalRetainedProductOpening::open_sdk_journal(
         retained_sdk_read=operator is None && configured_account is None,
         read_effective_account~,
         retained_product=Some(self),
+        selected_calendar=operator is Some(value) && value.settings.calendar_table is Some(_),
         initialization~,
       )
       .issue()

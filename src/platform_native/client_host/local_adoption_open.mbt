@@ -27,6 +27,7 @@ fn begin_native_local_host_adoption_original(
   retained_sdk_read~ : Bool = false,
   read_effective_account? : (Bytes) -> Int32,
   retained_product~ : NativeLocalRetainedProductOpening? = None,
+  selected_calendar~ : Bool = false,
   initialization~ : NativeLocalJournalInitialization = WithOperationCustody,
 ) -> Result[NativeLocalAdoptionSession, NativeLocalAdoptionIssue] {
   if !local_adoption_name(state_name) ||
@@ -190,6 +191,7 @@ fn begin_native_local_host_adoption_original(
       effect_http~,
       model_authorization~,
       construction~,
+      selected_calendar~,
     )
   }
   // Fresh legacy adoption can select settings and open any supplied managed

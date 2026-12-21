@@ -455,6 +455,7 @@ fn local_sdk_product_host_settings(
     model_http_installations: None,
     model_registered_sdk_installations: None,
     model_authorization_file: None,
+    calendar_table: None,
     effect_http_installation: None,
   }
 }

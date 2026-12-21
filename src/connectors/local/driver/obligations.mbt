@@ -501,7 +501,7 @@ fn local_dispatch_carrier_path_table(
 }
 
 ///|
-fn local_dispatch_carrier_path(
+pub fn local_dispatch_carrier_path(
   installed : LocalDispatchModule,
   task : Int32,
 ) -> Bool {

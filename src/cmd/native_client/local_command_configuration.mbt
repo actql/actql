@@ -133,6 +133,7 @@ fn local_command_check_environment(
   child : @argparse.Matches,
   environment : String,
   evidence : String,
+  admit~ : ((String, String) -> @checked.CheckEnvironment? raise ClientStop)? = None,
 ) -> @checked.CheckEnvironment? raise ClientStop {
   if operation == "result" ||
     operation == "read" ||
@@ -142,11 +143,11 @@ fn local_command_check_environment(
     (operation == "explain" && optional(child, "run") is Some(_)) {
     return None
   }
-  Some(
-    local_admitted_check_environment(environment, evidence).unwrap_or_else(() => {
-      stop("InvalidLocalCheckEnvironment")
-    }),
-  )
+  let admitted = match admit {
+    Some(load) => load(environment, evidence)
+    None => local_admitted_check_environment(environment, evidence)
+  }
+  Some(admitted.unwrap_or_else(() => stop("InvalidLocalCheckEnvironment")))
 }
 
 ///|

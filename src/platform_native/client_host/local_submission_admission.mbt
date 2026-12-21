@@ -350,7 +350,30 @@ pub fn NativeClientSubmittedPreparationIssue::confirmed_problem(
           ),
         ),
       ),
-    ) => Some(("ClientProgramInvalidInput", "invalid_input"))
+    ) => {
+      let code = if environment.source is None {
+        @host.client_authored_query_input_problem
+      } else {
+        "ClientProgramInvalidInput"
+      }
+      Some((code, "invalid_input"))
+    }
+    Request(
+      QueryLowering(
+        Publication(
+          Frontend(
+            QueryLowering(
+              BindingPreparationSource(
+                SourceProgram(Program(Pipeline(_, { kind, .. }))),
+                _,
+              ),
+            ),
+          ),
+        ),
+      ),
+    ) if environment.source is None &&
+      @checked.pipeline_diagnostic_category(kind) is InvalidInput =>
+      Some((@host.client_authored_query_input_problem, "invalid_input"))
     Request(
       QueryLowering(
         Publication(
@@ -436,6 +459,9 @@ pub fn NativeClientSubmittedPreparationIssue::confirmed_problem(
             ),
           ),
         ) => Some(("ClientProgramRejected", "operation_failed"))
+        _ if environment.source is None &&
+          @checked.diagnostic_category(diagnostic) is InvalidInput =>
+          Some((@host.client_authored_query_input_problem, "invalid_input"))
         _ => None
       }
     Request(
@@ -446,7 +472,7 @@ pub fn NativeClientSubmittedPreparationIssue::confirmed_problem(
         Some(("ClientProgramInvalidInput", "invalid_input")) if issue
           is QueryLowering(ExpressionTyping({ kind: UnknownParameter(_), .. })) =>
           Some((@host.client_authored_query_parameter_problem, "invalid_input"))
-        Some(("ClientProgramInvalidInput", "invalid_input")) if issue
+        Some(("ClientProgramInvalidInput", "invalid_input")) if environment.source is None || issue
           is (QuerySyntax(_)
           | WrongQueryForm
           | QueryLowering(InvalidAnalyticFrame)) =>

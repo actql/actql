@@ -25,6 +25,7 @@ priv struct NativeLocalConfigurationSelection {
   original : @host.ClientLocalJournalSettingsOriginal
   operator_host : NativeLocalOperatorHostOriginal?
   model_providers : Array[String]?
+  selected_calendar : Bool
 }
 
 ///|
@@ -444,6 +445,7 @@ fn select_native_local_configuration(
   effect_http~ : NativeLocalHttpEffectFiles? = None,
   model_authorization~ : NativeLocalModelAuthorizationOriginal? = None,
   construction~ : ((@authorization.AccountConfigurationConstruction) -> Bool)? = None,
+  selected_calendar~ : Bool = false,
 ) -> Result[NativeLocalConfigurationSelection, NativeLocalAdoptionIssue] {
   if !local_adoption_configuration_count_supported(
       names,
@@ -674,6 +676,7 @@ fn select_native_local_configuration(
     manifest_cid,
     original,
     operator_host,
+    selected_calendar,
     model_providers: model_configurations.map(models => {
       models.map(model => model.provider_id)
     }),

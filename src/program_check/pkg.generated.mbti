@@ -727,6 +727,8 @@ pub fn parsed_views_retained_extent(ParsedViewsInput) -> @check_environment.Regi
 
 pub fn parsed_views_semantic_work(ParsedViewsInput) -> Int32
 
+pub fn pipeline_diagnostic_category(@pipeline_typing.IssueKind) -> DiagnosticCategory
+
 pub fn pivot_numeric_slot_at(PivotNumericSlots, Int32) -> PivotNumericSlot?
 
 pub fn pivot_numeric_slot_cid(PivotNumericSlot) -> String

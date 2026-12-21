@@ -21,6 +21,12 @@ fn local_task_slot(installed : LocalDispatchModule, task : Int32) -> Int32 {
 }
 
 ///|
+/// Use the paths already selected by the checked dispatch module.
+pub fn local_dispatch_has_carrier_path(installed : LocalDispatchModule) -> Bool {
+  installed.carrier_paths.any(value => value)
+}
+
+///|
 /// Pure typed path decision for the next physical task. It does not admit a
 /// candidate or turn a Carrier generation into a row Store representation.
 pub fn local_dispatch_next_carrier_path(

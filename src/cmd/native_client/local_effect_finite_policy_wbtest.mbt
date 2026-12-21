@@ -106,6 +106,7 @@ fn effect_finite_cli_host(
     model_http_installations: None,
     model_registered_sdk_installations: None,
     model_authorization_file: None,
+    calendar_table: None,
     effect_http_installation: None,
   }
   let wire = @utf8.decode(

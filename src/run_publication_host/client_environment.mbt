@@ -67,12 +67,13 @@ pub fn admit_local_relation_check_environment(
   body : String,
   evidence_bundle_cid : String,
   graph~ : Bool = false,
+  tea~ : Bool = false,
 ) -> @checked.CheckEnvironment? {
   guard admit_client_check_environment_wire(body, evidence_bundle_cid)
     is Some(wire) else {
     return None
   }
-  admit_local_relation_check_environment_from_wire(wire, graph~)
+  admit_local_relation_check_environment_from_wire(wire, graph~, tea~)
 }
 
 ///|
@@ -81,6 +82,8 @@ pub fn admit_local_relation_check_environment(
 pub fn admit_local_relation_check_environment_from_wire(
   wire : @environment.WireEnvironment,
   graph~ : Bool = false,
+  tea~ : Bool = false,
+  calendar~ : Bool = false,
 ) -> @checked.CheckEnvironment? {
   let policy = @environment.host_policy(wire)
   guard @decode.object_length(policy) is Some(field_count) else { return None }
@@ -94,7 +97,7 @@ pub fn admit_local_relation_check_environment_from_wire(
   admit_client_check_environment_from_wire(
     wire,
     { text_time, veca: false, },
-    { rela: true, sga: graph, tea: false, calendar: false, text_rank: false, },
+    { rela: true, sga: graph, tea, calendar, text_rank: false, },
     numeric_profile=Some(@numeric.builtin_profile()),
     graph~,
   )
