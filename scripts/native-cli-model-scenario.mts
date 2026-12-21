@@ -748,9 +748,9 @@ export async function observeInstalledNativeModel<Image extends {role: string}>(
       records.push(record);
       const confirmations = ((joined || terminal) && phase === 'run-1') || (effect && phase === 'run');
       try {
-        // Issue and locate the reference on this adopted operator. The Project
-        // is selected independently by Check, Run and the supported Saved reads.
-        const operatorOnly = ['adopt', 'new-submission', 'lookup-submission'].includes(args[0]);
+        // Reference issuance, lookup and cancellation use the adopted operator.
+        // Check, Run and supported Saved reads also select the Project.
+        const operatorOnly = ['adopt', 'new-submission', 'lookup-submission', 'cancel'].includes(args[0]);
         const projectSelection = operatorOnly ? [] : ['--config', 'actql.config.json'];
         const result = await captureNativeMockCommand(binary, [...config, ...projectSelection, ...args], {
           cwd, env: confirmations ?
