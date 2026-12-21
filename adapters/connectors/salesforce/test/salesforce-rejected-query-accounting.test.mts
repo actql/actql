@@ -190,6 +190,7 @@ test('actual bound specialized Site enters the same installation Reader associat
     }};}}}]);
   const source = await fixture.load(selected, {connectorTable});
   assert.equal(fixture.sources[0], source);
+  assert.equal(typeof source.openPhysicalCapture, 'function', 'the installed Source lends the shared Host its physical capture');
   assert.ok(reader);
   assert.equal(fixture.retire(), false, 'the actual Source retains its original initialization parent');
   assert.doesNotThrow(() => opened.authorization.assertConfigurationCurrent());
