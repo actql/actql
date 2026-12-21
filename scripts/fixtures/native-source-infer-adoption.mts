@@ -35,6 +35,7 @@ const heldProvider = options.includes('--hold-provider');
 const itemOption = options.find(option => option.startsWith('--model-items='));
 const itemCount = itemOption === undefined ? undefined : Number(itemOption.slice('--model-items='.length));
 if (itemCount !== undefined) assert(Number.isSafeInteger(itemCount) && itemCount > 0);
+const secondModelScope = options.includes('--second-model-scope');
 const filePolicy = declaredFile ? nativeFileModelEffectPolicy() : undefined;
 const capacity = inputLimit
   ? {...base.host_policy_profile.capacity, max_infer_items: 1}
@@ -57,6 +58,7 @@ const source = acquired !== undefined
     // Use the Model fixture's object allowance for the saved evidence and Result.
     storeObjects: 32, cancellation: options.includes('--allow-run-cancellation'),
     ...(options.includes('--result-answer') ? {resultName: 'answer'} : {}),
+    ...(secondModelScope ? {resultNames: ['answer', 'other']} : {}),
   });
 const prompt = {
   version: 'actql-model-prompt/0.1',
@@ -76,7 +78,8 @@ const configured = await configureModelTask({
     token: 'packed-infer-fixture-token', provider: task.connector_id, apiMode: 'chat-completions'},
   executionLimits: inputLimit
     ? {attempts: 2, requestBytes: 2000, tokens: 66, durationMs: 1000}
-    : {attempts: itemCount ?? 1, requestBytes: 1000, tokens: 33, durationMs: heldProvider ? 6000 : 500},
+    : {attempts: (itemCount ?? 1) + (secondModelScope ? 1 : 0), requestBytes: 1000,
+      tokens: 33, durationMs: heldProvider ? 6000 : 500},
   itemCount: itemCount ?? task.max_items, projectRegistry: false, originalTask: {task, prompt: {...prompt, self_cid: cid(prompt)}},
 });
 const {evidence_bundle_cid: _, ...environment} = await read(join(source, 'environment.json'));

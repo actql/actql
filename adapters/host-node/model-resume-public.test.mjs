@@ -1548,7 +1548,7 @@ for (const transport of ['local', 'https']) {
 }
 
 test('public Model: immediate Allow still runs two distinct scopes in the combined Host', async t => {
-  const f = await fixture(t, {secondModelScope: true, immediate: true});
+  const f = await fixture(t, {secondModelScope: true, immediate: true, adopted: true});
   const completed = f.phase('resume');
   assert.equal(completed.status, 'succeeded');
   assert.deepEqual(completed.rows, expectedRows());
@@ -1558,7 +1558,7 @@ test('public Model: immediate Allow still runs two distinct scopes in the combin
 
 test('public Model: a long authored unit retains the installed Checkpoint limits', async t => {
   const modelUnitId = 'x'.repeat(65_000);
-  const f = await fixture(t, {modelUnitId});
+  const f = await fixture(t, {modelUnitId, adopted: true});
   const waiting = f.phase('wait');
   assert.equal(waiting.status, 'waiting_checkpoint');
   assertSends(f, []);

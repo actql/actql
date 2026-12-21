@@ -893,7 +893,9 @@ async function openAdoptedModelProvider() {
     const adoption = spawnSync(process.execPath, [adopter, path('host'), endpoint,
       transport === 'https' ? 'remote' : 'local', certPath, '--result-answer',
       `--base-environment=${runtime.environment}`,
-      `--model-items=${count}`],
+      `--model-items=${count}`,
+      ...(options.immediate ? [] : ['--delegate-model']),
+      ...(options.secondModelScope ? ['--second-model-scope'] : [])],
     {stdio: 'inherit', timeout: 30000});
     assert.ifError(adoption.error);
     assert.equal(adoption.status, 0, 'Native Model adoption failed');
