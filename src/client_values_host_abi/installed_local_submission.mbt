@@ -434,6 +434,7 @@ fn InstalledLocalSubmission::prepare(
         use_supplied_runtime_budget=true,
         source_free_max_work=owner.source_free_max_work,
         site~,
+        project_listing=self.file.has_project_listings(),
       ) {
       Ok(value) => (Some(value), None)
       Err(
@@ -1258,7 +1259,11 @@ async fn InstalledLocalSubmission::run_computation(
         )
       }
       Some(File(_, normalization) | Site(normalization)) => {
-        let site = if selected is Some(Site(_)) { physical.site } else { None }
+        let (site, stop) = self.file.source_site_ports(
+          selected,
+          physical.site,
+          physical.site_stop,
+        )
         let (assets, contracts) = runtime_assets
         let query_contracts = require_installed_local_submission(
           runtime.query_contract_assets().map_err(_ => Environment),
@@ -1282,16 +1287,7 @@ async fn InstalledLocalSubmission::run_computation(
           {
             values: None,
             resident: None,
-            file: Some(
-              file_input(
-                normalization,
-                if site is Some(_) {
-                  physical.site_stop
-                } else {
-                  None
-                },
-              ),
-            ),
+            file: Some(file_input(normalization, stop)),
           },
         )
       }
@@ -1767,13 +1763,13 @@ async fn submit_installed_local(
       )
       let (environment, publication, publication_wire) = require_installed_local_submission(
         submission.file
-        .prepare_request_source_context(
+        .prepare_adopted_source_context(
           journal,
           runtime,
-          context.source,
-          principal,
-          connection,
-          context.environment,
+          context,
+          policy,
+          scope,
+          original.project_files,
         )
         .map_err(issue => FilePreparation(issue)),
       )

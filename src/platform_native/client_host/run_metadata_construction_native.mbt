@@ -1,14 +1,16 @@
 ///|
-/// Fund the saved Result binding's retained metadata under the present
-/// original Read. Logical bytes are independent of Native placement.
+/// Fund metadata construction under the present original Read. The full
+/// peak overlaps live metadata. Only a surviving output increases that
+/// overlap for later constructors.
 pub fn NativeLocalJournalCapture::fund_saved_result_read_metadata(
   self : Self,
   retained : Int64,
   execution : Int64,
+  retain_output~ : Bool = true,
 ) -> Bool {
   self.with_original_journal_queries((_, queries) => {
     queries
-    .fund_read_metadata(retained, execution)
+    .fund_read_metadata(retained, execution, retain_output~)
     .map_err(issue => Journal(issue))
   })
   is Ok(_)
@@ -19,13 +21,16 @@ fn NativeLocalJournalReadQueries::fund_read_metadata(
   self : Self,
   retained : Int64,
   execution : Int64,
+  retain_output~ : Bool = true,
 ) -> Result[Unit, NativeClientRunJournalIssue] {
   let raw = if @resources.has_managed_allocator_placement() {
     Int64::max(retained, execution)
   } else {
     0L
   }
-  self.prepare_metadata_construction(retained, execution, raw)
+  self
+  .reserve_metadata_construction(retained, execution, raw, retain_output~)
+  .map(_ => ())
 }
 
 ///|
@@ -49,6 +54,7 @@ fn NativeLocalJournalReadQueries::reserve_metadata_construction(
   execution : Int64,
   raw : Int64,
   optional_limit~ : Bool = false,
+  retain_output~ : Bool = true,
 ) -> Result[Bool, NativeClientRunJournalIssue] {
   if self.failure is Some(_) ||
     self.original.interrupted ||
@@ -94,7 +100,9 @@ fn NativeLocalJournalReadQueries::reserve_metadata_construction(
       Err(CapacityExceeded)
     }
     Ok(_) => {
-      self.original.metadata_retained = total_retained
+      if retain_output {
+        self.original.metadata_retained = total_retained
+      }
       Ok(true)
     }
   }

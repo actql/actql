@@ -73,6 +73,8 @@ pub fn client_initialize_installed_configured_https(String, String, String, Stri
 
 pub fn client_initialize_installed_local_ports(InstalledLocalRuntime, Int64, (ConfiguredHttpsRuntimeIo) -> @js_async.Promise[ConfiguredHttpsRuntimeObservation], (ConfiguredHttpsSiteMaterial, String) -> @js_async.Promise[Bool], () -> @js_async.Promise[Bool], () -> InstalledLocalRunObserver, (Bytes, Int32, Int32, Int32, Int32, Int32, Int32, Int32, FixedArray[String], String, String, FixedArray[String], FixedArray[String], String) -> @js_async.Promise[@js_http_body.JsOriginalHttpTransport]) -> @js_async.Promise[Result[Bool, String]]
 
+pub fn client_install_local_project_files(InstalledLocalRuntime, String, (String, Bool, () -> Bool, @client_host.NativeLocalProjectDirectoryLimits) -> InstalledProjectDirectory) -> Bool
+
 pub fn client_install_local_registered_sdk(InstalledLocalRuntime, (String) -> String?, (String, String, String, @model_execution.AdmittedStructuredModelProvider, (String, String, String, String, String, String, String), (String, Double, Double, Int64, Int64?), @check_environment.ModelResponseProfileLimits) -> InstalledRegisteredSdkAttempt) -> Bool
 
 pub fn client_installed_configured_https_attach(InstalledLocalRuntime, String, Bytes, String) -> Result[String, (String, InstalledLocalRuntimeIssue)]
@@ -2995,6 +2997,11 @@ pub(all) enum InstalledLocalSubmissionIssue {
   Observation(@client_host.NativeLocalObservedRunStateIssue)
   JournalCapacity(@run_publication_host.ClientJournalEncodingIssue)
   PublicationUnavailable
+}
+
+pub(all) struct InstalledProjectDirectory {
+  list : (() -> Bool, (String, String, Int64, Int64, Int32, String) -> Bool) -> @js_async.Promise[Bool]
+  close : () -> @js_async.Promise[Bool]
 }
 
 pub struct InstalledRegisteredSdk {

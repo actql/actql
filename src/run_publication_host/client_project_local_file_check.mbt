@@ -61,6 +61,7 @@ fn local_file_check_aliases(
   catalogs : Array[ClientProjectLocalFileCatalog],
   account : @authorization.AdmittedAccountConfiguration,
   principal : String,
+  visible : (String, String) -> Bool,
 ) -> Array[Json] {
   let aliases : Array[Json] = []
   for catalog in catalogs {
@@ -72,7 +73,8 @@ fn local_file_check_aliases(
           resource: view.resource,
           operation: "read",
         })
-        is Allow(_) else {
+        is Allow(_) &&
+        visible(connection, view.resource) else {
         continue
       }
       let name = connection + "." + view.resource
@@ -109,6 +111,11 @@ pub fn[E] prepare_funded_client_project_local_file_check(
   principal : String,
   prepare : (@execution.PreparationRepresentationUnits) -> Result[Unit, E],
   invalid : (ClientProjectLocalFileCheckIssue) -> E,
+  visible~ : (String, String) -> Bool = (_, _) => true,
+  prepare_working~ : ((@execution.PreparationRepresentationUnits) -> Result[
+    Unit,
+    E,
+  ])? = None,
 ) -> Result[ClientProjectLocalFileCheck, E] {
   guard !catalogs.is_empty() else { return Err(invalid(InvalidCatalog)) }
   guard @execution.preparation_array_representation(
@@ -139,11 +146,7 @@ pub fn[E] prepare_funded_client_project_local_file_check(
     is Some(alias_inventory) else {
     return Err(invalid(ConstructionQuote))
   }
-  match prepare(environment_inventory) {
-    Ok(_) => ()
-    Err(cause) => return Err(cause)
-  }
-  match prepare(alias_inventory) {
+  match prepare_working.unwrap_or(prepare)(environment_inventory) {
     Ok(_) => ()
     Err(cause) => return Err(cause)
   }
@@ -158,8 +161,27 @@ pub fn[E] prepare_funded_client_project_local_file_check(
     is Some((body, cid)) else {
     return Err(invalid(InvalidCheckEnvironment))
   }
+  if prepare_working is Some(_) {
+    // The assembly's parser, canonical forest and writer are finished.
+    // Only these two strings and their result tuple reach alias/admission work.
+    match
+      prepare({
+        record_headers: 3L,
+        reference_slots: 2L,
+        scalar_words: 0L,
+        owned_utf16_units: body.length().to_int64() + cid.length().to_int64(),
+        owned_wire_bytes: 0L,
+      }) {
+      Ok(_) => ()
+      Err(cause) => return Err(cause)
+    }
+  }
+  match prepare(alias_inventory) {
+    Ok(_) => ()
+    Err(cause) => return Err(cause)
+  }
   let aliases = Json::array(
-    local_file_check_aliases(catalogs, account, principal),
+    local_file_check_aliases(catalogs, account, principal, visible),
   )
   guard client_project_mock_wire({
       "environmentCid": Json::string(cid),

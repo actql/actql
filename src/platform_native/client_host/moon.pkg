@@ -64,6 +64,8 @@ import {
   "actql/actql/platform_native/sqlite",
   "actql/actql/sqlite_journal_batch" @journal_batch,
   "actql/actql/platform_native/filesystem",
+  "actql/actql/platform_native/bounded_files",
+  "actql/actql/platform_native/filesystem/physical_ports" @local_primitives,
   "actql/actql/execution_authorization" @authorization,
   "actql/actql/remote_credential" @credential,
   "actql/actql/connectors/github/catalog" @github,

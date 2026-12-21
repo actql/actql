@@ -3823,7 +3823,7 @@ pub fn prepare_client_whole_local_unit_publication(ClientLocalUnitInvocation[Cli
 
 pub fn prepare_effect_free_client_program(String, @stage_syntax.Format, @program_check.CheckEnvironment, @decode_core.Cursor?, ClientProgramPreparationLimits, source_catalog? : @program_check.PreparedSourceCatalog?) -> Result[PreparedClientProgram, ClientProgramPreparationIssue]
 
-pub fn[E] prepare_funded_client_project_local_file_check(@program_check.CheckEnvironment, Array[ClientProjectLocalFileCatalog], @execution_authorization.AdmittedAccountConfiguration, String, (@execution_relation.PreparationRepresentationUnits) -> Result[Unit, E], (ClientProjectLocalFileCheckIssue) -> E) -> Result[ClientProjectLocalFileCheck, E]
+pub fn[E] prepare_funded_client_project_local_file_check(@program_check.CheckEnvironment, Array[ClientProjectLocalFileCatalog], @execution_authorization.AdmittedAccountConfiguration, String, (@execution_relation.PreparationRepresentationUnits) -> Result[Unit, E], (ClientProjectLocalFileCheckIssue) -> E, visible? : (String, String) -> Bool, prepare_working? : ((@execution_relation.PreparationRepresentationUnits) -> Result[Unit, E])?) -> Result[ClientProjectLocalFileCheck, E]
 
 pub fn[E] prepare_indexed_client_run_journal_append(ClientRequestIdentity, @run_publication.PublicationContract, Int32, (String, String) -> Result[ClientJournalPhysicalRow?, E], (ClientJournalPhysicalRow) -> Result[ClientRunJournalInspection, E], E, ClientLocalRunPolicyOriginal, ClientRunObservationOriginals, String?, String?) -> Result[ClientRunJournalAppendPlan, ClientRunJournalAppendIssue[E]]
 
@@ -8348,6 +8348,7 @@ pub struct ClientProjectLocalFileCatalog {
   version_cid : String
   // private fields
 }
+pub fn ClientProjectLocalFileCatalog::directory(Self) -> String
 
 pub struct ClientProjectLocalFileCheck {
   environment : @program_check.CheckEnvironment

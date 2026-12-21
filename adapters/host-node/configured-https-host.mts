@@ -7,6 +7,7 @@ import {retainInstalledHostInitializationFailure, retainInstalledRuntimeOpening,
   type InstalledRuntimeOpening} from './installed-host-cleanup.mjs';
 import {finishResultDeliverySink, writeResultDeliverySink} from '../host-common/result-delivery.mjs';
 import {requireInstalledHostOperation} from '../host-common/runtime-result.mjs';
+import {installProjectDirectory, type InstalledProjectDirectoryAbi} from './installed-project-directory.mjs';
 
 import type {configuredHttpsSite, ConfiguredHttpsSitePorts, ConfiguredHttpsSiteRuntime} from './configured-https-site.mjs';
 import type {RemoteHostRequestRuntime} from './client-http.mjs';
@@ -22,7 +23,7 @@ type ConsumeBytes = (bytes: Uint8Array) => Promise<boolean>;
 type FinishBytes = () => Promise<boolean>;
 type OperationIssue = Readonly<{_0: string; _1: unknown}>;
 
-export type ConfiguredHttpsAbi = InstalledSiteAbi & Readonly<{
+export type ConfiguredHttpsAbi = InstalledSiteAbi & InstalledProjectDirectoryAbi & Readonly<{
   clientOpenInstalledConfiguredHttps(root: string, artifact: string, state: string,
     configured: unknown, options: unknown, filesystem: unknown, crypto: unknown, journalOpen: unknown,
     operatorHome: string): InstalledRuntimeOpening<unknown>;
@@ -179,6 +180,7 @@ export async function bindConfiguredHttpsHost({abi, runtime, startup, ingress, c
   prepareModelHttp: ModelHttp;
   now?: () => number;
 }>) {
+  const projectDirectory = process.cwd();
   const {root, artifact, configured, options, filesystem, crypto, openConfiguredHttpsJournal, initialize} = startup;
   const opened = startup.adopted !== undefined
     ? abi.clientOpenAdoptedConfiguredHttps(root, artifact, startup.state, startup.adopted.principal,
@@ -203,6 +205,7 @@ export async function bindConfiguredHttpsHost({abi, runtime, startup, ingress, c
     abi.clientInstalledConfiguredHttpsCancellation(original, request.principalId,
       observedAccount(request.principalId), requestWire(request), record)));
   try {
+    installProjectDirectory(abi, original, projectDirectory);
     const scope = reply(abi.clientInstalledConfiguredHttpsScope(original), 'LocalHostOpeningUnavailable');
     const site = await initializeInstalledSite(abi, original, async () => runtime,
       observeAuthorization, prepareModelHttp, sitePorts, observation);

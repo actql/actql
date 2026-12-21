@@ -29,7 +29,7 @@ type Slot = {original: unknown; outcome: 'closed' | 'pending' | 'unknown' | unde
 type RootInput = Readonly<{moon: RootFileReaderRuntime; native: unknown; path: string; assertCurrent(): undefined}>;
 type ReaderInput = Readonly<{limits: unknown; assertCurrent(): undefined; signal?: AbortSignal}>;
 type FileObservation = Readonly<{path: string; metadata: Metadata; version: string}>;
-type ListingInput = Readonly<{contentVersion?: boolean; maxExaminedBytes: number; maxDurationMs: number;
+type ListingInput = Readonly<{beforeEnumeration?: () => void; contentVersion?: boolean; maxExaminedBytes: number; maxDurationMs: number;
   onFile(file: FileObservation): unknown}>;
 type ReadInput = Readonly<{expectedVersion?: string; contentVersion?: boolean}>;
 type ContentOriginal = Readonly<{device: bigint; inode: bigint; size: bigint; digest: string}>;
@@ -249,7 +249,7 @@ export function openLocalFileRoot({moon, native, path, assertCurrent}: RootInput
             }), rootLoan);
           });
         },
-        list({contentVersion = false, maxExaminedBytes, maxDurationMs, onFile}: ListingInput) {
+        list({beforeEnumeration, contentVersion = false, maxExaminedBytes, maxDurationMs, onFile}: ListingInput) {
           if (typeof onFile !== 'function' || typeof contentVersion !== 'boolean' ||
               !positive(maxExaminedBytes) || !positive(maxDurationMs)) fail('InvalidLocalFileListing');
           return execute(async () => {
@@ -291,6 +291,7 @@ export function openLocalFileRoot({moon, native, path, assertCurrent}: RootInput
               }
               finishSlot(directory);
             }
+            beforeEnumeration?.();
             await visit(root, '', '', 0);
           });
         },

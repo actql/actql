@@ -7,6 +7,9 @@ import {isAbsolute, join, resolve, dirname} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {checkoutState} from './packed-client-packages.mjs';
 import {adoptNativeLocalForTest} from './fixtures/native-local-adoption.mjs';
+import {canonicalText} from './check-canonical-json.mjs';
+import {finiteValuesOperatorAccount, residentSourceFixturePermission,
+  writeFiniteValuesOperatorFixture} from './test-native-local-source-result.mjs';
 import {collectionStateDirectory} from './fixtures/packed-collection-program.fixture.mjs';
 import {prepareHealthPackages, mockWorkflowMetrics, execute} from './health-monitor-adapters.mjs';
 import {packedEffectControlCases, runMockEffectControls} from './packed-mock-effect-controls.mjs';
@@ -425,6 +428,29 @@ function assertProjectFileJoinOutcome(actual: ProjectObservation, phase: Project
   assert(actual.ref && typeof actual.resultName === 'string' && actual.resultName.length);
 }
 
+export async function adoptProjectFileJoinForTest(runtime: string, directory: string, environment: NodeJS.ProcessEnv) {
+  const artifact = JSON.parse(await readFile(join(runtime, 'artifact.json'), 'utf8'));
+  const configurationDirectory = await writeFiniteValuesOperatorFixture({
+    artifactDirectory: runtime, artifact, directory,
+  });
+  const account = finiteValuesOperatorAccount();
+  for (const connection of ['left_source', 'right_source']) {
+    account.entries.push({...residentSourceFixturePermission(connection, 'files', 'read'),
+      connection: {any_of: [connection]}});
+  }
+  account.entries.sort((left, right) => left.entry_id.localeCompare(right.entry_id));
+  await writeFile(join(configurationDirectory, 'account.json'), canonicalText(account));
+
+  // The joined Sources determine the effective policy. The adopted grant
+  // selects the policy of the exact committed Run under the result/main grant.
+  const readPath = join(configurationDirectory, 'read-installation.json');
+  const read = JSON.parse(await readFile(readPath, 'utf8'));
+  delete read.native.result_read.data_policy_cids;
+  read.native.result_read.accepted_run_policy = true;
+  await writeFile(readPath, canonicalText(read));
+  await adoptNativeLocalForTest({runtime, directory, configurationDirectory, environment});
+}
+
 async function runProjectFileJoinConsumer({prepared, root, repository, command, report, cleanup}: ConsumerOptions) {
   const collection = join(root, 'collection'); await mkdir(collection, {recursive: true});
   const application = join(collection, 'project-files'); await mkdir(application);
@@ -452,6 +478,9 @@ async function runProjectFileJoinConsumer({prepared, root, repository, command, 
           const original = JSON.parse(await readFile(handoff, 'utf8'));
           assert.equal(original.complete, true); assert.deepEqual(original.ref, captured!.ref);
           assert.equal(original.resultName, captured!.resultName);
+        } else {
+          await adoptProjectFileJoinForTest(join(software, '@actql/local-node/_build/local-runtime'),
+            join(application, 'state'), env);
         }
         observed = await command(process.execPath, [join(application,
           'scripts/fixtures/packed-project-file-join.mjs'), record.phase, handoff],

@@ -9,6 +9,7 @@ import {connectInProcess} from '@actql/sdk/host-port';
 import {retainInstalledHostInitializationFailure, retainInstalledRuntimeOpening} from
   './adapters/host-node/installed-host-cleanup.mjs';
 import {requireInstalledHostOperation} from './adapters/host-common/runtime-result.mjs';
+import type {InstalledProjectDirectoryAbi} from '../../adapters/host-node/installed-project-directory.mjs';
 import type {SourceDecider} from './index.js';
 import {clientErrorHttpStatus, type WireResolveItem} from '@actql/client-wire';
 import type {InstalledRuntimeOpening} from '../../adapters/host-node/installed-host-cleanup.mjs';
@@ -33,7 +34,7 @@ type SiteRequest = ReturnType<NonNullable<Site>['request']>;
 type Options = Parameters<typeof import('./index.d.ts').connect>[0];
 type MoonResult<T, Issue = unknown> = Readonly<{$tag: 1; _0: T}> | Readonly<{$tag: 0; _0: Issue}>;
 type OperationIssue = Readonly<{_0: string; _1: unknown}>;
-type HostPort = import('../../adapters/host-node/installed-site-initialization.mjs').InstalledSiteAbi & {
+type HostPort = import('../../adapters/host-node/installed-site-initialization.mjs').InstalledSiteAbi & InstalledProjectDirectoryAbi & {
   clientAdmitInstalledLocalOptions(options: unknown): MoonResult<unknown, Readonly<{_0: string; _1: string}>>;
   clientOpenInstalledLocalSdk(root: string, artifact: string, state: string, operatorHome: string,
     profile: unknown, filesystem: unknown, crypto: unknown, openJournal: unknown, now: number): InstalledRuntimeOpening<unknown>;
@@ -127,6 +128,7 @@ export const prepareInstalledNodeModelHttp: ModelHttp['prepareInstalledModelHttp
 };
 
 async function openInstalledLocalHost(options: Options, ownedByClient: boolean) {
+  const projectDirectory = process.cwd();
   const frames = new URL('./adapters/host-node/in-process-result.mjs', import.meta.url);
   const duckdb = new URL('./adapters/connectors/duckdb/node/native-runtime.mjs', import.meta.url);
   const registeredSdk = new URL('./adapters/host-node/verified-model-sdk.mjs', import.meta.url);
@@ -162,6 +164,9 @@ async function openInstalledLocalHost(options: Options, ownedByClient: boolean) 
   let site: Site;
   let discoverInstalledSite: InstalledSite['discoverInstalledSite'];
   try {
+    const {installProjectDirectory}: typeof import('../../adapters/host-node/installed-project-directory.mjs') =
+      await import(new URL('./adapters/host-node/installed-project-directory.mjs', import.meta.url).href);
+    installProjectDirectory(host, original, projectDirectory);
     const siteModule = new URL('./adapters/host-node/installed-site-initialization.mjs', import.meta.url);
     const siteRuntime = new URL('./_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js', import.meta.url);
     const installedSite: InstalledSite = await import(siteModule.href);

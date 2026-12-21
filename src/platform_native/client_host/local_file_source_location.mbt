@@ -44,10 +44,11 @@ pub fn native_local_project_absolute_path(
 pub fn native_local_input_file_location(
   root : String,
   selected : String,
+  ordinary_file~ : Bool = true,
 ) -> (String, String)? {
   guard !selected.is_empty() &&
     !selected.has_suffix("/") &&
-    native_local_project_absolute_path(root, selected, ordinary_file=true)
+    native_local_project_absolute_path(root, selected, ordinary_file~)
     is Some(absolute) &&
     @utf8.encode(absolute).length() <= 4096 else {
     return None
@@ -56,4 +57,43 @@ pub fn native_local_input_file_location(
   let name = parts[parts.length() - 1].to_owned()
   let parent = absolute[:absolute.length() - name.length() - 1].to_owned()
   Some((if parent.is_empty() { "/" } else { parent }, name))
+}
+
+///|
+pub(all) enum NativeLocalProjectSelectionIssue {
+  ProjectConfiguration
+  ProjectProfile
+}
+
+///|
+/// Resolve the same observed Project document and explicit/default profile
+/// for CLI and installed Hosts. Frontends still select their own transport.
+pub fn native_local_select_project_metadata(
+  wire : String,
+  profile : String?,
+) -> Result[
+  (@host.ClientProjectConfiguration, String?, Bool),
+  NativeLocalProjectSelectionIssue,
+] {
+  guard @host.admit_client_project_configuration(wire) is Ok(metadata) else {
+    return Err(ProjectConfiguration)
+  }
+  let named = metadata.has_named_profiles()
+  metadata
+  .resolve_named_profile(profile, 65536)
+  .map(pair => (pair.0, pair.1, named))
+  .map_err(_ => ProjectProfile)
+}
+
+///|
+pub fn native_local_project_parent(directory : String) -> String? {
+  if directory == "/" {
+    return None
+  }
+  native_local_project_absolute_path(
+    directory,
+    "..",
+    ordinary_file=true,
+    ordinary_directory=true,
+  )
 }

@@ -43,14 +43,15 @@ fn local_project_select_loaded(
   directory : String,
   wire : String,
 ) -> LocalProjectConfiguration raise ClientStop {
-  let metadata = @run_host.admit_client_project_configuration(wire).unwrap_or_else(() => {
-      stop("InvalidProjectConfiguration")
-    },
-  )
-  let named_profile = metadata.has_named_profiles()
-  let (metadata, profile) = metadata
-    .resolve_named_profile(local_project_profile_override(matches), 65536)
-    .unwrap_or_else(() => stop("InvalidProjectProfile"))
+  let (metadata, profile, named_profile) = match
+    @local_host.native_local_select_project_metadata(
+      wire,
+      local_project_profile_override(matches),
+    ) {
+    Ok(selection) => selection
+    Err(ProjectConfiguration) => stop("InvalidProjectConfiguration")
+    Err(ProjectProfile) => stop("InvalidProjectProfile")
+  }
   let state_directory = match optional(matches, "state-dir") {
     Some(explicit) => {
       // Preserve the existing flag's explicit absolute installation contract.
@@ -128,17 +129,6 @@ fn local_project_discovery_selected(
   ) &&
   !(matches.sources.get("config-file") is Some(@argparse.Argv)) &&
   !(matches.sources.get("config-root") is Some(@argparse.Argv))
-}
-
-///|
-fn local_project_parent_directory(
-  directory : String,
-) -> String? raise ClientStop {
-  if directory == "/" {
-    None
-  } else {
-    Some(local_product_selected_location(Some(directory), None).parent_path)
-  }
 }
 
 ///|
@@ -220,7 +210,7 @@ fn local_project_read_from(
           physical_equal(retained, original) {
           owner.read_failure = None
         }
-        match local_project_parent_directory(directory) {
+        match @local_host.native_local_project_parent(directory) {
           Some(parent) => directory = parent
           None => {
             if local_project_profile_override(matches) is Some(_) {
@@ -385,17 +375,17 @@ fn local_project_read_declaration(
   name : String?,
 ) -> Result[String?, @files.NativeBoundedTextFailure] raise ClientStop {
   guard name is Some(name) else { return Ok(None) }
-  if name.has_suffix("/") {
+  guard @local_host.native_local_input_file_location(
+      selected.directory,
+      name,
+      ordinary_file=false,
+    )
+    is Some((directory, name)) else {
     stop("InvalidProjectConfigurationPath")
   }
-  let absolute = local_project_absolute_path(selected.directory, name)
-  let location = local_product_selected_location(Some(absolute), None)
   // The same bounded Reader owns constructor/next/close custody. Missing,
   // malformed or physically refused declarations never become empty defaults.
-  command_project_original_text(location.parent_path, location.directory_name).map(wire => {
-      Some(wire)
-    },
-  )
+  command_project_original_text(directory, name).map(wire => Some(wire))
 }
 
 ///|

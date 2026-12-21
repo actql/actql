@@ -1,6 +1,7 @@
 ///|
 /// Own the original File input and its cleanup until the Local execution returns.
 pub struct NativeLocalFileRun {
+  mut project_site : NativeLocalSiteSources?
   mut declarations : NativeLocalDeclaredFileSources?
   mut sources : NativeLocalManagedFileSources?
   mut entry : NativeClientRelationFileWorkEntry?
@@ -14,6 +15,7 @@ pub struct NativeLocalFileRun {
 ///|
 pub fn NativeLocalFileRun::new() -> Self {
   {
+    project_site: None,
     declarations: None,
     sources: None,
     entry: None,
@@ -109,6 +111,87 @@ pub fn NativeLocalFileRun::prepare_request_source_context(
       https_visibility~,
     ).map(pair => (environment, pair.0, pair.1))
   })
+}
+
+///|
+/// Project declarations only supplement an adopted context without a Source.
+/// The exact Account and the caller's HTTPS visibility still control aliases.
+pub fn NativeLocalFileRun::prepare_adopted_source_context(
+  self : Self,
+  journal : NativeLocalJournalCapture,
+  runtime : NativeLocalPackagedRuntime,
+  context : NativeLocalAdoptedRequestEnvironment,
+  policy : NativeLocalRunPolicyBinding,
+  scope : String,
+  project : NativeLocalProjectFiles?,
+  checking~ : Bool = false,
+  https_visibility~ : ((String, String) -> Bool)? = None,
+  describe_site~ : ((String) -> NativeLocalSiteProfile?)? = None,
+) -> Result[
+  (
+    @checked.CheckEnvironment,
+    @source_publication.PreparedPublishedQueryEnvironment,
+    String,
+  ),
+  NativeLocalFilePreparationIssue,
+] {
+  let (principal, connection) = policy.subjects()
+  if context.source is None && project is Some(original) {
+    let visibility = https_visibility.unwrap_or(
+      policy.source_diagnostic_visibility(journal),
+    )
+    match
+      journal.prepare_project_listings(
+        original,
+        context.environment,
+        principal,
+        scope,
+        visibility,
+      ) {
+      Ok(Some(prepared)) => {
+        self.project_site = Some(prepared.site)
+        return Ok(
+          (
+            prepared.check.environment,
+            prepared.check.prepared,
+            prepared.check.publication,
+          ),
+        )
+      }
+      Ok(None) => ()
+      Err(_) => return Err(Environment)
+    }
+  }
+  self.prepare_request_source_context(
+    journal,
+    runtime,
+    context.source,
+    principal,
+    connection,
+    context.environment,
+    checking~,
+    https_visibility~,
+    describe_site~,
+  )
+}
+
+///|
+pub fn NativeLocalFileRun::has_project_listings(self : Self) -> Bool {
+  self.project_site is Some(_)
+}
+
+///|
+pub fn NativeLocalFileRun::source_site_ports(
+  self : Self,
+  selected : NativeLocalInstalledPureInputs?,
+  installed : NativeLocalSiteSources?,
+  stop : (() -> Unit)?,
+) -> (NativeLocalSiteSources?, (() -> Unit)?) {
+  guard selected is Some(Site(_)) else { return (None, None) }
+  match self.project_site {
+    Some(_) as original => (original, None)
+    None => (installed, if installed is Some(_) { stop } else { None })
+  }
 }
 
 ///|
@@ -318,6 +401,7 @@ pub fn NativeLocalFileRun::close_work(self : Self) -> Bool {
 
 ///|
 pub fn NativeLocalFileRun::retire_declarations(self : Self) -> Unit {
+  self.project_site = None
   if self.declarations is Some(declarations) {
     declarations.retire()
     self.declarations = None

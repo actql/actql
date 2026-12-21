@@ -780,6 +780,22 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
     original : @local.ClientInstalledManagedRun,
     ledger : @resources.Ledger,
   ) noraise {
+    let in_original_read = (capture, inspect) => {
+      guard physical_equal(operation.receiver.capture, capture) else {
+        return false
+      }
+      access.base.in_original_read(
+        (_, authorized) => {
+          if authorized() && inspect() {
+            Ok(())
+          } else {
+            Err(AuthorizationDenied)
+          }
+        },
+        source=access.source,
+      )
+      is Ok(_)
+    }
     let read : (async (() -> Bool) -> NativeLocalSiteReadOutcome noraise)? = match
       access.source {
       ManagedRelationFiles(_, inputs) =>
@@ -787,7 +803,7 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
           SiteRow(source, _, site, _) =>
             Some(current => {
               (site.read)(
-                source, prepared, request, slot, original, ledger, current,
+                source, prepared, request, slot, original, ledger, current, in_original_read,
               )
             })
           FileRow(_, _, _) => None
@@ -797,7 +813,9 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
         match input.physical {
           SiteInput(source, _, read, _) =>
             Some(current => {
-              read(source, prepared, request, slot, original, ledger, current)
+              read(
+                source, prepared, request, slot, original, ledger, current, in_original_read,
+              )
             })
           CatalogInput(binding) =>
             Some(current => {

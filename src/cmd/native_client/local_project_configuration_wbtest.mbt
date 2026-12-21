@@ -281,9 +281,12 @@ test "project discovery preserves physical refusal instead of trying another anc
 
 ///|
 test "project ancestor traversal terminates at root and Remote never discovers a Local project" {
-  assert_eq(local_project_parent_directory("/"), None)
-  assert_eq(local_project_parent_directory("/project"), Some("/"))
-  assert_eq(local_project_parent_directory("/project/child"), Some("/project"))
+  assert_eq(@local_host.native_local_project_parent("/"), None)
+  assert_eq(@local_host.native_local_project_parent("/project"), Some("/"))
+  assert_eq(
+    @local_host.native_local_project_parent("/project/child"),
+    Some("/project"),
+  )
   let remote = command().parse(argv=["--mode", "remote", "connect"])
   assert_false(local_project_discovery_selected(remote))
   assert_true(local_project_read_from(remote, "/never-opened") is Ok(None))

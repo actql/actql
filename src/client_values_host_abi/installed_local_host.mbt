@@ -119,6 +119,8 @@ struct InstalledLocalRuntime {
   mut registered_sdk : InstalledRegisteredSdk?
   mut run_observer : InstalledLocalRunObserver?
   mut check_context_key : Bytes?
+  project_files_enabled : Bool
+  mut project_files : @installed_host.NativeLocalProjectFiles?
 }
 
 ///|
@@ -238,6 +240,8 @@ fn open_installed_local_runtime(
       registered_sdk: None,
       run_observer: None,
       check_context_key: None,
+      project_files_enabled: selection.profile_selection is AdoptedInstallation,
+      project_files: None,
     }
   }
   let read = match
@@ -449,6 +453,11 @@ fn InstalledLocalRuntime::close_runtime_resources(
 fn InstalledLocalRuntime::close_runtime_operations(
   original : Self,
 ) -> Result[Unit, InstalledLocalRuntimeIssue] {
+  guard original.project_files
+    .map(project => project.return_read())
+    .unwrap_or(true) else {
+    return Err(Adoption(OriginalResourceScopePending))
+  }
   if original.static_check is Some(check) {
     guard check.connection is None &&
       original.return_static_check(check) is Ok(_) else {

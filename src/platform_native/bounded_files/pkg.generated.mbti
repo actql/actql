@@ -3,6 +3,7 @@ package "actql/actql/platform_native/bounded_files"
 
 import {
   "actql/actql/platform_native/filesystem",
+  "actql/actql/platform_native/filesystem/physical_ports",
 }
 
 // Values
@@ -18,7 +19,9 @@ pub fn read_bounded_text_file_with_custody(String, String, Int64, trim_newline? 
 
 pub fn read_observed_ordinary_text_file_in_current_read_context_with_custody(String, String, Int32, (Int64) -> Bool) -> Result[String, NativeBoundedTextFailure]
 
-pub fn read_observed_text_file_in_current_read_context_with_custody(String, String, Int32, (Int64) -> Bool) -> Result[String, NativeBoundedTextFailure]
+pub fn read_observed_text_file_in_current_read_context_with_custody(String, String, Int32, (Int64) -> Bool, primitives? : @physical_ports.LocalFilesystemPrimitives[@filesystem.NativeFilesystemIssue]?) -> Result[String, NativeBoundedTextFailure]
+
+pub fn read_project_text_in_current_read(String, String, Int32, (Int64) -> Bool, primitives? : @physical_ports.LocalFilesystemPrimitives[@filesystem.NativeFilesystemIssue]?) -> Result[NativeBoundedTextOriginal, NativeBoundedTextFailure]
 
 // Errors
 
@@ -37,6 +40,12 @@ pub(all) enum NativeBoundedTextIssue {
   InvalidUtf8
   PreparationUnavailable
 }
+
+pub struct NativeBoundedTextOriginal {
+  // private fields
+}
+pub fn NativeBoundedTextOriginal::same_project_file(Self, Self) -> Bool
+pub fn NativeBoundedTextOriginal::wire(Self) -> String
 
 // Type aliases
 

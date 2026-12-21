@@ -2,6 +2,7 @@ supported_targets = "+js+wasm+native"
 
 import {
   "actql/actql/platform_native/filesystem",
+  "actql/actql/platform_native/filesystem/physical_ports" @local_primitives,
   "moonbitlang/core/encoding/utf8",
 }
 

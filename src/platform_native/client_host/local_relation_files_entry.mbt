@@ -27,6 +27,7 @@ pub type NativeLocalSiteRead = async (
   @local.ClientInstalledManagedRun,
   @resources.Ledger,
   () -> Bool,
+  (NativeLocalJournalCapture, () -> Bool) -> Bool,
 ) -> NativeLocalSiteReadOutcome noraise
 
 ///|

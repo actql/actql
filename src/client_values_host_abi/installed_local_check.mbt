@@ -615,18 +615,18 @@ fn InstalledLocalRuntime::check_installed_request(
     let file = @installed_host.NativeLocalFileRun::new()
     let mut file_retained = false
     defer (if !file_retained { file.retire_declarations() })
-    guard file.prepare_request_source_context(
-        journal,
-        runtime,
-        context.source,
-        principal,
-        subject_connection,
-        context.environment,
-        checking=true,
-        https_visibility~,
-        describe_site~,
-      )
-      is Ok((environment, publication, publication_wire)) &&
+    let source_context = file.prepare_adopted_source_context(
+      journal,
+      runtime,
+      context,
+      policy,
+      scope,
+      original.project_files,
+      checking=true,
+      https_visibility~,
+      describe_site~,
+    )
+    guard source_context is Ok((environment, publication, publication_wire)) &&
       original.read.prepare_local_request_scope(input) is Some(scope_owner) &&
       journal.suspend_original_read_for_preparation() is Ok(_) else {
       return Err("ClientHostFailure")

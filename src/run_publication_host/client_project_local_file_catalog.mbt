@@ -17,6 +17,12 @@ pub struct ClientProjectLocalFileCatalog {
 }
 
 ///|
+/// The Root locator selected by the installing Host for this same Catalog.
+pub fn ClientProjectLocalFileCatalog::directory(self : Self) -> String {
+  self.resolved_root
+}
+
+///|
 fn local_file_catalog_wrapper_capacity(
   references : Int64,
   words : Int64,

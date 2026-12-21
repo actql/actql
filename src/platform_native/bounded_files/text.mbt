@@ -261,6 +261,12 @@ fn read_bounded_text_file_selected(
   scoped : Bool,
   ordinary_name : Bool,
   prepare_payload~ : ((Int64) -> Bool)? = None,
+  primitives~ : @local_primitives.LocalFilesystemPrimitives[
+    @filesystem.NativeFilesystemIssue,
+  ]? = None,
+  project_identity~ : Ref[
+    (@filesystem.NativeFileOwnership, @filesystem.NativeFileGeneration)?,
+  ]? = None,
 ) -> Result[String, NativeBoundedTextFailure] {
   if max_bytes <= 0L || (diagnostic_ceiling is Some(limit) && limit <= 0) {
     return Err(bounded_text_failure(InvalidLimit))
@@ -270,6 +276,7 @@ fn read_bounded_text_file_selected(
       @filesystem.open_root_in_current_read_context_with_custody(
         root_path,
         diagnostic_ceiling.unwrap_or(0),
+        primitives?,
       )
     } else {
       @filesystem.open_root_with_custody(root_path, diagnostic_ceiling~)
@@ -356,6 +363,18 @@ fn read_bounded_text_file_selected(
     Ok(_) => ()
     Err(issue) => return Err(close_failed_bounded_reader(root, reader, issue))
   }
+  if project_identity is Some(retained) {
+    match root.observe_directory().bind(directory => directory.identity()) {
+      Ok(directory) => retained.val = Some((directory, generation))
+      Err(issue) =>
+        return Err(
+          close_bounded_root_after_failure(
+            root,
+            bounded_text_failure(Filesystem(issue)),
+          ),
+        )
+    }
+  }
   match root.close() {
     Ok(_) => ()
     Err(issue) =>
@@ -407,6 +426,9 @@ pub fn read_observed_text_file_in_current_read_context_with_custody(
   name : String,
   diagnostic_ceiling : Int32,
   prepare_payload : (Int64) -> Bool,
+  primitives~ : @local_primitives.LocalFilesystemPrimitives[
+    @filesystem.NativeFilesystemIssue,
+  ]? = None,
 ) -> Result[String, NativeBoundedTextFailure] {
   read_bounded_text_file_selected(
     root_path,
@@ -417,5 +439,60 @@ pub fn read_observed_text_file_in_current_read_context_with_custody(
     true,
     false,
     prepare_payload=Some(prepare_payload),
+    primitives~,
   )
+}
+
+///|
+/// Text bound to the directory and exact file read by the managed Root.
+pub struct NativeBoundedTextOriginal {
+  priv text : String
+  priv parent : @filesystem.NativeFileOwnership
+  priv generation : @filesystem.NativeFileGeneration
+}
+
+///|
+pub fn NativeBoundedTextOriginal::wire(self : Self) -> String {
+  self.text
+}
+
+///|
+pub fn NativeBoundedTextOriginal::same_project_file(
+  self : Self,
+  current : Self,
+) -> Bool {
+  self.parent == current.parent &&
+  self.generation == current.generation &&
+  self.text == current.text
+}
+
+///|
+/// Use the same bounded Reader, retaining its Root/file identity after close.
+pub fn read_project_text_in_current_read(
+  root_path : String,
+  name : String,
+  diagnostic_ceiling : Int32,
+  prepare_payload : (Int64) -> Bool,
+  primitives~ : @local_primitives.LocalFilesystemPrimitives[
+    @filesystem.NativeFilesystemIssue,
+  ]? = None,
+) -> Result[NativeBoundedTextOriginal, NativeBoundedTextFailure] {
+  let identity = Ref(None)
+  read_bounded_text_file_selected(
+    root_path,
+    name,
+    65536L,
+    false,
+    Some(diagnostic_ceiling),
+    true,
+    false,
+    prepare_payload=Some(prepare_payload),
+    primitives~,
+    project_identity=Some(identity),
+  ).bind(text => {
+    guard identity.val is Some((parent, generation)) else {
+      return Err(bounded_text_failure(Filesystem(GenerationMismatch)))
+    }
+    Ok({ text, parent, generation, })
+  })
 }

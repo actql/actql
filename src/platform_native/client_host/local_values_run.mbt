@@ -854,6 +854,7 @@ pub fn NativeLocalJournalCapture::select_original_submission_inputs(
   use_supplied_runtime_budget~ : Bool = false,
   source_free_max_work~ : Int32? = None,
   site~ : Bool = false,
+  project_listing~ : Bool = false,
 ) -> Result[NativeLocalInstalledPureInputs, NativeLocalInstalledPureInputsIssue] {
   let has_sources = @host.prepared_client_has_checked_sources(prepared)
   let model = @host.prepared_client_composed_infer_count(prepared)
@@ -874,7 +875,7 @@ pub fn NativeLocalJournalCapture::select_original_submission_inputs(
       normalization,
       contracts,
       model,
-      site && source is Some(HttpsSite(_)),
+      (site && source is Some(HttpsSite(_))) || project_listing,
     )
     return match selected {
       Some(original) => Ok(original)

@@ -25,6 +25,7 @@ assert(['capture', 'saved'].includes(phase));
 assert.equal(typeof handoffPath, 'string');
 const directory = process.cwd(), stateDir = join(directory, 'state');
 const left = join(directory, 'left-data'), right = join(directory, 'right-data');
+const nested = join(directory, 'client');
 const paths = [join(left, 'left.txt'), join(right, 'right.txt')];
 const expected = [{left_path: 'left.txt', left_bytes: 3,
   right_path: 'right.txt', right_bytes: 7}];
@@ -36,15 +37,11 @@ const pending = join(dirname(handoffPath), `project-files-${phase}.pending.json`
 const assertAbsent = async () => {
   for (const path of paths) await assert.rejects(access(path), {code: 'ENOENT'});
 };
-const accountConfiguration = JSON.stringify({version: 'actql-execution-account-config/0.1',
-  account_id: 'project-file-join-operator', entries: [{entry_id: 'owned-fixture',
-    outcome: 'allow', principal: {all: true}, connection: {all: true},
-    resource: {all: true}, operation: {all: true}, exclusions: []}]});
 let client: Client | undefined, original: Handoff | undefined, primary: unknown;
 const cleanup: unknown[] = [];
 try {
   if (phase === 'capture') {
-    await mkdir(left); await mkdir(right);
+    await mkdir(left); await mkdir(right); await mkdir(nested);
     await writeFile(paths[0], 'abc', {flag: 'wx'});
     await writeFile(paths[1], '1234567', {flag: 'wx'});
     await writeFile(join(directory, 'actql.config.json'), JSON.stringify({version: 'actql-config/0.1',
@@ -58,7 +55,8 @@ try {
     assert.equal(original!.case, report.case);
     await assertAbsent();
   }
-  client = await open({stateDir, installation: {authorization: {accountConfiguration}}});
+  process.chdir(nested);
+  client = await open({stateDir});
   let run, resultName;
   if (phase === 'capture') {
     // Different installed connection declarations prevent a same-Source alias
@@ -66,6 +64,10 @@ try {
     const sql = 'SELECT a.path AS left_path, a.size_bytes AS left_bytes, ' +
       'b.path AS right_path, b.size_bytes AS right_bytes ' +
       'FROM LIST_FILES(left_source) AS a JOIN LIST_FILES(right_source) AS b ON a.media_type = b.media_type';
+    const checked = await client.check(sql, {kind: 'text', format: 'sql', scope: 'bound_input'});
+    assert.equal(checked.outcome, 'completed');
+    assert.equal(checked.report.verdict, 'verified');
+    assert.equal(checked.report.runnable.verdict, 'yes');
     report.submits++;
     run = await client.startSource(sql, {format: 'sql'});
     original = {case: report.case, ref: run.ref, complete: false};
