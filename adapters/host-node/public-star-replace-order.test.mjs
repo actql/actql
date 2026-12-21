@@ -1,10 +1,9 @@
 import assert from 'node:assert/strict';
-import {generateKeyPairSync} from 'node:crypto';
 import {mkdir, mkdtemp} from 'node:fs/promises';
-import {userInfo} from 'node:os';
+import {join} from 'node:path';
 import test from 'node:test';
-import {connectEmbeddedLocal} from './embedded-local.mjs';
-import {canonicalJson} from './local-account-config.mjs';
+import {connect} from '@actql/node';
+import {adoptValuesHost} from './fixtures/adopted-values-host.mjs';
 
 const number = {type: 'number', nullable: false};
 const input = {
@@ -16,21 +15,10 @@ const source = 'WITH t AS (SELECT x, 30 - x * 10 AS y FROM UNNEST(@items) AS x) 
 async function fixture(t) {
   const parent = new URL('../../_build/star-replace-order/', import.meta.url);
   await mkdir(parent, {recursive: true});
-  const directory = await mkdtemp(new URL('local-', parent));
+  const directory = join(await mkdtemp(new URL('local-', parent)), 'host');
   t.diagnostic(`Star replacement ORDER Host evidence: ${directory}`);
-  const keys = generateKeyPairSync('ed25519');
-  const client = await connectEmbeddedLocal({mode: 'local', owner: 'local', installation: {
-    directory,
-    authorization: {
-      accountConfiguration: canonicalJson({version: 'actql-execution-account-config/0.1',
-        account_id: 'star-replace-order', entries: [{entry_id: 'allow', outcome: 'allow',
-          principal: {all: true}, connection: {all: true}, resource: {all: true},
-          operation: {all: true}, exclusions: []}]}),
-      hostKey: {keyId: 'host', privateKey: keys.privateKey.export({type: 'pkcs8', format: 'pem'})},
-      reviewers: [{keyId: 'reviewer', reviewerId: 'reviewer', principalId: userInfo().username,
-        publicKey: keys.publicKey.export({type: 'spki', format: 'pem'})}],
-    },
-  }});
+  await adoptValuesHost(directory, {resultNames: ['main']});
+  const client = await connect({mode: 'local', installation: {directory}});
   t.after(async () => {
     await client.close();
     // Retain the signed Host artifacts for failed and final source review.
