@@ -169,6 +169,7 @@ pub fn NativeClientMockModelWork::wait_cooperative_model_http(
   operation : NativeLocalStoreOperation,
   model_issue : (NativeClientMockModelIssue) -> @local.LocalValuesExecutionIssue,
   operation_issue : (NativeLocalStoreOperationIssue) -> @local.LocalValuesExecutionIssue,
+  observe_terminal~ : () -> Unit = () => (),
 ) -> Result[@local.LocalScheduledModelStep, @local.LocalValuesExecutionIssue] {
   guard self.provider_role is PortableHttp(http) else {
     return Err(model_issue(ForeignOriginal))
@@ -184,7 +185,11 @@ pub fn NativeClientMockModelWork::wait_cooperative_model_http(
           self.waiting_for_original_io = false
         }
         self.drive_cooperative_model_http(
-          operation, call, model_issue, operation_issue,
+          operation,
+          call,
+          model_issue,
+          operation_issue,
+          observe_terminal~,
         )
       }),
     )
@@ -199,6 +204,7 @@ async fn NativeClientMockModelWork::drive_cooperative_model_http(
   call : NativeModelCooperativeCall,
   model_issue : (NativeClientMockModelIssue) -> @local.LocalValuesExecutionIssue,
   operation_issue : (NativeLocalStoreOperationIssue) -> @local.LocalValuesExecutionIssue,
+  observe_terminal~ : () -> Unit = () => (),
 ) -> Result[Unit, @local.LocalValuesExecutionIssue] noraise {
   if call.io is StopPending(_) {
     if call.confirm_stop() {
@@ -290,11 +296,26 @@ async fn NativeClientMockModelWork::drive_cooperative_model_http(
       .observe_missing_response(true)
       .map_err(issue => model_issue(Transport(Raw(issue))))
   }
-  outcome.map(value => {
+  outcome.bind(value => {
     call.outcome = Some(value)
     call.interrupted_response = observed.receipt is Some(_) &&
       !observed.transport_eof
     call.raw = None
+    // A cancellation accepted while the provider was in flight fences the
+    // next ordinary step. Let the same Core attempt observe the actual return
+    // before that fence routes it to cleanup and releases the live evidence.
+    if operation.receiver.source_control is Some({ stop_requested: true, .. }) &&
+      call.io is Stopped &&
+      value is @model.PhysicalUnknown(_) &&
+      self.active is Some(active) {
+      @infer.cancel(active) |> ignore
+      match @infer.advance_cancelled(active, 31) {
+        Ok(_) if @infer.execution_stopped(active) => observe_terminal()
+        Err(issue) => return Err(model_issue(Model(issue)))
+        Ok(_) => ()
+      }
+    }
+    Ok(())
   })
 }
 

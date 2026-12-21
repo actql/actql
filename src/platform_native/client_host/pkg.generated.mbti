@@ -1132,7 +1132,7 @@ pub fn NativeClientMockModelWork::requires_model_output_dependencies(Self) -> Bo
 pub async fn NativeClientMockModelWork::retire_cooperative_model_http(Self) -> Bool noraise
 pub fn NativeClientMockModelWork::save_http_raw_in_original_read(Self, NativeClientModelHttpCall, NativeClientModelRawCapture) -> Result[Unit, NativeClientMockModelIssue]
 pub fn[Issue] NativeClientMockModelWork::settle_original_model_step(Self, @publication_store.Store, @model_execution.ModelCaptureExportLimits, (() -> Result[Bool, Issue]) -> Result[Bool, Issue], (NativeClientMockModelIssue) -> Issue, (NativeClientMockModelIssue) -> Issue) -> Result[Unit, Issue]
-pub fn NativeClientMockModelWork::wait_cooperative_model_http(Self, NativeLocalStoreOperation, (NativeClientMockModelIssue) -> @client_local_host.LocalValuesExecutionIssue, (NativeLocalStoreOperationIssue) -> @client_local_host.LocalValuesExecutionIssue) -> Result[@client_local_host.LocalScheduledModelStep, @client_local_host.LocalValuesExecutionIssue]
+pub fn NativeClientMockModelWork::wait_cooperative_model_http(Self, NativeLocalStoreOperation, (NativeClientMockModelIssue) -> @client_local_host.LocalValuesExecutionIssue, (NativeLocalStoreOperationIssue) -> @client_local_host.LocalValuesExecutionIssue, observe_terminal? : () -> Unit) -> Result[@client_local_host.LocalScheduledModelStep, @client_local_host.LocalValuesExecutionIssue]
 pub fn[T, Issue] NativeClientMockModelWork::with_scheduled_model_original_read(Self, NativeLocalStoreOperation, () -> Result[T, Issue], (NativeLocalStoreOperationIssue) -> Issue) -> Result[T, Issue]
 
 type NativeClientModelHttpCall

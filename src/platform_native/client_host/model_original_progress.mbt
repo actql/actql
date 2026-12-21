@@ -391,7 +391,10 @@ fn NativeClientMockModelWork::original_model_execution_driver(
       }
       if http.installation.cooperative is Some(_) {
         self.wait_cooperative_model_http(
-          operation, model_issue, operation_issue,
+          operation,
+          model_issue,
+          operation_issue,
+          observe_terminal~,
         )
       } else {
         Ok(
