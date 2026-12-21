@@ -44,6 +44,8 @@ pub fn admit_account_configuration_json(String) -> Result[AdmittedAccountConfigu
 
 pub fn admit_account_configuration_json_prepared(String, (AccountConfigurationConstruction) -> Bool) -> Result[AdmittedAccountConfiguration, ConfigurationIssue]?
 
+pub fn admit_decision_answering_authorities(Array[String]) -> Result[Array[String], RequestIssue]
+
 pub fn admit_host_answer(DecisionRequest, HostAnswer) -> Result[RuntimeAction, AnswerIssue]
 
 pub fn bind_bootstrap_adoption(AdmittedAccountConfiguration, BootstrapAdoptionRecord) -> Result[BootstrappedConfiguration, BootstrapIssue]

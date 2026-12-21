@@ -9731,6 +9731,7 @@ pub(all) enum ClientSourceAcquisitionIssue {
   UnsupportedAcquisition(@sourceview_resolution.SourceAcquisitionIssue)
 }
 
+#derive(Eq)
 pub(all) struct ClientSourceAcquisitionOriginal {
   coordinates : FixedArray[Int32]
   source_ref : String
@@ -9756,7 +9757,9 @@ pub(all) struct ClientSourceAcquisitionOriginals {
 
 type ClientSourceDelegationOriginal
 pub fn ClientSourceDelegationOriginal::current_account(Self, @execution_authorization.AdmittedAccountConfiguration) -> Bool
+pub fn ClientSourceDelegationOriginal::matches_acquisition(Self, Int32, ClientSourceAcquisitionOriginal) -> Bool
 pub fn ClientSourceDelegationOriginal::mutation_for(Self, ClientRequestIdentity, @run_publication.PublicationContract) -> ClientJournalPhysicalMutation?
+pub fn ClientSourceDelegationOriginal::permits_current_read(Self, ClientRequestIdentity, @execution_authorization.AdmittedAccountConfiguration, @execution_authorization.AccessTuple, Array[String]) -> Bool
 
 type ClientSourceFreeProjectBindings
 pub fn ClientSourceFreeProjectBindings::has_connectors_file(Self) -> Bool

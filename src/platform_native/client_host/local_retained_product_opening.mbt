@@ -682,6 +682,14 @@ fn NativeLocalRetainedProductOpening::select_operator_adoption(
         Some(installation)
       }
     }
+    if !settings.source_acquisition_answering_authorities.is_empty() {
+      guard source is Some(Resident(original)) &&
+        settings.source_acquisition_answering_authorities.all(selection => {
+          original.settings.sources.any(source => source.source_ref == selection.0)
+        }) else {
+        return Err(CustodyLost)
+      }
+    }
     let input = retained_product_value(
       settings.retained_adoption_input(
         self.parent_path,

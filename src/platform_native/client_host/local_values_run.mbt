@@ -119,24 +119,24 @@ pub(all) struct NativeLocalValuesRunPorts[Output, Failure] {
 }
 
 ///|
-/// Prepare, issue and accept the same original compiled Run. None means the
-/// caller must observe the existing accepted Run, including a competing
-/// acceptance. The original managed Run and Model material enter its first
-/// Write together through the existing acceptance operation.
-fn[Failure] NativeLocalJournalCapture::prepare_and_accept_original_local_run(
+priv struct NativeLocalCompiledAdmission {
+  run : NativeLocalValuesRunDefinition
+  managed : @local.ClientInstalledManagedRun?
+  issued_at : String
+  reopened : NativeClientSubmittedIntentRecord?
+}
+
+///|
+/// Prepare the exact compiled Run and its original managed planning inputs.
+fn[Failure] NativeLocalJournalCapture::prepare_original_compiled_admission(
   self : Self,
   policy : NativeLocalRunPolicyBinding,
   prepared : @host.PreparedClientProgram,
   selection : NativeLocalCompiledRunSelection,
   ports : NativeLocalCompiledRunPorts[Failure],
-  resident~ : Bool = false,
-  infer_materials~ : () -> @host.ClientLocalNodeInferFirstWriteMaterials? = () => {
-    None
-  },
-) -> Result[
-  (NativeLocalValuesRunDefinition, NativeClientSubmittedIntentRecord)?,
-  Failure,
-] {
+  resident : Bool,
+  allow_configured_delegation~ : Bool = false,
+) -> Result[NativeLocalCompiledAdmission?, Failure] {
   let reference = selection.original.reference
   let scope = @host.client_request_authority_scope_cid(selection.request)
   let policy_preparation = match
@@ -241,28 +241,21 @@ fn[Failure] NativeLocalJournalCapture::prepare_and_accept_original_local_run(
     definition,
     retention,
   }
-  let record_source_refusal = (problem : (String, String)) => {
-    if !ports.selection_current.map(check => check()).unwrap_or(true) {
-      return (ports.refuse)(SourceRefusalAuthority)
-    }
-    match
-      self.record_local_preparation_refusal_in_original_read(
-        policy,
-        selection.original,
-        problem,
-        ports.clock,
-      ) {
-      Ok(_) => (ports.refuse)(SourcePreparationRefused(problem))
-      Err(issue) => (ports.refuse)(SourceRefusalWrite(issue))
-    }
-  }
   if resident && reopened is None {
-    match self.resident_sources_allowed_before_selection(policy, prepared) {
+    match
+      self.resident_sources_allowed_before_selection(
+        policy,
+        prepared,
+        allow_configured_delegation~,
+      ) {
       Ok(true) => ()
       Ok(false) => {
         let code = "ACTQL_E_ACCOUNT_DENIED"
         return Err(
-          record_source_refusal(
+          self.record_compiled_source_refusal(
+            policy,
+            selection,
+            ports,
             (code, @host.client_submit_problem_classification(code)),
           ),
         )
@@ -276,7 +269,10 @@ fn[Failure] NativeLocalJournalCapture::prepare_and_accept_original_local_run(
     Err(AcquisitionDeferred) => {
       let code = "ClientProgramRejected"
       return Err(
-        record_source_refusal(
+        self.record_compiled_source_refusal(
+          policy,
+          selection,
+          ports,
           (code, @host.client_submit_problem_classification(code)),
         ),
       )
@@ -285,30 +281,169 @@ fn[Failure] NativeLocalJournalCapture::prepare_and_accept_original_local_run(
       guard native_local_source_installation_problem(issue) is Some(problem) else {
         return Err((ports.refuse)(SourceInstallationCapacity(issue)))
       }
-      return Err(record_source_refusal(problem))
+      return Err(
+        self.record_compiled_source_refusal(policy, selection, ports, problem),
+      )
     }
   }
-  if reopened is Some((_, accepted)) {
+  Ok(Some({ run, managed, issued_at, reopened: reopened.map(pair => pair.1), }))
+}
+
+///|
+fn[Failure] NativeLocalJournalCapture::record_compiled_source_refusal(
+  self : Self,
+  policy : NativeLocalRunPolicyBinding,
+  selection : NativeLocalCompiledRunSelection,
+  ports : NativeLocalCompiledRunPorts[Failure],
+  problem : (String, String),
+) -> Failure {
+  if !ports.selection_current.map(check => check()).unwrap_or(true) {
+    return (ports.refuse)(SourceRefusalAuthority)
+  }
+  match
+    self.record_local_preparation_refusal_in_original_read(
+      policy,
+      selection.original,
+      problem,
+      ports.clock,
+    ) {
+    Ok(_) => (ports.refuse)(SourcePreparationRefused(problem))
+    Err(issue) => (ports.refuse)(SourceRefusalWrite(issue))
+  }
+}
+
+///|
+fn[Failure] NativeLocalJournalCapture::accept_original_compiled_admission(
+  self : Self,
+  policy : NativeLocalRunPolicyBinding,
+  selection : NativeLocalCompiledRunSelection,
+  ports : NativeLocalCompiledRunPorts[Failure],
+  candidate : NativeLocalCompiledAdmission,
+  infer_materials : () -> @host.ClientLocalNodeInferFirstWriteMaterials?,
+  source_delegation~ : @host.ClientSourceDelegationOriginal? = None,
+) -> Result[
+  (NativeLocalValuesRunDefinition, NativeClientSubmittedIntentRecord)?,
+  Failure,
+] {
+  let { run, managed, issued_at, reopened, } = candidate
+  if reopened is Some(accepted) {
     return Ok(Some((run, accepted)))
   }
   match
     self.accept_local_compiled_run_in_original_read(
       policy,
-      reference,
+      selection.original.reference,
       selection.preparation,
       selection.request,
-      compiled,
-      definition,
-      retention,
+      run.compiled,
+      run.definition,
+      run.retention,
       issued_at,
       ports.clock,
       managed~,
       infer_materials=infer_materials(),
+      source_delegation~,
     ) {
     Ok(ObserveWinningRun) => Ok(None)
     Ok(AcceptedCompiledRun(accepted)) => Ok(Some((run, accepted)))
     Err(issue) => Err((ports.refuse)(Acceptance(issue)))
   }
+}
+
+///|
+/// Ordinary Source and Values keep the existing synchronous admission path.
+fn[Failure] NativeLocalJournalCapture::prepare_and_accept_original_local_run(
+  self : Self,
+  policy : NativeLocalRunPolicyBinding,
+  prepared : @host.PreparedClientProgram,
+  selection : NativeLocalCompiledRunSelection,
+  ports : NativeLocalCompiledRunPorts[Failure],
+  resident~ : Bool = false,
+  infer_materials~ : () -> @host.ClientLocalNodeInferFirstWriteMaterials? = () => {
+    None
+  },
+) -> Result[
+  (NativeLocalValuesRunDefinition, NativeClientSubmittedIntentRecord)?,
+  Failure,
+] {
+  self
+  .prepare_original_compiled_admission(
+    policy, prepared, selection, ports, resident,
+  )
+  .bind(candidate => {
+    match candidate {
+      Some(original) =>
+        self.accept_original_compiled_admission(
+          policy, selection, ports, original, infer_materials,
+        )
+      None => Ok(None)
+    }
+  })
+}
+
+///|
+async fn[Failure] NativeLocalJournalCapture::prepare_and_accept_configured_resident_run(
+  self : Self,
+  policy : NativeLocalRunPolicyBinding,
+  prepared : @host.PreparedClientProgram,
+  selection : NativeLocalCompiledRunSelection,
+  ports : NativeLocalCompiledRunPorts[Failure],
+  write : NativeLocalConfiguredHttpsWrite,
+  installations : Array[NativeLocalCooperativeResidentSourceInstallation],
+  infer_materials : () -> @host.ClientLocalNodeInferFirstWriteMaterials?,
+) -> Result[
+  (
+    NativeLocalValuesRunDefinition,
+    NativeClientSubmittedIntentRecord,
+    @host.ClientSourceDelegationOriginal?,
+  )?,
+  Failure,
+] noraise {
+  let original = match
+    self.prepare_original_compiled_admission(
+      policy,
+      prepared,
+      selection,
+      ports,
+      true,
+      allow_configured_delegation=true,
+    ) {
+    Ok(Some(original)) => original
+    Ok(None) => return Ok(None)
+    Err(issue) => return Err(issue)
+  }
+  let source_delegation = if original.reopened is None &&
+    original.managed is Some(managed) {
+    match
+      self.authorize_configured_resident_source(
+        write,
+        prepared,
+        selection.request,
+        original.run.definition,
+        managed,
+        installations,
+      ) {
+      Ok(original) => original
+      Err(SourceDecisionRefused(problem)) =>
+        return Err(
+          self.record_compiled_source_refusal(policy, selection, ports, problem),
+        )
+      Err(SourceDecisionOriginal(issue)) =>
+        return Err((ports.refuse)(ConfigurationPreparation(issue)))
+    }
+  } else {
+    None
+  }
+  self
+  .accept_original_compiled_admission(
+    policy,
+    selection,
+    ports,
+    original,
+    infer_materials,
+    source_delegation~,
+  )
+  .map(accepted => accepted.map(pair => (pair.0, pair.1, source_delegation)))
 }
 
 ///|
@@ -327,7 +462,7 @@ priv enum NativeLocalPreparedRun[Output, Work] {
 ///|
 /// Keep admission, cancellation and publisher binding on the same original
 /// Run. Observing an accepted request issues no second attempt.
-fn[Output, Work, Failure] NativeLocalJournalCapture::prepare_original_local_run(
+async fn[Output, Work, Failure] NativeLocalJournalCapture::prepare_original_local_run(
   self : Self,
   host : NativeLocalHostConnection,
   policy : NativeLocalRunPolicyBinding,
@@ -339,58 +474,68 @@ fn[Output, Work, Failure] NativeLocalJournalCapture::prepare_original_local_run(
     NativeLocalValuesRunDefinition,
     NativeLocalStoreOperation,
     @publication_store.Store,
+    @host.ClientSourceDelegationOriginal?,
   ) -> Result[Work, Failure],
   special : NativeLocalSpecialRun[Output, Failure]?,
-  resident~ : Bool,
-) -> Result[NativeLocalPreparedRun[Output, Work], Failure] {
-  let (run, accepted) = match
-    self.prepare_and_accept_original_local_run(
-      policy,
-      prepared,
-      {
-        original: selection.original,
-        preparation: selection.preparation,
-        request: selection.request,
-        namespace_id: selection.namespace_id,
-        result_policy,
-      },
-      {
-        clock: ports.clock,
-        issue_time: ports.issue_time,
-        compile: special
-        .map(original => original.compile)
-        .unwrap_or(ports.compile),
-        adopt: run => {
-          let adopt = special
-            .map(original => original.adopt)
-            .unwrap_or(ports.adopt)
-          adopt(run).bind(managed => {
-            if (
-                result_policy is Source ||
-                special.bind(model => model.infer_materials) is Some(_)
-              ) &&
-              @host.client_compiled_run_serialization(run.compiled) is Some(_) {
-              return Err(
-                CallbackFailed(
-                  (ports.refuse)(CompiledRun(SourceSerializationUnavailable)),
-                ),
-              )
-            }
-            Ok(if result_policy is Source { managed } else { None })
-          })
-        },
-        selection_current: if special is Some(_) {
-          ports.selection_current
-        } else {
-          None
-        },
-        refuse: issue => (ports.refuse)(CompiledRun(issue)),
-      },
-      resident~,
-      infer_materials=special
-        .bind(original => original.infer_materials)
-        .unwrap_or(() => None),
-    ) {
+  resident~ : Array[NativeLocalCooperativeResidentSourceInstallation]?,
+) -> Result[NativeLocalPreparedRun[Output, Work], Failure] noraise {
+  let compiled_selection : NativeLocalCompiledRunSelection = {
+    original: selection.original,
+    preparation: selection.preparation,
+    request: selection.request,
+    namespace_id: selection.namespace_id,
+    result_policy,
+  }
+  let compiled_ports : NativeLocalCompiledRunPorts[Failure] = {
+    clock: ports.clock,
+    issue_time: ports.issue_time,
+    compile: special.map(original => original.compile).unwrap_or(ports.compile),
+    adopt: run => {
+      let adopt = special.map(original => original.adopt).unwrap_or(ports.adopt)
+      adopt(run).bind(managed => {
+        if (
+            result_policy is Source ||
+            special.bind(model => model.infer_materials) is Some(_)
+          ) &&
+          @host.client_compiled_run_serialization(run.compiled) is Some(_) {
+          return Err(
+            CallbackFailed(
+              (ports.refuse)(CompiledRun(SourceSerializationUnavailable)),
+            ),
+          )
+        }
+        Ok(if result_policy is Source { managed } else { None })
+      })
+    },
+    selection_current: if special is Some(_) {
+      ports.selection_current
+    } else {
+      None
+    },
+    refuse: issue => (ports.refuse)(CompiledRun(issue)),
+  }
+  let infer_materials = special
+    .bind(original => original.infer_materials)
+    .unwrap_or(() => None)
+  let admission = match (resident, policy.https_write) {
+    (Some(installations), Some(write)) if write.source_answer is Some(_) =>
+      self.prepare_and_accept_configured_resident_run(
+        policy, prepared, compiled_selection, compiled_ports, write, installations,
+        infer_materials,
+      )
+    _ =>
+      self
+      .prepare_and_accept_original_local_run(
+        policy,
+        prepared,
+        compiled_selection,
+        compiled_ports,
+        resident=resident is Some(_),
+        infer_materials~,
+      )
+      .map(accepted => accepted.map(pair => (pair.0, pair.1, None)))
+  }
+  let (run, accepted, source_delegation) = match admission {
     Ok(None) => return (ports.observe)().map(value => Observed(value))
     Ok(Some(value)) => value
     Err(issue) => return Err(issue)
@@ -416,7 +561,7 @@ fn[Output, Work, Failure] NativeLocalJournalCapture::prepare_original_local_run(
           ) {
           return Err((ports.refuse)(Publication(Preparation(Limits))))
         }
-        prepare(run, operation, store)
+        prepare(run, operation, store, source_delegation)
       },
       ports.refuse,
     ) {
@@ -545,7 +690,9 @@ pub(all) struct NativeLocalResidentWorkInputs[Failure] {
     NativeLocalValuesRunDefinition,
     NativeLocalStoreOperation,
     @publication_store.Store,
+    @host.ClientSourceDelegationOriginal?,
   ) -> Result[NativeLocalResidentSourceEntry, Failure]
+  installations : Array[NativeLocalCooperativeResidentSourceInstallation]
   compute : @resident.ResidentCooperativeCompute?
   original : NativeLocalResidentSourceRun
 }
@@ -805,22 +952,23 @@ pub async fn[Output, Failure] NativeLocalJournalCapture::run_original_local_work
     }
     (
       result_policy,
-      (run, operation, store) => {
+      (run, operation, store, _) => {
         (special.prepare)(run, operation, store).map(work => {
           NativeLocalRunWork::Special(work)
         })
       },
     )
   } else if has_sources {
-    let prepare = (run, operation, store) => {
-      if inputs.file is Some(file) &&
+    let prepare = (run, operation, store, source_delegation) => {
+      if source_delegation is None &&
+        inputs.file is Some(file) &&
         file.original.prepared_sources() is Some(_) {
         return Ok(NativeLocalRunWork::File(file))
       }
       guard inputs.resident is Some(resident) else {
         return Err((ports.refuse)(Publication(SourceGeometry)))
       }
-      (resident.prepare)(run, operation, store).map(entry => {
+      (resident.prepare)(run, operation, store, source_delegation).map(entry => {
         NativeLocalRunWork::Resident(entry, resident)
       })
     }
@@ -829,7 +977,7 @@ pub async fn[Output, Failure] NativeLocalJournalCapture::run_original_local_work
     guard inputs.values is Some(values) else {
       return Err((ports.refuse)(CompiledRun(ResultPolicyUnavailable)))
     }
-    let prepare = (_, _, _) => Ok(NativeLocalRunWork::Values(values))
+    let prepare = (_, _, _, _) => Ok(NativeLocalRunWork::Values(values))
     (
       OrdinaryValues(values.result_policy_cid, values.result_policy_wire),
       prepare,
@@ -845,8 +993,11 @@ pub async fn[Output, Failure] NativeLocalJournalCapture::run_original_local_work
       ports,
       prepare,
       special,
-      resident=inputs.resident is Some(_) &&
-        @host.prepared_client_acquisition_count(prepared) > 0,
+      resident=if @host.prepared_client_acquisition_count(prepared) > 0 {
+        inputs.resident.map(source => source.installations)
+      } else {
+        None
+      },
     ) {
     Ok(Observed(output)) => return Ok(output)
     Ok(Runnable(run, accepted, operation, store, publisher, entry)) =>

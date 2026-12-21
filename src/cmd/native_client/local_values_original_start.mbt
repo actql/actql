@@ -311,7 +311,8 @@ async fn local_run_prepared_computation(
     {
       resident: if selection.resident_source is Some(_) {
         Some({
-          prepare: (accepted, operation, store) => {
+          installations: [],
+          prepare: (accepted, operation, store, _) => {
             Ok(
               selection.prepare_resident_source_entry(
                 business,

@@ -1194,7 +1194,8 @@ async fn InstalledLocalSubmission::run_computation(
         let inputs : @installed_host.NativeLocalResidentWorkInputs[
           InstalledLocalSubmissionIssue,
         ] = {
-          prepare: (run, operation, _) => {
+          installations,
+          prepare: (run, operation, _, source_delegation) => {
             guard self.managed is Some(managed) else {
               return Err(Configuration)
             }
@@ -1211,6 +1212,7 @@ async fn InstalledLocalSubmission::run_computation(
               configuration,
               installations,
               https_write~,
+              source_delegation~,
             )
             .map_err(issue => SourceWork(issue))
           },

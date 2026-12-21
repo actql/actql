@@ -4,6 +4,7 @@ const CLIENT_SOURCE_ADMISSION_EVIDENCE_BYTES : Int32 = 65536
 ///|
 /// The connector target is represented by its existing canonical CID.
 /// Only checked acquisition facts and identifiers cross into the stored row.
+#derive(Eq)
 pub(all) struct ClientSourceAcquisitionOriginal {
   coordinates : FixedArray[Int32]
   source_ref : String

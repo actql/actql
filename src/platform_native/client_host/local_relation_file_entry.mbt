@@ -178,6 +178,7 @@ pub fn NativeLocalHostConnection::prepare_original_relation_file_work_entry(
       connection,
       request,
       configured_https: None,
+      source_delegation: None,
       primary: None,
     },
     source: RelationFile(declaration, requirement, acquisition),

@@ -7,7 +7,7 @@ pub fn client_local_operator_settings_keys() -> Array[String] {
     "sqlite_library", "signature_library", "submission_ttl_ms", "journal_record_limit",
     "journal_snapshot_bytes", "installation_files", "source_file", "run_file", "read_file",
     "reviewer_file", "run_policy_profile_file", "initial_host_signing", "model_http_installations",
-    "effect_http_installation", "model_authorization_file",
+    "effect_http_installation", "model_authorization_file", "source_acquisition_answering_authorities",
   ]
 }
 

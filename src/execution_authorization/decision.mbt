@@ -91,6 +91,19 @@ fn sorted_unique_names(
 }
 
 ///|
+/// Admit the Host's declared answering identities before binding a request.
+pub fn admit_decision_answering_authorities(
+  values : Array[String],
+) -> Result[Array[String], RequestIssue] {
+  if values.is_empty() {
+    return Err(NoAnsweringAuthority)
+  }
+  sorted_unique_names(values, InvalidAnsweringAuthority, name => {
+    DuplicateAnsweringAuthority(name)
+  })
+}
+
+///|
 /// Bind a delegated match to its boundary, sealed subject and context. The
 /// answering authority set and optional required claims (for example
 /// `partial_application_accepted`) are Host-declared; the core does not
@@ -113,13 +126,7 @@ pub fn prepare_decision_request(
   if !valid_cid(context_cid) {
     return Err(InvalidContextCid)
   }
-  if answering_authorities.is_empty() {
-    return Err(NoAnsweringAuthority)
-  }
-  let authorities = match
-    sorted_unique_names(answering_authorities, InvalidAnsweringAuthority, name => {
-      DuplicateAnsweringAuthority(name)
-    }) {
+  let authorities = match admit_decision_answering_authorities(answering_authorities) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }

@@ -58,7 +58,14 @@ pub fn NativeLocalHostConnection::prepare_original_cooperative_resident_source_w
   configuration : @resident.ResidentSourceComputeConfiguration,
   installations : Array[NativeLocalCooperativeResidentSourceInstallation],
   https_write~ : NativeLocalConfiguredHttpsWrite? = None,
+  source_delegation~ : @host.ClientSourceDelegationOriginal? = None,
 ) -> Result[NativeLocalResidentSourceEntry, NativeClientSourceWorkIssue] {
+  if source_delegation is Some(original) &&
+    !resident_source_delegation_matches_work(
+      original, request, definition, prepared, managed, installations, principal, connection,
+    ) {
+    return Err(OriginalRunNotCurrent)
+  }
   self.prepare_original_resident_source_work(
     operation,
     principal,
@@ -75,6 +82,7 @@ pub fn NativeLocalHostConnection::prepare_original_cooperative_resident_source_w
     },
     issue => issue,
     https_write~,
+    source_delegation~,
   )
 }
 
@@ -102,6 +110,7 @@ pub fn[E] NativeLocalHostConnection::prepare_original_resident_source_work(
   ],
   refuse : (NativeClientSourceWorkIssue) -> E,
   https_write~ : NativeLocalConfiguredHttpsWrite? = None,
+  source_delegation~ : @host.ClientSourceDelegationOriginal? = None,
 ) -> Result[NativeLocalResidentSourceEntry, E] {
   guard self.source_work_original_read_matches(
     operation, request, prepared, compiled, definition,
@@ -134,6 +143,7 @@ pub fn[E] NativeLocalHostConnection::prepare_original_resident_source_work(
     connection,
     request,
     configured_https,
+    source_delegation,
     primary: None,
   }
   guard @local.installed_managed_capture_duckdb_plan_original(
@@ -440,6 +450,7 @@ fn NativeLocalJournalCapture::resident_sources_allowed_before_selection(
   self : Self,
   policy : NativeLocalRunPolicyBinding,
   prepared : @host.PreparedClientProgram,
+  allow_configured_delegation~ : Bool = false,
 ) -> Result[Bool, NativeLocalAdoptionIssue] {
   guard @host.select_client_direct_acquisition_occurrences(prepared, 1000000)
     is Ok(occurrences) else {
@@ -468,11 +479,13 @@ fn NativeLocalJournalCapture::resident_sources_allowed_before_selection(
         policy.connection,
         ResidentSourceRefs(sources),
         tuple => {
-          // Delegate still needs Host-selected answering authorities for this
-          // Acquisition tuple. The old Host supplied authorization.answeringAuthorities
-          // (host-policy in https-delegated-source). The adopted Account registers
-          // the delegation, but has no answering-authority selection for Source reads.
-          self.evaluate_read_account(account, tuple) is @authorization.Allow(_)
+          match self.evaluate_read_account(account, tuple) {
+            @authorization.Allow(_) => true
+            @authorization.Delegate(_) => allow_configured_delegation &&
+              write.source_answer is Some(_) &&
+              self.source_acquisition_answering_authorities(write, tuple.resource) is Some(_)
+            _ => false
+          }
         },
       ),
     )

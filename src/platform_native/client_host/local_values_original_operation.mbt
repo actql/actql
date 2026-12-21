@@ -28,6 +28,7 @@ priv struct NativeLocalValuesOriginalAccess {
   connection : String
   request : @host.ClientRequestIdentity
   configured_https : NativeLocalPolicyAuthority?
+  source_delegation : @host.ClientSourceDelegationOriginal?
   mut primary : NativeClientValuesWorkIssue?
 }
 
@@ -567,6 +568,7 @@ async fn NativeLocalHostConnection::open_original_values_work_with_rounds(
     connection,
     request,
     configured_https,
+    source_delegation: None,
     primary: None,
   }
   let prepared = prepare_native_client_local_values_work(
@@ -736,7 +738,9 @@ fn NativeLocalValuesOriginalAccess::work_allowed_in_original_read(
   if self.configured_https is Some(authority) {
     return physical_equal(authority.host, host) &&
       authority.scope == scope &&
-      authority.configured_https_source_current(source, capture)
+      authority.configured_https_source_current(
+        source, capture, delegated=self.source_delegation.map(original => (self.request, original)),
+      )
   }
   if require_local_submit &&
     !(capture.original_submit_allowed(
@@ -762,12 +766,23 @@ fn NativeLocalPolicyAuthority::configured_https_source_current(
   self : Self,
   source : NativeLocalWorkSourceOriginal,
   capture : NativeLocalJournalCapture,
+  delegated~ : (@host.ClientRequestIdentity, @host.ClientSourceDelegationOriginal)? = None,
 ) -> Bool {
   guard self.configured_https_write_account() is Some(account) else {
     return false
   }
   native_local_work_source_allowed(self.principal, self.connection, source, tuple => {
-    capture.evaluate_read_account(account, tuple) is @authorization.Allow(_)
+    match capture.evaluate_read_account(account, tuple) {
+      @authorization.Allow(_) => true
+      @authorization.Delegate(_) => {
+        guard delegated is Some((request, original)) &&
+          capture.installed_source_answering_authorities(self, tuple.resource) is Some(authorities) else {
+          return false
+        }
+        original.permits_current_read(request, account, tuple, authorities)
+      }
+      _ => false
+    }
   })
 }
 

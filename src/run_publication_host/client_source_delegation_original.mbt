@@ -5,6 +5,7 @@ struct ClientSourceDelegationOriginal {
   request : ClientRequestIdentity
   mutation : ClientJournalPhysicalMutation
   decisions : Array[@authorization.DispatchAuthorization]
+  acquisitions : FixedArray[ClientSourceAcquisitionOriginal]
 }
 
 ///|
@@ -157,6 +158,7 @@ pub fn prepare_client_source_delegation_original(
       request,
       mutation: { target, expected_revision: None, body, },
       decisions: decisions.iter().filter_map(value => value).collect(),
+      acquisitions: source.acquisitions,
     }
   })
 }
@@ -195,6 +197,37 @@ pub fn ClientSourceDelegationOriginal::current_account(
       Acquisition,
       subject.subject_cid,
       subject.context_cid,
+    )
+  })
+}
+
+///|
+/// Work reuses the same ordered physical Source inventory admitted with the Run.
+pub fn ClientSourceDelegationOriginal::matches_acquisition(
+  self : Self,
+  index : Int32,
+  source : ClientSourceAcquisitionOriginal,
+) -> Bool {
+  self.acquisitions.get(index) == Some(source)
+}
+
+///|
+/// A physical acquisition uses the live typed decision for the same Run and
+/// still requires the answering identity in the currently installed scope.
+pub fn ClientSourceDelegationOriginal::permits_current_read(
+  self : Self,
+  request : ClientRequestIdentity,
+  account : @authorization.AdmittedAccountConfiguration,
+  tuple : @authorization.AccessTuple,
+  authorities : Array[String],
+) -> Bool {
+  client_request_identity_relation(self.request, request) is SameRequest &&
+  self.decisions.any(decision => {
+    @authorization.dispatch_authorization_basis(decision)
+      is HostPermit(subject, authority, _) &&
+    authorities.contains(authority) &&
+    @authorization.dispatch_authorization_matches(
+      decision, account, tuple, Acquisition, subject.subject_cid, client_request_scope_cid(request),
     )
   })
 }
