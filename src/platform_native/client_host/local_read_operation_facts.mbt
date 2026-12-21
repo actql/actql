@@ -166,6 +166,22 @@ fn NativeLocalJournalCapture::evaluate_read_account(
 }
 
 ///|
+fn original_read_resource_visibility(
+  account : @authorization.AccountDecisionMemo?,
+  principal : String,
+) -> (String, String) -> Bool {
+  match account {
+    None => (_, _) => false
+    Some(memo) =>
+      (connection, resource) => {
+        observe_read_account_evaluations(memo, () => {
+          memo.evaluate({ principal, connection, resource, operation: "read" })
+        }) is @authorization.Allow(_)
+      }
+  }
+}
+
+///|
 fn NativeLocalJournalCapture::installed_result_read_resource(
   self : Self,
   host : NativeLocalHostConnection,

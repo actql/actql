@@ -146,27 +146,11 @@ fn NativeLocalRunPolicyBinding::file_diagnostic_visibility(
   self : Self,
   capture : NativeLocalJournalCapture,
 ) -> (String, String) -> Bool {
-  let principal = self.principal
-  match self.https_write {
-    Some(write) =>
-      match write.authority.configured_read_account {
-        Some(account) =>
-          (connection, resource) => {
-            observe_read_account_evaluations(account, () => {
-              account.evaluate({ principal, connection, resource, operation: "read" })
-            }) is @authorization.Allow(_)
-          }
-        None => (_, _) => false
-      }
-    None => {
-      let account = self.host.session.configuration
-      (connection, resource) => {
-        capture.evaluate_read_account(account, {
-          principal, connection, resource, operation: "read",
-        }) is @authorization.Allow(_)
-      }
-    }
+  let account = match self.https_write {
+    Some(write) => write.authority.configured_read_account
+    None => Some(capture.read_account_memo(self.host.session.configuration))
   }
+  original_read_resource_visibility(account, self.principal)
 }
 
 ///|

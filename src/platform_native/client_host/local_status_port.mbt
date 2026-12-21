@@ -453,24 +453,21 @@ pub fn NativeLocalJournalCapture::configured_https_check_subject_in_original_rea
   .select_configured_https_subject_in_original_read(authenticated_principal)
   .bind(pair => {
     let (host, (principal, connection, scope)) = pair
-    let visible = match current_account_wire {
+    let account = match current_account_wire {
       Some(wire) =>
         self
         .configured_https_account_in_original_read(host, wire)
-        .map(account => {
-          (connection, resource) => {
-            self.evaluate_read_account(account, {
-              principal,
-              connection,
-              resource,
-              operation: "read",
-            })
-            is @authorization.Allow(_)
-          }
-        })
-      None => Ok((_, _) => false)
+        .map(account => Some(self.read_account_memo(account)))
+      None => Ok(None)
     }
-    visible.map(visible => (principal, connection, scope, visible))
+    account.map(account => {
+      (
+        principal,
+        connection,
+        scope,
+        original_read_resource_visibility(account, principal),
+      )
+    })
   })
 }
 
