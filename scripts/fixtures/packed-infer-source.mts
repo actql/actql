@@ -20,12 +20,17 @@ assert.ok(['local', 'remote'].includes(transport));
 assert.ok(['success', 'capture', 'replay', 'refusal', 'runtime-refusal',
   'terminal-failure', 'terminal-reread'].includes(phase));
 const terminalFailure = phase === 'terminal-failure' || phase === 'terminal-reread';
+const inputLimit = terminalFailure && caseName === 'host-infer-items';
 const originalPhase = phase === 'replay' ? 'capture' : terminalFailure ? 'terminal-failure' : phase;
 const fixture: typeof sourceCases[keyof typeof sourceCases] & {
   inputWire?: string;
   noResponse?: boolean;
 } = sourceCases[caseName as keyof typeof sourceCases];
-const source = phase === 'refusal' ? sourceRefusals[caseName as keyof typeof sourceRefusals] :
+const source = inputLimit
+  ? "FROM (SELECT 'ticket-1' AS id UNION ALL SELECT 'ticket-2' AS id) " +
+    "|> ASSERT UNIQUE BY (id) |> EXTEND 'urgent' AS text " +
+    "|> INFER `model-task:packed-risk.v1` ITEM KEY (id) INPUT (text = text) AS assessment |> SELECT assessment"
+  : phase === 'refusal' ? sourceRefusals[caseName as keyof typeof sourceRefusals] :
   phase === 'runtime-refusal' ? sourceRuntimeRefusals[caseName as keyof typeof sourceRuntimeRefusals] : fixture?.source;
 assert.equal(typeof source, 'string', 'select one explicitly authored input');
 const root = join(process.cwd(), `${transport}-${caseName}-${originalPhase}`);
@@ -40,6 +45,7 @@ const peer = createServer(tls, async (request, response) => {
   calls++;
   try {
     assert.equal(replay, false, 'retained Model work must not redispatch');
+    assert.equal(inputLimit, false, 'the installed input limit precedes Model dispatch');
     assert.notEqual(phase, 'refusal', 'invalid Source must not dispatch a Model');
     assert.notEqual(phase, 'runtime-refusal', 'ASSERT UNIQUE must precede Model dispatch');
     assert.equal(request.method, 'POST');
@@ -85,7 +91,8 @@ try {
     const adopter = process.env.ACTQL_TEST_INFER_SOURCE_ADOPTER;
     assert(adopter);
     execFileSync(process.execPath, [adopter, root, endpoint, transport, resolve('remote.crt'),
-      ...(terminalFailure ? ['--allow-run-cancellation'] : [])], {timeout: 30000, stdio: 'inherit'});
+      ...(terminalFailure ? ['--allow-run-cancellation'] : []),
+      ...(inputLimit ? ['--host-infer-items'] : [])], {timeout: 30000, stdio: 'inherit'});
     writeFileSync(endpointFile, JSON.stringify(endpoint), {flag: 'wx'});
   }
   if (phase === 'capture') stopAfterCommittedModelSettlement({
@@ -108,7 +115,8 @@ try {
           results: {[resultName]: originalModelProgram.results.answer}};
         if (!replay) {
           try {
-            await client.start(program, {requestId});
+            if (inputLimit) await client.startSource(source, {format: 'aql-text', requestId});
+            else await client.start(program, {requestId});
           } catch (error) {
             // The original Run is addressable even if submit cannot send its
             // success reply on the failed driver's execution path.
@@ -121,7 +129,8 @@ try {
         const run = await client.attach(lookup.ref);
         const saved = await run.status();
         assert.equal(saved.status, 'failed');
-        assert.equal(saved.terminal_error?.code, 'ACTQL_E_MODEL_PROVIDER_ERROR');
+        assert.equal(saved.terminal_error?.code,
+          inputLimit ? 'ACTQL_E_UNPUBLISHED_RUN' : 'ACTQL_E_MODEL_PROVIDER_ERROR');
         assert.ok(saved.control);
         assert.equal(saved.control.physical_stop, 'confirmed');
         assert.equal(saved.result_available, false);
@@ -142,8 +151,8 @@ try {
           writeFileSync(custody, JSON.stringify({ref: run.ref, state: saved}),
             {flag: 'wx', mode: 0o600});
         }
-        assert.equal(calls, replay ? 0 : 1);
-        console.log(JSON.stringify({transport, phase, ref: run.ref, status: saved.status,
+        assert.equal(calls, replay || inputLimit ? 0 : 1);
+        console.log(JSON.stringify({transport, phase, caseName, ref: run.ref, status: saved.status,
           terminalError: saved.terminal_error, controlRevision: saved.control.revision, calls}));
         return;
       }

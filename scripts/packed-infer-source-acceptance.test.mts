@@ -41,7 +41,7 @@ function expectedSelection(inputFieldsOnly: boolean) {
     positiveCases: fullPositiveCases,
     refusalCases: fullRefusalCases,
     runtimeRefusalCases: fullRuntimeRefusalCases,
-    terminalFailureCases: ['provider-error'],
+    terminalFailureCases: ['provider-error', 'host-infer-items'],
     captureCases: fullCaptureCases,
   };
 }
@@ -67,7 +67,8 @@ function expectedProviderCalls(selection: Selection) {
     ...selection.positiveCases
       .filter(name => !['empty', 'folded-empty'].includes(name))
       .map(name => `${transport}:success:${name}`),
-    ...selection.terminalFailureCases.map(name => `${transport}:terminal-failure:${name}`),
+    ...selection.terminalFailureCases.filter(name => name === 'provider-error')
+      .map(name => `${transport}:terminal-failure:${name}`),
     ...selection.captureCases.map(name => `${transport}:capture:${name}`),
   ]);
 }
@@ -117,7 +118,7 @@ for (const inputFieldsOnly of [false, true]) {
     const f = await fixture(t, inputFieldsOnly);
     await exercisePackedInferSource(f.options);
     assert.deepEqual(f.calls, f.commands);
-    assert.equal(f.calls.length, inputFieldsOnly ? 14 : 90);
+    assert.equal(f.calls.length, inputFieldsOnly ? 14 : 94);
     assert.equal(f.providerCalls.length, inputFieldsOnly ? 8 : 52);
     assert.deepEqual(await f.provenance(), {
       sourceSha, commonConnectionSha, ...f.selection,

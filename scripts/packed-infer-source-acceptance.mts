@@ -22,7 +22,7 @@ export async function exercisePackedInferSource({root, directory, run, environme
   const refusalCases = inputFieldsOnly ? ['unknown-input', 'duplicate-input'] :
     Object.keys(sourceRefusals);
   const runtimeRefusalCases = inputFieldsOnly ? [] : Object.keys(sourceRuntimeRefusals);
-  const terminalFailureCases = inputFieldsOnly ? [] : ['provider-error'];
+  const terminalFailureCases = inputFieldsOnly ? [] : ['provider-error', 'host-infer-items'];
   const captureCases = inputFieldsOnly ? ['minimal'] :
     ['minimal', 'historical-key-frozen'];
   await writeFile(join(directory, 'infer-source-provenance.json'), JSON.stringify({
@@ -69,7 +69,8 @@ export async function exercisePackedInferSource({root, directory, run, environme
   const expectedCalls = ['local', 'remote'].flatMap(transport => [
     ...positiveCases.flatMap(name =>
       Array.from({length: sourceCases[name].calls}, () => `${transport}:success:${name}`)),
-    ...terminalFailureCases.map(name => `${transport}:terminal-failure:${name}`),
+    ...terminalFailureCases.filter(name => name === 'provider-error')
+      .map(name => `${transport}:terminal-failure:${name}`),
     ...captureCases.map(name => `${transport}:capture:${name}`),
   ]);
   assert.deepEqual(calls, expectedCalls,

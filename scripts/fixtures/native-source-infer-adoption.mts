@@ -9,7 +9,7 @@ import {writeAdoptedModelAuthorization} from './adopted-model-authorization.mjs'
 import {configuration} from './installed-infer-fixture.mjs';
 import {adoptNativeLocalForTest} from './native-local-adoption.mjs';
 
-const [directory, endpoint, mode, certificate, option] = process.argv.slice(2);
+const [directory, endpoint, mode, certificate, ...options] = process.argv.slice(2);
 assert(mode === 'local' || mode === 'remote');
 const runtime = await realpath('node_modules/@actql/local-node/_build/local-runtime');
 const read = async (file: string) => JSON.parse(await readFile(file, 'utf8'));
@@ -21,11 +21,14 @@ assert.equal(createHash('sha256').update(await readFile(cli)).digest('hex'), art
 const base = await read('base-environment.json');
 const {installation} = configuration(base);
 const [original] = JSON.parse(installation.environmentWire).model_task_contracts;
-const capacity = base.host_policy_profile.capacity;
+const inputLimit = options.includes('--host-infer-items');
+const capacity = inputLimit
+  ? {...base.host_policy_profile.capacity, max_infer_items: 1}
+  : base.host_policy_profile.capacity;
 const source = await writeFiniteValuesOperatorFixture({
   artifactDirectory: runtime, artifact, directory, configuredHttps: mode === 'remote', capacity,
   // Use the Model fixture's object allowance for the saved evidence and Result.
-  storeObjects: 32, cancellation: option === '--allow-run-cancellation',
+  storeObjects: 32, cancellation: options.includes('--allow-run-cancellation'),
 });
 const prompt = {
   version: 'actql-model-prompt/0.1',
@@ -41,7 +44,9 @@ const configured = await configureModelTask({
   runtimeSha256: artifact.localRuntime.sha256,
   selection: {prefix: 'model', taskId: task.task_id, model: task.authored_model_selector,
     token: 'packed-infer-fixture-token', provider: task.connector_id, apiMode: 'chat-completions'},
-  executionLimits: {attempts: 1, requestBytes: 1000, tokens: 33, durationMs: 500},
+  executionLimits: inputLimit
+    ? {attempts: 2, requestBytes: 2000, tokens: 66, durationMs: 1000}
+    : {attempts: 1, requestBytes: 1000, tokens: 33, durationMs: 500},
   itemCount: task.max_items, projectRegistry: false, originalTask: {task, prompt: {...prompt, self_cid: cid(prompt)}},
 });
 const {evidence_bundle_cid: _, ...environment} = await read(join(source, 'environment.json'));
