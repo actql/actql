@@ -325,26 +325,9 @@ pub fn client_program_preparation_issue_code(
                   "ClientSuppliedParameterUndeclared"
                 } else {
                   let cause = @program_check.diagnostic_cause(diagnostic)
-                  if cause
-                    is Source(
-                      Checks(
-                        Patterns(
-                          Timestamp(
-                            Pattern(
-                              _,
-                              EmptyPattern
-                              | InvalidComponent(_)
-                              | DuplicateToken(_)
-                              | MissingDate
-                              | InvalidTimeDependencies,
-                            ),
-                          ),
-                        ),
-                      ),
+                  if @local_preparation.client_is_authored_timestamp_pattern_failure(
+                      diagnostic,
                     ) {
-                    // Preserve only the original parser's authored failure.
-                    // Missing policy, budgets and foreign originals remain
-                    // separate existing categories; this is not a recheck.
                     "ClientProgramTimestampPatternInvalid"
                   } else if cause is Source(Registration(Selection(issue))) &&
                     issue.kind is (Unresolved | Ambiguous(_)) {

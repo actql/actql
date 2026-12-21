@@ -34,6 +34,8 @@ pub fn check_report_matches_input(String, String, String, String, FixedArray[Che
 
 pub fn client_check_resource_aliases(@program_check.CheckEnvironment, @client_source_publication.PreparedPublishedQueryEnvironment, Array[ClientCheckResourceAlias], Array[ClientCheckResourceAccess]) -> Array[Int32]?
 
+pub fn client_is_authored_timestamp_pattern_failure(@program_check.CheckDiagnostic) -> Bool
+
 pub fn client_program_check_compiler_identity() -> String
 
 pub fn client_program_check_context_identity(@program_check.CheckEnvironment) -> String

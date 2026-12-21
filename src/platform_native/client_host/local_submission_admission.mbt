@@ -412,6 +412,12 @@ pub fn NativeClientSubmittedPreparationIssue::confirmed_problem(
       ),
     ) if environment.source is None =>
       Some((@host.client_authored_query_input_problem, "invalid_input"))
+    Request(CheckOutcome(Rejected(diagnostic))) if environment.source is None &&
+      @local_input.client_is_authored_timestamp_pattern_failure(diagnostic) =>
+      Some((
+        @host.client_authored_query_refusal_code("ClientProgramTimestampPatternInvalid"),
+        "invalid_input",
+      ))
     Request(CheckOutcome(Rejected(diagnostic))) if @checked.diagnostic_undeclared_parameter(
         diagnostic,
       )
@@ -492,6 +498,8 @@ pub fn NativeClientSubmittedPreparationIssue::confirmed_problem(
           | WrongQueryForm
           | QueryLowering(InvalidAnalyticFrame)) =>
           Some((@host.client_authored_query_input_problem, "invalid_input"))
+        Some((code, classification)) if environment.source is None =>
+          Some((@host.client_authored_query_refusal_code(code), classification))
         original => original
       }
     _ => None

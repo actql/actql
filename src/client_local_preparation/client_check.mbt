@@ -1023,6 +1023,31 @@ fn check_unclassified_limit_code(
 }
 
 ///|
+/// This grammar failure describes the authored pattern and carries no
+/// installed Source or policy facts.
+pub fn client_is_authored_timestamp_pattern_failure(
+  diagnostic : @checked.CheckDiagnostic,
+) -> Bool {
+  @checked.diagnostic_cause(diagnostic)
+  is Source(
+    Checks(
+      Patterns(
+        Timestamp(
+          Pattern(
+            _,
+            EmptyPattern
+            | InvalidComponent(_)
+            | DuplicateToken(_)
+            | MissingDate
+            | InvalidTimeDependencies,
+          ),
+        ),
+      ),
+    ),
+  )
+}
+
+///|
 fn check_program_finding(
   diagnostic : @checked.CheckDiagnostic,
   bindings : @parameters.BoundValues?,
@@ -1032,23 +1057,7 @@ fn check_program_finding(
   program~ : @syntax.Program? = None,
   diagnostic_source~ : @frontend.DiagnosticSource? = None,
 ) -> CheckFinding {
-  if @checked.diagnostic_cause(diagnostic)
-    is Source(
-      Checks(
-        Patterns(
-          Timestamp(
-            Pattern(
-              _,
-              EmptyPattern
-              | InvalidComponent(_)
-              | DuplicateToken(_)
-              | MissingDate
-              | InvalidTimeDependencies,
-            ),
-          ),
-        ),
-      ),
-    ) {
+  if client_is_authored_timestamp_pattern_failure(diagnostic) {
     // The original typed parser owns this finite grammar refusal. Its site
     // ordinal is not an authored range; do not fabricate a source location.
     return ExpressionViolation("invalid_arguments", None)

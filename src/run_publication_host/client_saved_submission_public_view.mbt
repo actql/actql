@@ -238,11 +238,48 @@ pub let client_authored_query_input_problem : String = "ClientAuthoredQueryInput
 pub let client_authored_query_parameter_problem : String = "ClientAuthoredQueryParameterUndeclared"
 
 ///|
+let authored_query_refusal_codes : ReadOnlyArray[(String, String, String)] = [
+  (
+    "ClientAuthoredTimestampPatternInvalid", "ClientProgramTimestampPatternInvalid",
+    "invalid_input",
+  ),
+  (
+    "ClientAuthoredAggregateOrderRequired", "ClientProgramAggregateOrderRequired",
+    "invalid_input",
+  ),
+  (
+    "ClientAuthoredOrderUnresolved", "ClientProgramOrderUnresolved", "operation_failed",
+  ),
+]
+
+///|
+/// Preserve the source-free authored category independently of a Check report.
+/// Only the confirmed authored refusal can issue these stored codes.
+pub fn client_authored_query_refusal_code(code : String) -> String {
+  for (stored, public_code, _) in authored_query_refusal_codes {
+    if code == public_code {
+      return stored
+    }
+  }
+  code
+}
+
+///|
 pub fn client_submission_problem_view(
   code : String,
   classification : String,
   report_admitted~ : Bool = false,
 ) -> (String, String) {
+  for
+    (stored, public_code, required_classification) in authored_query_refusal_codes {
+    if code == stored {
+      return if classification == required_classification {
+        (public_code, classification)
+      } else {
+        ("ClientProgramRejected", "operation_failed")
+      }
+    }
+  }
   if code == client_authored_field_presence_problem ||
     code == client_authored_query_input_problem ||
     code == client_authored_query_parameter_problem {

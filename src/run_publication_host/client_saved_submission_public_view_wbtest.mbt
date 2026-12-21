@@ -252,11 +252,26 @@ test "saved submission lookup masks problems without a diagnostic report" {
     problem in [
       ("ClientProgramInvalidInput", "invalid_input"),
       ("ClientProgramTimestampPatternInvalid", "invalid_input"),
+      ("ClientProgramAggregateOrderRequired", "invalid_input"),
+      ("ClientProgramOrderUnresolved", "operation_failed"),
       ("ClientProgramAnalysisLimit", "implementation_limit"),
       ("ClientProgramImplementationLimit", "implementation_limit"),
     ] {
     assert_eq(
       client_submission_problem_view(problem.0, problem.1),
+      ("ClientProgramRejected", "operation_failed"),
+    )
+  }
+  for
+    problem in [
+      ("ClientProgramTimestampPatternInvalid", "invalid_input"),
+      ("ClientProgramAggregateOrderRequired", "invalid_input"),
+      ("ClientProgramOrderUnresolved", "operation_failed"),
+    ] {
+    let code = client_authored_query_refusal_code(problem.0)
+    assert_eq(client_submission_problem_view(code, problem.1), problem)
+    assert_eq(
+      client_submission_problem_view(code, "invalid_classification"),
       ("ClientProgramRejected", "operation_failed"),
     )
   }

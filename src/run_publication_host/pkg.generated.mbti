@@ -577,6 +577,8 @@ pub let client_authored_query_input_problem : String
 
 pub let client_authored_query_parameter_problem : String
 
+pub fn client_authored_query_refusal_code(String) -> String
+
 pub fn client_cancel_paused_checkpoint(ClientLocalSavedRunOriginal, ClientRunCancellationAction, () -> String, String, () -> Bool) -> Result[(String, ClientJournalPhysicalExactRow?, Bool)?, ClientJournalEncodingIssue]
 
 pub fn client_cancel_paused_checkpoint_record(ClientCheckpointJournalRecord, () -> String, () -> String, () -> Bool) -> Result[ClientCheckpointJournalRecord?, ClientJournalEncodingIssue]
