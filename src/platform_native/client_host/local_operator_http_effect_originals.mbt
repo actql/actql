@@ -8,6 +8,17 @@ fn local_operator_http_effect_registration(cursor : @decode.Cursor) -> String? {
 }
 
 ///|
+fn local_sdk_https_effect_registration(cursor : @decode.Cursor) -> String? {
+  match local_operator_http_effect_registration(cursor) {
+    Some("github") => Some("github")
+    Some("salesforce") if @salesforce_host.salesforce_single_update_effect_profile(
+        cursor,
+      ) => Some("salesforce")
+    _ => None
+  }
+}
+
+///|
 fn check_local_github_effect_originals(
   connector : String,
   site : NativeLocalSelectedFile,
@@ -172,7 +183,7 @@ fn select_local_operator_http_effect_originals(
 }
 
 ///|
-/// Selected GitHub installation documents lent to the Site constructor under
+/// Selected Effect installation documents lent to the Site constructor under
 /// the adopted Read. A Site declaration is separate from Run and issuer use.
 pub struct NativeLocalAdoptedHttpsEffectDocuments {
   profile : String
@@ -204,11 +215,8 @@ pub fn NativeLocalJournalCapture::adopted_sdk_https_effect_in_original_read(
       return Err(ConfigurationLimit)
     }
     local_operator_http_effect_cursor(profile.body, fund).bind(cursor => {
-      // The acquisition already matched these selected files and Account.
-      // Startup currently lends only the installed GitHub Effect Site.
-      guard local_operator_http_effect_registration(cursor)
-        is Some(registration) &&
-        registration == "github" else {
+      // Acquisition already matched these selected files and the signed Account.
+      guard local_sdk_https_effect_registration(cursor) is Some(registration) else {
         return Ok(None)
       }
       let size = profile.body.length().to_int64()

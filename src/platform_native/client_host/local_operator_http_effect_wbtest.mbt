@@ -245,3 +245,30 @@ test "registered HTTP Effect methods agree with the installed operation and orig
     assert_eq({ ..request, verb: wire, }.physical_method(), None)
   }
 }
+
+///|
+test "adopted SDK lends the single Salesforce Update profile to its installed constructor" {
+  let profile =
+    #|{"accountConfigurationWire":"{}","connectorId":"crm-main","publicationPath":"/fixture/effect-publication.json","siteProfilePath":"/fixture/site.json","version":"actql-installed-salesforce-effect/0.1","writes":[{"resource":"Test_Record__c","kind":"update","fields":["Name"]}]}
+  let registration = wire => {
+    local_operator_http_effect_cursor(@utf8.encode(wire), (_, _) => true)
+    .to_option()
+    .bind(local_sdk_https_effect_registration)
+  }
+  assert_eq(registration(profile), Some("salesforce"))
+  for
+    wire in [
+      profile.replace(old="\"fields\":[\"Name\"]", new="\"fields\":[]"),
+      profile.replace(old="\"update\"", new="\"upsert\""),
+      profile.replace(
+        old="\"fields\":[\"Name\"]}]",
+        new="\"fields\":[\"Name\"]},{\"resource\":\"Other_Record__c\",\"kind\":\"update\",\"fields\":[\"Name\"]}]",
+      ),
+      profile.replace(
+        old="actql-installed-salesforce-effect/0.1",
+        new="actql-installed-hubspot-effect/0.1",
+      ),
+    ] {
+    assert_eq(registration(wire), None)
+  }
+}

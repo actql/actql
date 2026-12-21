@@ -431,6 +431,20 @@ export function installedRowEffectMappingAccess(adapter: object) {
   return {connection: owner.connection, resources: [...new Set(owner.installed.map(mapping => mapping.resource))]};
 }
 
+// The adopted Host may lend a Mapping only when its forecast and finalized
+// recovery share the registered target and write ports.
+export function installedRowEffectAdoptedMappingAccess(adapter: object) {
+  const owner = rowInstallations.get(adapter);
+  if (owner === undefined || !('connection' in owner) ||
+      !createTargetLoans.has(owner) || finalizedRowHttpRecovery(owner.owned) === undefined) return undefined;
+  const recipe = owner.managedPlanRecipes === undefined ? owner.managedPlanRecipe : owner.managedPlanRecipes.create;
+  if (recipe?.captureConstruction === undefined || recipe.recoveryConstruction === undefined ||
+      recipe.recoveryConstruction.inputExtent !== undefined ||
+      !recipe.credentialOperations?.some(operation => operation.phase === 'capture-check') ||
+      !recipe.credentialOperations.some(operation => operation.phase === 'write')) return undefined;
+  return installedRowEffectMappingAccess(adapter);
+}
+
 export function borrowInstalledRowEffectCreateTargets(adapter: object, input: CreateTargetInput) {
   const owner = rowInstallations.get(adapter);
   if (owner === undefined || !('connection' in owner)) fail('ForeignInstalledEffectOccurrence');

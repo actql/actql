@@ -158,6 +158,26 @@ fn effect_publication_binding(
 }
 
 ///|
+/// The adopted SDK assembly currently loads the single named Update profile.
+pub fn salesforce_single_update_effect_profile(
+  profile : @decode.Cursor,
+) -> Bool {
+  guard open_salesforce_effect_profile(profile) is Ok(fields) &&
+    @decode.lookup(fields, "version").bind(value => {
+      @decode.text(value).to_option()
+    }) ==
+    Some("actql-installed-salesforce-effect/0.1") &&
+    @decode.required(fields, "writes").bind(@decode.elements) is Ok([write]) else {
+    return false
+  }
+  let selected = effect_publication_write(write) catch { _ => return false }
+  match selected {
+    (_, @catalog.UpdateById(fields)) => !fields.is_empty()
+    _ => false
+  }
+}
+
+///|
 fn effect_publication_write(
   cursor : @decode.Cursor,
 ) -> (String, @catalog.ExecutionWrite) raise SalesforceEffectPublicationIssue {

@@ -5,7 +5,7 @@ import {borrowInstalledSourceInitialization, closeInstalledAccountConstruction, 
   createInstalledHostServices, retireInstalledSourceInitialization} from './installed-host-services.mjs';
 import {readInstalledSourceEnvironment} from './installed-funded-environment.mjs';
 import {loadAdoptedInstalledEffect} from './installed-effect.mjs';
-import {borrowInstalledRowEffectCreateTargets, borrowInstalledRowEffectSavedCreate, installedRowEffectMappingAccess} from './installed-row-effect.mjs';
+import {borrowInstalledRowEffectCreateTargets, borrowInstalledRowEffectSavedCreate, installedRowEffectAdoptedMappingAccess} from './installed-row-effect.mjs';
 import {loadAdoptedInstalledSources} from './installed-source.mjs';
 import {findInstalledSource} from './installed-source-inventory.mjs';
 import type {InventoryMember} from './installed-source-inventory.mjs';
@@ -77,7 +77,7 @@ export function configuredHttpsSite(runtime: ConfiguredHttpsSiteRuntime, ports?:
   let source: PhysicalSourceInventory | undefined;
   let effect: RegisteredEffect | undefined;
   let effectMaterial: Readonly<{input: SiteInput; publication: unknown; checker: unknown;
-    access: NonNullable<ReturnType<typeof installedRowEffectMappingAccess>>;
+    access: NonNullable<ReturnType<typeof installedRowEffectAdoptedMappingAccess>>;
     prepareManagedPlan: EffectPlan | undefined}> | undefined;
   let closing = false;
   const discoveryLifetime = new AbortController();
@@ -123,7 +123,7 @@ export function configuredHttpsSite(runtime: ConfiguredHttpsSiteRuntime, ports?:
       const publication = checked(original.prepare_publication(environment.admitted, environment.wire));
       completeInstalledSourceInitialization(services, input, publication, environment.wire, environment);
       if (source === undefined && effect !== undefined) {
-        const access = installedRowEffectMappingAccess(effect);
+        const access = installedRowEffectAdoptedMappingAccess(effect);
         if (access !== undefined) effectMaterial = {input, checker: environment.admitted, publication, access,
           prepareManagedPlan: effect.prepareManagedPlan};
       }
