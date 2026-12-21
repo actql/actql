@@ -13,11 +13,12 @@ pub fn[T] NativeClientMockModelWork::observe_original_http_terminal(
   with_read : (
     () -> Result[@publication.BoundModelHttpFailure?, NativeLocalAdoptionIssue],
   ) -> T,
+  physical_stop_confirmed~ : Bool = true,
 ) -> T? {
   guard publisher is Some(publisher) else { return None }
   if self.closed_http_unknown_observed() {
     retain_issue(Model(@infer.Model(@model.UnknownCalls)))
-  } else if !self.closed_http_failure_observed() {
+  } else if !physical_stop_confirmed || !self.closed_http_failure_observed() {
     return None
   }
   Some(
@@ -31,6 +32,7 @@ pub fn[T] NativeClientMockModelWork::observe_original_http_terminal(
             connection,
             at,
             now.to_double(),
+            physical_stop_confirmed,
           )
         None => Err(Encoding)
       }
@@ -53,6 +55,7 @@ fn NativeClientMockModelWork::retain_scheduled_http_terminal(
   connection : String,
   model_issue : (NativeClientMockModelIssue) -> @local.LocalValuesExecutionIssue,
   operation_issue : (NativeLocalStoreOperationIssue) -> @local.LocalValuesExecutionIssue,
+  physical_stop_confirmed : Bool,
 ) -> Unit {
   self.observe_original_http_terminal(
     Some(publisher),
@@ -67,6 +70,7 @@ fn NativeClientMockModelWork::retain_scheduled_http_terminal(
         operation_issue,
       )
     },
+    physical_stop_confirmed~,
   )
   |> ignore
 }
@@ -153,6 +157,7 @@ fn NativeClientMockModelWork::retain_http_terminal_in_original_read(
   connection : String,
   observed_at : String,
   now : Double,
+  physical_stop_confirmed : Bool,
 ) -> Result[@publication.BoundModelHttpFailure?, NativeLocalAdoptionIssue] {
   let strict_failure = self.closed_http_failure_observed()
   if !(self.compiled.compilation is @host.Tasks(_)) ||
@@ -320,7 +325,7 @@ fn NativeClientMockModelWork::retain_http_terminal_in_original_read(
             Ok(value) => value
             Err(_) => return Err(CustodyLost)
           }
-          guard run.work_control(true) is Some(control) else {
+          guard run.work_control(physical_stop_confirmed) is Some(control) else {
             return Err(CustodyLost)
           }
           match

@@ -265,7 +265,15 @@ async fn NativeClientMockModelWork::drive_cooperative_model_http(
     call.outcome = Some(cooperative_model_http_rejected(@model.ProviderError))
     return Ok(())
   }
-  let outcome = match observed.receipt {
+  // A committed cancellation fences Raw capture. The entered call still
+  // needs its real transport return before Core can retire the attempt.
+  let receipt = if operation.receiver.source_control
+    is Some({ stop_requested: true, .. }) {
+    None
+  } else {
+    observed.receipt
+  }
+  let outcome = match receipt {
     Some(receipt) =>
       self.finish_waiting_cooperative_model_receipt(
         operation,
