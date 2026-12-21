@@ -41,8 +41,8 @@ async ({root, directory, run, recordTarball}) => {
     join(root, `actql-${name}-0.0.0-development.tgz`))],
   {cwd: root, env, timeout: 240000});
   for (const name of ['installed-infer-fixture.mjs', 'model-provider-binding-fixture.mjs',
-    'model-custody-fixture.mjs',
-    'packed-single-infer.mjs']) {
+    'model-custody-fixture.mjs', 'packed-adopted-source-free.mjs', 'release-sourcefree-io.mjs',
+    'packed-infer-http-peer.mjs', 'packed-single-infer-adopted.mjs', 'packed-single-infer.mjs']) {
     await writeFile(join(root, name),
       await readFile(join(repository, 'scripts', 'fixtures', name)));
   }
@@ -63,6 +63,8 @@ async ({root, directory, run, recordTarball}) => {
     ACTQL_TEST_INFER_SOURCE_ADOPTER: join(repository, 'scripts/fixtures/native-source-infer-adoption.mjs')};
   for (const name of ['MOON_HOME', 'ACTQL_LOCAL_SOURCE_PROFILE',
     'ACTQL_LOCAL_EFFECT_PROFILE', 'ACTQL_LOCAL_STATE_DIR']) delete runtimeEnv[name];
+  const adoptedModes = new Set(['success', 'failure', 'approval-wait', 'approval-approve', 'approval-replay']);
+  const modeFailures: Error[] = [];
   for (const transport of ['local', 'http']) {
     const modes = recoveryOnly || cancellationOnly ? [] : approvalOnly
       ? ['approval-wait', 'approval-approve', 'approval-replay',
@@ -71,11 +73,16 @@ async ({root, directory, run, recordTarball}) => {
         'approval-wait', 'approval-approve', 'approval-replay',
         'approval-stop-wait', 'approval-stop-cancel', 'approval-stop-replay'];
     for (const mode of modes) {
-      console.log(run(process.execPath, ['packed-single-infer.mjs', mode,
-        transport], {cwd: root, env: runtimeEnv, timeout: 120000}).trimEnd());
+      const fixture = adoptedModes.has(mode) ? 'packed-single-infer-adopted.mjs' : 'packed-single-infer.mjs';
+      try {
+        console.log(run(process.execPath, [fixture, mode, transport],
+          {cwd: root, env: runtimeEnv, timeout: 120000}).trimEnd());
+      } catch (cause) {
+        modeFailures.push(new Error(`${transport} ${mode}`, {cause}));
+      }
     }
-
   }
+  if (modeFailures.length !== 0) throw new AggregateError(modeFailures, 'Packed single INFER modes failed');
   if (!recoveryOnly && !cancellationOnly) {
     const calls = (await readFile(join(root, 'provider-calls.jsonl'), 'utf8'))
       .trim().split('\n').map(line => JSON.parse(line));
@@ -102,6 +109,7 @@ async ({root, directory, run, recordTarball}) => {
     const files = [
       'adapters/host-node/model-resume-public.test.mjs',
       'scripts/fixtures/model-resume-public-process.mjs',
+      'scripts/fixtures/packed-infer-http-peer.mjs',
       'scripts/fixtures/committed-model-settlement.fixture.mjs',
       'scripts/fixtures/model-custody-fixture.mjs',
       'scripts/fixtures/model-resource-cut.fixture.mjs',

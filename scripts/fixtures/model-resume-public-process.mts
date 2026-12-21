@@ -22,6 +22,7 @@ import {mock} from 'node:test';
 import {cancelPausedModelRun} from './model-custody-fixture.mjs';
 import {assertNoLegacyModelDatabases, observeLegacyModelDatabaseOpens} from './model-resource-cut.fixture.mjs';
 import {stopAfterCommittedModelSettlement} from './committed-model-settlement.fixture.mjs';
+import {packedInferHttpPeer} from './packed-infer-http-peer.mjs';
 type FixtureArguments = {
   runtime: Record<'client' | 'httpHost' | 'environment' | 'inferFixture' | 'providerFixture' |
     'sourceObserver' | 'sourceEnvironment' | 'duckdbPackage' | 'observation' | 'contextApi' |
@@ -519,8 +520,7 @@ let savedResponseCancellation: Awaited<ReturnType<typeof cancelPausedModelRun>> 
 let client: Client | undefined;
 let host: Awaited<ReturnType<typeof openRemoteHost>> | undefined;
 let server: Server | undefined;
-let provider: Server | undefined;
-let providerFailure: unknown;
+let provider: ReturnType<typeof packedInferHttpPeer> | undefined;
 const observations: Observation[] = [];
 let projectSourceReport: {ref: ResultReference; inventory: unknown} | undefined;
 const output = (value: object) => {
@@ -874,43 +874,22 @@ async function openAdoptedModelProvider() {
   const certificate = readFileSync(certPath);
   const endpointFile = path('adopted-model-endpoint.json');
   const retainedEndpoint = existsSync(endpointFile) ? read<string>('adopted-model-endpoint.json') : undefined;
-  provider = createServer({key: readFileSync(path('host.key')), cert: certificate}, async (request, response) => {
-    try {
-      assert.equal(request.method, 'POST');
-      assert.equal(request.url, '/v1/chat/completions');
-      assert.equal(request.headers.authorization, 'Bearer packed-infer-fixture-token');
-      let wire = '';
-      for await (const bytes of request) {
-        wire += bytes;
-        assert.ok(Buffer.byteLength(wire) <= 1000);
-      }
-      const {messages, model} = JSON.parse(wire);
-      assert.equal(model, 'packed-risk-model');
-      const {text} = JSON.parse(messages[1].content);
-      assert.ok(fixtureRisk.has(text), `The fixed input changed: ${text}`);
-      assert.deepEqual(messages, [{role: 'system', content: 'Classify urgency.'},
-        {role: 'user', content: JSON.stringify({text})}]);
-      assert.ok(!calls().some(value => value.text === text), `Duplicate physical send: ${text}`);
-      log('provider-calls.jsonl', {text, providerRevision, phase});
-      response.writeHead(200, {'content-type': 'application/json'}).end(JSON.stringify({
-        id: `public-request-${text}`, model, object: 'chat.completion', created: 1,
-        choices: [{index: 0, message: {role: 'assistant',
-          content: JSON.stringify({reason: null, risk: fixtureRisk.get(text)})}, finish_reason: 'stop'}],
-        usage: {prompt_tokens: 1, completion_tokens: 2, total_tokens: 3},
-      }));
-    } catch (issue) {
-      providerFailure = issue;
-      response.destroy();
-    }
+  provider = packedInferHttpPeer({key: readFileSync(path('host.key')), cert: certificate}, text => {
+    const risk = fixtureRisk.get(text);
+    assert.ok(risk !== undefined, `The fixed input changed: ${text}`);
+    assert.ok(!calls().some(value => value.text === text), `Duplicate physical send: ${text}`);
+    log('provider-calls.jsonl', {text, providerRevision, phase});
+    return {id: `public-request-${text}`, risk};
   });
+  const peer = provider.server;
   await new Promise<void>((resolve, reject) => {
-    provider!.once('error', reject);
-    provider!.listen(retainedEndpoint === undefined ? 0 : Number(new URL(retainedEndpoint).port), '127.0.0.1', resolve);
+    peer.once('error', reject);
+    peer.listen(retainedEndpoint === undefined ? 0 : Number(new URL(retainedEndpoint).port), '127.0.0.1', resolve);
   });
   if (retainedEndpoint === undefined) {
     const adopter = process.env.ACTQL_TEST_INFER_SOURCE_ADOPTER;
     assert.ok(adopter, 'Adopted Model recovery needs the Native Model adopter');
-    const endpoint = `https://localhost:${(provider.address() as AddressInfo).port}/v1/chat/completions`;
+    const endpoint = `https://localhost:${(peer.address() as AddressInfo).port}/v1/chat/completions`;
     const adoption = spawnSync(process.execPath, [adopter, path('host'), endpoint,
       transport === 'https' ? 'remote' : 'local', certPath, '--result-answer',
       `--base-environment=${runtime.environment}`,
@@ -1537,8 +1516,9 @@ const execute = async () => { try {
   }
   await host?.close();
   if (provider !== undefined) {
-    provider.closeAllConnections();
-    await new Promise<void>((resolve, reject) => provider!.close(issue => issue ? reject(issue) : resolve()));
+    const peer = provider.server;
+    peer.closeAllConnections();
+    if (peer.listening) await new Promise<void>((resolve, reject) => peer.close(issue => issue ? reject(issue) : resolve()));
   }
   if (host !== undefined && hostObservation !== undefined) assert.equal(hostObservation.status()?.closed, true);
   if (options.commitLoss !== undefined || options.sourceCaptureCommitLoss === true ||
@@ -1562,7 +1542,7 @@ const execute = async () => { try {
     assertJournalOpens();
     await assertNoLegacyModelDatabases(path('host'));
   }
-  if (providerFailure !== undefined) throw providerFailure;
+  provider?.assertHealthy();
 } };
 if (telemetryContext === undefined) await execute();
 else await telemetryContext.context.with(telemetryContext.parent, execute);

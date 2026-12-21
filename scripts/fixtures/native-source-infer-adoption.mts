@@ -93,7 +93,8 @@ account.entries.push(permit('model-issuer', 'credential/' + authorization.issuer
   {...permit('model-attest', 'key/' + authorization.hostKey, 'sign'), principal: {any_of: [authorization.attester]}});
 for (const operation of ['infer', 'model_raw_capture']) {
   account.entries.push({...permit(`model-${operation}`, configured.task.contract_cid!, operation),
-    connection: {any_of: [task.connector_id]}});
+    connection: {any_of: [task.connector_id]},
+    ...(operation === 'infer' && options.includes('--delegate-model') ? {outcome: 'delegate'} : {})});
 }
 account.entries.sort((left: {entry_id: string}, right: {entry_id: string}) =>
   left.entry_id.localeCompare(right.entry_id));

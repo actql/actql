@@ -1,0 +1,37 @@
+import assert from 'node:assert/strict';
+import {createServer, type ServerOptions} from 'node:https';
+
+export function packedInferHttpPeer(tls: ServerOptions,
+  reply: (text: string) => {id: string; risk: string; completionTokens?: number}) {
+  const model = 'packed-risk-model';
+  let failure: unknown;
+  const server = createServer(tls, async (request, response) => {
+    try {
+      assert.equal(request.method, 'POST');
+      assert.equal(request.url, '/v1/chat/completions');
+      assert.equal(request.headers.authorization, 'Bearer packed-infer-fixture-token');
+      let wire = '';
+      for await (const bytes of request) {
+        wire += bytes;
+        assert.ok(Buffer.byteLength(wire) <= 1000);
+      }
+      const {messages, model: selected} = JSON.parse(wire);
+      assert.equal(selected, model);
+      const {text} = JSON.parse(messages[1].content);
+      assert.equal(typeof text, 'string');
+      assert.deepEqual(messages, [{role: 'system', content: 'Classify urgency.'},
+        {role: 'user', content: JSON.stringify({text})}]);
+      const {id, risk, completionTokens = 2} = reply(text);
+      response.writeHead(200, {'content-type': 'application/json'}).end(JSON.stringify({
+        id, model, object: 'chat.completion', created: 1,
+        choices: [{index: 0, message: {role: 'assistant', content: JSON.stringify({reason: null, risk})},
+          finish_reason: 'stop'}],
+        usage: {prompt_tokens: 1, completion_tokens: completionTokens, total_tokens: 1 + completionTokens},
+      }));
+    } catch (issue) {
+      failure ??= issue;
+      response.destroy();
+    }
+  });
+  return {server, assertHealthy() { if (failure !== undefined) throw failure; }};
+}
