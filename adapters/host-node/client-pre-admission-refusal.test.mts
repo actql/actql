@@ -5,6 +5,7 @@ import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {open} from '../../packages/node/index.mjs';
 import {getSubmissionOutcome, type SubmissionOutcome} from '../../packages/sdk/index.mjs';
+import {adoptValuesHost} from './fixtures/adopted-values-host.mjs';
 
 function overLimitProgram() {
   return {version: 'actql/0.1', id: 'original-capacity-refusal', stages: [{
@@ -18,10 +19,12 @@ function overLimitProgram() {
 
 for (const named of [false, true]) {
   test(`${named ? 'named' : 'anonymous'} capacity refusal retains its original submission through reopen`, async () => {
-    const directory = await mkdtemp(join(tmpdir(), 'actql-pre-admission-'));
+    const root = await mkdtemp(join(tmpdir(), 'actql-pre-admission-'));
+    const directory = join(root, 'host');
     let client, closed = false;
     try {
-      client = await open({stateDir: directory, installation: {valuesMaxRows: 100}});
+      await adoptValuesHost(directory, {resultNames: ['answer'], valuesMaxRows: 100});
+      client = await open({stateDir: directory});
       type Refusal = Extract<SubmissionOutcome, {kind: 'not_accepted' | 'preparation_failed'}>;
       let original!: Refusal;
       await assert.rejects(client.start(overLimitProgram(), named ? {requestId: 'capacity-refusal'} : {}), error => {
@@ -34,7 +37,7 @@ for (const named of [false, true]) {
       });
       assert.deepEqual(await client.lookupSubmission(original.submissionRef), original);
       await client.close();
-      client = await open({stateDir: directory, installation: {valuesMaxRows: 100}});
+      client = await open({stateDir: directory});
       assert.deepEqual(await client.lookupSubmission(original.submissionRef), original);
       const supported = overLimitProgram();
       supported.stages[0].steps[0].values!.rows = [{id: 0}, {id: 1}];
@@ -44,7 +47,7 @@ for (const named of [false, true]) {
       assert.deepEqual(await run.result('answer').all(), [{id: 0}, {id: 1}]);
     } finally {
       if (client) {await client.close(); closed = true;}
-      if (closed) await rm(directory, {recursive: true, force: true});
+      if (closed) await rm(root, {recursive: true, force: true});
     }
   });
 }
