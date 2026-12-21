@@ -116,6 +116,17 @@ fn check_stopped_model_attempt_kind(
 }
 
 ///|
+/// The accounting category for an adopted Model slot.
+pub fn model_slot_attempt_category(adopted : String) -> String? {
+  match adopted {
+    "ok" => Some("ok")
+    "failed:budget_exceeded" => Some("contract_violation")
+    failure if failure.has_prefix("failed:") => Some("provider_failure")
+    _ => None
+  }
+}
+
+///|
 /// Integrity of original, Store-authenticated attempt leaves. This is neither
 /// a new dispatch grant nor permission to retry a lost response.
 pub struct BoundModelAttemptEvidence {
@@ -238,22 +249,16 @@ fn bind_model_slot_attempt_originals(
   let category = contract_string_from_value(outcome.value, "category")
   let failure = contract_string_from_value(outcome.value, "failure")
   let adopted = contract_string_from_value(capture.value, "outcome").unwrap()
-  if adopted == "ok" {
-    if category != Some("ok") || failure is Some(_) {
-      return Err(mismatch)
-    }
-  } else {
-    let matches = match (category, failure) {
-      (Some("provider_failure"), Some(value)) if value != "budget_exceeded" =>
-        adopted == "failed:" + value
-      (Some("contract_violation"), Some("budget_exceeded")) =>
-        adopted == "failed:budget_exceeded" &&
-        model_attempt_token_overrun(accounting)
-      _ => false
-    }
-    if !matches {
-      return Err(mismatch)
-    }
+  guard model_slot_attempt_category(adopted) is Some(expected) &&
+    category == Some(expected) else {
+    return Err(mismatch)
+  }
+  let reason = if adopted == "ok" { None } else { Some(adopted[7:]) }
+  if failure.map(value => value[:]) != reason {
+    return Err(mismatch)
+  }
+  if expected == "contract_violation" && !model_attempt_token_overrun(accounting) {
+    return Err(mismatch)
   }
   let basis = contract_string_from_value(authority.value, "basis")
   let answering = contract_string_from_value(
