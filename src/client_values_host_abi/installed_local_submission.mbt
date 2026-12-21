@@ -397,13 +397,12 @@ fn InstalledLocalSubmission::prepare(
       ).map_err(issue => Preparation(issue)),
     )
     self.body = Some(body)
+    let model_http = owner.runtime is Some(runtime) &&
+      runtime.has_model_http_transport()
     if @installed_host.native_client_submitted_preparation(prepared)
       is EffectComputation(effect) {
       let infer_count = @host.prepared_client_effect_infer_count(effect)
-      guard (
-          infer_count == Some(0) ||
-          (infer_count == Some(1) && owner.model_http is Some(_))
-        ) &&
+      guard (infer_count == Some(0) || (infer_count == Some(1) && model_http)) &&
         file_sources is Some(files) &&
         !files.effect_writes.is_empty() else {
         return Err(UnsupportedProfile)
@@ -428,8 +427,7 @@ fn InstalledLocalSubmission::prepare(
         contracts,
         assets,
         owner.request_limits,
-        model_installed=owner.model_http is Some(_) ||
-          owner.registered_sdk is Some(_),
+        model_installed=model_http || owner.registered_sdk is Some(_),
         use_supplied_runtime_budget=true,
         source_free_max_work=owner.source_free_max_work,
         site~,
@@ -999,7 +997,6 @@ async fn InstalledLocalSubmission::run_computation(
         journal,
         runtime,
         host,
-        owner.model_http,
         configured.unwrap_or([][:]),
         root_primitives,
         runtime_assets.1,

@@ -91,7 +91,6 @@ fn InstalledLocalSubmission::prepare_original_model_request(
                 journal
                 .prepare_native_model_occurrence_in_original_read(
                   runtime, originals, occurrence, limits,
-                  cooperative=owner.model_http,
                 )
                 .map_err(issue => {
                   let cause : @installed_host.NativeClientModelHttpIssue = match

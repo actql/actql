@@ -24,12 +24,11 @@ fn InstalledLocalRuntime::install_model_http(
   prepare : InstalledLocalModelHttpPrepare,
 ) -> Bool {
   guard owner.journal is Some(_) &&
-    owner.model_http is None &&
+    owner.runtime is Some(runtime) &&
     owner.submission is None else {
     return false
   }
-  owner.model_http = Some(bind_installed_local_model_http(prepare))
-  true
+  runtime.install_model_http_transport(bind_installed_local_model_http(prepare))
 }
 
 ///|

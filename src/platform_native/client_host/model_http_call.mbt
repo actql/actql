@@ -817,6 +817,23 @@ pub fn NativeLocalJournalCapture::admit_model_http_installation_in_original_read
 }
 
 ///|
+pub fn NativeLocalPackagedRuntime::install_model_http_transport(
+  self : Self,
+  transport : NativeModelCooperativeHttp,
+) -> Bool {
+  guard self.ready && self.model_http_transport is None else { return false }
+  self.model_http_transport = Some(transport)
+  true
+}
+
+///|
+pub fn NativeLocalPackagedRuntime::has_model_http_transport(
+  self : Self,
+) -> Bool {
+  self.model_http_transport is Some(_)
+}
+
+///|
 /// Admit the same Provider and codec to read retained Model evidence. This
 /// admission cannot open a transport or record a fresh Model Entry.
 pub fn NativeLocalJournalCapture::admit_saved_model_http_installation_in_original_read(
@@ -825,7 +842,6 @@ pub fn NativeLocalJournalCapture::admit_saved_model_http_installation_in_origina
   prepared : NativeModelHttpExecution,
   occurrence : @host.ClientInferOccurrence,
   limits : @environment.Limits,
-  cooperative~ : NativeModelCooperativeHttp? = None,
 ) -> Result[NativeModelHttpInstallation, NativeClientModelHttpIssue] {
   self.admit_model_http_original_in_original_read(
     runtime,
@@ -833,7 +849,7 @@ pub fn NativeLocalJournalCapture::admit_saved_model_http_installation_in_origina
     occurrence,
     limits,
     None,
-    cooperative,
+    runtime.model_http_transport,
   )
 }
 

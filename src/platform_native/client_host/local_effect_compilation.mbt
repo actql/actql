@@ -403,7 +403,6 @@ pub fn NativeLocalJournalCapture::select_file_effect_http_model(
   configured : ArrayView[LocalModelHttpInstallationSettings],
   occurrence : @host.ClientInferOccurrence,
   diagnostic_ceiling~ : Int32? = None,
-  cooperative~ : NativeModelCooperativeHttp? = None,
 ) -> Result[
   (NativeModelHttpExecution, NativeModelHttpInstallation),
   NativeLocalFileEffectModelPlanIssue,
@@ -435,7 +434,6 @@ pub fn NativeLocalJournalCapture::select_file_effect_http_model(
         occurrence,
         limits,
         diagnostic_ceiling~,
-        cooperative~,
       )
       .map_err(issue => Selection(issue))
     })

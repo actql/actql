@@ -579,7 +579,6 @@ fn NativeLocalJournalCapture::attach_original_model_http_resume_in_original_read
   namespace_id : String,
   clock : () -> String,
   retain : (NativeClientMockModelWork) -> Unit,
-  cooperative~ : NativeModelCooperativeHttp? = None,
 ) -> Result[
   (Int32, Array[NativeClientMockModelWork]),
   NativeClientMockModelIssue,
@@ -604,7 +603,6 @@ fn NativeLocalJournalCapture::attach_original_model_http_resume_in_original_read
           execution,
           graph.occurrence,
           @host.client_local_model_task_limits().bodies,
-          cooperative~,
         )
         .map_err(issue => NativeClientMockModelIssue::Transport(issue))
       SavedRegisteredModel(installation) => Ok(installation)

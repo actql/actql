@@ -4,7 +4,6 @@ async fn InstalledLocalSubmission::run_file_effect(
   journal : @installed_host.NativeLocalJournalCapture,
   runtime : @installed_host.NativeLocalPackagedRuntime,
   host : @installed_host.NativeLocalHostConnection,
-  http : @installed_host.NativeModelCooperativeHttp?,
   configured : ArrayView[@installed_host.LocalModelHttpInstallationSettings],
   root_primitives : @local_filesystem.LocalRootPrimitives,
   contracts : @client.ClientInstalledSequenceContracts,
@@ -80,7 +79,7 @@ async fn InstalledLocalSubmission::run_file_effect(
       Some(0) {
       []
     } else {
-      guard http is Some(cooperative) && !source_inputs.is_empty() else {
+      guard runtime.has_model_http_transport() && !source_inputs.is_empty() else {
         return Err(UnsupportedProfile)
       }
       let occurrence = require_installed_local_submission(
@@ -92,12 +91,7 @@ async fn InstalledLocalSubmission::run_file_effect(
       )
       let (model_execution, model_installation) = require_installed_local_submission(
         journal
-        .select_file_effect_http_model(
-          runtime,
-          configured,
-          occurrence,
-          cooperative=Some(cooperative),
-        )
+        .select_file_effect_http_model(runtime, configured, occurrence)
         .map_err(installed_local_file_effect_model_plan_issue),
       )
       [

@@ -93,7 +93,6 @@ struct InstalledLocalRuntime {
   mut checkpoint_answer : InstalledLocalCheckpointAnswerWork?
   requires_registered_sdk : Bool
   mut registered_sdk : InstalledRegisteredSdk?
-  mut model_http : @installed_host.NativeModelCooperativeHttp?
   mut run_observer : InstalledLocalRunObserver?
   mut check_context_key : Bytes?
 }
@@ -214,7 +213,6 @@ fn open_installed_local_runtime(
       checkpoint_answer: None,
       requires_registered_sdk: selection.registered_sdk,
       registered_sdk: None,
-      model_http: None,
       run_observer: None,
       check_context_key: None,
     }

@@ -315,7 +315,6 @@ fn InstalledLocalSdkLease::handoff_retained_original_model(
             @client.Fenced
           },
           _ => @client.Fenced,
-          cooperative=self.original.model_http,
           registered=Some((graph, limits) => {
             self.original
             .prepare_registered_model_materials(

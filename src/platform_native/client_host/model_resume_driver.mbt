@@ -85,7 +85,6 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_original_model_resume_dr
   issue : (NativeOriginalModelResumeIssue) -> Issue,
   model_issue : (NativeClientMockModelIssue) -> @local.LocalValuesExecutionIssue,
   operation_issue : (NativeLocalStoreOperationIssue) -> @local.LocalValuesExecutionIssue,
-  cooperative~ : NativeModelCooperativeHttp? = None,
   registered~ : NativeRegisteredModelRecoverySelector? = None,
   file_admission~ : ((
     NativeOriginalModelResumeRequest[Input],
@@ -234,7 +233,6 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_original_model_resume_dr
         request.namespace_id,
         request.clock,
         retain_work,
-        cooperative~,
       )
       .map_err(cause => issue(ResumeWork(cause)))
       .bind(pair => {

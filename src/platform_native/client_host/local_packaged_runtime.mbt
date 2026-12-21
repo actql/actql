@@ -27,6 +27,7 @@ struct NativeLocalPackagedRuntime {
     NativeLocalLoadedModelHttp,
     @http.NativeHttpLibraryLoadError,
   ]?
+  mut model_http_transport : NativeModelCooperativeHttp?
   mut ready : Bool
   mut closed : Bool
 }
@@ -223,6 +224,7 @@ fn local_runtime_empty(
     command_crypto_member: None,
     command_model_http_member: None,
     model_http_load: None,
+    model_http_transport: None,
     ready: false,
     closed: false,
   }
@@ -923,6 +925,7 @@ pub fn NativeLocalPackagedRuntime::close(
     self.local_runtime_close_originals(),
   )
   if result is Ok(_) {
+    self.model_http_transport = None
     self.closed = true
   }
   result
