@@ -1096,6 +1096,19 @@ export async function observeInstalledNativeModel<Image extends {role: string}>(
         requireSends(1);
       }
       assert.deepEqual(await observeCustody(), custody, 'Cold status changed original Run or Model custody');
+      const cancel = await cli('cancel-terminal', ['cancel', '--ref-file', 'run-ref.json',
+        '--submission-ref-file', 'submission.json', '--cancel-id', 'original-model-terminal',
+        '--expected-revision', terminalRun.controlRevision, '--operation-attempt-id', 'model-terminal-cancel']);
+      const cancelled = JSON.parse(cancel.stdout);
+      assert.equal(cancelled.action, 'already_terminal');
+      assert.equal(cancelled.recordedControlRevision, terminalRun.controlRevision);
+      assert.deepEqual(cancel.events, []);
+      const afterCancel = await cli('status-after-terminal-cancel', referenceArgs('run-ref.json'));
+      const retained = JSON.parse(afterCancel.stdout) as SavedReference;
+      assert.deepEqual(retained.state, wrapper.state);
+      assert.equal(retained.controlRevision, terminalRun.controlRevision);
+      assert.notEqual(cancel.pid, started.pid);
+      assert.deepEqual(afterCancel.events, []);
       requireSends(1);
       assert.equal(new Set(phases.map(phase => phase.pid)).size, phases.length);
       return {image: modelImage, fixture: 'controlled-loopback-tls-terminal', status: terminal.status, admittedItems: terminal.items,
