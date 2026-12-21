@@ -443,6 +443,7 @@ pub fn ClientEffectWaitingOriginal::pending_index_original(
     checkpoint: checkpoint.artifact,
     request_id: None,
     prepared_invocation_cid: None,
+    cancelled: false,
     targets,
   })
 }

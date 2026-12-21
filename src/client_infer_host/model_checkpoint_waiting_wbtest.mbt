@@ -515,6 +515,7 @@ test "Model waiting requires the exact original Run and commits the scoped index
     checkpoint: effect,
     request_id: None,
     prepared_invocation_cid: None,
+    cancelled: false,
     targets: [{ namespace_name: "client_runs", key: "effect-run", }],
   }
   let effect_index = @publication_host.client_checkpoint_pending_insert(
@@ -533,8 +534,32 @@ test "Model waiting requires the exact original Run and commits the scoped index
   }
   let model_index = index_row(mutations[2])
   let effect_index = index_row(effect_index)
+  let namespace_id = @publication.run_definition_namespace(run.definition).unwrap()
+  let decode_waiting = (row : @publication_host.ClientJournalPhysicalRow) => {
+    @publication_host.decode_native_client_run_journal_row_with_checkpoint_companion(
+      row.body,
+      None,
+    )
+    .map(decoded => (decoded.0, decoded.1, decoded.2, decoded.3))
+    .map_err(_ => 8)
+  }
+  let pending_model = (read_original, observed_at) => {
+    @publication_host.read_client_pending_run_checkpoint(
+      namespace_id,
+      field_cid,
+      store_binding,
+      locator,
+      read_original,
+      decode_waiting,
+      (_, cid) => Ok(cid == scope_cid),
+      9,
+      (_, _, _) => Ok(()),
+      _ => Ok(()),
+      observed_at~,
+    )
+  }
   let page = @publication_host.client_checkpoint_pending_page(field_cid, "", 2).unwrap()
-  let list = rows => {
+  let list = (rows, read_original) => {
     let page_wire = @encode.writer(16384, 256, 8)
     page
     .write(
@@ -542,9 +567,8 @@ test "Model waiting requires the exact original Run and commits the scoped index
       rows,
       selected => {
         if selected.order.key == model_index.order.key {
-          lookup(locator, field_cid, store_binding).bind(waiting => {
-            match
-              waiting.pending_index_original(observation_wire, (_, _, _) => true) {
+          pending_model(read_original, None).bind(waiting => {
+            match waiting {
               Some(model) => Ok(model)
               None => Err(9)
             }
@@ -558,16 +582,15 @@ test "Model waiting requires the exact original Run and commits the scoped index
     )
     .map(_ => @encode.finish(page_wire))
   }
-  let mixed = list([model_index, effect_index]).unwrap()
+  let mixed = list([model_index, effect_index], read).unwrap()
   assert_true(mixed.contains(body))
   assert_true(mixed.contains("effect-original"))
   model_row.val = { ..waiting_row, revision: 4L, body: before.body, }
-  assert_true(list([model_index, effect_index]) is Err(9))
-  let remaining = list([effect_index]).unwrap()
+  assert_true(list([model_index, effect_index], read) is Err(9))
+  let remaining = list([effect_index], read).unwrap()
   assert_true(remaining.contains("effect-original"))
   assert_false(remaining.contains("model-original"))
   model_row.val = waiting_row
-  let namespace_id = @publication.run_definition_namespace(run.definition).unwrap()
   guard @publication_host.prepare_client_cancellation_journal_append(
       request,
       namespace_id,
@@ -606,30 +629,31 @@ test "Model waiting requires the exact original Run and commits the scoped index
       run_observation_originals=observation,
     ).unwrap(),
   }
+  let read_cancelled : (String, String) -> Result[
+    @publication_host.ClientJournalPhysicalRow?,
+    Int32,
+  ] = (namespace_name, key) => {
+    if key == cancel_key && namespace_name == "client_cancellations" {
+      Ok(Some({ key, revision: 0L, body: cancel_body, }))
+    } else if key == cancel_key && namespace_name == "client_cancel_originals" {
+      Ok(Some({ key, revision: 0L, body: witness, }))
+    } else {
+      read(namespace_name, key)
+    }
+  }
+  let after_cancel = list([model_index, effect_index], read_cancelled).unwrap()
+  assert_false(after_cancel.contains("model-original"))
+  assert_true(after_cancel.contains("effect-original"))
+  assert_true(pending_model(read_cancelled, Some(at)) is Ok(None))
+  assert_true(list([model_index, effect_index], read) is Err(_))
   let select_cancelled = close_cancelled_model => {
     @publication_host.read_client_checkpoint_review_original(
       namespace_id,
       field_cid,
       store_binding,
       locator,
-      (namespace_name, key) => {
-        if key == cancel_key && namespace_name == "client_cancellations" {
-          Ok(Some({ key, revision: 0L, body: cancel_body, }))
-        } else if key == cancel_key &&
-          namespace_name == "client_cancel_originals" {
-          Ok(Some({ key, revision: 0L, body: witness, }))
-        } else {
-          read(namespace_name, key)
-        }
-      },
-      row => {
-        @publication_host.decode_native_client_run_journal_row_with_checkpoint_companion(
-          row.body,
-          None,
-        )
-        .map(decoded => (decoded.0, decoded.1, decoded.2, decoded.3))
-        .map_err(_ => 8)
-      },
+      read_cancelled,
+      decode_waiting,
       9,
       (_, _, _) => Ok(()),
       _ => Ok(()),

@@ -36,6 +36,7 @@ pub(all) struct ClientCheckpointPendingOriginal {
   checkpoint : @checkpoint.SealedCheckpoint
   request_id : String?
   prepared_invocation_cid : String?
+  cancelled : Bool
   targets : FixedArray[ClientJournalPhysicalKey]
 }
 
@@ -151,8 +152,13 @@ pub fn[E] read_client_pending_run_checkpoint(
       }
     })
   }
+  let cancelled = run.cancellation_requested()
+  let revision = location.waiting_revision + (if cancelled { 1L } else { 0L })
+  // A cancelled Model's ordered row remains owned by the waiting-exit Write
+  // until physical stop. Authenticate it for pagination without listing it.
   if location.state is ArchivedCheckpointLocator(_) ||
-    row.revision != location.waiting_revision {
+    row.revision != revision ||
+    (cancelled && observed_at is Some(_)) {
     return Ok(None)
   }
   read_active_model_waiting(
@@ -168,6 +174,7 @@ pub fn[E] read_client_pending_run_checkpoint(
     custody_lost,
     fund,
     fund_task_read=Some(fund_task_read),
+    cancelled~,
   ).bind(waiting => {
     read_pending_model_metadata(
       waiting, run, observation, observed_at, read_model_scope, custody_lost, fund,
@@ -604,7 +611,7 @@ pub fn[E] ClientCheckpointPendingPage::write(
               Err(_) => return Err(custody_lost)
             }
         }
-        if visible && !original.write_summary(writer) {
+        if visible && !original.cancelled && !original.write_summary(writer) {
           return Err(custody_lost)
         }
         after_key = row.order.key

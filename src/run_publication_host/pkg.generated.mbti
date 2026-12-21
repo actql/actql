@@ -4893,6 +4893,7 @@ pub(all) struct ClientCheckpointPendingOriginal {
   checkpoint : @checkpoint_runtime.SealedCheckpoint
   request_id : String?
   prepared_invocation_cid : String?
+  cancelled : Bool
   targets : FixedArray[ClientJournalPhysicalKey]
 }
 pub fn ClientCheckpointPendingOriginal::write_summary(Self, @encode_core.Writer) -> Bool raise
