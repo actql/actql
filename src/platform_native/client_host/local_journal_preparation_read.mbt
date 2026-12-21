@@ -102,13 +102,23 @@ fn NativeLocalJournalCapture::begin_original_read(
   if !opened_here {
     host.journal.admitted_adoption = None
     native_timing_count(32)
+    let changed = Ref(false)
+    let account_changed_in_place = match host.session.retained_product {
+      Some(product) if product.operator_settings is Some(_) => Some(changed)
+      _ => None
+    }
     match
       original.check_journal_current(
         host,
         retained_runtime=resume_result is Some(_),
+        account_changed_in_place~,
       ) {
       Err(issue) => {
-        self.read_operation_issue = Some(issue)
+        // A returned Read can observe the same adopted Account afresh. The
+        // next entry still requires the exact bytes and the full original fence.
+        if !(issue is SourceChanged && changed.val) {
+          self.read_operation_issue = Some(issue)
+        }
         return Err(issue)
       }
       Ok(_) => ()

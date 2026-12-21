@@ -45,7 +45,7 @@ export async function observeAdoptedRead(directory: string, input: AdoptedReadIn
   return observeReadProcess(child, directory, input, name, logName, expectedExitStatus);
 }
 
-async function prepareReadInstallation(directory: string, entrance: AdoptedReadInput['entrance'],
+export async function prepareReadInstallation(directory: string, entrance: AdoptedReadInput['entrance'],
   {resultName = 'answer', valuesMaxRows}: {resultName?: string; valuesMaxRows?: number} = {}) {
   const packedAdopter = process.env.ACTQL_TEST_VALUES_HOST_ADOPTER;
   const adopter = packedAdopter ?? fileURLToPath(new URL('./adopted-values-host.mjs', import.meta.url));

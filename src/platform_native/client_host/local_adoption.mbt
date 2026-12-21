@@ -318,6 +318,7 @@ pub fn begin_native_local_host_adoption(
 fn NativeLocalAdoptionSession::check_original(
   self : NativeLocalAdoptionSession,
   construction~ : ((@authorization.AccountConfigurationConstruction) -> Bool)? = None,
+  account_changed_in_place~ : Ref[Bool]? = None,
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
   if self.closed {
     return Err(Closed)
@@ -329,7 +330,7 @@ fn NativeLocalAdoptionSession::check_original(
     return Err(failure.issue())
   }
   self
-  .check_original_after_read_custody(construction~)
+  .check_original_after_read_custody(construction~, account_changed_in_place~)
   .map_err(issue => self.retain_read_issue(issue))
 }
 
@@ -337,6 +338,7 @@ fn NativeLocalAdoptionSession::check_original(
 fn NativeLocalAdoptionSession::check_original_after_read_custody(
   self : NativeLocalAdoptionSession,
   construction~ : ((@authorization.AccountConfigurationConstruction) -> Bool)? = None,
+  account_changed_in_place~ : Ref[Bool]? = None,
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
   if self.closed {
     return Err(Closed)
@@ -360,7 +362,8 @@ fn NativeLocalAdoptionSession::check_original_after_read_custody(
   if intent != self.intent_body {
     return Err(SourceChanged)
   }
-  match self.check_account_source_original(construction) {
+  match
+    self.check_account_source_original(construction, account_changed_in_place~) {
     Ok(_) => ()
     Err(issue) => return Err(issue)
   }
@@ -380,24 +383,39 @@ fn NativeLocalAdoptionSession::check_original_after_read_custody(
 fn NativeLocalAdoptionSession::check_account_source_original(
   self : Self,
   construction : ((@authorization.AccountConfigurationConstruction) -> Bool)?,
+  account_changed_in_place~ : Ref[Bool]? = None,
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
-  guard self.source_root.verify_generation(
-    self.source_name,
-    self.source_generation,
-  ) else {
+  guard self.source_root.inspect_generation(self.source_name)
+    is Ok(Some(selected)) else {
+    return Err(SourceChanged)
+  }
+  let original = self.source_generation
+  if selected != original {
+    if account_changed_in_place is Some(changed) &&
+      selected.device == original.device &&
+      selected.inode == original.inode {
+      changed.val = true
+    }
     return Err(SourceChanged)
   }
   let (source, observed) = match
     local_account_read(
       self.source_root,
       self.source_name,
-      Some(self.source_generation.size),
+      Some(original.size),
       construction,
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  if source != self.source_body || observed != self.source_generation {
+  if observed != original {
+    return Err(SourceChanged)
+  }
+  if source != self.source_body {
+    if account_changed_in_place is Some(changed) &&
+      self.source_root.verify_generation(self.source_name, original) {
+      changed.val = true
+    }
     return Err(SourceChanged)
   }
   Ok(())
