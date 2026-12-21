@@ -370,51 +370,20 @@ fn[T] Result::require_native_local_effect_proposal(
 }
 
 ///|
-// Called in the original retained Request. Each Result is exported once;
-// multiple Effect members borrow its exact completed receipt and snapshot.
-pub fn prepare_native_local_direct_effect_proposals(
+/// Pin the original DAG Results and fund their shared inventory before any
+/// connector opens a target or constructs its requests.
+fn prepare_original_effect_proposal_inputs(
   run : @local.ClientInstalledManagedRun,
   original : NativeLocalDirectEffectProposalInputs,
-  retention : @publication.PublicationContract,
   max_bytes : Int32,
   retain : (NativeLocalEffectProposals) -> Unit,
   report : (NativeLocalEffectProposalIssue) -> Unit,
-) -> (
-  NativeLocalEffectProposals,
-  @publication.RunEvidenceValue,
-  @publication.PublicationContract,
-  @host.PublicationOutputExportLimits,
-) raise NativeLocalEffectProposalStop {
-  let {
-    first,
-    prepared,
-    plan,
-    capture_recipes,
-    direct,
-    captured,
-    host,
-    execution,
-    acquisition,
-  } = original
-  guard first._retained_models.is_empty() &&
-    capture_recipes.length() == 2 &&
-    direct.publication_originals() is Some((observation, invocation)) else {
-    raise NativeLocalEffectProposalStop::Unavailable
-  }
+) -> (NativeLocalEffectProposals, @host.PublicationOutputExportLimits, Int32) raise NativeLocalEffectProposalStop {
+  let { first, prepared, plan, captured, host, .. } = original
   let request = first.request
   let limits = @local.installed_effect_managed_publication_limits(
     run, prepared, request, plan, max_bytes,
   ).unwrap_or_else(() => raise NativeLocalEffectProposalStop::ResultUnavailable)
-  let wire = limits.payload_wire
-  let effect_limits = @host.client_standard_effect_computation_limits().effects
-  // The compact Values row bound is independent of the static dependency
-  // bodies and the Result Manifest. Use the existing Effect admission policy
-  // for those CREATE originals; construction still quotes their actual extent.
-  let (metadata_nodes, metadata_depth) = if first.is_mock_values_create() {
-    (effect_limits.max_admission_nodes, effect_limits.max_admission_depth)
-  } else {
-    (wire.max_nodes, wire.max_depth)
-  }
   let installed = @builtin.configured_local_module(
     @builtin.configured_host_modules(host),
   ).unwrap_or_else(() => raise NativeLocalEffectProposalStop::ResultUnavailable)
@@ -452,31 +421,105 @@ pub fn prepare_native_local_direct_effect_proposals(
     let proposal = @strategy.prepare_captured_effect_proposal_plan(
         inputs,
         index,
-        wire.max_columns,
-        effect_limits.max_work,
+        limits.payload_wire.max_columns,
+        @host.client_standard_effect_computation_limits().effects.max_work,
       )
       .map_err(issue => NativeLocalEffectProposalIssue::Proposal(issue))
       .require_native_local_effect_proposal(report)
     held.members.push(native_local_effect_proposal_member(proposal))
   }
-  let operation = native_local_effect_capture_operation(
-      run, prepared, request, plan, 0,
+  (held, limits, unit)
+}
+
+///|
+// Called in the original retained Request. Each Result is exported once;
+// multiple Effect members borrow its exact completed receipt and snapshot.
+pub fn prepare_native_local_direct_effect_proposals(
+  run : @local.ClientInstalledManagedRun,
+  original : NativeLocalDirectEffectProposalInputs,
+  retention : @publication.PublicationContract,
+  max_bytes : Int32,
+  retain : (NativeLocalEffectProposals) -> Unit,
+  report : (NativeLocalEffectProposalIssue) -> Unit,
+) -> (
+  NativeLocalEffectProposals,
+  @publication.RunEvidenceValue,
+  @publication.PublicationContract,
+  @host.PublicationOutputExportLimits,
+) raise NativeLocalEffectProposalStop {
+  let {
+    first,
+    prepared,
+    plan,
+    capture_recipes,
+    direct,
+    captured,
+    execution,
+    acquisition,
+    ..
+  } = original
+  let (held, limits, unit) = prepare_original_effect_proposal_inputs(
+    run, original, max_bytes, retain, report,
+  )
+  let registered = capture_recipes.is_empty() &&
+    acquisition.captured_inputs.is_empty() &&
+    first._retained_models.is_empty() &&
+    held.members.length() == 1 &&
+    @local.installed_effect_managed_plan_has_host_input(plan)
+  guard (registered || capture_recipes.length() == 2) &&
+    direct.publication_originals() is Some((observation, invocation)) else {
+    raise NativeLocalEffectProposalStop::Unavailable
+  }
+  let request = first.request
+  let bridge = held.bridge_limits
+  let inputs = held.inputs
+  let wire = limits.payload_wire
+  let effect_limits = @host.client_standard_effect_computation_limits().effects
+  // The compact Values row bound is independent of the static dependency
+  // bodies and the Result Manifest. Use the existing Effect admission policy
+  // for those CREATE originals; construction still quotes their actual extent.
+  let (metadata_nodes, metadata_depth) = if first.is_source_free_create() {
+    (effect_limits.max_admission_nodes, effect_limits.max_admission_depth)
+  } else {
+    (wire.max_nodes, wire.max_depth)
+  }
+  let projection_workspace = if registered {
+    let projection = @strategy.captured_effect_create_proposal_assignment_count(
+        held.members[0].plan,
+      )
+      .bind(fields => {
+        @local.installed_effect_capture_field_projection_workspace(
+          fields,
+          wire.max_depth,
+        )
+      })
+      .unwrap_or_else(() => raise NativeLocalEffectProposalStop::Unavailable)
+    @execution.execution_capacity_execution_bytes(projection)
+  } else {
+    0L
+  }
+  let construction = if registered {
+    NativeLocalEffectCaptureConstruction::registered(
+      run, prepared, request, plan, inputs,
     )
+  } else {
+    let operation = native_local_effect_capture_operation(
+        run, prepared, request, plan, 0,
+      )
+      .map_err(issue => NativeLocalEffectProposalIssue::Managed(issue))
+      .require_native_local_effect_proposal(report)
+    held.members[0].capture_operation = Some(operation)
+    let recipe = capture_recipes[0]
+    @local.prepare_installed_effect_capture_recipe_extent(
+      "native.mock.file.capture", recipe,
+    )
+    .bind(extent => {
+      @local.begin_installed_effect_operation_input(operation, extent)
+    })
     .map_err(issue => NativeLocalEffectProposalIssue::Managed(issue))
     .require_native_local_effect_proposal(report)
-  held.members[0].capture_operation = Some(operation)
-  let recipe = capture_recipes[0]
-  @local.prepare_installed_effect_capture_recipe_extent(
-    "native.mock.file.capture", recipe,
-  )
-  .bind(extent => {
-    @local.begin_installed_effect_operation_input(operation, extent)
-  })
-  .map_err(issue => NativeLocalEffectProposalIssue::Managed(issue))
-  .require_native_local_effect_proposal(report)
-  let construction = NativeLocalEffectCaptureConstruction::new(
-    operation, recipe,
-  )
+    NativeLocalEffectCaptureConstruction::new(operation, recipe)
+  }
   held.construction = Some(construction)
   let admission = @host.client_effect_allowed_run_admission(first.allowed)
   let (_, policy, _) = @publication.resolve_run_local_result_context(
@@ -545,7 +588,7 @@ pub fn prepare_native_local_direct_effect_proposals(
     }
     None => {
       guard direct._retained_values_publication is Some(_) &&
-        first.is_mock_values_create() &&
+        first.is_source_free_create() &&
         unit == 0 &&
         captured_import is None else {
         raise NativeLocalEffectProposalStop::InvocationUnavailable
@@ -584,6 +627,13 @@ pub fn prepare_native_local_direct_effect_proposals(
       let result = @strategy.captured_effect_local_result_at(inputs, index).unwrap()
       if @strategy.captured_effect_local_result_stage(result) != stage {
         continue
+      }
+      if registered {
+        @local.reserve_installed_effect_registered_capture_result(
+          run, prepared, request, plan, inputs, index, limits,
+        )
+        .map_err(issue => NativeLocalEffectProposalIssue::Managed(issue))
+        .require_native_local_effect_proposal(report)
       }
       let entry = native_local_effect_unit_result(index)
       held.unit_results.push(entry)
@@ -640,8 +690,15 @@ pub fn prepare_native_local_direct_effect_proposals(
       let preparation = @strategy.captured_effect_local_result_export_preparation(
         exported,
       )
+      let fund_metadata = if registered {
+        Some(capacity => construction.prepare_body(report, Some(capacity)))
+      } else {
+        None
+      }
       while !@execution.advance_completed_result_relation_export(
-              preparation, 31,
+              preparation,
+              31,
+              before_metadata=fund_metadata,
             )
             .map_err(issue => NativeLocalEffectProposalIssue::Completed(issue))
             .require_native_local_effect_proposal(report).0 {
@@ -653,6 +710,28 @@ pub fn prepare_native_local_direct_effect_proposals(
         .map_err(issue => NativeLocalEffectProposalIssue::Completed(issue))
         .require_native_local_effect_proposal(report)
       entry.stream = Some(stream)
+      let funding = if registered {
+        Some(construction.export_row_funding(0L, report))
+      } else {
+        None
+      }
+      let before_emit = funding.map(value => value.0)
+      let before_decode = funding.map(value => value.1)
+      let before_encode = funding.map(value => {
+        fn(bytes, nodes, depth, prior) {
+          construction.prepare_body(
+            report,
+            native_effect_proposal_write_workspace(
+              value.2.val,
+              projection_workspace,
+              bytes,
+              nodes,
+              depth,
+              prior,
+            ),
+          )
+        }
+      })
       // The funded JSON row bounds all decoded UTF-16 keys and values.
       // A per-value text limit cannot bound this aggregate decode.
       while @execution.next_completed_output_export_canonical_row(
@@ -660,6 +739,9 @@ pub fn prepare_native_local_direct_effect_proposals(
               wire.max_nodes,
               wire.max_depth,
               wire.max_bytes,
+              before_decode~,
+              before_emit~,
+              before_measure=before_emit,
             )
             .map_err(issue => NativeLocalEffectProposalIssue::Completed(issue))
             .require_native_local_effect_proposal(report)
@@ -668,6 +750,11 @@ pub fn prepare_native_local_direct_effect_proposals(
           if @strategy.captured_effect_local_result_matches_member(
               inputs, index, effect_index,
             ) {
+            if funding is Some(quoted) {
+              construction
+              .reserve_proposal_projection(quoted.2.val, projection_workspace)
+              .require_native_local_effect_proposal(report)
+            }
             let values = @strategy.project_captured_effect_proposal_row(
                 proposal.plan,
                 row,
@@ -677,14 +764,24 @@ pub fn prepare_native_local_direct_effect_proposals(
                 wire.max_bytes,
                 wire.max_nodes,
                 wire.max_depth,
+                before_encode~,
               )
               .map_err(issue => NativeLocalEffectProposalIssue::Proposal(issue))
               .require_native_local_effect_proposal(report)
-            proposal.rows.push(values)
+            if registered {
+              construction
+              .append_proposal_row(proposal.rows, values)
+              .require_native_local_effect_proposal(report)
+            } else {
+              proposal.rows.push(values)
+            }
           }
         }
       }
-      let (receipt, _) = @execution.finish_completed_relation_export(stream)
+      let (receipt, _) = @execution.finish_completed_relation_export(
+          stream,
+          before_finish=fund_metadata,
+        )
         .map_err(issue => NativeLocalEffectProposalIssue::Completed(issue))
         .require_native_local_effect_proposal(report)
       entry.receipt = Some(receipt)
@@ -839,6 +936,12 @@ pub fn prepare_native_local_direct_effect_proposals(
     } else {
       held._retained_direct_source_manifest = Some(manifest)
     }
+  }
+  if registered {
+    construction
+    .yield_returned_workspace()
+    .map_err(issue => NativeLocalEffectProposalIssue::Managed(issue))
+    .require_native_local_effect_proposal(report)
   }
   (held, observation, invocation, limits)
 }

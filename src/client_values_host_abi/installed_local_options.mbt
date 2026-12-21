@@ -218,8 +218,9 @@ pub fn client_admit_installed_local_options(
           let value = installed_local_option_own(installation, field)
           match field {
             "directory" if installed_local_option_is_directory(value) => ()
-            "resolveSourceSecret" if installed_local_option_is_callback(value) =>
-              ()
+            "resolveSourceSecret" | "resolveEffectSecret" if installed_local_option_is_callback(
+                value,
+              ) => ()
             "sourceProfilePath" if installed_local_option_is_directory(value) =>
               source_profile = Some(installed_local_option_text(value))
             "modelSdkRegistrations" if installed_local_sdk_registrations_shape(

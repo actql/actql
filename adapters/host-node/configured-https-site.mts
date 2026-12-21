@@ -1,9 +1,10 @@
 import {acquisitionOutcome, declaredReadRefusal} from '../host-common/acquisition-outcome.mjs';
 import {checked} from '../host-common/runtime-result.mjs';
-import {closeInstalledAccountConstruction, completeInstalledSourceInitialization,
+import {borrowInstalledSourceInitialization, closeInstalledAccountConstruction, completeInstalledSourceInitialization,
   createInstalledHostServices, retireInstalledSourceInitialization} from './installed-host-services.mjs';
 import {readInstalledSourceEnvironment} from './installed-funded-environment.mjs';
 import {loadAdoptedInstalledEffect} from './installed-effect.mjs';
+import {borrowInstalledRowEffectCreateTargets, installedRowEffectMappingAccess} from './installed-row-effect.mjs';
 import {loadInstalledSource} from './installed-source.mjs';
 import {installedRuntimeBundleCid} from './source-profile-json.mjs';
 import type {createInstalledRowSource} from './installed-row-source.mjs';
@@ -13,7 +14,8 @@ import type {ResourceDiscoveryHandler, ResourceDiscoveryRequest, ResourceDiscove
 type Load = Parameters<typeof loadInstalledSource>[1];
 export type ConfiguredHttpsSiteRuntime = Load['moon'] &
   Parameters<typeof createInstalledHostServices>[0]['moon'];
-export type ConfiguredHttpsSitePorts = Pick<Load, 'resolveSecret' | 'runtimeUrl'>;
+export type ConfiguredHttpsSitePorts = Pick<Load, 'resolveSecret' | 'runtimeUrl'> &
+  Readonly<{resolveEffectSecret?: Load['resolveSecret']}>;
 type SiteDocuments = Readonly<{profile: string; site_file: string; site: Uint8Array; principal: string}>;
 type EffectDocuments = SiteDocuments & Readonly<{
   publication_file: string; publication: Uint8Array; registration: string;
@@ -33,6 +35,8 @@ type SiteAdapter = Pick<Awaited<ReturnType<typeof createInstalledRowSource>>,
   'managedEffectPlanSelection' | 'openPhysicalCapture' | 'prepareKeyed' | 'openKeyed'>;
 type Source = Awaited<ReturnType<typeof loadInstalledSource>> & Partial<SiteAdapter> &
   Readonly<{discovery?: ResourceDiscoveryHandler}>;
+type RegisteredEffect = Awaited<ReturnType<typeof loadAdoptedInstalledEffect>>;
+type EffectPlan = NonNullable<RegisteredEffect['prepareManagedPlan']>;
 export type ConfiguredHttpsRuntimeIo = Readonly<{
   begin(bytes: bigint): unknown;
   charge(operation: unknown, bytes: bigint): unknown;
@@ -63,7 +67,10 @@ function failedRead(cause: unknown) {
 export function configuredHttpsSite(runtime: ConfiguredHttpsSiteRuntime, ports?: ConfiguredHttpsSitePorts) {
   let services: ReturnType<typeof createInstalledHostServices> | undefined;
   let source: Source | undefined;
-  let effect: Awaited<ReturnType<typeof loadAdoptedInstalledEffect>> | undefined;
+  let effect: RegisteredEffect | undefined;
+  let effectMaterial: Readonly<{input: SiteDocuments; publication: unknown; checker: unknown;
+    access: NonNullable<ReturnType<typeof installedRowEffectMappingAccess>>;
+    prepareManagedPlan: EffectPlan | undefined}> | undefined;
   let closing = false;
   const discoveryLifetime = new AbortController();
   const discoveryReads = new Set<Promise<unknown>>();
@@ -101,13 +108,18 @@ export function configuredHttpsSite(runtime: ConfiguredHttpsSiteRuntime, ports?:
           profile: selected.profile, siteFile: selected.site_file, site: selected.site,
           publicationFile: selected.publication_file, publication: selected.publication,
           registration: selected.registration, current: assertCurrent,
-        }, options);
+        }, {...options, resolveSecret: ports?.resolveEffectSecret ?? ports?.resolveSecret});
       }
       const loaded = source === undefined ? effect?.environmentWire : source.environmentOriginal;
       if (loaded === undefined) throw new Error('ForeignInstalledEnvironmentOriginal');
       const environment = readInstalledSourceEnvironment(services, runtime, loaded);
       const publication = checked(original.prepare_publication(environment.admitted));
       completeInstalledSourceInitialization(services, input, publication, environment.wire, environment);
+      if (source === undefined && effect !== undefined) {
+        const access = installedRowEffectMappingAccess(effect);
+        if (access !== undefined) effectMaterial = {input, checker: environment.admitted, publication, access,
+          prepareManagedPlan: effect.prepareManagedPlan};
+      }
       return true;
     },
     async discover(input: ResourceDiscoveryRequest, visible: ResourceDiscoveryVisibility) {
@@ -132,6 +144,63 @@ export function configuredHttpsSite(runtime: ConfiguredHttpsSiteRuntime, ports?:
       let keyedPreparation: ReturnType<NonNullable<SiteAdapter['prepareKeyed']>> | undefined;
       return {
         abort() {queueMicrotask(() => stop.abort());},
+        borrowEffectMapping(visible: (connection: string, resource: string) => boolean) {
+          const material = effectMaterial;
+          const originalEffect = effect;
+          if (closing || sourceSignal.aborted || services === undefined || material === undefined || originalEffect === undefined ||
+              !material.access.resources.every(resource => visible(material.access.connection, resource))) return undefined;
+          const borrowed = borrowInstalledSourceInitialization(services, material.input, material.publication);
+          if (borrowed === undefined) return undefined;
+          let targets: ReturnType<typeof borrowInstalledRowEffectCreateTargets> | 'opening' | undefined;
+          const returnTarget = async (loan: ReturnType<typeof borrowInstalledRowEffectCreateTargets>) => {
+            if (targets !== loan) return true;
+            if (!await loan.close()) return false;
+            if (targets === loan) targets = undefined;
+            return true;
+          };
+          return Object.freeze({
+            original() {
+              const publication = borrowed.environment();
+              if (publication !== material.publication) {
+                throw new Error('ForeignInstalledEnvironmentOriginal');
+              }
+              return {environment: material.checker, publication};
+            },
+            prepareSourceFree(facts: Parameters<EffectPlan>[0], inputs: Parameters<EffectPlan>[1]) {
+              borrowed.environment();
+              return material.prepareManagedPlan?.(facts, inputs);
+            },
+            borrowCreateTargets(input: Omit<Parameters<typeof borrowInstalledRowEffectCreateTargets>[1], 'signal'>) {
+              borrowed.environment();
+              if (targets !== undefined) throw new Error('InstalledEffectTargetCleanupPending');
+              targets = 'opening';
+              let loan: ReturnType<typeof borrowInstalledRowEffectCreateTargets>;
+              try {
+                loan = borrowInstalledRowEffectCreateTargets(originalEffect, {
+                  ...input, signal: sourceSignal,
+                  current() {
+                    borrowed.environment();
+                    return input.current();
+                  },
+                });
+              } catch (cause) {
+                targets = undefined;
+                throw cause;
+              }
+              targets = loan;
+              return Object.freeze({
+                observe: loan.observe,
+                close: () => returnTarget(loan),
+              });
+            },
+            release() {
+              if (targets !== undefined) throw new Error('InstalledEffectTargetCleanupPending');
+              return borrowed.release();
+            },
+            returnTargets: () => targets === 'opening' ? Promise.resolve(false)
+              : targets === undefined ? Promise.resolve(true) : returnTarget(targets),
+          });
+        },
         describe(ref: string) {
           if (!source?.admitsSource(ref)) return undefined;
           const connection = source.sourceAccess?.connection;
@@ -195,6 +264,7 @@ export function configuredHttpsSite(runtime: ConfiguredHttpsSiteRuntime, ports?:
     },
     async close() {
       discoveryLifetime.abort();
+      effectMaterial = undefined;
       await Promise.allSettled(discoveryReads);
       if (effect !== undefined) {
         await effect.close();

@@ -415,7 +415,7 @@ pub async fn NativeOriginalModelResumeExecution::drive_work_in_original_read(
   entered_business : (Bool) -> Unit,
   yield_turn~ : async () -> Bool noraise = () => true,
 ) -> Result[NativeCompletedOriginalModelWork, NativeOriginalModelDriveIssue] noraise {
-  self.operation.with_original_model_work(
+  self.operation.with_original_controlled_work(
     self.namespace_id,
     @host.client_request_authority_scope_cid(self.request),
     @publication.publication_contract_identity(

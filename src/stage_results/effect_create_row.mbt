@@ -30,6 +30,7 @@ pub fn effect_create_row_intended_changes_wire(
   max_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
+  before_encode~ : ((Int32, Int32, Int32) -> Bool)? = None,
 ) -> Result[String, EffectCreateRowIssue] {
   if max_fields < 0 ||
     max_work < 0 ||
@@ -41,10 +42,8 @@ pub fn effect_create_row_intended_changes_wire(
   guard @json.object_field_count(source_row) is Some(row_width) else {
     return Err(InvalidRow)
   }
-  let count = match (terminal.row_fields, terminal.values) {
-    (Some(fields), None) => @environment.mapping_row_fields_count(fields)
-    (None, Some(values)) => @decode.object_length(values).unwrap()
-    _ => return Err(InvalidRow)
+  guard effect_create_row_assignment_count(terminal) is Some(count) else {
+    return Err(InvalidRow)
   }
   let rule_count = effect_mapping_rule_count(literals.rules)
   let literal_count = effect_mapping_literal_count(literals)
@@ -132,24 +131,56 @@ pub fn effect_create_row_intended_changes_wire(
   }
   changes.sort_by((left, right) => @canonical.compare_utf16(left.0, right.0))
   let output = try {
-    let writer = @encode.writer(max_bytes, max_nodes, max_depth)
-    @encode.begin_object(writer)
-    @encode.key(writer, "state")
-    @encode.string_value(writer, "present")
-    @encode.key(writer, "value")
-    @encode.begin_object(writer)
-    for (target, value) in changes {
-      @encode.key(writer, target)
-      match value {
-        Source(value) => @json.emit_value(value, writer)
-        Literal(value) => @value.emit_checked_wire_value(value, writer)
+    if before_encode is Some(fund) {
+      let (bytes, nodes, depth) = {
+        let measured = @encode.measuring_writer(max_bytes, max_nodes, max_depth)
+        defer @encode.cancel_writer(measured)
+        emit_effect_create_changes(measured, changes)
+        @encode.finish_measurement_usage(measured)
+      }
+      if !fund(bytes, nodes, depth) {
+        return Err(OutputLimit)
       }
     }
-    @encode.end_object(writer)
-    @encode.end_object(writer)
+    let writer = @encode.writer(max_bytes, max_nodes, max_depth)
+    defer @encode.cancel_writer(writer)
+    emit_effect_create_changes(writer, changes)
     @encode.finish(writer)
   } catch {
     _ => return Err(OutputLimit)
   }
   Ok(output)
+}
+
+///|
+/// The checked Mapping supplies the exact number of candidate assignments.
+pub fn effect_create_row_assignment_count(
+  terminal : EffectCreateRowTerminal,
+) -> Int32? {
+  match (terminal.row_fields, terminal.values) {
+    (Some(fields), None) => Some(@environment.mapping_row_fields_count(fields))
+    (None, Some(values)) => @decode.object_length(values)
+    _ => None
+  }
+}
+
+///|
+fn emit_effect_create_changes(
+  writer : @encode.Writer,
+  changes : Array[(String, EffectCreateChangeValue)],
+) -> Unit raise @encode.EncodeFailure {
+  @encode.begin_object(writer)
+  @encode.key(writer, "state")
+  @encode.string_value(writer, "present")
+  @encode.key(writer, "value")
+  @encode.begin_object(writer)
+  for (target, value) in changes {
+    @encode.key(writer, target)
+    match value {
+      Source(value) => @json.emit_value(value, writer)
+      Literal(value) => @value.emit_checked_wire_value(value, writer)
+    }
+  }
+  @encode.end_object(writer)
+  @encode.end_object(writer)
 }

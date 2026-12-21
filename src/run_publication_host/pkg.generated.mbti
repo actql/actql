@@ -69,6 +69,10 @@ pub const CLIENT_CONTENT_EVIDENCE_STARTUP_KEY : String = "pending"
 
 pub const CLIENT_CONTENT_EVIDENCE_STARTUP_NAMESPACE : String = "client_content_evidence_startup"
 
+pub const CLIENT_EFFECT_CAPTURE_CUSTODY : String = "effect_capture_custody"
+
+pub const CLIENT_EFFECT_CAPTURE_LOCATOR_BYTES : Int32 = 72
+
 pub const CLIENT_EFFECT_LEDGER_COMPANION_NODES : Int32 = 1120
 
 pub const CLIENT_EFFECT_LEDGER_COMPANION_RECORDS : Int32 = 800
@@ -842,6 +846,8 @@ pub fn client_effect_allowed_run_prepared(ClientEffectAllowedRun) -> @run_public
 pub fn client_effect_allowed_run_result_names(ClientEffectAllowedRun) -> Array[String]
 
 pub fn client_effect_allowed_serialization_run(ClientEffectAllowedRun) -> Result[ClientCompiledRun, ClientCompiledRunIssue]
+
+pub fn client_effect_checkpoint_capture_point(String, String) -> ClientJournalPhysicalKey
 
 pub fn client_effect_combined_source_public_result_evidence_refs(ClientEffectRunMaterials, @physical_strategy_host.CapturedEffectInputs, ClientEffectCombinedSourceUnit, ClientLocalResultArtifact[PreparedClientEffectComputation, ClientEffectLocalRelationSource, ClientEffectLocalArtifactCustody], Int32, @run_publication.PublicationContract, @run_publication.RunEvidenceValue) -> Result[(String, Array[String], String, String, String), ClientEffectLocalResultArtifactIssue]
 
@@ -4023,6 +4029,8 @@ pub fn read_client_combined_debug_park(ClientLocalSavedRunOriginal, String, () -
 
 pub fn[E] read_client_committed_result_in_original(ClientLocalPublicationStoreOriginal, LocalSDKDeliveryDeletionFence, String, @run_publication.CommittedPublicationLimits, ClientLocalRunPolicyOriginal, (ClientJournalPhysicalBodyTarget) -> Result[ClientJournalPhysicalRow?, E], (@run_publication.PublicationContract) -> Result[CommittedReadContext, E], (@run_publication.CommittedPublicationIssue) -> E, E, E, ClientCommittedResultReadShape, captured_retention_key? : ClientJournalPhysicalKey?, select_policy? : (String) -> Result[@run_publication.CapturedEffectDependencyBody, E]) -> Result[ClientCommittedResultRead, E]
 
+pub fn read_client_confirmed_effect_capture_locator(ClientJournalPhysicalKey, ClientJournalPhysicalRow) -> ClientEffectCaptureLocator?
+
 pub fn[E] read_client_effect_checkpoint_original(String, String, String, ClientJournalPhysicalRow, (String, String) -> Result[ClientJournalPhysicalRow?, E], (ClientJournalPhysicalRow) -> Result[(ClientRunJournalEncoding, String?, String?, Bool), E], E, (Int32, Int32, Int32) -> Result[Unit, E], ClientEffectWaitingBinding, fund_material_read? : ((Int64) -> Result[Unit, E])?, before_submission? : ((ClientSubmittedJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue])?) -> Result[ClientEffectCheckpointOriginal?, E]
 
 pub fn[E] read_client_effect_material_journal_packet(String, (String, String) -> Result[ClientJournalPhysicalRow?, E], E, fund_workspace? : ((Int64) -> Result[Unit, E])?) -> Result[ClientEffectMaterialJournalPacket, E]
@@ -5276,6 +5284,14 @@ pub(all) enum ClientEffectCaptureInventoryIssue {
   Dependency(@run_publication.CapturedEffectDependencyIssue)
 }
 
+pub(all) struct ClientEffectCaptureLocator {
+  holding_cid : String
+  ciphertext_cid : String
+  byte_count : Int64
+}
+pub fn ClientEffectCaptureLocator::decode(Bytes) -> Self?
+pub fn ClientEffectCaptureLocator::encode(Self) -> Bytes?
+
 pub struct ClientEffectCaptureOriginal {
   // private fields
 }
@@ -5327,6 +5343,7 @@ pub(all) enum ClientEffectCheckpointOriginal {
   ClosedEffect(ClientEffectClosedOriginal)
 }
 pub fn ClientEffectCheckpointOriginal::confirm_review_original(Self, String, String, @checkpoint_runtime.WireLimits) -> Result[String, ClientCheckpointJournalIssue]
+pub fn ClientEffectCheckpointOriginal::project_saved_answer(Self, @checkpoint_runtime.PersistedCheckpoint, @run_publication.EffectPreviewIdentity, String, @checkpoint_runtime.WireLimits) -> Result[ClientEffectSavedAnswerProjection, ClientCheckpointJournalIssue]
 
 pub(all) enum ClientEffectCheckpointReconciliationIssue {
   Binding(ClientEffectCheckpointBindingIssue)
@@ -5969,6 +5986,13 @@ pub(all) enum ClientEffectRunOriginalsIssue {
   Definition(ClientEffectCompiledRunIssue)
   Materials(ClientEffectRunMaterialsIssue)
 }
+
+pub struct ClientEffectSavedAnswerProjection {
+  preview : @run_publication.EffectPreviewIdentity
+  review : @run_publication.RunEvidenceValue
+  // private fields
+}
+pub fn[E] ClientEffectSavedAnswerProjection::read_receipt_set(Self, FixedArray[FixedArray[ClientEffectDispatchClaim]], (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E], (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue]) -> Result[ClientEffectDispatchReceiptSet, ClientEffectDispatchWriteIssue[E]]
 
 pub struct ClientEffectSavedApplication {
   claim : ClientEffectResolutionResumeClaim

@@ -12,6 +12,7 @@ import {mkdir, mkdtemp, readFile, rm, writeFile} from
 import {createServer} from 'node:https';
 import {registerHooks} from 'node:module';
 import {realpathSync} from 'node:fs';
+import {connect as connectLocal} from '@actql/node';
 import {openInstalledRemoteHttpHost as openAdoptedHttpHost} from '@actql/local-node/http-host';
 import {DatabaseSync} from 'node:sqlite';
 import {userInfo} from 'node:os';
@@ -198,8 +199,9 @@ async function savedModelHost(onCall: () => void) {
   }]}};
 }
 
-async function installation(t: TestContext, {faults = [], commit, existingCombined = false, adopt = false}:
-  {faults?: Faults; commit?: string; existingCombined?: boolean; adopt?: boolean} = {}) {
+async function installation(t: TestContext, {faults = [], commit, existingCombined = false, adopt = false,
+  adoptedTransport = 'https'}: {faults?: Faults; commit?: string; existingCombined?: boolean;
+    adopt?: boolean; adoptedTransport?: 'local' | 'https'} = {}) {
   const {state, api} = await openGithubCommentExchange(t, faults);
   const root = await mkdtemp(join(scratch, 'host-'));
   const closers: Array<() => unknown> = [];
@@ -219,7 +221,7 @@ async function installation(t: TestContext, {faults = [], commit, existingCombin
     : realpathSync(fileURLToPath(new URL('./_build/local-runtime', packageEntry)));
   const source = artifactDirectory === undefined ? root : await writeFiniteValuesOperatorFixture({artifactDirectory,
     artifact: JSON.parse(await readFile(join(artifactDirectory, 'artifact.json'), 'utf8')),
-    directory: hostRoot, configuredHttps: true, resultName: 'answer'});
+    directory: hostRoot, configuredHttps: adoptedTransport === 'https', resultName: 'answer'});
   const sitePath = join(source, 'github-site.json');
   const site = {
     version: INSTALLED_GITHUB_SITE_VERSION, apiOrigin: api.origin,
@@ -345,6 +347,13 @@ async function installation(t: TestContext, {faults = [], commit, existingCombin
     await adoptNativeLocalForTest({runtime: artifactDirectory, directory: hostRoot, configurationDirectory: source});
   }
   const [mapping] = published.mappings;
+  const openLocal = async () => {
+    const client = await connectLocal({mode: 'local', durability: 'durable',
+      installation: {directory: hostRoot, resolveEffectSecret: secret}});
+    const close = () => client.close();
+    closers.push(close);
+    return {as: async () => client, close};
+  };
   // Alter the current generation of the held Effect input after the Host stops.
   const alterEffectInput = async () => {
     const input = observeEffectInput(hostRoot);
@@ -360,7 +369,7 @@ async function installation(t: TestContext, {faults = [], commit, existingCombin
     ...(adopt ? {adopted: {...adoptedAuthorization, accountPath}}
       : {effectProfilePath, authorization: checkpointAuthorization(configuration), owner,
         hostCapacityPolicy: model?.hostCapacityPolicy})});
-  return {api, state, mapping, hostRoot, openHost, coldSaved, alterEffectInput, original, observeJournal,
+  return {api, state, mapping, hostRoot, openHost, openLocal, coldSaved, alterEffectInput, original, observeJournal,
     program: (rows: readonly GithubCommentRow[], options?: Parameters<typeof githubCommentProgram>[2]) =>
       githubCommentProgram(mapping, rows, options)};
 }
@@ -454,6 +463,27 @@ const subjectChecks = (api: Api) => api.seen()
 const confirmationReads = (api: Api) => api.seen().filter(entry => entry.pathname === '/graphql')
   .map(entry => JSON.parse(entry.body) as Recorded)
   .filter(request => request.query.startsWith('query ActqlConfirmComment('));
+
+for (const adoptedTransport of ['local', 'https'] as const) {
+  test(`a registered GitHub CREATE retains one approval checkpoint over ${adoptedTransport}`, async t => {
+    const setup = await installation(t, {adopt: true, adoptedTransport});
+    const open = adoptedTransport === 'local' ? setup.openLocal : setup.openHost;
+    const host = await open();
+    const {execution, state} = await submitted(setup, host, 'adopted-waiting',
+      [{node_id: 'I_7', comment: 'ready to review'}]);
+    const preview = requireGithubCommentPreview(state);
+    assert.equal(subjectChecks(setup.api).length, 1);
+    assert.deepEqual(commentSends(setup.api), []);
+    await host.close();
+
+    const reopened = await open();
+    const original = await (await reopened.as('owner-token')).attach(execution.ref);
+    assert.deepEqual(original.ref, execution.ref);
+    assert.deepEqual(requireGithubCommentPreview(await original.status()), preview);
+    assert.equal(subjectChecks(setup.api).length, 1);
+    assert.deepEqual(commentSends(setup.api), []);
+  });
+}
 
 function assertAppliedCommentHistory(saved: ColdSavedReceipt, ref: RunReference) {
   assert.ok(saved.observations);

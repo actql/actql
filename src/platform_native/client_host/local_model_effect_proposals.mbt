@@ -499,7 +499,7 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_model_effect_proposals(
           // the changes String when constructing the selector.
           construction.prepare_body(
             report,
-            native_mock_effect_proposal_write_workspace(
+            native_effect_proposal_write_workspace(
               row_decode_workspace.val,
               projection_workspace.unwrap_or(0L),
               bytes,
@@ -816,9 +816,7 @@ fn[ScopeIssue] NativeLocalFileEffectWork::yield_model_effect_proposal_workspace(
       // used by Preview. Its prior proposal scratch has no remaining alias.
       construction.yield_returned_workspace()
     } else {
-      @local.yield_installed_effect_operation_construction_workspace(
-        construction.operation,
-      )
+      construction.yield_operation_workspace()
     }
     yielded
     .map_err(issue => NativeLocalEffectProposalIssue::Managed(issue))
@@ -829,7 +827,7 @@ fn[ScopeIssue] NativeLocalFileEffectWork::yield_model_effect_proposal_workspace(
 ///|
 // Add the observed output writer to the still-live row/projection workspace.
 // prior_text_units is the length of the co-held returned changes wire.
-fn native_mock_effect_proposal_write_workspace(
+fn native_effect_proposal_write_workspace(
   row_decode_workspace : Int64,
   projection_workspace : Int64,
   bytes : Int32,

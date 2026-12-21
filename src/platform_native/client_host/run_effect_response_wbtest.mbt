@@ -771,7 +771,20 @@ async test "approved Effect reuses its original HTTP observation across reopen w
         ),
       )
     } else if receives_response {
-      assert_true(first is Ok(@effect.Acquired(EffectHttpResponseSaved)))
+      guard first is Ok(@effect.Acquired(EffectHttpResponseSaved(dispatch))) else {
+        fail("the saved response must return its original dispatch")
+      }
+      assert_true(physical_equal(dispatch.journal, journal))
+      assert_eq(Some(dispatch.dispatching.cid), observed_dispatch.val)
+      let original = journal.effect_row_response(dispatch, () => true, 4096)
+      guard original is Ok(Some(saved)) else {
+        fail(
+          "the saved response must be readable through its original dispatch",
+        )
+      }
+      assert_eq(saved.credential_use_cid, response.credential_use_cid)
+      assert_eq(saved.status_code, response.status_code)
+      assert_eq(saved.body, response.body)
     } else {
       assert_true(
         first

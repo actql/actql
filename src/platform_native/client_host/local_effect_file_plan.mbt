@@ -647,7 +647,7 @@ pub fn NativeLocalEffectCompilation::prepare_file_plan(
     wire,
     record_bytes,
     capture_recipes,
-    values_create=self.is_mock_values_create(),
+    values_create=self.is_source_free_create(),
   )
   let assets = @host.client_local_product_assets()
   let (query, evidence) = query_contracts.unwrap_or(("", ""))

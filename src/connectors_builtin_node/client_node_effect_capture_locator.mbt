@@ -6,7 +6,7 @@ pub(all) struct ClientNodeEffectCaptureLocator {
 }
 
 ///|
-let node_effect_capture_custody = "effect_capture_custody"
+let node_effect_capture_custody : String = @publication_host.CLIENT_EFFECT_CAPTURE_CUSTODY
 
 ///|
 let node_effect_capture_key_bytes = 108
@@ -16,28 +16,8 @@ fn effect_checkpoint_capture_point(
   run_id : String,
   checkpoint_cid : String,
 ) -> @publication_host.ClientJournalPhysicalKey {
-  {
-    namespace_name: node_effect_capture_custody,
-    key: run_id + ":" + checkpoint_cid,
-  }
-}
-
-///|
-fn effect_capture_cid_bytes(cid : String) -> Bytes? {
-  guard @publication.valid_contract_cid(cid) else { return None }
-  let hex = @utf8.encode(cid)
-  fn nibble(byte : Byte) {
-    let code = byte.to_int()
-    if code <= 57 {
-      code - 48
-    } else {
-      code - 87
-    }
-  }
-  Some(
-    Bytes::makei(32, index => {
-      ((nibble(hex[7 + 2 * index]) << 4) | nibble(hex[8 + 2 * index])).to_byte()
-    }),
+  @publication_host.client_effect_checkpoint_capture_point(
+    run_id, checkpoint_cid,
   )
 }
 
@@ -54,30 +34,27 @@ pub fn client_match_node_effect_capture_locator(
 
 ///|
 fn ClientNodeEffectCaptureLocator::encode(self : Self) -> Bytes? {
-  guard effect_capture_cid_bytes(self.holding_cid) is Some(holding) &&
-    effect_capture_cid_bytes(self.ciphertext_cid) is Some(ciphertext) &&
-    self.byte_count > 0L else {
-    return None
-  }
-  let bytes = Bytes::makei(8, index => {
-    (self.byte_count >> (8 * index)).to_byte()
-  })
-  Some(holding + ciphertext + bytes)
+  let { holding_cid, ciphertext_cid, byte_count, } = self
+  @publication_host.ClientEffectCaptureLocator::{
+    holding_cid,
+    ciphertext_cid,
+    byte_count,
+  }.encode()
+}
+
+///|
+fn node_effect_capture_locator(
+  locator : @publication_host.ClientEffectCaptureLocator,
+) -> ClientNodeEffectCaptureLocator {
+  let { holding_cid, ciphertext_cid, byte_count, } = locator
+  { holding_cid, ciphertext_cid, byte_count, }
 }
 
 ///|
 fn ClientNodeEffectCaptureLocator::decode(body : Bytes) -> Self? {
-  guard body.length() == 72 else { return None }
-  let mut byte_count = 0L
-  for index in 0..<8 {
-    byte_count = byte_count | (body[64 + index].to_int64() << (8 * index))
-  }
-  guard byte_count > 0L else { return None }
-  Some({
-    holding_cid: "sha256:" + @sha.hex_bytes(body[0:32].to_owned()),
-    ciphertext_cid: "sha256:" + @sha.hex_bytes(body[32:64].to_owned()),
-    byte_count,
-  })
+  @publication_host.ClientEffectCaptureLocator::decode(body).map(
+    node_effect_capture_locator,
+  )
 }
 
 ///|
@@ -188,9 +165,15 @@ fn read_confirmed_node_effect_capture_locator(
   @publication_host.ClientJournalPhysicalRow,
   ClientNodeEffectCaptureLocator,
 )? {
-  guard read.point(key.namespace_name, key.key, 72L) is Ok(Some(row)) &&
-    row.revision == 1L else {
+  guard read.point(
+      key.namespace_name,
+      key.key,
+      @publication_host.CLIENT_EFFECT_CAPTURE_LOCATOR_BYTES.to_int64(),
+    )
+    is Ok(Some(row)) else {
     return None
   }
-  ClientNodeEffectCaptureLocator::decode(row.body).map(locator => (row, locator))
+  @publication_host.read_client_confirmed_effect_capture_locator(key, row).map(locator => {
+    (row, node_effect_capture_locator(locator))
+  })
 }

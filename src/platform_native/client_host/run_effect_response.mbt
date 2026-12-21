@@ -372,7 +372,9 @@ fn NativeClientRunJournal::read_effect_row_response(
 
 ///|
 pub(all) enum NativeClientEffectHttpObservation[Cause] {
-  EffectHttpResponseSaved
+  // The acknowledged response retains its original dispatch for receipt
+  // projection and recording. It cannot authorize another send.
+  EffectHttpResponseSaved(NativeClientEffectDispatchClaim)
   EffectHttpProvenUnsent(Cause)
   EffectHttpUncertain(@connector_io.HttpBodyReadIssue[Cause])
 }
@@ -588,7 +590,7 @@ async fn[Cause, Issue] run_native_effect_http_with_journal(
           operations,
           retain_staged~,
         )
-      }).map(_ => EffectHttpResponseSaved)
+      }).map(_ => EffectHttpResponseSaved(dispatch))
     },
     (_, cause) => EffectHttpProvenUnsent(cause),
     dispatch => {

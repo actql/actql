@@ -242,6 +242,15 @@ pub fn captured_effect_proposal_plan_field_only_count(
 }
 
 ///|
+/// The original CREATE Mapping supplies the proposal projection geometry.
+pub fn captured_effect_create_proposal_assignment_count(
+  value : CapturedEffectProposalPlan,
+) -> Int32? {
+  guard value.phase is Ready else { return None }
+  value.create_terminal.bind(@results.effect_create_row_assignment_count)
+}
+
+///|
 /// Project one checked Result row. This proposal is not a payload proof or
 /// apply permit; the later Preview binding verifies the same captured input.
 /// For a checked mapping, before_encode receives the measured next writer
@@ -290,6 +299,12 @@ pub fn project_captured_effect_proposal_row(
       }
     }
   } else {
+    let fund_changes = before_encode.map(fund => {
+      fn(bytes, nodes, depth) {
+        fund(bytes, nodes, depth, 0) &&
+        captured_effect_proposal_plan_current(value)
+      }
+    })
     match value.terminal {
       Some(terminal) => {
         let row = match
@@ -302,12 +317,6 @@ pub fn project_captured_effect_proposal_row(
             return Err(Row(issue))
           }
         }
-        let fund_changes = before_encode.map(fund => {
-          fn(bytes, nodes, depth) {
-            fund(bytes, nodes, depth, 0) &&
-            captured_effect_proposal_plan_current(value)
-          }
-        })
         let changes = match
           @results.effect_plan_row_intended_changes_wire(
             row,
@@ -370,11 +379,14 @@ pub fn project_captured_effect_proposal_row(
             max_bytes,
             max_nodes,
             max_depth,
+            before_encode=fund_changes,
           ) {
           Ok(value) => value
           Err(issue) => {
+            let current = before_encode is None ||
+              captured_effect_proposal_plan_current(value)
             value.phase = Closed
-            return Err(Create(issue))
+            return Err(if current { Create(issue) } else { NotReady })
           }
         }
         ("null", changes)

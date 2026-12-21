@@ -2673,7 +2673,7 @@ fn native_shared_file_effect_observes_and_previews(
     let proposals = state.proposals.unwrap()
     assert_eq(proposals.members.length(), selectors.length())
     @local_values.yield_installed_effect_operation_construction_workspace(
-      proposals.construction.unwrap().operation,
+      proposals.members[0].capture_operation.unwrap(),
     ).native_file_route_value(
       "yield proposal workspace before original target reads",
     )
@@ -3761,7 +3761,7 @@ test "Native Values CREATE captures its Result dependencies and prepares its ori
     }),
   ).native_file_route_value("prepare original Values Request")
   let first = local_effect_prefix_fixture_original(preparation)
-  assert_true(first.is_mock_values_create())
+  assert_true(first.is_source_free_create())
   let compilation = first.allowed.compilation
   let prepared = @run_host.client_effect_compilation_owner(compilation)
   let assets = @run_host.client_local_product_assets()
@@ -3895,7 +3895,7 @@ test "Native Values CREATE captures its Result dependencies and prepares its ori
     ),
   )
   @local_values.yield_installed_effect_operation_construction_workspace(
-    proposals.construction.unwrap().operation,
+    proposals.members[0].capture_operation.unwrap(),
   ).native_file_route_value("yield CREATE proposal workspace")
   let target_issue : Ref[LocalCommandPreparationIssue?] = Ref(None)
   state.observe_mock_effect_targets_in_original_request(

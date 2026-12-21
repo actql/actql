@@ -5640,40 +5640,32 @@ pub fn client_program_bind_effect_preview_inputs(
     Ok(value) => value
     Err(issue) => return Err(Identity(issue))
   }
-  let bound = match
-    @effect_binding.bind_effect_program_run_preview(
-      owner,
-      invocation,
-      stage_index,
-      preview,
-      limits.max_binding_work,
-      {
+  @strategy.bind_captured_effect_run_preview(
+    host.run,
+    inputs,
+    invocation,
+    stage_index,
+    preview,
+    {
+      plan: {
         max_work: limits.max_binding_work,
         max_fields: limits.max_plan_fields,
         max_bytes: limits.max_plan_bytes,
         max_nodes: limits.max_plan_nodes,
         max_depth: limits.max_plan_depth,
       },
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(Binding(issue))
-  }
-  match
-    @effect_binding.check_effect_program_run_preview_footprints(
-      bound,
-      limits.max_footprint_members,
-      limits.max_footprint_targets,
-      limits.max_footprint_work,
-    ) {
-    Ok(_) => ()
-    Err(issue) => return Err(Footprint(issue))
-  }
-  @strategy.bind_captured_effect_preview_inputs(
-    host.run,
-    inputs,
-    bound,
-    limits.max_source_work,
-  ).map_err(issue => Captured(issue))
+      max_footprint_members: limits.max_footprint_members,
+      max_footprint_targets: limits.max_footprint_targets,
+      max_footprint_work: limits.max_footprint_work,
+      max_source_work: limits.max_source_work,
+    },
+  ).map_err(issue => {
+    match issue {
+      @strategy.Binding(cause) => Binding(cause)
+      @strategy.Footprint(cause) => Footprint(cause)
+      @strategy.Captured(cause) => Captured(cause)
+    }
+  })
 }
 
 ///|

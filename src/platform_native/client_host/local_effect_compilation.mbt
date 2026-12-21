@@ -63,10 +63,10 @@ pub fn NativeLocalEffectCompilation::matches_model_work_before_store(
 }
 
 ///|
-pub fn NativeLocalEffectCompilation::is_mock_values_create(self : Self) -> Bool {
+pub fn NativeLocalEffectCompilation::is_source_free_create(self : Self) -> Bool {
   self._retained_models.is_empty() &&
   self._retained_sources.is_empty() &&
-  native_local_effect_source_free_mock_create(self.allowed)
+  native_local_effect_source_free_create(self.allowed)
 }
 
 ///|
@@ -281,8 +281,8 @@ pub fn NativeLocalEffectCompilation::prepare_file_model_demand(
 }
 
 ///|
-/// Select the existing source-free mock create shape from the checked plan.
-fn native_local_effect_source_free_mock_create(
+/// Select a source-free CREATE using the checked plan.
+fn native_local_effect_source_free_create(
   allowed : @host.ClientEffectAllowedRun,
 ) -> Bool {
   let prepared = @host.client_effect_compilation_owner(allowed.compilation)

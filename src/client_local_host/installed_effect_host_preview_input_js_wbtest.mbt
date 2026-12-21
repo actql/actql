@@ -811,3 +811,105 @@ test "member Receipt original current failure refuses before selecting a constru
   retire_installed_managed_run(owner).unwrap()
   assert_eq(@resources.ledger_usage(ledger).live_reservations, 0)
 }
+
+///|
+test "registered proposals and Preview reuse the pinned Run control around the original Target slot" {
+  let (prepared, request, plan, owner, ledger) = effect_host_preview_input_fixture(
+    standard=true,
+  )
+  let (host, captured, _) = open_installed_effect_managed_host(
+      owner,
+      effect_parent_bound_run(prepared),
+      [],
+    )
+    .unwrap()
+    .unwrap()
+  let execution = execute_retained_effect_local_tasks_guarded(
+    host,
+    captured,
+    1,
+    100000,
+    () => true,
+  ).unwrap()
+  let inputs = pin_installed_effect_sources(
+    owner, prepared, request, plan, captured, 64,
+  ).unwrap()
+  retain_installed_effect_captured_input_inventory(
+    owner, prepared, request, plan, inputs,
+  ).unwrap()
+  let limits = installed_effect_managed_publication_limits(
+    owner, prepared, request, plan, 4096,
+  ).unwrap()
+  let control = owner.effect_operation_controls.unwrap()
+  let before = @resources.ledger_usage(ledger)
+  reserve_installed_effect_registered_capture_result(
+    owner, prepared, request, plan, inputs, 0, limits,
+  ).unwrap()
+  let body = @execution.execution_capacity(64L, 8192L).unwrap()
+  reserve_installed_effect_registered_capture_capacity(
+    owner, prepared, request, plan, inputs, body,
+  ).unwrap()
+  let projected = @resources.ledger_usage(ledger)
+  assert_eq(projected.live_reservations, before.live_reservations)
+  assert_true(
+    projected.reserved_retention_bytes > before.reserved_retention_bytes,
+  )
+  assert_true(
+    projected.reserved_execution_bytes > before.reserved_execution_bytes,
+  )
+  let zero = @execution.execution_capacity(0L, 0L).unwrap()
+  reserve_installed_effect_registered_capture_capacity(
+    owner,
+    prepared,
+    request,
+    plan,
+    inputs,
+    zero,
+    workspace_returned=true,
+  ).unwrap()
+  let returned = @resources.ledger_usage(ledger)
+  assert_eq(
+    returned.reserved_retention_bytes,
+    projected.reserved_retention_bytes,
+  )
+  assert_true(
+    returned.reserved_execution_bytes < projected.reserved_execution_bytes,
+  )
+
+  let index = plan.operations[0].member_extents.length() - 1
+  let target = retain_installed_effect_operation_construction(
+    owner, prepared, request, plan, 0, false, index, 0, "operation",
+  ).unwrap()
+  begin_installed_effect_operation_construction(target).unwrap()
+  let borrowed = @resources.ledger_usage(ledger)
+  assert_true(
+    reserve_installed_effect_registered_capture_capacity(
+      owner, prepared, request, plan, inputs, body,
+    )
+    is Err(AlreadyBound),
+  )
+  assert_eq(@resources.ledger_usage(ledger), borrowed)
+  complete_installed_effect_operation_construction(target).unwrap()
+  assert_true(retire_installed_effect_operation(target, true).unwrap())
+  assert_eq(
+    @resources.ledger_usage(ledger).live_reservations,
+    returned.live_reservations,
+  )
+
+  reserve_installed_effect_registered_capture_capacity(
+    owner, prepared, request, plan, inputs, body,
+  ).unwrap()
+  let preview = @resources.ledger_usage(ledger)
+  assert_true(physical_equal(control, owner.effect_operation_controls.unwrap()))
+  assert_eq(preview.live_reservations, before.live_reservations)
+  assert_eq(
+    preview.reserved_retention_bytes - returned.reserved_retention_bytes,
+    64L,
+  )
+  assert_eq(preview.attempts, before.attempts)
+  assert_eq(preview.transferred_bytes, before.transferred_bytes)
+  assert_true(@strategy.release_captured_effect_inputs(inputs))
+  assert_true(execution.close())
+  retire_installed_managed_run(owner).unwrap()
+  assert_eq(@resources.ledger_usage(ledger).live_reservations, 0)
+}

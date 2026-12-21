@@ -75,7 +75,17 @@ fn checked_original_update_execution() -> (
   @strategy.CapturedEffectInputs,
   @client_local_host.LocalValuesExecution,
 ) raise {
-  let prepared = checked_original_update_prepared()
+  checked_original_effect_execution(checked_original_update_prepared())
+}
+
+///|
+fn checked_original_effect_execution(
+  prepared : @publication_host.PreparedClientEffectComputation,
+) -> (
+  @strategy.CapturedEffectRunDAG,
+  @strategy.CapturedEffectInputs,
+  @client_local_host.LocalValuesExecution,
+) raise {
   let (allowed, definition, _) = captured_subject_compile_allowed(prepared)
   let bound = @publication_host.bind_client_effect_compiled_run(
     prepared, allowed, definition,
@@ -396,4 +406,106 @@ test "captured Mapping funds original changes and selector before their writers"
   @execution.cancel_completed_output_export(stream)
   owner.close()
   values_effect_export_test_close(captured, inputs, execution)
+}
+
+///|
+test "source-free CREATE funds exact proposal bytes and refuses a cancelled proposal" {
+  let (document, environment, computation_limits) = local_effect_export_fixture()
+  let prepared = @publication_host.prepare_client_effect_computation(
+    document,
+    Json,
+    environment,
+    None,
+    [],
+    computation_limits,
+  ).unwrap()
+  let (captured, inputs, execution) = checked_original_effect_execution(
+    prepared,
+  )
+  let (rows, limits) = values_effect_export_test_limits()
+  let result_index = values_effect_export_test_index(inputs, "out")
+  let owner = execution
+    .prepare_effect_result_export(
+      captured, inputs, result_index, rows, 100, 10000, limits,
+    )
+    .unwrap()
+  defer {
+    owner.close()
+    values_effect_export_test_close(captured, inputs, execution)
+  }
+  let preparation = @strategy.captured_effect_local_result_export_preparation(
+    owner.captured_export().unwrap(),
+  )
+  while !@execution.advance_completed_result_relation_export(preparation, 64).unwrap().0 {
+    ()
+  }
+  let stream = @execution.finish_completed_result_relation_export_preparation(
+    preparation,
+  ).unwrap()
+  defer @execution.cancel_completed_output_export(stream)
+  let (index, _, row) = @execution.next_completed_output_export_canonical_row(
+      stream, 1000, 20, 10000,
+    )
+    .unwrap()
+    .unwrap()
+  let changes = "{\"state\":\"present\",\"value\":{\"Name\":1}}"
+  let exact = @strategy.prepare_captured_effect_proposal_plan(
+    inputs, 0, 10, 10000,
+  ).unwrap()
+  let observed = []
+  let result = @strategy.project_captured_effect_proposal_row(
+    exact,
+    row,
+    index,
+    10,
+    10000,
+    1000,
+    1000,
+    20,
+    before_encode=Some(fn(bytes, nodes, depth, prior) {
+      observed.push((bytes, nodes, depth, prior))
+      bytes == changes.length()
+    }),
+  ).unwrap()
+  assert_eq(observed, [(changes.length(), 4, 2, 0)])
+  assert_eq(result, ("null", changes))
+  @strategy.finish_captured_effect_proposal_plan(exact, 1).unwrap()
+
+  let unfunded = @strategy.prepare_captured_effect_proposal_plan(
+    inputs, 0, 10, 10000,
+  ).unwrap()
+  assert_true(
+    @strategy.project_captured_effect_proposal_row(
+      unfunded,
+      row,
+      index,
+      10,
+      10000,
+      1000,
+      1000,
+      20,
+      before_encode=Some((bytes, _, _, _) => bytes < changes.length()),
+    )
+    is Err(@strategy.Create(@stage_results.OutputLimit)),
+  )
+  let cancelled = @strategy.prepare_captured_effect_proposal_plan(
+    inputs, 0, 10, 10000,
+  ).unwrap()
+  assert_true(
+    @strategy.project_captured_effect_proposal_row(
+      cancelled,
+      row,
+      index,
+      10,
+      10000,
+      1000,
+      1000,
+      20,
+      before_encode=Some(fn(_, _, _, _) {
+        @strategy.cancel_captured_effect_proposal_plan(cancelled)
+        true
+      }),
+    )
+    is Err(@strategy.NotReady),
+  )
 }

@@ -137,7 +137,9 @@ pub fn effect_command_targets_usage(EffectCommandTargets) -> (Int32, Int32)
 
 pub fn effect_command_targets_work(EffectCommandTargets) -> Int32
 
-pub fn effect_create_row_intended_changes_wire(EffectCreateRowTerminal, EffectMappingLiterals, @canonical_json.CanonicalValue, Int32, Int32, Int32, Int32, Int32) -> Result[String, EffectCreateRowIssue]
+pub fn effect_create_row_assignment_count(EffectCreateRowTerminal) -> Int32?
+
+pub fn effect_create_row_intended_changes_wire(EffectCreateRowTerminal, EffectMappingLiterals, @canonical_json.CanonicalValue, Int32, Int32, Int32, Int32, Int32, before_encode? : ((Int32, Int32, Int32) -> Bool)?) -> Result[String, EffectCreateRowIssue]
 
 pub fn effect_create_row_terminal_for_member(EffectMappingRules, Int32, Int32, Int32) -> Result[EffectCreateRowTerminal?, EffectPlanBindingIssue]
 

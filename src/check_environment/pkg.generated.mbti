@@ -368,6 +368,8 @@ pub fn initial_jev_decision_profile() -> DecisionProbabilityProfile
 
 pub fn install_model_mock_profile(ModelTaskLimits) -> Result[ModelMockProfile, ModelTaskIssue]
 
+pub fn installed_effect_environment_projection_extent(Int32, Int32, Int32, manifest_merge~ : Bool) -> RegistryConstructionExtent?
+
 pub fn[B] installed_resource_catalog_reader(ResourceCatalogSnapshot[B]) -> InstalledResourceCatalogReader
 
 pub fn lookup_capacity_completeness(LookupCapacity) -> LookupCompleteness
@@ -685,6 +687,8 @@ pub fn original_model_tasks_admission_limits(WireEnvironment) -> ModelTaskLimits
 pub fn preparation_data_geometry(WireEnvironment, SourceRequestContracts) -> EnvironmentPreparationData
 
 pub fn program_source_grammar_cid() -> String
+
+pub fn project_installed_effect_environment(WireEnvironment, WireEnvironment?, Limits) -> Result[(String, String), Issue]
 
 pub fn project_public_model_task_environment(WireEnvironment, Array[NormalizedPublicModelTask], ModelTaskLimits) -> Result[(String, String, Int32), ModelTaskIssue]
 

@@ -300,7 +300,7 @@ async fn InstalledLocalSubmission::run_original_model(
     Ok(value) => value
     Err(issue) => return Err(ModelWork(issue))
   }
-  operation.with_original_model_work(
+  operation.with_original_controlled_work(
     namespace_id,
     @host.client_request_authority_scope_cid(request),
     @publication.publication_contract_identity(run.definition),

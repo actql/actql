@@ -367,6 +367,9 @@ async fn InstalledLocalRuntime::close_runtime(
   guard self.connections.begin_close() else {
     return Err(Adoption(OriginalResourceScopePending))
   }
+  if self.close_runtime_requests() is Err(issue) {
+    return Err(issue)
+  }
   if self.https_runtime_material is Some(material) {
     guard material.close() else {
       return Err(Adoption(OriginalResourceScopePending))
@@ -402,7 +405,7 @@ async fn InstalledLocalRuntime::close_runtime(
 }
 
 ///|
-fn InstalledLocalRuntime::close_runtime_resources(
+async fn InstalledLocalRuntime::close_runtime_requests(
   original : Self,
 ) -> Result[Unit, InstalledLocalRuntimeIssue] {
   if original.static_check is Some(check) {
@@ -420,17 +423,24 @@ fn InstalledLocalRuntime::close_runtime_resources(
     }
   }
   if original.submission is Some(submission) {
-    match submission.close() {
+    match submission.return_effect_targets().bind(_ => submission.close()) {
       Err(issue) => return Err(Submission(issue))
       Ok(_) => original.submission = None
     }
   }
   if original.retained_carrier_cleanup is Some(submission) {
-    match submission.close() {
+    match submission.return_effect_targets().bind(_ => submission.close()) {
       Err(issue) => return Err(Submission(issue))
       Ok(_) => original.retained_carrier_cleanup = None
     }
   }
+  Ok(())
+}
+
+///|
+fn InstalledLocalRuntime::close_runtime_resources(
+  original : Self,
+) -> Result[Unit, InstalledLocalRuntimeIssue] {
   @installed_host.close_original_local_host(
     () => (original.retained, original.adoption),
     () => original.runtime,

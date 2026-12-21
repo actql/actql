@@ -1,4 +1,137 @@
 ///|
+priv struct InstalledEffectCheckContext {
+  environment : @checked.CheckEnvironment
+  publication : @source_publication.PreparedPublishedQueryEnvironment
+  wire : String
+}
+
+///|
+priv struct InstalledSiteEffectDeclaration {
+  environment : @checked.CheckEnvironment
+  publication : @source_publication.PreparedPublishedQueryEnvironment
+}
+
+///|
+#external
+priv type InstalledEffectMappingBorrow
+
+///|
+extern "js" fn NodeConfiguredHttpsSite::borrow_effect_mapping(
+  site : NodeConfiguredHttpsSite,
+  visible : (String, String) -> Bool,
+) -> InstalledEffectMappingBorrow = "(site, visible) => site?.borrowEffectMapping?.(visible)"
+
+///|
+extern "js" fn InstalledEffectMappingBorrow::supplied(
+  value : InstalledEffectMappingBorrow,
+) -> Bool = "value => value != null"
+
+///|
+extern "js" fn InstalledEffectMappingBorrow::original(
+  value : InstalledEffectMappingBorrow,
+) -> InstalledSiteEffectDeclaration? =
+  #| value => {try {return value.original();} catch {return undefined;}}
+
+///|
+extern "js" fn InstalledEffectMappingBorrow::prepare_source_free_plan(
+  value : InstalledEffectMappingBorrow,
+  prepared : @host.PreparedClientEffectComputation,
+  identity : @host.ClientRequestIdentity,
+  compilation : @host.ClientEffectCompilation,
+  installed_contracts : @client.ClientInstalledSequenceContracts,
+  values : String,
+  fragment : String,
+  ordered : String?,
+  prepare : (FixedArray[@client.ClientInstalledEffectOperationDemand]) -> Result[
+    @client.ClientInstalledEffectManagedPlan,
+    @client.ClientInstalledManagedRunIssue,
+  ],
+) -> Result[
+  @client.ClientInstalledEffectManagedPlan,
+  @client.ClientInstalledManagedRunIssue,
+]? =
+  #| (loan, prepared, identity, compilation, installedContracts, values, fragment, ordered, prepareSourceFree) => {
+  #|   try {
+  #|     return loan.prepareSourceFree(Object.freeze({prepared, identity, compilation}),
+  #|       Object.freeze({installedContracts, values, fragment, ordered, prepareSourceFree}));
+  #|   } catch {return undefined;}
+  #| }
+
+///|
+/// A returned child can leave siblings on the original Site. The Resource
+/// Bool observes that aggregate, while a thrown refusal means this loan is pending.
+extern "js" fn InstalledEffectMappingBorrow::release(
+  value : InstalledEffectMappingBorrow,
+) -> Bool =
+  #| value => {try {value.release(); return true;} catch {return false;}}
+
+///|
+extern "js" fn InstalledEffectMappingBorrow::return_targets(
+  value : InstalledEffectMappingBorrow,
+) -> @js_async.Promise[Bool] = "value => value.returnTargets()"
+
+///|
+extern "js" fn InstalledEffectMappingBorrow::observe_create_target(
+  self : Self,
+  input : @installed_host.NativeLocalRegisteredEffectTargetInput,
+) -> @js_async.Promise[@installed_host.NativeLocalRegisteredEffectPreviewTarget] =
+  #| async (loan, input) => {
+  #|   const target = loan.borrowCreateTargets({
+  #|     prepared: input.prepared, identity: input.request, compilation: input.compilation,
+  #|     managed: input.managed, plan: input.plan, invocation: input.invocation,
+  #|     proposals: input.proposal_wires.map(changesWire => ({changesWire})), current: input.current,
+  #|   });
+  #|   const observed = await target.observe();
+  #|   return {
+  #|     binding: observed.bindingCid, permissions: observed.permissions, approval: observed.approval,
+  #|     capability: observed.capabilityCid, footprint: observed.footprintWire,
+  #|     rows: observed.rows.map(row => ({identity_wire: row.identityWire, proposal_wire: row.proposalWire})),
+  #|   };
+  #| }
+
+///|
+/// The adopted Request owns its Site loan until the checker and its children
+/// return. A denied Mapping uses the same base catalog as an absent Mapping.
+fn borrow_effect_check_context(
+  site : NodeConfiguredHttpsSite?,
+  context : @installed_host.NativeLocalAdoptedRequestEnvironment,
+  journal : @installed_host.NativeLocalJournalCapture,
+  policy : @installed_host.NativeLocalRunPolicyBinding,
+  retain : (InstalledEffectMappingBorrow) -> Unit,
+  read_visibility~ : ((String, String) -> Bool)? = None,
+) -> Result[InstalledEffectCheckContext?, String] {
+  guard context.source is None && site is Some(site) else { return Ok(None) }
+  let visible = match read_visibility {
+    Some(visible) => visible
+    None => policy.source_diagnostic_visibility(journal)
+  }
+  let loan = site.borrow_effect_mapping(visible)
+  guard loan.supplied() else { return Ok(None) }
+  retain(loan)
+  guard loan.original() is Some(original) &&
+    @source_publication.prepared_published_query_environment_matches(
+      original.publication,
+      original.environment,
+    ) else {
+    return Err("ClientHostFailure")
+  }
+  let environment = match
+    journal.admit_effect_check_environment_in_original_read(
+      context,
+      original.environment,
+    ) {
+    Ok(environment) => environment
+    Err(_) => return Err("ClientHostFailure")
+  }
+  @installed_host.native_local_file_source_publication(environment, [], [])
+  .map(pair => {
+    let (publication, wire) = pair
+    Some({ environment, publication, wire, })
+  })
+  .map_err(_ => "ClientHostFailure")
+}
+
+///|
 /// The existing JS Source constructor takes an opaque physical input. Keep
 /// the original documents and the generic capacity's input representation.
 #external
@@ -130,16 +263,14 @@ async fn InstalledLocalRuntime::initialize_site_material(
     if source is None && effect is None {
       return Ok(false)
     }
-    guard runtime.installed_assets() is Ok((assets, _)) else {
-      return Err("InstalledSourceInitializationUnavailable")
-    }
     let (physical_input, registration, base_environment, prepare_publication) = match
       (context, source, effect) {
       (Some(adopted), Some(input), _) => {
         guard input.installation.registration is Some(registration) else {
           return Err("InvalidInstalledSourceProfile")
         }
-        guard journal.configured_https_site_base_in_original_read(
+        guard runtime.installed_assets() is Ok((assets, _)) &&
+          journal.configured_https_site_base_in_original_read(
             assets.environment,
             adopted,
           )
@@ -165,15 +296,18 @@ async fn InstalledLocalRuntime::initialize_site_material(
         )
       }
       (_, None, Some(input)) => {
+        guard journal.configured_effect_site_seed_in_original_read() is Ok(seed) else {
+          return Err("InstalledEffectInitializationUnavailable")
+        }
         let prepare = loaded => {
           @installed_host.native_local_file_source_publication(loaded, [], [])
-          .map(original => original.0)
+          .map(pair => pair.0)
           .map_err(_ => "InvalidPublicSourcePublication")
         }
         (
           NodeConfiguredHttpsSiteMaterialInput::from_effect(input),
           input.registration,
-          assets.environment,
+          seed,
           prepare,
         )
       }

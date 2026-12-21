@@ -1878,6 +1878,10 @@ pub fn reserve_installed_effect_dependency_group(ClientInstalledManagedRun, @run
 
 pub fn reserve_installed_effect_model_unit_body(ClientInstalledManagedRun, ClientInstalledEffectManagedPlan, @run_publication_host.ClientRequestIdentity, String, @encode_core.EncodingConstructionGeometry) -> Result[Unit, ClientInstalledManagedRunIssue]
 
+pub fn reserve_installed_effect_registered_capture_capacity(ClientInstalledManagedRun, @run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientRequestIdentity, ClientInstalledEffectManagedPlan, @physical_strategy_host.CapturedEffectInputs, @execution_relation.ExecutionCapacity, workspace_returned? : Bool) -> Result[Unit, ClientInstalledManagedRunIssue]
+
+pub fn reserve_installed_effect_registered_capture_result(ClientInstalledManagedRun, @run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientRequestIdentity, ClientInstalledEffectManagedPlan, @physical_strategy_host.CapturedEffectInputs, Int32, @run_publication_host.PublicationOutputExportLimits) -> Result[Unit, ClientInstalledManagedRunIssue]
+
 pub fn reserve_installed_relation_sample_start(ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @physical_strategy_host.CapturedDAG, journal_bytes? : Int32, debug_entry? : Bool, previous_journal_bytes? : Int32) -> Result[Unit, InstalledRelationSampleStartIssue]
 
 pub fn reserve_installed_restored_task_cut(ClientInstalledManagedRun, ClientCheckedRelationSampleProfile, @physical_strategy_host.CapturedDAG, Int32) -> Result[InstalledRestoredTaskCut, InstalledTaskContinuationReadIssue]

@@ -55,7 +55,7 @@ pub fn NativeLocalEffectPreview::prepare_direct_effect_dependencies(
   let limits = @host.client_standard_effect_computation_limits().effects
   let combined = proposals._retained_combined_source_unit
   let values_scope = if combined is None {
-    guard first.is_mock_values_create() &&
+    guard first.is_source_free_create() &&
       direct._retained_values_publication is Some(publication) &&
       proposals.members is [entry] &&
       entry._retained_artifact is Some(artifact) &&
@@ -170,10 +170,7 @@ pub fn NativeLocalEffectPreview::prepare_direct_effect_dependencies(
   // Preview and its source bindings are complete. Keep their original
   // retained bytes, and return the synchronous constructor scratch before
   // the distinct, already budgeted group enters its own work.
-  match
-    @local.yield_installed_effect_operation_construction_workspace(
-      construction.operation,
-    ) {
+  match construction.yield_operation_workspace() {
     Ok(_) => ()
     Err(issue) => {
       report(Managed(issue))

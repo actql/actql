@@ -534,19 +534,44 @@ test "Native exact Capture read authenticates the cold Run holding and refuses r
   let usage = store.capacity_usage().unwrap()
   assert_true(store.close().unwrap())
   let reopened = open_store(library, root, authority, 262144L, 8L, 65536L).unwrap()
-  let (extent, layout) = reopened
-    .effect_capture_restore_construction(original.run_definition, cid)
+  let entry = standalone_publication_read_entry()
+  let funded = Ref(0)
+  let captured_units = Ref(0L)
+  let fund = fn(
+    layout : PrivateEvidenceCustodyConstruction,
+  ) -> Result[Bytes, String] {
+    captured_units.val = layout.retained.owned_utf16_units
+    funded.val += 1
+    Ok(key)
+  }
+  assert_eq(
+    reopened
+    .observe_effect_capture(original.run_definition, cid, crypto, fund, entry)
     .unwrap()
-  assert_true(layout.retained.owned_utf16_units >= wire.length().to_int64())
-  assert_eq(extent.read_original_wire(crypto, key).unwrap(), wire)
-  let (foreign, _) = reopened
-    .effect_capture_restore_construction(
-      original.run_definition,
-      "sha256:" + "f".repeat(64),
-    )
-    .unwrap()
+    .unwrap(),
+    wire,
+  )
+  assert_true(captured_units.val >= wire.length().to_int64())
+  let foreign = "sha256:" + "f".repeat(64)
   assert_true(
-    foreign.read_original_wire(crypto, key) is Err(PrivateEvidence(_)),
+    reopened.observe_effect_capture(
+      original.run_definition,
+      foreign,
+      crypto,
+      fund,
+      entry,
+    )
+    is Err(PrivateEvidence(_)),
+  )
+  assert_true(
+    reopened.observe_effect_capture(
+      original.run_definition,
+      foreign,
+      crypto,
+      _ => Err("refused"),
+      entry,
+    )
+    is Ok(Err("refused")),
   )
   assert_eq(
     reopened.capacity_usage().unwrap().reserved_bytes,
@@ -565,11 +590,17 @@ test "Native exact Capture read authenticates the cold Run holding and refuses r
     )
     .unwrap(),
   )
-  assert_true(extent.read_original_wire(crypto, key) is Err(Database(_)))
   assert_true(
-    reopened.effect_capture_restore_construction(original.run_definition, cid)
+    reopened.observe_effect_capture(
+      original.run_definition,
+      cid,
+      crypto,
+      fund,
+      entry,
+    )
     is Err(RecoveryRequired),
   )
+  assert_eq(funded.val, 2)
   assert_true(reopened.close().unwrap())
   crypto.close_checked().unwrap()
   // The stock SQLite library can remain resident until the fixture process

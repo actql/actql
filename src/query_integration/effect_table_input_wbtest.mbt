@@ -836,6 +836,23 @@ fn verify_captured_private_table_input(
     effect_run, inputs, bound, 10000,
   ).unwrap()
   assert_true(
+    @strategy.bind_captured_effect_run_preview(
+      effect_run,
+      inputs,
+      run_invocation,
+      0,
+      preview,
+      {
+        plan: plan_limits,
+        max_footprint_members: 2,
+        max_footprint_targets: 2,
+        max_footprint_work: 10000,
+        max_source_work: 10000,
+      },
+    )
+    is Err(@strategy.Footprint(UnprovenIndependence)),
+  )
+  assert_true(
     @strategy.captured_effect_preview_inputs_available(captured_preview),
   )
   assert_true(

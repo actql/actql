@@ -11,14 +11,15 @@ async fn InstalledLocalSubmission::run_file_effect(
   installation : @client.ClientLocalRunInstallationData,
   input : InstalledLocalSubmissionInput,
   submitted : InstalledLocalSubmissionReference,
+  site : NodeConfiguredHttpsSite,
   preparation : @installed_host.NativeClientSubmittedPreparation,
   prepared : @host.PreparedClientEffectComputation,
   scope : String,
   observed_at : String,
   now : Double,
 ) -> Result[String, InstalledLocalSubmissionIssue] noraise {
-  guard self.file.declared_sources() is Some(sources) &&
-    self.parent is Some(parent) &&
+  let sources = self.file.declared_sources()
+  guard self.parent is Some(parent) &&
     self.body is Some(@installed_host.Effect(body)) &&
     self.scope.original_execution() is Some((arena, execution)) &&
     installation.store_record_bytes > 0L &&
@@ -70,7 +71,7 @@ async fn InstalledLocalSubmission::run_file_effect(
     )
     guard @installed_host.prepare_native_local_file_effect_sources(
         prepared,
-        Some((sources.declarations, sources.listings)),
+        sources.map(value => (value.declarations, value.listings)),
       )
       is Some(source_inputs) else {
       return Err(UnsupportedProfile)
@@ -128,19 +129,75 @@ async fn InstalledLocalSubmission::run_file_effect(
     }
     let (work, managed) = require_installed_local_submission(
       self.with_request_preparation(journal, () => {
-        first
-        .adopt_file_effect_work(
-          parent,
-          input,
-          body,
-          sources.effect_writes,
-          contracts,
-          max_bytes,
-          work => self.effect_work = Some(work),
-          () => self.body = None,
-          query_contracts~,
-          model_work=Some(() => self.model.work.get(0)),
-        )
+        let adopted = try {
+          match sources {
+            Some(files) =>
+              first.adopt_file_effect_work(
+                parent,
+                input,
+                body,
+                files.effect_writes,
+                contracts,
+                max_bytes,
+                work => self.effect_work = Some(work),
+                () => self.body = None,
+                query_contracts~,
+                model_work=Some(() => self.model.work.get(0)),
+              )
+            None => {
+              guard self.effect_mapping is Some(mapping) &&
+                source_inputs.is_empty() &&
+                models.is_empty() &&
+                runtime.installed_assets() is Ok((assets, _)) else {
+                return Err(UnsupportedProfile)
+              }
+              let plan = match
+                mapping.prepare_source_free_plan(
+                  prepared,
+                  request,
+                  first.allowed.compilation,
+                  contracts,
+                  assets.values,
+                  assets.fragment,
+                  assets.ordered,
+                  demands => {
+                    @client.prepare_installed_effect_managed_source_plan(
+                      prepared,
+                      request,
+                      [],
+                      "",
+                      "",
+                      [],
+                      [],
+                      contracts,
+                      assets.values,
+                      Some(assets.fragment),
+                      assets.ordered,
+                      Array::from_fixed_array(demands),
+                      provider_factory=@installed_host.native_local_request_provider_factory(),
+                      runtime_admission=true,
+                    )
+                  },
+                ) {
+                Some(Ok(value)) => value
+                Some(Err(issue)) => return Err(Managed(issue))
+                None => return Err(UnsupportedProfile)
+              }
+              first.adopt_effect_work_in_original_read(
+                parent,
+                input,
+                body,
+                plan,
+                [],
+                work => self.effect_work = Some(work),
+                () => self.body = None,
+              )
+            }
+          }
+        } catch {
+          issue => return Err(EffectPlan(issue))
+        }
+        adopted
         .map(adopted => {
           self.managed = Some(adopted.1)
           self.parent = None
@@ -152,9 +209,7 @@ async fn InstalledLocalSubmission::run_file_effect(
             ModelScope(cause) => Managed(cause)
             _ => PublicationUnavailable
           }
-        }) catch {
-          issue => Err(EffectPlan(issue))
-        }
+        })
       }),
     )
     let mut proposal = None
@@ -163,6 +218,24 @@ async fn InstalledLocalSubmission::run_file_effect(
       installed_local_file_effect_issue(issue, proposal, target)
     }
     let current = () => self.connection.is_open()
+    let registered : @installed_host.NativeLocalRegisteredEffectPorts? = match
+      (sources, self.effect_mapping) {
+      (None, Some(mapping)) =>
+        Some({
+          observe_target: async fn(input) noraise {
+            Ok(mapping.observe_create_target(input).wait()) catch {
+              _ => Err(ObservationUnavailable)
+            }
+          },
+          return_targets: async fn() noraise {
+            mapping.return_targets().wait() catch {
+              _ => false
+            }
+          },
+          stop: () => site.abort(),
+        })
+      _ => None
+    }
     let model : @installed_host.NativeLocalFileEffectModelPorts = {
       files: None,
       adoption_cid: host.adoption_cid(),
@@ -177,7 +250,7 @@ async fn InstalledLocalSubmission::run_file_effect(
       installation,
       { reference, preparation, issued_at, now, },
       managed,
-      sources.effect_writes,
+      sources.map(value => value.effect_writes).unwrap_or([]),
       max_bytes,
       {
         arena,
@@ -222,6 +295,7 @@ async fn InstalledLocalSubmission::run_file_effect(
         report_target: issue => if target is None { target = Some(issue) },
       },
       model~,
+      registered~,
     ) catch {
       issue => return Err(project_issue(issue))
     }
@@ -281,6 +355,10 @@ fn installed_local_file_effect_issue(
     @installed_host.NativeLocalDirectFileEffectIssue::Authority(issue) =>
       SourceWork(issue)
     @installed_host.NativeLocalDirectFileEffectIssue::Host(issue) =>
+      Managed(issue)
+    @installed_host.NativeLocalDirectFileEffectIssue::Store(issue) =>
+      StoreOperation(issue)
+    @installed_host.NativeLocalDirectFileEffectIssue::Target(Managed(issue)) =>
       Managed(issue)
     @installed_host.NativeLocalDirectFileEffectIssue::Review(Persistence(issue))
     | @installed_host.NativeLocalFileEffectModelIssue::Work(issue)

@@ -37,6 +37,7 @@ priv struct InstalledLocalSourcePorts {
   compute : @duckdb_node.NodeInstalledCooperativeCompute
   site : @installed_host.NativeLocalSiteSources?
   site_stop : (() -> Unit)?
+  site_request : NodeConfiguredHttpsSite
 }
 
 ///|
@@ -60,6 +61,7 @@ priv struct InstalledLocalSubmission {
   mut work : @installed_host.NativeClientValuesWork?
   mut work_failure : @installed_host.NativeClientValuesWorkFailure?
   mut effect_work : @installed_host.NativeLocalFileEffectWork?
+  mut effect_mapping : InstalledEffectMappingBorrow?
   resident : @installed_host.NativeLocalResidentSourceRun
   file : @installed_host.NativeLocalFileRun
   model : InstalledLocalModelOwnership
@@ -149,6 +151,21 @@ fn InstalledLocalSubmission::close(
       })
     },
   )
+}
+
+///|
+/// The installed reader must return its physical loan before the Request
+/// releases the original proposals or leaves the Site.
+async fn InstalledLocalSubmission::return_effect_targets(
+  self : Self,
+) -> Result[Unit, InstalledLocalSubmissionIssue] noraise {
+  if self.effect_mapping is Some(mapping) {
+    let returned = mapping.return_targets().wait() catch { _ => false }
+    if !returned {
+      return Err(PublicationUnavailable)
+    }
+  }
+  Ok(())
 }
 
 ///|
@@ -285,7 +302,16 @@ fn InstalledLocalSubmission::close_request(
       )
       self.entered = false
     }
-    self.file.finish_failed_model().map_err(issue => Journal(issue))
+    self.file
+    .finish_failed_model()
+    .map_err(issue => InstalledLocalSubmissionIssue::Journal(issue))
+    .bind(_ => {
+      if self.effect_mapping is Some(loan) {
+        guard loan.release() else { return Err(PublicationUnavailable) }
+        self.effect_mapping = None
+      }
+      Ok(())
+    })
   } catch {
     InstalledLocalSubmissionStop(issue) => Err(issue)
   }
@@ -405,9 +431,13 @@ fn InstalledLocalSubmission::prepare(
     if @installed_host.native_client_submitted_preparation(prepared)
       is EffectComputation(effect) {
       let infer_count = @host.prepared_client_effect_infer_count(effect)
-      guard (infer_count == Some(0) || (infer_count == Some(1) && model_http)) &&
-        file_sources is Some(files) &&
-        !files.effect_writes.is_empty() else {
+      let installed = match file_sources {
+        Some(files) =>
+          !files.effect_writes.is_empty() &&
+          (infer_count == Some(0) || (infer_count == Some(1) && model_http))
+        None => self.effect_mapping is Some(_) && infer_count == Some(0)
+      }
+      if !installed {
         return Err(UnsupportedProfile)
       }
       require_installed_local_submission(
@@ -1033,6 +1063,7 @@ async fn InstalledLocalSubmission::run_computation(
         installation,
         input,
         submitted,
+        physical.site_request,
         preparation,
         effect,
         scope,
@@ -1549,6 +1580,7 @@ pub fn client_installed_local_submit(
         compute,
         site: site.physical_ports(),
         site_stop: site.stop_port(),
+        site_request: site,
       },
       () => await_installed_local_turn(yield_turn),
       source_answer=source_decision.host_answer(),
@@ -1596,6 +1628,7 @@ pub fn client_installed_configured_https_submit(
         compute,
         site: site.physical_ports(),
         site_stop: site.stop_port(),
+        site_request: site,
       },
       () => await_installed_local_turn(yield_turn),
       request_body=Some(request_body),
@@ -1765,17 +1798,31 @@ async fn submit_installed_local(
         .adopted_sdk_request_environment_in_original_read(policy, assets)
         .map_err(issue => Journal(issue)),
       )
+      let request_context = borrow_effect_check_context(
+        Some(physical.site_request),
+        context,
+        journal,
+        policy,
+        loan => submission.effect_mapping = Some(loan),
+      ).map_err(_ => PublicationUnavailable)
       let (environment, publication, publication_wire) = require_installed_local_submission(
-        submission.file
-        .prepare_request_source_context(
-          journal,
-          runtime,
-          context.source,
-          principal,
-          connection,
-          context.environment,
-        )
-        .map_err(issue => FilePreparation(issue)),
+        request_context.bind(effect => {
+          match effect {
+            Some(mapping) =>
+              Ok((mapping.environment, mapping.publication, mapping.wire))
+            None =>
+              submission.file
+              .prepare_request_source_context(
+                journal,
+                runtime,
+                context.source,
+                principal,
+                connection,
+                context.environment,
+              )
+              .map_err(issue => FilePreparation(issue))
+          }
+        }),
       )
       require_installed_local_submission(
         journal
@@ -1989,9 +2036,13 @@ async fn submit_installed_local(
       original.submission = None
       return reply
     }
-    let cleanup = submission
-      .finish_original_model_transport()
-      .bind(_ => submission.close())
+    let cleanup = match submission.return_effect_targets() {
+      Err(issue) => Err(issue)
+      Ok(_) =>
+        submission
+        .finish_original_model_transport()
+        .bind(_ => submission.close())
+    }
     if cleanup is Ok(_) {
       original.submission = None
     }
@@ -2123,6 +2174,7 @@ fn new_installed_local_submission(
     work: None,
     work_failure: None,
     effect_work: None,
+    effect_mapping: None,
     pending: None,
     terminal_content: None,
     terminal_save: Unpublished,

@@ -2,26 +2,14 @@
 type EffectCaptureCustody
 
 ///|
-type EffectCaptureReadExtent
-
-///|
-pub fn Store::effect_capture_restore_construction(
+pub fn[Issue] Store::observe_effect_capture(
   _self : Store,
   _definition : @publication.PublicationContract,
   _semantic_cid : String,
-) -> Result[
-  (EffectCaptureReadExtent, PrivateEvidenceCustodyConstruction),
-  NativePublicationStoreIssue,
-] {
-  Err(UnsupportedTarget)
-}
-
-///|
-pub fn EffectCaptureReadExtent::read_original_wire(
-  _self : EffectCaptureReadExtent,
   _crypto : @signature.Library,
-  _key : Bytes,
-) -> Result[String, NativePublicationStoreIssue] {
+  _fund : (PrivateEvidenceCustodyConstruction) -> Result[Bytes, Issue],
+  _entry : NativePublicationReadEntry,
+) -> Result[Result[String, Issue], NativePublicationStoreIssue] {
   Err(UnsupportedTarget)
 }
 

@@ -17,7 +17,6 @@ fn[T] stop_native_effect_preview(
     CheckedHeader => 11
     MemberDescriptor => 12
     TargetMapping => 13
-    TerminalBody => 14
   }
   native_model_preview_failure(stage, managed_reason)
   stop("LocalOriginalEffectPreviewUnavailable")

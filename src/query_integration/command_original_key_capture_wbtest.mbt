@@ -161,21 +161,51 @@ fn command_key_preview(
     Err(issue) =>
       fail("Command key Preview identity: " + @debug.to_string(issue))
   }
-  let bound = @effect_binding.bind_effect_program_run_preview(
-    owner,
-    invocation,
-    0,
-    preview,
-    10000,
-    {
+  let limits : @strategy.CapturedEffectRunPreviewLimits = {
+    plan: {
       max_fields: 10,
       max_work: 10000,
       max_bytes: 65536,
       max_nodes: 4096,
       max_depth: 32,
     },
+    max_footprint_members: 1,
+    max_footprint_targets: 1,
+    max_footprint_work: 10000,
+    max_source_work: 10000,
+  }
+  let bound = @strategy.bind_captured_effect_run_preview(
+    captured, inputs, invocation, 0, preview, limits,
   ).unwrap()
-  @strategy.bind_captured_effect_preview_inputs(captured, inputs, bound, 10000).unwrap()
+  assert_true(
+    physical_equal(
+      @strategy.captured_effect_preview_ledger_identity(bound),
+      preview,
+    ),
+  )
+  assert_true(
+    @strategy.bind_captured_effect_run_preview(
+      captured,
+      inputs,
+      invocation,
+      0,
+      preview,
+      { ..limits, max_footprint_work: 1, },
+    )
+    is Err(@strategy.Footprint(CapacityExceeded)),
+  )
+  assert_true(
+    @strategy.bind_captured_effect_run_preview(
+      captured,
+      inputs,
+      invocation,
+      0,
+      preview,
+      { ..limits, max_source_work: 0, },
+    )
+    is Err(@strategy.Captured(PreviewWorkLimit)),
+  )
+  bound
 }
 
 ///|

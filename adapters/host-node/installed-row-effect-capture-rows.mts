@@ -27,7 +27,8 @@ type PhysicalOperations<Member extends RequestMember> = Parameters<ObserveRows<M
 type RecoveryEntry = Readonly<{kind?: string; observationCid?: string; wire?: string; then?: never}>;
 type ObservedRow = Awaited<ReturnType<ObserveRows<RequestMember>>>[number] & Readonly<{versionCid?: string; before?: unknown}>;
 type PreviewRow = Readonly<{entry: RequestEntry | CreateRow['entry']; state?: ObservedRow['state'];
-  versionCid?: ObservedRow['versionCid']; before?: ObservedRow['before']; identity?: unknown}>;
+  versionCid?: ObservedRow['versionCid']; before?: ObservedRow['before']; identity?: unknown;
+  identityWire?: string; proposalWire?: string}>;
 type FileCreateIdentity = Readonly<{runDefinitionCid: string; sourceBindingCid: string; effectIdentityCid: string}>;
 type RequestContext<Member> = Readonly<{
   member: Member; value: unknown; selector: unknown; current: unknown;

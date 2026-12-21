@@ -196,8 +196,9 @@ pub fn[T, Issue] NativeLocalStoreOperation::finish_original_business(
   self : Self,
   result : Result[T, Issue],
   issue : (NativeLocalStoreOperationIssue) -> Issue,
+  on_return~ : () -> Unit = () => (),
 ) -> Result[T, Issue] {
-  let returned = self.return_business_to_original_read()
+  let returned = self.return_business_to_original_read().map(_ => on_return())
   result.bind(value => returned.map(_ => value).map_err(issue))
 }
 
@@ -207,11 +208,15 @@ pub async fn[T, Issue] NativeLocalStoreOperation::with_original_business_async(
   self : Self,
   action : async () -> Result[T, Issue] noraise,
   issue : (NativeLocalStoreOperationIssue) -> Issue,
+  entered_business~ : (Bool) -> Unit = _ => (),
 ) -> Result[T, Issue] noraise {
   if self.enter_business_from_original_read() is Err(failure) {
     return Err(issue(failure))
   }
-  self.finish_original_business(action(), issue)
+  entered_business(true)
+  self.finish_original_business(action(), issue, on_return=() => {
+    entered_business(false)
+  })
 }
 
 ///|
@@ -269,8 +274,8 @@ pub async fn[T] NativeLocalStoreOperation::with_original_run_control(
 }
 
 ///|
-/// Lend status and cancellation the original Read while Model work can yield.
-pub async fn[T, Issue] NativeLocalStoreOperation::with_original_model_work(
+/// Lend status and cancellation the original Read while managed work can yield.
+pub async fn[T, Issue] NativeLocalStoreOperation::with_original_controlled_work(
   self : Self,
   namespace_id : String,
   scope : String,
@@ -278,21 +283,22 @@ pub async fn[T, Issue] NativeLocalStoreOperation::with_original_model_work(
   drive : async () -> Result[T, Issue] noraise,
   issue : (NativeLocalStoreOperationIssue) -> Issue,
   entered_business~ : (Bool) -> Unit = _ => (),
+  stop~ : (() -> Unit)? = None,
 ) -> Result[T, Issue] noraise {
-  let driven = self.with_original_business_async(
+  self.with_original_business_async(
     async fn() noraise {
-      entered_business(true)
       let (result, _) = self.with_original_run_control(
-        namespace_id, scope, definition_cid, drive,
+        namespace_id,
+        scope,
+        definition_cid,
+        drive,
+        stop~,
       )
       result
     },
     issue,
+    entered_business~,
   )
-  if driven is Ok(_) {
-    entered_business(false)
-  }
-  driven
 }
 
 ///|

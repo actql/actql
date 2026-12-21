@@ -142,7 +142,7 @@ test "Native Mock CREATE issues original evidence from its installed Result poli
   let first = local_effect_prefix_fixture_original(
     prepare_effect_fixture_submission(intent, environment),
   )
-  assert_true(first.is_mock_values_create())
+  assert_true(first.is_source_free_create())
   let compilation = first.allowed.compilation
   let prepared = @run_host.client_effect_compilation_owner(compilation)
   let limits = @local_host.local_project_mock_file_limits()
@@ -156,7 +156,7 @@ test "Native Mock CREATE issues original evidence from its installed Result poli
   let (initial, maximum) = @local_host.native_local_effect_import_construction(
     prepared,
     wire,
-    values_create=first.is_mock_values_create(),
+    values_create=first.is_source_free_create(),
   )
   assert_eq(@execution.execution_capacity_retained_bytes(initial), 0L)
   // One Invocation uses 393216 bytes. The exported Result's five protocol

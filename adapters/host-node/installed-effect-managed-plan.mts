@@ -57,6 +57,7 @@ type ManagedPlanOptions<Member extends Readonly<{effectId: string}>> = Readonly<
     installedContracts: unknown; values: string; fragment?: string; ordered?: string;
     sourceInputs?: SourceInputs; modelDemand?: unknown; modelComponents?: readonly unknown[];
     contentPreparation?: unknown;
+    prepareSourceFree?: Constructor<[demands: readonly unknown[]]>;
   }>;
   unit: Readonly<{stageIndex: number}>;
   members: readonly Member[];
@@ -107,6 +108,9 @@ export function prepareInstalledEffectManagedPlan<Member extends Readonly<{effec
       recipe.memberOperations.map(entry => entry.extent), recipe.rowOperations.map(entry => entry.extent),
       ...(recipe.controlsPerRow === undefined ? [] : [recipe.controlsPerRow])]));
   });
+  if (inputs.prepareSourceFree !== undefined) {
+    return inputs.prepareSourceFree(demands);
+  }
   const model = inputs.modelDemand !== undefined, providers = sources?.providers;
   const content = inputs.contentPreparation;
   if (nativeInputs !== undefined) {

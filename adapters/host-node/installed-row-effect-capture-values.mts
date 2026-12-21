@@ -113,10 +113,11 @@ export function createInstalledRowEffectCaptureValues(fail: Failure) {
       reject('InvalidInstalledRowEffectInventory');
     }
     const createRows = inventory.map(item => {
-      const wire = wires[runtimeField(item, 0) as number];
-      const changes = JSON.parse(wire) as {value: unknown};
-      return {entry: {value: changes.value, proposalWire: wire, selector: undefined},
-        identity: Object.freeze(parseExactJson(runtimeField(item, 1) as string))};
+      const proposalWire = wires[runtimeField(item, 0) as number];
+      const identityWire = runtimeField(item, 1) as string;
+      const changes = JSON.parse(proposalWire) as {value: unknown};
+      return {entry: {value: changes.value, proposalWire, selector: undefined},
+        identity: Object.freeze(parseExactJson(identityWire)), identityWire, proposalWire};
     });
     return {rows: createRows.map(item => item.entry), createRows};
   }

@@ -117,12 +117,16 @@ import {createInstalledRowEffectMembers, createInstalledRowEffectRequests} from 
 import {createInstalledRowEffectRunControls, createInstalledRowEffectRunLimits} from './installed-row-effect-run-controls.mjs';
 import {createInstalledRowEffectOwnerProjection} from './installed-row-effect-owner-projection.mjs';
 import {runtimeCore} from '../host-common/runtime-core.mjs';
+import {checked} from '../host-common/runtime-result.mjs';
+import {CompletedRunPublicationError} from '../host-common/completed-run-publication.mjs';
 import {canonicalJson} from './local-account-config.mjs';
 import {canonicalJson as canonicalValueJson} from
   '../../packages/sdk/host-port.mjs';
 import {preparePinnedEffectSourceHoldings, preparePinnedEffectSourceSet, retainPinnedEffectDependencyPayloads} from './effect-input-export.mjs';
 import {localContractLimits} from './local-values-plan.mjs';
-import {prepareInstalledRowCaptureChild} from './installed-row-capture-cleanup.mjs';
+import {prepareInstalledRowCaptureChild, releaseInstalledRowCapture} from './installed-row-capture-cleanup.mjs';
+import {createInstalledRowEffectCaptureRows} from './installed-row-effect-capture-rows.mjs';
+import {prepareInstalledEffectCaptureChild, prepareInstalledEffectControlConstruction} from './installed-effect-plan.mjs';
 import {assertUpdateTargetSelectionMembersCurrent} from './update-target-original-shape.mjs';
 import {closeInstalledSourceConstruction} from './installed-host-services.mjs';
 
@@ -221,6 +225,26 @@ type SingleStage = Omit<RoutedStage,'assertPrepared'> & Readonly<{
 // Private provenance: copies of an adapter cannot introduce an installation.
 const rowInstallations = new WeakMap<object, Owner | readonly Owner[]>();
 const memberInstallations = new WeakMap<object, Owner>();
+type CreateTargetInput = Readonly<{
+  prepared: unknown; identity: unknown; compilation: unknown; managed: unknown; plan: unknown; invocation: unknown;
+  proposals: readonly Readonly<{changesWire: string}>[]; current: () => boolean; signal: AbortSignal;
+}>;
+type CreateTargetLoan = Readonly<{
+  observe(): Promise<Readonly<{
+    descriptor: Readonly<{effectId: string; stageIndex: number; memberIndex: number; resource: string}>;
+    dispatchRequestCid: string;
+    bindingCid: string;
+    permissions: readonly string[];
+    approval: string | undefined;
+    rows: readonly Readonly<{identity: unknown; value: unknown; requestCid: string;
+      identityWire: string; proposalWire: string}>[];
+    capabilityCid: string;
+    footprint: unknown;
+    footprintWire: string;
+  }>>;
+  close(): Promise<boolean>;
+}>;
+const createTargetLoans = new WeakMap<Owner, (input: CreateTargetInput) => CreateTargetLoan>();
 const ROUTING_VERSION = 'actql-installed-row-effect-routing/0.1';
 
 const CAPABILITY_VERSION = 'actql-installed-row-effect-capability/0.1';
@@ -390,6 +414,22 @@ export function retainInstalledRowEffectAdapter<Projection>(original: unknown, p
   }
   rowInstallations.set(projection as object, owner);
   return projection;
+}
+
+/** Read visibility for publishing this retained adapter's Mapping inventory. */
+export function installedRowEffectMappingAccess(adapter: object) {
+  const owner = rowInstallations.get(adapter);
+  if (owner === undefined || !('connection' in owner) || owner.installed.length === 0 ||
+      owner.installedCommands.length !== 0) return undefined;
+  return {connection: owner.connection, resources: [...new Set(owner.installed.map(mapping => mapping.resource))]};
+}
+
+export function borrowInstalledRowEffectCreateTargets(adapter: object, input: CreateTargetInput) {
+  const owner = rowInstallations.get(adapter);
+  if (owner === undefined || !('connection' in owner)) fail('ForeignInstalledEffectOccurrence');
+  const borrow = createTargetLoans.get(owner);
+  if (borrow === undefined) fail('InstalledEffectCaptureConstructionUnavailable');
+  return borrow(input);
 }
 
 function createRowEffectStage(owners: readonly [Owner], environmentWire: string): SingleStage;
@@ -578,6 +618,145 @@ function createRowEffectStage(owners: readonly Owner[], environmentWire: string,
   }
   const {installed, installedCommands, connectorId, bindingCid,
     connectorRegistration, connectorRevision, connection, site, sourceInitialization} = singular;
+  createTargetLoans.set(singular, input => {
+    const {prepared, identity, compilation, managed, plan, invocation, signal, current: assertOriginal} = input;
+    let proposalRows: CreateTargetInput['proposals'] | undefined = input.proposals;
+    const current = (): undefined => {
+      signal.throwIfAborted();
+      if (assertOriginal() !== true) fail('OriginalEffectTargetUnavailable');
+      signal.throwIfAborted();
+    };
+    current();
+    if (moon.clientProgramEffectAcquisitionCount(prepared) !== 0) fail('InstalledEffectProgramMismatch');
+    type ControlRun = Parameters<typeof prepareInstalledEffectControlConstruction>[0];
+    type ManagedEffect = NonNullable<CaptureInput['managedEffect']>;
+    const runtime = moon as Runtime & ControlRun['runtime'] & ManagedEffect['runtime'] & Readonly<{
+      clientProgramInstalledEffectManagedOperationPlan?: ControlRun['readPlan'];
+    }>;
+    const readPlan = runtime.clientProgramInstalledEffectManagedOperationPlan;
+    if (compilation === undefined || typeof readPlan !== 'function' ||
+        checked(readPlan(managed, prepared, identity)) !== plan) {
+      fail('ForeignInstalledEffectManagedRun');
+    }
+    const run = {runtime, value: managed, prepared, request: identity, operationPlan: plan, readPlan};
+    const controlConstruction = prepareInstalledEffectControlConstruction(run);
+    const managedEffect = Object.assign(run, {controlConstruction,
+      retireControlConstruction: controlConstruction.retire});
+    const bounds = runLimits(managedEffect);
+    // The original checked Effect compilation supplies member order.
+    const unit = installedRowEffectUnit(moon, compilation);
+    const members = membersOf(prepared, unit, bounds.maxMembers);
+    if (members.length !== 1 || members[0].kind !== 'create' ||
+        proposalRows.length < 1 || proposalRows.length > bounds.maxRowsPerMember) {
+      fail('InstalledEffectProgramMismatch');
+    }
+    const [member] = members;
+    const {owned, resources} = ownerOf(member);
+    const recipe = recipeOf(member), capture = recipe?.captureConstruction;
+    if (resources !== undefined || owned.check === undefined || recipe === undefined ||
+        capture === undefined || recipe.physicalWrite !== undefined ||
+        !recipe.credentialOperations?.some(operation => operation.phase === 'capture-check')) {
+      fail('InstalledEffectCaptureConstructionUnavailable');
+    }
+    const runInvocationCid = moon.strategyPublicationContractIdentity(invocation);
+    if (!cidPattern.test(runInvocationCid)) fail('InstalledEffectProgramMismatch');
+    const dispatchRequestCid = memberDispatch(runInvocationCid, member), dispatches = [dispatchRequestCid];
+    const requestChildren: Parameters<typeof prepareInstalledRowCaptureChild>[0]['children'] = [];
+    const rowsOf: Parameters<typeof createInstalledRowEffectCaptureRows<Member>>[0]['rowsOf'] = [];
+    const observations: Parameters<typeof createInstalledRowEffectCaptureRows<Member>>[0]['observations'] = [];
+    let started = false, running = false, closing = false;
+    const retireRequestAliases = () => {
+      if (running) return false;
+      rowsOf.length = 0;
+      observations.length = 0;
+      proposalRows = undefined;
+      return true;
+    };
+    const assertCurrent = () => {
+      if (closing) fail('OriginalEffectTargetUnavailable');
+      return current();
+    };
+    const physicalOperations: Parameters<typeof checkRows>[0]['physicalOperations'] =
+      facts => prepareCredentialOperation({...facts, managedEffect, requestChildren, retireRequestAliases});
+    const read = {runInvocationCid, signal, assertCurrent, physicalOperations, controlConstruction, operationPhase: 'capture'};
+    const releaseControl = runtimeCore(moon).publicationControl;
+    let cleanup: CompletedRunPublicationError['cleanupHandle'];
+    const release = async () => {
+      if (cleanup !== undefined) {
+        await cleanup.retry?.();
+        const status = cleanup.status();
+        if (!('pending' in status) || status.pending) return false;
+      } else {
+        const returned = new Error('InstalledEffectTargetRelease');
+        try { await releaseInstalledRowCapture({children: requestChildren, control: releaseControl}, returned); }
+        catch (error) {
+          if (error instanceof CompletedRunPublicationError && error.cleanupHandle !== undefined) {
+            cleanup = error.cleanupHandle;
+          }
+          if (error !== returned) throw error;
+        }
+      }
+      cleanup = undefined;
+      requestChildren.length = 0;
+      return controlConstruction.retire();
+    };
+    let closingFlight: Promise<boolean> | undefined;
+    return Object.freeze({
+      async observe() {
+        if (started || proposalRows === undefined) fail('OriginalEffectTargetUnavailable');
+        started = running = true;
+        // The common capture lends the already funded ordered proposal wires.
+        const proposals = [proposalRows];
+        try {
+          assertCurrent();
+          const description = await describeMember({...read, member, dispatchRequestCid, label: 'preview-0',
+            maxRows: proposals[0].length});
+          assertCurrent();
+          const {constructRows} = createInstalledRowEffectCaptureRows({
+            member, index: 0, owned, description, moon, proposals, limits: bounds,
+            recipeOf, managedEffect, prepared, identity, read: undefined, controlConstruction,
+            runInvocationCid, dispatches, signal, assertCurrent, resourceFields, physicalOperations, guarded, targeted,
+            requestChildren, rowsOf, observations, prepareInstalledCreateRows, commandContentRow, requestEntry, requestsOf,
+            observeRows, retireRequestAliases, fail,
+          });
+          const extent = capture.inputExtent as ((rows: typeof proposals[number]) => SynchronousRuntimeData) | undefined;
+          await prepareInstalledRowCaptureChild({children: requestChildren, assertCurrent, signal,
+            create: () => prepareInstalledEffectCaptureChild({run: managedEffect, memberIndex: member.memberIndex,
+              perRow: false, rowIndex: 0, operationIndex: capture.operationIndex,
+              operation: recipe.memberOperations[capture.operationIndex].operation!,
+              ...(extent === undefined ? {} : {inputExtent: () =>
+                controlConstruction(undefined, extent, [proposals[0]])}),
+              construct: constructRows, requestsRetired: retireRequestAliases})});
+          const rows = rowsOf[0];
+          if (!Array.isArray(rows)) fail('InstalledEffectCaptureConstructionUnavailable');
+          const entries = rows.map(row => row.entry);
+          await checkRows({...read, members, dispatches, entries: [entries],
+            subjectOf: selected => checkSubject(runInvocationCid, selected)});
+          assertCurrent();
+          const capability = admitCapability(member, entries, description, runInvocationCid, dispatchRequestCid, controlConstruction);
+          const footprint = footprintOf(member, entries, controlConstruction);
+          return Object.freeze({
+            descriptor: Object.freeze({effectId: member.effectId, stageIndex: member.stageIndex,
+              memberIndex: member.memberIndex, resource: member.resource}),
+            dispatchRequestCid, bindingCid, approval: approvalOf(member),
+            permissions: Object.freeze(permissionsOf(member)),
+            capabilityCid: capability.identity, footprint,
+            footprintWire: controlConstruction(undefined, JSON.stringify, [footprint]),
+            rows: Object.freeze(rows.map(row => Object.freeze({identity: row.identity,
+              value: row.entry.value, requestCid: row.entry.requestCid,
+              identityWire: row.identityWire!, proposalWire: row.proposalWire!}))),
+          });
+        } finally {running = false;}
+      },
+      close() {
+        if (running) return Promise.resolve(false);
+        closing = true;
+        retireRequestAliases();
+        closingFlight ??= Promise.resolve().then(release).finally(() => { closingFlight = undefined; });
+        return closingFlight;
+      },
+    });
+  });
   let constructionClosed = false;
   const adapter = Object.freeze({
     environmentWire,

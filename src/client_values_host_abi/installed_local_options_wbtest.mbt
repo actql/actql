@@ -89,6 +89,12 @@ test "installed Local rejects settings without a product consumer" {
       ),
       (
         (
+          #|{"mode":"local","installation":{"resolveEffectSecret":"not a callback"}}
+        ),
+        "installation.resolveEffectSecret",
+      ),
+      (
+        (
           #|{"mode":"local","profile":"uninstalled-profile"}
         ),
         "profile",
