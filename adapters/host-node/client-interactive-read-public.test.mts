@@ -253,6 +253,8 @@ for (const entrance of ['local', 'https'] as const) {
         const run = await client.startSource(runSql, {format: 'sql'});
         assert.equal((await run.wait({signal: AbortSignal.timeout(15000)})).status, 'succeeded');
         assert.deepEqual(await run.result('main').all(), expectedRows);
+        assert.equal((await run.inspect()).capabilities.static_plan, true);
+        assert.deepEqual((await run.plan()).run_ref, run.ref);
         assert.equal(starts, 1);
       } finally {await client.close();}
     });

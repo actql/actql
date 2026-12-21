@@ -94,6 +94,7 @@ fn native_saved_run_inspect(
     limits.0,
     limits.1,
     limits.2,
+    static_plan_installed=true,
   ).map_err(issue => {
     match issue {
       RunStateVersionUnsupported => Unavailable
