@@ -475,6 +475,19 @@ pub fn NativeLocalJournalCapture::configured_https_check_subject_in_original_rea
 }
 
 ///|
+/// A resource request borrows the adopted Operator identity without opening a
+/// Run or allocating a submission epoch.
+pub fn NativeLocalJournalCapture::local_resource_principal_in_original_read(
+  self : Self,
+) -> String? {
+  if self.read_operation.may_reuse() {
+    self.retained_operator_settings().map(selected => selected.0.principal)
+  } else {
+    None
+  }
+}
+
+///|
 /// An authenticated HTTPS caller can discover the profile with no current
 /// Account. The subject by itself cannot issue an epoch or authorize a Run.
 pub fn NativeLocalJournalCapture::configured_https_discovery_scope_in_original_read(

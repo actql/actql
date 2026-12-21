@@ -7,6 +7,7 @@ import {loadInstalledSource} from './installed-source.mjs';
 import {installedRuntimeBundleCid} from './source-profile-json.mjs';
 import type {createInstalledRowSource} from './installed-row-source.mjs';
 import type {InstalledKeyedRowOperations} from './installed-row-run.mjs';
+import type {ResourceDiscoveryHandler, ResourceDiscoveryRequest, ResourceDiscoveryVisibility} from './in-process-client.mjs';
 
 type Load = Parameters<typeof loadInstalledSource>[1];
 export type ConfiguredHttpsSiteRuntime = Load['moon'] &
@@ -23,7 +24,8 @@ export type ConfiguredHttpsSiteMaterial = Readonly<{
 }>;
 type SiteAdapter = Pick<Awaited<ReturnType<typeof createInstalledRowSource>>,
   'managedEffectPlanSelection' | 'openPhysicalCapture' | 'prepareKeyed' | 'openKeyed'>;
-type Source = Awaited<ReturnType<typeof loadInstalledSource>> & Partial<SiteAdapter>;
+type Source = Awaited<ReturnType<typeof loadInstalledSource>> & Partial<SiteAdapter> &
+  Readonly<{discovery?: ResourceDiscoveryHandler}>;
 export type ConfiguredHttpsRuntimeIo = Readonly<{
   begin(bytes: bigint): unknown;
   charge(operation: unknown, bytes: bigint): unknown;
@@ -54,6 +56,8 @@ export function configuredHttpsSite(runtime: ConfiguredHttpsSiteRuntime, ports?:
   let services: ReturnType<typeof createInstalledHostServices> | undefined;
   let source: Source | undefined;
   let closing = false;
+  const discoveryLifetime = new AbortController();
+  const discoveryReads = new Set<Promise<unknown>>();
   const assertCurrent = (): undefined => {
     if (closing) throw new Error('InstalledSourceInitializationClosed');
     return undefined;
@@ -85,6 +89,22 @@ export function configuredHttpsSite(runtime: ConfiguredHttpsSiteRuntime, ports?:
       const publication = checked(original.prepare_publication(environment.admitted));
       completeInstalledSourceInitialization(services, input, publication, environment.wire, environment);
       return true;
+    },
+    async discover(input: ResourceDiscoveryRequest, visible: ResourceDiscoveryVisibility) {
+      if (closing || source?.discovery === undefined) {
+        throw Object.assign(new Error('ClientOperationUnavailable'), {code: 'ClientOperationUnavailable'});
+      }
+      const signal = input.request.signal === undefined ? discoveryLifetime.signal
+        : AbortSignal.any([discoveryLifetime.signal, input.request.signal]);
+      signal.throwIfAborted();
+      const pending = Promise.resolve(source.discovery(
+        {...input, request: {...input.request, signal}} as ResourceDiscoveryRequest, visible));
+      discoveryReads.add(pending);
+      try {
+        const reply = await pending;
+        signal.throwIfAborted();
+        return reply;
+      } finally { discoveryReads.delete(pending); }
     },
     request(signal: AbortSignal | undefined) {
       const stop = new AbortController();
@@ -154,6 +174,8 @@ export function configuredHttpsSite(runtime: ConfiguredHttpsSiteRuntime, ports?:
       };
     },
     async close() {
+      discoveryLifetime.abort();
+      await Promise.allSettled(discoveryReads);
       if (source !== undefined) {
         await source.close();
         source = undefined;

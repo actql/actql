@@ -44,6 +44,8 @@ type HostPort = import('../../adapters/host-node/installed-site-initialization.m
   clientSealInstalledLocalSdk(lease: unknown): void;
   clientInstalledLocalConnect(lease: unknown, workspace: string, now: number): MoonResult<string>;
   clientInstalledLocalCheck(lease: unknown, request: unknown, site: SiteRequest | undefined): MoonResult<string, string>;
+  clientInstalledLocalResourceDiscovery(lease: unknown): import(
+    '../../adapters/host-node/installed-site-initialization.mjs').ResourceDiscoveryAdmission;
   clientInstalledLocalStaticPlan(lease: unknown, request: unknown, site: SiteRequest | undefined): MoonResult<string, string>;
   clientInstalledLocalSubmit(lease: unknown, request: string, now: number,
     read: (limits: string) => ReturnType<DuckDBHost['bindCooperativeDuckDBRead']>,
@@ -143,10 +145,13 @@ async function openInstalledLocalHost(options: Options, ownedByClient: boolean) 
     owner => host.clientCloseInstalledLocalRuntime(owner),
     (code, cause) => new ClientError(code, {cause}));
   let site: Site;
+  let discoverInstalledSite: InstalledSite['discoverInstalledSite'];
   try {
     const siteModule = new URL('./adapters/host-node/installed-site-initialization.mjs', import.meta.url);
     const siteRuntime = new URL('./_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js', import.meta.url);
-    const {initializeInstalledSite}: InstalledSite = await import(siteModule.href);
+    const installedSite: InstalledSite = await import(siteModule.href);
+    const {initializeInstalledSite} = installedSite;
+    discoverInstalledSite = installedSite.discoverInstalledSite;
     const resolveSecret = options.installation === undefined ? undefined :
       Object.getOwnPropertyDescriptor(options.installation, 'resolveSourceSecret')?.value;
     site = await initializeInstalledSite(host, original, async (): Promise<SiteRuntime> => import(siteRuntime.href),
@@ -221,6 +226,11 @@ async function openInstalledLocalHost(options: Options, ownedByClient: boolean) 
           signal?.throwIfAborted();
           if (reply.$tag === 0) throw new ClientError(reply._0);
           return JSON.parse(reply._0);
+        }
+        if (operation === 'resources' || operation === 'resource-inspect' || operation === 'resource-peek') {
+          const pending = signal === undefined ? lifetime.signal : AbortSignal.any([signal, lifetime.signal]);
+          return discoverInstalledSite(site, operation, {...request, signal: pending},
+            host.clientInstalledLocalResourceDiscovery(lease));
         }
         if (operation === 'plan') {
           signal?.throwIfAborted();

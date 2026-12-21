@@ -51,7 +51,9 @@ export type ResourceDiscoveryRequest = {
     request: Omit<HostBody<Operation>, 'connection' | 'preparedProgram'>;
   }>;
 }[ResourceDiscoveryOperation];
-export type ResourceDiscoveryHandler = (request: ResourceDiscoveryRequest) => unknown;
+export type ResourceDiscoveryVisibility = (connection: string, resource: string) => boolean;
+export type ResourceDiscoveryHandler = (request: ResourceDiscoveryRequest,
+  visible?: ResourceDiscoveryVisibility) => unknown;
 type CheckHandler = Handler<'check'> & NonNullable<Parameters<typeof projectClientCheckUnavailable>[0]>;
 type ExplanationConsumer = (view: unknown) => unknown;
 type ReplyConsumer = (view: unknown, assertCurrent: () => void) => unknown;

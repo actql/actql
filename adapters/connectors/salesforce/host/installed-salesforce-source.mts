@@ -51,7 +51,7 @@ type DiscoveryReply = Readonly<
   {kind: 'rethrow'; cause: unknown}>;
 type Runtime = SequenceOptions['moon'] & Readonly<{
   clientProgramDiscoverSalesforceResources(catalog: object, request: ResourceDiscoveryRequest,
-    authorize: (resource: string, subjectCid: string) => ReturnType<Authorization['authorize']>,
+    authorize: (resource: string, subjectCid: string) => Promise<Awaited<ReturnType<Authorization['authorize']>> | undefined>,
     current: () => void,
     peek: (decision: Peek['decision'], resource: string, fields: Peek['fields'], maxRows: number,
       maxBytes: number) => ReturnType<Site['peek']>): Promise<DiscoveryReply>;
@@ -336,14 +336,21 @@ export async function loadInstalledSalesforceSource(profile: ProfileInput, {moon
   }));
   const {discovery: observation, resourceCatalog} = projected as unknown as
     Readonly<{discovery: object; resourceCatalog: object}>;
-  const discovery: ResourceDiscoveryHandler = async input => {
+  const discovery: ResourceDiscoveryHandler = async (input, visible) => {
     const {signal} = input.request;
     const reply = await moon.clientProgramDiscoverSalesforceResources(observation, input,
-      (resource, subjectCid) => site.authorization.authorize('acquisition',
-        {connection: site.connection, resource, operation: 'read'}, {subjectCid, signal}),
+      async (resource, subjectCid) => {
+        if (visible !== undefined && !visible(site.connection, resource)) return undefined;
+        return site.authorization.authorize('acquisition',
+          {connection: site.connection, resource, operation: 'read'}, {subjectCid, signal});
+      },
       () => signal?.throwIfAborted(),
-      (decision, resource, fields, maxRows, maxBytes) =>
-        site.peek({decision, resource, fields, maxRows, maxBytes, signal}));
+      async (decision, resource, fields, maxRows, maxBytes) => {
+        const preview = await site.peek({decision, resource, fields, maxRows, maxBytes, signal});
+        // A physical preview can outlive the Account that authorized its start.
+        if (visible !== undefined && !visible(site.connection, resource)) fail('ResourcePeekDenied');
+        return preview;
+      });
     if (reply.kind === 'rethrow') throw reply.cause;
     if (reply.kind === 'refused') fail(reply.code, reply.cause);
     return reply.value;

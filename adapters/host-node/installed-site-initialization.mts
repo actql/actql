@@ -1,9 +1,37 @@
 import {prepareLocalRunObserver} from '../host-common/diagnostic-observer.mjs';
+import {ClientError} from '@actql/sdk';
 
 import type {configuredHttpsSite, ConfiguredHttpsRuntimeIo, ConfiguredHttpsRuntimeReadFailure,
   ConfiguredHttpsSiteMaterial, ConfiguredHttpsSitePorts, ConfiguredHttpsSiteRuntime} from './configured-https-site.mjs';
+import type {ResourceDiscoveryRequest} from './in-process-client.mjs';
 
 type ModelHttp = typeof import('./original-model-http-transport.mjs').prepareInstalledModelHttp;
+
+type ResourceDiscoveryAuthority = Readonly<{principal: string; visible(connection: string, resource: string):
+  Readonly<{$tag: 1; _0: boolean}> | Readonly<{$tag: 0; _0: string}>}>;
+export type ResourceDiscoveryAdmission = Readonly<{$tag: 1; _0: ResourceDiscoveryAuthority}> |
+  Readonly<{$tag: 0; _0: string}>;
+
+export async function discoverInstalledSite(site: ReturnType<typeof configuredHttpsSite> | undefined,
+  operation: ResourceDiscoveryRequest['operation'], request: object, admission: ResourceDiscoveryAdmission) {
+  if (admission.$tag === 0) throw new ClientError(admission._0);
+  if (site === undefined) throw new ClientError('ClientOperationUnavailable');
+  const {principal, visible} = admission._0;
+  try {
+    return await site.discover({operation, request: {...request, principalId: principal}} as ResourceDiscoveryRequest,
+      (connection, resource) => {
+        const decision = visible(connection, resource);
+        if (decision.$tag === 0) throw new ClientError(decision._0);
+        return decision._0;
+      });
+  } catch (cause) {
+    if (cause instanceof ClientError) throw cause;
+    if (cause instanceof Error && 'code' in cause && typeof cause.code === 'string') {
+      throw new ClientError(cause.code, {cause});
+    }
+    throw cause;
+  }
+}
 
 export type InstalledSiteAbi = Readonly<{
   clientInitializeInstalledLocalPorts(original: unknown, window: bigint,

@@ -107,6 +107,8 @@ pub fn client_installed_configured_https_reconcile(InstalledLocalRuntime, String
 
 pub fn client_installed_configured_https_resolve(InstalledLocalRuntime, String, () -> Bytes?, FixedArray[InstalledLocalSignedCheckpointItem], () -> Double, () -> @js_async.Promise[Bool]) -> Result[String, String]
 
+pub fn client_installed_configured_https_resource_discovery(InstalledLocalRuntime, String, () -> Bytes?) -> Result[InstalledResourceDiscoveryAuthority, String]
+
 pub fn client_installed_configured_https_run_explanation(InstalledLocalRuntime, String, () -> Bytes?, String, Bool) -> Result[String, String]
 
 pub fn client_installed_configured_https_run_plan(InstalledLocalRuntime, String, () -> Bytes?, String) -> Result[String, String]
@@ -158,6 +160,8 @@ pub fn client_installed_local_registered_sdk_route_matches(@model_execution.Admi
 pub fn client_installed_local_registered_sdk_selected(InstalledLocalOptionsSelection) -> Bool
 
 pub fn client_installed_local_resolve(InstalledLocalSdkLease, FixedArray[InstalledLocalSignedCheckpointItem], () -> Double, () -> @js_async.Promise[Bool]) -> Result[String, String]
+
+pub fn client_installed_local_resource_discovery(InstalledLocalSdkLease) -> Result[InstalledResourceDiscoveryAuthority, String]
 
 pub fn client_installed_local_run_explanation(InstalledLocalSdkLease, String, Bool) -> Result[String, String]
 
@@ -3000,6 +3004,9 @@ pub struct InstalledRegisteredSdk {
 
 #external
 pub type InstalledRegisteredSdkAttempt
+
+#external
+pub type InstalledResourceDiscoveryAuthority
 
 type JsTaskKeys
 

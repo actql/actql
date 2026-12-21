@@ -1,6 +1,7 @@
 import {setTimeout as sleep} from 'node:timers/promises';
 import {bindRemoteHttpTransport, createClientHttpHandler} from './client-http.mjs';
-import {initializeInstalledSite, type InstalledSiteAbi} from './installed-site-initialization.mjs';
+import {discoverInstalledSite, initializeInstalledSite,
+  type InstalledSiteAbi, type ResourceDiscoveryAdmission} from './installed-site-initialization.mjs';
 import {retainInstalledHostInitializationFailure, retainInstalledRuntimeOpening,
   type InstalledRuntimeOpening} from './installed-host-cleanup.mjs';
 import {finishResultDeliverySink, writeResultDeliverySink} from '../host-common/result-delivery.mjs';
@@ -42,6 +43,8 @@ export type ConfiguredHttpsAbi = InstalledSiteAbi & Readonly<{
     workspace: string, now: number): Reply<string>;
   clientInstalledConfiguredHttpsCheck(original: unknown, principal: string, account: CurrentAccount,
     request: unknown, site: ReturnType<ReturnType<typeof configuredHttpsSite>['request']> | undefined): Reply<string>;
+  clientInstalledConfiguredHttpsResourceDiscovery(original: unknown, principal: string,
+    account: CurrentAccount): ResourceDiscoveryAdmission;
   clientInstalledConfiguredHttpsStaticPlan(original: unknown, principal: string, account: CurrentAccount,
     request: unknown, site: ReturnType<ReturnType<typeof configuredHttpsSite>['request']> | undefined): Reply<string>;
   clientInstalledConfiguredHttpsSubmit(original: unknown, principal: string, realization: string,
@@ -218,6 +221,11 @@ export async function bindConfiguredHttpsHost({abi, runtime, startup, ingress, c
       check({principalId, signal, ...request}: Request) {
         return JSON.parse(reply(abi.clientInstalledConfiguredHttpsCheck(original, principalId,
           observedAccount(principalId), request, site?.request(signal)), 'ClientHostFailure'));
+      },
+      discovery({operation, request}) {
+        const principal = request.principalId;
+        return discoverInstalledSite(site, operation, request,
+          abi.clientInstalledConfiguredHttpsResourceDiscovery(original, principal, observedAccount(principal)));
       },
       beforeBody: configuredRequestPreparation(abi, original),
       negotiate({principalId, connection}) {
