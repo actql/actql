@@ -486,13 +486,14 @@ pub async fn NativeLocalFileRun::drive_original_whole_model(
                 let proof = work
                   .bind_stopped_http_failure(store, publisher.definition)
                   .map_err(issue => NativeLocalAdoptionIssue::Journal(issue))
-                let names = @host.client_compiled_run_result_names(
-                  work.compiled,
-                )
+                let compiled = work.compiled
                 self.failed_model = Some(() => {
                   proof.bind(model_failure => {
                     capture
                     .with_original_read(_ => {
+                      let names = @host.client_compiled_run_result_names(
+                        compiled,
+                      )
                       capture
                       .retain_original_work_failure_in_original_read(
                         start,
