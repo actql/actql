@@ -65,6 +65,7 @@ async fn[E] NativeLocalJournalCapture::publish_original_local_values(
   now : () -> String,
   retain : (NativeLocalValuesPublicationStage) -> Unit,
   refuse : (NativeLocalValuesExecutionPublicationIssue) -> E,
+  yield_turn~ : (async () -> Bool noraise)?,
 ) -> Result[(NativeClientSavedRunState, E?), E] noraise {
   let { compiled, definition, retention, } = run
   let { result_payload_bytes, attempt, request, .. } = selection
@@ -96,6 +97,16 @@ async fn[E] NativeLocalJournalCapture::publish_original_local_values(
   }
   let stopped : Ref[(NativeClientWorkFirstStart, String?)?] = Ref(None)
   let pending_carrier : Ref[NativeClientValuesWorkFailure?] = Ref(None)
+  let cancelled_at_turn = Ref(false)
+  // Only a combined Values Graph has this asynchronous control boundary.
+  // Keep its existing Compute owner and expose the original Read while the
+  // scheduler is waiting, then fence the next advance on a committed stop.
+  let graph_turn = if store.uses_combined_publication() &&
+    @host.prepared_client_has_graph_task_output(prepared) {
+    yield_turn
+  } else {
+    None
+  }
   async fn prepare_save() -> Result[NativeLocalValuesSave, E] noraise {
     let managed = match (input.borrow_managed)() {
       Ok(value) => value
@@ -121,6 +132,21 @@ async fn[E] NativeLocalJournalCapture::publish_original_local_values(
       managed~,
       publisher=Some(publisher),
       decision_store=Some(store),
+      yield_turn=async fn() noraise {
+        match graph_turn {
+          None => true
+          Some(turn) => {
+            let (proceed, stop_requested) = operation.with_original_run_control(
+              publisher.namespace_id,
+              publisher.authority.scope,
+              @publication.publication_contract_identity(definition),
+              turn,
+            )
+            cancelled_at_turn.val = stop_requested
+            proceed && !stop_requested
+          }
+        }
+      },
     )
     guard opened is Some(opened) else { return Err(refuse(ValuesWork(None))) }
     let work = match opened {
@@ -128,9 +154,11 @@ async fn[E] NativeLocalJournalCapture::publish_original_local_values(
         (input.retain_work)(opened)
         value
       }
-      Err(issue) if issue.issue is Start(CancelledBeforeStart) && issue.close() => {
+      Err(issue) if issue.issue is Start(CancelledBeforeStart) && issue.close() =>
         return Ok(CancelledBeforeValuesStart)
-      }
+      Err(issue) if cancelled_at_turn.val &&
+        issue.issue is Execution(Fenced) &&
+        issue.close() => return Ok(CancelledValuesSave)
       Err(issue) => {
         let first = match issue.failed_start {
           Some(_) as original => original

@@ -1413,6 +1413,7 @@ async fn InstalledLocalSubmission::run_computation(
       ports,
       inputs,
       special~,
+      values_yield_turn=Some(yield_turn),
     )
     match result {
       Err(SourcePreparationRefused(problem)) => {
