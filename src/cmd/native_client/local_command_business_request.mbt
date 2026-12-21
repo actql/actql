@@ -156,6 +156,7 @@ fn LocalCommandPreparationOriginal::prepare_business_request(
   intent : @run_host.ClientSubmittedIntent,
   environment : @checked.CheckEnvironment,
   resident : @local_host.NativeLocalResidentSourceSettingsOriginal?,
+  values_max_rows : Int32?,
 ) -> (
   @local_host.NativeClientSubmittedPreparation,
   @run_host.ClientLocalNormalization?,
@@ -191,6 +192,7 @@ fn LocalCommandPreparationOriginal::prepare_business_request(
         intent,
         environment,
         publication,
+        values_max_rows~,
         verify_request_value_policy=match self.file.declared_sources() {
           Some(sources) =>
             Some(subject => sources.verify_request_value_policy(subject))

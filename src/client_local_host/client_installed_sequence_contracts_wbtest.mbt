@@ -134,6 +134,7 @@ test "shared Run consumes the existing Native document and exact SDK Compute ori
     root, at,
   ).unwrap()
   let legacy = admit_client_local_run_installation_data(cursor).unwrap()
+  assert_eq(legacy.source_free.unwrap().values_max_rows, None)
   let token = legacy.source_free.unwrap().installed_contracts
   let shared = admit_client_local_shared_run_installation_data(
     cursor,
@@ -153,6 +154,47 @@ test "shared Run consumes the existing Native document and exact SDK Compute ori
     )
     is Err(InvalidLocalValuesInstalledContracts),
   )
+}
+
+///|
+test "selected Run original bounds explicit Values rows to a positive signed 32-bit integer" {
+  let assets = @publication_host.client_local_product_assets()
+  let originals = @publication_host.client_local_product_finite_originals(
+    "/private/local",
+    "/private/lib/sqlite.dylib",
+    "/private/lib/crypto.dylib",
+    "2026-10-12T00:00:00.000Z",
+    assets,
+  ).unwrap()
+  let run = originals.iter().find_first(entry => entry.0 == "run.json").unwrap().1
+  let original = @utf8.decode(run)
+  let admit = (rows : String) => {
+    let text = original.replace(
+      old="\"source_free\":{",
+      new="\"source_free\":{\"values_max_rows\":" + rows + ",",
+    )
+    let node = @source.parse_json_bytes_preserving(@utf8.encode(text), {
+      max_input_bytes: 65536,
+      max_nodes: 8192,
+      max_depth: 64,
+    }).unwrap()
+    let cursor = @decode.admit(node, {
+      max_nodes: 8192,
+      max_depth: 64,
+      max_string_bytes: 65536,
+      max_total_string_bytes: 65536,
+    }).unwrap()
+    admit_client_local_run_installation_data(cursor)
+  }
+  for rows in [1, 10001, 100000, 2147483647] {
+    assert_eq(
+      admit(rows.to_string()).unwrap().source_free.unwrap().values_max_rows,
+      Some(rows),
+    )
+  }
+  for rows in ["null", "0", "-1", "1.5", "2147483648", "\"121\""] {
+    assert_true(admit(rows) is Err(InvalidLocalRunLimits))
+  }
 }
 
 ///|

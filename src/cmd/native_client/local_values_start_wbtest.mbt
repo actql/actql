@@ -103,6 +103,7 @@ test "current runtime asset selection keeps original Result Policy identity and 
   let current = @run_host.client_local_product_assets()
   let original : LocalValuesInstallation = {
     _observed_registry_body: current.registry,
+    values_max_rows: None,
     installed_contracts: @local_values.prepare_installed_sequence_contracts(
       current.registry,
       current.values,

@@ -159,6 +159,7 @@ async fn LocalCommandPreparationOriginal::execute_sdk_product_operation(
     ).unwrap_or_else(() => stop("InvalidLocalCheckEnvironment"))
     let values : LocalValuesInstallation = {
       _observed_registry_body: assets.registry,
+      values_max_rows: None,
       installed_contracts: runtime.installed_contracts,
       values_body: assets.values,
       fragment_body: Some(assets.fragment),

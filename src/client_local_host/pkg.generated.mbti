@@ -2740,6 +2740,7 @@ pub(all) struct ClientLocalValuesInstallationData {
   values_body : String
   fragment_body : String?
   ordered_body : String?
+  values_max_rows : Int32?
   result_policy_cid : String
   result_policy_wire : String
 }

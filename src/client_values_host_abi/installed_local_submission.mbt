@@ -366,6 +366,7 @@ fn InstalledLocalSubmission::prepare(
   assets : @host.ClientLocalProductAssets,
   source : @installed_host.NativeLocalSourceInstallation?,
   owner : InstalledLocalRuntime,
+  installation : @client.ClientLocalRunInstallationData,
   site : Bool,
 ) -> Result[
   (
@@ -393,7 +394,10 @@ fn InstalledLocalSubmission::prepare(
         verify_request_value_policy=file_sources.map(sources => {
           subject => sources.verify_request_value_policy(subject)
         }),
-        values_max_rows=owner.values_max_rows,
+        values_max_rows=match installation.source_free.bind(values => values.values_max_rows) {
+          Some(limit) => Some(limit)
+          None => owner.values_max_rows
+        },
       ).map_err(issue => Preparation(issue)),
     )
     self.body = Some(body)
@@ -1745,6 +1749,7 @@ async fn submit_installed_local(
         assets,
         context.source,
         original,
+        installation,
         physical.site is Some(_),
       )
       let refusal = match prepared {

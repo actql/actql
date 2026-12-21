@@ -103,6 +103,11 @@ the ordinary profile within its existing limits, rather than using it as a
 blanket setting for a mixed workload. See the
 [Local Host profile](../../packages/local-node/README.md).
 
+For an adopted Host, the operator can select the same profile with
+`native.run.source_free.values_max_rows` in the selected Run configuration.
+CLI, Local SDK and HTTPS apply that value during authored Values preparation.
+When no row limit is selected, the ordinary profile retains the 100-row limit.
+
 `check()` can report `verified` and contextual `runnable: yes` for such a
 Program without admitting execution under the selected physical profile.
 Checking neither runs the JOIN nor grants additional capacity; execution

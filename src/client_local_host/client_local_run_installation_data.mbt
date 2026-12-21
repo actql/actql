@@ -198,6 +198,7 @@ pub(all) struct ClientLocalValuesInstallationData {
   values_body : String
   fragment_body : String?
   ordered_body : String?
+  values_max_rows : Int32?
   result_policy_cid : String
   result_policy_wire : String
 }
@@ -208,7 +209,8 @@ fn local_values_installation_data(
   compute : (Bytes, ClientInstalledSequenceContracts?)?,
 ) -> ClientLocalValuesInstallationData raise LocalRunInstallationDataStop {
   let settings = @decode.closed_object(cursor, [
-    "registry", "values", "fragment", "ordered", "result_policy_cid", "result_policy_wire",
+    "registry", "values", "fragment", "ordered", "values_max_rows",
+    "result_policy_cid", "result_policy_wire",
   ]).unwrap_or_else(() => {
     raise LocalRunInstallationDataStop(InvalidLocalValuesInstallation)
   })
@@ -230,6 +232,9 @@ fn local_values_installation_data(
     None => None
     Some(_) => Some(local_run_data_text(settings, "ordered", maximum=65536))
   }
+  let values_max_rows = @decode.lookup(settings, "values_max_rows").map(_ =>
+    local_run_data_quantity(settings, "values_max_rows", 2147483647L, minimum=1L).to_int(),
+  )
   let selected = match compute {
     None =>
       prepare_installed_sequence_contracts(
@@ -253,6 +258,7 @@ fn local_values_installation_data(
     values_body,
     fragment_body,
     ordered_body,
+    values_max_rows,
     result_policy_cid: cid,
     result_policy_wire: wire,
   }
