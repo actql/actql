@@ -221,6 +221,12 @@ fn[Input, Issue] NativeLocalJournalCapture::prepare_original_model_completion_wo
   ) -> Result[@local.ClientInstalledManagedRun, Issue])?,
 ) -> Result[NativeOriginalModelResumeExecution, Issue] {
   let definition = saved.definition
+  // Restoration bound the managed Request to the selected checkpoint's
+  // identity. The claim keeps its separately read identity for Journal work.
+  let restored_request = match checkpoint {
+    Some((selected, _, _)) => selected.request()
+    None => owner.request()
+  }
   let operation = request.operation
   let store = request.store
   let (principal, connection) = request.subjects
@@ -248,7 +254,7 @@ fn[Input, Issue] NativeLocalJournalCapture::prepare_original_model_completion_wo
       let admitted = admit_original_recovered_model_work(
           request.parent,
           request.input,
-          owner.request(),
+          restored_request,
           definition,
           plan,
           request.contracts,
@@ -372,7 +378,7 @@ fn[Input, Issue] NativeLocalJournalCapture::prepare_original_model_completion_wo
         driver,
         operation,
         store,
-        request: owner.request(),
+        request: restored_request,
         subjects: request.subjects,
         namespace_id: request.namespace_id,
         contracts: request.contracts,
