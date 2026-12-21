@@ -4,18 +4,31 @@ import {dirname, join} from 'node:path';
 import test from 'node:test';
 import * as generatedCommon from '../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import * as generatedSalesforce from '../../../../_build/js/release/build/connectors/salesforce/host_node/host_node.js';
+import {isEffectPreparationRefusal} from '../../../host-common/effect-preparation-result.mjs';
+import {runtimeCore} from '../../../host-common/runtime-core.mjs';
+import {checked} from '../../../host-common/runtime-result.mjs';
+import {canonicalJson} from '../../../host-node/local-account-config.mjs';
 import {createInstalledLoaderParent} from '../../../host-node/fixtures/installed-loader-parent.fixture.mjs';
 import {loadInstalledEffect, publishInstalledEffectProfile} from '../../../host-node/installed-effect.mjs';
 import {installedRowEffectAdoptedMappingAccess, installedRowEffectMappingAccess} from
   '../../../host-node/installed-row-effect.mjs';
 import {INSTALLED_SALESFORCE_EFFECT_VERSION} from '../host/installed-salesforce-effect.mjs';
-import {openSalesforceEffectSiteFixture, salesforceSiteAccountConfiguration} from './salesforce-effect-site.fixture.mjs';
+import {recoverCheckedSalesforceSingleUpdate} from '../host/salesforce-effect-request-recovery.mjs';
+import {salesforceWriteDriver} from '../host/salesforce-write-driver.mjs';
+import {fixtureWrites, openSalesforceEffectSiteFixture, salesforceSiteAccountConfiguration} from './salesforce-effect-site.fixture.mjs';
 
 type SiteFixture = Parameters<typeof openSalesforceEffectSiteFixture>[1];
+type DriverRuntime = Parameters<typeof salesforceWriteDriver>[0]['salesforceMoon'] &
+  Parameters<typeof recoverCheckedSalesforceSingleUpdate>[0]['moon'];
+type PreviewAuthor = Readonly<{
+  clientProgramAuthorEffectPreview(wire: string, run: string, authoring: string, scope: unknown,
+    bytes: number, nodes: number, depth: number, members: number, rows: number,
+    keyBytes: number, keyNodes: number, keyDepth: number): unknown;
+}>;
 const moon = generatedCommon as typeof generatedCommon & SiteFixture['commonMoon'] &
   Parameters<typeof createInstalledLoaderParent>[0]['moon'] &
-  Parameters<typeof publishInstalledEffectProfile>[1]['moon'];
-const salesforceMoon = generatedSalesforce as typeof generatedSalesforce & SiteFixture['salesforceMoon'];
+  Parameters<typeof publishInstalledEffectProfile>[1]['moon'] & PreviewAuthor;
+const salesforceMoon = generatedSalesforce as typeof generatedSalesforce & SiteFixture['salesforceMoon'] & DriverRuntime;
 
 test('a published Salesforce Update restores its original Mapping while the adopted execution loan stays unavailable',
   async t => {
@@ -56,3 +69,115 @@ test('a published Salesforce Update restores its original Mapping while the adop
       await parent.close();
     }
   });
+
+// The installed mock returns the actual target and Catalog bytes. Request
+// reconstruction never contacts it, even when the provider's generation has changed.
+test('registered Update retains the constructed request against the saved dispatch key', async t => {
+  const cid = (digit: string) => `sha256:${digit.repeat(64)}`;
+  const runInvocationCid = cid('1'), dispatchRequestCid = cid('2');
+  const org = await openSalesforceEffectSiteFixture(t, {commonMoon: moon, salesforceMoon,
+    runInvocationCid, dispatchRequestCid, statefulRecords: true});
+  const installed = {...org.executionMapping(fixtureWrites.update), write: fixtureWrites.update};
+  const member = {kind: 'update' as const, effectId: 'Update', memberIndex: 0, resource: 'Test_Record__c',
+    mapping: {mappingCid: installed.mappingCid, mappingRef: installed.mappingRef}};
+  const limits = {preview: {maxWireBytes: 100_000, maxNodes: 10_000, maxDepth: 24},
+    body: {maxBytes: 4096, maxNodes: 128, maxDepth: 8}, request: {maxPathBytes: 2048, maxTargetBytes: 1024, maxBodyBytes: 4096},
+    write: {maxRequestBytes: 8192, maxResponseBytes: 8192, maxNodes: 1000, maxDepth: 16},
+    target: {maxResponseBytes: 8192, maxNodes: 1000, maxDepth: 16, maxIdentityBytes: 4096},
+    maxIdentityBytes: 4096, maxMembers: 1, maxRows: 2, maxTotalResponseBytes: 16384, maxRetainedBytes: 100_000};
+  const driver = salesforceWriteDriver({salesforceMoon, site: org.site, mappingOf: id => id === installed.mappingCid ? installed : undefined,
+    nextOccurrence: label => `registered-${label}`, siteBindingCid: cid('3'), generationCid: cid('4'), limits});
+  const catalog = await driver.describe({member, runInvocationCid, dispatchRequestCid, label: 'update'});
+  const entries = ['a00000000000002', 'a00000000000001'].map((selector, index) =>
+    driver.prepareRequest({member, current: catalog, selector, value: {Name: `updated-${index + 1}`}}));
+  const observed = await driver.observeTargets({entries, current: catalog,
+    authorizationForRow: index => ({...org.observe, useId: `registered-target-${index}`})});
+  assert.deepEqual(observed.map(row => row.before), [{Name: 'record-2'}, {Name: 'record-1'}]);
+  const contextCid = 'sha256:633e8876a362716def8f98ac40a7cc85b5583602690954e890c43372517b4e0a';
+  const effect = runtimeCore(moon).effectApplicationControl;
+  const scope = effect.logicalRequestScope(cid('5'), 'registered-update-recovery', 128);
+  const draft = {
+    version: 'actql-effect-preview/0.1', sensitivity: 'private', retention_class: 'authority-evidence',
+    encryption_required: true, program_semantics_cid: cid('a'), program_definition_cid: cid('a'),
+    invocation_cid: runInvocationCid, run_identity_cid: cid('a'), compiled_plan_cid: cid('a'), check_environment_cid: cid('a'),
+    authoring_context: {version: 'actql-authoring-context/0.1', program_definition_cid: cid('a'),
+      annotations: [], authoring_context_cid: contextCid},
+    barrier_provenance_cids: [], model_derived: false, model_task_contract_cids: [], model_invocation_evidence_cids: [],
+    model_response_artifact_cids: [], executed: false, effect_preview_cid: cid('a'),
+    effects: [{effect_id: member.effectId, effect_kind: member.kind, target: `connector://crm-main/${member.resource}`,
+      mapping: member.mapping.mappingRef, resolved_mapping_contract_cid: member.mapping.mappingCid,
+      effect_identity_cid: cid('a'), preview_strength: 'full_diff', source_binding_cid: cid('3'),
+      capability_evidence_cid: cid('a'), authority_scope_cid: cid('5'), write_footprint: driver.footprint({entries}),
+      count: entries.length, max_items: entries.length, required_permissions: ['write'], approval: 'none',
+      on_item_failure: 'halt', executed: false, row_order: [], effect_member_preview_cid: cid('a'),
+      changes: observed.map((row, index) => {
+        const value = driver.requestFacts(entries[index].request).value;
+        return {target_row_identity: row.identity, target_guard: {state: 'version', version_cid: row.versionCid},
+          intended_changes: {state: 'present', value}, before: {state: 'present', value: row.before},
+          after: {state: 'present', value}, row_preview_cid: cid('a'), row_idempotency_key: cid('a')};
+      })}],
+  };
+  const {maxWireBytes, maxNodes, maxDepth} = limits.preview;
+  const authored = checked(moon.clientProgramAuthorEffectPreview(canonicalJson(draft), cid('a'), contextCid, scope,
+    maxWireBytes, maxNodes, maxDepth, 1, entries.length, 128, 8, 3)) as {_0: string; _1: readonly (readonly unknown[])[]};
+  const [sourceKeys] = authored._1;
+  const tags = sourceKeys.map(key => effect.dispatchKeyCid(key));
+  const preview = effect.admitPreviewIdentity(authored._0, cid('a'), contextCid, scope, authored._1,
+    maxWireBytes, maxNodes, maxDepth);
+  const wire = JSON.parse(authored._0).effects[0];
+  const order: number[] = wire.row_order.map((id: string) => wire.changes.findIndex((row: {row_preview_cid: string}) => row.row_preview_cid === id));
+  assert.deepEqual(order, [1, 0]);
+  const recovery = driver.recoveryEntry({member, current: catalog, entries, registeredRequestTags: tags});
+  const quotes: number[] = [];
+  const options: Parameters<typeof recoverCheckedSalesforceSingleUpdate>[0] = {
+    moon: salesforceMoon, preview, invocationCid: runInvocationCid, resource: member.resource,
+    rows: order.map(sourceIndex => ({sourceIndex, dispatchKeyCid: tags[sourceIndex]})), recovery: {...recovery, memberIndex: 0},
+    maxRows: limits.maxRows, maxIdentityBytes: limits.maxIdentityBytes, maxRetainedBytes: limits.maxRetainedBytes,
+    bodyLimits: limits.body, requestLimits: limits.request,
+    reserveRecoveryInput(index, quote) {
+      assert.equal(index, 0);
+      assert.ok('bodies' in quote && quote.bodies?.[0] instanceof Uint8Array);
+      quotes.push(quote.bodies[0].byteLength);
+    },
+  };
+  const beforeRecovery = org.seen.length;
+  org.setNameUpdateable(false);
+  const {requestRows} = recoverCheckedSalesforceSingleUpdate(options);
+  assert.deepEqual(quotes, [Buffer.from(catalog.evidence!.describeBodyBase64[0]!, 'base64').byteLength]);
+  assert.deepEqual(requestRows.map(driver.requestCid), order.map(index => entries[index].requestCid));
+  assert.deepEqual(requestRows.map(request => salesforceMoon.salesforceSingleWriteRequestMethod(request)), ['PATCH', 'PATCH']);
+  assert.deepEqual(requestRows.map(request => driver.requestFacts(request).target), ['a00000000000001', 'a00000000000002']);
+  assert.throws(() => recoverCheckedSalesforceSingleUpdate({...options,
+    rows: [{...options.rows[0], dispatchKeyCid: cid('6')}, options.rows[1]]}),
+  {code: 'ForeignSalesforceCapturedRequestRecovery'});
+  assert.throws(() => recoverCheckedSalesforceSingleUpdate({...options,
+    rows: [{...options.rows[0], sourceIndex: 0}, options.rows[1]]}),
+  {code: 'MoonBitHostFailure'});
+  const changed = JSON.parse(recovery.wire);
+  changed.requestBindings[0].canonicalRequestCid = cid('7');
+  assert.throws(() => recoverCheckedSalesforceSingleUpdate({...options,
+    recovery: {...options.recovery, wire: JSON.stringify(changed)}}), {code: 'MoonBitHostFailure'});
+  assert.equal(org.seen.length, beforeRecovery);
+
+  const changedCatalog = await driver.describe({member, runInvocationCid, dispatchRequestCid: cid('8'), label: 'changed'});
+  assert.throws(() => driver.recheckRequests({entries: [{request: requestRows[0]}], current: changedCatalog}),
+    isEffectPreparationRefusal);
+  assert.equal(org.seen.filter(exchange => exchange.method === 'PATCH').length, 0);
+  org.setNameUpdateable(true);
+  const resumedDispatch = {runInvocationCid, dispatchRequestCid: cid('9')};
+  const fresh = await driver.describe({member, ...resumedDispatch, label: 'fresh'});
+  driver.recheckRequests({entries: [{request: requestRows[0]}], current: fresh});
+  const decision = await org.authorization.authorize('effect_commit', {
+    connection: org.site.connection, resource: member.resource, operation: 'effect',
+  }, {subjectCid: runInvocationCid});
+  const grant = org.site.issueGrant({operation: driver.writeOperation(member), decision,
+    resource: member.resource, ...resumedDispatch, subjectCid: runInvocationCid});
+  const {observation} = await driver.send({request: requestRows[0], current: fresh, credential: org.credential,
+    authorization: {...grant, useId: 'recovered-update-write'}});
+  assert.equal(observation.statusCode, 204);
+  const outcome = driver.project({memberIndex: 0, rowIndex: order[0], preview, request: requestRows[0], observation});
+  assert.equal(outcome.kind, 'typed-success-response');
+  assert.deepEqual(org.seen.filter(exchange => exchange.method === 'PATCH').map(({path, body}) => ({path, body})),
+    [{path: '/services/data/v62.0/sobjects/Test_Record__c/a00000000000001', body: '{"Name":"updated-2"}'}]);
+  assert.equal(org.records()?.find(record => record.Id === 'a00000000000001')?.Name, 'updated-2');
+});

@@ -291,6 +291,8 @@ pub fn salesforce_recover_named_catalog_observation(String, Array[String], Array
 
 pub fn salesforce_recover_named_catalog_observation__js(String, FixedArray[String], FixedArray[Bytes?], FixedArray[Int32], String, String, String, String, String, String, Int32, String, String, String, String, String, String, FixedArray[String?], FixedArray[String?], Int32, Int32, Int32, Int32, Int32, Int32) -> @catalog.CatalogObservation raise SalesforceCatalogBridgeIssue
 
+pub fn salesforce_recover_selected_single_write_request(@run_publication.EffectPreviewIdentity, Int32, Int32, Int32, @catalog.WriteProjection, String, Int32, Int32, Int32, Int32, Int32, Int32, Int32, String, String) -> @catalog.SingleWriteRequest raise SalesforceCatalogBridgeIssue
+
 pub fn salesforce_recover_single_write_request(@run_publication.EffectPreviewIdentity, Int32, Int32, @catalog.WriteProjection, String, Int32, Int32, Int32, Int32, Int32, Int32, Int32, String, String) -> @catalog.SingleWriteRequest raise SalesforceCatalogBridgeIssue
 
 pub fn salesforce_recovery_preview_member_count(@run_publication.EffectPreviewIdentity) -> Int32

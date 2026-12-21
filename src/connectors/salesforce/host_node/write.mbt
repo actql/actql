@@ -177,7 +177,46 @@ pub fn salesforce_recover_single_write_request(
     )
     is Some(row_cid) &&
     @publication.effect_preview_row_index(preview, member_index, row_cid)
-    is Some(change_index) &&
+    is Some(source_index) else {
+    raise InvalidResource
+  }
+  salesforce_recover_selected_single_write_request(
+    preview, member_index, ordered_row_index, source_index, projection, api_version,
+    max_body_bytes, max_body_nodes, max_body_depth, max_path_bytes, max_target_bytes,
+    max_request_body_bytes, max_identity_bytes, resource_origin, expected_request_cid,
+  )
+}
+
+///|
+/// The Host already joined the selected ordinal to its source row. Check the
+/// original row identity at both coordinates without looking up a key in a
+/// map owned by a different linked runtime.
+#export_name("salesforceRecoverSelectedSingleWriteRequest")
+pub fn salesforce_recover_selected_single_write_request(
+  preview : @publication.EffectPreviewIdentity,
+  member_index : Int32,
+  ordered_row_index : Int32,
+  change_index : Int32,
+  projection : @catalog.WriteProjection,
+  api_version : String,
+  max_body_bytes : Int32,
+  max_body_nodes : Int32,
+  max_body_depth : Int32,
+  max_path_bytes : Int32,
+  max_target_bytes : Int32,
+  max_request_body_bytes : Int32,
+  max_identity_bytes : Int32,
+  resource_origin : String,
+  expected_request_cid : String,
+) -> @catalog.SingleWriteRequest raise SalesforceCatalogBridgeIssue {
+  guard @publication.effect_preview_ordered_row_identity(
+      preview, member_index, ordered_row_index,
+    )
+    is Some(row_cid) &&
+    @publication.effect_preview_row_identity(
+      preview, member_index, change_index,
+    ) ==
+    Some(row_cid) &&
     @publication.effect_preview_ordered_row_intended_value_wire(
       preview, member_index, ordered_row_index,
     )

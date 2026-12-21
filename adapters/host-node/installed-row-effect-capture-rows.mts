@@ -42,7 +42,7 @@ type Owner<Member> = Readonly<{
   recheckRequests(facts: Readonly<{member: Member; entries: readonly RequestEntry[]; current: unknown;
     controlConstruction?: ReturnType<typeof prepareInstalledEffectControlConstruction>}>): unknown;
   recoveryEntry?(facts: Readonly<{member: Member; current: unknown;
-    entries: readonly RequestEntry[] | undefined}>): RecoveryEntry | undefined;
+    entries: readonly RequestEntry[] | undefined; registeredRequestTags?: readonly string[]}>): RecoveryEntry | undefined;
 }>;
 type Proposal = Readonly<{changesWire: string; selectorWire?: string}>;
 type InputExtent = (proposal: Proposal) => SynchronousRuntimeData;

@@ -969,7 +969,9 @@ function createRowEffectStage(owners: readonly Owner[], environmentWire: string,
           });
           assertCurrent();
           return controlConstruction(undefined, () => {
-            const value = owned.recoveryEntry?.({member, current: description, entries: finalized});
+            if (update && keys.length !== finalized.length) fail('InstalledEffectRecoveryUnavailable');
+            const value = owned.recoveryEntry?.({member, current: description, entries: finalized,
+              ...(update ? {registeredRequestTags: keys.map(effect.dispatchKeyCid)} : {})});
             if (value === undefined || typeof value.kind !== 'string' ||
                 typeof value.observationCid !== 'string' || typeof value.wire !== 'string') {
               return fail('InstalledEffectRecoveryUnavailable');

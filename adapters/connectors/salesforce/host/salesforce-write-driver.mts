@@ -307,12 +307,23 @@ export function salesforceWriteDriver({salesforceMoon, site, mappingOf,
     },
 
     // The retained describe a recovered capture rebuilds its requests from.
-    recoveryEntry: ({member, current}: MemberInput & Readonly<{current: CurrentEvidence}>) => ({
-      kind: 'salesforce-named-catalog', observationCid: current.observationCid,
-      wire: JSON.stringify({evidence: current.evidence,
-        apiVersion: site.apiVersion, resourceName: member.resource,
-        operation: member.kind, externalTargetField: keyOf(member),
-        fieldNames: fieldsOf(member), resourceOrigin: site.instanceOrigin})}),
+    recoveryEntry({member, current, entries, registeredRequestTags}: MemberInput & Readonly<{
+      current: CurrentEvidence; entries?: readonly Readonly<{requestCid: unknown}>[]; registeredRequestTags?: readonly string[];
+    }>) {
+      const requestBindings = registeredRequestTags?.map((dispatchKeyCid, index) => {
+        const canonicalRequestCid = entries?.[index]?.requestCid;
+        if (member.kind !== 'update' || typeof canonicalRequestCid !== 'string') {
+          fail('InvalidSalesforceCapturedRequestRecovery');
+        }
+        return {dispatchKeyCid, canonicalRequestCid};
+      });
+      return {kind: 'salesforce-named-catalog', observationCid: current.observationCid,
+        wire: JSON.stringify({evidence: current.evidence,
+          apiVersion: site.apiVersion, resourceName: member.resource,
+          operation: member.kind, externalTargetField: keyOf(member),
+          fieldNames: fieldsOf(member), resourceOrigin: site.instanceOrigin,
+          ...(requestBindings === undefined ? {} : {requestBindings})})};
+    },
 
     recoverRequests,
     // The full original Preview and durable claims are retained; only this

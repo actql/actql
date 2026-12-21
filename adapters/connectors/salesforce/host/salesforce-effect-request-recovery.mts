@@ -44,10 +44,30 @@ type Captured = RecoveryInputs & Readonly<{
 }>;
 type Preview = Readonly<{invocation_cid: string; effects: readonly Readonly<{effect_kind: string;
   write_footprint?: Readonly<{resource_kind: string}>}>[]}>;
+type RequestBinding = Readonly<{dispatchKeyCid: string; canonicalRequestCid: string}>;
 type CaptureProfile = Readonly<{
   operation: string; resourceName: string; apiVersion: string; resourceOrigin: string; externalTargetField: string;
   fieldNames: readonly string[]; evidence: NamedRecovery['evidence']; catalog: CatalogRecovery['retained'];
+  requestBindings?: readonly RequestBinding[];
 }>;
+type RebuildRequest = Runtime['salesforceRecoverSingleWriteRequest'];
+type SelectedRecoveryRuntime = Captured['moon'] & Readonly<{
+  salesforceRecoverSelectedSingleWriteRequest(preview: unknown, member: number, row: number, source: number,
+    projection: unknown, apiVersion: string, bodyBytes: number, bodyNodes: number, bodyDepth: number,
+    pathBytes: number, targetBytes: number, requestBytes: number, identityBytes: number, origin: string,
+    canonicalRequestCid: string): unknown;
+}>;
+type CheckedUpdate = Pick<Captured, 'bodyLimits' | 'requestLimits' | 'maxRows' | 'maxRetainedBytes'> & Readonly<{
+  reserveRecoveryInput: NonNullable<Captured['reserveRecoveryInput']>;
+  moon: SelectedRecoveryRuntime;
+  preview: unknown;
+  invocationCid: string;
+  resource: string;
+  rows: readonly Readonly<{sourceIndex: number; dispatchKeyCid: string}>[];
+  maxIdentityBytes: number;
+  recovery: CaptureEntry;
+}>;
+const cidPattern = /^sha256:[a-f0-9]{64}$/u;
 
 const fail: (code: string) => never = code => {
   throw Object.assign(new Error(code), {code});
@@ -118,6 +138,14 @@ export function recoverPreparedSalesforceSingleRequests({
     previewWire, runIdentityCid, authoringContextCid,
     previewLimits.maxWireBytes, previewLimits.maxNodes,
     previewLimits.maxDepth));
+  return rebuildPreparedRequests({moon, preview, members, maxMembers, memberIndexes,
+    bodyLimits, requestLimits, maxIdentityBytes});
+}
+
+function rebuildPreparedRequests({moon, preview, members, maxMembers, memberIndexes,
+  bodyLimits, requestLimits, maxIdentityBytes}: Pick<Prepared, 'moon' | 'members' |
+    'maxMembers' | 'memberIndexes' | 'bodyLimits' | 'requestLimits'> & Readonly<{preview: unknown; maxIdentityBytes: number}>,
+  rebuild: RebuildRequest = (...args) => moon.salesforceRecoverSingleWriteRequest(...args)) {
   const selected = selectedMemberIndexes(memberIndexes,
     moon.salesforceRecoveryPreviewMemberCount(preview), maxMembers,
     'InvalidSalesforcePreparedRequestRecovery');
@@ -134,7 +162,7 @@ export function recoverPreparedSalesforceSingleRequests({
       if (typeof claim?.canonicalRequestCid !== 'string') {
         fail('InvalidSalesforcePreparedRequestRecovery');
       }
-      return checked(moon.salesforceRecoverSingleWriteRequest(
+      return checked(rebuild(
         preview, memberIndex, rowIndex, member.projection,
         member.apiVersion, bodyLimits.maxBytes, bodyLimits.maxNodes,
         bodyLimits.maxDepth, requestLimits.maxPathBytes,
@@ -199,56 +227,13 @@ export function recoverCapturedSalesforceSingleRequests({
         typeof entry.wire !== 'string') {
       fail('InvalidSalesforceCapturedRequestRecovery');
     }
-    let profile: CaptureProfile;
-    try { profile = JSON.parse(entry.wire); }
-    catch { fail('InvalidSalesforceCapturedRequestRecovery'); }
-    const operation = new Map([
-      ['create', 0], ['update', 1], ['upsert', 2],
-    ]).get(profile.operation);
-    if (operation === undefined ||
-        previewBody!.effects[memberIndex].effect_kind !== profile.operation ||
-        previewBody!.effects[memberIndex].write_footprint?.resource_kind !==
-          profile.resourceName ||
-        typeof profile.apiVersion !== 'string' ||
-        typeof profile.resourceOrigin !== 'string' ||
-        typeof profile.externalTargetField !== 'string' ||
-        !Array.isArray(profile.fieldNames) ||
-        profile.fieldNames.length === 0 ||
-        !profile.fieldNames.every(name => typeof name === 'string')) {
-      fail('InvalidSalesforceCapturedRequestRecovery');
-    }
-    const named = entry.kind === 'salesforce-named-catalog';
-    const retained = named ? profile.evidence : profile.catalog;
-    // Retained describe bytes are base64 inside the saved wire.
-    if (typeof retained?.observationJson !== 'string' ||
-        (named && Buffer.byteLength(entry.wire, 'utf8') >
-          2 * maxRetainedBytes)) {
-      fail('InvalidSalesforceCapturedRequestRecovery');
-    }
-    const catalog = named ? {observation: recoverNamedSalesforceObservation({
-      moon, evidence: retained as NamedRecovery['evidence'], expectedObservationCid: entry.observationCid,
-      ...(reserveRecoveryInput === undefined ? {} : {beforeRecover: (evidence, bodies) =>
-        reserveRecoveryInput(memberIndex, {evidence, bodies})})})}
-      : (reserveRecoveryInput?.(memberIndex, {fallback: true}), recoverRetainedSalesforceCatalog({moon, retained: retained as CatalogRecovery['retained'],
-        expectedObservationCid: entry.observationCid, maxRetainedBytes}));
-    const binding = JSON.parse(retained.observationJson).binding as ObservationBinding;
-    if (binding.resource_origin !== profile.resourceOrigin ||
-        binding.run_invocation_cid !== previewBody!.invocation_cid) {
-      fail('ForeignSalesforceCapturedRequestRecovery');
-    }
-    const projection = checked(moon.salesforcePrepareWriteProjection(
-      catalog.observation, binding.namespace_id, binding.principal,
-      binding.environment, binding.connection_revision, binding.org_id,
-      binding.site_key, binding.site_generation,
-      binding.connector_registration, binding.connector_revision,
-      binding.resource_origin, binding.run_invocation_cid,
-      binding.dispatch_request_cid, binding.sync_occurrence,
-      profile.resourceName, operation, profile.externalTargetField,
-      profile.fieldNames, profile.fieldNames.length));
-    catalogs.push(catalog.observation);
+    const {projection, observation, profile} = restoreCapturedMember({moon, entry,
+      invocationCid: previewBody!.invocation_cid, kind: previewBody!.effects[memberIndex].effect_kind,
+      resource: previewBody!.effects[memberIndex].write_footprint?.resource_kind,
+      maxRetainedBytes, reserveRecoveryInput});
+    catalogs.push(observation);
     return Object.freeze({projection, apiVersion: profile.apiVersion,
-      resourceOrigin: profile.resourceOrigin,
-      claims: recorded.members[memberIndex].claims});
+      resourceOrigin: profile.resourceOrigin, claims: recorded.members[memberIndex].claims});
   });
   // No Catalog decoder or member-profile frame remains active. Drop this
   // duplicate JS Preview forest before the native identity constructor; only
@@ -259,4 +244,102 @@ export function recoverCapturedSalesforceSingleRequests({
     previewLimits, bodyLimits, requestLimits, maxMembers, maxRows,
     memberIndexes: selected});
   return Object.freeze({...result, catalogs: Object.freeze(catalogs)});
+}
+
+function readCaptureProfile(entry: CaptureEntry): CaptureProfile {
+  try { return JSON.parse(entry.wire); }
+  catch { return fail('InvalidSalesforceCapturedRequestRecovery'); }
+}
+
+function restoreCapturedMember({moon, entry, invocationCid, kind, resource,
+  profile = readCaptureProfile(entry), maxRetainedBytes, reserveRecoveryInput}:
+  Pick<Captured, 'moon' | 'maxRetainedBytes' | 'reserveRecoveryInput'> & Readonly<{
+    entry: CaptureEntry; invocationCid: string; kind: string; resource: string | undefined; profile?: CaptureProfile;
+  }>) {
+  const operation = new Map([
+    ['create', 0], ['update', 1], ['upsert', 2],
+  ]).get(profile.operation);
+  if (operation === undefined ||
+      kind !== profile.operation ||
+      resource !== profile.resourceName ||
+      typeof profile.apiVersion !== 'string' ||
+      typeof profile.resourceOrigin !== 'string' ||
+      typeof profile.externalTargetField !== 'string' ||
+      !Array.isArray(profile.fieldNames) ||
+      profile.fieldNames.length === 0 ||
+      !profile.fieldNames.every(name => typeof name === 'string')) {
+    fail('InvalidSalesforceCapturedRequestRecovery');
+  }
+  const named = entry.kind === 'salesforce-named-catalog';
+  const retained = named ? profile.evidence : profile.catalog;
+  // Retained describe bytes are base64 inside the saved wire.
+  if (typeof retained?.observationJson !== 'string' ||
+      (named && Buffer.byteLength(entry.wire, 'utf8') >
+        2 * maxRetainedBytes)) {
+    fail('InvalidSalesforceCapturedRequestRecovery');
+  }
+  const catalog = named ? {observation: recoverNamedSalesforceObservation({
+    moon, evidence: retained as NamedRecovery['evidence'], expectedObservationCid: entry.observationCid,
+    ...(reserveRecoveryInput === undefined ? {} : {beforeRecover: (evidence, bodies) =>
+      reserveRecoveryInput(entry.memberIndex, {evidence, bodies})})})}
+    : (reserveRecoveryInput?.(entry.memberIndex, {fallback: true}), recoverRetainedSalesforceCatalog({moon, retained: retained as CatalogRecovery['retained'],
+      expectedObservationCid: entry.observationCid, maxRetainedBytes}));
+  const binding = JSON.parse(retained.observationJson).binding as ObservationBinding;
+  if (binding.resource_origin !== profile.resourceOrigin ||
+      binding.run_invocation_cid !== invocationCid) {
+    fail('ForeignSalesforceCapturedRequestRecovery');
+  }
+  const projection = checked(moon.salesforcePrepareWriteProjection(
+    catalog.observation, binding.namespace_id, binding.principal,
+    binding.environment, binding.connection_revision, binding.org_id,
+    binding.site_key, binding.site_generation,
+    binding.connector_registration, binding.connector_revision,
+    binding.resource_origin, binding.run_invocation_cid,
+    binding.dispatch_request_cid, binding.sync_occurrence,
+    profile.resourceName, operation, profile.externalTargetField,
+    profile.fieldNames, profile.fieldNames.length));
+  return {projection, observation: catalog.observation, profile};
+}
+
+// New registered applications recover before the first Ledger row is
+// prepared. The encrypted Catalog capture holds the same constructed CID
+// beside its admitted dispatch key. Native still owns the Preview and the
+// decision, and lends the keys in execution order.
+export function recoverCheckedSalesforceSingleUpdate({moon, preview, invocationCid,
+  resource, rows, recovery, maxRows, maxRetainedBytes, reserveRecoveryInput,
+  bodyLimits, requestLimits, maxIdentityBytes}: CheckedUpdate) {
+  if (recovery.memberIndex !== 0 || recovery.kind !== 'salesforce-named-catalog' ||
+      typeof reserveRecoveryInput !== 'function' ||
+      !Number.isSafeInteger(maxRows) || maxRows < 1 || maxRows > 100_000 ||
+      !Number.isSafeInteger(maxRetainedBytes) || maxRetainedBytes < 1 ||
+      Buffer.byteLength(recovery.wire, 'utf8') > 2 * maxRetainedBytes ||
+      !Number.isSafeInteger(maxIdentityBytes) || maxIdentityBytes < 1 ||
+      moon.salesforceRecoveryPreviewMemberCount(preview) !== 1 ||
+      rows.length === 0 || rows.length > maxRows ||
+      moon.salesforceRecoveryPreviewRowCount(preview, 0) !== rows.length) {
+    fail('InvalidSalesforceCapturedRequestRecovery');
+  }
+  const profile = readCaptureProfile(recovery);
+  const bindings = profile?.requestBindings;
+  if (!Array.isArray(bindings) || bindings.length !== rows.length) fail('InvalidSalesforceCapturedRequestRecovery');
+  const remaining = new Map<string, string>();
+  for (const binding of bindings) {
+    if (typeof binding?.dispatchKeyCid !== 'string' || !cidPattern.test(binding.dispatchKeyCid) ||
+        typeof binding?.canonicalRequestCid !== 'string' || !cidPattern.test(binding.canonicalRequestCid) ||
+        remaining.has(binding.dispatchKeyCid)) fail('InvalidSalesforceCapturedRequestRecovery');
+    remaining.set(binding.dispatchKeyCid, binding.canonicalRequestCid);
+  }
+  const claims = rows.map(({dispatchKeyCid: key}) => {
+    const canonicalRequestCid = remaining.get(key);
+    if (!remaining.delete(key)) fail('ForeignSalesforceCapturedRequestRecovery');
+    return {canonicalRequestCid};
+  });
+  const {projection, observation} = restoreCapturedMember({moon, entry: recovery, profile,
+    invocationCid, kind: 'update', resource, maxRetainedBytes, reserveRecoveryInput});
+  const rebuilt = rebuildPreparedRequests({moon, preview,
+    members: [{projection, apiVersion: profile.apiVersion, resourceOrigin: profile.resourceOrigin, claims}],
+    maxMembers: 1, bodyLimits, requestLimits, maxIdentityBytes},
+    (selected, member, ordinal, ...args) => moon.salesforceRecoverSelectedSingleWriteRequest(
+      selected, member, ordinal, rows[ordinal].sourceIndex, ...args));
+  return {requestRows: rebuilt.requests[0], observation};
 }
