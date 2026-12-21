@@ -94,30 +94,20 @@ fn prepare_original_retained_consumer_current_query(
 }
 
 ///|
-pub struct NodePlacedFileCurrent {
-  dispatch : @remote.DispatchRequest
-  envelope : String
-  admit : (String, String) -> Result[
-    @remote.RemoteRetainedCurrentReply,
-    @host.ClientRetainedTaskInputIssue,
-  ]
-}
-
-///|
 #external
 pub type NodePlacedFileCurrentInput
 
 ///|
 extern "js" fn NodePlacedFileCurrentInput::present(
-  value : NodePlacedFileCurrent,
+  value : @installed_host.NativePlacedFileConsumerCurrentReply,
 ) -> NodePlacedFileCurrentInput = "value => value"
 
 ///|
 extern "js" fn NodePlacedFileCurrentInput::absent() -> NodePlacedFileCurrentInput = "() => undefined"
 
 ///|
-/// The executing Work supplies its current Coordinator Read. The gateway
-/// supplies the authenticated peer, consumer identity and fresh challenge.
+/// The gateway supplies the authenticated peer and challenge. The original
+/// Work retains custody through the receiver observation.
 #export_name("clientInstalledFileRetainedConsumerCurrentQuery")
 pub fn client_installed_file_retained_consumer_current_query(
   current : @installed_host.NativePlacedFileConsumerCurrent,
@@ -125,37 +115,24 @@ pub fn client_installed_file_retained_consumer_current_query(
   peer_site : String,
   peer_generation : Int32,
   query_id : String,
-) -> Result[
-  NodePlacedFileCurrentInput,
-  @installed_host.NativeLocalFileTransferIssue,
+  signal : @js_async.AbortSignal,
+) -> @js_async.Promise[
+  Result[
+    NodePlacedFileCurrentInput,
+    @installed_host.NativeLocalFileTransferIssue,
+  ],
 ] {
-  let original = match current(consumer_cid, peer_site, peer_generation) {
-    Ok(value) => value
-    Err(
-      @installed_host.ForeignAcquisition
-      | @installed_host.Placement(@client.TaskNotCurrent)
-      | @installed_host.RetainedInput(@host.InvalidBinding),
-    ) => return Ok(NodePlacedFileCurrentInput::absent())
-    Err(issue) => return Err(issue)
-  }
-  prepare_original_retained_consumer_current_query(original, query_id)
-  .map_err(issue => @installed_host.RetainedInput(issue))
-  .map(query => {
-    NodePlacedFileCurrentInput::present({
-      dispatch: @host.client_retained_input_producer_dispatch(original.producer),
-      envelope: query.envelope,
-      admit: (body, cid) => {
-        client_values_host_admit_retained_input_current_reply(
-          query,
-          body,
-          cid,
-          original.max_chunks,
-          original.max_manifest_bytes,
-          original.max_referenced_bytes,
-        )
-      },
-    })
-  })
+  @js_async.Promise::from_async(
+    async fn() noraise {
+      current(consumer_cid, peer_site, peer_generation, query_id).map(reply => {
+        match reply {
+          Some(value) => NodePlacedFileCurrentInput::present(value)
+          None => NodePlacedFileCurrentInput::absent()
+        }
+      })
+    },
+    abort_signal=signal,
+  )
 }
 
 ///|

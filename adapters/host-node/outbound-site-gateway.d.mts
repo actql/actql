@@ -99,8 +99,15 @@ type GatewayOptions<Current = RetainedCurrent> = Required<Pick<TlsOptions, 'key'
     prepareRetainedConsumerCurrent?: PrepareRetainedConsumerCurrent<Current>;} |
   {retainedInput?: undefined; receiveRetainedInput?: undefined; prepareRetainedConsumerCurrent?: undefined});
 
+type WorkCurrentReply = Readonly<{query: string; reply: string}>;
+type ReadRetainedConsumerCurrent = (
+  request: Readonly<{binding: SiteBinding; consumerCid: string; queryId: string}>,
+  signal: AbortSignal,
+) => Promise<WorkCurrentReply | undefined>;
+
 type WorkObservation<T extends object, Current> = {
   receiveOriginalObservation: OriginalSiteObserver<T>;
+  readRetainedConsumerCurrent?: ReadRetainedConsumerCurrent;
   prepareRetainedConsumerCurrent?: PrepareRetainedConsumerCurrent<Current>;
 };
 type OutboundSiteGateway<Current> = Readonly<{
@@ -224,7 +231,7 @@ export function initializeAdoptedPlacedFileSite<Original, Current = RetainedCurr
     clientInitializeInstalledFileSite(original: Original, fingerprint: (pem: string) => string,
       construct: (material: AdoptedPlacedFileMaterial) => Promise<PlacedFileTransportPorts<Current>>,
       close: () => Promise<boolean>, openBundleJournal: OpenBundleJournal): Promise<WorkAbiReply<boolean>>;
-    clientInstalledFileRetainedConsumerCurrentQuery: WorkCurrentBorrow<unknown, Current>;
+    clientInstalledFileRetainedConsumerCurrentQuery: WorkCurrentBorrow<unknown>;
     clientBorrowPlacedDirectBody(delivery: Delivery, transportCid: string, peerSite: string, peerGeneration: number,
       verb: string, path: string, requestCid: string, manifestCid: string, observe: boolean,
       observationOnly: boolean):
@@ -241,23 +248,19 @@ export function initializeAdoptedPlacedFileSite<Original, Current = RetainedCurr
   openBundleJournal: OpenBundleJournal,
 ): Promise<boolean>;
 
-type WorkRetainedPoll<Reply> = Readonly<{
-  dispatch: DispatchOperation['dispatch'];
-  envelope: string;
-  admit(wire: string, cid: string): WorkAbiReply<Reply>;
-}>;
 type WorkObservationReceiver<Observation extends object> = (
   site: string,
   generation: number,
   response: OriginalSiteObservation['response'],
 ) => WorkAbiReply<Observation>;
-type WorkCurrentBorrow<CurrentPort, Current> = (
+type WorkCurrentBorrow<CurrentPort> = (
   current: CurrentPort,
   consumerCid: string,
   peerSite: string,
   peerGeneration: number,
   queryId: string,
-) => WorkAbiReply<WorkRetainedPoll<Current> | undefined>;
+  signal: AbortSignal,
+) => Promise<WorkAbiReply<WorkCurrentReply | undefined>>;
 
 type PlacedOutputPlanPoll<Reply> = Readonly<{
   dispatch: PlanDelivery['dispatch'];
@@ -283,7 +286,7 @@ type PlacedOutputReportPoll<Receipt> = Readonly<{
 
 export function bindPlacedFileGatewayDelivery<CurrentPort, Current>(
   gateway: OutboundSiteGateway<Current>,
-  borrowCurrent: WorkCurrentBorrow<CurrentPort, Current>,
+  borrowCurrent: WorkCurrentBorrow<CurrentPort>,
 ): Readonly<{
   planOutput<Reply>(poll: PlacedOutputPlanPoll<Reply>, signal?: AbortSignal): Promise<Reply>;
   reportOutput<Receipt extends Readonly<{wire: string}>>(poll: PlacedOutputReportPoll<Receipt>,

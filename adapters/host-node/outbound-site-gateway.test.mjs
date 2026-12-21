@@ -2178,8 +2178,6 @@ test('placed consumer current uses its exact Work waiter until that waiter retur
     const root = await mkdtemp(join(scratch, 'placed-work-current-'));
     t.after(() => rm(root, {recursive: true, force: true}));
     const material = await certificates(root);
-    const producer = dispatch({dispatchId: 'work-current-producer'});
-    const source = '/v1/sites/site-a/generations/1/outbound';
     const consumer = '/v1/sites/site-b/generations/7/outbound';
     const sourceTls = {ca: material.ca, cert: material.siteCertificate, key: material.siteKey};
     const consumerTls = {ca: material.ca, cert: material.foreignCertificate,
@@ -2198,21 +2196,28 @@ test('placed consumer current uses its exact Work waiter until that waiter retur
     t.after(() => gateway.close());
     const ok = value => ({$tag: 1, _0: value});
     const reads = [];
+    let entered;
+    let finish;
     const observations = [];
     const workDelivery = bindPlacedFileGatewayDelivery(gateway,
-      (expected, consumerCid, site, generation, queryId) => {
+      async (expected, consumerCid, site, generation, queryId, signal) => {
         assert.equal(site, 'site-b');
         assert.equal(generation, 7);
         assert.equal(consumerCid, expected);
         reads.push(queryId);
-        return ok({dispatch: producer, envelope: JSON.stringify({challenge: queryId}),
-          admit(wire, cid) {
-            assert.deepEqual(JSON.parse(wire), {challenge: queryId});
-            assert.equal(cid, physicalCid(wire));
-            return ok(wire);
-          }});
+        entered.resolve();
+        try {
+          await finish.promise;
+          signal.throwIfAborted();
+          return ok({query: JSON.stringify({challenge: queryId}),
+            reply: JSON.stringify({retained: queryId})});
+        } finally {
+          assert.equal(signal.aborted, queryId === 'close');
+        }
       });
     for (const operation of ['dispatch', 'query', 'close']) {
+      entered = Promise.withResolvers();
+      finish = Promise.withResolvers();
       const request = dispatch({dispatchId: 'work-current-' + operation,
         siteKey: 'site-b', siteGeneration: 7});
       const identity = control.identity(request);
@@ -2237,10 +2242,13 @@ test('placed consumer current uses its exact Work waiter until that waiter retur
       const awaiting = post(gateway.origin, route, consumerTls, '{}', headers(identity),
         operation === 'close' ? AbortSignal.timeout(5_000) : undefined);
       awaiting.catch(() => {});
-      const polled = await post(gateway.origin, source + '/poll', sourceTls);
-      assert.deepEqual(JSON.parse(polled.body), {challenge: operation});
+      await entered.promise;
+      const otherPeer = await post(gateway.origin, route, sourceTls, '{}', headers(identity));
+      assert.equal(otherPeer.status, 404);
+      assert.equal(gateway.pending(), 1);
       if (operation === 'close') {
         const closing = gateway.close();
+        finish.resolve();
         const observed = await awaiting;
         assert.equal(observed.status, 503);
         assert.deepEqual(JSON.parse(observed.body), {error: 'current_unavailable'});
@@ -2250,12 +2258,12 @@ test('placed consumer current uses its exact Work waiter until that waiter retur
         continue;
       }
       if (operation === 'query') stop.abort();
-      const body = JSON.stringify({challenge: operation});
-      assert.equal((await post(gateway.origin, source + '/observations', sourceTls, body)).status, 200);
+      finish.resolve();
       const observed = await awaiting;
       if (operation === 'dispatch') {
         assert.equal(observed.status, 200);
-        assert.deepEqual(JSON.parse(observed.body), {query: polled.body, reply: body});
+        assert.deepEqual(JSON.parse(observed.body), {query: JSON.stringify({challenge: operation}),
+          reply: JSON.stringify({retained: operation})});
         const site = runtime.siteControl.create({key: 'site-b', generation: 7,
           runtimeRevision: cid('a'), maxConcurrentOperations: 4, maxConcurrentTransfers: 4,
           maxRetainedBytes: 1_048_576n, maxExecutionBytes: 1_048_576n});
@@ -2289,9 +2297,9 @@ test('placed consumer current uses its exact Work waiter until that waiter retur
       assert.equal((await post(gateway.origin, route, consumerTls, '{}', headers(identity))).status, 404);
       assert.equal(gateway.pending(), 0);
     }
-    assert.deepEqual(reads, ['dispatch', 'dispatch', 'query', 'close']);
+    assert.deepEqual(reads, ['dispatch', 'query', 'close']);
     assert.equal(observations.length, 2);
-    assert.deepEqual(custody.map(wire => JSON.parse(wire).challenge), ['dispatch', 'query']);
+    assert.deepEqual(custody, []);
   });
 
 test('placed File plan reports return only to the matching Work over mTLS',

@@ -4538,6 +4538,11 @@ pub struct NativePendingFileEffectResponse {
 
 type NativePlacedFileCompute
 
+pub(all) struct NativePlacedFileConsumerCurrentReply {
+  query : String
+  reply : String
+}
+
 pub struct NativePlacedFileDirectBody {
   bytes : Int64
   receive : (Bytes) -> Result[@remote_transfer_client.NativeDirectDestinationReply, NativeLocalFileTransferIssue]
@@ -4601,8 +4606,8 @@ pub struct NativePlacedFileOutputReportPoll {
 pub(all) struct NativePlacedFilePhysical {
   synchronous : NativePlacedFileSynchronousPhysical
   exchange_input : async (@remote_transfer_client.NativeDirectTransferHttpRequest) -> Result[@http_client.NativeHttpResponse, @http_client.NativeHttpIssue] noraise
-  send : async (String, (String, Int32, @remote_site_protocol.RemoteDispatchResponse) -> Result[NativePlacedFileObservation, NativeLocalFileTransferIssue], (String, String, Int32) -> Result[@run_publication_host.ClientRetainedConsumerPlan, NativeLocalFileTransferIssue]) -> NativePlacedFileObservation? noraise
-  observe : async (@remote_site_protocol.DispatchRequest, (String, Int32, @remote_site_protocol.RemoteDispatchResponse) -> Result[NativePlacedFileObservation, NativeLocalFileTransferIssue], (String, String, Int32) -> Result[@run_publication_host.ClientRetainedConsumerPlan, NativeLocalFileTransferIssue]) -> NativePlacedFileObservation? noraise
+  send : async (String, (String, Int32, @remote_site_protocol.RemoteDispatchResponse) -> Result[NativePlacedFileObservation, NativeLocalFileTransferIssue], async (String, String, Int32, String) -> Result[NativePlacedFileConsumerCurrentReply?, NativeLocalFileTransferIssue] noraise) -> NativePlacedFileObservation? noraise
+  observe : async (@remote_site_protocol.DispatchRequest, (String, Int32, @remote_site_protocol.RemoteDispatchResponse) -> Result[NativePlacedFileObservation, NativeLocalFileTransferIssue], async (String, String, Int32, String) -> Result[NativePlacedFileConsumerCurrentReply?, NativeLocalFileTransferIssue] noraise) -> NativePlacedFileObservation? noraise
   prepare_cleanup : (@remote_site_protocol.DispatchRequest, Bool, (String, Int32, @remote_site_protocol.RemoteDispatchResponse) -> Result[NativePlacedFileObservation, NativeLocalFileTransferIssue], (NativePlacedFileObservation) -> Bool) -> async () -> Bool noraise
   seal_stored_output : ((NativePlacedFileOutputDelivery) -> Result[Unit, NativeLocalFileTransferIssue])?
   plan_output : async (NativePlacedFileOutputPlanPoll) -> Result[NativePlacedFileOutputDelivery, NativeLocalFileTransferIssue] noraise
@@ -4904,7 +4909,7 @@ pub type NativeModelWaitingCommit = @run_publication_host.ClientModelWaitingRepl
 
 pub type NativeOriginalModelHttpRecoveryPlan = NativeSavedModelWorkPreparation[(Array[NativeSavedModelProvider], FixedArray[@run_publication_host.ClientModelProviderSelection])]
 
-pub type NativePlacedFileConsumerCurrent = (String, String, Int32) -> Result[@run_publication_host.ClientRetainedConsumerPlan, NativeLocalFileTransferIssue]
+pub type NativePlacedFileConsumerCurrent = async (String, String, Int32, String) -> Result[NativePlacedFileConsumerCurrentReply?, NativeLocalFileTransferIssue] noraise
 
 pub type NativePlacedFileOutputReportReceiver = (@remote_site_protocol.DurableCoordinatorOutputRecord, String) -> Result[NativePlacedFileOutputAcknowledgement, NativeLocalFileTransferIssue]
 

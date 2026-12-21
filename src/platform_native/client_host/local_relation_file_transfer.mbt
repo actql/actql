@@ -644,10 +644,83 @@ pub type NativePlacedFileOutputReportReceiver = (
 ) -> Result[NativePlacedFileOutputAcknowledgement, NativeLocalFileTransferIssue]
 
 ///|
-pub type NativePlacedFileConsumerCurrent = (String, String, Int32) -> Result[
-  @host.ClientRetainedConsumerPlan,
+pub(all) struct NativePlacedFileConsumerCurrentReply {
+  query : String
+  reply : String
+}
+
+///|
+pub type NativePlacedFileConsumerCurrent = async (String, String, Int32, String) -> Result[
+  NativePlacedFileConsumerCurrentReply?,
   NativeLocalFileTransferIssue,
-]
+] noraise
+
+///|
+/// Serve a retained input observation from the same Host that owns the File
+/// producer. After the physical receipt read, borrow current Run authority
+/// again before issuing the existing retained-current wire.
+async fn observe_original_placed_file_consumer(
+  read : () -> Result[
+    @host.ClientRetainedConsumerPlan,
+    NativeLocalFileTransferIssue,
+  ],
+  query_id : String,
+  transfer_journal : @transfer_journal.Journal,
+  exchange : @transfer_client.NativeDirectTransferHttpExchange,
+  origin : String,
+  current : () -> Bool,
+) -> Result[NativePlacedFileConsumerCurrentReply?, NativeLocalFileTransferIssue] noraise {
+  let original = match read() {
+    Ok(value) => value
+    Err(
+      ForeignAcquisition
+      | Placement(@local.TaskNotCurrent)
+      | RetainedInput(@host.InvalidBinding),
+    ) => return Ok(None)
+    Err(issue) => return Err(issue)
+  }
+  let (query, envelope) = match
+    @remote_site.prepare_remote_poll_retained_input_current(
+      original.plan,
+      query_id,
+    ) {
+    Ok(value) => value
+    Err(_) => return Err(RetainedInput(@host.Encoding))
+  }
+  let request = @remote_site.remote_retained_input_plan_transfer(original.plan)
+  let receipt = match
+    @transfer_client.observe_direct_destination_material_cooperative(
+      exchange, origin, request, current,
+    ) {
+    Ok((value, false)) if @transfer.destination_receipt_cid(value) ==
+      original.receipt_cid => value
+    Ok(_) => return Err(RetainedInput(@host.ForeignTransfer))
+    Err(issue) => return Err(OutputTransfer(issue))
+  }
+  let latest = match read() {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  if latest.receipt_cid != original.receipt_cid ||
+    @remote_site.remote_retained_input_plan_identity(latest.plan) !=
+    @remote_site.remote_retained_input_plan_identity(original.plan) {
+    return Err(RetainedInput(@host.ForeignTransfer))
+  }
+  let record = match transfer_journal.require(request) {
+    Ok(value) => value
+    Err(issue) => return Err(OutputTransfer(@transfer_client.Durable(issue)))
+  }
+  @remote_site.prepare_remote_retained_input_current_reply(
+    query, record, receipt,
+  )
+  .map_err(_ => RetainedInput(@host.ForeignTransfer))
+  .map(reply => {
+    Some({
+      query: envelope,
+      reply: @remote_site.remote_retained_input_current_reply_json(reply),
+    })
+  })
+}
 
 ///|
 fn NativeLocalStoreOperation::record_file_site_observation(
@@ -1927,13 +2000,23 @@ fn NativeClientRelationFileWork::placed_compute_task(
           saved
         }
       }
-      let consumer_current : NativePlacedFileConsumerCurrent = (
+      let consumer_current : NativePlacedFileConsumerCurrent = async fn(
         cid,
         site,
         generation,
-      ) => {
-        self.read_original_file_consumer_plan(
-          publisher, original, cid, site, generation,
+        challenge,
+      ) noraise {
+        observe_original_placed_file_consumer(
+          () => {
+            self.read_original_file_consumer_plan(
+              publisher, original, cid, site, generation,
+            )
+          },
+          challenge,
+          transfer_journal,
+          physical.exchange_input,
+          input_origin,
+          () => execution.current() && !self.stopping,
         )
       }
       let output = match

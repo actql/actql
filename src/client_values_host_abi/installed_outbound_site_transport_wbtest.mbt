@@ -44,7 +44,12 @@ async test "placed File transport observes a lost Node reply without resending" 
   let receive : @installed_host.NativePlacedFileReceive = (_, _, _) => {
     Err(@installed_host.DispatchUnconfirmed)
   }
-  let current : @installed_host.NativePlacedFileConsumerCurrent = (_, _, _) => {
+  let current : @installed_host.NativePlacedFileConsumerCurrent = fn(
+    _,
+    _,
+    _,
+    _,
+  ) {
     Err(@installed_host.TransferUnavailable)
   }
   assert_true((ports.physical.send)("exact-envelope", receive, current) is None)

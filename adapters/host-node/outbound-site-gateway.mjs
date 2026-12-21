@@ -259,13 +259,9 @@ export function bindPlacedFileGatewayDelivery(gateway, borrowCurrent) {
   const observations = (receive, current) => ({
     receiveOriginalObservation: ({binding, response}) =>
       placedFileReply(receive(binding.siteKey, binding.siteGeneration, response)),
-    prepareRetainedConsumerCurrent: ({binding, consumerCid, queryId}) => {
-      const prepared = placedFileReply(borrowCurrent(current, consumerCid,
-        binding.siteKey, binding.siteGeneration, queryId));
-      if (prepared === undefined) return undefined;
-      return {dispatch: prepared.dispatch, envelope: prepared.envelope,
-        admit: ({wire, cid}) => placedFileReply(prepared.admit(wire, cid))};
-    },
+    readRetainedConsumerCurrent: async ({binding, consumerCid, queryId}, signal) =>
+      placedFileReply(await borrowCurrent(current, consumerCid,
+        binding.siteKey, binding.siteGeneration, queryId, signal)),
   });
   return Object.freeze({
     async planOutput(poll, signal) {
@@ -466,6 +462,7 @@ export async function startHttpsOutboundSiteGateway({
       fail('InvalidOutboundObservationReceiver');
     }
     const prepareWorkCurrent = delivery?.prepareRetainedConsumerCurrent;
+    const readWorkCurrent = delivery?.readRetainedConsumerCurrent;
     if (prepareWorkCurrent !== undefined &&
         (typeof prepareWorkCurrent !== 'function' ||
           receiveOriginalObservation === undefined ||
@@ -498,7 +495,8 @@ export async function startHttpsOutboundSiteGateway({
       if (entry.receiveOriginalObservation !== receiveOriginalObservation ||
           entry.receiveOriginalOutput !== receiveOriginalOutput ||
           entry.directDelivery !== directDelivery ||
-          entry.prepareWorkCurrent !== prepareWorkCurrent) {
+          entry.prepareWorkCurrent !== prepareWorkCurrent ||
+          entry.readWorkCurrent !== readWorkCurrent) {
         fail('OutboundObservationReceiverCollision');
       }
       if (retainedEnvelope !== undefined && (entry.envelope !== retainedEnvelope ||
@@ -561,6 +559,7 @@ export async function startHttpsOutboundSiteGateway({
       receiveOriginalOutput,
       directDelivery,
       prepareWorkCurrent,
+      readWorkCurrent,
       observationOnly: delivery?.observeOutputOnly === true,
       oneOffer: (operation === 'dispatch' && receiveOriginalObservation !== undefined) ||
         (operation === 'output' && receiveOriginalOutput !== undefined),
@@ -672,7 +671,8 @@ export async function startHttpsOutboundSiteGateway({
   const retainedConsumerWaiter = ({binding, consumerCid}) => {
     for (const operation of ['query', 'dispatch']) {
       const entry = pending.get(`${operation}:${consumerCid}`);
-      if (entry?.binding === binding && entry.prepareWorkCurrent !== undefined) return entry;
+      if (entry?.binding === binding &&
+          (entry.readWorkCurrent !== undefined || entry.prepareWorkCurrent !== undefined)) return entry;
     }
   };
 
@@ -686,7 +686,7 @@ export async function startHttpsOutboundSiteGateway({
     const scope = {binding, consumerCid, queryId};
     const waiter = retainedConsumerWaiter(scope);
     const prepare = waiter?.prepareWorkCurrent ?? prepareRetainedConsumerCurrent;
-    if (prepare === undefined) {
+    if (waiter?.readWorkCurrent === undefined && prepare === undefined) {
       replyJson(response, 404, {error: 'not_found'});
       return;
     }
@@ -696,6 +696,16 @@ export async function startHttpsOutboundSiteGateway({
     response.once('close', close);
     try {
       signal.throwIfAborted();
+      if (waiter?.readWorkCurrent !== undefined) {
+        const answer = await waiter.readWorkCurrent(scope, signal);
+        signal.throwIfAborted();
+        if (answer === undefined || pending.get(waiter.key) !== waiter) {
+          replyJson(response, 404, {error: 'not_found'});
+          return;
+        }
+        replyJson(response, 200, answer);
+        return;
+      }
       const original = prepare(scope);
       if (original === undefined) {
         replyJson(response, 404, {error: 'not_found'});
@@ -1108,7 +1118,7 @@ export async function startHttpsOutboundSiteGateway({
       });
     },
     dispatch({dispatch, inputBindingBody, dispatchEnvelope, receiveOriginalObservation,
-      prepareRetainedConsumerCurrent, signal} = {}) {
+      prepareRetainedConsumerCurrent, readRetainedConsumerCurrent, signal} = {}) {
       if (signal?.aborted) return Promise.reject(signal.reason);
       if (dispatchEnvelope !== undefined) {
         if (typeof dispatchEnvelope !== 'string') fail('InvalidOutboundDispatch');
@@ -1127,7 +1137,8 @@ export async function startHttpsOutboundSiteGateway({
         fail('InvalidOutboundDispatch');
       }
       return waitFor(dispatch, signal, 'dispatch',
-        {inputBindingBody, dispatchEnvelope, receiveOriginalObservation, prepareRetainedConsumerCurrent});
+        {inputBindingBody, dispatchEnvelope, receiveOriginalObservation, prepareRetainedConsumerCurrent,
+          readRetainedConsumerCurrent});
     },
     output({
       dispatch,
@@ -1201,10 +1212,11 @@ export async function startHttpsOutboundSiteGateway({
         }),
       );
     },
-    query({dispatch, receiveOriginalObservation, prepareRetainedConsumerCurrent, signal} = {}) {
+    query({dispatch, receiveOriginalObservation, prepareRetainedConsumerCurrent, readRetainedConsumerCurrent, signal} = {}) {
       if (dispatch === undefined) fail('InvalidOutboundDispatch');
       return waitFor(dispatch, signal, 'query',
-        {receiveOriginalObservation, prepareRetainedConsumerCurrent});
+        {receiveOriginalObservation, prepareRetainedConsumerCurrent,
+          readRetainedConsumerCurrent});
     },
     retainedPlan({dispatch, intent, current, limits, original, signal} = {}) {
       if (original !== undefined) {
