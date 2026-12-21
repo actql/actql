@@ -1039,6 +1039,29 @@ pub fn installed_managed_capture_publication_geometry_original(
 }
 
 ///|
+/// Original graph for File Work construction. The terminal prefix owns its
+/// Compute geometry, while its capture plan still owns the checked Sources.
+pub fn installed_managed_file_work_graph(
+  owner : ClientInstalledManagedRun,
+  prepared : @publication_host.PreparedClientProgram,
+  request : @publication_host.ClientRequestIdentity,
+  compiled : @publication_host.ClientCompiledRun,
+  definition : @publication.PublicationContract,
+) -> @strategy.CheckedDAG? {
+  if terminal_serialization_run_matches(
+      owner, request, prepared, compiled, definition,
+    ) &&
+    owner.captured_preparation is Some(plan) &&
+    !plan.whole_sources.is_empty() {
+    Some(plan.graph)
+  } else {
+    installed_managed_capture_publication_geometry_original(
+      owner, prepared, request,
+    ).map(geometry => geometry.0)
+  }
+}
+
+///|
 /// The original Query requirements from the preparation-owned capture plan.
 /// A whole-input or row provider plan is not a Resident DuckDB selection.
 pub fn installed_managed_capture_duckdb_requirements_original(

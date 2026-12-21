@@ -456,6 +456,7 @@ test "source-free Content refuses changed originals and retains an unreturned or
     pending_start: false,
     parent_busy: false,
     composed: None,
+    upstream_capacity: None,
   }
   run.serialization_prefix = Some(prefix)
   assert_false(

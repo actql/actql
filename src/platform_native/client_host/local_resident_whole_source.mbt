@@ -316,6 +316,7 @@ fn[Issue] prepare_resident_whole_inputs(
   refuse : (NativeLocalFilePreparationIssue) -> Issue,
   refuse_capacity : (@resources.LedgerIssue) -> Issue,
   input_only~ : Bool = false,
+  serialization~ : @host.ClientSerializationPlanGraph? = None,
 ) -> Result[
   (
     Array[NativeRelationFileWholeSource],
@@ -361,6 +362,7 @@ fn[Issue] prepare_resident_whole_inputs(
         @duckdb_adapter.transport_column_frame_depth(),
         frame.max_rows,
         input_only~,
+        serialization~,
       ) {
       Err(issue) => return Err(refuse(WholeCapacity(issue)))
       Ok(capacity) => capacity

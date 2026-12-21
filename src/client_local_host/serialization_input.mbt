@@ -11,6 +11,7 @@ struct ClientSerializationPrefix {
   mut cleanup_busy : Bool
   ledger : @resources.Ledger
   reservation : @resources.Reservation
+  mut upstream_capacity : @execution.ExecutionCapacity?
   mut child_cleaned : Bool
   mut released : Bool
   // Exact upstream provider children, retained before their constructors.
@@ -1131,6 +1132,7 @@ fn serialization_prefix_reservation(
     pending_start: false,
     parent_busy: false,
     composed: None,
+    upstream_capacity: None,
   }
 }
 

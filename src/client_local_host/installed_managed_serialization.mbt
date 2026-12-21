@@ -291,6 +291,7 @@ pub fn start_installed_managed_terminal_serialization(
   request : @publication_host.ClientRequestIdentity,
   compiled : @publication_host.ClientCompiledRun,
   definition : @publication.PublicationContract,
+  captures~ : Array[@row_source_host.RowSourceCapture]? = None,
 ) -> Result[
   (
     ClientInstalledManagedSerializationPreparation,
@@ -306,11 +307,22 @@ pub fn start_installed_managed_terminal_serialization(
     physical_equal(selected._observed_definition, definition) else {
     return Err(ForeignOriginal)
   }
-  start_installed_managed_serialization_prefix(
-    owner,
-    selected.prepared,
-    selected,
-  ).map(prefix => (selected, prefix, demand))
+  let prefix = match captures {
+    None =>
+      start_installed_managed_serialization_prefix(
+        owner,
+        selected.prepared,
+        selected,
+      )
+    Some(originals) =>
+      start_installed_managed_whole_serialization_prefix(
+        owner,
+        selected.prepared,
+        selected,
+        originals,
+      )
+  }
+  prefix.map(prefix => (selected, prefix, demand))
 }
 
 ///|
@@ -775,7 +787,7 @@ fn start_installed_managed_serialization_prefix_owned(
                 @execution.execution_capacity_execution_bytes(peak),
               ) {
               Err(issue) => return Err(SerializationPrefix(Physical(issue)))
-              Ok(_) => ()
+              Ok(_) => prefix.upstream_capacity = Some(peak)
             }
             providers
           }
@@ -978,8 +990,11 @@ pub fn terminal_serialization_run_matches(
   installed_managed_serialization_run_matches(
     owner, request, prepared, compiled, definition,
   ) &&
-  owner.preparation is Some(PreparationContentManaged(_, _)) &&
   owner.content is SerializationContent(plan) &&
+  (
+    owner.preparation is Some(PreparationContentManaged(_, _)) ||
+    (owner.preparation is Some(PureManaged(_, _)) && plan.whole_plan is Some(_))
+  ) &&
   plan.terminal_output is Some(demand) &&
   demand.result_limits is Some(_)
 }
@@ -1010,16 +1025,19 @@ pub fn fund_terminal_serialization_store(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
+  // The same absolute Store quote is idempotent. An upstream may have
+  // grown the original prefix before either the Content or Store exists.
+  let capacity = prefix.upstream_capacity.unwrap_or(plan.capacity)
   guard physical_equal(ledger, prefix.ledger) &&
     @execution.preparation_representation_cost(units) is Some(bytes) &&
     @execution.checked_preparation_add_product(
-      @execution.execution_capacity_retained_bytes(plan.capacity),
+      @execution.execution_capacity_retained_bytes(capacity),
       bytes,
       1L,
     )
     is Some(retained) &&
     @execution.checked_preparation_add_product(
-      @execution.execution_capacity_execution_bytes(plan.capacity),
+      @execution.execution_capacity_execution_bytes(capacity),
       bytes,
       1L,
     )

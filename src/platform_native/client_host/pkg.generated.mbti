@@ -459,9 +459,9 @@ pub fn native_relation_whole_file_entry_read_capacity(@row_source.NativeRelation
 
 pub fn native_relation_whole_file_work_control_capacity(@row_source.NativeRelationFileSelection, @row_source.NativeRelationFileLimits, @row_source.NativeRelationFilePreparedProvider, @physical_strategy.CheckedDAG) -> @execution_relation.ExecutionCapacity?
 
-pub fn native_relation_whole_files_entry_read_capacity(Array[NativeRelationFileWholeSource], @physical_strategy.CheckedDAG, model? : Bool) -> @execution_relation.ExecutionCapacity?
+pub fn native_relation_whole_files_entry_read_capacity(Array[NativeRelationFileWholeSource], @physical_strategy.CheckedDAG, model? : Bool, terminal? : Bool) -> @execution_relation.ExecutionCapacity?
 
-pub fn native_relation_whole_files_work_control_capacity(Array[NativeRelationFileWholeSource], @physical_strategy.CheckedDAG, model? : Bool) -> @execution_relation.ExecutionCapacity?
+pub fn native_relation_whole_files_work_control_capacity(Array[NativeRelationFileWholeSource], @physical_strategy.CheckedDAG, model? : Bool, terminal? : Bool) -> @execution_relation.ExecutionCapacity?
 
 pub fn native_saved_effect_constructor_placement(Int64, Int64) -> Int64?
 
@@ -2574,6 +2574,7 @@ pub fn NativeLocalFileRun::prepare_project_directory(Self, NativeLocalJournalCap
 pub fn[I] NativeLocalFileRun::prepare_request(Self, @client_local_host.ClientRequestPreparation[I], I, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, @client_local_host.ClientInstalledSequenceContracts, @run_publication_host.ClientLocalProductAssets, (String, String)?, declarations? : NativeLocalDeclaredFileSources?, site? : NativeLocalSiteSources?) -> Result[Unit, NativeLocalFilePreparationIssue]
 pub fn NativeLocalFileRun::prepare_request_source_context(Self, NativeLocalJournalCapture, NativeLocalPackagedRuntime, NativeLocalSourceInstallation?, String, String, @program_check.CheckEnvironment, checking? : Bool, https_visibility? : ((String, String) -> Bool)?, describe_site? : ((String) -> NativeLocalSiteProfile?)?) -> Result[(@program_check.CheckEnvironment, @client_source_publication.PreparedPublishedQueryEnvironment, String), NativeLocalFilePreparationIssue]
 pub fn[I] NativeLocalFileRun::prepare_resident_request(Self, @client_local_host.ClientRequestPreparation[I], I, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, NativeLocalResidentSourceSettingsOriginal, String, @run_publication_host.ClientLocalProductAssets, cooperative? : (async (String, Int64, @adapter.TransportColumnLimits, @actql/actql/connectors/duckdb/host.CooperativePhysicalBounds, async (async (@actql/actql/connectors/duckdb/host.NativeSourceStatement, (String) -> Bool, (Int32, String) -> Bool) -> Bool noraise) -> Bool noraise, () -> Bool, @actql/actql/connectors/duckdb/host.CooperativeSourceAccounting) -> @actql/actql/connectors/duckdb/host.CooperativeSourceSettlement noraise)?) -> Result[Unit, NativeLocalResidentRequestIssue]
+pub fn[I] NativeLocalFileRun::prepare_terminal_source_request(Self, @client_local_host.ClientRequestPreparation[I], I, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientSerializationPlanGraph, @client_local_host.ClientInstalledSequenceContracts, resident? : (NativeLocalResidentSourceSettingsOriginal, String, (async (String, Int64, @adapter.TransportColumnLimits, @actql/actql/connectors/duckdb/host.CooperativePhysicalBounds, async (async (@actql/actql/connectors/duckdb/host.NativeSourceStatement, (String) -> Bool, (Int32, String) -> Bool) -> Bool noraise) -> Bool noraise, () -> Bool, @actql/actql/connectors/duckdb/host.CooperativeSourceAccounting) -> @actql/actql/connectors/duckdb/host.CooperativeSourceSettlement noraise)?)?) -> Result[@client_local_host.ClientInstalledManagedCapturePlan, NativeLocalFilePreparationIssue]
 pub fn NativeLocalFileRun::prepared_sources(Self) -> NativeLocalManagedFileSources?
 pub fn NativeLocalFileRun::release_returned_store(Self) -> Unit
 pub fn NativeLocalFileRun::retain_work(Self, Result[NativeClientRelationFileWork, NativeClientRelationFileWorkFailure]) -> Unit
@@ -4161,7 +4162,7 @@ pub(all) struct NativeLocalValuesRunDefinition {
   definition : @actql/actql/run_publication.PublicationContract
   retention : @actql/actql/run_publication.PublicationContract
 }
-pub fn[I] NativeLocalValuesRunDefinition::adopt_computation_request(Self, @client_local_host.ClientRequestPreparation[I], I, @client_local_host.ClientInstalledSequenceContracts, @run_publication_host.ClientRequestIdentity, Bool, NativeClientSubmittedRequestBody?, () -> Unit) -> Result[@client_local_host.ClientInstalledManagedRun, NativeLocalComputationRequestIssue]
+pub fn[I] NativeLocalValuesRunDefinition::adopt_computation_request(Self, @client_local_host.ClientRequestPreparation[I], I, @client_local_host.ClientInstalledSequenceContracts, @run_publication_host.ClientRequestIdentity, Bool, NativeClientSubmittedRequestBody?, () -> Unit, whole_plan? : @client_local_host.ClientInstalledManagedCapturePlan?) -> Result[@client_local_host.ClientInstalledManagedRun, NativeLocalComputationRequestIssue]
 
 pub(all) enum NativeLocalValuesRunIssue {
   CompiledRun(NativeLocalCompiledRunIssue)

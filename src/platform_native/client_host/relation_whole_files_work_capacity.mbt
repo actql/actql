@@ -32,6 +32,7 @@ pub fn native_relation_whole_files_work_control_capacity(
   sources : Array[NativeRelationFileWholeSource],
   graph : @strategy.CheckedDAG,
   model~ : Bool = false,
+  terminal~ : Bool = false,
 ) -> @execution.ExecutionCapacity? {
   let count = sources.length()
   if count <= 0 {
@@ -45,9 +46,22 @@ pub fn native_relation_whole_files_work_control_capacity(
     .count()
     .to_int64()
   let site_vectors = if site_count == 0L { 0L } else { 1L }
+  // Terminal Content funds the prefix in its own retained Plan. File Work
+  // needs the capture handoff, but never constructs the local task scheduler.
+  let (compute_retained, compute_working) = if terminal {
+    (0L, 0L)
+  } else {
+    guard @local.source_input_local_tasks_control_capacity(graph)
+      is Some(compute) else {
+      return None
+    }
+    (
+      @execution.execution_capacity_retained_bytes(compute),
+      @execution.execution_capacity_execution_bytes(compute),
+    )
+  }
   guard relation_file_work_control_bytes() is Some(fixed) &&
     native_relation_whole_file_clock_capacity() is Some(clock) &&
-    @local.source_input_local_tasks_control_capacity(graph) is Some(common) &&
     @execution.preparation_array_representation(
       12L + site_vectors,
       12L * count.to_int64() + site_count,
@@ -111,17 +125,9 @@ pub fn native_relation_whole_files_work_control_capacity(
       1L,
     )
     is Some(base) &&
-    @execution.checked_preparation_add_product(
-      base,
-      @execution.execution_capacity_retained_bytes(common),
-      1L,
-    )
+    @execution.checked_preparation_add_product(base, compute_retained, 1L)
     is Some(r) &&
-    @execution.checked_preparation_add_product(
-      base,
-      @execution.execution_capacity_execution_bytes(common),
-      1L,
-    )
+    @execution.checked_preparation_add_product(base, compute_working, 1L)
     is Some(e) else {
     return None
   }
@@ -135,11 +141,13 @@ pub fn native_relation_whole_files_entry_read_capacity(
   sources : Array[NativeRelationFileWholeSource],
   graph : @strategy.CheckedDAG,
   model~ : Bool = false,
+  terminal~ : Bool = false,
 ) -> @execution.ExecutionCapacity? {
   guard native_relation_whole_files_work_control_capacity(
       sources,
       graph,
       model~,
+      terminal~,
     )
     is Some(work) &&
     native_relation_whole_file_preback_read_capacity() is Some(backing) &&

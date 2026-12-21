@@ -30,6 +30,7 @@ pub fn NativeClientRelationFileWork::publication_entry_limits(
     QueryFileExecution(requirements) =>
       requirements.publication_entry_limits(self.prepared)
     ManagedSourceFileExecution(_, bridge, evidence) => Some((bridge, evidence))
+    TerminalFileExecution(_) => None
   }
 }
 
@@ -61,7 +62,10 @@ fn NativeClientRelationFileWork::grow_publication_identity(
     is Some(admission) else {
     return Err(OriginalRunNotCurrent)
   }
-  let ledger = @strategy.captured_dag_ledger(self.run)
+  let ledger = match self.plan {
+    TerminalFileExecution(ledger) => ledger
+    _ => @strategy.captured_dag_ledger(self.run.unwrap())
+  }
   let basis = match basis {
     Some(_) => basis
     None => self.publication_basis
@@ -189,7 +193,7 @@ fn NativeClientRelationFileWork::publication_invocation_original(
     return Err(FileWorkSourceBinding)
   }
   let count = @strategy.graph_result_count(
-    @strategy.captured_dag_graph(self.run),
+    @strategy.captured_dag_graph(self.run.unwrap()),
   )
   guard relation_file_result_publication_control_bytes(count)
     is Some(result_controls) else {
@@ -363,7 +367,7 @@ pub fn NativeClientRelationFileWork::prepare_local_publication(
   }
   let prepared = @native_publication.prepare_exported_effect_free_run_publication_native(
     service,
-    self.run,
+    self.run.unwrap(),
     {
       admission: @host.client_compiled_run_admission(self.compiled),
       run_definition: self.definition,

@@ -541,6 +541,7 @@ pub fn prepare_native_terminal_serialization_publication(
   occurrence : NativeRunPublicationOccurrence,
   demand : @local.ClientSerializationOutputDemand,
   work_remaining : Int32,
+  source_evidence~ : Array[@publication.RunEvidenceValue] = [],
 ) -> Result[
   NativePreparedCapturedRunPublication,
   NativeCapturedRunPublicationPreparationIssue,
@@ -627,7 +628,7 @@ pub fn prepare_native_terminal_serialization_publication(
       normalization_journal: context.normalization_journal,
       binding_names: context.binding_names,
       binding_digests: context.binding_digests,
-      source_evidence: [],
+      source_evidence,
       model_evidence: [],
       barrier_attempt_receipt_cids: [],
       source_advances: [],

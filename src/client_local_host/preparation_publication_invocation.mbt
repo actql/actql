@@ -257,8 +257,13 @@ pub fn issue_program_terminal_serialization_invocation(
     physical_equal(owner.request, request) &&
     physical_equal(selected._observed_compiled, compiled) &&
     physical_equal(selected._observed_definition, definition) &&
-    owner.preparation is Some(PreparationContentManaged(_, prepared)) &&
-    physical_equal(prepared, selected.prepared) &&
+    terminal_serialization_run_matches(
+      owner,
+      request,
+      selected.prepared,
+      compiled,
+      definition,
+    ) &&
     owner.serialization_prefix is Some(prefix) &&
     !prefix.released else {
     return Err(ForeignOriginal)

@@ -796,12 +796,18 @@ fn native_local_run_policy_compilation_original(
   request : @host.ClientRequestIdentity,
   compiled : @host.ClientCompiledRun,
   managed : @local.ClientInstalledManagedRun?,
+  definition : @publication.PublicationContract,
 ) -> Bool {
   if @host.prepared_client_acquisition_count(prepared) == 0 {
     return true
   }
-  guard managed is Some(run) &&
-    @local.installed_managed_preparation_admission_original(
+  guard managed is Some(run) else { return false }
+  if @local.terminal_serialization_run_matches(
+      run, request, prepared, compiled, definition,
+    ) {
+    return true
+  }
+  guard @local.installed_managed_preparation_admission_original(
       run, prepared, request,
     )
     is Some(_) &&
@@ -1002,7 +1008,7 @@ fn NativeLocalRunPolicyBinding::accept_submitted_run_with_operations(
     return Err(UnsupportedPreparation)
   }
   if !native_local_run_policy_compilation_original(
-      prepared, request, compiled, managed,
+      prepared, request, compiled, managed, definition,
     ) {
     return Err(UnsupportedPreparation)
   }

@@ -1216,6 +1216,7 @@ pub fn prepare_installed_duckdb_whole_source_capacity(
   max_page_depth : Int32,
   max_page_rows : Int32,
   input_only~ : Bool = false,
+  serialization~ : @publication_host.ClientSerializationPlanGraph? = None,
 ) -> Result[ClientInstalledWholeSourceCapacity, ClientInstalledManagedRunIssue] {
   guard selection is @sourceviews.WholeInputRoute(original) else {
     return Err(Unsupported)
@@ -1232,6 +1233,7 @@ pub fn prepare_installed_duckdb_whole_source_capacity(
       max_rows, max_page_bytes, max_page_nodes, max_page_depth, max_page_rows,
     ),
     input_only~,
+    serialization~,
   )
 }
 

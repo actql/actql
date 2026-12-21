@@ -440,10 +440,7 @@ async fn[Output, Work, Failure] NativeLocalJournalCapture::prepare_original_loca
     adopt: run => {
       let adopt = special.map(original => original.adopt).unwrap_or(ports.adopt)
       adopt(run).bind(managed => {
-        if (
-            result_policy is Source ||
-            special.bind(model => model.infer_materials) is Some(_)
-          ) &&
+        if special.bind(model => model.infer_materials) is Some(_) &&
           @host.client_compiled_run_serialization(run.compiled) is Some(_) {
           return Err(
             CallbackFailed(
@@ -505,6 +502,10 @@ async fn[Output, Work, Failure] NativeLocalJournalCapture::prepare_original_loca
           return Err((compiled_ports.refuse)(ConfigurationPreparation(issue)))
       }
     _ => None
+  }
+  if source_delegation is Some(_) &&
+    @host.client_compiled_run_serialization(original.run.compiled) is Some(_) {
+    return Err((ports.refuse)(CompiledRun(SourceSerializationUnavailable)))
   }
   let (run, accepted) = match
     self.accept_original_compiled_admission(
@@ -731,13 +732,16 @@ pub(all) struct NativeLocalSpecialRun[Output, Failure] {
 }
 
 ///|
-// Select the source-free terminal family. Its exact checked coordinates and
+// Select the terminal Content family. Its exact checked coordinates and
 // Result roots are verified by the existing dedicated Content Graph issuer.
 pub fn native_local_terminal_serialization_occurrence(
   prepared : @host.PreparedClientProgram,
 ) -> (Int32, Int32)? {
-  guard @host.prepared_client_acquisition_count(prepared) == 0 &&
-    @strategy.graph_task_count(@host.prepared_client_graph(prepared)) == 1 &&
+  guard (
+      @host.prepared_client_has_checked_sources(prepared) ||
+      @strategy.graph_task_count(@host.prepared_client_graph(prepared)) == 1
+    ) &&
+    !@strategy.graph_program_has_effects(@host.prepared_client_graph(prepared)) &&
     @host.prepared_client_composed_infer_occurrences(prepared) is Some(infers) &&
     infers.is_empty() else {
     return None
@@ -814,7 +818,14 @@ fn select_native_local_source_inputs(
     if @strategy.graph_result_count(graph) > 0 &&
       !@strategy.graph_program_has_effects(graph) &&
       !@host.prepared_client_uses_graph_carrier(prepared) &&
-      @host.prepared_client_serialization_occurrences(prepared).is_empty() {
+      (
+        @host.prepared_client_serialization_occurrences(prepared).is_empty() ||
+        (
+          !model &&
+          file is Some(_) &&
+          native_local_terminal_serialization_occurrence(prepared) is Some(_)
+        )
+      ) {
       if file is Some(declarations) {
         return if model {
           Some(Model(Some(DeclaredModelSource(declarations))))
@@ -832,7 +843,10 @@ fn select_native_local_source_inputs(
   }
   if !model &&
     resident is Some(original) &&
-    @resident.resident_source_compute_shape_supported(prepared) {
+    (
+      @resident.resident_source_compute_shape_supported(prepared) ||
+      native_local_terminal_serialization_occurrence(prepared) is Some(_)
+    ) {
     return Some(Resident(original.with_compute_contracts(compute_contracts)))
   }
   None

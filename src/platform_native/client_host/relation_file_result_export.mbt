@@ -10,10 +10,10 @@ pub fn NativeClientRelationFileWork::prepare_result_exports(
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
-  guard self.execution is Some(execution) else { return Err(Configuration) }
-  let count = @strategy.graph_result_count(
-    @strategy.captured_dag_graph(self.run),
-  )
+  guard self.execution is Some(execution) && self.run is Some(run) else {
+    return Err(Configuration)
+  }
+  let count = @strategy.graph_result_count(@strategy.captured_dag_graph(run))
   if self.output_bridges is Some(_) ||
     count <= 0 ||
     (count > 1 && self.publication is None) {
@@ -33,6 +33,7 @@ pub fn NativeClientRelationFileWork::prepare_result_exports(
       (rows, entries)
     }
     ManagedSourceFileExecution(rows, entries, _) => (rows, entries)
+    TerminalFileExecution(_) => return Err(Configuration)
   }
   let bridges : Array[@local.LocalValuesResultExport] = []
   let exports : Array[@host.PublicationOutputExport] = []

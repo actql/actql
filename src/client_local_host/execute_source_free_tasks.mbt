@@ -534,6 +534,35 @@ pub struct ClientInstalledPendingSourceSlot {
 }
 
 ///|
+/// The terminal prefix consumes the same checked acquisition coordinates as
+/// the scheduled Source task, without constructing an unused scheduler.
+pub fn installed_terminal_source_slot(
+  owner : ClientInstalledManagedRun,
+  request : @publication_host.ClientRequestIdentity,
+  prepared : @publication_host.PreparedClientProgram,
+  compiled : @publication_host.ClientCompiledRun,
+  definition : @publication.PublicationContract,
+  occurrence : Int32,
+) -> ClientInstalledPendingSourceSlot? {
+  guard terminal_serialization_run_matches(
+      owner, request, prepared, compiled, definition,
+    ) &&
+    owner.captured_preparation is Some(plan) &&
+    plan.direct_occurrences is Some(direct) &&
+    @publication_host.client_direct_acquisition_occurrence_at(
+      direct, occurrence,
+    )
+    is Some((_, _, task)) &&
+    @publication_host.client_direct_acquisition_occurrence_subject(
+      direct, occurrence,
+    )
+    is Some(subject) else {
+    return None
+  }
+  Some({ occurrence, task, subject, })
+}
+
+///|
 /// The keyed lookup borrows the original Direct capture at its receiving task.
 pub(all) struct ClientInstalledPendingKeyedInput {
   acquisition : @publication_host.ClientKeyedAcquisition

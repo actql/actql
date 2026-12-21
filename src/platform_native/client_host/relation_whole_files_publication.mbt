@@ -279,7 +279,9 @@ fn NativeClientRelationFileWork::prepare_managed_whole_source_evidence(
     }
     let logical = match
       @host.issue_captured_whole_source_input_logical(
-        @strategy.captured_dag_graph(self.run),
+        self.run
+        .map(@strategy.captured_dag_graph)
+        .unwrap_or(@host.prepared_client_graph(self.prepared)),
         input,
         identity,
         original,
@@ -382,7 +384,10 @@ fn NativeClientRelationFileWork::admit_managed_whole_model_sources(
     Ok(value) => value
     Err(_) => return Err(FileWorkSourceBinding)
   }
-  if !@host.client_infer_composed_whole_sources_match_run(original, self.run) {
+  if !@host.client_infer_composed_whole_sources_match_run(
+      original,
+      self.run.unwrap(),
+    ) {
     return Err(FileWorkSourceBinding)
   }
   let bindings : Array[@host.ClientInferComposedSources] = Array(
@@ -479,7 +484,7 @@ pub fn NativeClientRelationFileWork::bind_model_publication(
     self.prepared,
     self.compiled,
     self.definition,
-    self.run,
+    self.run.unwrap(),
     observation,
     invocation,
     inputs,

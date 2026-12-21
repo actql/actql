@@ -201,7 +201,15 @@ pub fn[I, T, E] collect_request_native_capture_inputs(
   let result = collect_client_capture_inputs(
     inventory,
     () => {
-      owner.phase == ProgramPlanReserved &&
+      (
+        owner.phase == ProgramPlanReserved ||
+        (
+          owner.phase == ContentPlanReserved &&
+          owner.program_compilation
+          is Some(@publication_host.Tasks(compilation)) &&
+          compilation.serialization is Some(_)
+        )
+      ) &&
       owner.input is Some(original) &&
       physical_equal(original, input) &&
       owner.compiled_program is Some(program) &&

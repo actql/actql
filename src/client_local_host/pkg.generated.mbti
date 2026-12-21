@@ -920,6 +920,8 @@ pub fn installed_managed_duckdb_capture(ClientInstalledManagedRun, @run_publicat
 
 pub fn installed_managed_duckdb_capture_ledger(ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, ClientInstalledManagedCapturePlan) -> Result[@physical_resources.Ledger, ClientInstalledManagedRunIssue]
 
+pub fn installed_managed_file_work_graph(ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract) -> @physical_strategy.CheckedDAG?
+
 pub fn installed_managed_keyed_content_output_demand(ClientInstalledManagedKeyedPreparation) -> ClientSerializationOutputDemand?
 
 pub fn installed_managed_keyed_content_requirements(ClientInstalledManagedKeyedPreparation) -> Array[Int64]
@@ -1077,6 +1079,8 @@ pub fn installed_task_continuation_relation_backing(@execution_relation.Retained
 pub fn installed_task_continuation_relation_receiver(ClientInstalledManagedRun, ClientCheckedRelationSampleProfile, @physical_strategy_host.CapturedDAG, Int32, String, String, String) -> (@execution_relation.GeneratedSequence, @pipeline_typing.Target)?
 
 pub fn installed_task_continuation_store_port(ClientInstalledManagedRun, ClientCheckedRelationSampleProfile, @physical_strategy_host.CapturedDAG, Int32) -> (String, String, String, String, String)?
+
+pub fn installed_terminal_source_slot(ClientInstalledManagedRun, @run_publication_host.ClientRequestIdentity, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, Int32) -> ClientInstalledPendingSourceSlot?
 
 pub fn installed_update_text_recipe_profiles(Int32, Int32, Int32, Int32, Int32, Int32) -> (Array[(@execution_relation.ExecutionCapacity, @source_value.ParseLimits?, @source_value.ParseLimits?)], Array[@execution_relation.ExecutionCapacity])?
 
@@ -1294,7 +1298,7 @@ pub fn prepare_installed_catalog_whole_source_capacity(@run_publication_host.Pre
 
 pub fn prepare_installed_duckdb_ordered_read(@run_publication_host.PreparedClientProgram, @client_row_source_host.RowRun, ClientInstalledWholeSourceCapacity, String, String, Int32, Int32, Int64, Int64, Int32, Int64, Int64, Int64, Int64) -> Result[ClientDuckDBOrderedRead?, @client_row_source_host.RowHostIssue]
 
-pub fn prepare_installed_duckdb_whole_source_capacity(@run_publication_host.PreparedClientProgram, @sourceview_resolution.SourceAcquisitionRoute, ClientInstalledSequenceContracts, String, Int32, Int32, Int32, Int32, Int32, input_only? : Bool) -> Result[ClientInstalledWholeSourceCapacity, ClientInstalledManagedRunIssue]
+pub fn prepare_installed_duckdb_whole_source_capacity(@run_publication_host.PreparedClientProgram, @sourceview_resolution.SourceAcquisitionRoute, ClientInstalledSequenceContracts, String, Int32, Int32, Int32, Int32, Int32, input_only? : Bool, serialization? : @run_publication_host.ClientSerializationPlanGraph?) -> Result[ClientInstalledWholeSourceCapacity, ClientInstalledManagedRunIssue]
 
 pub fn prepare_installed_effect_capture_extent(String, @execution_relation.ExecutionCapacity, @execution_relation.ExecutionCapacity) -> Result[ClientInstalledEffectOperationExtent, ClientInstalledManagedRunIssue]
 
@@ -1564,7 +1568,7 @@ pub fn[I, T] prepare_request_native_computation_check(ClientRequestPreparation[I
 
 pub fn[I] prepare_request_native_document_check(ClientRequestPreparation[I], I, String, @source_frontend.Format, String?, String?, @program_check.CheckEnvironment, @client_source_publication.PreparedPublishedQueryEnvironment, static_check? : Bool) -> Unit raise ClientRequestTerminalIssue
 
-pub fn[I] prepare_request_native_file_source_inputs(ClientRequestPreparation[I], I, @run_publication_host.ClientRequestIdentity, (String, String)?) -> Result[ClientRequestNativeFileSourceInputs, ClientRequestNativeFileSourceIssue]
+pub fn[I] prepare_request_native_file_source_inputs(ClientRequestPreparation[I], I, @run_publication_host.ClientRequestIdentity, (String, String)?, serialization? : Bool) -> Result[ClientRequestNativeFileSourceInputs, ClientRequestNativeFileSourceIssue]
 
 pub fn[I, T] prepare_request_native_program_input(ClientRequestPreparation[I], I, T, @source_value.JsonDataReader[T], @stage_syntax.Limits, supplied? : T?) -> Result[ClientProgramJsonPreparation[I, Unit], ClientRequestPreparationIssue]
 
@@ -1616,7 +1620,7 @@ pub fn[I] prepare_request_source_input(ClientRequestPreparation[I], I, @program_
 
 pub fn[I, T] prepare_request_submitted_intent(ClientRequestPreparation[I], I, T, @source_value.JsonDataReader[T]) -> Result[String, ClientRequestPreparationIssue]
 
-pub fn[I] prepare_request_terminal_serialization_plan(ClientRequestPreparation[I], I, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract) -> Result[ClientInstalledManagedSerializationPreparation, ClientInstalledManagedRunIssue]
+pub fn[I] prepare_request_terminal_serialization_plan(ClientRequestPreparation[I], I, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, whole_plan? : ClientInstalledManagedCapturePlan?) -> Result[ClientInstalledManagedSerializationPreparation, ClientInstalledManagedRunIssue]
 
 pub fn[I, E] prepare_request_whole_file_first_journal_rows(ClientRequestPreparation[I], I, @run_publication_host.ClientSavedSubmissionSnapshot, @run_publication_host.ClientCapturedTaskRunMaterials, @run_publication_host.ClientLocalRunPolicyOriginal, Double, Int32, (String, String) -> Result[@run_publication_host.ClientJournalPhysicalRow?, E], (String, String) -> Result[@run_publication_host.ClientJournalPhysicalRow?, E], (@run_publication_host.ClientJournalPhysicalBodyTarget) -> Result[@run_publication_host.ClientJournalPhysicalRow?, E], (@run_publication_host.ClientJournalPhysicalRow) -> Result[@run_publication_host.ClientRunJournalInspection, E], () -> Result[Unit, E], E, (Int64, Int64) -> Result[Unit, E], @run_publication_host.ClientRunPolicyCollectionFunding, (Int64, Int64) -> Result[Unit, E], (Int64) -> Result[Unit, E], (Int64) -> Result[Unit, E], (Int64, Int64) -> Result[Unit, E], stage_wire? : ((Int64) -> Result[Unit, E], (String) -> Result[Unit, E])?, definition_presence? : ((String) -> Result[Bool?, E])?, task_material_count? : ((Int32) -> Result[Bool?, E])?, indexed_store? : Bool) -> Result[@run_publication_host.ClientCapturedTaskFirstRunRows, @run_publication_host.ClientRunJournalAppendIssue[E]]
 
@@ -2148,7 +2152,7 @@ pub fn start_installed_managed_keyed_serialization_prefix(ClientInstalledManaged
 
 pub fn start_installed_managed_serialization_prefix(ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram, ClientInstalledManagedSerializationPreparation) -> Result[ClientSerializationPrefix, ClientInstalledManagedRunIssue]
 
-pub fn start_installed_managed_terminal_serialization(ClientInstalledManagedRun, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract) -> Result[(ClientInstalledManagedSerializationPreparation, ClientSerializationPrefix, ClientSerializationOutputDemand), ClientInstalledManagedRunIssue]
+pub fn start_installed_managed_terminal_serialization(ClientInstalledManagedRun, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, captures? : Array[@client_row_source_host.RowSourceCapture]?) -> Result[(ClientInstalledManagedSerializationPreparation, ClientSerializationPrefix, ClientSerializationOutputDemand), ClientInstalledManagedRunIssue]
 
 pub fn start_installed_managed_whole_serialization_prefix(ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram, ClientInstalledManagedSerializationPreparation, Array[@client_row_source_host.RowSourceCapture]) -> Result[ClientSerializationPrefix, ClientInstalledManagedRunIssue]
 

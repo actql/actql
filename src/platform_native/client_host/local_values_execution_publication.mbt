@@ -688,6 +688,7 @@ priv struct NativeLocalSourcePublicationWork {
     NativeLocalValuesExecutionPublicationIssue,
   ]
   stopped_source : NativeLocalFailedSourceWork?
+  content : @publication_store.CapturedContentCustody?
 }
 
 ///|
@@ -710,7 +711,7 @@ async fn NativeLocalJournalCapture::drive_original_local_source_publication(
   if operation.enter_business_from_original_read() is Err(issue) {
     return Err(BusinessEntry(issue))
   }
-  let ({ saved, stopped_source, }, stop_requested) = operation.with_original_run_control(
+  let ({ saved, stopped_source, content, }, stop_requested) = operation.with_original_run_control(
     publisher.namespace_id,
     publisher.authority.scope,
     @publication.publication_contract_identity(run.definition),
@@ -752,15 +753,23 @@ async fn NativeLocalJournalCapture::drive_original_local_source_publication(
         Atomic(terminal),
         evidence_entries,
         retain,
+        terminal_content=content,
       )
       .map(value => (value, None))
     Err(
       SourceSave(
         Prepare(CapturedPublication(Prepare(Output(_, SaveCancelled)))),
-      ),
+      )
+      | Preparation(Prepare(Publication(Prepare(Output(_, SaveCancelled))))),
     ) =>
       self
-      .finish_original_pure_cancelled(publisher, reference, run.compiled)
+      .finish_original_pure_cancelled(
+        publisher,
+        reference,
+        run.compiled,
+        terminal_content=content,
+        retain~,
+      )
       .map(value => (value, None))
     Err(issue) => Err(issue)
   }
@@ -877,6 +886,7 @@ async fn NativeLocalJournalCapture::publish_original_resident_source(
       {
         saved: saved.map(pending => (pending, staged.evidence_entries)),
         stopped_source,
+        content: None,
       }
     },
   )
@@ -951,9 +961,24 @@ async fn NativeLocalJournalCapture::publish_original_local_file(
       if stopped_source is None {
         original.retain_work(opened)
       }
+      let custody = Ref(None)
       let saved = opened
         .map_err(failure => SourceWork(failure.issue()))
         .bind(work => {
+          if work.plan is TerminalFileExecution(_) {
+            return work.prepare_terminal_source_publication(
+              publisher,
+              run,
+              selection.result_payload_bytes,
+              normalization,
+              authoring,
+              intent,
+              occurrence,
+              terminal,
+              retain,
+              custody,
+            )
+          }
           guard selection.result_payload_bytes > 0L &&
             selection.result_payload_bytes <= 2147483647L &&
             work.publication_limits(selection.result_payload_bytes.to_int())
@@ -980,7 +1005,7 @@ async fn NativeLocalJournalCapture::publish_original_local_file(
             (value, evidence_entries)
           })
         })
-      { saved, stopped_source, }
+      { saved, stopped_source, content: custody.val, }
     },
     stop~,
   )

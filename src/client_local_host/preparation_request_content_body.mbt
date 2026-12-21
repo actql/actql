@@ -731,6 +731,7 @@ pub fn[I] prepare_request_terminal_serialization_plan(
   request : @publication_host.ClientRequestIdentity,
   compiled : @publication_host.ClientCompiledRun,
   definition : @publication.PublicationContract,
+  whole_plan~ : ClientInstalledManagedCapturePlan? = None,
 ) -> Result[
   ClientInstalledManagedSerializationPreparation,
   ClientInstalledManagedRunIssue,
@@ -773,6 +774,7 @@ pub fn[I] prepare_request_terminal_serialization_plan(
     None,
     None,
     Some(demand),
+    whole_plan~,
   )
 }
 

@@ -28,7 +28,9 @@ fn NativeClientRelationFileWork::managed_query_publication_invocation(
   guard count > 0 &&
     count <= 1073741822 &&
     count ==
-    @strategy.graph_captured_prefix(@strategy.captured_dag_graph(self.run)) &&
+    @strategy.graph_captured_prefix(
+      @strategy.captured_dag_graph(self.run.unwrap()),
+    ) &&
     self.capture_times is Some((started, completed)) &&
     self.identity_scan is None &&
     @local.installed_managed_capture_plan(
@@ -184,7 +186,7 @@ fn NativeClientRelationFileWork::managed_query_publication_invocation(
     self.identity_scan = None
     let logical = match
       @host.issue_captured_source_input_logical(
-        @strategy.captured_dag_graph(self.run),
+        @strategy.captured_dag_graph(self.run.unwrap()),
         input,
         identity,
         requirement,

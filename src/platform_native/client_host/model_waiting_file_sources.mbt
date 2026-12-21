@@ -21,7 +21,7 @@ fn NativeClientRelationFileWork::capture_model_waiting_sources(
     @resources.prepared_run_native_capacity(
       admission,
       self.prepared,
-      @strategy.captured_dag_ledger(self.run),
+      @strategy.captured_dag_ledger(self.run.unwrap()),
     )
     is Ok(basis) &&
     @execution.preparation_array_representation(

@@ -18,6 +18,7 @@ priv struct NativeTerminalSerializationWork {
   owner : @local.ClientInstalledManagedRun
   prepared : @host.PreparedClientProgram
   compiled : @host.ClientCompiledRun
+  sources : NativeRelationFileWholeEvidence?
 }
 
 ///|
@@ -94,7 +95,15 @@ fn NativeLocalPublisherBinding::open_terminal_content_work(
     @publication.publication_contract_identity(self.definition) else {
     return Err(TerminalContentOriginal)
   }
-  Ok({ publisher: self, access, start, owner, prepared, compiled, })
+  Ok({
+    publisher: self,
+    access,
+    start,
+    owner,
+    prepared,
+    compiled,
+    sources: None,
+  })
 }
 
 ///|
@@ -123,6 +132,7 @@ fn NativeTerminalSerializationWork::generate_terminal_content(
       publisher.request,
       compiled,
       publisher.definition,
+      captures=self.sources.map(value => value.captures),
     ) {
     Ok(value) => value
     Err(issue) => return Err(TerminalContentPlan(issue))
@@ -181,6 +191,7 @@ fn NativeTerminalSerializationWork::generate_terminal_content(
     graph,
     encoder,
     demand,
+    selected,
     remaining,
   )
   if generated is Err(_) {
@@ -196,6 +207,7 @@ fn NativeTerminalSerializationWork::encode_terminal_content(
   graph : @host.ClientSerializationPlanGraph,
   encoder : @publication.ContentByteEncoder,
   demand : @local.ClientSerializationOutputDemand,
+  plan : @local.ClientInstalledManagedSerializationPreparation,
   allowance : Int32,
 ) -> Result[NativeTerminalContent, NativeTerminalContentIssue] {
   let input = match
@@ -245,14 +257,21 @@ fn NativeTerminalSerializationWork::encode_terminal_content(
       Ok(value) => value
       Err(issue) => return Err(TerminalContentIdentity(issue))
     }
-    let evidence = @host.bind_client_serialization_input_identity(
-      self.compiled,
-      input,
-      receipt,
-      limits.contract_bytes,
-      limits.contract_nodes,
-      limits.contract_depth,
-    )
+    let evidence = match self.sources {
+      None =>
+        @host.bind_client_serialization_input_identity(
+          self.compiled,
+          input,
+          receipt,
+          limits.contract_bytes,
+          limits.contract_nodes,
+          limits.contract_depth,
+        )
+      Some(original) =>
+        bind_original_terminal_source_input(
+          self, graph, input, receipt, original, plan, demand,
+        )
+    }
     @execution.cancel_completed_relation_export_receipt(receipt)
     match evidence {
       Ok(value) => value
@@ -676,6 +695,7 @@ fn NativeCompletedTerminalContent::prepare_publication(
     occurrence,
     self.demand,
     self.work_remaining,
+    source_evidence=work.sources.map(value => value.evidences).unwrap_or([]),
   ).map_err(issue => TerminalContentPublication(issue))
 }
 
@@ -717,37 +737,24 @@ pub fn NativeLocalJournalCapture::publish_original_terminal_content(
     Ok(value) => value
     Err(issue) => return Err(TerminalContent(issue))
   }
-  let generated = match work.generate_terminal_content() {
-    Ok(value) => value
-    Err(issue) => return Err(TerminalContent(issue))
-  }
-  let (candidate, custody) = match generated.prepare_custody() {
-    Ok(value) => value
-    Err(issue) => return Err(TerminalContent(issue))
-  }
-  retain(GeneratedTerminalContent(custody))
   let terminal = if publisher.store.uses_combined_publication() {
     Some(publisher.atomic_values_terminal(reference))
   } else {
     None
   }
-  let save = generated
-    .persist_generation(candidate, custody)
-    .bind(completed => {
-      completed
-      .publication_results(run.retention, result_payload_bytes)
-      .bind(results => {
-        retain(ResultContexts(results))
-        work
-        .publication_service(terminal)
-        .bind(service => {
-          retain(RetainedService(service))
-          completed.prepare_publication(
-            service, results, normalization, authoring, intent, occurrence,
-          )
-        })
-      })
-    })
+  let custody = Ref(None)
+  let save = work.prepare_terminal_save(
+    run.retention,
+    result_payload_bytes,
+    normalization,
+    authoring,
+    intent,
+    occurrence,
+    terminal,
+    retain,
+    custody,
+  )
+  let custody = custody.val
   match save {
     Ok(pending) => {
       retain(PreparedSave(pending))
@@ -763,7 +770,7 @@ pub fn NativeLocalJournalCapture::publish_original_terminal_content(
         entries,
         retain,
         operation=Some(operation),
-        terminal_content=Some(custody),
+        terminal_content=custody,
       )
     }
     Err(TerminalContentPublication(Prepare(Output(_, SaveCancelled)))) =>
@@ -772,11 +779,185 @@ pub fn NativeLocalJournalCapture::publish_original_terminal_content(
         reference,
         run.compiled,
         operation=Some(operation),
-        terminal_content=Some(custody),
+        terminal_content=custody,
         retain~,
       )
     Err(TerminalContentPublication(issue)) =>
       Err(Preparation(Prepare(Publication(issue))))
     Err(issue) => Err(TerminalContent(issue))
   }
+}
+
+///|
+fn NativeTerminalSerializationWork::prepare_terminal_save(
+  self : Self,
+  retention : @publication.PublicationContract,
+  result_payload_bytes : Int64,
+  normalization : @host.ClientLocalNormalization,
+  authoring : @publication.RunEvidenceValue,
+  intent : @native_publication.NativeRunPublicationIntent,
+  occurrence : @native_publication.NativeRunPublicationOccurrence,
+  terminal : NativeAtomicValuesTerminal?,
+  retain : (NativeLocalValuesPublicationStage) -> Unit,
+  custody : Ref[@publication_store.CapturedContentCustody?],
+) -> Result[
+  @native_publication.NativePreparedCapturedRunPublication,
+  NativeTerminalContentIssue,
+] {
+  self
+  .generate_terminal_content()
+  .bind(generated => {
+    generated
+    .prepare_custody()
+    .bind(pair => {
+      let (candidate, original) = pair
+      custody.val = Some(original)
+      retain(GeneratedTerminalContent(original))
+      generated
+      .persist_generation(candidate, original)
+      .bind(completed => {
+        completed
+        .publication_results(retention, result_payload_bytes)
+        .bind(results => {
+          retain(ResultContexts(results))
+          self
+          .publication_service(terminal)
+          .bind(service => {
+            retain(RetainedService(service))
+            completed.prepare_publication(
+              service, results, normalization, authoring, intent, occurrence,
+            )
+          })
+        })
+      })
+    })
+  })
+}
+
+///|
+fn bind_original_terminal_source_input(
+  work : NativeTerminalSerializationWork,
+  graph : @host.ClientSerializationPlanGraph,
+  input : @host.ClientSerializationInput,
+  receipt : @execution.CompletedRelationExportReceipt,
+  original : NativeRelationFileWholeEvidence,
+  selected : @local.ClientInstalledManagedSerializationPreparation,
+  demand : @local.ClientSerializationOutputDemand,
+) -> Result[
+  @host.ClientSerializationInputEvidence,
+  @publication.RunEvidenceValueIssue,
+] {
+  guard @local.installed_managed_whole_serialization_capture_ledger(
+      work.owner,
+      work.prepared,
+      selected,
+      original.captures,
+    )
+    is Ok(ledger) else {
+    return Err(
+      @publication.RunEvidenceReferenceMismatch("content_source_owner"),
+    )
+  }
+  let limits = demand.limits
+  let captured = @host.admit_client_serialization_whole_captured_inputs(
+    work.prepared,
+    graph,
+    ledger,
+    original.captures.mapi((index, capture) => @host.ClientSerializationWholeCapture::{
+      capture,
+      identity: original.identities[index],
+      logical: original.logicals[index],
+      source_evidence: original.evidences[index],
+      started_at: original.started,
+      completed_at: original.completed,
+    }),
+    original.scope,
+    limits.export_limits.values.max_work,
+  )
+  captured.bind(value => {
+    @host.bind_client_acquired_serialization_input_identity(
+      work.compiled,
+      input,
+      receipt,
+      value,
+      limits.contract_bytes,
+      limits.contract_nodes,
+      limits.contract_depth,
+    )
+  })
+}
+
+///|
+fn NativeClientRelationFileWork::prepare_terminal_source_publication(
+  self : Self,
+  publisher : NativeLocalPublisherBinding,
+  run : NativeLocalValuesRunDefinition,
+  result_payload_bytes : Int64,
+  normalization : @host.ClientLocalNormalization,
+  authoring : @publication.RunEvidenceValue,
+  intent : @native_publication.NativeRunPublicationIntent,
+  occurrence : @native_publication.NativeRunPublicationOccurrence,
+  terminal : NativeAtomicValuesTerminal,
+  retain : (NativeLocalValuesPublicationStage) -> Unit,
+  custody : Ref[@publication_store.CapturedContentCustody?],
+) -> Result[
+  (@native_publication.NativePreparedCapturedRunPublication, Int32),
+  NativeLocalValuesExecutionPublicationIssue,
+] {
+  guard self.access.source is ManagedWholeRelationFiles(owner, sources) &&
+    self.start is FirstValuesStart(start) &&
+    @local.terminal_serialization_evidence_entries(owner) is Some(entries) &&
+    relation_file_result_publication_control_bytes(
+      @host.prepared_client_result_count(self.prepared),
+    )
+    is Some(controls) else {
+    return Err(SourceGeometry)
+  }
+  let evidence = match
+    self.prepare_managed_whole_source_evidence(
+      owner,
+      sources,
+      65536,
+      8192,
+      controls,
+      model_source_bindings=0,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(SourceWork(issue))
+  }
+  let work : NativeTerminalSerializationWork = {
+    publisher,
+    access: self.access.base,
+    start,
+    owner,
+    prepared: self.prepared,
+    compiled: run.compiled,
+    sources: Some(evidence),
+  }
+  work
+  .prepare_terminal_save(
+    run.retention,
+    result_payload_bytes,
+    normalization,
+    authoring,
+    intent,
+    occurrence,
+    Some(terminal),
+    retain,
+    custody,
+  )
+  .map_err(issue => {
+    match issue {
+      TerminalContentPublication(original) =>
+        NativeLocalValuesExecutionPublicationIssue::Preparation(
+          Prepare(Publication(original)),
+        )
+      _ => TerminalContent(issue)
+    }
+  })
+  .map(pending => {
+    retain(PreparedSave(pending))
+    terminal.physical_stop_confirmed = self.close_physical_children()
+    (pending, entries)
+  })
 }

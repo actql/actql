@@ -968,6 +968,7 @@ pub fn[I] prepare_request_native_file_source_inputs(
   input : I,
   request : @publication_host.ClientRequestIdentity,
   bodies : (String, String)?,
+  serialization~ : Bool = false,
 ) -> Result[
   ClientRequestNativeFileSourceInputs,
   ClientRequestNativeFileSourceIssue,
@@ -978,12 +979,26 @@ pub fn[I] prepare_request_native_file_source_inputs(
         owner,
         input,
         request,
-        select_query=true,
+        select_query=!serialization,
+        phase=if serialization {
+          ContentPlanReserved
+        } else {
+          ProgramPlanReserved
+        },
       ) catch {
         issue => return Err(NativeFileSourceSelection(issue))
       }
       if !sources.is_empty() {
-        reserve_request_selected_whole_source_inputs(owner, input, sources) catch {
+        reserve_request_selected_whole_source_inputs(
+          owner,
+          input,
+          sources,
+          phase=if serialization {
+            ContentPlanReserved
+          } else {
+            ProgramPlanReserved
+          },
+        ) catch {
           issue => return Err(NativeFileWholeConstruction(issue))
         }
         return Ok(

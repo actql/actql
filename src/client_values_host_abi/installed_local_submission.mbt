@@ -863,19 +863,25 @@ fn InstalledLocalSubmission::adopt_run(
   selected : @installed_host.NativeLocalValuesRunDefinition,
   prepare_capture : ((
     @client.ClientRequestPreparation[InstalledLocalSubmissionInput],
-  ) -> Result[Unit, InstalledLocalSubmissionIssue])?,
+    @host.ClientCompiledRun,
+  ) -> Result[
+    @client.ClientInstalledManagedCapturePlan?,
+    InstalledLocalSubmissionIssue,
+  ])?,
 ) -> Result[@client.ClientInstalledManagedRun, InstalledLocalSubmissionIssue] {
   guard self.parent is Some(parent) else { return Err(Configuration) }
   self.with_request_preparation(journal, () => {
     try {
-      let captured = if prepare_capture is Some(prepare) {
-        require_installed_local_submission(prepare(parent))
+      let whole_plan = if prepare_capture is Some(prepare) {
+        let plan = require_installed_local_submission(
+          prepare(parent, selected.compiled),
+        )
         guard self.body is Some(_) else {
           raise InstalledLocalSubmissionStop(Configuration)
         }
-        true
+        plan
       } else {
-        false
+        None
       }
       let original = require_installed_local_submission(
         selected
@@ -884,9 +890,10 @@ fn InstalledLocalSubmission::adopt_run(
           input,
           contracts,
           request,
-          captured,
+          prepare_capture is Some(_) && whole_plan is None,
           self.body,
           () => self.body = None,
+          whole_plan~,
         )
         .map_err(installed_local_computation_request_issue),
       )
@@ -1169,8 +1176,11 @@ async fn InstalledLocalSubmission::run_computation(
     }
     let prepared_inputs : (
       @client.ClientInstalledSequenceContracts,
-      ((@client.ClientRequestPreparation[InstalledLocalSubmissionInput]) -> Result[
-        Unit,
+      ((
+        @client.ClientRequestPreparation[InstalledLocalSubmissionInput],
+        @host.ClientCompiledRun,
+      ) -> Result[
+        @client.ClientInstalledManagedCapturePlan?,
         InstalledLocalSubmissionIssue,
       ])?,
       @installed_host.NativeLocalPureRunInputs[InstalledLocalSubmissionIssue],
@@ -1264,7 +1274,22 @@ async fn InstalledLocalSubmission::run_computation(
         }
         (
           contracts,
-          Some(parent => {
+          Some((parent, compiled) => {
+            if @host.client_compiled_run_serialization(compiled)
+              is Some(component) {
+              return self.file
+                .prepare_terminal_source_request(
+                  parent,
+                  input,
+                  prepared,
+                  request,
+                  component,
+                  contracts,
+                  resident=Some((source, root, Some(read))),
+                )
+                .map(value => Some(value))
+                .map_err(issue => FilePreparation(issue))
+            }
             self.file
             .prepare_resident_request(
               parent,
@@ -1276,6 +1301,7 @@ async fn InstalledLocalSubmission::run_computation(
               runtime_assets.0,
               cooperative=Some(read),
             )
+            .map(_ => None)
             .map_err(issue => {
               match issue {
                 QueryPlan(_, Some(InstallationCapacity(issue))) =>
@@ -1308,7 +1334,16 @@ async fn InstalledLocalSubmission::run_computation(
         )
         (
           contracts,
-          Some(parent => {
+          Some((parent, compiled) => {
+            if @host.client_compiled_run_serialization(compiled)
+              is Some(component) {
+              return self.file
+                .prepare_terminal_source_request(
+                  parent, input, prepared, request, component, contracts,
+                )
+                .map(value => Some(value))
+                .map_err(issue => FilePreparation(issue))
+            }
             self.file
             .prepare_request(
               parent,
@@ -1320,6 +1355,7 @@ async fn InstalledLocalSubmission::run_computation(
               query_contracts,
               site~,
             )
+            .map(_ => None)
             .map_err(issue => FilePreparation(issue))
           }),
           {
@@ -1357,7 +1393,22 @@ async fn InstalledLocalSubmission::run_computation(
         }
       },
       compile: _ => {
-        self.compile_computation_request(input, prepared, journal, contracts)
+        let terminal_policy = if @installed_host.native_local_terminal_serialization_occurrence(
+            prepared,
+          )
+          is Some(_) {
+          let wire = runtime_assets.0.result_policy
+          Some(("sha256:" + @sha.hex(@utf8.encode(wire)), wire))
+        } else {
+          None
+        }
+        self.compile_computation_request(
+          input,
+          prepared,
+          journal,
+          contracts,
+          terminal_policy~,
+        )
       },
       adopt: run => {
         self

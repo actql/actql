@@ -144,7 +144,7 @@ fn NativeClientRelationFileWork::whole_model_producer_funding(
     is Some(admission) else {
     return None
   }
-  let ledger = @strategy.captured_dag_ledger(self.run)
+  let ledger = @strategy.captured_dag_ledger(self.run.unwrap())
   let (base_r, base_e) = match
     @resources.prepared_run_native_capacity(admission, self.prepared, ledger) {
     Ok(value) => value
@@ -420,7 +420,7 @@ fn NativeClientRelationFileWork::materialize_whole_model_invocation(
     }
     if @strategy.captured_completed_unit_result_export_matches_output(
         handoff,
-        self.run,
+        self.run.unwrap(),
         unit,
         task,
         output,
@@ -442,7 +442,7 @@ fn NativeClientRelationFileWork::materialize_whole_model_invocation(
       plan,
       scope,
       self.start.request(),
-      self.run,
+      self.run.unwrap(),
       producer.pins,
       index,
       handoff,
@@ -491,7 +491,12 @@ fn NativeClientRelationFileWork::issue_whole_model_producer(
     (configuration.scope)(modeled.unwrap_or(receiver)) is Some(scope) &&
     native_whole_producer_controls(count) is Some(controls) &&
     (funding.retain)(controls) &&
-    @strategy.pin_captured_completed_unit_results(self.run, unit, count, 100000)
+    @strategy.pin_captured_completed_unit_results(
+      self.run.unwrap(),
+      unit,
+      count,
+      100000,
+    )
     is Ok(pins) else {
     return Err(native_whole_model_binding_issue(ProducerSelection))
   }
@@ -564,7 +569,7 @@ fn NativeClientRelationFileWork::issue_whole_model_producer(
         scope,
         self.definition,
         self.start.request(),
-        self.run,
+        self.run.unwrap(),
         pins,
         sources,
         unit,
@@ -678,7 +683,11 @@ fn NativeClientRelationFileWork::stage_whole_model_results(
   max_entries : Int32,
   funding : NativeWholeModelProducerFunding,
 ) -> Result[Unit, NativeClientSourceWorkIssue] {
-  guard @local.local_whole_task_preparation_matches(selected, self.run, task) &&
+  guard @local.local_whole_task_preparation_matches(
+      selected,
+      self.run.unwrap(),
+      task,
+    ) &&
     self.require_current() is Ok(_) else {
     return Err(OriginalRunNotCurrent)
   }
@@ -696,7 +705,7 @@ fn NativeClientRelationFileWork::stage_whole_model_results(
   if count == 0 {
     return Ok(())
   }
-  let graph = @strategy.captured_dag_graph(self.run)
+  let graph = @strategy.captured_dag_graph(self.run.unwrap())
   let program = @strategy.graph_program(graph)
   let selected_results : NativeWholeModelResultInputs = Array(capacity=count)
   for index in 0..<count {
@@ -752,7 +761,7 @@ fn NativeClientRelationFileWork::stage_whole_model_results(
       if @host.client_infer_whole_result_input_edge(
           plan.occurrence,
           index,
-          self.run,
+          self.run.unwrap(),
           port,
         )
         is Some(edge) {

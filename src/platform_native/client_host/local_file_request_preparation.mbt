@@ -380,6 +380,7 @@ fn native_local_whole_file_inputs(
   direct : @host.ClientDirectAcquisitionOccurrences,
   originals : Array[@sourceviews.SourceAcquisition],
   site : NativeLocalSiteSources?,
+  serialization~ : @host.ClientSerializationPlanGraph? = None,
 ) -> (
   Array[NativeRelationFileWholeSource],
   Array[@local.ClientInstalledWholeSourceCapacity],
@@ -504,6 +505,7 @@ fn native_local_whole_file_inputs(
         limits,
         provider_capacity,
         listing_report~,
+        serialization~,
       ) {
       Ok(value) => value
       Err(issue) => raise FilePreparationStop(WholeCapacity(issue))
@@ -656,4 +658,89 @@ pub fn[I] NativeLocalFileRun::prepare_original_local_file_model_module(
       issue => Err(ModelFileModule(issue))
     }
   })
+}
+
+///|
+/// Select the same Whole inputs and physical port as ordinary acquisition.
+/// The retained serialization component owns the suffix and its output demand.
+pub fn[I] NativeLocalFileRun::prepare_terminal_source_request(
+  self : Self,
+  parent : @local.ClientRequestPreparation[I],
+  input : I,
+  prepared : @host.PreparedClientProgram,
+  request : @host.ClientRequestIdentity,
+  component : @host.ClientSerializationPlanGraph,
+  contracts : @local.ClientInstalledSequenceContracts,
+  resident~ : (
+    NativeLocalResidentSourceSettingsOriginal,
+    String,
+    @resident.ResidentCooperativeSourceRead?,
+  )? = None,
+) -> Result[
+  @local.ClientInstalledManagedCapturePlan,
+  NativeLocalFilePreparationIssue,
+] {
+  if self.sources is Some(_) {
+    return Err(InputOriginalUnavailable)
+  }
+  let (direct, originals) = match
+    @local.prepare_request_native_file_source_inputs(
+      parent,
+      input,
+      request,
+      None,
+      serialization=true,
+    ) {
+    Err(issue) => return Err(FileInputs(issue))
+    Ok(WholeSourceInputs(direct, originals)) => (direct, originals)
+    Ok(_) => return Err(Selection)
+  }
+  try {
+    let (sources, capacities, transport, executing) = native_capture_inputs_result(
+      @local.collect_request_native_capture_inputs(parent, input, prepared, () => {
+        match resident {
+          Some((installed, root, cooperative)) => {
+            let settings = installed.settings
+            resident_whole_source_physical(settings, cooperative).bind(physical => {
+              prepare_resident_whole_inputs(
+                prepared,
+                settings,
+                physical,
+                root,
+                originals,
+                contracts,
+                issue => issue,
+                _ => Capacity,
+                serialization=Some(component),
+              )
+            })
+          }
+          None =>
+            Ok(
+              native_local_whole_file_inputs(
+                prepared,
+                self.declarations,
+                contracts,
+                direct,
+                originals,
+                None,
+                serialization=Some(component),
+              ),
+            ) catch {
+              FilePreparationStop(issue) => Err(issue)
+            }
+        }
+      }),
+    )
+    @local.prepare_installed_managed_whole_serialization_sources_plan(
+      prepared, request, component, capacities, transport, executing, contracts,
+    )
+    .map(value => {
+      self.sources = Some(WholeSet(sources))
+      value
+    })
+    .map_err(issue => WholeCapacity(issue))
+  } catch {
+    FilePreparationStop(issue) => Err(issue)
+  }
 }

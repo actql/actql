@@ -207,16 +207,17 @@ pub fn NativeLocalHostConnection::prepare_original_managed_whole_relation_files_
   // The original logical graph still has captured Source roots. Quote the
   // SAME Whole Plan's supplied-input physical graph, as the CLI preback and
   // existing single-Whole entry already do. This is no graph reconstruction.
-  guard @local.installed_managed_capture_publication_geometry_original(
-      managed, prepared, request,
+  guard @local.installed_managed_file_work_graph(
+      managed, prepared, request, compiled, definition,
     )
-    is Some((physical_graph, _, _, _)) else {
+    is Some(physical_graph) else {
     return Some(Err(relation_file_work_failure(OriginalRunNotCurrent)))
   }
   guard native_relation_whole_files_work_control_capacity(
       inputs,
       physical_graph,
       model=@host.client_compiled_run_has_infers(compiled),
+      terminal=@host.client_compiled_run_serialization(compiled) is Some(_),
     )
     is Some(capacity) else {
     return Some(Err(relation_file_work_failure(FileWorkControlQuote)))

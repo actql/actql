@@ -35,10 +35,10 @@ pub fn[Failure] NativeLocalHostConnection::prepare_managed_file_work_entry(
     !file.has_work() &&
     receiver.original is Some(original) &&
     receiver.domain is StoreBusinessDomain(execution) &&
-    @local.installed_managed_capture_publication_geometry_original(
-      managed, prepared, request,
+    @local.installed_managed_file_work_graph(
+      managed, prepared, request, compiled, definition,
     )
-    is Some((graph, _, _, _)) else {
+    is Some(graph) else {
     return Err(refuse(Unavailable))
   }
   guard (match sources {
@@ -49,6 +49,7 @@ pub fn[Failure] NativeLocalHostConnection::prepare_managed_file_work_entry(
           sources,
           graph,
           model=@host.client_compiled_run_has_infers(compiled),
+          terminal=@host.client_compiled_run_serialization(compiled) is Some(_),
         )
     })
     is Some(read_capacity) else {
@@ -100,6 +101,7 @@ pub fn[Failure] NativeLocalHostConnection::prepare_managed_file_work_entry(
           sources,
           graph,
           model=@host.client_compiled_run_has_infers(compiled),
+          terminal=@host.client_compiled_run_serialization(compiled) is Some(_),
         )
     })
     is Some(work_capacity) else {

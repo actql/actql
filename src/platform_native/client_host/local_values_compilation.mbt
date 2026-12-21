@@ -170,6 +170,7 @@ pub fn[I] NativeLocalValuesRunDefinition::adopt_computation_request(
   captured : Bool,
   body : NativeClientSubmittedRequestBody?,
   returned : () -> Unit,
+  whole_plan~ : @local.ClientInstalledManagedCapturePlan? = None,
 ) -> Result[
   @local.ClientInstalledManagedRun,
   NativeLocalComputationRequestIssue,
@@ -189,6 +190,7 @@ pub fn[I] NativeLocalValuesRunDefinition::adopt_computation_request(
       self.definition,
       body,
       returned,
+      whole_plan~,
     ).map_err(issue => ComputationTerminalRequest(issue))
   }
   adopt_original_local_values_request(owner, input, contracts, request).map_err(issue => {
@@ -218,11 +220,12 @@ pub fn[I] compile_original_computation_request(
 ) -> Result[@host.ClientRunCompilation, NativeLocalComputationCompilationIssue] {
   if native_local_terminal_serialization_occurrence(prepared)
     is Some(occurrence) {
-    guard terminal_policy is Some(policy) else {
+    if terminal_policy is None &&
+      !@host.prepared_client_has_checked_sources(prepared) {
       return Err(TerminalResultPolicyRequired)
     }
     return compile_original_terminal_content_request(
-      owner, input, prepared, contracts, occurrence, policy, body, retain,
+      owner, input, prepared, contracts, occurrence, terminal_policy, body, retain,
     ).map_err(issue => TerminalCompilation(issue))
   }
   compile_original_local_values_request(owner, input, contracts).map_err(issue => {
@@ -256,7 +259,7 @@ fn[I] compile_original_terminal_content_request(
   prepared : @host.PreparedClientProgram,
   contracts : @local.ClientInstalledSequenceContracts,
   occurrence : (Int32, Int32),
-  result_policy : (String, String),
+  result_policy : (String, String)?,
   body : NativeClientSubmittedRequestBody?,
   retain : (NativeClientSubmittedRequestBody?) -> Unit,
 ) -> Result[@host.ClientRunCompilation, NativeLocalTerminalRequestIssue] {
@@ -294,21 +297,38 @@ fn[I] compile_original_terminal_content_request(
     is Some(rows) else {
     return Err(TerminalRequestCeiling)
   }
-  let (policy_cid, policy_wire) = result_policy
-  let graph = @local.prepare_request_serialization_graph(
-    owner,
-    input,
-    task,
-    step,
-    policy_cid,
-    policy_wire,
-    rows,
-    bytes,
-    true,
-    contracts,
-    manifests=local_request_compilation_manifests,
-    compilation_limits=limits,
-  ) catch {
+  let graph = try {
+    if @host.prepared_client_has_checked_sources(prepared) {
+      @local.prepare_request_acquired_serialization_graph(
+        owner,
+        input,
+        task,
+        step,
+        rows,
+        bytes,
+        true,
+        contracts,
+        manifests=local_request_compilation_manifests,
+        compilation_limits=limits,
+      )
+    } else {
+      let (policy_cid, policy_wire) = result_policy.unwrap()
+      @local.prepare_request_serialization_graph(
+        owner,
+        input,
+        task,
+        step,
+        policy_cid,
+        policy_wire,
+        rows,
+        bytes,
+        true,
+        contracts,
+        manifests=local_request_compilation_manifests,
+        compilation_limits=limits,
+      )
+    }
+  } catch {
     issue => return Err(TerminalRequestGraph(issue))
   }
   let compilation = @local.prepare_request_serialization_compilation(
@@ -335,10 +355,16 @@ fn[I] adopt_original_terminal_content_request(
   definition : @publication.PublicationContract,
   body : NativeClientSubmittedRequestBody?,
   returned : () -> Unit,
+  whole_plan~ : @local.ClientInstalledManagedCapturePlan?,
 ) -> Result[@local.ClientInstalledManagedRun, NativeLocalTerminalRequestIssue] {
   guard body is Some(holder) &&
     @local.prepare_request_terminal_serialization_plan(
-      owner, input, request, compiled, definition,
+      owner,
+      input,
+      request,
+      compiled,
+      definition,
+      whole_plan~,
     )
     is Ok(plan) else {
     return if body is None {
