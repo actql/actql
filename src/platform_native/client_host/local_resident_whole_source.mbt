@@ -14,7 +14,7 @@ async fn NativeLocalResidentWholeSource::read(
   capacity : @local.ClientInstalledWholeSourceCapacity,
   prepared : @host.PreparedClientProgram,
   request : @host.ClientRequestIdentity,
-  slot : @local.ClientInstalledPendingSourceSlot,
+  occurrence : Int32,
   original : @local.ClientInstalledManagedRun,
   ledger : @resources.Ledger,
   reads : Array[@local.ClientInstalledSourceRead],
@@ -39,7 +39,7 @@ async fn NativeLocalResidentWholeSource::read(
       prepared,
       request,
       capacity,
-      occurrence=slot.occurrence,
+      occurrence~,
     )
     is Ok((read, _, acquisition, _)) else {
     return refused
@@ -51,7 +51,7 @@ async fn NativeLocalResidentWholeSource::read(
   guard @local.start_installed_whole_source_read_rows(
       read,
       acquisition,
-      "duckdb-whole-" + slot.occurrence.to_string(),
+      "duckdb-whole-" + occurrence.to_string(),
       _ => settled.val,
       self.bounds.transfer_bytes,
       self.execution_bytes,
@@ -159,7 +159,10 @@ async fn NativeLocalResidentWholeSource::read(
       _ => return result
     }
   }
-  { ..result, capture: @rows.capture_row_run(run).to_option(), }
+  {
+    ..result,
+    capture: @local.capture_installed_whole_source_read(read).to_option(),
+  }
 }
 
 ///|
@@ -217,21 +220,30 @@ pub fn[I] NativeLocalFileRun::prepare_resident_request(
         settings.query_contract_body,
         settings.evidence_contract_body,
       ).map_err(issue => QueryPlan(issue.0, issue.1))
-    Ok(WholeSourceInputs(_, originals)) => {
-      let physical = match cooperative {
-        Some(read) => @resident.Cooperative(read)
-        None =>
-          match @duckdb.load_library(settings.duckdb_library) {
-            Ok(library) => @resident.native_resident_source_physical(library)
-            Err(_) => return Err(WholePlan(Installation))
-          }
-      }
-      self.prepare_resident_whole_inputs(
-        parent, input, prepared, request, settings, physical, root, originals, assets,
-        contracts,
-      )
-    }
+    Ok(WholeSourceInputs(_, originals)) =>
+      resident_whole_source_physical(settings, cooperative)
+      .map_err(issue => WholePlan(issue))
+      .bind(physical => {
+        self.prepare_resident_whole_inputs(
+          parent, input, prepared, request, settings, physical, root, originals,
+          assets, contracts,
+        )
+      })
     Ok(QuerySourceInputs(_, _)) => Err(WholePlan(Selection))
+  }
+}
+
+///|
+fn resident_whole_source_physical(
+  settings : NativeLocalResidentSourceSettings,
+  cooperative : @resident.ResidentCooperativeSourceRead?,
+) -> Result[@resident.ResidentSourcePhysical, NativeLocalFilePreparationIssue] {
+  match cooperative {
+    Some(read) => Ok(@resident.Cooperative(read))
+    None =>
+      @duckdb.load_library(settings.duckdb_library)
+      .map(@resident.native_resident_source_physical)
+      .map_err(_ => Installation)
   }
 }
 
@@ -250,16 +262,22 @@ fn[I] NativeLocalFileRun::prepare_resident_whole_inputs(
   contracts : @local.ClientInstalledSequenceContracts,
 ) -> Result[Unit, NativeLocalResidentRequestIssue] {
   try {
-    let (sources, capacities, transfer, scratch, demands) = native_capture_inputs_result(
+    let (sources, capacities, transfer, scratch) = match
       @local.collect_request_native_capture_inputs(parent, input, prepared, () => {
         prepare_resident_whole_inputs(
-          prepared, settings, physical, root, originals, contracts,
+          prepared,
+          settings,
+          physical,
+          root,
+          originals,
+          contracts,
+          issue => WholePlan(issue),
+          issue => WholeInstallationCapacity(issue),
         )
-      }),
-    )
-    if @resident.check_resident_source_installation_limits(demands)
-      is Err(issue) {
-      return Err(WholeInstallationCapacity(issue))
+      }) {
+      Ok(inputs) => inputs
+      Err(@local.CaptureInputRead(issue)) => return Err(issue)
+      Err(_) => return Err(WholePlan(InputOriginalUnavailable))
     }
     let (_, _, ordered) = @local.installed_sequence_bodies(contracts)
     let source_assets = {
@@ -288,22 +306,24 @@ fn[I] NativeLocalFileRun::prepare_resident_whole_inputs(
 }
 
 ///|
-fn prepare_resident_whole_inputs(
+fn[Issue] prepare_resident_whole_inputs(
   prepared : @host.PreparedClientProgram,
   settings : NativeLocalResidentSourceSettings,
   physical : @resident.ResidentSourcePhysical,
   root : String,
   originals : Array[@sourceviews.SourceAcquisition],
   contracts : @local.ClientInstalledSequenceContracts,
+  refuse : (NativeLocalFilePreparationIssue) -> Issue,
+  refuse_capacity : (@resources.LedgerIssue) -> Issue,
+  input_only~ : Bool = false,
 ) -> Result[
   (
     Array[NativeRelationFileWholeSource],
     Array[@local.ClientInstalledWholeSourceCapacity],
     Array[Int64],
     Array[Int64],
-    Array[@resident.ResidentSourceInstallationDemand],
   ),
-  NativeLocalFilePreparationIssue,
+  Issue,
 ] {
   let sources = []
   let capacities = []
@@ -327,7 +347,7 @@ fn prepare_resident_whole_inputs(
         source.source_contract_cid == facts.source_contract_cid
       })
       is Some(source) else {
-      return Err(Selection)
+      return Err(refuse(Selection))
     }
     let capacity = match
       @local.prepare_installed_duckdb_whole_source_capacity(
@@ -340,15 +360,18 @@ fn prepare_resident_whole_inputs(
         frame.max_nodes,
         @duckdb_adapter.transport_column_frame_depth(),
         frame.max_rows,
+        input_only~,
       ) {
-      Err(issue) => return Err(WholeCapacity(issue))
+      Err(issue) => return Err(refuse(WholeCapacity(issue)))
       Ok(capacity) => capacity
     }
     let acquisition = @local.installed_whole_source_acquisition(capacity)
     let width = @schema.field_count(
       @rows.row_input_acquisition_schema(acquisition),
     )
-    guard width > 0 && width <= frame.max_columns else { return Err(Capacity) }
+    guard width > 0 && width <= frame.max_columns else {
+      return Err(refuse(Capacity))
+    }
     let limits = {
       ..physical_limits,
       max_rows: Int32::min(
@@ -388,5 +411,7 @@ fn prepare_resident_whole_inputs(
       scratch_bytes: material.execution_bytes,
     })
   }
-  Ok((sources, capacities, transfer, scratch, demands))
+  @resident.check_resident_source_installation_limits(demands)
+  .map_err(refuse_capacity)
+  .map(_ => (sources, capacities, transfer, scratch))
 }

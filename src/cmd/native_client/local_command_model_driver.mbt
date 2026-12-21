@@ -314,6 +314,11 @@ fn LocalCommandPreparationOriginal::configured_model_wait_driver(
         selection.environment,
         source,
       )
+    None if selection.resident_source is Some(_) =>
+      selection.capture.adopted_sdk_model_submission_approval_in_original_read(
+        selection.environment,
+        true,
+      )
     None =>
       selection.capture.source_free_model_approval_in_original_read(
         configuration.settings,
@@ -342,6 +347,7 @@ fn LocalCommandPreparationOriginal::configured_model_wait_driver(
         self.retain_primary(CommandAdoption(issue))
         @local_values.Fenced
       },
+      waiting=selection.resident_source is None,
     ) {
     Ok(driver) => Some(driver)
     Err(issue) => {

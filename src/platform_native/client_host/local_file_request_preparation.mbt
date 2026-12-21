@@ -538,12 +538,12 @@ pub(all) enum NativeLocalFileModelPreparationIssue {
   ModelFileSourceSelection(@local.ClientRequestProgramPlanIssue)
   ModelFileSourceMissing
   ModelFileSource(NativeLocalFilePreparationIssue)
+  ModelFileInstallationCapacity(@resources.LedgerIssue)
   ModelFileModule(@local.ClientRequestProgramPlanIssue)
 }
 
 ///|
-/// Bind the declared Whole File inputs and the Model to the same managed
-/// capture module used by the original Local File Work.
+/// Bind the selected Whole inputs and Model to the original capture module.
 pub fn[I] NativeLocalFileRun::prepare_original_local_file_model_module(
   self : Self,
   parent : @local.ClientRequestPreparation[I],
@@ -553,7 +553,7 @@ pub fn[I] NativeLocalFileRun::prepare_original_local_file_model_module(
   compiled : @host.ClientCompiledRun,
   definition : @publication.PublicationContract,
   compilation : @host.ClientTaskCompilation,
-  sources : NativeLocalDeclaredFileSources,
+  source : NativeLocalModelSource,
   contracts : @local.ClientInstalledSequenceContracts,
   providers : Int32,
   component_factory : ((
@@ -567,6 +567,8 @@ pub fn[I] NativeLocalFileRun::prepare_original_local_file_model_module(
     @execution.GeneratedSequence,
     @execution.GeneratedSequence?,
   ) -> @compute_local.ManagedProvider)?,
+  managed_root~ : String? = None,
+  cooperative~ : @resident.ResidentCooperativeSourceRead? = None,
 ) -> Result[
   @local.ClientInstalledManagedCapturePlan,
   NativeLocalFileModelPreparationIssue,
@@ -575,7 +577,10 @@ pub fn[I] NativeLocalFileRun::prepare_original_local_file_model_module(
     return Err(ModelFileSource(InputOriginalUnavailable))
   }
   let direct = @local.reserve_request_model_file_source_inputs(
-    parent, input, request,
+    parent,
+    input,
+    request,
+    whole_model=source is ResidentModelSource(_),
   ) catch {
     issue => return Err(ModelFileSourceSelection(issue))
   }
@@ -583,11 +588,33 @@ pub fn[I] NativeLocalFileRun::prepare_original_local_file_model_module(
   if originals.is_empty() {
     return Err(ModelFileSourceMissing)
   }
-  collect_native_local_whole_file_inputs(
-    prepared, sources, contracts, occurrences, originals,
-  )
-  .map_err(issue => ModelFileSource(issue))
-  .bind(material => {
+  let material = match source {
+    DeclaredModelSource(files) =>
+      collect_native_local_whole_file_inputs(
+        prepared, files, contracts, occurrences, originals,
+      ).map_err(issue => ModelFileSource(issue))
+    ResidentModelSource(original) => {
+      guard managed_root is Some(root) else {
+        return Err(ModelFileSourceMissing)
+      }
+      resident_whole_source_physical(original.settings, cooperative)
+      .map_err(issue => ModelFileSource(issue))
+      .bind(physical => {
+        prepare_resident_whole_inputs(
+          prepared,
+          original.settings,
+          physical,
+          root,
+          originals,
+          contracts,
+          issue => ModelFileSource(issue),
+          issue => ModelFileInstallationCapacity(issue),
+          input_only=true,
+        )
+      })
+    }
+  }
+  material.bind(material => {
     let (sources, capacities, transport, executing) = material
     try {
       let captured_module = @local.prepare_request_model_capture_module(

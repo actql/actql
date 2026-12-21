@@ -18,10 +18,7 @@ fn InstalledLocalSubmission::prepare_original_model_run_plan(
     () => self.model.reads,
     issue => if self.model.issue is None { self.model.issue = Some(issue) },
   )
-  if @host.prepared_client_has_checked_sources(prepared) {
-    guard self.file.declared_sources() is Some(sources) else {
-      return Err(UnsupportedProfile)
-    }
+  if original.source is Some(source) {
     self.file
     .prepare_original_local_file_model_module(
       parent,
@@ -31,17 +28,23 @@ fn InstalledLocalSubmission::prepare_original_model_run_plan(
       run.compiled,
       run.definition,
       plan.compilation,
-      sources,
+      source,
       contracts,
       providers,
       component_factory,
       components_factory,
+      managed_root=original.catalog.map(pair => pair.0),
+      cooperative=original.catalog.map(pair => {
+        @duckdb_node.node_installed_cooperative_source_read(pair.1)
+      }),
     )
     .map_err(issue => {
       match issue {
         ModelFileSourceSelection(issue) | ModelFileModule(issue) =>
           InstalledLocalSubmissionIssue::Compilation(issue)
         ModelFileSource(issue) => FilePreparation(issue)
+        ModelFileInstallationCapacity(issue) =>
+          SourceInstallationCapacity(issue)
         ModelFileSourceMissing => UnsupportedProfile
       }
     })

@@ -279,6 +279,10 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
   // The pending DAG opens the Read at the selected Source task.
   if resumed is None && model_graphs is Some(_) {
     for index in 0..<count {
+      if access.source is ManagedWholeRelationFiles(_, inputs) &&
+        inputs[index].physical is CatalogInput(_) {
+        continue
+      }
       match
         open_read(index, declaration => {
           @local.begin_installed_original_source_read(
@@ -452,6 +456,19 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
     .map(_ => (usage, completed))
     .map_err(issue => OriginalOperation(issue))
   }
+  let read_catalog = async fn(
+    binding : NativeLocalResidentWholeSource,
+    capacity : @local.ClientInstalledWholeSourceCapacity,
+    occurrence : Int32,
+    original : @local.ClientInstalledManagedRun,
+    ledger : @resources.Ledger,
+    current : () -> Bool,
+  ) noraise {
+    binding.read(
+      capacity, prepared, request, occurrence, original, ledger, reads, current,
+      yield_turn,
+    )
+  }
   let captured_inputs : Array[@execution_query.CapturedInputSource] = []
   let pre_captured = if resumed is Some((recovery, _)) {
     guard access.source is ManagedWholeRelationFiles(_, inputs) else {
@@ -482,16 +499,44 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
     Some((@resources.ledger_usage(ledger), recovery.snapshots[0].completed))
   } else if model_graphs is Some(_) {
     for index in 0..<count {
-      let original = match
-        acquire(index, None).bind(capture => {
-          @rows.row_capture_source(capture).map_err(issue => {
-            CaptureIdentity(issue)
-          })
-        }) {
-        Err(issue) => return refuse(issue)
-        Ok(value) => value
+      let capture = if access.source is ManagedWholeRelationFiles(_, inputs) &&
+        inputs[index].physical is CatalogInput(binding) &&
+        start is FirstValuesStart(first) {
+        let observed = read_catalog(
+          binding,
+          inputs[index].capacity,
+          index,
+          managed,
+          ledger,
+          () => access.require_execution_current(first) is Ok(_),
+        )
+        retain_site_cleanup(observed.close)
+        guard observed.capture is Some(capture) else {
+          return Err(
+            relation_file_work_failure(
+              Configuration,
+              access=Some(access.base),
+              entry=Some(entry),
+              cleanup=Some(cleanup),
+              failed_acquisition=Some({
+                start: first,
+                managed,
+                failure: observed.failure,
+              }),
+            ),
+          )
+        }
+        capture
+      } else {
+        match acquire(index, None) {
+          Ok(capture) => capture
+          Err(issue) => return refuse(issue)
+        }
       }
-      captured_inputs.push(original)
+      match @rows.row_capture_source(capture) {
+        Err(issue) => return refuse(CaptureIdentity(issue))
+        Ok(original) => captured_inputs.push(original)
+      }
     }
     match capture_finished() {
       Err(issue) => return refuse(issue)
@@ -526,7 +571,11 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
   let capture_at = fn(
     index : Int32,
   ) -> Result[@rows.RowSourceCapture, NativeClientSourceWorkIssue] {
-    if pre_captured is None {
+    if pre_captured is None ||
+      (
+        access.source is ManagedWholeRelationFiles(_, inputs) &&
+        inputs[index].physical is CatalogInput(_)
+      ) {
       guard @local.installed_pending_source_capture_original(managed, index)
         is Some(capture) else {
         return Err(RelationFile(@row_file.Unavailable))
@@ -547,13 +596,7 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
       Some((recovery, _)) => RestoredWhole(restored, recovery.snapshots)
       None =>
         Managed(
-          () => {
-            if pre_captured is Some(_) {
-              sources.length()
-            } else {
-              received_count
-            }
-          },
+          () => if pre_captured is Some(_) { count } else { received_count },
           capture_at,
           close_sources,
         )
@@ -758,16 +801,13 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
             })
           CatalogInput(binding) =>
             Some(current => {
-              binding.read(
+              read_catalog(
+                binding,
                 input.capacity,
-                prepared,
-                request,
-                slot,
+                slot.occurrence,
                 original,
                 ledger,
-                reads,
                 current,
-                yield_turn,
               )
             })
           FileInput(_, _, _, _) => None

@@ -1067,7 +1067,7 @@ async fn InstalledLocalSubmission::run_computation(
         }
       })
     }
-    let model = if selected is Some(Model(_)) {
+    let model = if selected is Some(Model(source)) {
       Some(
         require_installed_local_submission(
           self.prepare_original_model_request(
@@ -1079,6 +1079,8 @@ async fn InstalledLocalSubmission::run_computation(
             input,
             prepared,
             runtime_assets.1,
+            source,
+            physical.read,
           ),
         ),
       )

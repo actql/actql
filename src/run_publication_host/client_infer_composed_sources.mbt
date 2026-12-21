@@ -734,7 +734,8 @@ pub fn client_infer_composed_keyed_lookup(
 }
 
 ///|
-/// Borrow only the admitted same-Unit acquisition, with its original Program.
+/// Borrow the admitted same-Unit Query prefix with its original Program.
+/// Whole captures enter Model through their checked task producer ports.
 /// The input kernel selects the retained prefix after that capture; this does
 /// not issue reads, regenerate the prefix or transfer Source custody. This
 /// immutable projection invokes no Source-current callback; the existing
@@ -744,7 +745,7 @@ pub fn client_infer_composed_direct_source(
   occurrence : ClientInferOccurrence,
 ) -> (PreparedClientProgram, @query.CapturedInputSource)? {
   guard value.keyed is None &&
-    value.inputs.length() == 1 &&
+    value.inputs is [{ original: Query(_), .. }] &&
     occurrence.task == 0 &&
     @strategy.graph_task_count(occurrence.owner.graph) == 1 &&
     @strategy.graph_captured_prefix(occurrence.owner.graph) == 1 &&

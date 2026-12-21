@@ -8,6 +8,7 @@ fn[I] reserve_request_whole_source_routes(
   input : I,
   request : @publication_host.ClientRequestIdentity,
   select_query~ : Bool = false,
+  whole_model~ : Bool = false,
   phase~ : ClientRequestPreparationPhase = ProgramPlanReserved,
 ) -> (
   @publication_host.ClientDirectAcquisitionOccurrences,
@@ -84,7 +85,13 @@ fn[I] reserve_request_whole_source_routes(
       raise Preparation(ForeignOriginal)
     }
     match
-      select_installed_source_input(prepared, request, stage, source_index) {
+      select_installed_source_input(
+        prepared,
+        request,
+        stage,
+        source_index,
+        whole_model~,
+      ) {
       Err(issue) => raise Installed(issue)
       Ok(@sourceviews.WholeInputRoute(source)) if !query_selected =>
         sources.push(source)

@@ -758,8 +758,14 @@ pub enum NativeLocalInstalledPureInputs {
   Resident(NativeLocalResidentSourceSettingsOriginal)
   File(NativeLocalDeclaredFileSources, @host.ClientLocalNormalization)
   Site(@host.ClientLocalNormalization)
-  Model(NativeLocalDeclaredFileSources?)
+  Model(NativeLocalModelSource?)
   TerminalContent(@host.ClientLocalNormalization)
+}
+
+///|
+pub(all) enum NativeLocalModelSource {
+  DeclaredModelSource(NativeLocalDeclaredFileSources)
+  ResidentModelSource(NativeLocalResidentSourceSettingsOriginal)
 }
 
 ///|
@@ -798,14 +804,22 @@ fn select_native_local_source_inputs(
   model : Bool,
   site : Bool,
 ) -> NativeLocalInstalledPureInputs? {
-  if (file is Some(_) || site) && normalization is Some(normalization) {
+  if (file is Some(_) || site || (model && resident is Some(_))) &&
+    normalization is Some(normalization) {
     let graph = @host.prepared_client_graph(prepared)
     if @strategy.graph_result_count(graph) > 0 &&
       !@strategy.graph_program_has_effects(graph) &&
       !@host.prepared_client_uses_graph_carrier(prepared) &&
       @host.prepared_client_serialization_occurrences(prepared).is_empty() {
       if file is Some(declarations) {
-        return Some(File(declarations, normalization))
+        return if model {
+          Some(Model(Some(DeclaredModelSource(declarations))))
+        } else {
+          Some(File(declarations, normalization))
+        }
+      }
+      if model && resident is Some(source) {
+        return Some(Model(Some(ResidentModelSource(source))))
       }
       if !model {
         return Some(Site(normalization))
@@ -859,7 +873,6 @@ pub fn NativeLocalJournalCapture::select_original_submission_inputs(
       site && source is Some(HttpsSite(_)),
     )
     return match selected {
-      Some(File(original, _)) if model => Ok(Model(Some(original)))
       Some(original) => Ok(original)
       None if model => Err(ModelSourceUnavailable)
       None => Err(SourceUnavailable)

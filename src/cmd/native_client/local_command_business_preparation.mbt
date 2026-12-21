@@ -229,8 +229,9 @@ fn LocalCommandPreparationOriginal::prepare_business_submission(
   }
   let (requirements, file_source, resident_source) = match inputs {
     Some(Values(requirements)) => (Some(requirements), None, None)
-    Some(Resident(source)) => (None, None, Some(source))
-    Some(File(source, _)) | Some(Model(Some(source))) =>
+    Some(Resident(source)) | Some(Model(Some(ResidentModelSource(source)))) =>
+      (None, None, Some(source))
+    Some(File(source, _)) | Some(Model(Some(DeclaredModelSource(source)))) =>
       (None, Some(source), None)
     _ => (None, None, None)
   }

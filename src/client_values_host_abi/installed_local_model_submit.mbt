@@ -2,6 +2,8 @@
 priv struct InstalledLocalModelRequest {
   plan : @installed_host.NativeLocalModelCompilationPlan
   approval : @installed_host.NativeLocalModelApproval
+  source : @installed_host.NativeLocalModelSource?
+  catalog : (String, @duckdb_node.NodeInstalledCooperativeSourceRead)?
 }
 
 ///|
@@ -17,14 +19,24 @@ fn InstalledLocalSubmission::prepare_original_model_request(
   input : InstalledLocalSubmissionInput,
   prepared : @host.PreparedClientProgram,
   contracts : @client.ClientInstalledSequenceContracts,
+  source : @installed_host.NativeLocalModelSource?,
+  read : @duckdb_node.NodeInstalledCooperativeSourceRead,
 ) -> Result[InstalledLocalModelRequest, InstalledLocalSubmissionIssue] {
-  let has_file_sources = @host.prepared_client_has_checked_sources(prepared)
+  let catalog = if source is Some(ResidentModelSource(_)) {
+    guard journal.managed_root_path_in_original_read() is Ok(Some(root)) else {
+      return Err(Environment)
+    }
+    Some((root, read))
+  } else {
+    None
+  }
   guard self.parent is Some(parent) && self.body is Some(body) else {
     return Err(UnsupportedProfile)
   }
   let approval = journal
     .adopted_sdk_model_submission_approval_in_original_read(
-      environment, has_file_sources,
+      environment,
+      source is Some(_),
     )
     .map_err(issue => ModelApproval(issue))
   approval.bind(approval => {
@@ -52,7 +64,7 @@ fn InstalledLocalSubmission::prepare_original_model_request(
         input,
         occurrences,
         contracts,
-        has_file_sources,
+        source is Some(_),
         step => self.with_request_preparation(journal, step),
         occurrence => {
           owner
@@ -116,7 +128,7 @@ fn InstalledLocalSubmission::prepare_original_model_request(
         issue => ModelWork(Transport(issue)),
         issue => Compilation(issue),
       )
-      .map(plan => { plan, approval, })
+      .map(plan => { plan, approval, source, catalog, })
     })
   })
 }
@@ -283,6 +295,7 @@ async fn InstalledLocalSubmission::run_original_model(
       issue => retain_issue(ModelWork(issue)),
       issue => retain_issue(StoreOperation(issue)),
       issue => retain_issue(Journal(issue)),
+      waiting=original.catalog is None,
     ) {
     Ok(value) => value
     Err(issue) => return Err(ModelWork(issue))
@@ -412,7 +425,6 @@ fn InstalledLocalSubmission::original_model_execution(
 ] {
   let request = selection.request
   let adopted = Ref(None)
-  let has_file_sources = @host.prepared_client_has_checked_sources(prepared)
   let result_policy_cid = "sha256:" +
     @sha.hex(@utf8.encode(assets.result_policy))
   {
@@ -423,7 +435,15 @@ fn InstalledLocalSubmission::original_model_execution(
       .adopt_original_model_request(
         journal, input, original, prepared, request, run, contracts,
       )
-      .map_err(issue => @installed_host.CallbackFailed(issue))
+      .map_err(issue => {
+        match issue {
+          SourceInstallationCapacity(original) =>
+            @installed_host.NativeLocalRunAdoptionIssue::InstallationCapacity(
+              original,
+            )
+          _ => @installed_host.CallbackFailed(issue)
+        }
+      })
       .map(value => {
         adopted.val = Some(value)
         self.managed
@@ -436,7 +456,7 @@ fn InstalledLocalSubmission::original_model_execution(
       }
       Ok(execution => {
         let { run, accepted, operation, store, publisher, } = execution
-        let file_entry = if has_file_sources {
+        let file_entry = if original.source is Some(_) {
           let (principal, connection) = policy.subjects()
           match
             self.prepare_original_model_file_entry(

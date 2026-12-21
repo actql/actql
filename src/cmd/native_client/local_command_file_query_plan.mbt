@@ -1,6 +1,6 @@
 ///|
-// The File Model path uses the original admitted Whole inputs and exact
-// Project locators. Reject an unsupported Query before installing a module.
+// The Model path uses the original admitted Whole inputs. Reject an
+// unsupported Query before installing a module.
 fn[I] prepare_local_native_model_file_request_module(
   control : LocalCommandPreparationOriginal,
   file : @local_host.NativeLocalFileRun,
@@ -11,7 +11,8 @@ fn[I] prepare_local_native_model_file_request_module(
   compiled : @run_host.ClientCompiledRun,
   definition : @publication.PublicationContract,
   compilation : @run_host.ClientTaskCompilation,
-  sources : @local_host.NativeLocalDeclaredFileSources,
+  source : @local_host.NativeLocalModelSource,
+  managed_root : String?,
   contracts : @local_values.ClientInstalledSequenceContracts,
   providers : Int32,
   component_factory : ((
@@ -28,8 +29,19 @@ fn[I] prepare_local_native_model_file_request_module(
 ) -> @local_values.ClientInstalledManagedCapturePlan raise ClientStop {
   match
     file.prepare_original_local_file_model_module(
-      parent, input, prepared, request, compiled, definition, compilation, sources,
-      contracts, providers, component_factory, components_factory,
+      parent,
+      input,
+      prepared,
+      request,
+      compiled,
+      definition,
+      compilation,
+      source,
+      contracts,
+      providers,
+      component_factory,
+      components_factory,
+      managed_root~,
     ) {
     Ok(selected) => selected
     Err(ModelFileSourceSelection(issue)) => {
@@ -39,6 +51,8 @@ fn[I] prepare_local_native_model_file_request_module(
     Err(ModelFileSourceMissing) => stop("LocalModelHttpSourcePlanUnavailable")
     Err(ModelFileSource(issue)) =>
       local_command_file_preparation_failure(control, issue)
+    Err(ModelFileInstallationCapacity(_)) =>
+      stop("LocalSourceCaptureCapacityUnavailable")
     Err(ModelFileModule(issue)) => {
       control.retain_primary(CommandBusinessModelGraph(issue))
       stop("LocalOriginalModelModuleUnavailable")

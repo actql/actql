@@ -38,6 +38,7 @@ pub fn select_installed_source_input(
   request : @publication_host.ClientRequestIdentity,
   stage : Int32,
   source_index : Int32,
+  whole_model~ : Bool = false,
 ) -> Result[@sourceviews.SourceAcquisitionRoute, ClientInstalledManagedRunIssue] {
   let identity = @publication_host.prepared_client_identity(prepared)
   if identity.program_definition_cid !=
@@ -45,6 +46,24 @@ pub fn select_installed_source_input(
     identity.parameter_values_cid !=
     @publication_host.client_request_parameters_cid(request) {
     return Err(ForeignOriginal)
+  }
+  if whole_model {
+    let graph = @publication_host.prepared_client_graph(prepared)
+    guard @publication_host.prepared_client_composed_infer_count(prepared)
+      is Some(count) &&
+      count > 0 &&
+      @context.program_identity_stage_requests(
+        @checked.source_identity(@strategy.graph_program(graph)),
+        stage,
+      )
+      is Some(requests) else {
+      return Err(ForeignOriginal)
+    }
+    return @sourceviews.derive_source_acquisition(
+        requests, source_index, 1000000,
+      )
+      .map(original => @sourceviews.WholeInputRoute(original))
+      .map_err(issue => SourceRoute(@sourceviews.SourceInput(issue)))
   }
   select_checked_installed_source_input(prepared, stage, source_index, 1000000)
 }
@@ -286,6 +305,7 @@ pub fn prepare_installed_catalog_whole_source_capacity(
   registration : String,
   limits : @row_source_host.RowInputLimits,
   serialization~ : @publication_host.ClientSerializationPlanGraph? = None,
+  input_only~ : Bool = false,
 ) -> Result[ClientInstalledWholeSourceCapacity, ClientInstalledManagedRunIssue] {
   // This installed table binding has no parameterized Source Request compiler.
   // Preserve that checked payload by refusing it, never by dropping fields.
@@ -303,6 +323,7 @@ pub fn prepare_installed_catalog_whole_source_capacity(
     limits,
     None,
     serialization~,
+    input_only~,
   )
 }
 
@@ -949,6 +970,26 @@ pub fn start_installed_whole_source_read_rows(
 }
 
 ///|
+/// Capture the completed Whole RowRun on its existing Read owner.
+pub fn capture_installed_whole_source_read(
+  read : ClientInstalledSourceRead,
+) -> Result[@row_source_host.RowSourceCapture, ClientInstalledSourceReadIssue] {
+  require_installed_source_read_current(read).bind(_ => {
+    guard read.whole_input is Some(_) &&
+      read.run is Some(run) &&
+      read.capture is None else {
+      return Err(Unbound)
+    }
+    @row_source_host.capture_row_run(run)
+    .map_err(issue => ClientInstalledSourceReadIssue::Acquisition(issue))
+    .map(capture => {
+      read.capture = Some(capture)
+      capture
+    })
+  })
+}
+
+///|
 /// Complete input and actual Compute coexist on the same Request parent.
 /// Construction of these originals must already be held by that parent; this
 /// immutable plan describes later overlap, not permission or retroactive credit.
@@ -1174,6 +1215,7 @@ pub fn prepare_installed_duckdb_whole_source_capacity(
   max_page_nodes : Int32,
   max_page_depth : Int32,
   max_page_rows : Int32,
+  input_only~ : Bool = false,
 ) -> Result[ClientInstalledWholeSourceCapacity, ClientInstalledManagedRunIssue] {
   guard selection is @sourceviews.WholeInputRoute(original) else {
     return Err(Unsupported)
@@ -1189,6 +1231,7 @@ pub fn prepare_installed_duckdb_whole_source_capacity(
     installed_row_input_policy(
       max_rows, max_page_bytes, max_page_nodes, max_page_depth, max_page_rows,
     ),
+    input_only~,
   )
 }
 

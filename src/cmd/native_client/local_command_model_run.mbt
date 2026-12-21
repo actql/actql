@@ -32,13 +32,18 @@ fn LocalCommandBusinessPreparation::prepare_model_module(
   request : @run_host.ClientRequestIdentity,
   compiled : @run_host.ClientCompiledRun,
   definition : @publication.PublicationContract,
+  managed_root : String?,
 ) -> @local_host.NativeLocalModelModule raise ClientStop {
   let (providers, component_factory, components_factory) = model.plan.managed_provider_factories(
     () => business.model_work,
     () => business.model_run.map(model => model.owner),
     issue => self.original.retain_primary(CommandBusinessModel(issue)),
   )
-  match self.file_source {
+  let source : @local_host.NativeLocalModelSource? = match self.file_source {
+    Some(files) => Some(DeclaredModelSource(files))
+    None => self.resident_source.map(source => ResidentModelSource(source))
+  }
+  match source {
     Some(sources) => {
       let selected = prepare_local_native_model_file_request_module(
         self.original,
@@ -51,6 +56,7 @@ fn LocalCommandBusinessPreparation::prepare_model_module(
         definition,
         model.plan.compilation,
         sources,
+        managed_root,
         self.installed_contracts,
         providers,
         component_factory,
@@ -105,10 +111,15 @@ fn LocalCommandBusinessPreparation::prepare_model_run(
     business.model_run is None else {
     stop("LocalBusinessOriginalUnavailable")
   }
+  let managed_root = if self.resident_source is Some(_) {
+    local_host_result(self.capture.managed_root_path_in_original_read())
+  } else {
+    None
+  }
   self.original.with_business_request(self.capture, () => {
     let count = model.plan.graphs.length()
     let selected = self.prepare_model_module(
-      business, parent, input, model, request, compiled, definition,
+      business, parent, input, model, request, compiled, definition, managed_root,
     )
     let requirements = match selected {
       SourceFreeModelModule(original) =>
