@@ -17,7 +17,7 @@ import {canonical, expectedTwoSourceResults, loadTwoSourceFixtures, observeTwoSo
   verifyTwoSourceRetained} from './two-source-public-query.mjs';
 
 import {observeCommittedUnstartedRun, withPackedAdoptedHost} from './packed-adopted-source-free.mjs';
-import type {Client, Execution, NodeConnectionOptions, RunReference} from '@actql/node';
+import type {Client, NodeConnectionOptions, RunReference} from '@actql/node';
 
 type PublicHostInput = Parameters<typeof openTwoSourcePublicHost>[0];
 type Installation = Awaited<ReturnType<typeof import('./two-source-public-query.mjs').installTwoSourceFixtures>>;
@@ -28,7 +28,6 @@ type Configuration = {
   authorization: PublicHostInput['authorization'];
   runtime: {sdk: string; local: string; embeddedLocal: boolean; duckdbPackage: string};
 };
-type RunOriginal = {mode: PublicHostInput['mode']; ref: RunReference; submissionRef: SubmissionRef};
 type ObservationDetail = {task?: number; ref?: RunReference};
 type InspectAcquisition = (input: {requestId: string; principalId: string;
   connection: {mode: 'remote'; owner: 'remote'}}) => Promise<{state: string; ref?: RunReference}>;
@@ -858,59 +857,6 @@ if (valuesReplay) {
   const retained = JSON.parse(await readFile(resolve(root, 'retained-two-source.json'), 'utf8'));
   const reopened = await verifyTwoSourceRetained({connect, fixture, retained, duckdb, tls});
   await report({cases: retained.length, ...reopened});
-} else if (action === 'retained-output-success' || action === 'retained-output-replay') {
-  const records: RunOriginal[] = [];
-  for (const mode of ['local', 'https'] as const) {
-    const directory = resolve(root, `retained-output-${mode}-state`);
-    const requestId = `two-source-retained-output-${mode}`;
-    const representations: {representation: string}[] = [];
-    const authorization = {...baseAuthorization, observe(name: string, detail: {outputRepresentations: typeof representations}) {
-      if (name === 'computed') representations.push(...detail.outputRepresentations);
-    }};
-    const running = await openTwoSourcePublicHost({connect, openInstalledRemoteHttpHost,
-      mode, directory, sourceProfilePaths: [installation.profiles.left, installation.profiles.right],
-      tls, authorization, hostCapacityPolicy: installation.hostCapacityPolicy, retainedRelationOutput: true});
-    let client: Client | undefined;
-    try {
-      client = await running.connect();
-      const previous: RunOriginal | undefined = action === 'retained-output-replay'
-        ? (JSON.parse(await readFile(resolve(root, 'retained-output-success.retained-output-success.json'), 'utf8')) as
-          {records: RunOriginal[]}).records.find(item => item.mode === mode)
-        : undefined;
-      const submissionRef: SubmissionRef = previous === undefined
-        ? client.newSubmission({nonce: requestId}) : previous.submissionRef;
-      const custodyPath = resolve(directory, 'submission-ref.json');
-      if (previous === undefined) {
-        await writeFile(custodyPath, JSON.stringify(submissionRef) + '\n', {flag: 'wx', mode: 0o600});
-      } else {
-        assert.deepEqual(JSON.parse(await readFile(custodyPath, 'utf8')), submissionRef);
-      }
-      const execution: Execution = previous === undefined
-        ? await client.startSource(fixture.program, {format: 'json', submissionRef})
-        : await client.attach(previous.ref);
-      assert.equal((await execution.wait({signal: AbortSignal.timeout(30_000)})).status, 'succeeded');
-      const expected: ReturnType<typeof expectedTwoSourceResults>[string] = expectedTwoSourceResults(fixture, 'distinct').joined;
-      assert.deepEqual(await execution.result('joined').all(), expected.rows);
-      assert.deepEqual((await execution.result('joined').describe()).columns, expected.columns);
-      if (previous === undefined) {
-        assert.ok(representations.some(value => value.representation === 'retained-file'));
-      } else {
-        noIo();
-      }
-      const before = provider.snapshot();
-      const attached = await client.attach(execution.ref);
-      assert.deepEqual(await attached.result('joined').all(), expected.rows);
-      const lookup = await client.lookupSubmission(submissionRef);
-      assert.equal(lookup.kind, 'ready');
-      assert.deepEqual(lookup.submissionRef, submissionRef);
-      assert.deepEqual(lookup.admission.ref, execution.ref);
-      const resent = await client.startSource(fixture.program, {format: 'json', submissionRef});
-      assert.deepEqual(resent.ref, execution.ref);
-      assert.deepEqual(provider.snapshot(), before, 'Result reuse never reacquires either source');
-      records.push({mode, ref: execution.ref, submissionRef});
-    } finally { client?.close(); await running.close(); }
-  }
-  await report({records, provider: provider.snapshot()});
 } else {
   assert.fail(`unknown two-Source action: ${action}`);
 }

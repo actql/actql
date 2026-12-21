@@ -3,6 +3,7 @@
 // compiler, source provider, acquisition implementation or expected output.
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
+import {createHash} from 'node:crypto';
 import {existsSync} from 'node:fs';
 import {mkdir, readFile, realpath, writeFile} from 'node:fs/promises';
 import {createServer} from 'node:https';
@@ -60,6 +61,7 @@ type Retained = Pick<OpenInput, 'mode' | 'directory'> & {
   databases: Databases;
   variant: string; ref: RunReference; submissionRef: ReturnType<Client['newSubmission']>;
   submission: {document: string; format: 'json' | 'aql-text'};
+  payload?: Awaited<ReturnType<typeof readJoinedPayload>>;
 };
 type AdoptedInputs = Pick<HostInputs, 'connect' | 'tls'> & {
   duckdb: Parameters<typeof observeTwoSourceProvider>[0]; fixture: TwoSourceFixture;
@@ -220,6 +222,27 @@ export function readCommittedRunSourceEvidence(directory: string, definitionCid:
   } finally {journal.close();}
 }
 
+async function readJoinedPayload(directory: string, ref: RunReference) {
+  const journal = new DatabaseSync(resolve(directory, 'state/client.sqlite3'), {readOnly: true});
+  let binding: {durable_result_binding_cid: string; material_generation_cid: string;
+    byte_count: number; physical_sha256: string};
+  try {
+    const entries = journal.prepare(`SELECT CAST(body AS TEXT) AS wire
+      FROM actql_records WHERE namespace = 'publication_contract'
+        AND json_extract(CAST(body AS TEXT), '$.version') = 'actql-durable-result-binding/0.1'
+        AND json_extract(CAST(body AS TEXT), '$.run_definition_cid') = ?`).all(ref.runDefinitionCid);
+    assert.equal(entries.length, 1, 'one durable payload for the original Named Result');
+    binding = JSON.parse(String(entries[0].wire));
+  } finally {journal.close();}
+  const generation = binding.material_generation_cid;
+  assert.match(generation, /^sha256:[0-9a-f]{64}$/u);
+  const file = await readFile(resolve(directory, 'results', 'payload-' + generation.slice(7)));
+  assert(file.length > 0);
+  assert.equal(file.length, binding.byte_count);
+  assert.equal(createHash('sha256').update(file).digest('hex'), binding.physical_sha256);
+  return {binding: binding.durable_result_binding_cid, generation, bytes: file.length, digest: binding.physical_sha256};
+}
+
 export function expectedTwoSourceResults(fixture: Pick<TwoSourceFixture, 'expected' | 'equalExpected'>,
     variant: string): Record<string, ExpectedResult> {
   return variant === 'unused-right' ? {single_source: {
@@ -334,9 +357,12 @@ export async function exerciseTwoSourcePublicQuery({connect, root, fixture, inst
             sourceReadSessionCount: expectedDatabases.length}],
           persistSubmission: ({submissionRef}) => writeFile(resolve(directory, 'submission-ref.json'),
             JSON.stringify(submissionRef) + '\n', {flag: 'wx', mode: 0o600}),
-          completedCase: item => retained.push({mode, variant, directory, databases,
-            ref: item.ref, submissionRef: item.submissionRef,
-            submission: {document: text, format}}),
+          async completedCase(item) {
+            const payload = variant === 'distinct' ? await readJoinedPayload(directory, item.ref) : undefined;
+            retained.push({mode, variant, directory, databases,
+              ref: item.ref, submissionRef: item.submissionRef,
+              submission: {document: text, format}, payload});
+          },
         });
         const commands = provider.snapshot().sourceReadCommands.slice(before.sourceReadCommands.length);
         const opens = provider.snapshot().sourceProviderOpens.slice(before.sourceProviderOpens.length);
@@ -387,6 +413,10 @@ export async function verifyTwoSourceRetained({connect, fixture, retained, duckd
             item.submissionRef, 'fresh-process restoration uses the custody saved before first send');
           const attached = await client.attach(item.ref);
           assert.equal((await attached.status()).status, 'succeeded');
+          if (item.variant === 'distinct') {
+            assert.ok(item.payload, 'the first process retained a sealed payload');
+            assert.deepEqual(await readJoinedPayload(item.directory, item.ref), item.payload);
+          }
           for (const [name, result] of Object.entries(expectedTwoSourceResults(fixture, item.variant))) {
             assert.deepEqual(await attached.result(name).all(), result.rows);
             assert.deepEqual((await attached.result(name).describe()).columns, result.columns);

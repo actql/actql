@@ -81,7 +81,7 @@ test('two installed sources use normal public Local/HTTPS execution and owned re
     const report = async (caseName, action) => JSON.parse(await readFile(
       resolve(root, `${caseName}.${action}.json`), 'utf8'));
 
-    await t.test('Local and HTTPS: JSON/text Native/Broad, equal-content, unused source and fresh retained attach/lookup/resend', async () => {
+    await t.test('Local and HTTPS: JSON/text Native/Broad, equal-content, unused Source and sealed Result across fresh attach/lookup/resend', async () => {
       await runChild(configuration, 'public-success');
       await runChild(configuration, 'retained');
       assert.equal((await report('public-success', 'public-success')).cases, 12);
@@ -131,38 +131,6 @@ test('two installed sources use normal public Local/HTTPS execution and owned re
       await t.test(label, () => runChild(configuration, action));
       await t.test(`Broad: ${label}`, () => runChild(configuration, action, `broad-${action}`));
     }
-    scratch.passed();
-  });
-
-test('public two-source join retains its output across Local and HTTPS restart',
-  {timeout: 120_000}, async () => {
-    const scratch = await createOwnedScratch({parent: resolve(repository, '_build'),
-      prefix: 'two-source-retained-output-', label: 'public two-source retained output',
-      digests: () => []});
-    const root = scratch.path;
-    const fixture = await loadTwoSourceFixtures(fixtureDirectory);
-    const installation = await installTwoSourceFixtures({root, fixture, duckdb});
-    execFileSync('openssl', ['req', '-x509', '-nodes', '-newkey', 'rsa:2048',
-      '-keyout', 'remote.key', '-out', 'remote.crt', '-days', '1',
-      '-subj', '/CN=localhost', '-addext', 'subjectAltName=DNS:localhost,IP:127.0.0.1'],
-    {cwd: root, stdio: 'ignore'});
-    const configuration = resolve(root, 'two-source-configuration.json');
-    await writeFile(configuration, JSON.stringify({root, fixtureDirectory, installation,
-      authorization: hostAuthorization(), runtime: {
-        sdk: new URL('../../packages/sdk/index.mjs', import.meta.url).href,
-        local: new URL('./embedded-local.mjs', import.meta.url).href,
-        embeddedLocal: true, duckdbPackage,
-      }}, null, 2) + '\n');
-    await runChild(configuration, 'retained-output-success');
-    const success = JSON.parse(await readFile(resolve(root,
-      'retained-output-success.retained-output-success.json'), 'utf8'));
-    assert.deepEqual(success.records.map(item => item.mode), ['local', 'https']);
-    await runChild(configuration, 'retained-output-replay');
-    const replay = JSON.parse(await readFile(resolve(root,
-      'retained-output-replay.retained-output-replay.json'), 'utf8'));
-    assert.deepEqual(replay.records, success.records);
-    assert.deepEqual(replay.provider.sourceProviderOpens, []);
-    assert.equal(replay.provider.sourceIo, 0);
     scratch.passed();
   });
 
