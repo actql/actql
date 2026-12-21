@@ -17,9 +17,11 @@ import {linkedMoonJsSource} from './build-sdk-package.mjs';
 import {stageNodeRuntime} from './stage-node-runtime.mjs';
 import {groupedQueryCases, quotedLeadQuery} from './fixtures/grouped-query-programs.mjs';
 import {adoptNativeDuckDbSources} from './fixtures/native-duckdb-query-adoption.mjs';
+import {openNativeGraphSourceHost} from './fixtures/native-graph-source-host.mjs';
 
 import type {ChildProcessWithoutNullStreams} from 'node:child_process';
 import type {AddressInfo} from 'node:net';
+import type {OpenOptions} from '@actql/node';
 import type {HostCapacityPolicy, InstalledRemoteHostOptions} from '../packages/local-node/http-host.d.ts';
 
 type QueryInputs = [text: string, relation: string, inputName: string,
@@ -1028,16 +1030,22 @@ await writeFile(sourceProfilePath, JSON.stringify({
 
 const exampleSource = join(repository, 'adapters/connectors/duckdb/node/examples');
 const example = join(root, 'duckdb-local-host-example');
+const installedLocalPackage = join(root, 'node_modules', '@actql', 'local-node');
 await mkdir(example);
 for (const name of ['local-host-cli.mjs', 'local-host.mjs', 'program.json', 'parameters.json']) {
   await copyFile(join(exampleSource, name), join(example, name));
 }
+const exampleHost = join(example, 'host');
+await adoptNativeDuckDbSources({
+  directory: exampleHost, sources: [{database: databasePath, schema: 'main', table: 'records',
+    sourceRef: sourceSelector.source_ref,
+    acquisitionPlanning: {policy: 'priority', priority: ['nativeQuery', 'broadQuery']}}],
+  checkedEnvironment: sourceEnvironment, capacity: hostCapacityPolicy,
+  resultNames: ['b', 'c'], environment,
+}, installedLocalPackage);
 const exampleOptions = join(example, 'open-options.json');
-await writeFile(exampleOptions, JSON.stringify({
-  stateDir: join(example, 'state'),
-  durability: 'durable',
-  installation: {sourceProfilePath, hostCapacityPolicy},
-}));
+const adoptedExample: OpenOptions = {stateDir: exampleHost, durability: 'durable'};
+await writeFile(exampleOptions, JSON.stringify(adoptedExample));
 const exampleOutput = JSON.parse(run('node', [join(example, 'local-host-cli.mjs'),
   exampleOptions], example)) as {
     ref: {runDefinitionCid: string};
@@ -1060,7 +1068,7 @@ if (!graphOnly && !projectionOnly) {
       acquisitionPlanning: {policy: 'priority', priority: ['nativeQuery', 'broadQuery']}}],
     checkedEnvironment: sourceEnvironment, capacity: hostCapacityPolicy,
     resultNames: ['b', 'c'], standardResultStore: true, configuredHttps: true, environment,
-  }, join(root, 'node_modules', '@actql', 'local-node'));
+  }, installedLocalPackage);
   await writeFile(join(root, 'adopted-acquired-lost-ack.mjs'), `
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
@@ -1811,21 +1819,21 @@ async function runAcquiredApplication(options, requestId) {
 // Focused review acceptance still uses packed artifacts and both real Hosts.
 // The default CI invocation continues to execute the full matrix.
 if (process.env.ACTQL_PROJECTION_ONLY === '1') {
+  const directory = process.env.ACTQL_TEST_PROJECTION_LOCAL_DIRECTORY;
+  assert(directory);
   const local = await connect({mode: 'local', owner: 'local',
-    durability: 'durable', installation: {hostCapacityPolicy}});
-  await checkCurrentGraph(local, 'projection-local');
-  await checkOrderScopes(local, 'projection-local');
-  local.close();
+    durability: 'durable', installation: {directory}});
+  try {
+    await checkCurrentGraph(local, 'projection-local');
+    await checkOrderScopes(local, 'projection-local');
+  } finally { await local.close(); }
   globalThis.fetch = originalFetch;
-  const endpoint = process.env.ACTQL_TEST_REMOTE_ENDPOINT;
-  const released = await originalFetch(new URL('/__test/release-dispatch', endpoint),
-    {method: 'POST'});
-  assert.equal(released.status, 200);
-  const remote = await connect({mode: 'remote', endpoint,
-    token: 'packed-test-token', durability: 'durable'});
-  await checkCurrentGraph(remote, 'projection-remote');
-  await checkOrderScopes(remote, 'projection-remote');
-  remote.close();
+  const remote = await connect({mode: 'remote', endpoint: process.env.ACTQL_TEST_REMOTE_ENDPOINT,
+    token: 'fixture-token', durability: 'durable'});
+  try {
+    await checkCurrentGraph(remote, 'projection-remote');
+    await checkOrderScopes(remote, 'projection-remote');
+  } finally { await remote.close(); }
   process.exit(0);
 }
 const {client: installedLocal, execution, rows} = await runApplication(
@@ -2344,6 +2352,43 @@ run('openssl', ['req', '-x509', '-nodes', '-newkey', 'rsa:2048',
   '-keyout', 'remote.key', '-out', 'remote.crt', '-days', '1',
   '-subj', '/CN=localhost',
   '-addext', 'subjectAltName=DNS:localhost,IP:127.0.0.1'], root);
+if (projectionOnly) {
+  const localDirectory = join(root, 'projection-local-state');
+  const remoteDirectory = join(root, 'projection-remote-state');
+  const graphFixture = {sourceOnly: false, standardResultStore: true, installation: root,
+    cases: [{results: {answer: {}}}], observeDispatch() {}};
+  await openNativeGraphSourceHost({...graphFixture, stateDirectory: localDirectory}, async () => {});
+  const installedRequire = createRequire(join(root, 'package.json'));
+  const {openInstalledRemoteHttpHost}: typeof import('../packages/local-node/http-host.mjs') =
+    await import(pathToFileURL(installedRequire.resolve('@actql/local-node/http-host')).href);
+  const host = await openNativeGraphSourceHost({...graphFixture, stateDirectory: remoteDirectory},
+    openInstalledRemoteHttpHost);
+  const server = createServer({
+    key: await readFile(join(root, 'remote.key')),
+    cert: await readFile(join(root, 'remote.crt')),
+  }, host.handler);
+  try {
+    await new Promise<void>((resolve, reject) => {
+      server.once('error', reject);
+      server.listen(0, '127.0.0.1', resolve);
+    });
+    await runAsync(process.execPath, ['smoke.mjs'], root, {
+      ACTQL_TEST_REMOTE_ENDPOINT: `https://127.0.0.1:${(server.address() as AddressInfo).port}/`,
+      ACTQL_TEST_PROJECTION_LOCAL_DIRECTORY: localDirectory,
+      ACTQL_PROJECTION_ONLY: '1',
+      NODE_EXTRA_CA_CERTS: join(root, 'remote.crt'),
+    });
+  } finally {
+    server.closeAllConnections();
+    try {
+      if (server.listening) await new Promise<void>((resolve, reject) =>
+        server.close(error => error ? reject(error) : resolve()));
+    } finally { await host.close(); }
+  }
+  console.log('packed projection Local and HTTPS smoke passed');
+  scratch.passed();
+  process.exit(0);
+}
 const remoteModule = pathToFileURL(join(root, 'node_modules', '@actql',
   'local-node', 'adapters', 'host-node', 'embedded-local.mjs')).href;
 const {openInstalledRemoteHttpHost}: {
@@ -2413,18 +2458,16 @@ try {
   await runAsync(process.execPath, ['smoke.mjs'], root, {
     ACTQL_TEST_REMOTE_ENDPOINT: endpoint,
     ACTQL_GRAPH_ONLY: graphOnly ? '1' : '0',
-    ACTQL_PROJECTION_ONLY: projectionOnly ? '1' : '0',
+    ACTQL_PROJECTION_ONLY: '0',
     NODE_EXTRA_CA_CERTS: join(root, 'remote.crt'),
   });
 } finally {
   releaseDispatch();
   await new Promise(resolve => remoteServer.close(resolve));
 }
-if (graphOnly || projectionOnly) {
+if (graphOnly) {
   await remoteHost.close();
-  console.log(projectionOnly
-    ? 'packed projection Local and HTTP smoke passed'
-    : 'packed Graph Local and HTTP smoke passed');
+  console.log('packed Graph Local and HTTP smoke passed');
   // The smoke process exited and the in-process Host is closed.
   scratch.passed();
   process.exit(0);

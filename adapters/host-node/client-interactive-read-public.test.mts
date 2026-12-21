@@ -3,12 +3,14 @@ import test from 'node:test';
 import {generateKeyPairSync} from 'node:crypto';
 import {spawnSync} from 'node:child_process';
 import {DatabaseSync, StatementSync} from 'node:sqlite';
-import {access, mkdir, mkdtemp, realpath, rm, writeFile} from 'node:fs/promises';
+import {readFileSync} from 'node:fs';
+import {access, mkdtemp, readFile, realpath, rm, writeFile} from 'node:fs/promises';
 import {createServer} from 'node:https';
 import type {Server} from 'node:https';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import {tmpdir, userInfo} from 'node:os';
 import {join} from 'node:path';
+import {fileURLToPath} from 'node:url';
 import {connect} from '../../packages/node/index.mjs';
 import {openInstalledRemoteHttpHost} from '@actql/local-node/http-host';
 import {createHostObservationConnection} from '@actql/local-node/observation';
@@ -18,6 +20,8 @@ import {observeCombinedRunJournal, registerSqliteOpenRecorder} from './fixtures/
 import {inputOnlyProgram, runSql, expectedRows} from './fixtures/interactive-read-program.mjs';
 import {adoptValuesHost} from './fixtures/adopted-values-host.mjs';
 import {withPackedAdoptedHost} from '../../scripts/fixtures/packed-adopted-source-free.mjs';
+import {adoptNativeLocalForTest} from '../../scripts/fixtures/native-local-adoption.mjs';
+import {writeFiniteValuesOperatorFixture} from '../../scripts/test-native-local-source-result.mjs';
 import {getSubmissionOutcome} from '../../packages/sdk/index.mjs';
 import {contentCid} from '../../packages/sdk/checkpoints.mjs';
 import type {Client, Execution, RunReference} from '../../packages/sdk/index.mjs';
@@ -790,31 +794,37 @@ const debugAccountInstallations = [
 ] as const;
 for (const [name, installation] of debugAccountInstallations) {
   test(name, {timeout: 30000}, async t => {
-    const root = await mkdtemp(join(tmpdir(), 'actql-debug-file-account-'));
+    const root = await mkdtemp(join(await realpath(tmpdir()), 'actql-debug-file-account-'));
     t.after(() => rm(root, {recursive: true, force: true}));
     const directory = join(root, 'state');
-    const principalId = userInfo().username;
-    const keys = generateKeyPairSync('ed25519');
-    const accountConfiguration = JSON.stringify({version: 'actql-execution-account-config/0.1',
-      account_id: 'debug-file-account', entries: [{entry_id: 'owner', outcome: 'allow',
+    const principal = 'operator';
+    const accountConfiguration = Buffer.from(JSON.stringify({version: 'actql-execution-account-config/0.1',
+      account_id: principal, entries: [{entry_id: 'owner', outcome: 'allow',
         principal: {all: true}, connection: {all: true}, resource: {all: true},
         operation: installation === 'https-denied' ? {any_of: ['read', 'write']} : {all: true},
-        exclusions: []}]});
-    const accountConfig = join(root, 'account.json');
+        exclusions: []}]}));
+    const runtime = await realpath(fileURLToPath(new URL('../../packages/local-node/_build/local-runtime/', import.meta.url)));
+    const artifact = JSON.parse(await readFile(join(runtime, 'artifact.json'), 'utf8'));
+    const configurationDirectory = await writeFiniteValuesOperatorFixture({
+      artifactDirectory: runtime, artifact, directory, configuredHttps: installation !== 'local-file',
+      resultNames: ['main'],
+    });
+    const accountConfig = join(configurationDirectory, 'account.json');
     await writeFile(accountConfig, accountConfiguration, {mode: 0o600});
-    const signing = {reviewers: [{keyId: 'reviewer', reviewerId: 'reviewer', principalId,
-      publicKey: keys.publicKey.export({type: 'spki', format: 'pem'})}],
-    hostKey: {keyId: 'host', privateKey: keys.privateKey.export({type: 'pkcs8', format: 'pem'})}};
-    const fileAuthorization = {accountConfig, ...signing};
+    await adoptNativeLocalForTest({runtime, directory, configurationDirectory});
+    const fileAccount = () => readFileSync(accountConfig);
+    const inlineAccount = () => accountConfiguration;
 
-    async function withHttps(authorization: typeof fileAuthorization | typeof signing & {accountConfiguration: string},
-        use: (client: Client) => Promise<void>) {
+    async function withHttps(currentAccount: () => Uint8Array, use: (client: Client) => Promise<void>) {
       const certificates = await fixtureCertificates(root);
       const trust = getCACertificates('default');
       setDefaultCACertificates([...trust, certificates.ca.toString('utf8')]);
       let host: RemoteHost | undefined, listener: Server | undefined, client: Client | undefined;
       try {
-        host = await openInstalledRemoteHttpHost({directory, authorization, authenticate: () => principalId});
+        host = await openInstalledRemoteHttpHost({directory, authorization: {
+          principal, connection: 'cli', realization: 'source-free-values',
+          currentAccount: subject => subject === principal ? currentAccount() : undefined,
+        }, authenticate: header => header === 'Bearer owner' ? principal : undefined});
         listener = createServer({key: certificates.key, cert: certificates.cert}, host.handler);
         const server = listener;
         await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
@@ -852,36 +862,34 @@ for (const [name, installation] of debugAccountInstallations) {
       assert.deepEqual(await run.lookupControlOperation(receipt.receipt.operation_ref), receipt);
     }
 
-    await mkdir(directory);
     const recorder = registerSqliteOpenRecorder();
     t.after(() => recorder.deregister());
     const assertJournalOpens = observeCombinedRunJournal(directory);
-    const inlineAuthorization = {accountConfiguration, ...signing};
     if (installation === 'local-file') {
       const client = await connect({mode: 'local', owner: 'local', durability: 'durable',
-        installation: {directory, authorization: fileAuthorization}});
+        installation: {directory}});
       try {await assertDebug(client);}
       finally {await client.close();}
     } else if (installation === 'https-file') {
-      await withHttps(fileAuthorization, assertDebug);
+      await withHttps(fileAccount, assertDebug);
     } else if (installation === 'https-reopened') {
       let originalRef: RunReference | undefined;
-      await withHttps(fileAuthorization, async client => {
+      await withHttps(fileAccount, async client => {
         const run = await client.start(debugProgram);
         assert.equal((await run.wait({signal: AbortSignal.timeout(15000)})).status, 'succeeded');
         originalRef = run.ref;
       });
       assert(originalRef);
       const ref = originalRef;
-      await withHttps(inlineAuthorization, async client => {
+      await withHttps(inlineAccount, async client => {
         const retained = await client.attach(ref);
         assert.deepEqual(await retained.result('main').all(), [{n: 2}]);
         await assertDebug(client);
       });
     } else if (installation === 'https-inline') {
-      await withHttps(inlineAuthorization, assertDebug);
+      await withHttps(inlineAccount, assertDebug);
     } else {
-      await withHttps(inlineAuthorization, async client => {
+      await withHttps(inlineAccount, async client => {
         const ordinary = await client.start(debugProgram);
         assert.equal((await ordinary.wait({signal: AbortSignal.timeout(15000)})).status, 'succeeded');
         assert.deepEqual(await ordinary.result('main').all(), [{n: 2}]);
