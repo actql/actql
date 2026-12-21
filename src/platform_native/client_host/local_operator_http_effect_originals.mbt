@@ -1,9 +1,10 @@
 ///|
-fn operator_http_effect_text(
-  object : @decode.ObjectView,
-  name : String,
-) -> String? {
-  @decode.required(object, name).bind(@decode.text).to_option()
+fn local_operator_http_effect_registration(cursor : @decode.Cursor) -> String? {
+  @decode.open_object(cursor)
+  .bind(object => @decode.required(object, "version"))
+  .bind(@decode.text)
+  .to_option()
+  .bind(@builtin.installed_effect_registration)
 }
 
 ///|
@@ -123,17 +124,16 @@ fn select_local_operator_http_effect_originals(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  let version = @decode.open_object(cursor)
-    .to_option()
-    .bind(object => operator_http_effect_text(object, "version"))
-  let github = if version == Some(@github.installed_comment_profile_version) {
-    guard @github.read_installed_comment_profile(cursor, account)
-      is Some(github) else {
-      return Err(CustodyLost)
+  let github = match local_operator_http_effect_registration(cursor) {
+    Some("github") => {
+      guard @github.read_installed_comment_profile(cursor, account)
+        is Some(github) else {
+        return Err(CustodyLost)
+      }
+      Some(github)
     }
-    Some(github)
-  } else {
-    None
+    Some("salesforce") => None
+    _ => return Err(CustodyLost)
   }
   let paths = match github {
     Some(github) => Some((github.site_path, github.publication_path))
@@ -206,12 +206,9 @@ pub fn NativeLocalJournalCapture::adopted_sdk_https_effect_in_original_read(
     local_operator_http_effect_cursor(profile.body, fund).bind(cursor => {
       // The acquisition already matched these selected files and Account.
       // Startup currently lends only the installed GitHub Effect Site.
-      guard @decode.open_object(cursor)
-        .to_option()
-        .bind(object => operator_http_effect_text(object, "version"))
-        is Some(version) &&
-        version == @github.installed_comment_profile_version &&
-        @builtin.installed_effect_registration(version) is Some(registration) else {
+      guard local_operator_http_effect_registration(cursor)
+        is Some(registration) &&
+        registration == "github" else {
         return Ok(None)
       }
       let size = profile.body.length().to_int64()

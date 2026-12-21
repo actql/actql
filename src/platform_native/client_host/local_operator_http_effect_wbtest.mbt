@@ -107,3 +107,115 @@ test "only the configured Operator HTTP group contributes three original slots" 
     is Some((8192, 146, 4)),
   )
 }
+
+///|
+test "Operator HTTP Effect registration retains each adopted validator outcome" {
+  let crypto = epoch_test_crypto()
+  let source = "/test/installed/source"
+  let effect : NativeLocalHttpEffectFiles = {
+    profile: "effect.json",
+    site: "site.json",
+    publication: "published.json",
+    issuer: None,
+  }
+  let account =
+    #|{"account_id":"effect-fixture","entries":[],"version":"actql-execution-account-config/0.1"}
+  let account_json = Json::string(account).stringify()
+  let github =
+    $|{"version":"actql-installed-github-effect/0.1","connectorId":"gh-fixture","accountConfigurationWire":\{account_json},"siteProfilePath":"\{source}/site.json","publicationPath":"\{source}/published.json","writes":[{"resource":"issue_comments","sources":[{"target":"subject_id","field":"node_id","null_behavior":"reject"},{"target":"body","field":"comment","null_behavior":"reject"}]}]}
+  let github_site =
+    #|{"version":"actql-installed-github-site/0.1","apiOrigin":"https://github.fixture.invalid","owner":"fixture","repo":"repository","namespaceId":"fixture","environment":"test","siteKey":"fixture-site","siteGeneration":1,"credentialAuthorityId":"fixture-issuer","credentialKeyId":"fixture-key","credentialPrivateKeyPath":"/test/absent.key","journalRoot":"/test/credential-journal","tokenEnvironment":"ACTQL_TEST_UNUSED_PROVIDER_TOKEN"}
+  let github_publication =
+    #|{"version":"actql-github-publication/0.1","apiOrigin":"https://github.fixture.invalid","owner":"fixture","repo":"repository","connectorId":"gh-fixture","catalogCid":"sha256:d3718dd7f7d689bf404349669cf664ebea6ac78deb48bc7e29b374fd05da008a","repository":{"id":1729,"node_id":"R_fixture"}}
+  let salesforce =
+    $|{"version":"actql-installed-salesforce-effect/0.1","connectorId":"crm-main","accountConfigurationWire":\{account_json},"siteProfilePath":"\{source}/site.json","publicationPath":"\{source}/published.json","writes":[{"resource":"Test_Record__c","kind":"update","fields":["Name"]}]}
+  // Salesforce validates these original bodies during Effect execution.
+  let salesforce_site = b"{\"version\":\"actql-installed-salesforce-site/0.1\"}"
+  let salesforce_publication = b"{\"version\":\"actql-salesforce-effect-publication/0.1\"}"
+  let select = (profile, site, publication, account) => {
+    let files = [
+      (effect.profile, @utf8.encode(profile)),
+      (effect.publication, publication),
+      (effect.site, site),
+    ].mapi((index, file) => {
+      let (name, body) = file
+      select_native_local_configuration_file(
+        name,
+        body,
+        {
+          device: 1UL,
+          inode: (index + 1).to_uint64(),
+          size: body.length().to_int64(),
+        },
+        crypto,
+      ).unwrap()
+    })
+    let original = @host.prepare_client_local_journal_settings_original(
+      files.map(file => file.original),
+      None,
+      http_effect=true,
+    ).unwrap()
+    let manifest = original.manifest()
+    select_local_operator_http_effect_originals(
+      effect,
+      {
+        files,
+        managed: None,
+        manifest,
+        manifest_cid: local_adoption_digest(crypto, manifest).unwrap(),
+        original,
+        operator_host: None,
+        model_providers: None,
+        selected_calendar: false,
+      },
+      source,
+      @utf8.encode(account),
+      (_, _) => true,
+    ).map(selected => (selected.0.body, selected.1.body, selected.2.body))
+  }
+  let github_site = @utf8.encode(github_site)
+  let github_publication_bytes = @utf8.encode(github_publication)
+  for
+    (profile, site, publication) in [
+      (github, github_site, github_publication_bytes),
+      (salesforce, salesforce_site, salesforce_publication),
+    ] {
+    assert_eq(
+      select(profile, site, publication, account).unwrap(),
+      (@utf8.encode(profile), site, publication),
+    )
+    assert_true(select(profile, site, publication, "{}") is Err(CustodyLost))
+    assert_true(
+      select(
+        profile.replace(old="/site.json", new="/foreign-site.json"),
+        site,
+        publication,
+        account,
+      )
+      is Err(CustodyLost),
+    )
+  }
+  let foreign_publication = github_publication.replace(
+    old="gh-fixture",
+    new="foreign-connector",
+  )
+  assert_true(
+    select(github, github_site, @utf8.encode(foreign_publication), account)
+    is Err(CustodyLost),
+  )
+  for version in ["actql-installed-hubspot-effect/0.1", "unregistered"] {
+    assert_true(
+      select(
+        salesforce.replace(
+          old="actql-installed-salesforce-effect/0.1",
+          new=version,
+        ),
+        salesforce_site,
+        salesforce_publication,
+        account,
+      )
+      is Err(CustodyLost),
+    )
+  }
+  crypto.close_checked().unwrap()
+}
