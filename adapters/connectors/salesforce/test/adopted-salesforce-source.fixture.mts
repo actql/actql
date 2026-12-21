@@ -1,7 +1,7 @@
 import {once} from 'node:events';
 import {createServer, type ServerOptions} from 'node:https';
+import {connect} from '@actql/node';
 import {openInstalledRemoteHttpHost} from '@actql/local-node/http-host';
-import {connect} from '../../../../packages/sdk/index.mjs';
 
 export const salesforceLocalPackage = new URL('./', import.meta.resolve('@actql/local-node'));
 export const salesforceSourceRealization = 'salesforce-acquired';

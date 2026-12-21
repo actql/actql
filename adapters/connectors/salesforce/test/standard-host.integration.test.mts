@@ -23,7 +23,7 @@ import * as generatedCommon from
 import * as generatedSalesforce from
   '../../../../_build/js/release/build/connectors/salesforce/host_node/host_node.js';
 import {connect, getSubmissionOutcome, type RunReference, type SubmissionOutcome} from '../../../../packages/sdk/index.mjs';
-import {openInstalledRemoteHttpHost} from '../../../host-node/embedded-local.mjs';
+import {connect as connectLocal} from '@actql/node';
 import {publishInstalledEffect} from '../../../host-node/installed-effect.mjs';
 import {openHostInitializationPreparation, closeHostInitializationPreparation}
   from '../../../local-node/request-preparation-adapter.mjs';
@@ -38,11 +38,26 @@ import {INSTALLED_SALESFORCE_SOURCE_VERSION,
   '../host/installed-salesforce-source.mjs';
 import {numberText, openSalesforceEffectSiteFixture} from
   './salesforce-effect-site.fixture.mjs';
-import {effectProgram} from './installed-salesforce-effect.fixture.mjs';
-import {numberProgram} from './adopted-salesforce-source.fixture.mjs';
+import {adoptHttpsSiteForTest, withHttpsSiteSourceFixture} from '../../../../scripts/fixtures/native-https-site-adoption.mjs';
+import {numberProgram, openAdoptedSalesforceHttps, salesforceLocalPackage, salesforceSourceRealization} from
+  './adopted-salesforce-source.fixture.mjs';
 
 const sqliteRecorderUrl = new URL('../../../host-node/fixtures/sqlite-open-record.fixture.mjs', import.meta.url);
 const {registerSqliteOpenRecorder, sqliteOpens} = await import(sqliteRecorderUrl.href);
+
+// Load the remaining legacy Host cases independently of the adopted Source cohort.
+const loadLegacyOpener = () => import('../../../host-node/embedded-local.mjs')
+  .then(module => module.openInstalledRemoteHttpHost);
+async function openLegacyHost(options: Parameters<Awaited<ReturnType<typeof loadLegacyOpener>>>[0]) {
+  const open = await loadLegacyOpener();
+  return open(options);
+}
+type SourceTransport = 'local' | 'https';
+function testAdoptedSource(name: string, execute: (t: TestContext, transport: SourceTransport) => Promise<void>) {
+  for (const transport of ['local', 'https'] as const) {
+    test(`adopted Salesforce Source (${transport}): ${name}`, t => execute(t, transport));
+  }
+}
 
 type Client = Awaited<ReturnType<typeof connect>>;
 type CompletedCheck = Extract<Awaited<ReturnType<Client['check']>>, {outcome: 'completed'}>;
@@ -69,7 +84,7 @@ type InstallationOptions = Pick<FixtureOptions, 'extraObjects' | 'writableObject
   'temporalFields' | 'numberFields' | 'numberNativeType' | 'integerFilters' | 'multiPicklistFields' | 'geolocationFields' |
   'addressFields' | 'addressCodes' | 'addressCustom'> &
   {readable?: string[]; sourceResources?: string[]; retainedRelationOutput?: boolean; secondInstallation?: boolean};
-type OpenOptions = Pick<Parameters<typeof openInstalledRemoteHttpHost>[0], 'authenticate' | 'authorization'>;
+type OpenOptions = Pick<Parameters<typeof openLegacyHost>[0], 'authenticate' | 'authorization'>;
 type SourcePublishOptions = Parameters<typeof publishInstalledSalesforceSource>[1];
 type SourcePublication = Awaited<ReturnType<typeof publishInstalledSalesforceSource>>;
 type SourceView = {resource: string; source_ref: string; view_cid: string};
@@ -299,7 +314,7 @@ async function installation(t: TestContext, {readable = ['Test_Record__c'],
   };
   const open = async ({authenticate = (header?: string) =>
     tokens.get(header?.replace(/^Bearer /u, '') as string), authorization = sourceHostAuthorization}: Partial<OpenOptions> = {}) => {
-    const host = await openInstalledRemoteHttpHost({directory: hostRoot,
+    const host = await openLegacyHost({directory: hostRoot,
       authenticate,
       ...(secondInstallation ? {sourceProfilePaths: [profilePath,
         secondProfilePath]} : {sourceProfilePath: profilePath}),
@@ -341,9 +356,46 @@ async function installation(t: TestContext, {readable = ['Test_Record__c'],
   };
   const queries = () => org.seen.filter(item =>
     item.path!.startsWith('/services/data/v62.0/query'));
+  const connection = `salesforce:${org.orgId}`;
+  let adoption: Promise<{directory: string; account: Buffer}> | undefined;
+  const adopt = async () => {
+    const directory = join(root, 'adopted');
+    const environment = await withHttpsSiteSourceFixture({profilePath,
+      packageDirectory: fileURLToPath(salesforceLocalPackage), principalId: owner, resolveSecret: secret},
+    source => source.environmentWire);
+    const account = await adoptHttpsSiteForTest({directory,
+      profile: JSON.parse(await readFile(profilePath, 'utf8')), site: siteDocument, environment,
+      realization: salesforceSourceRealization, sourceConnection: connection, resources: readable,
+      results: ['records'], siteFile: basename(sitePath), principal: owner});
+    return {directory, account};
+  };
+  const openAdopted = async (transport: SourceTransport) => {
+    const {directory, account} = await (adoption ??= adopt());
+    if (transport === 'local') {
+      const client = await connectLocal({mode: 'local', owner: 'local', durability: 'durable',
+        installation: {directory, resolveSourceSecret: secret}});
+      const close = () => client.close();
+      closers.push(close);
+      return {client, close};
+    }
+    const installed = await openAdoptedSalesforceHttps({directory, resolveSourceSecret: secret,
+      authenticate: header => header === 'Bearer owner-token' ? owner : undefined,
+      authorization: {principal: owner, connection: 'cli', realization: salesforceSourceRealization,
+        currentAccount: principal => principal === owner ? account : undefined}},
+    {key: tlsKey, cert: tlsCertificate});
+    closers.push(installed.close);
+    const client = await installed.client('owner-token');
+    const closeClient = () => client.close();
+    closers.push(closeClient);
+    const close = async () => {
+      await closeClient();
+      await installed.close();
+    };
+    return {client, close};
+  };
   return {org, root, profile, profilePath, sitePath, siteDocument, publish,
     open, queries, retainCleanup: (close: () => unknown) => closers.push(close),
-    connection: `salesforce:${org.orgId}`};
+    connection, openAdopted};
 }
 
 test('public Client reads a published Salesforce source to a Named Result',
@@ -1189,7 +1241,7 @@ test(sourceDenied ? 'coinstalled Source denial leaves an independent Salesforce 
       reviewReaders: ['reviewer-principal'],
     });
     const openEffect = async () => {
-      const host = await openInstalledRemoteHttpHost({
+      const host = await openLegacyHost({
         directory: join(setup.root, 'state'),
         authenticate: header => tokens.get(
           header?.replace(/^Bearer /u, '') as string),
@@ -1265,6 +1317,7 @@ test(sourceDenied ? 'coinstalled Source denial leaves an independent Salesforce 
       assert.equal(setup.org.seen.filter(item => item.method === 'PATCH')
         .length, 0);
     }
+    const {effectProgram} = await import('./installed-salesforce-effect.fixture.mjs');
     const effectDocument = effectProgram({save: {update: {
       target: `connector://crm-main/Test_Record__c`,
       mapping: mapping.mappingRef, from: {result: 'rows'}, id: 'id',
@@ -1355,7 +1408,7 @@ test('conflicting coinstalled Catalogs fail before provider I/O', async t => {
     directory: join(setup.root, 'state'), resolveEffectSecret: secret});
   const before = setup.org.seen.length;
   for (let attempt = 0; attempt < 2; attempt++) {
-    await assert.rejects(openInstalledRemoteHttpHost({
+    await assert.rejects(openLegacyHost({
       directory: join(setup.root, 'state'),
       authenticate: () => owner, sourceProfilePath: setup.profilePath,
       effectProfilePath: effectPath, resolveSourceSecret: secret,
@@ -1400,7 +1453,7 @@ test('equal coinstalled Catalogs cannot mask another Site binding',
     await publishInstalledEffect({effectProfilePath: effectPath,
       directory: join(setup.root, 'state'), resolveEffectSecret: secret});
     const before = setup.org.seen.length;
-    await assert.rejects(openInstalledRemoteHttpHost({
+    await assert.rejects(openLegacyHost({
       directory: join(setup.root, 'state'),
       authenticate: () => owner, sourceProfilePath: setup.profilePath,
       effectProfilePath: effectPath, resolveSourceSecret: secret,
@@ -1443,10 +1496,10 @@ test('a Program outside the published declaration fails Check without I/O',
     // I/O, and the same original outcome after restart.
   });
 
-test('a supported Salesforce IN filter reaches the Named Result with one read', async t => {
+testAdoptedSource('a supported Salesforce IN filter reaches the Named Result with one read', async (t, transport) => {
   const setup = await installation(t);
   await setup.publish();
-  const {client} = await setup.open();
+  const {client} = await setup.openAdopted(transport);
   const membership = program.replace("Name <> 'record-2'", "External_Key__c IN ('key-1', 'key-3')");
   const execution = await client.startSource(membership, {format: 'json',
     submissionRef: client.newSubmission({nonce: 'membership-filter'})});
@@ -1661,11 +1714,11 @@ test('a read denied when the acquisition opens is stated as not started',
     }
   });
 
-test('a provider failure after the read started ends its Run once',
-  async t => {
+testAdoptedSource('a provider failure after the read started ends its Run once',
+  async (t, transport) => {
     const setup = await installation(t, {queryFailureStatus: 503});
     await setup.publish();
-    const {client, close} = await setup.open();
+    const {client, close} = await setup.openAdopted(transport);
     await assertEndedRun(setup, client, 'failed-after-start');
     // One query was sent and none repeated.
     assert.equal(setup.queries().length, 1);
@@ -1995,11 +2048,11 @@ test('retained Salesforce Events input stays owned through cancellation',
     await assertNoSnapshotFiles(t, setup.root);
   });
 
-test('Salesforce dates and UTC datetimes reach the Named Result as the same values',
-  async t => {
+testAdoptedSource('Salesforce dates and UTC datetimes reach the Named Result as the same values',
+  async (t, transport) => {
     const setup = await installation(t, {temporalFields: true});
     await setup.publish();
-    const {client, close} = await setup.open();
+    const {client, close} = await setup.openAdopted(transport);
     const execution = await client.startSource(temporalProgram, {format: 'json',
       submissionRef: client.newSubmission({nonce: 'temporal-read'})});
     const state = await execution.wait();
@@ -2084,7 +2137,7 @@ test('a runtime without the value violation entry is refused before provider I/O
     assert.equal(published.org.seen.length, before);
   });
 
-test('Salesforce Number16 reaches its exact Named Result and same Run Host reopen', async t => {
+testAdoptedSource('Salesforce Number16 reaches its exact Named Result and same Run Host reopen', async (t, transport) => {
   const setup = await installation(t, {numberFields: true, storedRecords: [
     {Id: 'a00000000000001', Name: 'record-1', External_Key__c: 'key-1',
       Wide_Amount__c: numberText('12345678901234.56')},
@@ -2093,7 +2146,7 @@ test('Salesforce Number16 reaches its exact Named Result and same Run Host reope
       Wide_Amount__c: numberText('-99999999999999.99')},
   ]});
   await setup.publish();
-  const {client, close} = await setup.open();
+  const {client, close} = await setup.openAdopted(transport);
   const document = JSON.parse(numberProgram.replaceAll('Amount__c', 'Wide_Amount__c'));
   document.stages[0].inputs.remote.view = 'records';
   const before = setup.org.seen.length;
@@ -2118,16 +2171,19 @@ test('Salesforce Number16 reaches its exact Named Result and same Run Host reope
   ];
   assert.deepEqual(await result.all(), expected);
   const originalRef = execution.ref, queries = setup.queries().length;
-  assert.ok(queries > 0);
+  assert.equal(queries, 1);
+  const providerRequests = setup.org.seen.length;
   await close();
-  const reopened = await setup.open();
+  const reopened = await setup.openAdopted(transport);
   const restored = await reopened.client.attach(originalRef);
+  assert.deepEqual(restored.ref, originalRef);
   assert.deepEqual(await restored.result('records').all(), expected);
   assert.equal(setup.queries().length, queries);
+  assert.equal(setup.org.seen.length, providerRequests);
 });
 
 for (const numberNativeType of ['currency', 'percent']) {
-test(`Salesforce ${numberNativeType}16 preserves exact digits through Named Result and same Run reopen`, async t => {
+testAdoptedSource(`Salesforce ${numberNativeType}16 preserves exact digits through Named Result and same Run reopen`, async (t, transport) => {
   const setup = await installation(t, {numberFields: true, numberNativeType, storedRecords: [
     {Id: 'a00000000000001', Name: 'record-1', External_Key__c: 'key-1',
       Wide_Amount__c: numberText('12345678901234.56')},
@@ -2136,7 +2192,7 @@ test(`Salesforce ${numberNativeType}16 preserves exact digits through Named Resu
       Wide_Amount__c: numberText('-99999999999999.99')},
   ]});
   await setup.publish();
-  const {client, close} = await setup.open();
+  const {client, close} = await setup.openAdopted(transport);
   const document = JSON.parse(numberProgram.replaceAll('Amount__c', 'Wide_Amount__c'));
   document.stages[0].inputs.remote.view = 'records';
   const before = setup.org.seen.length;
@@ -2161,21 +2217,24 @@ test(`Salesforce ${numberNativeType}16 preserves exact digits through Named Resu
   ];
   assert.deepEqual(await result.all(), expected);
   const originalRef = execution.ref, queries = setup.queries().length;
-  assert.ok(queries > 0);
+  assert.equal(queries, 1);
+  const providerRequests = setup.org.seen.length;
   await close();
-  const reopened = await setup.open();
+  const reopened = await setup.openAdopted(transport);
   const restored = await reopened.client.attach(originalRef);
+  assert.deepEqual(restored.ref, originalRef);
   assert.deepEqual(await restored.result('records').all(), expected);
   assert.equal(setup.queries().length, queries);
+  assert.equal(setup.org.seen.length, providerRequests);
 });
 
 }
 
-test('Salesforce Numbers reach the Named Result as their exact declared decimals',
-  async t => {
+testAdoptedSource('Salesforce Numbers reach the Named Result as their exact declared decimals',
+  async (t, transport) => {
     const setup = await installation(t, {numberFields: true});
     await setup.publish();
-    const {client, close} = await setup.open();
+    const {client, close} = await setup.openAdopted(transport);
     // A declared Number(16,2) is the same exact Decimal Contract domain.
     // Checking the explicit original view does not make a provider request.
     const before = setup.org.seen.length;
@@ -2200,8 +2259,8 @@ test('Salesforce Numbers reach the Named Result as their exact declared decimals
     await close();
   });
 
-test('a Number beyond its declared scale fails the acquisition, typed',
-  async t => {
+testAdoptedSource('a Number beyond its declared scale fails the acquisition, typed',
+  async (t, transport) => {
     const stored = [
       {Id: 'a00000000000001', Name: 'record-1', External_Key__c: 'key-1',
         Amount__c: numberText('12.34')},
@@ -2210,11 +2269,12 @@ test('a Number beyond its declared scale fails the acquisition, typed',
     const setup = await installation(t, {numberFields: true,
       storedRecords: stored});
     await setup.publish();
-    const {client, close} = await setup.open();
+    const {client, close} = await setup.openAdopted(transport);
     const execution = await client.startSource(numberProgram, {format: 'json',
       submissionRef: client.newSubmission({nonce: 'number-violation'})});
     assert.equal((await execution.wait()).status, 'failed');
     await assert.rejects(execution.result('records').all());
+    assert.equal(setup.queries().length, 1);
     await close();
     const {adapter, common, openAccounted} = await installedAdapter(setup, numberProgram);
     try {
