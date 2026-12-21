@@ -69,6 +69,7 @@ pub fn prepare_native_local_journal_capture_with_original_resources(
     signing_installations: [],
     initial_signing: None,
     delivery_turn: @async.Mutex(),
+    file_site_placement: None,
     read_operation: @host.client_journal_read_operation_idle(),
     read_material: None,
     read_accounts: None,

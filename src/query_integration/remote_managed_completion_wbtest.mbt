@@ -35,13 +35,15 @@ fn remote_completion_owner() -> @lower.BoundPrepared {
 }
 
 ///|
-fn remote_completion_request() -> @remote.DispatchRequest {
+fn remote_completion_request(
+  dispatch_id~ : String = "dispatch-a",
+) -> @remote.DispatchRequest {
   @remote.prepare_dispatch_request(
     "coordinator-a",
     remote_completion_cid("0"),
     "task-a",
     1,
-    "dispatch-a",
+    dispatch_id,
     "site-a",
     1,
     remote_completion_cid("a"),
@@ -186,13 +188,14 @@ fn start_remote_completion_test_execution(
   run : @strategy.CapturedDAG,
   input : @execution.ProducerRead,
   registration_name~ : String = "local",
+  managed~ : Bool = false,
 ) -> @strategy.TaskExecution {
-  let request = @connector.prepare_fixed_compute_request([input], {
+  let capacity : @connector.FixedComputeCapacity = {
     contract_cid: "sha256:7d59718b965451d8a19ccf7095b92777ba0cdd8c3bb71f437ab387801fe7271f",
     max_rows: 10,
     max_value_bytes: 100,
     common_fragment: None,
-  }).unwrap()
+  }
   let registry = @connector.prepare_capability_registry(
     [
       {
@@ -205,58 +208,114 @@ fn start_remote_completion_test_execution(
     1,
     100,
   ).unwrap()
-  let prepared = @connector.bind_compute_candidate(
-    @connector.capability_registration_at(registry, 0).unwrap(),
-    request,
-    (),
-    1,
-    [{ work_slots: [0], milliseconds: Some(1L), }],
-    { transfer_bytes: Some(0L), retained_bytes: Some(8L), money_units: None, },
-    10,
-  ).unwrap()
-  guard @connector.choose_fixed_compute_candidate(
-      registry,
-      request,
-      [@connector.prepared_compute_candidate(prepared)],
-      None,
-      10,
-    ).unwrap()
-    is Proposed(choice) else {
-    abort("remote test candidate")
+  let registration = @connector.capability_registration_at(registry, 0).unwrap()
+  let estimates : Array[@cost.SerialEstimateLine] = [
+    { work_slots: [0], milliseconds: Some(1L), },
+  ]
+  let quantities : @connector.QueryQuantities = {
+    transfer_bytes: Some(0L),
+    retained_bytes: Some(8L),
+    money_units: None,
+  }
+  let bounds : @connector.ExecutionCapacity = {
+    transfer_bytes: 0L,
+    retained_bytes: 8L,
+    scratch_bytes: 0L,
+    execution_bytes: 0L,
   }
   let settled = Ref(false)
-  let bound = @connector.bind_prepared_materializing_execution(
-    choice,
-    prepared,
-    {
-      transfer_bytes: 0L,
-      retained_bytes: 8L,
-      scratch_bytes: 0L,
-      execution_bytes: 0L,
-    },
-    [],
-    fn(_) {
-      let operations : @connector.ExecutionLifecycleOperations[
-        @strategy.RunIssue,
-      ] = {
-        cancel: fn() { () },
-        dispose: fn() { () },
-        settled: fn() { settled.val = true },
-        scratch_released: fn() { true },
-        retention_released: fn() { true },
-        released: fn() { () },
-        ready: fn() {
-          if settled.val {
-            Ok(())
-          } else {
-            Err(@strategy.RunIssue::NotReady)
-          }
+  let lifecycle = fn(
+    _ : Unit,
+  ) -> Result[
+    (Unit, @connector.ExecutionLifecycleOperations[@strategy.RunIssue]),
+    @strategy.RunIssue,
+  ] {
+    Ok(
+      (
+        (),
+        {
+          cancel: () => (),
+          dispose: () => (),
+          settled: () => settled.val = true,
+          scratch_released: () => true,
+          retention_released: () => true,
+          released: () => (),
+          ready: () => {
+            if settled.val {
+              Ok(())
+            } else {
+              Err(@strategy.NotReady)
+            }
+          },
         },
-      }
-      Ok(((), operations))
-    },
-  ).unwrap()
-  @strategy.start_captured_materializing_execution(run, 1, bound).unwrap().1
+      ),
+    )
+  }
+  if managed {
+    let owner = @strategy.graph_task_owner(@strategy.captured_dag_graph(run), 1).unwrap()
+    let request : @connector.ManagedFixedComputeRequest[Int32] = @connector.prepare_managed_fixed_compute_request_for_bindings(
+      owner,
+      [@execution.ordinary_relation_input_binding(input)],
+      capacity,
+      @strategy.captured_next_managed_obligations(run, 100).unwrap(),
+    ).unwrap()
+    let prepared = @connector.bind_managed_compute_candidate(
+      registration,
+      request,
+      (),
+      1,
+      estimates,
+      quantities,
+      10,
+    ).unwrap()
+    guard @connector.choose_managed_fixed_compute_candidate(
+        registry,
+        request,
+        [@connector.prepared_managed_compute_candidate(prepared)],
+        None,
+        10,
+      ).unwrap()
+      is Proposed(choice) else {
+      abort("remote managed test candidate")
+    }
+    let bound = @connector.bind_prepared_managed_execution(
+      choice,
+      prepared,
+      bounds,
+      [],
+      lifecycle,
+    ).unwrap()
+    @strategy.start_captured_managed_execution(run, 1, bound).unwrap().1
+  } else {
+    let request = @connector.prepare_fixed_compute_request([input], capacity).unwrap()
+    let prepared = @connector.bind_compute_candidate(
+      registration,
+      request,
+      (),
+      1,
+      estimates,
+      quantities,
+      10,
+    ).unwrap()
+    guard @connector.choose_fixed_compute_candidate(
+        registry,
+        request,
+        [@connector.prepared_compute_candidate(prepared)],
+        None,
+        10,
+      ).unwrap()
+      is Proposed(choice) else {
+      abort("remote test candidate")
+    }
+    let bound = @connector.bind_prepared_materializing_execution(
+      choice,
+      prepared,
+      bounds,
+      [],
+      lifecycle,
+    ).unwrap()
+    @strategy.start_captured_materializing_execution(run, 1, bound).unwrap().1
+  }
 }
 
 ///|
@@ -305,11 +364,10 @@ test "remote proof creates one exact common managed completion" {
     @remote_completion.bind_remote_managed_completion_attempt(port, attempt),
   )
   let (coordinator, output) = remote_completion_proof(request, profile_cid)
-  let completed = @remote_completion.finish_remote_managed_completion(port, {
-    coordinator,
-    output,
-    material: "opaque-handle-a",
-  }).unwrap()
+  let (completed, material) = @remote_completion.finish_remote_managed_completion(
+    port,
+    { coordinator, output, material: "opaque-handle-a", },
+  ).unwrap()
   assert_true(checked_physical.val)
   assert_true(
     @execution.managed_completed_output_matches_port(
@@ -322,12 +380,31 @@ test "remote proof creates one exact common managed completion" {
     @execution.managed_completed_output_matches_attempt(completed, attempt),
   )
   assert_eq(@execution.managed_completed_output_row_count(completed), 2)
+  assert_true(
+    @execution.managed_completed_output_matches_material(completed, material),
+  )
+  assert_eq(
+    @execution.managed_retained_output_payload(material),
+    Some("opaque-handle-a"),
+  )
+  assert_eq(
+    @execution.managed_completed_output_payload(completed),
+    Some("opaque-handle-a"),
+  )
   assert_eq(
     @execution.managed_completed_output_storage_bytes(completed),
     Some(8L),
   )
+  assert_true(@execution.revoke_unpublished_managed_completed_output(completed))
+  assert_eq(@execution.managed_completed_output_payload(completed), None)
+  assert_eq(
+    @execution.managed_retained_output_payload(material),
+    Some("opaque-handle-a"),
+  )
   live.val = false
   assert_false(@execution.managed_completed_output_available(completed))
+  assert_eq(@execution.managed_retained_output_payload(material), None)
+  assert_eq(@execution.managed_completed_output_payload(completed), None)
 }
 
 ///|
@@ -411,7 +488,12 @@ test "Site evidence without Coordinator commit cannot complete a task" {
 test "remote completion commits only its selected task and registration" {
   let (run, _) = captured_graph_fixture()
   let input = @strategy.captured_task_input(run, 1, 100, 10000).unwrap()
-  let execution = start_remote_completion_test_execution(run, input)
+  let execution = start_remote_completion_test_execution(
+    run,
+    input,
+    managed=true,
+  )
+  let inputs = @strategy.task_execution_managed_input_bindings(run, execution).unwrap()
   let owner = @strategy.graph_task_owner(@strategy.captured_dag_graph(run), 1).unwrap()
   let request = remote_completion_request()
   let profile = @execution.selected_managed_execution_profile()
@@ -444,20 +526,34 @@ test "remote completion commits only its selected task and registration" {
         None
       }
     },
-    inputs=[input],
+    common_inputs=inputs,
   ).unwrap()
-  assert_true(
-    @remote_completion.bind_remote_managed_completion_task(port, run, execution),
-  )
-  @strategy.settle_task_execution(run, execution, true).unwrap()
   let (coordinator, output) = remote_completion_proof(request, profile_cid)
-  let completed = @remote_completion.finish_remote_managed_task_completion(
-    port,
-    run,
-    execution,
-    { coordinator, output, material: "opaque-handle-a", },
-  ).unwrap()
+  let proof : @remote_completion.RemoteManagedCompletionProof[String] = {
+    coordinator,
+    output,
+    material: "opaque-handle-a",
+  }
+  let complete = (task, dispatch) => {
+    @remote_completion.finish_remote_managed_task_completion(
+      port, run, task, execution, dispatch, proof,
+    )
+  }
+  assert_true(complete(0, request) is Err(Task(NotReady)))
+  assert_true(
+    complete(1, remote_completion_request(dispatch_id="other-dispatch"))
+    is Err(Task(NotReady)),
+  )
+  assert_false(@strategy.captured_task_completed(run, 1))
+  @strategy.begin_task_execution_use(run, execution).unwrap()
+  let (completed, material) = complete(1, request).unwrap()
+  assert_true(
+    @execution.managed_completed_output_matches_material(completed, material),
+  )
   assert_true(@strategy.captured_task_completed(run, 1))
+  assert_true(
+    @execution.managed_completed_output_matches_common_inputs(completed, inputs),
+  )
   assert_true(
     @strategy.captured_managed_task_output_matches(
       run,
@@ -497,10 +593,11 @@ test "remote completion commits only its selected task and registration" {
     },
     inputs=[foreign_input],
   ).unwrap()
-  assert_false(
-    @remote_completion.bind_remote_managed_completion_task(
-      foreign_port, foreign_run, foreign_execution,
-    ),
+  assert_true(
+    @remote_completion.finish_remote_managed_task_completion(
+      foreign_port, foreign_run, 1, foreign_execution, request, proof,
+    )
+    is Err(Task(NotReady)),
   )
   assert_false(@strategy.captured_task_completed(foreign_run, 1))
 }

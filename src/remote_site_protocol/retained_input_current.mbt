@@ -29,6 +29,18 @@ pub fn remote_poll_retained_input_current_json(
   plan : RemoteRetainedInputPlan,
   query_id : String,
 ) -> Result[String, DispatchIssue] {
+  prepare_remote_poll_retained_input_current(plan, query_id).map(value => {
+    value.1
+  })
+}
+
+///|
+/// Construct the typed challenge alongside its canonical wire for admission
+/// of the peer's reply.
+pub fn prepare_remote_poll_retained_input_current(
+  plan : RemoteRetainedInputPlan,
+  query_id : String,
+) -> Result[(RemotePollRetainedCurrent, String), DispatchIssue] {
   let size = @utf8.encode(query_id).length()
   if size < 1 || size > 256 {
     return Err(InvalidDispatch)
@@ -54,7 +66,8 @@ pub fn remote_poll_retained_input_current_json(
       @encode.string_value(writer, value)
     }
     @encode.end_object(writer)
-    Ok(@encode.finish(writer))
+    let query = { handoff: { intent: plan.intent, plan, }, query_id, }
+    Ok((query, @encode.finish(writer)))
   } catch {
     _ => Err(InvalidDispatch)
   }

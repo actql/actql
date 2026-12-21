@@ -78,7 +78,7 @@ pub fn settle_site_transfer_source(SiteTransfer) -> Bool
 
 pub fn site_available(ExecutionSite) -> Bool
 
-pub fn site_binding_current(ExecutionSite, Int32, String) -> Bool
+pub fn site_binding_current(ExecutionSite, Int32, String, key? : String?) -> Bool
 
 pub fn site_capacity_supports(ExecutionSite, Int64, Int64) -> Bool
 

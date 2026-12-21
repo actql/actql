@@ -100,13 +100,21 @@ function requireHostOperationReply<T>(reply: MoonResult<T, string | OperationIss
     new ClientError(code, {cause, status: clientErrorHttpStatus(code)}));
 }
 
-// Local and HTTPS open the same packaged Host. Keep the physical file and
-// compiler entry here so a caller cannot select another bundle or Journal.
+type HostModule = {instantiate(inputs: {hashSeed: number}): unknown};
+type HostComponent = typeof import('../../adapters/host-node/installed-host-component.mjs');
+let installedHostModule: Promise<Readonly<{module: HostModule;
+  componentCid: string | undefined}>> | undefined;
+
+async function loadOriginalHostModule() {
+  const boundary = new URL('./adapters/host-node/installed-host-component.mjs', import.meta.url);
+  const {loadInstalledHostComponent}: HostComponent = await import(boundary.href);
+  return loadInstalledHostComponent<HostModule>();
+}
+
+// Each Host instantiates the same loaded module with its own hash seed.
 export async function loadInstalledNodeHostAbi<Host>() {
-  const core = new URL('./_build/js/release/build/client_values_host_abi/client_values_host_abi.js',
-    import.meta.url);
-  const {instantiate}: {instantiate: (inputs: {hashSeed: number}) => Host} = await import(core.href);
-  return instantiate({hashSeed: randomBytes(4).readInt32LE()});
+  const {module, componentCid} = await (installedHostModule ??= loadOriginalHostModule());
+  return {host: module.instantiate({hashSeed: randomBytes(4).readInt32LE()}) as Host, componentCid};
 }
 
 export async function loadInstalledNodeRuntimeOriginals() {
@@ -129,7 +137,7 @@ async function openInstalledLocalHost(options: Options, ownedByClient: boolean) 
   const frames = new URL('./adapters/host-node/in-process-result.mjs', import.meta.url);
   const duckdb = new URL('./adapters/connectors/duckdb/node/native-runtime.mjs', import.meta.url);
   const registeredSdk = new URL('./adapters/host-node/verified-model-sdk.mjs', import.meta.url);
-  const host = await loadInstalledNodeHostAbi<HostPort>();
+  const {host, componentCid} = await loadInstalledNodeHostAbi<HostPort>();
   const selected = host.clientAdmitInstalledLocalOptions(options);
   if (selected.$tag === 0) {
     const {_0: code, _1: field} = selected._0;
@@ -168,7 +176,7 @@ async function openInstalledLocalHost(options: Options, ownedByClient: boolean) 
       Object.getOwnPropertyDescriptor(options.installation, 'resolveSourceSecret')?.value;
     site = await initializeInstalledSite(host, original, async (): Promise<SiteRuntime> => import(siteRuntime.href),
       observe, prepareInstalledNodeModelHttp,
-      {runtimeUrl: siteRuntime, ...(resolveSecret === undefined ? {} : {resolveSecret})});
+      {runtimeUrl: siteRuntime, ...(resolveSecret === undefined ? {} : {resolveSecret})}, componentCid);
     if (host.clientInstalledLocalRegisteredSdkSelected(selected._0)) {
       const loader: RegisteredSdk = await import(registeredSdk.href);
       const registrations = Object.getOwnPropertyDescriptor(options.installation!, 'modelSdkRegistrations')!.value;

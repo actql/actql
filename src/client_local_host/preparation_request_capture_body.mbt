@@ -9,6 +9,119 @@ let captured_run_read_slot_bytes : Int64 = @execution.preparation_representation
 ).unwrap()
 
 ///|
+/// A selected execution Site needs this Run's original Task material.
+pub(all) struct ClientCapturedTaskMaterialsSelection {
+  compiled : @publication_host.ClientCompiledRun
+  definition : @publication.PublicationContract
+  retain : (@publication_host.ClientLocalNodeCapturedTaskFirstWriteMaterials) -> Unit
+}
+
+///|
+fn[I] construct_request_capture_task_materials(
+  owner : ClientRequestPreparation[I],
+  input : I,
+  capacity : @resources.PreparationCapacity[
+    I,
+    @publication_host.PreparedClientProgram,
+  ],
+  plan : ClientInstalledManagedCapturePlan,
+  selected : ClientCapturedTaskMaterialsSelection,
+) -> @publication_host.ClientLocalNodeCapturedTaskFirstWriteMaterials raise ClientRequestProgramPlanIssue {
+  guard owner.native_parameters_ready &&
+    plan.compilation is Some(Tasks(_) as compilation) &&
+    @publication_host.client_compiled_run_matches_pure_compilation(
+      selected.compiled,
+      plan.prepared,
+      compilation,
+    ) else {
+    raise Preparation(ForeignOriginal)
+  }
+  let current = () => {
+    owner.phase == Selecting &&
+    owner.program_captured is Some(original) &&
+    physical_equal(original, plan) &&
+    owner.input is Some(original_input) &&
+    physical_equal(original_input, input)
+  }
+  let material = construct_request_original_materials_owned(
+    owner,
+    input,
+    capacity,
+    current,
+    fund => {
+      @publication_host.issue_original_client_captured_task_run_materials(
+        plan.request,
+        selected.compiled,
+        selected.definition,
+        owner.native_parameters,
+        fund,
+      ).map_err(issue => TaskMaterials(issue))
+    },
+  )
+  // The wire and the first Write's chunk bytes coexist until admission. Fund
+  // the existing row constructor on the same preparation before transfer.
+  owner.phase = Selecting
+  let packet : Result[
+    @publication_host.ClientLocalNodeCapturedTaskFirstWriteMaterials,
+    ClientRequestProgramPlanIssue,
+  ] = preparation_module_call(
+    () => {
+      let mut refusal = None
+      let result = @publication_host.prepare_client_local_node_captured_task_first_write_materials(
+        material,
+        (retained, scratch) => {
+          match
+            fund_request_capture_task_packet(capacity, input, retained, scratch) {
+            Ok(_) => true
+            Err(issue) => {
+              refusal = Some(issue)
+              false
+            }
+          }
+        },
+        current,
+      )
+      if refusal is Some(issue) {
+        return Err(Preparation(issue))
+      }
+      result.map_err(issue => {
+        let cause : @publication_host.ClientValuesRunMaterialsIssue = match
+          issue {
+          CapacityExceeded => MaterialsConstructionRefused("journal_materials")
+          Encoding => MaterialsMalformed
+        }
+        ClientRequestProgramPlanIssue::TaskMaterials(Input(cause))
+      })
+    },
+    () => if owner.phase == Selecting { owner.phase = ProgramPlanReserved },
+  )
+  packet.unwrap_or_error()
+}
+
+///|
+fn[I] fund_request_capture_task_packet(
+  capacity : @resources.PreparationCapacity[
+    I,
+    @publication_host.PreparedClientProgram,
+  ],
+  input : I,
+  retained : Int64,
+  scratch : Int64,
+) -> Result[Unit, ClientRequestPreparationIssue] {
+  @resources.preparation_capacity_working_extents(capacity, input)
+  .map_err(issue => ClientRequestPreparationIssue::Capacity(issue))
+  .bind(extent => {
+    guard journal_material_funding_extent(extent, retained, scratch)
+      is Some((next_held, next_peak)) else {
+      return Err(Policy)
+    }
+    @resources.reserve_working_preparation_phase(
+      capacity, input, next_held, next_peak,
+    ).map_err(issue => Capacity(issue))
+  })
+}
+
+///|
 /// Complete the actual captured Plan on the existing Pure prepared capacity.
 /// The Run fields/manager borrow own its Plan dependency until actual cleanup.
 fn[I] complete_request_capture_preparation(

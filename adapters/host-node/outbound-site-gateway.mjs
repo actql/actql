@@ -1,5 +1,6 @@
-import {createHash} from 'node:crypto';
+import {createHash, X509Certificate} from 'node:crypto';
 import {createServer} from 'node:https';
+import {bindDirectTransferHttps} from '../site-node/https-direct-transfer.mjs';
 import {projectRemoteDispatchResponse} from './remote-site-client.mjs';
 
 const fail = (code, cause) => {
@@ -8,7 +9,7 @@ const fail = (code, cause) => {
 const text = value => typeof value === 'string' && value.length > 0;
 const genericResponseOperations = new Set(['dispatch', 'query', 'cancel', 'release']);
 
-async function readBounded(request, maxBytes) {
+async function readBoundedBytes(request, maxBytes) {
   const announced = request.headers['content-length'];
   if (announced !== undefined &&
       (!/^(0|[1-9][0-9]*)$/.test(announced) ||
@@ -22,7 +23,11 @@ async function readBounded(request, maxBytes) {
     if (length > maxBytes) fail('RemoteControlBodyTooLarge');
     chunks.push(chunk);
   }
-  return Buffer.concat(chunks, length).toString('utf8');
+  return Buffer.concat(chunks, length);
+}
+
+async function readBounded(request, maxBytes) {
+  return (await readBoundedBytes(request, maxBytes)).toString('utf8');
 }
 
 function replyJson(response, status, body) {
@@ -47,6 +52,8 @@ function replyCanonical(response, body) {
 
 const bindingKey = (siteKey, siteGeneration) =>
   `${siteKey.length}:${siteKey}:${siteGeneration}`;
+const retainedPollKey = (operation, identity, envelope) =>
+  `${operation}:${identity}:${createHash('sha256').update(envelope).digest('hex')}`;
 
 function checkedBinding(value) {
   if (value === null || typeof value !== 'object' || !text(value.siteKey) ||
@@ -57,6 +64,248 @@ function checkedBinding(value) {
   return Object.freeze({
     siteKey: value.siteKey,
     siteGeneration: value.siteGeneration,
+  });
+}
+
+// Certificate parsing stays at the physical TLS boundary. The shared Host
+// associates this fingerprint with the already adopted Site Journal binding.
+export function outboundSiteCertificateFingerprint(certificate) {
+  try {
+    return new X509Certificate(certificate).fingerprint256;
+  } catch {
+    return '';
+  }
+}
+
+// The admitted projection is returned after the original Host Read. Its peer
+// bindings are already checked; the adapter only converts TLS server inputs.
+export function startAdoptedHttpsOutboundSiteGateway(material, operations) {
+  return startHttpsOutboundSiteGateway({
+    ...operations,
+    host: material.host ?? operations.host,
+    port: material.port ?? operations.port,
+    key: material.key,
+    cert: material.cert,
+    ca: material.ca,
+    siteAuthorities: new Map(material.peers.map(peer => [
+      peer.fingerprint,
+      {siteKey: peer.site_key, siteGeneration: peer.site_generation},
+    ])),
+    bearerAuthorities: new Map(),
+    prepareRetainedConsumerCurrent: undefined,
+  });
+}
+
+async function listenSiteSocket(server, host, port) {
+  server.on('clientError', (_error, socket) => socket.destroy());
+  await new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(port, host, () => {
+      server.off('error', reject);
+      resolve();
+    });
+  });
+  const address = server.address();
+  if (address === null || typeof address === 'string') {
+    server.close();
+    fail('OutboundSiteGatewayAddressUnavailable');
+  }
+  return address.port;
+}
+
+function closeSiteSocket(server) {
+  return new Promise((resolve, reject) => server.close(error => {
+    if (error) reject(error);
+    else resolve();
+  }));
+}
+
+function siteHeader(request, name) {
+  const value = request.headers[name];
+  return typeof value === 'string' ? value : '';
+}
+
+async function listenAdoptedDirectReturn(material, borrowBody) {
+  const {output} = material;
+  const location = new URL(output.origin);
+  if (location.protocol !== 'https:' || location.username || location.password ||
+      location.pathname !== '/' || location.search || location.hash) {
+    fail('InvalidOutboundSiteBinding');
+  }
+  const peer = material.peers.find(candidate => candidate.site_key === output.source_site_key &&
+    candidate.site_generation === output.source_site_generation);
+  if (peer === undefined) fail('InvalidOutboundSiteBinding');
+  const hostname = location.hostname.startsWith('[')
+    ? location.hostname.slice(1, -1) : location.hostname;
+  let closed = false;
+  let closing;
+  const server = createServer({
+    key: material.key, cert: material.cert, ca: material.ca,
+    requestCert: true, rejectUnauthorized: true, minVersion: 'TLSv1.3',
+  }, async (request, response) => {
+    try {
+      const certificate = request.socket.getPeerCertificate();
+      if (!request.socket.authorized || certificate.fingerprint256 !== peer.fingerprint) {
+        replyJson(response, 404, {error: 'not_found'});
+        return;
+      }
+      const loan = borrowBody(peer, request.method ?? '', request.url ?? '',
+        siteHeader(request, 'actql-transfer-cid'), siteHeader(request, 'actql-manifest-cid'),
+        siteHeader(request, 'actql-transfer-observe-material') === '1');
+      if (loan.$tag === 0) {
+        replyJson(response, loan._0, {error: 'not_found'});
+        return;
+      }
+      const {exact_bytes, receive} = loan._0;
+      if (!Number.isSafeInteger(exact_bytes) || exact_bytes < 0 || exact_bytes > 2147483647) {
+        fail('RemoteControlBodyTooLarge');
+      }
+      const body = await readBoundedBytes(request, exact_bytes);
+      const reply = receive(body);
+      response.writeHead(reply.status, {
+        'content-type': 'application/json',
+        'content-length': String(reply.body.byteLength),
+        'cache-control': 'no-store',
+      });
+      response.end(reply.body);
+    } catch (error) {
+      if (response.headersSent || response.destroyed) response.destroy(error);
+      else if (error?.code === 'RemoteControlBodyTooLarge') {
+        replyJson(response, 409, {error: 'transfer_rejected'});
+      } else {
+        replyJson(response, 503, {error: 'transfer_unavailable'});
+      }
+    }
+  });
+  server.once('close', () => { closed = true; });
+  await listenSiteSocket(server, hostname, Number(location.port || '443'));
+  return Object.freeze({
+    async close() {
+      if (closed) return true;
+      closing ??= closeSiteSocket(server);
+      try {
+        await closing;
+        return closed;
+      } finally {
+        closing = undefined;
+      }
+    },
+  });
+}
+
+// The common Host lends the admitted credentials and keeps the close port.
+// The physical factory retains its own partial acquisition on refusal.
+export async function initializeAdoptedPlacedFileSite(abi, original, operations, physical, openBundleJournal) {
+  let gateway;
+  let owner;
+  let directReturn;
+  const result = await abi.clientInitializeInstalledFileSite(original,
+    outboundSiteCertificateFingerprint,
+    async material => {
+      gateway = await startAdoptedHttpsOutboundSiteGateway(material, operations);
+      owner = physical;
+      const input = material.input;
+      const exchangeInput = input === undefined ? undefined : bindDirectTransferHttps({
+        origin: input.origin, key: input.key, cert: input.cert, ca: input.ca,
+        peerFingerprint: input.peer_fingerprint,
+      });
+      const ports = await owner.prepare(gateway, material.output);
+      if (material.output.route === 'direct') {
+        directReturn = await listenAdoptedDirectReturn(material, (peer, ...request) =>
+          gateway.borrowDirectReturnBody(peer.site_key, peer.site_generation, request,
+            (...facts) => abi.clientBorrowPlacedDirectBody(...facts)));
+      }
+      const transport = bindPlacedFileGatewayDelivery(gateway, (...facts) =>
+        abi.clientInstalledFileRetainedConsumerCurrentQuery(...facts));
+      const admissionGateway = gateway;
+      return {synchronous: ports.synchronous,
+        transport: {...transport, sealStoredOutput: ports.sealStoredOutput,
+          observeSiteAdmission(siteKey, siteGeneration, requestCid, envelope, timeoutMilliseconds, admit) {
+            return admissionGateway.observeSiteAdmission({
+              siteKey, siteGeneration, requestCid, envelope, timeoutMilliseconds, admit,
+            });
+          }}, exchangeInput};
+    },
+    async () => {
+      if (owner !== undefined) {
+        if (await owner.close() !== true) return false;
+        owner = undefined;
+      }
+      if (directReturn !== undefined) {
+        if (await directReturn.close() !== true) return false;
+        directReturn = undefined;
+      }
+      if (gateway !== undefined) {
+        if (await gateway.close() !== true) return false;
+        gateway = undefined;
+      }
+      return true;
+    }, openBundleJournal);
+  return placedFileReply(result);
+}
+
+// Convert the installed Work's ABI replies at the physical boundary.
+const placedFileReply = reply => {
+  if (reply.$tag === 0) throw reply._0;
+  return reply._0;
+};
+
+export function bindPlacedFileGatewayDelivery(gateway, borrowCurrent) {
+  const observations = (receive, current) => ({
+    receiveOriginalObservation: ({binding, response}) =>
+      placedFileReply(receive(binding.siteKey, binding.siteGeneration, response)),
+    prepareRetainedConsumerCurrent: ({binding, consumerCid, queryId}) => {
+      const prepared = placedFileReply(borrowCurrent(current, consumerCid,
+        binding.siteKey, binding.siteGeneration, queryId));
+      if (prepared === undefined) return undefined;
+      return {dispatch: prepared.dispatch, envelope: prepared.envelope,
+        admit: ({wire, cid}) => placedFileReply(prepared.admit(wire, cid))};
+    },
+  });
+  return Object.freeze({
+    async planOutput(poll, signal) {
+      const reply = await gateway.plan({
+        dispatch: poll.dispatch, intent: poll.intent, subject: poll.subject,
+        envelope: poll.envelope,
+        maxChunks: poll.max_chunks, maxManifestBytes: poll.max_manifest_bytes,
+        maxReferencedBytes: poll.max_referenced_bytes, signal,
+        receiveOriginal: ({body}) => placedFileReply(poll.admit(body)),
+      });
+      return reply.originalObservation;
+    },
+    async reportOutput(poll, signal) {
+      const reply = await gateway.output({
+        dispatch: poll.dispatch, intent: poll.intent, payloadRequest: poll.payload_request,
+        transferRequest: poll.transfer_request, envelope: poll.envelope,
+        observeOnly: poll.observe_only, directDelivery: poll.direct ? poll.delivery : undefined,
+        signal, receiveOriginal: ({body}) => {
+          const originalObservation = placedFileReply(poll.admit(body));
+          return {outputAckWire: originalObservation.wire, originalObservation};
+        },
+      });
+      return reply.originalObservation;
+    },
+    async send(dispatchEnvelope, receive, current, signal) {
+      const reply = await gateway.dispatch({dispatchEnvelope, signal,
+        ...observations(receive, current)});
+      return reply.originalObservation;
+    },
+    async observe(dispatch, receive, current, signal) {
+      const reply = await gateway.query({dispatch, signal, ...observations(receive, current)});
+      return reply.originalObservation;
+    },
+    prepareCleanup(dispatch, release, receive, confirmed) {
+      const offer = release ? gateway.release : gateway.cancel;
+      const receiveOriginalObservation = ({binding, response}) => {
+        const original = placedFileReply(receive(binding.siteKey, binding.siteGeneration, response));
+        const check = () => confirmed(original);
+        return release ? {canRetireReleaseDelivery: check} : {canRetireCancellationDelivery: check};
+      };
+      return async signal => {
+        await offer({dispatch, signal, receiveOriginalObservation});
+        return true;
+      };
+    },
   });
 }
 
@@ -75,7 +324,7 @@ export async function startHttpsOutboundSiteGateway({
   receiveObservation,
   retainedInput,
   receiveRetainedInput,
-  readRetainedConsumerCurrent,
+  prepareRetainedConsumerCurrent,
   maxRequestBytes = 65_536,
   maxPendingDispatches = 1024,
   idlePollMilliseconds = 1000,
@@ -108,10 +357,9 @@ export async function startHttpsOutboundSiteGateway({
             'retainedInputTransferEnvelope', 'admitRetainedInputResult']
             .some(name => typeof retainedInput[name] !== 'function') ||
           typeof receiveRetainedInput !== 'function')) ||
-      (readRetainedConsumerCurrent !== undefined &&
-        (typeof readRetainedConsumerCurrent !== 'function' ||
-          typeof retainedInput?.prepareRetainedConsumerCurrentQuery !== 'function' ||
-          typeof retainedInput?.retainedInputCurrentReplyFacts !== 'function')) ||
+      (prepareRetainedConsumerCurrent !== undefined &&
+        (typeof prepareRetainedConsumerCurrent !== 'function' ||
+          typeof receiveRetainedInput !== 'function')) ||
       !Number.isSafeInteger(maxRequestBytes) || maxRequestBytes <= 0 ||
       !Number.isSafeInteger(maxPendingDispatches) ||
       maxPendingDispatches <= 0 ||
@@ -121,6 +369,7 @@ export async function startHttpsOutboundSiteGateway({
   }
   const bindings = new Map();
   const fingerprints = new Map();
+  const certificateBindings = new Set();
   for (const [fingerprint, raw] of siteAuthorities) {
     if (!text(fingerprint)) fail('InvalidOutboundSiteBinding');
     const binding = checkedBinding(raw);
@@ -128,6 +377,7 @@ export async function startHttpsOutboundSiteGateway({
     if (bindings.has(key)) fail('DuplicateOutboundSiteBinding');
     bindings.set(key, binding);
     fingerprints.set(fingerprint, binding);
+    certificateBindings.add(binding);
   }
   // A Site may instead authenticate with a bearer credential; only the
   // SHA-256 of each accepted credential is held here.
@@ -144,6 +394,7 @@ export async function startHttpsOutboundSiteGateway({
   // Dispatch envelopes that also carry run materials, by dispatch identity.
   const materialsEnvelopes = new Map();
   const pollWaiters = new Map();
+  const currentReads = new AbortController();
   let sequence = 0;
   let admissionClosed = false;
   let listenerClosed = false;
@@ -185,7 +436,7 @@ export async function startHttpsOutboundSiteGateway({
   const entryFor = (
     dispatch,
     operation,
-    inputBindingBody,
+    delivery,
     outputIntent,
     payloadRequest,
     transferRequest,
@@ -194,25 +445,61 @@ export async function startHttpsOutboundSiteGateway({
     retained,
   ) => {
     const identity = control.identity(dispatch);
-    const key = `${operation}:${identity}`;
-    const outputEnvelope = operation === 'output'
+    const key = retained?.envelope !== undefined
+      ? retainedPollKey(operation, identity, retained.envelope)
+      : `${operation}:${identity}`;
+    const inputBindingBody = delivery?.inputBindingBody;
+    const suppliedEnvelope = delivery?.dispatchEnvelope;
+    const receiveOriginalObservation = delivery?.receiveOriginalObservation;
+    const receiveOriginalOutput = delivery?.receiveOriginalOutput;
+    const directDelivery = delivery?.directDelivery;
+    if (receiveOriginalOutput !== undefined && typeof receiveOriginalOutput !== 'function') {
+      fail('InvalidOutboundOutputReceiver');
+    }
+    if (receiveOriginalObservation !== undefined &&
+        typeof receiveOriginalObservation !== 'function') {
+      fail('InvalidOutboundObservationReceiver');
+    }
+    const prepareWorkCurrent = delivery?.prepareRetainedConsumerCurrent;
+    if (prepareWorkCurrent !== undefined &&
+        (typeof prepareWorkCurrent !== 'function' ||
+          receiveOriginalObservation === undefined ||
+          typeof receiveRetainedInput !== 'function')) {
+      fail('InvalidOutboundRetainedInputReceiver');
+    }
+    const savedEnvelope = operation === 'dispatch'
+      ? materialsEnvelopes.get(identity)
+      : undefined;
+    const outputEnvelope = delivery?.outputEnvelope ?? (operation === 'output'
       ? control.pollOutputJson(dispatch, outputIntent)
       : operation === 'plan'
         ? control.pollOutputPlanJson(dispatch, outputIntent)
-        : undefined;
+        : undefined);
     const outputExpected = operation === 'output'
       ? control.outputExpectedIdentity(payloadRequest, transferRequest)
       : undefined;
-    const retainedEnvelope = operation === 'retained-plan'
+    const retainedEnvelope = retained?.envelope ?? (operation === 'retained-plan'
       ? retainedInput.retainedInputPlanEnvelope(retained.intent)
       : operation === 'retained-transfer'
         ? retainedInput.retainedInputTransferEnvelope(retained.plan)
-        : operation === 'retained-current'
-          ? retainedInput.retainedInputCurrentEnvelope(retained.query)
-          : undefined;
+        : undefined);
     let entry = pending.get(key);
+    if (suppliedEnvelope !== undefined &&
+        ((entry !== undefined && entry.envelope !== suppliedEnvelope) ||
+          (savedEnvelope !== undefined && savedEnvelope !== suppliedEnvelope))) {
+      fail('OutboundDispatchMaterialsCollision');
+    }
     if (entry !== undefined) {
-      if (retainedEnvelope !== undefined && entry.envelope !== retainedEnvelope) {
+      if (entry.receiveOriginalObservation !== receiveOriginalObservation ||
+          entry.receiveOriginalOutput !== receiveOriginalOutput ||
+          entry.directDelivery !== directDelivery ||
+          entry.prepareWorkCurrent !== prepareWorkCurrent) {
+        fail('OutboundObservationReceiverCollision');
+      }
+      if (retainedEnvelope !== undefined && (entry.envelope !== retainedEnvelope ||
+          entry.retained.returnSaved !== retained.returnSaved ||
+          entry.retained.admitOriginal !== retained.admitOriginal ||
+          entry.retained.receiveOriginal !== retained.receiveOriginal)) {
         fail('OutboundRetainedInputBindingCollision');
       }
       if (operation === 'dispatch' &&
@@ -234,6 +521,7 @@ export async function startHttpsOutboundSiteGateway({
             planLimits.maxReferencedBytes)) {
         fail('OutboundOutputPlanBindingCollision');
       }
+      if (delivery?.observeOutputOnly) entry.observationOnly = true;
       return entry;
     }
     if (admissionClosed) fail('OutboundSiteGatewayClosed');
@@ -241,7 +529,22 @@ export async function startHttpsOutboundSiteGateway({
       fail('OutboundSiteGatewayCapacityExceeded');
     }
     const siteBinding = exactBinding(dispatch);
-    const inputBinding = operation === 'dispatch'
+    if ((receiveOriginalObservation !== undefined || receiveOriginalOutput !== undefined ||
+        retained?.admitOriginal !== undefined) &&
+        !Array.from(fingerprints.values()).includes(siteBinding)) {
+      fail('OutboundSiteBindingUnavailable');
+    }
+    const originalEnvelope = suppliedEnvelope ?? savedEnvelope;
+    const output = operation === 'output'
+      ? control.admitPollOutput(outputEnvelope)
+      : operation === 'plan'
+        ? control.admitPollOutputPlan(outputEnvelope)
+        : undefined;
+    if (receiveOriginalOutput !== undefined &&
+        control.identity(control.pollOutputRequest(output)) !== identity) {
+      fail('OutboundOutputDispatchMismatch');
+    }
+    const inputBinding = operation === 'dispatch' && originalEnvelope === undefined
       ? control.prepareInputBinding(inputBindingBody)
       : undefined;
     entry = {
@@ -249,11 +552,15 @@ export async function startHttpsOutboundSiteGateway({
       dispatch,
       identity,
       inputBindingBody,
-      output: operation === 'output'
-        ? control.admitPollOutput(outputEnvelope)
-        : operation === 'plan'
-          ? control.admitPollOutputPlan(outputEnvelope)
-          : undefined,
+      receiveOriginalObservation,
+      receiveOriginalOutput,
+      directDelivery,
+      prepareWorkCurrent,
+      observationOnly: delivery?.observeOutputOnly === true,
+      oneOffer: (operation === 'dispatch' && receiveOriginalObservation !== undefined) ||
+        (operation === 'output' && receiveOriginalOutput !== undefined),
+      offered: false,
+      output,
       outputExpected,
       payloadRequest,
       transferRequest,
@@ -278,11 +585,12 @@ export async function startHttpsOutboundSiteGateway({
             ? outputEnvelope
           : retainedEnvelope !== undefined
             ? retainedEnvelope
-          : materialsEnvelopes.get(identity) ??
+          : originalEnvelope ??
             control.pollJson(dispatch, inputBinding),
       sequence: sequence++,
       waiters: new Set(),
     };
+    if (suppliedEnvelope !== undefined) materialsEnvelopes.set(identity, suppliedEnvelope);
     pending.set(key, entry);
     wakePolls(siteBinding);
     return entry;
@@ -291,7 +599,7 @@ export async function startHttpsOutboundSiteGateway({
     dispatch,
     signal,
     operation,
-    inputBindingBody,
+    delivery,
     outputIntent,
     payloadRequest,
     transferRequest,
@@ -303,7 +611,7 @@ export async function startHttpsOutboundSiteGateway({
     const entry = entryFor(
       dispatch,
       operation,
-      inputBindingBody,
+      delivery,
       outputIntent,
       payloadRequest,
       transferRequest,
@@ -316,7 +624,11 @@ export async function startHttpsOutboundSiteGateway({
       if (signal !== undefined) {
         waiter.abort = () => {
           entry.waiters.delete(waiter);
-          if (entry.retained?.discardWithoutWaiters && entry.waiters.size === 0 &&
+          // A Cancel or Release offer keeps its cleanup custody when a waiter leaves.
+          if ((entry.operation === 'dispatch' || entry.retained?.discardWithoutWaiters ||
+              (entry.operation === 'query' && entry.receiveOriginalObservation !== undefined) ||
+              entry.receiveOriginalOutput !== undefined) &&
+              entry.waiters.size === 0 &&
               pending.get(entry.key) === entry) {
             pending.delete(entry.key);
           }
@@ -346,9 +658,18 @@ export async function startHttpsOutboundSiteGateway({
   // An explicit query or cancellation of the same exact dispatch must not
   // sit behind its unresolved send (for example, after a lost acceptance).
   // Keep FIFO ordering for unrelated work and for release/output custody.
-  const nextEntry = binding => [...pending.values()]
-    .filter(entry => entry.binding === binding && !queryPreemptsDispatch(entry))
+  const nextEntry = (binding, certificateBinding) => [...pending.values()]
+    .filter(entry => entry.binding === binding && !queryPreemptsDispatch(entry) &&
+      !entry.observationOnly && !(entry.oneOffer && entry.offered) &&
+      (entry.operation !== 'site-admission' || certificateBinding === binding))
     .sort((left, right) => left.sequence - right.sequence)[0];
+
+  const retainedConsumerWaiter = ({binding, consumerCid}) => {
+    for (const operation of ['query', 'dispatch']) {
+      const entry = pending.get(`${operation}:${consumerCid}`);
+      if (entry?.binding === binding && entry.prepareWorkCurrent !== undefined) return entry;
+    }
+  };
 
   const lendRetainedCurrent = async (request, response, binding) => {
     const consumerCid = request.headers['actql-dispatch-cid'];
@@ -357,41 +678,44 @@ export async function startHttpsOutboundSiteGateway({
       replyJson(response, 404, {error: 'not_found'});
       return;
     }
-    const scope = {binding, consumerCid};
+    const scope = {binding, consumerCid, queryId};
+    const waiter = retainedConsumerWaiter(scope);
+    const prepare = waiter?.prepareWorkCurrent ?? prepareRetainedConsumerCurrent;
+    if (prepare === undefined) {
+      replyJson(response, 404, {error: 'not_found'});
+      return;
+    }
     const abort = new AbortController();
+    const signal = AbortSignal.any([abort.signal, currentReads.signal]);
     const close = () => abort.abort();
     response.once('close', close);
     try {
-      const original = readRetainedConsumerCurrent(scope);
-      if (original === undefined || original.consumer.cid !== consumerCid) {
+      signal.throwIfAborted();
+      const original = prepare(scope);
+      if (original === undefined) {
         replyJson(response, 404, {error: 'not_found'});
         return;
       }
-      const query = retainedInput.prepareRetainedConsumerCurrentQuery(original, binding, queryId);
-      const envelope = retainedInput.retainedInputCurrentEnvelope(query);
-      if (JSON.parse(envelope).dispatch_request_cid !== control.identity(original.dispatch)) {
-        fail('OutboundRetainedInputDispatchMismatch');
-      }
-      const producerReply = await waitFor(original.dispatch, abort.signal,
+      const {envelope} = original;
+      const saved = await waitFor(original.dispatch, signal,
         'retained-current', undefined, undefined, undefined, undefined, undefined, undefined,
-        {query, limits: original.limits, discardWithoutWaiters: true});
-      // The producer round trip has completed. Borrow the original scope
-      // again so a replacement or cancellation during I/O cannot be returned.
-      const latest = readRetainedConsumerCurrent(scope);
-      if (latest === undefined || latest.consumer.cid !== consumerCid) {
+        {envelope, admitCurrent: original.admit, discardWithoutWaiters: true, returnSaved: true});
+      signal.throwIfAborted();
+      // A stopped Work must return its waiter before any report escapes.
+      if (waiter !== undefined && pending.get(waiter.key) !== waiter) {
         replyJson(response, 404, {error: 'not_found'});
         return;
       }
-      const checked = retainedInput.prepareRetainedConsumerCurrentQuery(latest, binding, queryId);
-      if (retainedInput.retainedInputCurrentEnvelope(checked) !== envelope) {
+      // Reborrow the same Coordinator selection after the producer await.
+      const latest = prepare(scope);
+      if (latest === undefined || latest.envelope !== envelope) {
         replyJson(response, 404, {error: 'not_found'});
         return;
       }
-      const saved = retainedInput.retainedInputCurrentReplyFacts(producerReply);
-      const admitted = retainedInput.admitRetainedInputCurrentReply(checked,
-        {cid: saved.cid, wire: saved.wire}, latest.limits);
-      replyJson(response, 200, {query: envelope,
-        reply: retainedInput.retainedInputCurrentReplyFacts(admitted).wire});
+      // The current owner admits the same exact producer bytes before they leave
+      // this authenticated request. The gateway relays the admitted original.
+      latest.admit(saved);
+      replyJson(response, 200, {query: envelope, reply: saved.wire});
     } catch {
       if (!abort.signal.aborted) replyJson(response, 503, {error: 'current_unavailable'});
     } finally {
@@ -434,8 +758,7 @@ export async function startHttpsOutboundSiteGateway({
       }
       const body = await readBounded(request, maxRequestBytes);
       if (request.url === retainedCurrent) {
-        if (body !== '{}' || readRetainedConsumerCurrent === undefined ||
-            certificateBinding !== binding) {
+        if (body !== '{}' || certificateBinding !== binding) {
           replyJson(response, 404, {error: 'not_found'});
           return;
         }
@@ -447,17 +770,35 @@ export async function startHttpsOutboundSiteGateway({
           replyJson(response, 400, {error: 'invalid_request'});
           return;
         }
-        let entry = nextEntry(binding);
+        let entry = nextEntry(binding, certificateBinding);
         if (entry === undefined && !admissionClosed) {
           await waitForPoll(binding);
-          entry = nextEntry(binding);
+          entry = nextEntry(binding, certificateBinding);
         }
         if (entry === undefined) {
           response.writeHead(204, {'cache-control': 'no-store'});
           response.end();
           return;
         }
+        // A Work-owned dispatch already spent its durable initial offer.
+        // A failed socket write leaves observation and reconciliation to it.
+        if (entry.oneOffer) entry.offered = true;
         replyCanonical(response, entry.envelope);
+        return;
+      }
+      const admissionCid = request.headers['actql-site-admission-request'];
+      if (admissionCid !== undefined) {
+        const entry = pending.get(`site-admission:${admissionCid}`);
+        if (certificateBinding !== binding || entry?.binding !== binding || !entry.offered) {
+          replyJson(response, 404, {error: 'not_found'});
+          return;
+        }
+        let accepted = false;
+        try {
+          accepted = !entry.signal.aborted && entry.admit(body) === true;
+        } catch {}
+        settle(entry, 'resolve', accepted);
+        replyJson(response, 200, {accepted: true});
         return;
       }
       let admitted;
@@ -471,20 +812,25 @@ export async function startHttpsOutboundSiteGateway({
         const saved = Object.freeze({wire: body,
           cid: `sha256:${createHash('sha256').update(body).digest('hex')}`});
         try {
-          admitted = entry.operation === 'retained-plan'
+          admitted = entry.retained.admitOriginal !== undefined
+            ? entry.retained.admitOriginal(saved)
+            : entry.operation === 'retained-plan'
             ? retainedInput.admitRetainedInputPlan(entry.retained.intent,
               saved, entry.retained.current, entry.retained.limits)
             : entry.operation === 'retained-transfer'
               ? retainedInput.admitRetainedInputResult(entry.retained.plan, saved)
-              : retainedInput.admitRetainedInputCurrentReply(entry.retained.query, saved,
-                entry.retained.limits);
+              : entry.retained.admitCurrent(saved);
         } catch { continue; }
         // The common owner admits the exact report. The Host must confirm its
         // custody before we ACK or discard this transport delivery obligation.
         observationAdmissionAttempted = true;
-        await receiveRetainedInput(Object.freeze({operation: entry.operation,
-          dispatch: entry.dispatch, binding, saved, admitted}));
-        settle(entry, 'resolve', admitted);
+        if (entry.retained.receiveOriginal !== undefined) {
+          admitted = entry.retained.receiveOriginal(admitted);
+        } else if (entry.retained.admitOriginal === undefined) {
+          await receiveRetainedInput(Object.freeze({operation: entry.operation,
+            dispatch: entry.dispatch, binding, saved, admitted}));
+        }
+        settle(entry, 'resolve', entry.retained.returnSaved ? saved : admitted);
         replyJson(response, 200, {accepted: true});
         return;
       }
@@ -506,7 +852,13 @@ export async function startHttpsOutboundSiteGateway({
         } catch {}
       }
       if (matched !== undefined) {
+        let originalObservation;
+        if (matched.receiveOriginalOutput !== undefined) {
+          observationAdmissionAttempted = true;
+          originalObservation = await matched.receiveOriginalOutput(Object.freeze({body, binding}));
+        }
         settle(matched, 'resolve', Object.freeze({
+          ...(originalObservation === undefined ? {} : {originalObservation}),
           plan: admitted,
           planWire: body,
           payloadRequest: control.outputPlanPayloadRequest(admitted),
@@ -536,13 +888,15 @@ export async function startHttpsOutboundSiteGateway({
           matched.transferRequest,
         );
         observationAdmissionAttempted = true;
-        if (receiveObservation === undefined) fail('RemoteCoordinatorOutputDurableReceiverMissing');
-        const receipt = await receiveObservation(Object.freeze({body, binding}));
+        const receiver = matched.receiveOriginalOutput ?? receiveObservation;
+        if (receiver === undefined) fail('RemoteCoordinatorOutputDurableReceiverMissing');
+        const receipt = await receiver(Object.freeze({body, binding}));
         if (typeof receipt?.outputAckWire !== 'string' ||
             control.admitOutputReportReply(receipt.outputAckWire, admitted) !== true) {
           fail('RemoteCoordinatorOutputAcceptanceUnconfirmed');
         }
         settle(matched, 'resolve', Object.freeze({
+          ...(receipt.originalObservation === undefined ? {} : {originalObservation: receipt.originalObservation}),
           result: admitted,
           resultWire: body,
           resultCid: projection[0],
@@ -640,12 +994,24 @@ export async function startHttpsOutboundSiteGateway({
         {statusReply},
       );
       let observationReceipt;
-      if (receiveObservation !== undefined) {
+      let originalObservation;
+      if (matched.receiveOriginalObservation !== undefined) {
+        // The running Work borrows its actual authenticated reply here, while
+        // the response and its physical ACK are still owned by the transport.
+        observationAdmissionAttempted = true;
+        originalObservation = await matched.receiveOriginalObservation(
+          Object.freeze({response: admitted, body, binding}),
+        );
+      } else if (receiveObservation !== undefined) {
         // Commit admission and replay history before resolving a waiter or
         // sending ACK. A failed/unknown commit leaves the waiter pending.
         observationAdmissionAttempted = true;
         observationReceipt = await receiveObservation(Object.freeze({body, binding}));
       }
+      const hasDurableOwner = matched.receiveOriginalObservation !== undefined ||
+        receiveObservation !== undefined;
+      const cleanupReceipt = matched.receiveOriginalObservation === undefined
+        ? observationReceipt : originalObservation;
       if (matched.operation === 'dispatch' && !statusReply &&
           projected.state.every(value => value === 0)) {
         matched.acceptanceObserved = true;
@@ -653,25 +1019,23 @@ export async function startHttpsOutboundSiteGateway({
         return;
       }
       if (matched.operation === 'release' &&
-          !(receiveObservation === undefined
-            // This projection is from the admitted exact-request response,
-            // not received JSON or execution authority. CleanupReleased is
-            // independent of whether the existing execution has settled.
-            ? projected.state[2] === 2 && projected.state[3] === 0 &&
-              projected.state[4] === 0
-            : typeof observationReceipt?.canRetireReleaseDelivery === 'function' &&
-              observationReceipt.canRetireReleaseDelivery() === true)) {
+          !(hasDurableOwner
+            ? typeof cleanupReceipt?.canRetireReleaseDelivery === 'function' &&
+              cleanupReceipt.canRetireReleaseDelivery() === true
+            : control.responseCanRetireReleaseDelivery(admitted))) {
         // A delayed query or a release-in-progress reply cannot discard the
         // exact Release offer. A durable receiver must project its current
-        // committed owner, including any later loss or quarantine.
+        // committed owner, including any later loss or quarantine. A gateway
+        // without a receiver observes release in the admitted response independently
+        // of the execution outcome.
         replyJson(response, 200, {accepted: true});
         return;
       }
       if (matched.operation === 'cancel' &&
-          !(receiveObservation === undefined
-            ? control.responseCanRetireCancellationDelivery(admitted)
-            : typeof observationReceipt?.canRetireCancellationDelivery === 'function' &&
-              observationReceipt.canRetireCancellationDelivery() === true)) {
+          !(hasDurableOwner
+            ? typeof cleanupReceipt?.canRetireCancellationDelivery === 'function' &&
+              cleanupReceipt.canRetireCancellationDelivery() === true
+            : control.responseCanRetireCancellationDelivery(admitted))) {
         // With a durable receiver, only its latest committed projection may
         // retire delivery; a known old released reply is not current evidence.
         // The receiver-free gateway retains its transport-only contract.
@@ -683,7 +1047,8 @@ export async function startHttpsOutboundSiteGateway({
         replyJson(response, 200, {accepted: true});
         return;
       }
-      settle(matched, 'resolve', projected);
+      settle(matched, 'resolve', Object.freeze({...projected, response: admitted,
+        ...(matched.receiveOriginalObservation === undefined ? {} : {originalObservation})}));
       replyJson(response, 200, {accepted: true});
     } catch (error) {
       if (!response.headersSent) {
@@ -702,52 +1067,74 @@ export async function startHttpsOutboundSiteGateway({
       }
     }
   });
-  server.on('clientError', (_error, socket) => socket.destroy());
   server.once('close', () => { listenerClosed = true; });
-  await new Promise((resolve, reject) => {
-    server.once('error', reject);
-    server.listen(port, host, () => {
-      server.off('error', reject);
-      resolve();
-    });
-  });
-  const address = server.address();
-  if (address === null || typeof address === 'string') {
-    server.close();
-    fail('OutboundSiteGatewayAddressUnavailable');
-  }
+  const listeningPort = await listenSiteSocket(server, host, port);
   return Object.freeze({
-    origin: `https://${host}:${address.port}`,
-    port: address.port,
-    dispatch({dispatch, inputBindingBody, dispatchEnvelope, signal} = {}) {
-      if (dispatch === undefined || typeof inputBindingBody !== 'string' ||
-          (dispatchEnvelope !== undefined &&
-          (typeof dispatchEnvelope !== 'string' ||
-          control.identity(control.pollDispatchRequest(
-            control.admitPollDispatch(dispatchEnvelope))) !==
-            control.identity(dispatch) ||
-          control.pollDispatchBindingBody(
-            control.admitPollDispatch(dispatchEnvelope)) !==
-            inputBindingBody))) {
+    origin: `https://${host}:${listeningPort}`,
+    port: listeningPort,
+    observeSiteAdmission({siteKey, siteGeneration, requestCid, envelope, admit,
+      timeoutMilliseconds, signal} = {}) {
+      const binding = bindings.get(bindingKey(siteKey, siteGeneration));
+      const key = `site-admission:${requestCid}`;
+      if (admissionClosed || binding === undefined || !certificateBindings.has(binding) ||
+          !text(requestCid) || !text(envelope) || typeof admit !== 'function' ||
+          !Number.isInteger(timeoutMilliseconds) ||
+          timeoutMilliseconds < 1 || timeoutMilliseconds > 2_147_483_647 ||
+          signal?.aborted || pending.has(key) || pending.size >= maxPendingDispatches) {
+        return Promise.resolve(false);
+      }
+      const deadline = AbortSignal.timeout(timeoutMilliseconds);
+      const waiting = signal === undefined ? deadline : AbortSignal.any([signal, deadline]);
+      return new Promise(resolve => {
+        const entry = {
+          binding, key, envelope, admit, signal: waiting, operation: 'site-admission',
+          sequence: sequence++, oneOffer: true, offered: false, waiters: new Set(),
+        };
+        const abort = () => settle(entry, 'resolve', false);
+        entry.waiters.add({signal: waiting, abort, resolve, reject: () => resolve(false)});
+        waiting.addEventListener('abort', abort, {once: true});
+        pending.set(key, entry);
+        wakePolls(binding);
+      });
+    },
+    dispatch({dispatch, inputBindingBody, dispatchEnvelope, receiveOriginalObservation,
+      prepareRetainedConsumerCurrent, signal} = {}) {
+      if (signal?.aborted) return Promise.reject(signal.reason);
+      if (dispatchEnvelope !== undefined) {
+        if (typeof dispatchEnvelope !== 'string') fail('InvalidOutboundDispatch');
+        const original = control.admitPollDispatch(dispatchEnvelope);
+        const originalRequest = control.pollDispatchRequest(original);
+        const originalBinding = control.pollDispatchBindingBody(original);
+        const identity = control.identity(originalRequest);
+        if ((dispatch !== undefined && control.identity(dispatch) !== identity) ||
+            (inputBindingBody !== undefined && inputBindingBody !== originalBinding)) {
+          fail('InvalidOutboundDispatch');
+        }
+        dispatch = originalRequest;
+        inputBindingBody = originalBinding;
+      }
+      if (dispatch === undefined || typeof inputBindingBody !== 'string') {
         fail('InvalidOutboundDispatch');
       }
-      if (dispatchEnvelope !== undefined) {
-        const retained = materialsEnvelopes.get(control.identity(dispatch));
-        if (retained !== undefined && retained !== dispatchEnvelope) {
-          fail('OutboundDispatchMaterialsCollision');
-        }
-        materialsEnvelopes.set(control.identity(dispatch), dispatchEnvelope);
-      }
-      return waitFor(dispatch, signal, 'dispatch', inputBindingBody);
+      return waitFor(dispatch, signal, 'dispatch',
+        {inputBindingBody, dispatchEnvelope, receiveOriginalObservation, prepareRetainedConsumerCurrent});
     },
     output({
       dispatch,
       intent,
       payloadRequest,
       transferRequest,
+      receiveOriginal,
+      directDelivery,
+      envelope,
+      observeOnly = false,
       signal,
     } = {}) {
-      if (dispatch === undefined || intent === undefined ||
+      if ((directDelivery !== undefined && receiveOriginal === undefined) ||
+          typeof observeOnly !== 'boolean' || (observeOnly && receiveOriginal === undefined) ||
+          ((receiveOriginal !== undefined || envelope !== undefined) &&
+            (receiveOriginal === undefined || !text(envelope))) ||
+          dispatch === undefined || intent === undefined ||
           payloadRequest === undefined || transferRequest === undefined) {
         fail('InvalidOutboundOutput');
       }
@@ -755,7 +1142,7 @@ export async function startHttpsOutboundSiteGateway({
         dispatch,
         signal,
         'output',
-        undefined,
+        {receiveOriginalOutput: receiveOriginal, directDelivery, outputEnvelope: envelope, observeOutputOnly: observeOnly},
         intent,
         payloadRequest,
         transferRequest,
@@ -768,6 +1155,8 @@ export async function startHttpsOutboundSiteGateway({
       maxChunks,
       maxManifestBytes,
       maxReferencedBytes,
+      receiveOriginal,
+      envelope,
       signal,
     } = {}) {
       if (typeof control.pollOutputPlanJson !== 'function' ||
@@ -776,6 +1165,8 @@ export async function startHttpsOutboundSiteGateway({
           typeof control.outputPlanPayloadRequest !== 'function' ||
           typeof control.outputPlanTransferRequest !== 'function' ||
           typeof control.managedOutputSubjectIdentity !== 'function' ||
+          ((receiveOriginal !== undefined || envelope !== undefined) &&
+            (receiveOriginal === undefined || !text(envelope))) ||
           dispatch === undefined || intent === undefined ||
           subject === undefined || !Number.isSafeInteger(maxChunks) ||
           maxChunks < 1 || !Number.isSafeInteger(maxManifestBytes) ||
@@ -788,7 +1179,7 @@ export async function startHttpsOutboundSiteGateway({
         dispatch,
         signal,
         'plan',
-        undefined,
+        {receiveOriginalOutput: receiveOriginal, outputEnvelope: envelope},
         intent,
         undefined,
         undefined,
@@ -800,11 +1191,22 @@ export async function startHttpsOutboundSiteGateway({
         }),
       );
     },
-    query({dispatch, signal} = {}) {
+    query({dispatch, receiveOriginalObservation, prepareRetainedConsumerCurrent, signal} = {}) {
       if (dispatch === undefined) fail('InvalidOutboundDispatch');
-      return waitFor(dispatch, signal, 'query', undefined);
+      return waitFor(dispatch, signal, 'query',
+        {receiveOriginalObservation, prepareRetainedConsumerCurrent});
     },
-    retainedPlan({dispatch, intent, current, limits, signal} = {}) {
+    retainedPlan({dispatch, intent, current, limits, original, signal} = {}) {
+      if (original !== undefined) {
+        if (dispatch === undefined || !text(original?.envelope) ||
+            typeof original.admit !== 'function') {
+          fail('InvalidOutboundRetainedInputPlan');
+        }
+        return waitFor(dispatch, signal, 'retained-plan', undefined, undefined,
+          undefined, undefined, undefined, undefined, {
+            envelope: original.envelope, admitOriginal: original.admit, discardWithoutWaiters: true,
+          });
+      }
       if (retainedInput === undefined || dispatch === undefined ||
           intent === undefined || current === undefined || limits === undefined) {
         fail('InvalidOutboundRetainedInputPlan');
@@ -816,7 +1218,17 @@ export async function startHttpsOutboundSiteGateway({
       return waitFor(dispatch, signal, 'retained-plan', undefined, undefined,
         undefined, undefined, undefined, undefined, {intent, current, limits});
     },
-    retainedTransfer({dispatch, plan, signal} = {}) {
+    retainedTransfer({dispatch, plan, original, signal} = {}) {
+      if (original !== undefined) {
+        if (dispatch === undefined || !text(original?.envelope) ||
+            typeof original.admit !== 'function' || typeof original.receive !== 'function') {
+          fail('InvalidOutboundRetainedInputTransfer');
+        }
+        return waitFor(dispatch, signal, 'retained-transfer', undefined, undefined,
+          undefined, undefined, undefined, undefined, {
+            envelope: original.envelope, admitOriginal: original.admit, receiveOriginal: original.receive,
+          });
+      }
       if (retainedInput === undefined || dispatch === undefined || plan === undefined) {
         fail('InvalidOutboundRetainedInputTransfer');
       }
@@ -827,7 +1239,22 @@ export async function startHttpsOutboundSiteGateway({
       return waitFor(dispatch, signal, 'retained-transfer', undefined, undefined,
         undefined, undefined, undefined, undefined, {plan});
     },
-    retainedCurrent({dispatch, plan, queryId, limits, signal} = {}) {
+    retainedCurrent({dispatch, plan, queryId, limits, original, signal} = {}) {
+      if (original !== undefined) {
+        if (dispatch === undefined || !text(original?.envelope) ||
+            !text(original.transferEnvelope) || typeof original.admit !== 'function') {
+          fail('InvalidOutboundRetainedInputCurrent');
+        }
+        if (signal?.aborted) return Promise.reject(signal.reason);
+        const observation = waitFor(dispatch, signal, 'retained-current', undefined, undefined,
+          undefined, undefined, undefined, undefined, {
+            envelope: original.envelope, admitOriginal: original.admit, discardWithoutWaiters: true,
+          });
+        const transfer = pending.get(retainedPollKey('retained-transfer',
+          control.identity(dispatch), original.transferEnvelope));
+        if (transfer !== undefined) transfer.observationOnly = true;
+        return observation;
+      }
       if (retainedInput === undefined || dispatch === undefined || plan === undefined ||
           limits === undefined || !text(queryId) ||
           ['prepareRetainedInputCurrentQuery', 'retainedInputCurrentEnvelope',
@@ -840,15 +1267,29 @@ export async function startHttpsOutboundSiteGateway({
       }
       const query = retainedInput.prepareRetainedInputCurrentQuery(plan, queryId);
       return waitFor(dispatch, signal, 'retained-current', undefined, undefined,
-        undefined, undefined, undefined, undefined, {query, limits});
+        undefined, undefined, undefined, undefined, {
+          envelope: retainedInput.retainedInputCurrentEnvelope(query),
+          admitCurrent: saved => retainedInput.admitRetainedInputCurrentReply(query, saved, limits),
+        });
     },
-    release({dispatch, signal} = {}) {
+    release({dispatch, receiveOriginalObservation, signal} = {}) {
       if (dispatch === undefined) fail('InvalidOutboundDispatch');
-      return waitFor(dispatch, signal, 'release', undefined);
+      return waitFor(dispatch, signal, 'release', {receiveOriginalObservation});
     },
-    cancel({dispatch, signal} = {}) {
+    cancel({dispatch, receiveOriginalObservation, signal} = {}) {
       if (dispatch === undefined) fail('InvalidOutboundDispatch');
-      return waitFor(dispatch, signal, 'cancel', undefined);
+      const waiting = waitFor(dispatch, signal, 'cancel', {receiveOriginalObservation});
+      if (receiveOriginalObservation !== undefined && !signal?.aborted) {
+        const identity = control.identity(dispatch);
+        for (const operation of ['dispatch', 'query']) {
+          const prior = pending.get(`${operation}:${identity}`);
+          if (prior !== undefined) {
+            settle(prior, 'reject', Object.assign(new Error('RemoteDispatchCancellationStarted'),
+              {code: 'RemoteDispatchCancellationStarted'}));
+          }
+        }
+      }
+      return waiting;
     },
     // Stop offering a dispatch the Site has not accepted; its waiters are
     // rejected. The Coordinator then learns the outcome by query.
@@ -868,20 +1309,46 @@ export async function startHttpsOutboundSiteGateway({
       }
       return entries.length > 0;
     },
+    borrowDirectReturnBody(siteKey, generation, request, lend) {
+      const binding = bindings.get(bindingKey(siteKey, generation));
+      if (admissionClosed || binding === undefined) return {$tag: 0, _0: 404};
+      let original;
+      for (const entry of pending.values()) {
+        if (entry.binding !== binding || entry.operation !== 'output' ||
+            entry.directDelivery === undefined || !(entry.offered || entry.observationOnly)) {
+          continue;
+        }
+        const observationOnly = entry.observationOnly;
+        const loan = lend(entry.directDelivery, entry.outputExpected[1], siteKey, generation, ...request, observationOnly);
+        if (loan.$tag !== 1) continue;
+        if (original !== undefined) return {$tag: 0, _0: 503};
+        original = {
+          exact_bytes: loan._0.exact_bytes,
+          receive(body) {
+            if (admissionClosed || pending.get(entry.key) !== entry ||
+                entry.observationOnly !== observationOnly) {
+              return {status: 404, body: Buffer.from('{"error":"not_found"}')};
+            }
+            return loan._0.receive(body);
+          },
+        };
+      }
+      return original === undefined ? {$tag: 0, _0: 404} : {$tag: 1, _0: original};
+    },
     pending() {
       return pending.size;
     },
     async close() {
       if (listenerClosed && admissionClosed) return false;
       admissionClosed = true;
+      // These HTTP responses otherwise wait for the producer while the
+      // physical listener waits for the same responses to finish.
+      currentReads.abort();
       for (const binding of bindings.values()) wakePolls(binding);
       if (closeInFlight !== undefined) return await closeInFlight;
       const attempt = (async () => {
         if (!listenerClosed) {
-          await new Promise((resolve, reject) => server.close(error => {
-            if (error) reject(error);
-            else resolve();
-          }));
+          await closeSiteSocket(server);
           listenerClosed = true;
         }
         const error = Object.assign(

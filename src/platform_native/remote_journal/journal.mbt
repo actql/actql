@@ -47,6 +47,7 @@ struct RecoveredCoordinatorDispatch {
   evidence : @remote.RemoteExecutionEvidence?
   subject : @remote.RemoteManagedOutputSubject?
   measurement : @remote.RemoteManagedOutputMeasurement?
+  source_observation : @remote.RemoteSourceObservation?
 }
 
 ///|
@@ -131,6 +132,36 @@ pub fn recovered_coordinator_dispatch_measurement(
   recovered : RecoveredCoordinatorDispatch,
 ) -> @remote.RemoteManagedOutputMeasurement? {
   recovered.measurement
+}
+
+///|
+pub fn recovered_coordinator_dispatch_source_observation(
+  recovered : RecoveredCoordinatorDispatch,
+) -> @remote.RemoteSourceObservation? {
+  recovered.source_observation
+}
+
+///|
+/// Persist the complete original Site response. The completion and any
+/// accompanying acquisition observation share the same Coordinator revision.
+pub fn CoordinatorJournal::commit_response(
+  self : Self,
+  record : @remote.CoordinatorDispatchIntentRecord,
+  response : @remote.RemoteDispatchResponse,
+) -> Result[Unit, NativeRemoteJournalIssue] {
+  @remote.prepare_coordinator_response_observation(record, response)
+  .map_err(issue => Protocol(issue))
+  .bind(transition => {
+    self.commit_transition(
+      transition,
+      evidence=@remote.remote_dispatch_response_evidence(response),
+      subject=@remote.remote_dispatch_response_subject(response),
+      measurement=@remote.remote_dispatch_response_measurement(response),
+      source_observation=@remote.remote_dispatch_response_source_observation(
+        response,
+      ),
+    )
+  })
 }
 
 ///|

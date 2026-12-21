@@ -210,6 +210,17 @@ pub fn remote_poll_output_plan_json(
 }
 
 ///|
+/// Construct a typed poll and its canonical physical wire together.
+pub fn prepare_remote_output_plan_poll(
+  request : DispatchRequest,
+  intent : RemoteOutputIntent,
+) -> Result[(RemotePollOutput, String), DispatchIssue] {
+  remote_poll_output_plan_json(request, intent).map(wire => {
+    ({ request, intent, }, wire)
+  })
+}
+
+///|
 fn remote_poll_output_operation_json(
   request : DispatchRequest,
   intent : RemoteOutputIntent,

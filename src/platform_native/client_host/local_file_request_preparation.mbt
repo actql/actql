@@ -72,6 +72,7 @@ pub fn[I] prepare_native_local_file_request_module(
   assets : @host.ClientLocalProductAssets,
   bodies : (String, String)?,
   site~ : NativeLocalSiteSources? = None,
+  dispatch_materials~ : @local.ClientCapturedTaskMaterialsSelection? = None,
 ) -> Result[NativeLocalManagedFileSources, NativeLocalFilePreparationIssue] {
   try {
     let selected = match
@@ -94,6 +95,7 @@ pub fn[I] prepare_native_local_file_request_module(
           direct,
           originals,
           site~,
+          dispatch_materials~,
         )
       @local.QuerySourceInputs(protocols, direct) => (protocols, direct)
       @local.MissingQueryContracts =>
@@ -121,6 +123,7 @@ pub fn[I] prepare_native_local_file_request_module(
       contracts,
       assets,
       false,
+      dispatch_materials~,
     )
     Ok(Query(sources))
   } catch {
@@ -265,6 +268,7 @@ fn[I] prepare_native_installed_capture_module(
   contracts : @local.ClientInstalledSequenceContracts,
   assets : @host.ClientLocalProductAssets,
   whole : Bool,
+  dispatch_materials~ : @local.ClientCapturedTaskMaterialsSelection? = None,
 ) -> Unit raise LocalFilePreparationStop {
   @local.prepare_request_installed_capture_inventory(
     parent,
@@ -279,6 +283,7 @@ fn[I] prepare_native_installed_capture_module(
     manifests=native_local_request_compilation_manifests(),
     retained_output=false,
     provider_factory=native_local_request_provider_factory(),
+    dispatch_materials~,
   ) catch {
     issue => raise FilePreparationStop(Capture(whole, issue))
   }
@@ -326,6 +331,7 @@ pub fn[I] prepare_native_local_whole_files_request_module(
   direct : @host.ClientDirectAcquisitionOccurrences,
   originals : Array[@sourceviews.SourceAcquisition],
   site~ : NativeLocalSiteSources? = None,
+  dispatch_materials~ : @local.ClientCapturedTaskMaterialsSelection? = None,
 ) -> Result[NativeLocalManagedFileSources, NativeLocalFilePreparationIssue] {
   try {
     let (sources, capacities, transport, executing) = native_capture_inputs_result(
@@ -350,6 +356,7 @@ pub fn[I] prepare_native_local_whole_files_request_module(
       contracts,
       assets,
       true,
+      dispatch_materials~,
     )
     Ok(WholeSet(sources))
   } catch {

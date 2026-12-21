@@ -25,9 +25,11 @@ import {
   "actql/actql/execution_authorization",
   "actql/actql/execution_query",
   "actql/actql/execution_relation",
+  "actql/actql/execution_site",
   "actql/actql/logical_request_scope",
   "actql/actql/model_execution",
   "actql/actql/parameter_binding",
+  "actql/actql/physical_cost",
   "actql/actql/physical_resources",
   "actql/actql/physical_strategy",
   "actql/actql/physical_strategy_host",
@@ -41,16 +43,24 @@ import {
   "actql/actql/platform_native/publication_store",
   "actql/actql/platform_native/remote_journal",
   "actql/actql/platform_native/remote_resident_host",
+  "actql/actql/platform_native/remote_runtime",
   "actql/actql/platform_native/remote_standard_host",
+  "actql/actql/platform_native/remote_transfer_client",
   "actql/actql/platform_native/result_access",
   "actql/actql/platform_native/row_source",
+  "actql/actql/platform_native/runtime_bundle",
   "actql/actql/platform_native/salesforce_effect_preview",
   "actql/actql/platform_native/signature",
   "actql/actql/platform_native/sqlite",
   "actql/actql/program_check",
+  "actql/actql/publication_payload",
   "actql/actql/query_planning",
   "actql/actql/query_program",
+  "actql/actql/remote_bundle",
   "actql/actql/remote_credential",
+  "actql/actql/remote_site_completion",
+  "actql/actql/remote_site_protocol",
+  "actql/actql/remote_transfer",
   "actql/actql/run_publication_host",
   "actql/actql/source_frontend",
   "actql/actql/source_value",
@@ -520,7 +530,7 @@ pub fn prepare_native_local_file_effect_operation_demand(@run_publication_host.P
 
 pub fn prepare_native_local_file_effect_sources(@run_publication_host.PreparedClientEffectComputation, (Array[LocalProjectMockSourceDeclaration], Array[LocalProjectMockFileSource]?)?) -> Array[LocalProjectMockEffectSourceInput]?
 
-pub fn[I] prepare_native_local_file_request_module(@client_local_host.ClientRequestPreparation[I], I, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, NativeLocalDeclaredFileSources?, @client_local_host.ClientInstalledSequenceContracts, @run_publication_host.ClientLocalProductAssets, (String, String)?, site? : NativeLocalSiteSources?) -> Result[NativeLocalManagedFileSources, NativeLocalFilePreparationIssue]
+pub fn[I] prepare_native_local_file_request_module(@client_local_host.ClientRequestPreparation[I], I, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, NativeLocalDeclaredFileSources?, @client_local_host.ClientInstalledSequenceContracts, @run_publication_host.ClientLocalProductAssets, (String, String)?, site? : NativeLocalSiteSources?, dispatch_materials? : @client_local_host.ClientCapturedTaskMaterialsSelection?) -> Result[NativeLocalManagedFileSources, NativeLocalFilePreparationIssue]
 
 pub fn prepare_native_local_initial_adoption_capture_in_current_read_context(NativeLocalExistingAdoptionInput, @signature.Library, Int32, root_primitives? : @physical_ports.LocalFilesystemPrimitives[@filesystem.NativeFilesystemIssue], model_configurations? : Array[NativeLocalModelConfigurationSelection]?, effect_http? : NativeLocalHttpEffectFiles?, model_authorization? : NativeLocalModelAuthorizationOriginal?, construction? : ((@execution_authorization.AccountConfigurationConstruction) -> Bool)?) -> Result[NativeLocalAdoptionCapture, NativeLocalAdoptionIssue]
 
@@ -546,7 +556,7 @@ pub fn prepare_native_local_retained_product_opening(String, Int32, @installed_a
 
 pub fn prepare_native_local_values_submission_identity(@run_publication_host.PreparedClientProgram, String, NativeClientSubmissionReference) -> Result[@run_publication_host.ClientRequestIdentity, @run_publication_host.ClientRequestIdentityIssue]
 
-pub fn[I] prepare_native_local_whole_files_request_module(@client_local_host.ClientRequestPreparation[I], I, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, NativeLocalDeclaredFileSources?, @client_local_host.ClientInstalledSequenceContracts, @run_publication_host.ClientLocalProductAssets, @run_publication_host.ClientDirectAcquisitionOccurrences, Array[@sourceview_resolution.SourceAcquisition], site? : NativeLocalSiteSources?) -> Result[NativeLocalManagedFileSources, NativeLocalFilePreparationIssue]
+pub fn[I] prepare_native_local_whole_files_request_module(@client_local_host.ClientRequestPreparation[I], I, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, NativeLocalDeclaredFileSources?, @client_local_host.ClientInstalledSequenceContracts, @run_publication_host.ClientLocalProductAssets, @run_publication_host.ClientDirectAcquisitionOccurrences, Array[@sourceview_resolution.SourceAcquisition], site? : NativeLocalSiteSources?, dispatch_materials? : @client_local_host.ClientCapturedTaskMaterialsSelection?) -> Result[NativeLocalManagedFileSources, NativeLocalFilePreparationIssue]
 
 pub fn[Input] prepare_native_model_request_graph(@client_local_host.ClientRequestPreparation[Input], Input, @run_publication_host.ClientInferOccurrence, @check_environment.ModelExecutionContract, @client_local_host.ClientInstalledSequenceContracts, Int32, Bool) -> Result[(@run_publication_host.ClientInferPlanGraph, @client_infer_host.Limits), NativeModelRequestGraphIssue]
 
@@ -1212,6 +1222,7 @@ pub(all) enum NativeClientPreparationIssue {
 }
 
 type NativeClientRelationFileWork
+pub async fn NativeClientRelationFileWork::advance_original_file_compute(Self, NativeLocalPublisherBinding, NativePlacedFileDispatch, (@remote_site_protocol.RemoteRetainedInputDestination) -> Bool, async (String, (String, Int32, @remote_site_protocol.RemoteDispatchResponse) -> Result[NativePlacedFileObservation, NativeLocalFileTransferIssue]) -> NativePlacedFileObservation? noraise, async (@remote_site_protocol.DispatchRequest, (String, Int32, @remote_site_protocol.RemoteDispatchResponse) -> Result[NativePlacedFileObservation, NativeLocalFileTransferIssue]) -> NativePlacedFileObservation? noraise) -> Result[NativePlacedFileProgress, NativeLocalFileTransferIssue] noraise
 pub fn NativeClientRelationFileWork::bind_model_publication(Self, NativeClientMockModelWork) -> Result[Unit, NativeClientSourcePublicationIssue]
 pub fn NativeClientRelationFileWork::close(Self) -> Bool
 pub fn NativeClientRelationFileWork::install_publication_service(Self, @publication_store.Store, String, (@actql/actql/platform_native/run_publication.NativeRunPublicationAuthorization) -> Bool, Int32, Int32, Int32, request_authorize? : ((@actql/actql/run_publication.PublicationRequestContext, @actql/actql/platform_native/run_publication.NativeRunPublicationAuthorization) -> Bool)?, terminal? : NativeAtomicValuesTerminal?) -> Result[@actql/actql/platform_native/run_publication.NativeRunPublicationService, NativeClientSourcePublicationIssue]
@@ -1222,6 +1233,7 @@ pub fn NativeClientRelationFileWork::publication_entry_limits(Self) -> (Int32, I
 pub fn NativeClientRelationFileWork::publication_invocation(Self, Int32, Int32, Int32) -> Result[(Array[@actql/actql/run_publication.RunEvidenceValue], Array[@actql/actql/run_publication.RunEvidenceValue], @actql/actql/run_publication.RunEvidenceValue, @actql/actql/run_publication.PublicationContract, Array[String], String), NativeClientSourceWorkIssue]
 pub fn NativeClientRelationFileWork::publication_invocation_failure(Self) -> NativeClientSourceWorkIssue?
 pub fn NativeClientRelationFileWork::publication_limits(Self, Int32) -> (@execution_relation.RetainedRowDecodeLimits, @run_publication_host.PublicationOutputExportLimits)?
+pub fn NativeClientRelationFileWork::read_original_file_consumer_plan(Self, NativeLocalPublisherBinding, NativePlacedFileDispatch, String, String, Int32) -> Result[@run_publication_host.ClientRetainedConsumerPlan, NativeLocalFileTransferIssue]
 pub fn NativeClientRelationFileWork::retire_model_publication(Self) -> Bool
 pub fn NativeClientRelationFileWork::source_capture_usage(Self) -> @physical_resources.LedgerUsage
 pub fn NativeClientRelationFileWork::usage(Self) -> @physical_resources.LedgerUsage
@@ -2329,6 +2341,14 @@ pub(all) struct NativeLocalEffectUnitResult {
   mut _retained_dependency : @run_publication_host.ClientEffectDependencyCapture?
 }
 
+pub struct NativeLocalExecutionSite {
+  binding : @remote_site_protocol.SiteJournalBinding
+  manifest : @remote_bundle.RemoteBundleManifest
+  receiver_registration : @run_publication_host.ClientHostExecutionSiteReceiverRegistration?
+  file_producer : NativeLocalFileProducer?
+  // private fields
+}
+
 pub(all) struct NativeLocalExistingAdoptionInput {
   parent_path : String
   state_name : String
@@ -2517,6 +2537,18 @@ pub enum NativeLocalFilePreparationIssue {
   Capture(Bool, @client_local_host.ClientRequestCapturePlanIssue)
 }
 
+type NativeLocalFileProducer
+
+pub struct NativeLocalFileProducerOpenFailure {
+  issue : @remote_runtime.NativeRemoteRuntimeIssue
+  cleanup : (() -> Bool)?
+}
+
+pub struct NativeLocalFileProducerRuntime {
+  // private fields
+}
+pub fn NativeLocalFileProducerRuntime::close(Self) -> Bool
+
 pub struct NativeLocalFileRun {
   mut declarations : NativeLocalDeclaredFileSources?
   mut sources : NativeLocalManagedFileSources?
@@ -2526,6 +2558,7 @@ pub struct NativeLocalFileRun {
   mut acquisition_failure : NativeLocalSourceAcquisitionFailure?
   mut model_recovery : NativeRecoveredWholeModelFiles?
   mut failed_model : (() -> Result[Unit, NativeLocalAdoptionIssue])?
+  // private fields
 }
 pub fn[Input] NativeLocalFileRun::admit_installed_whole_model_resume(Self, NativeLocalJournalCapture, NativeOriginalModelResumeRequest[Input], NativeOriginalModelHttpRecovery, NativeClaimedModelResume, (Int32, @execution_relation.GeneratedSequence, @execution_relation.GeneratedSequence?) -> @local.ManagedProvider, (NativeLocalModelReadOwnership) -> Unit, (@client_local_host.ClientInstalledManagedRun) -> Unit, declared_source? : NativeLocalDeclaredFileSourceOriginal?) -> Result[@client_local_host.ClientInstalledManagedRun, NativeInstalledWholeModelResumeIssue]
 pub fn NativeLocalFileRun::cancel_unclaimed_entry(Self) -> Unit
@@ -2536,6 +2569,7 @@ pub fn NativeLocalFileRun::declared_sources(Self) -> NativeLocalDeclaredFileSour
 pub async fn NativeLocalFileRun::drive_original_whole_model(Self, NativeLocalHostConnection, NativeLocalStoreOperation, @publication_store.Store, NativeClientRelationFileWorkEntry, Array[String], String, () -> String, (Int32, @driver.LocalManagedDispatchOperations[Int32]) -> ((Int32) -> Result[@client_local_host.LocalScheduledModelStep, @client_local_host.LocalValuesExecutionIssue])?, NativeLocalModelReadOwnership, Array[NativeClientMockModelWork], @actql/actql/run_publication.PublicationContract, (NativeClientMockModelIssue) -> Unit, terminal? : (NativeLocalPublisherBinding, NativeClientSubmissionReference)?, resumed_namespace? : String?, yield_turn? : async () -> Bool noraise) -> Result[NativeCompletedOriginalModelWork, NativeClientSourceWorkIssue] noraise
 pub fn NativeLocalFileRun::file_diagnostic_publication(Self, NativeLocalJournalCapture, NativeLocalRunPolicyBinding, @program_check.CheckEnvironment) -> String?
 pub fn NativeLocalFileRun::finish_failed_model(Self) -> Result[Unit, NativeLocalAdoptionIssue]
+pub async fn NativeLocalFileRun::finish_placed_transfer_cleanup(Self) -> Bool noraise
 pub fn NativeLocalFileRun::has_work(Self) -> Bool
 pub fn NativeLocalFileRun::matches_unused_entry(Self, NativeClientRelationFileWorkEntry) -> Bool
 pub fn NativeLocalFileRun::model_recovery(Self) -> NativeRecoveredWholeModelFiles?
@@ -2548,14 +2582,55 @@ pub fn NativeLocalFileRun::prepare_request_source_context(Self, NativeLocalJourn
 pub fn[I] NativeLocalFileRun::prepare_resident_request(Self, @client_local_host.ClientRequestPreparation[I], I, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, NativeLocalResidentSourceSettingsOriginal, String, @run_publication_host.ClientLocalProductAssets, cooperative? : (async (String, Int64, @adapter.TransportColumnLimits, @actql/actql/connectors/duckdb/host.CooperativePhysicalBounds, async (async (@actql/actql/connectors/duckdb/host.NativeSourceStatement, (String) -> Bool, (Int32, String) -> Bool) -> Bool noraise) -> Bool noraise, () -> Bool, @actql/actql/connectors/duckdb/host.CooperativeSourceAccounting) -> @actql/actql/connectors/duckdb/host.CooperativeSourceSettlement noraise)?) -> Result[Unit, NativeLocalResidentRequestIssue]
 pub fn NativeLocalFileRun::prepared_sources(Self) -> NativeLocalManagedFileSources?
 pub fn NativeLocalFileRun::release_returned_store(Self) -> Unit
+pub fn NativeLocalFileRun::retain_placed_transfer_cleanup(Self, async () -> Bool noraise) -> Bool
 pub fn NativeLocalFileRun::retain_work(Self, Result[NativeClientRelationFileWork, NativeClientRelationFileWorkFailure]) -> Unit
 pub fn NativeLocalFileRun::retire_declarations(Self) -> Unit
 pub fn NativeLocalFileRun::retire_model_publication(Self) -> Bool
+
+pub struct NativeLocalFileSiteInstallation {
+  site : NativeLocalExecutionSite
+  coordinator : @remote_site_protocol.CoordinatorDispatchJournal
+  gateway : NativeLocalSiteGatewayOriginal
+  // private fields
+}
+pub fn NativeLocalFileSiteInstallation::adopts_placed_file_producer(Self) -> Bool
+pub fn NativeLocalFileSiteInstallation::borrow_producer_site_journal(Self, @remote_site_protocol.SiteDispatchJournal, Int64) -> Result[@remote_journal.Journal, @remote_journal.NativeRemoteJournalIssue]
+pub fn NativeLocalFileSiteInstallation::open_adopted_producer_site(Self, @runtime_bundle.NativeRuntimeBundleOpenPorts) -> Result[(@execution_site.ExecutionSite, @runtime_bundle.NativeRuntimeBundleStore, Int64), @runtime_bundle.NativeRuntimeBundleStoreOpenError]
+pub fn NativeLocalFileSiteInstallation::open_producer_runtime(Self, @execution_site.ExecutionSite, @runtime_bundle.NativeRuntimeBundleStore, String, Int64) -> Result[NativeLocalFileProducerRuntime, NativeLocalFileProducerOpenFailure]
+
+pub(all) struct NativeLocalFileSitePorts {
+  physical : NativePlacedFilePhysical
+  refuse : (NativeLocalFileTransferIssue) -> @client_local_host.LocalValuesExecutionIssue
+}
 
 pub(all) enum NativeLocalFileSourceDeclarationIssue {
   Source(@client_row_source_host.RowHostIssue)
   Mapping(@client_row_source_host.RowMappingIssue)
   OverlappingWritableCollections
+}
+
+pub struct NativeLocalFileTaskPlacement {
+  observe : async (NativeClientRelationFileWork, Int32) -> Unit noraise
+  select : (NativeClientRelationFileWork, Int32, @physical_cost.DurationEstimate?) -> Result[@client_local_host.InstalledPlacedValuesTask?, @client_local_host.LocalValuesExecutionIssue]
+}
+
+pub(all) enum NativeLocalFileTransferIssue {
+  FileWork(NativeClientSourceWorkIssue)
+  ForeignAcquisition
+  Output(@run_publication_host.PublicationOutputExportIssue)
+  SourceExport(@client_local_host.ClientSourceCaptureIssue)
+  Placement(@client_local_host.InstalledCapturedSiteDispatchIssue)
+  Physical(@physical_resources.LedgerIssue)
+  Delivery(NativeLocalPublisherBindingIssue)
+  DispatchUnconfirmed
+  TransferUnavailable
+  OutputTransfer(@remote_transfer_client.NativeRemoteTransferClientIssue)
+  OutputDecode(@remote_standard_host.NativeRemoteStandardInputFailure)
+  DirectOutputIngress(@remote_transfer_client.NativeDirectDestinationOperationIssue)
+  RetainedInput(@run_publication_host.ClientRetainedTaskInputIssue)
+  Producer(@run_publication_host.ClientRetainedInputIssue)
+  DispatchUnavailable(@remote_site_protocol.CoordinatorExecutionObservation)
+  Completion(@remote_site_completion.RemoteManagedTaskCompletionIssue)
 }
 
 pub(all) struct NativeLocalFileWorkInputs[Failure] {
@@ -2641,7 +2716,7 @@ pub fn NativeLocalHostConnection::observe_effectful_publication_run_state(Self, 
 pub fn NativeLocalHostConnection::observe_publication_run_state(Self, NativeLocalPublisherBinding, @actql/actql/platform_native/run_publication.NativePreparedCapturedRunPublication, String, Int32, Int32, Int32) -> Result[NativeLocalObservedRunState, NativeLocalObservedRunStateIssue]
 pub fn NativeLocalHostConnection::open_effect_source_work(Self, @signature.Library, String, String, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientEffectAllowedRun, @actql/actql/run_publication.PublicationContract, @run_publication_host.ClientEffectRunMaterials, @remote_resident_host.ResidentSourceComputeConfiguration, String, () -> String, observe? : (@remote_resident_host.ResidentSourceComputeEvent) -> Bool) -> Result[NativeClientEffectSourceWork, NativeClientSourceWorkIssue]
 pub fn NativeLocalHostConnection::open_effect_values_work(Self, @signature.Library, String, String, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientEffectRunMaterials, @run_publication_host.PreparedClientEffectRun, @physical_strategy_host.CapturedEffectRunDAG, @client_local_host.ClientInstalledSequenceContracts, String, String?, String?, Int32, Int32, () -> String) -> Result[NativeClientEffectValuesWork, NativeClientEffectValuesWorkFailure]
-pub async fn NativeLocalHostConnection::open_original_managed_relation_files_source_work(Self, NativeLocalStoreOperation, NativeClientRelationFileWorkEntry, String, Int32, Int32, () -> String, decision_store? : @publication_store.Store?, keyed_publisher? : NativeLocalPublisherBinding?, scheduled_model? : ((Int32, @driver.LocalManagedDispatchOperations[Int32]) -> ((Int32) -> Result[@client_local_host.LocalScheduledModelStep, @client_local_host.LocalValuesExecutionIssue])?)?, retain_model_sources? : ((Array[@run_publication_host.ClientInferComposedSources], NativeClientRelationFileWork) -> Bool)?, model_results? : NativeWholeModelResults?, yield_turn? : async () -> Bool noraise, resumed? : (NativeRecoveredWholeModelFiles, String)?) -> Result[NativeClientRelationFileWork, NativeClientRelationFileWorkFailure] noraise
+pub async fn NativeLocalHostConnection::open_original_managed_relation_files_source_work(Self, NativeLocalStoreOperation, NativeClientRelationFileWorkEntry, String, Int32, Int32, () -> String, decision_store? : @publication_store.Store?, keyed_publisher? : NativeLocalPublisherBinding?, scheduled_model? : ((Int32, @driver.LocalManagedDispatchOperations[Int32]) -> ((Int32) -> Result[@client_local_host.LocalScheduledModelStep, @client_local_host.LocalValuesExecutionIssue])?)?, retain_model_sources? : ((Array[@run_publication_host.ClientInferComposedSources], NativeClientRelationFileWork) -> Bool)?, model_results? : NativeWholeModelResults?, yield_turn? : async () -> Bool noraise, resumed? : (NativeRecoveredWholeModelFiles, String)?, select_placed? : NativeLocalFileTaskPlacement?) -> Result[NativeClientRelationFileWork, NativeClientRelationFileWorkFailure] noraise
 pub fn NativeLocalHostConnection::open_original_relation_file_source_work(Self, NativeLocalStoreOperation, NativeClientRelationFileWorkEntry, @client_local_host.ClientInstalledSequenceContracts, String, String?, String?, @client_local_host.ClientLocalRequirements, String, Int32, Int32) -> Result[NativeClientRelationFileWork, NativeClientRelationFileWorkFailure]
 pub async fn NativeLocalHostConnection::open_original_values_work(Self, NativeLocalStoreOperation, String, String, @run_publication_host.ClientRequestIdentity, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientCompiledRun, @actql/actql/run_publication.PublicationContract, @client_local_host.ClientInstalledSequenceContracts, String, String?, String?, @client_local_host.ClientLocalRequirements, managed? : @client_local_host.ClientInstalledManagedRun?, publisher? : NativeLocalPublisherBinding?, decision_store? : @publication_store.Store?, scheduled_model? : ((Int32, @driver.LocalManagedDispatchOperations[Int32]) -> ((Int32) -> Result[@client_local_host.LocalScheduledModelStep, @client_local_host.LocalValuesExecutionIssue])?)?, resumed_model? : (NativeClaimedModelResume, String, () -> String)?, schedule_clock? : () -> Double, yield_turn? : async () -> Bool noraise, retain_opened? : ((Result[NativeClientValuesWork, NativeClientValuesWorkFailure]) -> Unit)?) -> Result[NativeClientValuesWork, NativeClientValuesWorkFailure]? noraise
 pub fn NativeLocalHostConnection::open_submitted_effect_values_work(Self, @signature.Library, String, String, NativeClientSubmissionReference, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientEffectRunMaterials, @run_publication_host.PreparedClientEffectRun, @physical_strategy_host.CapturedEffectRunDAG, @client_local_host.ClientInstalledSequenceContracts, String, String?, String?, Int32, Int32, () -> String, () -> Double) -> Result[NativeClientSubmittedEffectValuesWork, NativeClientSubmittedEffectValuesWorkFailure]
@@ -2773,7 +2848,7 @@ pub fn[I] NativeLocalInstalledSiteMaterial::close(Self[I]) -> Bool
 pub fn[I] NativeLocalInstalledSiteMaterial::finish_construction(Self[I], Bool) -> Bool
 
 type NativeLocalJournalCapture
-pub fn NativeLocalJournalCapture::accept_local_compiled_run_in_original_read(Self, NativeLocalRunPolicyBinding, NativeClientSubmissionReference, NativeClientSubmittedPreparation, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientCompiledRun, @actql/actql/run_publication.PublicationContract, @actql/actql/run_publication.PublicationContract, String, () -> Double, managed? : @client_local_host.ClientInstalledManagedRun?, infer_materials? : @run_publication_host.ClientLocalNodeInferFirstWriteMaterials?, source_delegation? : @run_publication_host.ClientSourceDelegationOriginal?) -> Result[NativeLocalCompiledRunAcceptance, NativeLocalAdoptionIssue]
+pub fn NativeLocalJournalCapture::accept_local_compiled_run_in_original_read(Self, NativeLocalRunPolicyBinding, NativeClientSubmissionReference, NativeClientSubmittedPreparation, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientCompiledRun, @actql/actql/run_publication.PublicationContract, @actql/actql/run_publication.PublicationContract, String, () -> Double, managed? : @client_local_host.ClientInstalledManagedRun?, infer_materials? : @run_publication_host.ClientLocalNodeInferFirstWriteMaterials?, source_delegation? : @run_publication_host.ClientSourceDelegationOriginal?, captured_task_materials? : @run_publication_host.ClientLocalNodeCapturedTaskFirstWriteMaterials?) -> Result[NativeLocalCompiledRunAcceptance, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::accept_submitted_effect_material_original_in_original_read(Self, String, String, String, NativeClientSubmissionReference, NativeClientSubmittedPreparation, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientEffectAllowedRun, @actql/actql/run_publication.PublicationContract, @run_publication_host.ClientEffectIssuedNormalizationMaterials, Double, local_policy? : (NativeLocalRunPolicyBinding, @run_publication_host.ClientLocalRunPolicyOriginal)?, source_free_run_file? : String?) -> Result[Result[NativeClientSubmittedIntentRecord, NativeClientSubmittedEffectMaterialsIssue], NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::accept_submitted_run_in_original_read(Self, String, String, String, NativeClientSubmissionReference, NativeClientSubmittedPreparation, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientCompiledRun, @actql/actql/run_publication.PublicationContract, Double) -> Result[NativeClientSubmittedIntentRecord, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::accepts_configured_https_peer(Self, String, String) -> Bool
@@ -2823,6 +2898,7 @@ pub fn NativeLocalJournalCapture::configured_https_site_base_in_original_read(Se
 pub fn NativeLocalJournalCapture::declared_file_model_approval_in_original_read(Self, LocalHostSettings, NativeLocalModelAuthorizationOriginal, @program_check.CheckEnvironment, NativeLocalDeclaredFileSourceOriginal) -> Result[NativeLocalModelApproval, NativeLocalModelApprovalIssue]
 pub fn NativeLocalJournalCapture::declared_file_source_current(Self, NativeLocalDeclaredFileSourceOriginal) -> Bool
 pub fn NativeLocalJournalCapture::descriptor_cleanup_acknowledged(Self) -> Bool
+pub fn NativeLocalJournalCapture::execution_site_in_original_read(Self) -> Result[NativeLocalExecutionSite?, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::file_source_alias_visible_in_original_read(Self, String, LocalProjectMockSourceDeclaration, String) -> Bool
 pub fn NativeLocalJournalCapture::finish_cancelled_local_values_in_original_read(Self, NativeLocalPublisherBinding, NativeClientSubmissionReference, @run_publication_host.ClientCompiledRun, model? : NativeClientMockModelWork?) -> Result[NativeClientSavedRunState, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::finish_original_local_publication(Self, NativeLocalPublisherBinding, NativeClientSubmissionReference, @run_publication_host.ClientCompiledRun, @actql/actql/platform_native/run_publication.NativePreparedCapturedRunPublication, NativeLocalPublicationObservation, Int32, (NativeLocalValuesPublicationStage) -> Unit, model? : NativeClientMockModelWork?, operation? : NativeLocalStoreOperation?, terminal_content? : @publication_store.CapturedContentCustody?) -> Result[NativeClientSavedRunState, NativeLocalValuesExecutionPublicationIssue]
@@ -2833,6 +2909,7 @@ pub fn NativeLocalJournalCapture::graph_snapshot_store_selected(Self) -> Bool
 pub fn NativeLocalJournalCapture::has_checkpoint_review_holdings_in_original_read(Self) -> Result[Bool, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::inspect_saved_run_in_original_read(Self, NativeLocalPolicyAuthority, NativeClientOriginalRunSelection, (Int32, Int32, Int32), (@publication_store.Store, String, NativeLocalStoreOperation)) -> Result[Result[String, NativeClientSavedRunStateIssue], NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::install_authorization_observer(Self, (String, String, String) -> Unit, (String, String, String, @physical_resources.LedgerUsage) -> Unit) -> Bool
+pub fn NativeLocalJournalCapture::install_file_site_placement(Self, NativeLocalFileSiteInstallation, NativeLocalFileProducerRuntime, NativeLocalFileSitePorts, admission? : NativePlacedFileSiteAdmission?) -> Result[Unit, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::issue_configured_https_epoch_in_original_read(Self, String, Bytes, Double) -> Result[(String, NativeClientSubmissionEpoch), NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::issue_epoch_in_original_read(Self, String, String, String, Double) -> Result[NativeClientSubmissionEpoch, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::local_resource_principal_in_original_read(Self) -> String?
@@ -2875,6 +2952,7 @@ pub fn[T] NativeLocalJournalCapture::outside_original_read(Self, () -> T) -> Res
 pub fn NativeLocalJournalCapture::prepare_approved_model_resume_in_original_read(Self, NativeLocalCheckpointSelection, String, String, String, @publication_store.Store, @run_publication_host.ClientCompiledRun, @checkpoint_runtime.ResumeBinding, FixedArray[@run_publication_host.ClientModelProviderSelection], String, Int64, () -> String, (Int32, Int32, Int32) -> Result[Unit, NativeClientRunJournalIssue], (Int64) -> Result[Unit, NativeClientRunJournalIssue]) -> Result[NativePreparedModelResume, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::prepare_declared_file_sources(Self, NativeLocalDeclaredFileSourceOriginal, String, (Int64, Int64) -> Bool, effect_runtime? : NativeLocalPackagedRuntime?) -> Result[NativeLocalDeclaredFileSources, NativeLocalFilePreparationIssue]
 pub fn NativeLocalJournalCapture::prepare_file_installation_ports(Self, LocalProjectMockSourceDeclaration, String, include_listings~ : Bool, effect_runtime_cid? : String?, current? : () -> Bool) -> Result[(LocalProjectMockFileSource?, Array[LocalProjectMockWriteInstallation]), NativeLocalFileWriteInstallationIssue]
+pub fn NativeLocalJournalCapture::prepare_file_site_installation(Self, (String) -> String?) -> Result[NativeLocalFileSiteInstallation?, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::prepare_local_compiled_run_in_original_read(Self, NativeLocalRunPolicyBinding, NativeClientSubmissionReference, NativeClientSubmittedPreparation, @run_publication_host.ClientRequestIdentity, String, Double) -> Result[NativeLocalCompiledRunPreparation, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::prepare_model_http_call_in_original_read(Self, String, Int32, Int32, NativeClientModelHttpPlan, @run_publication_host.ClientModelRawCaptureRegistration, Int64) -> Result[NativeClientModelHttpCall, NativeClientModelHttpIssue]
 pub fn NativeLocalJournalCapture::prepare_model_http_execution_in_original_read(Self, NativeModelHttpConfiguration, @run_publication_host.ClientInferOccurrence, @check_environment.ModelTaskLimits, original? : NativeModelHttpExecution?, saved? : @check_environment.ModelExecutionContract?) -> Result[NativeModelHttpExecution, NativeClientModelHttpIssue]
@@ -3816,6 +3894,27 @@ pub(all) enum NativeLocalSigningOriginalIssue {
   SigningJournal(NativeClientRunJournalIssue)
 }
 
+pub struct NativeLocalSiteGatewayOriginal {
+  key : String
+  cert : String
+  ca : String
+  peers : FixedArray[NativeLocalSiteGatewayPeer]
+  listener : @run_publication_host.ClientHostExecutionSiteListener?
+  input_transfer : NativeLocalSiteInputTransfer?
+  output_transfer : @run_publication_host.ClientHostExecutionSiteOutputTransfer?
+}
+
+pub struct NativeLocalSiteGatewayPeer {
+  fingerprint : String
+  binding : @remote_site_protocol.SiteJournalBinding
+}
+
+pub struct NativeLocalSiteInputTransfer {
+  credentials : @run_publication_host.ClientHostExecutionSiteInputTransfer
+  source : NativeLocalSiteGatewayPeer
+  destination : NativeLocalSiteGatewayPeer
+}
+
 pub(all) struct NativeLocalSiteKeyedOutcome {
   capture : @client_row_source_host.RowKeyedSourceCapture?
   close : () -> Bool
@@ -4325,6 +4424,99 @@ pub struct NativePendingFileEffectResponse {
   ack : @row_source.NativeRelationFileReplacementAck
 }
 
+type NativePlacedFileCompute
+
+pub struct NativePlacedFileDirectBody {
+  bytes : Int64
+  receive : (Bytes) -> Result[@remote_transfer_client.NativeDirectDestinationReply, NativeLocalFileTransferIssue]
+}
+
+pub struct NativePlacedFileDirectIngress {
+  // private fields
+}
+pub fn NativePlacedFileDirectIngress::borrow_http_body(Self, String, Int32, String, String, String, String, Bool, observation_only? : Bool) -> NativePlacedFileDirectBody?
+pub fn NativePlacedFileDirectIngress::matches_transfer(Self, String) -> Bool
+
+pub struct NativePlacedFileDirectReturn {
+  request_cid : String
+  manifest_cid : String
+  // private fields
+}
+pub fn NativePlacedFileDirectReturn::admit_envelope(Self, String, Int32, String, String, Bytes) -> @remote_transfer.RemoteTransferRequest?
+pub fn NativePlacedFileDirectReturn::borrow_request(Self, String, Int32, String) -> @remote_transfer.RemoteTransferRequest?
+pub fn NativePlacedFileDirectReturn::chunk_bytes(Self, Int32) -> Int64?
+pub fn NativePlacedFileDirectReturn::envelope_bytes(Self) -> Int32
+
+type NativePlacedFileDispatch
+
+type NativePlacedFileObservation
+
+pub struct NativePlacedFileOutputAcknowledgement {
+  wire : String
+  // private fields
+}
+
+pub struct NativePlacedFileOutputDelivery {
+  original : @remote_site_protocol.DurableCoordinatorOutputRecord
+  offer : String?
+  direct_ingress : NativePlacedFileDirectIngress?
+  retain_store_payload : ((@remote_transfer_client.NativeRemoteDestinationMaterialUse, Int32) -> Result[@publication_store.NativePublicationPayloadInfo, NativeLocalFileTransferIssue])?
+}
+
+pub struct NativePlacedFileOutputPlanPoll {
+  dispatch : @remote_site_protocol.DispatchRequest
+  intent : @remote_site_protocol.RemoteOutputIntent
+  subject : @remote_site_protocol.RemoteManagedOutputSubject
+  envelope : String
+  max_chunks : Int32
+  max_manifest_bytes : Int32
+  max_referenced_bytes : Int64
+  admit : (String) -> Result[NativePlacedFileOutputDelivery, NativeLocalFileTransferIssue]
+}
+
+pub struct NativePlacedFileOutputReportPoll {
+  dispatch : @remote_site_protocol.DispatchRequest
+  intent : @remote_site_protocol.RemoteOutputIntent
+  payload_request : @publication_payload.PublicationPayloadRequest
+  transfer_request : @remote_transfer.RemoteTransferRequest
+  envelope : String
+  observe_only : Bool
+  direct : Bool
+  delivery : NativePlacedFileOutputDelivery
+  admit : (String) -> Result[NativePlacedFileOutputAcknowledgement, NativeLocalFileTransferIssue]
+}
+
+pub(all) struct NativePlacedFilePhysical {
+  synchronous : NativePlacedFileSynchronousPhysical
+  exchange_input : async (@remote_transfer_client.NativeDirectTransferHttpRequest) -> Result[@http_client.NativeHttpResponse, @http_client.NativeHttpIssue] noraise
+  send : async (String, (String, Int32, @remote_site_protocol.RemoteDispatchResponse) -> Result[NativePlacedFileObservation, NativeLocalFileTransferIssue], (String, String, Int32) -> Result[@run_publication_host.ClientRetainedConsumerPlan, NativeLocalFileTransferIssue]) -> NativePlacedFileObservation? noraise
+  observe : async (@remote_site_protocol.DispatchRequest, (String, Int32, @remote_site_protocol.RemoteDispatchResponse) -> Result[NativePlacedFileObservation, NativeLocalFileTransferIssue], (String, String, Int32) -> Result[@run_publication_host.ClientRetainedConsumerPlan, NativeLocalFileTransferIssue]) -> NativePlacedFileObservation? noraise
+  prepare_cleanup : (@remote_site_protocol.DispatchRequest, Bool, (String, Int32, @remote_site_protocol.RemoteDispatchResponse) -> Result[NativePlacedFileObservation, NativeLocalFileTransferIssue], (NativePlacedFileObservation) -> Bool) -> async () -> Bool noraise
+  seal_stored_output : ((NativePlacedFileOutputDelivery) -> Result[Unit, NativeLocalFileTransferIssue])?
+  plan_output : async (NativePlacedFileOutputPlanPoll) -> Result[NativePlacedFileOutputDelivery, NativeLocalFileTransferIssue] noraise
+  report_output : async (NativePlacedFileOutputReportPoll) -> Result[NativePlacedFileOutputAcknowledgement, NativeLocalFileTransferIssue] noraise
+}
+
+pub(all) enum NativePlacedFileProgress {
+  AwaitingFileEvidence
+  PlacedFileOutput(NativePlacedFileCompute)
+}
+
+pub(all) struct NativePlacedFileSiteAdmission {
+  observe : async (String, Int32, String, String, Int32, (String) -> Bool) -> Bool noraise
+}
+
+pub(all) struct NativePlacedFileSynchronousPhysical {
+  prepare_compute : (@connector_sdk.ManagedFixedComputeRequest[Int32]) -> Result[@connector_sdk.PreparedManagedExecution[Int32, Unit, @physical_strategy_host.RunIssue]?, NativeLocalFileTransferIssue]
+  now_unix_ms : () -> Int64
+  destination_current : (@remote_site_protocol.RemoteRetainedInputDestination) -> Bool
+}
+
+pub(all) enum NativePlacedFileTransferProgress[T] {
+  TransferReceived(T)
+  TransferWaiting(async () -> Result[T?, NativeLocalFileTransferIssue] noraise)
+}
+
 pub struct NativePreparedModelResume {
   // private fields
 }
@@ -4527,6 +4719,8 @@ pub using @run_publication_host {type ClientCancellationJournalEncoding as Nativ
 
 pub type NativeLocalAcceptedWork[Output, Failure] = async (NativeLocalAcceptedExecution) -> Result[Output, Failure] noraise
 
+pub type NativeLocalFileTransferCleanup = async () -> Bool noraise
+
 pub type NativeLocalJournalOpen = (String, Bool, Int64) -> Result[@sqlite.Database, @sqlite.NativeSqliteIssue]
 
 pub type NativeLocalSiteRead = async (String, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, @client_local_host.ClientInstalledPendingSourceSlot, @client_local_host.ClientInstalledManagedRun, @physical_resources.Ledger, () -> Bool) -> NativeLocalSiteReadOutcome noraise
@@ -4538,6 +4732,14 @@ pub type NativeModelCooperativeHttp = async (@model_execution.ModelOriginalHttpU
 pub type NativeModelWaitingCommit = @run_publication_host.ClientModelWaitingReply[(String, String, @checkpoint_runtime.RunStateView), NativeModelWaitingWriteAttempt, NativeLocalAdoptionIssue]
 
 pub type NativeOriginalModelHttpRecoveryPlan = NativeSavedModelWorkPreparation[(Array[NativeSavedModelProvider], FixedArray[@run_publication_host.ClientModelProviderSelection])]
+
+pub type NativePlacedFileConsumerCurrent = (String, String, Int32) -> Result[@run_publication_host.ClientRetainedConsumerPlan, NativeLocalFileTransferIssue]
+
+pub type NativePlacedFileOutputReportReceiver = (@remote_site_protocol.DurableCoordinatorOutputRecord, String) -> Result[NativePlacedFileOutputAcknowledgement, NativeLocalFileTransferIssue]
+
+pub type NativePlacedFileProducerOutput = () -> Result[@remote_runtime.NativeRemotePhysicalExecution, NativeLocalFileTransferIssue]
+
+pub type NativePlacedFileReceive = (String, Int32, @remote_site_protocol.RemoteDispatchResponse) -> Result[NativePlacedFileObservation, NativeLocalFileTransferIssue]
 
 pub type NativeRegisteredModelRecoverySelector = (@run_publication_host.ClientInferPlanGraph, @check_environment.ModelTaskLimits) -> Result[NativeRegisteredSdkModelRecovery?, NativeClientModelHttpIssue]
 

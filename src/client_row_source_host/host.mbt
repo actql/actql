@@ -1383,6 +1383,16 @@ pub fn row_capture_source(
 }
 
 ///|
+/// Lend the snapshot reference of the completed Query receipt. The caller
+/// already owns the live capture and can compare the receipt without a read.
+pub fn row_capture_query_snapshot_ref(capture : RowSourceCapture) -> String? {
+  guard capture.observation is QueryObservation(observation) else {
+    return None
+  }
+  Some(row_observation_cid(observation))
+}
+
+///|
 /// Borrow the original admitted scan, not the acquisition's filtered/projected
 /// output. Both remain in this RowRun's custody until its normal cleanup. This
 /// port cannot issue Source evidence or substitute another captured input.

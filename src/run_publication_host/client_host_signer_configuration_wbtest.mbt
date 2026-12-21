@@ -207,3 +207,181 @@ test "Host signer projection enforces explicit byte and cardinality ceilings" {
     )
   }
 }
+
+///|
+test "Host configuration references the exact adopted execution Site originals" {
+  let wire =
+    #|{"version":"actql-host/0.1","execution_site":{"site_binding":"site.json","bundle_manifest":"runtime.json","bundle_signature":"runtime.sig","bundle_trust":"trust.json","signature_key_id":"runtime-key","target_triple":"aarch64-apple-darwin"}}
+  let original = admit_client_host_signer_configuration(
+    wire, host_signer_read_limits,
+  ).unwrap()
+  let selected = original.execution_site_files().unwrap()
+  assert_eq(selected.site_binding, "site.json")
+  assert_eq(selected.bundle_manifest, "runtime.json")
+  assert_eq(selected.bundle_signature, "runtime.sig")
+  assert_eq(selected.bundle_trust, "trust.json")
+  assert_eq(selected.signature_key_id, "runtime-key")
+  assert_eq(selected.target_triple, "aarch64-apple-darwin")
+  assert_false(original.has_explicit_signers())
+  for
+    invalid in [
+      wire.replace_all(old="\"bundle_trust\"", new="\"key\""),
+      wire.replace_all(old="\"trust.json\"", new="null"),
+      wire.replace_all(old="actql-host/0.1", new="actql-config/0.1"),
+    ] {
+    assert_true(
+      admit_client_host_signer_configuration(invalid, host_signer_read_limits)
+      is Err(InvalidHostSignerConfiguration),
+    )
+  }
+}
+
+///|
+test "File producer selection requires distinct configured execution, evidence and movement roles" {
+  let digest = (part : String) => "sha256:" + part.repeat(64)
+  let site =
+    #|{"site_binding":"site.json","bundle_manifest":"runtime.json","bundle_signature":"runtime.sig","bundle_trust":"trust.json","signature_key_id":"key-a","target_triple":"aarch64-apple-darwin"}
+  let producer =
+    #|{"site":SITE,"coordinator_authority":"operator","operation_capability_cid":"OPERATION","evidence_issuer_capability_cid":"ISSUER","budget_cid":"BUDGET","source_grant_cid":"SOURCE","destination_grant_cid":"DESTINATION","route_capability_cid":"ROUTE"}
+  let producer = producer
+    .replace_all(old="SITE", new=site)
+    .replace_all(old="OPERATION", new=digest("1"))
+    .replace_all(old="ISSUER", new=digest("2"))
+    .replace_all(old="BUDGET", new=digest("3"))
+    .replace_all(old="SOURCE", new=digest("4"))
+    .replace_all(old="DESTINATION", new=digest("5"))
+    .replace_all(old="ROUTE", new=digest("6"))
+  let wire = "{\"version\":\"actql-host/0.1\",\"execution_site\":" +
+    site.strip_suffix("}").unwrap().to_owned() +
+    ",\"file_producer\":" +
+    producer +
+    "}}"
+  let selected = admit_client_host_signer_configuration(
+      wire, host_signer_read_limits,
+    )
+    .unwrap()
+    .file_producer_selection()
+    .unwrap()
+  assert_eq(selected.source_grant_cid, digest("4"))
+  assert_eq(selected.destination_grant_cid, digest("5"))
+  assert_eq(selected.evidence_issuer_capability_cid, digest("2"))
+  for
+    wrong in [
+      wire.replace_all(old=digest("4"), new=digest("1")),
+      wire.replace_all(old=digest("4"), new=digest("5")),
+      wire.replace_all(old=digest("2"), new=digest("4")),
+      wire.replace_all(
+        old="\"source_grant_cid\"",
+        new="\"file_read_grant_cid\"",
+      ),
+    ] {
+    assert_true(
+      admit_client_host_signer_configuration(wrong, host_signer_read_limits)
+      is Err(InvalidHostSignerConfiguration),
+    )
+  }
+}
+
+///|
+test "administrator gateway peers come from one adopted credential file" {
+  let host =
+    #|{"version":"actql-host/0.1","execution_site":{"site_binding":"site.json","bundle_manifest":"runtime.json","bundle_signature":"runtime.sig","bundle_trust":"trust.json","signature_key_id":"key-a","target_triple":"aarch64-apple-darwin","gateway":"gateway-tls.json"}}
+  let selected = admit_client_host_signer_configuration(
+    host, host_signer_read_limits,
+  ).unwrap()
+  assert_eq(selected.execution_site_gateway_file(), Some("gateway-tls.json"))
+  let credentials =
+    #|{"key":"fixture key","cert":"fixture cert","ca":"fixture CA","peers":[{"certificate":"fixture peer cert","site_binding":"site.json"}]}
+  let material = selected
+    .admit_execution_site_gateway_credentials(
+      @utf8.encode(credentials),
+      host_signer_read_limits,
+    )
+    .unwrap()
+  assert_eq(material.key, "fixture key")
+  assert_eq(material.cert, "fixture cert")
+  assert_eq(material.ca, "fixture CA")
+  assert_eq(material.peers.length(), 1)
+  assert_eq(material.peers[0].certificate, "fixture peer cert")
+  assert_true(material.peers[0].role is ExecutionSite)
+  let anchor =
+    #|{"certificate":"fixture peer cert","site_binding":"site.json"}
+  let foreign =
+    #|{"certificate":"fixture peer cert","site_binding":"foreign.json"}
+  let ca =
+    #|"ca":"fixture CA"
+  let null_ca =
+    #|"ca":null
+  for
+    invalid in [
+      credentials.replace_all(old=anchor, new=foreign),
+      credentials.replace_all(old=anchor, new=""),
+      credentials.replace_all(old=ca, new=null_ca),
+    ] {
+    assert_true(
+      selected.admit_execution_site_gateway_credentials(
+        @utf8.encode(invalid),
+        host_signer_read_limits,
+      )
+      is Err(InvalidHostSignerConfiguration),
+    )
+  }
+}
+
+///|
+test "receiver registration requires both existing Resident capability CIDs" {
+  let host =
+    #|{"version":"actql-host/0.1","execution_site":{"site_binding":"site.json","bundle_manifest":"runtime.json","bundle_signature":"runtime.sig","bundle_trust":"trust.json","signature_key_id":"key-a","target_triple":"aarch64-apple-darwin","receiver_registration":{"operation_capability_cid":"OPERATION","issuer_capability_cid":"ISSUER"}}}
+  let operation = "sha256:" + "7".repeat(64)
+  let issuer = "sha256:" + "8".repeat(64)
+  let original = host
+    .replace_all(old="OPERATION", new=operation)
+    .replace_all(old="ISSUER", new=issuer)
+  let selected = admit_client_host_signer_configuration(
+      original, host_signer_read_limits,
+    )
+    .unwrap()
+    .execution_site_receiver_registration()
+    .unwrap()
+  assert_eq(selected.operation_capability_cid, operation)
+  assert_eq(selected.issuer_capability_cid, issuer)
+  let budget = @remote.prepare_remote_dispatch_budget(65536L, 131072L).unwrap()
+  let budget_cid = @remote.remote_dispatch_budget_cid(budget)
+  let budget_wire =
+    #|,"budget":{"retained_bytes":"65536","execution_bytes":"131072","budget_cid":"BUDGET"}}}}
+  let installed = original.strip_suffix("}}}").unwrap().to_owned() +
+    budget_wire.replace_all(old="BUDGET", new=budget_cid)
+  let retained = admit_client_host_signer_configuration(
+    installed, host_signer_read_limits,
+  )
+  .unwrap()
+  .execution_site_receiver_registration()
+  .unwrap().budget.unwrap()
+  assert_eq(@remote.remote_dispatch_budget_cid(retained), budget_cid)
+  assert_eq(
+    @remote.remote_dispatch_budget_capacity(retained),
+    (65536L, 131072L),
+  )
+  assert_true(
+    admit_client_host_signer_configuration(
+      installed.replace_all(old="65536", new="65535"),
+      host_signer_read_limits,
+    )
+    is Err(InvalidHostSignerConfiguration),
+  )
+
+  for
+    invalid in [
+      original.replace_all(old=operation, new="not-a-cid"),
+      original.replace_all(old=issuer, new="not-a-cid"),
+      original.replace_all(
+        old="issuer_capability_cid",
+        new="destination_grant_cid",
+      ),
+    ] {
+    assert_true(
+      admit_client_host_signer_configuration(invalid, host_signer_read_limits)
+      is Err(InvalidHostSignerConfiguration),
+    )
+  }
+}

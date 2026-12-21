@@ -1171,10 +1171,10 @@ test "native Remote Site executes registered Local and DuckDB tasks" {
             @native_host.close_native_acquisition_runtime(acquisition_runtime)
             true
           },
-          source_observation=Some(request => {
+          source_observation=Some((request, _) => {
             @remote.prepare_remote_source_observation(
               request, 0, evidence, logical, "2026-10-03T00:00:00.000Z", "2026-10-03T00:00:01.000Z",
-            )
+            ).map_err(_ => "source-observation-rejected")
           }),
         ).unwrap(),
       )

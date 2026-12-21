@@ -363,6 +363,7 @@ pub fn PayloadWriter::append(Self, Bytes) -> Result[Unit, NativePublicationStore
 pub fn[E] PayloadWriter::append_stream(Self, () -> Result[Bytes?, E], () -> Result[Bytes, E]) -> Result[Result[Unit, E], NativePublicationStoreIssue]
 pub fn PayloadWriter::cancel(Self) -> Result[Unit, NativePublicationStoreIssue]
 pub fn PayloadWriter::seal(Self) -> Result[NativePublicationPayloadInfo, NativePublicationStoreIssue]
+pub fn[T] PayloadWriter::with_original_payload_append(Self, ((Bytes) -> Result[Unit, NativePublicationStoreIssue]) -> Result[T, NativePublicationStoreIssue]) -> Result[T, NativePublicationStoreIssue]
 
 pub(all) struct PrivateEvidenceCustodyConstruction {
   retained : @execution_relation.PreparationRepresentationUnits
@@ -390,6 +391,7 @@ pub fn Store::captured_content_custody_construction_inventory(Self, Int32, candi
 pub fn Store::close(Self, recover_private_results? : Bool) -> Result[Bool, NativePublicationStoreIssue]
 pub fn Store::confirm_cancelled_save_before_allocation(Self, String, String) -> Result[Bool, NativePublicationStoreIssue]
 pub fn Store::confirm_journal_publication(Self, @sqlite.NativeStoreWrite, @run_publication.CommittedPublicationConfirmation, terminal_row? : @run_publication_host.ClientJournalPhysicalExactRow?) -> Result[Unit, NativePublicationStoreIssue]
+pub fn Store::confirm_remote_output_payload_in_original_write(Self, @sqlite.NativeStoreWrite, @publication_payload.PublicationPayloadRequest, String) -> Result[NativePublicationPayloadInfo, NativePublicationStoreIssue]
 pub fn Store::custody_location(Self) -> Result[(String, UInt64, UInt64), NativePublicationStoreIssue]
 pub fn Store::defer_unconfirmed_publication_cleanup(Self, Array[String], String) -> Bool
 pub fn Store::effect_capture_restore_construction(Self, @run_publication.PublicationContract, String) -> Result[(EffectCaptureReadExtent, PrivateEvidenceCustodyConstruction), NativePublicationStoreIssue]
@@ -442,6 +444,7 @@ pub fn Store::read_saved_result_attempt_in_original(Self, @sqlite.NativeStoreRea
 pub fn[Run, T] Store::read_saved_result_original(Self, @sqlite.NativeStoreRead, String, String, String, String, @run_publication_host.ClientLocalPublicationStoreOriginal, @run_publication_host.ClientLocalRunPolicyOriginal, String, @run_publication.CommittedPublicationLimits, () -> Result[Run, NativePublicationStoreIssue], (Run, @run_publication.PublicationContract) -> Result[@run_publication_host.CommittedReadContext, NativePublicationStoreIssue], (Run, String) -> Result[@run_publication.CapturedEffectDependencyBody, NativePublicationStoreIssue], (@sqlite.NativeStoreRead, Run, @run_publication_host.ClientCommittedResultRead, (@run_publication_host.ClientJournalPhysicalBodyTarget) -> Result[@run_publication_host.ClientJournalPhysicalRow?, NativePublicationStoreIssue]) -> Result[T, NativePublicationStoreIssue]) -> Result[T, NativePublicationStoreIssue]
 pub fn Store::reclaim_cancelled_save(Self, String, String, String, String, @run_publication.CommittedPublicationLimits) -> Result[Int32, NativePublicationStoreIssue]
 pub fn Store::reclaim_payload(Self, String) -> Result[Unit, NativePublicationStoreIssue]
+pub fn Store::reclaim_private_payload_request(Self, @publication_payload.PublicationPayloadRequest) -> Result[Unit, NativePublicationStoreIssue]
 pub fn Store::reconcile_original_return(Self) -> Result[Bool, NativePublicationStoreIssue]
 pub fn Store::reconcile_payload(Self, @publication_payload.PublicationPayloadRequest) -> Result[NativePublicationPayloadInfo?, NativePublicationStoreIssue]
 pub fn Store::recover(Self) -> Result[NativePublicationRecovery, NativePublicationStoreIssue]

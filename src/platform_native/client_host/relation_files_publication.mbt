@@ -1,4 +1,51 @@
 ///|
+/// Issue the same Source evidence for a placed File producer and final publication.
+fn issue_original_query_file_evidence(
+  graph : @strategy.CheckedDAG,
+  task : Int32,
+  acquisition : @rows.RowAcquisition,
+  captured : @rows.RowSourceCapture,
+  input : @execution_query.CapturedInputSource,
+  identity : @execution_query.CapturedSourceRelationIdentity,
+  scope : String,
+  completed : String,
+) -> Result[
+  (@publication.RunEvidenceValue, @publication.RunEvidenceValue),
+  NativeClientSourceWorkIssue,
+] {
+  let requirement = @rows.row_acquisition_requirement(acquisition)
+  let logical = match
+    @host.issue_captured_source_input_logical(
+      graph,
+      input,
+      identity,
+      requirement,
+      task~,
+    ) {
+    Err(issue) => return Err(InputLogical(issue))
+    Ok(value) => value
+  }
+  guard @planning.query_requirement_source_evidence_facts(requirement)
+    is Some(facts) else {
+    return Err(Configuration)
+  }
+  let evidence = match
+    @rows.issue_row_source_evidence(
+      acquisition,
+      captured,
+      identity,
+      logical,
+      scope,
+      facts.source_data_policy_cid,
+      completed,
+    ) {
+    Err(issue) => return Err(SourceEvidence(issue))
+    Ok(value) => value
+  }
+  Ok((logical, evidence))
+}
+
+///|
 // Exact Query originals for EVERY capture, never a selected primary source.
 // One synchronous identity scan is retained before each fallible advance;
 // already-completed evidence coexists in the same quoted metadata frontier.
@@ -182,33 +229,19 @@ fn NativeClientRelationFileWork::managed_query_publication_invocation(
       Ok(value) => value
     }
     self.identity_scan = None
-    let logical = match
-      @host.issue_captured_source_input_logical(
+    let (logical, evidence) = match
+      issue_original_query_file_evidence(
         @strategy.captured_dag_graph(self.run),
-        input,
-        identity,
-        requirement,
-        task=index,
-      ) {
-      Err(issue) => return Err(InputLogical(issue))
-      Ok(value) => value
-    }
-    guard @planning.query_requirement_source_evidence_facts(requirement)
-      is Some(facts) else {
-      return Err(Configuration)
-    }
-    let evidence = match
-      @rows.issue_row_source_evidence(
+        index,
         acquisition,
         captured,
+        input,
         identity,
-        logical,
         scope,
-        facts.source_data_policy_cid,
         completed,
       ) {
-      Err(issue) => return Err(SourceEvidence(issue))
       Ok(value) => value
+      Err(issue) => return Err(issue)
     }
     captures.push(input)
     identities.push(identity)

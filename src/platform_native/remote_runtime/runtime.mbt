@@ -113,16 +113,17 @@ struct NativeRemoteRuntimeRegistration {
   capability : @remote.RemoteExecutionCapability
   issuer : @remote.RemoteEvidenceIssuer
   key : String
-  supports : (@remote.DispatchRequest) -> Bool
-  execute : (
-    @remote.DispatchRequest,
-    @remote.RemoteInputBinding,
-    @remote.RemoteDispatchBudget,
-  ) -> NativeRemotePhysicalExecution
+  tasks : NativeRemoteRuntimeTasks
 }
 
 ///|
-/// One preinstalled executable checked task. Runtime bundle activation and
+priv enum NativeRemoteRuntimeTasks {
+  InstalledTasks(Map[String, NativeRemoteTaskExecutor])
+  BorrowedTask
+}
+
+///|
+/// One executable checked task. Runtime bundle activation and
 /// Connector capability remain separate admission requirements; this binding
 /// prevents a Connector-wide callback from accepting an arbitrary task name.
 struct NativeRemoteTaskExecutor {
@@ -376,20 +377,16 @@ fn scope_key(scope : Array[String]) -> String {
 }
 
 ///|
-fn install_native_remote_runtime_scope(
+fn install_native_remote_runtime_tasks(
   site : @site.ExecutionSite,
   active_runtime : @bundle.NativeActiveRuntimeBinding,
-  connector_registration : String,
-  connector_revision : String,
-  strategy_revision : String,
   operation_capability_cid : String,
   issuer_capability_cid : String,
-  execute : (
-    @remote.DispatchRequest,
-    @remote.RemoteInputBinding,
-    @remote.RemoteDispatchBudget,
-  ) -> NativeRemotePhysicalExecution,
+  tasks : NativeRemoteRuntimeTasks,
 ) -> Result[NativeRemoteRuntimeRegistration, NativeRemoteRuntimeIssue] {
+  let (connector_registration, connector_revision, strategy_revision) = @bundle.native_active_runtime_connector_scope(
+    active_runtime,
+  )
   let runtime_bundle_cid = @bundle.native_active_runtime_bundle_cid(
     active_runtime,
   )
@@ -426,8 +423,7 @@ fn install_native_remote_runtime_scope(
     capability,
     issuer,
     key: scope_key(scope),
-    supports: _request => true,
-    execute,
+    tasks,
   })
 }
 
@@ -473,47 +469,47 @@ pub fn install_native_remote_runtime_registry_registration(
     }
     installed[executor.key] = executor
   }
-  let (connector_registration, connector_revision, strategy_revision) = @bundle.native_active_runtime_connector_scope(
+  install_native_remote_runtime_tasks(
+    site,
     active_runtime,
+    operation_capability_cid,
+    issuer_capability_cid,
+    InstalledTasks(installed),
   )
-  let registration = match
-    install_native_remote_runtime_scope(
-      site,
-      active_runtime,
-      connector_registration,
-      connector_revision,
-      strategy_revision,
-      operation_capability_cid,
-      issuer_capability_cid,
-      (request, binding, budget) => {
-        let (run_definition_cid, task_key) = @remote.dispatch_request_task_scope(
-          request,
-        )
-        guard installed.get(run_definition_cid + "\u0000" + task_key)
-          is Some(executor) else {
-          return NativeRemoteExecutionFailed({
-            code: "unregistered-task",
-            cancelled: false,
-            stop_required: false,
-            stop_confirmed: true,
-            retry_stop: () => true,
-          })
-        }
-        (executor.execute)(request, binding, budget)
-      },
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
+}
+
+///|
+/// Install the adopted Site capability for checked tasks supplied by their
+/// original Work. The runtime still checks exact Run and task scope before
+/// admission, and keeps no separate task registry for those borrows.
+pub fn install_native_remote_runtime_borrowed_task_registration(
+  site : @site.ExecutionSite,
+  active_runtime : @bundle.NativeActiveRuntimeBinding,
+  operation_capability_cid : String,
+  issuer_capability_cid : String,
+) -> Result[NativeRemoteRuntimeRegistration, NativeRemoteRuntimeIssue] {
+  install_native_remote_runtime_tasks(
+    site,
+    active_runtime,
+    operation_capability_cid,
+    issuer_capability_cid,
+    BorrowedTask,
+  )
+}
+
+///|
+fn NativeRemoteRuntimeRegistration::executor_for(
+  self : Self,
+  request : @remote.DispatchRequest,
+  original : NativeRemoteTaskExecutor?,
+) -> NativeRemoteTaskExecutor? {
+  let (definition, task) = @remote.dispatch_request_task_scope(request)
+  let key = definition + "\u0000" + task
+  match (self.tasks, original) {
+    (InstalledTasks(installed), None) => installed.get(key)
+    (BorrowedTask, Some(executor)) if executor.key == key => Some(executor)
+    _ => None
   }
-  Ok({
-    ..registration,
-    supports: request => {
-      let (run_definition_cid, task_key) = @remote.dispatch_request_task_scope(
-        request,
-      )
-      installed.contains(run_definition_cid + "\u0000" + task_key)
-    },
-  })
 }
 
 ///|
@@ -908,6 +904,14 @@ pub fn NativeRemoteRuntime::observed_completion(
   self : NativeRemoteRuntime,
   request : @remote.DispatchRequest,
 ) -> Result[NativeRemoteRuntimeCompletion, NativeRemoteRuntimeIssue] {
+  self.observed_output_owner(request).bind(native_remote_runtime_completion)
+}
+
+///|
+fn NativeRemoteRuntime::observed_output_owner(
+  self : Self,
+  request : @remote.DispatchRequest,
+) -> Result[NativeRemoteRuntimeOwner, NativeRemoteRuntimeIssue] {
   if self.closed {
     return Err(Closed)
   }
@@ -923,7 +927,28 @@ pub fn NativeRemoteRuntime::observed_completion(
     @remote.remote_runtime_custody_holding_released(owner.custody) {
     return Err(OutputReaderUnavailable)
   }
-  native_remote_runtime_completion(owner)
+  Ok(owner)
+}
+
+///|
+/// Return the observation of the live original after a confirmed execution.
+/// Its typed evidence is already owned by the Runtime, so success has no
+/// second Journal read before delivery.
+pub fn NativeRemoteRuntime::current_output_status(
+  self : Self,
+  request : @remote.DispatchRequest,
+) -> Result[@remote.RemoteDispatchResponse, NativeRemoteRuntimeIssue] {
+  let owner = match self.observed_output_owner(request) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  @remote.prepare_remote_dispatch_status(
+    owner.record,
+    owner.evidence,
+    owner.subject,
+    owner.measurement,
+    source_observation=owner.output.bind(output => output.source_observation),
+  ).map_err(issue => Protocol(issue))
 }
 
 ///|
@@ -931,6 +956,7 @@ fn NativeRemoteRuntime::run_success(
   self : NativeRemoteRuntime,
   owner : NativeRemoteRuntimeOwner,
   budget : @remote.RemoteDispatchBudget,
+  executor : NativeRemoteTaskExecutor,
 ) -> Result[NativeRemoteRuntimeCompletion, NativeRemoteRuntimeIssue] {
   let identity = @remote.dispatch_request_identity(owner.request)
   let (retained_bytes, execution_bytes) = @remote.remote_dispatch_budget_capacity(
@@ -1140,8 +1166,7 @@ fn NativeRemoteRuntime::run_success(
             ),
           )
         }
-        match
-          (owner.registration.execute)(owner.request, owner.binding, budget) {
+        match (executor.execute)(owner.request, owner.binding, budget) {
           NativeRemoteOutputReady(output) => {
             owner.output = Some(output)
             if !@remote.remote_runtime_custody_acquire_output(owner.custody) {
@@ -1585,6 +1610,31 @@ pub fn NativeRemoteRuntime::start_after_acceptance(
   binding : @remote.RemoteInputBinding,
   observe_accepted : (@remote.DispatchRecord) -> Bool,
 ) -> Result[NativeRemoteRuntimeCompletion, NativeRemoteRuntimeIssue] {
+  self.start_checked_task(request, binding, observe_accepted, None)
+}
+
+///|
+/// Start the same runtime with the executor of this exact checked original.
+/// The borrowed task is selected before admission and is kept only until the
+/// synchronous operation returns. Retry and output custody stay in the runtime.
+pub fn NativeRemoteRuntime::start_borrowed_task(
+  self : Self,
+  request : @remote.DispatchRequest,
+  binding : @remote.RemoteInputBinding,
+  executor : NativeRemoteTaskExecutor,
+  observe_accepted : (@remote.DispatchRecord) -> Bool,
+) -> Result[NativeRemoteRuntimeCompletion, NativeRemoteRuntimeIssue] {
+  self.start_checked_task(request, binding, observe_accepted, Some(executor))
+}
+
+///|
+fn NativeRemoteRuntime::start_checked_task(
+  self : Self,
+  request : @remote.DispatchRequest,
+  binding : @remote.RemoteInputBinding,
+  observe_accepted : (@remote.DispatchRecord) -> Bool,
+  original : NativeRemoteTaskExecutor?,
+) -> Result[NativeRemoteRuntimeCompletion, NativeRemoteRuntimeIssue] {
   if self.closed {
     return Err(Closed)
   }
@@ -1607,6 +1657,9 @@ pub fn NativeRemoteRuntime::start_after_acceptance(
   }
   match self.owners.get(identity) {
     Some(owner) => {
+      if owner.registration.executor_for(request, original) is None {
+        return Err(RuntimeUnsupported)
+      }
       match self.journal.require_operational() {
         Ok(_) => ()
         Err(issue) => return Err(Journal(issue))
@@ -1635,7 +1688,7 @@ pub fn NativeRemoteRuntime::start_after_acceptance(
     Some(value) => value
     None => return Err(RuntimeUnsupported)
   }
-  if !(registration.supports)(request) {
+  guard registration.executor_for(request, original) is Some(executor) else {
     return Err(RuntimeUnsupported)
   }
   let budget = match self.budget_for(request) {
@@ -1726,7 +1779,7 @@ pub fn NativeRemoteRuntime::start_after_acceptance(
     restoration_observation: None,
     restoration_cleanup: None,
   }
-  self.run_success(owner, budget)
+  self.run_success(owner, budget, executor)
 }
 
 ///|
@@ -2099,8 +2152,38 @@ pub fn NativeRemoteRuntime::cleanup(
 }
 
 ///|
+/// Return one owned dispatch. An absent live owner alone cannot confirm a
+/// stopped operation after a lost response or process restart.
+pub fn NativeRemoteRuntime::retire_dispatch(
+  self : Self,
+  request : @remote.DispatchRequest,
+) -> Result[Bool, NativeRemoteRuntimeIssue] {
+  let identity = @remote.dispatch_request_identity(request)
+  if self.admitting.contains(identity) {
+    return Ok(false)
+  }
+  if self.owners.contains(identity) {
+    return self.release(request)
+  }
+  if self.pending_cleanup.contains(identity) {
+    return self.cleanup(request)
+  }
+  match self.journal.require(request) {
+    Ok(record) => Ok(@remote.remote_runtime_record_released(record))
+    Err(@journal.MissingDispatch) => Ok(true)
+    Err(issue) => Err(Journal(issue))
+  }
+}
+
+///|
 pub fn NativeRemoteRuntime::cleanup_pending(self : NativeRemoteRuntime) -> Bool {
   !self.pending_cleanup.is_empty()
+}
+
+///|
+/// Whether runtime shutdown has left its admission gate open.
+pub fn NativeRemoteRuntime::admission_open(self : NativeRemoteRuntime) -> Bool {
+  !self.closed
 }
 
 ///|

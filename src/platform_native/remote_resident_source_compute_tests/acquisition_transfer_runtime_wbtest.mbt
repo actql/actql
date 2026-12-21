@@ -176,6 +176,109 @@ fn acquisition_runtime_transfer_consumer(
   )
   let before_plan = @site.site_status(site)
   let projection = @remote.remote_retained_input_intent_projection(intent)
+  if effect_pair is None {
+    let destination : @remote.RemoteRetainedInputDestination = {
+      site_key: "planned-receiver",
+      site_generation: 7,
+      runtime_bundle_cid: retained_compute_cid("d"),
+    }
+    let placed_intent = @remote.prepare_remote_retained_input_intent(
+      producer_dispatch,
+      projection,
+      destination=Some(destination),
+    ).unwrap()
+    let delegated = { ..local_delegation, destination: Some(destination), }
+    let current_at_destination = fn(available) {
+      @host.install_client_retained_input_owner_current(
+        (key, generation, bundle) => {
+          if key == destination.site_key {
+            available &&
+            generation == destination.site_generation.to_string() &&
+            bundle == destination.runtime_bundle_cid
+          } else {
+            key == @site.site_key(site) &&
+            generation == @site.site_generation(site).to_string() &&
+            @site.site_binding_current(
+              site,
+              @site.site_generation(site),
+              bundle,
+            )
+          }
+        },
+        () => retained_compute_cid("c"),
+        () => now_milliseconds,
+        (_, request) => {
+          @resident_protocol.check_resident_retained_input_delegation(
+            delegated,
+            producer_dispatch,
+            request,
+            @site.site_generation(site),
+          )
+          is Ok(_)
+        },
+        destination=Some(destination),
+      )
+    }
+    let limits : @resident.ResidentRetainedPlanDestinationLimits = {
+      max_chunks: physical.chunks.length(),
+      max_manifest_bytes: physical.metadata_bytes,
+      max_referenced_bytes: physical.referenced_bytes,
+    }
+    assert_true(
+      @resident.plan_resident_retained_input_transfer(
+        producer_runtime,
+        producer,
+        placed_intent,
+        current_at_destination(false),
+        site,
+        live_destination_limits=Some(limits),
+      )
+      is Err(@resident.Input(@host.StaleSiteGeneration)),
+    )
+    for
+      one_short in [
+        { ..limits, max_chunks: limits.max_chunks - 1, },
+        { ..limits, max_manifest_bytes: limits.max_manifest_bytes - 1, },
+        { ..limits, max_referenced_bytes: limits.max_referenced_bytes - 1L, },
+      ] {
+      assert_true(
+        @resident.plan_resident_retained_input_transfer(
+          producer_runtime,
+          producer,
+          placed_intent,
+          current_at_destination(true),
+          site,
+          live_destination_limits=Some(one_short),
+        )
+        is Err(@resident.Input(@host.ForeignTransfer)),
+      )
+    }
+    let live = @resident.plan_resident_retained_input_transfer(
+      producer_runtime,
+      producer,
+      placed_intent,
+      current_at_destination(true),
+      site,
+      live_destination_limits=Some(limits),
+    ).unwrap()
+    let sender = @resident.plan_resident_retained_input_transfer(
+      producer_runtime,
+      producer,
+      placed_intent,
+      current_at_destination(false),
+      site,
+    ).unwrap()
+    assert_eq(
+      @remote.remote_retained_input_plan_identity(live),
+      @remote.remote_retained_input_plan_identity(sender),
+    )
+    let request = @remote.remote_retained_input_plan_transfer(live)
+    assert_eq(
+      @transfer.request_manifest(request).manifest_cid,
+      physical.manifest_cid,
+    )
+    assert_eq(@site.site_status(site), before_plan)
+  }
   let foreign = @remote.prepare_remote_retained_input_intent(
     producer_dispatch,
     {

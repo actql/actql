@@ -100,17 +100,6 @@ fn upsert_entry(
 }
 
 ///|
-fn require_active(
-  clock : @clock.NativeTrustedClock,
-  request : @transfer.RemoteTransferRequest,
-) -> Result[Unit, DirectSiteIssue] {
-  match clock.observe() {
-    Ok(now) if @transfer.request_active_at(request, now) => Ok(())
-    _ => Err(Rejected)
-  }
-}
-
-///|
 fn require_source_peer(
   request : @https.NativeHttpsRequest,
   source_fingerprint : String,
@@ -123,11 +112,17 @@ fn require_source_peer(
 }
 
 ///|
-fn reply_record(
-  record : @transfer.RemoteTransferRecord,
+fn reply_direct_destination(
+  result : Result[
+    @destination.NativeDirectDestinationReply,
+    @destination.NativeDirectDestinationOperationIssue,
+  ],
 ) -> Result[Bytes, DirectSiteIssue] {
-  match @transfer.remote_transfer_reply_json(record) {
-    Ok(value) => Ok(@utf8.encode(value))
+  match result {
+    Ok(@destination.DirectDestinationBody(body)) => Ok(body)
+    Ok(@destination.DirectDestinationReleased(body)) =>
+      Err(DestinationReleased(body))
+    Err(@destination.DirectDestinationUnavailable) => Err(Unavailable)
     Err(_) => Err(Rejected)
   }
 }
@@ -136,6 +131,7 @@ fn reply_record(
 fn handle_transfer_envelope(
   request : @https.NativeHttpsRequest,
   journal : @journal.Journal,
+  root : @filesystem.Root,
   clock : @clock.NativeTrustedClock,
   entries : Array[DirectSiteEntry],
   source_site : String,
@@ -180,46 +176,30 @@ fn handle_transfer_envelope(
     projection[12] != route_capability_cid {
     return Err(Unauthorized)
   }
-  let active = require_active(clock, admitted)
-  if read_receipt {
-    let receipt = match
-      @destination.observe_committed_direct_destination_receipt(
-        journal, admitted,
-      ) {
-      Ok(value) => value
-      Err(_) => return Err(Unavailable)
+  let operation = if read_receipt {
+    @destination.ObserveDirectDestinationReceipt(
+      request.header("actql-transfer-observe-material") == Some("1"),
+    )
+  } else {
+    if entry_for(entries, @transfer.request_cid(admitted)) is None &&
+      entries.length() >= max_entries {
+      return Err(Rejected)
     }
-    let body = match @transfer.destination_receipt_json(receipt) {
-      Ok(value) => @utf8.encode(value)
-      Err(_) => return Err(Rejected)
-    }
-    if request.header("actql-transfer-observe-material") == Some("1") {
-      return match journal.inspect_destination_material(admitted, receipt) {
-        Ok(@journal.DestinationMaterialActive) if active is Ok(_) => Ok(body)
-        Ok(@journal.DestinationMaterialReleased) =>
-          Err(DestinationReleased(body))
-        _ => Err(Unavailable)
-      }
-    }
-    return active.map(_ => body)
+    @destination.AdmitDirectDestination(max_bytes, max_objects)
   }
-  match active {
-    Ok(_) => ()
-    Err(issue) => return Err(issue)
+  let reply = reply_direct_destination(
+    @destination.advance_direct_destination(
+      journal,
+      root,
+      admitted,
+      clock.observe().to_option(),
+      operation,
+    ),
+  )
+  if reply is Ok(_) && !read_receipt {
+    ignore(upsert_entry(entries, admitted))
   }
-  if entry_for(entries, @transfer.request_cid(admitted)) is None &&
-    entries.length() >= max_entries {
-    return Err(Rejected)
-  }
-  let record = match
-    @destination.admit_durable_direct_destination(
-      journal, admitted, max_bytes, max_objects,
-    ) {
-    Ok(value) => value
-    Err(_) => return Err(Rejected)
-  }
-  ignore(upsert_entry(entries, admitted))
-  reply_record(record)
+  reply
 }
 
 ///|
@@ -256,11 +236,7 @@ fn handle_existing(
     Some(value) => value
     None => return Err(Unavailable)
   }
-  match require_active(clock, entry.request) {
-    Ok(_) => ()
-    Err(issue) => return Err(issue)
-  }
-  if server_request.request_method() == "PUT" &&
+  let operation = if server_request.request_method() == "PUT" &&
     parts.length() == 3 &&
     parts[1] == "chunks" {
     let index : Int32 = @string.from_str(parts[2].to_owned()) catch {
@@ -270,55 +246,38 @@ fn handle_existing(
     if !server_request.declared_body_matches(body.length()) {
       return Err(InvalidRequest)
     }
-    let record = match
-      @destination.write_durable_direct_destination_chunk(
-        journal,
-        root,
-        entry.request,
-        index,
-        body,
-      ) {
-      Ok(_) =>
-        match journal.require(entry.request) {
-          Ok(value) => value
-          Err(_) => return Err(Rejected)
-        }
-      Err(_) => return Err(Rejected)
-    }
-    return reply_record(record)
-  }
-  if server_request.request_method() == "POST" && parts.length() == 2 {
+    Some(@destination.WriteDirectDestinationChunk(index, body))
+  } else if server_request.request_method() == "POST" && parts.length() == 2 {
     if !server_request.body().is_empty() {
       return Err(InvalidRequest)
     }
     if parts[1] == "commit" {
-      match require_active(clock, entry.request) {
-        Ok(_) => ()
-        Err(issue) => return Err(issue)
-      }
-      return match
-        @destination.commit_durable_direct_destination(
-          journal,
-          root,
-          entry.request,
-        ) {
-        Ok(value) => reply_record(value)
-        Err(_) => Err(Rejected)
-      }
+      Some(@destination.CommitDirectDestination)
+    } else if parts[1] == "cancel" {
+      Some(@destination.CancelDirectDestination)
+    } else {
+      None
     }
-    if parts[1] == "cancel" {
-      return match
-        @destination.cancel_durable_direct_destination(
-          journal,
-          root,
-          entry.request,
-        ) {
-        Ok(value) => reply_record(value)
-        Err(_) => Err(Rejected)
-      }
+  } else {
+    None
+  }
+  guard operation is Some(operation) else {
+    return if clock.observe() is Ok(time) &&
+      @transfer.request_active_at(entry.request, time) {
+      Err(Unavailable)
+    } else {
+      Err(Rejected)
     }
   }
-  Err(Unavailable)
+  reply_direct_destination(
+    @destination.advance_direct_destination(
+      journal,
+      root,
+      entry.request,
+      clock.observe().to_option(),
+      operation,
+    ),
+  )
 }
 
 ///|
@@ -408,6 +367,7 @@ fn main {
             handle_transfer_envelope(
               request,
               journal,
+              root,
               clock,
               entries,
               source_site,

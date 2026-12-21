@@ -70,7 +70,10 @@ pub fn open_retained_task_inputs_dag(
     ledger,
     [],
     completed=outputs.mapi((index, input) => (index, input.0, input.1)),
-  )
+  ).map(run => {
+    run.retained_task_projection = Some(value)
+    run
+  })
 }
 
 ///|

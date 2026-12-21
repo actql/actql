@@ -39,7 +39,13 @@ struct NativeRemoteTransferChunkSource {
 struct NativeRemoteTransferSendFailure {
   issue : NativeRemoteTransferClientIssue
   mut source : NativeRemoteTransferChunkSource?
-  mut cleanup : (() -> Bool)?
+  mut cleanup : NativeDirectTransferCleanup?
+}
+
+///|
+priv enum NativeDirectTransferCleanup {
+  DirectCleanupSync(() -> Bool)
+  DirectCleanupCooperative(async () -> Bool noraise)
 }
 
 ///|
@@ -87,29 +93,56 @@ pub fn transfer_send_failure_cleanup_pending(
 pub fn retry_transfer_send_failure_cleanup(
   failure : NativeRemoteTransferSendFailure,
 ) -> Bool {
-  let mut pending = false
-  match failure.source {
-    None => ()
-    Some(source) => {
-      pending = true
-      match source.close_source() {
-        Ok(_) => failure.source = None
-        Err(_) => return false
-      }
-    }
+  let had_source = failure.source is Some(_)
+  if !failure.return_source() {
+    return false
   }
   match failure.cleanup {
-    None => pending
-    Some(cleanup) => {
-      pending = true
-      if cleanup() {
-        failure.cleanup = None
-        true
-      } else {
-        false
-      }
-    }
+    None => had_source
+    Some(DirectCleanupSync(cleanup)) => failure.confirm_cleanup(cleanup())
+    Some(DirectCleanupCooperative(_)) => false
   }
+}
+
+///|
+/// Perform cleanup through its original transport. This can never issue the
+/// transfer again, even when the receiver reply or a close was lost.
+pub async fn retry_transfer_send_failure_cleanup_cooperative(
+  failure : NativeRemoteTransferSendFailure,
+) -> Bool noraise {
+  let had_source = failure.source is Some(_)
+  if !failure.return_source() {
+    return false
+  }
+  match failure.cleanup {
+    None => had_source
+    Some(DirectCleanupSync(cleanup)) => failure.confirm_cleanup(cleanup())
+    Some(DirectCleanupCooperative(cleanup)) =>
+      failure.confirm_cleanup(cleanup())
+  }
+}
+
+///|
+fn NativeRemoteTransferSendFailure::return_source(self : Self) -> Bool {
+  guard self.source is Some(source) else { return true }
+  match source.close_source() {
+    Ok(_) => {
+      self.source = None
+      true
+    }
+    Err(_) => false
+  }
+}
+
+///|
+fn NativeRemoteTransferSendFailure::confirm_cleanup(
+  self : Self,
+  confirmed : Bool,
+) -> Bool {
+  if confirmed {
+    self.cleanup = None
+  }
+  confirmed
 }
 
 ///|
@@ -126,6 +159,14 @@ fn NativeRemoteTransferChunkSource::close_source(
     }
     Err(issue) => Err(issue)
   }
+}
+
+///|
+/// Return the original source after an interrupted cooperative caller.
+pub fn return_transfer_chunk_source(
+  source : NativeRemoteTransferChunkSource,
+) -> Bool {
+  source.close_source() is Ok(_)
 }
 
 ///|
@@ -149,7 +190,7 @@ fn failed_durable_direct_stream_send(
   cleanup : () -> Bool,
 ) -> NativeRemoteTransferSendFailure {
   let failure = failed_stream_send(issue, source)
-  failure.cleanup = Some(cleanup)
+  failure.cleanup = Some(DirectCleanupSync(cleanup))
   if failure.source is None && cleanup() {
     failure.cleanup = None
   }
@@ -220,9 +261,22 @@ fn NativeRemoteTransferChunkSource::finish_source(
 }
 
 ///|
-/// One exact committed Store-route destination pinned for a consumer
-/// occurrence. The durable reader pin and the Transfer's physical holding are
-/// independent: releasing this use never releases destination capacity.
+priv enum NativeDestinationReaderCleanup {
+  DestinationReaderOpen(@filesystem.NativeReaderOpenFailure)
+  DestinationReader(@filesystem.Reader)
+}
+
+///|
+priv enum NativeDestinationReaderPin {
+  ReaderPinPrepared
+  ReaderPinUnconfirmed
+  ReaderPinned
+  ReaderPinReturned
+}
+
+///|
+/// One committed destination pinned for a consumer occurrence. Releasing
+/// this reader does not return the Transfer's physical holding.
 struct NativeRemoteDestinationMaterialUse {
   journal : @journal.Journal
   root : @filesystem.Root
@@ -233,8 +287,9 @@ struct NativeRemoteDestinationMaterialUse {
   mut allocations : Array[@journal.NativeRemoteDestinationAllocation]
   mut generations : Array[@filesystem.NativeFileGeneration]
   mut reading : Bool
+  mut reader_cleanup : NativeDestinationReaderCleanup?
   mut validated : Bool
-  mut released : Bool
+  mut pin : NativeDestinationReaderPin
 }
 
 ///|
@@ -249,6 +304,17 @@ pub fn destination_material_use_receipt_cid(
   material : NativeRemoteDestinationMaterialUse,
 ) -> String {
   @transfer.destination_receipt_cid(material.receipt)
+}
+
+///|
+/// A reader conveys only the Transfer and destination Journal that pinned it.
+pub fn destination_material_use_matches_transfer(
+  material : NativeRemoteDestinationMaterialUse,
+  journal : @journal.Journal,
+  request : @transfer.RemoteTransferRequest,
+) -> Bool {
+  physical_equal(material.journal, journal) &&
+  @transfer.request_cid(material.request) == @transfer.request_cid(request)
 }
 
 ///|
@@ -401,13 +467,11 @@ fn direct_cancel(
   url : String,
   request : @transfer.RemoteTransferRequest,
 ) -> Result[@transfer.RemoteTransferRecord, NativeRemoteTransferClientIssue] {
-  transfer_exchange(
+  drive_direct_http(
     client,
-    @http.Post,
-    url + "/cancel",
-    [{ name: "content-length", value: "0", }],
-    b"",
-    request,
+    direct_record_step(direct_empty_post(url + "/cancel"), request, reply => {
+      DirectDone(reply)
+    }),
   )
 }
 
@@ -419,6 +483,16 @@ fn direct_location(
   if !origin.has_prefix("https://") || origin.has_suffix("/") {
     return Err(InvalidRequest)
   }
+  direct_destination_paths(request).map(pair => {
+    (origin + pair.0, origin + pair.1)
+  })
+}
+
+///|
+/// Return the existing canonical Direct envelope and occurrence paths.
+pub fn direct_destination_paths(
+  request : @transfer.RemoteTransferRequest,
+) -> Result[(String, String), NativeRemoteTransferClientIssue] {
   let projection = @transfer.request_projection(request)
   if projection[1] != "direct" {
     return Err(InvalidRequest)
@@ -430,8 +504,7 @@ fn direct_location(
     is Some(request_identity) else {
     return Err(InvalidRequest)
   }
-  let base = origin +
-    "/v1/sites/" +
+  let base = "/v1/sites/" +
     destination_site +
     "/generations/" +
     projection[5] +
@@ -1817,8 +1890,33 @@ pub fn recover_durable_direct_destination_cleanup(
     allocations: [],
     generations: [],
     reading: false,
+    reader_cleanup: None,
     validated: false,
-    released: true,
+    pin: ReaderPinReturned,
+  })
+}
+
+///|
+/// Prepare the exact Direct reader before entering its fallible Journal Write.
+/// The caller retains this owner before asking it to pin.
+pub fn prepare_committed_direct_destination_reader(
+  journal : @journal.Journal,
+  root : @filesystem.Root,
+  request : @transfer.RemoteTransferRequest,
+  reader_id : String,
+) -> Result[NativeRemoteDestinationMaterialUse, NativeRemoteTransferClientIssue] {
+  if reader_id.is_empty() {
+    return Err(InvalidRequest)
+  }
+  observe_committed_direct_destination_receipt(journal, request).map(receipt => {
+    prepare_destination_material_use(
+      journal,
+      root,
+      request,
+      receipt,
+      direct_destination_use_id(),
+      reader_id,
+    )
   })
 }
 
@@ -1844,11 +1942,22 @@ fn pin_durable_destination_material(
   if @transfer.destination_receipt_cid(receipt) != expected_receipt_cid {
     return Err(ReconciliationRequired)
   }
-  match journal.acquire_destination_reader(request, receipt, reader_id) {
-    Ok(_) => ()
-    Err(issue) => return Err(Durable(issue))
-  }
-  Ok({
+  let material = prepare_destination_material_use(
+    journal, root, request, receipt, use_id, reader_id,
+  )
+  material.pin_reader().map(_ => material)
+}
+
+///|
+fn prepare_destination_material_use(
+  journal : @journal.Journal,
+  root : @filesystem.Root,
+  request : @transfer.RemoteTransferRequest,
+  receipt : @transfer.RemoteTransferDestinationReceipt,
+  use_id : String,
+  reader_id : String,
+) -> NativeRemoteDestinationMaterialUse {
+  {
     journal,
     root,
     request,
@@ -1858,9 +1967,26 @@ fn pin_durable_destination_material(
     allocations: [],
     generations: [],
     reading: false,
+    reader_cleanup: None,
     validated: false,
-    released: false,
-  })
+    pin: ReaderPinPrepared,
+  }
+}
+
+///|
+pub fn NativeRemoteDestinationMaterialUse::pin_reader(
+  self : Self,
+) -> Result[Unit, NativeRemoteTransferClientIssue] {
+  match self.pin {
+    ReaderPinReturned => return Err(ReconciliationRequired)
+    ReaderPinned => return Ok(())
+    ReaderPinPrepared | ReaderPinUnconfirmed => ()
+  }
+  self.pin = ReaderPinUnconfirmed
+  self.journal
+  .acquire_destination_reader(self.request, self.receipt, self.reader_id)
+  .map_err(issue => Durable(issue))
+  .map(_ => self.pin = ReaderPinned)
 }
 
 ///|
@@ -1871,7 +1997,9 @@ fn pin_durable_destination_material(
 pub fn validate_destination_material_use(
   material : NativeRemoteDestinationMaterialUse,
 ) -> Result[Unit, NativeRemoteTransferClientIssue] {
-  if material.released || material.reading {
+  if !(material.pin is ReaderPinned) ||
+    material.reading ||
+    material.reader_cleanup is Some(_) {
     return Err(ReconciliationRequired)
   }
   match
@@ -1950,6 +2078,62 @@ pub fn destination_material_use_available(
 }
 
 ///|
+fn NativeRemoteDestinationMaterialUse::return_reader(
+  self : Self,
+) -> Result[Unit, NativeRemoteTransferClientIssue] {
+  let result = match self.reader_cleanup {
+    None => return Ok(())
+    Some(DestinationReaderOpen(failure)) => failure.retry_cleanup()
+    Some(DestinationReader(reader)) => reader.close()
+  }
+  result
+  .map_err(issue => Destination(issue))
+  .map(_ => self.reader_cleanup = None)
+}
+
+///|
+fn stream_destination_chunk(
+  reader : @filesystem.Reader,
+  max_read_bytes : Int32,
+  expected_length : Int64,
+  expected_cid : String,
+  consume : (Bytes) -> Result[Unit, String],
+) -> Result[Unit, NativeRemoteTransferClientIssue] {
+  let hash = @sha.hasher()
+  let mut length = 0L
+  while true {
+    let chunk = match reader.next(max_read_bytes) {
+      Ok(value) => value
+      Err(issue) => return Err(Destination(issue))
+    }
+    length += chunk.bytes.length().to_int64()
+    @sha.update(hash, chunk.bytes) catch {
+      _ => return Err(Protocol(@transfer.InvalidTransfer))
+    }
+    if !chunk.bytes.is_empty() || (chunk.eof && length == 0L) {
+      match consume(chunk.bytes) {
+        Ok(_) => ()
+        Err(message) => return Err(Consumer(message))
+      }
+    }
+    if chunk.eof {
+      break
+    }
+  }
+  match reader.finish() {
+    Ok(_) => ()
+    Err(issue) => return Err(Destination(issue))
+  }
+  let digest = @sha.finish_hex(hash) catch {
+    _ => return Err(Protocol(@transfer.InvalidTransfer))
+  }
+  if length != expected_length || "sha256:" + digest != expected_cid {
+    return Err(SourceMismatch)
+  }
+  Ok(())
+}
+
+///|
 /// Streams each manifest chunk through a bounded buffer while verifying its
 /// physical digest. A consumer must treat bytes as provisional until this
 /// function returns successfully.
@@ -1958,11 +2142,11 @@ pub fn stream_destination_material_use(
   max_read_bytes : Int32,
   consume : (Int32, Bytes) -> Result[Unit, String],
 ) -> Result[Unit, NativeRemoteTransferClientIssue] {
-  if material.released ||
+  if !(material.pin is ReaderPinned) ||
     material.reading ||
+    material.reader_cleanup is Some(_) ||
     !material.validated ||
-    max_read_bytes <= 0 ||
-    max_read_bytes > 1048576 {
+    !@transfer.valid_destination_read_window(max_read_bytes) {
     return Err(InvalidRequest)
   }
   let expected_cids = @transfer.request_chunk_cids(material.request)
@@ -1972,78 +2156,36 @@ pub fn stream_destination_material_use(
     return Err(ReconciliationRequired)
   }
   material.reading = true
+  defer {
+    material.reading = false
+  }
   for index, generation in material.generations {
     let name = @journal.destination_allocation_final_name(
       material.allocations[index],
     )
-    let reader = match material.root.open_reader(name, generation) {
+    let reader = match
+      material.root.open_reader_with_custody(name, generation) {
       Ok(value) => value
-      Err(issue) => {
-        material.reading = false
-        return Err(Destination(issue))
+      Err(failure) => {
+        material.reader_cleanup = Some(DestinationReaderOpen(failure))
+        ignore(material.return_reader())
+        return Err(Destination(failure.issue()))
       }
     }
-    let hash = @sha.hasher()
-    let mut length = 0L
-    while true {
-      let chunk = match reader.next(max_read_bytes) {
-        Ok(value) => value
-        Err(issue) => {
-          ignore(reader.close())
-          material.reading = false
-          return Err(Destination(issue))
-        }
-      }
-      length = length + chunk.bytes.length().to_int64()
-      @sha.update(hash, chunk.bytes) catch {
-        _ => {
-          ignore(reader.close())
-          material.reading = false
-          return Err(Protocol(@transfer.InvalidTransfer))
-        }
-      }
-      if !chunk.bytes.is_empty() || (chunk.eof && length == 0L) {
-        match consume(index, chunk.bytes) {
-          Ok(_) => ()
-          Err(message) => {
-            ignore(reader.close())
-            material.reading = false
-            return Err(Consumer(message))
-          }
-        }
-      }
-      if chunk.eof {
-        break
-      }
-    }
-    match reader.finish() {
+    material.reader_cleanup = Some(DestinationReader(reader))
+    let copied = stream_destination_chunk(
+      reader,
+      max_read_bytes,
+      expected_lengths[index],
+      expected_cids[index],
+      bytes => consume(index, bytes),
+    )
+    let returned = material.return_reader()
+    match copied.bind(_ => returned) {
       Ok(_) => ()
-      Err(issue) => {
-        ignore(reader.close())
-        material.reading = false
-        return Err(Destination(issue))
-      }
-    }
-    match reader.close() {
-      Ok(_) => ()
-      Err(issue) => {
-        material.reading = false
-        return Err(Destination(issue))
-      }
-    }
-    let digest = @sha.finish_hex(hash) catch {
-      _ => {
-        material.reading = false
-        return Err(Protocol(@transfer.InvalidTransfer))
-      }
-    }
-    if length != expected_lengths[index] ||
-      "sha256:" + digest != expected_cids[index] {
-      material.reading = false
-      return Err(SourceMismatch)
+      Err(issue) => return Err(issue)
     }
   }
-  material.reading = false
   Ok(())
 }
 
@@ -2056,8 +2198,16 @@ pub fn release_destination_material_use(
   if material.reading {
     return Err(ReconciliationRequired)
   }
-  if material.released {
-    return Ok(false)
+  match material.pin {
+    ReaderPinPrepared | ReaderPinReturned => {
+      material.pin = ReaderPinReturned
+      return Ok(false)
+    }
+    ReaderPinUnconfirmed | ReaderPinned => ()
+  }
+  match material.return_reader() {
+    Ok(_) => ()
+    Err(issue) => return Err(issue)
   }
   let released = match
     material.journal.release_destination_reader(
@@ -2066,9 +2216,13 @@ pub fn release_destination_material_use(
       material.reader_id,
     ) {
     Ok(value) => value
+    // This exact row is absent after returning the original Write. A failed
+    // pin can reserve its ordinal without admitting the Reader itself.
+    Err(@journal.Physical(@sqlite.NotFound)) if material.pin
+      is ReaderPinUnconfirmed => false
     Err(issue) => return Err(Durable(issue))
   }
-  material.released = true
+  material.pin = ReaderPinReturned
   Ok(released)
 }
 
@@ -2166,43 +2320,6 @@ pub fn reclaim_durable_destination_material(
 }
 
 ///|
-fn direct_destination_envelope_exchange(
-  client : @http.Client,
-  url : String,
-  request : @transfer.RemoteTransferRequest,
-  observe_material~ : Bool = false,
-) -> Result[@http.NativeHttpResponse, NativeRemoteTransferClientIssue] {
-  let projection = @transfer.request_projection(request)
-  let envelope = match @transfer.transfer_admission_envelope_json(request) {
-    Ok(value) => @utf8.encode(value)
-    Err(issue) => return Err(Protocol(issue))
-  }
-  let headers : Array[@http.NativeHttpHeader] = [
-    { name: "content-type", value: "application/json", },
-    { name: "content-length", value: envelope.length().to_string(), },
-    { name: "actql-transfer-cid", value: @transfer.request_cid(request), },
-    { name: "actql-manifest-cid", value: projection[7], },
-  ]
-  if observe_material {
-    headers.push({ name: "actql-transfer-observe-material", value: "1", })
-  }
-  client
-  .request(@http.Post, url, headers, envelope)
-  .map_err(issue => Physical(issue))
-}
-
-///|
-fn admit_direct_destination(
-  client : @http.Client,
-  base : String,
-  request : @transfer.RemoteTransferRequest,
-) -> Result[@transfer.RemoteTransferRecord, NativeRemoteTransferClientIssue] {
-  direct_destination_envelope_exchange(client, base, request).bind(response => {
-    transfer_response(response, request)
-  })
-}
-
-///|
 /// Observe the authenticated receiver's original receipt after Direct HTTP
 /// commit, including after either process has restarted.
 pub fn read_direct_destination_receipt(
@@ -2231,20 +2348,21 @@ pub fn observe_direct_destination_material(
   (@transfer.RemoteTransferDestinationReceipt, Bool),
   NativeRemoteTransferClientIssue,
 ] {
-  let (base, _) = match direct_location(origin, request) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
-  let response = match
-    direct_destination_envelope_exchange(
-      client,
-      base + "/receipt",
-      request,
-      observe_material~,
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
+  drive_direct_http(
+    client,
+    direct_destination_receipt_step(origin, request, observe_material),
+  )
+}
+
+///|
+fn admit_direct_destination_material_reply(
+  response : @http.NativeHttpResponse,
+  request : @transfer.RemoteTransferRequest,
+  observe_material : Bool,
+) -> Result[
+  (@transfer.RemoteTransferDestinationReceipt, Bool),
+  NativeRemoteTransferClientIssue,
+] {
   if response.status != 200 && !(observe_material && response.status == 410) {
     return Err(Rejected(response.status))
   }
@@ -2275,126 +2393,10 @@ pub fn reconcile_settled_direct_destination_receipt(
   (@transfer.RemoteTransferRecord, @transfer.RemoteTransferDestinationReceipt),
   NativeRemoteTransferClientIssue,
 ] {
-  let request = @transfer.record_request(record)
-  let progress = @transfer.direct_transfer_progress(record)
-  if progress != @transfer.DirectTransferSourceSettled &&
-    progress != @transfer.DirectTransferCommitted {
-    return Err(ReconciliationRequired)
-  }
-  let receipt = match read_direct_destination_receipt(client, origin, request) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
-  if progress == @transfer.DirectTransferSourceSettled {
-    let committed = match @transfer.prepare_destination_commit(record) {
-      Ok(value) => value
-      Err(issue) => return Err(Protocol(issue))
-    }
-    match commit_durable_transition(journal, committed) {
-      Ok(_) => ()
-      Err(issue) => return Err(issue)
-    }
-  }
-  Ok((record, receipt))
-}
-
-///|
-fn commit_direct_destination(
-  client : @http.Client,
-  transfer_url : String,
-  request : @transfer.RemoteTransferRequest,
-) -> Result[@transfer.RemoteTransferRecord, NativeRemoteTransferClientIssue] {
-  transfer_exchange(
+  drive_direct_http(
     client,
-    @http.Post,
-    transfer_url + "/commit",
-    [{ name: "content-length", value: "0", }],
-    b"",
-    request,
+    reconcile_settled_direct_receipt_step(journal, origin, record, () => true),
   )
-}
-
-///|
-priv enum DirectSendFailure {
-  DirectCopyFailed(NativeRemoteTransferClientIssue)
-  DirectCommitUnknown(NativeRemoteTransferClientIssue)
-  DirectSourceStopFailed(NativeRemoteTransferClientIssue)
-  DirectSourceSettlementFailed(NativeRemoteTransferClientIssue)
-}
-
-///|
-fn send_direct_transfer_operation_from_source(
-  client : @http.Client,
-  origin : String,
-  request : @transfer.RemoteTransferRequest,
-  source : NativeRemoteTransferChunkSource,
-  admitted~ : @transfer.RemoteTransferRecord? = None,
-  before_commit~ : () -> Result[Unit, NativeRemoteTransferClientIssue] = () => {
-    Ok(())
-  },
-) -> Result[@transfer.RemoteTransferRecord, DirectSendFailure] {
-  match admit_chunk_source(request, source, "direct") {
-    Err(issue) => return Err(DirectCopyFailed(issue))
-    Ok(_) => ()
-  }
-  let (base, transfer_url) = match direct_location(origin, request) {
-    Ok(value) => value
-    Err(issue) => return Err(DirectCopyFailed(issue))
-  }
-  let admitted = match admitted {
-    Some(value) => value
-    None =>
-      match admit_direct_destination(client, base, request) {
-        Ok(value) => value
-        Err(issue) => return Err(DirectCopyFailed(issue))
-      }
-  }
-  if @transfer.record_is_destination_committed(admitted) {
-    match source.close_source() {
-      Ok(_) => ()
-      Err(issue) => return Err(DirectSourceStopFailed(Consumer(issue)))
-    }
-    return Ok(admitted)
-  }
-  let chunk_count = @transfer.request_chunk_cids(request).length()
-  for index = 0; index < chunk_count; index = index + 1 {
-    let chunk = match source.read_chunk(request) {
-      Ok(value) => value
-      Err(issue) => return Err(DirectCopyFailed(issue))
-    }
-    let uploaded = transfer_exchange(
-      client,
-      @http.Put,
-      transfer_url + "/chunks/" + index.to_string(),
-      [
-        { name: "content-type", value: "application/octet-stream", },
-        { name: "content-length", value: chunk.length().to_string(), },
-      ],
-      chunk,
-      request,
-    )
-    if uploaded is Err(issue) {
-      return Err(DirectCopyFailed(issue))
-    }
-  }
-  match source.finish_source(request) {
-    Ok(_) => ()
-    Err(issue) => return Err(DirectCopyFailed(issue))
-  }
-  match before_commit() {
-    Ok(_) => ()
-    Err(issue) => return Err(DirectSourceSettlementFailed(issue))
-  }
-  let committed = commit_direct_destination(client, transfer_url, request)
-  match committed {
-    Err(issue) => Err(DirectCommitUnknown(issue))
-    Ok(record) =>
-      if @transfer.record_is_destination_committed(record) {
-        Ok(record)
-      } else {
-        Err(DirectCommitUnknown(Protocol(@transfer.InvalidTransfer)))
-      }
-  }
 }
 
 ///|
@@ -2405,7 +2407,7 @@ pub fn send_direct_transfer_from_source(
   source : NativeRemoteTransferChunkSource,
 ) -> Result[@transfer.RemoteTransferRecord, NativeRemoteTransferSendFailure] {
   match
-    send_direct_transfer_operation_from_source(client, origin, request, source) {
+    drive_direct_http(client, direct_upload_steps(origin, request, source)) {
     Ok(record) => Ok(record)
     Err(DirectCommitUnknown(issue))
     | Err(DirectSourceSettlementFailed(issue)) =>
@@ -2467,135 +2469,6 @@ fn require_durable_record(
 }
 
 ///|
-fn send_durable_direct_transfer_operation(
-  journal : @journal.Journal,
-  client : @http.Client,
-  origin : String,
-  request : @transfer.RemoteTransferRequest,
-  source : NativeRemoteTransferChunkSource,
-  cleanup_destination : Array[Bool],
-) -> Result[@transfer.RemoteTransferRecord, NativeRemoteTransferClientIssue] {
-  let (_, accepted) = match journal.accept(request) {
-    Ok(value) => value
-    Err(issue) => return Err(Durable(issue))
-  }
-  let record = accepted
-  let mut progress = @transfer.direct_transfer_progress(record)
-  if progress == @transfer.DirectTransferCommitted {
-    match source.close_source() {
-      Ok(_) => ()
-      Err(issue) => return Err(Consumer(issue))
-    }
-    return Ok(record)
-  }
-  if progress == @transfer.DirectTransferReconciliationRequired {
-    return Err(ReconciliationRequired)
-  }
-  if progress == @transfer.DirectTransferStart {
-    let transition = match @transfer.prepare_start(record) {
-      Ok(value) => value
-      Err(issue) => return Err(Protocol(issue))
-    }
-    match commit_durable_transition(journal, transition) {
-      Ok(_) => ()
-      Err(issue) => return Err(issue)
-    }
-    progress = @transfer.direct_transfer_progress(record)
-  }
-  let remote = if progress == @transfer.DirectTransferSourceSettled {
-    match source.close_source() {
-      Ok(_) => ()
-      Err(issue) => return Err(Consumer(issue))
-    }
-    let (base, transfer_url) = match direct_location(origin, request) {
-      Ok(value) => value
-      Err(issue) => return Err(issue)
-    }
-    let admitted = match admit_direct_destination(client, base, request) {
-      Ok(value) => value
-      Err(issue) => return Err(issue)
-    }
-    if @transfer.record_is_destination_committed(admitted) {
-      Ok(admitted)
-    } else {
-      commit_direct_destination(client, transfer_url, request)
-    }
-  } else if progress == @transfer.DirectTransferCopying {
-    let (base, _) = match direct_location(origin, request) {
-      Ok(value) => value
-      Err(issue) => return Err(issue)
-    }
-    let observed = match admit_direct_destination(client, base, request) {
-      Ok(value) => value
-      Err(issue) => return Err(issue)
-    }
-    if @transfer.record_is_destination_committed(observed) {
-      match source.close_source() {
-        Ok(_) => ()
-        Err(issue) => return Err(Consumer(issue))
-      }
-      Ok(observed)
-    } else {
-      match
-        send_direct_transfer_operation_from_source(
-          client,
-          origin,
-          request,
-          source,
-          admitted=Some(observed),
-          before_commit=() => {
-            // Persist confirmed source stop before the first commit request.
-            // An uncertain reply can then resume without reading a chunk.
-            let transition = match
-              @transfer.prepare_source_settled(record, true, false) {
-              Ok(value) => value
-              Err(issue) => return Err(Protocol(issue))
-            }
-            commit_durable_transition(journal, transition)
-          },
-        ) {
-        Ok(value) => Ok(value)
-        Err(DirectCopyFailed(issue)) => {
-          cleanup_destination[0] = true
-          Err(issue)
-        }
-        Err(DirectSourceStopFailed(issue))
-        | Err(DirectSourceSettlementFailed(issue)) => Err(issue)
-        Err(DirectCommitUnknown(_)) => Err(ReconciliationRequired)
-      }
-    }
-  } else {
-    return Err(ReconciliationRequired)
-  }
-  match remote {
-    Err(issue) => return Err(issue)
-    Ok(value) =>
-      if !@transfer.record_is_destination_committed(value) {
-        return Err(Protocol(@transfer.InvalidTransfer))
-      }
-  }
-  if @transfer.direct_transfer_progress(record) ==
-    @transfer.DirectTransferCopying {
-    let settled = match @transfer.prepare_source_settled(record, true, false) {
-      Ok(value) => value
-      Err(issue) => return Err(Protocol(issue))
-    }
-    match commit_durable_transition(journal, settled) {
-      Ok(_) => ()
-      Err(issue) => return Err(issue)
-    }
-  }
-  let committed = match @transfer.prepare_destination_commit(record) {
-    Ok(value) => value
-    Err(issue) => return Err(Protocol(issue))
-  }
-  match commit_durable_transition(journal, committed) {
-    Ok(_) => Ok(record)
-    Err(issue) => Err(issue)
-  }
-}
-
-///|
 /// Reconcile only an already started direct occurrence. The physical query
 /// must return the original committed destination; no payload reads, writes,
 /// new admission or commit requests are allowed by this continuation.
@@ -2609,9 +2482,23 @@ fn reconcile_durable_direct_operation(
     NativeRemoteTransferClientIssue,
   ],
 ) -> Result[@transfer.RemoteTransferRecord, NativeRemoteTransferClientIssue] {
+  require_reconcilable_direct_sender(journal, request, source, current)
+  .bind(_ => query())
+  .bind(remote => {
+    settle_reconciled_direct_sender(journal, request, source, current, remote)
+  })
+}
+
+///|
+fn require_reconcilable_direct_sender(
+  journal : @journal.Journal,
+  request : @transfer.RemoteTransferRequest,
+  source : NativeRemoteTransferChunkSource,
+  current : () -> Bool,
+) -> Result[Unit, NativeRemoteTransferClientIssue] {
   let projection = @transfer.request_projection(request)
   if projection[1] != "direct" ||
-    source.index != 0 ||
+    (source.index != 0 && !source.stopped) ||
     projection[6] != source.material_generation ||
     projection[7] != source.physical_manifest_cid {
     return Err(SourceMismatch)
@@ -2619,7 +2506,7 @@ fn reconcile_durable_direct_operation(
   if !current() {
     return Err(ReconciliationRequired)
   }
-  let mut record = match require_durable_record(journal, request) {
+  let record = match require_durable_record(journal, request) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
@@ -2629,10 +2516,17 @@ fn reconcile_durable_direct_operation(
     progress != @transfer.DirectTransferCommitted {
     return Err(ReconciliationRequired)
   }
-  let remote = match query() {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
+  Ok(())
+}
+
+///|
+fn settle_reconciled_direct_sender(
+  journal : @journal.Journal,
+  request : @transfer.RemoteTransferRequest,
+  source : NativeRemoteTransferChunkSource,
+  current : () -> Bool,
+  remote : @transfer.RemoteTransferRecord,
+) -> Result[@transfer.RemoteTransferRecord, NativeRemoteTransferClientIssue] {
   if !current() {
     return Err(ReconciliationRequired)
   }
@@ -2653,7 +2547,7 @@ fn reconcile_durable_direct_operation(
   }
   // Reload after physical access: another observer may have committed or
   // cancelled this occurrence. Never apply a stale pre-query revision.
-  record = match require_durable_record(journal, request) {
+  let mut record = match require_durable_record(journal, request) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
@@ -2725,8 +2619,11 @@ pub fn send_durable_direct_transfer_from_source(
 ) -> Result[@transfer.RemoteTransferRecord, NativeRemoteTransferSendFailure] {
   let cleanup_destination = [false]
   match
-    send_durable_direct_transfer_operation(
-      journal, client, origin, request, source, cleanup_destination,
+    drive_direct_http(
+      client,
+      durable_direct_send_steps(
+        journal, origin, request, source, cleanup_destination,
+      ),
     ) {
     Ok(record) => Ok(record)
     Err(issue) =>
@@ -2773,50 +2670,10 @@ pub fn cancel_durable_direct_transfer(
   origin : String,
   request : @transfer.RemoteTransferRequest,
 ) -> Result[@transfer.RemoteTransferRecord, NativeRemoteTransferClientIssue] {
-  if @transfer.request_projection(request)[1] != "direct" {
-    return Err(InvalidRequest)
-  }
-  let mut record = match require_durable_record(journal, request) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
-  if @transfer.record_is_destination_committed(record) {
-    return Err(InvalidRequest)
-  }
-  if @transfer.direct_transfer_cleanup_confirmed(record) {
-    return Ok(record)
-  }
-  let (_, transfer_url) = match direct_location(origin, request) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
-  let remote = match direct_cancel(client, transfer_url, request) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
-  if !@transfer.direct_transfer_cleanup_confirmed(remote) {
-    return Err(Protocol(@transfer.InvalidTransfer))
-  }
-  let failure = match @transfer.prepare_failure(record, true, true) {
-    Ok(value) => value
-    Err(issue) => return Err(Protocol(issue))
-  }
-  match commit_durable_transition(journal, failure) {
-    Ok(_) => ()
-    Err(issue) => return Err(issue)
-  }
-  record = match require_durable_record(journal, request) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
-  let cleanup = match @transfer.prepare_cleanup(record, true, true, true) {
-    Ok(value) => value
-    Err(issue) => return Err(Protocol(issue))
-  }
-  match commit_durable_transition(journal, cleanup) {
-    Ok(_) => require_durable_record(journal, request)
-    Err(issue) => Err(issue)
-  }
+  drive_direct_http(
+    client,
+    durable_direct_cancel_steps(journal, origin, request),
+  )
 }
 
 ///|

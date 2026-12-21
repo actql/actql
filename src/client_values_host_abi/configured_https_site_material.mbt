@@ -70,6 +70,7 @@ fn InstalledLocalRuntime::prepare_configured_https_site(
 #export_name("clientInitializeInstalledLocalPorts")
 pub fn client_initialize_installed_local_ports(
   original : InstalledLocalRuntime,
+  loaded_host_component_cid : String,
   runtime_window : Int64,
   observe_runtime : (ConfiguredHttpsRuntimeIo) -> @js_async.Promise[
     ConfiguredHttpsRuntimeObservation,
@@ -89,6 +90,9 @@ pub fn client_initialize_installed_local_ports(
       }
       if !original.install_model_http(prepare_model) {
         return Err("LocalHostOpeningUnavailable")
+      }
+      if !loaded_host_component_cid.is_empty() {
+        original.host_component_cid = Some(loaded_host_component_cid)
       }
       Ok(site)
     })

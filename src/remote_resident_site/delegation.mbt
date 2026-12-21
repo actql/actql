@@ -46,24 +46,15 @@ pub fn check_resident_dispatch_delegation(
   request : @remote.DispatchRequest,
   site_generation : Int32,
 ) -> Result[Unit, ResidentDispatchRefusal] {
-  let route = @remote.dispatch_request_journal_key(request)
   let scope = @remote.dispatch_request_execution_scope(request)
-  if route[0] != delegation.coordinator_authority {
-    return Err(ForeignCoordinator)
-  }
-  if scope[0] != delegation.site_key {
-    return Err(ForeignSite)
-  }
-  if scope[1] != site_generation.to_string() {
-    return Err(StaleGeneration)
-  }
-  if scope[2] != delegation.runtime_bundle_cid {
-    return Err(ForeignRuntime)
-  }
-  if scope[3] != delegation.connector_registration ||
-    scope[4] != delegation.connector_revision ||
-    scope[5] != delegation.strategy_revision {
-    return Err(ForeignConnector)
+  match
+    check_resident_execution_scope(
+      delegation,
+      @remote.dispatch_request_site_admission_scope(request),
+      site_generation,
+    ) {
+    Ok(_) => ()
+    Err(issue) => return Err(issue)
   }
   if scope[6] != delegation.grant_cid {
     return Err(ForeignGrant)
@@ -75,6 +66,35 @@ pub fn check_resident_dispatch_delegation(
       @remote.dispatch_request_budget_cid(request),
     ) {
     return Err(UnsupportedBudget)
+  }
+  Ok(())
+}
+
+///|
+/// Both an offer and a pre-execution observation refer to the same installed
+/// implementation. A Dispatch also undergoes the grant, material and budget
+/// checks of its original acceptance path.
+pub fn check_resident_execution_scope(
+  delegation : ResidentSiteDelegation,
+  scope : @remote.RemoteSiteAdmissionScope,
+  site_generation : Int32,
+) -> Result[Unit, ResidentDispatchRefusal] {
+  if scope.coordinator_authority != delegation.coordinator_authority {
+    return Err(ForeignCoordinator)
+  }
+  if scope.site_key != delegation.site_key {
+    return Err(ForeignSite)
+  }
+  if scope.site_generation != site_generation {
+    return Err(StaleGeneration)
+  }
+  if scope.runtime_bundle_cid != delegation.runtime_bundle_cid {
+    return Err(ForeignRuntime)
+  }
+  if scope.connector_registration != delegation.connector_registration ||
+    scope.connector_revision != delegation.connector_revision ||
+    scope.strategy_revision != delegation.strategy_revision {
+    return Err(ForeignConnector)
   }
   Ok(())
 }
@@ -140,11 +160,18 @@ pub fn ResidentAcceptedQueue::reserve(
   if self.waiting.contains(attempt_identity) {
     return Ok(())
   }
-  if self.waiting.length() >= self.capacity {
+  if !self.has_capacity() {
     return Err(QueueFull)
   }
   self.waiting.push(attempt_identity)
   Ok(())
+}
+
+///|
+pub fn ResidentAcceptedQueue::has_capacity(
+  self : ResidentAcceptedQueue,
+) -> Bool {
+  self.waiting.length() < self.capacity
 }
 
 ///|

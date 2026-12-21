@@ -1034,6 +1034,20 @@ pub fn PublicationOutputExport::logical_relation_cid(
 }
 
 ///|
+/// Lend the Source identity already measured by this exact completed export.
+/// The caller still needs the Source owner's receipt to issue observation.
+pub fn PublicationOutputExport::captured_source_identity(
+  self : PublicationOutputExport,
+  source : @query.CapturedInputSource,
+) -> Result[@query.CapturedSourceRelationIdentity, PublicationOutputExportIssue] {
+  guard self.receipt is Some(receipt) else { return Err(InvalidState) }
+  @query.captured_source_relation_identity_from_export(source, receipt).map_err(issue => {
+      Source(issue)
+    },
+  )
+}
+
+///|
 pub fn PublicationOutputExport::result_schema_cid(
   self : PublicationOutputExport,
 ) -> Result[String, PublicationOutputExportIssue] {

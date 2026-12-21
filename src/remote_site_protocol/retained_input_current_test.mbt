@@ -79,10 +79,11 @@ test "retained current poll binds a bounded exact query to the original plan" {
 ///|
 test "retained current reply reads durable revision and rejects another query" {
   let (plan, _, _, _) = retained_handoff_fixture()
-  let query = @remote_site_protocol.admit_remote_poll_retained_input_current_json(
-    @remote_site_protocol.remote_poll_retained_input_current_json(
-      plan, "query-a",
-    ).unwrap(),
+  let (query, envelope) = @remote_site_protocol.prepare_remote_poll_retained_input_current(
+    plan, "query-a",
+  ).unwrap()
+  let peer_query = @remote_site_protocol.admit_remote_poll_retained_input_current_json(
+    envelope,
   ).unwrap()
   let another = @remote_site_protocol.admit_remote_poll_retained_input_current_json(
     @remote_site_protocol.remote_poll_retained_input_current_json(
@@ -113,7 +114,7 @@ test "retained current reply reads durable revision and rejects another query" {
   ).unwrap()
   |> ignore
   let reply = @remote_site_protocol.prepare_remote_retained_input_current_reply(
-    query, record, receipt,
+    peer_query, record, receipt,
   ).unwrap()
   let body = @remote_site_protocol.remote_retained_input_current_reply_json(
     reply,

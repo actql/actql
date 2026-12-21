@@ -162,3 +162,62 @@ test "Coordinator Journal retries original checked close without rewriting the d
   )
   restored.close_checked().unwrap()
 }
+
+///|
+test "Site admission opens only the registered current generation" {
+  let (library, root) = required_site_close_custody_fixture()
+  let path = root + "/site-admission-not-registered.sqlite3"
+  let control = test_control(test_site())
+  let check = control => {
+    open_journal_with_custody(
+      library,
+      path,
+      262144L,
+      control,
+      existing_binding_only=true,
+    )
+  }
+  match check(control) {
+    Err(CleanupRequired(original)) => original.retry_cleanup().unwrap()
+    _ => fail("admission opened an unregistered Site Journal")
+  }
+  let directory = @filesystem.open_root(root).unwrap()
+  assert_eq(
+    directory
+    .inspect_generation("site-admission-not-registered.sqlite3")
+    .unwrap(),
+    None,
+  )
+  directory.close().unwrap()
+  // An existing database without a registered Site is also insufficient.
+  let database = library.open_database_with_custody(path, 262144L).unwrap()
+  database.close_checked().unwrap()
+  match check(control) {
+    Err(CleanupRequired(original)) => {
+      assert_true(original.issue() is StaleSiteBinding)
+      original.retry_cleanup().unwrap()
+    }
+    _ => fail("admission installed a Site binding")
+  }
+  let current = open_journal_with_custody(library, path, 262144L, control).unwrap()
+  current.close_checked().unwrap()
+  let admitted = check(control).unwrap()
+  assert_true(admitted.recover_after("").unwrap() is None)
+  admitted.close_checked().unwrap()
+  let old = @site.create_site(
+    "native-site",
+    1,
+    test_cid("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"),
+    4,
+    4,
+    1048576L,
+    1048576L,
+  ).unwrap()
+  match check(test_control(old)) {
+    Err(CleanupRequired(original)) => {
+      assert_true(original.issue() is StaleSiteBinding)
+      original.retry_cleanup().unwrap()
+    }
+    _ => fail("admission borrowed the wrong generation")
+  }
+}

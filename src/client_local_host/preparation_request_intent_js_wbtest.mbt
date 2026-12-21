@@ -1036,8 +1036,8 @@ fn request_numeric_100000_profile_fixture(
     }
     Err(Preparation(_)) => fail("Original100000 module Preparation")
     Err(Installed(_)) => fail("Original100000 module Installed")
-    Err(EffectMaterials(_) | InferMaterials(_)) =>
-      fail("Original100000 module: unexpected Effect materials codec")
+    Err(EffectMaterials(_) | InferMaterials(_) | TaskMaterials(_)) =>
+      fail("Original100000 module: unexpected Run materials codec")
     Err(Construction(issue)) => {
       let detail = match issue {
         @publication_host.InvalidLimits => "InvalidLimits"

@@ -3,14 +3,7 @@
 // project selector. Explicit signers (including an empty map) and any named
 // selection cannot fall back to the initialized Store key.
 fn initial_reviewer_host_configuration(wire : Bytes) -> Bool {
-  let text = @utf8.decode(wire) catch { _ => return false }
-  match
-    @host.admit_client_host_signer_configuration(text, {
-      max_wire_bytes: 65536,
-      max_nodes: 1024,
-      max_depth: 16,
-      max_signers: 64,
-    }) {
+  match admit_native_local_public_host_configuration(wire) {
     Ok(configuration) => !configuration.has_explicit_signers()
     Err(_) => false
   }

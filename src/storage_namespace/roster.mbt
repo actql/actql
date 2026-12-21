@@ -805,8 +805,8 @@ fn other_namespaces() -> Array[Namespace] {
     namespace_row(
       "native_coordinator_output",
       Run,
-      "Literal plan or result in the dispatch output database",
-      "Native Coordinator command",
+      "Dispatch and Result occurrence in the original Run database, or literal plan or result in the standalone output database",
+      "Coordinator output Journal",
     ),
     namespace_row(
       "remote_transfer",

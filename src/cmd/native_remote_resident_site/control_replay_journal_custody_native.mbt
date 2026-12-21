@@ -30,6 +30,7 @@ fn retry_control_replay_journal_cleanup(
 fn open_control_replay_journal(
   environment : ControlEnvironment,
   retained : Ref[ControlReplayJournalCustody?],
+  existing_binding_only~ : Bool = false,
 ) -> @journal.Journal? {
   guard retained.val is None else { return None }
   let site = match
@@ -56,6 +57,7 @@ fn open_control_replay_journal(
       environment.journal_path,
       environment.max_record_bytes,
       control,
+      existing_binding_only~,
     ) {
     Ok(original) => {
       retained.val = Some(ReplayJournalHandle(original))

@@ -142,21 +142,7 @@ fn commit_observation(
   record : @remote.CoordinatorDispatchIntentRecord,
   response : @remote.RemoteDispatchResponse,
 ) -> Result[Unit, String] {
-  let transition = match
-    @remote.prepare_coordinator_response_observation(record, response) {
-    Ok(value) => value
-    Err(_) => return Err("Coordinator observation was rejected")
-  }
-  match
-    coordinator.commit_transition(
-      transition,
-      evidence=@remote.remote_dispatch_response_evidence(response),
-      subject=@remote.remote_dispatch_response_subject(response),
-      measurement=@remote.remote_dispatch_response_measurement(response),
-    ) {
-    Ok(_) => Ok(())
-    Err(issue) => Err(coordinator_issue(issue))
-  }
+  coordinator.commit_response(record, response).map_err(coordinator_issue)
 }
 
 ///|

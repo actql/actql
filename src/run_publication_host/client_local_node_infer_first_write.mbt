@@ -17,6 +17,15 @@ struct ClientLocalNodeCapturedTaskFirstWriteMaterials {
 }
 
 ///|
+/// Keep the funded task original after the first Write returns. Journal
+/// chunks and the write-only policy need not be retained with this view.
+pub fn ClientLocalNodeCapturedTaskFirstWriteMaterials::task_original(
+  self : Self,
+) -> ClientCapturedTaskRunMaterials {
+  self.original
+}
+
+///|
 pub fn client_local_node_infer_first_write_matches_run(
   material : ClientCapturedInferRunMaterials,
   prepared : PreparedClientProgram,
@@ -210,6 +219,25 @@ pub fn ClientLocalNodeInferFirstWriteMaterials::journal_inputs(
   guard physical_equal(self.original.request, request) &&
     physical_equal(self.original.compiled, compiled) &&
     physical_equal(self.original.definition, definition) else {
+    return None
+  }
+  Some((self.publication_policy, self.cid, self.rows[:]))
+}
+
+///|
+/// Lend the existing paid Source material to the original Run acceptance.
+pub fn ClientLocalNodeCapturedTaskFirstWriteMaterials::journal_inputs(
+  self : Self,
+  request : ClientRequestIdentity,
+  compiled : ClientCompiledRun,
+  definition : @publication.PublicationContract,
+) -> (String, String, ArrayView[(String, Bytes)])? {
+  guard client_captured_task_run_materials_match_request(
+      self.original,
+      request,
+      definition,
+    ) &&
+    physical_equal(self.original.compiled, compiled) else {
     return None
   }
   Some((self.publication_policy, self.cid, self.rows[:]))

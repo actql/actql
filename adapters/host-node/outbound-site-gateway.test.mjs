@@ -1,11 +1,14 @@
 import assert from 'node:assert/strict';
-import {execFileSync} from 'node:child_process';
+import {execFile, execFileSync} from 'node:child_process';
 import {createHash, X509Certificate} from 'node:crypto';
-import {request as httpsRequest} from 'node:https';
+import {createServer as createHttpsServer, request as httpsRequest} from 'node:https';
+import {once} from 'node:events';
+import {createServer as createTcpServer} from 'node:net';
 import {mkdir, mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import test from 'node:test';
+import {promisify} from 'node:util';
 import * as moon from
   '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import {runtimeCore} from '../host-common/runtime-core.mjs';
@@ -13,7 +16,13 @@ import {openSqliteDispatchJournal} from
   '../site-node/sqlite-dispatch-journal.mjs';
 import * as coordinatorCore from '../../packages/coordinator-core/index.mjs';
 import {residentCoordinator} from '../../scripts/fixtures/resident-coordinator.mjs';
-import {startHttpsOutboundSiteGateway} from './outbound-site-gateway.mjs';
+import {
+  bindPlacedFileGatewayDelivery,
+  initializeAdoptedPlacedFileSite,
+  outboundSiteCertificateFingerprint,
+  startAdoptedHttpsOutboundSiteGateway,
+  startHttpsOutboundSiteGateway,
+} from './outbound-site-gateway.mjs';
 const cid = digit => `sha256:${digit.repeat(64)}`;
 const physicalCid = value =>
   `sha256:${createHash('sha256').update(value).digest('hex')}`;
@@ -90,7 +99,7 @@ async function certificates(root) {
   });
 }
 
-function post(origin, path, material, body = '{}', extraHeaders = {}) {
+function post(origin, path, material, body = '{}', extraHeaders = {}, signal) {
   const bytes = Buffer.from(body, 'utf8');
   return new Promise((resolve, reject) => {
     const request = httpsRequest(new URL(path, origin), {
@@ -100,6 +109,7 @@ function post(origin, path, material, body = '{}', extraHeaders = {}) {
       key: material.key,
       servername: 'localhost',
       minVersion: 'TLSv1.3',
+      signal,
       headers: {
         'content-type': 'application/json',
         'content-length': String(bytes.byteLength),
@@ -117,6 +127,35 @@ function post(origin, path, material, body = '{}', extraHeaders = {}) {
     request.on('error', reject);
     request.end(bytes);
   });
+}
+
+async function postFromSiteProcess(root, origin, path, peer, body = '{}') {
+  const {stdout} = await promisify(execFile)(process.execPath, [
+    '--input-type=module', '--eval', `
+      import {readFileSync} from 'node:fs';
+      import {request} from 'node:https';
+      const [url, peer, body] = process.argv.slice(1);
+      const response = request(url, {
+        method: 'POST',
+        ca: readFileSync('ca.crt'),
+        cert: readFileSync(peer + '.crt'),
+        key: readFileSync(peer + '.key'),
+        minVersion: 'TLSv1.3',
+        headers: {'content-type': 'application/json', 'content-length': Buffer.byteLength(body)},
+      }, async message => {
+        const chunks = [];
+        for await (const chunk of message) chunks.push(chunk);
+        console.log(JSON.stringify({
+          pid: process.pid, status: message.statusCode,
+          body: Buffer.concat(chunks).toString('utf8'),
+        }));
+      });
+      response.end(body);
+    `, new URL(path, origin).href, peer, body,
+  ], {cwd: root});
+  const result = JSON.parse(stdout);
+  assert.notEqual(result.pid, process.pid);
+  return result;
 }
 
 function postWithLostAck(origin, path, material, body) {
@@ -235,6 +274,298 @@ test('retained-input transport keeps its obligation across stale status and cust
     assert.equal(gateway.pending(), 0);
   });
 
+test('placed output offers once and acknowledges only through the original owner',
+  {timeout: 30_000}, async t => {
+    await mkdir(scratch, {recursive: true});
+    const root = await mkdtemp(join(scratch, 'outbound-placed-output-'));
+    t.after(() => rm(root, {recursive: true, force: true}));
+    const material = await certificates(root);
+    const reserved = createTcpServer().listen(0, '127.0.0.1');
+    await once(reserved, 'listening');
+    const returnOrigin = `https://127.0.0.1:${reserved.address().port}`;
+    await new Promise(resolve => reserved.close(resolve));
+    const request = dispatch({dispatchId: 'placed-output'});
+    const planEnvelope = '{"kind":"plan-poll"}';
+    const outputEnvelope = '{"kind":"output-poll"}';
+    const planWire = '{"kind":"plan"}';
+    const reportWire = '{"kind":"report"}';
+    const ackWire = '{"kind":"durable-ack"}';
+    const intent = {};
+    const subject = {};
+    const plan = {};
+    const payloadRequest = {};
+    const transferRequest = {};
+    const report = {};
+    // These ports isolate transport lifetime. MoonBit verifies the actual
+    // output contracts and durable Coordinator state in its own tests.
+    const outputControl = {...control,
+      managedOutputSubjectIdentity: () => 'subject',
+      pollOutputPlanJson: () => assert.fail('the owner has already prepared the plan poll'),
+      admitPollOutputPlan: wire => {assert.equal(wire, planEnvelope); return intent;},
+      admitOutputPlan: wire => {assert.equal(wire, planWire); return plan;},
+      outputPlanPayloadRequest: value => {assert.equal(value, plan); return payloadRequest;},
+      outputPlanTransferRequest: value => {assert.equal(value, plan); return transferRequest;},
+      pollOutputJson: () => assert.fail('the owner supplied the claimed Output poll'),
+      pollOutputRequest: value => {assert.equal(value, intent); return request;},
+      admitPollOutput: wire => {assert.equal(wire, outputEnvelope); return intent;},
+      outputExpectedIdentity: () => ['payload', 'transfer'],
+      admitOutputResult: wire => {assert.equal(wire, reportWire); return report;},
+      outputResultProjection: value => {
+        assert.equal(value, report);
+        return ['result', 'payload', 'digest', 'transfer', '2'];
+      },
+      admitOutputReportReply: (wire, result) => wire === ackWire && result === report,
+    };
+    const returnPath = '/v1/sites/publication-a/generations/3/transfers';
+    let gateway;
+    let close;
+    let closes = 0;
+    let delivery;
+    let receivedBytes = 0;
+    let borrowed;
+    const abi = {
+      async clientInitializeInstalledFileSite(_, _fingerprint, open, retire) {
+        close = retire;
+        const opened = await open({
+          key: material.serverKey, cert: material.serverCertificate, ca: material.ca,
+          peers: [{fingerprint: material.siteFingerprint, site_key: 'site-a', site_generation: 1}],
+          output: {origin: returnOrigin, route: 'direct',
+            source_site_key: 'site-a', source_site_generation: 1,
+            destination_site_key: 'publication-a', destination_site_generation: 3},
+        });
+        delivery = opened.transport;
+        return {$tag: 1, _0: true};
+      },
+      clientBorrowPlacedDirectBody(original, transferCid, siteKey, generation, verb, path,
+        _requestCid, _manifestCid, _observe, observationOnly) {
+        assert.equal(original, plan);
+        assert.deepEqual([transferCid, siteKey, generation, verb], ['transfer', 'site-a', 1, 'POST']);
+        if (path !== returnPath || observationOnly) return {$tag: 0, _0: 404};
+        borrowed?.();
+        return {$tag: 1, _0: {
+          exact_bytes: 3,
+          receive(body) {
+            assert.deepEqual(body, Buffer.from('abc'));
+            receivedBytes += body.byteLength;
+            return {status: 200, body};
+          },
+        }};
+      },
+    };
+    assert.equal(await initializeAdoptedPlacedFileSite(abi, {}, {
+      control: outputControl, idlePollMilliseconds: 10,
+    }, {
+      prepare(opened, output) {
+        assert.equal(output.origin, returnOrigin);
+        gateway = opened;
+        return {synchronous: undefined};
+      },
+      close() { return ++closes > 1; },
+    }), true);
+    t.after(async () => { if (!await close()) await close(); });
+    const postReturn = (peer, body) => postFromSiteProcess(root, returnOrigin, returnPath, peer, body);
+    const controller = new AbortController();
+    t.after(() => controller.abort());
+    const path = '/v1/sites/site-a/generations/1/outbound';
+    const poll = () => postFromSiteProcess(root, gateway.origin, `${path}/poll`, 'site');
+    const postReport = (wire, peer = 'site') =>
+      postFromSiteProcess(root, gateway.origin, `${path}/observations`, peer, wire);
+    let attempts = 0;
+    const confirmedPlan = delivery.planOutput({dispatch: request, intent, subject,
+      envelope: planEnvelope, max_chunks: 1, max_manifest_bytes: 4096, max_referenced_bytes: 1n,
+      admit(wire) {
+        assert.equal(wire, planWire);
+        return ++attempts === 1 ? {$tag: 0, _0: new Error('unknown write')} : {$tag: 1, _0: plan};
+      },
+    }, controller.signal);
+    confirmedPlan.catch(() => {});
+    assert.equal((await poll()).body, planEnvelope);
+    assert.equal((await postReport(planWire)).status, 503);
+    assert.equal((await postReport(planWire, 'foreign')).status, 404);
+    assert.equal((await postReport(planWire)).status, 200);
+    assert.equal(await confirmedPlan, plan);
+    assert.equal(attempts, 2);
+
+    let commits = 0;
+    const receipt = Object.freeze({wire: ackWire});
+    const options = {dispatch: request, intent, payload_request: payloadRequest, transfer_request: transferRequest,
+      envelope: outputEnvelope, direct: true, delivery: plan, observe_only: false,
+      admit(wire) {
+        assert.equal(wire, reportWire);
+        return ++commits === 1 ? {$tag: 0, _0: new Error('unconfirmed store seal')} : {$tag: 1, _0: receipt};
+      },
+    };
+    const received = delivery.reportOutput(options, controller.signal);
+    received.catch(() => {});
+    assert.equal((await postReturn('site', 'abc')).status, 404);
+    assert.equal((await poll()).body, outputEnvelope);
+    assert.equal((await postReturn('foreign', 'abc')).status, 404);
+    assert.equal((await postReturn('site', 'abcd')).status, 409);
+    assert.equal(receivedBytes, 0);
+    assert.equal((await postReturn('site', 'abc')).body, 'abc');
+    assert.equal(receivedBytes, 3);
+    assert.equal((await poll()).status, 204);
+    assert.equal((await postReport(reportWire)).status, 503);
+    assert.equal((await poll()).status, 204);
+    assert.equal((await postReport(reportWire)).body, ackWire);
+    assert.equal(await received, receipt);
+
+    assert.equal((await postReturn('site', 'abc')).status, 404);
+    const recovery = delivery.reportOutput({...options, observe_only: true}, controller.signal);
+    recovery.catch(() => {});
+    assert.equal((await poll()).status, 204);
+    assert.equal((await postReturn('site', 'abc')).status, 404);
+    assert.equal((await postReport(reportWire)).body, ackWire);
+    assert.equal(await recovery, receipt);
+    assert.equal(commits, 3);
+
+    const stopped = new AbortController();
+    const abandoned = delivery.reportOutput(options, stopped.signal);
+    abandoned.catch(() => {});
+    assert.equal((await poll()).body, outputEnvelope);
+    const bodyBorrowed = new Promise(resolve => { borrowed = resolve; });
+    const split = httpsRequest(new URL(returnPath, returnOrigin), {
+      method: 'POST', ca: material.ca, cert: material.siteCertificate, key: material.siteKey,
+      headers: {'content-length': '3'},
+    });
+    const completed = new Promise((resolve, reject) => {
+      split.once('error', reject);
+      split.once('response', response => {
+        response.resume();
+        response.once('end', () => resolve(response.statusCode));
+      });
+    });
+    t.after(() => split.destroy());
+    split.write('a');
+    await bodyBorrowed;
+    stopped.abort();
+    split.end('bc');
+    assert.equal(await completed, 404);
+    assert.equal(receivedBytes, 3);
+    assert.equal(await close(), false);
+    assert.equal((await poll()).status, 204);
+    assert.equal((await postReturn('site', 'abc')).status, 404);
+    assert.equal(await close(), true);
+    const tls = {ca: material.ca, cert: material.siteCertificate, key: material.siteKey};
+    await assert.rejects(post(returnOrigin, returnPath, tls, 'abc'), {code: 'ECONNREFUSED'});
+    await assert.rejects(post(gateway.origin, `${path}/poll`, tls), {code: 'ECONNREFUSED'});
+  });
+
+test('placed startup lends the adopted Direct TLS exchange and Site admission to its common owner', async t => {
+  await mkdir(scratch, {recursive: true});
+  const root = await mkdtemp(join(scratch, 'outbound-placed-input-'));
+  t.after(() => rm(root, {recursive: true, force: true}));
+  const material = await certificates(root);
+  const server = createHttpsServer({
+    key: material.serverKey, cert: material.serverCertificate, ca: material.ca,
+    requestCert: true, rejectUnauthorized: true, minVersion: 'TLSv1.3',
+  }, (request, response) => {
+    assert.equal(request.socket.getPeerCertificate().fingerprint256, material.siteFingerprint);
+    assert.equal(request.url, '/receipt');
+    response.writeHead(409).end(Buffer.from([0, 255]));
+  });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  t.after(() => new Promise((resolve, reject) =>
+    server.close(error => error ? reject(error) : resolve())));
+  const origin = `https://127.0.0.1:${server.address().port}`;
+  const original = {};
+  const ports = {};
+  const openBundleJournal = () => assert.fail('this fixture lends only TLS');
+  let close;
+  let gateway;
+  const abi = {
+    async clientInitializeInstalledFileSite(host, fingerprint, open, retire, openExisting) {
+      assert.equal(host, original);
+      assert.equal(openExisting, openBundleJournal);
+      close = retire;
+      const exposed = await open({
+        key: material.serverKey, cert: material.serverCertificate, ca: material.ca,
+        peers: [{fingerprint: material.siteFingerprint, site_key: 'site-a', site_generation: 1}],
+        output: {route: 'store'},
+        input: {origin, key: material.siteKey, cert: material.siteCertificate, ca: material.ca,
+          peer_fingerprint: fingerprint(material.serverCertificate.toString())},
+      });
+      const response = await exposed.exchangeInput({
+        url: origin + '/receipt', method: 'GET', headers: [], body: new Uint8Array(),
+      });
+      assert.deepEqual(response, {status: 409, body: Buffer.from([0, 255])});
+      const {observeSiteAdmission} = exposed.transport;
+      const envelope = '{"query":"startup admission"}';
+      const requestCid = physicalCid(envelope);
+      const observation = JSON.stringify({request_cid: requestCid, accepting: true});
+      const observed = observeSiteAdmission('site-a', 1, requestCid, envelope, 1000,
+        body => body === observation);
+      const site = {ca: material.ca, cert: material.siteCertificate, key: material.siteKey};
+      const path = '/v1/sites/site-a/generations/1/outbound';
+      assert.equal((await post(gateway.origin, path + '/poll', site)).body, envelope);
+      assert.equal((await post(gateway.origin, path + '/observations', site, observation,
+        {'actql-site-admission-request': requestCid})).status, 200);
+      assert.equal(await observed, true);
+      return {$tag: 1, _0: true};
+    },
+  };
+  t.after(() => close());
+  assert.equal(await initializeAdoptedPlacedFileSite(abi, original, {control, idlePollMilliseconds: 3000}, {
+    prepare(opened) { gateway = opened; return ports; },
+    close() { return true; },
+  }, openBundleJournal), true);
+});
+
+test('an occupied adopted Direct return refuses startup and retains the original cleanup',
+  {timeout: 30_000}, async t => {
+    await mkdir(scratch, {recursive: true});
+    const root = await mkdtemp(join(scratch, 'outbound-placed-startup-'));
+    t.after(() => rm(root, {recursive: true, force: true}));
+    const material = await certificates(root);
+    const reserved = createTcpServer().listen(0, '127.0.0.1');
+    await once(reserved, 'listening');
+    t.after(() => new Promise(resolve => reserved.close(resolve)));
+    const original = {};
+    const output = Object.freeze({
+      origin: `https://127.0.0.1:${reserved.address().port}`, route: 'direct',
+      source_site_key: 'site-a', source_site_generation: 1,
+      destination_site_key: 'publication-a', destination_site_generation: 3,
+    });
+    let listener;
+    let close;
+    let closes = 0;
+    const abi = {
+      clientBorrowPlacedDirectBody() {
+        assert.fail('no output waiter has lent a body');
+      },
+      async clientInitializeInstalledFileSite(host, fingerprint, open, retire) {
+        assert.equal(host, original);
+        close = retire;
+        try {
+          await open({key: material.serverKey, cert: material.serverCertificate, ca: material.ca,
+            peers: [{fingerprint: fingerprint(material.siteCertificate.toString()),
+              site_key: 'site-a', site_generation: 1}], output});
+          assert.fail('the physical port must refuse startup');
+        } catch (issue) {
+          return {$tag: 0, _0: issue};
+        }
+      },
+    };
+    await assert.rejects(initializeAdoptedPlacedFileSite(abi, original, {control, idlePollMilliseconds: 10}, {
+      prepare(gateway, adoptedOutput) {
+        assert.equal(adoptedOutput, output);
+        listener = gateway;
+        return {synchronous: undefined};
+      },
+      close() { return ++closes > 1; },
+    }), {code: 'EADDRINUSE'});
+    t.after(() => listener.close());
+    const path = '/v1/sites/site-a/generations/1/outbound/poll';
+    assert.equal(await close(), false);
+    assert.equal((await postFromSiteProcess(root, listener.origin, path, 'site')).status, 204);
+    assert.equal(await close(), true);
+    assert.equal(await close(), true);
+    assert.equal(closes, 2);
+    await assert.rejects(post(listener.origin, path, {ca: material.ca,
+      cert: material.siteCertificate, key: material.siteKey}), {code: 'ECONNREFUSED'});
+  });
+
 function commonDispatch(request) {
   return coordinatorCore.admitDispatchJson(control.requestJson(request), control.identity(request));
 }
@@ -268,16 +599,27 @@ test('outbound gateway dispatches without an inbound Site listener',
     const root = await mkdtemp(join(scratch, 'outbound-gateway-'));
     t.after(() => rm(root, {recursive: true, force: true}));
     const certificates_ = await certificates(root);
-    const gateway = await startHttpsOutboundSiteGateway({
-      key: certificates_.serverKey,
-      cert: certificates_.serverCertificate,
-      ca: certificates_.ca,
-      siteAuthorities: new Map([[
-        certificates_.siteFingerprint,
-        {siteKey: 'site-a', siteGeneration: 1},
-      ]]),
-      control,
+    const fingerprint = outboundSiteCertificateFingerprint(certificates_.siteCertificate.toString());
+    assert.equal(fingerprint, certificates_.siteFingerprint);
+    assert.equal(outboundSiteCertificateFingerprint('invalid certificate'), '');
+    const reserved = createTcpServer();
+    await new Promise((resolve, reject) => {
+      reserved.once('error', reject);
+      reserved.listen(0, '127.0.0.1', resolve);
     });
+    t.after(() => reserved.listening && new Promise(resolve => reserved.close(resolve)));
+    const port = reserved.address().port;
+    const start = () => startAdoptedHttpsOutboundSiteGateway({
+      host: '127.0.0.1', port,
+      key: certificates_.serverKey.toString(),
+      cert: certificates_.serverCertificate.toString(),
+      ca: certificates_.ca.toString(),
+      peers: [{fingerprint, site_key: 'site-a', site_generation: 1}],
+    }, {control, port: 0});
+    await assert.rejects(start(), {code: 'EADDRINUSE'});
+    await new Promise(resolve => reserved.close(resolve));
+    const gateway = await start();
+    assert.equal(gateway.port, port);
     t.after(() => gateway.close());
     const request = dispatch();
     const completion = gateway.dispatch({dispatch: request, inputBindingBody: '{}'});
@@ -291,7 +633,16 @@ test('outbound gateway dispatches without an inbound Site listener',
       cert: certificates_.siteCertificate,
       key: certificates_.siteKey,
     };
-    const polled = await post(gateway.origin, `${path}/poll`, siteMaterial);
+    const physicalPoll = (peer, generation = 1) => {
+      const poll = `/v1/sites/site-a/generations/${generation}/outbound/poll`;
+      return postFromSiteProcess(root, gateway.origin, poll, peer);
+    };
+    const refused = await physicalPoll('foreign');
+    assert.equal(refused.status, 404);
+    const stale = await physicalPoll('site', 2);
+    assert.equal(stale.status, 404);
+    assert.equal(gateway.pending(), 1);
+    const polled = await physicalPoll('site');
     assert.equal(polled.status, 200);
     const envelope = control.admitPollDispatch(polled.body);
     const received = control.pollDispatchRequest(envelope);
@@ -756,6 +1107,94 @@ test('exact query is delivered and answered ahead of an unresolved dispatch',
     }
   });
 
+test('the exact Work receives accepted observations before mTLS ACK', {timeout: 15_000}, async t => {
+  await mkdir(scratch, {recursive: true});
+  const root = await mkdtemp(join(scratch, 'outbound-original-receiver-'));
+  t.after(() => rm(root, {recursive: true, force: true}));
+  const material = await certificates(root);
+  const tls = {ca: material.ca, cert: material.siteCertificate, key: material.siteKey};
+  const request = dispatch({dispatchId: 'work-observer'});
+  const identity = control.identity(request);
+  const coordinator = residentCoordinator(coordinatorCore, join(root, 'coordinator'), 'coordinator-a');
+  coordinator.accept(commonDispatch(request));
+  const initialRevision = coordinatorCore.durableRevision(coordinator.dispatch(identity).durable);
+  let requireRetry = true;
+  const observed = [];
+  const receiveOriginalObservation = observation => {
+    assert.deepEqual(observation.binding, {siteKey: 'site-a', siteGeneration: 1});
+    assert.equal(JSON.parse(observation.body).dispatch_request_cid, identity);
+    assert.equal(control.responseProjection(observation.response)[0], JSON.parse(observation.body).revision);
+    if (requireRetry) throw new Error('original write unavailable');
+    coordinator.observe(observation);
+    const receipt = Object.freeze({revision: coordinatorCore.durableRevision(coordinator.dispatch(identity).durable)});
+    observed.push(receipt);
+    return receipt;
+  };
+  const gateway = await startHttpsOutboundSiteGateway({
+    key: material.serverKey, cert: material.serverCertificate, ca: material.ca,
+    siteAuthorities: new Map([[material.siteFingerprint,
+      {siteKey: 'site-a', siteGeneration: 1}]]),
+    bearerAuthorities: new Map([[physicalCid('work-bearer').slice(7),
+      {siteKey: 'site-b', siteGeneration: 1}]]),
+    control, idlePollMilliseconds: 10,
+    receiveObservation: () => assert.fail('the pending Work owns this reply'),
+  });
+  t.after(() => gateway.close());
+  const path = '/v1/sites/site-a/generations/1/outbound';
+  const bearer = dispatch({siteKey: 'site-b', dispatchId: 'bearer-work-observer'});
+  assert.throws(() => gateway.dispatch({dispatch: bearer, inputBindingBody: '{}',
+    receiveOriginalObservation}), {code: 'OutboundSiteBindingUnavailable'});
+  assert.throws(() => gateway.query({dispatch: bearer, receiveOriginalObservation}),
+    {code: 'OutboundSiteBindingUnavailable'});
+  const waiting = gateway.dispatch({dispatch: request, inputBindingBody: '{}',
+    receiveOriginalObservation});
+  waiting.catch(() => {});
+  const wire = (await post(gateway.origin, `${path}/poll`, tls)).body;
+  assert.equal(control.identity(control.pollDispatchRequest(control.admitPollDispatch(wire))), identity);
+  const site = runtime.siteControl.create({key: 'site-a', generation: 1,
+    runtimeRevision: cid('a'), maxConcurrentOperations: 4, maxConcurrentTransfers: 4,
+    maxRetainedBytes: 1_048_576n, maxExecutionBytes: 1_048_576n});
+  const journal = control.createJournal(site);
+  const store = openSqliteDispatchJournal(join(root, 'site'),
+    {siteKey: 'site-a', siteGeneration: 1, runtimeRevision: cid('a')});
+  t.after(() => store.close());
+  const record = store.accept(control.prepareAdmission(journal, request), request, control);
+  const accept = control.replyJson(record);
+  const postObservation = body => post(gateway.origin, `${path}/observations`, tls, body);
+  assert.equal((await postObservation(accept)).status, 503);
+  assert.equal(coordinatorCore.durableRevision(coordinator.dispatch(identity).durable), initialRevision);
+  assert.equal(gateway.pending(), 1);
+  assert.equal((await post(gateway.origin, `${path}/poll`, tls)).status, 204);
+  requireRetry = false;
+  await assert.rejects(postWithLostAck(gateway.origin, `${path}/observations`, tls, accept),
+    {code: 'ACK_LOST'});
+  assert.equal(coordinatorCore.durableRevision(coordinator.dispatch(identity).durable), initialRevision + 1);
+  assert.equal(gateway.pending(), 1);
+  assert.equal((await postObservation(accept)).status, 200);
+  assert.equal(observed[0].revision, observed[1].revision);
+  assert.equal((await post(gateway.origin, `${path}/poll`, tls)).status, 204);
+
+  const abort = new AbortController();
+  const abandonedQuery = gateway.query({dispatch: request, receiveOriginalObservation, signal: abort.signal});
+  abort.abort();
+  await assert.rejects(abandonedQuery, {name: 'AbortError'});
+  assert.equal(gateway.pending(), 1);
+  const query = gateway.query({dispatch: request,
+    receiveOriginalObservation: observation => receiveOriginalObservation(observation)});
+  query.catch(() => {});
+  assert.equal((await post(gateway.origin, `${path}/poll`, tls)).body,
+    control.pollQueryJson(request));
+  assert.equal((await postObservation(control.statusJson(record, undefined, undefined, undefined))).status, 200);
+  assert.equal((await query).originalObservation, observed.at(-1));
+  store.advance(control.prepareProvisioning(record,
+    control.registerExecutionCapability({site, runtimeBundleCid: cid('a'),
+      connectorRegistration: 'local', connectorRevision: 'local/1',
+      strategyRevision: 'strategy/1', operationCapabilityCid: cid('4')})), record, control);
+  assert.equal((await postObservation(control.replyJson(record))).status, 200);
+  assert.equal((await waiting).originalObservation, observed.at(-1));
+  assert.equal(gateway.pending(), 0);
+});
+
 for (const boundary of ['before poll', 'after poll', 'after lost saved-cancellation reply']) {
   test(`Cancel delivery survives old status ${boundary}`, {timeout: 15_000}, async t => {
     await mkdir(scratch, {recursive: true});
@@ -915,7 +1354,7 @@ for (const boundary of ['before poll', 'after poll']) {
   });
 }
 
-for (const receiver of ['durable', 'transport']) {
+for (const receiver of ['durable', 'work', 'transport']) {
   test(`Release delivery preserves before-start cleanup with ${receiver} receiver`, {timeout: 15_000}, async t => {
     await mkdir(scratch, {recursive: true});
     const root = await mkdtemp(join(scratch, 'release-before-start-'));
@@ -949,7 +1388,29 @@ for (const receiver of ['durable', 'transport']) {
     const record = siteStore.accept(control.prepareAdmission(
       control.createJournal(site), request), request, control);
     let completed = false;
-    const released = gateway.release({dispatch: request}).then(value => {
+    let workMayConfirm = false;
+    const original = () => coordinator.dispatch(control.identity(request)).record;
+    const releaseWork = receiver === 'work' ? bindPlacedFileGatewayDelivery(gateway,
+      () => assert.fail('Release does not prepare an input Transfer')).prepareCleanup(
+      request,
+      true,
+      (siteKey, siteGeneration, response) => {
+        const body = control.statusJson(record, undefined, undefined, undefined);
+        assert.deepEqual(control.responseProjection(response),
+          control.responseProjection(control.admitResponseJson(body, request, true)));
+        return {$tag: 1, _0: coordinator.observe({body, binding: {siteKey, siteGeneration}})};
+      },
+      observed => observed.canRetireReleaseDelivery() &&
+        workMayConfirm && coordinatorCore.canRetireReleaseDelivery(original()),
+    ) : undefined;
+    if (releaseWork !== undefined) {
+      const abort = new AbortController();
+      const firstWait = releaseWork(abort.signal);
+      abort.abort();
+      await assert.rejects(firstWait, {name: 'AbortError'});
+      assert.equal(gateway.pending(), 1);
+    }
+    const released = (releaseWork?.() ?? gateway.release({dispatch: request})).then(value => {
       completed = true; return value;
     }).catch(error => error);
     const path = '/v1/sites/site-a/generations/1/outbound';
@@ -964,8 +1425,17 @@ for (const receiver of ['durable', 'transport']) {
     assert.equal(completed, false);
     siteStore.advance(control.prepareReleased(record), record, control);
     assert.equal((await postStatus()).status, 200);
-    assert.deepEqual((await released).state, [0, 0, 2, 0, 0],
-      'Release observes its own cleanup plane without inventing terminal execution');
+    if (releaseWork !== undefined) {
+      assert.equal(coordinatorCore.canRetireReleaseDelivery(original()), true);
+      assert.equal(coordinatorCore.canRetireCancellationDelivery(original()), false);
+      assert.equal(completed, false, 'the Work must confirm its own committed state');
+      workMayConfirm = true;
+      assert.equal((await postStatus()).status, 200);
+      assert.equal(await released, true);
+    } else {
+      assert.deepEqual((await released).state, [0, 0, 2, 0, 0],
+        'Release observes its own cleanup plane without inventing terminal execution');
+    }
     assert.equal(gateway.pending(), 0);
     passed = true;
   });
@@ -1097,6 +1567,43 @@ test('outbound cancellation cannot admit work before dispatch', async t => {
   assert.equal(terminal.status, 200);
   assert.equal((await survivor).dispatchRequestCid, control.identity(request));
   assert.equal(gateway.pending(), 0);
+
+  const next = dispatch({dispatchId: 'original-response-lost', taskAttempt: 2});
+  const original = coordinatorCore.pollDispatchMaterialsJson(
+    commonDispatch(next), '{}', 8192, '{}',
+  );
+  assert.throws(
+    () => gateway.dispatch({dispatch: request, dispatchEnvelope: original}),
+    {code: 'InvalidOutboundDispatch'},
+  );
+  const stopWaiting = new AbortController();
+  const pending = gateway.dispatch({
+    dispatchEnvelope: original,
+    signal: stopWaiting.signal,
+  }).catch(error => error);
+  const offered = await post(gateway.origin, `${path}/poll`, siteMaterial);
+  assert.equal(offered.status, 200);
+  assert.equal(offered.body, original);
+  const originalRequest = control.pollDispatchRequest(control.admitPollDispatch(offered.body));
+  const retained = siteStore.accept(control.prepareAdmission(siteJournal, originalRequest),
+    originalRequest, control);
+  const lost = new Error('lost Site response');
+  stopWaiting.abort(lost);
+  assert.equal(await pending, lost);
+  assert.equal(gateway.pending(), 0);
+  assert.equal((await post(gateway.origin, `${path}/poll`, siteMaterial)).status, 204);
+
+  const status = gateway.query({dispatch: originalRequest});
+  const query = await post(gateway.origin, `${path}/poll`, siteMaterial);
+  assert.equal(query.body, control.pollQueryJson(originalRequest));
+  const statusBody = control.statusJson(retained, undefined, undefined, undefined);
+  assert.equal((await post(gateway.origin, `${path}/observations`, siteMaterial, statusBody)).status, 200);
+  const observedStatus = await status;
+  assert.equal(observedStatus.dispatchRequestCid, control.identity(next));
+  assert.equal(observedStatus.revision, control.revision(retained));
+  assert.deepEqual(control.responseProjection(observedStatus.response),
+    control.responseProjection(control.admitResponseJson(statusBody, originalRequest, true)));
+  assert.equal((await post(gateway.origin, `${path}/poll`, siteMaterial)).status, 204);
 });
 
 test('outbound poll waits for work admitted during the idle window', async t => {
@@ -1204,6 +1711,61 @@ test('Cancel waiter applies the common retirement projection after durable admis
       if (expected) assert.deepEqual((await waiting).state, state);
     }
     assert.deepEqual(projected, cases.map(([, expected]) => expected));
+  });
+
+test('Cancel stays with the original Work when its waiter leaves and admission is unconfirmed',
+  {timeout: 15_000}, async t => {
+    await mkdir(scratch, {recursive: true});
+    const root = await mkdtemp(join(scratch, 'cancel-work-'));
+    t.after(() => rm(root, {recursive: true, force: true}));
+    const material = await certificates(root);
+    const siteMaterial = {ca: material.ca, cert: material.siteCertificate, key: material.siteKey};
+    const owner = residentCoordinator(coordinatorCore, join(root, 'coordinator'), 'coordinator-a');
+    const request = dispatch({dispatchId: 'original-work-cancel'});
+    owner.accept(commonDispatch(request));
+    const body = JSON.stringify({version: 'actql-remote-dispatch-status/0.1',
+      dispatch_request_cid: control.identity(request), revision: 1,
+      state: [5, 0, 2, 0, 0], evidence: null, subject: null, measurement: null});
+    let receives = 0;
+    const gateway = await startHttpsOutboundSiteGateway({
+      key: material.serverKey, cert: material.serverCertificate, ca: material.ca,
+      siteAuthorities: new Map([[material.siteFingerprint, {siteKey: 'site-a', siteGeneration: 1}]]),
+      control,
+      receiveObservation() { assert.fail('cleanup must return to the original Work'); },
+    });
+    t.after(() => gateway.close());
+    const dispatchWaiting = assert.rejects(gateway.dispatch({dispatch: request, inputBindingBody: '{}'}),
+      {code: 'RemoteDispatchCancellationStarted'});
+    const queryWaiting = assert.rejects(gateway.query({dispatch: request}),
+      {code: 'RemoteDispatchCancellationStarted'});
+    const cancel = bindPlacedFileGatewayDelivery(gateway,
+      () => assert.fail('Cancel cannot prepare a replacement Transfer')).prepareCleanup(
+      request, false, (siteKey, siteGeneration, response) => {
+        assert.equal(siteKey, 'site-a');
+        assert.equal(siteGeneration, 1);
+        assert.equal(control.responseCanRetireCancellationDelivery(response), true);
+        if (++receives === 1) return {$tag: 0, _0: new Error('commit unconfirmed')};
+        return {$tag: 1, _0: owner.observe({body, binding: {siteKey, siteGeneration}})};
+      }, receipt => receipt.canRetireCancellationDelivery());
+    const controller = new AbortController();
+    const abandoned = cancel(controller.signal);
+    controller.abort();
+    await assert.rejects(abandoned, {name: 'AbortError'});
+    await dispatchWaiting;
+    await queryWaiting;
+    assert.equal(gateway.pending(), 1);
+    assert.throws(() => gateway.cancel({dispatch: request}), {code: 'OutboundObservationReceiverCollision'});
+
+    const waiting = cancel();
+    const route = '/v1/sites/site-a/generations/1/outbound';
+    assert.equal((await post(gateway.origin, `${route}/poll`, siteMaterial)).body,
+      control.pollCancelJson(request));
+    assert.equal((await post(gateway.origin, `${route}/observations`, siteMaterial, body)).status, 503);
+    assert.equal(gateway.pending(), 1);
+    assert.equal((await post(gateway.origin, `${route}/observations`, siteMaterial, body)).status, 200);
+    assert.equal(await waiting, true);
+    assert.equal(receives, 2);
+    assert.equal(gateway.pending(), 0);
   });
 
 // A single physical Site record goes through retained output, release, force
@@ -1457,37 +2019,33 @@ test('authenticated placed consumer borrows the original producer current reply'
     let revokeOnReply = true;
     let coordinatorUnavailable = false;
     let reads = 0;
-    const unused = () => { throw new Error('unused'); };
+    const simultaneousReads = new Set();
+    let confirmSimultaneousReads;
+    const bothReads = new Promise(resolve => { confirmSimultaneousReads = resolve; });
     const gateway = await startHttpsOutboundSiteGateway({
       key: material.serverKey, cert: material.serverCertificate, ca: material.ca, control,
       siteAuthorities: new Map([
         [material.siteFingerprint, {siteKey: 'site-a', siteGeneration: 1}],
         [new X509Certificate(material.foreignCertificate).fingerprint256, consumerSite],
       ]),
-      retainedInput: {
-        retainedInputIntentFacts: unused, retainedInputPlanEnvelope: unused,
-        admitRetainedInputPlan: unused, retainedInputTransferEnvelope: unused,
-        admitRetainedInputResult: unused, retainedInputPlanFacts: unused,
-        prepareRetainedConsumerCurrentQuery: (original, peer, challenge) => {
-          assert.equal(original.consumer.cid, consumer);
-          assert.deepEqual(peer, consumerSite);
-          return {dispatch_request_cid: producerCid, challenge};
-        },
-        retainedInputCurrentEnvelope: query => JSON.stringify(query),
-        admitRetainedInputCurrentReply: (query, saved) => {
-          assert.equal(saved.cid, physicalCid(saved.wire));
-          assert.deepEqual(JSON.parse(saved.wire), {challenge: query.challenge});
-          return saved;
-        },
-        retainedInputCurrentReplyFacts: reply => reply,
-      },
-      readRetainedConsumerCurrent: ({binding, consumerCid}) => {
+      prepareRetainedConsumerCurrent: ({binding, consumerCid, queryId}) => {
         reads += 1;
         if (coordinatorUnavailable) throw new Error('Coordinator Read unavailable');
-        if (!current || binding.siteKey !== consumerSite.siteKey || consumerCid !== consumer) {
-          return undefined;
+        if (!current || consumerCid !== consumer) return undefined;
+        assert.deepEqual(binding, consumerSite);
+        if (queryId.endsWith('-reader')) {
+          simultaneousReads.add(queryId);
+          if (simultaneousReads.size === 2) confirmSimultaneousReads();
         }
-        return {consumer: {cid: consumer}, dispatch: producer, limits: {}};
+        return {
+          dispatch: producer,
+          envelope: JSON.stringify({dispatch_request_cid: producerCid, challenge: queryId}),
+          admit(saved) {
+            assert.equal(saved.cid, physicalCid(saved.wire));
+            assert.deepEqual(JSON.parse(saved.wire), {challenge: queryId});
+            return saved;
+          },
+        };
       },
       receiveRetainedInput: () => { if (revokeOnReply) current = false; },
     });
@@ -1524,4 +2082,370 @@ test('authenticated placed consumer borrows the original producer current reply'
       assert.equal(gateway.pending(), 0);
     }
     assert.equal(reads, 5);
+
+    const source = '/v1/sites/site-a/generations/1/outbound';
+    const parallel = ['first-reader', 'second-reader'].map(challenge =>
+      post(gateway.origin, route, consumerTls, '{}', headers(challenge)));
+    await bothReads;
+    assert.equal(gateway.pending(), 2);
+    const received = new Set();
+    for (let index = 0; index < parallel.length; index++) {
+      const query = await post(gateway.origin, source + '/poll', sourceTls);
+      assert.equal(query.status, 200);
+      const {challenge} = JSON.parse(query.body);
+      assert.equal(received.has(challenge), false);
+      received.add(challenge);
+      assert.equal((await post(gateway.origin, source + '/observations', sourceTls,
+        JSON.stringify({challenge}))).status, 200);
+    }
+    const replies = await Promise.all(parallel);
+    assert.deepEqual(replies.map(reply => reply.status), [200, 200]);
+    assert.deepEqual(replies.map(reply => JSON.parse(JSON.parse(reply.body).reply).challenge),
+      ['first-reader', 'second-reader']);
+    assert.equal(gateway.pending(), 0);
+    assert.equal(reads, 9);
+
+    const waitingOnClose = post(gateway.origin, route, consumerTls, '{}',
+      headers('producer-stops-before-reply'), AbortSignal.timeout(5_000));
+    waitingOnClose.catch(() => {});
+    const inFlight = await post(gateway.origin, source + '/poll', sourceTls);
+    assert.equal(inFlight.status, 200);
+    assert.equal(JSON.parse(inFlight.body).challenge, 'producer-stops-before-reply');
+    const closing = gateway.close();
+    const refused = await waitingOnClose;
+    assert.equal(refused.status, 503);
+    assert.deepEqual(JSON.parse(refused.body), {error: 'current_unavailable'});
+    assert.equal(await closing, true);
+    assert.equal(gateway.pending(), 0);
+    assert.equal(reads, 10);
+  });
+
+test('placed consumer current uses its exact Work waiter until that waiter returns',
+  {timeout: 15_000}, async t => {
+    await mkdir(scratch, {recursive: true});
+    const root = await mkdtemp(join(scratch, 'placed-work-current-'));
+    t.after(() => rm(root, {recursive: true, force: true}));
+    const material = await certificates(root);
+    const producer = dispatch({dispatchId: 'work-current-producer'});
+    const source = '/v1/sites/site-a/generations/1/outbound';
+    const consumer = '/v1/sites/site-b/generations/7/outbound';
+    const sourceTls = {ca: material.ca, cert: material.siteCertificate, key: material.siteKey};
+    const consumerTls = {ca: material.ca, cert: material.foreignCertificate,
+      key: material.foreignKey};
+    const custody = [];
+    const gateway = await startAdoptedHttpsOutboundSiteGateway({
+      key: material.serverKey.toString(),
+      cert: material.serverCertificate.toString(),
+      ca: material.ca.toString(),
+      peers: [
+        {fingerprint: material.siteFingerprint, site_key: 'site-a', site_generation: 1},
+        {fingerprint: new X509Certificate(material.foreignCertificate).fingerprint256,
+          site_key: 'site-b', site_generation: 7},
+      ],
+    }, {control, receiveRetainedInput: report => custody.push(report.saved.wire)});
+    t.after(() => gateway.close());
+    const ok = value => ({$tag: 1, _0: value});
+    const reads = [];
+    const observations = [];
+    const workDelivery = bindPlacedFileGatewayDelivery(gateway,
+      (expected, consumerCid, site, generation, queryId) => {
+        assert.equal(site, 'site-b');
+        assert.equal(generation, 7);
+        assert.equal(consumerCid, expected);
+        reads.push(queryId);
+        return ok({dispatch: producer, envelope: JSON.stringify({challenge: queryId}),
+          admit(wire, cid) {
+            assert.deepEqual(JSON.parse(wire), {challenge: queryId});
+            assert.equal(cid, physicalCid(wire));
+            return ok(wire);
+          }});
+      });
+    for (const operation of ['dispatch', 'query', 'close']) {
+      const request = dispatch({dispatchId: 'work-current-' + operation,
+        siteKey: 'site-b', siteGeneration: 7});
+      const identity = control.identity(request);
+      const stop = new AbortController();
+      t.after(() => stop.abort());
+      const observe = (site, generation, response) => {
+        assert.equal(site, 'site-b');
+        assert.equal(generation, 7);
+        observations.push(response);
+        return ok({identity});
+      };
+      const receive = operation === 'dispatch'
+        ? workDelivery.send(control.pollJson(request, control.prepareInputBinding('{}')),
+          observe, identity, stop.signal)
+        : workDelivery.observe(request, observe, identity, stop.signal);
+      receive.catch(() => {});
+      const headers = id => ({'actql-dispatch-cid': id,
+        'actql-retained-current-query': operation});
+      const route = consumer + '/retained-consumer-current';
+      assert.equal((await post(gateway.origin, route, consumerTls, '{}',
+        headers(physicalCid('foreign-consumer')))).status, 404);
+      const awaiting = post(gateway.origin, route, consumerTls, '{}', headers(identity),
+        operation === 'close' ? AbortSignal.timeout(5_000) : undefined);
+      awaiting.catch(() => {});
+      const polled = await post(gateway.origin, source + '/poll', sourceTls);
+      assert.deepEqual(JSON.parse(polled.body), {challenge: operation});
+      if (operation === 'close') {
+        const closing = gateway.close();
+        const observed = await awaiting;
+        assert.equal(observed.status, 503);
+        assert.deepEqual(JSON.parse(observed.body), {error: 'current_unavailable'});
+        await assert.rejects(receive, {code: 'OutboundSiteGatewayClosed'});
+        assert.equal(await closing, true);
+        assert.equal(gateway.pending(), 0);
+        continue;
+      }
+      if (operation === 'query') stop.abort();
+      const body = JSON.stringify({challenge: operation});
+      assert.equal((await post(gateway.origin, source + '/observations', sourceTls, body)).status, 200);
+      const observed = await awaiting;
+      if (operation === 'dispatch') {
+        assert.equal(observed.status, 200);
+        assert.deepEqual(JSON.parse(observed.body), {query: polled.body, reply: body});
+        const site = runtime.siteControl.create({key: 'site-b', generation: 7,
+          runtimeRevision: cid('a'), maxConcurrentOperations: 4, maxConcurrentTransfers: 4,
+          maxRetainedBytes: 1_048_576n, maxExecutionBytes: 1_048_576n});
+        const siteStore = openSqliteDispatchJournal(join(root, 'consumer'), {
+          siteKey: 'site-b', siteGeneration: 7, runtimeRevision: cid('a'),
+        });
+        t.after(() => siteStore.close());
+        const dispatched = await post(gateway.origin, consumer + '/poll', consumerTls);
+        const delivered = control.pollDispatchRequest(control.admitPollDispatch(dispatched.body));
+        assert.equal(control.identity(delivered), identity);
+        const record = siteStore.accept(control.prepareAdmission(control.createJournal(site),
+          delivered), delivered, control);
+        const accept = await post(gateway.origin, consumer + '/observations', consumerTls,
+          control.replyJson(record));
+        assert.equal(accept.status, 200);
+        siteStore.advance(control.prepareProvisioning(record, control.registerExecutionCapability({
+          site, runtimeBundleCid: cid('a'), connectorRegistration: 'local',
+          connectorRevision: 'local/1', strategyRevision: 'strategy/1',
+          operationCapabilityCid: cid('4'),
+        })), record, control);
+        siteStore.advance(control.prepareExecution(record), record, control);
+        siteStore.advance(control.prepareSettled(record), record, control);
+        const terminal = await post(gateway.origin, consumer + '/observations', consumerTls,
+          control.statusJson(record, undefined, undefined, undefined));
+        assert.equal(terminal.status, 200);
+        assert.deepEqual(await receive, {identity});
+      } else {
+        assert.equal(observed.status, 404);
+        await assert.rejects(receive, {name: 'AbortError'});
+      }
+      assert.equal((await post(gateway.origin, route, consumerTls, '{}', headers(identity))).status, 404);
+      assert.equal(gateway.pending(), 0);
+    }
+    assert.deepEqual(reads, ['dispatch', 'dispatch', 'query', 'close']);
+    assert.equal(observations.length, 2);
+    assert.deepEqual(custody.map(wire => JSON.parse(wire).challenge), ['dispatch', 'query']);
+  });
+
+test('placed File plan reports return only to the matching Work over mTLS',
+  {timeout: 15_000}, async t => {
+    await mkdir(scratch, {recursive: true});
+    const root = await mkdtemp(join(scratch, 'placed-file-plan-'));
+    t.after(() => rm(root, {recursive: true, force: true}));
+    const material = await certificates(root);
+    const producer = dispatch({dispatchId: 'work-file-producer'});
+    const source = '/v1/sites/site-a/generations/1/outbound';
+    const gateway = await startAdoptedHttpsOutboundSiteGateway({
+      key: material.serverKey.toString(),
+      cert: material.serverCertificate.toString(),
+      ca: material.ca.toString(),
+      peers: [
+        {fingerprint: material.siteFingerprint, site_key: 'site-a', site_generation: 1},
+        {fingerprint: new X509Certificate(material.foreignCertificate).fingerprint256,
+          site_key: 'site-b', site_generation: 7},
+      ],
+    }, {control});
+    t.after(() => gateway.close());
+    const fromSite = (path, body) =>
+      postFromSiteProcess(root, gateway.origin, source + path, 'site', body);
+    const admitted = [];
+    const request = (edge, signal) => {
+      const envelope = JSON.stringify({edge});
+      const plan = gateway.retainedPlan({dispatch: producer, signal, original: {
+        envelope,
+        admit({wire, cid}) {
+          assert.equal(cid, physicalCid(wire));
+          if (wire !== envelope) throw new Error('ForeignTransfer');
+          admitted.push(edge);
+          return {edge};
+        },
+      }});
+      plan.catch(() => {});
+      return plan;
+    };
+    const left = request('edge-left');
+    const right = request('edge-right');
+    assert.equal(gateway.pending(), 2);
+    const first = await fromSite('/poll');
+    assert.deepEqual(JSON.parse(first.body), {edge: 'edge-left'});
+    assert.equal((await postFromSiteProcess(root, gateway.origin, source + '/observations',
+      'foreign', first.body)).status, 404);
+    assert.deepEqual(admitted, []);
+    assert.ok((await fromSite('/observations', '{"edge":"unselected"}')).status >= 400);
+    assert.equal(gateway.pending(), 2);
+    assert.equal((await fromSite('/observations', first.body)).status, 200);
+    assert.deepEqual(await left, {edge: 'edge-left'});
+    const second = await fromSite('/poll');
+    assert.deepEqual(JSON.parse(second.body), {edge: 'edge-right'});
+    assert.equal((await fromSite('/observations', second.body)).status, 200);
+    assert.deepEqual(await right, {edge: 'edge-right'});
+    assert.deepEqual(admitted, ['edge-left', 'edge-right']);
+    const stop = new AbortController();
+    const stopped = request('edge-stopped', stop.signal);
+    const third = await fromSite('/poll');
+    stop.abort();
+    await assert.rejects(stopped, {name: 'AbortError'});
+    assert.ok((await fromSite('/observations', third.body)).status >= 400);
+    assert.equal(gateway.pending(), 0);
+    assert.deepEqual(admitted, ['edge-left', 'edge-right']);
+  });
+
+test('placed File transfer report waits for custody of the original receipt',
+  {timeout: 15_000}, async t => {
+    await mkdir(scratch, {recursive: true});
+    const root = await mkdtemp(join(scratch, 'placed-file-transfer-'));
+    t.after(() => rm(root, {recursive: true, force: true}));
+    const material = await certificates(root);
+    const producer = dispatch({dispatchId: 'work-file-transfer-producer'});
+    const source = '/v1/sites/site-a/generations/1/outbound';
+    const gateway = await startAdoptedHttpsOutboundSiteGateway({
+      key: material.serverKey.toString(),
+      cert: material.serverCertificate.toString(),
+      ca: material.ca.toString(),
+      peers: [{fingerprint: material.siteFingerprint, site_key: 'site-a', site_generation: 1}],
+    }, {control});
+    t.after(() => gateway.close());
+    const fromSite = (path, body) =>
+      postFromSiteProcess(root, gateway.origin, source + path, 'site', body);
+    const reports = [];
+    const report = JSON.stringify({transfer: 'saved-transfer-a', receipt: 'saved-receipt-a'});
+    const envelope = JSON.stringify({plan: 'saved-plan-a'});
+    const transfer = gateway.retainedTransfer({dispatch: producer, original: {
+      envelope,
+      admit({wire, cid}) {
+        assert.equal(cid, physicalCid(wire));
+        if (wire !== report) throw new Error('ForeignTransfer');
+        return JSON.parse(wire);
+      },
+      receive(receipt) {
+        reports.push(receipt);
+        if (reports.length === 1) throw new Error('CustodyUnconfirmed');
+        return receipt.receipt;
+      },
+    }});
+    transfer.catch(() => {});
+    assert.equal((await fromSite('/poll')).body, envelope);
+    assert.ok((await fromSite('/observations', '{"receipt":"foreign"}')).status >= 400);
+    assert.deepEqual(reports, []);
+    assert.equal((await fromSite('/observations', report)).status, 503);
+    assert.equal(gateway.pending(), 1);
+    const currentEnvelope = JSON.stringify({plan: 'saved-plan-a', query_id: 'current-a'});
+    const currentReport = JSON.stringify({receipt: 'saved-receipt-a', query_id: 'current-a'});
+    const current = gateway.retainedCurrent({dispatch: producer, original: {
+      transferEnvelope: envelope,
+      envelope: currentEnvelope,
+      admit({wire, cid}) {
+        assert.equal(cid, physicalCid(wire));
+        if (wire !== currentReport) throw new Error('ForeignQuery');
+        return JSON.parse(wire);
+      },
+    }});
+    current.catch(() => {});
+    assert.equal((await fromSite('/poll')).body, currentEnvelope);
+    assert.ok((await fromSite('/observations',
+      '{"receipt":"saved-receipt-a","query_id":"older"}')).status >= 400);
+    assert.equal(gateway.pending(), 2);
+    assert.equal((await fromSite('/observations', currentReport)).status, 200);
+    assert.deepEqual(await current, JSON.parse(currentReport));
+    assert.deepEqual(reports, [JSON.parse(report)]);
+    assert.equal(gateway.pending(), 1);
+    assert.equal((await fromSite('/observations', report)).status, 200);
+    assert.equal(await transfer, 'saved-receipt-a');
+    assert.deepEqual(reports, [JSON.parse(report), JSON.parse(report)]);
+    assert.equal(gateway.pending(), 0);
+    assert.ok((await fromSite('/observations', report)).status >= 400);
+    assert.equal(reports.length, 2);
+  });
+
+test('Site admission polls the exact mTLS peer once and retires refused or expired queries',
+  {timeout: 15_000}, async t => {
+    await mkdir(scratch, {recursive: true});
+    const root = await mkdtemp(join(scratch, 'site-admission-'));
+    t.after(() => rm(root, {recursive: true, force: true}));
+    const material = await certificates(root);
+    const gateway = await startAdoptedHttpsOutboundSiteGateway({
+      key: material.serverKey, cert: material.serverCertificate, ca: material.ca,
+      peers: [
+        {fingerprint: material.siteFingerprint, site_key: 'site-a', site_generation: 1},
+        {fingerprint: new X509Certificate(material.foreignCertificate).fingerprint256,
+          site_key: 'site-a', site_generation: 2},
+      ],
+    }, {control, idlePollMilliseconds: 10});
+    t.after(() => gateway.close());
+    const from = (generation, path, body, headers) =>
+      post(gateway.origin, `/v1/sites/site-a/generations/${generation}/outbound/${path}`, {
+        ca: material.ca,
+        key: generation === 1 ? material.siteKey : material.foreignKey,
+        cert: generation === 1 ? material.siteCertificate : material.foreignCertificate,
+      }, body, headers);
+    let admissions = 0;
+    const observe = (id, {timeoutMilliseconds = 3000, signal} = {}) => {
+      const envelope = JSON.stringify({query: id});
+      const requestCid = physicalCid(envelope);
+      const headers = {'actql-site-admission-request': requestCid};
+      const response = accepting => JSON.stringify({request_cid: requestCid, accepting});
+      const pending = gateway.observeSiteAdmission({
+        siteKey: 'site-a', siteGeneration: 2, requestCid, envelope,
+        timeoutMilliseconds, signal,
+        admit(body) {
+          admissions += 1;
+          if (body === response(true)) return true;
+          if (body === response(false)) return false;
+          throw new Error('ForeignSiteAdmissionReply');
+        },
+      });
+      return {envelope, pending, headers, response};
+    };
+    const ready = observe('ready');
+    assert.equal((await from(1, 'poll')).status, 204);
+    assert.equal((await from(1, 'observations', ready.response(true), ready.headers)).status, 404);
+    assert.equal((await from(2, 'observations', ready.response(true), ready.headers)).status, 404);
+    assert.equal(admissions, 0);
+    assert.equal((await from(2, 'poll')).body, ready.envelope);
+    assert.equal((await from(2, 'poll')).status, 204);
+    assert.equal((await from(2, 'observations', ready.response(true), ready.headers)).status, 200);
+    assert.equal(await ready.pending, true);
+    assert.equal((await from(2, 'observations', ready.response(true), ready.headers)).status, 404);
+    assert.equal(admissions, 1);
+
+    for (const positiveFromPriorRequest of [false, true]) {
+      const refused = observe(`refused-${positiveFromPriorRequest}`);
+      assert.equal((await from(2, 'poll')).body, refused.envelope);
+      const body = positiveFromPriorRequest ? ready.response(true) : refused.response(false);
+      await from(2, 'observations', body, refused.headers);
+      assert.equal(await refused.pending, false);
+      assert.equal((await from(2, 'poll')).status, 204);
+    }
+
+    const expired = observe('expired', {timeoutMilliseconds: 100});
+    assert.equal((await from(2, 'poll')).body, expired.envelope);
+    await new Promise(resolve => setTimeout(resolve, 150));
+    assert.equal(await expired.pending, false);
+    assert.equal((await from(2, 'observations', expired.response(true), expired.headers)).status, 404);
+    const cancelled = new AbortController();
+    const pending = observe('cancelled', {signal: cancelled.signal});
+    assert.equal((await from(2, 'poll')).body, pending.envelope);
+    cancelled.abort();
+    assert.equal(await pending.pending, false);
+    assert.equal(gateway.pending(), 0);
+    assert.equal((await from(2, 'poll')).status, 204);
+    const closing = observe('closing');
+    assert.equal(await gateway.close(), true);
+    assert.equal(await closing.pending, false);
+    assert.equal(admissions, 3);
   });
