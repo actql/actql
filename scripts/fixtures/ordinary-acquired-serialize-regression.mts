@@ -1,190 +1,188 @@
-// Run this fixture from an ordinary installed Node consumer with its fixture
-// dependencies staged. The default assertion is the functional #3644 gate.
+// An ordinary installed client executes and cold-reads each original Run.
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {execFile} from 'node:child_process';
-import {mkdir, mkdtemp, readFile, realpath, rm, writeFile} from 'node:fs/promises';
-import {tmpdir} from 'node:os';
+import {readFile, rename, writeFile} from 'node:fs/promises';
 import {DatabaseSync} from 'node:sqlite';
-import {dirname, join} from 'node:path';
+import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {promisify} from 'node:util';
-import {connect, open} from '@actql/node';
-import {mockProjectFiles} from './salesforce-approval/mock-project.mjs';
-import {workflowWorkObservation} from '../../adapters/host-node/fixtures/work-observation.fixture.mjs';
+import {connect} from '@actql/node';
+import {withPackedAdoptedQueryHost} from './packed-adopted-source-free.mjs';
 
-// The installed Local connector binds two distinct directories, following the
-// Project-owned JOIN acceptance fixture. Both source rows contribute to output.
-const joinInput = 'SELECT a.path AS left_path, a.size_bytes AS left_bytes, ' +
-  'b.path AS right_path, b.size_bytes AS right_bytes ' +
-  'FROM LIST_FILES(left_source) AS a JOIN LIST_FILES(right_source) AS b ON a.media_type = b.media_type';
-const joinRows = [{left_path: 'left.txt', left_bytes: 3, right_path: 'right.txt', right_bytes: 7}];
-const joinFiles = {
-  'actql.config.json': JSON.stringify({version: 'actql-config/0.1', connectors: 'connectors.json'}),
-  'connectors.json': JSON.stringify({version: 'actql-connectors/0.1', connections: {
-    left_source: {connector: 'local', root: './left-data', tables: {}},
-    right_source: {connector: 'local', root: './right-data', tables: {}},
-  }}),
-  'left-data/left.txt': 'abc',
-  'right-data/right.txt': '1234567',
-  'right-data/unmatched.json': '{}',
-};
-const accountConfiguration = JSON.stringify({version: 'actql-execution-account-config/0.1',
-  account_id: 'acquired-serialize-operator', entries: [{entry_id: 'owned-fixture',
-    outcome: 'allow', principal: {all: true}, connection: {all: true},
-    resource: {all: true}, operation: {all: true}, exclusions: []}]});
-const cases = {
-  single: {
-    query: "FROM salesforce.accounts |> SELECT Id, Name " +
-      "|> SERIALIZE FORMAT JSONL ORDER BY Id OPTIONS (name = 'accounts.jsonl', max_rows = 2, max_bytes = 512) |> RESULT file",
-    bytes: Buffer.from('{"Id":"001MockUntouched","Name":"Untouched control"}\n' +
-      '{"Id":"001Serialize","Name":"Original name"}\n'),
-    rowCount: 2, sourceStarts: 1, name: 'accounts.jsonl',
-    files: mockProjectFiles({recordId: '001Serialize', previousName: 'Original name', nextName: 'Not an input'}),
-  },
-  join: {
-    query: joinInput + ' |> ASSERT UNIQUE BY (left_path, right_path) |> SERIALIZE FORMAT JSONL ORDER BY left_path, left_bytes, right_path, right_bytes ' +
-      "OPTIONS (name = 'join.jsonl', max_rows = 2, max_bytes = 512) |> RESULT file",
-    bytes: Buffer.from('{"left_path":"left.txt","left_bytes":3,"right_path":"right.txt","right_bytes":7}\n'),
-    rowCount: 1, sourceStarts: 2, name: 'join.jsonl', files: joinFiles,
-  },
-};
-const originalFile = 'original-run.json';
-
+export const serializationCases = ['single', 'join', 'duckdb', 'source-free', 'denied'] as const;
+type Variant = typeof serializationCases[number];
 type Client = Awaited<ReturnType<typeof connect>>;
 type RunRef = Parameters<Client['attach']>[0];
-type Observer = ReturnType<typeof workflowWorkObservation>;
-type Variant = keyof typeof cases;
-type ResultFixture = Pick<(typeof cases)[Variant], 'bytes' | 'rowCount' | 'name'>;
-type Execution = Awaited<ReturnType<Client['attach']>>;
-type DynamicRow = Awaited<ReturnType<ReturnType<Execution['result']>['all']>>[number];
-type SerializedRow = DynamicRow & {name: string; media_type: string; row_count: number; size_bytes: number;
-  content: {$actql_ref: string; content_ref_cid: string; metadata: {size_bytes: number; truncated: boolean; content_cid: string}}};
 
-async function readOriginal(client: Client, ref: RunRef, root: string, fixture: ResultFixture) {
-  const hash = createHash('sha256').update(fixture.bytes).digest('hex');
+const accounts = [{Id: '001MockUntouched', Name: 'Untouched control'},
+  {Id: '001Serialize', Name: 'Original name'}];
+const joinRows = [{left_path: 'left.txt', left_bytes: 3, right_path: 'right.txt', right_bytes: 7}];
+const joinInput = 'SELECT a.path AS left_path, a.size_bytes AS left_bytes, ' +
+  'b.path AS right_path, b.size_bytes AS right_bytes ' +
+  'FROM left_source AS a JOIN right_source AS b ON a.media_type = b.media_type';
+const single = {
+  text: 'FROM accounts |> SELECT Id, Name', order: 'Id', name: 'accounts.jsonl',
+  bytes: '{"Id":"001MockUntouched","Name":"Untouched control"}\n{"Id":"001Serialize","Name":"Original name"}\n',
+  rows: accounts, sources: 1, originals: ['query-source.json'], format: 'aql-text',
+} as const;
+const cases = {
+  single,
+  denied: single,
+  join: {
+    text: joinInput, order: 'left_path, left_bytes, right_path, right_bytes', name: 'join.jsonl',
+    bytes: '{"left_path":"left.txt","left_bytes":3,"right_path":"right.txt","right_bytes":7}\n',
+    rows: joinRows, sources: 2, originals: ['query-source.json'], format: 'sql',
+  },
+  duckdb: {
+    text: 'FROM records |> SELECT id |> ASSERT UNIQUE BY (id)', order: 'id', name: 'duckdb.jsonl',
+    bytes: '{"id":1}\n{"id":2}\n', rows: [{id: 1}, {id: 2}], sources: 1,
+    originals: ['records.duckdb'], format: 'aql-text',
+  },
+  'source-free': {
+    text: 'SELECT 1 AS id', order: 'id', name: 'control.jsonl', bytes: '{"id":1}\n',
+    rows: [{id: 1}], sources: 0, originals: [], format: 'aql-text',
+  },
+} as const;
+type Fixture = typeof cases[Variant];
+
+function readEvidence(directory: string, ref?: RunRef) {
+  const journal = new DatabaseSync(join(directory, 'state/client.sqlite3'), {readOnly: true});
+  try {
+    const query = journal.prepare('SELECT record_key, revision, body FROM actql_records WHERE namespace = ?');
+    const records = (namespace: string) => query.all(namespace).map(row => {
+      assert(row.body instanceof Uint8Array);
+      return {recordKey: row.record_key, revision: row.revision,
+        value: JSON.parse(Buffer.from(row.body).toString('utf8'))};
+    });
+    return {
+      content: records('captured_content'),
+      runs: records('client_runs'),
+      receipts: records('publication_contract')
+        .filter(row => row.value.version === 'actql-run-receipt/0.1' &&
+          (ref === undefined || row.value.result_manifest.run_definition_cid === ref.runDefinitionCid)),
+    };
+  } finally {journal.close();}
+}
+
+async function readOriginal(client: Client, directory: string, ref: RunRef, fixture: Fixture) {
   const run = await client.attach(ref);
   assert.deepEqual(run.ref, ref);
-  assert.equal((await run.status()).status, 'succeeded');
-  const [row, extra] = await run.result('file').all() as SerializedRow[];
+  const status = await run.status();
+  assert.equal(status.status, 'succeeded');
+  if (fixture.sources > 0) assert.equal(status.control?.physical_stop, 'confirmed');
+  const [row, extra] = await run.result('main').all();
   assert.equal(extra, undefined);
   assert.equal(row.name, fixture.name);
   assert.equal(row.media_type, 'application/x-ndjson');
-  assert.equal(row.content.$actql_ref, 'content');
-  assert.equal(row.content.metadata.size_bytes, fixture.bytes.byteLength);
-  assert.equal(row.content.metadata.truncated, false);
-  assert.equal(row.row_count, fixture.rowCount);
-  assert.equal(row.size_bytes, fixture.bytes.byteLength);
-  assert.equal(row.content.metadata.content_cid, 'sha256:' + hash);
-  const state = join(root, 'state');
-  const journal = new DatabaseSync(join(state, 'state', 'client.sqlite3'), {readOnly: true});
-  try {
-    const stored = journal.prepare(`SELECT record_key, revision, body FROM actql_records
-      WHERE namespace = 'captured_content'`).all().find(record => {
-      if (!(record.body instanceof Uint8Array)) return false;
-      const [, , content] = JSON.parse(Buffer.from(record.body).toString('utf8'));
-      return JSON.parse(content).content_ref_cid === row.content.content_ref_cid;
-    });
-    assert.ok(typeof stored?.record_key === 'string' && stored.body instanceof Uint8Array);
-    assert.equal(stored.revision, 1);
-    const [, holding, content, phase] = JSON.parse(Buffer.from(stored.body).toString('utf8'));
-    assert.equal(holding, stored.record_key);
-    assert.equal(phase, 'sealed');
-    assert.deepEqual(JSON.parse(content), row.content);
-    assert.deepEqual(await readFile(join(state, 'results', 'captured-content-' + holding.slice(7))), fixture.bytes);
-  } finally { journal.close(); }
+  assert.equal(row.row_count, fixture.rows.length);
+  const expected = Buffer.from(fixture.bytes);
+  assert.equal(row.size_bytes, expected.byteLength);
+  const content = row.content;
+  assert(content && typeof content === 'object' && Object.hasOwn(content, 'content_ref_cid'));
+  assert.equal(Reflect.get(content, '$actql_ref'), 'content');
+  const contentRef = Reflect.get(content, 'content_ref_cid');
+  const metadata = Reflect.get(content, 'metadata');
+  assert.equal(metadata.content_cid, 'sha256:' + createHash('sha256').update(expected).digest('hex'));
+  assert.equal(metadata.size_bytes, expected.byteLength);
+  assert.equal(metadata.truncated, false);
+
+  const {content: saved, receipts} = readEvidence(directory, ref);
+  const stored = saved.find(record => JSON.parse(record.value[2]).content_ref_cid === contentRef);
+  assert(stored && typeof stored.recordKey === 'string');
+  assert.equal(stored.revision, 1);
+  const [, holding, wire, phase] = stored.value;
+  assert.equal(holding, stored.recordKey);
+  assert.equal(phase, 'sealed');
+  assert.deepEqual(JSON.parse(wire), content);
+  assert.deepEqual(await readFile(join(directory, 'results', 'captured-content-' + holding.slice(7))), expected);
+
+  assert.equal(receipts.length, 1);
+  const receipt = receipts[0].value;
+  assert.equal(receipt.source_evidence.length, fixture.sources);
+  const sourceEvidenceCids = receipt.source_evidence.map((source: {source_evidence_cid: string}) => source.source_evidence_cid);
+  assert.deepEqual(receipt.observation_set.source_evidence_cids, sourceEvidenceCids);
+  assert.equal(new Set(sourceEvidenceCids).size, fixture.sources);
+  assert.equal(new Set(receipt.source_evidence.map((source: {source_ref: string}) => source.source_ref)).size,
+    fixture.sources);
+  return {pid: process.pid, ref, contentRef, sourceEvidenceCids};
 }
 
-function openObserved(root: string, variant: Variant, observer: Observer) {
-  const directory = join(root, 'state'), observation = observer.connection;
-  if (variant === 'join') {
-    return open({stateDir: directory, installation: {observation, authorization: {accountConfiguration}}});
-  }
-  return connect({mode: 'local', profile: 'mock', installation: {directory, observation}});
+function serialization(fixture: Fixture) {
+  return fixture.text + (fixture === cases.join ? ' |> ASSERT UNIQUE BY (left_path, right_path)' : '') +
+    ` |> SERIALIZE FORMAT JSONL ORDER BY ${fixture.order} OPTIONS (name = '${fixture.name}', max_rows = 2, max_bytes = 512) |> RESULT main`;
 }
 
-async function control(client: Client, variant: Variant, root: string) {
-  if (variant === 'join') {
-    const run = await client.startSource(joinInput + ' |> RESULT joined', {format: 'sql'});
-    assert.equal((await run.wait()).status, 'succeeded');
-    assert.deepEqual(await run.result('joined').all(), joinRows);
-  }
-  const run = await client.startSource(
-    "SELECT 1 AS id |> SERIALIZE FORMAT JSONL ORDER BY id OPTIONS (name = 'control.jsonl') |> RESULT file",
-    {format: 'aql'});
-  assert.equal((await run.wait()).status, 'succeeded');
-  await readOriginal(client, run.ref, root, {bytes: Buffer.from('{"id":1}\n'), rowCount: 1, name: 'control.jsonl'});
-}
-
-async function runCase(variant: Variant, mode?: string) {
+async function runCase(variant: Variant, mode: 'local' | 'remote', directory: string, phase?: string) {
   const fixture = cases[variant];
-  const root = await realpath(await mkdtemp(join(tmpdir(), 'actql-acquired-serialize-')));
-  const previous = process.cwd();
-  try {
-    for (const [name, body] of Object.entries(fixture.files)) {
-      const path = join(root, name);
-      await mkdir(dirname(path), {recursive: true});
-      await writeFile(path, body);
-    }
-    process.chdir(root);
-    const observer = workflowWorkObservation({trackOriginal: true});
-    let originalRef: RunRef;
-    const client = await openObserved(root, variant, observer);
-    try {
-      if (variant === 'single' && mode !== '--control-only') {
-        const localPlan = await client.plan('SELECT 1 AS n', {format: 'sql'});
-        assert.equal(localPlan.version, 'actql-plan-view/0.1');
-        const acquiredPlan = await client.plan('SELECT Id, Name FROM salesforce.accounts', {format: 'sql'});
-        assert.equal(acquiredPlan.version, 'actql-plan-view/0.1');
-        assert.match(acquiredPlan.compiled_plan_cid, /^sha256:[0-9a-f]{64}$/u);
-        assert.equal(observer.snapshot().sourceAcquisitionStarts, 0);
-        assert.equal(observer.snapshot().modelCallStarts, 0);
-        assert.equal(observer.snapshot().effectReplacementReturns, 0);
-        assert.equal(await readFile(join(root, 'mock/data.json'), 'utf8'), (fixture as typeof cases.single).files['mock/data.json']);
-      }
-      await control(client, variant, root);
-      const afterControl = observer.snapshot().sourceAcquisitionStarts;
-      assert.equal(afterControl, variant === 'join' ? 2 : 0);
-      if (mode === '--control-only') return;
-      const input: NonNullable<Parameters<Client['startSource']>[1]> = {format: variant === 'join' ? 'sql' : 'aql', requestId: 'ordinary-acquired-serialize-' + variant};
-      const original = await client.startSource(fixture.query, input);
-      assert.equal((await original.wait()).status, 'succeeded');
-      await readOriginal(client, original.ref, root, fixture);
-      assert.equal(observer.snapshot().sourceAcquisitionStarts - afterControl, fixture.sourceStarts);
-      originalRef = original.ref;
-      await writeFile(originalFile, JSON.stringify(originalRef));
-    } finally {await client.close();}
-    const originalWork = observer.forOriginal(originalRef);
-    assert.equal(originalWork.complete, true, 'Incomplete diagnostics cannot establish the acquisition count');
-    assert.equal(originalWork.sourceAcquisitionStarts, fixture.sourceStarts);
-    // Prove the cold JOIN Result is retained rather than computed afresh: the
-    // two installed source directories still exist but neither input file does.
-    if (variant === 'join') {
-      await rm(join(root, 'left-data', 'left.txt'));
-      await rm(join(root, 'right-data', 'right.txt'));
-      await rm(join(root, 'right-data', 'unmatched.json'));
-    }
-    await promisify(execFile)(process.execPath, [fileURLToPath(import.meta.url), '--restore', variant], {cwd: root});
-  } finally {
-    process.chdir(previous);
-    await rm(root, {recursive: true, force: true});
+  const realization = variant === 'duckdb' ? 'duckdb-acquired' :
+    variant === 'source-free' ? 'source-free-values' : 'https-source-query';
+  const withClient = <T,>(use: (client: Client) => Promise<T>) =>
+    withPackedAdoptedQueryHost(mode, directory, realization, () => {}, async options => {
+      const client = await connect(options);
+      try {return await use(client);}
+      finally {await client.close();}
+    });
+  const handoff = join(directory, 'original-run.json');
+  if (phase === '--restore') {
+    const original = JSON.parse(await readFile(handoff, 'utf8'));
+    const cold = await withClient(client => readOriginal(client, directory, original.ref, fixture));
+    assert.notEqual(cold.pid, original.pid);
+    assert.deepEqual(cold, {...original, pid: cold.pid});
+    console.log(JSON.stringify({coldPid: cold.pid}));
+    return;
   }
+  if (variant === 'denied') {
+    await withClient(client => assert.rejects(
+      client.startSource(serialization(fixture), {format: fixture.format}),
+      (error: unknown) => error instanceof Error && Reflect.get(error, 'code') === 'SubmissionUnknown' &&
+        error.cause instanceof Error && Reflect.get(error.cause, 'code') === 'ACTQL_E_ACCOUNT_DENIED',
+    ));
+    const refused = readEvidence(directory);
+    assert.equal(refused.runs.length, 1);
+    assert.equal(refused.runs[0].value.physical_start_claimed, false);
+    assert.deepEqual(refused.content, []);
+    assert.deepEqual(refused.receipts, []);
+    return;
+  }
+
+  const original = await withClient(async client => {
+    if (variant === 'single') {
+      const source = join(directory, single.originals[0]);
+      await rename(source, source + '.held');
+      try {
+        for (const text of ['SELECT 1 AS n', 'SELECT Id, Name FROM accounts']) {
+          const plan = await client.plan(text, {format: 'sql'});
+          assert.equal(plan.version, 'actql-plan-view/0.1');
+          assert.match(plan.compiled_plan_cid, /^sha256:[0-9a-f]{64}$/u);
+        }
+      } finally {await rename(source + '.held', source);}
+      const afterPlan = readEvidence(directory);
+      assert.deepEqual(afterPlan.runs, []);
+      assert.deepEqual(afterPlan.receipts, []);
+    }
+    if (variant === 'join') {
+      const control = await client.startSource(joinInput + ' |> RESULT main', {format: 'sql'});
+      assert.equal((await control.wait()).status, 'succeeded');
+      assert.deepEqual(await control.result('main').all(), joinRows);
+      const receipt = readEvidence(directory, control.ref).receipts;
+      assert.equal(receipt.length, 1);
+      assert.equal(receipt[0].value.source_evidence.length, 2);
+    }
+    const run = await client.startSource(serialization(fixture), {format: fixture.format,
+      requestId: 'ordinary-acquired-serialize-' + variant});
+    assert.equal((await run.wait()).status, 'succeeded');
+    return readOriginal(client, directory, run.ref, fixture);
+  });
+  await writeFile(handoff, JSON.stringify(original), {flag: 'wx'});
+  for (const name of fixture.originals) await rename(join(directory, name), join(directory, name + '.held'));
+  const {stdout} = await promisify(execFile)(process.execPath,
+    [fileURLToPath(import.meta.url), variant, mode, directory, '--restore'], {timeout: 25_000});
+  console.log(JSON.stringify({variant, mode, ...original, ...JSON.parse(stdout)}));
 }
 
-const [mode, variant] = process.argv.slice(2) as [mode?: string, variant?: Variant];
-if (variant !== undefined) assert(Object.hasOwn(cases, variant));
-if (mode === '--restore') {
-  assert(variant !== undefined);
-  const root = process.cwd();
-  const observer = workflowWorkObservation();
-  const client = await openObserved(root, variant, observer);
-  try {
-    await readOriginal(client, JSON.parse(await readFile(originalFile, 'utf8')), root, cases[variant]);
-  } finally {await client.close();}
-  const restoredWork = observer.snapshot();
-  assert.equal(restoredWork.complete, true, 'Incomplete diagnostics cannot establish zero cold work');
-  assert.equal(restoredWork.sourceAcquisitionStarts, 0);
-} else {
-  assert([undefined, '--control-only', '--run'].includes(mode));
-  for (const key of variant === undefined ? (Object.keys(cases) as Variant[]) : [variant]) await runCase(key, mode);
-}
+const [requestedCase, mode, directory, phase] = process.argv.slice(2);
+const variant = serializationCases.find(name => name === requestedCase);
+assert(variant && (mode === 'local' || mode === 'remote') && directory);
+assert(phase === undefined || phase === '--restore');
+await runCase(variant, mode, directory, phase);

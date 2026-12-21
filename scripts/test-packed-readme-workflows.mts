@@ -3,10 +3,13 @@
 import assert from 'node:assert/strict';
 import {mkdir, writeFile, copyFile, symlink, unlink, readlink, readFile} from 'node:fs/promises';
 import {execFileSync} from 'node:child_process';
+import {createRequire} from 'node:module';
 import {isAbsolute, join, resolve, dirname} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {checkoutState} from './packed-client-packages.mjs';
 import {adoptNativeLocalForTest} from './fixtures/native-local-adoption.mjs';
+import {adoptNativeDuckDbSources} from './fixtures/native-duckdb-query-adoption.mjs';
+import {writeDeclaredQuerySource} from './fixtures/native-file-query-adoption.mjs';
 import {canonicalText} from './check-canonical-json.mjs';
 import {finiteValuesOperatorAccount, residentSourceFixturePermission,
   writeFiniteValuesOperatorFixture} from './test-native-local-source-result.mjs';
@@ -552,28 +555,92 @@ async function runReadmeCases({prepared, root, repository, command, report, fail
 
 // Gate the public SDK path on the same package cohort as the other installed
 // tests. The fixture starts the cold reader in a separate process.
-async function runAcquiredSerializationConsumer({prepared, root, repository, command, report}: ConsumerOptions) {
+export async function runAcquiredSerializationConsumer({prepared, root, repository, command, report}: Pick<ConsumerOptions,
+  'root' | 'repository' | 'command'> & {prepared: Pick<Prepared, 'consumer'>; report: Pick<RunReport, 'acquiredSerialization'>}) {
   const application = join(root, 'acquired-serialization');
   const entry = 'scripts/fixtures/ordinary-acquired-serialize-regression.mjs';
-  for (const path of [entry, 'scripts/fixtures/salesforce-approval/mock-project.mjs',
-    'scripts/fixtures/record-approval/mock-project.mjs',
-    'adapters/host-node/fixtures/work-observation.fixture.mjs']) {
+  for (const path of [entry, 'scripts/fixtures/packed-adopted-source-free.mjs',
+    'scripts/fixtures/release-sourcefree-io.mjs']) {
     await mkdir(dirname(join(application, path)), {recursive: true});
     await copyFile(join(repository, path), join(application, path));
   }
   const home = join(application, 'home');
   await mkdir(home);
   const alias = join(application, 'node_modules');
+  const packageDirectory = join(prepared.consumer, 'node_modules/@actql/local-node');
+  const runtime = join(packageDirectory, '_build/local-runtime');
+  const artifact = JSON.parse(await readFile(join(runtime, 'artifact.json'), 'utf8'));
+  execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '2',
+    '-subj', '/CN=localhost', '-addext', 'subjectAltName=IP:127.0.0.1',
+    '-keyout', 'remote.key', '-out', 'remote.crt'], {cwd: application, stdio: 'ignore', timeout: 15000});
   await symlink(join(prepared.consumer, 'node_modules'), alias, 'dir');
   try {
-    const env: NodeJS.ProcessEnv = {...process.env, HOME: home};
+    const env: NodeJS.ProcessEnv = {...process.env, HOME: home,
+      NODE_EXTRA_CA_CERTS: join(application, 'remote.crt')};
     delete env.ACTQL_PACKED_CLIENT_PACKAGES;
-    const result = await command(process.execPath, [join(application, entry)], {
-      cwd: application, name: 'acquired-serialization', timeout: 90_000, env,
-    });
-    report.acquiredSerialization.wallNs = result.wallNs;
-    assert(result.code === 0 && !result.timedOut && !result.overflow,
-      'Installed Source SERIALIZE regression: ' + result.stderr);
+    let wallNs = 0;
+    for (const mode of ['local', 'remote'] as const) {
+      for (const variant of ['single', 'join', 'duckdb', 'source-free', 'denied'] as const) {
+        const directory = join(application, mode + '-' + variant);
+        const configuredHttps = mode === 'remote';
+        if (variant === 'duckdb') {
+          const database = join(application, mode, 'records.duckdb');
+          await mkdir(dirname(database));
+          const {DuckDBInstance}: typeof import('@duckdb/node-api') =
+            createRequire(join(packageDirectory, 'package.json'))('@duckdb/node-api');
+          const instance = await DuckDBInstance.create(database);
+          const connection = await instance.connect();
+          try {
+            await connection.run('CREATE TABLE records(id DOUBLE, amount DOUBLE)');
+            await connection.run('INSERT INTO records VALUES (2, 3), (1, 7)');
+          } finally {connection.closeSync(); instance.closeSync();}
+          await adoptNativeDuckDbSources({directory, configuredHttps, standardResultStore: true,
+            sources: [{database, schema: 'main', table: 'records', alias: 'records'}]}, packageDirectory);
+        } else {
+          const source = await writeFiniteValuesOperatorFixture({artifactDirectory: runtime, artifact,
+            directory, configuredHttps});
+          if (variant !== 'source-free') {
+            const read = async (name: string) => JSON.parse(await readFile(join(source, name), 'utf8'));
+            const [config, account, installation] = await Promise.all(
+              ['config.json', 'account.json', 'read-installation.json'].map(read));
+            const text = {type: 'string', nullable: false};
+            const size = {type: 'number', nullable: false};
+            const files = (name: string, rows: readonly object[]) => ({
+              resource: name, alias: name, identity: 'path', schema: {path: text, media_type: text, size_bytes: size},
+              facts: {relation_keys: {candidate_keys: [['path']]}}, rows,
+            });
+            const sources = variant === 'join' ? [
+              files('left_source', [{path: 'left.txt', size_bytes: 3, media_type: 'text/plain'}]),
+              files('right_source', [{path: 'right.txt', size_bytes: 7, media_type: 'text/plain'},
+                {path: 'unmatched.json', size_bytes: 2, media_type: 'application/json'}]),
+            ] : [{
+              resource: 'accounts', alias: 'accounts', identity: 'Id', schema: {Id: text, Name: text},
+              facts: {relation_keys: {candidate_keys: [['Id']]}}, rows: [
+                {Id: '001Serialize', Name: 'Original name'}, {Id: '001MockUntouched', Name: 'Untouched control'},
+              ],
+            }];
+            await writeDeclaredQuerySource({source, directory, connection: 'files/serialization', sources,
+              local: config.native.local, account, sourceRead: variant === 'denied' ? 'deny' : 'allow'});
+            delete installation.native.result_read.data_policy_cids;
+            installation.native.result_read.accepted_run_policy = true;
+            account.entries.sort((left: {entry_id: string}, right: {entry_id: string}) =>
+              left.entry_id.localeCompare(right.entry_id));
+            for (const [name, value] of Object.entries({'config.json': config, 'account.json': account,
+              'read-installation.json': installation})) {
+              await writeFile(join(source, name), canonicalText(value));
+            }
+          }
+          await adoptNativeLocalForTest({runtime, directory, configurationDirectory: source, environment: env});
+        }
+        const name = `acquired-serialization-${variant}-${mode}`;
+        const result = await command(process.execPath, [join(application, entry), variant, mode, directory], {
+          cwd: application, name, timeout: 90_000, env,
+        });
+        wallNs += result.wallNs;
+        assert(result.code === 0 && !result.timedOut && !result.overflow, name + ': ' + result.stderr);
+      }
+    }
+    report.acquiredSerialization.wallNs = wallNs;
     report.acquiredSerialization.complete = true;
   } finally {
     await unlink(alias);
@@ -640,7 +707,7 @@ export async function runPackedReadmeWorkflows(root: string) {
       await runProjectFileJoinConsumer({prepared, root, repository, command, report, cleanup});
     } catch (error) {failures.push(error);}
     try {
-      await runAcquiredSerializationConsumer({prepared, root, repository, command, report, cleanup});
+      await runAcquiredSerializationConsumer({prepared, root, repository, command, report});
     } catch (error) {failures.push(error);}
     await runReadmeCases({prepared, root, repository, command, report, failures});
     await runReadmeCases({prepared, root, repository, command, report, failures, cases: report.compositions});
