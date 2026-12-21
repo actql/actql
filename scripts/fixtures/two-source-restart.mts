@@ -497,6 +497,11 @@ async function exerciseAdoptedFirstStart() {
         const resumed = await submit();
         assert.deepEqual(resumed.ref, previous.ref);
         if (afterFirstAcquisition) {
+          const beforeReconciliation = await resumed.status();
+          const inspected = await resumed.inspect();
+          assert.deepEqual(inspected.run_ref, resumed.ref);
+          assert.equal(inspected.run_state.status, beforeReconciliation.status);
+          assert.equal(inspected.run_state.control_revision, beforeReconciliation.control?.revision);
           const status = await resumed.reconcile();
           assert.equal(status.status, 'needs_reconciliation');
           assert.deepEqual(status.next_action, {kind: 'reconcile_run', reason: 'execution_unknown'});

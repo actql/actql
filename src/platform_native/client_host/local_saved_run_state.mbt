@@ -562,21 +562,13 @@ fn NativeLocalHostConnection::lookup_submitted_run_state_with_authority(
         .saved_run_state_locked(reference, request, reads~)
         .bind(saved => {
           let (submitted, run) = saved
-          match
-            authority.restore_saved_run_with_evidence(
-              submitted, run, operations, model_store,
-            ) {
-            Ok((None, false)) =>
-              self.journal
-              .observe_unpublished_accepted_run(
-                submitted,
-                run,
-                operations.reads,
-                reconcile_unobserved_start~,
-              )
-              .map(value => (value, false))
-            other => other
-          }
+          authority.restore_saved_run_in_snapshot(
+            submitted,
+            run,
+            operations,
+            model_store,
+            reconcile_unobserved_start~,
+          )
         })
       if !current() {
         return Err(AuthorizationDenied)
@@ -596,14 +588,15 @@ fn NativeLocalHostConnection::lookup_submitted_run_state_with_authority(
 }
 
 ///|
-// Status and Inspect restore the saved state from the same authenticated
-// Model evidence ports. Neither locator changes the admitted Run original.
-fn NativeLocalPolicyAuthority::restore_saved_run_with_evidence(
+// Status and Inspect use the same Run original, Model evidence and
+// accepted-but-unpublished observation.
+fn NativeLocalPolicyAuthority::restore_saved_run_in_snapshot(
   authority : Self,
   submitted : NativeClientSubmittedIntentRecord,
   run : NativeClientRunRecord,
   operations : NativeClientJournalOperationAccess,
   model_store : (@publication_store.Store, String, NativeLocalStoreOperation)?,
+  reconcile_unobserved_start~ : Bool = false,
 ) -> Result[(NativeClientSavedRunState?, Bool), NativeClientRunJournalIssue] {
   let model = match (authority.capture, model_store) {
     (Some(captured), Some((store, namespace_id, operation))) if operations.reads.before_metadata_construction
@@ -637,6 +630,15 @@ fn NativeLocalPolicyAuthority::restore_saved_run_with_evidence(
     _ => None
   }
   match restore_native_saved_run_state(submitted, run, model~) {
+    Ok((None, false)) =>
+      authority.host.journal
+      .observe_unpublished_accepted_run(
+        submitted,
+        run,
+        operations.reads,
+        reconcile_unobserved_start~,
+      )
+      .map(value => (value, false))
     Ok((None, true)) if model_store is Some(_) && model is None =>
       Err(CustodyLost)
     other => other

@@ -25,7 +25,7 @@ pub fn NativeLocalJournalCapture::inspect_saved_run_in_original_read(
         .bind(pair => {
           let (submission, run) = pair
           native_saved_run_inspect(original, run, limits, () => {
-            authority.restore_saved_run_with_evidence(
+            authority.restore_saved_run_in_snapshot(
               submission,
               run,
               operations,

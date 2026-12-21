@@ -727,24 +727,20 @@ pub fn NativeLocalJournalCapture::restore_status_original_in_original_read(
         ),
       )
     }
-    let reads = queries.access()
+    let operations = queries.operation_access()
+    let reads = operations.reads
     queries.with_original_journal_snapshot(reads, () => {
       let state = host.journal
         .read_selected_saved_run_locked(host.epoch, original, reads)
         .bind(pair => {
           let (submission, run) = pair
-          match restore_native_saved_run_state(submission, run) {
-            Ok((None, false)) =>
-              host.journal
-              .observe_unpublished_accepted_run(
-                submission,
-                run,
-                reads,
-                reconcile_unobserved_start~,
-              )
-              .map(value => (value, false))
-            other => other
-          }
+          authority.restore_saved_run_in_snapshot(
+            submission,
+            run,
+            operations,
+            None,
+            reconcile_unobserved_start~,
+          )
         })
       Ok(
         match state {
