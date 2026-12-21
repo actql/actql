@@ -570,6 +570,7 @@ async fn local_execute_original_publish_model_values(
       definition,
       request,
       reference,
+      publisher,
       model_wait_driver~,
     ) {
     Ok(value) => value

@@ -263,6 +263,50 @@ pub fn NativeLocalModelReadOwnership::release_completions(self : Self) -> Unit {
 }
 
 ///|
+/// The original Values start already owns this refusal. Obtain the same
+/// Model and Compute cleanup acknowledgements before recording a stopped Run.
+pub async fn NativeLocalModelReadOwnership::retain_values_input_refusal(
+  self : Self,
+  operation : NativeLocalStoreOperation,
+  publisher : NativeLocalPublisherBinding,
+  reference : NativeClientSubmissionReference,
+  failure : NativeClientValuesWorkFailure,
+  works : Array[NativeClientMockModelWork],
+  observed_at : () -> String,
+) -> Result[Unit, NativeLocalStoreOperationIssue] noraise {
+  guard failure.issue is Execution(Driver(Configuration(CommonInputRows))) &&
+    failure.failed_start is Some(start) else {
+    return Ok(())
+  }
+  async fn stop() -> Bool noraise {
+    for work in works {
+      if !work.retire_cooperative_model_http() {
+        return false
+      }
+    }
+    self.release_completions()
+    close_original_model_works(works) is Ok(true) && failure.close()
+  }
+  let stopped = stop()
+  operation.observe_original_model_status(
+    capture => {
+      capture
+      .retain_original_work_failure_in_original_read(
+        start,
+        publisher,
+        reference,
+        @host.client_compiled_run_result_names(self.compiled),
+        observed_at(),
+        execution_unknown=!stopped,
+      )
+      .map(_ => ())
+      .map_err(issue => StoreOperationCapture(issue))
+    },
+    issue => issue,
+  )
+}
+
+///|
 pub fn NativeLocalModelReadOwnership::close(
   self : Self,
 ) -> Result[Bool, @host.ClientModelReadPreparationIssue] {

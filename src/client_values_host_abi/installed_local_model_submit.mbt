@@ -330,6 +330,17 @@ async fn InstalledLocalSubmission::run_original_model(
           let observed = @installed_host.native_client_values_work_failure_issue(
             stopped,
           )
+          if reads.retain_values_input_refusal(
+              operation,
+              publisher,
+              @installed_host.native_client_submitted_intent_reference(accepted),
+              stopped,
+              self.model.work,
+              clock,
+            )
+            is Err(issue) {
+            return Err(Work(OriginalOperation(Some(observed), issue)))
+          }
           match (failure, self.model.issue, observed) {
             (Some(issue), _, _) => Err(issue)
             (None, Some(issue), _) => Err(ModelWork(issue))

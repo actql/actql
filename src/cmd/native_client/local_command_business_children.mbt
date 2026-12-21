@@ -54,6 +54,7 @@ async fn LocalCommandBusinessPreparation::open_values_work(
   definition : @publication.PublicationContract,
   request : @run_host.ClientRequestIdentity,
   reference : @local_host.NativeClientSubmissionReference,
+  publisher : @local_host.NativeLocalPublisherBinding,
   model_wait_driver~ : @local_values.LocalScheduledModelDriver? = None,
 ) -> Result[@local_host.NativeClientValuesWork, String] raise ClientStop {
   guard self.original.business is Some(business) &&
@@ -109,7 +110,26 @@ async fn LocalCommandBusinessPreparation::open_values_work(
     Some(Ok(work)) => Ok(work)
     None => stop("LocalValuesExecutionProfileNotSupported")
     Some(Err(failure)) => {
-      let issue = @local_host.native_client_values_work_failure_issue(failure)
+      let observed = @local_host.native_client_values_work_failure_issue(
+        failure,
+      )
+      let issue = if business.model_run is Some(model) &&
+        model.owner.retain_values_input_refusal(
+          operation,
+          publisher,
+          reference,
+          failure,
+          business.model_work,
+          local_utc_now,
+        )
+        is Err(issue) {
+        @local_host.NativeClientValuesWorkIssue::OriginalOperation(
+          Some(observed),
+          issue,
+        )
+      } else {
+        observed
+      }
       if issue is Execution(ModelApprovalPending(wire)) {
         return Err(wire)
       }

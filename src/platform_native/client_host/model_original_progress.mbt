@@ -134,7 +134,10 @@ pub fn native_original_managed_model_provider(
 ) -> @compute_local.ManagedProvider {
   let compute_issue = issue => {
     retain_issue(issue)
-    @connector.ComputeUnsupported
+    match issue {
+      Model(@infer.Model(@model.ItemLimit)) => @connector.CommonInputRows
+      _ => @connector.ComputeUnsupported
+    }
   }
   @infer.composed_local_provider(
     graph.occurrence,
