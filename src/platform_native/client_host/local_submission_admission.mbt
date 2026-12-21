@@ -328,6 +328,18 @@ fn NativeLocalJournalCapture::record_checked_local_submission(
 }
 
 ///|
+fn native_local_query_input_problem(
+  environment : NativeLocalAdoptedRequestEnvironment,
+) -> (String, String) {
+  let code = if environment.source is None {
+    @host.client_authored_query_input_problem
+  } else {
+    "ClientProgramInvalidInput"
+  }
+  (code, "invalid_input")
+}
+
+///|
 /// Preserve a confirmed authored refusal on the original Submission.
 /// No Source or Run has been acquired at this point.
 pub fn NativeClientSubmittedPreparationIssue::confirmed_problem(
@@ -350,14 +362,7 @@ pub fn NativeClientSubmittedPreparationIssue::confirmed_problem(
           ),
         ),
       ),
-    ) => {
-      let code = if environment.source is None {
-        @host.client_authored_query_input_problem
-      } else {
-        "ClientProgramInvalidInput"
-      }
-      Some((code, "invalid_input"))
-    }
+    ) => Some(native_local_query_input_problem(environment))
     Request(
       QueryLowering(
         Publication(
@@ -423,14 +428,8 @@ pub fn NativeClientSubmittedPreparationIssue::confirmed_problem(
         ) => Some((@host.client_authored_query_input_problem, "invalid_input"))
         Source(
           SourceView(Program(Program(Pipeline(_, { kind: Vector(_), .. })))),
-        ) if @checked.diagnostic_category(diagnostic) is InvalidInput => {
-          let code = if environment.source is None {
-            @host.client_authored_query_input_problem
-          } else {
-            "ClientProgramInvalidInput"
-          }
-          Some((code, "invalid_input"))
-        }
+        ) if @checked.diagnostic_category(diagnostic) is InvalidInput =>
+          Some(native_local_query_input_problem(environment))
         Source(
           SourceView(
             Program(
