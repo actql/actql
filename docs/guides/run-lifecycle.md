@@ -164,6 +164,14 @@ unknown; an in-flight write that ends `unknown` has to be reconciled first.
 Cancelling is not a rollback: reads that were sent and Effects that were
 applied stay as they are.
 
+When a Model request is cancelled while the provider's outcome is unknown,
+the Run stays in `needs_reconciliation` with `execution_unknown`. The Host may
+confirm that local work has stopped while the provider's outcome is still
+unknown. The Host never resends the original Model request automatically. If the
+provider cannot report that outcome, `reconcile` returns the same state. To try
+again, create a new submission. When the Model settlement was already saved,
+the Run can become `cancelled` as soon as stopping is confirmed.
+
 ## Results
 
 A Program's named Results are published when it finishes. `run` reports the
