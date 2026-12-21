@@ -28,7 +28,9 @@ type OpenInput = {
 
 type DuckDbSource = Pick<OpenInput, 'database' | 'schema' | 'table'> & {
   alias?: string; sourceRef?: string;
-  acquisitionPlanning?: {policy: 'priority'; priority: ('nativeQuery' | 'broadQuery')[]};
+  acquisitionPlanning?:
+    | {policy: 'priority'; priority: ('nativeQuery' | 'broadQuery')[]}
+    | {policy: 'estimatedLatency'; candidates: object};
 };
 type CheckedEnvironment = Awaited<ReturnType<typeof inspectNativeLocalSourceFixture>>['environment'];
 export type AdoptedDuckDbSources = Omit<OpenInput, keyof DuckDbSource | 'reverseSourceFields'> & {

@@ -192,6 +192,7 @@ export function readTwoSourceJournal(directory: string, {includeResultPolicy = f
 
 type CommittedSourceEvidence = {
   source_ref: string; source_contract_cid: string; source_evidence_cid: string; snapshot_ref: string;
+  input_logical_cid: string; schema_evidence_cid: string; completeness: string;
 };
 
 export function readCommittedRunSourceEvidence(directory: string, definitionCid: string,

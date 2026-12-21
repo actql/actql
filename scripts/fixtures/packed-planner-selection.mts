@@ -25,9 +25,7 @@ const persist = () => writeFile(reportPath, JSON.stringify(summary, null, 2) + '
 await persist();
 const journal = observePackedQueryJournal();
 try {
-  const [{connect}, {openInstalledRemoteHttpHost}] = await Promise.all([
-    import('@actql/node'), import('@actql/local-node/http-host'),
-  ]);
+  const {connect} = await import('@actql/node');
   const duckdb: Parameters<typeof installPlannerSelectionFixture>[0]['duckdb'] = createRequire(fileURLToPath(new URL(
     './node_modules/@actql/local-node/package.json', import.meta.url)))('@duckdb/node-api');
   const environment: Parameters<typeof installPlannerSelectionFixture>[0]['environment'] = JSON.parse(await readFile('two-source-fixtures/left.environment.json', 'utf8'));
@@ -35,11 +33,11 @@ try {
   const installation = await installPlannerSelectionFixture({root, duckdb, environment,
     acquisitionPlanningFor: plannerSelectionPlanningFor});
   summary.observations = await exercisePlannerSelectionPublicQuery({
-    connect, openInstalledRemoteHttpHost, root, installation, duckdb, tls,
+    connect, root, installation, duckdb, tls,
     acceptedRuns: directory => journal.counts(directory).runs});
   summary.status = 'passed';
   summary.cases = summary.observations.length;
-  console.log('Packed planner candidate selection: 22 Local/HTTPS cases passed');
+  console.log(`Packed planner candidate selection: ${summary.cases} Local/HTTPS cases passed`);
 } catch (error) {
   summary.status = 'failed';
   summary.error = {name: (error as Error).name, message: (error as Error).message,
