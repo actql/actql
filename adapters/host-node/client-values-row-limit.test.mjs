@@ -57,19 +57,22 @@ test('invalid explicit row configurations are refused before installing a Host',
 
 // This is policy configuration plus a real small Run, not a 100k-row workload.
 for (const valuesMaxRows of [10001, 100000]) {
-  test(`public open accepts explicit ${valuesMaxRows}-row policy through ordinary admission`, async () => {
+  test(`Local uses an adopted ${valuesMaxRows}-row Values policy for a single-task Run`, async () => {
     const scratch = await createOwnedScratch({parent: tmpdir(), prefix: 'actql-values-policy-',
       label: 'public Values policy configuration'});
+    const directory = join(scratch.path, 'host');
+    adopt(directory, {resultNames: ['answer'], valuesMaxRows});
     let client;
     try {
-      client = await open({stateDir: scratch.path, installation: {valuesMaxRows}});
+      client = await connect({mode: 'local', owner: 'local', installation: {directory}});
+      const rows = Array.from({length: 101}, (_, id) => ({id}));
       const run = await client.start({version: 'actql/0.1', id: 'values-policy',
         stages: [{id: 'main', inputs: {}, steps: [{as: 'input', values: {
-          schema: {id: {type: 'number', nullable: false}}, rows: [{id: 7}],
+          schema: {id: {type: 'number', nullable: false}}, rows,
         }}], results: {rows: {from: 'input', fields: ['id']}}}],
         results: {answer: {from: {stage: 'main', result: 'rows'}}}});
       assert.equal((await run.wait({signal: AbortSignal.timeout(10000)})).status, 'succeeded');
-      assert.deepEqual(await run.result('answer').all(), [{id: 7}]);
+      assert.deepEqual(await run.result('answer').all(), rows);
     } finally {
       await client?.close();
     }
