@@ -22,7 +22,7 @@ import {httpsCredentialResponseHeaderByteLimit} from '../../../site-node/https-c
 import {installedJsonSourceReaderLimitNames} from '../../../host-node/installed-credential-source-reader.mjs';
 import {retainInstalledHostInitializationFailure} from
   '../../../host-node/installed-host-cleanup.mjs';
-import {readSourceProfileJson, readBoundedConfigurationText,
+import {readBoundedConfigurationText,
   captureConfigurationReaders} from '../../../host-node/source-profile-json.mjs';
 import {contentCid} from
   '../../../host-node/local-account-config.mjs';
@@ -42,7 +42,8 @@ type HttpResponse = Awaited<ReturnType<typeof callHttpsCredentialResource>>;
 type SiteOptions = Parameters<typeof openRowSourceCredentialSite>[0];
 type Reader = ReturnType<typeof createInstalledCredentialSourceReader>;
 type Configuration = ReturnType<typeof captureConfigurationReaders> &
-  Readonly<{readOriginalText?: (path: URL) => unknown; readOriginalBytes?: (path: string) => unknown}>;
+  Readonly<{readOriginalText?: (path: URL) => unknown; readOriginalBytes?: (path: string) => unknown;
+    prepareProfile?(wire: string, decode: () => object): Readonly<{value: object}>}>;
 type Read = (path: string, options: Readonly<{maxBytes: number}>) => unknown;
 type ReadText = (path: URL) => string | PromiseLike<string>;
 type PublicationFileReader = Readonly<{
@@ -57,7 +58,7 @@ type SiteInput = Readonly<{
   environment: string; journalRoot: string; namespaceId: string; owner: string; repo: string;
   siteGeneration: number; siteKey: string; tokenEnvironment: string;
 }>;
-type Site = SiteInput & Readonly<{ca: SiteOptions['ca']}>;
+type Site = SiteInput & Readonly<{ca: SiteOptions['ca']; connection: string}>;
 type Repository = Readonly<{id: number; node_id: string}>;
 type Publication = Readonly<{
   version: 'actql-github-publication/0.1'; apiOrigin: string; owner: string; repo: string; repository: Repository;
@@ -70,7 +71,9 @@ type Common = Readonly<{
     revision: string, views: string, expectedCatalogCid: string | undefined): unknown;
   clientProgramRowSourceDeclarationJson(declaration: unknown): string;
 }>;
-type RepositoryCodec = Readonly<{githubRepositoryAccessValid(owner: string, repo: string): boolean}>;
+type RepositoryCodec = Readonly<{
+  githubDecodeInstalledSite(wire: string, absolute: (path: string) => boolean): string;
+}>;
 type PublicationReader = Readonly<{
   githubReadRepositoryPublication(path: string, apiOrigin: string, owner: string, repo: string,
     connectorId: string, read: (path: string, maxBytes: number, decode: (wire: string) => object) => Promise<object>): Promise<Publication>;
@@ -139,9 +142,6 @@ const viewsUrl = new URL('../../../../src/connectors/github/source-views.json',
   import.meta.url);
 const profileKeys = ['accountConfigurationWire', 'connectorId',
   'publicationPath', 'siteProfilePath', 'version'];
-const siteKeys = ['apiOrigin', 'credentialAuthorityId', 'credentialKeyId',
-  'credentialPrivateKeyPath', 'environment', 'journalRoot', 'namespaceId',
-  'owner', 'repo', 'siteGeneration', 'siteKey', 'tokenEnvironment'];
 const readLimits = Object.freeze({maxPages: 10, maxRows: 100,
   maxBytes: 4_000_000, maxNodes: 400_000, maxDepth: 32, perPage: 100,
   maxRequestBytes: 16_384, maxSubjects: 100});
@@ -172,48 +172,41 @@ export function checkInstalledGitHubSourceProfile(profile: unknown): SourceProfi
   return Object.freeze({...profile}) as SourceProfile;
 }
 
-async function readJson(path: string, code: string, read: Read = readSourceProfileJson) {
-  try {
-    return await read(path, {maxBytes: 1024 * 1024});
-  } catch (cause) {
-    if ((cause as CleanupCause)?.code === code) throw cause;
-    fail(code, cause);
-  }
-}
-
 async function readSite(path: string, configurationReader: unknown, providerMoon: RepositoryCodec): Promise<Site> {
   const readers = captureConfigurationReaders(configurationReader, undefined,
     () => fail('InstalledGitHubConfigurationReaderUnavailable')) as Configuration;
-  const site = await readJson(path, 'InvalidInstalledGitHubSite', readers.readJson as Read) as SiteInput | null | undefined;
-  const {version, caPath, ...rest} = (site ?? {}) as SiteInput;
-  let origin;
-  try { origin = new URL(rest.apiOrigin); } catch { origin = undefined; }
-  if (version !== INSTALLED_GITHUB_SITE_VERSION || !sameKeys(rest, siteKeys) ||
-      origin?.protocol !== 'https:' || origin.origin !== rest.apiOrigin ||
-      !Number.isSafeInteger(rest.siteGeneration) ||
-      !/^[A-Z_][A-Z0-9_]{0,63}$/u.test(rest.tokenEnvironment) ||
-      (caPath !== undefined && !absolute(caPath)) ||
-      !absolute(rest.credentialPrivateKeyPath) || !absolute(rest.journalRoot)) {
-    fail('InvalidInstalledGitHubSite');
+  let input: Readonly<{wire: string; document?: unknown}>;
+  try {
+    if (readers.prepareProfile === undefined) {
+      const document = await (readers.readJson as Read)(path, {maxBytes: 1024 * 1024});
+      const wire = JSON.stringify(document);
+      if (typeof wire !== 'string') fail('InvalidInstalledGitHubSite');
+      input = {wire, document};
+    } else {
+      const wire = await readers.readText(path, {maxBytes: 1024 * 1024});
+      if (typeof wire !== 'string') fail('InvalidInstalledGitHubSite');
+      input = {wire};
+    }
+  } catch (cause) {
+    if ((cause as CleanupCause)?.code === 'InvalidInstalledGitHubSite') throw cause;
+    fail('InvalidInstalledGitHubSite', cause);
   }
-  // Admit Text before calling the typed Catalog predicate.
-  if (typeof rest.owner !== 'string' || typeof rest.repo !== 'string') {
-    fail('InvalidGitHubRepository');
-  }
-  if (typeof providerMoon?.githubRepositoryAccessValid !== 'function') {
+  if (typeof providerMoon?.githubDecodeInstalledSite !== 'function') {
     fail('InstalledGitHubRepositoryValidationUnavailable');
   }
-  const valid = providerMoon.githubRepositoryAccessValid(rest.owner, rest.repo);
-  if (valid !== true) {
-    if (valid !== false) fail('InstalledGitHubRepositoryValidationUnavailable');
-    fail('InvalidGitHubRepository');
-  }
+  const decode = () => ({
+    connection: providerMoon.githubDecodeInstalledSite(input.wire, isAbsolute),
+    document: (input.document ?? JSON.parse(input.wire)) as SiteInput,
+  });
+  const {connection, document} = readers.prepareProfile === undefined ? decode() :
+    readers.prepareProfile(input.wire, decode).value as ReturnType<typeof decode>;
+  const {caPath} = document;
   if (caPath !== undefined && configurationReader !== undefined && readers.readOriginalBytes === undefined) {
     fail('InstalledGitHubConfigurationReaderUnavailable');
   }
-  return Object.freeze({...site,
-    ca: caPath === undefined ? undefined : await (configurationReader === undefined
-      ? readFile(caPath) : readers.readOriginalBytes!(caPath)) as SiteOptions['ca']}) as Site;
+  const ca = caPath === undefined ? undefined : await (configurationReader === undefined
+    ? readFile(caPath) : readers.readOriginalBytes!(caPath)) as SiteOptions['ca'];
+  return Object.freeze(Object.defineProperty({...document, ca}, 'connection', {value: connection})) as Site;
 }
 
 // The token is read from the environment variable the Site profile names;
@@ -277,7 +270,7 @@ async function openSite(checkedProfile: Profile, site: Site, {root, principalId,
   // The authorization tuple names the access target (API host and
   // owner/repo); the stable repository id is pinned by the physical binding
   // an approval covers and by the installation identity.
-  const connection = `github:${new URL(site.apiOrigin).host}/${site.owner}/${site.repo}`;
+  const {connection} = site;
   const configuration = {
     profile: Object.freeze({...site, resourceOrigin: site.apiOrigin}),
     resolveSecret: resolveSecret ?? environmentSecret(site.tokenEnvironment),
@@ -379,7 +372,7 @@ export async function loadInstalledGitHubSource(profile: unknown, {root, princip
   const publication = await readGitHubPublication(checkedProfile, site, providerMoon, readers);
   const viewInput = await readers.readOriginalText(viewsUrl);
   construction.prepareDeclaration(viewInput, publication.catalogCid);
-  const connection = `github:${new URL(site.apiOrigin).host}/${site.owner}/${site.repo}`;
+  const {connection} = site;
   {
     const physicalTarget = (resource: string, fields: readonly string[]) => Object.freeze({
       version: TARGET_VERSION, api_origin: site.apiOrigin,

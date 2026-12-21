@@ -10,9 +10,16 @@ extern "js" fn NodeConfiguredHttpsSiteMaterialInput::from_original(
 ) -> NodeConfiguredHttpsSiteMaterialInput = "input => input"
 
 ///|
+extern "js" fn NodeConfiguredHttpsSiteMaterialInput::from_effect(
+  input : @installed_host.NativeLocalAdoptedHttpsEffectDocuments,
+) -> NodeConfiguredHttpsSiteMaterialInput = "input => input"
+
+///|
 /// Original input and empty material token for the installed Site constructor.
 pub struct ConfiguredHttpsSiteMaterial {
   input : NodeConfiguredHttpsSiteMaterialInput
+  has_source : Bool
+  effects : FixedArray[@installed_host.NativeLocalAdoptedHttpsEffectDocuments]
   capacity : @resources.PreparationCapacity[
     NodeConfiguredHttpsSiteMaterialInput,
     Unit,
@@ -105,7 +112,9 @@ async fn InstalledLocalRuntime::initialize_site_material(
     original.site_material is None else {
     return Err("InstalledSourceInitializationUnavailable")
   }
-  if !original.retained.map(owner => owner.has_operator_site()).unwrap_or(false) {
+  if !original.retained
+    .map(owner => owner.has_operator_site() || owner.has_operator_http_effect())
+    .unwrap_or(false) {
     return Ok(false)
   }
   journal
@@ -114,51 +123,88 @@ async fn InstalledLocalRuntime::initialize_site_material(
       is Ok(context) else {
       return Err("InstalledSourceInitializationUnavailable")
     }
-    guard context is Some(adopted) && adopted.https_site is Some(input) else {
+    guard journal.adopted_sdk_https_effect_in_original_read() is Ok(effect) else {
+      return Err("InstalledEffectInitializationUnavailable")
+    }
+    let source = context.bind(adopted => adopted.https_site)
+    if source is None && effect is None {
       return Ok(false)
     }
-    guard input.installation.registration is Some(registration) else {
-      return Err("InvalidInstalledSourceProfile")
-    }
-    guard runtime.installed_assets() is Ok((assets, _)) &&
-      journal.configured_https_site_base_in_original_read(
-        assets.environment,
-        adopted,
-      )
-      is Ok(base_environment) else {
+    guard runtime.installed_assets() is Ok((assets, _)) else {
       return Err("InstalledSourceInitializationUnavailable")
     }
-    let runtime_cid = match
-      original.observe_configured_https_runtime(runtime_window, observe_runtime) {
-      Ok(cid) => cid
-      Err(issue) => return Err(issue)
-    }
-    let physical_input = NodeConfiguredHttpsSiteMaterialInput::from_original(
-      input,
-    )
-    guard journal.managed_root_path_in_original_read() is Ok(Some(root)) &&
-      original.prepare_configured_https_site(physical_input)
-      is Ok((owner, capacity)) else {
-      return Err("InstalledSourceInitializationUnavailable")
-    }
-    let environment_cid = @checked.checking_environment_cid(adopted.environment)
-    original.site_close = Some(close)
-    let retained = construct(
-      {
-        input: physical_input,
-        capacity,
-        root,
-        registration,
-        base_environment_wire: base_environment,
-        accept_cleanup: () => owner.accept_cleanup(),
-        prepare_publication: loaded => {
+    let (physical_input, registration, base_environment, prepare_publication) = match
+      (context, source, effect) {
+      (Some(adopted), Some(input), _) => {
+        guard input.installation.registration is Some(registration) else {
+          return Err("InvalidInstalledSourceProfile")
+        }
+        guard journal.configured_https_site_base_in_original_read(
+            assets.environment,
+            adopted,
+          )
+          is Ok(base_environment) else {
+          return Err("InstalledSourceInitializationUnavailable")
+        }
+        let environment_cid = @checked.checking_environment_cid(
+          adopted.environment,
+        )
+        let prepare = loaded => {
           guard @checked.checking_environment_cid(loaded) == environment_cid else {
             return Err("ForeignInstalledEnvironmentOriginal")
           }
           input
           .prepare_publication(loaded)
           .map_err(_ => "InvalidPublicSourcePublication")
-        },
+        }
+        (
+          NodeConfiguredHttpsSiteMaterialInput::from_original(input),
+          registration,
+          base_environment,
+          prepare,
+        )
+      }
+      (_, None, Some(input)) => {
+        let prepare = loaded => {
+          @installed_host.native_local_file_source_publication(loaded, [], [])
+          .map(original => original.0)
+          .map_err(_ => "InvalidPublicSourcePublication")
+        }
+        (
+          NodeConfiguredHttpsSiteMaterialInput::from_effect(input),
+          input.registration,
+          assets.environment,
+          prepare,
+        )
+      }
+      _ => return Err("InstalledSourceInitializationUnavailable")
+    }
+    let effects : FixedArray[_] = match effect {
+      Some(effect) => [effect]
+      None => []
+    }
+    let runtime_cid = match
+      original.observe_configured_https_runtime(runtime_window, observe_runtime) {
+      Ok(cid) => cid
+      Err(issue) => return Err(issue)
+    }
+    guard journal.managed_root_path_in_original_read() is Ok(Some(root)) &&
+      original.prepare_configured_https_site(physical_input)
+      is Ok((owner, capacity)) else {
+      return Err("InstalledSourceInitializationUnavailable")
+    }
+    original.site_close = Some(close)
+    let retained = construct(
+      {
+        input: physical_input,
+        has_source: source is Some(_),
+        effects,
+        capacity,
+        root,
+        registration,
+        base_environment_wire: base_environment,
+        accept_cleanup: () => owner.accept_cleanup(),
+        prepare_publication,
       },
       runtime_cid,
     ).wait() catch {

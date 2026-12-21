@@ -1,60 +1,9 @@
 ///|
-fn github_effect_site_text(
+fn operator_http_effect_text(
   object : @decode.ObjectView,
   name : String,
 ) -> String? {
   @decode.required(object, name).bind(@decode.text).to_option()
-}
-
-///|
-// Select the same Site identity used by the installed GitHub provider.
-// Paths in this record name configuration only. Admission opens none of them.
-fn github_effect_site_identity(
-  cursor : @decode.Cursor,
-) -> (String, String, String, String)? {
-  guard @decode.closed_object(cursor, [
-      "version", "apiOrigin", "owner", "repo", "namespaceId", "environment", "siteKey",
-      "siteGeneration", "credentialAuthorityId", "credentialKeyId", "credentialPrivateKeyPath",
-      "journalRoot", "tokenEnvironment", "caPath",
-    ])
-    is Ok(site) else {
-    return None
-  }
-  let text = name => github_effect_site_text(site, name)
-  guard text("version") == Some("actql-installed-github-site/0.1") &&
-    text("apiOrigin") is Some(origin) &&
-    @credential.valid_origin(origin) &&
-    !origin.contains("\\") &&
-    text("owner") is Some(owner) &&
-    text("repo") is Some(repo) &&
-    @github.repository_access_valid(owner, repo) &&
-    text("credentialAuthorityId") is Some(authority) &&
-    !authority.is_empty() &&
-    @decode.required(site, "siteGeneration").bind(@decode.safe_integer) is Ok(_) &&
-    ["namespaceId", "environment", "siteKey", "credentialKeyId"].all(name => {
-      text(name) is Some(value) && !value.is_empty()
-    }) &&
-    ["credentialPrivateKeyPath", "journalRoot"].all(name => {
-      text(name) is Some(value) && value.has_prefix("/")
-    }) &&
-    text("tokenEnvironment") is Some(token_environment) &&
-    !token_environment.is_empty() &&
-    token_environment.length() <= 64 &&
-    token_environment
-    .iter()
-    .all(character => {
-      character == '_' ||
-      (character >= 'A' && character <= 'Z') ||
-      (character >= '0' && character <= '9')
-    }) &&
-    !(token_environment[0] >= '0' && token_environment[0] <= '9') else {
-    return None
-  }
-  if @decode.lookup(site, "caPath") is Some(ca_path) &&
-    !(@decode.text(ca_path) is Ok(path) && path.has_prefix("/")) {
-    return None
-  }
-  Some((origin, owner, repo, authority))
 }
 
 ///|
@@ -70,8 +19,12 @@ fn check_local_github_effect_originals(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  guard github_effect_site_identity(site_cursor)
-    is Some((origin, owner, repo, authority)) else {
+  guard @github.read_installed_site(
+      site_cursor,
+      origin => @credential.valid_origin(origin) && !origin.contains("\\"),
+      path => path.has_prefix("/"),
+    )
+    is Ok(identity) else {
     return Err(CustodyLost)
   }
   let published = match
@@ -80,7 +33,11 @@ fn check_local_github_effect_originals(
     Err(issue) => return Err(issue)
   }
   guard @github.read_installed_repository_publication(
-      published, origin, owner, repo, connector,
+      published,
+      identity.origin,
+      identity.owner,
+      identity.repo,
+      connector,
     )
     is Ok(_) else {
     return Err(CustodyLost)
@@ -98,7 +55,7 @@ fn check_local_github_effect_originals(
     }
     guard decode_native_local_credential_issuer_selection(cursor)
       is Ok(selection) &&
-      selection.issuer_authority == authority else {
+      selection.issuer_authority == identity.authority else {
       return Err(CustodyLost)
     }
     if issuer_subject is Some((principal, connection)) &&
@@ -135,7 +92,7 @@ fn select_local_operator_http_effect_originals(
   }
   let version = @decode.open_object(cursor)
     .to_option()
-    .bind(object => github_effect_site_text(object, "version"))
+    .bind(object => operator_http_effect_text(object, "version"))
   let github = if version == Some(@github.installed_comment_profile_version) {
     guard @github.read_installed_comment_profile(cursor, account)
       is Some(github) else {
@@ -177,4 +134,86 @@ fn select_local_operator_http_effect_originals(
     }
   }
   Ok((profile, site, publication))
+}
+
+///|
+/// Selected GitHub installation documents lent to the Site constructor under
+/// the adopted Read. A Site declaration is separate from Run and issuer use.
+pub struct NativeLocalAdoptedHttpsEffectDocuments {
+  profile : String
+  site_file : String
+  site : Bytes
+  publication_file : String
+  publication : Bytes
+  principal : String
+  registration : String
+}
+
+///|
+pub fn NativeLocalJournalCapture::adopted_sdk_https_effect_in_original_read(
+  self : Self,
+) -> Result[NativeLocalAdoptedHttpsEffectDocuments?, NativeLocalAdoptionIssue] {
+  guard self.retained_operator_settings() is Some((settings, _, _)) &&
+    settings.effect_http_installation is Some(effect) else {
+    return Ok(None)
+  }
+  self.with_current_adoption_material_in_original_read((host, _, operations) => {
+    guard local_http_effect_files_selected(settings.installation_files, effect) &&
+      host.session.settings.files
+      .iter()
+      .find_first(file => file.name == effect.profile)
+      is Some(profile) &&
+      host.session.settings.files
+      .iter()
+      .find_first(file => file.name == effect.site)
+      is Some(site) &&
+      host.session.settings.files
+      .iter()
+      .find_first(file => file.name == effect.publication)
+      is Some(publication) else {
+      return Err(CustodyLost)
+    }
+    guard operations.reads.before_metadata_construction is Some(prepare) else {
+      return Err(ConfigurationLimit)
+    }
+    let fund = (retained, execution) => {
+      let peak = Int64::max(retained, execution)
+      let raw = if @resources.has_managed_allocator_placement() {
+        peak
+      } else {
+        0L
+      }
+      prepare(retained, peak, raw) is Ok(_)
+    }
+    local_operator_http_effect_cursor(profile.body, fund).bind(cursor => {
+      // The acquisition already matched these selected files and Account.
+      // Choose only the registered GitHub Site port on the same Read.
+      if @decode.open_object(cursor)
+        .to_option()
+        .bind(object => operator_http_effect_text(object, "version")) !=
+        Some(@github.installed_comment_profile_version) {
+        return Ok(None)
+      }
+      let size = profile.body.length().to_int64()
+      let retained = local_account_file_read_construction(size, true).retained
+      guard local_account_construction_cost(retained) is Some(bytes) &&
+        fund(bytes, bytes) else {
+        return Err(ConfigurationLimit)
+      }
+      let profile = @utf8.decode(profile.body) catch {
+        _ => return Err(Encoding)
+      }
+      Ok(
+        Some({
+          profile,
+          site_file: effect.site,
+          site: site.body,
+          publication_file: effect.publication,
+          publication: publication.body,
+          principal: settings.principal,
+          registration: "github",
+        }),
+      )
+    })
+  })
 }

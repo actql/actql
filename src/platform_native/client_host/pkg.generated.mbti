@@ -1634,6 +1634,16 @@ pub(all) struct NativeLocalAcceptedRunPolicy {
   unstarted : (@actql/actql/run_publication.PublicationContract, NativeClientSubmittedIntentRecord)?
 }
 
+pub struct NativeLocalAdoptedHttpsEffectDocuments {
+  profile : String
+  site_file : String
+  site : Bytes
+  publication_file : String
+  publication : Bytes
+  principal : String
+  registration : String
+}
+
 pub struct NativeLocalAdoptedHttpsSiteDocuments {
   profile : String
   site_file : String
@@ -2766,6 +2776,7 @@ pub fn NativeLocalJournalCapture::admit_registered_sdk_model_in_original_read(Se
 pub fn NativeLocalJournalCapture::admit_run_read_in_original_read(Self, String, String) -> Result[NativeLocalPolicyAuthority, NativeLocalRunReadAdmissionIssue]
 pub fn NativeLocalJournalCapture::admit_saved_model_http_installation_in_original_read(Self, NativeLocalPackagedRuntime, NativeModelHttpExecution, @run_publication_host.ClientInferOccurrence, @check_environment.Limits) -> Result[NativeModelHttpInstallation, NativeClientModelHttpIssue]
 pub fn NativeLocalJournalCapture::adopt_model_http_configurations_in_original_read(Self, Array[NativeModelHttpConfiguration]) -> Result[Unit, NativeLocalAdoptionIssue]
+pub fn NativeLocalJournalCapture::adopted_sdk_https_effect_in_original_read(Self) -> Result[NativeLocalAdoptedHttpsEffectDocuments?, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::adopted_sdk_model_authorization_in_original_read(Self) -> Result[(LocalHostSettings, NativeLocalModelAuthorizationOriginal)?, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::adopted_sdk_model_recovery_approval_in_original_read(Self) -> Result[NativeLocalModelApproval, NativeLocalModelApprovalIssue]
 pub fn NativeLocalJournalCapture::adopted_sdk_model_submission_approval_in_original_read(Self, @program_check.CheckEnvironment, Bool) -> Result[NativeLocalModelApproval, NativeLocalModelApprovalIssue]
@@ -3475,6 +3486,7 @@ pub(all) struct NativeLocalResultDeliveryGeometry {
 
 type NativeLocalRetainedProductOpening
 pub fn NativeLocalRetainedProductOpening::close(Self) -> Result[Unit, NativeLocalAdoptionIssue]
+pub fn NativeLocalRetainedProductOpening::has_operator_http_effect(Self) -> Bool
 pub fn NativeLocalRetainedProductOpening::has_operator_site(Self) -> Bool
 pub fn NativeLocalRetainedProductOpening::matches_sdk_source_profile(Self, String) -> Bool
 pub fn NativeLocalRetainedProductOpening::metadata_retained(Self) -> Int64

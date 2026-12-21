@@ -43,11 +43,20 @@ export type AdoptedSourceDocuments = Readonly<{
   site: Uint8Array;
   current(): void;
 }>;
-type AdoptedSourceLoan = {documents: AdoptedSourceDocuments; sitePath?: string};
+export type AdoptedEffectDocuments = AdoptedSourceDocuments & Readonly<{
+  publicationFile: string;
+  publication: Uint8Array;
+}>;
+type AdoptedSourceLoan = {
+  documents: AdoptedSourceDocuments | AdoptedEffectDocuments;
+  sitePath?: string;
+  publicationPath?: string;
+};
 type InstalledConfigurationReader = ConfigurationReader & Readonly<{
   prepareModelTaskInput(projection: object): object;
   prepareProfile<Value extends SourceValue>(text: unknown, project: () => Value): ProfileOriginal<Value>;
-  readAdoptedProfile<Value extends SourceValue>(project: (text: string) => Value, sitePath: (profile: Value) => unknown): ProfileOriginal<Value>;
+  readAdoptedProfile<Value extends SourceValue>(project: (text: string) => Value,
+    sitePath: (profile: Value) => unknown, publicationPath?: (profile: Value) => unknown): ProfileOriginal<Value>;
   readProfile(path: unknown, options?: object): Promise<ProfileOriginal>;
   parseJsonText(text: unknown): unknown;
   readJson(path: unknown, options?: object): Promise<unknown>;
@@ -661,15 +670,24 @@ export function createInstalledSourceMaterialAccounting(
       let decoded: bigint | undefined;
       try {
         const adopted = material.adoptedSource;
-        if (adopted?.sitePath !== undefined && adopted.sitePath === path) {
-          if (!json || profile) fail('ForeignAdoptedSourceSite');
+        const document = adopted?.sitePath !== undefined && adopted.sitePath === path
+          ? adopted.documents.site
+          : adopted?.publicationPath !== undefined && adopted.publicationPath === path &&
+              'publication' in adopted.documents ? adopted.documents.publication : undefined;
+        if (document !== undefined) {
+          if (profile) fail('ForeignAdoptedSourceSite');
           if (material.busy) fail('InstalledSourceInitializationReentry');
-          const {documents} = adopted;
-          documents.current();
-          if (documents.site.byteLength > maxBytes!) fail('InvalidInstalledSourceProfileByteLimit');
-          const bytes = BigInt(documents.site.byteLength);
+          adopted!.documents.current();
+          if (document.byteLength > maxBytes!) fail('InvalidInstalledSourceProfileByteLimit');
+          const bytes = BigInt(document.byteLength);
           reserveSource(original, material, 0n, bytes, 0n, workspace);
-          return parseSourceJson(new TextDecoder('utf-8', {fatal: true}).decode(documents.site), workspace, bytes);
+          const wire = new TextDecoder('utf-8', {fatal: true}).decode(document);
+          if (json) return parseSourceJson(wire, workspace, bytes);
+          material.inputs.push(wire);
+          material.text += bytes;
+          material.workspaces.delete(workspace);
+          reconcileSource(original, material);
+          return wire;
         }
         reserveSource(original, material, 0n, 0n,
           2n * BigInt(maxBytes!) + BigInt(installedConfigurationChunkBytes), workspace);
@@ -723,8 +741,9 @@ export function createInstalledSourceMaterialAccounting(
     function readOriginal(path: unknown, binary: true): Promise<Buffer>;
     function readOriginal(path: unknown, binary: false): Promise<string>;
     async function readOriginal(path: unknown, binary: boolean) {
-      const sitePath = material.adoptedSource?.sitePath;
-      if (sitePath !== undefined && sitePath === path) fail('ForeignAdoptedSourceSite');
+      const adopted = material.adoptedSource;
+      if (adopted !== undefined && path !== undefined &&
+          (adopted.sitePath === path || adopted.publicationPath === path)) fail('ForeignAdoptedSourceSite');
       material.ioPending++;
       const workspace: Workspace = {nodes: 0n, text: 0n, wire: 0n};
       material.workspaces.add(workspace);
@@ -793,7 +812,8 @@ export function createInstalledSourceMaterialAccounting(
         const {parse, ...construction} = profileConstruction(sourceJsonWireGeometry(text, true));
         return Object.freeze({value: parse(project), ...construction});
       },
-      readAdoptedProfile<Value extends SourceValue>(project: (text: string) => Value, readSitePath: (profile: Value) => unknown) {
+      readAdoptedProfile<Value extends SourceValue>(project: (text: string) => Value,
+        readSitePath: (profile: Value) => unknown, readPublicationPath?: (profile: Value) => unknown) {
         const adopted = material.adoptedSource;
         if (this !== reader || adopted === undefined || adopted.sitePath !== undefined) {
           fail('ForeignInstalledConfigurationReader');
@@ -805,6 +825,14 @@ export function createInstalledSourceMaterialAccounting(
         const path = readSitePath(value);
         if (typeof path !== 'string' || !isAbsolute(path) || basename(path) !== documents.siteFile) {
           fail('ForeignAdoptedSourceSite');
+        }
+        if ('publication' in documents) {
+          const publicationPath = readPublicationPath?.(value);
+          if (typeof publicationPath !== 'string' || !isAbsolute(publicationPath) ||
+              basename(publicationPath) !== documents.publicationFile || publicationPath === path) {
+            fail('ForeignAdoptedEffectPublication');
+          }
+          adopted.publicationPath = publicationPath;
         }
         adopted.sitePath = path;
         return Object.freeze({value, ...construction});
@@ -893,7 +921,7 @@ export function createInstalledSourceMaterialAccounting(
   }
 
   async function withInstalledSourceLoading<Value>(services: object | undefined, construct: () => Value,
-    adopted?: AdoptedSourceDocuments): Promise<Awaited<Value>> {
+    adopted?: AdoptedSourceDocuments | AdoptedEffectDocuments): Promise<Awaited<Value>> {
     if (adopted !== undefined && services === undefined) fail('ForeignInstalledHostServices');
     if (services === undefined) return construct() as Awaited<Value>;
     const original = installations.get(services);

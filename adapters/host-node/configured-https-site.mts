@@ -3,6 +3,7 @@ import {checked} from '../host-common/runtime-result.mjs';
 import {closeInstalledAccountConstruction, completeInstalledSourceInitialization,
   createInstalledHostServices, retireInstalledSourceInitialization} from './installed-host-services.mjs';
 import {readInstalledSourceEnvironment} from './installed-funded-environment.mjs';
+import {loadAdoptedInstalledEffect} from './installed-effect.mjs';
 import {loadInstalledSource} from './installed-source.mjs';
 import {installedRuntimeBundleCid} from './source-profile-json.mjs';
 import type {createInstalledRowSource} from './installed-row-source.mjs';
@@ -13,8 +14,14 @@ type Load = Parameters<typeof loadInstalledSource>[1];
 export type ConfiguredHttpsSiteRuntime = Load['moon'] &
   Parameters<typeof createInstalledHostServices>[0]['moon'];
 export type ConfiguredHttpsSitePorts = Pick<Load, 'resolveSecret' | 'runtimeUrl'>;
+type SiteDocuments = Readonly<{profile: string; site_file: string; site: Uint8Array; principal: string}>;
+type EffectDocuments = SiteDocuments & Readonly<{
+  publication_file: string; publication: Uint8Array; registration: string;
+}>;
 export type ConfiguredHttpsSiteMaterial = Readonly<{
-  input: Readonly<{profile: string; site_file: string; site: Uint8Array; principal: string}>;
+  input: SiteDocuments;
+  has_source: boolean;
+  effects: readonly EffectDocuments[];
   capacity: unknown;
   root: string;
   registration: string;
@@ -55,6 +62,7 @@ function failedRead(cause: unknown) {
 export function configuredHttpsSite(runtime: ConfiguredHttpsSiteRuntime, ports?: ConfiguredHttpsSitePorts) {
   let services: ReturnType<typeof createInstalledHostServices> | undefined;
   let source: Source | undefined;
+  let effect: Awaited<ReturnType<typeof loadAdoptedInstalledEffect>> | undefined;
   let closing = false;
   const discoveryLifetime = new AbortController();
   const discoveryReads = new Set<Promise<unknown>>();
@@ -79,11 +87,22 @@ export function configuredHttpsSite(runtime: ConfiguredHttpsSiteRuntime, ports?:
         sourceMaterial: {input, capacity},
       });
       original.accept_cleanup();
-      source = await loadInstalledSource({
-        profile: input.profile, siteFile: input.site_file, site: input.site, registration, current: assertCurrent,
-      }, {...ports, root, principalId: input.principal, moon: runtime, baseEnvironmentWire,
-        installationServices: services, readRuntimeIdentity: async () => runtimeIdentity});
-      const loaded = source.environmentOriginal;
+      const options = {...ports, root, principalId: input.principal, moon: runtime, baseEnvironmentWire,
+        installationServices: services, readRuntimeIdentity: async () => runtimeIdentity};
+      if (original.has_source) {
+        source = await loadInstalledSource({
+          profile: input.profile, siteFile: input.site_file, site: input.site, registration, current: assertCurrent,
+        }, options);
+      }
+      const selected = original.effects[0];
+      if (selected !== undefined) {
+        effect = await loadAdoptedInstalledEffect({
+          profile: selected.profile, siteFile: selected.site_file, site: selected.site,
+          publicationFile: selected.publication_file, publication: selected.publication,
+          registration: selected.registration, current: assertCurrent,
+        }, options);
+      }
+      const loaded = source === undefined ? effect?.environmentWire : source.environmentOriginal;
       if (loaded === undefined) throw new Error('ForeignInstalledEnvironmentOriginal');
       const environment = readInstalledSourceEnvironment(services, runtime, loaded);
       const publication = checked(original.prepare_publication(environment.admitted));
@@ -176,6 +195,10 @@ export function configuredHttpsSite(runtime: ConfiguredHttpsSiteRuntime, ports?:
     async close() {
       discoveryLifetime.abort();
       await Promise.allSettled(discoveryReads);
+      if (effect !== undefined) {
+        await effect.close();
+        effect = undefined;
+      }
       if (source !== undefined) {
         await source.close();
         source = undefined;

@@ -65,6 +65,8 @@ pub let installed_comment_profile_version : String
 
 pub let installed_repository_publication_version : String
 
+pub let installed_site_version : String
+
 pub fn issue_comment_subjects_request(String, String, Int32, String?) -> Result[String, GraphqlRequestIssue]
 
 pub fn issue_comments_read_accept(IssueCommentsRead, Bytes) -> Result[Unit, GraphqlResponseIssue]
@@ -134,6 +136,8 @@ pub fn rate_limit_basis(HeaderObservation) -> RateLimitBasis
 pub fn read_installed_comment_profile(@decode_core.Cursor, Bytes) -> InstalledCommentProfile?
 
 pub fn read_installed_repository_publication(@decode_core.Cursor, String, String, String, String) -> Result[InstalledRepositoryPublication, InstalledRepositoryPublicationIssue]
+
+pub fn read_installed_site(@decode_core.Cursor, (String) -> Bool, (String) -> Bool) -> Result[InstalledSiteIdentity, InstalledSiteIssue]
 
 pub fn repository_access_valid(String, String) -> Bool
 
@@ -330,6 +334,20 @@ pub struct InstalledRepositoryPublication {
 pub(all) enum InstalledRepositoryPublicationIssue {
   InvalidPublication
   BindingChanged
+}
+
+pub struct InstalledSiteIdentity {
+  origin : String
+  owner : String
+  repo : String
+  authority : String
+  connection : String
+}
+
+pub(all) enum InstalledSiteIssue {
+  InvalidSite
+  InvalidRepository
+  InvalidCredentialSite
 }
 
 #derive(Eq, @debug.Debug)

@@ -517,6 +517,14 @@ pub fn NativeLocalRetainedProductOpening::has_operator_site(
 }
 
 ///|
+pub fn NativeLocalRetainedProductOpening::has_operator_http_effect(
+  self : Self,
+) -> Bool {
+  self.operator_settings is Some((settings, _, _)) &&
+  settings.effect_http_installation is Some(_)
+}
+
+///|
 /// Borrow the Model settings selected during the retained Operator opening.
 pub fn NativeLocalRetainedProductOpening::operator_model_http_installations(
   self : NativeLocalRetainedProductOpening,

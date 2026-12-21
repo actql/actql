@@ -36,10 +36,11 @@ export {installedEffectFor} from './installed-effect-inventory.mjs';
 import {installedConnectors} from
   '../connectors-builtin/installations.generated.mjs';
 import {assertInstalledConnectorTable, installedBuiltinConnectorForProfile, installedConnectorForTable,
-  loadInstalledEffectModule, providerBundleUrl,
+  loadInstalledEffectModule, providerBundleUrl, installedConnectorForRegistration,
   verifyInstalledConnectorRegistration} from './installed-connectors.mjs';
 
 import type {EffectOwner} from './installed-effect-inventory.mjs';
+import type {AdoptedEffectDocuments} from './installed-source-material-accounting.mjs';
 import type {createInstalledEffectSite} from './installed-effect-site.mjs';
 
 type PublishEffectOptions = NonNullable<Parameters<typeof import('../../packages/local-node/index.d.ts').publishEffect>[0]>;
@@ -67,7 +68,10 @@ type ProviderOptions = Readonly<{
   root: string; principalId: string; moon: ComposeOptions['moon']; baseEnvironmentWire: string;
   runtimeUrl?: string | URL; resolveSecret?: unknown; connectorTable?: unknown;
 }>;
-type LoadOptions = ProviderOptions & Readonly<{installationServices?: BoundSource[0]}>;
+type LoadOptions = ProviderOptions & Readonly<{
+  installationServices?: BoundSource[0]; readRuntimeIdentity?: typeof installedRuntimeBundleCid;
+}>;
+type AdoptedEffectSelection = AdoptedEffectDocuments & Readonly<{registration: string}>;
 type PublishOptions = ProviderOptions & Readonly<{signal?: AbortSignal}>;
 type Site = Parameters<typeof createInstalledEffectSite>[0];
 type InstalledPorts = Pick<Site, 'targetReadInventory' | 'targetReadAuthorization' | 'prepareManagedPlan'> & Readonly<{
@@ -143,11 +147,10 @@ async function readConstructedProfile(path: unknown, readers: Readers,
 // Select the installed connector of an Effect profile. An unknown version
 // is refused before any Site or provider I/O; an explicit table never falls
 // back to the standard installation.
-async function selectInstallation(profile: unknown, connectorTable: unknown, moon?: unknown) {
-  const entry = connectorTable === undefined
-    ? await installedBuiltinConnectorForProfile(installedConnectors, 'effect', profile, moon)
-    : installedConnectorForTable(connectorTable, 'effect', profile,
-      'InvalidInstalledEffectProfile');
+async function selectInstallation(profile: unknown, connectorTable: unknown, moon?: unknown, registration?: string) {
+  const entry = registration !== undefined ? installedConnectorForRegistration(installedConnectors, 'effect', registration)
+    : connectorTable === undefined ? await installedBuiltinConnectorForProfile(installedConnectors, 'effect', profile, moon)
+      : installedConnectorForTable(connectorTable, 'effect', profile, 'InvalidInstalledEffectProfile');
   return {entry, module: await loadInstalledEffectModule(entry)};
 }
 
@@ -274,9 +277,10 @@ export async function publishInstalledEffectProfile(path: unknown, {root, princi
 // or an invalid profile is refused before any Site or provider I/O; the
 // published generation is restored without provider I/O. Its Effect Ledger
 // lives under the Host's state root.
-async function loadEffect(path: unknown, {root, principalId, moon,
-  runtimeUrl, baseEnvironmentWire, resolveSecret, connectorTable, installationServices}: LoadOptions,
-  own: (value: LoadedEffect | undefined) => void) {
+async function loadEffect(path: unknown, options: LoadOptions, own: (value: LoadedEffect | undefined) => void,
+  adopted?: AdoptedEffectSelection) {
+  const {root, principalId, moon, runtimeUrl, readRuntimeIdentity, baseEnvironmentWire,
+    resolveSecret, connectorTable, installationServices} = options;
   // The SAME initial material owns profile/runtime input and stays pending
   // through the awaited installer. Plural composition uses this same entry.
   return withInstalledSourceLoading(installationServices, async () => {
@@ -284,13 +288,27 @@ async function loadEffect(path: unknown, {root, principalId, moon,
       : installedSourceConfigurationReader(installationServices);
     const readers = captureConfigurationReaders(configurationReader, undefined,
       () => refuse('InstalledConfigurationReaderUnavailable'));
-    const {profile, providerProfile, queryUpdateTargets, construction} = await readConstructedProfile(path, readers, configurationReader);
-    const {entry, module} = await selectInstallation(profile, connectorTable, moon);
+    const {profile, providerProfile, queryUpdateTargets, construction} = adopted === undefined
+      ? await readConstructedProfile(path, readers, configurationReader)
+      : (() => {
+        if (configurationReader === undefined) refuse('InstalledConfigurationReaderUnavailable');
+        const construction = configurationReader.readAdoptedProfile(wire => {
+          const profile: unknown = JSON.parse(wire);
+          return Object.freeze({profile, ...splitUpdateTargetProfile(profile)});
+        }, value => value.providerProfile.siteProfilePath, value => value.providerProfile.publicationPath);
+        const held: ProfileConstruction = Object.freeze({
+          value: construction.value,
+          construct: <Value,>(project: () => Value) => construction.construct(() => ({value: project()})).value,
+          inspect: <Value,>(project: () => Value) => construction.inspect(() => ({value: project()})).value,
+        });
+        return Object.freeze({...construction.value, construction: held});
+      })();
+    const {entry, module} = await selectInstallation(profile, connectorTable, moon, adopted?.registration);
     const checked = construction === undefined ? module.check(providerProfile)
       : construction.construct(() => module.check(providerProfile));
-    const readRuntimeIdentity = installationServices === undefined ? undefined
-      : reserveInstalledSourceRuntimeIdentity(installationServices);
-    const runtime = await providerRuntime(entry, runtimeUrl, readRuntimeIdentity);
+    const observeRuntime = readRuntimeIdentity ?? (installationServices === undefined ? undefined
+      : reserveInstalledSourceRuntimeIdentity(installationServices));
+    const runtime = await providerRuntime(entry, runtimeUrl, observeRuntime);
     retainInstalledHostServiceInstallation(installationServices, entry, runtime.runtimeBundleCid);
     const sourceInitialization = installationServices === undefined ? undefined
       : beginInstalledSourceInitialization(installationServices, entry, (checked as {connectorId?: unknown}).connectorId, baseEnvironmentWire, 'effect');
@@ -324,6 +342,7 @@ async function loadEffect(path: unknown, {root, principalId, moon,
         prepareCaptured: installed.prepareCaptured,
         prepareRecovered: installed.prepareRecovered,
         close: () => installed!.close()})) as LoadedEffect;
+      adopted?.current();
       finishInstalledSourceInitialization(sourceInitialization, installed);
       return retainInstalledTableEffectAdapter(installed, adapter);
     } catch (cause) {
@@ -333,19 +352,27 @@ async function loadEffect(path: unknown, {root, principalId, moon,
       own(undefined);
       throw failure;
     }
-  });
+  }, adopted);
+}
+
+async function loadOwnedEffect(path: unknown, options: LoadOptions, adopted?: AdoptedEffectSelection) {
+  let installed: LoadedEffect | undefined;
+  try {
+    return await loadEffect(path, options, value => { installed = value; }, adopted);
+  } catch (cause) {
+    if (installed === undefined) throw cause;
+    throw await retainInstalledHostInitializationFailure(cause, {installedEffect: installed});
+  }
 }
 
 export async function loadInstalledEffect(path: unknown, options: LoadOptions): Promise<LoadedEffect | undefined> {
   if (path === undefined) return undefined;
-  let installed: LoadedEffect | undefined;
-  try {
-    return await loadEffect(path, options, value => { installed = value; });
-  } catch (cause) {
-    if (installed === undefined) throw cause;
-    throw await retainInstalledHostInitializationFailure(cause,
-      {installedEffect: installed});
-  }
+  return loadOwnedEffect(path, options);
+}
+
+/** Open the selected original through the same registered Effect constructor. */
+export function loadAdoptedInstalledEffect(adopted: AdoptedEffectSelection, options: LoadOptions): Promise<LoadedEffect> {
+  return loadOwnedEffect(undefined, options, adopted);
 }
 
 export function installedEffectPaths({effectProfilePath, effectProfilePaths}: EffectPaths = {},

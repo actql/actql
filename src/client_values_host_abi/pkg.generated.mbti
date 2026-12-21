@@ -2864,6 +2864,8 @@ pub(all) struct ConfiguredHttpsRuntimeObservation {
 
 pub struct ConfiguredHttpsSiteMaterial {
   input : NodeConfiguredHttpsSiteMaterialInput
+  has_source : Bool
+  effects : FixedArray[@client_host.NativeLocalAdoptedHttpsEffectDocuments]
   capacity : @physical_resources.PreparationCapacity[NodeConfiguredHttpsSiteMaterialInput, Unit]
   root : String
   registration : String

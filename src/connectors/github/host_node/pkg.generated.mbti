@@ -45,6 +45,8 @@ pub fn github_comment_subject_request_json(String) -> String
 
 pub fn github_declares_read_resource(String) -> Bool
 
+pub fn github_decode_installed_site(String, (String) -> Bool) -> String
+
 pub fn github_finalize_comment_request_json(String, String, String, String) -> String
 
 pub fn github_install_comment_effect(EffectInstallationPorts) -> @js_async.Promise[InstalledCommentEffect]
