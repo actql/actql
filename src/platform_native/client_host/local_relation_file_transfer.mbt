@@ -1428,6 +1428,8 @@ pub fn NativeLocalJournalCapture::install_file_site_placement(
     let candidate = @connector.prepared_managed_execution_candidate(prepared)
     let rows = observed.statistics.rows.to_int64()
     let bytes = observed.statistics.canonical_wire_bytes.to_int64()
+    // The adopted receiver and readiness observation do not supply a Compute
+    // estimate. Keep the duration unknown until the owner can supply evidence.
     let estimate = plan_adopted_file_site_candidate(
       rows,
       bytes,
@@ -1437,7 +1439,6 @@ pub fn NativeLocalJournalCapture::install_file_site_placement(
       Some(transfer),
       receiver.budget,
       input_limits.max_bytes,
-      compute_origin=Some(@strategy.DefaultSiteComputeEstimate),
     )
     if !prefer_adopted_file_site_candidate(local_estimate, estimate) {
       return Ok(None)

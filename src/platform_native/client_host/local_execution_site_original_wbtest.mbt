@@ -1196,19 +1196,34 @@ test "File placement prices carried statistics and uses the adopted budget for c
     assess(9223372036854775807L, 12L, Some(11L), Some(transfer), budget, 16L),
     @strategy.SiteCandidateTransferEstimateMissing,
   )
-  assert_eq(
-    plan_adopted_file_site_candidate(
-      3L,
-      12L,
-      @cost.Unknown,
-      capacity,
-      Some(11L),
-      Some(transfer),
-      budget,
-      16L,
-    ),
-    @strategy.SiteCandidateMissingDuration,
+  let missing_compute = plan_adopted_file_site_candidate(
+    3L,
+    12L,
+    @cost.Unknown,
+    capacity,
+    Some(11L),
+    Some(transfer),
+    budget,
+    16L,
   )
+  assert_eq(missing_compute, @strategy.SiteCandidateMissingDuration)
+  assert_false(prefer_adopted_file_site_candidate(None, missing_compute))
+  let fixture_default = plan_adopted_file_site_candidate(
+    3L,
+    12L,
+    @cost.Unknown,
+    capacity,
+    Some(11L),
+    Some(transfer),
+    budget,
+    16L,
+    compute_origin=Some(@strategy.DefaultSiteComputeEstimate),
+  )
+  assert_eq(
+    fixture_default,
+    @strategy.SiteCandidateEstimated(44L, @strategy.DefaultSiteComputeEstimate),
+  )
+  assert_true(prefer_adopted_file_site_candidate(None, fixture_default))
   assert_false(
     prefer_adopted_file_site_candidate(
       None,
