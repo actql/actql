@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {createHash, generateKeyPairSync} from 'node:crypto';
 import {access, mkdir, mkdtemp, readFile, readdir, realpath, rm} from 'node:fs/promises';
 import {createServer, type Server} from 'node:https';
-import {registerHooks} from 'node:module';
+import {syncBuiltinESMExports} from 'node:module';
 import type {AddressInfo} from 'node:net';
 import {userInfo} from 'node:os';
 import {join} from 'node:path';
@@ -10,8 +10,9 @@ import {DatabaseSync} from 'node:sqlite';
 import {fileURLToPath} from 'node:url';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import test, {type TestContext} from 'node:test';
-import {graphCombinedSnapshotStateName, graphKeyedStateName, graphPresenceStateName, graphPublicHostCases, graphRelationSubgraphCases,
-  graphProjectionStateName, graphRelationSubgraphStateName, graphRowSelectionStateName,
+import timers from 'node:timers/promises';
+import {graphCombinedCancellationStateName, graphCombinedSnapshotStateName, graphKeyedStateName, graphPresenceStateName,
+  graphPublicHostCases, graphRelationSubgraphCases, graphProjectionStateName, graphRelationSubgraphStateName, graphRowSelectionStateName,
   graphSelectorDeriveStateName, graphTraversalStateName,
   isGraphRowSelectionProfile, type GraphRowSelectionProfile,
   isGraphPresenceAggregationProfile, type GraphPresenceAggregationProfile} from './fixtures/graph-host-cases.mjs';
@@ -49,24 +50,6 @@ type PhysicalObservation = {task: number; work: string|number|bigint; ref: Run['
 // tarballs. The packed branch imports no checkout implementation or toolchain.
 const packed = process.env.ACTQL_GRAPH_PACKED === '1';
 const {connect, ClientError, getSubmissionOutcome}: Pick<SdkModule, 'connect'|'ClientError'|'getSubmissionOutcome'> = await import(packed ? '@actql/sdk' : '../packages/sdk/index.mjs');
-const combinedCancellationGate = 'actql.test.graph-combined-cancellation';
-const computeHook = registerHooks({
-  load(url, context, nextLoad) {
-    const loaded = nextLoad(url, context);
-    if (!url.endsWith('/adapters/local-node/strategy-bundle.mjs')) return loaded;
-    computeHook.deregister();
-    const source = String(loaded.source);
-    const advance = /if \(faultInjection !== undefined && observation\.work > 0n &&\s+!observation\.complete\) \{/gu;
-    assert.equal([...source.matchAll(advance)].length, 1);
-    // Hold the same incomplete advance on the ordinary route, whose Host
-    // configuration does not supply the legacy faultInjection option.
-    return {...loaded, source: source.replace(advance, boundary =>
-      `if (observation.work > 0n && !observation.complete) {
-        const gate = globalThis[Symbol.for('${combinedCancellationGate}')];
-        if (gate !== undefined) await gate(task);
-      }\n${boundary}`)};
-  },
-});
 
 // Refusal is durable intent evidence, never an accepted Run or a missing legacy ID.
 async function assertRejectedSubmission(client: Client, source: string, submissionRef: ReturnType<Client['newSubmission']>, code: string) {
@@ -1088,13 +1071,16 @@ async function checkAdoptedGraphRowSelection(t: TestContext, profile: GraphRowSe
   });
 }
 
-async function prepareAdoptedGraphStoreFixture(t: TestContext, name: string) {
+async function prepareAdoptedGraphStoreFixture(t: TestContext, name: string, cancellation = false) {
   if (packed) return fileURLToPath(new URL(name, import.meta.url));
   const parent = await mkdtemp(join(fileURLToPath(scratch), name + '-'));
   t.after(() => rm(parent, {recursive: true, force: true}));
   const directory = join(parent, name);
-  const {adoptNativeGraphResultFixture} = await import('./fixtures/native-graph-source-host.mjs');
-  await adoptNativeGraphResultFixture(fileURLToPath(new URL('../', import.meta.url)), directory, 'answer');
+  const {adoptNativeGraphCancellationFixture, adoptNativeGraphResultFixture} =
+    await import('./fixtures/native-graph-source-host.mjs');
+  const installation = fileURLToPath(new URL('../', import.meta.url));
+  if (cancellation) await adoptNativeGraphCancellationFixture(installation, directory);
+  else await adoptNativeGraphResultFixture(installation, directory, 'answer');
   return directory;
 }
 
@@ -1166,6 +1152,11 @@ function assertCombinedGraphRun(directory: string, ref: Run['ref'], count = 1) {
 async function checkAdoptedCombinedGraphSnapshots(t: TestContext, mode: 'local' | 'remote') {
   const tls = await useGraphFixtureTls(t, mode);
   const directory = await prepareAdoptedGraphStoreFixture(t, graphCombinedSnapshotStateName(mode));
+  await checkAdoptedCombinedGraphSnapshotRun(t, mode, directory, tls);
+}
+
+async function checkAdoptedCombinedGraphSnapshotRun(t: TestContext, mode: 'local' | 'remote', directory: string,
+  tls: Awaited<ReturnType<typeof useGraphFixtureTls>>) {
   const document = structuredClone(presenceFixture);
   document.id = 'combined-graph-node-rows';
   document.stages[0].steps[4] = {from:'g',node_rows:true,as:'rows'};
@@ -1185,6 +1176,8 @@ async function checkAdoptedCombinedGraphSnapshots(t: TestContext, mode: 'local' 
     const observed = snapshots();
     const retainedRows = graphIdentityRowWire(presenceRows.node_rows);
     assert.equal(observed.length, 2);
+    // The Graph handoff and Local Relation snapshot whiteboxes assert
+    // that the source is revoked before the verified reload.
     assertFixedGraphSnapshot(observed, run, 3, presenceSnapshot);
     assertFixedGraphSnapshot(observed, run, 4, canonicalText(retainedRows), retainedRows.length);
     return run.ref;
@@ -1200,11 +1193,122 @@ async function checkAdoptedCombinedGraphSnapshots(t: TestContext, mode: 'local' 
   assertCombinedGraphRun(directory, original);
 }
 
+async function checkAdoptedCombinedGraphCancellation(t: TestContext, mode: 'local' | 'remote') {
+  const tls = await useGraphFixtureTls(t, mode);
+  const directory = await prepareAdoptedGraphStoreFixture(t, graphCombinedCancellationStateName(mode), true);
+  await checkAdoptedCombinedGraphSnapshotRun(t, mode, directory, tls);
+
+  const sample = graphGraftSourceSuccesses[0];
+  const document = JSON.parse(sample.text);
+  document.id += '-cancel-operation';
+  const text = JSON.stringify(document);
+  const stopped = await withAdoptedGraphStore(t, mode, directory, tls, async (client, {starts, snapshots}) => {
+    assert.deepEqual(snapshots(), []);
+    const submissionRef = client.newSubmission({nonce: `${document.id}-${mode}`});
+    const options = {format: 'json' as const, submissionRef};
+    const held = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    const deadline = new AbortController();
+    const sleep = timers.setTimeout;
+    let graphTurns = 0;
+    const schedule = t.mock.method(timers, 'setTimeout', async <T,>(
+      delay?: number, value?: T, timerOptions?: Parameters<typeof sleep>[2],
+    ) => {
+      const ready = await sleep(delay, value, timerOptions);
+      if (delay === 0 && value === true && timerOptions !== undefined &&
+          snapshots().some(item => item.original?.task === 2 && item.reclaimed)) {
+        // The Host schedules only after incomplete Compute advances. Task 2
+        // has already returned its snapshot, so this turn belongs to Graft.
+        // Configured HTTPS submits can schedule without an AbortSignal.
+        graphTurns++;
+        if (graphTurns === 1) {
+          held.resolve();
+          await release.promise;
+        }
+      }
+      return ready;
+    });
+    syncBuiltinESMExports();
+    const submission = client.startSource(text, options);
+    try {
+      await Promise.race([
+        held.promise,
+        submission.then(() => assert.fail('Graft settled before its incomplete task 3 scheduler turn')),
+        sleep(15_000, undefined, {ref:false, signal:deadline.signal}).then(() =>
+          assert.fail('Graft did not reach its incomplete task 3 scheduler turn')),
+      ]);
+      const lookup = await client.lookupSubmission(submissionRef);
+      assert.equal(lookup.kind, 'ready');
+      const run = await client.attach(lookup.admission.ref);
+      const before = snapshots();
+      assert.deepEqual(starts, [run.ref.runDefinitionCid]);
+      assert.deepEqual(before.map(item => item.original), [{run:run.ref.runDefinitionCid, task:2}]);
+      assert.ok(before[0].bytes > 0);
+      assert.equal(before[0].verifiedReadBytes, before[0].bytes);
+      assert.equal(before[0].reclaimed, true);
+
+      assert.equal((await run.cancel()).kind, 'accepted');
+      const pending = await run.status();
+      assert.equal(pending.control?.cancellation_requested, true);
+      assert.equal(pending.control?.physical_stop, 'unknown');
+      assert.equal(pending.status, 'running');
+      assert.deepEqual(snapshots(), before, 'the held advance has no completed Graft snapshot');
+
+      release.resolve();
+      assert.deepEqual((await submission).ref, run.ref);
+      const status = await run.wait({signal: AbortSignal.timeout(15_000)});
+      assert.equal(status.status, 'cancelled', JSON.stringify(status));
+      assert.equal(status.control?.physical_stop, 'confirmed');
+      for (const name of Object.keys(sample.results)) {
+        assert.equal(status.result_availability[name]?.state, 'unavailable', `missing availability for ${name}`);
+        await assert.rejects(run.result(name).all());
+      }
+      assert.equal(graphTurns, 1, 'cancellation fences the next Graft advance');
+      const replay = await client.startSource(text, options);
+      assert.deepEqual(replay.ref, run.ref);
+      assert.equal((await replay.status()).status, 'cancelled');
+      assert.deepEqual(starts, [run.ref.runDefinitionCid]);
+      assert.equal(graphTurns, 1, 'the same submission does not advance Compute again');
+      assert.deepEqual(snapshots(), before, 'cancellation and replay leave only the reclaimed constructor snapshot');
+      await assert.rejects(access(join(directory, 'requests', 'client-requests.sqlite3')), {code:'ENOENT'});
+      return {ref:run.ref, status};
+    } finally {
+      deadline.abort();
+      release.resolve();
+      try { await submission.catch(() => {}); }
+      finally {
+        schedule.mock.restore();
+        syncBuiltinESMExports();
+      }
+    }
+  });
+
+  assertCombinedGraphRun(directory, stopped.ref, 2);
+  await withAdoptedGraphStore(t, mode, directory, tls, async (client, {starts, snapshots}) => {
+    const recovered = await client.attach(stopped.ref);
+    assert.deepEqual(recovered.ref, stopped.ref);
+    const state = await recovered.status();
+    assert.equal(state.status, 'cancelled');
+    assert.equal(state.control?.physical_stop, 'confirmed');
+    assert.deepEqual(state.result_availability, stopped.status.result_availability);
+    for (const name of Object.keys(state.result_availability)) {
+      await assert.rejects(recovered.result(name).all());
+    }
+    assert.deepEqual(starts, []);
+    assert.deepEqual(snapshots(), []);
+  });
+  assertCombinedGraphRun(directory, stopped.ref, 2);
+}
+
 // The shared registration retains scientific names and drives packed selection.
 for (const {mode,profile,name,partition} of graphPublicHostCases as readonly (typeof graphPublicHostCases[number] & {mode: 'local'|'remote';partition?: string})[]) {
   test(name, {timeout:60_000}, async t => {
     if (profile === 'combined-graph-snapshots') {
       await checkAdoptedCombinedGraphSnapshots(t, mode);
+      return;
+    }
+    if (profile === 'combined-graph-cancellation') {
+      await checkAdoptedCombinedGraphCancellation(t, mode);
       return;
     }
     if (profile === 'selector-derive') {
@@ -1255,33 +1359,27 @@ for (const {mode,profile,name,partition} of graphPublicHostCases as readonly (ty
       relationSnapshots.set(detail.ref.runDefinitionCid, detail.relationSnapshots);
       snapshotWaiters.get(detail.ref.runDefinitionCid)?.();
     }
-    const combinedCancellation = profile === 'combined-graph-cancellation';
-    const keys = combinedCancellation ? undefined : generateKeyPairSync('ed25519');
+    const keys = generateKeyPairSync('ed25519');
     const authorization = {accountConfiguration:canonicalText({
       version:'actql-execution-account-config/0.1', account_id:'graph-test-owner',
       entries:[{entry_id:'graph-test-allow', outcome:'allow', principal:{all:true},
         connection:{all:true}, resource:{all:true}, operation:{all:true}, exclusions:[]}]}),
       observe(name: string, detail: PhysicalObservation) {
         if (name === 'dispatch_failed') t.diagnostic(`Dispatch failure: ${detail.code}`);
-        if (combinedCancellation) {
-          physicalSteps.push(name);
-          if (name === 'computed') recordSnapshots(detail);
-        }
       },
-      ...(keys === undefined ? {} : {
-        hostKey:{keyId:'graph-test-host', privateKey:keys.privateKey.export({type:'pkcs8',format:'pem'})},
-        reviewers:[{keyId:'graph-test-reviewer', reviewerId:'graph-test-reviewer',
-          principalId:userInfo().username, publicKey:keys.publicKey.export({type:'spki',format:'pem'})}],
-        async faultInjection(name: string, detail: PhysicalObservation) {
-          physicalSteps.push(name);
-          if (name === 'local_compute_advanced' && detail.task === cancellationTask) {
-            assert.ok(BigInt(detail.work) > 0n);
-            cancellationBarrier!.resolve(detail.task);
-            await releaseCancellation!.promise;
-          }
-          if (name === 'computed') recordSnapshots(detail);
-        },
-      })};
+      hostKey:{keyId:'graph-test-host', privateKey:keys.privateKey.export({type:'pkcs8',format:'pem'})},
+      reviewers:[{keyId:'graph-test-reviewer', reviewerId:'graph-test-reviewer',
+        principalId:userInfo().username, publicKey:keys.publicKey.export({type:'spki',format:'pem'})}],
+      async faultInjection(name: string, detail: PhysicalObservation) {
+        physicalSteps.push(name);
+        if (name === 'local_compute_advanced' && detail.task === cancellationTask) {
+          assert.ok(BigInt(detail.work) > 0n);
+          cancellationBarrier!.resolve(detail.task);
+          await releaseCancellation!.promise;
+        }
+        if (name === 'computed') recordSnapshots(detail);
+      },
+    };
     const waitForCompletedSnapshots = async (run: Run) => {
       if (relationSnapshots.has(run.ref.runDefinitionCid)) return;
       const signal = AbortSignal.timeout(5_000);
@@ -1346,65 +1444,7 @@ for (const {mode,profile,name,partition} of graphPublicHostCases as readonly (ty
       }
       return {client,close};
     }
-    const {client,close} = await openClient();
-    if (combinedCancellation) {
-      const snapshotDirectory = join(directory, 'carrier-snapshots');
-      await assert.rejects(access(snapshotDirectory), {code:'ENOENT'});
-      const document = structuredClone(presenceFixture);
-      document.id = 'combined-graph-node-rows';
-      document.stages[0].steps[4] = {from:'g',node_rows:true,as:'rows'};
-      const run = await client.startSource(canonicalText(document),
-        {format:'json',submissionRef:client.newSubmission({nonce:document.id})});
-      const state = await run.wait();
-      assert.equal(state.status, 'succeeded', JSON.stringify(state));
-      const expected = graphIdentityRowWire([{id:presenceIdentity('M',[3],['number']),labels:[]},
-        ...[1,2].map(key => ({id:nodeIdentity(key),labels:['Owner','Person']}))]);
-      assert.deepEqual(await run.result('answer').all(), expected);
-      assert.deepEqual((await run.result('answer').describe()).columns.map(column => column.name), ['id','labels']);
-
-      assertCombinedGraphRun(directory, run.ref);
-      await assert.rejects(access(join(directory, 'requests', 'client-requests.sqlite3')), {code:'ENOENT'});
-      await waitForCompletedSnapshots(run);
-      const runWork = () => physicalSteps.filter(name => name === 'physical_start_reserved' || name === 'computed');
-      assert.deepEqual(runWork(), ['physical_start_reserved','computed']);
-      await close();
-      const reopened = await openClient();
-      const attached = await reopened.client.attach(run.ref);
-      assert.deepEqual(attached.ref, run.ref);
-      assert.deepEqual(await attached.result('answer').all(), expected);
-      await reopened.close();
-      assertCombinedGraphRun(directory, run.ref);
-      assert.deepEqual(runWork(), ['physical_start_reserved','computed']);
-
-      const retainedRows = graphIdentityRowWire(presenceRows.node_rows);
-      const retainedBytes = Buffer.byteLength(canonicalText(retainedRows));
-      const graphBytes = Buffer.byteLength(presenceSnapshot);
-      assert.deepEqual({
-        graph: snapshots.get(run.ref.runDefinitionCid),
-        relation: relationSnapshots.get(run.ref.runDefinitionCid),
-      }, {
-        graph: [{task:3,cid:presenceSnapshotCid,bytes:graphBytes,verifiedReadBytes:graphBytes,
-          sourceReleased:true,restored:true,temporaryBodyReclaimed:true}],
-        relation: [{task:4,cid:cid(retainedRows),bytes:retainedBytes,verifiedReadBytes:retainedBytes,
-          rows:retainedRows.length,sourceReleased:true,sourceReadRejected:true,restored:true,temporaryBodyReclaimed:true}],
-      });
-      assert.deepEqual(await readdir(snapshotDirectory), []);
-      const cancellation = await openClient();
-      const stopped = await assertOperationCancellation(graphGraftSourceSuccesses[0], 3, cancellation.client);
-      await cancellation.close();
-      assertCombinedGraphRun(directory, stopped.ref, 2);
-      const afterCancellation = await openClient();
-      const recovered = await afterCancellation.client.attach(stopped.ref);
-      const recoveredState = await recovered.status();
-      assert.equal(recoveredState.status, 'cancelled');
-      assert.equal(recoveredState.control?.physical_stop, 'confirmed');
-      assert.deepEqual(recoveredState.result_availability, stopped.status.result_availability);
-      for (const name of Object.keys(recoveredState.result_availability)) {
-        await assert.rejects(recovered.result(name).all());
-      }
-      await afterCancellation.close();
-      return;
-    }
+    const {client} = await openClient();
     async function assertOperationCancellation(sample: {text: string;results: object}, task: number,
       cancellationClient = client) {
       // Hold after positive work from an incomplete advance of the operation itself.
@@ -1421,12 +1461,6 @@ for (const {mode,profile,name,partition} of graphPublicHostCases as readonly (ty
       const completed = () => physicalSteps.filter(name => name === 'computed').length;
       const startsBefore = starts();
       const completedBefore = completed();
-      const gate = Symbol.for(combinedCancellationGate);
-      if (combinedCancellation) Reflect.set(globalThis, gate, (advancedTask: number) => {
-        if (advancedTask !== task) return undefined;
-        cancellationBarrier!.resolve(advancedTask);
-        return releaseCancellation!.promise;
-      });
       let cancelled: Run;
       try {
         cancelled = await cancellationClient.startSource(text, options);
@@ -1446,7 +1480,6 @@ for (const {mode,profile,name,partition} of graphPublicHostCases as readonly (ty
         assert.equal(completed(), completedBefore);
         assert.equal(snapshots.has(cancelled.ref.runDefinitionCid), false);
       } finally {
-        if (combinedCancellation) Reflect.deleteProperty(globalThis, gate);
         cancellationTask = undefined;
         releaseCancellation.resolve();
       }

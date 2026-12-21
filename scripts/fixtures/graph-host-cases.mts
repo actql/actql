@@ -50,6 +50,10 @@ export function graphCombinedSnapshotStateName(mode: string) {
   return `combined-graph-snapshots-${mode}`;
 }
 
+export function graphCombinedCancellationStateName(mode: string) {
+  return `combined-graph-cancellation-${mode}`;
+}
+
 export function graphProjectionStateName(mode: string) {
   return `graph-projections-${mode}`;
 }

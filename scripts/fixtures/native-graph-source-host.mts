@@ -9,7 +9,7 @@ import {writeFiniteValuesOperatorFixture} from '../test-native-local-source-resu
 import {nativeFixtureContractCid} from './native-finite-run-policy.mjs';
 import {adoptNativeLocalForTest} from './native-local-adoption.mjs';
 import {calendarSourceArtifact, calendarSourceArtifactLimits, calendarSourceSelection} from './calendar-source-input.mjs';
-import {graphCombinedSnapshotStateName, graphKeyedStateName, graphPresenceAggregationProfiles, graphPresenceStateName, graphProjectionStateName,
+import {graphCombinedCancellationStateName, graphCombinedSnapshotStateName, graphKeyedStateName, graphPresenceAggregationProfiles, graphPresenceStateName, graphProjectionStateName,
   graphRelationSubgraphCases, graphRelationSubgraphStateName, graphRowSelectionProfiles,
   graphRowSelectionStateName, graphSelectorDeriveStateName, graphTraversalStateName} from './graph-host-cases.mjs';
 
@@ -21,10 +21,16 @@ export async function adoptNativeGraphResultFixture(
     cases: [{results: {[resultName]: {}}}], observeDispatch() {}}, async () => {});
 }
 
+export async function adoptNativeGraphCancellationFixture(installation: string, stateDirectory: string) {
+  await openNativeGraphSourceHost({sourceOnly: true, cancelRun: true, installation, stateDirectory,
+    cases: [{results: {answer: {}, nodes: {}, edges: {}}}], observeDispatch() {}}, async () => {});
+}
+
 export async function adoptNativePackedGraphFixtures(installation: string) {
   for (const mode of ['local', 'remote']) {
     await adoptNativeGraphResultFixture(installation, join(installation, graphKeyedStateName(mode)), 'answer');
     await adoptNativeGraphResultFixture(installation, join(installation, graphCombinedSnapshotStateName(mode)), 'answer');
+    await adoptNativeGraphCancellationFixture(installation, join(installation, graphCombinedCancellationStateName(mode)));
     await adoptNativeGraphResultFixture(installation, join(installation, graphProjectionStateName(mode)), 'answer');
     await adoptNativeGraphResultFixture(installation, join(installation, graphSelectorDeriveStateName(mode)), 'answer');
     for (const profile of graphRowSelectionProfiles) {
