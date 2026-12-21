@@ -1,9 +1,16 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {mkdtemp, rm} from 'node:fs/promises';
+import {mkdtemp, readFile, rm} from 'node:fs/promises';
+import {createServer} from 'node:https';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
-import {open} from '../../packages/node/index.mjs';
+import {getCACertificates, setDefaultCACertificates} from 'node:tls';
+import {fixtureCertificates} from '../site-node/https-exchange-fixture.mjs';
+import {adoptValuesHost} from './fixtures/adopted-values-host.mjs';
+import {prepareSourceNodeClient} from './fixtures/source-node-client.mjs';
+
+const {open, connect} = await prepareSourceNodeClient({duckdb: false});
+const {openInstalledRemoteHttpHost} = await import('../../packages/local-node/http-host.mjs');
 
 function program({aliases=2, distinct=false, empty=false}={}) {
   const stageResults = distinct ? {
@@ -16,10 +23,12 @@ function program({aliases=2, distinct=false, empty=false}={}) {
       Object.fromEntries(Array.from({length:aliases},(_,i)=>['answer'+i,{from:{stage:'main',result:'rows'}}]))};
 }
 async function fixture(body) {
-  const stateDir=await mkdtemp(join(tmpdir(),'actql-root-alias-'));
+  const root=await mkdtemp(join(tmpdir(),'actql-root-alias-'));
+  const stateDir=join(root,'host');
+  await adoptValuesHost(stateDir, {resultNames:['answer0','answer1','keys','values']});
   let db=await open({stateDir});
   try {await body(db,async()=>{await db.close();db=await open({stateDir});return db;});}
-  finally {await db.close();await rm(stateDir,{recursive:true,force:true});}
+  finally {await db.close();await rm(root,{recursive:true,force:true});}
 }
 test('single-task root aliases use the general compiler while singleton stays usable',async()=>{
   await fixture(async db=>{
@@ -58,35 +67,22 @@ test('alias Run reopens and original submission lookup returns the same retained
 });
 
 test('lost multi-result submit reply is looked up without resubmitting the Run',async()=>{
-  const {generateKeyPairSync}=await import('node:crypto');
-  const {createServer}=await import('node:https');
-  const {execFileSync}=await import('node:child_process');
-  const {readFile}=await import('node:fs/promises');
-  const {getCACertificates,setDefaultCACertificates}=await import('node:tls');
-  const {userInfo}=await import('node:os');
-  const {connect}=await import('../../packages/node/index.mjs');
-  const {openInstalledRemoteHttpHost}=await import('./embedded-local.mjs');
-  const stateDir=await mkdtemp(join(tmpdir(),'actql-alias-lost-reply-'));
-  const keys=generateKeyPairSync('ed25519'),principalId=userInfo().username;
-  let computes=0,submits=0,loseReply=true,client,host,server;
+  const root=await mkdtemp(join(tmpdir(),'actql-alias-lost-reply-'));
+  const stateDir=join(root,'host');
+  const trust=getCACertificates('default');
+  let starts=0,submits=0,loseReply=true,client,host,server;
   try {
+    const accountPath=await adoptValuesHost(stateDir, {configuredHttps:true, resultNames:['answer0','answer1']});
+    const account=await readFile(accountPath);
     host=await openInstalledRemoteHttpHost({directory:stateDir,
-      loopbackHttp:false,authenticate:()=>principalId,authorization:{
-        accountConfiguration:JSON.stringify({version:'actql-execution-account-config/0.1',
-          account_id:'alias-fixture',entries:[{entry_id:'acceptance',outcome:'allow',
-            principal:{all:true},connection:{all:true},resource:{all:true},
-            operation:{any_of:['read','write']},exclusions:[]}]}),
-        reviewers:[{keyId:'reviewer',reviewerId:'reviewer',principalId,
-          publicKey:keys.publicKey.export({type:'spki',format:'pem'})}],
-        reviewReaders:[principalId],hostKey:{keyId:'host',
-          privateKey:keys.privateKey.export({type:'pkcs8',format:'pem'})},
-        observe(name){if(name==='computed')computes++;},
+      authenticate:header=>header==='Bearer fixture-token'?'operator':undefined,
+      authorization:{
+        principal:'operator', connection:'cli', realization:'source-free-values',
+        currentAccount:principal=>principal==='operator'?account:undefined,
+        observe(name){if(name==='physical_start_reserved')starts++;},
       }});
-    execFileSync('openssl',['req','-x509','-newkey','rsa:2048','-nodes','-days','1',
-      '-subj','/CN=localhost','-addext','subjectAltName=IP:127.0.0.1',
-      '-keyout',join(stateDir,'tls.key'),'-out',join(stateDir,'tls.crt')],{stdio:'ignore'});
-    const key=await readFile(join(stateDir,'tls.key')),cert=await readFile(join(stateDir,'tls.crt'));
-    setDefaultCACertificates([...getCACertificates('default'),cert.toString()]);
+    const {key,cert,ca}=await fixtureCertificates(root);
+    setDefaultCACertificates([...trust,ca.toString('utf8')]);
     server=createServer({key,cert},(request,response)=>{
       if(request.url.endsWith('/submit-intent')) {
         submits++;
@@ -106,10 +102,12 @@ test('lost multi-result submit reply is looked up without resubmitting the Run',
     assert.deepEqual(await run.result('answer0').all(),await run.result('answer1').all());
     assert.deepEqual(await client.lookupSubmission(submissionRef),lookup);
     assert.equal(submits,1,'lookup must not retry physical submission');
-    assert.equal(computes,1,'reply loss must not compute the aliased Result twice');
+    assert.equal(starts,1,'reply loss must not claim a second execution for the aliased Result');
   } finally {
     await client?.close();
     if(server){server.closeAllConnections();await new Promise(resolve=>server.close(resolve));}
-    await host?.close();await rm(stateDir,{recursive:true,force:true});
+    await host?.close();
+    setDefaultCACertificates(trust);
+    await rm(root,{recursive:true,force:true});
   }
 });

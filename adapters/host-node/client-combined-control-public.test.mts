@@ -14,17 +14,14 @@ import {fileURLToPath} from 'node:url';
 import type {Client, Execution, RunReference} from '../../packages/sdk/index.mjs';
 import {createOwnedScratch} from '../../scripts/owned-scratch.mjs';
 import {fixtureCertificates} from '../site-node/https-exchange-fixture.mjs';
+import {adoptValuesHost} from './fixtures/adopted-values-host.mjs';
 import {prepareSourceNodeClient} from './fixtures/source-node-client.mjs';
-import {adoptNativeLocalForTest} from '../../scripts/fixtures/native-local-adoption.mjs';
 import {adoptNativeDuckDbQueryFixture} from '../../scripts/fixtures/native-duckdb-query-adoption.mjs';
-import {writeFiniteValuesOperatorFixture} from '../../scripts/test-native-local-source-result.mjs';
 import * as moon from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 
 const connection = {mode: 'remote', owner: 'remote', runners: [], consentRefs: []};
 const program = JSON.parse(await readFile(new URL('../../packages/sdk/fixtures/values.json', import.meta.url), 'utf8'));
 const packageDirectory = fileURLToPath(new URL('../../packages/local-node/', import.meta.url));
-const runtime = join(packageDirectory, '_build/local-runtime');
-const artifact = JSON.parse(await readFile(join(runtime, 'artifact.json'), 'utf8'));
 const {connect: connectLocal} = await prepareSourceNodeClient();
 const {connect, ClientError} = await import('../../packages/sdk/index.mjs');
 const {openInstalledRemoteHttpHost} = await import('../../packages/local-node/http-host.mjs');
@@ -36,21 +33,14 @@ function controlScratch(t: TestContext) {
   return createOwnedScratch({parent: tmpdir(), prefix: 'combined-public-control-', label: t.name});
 }
 
-async function adoptValues(directory: string) {
-  const configurationDirectory = await writeFiniteValuesOperatorFixture({
-    artifactDirectory: runtime, artifact, directory, resultName: 'answer', cancellation: true,
-  });
-  await adoptNativeLocalForTest({runtime, directory, configurationDirectory});
-  return join(configurationDirectory, 'account.json');
-}
-
 async function installed(t: TestContext, mode: 'local' | 'remote', original?: {
   scratch: Awaited<ReturnType<typeof controlScratch>>; accountFile: string; realization: string;
   observe?: Parameters<typeof openInstalledRemoteHttpHost>[0]['authorization']['observe'];
 }) {
   const scratch = original?.scratch ?? await controlScratch(t);
   const directory = join(scratch.path, 'host');
-  const accountFile = original?.accountFile ?? await adoptValues(directory);
+  const accountFile = original?.accountFile ?? await adoptValuesHost(directory,
+    {resultNames: ['answer'], cancellation: true});
   if (mode === 'local') {
     const client = await connectLocal({mode, owner: mode, installation: {directory}});
     t.after(() => client.close());
@@ -194,7 +184,8 @@ for (const mode of ['local', 'remote'] as const) {
 
 test('HTTPS combined wait observes the original source-free Run after a cold Host restart', async t => {
   const scratch = await controlScratch(t);
-  const accountFile = await adoptValues(join(scratch.path, 'host'));
+  const accountFile = await adoptValuesHost(join(scratch.path, 'host'),
+    {resultNames: ['answer'], cancellation: true});
   const {caPath} = await fixtureCertificates(scratch.path);
   const {stdout} = await execFileAsync(process.execPath, ['--input-type=module', '--eval', `
     import assert from 'node:assert/strict';

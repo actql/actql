@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {generateKeyPairSync} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
-import {tmpdir, userInfo} from 'node:os';
-import {connectEmbeddedLocal} from './embedded-local.mjs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
 import {createOwnedScratch} from '../../scripts/owned-scratch.mjs';
 import * as moon from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import {installedRunWaitDecision} from '../host-common/run-state-observation.mjs';
 import type {Client} from '@actql/sdk';
+import {adoptValuesHost} from './fixtures/adopted-values-host.mjs';
+import {prepareSourceNodeClient} from './fixtures/source-node-client.mjs';
 
 test('actual Common wait uses state revision and retains Unknown and checkpoint readiness', () => {
   const state = {version:'actql-run-state/0.1', run_id:'original', status:'needs_reconciliation',
@@ -30,20 +31,15 @@ test('actual Local wait since observes the same saved Run, times out without rev
   const scratch = await createOwnedScratch({parent:tmpdir(), prefix:'actql-a-wait-original-',
     label:'actual Local original Run wait since'});
   t.diagnostic(`Disposable actual Host retained on failure: ${scratch.path}`);
-  const keys = generateKeyPairSync('ed25519');
-  let computations = 0;
-  const installation = {directory:scratch.path, authorization:{
-    accountConfiguration:JSON.stringify({version:'actql-execution-account-config/0.1',
-      account_id:'wait-state', entries:[{entry_id:'write', outcome:'allow',
-        principal:{all:true}, connection:{all:true}, resource:{all:true},
-        operation:{any_of:['read','write']}, exclusions:[]}]}),
-    reviewers:[{keyId:'reviewer', reviewerId:'reviewer', principalId:userInfo().username,
-      publicKey:keys.publicKey.export({type:'spki',format:'pem'})}],
-    hostKey:{keyId:'host', privateKey:keys.privateKey.export({type:'pkcs8',format:'pem'})},
-    observe(name: string) {if (name === 'computed') computations++;},
-  }};
-  const options = {mode:'local', owner:'local', installation};
-  const client = await connectEmbeddedLocal(options);
+  const directory = join(scratch.path, 'host');
+  await adoptValuesHost(directory, {resultNames: ['answer']});
+  const {connect} = await prepareSourceNodeClient({duckdb: false});
+  let starts = 0;
+  const open = () => connect({mode: 'local', owner: 'local', installation: {
+    directory,
+    authorization: {observe(name: string) {if (name === 'physical_start_reserved') starts++;}},
+  }});
+  const client = await open();
   let reopened: Client | undefined;
   t.after(async () => {await client.close(); await reopened?.close();});
   const text = await readFile(new URL('../../packages/sdk/fixtures/values.json', import.meta.url), 'utf8');
@@ -70,14 +66,14 @@ test('actual Local wait since observes the same saved Run, times out without rev
   assert.equal((await run.wait()).revision, current.revision);
   assert.deepEqual(await run.result('answer').all(), [{id:1},{id:2}]);
   await client.close();
-  reopened = await connectEmbeddedLocal(options);
+  reopened = await open();
   const attached = await reopened.attach(run.ref);
   const restored = await attached.wait({signal:AbortSignal.timeout(5000)});
   assert.equal(restored.run_id, completed.run_id);
   assert.equal(restored.revision, current.revision);
   await assert.rejects(attached.wait({since:restored.revision, signal:AbortSignal.timeout(200)}),
     {code:'WaitTimeout'});
-  assert.equal(computations, 1, 'No wait, timeout or attach reacquires execution');
+  assert.equal(starts, 1, 'No wait, timeout or attach reacquires execution');
   await reopened.close();
   scratch.passed();
 });
