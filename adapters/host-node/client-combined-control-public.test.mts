@@ -120,7 +120,15 @@ for (const mode of ['local', 'remote'] as const) {
     const original = await result.describe();
     assert.equal(original.resultName, 'answer');
     assert.deepEqual(original.ref, run.ref);
-    assert.deepEqual(await result.all(), [{id: 1}, {id: 2}]);
+    const reader = result.rows();
+    const rows = [];
+    for await (const row of reader) rows.push(row);
+    assert.deepEqual(rows, [{id: 1}, {id: 2}]);
+    const delivery = await result.deliveryAttempt(reader.attemptId);
+    assert.equal(delivery.kind, 'found');
+    assert.equal(delivery.attempt.attempt_id, reader.attemptId);
+    assert.equal(delivery.attempt.run_definition_cid, run.ref.runDefinitionCid);
+    assert.deepEqual(await result.deliveryAttempt('unopened-delivery-attempt'), {kind: 'not_found'});
 
     const hour = 60 * 60 * 1000;
     // Both transports use a finite adopted profile. Advance beyond either
@@ -341,7 +349,9 @@ test(`combined ${operation} COMMIT refused before SQLite still allows cleanup of
     const run = await fixture.client.attach(started, {signal});
     const pending = await run.status({signal});
     assert.equal(pending.status, 'running');
-    await assert.rejects(run.result('answer').all({signal}), {code: 'ResultUnavailable'});
+    const result = run.result('answer');
+    await assert.rejects(result.all({signal}), {code: 'ResultUnavailable'});
+    await assert.rejects(result.deliveryAttempt('unopened-delivery-attempt', {signal}), {code: 'ResultUnavailable'});
     assert.ok(pending.control);
     const cancelRef = {...run.ref, cancelId: 'cancel-uncommitted', expectedRevision: pending.control.revision};
     armed = true;

@@ -31,21 +31,24 @@ test "saved Result description and delivery agree on an original access refusal"
   ]
   for issue in failures {
     assert_eq(
-      installed_saved_result_public_code(issue, describe=true),
+      installed_saved_result_public_code(issue, DescribeResult),
       "ResultAccessDenied",
     )
     assert_eq(installed_result_delivery_issue(issue).0, "ResultAccessDenied")
+    assert_eq(installed_delivery_attempt_issue(issue).0, "ResultAccessDenied")
   }
   let conflict : InstalledLocalRuntimeIssue = SavedRead(
     Result(SavedResultStorageFailure(Storage(Journal(CustodyLost)))),
   )
   assert_eq(installed_result_delivery_issue(conflict).0, "ClientHostFailure")
+  assert_eq(installed_delivery_attempt_issue(conflict).0, "ClientHostFailure")
   let expired : InstalledLocalRuntimeIssue = SavedRead(
     Result(SavedResultUnavailable),
   )
   assert_eq(
-    installed_saved_result_public_code(expired, describe=true),
+    installed_saved_result_public_code(expired, DescribeResult),
     "ResultDescriptionUnavailable",
   )
   assert_eq(installed_result_delivery_issue(expired).0, "ResultUnavailable")
+  assert_eq(installed_delivery_attempt_issue(expired).0, "ResultUnavailable")
 }
