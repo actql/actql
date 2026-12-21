@@ -46,15 +46,21 @@ fn[I] admit_request_query_acquisition_contracts_for_original(
   // Both checked callers already selected this inventory under the SAME
   // working Request. Query still requires one exact occurrence for each
   // capture task; the Quote below checks this mapping before construction.
-  guard request_query_acquisition_constructor_bytes(
+  guard request_query_acquisition_constructor_capacity(
       prepared, direct, query, evidence,
     )
-    is Some(bytes) else {
+    is Some(quote) else {
     raise Preparation(Policy)
   }
   owner.phase = Selecting
   let reserved = Ok(
-    reserve_request_domain_graph_construction(owner, input, prepared, bytes),
+    reserve_request_domain_graph_construction(
+      owner,
+      input,
+      prepared,
+      @execution.execution_capacity_execution_bytes(quote),
+      retained_bytes=@execution.execution_capacity_retained_bytes(quote),
+    ),
   ) catch {
     issue => Err(issue)
   }
@@ -78,13 +84,14 @@ fn[I] admit_request_query_acquisition_contracts_for_original(
 
 ///|
 // Existing Query/Row recipes plus the exact caller frontier, before entry.
-// This quantity never admits protocols or creates a Source/Run/permission.
-fn request_query_acquisition_constructor_bytes(
+// Retain the canonical protocols and bounded issuer outputs. Raw protocol
+// parsing and Query writer traversal are simultaneous execution workspace.
+fn request_query_acquisition_constructor_capacity(
   prepared : @publication_host.PreparedClientProgram,
   direct : @publication_host.ClientDirectAcquisitionOccurrences,
   query : String,
   evidence : String,
-) -> Int64? {
+) -> @execution.ExecutionCapacity? {
   let count = @publication_host.client_direct_acquisition_occurrence_count(
     direct,
   )
@@ -98,6 +105,7 @@ fn request_query_acquisition_constructor_bytes(
       evidence.length(),
     )
     is Some(protocols) &&
+    request_local_query_finished_writer_bytes() is Some(writer_workspace) &&
     @execution.preparation_array_representation(5L, 5L * count.to_int64(), true)
     is Some(arrays) &&
     @execution.preparation_representation_cost(arrays) is Some(array_bytes) &&
@@ -112,13 +120,25 @@ fn request_query_acquisition_constructor_bytes(
       owned_utf16_units: 0L,
       owned_wire_bytes: 0L,
     })
-    is Some(controls) else {
+    is Some(controls) &&
+    @execution.checked_preparation_add_product(array_bytes, controls, 1L)
+    is Some(fixed) &&
+    @execution.checked_preparation_add_product(
+      @execution.execution_capacity_retained_bytes(protocols),
+      fixed,
+      1L,
+    )
+    is Some(protocol_retained) &&
+    @execution.checked_preparation_add_product(
+      @execution.execution_capacity_execution_bytes(protocols),
+      fixed,
+      1L,
+    )
+    is Some(protocol_execution) else {
     return None
   }
-  let mut bytes = Int64::max(
-    @execution.execution_capacity_retained_bytes(protocols),
-    @execution.execution_capacity_execution_bytes(protocols),
-  )
+  let mut retained = protocol_retained
+  let mut execution = protocol_execution
   for index in 0..<count {
     guard @publication_host.client_direct_acquisition_occurrence_at(
         direct, index,
@@ -127,17 +147,19 @@ fn request_query_acquisition_constructor_bytes(
       task == index &&
       request_local_original_query_construction_bytes(prepared, stage, source)
       is Some(query_bytes) &&
-      @execution.checked_preparation_add_product(bytes, query_bytes, 1L)
-      is Some(next) else {
+      query_bytes >= writer_workspace &&
+      @execution.checked_preparation_add_product(
+        retained,
+        query_bytes - writer_workspace,
+        1L,
+      )
+      is Some(next_retained) &&
+      @execution.checked_preparation_add_product(execution, query_bytes, 1L)
+      is Some(next_execution) else {
       return None
     }
-    bytes = next
+    retained = next_retained
+    execution = next_execution
   }
-  guard @execution.checked_preparation_add_product(bytes, array_bytes, 1L)
-    is Some(bytes) &&
-    @execution.checked_preparation_add_product(bytes, controls, 1L)
-    is Some(bytes) else {
-    return None
-  }
-  Some(bytes)
+  @execution.execution_capacity(retained, execution)
 }

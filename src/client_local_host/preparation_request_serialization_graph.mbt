@@ -5,9 +5,12 @@ fn[I] reserve_request_domain_graph_construction(
   owner : ClientRequestPreparation[I],
   input : I,
   prepared : @publication_host.PreparedClientProgram,
-  bytes : Int64,
+  execution_bytes : Int64,
+  retained_bytes? : Int64,
 ) -> Unit raise ClientRequestProgramPlanIssue {
-  guard bytes >= 0L &&
+  let retained_bytes = retained_bytes.unwrap_or(execution_bytes)
+  guard retained_bytes >= 0L &&
+    execution_bytes >= retained_bytes &&
     owner.phase == Selecting &&
     owner.input is Some(original) &&
     physical_equal(original, input) &&
@@ -21,8 +24,10 @@ fn[I] reserve_request_domain_graph_construction(
     Err(issue) => raise Preparation(Capacity(issue))
     Ok(value) => value
   }
-  guard @execution.checked_preparation_add_product(r, bytes, 1L) is Some(r) &&
-    @execution.checked_preparation_add_product(e, bytes, 1L) is Some(e) else {
+  guard @execution.checked_preparation_add_product(r, retained_bytes, 1L)
+    is Some(r) &&
+    @execution.checked_preparation_add_product(e, execution_bytes, 1L)
+    is Some(e) else {
     raise Preparation(Policy)
   }
   owner.program_domain_quote = Some((r, e))

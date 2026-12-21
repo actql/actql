@@ -934,9 +934,13 @@ test "installed Query protocol constructor refuses one-short before contract adm
         abort_request_preparation_after_cleanup(parent).unwrap()
         fail("direct Query fixture required")
       }
-      let bytes = request_query_acquisition_constructor_bytes(
+      let quote = request_query_acquisition_constructor_capacity(
         prepared, direct, "{}", "{}",
       ).unwrap()
+      let retained = @execution.execution_capacity_retained_bytes(quote)
+      let execution = @execution.execution_capacity_execution_bytes(quote)
+      assert_true(retained < execution)
+      let bytes = if axis == 0 { retained } else { execution }
       let limits = @resources.ledger_limits(parent.ledger)
       let usage = @resources.ledger_usage(parent.ledger)
       let available = if axis == 0 {
@@ -967,8 +971,14 @@ test "installed Query protocol constructor refuses one-short before contract adm
       }
       if shortage == 0L {
         assert_true(result is Err(ModelSource(InvalidContracts)))
+      } else if axis == 0 {
+        assert_true(
+          result is Err(Preparation(Capacity(Resource(RetentionLimit)))),
+        )
       } else {
-        assert_true(result is Err(Preparation(Capacity(_))))
+        assert_true(
+          result is Err(Preparation(Capacity(Resource(ExecutionLimit)))),
+        )
       }
       @resources.settle_capacity(parent.ledger, blocker).unwrap()
       abort_request_preparation_after_cleanup(parent).unwrap()
