@@ -777,6 +777,15 @@ pub fn[T] managed_completed_output_available(
 }
 
 ///|
+/// Lend the original physical handle while this completion is live. The
+/// installed reader retains responsibility for the Store's read authority.
+pub fn[T] managed_completed_output_payload(
+  output : ManagedCompletedOutput[T],
+) -> T? {
+  @managed_carrier.completed_payload(output.lifecycle)
+}
+
+///|
 /// Revoke a completed generation that has not been published to consumers.
 /// The retained payload remains owned by its existing cleanup path.
 pub fn[T] revoke_unpublished_managed_completed_output(

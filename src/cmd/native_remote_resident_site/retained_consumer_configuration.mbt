@@ -23,6 +23,7 @@ fn retained_consumer_configuration(
     max_depth: 100,
     max_work: 100000,
   }
+  let compute = @output.native_remote_retained_compute_limits()
   Some({
     source: {
       ..source,
@@ -38,16 +39,11 @@ fn retained_consumer_configuration(
     installed_contracts,
     values_body,
     dispatch: {
-      input_entries: 100,
-      input_name_bytes: 10000,
+      input_entries: compute.input_entries,
+      input_name_bytes: compute.input_name_bytes,
       candidate_work: 100,
       join_validation: { max_rows: 100, max_work: 1000, max_entries: 1000, },
-      capacity: {
-        contract_cid: "sha256:7d59718b965451d8a19ccf7095b92777ba0cdd8c3bb71f437ab387801fe7271f",
-        max_rows: 100,
-        max_value_bytes: 10000,
-        common_fragment: None,
-      },
+      capacity: compute.capacity,
       local_execution: {
         rows: {
           max_rows: 100,
@@ -123,7 +119,7 @@ fn retained_consumer_configuration(
         native_rates: [
           {
             work_slots: [0, 1, 2, 3, 4, 5, 6, 7],
-            fixed_ms: Some(10L),
+            fixed_ms: Some(@strategy.RESIDENT_NATIVE_COMPUTE_FIXED_MS),
             per_row_ms: Some(0L),
             per_wire_byte_ms: Some(0L),
             per_pair_ms: Some(0L),

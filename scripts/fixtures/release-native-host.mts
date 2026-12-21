@@ -60,7 +60,7 @@ async function initializeInstalledHost() {
     await import(installedHost('./shared-local-host.mjs'));
   const cleanup: typeof import('../../adapters/host-node/installed-host-cleanup.mjs') =
     await import(installedHost('./adapters/host-node/installed-host-cleanup.mjs'));
-  const [abi, {runtime, artifact, io}] = await Promise.all([
+  const [{host: abi}, {runtime, artifact, io}] = await Promise.all([
     shared.loadInstalledNodeHostAbi<BootstrapAbi>(), shared.loadInstalledNodeRuntimeOriginals(),
   ]);
   const selected = abi.clientAdmitInstalledLocalOptions({mode: 'local', owner: 'local'});

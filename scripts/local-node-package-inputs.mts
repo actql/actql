@@ -30,6 +30,8 @@ const hostAdapters = [
   'adapters/host-node/embedded-local.mjs',
   'adapters/host-node/configured-https-host.mjs',
   'adapters/host-node/installed-project-directory.mjs',
+  'adapters/host-node/outbound-site-gateway.mjs',
+  'adapters/host-node/installed-host-component.mjs',
   'adapters/host-node/original-model-http-transport.mjs',
   'adapters/host-node/installed-effect-http-transport.mjs',
   'adapters/host-node/verified-model-sdk.mjs',

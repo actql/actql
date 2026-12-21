@@ -34,6 +34,9 @@ import {
   "actql/actql/effect_program_binding" @effect_binding,
   "actql/actql/physical_resources" @resources,
   "actql/actql/remote_credential" @credential,
+  "actql/actql/remote_site_protocol" @remote_site,
+  "actql/actql/remote_transfer" @transfer,
+  "actql/actql/remote_site_completion" @remote_completion,
   "actql/actql/execution_query" @query,
   "actql/actql/execution_relation" @execution,
   "actql/actql/value_admission" @admitted,
@@ -79,6 +82,7 @@ import {
 
 #cfg(target="js")
 import {
+  "actql/actql/execution_site" @test_site,
   "actql/actql/connectors/mock/model" @mock_model,
   "actql/actql/platform_node/effect_recipe",
 } for "wbtest"

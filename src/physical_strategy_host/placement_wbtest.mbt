@@ -226,3 +226,45 @@ test "Site candidate projection preserves Transfer precedence and sharing" {
     assert_eq(site_candidate_plan_projection(result), expected)
   }
 }
+
+///|
+test "Site candidate preserves the provenance of the Compute estimate" {
+  let assess = (duration, origin) => {
+    plan_site_candidate_view(
+      duration,
+      Some(2L),
+      true,
+      true,
+      true,
+      Some(1L),
+      [true],
+      [false],
+      [false],
+      [true],
+      [8L],
+      [10L],
+      [4L],
+      compute_origin=Some(origin),
+    )
+  }
+  let defaulted = assess(None, DefaultSiteComputeEstimate)
+  let measured = assess(
+    Some(RESIDENT_NATIVE_COMPUTE_FIXED_MS),
+    MeasuredSiteComputeEstimate,
+  )
+  let total = RESIDENT_NATIVE_COMPUTE_FIXED_MS + 3L
+  assert_eq(
+    defaulted,
+    SiteCandidateEstimated(total, DefaultSiteComputeEstimate),
+  )
+  assert_eq(
+    measured,
+    SiteCandidateEstimated(total, MeasuredSiteComputeEstimate),
+  )
+  assert_eq(site_candidate_accepted_duration(defaulted), Some(total))
+  assert_eq(site_candidate_plan_projection(defaulted), (0, total))
+  assert_eq(
+    assess(None, MeasuredSiteComputeEstimate),
+    SiteCandidateMissingDuration,
+  )
+}

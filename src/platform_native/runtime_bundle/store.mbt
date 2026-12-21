@@ -29,6 +29,24 @@ pub(all) enum NativeRuntimeBundleStoreOpenError {
 }
 
 ///|
+/// Opening a selected catalog file may leave its original database to close.
+pub(all) enum NativeRuntimeBundleDatabaseOpenError {
+  DatabaseRefused(@sqlite.NativeSqliteIssue)
+  DatabaseCleanupRequired(@sqlite.NativeSqliteOpenFailure)
+}
+
+///|
+/// Physical openers for the existing RuntimeBundle catalog and its Root. The
+/// Store acquires the Root, advisory lock and catalog in that order.
+pub(all) struct NativeRuntimeBundleOpenPorts {
+  root : (String) -> Result[@filesystem.Root, @filesystem.NativeRootOpenFailure]
+  database : (String, Int64) -> Result[
+    @sqlite.Database,
+    NativeRuntimeBundleDatabaseOpenError,
+  ]
+}
+
+///|
 /// Actual Owner stage, not an execution outcome or resend permission.
 pub(all) enum NativeRuntimeBundleProcessAcquireError {
   RefusedBeforeHolding(NativeRuntimeBundleStoreIssue)

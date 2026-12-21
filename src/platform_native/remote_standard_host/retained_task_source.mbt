@@ -7,6 +7,29 @@ pub(all) enum NativeRemoteRetainedTaskSourceIssue {
 }
 
 ///|
+pub(all) struct NativeRemoteRetainedComputeLimits {
+  capacity : @connector.FixedComputeCapacity
+  input_entries : Int32
+  input_name_bytes : Int32
+}
+
+///|
+/// Placement checks the same request envelope used by the retained consumer.
+/// Physical execution and Transfer budgets are admitted separately.
+pub fn native_remote_retained_compute_limits() -> NativeRemoteRetainedComputeLimits {
+  {
+    capacity: {
+      contract_cid: "sha256:7d59718b965451d8a19ccf7095b92777ba0cdd8c3bb71f437ab387801fe7271f",
+      max_rows: 100,
+      max_value_bytes: 10000,
+      common_fragment: None,
+    },
+    input_entries: 100,
+    input_name_bytes: 10000,
+  }
+}
+
+///|
 /// Attach an already-owned destination borrow to its checked consumer.
 /// No reader or reservation is invented here. Pre-admission rejection leaves
 /// that borrow with the caller; physical admission failure returns the

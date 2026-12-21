@@ -624,6 +624,56 @@ test "retained JOIN observes each original producer's measured input bytes" {
 }
 
 ///|
+test "the projected Task keeps the checked output obligation to its omitted consumer" {
+  let load = task_completion_fixture_require(task_completion_fixture_url())
+  let extra =
+    #|,{"id":"downstream","inputs":{"source":{"result":{"stage":"joined","result":"rows"}}},"steps":[{"from":"source","select":["n"],"as":"out"}],"results":{"rows":{"from":"out","fields":["n"]}}}],"results":{"downstream":{"from":{"stage":"downstream","result":"rows"}},
+  let root_results =
+    #|],"results":{"joined":
+  let first_result =
+    #|"joined":
+  let program = task_completion_join_dependency_program().replace(
+    old=root_results,
+    new=extra + first_result,
+  )
+  let graph = task_completion_fixture_graph(program~, stages=5)
+  let projection = prepare_retained_task_projection(graph, 2).unwrap()
+  let left = task_completion_fixture_output(load, graph)
+  let target = @pipeline.Step(0)
+  let right = @execution.completed_output(
+    task_completion_fixture_sequence(load, graph, 1, [], [target]),
+    target,
+  ).unwrap()
+  let receiving = @resources.create_ledger({
+    planning_work: 10000,
+    attempts: 4,
+    holdings: 4,
+    transfer_bytes: 4096L,
+    retained_bytes: 262144L,
+    execution_bytes: 262144L,
+  }).unwrap()
+  let run = open_retained_task_inputs_dag(
+    projection,
+    [(left, None), (right, None)],
+    receiving,
+  ).unwrap()
+  defer stop_captured_dag(run)
+  let original = checked_process_task_managed_obligations(graph, 2, 1).unwrap()
+  let projected = checked_process_task_managed_obligations(
+    captured_dag_graph(run),
+    2,
+    1,
+  ).unwrap()
+  assert_true(@execution.managed_obligations_retain_source(original))
+  assert_false(@execution.managed_obligations_retain_source(projected))
+  let actual = captured_next_managed_obligations(run, 1).unwrap()
+  assert_eq(
+    @execution.managed_obligations_cid(actual).unwrap(),
+    @execution.managed_obligations_cid(original).unwrap(),
+  )
+}
+
+///|
 test "paused dependency rejects the different raw Input of its computed producer" {
   let producer_stages =
     #|{"version":"actql/0.1","id":"boundary.original-dependency","stages":[{"id":"seed","inputs":{},"steps":[{"values":{"schema":{"n":{"type":"number","nullable":false}},"rows":[{"n":0},{"n":2}]},"as":"data"}],"results":{"rows":{"from":"data","fields":["n"]}}},{"id":"mixed","inputs":{"source":{"result":{"stage":"seed","result":"rows"}}},"steps":[{"from":"source","take":{"count":1,"offset":1},"as":"subset"}],"results":{"raw":{"from":"source","fields":["n"]},"computed":{"from":"subset","fields":["n"]}}}

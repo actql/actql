@@ -4,6 +4,37 @@ fn test_site(key : String) -> @execution_site.ExecutionSite {
 }
 
 ///|
+test "new work requires the current Site key, generation and runtime" {
+  let site = test_site("site")
+  let original = @execution_site.site_status(site)
+  let current = (key, generation, revision) => {
+    @execution_site.site_binding_current(
+      site,
+      generation,
+      revision,
+      key=Some(key),
+    )
+  }
+  assert_true(current("site", 1, "test-runtime/1"))
+  assert_false(current("other", 1, "test-runtime/1"))
+  assert_false(current("site", 2, "test-runtime/1"))
+  assert_false(current("site", 1, "test-runtime/2"))
+  assert_eq(@execution_site.site_status(site), original)
+  @execution_site.begin_site_teardown(site)
+  assert_false(current("site", 1, "test-runtime/1"))
+  let revoked = test_site("site")
+  @execution_site.revoke_site(revoked)
+  assert_false(
+    @execution_site.site_binding_current(
+      revoked,
+      1,
+      "test-runtime/1",
+      key=Some("site"),
+    ),
+  )
+}
+
+///|
 test "operation capacity, holding, and teardown have one portable authority" {
   let site = test_site("site")
   let operation = @execution_site.start_site_operation(site, 8L, 3L).unwrap()

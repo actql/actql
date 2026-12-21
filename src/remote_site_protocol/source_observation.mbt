@@ -9,6 +9,7 @@ struct RemoteSourceObservation {
   task : Int32
   source : @publication.RunEvidenceValue
   input : @publication.RunEvidenceValue
+  source_snapshot : String?
   started_at : String
   completed_at : String
   wire : String
@@ -41,7 +42,7 @@ pub fn prepare_remote_source_observation(
   }
   let source_wire = @publication.run_evidence_value_json(source)
   let input_wire = @publication.run_evidence_value_json(input)
-  try {
+  let source_snapshot = try {
     let facts = evidence_decoded(
       @decode.open_object(
         evidence_root(
@@ -71,6 +72,9 @@ pub fn prepare_remote_source_observation(
       is Err(_) {
       raise EvidenceJsonStop
     }
+    @decode.lookup(facts, "snapshot_ref").bind(snapshot => {
+      @decode.text(snapshot).to_option()
+    })
   } catch {
     EvidenceJsonStop => return Err(InvalidDispatch)
   }
@@ -106,6 +110,7 @@ pub fn prepare_remote_source_observation(
     task,
     source,
     input,
+    source_snapshot,
     started_at,
     completed_at,
     wire,
@@ -194,6 +199,16 @@ pub fn remote_source_observation_json(
   value : RemoteSourceObservation,
 ) -> String {
   value.wire
+}
+
+///|
+/// Match the physical Source receipt retained for the exact checked task.
+pub fn remote_source_observation_matches_capture(
+  value : RemoteSourceObservation,
+  original_task : Int32,
+  snapshot_ref : String,
+) -> Bool {
+  value.task == original_task && value.source_snapshot == Some(snapshot_ref)
 }
 
 ///|

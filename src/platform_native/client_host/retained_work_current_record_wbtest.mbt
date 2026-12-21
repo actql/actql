@@ -57,6 +57,26 @@ test "Native retained work current observes cancellation performed by its curren
   }
   assert_true(record.cancellation_requested())
   assert_true(record.physical_start_claimed)
+  let reads = standalone_journal_access(database).reads
+  assert_true(
+    start.placed_cleanup_current(journal, request, "namespace-a", reads, () => {
+      true
+    }),
+  )
+  assert_false(
+    start.placed_cleanup_current(journal, request, "foreign-namespace", reads, () => {
+      true
+    }),
+  )
+  assert_false(
+    start.placed_cleanup_current(journal, request, "namespace-a", reads, () => {
+      false
+    }),
+  )
+  assert_true(
+    start.require_current(journal, request, () => true)
+    is Err(NeedsOriginalReconciliation),
+  )
   database.close_checked().unwrap()
 }
 

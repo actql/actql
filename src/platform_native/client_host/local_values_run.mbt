@@ -136,6 +136,7 @@ fn[Failure] NativeLocalJournalCapture::prepare_original_compiled_admission(
   ports : NativeLocalCompiledRunPorts[Failure],
   resident : Bool,
   allow_source_delegation~ : Bool = false,
+  file~ : NativeLocalFileRun? = None,
 ) -> Result[NativeLocalCompiledAdmission?, Failure] {
   let reference = selection.original.reference
   let scope = @host.client_request_authority_scope_cid(selection.request)
@@ -297,6 +298,12 @@ fn[Failure] NativeLocalJournalCapture::prepare_original_compiled_admission(
       Err(issue) => return Err((ports.refuse)(ConfigurationPreparation(issue)))
     }
   }
+  if reopened is None &&
+    file is Some(original) &&
+    selection.result_policy is Source &&
+    self.file_site_placement is Some(placement) {
+    original.bind_dispatch_request(run, placement)
+  }
   let managed = match (ports.adopt)(run) {
     Ok(originals) => originals
     Err(CallbackFailed(issue)) => return Err(issue)
@@ -357,6 +364,7 @@ fn[Failure] NativeLocalJournalCapture::accept_original_compiled_admission(
   candidate : NativeLocalCompiledAdmission,
   infer_materials : () -> @host.ClientLocalNodeInferFirstWriteMaterials?,
   source_delegation~ : @host.ClientSourceDelegationOriginal? = None,
+  file~ : NativeLocalFileRun? = None,
 ) -> Result[
   (NativeLocalValuesRunDefinition, NativeClientSubmittedIntentRecord)?,
   Failure,
@@ -386,9 +394,19 @@ fn[Failure] NativeLocalJournalCapture::accept_original_compiled_admission(
       managed~,
       infer_materials=materials,
       source_delegation~,
+      captured_task_materials=file.bind(original => {
+        original.dispatch_first_write()
+      }),
     ) {
-    Ok(ObserveWinningRun) => Ok(None)
-    Ok(AcceptedCompiledRun(accepted)) => Ok(Some((run, accepted)))
+    Ok(outcome) => {
+      if file is Some(original) {
+        original.finish_dispatch_admission(outcome is AcceptedCompiledRun(_))
+      }
+      match outcome {
+        ObserveWinningRun => Ok(None)
+        AcceptedCompiledRun(accepted) => Ok(Some((run, accepted)))
+      }
+    }
     Err(issue) => Err((ports.refuse)(Acceptance(issue)))
   }
 }
@@ -425,6 +443,7 @@ async fn[Output, Work, Failure] NativeLocalJournalCapture::prepare_original_loca
   ) -> Result[Work, Failure],
   special : NativeLocalSpecialRun[Output, Failure]?,
   resident~ : Array[NativeLocalCooperativeResidentSourceInstallation]?,
+  file~ : NativeLocalFileRun?,
 ) -> Result[NativeLocalPreparedRun[Output, Work], Failure] noraise {
   let compiled_selection : NativeLocalCompiledRunSelection = {
     original: selection.original,
@@ -476,6 +495,7 @@ async fn[Output, Work, Failure] NativeLocalJournalCapture::prepare_original_loca
       compiled_selection,
       compiled_ports,
       resident is Some(_),
+      file~,
       allow_source_delegation=delegation is Some(_),
     ) {
     Ok(None) => return (ports.observe)().map(value => Observed(value))
@@ -514,6 +534,7 @@ async fn[Output, Work, Failure] NativeLocalJournalCapture::prepare_original_loca
       original,
       infer_materials,
       source_delegation~,
+      file~,
     ) {
     Ok(None) => return (ports.observe)().map(value => Observed(value))
     Ok(Some(value)) => value
@@ -988,6 +1009,11 @@ pub async fn[Output, Failure] NativeLocalJournalCapture::run_original_local_work
       special,
       resident=if @host.prepared_client_acquisition_count(prepared) > 0 {
         inputs.resident.map(source => source.installations)
+      } else {
+        None
+      },
+      file=if has_sources && special is None {
+        inputs.file.map(value => value.original)
       } else {
         None
       },

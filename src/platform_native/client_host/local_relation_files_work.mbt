@@ -44,6 +44,17 @@ fn retire_managed_relation_file_ports(
 }
 
 ///|
+fn close_managed_file_site_children(held : Array[() -> Bool]) -> Bool {
+  while held.last() is Some(close) {
+    if !close() {
+      return false
+    }
+    ignore(held.pop())
+  }
+  true
+}
+
+///|
 /// Execute the complete original finite Query prefix with one Work/claim and
 /// one Common DAG. Each actual pending physical child remains cleanup-owned.
 pub async fn NativeLocalHostConnection::open_original_managed_relation_files_source_work(
@@ -64,6 +75,7 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
   model_results~ : NativeWholeModelResults? = None,
   yield_turn~ : async () -> Bool noraise = () => true,
   resumed~ : (NativeRecoveredWholeModelFiles, String)? = None,
+  select_placed~ : NativeLocalFileTaskPlacement? = None,
 ) -> Result[NativeClientRelationFileWork, NativeClientRelationFileWorkFailure] noraise {
   guard entry.access is Some(access) &&
     entry.payload is Some((prepared, compiled, definition)) else {
@@ -107,11 +119,8 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
   let pending : Ref[@row_file.NativeRelationFileFailure?] = Ref(None)
   let close_site_reads = () => {
     if site_reads is Some(held) {
-      while held.last() is Some(close) {
-        if !close() {
-          return false
-        }
-        ignore(held.pop())
+      if !close_managed_file_site_children(held) {
+        return false
       }
       site_reads = None
     }
@@ -522,6 +531,7 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
                 start: first,
                 managed,
                 failure: observed.failure,
+                placed: false,
               }),
             ),
           )
@@ -604,6 +614,7 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
     run,
     source_usage: pre_captured.map(value => value.0).unwrap_or(diagnostic_usage),
     execution: None,
+    placed_producer_closers: None,
     physical_children_closed: false,
     plan: ManagedSourceFileExecution(rows, entries, evidence_entries),
     entry,
@@ -618,6 +629,7 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
     publication_growing: false,
     publication_identity_issue: None,
     stopping: false,
+    placed_execution: false,
   }
   if resumed is Some(_) && access.source is ManagedWholeRelationFiles(_, inputs) {
     for index, capture in restored {
@@ -922,6 +934,30 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
       },
     }
   })
+  let observed_site = select_placed.map(placement => {
+    async fn(task) noraise { (placement.observe)(owner, task) }
+  })
+  let selected_site = select_placed.map(placement => {
+    (task, local_estimate) => {
+      let selected = (placement.select)(owner, task, local_estimate)
+      if selected is Ok(Some(_)) {
+        owner.placed_execution = true
+      }
+      selected
+    }
+  })
+  let failed_source = (failure : NativeLocalSourceReadFailure?) => {
+    guard start is FirstValuesStart(original) &&
+      (acquisition_failure is Some(_) || owner.placed_execution) else {
+      return None
+    }
+    Some(NativeLocalFailedSourceWork::{
+      start: original,
+      managed,
+      failure,
+      placed: owner.placed_execution,
+    })
+  }
   let tasks = if pre_captured is Some(_) {
     @local.prepare_installed_whole_source_values_scope(
       managed,
@@ -938,6 +974,8 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
       cleanup_ready~,
       prepare_task~,
       carrier_storage~,
+      select_placed=selected_site,
+      observe_placed=observed_site,
     )
   } else {
     @local.prepare_installed_pending_source_scope(
@@ -957,6 +995,8 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
       on_first_compute_yield~,
       keyed=keyed_input,
       carrier_storage~,
+      select_placed=selected_site,
+      observe_placed=observed_site,
     )
   }
   let progress = match tasks {
@@ -996,12 +1036,7 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
           issue,
           access=Some(access.base),
           entry=Some(entry),
-          failed_acquisition=if acquisition_failure is Some(_) &&
-            start is FirstValuesStart(start) {
-            Some({ start, managed, failure: diagnostic, })
-          } else {
-            None
-          },
+          failed_acquisition=failed_source(diagnostic),
           failed_initial_model=if model_results is Some(_) &&
             start is FirstValuesStart(start) {
             Some(start)
@@ -1013,6 +1048,7 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
             (if pre_captured is Some(_) {
               owner.close_children()
             } else {
+              owner.close_placed_file_producers() &&
               close_sources() &&
               retire_managed_relation_file_ports(access, prepared)
             })
@@ -1030,6 +1066,7 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
           issue,
           access=Some(access.base),
           entry=Some(entry),
+          failed_acquisition=failed_source(None),
           cleanup=Some(() => owner.close_children()),
         ),
       )

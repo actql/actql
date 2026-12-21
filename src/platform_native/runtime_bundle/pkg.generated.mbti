@@ -12,6 +12,10 @@ import {
 }
 
 // Values
+pub const RESIDENT_MAX_RUNTIME_BUNDLES : Int32 = 64
+
+pub const RESIDENT_MAX_RUNTIME_BUNDLE_OWNERS : Int32 = 1024
+
 pub fn admit_signed_bundle(@signature.Library, Array[NativeRuntimeBundleAuthority], String, String, String, String, String, String) -> Result[@remote_bundle.RemoteBundleManifest, NativeRuntimeBundleIssue]
 
 pub fn begin_native_bundle_component_digest() -> NativeRuntimeBundleComponentDigest
@@ -32,11 +36,15 @@ pub fn native_bundle_component_source_root(NativeRuntimeBundleComponentSource) -
 
 pub fn open_runtime_bundle_store(@sqlite.Library, @signature.Library, String, Array[NativeRuntimeBundleAuthority], String, Int64, Int32, Int32, Int64) -> Result[NativeRuntimeBundleStore, NativeRuntimeBundleStoreIssue]
 
-pub fn open_runtime_bundle_store_with_custody(@sqlite.Library, @signature.Library, String, Array[NativeRuntimeBundleAuthority], String, Int64, Int32, Int32, Int64) -> Result[NativeRuntimeBundleStore, NativeRuntimeBundleStoreOpenError]
+pub fn open_runtime_bundle_store_with_custody(@sqlite.Library, @signature.Library, String, Array[NativeRuntimeBundleAuthority], String, Int64, Int32, Int32, Int64, existing_catalog_only? : Bool) -> Result[NativeRuntimeBundleStore, NativeRuntimeBundleStoreOpenError]
 
 pub fn open_runtime_bundle_store_with_trust(@sqlite.Library, @signature.Library, String, Array[NativeRuntimeBundleTrust], String, Int64, Int32, Int32, Int64) -> Result[NativeRuntimeBundleStore, NativeRuntimeBundleStoreIssue]
 
 pub fn open_runtime_bundle_store_with_trust_and_custody(@sqlite.Library, @signature.Library, String, Array[NativeRuntimeBundleTrust], String, Int64, Int32, Int32, Int64) -> Result[NativeRuntimeBundleStore, NativeRuntimeBundleStoreOpenError]
+
+pub fn open_runtime_bundle_store_with_trust_and_ports(NativeRuntimeBundleOpenPorts, @signature.Library, String, Array[NativeRuntimeBundleTrust], String, Int64, Int32, Int32, Int64, existing_catalog_only? : Bool) -> Result[NativeRuntimeBundleStore, NativeRuntimeBundleStoreOpenError]
+
+pub fn read_native_runtime_bundle_trust(Bytes, (String, Int64) -> String?) -> Result[Array[NativeRuntimeBundleTrust], NativeRuntimeBundleIssue]
 
 // Errors
 
@@ -74,6 +82,11 @@ pub struct NativeRuntimeBundleComponentSource {
   offset : Int64
 }
 
+pub(all) enum NativeRuntimeBundleDatabaseOpenError {
+  DatabaseRefused(@sqlite.NativeSqliteIssue)
+  DatabaseCleanupRequired(@sqlite.NativeSqliteOpenFailure)
+}
+
 pub(all) struct NativeRuntimeBundleHoldReceipt {
   binding_cid : String
   runtime_bundle_cid : String
@@ -106,6 +119,11 @@ pub(all) enum NativeRuntimeBundleIssue {
   Signature(@signature.NativeSignatureIssue)
 }
 
+pub(all) struct NativeRuntimeBundleOpenPorts {
+  root : (String) -> Result[@filesystem.Root, @filesystem.NativeRootOpenFailure]
+  database : (String, Int64) -> Result[@sqlite.Database, NativeRuntimeBundleDatabaseOpenError]
+}
+
 pub(all) enum NativeRuntimeBundleProcessAcquireError {
   RefusedBeforeHolding(NativeRuntimeBundleStoreIssue)
   HoldingUnconfirmed(NativeRuntimeBundleStoreIssue)
@@ -129,7 +147,7 @@ pub(all) struct NativeRuntimeBundleSnapshot {
 
 type NativeRuntimeBundleStore
 pub fn NativeRuntimeBundleStore::acquire_active_component(Self, String, String, String) -> Result[NativeActiveRuntimeBinding, NativeRuntimeBundleStoreIssue]
-pub fn NativeRuntimeBundleStore::acquire_active_component_with_custody(Self, String, String, String) -> Result[NativeActiveRuntimeBinding, NativeRuntimeBundleProcessAcquireError]
+pub fn NativeRuntimeBundleStore::acquire_active_component_with_custody(Self, String, String, String, expected_runtime_bundle_cid? : String) -> Result[NativeActiveRuntimeBinding, NativeRuntimeBundleProcessAcquireError]
 pub fn NativeRuntimeBundleStore::activate(Self, String) -> Result[NativeRuntimeBundleSnapshot, NativeRuntimeBundleStoreIssue]
 pub fn NativeRuntimeBundleStore::active(Self) -> Result[NativeRuntimeBundleSnapshot?, NativeRuntimeBundleStoreIssue]
 pub fn NativeRuntimeBundleStore::active_component_source(Self, NativeActiveRuntimeBinding, String) -> Result[NativeRuntimeBundleComponentSource, NativeRuntimeBundleStoreIssue]

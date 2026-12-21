@@ -112,7 +112,7 @@
   {"name":"site_effect_row_receipt","role":"Run","key":"Effect receipt CID","owner":"Native Site Effect ledger"},
   {"name":"coordinator_dispatch","role":"Run","key":"Dispatch attempt identity","owner":"Native Coordinator Journal"},
   {"name":"coordinator_dispatch_delivery","role":"Run","key":"Same original attempt as coordinator_dispatch","owner":"Native Coordinator Journal"},
-  {"name":"native_coordinator_output","role":"Run","key":"Literal plan or result in the dispatch output database","owner":"Native Coordinator command"},
+  {"name":"native_coordinator_output","role":"Run","key":"Dispatch and Result occurrence in the original Run database, or literal plan or result in the standalone output database","owner":"Coordinator output Journal"},
   {"name":"remote_transfer","role":"BothByRow","key":"Transfer request Journal identity","owner":"Native Remote Transfer Journal","controlRows":"Independent transfer admitted by its request identity, with no owning Run","runRows":"Run output transfer linked to the original dispatch by its request"},
   {"name":"remote_transfer_store_use","role":"BothByRow","key":"Store-use CID","owner":"Native Remote Transfer Journal","controlRows":"Store use issued for an independent transfer, linked by its request","runRows":"Store use linked to a Run's output transfer, at the same key shape"},
   {"name":"remote_transfer_destination_use","role":"BothByRow","key":"Transfer request Journal identity","owner":"Native Remote Transfer Journal","controlRows":"Destination use for an independent transfer, joined to remote_transfer by the request key","runRows":"Destination use joined by the same key to the original Run's transfer"},

@@ -258,6 +258,22 @@ test "completed Source candidate preserves original bytes and rejects substituti
     @remote_site_protocol.remote_source_observation_projection(candidate),
   )
   assert_true(
+    @remote_site_protocol.remote_source_observation_matches_capture(
+      restored, 0, "snapshot-1",
+    ),
+  )
+  assert_false(
+    @remote_site_protocol.remote_source_observation_matches_capture(
+      restored, 1, "snapshot-1",
+    ),
+  )
+  let other_capture = source_observation_fixture(request, snapshot="snapshot-2")
+  assert_false(
+    @remote_site_protocol.remote_source_observation_matches_capture(
+      other_capture, 0, "snapshot-1",
+    ),
+  )
+  assert_true(
     @remote_site_protocol.admit_remote_source_observation_json(
       wire,
       coordinator_request("source-observation-foreign", 62),

@@ -41,7 +41,7 @@ pub(all) struct NativeRemoteStandardTransferBindingLimits {
 /// row-wire, completion, and capture decisions remain in this package.
 struct NativeRemoteStandardPhysicalSource {
   request_cid : String
-  input_binding_cid : String
+  input_binding_cid : String?
   available : () -> Bool
   stream : (Int32, (Int32, Bytes) -> Result[Unit, String]) -> Result[
     Unit,
@@ -275,7 +275,7 @@ pub fn register_native_remote_standard_physical_source(
 ) -> NativeRemoteStandardPhysicalSource {
   {
     request_cid: @transfer.request_cid(input.request),
-    input_binding_cid: @remote.remote_input_binding_cid(input.binding),
+    input_binding_cid: Some(@remote.remote_input_binding_cid(input.binding)),
     available,
     stream,
     release,
@@ -520,7 +520,33 @@ fn prepare_native_remote_standard_output_admission(
   NativeRemoteStandardPhysicalAdmission,
   NativeRemoteStandardInputFailure,
 ] {
-  let request = input.request
+  let binding = @remote.remote_input_binding_cid(input.binding)
+  prepare_native_remote_standard_manifest_admission(
+    input.request,
+    physical,
+    Some(binding),
+    codec,
+    preparation,
+    target,
+    capture,
+    limits,
+  )
+}
+
+///|
+fn prepare_native_remote_standard_manifest_admission(
+  request : @transfer.RemoteTransferRequest,
+  physical : NativeRemoteStandardPhysicalSource,
+  input_binding : String?,
+  codec : NativeRemoteStandardRowCodec,
+  preparation : @execution.CompletionPreparation,
+  target : @pipeline.Target,
+  capture : (@query.QuerySequence, @context.ProgramSourceIdentity)?,
+  limits : NativeRemoteStandardTransferSourceLimits,
+) -> Result[
+  NativeRemoteStandardPhysicalAdmission,
+  NativeRemoteStandardInputFailure,
+] {
   let token : NativeRemoteTransferSourceToken = {
     physical,
     active: true,
@@ -539,8 +565,7 @@ fn prepare_native_remote_standard_output_admission(
     return Err(transfer_source_failure(Some(token), InvalidProfile))
   }
   if physical.request_cid != @transfer.request_cid(request) ||
-    physical.input_binding_cid !=
-    @remote.remote_input_binding_cid(input.binding) ||
+    physical.input_binding_cid != input_binding ||
     !(physical.available)() {
     return Err(transfer_source_failure(Some(token), InvalidProfile))
   }

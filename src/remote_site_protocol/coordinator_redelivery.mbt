@@ -6,6 +6,15 @@ pub fn coordinator_delivery_envelope_json(
   request : DispatchRequest,
   body : String,
 ) -> Result[String, DispatchIssue] {
+  admit_coordinator_delivery_envelope(request, body).map(_ => body)
+}
+
+///|
+/// Admit the same immutable envelope for its typed original dispatch and input.
+pub fn admit_coordinator_delivery_envelope(
+  request : DispatchRequest,
+  body : String,
+) -> Result[RemotePollDispatch, DispatchIssue] {
   let delivery = match admit_remote_poll_dispatch_json(body) {
     Ok(value) => value
     Err(issue) => return Err(issue)
@@ -19,7 +28,7 @@ pub fn coordinator_delivery_envelope_json(
     None => remote_poll_dispatch_json(request, delivery.binding)
   }
   match canonical {
-    Ok(value) if value == body => Ok(body)
+    Ok(value) if value == body => Ok(delivery)
     _ => Err(InvalidDispatch)
   }
 }

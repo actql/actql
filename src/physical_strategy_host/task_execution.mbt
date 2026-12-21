@@ -353,41 +353,184 @@ pub fn[I, T] start_captured_managed_execution(
     }
     Ok((payload, hooks)) => {
       run.managed_strategy_revisions[task] = strategy_before_start
-      let execution : TaskExecution = {
-        owner: run.offer_owner,
+      let execution = register_captured_managed_execution(
+        run,
         task,
-        registration_key: @connector.capability_registration_selection_key(
+        @connector.capability_registration_selection_key(
           @connector.managed_fixed_compute_candidate_registration(candidate),
         ),
         reservation,
-        retained_bytes: Some(fn() {
+        scratch,
+        admitted_inputs,
+        numeric,
+        hooks,
+        fn() {
           match @connector.prepared_managed_execution_retained_bytes(prepared) {
             Ok(bytes) => Ok(bytes)
             Err(Candidate(issue)) => Err(Compute(issue))
             Err(Implementation(issue)) => Err(issue)
           }
-        }),
-        scratch,
-        hooks: Some(hooks),
-        execution_settled: false,
-        disposed: false,
-        cleanup_observation: CleanupReady,
-        failed_holding: None,
-        resident: None,
-        attempt: @execution.issue_managed_execution_attempt(),
-        admitted_managed_inputs: Some(admitted_inputs),
-        numeric,
-        numeric_captures: [],
-        numeric_pending: [],
-        numeric_occurrence_counts: Array::make(numeric.length(), None),
-        numeric_sealed: false,
-        output_workspace_attached: false,
-      }
-      run.executions[task] = Some(execution)
-      run.running = Some((task, execution))
+        },
+      )
       Ok((payload, execution))
     }
   }
+}
+
+///|
+/// This retained File route has one acquired Source and uses the common
+/// profile without an implementation-specific numeric or output ceiling.
+pub fn captured_coordinator_file_execution_supported(
+  run : CapturedDAG,
+  task : Int32,
+  request : @connector.ManagedFixedComputeRequest[Int32],
+) -> Bool {
+  let first = captured_compute_first_task(run)
+  next_captured_task(run) == Some(task) &&
+  captured_next_managed_producers(run) is [source] &&
+  source >= 0 &&
+  source < first &&
+  run.graph.owners_at(task) is Some(owner) &&
+  physical_equal(owner, @connector.managed_fixed_compute_request_owner(request)) &&
+  run.managed_selections[task] is None &&
+  run.executions[task] is None &&
+  run.failure is None &&
+  run.strategy is None &&
+  run.searched_generation is None &&
+  captured_mixed_managed_inputs_match(
+    run,
+    task,
+    @connector.managed_fixed_compute_request_bindings(request),
+  ) &&
+  select_task_numeric_reductions_from_declarations(run, task, []) is Some(_) &&
+  run.join_limits[task].is_empty() &&
+  run.interval_search_limits[task].is_empty() &&
+  run.asof_search_limits[task].is_empty() &&
+  run.aggregate_limits[task].is_empty() &&
+  run.analytic_envelopes[task].is_empty()
+}
+
+///|
+/// Reserve the installed Coordinator's checked File slot. The Coordinator
+/// owns dispatch after the input receipt, and supplies its own lifecycle.
+/// The registration key describes the already selected Site implementation.
+pub fn start_captured_coordinator_file_execution(
+  run : CapturedDAG,
+  task : Int32,
+  request : @connector.ManagedFixedComputeRequest[Int32],
+  registration_key : String,
+  capacity : @connector.ExecutionCapacity,
+  current : () -> Bool,
+  hooks : @connector.ExecutionLifecycleOperations[RunIssue],
+  retained_bytes : () -> Result[Int64, RunIssue],
+) -> Result[TaskExecution, RunIssue] {
+  if run.stopped {
+    return Err(Stopped)
+  }
+  if next_captured_task(run) != Some(task) {
+    return Err(NotReady)
+  }
+  if !captured_coordinator_file_execution_supported(run, task, request) {
+    return Err(ForeignCandidate)
+  }
+  let inputs = @connector.managed_fixed_compute_request_bindings(request)
+  let {
+    transfer_bytes,
+    retained_bytes: retained,
+    scratch_bytes,
+    execution_bytes,
+  } = capacity
+  if transfer_bytes < 0L ||
+    retained < 0L ||
+    scratch_bytes < 0L ||
+    execution_bytes < scratch_bytes {
+    return Err(Physical(InvalidLimits))
+  }
+  let generation = run.generation
+  let still_selected = () => {
+    current() &&
+    run.generation == generation &&
+    next_captured_task(run) == Some(task) &&
+    run.managed_selections[task] is None &&
+    run.executions[task] is None &&
+    run.failure is None &&
+    run.strategy is None &&
+    run.searched_generation is None
+  }
+  if !still_selected() {
+    return Err(NotReady)
+  }
+  if !consume_task_activation(run, task) {
+    return Err(ActivationNotAuthorized)
+  }
+  let reservation = match
+    @resources.reserve_attempt(
+      run.ledger,
+      transfer_bytes,
+      retained,
+      execution_bytes,
+      quantities=@resources.quantity_neutral_amounts(run.ledger),
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(Physical(issue))
+  }
+  if !still_selected() {
+    return @resources.settle_reservation(run.ledger, reservation)
+      .map_err(issue => Physical(issue))
+      .bind(_ => Err(NotReady))
+  }
+  Ok(
+    register_captured_managed_execution(
+      run,
+      task,
+      registration_key,
+      reservation,
+      scratch_bytes,
+      inputs,
+      [],
+      hooks,
+      retained_bytes,
+    ),
+  )
+}
+
+///|
+fn register_captured_managed_execution(
+  run : CapturedDAG,
+  task : Int32,
+  registration_key : String,
+  reservation : @resources.Reservation,
+  scratch : Int64,
+  admitted_inputs : Array[@execution.ManagedInputBinding],
+  numeric : Array[TaskNumericReduction],
+  hooks : @connector.ExecutionLifecycleOperations[RunIssue],
+  retained_bytes : () -> Result[Int64, RunIssue],
+) -> TaskExecution {
+  let execution : TaskExecution = {
+    owner: run.offer_owner,
+    task,
+    registration_key,
+    reservation,
+    retained_bytes: Some(retained_bytes),
+    scratch,
+    hooks: Some(hooks),
+    execution_settled: false,
+    disposed: false,
+    cleanup_observation: CleanupReady,
+    failed_holding: None,
+    resident: None,
+    attempt: @execution.issue_managed_execution_attempt(),
+    admitted_managed_inputs: Some(admitted_inputs),
+    numeric,
+    numeric_captures: [],
+    numeric_pending: [],
+    numeric_occurrence_counts: Array::make(numeric.length(), None),
+    numeric_sealed: false,
+    output_workspace_attached: false,
+  }
+  run.executions[task] = Some(execution)
+  run.running = Some((task, execution))
+  execution
 }
 
 ///|
@@ -570,6 +713,18 @@ pub fn task_execution_managed_attempt(
   } else {
     None
   }
+}
+
+///|
+/// Lend the exact ordered inputs admitted when this task reserved its attempt.
+pub fn task_execution_managed_input_bindings(
+  run : CapturedDAG,
+  execution : TaskExecution,
+) -> Array[@execution.ManagedInputBinding]? {
+  if !captured_task_execution_current(run, execution.task, execution) {
+    return None
+  }
+  execution.admitted_managed_inputs.map(inputs => inputs.copy())
 }
 
 ///|
@@ -827,6 +982,20 @@ pub fn task_execution_numeric_reduction_member_cid(
 fn task_execution_matches(run : CapturedDAG, execution : TaskExecution) -> Bool {
   run.executions.get(execution.task).bind(x => x) is Some(owned) &&
   physical_equal(owned, execution)
+}
+
+///|
+/// Observe the exact active execution of a checked slot. A task's retained
+/// registration can still be read after it has stopped.
+pub fn captured_task_execution_current(
+  run : CapturedDAG,
+  task : Int32,
+  execution : TaskExecution,
+) -> Bool {
+  !run.stopped &&
+  run.running is Some((active, original)) &&
+  active == task &&
+  physical_equal(original, execution)
 }
 
 ///|
@@ -1391,4 +1560,31 @@ pub fn refresh_task_execution_cleanup(
     return Err(InvalidCharge)
   }
   release_task_execution(run, execution)
+}
+
+///|
+/// Retire one closed execution using the installed Site's stop observation.
+/// A later cleanup turn only checks its still-held scratch and output.
+pub fn reclaim_closed_task_execution(
+  run : CapturedDAG,
+  execution : TaskExecution,
+  observe_stopped : () -> Bool,
+) -> Result[Bool, @resources.LedgerIssue] {
+  if !physical_equal(execution.owner, run.offer_owner) {
+    return Err(ForeignOwner)
+  }
+  if !execution.disposed {
+    return Err(InvalidCharge)
+  }
+  if execution.execution_settled {
+    return refresh_task_execution_cleanup(run, execution)
+  }
+  let stopped = observe_stopped()
+  if execution.execution_settled {
+    return refresh_task_execution_cleanup(run, execution)
+  }
+  if !stopped {
+    return Ok(false)
+  }
+  settle_task_execution(run, execution, true).map(_ => execution.hooks is None)
 }

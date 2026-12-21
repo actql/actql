@@ -171,26 +171,6 @@ priv enum LocalManagedRelationInput[T] {
 }
 
 ///|
-fn bind_physical_operation_input(
-  run : @strategy.CapturedDAG,
-  index : Int32,
-  binding : @execution.ManagedInputBinding,
-) -> @execution.ManagedInputBinding? {
-  match @strategy.captured_next_managed_operation_input(run, index) {
-    Some((step, operation_input)) =>
-      @strategy.graph_task_owner(
-        @strategy.captured_dag_graph(run),
-        @strategy.next_captured_task(run).unwrap(),
-      ).bind(owner => {
-        @execution.managed_input_binding_for_operation(
-          binding, owner, step, operation_input,
-        )
-      })
-    None => Some(binding)
-  }
-}
-
-///|
 pub struct LocalManagedInputTransfer[T] {
   // The checked DAG port can differ from the receiver projection index.
   graph_input : Int32
@@ -768,7 +748,7 @@ pub fn[T] prepare_local_managed_dispatch_with_outputs(
         let relation_index = relation_inputs.length()
         relation_inputs.push(OrdinaryRelationInput(value))
         provider_inputs.push(PreparedRelation(relation_index))
-        guard bind_physical_operation_input(
+        guard @strategy.captured_managed_operation_input_binding(
             installed.run,
             index,
             @execution.ordinary_relation_input_binding(value),
@@ -794,7 +774,7 @@ pub fn[T] prepare_local_managed_dispatch_with_outputs(
         }
         relation_inputs.push(SuppliedRelationInput(value))
         provider_inputs.push(PreparedSupplied(value))
-        guard bind_physical_operation_input(
+        guard @strategy.captured_managed_operation_input_binding(
             installed.run,
             index,
             @execution.supplied_relation_input_binding(value),
@@ -818,7 +798,7 @@ pub fn[T] prepare_local_managed_dispatch_with_outputs(
             let relation_index = relation_inputs.length()
             relation_inputs.push(ManagedRelationInput(index, value))
             provider_inputs.push(PreparedRelation(relation_index))
-            guard bind_physical_operation_input(
+            guard @strategy.captured_managed_operation_input_binding(
                 installed.run,
                 index,
                 @execution.managed_relation_input_binding(value),

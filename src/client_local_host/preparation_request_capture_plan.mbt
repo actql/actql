@@ -36,6 +36,7 @@ pub fn[I] prepare_request_installed_capture_inventory(
   module_limits~ : @publication_host.ClientPureCompilationLimits? = None,
   construct_invocation~ : ((@publication_host.ClientRunCompilation) -> ClientInstalledCapturePlanInvocation?)? = None,
   current~ : () -> Unit = () => (),
+  dispatch_materials~ : ClientCapturedTaskMaterialsSelection? = None,
 ) -> Unit raise ClientRequestCapturePlanIssue {
   prepare_request_installed_capture_module(
     owner,
@@ -68,6 +69,7 @@ pub fn[I] prepare_request_installed_capture_inventory(
     module_limits~,
     construct_invocation~,
     current~,
+    dispatch_materials~,
   )
 }
 
@@ -91,6 +93,7 @@ pub fn[I] prepare_request_installed_capture_module(
   module_limits~ : @publication_host.ClientPureCompilationLimits? = None,
   construct_invocation~ : ((@publication_host.ClientRunCompilation) -> ClientInstalledCapturePlanInvocation?)? = None,
   current~ : () -> Unit = () => (),
+  dispatch_materials~ : ClientCapturedTaskMaterialsSelection? = None,
 ) -> Unit raise ClientRequestCapturePlanIssue {
   guard owner.input is Some(original) &&
     physical_equal(original, input) &&
@@ -188,6 +191,7 @@ pub fn[I] prepare_request_installed_capture_module(
     compilation_limits=limits,
     provider_factory~,
     invocation~,
+    dispatch_materials~,
   ) catch {
     issue => raise Module(issue)
   }

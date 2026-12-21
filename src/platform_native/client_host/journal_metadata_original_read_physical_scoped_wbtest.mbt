@@ -903,6 +903,40 @@ fn native_business_journal_loan_case(
       arena.observe_domain_retained_execution_scope(execution)
       is Ok(@resources.RetainedReadUnentered),
     )
+    operation.enter_business_from_original_read().unwrap()
+    defer (if operation.receiver.borrowed_read {
+      operation.return_business_to_original_read() |> ignore
+    })
+    let write_on_original = () => {
+      operation.with_publisher_journal_entries(
+        (_, _) => Err(SelectionMismatch),
+        (host, operations, _) => {
+          host.journal
+          .transaction_with_reads(() => Ok(()), reads=Some(operations.reads))
+          .map_err(issue => Journal(issue))
+        },
+      )
+    }
+    operation.with_original_file_delivery_read(write_on_original).unwrap()
+    assert_false(bridge.pending_scope().unwrap())
+    assert_true(
+      arena.observe_domain_retained_execution_scope(execution)
+      is Ok(@resources.RetainedReadEntered),
+    )
+    assert_true(
+      operation.with_original_file_delivery_read(fn() -> Result[
+        Unit,
+        NativeLocalPublisherBindingIssue,
+      ] {
+        write_on_original().bind(_ => Err(AuthorizationDenied))
+      })
+      is Err(Delivery(AuthorizationDenied)),
+    )
+    assert_true(
+      arena.observe_domain_retained_execution_scope(execution)
+      is Ok(@resources.RetainedReadEntered),
+    )
+    operation.return_business_to_original_read().unwrap()
     if check_scope_reuse {
       let result = capture.with_current_adoption_material_in_original_read((
         _,
