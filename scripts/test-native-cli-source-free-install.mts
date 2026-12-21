@@ -34,7 +34,7 @@ import {observeNativeResourceOperatorShape} from './native-source-free-resource-
 import {observeNativeUnionRows, observeNativeUnionRowPolicy} from './native-cli-union-rows.mjs';
 import {sealedResultCases, sealedResultProgram, verifySealedResultIdentity, verifySealedResultRows} from './fixtures/sealed-result-replay.mjs';
 import {nativeModelTerminalCases, nativeStandardModelApiModes,
-  observeInstalledNativeModel} from './native-cli-model-scenario.mjs';
+  observeInstalledModel} from './native-cli-model-scenario.mjs';
 import {assertRelationEqualityRows, groupedCountCapacityProgram, groupedCountCapacityRows,
   relationCountCapacityProgram, relationEqualityCapacityProgram, relationExecutionByteCapacityProgram}
   from './fixtures/relation-count-capacity.mjs';
@@ -2003,13 +2003,13 @@ async function observeInstalledSourceFree(input: string, observationPath: string
         prepareProject: (project: string, additionalResultNames: readonly string[] = []) => prepareNativeNumericOperator({project, assets: numericAssets,
           libraries: numericLibraries, runtimeWire, maxRows: 16, additionalResultNames: ['answer', ...additionalResultNames]}),
       };
-      const standalone = await observeInstalledNativeModel({...installedModel, root: join(root, 'controlled-model'),
+      const standalone = await observeInstalledModel({...installedModel, root: join(root, 'controlled-model'),
         referenceControl: requireModelTerminal});
-      const joined = await observeInstalledNativeModel({...installedModel, root: join(root, 'controlled-model-joined'),
+      const joined = await observeInstalledModel({...installedModel, root: join(root, 'controlled-model-joined'),
         joinedFile: true});
-      const named = await observeInstalledNativeModel({...installedModel, root: join(root, 'controlled-model-named-results'),
+      const named = await observeInstalledModel({...installedModel, root: join(root, 'controlled-model-named-results'),
         joinedFile: true, includeReview: true, prepareProject: project => installedModel.prepareProject(project, ['review'])});
-      const fileEffect = await observeInstalledNativeModel({...installedModel,
+      const fileEffect = await observeInstalledModel({...installedModel,
         root: join(root, 'controlled-file-model-effect'), fileModelEffect: true,
         prepareProject: project => prepareNativeNumericOperator({project, assets: numericAssets,
           libraries: numericLibraries, runtimeWire, maxRows: 100}),
@@ -2017,11 +2017,11 @@ async function observeInstalledSourceFree(input: string, observationPath: string
       const terminal = [];
       if (requireModelTerminal) {
         for (const scenario of nativeModelTerminalCases) {
-          terminal.push(await observeInstalledNativeModel({...installedModel,
+          terminal.push(await observeInstalledModel({...installedModel,
             root: join(root, `controlled-model-terminal-${scenario.status}`), terminal: scenario}));
         }
       }
-      const fileEffectTerminal = requireModelTerminal ? await observeInstalledNativeModel({...installedModel,
+      const fileEffectTerminal = requireModelTerminal ? await observeInstalledModel({...installedModel,
         root: join(root, 'controlled-file-model-effect-terminal'), fileModelEffect: true,
         terminal: {...nativeModelTerminalCases[0], items: 1},
         prepareProject: project => prepareNativeNumericOperator({project, assets: numericAssets,
@@ -2030,27 +2030,27 @@ async function observeInstalledSourceFree(input: string, observationPath: string
       const dependent = [];
       const standardProviderFailures = [];
       const standardProviders = requireDependentModel ?
-        await observeInstalledNativeModel({...installedModel, root: join(root, 'controlled-standard-providers'),
+        await observeInstalledModel({...installedModel, root: join(root, 'controlled-standard-providers'),
           joinedFile: true, standardProviderPair: true}) : undefined;
       if (requireDependentModel) {
         for (const mode of ['completed', 'rate-limited', 'lost-reply'] as const) {
-          dependent.push(await observeInstalledNativeModel({...installedModel,
+          dependent.push(await observeInstalledModel({...installedModel,
             root: join(root, `controlled-dependency-${mode}`), dependent: mode}));
         }
         for (const standardApiMode of nativeStandardModelApiModes) {
-          standardProviderFailures.push(await observeInstalledNativeModel({...installedModel,
+          standardProviderFailures.push(await observeInstalledModel({...installedModel,
             root: join(root, `controlled-${standardApiMode}-lost-reply`), dependent: 'lost-reply', standardApiMode}));
           for (const scenario of nativeModelTerminalCases.filter(({status}) => status === 429 || status === 503)) {
-            standardProviderFailures.push(await observeInstalledNativeModel({...installedModel,
+            standardProviderFailures.push(await observeInstalledModel({...installedModel,
               root: join(root, `controlled-${standardApiMode}-${scenario.status}`), terminal: scenario, standardApiMode}));
           }
         }
       }
       const standardProviderMismatch = requireDependentModel ?
-        await observeInstalledNativeModel({...installedModel, root: join(root, 'controlled-provider-kind-mismatch'),
+        await observeInstalledModel({...installedModel, root: join(root, 'controlled-provider-kind-mismatch'),
           standardApiMode: 'anthropic-messages', mismatchedProviderKind: true}) : undefined;
       const queryEndpointRefusal = requireDependentModel ?
-        await observeInstalledNativeModel({...installedModel, root: join(root, 'controlled-query-endpoint-refusal'),
+        await observeInstalledModel({...installedModel, root: join(root, 'controlled-query-endpoint-refusal'),
           queryEndpoint: true}) : undefined;
       return {...standalone, joined, named, fileEffect, ...(requireModelTerminal ? {terminal, fileEffectTerminal} : {}),
         ...(requireDependentModel ? {dependent, standardProviders, standardProviderFailures,

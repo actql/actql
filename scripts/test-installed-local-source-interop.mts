@@ -1,6 +1,6 @@
 // Cross-process acceptance against an already prepared, same-version consumer.
 import assert from 'node:assert/strict';
-import {execFileSync, spawnSync} from 'node:child_process';
+import {execFile, execFileSync, spawnSync} from 'node:child_process';
 import {mkdir, readdir, readFile, rename, stat, writeFile} from 'node:fs/promises';
 import {createRequire} from 'node:module';
 import {tmpdir} from 'node:os';
@@ -8,17 +8,22 @@ import {setTimeout as delay} from 'node:timers/promises';
 import {basename, dirname, isAbsolute, join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import {fileURLToPath} from 'node:url';
+import {promisify} from 'node:util';
 import {admitInstalledNativeArtifact} from './native-cli-artifact-reader.mjs';
 import {runInstalledSaveCancellationReplay} from './native-save-cancellation-scenario.mjs';
 import {canonicalText} from './check-canonical-json.mjs';
-import {nativeLocalAdoptionRuntimeForTest} from './fixtures/native-local-adoption.mjs';
+import {adoptNativeLocalForTest, nativeLocalAdoptionRuntimeForTest} from './fixtures/native-local-adoption.mjs';
 import {checkTerminalMockRows, terminalMockScenario}
   from '../adapters/host-node/fixtures/mock-project-terminal-public.mjs';
 import {nativeJoinedFileInput} from './fixtures/native-joined-model-run.mjs';
 import {projectInitialAdoptionArguments} from '../packages/native-cli/lib/project-scaffold.mjs';
 import {after as effectAfter, before as effectBefore, definition as effectDefinition, files as effectFiles}
   from '../adapters/host-node/fixtures/mock-nullable-update.fixture.mjs';
-import {nativeFixtureContractCid} from './fixtures/native-finite-run-policy.mjs';
+import {nativeFiniteRunPolicyFixture, nativeFixtureContractCid} from './fixtures/native-finite-run-policy.mjs';
+import {writeAdoptedModelAuthorization} from './fixtures/adopted-model-authorization.mjs';
+import {observeInstalledModel} from './native-cli-model-scenario.mjs';
+import {prepareNativeNumericOperator} from './test-native-cli-source-free-install.mjs';
+import {admitInstalledLocalRuntime} from '../packages/native-cli/lib/local-runtime.mjs';
 import {observeSiblingResultReaders, observeTwoSourceProvider} from './fixtures/public-query-input.mjs';
 import {checkoutState} from './packed-client-packages.mjs';
 import {createOwnedScratch} from './owned-scratch.mjs';
@@ -42,6 +47,7 @@ assert.equal(sdkArtifact.localRuntime.sha256, artifact.localRuntime?.sha256);
 const {DuckDBInstance}: typeof import('@duckdb/node-api') =
   createRequire(join(localNode, 'package.json'))('@duckdb/node-api');
 const cli = join(consumer, 'node_modules/actql/bin/actql.mjs');
+const execFileAsync = promisify(execFile);
 const scratch = await createOwnedScratch({parent: tmpdir(), prefix: 'actql-installed-source-interop-',
   label: 'Installed Local Source interoperability', digests: () => ['report.json']});
 const report: object[] = [];
@@ -1553,6 +1559,144 @@ async function checkLocalOpening(root: string) {
   assert.equal(current.ino, metadata.ino);
 }
 
+const joinedModelClient = String.raw`
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {createServer} from 'node:https';
+import {dirname, join} from 'node:path';
+import {connect} from '@actql/node';
+const [project, phase, input, mode, certificate] = process.argv.slice(1);
+process.chdir(project);
+let host, listener, client;
+try {
+  const local = {mode: 'local', owner: 'local', durability: 'durable', installation: {directory: project}};
+  if (mode === 'remote') {
+    const {openInstalledRemoteHttpHost} = await import('@actql/local-node/http-host');
+    const account = await readFile(join(project, 'source/account.json'));
+    const principal = 'numeric-operator';
+    host = await openInstalledRemoteHttpHost({directory: project,
+      authenticate: header => header === 'Bearer fixture-joined-model' ? principal : undefined,
+      authorization: {principal, connection: 'cli', realization: 'https-source-query',
+        currentAccount: subject => subject === principal ? account : undefined}});
+    listener = createServer({key: await readFile(join(dirname(certificate), 'key.pem')),
+      cert: await readFile(certificate)}, host.handler);
+    await new Promise((resolve, reject) => {listener.once('error', reject); listener.listen(0, '127.0.0.1', resolve);});
+  }
+  client = await connect(listener === undefined ? local : {mode: 'remote', durability: 'durable',
+    token: 'fixture-joined-model', endpoint: 'https://127.0.0.1:' + listener.address().port + '/'});
+  const original = JSON.parse(await readFile(input, 'utf8'));
+  const run = phase === 'submit' ? await client.start(original) : await client.attach(original);
+  const state = await run.wait({signal: AbortSignal.timeout(15000)});
+  assert.equal(state.status, 'succeeded', JSON.stringify(state));
+  console.log(JSON.stringify({ref: run.ref, rows: await run.result('answer').all()}));
+} finally {
+  try {await client?.close();}
+  finally {
+    if (listener?.listening) {
+      listener.closeAllConnections();
+      await new Promise((resolve, reject) => listener.close(error => error ? reject(error) : resolve()));
+    }
+    await host?.close();
+  }
+}
+`;
+
+async function adoptJoinedModelClient(project: string, runtime: string, environment: NodeJS.ProcessEnv, https: boolean) {
+  const source = join(project, 'source');
+  await mkdir(source, {mode: 0o700});
+  const read = async (directory: string, name: string) => JSON.parse(await readFile(join(directory, name), 'utf8'));
+  const configuration = await read(project, 'operator.json');
+  const local = configuration.native.local;
+  const credentials = await Promise.all(local.model_http_installations.map(async (installation: {credential_installation: string}) =>
+    (await read(project, installation.credential_installation)).native.preparation_credential.credential_file as string));
+  const files: string[] = [...local.installation_files, 'environment.json', 'account.json', ...credentials];
+  await Promise.all(files.map(name => rename(join(project, name), join(source, name))));
+  const authorization = await writeAdoptedModelAuthorization(source, local.principal, local.connection);
+  local.model_authorization_file = authorization.file;
+  local.installation_files.push(...authorization.files);
+  local.installation_files.sort();
+  const account = await read(source, 'account.json');
+  const grant = (id: string, resource: string, operation: string, principal = local.principal) => ({
+    entry_id: id, outcome: 'allow', principal: {any_of: [principal]}, connection: {any_of: [local.connection]},
+    resource: {any_of: [resource]}, operation: {any_of: [operation]}, exclusions: [],
+  });
+  account.entries.push(grant('joined-model-issuer', 'credential/' + authorization.issuer, 'issue'),
+    grant('joined-model-resolve', 'run', 'resolve'),
+    grant('joined-model-attestation', 'key/' + authorization.hostKey, 'sign', authorization.attester));
+  const selected: Record<string, unknown> = {'config.json': configuration, 'account.json': account};
+  if (https) {
+    account.entries.push(grant('joined-model-https-submit', httpsRealization, 'write'));
+    const run = await read(source, 'run.json');
+    const {dependencies, profile, retainedPolicy} = nativeFiniteRunPolicyFixture(run.native.run.source_free.result_policy_cid, true);
+    run.native.run.retention_policy_wire = canonicalText(retainedPolicy);
+    const reads = await Promise.all(['read.json', 'file-read.json'].map(async name => {
+      const document = await read(source, name);
+      document.native.result_read.run_policy_profile_cid = nativeFixtureContractCid(profile);
+      return [name, document] as const;
+    }));
+    Object.assign(selected, {'run.json': run, 'profile.json': profile, 'retention.json': dependencies}, Object.fromEntries(reads));
+  }
+  account.entries.sort((left: {entry_id: string}, right: {entry_id: string}) => left.entry_id.localeCompare(right.entry_id));
+  await Promise.all(Object.entries(selected).map(([name, body]) => writeFile(join(source, name), canonicalText(body), {mode: 0o600})));
+  await adoptNativeLocalForTest({directory: project, configurationDirectory: source, runtime,
+    environment, initializeSigning: true});
+}
+
+async function checkJoinedModelClient(mode: 'local' | 'remote') {
+  const metadata = artifact.localRuntime;
+  assert(metadata);
+  const original = admitInstalledLocalRuntime({root: platformPackage, expected: {
+    sourceSha, platform: artifact.platform, localRuntimeSha256: metadata.sha256,
+  }, metadata});
+  const files = new Map(await Promise.all(original.assets.map(async entry =>
+    [entry.role, await readFile(join(platformPackage, entry.path), 'utf8')] as const)));
+  const resultPolicy = files.get('result-policy');
+  const sqlite = original.libraries.find(item => item.role === 'sqlite');
+  const crypto = original.libraries.find(item => item.role === 'crypto');
+  assert(resultPolicy && sqlite && crypto);
+  const assets = {...Object.fromEntries(files), 'result-policy': resultPolicy};
+  const runtimeWire = await readFile(join(platformPackage, metadata.path), 'utf8');
+  const root = join(scratch.path, 'joined-model-' + mode);
+  const home = join(scratch.path, 'home-joined-model-' + mode);
+  await mkdir(home, {mode: 0o700});
+  const binary = join(platformPackage, 'bin/actql-native-client');
+  const environment = {...process.env, HOME: home, ACTQL_TEST_NATIVE_LOCAL_CLI: binary};
+  const evidence = await observeInstalledModel({root, binary, environment, assets, runtimeSha256: metadata.sha256,
+    records: report, joinedFile: true, standardProviderPair: true,
+    prepareProject: project => prepareNativeNumericOperator({project, assets, runtimeWire, maxRows: 16,
+      libraries: {sqlite: join(platformPackage, sqlite.path), crypto: join(platformPackage, crypto.path)},
+      additionalResultNames: ['answer']}),
+    installedClientJoin: {
+      adopt: project => adoptJoinedModelClient(project, platformPackage, environment, mode === 'remote'),
+      async verify(project, certificate, fixture, providerCalls) {
+        const program = join(root, 'program.json');
+        const handoff = join(root, 'original.json');
+        await writeFile(program, canonicalText(fixture.program));
+        const invoke = async (phase: 'submit' | 'saved', path: string) => {
+          const child = execFileAsync(process.execPath, ['--input-type=module', '-e', joinedModelClient,
+            project, phase, path, mode, certificate], {cwd: consumer, timeout: 30000,
+            env: {...environment, NODE_EXTRA_CA_CERTS: certificate}});
+          const {stdout} = await child;
+          assert(child.child.pid);
+          return {pid: child.child.pid, ...JSON.parse(stdout) as {ref: RunReference; rows: unknown}};
+        };
+        const fresh = await invoke('submit', program);
+        assert.deepEqual(fresh.rows, fixture.expectedRows);
+        assert.equal(providerCalls(), 2);
+        await writeFile(handoff, canonicalText(fresh.ref));
+        const file = join(project, 'source-data.json');
+        await rename(file, file + '.withheld');
+        const cold = await invoke('saved', handoff);
+        assert.notEqual(cold.pid, fresh.pid);
+        assert.deepEqual(cold.ref, fresh.ref);
+        assert.deepEqual(cold.rows, fixture.expectedRows);
+        return {fresh, cold};
+      },
+    }});
+  report.push({mode, joinedModel: evidence});
+  console.log(`Installed ${mode} joined Model published both provider replies and reread the Run without a resend`);
+}
+
 try {
   const checks = await Promise.allSettled([
     checkDuckDBSources(), checkFileSources(), checkCancelledSaveReplay(), checkHttpsSourceReplay(),
@@ -1563,6 +1707,7 @@ try {
     checkDirectFileEffect('local', 'cancel-run'), checkDirectFileEffect('remote', 'cancel-request'),
     checkDirectFileEffect('local', 'cancel-prepared'), checkDirectFileEffect('remote', 'cancel-prepared'),
   ]);
+  checks.push(...await Promise.allSettled([checkJoinedModelClient('local'), checkJoinedModelClient('remote')]));
   const failures = checks.flatMap(result => result.status === 'rejected' ? [result.reason] : []);
   const [duckdb, file] = checks;
   const comparison = {sourceSha,

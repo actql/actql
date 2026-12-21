@@ -1,4 +1,4 @@
-// Controlled HTTPS acceptance on an already authenticated, installed CLI.
+// Controlled HTTPS Providers for the installed CLI and SDK acceptance cases.
 import assert from 'node:assert/strict';
 import localSqliteFormat from './local-sqlite-format.json' with {type: 'json'};
 import {execFileSync} from 'node:child_process';
@@ -77,7 +77,7 @@ type ConfigureModelProject = {
   project: string; endpoints: ReadonlyMap<string, string>; certPath: string; assets: ModelAssets; runtimeSha256: string;
   selections: readonly ModelSelection[]; joined?: ReturnType<typeof nativeJoinedModelRun> | null;
   dependent?: DependentMode | null; fileEffect?: {fixture: FileModelEffect; policy: FileEffectPolicy};
-  omitUsageRead?: boolean; itemCount?: number; mismatchedProviderKind?: boolean;
+  omitUsageRead?: boolean; itemCount?: number; mismatchedProviderKind?: boolean; adoptedTasks?: boolean;
 };
 type PrepareFileModelEffect = Pick<ConfigureModelTask, 'project' | 'endpoint' | 'certPath' | 'runtimeSha256'> & {
   prepareProject: PrepareProject; assets: ModelAssets;
@@ -90,11 +90,16 @@ type ExpectedFailure = string | RegExp | Diagnostic;
 type Usage = {input_tokens: number | null; output_tokens: number | null};
 type ModelTerminal = {status: number; items: number; body: string; usage: Usage; diagnostic: Diagnostic};
 type ModelInvocation<Image extends {role: string}> = {
-  root: string; binary: string; modelImage: Image; prepareProject: PrepareProject;
+  root: string; binary: string; modelImage?: Image; prepareProject: PrepareProject;
   environment: NodeJS.ProcessEnv; runtimeSha256: string; assets: ModelAssets; records: {push(record: CommandRecord): unknown};
   joinedFile?: boolean; terminal?: ModelTerminal | null; referenceControl?: boolean;
   dependent?: DependentMode | null; fileModelEffect?: boolean; includeReview?: boolean; standardProviderPair?: boolean;
   standardApiMode?: StandardProviderApiMode; mismatchedProviderKind?: boolean; queryEndpoint?: boolean;
+  installedClientJoin?: {
+    adopt(project: string): Promise<void>;
+    verify(project: string, certPath: string, fixture: ReturnType<typeof nativeJoinedModelRun>,
+      providerCalls: () => number): Promise<unknown>;
+  };
 };
 type Custody = Awaited<ReturnType<typeof inspectNativeModelCustody>>;
 type ChatRequest = {model: string; messages?: readonly {role: unknown; content: unknown}[]};
@@ -330,7 +335,7 @@ export async function configureModelTask({
 
 async function configureModelProject({project, endpoints, certPath, assets, runtimeSha256, selections,
   joined, dependent, fileEffect, omitUsageRead = false, itemCount = 1,
-  mismatchedProviderKind = false}: ConfigureModelProject) {
+  mismatchedProviderKind = false, adoptedTasks = false}: ConfigureModelProject) {
   const environmentPath = join(project, 'environment.json');
   const environment = await json<BundledEnvironment>(environmentPath);
   assert.deepEqual(environment.model_task_contracts, []);
@@ -367,7 +372,10 @@ async function configureModelProject({project, endpoints, certPath, assets, runt
     await write(path, {...await json<Record<string, unknown>>(path),
       upstream_model_outputs: nativeDependentModelOutputPolicy(originals[0], originals[1])}, 'w');
   }
-  if (fileEffect) environment.model_task_contracts = configured.map(({task}) => task);
+  if (fileEffect || adoptedTasks) {
+    environment.model_task_contracts = configured.map(({task}) => task)
+      .sort((left, right) => cid(left).localeCompare(cid(right)));
+  }
   delete environment.evidence_bundle_cid;
   environment.evidence_bundle_cid = cid(environment);
   await write(environmentPath, environment, 'w');
@@ -561,14 +569,15 @@ export function requireNativeModelCommandFailure(timing: string, expected: Expec
   return lines.filter(line => line !== reported[0]).join('\n');
 }
 
-export async function observeInstalledNativeModel<Image extends {role: string}>({root, binary, modelImage, prepareProject,
+export async function observeInstalledModel<Image extends {role: string}>({root, binary, modelImage, prepareProject,
   environment, runtimeSha256, assets, records, joinedFile = false, terminal = null, referenceControl = false,
   dependent = null, fileModelEffect = false, includeReview = false, standardProviderPair = false,
-  standardApiMode, mismatchedProviderKind = false, queryEndpoint = false}: ModelInvocation<Image>) {
+  standardApiMode, mismatchedProviderKind = false, queryEndpoint = false, installedClientJoin}: ModelInvocation<Image>) {
   assert(!includeReview || joinedFile);
   assert(!standardProviderPair || joinedFile);
   assert(!mismatchedProviderKind || (standardApiMode && !joinedFile && !dependent));
-  assert(modelImage?.role === 'model-http', 'Required Model HTTPS member is unavailable');
+  assert(installedClientJoin === undefined ? modelImage?.role === 'model-http' : standardProviderPair,
+    'Use the installed Model HTTPS member or the installed client’s paired HTTP providers');
   assert(!fileModelEffect || !joinedFile);
   await mkdir(root, {mode: 0o700});
   if (fileModelEffect) root = await realpath(root);
@@ -737,7 +746,18 @@ export async function observeInstalledNativeModel<Image extends {role: string}>(
     } else {
       ({configuration} = await prepareProject(project));
       originals = await configureModelProject({project, endpoints, certPath, assets, runtimeSha256,
-        selections, joined, dependent, itemCount: terminal?.items ?? 1, mismatchedProviderKind});
+        selections, joined, dependent, itemCount: terminal?.items ?? 1, mismatchedProviderKind,
+        adoptedTasks: installedClientJoin !== undefined});
+    }
+    if (installedClientJoin !== undefined) {
+      assert(joined);
+      await installedClientJoin.adopt(project);
+      assert.equal(calls.length, 0);
+      const evidence = await installedClientJoin.verify(project, certPath, joined, () => calls.length);
+      if (serverFailure) throw serverFailure;
+      assert.equal(calls.length, 2);
+      for (const peer of peers.values()) assert.deepEqual(peer, {tcp: 1, tls: 1, posts: 1});
+      return {fixture: 'controlled-installed-client', evidence, calls, peers: observePeers()};
     }
     const tasks = originals.map(({task}) => task);
     const custodyOptions = joined || terminal || effect ?
