@@ -72,6 +72,7 @@ export async function openCombinedWorkspaceContent(configuration: Configuration,
       ? await publisher.withCheckpointEvidenceKey(({key}) => publisher.bindPrivateEvidence(key))
       : publisher.bindPrivateEvidence(privateEvidence || undefined);
     return {...await raw.capturedContent(), storeAuthorityCid: raw.storeAuthorityCid,
+      openEffectCapture: raw.effectCapture,
       withEvidenceKey: publisher.withCheckpointEvidenceKey,
       privateEvidenceWireLimit: publisher.view.privateEvidenceWireLimit,
       publicationCapacitySupports: publisher.view.publicationCapacitySupports,
