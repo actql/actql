@@ -382,6 +382,8 @@ fn advance_partial_model_restore(
 ) -> @bounded.KernelStep[ModelCaptureBundle, ModelExecutionIssue] {
   // Preserve the historical proofs exactly. New execution work cannot alter
   // the old accounting, timestamp, provider facts or adopted attempt identity.
+  // bind_model_invocation_saved_call admits the captured outcome against the
+  // same category projection before restore_prepared_model_call retains it.
   let category = @publication.model_slot_attempt_category(saved.outcome).unwrap()
   state.attempts[state.progress.slot] = {
     attempt: saved.proof.attempt,
