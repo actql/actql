@@ -279,14 +279,16 @@ async function installation(t: TestContext, {faults = [], retainedRelationOutput
       requestMemory, retainedRelationOutput, authorization: hostAuthorization ?? sourceHostAuthorization});
     return openClient(host);
   };
-  const adopt = async (selectedSite = site) => {
+  const adopt = async ({selectedSite = site, results = ['issues']}: {
+    selectedSite?: typeof site; results?: readonly string[];
+  } = {}) => {
     const {openInstalledRemoteHttpHost} = await import('@actql/local-node/http-host');
     const packageDirectory = fileURLToPath(new URL('.', import.meta.resolve('@actql/local-node')));
     const environment = await withHttpsSiteSourceFixture({profilePath, packageDirectory,
       principalId: owner, resolveSecret: secret}, source => source.environmentWire);
     const account = await adoptHttpsSiteForTest({directory: hostRoot, profile, site: selectedSite, environment,
       realization: 'row-source-acquired', sourceConnection: connection,
-      resources: issueComments ? ['issues', 'issue_comments'] : ['issues'], results: ['issues'],
+      resources: issueComments ? ['issues', 'issue_comments'] : ['issues'], results,
       siteFile: basename(sitePath), principal: owner});
     return async () => openClient(await openInstalledRemoteHttpHost({directory: hostRoot,
       authenticate, resolveSourceSecret: secret, authorization: {
@@ -632,7 +634,7 @@ test('retained acquired rows feed numeric group slots and two consumers',
   });
 
 test('retained GitHub rows keep Event times through a fixed window', async t => {
-  const setup = await installation(t, {retainedRelationOutput: true});
+  const setup = await installation(t);
   await setup.publish();
   const document = JSON.parse(program);
   document.id = 'github-retained-fixed-events';
@@ -654,7 +656,8 @@ test('retained GitHub rows keep Event times through a fixed window', async t => 
     results: {r: {from: 'out', fields: ['number', 'window_start_ms']}}});
   document.results = {windowed: {from: {stage: 'events', result: 'r'}},
     consumed: {from: {stage: 'consumer', result: 'r'}}};
-  const {client, close} = await setup.open();
+  const open = await setup.adopt({results: ['windowed', 'consumed']});
+  const {client, close} = await open();
   const run = await client.startSource(JSON.stringify(document), {format: 'json',
     submissionRef: client.newSubmission({nonce: 'github-retained-fixed-events'})});
   const state = await run.wait();
@@ -675,8 +678,9 @@ test('retained GitHub rows keep Event times through a fixed window', async t => 
   ]);
   const reads = listings(setup.api).length;
   assert.equal(reads, 2);
+  await client.close();
   await close();
-  const reopened = await setup.open();
+  const reopened = await open();
   const attached = await reopened.client.attach(run.ref);
   assert.deepEqual(await attached.result('windowed').all(), expected);
   assert.equal(listings(setup.api).length, reads);
@@ -1394,7 +1398,7 @@ test('a renamed repository binding is refused until it is published again',
   async t => {
     const setup = await installation(t);
     await setup.publish();
-    const open = await setup.adopt({...setup.site, repo: 'hello-renamed'});
+    const open = await setup.adopt({selectedSite: {...setup.site, repo: 'hello-renamed'}});
     const seen = setup.api.seen().length;
     await assert.rejects(open(), githubStartupRefusal('GitHubRepositoryBindingChanged'));
     assert.equal(setup.api.seen().length, seen);
