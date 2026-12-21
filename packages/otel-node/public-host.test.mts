@@ -3,20 +3,22 @@ import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
 import {createServer as httpsServer} from 'node:https';
 import {createServer as httpServer} from 'node:http';
-import {mkdir, mkdtemp, readFile, rm} from 'node:fs/promises';
-import {tmpdir, userInfo} from 'node:os';
+import {mkdtemp, readFile, realpath, rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {once} from 'node:events';
-import {generateKeyPairSync} from 'node:crypto';
 import {DatabaseSync} from 'node:sqlite';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import {context, trace, ROOT_CONTEXT, propagation} from '@opentelemetry/api';
 import {AsyncLocalStorageContextManager} from '@opentelemetry/context-async-hooks';
 import {createNodeHostObservability} from './index.mjs';
-import {connect as localConnect} from '../local-node/index.mjs';
-import {openInstalledRemoteHttpHost} from '../local-node/http-host.mjs';
+import {connect as localConnect} from '@actql/node';
+import {openInstalledRemoteHttpHost} from '@actql/local-node/http-host';
 import {connect as remoteConnect, getSubmissionCheckObservation, getSubmissionOutcome,
   getCheckInput, resolveCheckLocation} from '../sdk/index.mjs';
+import {canonicalJson} from '../sdk/host-port.mjs';
+import {adoptValuesHost} from '../../adapters/host-node/fixtures/adopted-values-host.mjs';
+import {finiteValuesOperatorAccount} from '../../scripts/test-native-local-source-result.mjs';
 import {localSqliteCombinedFormat} from '../../adapters/store-local/local-sqlite-format.generated.mjs';
 import {observeCombinedRunJournal, registerSqliteOpenRecorder} from
   '../../adapters/host-node/fixtures/sqlite-open-record.fixture.mjs';
@@ -74,7 +76,7 @@ for (const [transport, mode] of [['local', 'normal'], ['https', 'normal'],
   ['https', 'export-failure'], ['https', 'denied-run-read'],
   ['local', 'observation-commit-lost'], ['local', 'row-diagnostics']]) {
 test(`public ${transport} Host: ${mode} observations preserve execution`, async t => {
-  const root = await mkdtemp(join(tmpdir(), 'actql-otel-public-'));
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'actql-otel-public-')));
   let diagnosticRunCid: string | undefined;
   let observationCommitLosses = 0;
   if (mode === 'observation-commit-lost') {
@@ -109,23 +111,9 @@ test(`public ${transport} Host: ${mode} observations preserve execution`, async 
     ...(mode === 'row-diagnostics' ? {events: {level: 'diagnostic'},
       measurements: {include: ['duration', 'resources', 'rows']}} : {}),
     ...(mode === 'overflow' ? {projectionLimits: {queueRecords: 1}} : {})});
-  const keys = generateKeyPairSync('ed25519');
-  const owner = userInfo().username;
-  const installation = {directory: join(root, 'host'), observation: adapter.connection,
-    authorization: {accountConfiguration: JSON.stringify({version: 'actql-execution-account-config/0.1',
-      account_id: 'otel-acceptance', entries: [{entry_id: 'read-original', outcome: 'allow',
-        principal: {any_of: [owner]}, connection: {all: true},
-        resource: {any_of: mode === 'denied-run-read' ? ['result/answer'] : ['result/answer', 'run']},
-        operation: {any_of: ['read']}, exclusions: []},
-      {entry_id: 'write', outcome: 'allow',
-        principal: {all: true}, connection: {all: true}, resource: {all: true},
-        operation: {any_of: ['write']}, exclusions: []}]}),
-    hostKey: {keyId: 'host', privateKey: keys.privateKey.export({type: 'pkcs8', format: 'pem'})},
-    reviewers: [{keyId: 'reviewer', reviewerId: 'reviewer', principalId: owner,
-      publicKey: keys.publicKey.export({type: 'spki', format: 'pem'})}]},
-  };
-  await mkdir(installation.directory);
-  const observeJournal = observeCombinedRunJournal(installation.directory);
+  const directory = join(root, 'host');
+  const installation = {directory, observation: adapter.connection};
+  const owner = 'operator';
   const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
   const journal = join(installation.directory, stateDirectory, journalDatabaseFile);
   const runRows = () => journalCount(journal,
@@ -140,6 +128,12 @@ test(`public ${transport} Host: ${mode} observations preserve execution`, async 
     await host?.close(); await adapter.close();
     await rm(root, {recursive: true, force: true});
   });
+  let account = await readFile(await adoptValuesHost(directory, {
+    configuredHttps: transport === 'https',
+    resultNames: ['answer'],
+    omitRead: transport === 'local' && mode === 'denied-run-read' ? 'run-read' : undefined,
+  }));
+  const observeJournal = observeCombinedRunJournal(installation.directory);
   const caller = {...parent, traceFlags: mode === 'unsampled-parent' ? 0 : 1};
   let current = trace.setSpanContext(ROOT_CONTEXT, caller);
   current = propagation.setBaggage(current, propagation.createBaggage({secret: {value: sentinel}}));
@@ -152,7 +146,9 @@ test(`public ${transport} Host: ${mode} observations preserve execution`, async 
       setDefaultCACertificates([...trusted, await readFile(join(root, 'host.crt'), 'utf8')]);
       t.after(() => setDefaultCACertificates(trusted));
       host = await openInstalledRemoteHttpHost({...installation,
-        authenticate: header => header === `Bearer ${sentinel}` ? owner : undefined});
+        authenticate: header => header === `Bearer ${sentinel}` ? owner : undefined,
+        authorization: {principal: owner, connection: 'cli', realization: 'source-free-values',
+          currentAccount: subject => subject === owner ? account : undefined}});
       server = httpsServer({key: await readFile(join(root, 'host.key')),
         cert: await readFile(join(root, 'host.crt'))}, host.handler).listen(0, '127.0.0.1');
       await once(server, 'listening');
@@ -164,6 +160,11 @@ test(`public ${transport} Host: ${mode} observations preserve execution`, async 
     const check = await client.check(`SELECT ${sentinel} FROM`, {kind: 'text', scope: 'bound_input', format: 'sql'});
     assert.equal((check as ReportedCheck).report.verdict, 'invalid');
     assert.equal(runRows(), 0, 'checking creates no Run');
+    if (transport === 'https' && mode === 'denied-run-read') {
+      // Check and Wait borrow the current Account separately. Keep the
+      // original owner's submit grant and remove only the later Run read.
+      account = Buffer.from(canonicalJson(finiteValuesOperatorAccount('run-read', false, 'answer')));
+    }
     if (mode === 'normal') {
       const typed = await client.check('SELECT @id AS id', {kind: 'text', scope: 'bound_input', format: 'sql',
         parameterDeclarations: {id: {type: 'number'}},
@@ -193,6 +194,7 @@ test(`public ${transport} Host: ${mode} observations preserve execution`, async 
     const run = await client.startSource(program, {format: 'json',
       submissionRef: client.newSubmission({nonce: 'first-observed-run'})});
     if (mode === 'denied-run-read') {
+      assert.equal(runRows(), 1, 'the original submission admits one Run');
       await assert.rejects(run.wait(), {code: 'ClientConnectionDenied'},
         'observation never supplies the missing original Run read permission');
     } else {
@@ -227,7 +229,11 @@ test(`public ${transport} Host: ${mode} observations preserve execution`, async 
     t.diagnostic('observation COMMIT response lost once; public wait and Result still succeeded');
     return;
   }
-  if (mode === 'denied-run-read') return;
+  if (mode === 'denied-run-read') {
+    const facts = records(sink.packets, 'logs').map(record => attributes(record, 6));
+    assert.equal(facts.some(values => values['actql.event'] === 'owner_observed'), false);
+    return;
+  }
   if (mode === 'disabled') {
     assert.equal(sink.packets.length, 0);
     assert.equal(adapter.status().projection!.dropped, 0);
