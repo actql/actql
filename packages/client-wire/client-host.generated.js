@@ -24654,6 +24654,9 @@ function _M0FP35actql5actql20client__wire__policy27client__error__http__status(c
     case "InvalidClientRequest": {
       return 400;
     }
+    case "InvalidClientPlanRequest": {
+      return 400;
+    }
     case "ClientRunDebugEntryInvalidCommand": {
       return 400;
     }

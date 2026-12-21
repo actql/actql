@@ -71,6 +71,7 @@ pub fn client_error_http_status(code : String) -> Int32 {
     | "ClientRunDebugEntryRevisionConflict"
     | "ClientRunDebugEntryResumeConflict" => 409
     "InvalidClientRequest"
+    | "InvalidClientPlanRequest"
     | "ClientRunDebugEntryInvalidCommand"
     | "InvalidClientCancellationOperation"
     | "InvalidClientCancellationLookup"

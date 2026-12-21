@@ -202,6 +202,24 @@ fn InstalledLocalRuntime::authored_submit_refusal_report(
 }
 
 ///|
+fn installed_plan_refusal(
+  issue : @client.ClientRequestTerminalIssue,
+  fallback : String,
+) -> String {
+  let diagnostic = match issue {
+    @client.CheckOutcome(@checked.Rejected(diagnostic)) => diagnostic
+    @client.Preparation(ProgramJson(Syntax(issue))) =>
+      @checked.program_input_diagnostic(issue)
+    _ => return fallback
+  }
+  if @checked.diagnostic_category(diagnostic) is InvalidInput {
+    "ClientProgramInvalidInput"
+  } else {
+    fallback
+  }
+}
+
+///|
 fn InstalledLocalCheckWork::run(
   self : Self,
   original : InstalledLocalRuntime,
@@ -270,8 +288,9 @@ fn InstalledLocalCheckWork::run(
     }
   }
   if plan_limits is Some((bytes, nodes, depth)) {
-    guard check_document() is Ok(_) else {
-      return Err("InvalidClientPlanRequest")
+    match check_document() {
+      Ok(_) => ()
+      Err(issue) => return Err(installed_plan_refusal(issue, "InvalidClientPlanRequest"))
     }
     try {
       ignore(
@@ -287,10 +306,11 @@ fn InstalledLocalCheckWork::run(
           bytes,
           nodes,
           depth,
+          inspect_installed=true,
         ),
       )
     } catch {
-      _ => return Err("InvalidClientHostPlanView")
+      issue => return Err(installed_plan_refusal(issue, "InvalidClientHostPlanView"))
     }
   }
   guard original.check_observation(input, scope, environment, publication_wire)

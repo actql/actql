@@ -16,6 +16,8 @@ import {localSqliteCombinedFormat} from '../store-local/local-sqlite-format.gene
 import {fixtureCertificates} from '../site-node/https-exchange-fixture.mjs';
 import {observeCombinedRunJournal, registerSqliteOpenRecorder} from './fixtures/sqlite-open-record.fixture.mjs';
 import {inputOnlyProgram, runSql, expectedRows} from './fixtures/interactive-read-program.mjs';
+import {adoptValuesHost} from './fixtures/adopted-values-host.mjs';
+import {withPackedAdoptedHost} from '../../scripts/fixtures/packed-adopted-source-free.mjs';
 import {getSubmissionOutcome} from '../../packages/sdk/index.mjs';
 import {contentCid} from '../../packages/sdk/checkpoints.mjs';
 import type {Client, Execution, RunReference} from '../../packages/sdk/index.mjs';
@@ -210,8 +212,55 @@ test('Local confirms a lost execution attempt reply and completes the same Run',
   completed = true;
 });
 
+for (const entrance of ['local', 'https'] as const) {
+  test(`${entrance}: installed compiler Plan reads without starting a Run`, async t => {
+    const root = await mkdtemp(join(tmpdir(), 'actql-installed-static-plan-'));
+    t.after(() => rm(root, {recursive: true, force: true}));
+    const directory = join(root, 'host');
+    await adoptValuesHost(directory, {configuredHttps: entrance === 'https', resultNames: ['main']});
+    const trust = getCACertificates('default');
+    const tls = entrance === 'https' ? await fixtureCertificates(root) : undefined;
+    if (tls !== undefined) {
+      setDefaultCACertificates([...trust, tls.ca.toString('utf8')]);
+      t.after(() => setDefaultCACertificates(trust));
+    }
+    let starts = 0;
+    const ingress = tls === undefined ? {mode: 'local' as const} : {mode: 'remote' as const, tls};
+    await withPackedAdoptedHost({...ingress, directory, realization: 'source-free-values',
+      observe(operation) {if (operation === 'physical_start_reserved') starts++;}}, async options => {
+      const client = await connect(options);
+      try {
+        const plan = await client.plan(inputOnlyProgram);
+        assert(plan.version === 'actql-plan-view/0.1');
+        assert.equal(plan.observation, 'static'); assert.equal(plan.provider_io, 0);
+        assert.equal(plan.capabilities.static_plan, true); assert.equal(plan.capabilities.inspect, true);
+        assert.equal(Object.hasOwn(plan.capabilities, 'debug_entry'), false);
+        assert.deepEqual(plan.logical_map.steps.map(s => s.operator), ['values', null]);
+        const receiving = plan.logical_map.steps[1];
+        assert.deepEqual(receiving.key.occurrence, {kind: 'input_output', input_port_ordinal: 0});
+        assert.deepEqual(receiving.ports.map(p => p.role), ['input', 'output']);
+        for (const port of receiving.ports) {
+          assert.deepEqual(port.source, {kind: 'stage_input', stage_ordinal: 1, input_port_ordinal: 0});
+          assert.equal(port.can_sample, false);
+        }
+        assert.equal(receiving.ports[0].carrier_contract_cid, receiving.ports[1].carrier_contract_cid);
+        assert.deepEqual(await client.plan(inputOnlyProgram), plan);
+        await assert.rejects(client.plan(inputOnlyProgram, {maxNodes: 0}), {code: 'InvalidClientPlanRequest'});
+        const invalid = structuredClone(inputOnlyProgram);
+        invalid.stages[1].results.rows.fields = ['not_declared'];
+        await assert.rejects(client.plan(invalid), {code: 'ClientProgramInvalidInput'});
+        assert.equal(starts, 0);
+        const run = await client.startSource(runSql, {format: 'sql'});
+        assert.equal((await run.wait({signal: AbortSignal.timeout(15000)})).status, 'succeeded');
+        assert.deepEqual(await run.result('main').all(), expectedRows);
+        assert.equal(starts, 1);
+      } finally {await client.close();}
+    });
+  });
+}
+
 for (const entrance of ['local', 'https']) {
-  test(`${entrance}: compiler Plan and original Run Inspect are read-only`, async t => {
+  test(`${entrance}: original Run Inspect is read-only`, async t => {
     const root = await mkdtemp(join(tmpdir(), 'actql-interactive-read-public-'));
     const principalId = userInfo().username;
     const records: ObservationRecord[] = [];
@@ -255,25 +304,6 @@ for (const entrance of ['local', 'https']) {
         endpoint: `https://127.0.0.1:${address.port}/`});
     }
 
-    const plan = await client.plan(inputOnlyProgram);
-    assert(plan.version === 'actql-plan-view/0.1');
-    assert.equal(plan.observation, 'static'); assert.equal(plan.provider_io, 0);
-    assert.equal(plan.capabilities.static_plan, true); assert.equal(plan.capabilities.inspect, true);
-    assert.equal(Object.hasOwn(plan.capabilities, 'debug_entry'), false);
-    assert.deepEqual(plan.logical_map.steps.map(s => s.operator), ['values', null]);
-    const receiving = plan.logical_map.steps[1];
-    assert.deepEqual(receiving.key.occurrence, {kind: 'input_output', input_port_ordinal: 0});
-    assert.deepEqual(receiving.ports.map(p => p.role), ['input', 'output']);
-    for (const port of receiving.ports) {
-      assert.deepEqual(port.source, {kind: 'stage_input', stage_ordinal: 1, input_port_ordinal: 0});
-      assert.equal(port.can_sample, false);
-    }
-    assert.equal(receiving.ports[0].carrier_contract_cid, receiving.ports[1].carrier_contract_cid);
-    assert.deepEqual(await client.plan(inputOnlyProgram), plan);
-    await assert.rejects(client.plan(inputOnlyProgram, {maxNodes: 0}), {code: 'InvalidClientPlanRequest'});
-    const invalid = structuredClone(inputOnlyProgram);
-    invalid.stages[1].results.rows.fields = ['not_declared'];
-    await assert.rejects(client.plan(invalid), {code: 'ClientProgramInvalidInput'});
     await drain(observation);
     assert.deepEqual(starts(records, physicalStarts), {physical: 0, source: 0, compute: 0, model: 0, effect: 0});
 

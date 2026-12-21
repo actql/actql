@@ -244,7 +244,8 @@ async function openInstalledLocalHost(options: Options, ownedByClient: boolean) 
           signal?.throwIfAborted();
           const reply = host.clientInstalledLocalStaticPlan(lease, request, site?.request(signal));
           signal?.throwIfAborted();
-          return JSON.parse(requireHostReply(reply, 'ClientHostFailure'));
+          if (reply.$tag === 0) throw new ClientError(reply._0);
+          return JSON.parse(reply._0);
         }
         if ((operation === 'lookup-request' || operation === 'cancel-request') && 'requestId' in request) {
           signal?.throwIfAborted();
