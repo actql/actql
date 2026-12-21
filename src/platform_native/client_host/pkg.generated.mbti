@@ -3377,6 +3377,7 @@ pub(all) enum NativeLocalResidentCaptureSelectionIssue {
   Requirement
   Contracts
   Acquisition
+  AcquisitionDeferred
   Capacity
   InstallationCapacity(@physical_resources.LedgerIssue)
 }
@@ -3522,6 +3523,7 @@ pub fn NativeLocalReviewerSigningGrantOperation::operation_cid(Self) -> String
 pub(all) enum NativeLocalRunAdoptionIssue[Failure] {
   CallbackFailed(Failure)
   InstallationCapacity(@physical_resources.LedgerIssue)
+  AcquisitionDeferred
 }
 
 type NativeLocalRunPolicyBinding

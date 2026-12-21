@@ -155,6 +155,7 @@ pub fn[T] prepare_resident_source_occurrences(
             values_body,
             Some(fragment_body_of(source)),
             None,
+            duckdb_source_ref=Some(identity.0),
           ) {
           Ok(value) => value
           Err(issue) => return Err(Source(Query(issue)))

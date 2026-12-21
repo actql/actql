@@ -104,6 +104,7 @@ pub(all) enum InstalledLocalSubmissionIssue {
   ModelRead(@host.ClientModelReadPreparationIssue)
   SourceSave(@installed_host.NativeLocalSourceSavePreparationIssue)
   SourcePlan(@client.ClientRequestCapturePlanIssue)
+  SourceAcquisitionDeferred
   FilePreparation(@installed_host.NativeLocalFilePreparationIssue)
   FileWorkPreparation(@installed_host.NativeLocalFileWorkPreparationIssue)
   SourceInstallationCapacity(@resources.LedgerIssue)
@@ -1210,6 +1211,7 @@ async fn InstalledLocalSubmission::run_computation(
               match issue {
                 QueryPlan(_, Some(InstallationCapacity(issue))) =>
                   SourceInstallationCapacity(issue)
+                QueryPlan(_, Some(AcquisitionDeferred)) => SourceAcquisitionDeferred
                 QueryPlan(issue, _) => SourcePlan(issue)
                 WholePlan(issue) => FilePreparation(issue)
                 WholeInstallationCapacity(issue) =>
@@ -1300,6 +1302,7 @@ async fn InstalledLocalSubmission::run_computation(
           match issue {
             SourceInstallationCapacity(original) =>
               InstallationCapacity(original)
+            SourceAcquisitionDeferred => AcquisitionDeferred
             _ => CallbackFailed(issue)
           }
         })

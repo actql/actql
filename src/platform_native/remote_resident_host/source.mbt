@@ -299,6 +299,7 @@ fn install_bound_resident_acquisition_task_executor(
       execution.values_body,
       Some(source.fragment_contract_body),
       None,
+      duckdb_source_ref=Some(source.source_ref),
     ) {
     Ok(value) => value
     Err(issue) => return Err(Query(issue))

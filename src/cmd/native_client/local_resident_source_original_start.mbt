@@ -5,7 +5,7 @@ fn LocalCommandBusinessPreparation::prepare_resident_request_capture(
   input : LocalCommandBusinessInput,
   request : @run_host.ClientRequestIdentity,
   root : String,
-) -> Result[Unit, @initial_resources.LedgerIssue] raise ClientStop {
+) -> Result[Unit, @local_host.NativeLocalRunAdoptionIssue[ClientStop]] raise ClientStop {
   guard self.resident_source is Some(original) &&
     self.original.business is Some(business) &&
     business.request_body is Some(_) &&
@@ -27,7 +27,9 @@ fn LocalCommandBusinessPreparation::prepare_resident_request_capture(
     Err(
       WholeInstallationCapacity(issue)
       | QueryPlan(@local_values.Plan(_), Some(InstallationCapacity(issue))),
-    ) => return Err(issue)
+    ) => return Err(InstallationCapacity(issue))
+    Err(QueryPlan(@local_values.Plan(_), Some(AcquisitionDeferred))) =>
+      return Err(AcquisitionDeferred)
     Err(QueryPlan(@local_values.Plan(issue), selection)) => {
       self.original.retain_primary(CommandBusinessQueryCapture(issue))
       stop(
@@ -35,7 +37,8 @@ fn LocalCommandBusinessPreparation::prepare_resident_request_capture(
           Some(Installation) => "LocalSourceInstallationChanged"
           Some(Requirement) => "LocalSourceQueryRequirementUnavailable"
           Some(Contracts) => "LocalSourceContractsUnavailable"
-          Some(Acquisition) => "LocalSourceAcquisitionUnavailable"
+          Some(Acquisition | AcquisitionDeferred) =>
+            "LocalSourceAcquisitionUnavailable"
           Some(Capacity | InstallationCapacity(_)) =>
             "LocalSourceCaptureCapacityUnavailable"
           None => "LocalSourcePlanUnavailable"

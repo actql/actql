@@ -191,7 +191,7 @@ async fn local_run_prepared_computation(
       adopt: admitted => {
         try {
           if selection.adopt_request_run(request, admitted) is Err(issue) {
-            return Err(InstallationCapacity(issue))
+            return Err(issue)
           }
           Ok(business.request_run)
         } catch {
@@ -430,7 +430,7 @@ fn LocalCommandBusinessPreparation::special_run_execution(
             self.prepare_model_run(value, request, run.compiled, run.definition),
           )
         } else if self.adopt_request_run(request, run) is Err(issue) {
-          return Err(InstallationCapacity(issue))
+          return Err(issue)
         }
         Ok(owner.request_run)
       } catch {

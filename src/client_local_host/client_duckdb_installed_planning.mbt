@@ -326,10 +326,11 @@ pub fn prepare_client_resident_duckdb_acquisition(
 fn configured_resident_duckdb_capture(
   selected : ClientDuckDBAcquisitionSelection,
 ) -> Result[@duckdb_host.CaptureConfiguration, ClientDuckDBAcquisitionIssue] {
-  match (selected.native, selected.broad) {
-    (Some(native), None) =>
+  match (selected.native, selected.broad, selected.outcome) {
+    (Some(native), None, _) =>
       Ok(@duckdb_host.native_capture_configuration(native))
-    (None, Some(broad)) => Ok(@duckdb_host.broad_capture_configuration(broad))
+    (None, Some(broad), _) => Ok(@duckdb_host.broad_capture_configuration(broad))
+    (None, None, @planning.Deferred) => Err(Deferred)
     _ => Err(Selection)
   }
 }

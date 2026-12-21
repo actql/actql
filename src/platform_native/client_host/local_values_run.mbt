@@ -56,6 +56,7 @@ pub(all) enum NativeLocalCompiledRunIssue {
 pub(all) enum NativeLocalRunAdoptionIssue[Failure] {
   CallbackFailed(Failure)
   InstallationCapacity(@resources.LedgerIssue)
+  AcquisitionDeferred
 }
 
 ///|
@@ -128,6 +129,7 @@ fn[Failure] NativeLocalJournalCapture::prepare_and_accept_original_local_run(
   prepared : @host.PreparedClientProgram,
   selection : NativeLocalCompiledRunSelection,
   ports : NativeLocalCompiledRunPorts[Failure],
+  resident~ : Bool = false,
   infer_materials~ : () -> @host.ClientLocalNodeInferFirstWriteMaterials? = () => {
     None
   },
@@ -233,26 +235,39 @@ fn[Failure] NativeLocalJournalCapture::prepare_and_accept_original_local_run(
     definition,
     retention,
   }
+  let record_source_refusal = (problem : (String, String)) => {
+    if !ports.selection_current.map(check => check()).unwrap_or(true) {
+      return (ports.refuse)(SourceRefusalAuthority)
+    }
+    match self.record_local_preparation_refusal_in_original_read(
+      policy, selection.original, problem, ports.clock,
+    ) {
+      Ok(_) => (ports.refuse)(SourcePreparationRefused(problem))
+      Err(issue) => (ports.refuse)(SourceRefusalWrite(issue))
+    }
+  }
+  if resident && reopened is None {
+    match self.resident_sources_allowed_before_selection(policy, prepared) {
+      Ok(true) => ()
+      Ok(false) => {
+        let code = "ACTQL_E_ACCOUNT_DENIED"
+        return Err(record_source_refusal((code, @host.client_submit_problem_classification(code))))
+      }
+      Err(issue) => return Err((ports.refuse)(ConfigurationPreparation(issue)))
+    }
+  }
   let managed = match (ports.adopt)(run) {
     Ok(originals) => originals
     Err(CallbackFailed(issue)) => return Err(issue)
+    Err(AcquisitionDeferred) => {
+      let code = "ClientProgramRejected"
+      return Err(record_source_refusal((code, @host.client_submit_problem_classification(code))))
+    }
     Err(InstallationCapacity(issue)) => {
       guard native_local_source_installation_problem(issue) is Some(problem) else {
         return Err((ports.refuse)(SourceInstallationCapacity(issue)))
       }
-      if !ports.selection_current.map(check => check()).unwrap_or(true) {
-        return Err((ports.refuse)(SourceRefusalAuthority))
-      }
-      match
-        self.record_local_preparation_refusal_in_original_read(
-          policy,
-          selection.original,
-          problem,
-          ports.clock,
-        ) {
-        Ok(_) => return Err((ports.refuse)(SourcePreparationRefused(problem)))
-        Err(issue) => return Err((ports.refuse)(SourceRefusalWrite(issue)))
-      }
+      return Err(record_source_refusal(problem))
     }
   }
   if reopened is Some((_, accepted)) {
@@ -308,6 +323,7 @@ fn[Output, Work, Failure] NativeLocalJournalCapture::prepare_original_local_run(
     @publication_store.Store,
   ) -> Result[Work, Failure],
   special : NativeLocalSpecialRun[Output, Failure]?,
+  resident~ : Bool,
 ) -> Result[NativeLocalPreparedRun[Output, Work], Failure] {
   let (run, accepted) = match
     self.prepare_and_accept_original_local_run(
@@ -352,6 +368,7 @@ fn[Output, Work, Failure] NativeLocalJournalCapture::prepare_original_local_run(
         },
         refuse: issue => (ports.refuse)(CompiledRun(issue)),
       },
+      resident~,
       infer_materials=special
         .bind(original => original.infer_materials)
         .unwrap_or(() => None),
@@ -802,6 +819,7 @@ pub async fn[Output, Failure] NativeLocalJournalCapture::run_original_local_work
   let (run, accepted, operation, store, publisher, work) = match
     self.prepare_original_local_run(
       host, policy, prepared, selection, result_policy, ports, prepare, special,
+      resident=inputs.resident is Some(_) && @host.prepared_client_acquisition_count(prepared) > 0,
     ) {
     Ok(Observed(output)) => return Ok(output)
     Ok(Runnable(run, accepted, operation, store, publisher, entry)) =>

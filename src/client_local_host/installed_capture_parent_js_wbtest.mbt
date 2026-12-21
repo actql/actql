@@ -401,6 +401,154 @@ test "installed DuckDB priority selects either eligible provider for the same ch
 }
 
 ///|
+test "installed DuckDB estimates select exact providers and retain evidence for deferred acquisition" {
+  let requirement = original_row_requirement(
+    installed_source_read_prepared_fixture(),
+  )
+  let loader = publication_test_loader(publication_test_url())
+  let query = capture_parent_contract(loader, "actql-query-acquisition.json")
+  let evidence = capture_parent_contract(
+    loader, "actql-query-process-evidence.json",
+  )
+  let requirement_cid = @planning.query_requirement_cid(requirement)
+  let (source_ref, _) = @planning.query_requirement_source(requirement)
+  let estimate = fn(
+    database : String,
+    input_cid : String,
+    work_slots : Array[Int32],
+    duration : Json,
+    transfer : Int32,
+    retained : Int32,
+  ) -> Json {
+    {
+      "inputConditions": {
+        "requirementCid": input_cid,
+        "source": {
+          "database": database,
+          "schema": "main",
+          "sourceRef": source_ref,
+          "table": "records",
+        },
+      },
+      "unit": "milliseconds",
+      "basis": "Independent fixture estimate",
+      "estimates": [{ "workSlots": work_slots, "milliseconds": duration }],
+      "quantities": {
+        "transferBytes": transfer,
+        "retainedBytes": retained,
+        "moneyUnits": Json::null(),
+      },
+    }
+  }
+  let broad = estimate(
+    "records.duckdb",
+    requirement_cid,
+    Array::makei(8, index => index),
+    Json::number(20.0),
+    421,
+    303,
+  )
+  for (milliseconds, expected, index) in [
+    (Json::number(10.0), "nativeQuery", 0),
+    (Json::number(20.0), "nativeQuery", 0),
+    (Json::number(30.0), "broadQuery", 1),
+    (Json::null(), "", -1),
+  ] {
+    let native = estimate(
+      "records.duckdb",
+      requirement_cid,
+      Array::makei(7, offset => offset),
+      milliseconds,
+      137,
+      103,
+    )
+    let candidates : Json = { "nativeQuery": native, "broadQuery": broad }
+    let policy = check_installed_duckdb_planning({
+      "policy": "estimatedLatency",
+      "candidates": candidates,
+    }).unwrap()
+    let selected = select_installed_duckdb_acquisition(
+      requirement, "records.duckdb", "main", "records", source_ref, query,
+      evidence, Some(policy),
+    ).unwrap()
+    guard @json.parse(selected.document) is Object(fields) else {
+      fail("missing planning diagnostics")
+    }
+    assert_eq(fields["requirementCid"], Json::string(requirement_cid))
+    assert_eq(fields["policy"], Json::string("estimatedLatency"))
+    assert_eq(fields["selectionBasis"], Json::string("estimatedLatency"))
+    assert_eq(fields["evidence"], candidates)
+    assert_eq(fields["nativeSupported"], Json::boolean(true))
+    assert_eq(fields["broadSupported"], Json::boolean(true))
+    guard fields["candidates"] is Array([Object(native), Object(broad)]) else {
+      fail("missing candidate diagnostics")
+    }
+    assert_eq(native["candidate"], Json::string("nativeQuery"))
+    assert_eq(broad["candidate"], Json::string("broadQuery"))
+    assert_eq(native["transferBytes"], Json::string("137"))
+    assert_eq(broad["retainedBytes"], Json::string("303"))
+    if index < 0 {
+      assert_eq(fields["status"], Json::string("deferred"))
+      assert_eq(fields["reason"], Json::string("Deferred"))
+      assert_eq(fields["selectedCandidate"], Json::null())
+      assert_true(installed_duckdb_dispatch(selected) is Deferred)
+      guard fields["missing"] is Array(missing) else { fail("missing estimate gaps") }
+      assert_eq(missing, Array::makei(7, slot => {
+        Json::string("nativeQuery.workSlots[" + slot.to_string() + "].milliseconds")
+      }))
+    } else {
+      assert_eq(fields["status"], Json::string("selected"))
+      assert_eq(fields["reason"], Json::string("EstimatedFastest"))
+      assert_eq(fields["selectedCandidate"], Json::string(expected))
+      assert_eq(fields["selectedIndex"], Json::number(index.to_double()))
+      assert_eq(fields["missing"], Json::array([]))
+      assert_true(
+        if index == 0 {
+          installed_duckdb_dispatch(selected) is Native(_)
+        } else {
+          installed_duckdb_dispatch(selected) is Broad(_)
+        },
+      )
+    }
+  }
+  let foreign = estimate(
+    "unrelated.duckdb",
+    "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    Array::makei(7, offset => offset),
+    Json::number(1.0),
+    137,
+    103,
+  )
+  for (candidates, gaps) in [
+    (
+      Json::empty_object(),
+      ["nativeQuery.evidence", "broadQuery.evidence"],
+    ),
+    (
+      { "nativeQuery": foreign, "broadQuery": broad },
+      ["nativeQuery.inputConditions.requirementCid", "nativeQuery.inputConditions.source.database"],
+    ),
+  ] {
+    let policy = check_installed_duckdb_planning({
+      "policy": "estimatedLatency",
+      "candidates": candidates,
+    }).unwrap()
+    let selected = select_installed_duckdb_acquisition(
+      requirement, "records.duckdb", "main", "records", source_ref, query,
+      evidence, Some(policy),
+    ).unwrap()
+    assert_true(installed_duckdb_dispatch(selected) is Deferred)
+    guard @json.parse(selected.document) is Object(fields) &&
+      fields["missing"] is Array(missing) else {
+      fail("missing original estimate gaps")
+    }
+    assert_eq(missing[missing.length() - gaps.length():].to_owned(), gaps.map(Json::string))
+    guard fields["evidence"] is Object(admitted) else { fail("missing admitted estimates") }
+    assert_false(admitted.contains("nativeQuery"))
+  }
+}
+
+///|
 test "installed DuckDB envelope shares pending acceptance and rejects a short or Row budget" {
   let prepared = installed_source_read_prepared_fixture()
   let requirement = original_row_requirement(prepared)

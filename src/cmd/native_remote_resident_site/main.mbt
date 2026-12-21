@@ -260,6 +260,7 @@ fn source_code(issue : @resident_host.ResidentSourceIssue) -> String {
     Acquisition(Registration) => "source-acquisition-registration"
     Acquisition(Candidate) => "source-acquisition-candidate"
     Acquisition(Selection) => "source-acquisition-selection"
+    Acquisition(Deferred) => "source-acquisition-deferred"
     Binding(_) => "source-physical-binding"
     Task(_) => "source-task-binding"
     Fragment(_) => "source-task-fragment"

@@ -415,6 +415,7 @@ pub(all) enum NativeLocalResidentCaptureSelectionIssue {
   Requirement
   Contracts
   Acquisition
+  AcquisitionDeferred
   Capacity
   InstallationCapacity(@resources.LedgerIssue)
 }
@@ -430,6 +431,64 @@ fn native_local_source_installation_problem(
       Some(("ClientProgramUnsupported", "implementation_limit"))
     _ => None
   }
+}
+
+///|
+/// A resident acquisition needs read authority before its cost can be
+/// considered. Physical execution also needs current authority at its claim.
+fn NativeLocalJournalCapture::resident_sources_allowed_before_selection(
+  self : Self,
+  policy : NativeLocalRunPolicyBinding,
+  prepared : @host.PreparedClientProgram,
+) -> Result[Bool, NativeLocalAdoptionIssue] {
+  guard @host.select_client_direct_acquisition_occurrences(prepared, 1000000)
+    is Ok(occurrences) else {
+    return Err(CustodyLost)
+  }
+  let sources : Array[String] = []
+  let seen : Set[String] = Set([])
+  for index in 0..<@host.client_direct_acquisition_occurrence_count(occurrences) {
+    guard @host.client_direct_acquisition_occurrence_subject(occurrences, index)
+      is Some(subject) &&
+      @planning.selected_source_evidence_facts(subject.source) is Some(facts) else {
+      return Err(CustodyLost)
+    }
+    if !seen.contains(facts.source_ref) {
+      seen.insert(facts.source_ref)
+      sources.push(facts.source_ref)
+    }
+  }
+  if policy.https_write is Some(write) {
+    guard write.authority.configured_https_write_account() is Some(account) else {
+      return Err(CustodyLost)
+    }
+    return Ok(
+      native_local_work_source_allowed(
+        policy.principal,
+        policy.connection,
+        ResidentSourceRefs(sources),
+        tuple => {
+          self.evaluate_read_account(account, tuple) is @authorization.Allow(_)
+        },
+      ),
+    )
+  }
+  self.with_current_adoption_material_in_original_read((host, material, _) => {
+    for source in sources {
+      match
+        self.operation_account(host, material, {
+          principal: policy.principal,
+          connection: policy.connection,
+          resource: source,
+          operation: "read",
+        }) {
+        Ok(@authorization.Allow(_)) => ()
+        Ok(_) => return Ok(false)
+        Err(issue) => return Err(issue)
+      }
+    }
+    Ok(true)
+  })
 }
 
 ///|
@@ -506,6 +565,7 @@ pub fn[I] prepare_native_local_resident_capture_module(
               match issue {
                 InvalidContracts => Contracts
                 Preparation | Candidate | Selection => Acquisition
+                Deferred => AcquisitionDeferred
                 _ => Capacity
               },
             )

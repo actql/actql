@@ -297,7 +297,7 @@ fn LocalCommandBusinessPreparation::adopt_request_run(
   self : LocalCommandBusinessPreparation,
   request : @run_host.ClientRequestIdentity,
   selected : @local_host.NativeLocalValuesRunDefinition,
-) -> Result[Unit, @initial_resources.LedgerIssue] raise ClientStop {
+) -> Result[Unit, @local_host.NativeLocalRunAdoptionIssue[ClientStop]] raise ClientStop {
   guard self.original.business is Some(business) &&
     business.request_parent is Some(parent) &&
     business.request_input is Some(input) &&
