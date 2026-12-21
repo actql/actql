@@ -1786,13 +1786,13 @@ test('long text in several columns and many rows reaches the Named Result',
     await close();
   });
 
-test('an acquisition over its capture bound publishes nothing and ends once',
-  async t => {
+testAdoptedSource('an acquisition over its capture bound publishes nothing and ends once',
+  async (t, transport) => {
     // 100 rows of 3 x 10,000 characters exceed what one acquisition may
     // capture (about 1 MB of text).
     const setup = await installation(t, {storedRecords: records(100, 10000)});
     await setup.publish();
-    const {client, close} = await setup.open();
+    const {client, close} = await setup.openAdopted(transport);
     const execution = await client.startSource(program, {format: 'json',
       submissionRef: client.newSubmission({nonce: 'over-capture'})});
     assert.equal((await execution.wait()).status, 'failed');
@@ -2091,8 +2091,8 @@ testAdoptedSource('Salesforce dates and UTC datetimes reach the Named Result as 
     await close();
   });
 
-test('a datetime outside its declared type fails the acquisition, typed',
-  async t => {
+testAdoptedSource('a datetime outside its declared type fails the acquisition, typed',
+  async (t, transport) => {
     // A reply in another offset is not converted to UTC: the whole
     // acquisition fails and nothing is published.
     const stored = [
@@ -2103,7 +2103,7 @@ test('a datetime outside its declared type fails the acquisition, typed',
     const setup = await installation(t, {temporalFields: true,
       storedRecords: stored});
     await setup.publish();
-    const {client, close} = await setup.open();
+    const {client, close} = await setup.openAdopted(transport);
     const execution = await client.startSource(temporalProgram, {format: 'json',
       submissionRef: client.newSubmission({nonce: 'temporal-violation'})});
     assert.equal((await execution.wait()).status, 'failed');
@@ -2368,15 +2368,16 @@ test('typed provider pages reject missing bound fields and incompatible values b
     }
 });
 
-test('the neutral Salesforce capture spans the complete locator chain', async t => {
+testAdoptedSource('the neutral Salesforce capture spans the complete locator chain', async (t, transport) => {
   const setup = await installation(t, {queryPageSize: 2});
   await setup.publish();
-  const {client, close} = await setup.open();
+  const {client, close} = await setup.openAdopted(transport);
   const execution = await client.startSource(program, {format: 'json', submissionRef: client.newSubmission({nonce: 'paged-read'})});
   assert.equal((await execution.wait()).status, 'succeeded');
   assert.deepEqual(await execution.result('records').all(), [
     {External_Key__c: 'key-1', Name: 'record-1'},
     {External_Key__c: 'key-3', Name: 'record-3'}]);
+  assert.equal(setup.queries().length, 2);
   assert.ok(setup.org.seen.some(item => item.path!.includes('/query/01gFIXTURE2')));
   await close();
 });
@@ -2402,14 +2403,14 @@ test('missing and null required fields remain distinct typed read failures', asy
   }
 });
 
-test('a refused later page cancels the already-admitted rows without replay', async t => {
+testAdoptedSource('a refused later page cancels the already-admitted rows without replay', async (t, transport) => {
   const setup = await installation(t, {queryPageSize: 2,
     queryResponse: body => {
       if (body.done) delete body.records[0].Id;
       return body;
     }});
   await setup.publish();
-  const {client, close} = await setup.open();
+  const {client, close} = await setup.openAdopted(transport);
   const submissionRef = client.newSubmission({nonce: 'bad-later-page'});
   const execution = await client.startSource(program, {format: 'json', submissionRef});
   assert.equal((await execution.wait()).status, 'failed');
@@ -2584,7 +2585,7 @@ test('shared Salesforce Source preserves original read and credential preimages 
 });
 
 
-test('Salesforce multi-select arrays reach the same Named Result after Host reopen without another query', async t => {
+testAdoptedSource('Salesforce multi-select arrays reach the same Named Result after Host reopen without another query', async (t, transport) => {
   const setup = await installation(t, {multiPicklistFields: true, storedRecords: [
     // Arrival order is deliberately different from the authored Id order.
     {Id: 'a00000000000004', Name: 'record-4', External_Key__c: 'key-4', Choices__c: ';a;;'},
@@ -2593,7 +2594,7 @@ test('Salesforce multi-select arrays reach the same Named Result after Host reop
     {Id: 'a00000000000003', Name: 'record-3', External_Key__c: 'key-3', Choices__c: null},
   ]});
   await setup.publish();
-  const {client, close} = await setup.open();
+  const {client, close} = await setup.openAdopted(transport);
   const document = JSON.parse(numberProgram.replaceAll('Amount__c', 'Choices__c'));
   document.id = 'salesforce-multi-select';
   document.stages[0].inputs.remote.view = 'records';
@@ -2630,12 +2631,15 @@ test('Salesforce multi-select arrays reach the same Named Result after Host reop
   ];
   assert.deepEqual(await execution.result('records').all(), expected);
   const original = execution.ref, queryCount = setup.queries().length;
-  assert.ok(queryCount > 0);
+  assert.equal(queryCount, 1);
+  const providerRequests = setup.org.seen.length;
   await close();
-  const reopened = await setup.open();
+  const reopened = await setup.openAdopted(transport);
   const restored = await reopened.client.attach(original);
+  assert.deepEqual(restored.ref, original);
   assert.deepEqual(await restored.result('records').all(), expected);
   assert.equal(setup.queries().length, queryCount);
+  assert.equal(setup.org.seen.length, providerRequests);
 });
 
 
@@ -2650,7 +2654,7 @@ function geolocationProgram() {
   return document;
 }
 
-test('Salesforce compound geolocation reaches its exact Named Result and same Run Host reopen', async t => {
+testAdoptedSource('Salesforce compound geolocation reaches its exact Named Result and same Run Host reopen', async (t, transport) => {
   const setup = await installation(t, {geolocationFields: true, storedRecords: [
     {Id: 'a00000000000003', Name: 'record-3', External_Key__c: 'key-3',
       Location__c: {latitude: null, longitude: null},
@@ -2664,7 +2668,7 @@ test('Salesforce compound geolocation reaches its exact Named Result and same Ru
       Location__c: null, Location__Latitude__s: null, Location__Longitude__s: null},
   ]});
   await setup.publish();
-  const {client, close} = await setup.open();
+  const {client, close} = await setup.openAdopted(transport);
   const document = geolocationProgram();
   const before = setup.org.seen.length;
   const checked = await client.check(document, {kind: 'program', scope: 'bound_input'}) as CompletedCheck;
@@ -2690,16 +2694,19 @@ test('Salesforce compound geolocation reaches its exact Named Result and same Ru
   ];
   assert.deepEqual(await execution.result('records').all(), expected);
   const original = execution.ref, queryCount = setup.queries().length;
-  assert.ok(queryCount > 0);
+  assert.equal(queryCount, 1);
+  const providerRequests = setup.org.seen.length;
   await close();
-  const reopened = await setup.open();
+  const reopened = await setup.openAdopted(transport);
   const restored = await reopened.client.attach(original);
+  assert.deepEqual(restored.ref, original);
   assert.deepEqual(await restored.result('records').all(), expected);
   assert.equal(setup.queries().length, queryCount);
+  assert.equal(setup.org.seen.length, providerRequests);
 });
 
 
-test('a compound geolocation beyond original component scale fails typed without a Result', async t => {
+testAdoptedSource('a compound geolocation beyond original component scale fails typed without a Result', async (t, transport) => {
   const setup = await installation(t, {geolocationFields: true, storedRecords: [
     {Id: 'a00000000000001', Name: 'record-1', External_Key__c: 'key-1',
       Location__c: {latitude: numberText('37.1000000000000001'),
@@ -2708,12 +2715,13 @@ test('a compound geolocation beyond original component scale fails typed without
       Location__Longitude__s: numberText('-122.25')},
   ]});
   await setup.publish();
-  const {client, close} = await setup.open();
+  const {client, close} = await setup.openAdopted(transport);
   const program = JSON.stringify(geolocationProgram());
   const execution = await client.startSource(program, {format: 'json',
     submissionRef: client.newSubmission({nonce: 'geolocation-value-refusal'})});
   assert.equal((await execution.wait({signal: AbortSignal.timeout(20_000)})).status, 'failed');
   await assert.rejects(execution.result('records').all());
+  assert.equal(setup.queries().length, 1);
   await close();
   const {adapter, common, openAccounted} = await installedAdapter(setup, program);
   try {
@@ -2729,7 +2737,7 @@ test('a compound geolocation beyond original component scale fails typed without
 
 
 for (const variant of ['standard', 'standard-codes', 'custom']) {
-  test(`Salesforce ${variant} Address reaches its original typed Result and same Run Host reopen`, async t => {
+  testAdoptedSource(`Salesforce ${variant} Address reaches its original typed Result and same Run Host reopen`, async (t, transport) => {
     const custom = variant === 'custom', codes = variant !== 'standard';
     const parent = custom ? 'Address__c' : 'BillingAddress';
     const address = {city: '東京',
@@ -2745,7 +2753,7 @@ for (const variant of ['standard', 'standard-codes', 'custom']) {
         {Id: 'a00000000000001', Name: 'record-1', External_Key__c: 'key-1', [parent]: address},
       ]});
     await setup.publish();
-    const {client, close} = await setup.open();
+    const {client, close} = await setup.openAdopted(transport);
     const document = JSON.parse(numberProgram.replaceAll('Amount__c', parent));
     document.id = `salesforce-address-${variant}`;
     document.stages[0].inputs.remote.view = 'records';
@@ -2775,15 +2783,19 @@ for (const variant of ['standard', 'standard-codes', 'custom']) {
     {Id: 'a00000000000002', [parent]: null}];
     assert.deepEqual(await execution.result('records').all(), expected);
     const original = execution.ref, queryCount = setup.queries().length;
-    assert.ok(queryCount > 0);
+    assert.equal(queryCount, 1);
+    const providerRequests = setup.org.seen.length;
     await close();
-    const reopened = await setup.open();
-    assert.deepEqual(await (await reopened.client.attach(original)).result('records').all(), expected);
+    const reopened = await setup.openAdopted(transport);
+    const restored = await reopened.client.attach(original);
+    assert.deepEqual(restored.ref, original);
+    assert.deepEqual(await restored.result('records').all(), expected);
     assert.equal(setup.queries().length, queryCount);
+    assert.equal(setup.org.seen.length, providerRequests);
   });
 }
 
-test('an Address beyond its original component scale fails typed without a Result', async t => {
+testAdoptedSource('an Address beyond its original component scale fails typed without a Result', async (t, transport) => {
   const setup = await installation(t, {addressFields: true, storedRecords: [
     {Id: 'a00000000000001', Name: 'record-1', External_Key__c: 'key-1',
       BillingAddress: {city: '東京', country: 'Japan integration',
@@ -2791,7 +2803,7 @@ test('an Address beyond its original component scale fails typed without a Resul
         longitude: numberText('139.1'), postalCode: '001', state: null, street: ''}},
   ]});
   await setup.publish();
-  const {client, close} = await setup.open();
+  const {client, close} = await setup.openAdopted(transport);
   const document = JSON.parse(numberProgram.replaceAll('Amount__c', 'BillingAddress'));
   document.stages[0].inputs.remote.view = 'records';
   document.stages[0].steps.push(
@@ -2803,6 +2815,7 @@ test('an Address beyond its original component scale fails typed without a Resul
     submissionRef: client.newSubmission({nonce: 'address-value-refusal'})});
   assert.equal((await execution.wait({signal: AbortSignal.timeout(20_000)})).status, 'failed');
   await assert.rejects(execution.result('records').all());
+  assert.equal(setup.queries().length, 1);
   await close();
   const {adapter, common, openAccounted} = await installedAdapter(setup, program);
   try {
