@@ -631,6 +631,27 @@ fn installed_local_submit_conflict(
 }
 
 ///|
+fn installed_local_submit_capacity_refusal(
+  submitted : InstalledLocalSubmissionReference,
+  intent_cid : String,
+) -> Result[String, InstalledLocalSubmissionIssue] {
+  let reference = @json.parse(
+    @installed_host.native_client_submission_reference_wire(submitted.reference),
+  ) catch {
+    _ => return Err(InvalidInput)
+  }
+  let reply : Json = {
+    "kind": "refused",
+    "attemptRef": { "operation": "submit", "attemptId": submitted.attempt },
+    "submissionRef": reference,
+    "intentCid": intent_cid,
+    "guarantee": "attempt_uncommitted_unconsumed",
+    "reason": "admission_capacity",
+  }
+  Ok(reply.stringify())
+}
+
+///|
 fn installed_local_preparation_failed_reply(
   record : @installed_host.NativeClientSubmittedIntentRecord,
   submitted : InstalledLocalSubmissionReference,
@@ -986,6 +1007,11 @@ async fn InstalledLocalSubmission::run_computation(
           "intent",
         )
       Err(Recording(Authority)) => return Err(PublicationUnavailable)
+      Err(Recording(JournalCapacity(CapacityExceeded))) =>
+        return installed_local_submit_capacity_refusal(
+          submitted,
+          @host.client_submitted_intent_cid(input.intent()),
+        )
       Err(Recording(JournalCapacity(issue))) =>
         return Err(JournalCapacity(issue))
       Err(Recording(Journal(issue)) | Refusal(issue)) =>
