@@ -371,19 +371,9 @@ pub fn NativeClientSubmittedPreparationIssue::confirmed_problem(
           ),
         ),
       ),
-    ) if @checked.pipeline_diagnostic_category(kind) is InvalidInput &&
-      (
-        environment.source is None ||
-        (environment.source is Some(DeclaredFile(_)) &&
-          kind is Vector(MissingScoreContract | ScoreContractMismatch))
-      ) => {
-      let code = if environment.source is None {
-        @host.client_authored_query_input_problem
-      } else {
-        "ClientProgramInvalidInput"
-      }
-      Some((code, "invalid_input"))
-    }
+    ) if environment.source is None &&
+      @checked.pipeline_diagnostic_category(kind) is InvalidInput =>
+      Some((@host.client_authored_query_input_problem, "invalid_input"))
     Request(
       QueryLowering(
         Publication(
@@ -431,6 +421,16 @@ pub fn NativeClientSubmittedPreparationIssue::confirmed_problem(
             Program(Program(Pipeline(_, { kind: Operation(InvalidFrame), .. }))),
           ),
         ) => Some((@host.client_authored_query_input_problem, "invalid_input"))
+        Source(
+          SourceView(Program(Program(Pipeline(_, { kind: Vector(_), .. })))),
+        ) if @checked.diagnostic_category(diagnostic) is InvalidInput => {
+          let code = if environment.source is None {
+            @host.client_authored_query_input_problem
+          } else {
+            "ClientProgramInvalidInput"
+          }
+          Some((code, "invalid_input"))
+        }
         Source(
           SourceView(
             Program(
