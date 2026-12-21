@@ -1559,7 +1559,7 @@ try {
     checkFirstLocalOpening(), checkHttpsFailedAcquisition(), checkHttpsFailedSecondSourceTable(), checkTerminalContent(),
     checkDirectFileEffect('local'), checkDirectFileEffect('remote'),
     checkDirectFileEffect('local', 'cli'), checkDirectFileEffect('local', 'crash'),
-    checkDirectFileEffect('local', 'source-failure'),
+    checkDirectFileEffect('local', 'source-failure'), checkDirectFileEffect('remote', 'source-failure'),
     checkDirectFileEffect('local', 'cancel-run'), checkDirectFileEffect('remote', 'cancel-request'),
     checkDirectFileEffect('local', 'cancel-prepared'), checkDirectFileEffect('remote', 'cancel-prepared'),
   ]);
