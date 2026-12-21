@@ -1405,11 +1405,6 @@ pub fn NativeLocalJournalCapture::install_file_site_placement(
       Ok(None) => return Ok(None)
       Err(issue) => return Err((ports.refuse)(Placement(issue)))
     }
-    let prepared = match (physical.synchronous.prepare_compute)(compute) {
-      Ok(Some(value)) => value
-      Ok(None) => return Ok(None)
-      Err(issue) => return Err((ports.refuse)(issue))
-    }
     if output_transfer.route is @host.StoredOutput &&
       physical.seal_stored_output is None {
       return Ok(None)
@@ -1424,6 +1419,24 @@ pub fn NativeLocalJournalCapture::install_file_site_placement(
       )
       is Some(output_receiver) else {
       return Ok(None)
+    }
+    let admission_current = (site : @host.ClientCapturedSiteRegistration) => {
+      @remote_site.remote_site_admission_query_matches(
+        observed.query,
+        site.site_admission_scope(publisher.authority.scope),
+        (physical.synchronous.now_unix_ms)(),
+      )
+    }
+    // The checked output and the existing observation must still belong to
+    // this destination before the implementation is asked to prepare.
+    guard (physical.synchronous.destination_current)(destination) &&
+      admission_current(receiver.site) else {
+      return Ok(None)
+    }
+    let prepared = match (physical.synchronous.prepare_compute)(compute) {
+      Ok(Some(value)) => value
+      Ok(None) => return Ok(None)
+      Err(issue) => return Err((ports.refuse)(issue))
     }
     let candidate = @connector.prepared_managed_execution_candidate(prepared)
     let rows = observed.statistics.rows.to_int64()
@@ -1467,13 +1480,7 @@ pub fn NativeLocalJournalCapture::install_file_site_placement(
           })
         },
         _ => Some(registration),
-        admit_registration=Some(site => {
-          @remote_site.remote_site_admission_query_matches(
-            observed.query,
-            site.site_admission_scope(publisher.authority.scope),
-            (physical.synchronous.now_unix_ms)(),
-          )
-        }),
+        admit_registration=Some(admission_current),
       ) {
       Ok(value) => value
       Err(@local.Placement(@host.NoEligibleRemoteSite)) => return Ok(None)
