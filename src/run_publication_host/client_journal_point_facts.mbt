@@ -344,6 +344,20 @@ pub fn ClientJournalFactGeneration::finish_write(
 }
 
 ///|
+/// The original SQL reply was lost and a separate returned snapshot matched
+/// the complete successor. Retire all earlier facts and admit only fresh marks.
+pub fn ClientJournalFactGeneration::finish_observed_write(
+  self : Self,
+  write : ClientJournalStampedWrite,
+) -> Unit {
+  if self.state is Writing(current) &&
+    physical_equal(current, write) &&
+    self.advance() {
+    self.state = Available(None)
+  }
+}
+
+///|
 /// Keep a complete exact point after its owner verifies the return. An ACK
 /// stamp may also bind the known successor of that same original Write.
 pub fn[E] retain_client_journal_point_fact(

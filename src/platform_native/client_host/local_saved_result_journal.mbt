@@ -4,6 +4,7 @@ struct NativeSavedResultWriteAttempt {
   database : @sqlite.Database
   changes : FixedArray[@host.ClientJournalPhysicalMutation]
   confirm_clock : (() -> Unit)?
+  confirmed_store : @sqlite.NativeStoreOperationOriginal?
   mut observed : Bool
 }
 
@@ -14,7 +15,8 @@ fn native_saved_result_commit_observation(
   match issue {
     JournalStepFailed(
       SqlStep(@sqlite.Commit, observation)
-      | ScopeStep(@sqlite.Commit, _, Some(observation)),
+      | ScopeStep(@sqlite.Commit, _, Some(observation))
+      | CommitSuccessorObserved(observation),
       _,
     ) => Some(observation)
     _ => None
@@ -46,6 +48,7 @@ pub fn[Mark, Issue, Cause] compare_exchange_native_saved_result_plan(
   Issue,
 ] {
   let original_database : Ref[@sqlite.Database?] = Ref(None)
+  let original_store : Ref[@sqlite.NativeStoreOperationOriginal?] = Ref(None)
   let commit_failure : Ref[NativeClientRunJournalIssue?] = Ref(None)
   let (write_plan, confirm_clock) = match delivery_clock {
     Some((clock, confirm)) if plan.mutations
@@ -73,6 +76,11 @@ pub fn[Mark, Issue, Cause] compare_exchange_native_saved_result_plan(
       with_read(capture => {
         if capture.opening is JournalAcquired(host) {
           original_database.val = Some(host.database)
+          original_store.val = capture.original_resources.bind(resources => {
+            resources
+            .bound_journal_route(host.database)
+            .bind(route => route.bridge)
+          })
         }
         write(capture)
       })
@@ -99,7 +107,7 @@ pub fn[Mark, Issue, Cause] compare_exchange_native_saved_result_plan(
     @host.Conflict(issue) => Conflict(issue)
     @host.DefinitelyNotCommitted(issue) => DefinitelyNotCommitted(issue)
     @host.Unavailable(issue) => Unavailable(issue)
-    @host.OutcomeUnknown(_, cause) => {
+    @host.OutcomeUnknown(confirmed, cause) => {
       guard original_database.val is Some(database) &&
         commit_failure.val is Some(issue) &&
         native_saved_result_commit_observation(issue) is Some(observation) else {
@@ -113,6 +121,7 @@ pub fn[Mark, Issue, Cause] compare_exchange_native_saved_result_plan(
             database,
             changes: plan.mutations,
             confirm_clock,
+            confirmed_store: confirmed.bind(_ => original_store.val),
             observed: false,
           }),
           cause,
@@ -143,9 +152,30 @@ pub fn[Mark, Evidence, Cause] read_native_saved_result_attempt(
   // Fence reentry during observation. A returned comparison is conclusive;
   // a failed physical lookup still belongs to this same terminal attempt.
   attempt.observed = true
-  let observed = store.observe_saved_result_commit(attempt.database, changes, rows => {
-    confirm({ original: SavedResultWriteOriginal(rows), stamp: None, })
-  })
+  let observed = if attempt.confirmed_store is Some(original) {
+    if !store.matches_original_operation(original) {
+      attempt.observed = false
+      return Err(
+        SavedResultStorageFailure(
+          storage_cause(@publication_store.StateCollision),
+        ),
+      )
+    }
+    // The same Journal Read already matched each key, revision and byte of
+    // the full Write plan, including the optional delivery clock.
+    let rows = changes.map(change => {
+      Some(@host.ClientJournalPhysicalRow::{
+        key: change.target.key,
+        revision: change.successor_revision(),
+        body: change.body,
+      })
+    })
+    Ok(confirm({ original: SavedResultWriteOriginal(rows), stamp: None, }))
+  } else {
+    store.observe_saved_result_commit(attempt.database, changes, rows => {
+      confirm({ original: SavedResultWriteOriginal(rows), stamp: None, })
+    })
+  }
   if observed is Err(_) {
     attempt.observed = false
   }

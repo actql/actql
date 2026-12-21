@@ -262,12 +262,12 @@ fn InstalledLocalRuntime::prepare_saved_read_in_original(
     }
     // A stopped Graph still has the admitted Store for its pending physical
     // return. Observe Results using that same loan without closing it.
-    let store = match
-      self.retained_carrier_cleanup.bind(submission => {
-        submission.publication_store.store
-      }) {
-      Some(store) => Ok(store)
-      None =>
+    let retained = self.retained_carrier_cleanup.bind(submission => {
+      submission.publication_store.store
+    })
+    let store = match (lookup, read.publication_store.store, retained) {
+      (true, Some(store), _) | (_, _, Some(store)) => Ok(store)
+      _ =>
         read.publication_store
         .open(runtime, journal, installation, self.root_primitives)
         .map_err(issue => Submission(issue))
@@ -475,6 +475,50 @@ async fn InstalledLocalRuntime::close_saved_read(
 }
 
 ///|
+fn InstalledLocalRuntime::saved_read_input(
+  self : Self,
+  wire : String,
+  connection : @host.ClientLocalConnectionLease?,
+) -> Result[
+  (
+    @installed_host.NativeLocalJournalCapture,
+    @installed_host.NativeLocalPackagedRuntime,
+    Json,
+  ),
+  InstalledLocalRuntimeIssue,
+] {
+  guard !(connection is Some(lease) && !lease.is_open()) &&
+    self.journal is Some(journal) &&
+    self.runtime is Some(runtime) else {
+    return Err(SavedRead(ReadPending))
+  }
+  // An active Work lends its Read for control only. A Result grant needs an
+  // independent saved Read, which cannot open while the Work owns the scope.
+  if self.submission is Some(_) {
+    return Err(SavedRead(Result(SavedResultUnavailable)))
+  }
+  let parsed = @json.parse(wire) catch {
+    _ => return Err(Adoption(InvalidInput))
+  }
+  Ok((journal, runtime, parsed))
+}
+
+///|
+fn InstalledLocalRuntime::own_saved_read(
+  self : Self,
+  connection : @host.ClientLocalConnectionLease?,
+) -> InstalledLocalSavedRead {
+  let read = InstalledLocalSavedRead::{
+    connection,
+    publication_store: local_store_access(),
+    running: true,
+    terminal: None,
+  }
+  self.saved_read = Some(read)
+  read
+}
+
+///|
 fn InstalledLocalRuntime::begin_saved_read(
   self : Self,
   wire : String,
@@ -488,28 +532,13 @@ fn InstalledLocalRuntime::begin_saved_read(
   ),
   InstalledLocalRuntimeIssue,
 ] {
-  guard !(connection is Some(lease) && !lease.is_open()) &&
-    self.journal is Some(journal) &&
-    self.runtime is Some(runtime) &&
-    self.saved_read is None else {
-    return Err(SavedRead(ReadPending))
-  }
-  // An active Work lends its Read for control only. A Result grant needs an
-  // independent saved Read, which cannot open while the Work owns the scope.
-  if self.submission is Some(_) {
-    return Err(SavedRead(Result(SavedResultUnavailable)))
-  }
-  let parsed = @json.parse(wire) catch {
-    _ => return Err(Adoption(InvalidInput))
-  }
-  let read : InstalledLocalSavedRead = {
-    connection,
-    publication_store: local_store_access(),
-    running: true,
-    terminal: None,
-  }
-  self.saved_read = Some(read)
-  Ok((journal, runtime, read, parsed))
+  guard self.saved_read is None else { return Err(SavedRead(ReadPending)) }
+  self
+  .saved_read_input(wire, connection)
+  .map(input => {
+    let (journal, runtime, parsed) = input
+    (journal, runtime, self.own_saved_read(connection), parsed)
+  })
 }
 
 ///|
@@ -557,10 +586,18 @@ fn InstalledLocalRuntime::lookup_original_delivery_attempt(
   guard @values.epoch_milliseconds_timestamp(now.to_int64()) is Some(at) else {
     return Err(SavedRead(Clock))
   }
-  let (journal, runtime, read, parsed) = match
-    original.begin_saved_read(wire, connection) {
+  let (journal, runtime, parsed) = match
+    original.saved_read_input(wire, connection) {
     Ok(scope) => scope
     Err(issue) => return Err(issue)
+  }
+  // Delivery owns the Store until its payload and terminal write return.
+  // Metadata lookup takes a fresh authorized Journal Read against that Store.
+  let borrowed = original.saved_read
+  let read = match borrowed {
+    Some(read) if read.publication_store.store is Some(_) => read
+    Some(_) => return Err(SavedRead(ReadPending))
+    None => original.own_saved_read(connection)
   }
   let reply = journal
     .with_original_read(_ => {
@@ -588,7 +625,11 @@ fn InstalledLocalRuntime::lookup_original_delivery_attempt(
     })
     .map_err(issue => Adoption(issue))
     .bind(value => value)
-  original.return_saved_read(read, reply)
+  if borrowed is None {
+    original.return_saved_read(read, reply)
+  } else {
+    reply
+  }
 }
 
 ///|

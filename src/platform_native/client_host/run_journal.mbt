@@ -715,6 +715,7 @@ fn[T] NativeClientRunJournal::transaction_with_commit_policy(
   work : () -> Result[T, NativeClientRunJournalIssue],
   reads~ : NativeClientJournalReadAccess? = None,
   return_refused_write~ : Bool,
+  delivery_commit_plan~ : @host.ClientJournalPhysicalWritePlan? = None,
 ) -> Result[T, NativeClientRunJournalIssue] {
   native_timing_begin(7)
   defer native_timing_end(7)
@@ -751,7 +752,9 @@ fn[T] NativeClientRunJournal::transaction_with_commit_policy(
   }
   match result {
     Ok(value) => {
-      let commit = if return_refused_write {
+      let commit = if delivery_commit_plan is Some(plan) {
+        JournalCommitForDelivery(plan)
+      } else if return_refused_write {
         JournalCommitWithOriginalRollback
       } else {
         JournalCommit
@@ -765,6 +768,10 @@ fn[T] NativeClientRunJournal::transaction_with_commit_policy(
         }
         Err(failure) => {
           native_timing_count(5)
+          if failure is CommitSuccessorObserved(_) {
+            self.invalidate_operation_observations()
+            return Err(JournalStepFailed(failure, None))
+          }
           // A refused COMMIT can leave the original transaction active.
           // Only its acknowledged rollback lets this owner continue.
           let stop_failure : NativeClientRunJournalIssue? = if failure

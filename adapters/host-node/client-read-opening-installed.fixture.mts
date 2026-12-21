@@ -1,15 +1,18 @@
 import assert from 'node:assert/strict';
-import {createHash, generateKeyPairSync} from 'node:crypto';
+import {createHash} from 'node:crypto';
+import fs from 'node:fs';
 import {realpath, readdir, readFile, writeFile} from 'node:fs/promises';
 import {createServer} from 'node:https';
-import {registerHooks} from 'node:module';
-import {userInfo} from 'node:os';
-import {join} from 'node:path';
+import {registerHooks, syncBuiltinESMExports} from 'node:module';
+import {basename, dirname, join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
+import {mock} from 'node:test';
 import {inspect, isDeepStrictEqual} from 'node:util';
 import {setTimeout as delay} from 'node:timers/promises';
-import {ClientError, connect, explainDeliveryAttempt, explainReadFailure, explainRequestLookup, explainRunObservationFailure, formatRunObservationFailure, explainSubmission, getSubmissionAttempt, getSubmissionInput, getSubmissionOutcome, formatDeliveryAttempt, formatReadFailure} from '../../packages/sdk/index.mjs';
+import {ClientError, explainDeliveryAttempt, explainReadFailure, explainRequestLookup, explainRunObservationFailure, formatRunObservationFailure, explainSubmission, getSubmissionAttempt, getSubmissionInput, getSubmissionOutcome, formatDeliveryAttempt, formatReadFailure} from '../../packages/sdk/index.mjs';
+import {connect} from '../../packages/node/index.mjs';
+import {openInstalledRemoteHttpHost} from '../../packages/local-node/http-host.mjs';
 import {canonicalJson} from '../../packages/sdk/host-port.mjs';
 import {clientHostOperations, validClientBody} from '../../packages/client-wire/index.mjs';
 import type {WireRunRef, WireSubmissionRef} from '../../packages/client-wire/index.js';
@@ -17,6 +20,7 @@ import type {prepareLocalPayloadReader} from '../connectors/local/site/root-payl
 import type {createLocalReadAuthorizations} from './local-result-authorization.mjs';
 import type {createClientHttpHandler} from './client-http.mjs';
 import {readDeliveryRecords, savedDeliveryRecords, savedReadAdmissions} from './fixtures/read-opening-journal.mjs';
+import {holdDeliveryTerminator} from './fixtures/installed-read-observation.mjs';
 import type {createNodeInProcessClientHost} from './in-process-client.mjs';
 
 const {directory, entrance, phase, completion, failedReadCommitLoss, capacity, terminator, reorder, lookupFailures, deliveryObservation, intentConflictPhase, runObservation, queryLanguage, retainedQueryTime, missingRunRecord, invalidOperationInput, unsupportedWrite, output, ref, attemptId, submissionRef, replayFormats} = JSON.parse(process.argv[2]) as {
@@ -34,9 +38,8 @@ const {directory, entrance, phase, completion, failedReadCommitLoss, capacity, t
 };
 const hostDirectory = join(await realpath(directory), 'host');
 const journalPath = join(hostDirectory, 'state/client.sqlite3');
-const principalId = userInfo().username;
+const principalId = 'operator';
 const idHash = (id: string) => createHash('sha256').update(id).digest('hex');
-const keys = generateKeyPairSync('ed25519');
 const originalExec = DatabaseSync.prototype.exec;
 let armed: string | undefined;
 let deliveryTransactions: {before: WeakMap<DatabaseSync, ReturnType<typeof readDeliveryRecords>>;
@@ -44,15 +47,26 @@ let deliveryTransactions: {before: WeakMap<DatabaseSync, ReturnType<typeof readD
 let terminalReplyLoss: {id: string; state: 'failed' | 'succeeded'} | undefined;
 let refusePayloadRead = false;
 let allow = true, physicalStarts = 0, lost = 0, readers = 0;
-const returningReader = Promise.withResolvers<void>();
-const releaseReader = Promise.withResolvers<void>();
-let payloadReturned = false, completionRefusals = 0, refuseCompletion = completion === 'fail';
+let completionRefusals = 0;
+let conflictingWrite: DatabaseSync | undefined;
 let completionAttempt: string | undefined;
 const expected = capacity === undefined ? undefined :
   JSON.parse(await readFile(new URL('./fixtures/read-121.expected.json', import.meta.url), 'utf8')) as Array<{id: number}>;
 const interruptionPrefix = expected === undefined ? undefined :
   Buffer.from(JSON.stringify(expected.slice(0, 120)).slice(0, -1));
 let interruptionArmed = false, interruptions = 0;
+
+function holdTerminalWrite() {
+  assert.equal(conflictingWrite, undefined);
+  conflictingWrite = new DatabaseSync(journalPath, {allowExtension: false});
+  conflictingWrite.exec('BEGIN IMMEDIATE');
+  assert(conflictingWrite.isTransaction);
+}
+
+function releaseTerminalWrite() {
+  conflictingWrite?.close();
+  conflictingWrite = undefined;
+}
 
 function terminalDeliveryRecordStaged(database: DatabaseSync, id: string, state: 'failed' | 'succeeded') {
   return database.prepare(`SELECT 1
@@ -94,13 +108,46 @@ DatabaseSync.prototype.exec = function (this: DatabaseSync, sql: string) {
     lost++;
     throw new Error('InjectedTerminalDeliveryCommitReply');
   }
-  if (refuseCompletion && payloadReturned && sql === 'BEGIN IMMEDIATE' &&
+  if (conflictingWrite !== undefined && this !== conflictingWrite && sql === 'BEGIN IMMEDIATE' &&
       this.location('main') === journalPath) {
     completionRefusals++;
-    throw new Error('InjectedDeliveryCompletionWriteRefusal');
+    const timeout = this.prepare('PRAGMA busy_timeout').get()?.timeout;
+    assert(typeof timeout === 'number' && Number.isSafeInteger(timeout) && timeout >= 0);
+    originalExec.call(this, 'PRAGMA busy_timeout = 0');
+    try {return originalExec.call(this, sql);}
+    finally {originalExec.call(this, `PRAGMA busy_timeout = ${timeout}`);}
   }
   return Reflect.apply(originalExec, this, [sql]);
 };
+
+if (phase !== undefined || completion !== undefined || failedReadCommitLoss || deliveryObservation !== undefined) {
+  const payloads = new Set<number>();
+  const {openSync, readSync, closeSync} = fs;
+  mock.method(fs, 'openSync', (...args: Parameters<typeof openSync>) => {
+    const descriptor = openSync(...args);
+    const [path, flags] = args;
+    if (typeof path === 'string' && dirname(path) === join(hostDirectory, 'results') &&
+        basename(path).startsWith('payload-') && typeof flags === 'number' &&
+        (flags & (fs.constants.O_WRONLY | fs.constants.O_RDWR)) === 0) {
+      readers++;
+      payloads.add(descriptor);
+      if (completionAttempt !== undefined) assertCommittedDeliveryStart(completionAttempt);
+    }
+    return descriptor;
+  });
+  mock.method(fs, 'readSync', function (descriptor: number) {
+    if (refusePayloadRead && payloads.has(descriptor)) {
+      refusePayloadRead = false;
+      throw Object.assign(new Error('Injected physical payload reader refusal'), {code: 'EIO'});
+    }
+    return Reflect.apply(readSync, fs, arguments);
+  });
+  mock.method(fs, 'closeSync', (descriptor: number) => {
+    closeSync(descriptor);
+    payloads.delete(descriptor);
+  });
+  syncBuiltinESMExports();
+}
 
 let terminatorArmed = false, terminatorLosses = 0, reorderArmed = false;
 const lookupFaultNames = ['lost', 'future', 'malformed', 'foreign', 'wire'] as const;
@@ -176,15 +223,8 @@ fixture[fixtureKey] = {
   prepareLocalPayloadReader(original: typeof prepareLocalPayloadReader): typeof prepareLocalPayloadReader {
     return (...args) => {
       const reader = original(...args);
-      let selected = false;
       return Object.freeze({...reader, start(...input: Parameters<typeof reader.start>) {
         readers++;
-        if (refusePayloadRead) {
-          refusePayloadRead = false;
-          throw Object.assign(new Error('Injected physical payload reader refusal'), {code: 'LocalPayloadReadRejected'});
-        }
-        selected = completionAttempt !== undefined;
-        if (completionAttempt !== undefined) assertCommittedDeliveryStart(completionAttempt);
         const [file, limits, offer, signal] = input;
         if (!interruptionArmed || interruptionPrefix === undefined || offer === undefined) return reader.start(...input);
         interruptionArmed = false;
@@ -200,14 +240,6 @@ fixture[fixtureKey] = {
             throw new Error('InjectedPhysicalRowInterruption');
           }
         }, signal);
-      }, async close() {
-        if (selected) {
-          returningReader.resolve();
-          await releaseReader.promise;
-        }
-        const closed = await reader.close();
-        if (selected) payloadReturned = true;
-        return closed;
       }});
     };
   },
@@ -228,34 +260,25 @@ function replacement(module: URL, name: string) {
   `;
   return 'data:text/javascript,' + encodeURIComponent(wrapper);
 }
-const mapped = new Map([[readerModule.href, replacement(readerModule, 'prepareLocalPayloadReader')],
-  [accessModule.href, replacement(accessModule, 'createLocalReadAuthorizations')]]);
+// The Result opening and receipt cases select physical filesystem, SQLite and
+// transport boundaries. These mappings serve the other installed observations.
+const mapped = new Map<string, string>();
+if (lookupFailures || deliveryObservation !== undefined) {
+  mapped.set(accessModule.href, replacement(accessModule, 'createLocalReadAuthorizations'));
+}
+if (capacity !== undefined) mapped.set(readerModule.href, replacement(readerModule, 'prepareLocalPayloadReader'));
 if ((terminator !== undefined || lookupFailures || deliveryObservation !== undefined || runObservation || queryLanguage || unsupportedWrite) && entrance === 'local') {
   mapped.set(ingressModule.href, replacement(ingressModule, 'createNodeInProcessClientHost'));
 }
 if ((runObservation || queryLanguage) && entrance === 'https') {
   mapped.set(httpModule.href, replacement(httpModule, 'createClientHttpHandler'));
 }
-const hook = registerHooks({resolve(specifier, context, next) {
+const hook = mapped.size === 0 ? undefined : registerHooks({resolve(specifier, context, next) {
   const resolved = next(specifier, context);
   const url = mapped.get(resolved.url);
   return url === undefined ? resolved : {url, shortCircuit: true};
 }});
-const {connectEmbeddedLocal, openInstalledRemoteHttpHost} = await import('./embedded-local.mjs');
-hook.deregister();
-delete fixture[fixtureKey];
-
-const authorization = {
-  accountConfiguration: JSON.stringify({version: 'actql-execution-account-config/0.1',
-    account_id: 'delivery-commit', entries: [{entry_id: 'author', outcome: 'allow', principal: {all: true},
-      connection: {all: true}, resource: {all: true}, operation: {any_of: ['read', 'write']}, exclusions: []}]}),
-  reviewers: [{keyId: 'reviewer', reviewerId: 'reviewer', principalId,
-    publicKey: keys.publicKey.export({type: 'spki' as const, format: 'pem' as const})}],
-  hostKey: {keyId: 'host', privateKey: keys.privateKey.export({type: 'pkcs8' as const, format: 'pem' as const})},
-  faultInjection(stage: string) { if (stage === 'physical_start_reserved') physicalStarts++; },
-};
-const installation = {directory: hostDirectory, authorization,
-  ...(capacity !== undefined && ref === undefined ? {valuesMaxRows: 121} : {})};
+const observe = (stage: string) => {if (stage === 'physical_start_reserved') physicalStarts++;};
 const trust = getCACertificates('default');
 
 const admissions = () => savedReadAdmissions(journalPath);
@@ -312,12 +335,22 @@ let client, host, server, endpoint: string | undefined;
 const retainedDeliveryRecords = ref === undefined ? undefined : deliveryRecords();
 const counts = () => ({readers, physicalStarts, interruptions, admissions: admissions().rows.length});
 try {
-  if (entrance === 'local') client = await connectEmbeddedLocal({mode: 'local', owner: 'local', installation});
+  if (entrance === 'local') client = await connect({mode: 'local', owner: 'local', durability: 'durable',
+    installation: {directory: hostDirectory, authorization: {observe}}});
   else {
-    const [key, cert] = await Promise.all(['host.key', 'host.crt'].map(name => readFile(join(directory, name))));
-    setDefaultCACertificates([...trust, cert.toString('utf8')]);
-    host = await openInstalledRemoteHttpHost({...installation,
-      authenticate: token => token === 'Bearer foreign-principal-token' ? `${principalId}-foreign` : principalId});
+    const [key, cert, ca, account] = await Promise.all([
+      readFile(join(directory, 'resource.key')), readFile(join(directory, 'resource.crt')),
+      readFile(join(directory, 'ca.crt'), 'utf8'), readFile(join(hostDirectory, 'source/account.json')),
+    ]);
+    setDefaultCACertificates([...trust, ca]);
+    host = await openInstalledRemoteHttpHost({directory: hostDirectory,
+      authorization: {principal: principalId, connection: 'cli', realization: 'source-free-values', observe,
+        currentAccount: subject => allow && subject === principalId ? account : undefined},
+      authenticate: token => {
+        if (token === 'Bearer fixture-token') return principalId;
+        if (token === 'Bearer foreign-principal-token') return principalId + '-foreign';
+        return undefined;
+      }});
     server = createServer({key, cert}, (request, response) => {
       operations++;
       if (dropStatus && request.url?.endsWith('/status')) {
@@ -366,7 +399,7 @@ try {
     const address = server.address();
     assert(address !== null && typeof address === 'object');
     endpoint = `https://127.0.0.1:${address.port}/`;
-    client = await connect({mode: 'remote', token: 'fixture-token', endpoint});
+    client = await connect({mode: 'remote', durability: 'durable', token: 'fixture-token', endpoint});
   }
   if (capacity !== undefined) {
     const request = submissionRef ?? client.newSubmission({nonce: 'read-121-run'});
@@ -887,11 +920,12 @@ try {
     } else if (completion !== undefined) {
       const reader = result.rows();
       completionAttempt = reader.attemptId;
+      const terminal = holdDeliveryTerminator(entrance);
       const iterator = reader[Symbol.asyncIterator]();
       try {
         assert.deepEqual(await iterator.next(), {done: false, value: {id: 1}});
         assert.deepEqual(await iterator.next(), {done: false, value: {id: 2}});
-        await returningReader.promise;
+        await terminal.reached;
         const pending = await result.deliveryAttempt(reader.attemptId);
         assert.equal(pending.kind, 'found');
         assert.equal(pending.record?.state, 'streaming');
@@ -903,15 +937,18 @@ try {
         assert.equal(before.rows[0].grant.max_uses, 1);
         assert.equal(before.rows[0].usage.use_count, 1);
         const beforeTerminal = completion === 'lost-reply' ? deliveryRecords() : undefined;
-        const publication = join(hostDirectory, 'publication');
+        const publication = join(hostDirectory, 'results');
         const filesBefore = beforeTerminal === undefined ? undefined : (await readdir(publication, {recursive: true})).sort();
         const transactions: NonNullable<typeof deliveryTransactions> = {before: new WeakMap(), writes: []};
         if (beforeTerminal !== undefined) {
           terminalReplyLoss = {id: reader.attemptId, state: 'succeeded'};
           deliveryTransactions = transactions;
         }
+        if (completion === 'fail') {
+          holdTerminalWrite();
+        }
         const final = iterator.next();
-        releaseReader.resolve();
+        terminal.release();
         if (completion !== 'fail') {
           assert.deepEqual(await final, {done: true, value: undefined});
           assert.equal(reader.state(), 'complete');
@@ -920,6 +957,9 @@ try {
             failure.attemptId === reader.attemptId && failure.rowsYielded === 2);
           assert.equal(reader.state(), 'prefix');
           assert(completionRefusals > 0);
+          // Return the competing writer before the independent observations.
+          // The original delivery still owns its pending terminal write.
+          releaseTerminalWrite();
         }
         deliveryTransactions = undefined;
         const initial = await result.deliveryAttempt(reader.attemptId);
@@ -966,6 +1006,7 @@ try {
         assert.equal((await run.status()).status, 'succeeded');
         const expectCloseRetry = completion === 'fail' && entrance === 'local';
         if (expectCloseRetry) {
+          holdTerminalWrite();
           const refusalsBeforeClose = completionRefusals;
           await assert.rejects(client.close(), (failure: {code?: string; cleanupPending?: boolean; cleanupHandle?: unknown}) =>
             failure.code === 'ClientCleanupPending' && failure.cleanupPending === true &&
@@ -973,7 +1014,7 @@ try {
           assert(completionRefusals > refusalsBeforeClose);
           assert.equal(reader.state(), 'prefix');
           assert.deepEqual(admissions(), before);
-          refuseCompletion = false;
+          releaseTerminalWrite();
           await client.close();
           client = undefined;
           assert.equal(reader.state(), 'prefix');
@@ -984,13 +1025,14 @@ try {
         if (completion === 'fail' && entrance === 'https') {
           // Keep the refusal in effect until the original process is gone.
           // A graceful Host close can retry the retained completion write.
+          holdTerminalWrite();
           process.exit(0);
         }
       } finally {
         deliveryTransactions = undefined;
-        releaseReader.resolve();
+        terminal.restore();
+        releaseTerminalWrite();
         await iterator.return?.();
-        refuseCompletion = false;
       }
     } else {
       const baseline = result.rows();
@@ -1001,7 +1043,7 @@ try {
       assert.notEqual(complete.hostReleaseReceipt, null);
       assert.equal(admissions().rows.length, 1, '[check-mutation:read-opening-no-retry]');
       const beforeOpening = deliveryRecords();
-      const publicationDirectory = join(hostDirectory, 'publication');
+      const publicationDirectory = join(hostDirectory, 'results');
       const filesBeforeOpening = (await readdir(publicationDirectory, {recursive: true})).sort();
       const reader = result.rows();
       armed = reader.attemptId;
@@ -1066,9 +1108,16 @@ try {
           assert.deepEqual(afterOpening, beforeOpening);
         }
         assert.deepEqual(await result.deliveryAttempt('different-original-attempt'), {kind: 'not_found'});
-        allow = false;
+        // Local rechecks the admitted original's deadline on every lookup.
+        // HTTPS rechecks the application-provided current Account.
+        const grant = saved.rows.find(row => row.attempt.attempt_id === baseline.attemptId)?.grant;
+        assert(grant);
+        const expires = Date.parse(grant.expires_at);
+        assert(Number.isFinite(expires) && expires > Date.now());
+        const expiredClock = entrance === 'local' ? mock.method(Date, 'now', () => expires) : undefined;
+        if (entrance === 'https') allow = false;
         try {await assert.rejects(result.deliveryAttempt(reader.attemptId));}
-        finally {allow = true;}
+        finally {expiredClock?.mock.restore(); allow = true;}
         assert.deepEqual(await result.deliveryAttempt(reader.attemptId), observed);
         assert.deepEqual(admissions(), saved);
         assert.deepEqual(deliveryRecords(), afterOpening);
@@ -1090,6 +1139,10 @@ try {
     }
     await host?.close();
   } finally {
+    hook?.deregister();
+    delete fixture[fixtureKey];
+    mock.restoreAll();
+    syncBuiltinESMExports();
     DatabaseSync.prototype.exec = originalExec;
     setDefaultCACertificates(trust);
   }

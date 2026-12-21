@@ -10,7 +10,7 @@ import {mock} from 'node:test';
 import {isDeepStrictEqual} from 'node:util';
 import {connect} from '../../packages/node/index.mjs';
 import {withPackedAdoptedHost} from '../../scripts/fixtures/packed-adopted-source-free.mjs';
-import type {AdoptedReadInput} from './fixtures/installed-read-observation.mjs';
+import {holdDeliveryTerminator, type AdoptedReadInput} from './fixtures/installed-read-observation.mjs';
 import {readDeliveryRecords, savedDeliveryRecords, savedReadAdmissions} from './fixtures/read-opening-journal.mjs';
 
 type Request = AdoptedReadInput & {directory: string; output: string};
@@ -44,6 +44,7 @@ mock.method(fs, 'closeSync', (descriptor: number) => {
 });
 syncBuiltinESMExports();
 const counters = (lost = 0) => ({lost, readers, physicalStarts});
+
 const ingress = request.entrance === 'local' ? {mode: 'local' as const} : {
   mode: 'remote' as const,
   tls: {
@@ -129,13 +130,24 @@ try {
           }
           return exec.call(this, sql);
         });
+        const terminal = holdDeliveryTerminator(request.entrance);
         const iterator = reader[Symbol.asyncIterator]();
         try {
           assert.deepEqual(await iterator.next(), {done: false, value: {id: 1}});
           assert.deepEqual(await iterator.next(), {done: false, value: {id: 2}});
           assert.equal(reader.state(), 'prefix');
+          await terminal.reached;
+          assert(pending, 'the physical payload returns before the terminator');
+          const streaming = await result.deliveryAttempt(reader.attemptId);
+          assert(streaming.kind === 'found');
+          assert.equal(streaming.attempt.attempt_id, reader.attemptId);
+          assert.equal(streaming.record?.state, 'streaming');
+          assert.equal(streaming.hostReleaseReceipt, null);
+          assert.deepEqual(records(), pending);
+          terminal.release();
           assert.deepEqual(await iterator.next(), {done: true, value: undefined});
         } finally {
+          terminal.restore();
           onPayloadReturn = undefined;
           journalPort.mock.restore();
         }

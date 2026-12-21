@@ -769,6 +769,7 @@ priv enum NativeJournalStageIssue {
 enum NativeJournalCommitReceipt {
   JournalCommitAcknowledged
   JournalCommitUncertain(NativeClientRunJournalIssue)
+  JournalCommitObserved(NativeClientRunJournalIssue)
 }
 
 ///|
@@ -857,7 +858,7 @@ pub fn[Issue, Cause] compare_exchange_native_journal_plan(
   let mut progress = BeforeJournalWrite
   let returned = with_read(capture => {
     capture.with_original_journal_queries((host, queries) => {
-      let result = host.journal.transaction_with_reads(
+      let result = host.journal.transaction_with_commit_policy(
         () => {
           progress = EnteredJournalWrite
           current().bind(_ => {
@@ -881,9 +882,13 @@ pub fn[Issue, Cause] compare_exchange_native_journal_plan(
           })
         },
         reads=Some(queries.access()),
+        return_refused_write=false,
+        delivery_commit_plan=delivery_reservation.map(_ => plan),
       )
       let receipt = match result {
         Ok(_) => JournalCommitAcknowledged
+        Err(JournalStepFailed(CommitSuccessorObserved(_), _) as issue) =>
+          JournalCommitObserved(issue)
         Err(
           JournalStepFailed(
             SqlStep(@sqlite.Commit, _)
@@ -901,6 +906,8 @@ pub fn[Issue, Cause] compare_exchange_native_journal_plan(
     Ok(JournalCommitAcknowledged) => Committed(None)
     Ok(JournalCommitUncertain(issue)) =>
       OutcomeUnknown(None, Some(commit_cause(issue)))
+    Ok(JournalCommitObserved(issue)) =>
+      OutcomeUnknown(Some(()), Some(commit_cause(issue)))
     Err(issue) =>
       match progress {
         BeforeJournalWrite => Unavailable(issue)
@@ -908,10 +915,46 @@ pub fn[Issue, Cause] compare_exchange_native_journal_plan(
         JournalGuardsChanged => Conflict(issue)
         FinishedJournalWrite(JournalCommitAcknowledged) =>
           OutcomeUnknown(None, return_cause(issue))
-        FinishedJournalWrite(JournalCommitUncertain(failure)) =>
-          OutcomeUnknown(None, Some(commit_cause(failure)))
+        FinishedJournalWrite(
+          JournalCommitUncertain(failure)
+          | JournalCommitObserved(failure),
+        ) => OutcomeUnknown(None, Some(commit_cause(failure)))
       }
   }
+}
+
+///|
+fn NativeLocalJournalReadQueries::confirm_ended_delivery_commit(
+  self : Self,
+  plan : @host.ClientJournalPhysicalWritePlan,
+) -> Bool {
+  guard plan.exact_replacement is None &&
+    !plan.mutations.is_empty() &&
+    self.fund_journal_guards(plan.mutations.length()) is Ok(_) else {
+    return false
+  }
+  let successors = FixedArray::makei(plan.mutations.length(), index => {
+    let change = plan.mutations[index]
+    @host.ClientJournalPhysicalExactRow::{
+      namespace_name: change.target.namespace_name,
+      row: {
+        key: change.target.key,
+        revision: change.successor_revision(),
+        body: change.body,
+      },
+    }
+  })
+  self.with_original_journal_snapshot(self.access(), () => {
+    self
+    .physical_match_exact_rows(successors)
+    .map_err(issue => {
+      match issue {
+        PhysicalScope(scope, _) => scope
+        _ => Physical(issue.sqlite_issue())
+      }
+    })
+  })
+  is Ok(true)
 }
 
 ///|
@@ -1135,7 +1178,19 @@ fn NativeLocalJournalReadQueries::transaction_with_stamped_write(
 ) -> Result[Unit, NativeClientJournalStepFailure] {
   let step = operation.sqlite_step()
   let observed = self.observe_original_sqlite_step(step)
+  // A driver can surface a lost reply as a generic SQLite rejection. The
+  // ended transaction and the exact durable successor supply the proof.
   let result = match observed {
+    Ok(
+      {
+        result: Err(
+          { reply: @sqlite.SqlReplyLost | @sqlite.SqlRejected(_), .. },
+        ),
+        state: Some(Ok(@sqlite.NoActiveSqliteTransaction)),
+      } as reply,
+    ) if operation is JournalCommitForDelivery(plan) &&
+      self.confirm_ended_delivery_commit(plan) =>
+      Err(CommitSuccessorObserved(reply))
     Ok(observation) => operation.check_observation(observation)
     Err(PhysicalScope(issue, physical)) => Err(ScopeStep(step, issue, physical))
     Err(_) => Err(ScopeStep(step, OriginalResourceScopePending, None))
@@ -1176,20 +1231,24 @@ fn NativeLocalJournalReadQueries::transaction_with_stamped_write(
       if host.journal_stamp is Some(owner) {
         if self.stamped_write is Some(write) {
           self.stamped_write = None
-          let physical_step : @host.ClientJournalPhysicalTransactionStep = if step
-            is @sqlite.Commit {
-            @host.Commit
+          if result is Err(CommitSuccessorObserved(_)) {
+            owner.generation.finish_observed_write(write)
           } else {
-            @host.Rollback
+            let physical_step : @host.ClientJournalPhysicalTransactionStep = if step
+              is @sqlite.Commit {
+              @host.Commit
+            } else {
+              @host.Rollback
+            }
+            let disposition : @host.ClientJournalTransactionDisposition = if result
+              is Ok(_) {
+              @host.TransactionAcknowledged
+            } else {
+              @host.TransactionRequiresReconciliation
+            }
+            owner.generation.finish_write(write, physical_step, disposition)
+            |> ignore
           }
-          let disposition : @host.ClientJournalTransactionDisposition = if result
-            is Ok(_) {
-            @host.TransactionAcknowledged
-          } else {
-            @host.TransactionRequiresReconciliation
-          }
-          owner.generation.finish_write(write, physical_step, disposition)
-          |> ignore
         } else {
           owner.generation.invalidate()
         }

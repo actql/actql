@@ -6769,6 +6769,7 @@ type ClientJournalFactGeneration
 pub fn ClientJournalFactGeneration::admit_read(Self, ClientJournalPhysicalReadStamp) -> ClientJournalOriginalDataStamp?
 pub fn ClientJournalFactGeneration::admit_read_with_return(Self, ClientJournalPhysicalReadStamp, Int64, Int64) -> ClientJournalOriginalDataStamp?
 pub fn ClientJournalFactGeneration::begin_write(Self, ClientJournalPhysicalReadStamp) -> ClientJournalStampedWrite?
+pub fn ClientJournalFactGeneration::finish_observed_write(Self, ClientJournalStampedWrite) -> Unit
 pub fn ClientJournalFactGeneration::finish_write(Self, ClientJournalStampedWrite, ClientJournalPhysicalTransactionStep, ClientJournalTransactionDisposition) -> ClientJournalOriginalDataStamp?
 pub fn ClientJournalFactGeneration::invalidate(Self) -> Unit
 

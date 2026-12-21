@@ -212,17 +212,15 @@ async fn observe_installed_original_status(
         SavedState(issue)
       })
     })
-  match observation {
-    Ok(
-      @installed_host.ReadPublishedStatus(_)
-      | @installed_host.ReadModelTerminalStatus,
-    ) => ()
+  let published = match observation {
+    Ok(@installed_host.ReadPublishedStatus(_)) => true
+    Ok(@installed_host.ReadModelTerminalStatus) => false
     Ok(@installed_host.RetainedStatus(state)) =>
       return installed_local_project_saved_status(state)
     Err(issue) => return Err(issue)
   }
   refresh_original_publication_status(
-    original, connection, owner, reference, now,
+    original, connection, owner, reference, now, published,
   )
 }
 
@@ -313,13 +311,7 @@ fn begin_saved_run_observation(
     original.saved_read is None else {
     return Err(SavedRead(ReadPending))
   }
-  let read : InstalledLocalSavedRead = {
-    connection,
-    publication_store: local_store_access(),
-    running: true,
-    terminal: None,
-  }
-  original.saved_read = Some(read)
+  let read = original.own_saved_read(connection)
   let live = match owner {
     ConfiguredHttpsStatus(_, _, _) if original.submission is Some(active) =>
       Some(active)
@@ -369,12 +361,24 @@ async fn refresh_original_publication_status(
   owner : InstalledPublicationStatusOwner,
   reference : InstalledLocalRunRef,
   now : () -> Double,
+  published : Bool,
 ) -> Result[String, InstalledLocalRuntimeIssue] {
-  let (runtime, read, store) = match
-    begin_saved_run_observation(original, connection, owner) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
+  let active = original.saved_read
+  let (runtime, read, store) = match active {
+    // Published status can observe the Store retained for terminal cleanup.
+    Some(read) if published &&
+      !read.running &&
+      read.terminal is Some(_) &&
+      read.publication_store.store is Some(_) &&
+      original.runtime is Some(runtime) =>
+      (runtime, read, read.publication_store)
+    _ =>
+      match begin_saved_run_observation(original, connection, owner) {
+        Ok(value) => value
+        Err(issue) => return Err(issue)
+      }
   }
+  let owned = active is None
   let reply = @installed_host.native_local_status_saved_run(
       reference.namespace_id,
       {
@@ -387,6 +391,7 @@ async fn refresh_original_publication_status(
           .bind(value => value)
         },
         write: write => {
+          guard owned else { return Err(@host.StatusOriginalUnavailable) }
           owner
           .with_saved_run(reference, (capture, _, _, _) => {
             write(capture).map_err(issue => Adoption(issue))
@@ -428,5 +433,9 @@ async fn refresh_original_publication_status(
         _ => SavedState(Unavailable)
       }
     })
-  original.return_saved_read(read, reply)
+  if owned {
+    original.return_saved_read(read, reply)
+  } else {
+    reply
+  }
 }

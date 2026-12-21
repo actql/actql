@@ -57,7 +57,7 @@ test('packed read-opening uses installed Host and Effect exports for the emitted
     "import {publishEffect as publishInstalledEffect} from '@actql/local-node';");
 });
 
-test('packed read-opening instruments the installed physical read and authorization modules', async () => {
+test('packed read-opening uses the adopted entrances and retains the shared observation modules', async () => {
   const repository = fileURLToPath(new URL('../', import.meta.url));
   const path = 'adapters/host-node/client-read-opening-installed.fixture.mjs';
   const source = await readFile(join(repository, path), 'utf8');
@@ -70,8 +70,8 @@ test('packed read-opening instruments the installed physical read and authorizat
     assert(!rewrite.support.includes(input));
     assert(rewritten.includes(JSON.stringify(pathToFileURL(join(installedHost, input)).href)));
   }
-  assert(rewritten.includes("await import('@actql/local-node')"));
-  assert(rewritten.includes("await import('@actql/local-node/http-host')"));
+  assert.match(rewritten, /^import \{\s*connect\s*\} from '@actql\/node';$/mu);
+  assert.match(rewritten, /^import \{\s*openInstalledRemoteHttpHost\s*\} from '@actql\/local-node\/http-host';$/mu);
   assert(!rewritten.includes("await import('./embedded-local.mjs')"));
 });
 

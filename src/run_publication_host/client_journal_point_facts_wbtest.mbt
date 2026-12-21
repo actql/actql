@@ -164,6 +164,29 @@ test "Journal facts distinguish rollback from lost reply or scope return" {
 }
 
 ///|
+test "a returned successor observation permits a fresh stamp for only the original Write" {
+  let database : ClientJournalPhysicalDatabaseIdentity = {
+    device: 3UL,
+    inode: 5UL,
+  }
+  let physical = bind_client_journal_physical_connection(database)
+  let mark = physical.observe_read_stamp(database, 17U).unwrap()
+  let facts = bind_client_journal_fact_generation(physical)
+  let before = facts.admit_read(mark).unwrap()
+  let write = facts.begin_write(mark).unwrap()
+  let foreign = bind_client_journal_fact_generation(physical)
+    .begin_write(mark)
+    .unwrap()
+  facts.finish_observed_write(foreign)
+  assert_true(facts.admit_read(mark) is None)
+  facts.finish_observed_write(write)
+  let current = facts.admit_read(mark).unwrap()
+  assert_false(current.same_original_data(before))
+  facts.finish_observed_write(write)
+  assert_true(current.same_original_data(facts.admit_read(mark).unwrap()))
+}
+
+///|
 test "Journal facts reject a foreign connection even with identical file and mark" {
   let database : ClientJournalPhysicalDatabaseIdentity = {
     device: 3UL,

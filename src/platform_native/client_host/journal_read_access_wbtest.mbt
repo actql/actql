@@ -60,7 +60,9 @@ fn journal_test_read_access(
         match operation {
           JournalReadBegin => "read begin"
           JournalBegin => "begin"
-          JournalCommit | JournalCommitWithOriginalRollback => "commit"
+          JournalCommit
+          | JournalCommitWithOriginalRollback
+          | JournalCommitForDelivery(_) => "commit"
           JournalRollback => "rollback"
         },
       )
