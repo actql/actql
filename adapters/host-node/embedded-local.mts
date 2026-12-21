@@ -482,8 +482,6 @@ type ComputeRunRetention = {
 } & Pick<MockSourceRun, 'mockSourceReads' | 'mockKeyedReads' | 'releaseMockSourceAliases'>;
 type EmbeddedComputeRun = (EffectPlanRun | LocalPlanRun) & ComputeRunRetention;
 type LiveComputeRun = EmbeddedComputeRun | EffectCaptureFrame;
-type HttpOperations = Parameters<typeof createClientHttpHandler>[0];
-type HttpTransportOptions = Pick<HttpOperations, 'authenticate' | 'loopbackHttp' | 'maxRequestBytes'>;
 type HostOperationTableRuntime = Readonly<{
   clientNodeHostIngress<Connection extends object, Local extends object, Result extends object,
     Operations extends object>(connections: Connection, local: Local, results: Result, operations: Operations):
@@ -1000,7 +998,6 @@ import {installedSourceIdentity, installedSourcePaths, loadInstalledSources,
 import {installedEffectCapturePorts, type SourceEffectInstallation, type SourceEffectRuntime} from './installed-source-inventory.mjs';
 import {createDiagnosticObserver} from
   '../host-common/diagnostic-observer.mjs';
-import type {createClientHttpHandler} from './client-http.mjs';
 import {createNodeInProcessClientHost} from './in-process-client.mjs';
 import {installHostObservation,
   captureManagedRunObservation, projectEffectPreflightFailure} from '../host-common/observation.mjs';
@@ -8660,7 +8657,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         payloadLimits,
       }),
       observe: diagnostic,
-    } satisfies Omit<HttpOperations, keyof HttpTransportOptions | 'prepareRequest' | keyof typeof connectionPorts>;
+    } satisfies Omit<InProcessInstall, keyof typeof localConnectionPorts>;
     const ingress = operationTableRuntime.clientNodeHostIngress(
       connectionPorts, localConnectionPorts, resultObservation, bindings);
     const lifespan = clockRuntime.clientNodeHostPublicationLifespan(checkpointClock, sourceCaptureRetirements, {
