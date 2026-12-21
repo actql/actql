@@ -830,7 +830,20 @@ async fn[Cause] NativeLocalEffectResumeOriginal::drive_saved_registered_http_row
   }
   let outcome = match project(dispatch, response) {
     Ok(outcome) => outcome
-    Err(issue) => return Err(issue)
+    Err(issue) => {
+      // The saved mutation response survives an unconfirmed outcome. Close the
+      // same resume claim with the original possibly-sent observation.
+      guard self.effect_http_observation_writer(Some(controlled))
+        is Some(retain) else {
+        return Err(issue)
+      }
+      return retain(
+        write_native_effect_http_unknown(
+          dispatch,
+          self.effect_http_unknown_continuation(locator),
+        ),
+      ).bind(_ => Err(issue))
+    }
   }
   self.with_saved_http_receipt_read(
     dispatch,

@@ -511,6 +511,7 @@ async function resolveAdoptedComment(setup: Installation, reopened: Host, execut
         sign: bytes => sign(null, bytes, key)}});
   })();
   assert.deepEqual(answer.results.map(item => item.status), ['committed']);
+  return answer;
 }
 
 for (const adoptedTransport of ['local', 'https'] as const) {
@@ -824,16 +825,16 @@ for (const fullDatabaseId of ['7362838366', '9007199254740993']) {
       const first = await setup.openHost();
       const {execution, state} = await submitted(setup, first, 'comment-once',
         [{node_id: 'I_7', comment: 'hello from actql'}]);
-      assert.equal(state.status, 'waiting_checkpoint', JSON.stringify(state));
-      // Held: the subject was checked for the Preview and again by the apply
-      // attempt that reached the commit decision; nothing was sent.
-      assert.equal(subjectChecks(setup.api).length, 2);
+      const preview = requireGithubCommentPreview(state);
+      assert.equal(subjectChecks(setup.api).length, 1);
       assert.equal(commentSends(setup.api).length, 0);
       await first.close();
       const second = await setup.openHost();
-      await approve(second, execution);
-      await second.close();
-      const {host: third, state: done} = await resumed(setup, execution);
+      const attached = await (await second.as('owner-token')).attach(execution.ref);
+      assert.deepEqual(requireGithubCommentPreview(await attached.status()), preview);
+      await resolveAdoptedComment(setup, second, execution, preview, 'https', 'approved');
+      await waitFor(() => confirmationReads(setup.api).length === 1);
+      const done = await attached.wait({until: 'terminal'});
       assert.equal(done.status, 'succeeded', JSON.stringify(done));
       // Exactly one comment, on Issue 7, with the exact body.
       assert.deepEqual(setup.state.comments.map(comment => ({...comment,
@@ -847,8 +848,8 @@ for (const fullDatabaseId of ['7362838366', '9007199254740993']) {
       assert.deepEqual(confirmations.map(request => request.variables), [{id: `IC_${fullDatabaseId}`}]);
       assert.match(confirmations[0]!.query, /IssueComment \{ id fullDatabaseId body/u);
       // The subject was checked again before the approved send.
-      assert.equal(subjectChecks(setup.api).length, 3);
-      await third.close();
+      assert.equal(subjectChecks(setup.api).length, 2);
+      await second.close();
       const priorRequests = setup.api.seen().length;
       const saved = await setup.coldSaved(execution.ref, true);
       assert.equal(saved.runId, done.run_id);
@@ -861,21 +862,14 @@ for (const fullDatabaseId of ['7362838366', '9007199254740993']) {
 }
 
 test('signed rejection cancels the original comment without a provider mutation', async t => {
-  const setup = await installation(t);
+  const setup = await installation(t, {adopt: true});
   const host = await setup.openHost();
   const {execution, state} = await submitted(setup, host, 'comment-reject',
     [{node_id: 'I_7', comment: 'must not appear'}]);
   assert.equal(state.status, 'waiting_checkpoint');
   assert.equal(commentSends(setup.api).length, 0);
-  const reviewer = await host.as('reviewer-token');
-  const {items} = await reviewer.checkpoints({checkpointId: state.checkpoint!.id});
-  assert.equal(items.length, 1);
-  const [checkpoint] = items;
-  assert.equal(checkpoint.kind, 'effect_set');
-  assert.equal(checkpoint.checkpointCid, state.checkpoint!.checkpoint_cid);
-  const answer = await reviewer.resolveCheckpoints([{checkpoint, decision: 'rejected'}],
-    {signer: {...signer, authorityScopeCid: execution.ref.authorityScopeCid}});
-  assert.deepEqual(answer.results.map(item => item.status), ['committed']);
+  const preview = requireGithubCommentPreview(state);
+  const answer = await resolveAdoptedComment(setup, host, execution, preview, 'https', 'rejected');
   assert.equal(answer.signed.length, 1);
   const signed = JSON.parse(answer.signed[0].resolutionWire);
   assert.equal(signed.decision, 'rejected');
@@ -938,14 +932,23 @@ test('a pull request or another repository\'s Issue is refused before any approv
 
 test('an absent original comment confirmation stays unresolved without another mutation after restart',
   async t => {
-    const setup = await installation(t);
+    const setup = await installation(t, {adopt: true});
     setup.state.commentConfirmationAnswer = () => ({data: {node: null}}) as unknown as
       ReturnType<NonNullable<CommentExchange['state']['commentConfirmationAnswer']>>;
     const first = await setup.openHost();
-    const {execution} = await submitted(setup, first, 'comment-unconfirmed',
+    const {execution, state: waiting} = await submitted(setup, first, 'comment-unconfirmed',
       [{node_id: 'I_7', comment: 'hello'}]);
-    await approvedAndStopped(setup, first, execution);
-    const {host: second, state} = await resumed(setup, execution);
+    const preview = requireGithubCommentPreview(waiting);
+    await first.close();
+    const second = await setup.openHost();
+    const original = await (await second.as('owner-token')).attach(execution.ref);
+    assert.deepEqual(requireGithubCommentPreview(await original.status()), preview);
+    await resolveAdoptedComment(setup, second, execution, preview, 'https', 'approved');
+    await waitFor(() => confirmationReads(setup.api).length === 1);
+    const state = await waitFor(async () => {
+      const current = await original.status();
+      return terminal.includes(current.status) ? current : undefined;
+    });
     assert.equal(state.status, 'needs_reconciliation', JSON.stringify(state));
     assert.equal(commentSends(setup.api).length, 1);
     assert.equal(setup.state.comments.length, 1);

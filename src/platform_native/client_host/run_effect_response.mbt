@@ -455,6 +455,82 @@ pub async fn[Cause] NativeLocalEffectResumeOriginal::drive_approved_effect_row_h
 }
 
 ///|
+/// Return to the original Journal after the physical response is available.
+fn NativeLocalEffectResumeOriginal::effect_http_observation_writer(
+  self : Self,
+  controlled : NativeLocalStoreOperation?,
+) -> ((NativeEffectHttpObservationWrite) -> Result[
+  Unit,
+  NativeLocalInitialHostAttestationIssue,
+])? {
+  guard self.subject is Some(SavedSigningSubject(read)) else { return None }
+  let capture = read.owner.capture
+  let store = read.owner.store
+  Some(write => {
+    let mut staged = None
+    let result = self.with_approved_effect_read(
+      () => {
+        capture
+        .with_original_journal_queries((host, queries) => {
+          write(host.journal, queries.operation_access(), plan => {
+            staged = Some(plan)
+          }).map_err(issue => Journal(issue))
+        })
+        .map_err(issue => {
+          match issue {
+            Journal(cause) => HostAttestationJournal(cause)
+            _ => HostAttestationOriginal(issue)
+          }
+        })
+      },
+      controlled?,
+    )
+    confirm_approved_effect_http_response_commit(
+      store,
+      self.host.database,
+      result,
+      staged,
+    )
+  })
+}
+
+///|
+fn NativeLocalEffectResumeOriginal::effect_http_unknown_continuation(
+  self : Self,
+  locator : @effect.LogicalItemLocator,
+) -> (String, @checkpoint.ResumeClaim, @effect.LogicalItemLocator)? {
+  match (self.subject, self.action) {
+    (Some(SavedSigningSubject(_)), Some(Claimed(claim))) =>
+      Some((claim.intent_id, claim.claim, locator))
+    _ => None
+  }
+}
+
+///|
+fn write_native_effect_http_unknown(
+  dispatch : NativeClientEffectDispatchClaim,
+  abandon : (String, @checkpoint.ResumeClaim, @effect.LogicalItemLocator)?,
+) -> NativeEffectHttpObservationWrite {
+  (journal, operations, _) => {
+    let abandoned = match abandon {
+      None => None
+      Some((intent, claim, locator)) => {
+        guard @values.epoch_milliseconds_timestamp(
+            @env.now().reinterpret_as_int64(),
+          )
+          is Some(at) else {
+          return Err(Encoding)
+        }
+        Some((intent, claim, locator, at))
+      }
+    }
+    journal
+    .record_effect_row_unknown_with_operations(dispatch, operations, abandoned?)
+    .map(_ => ())
+  }
+}
+
+///|
 async fn[Cause] NativeLocalEffectResumeOriginal::drive_approved_effect_row_http_with_resume_grant(
   self : Self,
   preview : @publication.EffectPreviewIdentity,
@@ -474,49 +550,6 @@ async fn[Cause] NativeLocalEffectResumeOriginal::drive_approved_effect_row_http_
   ],
   NativeLocalInitialHostAttestationIssue,
 ] {
-  // The original Journal capture survives the send. A Read is entered only
-  // afterwards to record what happened, without requiring new approval.
-  let retain_observation : ((NativeEffectHttpObservationWrite) -> Result[
-    Unit,
-    NativeLocalInitialHostAttestationIssue,
-  ])? = match self.subject {
-    Some(SavedSigningSubject(read)) => {
-      let capture = read.owner.capture
-      let store = read.owner.store
-      Some(write => {
-        let mut staged = None
-        let result = self.with_approved_effect_read(
-          () => {
-            capture
-            .with_original_journal_queries((host, queries) => {
-              write(host.journal, queries.operation_access(), plan => {
-                staged = Some(plan)
-              }).map_err(issue => Journal(issue))
-            })
-            .map_err(issue => {
-              match issue {
-                Journal(cause) => HostAttestationJournal(cause)
-                _ => HostAttestationOriginal(issue)
-              }
-            })
-          },
-          controlled?,
-        )
-        confirm_approved_effect_http_response_commit(
-          store,
-          self.host.database,
-          result,
-          staged,
-        )
-      })
-    }
-    _ => None
-  }
-  let abandon = match (self.subject, self.action) {
-    (Some(SavedSigningSubject(_)), Some(Claimed(claim))) =>
-      Some((claim.intent_id, claim.claim, locator))
-    _ => None
-  }
   run_native_effect_http_with_journal(
     () => {
       self.with_approved_effect_read(
@@ -537,8 +570,8 @@ async fn[Cause] NativeLocalEffectResumeOriginal::drive_approved_effect_row_http_
     send,
     max_response_bytes,
     issue => HostAttestationJournal(issue),
-    retain_observation~,
-    abandon~,
+    retain_observation=self.effect_http_observation_writer(controlled),
+    abandon=self.effect_http_unknown_continuation(locator),
   )
 }
 
@@ -609,27 +642,7 @@ async fn[Cause, Issue] run_native_effect_http_with_journal(
     },
     (_, cause) => EffectHttpProvenUnsent(cause),
     dispatch => {
-      let abandoned = match abandon {
-        None => None
-        Some((intent, claim, locator)) => {
-          guard @values.epoch_milliseconds_timestamp(
-              @env.now().reinterpret_as_int64(),
-            )
-            is Some(at) else {
-            return Err(journal_issue(Encoding))
-          }
-          Some((intent, claim, locator, at))
-        }
-      }
-      record(dispatch, (journal, operations, _) => {
-        journal
-        .record_effect_row_unknown_with_operations(
-          dispatch,
-          operations,
-          abandoned?,
-        )
-        .map(_ => ())
-      })
+      record(dispatch, write_native_effect_http_unknown(dispatch, abandon))
     },
     (_, cause) => EffectHttpUncertain(cause),
   )
