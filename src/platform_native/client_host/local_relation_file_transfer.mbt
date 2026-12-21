@@ -2377,6 +2377,19 @@ fn NativeClientRelationFileWork::placed_compute_task(
           ),
         )
       }
+      // The acknowledged output is sealed in the original Store. Any
+      // subsequent failure owes Release for this same dispatch.
+      guard remote_cleanup.val is Some((_, false)) else {
+        return Err(refuse(DispatchUnconfirmed))
+      }
+      remote_cleanup.val = Some(
+        (
+          self.prepare_placed_dispatch_cleanup(
+            original, publisher, start, physical, true,
+          ),
+          false,
+        ),
+      )
       let decoded = match
         self.with_current_placed_output(
           output.dispatched,
@@ -2424,19 +2437,6 @@ fn NativeClientRelationFileWork::placed_compute_task(
         Err(issue) => return Err(refuse(issue))
       }
       decoded_output.val = Some(decoded)
-      // The copied output is now in the original Store. Switch the same
-      // cleanup owner to Release before an interruption can take Cancel.
-      guard remote_cleanup.val is Some((_, false)) else {
-        return Err(refuse(DispatchUnconfirmed))
-      }
-      remote_cleanup.val = Some(
-        (
-          self.prepare_placed_dispatch_cleanup(
-            original, publisher, start, physical, true,
-          ),
-          false,
-        ),
-      )
       if !file.finish_placed_transfer_cleanup() {
         return Err(refuse(DispatchUnconfirmed))
       }

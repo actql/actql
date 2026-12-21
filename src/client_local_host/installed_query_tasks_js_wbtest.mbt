@@ -747,6 +747,21 @@ async test "placed Query compute reserves its selected task's original Transfer 
     output.wire.max_bytes,
     value.plan.capacity_plan.imports.row.max_bytes,
   )
+  assert_eq(
+    output.max_entries,
+    value.plan.capacity_plan.metadata.completion_entries,
+  )
+  assert_eq(output.max_name_bytes, value.plan.capacity_plan.metadata.name_bytes)
+  assert_true(
+    @execution.prepare_trusted_output_port(
+      output.preparation,
+      output.target,
+      output.max_entries,
+      output.max_name_bytes,
+      (_ : Unit) => None,
+    )
+    is Ok(_),
+  )
   assert_true(installed_placed_completion(value.owner, run, 0) is None)
   let original_rows =
     #|[{"id":1},{"id":2}]
@@ -1046,11 +1061,19 @@ async test "Coordinator reserves one checked File slot and waits for the origina
   }
   let before = @resources.ledger_usage(value.ledger)
   assert_true(
-    plan({ ..offer, estimate: @strategy.SiteCandidateMissingDuration, }, budget, definition)
+    plan(
+      { ..offer, estimate: @strategy.SiteCandidateMissingDuration, },
+      budget,
+      definition,
+    )
     is Err(Placement(NoEligibleRemoteSite)),
   )
   assert_true(
-    plan(offer, @remote_site.prepare_remote_dispatch_budget(41L, 20L).unwrap(), definition)
+    plan(
+      offer,
+      @remote_site.prepare_remote_dispatch_budget(41L, 20L).unwrap(),
+      definition,
+    )
     is Err(Placement(NoEligibleRemoteSite)),
   )
   let (foreign_definition, _) = installed_query_task_placement_materials(value)
