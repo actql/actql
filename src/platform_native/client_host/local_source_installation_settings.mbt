@@ -521,7 +521,6 @@ pub struct NativeLocalHttpsSiteSelection {
   profile_wire : String
   profile_version : String?
   query_aliases_wire : String
-  registration : String?
   connector_id : String?
   site_file : String
 }
@@ -743,14 +742,13 @@ fn native_https_site_selection(
     site_file != "host.json" else {
     operator_settings_stop(invalid)
   }
-  let (query_aliases_wire, connector_id, profile_version, registration) = native_https_site_profile_selection(
+  let (query_aliases_wire, connector_id, profile_version) = native_https_site_profile_selection(
     profile_wire, funding,
   )
   {
     profile_wire,
     profile_version,
     query_aliases_wire,
-    registration,
     connector_id,
     site_file,
   }
@@ -760,7 +758,7 @@ fn native_https_site_selection(
 fn native_https_site_profile_selection(
   profile : String,
   funding : ((Int64, Int64) -> Bool)?,
-) -> (String, String?, String?, String?) raise NativeLocalOperatorSettingsIssue {
+) -> (String, String?, String?) raise NativeLocalOperatorSettingsIssue {
   let invalid = "InvalidLocalHttpsSiteSourceInstallation"
   let source = native_local_operator_settings_cursor(
     funding,
@@ -780,9 +778,6 @@ fn native_https_site_profile_selection(
     let bytes = 2L * version.length().to_int64()
     fund_operator_settings(funding, bytes, bytes)
   }
-  let registration = profile_version.bind(
-    @builtin.installed_source_registration,
-  )
   let connector_id = match
     @decode.lookup_original_field(source, "connectorId") {
     Some(cursor) =>
@@ -797,13 +792,13 @@ fn native_https_site_profile_selection(
     None => None
   }
   guard @decode.lookup_original_field(source, "queryAliases") is Some(aliases) else {
-    return ("[]", connector_id, profile_version, registration)
+    return ("[]", connector_id, profile_version)
   }
   guard @decode.array_length(aliases) is Some(count) && count <= 1024 else {
     operator_settings_stop(invalid)
   }
   if count == 0 {
-    return ("[]", connector_id, profile_version, registration)
+    return ("[]", connector_id, profile_version)
   }
   // Byte offsets preserve the original request values and spelling until the
   // shared publication validator binds the aliases to the adopted Catalog.
@@ -815,7 +810,7 @@ fn native_https_site_profile_selection(
   let aliases = @utf8.decode(bytes[span.start_byte:span.end_byte]) catch {
     _ => operator_settings_stop(invalid)
   }
-  (aliases, connector_id, profile_version, registration)
+  (aliases, connector_id, profile_version)
 }
 
 ///|

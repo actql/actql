@@ -15,7 +15,10 @@ test "HTTPS Site configuration retains its provider wire and needs its selected 
   let source = admit_native_local_source_original("source.json", original)
   guard source is HttpsSite(site) else { fail("selected HTTPS Site original") }
   assert_eq(site.sites[0].profile_wire, profile)
-  assert_eq(site.sites[0].registration, Some("notion"))
+  assert_eq(
+    site.sites[0].profile_version,
+    Some("actql-installed-notion-source/0.1"),
+  )
   assert_eq(source.original_configuration(), ("source.json", original))
   assert_true(source.site_file_is_selected(["notion-site.json"]))
   assert_false(source.site_file_is_selected(["foreign-site.json"]))
@@ -146,9 +149,9 @@ test "adopted HTTPS inventory retains both exact Site selections" {
     Some("gh-hello"),
     Some("gh-copy"),
   ])
-  assert_eq(site.sites.map(site_selection => site_selection.registration), [
-    Some("github"),
-    Some("github"),
+  assert_eq(site.sites.map(site_selection => site_selection.profile_version), [
+    Some("actql-installed-github-source/0.1"),
+    Some("actql-installed-github-source/0.1"),
   ])
   assert_false(original.site_file_is_selected(["github-site.json"]))
   assert_false(original.site_file_is_selected(["github-site-copy.json"]))

@@ -71,7 +71,7 @@ pub fn client_drive_result_delivery(@run_publication_js.JsResultDeliveryIO) -> @
 
 pub fn client_initialize_installed_configured_https(String, String, String, String, @client_host.NativeLocalConfiguredHttpsOpening, InstalledLocalOptionsSelection, @physical_ports.LocalFilesystemPrimitives[@filesystem.NativeFilesystemIssue], @signature.LocalCryptoPrimitives, (String, Bool, Int64) -> Result[@sqlite.Database, @sqlite.NativeSqliteIssue], Double) -> Result[InstalledLocalRuntime, InstalledLocalRuntimeFailure]
 
-pub fn client_initialize_installed_local_ports(InstalledLocalRuntime, Int64, (ConfiguredHttpsRuntimeIo) -> @js_async.Promise[ConfiguredHttpsRuntimeObservation], (ConfiguredHttpsSiteMaterial, String) -> @js_async.Promise[Bool], () -> @js_async.Promise[Bool], () -> InstalledLocalRunObserver, (Bytes, Int32, Int32, Int32, Int32, Int32, Int32, Int32, FixedArray[String], String, String, FixedArray[String], FixedArray[String], String) -> @js_async.Promise[@js_http_body.JsOriginalHttpTransport]) -> @js_async.Promise[Result[Bool, String]]
+pub fn client_initialize_installed_local_ports(InstalledLocalRuntime, Int64, () -> FixedArray[InstalledSourceProfile], (ConfiguredHttpsRuntimeIo) -> @js_async.Promise[ConfiguredHttpsRuntimeObservation], (ConfiguredHttpsSiteMaterial, String) -> @js_async.Promise[Bool], () -> @js_async.Promise[Bool], () -> InstalledLocalRunObserver, (Bytes, Int32, Int32, Int32, Int32, Int32, Int32, Int32, FixedArray[String], String, String, FixedArray[String], FixedArray[String], String) -> @js_async.Promise[@js_http_body.JsOriginalHttpTransport]) -> @js_async.Promise[Result[Bool, String]]
 
 pub fn client_install_local_project_files(InstalledLocalRuntime, (String, Bool, () -> Bool, @client_host.NativeLocalProjectDirectoryLimits) -> InstalledProjectDirectory) -> Bool
 
@@ -3013,6 +3013,11 @@ pub type InstalledRegisteredSdkAttempt
 
 #external
 pub type InstalledResourceDiscoveryAuthority
+
+pub(all) struct InstalledSourceProfile {
+  profile_version : String
+  registration : String
+}
 
 type JsTaskKeys
 

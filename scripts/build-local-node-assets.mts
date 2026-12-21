@@ -12,18 +12,6 @@ type BuildOptions = {root?: string; inputs?: LocalInputs; destination?: string;
 
 const repository = fileURLToPath(new URL('../', import.meta.url));
 
-function linkComposedSourceProfiles(source: string, inputs: ExternalLocalNodePackageInputs['buildInputs']) {
-  const slot = '/* actql: packaged Source profiles */ return builtin;';
-  const offset = source.indexOf(slot);
-  if (offset === -1 || source.indexOf(slot, offset + slot.length) !== -1) {
-    throw new Error('InvalidComposedSourceProfileLink');
-  }
-  const cases = inputs.hostEntries.flatMap(({source: role, registration}) => role === undefined ? []
-    : [`case ${JSON.stringify(role.profileVersion)}: return ${JSON.stringify(registration)};`]);
-  const selector = `switch (version) { ${cases.join(' ')} default: return ""; }`;
-  return source.slice(0, offset) + selector + source.slice(offset + slot.length);
-}
-
 export function buildLocalNodeAssets({root = repository, inputs = localNodePackageInputs(root),
   destination = join(root, 'packages/local-node'), compiledDirectory, check = false}: BuildOptions = {}) {
   const external = inputs.buildInputs;
@@ -42,9 +30,7 @@ export function buildLocalNodeAssets({root = repository, inputs = localNodePacka
     // Keep the shared ABI within the startup image bound without changing
     // diagnostic names or the exported ABI keys.
     const built = name === 'client_values_host_abi/client_values_host_abi.js'
-      ? Buffer.from(transformSync(adaptSharedHostRuntime(external === undefined
-        ? readFileSync(source, 'utf8')
-        : linkComposedSourceProfiles(readFileSync(source, 'utf8'), external)), {
+      ? Buffer.from(transformSync(adaptSharedHostRuntime(readFileSync(source, 'utf8')), {
         loader: 'js', format: 'esm', target: 'node22', minifyWhitespace: true,
         minifyIdentifiers: true, keepNames: true, legalComments: 'inline',
       }).code)
