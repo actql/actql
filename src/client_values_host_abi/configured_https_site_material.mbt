@@ -19,7 +19,7 @@ extern "js" fn NodeConfiguredHttpsSiteMaterialInput::from_effect(
 pub struct ConfiguredHttpsSiteMaterial {
   input : NodeConfiguredHttpsSiteMaterialInput
   has_source : Bool
-  effects : FixedArray[@installed_host.NativeLocalAdoptedHttpsEffectDocuments]
+  effect : @installed_host.NativeLocalAdoptedHttpsEffectDocuments?
   capacity : @resources.PreparationCapacity[
     NodeConfiguredHttpsSiteMaterialInput,
     Unit,
@@ -179,10 +179,6 @@ async fn InstalledLocalRuntime::initialize_site_material(
       }
       _ => return Err("InstalledSourceInitializationUnavailable")
     }
-    let effects : FixedArray[_] = match effect {
-      Some(effect) => [effect]
-      None => []
-    }
     let runtime_cid = match
       original.observe_configured_https_runtime(runtime_window, observe_runtime) {
       Ok(cid) => cid
@@ -198,7 +194,7 @@ async fn InstalledLocalRuntime::initialize_site_material(
       {
         input: physical_input,
         has_source: source is Some(_),
-        effects,
+        effect,
         capacity,
         root,
         registration,

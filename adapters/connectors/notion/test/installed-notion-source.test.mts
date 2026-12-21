@@ -120,7 +120,7 @@ test('configured HTTPS initializes and returns its adopted Notion Site from the 
     const site=configuredHttpsSite(selected,{runtimeUrl:new URL(f.commonUrl),resolveSecret:f.options.resolveSecret});
     let cleanupHandoffs=0;
     try{
-      const initialized=site.load({input,has_source:true,effects:[],capacity,
+      const initialized=site.load({input,has_source:true,effect:undefined,capacity,
         root:f.root,registration:'notion',prepare_publication,
         accept_cleanup(){cleanupHandoffs++;},
         base_environment_wire:f.options.baseEnvironmentWire},f.options.runtimeBundleCid);

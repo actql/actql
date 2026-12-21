@@ -21,7 +21,7 @@ type EffectDocuments = SiteDocuments & Readonly<{
 export type ConfiguredHttpsSiteMaterial = Readonly<{
   input: SiteDocuments;
   has_source: boolean;
-  effects: readonly EffectDocuments[];
+  effect: EffectDocuments | undefined;
   capacity: unknown;
   root: string;
   registration: string;
@@ -94,7 +94,7 @@ export function configuredHttpsSite(runtime: ConfiguredHttpsSiteRuntime, ports?:
           profile: input.profile, siteFile: input.site_file, site: input.site, registration, current: assertCurrent,
         }, options);
       }
-      const selected = original.effects[0];
+      const selected = original.effect;
       if (selected !== undefined) {
         effect = await loadAdoptedInstalledEffect({
           profile: selected.profile, siteFile: selected.site_file, site: selected.site,
