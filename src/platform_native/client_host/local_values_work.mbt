@@ -442,17 +442,13 @@ fn prepare_native_client_local_values_work(
   guard selected is Some(setup) else {
     return Err(local_values_work_failure(Configuration))
   }
-  let local_module = @builtin.configured_local_module(
-    @builtin.configured_host_modules(setup),
+  let snapshots = native_local_carrier_snapshot_ports(
+    snapshot_store,
+    definition,
+    @builtin.configured_local_module(@builtin.configured_host_modules(setup)),
+    graph_snapshots,
+    relation_snapshots,
   )
-  let carrier_snapshots = local_module
-    .map(@local_driver.local_dispatch_has_carrier_path)
-    .unwrap_or(false)
-  let snapshots = if graph_snapshots || carrier_snapshots || !relation_snapshots.is_empty() {
-    snapshot_store.map(store => NativeLocalCarrierSnapshots::new(store, definition))
-  } else {
-    None
-  }
   let run = @driver.dispatch_driver_run(@builtin.configured_host_driver(setup))
   // Claim only the accepted immutable Run through its existing journal.
   if !current() {
@@ -504,24 +500,13 @@ fn prepare_native_client_local_values_work(
       values_original_current(original_access, start, current) is Ok(_)
     },
     scheduled_model~,
-    carrier_storage=snapshots.map(storage => {
-      index => {
-        let required_relation = relation_snapshots.contains(index)
-        if graph_snapshots || required_relation || local_module.map(installed => {
-          @local_driver.local_dispatch_carrier_path(installed, index)
-        }).unwrap_or(false) {
-          Some(storage.task(index, required_relation~))
-        } else {
-          None
-        }
+    carrier_storage=snapshots.map(ports => ports.0),
+    cleanup_ready=original_access.map(access => {
+      () => {
+        access.cleanup_entered() &&
+        snapshots.map(ports => (ports.1)()).unwrap_or(true)
       }
     }),
-    cleanup_ready=if snapshots is Some(storage) &&
-      original_access is Some(access) {
-      Some(() => access.cleanup_entered() && storage.retry_cleanup())
-    } else {
-      original_access.map(access => () => access.cleanup_entered())
-    },
   )
   let work : NativeClientValuesWork = {
     start,

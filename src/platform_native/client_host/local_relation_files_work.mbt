@@ -713,10 +713,19 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
       )
     }
   }
+  let snapshots = native_local_carrier_snapshot_ports(
+    decision_store,
+    definition,
+    @builtin.configured_local_module(@builtin.configured_host_modules(setup)),
+    @host.prepared_client_has_graph_task_output(prepared),
+    @local.input_stage_relation_snapshot_tasks(prepared),
+  )
+  let carrier_storage = snapshots.map(ports => ports.0)
   let retire = retire_producer
   let cleanup_ready = Some(() => {
     access.base.cleanup_entered() &&
     close_site_reads() &&
+    snapshots.map(ports => (ports.1)()).unwrap_or(true) &&
     retire.map(close => close()).unwrap_or(true)
   })
   let mut acquisition_failure : NativeClientSourceWorkIssue? = None
@@ -867,6 +876,7 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
       on_first_compute_yield~,
       cleanup_ready~,
       prepare_task~,
+      carrier_storage~,
     )
   } else {
     @local.prepare_installed_pending_source_scope(
@@ -885,6 +895,7 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
       cleanup_ready~,
       on_first_compute_yield~,
       keyed=keyed_input,
+      carrier_storage~,
     )
   }
   let progress = match tasks {

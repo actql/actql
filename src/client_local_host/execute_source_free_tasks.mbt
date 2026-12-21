@@ -216,6 +216,7 @@ pub fn prepare_installed_whole_source_values_scope(
     Unit,
     LocalValuesExecutionIssue,
   ])? = None,
+  carrier_storage~ : ((Int32) -> LocalCarrierSnapshotStorage?)? = None,
 ) -> Result[
   LocalValuesTaskExecutionScope[LocalValuesExecution],
   LocalValuesExecutionFailure,
@@ -252,6 +253,7 @@ pub fn prepare_installed_whole_source_values_scope(
     whole_source=Some(plan),
     on_first_compute_yield~,
     prepare_whole_task=prepare_task,
+    carrier_storage~,
   )
 }
 
@@ -564,6 +566,7 @@ pub fn prepare_installed_pending_source_scope(
   cleanup_ready~ : (() -> Bool)? = None,
   on_first_compute_yield~ : (() -> Unit)? = None,
   keyed~ : ClientInstalledPendingKeyedInput? = None,
+  carrier_storage~ : ((Int32) -> LocalCarrierSnapshotStorage?)? = None,
 ) -> Result[
   LocalValuesTaskExecutionScope[LocalValuesExecution],
   LocalValuesExecutionFailure,
@@ -664,6 +667,7 @@ pub fn prepare_installed_pending_source_scope(
     cleanup_ready~,
     on_first_compute_yield~,
     wait_supplied_inputs~,
+    carrier_storage~,
   )
 }
 
@@ -1304,7 +1308,8 @@ fn prepare_local_tasks_guarded(
                   if !current() {
                     return Err(Fenced)
                   }
-                  if @local_driver.local_dispatch_next_carrier_path(installed) {
+                  if carrier_storage is None &&
+                    @local_driver.local_dispatch_next_carrier_path(installed) {
                     return Err(UnsupportedGraph)
                   }
                   wait(index)

@@ -134,17 +134,22 @@ test "Node common Graph DAG transfers a carrier through its original SQLite Stor
     ordered_body=assets.ordered,
     provider_factory=native_local_request_provider_factory(),
   ).unwrap()
-  let snapshots = NativeLocalCarrierSnapshots::new(store, run)
+  let (storage, cleanup) = native_local_carrier_snapshot_ports(
+    Some(store),
+    run,
+    @builtin.configured_local_module(@builtin.configured_host_modules(setup)),
+    true,
+    @set.Set([]),
+  ).unwrap()
   let completed = Ref(false)
   let tasks = @local.open_source_free_local_tasks_guarded(
     setup,
     32,
     10000,
     () => true,
-    cleanup_ready=Some(() => snapshots.retry_cleanup()),
+    cleanup_ready=Some(cleanup),
     carrier_storage=Some(task => {
-      let physical = snapshots.task(task)
-      Some({
+      storage(task).map(physical => {
         ..physical,
         round_trip: (material, current) => {
           (physical.round_trip)(material, current).map(_ => completed.val = true)

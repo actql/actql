@@ -16,6 +16,45 @@ pub fn NativeLocalCarrierSnapshots::new(
 }
 
 ///|
+fn native_local_carrier_snapshot_ports(
+  store : @publication_store.Store?,
+  definition : @publication.PublicationContract,
+  local_module : @local_driver.LocalDispatchModule?,
+  graph_snapshots : Bool,
+  relation_snapshots : @set.Set[Int32],
+) -> ((Int32) -> @local.LocalCarrierSnapshotStorage?, () -> Bool)? {
+  guard store is Some(store) && store.uses_combined_publication() else {
+    return None
+  }
+  let carrier_snapshots = local_module
+    .map(@local_driver.local_dispatch_has_carrier_path)
+    .unwrap_or(false)
+  if !graph_snapshots && !carrier_snapshots && relation_snapshots.is_empty() {
+    return None
+  }
+  let snapshots = NativeLocalCarrierSnapshots::new(store, definition)
+  Some(
+    (
+      index => {
+        let required_relation = relation_snapshots.contains(index)
+        if graph_snapshots ||
+          required_relation ||
+          local_module
+          .map(installed => {
+            @local_driver.local_dispatch_carrier_path(installed, index)
+          })
+          .unwrap_or(false) {
+          Some(snapshots.task(index, required_relation~))
+        } else {
+          None
+        }
+      },
+      () => snapshots.retry_cleanup(),
+    ),
+  )
+}
+
+///|
 pub fn NativeLocalCarrierSnapshots::task(
   self : Self,
   checked_task : Int32,
