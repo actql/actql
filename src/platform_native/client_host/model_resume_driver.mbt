@@ -239,7 +239,10 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_original_model_resume_dr
         let (active, works) = pair
         let work = works[active]
         let terminal : Ref[NativeResumedModelPublication?] = Ref(None)
-        let observe_terminal = (model : NativeClientMockModelWork) => {
+        let observe_terminal = (
+          model : NativeClientMockModelWork,
+          physical_stop_confirmed : Bool,
+        ) => {
           if terminal.val is Some(publication) {
             model.retain_scheduled_http_terminal(
               operation,
@@ -248,7 +251,7 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_original_model_resume_dr
               connection,
               model_issue,
               operation_issue,
-              true,
+              physical_stop_confirmed,
             )
           }
         }
@@ -260,12 +263,10 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_original_model_resume_dr
           model_issue,
           operation_issue,
           () => {
-            let files_stopped = !(read_owner.val.bind(reads => reads.file_work())
-              is Some(file) &&
-              !file.physical_children_closed)
-            if files_stopped {
-              observe_terminal(work)
-            }
+            work.observe_scheduled_model_terminal(
+              read_owner.val.bind(reads => reads.file_children_closed()),
+              observe_terminal,
+            )
           },
         )
         let driver = if works.length() == 1 {

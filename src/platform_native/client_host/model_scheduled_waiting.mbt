@@ -12,8 +12,8 @@ fn NativeClientMockModelWork::original_model_wait_driver(
   model_issue : (NativeClientMockModelIssue) -> @local.LocalValuesExecutionIssue,
   operation_issue : (NativeLocalStoreOperationIssue) -> @local.LocalValuesExecutionIssue,
   confirmation_issue : (NativeLocalAdoptionIssue) -> @local.LocalValuesExecutionIssue,
-  observe_terminal : () -> Unit,
-  file_work~ : () -> NativeClientRelationFileWork? = () => None,
+  observe_terminal : (NativeClientMockModelWork, Bool) -> Unit,
+  reads : NativeLocalModelReadOwnership,
   previous~ : NativeClaimedModelResume? = None,
 ) -> @local.LocalScheduledModelDriver {
   self.original_model_execution_driver(
@@ -23,7 +23,7 @@ fn NativeClientMockModelWork::original_model_wait_driver(
     () => {
       // Source rows belong to the entered Business scope. Snapshot them on
       // that owner before lending the original Read to the sleeping Store.
-      let source_captures = match file_work() {
+      let source_captures = match reads.file_work() {
         None => []
         Some(file) =>
           match file.capture_model_waiting_sources(self, previous) {
@@ -63,10 +63,10 @@ fn NativeClientMockModelWork::original_model_wait_driver(
     model_issue,
     operation_issue,
     () => {
-      // File Work observes an unresolved Model outcome on its exit path.
-      if !(file_work() is Some(file) && !file.physical_children_closed) {
-        observe_terminal()
-      }
+      self.observe_scheduled_model_terminal(
+        reads.file_children_closed(),
+        observe_terminal,
+      )
     },
   )
 }
@@ -106,18 +106,18 @@ pub fn NativeLocalModelReadOwnership::original_model_group_wait_driver(
       model_issue,
       operation_issue,
       confirmation_issue,
-      () => {
-        work.retain_scheduled_http_terminal(
+      (model, physical_stop_confirmed) => {
+        model.retain_scheduled_http_terminal(
           operation,
           publisher,
           accepted.reference,
           connection,
           model_issue,
           operation_issue,
-          true,
+          physical_stop_confirmed,
         )
       },
-      file_work=() => self.file_work(),
+      self,
     )
   }
   if works is [work] {
@@ -144,7 +144,7 @@ fn NativeLocalJournalCapture::original_resumed_model_group_driver(
   clock : () -> String,
   model_issue : (NativeClientMockModelIssue) -> @local.LocalValuesExecutionIssue,
   operation_issue : (NativeLocalStoreOperationIssue) -> @local.LocalValuesExecutionIssue,
-  observe_terminal : (NativeClientMockModelWork) -> Unit,
+  observe_terminal : (NativeClientMockModelWork, Bool) -> Unit,
 ) -> Result[@local.LocalScheduledModelDriver, NativeClientMockModelIssue] {
   let (principal, connection) = subjects
   let submitted = if active + 1 < works.length() {
@@ -205,8 +205,8 @@ fn NativeLocalJournalCapture::original_resumed_model_group_driver(
           model_issue,
           operation_issue,
           issue => model_issue(Original(issue)),
-          () => observe_terminal(work),
-          file_work=() => reads.file_work(),
+          observe_terminal,
+          reads,
           previous=Some(claim),
         ),
       )

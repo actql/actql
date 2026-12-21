@@ -104,6 +104,11 @@ pub fn NativeLocalModelReadOwnership::file_work(
 }
 
 ///|
+fn NativeLocalModelReadOwnership::file_children_closed(self : Self) -> Bool? {
+  self.file_work().map(file => file.physical_children_closed)
+}
+
+///|
 pub fn NativeLocalModelReadOwnership::retire_whole_sources(self : Self) -> Unit {
   self.whole_inputs = None
 }

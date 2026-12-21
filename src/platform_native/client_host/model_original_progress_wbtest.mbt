@@ -1,4 +1,17 @@
 ///|
+test "Model terminal observation defers held File children and retains no stop proof on exit" {
+  assert_eq(native_model_file_stop_proof(None), Some(true))
+  assert_eq(native_model_file_stop_proof(Some(true)), Some(true))
+  assert_eq(native_model_file_stop_proof(Some(false)), None)
+  assert_eq(
+    native_model_file_stop_proof(Some(false), at_file_exit=true),
+    Some(false),
+  )
+  assert_eq(native_model_file_stop_proof(Some(true), at_file_exit=true), None)
+  assert_eq(native_model_file_stop_proof(None, at_file_exit=true), None)
+}
+
+///|
 test "the selected Model task returns its original Entry before physical wait" {
   let events : Array[String] = []
   let confirmed = Ref(false)

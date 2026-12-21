@@ -472,8 +472,11 @@ pub async fn NativeLocalFileRun::drive_original_whole_model(
           // A stopped Model can leave an unknown outcome while its original
           // File Work still owns cleanup. The saved state cannot claim stop.
           if terminal is Some((publisher, reference)) &&
-            reads.file_work() is Some(file) &&
-            !file.physical_children_closed {
+            native_model_file_stop_proof(
+              reads.file_children_closed(),
+              at_file_exit=true,
+            )
+            is Some(physical_stop_confirmed) {
             for work in works {
               work.retain_scheduled_http_terminal(
                 operation,
@@ -490,7 +493,7 @@ pub async fn NativeLocalFileRun::drive_original_whole_model(
                   )
                   @local.Fenced
                 },
-                false,
+                physical_stop_confirmed,
               )
             }
           }

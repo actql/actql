@@ -1,4 +1,29 @@
 ///|
+/// The scheduler defers while File Work still owns physical children. Its
+/// failed exit can retain an unknown Model outcome without claiming stop.
+fn native_model_file_stop_proof(
+  children_closed : Bool?,
+  at_file_exit~ : Bool = false,
+) -> Bool? {
+  match (at_file_exit, children_closed.unwrap_or(true)) {
+    (false, true) => Some(true)
+    (true, false) => Some(false)
+    _ => None
+  }
+}
+
+///|
+fn NativeClientMockModelWork::observe_scheduled_model_terminal(
+  self : Self,
+  children_closed : Bool?,
+  observe : (Self, Bool) -> Unit,
+) -> Unit {
+  if native_model_file_stop_proof(children_closed) is Some(proof) {
+    observe(self, proof)
+  }
+}
+
+///|
 /// Observe the physical terminal once on the original Work. Its writer runs
 /// under the returned publication Read and rechecks the original evidence.
 /// A failed observation keeps the original physical evidence and reports the
@@ -159,7 +184,8 @@ fn NativeClientMockModelWork::retain_http_terminal_in_original_read(
   now : Double,
   physical_stop_confirmed : Bool,
 ) -> Result[@publication.BoundModelHttpFailure?, NativeLocalAdoptionIssue] {
-  let strict_failure = self.closed_http_failure_observed()
+  let strict_failure = physical_stop_confirmed &&
+    self.closed_http_failure_observed()
   if !(self.compiled.compilation is @host.Tasks(_)) ||
     (!strict_failure && !self.closed_http_unknown_observed()) {
     return Err(Journal(ForeignRun))
