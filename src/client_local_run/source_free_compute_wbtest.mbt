@@ -78,6 +78,14 @@ test "source-free shared root executes SELECT one with original bounded task own
   let wasm = @resources.reserve_shared_capacity(root, 16777216L).unwrap()
   let host = source_free_shared_host(original, root).unwrap()
   let run = local_compute_run(host)
+  let graph = @strategy.captured_dag_graph(run)
+  assert_eq(@strategy.graph_task_count(graph), 1)
+  assert_eq(
+    @host.prepared_client_composed_infer_count(original.prepared),
+    Some(0),
+  )
+  assert_false(@strategy.graph_program_has_effects(graph))
+  assert_eq(@resources.ledger_usage(root).attempts, 0)
   let current = account(Allow)
   // Independent start facts exercise the existing Owner. They are not a
   // public Host admission receipt or a persisted physical-start observation.
@@ -120,6 +128,8 @@ test "source-free shared root executes SELECT one with original bounded task own
   (operations.complete)(0, operations.storage_bytes, () => available.val).unwrap()
   |> ignore
   assert_true(@strategy.captured_task_completed(run, 0))
+  assert_true(@strategy.next_captured_task(run) is None)
+  assert_eq(@resources.ledger_usage(root).attempts, 1)
   assert_eq((operations.output_rows)(), 1)
   assert_eq((operations.output_row)(0).unwrap(), "{\"n\":1}")
   assert_true(@resources.ledger_usage(root).held_bytes > 0L)
