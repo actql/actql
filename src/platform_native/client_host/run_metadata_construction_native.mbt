@@ -6,17 +6,24 @@ pub fn NativeLocalJournalCapture::fund_saved_result_read_metadata(
   retained : Int64,
   execution : Int64,
 ) -> Bool {
+  self.with_original_journal_queries((_, queries) => {
+    queries.fund_read_metadata(retained, execution).map_err(issue => Journal(issue))
+  })
+  is Ok(_)
+}
+
+///|
+fn NativeLocalJournalReadQueries::fund_read_metadata(
+  self : Self,
+  retained : Int64,
+  execution : Int64,
+) -> Result[Unit, NativeClientRunJournalIssue] {
   let raw = if @resources.has_managed_allocator_placement() {
     Int64::max(retained, execution)
   } else {
     0L
   }
-  self.with_original_journal_queries((_, queries) => {
-    queries
-    .prepare_metadata_construction(retained, execution, raw)
-    .map_err(issue => Journal(issue))
-  })
-  is Ok(_)
+  self.prepare_metadata_construction(retained, execution, raw)
 }
 
 ///|

@@ -639,6 +639,60 @@ test "adopted HTTPS settles only an exact delegated Source reservation without a
       assert_true(claimed)
       assert_true(recovered is Ok(true))
     }
+    if name == "reserved" {
+      let fences = Ref(0)
+      let refused = capture
+        .with_original_read(_ => {
+          let write = capture
+            .admit_configured_https_write_in_original_read(
+              principal,
+              () => Some(current_account),
+              "selected-realization",
+            )
+            .unwrap()
+          let read = capture
+            .admit_submitted_run_read_in_original_read(
+              scope,
+              principal,
+              connection,
+              Some(write),
+            )
+            .unwrap()
+          capture.recover_delegated_source_pre_dispatch_refusal(
+            read,
+            reference,
+            original,
+            prepared,
+            () => "1970-01-01T00:00:01.004Z",
+            () => {
+              fences.val += 1
+              fences.val == 1
+            },
+            Some(write),
+          )
+        })
+        .unwrap()
+      assert_eq(fences.val, 2)
+      assert_true(refused is Err(Journal(AuthorizationDenied)))
+      let (unchanged, state) = capture
+        .with_original_read(_ => {
+          capture.with_original_journal_queries((owner, queries) => {
+            owner.journal
+            .saved_run_state_locked(
+              reference,
+              request,
+              reads=Some(queries.access()),
+            )
+            .map(pair => (pair.1, pair.0.run_state_original))
+            .map_err(issue => NativeLocalAdoptionIssue::Journal(issue))
+          })
+        })
+        .unwrap()
+        .unwrap()
+      assert_eq(unchanged.revision, observed.revision)
+      assert_false(unchanged.physical_start_claimed)
+      assert_true(state is None)
+    }
     let retry = () => {
       capture
       .with_original_read(_ => {

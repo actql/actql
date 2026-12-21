@@ -27,14 +27,15 @@ fn NativeLocalJournalCapture::recover_delegated_source_pre_dispatch_refusal(
       Ok((_, None)) => return Ok(false)
       Err(issue) => return Err(issue)
     }
-    guard authority.current_in_original_run_read(self) else {
-      return Err(Journal(AuthorizationDenied))
-    }
     if !run.dispatch_reserved ||
       run.physical_start_claimed ||
       run.cancellation_requested() ||
       run.checkpoint is Some(_) {
-      return Ok(true)
+      return if authority.current_in_original_run_read(self) {
+        Ok(true)
+      } else {
+        Err(Journal(AuthorizationDenied))
+      }
     }
     let material = match
       self.current_original_adoption_material(host, queries) {
@@ -74,13 +75,7 @@ fn NativeLocalJournalCapture::recover_delegated_source_pre_dispatch_refusal(
               is Some(execution) else {
               return false
             }
-            let raw = if @resources.has_managed_allocator_placement() {
-              execution
-            } else {
-              0L
-            }
-            queries.prepare_metadata_construction(retained, execution, raw)
-            is Ok(_)
+            queries.fund_read_metadata(retained, execution) is Ok(_)
           },
           plan => {
             queries
