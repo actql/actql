@@ -15,10 +15,6 @@ import {createLocalResultReadWorkspace} from './local-result-read-workspace.mjs'
 import {runtimeUnboxedReferenceOption} from '../host-common/compiler-binding.generated.mjs';
 import {runtimeField, runtimeIsBoxedSome, runtimeIsError,
   runtimeOptionalField} from '../host-common/compiler-binding.generated.mjs';
-// Private selected-namespace DATA reader. Exporting this pure operation does
-// not expose the startup issuer or authenticate a caller-created packet.
-export {snapshotInitialControlHostInput as readInitialControlHostInput}
-  from './initial-control-host-input.mjs';
 import {installClientControlHistoryLookup, installClientRunPlan, installClientRunResume,
   installClientRunSample, type ControlHistoryInstallation} from './client-run-plan.mjs';
 import {installClientRunExplanation} from './client-run-explanation.mjs';

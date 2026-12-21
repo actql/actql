@@ -4,7 +4,7 @@
 import {readFileSync} from 'node:fs';
 import {basename, dirname, isAbsolute, join, relative, resolve, sep} from 'node:path';
 import {generateInstallations, readHostBundles} from './connector-node-bundles.mjs';
-import {initialControlPackage, selectedInitialControlReceiver} from './client-bridge-mirrors.mjs';
+import {initialControlInputReader, initialControlPackage, selectedInitialControlReceiver} from './client-bridge-mirrors.mjs';
 import {connectorManifestSelection} from './connector-manifest-selection.mjs';
 
 import type {resolveConnectorBuildInputs} from './connector-build-inputs.mjs';
@@ -25,6 +25,7 @@ const hostRuntimes = [
 ];
 const hostAdapters = [
   selectedInitialControlReceiver,
+  initialControlInputReader,
   'adapters/host-node/entry.mjs',
   'adapters/host-node/embedded-local.mjs',
   'adapters/host-node/configured-https-host.mjs',

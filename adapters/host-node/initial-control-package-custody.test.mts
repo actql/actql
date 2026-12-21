@@ -154,6 +154,34 @@ test('package custody loads the same captured Host Source and immutable asset be
   assert.equal(result.status, 0, result.stderr);
 });
 
+test('selected input reader loads its captured Source before the Host is initialized', t => {
+  const f = fixture(t);
+  const bytes = Buffer.from('export function snapshotInitialControlHostInput(input){return input;}');
+  const filename = join(f.root, initialControlInputReader);
+  writeFileSync(filename, bytes);
+  const result = f.run([
+    'import assert from "node:assert/strict";',
+    'const input={mode:"local"};assert.equal(originalReader(input),input);',
+    'assert.equal(originalHostNamespace.readInitialControlHostInput,undefined);',
+    'assert.throws(()=>packageImageCustody.initializeHostInputReader(),{code:"InitialControlPackageCustodyUnavailable"});',
+  ].join('\n'), '', [
+    'require("node:fs").writeFileSync('+JSON.stringify(filename)+',"throw new Error(\\"ReplacementMustNotCompile\\")");',
+    'globalThis.originalReader=packageImageCustody.initializeHostInputReader();',
+  ].join('\n'), inventory => inventory.images.push(fact(initialControlInputReader, bytes)));
+  assert.equal(result.status, 0, result.stderr);
+});
+
+test('selected input reader refuses a pathname without captured image coverage', t => {
+  const f = fixture(t);
+  writeFileSync(join(f.root, initialControlInputReader),
+    'throw new Error("UncapturedReaderMustNotCompile");');
+  const result = f.run('throw new Error("EntryMustNotRun");', '',
+    'packageImageCustody.initializeHostInputReader();');
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /NodeInitialControlInputUnavailable/);
+  assert.doesNotMatch(result.stderr, /UncapturedReaderMustNotCompile|EntryMustNotRun/);
+});
+
 test('a mismatched captured package image refuses before Host and entry compilation', t => {
   const f = fixture(t), result = f.run('throw new Error("EntryMustNotRun");', '', '', inventory => {
     inventory.images.find(item => item.path.endsWith('embedded-local.mjs'))!.sha256 = '0'.repeat(64);
@@ -196,7 +224,6 @@ for (const route of ['local-node', 'node']) test('the actual eager '+route+' pre
       'catch(error){globalThis.initialDispatchCause=error.code;}'+
       'globalThis.originalDelivery=delivery;globalThis.actualHostImageValue="original";'+
       'globalThis.actualConsumerCalls=0;'+
-      'export {snapshotInitialControlHostInput as readInitialControlHostInput}from"./initial-control-host-input.mjs";'+
       'export function connectInitialControlHostPreparation(kind,raw){actualConsumerCalls++;'+
       'const root=createRequire(import.meta.url)("./infer-trusted-node-preload.cjs");'+
       'const held=Object.freeze({host:{},installation:{},generation:{},supplier:connectInitialControlHostPreparation,moduleLifetime:import.meta});'+

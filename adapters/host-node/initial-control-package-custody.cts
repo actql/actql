@@ -499,6 +499,20 @@ function capturePackageCustody(inventory: unknown, localRoot: string, consumerEn
   const originalRequire = createRequire(join(root, 'package.json'));
   let namespace: unknown, publicNamespaces: Readonly<{local: unknown; node: unknown}> | undefined,
     registeredSdkPreparation: unknown, initialized = false, selectedSdk = false;
+  function initializeHostInputReader(): typeof import('./initial-control-host-input.mjs').snapshotInitialControlHostInput {
+    if (ordinary || initialized || apply(preloading!, module, []) !== true) {
+      fail('InitialControlPackageCustodyUnavailable');
+    }
+    // The selected image owns the reader Source before the loader seals.
+    const path = 'adapters/host-node/initial-control-host-input.mjs';
+    const source = apply(mapGet, mainSources, [path]) as ImageSource | undefined;
+    if (source === undefined) fail('NodeInitialControlInputUnavailable');
+    const namespace = loader.loadSelectedModule(join(root, path), source.sha256);
+    const reader = descriptor(namespace, 'snapshotInitialControlHostInput');
+    if (typeof reader?.value !== 'function') fail('NodeInitialControlInputUnavailable');
+    return reader.value;
+  }
+
   function initializeHostNamespace() {
     if (apply(preloading!, module, []) !== !ordinary) fail('InitialControlPackageCustodyUnavailable');
     loader.assertCurrent();
@@ -583,7 +597,7 @@ function capturePackageCustody(inventory: unknown, localRoot: string, consumerEn
   // Held Sources, module/namespace records, loader hooks and caches remain the
   // original process/module lifetime, including escaped Strings. This table
   // issues no scope and has no synthetic close/GC/capacity acknowledgement.
-  const custody = freeze({initializeHostNamespace, assertCurrent, readAsset});
+  const custody = freeze({initializeHostInputReader, initializeHostNamespace, assertCurrent, readAsset});
   apply(sdkImageSet, sdkImages, [custody, freeze({
     read: readSdkImages,
     preparation() {

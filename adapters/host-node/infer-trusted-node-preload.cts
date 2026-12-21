@@ -328,8 +328,7 @@ declare function loadInitialControlPolicy(): object;
         // This SAME selected finite control envelope precedes first ownKeys,
         // descriptor traversal and snapshot. Its captured reader is DATA only;
         // no callback/opaque backing is accepted by the zero-alias recipe.
-        const snapshot = applyOriginal(reader, startup!.initialControlHostNamespace,
-          [rawInput, initialControlInputLimits]);
+        const snapshot = reader(rawInput, initialControlInputLimits);
         const {packet} = snapshot;
         const admitSnapshot = () => {
           const keys = Reflect.ownKeys(packet);
@@ -576,6 +575,7 @@ declare function loadInitialControlPolicy(): object;
       selectedFiles = () => loadOrdinaryLocalFilesNative(root, images, limits, currentStartup).operations;
     }
     managedResources = require('./ordinary-node-resource-runtime.cjs') as ManagedResources;
+    const initialControlHostInputReader = initialControlImages?.initializeHostInputReader();
     const initialControlHostNamespace = initialControlImages?.initializeHostNamespace();
     const consumerProperty = initialControlHostNamespace === undefined ? undefined :
       Object.getOwnPropertyDescriptor(initialControlHostNamespace, 'connectInitialControlHostPreparation');
@@ -587,11 +587,6 @@ declare function loadInitialControlPolicy(): object;
     const initialControlHostValidator: Startup['initialControlHostValidator'] = validatorProperty !== undefined &&
       Object.hasOwn(validatorProperty, 'value') && typeof validatorProperty.value === 'function'
       ? validatorProperty.value : undefined;
-    const inputReaderProperty = initialControlHostNamespace === undefined ? undefined :
-      Object.getOwnPropertyDescriptor(initialControlHostNamespace, 'readInitialControlHostInput');
-    const initialControlHostInputReader: Startup['initialControlHostInputReader'] = inputReaderProperty !== undefined &&
-      Object.hasOwn(inputReaderProperty,'value') && typeof inputReaderProperty.value === 'function'
-      ? inputReaderProperty.value : undefined;
     if (operational !== undefined && initialControlHostValidator === undefined) unavailable();
     // The actual process/module/native responsibility stays with this startup.
     // These originals and the existing Host overlap still need funded coverage.
