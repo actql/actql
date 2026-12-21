@@ -1,17 +1,16 @@
 import assert from 'node:assert/strict';
 import {generateKeyPairSync} from 'node:crypto';
+import {execFileSync} from 'node:child_process';
 import {mkdir, readFile, writeFile} from 'node:fs/promises';
 import {createRequire, syncBuiltinESMExports} from 'node:module';
-import {userInfo} from 'node:os';
 import {join} from 'node:path';
 import {pathToFileURL, fileURLToPath} from 'node:url';
 import http from 'node:http';
 import https from 'node:https';
 import net from 'node:net';
 import tls from 'node:tls';
-const httpHostEntry = '@actql/local-node/http-host';
-const {openInstalledRemoteHttpHost} = await import(httpHostEntry) as
-  Pick<typeof import('../../adapters/host-node/embedded-local.mjs'), 'openInstalledRemoteHttpHost'>;
+import type {AdoptedGitHubInventory, GitHubInventoryAdoption} from './native-github-inventory-adoption.mjs';
+const {openInstalledRemoteHttpHost} = await import('@actql/local-node/http-host');
 
 const root = fileURLToPath(new URL('./node_modules/@actql/local-node/', import.meta.url));
 const {installedConnectors} = await import(pathToFileURL(join(root,
@@ -90,26 +89,33 @@ for (const module of [http, https]) { module.request = denyNetwork; module.get =
 net.connect = denyNetwork; net.createConnection = denyNetwork; tls.connect = denyNetwork;
 syncBuiltinESMExports();
 const resolveSecret = () => { secretCalls++; throw new Error('NoProviderCredentialAllowed'); };
-const reviewerKeys = generateKeyPairSync('ed25519');
-const hostKeys = generateKeyPairSync('ed25519');
-const authorization = {
-  accountConfiguration: accountConfigurationWire,
-  reviewers: [{keyId: 'fixture-reviewer-key', reviewerId: 'fixture-reviewer',
-    principalId: 'fixture-reviewer-principal',
-    publicKey: reviewerKeys.publicKey.export({type: 'spki', format: 'pem'})}],
-  reviewReaders: ['fixture-reviewer-principal'],
-  hostKey: {keyId: 'fixture-host-key',
-    privateKey: hostKeys.privateKey.export({type: 'pkcs8', format: 'pem'})},
-  leaseMs: 10000, resumeAfterAnswer: false,
-};
-for (const kind of ['source', 'effect']) {
-  const host = await openInstalledRemoteHttpHost({
-    directory: join(directory, kind), authenticate: () => userInfo().username,
-    ...(kind === 'source' ? {sourceProfilePath: sourcePath, resolveSourceSecret: resolveSecret}
-      : {effectProfilePath: effectPath, resolveEffectSecret: resolveSecret, authorization}),
+const setup = process.argv[2];
+assert(setup, 'The packed inventory needs the checkout Native GitHub fixture setup');
+const input: GitHubInventoryAdoption = {directory, packageDirectory: root,
+  sourcePath, effectPath, sitePath, publicationPath};
+const adopted = JSON.parse(execFileSync(process.execPath, [setup, JSON.stringify(input)], {
+  encoding: 'utf8', timeout: 30000,
+})) as AdoptedGitHubInventory;
+const {principal, connection} = adopted;
+for (const [kind, directory, account] of [
+  ['source', adopted.sourceDirectory, adopted.sourceAccount],
+  ['effect', adopted.effectDirectory, adopted.effectAccount],
+] as const) {
+  const original = Buffer.from(account);
+  const host = await openInstalledRemoteHttpHost({directory, authenticate: () => principal,
+    authorization: {principal, connection, realization: 'row-source-acquired',
+      currentAccount: subject => subject === principal ? original : undefined},
+    resolveSourceSecret: resolveSecret,
   });
-  assert.equal(typeof host.handler, 'function');
-  await host.close();
+  try {
+    assert.equal(typeof host.handler, 'function');
+    if (kind === 'effect') {
+      // The registered Effect opened its own credential Site. Merely opening
+      // the shared HTTP Host leaves this selected journal absent.
+      const journal = await readFile(join(adopted.effectCredentials, 'credential-journal.sqlite3'));
+      assert.equal(journal.subarray(0, 16).toString(), 'SQLite format 3\0');
+    }
+  } finally { await host.close(); }
 }
 assert.equal(networkCalls, 0);
 assert.equal(secretCalls, 0);

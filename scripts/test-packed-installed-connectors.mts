@@ -17,6 +17,7 @@ import {preparePackedClientInstallCache} from './prepare-packed-client-install-c
 type PackEntry = {filename: string; files: {path: string; size: number}[]};
 
 const repository = fileURLToPath(new URL('../', import.meta.url));
+assert(process.env.ACTQL_TEST_NATIVE_LOCAL_CLI, 'Stage the matching Native Local adopter for GitHub inventory');
 const names = ['client-wire', 'sdk', 'run-host-core', 'local-node', 'node'];
 const scratch = await createOwnedScratch({parent: join(repository, '..', '.codex-scratch'),
   prefix: 'packed-installed-connectors-', label: 'fresh packed installed Connectors'});
@@ -95,7 +96,8 @@ run(process.execPath, [join(repository, 'node_modules/typescript/bin/tsc'),
   'connector-table.typecheck.mts'], application);
 await copyFile(join(repository, 'scripts/fixtures/packed-installed-connectors.mjs'),
   join(application, 'acceptance.mjs'));
-const output = run(process.execPath, ['acceptance.mjs'], application, 30000);
+const setup = join(repository, 'scripts/fixtures/native-github-inventory-adoption.mjs');
+const output = run(process.execPath, ['acceptance.mjs', setup], application, 60000);
 assert.match(output, /PACKED_INSTALLED_CONNECTORS/);
 console.log(output.trim());
 // Keep the source and packed campaigns on the exact same authored fixture.
