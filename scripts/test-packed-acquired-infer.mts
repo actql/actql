@@ -32,6 +32,7 @@ async ({root, directory, run, recordTarball}) => {
   {cwd: root, env, timeout: 240000});
   for (const [source, name] of [
     ['scripts/fixtures/packed-adopted-acquired-infer.mjs', 'adopted-acceptance.mjs'],
+    ['scripts/fixtures/packed-infer-http-peer.mjs', 'packed-infer-http-peer.mjs'],
     ['scripts/fixtures/installed-infer-fixture.mjs', 'installed-infer-fixture.mjs'],
     ['scripts/fixtures/installed-acquired-infer-fixture.mjs',
       'installed-acquired-infer-fixture.mjs'],
@@ -50,7 +51,7 @@ async ({root, directory, run, recordTarball}) => {
     '-addext', 'subjectAltName=DNS:localhost,IP:127.0.0.1'], {cwd: root, env: runtimeEnv, timeout: 30000});
   const adopter = join(repository, 'scripts/fixtures/native-source-infer-adoption.mjs');
   for (const transport of ['local', 'remote']) {
-    for (const phase of ['submit', 'reread']) {
+    for (const phase of ['submit', 'reread', 'usage', 'usage-reread']) {
       console.log(run(process.execPath, ['adopted-acceptance.mjs', transport, phase, adopter],
         {cwd: root, env: {...runtimeEnv, NODE_EXTRA_CA_CERTS: join(root, 'remote.crt')},
           timeout: 120000}).trimEnd());
@@ -58,21 +59,21 @@ async ({root, directory, run, recordTarball}) => {
   }
   if (adoptedOnly) return;
 
-  // The existing cases still cover the late capture boundary, cancellation,
-  // budget violations and their private custody assertions.
+  // The adopted cohort above owns the token-limit case. Preserve the
+  // existing post-response cancellation and late capture/replay cases.
   for (const [source, name] of [
     ['scripts/fixtures/packed-acquired-infer.mjs', 'acceptance.mjs'],
     ['scripts/fixtures/model-custody-fixture.mjs', 'model-custody-fixture.mjs'],
     ['scripts/fixtures/model-provider-binding-fixture.mjs', 'model-provider-binding-fixture.mjs'],
   ]) await writeFile(join(root, name), await readFile(join(repository, source)));
-  for (const mode of ['success', 'cancel', 'usage', 'capture', 'replay',
+  for (const mode of ['success', 'cancel', 'capture', 'replay',
     'capture-change', 'replay-changed']) {
     console.log(run(process.execPath, ['acceptance.mjs', mode],
       {cwd: root, env: runtimeEnv, timeout: 120000}).trimEnd());
   }
   const calls = (await readFile(join(root, 'provider-calls.jsonl'), 'utf8'))
     .trim().split('\n').map(line => JSON.parse(line).mode);
-  assert.deepEqual(calls, ['success', 'cancel', 'usage', 'capture', 'capture-change']);
+  assert.deepEqual(calls, ['success', 'cancel', 'capture', 'capture-change']);
   for (const capture of ['capture', 'capture-change']) {
     assert.deepEqual(JSON.parse(await readFile(join(root, capture, 'capture-boundary.json'), 'utf8')),
       {calls: 1, name: 'infer_capture_committed'});

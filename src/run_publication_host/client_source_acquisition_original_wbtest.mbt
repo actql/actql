@@ -233,6 +233,26 @@ fn verify_delegated_source_original(
       (_, _, _) => Ok(()),
     ).unwrap()
     assert_true(observe(legacy, 0L, (_, _, _) => true) is Ok(None))
+    let body = parse_plan_identity_value(
+      @utf8.decode(legacy),
+      CLIENT_SOURCE_ADMISSION_EVIDENCE_BYTES,
+      128,
+      5,
+    ).unwrap()
+    guard @canonical.object_field(body, "authority_scope_cid")
+      is Some(@canonical.String(scope)) &&
+      @canonical.object_field(body, "run_definition_cid")
+      is Some(@canonical.String(run)) &&
+      @canonical.object_field(body, "acquisitions")
+      is Some(@canonical.Array(acquisitions)) &&
+      @canonical.array_values(acquisitions) is [one] &&
+      @canonical.object_field(one, "source_ref")
+      is Some(@canonical.String(source)) else {
+      fail("Source admission retains the Run and its single exact Source")
+    }
+    assert_eq(scope, client_request_authority_scope_cid(request))
+    assert_eq(run, @publication.publication_contract_identity(definition))
+    assert_eq(source, "connector://crm/main/r#v")
   }
   let measured_nodes = Ref(0)
   let restored = observe(exact.body, 0L, (_, nodes, _) => {

@@ -488,3 +488,58 @@ test "stored attempt leaves replay without a provider and reject proof substitut
   }
   assert_true(@publication.release_model_capture_bundle_read(bundle))
 }
+
+///|
+test "reported Model token overrun preserves the original attempt proof without output" {
+  let calls = Ref(0)
+  let original = async_response_observation(None)
+  let (active, prefix) = async_response_fixture(
+    calls,
+    Ref(0),
+    Ref(0),
+    [],
+    Ref(true),
+    Ref(true),
+    @model.PhysicalResponse({
+      ..original,
+      observation: {
+        ..original.observation,
+        input_tokens: Some(1L),
+        output_tokens: Some(1000L),
+      },
+    }),
+  )
+  let poll = fixture_finish(active, initial_work=prefix)
+  let terminal = match poll {
+    Settling(0, work~) => {
+      assert_true(
+        @model.acknowledge_model_call_settlement(
+          call_settlement(active).unwrap(),
+        ),
+      )
+      fixture_finish(active, initial_work=work)
+    }
+    _ => poll
+  }
+  assert_true(
+    terminal is Failed(Model(@model.Ledger(@resources.TokenLimit)), ..),
+  )
+  assert_eq(calls.val, 1)
+  assert_true(acquire_output(active) is None)
+  assert_true(acquire_capture(active) is None)
+  let model = active.model.unwrap()
+  let proof = @model.model_execution_attempt_evidence(model, 0).unwrap()
+  let accounting = @publication.run_evidence_value_json(
+    @model.model_attempt_accounting(proof),
+  )
+  assert_true(accounting.contains("\"input_tokens\":1,"))
+  assert_true(accounting.contains("\"output_tokens\":1000,"))
+  assert_true(accounting.contains("\"cost_units\":null,"))
+  assert_true(accounting.contains("\"cumulative_work\":"))
+  assert_false(accounting.contains("\"cumulative_work\":0,"))
+  let outcome = @publication.run_evidence_value_json(
+    @model.model_attempt_outcome(proof),
+  )
+  assert_true(outcome.contains("\"category\":\"contract_violation\""))
+  assert_true(outcome.contains("\"failure\":\"budget_exceeded\""))
+}
