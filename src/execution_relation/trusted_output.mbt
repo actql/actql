@@ -270,16 +270,7 @@ fn start_trusted_output_preparation(
       }
     }
   }
-  let id = match target {
-    Step(index) if index == completion_preparation_terminal_step(generated) =>
-      @lower.node_at(prepared, index).map(@lower.node_id)
-    Input(index) if @lower.node_count(prepared) == 0 &&
-      generated.selected_step is None &&
-      @lower.preparation_output_target(prepared) == Some(target) =>
-      @lower.input_id(prepared, index)
-    _ => None
-  }
-  guard id is Some(id) &&
+  guard trusted_output_target_id(generated, target) is Some(id) &&
     completion_preparation_schema(generated, target) is Some(schema) else {
     return Err(InvalidTarget)
   }
@@ -302,6 +293,58 @@ fn start_trusted_output_preparation(
     offset: 0,
     closed: false,
   })
+}
+
+///|
+fn trusted_output_target_id(
+  preparation : CompletionPreparation,
+  target : @pipeline.Target,
+) -> String? {
+  let prepared = @lower.bound_preparation(
+    completion_preparation_owner(preparation),
+  )
+  match target {
+    Step(index) if index == completion_preparation_terminal_step(preparation) =>
+      @lower.node_at(prepared, index).map(@lower.node_id)
+    Input(index) if @lower.node_count(prepared) == 0 &&
+      preparation.selected_step is None &&
+      @lower.preparation_output_target(prepared) == Some(target) =>
+      @lower.input_id(prepared, index)
+    _ => None
+  }
+}
+
+///|
+/// The bounded completion charges the generated identifier twice and the
+/// admitted schema names once. Use this inventory to reserve one output
+/// without charging the full configured metadata ceiling.
+pub fn trusted_output_metadata_demand(
+  preparation : CompletionPreparation,
+  target : @pipeline.Target,
+) -> (Int32, Int32)? {
+  guard trusted_output_target_id(preparation, target) is Some(id) &&
+    completion_preparation_schema(preparation, target) is Some(schema) else {
+    return None
+  }
+  let prepared = @lower.bound_preparation(
+    completion_preparation_owner(preparation),
+  )
+  let inputs = match preparation.selected_step {
+    Some(step) =>
+      @lower.node_at(prepared, step).map(@lower.node_input_count).unwrap_or(0)
+    None => @lower.preparation_input_count(prepared)
+  }
+  let mut bytes = @schema.field_reference_name_bytes(schema).to_int64()
+  let mut offset = 0
+  while offset < id.length() {
+    guard text_function_scalar(id, offset) is Some((_, next, width, _)) else {
+      return None
+    }
+    bytes += 2L * width.to_int64()
+    offset = next
+  }
+  guard bytes <= 2147483647L else { return None }
+  Some((Int32::max(@schema.field_count(schema), inputs), bytes.to_int()))
 }
 
 ///|

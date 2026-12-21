@@ -1763,6 +1763,8 @@ pub fn[T] take_managed_view_selection(ManagedViewSelectionPreparation[T]) -> Res
 
 pub fn trusted_output_carrier_input(@managed_carrier_runtime.ProducerReadReference) -> TrustedOutputInput
 
+pub fn trusted_output_metadata_demand(CompletionPreparation, @pipeline_typing.Target) -> (Int32, Int32)?
+
 pub fn trusted_output_relation_input(ProducerRead) -> TrustedOutputInput
 
 pub fn trusted_output_supplied_relation_input(SuppliedRelationRead) -> TrustedOutputInput

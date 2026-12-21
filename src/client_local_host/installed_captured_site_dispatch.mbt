@@ -337,14 +337,21 @@ pub fn installed_placed_completion(
     return None
   }
   let limits = plan.capacity_plan
+  let preparation = @execution.generated_completion_preparation(sequence)
+  guard @execution.trusted_output_metadata_demand(preparation, target)
+    is Some((entries, name_bytes)) &&
+    entries <= limits.metadata.completion_entries &&
+    name_bytes <= limits.metadata.name_bytes else {
+    return None
+  }
   Some({
-    preparation: @execution.generated_completion_preparation(sequence),
+    preparation,
     target,
     max_rows: limits.exports.max_rows,
     max_wire_bytes: limits.exports.wire.max_bytes,
     max_batch_bytes: limits.exports.max_batch_bytes,
-    max_entries: limits.metadata.completion_entries,
-    max_name_bytes: limits.metadata.name_bytes,
+    max_entries: entries,
+    max_name_bytes: name_bytes,
     values: limits.exports.values,
     wire: limits.imports.row,
     measurement: limits.measurement,
