@@ -1,13 +1,16 @@
 // Run only in the same normal installed namespace as required README consumers.
 import assert from 'node:assert/strict';
-import {mkdir, readFile, writeFile} from 'node:fs/promises';
+import {execFile} from 'node:child_process';
+import {readFile, writeFile} from 'node:fs/promises';
 import {join, isAbsolute} from 'node:path';
 import {setTimeout} from 'node:timers/promises';
+import {fileURLToPath} from 'node:url';
+import {promisify} from 'node:util';
 import {open} from '@actql/node';
 import type {Client, Execution, RunReference} from '../../packages/sdk/index.mjs';
 
 type Failure = Readonly<{name?: string; code?: string; message: string}>;
-type ObservedFailure = {name?: string; code?: string; message?: string};
+type ObservedFailure = {name?: string; code?: string; message?: string; rowsYielded?: number};
 type Span = <T>(step: string, operation: () => Promise<T>) => Promise<T>;
 type HostCase = {
   id: string; complete: boolean; hostOpenCalls?: number; firstClose?: string;
@@ -15,11 +18,11 @@ type HostCase = {
   primary?: Failure; beforeCloseRecorded?: boolean;
   scopedOpenPaths?: {before: readonly string[]; after: readonly string[]};
   aliveScopedFD?: {before: number; after: number}; ref?: RunReference; resultName?: string;
-  rows?: unknown; accountId?: string; profile?: string; rawBytes?: number;
-  canonicalAccountUnchanged?: boolean; unexecutedReason?: string;
+  rows?: unknown; accountId?: string; originalAccountRetained?: boolean; rawBytes?: number;
+  canonicalAccountUnchanged?: boolean;
   sameLiveHost?: boolean; currentControls?: unknown;
 };
-type Account = {account_id: string; bootstrap?: {profile_id?: string}};
+type Account = {account_id: string};
 import {observeRecordApprovalDescriptors} from './record-approval/scoped-fds.fixture.mjs';
 
 const [prefix] = process.argv.slice(2);
@@ -33,11 +36,30 @@ const facts = (error: unknown): Failure => ({name: (error as ObservedFailure | u
 const save = (path: string, body: unknown) => writeFile(path, JSON.stringify(body, null, 2) + '\n', {mode: 0o600});
 const progress = () => save(prefix + '.progress.json', report);
 const directory = process.cwd(), defaultState = join(directory, 'default-state');
-const defaultAccount = join(defaultState, 'account', 'account.json');
-let originalDefault: Account;
+const sourceAccountPath = (stateDir: string) => join(stateDir, 'source', 'account.json');
+const runtime = fileURLToPath(new URL('./_build/local-runtime', import.meta.resolve('@actql/local-node')));
 
-async function withHost(id: string, options: {stateDir: string; installation?: {authorization?: {accountConfig?: string}}},
-  action: (client: Client, row: HostCase, span: Span) => Promise<void>) {
+async function adoptAccount(stateDir: string, account?: object) {
+  const adopter = process.env.ACTQL_TEST_ACCOUNT_ADOPTER;
+  assert(adopter && isAbsolute(adopter));
+  const {stdout} = await promisify(execFile)(
+    process.execPath, [adopter, stateDir, runtime, JSON.stringify(account ?? null)],
+    {timeout: 30_000},
+  );
+  return JSON.parse(stdout) as Account;
+}
+
+async function observeOriginal(stateDir: string, row: HostCase) {
+  const original = await readFile(sourceAccountPath(stateDir));
+  assert.deepEqual(await readFile(join(stateDir, 'state', 'account.json')), original);
+  row.originalAccountRetained = true;
+  row.accountId = (JSON.parse(original.toString()) as Account).account_id;
+  return original.toString();
+}
+
+async function withHost(id: string, stateDir: string,
+  action: (client: Client, row: HostCase, span: Span, adopted?: Account) => Promise<void>,
+  adopt?: () => Promise<Account>) {
   const row: HostCase & {hostOpenCalls: number; firstCloseCalls: number} = {id, hostOpenCalls: 0, firstClose: 'not-attempted', firstCloseCalls: 0,
     cleanup: [], complete: false};
   report.cases.push(row);
@@ -49,9 +71,10 @@ async function withHost(id: string, options: {stateDir: string; installation?: {
     catch (error) {row.firstFailedStep ??= step; throw error;}
   };
   try {
+    const adopted = adopt === undefined ? undefined : await span('adopt-account', adopt);
     row.hostOpenCalls++;
-    client = await span('open', () => open(options));
-    await action(client, row, span);
+    client = await span('open', () => open({stateDir, durability: 'durable'}));
+    await action(client, row, span, adopted);
   } catch (error) {primary = error; row.primary = facts(error);}
   finally {
     row.firstClose = client === undefined ? 'not-attempted' : 'pending';
@@ -69,9 +92,7 @@ async function withHost(id: string, options: {stateDir: string; installation?: {
     if (row.firstClose === 'returned') try {
       // The process cwd is a directory reference in lsof, not a retained Host
       // descriptor. Observe the actual state and explicit Account originals.
-      const roots = [options.stateDir,
-        ...(options.installation?.authorization?.accountConfig === undefined ? [] :
-          [options.installation.authorization.accountConfig])];
+      const roots = [stateDir];
       const before = await observeRecordApprovalDescriptors(roots);
       await setTimeout(100);
       const after = await observeRecordApprovalDescriptors(roots);
@@ -101,67 +122,63 @@ async function smallResult(client: Client, row: HostCase, span: Span) {
   assert.deepEqual(row.rows, [{n: 7}]);
   return result;
 }
-async function refusedRead(result: ReturnType<Execution['result']>): Promise<{code: string; sameAccountId?: boolean; differentAccountId?: boolean}> {
+async function refusedRead(result: ReturnType<Execution['result']>) {
   let original: ObservedFailure | undefined;
   try {await result.all();} catch (error) {original = error as ObservedFailure;}
   assert(original, 'Current Account restriction must refuse the actual public Result read');
-  assert.equal(original.code, 'ResultAccessDenied');
-  return {code: original.code!};
+  assert.equal(original.code, 'ResultReadFailed');
+  assert.equal(original.rowsYielded, 0);
+  return {code: original.code, rowsYielded: original.rowsYielded};
 }
 
-await withHost('bootstrap', {stateDir: defaultState}, async (client, row, span) => {
+await withHost('bootstrap', defaultState, async (client, row, span) => {
   // Default Account adoption is lazy and belongs to the first real Request.
   await smallResult(client, row, span);
-  originalDefault = await span('read-adopted-account', async () => JSON.parse(await readFile(defaultAccount, 'utf8')));
-  row.accountId = originalDefault.account_id;
-  row.profile = originalDefault.bootstrap?.profile_id;
-  assert.equal(row.profile, 'actql-local-standard');
+  await span('read-adopted-account', () => observeOriginal(defaultState, row));
 });
-if (report.cases[0]!.complete) {
-  const original = await readFile(defaultAccount, 'utf8');
-  const padded = ' '.repeat(1000001) + original;
-  await writeFile(defaultAccount, padded, {mode: 0o600});
-  await withHost('padded-default', {stateDir: defaultState}, async (client, row, span) => {
-    const actual = await readFile(defaultAccount, 'utf8');
-    row.rawBytes = Buffer.byteLength(actual); assert(row.rawBytes > 1000000);
-    const parsed = JSON.parse(actual);
-    assert.deepEqual(parsed, originalDefault);
-    row.accountId = parsed.account_id; row.canonicalAccountUnchanged = true;
-    await smallResult(client, row, span);
-  });
-} else {
-  report.cases.push({id: 'padded-default', complete: false,
-    unexecutedReason: 'Requires successful original default bootstrap and first close'});
-}
 
-const explicitDirectory = join(directory, 'explicit'); await mkdir(explicitDirectory);
-const explicitAccount = join(explicitDirectory, 'account.json');
+// Select the large spelling before adoption. Existing installations retain
+// their exact original Account and must refuse in-place replacement.
+const paddedDirectory = join(directory, 'padded');
+await withHost('padded-adopted', paddedDirectory, async (client, row, span, originalPadded) => {
+  const actual = await span('read-padded-account', () => observeOriginal(paddedDirectory, row));
+  row.rawBytes = Buffer.byteLength(actual); assert(row.rawBytes > 1048576);
+  assert.deepEqual(JSON.parse(actual), originalPadded);
+  row.canonicalAccountUnchanged = true;
+  await smallResult(client, row, span);
+}, () => adoptAccount(paddedDirectory));
+
+const explicitDirectory = join(directory, 'explicit');
+const explicitAccount = sourceAccountPath(explicitDirectory);
 const authored = {version: 'actql-execution-account-config/0.1', account_id: 'packed-account-operator',
   entries: [{entry_id: 'actual-current-read', outcome: 'allow', principal: {all: true},
     connection: {all: true}, resource: {all: true}, operation: {all: true}, exclusions: []}]};
-const wire = (value: unknown) => ' '.repeat(1000001) + JSON.stringify(value);
-await writeFile(explicitAccount, wire(authored), {mode: 0o600});
-await withHost('installed-explicit', {stateDir: join(explicitDirectory, 'state'),
-  installation: {authorization: {accountConfig: explicitAccount}}}, async (client, row, span) => {
-  row.rawBytes = Buffer.byteLength(await readFile(explicitAccount));
-  assert(row.rawBytes > 1000000);
+await withHost('installed-explicit', explicitDirectory, async (client, row, span) => {
+  const original = await span('read-explicit-account', () => observeOriginal(explicitDirectory, row));
+  assert.deepEqual(JSON.parse(original), authored);
+  row.rawBytes = Buffer.byteLength(original); assert(row.rawBytes > 1048576);
   const result = await smallResult(client, row, span);
   // All controls use this SAME live Host and its original Result. No reopen,
   // copied permit or replacement submission can conceal stale currency.
   row.sameLiveHost = true;
   const restricted = structuredClone(authored); restricted.entries[0]!.outcome = 'deny';
-  await span('restrict-same-account', () => writeFile(explicitAccount, wire(restricted), {mode: 0o600}));
-  const sameAccountRestriction = await span('read-same-account-denied', () => refusedRead(result));
-  sameAccountRestriction.sameAccountId = restricted.account_id === authored.account_id;
   const changed = {...authored, account_id: 'different-packed-account'};
-  await span('change-account-id', () => writeFile(explicitAccount, wire(changed), {mode: 0o600}));
-  const changedAccount = await span('read-changed-account-denied', () => refusedRead(result));
-  changedAccount.differentAccountId = changed.account_id !== authored.account_id;
-  await span('restore-original-account', () => writeFile(explicitAccount, wire(authored), {mode: 0o600}));
+  const padding = ' '.repeat(original.length - original.trimStart().length);
+  let sameAccountRestriction, changedAccount;
+  try {
+    await span('restrict-same-account', () => writeFile(explicitAccount, padding + JSON.stringify(restricted)));
+    sameAccountRestriction = {...await span('read-same-account-denied', () => refusedRead(result)),
+      sameAccountId: restricted.account_id === authored.account_id};
+    await span('change-account-id', () => writeFile(explicitAccount, padding + JSON.stringify(changed)));
+    changedAccount = {...await span('read-changed-account-denied', () => refusedRead(result)),
+      differentAccountId: changed.account_id !== authored.account_id};
+  } finally {
+    await span('restore-original-account', () => writeFile(explicitAccount, original));
+  }
   const restoredRows = await span('read-restored-same-host', () => result.all());
   assert.deepEqual(restoredRows, [{n: 7}]);
   row.currentControls = {sameAccountRestriction, changedAccount, restoredRows};
-});
+}, () => adoptAccount(explicitDirectory, authored));
 report.complete = failures.length === 0 && report.cases.every(row => row.complete);
 if (failures.length) report.primary = facts(failures[0]);
 await save(prefix + '.observation.json', report);

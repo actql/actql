@@ -10,8 +10,8 @@ import {packedAccountCases, packedAccountMembers, assertPackedAccountOutcome,
   runPackedAccountControls} from './packed-account-controls.mjs';
 
 type AccountInput = Parameters<typeof runPackedAccountControls>[0];
-type CurrentControls = {sameAccountRestriction: {code: string; sameAccountId: boolean};
-  changedAccount: {code: string; differentAccountId: boolean}; restoredRows: {n: number}[]};
+type CurrentControls = {sameAccountRestriction: {code: string; sameAccountId: boolean; rowsYielded: number};
+  changedAccount: {code: string; differentAccountId: boolean; rowsYielded: number}; restoredRows: {n: number}[]};
 type PartialAccount = {primary: {code: string}; firstClose: string};
 
 function explicitPort(pid = 43) {
@@ -20,11 +20,13 @@ function explicitPort(pid = 43) {
     firstClose: 'returned', firstCloseCalls: 1, beforeCloseRecorded: true,
     aliveScopedFD: {before: 0, after: 0}, cleanup: [], rows: [{n: 7}],
     ref: {namespaceId: 'local', authorityScopeCid: 'fixture', runDefinitionCid: 'fixture'}, resultName: 'main'}));
-  Object.assign(cases[0], {profile: 'actql-local-standard', accountId: 'original'});
-  Object.assign(cases[1], {accountId: 'original', rawBytes: 1000001, canonicalAccountUnchanged: true});
-  Object.assign(cases[2], {rawBytes: 1000001, sameLiveHost: true, currentControls: {
-    sameAccountRestriction: {code: 'ResultAccessDenied', sameAccountId: true},
-    changedAccount: {code: 'ResultAccessDenied', differentAccountId: true}, restoredRows: [{n: 7}],
+  Object.assign(cases[0], {originalAccountRetained: true, accountId: 'local-cli'});
+  Object.assign(cases[1], {accountId: 'operator', rawBytes: 1048577,
+    originalAccountRetained: true, canonicalAccountUnchanged: true});
+  Object.assign(cases[2], {accountId: 'packed-account-operator', rawBytes: 1048577,
+    originalAccountRetained: true, sameLiveHost: true, currentControls: {
+    sameAccountRestriction: {code: 'ResultReadFailed', sameAccountId: true, rowsYielded: 0},
+    changedAccount: {code: 'ResultReadFailed', differentAccountId: true, rowsYielded: 0}, restoredRows: [{n: 7}],
   }});
   return {case: 'packed-account-construction', pid, complete: true, cleanup: [], cases};
 }
@@ -54,6 +56,8 @@ test('Account helper stages only its two members and uses the same installed art
     assert.equal(args[0], join(options.cwd, packedAccountMembers[0]));
     assert.equal(args[1], join(f.root, 'collection', 'account-controls'));
     assert.equal(options.env.ACTQL_PACKED_CLIENT_PACKAGES, undefined);
+    assert.equal(options.env.ACTQL_TEST_ACCOUNT_ADOPTER,
+      join(f.repository, 'scripts/fixtures/native-account-control-adoption.mjs'));
     return {pid: 43, code: 0, stdout: JSON.stringify(explicitPort())};
   }});
   assert.equal(f.report.account.status, 'passed'); assert.equal(f.report.account.completed, true);
@@ -64,7 +68,7 @@ test('Account helper stages only its two members and uses the same installed art
 test('missing case, current denial, large raw input, before-close evidence, or first close cannot count as acceptance', () => {
   assertPackedAccountOutcome(explicitPort(), 43);
   for (const alter of [value => value.cases.pop(), value => {value.cases[2].currentControls!.sameAccountRestriction.code = 'Unknown';},
-    value => {value.cases[1].rawBytes = 1000000;}, value => {value.cases[0].beforeCloseRecorded = false;},
+    value => {value.cases[1].rawBytes = 1048576;}, value => {value.cases[0].beforeCloseRecorded = false;},
     value => {value.cases[1].firstClose = 'pending';}, value => {value.cases[2].firstCloseCalls = 2;}] satisfies ((value: ReturnType<typeof explicitPort>) => unknown)[]) {
     const value = explicitPort(); alter(value); assert.throws(() => assertPackedAccountOutcome(value, 43));
   }

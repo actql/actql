@@ -6,7 +6,7 @@ import {join, dirname, isAbsolute} from 'node:path';
 import {verifyNodeBenchmarkPackages, nodeBenchmarkFailure} from './node-benchmark-evidence.mjs';
 import type {BenchmarkPackageManifest} from './node-benchmark-evidence.mjs';
 
-export const packedAccountCases = Object.freeze(['bootstrap', 'padded-default', 'installed-explicit']);
+export const packedAccountCases = Object.freeze(['bootstrap', 'padded-adopted', 'installed-explicit']);
 export const packedAccountMembers = Object.freeze([
   'scripts/fixtures/packed-account-construction.mjs',
   'scripts/fixtures/record-approval/scoped-fds.fixture.mjs',
@@ -15,7 +15,7 @@ export const packedAccountMembers = Object.freeze([
 type AccountCase = {
   id: unknown; complete: unknown; hostOpenCalls: unknown; firstClose: unknown; firstCloseCalls: unknown;
   primary?: unknown; cleanup: unknown; beforeCloseRecorded: unknown; aliveScopedFD: unknown; rows: unknown;
-  ref: unknown; resultName: unknown; profile?: unknown; accountId?: unknown; rawBytes?: number;
+  ref: unknown; resultName: unknown; originalAccountRetained?: unknown; accountId?: unknown; rawBytes?: number;
   canonicalAccountUnchanged?: unknown; sameLiveHost?: unknown; currentControls?: unknown;
 };
 type AccountOutcome = {
@@ -55,14 +55,17 @@ export function assertPackedAccountOutcome(actual: AccountOutcome, pid: number) 
     assert(row.ref && typeof row.resultName === 'string' && row.resultName.length);
   }
   const [first, padded, installed] = actual.cases;
-  assert.equal(first.profile, 'actql-local-standard');
-  assert.equal(typeof first.accountId, 'string'); assert((first.accountId as string).length > 0);
-  assert.equal(padded.accountId, first.accountId);
-  assert(padded.rawBytes! > 1000000); assert.equal(padded.canonicalAccountUnchanged, true);
-  assert(installed.rawBytes! > 1000000); assert.equal(installed.sameLiveHost, true);
+  assert.equal(first.originalAccountRetained, true);
+  assert.equal(first.accountId, 'local-cli');
+  assert.equal(padded.accountId, 'operator');
+  assert(padded.rawBytes! > 1048576); assert.equal(padded.canonicalAccountUnchanged, true);
+  assert.equal(padded.originalAccountRetained, true);
+  assert.equal(installed.accountId, 'packed-account-operator');
+  assert(installed.rawBytes! > 1048576); assert.equal(installed.sameLiveHost, true);
+  assert.equal(installed.originalAccountRetained, true);
   assert.deepEqual(installed.currentControls, {
-    sameAccountRestriction: {code: 'ResultAccessDenied', sameAccountId: true},
-    changedAccount: {code: 'ResultAccessDenied', differentAccountId: true},
+    sameAccountRestriction: {code: 'ResultReadFailed', sameAccountId: true, rowsYielded: 0},
+    changedAccount: {code: 'ResultReadFailed', differentAccountId: true, rowsYielded: 0},
     restoredRows: [{n: 7}],
   });
 }
@@ -91,7 +94,9 @@ export async function runPackedAccountControls({prepared, root, repository, comm
     }
     await writeFile(join(application, 'package.json'), '{"private":true,"type":"module"}\n', {flag: 'wx'});
     const home = join(application, 'home'); await mkdir(home);
-    const env: NodeJS.ProcessEnv = {...process.env, HOME: home, PATH: [dirname(process.execPath), '/usr/bin', '/bin'].join(':')};
+    const env: NodeJS.ProcessEnv = {...process.env, HOME: home,
+      PATH: [dirname(process.execPath), '/usr/bin', '/bin'].join(':'),
+      ACTQL_TEST_ACCOUNT_ADOPTER: join(repository, 'scripts/fixtures/native-account-control-adoption.mjs')};
     delete env.ACTQL_PACKED_CLIENT_PACKAGES;
     await symlink(software, alias, 'dir'); linked = true;
     const args = [join(application, packedAccountMembers[0]), prefix];
