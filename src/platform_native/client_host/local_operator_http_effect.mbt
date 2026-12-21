@@ -112,17 +112,8 @@ pub fn NativeLocalJournalCapture::read_adopted_operator_http_effect_in_original_
       profile_name == effect.profile else {
       return Err(CustodyLost)
     }
-    guard operations.reads.before_metadata_construction is Some(prepare) else {
+    guard operations.reads.http_effect_original_funding() is Some(fund) else {
       return Err(ConfigurationLimit)
-    }
-    let fund = (retained, execution) => {
-      let peak = Int64::max(retained, execution)
-      let raw = if @resources.has_managed_allocator_placement() {
-        peak
-      } else {
-        0L
-      }
-      prepare(retained, peak, raw) is Ok(_)
     }
     let (profile, site, publication) = match
       select_local_operator_http_effect_originals(

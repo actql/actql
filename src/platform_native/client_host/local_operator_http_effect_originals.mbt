@@ -67,6 +67,39 @@ fn check_local_github_effect_originals(
 }
 
 ///|
+fn NativeLocalHttpEffectFiles::select_originals(
+  self : Self,
+  settings : NativeLocalConfigurationSelection,
+) -> (NativeLocalSelectedFile, NativeLocalSelectedFile, NativeLocalSelectedFile)? {
+  let select = name => {
+    settings.files.iter().find_first(file => file.name == name)
+  }
+  guard select(self.profile) is Some(profile) &&
+    select(self.site) is Some(site) &&
+    select(self.publication) is Some(publication) else {
+    return None
+  }
+  Some((profile, site, publication))
+}
+
+///|
+fn NativeClientJournalReadAccess::http_effect_original_funding(
+  self : Self,
+) -> ((Int64, Int64) -> Bool)? {
+  self.before_metadata_construction.map(prepare => {
+    (retained, execution) => {
+      let peak = Int64::max(retained, execution)
+      let raw = if @resources.has_managed_allocator_placement() {
+        peak
+      } else {
+        0L
+      }
+      prepare(retained, peak, raw) is Ok(_)
+    }
+  })
+}
+
+///|
 fn select_local_operator_http_effect_originals(
   effect : NativeLocalHttpEffectFiles,
   settings : NativeLocalConfigurationSelection,
@@ -78,12 +111,7 @@ fn select_local_operator_http_effect_originals(
   (NativeLocalSelectedFile, NativeLocalSelectedFile, NativeLocalSelectedFile),
   NativeLocalAdoptionIssue,
 ] {
-  let selected = name => {
-    settings.files.iter().find_first(file => file.name == name)
-  }
-  guard selected(effect.profile) is Some(profile) &&
-    selected(effect.site) is Some(site) &&
-    selected(effect.publication) is Some(publication) else {
+  guard effect.select_originals(settings) is Some((profile, site, publication)) else {
     return Err(CustodyLost)
   }
   let cursor = match local_operator_http_effect_cursor(profile.body, fund) {
@@ -116,7 +144,10 @@ fn select_local_operator_http_effect_originals(
     let issuer = match effect.issuer {
       None => None
       Some(name) => {
-        guard selected(name) is Some(file) else { return Err(CustodyLost) }
+        guard settings.files.iter().find_first(file => file.name == name)
+          is Some(file) else {
+          return Err(CustodyLost)
+        }
         Some(file)
       }
     }
@@ -158,32 +189,15 @@ pub fn NativeLocalJournalCapture::adopted_sdk_https_effect_in_original_read(
     return Ok(None)
   }
   self.with_current_adoption_material_in_original_read((host, _, operations) => {
-    guard local_http_effect_files_selected(settings.installation_files, effect) &&
-      host.session.settings.files
-      .iter()
-      .find_first(file => file.name == effect.profile)
-      is Some(profile) &&
-      host.session.settings.files
-      .iter()
-      .find_first(file => file.name == effect.site)
-      is Some(site) &&
-      host.session.settings.files
-      .iter()
-      .find_first(file => file.name == effect.publication)
-      is Some(publication) else {
+    guard local_http_effect_files_selected(settings.installation_files, effect) else {
       return Err(CustodyLost)
     }
-    guard operations.reads.before_metadata_construction is Some(prepare) else {
-      return Err(ConfigurationLimit)
+    guard effect.select_originals(host.session.settings)
+      is Some((profile, site, publication)) else {
+      return Err(CustodyLost)
     }
-    let fund = (retained, execution) => {
-      let peak = Int64::max(retained, execution)
-      let raw = if @resources.has_managed_allocator_placement() {
-        peak
-      } else {
-        0L
-      }
-      prepare(retained, peak, raw) is Ok(_)
+    guard operations.reads.http_effect_original_funding() is Some(fund) else {
+      return Err(ConfigurationLimit)
     }
     local_operator_http_effect_cursor(profile.body, fund).bind(cursor => {
       // The acquisition already matched these selected files and Account.
