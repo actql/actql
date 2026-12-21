@@ -66,6 +66,8 @@ pub(all) struct NativeLocalRegisteredEffectPreviewTarget {
 pub(all) struct NativeLocalRegisteredEffectPreviewRow {
   identity_wire : String
   proposal_wire : String
+  before_wire : String?
+  version_cid : String?
 }
 
 ///|
@@ -368,7 +370,7 @@ fn build_native_local_effect_preview(
       }
       let (target, binding, permissions, approval) = match registered_targets {
         Some(originals) => {
-          guard creating &&
+          guard (creating || descriptor.2 == "update") &&
             originals.get(index) is Some(selected) &&
             selected.rows.length() == entry.rows.length() else {
             fail_native_local_effect_preview(TargetMapping)
@@ -473,10 +475,28 @@ fn build_native_local_effect_preview(
               row.identity_wire,
             )
             let present = native_local_effect_preview_json(row.proposal_wire)
+            let (before, target_guard) : (Json, Json) = match
+              (row.before_wire, row.version_cid) {
+              (None, None) if creating =>
+                ({ "state": "absent" }, { "state": "not_applicable" })
+              (Some(wire), Some(version)) if !creating => {
+                draft_row_bytes = construction.fund_preview_target_row(
+                  wire, draft_row_bytes, report,
+                )
+                (
+                  {
+                    "state": "present",
+                    "value": native_local_effect_preview_json(wire),
+                  },
+                  { "state": "version", "version_cid": Json::string(version) },
+                )
+              }
+              _ => raise NativeLocalEffectPreviewIssue::TargetUnavailable
+            }
             changes.push({
               "target_row_identity": row_identity,
-              "target_guard": { "state": "not_applicable" },
-              "before": { "state": "absent" },
+              "target_guard": target_guard,
+              "before": before,
               "after": present,
               "intended_changes": present,
               "row_preview_cid": Json::string(pending),

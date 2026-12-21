@@ -76,7 +76,7 @@ extern "js" fn InstalledEffectMappingBorrow::observe_create_target(
   #|   const target = loan.borrowCreateTargets({
   #|     prepared: input.prepared, identity: input.request, compilation: input.compilation,
   #|     managed: input.managed, plan: input.plan, invocation: input.invocation,
-  #|     proposals: input.proposal_wires.map(changesWire => ({changesWire})), current: input.current,
+  #|     proposals: input.proposal_wires.map(({_0: selectorWire, _1: changesWire}) => ({selectorWire, changesWire})), current: input.current,
   #|   });
   #|   const observed = await target.observe();
   #|   if (observed === undefined) return undefined;
@@ -84,7 +84,8 @@ extern "js" fn InstalledEffectMappingBorrow::observe_create_target(
   #|     binding: observed.bindingCid, connection: observed.connection, resource: observed.descriptor.resource,
   #|     permissions: observed.permissions, approval: observed.approval,
   #|     capability: observed.capabilityCid, footprint: observed.footprintWire,
-  #|     rows: observed.rows.map(row => ({identity_wire: row.identityWire, proposal_wire: row.proposalWire})),
+  #|     rows: observed.rows.map(row => ({identity_wire: row.identityWire, proposal_wire: row.proposalWire,
+  #|       before_wire: row.beforeWire, version_cid: row.versionCid})),
   #|   };
   #| }
 

@@ -229,7 +229,7 @@ const rowInstallations = new WeakMap<object, Owner | readonly Owner[]>();
 const memberInstallations = new WeakMap<object, Owner>();
 type CreateTargetInput = Readonly<{
   prepared: unknown; identity: unknown; compilation: unknown; managed: unknown; plan: unknown; invocation: unknown;
-  proposals: readonly Readonly<{changesWire: string}>[]; current: () => boolean; signal: AbortSignal;
+  proposals: readonly Readonly<{changesWire: string; selectorWire?: string}>[]; current: () => boolean; signal: AbortSignal;
 }>;
 type CreateTargetLoan = Readonly<{
   observe(): Promise<Readonly<{
@@ -240,7 +240,7 @@ type CreateTargetLoan = Readonly<{
     permissions: readonly string[];
     approval: string | undefined;
     rows: readonly Readonly<{identity: unknown; value: unknown; requestCid: string;
-      identityWire: string; proposalWire: string}>[];
+      identityWire: string; proposalWire: string; beforeWire?: string; versionCid?: string}>[];
     capabilityCid: string;
     footprint: unknown;
     footprintWire: string;
@@ -833,16 +833,20 @@ function createRowEffectStage(owners: readonly Owner[], environmentWire: string,
     // The original checked Effect compilation supplies member order.
     const unit = installedRowEffectUnit(moon, compilation);
     const members = membersOf(prepared, unit, bounds.maxMembers);
-    if (members.length !== 1 || members[0].kind !== 'create' ||
+    if (members.length !== 1 || (members[0].kind !== 'create' && members[0].kind !== 'update') ||
         proposalRows.length < 1 || proposalRows.length > bounds.maxRowsPerMember) {
       fail('InstalledEffectProgramMismatch');
     }
     const [member] = members;
     const {owned, resources, connection: targetConnection} = ownerOf(member);
     const recipe = recipeOf(member), capture = recipe?.captureConstruction;
-    if (resources !== undefined || owned.check === undefined || recipe === undefined ||
-        capture === undefined || recipe.physicalWrite !== undefined ||
-        !recipe.credentialOperations?.some(operation => operation.phase === 'capture-check')) {
+    const update = member.kind === 'update';
+    const requiresRead = update ? 'capture-target' : 'capture-check';
+    if (resources !== undefined || recipe === undefined || capture === undefined ||
+        recipe.physicalWrite !== undefined ||
+        (update ? (owned.observeTargets === undefined || owned.targetRead === undefined ||
+          !recipe.credentialOperations?.some(operation => operation.phase === 'capture-describe')) : owned.check === undefined) ||
+        !recipe.credentialOperations?.some(operation => operation.phase === requiresRead)) {
       fail('InstalledEffectCaptureConstructionUnavailable');
     }
     const runInvocationCid = moon.strategyPublicationContractIdentity(invocation);
@@ -899,12 +903,15 @@ function createRowEffectStage(owners: readonly Owner[], environmentWire: string,
         const proposals = [proposalRows];
         try {
           assertCurrent();
+          const targetRead = update ? await decideTargetRead({member, runInvocationCid, dispatchRequestCid,
+            subjectCid: checkSubject(runInvocationCid, member), rowCount: proposals[0].length,
+            signal, assertCurrent, controlConstruction}) : undefined;
           const description = await describeMember({...read, member, dispatchRequestCid, label: 'preview-0',
-            maxRows: proposals[0].length});
+            approval: targetRead?.approval, maxRows: proposals[0].length});
           assertCurrent();
           const {constructRows} = createInstalledRowEffectCaptureRows({
             member, index: 0, owned, description, moon, proposals, limits: bounds,
-            recipeOf, managedEffect, prepared, identity, read: undefined, controlConstruction,
+            recipeOf, managedEffect, prepared, identity, read: targetRead, controlConstruction,
             runInvocationCid, dispatches, signal, assertCurrent, resourceFields, physicalOperations, guarded, targeted,
             requestChildren, rowsOf, observations, prepareInstalledCreateRows, commandContentRow, requestEntry, requestsOf,
             observeRows, retireRequestAliases, fail,
@@ -920,8 +927,10 @@ function createRowEffectStage(owners: readonly Owner[], environmentWire: string,
           const rows = rowsOf[0];
           if (!Array.isArray(rows)) fail('InstalledEffectCaptureConstructionUnavailable');
           const entries = rows.map(row => row.entry);
-          await checkRows({...read, members, dispatches, entries: [entries],
-            subjectOf: selected => checkSubject(runInvocationCid, selected)});
+          if (!update) {
+            await checkRows({...read, members, dispatches, entries: [entries],
+              subjectOf: selected => checkSubject(runInvocationCid, selected)});
+          }
           assertCurrent();
           const capability = admitCapability(member, entries, description, runInvocationCid, dispatchRequestCid, controlConstruction);
           const footprint = footprintOf(member, entries, controlConstruction);
@@ -933,9 +942,16 @@ function createRowEffectStage(owners: readonly Owner[], environmentWire: string,
             permissions: Object.freeze(permissionsOf(member)),
             capabilityCid: capability.identity, footprint,
             footprintWire: controlConstruction(undefined, JSON.stringify, [footprint]),
-            rows: Object.freeze(rows.map(row => Object.freeze({identity: row.identity,
-              value: row.entry.value, requestCid: row.entry.requestCid,
-              identityWire: row.identityWire!, proposalWire: row.proposalWire!}))),
+            rows: Object.freeze(rows.map(row => {
+              if (!update) return Object.freeze({identity: row.identity, value: row.entry.value,
+                requestCid: row.entry.requestCid, identityWire: row.identityWire!, proposalWire: row.proposalWire!});
+              if (row.state !== 'present' || row.versionCid === undefined) fail('ForeignInstalledRowEffectObservation');
+              return controlConstruction(undefined, () => Object.freeze({identity: row.entry.target,
+                value: row.entry.value, requestCid: row.entry.requestCid,
+                identityWire: JSON.stringify(row.entry.target),
+                proposalWire: JSON.stringify({state: 'present', value: row.entry.value}),
+                beforeWire: JSON.stringify(row.before), versionCid: row.versionCid}), []);
+            })),
           });
         } finally {running = false;}
       },

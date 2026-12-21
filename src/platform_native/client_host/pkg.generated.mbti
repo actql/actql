@@ -3510,6 +3510,8 @@ pub(all) struct NativeLocalRegisteredEffectPorts {
 pub(all) struct NativeLocalRegisteredEffectPreviewRow {
   identity_wire : String
   proposal_wire : String
+  before_wire : String?
+  version_cid : String?
 }
 
 pub(all) struct NativeLocalRegisteredEffectPreviewTarget {
@@ -3530,7 +3532,7 @@ pub(all) struct NativeLocalRegisteredEffectTargetInput {
   managed : @client_local_host.ClientInstalledManagedRun
   plan : @client_local_host.ClientInstalledEffectManagedPlan
   invocation : @actql/actql/run_publication.PublicationContract
-  proposal_wires : FixedArray[String]
+  proposal_wires : FixedArray[(String, String)]
   current : () -> Bool
 }
 

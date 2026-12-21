@@ -484,9 +484,15 @@ pub fn prepare_native_local_direct_effect_proposals(
     (wire.max_nodes, wire.max_depth)
   }
   let projection_workspace = if registered {
-    let projection = @strategy.captured_effect_create_proposal_assignment_count(
-        held.members[0].plan,
-      )
+    let proposal = held.members[0].plan
+    let fields = @strategy.captured_effect_create_proposal_assignment_count(
+      proposal,
+    )
+    let fields = match fields {
+      Some(_) => fields
+      None => @strategy.captured_effect_proposal_plan_field_only_count(proposal)
+    }
+    let projection = fields
       .bind(fields => {
         @local.installed_effect_capture_field_projection_workspace(
           fields,

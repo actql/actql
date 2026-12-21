@@ -69,7 +69,7 @@ pub(all) struct NativeLocalRegisteredEffectTargetInput {
   managed : @local.ClientInstalledManagedRun
   plan : @local.ClientInstalledEffectManagedPlan
   invocation : @publication.PublicationContract
-  proposal_wires : FixedArray[String]
+  proposal_wires : FixedArray[(String, String)]
   current : () -> Bool
 }
 
@@ -715,7 +715,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_direct_in_original_read(
         managed: run,
         plan: self._retained_plan,
         invocation,
-        proposal_wires: FixedArray::from_array(proposal.rows.map(row => row.1)),
+        proposal_wires: FixedArray::from_array(proposal.rows),
         current: () => {
           self.read_lifetime.is_live() &&
           (ports.execution_current)() &&
