@@ -9,7 +9,7 @@ import {ClientError, connect} from '@actql/node';
 import {program as originalModelProgram} from './installed-infer-fixture.mjs';
 import {withPackedAdoptedHost} from './packed-adopted-source-free.mjs';
 import {stopAfterCommittedModelSettlement} from './committed-model-settlement.fixture.mjs';
-import {sourceCases, sourceRefusals, sourceRuntimeRefusals}
+import {expectedColumns, expectedRows, sourceCases, sourceRefusals, sourceRuntimeRefusals}
   from './infer-source-expectation.mjs';
 
 // These authored read-only Sources have no explicit RESULT; the public
@@ -18,14 +18,21 @@ const resultName = 'main';
 const [transport, phase, caseName = 'minimal'] = process.argv.slice(2);
 assert.ok(['local', 'remote'].includes(transport));
 assert.ok(['success', 'capture', 'replay', 'refusal', 'runtime-refusal',
-  'terminal-failure', 'terminal-reread'].includes(phase));
+  'terminal-failure', 'terminal-reread', 'file-reread', 'cancel', 'cancel-reread'].includes(phase));
 const terminalFailure = phase === 'terminal-failure' || phase === 'terminal-reread';
 const inputLimit = terminalFailure && caseName === 'host-infer-items';
-const originalPhase = phase === 'replay' ? 'capture' : terminalFailure ? 'terminal-failure' : phase;
+const declaredFile = caseName === 'file-minimal';
+const cancellation = phase === 'cancel' || phase === 'cancel-reread';
+const originalPhase = phase === 'replay' ? 'capture' : terminalFailure ? 'terminal-failure' :
+  phase === 'file-reread' ? 'success' : cancellation ? 'cancel' : phase;
 const fixture: typeof sourceCases[keyof typeof sourceCases] & {
   inputWire?: string;
   noResponse?: boolean;
-} = sourceCases[caseName as keyof typeof sourceCases];
+} = declaredFile ? {
+  source: "FROM drive.files |> INFER `model-task:packed-risk.v1` ITEM KEY (id) " +
+    'INPUT (text = notes) AS assessment |> SELECT assessment',
+  columns: expectedColumns, rows: expectedRows, inputWire: '"urgent"', calls: 1,
+} : sourceCases[caseName as keyof typeof sourceCases];
 const source = inputLimit
   ? "FROM (SELECT 'ticket-1' AS id UNION ALL SELECT 'ticket-2' AS id) " +
     "|> ASSERT UNIQUE BY (id) |> EXTEND 'urgent' AS text " +
@@ -38,7 +45,15 @@ const requestId = `packed-infer-source-${transport}-${caseName}-${originalPhase}
 const tls = {cert: readFileSync('remote.crt'), key: readFileSync('remote.key')};
 const model = 'packed-risk-model';
 const endpointFile = join(root, 'model-peer.json');
-const replay = phase === 'replay' || phase === 'terminal-reread';
+const replay = ['replay', 'terminal-reread', 'file-reread', 'cancel-reread'].includes(phase);
+const peerEntered = Promise.withResolvers<void>();
+const releasePeer = Promise.withResolvers<void>();
+const peerRetired = Promise.withResolvers<void>();
+const fs = process.getBuiltinModule('node:fs') as typeof import('node:fs');
+const {openSync, readSync, closeSync} = fs;
+const sourceFile = join(root, 'query-source.json');
+const fileHandles = new Map<number, boolean>();
+let fileReads = 0;
 let calls = 0;
 let peerFailure: unknown;
 const peer = createServer(tls, async (request, response) => {
@@ -66,6 +81,11 @@ const peer = createServer(tls, async (request, response) => {
     const environment = JSON.parse(readFileSync(join(root, 'source', 'environment.json'), 'utf8'));
     const taskCid = environment.model_task_contracts[0].contract_cid;
     appendFileSync('source-provider-calls.jsonl', JSON.stringify({transport, phase, caseName, taskCid}) + '\n');
+    if (cancellation) {
+      response.once('close', peerRetired.resolve);
+      peerEntered.resolve();
+      await releasePeer.promise;
+    }
     if (fixture.noResponse) {
       response.writeHead(503, {'content-type': 'text/plain'}).end('Controlled provider unavailable');
     } else {
@@ -91,7 +111,9 @@ try {
     const adopter = process.env.ACTQL_TEST_INFER_SOURCE_ADOPTER;
     assert(adopter);
     execFileSync(process.execPath, [adopter, root, endpoint, transport, resolve('remote.crt'),
-      ...(terminalFailure ? ['--allow-run-cancellation'] : []),
+      ...(terminalFailure || cancellation ? ['--allow-run-cancellation'] : []),
+      ...(declaredFile ? ['--declared-file'] : []),
+      ...(cancellation ? ['--hold-provider'] : []),
       ...(inputLimit ? ['--host-infer-items'] : [])], {timeout: 30000, stdio: 'inherit'});
     writeFileSync(endpointFile, JSON.stringify(endpoint), {flag: 'wx'});
   }
@@ -103,7 +125,28 @@ try {
     },
   });
   const ingress = transport === 'local' ? {mode: 'local' as const} : {mode: 'remote' as const, tls};
-  await withPackedAdoptedHost({...ingress, directory: root, realization: 'source-free-values'}, async options => {
+  if (declaredFile) {
+    fs.openSync = (...args: Parameters<typeof openSync>) => {
+      const fd = openSync(...args);
+      if (args[0] === sourceFile) fileHandles.set(fd, false);
+      return fd;
+    };
+    fs.readSync = ((...args: Parameters<typeof readSync>) => {
+      const bytes = readSync(...args);
+      const [fd] = args;
+      if (bytes > 0 && fileHandles.get(fd) === false) {
+        fileHandles.set(fd, true);
+        fileReads++;
+      }
+      return bytes;
+    }) as typeof readSync;
+    fs.closeSync = fd => {
+      closeSync(fd);
+      fileHandles.delete(fd);
+    };
+  }
+  await withPackedAdoptedHost({...ingress, directory: root,
+    realization: declaredFile ? 'https-source-query' : 'source-free-values'}, async options => {
     const client = await connect(options);
     try {
       if (terminalFailure) {
@@ -154,6 +197,10 @@ try {
         assert.equal(calls, replay || inputLimit ? 0 : 1);
         console.log(JSON.stringify({transport, phase, caseName, ref: run.ref, status: saved.status,
           terminalError: saved.terminal_error, controlRevision: saved.control.revision, calls}));
+        return;
+      }
+      if (declaredFile) {
+        await exerciseDeclaredFileModel(client);
         return;
       }
       // Persist the original epoch-bound identity before submit/capture. Replay
@@ -270,8 +317,81 @@ try {
     }
   });
 } finally {
+  if (declaredFile) {
+    fs.openSync = openSync;
+    fs.readSync = readSync;
+    fs.closeSync = closeSync;
+  }
   peer.closeAllConnections();
   if (peer.listening) await new Promise<void>((done, reject) =>
     peer.close(error => error ? reject(error) : done()));
   if (peerFailure !== undefined) throw peerFailure;
+}
+
+async function exerciseDeclaredFileModel(client: Awaited<ReturnType<typeof connect>>) {
+  const signal = AbortSignal.timeout(15_000);
+  const savedFile = join(root, 'file-model-run.json');
+  if (replay) {
+    const {ref, terminal, pid} = JSON.parse(readFileSync(savedFile, 'utf8'));
+    assert.notEqual(pid, process.pid);
+    const run = await client.attach(ref, {signal});
+    assert.deepEqual(run.ref, ref);
+    const observed = await run.status({signal});
+    assert.equal(observed.run_id, terminal.run_id);
+    assert.equal(observed.status, terminal.status);
+    assert.equal(observed.revision, terminal.revision);
+    assert.equal(observed.result_available, terminal.result_available);
+    if (cancellation) {
+      assert.deepEqual(observed.control, terminal.control);
+    } else {
+      assert.equal(observed.result_availability?.[resultName]?.reason, 'confirmed_present');
+      assert.deepEqual(await run.result(resultName).all({signal}), fixture.rows);
+    }
+  } else if (cancellation) {
+    const submitted = client.startSource(source, {format: 'aql-text', requestId, signal});
+    const outcome = submitted.then(run => ({run}), error => ({error}));
+    try {
+      await Promise.race([peerEntered.promise, outcome.then(early => {
+        if ('error' in early) throw early.error;
+        assert.fail('Model submission returned before the provider entered');
+      })]);
+      const lookup = await client.lookupRequest(requestId, {signal});
+      assert.equal(lookup.kind, 'found');
+      const run = await client.attach(lookup.ref, {signal});
+      const active = await run.status({signal});
+      assert.equal(active.status, 'running');
+      const cancelled = await client.cancelRequest(requestId, {signal});
+      assert.equal(cancelled.kind, 'accepted');
+      assert.deepEqual(cancelled.ref, run.ref);
+      const pending = await run.status({signal});
+      assert.equal(pending.control?.cancellation_requested, true);
+      assert.equal(pending.control?.physical_stop, 'unknown');
+      assert(pending.control && active.control);
+      assert.ok(pending.control.revision > active.control.revision);
+      releasePeer.resolve();
+      await peerRetired.promise;
+      await outcome;
+      const terminal = await run.status({signal});
+      assert.equal(terminal.control?.cancellation_requested, true);
+      assert.equal(terminal.status, 'needs_reconciliation');
+      assert.equal(terminal.next_action.kind, 'reconcile_run');
+      assert.equal(terminal.control?.physical_stop, 'unknown');
+      assert.equal(terminal.result_available, false);
+      writeFileSync(savedFile, JSON.stringify({ref: run.ref, terminal, pid: process.pid}), {flag: 'wx'});
+    } finally {
+      releasePeer.resolve();
+      await outcome;
+    }
+  } else {
+    const run = await client.startSource(source, {format: 'aql-text', requestId, signal});
+    const terminal = await run.wait({signal});
+    assert.equal(terminal.status, 'succeeded');
+    assert.deepEqual(await run.result(resultName).all({signal}), fixture.rows);
+    assert.deepEqual((await client.checkpoints()).items, []);
+    writeFileSync(savedFile, JSON.stringify({ref: run.ref, terminal, pid: process.pid}), {flag: 'wx'});
+  }
+  assert.equal(calls, replay ? 0 : 1);
+  assert.equal(fileReads, replay ? 0 : 1);
+  assert.equal(fileHandles.size, 0);
+  console.log(JSON.stringify({transport, phase, caseName, calls, fileReads}));
 }

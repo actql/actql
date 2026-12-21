@@ -78,18 +78,12 @@ const profiles = {
   'file-carrier-peer-scope': nearestProfile(nearestCarrierSourceRows),
 };
 
-export async function adoptNativeFileQuery({directory, configuredHttps, sourceRead = 'allow', profile}: {
-  directory: string; configuredHttps: boolean; sourceRead?: 'allow' | 'deny'; profile: keyof typeof profiles;
-}, installation: string) {
-  const runtime = await realpath(join(installation, 'node_modules/@actql/local-node/_build/local-runtime'));
-  const artifact = JSON.parse(await readFile(join(runtime, 'artifact.json'), 'utf8'));
-  const source = await writeFiniteValuesOperatorFixture({artifactDirectory: runtime, artifact,
-    directory, configuredHttps});
-  const read = async (name: string) => JSON.parse(await readFile(join(source, name), 'utf8'));
-  const [config, account, run, readInstallation] = await Promise.all([
-    read('config.json'), read('account.json'), read('run-installation.json'), read('read-installation.json'),
-  ]);
-  const {connection, sources} = profiles[profile];
+export async function writeDeclaredQuerySource({source, directory, connection, sources, local, account,
+  sourceRead = 'allow'}: {
+  source: string; directory: string; connection: string; sources: readonly FixtureSource[];
+  local: {source_file?: string; installation_files: string[]};
+  account: {entries: ReturnType<typeof permission>[]}; sourceRead?: 'allow' | 'deny';
+}) {
   const file = join(directory, 'query-source.json');
   const connections = {version: 'actql-connectors/0.1', connections: {
     [connection]: {connector: connection},
@@ -104,15 +98,34 @@ export async function adoptNativeFileQuery({directory, configuredHttps, sourceRe
   await writeFile(file, canonicalText({[connection]: Object.fromEntries(
     sources.map(({resource, rows, identity = 'key'}) => [resource, {key: [identity], rows}]))}), {flag: 'wx'});
   const sourceFile = 'source-installation.json';
-  const local = config.native.local;
   local.source_file = sourceFile;
-  local.submission_ttl_ms = 86400000;
-  local.journal_record_limit = 1024;
   local.installation_files = [...local.installation_files, sourceFile].sort();
   account.entries.push(permission('file-https-submit', 'https-source-query', 'write'),
     permission('read-answer', 'result/answer', 'read'),
     ...sources.map(({resource}) => ({...permission(`read-file-${resource}`, resource, 'read'),
       outcome: sourceRead, connection: {any_of: [connection]}})));
+  await writeFile(join(source, sourceFile), canonicalText({version: 'actql-config/0.1', native: {source: {
+    kind: 'declared_file', connections: canonicalText(connections), catalog: canonicalText(catalog),
+    data_file: file,
+  }}}));
+}
+
+export async function adoptNativeFileQuery({directory, configuredHttps, sourceRead = 'allow', profile}: {
+  directory: string; configuredHttps: boolean; sourceRead?: 'allow' | 'deny'; profile: keyof typeof profiles;
+}, installation: string) {
+  const runtime = await realpath(join(installation, 'node_modules/@actql/local-node/_build/local-runtime'));
+  const artifact = JSON.parse(await readFile(join(runtime, 'artifact.json'), 'utf8'));
+  const source = await writeFiniteValuesOperatorFixture({artifactDirectory: runtime, artifact,
+    directory, configuredHttps});
+  const read = async (name: string) => JSON.parse(await readFile(join(source, name), 'utf8'));
+  const [config, account, run, readInstallation] = await Promise.all([
+    read('config.json'), read('account.json'), read('run-installation.json'), read('read-installation.json'),
+  ]);
+  const {connection, sources} = profiles[profile];
+  const local = config.native.local;
+  local.submission_ttl_ms = 86400000;
+  local.journal_record_limit = 1024;
+  await writeDeclaredQuerySource({source, directory, connection, sources, local, account, sourceRead});
   account.entries.sort((left: {entry_id: string}, right: {entry_id: string}) =>
     left.entry_id.localeCompare(right.entry_id));
   // The legacy cohort used the ordinary Store for all its Runs.
@@ -123,10 +136,6 @@ export async function adoptNativeFileQuery({directory, configuredHttps, sourceRe
     result_names: ['answer', 'main']};
   await Promise.all(Object.entries({'config.json': config, 'account.json': account,
     'run-installation.json': run, 'read-installation.json': readInstallation,
-    [sourceFile]: {version: 'actql-config/0.1', native: {source: {
-      kind: 'declared_file', connections: canonicalText(connections), catalog: canonicalText(catalog),
-      data_file: file,
-    }}},
   }).map(([name, body]) => writeFile(join(source, name), canonicalText(body))));
   await adoptNativeLocalForTest({runtime, directory, configurationDirectory: source});
 }

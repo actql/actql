@@ -53,6 +53,13 @@ export async function exercisePackedInferSource({root, directory, run, environme
           root, environment, 120_000).trimEnd());
       }
     }
+    if (!inputFieldsOnly) {
+      for (const phase of ['success', 'file-reread', 'cancel', 'cancel-reread']) {
+        console.log(run(process.execPath,
+          ['packed-infer-source.mjs', transport, phase, 'file-minimal'],
+          root, environment, 120_000).trimEnd());
+      }
+    }
     for (const caseName of captureCases) {
       for (const phase of ['capture', 'replay']) {
         console.log(run(process.execPath,
@@ -71,6 +78,7 @@ export async function exercisePackedInferSource({root, directory, run, environme
       Array.from({length: sourceCases[name].calls}, () => `${transport}:success:${name}`)),
     ...terminalFailureCases.filter(name => name === 'provider-error')
       .map(name => `${transport}:terminal-failure:${name}`),
+    ...(inputFieldsOnly ? [] : [`${transport}:success:file-minimal`, `${transport}:cancel:file-minimal`]),
     ...captureCases.map(name => `${transport}:capture:${name}`),
   ]);
   assert.deepEqual(calls, expectedCalls,
