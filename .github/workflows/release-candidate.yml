@@ -172,7 +172,7 @@ jobs:
           retention-days: 14
 
   node-packages:
-    needs: [source, node-native]
+    needs: [source, node-native, native-production]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     outputs:
@@ -256,6 +256,34 @@ jobs:
           const bytes = readFileSync(join(process.env.RUNNER_TEMP, 'node-release-rc/release.json'));
           appendFileSync(process.env.GITHUB_OUTPUT, `manifest-sha256=${createHash('sha256').update(bytes).digest('hex')}\n`);
           JS
+      - name: Download the exact Linux adopter for the fixed Node consumer
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          artifact-ids: ${{ needs.native-production.outputs.linux-artifact-id }}
+          github-token: ${{ github.token }}
+          run-id: ${{ github.run_id }}
+          merge-multiple: true
+          path: ${{ runner.temp }}/node-release-adopter
+      - name: Admit the original Native adopter from this source
+        env:
+          CANDIDATE_SHA: ${{ needs.source.outputs.sha }}
+        run: |
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          import {appendFile} from 'node:fs/promises';
+          import {join} from 'node:path';
+          import {unpack} from './scripts/package-release.mjs';
+          import {admitNativeArtifact, requireNativePackageVersion} from './scripts/native-cli-artifact-reader.mjs';
+          const download = join(process.env.RUNNER_TEMP, 'node-release-adopter');
+          const original = await unpack(join(download, 'native-originals.tar.gz'), download,
+            {rootName: 'native-originals'});
+          const artifact = join(original, 'production', 'artifact');
+          const admitted = requireNativePackageVersion(await admitNativeArtifact(artifact,
+            process.env.CANDIDATE_SHA), process.env.SELECTED_VERSION);
+          assert.equal(admitted.platform, 'linux-x64-gnu');
+          await appendFile(process.env.GITHUB_ENV,
+            'ACTQL_TEST_NATIVE_LOCAL_CLI=' + join(artifact, 'actql-native-client') + '\n');
+          NODE
       # Keep the original raw JS/compiler inputs here for the strict interface
       # verifier. This does not repack or substitute a released runtime.
       - name: Test the full fixed release installation on its original producer

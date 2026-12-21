@@ -2,7 +2,7 @@
 // graph external. Product source is never copied as a fixture fallback.
 import {dirname, isAbsolute, join, relative, resolve, sep} from 'node:path';
 import {realpathSync} from 'node:fs';
-import {copyFile, mkdir} from 'node:fs/promises';
+import {copyFile, mkdir, readFile} from 'node:fs/promises';
 import {pathToFileURL} from 'node:url';
 import {localModuleGraphInputs} from './adapter-module-graph.mjs';
 import {localNodePackageInputs} from './local-node-package-inputs.mjs';
@@ -55,6 +55,23 @@ export async function stageShortQueryFixtures({repository, destination}: Fixture
     files.push(name);
   }
   return files;
+}
+
+export async function prepareShortQueryInstallations(root: string, environment: NodeJS.ProcessEnv) {
+  const {writeFiniteValuesOperatorFixture} = await import('./test-native-local-source-result.mjs');
+  const {adoptNativeLocalForTest} = await import('./fixtures/native-local-adoption.mjs');
+  const runtime = join(root, 'node_modules/@actql/local-node/_build/local-runtime');
+  const artifact = JSON.parse(await readFile(join(runtime, 'artifact.json'), 'utf8'));
+  // Each Host owns an independent Native adoption. Result reads are granted
+  // for the short-query corpus, including its explicit named Result.
+  for (const name of ['.actql', 'ordered-inline-string-agg-state', 'short-local', 'short-remote', 'short-held']) {
+    const directory = join(root, name);
+    const configurationDirectory = await writeFiniteValuesOperatorFixture({
+      artifactDirectory: runtime, artifact, directory, configuredHttps: name === 'short-remote',
+      resultNames: ['answer', 'main', 'named'], computeOutcome: name === 'short-held' ? 'delegate' : 'allow',
+    });
+    await adoptNativeLocalForTest({runtime, directory, configurationDirectory, environment});
+  }
 }
 
 export const packedReadOpeningFixtureInputs = Object.freeze([

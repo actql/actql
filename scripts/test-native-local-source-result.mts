@@ -327,9 +327,11 @@ export function finiteValuesOperatorAccount(omitRead?: FixtureRunRead, cancellat
 
 // Install the existing finite Values originals for a public adopted HTTPS fixture.
 export async function writeFiniteValuesOperatorFixture({artifactDirectory, artifact, directory,
-  omitRead, cancellation = false, resultName = 'main', configuredHttps, resultFormats, resultBytes}: {
+  omitRead, cancellation = false, resultName = 'main', resultNames = [resultName],
+  computeOutcome = 'allow', configuredHttps, resultFormats, resultBytes}: {
   artifactDirectory: string; artifact: Parameters<typeof writeFiniteSourcePolicyFixture>[0]['artifact'];
-  directory: string; omitRead?: FixtureRunRead; cancellation?: boolean; resultName?: string; configuredHttps?: boolean;
+  directory: string; omitRead?: FixtureRunRead; cancellation?: boolean; resultName?: string;
+  resultNames?: string[]; computeOutcome?: 'allow' | 'delegate'; configuredHttps?: boolean;
   resultFormats?: ReadFixture['native']['result_read']['formats']; resultBytes?: number;
 }) {
   const sourceDirectory = join(directory, 'source');
@@ -340,7 +342,7 @@ export async function writeFiniteValuesOperatorFixture({artifactDirectory, artif
     run: runOriginal, read: readOriginal, environmentName: 'environment.json', configuredHttps});
   const runPolicy = runOriginal.native.run;
   assert(runPolicy.source_free);
-  readOriginal.native.result_read.result_names = [resultName];
+  readOriginal.native.result_read.result_names = resultNames;
   if (resultFormats !== undefined) readOriginal.native.result_read.formats = resultFormats;
   if (resultBytes !== undefined) {
     runPolicy.result_payload_bytes = resultBytes;
@@ -348,8 +350,14 @@ export async function writeFiniteValuesOperatorFixture({artifactDirectory, artif
   }
   readOriginal.native.result_read.data_policy_cids = [runPolicy.source_free.result_policy_cid];
   await mkdir(join(directory, runPolicy.store_name), {mode: 0o700});
+  const account = finiteValuesOperatorAccount(omitRead, cancellation, resultName);
+  const entries = account.entries.map(entry => {
+    if (entry.entry_id === 'compute-write') return {...entry, outcome: computeOutcome};
+    if (entry.entry_id !== 'result-main-read') return entry;
+    return {...entry, resource: {any_of: resultNames.map(name => `result/${name}`)}};
+  });
   const documents = {
-    'account.json': finiteValuesOperatorAccount(omitRead, cancellation, resultName),
+    'account.json': {...account, entries},
     'config.json': {version: 'actql-config/0.1', account_config: 'account.json', native: {
       check_environment: {file: 'environment.json', evidence_bundle_cid: policy.environmentCid},
       local: {account_id: 'operator', principal: 'operator', connection: 'cli', state_parent: directory, state_name: 'state',

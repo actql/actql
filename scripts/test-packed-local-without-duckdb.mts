@@ -7,7 +7,7 @@ import {fileURLToPath} from 'node:url';
 import {createOwnedScratch} from './owned-scratch.mjs';
 import {packedClientPackage, packedNpmCache} from './packed-client-packages.mjs';
 import {auditPackedPackages} from './packed-package-boundaries.mjs';
-import {stageShortQueryFixtures} from './packed-fixture-support.mjs';
+import {prepareShortQueryInstallations, stageShortQueryFixtures} from './packed-fixture-support.mjs';
 import {inspectInstalledConnectorBins} from './installed-connector-bin.mjs';
 import {lockedClientTransport} from './prepare-packed-client-install-cache.mjs';
 
@@ -116,5 +116,6 @@ run('openssl', ['req', '-x509', '-nodes', '-newkey', 'rsa:2048',
   '-keyout', 'remote.key', '-out', 'remote.crt', '-days', '1',
   '-subj', '/CN=localhost', '-addext', 'subjectAltName=DNS:localhost,IP:127.0.0.1']);
 environment.NODE_EXTRA_CA_CERTS = join(root, 'remote.crt');
+await prepareShortQueryInstallations(root, environment);
 console.log(run(process.execPath, ['short-queries.mjs']).trimEnd());
 scratch.passed();

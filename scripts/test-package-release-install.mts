@@ -14,7 +14,7 @@ import {openReleaseTestRegistry} from './release-test-registry.mjs';
 import {preparePackedClientInstallCache} from './prepare-packed-client-install-cache.mjs';
 import {stageOrdinaryParityTransport, verifyInstalledOrdinaryParityTransport} from './ordinary-parity-transport.mjs';
 import {auditPackedPackages} from './packed-package-boundaries.mjs';
-import {stageShortQueryFixtures} from './packed-fixture-support.mjs';
+import {prepareShortQueryInstallations, stageShortQueryFixtures} from './packed-fixture-support.mjs';
 import {canonicalText} from './check-canonical-json.mjs';
 import {observeNpmPackageRelease} from './release-registry-observation.mjs';
 import {nodePackages, nodeReleaseIncludesProvider, verifyPackageRelease} from './package-release.mjs';
@@ -121,6 +121,8 @@ async function installNodeAndSdk() {
     results.push(await interfaces.verifyConsumer(consumer, names));
   }
   const local = join(root, 'node');
+  await prepareShortQueryInstallations(local, process.env.ACTQL_TEST_NATIVE_LOCAL_CLI === undefined
+    ? environment : {...environment, ACTQL_TEST_NATIVE_LOCAL_CLI: process.env.ACTQL_TEST_NATIVE_LOCAL_CLI});
   for (const filename of ['MOONBIT-CORE-LICENSE', 'MOONBIT-CORE-NOTICE']) {
     assert.deepEqual(await readFile(join(local, 'node_modules/@actql/local-node', filename)),
       await readFile(join(repository, 'packages/local-node', filename)), 'Pinned Core notice bytes must survive installation');
