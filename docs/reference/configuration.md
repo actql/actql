@@ -114,8 +114,25 @@ policies. Each is its decision for that kind of boundary.
 | `namespace` | string | (`run_policy`) The namespace the Run belongs to. |
 | `expires_at` | timestamp | (`run_policy`) When this policy stops applying. |
 
-A decision hook in your own code (the decider in [Effects and approvals](../guides/effects-and-approvals.md))
-takes the place of `review` when the Host is embedded in an application.
+The installed Run and Effect policies use the
+[Checkpoint approval flow](../guides/effects-and-approvals.md) for review.
+
+### Source acquisition answering authorities
+
+In an adopted Native installation, set
+`native.local.source_acquisition_answering_authorities` in the operator-owned
+`actql-config/0.1` document selected by `adopt --config-file`. The standalone
+`actql-host/0.1` `host.json` uses the schema shown above. The optional setting
+lists entries with an exact installed resident `source_ref` and a nonempty
+`answering_authorities` array of distinct identities. Omitting the setting
+selects no Source answering authorities.
+
+The Node HTTPS listener supplies the existing `authorization.decide` callback
+to `openInstalledRemoteHttpHost` from `@actql/local-node/http-host`. The Host
+consults it for a checked resident DuckDB acquisition when the current Account
+delegates that Source read. A permit returns the original acquisition subject
+and names an authority selected for that Source. Model Checkpoint reviewers
+have their own settings.
 
 ### `signers`
 
