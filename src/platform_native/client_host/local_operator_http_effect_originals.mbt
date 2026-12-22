@@ -186,59 +186,124 @@ fn select_local_operator_http_effect_originals(
 /// Selected Effect installation documents lent to the Site constructor under
 /// the adopted Read. A Site declaration is separate from Run and issuer use.
 pub struct NativeLocalAdoptedHttpsEffectDocuments {
+  profile_file : String
   profile : String
   site_file : String
   site : Bytes
   publication_file : String
   publication : Bytes
+  issuer : (String, Bytes)?
   principal : String
   registration : String
+}
+
+///|
+/// Lend the exact constructor documents in the adopted selection's order.
+pub fn NativeLocalJournalCapture::adopted_sdk_https_effects_in_original_read(
+  self : Self,
+) -> Result[
+  Array[NativeLocalAdoptedHttpsEffectDocuments],
+  NativeLocalAdoptionIssue,
+] {
+  guard self.retained_operator_settings() is Some((settings, _, _)) &&
+    settings.effect_http_installation is Some(effects) else {
+    return Ok([])
+  }
+  self.with_current_adoption_material_in_original_read((host, _, operations) => {
+    guard local_http_effect_installations_selected(
+      settings.installation_files,
+      effects,
+    ) else {
+      return Err(CustodyLost)
+    }
+    guard operations.reads.http_effect_original_funding() is Some(fund) else {
+      return Err(ConfigurationLimit)
+    }
+    loan_local_sdk_https_effects(
+      effects,
+      host.session.settings,
+      settings.principal,
+      fund,
+    )
+  })
+}
+
+///|
+fn loan_local_sdk_https_effects(
+  effects : Array[NativeLocalHttpEffectFiles],
+  settings : NativeLocalConfigurationSelection,
+  principal : String,
+  fund : (Int64, Int64) -> Bool,
+) -> Result[
+  Array[NativeLocalAdoptedHttpsEffectDocuments],
+  NativeLocalAdoptionIssue,
+] {
+  let count = effects.length().to_int64()
+  let metadata = operator_metadata_price(
+    operator_metadata_units(2L * count + 1L, 13L * count, 0L, 0L),
+  ) catch {
+    _ => return Err(ConfigurationLimit)
+  }
+  guard fund(metadata, metadata) else { return Err(ConfigurationLimit) }
+  let documents = Array(capacity=effects.length())
+  for effect in effects {
+    guard effect.select_originals(settings)
+      is Some((profile, site, publication)) else {
+      return Err(CustodyLost)
+    }
+    let cursor = match local_operator_http_effect_cursor(profile.body, fund) {
+      Ok(value) => value
+      Err(issue) => return Err(issue)
+    }
+    // Adoption already validated the exact tuple against the signed Account.
+    guard local_sdk_https_effect_registration(cursor) is Some(registration) else {
+      if count == 1L {
+        return Ok([])
+      }
+      return Err(CustodyLost)
+    }
+    let size = profile.body.length().to_int64()
+    let retained = local_account_file_read_construction(size, true).retained
+    guard local_account_construction_cost(retained) is Some(bytes) &&
+      fund(bytes, bytes) else {
+      return Err(ConfigurationLimit)
+    }
+    let issuer = match effect.issuer {
+      None => None
+      Some(name) => {
+        guard settings.http_effect_file(name) is Some(file) else {
+          return Err(CustodyLost)
+        }
+        Some((file.name, file.body))
+      }
+    }
+    let wire = @utf8.decode(profile.body) catch { _ => return Err(Encoding) }
+    documents.push({
+      profile_file: profile.name,
+      profile: wire,
+      site_file: site.name,
+      site: site.body,
+      publication_file: publication.name,
+      publication: publication.body,
+      issuer,
+      principal,
+      registration,
+    })
+  }
+  Ok(documents)
 }
 
 ///|
 pub fn NativeLocalJournalCapture::adopted_sdk_https_effect_in_original_read(
   self : Self,
 ) -> Result[NativeLocalAdoptedHttpsEffectDocuments?, NativeLocalAdoptionIssue] {
-  guard self.retained_operator_settings() is Some((settings, _, _)) &&
-    settings.effect_http_installation is Some(effect) else {
-    return Ok(None)
-  }
-  self.with_current_adoption_material_in_original_read((host, _, operations) => {
-    guard local_http_effect_files_selected(settings.installation_files, effect) else {
-      return Err(CustodyLost)
+  self
+  .adopted_sdk_https_effects_in_original_read()
+  .bind(effects => {
+    match effects {
+      [] => Ok(None)
+      [effect] => Ok(Some(effect))
+      _ => Err(CustodyLost)
     }
-    guard effect.select_originals(host.session.settings)
-      is Some((profile, site, publication)) else {
-      return Err(CustodyLost)
-    }
-    guard operations.reads.http_effect_original_funding() is Some(fund) else {
-      return Err(ConfigurationLimit)
-    }
-    local_operator_http_effect_cursor(profile.body, fund).bind(cursor => {
-      // Acquisition already matched these selected files and the signed Account.
-      guard local_sdk_https_effect_registration(cursor) is Some(registration) else {
-        return Ok(None)
-      }
-      let size = profile.body.length().to_int64()
-      let retained = local_account_file_read_construction(size, true).retained
-      guard local_account_construction_cost(retained) is Some(bytes) &&
-        fund(bytes, bytes) else {
-        return Err(ConfigurationLimit)
-      }
-      let profile = @utf8.decode(profile.body) catch {
-        _ => return Err(Encoding)
-      }
-      Ok(
-        Some({
-          profile,
-          site_file: effect.site,
-          site: site.body,
-          publication_file: effect.publication,
-          publication: publication.body,
-          principal: settings.principal,
-          registration,
-        }),
-      )
-    })
   })
 }

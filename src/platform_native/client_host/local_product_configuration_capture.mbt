@@ -31,7 +31,7 @@ struct NativeLocalProductConfigurationCapture {
 ///|
 fn product_original_names(
   originals : Array[(String, Bytes)],
-  effect_http : NativeLocalHttpEffectFiles?,
+  effect_http : Array[NativeLocalHttpEffectFiles]?,
 ) -> Bool {
   // Account and ten installation files. The operator Host is borrowed
   // directly from its own physical original.
@@ -44,8 +44,11 @@ fn product_original_names(
       http_effect=effect_http is Some(_),
     ) ||
     (
-      effect_http is Some(effect) &&
-      !local_http_effect_files_selected(originals.map(file => file.0), effect)
+      effect_http is Some(effects) &&
+      !local_http_effect_installations_selected(
+        originals.map(file => file.0),
+        effects,
+      )
     ) {
     return false
   }
@@ -123,7 +126,7 @@ pub fn prepare_native_local_product_configuration_capture_in_current_read_contex
 pub fn NativeLocalProductConfigurationCapture::stage_installation_configuration(
   self : NativeLocalProductConfigurationCapture,
   originals : Array[(String, Bytes)],
-  effect_http~ : NativeLocalHttpEffectFiles? = None,
+  effect_http~ : Array[NativeLocalHttpEffectFiles]? = None,
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
   if self.closing {
     return Err(Closed)

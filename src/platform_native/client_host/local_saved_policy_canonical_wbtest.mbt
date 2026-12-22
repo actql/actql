@@ -936,9 +936,17 @@ test "Native canonical adoption binds the installed GitHub Effect originals" {
       publication: "publication.json",
       issuer: Some("issuer.json"),
     }
+    let alternate : NativeLocalHttpEffectFiles = {
+      profile: "alternate-effect.json",
+      site: "alternate-site.json",
+      publication: "alternate-publication.json",
+      issuer: Some("alternate-issuer.json"),
+    }
     for
       (case, account_wire, publication_wire, issuer_wire) in [
         ("original", account, publication, issuer),
+        ("plural", account, publication, issuer),
+        ("plural-foreign-issuer", account, publication, issuer),
         (
           "foreign-publication",
           account,
@@ -973,6 +981,31 @@ test "Native canonical adoption binds the installed GitHub Effect originals" {
         (effect.publication, @utf8.encode(publication_wire)),
         (effect.issuer.unwrap(), @utf8.encode(issuer_wire)),
       ]
+      let selected = [effect]
+      if case.has_prefix("plural") {
+        let second_profile = profile
+          .replace(old="/site.json", new="/alternate-site.json")
+          .replace(old="/publication.json", new="/alternate-publication.json")
+          .replace(old="gh-fixture", new="gh-alternate")
+        let second_site = site.replace(
+          old="fixture-issuer",
+          new="alternate-issuer",
+        )
+        let second_publication = publication.replace(
+          old="gh-fixture",
+          new="gh-alternate",
+        )
+        let second_issuer = if case == "plural" {
+          issuer.replace(old="fixture-issuer", new="alternate-issuer")
+        } else {
+          issuer
+        }
+        files.push((alternate.profile, @utf8.encode(second_profile)))
+        files.push((alternate.site, @utf8.encode(second_site)))
+        files.push((alternate.publication, @utf8.encode(second_publication)))
+        files.push((alternate.issuer.unwrap(), @utf8.encode(second_issuer)))
+        selected.push(alternate)
+      }
       let staged : Result[Result[Unit, Error], NativeLocalAdoptionIssue] = fixture.original.stage(
         @arena.HostRead,
         () => {
@@ -980,7 +1013,7 @@ test "Native canonical adoption binds the installed GitHub Effect originals" {
             top, name, 256,
           ).unwrap()
           product
-          .stage_installation_configuration(files, effect_http=Some(effect))
+          .stage_installation_configuration(files, effect_http=Some(selected))
           .unwrap()
           let construction = Some(value => {
             fixture.original.prepare_account_construction(value)
@@ -1001,7 +1034,7 @@ test "Native canonical adoption binds the installed GitHub Effect originals" {
             },
             crypto,
             256,
-            effect_http=Some(effect),
+            effect_http=Some(selected),
             construction~,
           ).unwrap()
           let reply = capture.open(
@@ -1011,7 +1044,7 @@ test "Native canonical adoption binds the installed GitHub Effect originals" {
             journal_open=Some(@local_journal.open_host_journal),
           )
           let result : Result[Unit, Error] = try {
-            if case == "original" {
+            if case == "original" || case == "plural" {
               assert_true(reply.issue() is None)
               guard capture.original_session() is Some(session) else {
                 fail(
@@ -1029,6 +1062,49 @@ test "Native canonical adoption binds the installed GitHub Effect originals" {
                 assert_eq(
                   session.selected_configuration(file.0).unwrap(),
                   file.1,
+                )
+              }
+              let loan = loan_local_sdk_https_effects(
+                selected,
+                session.settings,
+                "operator",
+                (retained, execution) => {
+                  fixture.original.prepare_account_construction({
+                    retained: {
+                      ..local_account_construction_zero,
+                      owned_wire_bytes: retained,
+                    },
+                    execution: {
+                      ..local_account_construction_zero,
+                      owned_wire_bytes: execution,
+                    },
+                  })
+                },
+              ).unwrap()
+              assert_eq(
+                loan.map(document => document.profile_file),
+                selected.map(item => item.profile),
+              )
+              for index, document in loan {
+                let effect = selected[index]
+                assert_eq(
+                  @utf8.encode(document.profile),
+                  session.selected_configuration(effect.profile).unwrap(),
+                )
+                assert_eq(
+                  document.site,
+                  session.selected_configuration(effect.site).unwrap(),
+                )
+                assert_eq(
+                  document.publication,
+                  session.selected_configuration(effect.publication).unwrap(),
+                )
+                let issuer = effect.issuer.unwrap()
+                assert_eq(
+                  document.issuer,
+                  Some(
+                    (issuer, session.selected_configuration(issuer).unwrap()),
+                  ),
                 )
               }
               let configuration = session.configuration

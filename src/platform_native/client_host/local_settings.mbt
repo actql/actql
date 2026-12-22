@@ -35,12 +35,12 @@ priv struct NativeLocalConfigurationSelection {
 fn local_adoption_configuration_count_supported(
   names : Array[String],
   models : Array[NativeLocalModelConfigurationSelection]?,
-  effect_http~ : NativeLocalHttpEffectFiles? = None,
+  effect_http~ : Array[NativeLocalHttpEffectFiles]? = None,
   model_authorization~ : NativeLocalModelAuthorizationOriginal? = None,
   file_site_placement~ : Bool? = Some(false),
 ) -> Bool {
-  if effect_http is Some(effect) &&
-    !local_http_effect_files_selected(names, effect) {
+  if effect_http is Some(effects) &&
+    !local_http_effect_installations_selected(names, effects) {
     return false
   }
   let host = names.contains("host.json")
@@ -100,18 +100,14 @@ fn local_model_signing_configuration_count(
   names : Array[String],
   authorization : NativeLocalModelAuthorizationOriginal?,
   http_files : Array[String],
-  effect_http : NativeLocalHttpEffectFiles?,
+  effect_http : Array[NativeLocalHttpEffectFiles]?,
 ) -> Int32 {
   guard authorization is Some(original) &&
     original.separately_counted_files.all(file => {
       names.contains(file) &&
       !http_files.contains(file) &&
-      !(effect_http is Some(effect) &&
-      (
-        file == effect.profile ||
-        file == effect.site ||
-        file == effect.publication
-      ))
+      !(effect_http is Some(effects) &&
+      effects.any(effect => effect.selects_document(file)))
     }) else {
     return 0
   }
@@ -474,7 +470,7 @@ fn select_native_local_configuration(
   root_opening~ : NativeLocalAdoptionRootOpening = LegacyPrivateRoots,
   operator_host~ : NativeLocalOperatorHostOriginal? = None,
   model_configurations~ : Array[NativeLocalModelConfigurationSelection]? = None,
-  effect_http~ : NativeLocalHttpEffectFiles? = None,
+  effect_http~ : Array[NativeLocalHttpEffectFiles]? = None,
   model_authorization~ : NativeLocalModelAuthorizationOriginal? = None,
   construction~ : ((@authorization.AccountConfigurationConstruction) -> Bool)? = None,
   selected_calendar~ : Bool = false,
@@ -583,9 +579,9 @@ fn select_native_local_configuration(
             }
         }
       }
-      if effect_http is Some(effect) &&
-        [effect.profile, effect.site, effect.publication].any(file => {
-          selected.contains(file)
+      if effect_http is Some(effects) &&
+        effects.any(effect => {
+          selected.any(file => effect.selects_document(file))
         }) {
         return Err(InvalidInput)
       }

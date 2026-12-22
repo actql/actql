@@ -531,7 +531,7 @@ pub fn prepare_native_local_direct_effect_proposals(@client_local_host.ClientIns
 
 pub fn prepare_native_local_existing_adoption_capture(NativeLocalExistingAdoptionInput, @signature.Library) -> Result[NativeLocalAdoptionCapture, NativeLocalAdoptionIssue]
 
-pub fn prepare_native_local_existing_adoption_capture_in_current_read_context(NativeLocalExistingAdoptionInput, @signature.Library, Int32, root_primitives? : @physical_ports.LocalFilesystemPrimitives[@filesystem.NativeFilesystemIssue], model_configurations? : Array[NativeLocalModelConfigurationSelection]?, effect_http? : NativeLocalHttpEffectFiles?, model_authorization? : NativeLocalModelAuthorizationOriginal?, construction? : ((@execution_authorization.AccountConfigurationConstruction) -> Bool)?) -> Result[NativeLocalAdoptionCapture, NativeLocalAdoptionIssue]
+pub fn prepare_native_local_existing_adoption_capture_in_current_read_context(NativeLocalExistingAdoptionInput, @signature.Library, Int32, root_primitives? : @physical_ports.LocalFilesystemPrimitives[@filesystem.NativeFilesystemIssue], model_configurations? : Array[NativeLocalModelConfigurationSelection]?, effect_http? : Array[NativeLocalHttpEffectFiles]?, model_authorization? : NativeLocalModelAuthorizationOriginal?, construction? : ((@execution_authorization.AccountConfigurationConstruction) -> Bool)?) -> Result[NativeLocalAdoptionCapture, NativeLocalAdoptionIssue]
 
 pub fn prepare_native_local_file_effect_operation_demand(@run_publication_host.PreparedClientEffectComputation, Array[LocalProjectMockWriteInstallation], @execution_relation.RowWireLimits, Int32, Array[Array[@execution_relation.ExecutionCapacity]], values_create~ : Bool) -> Array[@client_local_host.ClientInstalledEffectOperationDemand] raise NativeLocalFileEffectPlanIssue
 
@@ -539,7 +539,7 @@ pub fn prepare_native_local_file_effect_sources(@run_publication_host.PreparedCl
 
 pub fn[I] prepare_native_local_file_request_module(@client_local_host.ClientRequestPreparation[I], I, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, NativeLocalDeclaredFileSources?, @client_local_host.ClientInstalledSequenceContracts, @run_publication_host.ClientLocalProductAssets, (String, String)?, site? : NativeLocalSiteSources?, dispatch_materials? : @client_local_host.ClientCapturedTaskMaterialsSelection?, resident? : Array[NativeLocalCooperativeResidentSourceInstallation]) -> Result[NativeLocalManagedFileSources, NativeLocalFilePreparationIssue]
 
-pub fn prepare_native_local_initial_adoption_capture_in_current_read_context(NativeLocalExistingAdoptionInput, @signature.Library, Int32, root_primitives? : @physical_ports.LocalFilesystemPrimitives[@filesystem.NativeFilesystemIssue], model_configurations? : Array[NativeLocalModelConfigurationSelection]?, effect_http? : NativeLocalHttpEffectFiles?, model_authorization? : NativeLocalModelAuthorizationOriginal?, construction? : ((@execution_authorization.AccountConfigurationConstruction) -> Bool)?) -> Result[NativeLocalAdoptionCapture, NativeLocalAdoptionIssue]
+pub fn prepare_native_local_initial_adoption_capture_in_current_read_context(NativeLocalExistingAdoptionInput, @signature.Library, Int32, root_primitives? : @physical_ports.LocalFilesystemPrimitives[@filesystem.NativeFilesystemIssue], model_configurations? : Array[NativeLocalModelConfigurationSelection]?, effect_http? : Array[NativeLocalHttpEffectFiles]?, model_authorization? : NativeLocalModelAuthorizationOriginal?, construction? : ((@execution_authorization.AccountConfigurationConstruction) -> Bool)?) -> Result[NativeLocalAdoptionCapture, NativeLocalAdoptionIssue]
 
 pub fn prepare_native_local_initial_journal_capture_with_original_resources(NativeLocalAdoptionSession, @installed_arena_control.InstalledArenaHost, @installed_arena_control.InstalledArenaLocalHostResources, @installed_arena_control.InstalledArenaOriginalRead, @signature.Library, NativeLocalInitialSigningMaterial, @run_publication_host.ClientLocalSigningBootstrapPolicy, Double, Int32, Int64, max_retained_intent_bytes? : Int64, metadata_retained? : Int64) -> NativeLocalJournalCapture
 
@@ -775,7 +775,7 @@ pub(all) struct LocalHostSettings {
   initial_host_signing : (String, String, String)?
   model_http_installations : Array[LocalModelHttpInstallationSettings]?
   model_registered_sdk_installations : Array[LocalRegisteredModelInstallationSettings]?
-  effect_http_installation : NativeLocalHttpEffectFiles?
+  effect_http_installation : Array[NativeLocalHttpEffectFiles]?
   model_authorization_file : String?
   source_acquisition_answering_authorities : Array[(String, Array[String])]
   calendar_table : String?
@@ -1675,11 +1675,13 @@ pub(all) struct NativeLocalAcceptedRunPolicy {
 }
 
 pub struct NativeLocalAdoptedHttpsEffectDocuments {
+  profile_file : String
   profile : String
   site_file : String
   site : Bytes
   publication_file : String
   publication : Bytes
+  issuer : (String, Bytes)?
   principal : String
   registration : String
 }
@@ -2917,6 +2919,7 @@ pub fn NativeLocalJournalCapture::admit_run_read_in_original_read(Self, String, 
 pub fn NativeLocalJournalCapture::admit_saved_model_http_installation_in_original_read(Self, NativeLocalPackagedRuntime, NativeModelHttpExecution, @run_publication_host.ClientInferOccurrence, @check_environment.Limits) -> Result[NativeModelHttpInstallation, NativeClientModelHttpIssue]
 pub fn NativeLocalJournalCapture::adopt_model_http_configurations_in_original_read(Self, Array[NativeModelHttpConfiguration]) -> Result[Unit, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::adopted_sdk_https_effect_in_original_read(Self) -> Result[NativeLocalAdoptedHttpsEffectDocuments?, NativeLocalAdoptionIssue]
+pub fn NativeLocalJournalCapture::adopted_sdk_https_effects_in_original_read(Self) -> Result[Array[NativeLocalAdoptedHttpsEffectDocuments], NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::adopted_sdk_model_authorization_in_original_read(Self) -> Result[(LocalHostSettings, NativeLocalModelAuthorizationOriginal)?, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::adopted_sdk_model_recovery_approval_in_original_read(Self) -> Result[NativeLocalModelApproval, NativeLocalModelApprovalIssue]
 pub fn NativeLocalJournalCapture::adopted_sdk_model_submission_approval_in_original_read(Self, @program_check.CheckEnvironment, Bool) -> Result[NativeLocalModelApproval, NativeLocalModelApprovalIssue]
@@ -3396,7 +3399,7 @@ pub(all) enum NativeLocalPreparedSubmissionOutcome {
 type NativeLocalProductConfigurationCapture
 pub fn NativeLocalProductConfigurationCapture::close(Self) -> Result[Unit, NativeLocalAdoptionIssue]
 pub fn NativeLocalProductConfigurationCapture::descriptor_cleanup_acknowledged(Self) -> Bool
-pub fn NativeLocalProductConfigurationCapture::stage_installation_configuration(Self, Array[(String, Bytes)], effect_http? : NativeLocalHttpEffectFiles?) -> Result[Unit, NativeLocalAdoptionIssue]
+pub fn NativeLocalProductConfigurationCapture::stage_installation_configuration(Self, Array[(String, Bytes)], effect_http? : Array[NativeLocalHttpEffectFiles]?) -> Result[Unit, NativeLocalAdoptionIssue]
 
 pub(all) struct NativeLocalProjectDirectory {
   list : async (() -> Bool, (String, String, Int64, Int64, Int32) -> Bool) -> Bool noraise

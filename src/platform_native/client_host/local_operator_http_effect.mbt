@@ -34,6 +34,27 @@ fn local_operator_http_effect_file(
 }
 
 ///|
+fn select_local_operator_http_effect_profile(
+  effects : Array[NativeLocalHttpEffectFiles],
+  installation_files : Array[String],
+  source_path : String,
+  profile_path : String?,
+) -> NativeLocalHttpEffectFiles? {
+  match profile_path {
+    Some(path) =>
+      local_operator_http_effect_file(installation_files, source_path, path).bind(name => {
+          effects.iter().find_first(effect => effect.profile == name)
+        },
+      )
+    None =>
+      match effects {
+        [effect] => Some(effect)
+        _ => None
+      }
+  }
+}
+
+///|
 fn local_operator_http_effect_cursor(
   body : Bytes,
   fund : (Int64, Int64) -> Bool,
@@ -98,20 +119,18 @@ pub fn NativeLocalJournalCapture::read_adopted_operator_http_effect_in_original_
 ) -> Result[NativeLocalOperatorHttpEffectOriginal, NativeLocalAdoptionIssue] {
   self.with_current_adoption_material_in_original_read((host, _, operations) => {
     guard self.retained_operator_settings() is Some((settings, _, _)) &&
-      settings.effect_http_installation is Some(effect) &&
+      settings.effect_http_installation is Some(effects) &&
+      select_local_operator_http_effect_profile(
+        effects,
+        settings.installation_files,
+        host.session.source_path,
+        profile_path,
+      )
+      is Some(effect) &&
       local_http_effect_files_selected(settings.installation_files, effect) &&
       settings.principal == policy.principal &&
       settings.connection == policy.connection &&
       policy.current_in_original_read(self, None, false) else {
-      return Err(CustodyLost)
-    }
-    if profile_path is Some(path) &&
-      local_operator_http_effect_file(
-        settings.installation_files,
-        host.session.source_path,
-        path,
-      ) !=
-      Some(effect.profile) {
       return Err(CustodyLost)
     }
     guard operations.reads.http_effect_original_funding() is Some(fund) else {

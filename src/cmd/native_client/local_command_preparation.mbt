@@ -1351,7 +1351,7 @@ fn LocalCommandPreparationOriginal::prepare_adoption(
   model_configurations~ : Array[
     @local_host.NativeLocalModelConfigurationSelection,
   ]? = None,
-  effect_http~ : @local_host.NativeLocalHttpEffectFiles? = None,
+  effect_http~ : Array[@local_host.NativeLocalHttpEffectFiles]? = None,
   model_authorization~ : @local_host.NativeLocalModelAuthorizationOriginal? = None,
   retained_sdk_read~ : Bool = false,
   resident_source~ : @local_host.NativeLocalRuntimeSourceOriginal? = None,

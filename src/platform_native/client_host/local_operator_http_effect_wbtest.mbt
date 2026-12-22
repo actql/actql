@@ -68,21 +68,21 @@ test "only the configured Operator HTTP group contributes three original slots" 
     local_adoption_configuration_count_supported(
       names,
       None,
-      effect_http=Some(expected),
+      effect_http=Some([expected]),
     ),
   )
   assert_false(
     local_adoption_configuration_count_supported(
       names,
       None,
-      effect_http=Some({ ..expected, site: "unselected-site.json", }),
+      effect_http=Some([{ ..expected, site: "unselected-site.json", }]),
     ),
   )
   assert_false(
     local_adoption_configuration_count_supported(
       names,
       None,
-      effect_http=Some({ ..expected, site: expected.profile, }),
+      effect_http=Some([{ ..expected, site: expected.profile, }]),
     ),
   )
   let with_issuer = { ..expected, issuer: Some("runtime.json"), }
@@ -91,7 +91,7 @@ test "only the configured Operator HTTP group contributes three original slots" 
     local_adoption_configuration_count_supported(
       names,
       None,
-      effect_http=Some(with_issuer),
+      effect_http=Some([with_issuer]),
     ),
   )
   for issuer in ["host.json", "unselected-issuer.json", expected.site] {
@@ -106,6 +106,101 @@ test "only the configured Operator HTTP group contributes three original slots" 
     @host.client_local_configuration_selection_limits(0, 0, http_effect=true)
     is Some((8192, 146, 4)),
   )
+}
+
+///|
+test "Operator HTTP Effect selection preserves order and the existing file ceiling" {
+  let first =
+    #|{"profile_file":"z-effect.json","site_file":"z-site.json","publication_file":"z-publication.json","issuer_file":"z-issuer.json"}
+  let second =
+    #|{"profile_file":"a-effect.json","site_file":"a-site.json","publication_file":"a-publication.json","issuer_file":"a-issuer.json"}
+  let files = [
+    "z-effect.json", "z-site.json", "z-publication.json", "z-issuer.json", "a-effect.json",
+    "a-site.json", "a-publication.json", "a-issuer.json", "host.json", "config.json",
+    "environment.json", "runtime.json", "profile.json", "run.json",
+  ]
+  let select = fn(
+    text : String,
+  ) -> Array[NativeLocalHttpEffectFiles] raise NativeLocalOperatorSettingsIssue {
+    local_operator_http_effect_installations(
+      native_local_operator_settings_cursor(None, text),
+      files,
+      None,
+    )
+  }
+  let effects = select("[" + first + "," + second + "]")
+  assert_eq(effects.map(effect => effect.profile), [
+    "z-effect.json", "a-effect.json",
+  ])
+  assert_eq(select(first).map(effect => effect.profile), ["z-effect.json"])
+  assert_true(
+    local_adoption_configuration_count_supported(
+      files,
+      None,
+      effect_http=Some(effects),
+    ),
+  )
+  assert_false(
+    local_adoption_configuration_count_supported(
+      files + ["read.json"],
+      None,
+      effect_http=Some(effects),
+    ),
+  )
+  let source = "/test/installed/source"
+  for effect in effects {
+    let selected = select_local_operator_http_effect_profile(
+      effects,
+      files,
+      source,
+      Some(source + "/" + effect.profile),
+    ).unwrap()
+    assert_eq(selected.site, effect.site)
+    assert_eq(selected.publication, effect.publication)
+    assert_eq(selected.issuer, effect.issuer)
+  }
+  assert_true(
+    select_local_operator_http_effect_profile(effects, files, source, None)
+    is None,
+  )
+  assert_true(
+    select_local_operator_http_effect_profile(
+      effects,
+      files,
+      source,
+      Some(source + "/z-site.json"),
+    )
+    is None,
+  )
+  assert_true(
+    select_local_operator_http_effect_profile(
+      select(first),
+      files,
+      source,
+      None,
+    )
+    is Some(_),
+  )
+  for
+    invalid in [
+      "[]",
+      "[" + first + "," + first + "]",
+      "[" +
+      first +
+      "," +
+      second.replace(old="a-site.json", new="missing.json") +
+      "]",
+    ] {
+    let rejected = try {
+      select(invalid) |> ignore
+      false
+    } catch {
+      NativeLocalOperatorSettingsIssue("InvalidLocalHttpEffectInstallation") =>
+        true
+      _ => false
+    }
+    assert_true(rejected)
+  }
 }
 
 ///|

@@ -52,6 +52,95 @@ fn local_http_effect_files_selected(
 }
 
 ///|
+fn local_http_effect_installations_selected(
+  names : Array[String],
+  effects : Array[NativeLocalHttpEffectFiles],
+) -> Bool {
+  if effects.is_empty() || effects.length() > names.length() {
+    return false
+  }
+  for index, effect in effects {
+    if !local_http_effect_files_selected(names, effect) {
+      return false
+    }
+    for earlier in 0..<index {
+      if effects[earlier].profile == effect.profile {
+        return false
+      }
+    }
+  }
+  true
+}
+
+///|
+fn NativeLocalHttpEffectFiles::selects_document(
+  self : Self,
+  name : String,
+) -> Bool {
+  name == self.profile || name == self.site || name == self.publication
+}
+
+///|
+fn local_operator_http_effect_installations(
+  value : @decode.Cursor,
+  names : Array[String],
+  funding : ((Int64, Int64) -> Bool)?,
+) -> Array[NativeLocalHttpEffectFiles] raise NativeLocalOperatorSettingsIssue {
+  let invalid = "InvalidLocalHttpEffectInstallation"
+  let select = fn(
+    cursor : @decode.Cursor,
+    depth : Int32,
+  ) -> NativeLocalHttpEffectFiles raise NativeLocalOperatorSettingsIssue {
+    let fields = native_local_operator_settings_object(
+      funding,
+      cursor,
+      ["profile_file", "site_file", "publication_file", "issuer_file"],
+      depth,
+      invalid,
+    )
+    let issuer = match @decode.lookup(fields, "issuer_file") {
+      None => None
+      Some(original) =>
+        match @decode.text(original) {
+          Ok(name) => Some(name)
+          Err(_) => operator_settings_stop(invalid)
+        }
+    }
+    {
+      profile: local_settings_text(fields, "profile_file"),
+      site: local_settings_text(fields, "site_file"),
+      publication: local_settings_text(fields, "publication_file"),
+      issuer,
+    }
+  }
+  let effects = match @decode.array_length(value) {
+    None => {
+      operator_settings_array_prepare(funding, 1)
+      [select(value, 3)]
+    }
+    Some(count) => {
+      guard count > 0 && count <= names.length() else {
+        operator_settings_stop(invalid)
+      }
+      operator_settings_array_prepare(funding, count)
+      let items = @decode.elements(value).unwrap_or_else(() => {
+        operator_settings_stop(invalid)
+      })
+      let effects = Array(capacity=count)
+      for item in items {
+        operator_settings_fields_prepare(funding)
+        effects.push(select(item, 4))
+      }
+      effects
+    }
+  }
+  guard local_http_effect_installations_selected(names, effects) else {
+    operator_settings_stop(invalid)
+  }
+  effects
+}
+
+///|
 pub(all) struct LocalHostSettings {
   account_file : String
   account_id : String
@@ -77,7 +166,7 @@ pub(all) struct LocalHostSettings {
   model_registered_sdk_installations : Array[
     LocalRegisteredModelInstallationSettings,
   ]?
-  effect_http_installation : NativeLocalHttpEffectFiles?
+  effect_http_installation : Array[NativeLocalHttpEffectFiles]?
   model_authorization_file : String?
   source_acquisition_answering_authorities : Array[(String, Array[String])]
   calendar_table : String?
@@ -660,34 +749,12 @@ pub fn admit_native_local_operator_settings(
   let effect_http_installation = match
     @decode.lookup(fields, "effect_http_installation") {
     None => None
-    Some(value) => {
-      let invalid = "InvalidLocalHttpEffectInstallation"
-      let selected = native_local_operator_settings_object(
-        funding,
-        value,
-        ["profile_file", "site_file", "publication_file", "issuer_file"],
-        3,
-        invalid,
+    Some(value) =>
+      Some(
+        local_operator_http_effect_installations(
+          value, installation_files, funding,
+        ),
       )
-      let issuer = match @decode.lookup(selected, "issuer_file") {
-        None => None
-        Some(value) =>
-          match @decode.text(value) {
-            Ok(name) => Some(name)
-            Err(_) => operator_settings_stop(invalid)
-          }
-      }
-      let files : NativeLocalHttpEffectFiles = {
-        profile: local_settings_text(selected, "profile_file"),
-        site: local_settings_text(selected, "site_file"),
-        publication: local_settings_text(selected, "publication_file"),
-        issuer,
-      }
-      if !local_http_effect_files_selected(installation_files, files) {
-        operator_settings_stop(invalid)
-      }
-      Some(files)
-    }
   }
   let (model_http_installations, model_registered_sdk_installations) = match
     @decode.lookup(fields, "model_http_installations") {

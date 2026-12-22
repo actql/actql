@@ -83,7 +83,7 @@ pub(all) enum NativeLocalAdoptionCaptureIssue {
 struct NativeLocalAdoptionCapture {
   input : NativeLocalExistingAdoptionInput
   model_configurations : Array[NativeLocalModelConfigurationSelection]?
-  effect_http : NativeLocalHttpEffectFiles?
+  effect_http : Array[NativeLocalHttpEffectFiles]?
   model_authorization : NativeLocalModelAuthorizationOriginal?
   crypto : @crypto.Library
   root_opening : NativeLocalAdoptionRootOpening
@@ -109,7 +109,7 @@ fn prepare_local_existing_adoption_capture(
   root_opening : NativeLocalAdoptionRootOpening,
   existing_only~ : Bool = true,
   model_configurations~ : Array[NativeLocalModelConfigurationSelection]? = None,
-  effect_http~ : NativeLocalHttpEffectFiles? = None,
+  effect_http~ : Array[NativeLocalHttpEffectFiles]? = None,
   model_authorization~ : NativeLocalModelAuthorizationOriginal? = None,
   construction~ : ((@authorization.AccountConfigurationConstruction) -> Bool)? = None,
 ) -> Result[NativeLocalAdoptionCapture, NativeLocalAdoptionIssue] {
@@ -124,19 +124,22 @@ fn prepare_local_existing_adoption_capture(
     ) {
     return Err(ConfigurationLimit)
   }
-  if model_configurations is Some(_) || effect_http is Some(_) ||
-    input.configuration_files.length() > @host.CLIENT_LOCAL_ORDINARY_HOST_FILE_LIMIT {
+  if model_configurations is Some(_) ||
+    effect_http is Some(_) ||
+    input.configuration_files.length() >
+    @host.CLIENT_LOCAL_ORDINARY_HOST_FILE_LIMIT {
     guard construction is Some(prepare) else { return Err(ConfigurationLimit) }
     let slots = input.configuration_files.length().to_int64()
-    // Snapshot array, input record, selected Model reference and bounded
-    // capture controls before copying the selected names.
+    // Snapshot arrays, input record and bounded capture controls before
+    // copying the selected names and configuration references.
     let inventory : @authorization.AccountConfigurationConstructionUnits = {
-      record_headers: 11L,
+      record_headers: 11L + (if effect_http is Some(_) { 1L } else { 0L }),
       reference_slots: slots +
       26L +
       model_configurations
       .map(models => models.length().to_int64())
-      .unwrap_or(0L),
+      .unwrap_or(0L) +
+      effect_http.map(effects => effects.length().to_int64()).unwrap_or(0L),
       scalar_words: 6L,
       owned_utf16_units: 0L,
       owned_wire_bytes: 0L,
@@ -152,7 +155,7 @@ fn prepare_local_existing_adoption_capture(
   Ok({
     input: snapshot,
     model_configurations: model_configurations.map(models => models.copy()),
-    effect_http,
+    effect_http: effect_http.map(effects => effects.copy()),
     model_authorization,
     crypto,
     root_opening,
@@ -184,7 +187,7 @@ pub fn prepare_native_local_existing_adoption_capture_in_current_read_context(
   diagnostic_ceiling : Int32,
   root_primitives? : @filesystem.LocalRootPrimitives,
   model_configurations~ : Array[NativeLocalModelConfigurationSelection]? = None,
-  effect_http~ : NativeLocalHttpEffectFiles? = None,
+  effect_http~ : Array[NativeLocalHttpEffectFiles]? = None,
   model_authorization~ : NativeLocalModelAuthorizationOriginal? = None,
   construction~ : ((@authorization.AccountConfigurationConstruction) -> Bool)? = None,
 ) -> Result[NativeLocalAdoptionCapture, NativeLocalAdoptionIssue] {
@@ -209,7 +212,7 @@ pub fn prepare_native_local_initial_adoption_capture_in_current_read_context(
   diagnostic_ceiling : Int32,
   root_primitives? : @filesystem.LocalRootPrimitives,
   model_configurations~ : Array[NativeLocalModelConfigurationSelection]? = None,
-  effect_http~ : NativeLocalHttpEffectFiles? = None,
+  effect_http~ : Array[NativeLocalHttpEffectFiles]? = None,
   model_authorization~ : NativeLocalModelAuthorizationOriginal? = None,
   construction~ : ((@authorization.AccountConfigurationConstruction) -> Bool)? = None,
 ) -> Result[NativeLocalAdoptionCapture, NativeLocalAdoptionIssue] {

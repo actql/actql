@@ -10,7 +10,7 @@ fn begin_native_local_host_adoption_original(
   crypto : @crypto.Library,
   configuration_files~ : Array[String] = [],
   model_configurations~ : Array[NativeLocalModelConfigurationSelection]? = None,
-  effect_http~ : NativeLocalHttpEffectFiles? = None,
+  effect_http~ : Array[NativeLocalHttpEffectFiles]? = None,
   model_authorization~ : NativeLocalModelAuthorizationOriginal? = None,
   managed_root_path~ : String? = None,
   existing_only~ : Bool = false,
@@ -267,14 +267,16 @@ fn begin_native_local_host_adoption_original(
         Err(issue) => return Err(issue)
       }
   }
-  if effect_http is Some(effect) {
+  if effect_http is Some(effects) {
     guard construction is Some(prepare) else { return Err(ConfigurationLimit) }
-    match
-      local_operator_http_effect_origins_match(
-        effect, settings, source_path, source_body, prepare,
-      ) {
-      Ok(_) => ()
-      Err(issue) => return Err(issue)
+    for effect in effects {
+      match
+        local_operator_http_effect_origins_match(
+          effect, settings, source_path, source_body, prepare,
+        ) {
+        Ok(_) => ()
+        Err(issue) => return Err(issue)
+      }
     }
   }
   if borrowed is Some((original, _)) &&
