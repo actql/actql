@@ -79,14 +79,21 @@ if (process.argv[2] === 'read-upsert') {
   await checkCold(input);
   process.disconnect?.();
 } else {
-  const targets = [['.', '.'], ['..', '..'], ['a.b', 'a.b'], ['%2E', '%252E'],
+  const escapedTargets = [['.', '.'], ['..', '..'], ['a.b', 'a.b'], ['%2E', '%252E'],
     ['a/b', 'a%2Fb'], ['100%', '100%25'], ['é', '%C3%A9'], ['a?b#c', 'a%3Fb%23c']] as const;
-  for (const transport of ['local', 'https'] as const) {
-    test(`adopted Salesforce UPSERT reuses exact present and absent target keys on ${transport}`, async t => {
+  const cases = [
+    {name: 'reuses exact present and absent target keys', targets: escapedTargets,
+      present: escapedTargets.slice(0, 4).map(([id]) => id), dispatchOrder: undefined},
+    {name: 'dispatches guarded and absent targets in canonical order',
+      targets: [['c-key', 'c-key'], ['b-key', 'b-key'], ['a-key', 'a-key']] as const,
+      present: ['c-key', 'a-key'], dispatchOrder: ['a-key', 'b-key', 'c-key']},
+  ];
+  for (const transport of ['local', 'https'] as const) for (const {name, targets, present, dispatchOrder} of cases) {
+    test(`adopted Salesforce UPSERT ${name} on ${transport}`, async t => {
       const ids = targets.map(([id]) => id);
       const fixture = await holdAdoptedSalesforceUpdate(t, `upsert-keys-${transport}`, {
         upsert: true, valuesProgram: upsertProgram(ids), initialTransport: transport,
-        sourceProvider: {storedRecords: ids.slice(0, 4).map(providerRecord)},
+        sourceProvider: {storedRecords: present.map(providerRecord)},
       });
       const {held, run, open, org, writes, hostInput} = fixture;
       const reads = () => org.seen.filter(({method, path}) => method === 'GET' && path?.startsWith(recordPath))
@@ -105,6 +112,9 @@ if (process.argv[2] === 'read-upsert') {
       assert.deepEqual(rows, ids.map(id => ({id, name: changedName})));
       assert.deepEqual(writes().map(({method, path, body}) => [method, path, body]).sort(),
         paths.map(path => ['PATCH', path, JSON.stringify({Name: changedName})]).sort());
+      if (dispatchOrder !== undefined) {
+        assert.deepEqual(writes().map(({path}) => path), dispatchOrder.map(id => recordPath + id));
+      }
       assert.deepEqual(reads(), [...paths, ...paths].sort());
       assert.deepEqual(org.records()?.map(record => [record.External_Key__c, record.Name]).sort(),
         ids.map(id => [id, changedName]).sort());
