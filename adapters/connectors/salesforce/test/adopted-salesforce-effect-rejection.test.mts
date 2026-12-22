@@ -80,12 +80,14 @@ type SourceProviderOptions = Pick<Parameters<typeof openSalesforceEffectSiteFixt
 type UpdateOptions = Readonly<{
   sourceProvider?: SourceProviderOptions;
   denySourceRead?: boolean;
+  independentEffect?: boolean;
   conflictingCatalog?: boolean; conflictingSite?: boolean;
   withSource?: boolean; loseWriteReplyOnce?: boolean; initialTransport?: Transport;
   sourceProgram?: Parameters<typeof readComputeEffectProgram>[1];
 }>;
 
-async function installAdoptedSalesforceUpdate(t: TestContext, {withSource, loseWriteReplyOnce, sourceProvider, denySourceRead, conflictingCatalog, conflictingSite}: UpdateOptions) {
+async function installAdoptedSalesforceUpdate(t: TestContext, {withSource, loseWriteReplyOnce, sourceProvider,
+  denySourceRead, independentEffect, conflictingCatalog, conflictingSite}: UpdateOptions) {
   type ProviderRuntime = Parameters<typeof openSalesforceEffectSiteFixture>[1]['salesforceMoon'];
   const org = await openSalesforceEffectSiteFixture(t, {commonMoon,
     salesforceMoon: salesforceMoon as typeof salesforceMoon & ProviderRuntime,
@@ -117,7 +119,8 @@ async function installAdoptedSalesforceUpdate(t: TestContext, {withSource, loseW
   const artifact = JSON.parse(await readFile(join(runtime, 'artifact.json'), 'utf8'));
   const resultName = withSource ? 'updates' : 'answer';
   const source = await writeFiniteValuesOperatorFixture({artifactDirectory: runtime, artifact,
-    directory, configuredHttps: true, resultName});
+    directory, configuredHttps: true, resultName,
+    ...(independentEffect ? {resultNames: ['answer', resultName]} : {})});
   const accountPath = join(source, 'account.json');
   const account = JSON.parse(await readFile(accountPath, 'utf8'));
   account.account_id = 'salesforce-update-rejection';
@@ -443,8 +446,34 @@ if (process.argv[2] === 'read-committed-source-update') {
     await assertNoLegacyModelDatabases(directory);
   });
 
-  test('an approved Salesforce Effect Set resumes after a restart and publishes once', async t => {
-    const fixture = await holdAdoptedSalesforceUpdate(t, 'salesforce-set-restored');
+  for (const withSource of [false, true]) {
+  test(`an approved Salesforce Effect Set resumes after a restart and publishes once${withSource ? ' with an adopted Source' : ''}`, async t => {
+    let installed: Awaited<ReturnType<typeof installAdoptedSalesforceUpdate>> | undefined;
+    if (withSource) {
+      installed = await installAdoptedSalesforceUpdate(t, {withSource, independentEffect: true});
+      const {mapping, open, org} = installed;
+      const first = await open();
+      const before = org.seen.length;
+      const acquisition = JSON.parse(readComputeEffectProgram(mapping.mappingRef));
+      delete acquisition.stages[1].effects;
+      const source = await first.client.startSource(JSON.stringify(acquisition), {
+        format: 'json', submissionRef: first.client.newSubmission({nonce: 'coinstalled-salesforce-read'}),
+      });
+      assert.equal((await source.wait()).status, 'succeeded');
+      assert.deepEqual(await source.result('updates').all(), expectedUpdates);
+      const invalid = JSON.parse(readComputeEffectProgram(mapping.mappingRef));
+      invalid.stages[1].effects.save.update.id = 'next_name';
+      const invalidRef = first.client.newSubmission({nonce: 'invalid-acquired-effect-selectors'});
+      const run = await first.client.startSource(JSON.stringify(invalid), {format: 'json', submissionRef: invalidRef});
+      assert.equal((await run.wait()).status, 'failed');
+      const found = await first.client.lookupSubmission(invalidRef);
+      assert.equal(found.kind, 'ready');
+      assert.deepEqual(found.admission.ref, run.ref);
+      assert.equal(org.seen.slice(before).filter(item => item.path?.startsWith('/services/data/v62.0/query?')).length, 2);
+      assert.deepEqual(org.seen.slice(before).filter(item => item.method === 'PATCH'), []);
+      await first.close();
+    }
+    const fixture = await holdAdoptedSalesforceUpdate(t, 'salesforce-set-restored', {}, installed);
     const {directory, document, held, ids, open, org, run, submissionRef, writes} = fixture;
     const signed = await stopAfterApproval(fixture);
     const second = await open();
@@ -480,6 +509,7 @@ if (process.argv[2] === 'read-committed-source-update') {
     assert.equal(org.seen.length, providerRequests);
     await assertNoLegacyModelDatabases(directory);
   });
+  }
 
   test('a lost Salesforce UPDATE reply preserves the same Run without resending', async t => {
     const fixture = await holdAdoptedSalesforceUpdate(t, 'salesforce-lost', {loseWriteReplyOnce: true});

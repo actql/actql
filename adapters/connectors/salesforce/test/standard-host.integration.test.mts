@@ -1195,16 +1195,12 @@ test('adopted HTTPS keeps the Salesforce credential Journal when observer initia
     assert.equal(setup.org.seen.length, seen);
   });
 
-for (const sourceDenied of [false, true]) {
-test(sourceDenied ? 'coinstalled Source denial leaves an independent Salesforce Effect recoverable'
-  : 'public HTTP Client resumes an installed Salesforce Effect after restart', async t => {
+test('coinstalled Source denial leaves an independent Salesforce Effect recoverable', async t => {
     const setup = await installation(t);
     await setup.publish();
-    if (sourceDenied) {
-      const sourceProfile = JSON.parse(await readFile(setup.profilePath, 'utf8'));
-      await writeFile(setup.profilePath, JSON.stringify({...sourceProfile,
-        accountConfigurationWire: accountConfiguration(setup.org.orgId, ['Test_Record__c'], 'deny')}));
-    }
+    const sourceProfile = JSON.parse(await readFile(setup.profilePath, 'utf8'));
+    await writeFile(setup.profilePath, JSON.stringify({...sourceProfile,
+      accountConfigurationWire: accountConfiguration(setup.org.orgId, ['Test_Record__c'], 'deny')}));
     const effectPath = join(setup.root, 'effect-profile.json');
     const hostAccountWire = canonicalJson({
       version: 'actql-execution-account-config/0.1',
@@ -1276,51 +1272,16 @@ test(sourceDenied ? 'coinstalled Source denial leaves an independent Salesforce 
       'generation restoration performs no provider request');
     const ownerClient = await first.as('owner-token');
     const mapping = published.mappings[0]!;
-    if (sourceDenied) {
-      const deniedRef = ownerClient.newSubmission({nonce: 'coinstalled-denied-read'});
-      await assert.rejects(ownerClient.startSource(program, {format: 'json', submissionRef: deniedRef}), error => {
-        assert.equal((error as HostError).code, 'SubmissionPreparationFailed');
-        const outcome = getSubmissionOutcome(error);
-        assert.equal(outcome?.kind, 'preparation_failed');
-        assert.equal(outcome.problem.code, 'ACTQL_E_ACCOUNT_DENIED');
-        assert.deepEqual(outcome.submissionRef, deniedRef);
-        return true;
-      });
-      assert.equal(setup.org.seen.length, beforeStart, 'the denied Source performs no provider I/O');
-    } else {
-      const read = await ownerClient.startSource(program, {format: 'json',
-        submissionRef: ownerClient.newSubmission({nonce: 'coinstalled-salesforce-read'})});
-      assert.equal((await read.wait()).status, 'succeeded');
-      assert.deepEqual((await read.result('records').all()).map(row =>
-        [row.External_Key__c, row.Name]).sort(),
-      [['key-1', 'record-1'], ['key-3', 'record-3']]);
-      // The Program this test used to expect refused before any Run: the
-      // read Program with an Effect on its computed Result. It is now admitted
-      // on this coinstalled Host: it acquires once and computes, then is
-      // refused before any write, because it selects records by
-      // `External_Key__c` values, which are not record Ids. The same shape with
-      // a valid Id selector is read-compute-effect.acceptance.test.mjs's
-      // success test. A definitive invalid selector before any Effect dispatch
-      // must fail the Run, not leave it as execution unknown.
-      const formerlyRefused = JSON.parse(program);
-      formerlyRefused.id = 'unsupported-acquire-and-effect';
-      formerlyRefused.stages[1].effects = {save: {update: {
-        target: 'connector://crm-main/Test_Record__c',
-        mapping: mapping.mappingRef, from: {result: 'r'},
-        id: 'External_Key__c', set: {Name: {field: 'Name'}},
-      }}};
-      const queriesBefore = setup.queries().length;
-      const acquiredEffectSubmissionRef = ownerClient.newSubmission({nonce: 'unsupported-acquire-and-effect'});
-      const admitted = await ownerClient.startSource(JSON.stringify(formerlyRefused), {
-        format: 'json', submissionRef: acquiredEffectSubmissionRef});
-      const acquiredEffectLookup = await ownerClient.lookupSubmission(acquiredEffectSubmissionRef);
-      assert.equal(acquiredEffectLookup.kind, 'ready');
-      assert.deepEqual(acquiredEffectLookup.admission.ref, admitted.ref);
-      await waitFor(async () => (await admitted.status()).status === 'failed');
-      assert.equal(setup.queries().length, queriesBefore + 1);
-      assert.equal(setup.org.seen.filter(item => item.method === 'PATCH')
-        .length, 0);
-    }
+    const deniedRef = ownerClient.newSubmission({nonce: 'coinstalled-denied-read'});
+    await assert.rejects(ownerClient.startSource(program, {format: 'json', submissionRef: deniedRef}), error => {
+      assert.equal((error as HostError).code, 'SubmissionPreparationFailed');
+      const outcome = getSubmissionOutcome(error);
+      assert.equal(outcome?.kind, 'preparation_failed');
+      assert.equal(outcome.problem.code, 'ACTQL_E_ACCOUNT_DENIED');
+      assert.deepEqual(outcome.submissionRef, deniedRef);
+      return true;
+    });
+    assert.equal(setup.org.seen.length, beforeStart, 'the denied Source performs no provider I/O');
     const {effectProgram} = await import('./installed-salesforce-effect.fixture.mjs');
     const effectDocument = effectProgram({save: {update: {
       target: `connector://crm-main/Test_Record__c`,
@@ -1376,7 +1337,6 @@ test(sourceDenied ? 'coinstalled Source denial leaves an independent Salesforce 
     assert.equal(setup.org.seen.filter(item => item.method === 'PATCH').length, 2);
     await fourth.close();
   });
-}
 
 const undeclaredSourceProgram = program.replace('"External_Key__c", "Name"]',
   '"External_Key__c", "Missing__c"]').replaceAll('External_Key__c', 'Missing__c');
