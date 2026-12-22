@@ -31,7 +31,7 @@ import localSqliteFormat from './local-sqlite-format.json' with {type: 'json'};
 import {inspectCommittedSourceRun, inspectNamedResultManifest, inspectNativeLocalSourceFixture, installedDistinctSourceFixture,
   residentSourceFixturePermission as permission, writeFiniteSourcePolicyFixture, writeFiniteValuesOperatorFixture}
   from './test-native-local-source-result.mjs';
-import type {RunReference} from '../packages/sdk/index.mjs';
+import type {RunReference, SubmissionReference} from '../packages/sdk/index.mjs';
 
 const [consumer, platformPackage, sourceSha, duckdbLibrary] = process.argv.slice(2);
 assert.equal(process.argv.length, 6,
@@ -1777,13 +1777,25 @@ import {createServer} from 'node:https';
 import {dirname, join} from 'node:path';
 import {connect} from '@actql/node';
 const [project, phase, input, mode, certificate] = process.argv.slice(1);
+const denied = phase.endsWith('-without-infer');
+const submitting = phase.startsWith('submit');
 process.chdir(project);
 let host, listener, client;
 try {
   const local = {mode: 'local', owner: 'local', durability: 'durable', installation: {directory: project}};
   if (mode === 'remote') {
     const {openInstalledRemoteHttpHost} = await import('@actql/local-node/http-host');
-    const account = await readFile(join(project, 'source/account.json'));
+    const adoptedAccount = await readFile(join(project, 'source/account.json'));
+    let account = adoptedAccount;
+    if (denied) {
+      const current = JSON.parse(adoptedAccount);
+      const modelGrants = current.entries.filter(entry => entry.operation.any_of.includes('infer'));
+      assert.equal(modelGrants.length, 2);
+      for (const grant of modelGrants) {
+        grant.operation.any_of = grant.operation.any_of.filter(operation => operation !== 'infer');
+      }
+      account = Buffer.from(JSON.stringify(current));
+    }
     const principal = 'numeric-operator';
     host = await openInstalledRemoteHttpHost({directory: project,
       authenticate: header => header === 'Bearer fixture-joined-model' ? principal : undefined,
@@ -1795,11 +1807,23 @@ try {
   }
   client = await connect(listener === undefined ? local : {mode: 'remote', durability: 'durable',
     token: 'fixture-joined-model', endpoint: 'https://127.0.0.1:' + listener.address().port + '/'});
-  const original = JSON.parse(await readFile(input, 'utf8'));
-  const run = phase === 'submit' ? await client.start(original) : await client.attach(original);
-  const state = await run.wait({signal: AbortSignal.timeout(15000)});
-  assert.equal(state.status, 'succeeded', JSON.stringify(state));
-  console.log(JSON.stringify({ref: run.ref, rows: await run.result('answer').all()}));
+  const inputValue = JSON.parse(await readFile(input, 'utf8'));
+  const submissionRef = submitting ? client.newSubmission({nonce: phase}) : inputValue.submissionRef;
+  const run = submitting ? await client.start(inputValue, {submissionRef}) : await client.attach(inputValue.ref);
+  const lookup = await client.lookupSubmission(submissionRef);
+  assert.equal(lookup.kind, 'ready');
+  assert.deepEqual(lookup.admission.ref, run.ref);
+  const state = await run.wait({until: 'terminal', signal: AbortSignal.timeout(15000)});
+  assert.equal(state.status, denied ? 'failed' : 'succeeded', JSON.stringify(state));
+  assert.equal(state.result_available, !denied);
+  const result = run.result('answer');
+  const original = {ref: run.ref, submissionRef, runId: state.run_id, status: state.status};
+  if (denied) {
+    await assert.rejects(result.all(), {code: 'ResultUnavailable', rowsYielded: 0});
+    console.log(JSON.stringify(original));
+  } else {
+    console.log(JSON.stringify({...original, rows: await result.all()}));
+  }
 } finally {
   try {await client?.close();}
   finally {
@@ -1900,25 +1924,40 @@ async function checkJoinedModelClient(mode: 'local' | 'remote') {
         const program = join(root, 'program.json');
         const handoff = join(root, 'original.json');
         await writeFile(program, canonicalText(fixture.program));
-        const invoke = async (phase: 'submit' | 'saved', path: string) => {
+        const invoke = async (phase: 'submit' | 'saved' | 'submit-without-infer' | 'saved-without-infer', path: string) => {
           const child = execFileAsync(process.execPath, ['--input-type=module', '-e', joinedModelClient,
             project, phase, path, mode, certificate], {cwd: consumer, timeout: 30000,
             env: {...environment, NODE_EXTRA_CA_CERTS: certificate}});
           const {stdout} = await child;
           assert(child.child.pid);
-          return {pid: child.child.pid, ...JSON.parse(stdout) as {ref: RunReference; rows: unknown}};
+          const original = JSON.parse(stdout) as {
+            ref: RunReference; submissionRef: SubmissionReference; runId: string; status: 'succeeded' | 'failed'; rows?: unknown;
+          };
+          return {pid: child.child.pid, original};
         };
+        let denied;
+        if (mode === 'remote') {
+          const rejected = await invoke('submit-without-infer', program);
+          assert.equal(providerCalls(), 0);
+          const deniedHandoff = join(root, 'denied-original.json');
+          await writeFile(deniedHandoff, canonicalText(rejected.original));
+          const observed = await invoke('saved-without-infer', deniedHandoff);
+          assert.notEqual(observed.pid, rejected.pid);
+          assert.deepEqual(observed.original, rejected.original);
+          assert.equal(providerCalls(), 0);
+          denied = {fresh: rejected, cold: observed};
+        }
         const fresh = await invoke('submit', program);
-        assert.deepEqual(fresh.rows, fixture.expectedRows);
+        assert.deepEqual(fresh.original.rows, fixture.expectedRows);
         assert.equal(providerCalls(), 2);
-        await writeFile(handoff, canonicalText(fresh.ref));
+        await writeFile(handoff, canonicalText(fresh.original));
         const file = join(project, 'source-data.json');
         await rename(file, file + '.withheld');
         const cold = await invoke('saved', handoff);
         assert.notEqual(cold.pid, fresh.pid);
-        assert.deepEqual(cold.ref, fresh.ref);
-        assert.deepEqual(cold.rows, fixture.expectedRows);
-        return {fresh, cold};
+        assert.deepEqual(cold.original, fresh.original);
+        assert.equal(providerCalls(), 2);
+        return {fresh, cold, denied};
       },
     }});
   report.push({mode, joinedModel: evidence});
