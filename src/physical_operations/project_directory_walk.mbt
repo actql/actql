@@ -43,7 +43,10 @@ pub async fn walk_project_directory(
   limits : ProjectDirectoryWalkLimits,
   yield_entry : async () -> Unit,
 ) -> Unit {
-  guard limits.depth >= 0 else { raise ProjectDirectoryDepthExceeded }
+  guard limits.depth >= 0 else {
+    (root.abort)()
+    raise ProjectDirectoryDepthExceeded
+  }
   let entries = Ref(limits.entries)
   let files = Ref(limits.files)
   let examined = Ref(limits.examined_bytes)
