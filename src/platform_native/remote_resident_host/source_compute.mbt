@@ -220,6 +220,13 @@ fn resident_source_owner_sequences(
 }
 
 ///|
+/// The Local executor that will consume the selected Resident tasks.
+pub(all) enum ResidentLocalComputeMode {
+  Fixed
+  Managed
+}
+
+///|
 /// Native composition entry, called only after existing Host admission,
 /// current Source authority/lifetime checks and the exclusive acquisition
 /// start claim. Each checked Source occurrence is acquired once and belongs to
@@ -232,6 +239,7 @@ pub fn open_resident_source_compute(
   inputs? : ResidentPreparedSourceInputs,
   authorize_source? : (String) -> Bool,
   pending_acquisitions~ : Bool = false,
+  local_compute~ : ResidentLocalComputeMode = Fixed,
 ) -> Result[
   ResidentSourceCompute,
   (ResidentSourceComputeIssue, @output.NativeRemoteStandardInputFailure),
@@ -246,6 +254,7 @@ pub fn open_resident_source_compute(
     inputs~,
     authorize_source~,
     pending_acquisitions~,
+    local_compute~,
   )
 }
 
@@ -316,6 +325,7 @@ fn prepare_resident_source_acquisition(
   )?,
   inputs : ResidentPreparedSourceInputs?,
   authorize_multiple : Bool,
+  local_compute : ResidentLocalComputeMode,
 ) -> Result[ResidentSourceAcquisition, ResidentSourceComputeIssue] {
   let graph = resident_source_owner_graph(prepared)
   if effect_materials is Some((materials, bound)) {
@@ -384,6 +394,15 @@ fn prepare_resident_source_acquisition(
     Ok(value) => value
     Err(issue) => return Err(Capacity(issue))
   }
+  let installed = match local_compute {
+    Fixed => None
+    Managed => {
+      guard inputs.bind(value => value.plan) is Some(plan) else {
+        return Err(UnsupportedGraph)
+      }
+      Some(plan)
+    }
+  }
   let (dispatch_preparation, estimates) = match
     prepare_resident_compute_dispatch(
       prepared,
@@ -391,7 +410,7 @@ fn prepare_resident_source_acquisition(
       configuration,
       ledger,
       generated,
-      installed=inputs.bind(value => value.plan),
+      installed~,
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
@@ -414,6 +433,7 @@ fn open_resident_source_compute_owned(
   inputs~ : ResidentPreparedSourceInputs? = None,
   authorize_source~ : ((String) -> Bool)? = None,
   pending_acquisitions~ : Bool = false,
+  local_compute~ : ResidentLocalComputeMode = Fixed,
 ) -> Result[
   ResidentSourceCompute,
   (ResidentSourceComputeIssue, @output.NativeRemoteStandardInputFailure),
@@ -426,6 +446,7 @@ fn open_resident_source_compute_owned(
       effect_materials,
       inputs,
       authorize_source is Some(_),
+      local_compute,
     ) {
     Ok(value) => value
     Err(issue) => return reject_resident_source_compute(issue, () => true)

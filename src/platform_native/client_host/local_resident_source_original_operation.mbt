@@ -326,6 +326,7 @@ pub fn NativeLocalResidentSourceEntry::open(
       inputs=self.inputs,
       authorize_source=reference => claimed.authorize_source(reference),
       pending_acquisitions=true,
+      local_compute=Managed,
     ) {
     Ok(value) => value
     Err((issue, cleanup)) => return Err(Open(issue, cleanup))
