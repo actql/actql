@@ -23,7 +23,13 @@ fn saved_plan_presentation_fixture(
   let observed = retained.observation_original.unwrap()
   let view = observed.observation.plan().unwrap().view
   {
-    original: { reference, request, definition: retained.definition, scope, },
+    original: {
+      reference,
+      request,
+      definition: retained.definition,
+      scope,
+      selected_rows: None,
+    },
     view,
     execution_attempts: None,
   }
