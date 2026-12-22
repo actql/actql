@@ -67,7 +67,7 @@ test "returned placed Source uses the recorded cancellation after the original s
   let observe = current_binding => {
     journal.transaction_with_reads(
       () => {
-        journal.observe_returned_placed_source(
+        journal.observe_returned_source(
           start,
           reference,
           current_binding,

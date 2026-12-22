@@ -85,7 +85,7 @@ fn finish_original_local_source_failure(
 
 ///|
 /// Resume only the original failed work after its physical close.
-/// Placed tasks retain the same owner until the terminal Write is confirmed.
+/// Keep the original owner until the terminal Write is confirmed.
 fn NativeLocalJournalCapture::defer_late_source_failure(
   self : Self,
   operation : NativeLocalStoreOperation,
@@ -95,40 +95,16 @@ fn NativeLocalJournalCapture::defer_late_source_failure(
   compiled : @host.ClientCompiledRun,
   now : () -> String,
 ) -> NativeLocalSourceAcquisitionFailure {
-  let cancelled = operation.receiver.source_control
-    .map(control => control.stop_requested)
-    .unwrap_or(false)
-  let attempted = Ref(false)
   let finish = returned => {
-    if attempted.val {
-      return true
-    }
     self.with_original_read(_ => {
-      if finish_stopped_source_execution(operation, source.managed, returned) {
-        if source.placed {
-          return self.finish_returned_placed_source_in_original_read(
-            source,
-            publisher,
-            reference,
-            compiled,
-            now(),
-          )
-        }
-        attempted.val = true
-        self.finish_closed_original_source_in_original_read(
-          source,
-          publisher,
-          reference,
-          compiled,
-          now,
-          cancelled,
-          None,
-        )
-        |> ignore
-        true
-      } else {
-        false
-      }
+      finish_stopped_source_execution(operation, source.managed, returned) &&
+      self.finish_returned_source_in_original_read(
+        source,
+        publisher,
+        reference,
+        compiled,
+        now(),
+      )
     })
     is Ok(true)
   }
@@ -181,7 +157,7 @@ fn NativeLocalJournalCapture::finish_closed_original_source_in_original_read(
 }
 
 ///|
-priv enum NativeReturnedPlacedSource {
+priv enum NativeReturnedSource {
   AlreadyTerminal
   Cancelled
   Failed
@@ -190,8 +166,8 @@ priv enum NativeReturnedPlacedSource {
 ///|
 /// The failed Work and its managed loan have both returned. Observe the same
 /// original Submission again because cancellation or a terminal Write may
-/// have committed while its Remote Site was returning custody.
-fn NativeLocalJournalCapture::finish_returned_placed_source_in_original_read(
+/// have committed while the original Source was returning custody.
+fn NativeLocalJournalCapture::finish_returned_source_in_original_read(
   self : Self,
   source : NativeLocalFailedSourceWork,
   publisher : NativeLocalPublisherBinding,
@@ -215,7 +191,7 @@ fn NativeLocalJournalCapture::finish_returned_placed_source_in_original_read(
       }
       queries.with_original_journal_snapshot(reads, () => {
         journal
-        .observe_returned_placed_source(
+        .observe_returned_source(
           start,
           reference,
           publisher.store_binding,
@@ -245,13 +221,13 @@ fn NativeLocalJournalCapture::finish_returned_placed_source_in_original_read(
 }
 
 ///|
-fn NativeClientRunJournal::observe_returned_placed_source(
+fn NativeClientRunJournal::observe_returned_source(
   self : Self,
   start : NativeClientWorkFirstStart,
   reference : NativeClientSubmissionReference,
   store_binding : String,
   reads : NativeClientJournalReadAccess,
-) -> Result[NativeReturnedPlacedSource, NativeClientRunJournalIssue] {
+) -> Result[NativeReturnedSource, NativeClientRunJournalIssue] {
   guard physical_equal(start.journal, self) else { return Err(ForeignRun) }
   self.invalidate_operation_run()
   self.invalidate_operation_submission()
