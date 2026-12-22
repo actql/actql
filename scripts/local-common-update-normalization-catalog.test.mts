@@ -57,6 +57,18 @@ test('mapped file mutation catalogue keeps the original sole-view rule and its o
   assert.equal(cid(journal), 'sha256:7093ad10f844e6858a99c0c42325fcf987c80a1469a1b4732a1bf18f73242813');
 });
 
+test('one scalar UPSERT has a completion-free catalogue with its own journal identity', () => {
+  const catalog = JSON.parse(readFileSync(new URL(
+    '../spec/contracts/actql-local-common-scalar-upsert-completion-free-catalog.json', import.meta.url), 'utf8')) as Catalog;
+  assert.deepEqual(catalog.rules, []);
+  assert.equal(catalog.applicability.effect_kind, 'one_mapped_upsert');
+  assert.deepEqual(catalog.applicability.selector_classes, ['key']);
+  const expected = 'sha256:42c3c3cc795a5d9cb1ef016c559fb9d020bcea0e7a026577cba8db7a16dd9bc8';
+  assert.equal(machineCid(catalog), expected);
+  const journal = JSON.stringify({entries: [], rule_catalog_cid: expected, version: 'actql-normalization-journal/0.1'});
+  assert.equal(cid(journal), 'sha256:ad46a56b18341ec26887633817704ff6f95506f6b7c8f7eedb888fb7915699f3');
+});
+
 test('ordered File mutation catalogue retains its own tuple profile identity', () => {
   const read = (name: string): Catalog => JSON.parse(readFileSync(new URL('../spec/contracts/' + name, import.meta.url), 'utf8'));
   const ordered = read('actql-local-common-ordered-file-mutation-normalization-catalog.json');

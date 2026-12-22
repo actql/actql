@@ -267,6 +267,8 @@ pub fn effect_computation_supplied(EffectComputationCandidate) -> @decode_core.C
 
 pub fn effect_program_common_file_mutation_normalization_inventory(EffectProgramStaticCandidate, ordered? : Bool) -> Result[LocalCommonFileMutationNormalizationInventory, CompletionFreeInventoryIssue]
 
+pub fn effect_program_common_scalar_upsert_completion_free_inventory(EffectProgramStaticCandidate) -> Result[LocalCommonUpdateCompletionFreeInventory, CompletionFreeInventoryIssue]
+
 pub fn effect_program_common_update_completion_free_inventory(EffectProgramStaticCandidate) -> Result[LocalCommonUpdateCompletionFreeInventory, CompletionFreeInventoryIssue]
 
 pub fn effect_program_common_update_normalization_inventory(EffectProgramStaticCandidate) -> Result[LocalCommonUpdateNormalizationInventory, CompletionFreeInventoryIssue]

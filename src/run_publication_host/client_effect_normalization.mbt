@@ -18,6 +18,7 @@ enum ClientEffectNormalizationInventory {
   MappedCreate(@checked.CompletionFreeInventory)
   LocalUpdate(@checked.LocalUpdateCompletionFreeInventory)
   CommonUpdate(@checked.LocalCommonUpdateCompletionFreeInventory)
+  ScalarUpsert(@checked.LocalCommonUpdateCompletionFreeInventory)
   SourceCompletedUpdate(@checked.LocalCommonUpdateSourceNormalizationInventory)
   FileMutation(@checked.LocalCommonFileMutationNormalizationInventory)
 }
@@ -99,6 +100,10 @@ fn client_effect_normalization_inventory_profile(
         "actql-local-common-update-completion-free/0.1",
         client_effect_common_update_completion_free_catalog_cid(),
       )
+    ScalarUpsert(_) =>
+      (
+        "actql-local-common-scalar-upsert-completion-free/0.1", "sha256:42c3c3cc795a5d9cb1ef016c559fb9d020bcea0e7a026577cba8db7a16dd9bc8",
+      )
     SourceCompletedUpdate(_) =>
       (
         "actql-local-common-update-source-normalization/0.1",
@@ -125,6 +130,10 @@ fn client_effect_normalization_inventory_journal_cid(
       Some(
         "sha256:8b5172ca35db5cd4f35b8e6bbde52243d92b9e9027c2fc4568b8d66a5334ffb1",
       )
+    ScalarUpsert(_) =>
+      Some(
+        "sha256:ad46a56b18341ec26887633817704ff6f95506f6b7c8f7eedb888fb7915699f3",
+      )
     SourceCompletedUpdate(_) | FileMutation(_) => None
   }
 }
@@ -141,6 +150,7 @@ fn same_client_effect_normalization_profile(
     | (Some(MappedCreate(_)), Some(MappedCreate(_)))
     | (Some(LocalUpdate(_)), Some(LocalUpdate(_)))
     | (Some(CommonUpdate(_)), Some(CommonUpdate(_)))
+    | (Some(ScalarUpsert(_)), Some(ScalarUpsert(_)))
     | (Some(SourceCompletedUpdate(_)), Some(SourceCompletedUpdate(_))) => true
     (Some(FileMutation(left)), Some(FileMutation(right))) =>
       @checked.local_common_file_mutation_normalization_ordered(left) ==
@@ -192,6 +202,12 @@ fn checked_client_effect_normalization_inventory(
       @checked.effect_program_completion_free_inventory(owner.candidate)
       .map(fn(value) { MappedCreate(value) })
       .map_err(fn(issue) { Inventory(issue) })
+    "upsert" =>
+      @checked.effect_program_common_scalar_upsert_completion_free_inventory(
+        owner.candidate,
+      )
+      .map(value => ScalarUpsert(value))
+      .map_err(issue => Inventory(issue))
     "update" =>
       match
         @checked.effect_program_local_update_completion_free_inventory(
@@ -240,7 +256,7 @@ fn client_effect_normalization_inventory_matches(
         inventory,
         owner.candidate,
       )
-    CommonUpdate(inventory) =>
+    CommonUpdate(inventory) | ScalarUpsert(inventory) =>
       @checked.local_common_update_completion_free_inventory_matches(
         inventory,
         owner.candidate,
@@ -269,6 +285,7 @@ pub fn issue_prepared_client_effect_normalization(
       MappedCreate(_) => Ok(original)
       LocalUpdate(_)
       | CommonUpdate(_)
+      | ScalarUpsert(_)
       | SourceCompletedUpdate(_)
       | FileMutation(_) => Err(Inventory(ProfileNotInstalled))
     }
@@ -305,6 +322,7 @@ pub fn issue_prepared_client_effect_local_update_normalization(
       LocalUpdate(_) => Ok(original)
       MappedCreate(_)
       | CommonUpdate(_)
+      | ScalarUpsert(_)
       | SourceCompletedUpdate(_)
       | FileMutation(_) => Err(Inventory(ProfileNotInstalled))
     }
@@ -349,7 +367,8 @@ pub fn issue_prepared_client_effect_selected_normalization(
     MappedCreate(_) => issue_prepared_client_effect_normalization(owner)
     LocalUpdate(_) =>
       issue_prepared_client_effect_local_update_normalization(owner)
-    CommonUpdate(_) => issue_common_update_normalization(owner, selected)
+    CommonUpdate(_) | ScalarUpsert(_) =>
+      issue_common_completion_free_normalization(owner, selected)
     SourceCompletedUpdate(_) if allow_source_completion =>
       issue_effect_source_normalization(owner, selected)
     SourceCompletedUpdate(_) => Err(Inventory(CompletionObserved))
@@ -425,22 +444,24 @@ pub fn restore_prepared_client_effect_normalization(
 }
 
 ///|
-fn issue_common_update_normalization(
+fn issue_common_completion_free_normalization(
   owner : PreparedClientEffectComputation,
   inventory : ClientEffectNormalizationInventory,
 ) -> Result[ClientEffectNormalization, ClientEffectNormalizationIssue] {
-  guard inventory is CommonUpdate(_) &&
-    client_effect_normalization_inventory_matches(inventory, owner) else {
+  guard client_effect_normalization_inventory_matches(inventory, owner) else {
     return Err(ForeignPreparation)
   }
   if owner.normalization is Some(original) {
-    guard original.inventory is CommonUpdate(_) else {
+    guard same_client_effect_normalization_profile(
+      Some(original.inventory),
+      Some(inventory),
+    ) else {
       return Err(Inventory(ProfileNotInstalled))
     }
     return Ok(original)
   }
   let wire = "{\"entries\":[],\"rule_catalog_cid\":\"" +
-    client_effect_common_update_completion_free_catalog_cid() +
+    client_effect_normalization_inventory_profile(inventory).1 +
     "\",\"version\":\"actql-normalization-journal/0.1\"}"
   let journal = match
     @publication.seal_run_evidence_value(

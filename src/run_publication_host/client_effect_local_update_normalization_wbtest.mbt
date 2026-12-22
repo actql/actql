@@ -1,9 +1,7 @@
 ///|
-fn local_update_normalization_fixture() -> (
-  String,
-  @checked.CheckEnvironment,
-  ClientEffectComputationLimits,
-) {
+fn local_update_normalization_fixture(
+  scalar_upsert~ : Bool = false,
+) -> (String, @checked.CheckEnvironment, ClientEffectComputationLimits) {
   let document =
     #|{"version":"actql/0.1","id":"local-update","stages":[{"id":"source","inputs":{},"steps":[{"values":{"schema":{"id":{"type":"string","nullable":false},"value":{"type":"number","nullable":false}},"rows":[{"id":"original-id","value":1}]},"as":"selected"}],"results":{"out":{"from":"selected","fields":["id","value"]}},"effects":{"save":{"update":{"target":"connector://crm/account","mapping":"mapping:crm.account.v1","from":{"result":"out"},"id":"id","set":{"Name":{"field":"value"}}}}}}],"results":{"published":{"from":{"stage":"source","result":"out"}}}}
   let schema = "{\"additional_properties\":false,\"fields\":{\"Id\":{\"nullable\":false,\"type\":\"string\"},\"Name\":{\"nullable\":true,\"type\":\"number\"}},\"nullable\":false,\"type\":\"object\"}"
@@ -14,6 +12,14 @@ fn local_update_normalization_fixture() -> (
     ",\"target_schema_identity\":\"" +
     schema_cid +
     "\",\"version\":\"salesforce-v1\",\"writable_fields\":[\"Name\"]}"
+  let after = if scalar_upsert {
+    after.replace(
+      old="\"effect_kind\":\"update\",\"permissions\":[\"scope:update\"],\"selector_class\":\"id\",\"write_fields\":[\"Name\"]},{\"effect_kind\":\"update\",\"permissions\":[\"scope:update\"],\"selector_class\":\"ids\",\"write_fields\":[\"Name\"]",
+      new="\"effect_kind\":\"upsert\",\"permissions\":[\"scope:upsert\"],\"selector_class\":\"key\",\"write_fields\":[\"Name\"]",
+    )
+  } else {
+    after
+  }
   let mapping_cid = "sha256:" + @sha.hex(@utf8.encode(before + after))
   let mapping = before +
     "\"mapping_contract_cid\":\"" +
@@ -108,6 +114,13 @@ fn local_update_normalization_fixture() -> (
       max_admission_text_bytes: 1000,
     },
   }
+  let document = if scalar_upsert {
+    document
+    .replace(old="\"save\":{\"update\":", new="\"save\":{\"upsert\":")
+    .replace(old="\"id\":\"id\"", new="\"key\":\"id\"")
+  } else {
+    document
+  }
   (document, environment, limits)
 }
 
@@ -165,6 +178,39 @@ test "original mapped update has a distinct completion-free normalization proof"
   ).unwrap()
   assert_eq(@publication.run_evidence_value_json(restored), wire)
   assert_true(physical_equal(owner.normalization.unwrap(), proof))
+}
+
+///|
+test "scalar-key UPSERT selects and restores its own checked completion-free normalization" {
+  let (document, environment, limits) = local_update_normalization_fixture(
+    scalar_upsert=true,
+  )
+  let owner = prepare_client_effect_computation(
+    document,
+    Json,
+    environment,
+    None,
+    [],
+    limits,
+  ).unwrap()
+  let original = issue_prepared_client_effect_selected_normalization(owner).unwrap()
+  assert_true(original.inventory is ScalarUpsert(_))
+  assert_true(
+    issue_prepared_client_effect_local_update_normalization(owner)
+    is Err(Inventory(ProfileNotInstalled)),
+  )
+  let catalog = client_effect_normalization_catalog_cid(original)
+  let evidence = prepared_client_effect_normalization_evidence(owner, original).unwrap()
+  assert_eq(
+    @publication.run_evidence_value_identity(evidence),
+    "sha256:ad46a56b18341ec26887633817704ff6f95506f6b7c8f7eedb888fb7915699f3",
+  )
+  let wire = @publication.run_evidence_value_json(evidence)
+  let restored = restore_prepared_client_effect_normalization(
+    owner, original, wire, catalog,
+  ).unwrap()
+  assert_eq(@publication.run_evidence_value_json(restored), wire)
+  assert_true(physical_equal(owner.normalization.unwrap(), original))
 }
 
 ///|

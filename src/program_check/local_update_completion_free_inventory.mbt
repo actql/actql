@@ -28,6 +28,7 @@ fn audit_local_update_completion_free(
 #derive(Eq)
 priv enum LocalMappedWriteProfile {
   UpdateOnly
+  ScalarUpsert
   ScalarFile
   OrderedFile
 }
@@ -70,6 +71,10 @@ fn audit_local_mapped_write(
   let mut next_literal = 0
   let mut seen_delete = false
   let ordered = profile == OrderedFile
+  let scalar_upsert = profile == ScalarUpsert
+  if scalar_upsert && member_count != 1 {
+    return ProfileNotInstalled
+  }
   for index in 0..<member_count {
     let header = @syntax.effect_header_at(headers, index).unwrap()
     let rule = @results.effect_mapping_rule_at(rules, index).unwrap()
@@ -77,11 +82,14 @@ fn audit_local_mapped_write(
       @results.effect_mapping_rule_effect(rule),
     )
     let operation = @syntax.effect_header_kind(header)
-    if (
-        operation != "update" &&
-        !(profile != UpdateOnly && operation == "delete") &&
-        !(ordered && operation == "upsert")
-      ) ||
+    let allowed = match profile {
+      UpdateOnly => operation == "update"
+      ScalarUpsert => operation == "upsert"
+      ScalarFile => operation == "update" || operation == "delete"
+      OrderedFile =>
+        operation == "update" || operation == "delete" || operation == "upsert"
+    }
+    if !allowed ||
       !@syntax.effect_header_contract_ref(header).has_prefix("mapping:") ||
       !physical_equal(
         binding,
@@ -104,6 +112,8 @@ fn audit_local_mapped_write(
       } else {
         "match_tuple"
       }
+    } else if scalar_upsert {
+      "key"
     } else {
       "id"
     }
@@ -146,7 +156,8 @@ fn audit_local_mapped_write(
         @results.effect_result_field_binding_role(
           @results.effect_result_field_binding_at(binding, field).unwrap(),
         ) {
-        EffectSelector if !ordered => selectors += 1
+        EffectSelector if !ordered && !scalar_upsert => selectors += 1
+        EffectUpsertKey if scalar_upsert => selectors += 1
         EffectTupleSelector(name) if ordered &&
           @environment.mapping_shape_tuple_field_at(mapping, selectors) ==
           Some(name) => selectors += 1
@@ -246,7 +257,7 @@ pub fn local_update_completion_free_inventory_work(
 
 ///|
 /// Same original computation requirement closure plus the original static
-/// update/selector/Mapping audit. This is normalization custody, not support,
+/// scalar selector and Mapping audit. This is normalization custody, not support,
 /// Source, Model, Preview, apply or physical resource authority.
 struct LocalCommonUpdateCompletionFreeInventory {
   owner : EffectProgramStaticCandidate
@@ -281,6 +292,25 @@ pub fn effect_program_common_update_completion_free_inventory(
     Ok(SourceCompleted(_)) => Err(CompletionObserved)
     Err(issue) => Err(issue)
   }
+}
+
+///|
+/// Admit one completion-free mapped UPSERT with the checked scalar key.
+/// The same requirement and Mapping walk grants no Catalog or write authority.
+pub fn effect_program_common_scalar_upsert_completion_free_inventory(
+  candidate : EffectProgramStaticCandidate,
+) -> Result[
+  LocalCommonUpdateCompletionFreeInventory,
+  CompletionFreeInventoryIssue,
+] {
+  audit_common_mapped_write_normalization_inventory(
+    candidate,
+    false,
+    ScalarUpsert,
+  ).map(inventory => {
+    let (computation, audited_work) = inventory
+    { owner: candidate, computation, audited_work, }
+  })
 }
 
 ///|
