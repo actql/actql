@@ -20,11 +20,12 @@ import {composeInstalledCheckEnvironment} from
   './installed-check-environment.mjs';
 import {fundedClientPreparation, openFundedClientPreparation, fundedAuthoringContextOriginalFixture} from './funded-client-preparation.fixture.mjs';
 import {adoptCapturedPublicationFixture} from './fixtures/local-publication-original.mjs';
-import {createNodeHostEntry, completeCapturedEffectRun, recoverAdmittedEffectRun,
+import {createNodeHostEntry, completeCapturedEffectRun,
   runCapturedEffectComputation,
   runCapturedInternalStrategy,
   runCapturedStrategy,
   runPublishedCapturedStrategy} from './entry.mjs';
+import {recoverAdmittedEffectRun} from './effect-run-recovery.mjs';
 import {checked} from '../host-common/runtime-result.mjs';
 import {runtimeCore} from '../host-common/runtime-core.mjs';
 import {openLocalPublicationStore} from '../store-local/publication-store.mjs';
@@ -3587,14 +3588,15 @@ test('Host admits and retains the exact checked Effect Run Definition',
       store: {storeAuthorityCid: cid('7')}, key,
       principalId: 'evidence-reader', contractLimits: publicationLimits,
       authorizeEvidenceRead: () => false};
-    await assert.rejects(recoverAdmittedEffectRun(recoveryOptions),
+    const forbidRuntime = () => assert.fail('Refused recovery must not load its runtime');
+    await assert.rejects(recoverAdmittedEffectRun(recoveryOptions, forbidRuntime),
       {code: 'EffectEvidenceAccessDenied'});
     const abort = new AbortController();
     await assert.rejects(recoverAdmittedEffectRun({...recoveryOptions,
       signal: abort.signal, authorizeEvidenceRead: () => {
         abort.abort();
         return true;
-      }}), {name: 'AbortError'});
+      }}, forbidRuntime), {name: 'AbortError'});
   });
 
 test('admitted source-free Effect Run computes through the installed Host',

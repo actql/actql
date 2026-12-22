@@ -795,7 +795,7 @@ test('actual validated Run selection stays with the original caller preparation 
     const runDefinition = owner.control.admit('run_definition',
       moon.strategyPublicationContractJson(definition), owner.limits);
     const validated = owner.originals.validateRun({...owner, evidence, runDefinition, identity});
-    // Match client-effect-run's original {prepared, compilation, ...original}
+    // Preserve the original {prepared, compilation, ...original}
     // facts at selectedInstalledEffect -> validateOwnerSelections. Whole saved
     // material equality cannot graft a restored selection onto this caller.
     assert.equal(validateInstalledUpdateOwnerSelections(installed,

@@ -17,8 +17,6 @@ import {completeCapturedEffectRun as completeEffectRun,
   completeInterruptedEffectRun as completeInterruptedRun,
   settleRefusedEffectRun as settleRefusedRun} from
   './effect-run-completion.mjs';
-import {recoverAdmittedEffectRun as recoverAdmittedRun} from
-  './effect-run-recovery.mjs';
 import type {SynchronousRuntimeData} from '../host-common/runtime-result.mjs';
 
 type StrategyOptions = Parameters<typeof runInstalledStrategy>[0];
@@ -35,8 +33,7 @@ type EntryCore = InstalledRuntime['core'] & Readonly<{
     observeOriginalClientDispatchFailure(plan: unknown, host: object): SynchronousRuntimeData;
   }>;
 }>;
-type RecoveryLoader = Parameters<typeof recoverAdmittedRun>[1];
-type NodeRuntime = Awaited<ReturnType<RecoveryLoader>> & EffectOptions['apply']['moon'] & Readonly<{
+type NodeRuntime = EffectOptions['apply']['moon'] & Readonly<{
   strategyHostHasEffects(setup: object): boolean;
   strategyHostConfigureManagedIdentity(setup: object, publishCheckedResults: boolean,
     publication: boolean, consumer: boolean, hostPolicy: boolean): boolean;
@@ -272,7 +269,6 @@ export function createNodeHostEntry<Runtime extends NodeRuntime>(loadRuntime: Lo
   // Constructed only by installed composition, never read from caller options.
   const composition = Object.freeze({loadRuntime: load, install});
   return Object.freeze({
-    recoverAdmittedEffectRun: (options: Parameters<typeof recoverAdmittedRun>[0]) => recoverAdmittedRun(options, load),
     runCapturedStrategy: (setup: object, options: unknown = {}, signal?: AbortSignal, observer?: unknown, cleanup?: StrategyCleanup) =>
       runCapturedStrategyTarget({setup, options, composition,
         control: {signal, observer}, results: {publishCheckedResults: true}, cleanup}),
@@ -338,4 +334,3 @@ export const completeRecoveredEffectRun =
 export const completeInterruptedEffectRun =
   standard.completeInterruptedEffectRun;
 export const settleRefusedEffectRun = standard.settleRefusedEffectRun;
-export const recoverAdmittedEffectRun = standard.recoverAdmittedEffectRun;

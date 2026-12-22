@@ -15,13 +15,3 @@ const entry = createNodeHostEntry<RelaRuntime>(
   () => import(runtimeUrl.href), installStrategyContributions);
 
 export const runCapturedStrategy = entry.runCapturedStrategy;
-export const runCapturedInternalStrategy =
-  entry.runCapturedInternalStrategy;
-export const runCapturedEffectComputation =
-  entry.runCapturedEffectComputation;
-export const runPublishedCapturedStrategy =
-  entry.runPublishedCapturedStrategy;
-export const completeCapturedEffectRun: typeof import('./entry.mjs').completeCapturedEffectRun =
-  entry.completeCapturedEffectRun;
-export const completeRecoveredEffectRun: typeof import('./entry.mjs').completeRecoveredEffectRun =
-  entry.completeRecoveredEffectRun;

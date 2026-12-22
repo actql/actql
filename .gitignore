@@ -170,7 +170,6 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 !/adapters/host-node/finalization-scratch-cut-public.test.mjs
 !/adapters/host-node/fixtures/acquired-effect-computation.fixture.mjs
 !/adapters/host-node/fixtures/bound-construction-actual.fixture.mjs
-!/adapters/host-node/fixtures/command-original-field-key.fixture.mjs
 !/adapters/host-node/fixtures/command-original-key.fixture.mjs
 !/adapters/host-node/fixtures/content-command-custody.fixture.mjs
 !/adapters/host-node/fixtures/content-command.fixture.mjs
