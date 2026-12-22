@@ -471,7 +471,9 @@ fn InstalledLocalSubmission::prepare(
         contracts,
         assets,
         owner.request_limits,
-        model_installed=model_http || owner.registered_sdk is Some(_),
+        model_installed=model_http ||
+          owner.registered_sdk is Some(_) ||
+          journal.sdk_mock_project_selected(),
         use_supplied_runtime_budget=true,
         source_free_max_work=owner.source_free_max_work,
         site~,

@@ -347,3 +347,46 @@ async fn NativeClientMockModelWork::answer_model_activation(
     operation_issue,
   )
 }
+
+///|
+/// A typed local answer follows the same journaled Work turns without an
+/// HTTP approval wait or a physical transport callback.
+pub fn NativeLocalModelReadOwnership::original_mock_model_group_driver(
+  self : Self,
+  works : Array[NativeClientMockModelWork],
+  operation : NativeLocalStoreOperation,
+  publisher : NativeLocalPublisherBinding,
+  store_record_bytes : Int64,
+  accepted : NativeClientSubmittedIntentRecord,
+  model_issue : (NativeClientMockModelIssue) -> @local.LocalValuesExecutionIssue,
+  operation_issue : (NativeLocalStoreOperationIssue) -> @local.LocalValuesExecutionIssue,
+) -> Result[@local.LocalScheduledModelDriver, NativeClientMockModelIssue] {
+  guard works.length() == self.graphs().length() &&
+    works.all(work => work.provider_role is Mock(_)) else {
+    return Err(ForeignOriginal)
+  }
+  let direct = works.length() == 1
+  let drivers = works.map(work => {
+    work.original_model_execution_driver(
+      operation,
+      publisher.store,
+      store_record_bytes,
+      () => Err(model_issue(ForeignOriginal)),
+      model_issue,
+      operation_issue,
+      () => (),
+      initial_publication=if direct {
+        Some((accepted, publisher))
+      } else {
+        None
+      },
+      file_reads=if direct &&
+        @host.prepared_client_has_checked_sources(work.compiled.owner) {
+        Some(self)
+      } else {
+        None
+      },
+    )
+  })
+  Ok(self.scheduled_driver(index => drivers.get(index)))
+}

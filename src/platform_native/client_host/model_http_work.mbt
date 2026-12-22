@@ -622,3 +622,54 @@ fn NativeClientMockModelWork::prepare_http_entry_in_original_read(
     })
   })
 }
+
+///|
+/// Attach each selected Mock invocation to the same accepted Model Work
+/// vector used by the other installed provider entrance.
+pub fn NativeLocalModelReadOwnership::prepare_mock_model_works(
+  self : Self,
+  operation : NativeLocalStoreOperation,
+  store : @publication_store.Store,
+  request : @host.ClientRequestIdentity,
+  providers : Array[NativeLocalEffectModelProvider],
+  bounds : Array[@infer.Limits],
+  principal : String,
+  namespace_id : String,
+  clock : () -> String,
+  retain : (NativeClientMockModelWork) -> Unit,
+) -> Result[Unit, NativeClientMockModelIssue] {
+  let graphs = self.graphs()
+  guard !graphs.is_empty() &&
+    providers.length() == graphs.length() &&
+    bounds.length() == graphs.length() &&
+    operation.sqlite_original() is Ok(original) &&
+    store.matches_original_operation(original) else {
+    return Err(ForeignOriginal)
+  }
+  for index, graph in graphs {
+    guard providers[index] is MockModel(profile, provider) else {
+      return Err(ForeignOriginal)
+    }
+    match
+      prepare_native_client_mock_model_work(
+        operation.receiver.capture,
+        request,
+        self.compiled(),
+        self.definition(),
+        graph,
+        profile,
+        provider,
+        bounds[index],
+        principal,
+        namespace_id,
+        clock,
+      ) {
+      Ok(work) => {
+        work.scheduled_mock_store = Some(store)
+        retain(work)
+      }
+      Err(issue) => return Err(issue)
+    }
+  }
+  Ok(())
+}

@@ -302,7 +302,9 @@ fn NativeClientMockModelWork::waiting_on_original_model_store(
   self : Self,
   operation : NativeLocalStoreOperation,
 ) -> Bool {
-  self.waiting_for_original_io && self.owns_original_model_store(operation)
+  self.waiting_for_original_io &&
+  self.provider_role is PortableHttp(_) &&
+  self.owns_original_model_store(operation)
 }
 
 ///|
@@ -310,12 +312,23 @@ fn NativeClientMockModelWork::owns_original_model_store(
   self : Self,
   operation : NativeLocalStoreOperation,
 ) -> Bool {
-  !self.closing &&
-  !self.closed &&
-  physical_equal(operation.receiver.capture, self.capture) &&
-  self.provider_role is PortableHttp(http) &&
-  operation.sqlite_original() is Ok(original) &&
-  http.store.matches_original_operation(original)
+  guard !self.closing && !self.closed &&
+    physical_equal(operation.receiver.capture, self.capture) &&
+    operation.sqlite_original() is Ok(original) else {
+    return false
+  }
+  self.original_model_store() is Some(store) &&
+  store.matches_original_operation(original)
+}
+
+///|
+fn NativeClientMockModelWork::original_model_store(
+  self : Self,
+) -> @publication_store.Store? {
+  match self.provider_role {
+    PortableHttp(http) => Some(http.store)
+    Mock(_) => self.scheduled_mock_store
+  }
 }
 
 ///|

@@ -121,10 +121,29 @@ fn NativeLocalRetainedProductOpening::open_initial_sdk_journal(
   self.open_initial_product_journal(
     path[:separator].to_owned(),
     path[separator + 1:].to_owned(),
-    SharedGenesis,
-    (source, _) => {
+    if self.mock_project is Some(_) {
+      WithOperationCustody
+    } else {
+      SharedGenesis
+    },
+    (source, prepare) => {
       let (account_id, _) = @host.client_local_product_default_control()
-      @host.client_local_product_sdk_bootstrap_originals(source, observed_at)
+      let selected = match self.mock_project {
+        Some(project) =>
+          @host.client_local_product_sdk_mock_bootstrap_originals(
+            source,
+            observed_at,
+            project.subjects,
+            project.targets,
+            prepare,
+            accepted_run_policy=true,
+          )
+        None =>
+          @host.client_local_product_sdk_bootstrap_originals(
+            source, observed_at,
+          )
+      }
+      selected
       .map(files => (files, account_id))
       .map_err(_ => NativeLocalAdoptionIssue::InvalidInput)
     },
@@ -180,7 +199,7 @@ fn NativeLocalRetainedProductOpening::open_initial_product_journal(
         root_primitives?=self.root_primitives,
       ).bind(product => {
         self.initial_product = Some(product)
-        if initialization is SharedGenesis &&
+        if (initialization is SharedGenesis || self.mock_project is Some(_)) &&
           self.acquisition.parent is Some(root) {
           product.original.root = Some(root)
           self.acquisition.parent = None

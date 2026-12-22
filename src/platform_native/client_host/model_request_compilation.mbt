@@ -81,6 +81,7 @@ pub(all) struct NativeLocalModelCompilationPlan {
   graphs : Array[@host.ClientInferPlanGraph]
   bounds : Array[@infer.Limits]
   installations : Array[NativeModelHttpInstallation]
+  mock_providers : Array[NativeLocalEffectModelProvider]?
   compilation : @host.ClientTaskCompilation
 }
 
@@ -96,7 +97,7 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_original_model_compilati
   has_source : Bool,
   in_preparation : (() -> Result[Unit, Issue]) -> Result[Unit, Issue],
   bind : (@host.ClientInferOccurrence) -> Result[
-    (@environment.ModelExecutionContract, NativeModelHttpInstallation),
+    (@environment.ModelExecutionContract, NativeLocalEffectModelProvider),
     Issue,
   ],
   graph_issue : (NativeModelRequestGraphIssue) -> Issue,
@@ -145,9 +146,25 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_original_model_compilati
       return Err(issue)
     }
   }
-  guard selected is Some((graphs, bounds, installations)) &&
-    native_model_http_output_policies_match(self, installations, graphs) else {
+  guard selected is Some((graphs, bounds, providers)) else {
     return Err(transport_issue(ForeignOriginal))
+  }
+  let (installations, mock_providers) = if providers.all(provider => {
+      provider is MockModel(_, _)
+    }) {
+    ([], Some(providers))
+  } else {
+    let http = Array(capacity=providers.length())
+    for provider in providers {
+      guard provider is HttpModel(installation) else {
+        return Err(transport_issue(ForeignOriginal))
+      }
+      http.push(installation)
+    }
+    guard native_model_http_output_policies_match(self, http, graphs) else {
+      return Err(transport_issue(ForeignOriginal))
+    }
+    (http, None)
   }
   let mut compilation = None
   in_preparation(() => {
@@ -164,6 +181,7 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_original_model_compilati
     graphs,
     bounds,
     installations,
+    mock_providers,
     compilation: compilation.unwrap(),
   })
 }
@@ -185,7 +203,7 @@ fn native_model_compilation_storage(
       } else {
         7L
       },
-      7L * count.to_int64() + (if count == 1 { 1L } else { 0L }),
+      8L * count.to_int64() + (if count == 1 { 1L } else { 0L }),
       true,
     )
     is Some(arrays) else {

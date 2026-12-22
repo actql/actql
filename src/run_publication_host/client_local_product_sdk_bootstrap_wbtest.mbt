@@ -570,6 +570,35 @@ test "installed SDK Mock uses the exact adopted original Result role" {
   )
   assert_true(accepted_stdout.contains("\"accepted_run_policy\":true"))
   assert_false(accepted_stdout.contains("\"data_policy_cids\""))
+  let live_project = client_local_product_sdk_mock_bootstrap_originals(
+    source,
+    "2026-11-01T00:00:00.000Z",
+    subjects,
+    [],
+    _ => true,
+    accepted_run_policy=true,
+  ).unwrap()
+  let live_read = @publication.local_sdk_result_read_selection_wire(
+    live_project.read,
+  )
+  assert_eq(
+    admit_client_local_product_installed_sdk_read(
+      original, live_read, profile, policy,
+    ),
+    Ok(accepted),
+  )
+  let ordinary = client_local_product_sdk_bootstrap_originals(
+    source, "2026-11-01T00:00:00.000Z",
+  ).unwrap()
+  assert_true(
+    admit_client_local_product_installed_sdk_read(
+      install(ordinary.original.common.account),
+      live_read,
+      profile,
+      policy,
+    )
+    is Err(UnsupportedAsset),
+  )
   let named = @authorization.local_mock_account_configuration(subjects).unwrap()
   let named_original = install(@utf8.encode(named))
   assert_true(

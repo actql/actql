@@ -15,7 +15,7 @@ priv struct NativeLocalRetainedProductPhysical {
 /// Holds the existing state FD and Journal connection before settings
 /// classification. On admission these are moved into the ordinary capture.
 struct NativeLocalRetainedProductOpening {
-  parent_path : String
+  mut parent_path : String
   diagnostic_ceiling : Int32
   resources : NativeLocalJournalOriginalResources
   journal_open : NativeLocalJournalOpen
@@ -33,6 +33,8 @@ struct NativeLocalRetainedProductOpening {
   mut operator_settings : (LocalHostSettings, String, String)?
   mut effect_review_readers : Array[String]
   mut operator_source : NativeLocalSourceInstallation?
+  mut mock_project : NativeLocalSdkMockProject?
+  mut mock_project_read_failure : @bounded_files.NativeBoundedTextFailure?
   mut sdk_adoption_started : Bool
   mut configured_https_policy : @host.ClientLocalNodeValuesInstalledPolicy?
   mut configured_https_operator : (String, String, String)?
@@ -72,6 +74,8 @@ pub fn prepare_native_local_retained_product_opening(
     operator_settings: None,
     effect_review_readers: [],
     operator_source: None,
+    mock_project: None,
+    mock_project_read_failure: None,
     sdk_adoption_started: false,
     configured_https_policy: None,
     configured_https_operator: None,
@@ -815,7 +819,17 @@ pub fn NativeLocalRetainedProductOpening::open_adopted_sdk_journal(
   require_mock~ : Bool,
   https~ : NativeLocalConfiguredHttpsOpening?,
   fresh_at~ : String? = None,
+  mock_project~ : (String, () -> String)? = None,
 ) -> Result[String?, NativeLocalAdoptedSdkOpenIssue] {
+  if mock_project is Some((root, clock)) {
+    guard require_mock && https is None && source_profile is None else {
+      return Err(AdoptedSdkObservation(UninstalledBootstrapProfile))
+    }
+    match self.prepare_sdk_mock_project(root, clock) {
+      Ok(_) => ()
+      Err(issue) => return Err(AdoptedSdkObservation(issue))
+    }
+  }
   let observed = match https {
     None => self.observe().map(_ => None)
     Some(https) =>
@@ -843,8 +857,8 @@ pub fn NativeLocalRetainedProductOpening::open_adopted_sdk_journal(
     Ok(value) => value
     Err(issue) if fresh_at is Some(at) &&
       https is None &&
-      !require_mock &&
-      source_profile is None => {
+      source_profile is None &&
+      (!require_mock || self.mock_project is Some(_)) => {
       guard self.admit_fresh_sdk_installation(issue) else {
         return Err(AdoptedSdkObservation(issue))
       }
@@ -852,6 +866,9 @@ pub fn NativeLocalRetainedProductOpening::open_adopted_sdk_journal(
       return self
         .open_initial_sdk_journal(at, read_effective_account, retain_adoption)
         .map(journal => {
+          if journal.original_resources is Some(resources) {
+            resources.mock_project = self.mock_project
+          }
           retain_journal(journal)
           None
         })
@@ -870,6 +887,9 @@ pub fn NativeLocalRetainedProductOpening::open_adopted_sdk_journal(
   )
   .map_err(issue => AdoptedSdkJournal(issue))
   .bind(journal => {
+    if journal.original_resources is Some(resources) {
+      resources.mock_project = self.mock_project
+    }
     retain_journal(journal)
     if source_profile is Some(profile) &&
       !self.matches_sdk_source_profile(profile) {
@@ -1158,7 +1178,11 @@ pub fn NativeLocalRetainedProductOpening::open_sdk_journal(
 pub fn NativeLocalRetainedProductOpening::close(
   self : NativeLocalRetainedProductOpening,
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
-  self.resources.finish_pending_leave().bind(_ => self.close_retained_roots())
+  self.resources
+  .finish_pending_leave()
+  .bind(_ => {
+    self.close_sdk_mock_project().bind(_ => self.close_retained_roots())
+  })
 }
 
 ///|
@@ -1171,7 +1195,10 @@ fn[E] close_original_local_installation(
   map_issue : (NativeLocalHostCloseIssue) -> E,
 ) -> Result[Unit, E] {
   let returned = match retained {
-    Some(original) => original.resources.finish_pending_leave()
+    Some(original) =>
+      original.resources
+      .finish_pending_leave()
+      .bind(_ => original.close_sdk_mock_project())
     None => Ok(())
   }
   returned

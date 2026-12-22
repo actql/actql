@@ -452,6 +452,10 @@ fn begin_native_local_host_adoption_original(
       None
     },
     journal_open,
+    root_primitives: match root_opening {
+      CurrentOriginalReadRoots(_, primitives) => primitives
+      LegacyPrivateRoots => None
+    },
     retained_product,
     initialization,
     closed: false,

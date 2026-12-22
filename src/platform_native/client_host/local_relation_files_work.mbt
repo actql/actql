@@ -356,9 +356,7 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
   }
   // Borrow the filesystem already supplied by the adopted Local Host.
   // Native can still open through the entered Read when it supplied no port.
-  let root_primitives = access.base.host.session.retained_product.bind(product => {
-    product.root_primitives
-  })
+  let root_primitives = access.base.host.session.root_primitives
   let acquire = fn(
     index : Int32,
     slot : (

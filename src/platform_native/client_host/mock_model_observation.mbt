@@ -76,6 +76,7 @@ pub fn NativeClientMockModelWork::prepare_model_run_observation(
     works.get(0) is Some(first) &&
     physical_equal(first, self) &&
     plans.length() == works.length() &&
+    self.original_model_store() is Some(store) &&
     self.active is Some(active) else {
     return Err(ForeignOriginal)
   }
@@ -86,7 +87,8 @@ pub fn NativeClientMockModelWork::prepare_model_run_observation(
       !work.advancing &&
       work.settlement is None &&
       work.active is Some(original) &&
-      work.provider_role is PortableHttp(_) &&
+      work.original_model_store() is Some(original_store) &&
+      physical_equal(original_store, store) &&
       physical_equal(work.capture, self.capture) &&
       physical_equal(work.request, self.request) &&
       physical_equal(work.compiled, self.compiled) &&

@@ -1715,7 +1715,7 @@ pub fn client_local_product_sdk_bootstrap_with_standard_account(String, String, 
 
 pub fn client_local_product_sdk_file_bootstrap_originals(String, String, Array[ClientProjectLocalFileCatalog], (@execution_authorization.AccountConfigurationConstruction) -> Bool) -> Result[ClientLocalProductSDKBootstrapOriginals, ClientLocalProductConfigurationIssue]
 
-pub fn client_local_product_sdk_mock_bootstrap_originals(String, String, @execution_authorization.LocalMockAccountSubjects, Array[(String, String)], (@execution_authorization.AccountConfigurationConstruction) -> Bool) -> Result[ClientLocalProductSDKBootstrapOriginals, ClientLocalProductConfigurationIssue]
+pub fn client_local_product_sdk_mock_bootstrap_originals(String, String, @execution_authorization.LocalMockAccountSubjects, Array[(String, String)], (@execution_authorization.AccountConfigurationConstruction) -> Bool, accepted_run_policy? : Bool) -> Result[ClientLocalProductSDKBootstrapOriginals, ClientLocalProductConfigurationIssue]
 
 pub fn client_local_product_sdk_settings() -> ClientLocalProductSDKSettings
 

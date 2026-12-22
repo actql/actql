@@ -13,6 +13,7 @@ pub(all) struct InstalledLocalRuntimeSelection {
   request_limits : @resources.LedgerLimits
   source_free_max_work : Int32?
   registered_sdk : Bool
+  mock_project : (String, () -> String)?
 }
 
 ///|
@@ -466,6 +467,7 @@ fn InstalledLocalRuntime::open(
     require_mock=selection.profile_selection is AdoptedMockInstallation,
     https~,
     fresh_at~,
+    mock_project=selection.mock_project,
   )
   .map(scope => self.configured_https_scope = scope)
   .map_err(issue => {
@@ -672,12 +674,13 @@ pub fn client_open_installed_local_sdk(
   filesystem : @local_filesystem.LocalRootPrimitives,
   crypto : @local_crypto.LocalCryptoPrimitives,
   journal_open : @installed_host.NativeLocalJournalOpen,
-  now : Double,
+  now : () -> Double,
+  project_directory : String,
 ) -> Result[InstalledLocalRuntime, InstalledLocalRuntimeFailure] {
   let fresh_at = if options.registered_sdk {
     None
   } else {
-    @values.epoch_milliseconds_timestamp(now.to_int64())
+    @values.epoch_milliseconds_timestamp(now().to_int64())
   }
   open_installed_local_packaged_sdk(
     root,
@@ -689,6 +692,18 @@ pub fn client_open_installed_local_sdk(
     crypto,
     journal_open,
     None,
+    mock_project=if options.profile is AdoptedMockInstallation {
+      Some(
+        (
+          project_directory,
+          () => {
+            @values.epoch_milliseconds_timestamp(now().to_int64()).unwrap_or("")
+          },
+        ),
+      )
+    } else {
+      None
+    },
     fresh_at~,
   )
 }
@@ -817,6 +832,7 @@ fn open_installed_local_packaged_sdk(
   journal_open : @installed_host.NativeLocalJournalOpen,
   configured : InstalledLocalConfiguredHttps?,
   initialize_https~ : (String, String, String)? = None,
+  mock_project~ : (String, () -> String)? = None,
   fresh_at~ : String? = None,
 ) -> Result[InstalledLocalRuntime, InstalledLocalRuntimeFailure] {
   let metadata = @json.parse(artifact) catch {
@@ -873,6 +889,7 @@ fn open_installed_local_packaged_sdk(
       capacity_policy: options.capacity_policy,
       request_limits: limits,
       source_free_max_work: options.source_free_max_work,
+      mock_project,
       registered_sdk: options.registered_sdk,
       diagnostic_ceiling: 4096,
     },

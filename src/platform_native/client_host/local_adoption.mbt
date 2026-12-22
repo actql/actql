@@ -40,6 +40,7 @@ struct NativeLocalAdoptionSession {
   journal_installation : @host.ClientLocalJournalInstallationOriginal
   canonical_journal : @host.ClientLocalJournalInstallationOriginal?
   journal_open : NativeLocalJournalOpen?
+  root_primitives : @filesystem.LocalRootPrimitives?
   retained_product : NativeLocalRetainedProductOpening?
   initialization : NativeLocalJournalInitialization
   mut closed : Bool

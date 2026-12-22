@@ -169,8 +169,10 @@ fn NativeClientMockModelWork::matches_model_call_journal_run(
     return false
   }
   match self.provider_role {
-    Mock(_) => record.effect_material_originals is Some(_)
-    PortableHttp(_) => {
+    Mock(_) if self.scheduled_mock_store is None =>
+      record.effect_material_originals is Some(_)
+    Mock(_) if record.effect_material_originals is Some(_) => false
+    Mock(_) | PortableHttp(_) => {
       guard record.publication_policy_originals is Some(_) &&
         record.publication_binding is Some(_) else {
         return false
@@ -302,7 +304,8 @@ fn NativeClientMockModelWork::persist_model_entry_original(
       bound <= capture.max_snapshot_bytes else {
       return Err(Journal(CapacityExceeded))
     }
-    let checked_store = self.provider_role is PortableHttp(_)
+    let original_store = self.original_model_store()
+    let checked_store = original_store is Some(_)
     let store_writer = if checked_store { Some((4096, 8, 2)) } else { None }
     let entry_controls : @execution.PreparationRepresentationUnits = {
       record_headers: if checked_store {
@@ -336,10 +339,10 @@ fn NativeClientMockModelWork::persist_model_entry_original(
     }
     // Check the same physical Store as the later settlement, outside of the
     // SQLite transaction. The retained binding only compares inside it.
-    let expected_store = match self.provider_role {
-      Mock(_) => None
-      PortableHttp(http) => {
-        let (authority, device, inode) = match http.store.custody_location() {
+    let expected_store = match original_store {
+      None => None
+      Some(store) => {
+        let (authority, device, inode) = match store.custody_location() {
           Ok(value) => value
           Err(issue) => return Err(Journal(PublicationObservation(issue)))
         }
@@ -425,8 +428,7 @@ fn NativeClientMockModelWork::persist_model_entry_original(
             record.publication_binding != Some(binding)
           ) ||
           (
-            self.provider_role is PortableHttp(_) &&
-            record.cancellation_requested()
+            checked_store && record.cancellation_requested()
           ) {
           return Err(ForeignRun)
         }

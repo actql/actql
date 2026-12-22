@@ -384,7 +384,7 @@ pub fn[Input] prepare_original_model_read_ownership(
   compiled : @host.ClientCompiledRun,
   definition : @publication.PublicationContract,
   graphs : Array[@host.ClientInferPlanGraph],
-  quantities : @resources.QuantityAmounts,
+  quantities : @resources.QuantityAmounts?,
 ) -> Result[
   NativeLocalModelReadOwnership,
   @local.ClientInstalledManagedRunIssue,
@@ -394,14 +394,14 @@ pub fn[Input] prepare_original_model_read_ownership(
       parent,
       input,
       plan,
-      quantity_limits=Some(quantities),
+      quantity_limits=quantities,
     ).map(scope => [scope])
   } else {
     @local.prepare_request_models_read_scopes(
       parent,
       input,
       plan,
-      quantity_limits=Some(quantities),
+      quantity_limits=quantities,
     )
   }
   scopes.map(scopes => {

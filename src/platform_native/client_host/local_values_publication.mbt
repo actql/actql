@@ -210,7 +210,7 @@ pub fn NativeClientValuesWork::bind_model_publication(
   guard self.managed is Some(owner) &&
     self.publication_invocation is None &&
     leader.publication_inputs is None &&
-    leader.provider_role is PortableHttp(_) &&
+    leader.original_model_store() is Some(_) &&
     physical_equal(leader.request, self.start.request()) &&
     physical_equal(leader.compiled, self.compiled) &&
     physical_equal(leader.definition, self.definition) &&

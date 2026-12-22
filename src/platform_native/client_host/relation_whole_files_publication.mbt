@@ -419,7 +419,7 @@ pub fn NativeClientRelationFileWork::bind_model_publication(
     self.whole_evidence is Some(original) &&
     self.access.source is ManagedWholeRelationFiles(owner, _) &&
     leader.publication_inputs is None &&
-    leader.provider_role is PortableHttp(_) &&
+    leader.original_model_store() is Some(_) &&
     physical_equal(leader.request, self.start.request()) &&
     physical_equal(leader.compiled, self.compiled) &&
     physical_equal(leader.definition, self.definition) &&

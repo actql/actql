@@ -13,6 +13,7 @@ struct NativeClientMockModelWork {
   definition : @publication.PublicationContract
   graph : @host.ClientInferPlanGraph
   provider_role : NativeClientModelWorkProvider
+  mut scheduled_mock_store : @publication_store.Store?
   _retained_provider : @model.ModelProvider
   _retained_limits : @infer.Limits
   _retained_observation_capacity : @execution.ExecutionCapacity
@@ -152,6 +153,7 @@ fn prepare_native_client_model_work(
     definition,
     graph,
     provider_role,
+    scheduled_mock_store: None,
     _retained_provider: provider,
     _retained_limits: limits,
     _retained_observation_capacity: observation_capacity,

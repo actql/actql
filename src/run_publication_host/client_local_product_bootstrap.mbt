@@ -340,9 +340,11 @@ pub fn admit_client_local_product_installed_sdk_read(
   let account = installation.account
   let (principal, connection) = client_local_product_default_control()
   guard account.account_id() == principal else { return Err(UnsupportedAsset) }
-  if account.bootstrap_profile() is Some(profile) &&
+  let mock = account.bootstrap_profile() ==
+    Some(@authorization.local_mock_profile_identity())
+  if account.bootstrap_profile() is Some(_) &&
     (
-      profile != @authorization.local_mock_profile_identity() ||
+      !mock ||
       !@authorization.local_account_has_installed_original_result_read_role(
         account, principal, connection,
       )
@@ -355,6 +357,7 @@ pub fn admit_client_local_product_installed_sdk_read(
       result_policy_cid,
       principal~,
       connection~,
+      permits_accepted_run_policy=mock,
     )
     is Ok(read) &&
     @publication.local_sdk_result_read_selection_uses_installed_result_authority(
@@ -535,6 +538,7 @@ pub fn client_local_product_sdk_mock_bootstrap_originals(
   subjects : @authorization.LocalMockAccountSubjects,
   targets : Array[(String, String)],
   prepare : (@authorization.AccountConfigurationConstruction) -> Bool,
+  accepted_run_policy~ : Bool = false,
 ) -> Result[
   ClientLocalProductSDKBootstrapOriginals,
   ClientLocalProductConfigurationIssue,
@@ -545,6 +549,7 @@ pub fn client_local_product_sdk_mock_bootstrap_originals(
     RequestedOriginal,
     mock=Some(subjects),
     mock_preparation=Some((targets, prepare)),
+    mock_accepted_run_policy=accepted_run_policy,
   )
 }
 
@@ -610,6 +615,7 @@ fn product_sdk_bootstrap_originals(
     Array[(String, String)],
     (@authorization.AccountConfigurationConstruction) -> Bool,
   )? = None,
+  mock_accepted_run_policy~ : Bool = false,
   file_account~ : (String, String)? = None,
   protected_account~ : Bytes? = None,
   installed_account~ : ProductInstalledBootstrapAccount? = None,
@@ -669,7 +675,7 @@ fn product_sdk_bootstrap_originals(
         .map(account => account.principal)
         .unwrap_or("local-cli"),
       connection~,
-      accepted_run_policy=file_account is Some(_),
+      accepted_run_policy=file_account is Some(_) || mock_accepted_run_policy,
       full_stream=bootstrap is StandardLocal && mock is None,
     ) {
     Ok(value) => value

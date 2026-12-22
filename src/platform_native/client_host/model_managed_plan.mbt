@@ -32,8 +32,15 @@ pub fn[Input] NativeLocalModelCompilationPlan::accept_prepared_request(
   retain_run : (@local.ClientInstalledManagedRun) -> Unit,
   current : () -> Bool,
 ) -> @host.ClientLocalNodeInferFirstWriteMaterials raise NativeLocalModelRequestAdmissionIssue {
-  guard native_model_plan_quantities(self.graphs) is Some(quantities) else {
-    raise ModelQuantitiesUnavailable
+  let quantities = if self.mock_providers is Some(_) {
+    // The local typed-answer provider uses the original byte, Work and
+    // attempt limits without a physical provider quantity reservation.
+    None
+  } else {
+    guard native_model_plan_quantities(self.graphs) is Some(quantities) else {
+      raise ModelQuantitiesUnavailable
+    }
+    Some(quantities)
   }
   let owner = match
     prepare_original_model_read_ownership(

@@ -1,7 +1,7 @@
 ///|
 priv struct InstalledLocalModelRequest {
   plan : @installed_host.NativeLocalModelCompilationPlan
-  approval : @installed_host.NativeLocalModelApproval
+  approval : @installed_host.NativeLocalModelApproval?
   source : @installed_host.NativeLocalModelSource?
   catalog : (String, @duckdb_node.NodeInstalledCooperativeSourceRead)?
 }
@@ -33,12 +33,18 @@ fn InstalledLocalSubmission::prepare_original_model_request(
   guard self.parent is Some(parent) && self.body is Some(body) else {
     return Err(UnsupportedProfile)
   }
-  let approval = journal
+  let mock = journal.sdk_mock_project_selected()
+  let approval = if mock {
+    Ok(None)
+  } else {
+    journal
     .adopted_sdk_model_submission_approval_in_original_read(
       environment,
       source is Some(_),
     )
+    .map(value => Some(value))
     .map_err(issue => ModelApproval(issue))
+  }
   approval.bind(approval => {
     let selected = self.with_request_preparation(journal, () => {
       @installed_host.borrow_original_local_model_plan(
@@ -67,6 +73,11 @@ fn InstalledLocalSubmission::prepare_original_model_request(
         source is Some(_),
         step => self.with_request_preparation(journal, step),
         occurrence => {
+          if mock {
+            return journal
+              .prepare_sdk_mock_model_occurrence(occurrence, limits)
+              .map_err(issue => ModelWork(issue))
+          }
           owner
           .prepare_registered_model_materials(occurrence, limits)
           .map_err(issue => ModelWork(Transport(issue)))
@@ -84,7 +95,9 @@ fn InstalledLocalSubmission::prepare_original_model_request(
                   recovery.port,
                 )
                 .map_err(issue => ModelWork(Transport(issue)))
-                .map(installation => (contract, installation))
+                .map(installation => {
+                  (contract, @installed_host.HttpModel(installation))
+                })
               None => {
                 let originals = match configurations {
                   Some(originals) => originals
@@ -113,7 +126,12 @@ fn InstalledLocalSubmission::prepare_original_model_request(
                   }
                   ModelWork(Transport(cause))
                 })
-                .map(pair => (pair.0.execution_contract(), pair.1))
+                .map(pair => {
+                  (
+                    pair.0.execution_contract(),
+                    @installed_host.HttpModel(pair.1),
+                  )
+                })
               }
             }
           })
@@ -262,20 +280,35 @@ async fn InstalledLocalSubmission::run_original_model(
     @values.epoch_milliseconds_timestamp(now().to_int64()).unwrap_or("")
   }
   guard self.model.reads is Some(reads) else { return Err(Configuration) }
-  match
-    reads.prepare_model_works(
-      operation,
-      request,
-      original.plan.installations,
-      original.plan.bounds,
-      store,
-      principal,
-      connection,
-      namespace_id,
-      clock,
-      work => self.model.work.push(work),
-      https_write=policy.configured_https_write().map(pair => pair.1),
-    ) {
+  let prepared_works = match original.plan.mock_providers {
+    Some(providers) =>
+      reads.prepare_mock_model_works(
+        operation,
+        store,
+        request,
+        providers,
+        original.plan.bounds,
+        principal,
+        namespace_id,
+        clock,
+        work => self.model.work.push(work),
+      )
+    None =>
+      reads.prepare_model_works(
+        operation,
+        request,
+        original.plan.installations,
+        original.plan.bounds,
+        store,
+        principal,
+        connection,
+        namespace_id,
+        clock,
+        work => self.model.work.push(work),
+        https_write=policy.configured_https_write().map(pair => pair.1),
+      )
+  }
+  match prepared_works {
     Ok(_) => ()
     Err(issue) => return Err(ModelWork(issue))
   }
@@ -287,21 +320,34 @@ async fn InstalledLocalSubmission::run_original_model(
     @client.Fenced
   }
   let mut cancellation = None
-  let model = match
-    reads.original_model_group_wait_driver(
-      self.model.work,
-      operation,
-      publisher,
-      store_record_bytes,
-      accepted,
-      connection,
-      original.approval,
-      issue => retain_issue(ModelWork(issue)),
-      issue => retain_issue(StoreOperation(issue)),
-      issue => retain_issue(Journal(issue)),
-      policy=Some(policy),
-      retain_cancellation=Some(stage => cancellation = Some(stage)),
-    ) {
+  let driver = match original.approval {
+    Some(approval) =>
+      reads.original_model_group_wait_driver(
+        self.model.work,
+        operation,
+        publisher,
+        store_record_bytes,
+        accepted,
+        connection,
+        approval,
+        issue => retain_issue(ModelWork(issue)),
+        issue => retain_issue(StoreOperation(issue)),
+        issue => retain_issue(Journal(issue)),
+        policy=Some(policy),
+        retain_cancellation=Some(stage => cancellation = Some(stage)),
+      )
+    None =>
+      reads.original_mock_model_group_driver(
+        self.model.work,
+        operation,
+        publisher,
+        store_record_bytes,
+        accepted,
+        issue => retain_issue(ModelWork(issue)),
+        issue => retain_issue(StoreOperation(issue)),
+      )
+  }
+  let model = match driver {
     Ok(value) => value
     Err(issue) => return Err(ModelWork(issue))
   }

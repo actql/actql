@@ -188,6 +188,44 @@ pub fn NativeLocalFileRun::prepare_adopted_source_context(
   NativeLocalFilePreparationIssue,
 ] {
   let (principal, connection) = policy.subjects()
+  if context.source is None &&
+    journal.original_resources is Some(resources) &&
+    resources.mock_project is Some(mock) {
+    guard journal.configuration_in_original_read() is Ok(account) &&
+      account.bootstrap_profile() ==
+      Some(@authorization.local_mock_profile_identity()) else {
+      return Err(OriginalUnavailable)
+    }
+    let declarations = native_local_project_file_sources(mock.sources, None)
+    self.declarations = Some(declarations)
+    return declarations
+      .prepare_check_environment(context.environment)
+      .bind(environment => {
+        if mock.models.is_empty() {
+          Ok(environment)
+        } else {
+          journal
+          .admit_mock_model_task_environment_in_original_read(
+            environment,
+            principal,
+            mock.models.length(),
+            index => mock.models.get(index).bind(model => model.installation),
+          )
+          .map_err(issue => Authority(issue))
+        }
+      })
+      .bind(environment => {
+        native_local_request_source_publication(
+          environment,
+          Some(declarations),
+          checking=if checking {
+            Some((journal, principal, connection))
+          } else {
+            None
+          },
+        ).map(pair => (environment, pair.0, pair.1))
+      })
+  }
   if context.source is None && project is Some(original) {
     let visibility = https_visibility.unwrap_or(
       policy.source_diagnostic_visibility(journal),

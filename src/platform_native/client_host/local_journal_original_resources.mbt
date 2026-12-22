@@ -9,6 +9,7 @@ priv struct NativeLocalJournalOriginalResources {
   // Live metadata belongs to this actual Read, not a short-lived query router.
   // A returned selection may survive multiple callbacks and SQL phase changes.
   mut metadata_retained : Int64
+  mut mock_project : NativeLocalSdkMockProject?
   mut account_construction_issue : NativeLocalAdoptionIssue?
   mut active_phase : @arena.InstalledArenaLocalHostPhase?
   mut interrupted : Bool
@@ -33,6 +34,7 @@ fn native_local_journal_original_resources(
     read,
     // The existing caller's held Account/settings prefix uses this Read.
     metadata_retained,
+    mock_project: None,
     account_construction_issue: None,
     active_phase: None,
     interrupted: false,

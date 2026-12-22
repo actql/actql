@@ -144,7 +144,7 @@ fn LocalCommandPreparationOriginal::prepare_model_compilation(
         diagnostic_ceiling=Some(self.profile.diagnostic_ceiling),
       )
       .map_err(issue => self.model_occurrence_issue(issue))
-      .map(pair => (pair.0.execution_contract(), pair.1))
+      .map(pair => (pair.0.execution_contract(), @local_host.HttpModel(pair.1)))
     },
     issue => {
       match issue {

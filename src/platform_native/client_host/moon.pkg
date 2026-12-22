@@ -66,6 +66,7 @@ import {
   "actql/actql/host_observation" @observation,
   "actql/actql/sqlite_journal_batch" @journal_batch,
   "actql/actql/platform_native/filesystem",
+  "actql/actql/platform_native/bounded_files",
   "actql/actql/execution_authorization" @authorization,
   "actql/actql/remote_credential" @credential,
   "actql/actql/connectors/github/catalog" @github,
