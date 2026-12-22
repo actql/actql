@@ -3,6 +3,7 @@ import {join,resolve,relative,sep} from 'node:path';
 import {pathToFileURL,fileURLToPath} from 'node:url';
 import {createHash} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
+import {linkedMoonJsSource} from './build-sdk-package.mjs';
 
 type RuntimeFiles = {root: string; files: readonly {path: string; sha256: string; symlink?: true}[]};
 type RuntimeModel = RuntimeFiles & {nodeVersion: string; moonVersion: string; selectedRuntimes: number};
@@ -51,10 +52,12 @@ export async function verifyLocalSourceRuntime(root: string, receiptPath?: strin
    typeof import('./local-node-package-inputs.mjs');
  const inputs=localNodePackageInputs(root);
  const moon=process.env.ACTQL_MOON??(process.env.MOON_HOME?join(process.env.MOON_HOME,'bin/moon'):'moon');
- for(const runtime of inputs.runtimeFiles){
-  const pkg=runtime.slice(0,runtime.lastIndexOf('/'));
-  execFileSync(moon,['build','--target','js','--release',`src/${pkg}`],{cwd:root,stdio:['ignore','ignore','pipe']});
- }
+ const owners=inputs.runtimeFiles.map(runtime=>runtime.slice(0,runtime.lastIndexOf('/')));
+ const output=execFileSync(moon,[
+  'build','--target','js','--release','--output-json',
+  ...owners.map(owner=>`src/${owner}`),
+ ],{cwd:root,encoding:'utf8',stdio:['ignore','pipe','pipe']});
+ const compiled=owners.map(owner=>realpathSync(resolve(root,linkedMoonJsSource(output,owner))));
  for(const script of ['build-local-node-assets.mjs','build-local-node-adapters.mjs']){
   execFileSync(process.execPath,[join(root,'scripts',script),'--check'],{cwd:root,stdio:['ignore','ignore','pipe']});
  }
@@ -80,10 +83,9 @@ export async function verifyLocalSourceRuntime(root: string, receiptPath?: strin
  }
  for(const directory of ['src','adapters','packages','scripts'])inventory(join(root,directory));
  for(const name of ['package.json','package-lock.json','moon.mod','moon.mod.json','moon.work','moon.work.json','moon.lock','.npmrc'])if(existsSync(join(root,name)))records.push({path:name,sha256:digest(join(root,name))});
- for(const file of inputs.runtimeFiles){
-  for(const prefix of ['_build/js/release/build','packages/local-node/_build/js/release/build']){
-   const full=join(root,prefix,file);records.push({path:relative(root,full).split(sep).join('/'),sha256:digest(full)});
-  }
+ const installed=inputs.runtimeFiles.map(file=>join(root,'packages/local-node/_build/js/release/build',file));
+ for(const full of [...compiled,...installed]){
+  records.push({path:relative(root,full).split(sep).join('/'),sha256:digest(full)});
  }
  records.sort((a,b)=>a.path.localeCompare(b.path));
  const receipt={kind:'source-export-runtime-coherence/v1',root,nodeVersion:process.version,moonVersion:execFileSync(moon,['version'],{cwd:root,encoding:'utf8'}).trim(),selectedRuntimes:inputs.runtimeFiles.length,
