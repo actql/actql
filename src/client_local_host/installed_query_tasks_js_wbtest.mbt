@@ -1672,6 +1672,8 @@ fn installed_original_filter_driver_case(
             CapacityContract => "FixedCompute.CapacityContract"
             CommonInputRows => "FixedCompute.CommonInputRows"
             ModelItemLimit => "FixedCompute.ModelItemLimit"
+            ComputeAuthorizationDenied =>
+              "FixedCompute.ComputeAuthorizationDenied"
             CommonFragmentUnsupported =>
               "FixedCompute.CommonFragmentUnsupported"
             LogicalIdentityUnsupported =>

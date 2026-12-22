@@ -184,7 +184,7 @@ test('Native portable preparation consumer verifies originals before imports wit
 test('Native Effect portable preparation verifies transfer before any runtime import', t => {
   const f = portablePreparationFixture(t); f.prepare();
   const source = readFileSync(new URL('./test-native-resident-site.mjs', import.meta.url), 'utf8');
-  const modeStart = source.indexOf('const effectComputationMode = ');
+  const modeStart = source.indexOf('const retainedPlacedBranchMode = ');
   const modeEnd = source.indexOf('const retainedCoordinatorReconstruction =', modeStart);
   assert(modeStart >= 0 && modeEnd > modeStart);
   const retainedConsumerMode = runInNewContext(source.slice(modeStart, modeEnd) + 'retainedConsumerMode;', {
@@ -290,7 +290,7 @@ function residentLaunchSource() {
   assert(declaration, 'Resident uses the explicit original process environment');
   const start=source.indexOf('  const startSite = '),end=source.indexOf('  const waitFor = ',start);
   assert(start>=0 && end>start);
-  const install=source.indexOf('  execFileSync(bundleTool, [...bundleCommon, \'install\'');
+  const install=source.indexOf('for (const bundleRoot of [runtimeRoot, placedRuntimeRoot])');
   const installed=source.indexOf('  const [registry, values, fragment]',install);
   assert(install>=0 && installed>install);
   const inspect=source.indexOf("    const inspection = execFileSync(executable, [...common, 'output-reports']");
@@ -314,7 +314,9 @@ test('Resident original process launch does not inherit the Python producer load
   const start=runInNewContext(source.declaration+'\n'+source.startSite+'\nstartSite;',{
     residentPhase: (phase: string) => assert.equal(phase,'site-start'),
     root:f.root,common:['--publication-root','original-publication','--journal','original-journal',
+      '--runtime-root','original-bundle-root','--site-key','original-site','--site-generation','1',
       '--poll-url','original-poll','--observation-url','original-observation'],
+    runtimeRoot: 'original-bundle-root',
     executable:'original-Resident',receiver:{origin:'https://receiver.invalid'},
     gateway:{origin:'https://gateway.invalid'},siteKey:'original-site',join,once,running,
     spawn:(command: string, args: readonly string[], options: CommandOptions) =>{
@@ -404,7 +406,8 @@ test('Resident bundle install and activation use the same explicit original chil
   const parent={PATH:'/producer-tools',LANG:'producer-language',LD_LIBRARY_PATH:'/hosted/python/lib'};
   runInNewContext(source.declaration+'\n'+source.install,{
     residentPhase: (phase: string) => assert(['bundle-activated','engine-contracts-enter'].includes(phase)),
-    bundleTool:'original-installer',bundleCommon:['--store-root','original-root'],
+    bundleTool:'original-installer',bundleCommon:['--sqlite-library','original-library'],
+    runtimeRoot:'original-root',placedRuntimeRoot:'placed-root',
     envelope:{runtimeBundleCid:'original-bundle'},bundleInput:'original-input',
     execFileSync:(command: string, args: readonly string[], options: CommandOptions) =>{
       assert.equal(command,'original-installer');
@@ -414,8 +417,9 @@ test('Resident bundle install and activation use the same explicit original chil
       observed.push({args,environment:JSON.parse(wire)});
     },
   });
-  assert.equal(observed.length,2);
-  assert.equal(observed[0].args[2],'install');assert.equal(observed[1].args[2],'activate');
+  assert.deepEqual(observed.map(call => Array.from(call.args).slice(0, 5)),
+    ['original-root','placed-root'].flatMap(root => ['install','activate'].map(operation =>
+      ['--store-root',root,'--sqlite-library','original-library',operation])));
   for(const call of observed)assertSelectedChildEnvironment(call.environment);
   assert.equal(parent.LD_LIBRARY_PATH,'/hosted/python/lib');
 });
