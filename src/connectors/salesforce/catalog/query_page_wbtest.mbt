@@ -208,25 +208,37 @@ test "query page distinguishes invalid records from budget exhaustion" {
   )
   let missing_required =
     #|{"totalSize":1,"done":true,"records":[{}]}
-  assert_true(
-    project_query_page(
-      @utf8.encode(missing_required),
-      plan,
-      "v62.0",
-      query_test_limits(),
-    )
-    is Err(MissingRequiredField("Id")),
+  let missing_issue = project_query_page(
+    @utf8.encode(missing_required),
+    plan,
+    "v62.0",
+    query_test_limits(),
+  ).unwrap_err()
+  assert_eq(missing_issue, MissingRequiredField("Id"))
+  assert_eq(
+    query_value_violation_json(
+      query_page_value_violation(missing_issue, plan).unwrap(),
+    ),
+    (
+      #|{"expected_type":"string","field":"Id","kind":"missing","resource":"Account"}
+    ),
   )
   let null_required =
     #|{"totalSize":1,"done":true,"records":[{"Id":null}]}
-  assert_true(
-    project_query_page(
-      @utf8.encode(null_required),
-      plan,
-      "v62.0",
-      query_test_limits(),
-    )
-    is Err(NullRequiredField("Id")),
+  let null_issue = project_query_page(
+    @utf8.encode(null_required),
+    plan,
+    "v62.0",
+    query_test_limits(),
+  ).unwrap_err()
+  assert_eq(null_issue, NullRequiredField("Id"))
+  assert_eq(
+    query_value_violation_json(
+      query_page_value_violation(null_issue, plan).unwrap(),
+    ),
+    (
+      #|{"expected_type":"string","field":"Id","kind":"null","resource":"Account"}
+    ),
   )
   assert_true(
     project_query_page(body, plan, "v62.0/../", query_test_limits())

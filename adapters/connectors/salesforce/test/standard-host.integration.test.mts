@@ -1,4 +1,3 @@
-import {AcquisitionOpenError} from '../../../host-common/acquisition-outcome.mjs';
 // The standard installed Host reading a Salesforce source: an explicit
 // publication, a Host start that restores it without provider I/O,
 // discovery, Program Check, acquisition and computation through the public
@@ -2364,31 +2363,61 @@ test('installed Salesforce Read has only the neutral capture owner', async t => 
   }
 });
 
-test('typed provider pages reject missing bound fields and incompatible values before capture',
-  async t => {
-    for (const fault of ['field', 'contract']) {
-      // The native provider owns its original typed page. Fault the actual
-      // physical reply; the retired Host Values callback cannot replace it.
-      const setup = await installation(t, {numberFields: true,
+for (const fault of ['foreign field', 'incompatible value', 'missing Id', 'null Id'] as const) {
+  testAdoptedSource(`Salesforce rejects a provider page with ${fault} before capture`,
+    async (t, transport) => {
+      const numeric = fault === 'foreign field' || fault === 'incompatible value';
+      const setup = await installation(t, {numberFields: numeric,
         queryResponse(body) {
-          if (fault === 'field') {
-            body.records[0].foreign = body.records[0].Id;
-            delete body.records[0].Id;
-          } else body.records[0].Amount__c = 'not-a-number';
+          const row = body.records[0];
+          switch (fault) {
+            case 'foreign field':
+              row.foreign = row.Id;
+              delete row.Id;
+              break;
+            case 'incompatible value':
+              row.Amount__c = 'not-a-number';
+              break;
+            case 'missing Id':
+              delete row.Id;
+              break;
+            case 'null Id':
+              row.Id = null;
+              break;
+          }
           return body;
         }});
       await setup.publish();
-      const {adapter, common, openAccounted} = await installedAdapter(setup, numberProgram);
-      try {
-        await assert.rejects(openAccounted(common), error => {
-          assert.ok(error instanceof AcquisitionOpenError);
-          assert.equal((error as HostError).outcome, 'stopped');
-          return true;
-        });
-        assert.equal(setup.queries().length, 1);
-      } finally { adapter.close(); }
-    }
-});
+      const {directory} = await setup.adopt();
+      const cleanups: Parameters<LocalRunObserver>[1][] = [];
+      const {client, close} = await setup.openAdopted(transport, (name, detail) => {
+        if (name === 'dispatch_cleanup_completed') cleanups.push(detail);
+      });
+      const submissionRef = client.newSubmission({nonce: 'invalid-salesforce-page'});
+      const execution = await client.startSource(numeric ? numberProgram : program,
+        {format: 'json', submissionRef});
+      const state = await execution.wait();
+      assert.equal(state.status, 'failed', JSON.stringify(state));
+      assert.equal(state.result_available, false);
+      await assert.rejects(execution.result('records').all());
+      assert.equal(setup.queries().length, 1);
+      const requests = setup.org.seen.length;
+      await close();
+      assert.equal(cleanups.length, 1);
+      assert.deepEqual(cleanups[0]!.ref, execution.ref);
+      const usage = cleanups[0]!.resourceUsage;
+      assert.ok(usage);
+      assert.equal(usage.holdings, '0');
+      assert.equal(usage.uncertainTransferBytes, '0');
+      await assertNoSnapshotFiles(t, directory);
+      const reopened = await setup.openAdopted(transport === 'local' ? 'https' : 'local');
+      const attached = await reopened.client.attach(execution.ref);
+      assert.deepEqual(attached.ref, execution.ref);
+      assert.deepEqual(await attached.wait(), state);
+      await assert.rejects(attached.result('records').all());
+      assert.equal(setup.org.seen.length, requests);
+    });
+}
 
 testAdoptedSource('the neutral Salesforce capture spans the complete locator chain', async (t, transport) => {
   const setup = await installation(t, {queryPageSize: 2});
@@ -2402,27 +2431,6 @@ testAdoptedSource('the neutral Salesforce capture spans the complete locator cha
   assert.equal(setup.queries().length, 2);
   assert.ok(setup.org.seen.some(item => item.path!.includes('/query/01gFIXTURE2')));
   await close();
-});
-
-test('missing and null required fields remain distinct typed read failures', async t => {
-  for (const kind of ['missing', 'null']) {
-    const setup = await installation(t, {queryResponse: body => {
-      if (kind === 'missing') delete body.records[0].Id;
-      else body.records[0].Id = null;
-      return body;
-    }});
-    await setup.publish();
-    const {adapter, common, openAccounted} = await installedAdapter(setup, program);
-    try {
-      await assert.rejects(openAccounted(common), error => {
-        assert.equal((error as HostError).code, 'SalesforceValueViolation');
-        assert.equal((error as HostError).outcome, 'stopped');
-        assert.equal((error as HostError).cause!.violation!.kind, kind);
-        assert.equal((error as HostError).cause!.violation!.field, 'Id');
-        return true;
-      });
-    } finally { adapter.close(); }
-  }
 });
 
 testAdoptedSource('a refused later page cancels the already-admitted rows without replay', async (t, transport) => {

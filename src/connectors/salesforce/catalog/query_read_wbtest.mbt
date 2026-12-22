@@ -124,6 +124,37 @@ test "query read enforces page and total row budgets before completion" {
 }
 
 ///|
+test "invalid provider pages leave no completed Query receipt or retained rows" {
+  let plan = query_test_typed_plan(["Id", "Active__c"]).unwrap()
+  let cases = [
+    (
+      #|{"totalSize":1,"done":true,"records":[{"Id":"001A","foreign":"001A"}]}
+    ),
+    (
+      #|{"totalSize":1,"done":true,"records":[{"Id":"001A","Active__c":"true"}]}
+    ),
+    (
+      #|{"totalSize":1,"done":true,"records":[{}]}
+    ),
+    (
+      #|{"totalSize":1,"done":true,"records":[{"Id":null}]}
+    ),
+  ]
+  for body in cases {
+    let read = begin_query_read(plan, "v62.0", query_test_limits(), 3, 4L).unwrap()
+    let path = query_read_next_path(read).unwrap().unwrap()
+    let bytes = @utf8.encode(body)
+    assert_true(query_read_accept_page(read, path, bytes) is Err(Page(_)))
+    assert_true(read.pending_page is None)
+    assert_eq(query_read_page_count(read), 0)
+    assert_eq(query_read_row_count(read), 0L)
+    assert_false(query_read_complete(read))
+    assert_true(query_read_next_path(read) is Err(Interrupted))
+    assert_true(query_read_accept_page(read, path, bytes) is Err(Interrupted))
+  }
+}
+
+///|
 test "query read interruption is terminal for this observation" {
   let read = query_read_test()
   assert_true(interrupt_query_read(read))
