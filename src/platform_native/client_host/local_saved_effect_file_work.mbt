@@ -39,8 +39,9 @@ pub fn saved_effect_file_application_capacity(
   guard @execution.preparation_representation_cost({
       // Work, entry/reservation/optional controls and one original child;
       // ACK and receipt backings, and one pending response with borrowed inputs.
-      record_headers: 30L + 12L * count,
-      reference_slots: 91L + 32L * count,
+      // The registered terminal observation carries the retained Run state.
+      record_headers: 31L + 12L * count,
+      reference_slots: 92L + 32L * count,
       // One operation kind per retained receipt and one for the rechecked row.
       scalar_words: 30L + 13L * count,
       owned_utf16_units: 0L,

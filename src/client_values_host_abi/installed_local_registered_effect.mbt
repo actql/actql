@@ -675,7 +675,30 @@ async fn InstalledLocalSdkLease::drive_original_effect_target(
       answer.observe_returned_registered_effect_stop(
         journal, selected, configured_reviewer,
       ) {
-      Ok(Some(state)) => return Ok(state)
+      Ok(Some(stopped)) => {
+        if !answer.has_returned_registered_authorization_refusal(stopped) {
+          return Ok(stopped)
+        }
+        return with_installed_checkpoint_store(original, Some(self.connection), (
+          original, work, journal, runtime,
+        ) => {
+          installed_checkpoint_run_policy(
+            journal, runtime, configured_reviewer,
+          ).bind(policy => {
+            guard policy.sdk_publication_store() is Some(installation) else {
+              return Err(Adoption(CustodyLost))
+            }
+            work.with_store(original, runtime, journal, installation, store => {
+              // The terminal Run already acknowledged stop. Private
+              // retirement still uses the original Journal and Store binding.
+              let _ = answer.retire_returned_registered_authorization_refusal_in_original_read(
+                journal, store, installation.namespace_id, selected, stopped,
+              )
+              Ok(stopped)
+            })
+          })
+        })
+      }
       Ok(None) => ()
       Err(issue) => return result.bind(_ => Err(Adoption(issue)))
     }

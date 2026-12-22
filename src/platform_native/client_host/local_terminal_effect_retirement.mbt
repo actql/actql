@@ -52,6 +52,7 @@ fn NativeLocalJournalCapture::retire_selected_terminal_effect_in_original_read(
   store : @publication_store.Store,
   namespace_id : String,
   selected : NativeLocalCheckpointSelection,
+  stopped_refusal~ : NativeClientSavedRunState? = None,
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
   self.retire_exact_terminal_effect_in_original_read(
     store,
@@ -59,6 +60,7 @@ fn NativeLocalJournalCapture::retire_selected_terminal_effect_in_original_read(
     selected.request,
     selected.checkpoint_id,
     selected.checkpoint_cid,
+    stopped_refusal~,
   )
 }
 
@@ -70,6 +72,7 @@ fn NativeLocalJournalCapture::retire_exact_terminal_effect_in_original_read(
   request : @host.ClientRequestIdentity,
   checkpoint_id : String,
   checkpoint_cid : String,
+  stopped_refusal~ : NativeClientSavedRunState? = None,
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
   self
   .retain_effect_journal_route_controls()
@@ -116,6 +119,7 @@ fn NativeLocalJournalCapture::retire_exact_terminal_effect_in_original_read(
             row.body,
             operations,
             borrowed.rows,
+            stopped_refusal~,
           )
         })
         .map_err(issue => Journal(issue))
@@ -145,6 +149,77 @@ fn unsent_terminal_effect_successor(
 }
 
 ///|
+// The live registered owner classified the refusal. Recheck the now-stopped
+// exact Run, the signed approval and the completed claim before using it.
+fn stopped_registered_authorization_refusal(
+  run : NativeClientRunRecord,
+  checkpoint : NativeClientCheckpointRecord,
+  expected : NativeClientSavedRunState,
+  stopped_revision : Int64?,
+) -> Bool {
+  let limits = native_checkpoint_limits()
+  guard run.revision == expected.control_revision &&
+    stopped_revision == Some(run.revision) &&
+    !run.cancellation_requested() &&
+    checkpoint.artifact.checkpoint.kind == @checkpoint.EffectSet &&
+    checkpoint.resume_intent_id is Some(_) &&
+    checkpoint.resume_intent is Some({ state: @checkpoint.ResumeCompleted, .. }) &&
+    checkpoint.source_read_entered_generation is None &&
+    !checkpoint.settlement_only &&
+    checkpoint.unknown_effects.is_empty() &&
+    checkpoint.effect_ledger.all(entry => entry.state is @effect.Prepared) &&
+    checkpoint.resolution_cid is Some(cid) &&
+    checkpoint.verified_wire is Some(wire) &&
+    @checkpoint.inspect_stored_checkpoint_decision(wire, limits) is Ok(decision) &&
+    decision.decision == @checkpoint.Approved &&
+    decision.approval is Some(_) &&
+    decision.checkpoint_cid == checkpoint.artifact.checkpoint_cid &&
+    decision.resolution_cid == cid else {
+    return false
+  }
+  @checkpoint.issue_revalidation_failed_run_state(
+    checkpoint.state.run_id,
+    checkpoint.updated_at,
+    checkpoint.declared_results,
+    [],
+    limits,
+  ) ==
+  Ok(checkpoint.state.wire)
+}
+
+///|
+pub fn NativeLocalSavedEffectAnswer::has_returned_registered_authorization_refusal(
+  self : Self,
+  stopped : NativeClientSavedRunState,
+) -> Bool {
+  self.application is None &&
+  self.registered_cancellation is None &&
+  self.registered_terminal is Some(RegisteredAuthorizationRefusal(terminal)) &&
+  terminal.control_revision < 9007199254740991L &&
+  stopped.control_revision == terminal.control_revision + 1L
+}
+
+///|
+pub fn NativeLocalSavedEffectAnswer::retire_returned_registered_authorization_refusal_in_original_read(
+  self : Self,
+  journal : NativeLocalJournalCapture,
+  store : @publication_store.Store,
+  namespace_id : String,
+  selected : NativeLocalCheckpointSelection,
+  stopped : NativeClientSavedRunState,
+) -> Result[Unit, NativeLocalAdoptionIssue] {
+  guard self.has_returned_registered_authorization_refusal(stopped) else {
+    return Ok(())
+  }
+  journal.retire_selected_terminal_effect_in_original_read(
+    store,
+    namespace_id,
+    selected,
+    stopped_refusal=Some(stopped),
+  )
+}
+
+///|
 fn NativeLocalHostConnection::select_terminal_effect_retirement(
   self : Self,
   binding : String,
@@ -153,6 +228,7 @@ fn NativeLocalHostConnection::select_terminal_effect_retirement(
   location : @host.ClientCheckpointLocator,
   locator_body : Bytes,
   operations : NativeClientJournalOperationAccess,
+  stopped_refusal~ : NativeClientSavedRunState? = None,
 ) -> Result[NativeClientRunRecord?, NativeClientRunJournalIssue] {
   let reads = Some(operations.reads)
   self.journal.transaction_with_reads(
@@ -165,7 +241,12 @@ fn NativeLocalHostConnection::select_terminal_effect_retirement(
       }
       guard selected.publication_binding == Some(binding) &&
         selected.checkpoint is Some(checkpoint) &&
-        checkpoint.state.status == @publication.Cancelled &&
+        checkpoint.state.status ==
+        (if stopped_refusal is Some(_) {
+          @publication.Failed
+        } else {
+          @publication.Cancelled
+        }) &&
         checkpoint.artifact.checkpoint_cid == location.checkpoint_cid &&
         location.matches_active(
           locator_body,
@@ -211,53 +292,60 @@ fn NativeLocalHostConnection::select_terminal_effect_retirement(
         Ok(value) => value
         Err(issue) => return Err(issue)
       }
-      guard run.revision == selected.revision &&
-        unsent_terminal_effect_successor(
+      guard run.revision == selected.revision else { return Ok(None) }
+      let stopped_revision = submitted.restored_state_original.bind(saved => {
+        saved.effect_checkpoint_stopped_revision(checkpoint)
+      })
+      let retired = if stopped_refusal is Some(expected) {
+        stopped_registered_authorization_refusal(
+          run, checkpoint, expected, stopped_revision,
+        )
+      } else {
+        guard unsent_terminal_effect_successor(
           run.revision,
           location.waiting_revision,
-          submitted.restored_state_original.bind(saved => {
-            saved.effect_checkpoint_stopped_revision(checkpoint)
-          }),
+          stopped_revision,
           checkpoint,
         ) else {
-        return Ok(None)
-      }
-      let retired = match
-        (
-          checkpoint.resolution_cid,
-          checkpoint.verified_wire,
-          run.cancellation_head,
-        ) {
-        (Some(cid), Some(wire), None) =>
-          @checkpoint.inspect_stored_checkpoint_decision(
-            wire,
-            native_checkpoint_limits(),
-          )
-          is Ok(decision) &&
-          decision.decision == @checkpoint.Rejected &&
-          decision.checkpoint_cid == location.checkpoint_cid &&
-          decision.resolution_cid == cid
-        (None, None, Some(head)) =>
-          head.observed_revision == run.revision &&
-          self.journal.confirmed_save_cancellation(
-            run,
-            namespace_id,
-            operations.reads,
-          )
-          is Ok(_)
-        (None, None, None) =>
-          @checkpoint.checkpoint_expired_at(
-            checkpoint.artifact,
-            checkpoint.updated_at,
-          ) ==
-          Ok(true) &&
-          native_expired_effect_review_marker(
-            self.database,
-            reads,
-            checkpoint.artifact,
-          )
-          is Ok(true)
-        _ => false
+          return Ok(None)
+        }
+        match
+          (
+            checkpoint.resolution_cid,
+            checkpoint.verified_wire,
+            run.cancellation_head,
+          ) {
+          (Some(cid), Some(wire), None) =>
+            @checkpoint.inspect_stored_checkpoint_decision(
+              wire,
+              native_checkpoint_limits(),
+            )
+            is Ok(decision) &&
+            decision.decision == @checkpoint.Rejected &&
+            decision.checkpoint_cid == location.checkpoint_cid &&
+            decision.resolution_cid == cid
+          (None, None, Some(head)) =>
+            head.observed_revision == run.revision &&
+            self.journal.confirmed_save_cancellation(
+              run,
+              namespace_id,
+              operations.reads,
+            )
+            is Ok(_)
+          (None, None, None) =>
+            @checkpoint.checkpoint_expired_at(
+              checkpoint.artifact,
+              checkpoint.updated_at,
+            ) ==
+            Ok(true) &&
+            native_expired_effect_review_marker(
+              self.database,
+              reads,
+              checkpoint.artifact,
+            )
+            is Ok(true)
+          _ => false
+        }
       }
       if !retired {
         return Ok(None)
@@ -298,6 +386,7 @@ fn NativeLocalHostConnection::retire_terminal_effect_review(
   locator_body : Bytes,
   operations : NativeClientJournalOperationAccess,
   write : @sqlite.NativeStoreWrite,
+  stopped_refusal~ : NativeClientSavedRunState? = None,
 ) -> Result[Unit, NativeClientRunJournalIssue] {
   let run = match
     self.select_terminal_effect_retirement(
@@ -307,6 +396,7 @@ fn NativeLocalHostConnection::retire_terminal_effect_review(
       location,
       locator_body,
       operations,
+      stopped_refusal~,
     ) {
     Ok(Some(value)) => value
     Ok(None) => return Ok(())

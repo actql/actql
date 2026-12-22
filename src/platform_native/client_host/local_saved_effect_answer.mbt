@@ -10,7 +10,7 @@ struct NativeLocalSavedEffectAnswer {
   mut continuation : NativeLocalEffectResumeOriginal?
   mut _retained_publisher : NativeLocalPublisherBinding?
   mut _retained_publication_service : @native_publication.NativeRunPublicationService?
-  mut registered_terminal : NativeClientSavedRunState?
+  mut registered_terminal : RegisteredEffectTerminalObservation?
   mut registered_cancellation : (NativeClientEffectResumeClaim, String)?
   mut rejected_review : (NativeLocalCheckpointSelection, String)?
   mut failed : Bool
@@ -469,10 +469,10 @@ pub async fn[Cause] NativeLocalSavedEffectAnswer::continue_application_in_origin
     }
     let terminal = match require_saved_effect_answer(driven) {
       Some(terminal) => terminal
-      None => self.finish(journal, operation, store, original, now())
+      None => RegisteredTerminalState(self.finish(journal, operation, store, original, now()))
     }
     self.registered_terminal = Some(terminal)
-    Ok(terminal)
+    Ok(terminal.state())
   } catch {
     NativeLocalSavedEffectAnswerStop(issue) => Err(issue)
     SavedEffectApplicationAdmission(issue) =>

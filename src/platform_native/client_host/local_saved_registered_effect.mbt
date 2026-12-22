@@ -323,6 +323,22 @@ async fn NativeLocalSavedEffectFileWork::return_registered_effect_transfer(
 }
 
 ///|
+priv enum RegisteredEffectTerminalObservation {
+  RegisteredTerminalState(NativeClientSavedRunState)
+  RegisteredAuthorizationRefusal(NativeClientSavedRunState)
+}
+
+///|
+fn RegisteredEffectTerminalObservation::state(
+  self : Self,
+) -> NativeClientSavedRunState {
+  match self {
+    RegisteredTerminalState(state) | RegisteredAuthorizationRefusal(state) =>
+      state
+  }
+}
+
+///|
 async fn[Cause] NativeLocalSavedEffectFileWork::check_registered_effect(
   self : Self,
   continuation : NativeLocalEffectResumeOriginal,
@@ -334,15 +350,27 @@ async fn[Cause] NativeLocalSavedEffectFileWork::check_registered_effect(
   rows : Array[NativeRegisteredEffectHttpRow],
   check : NativeRegisteredEffectRead[Bool, Cause],
   physical : NativeRegisteredEffectApplication[Cause],
-) -> Result[NativeClientSavedRunState?, NativeLocalSavedEffectAnswerIssue] noraise {
+  first_check~ : Bool,
+) -> Result[
+  RegisteredEffectTerminalObservation?,
+  NativeLocalSavedEffectAnswerIssue,
+] noraise {
   if !@local.installed_effect_operation_extent_physical(check.extent) {
     return Err(SavedEffectAnswerResume(HostAttestationUnavailable))
   }
   let row = rows[ordinal]
-  let refuse = () => {
+  let refuse = (authorization_before_send : Bool) => {
     continuation
     .retain_registered_target_refusal(operation, rows, self.receipts)
-    .map(value => Some(value))
+    .map(state => {
+      Some(
+        if authorization_before_send {
+          RegisteredAuthorizationRefusal(state)
+        } else {
+          RegisteredTerminalState(state)
+        },
+      )
+    })
     .map_err(issue => SavedEffectAnswerResume(issue))
   }
   // Check current commit and target-read authority before provider I/O,
@@ -364,7 +392,7 @@ async fn[Cause] NativeLocalSavedEffectFileWork::check_registered_effect(
         controlled=operation,
       ) {
       Ok(true) => ()
-      Ok(false) => return refuse()
+      Ok(false) => return refuse(first_check)
       Err(issue) => return Err(SavedEffectAnswerResume(issue))
     }
   }
@@ -389,7 +417,7 @@ async fn[Cause] NativeLocalSavedEffectFileWork::check_registered_effect(
   )
   match checked.bind(value => returned.map(_ => value)) {
     Ok(true) => Ok(None)
-    Ok(false) => refuse()
+    Ok(false) => refuse(false)
     Err(issue) => Err(SavedEffectAnswerResume(issue))
   }
 }
@@ -560,7 +588,11 @@ async fn[Cause] NativeLocalSavedEffectFileWork::check_registered_unsent(
   first : Int32,
   rows : Array[NativeRegisteredEffectHttpRow],
   physical : NativeRegisteredEffectApplication[Cause],
-) -> Result[NativeClientSavedRunState?, NativeLocalSavedEffectAnswerIssue] noraise {
+  untouched~ : Bool,
+) -> Result[
+  RegisteredEffectTerminalObservation?,
+  NativeLocalSavedEffectAnswerIssue,
+] noraise {
   if physical.member_check is Some(check) {
     let row = rows[first]
     guard row.resource == check.resource else {
@@ -568,7 +600,16 @@ async fn[Cause] NativeLocalSavedEffectFileWork::check_registered_unsent(
     }
     match
       self.check_registered_effect(
-        continuation, policy, operation, ledger, run_id, first, rows, check, physical,
+        continuation,
+        policy,
+        operation,
+        ledger,
+        run_id,
+        first,
+        rows,
+        check,
+        physical,
+        first_check=untouched && first == 0,
       ) {
       Ok(None) => ()
       result => return result
@@ -583,8 +624,16 @@ async fn[Cause] NativeLocalSavedEffectFileWork::check_registered_unsent(
       }
       match
         self.check_registered_effect(
-          continuation, policy, operation, ledger, run_id, ordinal, rows, check,
+          continuation,
+          policy,
+          operation,
+          ledger,
+          run_id,
+          ordinal,
+          rows,
+          check,
           physical,
+          first_check=untouched && ordinal == 0 && physical.member_check is None,
         ) {
         Ok(None) => ()
         result => return result
@@ -603,7 +652,10 @@ async fn[Cause] NativeLocalSavedEffectFileWork::drive_registered_rows(
   operation : NativeLocalStoreOperation,
   physical : NativeRegisteredEffectApplication[Cause],
   row_count : Int32,
-) -> Result[NativeClientSavedRunState?, NativeLocalSavedEffectAnswerIssue] noraise {
+) -> Result[
+  RegisteredEffectTerminalObservation?,
+  NativeLocalSavedEffectAnswerIssue,
+] noraise {
   guard @publication.run_definition_run_id(original.materials.run_definition)
     is Ok(run_id) &&
     self.ledger is Some(ledger) else {
@@ -681,7 +733,15 @@ async fn[Cause] NativeLocalSavedEffectFileWork::drive_registered_rows(
         }
         match
           self.check_registered_unsent(
-            continuation, policy, operation, ledger, run_id, ordinal, rows, physical,
+            continuation,
+            policy,
+            operation,
+            ledger,
+            run_id,
+            ordinal,
+            rows,
+            physical,
+            untouched=member_progress.rows.all(state => state is ItemUnattempted),
           ) {
           Ok(None) => checked_targets = true
           result => return result
@@ -800,13 +860,13 @@ async fn[Cause] NativeLocalSavedEffectFileWork::drive_registered_rows(
         rows,
         self.receipts,
       )
-      .map(value => Some(value))
+      .map(state => Some(RegisteredTerminalState(state)))
       .map_err(issue => SavedEffectAnswerResume(issue))
     SetSucceeded => Ok(None)
     SetNeedsReconciliation =>
       continuation
       .retain_registered_effect_unknown(operation, effect_id, rows)
-      .map(value => Some(value))
+      .map(state => Some(RegisteredTerminalState(state)))
       .map_err(issue => SavedEffectAnswerResume(issue))
     SetRunning =>
       Err(

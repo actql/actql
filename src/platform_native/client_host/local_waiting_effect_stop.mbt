@@ -184,10 +184,10 @@ pub fn NativeLocalSavedEffectAnswer::observe_returned_registered_effect_stop(
               current,
               operations,
             )
-          (None, Some(expected)) =>
+          (None, Some(terminal)) =>
             host.journal
             .retain_registered_effect_stop(
-              selected, expected, current, operations,
+              selected, terminal.state(), current, operations,
             )
             .map(value => Some(value))
           (None, None) => Ok(None)
