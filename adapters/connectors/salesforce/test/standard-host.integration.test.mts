@@ -39,7 +39,8 @@ import {INSTALLED_SALESFORCE_SOURCE_VERSION,
   '../host/installed-salesforce-source.mjs';
 import {numberText, openSalesforceEffectSiteFixture} from
   './salesforce-effect-site.fixture.mjs';
-import {adoptHttpsSiteForTest, withHttpsSiteSourceFixture} from '../../../../scripts/fixtures/native-https-site-adoption.mjs';
+import {adoptHttpsSiteForTest, withHttpsSiteSourceFixture, withHttpsSiteSourceInventoryFixture} from
+  '../../../../scripts/fixtures/native-https-site-adoption.mjs';
 import {numberProgram, openAdoptedSalesforceHttps, salesforceLocalPackage, salesforceSourceRealization} from
   './adopted-salesforce-source.fixture.mjs';
 
@@ -270,8 +271,8 @@ async function installation(t: TestContext, {readable = ['Test_Record__c'], adop
   const profilePath = join(root, 'source-profile.json');
   await writeFile(profilePath, JSON.stringify(profile));
   const secondProfilePath = join(root, 'source-profile-other.json');
+  const secondSitePath = join(root, 'salesforce-site-other.json');
   if (secondInstallation) {
-    const secondSitePath = join(root, 'salesforce-site-other.json');
     await writeFile(secondSitePath, JSON.stringify({...siteDocument,
       siteKey: 'salesforce-site-other',
       journalRoot: join(root, 'credential-journal-other')}));
@@ -362,13 +363,21 @@ async function installation(t: TestContext, {readable = ['Test_Record__c'], adop
   let adoption: Promise<{directory: string; account: Buffer}> | undefined;
   const adoptInstalledSource = async (site = siteDocument) => {
     const directory = join(root, 'adopted');
-    const environment = await withHttpsSiteSourceFixture({profilePath,
-      packageDirectory: fileURLToPath(salesforceLocalPackage), principalId: owner, resolveSecret: secret},
-    source => source.environmentWire);
+    const fixture = {profilePath, packageDirectory: fileURLToPath(salesforceLocalPackage),
+      principalId: owner, resolveSecret: secret};
+    const environment = secondInstallation
+      ? await withHttpsSiteSourceInventoryFixture(fixture, [secondProfilePath], source => source.environmentWire)
+      : await withHttpsSiteSourceFixture(fixture, source => source.environmentWire);
+    const additionalSources = secondInstallation ? [{
+      profile: JSON.parse(await readFile(secondProfilePath, 'utf8')),
+      site: JSON.parse(await readFile(secondSitePath, 'utf8')),
+      siteFile: basename(secondSitePath), sourceConnection: connection, resources: ['Other_Record__c'],
+    }] : [];
     const account = await adoptHttpsSiteForTest({directory,
       profile: JSON.parse(await readFile(profilePath, 'utf8')), site, environment,
       realization: salesforceSourceRealization, sourceConnection: connection, resources: adoptedReadable,
-      results: adoptedResults, resultBytes: adoptedResultBytes, siteFile: basename(sitePath), principal: owner});
+      results: adoptedResults, resultBytes: adoptedResultBytes, siteFile: basename(sitePath), principal: owner,
+      additionalSources, sourceInOperatorConfig: secondInstallation});
     return {directory, account};
   };
   const adopt = (site?: typeof siteDocument) => adoption ??= adoptInstalledSource(site);
@@ -773,122 +782,71 @@ testAdoptedSource('two Salesforce views retain a joined public Result', async (t
   assert.equal(setup.org.seen.length, requests);
 });
 
-test('two installed Salesforce sources retain exact Join input ports',
-  async t => {
-    const observations: Observation[] = [];
+for (const secondInstallation of [true, false]) {
+  testAdoptedSource(secondInstallation ? 'two installed Salesforce sources retain exact Join input ports'
+    : 'one Salesforce view can fill two distinct acquisition slots', async (t, transport) => {
     const setup = await installation(t, {
-      readable: ['Test_Record__c', 'Other_Record__c'],
-      sourceResources: ['Test_Record__c'],
-      writableObjects: ['Other_Record__c'], retainedRelationOutput: true,
-      secondInstallation: true,
-      recordsByResource: {Other_Record__c: otherViewRecords},
+      secondInstallation,
+      ...(secondInstallation ? {readable: ['Test_Record__c', 'Other_Record__c'],
+        writableObjects: ['Other_Record__c'], recordsByResource: {Other_Record__c: otherViewRecords}} : {}),
+      adoptedResults: twoViewResultNames,
     });
     await setup.publish();
-    const {client, close} = await setup.open({authorization:
-      checkpointAuthorization({
-        observe(name: string, detail: ObservationDetails) { observations.push({name, detail}); },
-      })});
+    const {directory} = await setup.adopt();
+    const cleanups: Parameters<LocalRunObserver>[1][] = [];
+    const {client, close} = await setup.openAdopted(transport, (name, detail) => {
+      if (name === 'dispatch_cleanup_completed') cleanups.push(detail);
+    });
     const document = twoViewJoinProgram();
-    document.id = 'salesforce-two-installations-join';
-    document.stages[1].inputs.remote!.connector = 'crm-other';
-    const requestId = 'salesforce-two-installations-join';
-    const submissionRef = client.newSubmission({nonce: requestId});
-    const execution = await client.startSource(JSON.stringify(document),
-      {format: 'json', submissionRef});
+    document.id = secondInstallation ? 'salesforce-two-installations-join' : 'salesforce-repeat-view-join';
+    if (secondInstallation) document.stages[1].inputs.remote!.connector = 'crm-other';
+    else document.stages[1].inputs.remote!.resource = 'Test_Record__c';
+    const source = JSON.stringify(document);
+    const submissionRef = client.newSubmission({nonce: document.id});
+    const execution = await client.startSource(source, {format: 'json', submissionRef});
     const state = await execution.wait();
-    assert.equal(state.status, 'succeeded', JSON.stringify({state,
-      failures: observations.filter(item => item.name === 'dispatch_failed')}));
-    assert.deepEqual(await execution.result('joined').all(), [
+    assert.equal(state.status, 'succeeded', JSON.stringify(state));
+    const joined = secondInstallation ? [
       {key: 'key-1', left_name: 'record-1', right_name: 'other-1'},
       {key: 'key-3', left_name: 'record-3', right_name: 'other-3'},
+    ] : [
+      {key: 'key-1', left_name: 'record-1', right_name: 'record-1'},
+      {key: 'key-2', left_name: 'record-2', right_name: 'record-2'},
+      {key: 'key-3', left_name: 'record-3', right_name: 'record-3'},
+    ];
+    const expected = {
+      joined,
+      consumed_a: joined.map(({key, left_name}) => ({key, left_name})),
+      consumed_b: joined.map(({key, right_name}) => ({key, right_name})),
+    };
+    for (const [name, rows] of Object.entries(expected)) {
+      assert.deepEqual(await execution.result(name).all(), rows, name);
+    }
+    const rightResource = secondInstallation ? 'Other_Record__c' : 'Test_Record__c';
+    assert.deepEqual(setup.queries().map(request => new URL(request.path!, setup.org.origin).searchParams.get('q')), [
+      'SELECT Id,Name,External_Key__c FROM Test_Record__c',
+      `SELECT Id,Name,External_Key__c FROM ${rightResource}`,
     ]);
-    assert.deepEqual(await execution.result('consumed_a').all(), [
-      {key: 'key-1', left_name: 'record-1'},
-      {key: 'key-3', left_name: 'record-3'},
-    ]);
-    assert.deepEqual(await execution.result('consumed_b').all(), [
-      {key: 'key-1', right_name: 'other-1'},
-      {key: 'key-3', right_name: 'other-3'},
-    ]);
-    assert.equal(setup.queries().length, 2);
-    assert.deepEqual(observations.filter(item => item.name ===
-      'acquisition_completed').map(item => item.detail.task), [0, 1]);
-    const resent = await client.startSource(JSON.stringify(document),
-      {format: 'json', submissionRef});
+    const requests = setup.org.seen.length;
+    const resent = await client.startSource(source, {format: 'json', submissionRef});
     assert.deepEqual(resent.ref, execution.ref);
-    assert.equal(setup.queries().length, 2);
+    assert.equal(setup.org.seen.length, requests);
     await close();
-    assertRetainedFileOutputs(observations, execution.ref);
-    const reopened = await setup.open({authorization:
-      checkpointAuthorization()});
-    const attached = await reopened.client.attach(execution.ref);
-    assert.deepEqual(await attached.result('joined').all(), [
-      {key: 'key-1', left_name: 'record-1', right_name: 'other-1'},
-      {key: 'key-3', left_name: 'record-3', right_name: 'other-3'},
-    ]);
-    assert.equal(setup.queries().length, 2);
-  });
 
-test('one Salesforce view can fill two distinct acquisition slots',
-  async t => {
-    const observations: Observation[] = [];
-    const setup = await installation(t, {retainedRelationOutput: true});
-    await setup.publish();
-    const {client, close} = await setup.open({authorization: checkpointAuthorization({
-      observe(name: string, detail: ObservationDetails) { observations.push({name, detail}); },
-    })});
-    const document = twoViewJoinProgram();
-    document.id = 'salesforce-repeat-view-join';
-    document.stages[1].inputs.remote!.resource = 'Test_Record__c';
-    const submissionRef = client.newSubmission({nonce: 'salesforce-repeat-view-join'});
-    const execution = await client.startSource(JSON.stringify(document),
-      {format: 'json', submissionRef});
-    const state = await execution.wait();
-    assert.equal(state.status, 'succeeded', JSON.stringify({state,
-      failures: observations.filter(item => item.name === 'dispatch_failed')}));
-    assert.deepEqual(await execution.result('joined').all(), [
-      {key: 'key-1', left_name: 'record-1', right_name: 'record-1'},
-      {key: 'key-2', left_name: 'record-2', right_name: 'record-2'},
-      {key: 'key-3', left_name: 'record-3', right_name: 'record-3'},
-    ]);
-    assert.deepEqual(await execution.result('consumed_a').all(), [
-      {key: 'key-1', left_name: 'record-1'},
-      {key: 'key-2', left_name: 'record-2'},
-      {key: 'key-3', left_name: 'record-3'},
-    ]);
-    assert.deepEqual(await execution.result('consumed_b').all(), [
-      {key: 'key-1', right_name: 'record-1'},
-      {key: 'key-2', right_name: 'record-2'},
-      {key: 'key-3', right_name: 'record-3'},
-    ]);
-    assert.deepEqual(observations.filter(item => item.name ===
-      'acquisition_completed').map(item => item.detail.task), [0, 1]);
-    assert.equal(setup.queries().length, 2);
-    const resent = await client.startSource(JSON.stringify(document),
-      {format: 'json', submissionRef});
-    assert.deepEqual(resent.ref, execution.ref);
-    assert.equal(setup.queries().length, 2);
-    await close();
-    assertRetainedFileOutputs(observations, execution.ref);
-    const reopened = await setup.open({authorization: checkpointAuthorization()});
+    // The shared cooperative Source test checks both original JOIN slots.
+    assert.equal(cleanups.length, 1);
+    assert.deepEqual(cleanups[0]!.ref, execution.ref);
+    assert.equal(cleanups[0]!.resourceUsage?.holdings, '0');
+    await assertRetainedTwoViewResults(directory, execution.ref);
+    const reopened = await setup.openAdopted(transport === 'https' ? 'local' : 'https');
     const attached = await reopened.client.attach(execution.ref);
-    assert.deepEqual(await attached.result('joined').all(), [
-      {key: 'key-1', left_name: 'record-1', right_name: 'record-1'},
-      {key: 'key-2', left_name: 'record-2', right_name: 'record-2'},
-      {key: 'key-3', left_name: 'record-3', right_name: 'record-3'},
-    ]);
-    assert.deepEqual(await attached.result('consumed_a').all(), [
-      {key: 'key-1', left_name: 'record-1'},
-      {key: 'key-2', left_name: 'record-2'},
-      {key: 'key-3', left_name: 'record-3'},
-    ]);
-    assert.deepEqual(await attached.result('consumed_b').all(), [
-      {key: 'key-1', right_name: 'record-1'},
-      {key: 'key-2', right_name: 'record-2'},
-      {key: 'key-3', right_name: 'record-3'},
-    ]);
-    assert.equal(setup.queries().length, 2);
+    assert.deepEqual(attached.ref, execution.ref);
+    for (const [name, rows] of Object.entries(expected)) {
+      assert.deepEqual(await attached.result(name).all(), rows, name);
+    }
+    assert.equal(setup.org.seen.length, requests);
   });
+}
 
 test('two-view capture stays owned when cancellation precedes the second read',
   async t => {
