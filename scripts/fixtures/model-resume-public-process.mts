@@ -352,6 +352,13 @@ if (!existsSync(path('keys.json'))) {
 const keys = read<{reviewerPrivate: string; reviewerPublic: string; hostPrivate: string}>('keys.json');
 const signer: CheckpointSigner = {keyId: 'model-reviewer-key', reviewerId: 'model-reviewer',
   sign: bytes => sign(null, bytes, keys.reviewerPrivate)};
+function checkpointSigner(): CheckpointSigner {
+  if (!options.adopted) return signer;
+  const {native: {model_reviewer: {key_id: keyId, reviewer_id: reviewerId}}} =
+    read<{native: {model_reviewer: {key_id: string; reviewer_id: string}}}>('host/source/model-reviewer.json');
+  const privateKey = readFileSync(path(`host/source/${keyId}.pem`));
+  return {keyId, reviewerId, sign: bytes => sign(null, bytes, privateKey)};
+}
 let base = JSON.parse(readFileSync(runtime.environment, 'utf8'));
 let hostLookupExecutionPolicy: EmbeddedHostInstallation['hostLookupExecutionPolicy'];
 let projectModelTransferBytes: ((attempts: bigint) => bigint) | undefined;
@@ -1355,7 +1362,7 @@ const execute = async () => { try {
       const kind = 'model_invocation';
       const summary = read<CheckpointSummary>(`${kind}-summary.json`);
       resolution = await client!.resolveCheckpoints([{checkpoint: summary,
-        decision: phase === 'reject' ? 'rejected' : 'approved'}], {signer});
+        decision: phase === 'reject' ? 'rejected' : 'approved'}], {signer: checkpointSigner()});
       save(`${kind}-signed.json`, resolution.signed);
       assert.equal(resolution.results[0].status, 'committed');
     } else if (phase === 'duplicate') {

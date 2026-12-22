@@ -1527,7 +1527,7 @@ test('public Model: immediate running cancellation waits for stop and retains th
 
 for (const transport of ['local', 'https']) {
   test(`public Model ${transport}: consecutive approvals resume distinct scopes of one combined Run`, async t => {
-    const f = await fixture(t, {transport, secondModelScope: true});
+    const f = await fixture(t, {transport, secondModelScope: true, adopted: transport === 'local'});
     const first = f.phase('wait');
     assertSends(f, []);
     const waiting = f.phase('approve-then-wait');

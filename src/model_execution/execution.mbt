@@ -374,6 +374,45 @@ fn advance_model(
   quantum : Int32,
   reader : @bounded.Reader,
 ) -> @bounded.KernelStep[ModelCaptureBundle, ModelExecutionIssue] {
+  // The admitted response is already owned by Core. Spend this quantum on
+  // its bounded cursors without a Host Read and scheduler yield per unit.
+  // Entry, physical polling, and settlement still return to their owners.
+  let mut used = 0
+  while true {
+    let step = advance_model_step(state, quantum - used, reader)
+    match step {
+      @bounded.Continue(1, 1) => {
+        used += 1
+        if used == quantum ||
+          state.progress.settlement is Some(_) ||
+          !(state.progress.phase
+          is (DecodePhysicalResponse(_, _, _)
+          | CheckPhysicalMetadata(_, _, _, _)
+          | CheckResponse(_, _, _, _)
+          | RestoreResponse(_, _, _)
+          | PrepareEvidence(_))) {
+          return @bounded.Continue(used, used)
+        }
+      }
+      @bounded.Continue(progress, work) =>
+        return @bounded.Continue(used + progress, used + work)
+      @bounded.Complete(value, progress, work) =>
+        return @bounded.Complete(value, used + progress, used + work)
+      @bounded.Failed(issue, progress, work) =>
+        return @bounded.Failed(issue, used + progress, used + work)
+      @bounded.Stopped(reason, progress, work) =>
+        return @bounded.Stopped(reason, used + progress, used + work)
+    }
+  }
+  @bounded.Failed(InvalidLimits, 0, 0)
+}
+
+///|
+fn advance_model_step(
+  state : ModelState,
+  quantum : Int32,
+  reader : @bounded.Reader,
+) -> @bounded.KernelStep[ModelCaptureBundle, ModelExecutionIssue] {
   if state.progress.phase is FailAfterSettlement {
     guard state.progress.settlement is None &&
       state.progress.call is None &&

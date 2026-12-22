@@ -24,6 +24,28 @@ fn install_saved_chat_response_fixture(
 }
 
 ///|
+test "saved Chat uses the response quantum and still waits for the same settlement" {
+  let body =
+    #|{"id":"original-request","model":"original-model","usage":{"prompt_tokens":3,"completion_tokens":2},"choices":[{"index":0,"message":{"role":"assistant","content":"{\"reason\":null,\"risk\":\"high\"}"},"finish_reason":"stop"}]}
+  let fixture = raw_save_fixture()
+  install_saved_chat_response_fixture(fixture, body)
+  let active = fixture.active
+  guard advance(active, 32).unwrap() is Continue(work~) else {
+    abort("the admitted response starts its bounded decode")
+  }
+  assert_eq(work - fixture.work, 32L)
+  guard encoded_finish(active, 32, work) is Settling(0, work=settled) else {
+    abort("the same entered call must wait for settlement")
+  }
+  guard advance(active, 32).unwrap() is Settling(0, work=observed) else {
+    abort("more compute cannot acknowledge the settlement")
+  }
+  assert_eq(observed, settled)
+  assert_eq(fixture.calls.val, 1)
+  async_io_stop_and_cleanup(active)
+}
+
+///|
 test "raw Chat shape refusal retains independently observed usage and cleanup responsibility" {
   for
     body in [
