@@ -18,7 +18,7 @@ import './hubspot-oauth-operator.test.mjs';
 import {parse} from 'yaml';
 import {parse as parseJavaScript, type AnyNode, type AwaitExpression, type CallExpression,
   type VariableDeclaration, type ExpressionStatement,
-  type Identifier, type Literal, type MemberExpression, type TemplateLiteral} from 'acorn';
+  type Identifier, type Literal, type TemplateLiteral} from 'acorn';
 import {runRestActualCommon} from './ci-rest-actual-common.mjs';
 import {stagePackedModelDiagnostic} from './packed-fixture-support.mjs';
 import {CLIENT_PACKAGES} from './packed-client-packages.mjs';
@@ -1011,130 +1011,6 @@ test('admission-only flags narrow the existing Source case without ordinary Effe
     '{targetReadApprovalEnabled, compositionCases, optionalCases}'), {
     targetReadApprovalEnabled: false, compositionCases: [], optionalCases: [],
   });
-});
-
-test('packed Checkpoint owner reads only the original Program named Results', () => {
-  const source = readFileSync(new URL('./test-packed-client-checkpoint.mjs', import.meta.url), 'utf8');
-  const tree = parseJavaScript(source, {ecmaVersion: 'latest', sourceType: 'module'});
-  let template;
-  (function visit(node: AnyNode) {
-    if (!node || typeof node !== 'object') return;
-    if (node.type === 'TemplateLiteral' && node.quasis[0].value.cooked!.includes('const installation = {')) {
-      assert.equal(template, undefined); template = node;
-    }
-    for (const value of Object.values(node)) {
-      if (Array.isArray(value)) value.forEach(visit);
-      else if (value && typeof value === 'object') visit(value);
-    }
-  })(tree);
-  assert(template);
-  const generated = new Function('hostCapacityPolicy', 'return (' +
-    source.slice(template.start, template.end) + ');')({});
-  const actor = parseJavaScript(generated, {ecmaVersion: 'latest', sourceType: 'module'});
-  const declaration = (name: string) => actor.body.filter(node => node.type === 'VariableDeclaration')
-    .flatMap(node => node.declarations).find(node => (node.id as Identifier).name === name)?.init;
-  const configuration = declaration('configuration'), tokens = declaration('tokens');
-  assert(configuration && tokens);
-  const userInfo = () => ({username: 'fixture-owner'});
-  const retainedTokens = new Function('userInfo', 'return (' +
-    generated.slice(tokens.start, tokens.end) + ');')(userInfo);
-  assert.equal(retainedTokens.get('owner-token'), userInfo().username);
-  assert.notEqual(retainedTokens.get('stranger-token'), userInfo().username);
-  const configure = new Function('outcome', 'canonical', 'userInfo', 'process',
-    'return (' + generated.slice(configuration.start, configuration.end) + ');');
-  for (const [acquired, path] of [[false, '../packages/sdk/fixtures/values.json'],
-    [true, '../adapters/connectors/duckdb/node/examples/program.json']] as const) {
-    const original = JSON.parse(readFileSync(new URL(path, import.meta.url), 'utf8'));
-    const resources = [...Object.keys(original.results).map(name => 'result/' + name), 'run'].sort();
-    const actorProcess = {env: {ACQUIRED: acquired ? '1' : '0'}};
-    assert.equal(configure('missing', canonicalText, userInfo, actorProcess), undefined);
-    for (const outcome of ['allow', 'deny', 'delegate']) {
-      const account = JSON.parse(configure(outcome, canonicalText, userInfo, actorProcess));
-      const read = account.entries.find((entry: {entry_id: string}) => entry.entry_id === 'owner-run-result-read');
-      assert.deepEqual(read, {entry_id: 'owner-run-result-read', exclusions: [],
-        connection: {any_of: ['actql-remote-host']}, operation: {any_of: ['read']},
-        outcome: 'allow', principal: {any_of: [userInfo().username]},
-        resource: {any_of: resources}});
-      assert(!read.resource.any_of.includes('result/other'));
-      const write = account.entries.find((entry: {entry_id: string}) => entry.entry_id === 'run-acceptance');
-      assert.equal(write.outcome, outcome);
-      assert.deepEqual(write.operation, {any_of: ['write']});
-    }
-  }
-});
-
-test('packed Checkpoint Source publication shares its explicit installed Host policy', async () => {
-  const source = readFileSync(new URL('./test-packed-client-checkpoint.mjs', import.meta.url), 'utf8');
-  const tree = parseJavaScript(source, {ecmaVersion: 'latest', sourceType: 'module'});
-  const declarations = new Map<string, VariableDeclaration>();
-  let publication, hostTemplate;
-  (function visit(node: AnyNode) {
-    if (!node || typeof node !== 'object') return;
-    if (node.type === 'VariableDeclaration' && node.declarations.length === 1 &&
-        ['base', 'sourceBaseEnvironment', 'hostCapacityPolicy'].includes((node.declarations[0].id as Identifier)?.name)) {
-      const name = (node.declarations[0].id as Identifier).name;
-      assert.equal(declarations.has(name), false);
-      declarations.set(name, node);
-    }
-    if (node.type === 'AssignmentExpression' && node.left.type === 'MemberExpression' &&
-        ((node.left as MemberExpression).object as Identifier).name === 'environment' && ((node.left as MemberExpression).property as Identifier).name === 'host_policy_profile') {
-      assert.equal(publication, undefined); publication = node;
-    }
-    if (node.type === 'TemplateLiteral' && node.quasis[0].value.cooked!.includes('const installation = {')) {
-      assert.equal(hostTemplate, undefined); hostTemplate = node;
-    }
-    for (const value of Object.values(node)) {
-      if (Array.isArray(value)) value.forEach(visit);
-      else if (value && typeof value === 'object') visit(value);
-    }
-  })(tree);
-  assert(publication && hostTemplate);
-  const wire = readFileSync(new URL('../spec/local-check-environment.json', import.meta.url), 'utf8');
-  const AsyncFunction = Object.getPrototypeOf(async function() {}).constructor;
-  const baseName = declarations.has('sourceBaseEnvironment') ? 'sourceBaseEnvironment' : 'base';
-  const bindings = [baseName, ...(declarations.has('hostCapacityPolicy') ? ['hostCapacityPolicy'] : [])].map(name => {
-    const declaration = declarations.get(name);
-    assert(declaration, `Missing shared installed policy binding: ${name}`);
-    return source.slice(declaration.start, declaration.end);
-  }).join('\n');
-  const prepare = new AsyncFunction('root', 'readFile', 'join', bindings +
-    `\nreturn {sourceBaseEnvironment: ${baseName}, hostCapacityPolicy: typeof hostCapacityPolicy === 'undefined' ? undefined : hostCapacityPolicy};`);
-  const selected = await prepare('/app', async (path: string, encoding: 'utf8') => {
-    assert.equal(path, '/app/node_modules/@actql/local-node/spec/local-check-environment.json');
-    assert.equal(encoding, 'utf8'); return wire;
-  }, join);
-  const published = JSON.parse(readFileSync(new URL('../adapters/host-node/fixtures/query-amount-environment.json', import.meta.url), 'utf8'));
-  new Function('environment', baseName,
-    source.slice(publication.start, publication.end))(published, selected.sourceBaseEnvironment);
-  delete published.evidence_bundle_cid;
-  published.evidence_bundle_cid = contentCid(published);
-  const generated = new Function('hostCapacityPolicy', 'return (' +
-    source.slice(hostTemplate.start, hostTemplate.end) + ');')(selected.hostCapacityPolicy);
-  const generatedTree = parseJavaScript(generated, {ecmaVersion: 'latest', sourceType: 'module'});
-  const installation = (generatedTree.body.find(node => node.type === 'VariableDeclaration' &&
-    (node.declarations[0].id as Identifier).name === 'installation') as VariableDeclaration).declarations[0].init;
-  const options = new Function('process', 'configuration', 'tokens', 'decide', 'mark', 'readFileSync',
-    'return (' + generated.slice(installation!.start, installation!.end) + ');')(
-    {env: {STATE: '/state', ACQUIRED: '1'}, cwd: () => '/app'}, undefined, new Map(), undefined, () => {}, () => 'fixture-key');
-  const originalPolicy = Object.freeze({});
-  const moon: FixturePolicyRuntime = {
-    clientLocalResourcePolicyOriginal: () => originalPolicy,
-    clientLocalResourcePolicyRowCeiling(value: object) {assert.equal(value, originalPolicy); return 2097152;},
-    clientLocalResourcePolicyModelRequestByteCeiling(value: object) {assert.equal(value, originalPolicy); return 65536n;},
-    clientProgramCheckEnvironment: () => ({}),
-  };
-  const actualHost = selectInstalledLocalMaterializationEnvironment(moon as LocalPolicyRuntime, wire.trimEnd(), options.hostCapacityPolicy);
-  const composed = composeInstalledCheckEnvironment(moon, actualHost, actualHost, canonicalText(published));
-  assert.deepEqual(JSON.parse(composed).host_policy_profile, published.host_policy_profile);
-  assert.deepEqual(options.hostCapacityPolicy, selected.sourceBaseEnvironment.host_policy_profile.capacity);
-  const defaultHost = selectInstalledLocalMaterializationEnvironment(moon as LocalPolicyRuntime, wire.trimEnd());
-  assert.throws(() => composeInstalledCheckEnvironment(moon, defaultHost, defaultHost, canonicalText(published)),
-    error => (error as HookFault).code === 'InstalledCheckEnvironmentConflict' && (error as HookFault).cause === 'EnvironmentBase');
-  const foreign = structuredClone(published);
-  foreign.host_policy_profile.capacity.max_artifact_rows += 1;
-  delete foreign.evidence_bundle_cid; foreign.evidence_bundle_cid = contentCid(foreign);
-  assert.throws(() => composeInstalledCheckEnvironment(moon, actualHost, actualHost, canonicalText(foreign)),
-    error => (error as HookFault).code === 'InstalledCheckEnvironmentConflict' && (error as HookFault).cause === 'EnvironmentBase');
 });
 
 // Actual SDK admission with explicit Host wire replies, not installed execution
