@@ -425,6 +425,8 @@ pub fn Store::retire_terminal_effect_ciphertext_in_journal_write(
   _crypto : @signature.Library,
   _key : Bytes,
   _fund : (PrivateEvidenceCustodyConstruction) -> Bool,
+  retain_review~ : Bool = false,
 ) -> Result[Unit, NativePublicationStoreIssue] {
+  ignore(retain_review)
   Err(UnsupportedTarget)
 }
