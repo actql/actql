@@ -156,7 +156,7 @@ fn LocalCommandResultOriginal::deliver(
     }
   }
   if !current() {
-    stop("LocalReadAuthorizationDenied")
+    stop("ResultAccessDenied")
   }
   let geometry = binding.saved_result_delivery_geometry(max_output)
   let material = if table {

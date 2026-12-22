@@ -552,7 +552,9 @@ fn local_saved_result_issue(issue : LocalSavedResultIssue) -> String {
   match issue {
     SavedResultInvalidChunkBound => "InvalidLocalReadSelection"
     SavedResultUnavailable => "LocalResultPublicationUnavailable"
-    SavedResultAccessDenied => "LocalReadAuthorizationDenied"
+    SavedResultAccessDenied
+    | SavedResultStorageFailure(SavedResultScope(AccountChangedInPlace)) =>
+      "ResultAccessDenied"
     SavedResultAttemptUnresolved | SavedResultAttemptClosed =>
       "LocalReadAttemptAlreadyStarted"
     SavedResultOriginalMismatch => "LocalReadOriginalMismatch"

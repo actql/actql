@@ -135,14 +135,9 @@ fn[I] return_request_query_construction_workspace(
     r - retained_workspace,
     e - execution_workspace,
   )
-  guard owner.phase == Selecting &&
-    owner.input is Some(original) &&
-    physical_equal(original, input) &&
-    owner.compiled_program is Some(body) &&
-    physical_equal(body, prepared) &&
-    owner.program_capacity is Some(original_capacity) &&
-    physical_equal(original_capacity, capacity) &&
-    owner.program_domain_quote == Some((r, e)) else {
+  // The original current callback may end selection. While selection still
+  // owns this quote, the Request cannot replace its input, program or capacity.
+  guard owner.phase == Selecting && owner.program_domain_quote == Some((r, e)) else {
     raise Preparation(ForeignOriginal)
   }
   match result {

@@ -18,7 +18,7 @@ fn local_read_issue(issue : @local_host.NativeLocalReadBindingIssue) -> String {
     Journal(CapacityExceeded) => "LocalReadCapacityExceeded"
     Journal(ForeignRun) => "LocalReadOriginalMismatch"
     AuthorizationDenied | Journal(AuthorizationDenied) =>
-      "LocalReadAuthorizationDenied"
+      "ResultAccessDenied"
     Disabled => "LocalReadDisabled"
     PolicyExpired => "LocalReadPolicyExpired"
     PolicyNotSelected => "LocalReadPolicyNotSelected"
@@ -294,7 +294,7 @@ fn prepare_local_saved_read(
   // This is still a Run observation. The committed Result below is
   // needed to bind the finite selection before checking its Account role.
   if !run_current() {
-    stop("LocalReadAuthorizationDenied")
+    stop("ResultAccessDenied")
   }
   let store = owner.open_captured_reference_store(
     host,
