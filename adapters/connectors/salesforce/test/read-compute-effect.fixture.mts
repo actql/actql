@@ -38,7 +38,7 @@ import {openSalesforceEffectSiteFixture} from
   './salesforce-effect-site.fixture.mjs';
 
 import {readComputeEffectProgram, storedRecords, type ProgramOptions} from './read-compute-effect.program.fixture.mjs';
-export {expectedBodies, expectedOrgAfterSuccess, expectedUpdates, fourRecords,
+export {expectedBodies, expectedUpdates, fourRecords,
   readComputeEffectProgram, storedRecords} from './read-compute-effect.program.fixture.mjs';
 
 type SiteFixtureOptions = Parameters<typeof openSalesforceEffectSiteFixture>[1];

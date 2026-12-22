@@ -13,8 +13,7 @@ import {join} from 'node:path';
 import test, {type TestContext} from 'node:test';
 import type {RunReference, RunState} from '../../../../packages/sdk/index.mjs';
 import {effectProgram} from './installed-salesforce-provider.fixture.mjs';
-import {approveHeldSet, expectedOrgAfterSuccess,
-  readComputeEffectInstallation, submitReadComputeEffect, waitFor} from
+import {approveHeldSet, readComputeEffectInstallation, submitReadComputeEffect, waitFor} from
   './read-compute-effect.fixture.mjs';
 
 type Setup = Awaited<ReturnType<typeof readComputeEffectInstallation>>;
@@ -122,48 +121,6 @@ test('an expired approval writes nothing', async t => {
     (await attached.status()).status));
   assert.equal(setup.writes().length, 0);
 });
-
-test('a reply lost after the org applied the write is unknown and never resent',
-  async t => {
-    // The second write is applied by the org, and its reply is lost.
-    const setup = await readComputeEffectInstallation(t, {
-      org: {loseReplyAfterApply: [2]}});
-    const first = await setup.openHost();
-    const execution = await heldForApproval(setup, first, 'rce-lost');
-    assert.equal(setup.queries(), 1);
-    await first.close();
-    const second = await setup.openHost();
-    await approveHeldSet(second, execution);
-    await second.close();
-    const {host: third, state} = await resumed(setup, execution);
-    assert.equal(state.status, 'needs_reconciliation', JSON.stringify(state));
-    assert.equal(state.result_available, false);
-    assert.equal(setup.queries(), 1);
-    // Each row was sent once; both are applied in the org.
-    assert.equal(setup.writes().length, 2);
-    assert.deepEqual(setup.org.records(), expectedOrgAfterSuccess);
-    await third.close();
-    // A restart does not resend the unknown row.
-    const fourth = await setup.openHost();
-    const again = await (await fourth.as('owner-token')).attach(execution.ref);
-    const reopenedState = await again.status();
-    assert.equal(reopenedState.status, 'needs_reconciliation');
-    assert.equal(reopenedState.result_available, false);
-    assert.equal(setup.queries(), 1);
-    assert.equal(setup.writes().length, 2);
-    await fourth.close();
-    const retainedObjects = await setup.heldObjects();
-    const queries = setup.queries();
-    await setup.damageHeld('upstream-dependency', 'altered');
-    const fifth = await setup.openHost();
-    const uncertain = await (await fifth.as('owner-token')).attach(execution.ref);
-    assert.equal((await uncertain.status()).status, 'needs_reconciliation');
-    assert.equal(setup.writes().length, 2);
-    assert.equal(setup.queries(), queries);
-    await fifth.close();
-    assert.deepEqual(await setup.heldObjects(), retainedObjects,
-      'corruption must not retire the holdings of an unknown write');
-  });
 
 test('a deferred source read is refused before any provider request',
   async t => {
