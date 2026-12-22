@@ -1761,11 +1761,19 @@ test "Effect Outcome Receipt retains exact JSON keys through seal and readmissio
 
   let applied =
     #|{"result":{"\n":1,"\r":2,"\r\n":3,"é":"decomposed","nested":[{"$json":{"é":1,"é":2}}],"é":"composed"},"state":"applied"}
+  let failed_message =
+    #|{"error":{"code":"SalesforceWriteRejected","message":"é\r\nrejected"},"state":"failed"}
   let failed =
     #|{"error":{"code":"Rejected","details":{"é\r\n":"é\r\nvalue"},"message":"é\r\nrejected"},"state":"failed"}
   let salesforce_rejected =
     #|{"error":{"code":"SalesforceWriteRejected","details":{"errors":[{"error_code":"INVALID_FIELD","fields":["Name"]}],"http_status":400},"message":"Salesforce rejected the write before saving it"},"state":"failed"}
-  for case in [(201, applied), (400, failed), (400, salesforce_rejected)] {
+  for
+    case in [
+      (201, applied),
+      (400, failed_message),
+      (400, failed),
+      (400, salesforce_rejected),
+    ] {
     let (status, outcome) = case
     let receipt = issue_effect_row_outcome_receipt(
       preview,

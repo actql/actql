@@ -204,10 +204,8 @@ test('an upsert 300 stays unknown without another send after reopening', async t
   await second.close();
 });
 
-// Provider outcomes are retained with their exact text. Each scenario wraps
-// the real driver in its own process to supply the outcome.
-for (const scenario of ['outcome', 'outcome-keys',
-  'outcome-single-key']) {
+// Preserve the exact keys after an interruption before the typed receipt.
+for (const scenario of ['outcome-keys', 'outcome-single-key']) {
   test(`installed row Effect keeps exact data values: ${scenario}`,
     async () => {
       const child = fileURLToPath(new URL(

@@ -22,16 +22,15 @@ const realDriver = await import(`${driverUrl}?unwrapped`) as typeof DriverModule
 type Driver = ReturnType<typeof realDriver.salesforceWriteDriver>;
 type ProjectionError = {outcome: {error: Record<string, unknown>}};
 const projectedOutcomes: ProjectionError['outcome'][] = [];
-const keyScenario = scenario === 'outcome-keys' ||
-  scenario === 'outcome-single-key';
-assert.ok(scenario === 'outcome' || keyScenario, `Unknown outcome scenario ${scenario}`);
+assert.ok(scenario === 'outcome-keys' || scenario === 'outcome-single-key',
+  `Unknown outcome scenario ${scenario}`);
 const exactDetails = scenario === 'outcome-single-key'
   ? {[`${decomposed}\r\n`]: `${decomposed}\r\nvalue`}
   : {[composed]: 'composed', [decomposed]: 'decomposed',
     '\r': 'CR', '\n': 'LF', '\r\n': 'CRLF',
     nested: [{$json: {[composed]: `${composed}\n`,
       [decomposed]: `${decomposed}\r\n`}}]};
-let interruptAfterResponse = keyScenario;
+let interruptAfterResponse = true;
 
 mock.module(driverUrl, {namedExports: {...realDriver,
   salesforceWriteDriver(options: Parameters<typeof realDriver.salesforceWriteDriver>[0]) {
@@ -42,7 +41,7 @@ mock.module(driverUrl, {namedExports: {...realDriver,
       const outcome = {...(projected as ProjectionError).outcome, error: {
         ...(projected as ProjectionError).outcome.error,
         message: `${decomposed}\r\nrejected`,
-        ...(keyScenario ? {details: exactDetails} : {})}};
+        details: exactDetails}};
       projectedOutcomes.push(outcome);
       if (interruptAfterResponse) {
         interruptAfterResponse = false;
@@ -74,78 +73,72 @@ test(`row Effect value identity: ${scenario}`, async t => {
   const leaseMs = 2_000;
   const installation = await installedSalesforceValues(t, {writes: [
     {resource: 'Test_Record__c', kind: 'update', fields: ['Name']}],
-  ...(keyScenario ? {entries: [recordEntry(orgId, 'read'), recordEntry(orgId, 'effect', 'delegate')]} : {}),
+    entries: [recordEntry(orgId, 'read'), recordEntry(orgId, 'effect', 'delegate')],
     org: {rejectWrites: [1]}});
-  const host = await openSalesforceValuesHost(installation, undefined, keyScenario ? {leaseMs} : undefined);
+  const host = await openSalesforceValuesHost(installation, undefined, {leaseMs});
   const [mapping] = host.installed.mappings;
   const program = effectProgram({save: {update: {target: mapping!.target,
     mapping: mapping!.mappingRef, from: {result: 'rows'}, id: 'id',
     set: {Name: {field: 'name'}}}}}, [{id: 'a00000000000001', name: `${decomposed}\r\nx`}],
   schema);
   const run = await host.start(program, `value-identity-${scenario}`);
-  if (keyScenario) {
-    const deadline = performance.now() + 8_000;
-    let checkpoint: Awaited<ReturnType<typeof host.client.checkpoints>>['items'][number] | undefined;
-    do {
-      [checkpoint] = (await host.client.checkpoints()).items;
-      if (checkpoint !== undefined) break;
-      await delay(25);
-    } while (performance.now() < deadline);
-    assert.equal(checkpoint?.kind, 'effect_set', JSON.stringify(host.dispatchFailures));
-    const reply = await host.client.resolveCheckpoints([{checkpoint, decision: 'approved'}], {
-      signer: {keyId: 'reviewer', reviewerId: 'reviewer', authorityScopeCid: run.ref.authorityScopeCid,
-        sign: bytes => sign(null, bytes, host.keys.reviewer.privateKey)},
-    });
-    assert.equal(reply.results[0]?.status, 'committed');
-    const original = await run.wait({signal: AbortSignal.timeout(12_000)});
-    assert.equal(original.status, 'needs_reconciliation');
-    assert.equal(interruptAfterResponse, false);
-    assert.equal(projectedOutcomes.length, 1);
-    const [response] = journalRows(installation, 'client_effect_response_bytes');
-    assert.ok(response?.length);
-    assert.equal(journalRows(installation, 'client_effect_row_receipt').length, 0);
-    await host.close();
-    await delay(leaseMs + 100);
-    const interruptObservation = scenario === 'outcome-single-key';
-    const root = join(installation.root, 'host');
-    const custody = interruptObservation ? observeEffectInput(root) : undefined;
-    let observations = 0;
-    const second = await openSalesforceValuesHost(installation, host.keys, {leaseMs,
-      ...(interruptObservation ? {beforeRecoveredObservation() {
-        if (++observations <= 2) throw new Error('Injected response observation I/O');
-      }} : {})});
-    const settled = await second.client.attach(run.ref);
-    assert.deepEqual(settled.ref, run.ref);
-    assert.equal((await settled.status()).status, 'needs_reconciliation');
-    if (interruptObservation) {
-      assert.ok(custody?.reservation && custody.generationPresent);
-      const providerRequests = installation.org.seen.length;
-      for (let attempt = 1; attempt <= 2; attempt++) {
-        await assert.rejects(settled.reconcile({signal: AbortSignal.timeout(12_000)}), {code: 'ClientHostFailure'});
-        assert.equal(observations, attempt);
-        const pending = await settled.status();
-        assert.equal(pending.run_id, original.run_id);
-        assert.equal(pending.status, 'needs_reconciliation');
-        assert.equal(installation.org.seen.length, providerRequests);
-        assert.equal(projectedOutcomes.length, 1);
-        assert.deepEqual(observeEffectInput(root), custody);
-        assert.deepEqual(journalRows(installation, 'client_effect_response_bytes'), [response]);
-        assert.equal(journalRows(installation, 'client_effect_row_receipt').length, 0);
-      }
+  const deadline = performance.now() + 8_000;
+  let checkpoint: Awaited<ReturnType<typeof host.client.checkpoints>>['items'][number] | undefined;
+  do {
+    [checkpoint] = (await host.client.checkpoints()).items;
+    if (checkpoint !== undefined) break;
+    await delay(25);
+  } while (performance.now() < deadline);
+  assert.equal(checkpoint?.kind, 'effect_set', JSON.stringify(host.dispatchFailures));
+  const reply = await host.client.resolveCheckpoints([{checkpoint, decision: 'approved'}], {
+    signer: {keyId: 'reviewer', reviewerId: 'reviewer', authorityScopeCid: run.ref.authorityScopeCid,
+      sign: bytes => sign(null, bytes, host.keys.reviewer.privateKey)},
+  });
+  assert.equal(reply.results[0]?.status, 'committed');
+  const original = await run.wait({signal: AbortSignal.timeout(12_000)});
+  assert.equal(original.status, 'needs_reconciliation');
+  assert.equal(interruptAfterResponse, false);
+  assert.equal(projectedOutcomes.length, 1);
+  const [response] = journalRows(installation, 'client_effect_response_bytes');
+  assert.ok(response?.length);
+  assert.equal(journalRows(installation, 'client_effect_row_receipt').length, 0);
+  await host.close();
+  await delay(leaseMs + 100);
+  const interruptObservation = scenario === 'outcome-single-key';
+  const root = join(installation.root, 'host');
+  const custody = interruptObservation ? observeEffectInput(root) : undefined;
+  let observations = 0;
+  const second = await openSalesforceValuesHost(installation, host.keys, {leaseMs,
+    ...(interruptObservation ? {beforeRecoveredObservation() {
+      if (++observations <= 2) throw new Error('Injected response observation I/O');
+    }} : {})});
+  const settled = await second.client.attach(run.ref);
+  assert.deepEqual(settled.ref, run.ref);
+  assert.equal((await settled.status()).status, 'needs_reconciliation');
+  if (interruptObservation) {
+    assert.ok(custody?.reservation && custody.generationPresent);
+    const providerRequests = installation.org.seen.length;
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      await assert.rejects(settled.reconcile({signal: AbortSignal.timeout(12_000)}), {code: 'ClientHostFailure'});
+      assert.equal(observations, attempt);
+      const pending = await settled.status();
+      assert.equal(pending.run_id, original.run_id);
+      assert.equal(pending.status, 'needs_reconciliation');
+      assert.equal(installation.org.seen.length, providerRequests);
+      assert.equal(projectedOutcomes.length, 1);
+      assert.deepEqual(observeEffectInput(root), custody);
+      assert.deepEqual(journalRows(installation, 'client_effect_response_bytes'), [response]);
+      assert.equal(journalRows(installation, 'client_effect_row_receipt').length, 0);
     }
-    const recovered = await settled.reconcile({signal: AbortSignal.timeout(12_000)});
-    if (interruptObservation) assert.equal(observations, 3);
-    assert.equal(recovered.run_id, original.run_id);
-    assert.equal(recovered.status, 'failed');
-    assert.equal(projectedOutcomes.length, 2);
-    assert.deepEqual(projectedOutcomes[1], projectedOutcomes[0]);
-    assert.deepEqual(journalRows(installation, 'client_effect_response_bytes'), [response]);
-    await second.close();
   }
-  if (!keyScenario) {
-    assert.equal((await run.wait({signal: AbortSignal.timeout(12_000)})).status, 'failed');
-    assert.equal(projectedOutcomes.length, 1);
-  }
+  const recovered = await settled.reconcile({signal: AbortSignal.timeout(12_000)});
+  if (interruptObservation) assert.equal(observations, 3);
+  assert.equal(recovered.run_id, original.run_id);
+  assert.equal(recovered.status, 'failed');
+  assert.equal(projectedOutcomes.length, 2);
+  assert.deepEqual(projectedOutcomes[1], projectedOutcomes[0]);
+  assert.deepEqual(journalRows(installation, 'client_effect_response_bytes'), [response]);
+  await second.close();
   assert.equal(writesOf(installation.org).length, 1);
   const receipts = journalRows(installation, 'client_effect_row_receipt');
   assert.equal(receipts.length, 1);
@@ -154,14 +147,12 @@ test(`row Effect value identity: ${scenario}`, async t => {
   assert.deepEqual(outcome, projectedOutcomes[0]);
   assert.equal(outcome.error.message, `${decomposed}\r\nrejected`);
   assert.ok(receipt.includes(JSON.stringify(`${decomposed}\r\nrejected`)));
-  if (keyScenario) {
-    assert.deepEqual(outcome.error.details, exactDetails);
-    const reopened = await openSalesforceValuesHost(installation, host.keys, {leaseMs});
-    const saved = await reopened.client.attach(run.ref);
-    assert.equal((await saved.status()).status, 'failed');
-    assert.deepEqual(journalRows(installation, 'client_effect_row_receipt'), receipts);
-    assert.equal(projectedOutcomes.length, 2);
-    assert.equal(writesOf(installation.org).length, 1);
-    await reopened.close();
-  }
+  assert.deepEqual(outcome.error.details, exactDetails);
+  const reopened = await openSalesforceValuesHost(installation, host.keys, {leaseMs});
+  const saved = await reopened.client.attach(run.ref);
+  assert.equal((await saved.status()).status, 'failed');
+  assert.deepEqual(journalRows(installation, 'client_effect_row_receipt'), receipts);
+  assert.equal(projectedOutcomes.length, 2);
+  assert.equal(writesOf(installation.org).length, 1);
+  await reopened.close();
 });
