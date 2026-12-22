@@ -52,15 +52,14 @@ type RecordInput = NonNullable<SiteFixtureOptions['storedRecords']>[number];
 type SetupOptions = {org?: Partial<SiteFixtureOptions>; records?: readonly RecordInput[];
   sourceRead?: string; effect?: string; writes?: readonly unknown[]};
 type OpenOptions = {accountConfiguration?: string; authorization?: Partial<Authorization>; diagnostics?: Diagnostic[]};
-type EmbeddedOptions = {sweepPage?: number; accountConfiguration?: string; resultName?: string;
-  failCombinedClose?: boolean; transport?: 'local' | 'https'};
+type EmbeddedOptions = {sweepPage?: number; accountConfiguration?: string; transport?: 'local' | 'https'};
 type ChildProcessFacts = {step: string; pid?: number; exitCode: number | null; signalCode: NodeJS.Signals | null};
 type Progress = Partial<ChildProcessFacts> & {step: string; stage: string; code?: unknown};
 type HostInstallation = Readonly<{directory: string; sourceProfilePath: string; effectProfilePath: string;
   authorization: Authorization & Readonly<{hostKey: {keyId: string; privateKey: string | Buffer}}>}>;
 type HostTls = Readonly<{key: string; certificate: string}>;
 export type EmbeddedInput = HostInstallation & Readonly<{program: ProgramInput; requestId: string;
-  resultName?: string; transport?: EmbeddedOptions['transport'];
+  transport?: EmbeddedOptions['transport'];
   hostTls: HostTls; reviewerPrivateKey: string | Buffer}>;
 const salesforceMoon = generatedSalesforce as typeof generatedSalesforce &
   SiteFixtureOptions['salesforceMoon'] & SourcePublish['providerMoon'];
@@ -296,14 +295,12 @@ export async function readComputeEffectInstallation(t: TestContext, {org: orgOpt
 
   // Run the Embedded steps of one request, each in a new process over this
   // installation: the local owner submits, reviews and resumes.
-  // `resultName` is the Named Result a resumed step reads; `failCombinedClose`
-  // makes the combined Journal's first close fail in the resume process.
   const embedded = async (requestId: string, program: ProgramInput, {accountConfiguration =
-    hostAccountConfiguration(org.orgId), resultName, failCombinedClose, sweepPage, transport = 'local'}: EmbeddedOptions = {}) => {
+    hostAccountConfiguration(org.orgId), sweepPage, transport = 'local'}: EmbeddedOptions = {}) => {
     assert.ok(['local', 'https'].includes(transport));
     const path = join(root, `embedded-${requestId}.json`);
     await writeFile(path, JSON.stringify({directory: hostRoot,
-      sourceProfilePath, effectProfilePath, program, requestId, resultName, transport,
+      sourceProfilePath, effectProfilePath, program, requestId, transport,
       hostTls,
       reviewerPrivateKey: pem(reviewerKeys.privateKey),
       authorization: {...checkpointAuthorization(accountConfiguration), sweepPage,
@@ -322,9 +319,7 @@ export async function readComputeEffectInstallation(t: TestContext, {org: orgOpt
         step === 'recover-interrupted-capture';
       const flags = captureProbe ? ['--experimental-test-module-mocks'] : [];
       const child = execFile(process.execPath, [...flags, childEntry, step, path],
-        {timeout: ['observe-effect','observe-owners','replay-owners','cursor-cases','partial-owners'].includes(step) ? 30_000 : 120_000, env: {...process.env,
-        ...(failCombinedClose === true && step === 'resume'
-          ? {ACTQL_EMBEDDED_FAIL_COMBINED_CLOSE: '1'} : {})}},
+        {timeout: ['observe-effect','observe-owners','replay-owners','cursor-cases','partial-owners'].includes(step) ? 30_000 : 120_000},
       (error, stdout, stderr) => {
         if (error) {
           try { progress({step, stage: 'failed', pid: child.pid, exitCode: child.exitCode, signalCode: child.signalCode, code: error.code}); }

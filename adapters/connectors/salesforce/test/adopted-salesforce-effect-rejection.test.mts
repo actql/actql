@@ -518,7 +518,9 @@ if (process.argv[2] === 'read-committed-source-update') {
 
       fault.arm();
       await assert.rejects(resumed.close(), {code: 'ClientCleanupPending'});
+      fault.assertPending();
       await resumed.close();
+      fault.assertClosed();
       await verifyColdUpdate({host: hostInput, ref: run.ref, expectedRunId: held.run_id,
         transport: transport === 'local' ? 'https' : 'local',
         status: 'succeeded', rows, result: 'answer', physicalStop: 'confirmed'});

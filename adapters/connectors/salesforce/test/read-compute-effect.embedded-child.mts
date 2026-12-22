@@ -11,7 +11,6 @@ import type {EmbeddedInput} from './read-compute-effect.fixture.mjs';
 import {userInfo} from 'node:os';
 import {join} from 'node:path';
 import {mock} from 'node:test';
-import {failFirstCombinedJournalClose} from '../../../site-node/combined-journal-close.fixture.mjs';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import * as sdk from '../../../../packages/sdk/index.mjs';
 import {installEffectComputationProbe} from '../../../../scripts/fixtures/effect-computation-probe.mjs';
@@ -80,8 +79,6 @@ if (step === 'partial-owners') {
 const lostFencedCloseReply = step === 'answer-fenced-lost-close';
 const fenceApproval = step === 'answer-fenced' || lostFencedCloseReply;
 const approvalFault = fenceApproval ? faultOriginalApproval() : undefined;
-const journalCloseFault = process.env.ACTQL_EMBEDDED_FAIL_COMBINED_CLOSE === '1'
-  ? failFirstCombinedJournalClose(installation.directory, mock) : undefined;
 const secret = async () => 'test-only-secret';
 const diagnostics: {name: string; code?: string}[] = [];
 let firstEffectFailure: ReturnType<typeof effectBoundaryFailureData>;
@@ -316,21 +313,12 @@ try {
         .includes(current.status) ? current : undefined;
     });
     const rows = state.status === 'succeeded'
-      ? await execution.result(installation.resultName ?? 'updates').all()
+      ? await execution.result('updates').all()
       : undefined;
     // Wait for the Run's physical work and cleanup to be confirmed stopped.
     await waitFor(async () => (await execution.status()).control
       ?.physical_stop === 'confirmed');
-    if (journalCloseFault !== undefined) {
-      journalCloseFault.arm();
-      await assert.rejects(client.close(), {code: 'ClientCleanupPending'});
-      journalCloseFault.assertPending();
-      await client.close();
-      journalCloseFault.assertClosed();
-      mock.restoreAll();
-    }
-    console.log(JSON.stringify({status: state.status, rows,
-      ...(journalCloseFault === undefined ? {} : {retriedSameJournalClose: true})}));
+    console.log(JSON.stringify({status: state.status, rows}));
   } else if (['observe-owners','replay-owners','cursor-cases','partial-owners'].includes(step)) {
     const ref=JSON.parse(readFileSync(refPath,'utf8'));
     const submissionRef=JSON.parse(readFileSync(submissionPath,'utf8'));
