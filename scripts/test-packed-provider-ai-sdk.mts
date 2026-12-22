@@ -826,12 +826,8 @@ export async function runPackedProviderAI(root: string, {repository = fileURLToP
               assert.deepEqual(value.directResult, originalDirectResult);
             }
           }
-          if (direct || adoptedRegistered ||
-              externalCases.includes(id) ||
-              id === registeredCapabilityCase || Object.hasOwn(registeredTerminalFailures, id)) {
-            if (phase === id) originalRunDefinitionCid = value.originalRunDefinitionCid;
-            else assert.equal(value.originalRunDefinitionCid, originalRunDefinitionCid);
-          }
+          if (phase === id) originalRunDefinitionCid = value.originalRunDefinitionCid;
+          else assert.equal(value.originalRunDefinitionCid, originalRunDefinitionCid);
           if (id === registeredCapabilityCase) {
             if (phase === id) deniedRunDefinitionCid = value.deniedRunDefinitionCid;
             if (phase === 'cold') assert.equal(value.deniedRunDefinitionCid, deniedRunDefinitionCid);
