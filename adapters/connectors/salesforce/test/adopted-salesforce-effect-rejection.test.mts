@@ -260,6 +260,8 @@ type ColdUpdate = Readonly<{host: UpdateHost; ref: RunReference; expectedRunId: 
   {status: 'succeeded'; rows: readonly Record<string, unknown>[]; result?: 'answer' | 'updates'} |
   {status: 'cancelled'; result: 'answer' | 'updates'} |
   {status: 'needs_reconciliation'; result?: 'answer' | 'updates'} |
+  {status: 'running'; result: 'updates'; submissionRef: SubmissionReference; document: string;
+    recordedState: RunState; observation: RunState} |
   {status: 'failed'; result: 'answer' | 'updates'; code: string | undefined;
     unrelated?: {ref: RunReference; runId: string; rows: readonly Record<string, unknown>[]}}
 )>;
@@ -365,6 +367,17 @@ if (process.argv[2] === 'read-committed-source-update') {
     if (input.status === 'succeeded') {
       assert.deepEqual(await run.result(input.result ?? 'updates').all(), input.rows);
     } else {
+      if (input.status === 'running') {
+        const found = await client.lookupSubmission(input.submissionRef);
+        assert.equal(found.kind, 'ready');
+        assert.deepEqual(found.submissionRef, input.submissionRef);
+        assert.deepEqual(found.admission.ref, ref);
+        const replay = await client.startSource(input.document, {format: 'json', submissionRef: input.submissionRef});
+        assert.deepEqual(replay.ref, ref);
+        assert.deepEqual(await replay.status(), input.recordedState);
+        assert.deepEqual(state, input.recordedState);
+        assert.deepEqual((await client.checkpoints()).items, []);
+      }
       if (input.status === 'failed') {
         assert.equal(state.terminal_error?.code, input.code);
         if (input.unrelated !== undefined) {
@@ -377,7 +390,11 @@ if (process.argv[2] === 'read-committed-source-update') {
           assert.deepEqual(await unrelated.result('answer').all(), rows);
         }
       }
-      assert.deepEqual(await run.reconcile(), state);
+      assert.deepEqual(await run.reconcile(), input.status === 'running' ? input.observation : state);
+      if (input.status === 'running') {
+        assert.deepEqual(await run.status(), input.recordedState);
+        assert.deepEqual((await run.explain()).execution_attempts, input.executionAttempts);
+      }
       await assert.rejects(run.result(input.result ?? 'updates').all(),
         {code: 'ResultUnavailable', rowsYielded: 0});
     }
@@ -1658,7 +1675,7 @@ if (process.argv[2] === 'read-committed-source-update') {
       const observation = await run.reconcile();
       assert.equal(observation.run_id, status.run_id);
       assert.equal(observation.status, 'needs_reconciliation');
-      assert.equal(observation.next_action.kind, 'reconcile_run');
+      assert.deepEqual(observation.next_action, {kind: 'reconcile_run', reason: 'execution_unknown'});
       assert.equal(observation.control?.physical_stop, 'unknown');
       assert.equal(observation.result_available, false);
       assert.deepEqual(await run.reconcile(), observation);
@@ -1667,6 +1684,9 @@ if (process.argv[2] === 'read-committed-source-update') {
       await assert.rejects(run.result('updates').all(), {code: 'ResultUnavailable', rowsYielded: 0});
       assert.deepEqual((await run.explain()).execution_attempts, executionAttempts);
       await cold.close();
+      await verifyColdUpdate({host: hostInput, ref: run.ref, expectedRunId: status.run_id, transport: 'https',
+        status: 'running', result: 'updates', physicalStop: 'unknown', recordedState: status, observation,
+        submissionRef, document, executionAttempts});
       assert.deepEqual(await capturedPayloadFiles(hostInput.directory), interruptedFiles);
 
       const requests = org.seen.slice(providerRequestsBefore);
