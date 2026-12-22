@@ -2988,25 +2988,21 @@ fn check_static_effect_type_issue(
         None
       }
     }
+    Static(issue) if @effect_results.effect_static_mapping_input_invalid(issue) => {
+      findings.push(Violation("query_invalid"))
+      Some(Report)
+    }
     Static(MappingLiterals(issue)) =>
       match @effect_results.effect_mapping_literal_issue_kind(issue) {
-        IncompatibleLiteral(_) | RejectedNull(_) => {
-          findings.push(Violation("query_invalid"))
-          Some(Report)
-        }
         WorkLimit => {
           findings.push(Limit("analysis_budget_exhausted"))
           Some(Report)
         }
         InvalidLimits => Some(Failed("check_internal"))
-        RequiredOmission(_) => None
+        _ => None
       }
     Static(MappingRules(issue)) =>
       match @effect_results.effect_mapping_rule_issue_kind(issue) {
-        IncompatibleSourceType(_) | IncompatibleNullBehavior(_) => {
-          findings.push(Violation("query_invalid"))
-          Some(Report)
-        }
         WorkLimit => {
           findings.push(Limit("analysis_budget_exhausted"))
           Some(Report)

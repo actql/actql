@@ -370,6 +370,9 @@ pub fn NativeClientSubmittedPreparationIssue::confirmed_problem(
   environment : NativeLocalAdoptedRequestEnvironment,
 ) -> (String, String)? {
   match self {
+    Request(Preparation(ProgramCheck(EffectCompilation(Static(issue))))) if @stage_results.effect_static_mapping_input_invalid(
+        issue,
+      ) => Some(("ClientProgramRejected", "operation_failed"))
     Request(Preparation(ProgramCheck(Compilation(ValuesProfileUnsupported)))) =>
       Some(("ClientProgramUnsupported", "implementation_limit"))
     Request(

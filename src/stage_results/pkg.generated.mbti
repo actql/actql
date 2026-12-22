@@ -283,6 +283,8 @@ pub fn effect_static_candidate_results(EffectStaticCandidate) -> EffectResultBin
 
 pub fn effect_static_candidate_work(EffectStaticCandidate) -> Int32
 
+pub fn effect_static_mapping_input_invalid(EffectStaticCandidateIssue) -> Bool
+
 pub fn emit_effect_plan_pipeline(EffectPlanTerminal, @encode_core.Writer) -> Unit raise @encode_core.EncodeFailure
 
 pub fn emit_effect_plan_row_selector(EffectPlanRow, @encode_core.Writer) -> Unit raise @encode_core.EncodeFailure

@@ -24,6 +24,22 @@ pub(all) enum EffectStaticCandidateIssue {
 }
 
 ///|
+/// A definite authored value mismatch against the selected Mapping.
+pub fn effect_static_mapping_input_invalid(
+  issue : EffectStaticCandidateIssue,
+) -> Bool {
+  match issue {
+    MappingLiterals(issue) =>
+      effect_mapping_literal_issue_kind(issue)
+      is (IncompatibleLiteral(_) | RejectedNull(_))
+    MappingRules(issue) =>
+      effect_mapping_rule_issue_kind(issue)
+      is (IncompatibleSourceType(_) | IncompatibleNullBehavior(_))
+    _ => false
+  }
+}
+
+///|
 /// Static Effect closure over one checked Stage Result owner and one admitted
 /// Environment. This is deliberately not a CheckedEffectSet or execution
 /// permit: the enclosing checked Program must still bind that Environment,
