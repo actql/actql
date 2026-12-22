@@ -2453,6 +2453,7 @@ fn compile_steps(
   prefix_context~ : Context? = None,
   positional_set_output~ : Bool = false,
   output_columns~ : Array[Array[ResultColumn]]? = None,
+  reuse_identity_projection~ : Bool = false,
   source_projection_capture~ : SourceProjectionCapture? = None,
   checked_infer_prefix~ : ((
     Array[@builder.Node],
@@ -7421,6 +7422,20 @@ fn compile_steps(
               raise Abort(DuplicateOutput)
             }
           }
+        }
+        // An authored WITH name can bind the existing producer when its
+        // checked projection is the complete ordered input with no renames.
+        if reuse_identity_projection &&
+          output_columns is None &&
+          !columns_required &&
+          !positional_set_output &&
+          !distinct &&
+          step_entries.is_empty() &&
+          derives.is_empty() &&
+          names == fields &&
+          bindings.length() == fields.length() &&
+          bindings.all(binding => binding.0 == binding.1) {
+          return ([], names)
         }
         if !derives.is_empty() {
           let derive_fields : Array[(String, @builder.Node)] = []

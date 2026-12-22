@@ -48,6 +48,7 @@ fn lower_script_relation(
   positional_set_output~ : Bool = false,
   allow_nonrelation~ : Bool = false,
   set_head~ : Bool = false,
+  reuse_identity_projection~ : Bool = false,
 ) -> Input raise Abort {
   let (known, graphs) = lower_script_bindings(
     construction, query, known, graphs, context, sources, limits, steps, reserved,
@@ -199,6 +200,7 @@ fn lower_script_relation(
     graphs~,
     positional_set_output~,
     set_head~,
+    reuse_identity_projection~,
   )
 }
 
@@ -219,6 +221,7 @@ fn lower_script_relation_term(
   graphs~ : Array[ScriptGraph] = [],
   positional_set_output~ : Bool = false,
   set_head~ : Bool = false,
+  reuse_identity_projection~ : Bool = false,
 ) -> Input raise Abort {
   if script_has_graph_rows(query) {
     let graph = require_script_graph_input(
@@ -376,6 +379,14 @@ fn lower_script_relation_term(
     positional_set_output~,
     source_projection_capture~,
     output_columns=exported_columns,
+    reuse_identity_projection=reuse_identity_projection &&
+      selected.source is StepReference &&
+      selected.graph_bindings.is_empty() &&
+      sources.ranges.get(input.name) is None &&
+      sources.value_tables.get(input.name) is None &&
+      !carry_ranges &&
+      retained is None &&
+      @query.operation_count(query) == 1,
     checked_nearest_prefix=Some(nodes => {
       script_nearest_prefix_pipeline(
         construction, query, context, sources, nodes, limits,

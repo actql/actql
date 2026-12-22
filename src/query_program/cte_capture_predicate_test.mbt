@@ -105,3 +105,42 @@ test "CTE aliases shadow the outer capture in JOIN-right dependency checks" {
     assert_eq(body.split("\"eq\":").count(), 2)
   }
 }
+
+///|
+test "a shadowing identity CTE keeps the original JOIN-right producer" {
+  for
+    join in [
+      "CROSS JOIN records AS r", "RIGHT OUTER JOIN records AS r ON l.id = r.id",
+    ] {
+    fn compile_shadow(projection : String) -> @program.Program {
+      let text = "WITH chosen AS (SELECT id FROM records WHERE id = 1), records AS (" +
+        projection +
+        "), pairs AS (SELECT r.id AS id FROM chosen AS l " +
+        join +
+        ") SELECT id FROM pairs ORDER BY id"
+      @query_program.compile(
+        @query.parse_query(text, syntax_limits()).unwrap(),
+        cte_capture_context(),
+        construction_limits(),
+      ).unwrap()
+    }
+    let original = compile_shadow("SELECT id FROM chosen")
+    assert_eq(
+      semantic(original),
+      semantic(compile_shadow("SELECT * FROM chosen")),
+    )
+    assert_not_eq(
+      semantic(original),
+      semantic(compile_shadow("SELECT id + 1 AS id FROM chosen")),
+    )
+    guard @check.check_parsed(
+        original,
+        check_environment(),
+        None,
+        check_limits(),
+      )
+      is Checked(_) else {
+      fail("the original capture must bind both JOIN inputs")
+    }
+  }
+}

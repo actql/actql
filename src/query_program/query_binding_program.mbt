@@ -489,6 +489,11 @@ fn lower_script_bindings(
         retain_value_table=true,
         graphs=body_graphs,
         allow_nonrelation=true,
+        reuse_identity_projection=binding.origin is AuthoredWith(_, _, _) &&
+          scoped.any(input => {
+            input.source is Captured(_) &&
+            input_relation_matches([binding.name], input)
+          }),
       )
     }
     let bound = match binding.origin {
