@@ -197,6 +197,7 @@ for (const [source, destination] of [
   ['scripts/fixtures/graph-mean-source-input.mjs', 'graph-mean-source-input.mjs'],
   ['scripts/fixtures/input-stage-result.mjs', 'input-stage-result.mjs'],
   ['scripts/fixtures/packed-adopted-source-free.mjs', 'packed-adopted-source-free.mjs'],
+  ['scripts/fixtures/packed-query-revision-limit.mjs', 'packed-query-revision-limit.mjs'],
   ['scripts/fixtures/graph-snapshot-observation.mjs', 'graph-snapshot-observation.mjs'],
   ['scripts/fixtures/typed-subscript-input.mjs', 'typed-subscript-input.mjs'],
   ['scripts/graph-public-failure.test.mjs', 'graph-public-failure.test.mjs'],

@@ -145,6 +145,7 @@ import {basename, join, resolve} from 'node:path';
 import {mock} from 'node:test';
 import {observeGraphSnapshotFiles} from './graph-snapshot-observation.mjs';
 import {withPackedAdoptedQueryHost} from './packed-adopted-source-free.mjs';
+import {exercisePackedQueryRevisionLimit} from './packed-query-revision-limit.mjs';
 import {observePackedQueryJournal} from './packed-query-journal.mjs';
 import {exercisePackedGraphArgumentChecks, exercisePackedPublicChecks} from './packed-public-check.mjs';
 const journal = observePackedQueryJournal();
@@ -232,6 +233,7 @@ import {transportWorker, requireCompleteInventory, sourceFixturePaths,
 import type {AddressInfo} from 'node:net';
 import type {EmbeddedLocalOptions} from '@actql/node';
 import type {PublicQuerySuccess, FixtureRefusal} from './public-query-input.mjs';
+import type {AdoptedDuckDbSources} from './native-duckdb-query-adoption.mjs';
 import type {DuckDBInstance as NeoInstance} from '../../adapters/connectors/duckdb/node/neo-session-api.d.mts';
 
 type Mode = 'local' | 'remote';
@@ -1336,23 +1338,28 @@ async function exerciseAdoptedSourceFree(mode: Mode, directory: string, cohort: 
     }
   } finally { snapshots?.close(); }
 }
-async function exerciseAdoptedDuckDb(mode: Mode, directory: string, cohort: Cohort) {
+function adoptPackedDuckDb(mode: Mode, directory: string, resultNames: string[],
+    searchLimits: AdoptedDuckDbSources['searchLimits']) {
   const setup = process.env.ACTQL_TEST_QUERY_DUCKDB_ADOPTER;
   assert(setup, 'Packed query cases need their same-version Native adopter');
-  const resultNames = [...new Set([
-    ...cohort.successes.flatMap(item => Object.keys(publicQueryResultOracles(item))),
-    ...cohort.executionFailures.flatMap(item => item.resultNames),
-  ])];
-  // Use the shared Local and Native Resident search limits for this corpus.
-  // The single-Source CLI fixture deliberately supplies a smaller search.
   execFileSync(process.execPath, [setup, JSON.stringify({
-    directory, capacity: hostCapacityPolicy, checkedEnvironment: environment,
-    searchLimits: {max_offers: 100, max_strategies: 100, max_work: 10000, max_revisions: 10},
+    directory, capacity: hostCapacityPolicy, checkedEnvironment: environment, searchLimits,
     sources: [{database, schema: 'main', table: 'records', alias: 'records',
       acquisitionPlanning: {policy: 'priority', priority: ['nativeQuery', 'broadQuery']}}],
     resultNames, standardResultStore: true, configuredHttps: mode === 'remote',
   })], {timeout: 30_000});
-  const installedDatabase = join(directory, basename(database));
+  return join(directory, basename(database));
+}
+
+async function exerciseAdoptedDuckDb(mode: Mode, directory: string, cohort: Cohort) {
+  const resultNames = [...new Set([
+    ...cohort.successes.flatMap(item => Object.keys(publicQueryResultOracles(item))),
+    ...cohort.executionFailures.flatMap(item => item.resultNames),
+  ])];
+  // This is an ordinary execution success control, with the same ten
+  // revisions as the adopted two-Source fixture and the shared Host defaults.
+  const installedDatabase = adoptPackedDuckDb(mode, directory, resultNames,
+    {max_offers: 100, max_strategies: 100, max_work: 10000, max_revisions: 10});
   const starts: string[] = [];
   await withPackedAdoptedQueryHost(mode, directory, realization, (event, detail) => {
     if (event === 'physical_start_reserved') starts.push(detail.ref.runDefinitionCid);
@@ -1434,6 +1441,14 @@ try {
     if (transport !== undefined && transport !== mode) continue;
     const before = sourceIo;
     const root = mode === 'local' ? localDirectory : remoteDirectory;
+    if (fullQueryCorpus && profileName === 'standard' &&
+        (portablePart === undefined || portablePart === 2)) {
+      const control = queryCompositionSuccesses.find(item => item.name === 'set-reuses-cte');
+      assert.ok(control, 'The ordinary corpus retains the same query as the four-revision control');
+      const directory = `${root}-revision-limit`;
+      adoptPackedDuckDb(mode, directory, ['main'], {max_revisions: 4});
+      await exercisePackedQueryRevisionLimit({mode, directory, realization, text: control.text});
+    }
     let totalAccepted = 0;
     const submissionCause = await observePackedSubmissionCause({
       enabled: process.env.ACTQL_TEST_PACKED_QUERY_INSPECTOR === '1',
