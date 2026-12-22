@@ -277,29 +277,6 @@ test('a server error after the send is unknown and never resent',
     assert.equal(setup.writes().length, 1);
   });
 
-test('a reply lost after the org applied the update is unknown and never resent',
-  async t => {
-    const setup = await readComputeEffectInstallation(t,
-      {org: {loseReplyAfterApply: [1]}});
-    const first = await setup.openHost();
-    const {execution} = await submit(setup, first, nameProgram(setup,
-      ['a00000000000001']), 'update-lost-reply');
-    await approveStopped(setup, first, execution);
-    const {host: second, state} = await resumed(setup, execution);
-    assert.equal(state.status, 'needs_reconciliation', JSON.stringify(state));
-    // Applied at the org, sent exactly once.
-    assert.equal(setup.org.records()![0]!.Name, 'a00000000000001');
-    assert.equal(setup.writes().length, 1);
-    await second.close();
-    const third = await setup.openHost();
-    const again = await (await third.as('owner-token')).attach(execution.ref);
-    assert.equal((await waitFor(async () => {
-      const current = await again.status();
-      return terminal.includes(current.status) ? current : undefined;
-    })).status, 'needs_reconciliation');
-    assert.equal(setup.writes().length, 1);
-  });
-
 // Wait until the Run's physical work and its cleanup are confirmed stopped.
 const stopped = (attached: {status(): Promise<RunState>}) => waitFor(async () => {
   const current = await attached.status();

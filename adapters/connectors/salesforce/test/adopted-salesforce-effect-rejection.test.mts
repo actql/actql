@@ -660,10 +660,19 @@ if (process.argv[2] === 'read-committed-source-update') {
   });
   }
 
-  test('a lost Salesforce UPDATE reply preserves the same Run without resending', async t => {
-    const fixture = await holdAdoptedSalesforceUpdate(t, 'salesforce-lost', {loseWriteReplyOnce: true});
+  for (const {title, nonce, options, applied} of [
+    {title: 'a lost Salesforce UPDATE reply preserves the same Run without resending',
+      nonce: 'salesforce-lost', options: {loseWriteReplyOnce: true}, applied: false},
+    {title: 'an adopted Salesforce UPDATE applied before reply loss is never resent',
+      nonce: 'update-lost-reply', options: {valuesIds: ['a00000000000001'], sourceProvider: {loseReplyAfterApply: [1]}},
+      applied: true},
+  ] satisfies {title: string; nonce: string; options: UpdateOptions; applied: boolean}[]) test(title, async t => {
+    const fixture = await holdAdoptedSalesforceUpdate(t, nonce, options);
     const {directory, document, held, ids, open, org, run, submissionRef, writes} = fixture;
     assert.ok(held.checkpoint);
+    const before = org.records()!.find(record => record.Id === ids[0]);
+    assert.ok(before);
+    const expectedName = applied ? ids[0] : before.Name;
     const signed = await stopAfterApproval(fixture);
     let providerRequests: number | undefined;
     for (let restart = 0; restart < 2; restart++) {
@@ -694,6 +703,7 @@ if (process.argv[2] === 'read-committed-source-update') {
       assert.deepEqual(writes().map(({method, path}) => [method, path]), [
         ['PATCH', `/services/data/v62.0/sobjects/${resource}/${ids[0]}`],
       ]);
+      assert.equal(org.records()!.find(record => record.Id === ids[0])?.Name, expectedName);
       await host.close();
       assert.equal(org.seen.length, afterReconcile);
       if (providerRequests !== undefined) {
