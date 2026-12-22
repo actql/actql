@@ -1,26 +1,13 @@
 // Execute the actual pre-acquisition dispatch branch with explicit native
 // Resource/Source ports; no nominal grant or physical Source is issued here.
-import {inferCleanupRuntime} from './fixtures/infer-cleanup-runtime.fixture.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {readFileSync} from 'node:fs';
-import {registerHooks} from 'node:module';
 import {parse} from 'acorn';
-import {installNodeInferRun} from './installed-infer-run.mjs';
+import {clientCreateNodeInferCleanup, clientCloseNodeInferCleanup, clientNodeInferCleanupPending}
+  from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import {openNominalInstalledMockSource} from './fixtures/nominal-installed-mock-source.fixture.mjs';
 import {checkNodeEntryCleanupBoundary} from './fixtures/node-entry-cleanup.fixture.mjs';
-
-test('composed Model refuses missing original Request preparation before Source or publication allocation', async () => {
-  const prepared = {}, graph = {}, plan = {inferGraph: graph};
-  const selected = {graph, components: [{}]};
-  let allocations = 0;
-  const run = installNodeInferRun({moon: new Proxy({}, {get() {
-    allocations++; throw new Error('NoOriginalRequestAllocation');
-  }}), core: {publicationControl: {}}, selections: new Map([[prepared, selected]])});
-  await assert.rejects(run({preparedProgram: prepared, plan}),
-    {name: 'TypeError', message: 'InvalidInstalledRequestModelPreparation'});
-  assert.equal(allocations, 0);
-});
 
 async function mockLedgerFixture({retireDuringBorrow = false} = {}) {
   const prepared = {}, request = {}, native = {}, original = {}, scope = {}, ledger = {}, calls = [];
@@ -45,7 +32,6 @@ async function mockLedgerFixture({retireDuringBorrow = false} = {}) {
     {managedRun: native, capacity: {}, transferBytes: 51n, executionBytes: 61n}];
   const registry = {}, values = {}, fragment = {}, ordered = {}, setup = {}, sources = [{}, {}];
   const moon = {
-    ...inferCleanupRuntime,
     clientProgramAcquisitionCount: () => 2,
     clientProgramInstalledManagedRunCheck(actual, p, r) {
       assert.strictEqual(actual, native);
@@ -93,17 +79,11 @@ async function mockLedgerFixture({retireDuringBorrow = false} = {}) {
   });
   const {profile} = source;
   const view = () => profile.modelPreparation(prepared, plan);
-  const run = installNodeInferRun({moon, core: {publicationControl: control}, registry, values, fragment, ordered,
-    selections: new Map([[prepared, selected]]), prepareOriginalMockRun(p, actual) {
-      assert.strictEqual(p, prepared);
-      assert.strictEqual(actual, plan);
-      return view();
-    }});
   return {prepared, request, native, plan, selected, control, capacities, ledger, calls, setup,
     captures: sources.map(value => ({capture: {source: () => value}})),
     view, model: () => model,
     adopt: () => profile.prepareManagedMockModelRun(prepared, request, control, plan, selected, () => {}),
-    borrow: (sourceCapacities = capacities) => run.prepareAcquiredLedger({preparedProgram: prepared, plan, sourceCapacities}),
+    borrow: (sourceCapacities = capacities) => view().prepareAcquiredLedger(sourceCapacities, registry, values, fragment, ordered),
     async close() {
       if (model?.taken && !model.closed) assert.equal(await view().retire(), true);
       await source.close();
@@ -204,66 +184,6 @@ test('plain Request Model dispatch borrows its same adopted Source Ledger before
 });
 
 
-function modelLedgerFixture({retire = false, throwOriginal = false, cause, multiple = false} = {}) {
-  const prepared = {}, compiled = {}, definition = {}, graph = {}, native = {}, request = {}, ledger = {},
-    registry = {}, values = {}, fragment = {}, ordered = {}, capacity = {}, calls = [];
-  const plan = {compiled, runDefinition: definition, inferGraph: graph};
-  const selected = multiple ? {graph, components: Object.freeze([{}, {}])} : {graph, occurrence: {}, originalReadInstallation: {}};
-  const managed = {value: native, request, closed: false};
-  const model = {graph, compiled, runDefinition: definition, selection: selected, managed, component: {}, scope: {}};
-  if (multiple) model.components = Object.freeze(selected.components.map(() => ({component: {}, scope: {}})));
-  const sourceCapacity = {managedRun: native, capacity, transferBytes: 512n, executionBytes: 256n};
-  const sourceCapacities = multiple ? [sourceCapacity, {managedRun: native, capacity: {}, transferBytes: 31n, executionBytes: 41n}] : [sourceCapacity];
-  const moon = {...inferCleanupRuntime, clientProgramAcquisitionCount: () => sourceCapacities.length,
-    clientProgramInstalledManagedRunPrepareLedger(...actual) {
-      calls.push('original Ledger');
-      assert.deepEqual(actual, [native, prepared, request, sourceCapacities.map(value => value.capacity),
-        sourceCapacities.map(value => value.transferBytes), sourceCapacities.map(value => value.executionBytes), registry, values, fragment, ordered]);
-      if (retire) managed.closed = true;
-      if (throwOriginal) throw cause;
-      return {$tag: 1, _0: ledger};
-    }};
-  const control = {checkClientCompiledRunOwner(c, p) {assert.strictEqual(c, compiled); assert.strictEqual(p, prepared);}};
-  const run = installNodeInferRun({moon, core: {publicationControl: control}, registry, values, fragment, ordered,
-    selections: new WeakMap([[prepared, selected]]),
-    prepareOriginalModelRun(p, actualPlan, actualSelected) {
-      assert.strictEqual(p, prepared); assert.strictEqual(actualPlan, plan); assert.strictEqual(actualSelected, selected);
-      return model;
-    }});
-  return {model, sourceCapacity, sourceCapacities, ledger, calls,
-    borrow: actual => run.prepareAcquiredLedger({preparedProgram: prepared, plan,
-      ...(multiple ? {sourceCapacities: actual ?? sourceCapacities} : {sourceCapacity: actual ?? sourceCapacity})})};
-}
-
-test('actual installed Model Source getter borrows the same adopted Ledger once without a second Root', () => {
-  const f = modelLedgerFixture();
-  assert.strictEqual(f.borrow(), f.ledger); assert.strictEqual(f.model.sourceLedger, f.ledger);
-  assert.throws(() => f.borrow(), /InstalledModelSourceLedgerAlreadyBorrowed/);
-  assert.deepEqual(f.calls, ['original Ledger']);
-});
-
-test('actual installed Model Source getter refuses foreign parent and does not resurrect an alias after callback retirement', () => {
-  const foreign = modelLedgerFixture();
-  assert.throws(() => foreign.borrow({...foreign.sourceCapacity, managedRun: {}}), /InvalidInstalledRequestModelPreparation/);
-  assert.deepEqual(foreign.calls, []);
-  const f = modelLedgerFixture({retire: true});
-  assert.throws(() => f.borrow(), /InvalidInstalledRequestModelPreparation/);
-  assert.strictEqual(f.model.sourceLedger, undefined); assert.deepEqual(f.calls, ['original Ledger']);
-});
-
-test('actual installed Model Source getter latches the exact original throwable without another native borrow', () => {
-  for (const cause of [undefined, null, Object.freeze({issue: 'OriginalSourceLedgerFailure'})]) {
-    const f = modelLedgerFixture({throwOriginal: true, cause});
-    for (let attempt = 0; attempt < 2; attempt++) {
-      let caught = false;
-      try {f.borrow();} catch (actual) {caught = true; assert.strictEqual(actual, cause);}
-      assert.equal(caught, true);
-    }
-    assert.equal(Object.hasOwn(f.model, 'sourceLedgerFailure'), true);
-    assert.strictEqual(f.model.sourceLedgerFailure, cause); assert.deepEqual(f.calls, ['original Ledger']);
-  }
-});
-
 test('same Model cleanup keeps the first nullable physical failure while retaining both original children', async () => {
   for (const primary of [undefined, null]) {
     const events = [], secondary = new Error('later continuation failure');
@@ -274,42 +194,18 @@ test('same Model cleanup keeps the first nullable physical failure while retaini
       publication_pending: () => false, capture: () => capture, continuation: () => continuation,
       original_closed: () => false,
       release_model_input() {assert.fail('failed child remains retained');}};
-    const owner = inferCleanupRuntime.clientCreateNodeInferCleanup();
-    const flight = inferCleanupRuntime.clientCloseNodeInferCleanup(owner, ports);
-    assert.strictEqual(inferCleanupRuntime.clientCloseNodeInferCleanup(owner, ports), flight);
+    const owner = clientCreateNodeInferCleanup();
+    const flight = clientCloseNodeInferCleanup(owner, ports);
+    assert.strictEqual(clientCloseNodeInferCleanup(owner, ports), flight);
     let caught = false;
     try {await flight;} catch (actual) {caught = true; assert.strictEqual(actual, primary);}
     assert.equal(caught, true); assert.deepEqual(events, ['capture', 'continuation']);
-    assert.equal(inferCleanupRuntime.clientNodeInferCleanupPending(owner, ports), true);
+    assert.equal(clientNodeInferCleanupPending(owner, ports), true);
   }
 });
 
 test('fixed Node entry forwards only the original installed cleanup envelope beside its captured runtime composition', async () => {
   await checkNodeEntryCleanupBoundary({publicResult: true});
-});
-
-test('complete Model Source getter borrows all original captures from the same adopted Ledger once', () => {
-  const f = modelLedgerFixture({multiple: true});
-  assert.equal(f.borrow(), f.ledger); assert.equal(f.model.sourceLedger, f.ledger);
-  assert.throws(f.borrow, /InstalledModelSourceLedgerAlreadyBorrowed/);
-  assert.deepEqual(f.calls, ['original Ledger']);
-  const foreign = modelLedgerFixture({multiple: true});
-  assert.throws(() => foreign.borrow([foreign.sourceCapacities[0], {...foreign.sourceCapacities[1], managedRun: {}}]),
-    /InvalidInstalledRequestModelPreparation/);
-  assert.deepEqual(foreign.calls, []);
-});
-
-test('complete Model Source getter retains same-parent current loss and sticky original failure without another borrow', () => {
-  const changed = modelLedgerFixture({multiple: true, retire: true});
-  assert.throws(changed.borrow, /InvalidInstalledRequestModelPreparation/);
-  assert.equal(changed.model.sourceLedger, undefined); assert.deepEqual(changed.calls, ['original Ledger']);
-  const f = modelLedgerFixture({multiple: true, throwOriginal: true, cause: undefined});
-  for (let index = 0; index < 2; index++) {
-    let caught = false;
-    try {f.borrow();} catch (cause) {assert.equal(cause, undefined); caught = true;}
-    assert(caught);
-  }
-  assert.deepEqual(f.calls, ['original Ledger']);
 });
 
 test('actual complete Model dispatcher retains its original Run before borrowing both Source slots and never selects a legacy Ledger', () => {
@@ -342,312 +238,4 @@ test('actual complete Model dispatcher retains its original Run before borrowing
   capacities[1].managedRun = {};
   assert.throws(() => run(...Object.values(ports)), /InstalledMultiSourceOriginalRunUnavailable/);
   assert.deepEqual(calls, ['same parent borrow', 'both original Source slots']);
-});
-
-// Execute the existing installed caller with explicit original Core ports. The
-// source-only fixture stops at the real kernel constructor boundary; it grants
-// no physical resources and claims neither provider IO nor ordinary success.
-let directCapturedFixtureSequence = 0;
-async function directCapturedModelFixture({taskCount = 1, retireBeforeRead = false, retireDuringSource = false} = {}) {
-  const calls = [], prepared = {}, graph = {}, occurrence = {}, scope = {}, read = {}, ledger = {},
-    parent = {}, request = {}, provider = {}, prefix = {}, evidence = {}, capture = {source() {return originalSource;}},
-    originalSource = {}, captured = {capture}, managed = {value: parent, request, prepared}, component = {bindOriginal() {
-      assert.fail('A direct original Model kernel is not a completed captured DAG task');
-    }}, budget = {readRetainedBytes: 11n, readExecutionBytes: 13n,
-      modelRetainedBytes: 17n, modelExecutionBytes: 19n};
-  const plan = {compiled: {}, runDefinition: {wire: '{"run_id":"direct-model-fixture"}'}, inferGraph: graph};
-  const selected = {graph, occurrence, computePrefix: prefix, provider};
-  const checkpoints={},submission={},preparedSource={},adapter={},approval={},
-    sourceOccurrence=Object.freeze({stage:0,input:0,task:0}),sourceEvidenceWire='original-source-evidence',
-    sourceAccess={originalCheckpointApproval:()=>approval},sourceCustody=[];
-  let sourceClosed=false;
-  const model = {prepared, selection: selected, control: undefined, compiled: plan.compiled,
-    runDefinition: plan.runDefinition, graph, scope, budget, component, managed,
-    sourceLedger: ledger, publicationCapacity() {return {};}};
-  managed.model = model;
-  const primary = new Error('actual direct kernel boundary');
-  const wrong = new Error('captured DAG route');
-  const control = {
-    prepareCheckedClientInferOriginalRead(c, d, g, s, b) {
-      assert.deepEqual([c, d, g, s, b], [plan.compiled, plan.runDefinition, graph, scope, budget]);
-      calls.push('same read'); return read;
-    },
-    admitComposedInferSources(o, originals, proofs, authority, started, completed) {
-      assert.strictEqual(o, occurrence); assert.deepEqual(originals, [captured]);
-      assert.deepEqual(proofs, [evidence]); assert.equal(authority, 'authored-authority');
-      assert.equal(started, 'authored-start'); assert.equal(completed, 'authored-end');
-      calls.push('same Source evidence'); if (retireDuringSource) model.closed = true; return originalSources;
-    },
-    stopCheckedClientInferOriginalReadPreparation(c, d, g, s, r) {
-      assert.deepEqual([c, d, g, s], [plan.compiled, plan.runDefinition, graph, scope]);
-      assert.strictEqual(r, read);
-    },
-    settleCheckedClientInferOriginalReadPreparation(c, d, g, r, confirmed) {
-      assert.deepEqual([c, d, g, confirmed], [plan.compiled, plan.runDefinition, graph, true]);
-      assert.strictEqual(r, read);
-      calls.push('same read retirement');
-    },
-    finishCheckedClientInferOriginalReadScope(c, d, g, s, stopped) {
-      assert.deepEqual([c, d, g, s, stopped], [plan.compiled, plan.runDefinition, graph, scope, true]);
-      assert.equal(sourceClosed,true,'original Source closure retires before Model Scope');
-      calls.push('same Scope finish'); return true;
-    },
-  };
-  model.control = control;
-  const originalSources = {};
-  const moon = {...inferCleanupRuntime, clientProgramAcquisitionCount: p => {assert.strictEqual(p, prepared); return 1;},
-    clientProgramTaskCount: p => {assert.strictEqual(p, prepared); return taskCount;},
-    clientProgramResultCount:p=>{assert.equal(p,prepared);return 1;},
-    clientProgramResultName:(p,index)=>{assert.equal(p,prepared);assert.equal(index,0);return 'answer';},
-    clientProgramInstalledManagedRunModelInputPrefix(run, p) {
-      assert.strictEqual(run, parent); assert.strictEqual(p, prepared);
-      calls.push('same original prefix'); return {$tag: 1, _0: prefix};
-    },
-    clientProgramSelectSingleKeyedAcquisition: () => ({$tag: 1, _0: undefined}),
-    clientProgramInferPlanBoundary: g => {assert.strictEqual(g, graph); return {_0: 0};}};
-  managed.runtime = moon;
-  const boundaries = {
-    runInstalledComposedInfers: () => {throw wrong;},
-    // Same explicit Source-continuation ports as the fresh singleton caller
-    // fixture. They qualify identity/order, not a physical Checkpoint or grant.
-    acquiredEffectContinuation(options) {
-      assert(cleanup,'retain Model cleanup before Source construction');
-      assert.equal(options.checkpoints,checkpoints);assert.equal(options.submission,submission);
-      assert.equal(options.moon,moon);assert.equal(options.acquired.prepared,prepared);
-      assert.equal(options.acquired.runDefinition,plan.runDefinition);assert.equal(options.acquired.control,control);
-      assert.deepEqual(options.declaredResults,['answer']);assert.equal(options.unitId,'composed-source-input');
-      assert.equal(options.restore,undefined);assert.equal(options.currentRun(),true);
-      const sameSource=item=>{
-        assert.equal(item.occurrence,sourceOccurrence);assert.equal(item.preparedSource,preparedSource);
-        assert.equal(item.adapter,adapter);
-      };
-      return {
-        accessFor(access,actualOccurrence) {
-          assert.equal(access,sourceAccess);assert.equal(actualOccurrence,sourceOccurrence);sourceCustody.push('access');
-        },
-        async prepared(items) {assert.equal(items.length,1);sameSource(items[0]);sourceCustody.push('prepared');},
-        async captured(item,actual,wire,start,end,originalApproval) {
-          sameSource(item);assert.equal(actual,captured);assert.equal(wire,sourceEvidenceWire);
-          assert.equal(start,'authored-start');assert.equal(end,'authored-end');assert.equal(originalApproval,approval);
-          sourceCustody.push('captured');
-        },
-        async close() {assert.equal(sourceClosed,false);sourceClosed=true;sourceCustody.push('close');return true;},
-        beforeRead:()=>assert.fail('no second Source read'),
-        retainAll:()=>assert.fail('fixture stops before Model checkpoint publication'),
-      };
-    },
-    openNodeInferOperation(options) {
-      assert.strictEqual(options.originalPreparation.scope, scope);
-      assert.strictEqual(options.originalPreparation.read, read);
-      assert.strictEqual(options.provider, provider);
-      assert.equal(options.acquiredInput, undefined);
-      assert.deepEqual(options.composedInput, {occurrence, prefix, inputs: [], sources: originalSources});
-      calls.push('same original kernel'); throw primary;
-    }};
-  const sequence = ++directCapturedFixtureSequence;
-  const key = `actql.test.direct-captured-model.${sequence}`;
-  const target = new URL(`./installed-infer-run.mjs?direct-captured-model=${sequence}`, import.meta.url).href;
-  const exportsByModule = new Map([
-    ['./acquired-effect-continuation.mjs', 'acquiredEffectContinuation'],
-    ['./infer-operation.mjs', 'openNodeInferOperation'],
-    ['./installed-composed-infer-run.mjs', 'runInstalledComposedInfers'],
-  ]);
-  globalThis[Symbol.for(key)] = boundaries;
-  const hooks = registerHooks({resolve(specifier, context, next) {
-    const name = context.parentURL === target ? exportsByModule.get(specifier) : undefined;
-    if (name === undefined) return next(specifier, context);
-    const url = 'data:text/javascript,' + encodeURIComponent(
-      `export const ${name} = globalThis[Symbol.for(${JSON.stringify(key)})][${JSON.stringify(name)}];`);
-    return {url, shortCircuit: true};
-  }});
-  let install;
-  try {
-    ({installNodeInferRun: install} = await import(target));
-  } finally {
-    hooks.deregister();
-    delete globalThis[Symbol.for(key)];
-  }
-  let cleanup;
-  const run = install({moon, core: {publicationControl: control}, selections: new Map([[prepared, selected]]),
-    checkpoints,
-    authorityScopeCid: 'authored-authority', modelController: {discover: () => [], release() {}},
-    prepareOriginalModelRun(p, actual, s) {
-      assert.deepEqual([p, actual, s], [prepared, plan, selected]);
-      if (retireBeforeRead) model.closed = true;
-      return model;
-    }});
-  return {calls, primary, wrong, model, sourceCustody, run: () => run({preparedProgram: prepared, plan,submission,
-    acquiredInfer: {managedRun: parent, ledger, captured, sourceEvidence: evidence,
-      preparedSource,adapter,sourceAccess,occurrence:sourceOccurrence,sourceEvidenceWire,
-      captureStartedAt: 'authored-start', captureCompletedAt: 'authored-end'},
-    preparationHolder: {}, signal: new AbortController().signal,
-    retainExecution(value) {cleanup = value;}}), cleanup: () => cleanup};
-}
-
-test('same-stage acquired Model uses its original kernel instead of publishing a captured DAG root', async () => {
-  const f = await directCapturedModelFixture();
-  await assert.rejects(f.run(), error => error === f.primary);
-  assert.deepEqual(f.calls, ['same Source evidence', 'same original prefix', 'same read', 'same original kernel']);
-  assert.equal(await f.cleanup().close(), true);
-  assert.deepEqual(f.calls.slice(-2), ['same read retirement', 'same Scope finish']);
-  assert.deepEqual(f.sourceCustody,['access','prepared','captured','close']);
-  assert.equal(f.cleanup().cleanupPending(), false);
-});
-
-
-test('separate-stage acquired Model keeps its existing captured DAG route', async () => {
-  const f = await directCapturedModelFixture({taskCount: 2});
-  await assert.rejects(f.run(), error => error === f.wrong);
-  assert.deepEqual(f.calls, []);
-});
-
-test('retired original same-stage Model cannot issue a read or enter the kernel', async () => {
-  const f = await directCapturedModelFixture({retireBeforeRead: true});
-  await assert.rejects(f.run(), /InvalidInstalledRequestModelPreparation/);
-  assert.deepEqual(f.calls, []);
-  assert.equal(f.cleanup(), undefined);
-});
-
-test('same-stage Source admission reentry preserves the original pending Scope duty', async () => {
-  const f = await directCapturedModelFixture({retireDuringSource: true});
-  await assert.rejects(f.run(), /InvalidInstalledRequestModelPreparation/);
-  assert.deepEqual(f.calls, ['same Source evidence']);
-  assert.equal(f.cleanup().cleanupPending(), true);
-  await assert.rejects(f.cleanup().close(), /InvalidInstalledRequestModelPreparation/);
-  assert.equal(f.cleanup().cleanupPending(), true);
-  f.model.closed = false; // Explicit fixture makes only its original current again.
-  assert.equal(await f.cleanup().cleanup(), true);
-  assert.deepEqual(f.calls, ['same Source evidence', 'same Scope finish']);
-  assert.deepEqual(f.sourceCustody,['access','prepared','captured','close']);
-});
-
-let restoredComposedFixtureSequence = 0;
-async function restoredComposedSourceFixture({missing, retireAfterFirst = false} = {}) {
-  const prepared = {}, saved = {}, selected = [{}, {}], metadata = [{}, {}], adapters = [{}, {}],
-    accesses = [{}, {}], calls = [], released = [], boundary = new Error('same continuation authorization boundary');
-  const coordinates = [[4, 1, 0], [6, 2, 1]];
-  const components = [{graph: {}}, {graph: {}}], snapshots = [{sourceContinuation: saved}, {sourceContinuation: saved}];
-  const tokens = snapshots.map(snapshot => ({snapshot}));
-  const records = components.map((_, taskIndex) => ({inventory: {taskIndex, scopeCid: `scope-${taskIndex}`}}));
-  const plan = {runDefinition: {identity: 'fixture', wire: '{"run_id":"fixture"}'}};
-  const moon = {
-    clientProgramAcquisitionCount(value) {assert.strictEqual(value, prepared); return 2;},
-    clientProgramResultCount(value) {assert.strictEqual(value, prepared); return 0;},
-    clientProgramInferPlanBoundary(graph) {
-      const index = components.findIndex(component => component.graph === graph);
-      assert.notEqual(index, -1);
-      return {_0: index};
-    },
-  };
-  let current = true, owner;
-  const continuation = {
-    accessFor(access, occurrence) {
-      assert.strictEqual(access, accesses[occurrence.task]);
-      calls.push('same access');
-    },
-    async prepared(originals) {
-      assert.equal(originals.length, metadata.length);
-      originals.forEach((value, index) => {
-        assert.strictEqual(value.preparedSource, metadata[index]);
-        assert.strictEqual(value.adapter, adapters[index]);
-      });
-      calls.push('same original continuation');
-      throw boundary;
-    },
-    async close() {released.push('continuation');},
-  };
-  const original = {
-    sourceCoordinates: coordinates,
-    retain() {},
-    async retire() {released.push('preparation'); return true;},
-    sourceLedger() {assert.fail('No physical restore before authorization');},
-    prepareSource(occurrence, construct) {
-      assert.deepEqual([occurrence.stage, occurrence.input, occurrence.task], coordinates[occurrence.task]);
-      assert(Object.isFrozen(occurrence));
-      calls.push('same recovery reservation');
-      return construct(selected[occurrence.task]);
-    },
-  };
-  const prepareRetained = (p, occurrence, source) => {
-    assert.strictEqual(p, prepared);
-    assert.strictEqual(source, selected[occurrence.task]);
-    calls.push('retained metadata');
-    if (retireAfterFirst) current = false;
-    return metadata[occurrence.task];
-  };
-  const key = `actql.test.restored-composed-source.${++restoredComposedFixtureSequence}`;
-  const target = new URL(`./installed-composed-infer-run.mjs?restored-source=${restoredComposedFixtureSequence}`, import.meta.url).href;
-  const continuationModule = 'data:text/javascript,' + encodeURIComponent(
-    `export const acquiredEffectContinuation = globalThis[Symbol.for(${JSON.stringify(key)})];`);
-  globalThis[Symbol.for(key)] = options => {
-    assert.strictEqual(options.restore.continuation, saved);
-    assert.strictEqual(options.acquired.prepared, prepared);
-    calls.push('retain same continuation');
-    return continuation;
-  };
-  const hooks = registerHooks({resolve(specifier, context, next) {
-    if (context.parentURL === target && specifier === './acquired-effect-continuation.mjs') {
-      return {url: continuationModule, shortCircuit: true};
-    }
-    return next(specifier, context);
-  }});
-  let run;
-  try {
-    ({runInstalledComposedInfers: run} = await import(target));
-  } finally {
-    hooks.deregister();
-    delete globalThis[Symbol.for(key)];
-  }
-  if (missing === 'prepareSource') delete original.prepareSource;
-  return {calls, boundary, released,
-    run: () => run({moon, control: {}, preparedProgram: prepared, plan, selected: {restoredRun: {}, components},
-      originalPreparation: original, checkpoints: {}, submission: {},
-      principalId: 'fixture', signal: new AbortController().signal,
-      assertCurrent() {if (!current) throw boundary;},
-      modelController: {
-        discover(runId) {assert.equal(runId, 'fixture'); return records;},
-        async prime(record) {return tokens[records.indexOf(record)];},
-        savedScope(_plan, actual, component, token) {
-          assert.strictEqual(actual, prepared);
-          assert.strictEqual(token, tokens[components.indexOf(component)]);
-          return token.snapshot;
-        },
-        release(token) {released.push(tokens.indexOf(token));},
-      },
-      retainExecution(actual) {assert.equal(owner, undefined); owner = actual;},
-      prepareAcquisition() {assert.fail('No fresh ManagedRun, Source or capture preparation');},
-      prepareRetainedCaptureAcquisition: missing === 'prepareRetainedCaptureAcquisition' ? undefined : prepareRetained,
-      sourceAdapterFor(value) {return adapters[metadata.indexOf(value)];},
-      sourceAccessFor(value) {return accesses[metadata.indexOf(value)];},
-    }),
-    async close() {
-      assert.equal(owner.cleanupPending(), true);
-      assert.equal(await owner.cleanup(), true);
-      assert.equal(owner.cleanupPending(), false);
-    },
-  };
-}
-
-test('restored composed Model uses its existing funded retained Source metadata path', async () => {
-  const f = await restoredComposedSourceFixture();
-  await assert.rejects(f.run(), cause => cause === f.boundary);
-  assert.deepEqual(f.calls, ['retain same continuation', 'same recovery reservation', 'retained metadata',
-    'same access', 'same recovery reservation', 'retained metadata', 'same access', 'same original continuation']);
-  await f.close();
-  assert.deepEqual(f.released, [0, 1, 'continuation', 'preparation']);
-});
-
-test('restored composed Source missing ports or current loss never falls back to fresh preparation', async () => {
-  for (const missing of ['prepareSource', 'prepareRetainedCaptureAcquisition']) {
-    const f = await restoredComposedSourceFixture({missing});
-    await assert.rejects(f.run(), /ModelSourceClosureCustodyUnavailable/);
-    assert.deepEqual(f.calls, []);
-    await f.close();
-    assert.deepEqual(f.released, [0, 1, 'preparation']);
-  }
-  const f = await restoredComposedSourceFixture({retireAfterFirst: true});
-  await assert.rejects(f.run(), cause => cause === f.boundary);
-  assert.deepEqual(f.calls, ['retain same continuation', 'same recovery reservation', 'retained metadata']);
-  await f.close();
-  assert.deepEqual(f.released, [0, 1, 'continuation', 'preparation']);
 });

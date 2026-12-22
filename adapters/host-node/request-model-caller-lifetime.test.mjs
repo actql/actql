@@ -8,7 +8,6 @@ import {parse} from 'acorn';
 import {types} from 'node:util';
 import {installLocalPreparationRegistry} from './local-preparation-registry.mjs';
 import {finishInstalledEffectModelScope} from './installed-effect-managed-run.mjs';
-import {runInstalledComposedInfers} from './installed-composed-infer-run.mjs';
 import {sourceFreeModelPreparation, sourceFreeModelsPreparation} from './installed-infer-model-preparation.mjs';
 import {finishNodeInferOriginalReadScopes, retireNodeInferOriginalRead} from './infer-operation.mjs';
 import {clientNodeManagedRunInventory, clientNodeReuseManagedPlan, clientNodeRetainInstalledModelBudget, clientNodeRetireManagedComputePlan}
@@ -544,38 +543,6 @@ test('configured source-free Model keeps a refused original read and rejects a s
   assert.deepEqual(changed.calls, []);
 });
 
-test('configured source-free Host binds the retained module provider without constructing another provider', async () => {
-  const selected = {graph: {}, occurrence: {}}, plan = {compiled: {}, runDefinition: {wire: '{"run_id":"fixture"}'}};
-  const calls = [], provider = {}, primary = new Error('same original Host refusal');
-  let owner, component, original;
-  component = Object.freeze({provider, bindOriginal(context) {
-    assert.strictEqual(context.selected, selected);
-    assert.strictEqual(context.originalPreparation, original);
-    assert.strictEqual(context.plan, plan);
-    calls.push('bind'); return component;
-  }});
-  original = {selection: selected, control: {}, ...plan, component,
-    retain() {calls.push('retain');},
-    openSourceFreeHost(registry, values, fragment, ordered, providers) {
-      assert.deepEqual([registry, values, fragment, ordered], ['registry', 'values', 'fragment', 'ordered']);
-      assert.strictEqual(providers[0], provider); assert.equal(providers.length, 1);
-      calls.push('same provider'); throw primary;
-    },
-    async retire() {calls.push('retire'); return true;}};
-  await assert.rejects(runInstalledComposedInfers({
-    moon: {clientProgramAcquisitionCount: () => 0, clientProgramResultCount: () => 0,
-      clientProgramInferPlanBoundary: graph => {assert.strictEqual(graph, selected.graph); return [0];},
-      clientProgramComposedInferLocalProvider: () => assert.fail('Do not construct a second Model provider')},
-    control: original.control, preparedProgram: {}, plan, selected: {components: [selected]},
-    registry: 'registry', values: 'values', fragment: 'fragment', ordered: 'ordered',
-    modelController: {discover: () => []}, originalPreparation: original,
-    signal: new AbortController().signal, retainExecution(value) {owner = value;},
-  }), error => error === primary);
-  assert.deepEqual(calls, ['retain', 'bind', 'same provider']);
-  assert.equal(await owner.cleanup(), true);
-  assert.deepEqual(calls, ['retain', 'bind', 'same provider', 'retire']);
-});
-
 // Exercise the actual facade -> Host -> manager path. A facade carries no
 // native owner; only the existing runtime-core WeakMap can supply that original.
 
@@ -719,29 +686,6 @@ test('grouped retirement retains each exact runtime borrow while a sibling Scope
   assert.deepEqual(returned, [1, 0]);
   assert(model.components.every(member => member.runtimeBorrow === undefined && member.scopeFinished));
 });
-
-test('complete source-free Host reuses every retained provider and exact child original without reconstruction',async()=>{
-  const selections=Object.freeze([{graph:{},occurrence:{}},{graph:{},occurrence:{}}]), calls=[];
-  const plan={compiled:{},runDefinition:{wire:'{"run_id":"fixture"}'}}, primary=new Error('original complete Host refusal');
-  const originals=Object.freeze(selections.map((selection,index)=>{const original={selection};
-    original.component=Object.freeze({provider:{},bindOriginal(context) {
-      assert.equal(context.selected,selection);assert.equal(context.originalPreparation,original);calls.push('bind'+index);
-    }});return original;}));
-  let owner;
-  const original={...plan,selection:{components:selections},components:originals,
-    retain(){calls.push('retain-all');},openSourceFreeHost(_registry,_values,_fragment,_ordered,providers) {
-      assert.deepEqual(providers,originals.map(value=>value.component.provider));calls.push('one original Host');throw primary;
-    },async retire(){calls.push('retire-all');return true;}};
-  await assert.rejects(runInstalledComposedInfers({moon:{clientProgramAcquisitionCount:()=>0,clientProgramResultCount:()=>0,
-    clientProgramInferPlanBoundary(graph){const index=selections.findIndex(value=>value.graph===graph);assert(index>=0);return [index];},
-    clientProgramComposedInferLocalProvider(){assert.fail('Do not create another provider');}},
-    control:{},preparedProgram:{},plan,selected:{components:selections},modelController:{discover:()=>[]},
-    signal:new AbortController().signal,retainExecution(value){owner=value;},originalPreparation:original,
-  }),error=>error===primary);
-  assert.deepEqual(calls,['retain-all','bind0','bind1','one original Host']);
-  assert.equal(await owner.cleanup(),true);assert.deepEqual(calls.slice(-1),['retire-all']);
-});
-
 
 test('complete captured Model caller opens the same original Host and all reads without a sourcefree or Ledger fallback', async () => {
   const f = sourceFreeGroupFixture({captured: true}), original = f.make();

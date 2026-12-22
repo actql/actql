@@ -1116,9 +1116,9 @@ jobs:
       - name: Test original Model registration and material inventories
         if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' }}
         run: node --test adapters/host-node/installed-model-registration-snapshot.test.mjs adapters/host-node/request-model-material-resources.test.mjs
-      - name: Test installed Model input recovery and Source custody
+      - name: Test retained row Source preparation
         if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' }}
-        run: node --experimental-test-module-mocks --test adapters/host-node/infer-cold-source-authorization.test.mjs
+        run: node --test adapters/host-node/infer-cold-source-authorization.test.mjs
       - name: Test actual bound connector initialization and cleanup
         if: ${{ !cancelled() && steps.cold-runtime-preparation.outcome == 'success' }}
         # Reuse the ordinary Local build above; external provider I/O is loopback-only.
