@@ -235,7 +235,7 @@ test('Native reply cleanup preserves one close and one cancellation prefix', {ti
     return body;
   };
   const main = read('main');
-  const start = main.indexOf('  let (pending_jsonl, command_cleanup) = ');
+  const start = main.indexOf('  let confirmed_model_stop :');
   const end = main.indexOf('  command_initial_control_keep_alive(control)', start);
   assert.ok(start >= 0 && end > start);
   const shell = main.slice(start, end);
@@ -243,6 +243,12 @@ test('Native reply cleanup preserves one close and one cancellation prefix', {ti
   const recovery = pick('local_command_check', 'local_cancellation_recovery_failure');
   const commandRecovery = pick('local_command_check', 'local_command_recovery_failure');
   const finish = pick('local_command_check', 'local_finish_command_preparation');
+  const present = pick('local_run_presentation', 'local_run_reply_after_cleanup');
+  const replyFormat = read('local_run_presentation').split('///|')
+    .find(block => block.includes('priv enum LocalRunReply'));
+  const stoppedReply = read('local_run_presentation').split('///|')
+    .find(block => block.includes('priv struct LocalStoppedRunReply'));
+  assert.ok(replyFormat && stoppedReply);
   const root = mkdtempSync(join(tmpdir(), 'actql-cleanup-order-'));
   t.after(() => rmSync(root, {recursive: true, force: true}));
   mkdirSync(join(root, 'src', 'arena'), {recursive: true});
@@ -252,10 +258,19 @@ test('Native reply cleanup preserves one close and one cancellation prefix', {ti
   writeFileSync(join(root, 'src/moon.pkg'), 'supported_targets = "js"\nimport { "actql/cleanup-order-probe/arena" @initial_arena, "moonbitlang/core/encoding/utf8", "moonbitlang/core/async" } for "wbtest"\n');
   writeFileSync(join(root, 'src/probe_wbtest.mbt'), `
 priv suberror ProbeExit { Failure; Cleanup(String) }
+priv suberror ClientStop { ClientStop(String) }
+fn[T] stop(issue : String) -> T raise ClientStop { raise ClientStop(issue) }
+${replyFormat}
+${stoppedReply}
+priv struct StoppedRunOriginal { wire : String }
+fn StoppedRunOriginal::state_wire(self : Self) -> String { self.wire }
+priv struct NativeStoppedModelRun { run_id : String; state : StoppedRunOriginal }
+priv struct LocalResultDeliveryReply { run_id : String; issued : String }
 priv enum LocalCommandPreparationIssue { CommandPair(@initial_arena.Issue) }
 priv struct ProbeRemoteReply { raw_reply : Bool }
 priv struct LocalCommandPreparationOriginal {
   succeeds : Bool
+  stopped : NativeStoppedModelRun?
   remote_http : ProbeRemoteReply?
   cancellation_recovery : Ref[String?]
   cleanup_stage : String
@@ -264,8 +279,12 @@ priv struct LocalCommandPreparationOriginal {
 }
 let command_preparation_invocation : Ref[LocalCommandPreparationOriginal?] = Ref(None)
 let stdout : Ref[Array[Bytes]] = Ref([])
-fn LocalCommandPreparationOriginal::close_checked(self : LocalCommandPreparationOriginal) -> Result[Unit, LocalCommandPreparationIssue] {
+fn LocalCommandPreparationOriginal::close_checked(
+  self : LocalCommandPreparationOriginal,
+  observe_model_stop~ : ((NativeStoppedModelRun) -> Unit)? = None,
+) -> Result[Unit, LocalCommandPreparationIssue] {
   self.closes += 1
+  if self.stopped is Some(run) && observe_model_stop is Some(observe) { observe(run) }
   if self.succeeds { Ok(()) } else { Err(CommandPair(@initial_arena.Read(()))) }
 }
 fn LocalCommandPreparationOriginal::retain_primary(self : LocalCommandPreparationOriginal, issue : LocalCommandPreparationIssue) -> Unit {
@@ -278,7 +297,19 @@ fn command_preparation_cleanup_kind(_ : LocalCommandPreparationIssue) -> String 
 fn command_preparation_cleanup_cause(_ : LocalCommandPreparationIssue) -> String { "return-pending" }
 fn local_finish_output_verification() -> Result[Unit, Unit] { Ok(()) }
 fn local_finish_result_receipt() -> Result[Unit, Unit] { Ok(()) }
+fn native_timing_begin(_ : Int) -> Unit { () }
 fn native_timing_end(_ : Int) -> Unit { () }
+fn command_control_copy_text(data : String) -> String { data }
+fn local_human_run_reply(data : String) -> String { "human:" + data }
+fn LocalResultDeliveryReply::render(
+  self : Self,
+  stopped~ : LocalStoppedRunReply? = None,
+) -> String raise ClientStop {
+  guard stopped is Some(run) && run.run_id == self.run_id else {
+    raise ClientStop("missing stopped original Run")
+  }
+  self.issued + run.wire
+}
 fn fail_cleanup_command(message : String) -> Unit raise ProbeExit { raise Cleanup(message) }
 fn exit_failure_ffi() -> Unit raise ProbeExit { raise Failure }
 fn fail_command(_ : String) -> Unit { abort("unexpected stdout failure") }
@@ -291,9 +322,14 @@ fn write_stdout_ffi(bytes : Bytes, length : Int) -> Bool {
 ${formatter}
 ${recovery}
 ${commandRecovery}
-${finish}
-async fn probe(failed : Bool, pending_reply : Ref[String?]) -> Unit {
-${shell}
+${finish.replaceAll('@local_host.', '')}
+${present}
+async fn probe(
+  failed : Bool,
+  pending_reply : Ref[String?],
+  pending_run_reply~ : Ref[LocalRunReply?] = Ref(None),
+) -> Unit {
+${shell.replaceAll('@local_host.', '')}
 }
 
 async test "exact CLI reply waits for the one original close" {
@@ -304,7 +340,7 @@ async test "exact CLI reply waits for the one original close" {
     for close_success in [false, true] {
       for (reference, reply) in reply_cases {
         let original = LocalCommandPreparationOriginal::{
-          succeeds: close_success, cancellation_recovery: Ref(reference), remote_http: reply,
+          succeeds: close_success, stopped: None, cancellation_recovery: Ref(reference), remote_http: reply,
           cleanup_stage: "original-read", closes: 0, primary: None,
         }
         command_preparation_invocation.val = Some(original)
@@ -341,13 +377,44 @@ async test "exact CLI reply waits for the one original close" {
     }
   }
 }
+
+async test "confirmed Model state replaces the staged reply only after full cleanup" {
+  let cases = [
+    (RunJson, ""), (RunHuman, "human:"), (RunWaitingHumanPreview, "human:"),
+    (RunDeliveryJson({ run_id: "original", issued: "delivery:" }, " correlation"), "delivery:"),
+  ]
+  for (format, prefix) in cases {
+    for close_success in [true, false] {
+      let original = LocalCommandPreparationOriginal::{
+        succeeds: close_success,
+        stopped: Some({ run_id: "original", state: { wire: "confirmed-model-state" } }),
+        remote_http: None,
+        cancellation_recovery: Ref(None), cleanup_stage: "original-read", closes: 0, primary: None,
+      }
+      command_preparation_invocation.val = Some(original)
+      stdout.val = []
+      defer { command_preparation_invocation.val = None }
+      let returned = try {
+        probe(false, Ref(Some("stale-state")), pending_run_reply=Ref(Some(format)))
+        true
+      } catch {
+        Cleanup(_) => false
+        error => raise error
+      }
+      assert_eq(original.closes, 1)
+      assert_eq(returned, close_success)
+      let expected = @utf8.encode(prefix + "confirmed-model-state\\n")
+      assert_eq(stdout.val, if close_success { [expected] } else { [] })
+    }
+  }
+}
 `);
   const result = spawnSync('moon', ['test', '--target', 'js', '--deny-warn'], {
     cwd: root, encoding: 'utf8', timeout: 75_000, maxBuffer: 4 * 1024 * 1024,
   });
   assert.equal(result.error, undefined, result.error?.message);
   assert.equal(result.status, 0, result.stdout + result.stderr);
-  assert.match(result.stdout + result.stderr, /Total tests: 1, passed: 1, failed: 0/);
+  assert.match(result.stdout + result.stderr, /Total tests: 2, passed: 2, failed: 0/);
 });
 
 // Execute the shared Native target record and its accounting/close methods.

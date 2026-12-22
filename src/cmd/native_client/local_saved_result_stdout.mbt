@@ -302,7 +302,7 @@ async fn LocalCommandPreparationOriginal::present_saved_files(
   prepared : LocalSavedFilesPreparation,
   settings : LocalHostSettings,
   delivery : LocalResultDeliverySelection,
-) -> String raise ClientStop {
+) -> LocalResultDeliveryReply? raise ClientStop {
   let { business, original, first, locations, receipt_export, } = prepared
   let reports : Array[Json] = []
   let receipts : Array[String] = []
@@ -461,7 +461,7 @@ async fn LocalCommandPreparationOriginal::present_saved_files(
     if failure is Some(issue) {
       stop(issue)
     }
-    return ""
+    return None
   }
   let saved = if report_from_preparation {
     original.report_state.unwrap_or_else(() => {
@@ -491,7 +491,12 @@ async fn LocalCommandPreparationOriginal::present_saved_files(
   }
   let pending = failure is Some(_)
   command_result_delivery_failed.val = pending
-  local_result_delivery_json(saved, reports, pending)
+  Some({
+    run_id,
+    state: local_result_delivery_state_json(saved.wire()),
+    reports,
+    pending,
+  })
 }
 
 ///|
@@ -515,7 +520,10 @@ async fn LocalCommandPreparationOriginal::read_saved_files(
       )
     },
     (capture, prepared) => {
-      self.present_saved_files(capture, prepared, settings, delivery)
+      match self.present_saved_files(capture, prepared, settings, delivery) {
+        None => ""
+        Some(reply) => reply.render()
+      }
     },
   )
 }

@@ -117,26 +117,95 @@ fn local_result_delivery_run_state(
 }
 
 ///|
-fn local_result_delivery_json(
-  saved : @local_host.NativeClientSavedRunState,
-  reports : Array[Json],
-  pending : Bool,
+priv struct LocalResultDeliveryReply {
+  run_id : String
+  state : Json
+  reports : Array[Json]
+  pending : Bool
+}
+
+///|
+fn LocalResultDeliveryReply::value(self : Self, state : Json) -> Json {
+  Json::object(
+    Map::from_array([
+      ("version", Json::string("actql-cli-run-response/0.1")),
+      ("run", state),
+      (
+        "delivery_status",
+        Json::string(if self.pending { "pending" } else { "delivered" }),
+      ),
+      ("deliveries", Json::array(self.reports)),
+    ]),
+  )
+}
+
+///|
+fn LocalResultDeliveryReply::render(
+  self : Self,
+  stopped~ : LocalStoppedRunReply? = None,
 ) -> String raise ClientStop {
-  let state = @json.parse(saved.wire()) catch {
+  let state = match stopped {
+    None => self.state
+    Some(run) => {
+      guard run.run_id == self.run_id else {
+        stop("LocalOriginalRunStateUnavailable")
+      }
+      local_result_delivery_state_json(run.wire)
+    }
+  }
+  encode_request_json(self.value(state), 1048576)
+}
+
+///|
+fn local_result_delivery_state_json(wire : String) -> Json raise ClientStop {
+  @json.parse(wire) catch {
     _ => stop("LocalOriginalRunStateUnavailable")
   }
-  encode_request_json(
-    Json::object(
-      Map::from_array([
-        ("version", Json::string("actql-cli-run-response/0.1")),
-        ("run", state),
-        (
-          "delivery_status",
-          Json::string(if pending { "pending" } else { "delivered" }),
+}
+
+///|
+// Copy the bounded presentation DATA after the original delivery Read returns.
+// Its Strings may still refer to that Read or its selected File request.
+fn copy_result_delivery_json(value : Json) -> Json {
+  match value {
+    String(text) => Json::string(command_control_copy_text(text))
+    Number(value, repr~) =>
+      Json::number(value, repr?=repr.map(command_control_copy_text))
+    Array(items) => Json::array(items.map(copy_result_delivery_json))
+    Object(entries) =>
+      Json::object(
+        Map::from_iter(
+          entries
+          .iter()
+          .map(pair => {
+            (
+              command_control_copy_text(pair.0),
+              copy_result_delivery_json(pair.1),
+            )
+          }),
         ),
-        ("deliveries", Json::array(reports)),
-      ]),
-    ),
-    1048576,
-  )
+      )
+    Null | True | False => value
+  }
+}
+
+///|
+fn LocalResultDeliveryReply::copy_to_command_control(
+  self : Self,
+) -> Self raise ClientStop {
+  // Keep the original report bounds and failure timing before retaining the
+  // DATA. The public envelope is rendered once after command cleanup.
+  try {
+    let writer = @encode.measuring_writer(1048576, 8192, 32)
+    @encode.emit_json(self.value(self.state), writer)
+    ignore(@encode.finish_measurement_usage(writer))
+  } catch {
+    _ => stop("request exceeds configured bounds")
+  }
+  {
+    run_id: command_control_copy_text(self.run_id),
+    state: copy_result_delivery_json(self.state),
+    reports: self.reports.map(copy_result_delivery_json),
+    pending: self.pending,
+  }
 }

@@ -136,6 +136,7 @@ fn NativeLocalJournalCapture::retain_run_state_on_capture(
 /// published Result unchanged and permits the original Store to close.
 fn NativeLocalStoreOperation::finish_model_values_stop_after_return(
   self : Self,
+  observe : ((NativeStoppedModelRun) -> Unit)?,
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
   guard self.receiver.model_values_stop is Some((reference, observed)) else {
     return Ok(())
@@ -177,7 +178,14 @@ fn NativeLocalStoreOperation::finish_model_values_stop_after_return(
     .bind(value => value)
   })
   match retained {
-    Ok(_) | Err(Journal(AuthorizationDenied)) => {
+    Ok(stopped) => {
+      self.receiver.model_values_stop = None
+      if observe is Some(present) {
+        present(stopped)
+      }
+      Ok(())
+    }
+    Err(Journal(AuthorizationDenied)) => {
       self.receiver.model_values_stop = None
       Ok(())
     }

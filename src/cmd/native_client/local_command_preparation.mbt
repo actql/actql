@@ -145,6 +145,7 @@ priv struct LocalCommandPreparationOriginal {
   mut journal : @local_host.NativeLocalJournalCapture?
   mut journal_read_open : Bool
   mut reply_outcome : Result[String, String]?
+  mut run_reply : LocalRunReply?
   mut read_failure : @files.NativeBoundedTextFailure?
   mut remote_http : RemoteHttpOriginal?
   // Actual escaping metadata prefix, not completed constructor scratch.
@@ -326,6 +327,7 @@ fn prepare_local_command_preparation_original(
     journal: None,
     journal_read_open: false,
     reply_outcome: None,
+    run_reply: None,
     read_failure: None,
     remote_http: None,
     metadata_retained: 0L,
@@ -787,6 +789,7 @@ fn LocalCommandPreparationOriginal::text_file(
 // same original Read cleanup. A closed carrier is not a final physical ACK.
 fn LocalCommandPreparationOriginal::close_checked(
   self : LocalCommandPreparationOriginal,
+  observe_model_stop~ : ((@local_host.NativeStoppedModelRun) -> Unit)? = None,
 ) -> Result[Unit, LocalCommandPreparationIssue] {
   if self.closed {
     return Ok(())
@@ -828,7 +831,7 @@ fn LocalCommandPreparationOriginal::close_checked(
     self.cleanup_stage = "run-observation"
     command_preparation_value(self.close_run_observation())
     self.cleanup_stage = "business-children"
-    command_preparation_value(self.close_business_children())
+    command_preparation_value(self.close_business_children(observe_model_stop))
     self.cleanup_stage = "business-operation"
     command_preparation_value(self.close_business_operation())
     if self.journal is Some(journal) {

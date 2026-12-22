@@ -245,13 +245,20 @@ fn NativeClientRunJournal::retain_observed_run_state(
 }
 
 ///|
+/// The stopped Model observation is borrowed during original cleanup.
+pub struct NativeStoppedModelRun {
+  run_id : String
+  state : @host.ClientRunStateOriginal
+}
+
+///|
 fn NativeClientRunJournal::retain_model_values_stop(
   self : Self,
   reference : NativeClientSubmissionReference,
   observed : NativeLocalObservedRunState,
   current : () -> Bool,
   operations : NativeClientJournalOperationAccess,
-) -> Result[Unit, NativeClientRunJournalIssue] {
+) -> Result[NativeStoppedModelRun, NativeClientRunJournalIssue] {
   let reads = Some(operations.reads)
   self.transaction_with_reads(
     () => {
@@ -262,6 +269,7 @@ fn NativeClientRunJournal::retain_model_values_stop(
         let (submitted, run) = pair
         guard run.publication_binding == Some(observed.publisher.store_binding) &&
           !run.cancellation_requested() &&
+          @publication.run_definition_run_id(run.definition) is Ok(run_id) &&
           observed.definition_cid() ==
           @publication.publication_contract_identity(run.definition) &&
           submitted.restored_state_original is Some(saved) &&
@@ -273,7 +281,7 @@ fn NativeClientRunJournal::retain_model_values_stop(
           return Err(CustodyLost)
         }
         if saved.control is Some((_, true)) {
-          return Ok(())
+          return Ok({ run_id, state: saved.original, })
         }
         self
         .retain_stopped_published_state_locked(
@@ -283,7 +291,10 @@ fn NativeClientRunJournal::retain_model_values_stop(
           current,
           operations,
         )
-        .map(_ => ())
+        .bind(saved => {
+          guard saved.original is Some(state) else { return Err(CustodyLost) }
+          Ok({ run_id, state, })
+        })
       })
     },
     reads~,

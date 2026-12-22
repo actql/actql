@@ -75,6 +75,7 @@ pub fn[E] close_original_local_values_children(
   store : () -> Result[Unit, E],
   operation~ : NativeLocalStoreOperation?,
   refuse_stop~ : (NativeLocalAdoptionIssue) -> E,
+  observe_model_stop~ : ((NativeStoppedModelRun) -> Unit)? = None,
 ) -> Result[Unit, E] {
   publication()
   .bind(_ => work())
@@ -90,7 +91,9 @@ pub fn[E] close_original_local_values_children(
     let observation = match operation {
       None => Ok(())
       Some(original) =>
-        original.finish_model_values_stop_after_return().map_err(refuse_stop)
+        original
+        .finish_model_values_stop_after_return(observe_model_stop)
+        .map_err(refuse_stop)
     }
     // Store return still runs after a stop refusal. Keep the earlier cause.
     let returned = store()
@@ -116,10 +119,10 @@ fn NativeLocalStoreOperation::finish_waiting_effect_stop_after_return(
 ///|
 // Lend the still-bound Journal only to a pending stop observation. The same
 // Business must have returned its cleanup scope before this Read can proceed.
-fn NativeLocalStoreOperation::with_returned_business_stop_read(
+fn[T] NativeLocalStoreOperation::with_returned_business_stop_read(
   self : Self,
-  observe : () -> Result[Unit, NativeLocalAdoptionIssue],
-) -> Result[Unit, NativeLocalAdoptionIssue] {
+  observe : () -> Result[T, NativeLocalAdoptionIssue],
+) -> Result[T, NativeLocalAdoptionIssue] {
   let receiver = self.receiver
   guard !receiver.returned_business_stop_read else {
     return Err(OriginalResourceScopePending)

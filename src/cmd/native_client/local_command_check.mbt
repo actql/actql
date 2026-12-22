@@ -9,14 +9,13 @@ let command_preparation_invocation : Ref[LocalCommandPreparationOriginal?] = Ref
 // Retire only through the same original's child-first cleanup. On failure the
 // caller retains that exact invocation, including its primary and every pending
 // receiver; process termination or an output write is not its acknowledgement.
-fn local_finish_command_preparation() -> Result[
-  Unit,
-  LocalCommandPreparationIssue,
-] {
+fn local_finish_command_preparation(
+  observe_model_stop~ : ((@local_host.NativeStoppedModelRun) -> Unit)? = None,
+) -> Result[Unit, LocalCommandPreparationIssue] {
   match command_preparation_invocation.val {
     None => Ok(())
     Some(original) =>
-      match original.close_checked() {
+      match original.close_checked(observe_model_stop~) {
         Err(issue) => {
           original.retain_primary(issue)
           Err(issue)
@@ -1205,7 +1204,7 @@ async fn LocalCommandPreparationOriginal::execute_adopted_command(
         }
         Ok(
           if public_run && !child.flags.get("json").unwrap_or(false) {
-            self.display_fresh_waiting_run(settings, body)
+            self.prepare_human_run_reply(settings, body)
           } else {
             body
           },

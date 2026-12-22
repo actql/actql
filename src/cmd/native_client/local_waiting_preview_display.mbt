@@ -234,16 +234,14 @@ fn LocalCommandPreparationOriginal::display_saved_waiting_run(
 
 ///|
 // Fresh run reuses this command's persisted Preview and waiting record.
-fn LocalCommandPreparationOriginal::display_fresh_waiting_run(
+fn LocalCommandPreparationOriginal::prepare_human_run_reply(
   self : Self,
   settings : LocalHostSettings,
   wire : String,
 ) -> String raise ClientStop {
-  let base = local_run_state_display(wire).unwrap_or_else(() => {
-    "Local run response (original Submission preserved):\n" + wire
-  })
   guard local_waiting_effect_checkpoint(wire) is Some((id, cid)) else {
-    return base
+    self.run_reply = Some(RunHuman)
+    return wire
   }
   guard self.business is Some(business) else {
     stop("LocalEffectReviewDisplayUnavailable")
@@ -277,7 +275,9 @@ fn LocalCommandPreparationOriginal::display_fresh_waiting_run(
       ),
     )
   }
-  local_waiting_preview_display(wire, preview).unwrap_or_else(() => {
+  let response = local_waiting_preview_display(wire, preview).unwrap_or_else(() => {
     stop("LocalEffectReviewDisplayUnavailable")
   })
+  self.run_reply = Some(RunWaitingHumanPreview)
+  response
 }

@@ -99,3 +99,73 @@ test "Native Local run output preserves Unknown and the original JSON bytes" {
     "Local run response (original Submission preserved):\n" + unknown,
   )
 }
+
+///|
+test "confirmed Model stop refreshes Run state while retaining the file delivery report" {
+  let before =
+    #|{"version":"actql-run-state/0.1","run_id":"original","status":"succeeded","revision":0,"updated_at":"2026-10-17T00:00:00.000Z","next_action":{"kind":"none"},"result_available":false,"result_availability":{}}
+  let confirmed =
+    #|{"version":"actql-run-state/0.1","run_id":"original","status":"succeeded","revision":1,"updated_at":"2026-10-17T00:00:00.000Z","next_action":{"kind":"none"},"result_available":false,"result_availability":{},"control":{"physical_stop":"confirmed","revision":5,"cancellation_requested":false}}
+  let stopped = Some(LocalStoppedRunReply::{
+    run_id: "original",
+    wire: confirmed,
+  })
+  assert_eq(
+    local_run_reply_after_cleanup(Some(RunJson), before, stopped),
+    confirmed,
+  )
+  let human = local_run_reply_after_cleanup(Some(RunHuman), before, stopped)
+  assert_true(human.contains("State revision: 1\n"))
+  assert_true(human.contains("Control revision: 5\n"))
+  let original_human = local_run_reply_after_cleanup(
+    Some(RunHuman),
+    before,
+    None,
+  )
+  assert_true(original_human.contains("State revision: 0\n"))
+  assert_eq(
+    local_run_reply_after_cleanup(
+      Some(RunWaitingHumanPreview),
+      "original Preview",
+      None,
+    ),
+    "original Preview",
+  )
+  let deliveries =
+    #|[{"name":"answer","path":"answer.jsonl"}]
+  let reports = match @json.parse(deliveries) {
+    Array(items) => items
+    _ => fail("missing delivered files")
+  }
+  for pending in [false, true] {
+    let report : LocalResultDeliveryReply = {
+      run_id: "original",
+      state: @json.parse(before),
+      reports: reports.copy(),
+      pending,
+    }
+    let unconfirmed = report.render()
+    let format = Some(
+      RunDeliveryJson(
+        report.copy_to_command_control(),
+        " originalRunId=original",
+      ),
+    )
+    report.reports[0] = Json::null()
+    let value = @json.parse(local_run_reply_after_cleanup(format, "", stopped))
+    let control = if pending { "pending" } else { "delivered" }
+    let expected = Json::object(
+      Map::from_array([
+        ("version", Json::string("actql-cli-run-response/0.1")),
+        ("run", @json.parse(confirmed)),
+        ("delivery_status", Json::string(control)),
+        ("deliveries", @json.parse(deliveries)),
+      ]),
+    )
+    assert_eq(value, expected)
+    assert_eq(
+      @json.parse(local_run_reply_after_cleanup(format, "", None)),
+      @json.parse(unconfirmed),
+    )
+  }
+}

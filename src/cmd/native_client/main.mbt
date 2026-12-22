@@ -2129,6 +2129,7 @@ extern "C" fn exit_argument_failure_ffi() -> Unit = "actql_native_client_exit_ar
 async fn execute_and_write_native_reply(
   matches : @argparse.Matches,
   pending_reply : Ref[String?],
+  pending_run_reply~ : Ref[LocalRunReply?] = Ref(None),
 ) -> Unit raise ClientStop {
   native_timing_begin(1)
   defer native_timing_end(1)
@@ -2202,6 +2203,18 @@ async fn execute_and_write_native_reply(
       stop("LocalCommandReplyUnavailable")
     }
     pending_reply.val = Some(command_control_copy_text(value))
+    if original.run_reply is Some(reply) {
+      pending_run_reply.val = Some(reply)
+      original.run_reply = None
+    } else if matches.subcommand is Some(("run", child)) {
+      pending_run_reply.val = Some(
+        if child.flags.get("json").unwrap_or(false) {
+          RunJson
+        } else {
+          RunHuman
+        },
+      )
+    }
     // The real command-control copy now owns reporting. Cut the original
     // Read/Request payload alias before its physical child cleanup, keeping
     // the original cleanup/primary records and independently backed copy.
@@ -2278,9 +2291,10 @@ async fn main {
   // At most one bounded UTF-16 metadata copy escapes into initial control.
   // It overlaps the retained Read original until actual child cleanup ACKs.
   let pending_reply : Ref[String?] = Ref(None)
+  let pending_run_reply : Ref[LocalRunReply?] = Ref(None)
   let failed = try {
     control.consume_matches(matches => {
-      execute_and_write_native_reply(matches, pending_reply)
+      execute_and_write_native_reply(matches, pending_reply, pending_run_reply~)
     })
     false
   } catch {
@@ -2298,6 +2312,18 @@ async fn main {
   }
   // stdout/flush, Library, component, context/domain/map, Host and FD retirement
   // are separate facts. An output or process exit never substitutes for ACK.
+  // The Model stop Write runs during cleanup. Keep only its observed DATA
+  // after that Read returns, and publish it after the remaining cleanup ACKs.
+  let confirmed_model_stop : Ref[LocalStoppedRunReply?] = Ref(None)
+  let observe_model_stop : ((@local_host.NativeStoppedModelRun) -> Unit)? = pending_run_reply.val.map(_ => {
+      run => {
+        confirmed_model_stop.val = Some({
+          run_id: command_control_copy_text(run.run_id),
+          wire: command_control_copy_text(run.state.state_wire()),
+        })
+      }
+    },
+  )
   native_timing_begin(5)
   let (pending_jsonl, command_cleanup) = @async.protect_from_cancel(() => {
     if local_finish_output_verification() is Err(_) {
@@ -2310,7 +2336,7 @@ async fn main {
       .bind(original => original.remote_http)
       .map(remote => remote.raw_reply)
       .unwrap_or(false)
-    let command_cleanup = local_finish_command_preparation()
+    let command_cleanup = local_finish_command_preparation(observe_model_stop~)
     (pending_jsonl, command_cleanup)
   })
   native_timing_end(5)
@@ -2340,6 +2366,16 @@ async fn main {
     exit_failure_ffi()
   }
   if pending_reply.val is Some(body) {
+    let body = local_run_reply_after_cleanup(
+      pending_run_reply.val,
+      body,
+      confirmed_model_stop.val,
+    ) catch {
+      ClientStop(issue) => {
+        fail_command(issue)
+        abort("native Client Run presentation failure")
+      }
+    }
     let bytes = @utf8.encode(if pending_jsonl { body } else { body + "\n" })
     if !write_stdout_ffi(bytes, bytes.length()) {
       fail_command("stdout write failed")

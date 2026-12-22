@@ -6,6 +6,41 @@ fn local_run_presentation_requested(child : @argparse.Matches) -> Bool {
 }
 
 ///|
+priv enum LocalRunReply {
+  RunHuman
+  RunWaitingHumanPreview
+  RunJson
+  RunDeliveryJson(LocalResultDeliveryReply, String)
+}
+
+///|
+// Only the public state DATA crosses command cleanup. The saved Run and its
+// Manifest stay in the original Store/Journal lifetime.
+priv struct LocalStoppedRunReply {
+  run_id : String
+  wire : String
+}
+
+///|
+fn local_run_reply_after_cleanup(
+  format : LocalRunReply?,
+  before : String,
+  stopped : LocalStoppedRunReply?,
+) -> String raise ClientStop {
+  match (format, stopped) {
+    (Some(RunDeliveryJson(report, correlation)), _) =>
+      report.render(stopped~) catch {
+        ClientStop(issue) => stop(issue + correlation)
+      }
+    (Some(RunHuman | RunWaitingHumanPreview), Some(run)) =>
+      local_human_run_reply(run.wire)
+    (Some(RunHuman), None) => local_human_run_reply(before)
+    (Some(RunJson), Some(run)) => run.wire
+    _ => before
+  }
+}
+
+///|
 fn local_run_presentation_result(
   child : @argparse.Matches,
   delivery : LocalResultDeliverySelection,
@@ -125,21 +160,29 @@ async fn LocalCommandPreparationOriginal::present_command(
     (capture, presentation) => {
       match presentation {
         PresentedCommand(body) => body
-        PresentSavedFiles(files) => {
-          let delivered = self.present_saved_files(
-            capture,
-            files.prepared,
-            files.settings,
-            files.request,
-          ) catch {
+        PresentSavedFiles(files) =>
+          try {
+            match
+              self.present_saved_files(
+                capture,
+                files.prepared,
+                files.settings,
+                files.request,
+              ) {
+              None => files.response
+              Some(report) => {
+                self.run_reply = Some(
+                  RunDeliveryJson(
+                    report.copy_to_command_control(),
+                    command_control_copy_text(files.correlation),
+                  ),
+                )
+                ""
+              }
+            }
+          } catch {
             ClientStop(issue) => stop(issue + files.correlation)
           }
-          if files.request.json {
-            delivered
-          } else {
-            files.response
-          }
-        }
       }
     },
   )
@@ -387,6 +430,6 @@ async fn LocalCommandPreparationOriginal::execute_selected_run(
   if json {
     result
   } else {
-    result.map_response(wire => self.display_fresh_waiting_run(settings, wire))
+    result.map_response(wire => self.prepare_human_run_reply(settings, wire))
   }
 }
