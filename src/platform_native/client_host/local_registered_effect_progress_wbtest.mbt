@@ -168,9 +168,14 @@ test "registered journal keeps the exact Failed receipt when the same Run closes
   let (database, journal, dispatch, preview, locator, key, basis) = receipt_test_dispatch(
     name,
   )
-  journal
-  .record_effect_row_response(dispatch, response_test_value(), 4096)
-  .unwrap()
+  let response = {
+    ..response_test_value(),
+    status_code: 400,
+    body: b"[{\"message\":\"provider detail\",\"errorCode\":\"INVALID_FIELD\",\"fields\":[\"Name\"]}]",
+  }
+  let outcome =
+    #|{"error":{"code":"SalesforceWriteRejected","details":{"errors":[{"error_code":"INVALID_FIELD","fields":["Name"]}],"http_status":400},"message":"Salesforce rejected the write before saving it"},"state":"failed"}
+  journal.record_effect_row_response(dispatch, response, 4096).unwrap()
   let (receipt, failed) = receipt_test_settle(
     journal,
     dispatch,
@@ -178,9 +183,7 @@ test "registered journal keeps the exact Failed receipt when the same Run closes
     locator,
     key,
     basis,
-    outcome=(
-      #|{"error":{"code":"conflict","message":"Target changed"},"state":"failed"}
-    ),
+    outcome~,
   ).unwrap()
   assert_true(failed.state is @effect.Failed)
   assert_eq(failed.attempt_sequence, 1L)
@@ -210,10 +213,13 @@ test "registered journal keeps the exact Failed receipt when the same Run closes
     .unwrap()
   assert_eq(head.cid, failed.cid)
   assert_true(head.state is @effect.Failed)
-  assert_eq(
-    @publication.publication_contract_json(restored),
-    @publication.publication_contract_json(receipt),
-  )
+  let restored_wire = @publication.publication_contract_json(restored)
+  assert_eq(restored_wire, @publication.publication_contract_json(receipt))
+  guard @json.parse(restored_wire) is Object(fields) else {
+    fail("the restored receipt is an object")
+  }
+  assert_eq(fields.get("typed_outcome"), Some(@json.parse(outcome)))
+  assert_false(restored_wire.contains("provider detail"))
   let frontier = registered_http_member_frontier({
     effect_id: @publication.effect_preview_member_effect_id(preview, 0).unwrap(),
     policy: HaltMember,

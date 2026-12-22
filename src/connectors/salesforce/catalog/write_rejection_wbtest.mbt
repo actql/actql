@@ -67,6 +67,16 @@ test "documented single-record rejections are definite failures" {
     wire, "{\"error\":{\"code\":\"SalesforceWriteRejected\",\"details\":{\"errors\":[{\"error_code\":\"FIELD_CUSTOM_VALIDATION_EXCEPTION\",\"fields\":[\"External_Key__c\"]}],\"http_status\":400},\"message\":\"Salesforce rejected the write before saving it\"},\"state\":\"failed\"}",
   )
   assert_false(wire.contains("secret value"))
+  let rejected_update = rejected(
+    400, "[{\"message\":\"provider detail\",\"errorCode\":\"INVALID_FIELD\",\"fields\":[\"Optional_Value__c\",\"Secret__c\"]}]",
+    update,
+  ).unwrap()
+  assert_eq(
+    rejection_wire(rejected_update),
+    (
+      #|{"error":{"code":"SalesforceWriteRejected","details":{"errors":[{"error_code":"INVALID_FIELD","fields":["Optional_Value__c"]}],"http_status":400},"message":"Salesforce rejected the write before saving it"},"state":"failed"}
+    ),
+  )
   // 401, 403 (refused, including the request limit), 404 and 428.
   for
     case in [
