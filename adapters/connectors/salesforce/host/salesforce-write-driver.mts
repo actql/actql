@@ -13,7 +13,7 @@ import {checked} from '../../../host-common/runtime-result.mjs';
 import {checkpointApprovalFacts} from
   '../../../host-common/checkpoint-approval.mjs';
 import {canonicalJson} from '../../../host-node/local-account-config.mjs';
-import {checkedEffectPreparation} from
+import {checkedEffectPreparation, retainEffectWriteValueRefusal} from
   '../../../host-common/effect-preparation-result.mjs';
 import {checkedSalesforceCatalogPreparation} from
   '../site/salesforce-effect-preparation-result.mjs';
@@ -127,14 +127,15 @@ const parseExact = (wire: unknown): unknown => {
 // A row body, or its typed refusal when a written value is outside its
 // declared type: the Resource, field, type and kind, never the value. It is
 // refused before any provider I/O for the row, and nothing is rounded.
-function writeBody(salesforceMoon: Runtime, result: unknown, projection: unknown) {
+function writeBody(salesforceMoon: Runtime, result: unknown, projection: unknown, update: boolean) {
   const refusal = runtimeIsError(result)
     ? salesforceMoon.salesforceWriteValueRefusal(projection, runtimeField(result, 0))
     : undefined;
   if (typeof refusal === 'string') {
-    throw Object.assign(new Error('SalesforceWriteValueRefused'), {
-      code: 'SalesforceWriteValueRefused',
-      refusal: Object.freeze(JSON.parse(refusal))});
+    const error = Object.assign(new Error('SalesforceWriteValueRefused'), {
+      code: 'SalesforceWriteValueRefused', refusal: Object.freeze(JSON.parse(refusal))});
+    if (update) retainEffectWriteValueRefusal(error, error.refusal);
+    throw error;
   }
   return checked(result);
 }
@@ -281,7 +282,7 @@ export function salesforceWriteDriver({salesforceMoon, site, mappingOf,
         salesforceMoon.salesforcePrepareExecutionWriteBody(
           installedOf(member).mapping, projection,
           Buffer.from(JSON.stringify(value)), limits.body.maxBytes,
-          limits.body.maxNodes, limits.body.maxDepth), projection);
+          limits.body.maxNodes, limits.body.maxDepth), projection, member.kind === 'update');
       // Pure request validation after the exact describe projection and
       // body are prepared: no target or write I/O has started for the row.
       const request = checkedEffectPreparation(

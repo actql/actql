@@ -3,12 +3,43 @@ pub(all) suberror NativeLocalFileEffectTargetIssue {
   Unavailable
   SelectorUnavailable
   RejectedTarget
+  WriteValueRefused(NativeLocalEffectWriteValueRefusal)
   ObservationUnavailable
   RequestUnavailable
   ChangesUnavailable
   CleanupPending
   Managed(@local.ClientInstalledManagedRunIssue)
   Physical(@row_file.NativeRelationFileIssue)
+}
+
+///|
+pub struct NativeLocalEffectWriteValueRefusal {
+  field : String
+  kind : String
+  expected_type : String
+}
+
+///|
+/// Admit only the declared field and closed reason/type from the connector.
+pub fn native_local_effect_write_value_refusal(
+  field : String,
+  kind : String,
+  expected_type : String,
+) -> NativeLocalFileEffectTargetIssue {
+  if @catalog.valid_api_name(field) &&
+    kind is ("format" | "range" | "precision" | "scale" | "null") &&
+    expected_type
+    is ("array"
+    | "boolean"
+    | "date"
+    | "decimal"
+    | "number"
+    | "string"
+    | "timestamp") {
+    WriteValueRefused({ field, kind, expected_type, })
+  } else {
+    ObservationUnavailable
+  }
 }
 
 ///|

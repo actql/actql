@@ -103,10 +103,25 @@ extern "js" fn InstalledEffectMappingBorrow::return_targets(
 extern "js" fn InstalledEffectMappingBorrow::observe_create_target(
   self : Self,
   input : @installed_host.NativeLocalRegisteredEffectTargetInput,
+  observed : (@installed_host.NativeLocalRegisteredEffectPreviewTarget) -> Result[
+    @installed_host.NativeLocalRegisteredEffectPreviewTarget,
+    @installed_host.NativeLocalFileEffectTargetIssue,
+  ],
+  rejected : () -> Result[
+    @installed_host.NativeLocalRegisteredEffectPreviewTarget,
+    @installed_host.NativeLocalFileEffectTargetIssue,
+  ],
+  write_refused : (String, String, String) -> Result[
+    @installed_host.NativeLocalRegisteredEffectPreviewTarget,
+    @installed_host.NativeLocalFileEffectTargetIssue,
+  ],
 ) -> @js_async.Promise[
-  @installed_host.NativeLocalRegisteredEffectPreviewTarget?,
+  Result[
+    @installed_host.NativeLocalRegisteredEffectPreviewTarget,
+    @installed_host.NativeLocalFileEffectTargetIssue,
+  ],
 ] =
-  #| async (loan, input) => {
+  #| async (loan, input, accept, reject, writeRefused) => {
   #|   const target = loan.borrowCreateTargets({
   #|     prepared: input.prepared, identity: input.request, compilation: input.compilation,
   #|     managed: input.managed, plan: input.plan, invocation: input.invocation,
@@ -114,14 +129,21 @@ extern "js" fn InstalledEffectMappingBorrow::observe_create_target(
   #|     lendLocalDescribe: input.lend_local_describe,
   #|   });
   #|   const observed = await target.observe();
-  #|   if (observed === undefined) return undefined;
-  #|   return {
+  #|   if (observed === undefined) return reject();
+  #|   if (observed.writeRefusal !== undefined) {
+  #|     const {field, kind, expected_type} = observed.writeRefusal;
+  #|     if (typeof field !== 'string' || typeof kind !== 'string' || typeof expected_type !== 'string') {
+  #|       throw new TypeError('InvalidEffectWriteValueRefusal');
+  #|     }
+  #|     return writeRefused(field, kind, expected_type);
+  #|   }
+  #|   return accept({
   #|     binding: observed.bindingCid, connection: observed.connection, resource: observed.descriptor.resource,
   #|     permissions: observed.permissions, approval: observed.approval,
   #|     capability: observed.capabilityCid, footprint: observed.footprintWire,
   #|     rows: observed.rows.map(row => ({identity_wire: row.identityWire, proposal_wire: row.proposalWire,
   #|       before_wire: row.beforeWire, version_cid: row.versionCid})),
-  #|   };
+  #|   });
   #| }
 
 ///|

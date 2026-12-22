@@ -387,6 +387,8 @@ pub fn native_local_effect_result_consumed(@run_publication_host.PreparedClientE
 
 pub fn native_local_effect_unit_result(Int32) -> NativeLocalEffectUnitResult
 
+pub fn native_local_effect_write_value_refusal(String, String, String) -> NativeLocalFileEffectTargetIssue
+
 pub fn native_local_file_check_environment(@program_check.CheckEnvironment, Array[LocalProjectMockSourceDeclaration], @json.Json?, before_admit? : () -> Unit) -> Result[@program_check.CheckEnvironment, NativeLocalFilePreparationIssue]
 
 pub fn native_local_file_effect_http_occurrence(@run_publication_host.PreparedClientEffectComputation) -> Result[@run_publication_host.ClientInferOccurrence, NativeLocalFileEffectModelPlanIssue]
@@ -711,6 +713,7 @@ pub(all) suberror NativeLocalFileEffectTargetIssue {
   Unavailable
   SelectorUnavailable
   RejectedTarget
+  WriteValueRefused(NativeLocalEffectWriteValueRefusal)
   ObservationUnavailable
   RequestUnavailable
   ChangesUnavailable
@@ -2380,6 +2383,12 @@ pub(all) struct NativeLocalEffectUnitResult {
   mut _retained_definition : @run_publication_host.ClientLocalUnitResultDefinition[@run_publication_host.PreparedClientEffectComputation]?
   mut artifact : @run_publication_host.ClientLocalResultArtifact[@run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientEffectLocalRelationSource, @run_publication_host.ClientEffectLocalArtifactCustody]?
   mut _retained_dependency : @run_publication_host.ClientEffectDependencyCapture?
+}
+
+pub struct NativeLocalEffectWriteValueRefusal {
+  field : String
+  kind : String
+  expected_type : String
 }
 
 pub struct NativeLocalExecutionSite {

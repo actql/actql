@@ -497,6 +497,7 @@ priv enum NativeLocalFileEffectTerminalFailure {
   TargetRefused
   TargetUnavailable
   SourceRefused(NativeLocalSourceReadFailure)
+  WriteValueRefused(NativeLocalEffectWriteValueRefusal)
 }
 
 ///|
@@ -509,6 +510,8 @@ fn file_effect_terminal_failure(
     NativeLocalDirectFileEffectIssue::ApprovalRequired => Some(ApprovalRequired)
     NativeLocalDirectFileEffectIssue::Target(RejectedTarget)
     | NativeLocalFileEffectTargetIssue::RejectedTarget => Some(TargetRefused)
+    NativeLocalDirectFileEffectIssue::Target(WriteValueRefused(refusal)) =>
+      Some(WriteValueRefused(refusal))
     NativeLocalDirectFileEffectIssue::Target(_)
     | NativeLocalFileEffectTargetIssue::_ => Some(TargetUnavailable)
     NativeLocalFileEffectAcquisitionIssue::SiteRefused(issue) =>
@@ -535,6 +538,12 @@ fn NativeLocalFileEffectTerminalFailure::diagnostic(
         "ACTQL_E_EFFECT_TARGET_UNAVAILABLE", "The Effect target could not be prepared",
       )
     SourceRefused(issue) => issue.diagnostic()
+    WriteValueRefused(refusal) =>
+      (
+        "ACTQL_E_EFFECT_WRITE_VALUE_REFUSED",
+        "The Effect write refused field " + refusal.field + " (" +
+        refusal.kind + ", expected " + refusal.expected_type + ")",
+      )
   }
 }
 

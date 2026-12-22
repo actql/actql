@@ -271,10 +271,14 @@ async fn InstalledLocalSubmission::run_file_effect(
           },
           observe_target: async fn(input) noraise {
             try {
-              match mapping.observe_create_target(input).wait() {
-                Some(target) => Ok(target)
-                None => Err(RejectedTarget)
-              }
+              mapping.observe_create_target(
+                input,
+                target => Ok(target),
+                () => Err(RejectedTarget),
+                (field, kind, expected_type) => {
+                  Err(@installed_host.native_local_effect_write_value_refusal(field, kind, expected_type))
+                },
+              ).wait()
             } catch {
               _ => Err(ObservationUnavailable)
             }

@@ -2,6 +2,17 @@ import {runtimeIsError} from './compiler-binding.generated.mjs';
 import {checked} from './runtime-result.mjs';
 
 const refusals = new WeakSet<object>();
+type WriteValueRefusal = Readonly<{field: string; kind: string; expected_type: string}>;
+const writeValueRefusals = new WeakMap<object, WriteValueRefusal>();
+
+export function retainEffectWriteValueRefusal(error: Error, refusal: WriteValueRefusal) {
+  const {field, kind, expected_type} = refusal;
+  writeValueRefusals.set(error, Object.freeze({field, kind, expected_type}));
+}
+
+export function effectWriteValueRefusal(error: unknown) {
+  return error !== null && typeof error === 'object' ? writeValueRefusals.get(error) : undefined;
+}
 
 export const isEffectPreparationRefusal = (error: unknown) =>
   error !== null && typeof error === 'object' && refusals.has(error);

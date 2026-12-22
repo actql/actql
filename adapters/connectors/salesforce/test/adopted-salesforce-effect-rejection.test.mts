@@ -1720,22 +1720,34 @@ if (process.argv[2] === 'read-committed-source-update') {
       assert.equal(held.status, 'waiting_checkpoint');
       assert.ok(held.checkpoint);
       await updateCheckpoint(client, held.checkpoint.checkpoint_id, held.checkpoint.checkpoint_cid);
+      await close();
     } else {
       const failed = await run.wait({signal: AbortSignal.timeout(12_000)});
       assert.equal(failed.status, 'failed');
-      assert.equal(failed.terminal_error?.code, 'ACTQL_E_EFFECT_TARGET_UNAVAILABLE');
+      assert.deepEqual(failed.terminal_error, {code: 'ACTQL_E_EFFECT_WRITE_VALUE_REFUSED',
+        message: 'The Effect write refused field Choices__c (format, expected array)'});
       assert.equal(failed.result_available, false);
       assert.deepEqual((await client.checkpoints()).items, []);
       await assert.rejects(run.result('answer').all(), {code: 'ResultUnavailable', rowsYielded: 0});
+      await close();
+      const traffic = org.seen.length;
+      const cold = await open('local');
+      const saved = await cold.client.attach(run.ref);
+      assert.deepEqual(saved.ref, run.ref);
+      assert.deepEqual((await saved.status()).terminal_error, failed.terminal_error);
+      await cold.close();
+      assert.equal(org.seen.length, traffic);
     }
-    await close();
     assert.equal(org.seen.filter(({method}) => method === 'PATCH' || method === 'POST').length, 0);
   });
 
-  for (const {label, due, at} of [
-    {label: 'subsecond timestamp', due: '2024-06-01', at: '2024-06-01T09:30:00.500Z'},
-    {label: 'date outside the provider range', due: '4001-01-01', at: '2024-06-01T09:30:00.000Z'},
-    {label: 'timestamp outside the provider range', due: '2024-06-01', at: '4000-12-31T00:00:01.000Z'},
+  for (const {label, due, at, message} of [
+    {label: 'subsecond timestamp', due: '2024-06-01', at: '2024-06-01T09:30:00.500Z',
+      message: 'The Effect write refused field Due_At__c (precision, expected timestamp)'},
+    {label: 'date outside the provider range', due: '4001-01-01', at: '2024-06-01T09:30:00.000Z',
+      message: 'The Effect write refused field Due_Date__c (range, expected date)'},
+    {label: 'timestamp outside the provider range', due: '2024-06-01', at: '4000-12-31T00:00:01.000Z',
+      message: 'The Effect write refused field Due_At__c (range, expected timestamp)'},
   ]) test(`adopted Salesforce refuses a ${label} before any UPDATE`, async t => {
     const {mapping, open, org} = await installAdoptedSalesforceUpdate(t, {
       effectFields: temporalSalesforceUpdateFields,
@@ -1750,11 +1762,18 @@ if (process.argv[2] === 'read-committed-source-update') {
     const run = await client.startSource(JSON.stringify(program), {format: 'json', submissionRef});
     const failed = await run.wait({signal: AbortSignal.timeout(12_000)});
     assert.equal(failed.status, 'failed');
-    assert.equal(failed.terminal_error?.code, 'ACTQL_E_EFFECT_TARGET_UNAVAILABLE');
+    assert.deepEqual(failed.terminal_error, {code: 'ACTQL_E_EFFECT_WRITE_VALUE_REFUSED', message});
     assert.equal(failed.result_available, false);
     assert.deepEqual((await client.checkpoints()).items, []);
     await assert.rejects(run.result('answer').all(), {code: 'ResultUnavailable', rowsYielded: 0});
     await close();
+    const traffic = org.seen.length;
+    const cold = await open('local');
+    const saved = await cold.client.attach(run.ref);
+    assert.deepEqual(saved.ref, run.ref);
+    assert.deepEqual((await saved.status()).terminal_error, failed.terminal_error);
+    await cold.close();
+    assert.equal(org.seen.length, traffic);
     assert.equal(org.seen.filter(({method}) => method === 'PATCH' || method === 'POST').length, 0);
   });
 
