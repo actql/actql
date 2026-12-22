@@ -904,7 +904,7 @@ pub fn issue_local_effect_write_confirmation_receipt(PublicationContract, RunEvi
 
 pub fn issue_local_result_occurrence_evidence(String, String, String, String, Array[String], String, String, String, String, Int32, Int32, Int32) -> Result[ResultOrderingEvidence, ResultEvidenceIssuanceIssue]
 
-pub fn issue_local_sdk_result_read_selection(String, String, scope? : LocalSDKResultReadScope, principal? : String, connection? : String, accepted_run_policy? : Bool, full_stream? : Bool) -> Result[LocalSDKResultReadSelection, LocalSDKReadSelectionIssue]
+pub fn issue_local_sdk_result_read_selection(String, String, scope? : LocalSDKResultReadScope, principal? : String, connection? : String, accepted_run_policy? : Bool, capacity? : LocalSDKResultReadCapacity) -> Result[LocalSDKResultReadSelection, LocalSDKReadSelectionIssue]
 
 pub fn issue_lookup_request_key_set(String, String, Array[(String, @value_contract.Contract)], Array[Array[@value_admission.CheckedValue]], Int32, Int32, Int32) -> Result[PublicationContract, AcquisitionRelationIssue]
 
@@ -2862,6 +2862,11 @@ pub(all) enum LocalSDKReadSelectionIssue {
   InvalidBinding
   ForeignOriginal
   Encoding
+}
+
+pub(all) enum LocalSDKResultReadCapacity {
+  BoundedRead
+  FullStream
 }
 
 #derive(Eq, @debug.Debug)

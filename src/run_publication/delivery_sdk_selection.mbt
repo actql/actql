@@ -27,6 +27,12 @@ pub(all) enum LocalSDKResultReadScope {
 }
 
 ///|
+pub(all) enum LocalSDKResultReadCapacity {
+  BoundedRead
+  FullStream
+}
+
+///|
 #derive(Eq, Debug)
 pub(all) enum LocalSDKReadSelectionIssue {
   InvalidBinding
@@ -142,7 +148,7 @@ pub fn issue_local_sdk_result_read_selection(
   principal~ : String = "local-cli",
   connection~ : String = "local",
   accepted_run_policy~ : Bool = false,
-  full_stream~ : Bool = false,
+  capacity~ : LocalSDKResultReadCapacity = BoundedRead,
 ) -> Result[LocalSDKResultReadSelection, LocalSDKReadSelectionIssue] {
   if !valid_contract_cid(run_policy_profile_cid) ||
     !valid_contract_cid(data_policy_cid) ||
@@ -152,17 +158,16 @@ pub fn issue_local_sdk_result_read_selection(
         principal != "local-cli" ||
         connection != "local" ||
         accepted_run_policy ||
-        full_stream
+        capacity is FullStream
       )
     ) ||
     !local_sdk_read_subject_fits(principal) ||
     !local_sdk_read_subject_fits(connection) {
     return Err(InvalidBinding)
   }
-  let max_bytes = if full_stream {
-    LOCAL_SDK_RESULT_STREAM_BYTES
-  } else {
-    65536L
+  let max_bytes = match capacity {
+    BoundedRead => 65536L
+    FullStream => LOCAL_SDK_RESULT_STREAM_BYTES
   }
   local_sdk_result_read_wire(
     run_policy_profile_cid, data_policy_cid, scope, principal, connection, accepted_run_policy,

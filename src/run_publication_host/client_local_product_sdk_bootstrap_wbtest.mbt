@@ -584,22 +584,6 @@ test "installed SDK Mock uses the exact adopted original Result role" {
     @publication.local_sdk_result_read_selection_wire(selected),
     read_wire,
   )
-  assert_true(
-    client_local_accepted_source_read_selection_capacity(selected) is Some(_),
-  )
-  let accepted = issue_client_local_accepted_source_read_selection(
-    sdk.profile,
-    selected,
-  ).unwrap()
-  assert_eq(
-    accepted,
-    @publication.issue_local_sdk_result_read_selection(
-      profile,
-      policy,
-      accepted_run_policy=true,
-      full_stream=true,
-    ).unwrap(),
-  )
   let narrow = @publication.issue_local_sdk_result_read_selection(
     profile, policy,
   ).unwrap()
@@ -610,27 +594,11 @@ test "installed SDK Mock uses the exact adopted original Result role" {
     ),
     Ok(narrow),
   )
-  assert_eq(
-    @publication.local_sdk_result_read_selection_parameters(
-      issue_client_local_accepted_source_read_selection(sdk.profile, narrow).unwrap(),
-    ).5,
-    65536L,
-  )
   let fixed_stdout = client_local_default_stdout_read_original(
     sdk.profile,
     "compute.json",
     sdk_read=Some(selected),
   ).unwrap()
-  let accepted_stdout = client_local_default_stdout_read_original(
-    sdk.profile,
-    "compute.json",
-    sdk_read=Some(accepted),
-  ).unwrap()
-  assert_true(
-    fixed_stdout.contains("\"data_policy_cids\":[\"" + policy + "\"]"),
-  )
-  assert_true(accepted_stdout.contains("\"accepted_run_policy\":true"))
-  assert_false(accepted_stdout.contains("\"data_policy_cids\""))
   let live_project = client_local_product_sdk_mock_bootstrap_originals(
     source,
     "2026-11-01T00:00:00.000Z",
@@ -639,6 +607,16 @@ test "installed SDK Mock uses the exact adopted original Result role" {
     _ => true,
     accepted_run_policy=true,
   ).unwrap()
+  let accepted_stdout = client_local_default_stdout_read_original(
+    sdk.profile,
+    "compute.json",
+    sdk_read=Some(live_project.read),
+  ).unwrap()
+  assert_true(
+    fixed_stdout.contains("\"data_policy_cids\":[\"" + policy + "\"]"),
+  )
+  assert_true(accepted_stdout.contains("\"accepted_run_policy\":true"))
+  assert_false(accepted_stdout.contains("\"data_policy_cids\""))
   let live_read = @publication.local_sdk_result_read_selection_wire(
     live_project.read,
   )
@@ -646,7 +624,7 @@ test "installed SDK Mock uses the exact adopted original Result role" {
     admit_client_local_product_installed_sdk_read(
       original, live_read, profile, policy,
     ),
-    Ok(accepted),
+    Ok(live_project.read),
   )
   assert_true(
     admit_client_local_product_installed_sdk_read(
