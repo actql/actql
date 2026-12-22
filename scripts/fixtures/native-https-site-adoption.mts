@@ -103,7 +103,7 @@ async function withHttpsSiteFixture<Loaded, T>({profilePath, packageDirectory, p
   source(selection: string | AdoptedSiteInput): Promise<InstalledSource>;
   sources(additionalPaths: readonly string[]): ReturnType<Source['loadInstalledSources']>;
 }) => Promise<Loaded | undefined>, use: (source: Loaded) => T | Promise<T>): Promise<T> {
-  const {createInstalledLoaderParent} = await import('../../adapters/host-node/fixtures/installed-loader-parent.fixture.mjs');
+  const {createInstalledLoaderParent} = await import('../../adapters/host-node/fixtures/installed-loader-parent-with-ports.fixture.mjs');
   type Ports = Parameters<typeof createInstalledLoaderParent>[0];
   const at = (path: string) => pathToFileURL(join(packageDirectory, path));
   const runtimeUrl = at('_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js');

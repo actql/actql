@@ -2,7 +2,7 @@ import {readFile} from 'node:fs/promises';
 import {createServer} from 'node:https';
 import {join, resolve} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
-import {openInstalledRemoteHttpHost} from '@actql/local-node/http-host';
+import type {openInstalledRemoteHttpHost} from '@actql/local-node/http-host';
 import {guardReleaseSourcefreeIo} from './release-sourcefree-io.mjs';
 import type {NodeConnectionOptions} from '@actql/node';
 import type {IncomingMessage} from 'node:http';
@@ -52,6 +52,8 @@ use: (options: NodeConnectionOptions, closeHost?: () => Promise<void>) => Promis
         ...(resolveSourceSecret === undefined ? {} : {resolveSourceSecret})}});
   }
   const account = await readFile(join(directory, 'source/account.json'));
+  // Resolve the consumer's installed Host only when opening HTTPS.
+  const {openInstalledRemoteHttpHost} = await import('@actql/local-node/http-host');
   const host = await openInstalledRemoteHttpHost({directory,
     ...(resolveSourceSecret === undefined ? {} : {resolveSourceSecret}), authorization: {
     principal: 'operator', connection: 'cli', realization,
