@@ -9,6 +9,7 @@ import {join} from 'node:path';
 import {lockedClientTransport} from './prepare-packed-client-install-cache.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
+const installedAdapter = 'adapters/host-node/ordinary-source-binding.mjs';
 test('Local package has no retired Table worker and retains its transport dependencies', () => {
   // Exercise the actual adapter graph copier, not an independently implemented
   // packer. This prepares JS/assets only and does not pack or compile MoonBit.
@@ -25,7 +26,7 @@ test('Local package has no retired Table worker and retains its transport depend
   };
   assert.deepEqual(Object.keys(manifest.dependencies).sort(), ['@actql/client-wire', '@actql/sdk', 'undici']);
   lockedClientTransport(manifest, JSON.parse(readFileSync(join(root, 'package-lock.json'), 'utf8')));
-  const installed = readFileSync(join(root, 'packages/local-node/adapters/connectors/local/host/installed-project-files.mjs'), 'utf8');
+  const installed = readFileSync(join(root, 'packages/local-node', installedAdapter), 'utf8');
   assert.match(installed, /from '@actql\/sdk\/host-port'/u);
   assert.doesNotMatch(installed, /packages\/sdk/u);
 });
@@ -48,9 +49,9 @@ test('Local packing refuses a removed or undeclared Connector asset', () => {
 
 test('Local packing refuses an adapter link before changing its target', () => {
   const outside = mkdtempSync(join(tmpdir(), 'local-adapter-target-'));
-  const sentinel = join(outside, 'installed-project-files.mjs');
+  const sentinel = join(outside, 'ordinary-source-binding.mjs');
   writeFileSync(sentinel, '# independent outside worker\n');
-  const destination = join(root, 'packages/local-node/adapters/connectors/local/host/installed-project-files.mjs');
+  const destination = join(root, 'packages/local-node', installedAdapter);
   const backup = `${destination}.fixture-backup`;
   renameSync(destination, backup);
   try {
@@ -60,7 +61,7 @@ test('Local packing refuses an adapter link before changing its target', () => {
         {cwd: root, encoding: 'utf8', timeout: 30000});
       assert.ifError(result.error);
       assert.notEqual(result.status, 0);
-      assert.match(result.stderr, /StaleLocalNodeAdapter:adapters\/connectors\/local\/host\/installed-project-files\.mjs/);
+      assert.match(result.stderr, /StaleLocalNodeAdapter:adapters\/host-node\/ordinary-source-binding\.mjs/);
       assert.equal(readFileSync(sentinel, 'utf8'), '# independent outside worker\n');
     }
   } finally {
