@@ -3696,10 +3696,24 @@ jobs:
         uses: ./.github/actions/test-sqlite-binding
       - name: Install existing scoped component producer dependencies
         run: python3 -m pip install --disable-pip-version-check httpx==0.28.1 rfc8785==0.1.4
+      - name: Produce the same-source Darwin Local runtime for packed startup
+        timeout-minutes: 45
+        run: |
+          inputs="$RUNNER_TEMP/selected-startup-inputs"
+          mkdir "$inputs"
+          sqlite="$(node -p "require('./packages/python-local-runtime/native/sqlite-component/source.json').upstream.url")"
+          openssl="$(node -p "require('./packages/python-local-runtime/native/crypto-component/source.json').upstream.url")"
+          curl --fail --silent --show-error --location --retry 2 --max-time 120 --output "$inputs/sqlite.zip" "$sqlite"
+          curl --fail --silent --show-error --location --retry 2 --max-time 120 --output "$inputs/openssl.tar.gz" "$openssl"
+          node scripts/produce-native-cli-darwin-local.mjs \
+            --source "$GITHUB_SHA" --package-version "$(node -p "require('./release/0.0.2/native-cli-cohort.json').packageVersion")" \
+            --output "$RUNNER_TEMP/selected-startup-native" \
+            --clang "$(realpath "$(xcrun --find clang)")" --sdk "$(realpath "$(xcrun --show-sdk-path)")" \
+            --sqlite-archive "$inputs/sqlite.zip" --openssl-source-archive "$inputs/openssl.tar.gz"
       - name: Test packed selected startup through the combined Journal
         timeout-minutes: 12
         run: |
-          node scripts/test-packed-selected-infer-startup.mjs
+          node scripts/test-packed-selected-infer-startup.mjs "$RUNNER_TEMP/selected-startup-native/artifact"
           node scripts/stage-node-runtime.mjs initial_control_bootstrap
           node --test scripts/initial-control-public-dispatch.test.mjs adapters/host-node/initial-control-host-input.test.mjs adapters/host-node/initial-control-installation-owner.test.mjs adapters/host-node/initial-control-shutdown.test.mjs
       - name: Test macOS local execution ownership and cancellation
