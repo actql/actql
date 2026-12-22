@@ -202,33 +202,6 @@ function recordedSalesforceOutcomes(installation: Installation) {
   } finally {database.close();}
 }
 
-test('a rejected row fails, halts its member and is never retried', async t => {
-  const installation = await installedSalesforceValues(t, {writes: [update],
-    org: {rejectWrites: [2]}});
-  const host = await openSalesforceValuesHost(installation);
-  const run = await host.start(updateProgram(host.installed.mappings,
-    [...ids, 'a00000000000003'].map(id => ({id}))), 'partial-set');
-  // The provider applied the first row and rejected the second before saving
-  // it. The third row must never be sent under the same halt policy.
-  assert.equal((await run.wait({signal: AbortSignal.timeout(12_000)})).status, 'failed');
-  assert.deepEqual(writesOf(installation.org).map(item => item.path!.split('/').at(-1)), ids);
-  await host.close();
-
-  // Read the durable typed receipt produced by the same public Run.
-  assert.deepEqual(recordedSalesforceOutcomes(installation).filter(outcome => outcome.state === 'failed'),
-    [{state: 'failed', error: {code: 'SalesforceWriteRejected',
-      message: 'Salesforce rejected the write before saving it',
-      details: {http_status: 400,
-        errors: [{error_code: 'INVALID_FIELD', fields: ['Name']}]}}}]);
-
-  const second = await openSalesforceValuesHost(installation, host.keys);
-  const resumed = await second.client.attach(run.ref);
-  assert.deepEqual(resumed.ref, run.ref);
-  assert.equal((await resumed.status()).status, 'failed');
-  assert.deepEqual(writesOf(installation.org).map(item => item.path!.split('/').at(-1)), ids);
-  await second.close();
-});
-
 // Salesforce documents an upsert 300 as writing nothing, but the credential
 // transport refuses every 3xx as a redirect before reading its body. The
 // sent row therefore stays unknown and is never resent: the gap is in the

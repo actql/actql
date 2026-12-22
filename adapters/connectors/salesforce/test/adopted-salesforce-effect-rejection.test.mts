@@ -1132,13 +1132,16 @@ if (process.argv[2] === 'read-committed-source-update') {
     await final.close();
   });
 
-  for (const transport of ['local', 'https'] as const)
-  test(`adopted Salesforce halts a Values UPDATE on the first rejected row (${transport})`, async t => {
-    const ids = ['a00000000000001', 'a00000000000003'];
-    const fixture = await holdAdoptedSalesforceUpdate(t, 'update-first-refused', {
+  for (const {transport, rejectedRow} of [
+    {transport: 'local', rejectedRow: 1}, {transport: 'https', rejectedRow: 1},
+    {transport: 'https', rejectedRow: 2},
+  ] as const) test(`adopted Salesforce halts a Values UPDATE at rejected row ${rejectedRow} (${transport})`, async t => {
+    const ids = rejectedRow === 1 ? ['a00000000000001', 'a00000000000003']
+      : ['a00000000000001', 'a00000000000002', 'a00000000000003'];
+    const fixture = await holdAdoptedSalesforceUpdate(t, `update-row-${rejectedRow}-refused`, {
       valuesIds: ids,
       initialTransport: transport,
-      sourceProvider: {rejectWrites: [1], storedRecords: storedRecords.map(record => ({...record}))},
+      sourceProvider: {rejectWrites: [rejectedRow], storedRecords: storedRecords.map(record => ({...record}))},
     });
     const {held, hostInput, open, org, run, submissionRef, writes} = fixture;
     const signed = await stopAfterApproval(fixture);
@@ -1154,10 +1157,11 @@ if (process.argv[2] === 'read-committed-source-update') {
     assert.equal(failed.run_id, held.run_id);
     assert.equal(failed.result_available, false);
     assert.deepEqual(reconciled, failed);
-    assert.deepEqual(writes().map(({method, path, body}) => [method, path, body]), [
-      ['PATCH', `/services/data/v62.0/sobjects/${resource}/${ids[0]}`, JSON.stringify({Name: ids[0]})],
-    ]);
-    assert.deepEqual(org.records()!.map(record => record.Name), ['record-1', 'record-2', 'record-3']);
+    assert.deepEqual(writes().map(({method, path, body}) => [method, path, body]),
+      ids.slice(0, rejectedRow).map(id =>
+        ['PATCH', `/services/data/v62.0/sobjects/${resource}/${id}`, JSON.stringify({Name: id})]));
+    assert.deepEqual(org.records()!.map(record => record.Name),
+      [rejectedRow === 1 ? 'record-1' : ids[0], 'record-2', 'record-3']);
     const traffic = org.seen.length;
     await resumed.close();
 
