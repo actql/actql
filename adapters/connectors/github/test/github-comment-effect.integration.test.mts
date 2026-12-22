@@ -24,6 +24,7 @@ import {configureModelTask} from '../../../../scripts/native-cli-model-scenario.
 import {writeAdoptedModelAuthorization} from '../../../../scripts/fixtures/adopted-model-authorization.mjs';
 import {configuration as modelConfiguration, expected as expectedModelRows, program as modelProgram} from
   '../../../../scripts/fixtures/installed-infer-fixture.mjs';
+import {committedEffectApprovalExit} from '../../../../scripts/fixtures/committed-effect-approval.fixture.mjs';
 import {observeEffectInput} from '../../../../scripts/fixtures/observe-effect-input-retirement.mjs';
 import {adoptNativeLocalForTest, nativeLocalAdoptionRuntimeForTest} from '../../../../scripts/fixtures/native-local-adoption.mjs';
 import {residentSourceFixturePermission, writeFiniteValuesOperatorFixture} from
@@ -360,18 +361,25 @@ async function installation(t: TestContext, {faults = [], commit, existingCombin
     bytes[bytes.length - 1]! ^= 0x01;
     await writeFile(generation, bytes);
   };
-  const coldSaved = (ref: RunReference, readResult: boolean, observeOwners = false) => readColdSaved({directory: hostRoot,
+  const coldInput = (ref: RunReference, readResult: boolean, observeOwners = false): ColdSavedInput => ({directory: hostRoot,
     key: tlsKey.toString('utf8'), cert: tlsCertificate.toString('utf8'), ref, readResult, observeOwners,
     adopted: {...adoptedAuthorization, accountPath, transport: adoptedTransport}});
-  return {api, state, mapping, hostRoot, openHost, httpOptions, openLocal, coldSaved, alterEffectInput, original, observeJournal,
+  const coldSaved = (ref: RunReference, readResult: boolean, observeOwners = false) =>
+    readColdSaved(coldInput(ref, readResult, observeOwners));
+  return {api, state, mapping, hostRoot, openHost, httpOptions, openLocal, coldInput, coldSaved,
+    alterEffectInput, original, observeJournal,
     program: (rows: readonly GithubCommentRow[], options?: Parameters<typeof githubCommentProgram>[2]) =>
       githubCommentProgram(mapping, rows, options)};
 }
 
-async function readColdSaved(input: ColdSavedInput) {
-  const child = fork(fileURLToPath(new URL('./github-comment-saved-child.fixture.mjs',
+function forkEffectFixture() {
+  return fork(fileURLToPath(new URL('./github-comment-saved-child.fixture.mjs',
     import.meta.url)), [], {execArgv: [], timeout: 20_000,
     stdio: ['ignore', 'inherit', 'inherit', 'ipc']});
+}
+
+async function readColdSaved(input: ColdSavedInput) {
+  const child = forkEffectFixture();
   const closed = once(child, 'close');
   let receipt: ColdSavedReceipt | undefined;
   let sendFailure: Error | null | undefined;
@@ -432,6 +440,33 @@ async function approvedAndStopped(setup: Installation, first: Host, execution: E
     'the adopted fixture requires a persisted approval before the first physical send');
 }
 
+async function stopAtCommittedApproval(setup: Installation, execution: Execution, preview: CommentPreview) {
+  assert.deepEqual(commentSends(setup.api), []);
+  const child = forkEffectFixture();
+  const closed = once(child, 'close');
+  let reviewer: Client | undefined;
+  try {
+    const listening = Promise.race([
+      once(child, 'message').then(([message]) => message as {endpoint: string}),
+      closed.then(exit => {throw new Error(`Approval Host stopped before listening: ${exit}`);}),
+    ]);
+    child.send({...setup.coldInput(execution.ref, false), stopAtApproval: true});
+    const {endpoint} = await listening;
+    reviewer = await connect({mode: 'remote', endpoint, token: 'owner-token', durability: 'durable'});
+    const attached = await reviewer.attach(execution.ref);
+    assert.deepEqual(requireGithubCommentPreview(await attached.status()), preview);
+    const active = reviewer;
+    await assert.rejects(resolveAdoptedComment(setup, {as: async () => active}, execution, preview,
+      'https', 'approved'), {code: 'ResolutionUnknown'});
+    assert.deepEqual(await closed, [committedEffectApprovalExit, null]);
+    assert.deepEqual(commentSends(setup.api), []);
+  } finally {
+    if (child.exitCode === null && child.signalCode === null) child.kill();
+    await closed;
+    await reviewer?.close();
+  }
+}
+
 async function appliedCommentState(setup: Installation, original: Execution) {
   await waitFor(() => confirmationReads(setup.api).length === 1);
   return waitFor(async () => {
@@ -449,7 +484,7 @@ const confirmationReads = (api: Api) => api.seen().filter(entry => entry.pathnam
   .map(entry => JSON.parse(entry.body) as Recorded)
   .filter(request => request.query.startsWith('query ActqlConfirmComment('));
 
-async function resolveAdoptedComment(setup: Installation, reopened: Host, execution: Execution,
+async function resolveAdoptedComment(setup: Installation, reopened: Pick<Host, 'as'>, execution: Execution,
   preview: CommentPreview, transport: 'local' | 'https', decision: 'approved' | 'rejected') {
   const reviewer = await reopened.as('owner-token');
   const {items} = await reviewer.checkpoints({checkpointId: preview.checkpointId});
@@ -514,11 +549,16 @@ for (const adoptedTransport of ['local', 'https'] as const) {
     const preview = requireGithubCommentPreview(state);
     await host.close();
 
+    if (adoptedTransport === 'https') await stopAtCommittedApproval(setup, execution, preview);
     const reopened = await open();
     const original = await (await reopened.as('owner-token')).attach(execution.ref);
     assert.deepEqual(original.ref, execution.ref);
-    assert.deepEqual(requireGithubCommentPreview(await original.status()), preview);
-    await resolveAdoptedComment(setup, reopened, execution, preview, adoptedTransport, 'approved');
+    if (adoptedTransport === 'local') {
+      assert.deepEqual(requireGithubCommentPreview(await original.status()), preview);
+      await resolveAdoptedComment(setup, reopened, execution, preview, adoptedTransport, 'approved');
+    } else {
+      await original.reconcile();
+    }
     await waitFor(() => confirmationReads(setup.api).length === 1);
     const completed = await waitFor(async () => {
       const current = await original.status();

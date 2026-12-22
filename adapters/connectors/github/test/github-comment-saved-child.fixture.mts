@@ -7,6 +7,7 @@ import {createServer} from 'node:https';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import type {AddressInfo} from 'node:net';
 import {connect, type RunReference} from '../../../../packages/sdk/index.mjs';
+import {stopAfterCommittedEffectApproval} from '../../../../scripts/fixtures/committed-effect-approval.fixture.mjs';
 
 const observer = new URL('../../../host-node/fixtures/sqlite-open-record.fixture.mjs', import.meta.url);
 const {observeCombinedRunJournal, registerSqliteOpenRecorder} = await import(observer.href);
@@ -21,6 +22,7 @@ export type ColdSavedInput = Readonly<{
   directory: string;
   key: string; cert: string; ref: RunReference; readResult: boolean;
   observeOwners?: boolean;
+  stopAtApproval?: boolean;
   adopted: Readonly<{principal: string; connection: string; realization: string; accountPath: string;
     transport: 'local' | 'https'}>;
 }>;
@@ -52,6 +54,17 @@ let client: Client | undefined;
 let outcome: Omit<ColdSavedReceipt, 'firstClose' | 'journal'> | undefined;
 let primary: unknown;
 try {
+  if (input.stopAtApproval) {
+    assert.ok(server);
+    stopAfterCommittedEffectApproval(directory, ref.runDefinitionCid);
+    server.listen(0, '127.0.0.1');
+    await once(server, 'listening');
+    const address = server.address();
+    assert.ok(address && typeof address !== 'string');
+    process.send!({endpoint: `https://127.0.0.1:${address.port}/`});
+    await once(process, 'disconnect');
+    throw new Error('The Host child did not stop after the durable approval');
+  }
   if (server === undefined) {
     client = await connectLocal({mode: 'local', durability: 'durable',
       installation: {directory, resolveEffectSecret: resolveSecret}});
