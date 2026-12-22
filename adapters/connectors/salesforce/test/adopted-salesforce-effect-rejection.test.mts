@@ -30,7 +30,7 @@ import {INSTALLED_SALESFORCE_SOURCE_VERSION, publishInstalledSalesforceSource}
   from '../host/installed-salesforce-source.mjs';
 import {openAdoptedSalesforceHttps, salesforceLocalPackage, salesforceSourceRealization}
   from './adopted-salesforce-source.fixture.mjs';
-import {readComputeEffectProgram, storedRecords, expectedUpdates, expectedOrgAfterSuccess}
+import {readComputeEffectProgram, storedRecords, fourRecords, expectedBodies, expectedUpdates, expectedOrgAfterSuccess}
   from './read-compute-effect.program.fixture.mjs';
 import {openSalesforceEffectSiteFixture} from './salesforce-effect-site.fixture.mjs';
 
@@ -76,7 +76,7 @@ async function openUpdateClient(input: UpdateHost, transport: Transport) {
 }
 
 type SourceProviderOptions = Pick<Parameters<typeof openSalesforceEffectSiteFixture>[1],
-  'onQuery' | 'queryFailureStatus'>;
+  'onQuery' | 'queryFailureStatus' | 'rejectWrites' | 'storedRecords'>;
 type UpdateOptions = Readonly<{
   sourceProvider?: SourceProviderOptions;
   denySourceRead?: boolean;
@@ -855,6 +855,62 @@ if (process.argv[2] === 'read-committed-source-update') {
     assert.equal(org.seen.length, completedTraffic);
     await final.close();
   });
+
+  for (const transport of ['local', 'https'] as const) {
+    for (const policy of ['halt', 'continue'] as const) {
+      test(`an adopted Source-backed Salesforce UPDATE honors ${policy} after a definite row failure (${transport})`, async t => {
+        const fixture = await holdAdoptedSalesforceUpdate(t, `salesforce-row-${policy}-${transport}`, {
+          withSource: true, initialTransport: transport,
+          sourceProvider: {rejectWrites: [2], storedRecords: fourRecords.map(record => ({...record}))},
+          sourceProgram: policy === 'continue' ? {onItemFailure: 'continue'} : undefined,
+        });
+        const {held, open, org, run, submissionRef, writes} = fixture;
+        const queries = () => org.seen.filter(item => item.path?.startsWith('/services/data/v62.0/query?'));
+        assert.equal(queries().length, 1);
+        const signed = await stopAfterApproval(fixture);
+        assert.deepEqual(writes(), []);
+
+        const resumed = await open(transport);
+        const attached = await resumed.client.attach(run.ref);
+        assert.deepEqual(attached.ref, run.ref);
+        await attached.reconcile();
+        const failed = await attached.wait({signal: AbortSignal.timeout(12_000)});
+        assert.equal(failed.status, 'failed', JSON.stringify(failed));
+        assert.equal(failed.run_id, held.run_id);
+        assert.equal(failed.result_available, false);
+        const requests = writes();
+        assert.equal(requests.length, policy === 'halt' ? 2 : 3);
+        const targets = requests.map(({method, path, body}) => {
+          assert.equal(method, 'PATCH');
+          const target = decodeURIComponent(path!.split('/').at(-1)!) as keyof typeof expectedBodies;
+          assert.ok(Object.hasOwn(expectedBodies, target));
+          assert.equal(body, expectedBodies[target]);
+          return target;
+        });
+        assert.equal(new Set(targets).size, requests.length);
+        assert.deepEqual(org.records(), fourRecords.map(record => {
+          const target = record.Id as keyof typeof expectedBodies;
+          const index = targets.indexOf(target);
+          return index >= 0 && index !== 1 ? {...record, Name: JSON.parse(expectedBodies[target]).Name} : record;
+        }));
+        assert.equal(queries().length, 1);
+        const traffic = org.seen.length;
+        await resumed.close();
+
+        const cold = await open(transport === 'local' ? 'https' : 'local');
+        const found = await cold.client.lookupSubmission(submissionRef);
+        assert.equal(found.kind, 'ready');
+        assert.deepEqual(found.admission.ref, run.ref);
+        const saved = await cold.client.attach(run.ref);
+        await saved.reconcile();
+        assert.deepEqual(await saved.status(), failed);
+        await assert.rejects(saved.result('updates').all(), {code: 'ResultUnavailable', rowsYielded: 0});
+        assert.deepEqual((await cold.client.resolveCheckpoints(signed)).results.map(result => result.status), ['duplicate']);
+        assert.equal(org.seen.length, traffic);
+        await cold.close();
+      });
+    }
+  }
 
   for (const {title, initialTransport, orderUpdates} of [
     {title: 'an adopted Salesforce Source feeds the approved UPDATE on the same Run (local)', initialTransport: 'local'},
