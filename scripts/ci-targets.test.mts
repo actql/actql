@@ -2054,7 +2054,17 @@ test('PR cross-client acceptance consumes producer manifests and uses the ordina
   const producer = jobs['native-cli-linux-local'];
   const pack = producer.steps.find(step => step.id === 'python_native_node');
   assert(pack?.run);
+  const stage = producer.steps.find(step => step.id === 'local_cohort_node_runtime');
+  assert(stage?.run);
+  assert.equal(stage.if, pack.if);
+  assert.equal(stage.env.LOCAL_MANIFEST_SHA256, '${{ steps.local_cohort.outputs.manifest-sha256 }}');
+  assert(producer.steps.indexOf(stage) < producer.steps.indexOf(pack));
   const fixture = workflowCommands(t, ['node', 'sha256sum']);
+  const staged = fixture.run(stage.run, {env: {LOCAL_MANIFEST_SHA256: 'b'.repeat(64)}});
+  assert.equal(staged.status, 0, staged.stderr);
+  assert.deepEqual(staged.calls[0].argv, ['scripts/stage-node-local-runtime.mjs',
+    join(fixture.root, 'native-cli-linux-local/release'), 'b'.repeat(64),
+    'linux-x64-gnu', 'packages/local-node/_build/local-runtime']);
   const out = join(fixture.root, 'outputs');
   const parked = fixture.run(pack.run, {env: {GITHUB_OUTPUT: out}});
   assert.equal(parked.status, 0, parked.stderr);

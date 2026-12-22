@@ -3049,21 +3049,28 @@ jobs:
             --source "$(git rev-parse HEAD)" --clang "$(realpath /usr/bin/clang-19)" \
             --crypto-producer "$RUNNER_TEMP/native-cli-linux-local/production/crypto/producer.json" \
             --output "$RUNNER_TEMP/native-cli-linux-local/crypto-allocator" --seconds 150
-      - name: Exercise installed shared Remote clients with the matching ordinary packages
-        if: github.event_name == 'workflow_dispatch' && inputs.native_shared_remote_linux
-        timeout-minutes: 20
-        run: |
-          output="$RUNNER_TEMP/native-cli-linux-local"
-          node scripts/package-release.mjs prepare "$output/node-release" release/0.0.2/node-cohort.json
-          node scripts/test-native-cli-release-install.mjs "$output/release" "$output/node-release" --verified-remote-http
-      - name: Produce the matching Node cohort for cross-client acceptance
+      - name: Stage the original Local Runtime before packing the Node cohort
+        id: local_cohort_node_runtime
+        if: (github.event_name == 'workflow_dispatch' && inputs.native_shared_remote_linux) || needs.select-targets.outputs.python_native_acceptance == 'true' || needs.select-targets.outputs.draft_python_native_cohorts == 'true'
+        env:
+          LOCAL_MANIFEST_SHA256: ${{ steps.local_cohort.outputs.manifest-sha256 }}
+        run: >-
+          node scripts/stage-node-local-runtime.mjs "$RUNNER_TEMP/native-cli-linux-local/release"
+          "$LOCAL_MANIFEST_SHA256" linux-x64-gnu packages/local-node/_build/local-runtime
+      - name: Produce the matching Node cohort for installed acceptance
         id: python_native_node
-        if: needs.select-targets.outputs.python_native_acceptance == 'true' || needs.select-targets.outputs.draft_python_native_cohorts == 'true'
+        if: (github.event_name == 'workflow_dispatch' && inputs.native_shared_remote_linux) || needs.select-targets.outputs.python_native_acceptance == 'true' || needs.select-targets.outputs.draft_python_native_cohorts == 'true'
         run: |
           output="$RUNNER_TEMP/native-cli-linux-local/node-release"
           node scripts/package-release.mjs prepare "$output" release/0.0.2/node-cohort.json
           digest="$(sha256sum "$output/release.json")"
           printf 'manifest-sha256=%s\n' "${digest%% *}" >> "$GITHUB_OUTPUT"
+      - name: Exercise installed shared Remote clients with the matching ordinary packages
+        if: github.event_name == 'workflow_dispatch' && inputs.native_shared_remote_linux
+        timeout-minutes: 20
+        run: |
+          output="$RUNNER_TEMP/native-cli-linux-local"
+          node scripts/test-native-cli-release-install.mjs "$output/release" "$output/node-release" --verified-remote-http
       - name: Retain exact component and Local artifact receipts
         id: local_evidence
         if: always()

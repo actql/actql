@@ -84,7 +84,7 @@ test('manual shared Remote qualification selects only the existing Linux produce
   assert.equal(install.status, 0, install.stderr);
   const invocations = install.stdout.trimEnd().split('\n');
   const selection = invocations.indexOf('scripts/test-native-cli-release-install.mjs');
-  assert(selection > 0);
+  assert(selection >= 0);
   assert.deepEqual(nativeCliReleaseInstallSelection(invocations.slice(selection + 1)), {
     cliDirectory: temp + '/native-cli-linux-local/release',
     sdkDirectory: temp + '/native-cli-linux-local/node-release',
