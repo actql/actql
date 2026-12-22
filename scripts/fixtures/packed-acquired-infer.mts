@@ -1,219 +1,247 @@
-// Independent application run from an installed package directory.
+// Runs in the installed consumer. The Native adopter owns the Source and Model configuration.
 import assert from 'node:assert/strict';
-import type {FixtureEnvironment, FixtureModelPorts} from './source-multi-infer-evidence.mjs';
-import {readCombinedModelEvidence} from './model-custody-fixture.mjs';
-import {providerBindingOriginals} from './model-provider-binding-fixture.mjs';
-import {appendFileSync, mkdirSync, readFileSync, writeFileSync} from 'node:fs';
-import {createDecipheriv, createHash, generateKeyPairSync} from 'node:crypto';
-import {createRequire} from 'node:module';
-import {userInfo} from 'node:os';
-import {join, resolve} from 'node:path';
-import {DatabaseSync} from 'node:sqlite';
-import {connect} from '@actql/node';
-import {canonical, configuration, configureAcquiredInferSource, expected, program, sourceRef} from
-  './installed-acquired-infer-fixture.mjs';
+import {execFileSync} from 'node:child_process';
+import {appendFileSync, existsSync, readFileSync, renameSync, writeFileSync, writeSync} from 'node:fs';
+import type {IncomingMessage} from 'node:http';
+import {basename, join, resolve} from 'node:path';
+import {setImmediate as nextIoTurn} from 'node:timers/promises';
+import {getCACertificates, setDefaultCACertificates} from 'node:tls';
+import {connect, type Client, type RunReference} from '@actql/node';
+import * as duckdb from '@duckdb/node-api';
+import {stopAfterCommittedModelSettlement} from './committed-model-settlement.fixture.mjs';
+import {expected, instructions, program} from './installed-acquired-infer-fixture.mjs';
+import {withPackedAdoptedHost} from './packed-adopted-source-free.mjs';
+import {packedInferHttpPeer} from './packed-infer-http-peer.mjs';
+import {observeTwoSourceProvider} from './public-query-input.mjs';
 
-const mode = process.argv[2];
-assert.ok(['success', 'cancel', 'usage', 'capture', 'replay',
+const [mode, transport = 'local', adopter = process.env.ACTQL_TEST_INFER_SOURCE_ADOPTER] = process.argv.slice(2);
+assert(['success', 'cancel', 'cancel-replay', 'capture', 'replay',
   'capture-change', 'replay-changed'].includes(mode));
-const replaying = mode === 'replay' || mode === 'replay-changed';
+assert(transport === 'local' || transport === 'remote');
+assert(adopter, 'Packed acquired INFER requires its staged Native adopter');
+
 const capturing = mode === 'capture' || mode === 'capture-change';
-const root = resolve(mode === 'replay' ? 'capture' : mode === 'replay-changed' ? 'capture-change' : mode);
-const hostRoot = join(root, 'host');
-mkdirSync(root, {recursive: true});
-const base = JSON.parse(readFileSync('base-environment.json', 'utf8'));
-const environment: FixtureEnvironment = JSON.parse(readFileSync('source-environment.json', 'utf8'));
-configureAcquiredInferSource(environment, base.host_policy_profile);
-const database = join(root, 'records.duckdb');
-const {DuckDBInstance} = createRequire(new URL(
-  './node_modules/@actql/local-node/package.json', import.meta.url))(
-  '@duckdb/node-api');
-const instance = await DuckDBInstance.create(database);
-const connection = await instance.connect();
+const captureReplay = mode === 'replay' || mode === 'replay-changed';
+const cold = captureReplay || mode === 'cancel-replay';
+const group = mode === 'replay' ? 'capture' : mode === 'replay-changed' ? 'capture-change'
+  : mode === 'cancel-replay' ? 'cancel' : mode;
+const directory = resolve(transport, group);
+const database = resolve(`${transport}-${group}.duckdb`);
+const adoptedDatabase = join(directory, basename(database));
+const withheldDatabase = adoptedDatabase + '.withheld';
+const withhold = cold && mode !== 'replay-changed';
+const certificate = resolve('remote.crt');
+const tls = {cert: readFileSync(certificate), key: readFileSync('remote.key')};
+const read = <T,>(name: string): T => JSON.parse(readFileSync(join(directory, name), 'utf8'));
+const save = (name: string, value: unknown) => writeFileSync(join(directory, name), JSON.stringify(value),
+  {flag: 'wx', mode: 0o600});
+
+type SubmissionRef = ReturnType<Client['newSubmission']>;
+type Run = Awaited<ReturnType<Client['start']>>;
+type Terminal = Awaited<ReturnType<Run['status']>>;
+type Captured = {boundary: string; runId: string; pid: number; calls: number};
+type Finished = {ref: RunReference; state: Terminal; pid: number};
+
+const providerEntered = Promise.withResolvers<void>();
+const releaseProvider = Promise.withResolvers<void>();
+const queuedCancel = mode === 'cancel' && transport === 'remote' ? {
+  received: Promise.withResolvers<void>(), release: Promise.withResolvers<void>(),
+} : undefined;
+let calls = 0;
+const peer = packedInferHttpPeer(tls, async text => {
+  assert.equal(++calls, 1, 'The acquired input authorizes one original Model attempt');
+  assert.equal(cold, false, 'Cold replay cannot resubmit to the Model provider');
+  assert.equal(text, 'urgent');
+  appendFileSync('provider-calls.jsonl', JSON.stringify({mode, transport}) + '\n');
+  if (mode === 'cancel') {
+    providerEntered.resolve();
+    await releaseProvider.promise;
+  }
+  return {id: 'packed-acquired-request', risk: 'high', completionTokens: 2};
+}, {model: 'packed-acquired-risk-model', instructions});
+
+async function holdCancellation(request: IncomingMessage) {
+  if (queuedCancel === undefined || request.method !== 'POST' || request.url !== '/actql/client/0.1/cancel') return;
+  // Queue the ordinary HTTPS cancel with its complete body before releasing the provider.
+  const length = Number(request.headers['content-length']);
+  assert(Number.isSafeInteger(length) && length > 0 && length < request.readableHighWaterMark);
+  while (!request.complete) {
+    assert.equal(request.destroyed, false);
+    await nextIoTurn();
+  }
+  assert.equal(request.readableLength, length);
+  queuedCancel.received.resolve();
+  await queuedCancel.release.promise;
+}
+
+async function setSourceRows(path: string, changed: boolean) {
+  const instance = await duckdb.DuckDBInstance.create(path);
+  try {
+    const connection = await instance.connect();
+    try {
+      if (changed) {
+        await connection.run("UPDATE records SET amount = 'changed'");
+        const rows = await connection.runAndReadAll('SELECT amount FROM records');
+        assert.deepEqual(rows.getRows(), [['changed']]);
+      } else {
+        await connection.run('CREATE TABLE records(id DOUBLE, amount VARCHAR)');
+        await connection.run("INSERT INTO records VALUES (1, 'urgent')");
+      }
+    } finally { connection.closeSync(); }
+  } finally { instance.closeSync(); }
+}
+
+const certificates = getCACertificates('default');
+const provider = peer.server;
 try {
-  if (!replaying) {
-    await connection.run('CREATE TABLE records(id DOUBLE, amount VARCHAR)');
-    await connection.run("INSERT INTO records VALUES (1, 'urgent')");
-  } else if (mode === 'replay-changed') {
-    await connection.run("UPDATE records SET amount = 'changed'");
+  const port = cold ? read<number>('provider-port.json') : 0;
+  await new Promise<void>((done, reject) => {
+    provider.once('error', reject);
+    provider.listen(port, '127.0.0.1', done);
+  });
+  if (!cold) {
+    const address = provider.address();
+    assert(address !== null && typeof address !== 'string');
+    await setSourceRows(database, false);
+    execFileSync(process.execPath, [adopter, directory, `https://localhost:${address.port}/v1/chat/completions`,
+      transport, certificate, '--acquired-duckdb=' + database,
+      ...(mode === 'cancel' ? ['--allow-run-cancellation', '--hold-provider'] : [])],
+      {timeout: 45_000, stdio: 'inherit'});
+    save('provider-port.json', address.port);
+  } else if (mode === 'replay-changed') await setSourceRows(adoptedDatabase, true);
+
+  if (withhold) renameSync(adoptedDatabase, withheldDatabase);
+  const source = observeTwoSourceProvider(duckdb, {original: database, adopted: adoptedDatabase});
+  function countSource(expectedReads: number) {
+    const counts = source.snapshot();
+    assert.equal(counts.sourceReadSessions, expectedReads);
+    assert.equal(counts.sourceReads, expectedReads);
+    const databases = expectedReads === 0 ? [] : [adoptedDatabase];
+    assert.deepEqual(counts.sourceProviderOpens, databases);
+    assert.deepEqual(counts.sourceReadCommands.map(read => read.database), databases);
+    return {sourceReads: counts.sourceReads, sourceOpens: counts.sourceProviderOpens.length};
+  }
+  try {
+    setDefaultCACertificates([...certificates, tls.cert.toString('utf8')]);
+    const ingress = transport === 'local' ? {mode: transport} as const
+      : {mode: transport, tls, beforeRequest: holdCancellation} as const;
+    await withPackedAdoptedHost({...ingress, directory, realization: 'duckdb-acquired'}, async options => {
+      const client = await connect(options);
+      const signal = AbortSignal.timeout(45_000);
+      try {
+        const submission = cold ? read<SubmissionRef>('submission.json')
+          : client.newSubmission({nonce: 'packed-acquired-infer'});
+        if (!cold) save('submission.json', submission);
+        if (capturing) stopAfterCommittedModelSettlement({stop(boundary, _detail, runId) {
+          assert.equal(calls, 1);
+          const capture = {boundary, runId, calls, pid: process.pid, ...countSource(1)};
+          save('capture-boundary.json', capture);
+          writeSync(1, JSON.stringify({mode, transport, ...capture}) + '\n');
+          process.exit(0);
+        }});
+        const original = cold ? await client.lookupSubmission(submission, {signal}) : undefined;
+        if (original !== undefined) {
+          assert.equal(original.kind, 'ready');
+          assert.deepEqual(original.submissionRef, submission);
+        }
+        const run = mode === 'cancel' ? await cancelSettled(client, submission, signal)
+          : await client.start(program, {submissionRef: submission, signal});
+        if (original?.kind === 'ready') assert.deepEqual(run.ref, original.admission.ref);
+        const state = await run.wait({until: 'terminal', signal});
+        assert(!capturing, `The child must exit at the committed settlement before ${state.status}`);
+        if (captureReplay) {
+          const capture = read<Captured>('capture-boundary.json');
+          assert.equal(capture.boundary, 'infer_model_settlement_committed');
+          assert.equal(capture.calls, 1);
+          assert.notEqual(capture.pid, process.pid);
+          assert.equal(state.run_id, capture.runId);
+        } else if (cold) {
+          const saved = read<Finished>('terminal-run.json');
+          assert.notEqual(saved.pid, process.pid);
+          assert.deepEqual(run.ref, saved.ref);
+          assert.deepEqual(state, saved.state);
+        }
+        if (group === 'cancel') {
+          assert.equal(state.status, 'cancelled');
+          assert.equal(state.result_available, false);
+          assert.equal(state.result_availability?.answer?.reason, 'not_published');
+          await assert.rejects(run.result('answer').all({signal}));
+        } else {
+          assert.equal(state.status, 'succeeded');
+          assert.equal(state.result_available, true);
+          assert.deepEqual(await run.result('answer').all({signal}), expected);
+        }
+        assert.equal(calls, cold ? 0 : 1);
+        if (!cold) save('terminal-run.json', {ref: run.ref, state, pid: process.pid});
+        console.log(JSON.stringify({mode, transport, pid: process.pid, runId: state.run_id, status: state.status,
+          resultAvailable: state.result_available, calls, ...countSource(cold ? 0 : 1)}));
+      } catch (error) {
+        console.error('Acquired INFER failed before client close', error);
+        throw error;
+      } finally { await client.close(); }
+    });
+    countSource(cold ? 0 : 1);
+  } finally {
+    source.restore();
+    if (withhold) {
+      assert.equal(existsSync(adoptedDatabase), false, 'Cold replay must leave its physical Source absent');
+      renameSync(withheldDatabase, adoptedDatabase);
+    }
   }
 } finally {
-  connection.closeSync();
-  instance.closeSync();
-}
-const accountConfiguration = canonical({
-  version: 'actql-execution-account-config/0.1', account_id: 'packed-infer-source',
-  entries: [{entry_id: 'allow', outcome: 'allow', principal: {all: true},
-    connection: {all: true}, resource: {all: true}, operation: {all: true},
-    exclusions: []}],
-});
-writeFileSync(join(root, 'source-profile.json'), canonical({
-  version: 'actql-installed-duckdb-source/0.1', database,
-  schema: 'main', table: 'records', sourceRef: 'connector://crm/main/r#v',
-  acquisitionPlanning: {policy: 'priority',
-    priority: ['nativeQuery', 'broadQuery']},
-  checkEnvironmentWire: canonical(environment),
-  accountConfigurationWire: accountConfiguration,
-}));
-const {installation, taskCid} = configuration(base);
-const keyPath = join(root, 'fixture-keys.json');
-const keys = replaying ? JSON.parse(readFileSync(keyPath, 'utf8')) :
-  (() => {
-    const pair = generateKeyPairSync('ed25519');
-    return {privateKey: pair.privateKey.export({type: 'pkcs8', format: 'pem'}),
-      publicKey: pair.publicKey.export({type: 'spki', format: 'pem'})};
-  })();
-if (capturing) writeFileSync(keyPath, JSON.stringify(keys), {mode: 0o600});
-let calls = 0;
-let cancelled = false;
-let run: Awaited<ReturnType<import('@actql/sdk').Client['start']>>;
-let started!: () => void;
-const startedRun = new Promise<void>(resolve => { started = resolve; });
-
-function readSourceOriginal(ref: typeof run.ref, inspectCapture: boolean) {
-  const db = new DatabaseSync(join(hostRoot, 'state', 'client.sqlite3'), {readOnly: true});
-  let runId: string | undefined;
-  try {
-    const acquisitions = db.prepare(`SELECT revision, body FROM actql_records
-      WHERE namespace = 'client_source_acquisition_originals'`).all();
-    assert.equal(acquisitions.length, 1);
-    const [selected] = acquisitions;
-    assert.equal(selected.revision, 0);
-    assert(selected?.body instanceof Uint8Array);
-    const original = JSON.parse(Buffer.from(selected.body).toString('utf8'));
-    assert.equal(original.authority_scope_cid, ref.authorityScopeCid);
-    assert.equal(original.run_definition_cid, ref.runDefinitionCid);
-    assert.deepEqual(original.acquisitions.map((source: {source_ref: string}) => source.source_ref), [sourceRef]);
-    if (inspectCapture) {
-      const captures = db.prepare(`SELECT record_key FROM actql_records
-        WHERE namespace = 'client_source_capture_reservations'`).all();
-      assert.equal(captures.length, 1);
-      assert.equal(typeof captures[0].record_key, 'string');
-      runId = captures[0].record_key as string;
-    }
-  } finally { db.close(); }
-  if (runId === undefined) return;
-
-  const checkpoint = join(hostRoot, 'checkpoints');
-  const roster = JSON.parse(readFileSync(join(checkpoint, 'attempts', `effect-${runId}.json`), 'utf8'));
-  assert.equal(roster.request_cid, ref.runDefinitionCid);
-  assert.equal(roster.holdings.length, 1);
-  const [holding] = roster.holdings;
-  assert.equal(holding.name, 'source_capture');
-  const physical = JSON.parse(readFileSync(join(checkpoint, 'private-store', 'physical-holdings',
-    `${holding.holding_cid.slice(7)}.json`), 'utf8'));
-  assert.equal(physical.holding_cid, holding.holding_cid);
-  assert.equal(physical.manifest_cid, holding.semantic_cid);
-  assert.equal(physical.objects.length, 1);
-  const [object] = physical.objects;
-  const bytes = readFileSync(join(checkpoint, 'private-store', 'objects', object.cid.slice(7)));
-  assert.equal(bytes.byteLength, object.byte_count);
-  assert.equal(`sha256:${createHash('sha256').update(bytes).digest('hex')}`, object.cid);
-  const envelope = JSON.parse(bytes.toString('utf8'));
-  assert.equal(envelope.version, 'actql-private-publication-evidence/0.1');
-  const key = readFileSync(join(checkpoint, 'private-evidence.key'));
-  try {
-    const decipher = createDecipheriv('aes-256-gcm', key, Buffer.from(envelope.nonce, 'base64'));
-    decipher.setAAD(Buffer.from(`${envelope.version}\0source_capture\0${holding.semantic_cid}`));
-    decipher.setAuthTag(Buffer.from(envelope.tag, 'base64'));
-    const plaintext = Buffer.concat([decipher.update(Buffer.from(envelope.ciphertext, 'base64')), decipher.final()]);
-    assert.equal(`sha256:${createHash('sha256').update(plaintext).digest('hex')}`, holding.semantic_cid);
-    const original = JSON.parse(plaintext.toString('utf8'));
-    assert.equal(original.run_definition_cid, ref.runDefinitionCid);
-    assert.equal(JSON.parse(original.source_evidence_wire).source_ref, sourceRef);
-  } finally { key.fill(0); }
-}
-
-const authorization = {
-  accountConfiguration,
-  hostKey: {keyId: 'host', privateKey: keys.privateKey},
-  reviewers: [{keyId: 'reviewer', reviewerId: 'reviewer',
-    principalId: userInfo().username, publicKey: keys.publicKey}],
-  async faultInjection(name: string) {
-    if (mode === 'cancel' && calls === 1 && !cancelled &&
-        name === 'infer_execution_advanced') {
-      cancelled = true;
-      await startedRun;
-      readSourceOriginal(run.ref, true);
-      await run.cancel();
-    }
-    if ((capturing || mode === 'success') && name === 'infer_capture_committed') {
-      await startedRun;
-      readSourceOriginal(run.ref, true);
-    }
-    if (capturing && name === 'infer_capture_committed') {
-      assert.equal(calls, 1);
-      writeFileSync(join(root, 'capture-boundary.json'), JSON.stringify({calls, name}));
-      process.exit(0);
-    }
-  },
-};
-const checked = (value: {$tag: number; _0: unknown}) => {
-  assert.equal(value.$tag, 1);
-  return value._0;
-};
-const client = await connect({mode: 'local', owner: 'local',
-  durability: 'durable', installation: {directory: join(root, 'host'),
-    sourceProfilePath: join(root, 'source-profile.json'),
-    hostCapacityPolicy: base.host_policy_profile.capacity,
-    modelInstallation: installation, authorization,
-    llm: {transport: (moon: FixtureModelPorts) => [{providerId: 'models/packed',
-      bindingOriginals: providerBindingOriginals('models/packed', {selector: 'packed-acquired-risk-model'}),
-      invoke() { throw new Error('UnpreparedModelCall'); },
-      validatePrompt(actual: string, selector: string, wire: string) {
-        return actual === taskCid &&
-          selector === 'packed-acquired-risk-model' &&
-          JSON.parse(wire).format === 'packed-acquired-risk/0.1';
-      },
-      quantityCapacity: {
-        limits: {tokens: 33n, costUnits: 0n, durationMs: 500n},
-        perAttempt: {tokens: 33n, costUnits: 0n, durationMs: 500n}},
-      observeEgress: () => ({_0: 'public', _1: 'fixture-region',
-        _2: false, _3: false}),
-      physicalPreflight: (request: unknown) => moon.clientProgramModelRequestPreflight(
-        () => ({_0: true,
-          _1: checked(moon.clientProgramModelPhysicalRequestPlan(
-            request, 1000n, 33n, 0n, 500n, () => {
-              calls++;
-              appendFileSync('provider-calls.jsonl', JSON.stringify({mode}) + '\n');
-              assert.equal(moon.clientProgramModelRequestInput(request, 'text'),
-                '"urgent"');
-              return moon.clientProgramModelResponse(request,
-                '{"reason":null,"risk":"high"}', 'packed-acquired-risk-model',
-                'packed-acquired-request', 1n, mode === 'usage' ? 1000n : 2n, new Date().toISOString());
-            }))}), () => true),
-    }]},
-  }});
-
-try {
-  const submissionPath = join(root, 'submission.json');
-  const submissionRef = replaying
-    ? JSON.parse(readFileSync(submissionPath, 'utf8'))
-    : client.newSubmission({nonce: 'packed-acquired-infer'});
-  if (capturing) writeFileSync(submissionPath, JSON.stringify(submissionRef));
-  run = await client.start(program, {submissionRef});
-  started();
-  const terminal = await run.wait();
-  assert.equal(terminal.status, mode === 'cancel' ? 'cancelled' : mode === 'usage' ? 'failed' : 'succeeded');
-  if (mode === 'cancel' || mode === 'usage') await assert.rejects(run.result('answer').all());
-  else assert.deepEqual(await run.result('answer').all(), expected);
-  assert.equal(calls, replaying ? 0 : 1);
-  const storeCid = `sha256:${createHash('sha256').update(JSON.stringify({
-    version: 'actql-local-store-owner/0.1', root: join(hostRoot, 'source', 'results'),
-    principalId: userInfo().username})).digest('hex')}`;
-  readSourceOriginal(run.ref, false);
-  const evidence = readCombinedModelEvidence(hostRoot, run.ref.runDefinitionCid, storeCid,
-    ['model_attempt_accounting', 'model_attempt_outcome', 'model_dispatch_authority']);
-  const accounting = evidence.get('model_attempt_accounting');
-  assert.equal(accounting.input_tokens, 1);
-  assert.equal(accounting.output_tokens, mode === 'usage' ? 1000 : 2);
-  assert.equal(accounting.cost_units, null);
-  assert.ok(accounting.cumulative_work > 0);
-  if (mode === 'cancel' || mode === 'usage') {
-    const outcome = evidence.get('model_attempt_outcome');
-    assert.equal(outcome.category, mode === 'usage' ? 'contract_violation' : 'ok');
-    assert.equal(outcome.failure, mode === 'usage' ? 'budget_exceeded' : null);
+  queuedCancel?.release.resolve();
+  releaseProvider.resolve();
+  setDefaultCACertificates(certificates);
+  provider.closeAllConnections();
+  if (provider.listening) {
+    await new Promise<void>((done, reject) => provider.close(error => error ? reject(error) : done()));
   }
-  console.log(JSON.stringify({mode, status: terminal.status, calls,
-    evidenceHoldings: 4}));
-} finally { await client.close(); }
+  peer.assertHealthy();
+}
+
+async function cancelSettled(client: Client, submissionRef: SubmissionRef, signal: AbortSignal) {
+  const submitted = client.start(program, {submissionRef, signal});
+  const returned = submitted.then(run => ({run}), error => ({error}));
+  try {
+    await Promise.race([providerEntered.promise, returned.then(result => {
+      if ('error' in result) throw result.error;
+      assert.fail('The held provider must enter while the original submission is active');
+    })]);
+    const original = await client.lookupSubmission(submissionRef, {signal});
+    assert.equal(original.kind, 'ready');
+    const run = await client.attach(original.admission.ref, {signal});
+    const active = await run.status({signal});
+    assert.equal(active.status, 'running');
+    assert.equal(active.result_available, false);
+    assert.ok(active.control);
+    const expectedRevision = active.control.revision;
+    const committed = Promise.withResolvers<void>();
+    stopAfterCommittedModelSettlement({stop(_boundary, _detail, runId) {
+      assert.equal(runId, active.run_id);
+      assert.equal(calls, 1);
+      committed.resolve();
+      queuedCancel?.release.resolve();
+    }});
+    const cancel = () => run.cancel({expectedRevision, signal});
+    const cancellation = queuedCancel === undefined ? committed.promise.then(cancel) : cancel();
+    if (queuedCancel !== undefined) await Promise.race([queuedCancel.received.promise, cancellation.then(() =>
+      assert.fail('The HTTPS cancellation must wait for the committed settlement'))]);
+    releaseProvider.resolve();
+    const reply = await cancellation;
+    assert.equal(reply.kind, 'accepted');
+    assert.deepEqual(reply.cancellation.ref, run.ref);
+    const admission = await submitted;
+    assert.deepEqual(admission.ref, run.ref);
+    const state = await run.status({signal});
+    assert.equal(state.run_id, active.run_id);
+    assert.equal(state.status, 'cancelled');
+    assert.equal(state.control?.cancellation_requested, true);
+    assert.equal(state.control?.physical_stop, 'confirmed');
+    assert.equal(state.control?.revision, reply.cancellation.revision + 1);
+    return admission;
+  } finally {
+    queuedCancel?.release.resolve();
+    releaseProvider.resolve();
+    await returned;
+  }
+}

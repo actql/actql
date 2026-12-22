@@ -1,7 +1,7 @@
 // Verify acquired INFER through only installed public exports.
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
-import {readFile, writeFile} from 'node:fs/promises';
+import {mkdir, readFile, writeFile} from 'node:fs/promises';
 import {dirname, join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {withPackedQueryEvidence} from './packed-query-evidence.mjs';
@@ -40,9 +40,11 @@ async ({root, directory, run, recordTarball}) => {
       'source-environment.json'],
     ['spec/local-check-environment.json', 'base-environment.json'],
   ]) await writeFile(join(root, name), await readFile(join(repository, source)));
-  const runtimeEnv: NodeJS.ProcessEnv = {...env, PATH: `${dirname(process.execPath)}:/usr/bin:/bin`};
+  const home = join(root, 'home');
+  await mkdir(join(home, '.config'), {recursive: true, mode: 0o700});
+  const runtimeEnv: NodeJS.ProcessEnv = {...env, HOME: home, PATH: `${dirname(process.execPath)}:/usr/bin:/bin`};
   for (const name of ['NODE_PATH', 'NODE_OPTIONS', 'MOON_HOME',
-    'ACTQL_LOCAL_SOURCE_PROFILE', 'ACTQL_LOCAL_STATE_DIR']) delete runtimeEnv[name];
+    'ACTQL_LOCAL_SOURCE_PROFILE', 'ACTQL_LOCAL_STATE_DIR', 'XDG_CONFIG_HOME']) delete runtimeEnv[name];
   const runtime = JSON.parse(await readFile(join(root, 'node_modules/@actql/local-node/_build/local-runtime/artifact.json'), 'utf8'));
   assert.equal(runtime.sourceSha, revision.stdout.trim());
   assert(runtimeEnv.ACTQL_TEST_NATIVE_LOCAL_CLI, 'The packed test requires its staged Native adopter');
@@ -63,19 +65,29 @@ async ({root, directory, run, recordTarball}) => {
   // existing post-response cancellation and late capture/replay cases.
   for (const [source, name] of [
     ['scripts/fixtures/packed-acquired-infer.mjs', 'acceptance.mjs'],
-    ['scripts/fixtures/model-custody-fixture.mjs', 'model-custody-fixture.mjs'],
-    ['scripts/fixtures/model-provider-binding-fixture.mjs', 'model-provider-binding-fixture.mjs'],
+    ['scripts/fixtures/committed-model-settlement.fixture.mjs', 'committed-model-settlement.fixture.mjs'],
+    ['scripts/fixtures/packed-adopted-source-free.mjs', 'packed-adopted-source-free.mjs'],
+    ['scripts/fixtures/public-query-input.mjs', 'public-query-input.mjs'],
+    ['scripts/fixtures/release-sourcefree-io.mjs', 'release-sourcefree-io.mjs'],
   ]) await writeFile(join(root, name), await readFile(join(repository, source)));
-  for (const mode of ['success', 'cancel', 'capture', 'replay',
-    'capture-change', 'replay-changed']) {
-    console.log(run(process.execPath, ['acceptance.mjs', mode],
-      {cwd: root, env: runtimeEnv, timeout: 120000}).trimEnd());
+  const transports = ['local', 'remote'];
+  for (const transport of transports) {
+    for (const mode of ['success', 'cancel', 'cancel-replay', 'capture', 'replay',
+      'capture-change', 'replay-changed']) {
+      console.log(run(process.execPath, ['acceptance.mjs', mode, transport, adopter],
+        {cwd: root, env: runtimeEnv, timeout: 120000}).trimEnd());
+    }
   }
   const calls = (await readFile(join(root, 'provider-calls.jsonl'), 'utf8'))
-    .trim().split('\n').map(line => JSON.parse(line).mode);
-  assert.deepEqual(calls, ['success', 'cancel', 'capture', 'capture-change']);
-  for (const capture of ['capture', 'capture-change']) {
-    assert.deepEqual(JSON.parse(await readFile(join(root, capture, 'capture-boundary.json'), 'utf8')),
-      {calls: 1, name: 'infer_capture_committed'});
+    .trim().split('\n').map(line => JSON.parse(line));
+  assert.deepEqual(calls, transports.flatMap(transport =>
+    ['success', 'cancel', 'capture', 'capture-change'].map(mode => ({mode, transport}))));
+  for (const transport of transports) {
+    for (const capture of ['capture', 'capture-change']) {
+      const {boundary, calls, sourceReads, sourceOpens} = JSON.parse(
+        await readFile(join(root, transport, capture, 'capture-boundary.json'), 'utf8'));
+      assert.deepEqual({boundary, calls, sourceReads, sourceOpens},
+        {boundary: 'infer_model_settlement_committed', calls: 1, sourceReads: 1, sourceOpens: 1});
+    }
   }
 });
