@@ -56,7 +56,8 @@ fn source_compute_data_rejected(issue : @execution.SequenceRunIssue) -> Bool {
 fn resident_source_compute_data_rejected(
   issue : NativeClientSourceWorkIssue,
 ) -> Bool {
-  guard issue is Work(Compute(Dispatch(Run(Compute(Execution(sequence)))))) else {
+  guard issue is Work(Compute(Dispatch(dispatch) | Local(Dispatch(dispatch)))) &&
+    dispatch is Run(Compute(Execution(sequence))) else {
     return false
   }
   source_compute_data_rejected(sequence)
