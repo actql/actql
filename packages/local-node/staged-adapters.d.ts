@@ -120,6 +120,8 @@ declare module '*_build/js/release/build/connectors_builtin_node/connectors_buil
   export const clientProgramCheckEnvironment: CheckEnvironment['clientProgramCheckEnvironment'];
   export function clientNodeAdmitsPhysicalHoldingNamespace(namespace: string): boolean;
   export function clientNodeOwnerObservationControl(): import('../../adapters/host-node/client-owner-observations.mjs').OwnerObservationControl;
+  export const clientEffectMappedRowMatches: Parameters<typeof import('../../adapters/host-node/installed-row-effect-commit.mjs').createInstalledMappedRequestMatch>[0]['clientEffectMappedRowMatches'];
+  export function clientEffectRequestFactsAdmit(kind: string, facts: unknown): boolean;
   export const clientCompleteEffectRunPublication: import('../../adapters/host-node/effect-run-completion.mjs').NodeEffectRunPublication;
   export const clientNodeInspectRun: import('../../adapters/host-node/client-run-inspect.mjs').NodeInspectRun;
   export const clientNodeReadRunPlan: import('../../adapters/host-common/runtime-run-plan-control.mjs').NodeRunPlan;
