@@ -74,16 +74,19 @@ async function openUpdateClient(input: UpdateHost, transport: Transport) {
   }
 }
 
+type SourceProviderOptions = Pick<Parameters<typeof openSalesforceEffectSiteFixture>[1],
+  'onQuery' | 'queryFailureStatus'>;
 type UpdateOptions = Readonly<{
+  sourceProvider?: SourceProviderOptions;
   withSource?: boolean; loseWriteReplyOnce?: boolean; initialTransport?: Transport;
 }>;
 
-async function installAdoptedSalesforceUpdate(t: TestContext, {withSource, loseWriteReplyOnce}: UpdateOptions) {
+async function installAdoptedSalesforceUpdate(t: TestContext, {withSource, loseWriteReplyOnce, sourceProvider}: UpdateOptions) {
   type ProviderRuntime = Parameters<typeof openSalesforceEffectSiteFixture>[1]['salesforceMoon'];
   const org = await openSalesforceEffectSiteFixture(t, {commonMoon,
     salesforceMoon: salesforceMoon as typeof salesforceMoon & ProviderRuntime,
     runInvocationCid: 'sha256:' + '1'.repeat(64), dispatchRequestCid: 'sha256:' + '2'.repeat(64), statefulRecords: true, loseWriteReplyOnce,
-    ...(withSource ? {storedRecords: storedRecords.map(record => ({...record}))} : {})});
+    ...(withSource ? {storedRecords: storedRecords.map(record => ({...record}))} : {}), ...sourceProvider});
   const root = await realpath(await mkdtemp(join(tmpdir(), 'actql-adopted-salesforce-update-')));
   const closeHosts: (() => Promise<void>)[] = [];
   const priorHome = process.env.HOME;
@@ -525,6 +528,46 @@ if (process.argv[2] === 'read-committed-source-update') {
       await cold.close();
       assert.equal(org.seen.length, traffic);
       await assertNoLegacyModelDatabases(directory);
+    });
+  }
+
+  for (const boundary of ['capture', 'preview'] as const) {
+    test(`a Salesforce Source-backed UPDATE ${boundary} failure leaves no answerable checkpoint`, async t => {
+      const fixture = await installAdoptedSalesforceUpdate(t, {withSource: true,
+        sourceProvider: boundary === 'capture' ? {queryFailureStatus: 503}
+          : {onQuery: () => fixture.org.setNameUpdateable(false)}});
+      const {mapping, open, org} = fixture;
+      const first = await open();
+      const seen = org.seen.length;
+      const submissionRef = first.client.newSubmission({nonce: `salesforce-rce-${boundary}-failure`});
+      const run = await first.client.startSource(readComputeEffectProgram(mapping.mappingRef),
+        {format: 'json', submissionRef});
+      const deadline = AbortSignal.timeout(12_000);
+      let state = await run.status();
+      while (state.status !== 'waiting_checkpoint' && !terminalStates.includes(state.status)) {
+        await sleep(50, undefined, {signal: deadline});
+        state = await run.status();
+      }
+      assert.equal(state.status, 'failed', JSON.stringify(state));
+      assert.equal(state.result_available, false);
+      assert.deepEqual((await first.client.checkpoints()).items, []);
+      await assert.rejects(run.result('updates').all());
+      const requests = org.seen.slice(seen);
+      assert.equal(requests.filter(item => item.method === 'GET' &&
+        item.path?.startsWith('/services/data/v62.0/query')).length, 1);
+      assert.equal(requests.filter(item => item.method === 'PATCH' || item.method === 'POST').length, 0);
+      await first.close();
+
+      const reopened = await open();
+      const found = await reopened.client.lookupSubmission(submissionRef);
+      assert.equal(found.kind, 'ready');
+      assert.deepEqual(found.admission.ref, run.ref);
+      const restored = await reopened.client.attach(run.ref);
+      assert.deepEqual(await restored.status(), state);
+      assert.deepEqual((await reopened.client.checkpoints()).items, []);
+      await assert.rejects(restored.result('updates').all());
+      assert.deepEqual(org.seen.slice(seen), requests);
+      await reopened.close();
     });
   }
 

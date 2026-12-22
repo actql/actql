@@ -192,29 +192,6 @@ for (const boundary of ['before-capture-commit', 'after-capture-commit']) {
   });
 }
 
-test('a checked Preview preparation refusal fails without a commit Checkpoint',
-  async t => {
-    const setup = await readComputeEffectInstallation(t, {org: {
-      onQuery: () => setup.org.setNameUpdateable(false)}});
-    const first = await setup.openHost();
-    const client = await first.as('owner-token');
-    const execution = await client.startSource(setup.program(), {
-      format: 'json', submissionRef: await setup.persistSubmission(
-        client.newSubmission({nonce: 'rce-preview-refused'}))});
-    await waitFor(async () => (await execution.status()).status === 'failed');
-    assert.equal(setup.queries(), 1);
-    assert.equal(setup.writes().length, 0);
-    assert.deepEqual((await (await first.as('reviewer-token'))
-      .checkpoints()).items, []);
-    await first.close();
-    const second = await setup.openHost();
-    const attached = await (await second.as('owner-token')).attach(execution.ref);
-    assert.equal((await attached.status()).status, 'failed');
-    assert.equal(setup.queries(), 1);
-    assert.equal(setup.writes().length, 0);
-    await second.close();
-  });
-
 test('a target changed after acquisition but before the Preview is previewed as it now is',
   async t => {
     // The change happens as soon as the source query is answered, before
@@ -508,36 +485,6 @@ test('a denied or deferred source read is refused before any provider request',
         await reopened.close();
       }
     }
-  });
-
-test('a failure before the capture completes leaves no answerable Checkpoint',
-  async t => {
-    // Every source query is answered 503: the acquisition never completes.
-    const setup = await readComputeEffectInstallation(t, {
-      org: {queryFailureStatus: 503}});
-    const first = await setup.openHost();
-    const client = await first.as('owner-token');
-    const submissionRef = await setup.persistSubmission(
-      client.newSubmission({nonce: 'rce-pre-capture'}));
-    const execution = await submitReadComputeEffect(client, setup.program(),
-      submissionRef);
-    const state = await waitFor(async () => {
-      const current = await execution.status();
-      return ['failed', 'cancelled', 'needs_reconciliation', 'waiting_checkpoint']
-        .includes(current.status) ? current : undefined;
-    });
-    assert.equal(state.status, 'failed', JSON.stringify(state));
-    const reviewer = await first.as('reviewer-token');
-    assert.deepEqual((await reviewer.checkpoints()).items, []);
-    assert.equal(setup.queries(), 1);
-    assert.equal(setup.writes().length, 0);
-    await first.close();
-    // A restart neither re-acquires nor writes.
-    const second = await setup.openHost();
-    const again = await (await second.as('owner-token')).attach(execution.ref);
-    assert.equal((await again.status()).status, 'failed');
-    assert.equal(setup.queries(), 1);
-    assert.equal(setup.writes().length, 0);
   });
 
 for (const outcome of ['cancelled', 'rejected'] as const) {
