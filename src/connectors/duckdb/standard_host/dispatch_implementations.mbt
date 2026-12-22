@@ -1,5 +1,5 @@
 ///|
-fn local_dispatch_issue(
+pub fn local_dispatch_issue(
   issue : @local_driver.LocalDispatchIssue,
 ) -> DispatchIssue {
   match issue {

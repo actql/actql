@@ -9,6 +9,10 @@ pub fn[Output] open_local_cooperative_task_scope(
   finish : () -> Output,
   cleanup : () -> Bool,
   execute_immediate? : (Int32) -> Result[Unit, LocalValuesExecutionIssue],
+  prepare_advance? : (Int32) -> Result[
+    ((Int32) -> Result[LocalValuesComputeTurn, LocalValuesExecutionIssue])?,
+    LocalValuesExecutionIssue,
+  ],
 ) -> LocalValuesTaskExecutionScope[Output] {
   // Bound the traversal by all original slots. The DAG alone determines
   // readiness, including which inputs have already been captured.
@@ -39,14 +43,41 @@ pub fn[Output] open_local_cooperative_task_scope(
           index,
           await_inputs: None,
           start_original: () => {
+            let selected : Ref[
+              ((Int32) -> Result[
+                LocalValuesComputeTurn,
+                LocalValuesExecutionIssue,
+              ])?,
+            ] = Ref(None)
+            let fallback = local_cooperative_single_turn(() => {
+              match execute_immediate {
+                Some(call) => ComputePhysical(() => call(index))
+                None => ComputeWaitIo(() => execute(index))
+              }
+            })
             Ok(
               Some(
-                local_cooperative_task(run, index, current, refuse, () => {
-                  match execute_immediate {
-                    Some(call) => ComputePhysical(() => call(index))
-                    None => ComputeWaitIo(() => execute(index))
-                  }
-                }),
+                local_cooperative_task_with_progress(
+                  run,
+                  index,
+                  current,
+                  refuse,
+                  quantum => {
+                    if selected.val is Some(advance) {
+                      return advance(quantum)
+                    }
+                    let advance = match prepare_advance {
+                      Some(prepare) =>
+                        match prepare(index) {
+                          Ok(value) => value.unwrap_or(fallback)
+                          Err(issue) => return Err(issue)
+                        }
+                      None => fallback
+                    }
+                    selected.val = Some(advance)
+                    advance(quantum)
+                  },
+                ),
               ),
             )
           },
@@ -74,14 +105,27 @@ fn local_cooperative_task(
   refuse : (LocalValuesExecutionIssue) -> LocalValuesExecutionFailure,
   physical : () -> LocalValuesComputeTurn,
 ) -> LocalValuesPreparedTask {
+  local_cooperative_task_with_progress(
+    run,
+    index,
+    current,
+    refuse,
+    local_cooperative_single_turn(physical),
+  )
+}
+
+///|
+fn local_cooperative_single_turn(
+  physical : () -> LocalValuesComputeTurn,
+) -> (Int32) -> Result[LocalValuesComputeTurn, LocalValuesExecutionIssue] {
   let issued = Ref(false)
-  local_cooperative_task_with_progress(run, index, current, refuse, () => {
+  _ => {
     if issued.val {
-      return ComputeFinished
+      return Ok(ComputeFinished)
     }
     issued.val = true
-    physical()
-  })
+    Ok(physical())
+  }
 }
 
 ///|
@@ -90,10 +134,10 @@ fn local_cooperative_task_with_progress(
   index : Int32,
   current : () -> Bool,
   refuse : (LocalValuesExecutionIssue) -> LocalValuesExecutionFailure,
-  advance : () -> LocalValuesComputeTurn,
+  advance : (Int32) -> Result[LocalValuesComputeTurn, LocalValuesExecutionIssue],
 ) -> LocalValuesPreparedTask {
   {
-    advance_compute_original: _ => Ok(advance()),
+    advance_compute_original: advance,
     finalization: None,
     complete_original: () => {
       if !@strategy.captured_task_completed(run, index) {
@@ -104,4 +148,12 @@ fn local_cooperative_task_with_progress(
     current,
     refuse,
   }
+}
+
+///|
+/// A selected physical task retains its original completion through the wait.
+pub fn await_cooperative_local_task(
+  wait : async () -> Result[Unit, LocalValuesExecutionIssue] noraise,
+) -> (Int32) -> Result[LocalValuesComputeTurn, LocalValuesExecutionIssue] {
+  local_cooperative_single_turn(() => ComputeWaitIo(wait))
 }

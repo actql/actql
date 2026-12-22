@@ -1123,6 +1123,7 @@ pub async fn[Output, Failure] NativeLocalJournalCapture::run_original_local_work
         source.compute,
         source.original,
         ports.retain,
+        values_yield_turn.unwrap_or(() => true),
       )
       .map(pair => {
         (pair.0, pair.1.map(issue => (ports.refuse)(Publication(issue))))

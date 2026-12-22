@@ -135,6 +135,8 @@ pub fn attach_installed_source_read_acquisition(ClientInstalledSourceRead, @clie
 
 pub fn authored_query_refusal_report(String, String) -> @json.Json?
 
+pub fn await_cooperative_local_task(async () -> Result[Unit, LocalValuesExecutionIssue] noraise) -> (Int32) -> Result[LocalValuesComputeTurn, LocalValuesExecutionIssue]
+
 pub fn[I] begin_backed_host_initialization_preparation(@physical_resources.BackedInitializationAdmission[I], I, ClientLocalResourcePolicy) -> Result[ClientHostInitializationPreparation[I], ClientHostInitializationIssue]
 
 pub fn[I] begin_backed_request_preparation(@physical_resources.BackedPreparationAdmission[I], I, ClientLocalResourcePolicy, memory? : (Int64, Int64)?) -> Result[ClientRequestPreparation[I], ClientRequestPreparationIssue]
@@ -1211,7 +1213,7 @@ pub fn open_installed_model_source_free_compute(ClientInstalledManagedRun, Clien
 
 pub fn open_installed_model_whole_source_compute(ClientInstalledManagedRun, ClientInstalledManagedModelPlan, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @execution_query.CapturedInputSource) -> (@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], @physical_strategy_host.CapturedDAG, Array[@execution_relation.GeneratedSequence]) raise ClientInstalledCaptureHostIssue
 
-pub fn[Output] open_local_cooperative_task_scope(@physical_strategy_host.CapturedDAG, () -> Bool, async (Int32) -> Result[Unit, LocalValuesExecutionIssue] noraise, () -> Output, () -> Bool, execute_immediate? : (Int32) -> Result[Unit, LocalValuesExecutionIssue]) -> LocalValuesTaskExecutionScope[Output]
+pub fn[Output] open_local_cooperative_task_scope(@physical_strategy_host.CapturedDAG, () -> Bool, async (Int32) -> Result[Unit, LocalValuesExecutionIssue] noraise, () -> Output, () -> Bool, execute_immediate? : (Int32) -> Result[Unit, LocalValuesExecutionIssue], prepare_advance? : (Int32) -> Result[((Int32) -> Result[LocalValuesComputeTurn, LocalValuesExecutionIssue])?, LocalValuesExecutionIssue]) -> LocalValuesTaskExecutionScope[Output]
 
 pub fn open_local_materializing_tasks(@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], () -> Bool) -> LocalValuesTaskExecutionScope[() -> Bool]
 
@@ -3448,6 +3450,13 @@ pub(all) enum LocalScheduledModelStep {
   ModelComplete
   ModelAwaitPhysical(() -> Result[Unit, LocalValuesExecutionIssue])
   ModelAwaitIo(async () -> Result[Unit, LocalValuesExecutionIssue] noraise)
+}
+
+pub(all) enum LocalValuesComputeTurn {
+  ComputeFinished
+  ComputeNextTurn
+  ComputePhysical(() -> Result[Unit, LocalValuesExecutionIssue])
+  ComputeWaitIo(async () -> Result[Unit, LocalValuesExecutionIssue] noraise)
 }
 
 type LocalValuesEffectResultExport

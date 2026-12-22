@@ -577,26 +577,56 @@ pub fn ResidentSourceCompute::execute_task(
 pub type ResidentCooperativeCompute = @duckdb_host.CooperativeCompute
 
 ///|
-pub async fn ResidentSourceCompute::execute_task_cooperative(
-  self : ResidentSourceCompute,
+/// Bind the already selected original task to the common compute turns.
+pub fn ResidentSourceCompute::prepare_task_cooperative(
+  self : Self,
   task : Int32,
-  physical : ResidentCooperativeCompute,
+  physical : ResidentCooperativeCompute?,
   current : () -> Bool,
+  refuse : (ResidentSourceComputeIssue) -> @local.LocalValuesExecutionIssue,
 ) -> Result[
-  @duckdb_native.NativeStandardStrategyTaskCompletion,
-  ResidentSourceComputeIssue,
-] noraise {
+  (Int32) -> Result[
+    @local.LocalValuesComputeTurn,
+    @local.LocalValuesExecutionIssue,
+  ],
+  @local.LocalValuesExecutionIssue,
+] {
   match self.enter_compute_task(task) {
     Ok(_) => ()
-    Err(issue) => return Err(issue)
+    Err(issue) => return Err(refuse(issue))
   }
-  let outcome = @duckdb_native.execute_next_cooperative_standard_strategy_task(
-    self.compute,
-    physical,
-    current,
-    original_task=task,
-  )
-  self.complete_compute_task(task, outcome)
+  match
+    @duckdb_native.prepare_cooperative_standard_strategy_task(
+      self.compute,
+      physical,
+      current,
+      task,
+    ) {
+    Ok(Some(InProcess(advance))) =>
+      Ok(quantum => {
+        match advance(quantum) {
+          Ok(None) => Ok(ComputeNextTurn)
+          outcome =>
+            self
+            .complete_compute_task(task, outcome)
+            .map(_ => @local.ComputeFinished)
+            .map_err(refuse)
+        }
+      })
+    Ok(Some(Physical(wait))) =>
+      Ok(
+        @local.await_cooperative_local_task(() => {
+          self.complete_compute_task(task, wait()).map(_ => ()).map_err(refuse)
+        }),
+      )
+    outcome => {
+      self.stopping = true
+      match outcome {
+        Err(issue) => Err(refuse(Compute(issue)))
+        _ => Err(refuse(Unavailable))
+      }
+    }
+  }
 }
 
 ///|

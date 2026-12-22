@@ -18,6 +18,7 @@ struct NativeStandardStrategyRun {
   performance_observation : NativePerformanceSession?
   resident_environments : Array[NativeResidentEnvironment]
   mut cooperative_busy : Bool
+  mut cooperative_local : (Int32, NativeStrategyUnfiledLocalOwner)?
   mut resident_fault : NativeResidentFault?
   mut resident_task_demand_bytes : Int64
   mut accepting : Bool
@@ -230,6 +231,7 @@ pub fn open_native_standard_strategy_run(
     }),
     resident_environments: [],
     cooperative_busy: false,
+    cooperative_local: None,
     resident_fault: None,
     resident_task_demand_bytes: 0L,
     accepting: true,
@@ -287,7 +289,7 @@ fn select_native_standard_strategy_task(
   if !run.accepting {
     return Err(Closed)
   }
-  if run.cooperative_busy {
+  if run.cooperative_busy || run.cooperative_local is Some(_) {
     return Err(InvalidSelection)
   }
   match prepare_native_standard_strategy_performance_choice(run) {
@@ -405,49 +407,7 @@ fn execute_selected_native_standard_strategy_task(
         Ok(_) => ()
       }
     }
-    guard @strategy.captured_task_target(
-        @duckdb_standard_host.dispatch_run(run.dispatch),
-        task_index,
-      )
-      is Some(target) &&
-      @strategy.captured_task_output(
-        @duckdb_standard_host.dispatch_run(run.dispatch),
-        task_index,
-        target,
-      )
-      is Some(output) else {
-      run.accepting = false
-      run.stop_dispatch()
-      return Err(InvalidSelection)
-    }
-    // The bounded provider measures no values; its reported work is the
-    // task's only measurement, scoped as such.
-    let usage = if run.retained_profile is Some(_) {
-      let last = run.local_owners[run.local_owners.length() - 1]
-      match (last.operations.provider_work)() {
-        Some(work) if work <= 2147483647L =>
-          Some({
-            measurement_scope: ProviderWork,
-            measurement_work: work.to_int(),
-            measurement_bytes: 0,
-            measurement_nodes: 0,
-            comparison_work: 0,
-            comparison_bytes: 0,
-            comparison_nodes: 0,
-          })
-        _ => None
-      }
-    } else {
-      None
-    }
-    return Ok(
-      Some({
-        task: task_index,
-        output,
-        usage,
-        holding: native_standard_task_holding(run, output),
-      }),
-    )
+    return finish_selected_standard_local_task(run, task_index)
   }
   if !physical_equal(
       selected,
@@ -660,6 +620,59 @@ pub fn native_standard_strategy_run_task_count(
 }
 
 ///|
+fn finish_selected_standard_local_task(
+  run : NativeStandardStrategyRun,
+  task_index : Int32,
+) -> Result[
+  NativeStandardStrategyTaskCompletion?,
+  NativeStandardStrategyRunIssue,
+] {
+  guard @strategy.captured_task_target(
+      @duckdb_standard_host.dispatch_run(run.dispatch),
+      task_index,
+    )
+    is Some(target) &&
+    @strategy.captured_task_output(
+      @duckdb_standard_host.dispatch_run(run.dispatch),
+      task_index,
+      target,
+    )
+    is Some(output) else {
+    run.accepting = false
+    run.stop_dispatch()
+    return Err(InvalidSelection)
+  }
+  // The bounded provider measures no values; its reported work is the
+  // task's only measurement, scoped as such.
+  let usage = if run.retained_profile is Some(_) {
+    let last = run.local_owners[run.local_owners.length() - 1]
+    match (last.operations.provider_work)() {
+      Some(work) if work <= 2147483647L =>
+        Some({
+          measurement_scope: ProviderWork,
+          measurement_work: work.to_int(),
+          measurement_bytes: 0,
+          measurement_nodes: 0,
+          comparison_work: 0,
+          comparison_bytes: 0,
+          comparison_nodes: 0,
+        })
+      _ => None
+    }
+  } else {
+    None
+  }
+  Ok(
+    Some({
+      task: task_index,
+      output,
+      usage,
+      holding: native_standard_task_holding(run, output),
+    }),
+  )
+}
+
+///|
 /// Stop new dispatch and release all retained common task owners. A false
 /// result or error keeps the owner retryable; it is never inferred as cleanup.
 pub fn close_native_standard_strategy_run(
@@ -696,9 +709,13 @@ pub fn close_native_standard_strategy_run(
       run.observe_phase_event(End(phase, env.database_closed))
     }
   }
+  if run.cooperative_local is Some((index, owner)) {
+    end_cooperative_standard_local_task(run, index, owner, false)
+  }
   for owner in run.unfiled_local_owners {
     match close_native_strategy_unfiled_local_owner(owner) {
-      Ok(_) => ()
+      Ok(true) => ()
+      Ok(false) => pending = true
       Err(issue) => {
         pending = true
         if first is None {

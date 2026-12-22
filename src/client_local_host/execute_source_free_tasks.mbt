@@ -1104,7 +1104,7 @@ fn prepare_local_tasks_guarded(
                 index,
                 current,
                 reject,
-                () => owner.advance(run, index),
+                _ => Ok(owner.advance(run, index)),
               ),
             ),
           )

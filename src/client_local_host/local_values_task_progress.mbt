@@ -25,7 +25,7 @@ pub type LocalScheduledModelDriver = (
 ) -> ((Int32) -> Result[LocalScheduledModelStep, LocalValuesExecutionIssue])?
 
 ///|
-priv enum LocalValuesComputeTurn {
+pub(all) enum LocalValuesComputeTurn {
   ComputeFinished
   ComputeNextTurn
   ComputePhysical(() -> Result[Unit, LocalValuesExecutionIssue])

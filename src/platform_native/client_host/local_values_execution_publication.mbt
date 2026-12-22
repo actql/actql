@@ -890,6 +890,7 @@ async fn NativeLocalJournalCapture::publish_original_resident_source(
   compute : @resident.ResidentCooperativeCompute?,
   original : NativeLocalResidentSourceRun,
   retain : (NativeLocalValuesPublicationStage) -> Unit,
+  yield_turn : async () -> Bool noraise,
 ) -> Result[
   (NativeClientSavedRunState, NativeLocalValuesExecutionPublicationIssue?),
   NativeLocalValuesExecutionPublicationIssue,
@@ -915,7 +916,7 @@ async fn NativeLocalJournalCapture::publish_original_resident_source(
       let saved = match opened {
         Err(issue) => Err(SourceWork(issue))
         Ok(work) =>
-          match work.execute_compute_cooperative(compute) {
+          match work.execute_compute_cooperative(compute, yield_turn) {
             Ok(_) =>
               staged.prepare(
                 work, publisher, terminal, run, result_payload_bytes, authoring,

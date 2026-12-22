@@ -47,8 +47,6 @@ pub fn execute_native_strategy_compute_runtime(NativeStrategyComputeRuntime, ret
 
 pub fn execute_native_strategy_compute_task(NativeStrategyComputeRun, @driver.StrategyComputeHostConfiguration, @native.Database, NativeComputeImportLimits, Int64, Int64, retained_profile? : NativeStrategyRetainedOutputProfile, additional_retained_source? : (@execution_relation.ProducerRead) -> NativeComputeRetainedInput?) -> Result[@execution_relation.CompletedOutput, NativeStrategyComputeRunIssue]
 
-pub async fn execute_next_cooperative_standard_strategy_task(NativeStandardStrategyRun, async (Int64, @adapter.TransportColumnLimits, @host.CooperativePhysicalBounds, (Int64) -> Bool, async (async () -> Bool noraise, async (String, Array[@adapter.PhysicalParameter], Bool, (String) -> Bool, (Int32, String) -> Bool) -> Bool noraise, async () -> Bool noraise) -> Bool noraise, () -> Bool, () -> Bool) -> @host.CooperativeComputeObservation noraise, () -> Bool, original_task? : Int32) -> Result[NativeStandardStrategyTaskCompletion?, NativeStandardStrategyRunIssue] noraise
-
 pub fn execute_next_native_standard_strategy_task(NativeStandardStrategyRun, original_task? : Int32) -> Result[NativeStandardStrategyTaskCompletion?, NativeStandardStrategyRunIssue]
 
 pub fn fail_next_native_resident_transaction_end(NativeStandardStrategyRun, Bool) -> Unit
@@ -96,6 +94,8 @@ pub fn open_native_standard_strategy_run(@standard_host.StrategyHostDispatch, Na
 pub fn open_native_strategy_compute_run() -> NativeStrategyComputeRun
 
 pub fn prepare_configured_read_only_source_binding(@host.CaptureConfiguration, String, Int64) -> Result[NativeReadOnlySourceBinding, NativeReadOnlySourceIssue]
+
+pub fn prepare_cooperative_standard_strategy_task(NativeStandardStrategyRun, (async (Int64, @adapter.TransportColumnLimits, @host.CooperativePhysicalBounds, (Int64) -> Bool, async (async () -> Bool noraise, async (String, Array[@adapter.PhysicalParameter], Bool, (String) -> Bool, (Int32, String) -> Bool) -> Bool noraise, async () -> Bool noraise) -> Bool noraise, () -> Bool, () -> Bool) -> @host.CooperativeComputeObservation noraise)?, () -> Bool, Int32) -> Result[NativeStandardTaskAdvance?, NativeStandardStrategyRunIssue]
 
 pub fn prepare_native_local_performance_profile(String, String, String, String, creation_ms? : Double) -> Result[NativeLocalPerformanceProfile, NativeStandardPolicyIssue]
 
@@ -400,6 +400,11 @@ pub(all) struct NativeStandardStrategyTaskUsage {
   comparison_work : Int32
   comparison_bytes : Int32
   comparison_nodes : Int32
+}
+
+pub(all) enum NativeStandardTaskAdvance {
+  InProcess((Int32) -> Result[NativeStandardStrategyTaskCompletion?, NativeStandardStrategyRunIssue])
+  Physical(async () -> Result[NativeStandardStrategyTaskCompletion?, NativeStandardStrategyRunIssue] noraise)
 }
 
 pub(all) enum NativeStrategyComputeCleanupIssue {

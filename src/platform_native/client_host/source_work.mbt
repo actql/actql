@@ -583,24 +583,6 @@ pub fn NativeClientSourceWork::execute_task(
 }
 
 ///|
-async fn NativeClientSourceWork::execute_task_cooperative(
-  self : NativeClientSourceWork,
-  task : Int32,
-  physical : @resident.ResidentCooperativeCompute,
-) -> Result[Unit, NativeClientSourceWorkIssue] noraise {
-  match self.require_current() {
-    Ok(_) => ()
-    Err(issue) => return Err(issue)
-  }
-  self.owner
-  .execute_task_cooperative(task, physical, () => {
-    self.require_current() is Ok(_)
-  })
-  .map(_ => ())
-  .map_err(issue => Work(issue))
-}
-
-///|
 priv enum NativeLocalSourceTaskFailure {
   Acquisition(NativeClientSourceWorkIssue)
   Progress(NativeClientSourceWorkIssue)
@@ -625,13 +607,11 @@ fn NativeClientSourceWork::compute_task_scope(
       }
     }
   }
-  let settle = (outcome : Result[Unit, NativeLocalSourceTaskFailure]) => {
-    outcome.map_err(issue => {
-      if failure.val is None {
-        failure.val = Some(issue)
-      }
-      @local.Fenced
-    })
+  let retain_failure = (issue : NativeLocalSourceTaskFailure) => {
+    if failure.val is None {
+      failure.val = Some(issue)
+    }
+    @local.Fenced
   }
   let capture_prefix = @strategy.captured_compute_first_task(run)
   @local.open_local_cooperative_task_scope(
@@ -641,11 +621,10 @@ fn NativeClientSourceWork::compute_task_scope(
       if index < capture_prefix {
         let acquisition = match self.owner.prepare_acquisition(index) {
           Ok(value) => value
-          Err(issue) => return settle(Err(Progress(Work(issue))))
+          Err(issue) => return Err(retain_failure(Progress(Work(issue))))
         }
         let acquired = acquisition.acquire_cooperative()
-        return settle(
-          self.owner
+        return self.owner
           .complete_acquisition(index, acquired)
           .map_err(issue => {
             match issue {
@@ -657,25 +636,24 @@ fn NativeClientSourceWork::compute_task_scope(
                 NativeLocalSourceTaskFailure::Acquisition(Work(issue))
               _ => Progress(Work(issue))
             }
-          }),
-        )
+          })
+          .map_err(retain_failure)
       }
-      guard @strategy.graph_task_original_index(graph, index) is Some(task) else {
-        return settle(Err(Progress(Work(Unavailable))))
-      }
-      match physical {
-        Some(port) =>
-          settle(
-            self
-            .execute_task_cooperative(task, port)
-            .map_err(issue => Progress(issue)),
-          )
-        None =>
-          settle(self.execute_task(task).map_err(issue => Progress(issue)))
-      }
+      Err(retain_failure(Progress(Work(Unavailable))))
     },
     () => (),
     () => self.close(),
+    prepare_advance=index => {
+      guard index >= capture_prefix else { return Ok(None) }
+      guard @strategy.graph_task_original_index(graph, index) is Some(task) else {
+        return Err(retain_failure(Progress(Work(Unavailable))))
+      }
+      self.owner
+      .prepare_task_cooperative(task, physical, current, issue => {
+        retain_failure(Progress(Work(issue)))
+      })
+      .map(value => Some(value))
+    },
   )
 }
 
@@ -684,6 +662,7 @@ fn NativeClientSourceWork::compute_task_scope(
 async fn NativeClientSourceWork::execute_compute_cooperative(
   self : Self,
   physical : @resident.ResidentCooperativeCompute?,
+  yield_turn : async () -> Bool noraise,
 ) -> Result[Unit, NativeLocalSourceTaskFailure] noraise {
   let failure : Ref[NativeLocalSourceTaskFailure?] = Ref(None)
   let authorize : async (Int32) -> Result[Unit, Unit] noraise = _ => Ok(())
@@ -692,7 +671,7 @@ async fn NativeClientSourceWork::execute_compute_cooperative(
     1024,
     authorize,
     () => @env.now().to_double(),
-    () => true,
+    yield_turn,
   )
   .map(_ => ())
   .map_err(pair => {

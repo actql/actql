@@ -65,10 +65,10 @@ test('Local and DuckDB select the same Named Results from two DuckDB files', asy
     const physicalCompute = ports.bindCooperativeDuckDBCompute(limits);
     const run = (allowRight: boolean, nativeMilliseconds: bigint, current: () => boolean,
       compute: typeof physicalCompute, document = program, leftPlanning = '', observeRelease?: () => Promise<boolean>,
-      sourceCurrent?: () => boolean, beforeRightRead?: () => Promise<void>) => moon.cooperativeJoinSourcesFixture(
+      sourceCurrent?: () => boolean, beforeRightRead?: () => Promise<void>, stopTask = -1) => moon.cooperativeJoinSourcesFixture(
       environment, environmentCid, document, ...(contracts as unknown as ContractWires), query, evidence, left, right,
       allowRight, nativeMilliseconds, current, readSource(left), readSource(right, beforeRightRead),
-      compute, leftPlanning, observeRelease, sourceCurrent);
+      compute, leftPlanning, observeRelease, sourceCurrent, stopTask);
     const noDuckDB = () => { throw new Error('Unexpected DuckDB compute'); };
     const denied = await run(false, 1n, () => true, noDuckDB);
     assert.equal(JSON.parse(denied), null);
@@ -449,6 +449,15 @@ test('Local and DuckDB select the same Named Results from two DuckDB files', asy
         second: rows,
       });
       assert.deepEqual(readPaths.slice(readsBefore), [left, right]);
+      await t.test('cancellation during a bounded Nest returns the same DuckDB captures', async () => {
+        const readsBeforeStop = readPaths.length;
+        const stopped = JSON.parse(await run(true, 100n, () => true, noDuckDB,
+          JSON.stringify(document), '', undefined, undefined, undefined, 3));
+        assert.deepEqual(stopped, {
+          stopped_task: 3, completed: [0, 1, 2], closed: true, settled: true,
+        });
+        assert.deepEqual(readPaths.slice(readsBeforeStop), [left, right]);
+      });
       await t.test('Nest item refusal stops both consumers and returns captured holds', async () => {
         nesting.max_items = 1;
         const readsBeforeRefusal = readPaths.length;

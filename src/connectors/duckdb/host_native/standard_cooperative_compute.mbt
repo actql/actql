@@ -19,41 +19,186 @@ fn activate_selected_standard_strategy_task(
 }
 
 ///|
-pub async fn execute_next_cooperative_standard_strategy_task(
+/// An already selected task either advances its in-process owner in bounded
+/// slices or waits for the single selected physical operation.
+pub(all) enum NativeStandardTaskAdvance {
+  InProcess(
+    (Int32) -> Result[
+      NativeStandardStrategyTaskCompletion?,
+      NativeStandardStrategyRunIssue,
+    ],
+  )
+  Physical(
+    async () -> Result[
+      NativeStandardStrategyTaskCompletion?,
+      NativeStandardStrategyRunIssue,
+    ] noraise,
+  )
+}
+
+///|
+pub fn prepare_cooperative_standard_strategy_task(
   run : NativeStandardStrategyRun,
-  physical : @duckdb_host.CooperativeCompute,
+  physical : @duckdb_host.CooperativeCompute?,
   current : () -> Bool,
-  original_task? : Int32,
-) -> Result[
-  NativeStandardStrategyTaskCompletion?,
-  NativeStandardStrategyRunIssue,
-] noraise {
-  let (task, selected, task_index) = match
-    select_native_standard_strategy_task(run, original_task) {
+  original_task : Int32,
+) -> Result[NativeStandardTaskAdvance?, NativeStandardStrategyRunIssue] {
+  let (task, selected, index) = match
+    select_native_standard_strategy_task(run, Some(original_task)) {
     Ok(Some(value)) => value
     Ok(None) => return Ok(None)
     Err(issue) => return Err(issue)
   }
-  let phase = SelectedTaskExecution(task_index)
+  let phase = SelectedTaskExecution(index)
   run.observe_phase_event(Begin(phase))
-  let execution = if physical_equal(
-      selected,
-      @duckdb_standard_host.dispatch_local_registration(run.dispatch),
-    ) {
-    execute_selected_native_standard_strategy_task(
-      run, task, selected, task_index,
-    )
-  } else {
-    execute_cooperative_duckdb_task(
-      run, task, selected, task_index, physical, current,
-    )
+  let selected_local = physical_equal(
+    selected,
+    @duckdb_standard_host.dispatch_local_registration(run.dispatch),
+  )
+  if selected_local && run.retained_profile is None {
+    return match begin_cooperative_standard_local_task(run, task, index) {
+      Ok(owner) =>
+        Ok(
+          Some(
+            InProcess(quantum => {
+              advance_cooperative_standard_local_task(
+                run, index, owner, quantum,
+              )
+            }),
+          ),
+        )
+      Err(issue) =>
+        finish_cooperative_standard_task(run, phase, Err(issue)).map(_ => None)
+    }
   }
+  Ok(
+    Some(
+      Physical(() => {
+        let execution = match physical {
+          Some(port) if !selected_local =>
+            execute_cooperative_duckdb_task(
+              run, task, selected, index, port, current,
+            )
+          _ =>
+            execute_selected_native_standard_strategy_task(
+              run, task, selected, index,
+            )
+        }
+        finish_cooperative_standard_task(run, phase, execution)
+      }),
+    ),
+  )
+}
+
+///|
+fn finish_cooperative_standard_task(
+  run : NativeStandardStrategyRun,
+  phase : NativeStandardStrategyPhase,
+  execution : Result[
+    NativeStandardStrategyTaskCompletion?,
+    NativeStandardStrategyRunIssue,
+  ],
+) -> Result[
+  NativeStandardStrategyTaskCompletion?,
+  NativeStandardStrategyRunIssue,
+] {
   run.observe_phase_event(End(phase, execution is Ok(_)))
   if execution is Err(_) {
     run.accepting = false
     run.stop_dispatch()
   }
   execution
+}
+
+///|
+fn begin_cooperative_standard_local_task(
+  run : NativeStandardStrategyRun,
+  task : @duckdb_standard_host.TaskDispatch,
+  index : Int32,
+) -> Result[NativeStrategyUnfiledLocalOwner, NativeStandardStrategyRunIssue] {
+  match activate_selected_standard_strategy_task(run, index) {
+    Ok(_) => ()
+    Err(issue) => return Err(issue)
+  }
+  let operations = match @duckdb_standard_host.take_local_dispatch(task) {
+    Ok(value) => value
+    Err(issue) => return Err(Dispatch(issue))
+  }
+  let owner : NativeStrategyUnfiledLocalOwner = {
+    operations,
+    closed: false,
+    settled: false,
+  }
+  if !operations.inputs.is_empty() || operations.output is Some(_) {
+    run.unfiled_local_owners.push(owner)
+    return Err(
+      cooperative_standard_local_issue(Configuration(InputUnavailable)),
+    )
+  }
+  run.cooperative_local = Some((index, owner))
+  Ok(owner)
+}
+
+///|
+fn end_cooperative_standard_local_task(
+  run : NativeStandardStrategyRun,
+  index : Int32,
+  owner : NativeStrategyUnfiledLocalOwner,
+  completed : Bool,
+) -> Unit {
+  run.cooperative_local = None
+  if !completed {
+    run.unfiled_local_owners.push(owner)
+  }
+  run.observe_phase_event(End(SelectedTaskExecution(index), completed))
+}
+
+///|
+fn cooperative_standard_local_issue(
+  issue : @local_driver.LocalDispatchIssue,
+) -> NativeStandardStrategyRunIssue {
+  Dispatch(@duckdb_standard_host.local_dispatch_issue(issue))
+}
+
+///|
+fn advance_cooperative_standard_local_task(
+  run : NativeStandardStrategyRun,
+  index : Int32,
+  owner : NativeStrategyUnfiledLocalOwner,
+  quantum : Int32,
+) -> Result[
+  NativeStandardStrategyTaskCompletion?,
+  NativeStandardStrategyRunIssue,
+] {
+  if !run.accepting {
+    return Err(Closed)
+  }
+  let operations = owner.operations
+  let result = (operations.advance)(quantum).bind(observation => {
+    match @local_driver.local_compute_advance(observation) {
+      ComputeYield => Ok(false)
+      ComputePaused => Err(Configuration(InputUnavailable))
+      ComputeComplete =>
+        (operations.settle)().bind(_ => {
+          owner.settled = true
+          (operations.complete)().map(_ => true)
+        })
+    }
+  })
+  match result {
+    Ok(false) => Ok(None)
+    Ok(true) => {
+      let finished = finish_selected_standard_local_task(run, index)
+      end_cooperative_standard_local_task(run, index, owner, finished is Ok(_))
+      finished
+    }
+    Err(issue) => {
+      end_cooperative_standard_local_task(run, index, owner, false)
+      run.accepting = false
+      run.stop_dispatch()
+      Err(cooperative_standard_local_issue(issue))
+    }
+  }
 }
 
 ///|

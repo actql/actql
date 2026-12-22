@@ -20,6 +20,7 @@ pub fn cooperative_join_sources_fixture(
   left_planning_wire : String,
   observe_release : (() -> @js_async.Promise[Bool])?,
   source_current : (() -> Bool)?,
+  stop_task : Int32,
 ) -> @js_async.Promise[String] {
   @js_async.Promise::from_async(() => {
     let environment = @publication_host.admit_client_check_environment(
@@ -180,49 +181,94 @@ pub fn cooperative_join_sources_fixture(
     )
     let failed_acquisition_holdings : Ref[(Int64, Int64)?] = Ref(None)
     let attempts_before_compute = Ref(0)
+    let active = Ref(-1)
+    let requested_stop = Ref(false)
+    let retain_failure = (task, issue) => {
+      failure.val = Some((task, issue))
+      @local_host.Fenced
+    }
     let scope = @local_host.open_local_cooperative_task_scope(
       run,
       () => true,
       index => {
         let task = @strategy.graph_task_original_index(graph, index).unwrap()
-        let result = if index < first_compute {
-          match owner.prepare_acquisition(index) {
-            Ok(operation) => {
-              let held_before = owner.usage().held_bytes
-              let acquired = operation.acquire_cooperative()
-              let completed = owner.complete_acquisition(index, acquired)
-              if completed is Err(CooperativeAcquisition(Transport)) {
-                failed_acquisition_holdings.val = Some(
-                  (held_before, owner.usage().held_bytes),
-                )
-              }
-              completed
+        let result = match owner.prepare_acquisition(index) {
+          Ok(operation) => {
+            let held_before = owner.usage().held_bytes
+            let acquired = operation.acquire_cooperative()
+            let completed = owner.complete_acquisition(index, acquired)
+            if completed is Err(CooperativeAcquisition(Transport)) {
+              failed_acquisition_holdings.val = Some(
+                (held_before, owner.usage().held_bytes),
+              )
             }
-            Err(issue) => Err(issue)
+            completed
           }
-        } else {
-          attempts_before_compute.val = owner.usage().attempts
-          owner
-          .execute_task_cooperative(task, physical_compute, current)
-          .map(_ => ())
+          Err(issue) => Err(issue)
         }
-        result.map_err(issue => {
-          failure.val = Some((task, issue))
-          @local_host.Fenced
-        })
+        result.map_err(issue => retain_failure(task, issue))
       },
       () => (),
       () => owner.close(),
+      prepare_advance=index => {
+        if index < first_compute {
+          return Ok(None)
+        }
+        let task = @strategy.graph_task_original_index(graph, index).unwrap()
+        attempts_before_compute.val = owner.usage().attempts
+        active.val = task
+        owner
+        .prepare_task_cooperative(task, Some(physical_compute), current, issue => {
+          retain_failure(task, issue)
+        })
+        .map(value => Some(value))
+      },
     )
     let authorize : async (Int32) -> Result[Unit, Unit] noraise = _ => Ok(())
     if @local_host.drive_scheduled_local_task_execution(
         scope,
-        1024,
+        if stop_task >= 0 {
+          1
+        } else {
+          1024
+        },
         authorize,
         () => 0.0,
-        () => true,
+        () => {
+          if stop_task == active.val {
+            requested_stop.val = true
+            false
+          } else {
+            true
+          }
+        },
       )
       is Err(_) {
+      if requested_stop.val {
+        let stopped = active.val
+        let completed : Array[Json] = []
+        for checked in 0..<@strategy.graph_task_count(graph) {
+          if @strategy.captured_task_completed(run, checked) {
+            let original = @strategy.graph_task_original_index(graph, checked).unwrap()
+            completed.push(Json::number(original.to_double()))
+          }
+        }
+        let closed = owner.close()
+        let usage = owner.usage()
+        let result : Json = {
+          "stopped_task": Json::number(stopped.to_double()),
+          "completed": Json(completed),
+          "closed": Json::boolean(closed),
+          "settled": Json::boolean(
+            usage.held_bytes == 0L &&
+            usage.reserved_retention_bytes == 0L &&
+            usage.reserved_execution_bytes == 0L &&
+            usage.reserved_transfer_bytes == 0L &&
+            usage.live_reservations == 0,
+          ),
+        }
+        return result.stringify()
+      }
       match failure.val {
         Some((_, ObservationUnrecorded(AcquisitionEntered))) => {
           guard owner.close() && owner.usage().held_bytes == 0L else {
