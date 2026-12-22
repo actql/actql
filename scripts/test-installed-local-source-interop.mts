@@ -768,7 +768,10 @@ try {
       }
     }
     assert.equal((await run.reconcile()).status, 'failed');
-    if (provider) await assert.rejects(run.result('answer').all(), {code: 'ResultAccessDenied'});
+    if (provider) {
+      assert.equal(status.result_availability.answer.state, 'unavailable');
+      await assert.rejects(run.result('answer').all(), {code: 'ResultUnavailable', rowsYielded: 0});
+    }
     // The Host still owns its connection. A second writer can start only
     // after the original acquisition has returned its Journal transaction.
     const database = new DatabaseSync(journal);
