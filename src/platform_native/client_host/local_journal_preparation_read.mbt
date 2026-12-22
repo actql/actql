@@ -78,6 +78,7 @@ fn NativeLocalJournalCapture::begin_original_read(
   if original.store_operation is Some(_) {
     return Err(OriginalResourceScopePending)
   }
+  self.flush_observation_callbacks()
   if resume_result is Some(binding) &&
     !(self.opening is JournalAcquired(host) &&
     binding.capture is Some(owner) &&
@@ -155,6 +156,7 @@ fn[T] NativeLocalJournalCapture::finish_original_read(
   // This is the one closed trusted Native command callback. Its internal
   // reads and phase exchanges do not create another authorization boundary.
   // The actual Read leave/return and any recorded failure remain with stage.
+  self.flush_observation_callbacks()
   result
 }
 

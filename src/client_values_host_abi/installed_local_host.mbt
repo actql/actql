@@ -38,7 +38,11 @@ extern "js" fn InstalledLocalRunObserver::close(self : Self) -> Unit = "(ports) 
 ///|
 extern "js" fn InstalledLocalRunObserver::open_observation(
   self : Self,
-) -> ((String, Int64?, () -> Bool) -> Bool)? = "(ports) => ports.openObservation"
+) -> ((
+  (String, String, String, String, String, String, String?, Int32) -> Bool,
+  (String, String, String, String, String, Int64, Int64, Int64, String?) -> (Int32, String?)?,
+  (String, String, String) -> String?,
+) -> Bool)? = "(ports) => ports.openObservation"
 
 ///|
 extern "js" fn InstalledLocalRunObserver::accepted(
@@ -46,9 +50,19 @@ extern "js" fn InstalledLocalRunObserver::accepted(
 ) -> ((String, String, String, String) -> Unit)? = "(ports) => ports.accepted"
 
 ///|
-extern "js" fn InstalledLocalRunObserver::close_observation_storage(
+extern "js" fn InstalledLocalRunObserver::observe_start(
   self : Self,
-) -> () -> Bool = "(ports) => ports.closeObservationStorage"
+) -> ((String, String, String) -> Unit)? = "(ports) => ports.observeStart"
+
+///|
+extern "js" fn InstalledLocalRunObserver::observe_cleanup(
+  self : Self,
+) -> ((String, String, String) -> Unit)? = "(ports) => ports.observeCleanup"
+
+///|
+extern "js" fn InstalledLocalRunObserver::note_observation_loss(
+  self : Self,
+) -> Unit = "(ports) => ports.noteObservationLoss?.()"
 
 ///|
 extern "js" fn InstalledLocalRunObserver::drain_observation(
@@ -61,17 +75,49 @@ fn InstalledLocalRuntime::install_run_observer(
   observer : InstalledLocalRunObserver,
 ) -> Bool {
   guard self.journal is Some(journal) else { return false }
+  let start = observer.start()
   let cleanup = observer.cleanup()
   self.run_observer = Some(observer)
-  if observer.open_observation() is Some(open) &&
-    !journal.lend_observation_journal(
-      open,
-      observer.close_observation_storage(),
-    ) {
-    return false
+  if observer.open_observation() is Some(open) {
+    guard journal.enable_journal_observation() && open(
+      (namespace_id, authority_scope_cid, definition_cid, request, scope, revision, context, maximum) => {
+        journal.initialize_observation_budget(
+          { namespace_id, authority_scope_cid, definition_cid, },
+          request, scope, revision, context, maximum,
+        )
+      },
+      (namespace_id, authority_scope_cid, definition_cid, scope, revision, bytes, max_records, max_bytes, fact) => {
+        match journal.consume_observation_budget(
+          { namespace_id, authority_scope_cid, definition_cid, },
+          scope, revision, bytes, max_records, max_bytes, fact,
+        ) {
+          Some(ObservationCharged(context)) => Some((1, context))
+          Some(ObservationLimited) => Some((0, None))
+          Some(ObservationRepeated) => Some((2, None))
+          None => None
+        }
+      },
+      (namespace_id, authority_scope_cid, definition_cid) => {
+        journal.observe_run_id({ namespace_id, authority_scope_cid, definition_cid, })
+      },
+    ) else {
+      return false
+    }
   }
+  let project = emit => {
+    if !journal.defer_journal_observation(emit) {
+      observer.note_observation_loss()
+    }
+  }
+  let observe_start = observer.observe_start()
+  let observe_cleanup = observer.observe_cleanup()
   journal.install_authorization_observer(
-    observer.start(),
+    (namespace_id, scope, definition) => {
+      start(namespace_id, scope, definition)
+      if observe_start is Some(emit) {
+        project(() => emit(namespace_id, scope, definition))
+      }
+    },
     (namespace_id, scope, definition, usage) => {
       cleanup(
         namespace_id,
@@ -79,8 +125,15 @@ fn InstalledLocalRuntime::install_run_observer(
         definition,
         @resources.ledger_usage_values(usage),
       )
+      if observe_cleanup is Some(emit) {
+        project(() => emit(namespace_id, scope, definition))
+      }
     },
-    accepted=observer.accepted(),
+    accepted=observer.accepted().map(emit => {
+      (namespace_id, scope, definition, request) => {
+        project(() => emit(namespace_id, scope, definition, request))
+      }
+    }),
   )
 }
 
@@ -440,6 +493,9 @@ async fn InstalledLocalRuntime::close_runtime(
     }
   }
   if self.run_observer is Some(observer) {
+    if self.journal is Some(journal) {
+      journal.flush_observation_callbacks()
+    }
     guard (observer.drain_observation().wait() catch { _ => false }) else {
       return Err(Adoption(OriginalResourceScopePending))
     }

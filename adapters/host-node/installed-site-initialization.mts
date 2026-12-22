@@ -80,7 +80,6 @@ export async function initializeInstalledSite(abi: InstalledSiteAbi, original: u
   runtime: () => Promise<ConfiguredHttpsSiteRuntime>, observe: unknown, prepareModelHttp: ModelHttp,
   ports?: ConfiguredHttpsSitePorts, observation?: HostObservationConnection, fileSite?: InstalledFileSiteStartup) {
   let site: ReturnType<typeof configuredHttpsSite> | undefined;
-  const observationRuntime = observation === undefined ? undefined : await runtime();
   let failure: {cause: unknown} | undefined;
   const {installedConfigurationChunkBytes} = await import('./source-profile-json.mjs');
   const initialized = await abi.clientInitializeInstalledLocalPorts(original, fileSite?.componentCid ?? '',
@@ -89,7 +88,7 @@ export async function initializeInstalledSite(abi: InstalledSiteAbi, original: u
     async io => {
       try {
         const [physical, loaded] = await Promise.all([
-          import('./configured-https-site.mjs'), observationRuntime ?? runtime(),
+          import('./configured-https-site.mjs'), runtime(),
         ]);
         site = physical.configuredHttpsSite(loaded, ports);
         return {cid: await site.readRuntimeIdentity(io), returned: true, recover: async () => true};
@@ -106,7 +105,7 @@ export async function initializeInstalledSite(abi: InstalledSiteAbi, original: u
     }, async () => {
       await site?.close();
       return true;
-    }, async () => prepareInstalledHostObserver(observe, observation, observationRuntime), prepareModelHttp,
+    }, async () => prepareInstalledHostObserver(observe, observation), prepareModelHttp,
     async () => {
       if (fileSite === undefined) return true;
       try {

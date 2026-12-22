@@ -71,6 +71,7 @@ pub fn Database::matches_original_store_operation(Self, NativeStoreOperationOrig
 pub fn Database::observe_body_extent(Self, String, String) -> Result[NativeJournalHeader, NativeSqliteIssue]
 pub fn Database::observe_scan_body_extent(Self, String, String) -> Result[(String, NativeJournalHeader), NativeSqliteIssue]
 pub fn Database::observe_transaction_step(Self, NativeSqliteTransactionStep) -> NativeSqliteTransactionObservation
+pub fn Database::original_observation_ports(Self) -> NativeJournalObservationPorts?
 pub fn Database::original_transaction_fenced(Self) -> Bool
 pub fn Database::owns_lookup_read(Self, NativeLookupRead) -> Bool
 pub fn Database::prepare_lookup_read(Self) -> Result[NativeLookupReadAcquisition, NativeSqliteIssue]
@@ -152,6 +153,31 @@ pub(all) struct NativeJournalHeader {
   body_bytes : Int64
 }
 
+pub(all) struct NativeJournalObservationBudget {
+  request_id : String
+  scope : String
+  revision : String
+  context : String?
+  records : Int64
+  bytes : Int64
+  owner_fact : String?
+}
+
+pub(all) struct NativeJournalObservationKey {
+  namespace_id : String
+  authority_scope_cid : String
+  definition_cid : String
+}
+
+pub(all) struct NativeJournalObservationPorts {
+  format_current : () -> Bool
+  request_wire : (NativeJournalObservationKey) -> Result[String?, NativeSqliteIssue]
+  definition_wire : (NativeJournalObservationKey) -> Result[String?, NativeSqliteIssue]
+  read : (NativeJournalObservationKey) -> Result[NativeJournalObservationBudget?, NativeSqliteIssue]
+  insert : (NativeJournalObservationKey, NativeJournalObservationBudget, Int32) -> Result[Bool, NativeSqliteIssue]
+  charge : (NativeJournalObservationKey, Int64, String?) -> Result[Bool, NativeSqliteIssue]
+}
+
 pub(all) struct NativeJournalValue {
   revision : Int64
   body : Bytes
@@ -184,6 +210,7 @@ pub(all) struct NativeLocalJournalConnection {
   lookup_claim_ordinal : (@run_publication_host.ClientJournalPhysicalKey) -> Result[Int64?, NativeSqliteIssue]
   claim_ordinal : (@run_publication_host.ClientJournalPhysicalKey, Int64) -> Result[(Int64, Bool), NativeSqliteIssue]
   database_usage : () -> Result[NativeDatabaseUsage, NativeSqliteIssue]
+  observation : NativeJournalObservationPorts
 }
 
 type NativeLookupRead

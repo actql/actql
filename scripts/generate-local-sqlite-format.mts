@@ -400,7 +400,9 @@ generated('src/sqlite_journal_batch/journal_metadata_sql_generated.mbt',
     moonConstant('LOCAL_SQLITE_ORDINARY_RESERVATION_LIMIT', 'Int32', ordinaryReservationLimit, 'pub ') +
     moonConstant('READ_RUN_DEFINITION_OWNER', 'String', storage.readRunDefinitionOwner, 'pub ') +
     moonConstant('READ_JOURNAL_EVIDENCE_FOR_REQUEST', 'String', storage.readEvidenceForRequest, 'pub ') +
-    moonConstant('READ_JOURNAL_EVIDENCE_FOR_SCOPE', 'String', publication.readEvidenceForScope, 'pub ')).trimEnd() + '\n');
+    moonConstant('READ_JOURNAL_EVIDENCE_FOR_SCOPE', 'String', publication.readEvidenceForScope, 'pub ') +
+    moonConstant('READ_OBSERVATION_RUN_REQUEST', 'String', observationRunRequest, 'pub ') +
+    moonConstant('READ_OBSERVATION_RUN_DEFINITION', 'String', observationRunDefinition, 'pub ')).trimEnd() + '\n');
 const moonCatalog = (name: string, id: number, query: string, definitions: readonly CatalogEntry[], seed = '') => {
   const readOrder = definitions.map((_, index) => index).sort((left, right) =>
     Buffer.compare(Buffer.from(definitions[left].name), Buffer.from(definitions[right].name)));

@@ -79,19 +79,25 @@ test(`public ${transport} Host: ${mode} observations preserve execution`, async 
   const root = await realpath(await mkdtemp(join(tmpdir(), 'actql-otel-public-')));
   let diagnosticRunCid: string | undefined;
   let observationCommitLosses = 0;
+  let runWriter: DatabaseSync | undefined;
+  let observationWriter: DatabaseSync | undefined;
   if (mode === 'observation-commit-lost') {
     const writesObservation = new WeakSet<DatabaseSync>();
     const prepare = DatabaseSync.prototype.prepare;
     const exec = DatabaseSync.prototype.exec;
     t.mock.method(DatabaseSync.prototype, 'prepare', function(this: DatabaseSync, sql: string) {
       const statement = Reflect.apply(prepare, this, [sql]);
-      if (/^INSERT INTO client_observation_runs\b/u.test(sql.trim())) {
+      const observationInsert = /^INSERT INTO (?:main\.)?client_observation_runs\b/u.test(sql.trim());
+      if (observationInsert || /^INSERT INTO (?:main\.)?actql_records\b/u.test(sql.trim())) {
         const database = this, run = statement.run;
-        statement.run = function (...args: Parameters<typeof run>) {
+        statement.run = function (...args: unknown[]) {
           const result = Reflect.apply(run, statement, args);
-          writesObservation.add(database);
+          if (observationInsert) {
+            observationWriter = database;
+            writesObservation.add(database);
+          } else if (args[0] === 'client_runs') runWriter = database;
           return result;
-        } as typeof run;
+        };
       }
       return statement;
     });
@@ -225,6 +231,8 @@ test(`public ${transport} Host: ${mode} observations preserve execution`, async 
   for (const packet of sink.packets) assert.equal(packet.body.includes(Buffer.from(sentinel)), false);
   if (mode === 'observation-commit-lost') {
     assert.equal(observationCommitLosses, 1);
+    assert.ok(runWriter);
+    assert.equal(observationWriter, runWriter, 'the observation Write used the original Run Journal connection');
     assert.ok(adapter.status().projection!.budgetUnavailable > 0);
     t.diagnostic('observation COMMIT response lost once; public wait and Result still succeeded');
     return;

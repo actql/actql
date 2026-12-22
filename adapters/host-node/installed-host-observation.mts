@@ -1,67 +1,46 @@
-import {pathToFileURL} from 'node:url';
 import {prepareLocalRunObserver} from '../host-common/diagnostic-observer.mjs';
-import {installHostObservation} from '../host-common/observation.mjs';
-import {localSqliteObservationFormat} from '../store-local/local-sqlite-format.generated.mjs';
-import {createJournalObservationConnection} from './client-request-journal-sql.mjs';
+import {installHostObservation, snapshotObservationContext, type ObservationStorage} from '../host-common/observation.mjs';
 import type {HostObservationConnection} from '../../packages/local-node/observation.js';
 
-type ObservationRuntime = Readonly<{
-  clientNodeObservationRequestId(wire: string, authorityScopeCid: string): string | undefined;
-  clientNodeObservationRunId(wire: string, definitionCid: string, namespaceId: string): string | undefined;
-}>;
-
-function hasObservationOriginals(runtime: object): runtime is ObservationRuntime {
-  return 'clientNodeObservationRequestId' in runtime && typeof runtime.clientNodeObservationRequestId === 'function' &&
-    'clientNodeObservationRunId' in runtime && typeof runtime.clientNodeObservationRunId === 'function';
-}
-
-export function prepareInstalledHostObserver(observe: unknown, connection: HostObservationConnection | undefined,
-  originals: object | undefined) {
+export function prepareInstalledHostObserver(observe: unknown, connection: HostObservationConnection | undefined) {
   const diagnostics = prepareLocalRunObserver(observe);
   if (connection === undefined) return diagnostics;
-  let journal: ReturnType<typeof createJournalObservationConnection> | undefined;
   let projection: ReturnType<typeof installHostObservation>;
   const reference = (namespaceId: string, authorityScopeCid: string, runDefinitionCid: string) =>
     ({namespaceId, authorityScopeCid, runDefinitionCid});
   return Object.freeze({
-    openObservation(path: string, maxDatabaseBytes: bigint | undefined, current: () => boolean) {
-      if (journal !== undefined || originals === undefined || !hasObservationOriginals(originals) || !current()) return false;
-      const file = pathToFileURL(path);
-      file.searchParams.set('mode', 'rw');
-      const assertCurrent = () => {
-        if (!current()) throw new Error('ObservationBudgetUnavailable');
-        return undefined;
+    openObservation(
+      initialize: (namespace: string, scopeCid: string, definition: string, request: string, scope: string,
+        revision: string, context: string | undefined, maxRuns: number) => boolean,
+      consume: (namespace: string, scopeCid: string, definition: string, scope: string, revision: string,
+        bytes: bigint, maxRecords: bigint, maxBytes: bigint, ownerFact: string | undefined) =>
+          Readonly<{_0: number; _1: string | undefined}> | undefined,
+      runId: (namespace: string, scopeCid: string, definition: string) => string | undefined,
+    ) {
+      const storage: ObservationStorage = {
+        initialize({ref, requestId, scope, revision, context, maxRuns = 1024}) {
+          const trace = snapshotObservationContext(context);
+          if (!initialize(ref.namespaceId, ref.authorityScopeCid, ref.runDefinitionCid,
+            requestId, scope, revision, trace === undefined ? undefined : JSON.stringify(trace), maxRuns)) {
+            throw new Error('ObservationBudgetUnavailable');
+          }
+        },
+        consume({ref, scope, revision, bytes, maxRecords, maxBytes, ownerFactKey}) {
+          const result = consume(ref.namespaceId, ref.authorityScopeCid, ref.runDefinitionCid,
+            scope, revision, BigInt(bytes), BigInt(maxRecords), BigInt(maxBytes), ownerFactKey);
+          if (result === undefined) return undefined;
+          const {_0: status, _1: trace} = result;
+          if (status === 0) return {accepted: false};
+          if (status === 2) return {accepted: false, repeated: true};
+          if (status !== 1) return undefined;
+          const context = trace === undefined ? undefined : snapshotObservationContext(JSON.parse(trace));
+          return context === undefined ? {accepted: true} : {accepted: true, context};
+        },
       };
-      // This lender can only issue the fixed observation/identity statements.
-      // The native Pager still uses the selected Host's own database ceiling.
-      const selected = createJournalObservationConnection(file.href, assertCurrent, assertCurrent,
-        {maxPreparedStatements: 16, maxSqlBytes: 4096, maxTotalSqlBytes: 32768},
-        {maxParameters: 8, maxParameterBytes: 4096, maxResultRows: 10}, undefined,
-        maxDatabaseBytes === undefined ? undefined : Number(maxDatabaseBytes), database => {
-          const request = database.prepare(localSqliteObservationFormat.readRunRequest);
-          const definition = database.prepare(localSqliteObservationFormat.readRunDefinition);
-          return {
-            prepareRequest: () => ref => {
-              const wire = request.get(ref.runDefinitionCid, ref.namespaceId)?.request;
-              return typeof wire === 'string' ? originals.clientNodeObservationRequestId(wire, ref.authorityScopeCid) : undefined;
-            },
-            runId(ref) {
-              const wire = definition.get(ref.runDefinitionCid, ref.namespaceId)?.definition;
-              return typeof wire === 'string' ? originals.clientNodeObservationRunId(wire, ref.runDefinitionCid, ref.namespaceId) : undefined;
-            },
-          };
-        });
-      journal = selected;
       try {
         projection = installHostObservation(connection, {
-          journal: {
-            observationStorage() {
-              const {initialize, consume} = selected.observationStorage();
-              return {initialize, consume};
-            },
-            observationCleanupPending: () => !selected.observationDatabaseClosed,
-          },
-          runId: ref => selected.observationStorage().runId?.(ref),
+          journal: {observationStorage: () => storage},
+          runId: ref => runId(ref.namespaceId, ref.authorityScopeCid, ref.runDefinitionCid),
         });
         return true;
       } catch { return false; }
@@ -73,21 +52,22 @@ export function prepareInstalledHostObserver(observe: unknown, connection: HostO
     },
     start(namespaceId: string, authorityScopeCid: string, runDefinitionCid: string) {
       diagnostics?.start(namespaceId, authorityScopeCid, runDefinitionCid);
-      projection?.diagnostic('physical_start_reserved', {ref: reference(namespaceId, authorityScopeCid, runDefinitionCid)});
     },
     cleanup(namespaceId: string, authorityScopeCid: string, runDefinitionCid: string, counts: readonly bigint[]) {
       diagnostics?.cleanup(namespaceId, authorityScopeCid, runDefinitionCid, counts);
+    },
+    observeStart(namespaceId: string, authorityScopeCid: string, runDefinitionCid: string) {
+      projection?.diagnostic('physical_start_reserved', {ref: reference(namespaceId, authorityScopeCid, runDefinitionCid)});
+    },
+    observeCleanup(namespaceId: string, authorityScopeCid: string, runDefinitionCid: string) {
       projection?.diagnostic('dispatch_cleanup_completed', {ref: reference(namespaceId, authorityScopeCid, runDefinitionCid)});
     },
+    noteObservationLoss() { projection?.noteLoss(); },
     async drainObservation() {
       try {
         await projection?.close();
         return (projection?.status().active ?? 0) === 0;
       } catch { return false; }
-    },
-    closeObservationStorage() {
-      try { journal?.closeObservationStorage(); return true; }
-      catch { return false; }
     },
     close() { diagnostics?.close(); },
   });

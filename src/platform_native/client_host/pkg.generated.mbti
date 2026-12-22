@@ -2957,25 +2957,29 @@ pub fn NativeLocalJournalCapture::configured_https_check_subject_in_original_rea
 pub fn NativeLocalJournalCapture::configured_https_discovery_scope_in_original_read(Self, String) -> Result[String, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::configured_https_site_base_in_original_read(Self, String, NativeLocalAdoptedRequestEnvironment) -> Result[String, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::configured_https_source_environment_current(Self, NativeLocalAdoptedRequestEnvironment, @program_check.CheckEnvironment, String) -> Bool
+pub fn NativeLocalJournalCapture::consume_observation_budget(Self, @sqlite.NativeJournalObservationKey, String, String, Int64, Int64, Int64, String?) -> NativeObservationCharge?
 pub fn NativeLocalJournalCapture::declared_file_model_approval_in_original_read(Self, LocalHostSettings, NativeLocalModelAuthorizationOriginal, @program_check.CheckEnvironment, NativeLocalDeclaredFileSourceOriginal) -> Result[NativeLocalModelApproval, NativeLocalModelApprovalIssue]
 pub fn NativeLocalJournalCapture::declared_file_source_current(Self, NativeLocalDeclaredFileSourceOriginal) -> Bool
+pub fn NativeLocalJournalCapture::defer_journal_observation(Self, () -> Unit) -> Bool
 pub fn NativeLocalJournalCapture::descriptor_cleanup_acknowledged(Self) -> Bool
+pub fn NativeLocalJournalCapture::enable_journal_observation(Self) -> Bool
 pub fn NativeLocalJournalCapture::execution_site_in_original_read(Self) -> Result[NativeLocalExecutionSite?, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::file_source_alias_visible_in_original_read(Self, String, LocalProjectMockSourceDeclaration, String) -> Bool
 pub fn NativeLocalJournalCapture::finish_cancelled_local_values_in_original_read(Self, NativeLocalPublisherBinding, NativeClientSubmissionReference, @run_publication_host.ClientCompiledRun, model? : NativeClientMockModelWork?) -> Result[NativeClientSavedRunState, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::finish_original_local_publication(Self, NativeLocalPublisherBinding, NativeClientSubmissionReference, @run_publication_host.ClientCompiledRun, @actql/actql/platform_native/run_publication.NativePreparedCapturedRunPublication, NativeLocalPublicationObservation, Int32, (NativeLocalValuesPublicationStage) -> Unit, model? : NativeClientMockModelWork?, operation? : NativeLocalStoreOperation?, terminal_content? : @publication_store.CapturedContentCustody?) -> Result[NativeClientSavedRunState, NativeLocalValuesExecutionPublicationIssue]
 pub fn NativeLocalJournalCapture::finish_original_pure_cancelled(Self, NativeLocalPublisherBinding, NativeClientSubmissionReference, @run_publication_host.ClientCompiledRun, model? : NativeClientMockModelWork?, operation? : NativeLocalStoreOperation?, terminal_content? : @publication_store.CapturedContentCustody?, retain? : (NativeLocalValuesPublicationStage) -> Unit) -> Result[NativeClientSavedRunState, NativeLocalValuesExecutionPublicationIssue]
 pub fn NativeLocalJournalCapture::finish_pending_original_scope(Self) -> Result[Unit, NativeLocalAdoptionIssue]
+pub fn NativeLocalJournalCapture::flush_observation_callbacks(Self) -> Unit
 pub fn NativeLocalJournalCapture::fund_saved_result_read_metadata(Self, Int64, Int64, retain_output? : Bool) -> Bool
 pub fn NativeLocalJournalCapture::graph_snapshot_store_selected(Self) -> Bool
 pub fn NativeLocalJournalCapture::has_checkpoint_review_holdings_in_original_read(Self) -> Result[Bool, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::has_settled_model_completion_in_original_read(Self, NativeClientSubmittedRunAdmission, NativeClientSubmissionReference) -> Result[Bool, NativeLocalAdoptionIssue]
+pub fn NativeLocalJournalCapture::initialize_observation_budget(Self, @sqlite.NativeJournalObservationKey, String, String, String, String?, Int32) -> Bool
 pub fn NativeLocalJournalCapture::inspect_saved_run_in_original_read(Self, NativeLocalPolicyAuthority, NativeClientOriginalRunSelection, (Int32, Int32, Int32), (@publication_store.Store, String, NativeLocalStoreOperation)) -> Result[Result[String, NativeClientSavedRunStateIssue], NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::install_authorization_observer(Self, (String, String, String) -> Unit, (String, String, String, @physical_resources.LedgerUsage) -> Unit, accepted? : ((String, String, String, String) -> Unit)?) -> Bool
 pub fn NativeLocalJournalCapture::install_file_site_placement(Self, NativeLocalFileSiteInstallation, NativeLocalFileProducerRuntime, NativeLocalFileSitePorts, admission? : NativePlacedFileSiteAdmission?) -> Result[Unit, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::issue_configured_https_epoch_in_original_read(Self, String, Bytes, Double) -> Result[(String, NativeClientSubmissionEpoch), NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::issue_epoch_in_original_read(Self, String, String, String, Double) -> Result[NativeClientSubmissionEpoch, NativeLocalAdoptionIssue]
-pub fn NativeLocalJournalCapture::lend_observation_journal(Self, (String, Int64?, () -> Bool) -> Bool, () -> Bool) -> Bool
 pub fn NativeLocalJournalCapture::local_resource_principal_in_original_read(Self) -> String?
 pub fn NativeLocalJournalCapture::local_submission_current_in_original_read(Self, String, String, String) -> Bool
 pub fn NativeLocalJournalCapture::lookup_configured_https_result_run_in_original_read(Self, NativeLocalPolicyAuthority, String, String, String) -> Result[NativeClientOriginalRunSelection, NativeLocalAdoptionIssue]
@@ -3006,6 +3010,7 @@ pub fn NativeLocalJournalCapture::managed_root_path_in_original_read(Self) -> Re
 pub fn NativeLocalJournalCapture::model_checkpoint_registrations_in_original_read(Self) -> Result[Array[@run_publication_host.ClientCheckpointReviewerRegistration], NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::observe_recorded_file_effect_answer_in_original_read(Self, NativeLocalCheckpointSelection, String, String, String, String?, Double) -> Result[String?, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::observe_retained_run_receipt_in_original_read(Self, String, String, NativeClientOriginalRunSelection, @publication_store.Store, String, String, String, String) -> Result[Result[NativeLocalRetainedRunReceipt, NativeLocalObservedRunStateIssue], NativeLocalAdoptionIssue]
+pub fn NativeLocalJournalCapture::observe_run_id(Self, @sqlite.NativeJournalObservationKey) -> String?
 pub fn NativeLocalJournalCapture::observe_status_original_in_original_read(Self, NativeLocalPolicyAuthority, NativeClientOriginalRunSelection, @publication_store.Store, String, NativeLocalStoreOperation, Int64) -> Result[@run_publication_host.ClientStatusObservation[NativeClientStatusEvidence], @run_publication_host.ClientStatusIssue[NativeClientStatusCause]]
 pub fn NativeLocalJournalCapture::open(Self) -> NativeLocalJournalCaptureReply
 pub fn NativeLocalJournalCapture::original_failure(Self) -> NativeLocalJournalOpenFailure?
@@ -4446,6 +4451,12 @@ pub struct NativeModelWaitingWriteAttempt {
   // private fields
 }
 pub fn NativeModelWaitingWriteAttempt::confirm(Self, @publication_store.Store) -> Result[(String, String, @checkpoint_runtime.RunStateView)?, NativeClientMockModelIssue]
+
+pub(all) enum NativeObservationCharge {
+  ObservationCharged(String?)
+  ObservationLimited
+  ObservationRepeated
+}
 
 pub(all) struct NativeOperatorEffectHttpRequest {
   operation : String

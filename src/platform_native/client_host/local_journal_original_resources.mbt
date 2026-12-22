@@ -17,7 +17,7 @@ priv struct NativeLocalJournalOriginalResources {
   // The combined Store's original candidate. The Database owns the actual
   // association and confirms it before this operation can be lent.
   mut combined_store_operation : NativeLocalStoreOperation?
-  mut observation_close : (() -> Bool)?
+  mut observation : NativeInstalledJournalObservation?
 }
 
 ///|
@@ -38,7 +38,7 @@ fn native_local_journal_original_resources(
     interrupted: false,
     store_operation: None,
     combined_store_operation: None,
-    observation_close: None,
+    observation: None,
   }
 }
 
@@ -712,10 +712,7 @@ fn NativeLocalJournalOriginalResources::close_journal(
     self.stage(
       @arena.HostSqlite,
       fn() {
-        if self.observation_close is Some(close) {
-          guard close() else { return Err(OriginalResourceScopePending) }
-          self.observation_close = None
-        }
+        self.observation = None
         host.close_journal_database()
       },
       cleanup=true,

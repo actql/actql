@@ -424,4 +424,5 @@ pub(all) struct NativeLocalJournalConnection {
     NativeSqliteIssue,
   ]
   database_usage : () -> Result[NativeDatabaseUsage, NativeSqliteIssue]
+  observation : NativeJournalObservationPorts
 }

@@ -1,46 +1,376 @@
 ///|
-/// Lend this adopted Journal to one optional physical observation connection.
-/// The installed port sees the selected file only inside this acquisition. The
-/// cleanup receiver is retained before opening, including on an unknown reply.
-pub fn NativeLocalJournalCapture::lend_observation_journal(
+priv struct NativeInstalledJournalObservation {
+  pending : Array[() -> Unit]
+  mut write_unconfirmed : Bool
+}
+
+///|
+pub fn NativeLocalJournalCapture::enable_journal_observation(
   self : Self,
-  open : (String, Int64?, () -> Bool) -> Bool,
-  close : () -> Bool,
 ) -> Bool {
   guard !self.closing &&
     self.original_resources is Some(resources) &&
     self.opening is JournalAcquired(host) &&
     host.combined_adoption is Some(_) &&
-    resources.observation_close is None else {
+    host.database.uses_pinned_local_journal() &&
+    resources.observation is None else {
     return false
   }
-  guard resources.stage(@arena.HostRead, () => {
-      host
-      .check_binding_read_prefix(retained_runtime=true)
-      .bind(_ => host.check_database_file_original())
+  guard observation_original_current(resources, host) is Ok(_) else {
+    return false
+  }
+  resources.observation = Some({ pending: [], write_unconfirmed: false, })
+  true
+}
+
+///|
+/// Retain optional callbacks from the original owners until their operation
+/// returns. Application delivery still belongs to the existing JS projection.
+pub fn NativeLocalJournalCapture::defer_journal_observation(
+  self : Self,
+  observe : () -> Unit,
+) -> Bool {
+  guard !self.closing &&
+    self.original_resources is Some(original) &&
+    original.observation is Some(observation) &&
+    observation.pending.length() < 256 else {
+    return false
+  }
+  observation.pending.push(observe)
+  true
+}
+
+///|
+pub fn NativeLocalJournalCapture::flush_observation_callbacks(
+  self : Self,
+) -> Unit {
+  guard !self.closing &&
+    !self.read_operation.is_entered() &&
+    self.original_resources is Some(original) &&
+    original.active_phase is None &&
+    original.store_operation is None &&
+    !original.interrupted &&
+    original.observation is Some(observation) &&
+    !observation.pending.is_empty() else {
+    return
+  }
+  let pending = observation.pending.copy()
+  observation.pending.clear()
+  for observe in pending {
+    observe()
+  }
+}
+
+///|
+fn observation_original_current(
+  original : NativeLocalJournalOriginalResources,
+  host : NativeLocalHostConnection,
+) -> Result[Unit, NativeLocalAdoptionIssue] {
+  original.stage(@arena.HostRead, () => {
+    host
+    .check_binding_read_prefix(retained_runtime=true)
+    .bind(_ => host.check_database_file_original())
+  })
+}
+
+///|
+fn[T] NativeLocalJournalCapture::with_observation_original(
+  self : Self,
+  perform : (
+    @sqlite.Database,
+    @sqlite.NativeJournalObservationPorts,
+    NativeInstalledJournalObservation,
+  ) -> Result[T, NativeLocalAdoptionIssue],
+) -> Result[T, NativeLocalAdoptionIssue] {
+  guard !self.closing &&
+    !self.read_operation.is_entered() &&
+    self.read_operation_issue is None &&
+    self.opening is JournalAcquired(host) &&
+    self.original_resources is Some(original) &&
+    original.store_operation is None &&
+    original.observation is Some(observation) &&
+    host.database.original_observation_ports() is Some(ports) else {
+    return Err(OriginalResourceScopePending)
+  }
+  observation_original_current(original, host).bind(_ => {
+    original.stage(@arena.HostSqlite, () => {
+      guard !host.database.transaction_fenced() &&
+        host.database.transaction_state()
+        is Ok(@sqlite.NoActiveSqliteTransaction) &&
+        (ports.format_current)() else {
+        return Err(CustodyLost)
+      }
+      perform(host.database, ports, observation)
     })
-    is Ok(_) else {
+  })
+}
+
+///|
+/// Use the same Journal's Write, outside the work's operation loan. A lost
+/// optional COMMIT disables further charges. The semantic Journal stays usable
+/// only when its physical transaction is positively stopped.
+fn[T] observation_write(
+  database : @sqlite.Database,
+  observation : NativeInstalledJournalObservation,
+  perform : () -> Result[T, NativeLocalAdoptionIssue],
+) -> Result[T, NativeLocalAdoptionIssue] {
+  guard !observation.write_unconfirmed else { return Err(TransactionUnknown) }
+  guard database.begin_journal_write() is Ok(_) else {
+    return Err(TransactionUnknown)
+  }
+  let value = match perform() {
+    Ok(value) => value
+    Err(issue) => {
+      database.rollback_journal_write() |> ignore
+      return Err(issue)
+    }
+  }
+  let returned = database.observe_transaction_step(@sqlite.Commit)
+  if original_journal_transaction_disposition(@sqlite.Commit, returned)
+    is @host.TransactionAcknowledged {
+    return Ok(value)
+  }
+  let stopped = database.rollback_journal_write() is Ok(_)
+  let refused = match returned.result {
+    Err({ reply: @sqlite.SqlNotIssued, .. }) => true
+    Err({ reply: @sqlite.SqlRejected(code), .. }) =>
+      code.primary == 5 || code.primary == 6
+    _ => false
+  }
+  if !stopped || !refused {
+    observation.write_unconfirmed = true
+  }
+  Err(TransactionUnknown)
+}
+
+///|
+fn observation_hex(value : StringView) -> Bool {
+  value.iter().all(c => ('0' <= c && c <= '9') || ('a' <= c && c <= 'f'))
+}
+
+///|
+fn valid_observation_key(key : @sqlite.NativeJournalObservationKey) -> Bool {
+  key.namespace_id.length() <= 256 &&
+  [key.authority_scope_cid, key.definition_cid]
+  .iter()
+  .all(value => {
+    value.length() == 71 &&
+    value.has_prefix("sha256:") &&
+    observation_hex(value[7:])
+  })
+}
+
+///|
+fn valid_observation_label(value : String) -> Bool {
+  value.length() >= 1 &&
+  value.length() <= 64 &&
+  value[:]
+  .iter()
+  .all(c => {
+    ('a' <= c && c <= 'z') ||
+    ('A' <= c && c <= 'Z') ||
+    ('0' <= c && c <= '9') ||
+    c is ('.' | '_' | '/' | '-')
+  })
+}
+
+///|
+fn valid_observation_fact(value : String?) -> Bool {
+  guard value is Some(fact) else { return true }
+  guard fact.length() <= 64 &&
+    fact.split(";").collect() is [kind, revision, pending, stop] else {
     return false
   }
-  let current = () => {
-    !self.closing &&
-    host.check_binding_read_prefix(retained_runtime=true) is Ok(_) &&
-    host.check_database_file_original() is Ok(_)
+  kind.length() >= 1 &&
+  kind.length() <= 24 &&
+  kind.iter().all(c => ('a' <= c && c <= 'z') || c == '_') &&
+  revision.length() >= 1 &&
+  revision.length() <= 16 &&
+  (revision.length() == 1 || revision[0] != '0') &&
+  revision.iter().all(c => '0' <= c && c <= '9') &&
+  [pending, stop].iter().all(v => v == "0" || v == "1" || v == "?")
+}
+
+///|
+fn valid_observation_context(wire : String?) -> Bool {
+  guard wire is Some(text) else { return true }
+  guard text.length() <= 256 else { return false }
+  let parsed = @json.parse(text) catch { _ => return false }
+  guard parsed
+    is {
+      "traceId": String(trace_id),
+      "spanId": String(span_id),
+      "traceFlags": Number(flags, ..),
+      ..
+    } &&
+    trace_id.length() == 32 &&
+    observation_hex(trace_id[:]) &&
+    trace_id != "0".repeat(32) &&
+    span_id.length() == 16 &&
+    observation_hex(span_id[:]) &&
+    span_id != "0".repeat(16) &&
+    (flags == 0.0 || flags == 1.0) else {
+    return false
   }
-  resources.observation_close = Some(close)
-  let max_database_bytes = if host.configured_https_policy is Some(_) {
-    Some(@host.CONFIGURED_HTTPS_JOURNAL_STORAGE_BYTES)
-  } else {
-    None
+  let flag = if flags == 0.0 { "0" } else { "1" }
+  text ==
+  "{\"traceId\":\"" +
+  trace_id +
+  "\",\"spanId\":\"" +
+  span_id +
+  "\",\"traceFlags\":" +
+  flag +
+  "}"
+}
+
+///|
+fn retained_observation_request(
+  ports : @sqlite.NativeJournalObservationPorts,
+  key : @sqlite.NativeJournalObservationKey,
+) -> Result[String, NativeLocalAdoptionIssue] {
+  guard (ports.request_wire)(key) is Ok(Some(wire)) &&
+    @host.admit_client_request_identity_record_wire(wire) is Ok(request) &&
+    @host.client_request_authority_scope_cid(request) == key.authority_scope_cid else {
+    return Err(CustodyLost)
   }
-  resources.stage(@arena.HostSqlite, () => {
-    Ok(
-      open(
-        host.session.state_path + "/" + host.session.journal_filename(),
-        max_database_bytes,
-        current,
-      ),
-    )
+  Ok(@host.client_request_caller_id(request))
+}
+
+///|
+pub fn NativeLocalJournalCapture::initialize_observation_budget(
+  self : Self,
+  key : @sqlite.NativeJournalObservationKey,
+  request_id : String,
+  scope : String,
+  revision : String,
+  context : String?,
+  max_runs : Int32,
+) -> Bool {
+  guard valid_observation_key(key) &&
+    request_id.length() <= 256 &&
+    valid_observation_label(scope) &&
+    valid_observation_label(revision) &&
+    valid_observation_context(context) &&
+    max_runs >= 1 &&
+    max_runs <= 1024 else {
+    return false
+  }
+  self.with_observation_original((database, ports, observation) => {
+    observation_write(database, observation, () => {
+      guard retained_observation_request(ports, key) is Ok(original) &&
+        original == request_id else {
+        return Err(CustodyLost)
+      }
+      (ports.insert)(
+        key,
+        {
+          request_id,
+          scope,
+          revision,
+          context,
+          records: 0L,
+          bytes: 0L,
+          owner_fact: None,
+        },
+        max_runs,
+      ).map_err(issue => Journal(Physical(issue)))
+    })
   })
   is Ok(true)
+}
+
+///|
+pub(all) enum NativeObservationCharge {
+  ObservationCharged(String?)
+  ObservationLimited
+  ObservationRepeated
+}
+
+///|
+pub fn NativeLocalJournalCapture::consume_observation_budget(
+  self : Self,
+  key : @sqlite.NativeJournalObservationKey,
+  scope : String,
+  revision : String,
+  bytes : Int64,
+  max_records : Int64,
+  max_bytes : Int64,
+  owner_fact : String?,
+) -> NativeObservationCharge? {
+  guard valid_observation_key(key) &&
+    valid_observation_label(scope) &&
+    valid_observation_label(revision) &&
+    bytes >= 0L &&
+    max_records >= 0L &&
+    max_bytes >= 0L &&
+    valid_observation_fact(owner_fact) else {
+    return None
+  }
+  let observed = self.with_observation_original((database, ports, observation) => {
+    observation_write(database, observation, () => {
+      guard retained_observation_request(ports, key) is Ok(original) &&
+        (ports.read)(key) is Ok(Some(saved)) &&
+        saved.request_id == original &&
+        saved.scope == scope &&
+        saved.revision == revision &&
+        saved.records >= 0L &&
+        saved.records <= 9007199254740991L &&
+        saved.bytes >= 0L &&
+        saved.bytes <= 9007199254740991L &&
+        valid_observation_fact(saved.owner_fact) &&
+        valid_observation_context(saved.context) else {
+        return Err(CustodyLost)
+      }
+      match
+        @observation.decide_journal_observation_charge(
+          saved.records,
+          saved.bytes,
+          max_records,
+          max_bytes,
+          bytes,
+          saved.owner_fact,
+          owner_fact,
+        ) {
+        Ok(@observation.ObservationRepeated) => Ok(ObservationRepeated)
+        Err(_) => Ok(ObservationLimited)
+        Ok(@observation.ObservationCharged) =>
+          match (ports.charge)(key, bytes, owner_fact) {
+            Ok(true) => Ok(ObservationCharged(saved.context))
+            Ok(false) => Err(CustodyLost)
+            Err(issue) => Err(Journal(Physical(issue)))
+          }
+      }
+    })
+  })
+  match observed {
+    Ok(value) => Some(value)
+    Err(_) => None
+  }
+}
+
+///|
+pub fn NativeLocalJournalCapture::observe_run_id(
+  self : Self,
+  key : @sqlite.NativeJournalObservationKey,
+) -> String? {
+  guard valid_observation_key(key) else { return None }
+  let observed = self.with_observation_original((_, ports, _) => {
+    guard (ports.definition_wire)(key) is Ok(Some(wire)) &&
+      @publication.admit_publication_contract(
+        "run_definition", wire, 65536, 8192, 64,
+      )
+      is Ok(definition) &&
+      @publication.publication_contract_identity(definition) ==
+      key.definition_cid &&
+      @publication.publication_contract_run_definition_scope(definition) ==
+      Some(key.namespace_id) &&
+      @publication.run_definition_run_id(definition) is Ok(run_id) else {
+      return Err(CustodyLost)
+    }
+    Ok(run_id)
+  })
+  match observed {
+    Ok(run_id) => Some(run_id)
+    Err(_) => None
+  }
 }
