@@ -509,7 +509,9 @@ if (process.argv[2] === 'read-committed-source-update') {
   process.send!({endpoint: listening.endpoint});
   await once(process, 'disconnect');
   throw new Error(`The Salesforce Host did not stop at the ${at} COMMIT`);
-} else {
+}
+
+export function registerSalesforceApprovalTests() {
   test('adopted Local Salesforce UPDATE is held, approved and applied once across processes', async t => {
     const {hostInput: host, mapping, org} = await installAdoptedSalesforceUpdate(t, {});
     const id = 'a00000000000001';
@@ -1213,7 +1215,9 @@ if (process.argv[2] === 'read-committed-source-update') {
       await assertNoLegacyModelDatabases(directory);
     });
   }
+}
 
+export function registerSalesforceRecoveryTests() {
   for (const [transport, cancellation] of [
     ['local', 'run'], ['local', 'request'], ['https', 'run'], ['https', 'request'],
   ] as const) {
@@ -1803,7 +1807,9 @@ if (process.argv[2] === 'read-committed-source-update') {
     assert.deepEqual((await capturedPayloadFiles(directory)).filter(name => captured.includes(name)), captured);
     await assertNoLegacyModelDatabases(directory);
   });
+}
 
+export function registerSalesforceAuthorizationTests() {
   test('adopted Salesforce HTTPS rejects caller-selected approval claims before opening the Journal', async t => {
     const {directory, org} = await installAdoptedSalesforceUpdate(t, {});
     const providerRequests = org.seen.length;
@@ -2560,7 +2566,9 @@ if (process.argv[2] === 'read-committed-source-update') {
       assert.equal(org.seen.length, traffic);
     });
   }
+}
 
+export function registerSalesforceProviderTests() {
   test('adopted Salesforce UPDATE publishes all 43 rows beyond the inline ledger limit', async t => {
     const ids = Array.from({length: 43}, (_, index) => 'a' + String(index + 1).padStart(14, '0'));
     const fixture = await holdAdoptedSalesforceUpdate(t, 'update-past-inline-ledger', {
@@ -2789,7 +2797,9 @@ if (process.argv[2] === 'read-committed-source-update') {
       assert.deepEqual(org.records(), expectedRecords);
     });
   }
+}
 
+export function registerSalesforceWireAndPolicyTests() {
   test('a changed Salesforce Site binding after approval is refused before provider I/O', async t => {
     const fixture = await holdAdoptedSalesforceUpdate(t, 'salesforce-changed-site-after-approval');
     const {hostInput, open, org, writes} = fixture;
