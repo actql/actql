@@ -10,8 +10,6 @@ import { checked } from './runtime-result.mjs';
 import {finishManagedOutputReceipt} from './managed-output-finish.mjs';
 import { retainedConfiguration } from './retained-configuration.mjs';
 import { createLocalRetainedStore } from '../../../store-local/files.mjs';
-import {createProcessStoreLease} from '../../../store-local/process-client.mjs';
-import {retainedProcessStore} from './retained-configuration.mjs';
 import {createMoonBitRetainedRowFrames} from
   '../../../store-local/moonbit-row-frames.mjs';
 import {registerRetainedInput, retainedInputContract, consumeRetainedInput,
@@ -35,8 +33,7 @@ export {encodeManagedColumnFrame,
 type Limits = Parameters<typeof validateLimits>[0];
 type ImportLimits = Readonly<{maxRows?: number; maxCells?: number}>;
 type Retained = ReturnType<typeof retainedConfiguration>;
-type Store = LocalRetainedStore | ReturnType<typeof createProcessStoreLease>;
-type Writer = ReturnType<Store['reserve']>;
+type Writer = ReturnType<LocalRetainedStore['reserve']>;
 type Body = Awaited<ReturnType<Writer['seal']>>;
 type MappingLimits = Readonly<{maxEntries: number; maxNameBytes: number}>;
 type Resident = OwnedResidentEnvironment & Readonly<{inputs: unknown}>;
@@ -198,12 +195,10 @@ function logicalMeasurementAccounting(values: unknown, prefix: 'measuredGuard' |
 }
 
 export async function runResidentStrategyHostCompute(setup: unknown, environment: unknown, tables: unknown, limits: Limits,
-  mappingLimits: MappingLimits | undefined, signal?: AbortSignal, retention?: unknown, outputKey?: string,
+  mappingLimits: MappingLimits | undefined, signal?: AbortSignal, retention?: unknown,
   completionReady?: CompletionReady) {
   const retained = retention === undefined ? undefined : retainedConfiguration(retention);
-  if (retained && (retained.maxFrameBytes > limits.maxTransportBytes! ||
-      (retainedProcessStore(retained) &&
-        (typeof outputKey !== 'string' || !outputKey.length || outputKey.length > 256)))) {
+  if (retained && retained.maxFrameBytes > limits.maxTransportBytes!) {
     throw new DuckDBTransportError('InvalidRetainedConfiguration');
   }
   const owned = residentEnvironments.get(environment as object);
@@ -217,7 +212,7 @@ export async function runResidentStrategyHostCompute(setup: unknown, environment
     mappingLimits!.maxEntries, mappingLimits!.maxNameBytes, limits.maxSqlBytes!));
   return runHostCompute(
     setup, limits, undefined, signal, true, {...owned, inputs}, retained,
-    outputKey, completionReady,
+    completionReady,
   );
 }
 
@@ -233,7 +228,7 @@ export async function runStrategyHostCompute(
 ) {
   return runHostCompute(
     setup, limits, importLimits, signal, true, undefined, undefined,
-    undefined, completionReady,
+    completionReady,
   );
 }
 
@@ -241,7 +236,7 @@ export async function runStrategyHostCompute(
 // additional independently reclaimed file storage. No private success path.
 export async function runRetainedStrategyHostCompute(
   setup: unknown, limits: Limits, importLimits: ImportLimits, retention: unknown,
-  signal?: AbortSignal, outputKey?: string, completionReady?: CompletionReady,
+  signal?: AbortSignal, completionReady?: CompletionReady,
 ) {
   signal?.throwIfAborted();
   limits = validateLimits(limits);
@@ -253,11 +248,8 @@ export async function runRetainedStrategyHostCompute(
   if (retained.maxFrameBytes > limits.maxTransportBytes!) {
     throw new DuckDBTransportError('InvalidRetainedConfiguration');
   }
-  if (retainedProcessStore(retained) && (typeof outputKey !== 'string' || !outputKey.length || outputKey.length > 256)) {
-    throw new DuckDBTransportError('InvalidRetainedConfiguration');
-  }
   return runHostCompute(
-    setup, limits, importLimits, signal, true, undefined, retained, outputKey,
+    setup, limits, importLimits, signal, true, undefined, retained,
     completionReady,
   );
 }
@@ -267,7 +259,7 @@ export async function runRetainedStrategyHostCompute(
 // is the product counterpart of downstream managed-to-managed dispatch.
 export async function runManagedRetainedStrategyHostCompute(
   setup: unknown, limits: Limits, importLimits: ImportLimits, retention: unknown,
-  signal?: AbortSignal, outputKey?: string, completionReady?: CompletionReady,
+  signal?: AbortSignal, completionReady?: CompletionReady,
 ) {
   signal?.throwIfAborted();
   limits = validateLimits(limits);
@@ -279,20 +271,18 @@ export async function runManagedRetainedStrategyHostCompute(
     throw new DuckDBTransportError('InvalidImportLimits');
   }
   const retained = retainedConfiguration(retention);
-  if (retained.maxFrameBytes > limits.maxTransportBytes! ||
-      (retainedProcessStore(retained) &&
-       (typeof outputKey !== 'string' || !outputKey.length || outputKey.length > 256))) {
+  if (retained.maxFrameBytes > limits.maxTransportBytes!) {
     throw new DuckDBTransportError('InvalidRetainedConfiguration');
   }
   return runHostCompute(
-    setup, limits, importLimits, signal, true, undefined, retained, outputKey,
+    setup, limits, importLimits, signal, true, undefined, retained,
     completionReady, true,
   );
 }
 
 async function runHostCompute(
   setup: unknown, limits: Limits, importLimits: ImportLimits | undefined, signal: AbortSignal | undefined,
-  strategy: boolean, resident?: Resident, retained?: Retained, outputKey?: string,
+  strategy: boolean, resident?: Resident, retained?: Retained,
   completionReady: CompletionReady = () => true, managed = false,
 ) {
   if (typeof completionReady !== 'function') {
@@ -313,7 +303,7 @@ async function runHostCompute(
   let result: FixedResult | undefined, port: ComputePort | undefined, consume: Consume | undefined, attempt: unknown;
   const verify = (current: unknown) => current === attempt && matchesFixedCompute(result, port, consume);
   let run: unknown;
-  let store: Store | undefined, writer: Writer | undefined, body: Body | undefined, retainedHandle: unknown;
+  let store: LocalRetainedStore | undefined, writer: Writer | undefined, body: Body | undefined, retainedHandle: unknown;
   let managedOutput: unknown, managedCompletion: unknown, managedRows = 0;
   let managedStorageOrder: readonly number[] | undefined, managedFieldsFrame: string | undefined;
   let managedIndexCells = 0;
@@ -681,9 +671,7 @@ async function runHostCompute(
   try {
     signal?.throwIfAborted();
     if (retained) {
-      const binding = retainedProcessStore(retained);
-      store = binding ? createProcessStoreLease(binding, outputKey!, retained.wire.max_bytes, retained.maxFrameBytes, signal)
-        : await createLocalRetainedStore({
+      store = await createLocalRetainedStore({
         parentDirectory: retained.parentDirectory, capacityBytes: retained.wire.max_bytes,
         maxFrameBytes: retained.maxFrameBytes, maxEntries: 1,
       });
@@ -736,7 +724,7 @@ async function runHostCompute(
       registerManagedInput(
         material,
         input => moon.managedInputMatchesMaterial(input, material),
-        store as LocalRetainedStore,
+        store!,
         body as Awaited<ReturnType<ReturnType<LocalRetainedStore['reserve']>['sealPhysical']>>,
         managedColumnCodecContractCid,
         physicalRepresentation.manifest,

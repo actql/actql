@@ -1,7 +1,4 @@
 import { DuckDBTransportError } from './configuration.mjs';
-import {processStoreContext} from '../../../store-local/process-binding.mjs';
-
-import type {ProcessStoreBinding} from '../../../store-local/process-binding.mjs';
 
 type RetainedConfiguration = Readonly<{parentDirectory: string; maxFrameBytes: number;
   wire: Readonly<Record<string, number>>}>;
@@ -9,7 +6,6 @@ type UncheckedConfiguration = {parentDirectory?: unknown; maxFrameBytes?: number
   wire?: Readonly<Record<string, number | undefined>>};
 
 const prepared = new WeakSet<object>();
-const processStores = new WeakMap<object, ProcessStoreBinding>();
 
 // Pure operator configuration: never accepts a Store, runtime or verifier.
 export function retainedConfiguration(input: unknown): RetainedConfiguration {
@@ -27,15 +23,3 @@ export function retainedConfiguration(input: unknown): RetainedConfiguration {
   prepared.add(result);
   return result as RetainedConfiguration;
 }
-
-// Installed execution-process wiring, separate from plain operator settings.
-// The binding cannot be supplied through copied JSON or a caller Store factory.
-export function bindRetainedProcessStore(input: unknown, binding: unknown) {
-  processStoreContext(binding);
-  const result = Object.freeze({...retainedConfiguration(input)});
-  prepared.add(result);
-  processStores.set(result, binding as ProcessStoreBinding);
-  return result as RetainedConfiguration;
-}
-
-export function retainedProcessStore(input: unknown): ProcessStoreBinding | undefined { return processStores.get(input as object); }

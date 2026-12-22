@@ -203,18 +203,18 @@ export function duckdbStrategyContribution(moon: Runtime, setup: unknown,
       const result = options.managedOutput
         ? await runManagedRetainedStrategyHostCompute(
           selected, limits, imports, options.managedOutput, signal,
-          `task-${index}`, completionPermit?.isAvailable,
+          completionPermit?.isAvailable,
         )
         : resident
         ? await runResidentStrategyHostCompute(
           selected, environment, inputs, limits, mapping, signal,
-          options.retainedOutput, `task-${index}`,
+          options.retainedOutput,
           completionPermit?.isAvailable,
         )
         : options.retainedOutput
           ? await runRetainedStrategyHostCompute(
             selected, limits, imports, options.retainedOutput, signal,
-            `task-${index}`, completionPermit?.isAvailable,
+            completionPermit?.isAvailable,
           )
           : await runStrategyHostCompute(
             selected, limits, imports, signal, completionPermit?.isAvailable,

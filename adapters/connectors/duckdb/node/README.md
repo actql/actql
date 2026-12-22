@@ -535,7 +535,7 @@ inputs, under the existing search and cumulative resource limits. Failed or
 started tasks are not automatically retried.
 
 `runResidentStrategyHostCompute(setup, environment, tables, limits, mappingLimits,
-signal, retention?, outputKey?)` takes an array of resident table handles in
+signal, retention?, completionReady?)` takes an array of resident table handles in
 checked input-port order. Optional independent file holding must already be
 covered by the selected configuration; adding it to a row-only offer is rejected.
 A two-input join requires both handles; passing the same table twice is valid
