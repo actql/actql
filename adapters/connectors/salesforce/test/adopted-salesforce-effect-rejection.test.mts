@@ -1717,13 +1717,33 @@ if (process.argv[2] === 'read-committed-source-update') {
     assert.equal(org.seen.filter(({method}) => method === 'PATCH' || method === 'POST').length, 0);
   });
 
-  test('adopted Salesforce writes only the selected Mapping from a shared Site', async t => {
+  for (const selected of [resource, 'Other_Record__c']) test(
+    `adopted Salesforce writes only the selected Mapping from a shared Site (${selected})`, async t => {
     const id = 'a00000000000001';
-    const options = {secondUpdateMapping: true, valuesIds: [id]};
+    const options = {secondUpdateMapping: true, selectedUpdateResource: selected, valuesIds: [id]};
     const installed = await installAdoptedSalesforceUpdate(t, options);
     const before = installed.org.seen.length;
-    const fixture = await holdAdoptedSalesforceUpdate(t, 'salesforce-select-one-installed-mapping', options, installed);
+    const {mapping} = installed;
+    const target = `connector://crm-main/${selected}`;
+    const document = salesforceValuesUpdateDocument(mapping.mappingRef, [id], selected);
+    const planning = await installed.open('https');
+    try {
+      const plan = await planning.client.plan(JSON.parse(document), {kind: 'program'});
+      assert.ok('effect_set' in plan);
+      assert.deepEqual(plan.effect_set.members.map(({effect_id, effect_kind, contract}) =>
+        ({effect_id, effect_kind, contract})), [{effect_id: 'save_0', effect_kind: 'update',
+        contract: {kind: 'mapping', reference: mapping.mappingRef, contract_cid: mapping.mappingCid,
+          declared_target: target}}]);
+      assert.equal(installed.org.seen.length, before);
+    } finally {
+      await planning.close();
+    }
+    const fixture = await holdAdoptedSalesforceUpdate(t, 'salesforce-select-one-installed-mapping',
+      {...options, valuesProgram: () => document}, installed);
     const {held, open, org, run, writes} = fixture;
+    const selectedPath = `/services/data/v62.0/sobjects/${selected}/${id}`;
+    const targetReads = () => org.seen.filter(({method, path}) => method === 'GET' && path === selectedPath);
+    assert.equal(targetReads().length, 1);
     await stopAfterApproval(fixture);
     assert.deepEqual(writes(), []);
     const resumed = await open('https');
@@ -1733,9 +1753,11 @@ if (process.argv[2] === 'read-committed-source-update') {
     assert.equal(settled.status, 'succeeded', JSON.stringify(settled));
     assert.deepEqual(await original.result('answer').all(), [{id}]);
     assert.deepEqual(writes().map(({method, path, body}) => [method, path, body]), [
-      ['PATCH', `/services/data/v62.0/sobjects/${resource}/${id}`, JSON.stringify({Name: id})],
+      ['PATCH', selectedPath, JSON.stringify({Name: id})],
     ]);
-    assert.equal(org.seen.slice(before).some(({path}) => path?.includes('/Other_Record__c/')), false);
+    assert.equal(targetReads().length, 2);
+    const other = selected === resource ? 'Other_Record__c' : resource;
+    assert.equal(org.seen.slice(before).some(({path}) => path?.includes(`/${other}/`)), false);
     await resumed.close();
     const traffic = org.seen.length;
     await verifyColdUpdate({host: installed.hostInput, ref: run.ref, expectedRunId: held.run_id,

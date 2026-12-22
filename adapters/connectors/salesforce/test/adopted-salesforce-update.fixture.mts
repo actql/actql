@@ -92,6 +92,7 @@ type UpdateOptions = Readonly<{
   cancellation?: boolean;
   storeObjects?: number;
   secondUpdateMapping?: boolean;
+  selectedUpdateResource?: string;
   conflictingCatalog?: boolean; conflictingSite?: boolean;
   withSource?: boolean; loseWriteReplyOnce?: boolean; initialTransport?: Transport;
   sourceProgram?: Parameters<typeof readComputeEffectProgram>[1];
@@ -99,7 +100,7 @@ type UpdateOptions = Readonly<{
 
 async function installAdoptedSalesforceUpdate(t: TestContext, {withSource, loseWriteReplyOnce, sourceProvider,
   sourceReadOutcome, independentEffect, sourceResultName, cancellation, conflictingCatalog, conflictingSite,
-  requestMemory, storeObjects, secondUpdateMapping = false, effectFields = ['Name'],
+  requestMemory, storeObjects, secondUpdateMapping = false, selectedUpdateResource = resource, effectFields = ['Name'],
   create = false, upsert = false, commitOutcome = 'delegate'}: UpdateOptions) {
   type ProviderRuntime = Parameters<typeof openSalesforceEffectSiteFixture>[1]['salesforceMoon'];
   const org = await openSalesforceEffectSiteFixture(t, {commonMoon,
@@ -198,7 +199,7 @@ async function installAdoptedSalesforceUpdate(t: TestContext, {withSource, loseW
     baseEnvironmentWire: await readFile(new URL('./spec/local-check-environment.json', salesforceLocalPackage), 'utf8'),
   }) as Awaited<ReturnType<typeof publishInstalledSalesforceEffect>>;
   assert.equal(published.mappings.length, secondUpdateMapping ? 2 : 1);
-  const mapping = published.mappings.find(candidate => candidate.resource === resource);
+  const mapping = published.mappings.find(candidate => candidate.resource === selectedUpdateResource);
   assert.ok(mapping);
   const configPath = join(source, 'config.json');
   const config = JSON.parse(await readFile(configPath, 'utf8'));
@@ -308,13 +309,13 @@ async function holdAdoptedSalesforceUpdate(t: TestContext, nonce: string, option
   return {...fixture, document, ids, run, held, writes, signer, submissionRef};
 }
 
-function salesforceValuesUpdateDocument(mappingRef: string, ids: readonly string[]) {
+function salesforceValuesUpdateDocument(mappingRef: string, ids: readonly string[], targetResource = resource) {
   return JSON.stringify({version: 'actql/0.1', id: 'client-values',
     stages: [{id: 'source', inputs: {},
       steps: [{values: {schema: {id: {type: 'string', nullable: false}},
         rows: ids.map(id => ({id}))}, as: 'selected'}],
       results: {rows: {from: 'selected', fields: ['id']}},
-      effects: {save_0: {update: {target: `connector://crm-main/${resource}`, mapping: mappingRef,
+      effects: {save_0: {update: {target: `connector://crm-main/${targetResource}`, mapping: mappingRef,
         from: {result: 'rows'}, id: 'id', set: {Name: {field: 'id'}}}}}}],
     results: {answer: {from: {stage: 'source', result: 'rows'}}}});
 }
