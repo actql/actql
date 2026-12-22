@@ -17,28 +17,7 @@ const writesOf = (org: Org) => org.seen.filter(item => item.method === 'PATCH' |
 const recordReads = (org: Org) => org.seen.filter(item => item.method === 'GET' &&
   /\/sobjects\/[A-Za-z_]+\/[^/]+$/u.test(item.path!) &&
   !item.path!.endsWith('/describe'));
-const ids = ['a00000000000001', 'a00000000000002'];
-
 const update = {resource: 'Test_Record__c', kind: 'update', fields: ['Name']};
-
-test('an installed upsert Effect writes through its external-key Mapping', async t => {
-  const installation = await installedSalesforceValues(t, {writes: [{resource: 'Test_Record__c',
-    kind: 'upsert', key: 'External_Key__c', fields: ['Name']}], writeOperation: 'upsert'});
-  const host = await openSalesforceValuesHost(installation);
-  const [mapping] = host.installed.mappings as [Mappings[number]];
-  const rows = ids.map(id => ({id}));
-  const program = effectProgram({save: {upsert: {target: mapping.target,
-    mapping: mapping.mappingRef, from: {result: 'rows'}, key: 'id',
-    set: {Name: {field: 'id'}}}}}, rows);
-  const run = await host.start(program, 'upsert-once');
-  assert.equal((await run.wait({signal: AbortSignal.timeout(12_000)})).status, 'succeeded');
-  assert.deepEqual(await run.result('answer').all(), rows);
-  assert.deepEqual(writesOf(installation.org).map(item => item.method), ['PATCH', 'PATCH']);
-  assert.deepEqual(writesOf(installation.org).map(item =>
-    item.path!.split('/').slice(-3).join('/')).sort(),
-  ids.map(id => `Test_Record__c/External_Key__c/${id}`));
-  await host.close();
-});
 
 test('combined Salesforce upserts retain the exact target response before projection', async t => {
   const targets = [['.', '.'], ['..', '..'], ['a.b', 'a.b'], ['%2E', '%252E'],
@@ -147,34 +126,3 @@ function recordedSalesforceOutcomes(installation: Installation) {
         JSON.parse(Buffer.from(row.body as Uint8Array).toString('utf8')).typed_outcome);
   } finally {database.close();}
 }
-
-// Salesforce documents an upsert 300 as writing nothing, but the credential
-// transport refuses every 3xx as a redirect before reading its body. The
-// sent row therefore stays unknown and is never resent: the gap is in the
-// transport, not in the classification.
-test('an upsert 300 stays unknown without another send after reopening', async t => {
-  const installation = await installedSalesforceValues(t, {writes: [{
-    resource: 'Test_Record__c', kind: 'upsert', key: 'External_Key__c',
-    fields: ['Name']}], writeOperation: 'upsert',
-  org: {writeReplies: {1: {status: 300, body: [
-    '/services/data/v62.0/sobjects/Test_Record__c/a01',
-    '/services/data/v62.0/sobjects/Test_Record__c/a02']}}}});
-  const host = await openSalesforceValuesHost(installation);
-  const [mapping] = host.installed.mappings as [Mappings[number]];
-  const program = effectProgram({save: {upsert: {target: mapping.target,
-    mapping: mapping.mappingRef, from: {result: 'rows'}, key: 'id',
-    set: {Name: {field: 'id'}}}}}, ids.map(id => ({id})));
-  const run = await host.start(program, 'upsert-300');
-  await assert.rejects(run.wait({signal: AbortSignal.timeout(12_000)}), {code: 'ClientHostFailure'});
-  const sent = () => writesOf(installation.org).map(item => item.path!.split('/').at(-1));
-  assert.deepEqual(sent(), [ids[0]]);
-  await host.close();
-  assert.deepEqual(recordedSalesforceOutcomes(installation), []);
-
-  const second = await openSalesforceValuesHost(installation, host.keys);
-  const resumed = await second.client.attach(run.ref);
-  assert.deepEqual(resumed.ref, run.ref);
-  assert.equal((await resumed.status()).status, 'needs_reconciliation');
-  assert.deepEqual(sent(), [ids[0]]);
-  await second.close();
-});

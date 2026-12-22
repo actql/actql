@@ -5,6 +5,7 @@ import test from 'node:test';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import {fileURLToPath} from 'node:url';
 import type {RunReference} from '@actql/node';
+import type {SignedCheckpointAnswer, SubmissionReference} from '@actql/sdk';
 import {commitSalesforceUpdateApprovalBeforeRestart, holdAdoptedSalesforceUpdate,
   openUpdateClient, resource, type Transport, type UpdateHost} from './adopted-salesforce-update.fixture.mjs';
 
@@ -29,9 +30,10 @@ function upsertProgram(ids: readonly string[], valueField: 'id' | 'name' = 'name
 }
 
 type ColdRead = Readonly<{host: UpdateHost; transport: Transport; ref: RunReference; runId: string;
-  revision: number; rows?: readonly unknown[]}>;
+  revision: number; rows?: readonly unknown[];
+  approval?: {submission: SubmissionReference; answers: readonly SignedCheckpointAnswer[]}}>;
 
-async function checkCold({host, transport, ref, runId, revision, rows}: ColdRead) {
+async function checkCold({host, transport, ref, runId, revision, rows, approval}: ColdRead) {
   setDefaultCACertificates([...getCACertificates('default'), host.ca]);
   const connection = await openUpdateClient(host, transport);
   try {
@@ -42,6 +44,14 @@ async function checkCold({host, transport, ref, runId, revision, rows}: ColdRead
     assert.equal(status.revision, revision);
     assert.equal(status.status, rows === undefined ? 'needs_reconciliation' : 'succeeded');
     assert.equal(status.result_available, rows !== undefined);
+    if (approval !== undefined) {
+      const found = await connection.client.lookupSubmission(approval.submission);
+      assert.equal(found.kind, 'ready');
+      assert.deepEqual(found.admission.ref, ref);
+      assert.deepEqual(await saved.reconcile(), status);
+      assert.deepEqual((await connection.client.resolveCheckpoints(approval.answers)).results.map(result => result.status),
+        ['duplicate']);
+    }
     if (rows === undefined) {
       await assert.rejects(saved.result('answer').all(), {code: 'ResultUnavailable', rowsYielded: 0});
     } else {
@@ -147,14 +157,16 @@ if (process.argv[2] === 'read-upsert') {
           '/services/data/v62.0/sobjects/Test_Record__c/a02']}},
       },
     });
-    const {held, run, open, org, writes, hostInput} = fixture;
-    await commitSalesforceUpdateApprovalBeforeRestart(fixture);
+    const {held, run, open, org, writes, hostInput, submissionRef} = fixture;
+    const signed = await commitSalesforceUpdateApprovalBeforeRestart(fixture);
+    assert.deepEqual(writes(), []);
     const owner = await open('https');
     const attached = await owner.client.attach(run.ref);
     assert.deepEqual(attached.ref, run.ref);
     const status = await attached.reconcile({signal: AbortSignal.timeout(12_000)});
     assert.equal(status.status, 'needs_reconciliation', JSON.stringify(status));
     assert.equal(status.run_id, held.run_id);
+    assert.equal(status.terminal_error, undefined);
     assert.equal(status.result_available, false);
     assert.deepEqual(writes().map(({method, path, body}) => [method, path, body]),
       [['PATCH', recordPath + ids[0], JSON.stringify({Name: ids[0]})]]);
@@ -163,7 +175,7 @@ if (process.argv[2] === 'read-upsert') {
     await owner.close();
     const providerTraffic = org.seen.length;
     await verifyCold({host: hostInput, transport: 'local', ref: run.ref,
-      runId: held.run_id, revision: status.revision});
+      runId: held.run_id, revision: status.revision, approval: {submission: submissionRef, answers: signed}});
     assert.equal(org.seen.length, providerTraffic);
   });
 }

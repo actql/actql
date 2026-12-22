@@ -84,8 +84,8 @@ Collections success keeps its applied rows.
 
 ## Gap: an upsert 300 cannot be classified
 
-- **Reproduction:** `installed-salesforce-effect.test.mjs`, "an upsert 300
-  stays unknown: the transport refuses it as a redirect".
+- **Reproduction:** `adopted-salesforce-upsert.test.mjs`, "adopted Salesforce
+  UPSERT leaves a 300 unknown and never resends it".
 - The mock org answers an upsert with 300 and a list of two matching record
   URLs.
 - `callHttpsCredentialResource` throws `RemoteCredentialRedirectRejected`.
