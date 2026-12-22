@@ -357,6 +357,144 @@ fn private_result_test_crash(store : Store) -> Unit {
 }
 
 ///|
+#borrow(database)
+extern "C" fn legacy_test_effect_capture_fail_commit_after(
+  database : @legacy_handle.LegacyDatabase,
+  skip : Int32,
+  reply_lost : Int32,
+) -> Unit = "actql_native_sqlite_test_fail_commit_after"
+
+///|
+test "private Effect Capture COMMIT preserves its exact custody for an unconfirmed stop" {
+  for committed in [false, true] {
+    let label = "effect-capture-cut-" + committed.to_string()
+    let (store, authority, library, root) = native_payload_fixture(
+      label, 65536L,
+    ).unwrap()
+    let fixture = native_commit_fixture(store, authority, label)
+    let run = fixture.run_definition
+    let run_cid = @publication.publication_contract_identity(run)
+    let run_id = @publication.run_definition_run_id(run).unwrap()
+    let request = private_result_test_request(fixture, label)
+    let run_key = @run_host.client_request_scope_cid(request)
+    let checkpoint = private_result_test_checkpoint(run, run_id)
+    let run_body = private_result_test_run_wire(request, run, checkpoint, None)
+    store.database.insert("client_runs", run_key, run_body).unwrap() |> ignore
+    let crypto = store_private_result_test_crypto().unwrap()
+    let key = Bytes::makei(32, index => index.to_byte())
+    let body = b"[{\"value\":7}]"
+    let captured = fixture.captured_run
+    let captured_cid = @publication.publication_contract_identity(captured)
+    let captured_wire = @publication.publication_contract_json(captured)
+    let holding = @publication.effect_computation_record_holding_cid(
+      run, authority,
+    ).unwrap()
+    let snapshot = @publication.admit_captured_result_snapshot(
+      fixture.definitions[0],
+      fixture.artifacts[0],
+      "[{\"value\":7}]",
+      ["value"],
+      65536,
+      4096,
+      64,
+    ).unwrap()
+    let payload = effect_result_payload_request(
+      store,
+      holding,
+      captured,
+      snapshot,
+      fixture.orderings[0],
+      native_payload_cid("capture-cut-codec"),
+    ).unwrap()
+    let generation = @payload.publication_payload_material_identity(payload)
+    store
+    .with_write(write => {
+      register_private_result_intent(
+        write,
+        payload,
+        run_cid,
+        (run_key, checkpoint.checkpoint_cid),
+      ).bind(_ => {
+        persist_private_result_payload(store, write, payload, crypto, key, body)
+      })
+    })
+    .unwrap()
+    let result_owner = store.database
+      .read(EFFECT_RESULT_OWNER_NAMESPACE, generation)
+      .unwrap()
+    let result_file = store.inspect_payload(generation).unwrap().object_name
+    let capture = prepare_private_effect_custody(
+      store, holding, "effect_capture", captured_cid, captured_wire, "effect_capture_custody",
+      "effect-capture", "retired", crypto, key,
+    ).unwrap()
+    // The Capture owns this COMMIT. Cut its reply before or after SQLite
+    // applies it, leaving the independently sealed Result's original in place.
+    legacy_test_effect_capture_fail_commit_after(
+      store.database.legacy_sqlite_original().unwrap(),
+      0,
+      if committed {
+        1
+      } else {
+        0
+      },
+    )
+    assert_true(
+      store.with_write(write => capture.persist(write))
+      is Err(
+        Database(@sqlite.Physical(_))
+        | PrivateCaptureRollback(Database(@sqlite.Physical(_)), _),
+      ),
+    )
+    let retained_capture = store.database.read(
+      "effect_capture_custody", holding,
+    )
+    assert_eq(retained_capture is Ok(_), committed)
+    private_result_test_crash(store)
+    let reopened = open_store(library, root, authority, 65536L, 8L, 65536L).unwrap()
+    for _ in 0..<2 {
+      let read : Result[Result[String, Unit], NativePublicationStoreIssue] = reopened.observe_effect_capture(
+        run,
+        captured_cid,
+        crypto,
+        _ => Ok(key),
+        standalone_publication_read_entry(),
+      )
+      let observed_capture = reopened.database.read(
+        "effect_capture_custody", holding,
+      )
+      if committed {
+        assert_eq(read.unwrap().unwrap(), captured_wire)
+        assert_eq(
+          observed_capture.unwrap().revision,
+          retained_capture.unwrap().revision,
+        )
+        assert_eq(
+          observed_capture.unwrap().body,
+          retained_capture.unwrap().body,
+        )
+      } else {
+        assert_true(read is Err(Database(@sqlite.NotFound)))
+        assert_true(observed_capture is Err(@sqlite.NotFound))
+      }
+      let observed_owner = reopened.database
+        .read(EFFECT_RESULT_OWNER_NAMESPACE, generation)
+        .unwrap()
+      assert_eq(observed_owner.revision, result_owner.revision)
+      assert_eq(observed_owner.body, result_owner.body)
+      assert_true(
+        reopened.root.inspect_generation(result_file).unwrap() is Some(_),
+      )
+      assert_eq(
+        reopened.database.read("client_runs", run_key).unwrap().body,
+        run_body,
+      )
+    }
+    private_result_test_crash(reopened)
+    crypto.close_checked().unwrap()
+  }
+}
+
+///|
 test "private Effect Result recovery retains unknown outcomes and retires exact terminal owners" {
   for
     mode in [
@@ -756,7 +894,7 @@ test "private Effect Result recovery visits live owners regardless of retired hi
 ///|
 test "terminal Effect reclaims only its authenticated private Result generation" {
   guard native_payload_fixture("effect-terminal-private-result", 65536L)
-    is Some((store, authority, _, _)) else {
+    is Some((store, authority, library, root)) else {
     fail("original SQLite fixture is required")
   }
   let fixture = native_commit_fixture(
@@ -920,6 +1058,23 @@ test "terminal Effect reclaims only its authenticated private Result generation"
     0L,
   )
   private_result_test_crash(store)
+  let reopened = open_store(library, root, authority, 65536L, 8L, 65536L).unwrap()
+  let retired = reopened.database
+    .read(EFFECT_RESULT_OWNER_NAMESPACE, selected_generation)
+    .unwrap()
+  assert_eq(retired.revision, 1L)
+  assert_eq(retired.body, b"retired")
+  assert_true(
+    reopened.root.inspect_generation(
+      @payload.publication_payload_object_name(selected),
+    )
+    is Ok(None),
+  )
+  assert_eq(
+    reopened.inspect_payload(sibling).unwrap().generation,
+    other_seal.generation,
+  )
+  private_result_test_crash(reopened)
   crypto.close_checked().unwrap()
 }
 

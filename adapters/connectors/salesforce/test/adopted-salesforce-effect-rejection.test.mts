@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {fork} from 'node:child_process';
 import {once} from 'node:events';
-import {existsSync, writeFileSync} from 'node:fs';
+import {writeFileSync} from 'node:fs';
 import {readFile, readdir, unlink, writeFile} from 'node:fs/promises';
 import {dirname, join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
@@ -58,20 +58,13 @@ async function effectComputeAttempts(run: UpdateRun,
   return attempts;
 }
 
-function effectCaptureCustody(directory: string) {
-  const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
-  const path = join(directory, stateDirectory, journalDatabaseFile);
-  if (!existsSync(path)) return [];
-  const journal = new DatabaseSync(path, {readOnly: true});
-  try {
-    return journal.prepare(`SELECT namespace, record_key, revision FROM actql_records
-      WHERE namespace IN ('effect_capture_custody', 'effect_source_custody',
-        'effect_continuation_custody', 'effect_result_payload_owner')
-      AND NOT (namespace = 'effect_result_payload_owner' AND revision = 1 AND body = X'72657469726564')
-      ORDER BY namespace, record_key`).all();
-  } finally {
-    journal.close();
-  }
+async function capturedPayloadFiles(directory: string) {
+  const results = join(directory, localSqlitePublicationFormat.storeLocation.resultsDirectory);
+  const entries = await readdir(results).catch((error: NodeJS.ErrnoException) => {
+    if (error.code === 'ENOENT') return [];
+    throw error;
+  });
+  return entries.filter(name => name.startsWith('payload-') || name.startsWith('alloc-')).sort();
 }
 
 async function heldEffectComputeAttempts(fixture: Awaited<ReturnType<typeof holdAdoptedSalesforceUpdate>>,
@@ -609,21 +602,11 @@ if (process.argv[2] === 'read-committed-source-update') {
     test(`a waiting Source-backed Salesforce Effect keeps its cancelled Run after ${action} over ${transport}`, async t => {
       const options = {withSource: true, cancellation: true};
       const fixture = await installAdoptedSalesforceUpdate(t, options);
-      const results = join(fixture.directory, localSqlitePublicationFormat.storeLocation.resultsDirectory);
-      const capturedObjects = async () => {
-        const entries = await readdir(results).catch((error: NodeJS.ErrnoException) => {
-          if (error.code === 'ENOENT') return [];
-          throw error;
-        });
-        return entries.filter(name => name.startsWith('payload-') || name.startsWith('alloc-')).sort();
-      };
-      const before = await capturedObjects();
-      const custodyBefore = effectCaptureCustody(fixture.directory);
+      const before = await capturedPayloadFiles(fixture.directory);
       const {held, open, org, run, signer, submissionRef, writes} = await holdAdoptedSalesforceUpdate(
         t, `salesforce-waiting-source-${action}-${transport}`, options, fixture);
       assert.ok(held.checkpoint);
-      assert.notDeepEqual(await capturedObjects(), before);
-      assert.ok(effectCaptureCustody(fixture.directory).some(row => row.namespace === 'effect_capture_custody'));
+      assert.notDeepEqual(await capturedPayloadFiles(fixture.directory), before);
       const providerRequests = org.seen.length;
       assert.equal(org.seen.filter(item => item.path?.startsWith('/services/data/v62.0/query?')).length, 1);
       assert.deepEqual(writes(), []);
@@ -650,8 +633,7 @@ if (process.argv[2] === 'read-committed-source-update') {
       }
       assert.equal((await original.wait({signal: AbortSignal.timeout(12_000)})).status, 'cancelled');
       await reviewing.close();
-      assert.deepEqual(await capturedObjects(), before);
-      assert.deepEqual(effectCaptureCustody(fixture.directory), custodyBefore);
+      assert.deepEqual(await capturedPayloadFiles(fixture.directory), before);
 
       const cold = await open(transport === 'local' ? 'https' : 'local');
       const found = await cold.client.lookupSubmission(submissionRef);
@@ -668,8 +650,7 @@ if (process.argv[2] === 'read-committed-source-update') {
       await assert.rejects(restored.result('updates').all(), {code: 'ResultUnavailable', rowsYielded: 0});
       assert.deepEqual((await restored.explain()).execution_attempts, executionAttempts);
       await cold.close();
-      assert.deepEqual(await capturedObjects(), before);
-      assert.deepEqual(effectCaptureCustody(fixture.directory), custodyBefore);
+      assert.deepEqual(await capturedPayloadFiles(fixture.directory), before);
       assert.deepEqual(writes(), []);
       assert.equal(org.seen.length, providerRequests);
     });
@@ -1658,10 +1639,8 @@ if (process.argv[2] === 'read-committed-source-update') {
           {code: 'SubmissionUnknown'});
         return ref;
       });
-      const interruptedCustody = effectCaptureCustody(hostInput.directory);
-      assert.equal(interruptedCustody.filter(row => row.namespace === 'effect_capture_custody').length,
-        at === 'after-capture-commit' ? 1 : 0);
-      assert.equal(interruptedCustody.filter(row => row.namespace === 'effect_result_payload_owner').length, 1);
+      const interruptedFiles = await capturedPayloadFiles(hostInput.directory);
+      assert.ok(interruptedFiles.length > 0);
 
       const cold = await open('https');
       const found = await cold.client.lookupSubmission(submissionRef);
@@ -1685,9 +1664,10 @@ if (process.argv[2] === 'read-committed-source-update') {
       assert.deepEqual(await run.reconcile(), observation);
       assert.deepEqual(await run.status(), status);
       assert.deepEqual((await cold.client.checkpoints()).items, []);
+      await assert.rejects(run.result('updates').all(), {code: 'ResultUnavailable', rowsYielded: 0});
       assert.deepEqual((await run.explain()).execution_attempts, executionAttempts);
       await cold.close();
-      assert.deepEqual(effectCaptureCustody(hostInput.directory), interruptedCustody);
+      assert.deepEqual(await capturedPayloadFiles(hostInput.directory), interruptedFiles);
 
       const requests = org.seen.slice(providerRequestsBefore);
       assert.equal(requests.filter(item => item.path?.startsWith('/services/data/v62.0/query?')).length, 1);
