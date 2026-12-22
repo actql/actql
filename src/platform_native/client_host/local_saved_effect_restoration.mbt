@@ -12,6 +12,8 @@ priv struct NativeLocalSavedEffectRestoration {
   schema_cursors : Array[@decode.Cursor]
   mut phase : NativeLocalSavedEffectRestorationPhase
   mut publication_required : Bool
+  mut reconciling : Bool
+  mut refused_result_payload : @publication_store.NativePublicationStoreIssue?
   mut candidate : Result[
     NativeLocalSavedEffectApprovalOriginal,
     NativeLocalAdoptionIssue,
@@ -224,6 +226,8 @@ fn NativeLocalSavedEffectReview::prepare_approval_restoration_in_original_read(
     schema_cursors: [],
     phase: Prepared,
     publication_required: false,
+    reconciling: false,
+    refused_result_payload: None,
     candidate: None,
     materials: None,
     material_issue: None,
@@ -774,6 +778,7 @@ pub fn NativeLocalSavedEffectReview::construct_approval_in_entered_constructor(
     Reject | SignedResolution(_, None) => false
   }
   restoration.publication_required = publication_required
+  restoration.reconciling = action is Reconcile
   let effect_limits = saved_effect_computation_limits
   let compilation = effect_limits.program.checking.compilation
   let limits : @host.ClientValuesRunMaterialsLimits = {
@@ -969,6 +974,20 @@ pub fn NativeLocalSavedEffectReview::complete_approval_restoration_in_original_r
   let original = if restoration.publication_required {
     match self.restore_saved_result_payloads(original, now, approval_read) {
       Ok(computation) => { ..original, computation, }
+      Err(
+        Journal(
+          PublicationObservation(
+            SelectedResultMissing
+            | DigestMismatch as issue,
+          ),
+        ),
+      ) if restoration.reconciling &&
+        metadata.state.status == @publication.Resuming => {
+        // The retained headers can still authenticate the signed approval
+        // and claim. Only the unsent terminal path can consume this finding.
+        restoration.refused_result_payload = Some(issue)
+        original
+      }
       Err(issue) => return Err(issue)
     }
   } else {
@@ -986,6 +1005,15 @@ pub fn NativeLocalSavedEffectReview::complete_approval_restoration_in_original_r
     return Err(Journal(CustodyLost))
   }
   Ok(())
+}
+
+///|
+fn NativeLocalSavedEffectReview::refused_result_payload(
+  self : Self,
+) -> @publication_store.NativePublicationStoreIssue? {
+  self._retained_restoration.bind(restoration => {
+    restoration.refused_result_payload
+  })
 }
 
 ///|

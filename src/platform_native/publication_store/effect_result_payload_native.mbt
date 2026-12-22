@@ -59,7 +59,11 @@ fn read_effect_result_payload_bytes(
   let generation = @payload.publication_payload_material_identity(request)
   let info = match store.reconcile_payload_in_scope(read, request) {
     Ok(Some(value)) => value
-    Ok(None) => return Err(RecoveryRequired)
+    Ok(None) => return Err(SelectedResultMissing)
+    // A mismatched named generation was observed before acquiring a reader.
+    // Generic read, unfinished seal and snapshot failures retain their cause.
+    Err(Filesystem(@filesystem.GenerationMismatch)) =>
+      return Err(DigestMismatch)
     Err(issue) => return Err(issue)
   }
   let extent = info.generation.size
@@ -147,7 +151,13 @@ pub fn NativePublicationRead::read_effect_result_payload(
         limits.max_wire_bytes,
         limits.max_nodes,
         limits.max_depth,
-      ).map_err(_ => DigestMismatch)
+      ).map_err(issue => {
+        match issue {
+          CaptureIssuanceReferenceMismatch("captured_result_payload") =>
+            DigestMismatch
+          _ => StateCollision
+        }
+      })
     },
   )
 }

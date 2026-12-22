@@ -378,6 +378,9 @@ pub async fn[Cause] NativeLocalSavedEffectAnswer::continue_application_in_origin
   stop~ : (() -> Unit)? = None,
 ) -> Result[NativeClientSavedRunState, NativeLocalSavedEffectAnswerIssue] noraise {
   let original = adopted_saved_effect_original(policy, installation)
+  if continuation.refused_saved_result_payload() is Some(_) {
+    return self.finish_unsent_result_payload_refusal(operation, continuation)
+  }
   if continuation.settlement_only {
     return self.finish_saved_effect_settlement(operation, store, original, continuation, now())
   }
@@ -441,6 +444,37 @@ pub async fn[Cause] NativeLocalSavedEffectAnswer::continue_application_in_origin
   } catch {
     NativeLocalSavedEffectAnswerStop(issue) => Err(issue)
     SavedEffectApplicationAdmission(issue) => Err(SavedEffectAnswerApplication(issue))
+    _ => Err(SavedEffectAnswerAdoption(TransactionUnknown))
+  }
+}
+
+///|
+fn NativeLocalSavedEffectAnswer::finish_unsent_result_payload_refusal(
+  self : Self,
+  operation : NativeLocalStoreOperation,
+  continuation : NativeLocalEffectResumeOriginal,
+) -> Result[NativeClientSavedRunState, NativeLocalSavedEffectAnswerIssue] {
+  try {
+    claim_saved_effect_application(operation, continuation, _ => {
+      self.failed = true
+    })
+    operation.with_original_checkpoint_read(
+      _ => {
+        continuation
+        .retain_saved_effect_terminal_in_original_read(
+          saved_effect_unsent_refusal_successor,
+        )
+        .map_err(issue => SavedEffectAnswerResume(issue))
+      },
+      issue => SavedEffectAnswerStoreOperation(issue),
+      issue => {
+        self.failed = true
+        SavedEffectAnswerStoreOperation(issue)
+      },
+    )
+  } catch {
+    SavedEffectApplicationAdmission(issue) =>
+      Err(SavedEffectAnswerApplication(issue))
     _ => Err(SavedEffectAnswerAdoption(TransactionUnknown))
   }
 }
@@ -576,6 +610,11 @@ fn[Reply] NativeLocalSavedEffectAnswer::perform_action(
       Settlement(emit) => {
         guard self.continuation is Some(continuation) else {
           return Err(SavedEffectAnswerAdoption(CustodyLost))
+        }
+        if continuation.refused_saved_result_payload() is Some(_) {
+          return self
+            .finish_unsent_result_payload_refusal(operation, continuation)
+            .map(emit)
         }
         if !continuation.settlement_only {
           return Ok(emit(self.finish(journal, operation, store, original, now)))

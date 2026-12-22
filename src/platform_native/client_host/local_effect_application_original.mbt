@@ -11,10 +11,20 @@ pub fn NativeLocalEffectResumeOriginal::application_original_in_original_read(
   NativeLocalInitialHostAttestationIssue,
 ] {
   guard self.saved_effect_application_subject() is Some(read) &&
+    self.refused_saved_result_payload() is None &&
     self.same_saved_effect_application_record(read) else {
     return Err(HostAttestationUnavailable)
   }
   Ok(read.original)
+}
+
+///|
+fn NativeLocalEffectResumeOriginal::refused_saved_result_payload(
+  self : Self,
+) -> @publication_store.NativePublicationStoreIssue? {
+  self
+  .saved_effect_application_subject()
+  .bind(read => read.owner.refused_result_payload())
 }
 
 ///|

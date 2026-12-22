@@ -2934,10 +2934,11 @@ fn Store::verify_sealed_payload(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  if !self.root.verify_generation(info.object_name, info.generation) {
-    return Err(Filesystem(@filesystem.GenerationMismatch))
+  match self.root.inspect_generation(info.object_name) {
+    Ok(Some(actual)) if actual == info.generation => Ok(info)
+    Ok(_) => Err(Filesystem(@filesystem.GenerationMismatch))
+    Err(issue) => Err(Filesystem(issue))
   }
-  Ok(info)
 }
 
 ///|

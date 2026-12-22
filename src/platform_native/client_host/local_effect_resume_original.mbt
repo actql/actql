@@ -278,6 +278,14 @@ fn NativeLocalSavedEffectReview::restore_effect_resume_in_original_read(
     .count() <
     count
   let settling = intent.state == @checkpoint.ResumeClaimed && !resume_registered
+  if self.refused_result_payload() is Some(issue) &&
+    (
+      settling ||
+      !checkpoint.unknown_effects.is_empty() ||
+      !checkpoint.effect_ledger.all(entry => entry.state is @effect.Prepared)
+    ) {
+    return Err(SavedResolutionOriginal(Journal(PublicationObservation(issue))))
+  }
   if settlement_only is Some(required) && required != settling {
     return Err(SavedResolutionUnavailable)
   }
@@ -764,6 +772,7 @@ fn NativeLocalEffectResumeOriginal::dispatch_row_with_resume_grant(
 ] {
   guard !self.retired &&
     !self.settlement_only &&
+    self.refused_saved_result_payload() is None &&
     self.prepared &&
     self.action is Some(Claimed(claim)) &&
     self.record.checkpoint is Some(checkpoint) &&

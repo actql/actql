@@ -898,19 +898,28 @@ fn NativeLocalEffectResumeOriginal::retain_registered_target_refusal(
         TargetRevalidationRefused(controlled.receiver.capture),
       )
     }
-    guard @host.client_effect_unsent_checkpoint_successor(
-        checkpoint,
-        claim.intent_id,
-        claim.claim,
-        now,
-        false,
-        true,
-      )
-      is Ok((ClosedUnsentEffect(_), Some(next))) else {
-      return Err(CustodyLost)
-    }
-    Ok(next)
+    saved_effect_unsent_refusal_successor(checkpoint, claim, now)
   })
+}
+
+///|
+fn saved_effect_unsent_refusal_successor(
+  checkpoint : NativeClientCheckpointRecord,
+  claim : NativeClientEffectResumeClaim,
+  now : Int64,
+) -> Result[NativeClientCheckpointRecord, NativeClientRunJournalIssue] {
+  guard @host.client_effect_unsent_checkpoint_successor(
+      checkpoint,
+      claim.intent_id,
+      claim.claim,
+      now,
+      false,
+      true,
+    )
+    is Ok((ClosedUnsentEffect(_), Some(next))) else {
+    return Err(CustodyLost)
+  }
+  Ok(next)
 }
 
 ///|
@@ -1159,85 +1168,91 @@ fn NativeLocalEffectResumeOriginal::retain_registered_effect_terminal(
     Int64,
   ) -> Result[NativeClientCheckpointRecord, NativeClientRunJournalIssue],
 ) -> Result[NativeClientSavedRunState, NativeLocalInitialHostAttestationIssue] {
-  guard self.action is Some(Claimed(claim)) else {
-    return Err(HostAttestationUnavailable)
-  }
   self.with_approved_effect_read(
-    () => {
-      controlled.receiver.capture
-      .with_original_journal_queries((host, queries) => {
-        let operations = queries.operation_access()
-        let reads = Some(operations.reads)
-        let journal = claim.journal
-        guard physical_equal(host.journal, journal) else {
-          return Err(Journal(CustodyLost))
-        }
-        journal
-        .transaction_with_reads(
-          () => {
-            if !self.authority_current(resume_write=true) {
-              return Err(AuthorizationDenied)
-            }
-            let (submitted, run) = match
-              journal.saved_run_state_locked(
-                self.reference,
-                self.request,
-                reads~,
-              ) {
-              Ok(value) => value
-              Err(issue) => return Err(issue)
-            }
-            guard !run.cancellation_requested() &&
-              run.checkpoint is Some(checkpoint) &&
-              checkpoint.artifact.checkpoint_cid == claim.checkpoint_cid &&
-              checkpoint.resolution_cid == Some(claim.resolution_cid) &&
-              checkpoint.resume_intent_id == Some(claim.intent_id) &&
-              checkpoint.state.status == @publication.Resuming &&
-              !checkpoint.settlement_only &&
-              checkpoint.resume_intent is Some(intent) else {
-              return Err(CustodyLost)
-            }
-            let now = @env.now().reinterpret_as_int64()
-            if @checkpoint.decide_resume_fence(intent, claim.claim, now) !=
-              @checkpoint.FenceCurrent {
-              return Err(Checkpoint(StaleRevision))
-            }
-            successor(checkpoint, claim, now)
-            .bind(next => {
-              if next.effect_ledger.length() !=
-                checkpoint.effect_ledger.length() {
-                journal.save_effect_ledger(run, next, operations~)
-              } else {
-                journal.save_observed_run(
-                  { ..run, checkpoint: Some(next), },
-                  run,
-                  operations,
-                )
-              }
-            })
-            .bind(saved => {
-              if @checkpoint.decide_resume_fence(
-                  intent,
-                  claim.claim,
-                  @env.now().reinterpret_as_int64(),
-                ) !=
-                @checkpoint.FenceCurrent {
-                return Err(Checkpoint(StaleRevision))
-              }
-              restore_native_saved_run_state(submitted, saved).bind(value => {
-                guard value.0 is Some(state) else { return Err(CustodyLost) }
-                Ok(state)
-              })
-            })
-          },
-          reads~,
-        )
-        .map_err(issue => Journal(issue))
-      })
-      .map_err(issue => HostAttestationOriginal(issue))
-    },
+    () => self.retain_saved_effect_terminal_in_original_read(successor),
     controlled~,
   )
+}
+
+///|
+fn NativeLocalEffectResumeOriginal::retain_saved_effect_terminal_in_original_read(
+  self : Self,
+  successor : (
+    NativeClientCheckpointRecord,
+    NativeClientEffectResumeClaim,
+    Int64,
+  ) -> Result[NativeClientCheckpointRecord, NativeClientRunJournalIssue],
+) -> Result[NativeClientSavedRunState, NativeLocalInitialHostAttestationIssue] {
+  guard self.action is Some(Claimed(claim)) &&
+    self.saved_effect_application_subject() is Some(read) else {
+    return Err(HostAttestationUnavailable)
+  }
+  read.owner.capture
+  .with_original_journal_queries((host, queries) => {
+    let operations = queries.operation_access()
+    let reads = Some(operations.reads)
+    let journal = claim.journal
+    guard physical_equal(host.journal, journal) else {
+      return Err(Journal(CustodyLost))
+    }
+    journal
+    .transaction_with_reads(
+      () => {
+        if !self.authority_current(resume_write=true) {
+          return Err(AuthorizationDenied)
+        }
+        let (submitted, run) = match
+          journal.saved_run_state_locked(self.reference, self.request, reads~) {
+          Ok(value) => value
+          Err(issue) => return Err(issue)
+        }
+        guard !run.cancellation_requested() &&
+          run.checkpoint is Some(checkpoint) &&
+          checkpoint.artifact.checkpoint_cid == claim.checkpoint_cid &&
+          checkpoint.resolution_cid == Some(claim.resolution_cid) &&
+          checkpoint.resume_intent_id == Some(claim.intent_id) &&
+          checkpoint.state.status == @publication.Resuming &&
+          !checkpoint.settlement_only &&
+          checkpoint.resume_intent is Some(intent) else {
+          return Err(CustodyLost)
+        }
+        let now = @env.now().reinterpret_as_int64()
+        if @checkpoint.decide_resume_fence(intent, claim.claim, now) !=
+          @checkpoint.FenceCurrent {
+          return Err(Checkpoint(StaleRevision))
+        }
+        successor(checkpoint, claim, now)
+        .bind(next => {
+          if next.effect_ledger.length() != checkpoint.effect_ledger.length() {
+            journal.save_effect_ledger(run, next, operations~)
+          } else {
+            journal.save_observed_run(
+              { ..run, checkpoint: Some(next), },
+              run,
+              operations,
+            )
+          }
+        })
+        .bind(saved => {
+          if @checkpoint.decide_resume_fence(
+              intent,
+              claim.claim,
+              @env.now().reinterpret_as_int64(),
+            ) !=
+            @checkpoint.FenceCurrent {
+            return Err(Checkpoint(StaleRevision))
+          }
+          restore_native_saved_run_state(submitted, saved).bind(value => {
+            guard value.0 is Some(state) else { return Err(CustodyLost) }
+            Ok(state)
+          })
+        })
+      },
+      reads~,
+    )
+    .map_err(issue => Journal(issue))
+  })
+  .map_err(issue => HostAttestationOriginal(issue))
 }
 
 ///|
