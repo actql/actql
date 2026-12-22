@@ -33,7 +33,7 @@ import {INSTALLED_SALESFORCE_SOURCE_VERSION, publishInstalledSalesforceSource}
 import {openAdoptedSalesforceHttps, salesforceLocalPackage, salesforceSourceRealization}
   from './adopted-salesforce-source.fixture.mjs';
 import {readComputeEffectProgram, storedRecords, fourRecords, expectedBodies, expectedUpdates, expectedOrgAfterSuccess,
-  typedSalesforceUpdateFields, typedSalesforceUpdateProgram}
+  multiSelectSalesforceUpdateProgram, typedSalesforceUpdateFields, typedSalesforceUpdateProgram}
   from './read-compute-effect.program.fixture.mjs';
 import {openSalesforceEffectSiteFixture, typedSalesforceUpdateRecords} from './salesforce-effect-site.fixture.mjs';
 
@@ -79,6 +79,7 @@ async function openUpdateClient(input: UpdateHost, transport: Transport) {
 }
 
 type SourceProviderOptions = Pick<Parameters<typeof openSalesforceEffectSiteFixture>[1],
+  'multiPicklistFields' |
   'onQuery' | 'queryFailureStatus' | 'rejectWrites' | 'storedRecords' | 'holdWrites' | 'onHeldWrite' | 'loseReplyAfterApply'
   | 'numberFields' | 'temporalFields' | 'patchFields' | 'writeReplies'>;
 type UpdateOptions = Readonly<{
@@ -1404,6 +1405,40 @@ if (process.argv[2] === 'read-committed-source-update') {
     await verifyColdUpdate({host: hostInput, ref: run.ref, expectedRunId: held.run_id,
       transport: 'local', status: 'needs_reconciliation', result: 'answer', physicalStop: 'confirmed'});
     assert.equal(org.seen.length, traffic);
+  });
+
+  for (const {label, choices, representable} of [
+    {label: 'a singleton empty item', choices: [''], representable: false},
+    {label: 'a separator inside an item', choices: ['a;b'], representable: false},
+    {label: 'representable items', choices: ['red', '東京', 'red'], representable: true},
+  ]) test(`adopted Salesforce checks multi-select UPDATE before sending: ${label}`, async t => {
+    const fields = ['Choices__c'];
+    const {mapping, open, org} = await installAdoptedSalesforceUpdate(t, {
+      effectFields: fields,
+      sourceProvider: {multiPicklistFields: true, patchFields: fields,
+        storedRecords: storedRecords.map(record => ({...record, Choices__c: 'old;元'}))},
+    });
+    const {client, close} = await open();
+    const program = multiSelectSalesforceUpdateProgram(`connector://crm-main/${resource}`, mapping.mappingRef, [
+      {id: 'a00000000000001', choices},
+    ]);
+    const submissionRef = client.newSubmission({nonce: `salesforce-multi-select-${representable ? 'valid' : 'invalid'}`});
+    const run = await client.startSource(JSON.stringify(program), {format: 'json', submissionRef});
+    if (representable) {
+      const held = await run.status();
+      assert.equal(held.status, 'waiting_checkpoint');
+      assert.ok(held.checkpoint);
+      await updateCheckpoint(client, held.checkpoint.checkpoint_id, held.checkpoint.checkpoint_cid);
+    } else {
+      const failed = await run.wait({signal: AbortSignal.timeout(12_000)});
+      assert.equal(failed.status, 'failed');
+      assert.equal(failed.terminal_error?.code, 'ACTQL_E_EFFECT_TARGET_UNAVAILABLE');
+      assert.equal(failed.result_available, false);
+      assert.deepEqual((await client.checkpoints()).items, []);
+      await assert.rejects(run.result('answer').all(), {code: 'ResultUnavailable', rowsYielded: 0});
+    }
+    await close();
+    assert.equal(org.seen.filter(({method}) => method === 'PATCH' || method === 'POST').length, 0);
   });
 
   test('adopted Salesforce preserves approved decimal, timestamp and null update values across restarts', async t => {

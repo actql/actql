@@ -8,6 +8,7 @@ import test, {type TestContext} from 'node:test';
 import './effect-target-read-inventory.test.mjs';
 import '../../../host-node/installed-row-json.test.mjs';
 import {openSalesforceValuesHost} from './installed-salesforce-effect.fixture.mjs';
+import {multiSelectSalesforceUpdateProgram} from './read-compute-effect.program.fixture.mjs';
 import {accountConfiguration, effectProgram, installedEffect, installedSalesforceValues, recordEntry,
   temporalEffect, updateProgram} from './installed-salesforce-provider.fixture.mjs';
 
@@ -483,11 +484,6 @@ for (const scenario of ['value', 'target', 'outcome', 'outcome-keys',
 }
 
 
-const multiSelectRows = (mappings: Mappings, rows: Parameters<typeof effectProgram>[1]) => effectProgram({save: {update: {
-  target: mappings[0]!.target, mapping: mappings[0]!.mappingRef,
-  from: {result: 'rows'}, id: 'id', set: {Choices__c: {field: 'choices'}}}}}, rows,
-{id: {type: 'string', nullable: false}, choices: {type: 'array', nullable: true,
-  items: {type: 'string', nullable: false}}});
 const multiSelectEffect = (t: TestContext) => installedSalesforceValues(t, {writes: [{
   resource: 'Test_Record__c', kind: 'update', fields: ['Choices__c']}],
 org: {multiPicklistFields: true, patchFields: ['Choices__c']}});
@@ -501,7 +497,9 @@ test('approved multi-select arrays keep original target Preview and exact physic
     {id: 'a00000000000003', choices: []},
     {id: 'a00000000000004', choices: null},
   ];
-  const result = await host.run(multiSelectRows(host.installed.mappings, rows), 'multi-select-update');
+  const [mapping] = host.installed.mappings as [Mappings[number]];
+  const result = await host.run(multiSelectSalesforceUpdateProgram(mapping.target, mapping.mappingRef, rows),
+    'multi-select-update');
   assert.equal(result.status, 'succeeded', JSON.stringify(host.dispatchFailures));
   assert.deepEqual(writesOf(installation.org).map(item => [
     item.path!.split('/').at(-1), item.body]), [
@@ -516,25 +514,6 @@ test('approved multi-select arrays keep original target Preview and exact physic
   assert.deepEqual(preview.effects[0].changes.map(change => change.after.value.Choices__c),
     rows.map(row => row.choices));
 });
-
-test('unrepresentable multi-select singleton empty or separator item refuses before physical write', async t => {
-  for (const choices of [[''], ['a;b']]) {
-    await t.test(JSON.stringify(choices), async t => {
-      const installation = await multiSelectEffect(t);
-      const host = await openSalesforceValuesHost(installation);
-      await assert.rejects(host.run(multiSelectRows(host.installed.mappings,
-        [{id: ids[0], choices}]), 'multi-select-unrepresentable'), {code: 'ClientHostFailure'});
-      assert.equal(host.captureFailures.length, 1);
-      const [failure] = host.captureFailures as {code: string; refusal: object}[];
-      assert.equal(failure.code, 'SalesforceWriteValueRefused');
-      assert.deepEqual(failure.refusal, {expected_type: 'array', field: 'Choices__c',
-        kind: 'format', resource: 'Test_Record__c'});
-      assert.equal(host.captured.length, 0);
-      assert.equal(writesOf(installation.org).length, 0);
-    });
-  }
-});
-
 
 test('approved geolocation component decimals preserve original Preview and physical PATCH bytes', async t => {
   const installation = await installedSalesforceValues(t, {writes: [{

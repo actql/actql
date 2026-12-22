@@ -161,6 +161,17 @@ test "multi-select writes refuse wrong item types and an unrepresentable semicol
 }
 
 ///|
+test "unrepresentable multi-select writes report the field format without its value" {
+  let plan = choices_write()
+  let expected =
+    #|{"expected_type":"array","field":"Choices__c","kind":"format","resource":"Record__c"}
+  for value in ["[\"\"]", "[\"a;b\"]"] {
+    let refused = choices_body(plan, value).unwrap_err()
+    assert_eq(write_body_value_refusal_json(refused, plan), Some(expected))
+  }
+}
+
+///|
 test "multi-select original target observation preview and recovered request retain the same arrays" {
   let plan = choices_write()
   let request = prepare_single_write_request(
