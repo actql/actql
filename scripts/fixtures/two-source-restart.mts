@@ -1,5 +1,4 @@
-// An owned fresh process. The source driver and the pack-once driver supply
-// entry-point URLs; this file and its public acceptance helper stay unchanged.
+// An owned fresh process shared by the source and packed acceptance drivers.
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
@@ -10,20 +9,19 @@ import {basename, resolve} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import {setTimeout as delay} from 'node:timers/promises';
+import type {Client, NodeConnectionOptions, RunReference} from '@actql/node';
 import {canonical, expectedTwoSourceResults, loadTwoSourceFixtures, observeTwoSourceProvider,
   readTwoSourceJournal, exerciseTwoSourcePublicQuery, adoptTwoSourceFixture,
   readCommittedRunSourceEvidence,
   verifyTwoSourceRetained} from './two-source-public-query.mjs';
 
 import {observeCommittedUnstartedRun, withPackedAdoptedHost} from './packed-adopted-source-free.mjs';
-import type {Client, NodeConnectionOptions, RunReference} from '@actql/node';
-
 type Installation = Awaited<ReturnType<typeof import('./two-source-public-query.mjs').installTwoSourceFixtures>>;
 type SubmissionRef = ReturnType<Client['newSubmission']>;
 type Journal = ReturnType<typeof readTwoSourceJournal>;
 type Configuration = {
   root: string; fixtureDirectory: string; installation: Installation;
-  runtime: {sdk: string; duckdbPackage: string};
+  runtime: {duckdbPackage: string};
 };
 type ObservationDetail = {task?: number; ref?: RunReference};
 type CrashReport = {submissionRef: SubmissionRef; ref: RunReference; journal: Journal};
@@ -69,10 +67,7 @@ const adoptedSecondSourceInterruption =
   (stoppedBeforeRightSource && ['cancel-second-boundary', 'recover-cancelled-second'].includes(action));
 const delegatedSourceCase = action === 'combined-crash' || action === 'combined-resume' ||
   action === 'delegated-permit' || action === 'delegated-deny';
-const adoptedAcceptance = action === 'public-success' || action === 'retained' || adoptedRestart || valuesReplay ||
-  adoptedSecondSourceInterruption || delegatedSourceCase;
-const {connect}: Pick<typeof import('@actql/node'), 'connect'> =
-  await import(adoptedAcceptance ? '@actql/node' : runtime.sdk);
+const {connect} = await import('@actql/node');
 const duckdb = createRequire(runtime.duckdbPackage)('@duckdb/node-api');
 const fixture = await loadTwoSourceFixtures(fixtureDirectory);
 const tls = {key: await readFile(resolve(root, 'remote.key')),
