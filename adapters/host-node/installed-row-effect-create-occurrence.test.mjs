@@ -953,9 +953,9 @@ test('actual managed row loop composes the original owned request child without 
 
 // Actual original dispatcher/target-read constructors; permission, Core
 // reservation and provider IO remain explicit ports in this source component.
-test('managed Salesforce read handoff retains exact issuer originals across member metadata and row target phases', async () => {
+test('managed row read handoff retains exact issuer originals across member metadata and row target phases', async () => {
   const member = {kind: 'update', memberIndex: 0, effectId: 'save', resource: 'Account'};
-  const grant = Object.freeze({grant: {}, scope: {operation: 'salesforce:record:observe'}});
+  const grant = Object.freeze({grant: {}, scope: {operation: 'observe'}});
   const decision = {action: 'dispatch'}, approval = {}, credential = {}, calls = [];
   const target = {id: 'original'}, versionCid = cid('a'), current = {};
   const selectedRecipe = captureInstalledEffectPlanRecipe(commonMoon, Object.freeze({
@@ -988,7 +988,10 @@ test('managed Salesforce read handoff retains exact issuer originals across memb
   const owner = {connection: 'crm', site, owned, managedPlanRecipe: selectedRecipe,
     authorization: {authorize: () => decision}};
   const ownerOf = original => {assert.strictEqual(original, member); return owner;};
-  const recipeOf = expression('recipeOf', {ownerOf, controlRecipes: new Map([[selectedRecipe, selectedRecipe]])});
+  const recipeOf = original => {
+    assert.strictEqual(original, member);
+    return selectedRecipe;
+  };
   const physicalOperations = facts => {
     assert.strictEqual(facts.originalAuthorization, grant);
     assert.strictEqual(facts.site, site);
@@ -1025,7 +1028,7 @@ test('managed Salesforce read handoff retains exact issuer originals across memb
     subjectCid: 'subject', rowCount: 1});
   assert.deepEqual(await observe({member, entries: [{target}], current, read: accountRead, physicalOperations,
     operationPhase: 'capture', runInvocationCid: 'run', dispatchRequestCid: 'dispatch'}), observed);
-  assert.deepEqual(calls[2], ['capture-target', 'read', 16]);
+  assert.deepEqual(calls[2], ['capture-target', 'target-read', 16]);
   assert.throws(() => consumed(originalEnvelope, {}, 0), {code: 'ForeignInstalledEffectReadChild'});
   assert.equal(calls.length, 3, 'account original also enters only once');
 });
