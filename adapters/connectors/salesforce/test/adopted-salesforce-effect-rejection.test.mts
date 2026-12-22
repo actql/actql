@@ -12,6 +12,7 @@ import {setTimeout as sleep} from 'node:timers/promises';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import {fileURLToPath} from 'node:url';
 import {connect, type RunReference} from '@actql/node';
+import {getSubmissionOutcome} from '@actql/sdk';
 import * as commonMoon from '../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import * as salesforceMoon from '../../../../_build/js/release/build/connectors/salesforce/host_node/host_node.js';
 import {committedEffectApprovalExit, stopAfterCommittedEffectApproval}
@@ -856,6 +857,50 @@ if (process.argv[2] === 'read-committed-source-update') {
       await cold.close();
       assert.equal(org.seen.length, traffic);
       await assertNoLegacyModelDatabases(directory);
+    });
+  }
+
+  for (const transport of ['local', 'https'] as const) {
+    test(`a nullable Salesforce assignment is refused before admission (${transport})`, async t => {
+      const {mapping, open, org} = await installAdoptedSalesforceUpdate(t, {
+        effectFields: typedSalesforceUpdateFields,
+        sourceProvider: {numberFields: true, temporalFields: true, patchFields: typedSalesforceUpdateFields,
+          storedRecords: typedSalesforceUpdateRecords.map(record => ({...record}))},
+      });
+      const {client, close} = await open(transport);
+      const program = (name: string | null) => typedSalesforceUpdateProgram(mapping.mappingRef, [
+        {id: 'a00000000000001', amount: '1.00', at: '2024-06-01T09:30:00.000Z', name},
+      ], name === null);
+      const traffic = org.seen.length;
+      const submissionRef = client.newSubmission({nonce: 'salesforce-nullable-assignment'});
+      await assert.rejects(client.startSource(program(null), {format: 'json', submissionRef}), error => {
+        assert.ok(error instanceof Error && 'code' in error);
+        assert.equal(error.code, 'SubmissionNotAccepted');
+        const outcome = getSubmissionOutcome(error);
+        assert.equal(outcome?.kind, 'not_accepted');
+        assert.deepEqual(outcome.problem, {code: 'ClientProgramRejected', classification: 'operation_failed'});
+        assert.deepEqual(outcome.submissionRef, submissionRef);
+        return true;
+      });
+      const refused = await client.lookupSubmission(submissionRef);
+      assert.equal(refused.kind, 'not_accepted');
+      assert.deepEqual(refused.problem, {code: 'ClientProgramRejected', classification: 'operation_failed'});
+      assert.deepEqual((await client.checkpoints()).items, []);
+      assert.equal(org.seen.length, traffic);
+      await close();
+
+      const cold = await open(transport === 'local' ? 'https' : 'local');
+      assert.deepEqual(await cold.client.lookupSubmission(submissionRef), refused);
+      assert.equal(org.seen.length, traffic);
+      const validRef = cold.client.newSubmission({nonce: 'salesforce-required-assignment'});
+      const accepted = await cold.client.startSource(program('one'), {format: 'json', submissionRef: validRef});
+      const held = await accepted.status();
+      assert.equal(held.status, 'waiting_checkpoint');
+      const found = await cold.client.lookupSubmission(validRef);
+      assert.equal(found.kind, 'ready');
+      assert.deepEqual(found.admission.ref, accepted.ref);
+      assert.equal(org.seen.filter(item => item.method === 'PATCH' || item.method === 'POST').length, 0);
+      await cold.close();
     });
   }
 

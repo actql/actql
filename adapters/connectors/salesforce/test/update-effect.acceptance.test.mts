@@ -14,12 +14,10 @@ import {publishInstalledEffect} from '../../../host-node/installed-effect.mjs';
 import {DatabaseSync} from 'node:sqlite';
 import {failFirstCombinedJournalClose} from '../../../site-node/combined-journal-close.fixture.mjs';
 import test, {type TestContext} from 'node:test';
-import type {RunReference, RunState, SubmissionOutcome} from '../../../../packages/sdk/index.mjs';
+import type {RunReference, RunState} from '../../../../packages/sdk/index.mjs';
 import type {createInstalledHostShutdown} from '../../../host-node/installed-host-cleanup.mjs';
 import {getSubmissionOutcome, signCheckpointAnswer} from '../../../../packages/sdk/index.mjs';
 import {effectProgram} from './installed-salesforce-provider.fixture.mjs';
-import {typedSalesforceUpdateRecords} from './salesforce-effect-site.fixture.mjs';
-import {typedSalesforceUpdateFields, typedSalesforceUpdateProgram} from './read-compute-effect.program.fixture.mjs';
 import {approveHeldSet, readComputeEffectInstallation, signer, waitFor} from
   './read-compute-effect.fixture.mjs';
 
@@ -243,27 +241,6 @@ test('a published Salesforce installation sends immediately without opening lega
   assert.equal(setup.writes().length, 1);
   await reopened.close();
 });
-
-test('a nullable source for a non-nullable field is refused at submission',
-  async t => {
-    const setup = await readComputeEffectInstallation(t, {
-      records: typedSalesforceUpdateRecords,
-      writes: [{resource: 'Test_Record__c', kind: 'update', fields: typedSalesforceUpdateFields}],
-      org: {numberFields: true, temporalFields: true, patchFields: typedSalesforceUpdateFields}});
-    const host = await setup.openHost();
-    const client = await host.as('owner-token');
-    await assert.rejects(client.startSource(typedSalesforceUpdateProgram(setup.mappingRef, [
-      {id: 'a00000000000001', amount: '1.00',
-        at: '2024-06-01T09:30:00.000Z', name: null}], true),
-    {format: 'json', submissionRef: client.newSubmission({nonce: 'update-null-name'})}),
-    error => {
-      assert.equal((error as {code?: string}).code, 'SubmissionNotAccepted');
-      assert.deepEqual((getSubmissionOutcome(error) as Extract<SubmissionOutcome, {kind: 'not_accepted'}>).problem,
-        {code: 'ClientProgramRejected', classification: 'operation_failed'});
-      return true;
-    });
-    assert.equal(setup.writes().length, 0);
-  });
 
 test('a rejected write fails the Set and halts the rows after it',
   async t => {
