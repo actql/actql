@@ -1,70 +1,43 @@
 // Host-owned physical source installation. Programs select a checked Catalog
 // source; they cannot provide a file path, account grant, or transport policy.
-import {randomUUID} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
-import {setImmediate as yieldEventLoop} from 'node:timers/promises';
 import {checked} from '../host-common/runtime-result.mjs';
 import {runtimeField} from '../host-common/compiler-binding.generated.mjs';
-import {startInstalledRowRun} from './installed-row-run.mjs';
 import {ExecutionAuthorizationError} from '../host-common/authorization-gate.mjs';
-import {AcquisitionOpenError, acquisitionFailure} from '../host-common/acquisition-outcome.mjs';
 import {contentCid} from './local-account-config.mjs';
 import {duckDBPhysicalTarget} from './duckdb-physical-target.mjs';
 import {validInstallationBinding} from './ordinary-source-binding.mjs';
 import {installedConnectors} from '../connectors-builtin/installations.generated.mjs';
 import {INSTALLED_DUCKDB_SOURCE_VERSION} from './installed-duckdb-profile.mjs';
 import {computePhysicalCapacity} from '../connectors/duckdb/node/physical-capacity.mjs';
-import {loadDuckDBCooperativeSource, loadDuckDBSession} from '../connectors/duckdb/node/native-runtime.mjs';
+import {loadDuckDBSession} from '../connectors/duckdb/node/native-runtime.mjs';
 import {assertInstalledSourceConstruction, retainInstalledSourceConstruction, closeInstalledSourceConstruction, readInstalledSourceAcquisitionContract} from './installed-host-services.mjs';
-import {openCapturedDuckDBSource, prepareCapturedDuckDBSource, prepareRetainedCapturedDuckDBSource,
+import {prepareCapturedDuckDBSource, prepareRetainedCapturedDuckDBSource,
   capturedDuckDBConfiguration, capturedDuckDBPhysicalCapacity,
   capturedDuckDBPendingCapacity, capturedDuckDBRequirement} from
   './captured-duckdb-source.mjs';
 export {INSTALLED_DUCKDB_SOURCE_VERSION, checkInstalledDuckDBSourceProfile,
   installDuckDBSourceProfile, loadInstalledDuckDBSource} from './installed-duckdb-profile.mjs';
 
-import type {WholeSourcePhysicalCommand} from '../connectors/duckdb/node/cooperative-source.mjs';
 import type {installDuckDBSourceProfile} from './installed-duckdb-profile.mjs';
 
 type Profile = Awaited<ReturnType<typeof installDuckDBSourceProfile>>;
 type CaptureInput = Parameters<typeof prepareCapturedDuckDBSource>[0];
-type CaptureOpen = Parameters<typeof openCapturedDuckDBSource>[0];
 type RetainedInput = Parameters<typeof prepareRetainedCapturedDuckDBSource>[0];
 type CapturePreparation = Awaited<ReturnType<typeof prepareCapturedDuckDBSource>>;
 type Occurrence = NonNullable<CaptureInput['occurrence']> & Readonly<{computeTask?: number}>;
 type SourceAccess = CaptureInput['sourceAccess'];
 type WholeAccess = SourceAccess & Required<Pick<SourceAccess, 'authorization'>>;
-type WholeReadReply = Readonly<{ok: true; result: unknown}> | Readonly<{ok: false; cause: unknown}>;
-type WholeSourceCommand = (sql: string,
-  page: (fields: string, columns: string, rows: number) => Promise<WholeReadReply>) =>
-  ReturnType<WholeSourcePhysicalCommand>;
-type WholeSourceReadPort = (grant: object, read: (command: WholeSourceCommand) => Promise<WholeReadReply>,
-  start: () => unknown, charge: (bytes: bigint) => unknown) => Promise<unknown>;
-
-function checkedWholeRead(reply: WholeReadReply) {
-  if (!reply.ok) throw reply.cause;
-  return checked(reply.result);
-}
-
 type Runtime = CaptureInput['moon'] & Readonly<{
   clientProgramDuckDBWholeSourcePageDepth(): number;
   clientProgramInstalledSourceReadRetire(read: unknown): unknown;
   clientProgramInstalledSourceReadCheckCurrent(read: unknown): unknown;
-  clientProgramInstalledSourceReadCheckLedger(read: unknown, ledger: unknown): unknown;
   clientProgramInstalledManagedDuckDBWholeSourceRead(run: unknown, owner: unknown,
     identity: unknown, capacity: unknown): unknown;
   clientProgramWholeSourceFacts(acquisition: unknown): readonly unknown[] | undefined;
   clientProgramWholeSourceInputIdentity(owner: unknown, source: unknown): unknown;
-  clientProgramRowSourceBeginWithPageLimits(run: unknown, maxBytes: number,
-    maxNodes: number, maxDepth: number, maxPageRows: number, maxCaptureRows: number,
-    referenceIssuer?: unknown): unknown;
   clientProgramDuckDBStaticSourceOrder?(capacity: unknown, schema: string, table: string,
     sqlBytes: number, work: number): unknown;
-  clientProgramReadDuckDBWholeSource(prepared: unknown, run: unknown, acquisition: unknown, capacity: unknown,
-    schema: string, table: string, maxSqlBytes: number, maxRows: number, maxCells: bigint, maxBytes: bigint,
-    grant: () => Promise<object>, physical: WholeSourceReadPort, verifyRead: () => Promise<void>, stopped: () => boolean): Promise<WholeReadReply>;
-  clientProgramFinishDuckDBOrderedRead(read: unknown, original: unknown): unknown;
-  clientProgramDrainDuckDBOrderedRead(read: unknown, yieldTurn: () => Promise<void>): Promise<unknown>;
   clientProgramSelectedSourceInputRef(selection: unknown): string | undefined;
   clientProgramPrepareDuckDBWholeSourceCapacity(owner: unknown, selection: unknown, contracts: unknown, registration: string,
     maxRows: number, maxBytes: number, maxNodes: number, maxDepth: number, maxPageRows: number): unknown;
@@ -107,11 +80,10 @@ type RetainedRead = OriginalIdentity & Readonly<{
   wholeInput?: false; physicalBinding: Prepared['physicalBinding'];
   binding: Binding; captureCapacity: unknown; retainedOnly: boolean;
 }>;
-type RowSession = ReturnType<typeof startInstalledRowRun>;
 type WholeReadState = {
   read: unknown; source: unknown; acquisition: unknown; capacity: unknown; retired: boolean;
   checkedOwner: unknown; requestIdentity: unknown; managedRun: unknown; occurrence: Occurrence;
-  sourceAccess: WholeAccess; session?: RowSession;
+  sourceAccess: WholeAccess;
 };
 type WholeRead = WholeReadState & Readonly<{
   wholeInput: true; retainedOnly: false;
@@ -128,15 +100,10 @@ type PreparationInput = Pick<CaptureInput, 'preparedEffect' | 'registry' | 'valu
   preparedProgram?: object; sourceAccess: WholeAccess | undefined; occurrence: Occurrence;
   managedRun?: unknown; preparedSource?: WholePreparation;
 }>;
-type OpenInput = Pick<CaptureOpen, 'preparedProgram' | 'preparedEffect' | 'registry' | 'values' |
-  'fragment' | 'ordered' | 'signal' | 'reportAcquisitionFailure' | 'occurrence' | 'ledger' |
-  'retainedRelationOutput'> & Readonly<{sourceAccess: SourceAccess; preparedSource?: Prepared}>;
-type CleanupHandle = Readonly<{retry(): unknown; status(): Readonly<{pending: boolean}>}>;
-
 const cidPattern = /^sha256:[0-9a-f]{64}$/u;
 
 // The known builtin constructor, selected only by the bound Host factory.
-// Its Query/native-acquisition behavior remains the original implementation.
+// This adapter retains profile metadata for existing configuration readers.
 export async function createInstalledDuckDBSource(profile: Profile, moon: Runtime,
   {root, principalId, sourceInitialization, environment, installation}: InstallOptions) {
   if (sourceInitialization !== undefined) {
@@ -211,8 +178,7 @@ export async function createInstalledDuckDBSource(profile: Profile, moon: Runtim
   };
   const retireWhole = (original: WholeReadState) => {
     if (original.retired) return;
-    if (original.session !== undefined) original.session.close();
-    else checked(moon.clientProgramInstalledSourceReadRetire(original.read));
+    checked(moon.clientProgramInstalledSourceReadRetire(original.read));
     original.retired = true; wholeReads.delete(original);
   };
   const prepareWhole = async (facts: PreparationInput & Readonly<{preparedProgram: object}>) => {
@@ -224,7 +190,7 @@ export async function createInstalledDuckDBSource(profile: Profile, moon: Runtim
     }
     if (facts.preparedSource !== undefined) {
       const original = preparations.get(facts.preparedSource);
-      if (!original?.wholeInput || original.retired || original.session !== undefined ||
+      if (!original?.wholeInput || original.retired ||
           original.checkedOwner !== preparedProgram || original.requestIdentity !== requestIdentity ||
           original.managedRun !== managedRun || original.capacity !== selected.capacity ||
           original.occurrence.stage !== occurrence.stage || original.occurrence.input !== occurrence.input ||
@@ -275,90 +241,6 @@ export async function createInstalledDuckDBSource(profile: Profile, moon: Runtim
     } catch (cause) {
       try {retireWhole(original);} catch { /* Same original remains with this Source owner. */ }
       throw cause;
-    }
-  };
-  const openWhole = async (options: OpenInput & Readonly<{captureOnly?: boolean}>) => {
-    const original = preparations.get(options.preparedSource as object);
-    const occurrence = options.occurrence ?? original?.occurrence;
-    if (original === undefined || !original.wholeInput || original.retired || original.session !== undefined ||
-        original.checkedOwner !== options.preparedProgram || original.sourceAccess !== (options.sourceAccess ?? profile.sourceAccess) ||
-        original.occurrence.stage !== occurrence!.stage || original.occurrence.input !== occurrence!.input ||
-        original.occurrence.task !== occurrence!.task || options.ledger === undefined) {
-      throw new TypeError('InstalledSourcePreparationMismatch');
-    }
-    const verifyRead = async () => {
-      const decision = await authorizeWhole(original.sourceAccess, options.signal);
-      if (decision.action !== 'dispatch') throw new ExecutionAuthorizationError(decision);
-      checked(moon.clientProgramInstalledSourceReadCheckCurrent(original.read));
-    };
-    let rowSession: RowSession | undefined;
-    let nativeStarted = false, nativeStopped = false;
-    const state: Parameters<RowSession['closeAfterFailure']>[0] = {closeFailed: false};
-    try {
-      await verifyRead();
-      checked(moon.clientProgramInstalledSourceReadCheckLedger(original.read, options.ledger));
-      rowSession = startInstalledRowRun({moon: moon as Parameters<typeof startInstalledRowRun>[0]['moon'], acquisition: original.acquisition, nonce: `duckdb-whole-${randomUUID()}`,
-        ledger: options.ledger, originalRead: original.read, wholeInput: true,
-        capacity: {transferBytes: wholePhysical.transferBytes, executionBytes: wholePhysical.executionBytes}});
-      original.session = rowSession;
-      current(); options.signal?.throwIfAborted();
-      const run = rowSession.run;
-      checked(moon.clientProgramRowSourceBeginWithPageLimits(run, wholeLimits!.maxBytes, wholeLimits!.maxPageNodes, wholeLimits!.maxPageDepth,
-        wholeLimits!.maxPageRows, wholeLimits!.maxRows));
-      const {authorizeLocalDatabase, readCooperativeDuckDBWholeSource} = await loadDuckDBCooperativeSource();
-      const transport = profile.wholeSourceTransportLimits;
-      const orderedRead = checkedWholeRead(await moon.clientProgramReadDuckDBWholeSource(
-        options.preparedProgram, run, original.acquisition, original.capacity, profile.schema, profile.table,
-        transport.maxSqlBytes, transport.maxRows, BigInt(transport.maxCells!), BigInt(transport.maxTransportBytes!),
-        async () => {
-          const grant = await authorizeLocalDatabase(profile.database, original.sourceAccess);
-          current(); options.signal?.throwIfAborted();
-          return grant;
-        },
-        async (grant, read, start, charge) => {
-          const {value} = await readCooperativeDuckDBWholeSource(grant, transport,
-            async command => checkedWholeRead(await read((sql, page) =>
-              command(sql, async (fields, columns, rows) => checkedWholeRead(await page(fields, columns, rows))))),
-            options.signal, {
-              started() {checked(start()); nativeStarted = true;},
-              chargeTransfer(bytes) {checked(charge(BigInt(bytes)));},
-              settled(confirmed) {
-                nativeStopped = confirmed;
-                if (nativeStopped) rowSession!.confirmTransportStopped();
-              },
-            });
-          return value;
-        }, verifyRead, () => !nativeStarted || nativeStopped));
-      await verifyRead();
-      const completed = await rowSession.complete({owner: {checkedOwner: original.checkedOwner,
-        occurrence: original.occurrence, effectful: false, wholeInput: true,
-        providerCaptureCapacity: original.capacity}, prepared: options.preparedSource!,
-      registry: options.registry, values: options.values, fragment: options.fragment, ordered: options.ordered,
-      retainedRelationOutput: options.retainedRelationOutput ?? false, signal: options.signal,
-      currentRead: verifyRead, captureOnly: options.captureOnly ?? false});
-      // The original dispatch caller immediately retains this same capture.
-      // Keep only unreturned/pending children in the Source's fallback bag.
-      if (orderedRead !== undefined) checked(
-        moon.clientProgramFinishDuckDBOrderedRead(orderedRead, completed.capture.originalCapture?.()));
-      wholeReads.delete(original);
-      if (orderedRead === undefined) return completed;
-      return Object.freeze({...completed, async close() {
-        checked(await moon.clientProgramDrainDuckDBOrderedRead(orderedRead, yieldEventLoop));
-        return completed.close();
-      }});
-    } catch (cause) {
-      const handle = (cause as {cleanupHandle?: CleanupHandle} | null | undefined)?.cleanupHandle;
-      const recovery = handle === undefined ? undefined : Object.freeze({
-        async cleanup() {await handle.retry();return !handle.status().pending;},
-        cleanupPending: () => handle.status().pending,
-      });
-      if (rowSession !== undefined) rowSession.closeAfterFailure(state, recovery);
-      if (state.closeFailed) {
-        const failure = new AcquisitionOpenError(cause, 'unknown', state.recovery);
-        options.reportAcquisitionFailure?.(failure); throw failure;
-      }
-      const failure = acquisitionFailure(cause, nativeStarted ? 'stopped' : 'not_started');
-      options.reportAcquisitionFailure?.(failure); throw failure;
     }
   };
   function wholeSourceCapacity({preparedProgram, sourceSelection, installedContracts}: Readonly<{
@@ -525,25 +407,6 @@ export async function createInstalledDuckDBSource(profile: Profile, moon: Runtim
         {checkedOwner: preparedEffect ?? preparedProgram, requestIdentity, managedRun,
           occurrence: prepared.occurrence});
       return prepared;
-    },
-    open: ({preparedProgram, preparedEffect, registry, values, fragment, ordered,
-      sourceAccess, signal, preparedSource, reportAcquisitionFailure, occurrence, ledger,
-      retainedRelationOutput}: OpenInput) => {
-      current();
-      if (preparations.get(preparedSource as object)?.wholeInput) return openWhole({preparedProgram, preparedEffect,
-        registry, values, fragment, ordered, sourceAccess, signal, preparedSource, reportAcquisitionFailure,
-        occurrence, ledger, retainedRelationOutput});
-      return openCapturedDuckDBSource({
-      ...common, preparedProgram, preparedEffect, registry, values, fragment, ordered,
-      sourceAccess, transportLimits: profile.transportLimits, signal,
-      preparedSource: preparedSource as CapturePreparation | undefined, reportAcquisitionFailure, occurrence, ledger,
-      retainedRelationOutput});
-    },
-    openCapture(options: OpenInput) {
-      // The existing native opener already omits its standalone Host when
-      // borrowing this Ledger. Capture-only must never select a fresh Ledger.
-      if (options.ledger === undefined) throw new TypeError('InstalledSourceCaptureLedgerUnavailable');
-      return adapter.open(options);
     },
     close() {
       if (closed) return;

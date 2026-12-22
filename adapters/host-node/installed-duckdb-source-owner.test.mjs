@@ -350,16 +350,14 @@ for (const kind of ['backing-refusal', 'original-Account']) {
   });
 }
 
-test('native capture-only entry forwards the same original Ledger and acquisition promise', async () => {
-  const capture = {}, completion = Promise.resolve(capture), calls = [];
+test('Whole Source preparation rejects an absent, foreign or stale installation', async () => {
   const authorization = Object.freeze({close() {assert.strictEqual(this, authorization); return true;}});
   const profile = {environmentWire: '{"connector_catalogs":[]}', database: '/UNOPENED/original.duckdb',
     schema: 'main', table: 'records', sourceRef: 'source:original', sourceAccess: {authorization},
     transportLimits: {}, acquisitionPlanning: {}};
   const moon = {};
   const construct = await nativeConstructor({loadDuckDBSession() {}, readFile,
-    contentCid, duckDBPhysicalTarget,
-    openCapturedDuckDBSource(options) {calls.push(options); return completion;}});
+    contentCid, duckDBPhysicalTarget});
   const adapter = await construct(profile, moon, {root: '/UNOPENED/original', principalId: 'fixture'});
   assert.throws(() => adapter.managedWholeSourceCapacity({}), /InstalledSourceRegistrationMismatch/);
   const foreign = await construct(profile, moon, {root: '/UNOPENED/original', principalId: 'fixture',
@@ -370,22 +368,13 @@ test('native capture-only entry forwards the same original Ledger and acquisitio
   const stale = await construct(profile, moon, {root: '/UNOPENED/original', principalId: 'fixture',
     installation: {registration: original.registration, revision: original.registration + '/0.0'}});
   assert.throws(() => stale.managedWholeSourceCapacity({}), /InstalledSourceRegistrationMismatch/);
-  const ledger = {}, preparedProgram = {}, preparedSource = {}, signal = new AbortController().signal;
-  const options = {preparedProgram, preparedSource, sourceAccess: profile.sourceAccess, ledger, signal};
-  assert.strictEqual(adapter.openCapture(options), completion);
-  assert.equal(calls.length, 1);
-  assert.strictEqual(calls[0].ledger, ledger);
-  assert.strictEqual(calls[0].preparedProgram, preparedProgram);
-  assert.strictEqual(calls[0].preparedSource, preparedSource);
-  assert.strictEqual(calls[0].sourceAccess, profile.sourceAccess);
-  assert.strictEqual(calls[0].signal, signal);
-  assert.strictEqual(await completion, capture);
-  assert.throws(() => adapter.openCapture({...options, ledger: undefined}), /InstalledSourceCaptureLedgerUnavailable/);
-  adapter.close();
-  assert.throws(() => adapter.openCapture(options), /InstalledSourceReaderNotCurrent/);
-  assert.equal(calls.length, 1, 'neither missing Ledger nor retired Source can reopen the original');
+  for (const candidate of [adapter, foreign, stale]) {
+    assert.equal(candidate.open, undefined);
+    assert.equal(candidate.openCapture, undefined);
+    assert.equal(candidate.openPhysicalCapture, undefined);
+    candidate.close();
+  }
 });
-
 
 test('retained native Query metadata preserves its exact Plan and Request through capture capacity', async () => {
   // Actual constructor/private preparation map with explicit semantic ports;
