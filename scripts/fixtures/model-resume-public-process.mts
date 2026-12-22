@@ -47,6 +47,7 @@ type FixtureArguments = {
   signBeforeExpiry?: boolean;
   usageOverflowInput?: string;
   permitCancellation?: boolean;
+  withdrawAccountAfterSave?: boolean;
   recoveryCommitMode?: 'lost-after' | 'unreadable';
   expectedModelUnknown?: boolean; assertModelInputReleased?: boolean; expectedPriorCalls?: number;
   providerReplyLoss?: string; commitLoss?: 'before' | 'after'; legacyFence?: boolean;
@@ -631,7 +632,9 @@ if (changePreparationAuthority) {
     return result;
   };
 }
-if (phase === 'cancel-recovery-commit-refused') {
+const withdrawSuccessfulStopAccount = phase === 'ordinary-model-stop' && options.withdrawAccountAfterSave === true;
+let stopAccount: 'current' | 'saved' | 'withdrawn' | 'denied' | 'restored' = 'current';
+if (phase === 'cancel-recovery-commit-refused' || withdrawSuccessfulStopAccount) {
   let pendingRead = false;
   let readingRecovery = false;
   if (options.recoveryCommitMode === 'unreadable') {
@@ -650,20 +653,33 @@ if (phase === 'cancel-recovery-commit-refused') {
     };
   }
   DatabaseSync.prototype.exec = function(sql) {
+    const successfulStopJournal = withdrawSuccessfulStopAccount &&
+      this.location() === path('host/state/client.sqlite3');
+    if (successfulStopJournal && stopAccount === 'saved' && sql === 'BEGIN IMMEDIATE') {
+      const outcome = originalSqliteExec.call(this, sql);
+      stopAccount = 'withdrawn';
+      return outcome;
+    }
     if (sql === 'BEGIN' && pendingRead) {
       pendingRead = false;
       readingRecovery = true;
     } else if (sql === 'ROLLBACK' || sql === 'COMMIT') {
       readingRecovery = false;
     }
-    // Fail only the recovered failure's physical COMMIT, after Core has
-    // checked the stopped settlement and prepared its failed Run update.
-    // Leave the real public cancellation and its possible stop write alone.
+    // The successful case lets the original Save and receipt observation
+    // finish with their Account. The next Write must recheck its own Account.
     if (sql === 'COMMIT' &&
+        (!withdrawSuccessfulStopAccount || successfulStopJournal && stopAccount === 'current') &&
         (options.recoveryCommitMode !== 'lost-after' || recoveryCommitRefusals === 0) &&
         this.prepare("SELECT 1 FROM sqlite_schema WHERE name = 'actql_records'").get() !== undefined &&
         this.prepare(`SELECT 1 FROM actql_records WHERE namespace = 'client_submitted_intents'
-          AND json_extract(json_extract(CAST(body AS TEXT), '$.run_state_key'), '$.status') = 'failed'`).get() !== undefined) {
+          AND json_extract(json_extract(CAST(body AS TEXT), '$.run_state_key'), '$.status') = ?`)
+          .get(withdrawSuccessfulStopAccount ? 'succeeded' : 'failed') !== undefined) {
+      if (withdrawSuccessfulStopAccount) {
+        const outcome = originalSqliteExec.call(this, sql);
+        stopAccount = 'saved';
+        return outcome;
+      }
       const committed = options.recoveryCommitMode === 'lost-after';
       if (committed) originalSqliteExec.call(this, sql);
       if (options.recoveryCommitMode === 'unreadable') pendingRead = true;
@@ -945,6 +961,10 @@ const execute = async () => { try {
         realization: acquired ? 'duckdb-acquired' : 'source-free-values',
         currentAccount(principal) {
           if (principal !== owner || (!opening && phase === 'missing-account-review')) return;
+          if (stopAccount === 'withdrawn' || stopAccount === 'denied') {
+            stopAccount = 'denied';
+            return;
+          }
           return readFileSync(path('host/source/account.json'));
         },
         observe: checkpointAuthorization.observe}});
@@ -1272,6 +1292,7 @@ const execute = async () => { try {
   }
   if (phase === 'ordinary-model-stop' || phase === 'ordinary-model-stop-cold') {
     const signal = AbortSignal.timeout(15_000);
+    const physicalStop = options.withdrawAccountAfterSave ? 'unknown' : 'confirmed';
     let expectedRevision: number;
     if (successfulStopPeer !== undefined) {
       const submissionRef = client!.newSubmission({nonce: 'ordinary-model-stop'});
@@ -1286,10 +1307,15 @@ const execute = async () => { try {
         assert.equal(before.status, 'running');
         assert.ok(before.control);
         assert.equal(before.control.physical_stop, 'unknown');
-        expectedRevision = before.control.revision + 1;
+        expectedRevision = before.control.revision + (options.withdrawAccountAfterSave ? 0 : 1);
         successfulStopPeer.release.resolve();
         run = await starting;
         assert.deepEqual(run.ref, running.ref);
+        if (withdrawSuccessfulStopAccount) {
+          assert.equal(stopAccount, 'denied');
+          await assert.rejects(run.status({signal}), {code: 'ClientConnectionDenied'});
+          stopAccount = 'restored';
+        }
         save('run.json', run.ref);
         save('stop-revision.json', expectedRevision);
       } finally {
@@ -1303,9 +1329,20 @@ const execute = async () => { try {
     const state = await run.status({signal});
     assert.equal(state.status, 'succeeded');
     assert.equal(state.result_available, true);
-    assert.deepEqual(state.control, {cancellation_requested: false, physical_stop: 'confirmed', revision: expectedRevision});
+    let control = state.control;
+    if (options.withdrawAccountAfterSave) {
+      // A saved success without a stop receipt may omit control from status.
+      // Inspect projects the current control revision from the retained Run.
+      assert.equal(state.control?.physical_stop ?? 'unknown', 'unknown');
+      const inspected = (await run.inspect({signal})).run_state;
+      assert.equal(inspected.run_id, state.run_id);
+      assert.equal(inspected.status, 'succeeded');
+      assert.equal(inspected.control_revision, expectedRevision);
+      control = inspected.legacy_state?.control;
+    }
+    assert.deepEqual(control, {cancellation_requested: false, physical_stop: physicalStop, revision: expectedRevision});
     assert.deepEqual((await run.status({signal})).control, state.control);
-    output({runId: state.run_id, control: state.control, rows: await run.result('answer').all({signal})});
+    output({runId: state.run_id, control, rows: await run.result('answer').all({signal})});
     return;
   }
   if (phase === 'ordinary-owner-cancel') {
@@ -1592,7 +1629,8 @@ const execute = async () => { try {
     server.closeAllConnections();
     await new Promise(resolve => server!.close(resolve));
   }
-  await host?.close();
+  const closeHost = await host?.close();
+  if (options.withdrawAccountAfterSave) assert.deepEqual(closeHost, {pending: false});
   if (provider !== undefined) {
     const peer = provider.server;
     peer.closeAllConnections();
@@ -1600,7 +1638,7 @@ const execute = async () => { try {
   }
   if (host !== undefined && hostObservation !== undefined) assert.equal(hostObservation.status()?.closed, true);
   if (options.commitLoss !== undefined || options.sourceCaptureCommitLoss === true ||
-      options.sourceCaptureStop !== undefined || phase === 'cancel-recovery-commit-refused')
+      options.sourceCaptureStop !== undefined || phase === 'cancel-recovery-commit-refused' || withdrawSuccessfulStopAccount)
     DatabaseSync.prototype.exec = originalSqliteExec;
   if (phase === 'refuse-stopped-settlement' || options.recoveryCommitMode === 'unreadable')
     DatabaseSync.prototype.prepare = originalSqlitePrepare;

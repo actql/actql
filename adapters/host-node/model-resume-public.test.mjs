@@ -1036,6 +1036,18 @@ for (const transport of ['local', 'https']) {
   });
 }
 
+test('public Model https: closing a saved Result survives withdrawal of its Account', async t => {
+  const f = await fixture(t, {transport: 'https', immediate: true, adopted: true, withdrawAccountAfterSave: true});
+  const completed = f.phase('ordinary-model-stop');
+  assert.deepEqual(completed.rows, expectedRows());
+  assertSends(f, ['alpha']);
+  const cold = f.phase('ordinary-model-stop-cold');
+  assertSameRun(completed, cold);
+  assert.deepEqual(cold.control, completed.control);
+  assert.deepEqual(cold.rows, completed.rows);
+  assertSends(f, ['alpha']);
+});
+
 test('public Model local: ordinary Local lets the owner cancel without run/cancel', async t => {
   const f = await fixture(t, {immediate: true, adopted: true});
   const report = f.phase('ordinary-owner-cancel');
