@@ -1851,15 +1851,16 @@ async function delegatedInstallation(t: TestContext, options?: InstallationOptio
   return setup;
 }
 
-async function openCombinedSourceJournal(root: string) {
-  const host = join(root, 'state');
+async function assertCombinedSourceJournalPaths(host: string) {
   for (const file of ['requests/client-requests.sqlite3', 'checkpoints/journal/checkpoint-journal.sqlite3',
     'state/effects/ledger/effect-ledger.sqlite3', 'publication/delivery-attempts.sqlite3',
     'checkpoints/private-store/delivery-attempts.sqlite3']) {
     await assert.rejects(access(join(host, file)), {code: 'ENOENT'});
   }
   const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
-  return new DatabaseSync(join(host, stateDirectory, journalDatabaseFile), {readOnly: true});
+  const journal = join(host, stateDirectory, journalDatabaseFile);
+  await access(journal);
+  return journal;
 }
 
 test('new epoch Salesforce read delegation fails before provider work', async t => {
@@ -1877,7 +1878,8 @@ test('new epoch Salesforce read delegation fails before provider work', async t 
     assert.equal(Object.hasOwn(outcome, 'admission'), false);
     return true;
   });
-  const journal = await openCombinedSourceJournal(setup.root);
+  const journal = new DatabaseSync(await assertCombinedSourceJournalPaths(join(setup.root, 'state')),
+    {readOnly: true});
   try {
     assert.equal(journal.prepare(`SELECT COUNT(*) AS n FROM actql_records
       WHERE namespace IN ('client_runs', 'client_checkpoint_id_index', 'client_source_acquisition_originals')
@@ -2448,57 +2450,64 @@ test('Salesforce preparation owns its occurrence across caller mutation', async 
   }
 });
 
-test('acquisition-only Named Result keeps the same Salesforce scan and authored residual', async t => {
-  const setup = await installation(t);
-  await setup.publish();
-  const observations: Observation[] = [];
-  const authorization = checkpointAuthorization({
-    observe(name: string, detail: ObservationDetails) { observations.push({name, detail}); },
+testAdoptedSource('acquisition-only Named Result keeps the same Salesforce scan and authored residual',
+  async (t, transport) => {
+    const setup = await installation(t);
+    await setup.publish();
+    const {directory} = await setup.adopt();
+    const observe: {name: Parameters<LocalRunObserver>[0]; ref: RunReference}[] = [];
+    const {client, close} = await setup.openAdopted(transport, (name, {ref}) => observe.push({name, ref}));
+    const providerBefore = setup.org.seen.length;
+    const queriesBefore = setup.queries().length;
+    // The later Compute stage is removed. The original Name filter and
+    // selected fields still contribute to the root Result.
+    const input = JSON.parse(program);
+    input.id = 'issue324-acquisition-result';
+    input.stages = [input.stages[0]];
+    input.results.records.from.stage = 'acquire';
+    const submissionRef = client.newSubmission({nonce: 'issue324-acquisition-result'});
+    const execution = await client.startSource(JSON.stringify(input), {format: 'json', submissionRef});
+    const state = await execution.wait();
+    assert.equal(state.status, 'succeeded', JSON.stringify(state));
+    const expected = [
+      {Id: 'a00000000000001', Name: 'record-1', External_Key__c: 'key-1'},
+      {Id: 'a00000000000003', Name: 'record-3', External_Key__c: 'key-3'},
+    ];
+    const compare = (a: Record<string, unknown>, b: Record<string, unknown>) =>
+      (a.Id as string).localeCompare(b.Id as string);
+    assert.deepEqual((await execution.result('records').all()).sort(compare), expected);
+    assert.equal(setup.queries().length - queriesBefore, 1);
+    const providerRequests = setup.org.seen.slice(providerBefore).map(value =>
+      decodeURIComponent(value.path!).split('?')[0]);
+    assert.deepEqual(providerRequests, [
+      '/services/data/v62.0/sobjects/Test_Record__c/describe',
+      '/services/data/v62.0/sobjects/Test_Record__c/describe',
+      '/services/data/v62.0/query',
+    ]);
+    const explanation = await execution.explain();
+    assert.deepEqual(explanation.run_ref, execution.ref);
+    const attempts = explanation.execution_attempts;
+    assert.ok(attempts);
+    assert.equal(attempts.length, 1);
+    const [attempt] = attempts;
+    assert.ok(attempt);
+    assert.equal(attempt.task, 0);
+    assert.equal(attempt.attempt, 1);
+    assert.equal(attempt.logical_step_ids.length, 2);
+    assert.deepEqual(attempt.candidates.filter(candidate => candidate.state === 'selected'),
+      [{registration: 'local', state: 'selected'}]);
+    await close();
+    assert.deepEqual(observe, ['physical_start_reserved', 'dispatch_cleanup_completed']
+      .map(name => ({name, ref: execution.ref})));
+    await assertCombinedSourceJournalPaths(directory);
+    const requests = setup.org.seen.length;
+    const reopened = await setup.openAdopted(transport === 'local' ? 'https' : 'local');
+    const attached = await reopened.client.attach(execution.ref);
+    assert.deepEqual(attached.ref, execution.ref);
+    assert.deepEqual((await attached.explain()).execution_attempts, attempts);
+    assert.deepEqual((await attached.result('records').all()).sort(compare), expected);
+    assert.equal(setup.org.seen.length, requests);
   });
-  const {client, close} = await setup.open({authorization});
-  t.after(close);
-  const providerBefore = setup.org.seen.length;
-  const queriesBefore = setup.queries().length;
-  // The declared bounded snapshot request remains unchanged. Only the later
-  // Compute stage is removed; the original Name filter and three fields must
-  // now run in the selected whole-input Plan before this same root Result.
-  const input = JSON.parse(program);
-  input.id = 'issue324-acquisition-result';
-  input.stages = [input.stages[0]];
-  input.results.records.from.stage = 'acquire';
-  const submissionRef = client.newSubmission({nonce: 'issue324-acquisition-result'});
-  const execution = await client.startSource(JSON.stringify(input), {format: 'json', submissionRef});
-  const state = await execution.wait();
-  assert.equal(state.status, 'succeeded', JSON.stringify({status: state.status,
-    nextAction: state.next_action?.kind, code: state.terminal_error?.code}));
-  assert.deepEqual((await execution.result('records').all()).sort((a, b) => (a.Id as string).localeCompare(b.Id as string)), [
-    {Id: 'a00000000000001', Name: 'record-1', External_Key__c: 'key-1'},
-    {Id: 'a00000000000003', Name: 'record-3', External_Key__c: 'key-3'},
-  ]);
-  assert.equal(setup.queries().length - queriesBefore, 1);
-  const providerRequests = setup.org.seen.slice(providerBefore).map(value =>
-    decodeURIComponent(value.path!).split('?')[0]);
-  assert.deepEqual(providerRequests, [
-    '/services/data/v62.0/sobjects/Test_Record__c/describe',
-    '/services/data/v62.0/sobjects/Test_Record__c/describe',
-    '/services/data/v62.0/query',
-  ]);
-  for (const name of ['physical_start_reserved', 'acquisition_started', 'acquisition_completed', 'computed']) {
-    assert.equal(observations.filter(value => value.name === name).length, 1, name);
-  }
-  assert.equal(observations.filter(value => value.name === 'dispatch_failed').length, 0);
-  const requests = await openCombinedSourceJournal(setup.root);
-  try {
-    const runs = requests.prepare(`SELECT CAST(body AS TEXT) AS wire
-      FROM actql_records WHERE namespace = 'client_runs'`).all();
-    assert.equal(runs.length, 1);
-    const run = JSON.parse(String(runs[0].wire));
-    assert.equal(JSON.parse(run.run_definition).run_definition_cid, execution.ref.runDefinitionCid);
-    assert.equal(run.dispatch_reserved, true);
-    assert.equal(run.physical_start_claimed, true);
-  } finally {requests.close();}
-  await close();
-});
 
 
 test('shared Salesforce Source preserves original read and credential preimages and grant order', async t => {
