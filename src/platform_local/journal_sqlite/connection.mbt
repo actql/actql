@@ -88,10 +88,13 @@ fn LocalJournalSqlite::close_checked(
 fn close_original_journal_sqlite(
   database : @sqlite.Database,
 ) -> Result[Unit, LocalJournalSqliteIssue] {
+  if @binding.node_local_journal_is_closed(database) {
+    return Ok(())
+  }
   database.close()
   // The fixed JS binding records the Node close exception here. Read its
-  // outcome before another operation can overwrite it. A retry targets this
-  // same DatabaseSync object, which rejects close if it was already consumed.
+  // outcome before another operation can overwrite it. Only a later close
+  // checks whether this same DatabaseSync was consumed.
   let extended = database.extended_errcode()
   if extended != 0 {
     Err(StatementRejected(extended, database.errmsg()))

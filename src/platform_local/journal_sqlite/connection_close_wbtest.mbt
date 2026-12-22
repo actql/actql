@@ -63,7 +63,7 @@ test "the pinned Journal reports a refused close and retries its original open c
 
 ///|
 #cfg(target="js")
-test "the pinned Journal retains an uncertain close after the descriptor was consumed" {
+test "the pinned Journal confirms a consumed close on retry without closing twice" {
   let root = new_pager_fixture()
   defer close_pager_fixture(root)
   let path = root + "/journal.sqlite3"
@@ -79,6 +79,7 @@ test "the pinned Journal retains an uncertain close after the descriptor was con
     is Err(Physical("Original Journal close unconfirmed")),
   )
   assert_false((fault.original_open)())
-  assert_true(journal.close_checked() is Err(Physical(_)))
+  journal.close_checked().unwrap()
+  journal.close_checked().unwrap()
   assert_eq((fault.physical_attempts)(), 1)
 }
