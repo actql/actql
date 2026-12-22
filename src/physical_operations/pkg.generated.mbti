@@ -20,11 +20,20 @@ pub fn[Issue] unlink_observed_file(() -> Result[Bool, Issue], () -> Result[Unit,
 
 pub fn[Failure] wait_with_remaining(PhysicalTime, (PhysicalTime) -> WaitObservation[Failure], (Failure) -> Bool, () -> Bool) -> WaitObservation[Failure]
 
+pub async fn walk_project_directory(ProjectDirectoryCursor, ProjectDirectoryWalkLimits, async () -> Unit) -> Unit
+
 pub fn[File, Failure] write_all(File, BytesView, (File, Bytes, Int32, Int32) -> Result[Int32, Failure]) -> Result[Unit, FileWriteFailure[Failure]]
 
 pub fn[File, Failure] write_all_with_progress(File, BytesView, (File, Bytes, Int32, Int32) -> Result[Int32, Failure], interrupted? : ((Failure) -> Bool)?) -> Result[Unit, (Int32, FileWriteFailure[Failure])]
 
 // Errors
+pub(all) suberror ProjectDirectoryWalkIssue {
+  ProjectDirectoryDepthExceeded
+  ProjectDirectoryEntryLimit
+  ProjectDirectoryScanBytesLimit
+  ProjectDirectoryFileLimit
+  InvalidProjectDirectoryPath
+}
 
 // Types and methods
 pub(all) struct ClockAndSignalOperations[Wait, Subscription, Failure] {
@@ -154,6 +163,29 @@ pub fn[Exit] ProcessLifetime::observed_exit(Self[Exit]) -> Exit?
 pub fn[Exit] ProcessLifetime::signal(Self[Exit], () -> Bool) -> Bool
 pub fn[Exit] ProcessLifetime::stopping(Self[Exit]) -> Bool
 pub fn[Exit, Failure] ProcessLifetime::wait(Self[Exit], () -> Result[Exit?, Failure], (Failure) -> Bool) -> Result[Exit?, Failure]
+
+pub(all) struct ProjectDirectoryCursor {
+  next : () -> BytesView? raise
+  kind : (String) -> ProjectDirectoryEntryKind raise
+  child : (String) -> ProjectDirectoryCursor raise
+  file : async (String, String) -> Unit
+  close : () -> Unit raise
+  abort : () -> Unit
+}
+
+pub(all) enum ProjectDirectoryEntryKind {
+  Directory
+  File
+  Other
+}
+
+pub(all) struct ProjectDirectoryWalkLimits {
+  depth : Int32
+  path_bytes : Int32
+  entries : Int64
+  files : Int64
+  examined_bytes : Int64
+}
 
 type SignalPair
 pub fn SignalPair::install(Self, (Bool) -> Bool, () -> Unit, (Bool) -> Bool) -> Bool

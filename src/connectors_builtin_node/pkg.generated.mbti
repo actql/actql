@@ -7359,6 +7359,8 @@ pub fn client_visit_sdk_delivery_storage_plan(@client_local_run.LocalSDKDelivery
 
 pub fn client_visit_submission_epoch_custody(Bytes, ((@run_publication_host.ClientSubmissionEpochCustody, Bytes, Double, Double) -> Bool)?) -> Bool
 
+pub fn client_walk_node_project_directory(NodeProjectDirectoryCursor, NodeProjectDirectoryWalkLimits, () -> @js_async.Promise[Unit]) -> @js_async.Promise[Result[Unit, @journal.HostError]]
+
 pub fn client_with_node_local_publication_commit(NodeValuesPublicationCommit, @client_local_host.ClientProgramValidation, ClientNodeValuesPublication, @run_publication_host.ClientLocalPublicationStoreOriginal, FixedArray[String], FixedArray[NodePublicationSeal], Int32, Int32, Int32, NodePublicationStore, () -> Unit, () -> Unit, () -> Unit, () -> Bool) -> Result[Result[NodePublicationCommitReply, ClientNodePublicationWriteIssue], @client_local_host.ClientProgramValidationIssue]
 
 pub fn client_with_node_retained_publication_commit(NodeValuesPublicationCommit, ClientStorePublicationValidation, ClientNodeValuesPublication, @run_publication_host.ClientLocalPublicationStoreOriginal, FixedArray[String], FixedArray[NodePublicationSeal], Int32, Int32, Int32, NodePublicationStore, () -> Unit, () -> Unit, () -> Unit, () -> Bool) -> Result[Result[NodePublicationCommitReply, ClientNodePublicationWriteIssue], ClientStorePublicationValidationIssue]
@@ -11329,6 +11331,22 @@ pub type NodePreparedSourceMember
 
 #external
 pub type NodePreparedSourceOriginals
+
+pub(all) struct NodeProjectDirectoryCursor {
+  next : () -> Bytes?
+  kind : (String) -> String
+  child : (String) -> NodeProjectDirectoryCursor
+  file : (String, String) -> @js_async.Promise[Unit]
+  close : () -> Unit
+}
+
+pub(all) struct NodeProjectDirectoryWalkLimits {
+  depth : Int32
+  path_bytes : Int32
+  entries : Double
+  files : Double
+  examined_bytes : Double
+}
 
 pub(all) struct NodePublicationActivationRecovery {
   start_retirement : () -> @js_async.Promise[NodePublicationActivationValue]

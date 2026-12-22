@@ -90,6 +90,16 @@ declare module '*_build/js/release/build/connectors_builtin_node/connectors_buil
     windowBytes: number, variableWindow: boolean): Promise<string>;
   export function clientMeasureNodeRootFile(reader: unknown, size: bigint, collect: boolean): Promise<string>;
   export function clientNodeRootFileMetadataVersion(size: bigint, modifiedSeconds: bigint, modifiedNanos: bigint): string;
+  interface NodeProjectDirectoryCursor {
+    next(): Uint8Array | undefined;
+    kind(name: string): string;
+    child(name: string): NodeProjectDirectoryCursor;
+    file(name: string, path: string): Promise<void>;
+    close(): void;
+  }
+  export function clientWalkNodeProjectDirectory(cursor: NodeProjectDirectoryCursor, limits: {
+    depth: number; path_bytes: number; entries: number; files: number; examined_bytes: number;
+  }, yieldEntry: () => Promise<void>): Promise<{$tag: 1} | {$tag: 0; _0: unknown}>;
   export function clientNodeValidResultPublicationExtent(resultCount: number, maxRows: number,
     maxContractBytes: number, minimumResults: number): boolean;
 

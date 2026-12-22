@@ -1,0 +1,104 @@
+///|
+/// One descriptor-relative directory. The backend retains every acquisition
+/// until its checked close, including a child whose open was refused. On
+/// failure the backend returns any stream it can release and retains the
+/// resources owed to the outer cleanup.
+pub(all) struct ProjectDirectoryCursor {
+  next : () -> BytesView? raise
+  kind : (String) -> ProjectDirectoryEntryKind raise
+  child : (String) -> ProjectDirectoryCursor raise
+  file : async (String, String) -> Unit
+  close : () -> Unit raise
+  abort : () -> Unit
+}
+
+///|
+pub(all) enum ProjectDirectoryEntryKind {
+  Directory
+  File
+  Other
+}
+
+///|
+pub(all) struct ProjectDirectoryWalkLimits {
+  depth : Int32
+  path_bytes : Int32
+  entries : Int64
+  files : Int64
+  examined_bytes : Int64
+}
+
+///|
+pub(all) suberror ProjectDirectoryWalkIssue {
+  ProjectDirectoryDepthExceeded
+  ProjectDirectoryEntryLimit
+  ProjectDirectoryScanBytesLimit
+  ProjectDirectoryFileLimit
+  InvalidProjectDirectoryPath
+}
+
+///|
+pub async fn walk_project_directory(
+  root : ProjectDirectoryCursor,
+  limits : ProjectDirectoryWalkLimits,
+  yield_entry : async () -> Unit,
+) -> Unit {
+  guard limits.depth >= 0 else { raise ProjectDirectoryDepthExceeded }
+  let entries = Ref(limits.entries)
+  let files = Ref(limits.files)
+  let examined = Ref(limits.examined_bytes)
+  async fn visit(
+    cursor : ProjectDirectoryCursor,
+    prefix : String,
+    depth : Int32,
+  ) {
+    errdefer (cursor.abort)()
+    while true {
+      guard (cursor.next)() is Some(bytes) else { break }
+      guard entries.val > 0L && !bytes.is_empty() else {
+        raise ProjectDirectoryEntryLimit
+      }
+      entries.val -= 1L
+      let extent = bytes.length().to_int64()
+      guard extent <= examined.val else { raise ProjectDirectoryScanBytesLimit }
+      examined.val -= extent
+      let name = @utf8.decode(bytes) catch {
+        _ => raise InvalidProjectDirectoryPath
+      }
+      guard name != "." &&
+        name != ".." &&
+        !name.contains("/") &&
+        !name.contains("\u0000") else {
+        raise InvalidProjectDirectoryPath
+      }
+      let relative = prefix + name
+      let path_bytes = @utf8.encode(prefix).length() + bytes.length()
+      guard path_bytes <= limits.path_bytes else {
+        raise InvalidProjectDirectoryPath
+      }
+      let folded = name.to_lower()
+      if folded == ".actql-publication-owner.sqlite3" ||
+        folded == ".actql-publication-owner.sqlite3-journal" {
+        continue
+      }
+      match (cursor.kind)(name) {
+        Directory => {
+          guard depth < limits.depth else {
+            raise ProjectDirectoryDepthExceeded
+          }
+          visit((cursor.child)(name), relative + "/", depth + 1)
+        }
+        File => {
+          guard files.val > 0L else { raise ProjectDirectoryFileLimit }
+          files.val -= 1L
+          (cursor.file)(name, relative)
+        }
+        Other => ()
+      }
+      yield_entry()
+    }
+    (cursor.close)()
+  }
+
+  visit(root, "", 0)
+}

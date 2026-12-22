@@ -33,6 +33,56 @@ extern "C" fn read_directory_name_ffi(
 extern "C" fn close_directory_stream_ffi(root : Root) -> Int32 = "actql_native_filesystem_close_directory_stream"
 
 ///|
+/// The stream remains owned by its original Root until close is acknowledged.
+struct NativeFileNameCursor {
+  root : Root
+  buffer : Bytes
+  mut closed : Result[Unit, NativeFilesystemIssue]?
+}
+
+///|
+pub fn Root::open_file_name_cursor(
+  self : Root,
+) -> Result[NativeFileNameCursor, NativeFilesystemIssue] {
+  match open_directory_stream_ffi(self) {
+    0 => Ok({ root: self, buffer: Bytes::make(255, b'\x00'), closed: None, })
+    3 => Err(Cleanup(decode_diagnostic_message(root_error_ffi(self))))
+    _ => Err(Read(decode_diagnostic_message(root_error_ffi(self))))
+  }
+}
+
+///|
+/// The name is borrowed until the next step on this cursor.
+pub fn NativeFileNameCursor::next(
+  self : Self,
+) -> Result[BytesView?, NativeFilesystemIssue] {
+  guard self.closed is None else { return Err(GenerationMismatch) }
+  let buffer = self.buffer
+  match read_directory_name_ffi(self.root, buffer, buffer.length()) {
+    0 => Ok(None)
+    -2 => Err(InvalidName)
+    -1 => Err(Read(decode_diagnostic_message(root_error_ffi(self.root))))
+    size => Ok(Some(buffer[:size]))
+  }
+}
+
+///|
+pub fn NativeFileNameCursor::close(
+  self : Self,
+) -> Result[Unit, NativeFilesystemIssue] {
+  if self.closed is Some(outcome) {
+    return outcome
+  }
+  let outcome = if close_directory_stream_ffi(self.root) == 0 {
+    Ok(())
+  } else {
+    Err(Cleanup(decode_diagnostic_message(root_error_ffi(self.root))))
+  }
+  self.closed = Some(outcome)
+  outcome
+}
+
+///|
 /// Visit immediate names in the pinned directory with bounded memory.
 pub fn[E] Root::scan_file_names(
   self : Root,
@@ -40,37 +90,12 @@ pub fn[E] Root::scan_file_names(
   visit : (String) -> Result[Unit, E],
 ) -> Result[Result[Unit, E], NativeFilesystemIssue] {
   guard maximum >= 0L else { return Err(InvalidLimit) }
-  match open_directory_stream_ffi(self) {
-    0 => ()
-    3 => return Err(Cleanup(decode_diagnostic_message(root_error_ffi(self))))
-    _ => return Err(Read(decode_diagnostic_message(root_error_ffi(self))))
-  }
-  let scanned = self.visit_directory_stream(maximum, visit)
-  guard close_directory_stream_ffi(self) == 0 else {
-    return Err(Cleanup(decode_diagnostic_message(root_error_ffi(self))))
-  }
-  scanned
-}
-
-///|
-fn[E] Root::visit_directory_stream(
-  self : Root,
-  maximum : Int64,
-  visit : (String) -> Result[Unit, E],
-) -> Result[Result[Unit, E], NativeFilesystemIssue] {
-  let buffer = Bytes::make(255, b'\x00')
-  visit_file_name_stream(
-    maximum,
-    () => {
-      match read_directory_name_ffi(self, buffer, buffer.length()) {
-        0 => Ok(None)
-        -2 => Err(InvalidName)
-        -1 => Err(Read(decode_diagnostic_message(root_error_ffi(self))))
-        size => Ok(Some(buffer[:size]))
-      }
-    },
-    visit,
-  )
+  self
+  .open_file_name_cursor()
+  .bind(cursor => {
+    let scanned = visit_file_name_stream(maximum, () => cursor.next(), visit)
+    cursor.close().bind(_ => scanned)
+  })
 }
 
 ///|

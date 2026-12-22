@@ -1,4 +1,5 @@
-import type {clientMeasureNodeRootFile, clientNodeRootFileMetadataVersion, clientReadNodeResultPayload, clientReopenNodeRootFile}
+import type {clientMeasureNodeRootFile, clientNodeRootFileMetadataVersion, clientReadNodeResultPayload,
+  clientReopenNodeRootFile, clientWalkNodeProjectDirectory}
   from '../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import {isAbsolute} from 'node:path';
 import {setImmediate as yieldTurn} from 'node:timers/promises';
@@ -9,10 +10,12 @@ export type RootFileReaderRuntime = Readonly<{
   clientNodeRootFileMetadataVersion: typeof clientNodeRootFileMetadataVersion;
   clientReadNodeResultPayload: typeof clientReadNodeResultPayload;
   clientReopenNodeRootFile: typeof clientReopenNodeRootFile;
+  clientWalkNodeProjectDirectory: typeof clientWalkNodeProjectDirectory;
 }>;
 
 // The generated MoonBit declaration brands the bigint passed across this boundary.
 type RuntimeInt64 = Parameters<typeof clientNodeRootFileMetadataVersion>[0];
+type ProjectDirectoryCursor = Parameters<typeof clientWalkNodeProjectDirectory>[0];
 
 type NativeMethods = Readonly<{
   openFileRoot(path: string): unknown;
@@ -140,7 +143,7 @@ export function openLocalFileRoot({moon, native, path, assertCurrent}: RootInput
       }
       const slots: Slot[] = [];
       let stopping = false, released = false, flight: Promise<unknown> | undefined, failure: unknown;
-      let examined = 0, files = 0, readBytes = 0;
+      let readBytes = 0;
       const check = () => {
         current();signal?.throwIfAborted();
         if (stopping || released) fail('LocalFileReadClosing');
@@ -254,31 +257,27 @@ export function openLocalFileRoot({moon, native, path, assertCurrent}: RootInput
               !positive(maxExaminedBytes) || !positive(maxDurationMs)) fail('InvalidLocalFileListing');
           return execute(async () => {
             const started = performance.now();
-            let examinedBytes = 0;
             const checkListing = () => {
               check();
               if (performance.now() - started > maxDurationMs) {
                 fail('LocalFileListingDurationLimit');
               }
             };
-            const decoder = new TextDecoder('utf-8', {fatal: true, ignoreBOM: true});
-            async function visit(parent: unknown, component: string, prefix: string, depth: number) {
-              if (depth > bounds.maxDepth) fail('LocalDirectoryDepthLimit');
+            function cursor(parent: unknown, component: string): ProjectDirectoryCursor {
               const directory = acquire('openFileDirectory', parent, component, bounds.maxEntries);
-              for (;;) {
-                checkListing();const bytes = call('fileRootNext', directory.original);
-                if (bytes === null) break;
-                if (!Buffer.isBuffer(bytes) || bytes.length === 0 || ++examined > bounds.maxEntries) fail('LocalDirectoryEntryLimit');
-                if (bytes.length > maxExaminedBytes - examinedBytes) fail('LocalFileListingScanBytesLimit');
-                examinedBytes += bytes.length;
-                const name = decoder.decode(bytes), relative = prefix + name;
-                if (!name || name === '.' || name === '..' || /[\/\0]/u.test(name) ||
-                    Buffer.byteLength(relative) > bounds.maxPathBytes) fail('InvalidLocalFilePath');
-                if (isNodeStoreOwnerArtifact(name)) continue;
-                const kind = call('fileRootEntryKind', directory.original, name);
-                if (kind === 'directory') await visit(directory.original, name, relative + '/', depth + 1);
-                else if (kind === 'file') {
-                  if (++files > bounds.maxFiles) fail('LocalFileCountLimit');
+              return {
+                next() {
+                  checkListing();
+                  const bytes = call('fileRootNext', directory.original);
+                  if (bytes === null) return undefined;
+                  return Buffer.isBuffer(bytes) ? bytes : fail('LocalDirectoryEntryLimit');
+                },
+                kind(name) {
+                  const kind = call('fileRootEntryKind', directory.original, name);
+                  return typeof kind === 'string' ? kind : fail('InvalidLocalFileEntryKind');
+                },
+                child(name) {return cursor(directory.original, name);},
+                async file(name, relative) {
                   const slot = acquire('openRootFile', directory.original, name);
                   const metadata = readMetadata(call('fileRootStat', slot.original));
                   const observedVersion = contentVersion
@@ -286,13 +285,16 @@ export function openLocalFileRoot({moon, native, path, assertCurrent}: RootInput
                   checkListing();
                   await onFile(Object.freeze({path: relative, metadata, version: observedVersion}));
                   checkListing();finishSlot(slot);
-                } else if (kind !== 'symlink' && kind !== 'other') fail('InvalidLocalFileEntryKind');
-                await yieldTurn(undefined, {signal});
-              }
-              finishSlot(directory);
+                },
+                close() {finishSlot(directory);},
+              };
             }
             beforeEnumeration?.();
-            await visit(root, '', '', 0);
+            const observed = await moon.clientWalkNodeProjectDirectory(cursor(root, ''), {
+              depth: bounds.maxDepth, path_bytes: bounds.maxPathBytes, entries: bounds.maxEntries,
+              files: bounds.maxFiles, examined_bytes: maxExaminedBytes,
+            }, () => yieldTurn(undefined, {signal}));
+            if (observed.$tag === 0) throw observed._0;
           });
         },
         read(path: string, {expectedVersion, contentVersion = false}: ReadInput = {}) {

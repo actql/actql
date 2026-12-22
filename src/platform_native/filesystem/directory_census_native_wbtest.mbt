@@ -16,6 +16,37 @@ fn census_fixture_members() -> Array[NativeDirectoryMember] {
 }
 
 ///|
+test "descriptor cursor retains one original until its checked return" {
+  let root = open_root(census_fixture_path("exact")).unwrap()
+  let cursor = root.open_file_name_cursor().unwrap()
+  assert_true(cursor.next().unwrap() is Some(_))
+  assert_true(root.close() is Err(Cleanup(_)))
+  assert_true(root.open_file_name_cursor() is Err(_))
+  assert_true(cursor.next().unwrap() is Some(_))
+  assert_true(cursor.next().unwrap() is None)
+  cursor.close().unwrap()
+  assert_true(cursor.next() is Err(GenerationMismatch))
+  let another = root.open_file_name_cursor().unwrap()
+  cursor.close().unwrap()
+  assert_true(another.next().unwrap() is Some(_))
+  another.close().unwrap()
+  root.close().unwrap()
+}
+
+///|
+test "descriptor cursor remembers a consumed close with unknown outcome" {
+  let root = open_root(census_fixture_path("exact")).unwrap()
+  let cursor = root.open_file_name_cursor().unwrap()
+  assert_true(cursor.next().unwrap() is Some(_))
+  test_fail_census_close(root, 1)
+  assert_true(cursor.close() is Err(Cleanup(_)))
+  assert_true(cursor.next() is Err(GenerationMismatch))
+  assert_true(cursor.close() is Err(Cleanup(_)))
+  assert_true(root.open_file_name_cursor() is Err(Cleanup(_)))
+  assert_true(root.close() is Err(Cleanup(_)))
+}
+
+///|
 test "bounded census observes exactly the same opened Root repeatedly" {
   let root = open_root(census_fixture_path("exact")).unwrap()
   assert_true(root.check_directory_members(census_fixture_members()) is Ok(_))

@@ -10,10 +10,12 @@ priv struct NativeProjectDirectoryWalk {
   limits : @local_host.NativeLocalProjectDirectoryLimits
   content : Bool
   cleanup : Array[() -> Bool]
-  mut entries : Int64
-  mut names_bytes : Int32
-  mut files : Int32
   mut read_bytes : Int64
+}
+
+///|
+priv suberror NativeProjectDirectoryRefused {
+  NativeProjectDirectoryRefused
 }
 
 ///|
@@ -37,9 +39,6 @@ fn open_native_project_directory(
     limits,
     content,
     cleanup,
-    entries: limits.entries.to_int64(),
-    names_bytes: limits.examined_bytes,
-    files: limits.files,
     read_bytes: limits.read_bytes.to_int64(),
   }
   let close = () => {
@@ -52,7 +51,7 @@ fn open_native_project_directory(
     true
   }
   {
-    list: fn(check_project, accept) {
+    list: async fn(check_project, accept) noraise {
       guard !entered.val && !stopping.val && current() && check_project() else {
         return false
       }
@@ -66,22 +65,25 @@ fn open_native_project_directory(
         now >= start &&
         now - start <= limits.duration_ms.to_int64()
       }
-      let root = match
-        @local_filesystem.open_root_in_current_read_context_with_custody(
-          path, 512,
-        ) {
-        Ok(root) => {
-          cleanup.push(() => root.close() is Ok(_))
-          root
-        }
-        Err(failure) => {
-          cleanup.push(() => failure.retry_cleanup() is Ok(_))
-          return false
-        }
+      let root = @local_filesystem.open_root_in_current_read_context_with_custody(
+        path, 512,
+      )
+      try {
+        @physical.walk_project_directory(
+          walk.cursor(root, check, accept),
+          {
+            depth: limits.depth,
+            path_bytes: limits.path_bytes,
+            entries: limits.entries.to_int64(),
+            files: limits.files.to_int64(),
+            examined_bytes: limits.examined_bytes.to_int64(),
+          },
+          () => (),
+        )
+        check() && check_project()
+      } catch {
+        _ => false
       }
-      walk.visit(root, "", 0, check, accept) is Ok(_) &&
-      check() &&
-      check_project()
     },
     close: () => close(),
     retry_close: close,
@@ -89,62 +91,71 @@ fn open_native_project_directory(
 }
 
 ///|
-fn NativeProjectDirectoryWalk::visit(
+fn NativeProjectDirectoryWalk::cursor(
   self : Self,
-  root : @local_filesystem.Root,
-  prefix : String,
-  depth : Int32,
+  opened : Result[
+    @local_filesystem.Root,
+    @local_filesystem.NativeRootOpenFailure,
+  ],
   check : () -> Bool,
   accept : (String, String, Int64, Int64, Int32) -> Bool,
-) -> Result[Unit, Unit] {
-  guard depth <= self.limits.depth &&
-    check() &&
-    root.observe_directory() is Ok(directory) else {
-    return Err(())
+) -> @physical.ProjectDirectoryCursor raise NativeProjectDirectoryRefused {
+  let root = match opened {
+    Ok(root) => root
+    Err(failure) => {
+      self.cleanup.push(() => failure.retry_cleanup() is Ok(_))
+      raise NativeProjectDirectoryRefused
+    }
   }
-  let scanned = root.scan_file_names(self.entries, name => {
-    guard check() && directory.check_current() is Ok(_) else { return Err(()) }
-    let relative = prefix + name
-    let name_bytes = @utf8.encode(name).length()
-    self.entries -= 1L
-    guard self.entries >= 0L &&
-      name_bytes <= self.names_bytes &&
-      @utf8.encode(relative).length() <= self.limits.path_bytes else {
-      return Err(())
-    }
-    self.names_bytes -= name_bytes
-    let folded = name.to_lower()
-    if folded == ".actql-publication-owner.sqlite3" ||
-      folded == ".actql-publication-owner.sqlite3-journal" {
-      return Ok(())
-    }
-    match root.directory_entry_kind(name) {
-      Ok(Some(Directory)) => {
-        guard depth < self.limits.depth else { return Err(()) }
-        let child = match root.open_directory_component_with_custody(name) {
-          Ok(root) => {
-            self.cleanup.push(() => root.close() is Ok(_))
-            root
-          }
-          Err(failure) => {
-            self.cleanup.push(() => failure.retry_cleanup() is Ok(_))
-            return Err(())
-          }
-        }
-        self.visit(child, relative + "/", depth + 1, check, accept)
-      }
-      Ok(Some(File)) => self.observe(root, name, relative, check, accept)
-      Ok(None) => Ok(())
-      Err(_) => Err(())
-    }
+  let return_stream : Ref[() -> Unit] = Ref(() => ())
+  self.cleanup.push(() => {
+    (return_stream.val)()
+    root.close() is Ok(_)
   })
-  guard scanned is Ok(Ok(_)) &&
-    check() &&
-    directory.check_current() is Ok(_) &&
-    self.retire_last() else {
-    return Err(())
+  guard check() &&
+    root.observe_directory() is Ok(directory) &&
+    root.open_file_name_cursor() is Ok(stream) else {
+    raise NativeProjectDirectoryRefused
   }
-  Ok(())
+  return_stream.val = () => ignore(stream.close())
+  {
+    next: () => {
+      guard stream.next() is Ok(name) &&
+        (name is None || (check() && directory.check_current() is Ok(_))) else {
+        raise NativeProjectDirectoryRefused
+      }
+      name
+    },
+    kind: name => {
+      match root.directory_entry_kind(name) {
+        Ok(Some(Directory)) => @physical.Directory
+        Ok(Some(File)) => @physical.File
+        Ok(None) => @physical.Other
+        Err(_) => raise NativeProjectDirectoryRefused
+      }
+    },
+    child: name => {
+      self.cursor(
+        root.open_directory_component_with_custody(name),
+        check,
+        accept,
+      )
+    },
+    file: (name, relative) => {
+      guard self.observe(root, name, relative, check, accept) is Ok(_) else {
+        raise NativeProjectDirectoryRefused
+      }
+    },
+    abort: () => ignore(stream.close()),
+    close: () => {
+      guard stream.close() is Ok(_) &&
+        check() &&
+        directory.check_current() is Ok(_) &&
+        self.retire_last() else {
+        raise NativeProjectDirectoryRefused
+      }
+    },
+  }
 }
 
 ///|
@@ -156,13 +167,11 @@ fn NativeProjectDirectoryWalk::observe(
   check : () -> Bool,
   accept : (String, String, Int64, Int64, Int32) -> Bool,
 ) -> Result[Unit, Unit] {
-  guard self.files > 0 &&
-    root.observe_file_component(name) is Ok(observation) &&
+  guard root.observe_file_component(name) is Ok(observation) &&
     observation.generation() is Ok({ size, .. }) &&
     observation.modified() is Ok((seconds, nanos)) else {
     return Err(())
   }
-  self.files -= 1
   let reader = match observation.open_reader_with_custody() {
     Ok(reader) => {
       self.cleanup.push(() => reader.close() is Ok(_))
