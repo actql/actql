@@ -98,7 +98,11 @@ extern "js" fn NodePlacedFileSiteTransport::prepare_cleanup(
   release_output : Bool,
   receive : @installed_host.NativePlacedFileReceive,
   confirmed : (@installed_host.NativePlacedFileObservation) -> Bool,
-) -> () -> @js_async.Promise[Bool] = "(port, request, release, receive, confirmed) => port.prepareCleanup(request, release, receive, confirmed)"
+) -> (Bool) -> @js_async.Promise[Bool] =
+  #| (port, request, release, receive, confirmed) => {
+  #|   const offer = port.prepareCleanup(request, release, receive, confirmed);
+  #|   return alreadyRetired => offer(undefined, alreadyRetired);
+  #| }
 
 ///|
 extern "js" fn NodePlacedFileSiteTransport::borrow_store_output(
@@ -182,7 +186,11 @@ fn NodePlacedFileSitePortsInput::original(
         let cleanup = transport.prepare_cleanup(
           request, release, receive, confirmed,
         )
-        async fn() noraise { cleanup().wait() catch { _ => false } }
+        async fn(already_retired) noraise {
+          cleanup(already_retired).wait() catch {
+            _ => false
+          }
+        }
       },
       seal_stored_output: transport.borrow_store_output(None, seal => Some(seal)),
       plan_output: async fn(poll) noraise {

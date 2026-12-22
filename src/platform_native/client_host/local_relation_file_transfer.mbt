@@ -1099,7 +1099,7 @@ pub(all) struct NativePlacedFilePhysical {
     Bool,
     NativePlacedFileReceive,
     (NativePlacedFileObservation) -> Bool,
-  ) -> async () -> Bool noraise
+  ) -> async (Bool) -> Bool noraise
   seal_stored_output : ((NativePlacedFileOutputDelivery) -> Result[
     Unit,
     NativeLocalFileTransferIssue,
@@ -1177,8 +1177,7 @@ fn NativeClientRelationFileWork::prepare_placed_dispatch_cleanup(
     // A lost acknowledgement may already have committed. Reuse that
     // exact observation, and check the current owner before another offer.
     match current_retirement() {
-      Ok(true) => true
-      Ok(false) => offer()
+      Ok(already_retired) => offer(already_retired)
       Err(_) => false
     }
   }
@@ -1878,7 +1877,7 @@ fn NativeClientRelationFileWork::placed_compute_task(
     scratch_released: released,
     released: () => (),
     ready: () => {
-      if remote_returned.val && decoded_output.val is Some(_) {
+      if decoded_output.val is Some(_) {
         Ok(())
       } else {
         Err(@strategy.MissingOutput)
@@ -2437,27 +2436,31 @@ fn NativeClientRelationFileWork::placed_compute_task(
         Err(issue) => return Err(refuse(issue))
       }
       decoded_output.val = Some(decoded)
+      // Release mutates this Coordinator record and revokes the Site's
+      // material. Admit the sealed Store copy while its output proof is still
+      // current. The DAG driver receives the result only after Release.
+      let completed = match
+        output.complete_stored_output(
+          request,
+          @remote_site.durable_coordinator_output_payload_request(
+            delivered.original,
+          ),
+          checked_task,
+          compute,
+          receiver,
+          inputs,
+          @remote_output.native_remote_retained_task_output(decoded),
+        ) {
+        Ok(value) => value
+        Err(issue) => return Err(refuse(issue))
+      }
       if !file.finish_placed_transfer_cleanup() {
         return Err(refuse(DispatchUnconfirmed))
       }
       match self.require_current(observe_fresh_run=true) {
-        Ok(_) => ()
-        Err(issue) => return Err(refuse(FileWork(issue)))
+        Ok(_) => Ok(@local.PlacedValuesCompleted(completed))
+        Err(issue) => Err(refuse(FileWork(issue)))
       }
-      output
-      .complete_stored_output(
-        request,
-        @remote_site.durable_coordinator_output_payload_request(
-          delivered.original,
-        ),
-        checked_task,
-        compute,
-        receiver,
-        inputs,
-        @remote_output.native_remote_retained_task_output(decoded),
-      )
-      .map(value => @local.PlacedValuesCompleted(value))
-      .map_err(refuse)
     },
     returned,
     issue => refuse(Placement(issue)),

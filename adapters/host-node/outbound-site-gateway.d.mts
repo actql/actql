@@ -113,6 +113,7 @@ type WorkObservation<T extends object, Current> = {
 type OutboundSiteGateway<Current> = Readonly<{
   origin: string;
   port: number;
+  returnRetainedConsumer(dispatch: DispatchOperation['dispatch']): void;
   observeSiteAdmission(options: {
     siteKey: string;
     siteGeneration: number;
@@ -299,5 +300,5 @@ export function bindPlacedFileGatewayDelivery<CurrentPort, Current>(
     signal?: AbortSignal): Promise<Observation>;
   prepareCleanup<Observation extends object>(dispatch: DispatchOperation['dispatch'], release: boolean,
     receive: WorkObservationReceiver<Observation>, confirmed: (observation: Observation) => boolean):
-    (signal?: AbortSignal) => Promise<boolean>;
+    (signal?: AbortSignal, alreadyRetired?: boolean) => Promise<boolean>;
 }>;

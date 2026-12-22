@@ -302,7 +302,9 @@ export function bindPlacedFileGatewayDelivery(gateway, borrowCurrent) {
         const check = () => confirmed(original);
         return release ? {canRetireReleaseDelivery: check} : {canRetireCancellationDelivery: check};
       };
-      return async signal => {
+      return async (signal, alreadyRetired = false) => {
+        gateway.returnRetainedConsumer(dispatch);
+        if (alreadyRetired) return true;
         await offer({dispatch, signal, receiveOriginalObservation});
         return true;
       };
@@ -394,6 +396,7 @@ export async function startHttpsOutboundSiteGateway({
   const pending = new Map();
   // Dispatch envelopes that also carry run materials, by dispatch identity.
   const materialsEnvelopes = new Map();
+  const retainedCurrentLoans = new Map();
   const pollWaiters = new Map();
   const currentReads = new AbortController();
   let sequence = 0;
@@ -594,6 +597,12 @@ export async function startHttpsOutboundSiteGateway({
       sequence: sequence++,
       waiters: new Set(),
     };
+    if (readWorkCurrent !== undefined && !retainedCurrentLoans.has(identity)) {
+      if (retainedCurrentLoans.size >= maxPendingDispatches) {
+        fail('OutboundSiteGatewayCapacityExceeded');
+      }
+      retainedCurrentLoans.set(identity, {binding: siteBinding, read: readWorkCurrent});
+    }
     if (suppliedEnvelope !== undefined) materialsEnvelopes.set(identity, suppliedEnvelope);
     pending.set(key, entry);
     wakePolls(siteBinding);
@@ -671,8 +680,7 @@ export async function startHttpsOutboundSiteGateway({
   const retainedConsumerWaiter = ({binding, consumerCid}) => {
     for (const operation of ['query', 'dispatch']) {
       const entry = pending.get(`${operation}:${consumerCid}`);
-      if (entry?.binding === binding &&
-          (entry.readWorkCurrent !== undefined || entry.prepareWorkCurrent !== undefined)) return entry;
+      if (entry?.binding === binding && entry.prepareWorkCurrent !== undefined) return entry;
     }
   };
 
@@ -684,9 +692,11 @@ export async function startHttpsOutboundSiteGateway({
       return;
     }
     const scope = {binding, consumerCid, queryId};
+    const loan = retainedCurrentLoans.get(consumerCid);
     const waiter = retainedConsumerWaiter(scope);
     const prepare = waiter?.prepareWorkCurrent ?? prepareRetainedConsumerCurrent;
-    if (waiter?.readWorkCurrent === undefined && prepare === undefined) {
+    const borrowedWork = loan?.binding === binding ? loan : undefined;
+    if (borrowedWork === undefined && prepare === undefined) {
       replyJson(response, 404, {error: 'not_found'});
       return;
     }
@@ -696,10 +706,12 @@ export async function startHttpsOutboundSiteGateway({
     response.once('close', close);
     try {
       signal.throwIfAborted();
-      if (waiter?.readWorkCurrent !== undefined) {
-        const answer = await waiter.readWorkCurrent(scope, signal);
+      if (borrowedWork !== undefined) {
+        // Status waiters are transient. The original Work lends its current
+        // reader throughout the dispatch until it starts Cancel or Release.
+        const answer = await borrowedWork.read(scope, signal);
         signal.throwIfAborted();
-        if (answer === undefined || pending.get(waiter.key) !== waiter) {
+        if (answer === undefined || retainedCurrentLoans.get(consumerCid) !== borrowedWork) {
           replyJson(response, 404, {error: 'not_found'});
           return;
         }
@@ -1313,12 +1325,16 @@ export async function startHttpsOutboundSiteGateway({
       }
       return waiting;
     },
+    returnRetainedConsumer(dispatch) {
+      retainedCurrentLoans.delete(control.identity(dispatch));
+    },
     // Stop offering a dispatch the Site has not accepted; its waiters are
     // rejected. The Coordinator then learns the outcome by query.
     withdraw({dispatch} = {}) {
       if (dispatch === undefined) fail('InvalidOutboundDispatch');
       const identity = control.identity(dispatch);
       materialsEnvelopes.delete(identity);
+      retainedCurrentLoans.delete(identity);
       // Every operation still pending for the dispatch is withdrawn, so an
       // abandoned one is not served ahead of later work.
       const entries = [...pending.values()]
@@ -1366,6 +1382,7 @@ export async function startHttpsOutboundSiteGateway({
       // These HTTP responses otherwise wait for the producer while the
       // physical listener waits for the same responses to finish.
       currentReads.abort();
+      retainedCurrentLoans.clear();
       for (const binding of bindings.values()) wakePolls(binding);
       if (closeInFlight !== undefined) return await closeInFlight;
       const attempt = (async () => {

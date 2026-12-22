@@ -2172,7 +2172,7 @@ test('authenticated placed consumer borrows the original producer current reply'
     assert.equal(reads, 10);
   });
 
-test('placed consumer current uses its exact Work waiter until that waiter returns',
+test('placed consumer current follows its original Work across status waiters',
   {timeout: 15_000}, async t => {
     await mkdir(scratch, {recursive: true});
     const root = await mkdtemp(join(scratch, 'placed-work-current-'));
@@ -2290,14 +2290,18 @@ test('placed consumer current uses its exact Work waiter until that waiter retur
           control.statusJson(record, undefined, undefined, undefined));
         assert.equal(terminal.status, 200);
         assert.deepEqual(await receive, {identity});
+        assert.equal(gateway.pending(), 0);
+        assert.deepEqual(await post(gateway.origin, route, consumerTls, '{}', headers(identity)), observed);
       } else {
-        assert.equal(observed.status, 404);
+        assert.equal(observed.status, 200);
         await assert.rejects(receive, {name: 'AbortError'});
       }
+      const returnWork = workDelivery.prepareCleanup(request, true, observe, () => true);
+      assert.equal(await returnWork(undefined, true), true);
       assert.equal((await post(gateway.origin, route, consumerTls, '{}', headers(identity))).status, 404);
       assert.equal(gateway.pending(), 0);
     }
-    assert.deepEqual(reads, ['dispatch', 'query', 'close']);
+    assert.deepEqual(reads, ['dispatch', 'dispatch', 'query', 'close']);
     assert.equal(observations.length, 2);
     assert.deepEqual(custody, []);
   });
