@@ -217,23 +217,6 @@ test('a target changed after acquisition but before the Preview is previewed as 
     assert.deepEqual(setup.org.records(), expectedOrgAfterSuccess);
   });
 
-test('a target changed after the Preview is refused before any write',
-  async t => {
-    const setup = await readComputeEffectInstallation(t);
-    const first = await setup.openHost();
-    const execution = await heldForApproval(setup, first, 'rce-post-preview');
-    await first.close();
-    // Changed outside ActQL after the Preview, before the send.
-    setup.org.setRecord('a00000000000003', {Name: 'changed-after-preview'});
-    const second = await setup.openHost();
-    await approveHeldSet(second, execution);
-    await second.close();
-    const {state} = await resumed(setup, execution);
-    assert.equal(state.status, 'failed', JSON.stringify(state));
-    assert.equal(setup.writes().length, 0);
-    assert.equal(setup.org.records()![0]!.Name, 'record-1');
-  });
-
 test('an expired approval writes nothing', async t => {
   const setup = await readComputeEffectInstallation(t);
   const ttl = {checkpointTtlMs: 8000};

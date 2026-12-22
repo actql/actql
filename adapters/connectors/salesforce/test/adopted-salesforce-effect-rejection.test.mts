@@ -571,6 +571,43 @@ if (process.argv[2] === 'read-committed-source-update') {
     });
   }
 
+  test('a Salesforce target changed after a Source-backed Preview is refused before any write', async t => {
+    const fixture = await holdAdoptedSalesforceUpdate(t, 'salesforce-rce-stale-preview', {withSource: true});
+    const {held, open, org, run, submissionRef, writes} = fixture;
+    const queries = () => org.seen.filter(item => item.path?.startsWith('/services/data/v62.0/query?'));
+    assert.equal(queries().length, 1);
+    org.setRecord('a00000000000003', {Name: 'changed-after-preview'});
+    const signed = await stopAfterApproval(fixture);
+    assert.deepEqual(writes(), []);
+
+    const resumed = await open();
+    const attached = await resumed.client.attach(run.ref);
+    assert.deepEqual(attached.ref, run.ref);
+    await attached.reconcile();
+    const failed = await attached.wait({signal: AbortSignal.timeout(12_000)});
+    assert.equal(failed.status, 'failed', JSON.stringify(failed));
+    assert.equal(failed.run_id, held.run_id);
+    assert.equal(failed.result_available, false);
+    assert.deepEqual(writes(), []);
+    assert.equal(queries().length, 1);
+    assert.equal(org.records()![0]!.Name, 'record-1');
+    assert.equal(org.records()!.find(record => record.Id === 'a00000000000003')?.Name, 'changed-after-preview');
+    const traffic = org.seen.length;
+    await resumed.close();
+
+    const cold = await open();
+    const found = await cold.client.lookupSubmission(submissionRef);
+    assert.equal(found.kind, 'ready');
+    assert.deepEqual(found.admission.ref, run.ref);
+    const saved = await cold.client.attach(run.ref);
+    assert.deepEqual(await saved.status(), failed);
+    await assert.rejects(saved.result('updates').all());
+    const replay = await cold.client.resolveCheckpoints(signed);
+    assert.deepEqual(replay.results.map(result => result.status), ['duplicate']);
+    assert.equal(org.seen.length, traffic);
+    await cold.close();
+  });
+
   for (const initialTransport of ['local', 'https'] as const) {
     test(`an adopted Salesforce Source feeds the approved UPDATE on the same Run (${initialTransport})`, async t => {
       const fixture = await holdAdoptedSalesforceUpdate(t, `salesforce-query-update-${initialTransport}`,
