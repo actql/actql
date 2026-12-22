@@ -19,6 +19,7 @@ fn test_observe_adoption(
     ForeignAccount => emit(103)
     UninstalledBootstrapProfile => emit(104)
     LegacyHostRootFormat => emit(132)
+    MockProjectInput(_) => emit(133)
     CustodyLost => emit(105)
     SourceChanged | AccountChangedInPlace => emit(106)
     AmbiguousInitialization => emit(107)
