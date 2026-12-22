@@ -323,6 +323,7 @@ fn native_project_listing_sources(
     describe: source => {
       select(source).map(binding => {
         connection: binding.catalog.declaration.connector_id,
+        account: None,
         declaration: binding.catalog.declaration,
         provider: None,
         listing_report: Some(report),

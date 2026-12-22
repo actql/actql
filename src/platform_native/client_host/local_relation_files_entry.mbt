@@ -13,7 +13,12 @@ pub(all) enum NativeRelationQueryPhysical {
     @row_file.NativeRelationFileSelection,
     @row_file.NativeRelationFileLimits,
   )
-  SiteRow(String, String, NativeLocalSiteSources, NativeLocalSiteKeyedPlan?)
+  SiteRow(
+    String,
+    NativeLocalSiteSourceAuthority,
+    NativeLocalSiteSources,
+    NativeLocalSiteKeyedPlan?,
+  )
   CatalogQuery(@resident.ResidentPhysicalSourceInput)
 }
 

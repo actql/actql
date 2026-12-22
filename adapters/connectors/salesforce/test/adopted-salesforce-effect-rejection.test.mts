@@ -1,308 +1,31 @@
 import assert from 'node:assert/strict';
 import {fork} from 'node:child_process';
 import {once} from 'node:events';
-import {createHash, createPrivateKey, createPublicKey, sign} from 'node:crypto';
 import {writeFileSync} from 'node:fs';
-import {mkdir, mkdtemp, readFile, realpath, rm, unlink, writeFile} from 'node:fs/promises';
-import {tmpdir} from 'node:os';
+import {readFile, unlink, writeFile} from 'node:fs/promises';
 import {dirname, join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
-import test, {type TestContext} from 'node:test';
+import test from 'node:test';
 import {setTimeout as sleep} from 'node:timers/promises';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import {fileURLToPath} from 'node:url';
 import {connect, type RunReference} from '@actql/node';
-import {signCheckpointAnswer, type SignedCheckpointAnswer} from '@actql/sdk';
-import {getSubmissionOutcome} from '@actql/sdk';
-import * as commonMoon from '../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
-import * as salesforceMoon from '../../../../_build/js/release/build/connectors/salesforce/host_node/host_node.js';
+import {getSubmissionOutcome, signCheckpointAnswer, type SignedCheckpointAnswer} from '@actql/sdk';
 import {committedEffectApprovalExit, stopAfterCommittedEffectApproval}
   from '../../../../scripts/fixtures/committed-effect-approval.fixture.mjs';
-import {adoptNativeLocalForTest} from '../../../../scripts/fixtures/native-local-adoption.mjs';
-import {withHttpsSiteSourceFixture} from '../../../../scripts/fixtures/native-https-site-adoption.mjs';
-import {assertNoLegacyModelDatabases, observeLegacyModelDatabaseOpens}
+import {assertNoLegacyModelDatabases}
   from '../../../../scripts/fixtures/model-resource-cut.fixture.mjs';
-import {residentSourceFixturePermission, writeFiniteValuesOperatorFixture} from '../../../../scripts/test-native-local-source-result.mjs';
 import {canonicalJson} from '../../../host-node/local-account-config.mjs';
 import {submittedReferenceId} from '../../../host-node/fixtures/submitted-request-id.mjs';
-import {fixtureCertificates} from '../../../site-node/https-exchange-fixture.mjs';
 import {localSqliteCombinedFormat, localSqlitePublicationFormat} from '../../../store-local/local-sqlite-format.generated.mjs';
-import type {publishInstalledSalesforceEffect} from '../host/installed-salesforce-effect.mjs';
-import type {ObservationBinding} from '../host/installed-salesforce-site.mjs';
-import {INSTALLED_SALESFORCE_SOURCE_VERSION, publishInstalledSalesforceSource}
-  from '../host/installed-salesforce-source.mjs';
-import {openAdoptedSalesforceHttps, salesforceLocalPackage, salesforceSourceRealization}
-  from './adopted-salesforce-source.fixture.mjs';
 import {readComputeEffectProgram, storedRecords, fourRecords, expectedBodies, expectedUpdates, expectedOrgAfterSuccess,
   multiSelectSalesforceUpdateProgram, temporalSalesforceUpdateFields, temporalSalesforceUpdateProgram,
   typedSalesforceUpdateFields, typedSalesforceUpdateProgram}
   from './read-compute-effect.program.fixture.mjs';
-import {openSalesforceEffectSiteFixture, typedSalesforceUpdateRecords} from './salesforce-effect-site.fixture.mjs';
-
-const resource = 'Test_Record__c';
-const principal = 'operator';
-const connection = 'cli';
-const realization = 'source-free-values';
-const attestation = 'key/initial-host-attestation';
-
-type UpdateHost = Readonly<{directory: string; key: string; cert: string; ca: string; accountPath: string; source?: boolean}>;
-const token = 'operator-token';
-const secret = async () => 'test-only-secret';
-const terminalStates = ['cancelled', 'failed', 'needs_reconciliation', 'succeeded'];
-
-async function openUpdateHost({directory, key, cert, accountPath, source = false}: UpdateHost) {
-  const account = await readFile(accountPath);
-  return openAdoptedSalesforceHttps({directory,
-    authenticate: header => header === `Bearer ${token}` ? principal : undefined,
-    resolveEffectSecret: secret, ...(source ? {resolveSourceSecret: secret} : {}),
-    authorization: {principal, connection, realization: source ? salesforceSourceRealization : realization,
-      currentAccount: name => name === principal ? account : undefined}}, {key, cert});
-}
-
-type Transport = 'local' | 'https';
-
-async function openUpdateClient(input: UpdateHost, transport: Transport) {
-  if (transport === 'local') {
-    const client = await connect({mode: 'local', owner: 'local', durability: 'durable',
-      installation: {directory: input.directory, resolveSourceSecret: secret, resolveEffectSecret: secret}});
-    return {client, close: () => client.close()};
-  }
-  const host = await openUpdateHost(input);
-  try {
-    const client = await host.client(token);
-    return {client, async close() {
-      try {await client.close();}
-      finally {await host.close();}
-    }};
-  } catch (cause) {
-    await host.close();
-    throw cause;
-  }
-}
-
-type SourceProviderOptions = Pick<Parameters<typeof openSalesforceEffectSiteFixture>[1],
-  'multiPicklistFields' |
-  'onQuery' | 'queryFailureStatus' | 'rejectWrites' | 'storedRecords' | 'holdWrites' | 'onHeldWrite' | 'loseReplyAfterApply'
-  | 'numberFields' | 'temporalFields' | 'patchFields' | 'writeReplies'>;
-type UpdateOptions = Readonly<{
-  valuesIds?: readonly string[];
-  valuesProgram?: (mappingRef: string) => string;
-  effectFields?: readonly string[];
-  sourceProvider?: SourceProviderOptions;
-  sourceReadOutcome?: 'deny' | 'delegate';
-  independentEffect?: boolean;
-  cancellation?: boolean;
-  conflictingCatalog?: boolean; conflictingSite?: boolean;
-  withSource?: boolean; loseWriteReplyOnce?: boolean; initialTransport?: Transport;
-  sourceProgram?: Parameters<typeof readComputeEffectProgram>[1];
-}>;
-
-async function installAdoptedSalesforceUpdate(t: TestContext, {withSource, loseWriteReplyOnce, sourceProvider,
-  sourceReadOutcome, independentEffect, cancellation, conflictingCatalog, conflictingSite, effectFields = ['Name']}: UpdateOptions) {
-  type ProviderRuntime = Parameters<typeof openSalesforceEffectSiteFixture>[1]['salesforceMoon'];
-  const org = await openSalesforceEffectSiteFixture(t, {commonMoon,
-    salesforceMoon: salesforceMoon as typeof salesforceMoon & ProviderRuntime,
-    runInvocationCid: 'sha256:' + '1'.repeat(64), dispatchRequestCid: 'sha256:' + '2'.repeat(64), statefulRecords: true, loseWriteReplyOnce,
-    ...(withSource ? {storedRecords: storedRecords.map(record => ({...record}))} : {}), ...sourceProvider,
-    ...(conflictingCatalog ? {extraObjects: ['Other_Record__c']} : {})});
-  const root = await realpath(await mkdtemp(join(tmpdir(), 'actql-adopted-salesforce-update-')));
-  const closeHosts: (() => Promise<void>)[] = [];
-  const priorHome = process.env.HOME;
-  const priorCa = getCACertificates('default');
-  t.after(async () => {
-    try {
-      for (const close of closeHosts.reverse()) await close();
-      if (process.env.ACTQL_TEST_PRESERVE_SCRATCH === '1') t.diagnostic(`Adopted Salesforce UPDATE fixture: ${root}`);
-      else await rm(root, {recursive: true, force: true});
-    } finally {
-      if (priorHome === undefined) delete process.env.HOME;
-      else process.env.HOME = priorHome;
-      setDefaultCACertificates(priorCa);
-    }
-  });
-  const directory = join(root, 'state');
-  const operatorHome = join(root, 'operator');
-  const operatorConfig = join(operatorHome, '.config', 'actql');
-  await mkdir(operatorConfig, {recursive: true, mode: 0o700});
-  await writeFile(join(operatorConfig, 'host.json'), canonicalJson({version: 'actql-host/0.1'}), {mode: 0o600});
-  process.env.HOME = operatorHome;
-  const runtime = fileURLToPath(new URL('./_build/local-runtime', salesforceLocalPackage));
-  const artifact = JSON.parse(await readFile(join(runtime, 'artifact.json'), 'utf8'));
-  const resultName = withSource ? 'updates' : 'answer';
-  const source = await writeFiniteValuesOperatorFixture({artifactDirectory: runtime, artifact,
-    directory, configuredHttps: true, cancellation, resultName,
-    ...(independentEffect ? {resultNames: ['answer', resultName]} : {})});
-  const accountPath = join(source, 'account.json');
-  const account = JSON.parse(await readFile(accountPath, 'utf8'));
-  account.account_id = 'salesforce-update-rejection';
-  const permission = residentSourceFixturePermission;
-  const site = JSON.parse(await readFile(org.profilePath, 'utf8'));
-  // The mismatching Site is refused during opening, before any grant is issued.
-  const issuerFile = conflictingSite ? undefined : 'effect-issuer.json';
-  if (issuerFile !== undefined) {
-    await writeFile(join(source, issuerFile), canonicalJson({
-      version: 'actql-config/0.1', native: {credential_issuer: {enabled: true,
-        issuer_authority: site.credentialAuthorityId, principal, connection,
-        max_uses: 1, expires_at: '2099-01-01T00:00:00.000Z'}},
-    }), {mode: 0o600});
-  }
-  account.entries = [...account.entries,
-    {...permission('salesforce-update', resource, 'effect'), outcome: 'delegate',
-      connection: {any_of: [`salesforce:${org.orgId}`]}},
-    {...permission('salesforce-target-read', resource, 'read'),
-      connection: {any_of: [`salesforce:${org.orgId}`]}},
-    ...(withSource ? [permission('source-write', salesforceSourceRealization, 'write')] : []),
-    ...(conflictingCatalog ? [{...permission('source-extra-read', 'Other_Record__c', 'read'),
-      connection: {any_of: [`salesforce:${org.orgId}`]}}] : []),
-    permission('reviewer-run', 'run', 'resolve'),
-    permission('host-attestation', attestation, 'sign'),
-    permission('effect-issuer', 'credential/' + site.credentialAuthorityId, 'issue'),
-  ].sort((left, right) => left.entry_id.localeCompare(right.entry_id));
-  const configuration = canonicalJson(account);
-  await writeFile(accountPath, configuration, {mode: 0o600});
-
-  const profileFile = 'salesforce-effect.json', siteFile = 'salesforce-site.json';
-  const publicationFile = 'salesforce-publication.json';
-  const siteOriginal = {...site, journalRoot: join(root, 'credential-journal')};
-  await writeFile(join(source, siteFile), canonicalJson(siteOriginal));
-  const effectSiteFile = conflictingSite ? 'salesforce-effect-site.json' : siteFile;
-  if (conflictingSite) {
-    await writeFile(join(source, effectSiteFile), canonicalJson({...siteOriginal, cliAlias: 'another-explicit-alias'}));
-  }
-  const profile = join(source, profileFile);
-  await writeFile(profile, canonicalJson({
-    version: 'actql-installed-salesforce-effect/0.1', connectorId: 'crm-main',
-    siteProfilePath: join(source, effectSiteFile), publicationPath: join(source, publicationFile),
-    accountConfigurationWire: configuration, writes: [{resource, kind: 'update', fields: effectFields}],
-  }));
-  const runtimeUrl = new URL(import.meta.resolve('@actql/local-node/runtime'));
-  const {publishInstalledEffectProfile}: typeof import('../../../host-node/installed-effect.mjs') =
-    await import(new URL('./adapters/host-node/installed-effect.mjs', salesforceLocalPackage).href);
-  const published = await publishInstalledEffectProfile(profile, {root: directory, principalId: principal,
-    moon: await import(runtimeUrl.href), runtimeUrl, resolveSecret: secret,
-    baseEnvironmentWire: await readFile(new URL('./spec/local-check-environment.json', salesforceLocalPackage), 'utf8'),
-  }) as Awaited<ReturnType<typeof publishInstalledSalesforceEffect>>;
-  const [mapping] = published.mappings;
-  assert.ok(mapping);
-  const configPath = join(source, 'config.json');
-  const config = JSON.parse(await readFile(configPath, 'utf8'));
-  if (withSource) {
-    const profilePath = join(source, 'salesforce-query.json');
-    const sourceProfile = {version: INSTALLED_SALESFORCE_SOURCE_VERSION, connectorId: 'crm-main',
-      siteProfilePath: join(source, siteFile), publicationPath: join(source, 'salesforce-query-publication.json'),
-      resources: conflictingCatalog ? [resource, 'Other_Record__c'] : [resource], accountConfigurationWire: configuration};
-    const bundle = 'sha256:' + createHash('sha256').update(await readFile(runtimeUrl)).digest('hex');
-    const sourcePublication = await publishInstalledSalesforceSource(sourceProfile, {root: directory, principalId: principal,
-      moon: await import(runtimeUrl.href), providerMoon: salesforceMoon as typeof salesforceMoon & ProviderRuntime,
-      runtimeBundleCid: bundle, resolveSecret: secret});
-    if (conflictingCatalog) {
-      const {source: effectPublication} = JSON.parse(await readFile(join(source, publicationFile), 'utf8')) as
-        {source: {connector_id: string; catalog_cid: string; binding: ObservationBinding}};
-      const {binding: sourceBinding} = JSON.parse(sourcePublication.declared.evidence.observationJson) as
-        {binding: ObservationBinding};
-      assert.equal(effectPublication.connector_id, sourceProfile.connectorId);
-      assert.equal(effectPublication.binding.site_key, sourceBinding.site_key);
-      assert.equal(effectPublication.binding.site_generation, sourceBinding.site_generation);
-      assert.equal(effectPublication.binding.connection_revision, sourceBinding.connection_revision);
-      assert.match(effectPublication.catalog_cid, /^sha256:[a-f0-9]{64}$/u);
-      assert.match(sourcePublication.declared.catalog_cid, /^sha256:[a-f0-9]{64}$/u);
-      assert.notEqual(sourcePublication.declared.catalog_cid, effectPublication.catalog_cid);
-    }
-    if (sourceReadOutcome !== undefined) {
-      sourceProfile.accountConfigurationWire = canonicalJson({...account,
-        entries: account.entries.map((entry: {entry_id: string}) =>
-          entry.entry_id === 'salesforce-target-read' ? {...entry, outcome: sourceReadOutcome} : entry)});
-    }
-    await writeFile(profilePath, JSON.stringify(sourceProfile));
-    const environment = await withHttpsSiteSourceFixture({profilePath,
-      packageDirectory: fileURLToPath(salesforceLocalPackage), principalId: principal, resolveSecret: secret},
-    material => material.environmentWire);
-    await writeFile(join(source, 'environment.json'), environment);
-    config.native.check_environment.evidence_bundle_cid = JSON.parse(environment).evidence_bundle_cid;
-    const selection = {kind: 'https_site', site_file: siteFile, profile_wire: JSON.stringify(sourceProfile)};
-    if (conflictingSite) {
-      // The Operator document can select the Source without a separate locator file.
-      config.native.local.source_file = 'config.json';
-      config.native.source = selection;
-    } else {
-      const sourceFile = 'source-installation.json';
-      config.native.local.source_file = sourceFile;
-      config.native.local.installation_files.push(sourceFile);
-      await writeFile(join(source, sourceFile),
-        JSON.stringify({version: 'actql-config/0.1', native: {source: selection}}));
-    }
-    const retainedPath = join(source, 'read-installation.json');
-    const retained = JSON.parse(await readFile(retainedPath, 'utf8'));
-    delete retained.native.result_read.data_policy_cids;
-    retained.native.result_read.accepted_run_policy = true;
-    await writeFile(retainedPath, canonicalJson(retained));
-  }
-  config.native.local.account_id = account.account_id;
-  config.native.local.effect_http_installation = {profile_file: profileFile,
-    site_file: effectSiteFile, publication_file: publicationFile,
-    ...(issuerFile === undefined ? {} : {issuer_file: issuerFile})};
-  config.native.local.initial_host_signing = {principal, connection, resource: attestation};
-  config.native.local.installation_files = [
-    ...config.native.local.installation_files, profileFile, siteFile, publicationFile, 'host.json',
-    ...(issuerFile === undefined ? [] : [issuerFile]),
-    ...(conflictingSite ? [effectSiteFile] : []),
-  ].sort();
-  await writeFile(configPath, canonicalJson(config));
-  await adoptNativeLocalForTest({runtime, directory, configurationDirectory: source, initializeSigning: true});
-
-  const {ca, cert, key} = await fixtureCertificates(root);
-  setDefaultCACertificates([...priorCa, ca.toString('utf8')]);
-  const hostInput = {directory, accountPath, ca: ca.toString('utf8'), cert: cert.toString('utf8'), key: key.toString('utf8'), source: withSource};
-  const open = async (transport: Transport = 'https', input = hostInput) => {
-    const original = await openUpdateClient(input, transport);
-    closeHosts.push(original.close);
-    return original;
-  };
-  return {directory, hostInput, mapping, open, org};
-}
-
-async function holdAdoptedSalesforceUpdate(t: TestContext, nonce: string, options: UpdateOptions = {},
-    fixture?: Awaited<ReturnType<typeof installAdoptedSalesforceUpdate>>) {
-  fixture ??= await installAdoptedSalesforceUpdate(t, options);
-  const {withSource} = options;
-  const {directory, mapping, open, org} = fixture;
-  t.after(observeLegacyModelDatabaseOpens(join(directory, 'state', 'client.sqlite3')));
-  const writes = () => org.seen.filter(item => item.method === 'PATCH' || item.method === 'POST');
-  const ids = options.valuesIds ?? ['a00000000000001', 'a00000000000002'];
-  const program = {version: 'actql/0.1', id: 'client-values',
-    stages: [{id: 'source', inputs: {},
-      steps: [{values: {schema: {id: {type: 'string', nullable: false}},
-        rows: ids.map(id => ({id}))}, as: 'selected'}],
-      results: {rows: {from: 'selected', fields: ['id']}},
-      effects: {save_0: {update: {target: `connector://crm-main/${resource}`, mapping: mapping.mappingRef,
-        from: {result: 'rows'}, id: 'id', set: {Name: {field: 'id'}}}}}}],
-    results: {answer: {from: {stage: 'source', result: 'rows'}}}};
-  const first = await open(options.initialTransport);
-  const submissionRef = first.client.newSubmission({nonce});
-  const document = withSource
-    ? readComputeEffectProgram(mapping.mappingRef, options.sourceProgram)
-    : options.valuesProgram?.(mapping.mappingRef) ?? JSON.stringify(program);
-  const run = await first.client.startSource(document, {format: 'json', submissionRef});
-  const deadline = AbortSignal.timeout(12_000);
-  let held = await run.status();
-  while (held.status !== 'waiting_checkpoint' && !terminalStates.includes(held.status)) {
-    await sleep(50, undefined, {signal: deadline});
-    held = await run.status();
-  }
-  assert.equal(held.status, 'waiting_checkpoint', JSON.stringify(held));
-  assert.ok(held.checkpoint);
-  assert.equal(writes().length, 0);
-  await first.close();
-
-  const signingKey = createPrivateKey(await readFile(join(directory, 'state', 'local-signing-key.pem')));
-  const publicKey = createPublicKey(signingKey).export({format: 'der', type: 'spki'}).subarray(-32);
-  const keyId = 'sha256:' + createHash('sha256').update(canonicalJson({algorithm: 'ed25519',
-    public_key: publicKey.toString('base64'), version: 'actql-local-signing-public-key/0.1'})).digest('hex');
-  const signer = {keyId, reviewerId: principal, authorityScopeCid: run.ref.authorityScopeCid,
-    sign: (bytes: Uint8Array) => sign(null, bytes, signingKey)};
-
-  return {...fixture, document, ids, run, held, writes, signer, submissionRef};
-}
+import {typedSalesforceUpdateRecords} from './salesforce-effect-site.fixture.mjs';
+import {holdAdoptedSalesforceUpdate, installAdoptedSalesforceUpdate, openUpdateClient, openUpdateHost,
+  resource, terminalStates, token, type Transport, type UpdateHost, type UpdateOptions}
+  from './adopted-salesforce-update.fixture.mjs';
 
 type UpdateClient = Awaited<ReturnType<typeof connect>>;
 

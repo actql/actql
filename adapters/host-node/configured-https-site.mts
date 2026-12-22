@@ -369,6 +369,7 @@ export function configuredHttpsSite(runtime: ConfiguredHttpsSiteRuntime, ports?:
           const profile = selected?.managedEffectPlanSelection?.(undefined, ref);
           if (profile === undefined) return undefined;
           return {connection, declaration: profile.declaration, provider: profile.provider,
+            account: selected?.readAuthorization?.accountOriginal,
             listing_report: profile.listingReport, input_limits: profile.inputLimits,
             transfer_bytes: profile.transferBytes, execution_bytes: profile.executionBytes};
         },

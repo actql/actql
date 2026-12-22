@@ -4077,6 +4077,7 @@ pub(all) struct NativeLocalSiteKeyedRequest {
 
 pub(all) struct NativeLocalSiteProfile {
   connection : String
+  account : @execution_authorization.AdmittedAccountConfiguration?
   declaration : @client_row_source_host.RowDeclaration
   provider : @execution_relation.ExecutionCapacity?
   listing_report : @execution_relation.ExecutionCapacity?
@@ -4090,6 +4091,11 @@ pub(all) struct NativeLocalSiteReadOutcome {
   close : () -> Bool
   stopped : Bool
   failure : NativeLocalSourceReadFailure?
+}
+
+pub(all) struct NativeLocalSiteSourceAuthority {
+  connection : String
+  account : @execution_authorization.AdmittedAccountConfiguration?
 }
 
 pub(all) struct NativeLocalSiteSources {
@@ -4848,13 +4854,13 @@ pub(all) struct NativeRelationFileWholeSource {
 
 pub(all) enum NativeRelationQueryPhysical {
   FileRow(@row_source.NativeRelationFilePreparedProvider, @row_source.NativeRelationFileSelection, @row_source.NativeRelationFileLimits)
-  SiteRow(String, String, NativeLocalSiteSources, NativeLocalSiteKeyedPlan?)
+  SiteRow(String, NativeLocalSiteSourceAuthority, NativeLocalSiteSources, NativeLocalSiteKeyedPlan?)
   CatalogQuery(@remote_resident_host.ResidentPhysicalSourceInput)
 }
 
 pub(all) enum NativeRelationWholePhysical {
   FileInput(@row_source.NativeRelationFilePreparedProvider, @row_source.NativeRelationFileSelection, @row_source.NativeRelationFileLimits, @row_source.NativeRelationFileListingProvider?)
-  SiteInput(String, String, async (String, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, @client_local_host.ClientInstalledPendingSourceSlot, @client_local_host.ClientInstalledManagedRun, @physical_resources.Ledger, () -> Bool, (NativeLocalJournalCapture, () -> Bool) -> Bool) -> NativeLocalSiteReadOutcome noraise, @execution_relation.ExecutionCapacity?)
+  SiteInput(String, NativeLocalSiteSourceAuthority, async (String, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, @client_local_host.ClientInstalledPendingSourceSlot, @client_local_host.ClientInstalledManagedRun, @physical_resources.Ledger, () -> Bool, (NativeLocalJournalCapture, () -> Bool) -> Bool) -> NativeLocalSiteReadOutcome noraise, @execution_relation.ExecutionCapacity?)
   CatalogInput(NativeLocalResidentWholeSource)
   CapturedCatalogInput(String, String)
 }

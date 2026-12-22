@@ -44,7 +44,7 @@ type PreparedOwner = NonNullable<ReturnType<Preparation['preparations']['get']>>
 type KeyedPrepared = Parameters<KeyedPreparation['keyedPreparations']['get']>[0];
 type KeyedOwner = NonNullable<ReturnType<KeyedPreparation['keyedPreparations']['get']>>;
 type SourceAuthority = Preparation['sourceAccess']['authorization'] & Readonly<{
-  accountConfiguration?: unknown; accountConstruction?: unknown; context?: unknown;
+  accountConfiguration?: unknown; accountConstruction?: unknown; accountOriginal?: unknown; context?: unknown;
 }>;
 type SourceInitialization = Readonly<{
   prepareReadMetadata<Result>(declared: unknown, construct: () => Result): Result;
@@ -591,6 +591,7 @@ export async function createInstalledRowSource<Publication extends object = obje
     readAuthorization: Object.freeze({
       accountConfiguration: authorization.accountConfiguration,
       accountConstruction: authorization.accountConstruction,
+      accountOriginal: authorization.accountOriginal,
       context: authorization.context}),
     sourceAccess,
     sourceReadAccesses,

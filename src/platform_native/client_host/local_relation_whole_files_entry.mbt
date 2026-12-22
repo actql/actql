@@ -15,7 +15,12 @@ pub(all) enum NativeRelationWholePhysical {
     @row_file.NativeRelationFileLimits,
     @row_file.NativeRelationFileListingProvider?,
   )
-  SiteInput(String, String, NativeLocalSiteRead, @execution.ExecutionCapacity?)
+  SiteInput(
+    String,
+    NativeLocalSiteSourceAuthority,
+    NativeLocalSiteRead,
+    @execution.ExecutionCapacity?,
+  )
   CatalogInput(NativeLocalResidentWholeSource)
   CapturedCatalogInput(String, String)
 }

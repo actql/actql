@@ -495,7 +495,7 @@ fn NativeLocalJournalCapture::resident_sources_allowed_before_selection(
         policy.principal,
         policy.connection,
         ResidentSourceRefs(sources),
-        tuple => {
+        (tuple, _) => {
           allowed(tuple.resource, self.evaluate_read_account(account, tuple))
         },
       ),

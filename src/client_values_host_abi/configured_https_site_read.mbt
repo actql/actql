@@ -115,9 +115,10 @@ extern "js" fn NodeConfiguredHttpsSiteProfile::supplied(self : Self) -> Bool =
 ///|
 extern "js" fn NodeConfiguredHttpsSiteProfile::profile_fields(
   self : Self,
-  convert : (String, @rows.RowDeclaration, @rows.RowInputLimits, Int64, Int64) -> @installed_host.NativeLocalSiteProfile,
+  convert : (String, AuthorizationAccount?, @rows.RowDeclaration, @rows.RowInputLimits, Int64, Int64) -> @installed_host.NativeLocalSiteProfile,
   convert_capacity : (
     String,
+    AuthorizationAccount?,
     @rows.RowDeclaration,
     @execution.ExecutionCapacity,
     Bool,
@@ -127,10 +128,10 @@ extern "js" fn NodeConfiguredHttpsSiteProfile::profile_fields(
   ) -> @installed_host.NativeLocalSiteProfile,
 ) -> @installed_host.NativeLocalSiteProfile =
   #| (profile, convert, convert_capacity) => {
-  #|   const {connection, declaration, provider, listing_report, input_limits, transfer_bytes, execution_bytes} = profile
-  #|   if (provider !== undefined) return convert_capacity(connection, declaration, provider, false, input_limits, transfer_bytes, execution_bytes)
-  #|   if (listing_report !== undefined) return convert_capacity(connection, declaration, listing_report, true, input_limits, transfer_bytes, execution_bytes)
-  #|   return convert(connection, declaration, input_limits, transfer_bytes, execution_bytes)
+  #|   const {connection, account, declaration, provider, listing_report, input_limits, transfer_bytes, execution_bytes} = profile
+  #|   if (provider !== undefined) return convert_capacity(connection, account, declaration, provider, false, input_limits, transfer_bytes, execution_bytes)
+  #|   if (listing_report !== undefined) return convert_capacity(connection, account, declaration, listing_report, true, input_limits, transfer_bytes, execution_bytes)
+  #|   return convert(connection, account, declaration, input_limits, transfer_bytes, execution_bytes)
   #| }
 
 ///|
@@ -364,6 +365,16 @@ fn NodeConfiguredHttpsSiteOutcome::observe(
 }
 
 ///|
+fn configured_https_source_account(
+  original : AuthorizationAccount?,
+) -> @authorization.AdmittedAccountConfiguration? {
+  match original {
+    Some({ state: Admitted(account), .. }) => Some(account)
+    _ => None
+  }
+}
+
+///|
 fn NodeConfiguredHttpsSite::physical_ports(
   self : Self,
 ) -> @installed_host.NativeLocalSiteSources? {
@@ -376,12 +387,14 @@ fn NodeConfiguredHttpsSite::physical_ports(
         original.profile_fields(
           (
             connection,
+            account,
             declaration,
             input_limits,
             transfer_bytes,
             execution_bytes,
           ) => {
             connection,
+            account: configured_https_source_account(account),
             declaration,
             provider: None,
             listing_report: None,
@@ -391,6 +404,7 @@ fn NodeConfiguredHttpsSite::physical_ports(
           },
           (
             connection,
+            account,
             declaration,
             capacity,
             listing,
@@ -399,6 +413,7 @@ fn NodeConfiguredHttpsSite::physical_ports(
             execution_bytes,
           ) => {
             connection,
+            account: configured_https_source_account(account),
             declaration,
             provider: if listing {
               None

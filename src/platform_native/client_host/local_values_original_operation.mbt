@@ -758,7 +758,7 @@ fn NativeLocalValuesOriginalAccess::work_allowed_in_original_read(
     is Ok(true)) {
     return false
   }
-  native_local_work_source_allowed(self.principal, self.connection, source, tuple => {
+  native_local_work_source_allowed(self.principal, self.connection, source, (tuple, _) => {
     match capture.operation_account(host, material, tuple) {
       Ok(outcome) =>
         capture.work_source_read_allowed(
@@ -787,7 +787,7 @@ fn NativeLocalPolicyAuthority::configured_https_source_current(
   guard self.configured_https_write_account() is Some(account) else {
     return false
   }
-  native_local_work_source_allowed(self.principal, self.connection, source, tuple => {
+  native_local_work_source_allowed(self.principal, self.connection, source, (tuple, _) => {
     capture.work_source_read_allowed(
       account,
       tuple,
@@ -840,9 +840,13 @@ fn NativeLocalJournalCapture::original_source_read_refusal_before_admission(
       policy.principal,
       policy.connection,
       source,
-      tuple => {
+      (tuple, site_account) => {
         match self.evaluate_read_account(account, tuple) {
-          @authorization.Allow(_) => true
+          @authorization.Allow(_) =>
+            // The selected Site's funded Account can refuse this Source before
+            // admission. Its acquisition still owns any later delegated answer.
+            !(site_account is Some(original) &&
+              @authorization.evaluate_account(original, tuple) is @authorization.Deny(_))
           @authorization.Delegate(_) => {
             // This admission path has no answering authority for File or Site reads.
             problem = @authorization.DELEGATION_UNAVAILABLE_CODE
@@ -874,7 +878,7 @@ fn native_local_work_source_allowed(
   principal : String,
   connection : String,
   source : NativeLocalWorkSourceOriginal,
-  allows : (@authorization.AccessTuple) -> Bool,
+  allows : (@authorization.AccessTuple, @authorization.AdmittedAccountConfiguration?) -> Bool,
 ) -> Bool {
   match source {
     SourceFree => true
@@ -886,7 +890,7 @@ fn native_local_work_source_allowed(
           connection,
           resource: source_ref,
           operation: "read",
-        })
+        }, None)
       })
     ManagedRelationFiles(_, sources) => {
       for source in sources {
@@ -898,7 +902,7 @@ fn native_local_work_source_allowed(
                 original.requirement(),
               ).0,
               operation: "read",
-            }) {
+            }, None) {
             return false
           }
           continue
@@ -906,9 +910,9 @@ fn native_local_work_source_allowed(
         guard source.row is Some((declaration, acquisition)) else {
           return false
         }
-        let read_connection = match source.physical {
-          SiteRow(_, original, _, _) => original
-          FileRow(_, _, _) => declaration.connector_id
+        let (read_connection, site_account) = match source.physical {
+          SiteRow(_, original, _, _) => (original.connection, original.account)
+          FileRow(_, _, _) => (declaration.connector_id, None)
           CatalogQuery(_) => return false
         }
         let requirement = @rows.row_acquisition_requirement(acquisition)
@@ -921,16 +925,16 @@ fn native_local_work_source_allowed(
             connection: read_connection,
             resource: @rows.row_query_acquisition_target_resource(acquisition),
             operation: "read",
-          }) else {
+          }, site_account) else {
           return false
         }
         if source.physical is SiteRow(_, _, _, Some(right)) &&
           !allows({
             principal,
-            connection: right.connection,
+            connection: right.authority.connection,
             resource: right.resource,
             operation: "read",
-          }) {
+          }, right.authority.account) {
           return false
         }
       }
@@ -942,13 +946,14 @@ fn native_local_work_source_allowed(
           source.capacity,
         )
         let resource = @rows.row_input_acquisition_target_resource(acquisition)
-        let (read_connection, resource) = match source.physical {
-          SiteInput(_, original, _, _) => (original, resource)
-          CatalogInput(binding) => (connection, binding.source.source_ref)
-          CapturedCatalogInput(source_ref, _) => (connection, source_ref)
+        let (read_connection, resource, site_account) = match source.physical {
+          SiteInput(_, original, _, _) =>
+            (original.connection, resource, original.account)
+          CatalogInput(binding) => (connection, binding.source.source_ref, None)
+          CapturedCatalogInput(source_ref, _) => (connection, source_ref, None)
           FileInput(_, _, _, _) => {
             guard source.declaration is Some(declaration) else { return false }
-            (declaration.connector_id, resource)
+            (declaration.connector_id, resource, None)
           }
         }
         if !source.matches_original(acquisition) ||
@@ -957,7 +962,7 @@ fn native_local_work_source_allowed(
             connection: read_connection,
             resource,
             operation: "read",
-          }) {
+          }, site_account) {
           return false
         }
       }
@@ -976,7 +981,7 @@ fn native_local_work_source_allowed(
         connection: declaration.connector_id,
         resource,
         operation: "read",
-      })
+      }, None)
     }
   }
 }

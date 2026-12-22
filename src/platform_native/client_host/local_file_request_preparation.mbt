@@ -5,14 +5,28 @@ pub(all) enum NativeLocalManagedFileSources {
 }
 
 ///|
+pub(all) struct NativeLocalSiteSourceAuthority {
+  connection : String
+  account : @authorization.AdmittedAccountConfiguration?
+}
+
+///|
 pub(all) struct NativeLocalSiteProfile {
   connection : String
+  account : @authorization.AdmittedAccountConfiguration?
   declaration : @rows.RowDeclaration
   provider : @execution.ExecutionCapacity?
   listing_report : @execution.ExecutionCapacity?
   input_limits : @rows.RowInputLimits
   transfer_bytes : Int64
   execution_bytes : Int64
+}
+
+///|
+fn NativeLocalSiteProfile::source_authority(
+  self : Self,
+) -> NativeLocalSiteSourceAuthority {
+  { connection: self.connection, account: self.account, }
 }
 
 ///|
@@ -284,7 +298,7 @@ fn collect_native_query_capture_inputs(
       }
       (
         profile.declaration,
-        SiteRow(source_ref, profile.connection, site, keyed),
+        SiteRow(source_ref, profile.source_authority(), site, keyed),
         profile.provider,
         profile.listing_report,
         profile.transfer_bytes,
@@ -517,7 +531,7 @@ fn native_local_whole_file_inputs(
         profile.declaration,
         SiteInput(
           facts.source_ref,
-          profile.connection,
+          profile.source_authority(),
           site.read,
           profile.provider,
         ),

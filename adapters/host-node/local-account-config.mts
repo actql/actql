@@ -26,7 +26,7 @@ type AccountAdmissionRuntime = Pick<AuthorizationRuntime, 'executionAuthorizatio
 type AccountRuntime = AccountAdmissionRuntime & Pick<AuthorizationRuntime, 'executionAuthorizationMissing'>;
 type Account = ReturnType<AuthorizationRuntime['executionAuthorizationAdmit']>;
 type LocalGate = Awaited<ReturnType<typeof createNodeAuthorizationGate>> & Readonly<{
-  accountConfiguration?: string; context?: NodeAuthorizationOptions['context'];
+  accountConfiguration?: string; accountOriginal?: Account; context?: NodeAuthorizationOptions['context'];
 }>;
 type Construction = ReturnType<typeof createAccountConstruction>;
 type Frame = ReturnType<Construction['begin']>;
@@ -274,6 +274,7 @@ async function createLocalAuthorizationGateOriginal({
   const installedContext = context ?? localAuthorizationContext(principal,
     configuration.accountId);
   let observation: Frame | undefined;
+  let accountOriginal: Account | undefined;
   const withAccountObservation = <Value extends SynchronousRuntimeData>(operation: () => Value): Value => {
     if (observation !== undefined) fail(ACCOUNT_CONFIG_INVALID, 'AccountObservationReentry');
     return construction!.observe(current => {
@@ -285,7 +286,11 @@ async function createLocalAuthorizationGateOriginal({
     const gate = await createNodeAuthorizationGate({
       ...options,
       ...(frame === undefined ? {} : {
-        admitConfiguration: (moon, wire) => (observation ?? frame).admit(moon, wire),
+        admitConfiguration: (moon, wire) => {
+          const admitted = (observation ?? frame).admit(moon, wire);
+          if (configuration.path === undefined) accountOriginal = admitted;
+          return admitted;
+        },
         withAccountObservation,
       }),
       configuration: configuration.text,
@@ -299,7 +304,7 @@ async function createLocalAuthorizationGateOriginal({
     // admitted configuration and context, not a second Missing Account. The
     // original gate still owns its file-current reader and decision methods;
     // this retained DATA neither grants a tuple nor acknowledges cleanup.
-    return Object.freeze({...gate, accountConfiguration: configuration.text,
+    return Object.freeze({...gate, accountConfiguration: configuration.text, accountOriginal,
       context: installedContext});
   } catch (error) {
     if ((error as ErrorFields | null | undefined)?.code === 'ExecutionAuthorizationConfigurationRejected') {

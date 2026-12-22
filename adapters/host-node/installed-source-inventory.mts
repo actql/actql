@@ -36,7 +36,8 @@ export function installedEffectCapturePorts(moon: SourceEffectRuntime, source: S
 }
 
 type SourceConstructor = ReturnType<typeof captureSourceAliasConstruction>;
-type SourceAuthorization = Pick<NonNullable<Parameters<typeof createLocalAuthorizationGate>[0]>, 'accountConfiguration' | 'context'>;
+type SourceAuthorization = Pick<Awaited<ReturnType<typeof createLocalAuthorizationGate>>,
+  'accountConfiguration' | 'accountOriginal' | 'context'>;
 type SourceSelector = Readonly<{admitsSource: (sourceRef: string) => boolean}>;
 type SourceReadAccess = Readonly<{
   sourceRef: string;

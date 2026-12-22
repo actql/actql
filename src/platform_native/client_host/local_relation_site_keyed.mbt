@@ -2,7 +2,7 @@
 struct NativeLocalSiteKeyedPlan {
   acquisition : @host.ClientKeyedAcquisition
   source : String
-  connection : String
+  authority : NativeLocalSiteSourceAuthority
   resource : String
   declaration : @rows.RowDeclaration
   site : NativeLocalSiteSources
@@ -32,7 +32,7 @@ fn native_local_site_keyed_plan(
         Some({
           acquisition,
           source: facts.source_ref,
-          connection: profile.connection,
+          authority: profile.source_authority(),
           resource: @sourceviews.declaration(subject.source).resource,
           declaration: profile.declaration,
           site,

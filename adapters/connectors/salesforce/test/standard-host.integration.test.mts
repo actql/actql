@@ -5,11 +5,9 @@
 import assert from 'node:assert/strict';
 import {checked} from '../../../host-common/runtime-result.mjs';
 import {execFileSync} from 'node:child_process';
-import {createHash, generateKeyPairSync, sign, type KeyObject} from 'node:crypto';
+import {createHash, generateKeyPairSync} from 'node:crypto';
 import {access, mkdir, mkdtemp, readFile, readdir, rm, writeFile} from 'node:fs/promises';
-import {createServer} from 'node:https';
 import {syncBuiltinESMExports} from 'node:module';
-import type {AddressInfo} from 'node:net';
 import {userInfo} from 'node:os';
 import {basename, join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
@@ -21,11 +19,10 @@ import * as generatedCommon from
   '../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import * as generatedSalesforce from
   '../../../../_build/js/release/build/connectors/salesforce/host_node/host_node.js';
-import {connect, getSubmissionOutcome, type RunReference, type SubmissionOutcome} from '../../../../packages/sdk/index.mjs';
+import {getSubmissionOutcome, type RunReference, type SubmissionOutcome} from '../../../../packages/sdk/index.mjs';
 import {connect as connectLocal} from '@actql/node';
 import {getSubmissionOutcome as getAdoptedSubmissionOutcome} from '@actql/sdk';
 import type {LocalRunObserver} from '@actql/local-node';
-import {publishInstalledEffect} from '../../../host-node/installed-effect.mjs';
 import {openHostInitializationPreparation, closeHostInitializationPreparation}
   from '../../../local-node/request-preparation-adapter.mjs';
 import {createInstalledHostServices, retireInstalledSourceInitialization, closeInstalledAccountConstruction}
@@ -44,16 +41,12 @@ import {adoptHttpsSiteForTest, withHttpsSiteSourceFixture, withHttpsSiteSourceIn
 import {numberProgram, openAdoptedSalesforceHttps, salesforceLocalPackage, salesforceSourceRealization} from
   './adopted-salesforce-source.fixture.mjs';
 
+import {commitSalesforceUpdateApprovalBeforeRestart, holdAdoptedSalesforceUpdate, installAdoptedSalesforceUpdate}
+  from './adopted-salesforce-update.fixture.mjs';
+
 const sqliteRecorderUrl = new URL('../../../host-node/fixtures/sqlite-open-record.fixture.mjs', import.meta.url);
 const {observeCombinedRunJournal, registerSqliteOpenRecorder} = await import(sqliteRecorderUrl.href);
 
-// The coinstalled Source and independent Effect case retains the legacy opener.
-const loadLegacyOpener = () => import('../../../host-node/embedded-local.mjs')
-  .then(module => module.openInstalledRemoteHttpHost);
-async function openLegacyHost(options: Parameters<Awaited<ReturnType<typeof loadLegacyOpener>>>[0]) {
-  const open = await loadLegacyOpener();
-  return open(options);
-}
 type SourceTransport = 'local' | 'https';
 function testAdoptedSource(name: string, execute: (t: TestContext, transport: SourceTransport) => Promise<void>) {
   for (const transport of ['local', 'https'] as const) {
@@ -61,11 +54,10 @@ function testAdoptedSource(name: string, execute: (t: TestContext, transport: So
   }
 }
 
-type Client = Awaited<ReturnType<typeof connect>>;
+type Client = Awaited<ReturnType<typeof connectLocal>>;
 type CompletedCheck = Extract<Awaited<ReturnType<Client['check']>>, {outcome: 'completed'}>;
 type NotAccepted = Extract<SubmissionOutcome, {kind: 'not_accepted'}>;
 type PreparationFailed = Extract<SubmissionOutcome, {kind: 'preparation_failed'}>;
-type PublishedEffect = Awaited<ReturnType<typeof import('../host/installed-salesforce-effect.mjs').publishInstalledSalesforceEffect>>;
 type SourceLoader = typeof import('../../../host-node/installed-source.mjs').loadInstalledSource;
 type SourceAdapter = Awaited<ReturnType<typeof import('../../../host-node/installed-row-source.mjs').createInstalledRowSource>>;
 type SourceAuthorize = Awaited<ReturnType<typeof import('../../../host-node/installed-row-source-authorization.mjs').installRowSourceAuthorization>>['authorize'];
@@ -90,7 +82,6 @@ type SourcePublishOptions = Parameters<typeof publishInstalledSalesforceSource>[
 type SourcePublication = Awaited<ReturnType<typeof publishInstalledSalesforceSource>>;
 type SourceView = {resource: string; source_ref: string; view_cid: string};
 type VisibleAlias = {name: string; sourceRef: string; sourceViewContractCid: string; schemaContractCid: string};
-type Observation = {name: string; detail: unknown};
 type HostError = Error & {code?: string; primaryFailure?: HostError; cause?: HostError;
   cleanupPending?: boolean; cleanupErrors?: {owner: string; error: unknown}[];
   cleanupHandle?: {status(): {pending: boolean; owners?: string[]}; retry(): Promise<{pending: boolean}>};
@@ -141,33 +132,6 @@ async function assertNoSnapshotFiles(t: TestContext, root: string) {
   assert.deepEqual(entries, []);
 }
 
-// Checkpoint review for Hosts installed with Run-acceptance protection.
-const reviewerKeys = generateKeyPairSync('ed25519');
-const hostKeys = generateKeyPairSync('ed25519');
-const pem = (key: KeyObject) => key.export({type: key.type === 'private' ? 'pkcs8'
-  : 'spki', format: 'pem'});
-const signer = {keyId: 'reviewer-key', reviewerId: 'reviewer',
-  sign: (bytes: Uint8Array) => sign(null, bytes, reviewerKeys.privateKey)};
-const tokens = new Map([['owner-token', owner],
-  ['reviewer-token', 'reviewer-principal']]);
-// The provider Account cannot authorize Host observations. These exact Named
-// Results are authored below; run/read never grants a Result or Source read.
-const hostReadEntry = {entry_id:'host-results', outcome:'allow', exclusions:[],
-  principal:{any_of:[owner]}, connection:{any_of:['actql-remote-host']},
-  resource:{any_of:['result/answer','result/audit','result/consumed_a','result/consumed_b','result/joined','result/published','result/records','run']},
-  operation:{any_of:['read']}};
-const checkpointAuthorization = <T extends object,>(extra?: T) => ({
-  accountConfiguration: canonicalJson({
-    version: 'actql-execution-account-config/0.1',
-    account_id: 'host-account', entries: [hostReadEntry, {entry_id: 'host-run',
-      outcome: 'allow', principal: {all: true}, connection: {all: true},
-      resource: {all: true}, operation: {any_of: ['write']},
-      exclusions: []}]}),
-  reviewers: [{keyId: 'reviewer-key', reviewerId: 'reviewer',
-    principalId: 'reviewer-principal', publicKey: pem(reviewerKeys.publicKey)}],
-  reviewReaders: [],
-  hostKey: {keyId: 'host-key', privateKey: pem(hostKeys.privateKey)},
-  leaseMs: 10_000, ...extra});
 const accountConfiguration = (orgId: string, readable: readonly string[], outcome = 'allow') =>
   canonicalJson({
   version: 'actql-execution-account-config/0.1',
@@ -1037,147 +1001,69 @@ test('adopted HTTPS keeps the Salesforce credential Journal when observer initia
     assert.equal(setup.org.seen.length, seen);
   });
 
-test('coinstalled Source denial leaves an independent Salesforce Effect recoverable', async t => {
-    const setup = await installation(t);
-    await setup.publish();
-    const sourceProfile = JSON.parse(await readFile(setup.profilePath, 'utf8'));
-    await writeFile(setup.profilePath, JSON.stringify({...sourceProfile,
-      accountConfigurationWire: accountConfiguration(setup.org.orgId, ['Test_Record__c'], 'deny')}));
-    const effectPath = join(setup.root, 'effect-profile.json');
-    const hostAccountWire = canonicalJson({
-      version: 'actql-execution-account-config/0.1',
-      account_id: 'salesforce-effect-host', entries: [
-        {entry_id: 'effect-commit', outcome: 'delegate', exclusions: [],
-          principal: {all: true},
-          connection: {any_of: [`salesforce:${setup.org.orgId}`]},
-          resource: {any_of: ['Test_Record__c']},
-          operation: {any_of: ['effect']}},
-        {...hostReadEntry, resource: {any_of: ['result/answer', 'result/records', 'run']}},
-        {entry_id: 'host-run', outcome: 'allow', exclusions: [],
-          principal: {all: true}, connection: {all: true},
-          resource: {all: true}, operation: {any_of: ['write']}},
-        {entry_id: 'target-read', outcome: 'allow', exclusions: [],
-          principal: {all: true},
-          connection: {any_of: [`salesforce:${setup.org.orgId}`]},
-          resource: {any_of: ['Test_Record__c']},
-          operation: {any_of: ['read']}},
-      ]});
-    await writeFile(effectPath, JSON.stringify({
-      version: 'actql-installed-salesforce-effect/0.1',
-      siteProfilePath: setup.sitePath,
-      publicationPath: join(setup.root, 'effect-publication.json'),
-      connectorId: 'crm-main',
-      accountConfigurationWire: hostAccountWire,
-      writes: [{resource: 'Test_Record__c', kind: 'update',
-        fields: ['Name']}],
-    }));
-    const published = await publishInstalledEffect({effectProfilePath:
-      effectPath, directory: join(setup.root, 'state'),
-    resolveEffectSecret: secret}) as PublishedEffect;
-    const beforeStart = setup.org.seen.length;
-    const diagnostics: Observation[] = [];
-    const authorization = checkpointAuthorization({
-      resumeAfterAnswer: false,
-      observe: (name: string, detail: unknown) => diagnostics.push({name, detail}),
-      accountConfiguration: hostAccountWire,
-      reviewReaders: ['reviewer-principal'],
+testAdoptedSource('coinstalled Source denial leaves an independent Salesforce Effect recoverable',
+  async (t, transport) => {
+    const installed = await installAdoptedSalesforceUpdate(t, {
+      withSource: true, sourceReadOutcome: 'deny', independentEffect: true, sourceResultName: 'records',
     });
-    const openEffect = async () => {
-      const host = await openLegacyHost({
-        directory: join(setup.root, 'state'),
-        authenticate: (header?: string) => header === undefined
-          ? undefined : tokens.get(header.replace(/^Bearer /u, '')),
-        sourceProfilePath: setup.profilePath,
-        resolveSourceSecret: secret,
-        effectProfilePath: effectPath, resolveEffectSecret: secret,
-        authorization,
-      });
-      const server = createServer({key: tlsKey, cert: tlsCertificate},
-        host.handler);
-      await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
-      let closed = false;
-      const close = async () => {
-        if (closed) return;
-        closed = true;
-        server.closeAllConnections?.();
-        await new Promise<Error | undefined>(resolve => server.close(resolve));
-        await host.close();
-      };
-      t.after(close);
-      const endpoint = `https://127.0.0.1:${(server.address() as AddressInfo).port}/`;
-      const as = (token: string) => connect({mode: 'remote', endpoint, token,
-        durability: 'durable'});
-      return {as, close};
-    };
-    const first = await openEffect();
-    assert.equal(setup.org.seen.length, beforeStart,
-      'generation restoration performs no provider request');
-    const ownerClient = await first.as('owner-token');
-    const mapping = published.mappings[0]!;
-    const deniedRef = ownerClient.newSubmission({nonce: 'coinstalled-denied-read'});
-    await assert.rejects(ownerClient.startSource(program, {format: 'json', submissionRef: deniedRef}), error => {
-      assert.equal((error as HostError).code, 'SubmissionPreparationFailed');
-      const outcome = getSubmissionOutcome(error);
+    const {open, org} = installed;
+    const beforeStart = org.seen.length;
+    const first = await open(transport);
+    assert.equal(org.seen.length, beforeStart, 'generation restoration performs no provider request');
+    const deniedRef = first.client.newSubmission({nonce: 'coinstalled-denied-read'});
+    let refusal: PreparationFailed | undefined;
+    await assert.rejects(first.client.startSource(program, {format: 'json', submissionRef: deniedRef}), error => {
+      assert.ok(error instanceof Error && 'code' in error);
+      assert.equal(error.code, 'SubmissionPreparationFailed');
+      const outcome = getAdoptedSubmissionOutcome(error);
       assert.equal(outcome?.kind, 'preparation_failed');
       assert.equal(outcome.problem.code, 'ACTQL_E_ACCOUNT_DENIED');
       assert.deepEqual(outcome.submissionRef, deniedRef);
+      assert.equal(Object.hasOwn(outcome, 'admission'), false);
+      refusal = outcome;
       return true;
     });
-    assert.equal(setup.org.seen.length, beforeStart, 'the denied Source performs no provider I/O');
-    const {effectProgram} = await import('./installed-salesforce-provider.fixture.mjs');
-    const effectDocument = effectProgram({save: {update: {
-      target: `connector://crm-main/Test_Record__c`,
-      mapping: mapping.mappingRef, from: {result: 'rows'}, id: 'id',
-      set: {Name: {field: 'id'}}}}},
-    [{id: 'a00000000000001'}, {id: 'a00000000000002'}]);
-    const execution = await ownerClient.startSource(JSON.stringify(effectDocument), {
-      format: 'json', submissionRef: ownerClient.newSubmission({nonce: 'installed-effect-http'})});
-    await waitFor(async () => (await execution.status()).status ===
-      'waiting_checkpoint');
-    assert.equal(setup.org.seen.filter(item => item.method === 'PATCH').length,
-      0);
+    assert.ok(refusal);
+    assert.deepEqual(await first.client.lookupSubmission(deniedRef), refusal);
+    assert.deepEqual((await first.client.checkpoints()).items, []);
+    assert.equal(org.seen.length, beforeStart, 'the denied Source performs no provider I/O');
     await first.close();
-    const second = await openEffect();
-    const reviewer = await second.as('reviewer-token');
-    const [checkpoint] = (await reviewer.checkpoints()).items;
-    assert.equal(checkpoint.kind, 'effect_set');
-    const answer = await reviewer.resolveCheckpoints([
-      {checkpoint, decision: 'approved'}], {signer: {...signer,
-        authorityScopeCid: execution.ref.authorityScopeCid}});
-    assert.deepEqual(answer.results.map(item => item.status), ['committed']);
-    await second.close();
-    const third = await openEffect();
-    const resumed = await (await third.as('owner-token')).attach(execution.ref);
-    let lastState: Awaited<ReturnType<typeof resumed.status>> | undefined;
-    const state = await waitFor(async () => {
-      const current = await resumed.status();
-      lastState = current;
-      const failure = diagnostics.find(item =>
-        item.name === 'effect_resume_failed');
-      if (failure !== undefined) {
-        throw new Error(`EffectResumeFailed:${JSON.stringify(failure)}`);
-      }
-      return current.status === 'succeeded' ? current : undefined;
-    }).catch(error => {
-      error.message = JSON.stringify({state: lastState,
-        writes: setup.org.seen.filter(item => item.method === 'PATCH'),
-        observed: setup.org.seen.map(item => [item.method, item.path]),
-        diagnostics});
-      throw error;
-    });
-    assert.equal(state.status, 'succeeded');
-    assert.deepEqual(await resumed.result('answer').all(),
-      [{id: 'a00000000000001'}, {id: 'a00000000000002'}]);
-    assert.equal(setup.org.seen.filter(item => item.method === 'PATCH').length,
-      2);
+
+    const fixture = await holdAdoptedSalesforceUpdate(t,
+      'installed-effect-http', {initialTransport: transport}, installed);
+    const {run, held, ids, writes} = fixture;
+    assert.equal(writes().length, 0);
+    const signed = await commitSalesforceUpdateApprovalBeforeRestart(fixture);
+
+    const third = await open(transport);
+    const resumed = await third.client.attach(run.ref);
+    assert.deepEqual(resumed.ref, run.ref);
+    await resumed.reconcile();
+    const state = await resumed.wait({signal: AbortSignal.timeout(20_000)});
+    assert.equal(state.status, 'succeeded', JSON.stringify(state));
+    assert.equal(state.run_id, held.run_id);
+    const rows = ids.map(id => ({id}));
+    assert.deepEqual(await resumed.result('answer').all(), rows);
+    assert.deepEqual(writes().map(item => [item.method, item.path]),
+      ids.map(id => ['PATCH', `/services/data/v62.0/sobjects/Test_Record__c/${id}`]));
+    const traffic = org.seen.length;
     await third.close();
-    const fourth = await openEffect();
-    const restored = await (await fourth.as('owner-token')).attach(execution.ref);
-    assert.equal((await restored.status()).status, 'succeeded');
-    assert.deepEqual(await restored.result('answer').all(),
-      [{id: 'a00000000000001'}, {id: 'a00000000000002'}]);
-    assert.equal(setup.org.seen.filter(item => item.method === 'PATCH').length, 2);
-    await fourth.close();
+
+    const cold = await open(transport === 'local' ? 'https' : 'local');
+    const restored = await cold.client.attach(run.ref);
+    assert.deepEqual(restored.ref, run.ref);
+    const retained = await restored.status();
+    assert.equal(retained.status, 'succeeded');
+    assert.equal(retained.run_id, state.run_id);
+    assert.equal(retained.revision, state.revision);
+    assert.equal(retained.result_available, true);
+    assert.deepEqual(await restored.result('answer').all(), rows);
+    assert.deepEqual(await cold.client.lookupSubmission(deniedRef), refusal);
+    assert.deepEqual((await cold.client.resolveCheckpoints(signed)).results.map(item => item.status),
+      ['duplicate']);
+    assert.equal(writes().length, 2);
+    await cold.close();
+    assert.equal(org.seen.length, traffic);
   });
 
 const undeclaredSourceProgram = program.replace('"External_Key__c", "Name"]',
@@ -1546,15 +1432,6 @@ testAdoptedSource('an acquisition over its capture bound publishes nothing and e
     await assert.rejects(attached.result('records').all());
     assert.equal(setup.org.seen.length, requests);
   });
-
-async function waitFor<T>(check: () => T | PromiseLike<T>) {
-  for (let attempt = 0; attempt < 400; attempt++) {
-    const value = await check();
-    if (value) return value;
-    await new Promise(resolve => setTimeout(resolve, 50));
-  }
-  throw new Error('Timeout');
-}
 
 // Publish under a read the account allows, then install the Host with the
 // read delegated to its Checkpoint.
