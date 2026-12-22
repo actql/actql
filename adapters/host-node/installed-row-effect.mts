@@ -487,7 +487,7 @@ function adoptedCatalogRecovery(owner: Owner, kind: RegisteredCatalogMember['kin
   const targetRead = targeted ? owned.targetRead : undefined;
   const targetOperation = targetRead?.operation;
   const targetSlot = targetRead?.slot;
-  if (installed.length !== 1 || !installed[0].rules.some(rule => rule.effect_kind === kind) ||
+  if (!installed.some(mapping => mapping.rules.some(rule => rule.effect_kind === kind)) ||
       !createTargetLoans.has(owner) || owned.recoveryEntry === undefined ||
       http === undefined || !http.secretPath || recover === undefined ||
       (kind !== 'delete' && (owned.describe === undefined || describeOperation === undefined ||

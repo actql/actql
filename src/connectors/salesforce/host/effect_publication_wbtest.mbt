@@ -128,4 +128,21 @@ test "Operator HTTP Effect references keep the exact adopted Account" {
     salesforce_effect_profile_references(cursor, b"{\"account\": \"original\"}"),
     None,
   )
+  assert_false(salesforce_catalog_effect_profile(cursor))
+  let multiple = profile.replace(
+    old="\"writes\":[]",
+    new="\"writes\":[{\"resource\":\"First__c\",\"kind\":\"update\",\"fields\":[\"Name\"]},{\"resource\":\"Second__c\",\"kind\":\"update\",\"fields\":[\"Name\"]}]",
+  )
+  assert_true(
+    salesforce_catalog_effect_profile(test_effect_publication_cursor(multiple)),
+  )
+  let unsupported = multiple.replace(
+    old="Second__c\",\"kind\":\"update",
+    new="Second__c\",\"kind\":\"delete",
+  )
+  assert_false(
+    salesforce_catalog_effect_profile(
+      test_effect_publication_cursor(unsupported),
+    ),
+  )
 }

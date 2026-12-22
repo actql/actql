@@ -91,6 +91,7 @@ type UpdateOptions = Readonly<{
   sourceResultName?: string;
   cancellation?: boolean;
   storeObjects?: number;
+  secondUpdateMapping?: boolean;
   conflictingCatalog?: boolean; conflictingSite?: boolean;
   withSource?: boolean; loseWriteReplyOnce?: boolean; initialTransport?: Transport;
   sourceProgram?: Parameters<typeof readComputeEffectProgram>[1];
@@ -98,13 +99,15 @@ type UpdateOptions = Readonly<{
 
 async function installAdoptedSalesforceUpdate(t: TestContext, {withSource, loseWriteReplyOnce, sourceProvider,
   sourceReadOutcome, independentEffect, sourceResultName, cancellation, conflictingCatalog, conflictingSite,
-  requestMemory, storeObjects, effectFields = ['Name'], create = false, upsert = false, commitOutcome = 'delegate'}: UpdateOptions) {
+  requestMemory, storeObjects, secondUpdateMapping = false, effectFields = ['Name'],
+  create = false, upsert = false, commitOutcome = 'delegate'}: UpdateOptions) {
   type ProviderRuntime = Parameters<typeof openSalesforceEffectSiteFixture>[1]['salesforceMoon'];
   const org = await openSalesforceEffectSiteFixture(t, {commonMoon,
     salesforceMoon: salesforceMoon as typeof salesforceMoon & ProviderRuntime,
     runInvocationCid: 'sha256:' + '1'.repeat(64), dispatchRequestCid: 'sha256:' + '2'.repeat(64), statefulRecords: true, loseWriteReplyOnce,
     ...(upsert ? {writeOperation: 'upsert'} : {}),
     ...(withSource ? {storedRecords: storedRecords.map(record => ({...record}))} : {}), ...sourceProvider,
+    ...(secondUpdateMapping ? {writableObjects: ['Other_Record__c']} : {}),
     ...(conflictingCatalog ? {extraObjects: ['Other_Record__c']} : {})});
   const root = await realpath(await mkdtemp(join(tmpdir(), 'actql-adopted-salesforce-update-')));
   const closeHosts: (() => Promise<void>)[] = [];
@@ -152,6 +155,12 @@ async function installAdoptedSalesforceUpdate(t: TestContext, {withSource, loseW
       connection: {any_of: [`salesforce:${org.orgId}`]}},
     {...permission('salesforce-target-read', resource, 'read'),
       connection: {any_of: [`salesforce:${org.orgId}`]}},
+    ...(secondUpdateMapping ? [
+      {...permission('salesforce-other-update', 'Other_Record__c', 'effect'), outcome: commitOutcome,
+        connection: {any_of: [`salesforce:${org.orgId}`]}},
+      {...permission('salesforce-other-read', 'Other_Record__c', 'read'),
+        connection: {any_of: [`salesforce:${org.orgId}`]}},
+    ] : []),
     ...(withSource ? [permission('source-write', salesforceSourceRealization, 'write')] : []),
     ...(conflictingCatalog ? [{...permission('source-extra-read', 'Other_Record__c', 'read'),
       connection: {any_of: [`salesforce:${org.orgId}`]}}] : []),
@@ -178,7 +187,8 @@ async function installAdoptedSalesforceUpdate(t: TestContext, {withSource, loseW
       ? {resource, kind: 'createFromResult', sources: ['External_Key__c', 'Name'].map(target =>
           ({target, field: 'id', nullBehavior: 'reject'}))}
       : upsert ? {resource, kind: 'upsert', key: 'External_Key__c', fields: effectFields}
-        : {resource, kind: 'update', fields: effectFields}],
+        : {resource, kind: 'update', fields: effectFields}, ...(secondUpdateMapping
+      ? [{resource: 'Other_Record__c', kind: 'update', fields: effectFields}] : [])],
   }));
   const runtimeUrl = new URL(import.meta.resolve('@actql/local-node/runtime'));
   const {publishInstalledEffectProfile}: typeof import('../../../host-node/installed-effect.mjs') =
@@ -187,7 +197,8 @@ async function installAdoptedSalesforceUpdate(t: TestContext, {withSource, loseW
     moon: await import(runtimeUrl.href), runtimeUrl, resolveSecret: secret,
     baseEnvironmentWire: await readFile(new URL('./spec/local-check-environment.json', salesforceLocalPackage), 'utf8'),
   }) as Awaited<ReturnType<typeof publishInstalledSalesforceEffect>>;
-  const [mapping] = published.mappings;
+  assert.equal(published.mappings.length, secondUpdateMapping ? 2 : 1);
+  const mapping = published.mappings.find(candidate => candidate.resource === resource);
   assert.ok(mapping);
   const configPath = join(source, 'config.json');
   const config = JSON.parse(await readFile(configPath, 'utf8'));

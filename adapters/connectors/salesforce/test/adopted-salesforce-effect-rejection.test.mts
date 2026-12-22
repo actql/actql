@@ -1686,8 +1686,10 @@ if (process.argv[2] === 'read-committed-source-update') {
     }
   });
 
-  test('Salesforce Effect commit denial is enforced without a decision callback', async t => {
-    const {mapping, open, org} = await installAdoptedSalesforceUpdate(t, {commitOutcome: 'deny'});
+  for (const secondUpdateMapping of [false, true]) test(
+    'Salesforce Effect commit denial is enforced without a decision callback' +
+      (secondUpdateMapping ? ' with two installed Mappings' : ''), async t => {
+    const {mapping, open, org} = await installAdoptedSalesforceUpdate(t, {commitOutcome: 'deny', secondUpdateMapping});
     const host = await open('https');
     const submissionRef = host.client.newSubmission({nonce: 'salesforce-denied-commit-without-callback'});
     const document = salesforceValuesUpdateDocument(mapping.mappingRef,
@@ -1707,6 +1709,32 @@ if (process.argv[2] === 'read-committed-source-update') {
     await assert.rejects(original.result('answer').all(), {code: 'ResultUnavailable', rowsYielded: 0});
     await cold.close();
     assert.equal(org.seen.filter(({method}) => method === 'PATCH' || method === 'POST').length, 0);
+  });
+
+  test('adopted Salesforce writes only the selected Mapping from a shared Site', async t => {
+    const id = 'a00000000000001';
+    const options = {secondUpdateMapping: true, valuesIds: [id]};
+    const installed = await installAdoptedSalesforceUpdate(t, options);
+    const before = installed.org.seen.length;
+    const fixture = await holdAdoptedSalesforceUpdate(t, 'salesforce-select-one-installed-mapping', options, installed);
+    const {held, open, org, run, writes} = fixture;
+    await stopAfterApproval(fixture);
+    assert.deepEqual(writes(), []);
+    const resumed = await open('https');
+    const original = await resumed.client.attach(run.ref);
+    const settled = await original.reconcile({signal: AbortSignal.timeout(12_000)});
+    assert.equal(settled.run_id, held.run_id);
+    assert.equal(settled.status, 'succeeded', JSON.stringify(settled));
+    assert.deepEqual(await original.result('answer').all(), [{id}]);
+    assert.deepEqual(writes().map(({method, path, body}) => [method, path, body]), [
+      ['PATCH', `/services/data/v62.0/sobjects/${resource}/${id}`, JSON.stringify({Name: id})],
+    ]);
+    assert.equal(org.seen.slice(before).some(({path}) => path?.includes('/Other_Record__c/')), false);
+    await resumed.close();
+    const traffic = org.seen.length;
+    await verifyColdUpdate({host: installed.hostInput, ref: run.ref, expectedRunId: held.run_id,
+      transport: 'local', status: 'succeeded', rows: [{id}], result: 'answer', physicalStop: 'confirmed'});
+    assert.equal(org.seen.length, traffic);
   });
 
   for (const permission of ['read', 'commit'] as const) {

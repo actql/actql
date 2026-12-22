@@ -158,26 +158,26 @@ fn effect_publication_binding(
 }
 
 ///|
-/// The adopted SDK can lend one named-Catalog record write mapping.
-pub fn salesforce_single_catalog_effect_profile(
-  profile : @decode.Cursor,
-) -> Bool {
+/// The adopted Host lends the checked named-Catalog write declarations.
+pub fn salesforce_catalog_effect_profile(profile : @decode.Cursor) -> Bool {
   guard open_salesforce_effect_profile(profile) is Ok(fields) &&
     @decode.lookup(fields, "version").bind(value => {
       @decode.text(value).to_option()
     }) ==
     Some("actql-installed-salesforce-effect/0.1") &&
-    @decode.required(fields, "writes").bind(@decode.elements) is Ok([write]) else {
+    @decode.required(fields, "writes").bind(@decode.elements) is Ok(writes) &&
+    !writes.is_empty() &&
+    writes.length() <= 16 else {
     return false
   }
-  let selected = effect_publication_write(write) catch { _ => return false }
-  match selected {
-    (_, @catalog.CreateFromResult(sources)) => !sources.is_empty()
-    (_, @catalog.UpdateById(fields)) => !fields.is_empty()
-    (_, @catalog.UpsertByExternalId(key, fields)) =>
-      @catalog.valid_api_name(key) && !fields.is_empty()
-    (_, @catalog.CreatePayload(_)) => false
-  }
+  writes.all(write => {
+    let selected = effect_publication_write(write) catch { _ => return false }
+    match selected {
+      (_, @catalog.UpsertByExternalId(key, _)) => @catalog.valid_api_name(key)
+      (_, @catalog.CreateFromResult(_) | @catalog.UpdateById(_)) => true
+      (_, @catalog.CreatePayload(_)) => false
+    }
+  })
 }
 
 ///|

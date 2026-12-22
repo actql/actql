@@ -94,6 +94,8 @@ pub fn restore_installed_salesforce_resource_catalog(InstalledSalesforceSite, @c
 
 pub fn restore_salesforce_effect_publication(InstalledSalesforceSite, @decode_core.Cursor, @decode_core.Cursor, String, @catalog.DeclarationLimits, @catalog.DeclarationLimits, (@execution_relation.ExecutionCapacity) -> Bool) -> SalesforceEffectPublication raise SalesforceEffectPublicationIssue
 
+pub fn salesforce_catalog_effect_profile(@decode_core.Cursor) -> Bool
+
 pub fn salesforce_effect_profile_references(@decode_core.Cursor, Bytes) -> (String, String)?
 
 pub fn salesforce_read_plan(SalesforceReadPreparation) -> @catalog.ReadProjection
@@ -105,8 +107,6 @@ pub fn salesforce_resource_inspection_request(String, Int32) -> Bool
 pub fn salesforce_resource_peek_subject(String, String, String, FixedArray[String], Int32) -> String raise @encode_core.EncodeFailure
 
 pub fn salesforce_row_declaration(@catalog.StaticDeclaration) -> Result[@client_row_source_host.RowDeclaration, InstalledSalesforceIssue]
-
-pub fn salesforce_single_catalog_effect_profile(@decode_core.Cursor) -> Bool
 
 pub fn salesforce_source_evidence_members(@catalog.StaticDeclaration) -> (Array[String], Array[String]) raise @encode_core.EncodeFailure
 
