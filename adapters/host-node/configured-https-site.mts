@@ -141,15 +141,11 @@ export function configuredHttpsSite(runtime: ConfiguredHttpsSiteRuntime, ports?:
       }
       const environment = sourceEnvironment ?? effectEnvironment;
       if (environment === undefined) throw new Error('ForeignInstalledEnvironmentOriginal');
-      const publication = requireInstalledHostOperation(
-        original.prepare_publication(environment.admitted, environment.wire,
-          sourceEnvironment === undefined ? undefined : effectEnvironment?.admitted),
-        code => Object.assign(new Error(code), {code}));
-      completeInstalledSourceInitialization(services, input, publication, environment.wire, environment);
+      let members: EffectMaterial[] | undefined;
       if (effects !== undefined && effectEnvironment !== undefined) {
         const loaded = effects.effects;
         const owner = services;
-        const members = loaded.flatMap((adapter, index): EffectMaterial[] => {
+        members = loaded.flatMap((adapter, index): EffectMaterial[] => {
           const access = installedRowEffectMappingAccess(adapter);
           if (access === undefined) return [];
           const checker = loaded.length === 1 ? effectEnvironment :
@@ -158,6 +154,13 @@ export function configuredHttpsSite(runtime: ConfiguredHttpsSiteRuntime, ports?:
             profileOriginal: original.effects[index],
             captureAvailable: installedRowEffectAdoptedMappingAccess(adapter, true) !== undefined}];
         });
+      }
+      const publication = requireInstalledHostOperation(
+        original.prepare_publication(environment.admitted, environment.wire,
+          sourceEnvironment === undefined ? undefined : effectEnvironment?.admitted),
+        code => Object.assign(new Error(code), {code}));
+      completeInstalledSourceInitialization(services, input, publication, environment.wire, environment);
+      if (members !== undefined) {
         effectMaterial = {input, publication, publicationEnvironment: environment.admitted, members};
       }
       return true;
