@@ -6908,6 +6908,7 @@ fn Store::close_in_scope(
     return Err(CleanupPending)
   }
   if !self.retiring {
+    let fenced = self.database.transaction_fenced()
     if self.payload_admission_failure is Some(_) {
       if !self.pending_allocations.is_empty() {
         return Err(CleanupPending)
@@ -6924,7 +6925,7 @@ fn Store::close_in_scope(
       // This Store still holds the original connection under its cleanup
       // scope. Stop a fenced transaction before returning the loan. Durable
       // staging and the outcome of COMMIT remain for reconciliation.
-      if self.database.transaction_fenced() {
+      if fenced {
         if self.database.rollback_journal_write() is Err(_) {
           return Err(CleanupPending)
         }
@@ -6932,6 +6933,11 @@ fn Store::close_in_scope(
         is Ok(@sqlite.NoActiveSqliteTransaction)) {
         return Err(CleanupPending)
       }
+    } else if self.borrowed_journal_root is Some(_) && fenced {
+      // The original Host still owns this fenced connection. Try to stop the
+      // write once under the Store's cleanup scope. If SQLite refuses, the
+      // Host closes the same connection with its transaction still fenced.
+      let _ = self.database.rollback_journal_write()
     } else if !self.preserve_abandoned_results {
       match
         self.recover_in_scope(

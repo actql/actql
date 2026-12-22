@@ -296,9 +296,9 @@ pub fn Database::bind_original_store_operation(
 }
 
 ///|
-/// A closed Store can return its idle route. A fenced connection stays fenced
-/// and can only be retired. An unfinished transaction or lookup retains the
-/// original route and its cleanup duty.
+/// Return the exact closed Store's route to the original Journal. An active
+/// transaction can return only on a fenced connection that the Journal must
+/// close. An outstanding lookup always retains the route.
 pub fn Database::return_pinned_store_operation(
   self : Database,
   original : NativeStoreOperationOriginal,
@@ -307,7 +307,7 @@ pub fn Database::return_pinned_store_operation(
   guard journal.store_original is Some(bound) else { return Ok(()) }
   guard physical_equal(bound, original) &&
     !journal.lookup_active &&
-    (journal.connection.transaction_active)() is Ok(false) else {
+    (journal.fenced || (journal.connection.transaction_active)() is Ok(false)) else {
     return Err(OperationRoutingBefore(-1))
   }
   journal.store_original = None
