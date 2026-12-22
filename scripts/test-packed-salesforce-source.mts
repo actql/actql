@@ -33,6 +33,7 @@ import {stagePackedModelDiagnostic} from './packed-fixture-support.mjs';
 import {runPackedCompositionChild} from './packed-composition-child.mjs';
 import {assertNoLegacyModelDatabases} from './fixtures/model-resource-cut.fixture.mjs';
 import {adoptHttpsSiteForTest, withHttpsSiteSourceFixture} from './fixtures/native-https-site-adoption.mjs';
+import {residentSourceFixturePermission} from './test-native-local-source-result.mjs';
 
 type RequestTrace = {method: string | undefined; path: string; body?: string};
 type CompositionExpectation = (typeof compositionExpectations | ReturnType<typeof graphCompositionExpectations>) & {
@@ -313,15 +314,9 @@ import {readFileSync, writeFileSync} from 'node:fs';
 import {connect} from '@actql/node';
 const client = await connect({mode: 'local', owner: 'local',
   durability: 'durable',
-  installation: {
-    directory: process.env.ACTQL_LOCAL_STATE_DIR,
-    ...(process.env.ACTQL_LOCAL_EFFECT_PROFILE === undefined ? {} : {
-      sourceProfilePath: process.env.ACTQL_LOCAL_SOURCE_PROFILE,
-      effectProfilePath: process.env.ACTQL_LOCAL_EFFECT_PROFILE,
-      authorization: JSON.parse(readFileSync('authorization.json', 'utf8')),
-    }),
-  },
+  installation: {directory: process.env.ACTQL_LOCAL_STATE_DIR},
 });
+const [nonce, savedRun] = process.argv.slice(2);
 try {
   const listing = await client.resources('salesforce:${orgId}');
   assert.deepEqual(listing.resources,
@@ -330,13 +325,10 @@ try {
   process.stdout.write('discovered\\n');
   const program = readFileSync('source-program.json', 'utf8');
   const execution = await client.startSource(program, {format: 'json',
-    submissionRef: client.newSubmission({nonce: process.env.ACTQL_LOCAL_EFFECT_PROFILE === undefined
-      ? 'packed-read-1' : 'packed-coinstalled-read'})});
+    submissionRef: client.newSubmission({nonce})});
   assert.equal((await execution.wait()).status, 'succeeded');
   const rows = await execution.result('records').all();
-  if (process.env.ACTQL_LOCAL_EFFECT_PROFILE === undefined) {
-    writeFileSync('original-source-run.json', JSON.stringify(execution.ref), {flag: 'wx', mode: 0o600});
-  }
+  writeFileSync(savedRun, JSON.stringify(execution.ref), {flag: 'wx', mode: 0o600});
   process.stdout.write(JSON.stringify(rows.map(row =>
     [row.External_Key__c, row.Name]).sort()) + '\\n');
 } finally { await client.close(); }
@@ -363,7 +355,8 @@ try {
     ACTQL_LOCAL_STATE_DIR: childEnvironment.ACTQL_LOCAL_STATE_DIR};
   // A new process: the Host restores the publication without provider I/O
   // and discovery answers from it; only the Program's acquisition reads.
-  const output = (await runChild('read.mjs', adoptedSourceEnvironment))
+  const originalSourceRun = 'original-source-run.json';
+  const output = (await runChild('read.mjs', adoptedSourceEnvironment, ['packed-read-1', originalSourceRun]))
     .trim().split('\n');
   assert.equal(output[0], 'discovered');
   assert.deepEqual(JSON.parse(output[1]),
@@ -378,39 +371,44 @@ try {
   await writeFile(join(root, 'read-original-source.mjs'), `
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import {createServer} from 'node:https';
+import {userInfo} from 'node:os';
+import {join} from 'node:path';
 import {connect} from '@actql/node';
-const ref = JSON.parse(readFileSync('original-source-run.json', 'utf8'));
-const authorization = process.env.ACTQL_LOCAL_EFFECT_PROFILE === undefined ? undefined
-  : JSON.parse(readFileSync('authorization.json', 'utf8'));
-const omitted = process.argv[2];
-if (omitted) {
-  assert.ok(authorization);
-  const account = JSON.parse(authorization.accountConfiguration);
-  const read = account.entries.find(entry => entry.entry_id === 'host-read');
-  assert.ok(read.resource.any_of.includes(omitted));
-  read.resource.any_of = read.resource.any_of.filter(resource => resource !== omitted);
-  authorization.accountConfiguration = JSON.stringify(account);
-}
-const client = await connect({mode: 'local', owner: 'local', durability: 'durable',
-  installation: {
-    directory: process.env.ACTQL_LOCAL_STATE_DIR,
-    ...(process.env.ACTQL_LOCAL_EFFECT_PROFILE === undefined ? {} : {
-      sourceProfilePath: process.env.ACTQL_LOCAL_SOURCE_PROFILE,
-      effectProfilePath: process.env.ACTQL_LOCAL_EFFECT_PROFILE,
-      authorization,
-    }),
-  },
-});
+const [savedRun, omitted] = process.argv.slice(2);
+const ref = JSON.parse(readFileSync(savedRun, 'utf8'));
+const directory = process.env.ACTQL_LOCAL_STATE_DIR;
+let client, host, server;
 try {
-  if (omitted === 'run') {
+  if (omitted) {
+    // Keep the signed original fixed and change only HTTPS's current Account.
+    const principal = userInfo().username;
+    let current = readFileSync(join(directory, 'source', 'account.json'));
+    const {openInstalledRemoteHttpHost} = await import('@actql/local-node/http-host');
+    host = await openInstalledRemoteHttpHost({directory,
+      authorization: {principal, connection: 'cli', realization: 'salesforce-acquired',
+        currentAccount: name => name === principal ? current : undefined},
+      authenticate: value => value === 'Bearer packed-source-owner' ? principal : undefined});
+    server = createServer({key: readFileSync('org.key'), cert: readFileSync('org.crt')}, host.handler);
+    await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+    client = await connect({mode: 'remote', durability: 'durable', token: 'packed-source-owner',
+      endpoint: 'https://127.0.0.1:' + server.address().port + '/'});
+    const account = JSON.parse(current);
+    assert.equal(account.entries.filter(entry => entry.entry_id === omitted).length, 1);
+    account.entries = account.entries.filter(entry => entry.entry_id !== omitted);
+    current = Buffer.from(JSON.stringify(account));
+  } else {
+    client = await connect({mode: 'local', owner: 'local', durability: 'durable', installation: {directory}});
+  }
+  if (omitted === 'run-read') {
     await assert.rejects(client.attach(ref), {code: 'ClientConnectionDenied', status: 403});
     console.log('attach denied by current Account');
   } else {
     const execution = await client.attach(ref);
     assert.deepEqual(execution.ref, ref, 'retained Source ref includes the original scope');
     assert.equal((await execution.status()).status, 'succeeded');
-    if (omitted === 'result/records') {
-      await assert.rejects(execution.result('records').all(), {code: 'ResultAccessDenied'});
+    if (omitted === 'result-0-read') {
+      await assert.rejects(execution.result('records').all(), {code: 'ResultAccessDenied', rowsYielded: 0});
       console.log('Result denied by current Account');
     } else {
       const rows = await execution.result('records').all();
@@ -419,10 +417,19 @@ try {
       console.log('original Source Result read');
     }
   }
-} finally { await client.close(); }
+} finally {
+  try { await client?.close(); }
+  finally {
+    if (server) {
+      server.closeAllConnections();
+      await new Promise(resolve => server.close(resolve));
+    }
+    await host?.close();
+  }
+}
 `);
   const beforeColdRead = server.seen.length;
-  assert.equal((await runChild('read-original-source.mjs', adoptedSourceEnvironment)).trim(),
+  assert.equal((await runChild('read-original-source.mjs', adoptedSourceEnvironment, [originalSourceRun])).trim(),
     'original Source Result read');
   assert.equal(server.seen.length, beforeColdRead,
     'cold adopted Source read makes no provider request');
@@ -545,24 +552,76 @@ console.log(JSON.stringify(published.mappings.map(mapping =>
     '/services/data/v62.0/sobjects/Other_Record__c/describe']);
   console.log('packed Local Host Salesforce Effect publication passed');
 
-  for (const [environment, args, expected] of [
-    [effectEnvironment, [], 'original Source Result read'],
-    [effectEnvironment, ['run'], 'attach denied by current Account'],
-    [effectEnvironment, ['result/records'], 'Result denied by current Account'],
-  ] as const) {
-    const beforeOriginalRead = server.seen.length;
-    assert.equal((await runChild('read-original-source.mjs', environment, args)).trim(), expected);
-    assert.equal(server.seen.length, beforeOriginalRead,
-      'retained Source reads and authorization refusals make no provider request');
+  async function readRetainedSource(environment: NodeJS.ProcessEnv, savedRun: string, omitted: string | undefined,
+    expected: string) {
+    const before = server.seen.length;
+    const args = omitted === undefined ? [savedRun] : [savedRun, omitted];
+    const observed = await runPackedCompositionChild({script: 'read-original-source.mjs', cwd: root,
+      env: environment, args, source: 'saved-salesforce-source', protocol: omitted === undefined ? 'local' : 'https',
+      expectedExit: 0});
+    assert.equal(observed.trim(), expected);
+    assert.equal(server.seen.length, before, 'retained Source observation makes no provider request');
     console.log('packed Salesforce Source after Effect publication: ' + expected);
   }
+  await readRetainedSource(adoptedSourceEnvironment, originalSourceRun, undefined, 'original Source Result read');
 
-  const coinstalledRead = (await runChild('read.mjs', effectEnvironment))
+  // The adopted originals are fixed. Select both public declarations before
+  // admitting the coinstalled Source Run, using the same signed Site original.
+  const coinstalledDirectory = join(root, 'coinstalled-source-effect');
+  const coinstalledEnvironment = {...adoptedSourceEnvironment, ACTQL_LOCAL_STATE_DIR: coinstalledDirectory,
+    NODE_EXTRA_CA_CERTS: join(root, 'org.crt')};
+  const coinstalledProfile = JSON.parse(await readFile(join(root, 'effect.json'), 'utf8'));
+  await adoptHttpsSiteForTest({...sourceAdoption, directory: coinstalledDirectory, sourceInOperatorConfig: true,
+    async prepareOperator(source) {
+      const profileFile = 'effect.json', publicationFile = 'effect-publication.json', issuerFile = 'effect-issuer.json';
+      const configPath = join(source, 'config.json'), accountPath = join(source, 'account.json');
+      const config = JSON.parse(await readFile(configPath, 'utf8'));
+      config.native.local.effect_http_installation = {profile_file: profileFile,
+        site_file: sourceAdoption.siteFile, publication_file: publicationFile, issuer_file: issuerFile};
+      config.native.local.installation_files.push(profileFile, publicationFile, issuerFile);
+      config.native.local.installation_files.sort();
+      const account = JSON.parse(await readFile(accountPath, 'utf8'));
+      const issuerResource = 'credential/' + sourceAdoption.site.credentialAuthorityId;
+      const issue = residentSourceFixturePermission('effect-issuer', issuerResource, 'issue');
+      account.entries.push({...issue, principal: {any_of: [principal]}});
+      const commit = JSON.parse(effectAccount).entries.find((entry: {entry_id: string}) =>
+        entry.entry_id === 'effect-commit');
+      assert.ok(commit);
+      account.entries.push(commit);
+      account.entries.sort((left: {entry_id: string}, right: {entry_id: string}) =>
+        left.entry_id.localeCompare(right.entry_id));
+      const accountWire = canonicalJson(account);
+      await Promise.all([
+        writeFile(configPath, canonicalJson(config)),
+        writeFile(accountPath, accountWire),
+        writeFile(join(source, profileFile), canonicalJson({...coinstalledProfile,
+          accountConfigurationWire: accountWire,
+          siteProfilePath: join(source, sourceAdoption.siteFile), publicationPath: join(source, publicationFile)})),
+        copyFile(join(root, publicationFile), join(source, publicationFile)),
+        writeFile(join(source, issuerFile), canonicalJson({version: 'actql-config/0.1', native: {
+          credential_issuer: {enabled: true, issuer_authority: sourceAdoption.site.credentialAuthorityId,
+            principal, connection: 'cli', max_uses: 1, expires_at: '2099-01-01T00:00:00.000Z'},
+        }}), {mode: 0o600}),
+      ]);
+    },
+  });
+  const beforeCoinstalled = server.seen.length;
+  const coinstalledRun = 'coinstalled-source-run.json';
+  const coinstalledRead = (await runChild('read.mjs', coinstalledEnvironment,
+    ['packed-coinstalled-read', coinstalledRun]))
     .trim().split('\n');
   assert.equal(coinstalledRead[0], 'discovered');
   assert.deepEqual(JSON.parse(coinstalledRead[1]),
     [['key-1', 'record-1'], ['key-3', 'record-3']]);
+  assert.deepEqual(server.seen.slice(beforeCoinstalled).map(item => [item.method, item.path]), [
+    ['GET', '/services/data/v62.0/sobjects/Test_Record__c/describe'],
+    ['GET', '/services/data/v62.0/sobjects/Test_Record__c/describe'],
+    ['GET', '/services/data/v62.0/query'],
+  ]);
   console.log('packed Local Host coinstalled Source and Effect read passed');
+  await readRetainedSource(coinstalledEnvironment, coinstalledRun, 'run-read', 'attach denied by current Account');
+  await readRetainedSource(coinstalledEnvironment, coinstalledRun, 'result-0-read', 'Result denied by current Account');
+  await readRetainedSource(coinstalledEnvironment, coinstalledRun, undefined, 'original Source Result read');
 
   for (const name of ['composed-infer-effect-input.mjs', 'model-effect-program.mjs',
     'composed-infer-effect.program.template.json', 'composed-infer-effect.expected.json',
@@ -577,7 +636,8 @@ console.log(JSON.stringify(published.mappings.map(mapping =>
     'graph-node-infer-effect-null-property.program.template.json',
     'installed-infer-fixture.mjs', 'model-provider-binding-fixture.mjs',
     'two-source-public-query.mjs',
-    'public-query-input.mjs', ...optionalEffectFixtureFiles]) {
+    'public-query-input.mjs', 'packed-adopted-source-free.mjs', 'release-sourcefree-io.mjs',
+    ...optionalEffectFixtureFiles]) {
     await writeFile(join(root, name), await readFile(join(repository,
       'scripts/fixtures', name)));
   }
