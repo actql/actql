@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {once} from 'node:events';
 import {readFile} from 'node:fs/promises';
-import {openInstalledRemoteHttpHost as openAdoptedHttpHost} from '@actql/local-node/http-host';
+import {openInstalledRemoteHttpHost} from '@actql/local-node/http-host';
 import {connect as connectLocal} from '@actql/node';
 import {createServer} from 'node:https';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
@@ -11,7 +11,6 @@ import {connect, type RunReference} from '../../../../packages/sdk/index.mjs';
 const observer = new URL('../../../host-node/fixtures/sqlite-open-record.fixture.mjs', import.meta.url);
 const {observeCombinedRunJournal, registerSqliteOpenRecorder} = await import(observer.href);
 const sqliteRecorder = registerSqliteOpenRecorder();
-const {openInstalledRemoteHttpHost} = await import('../../../host-node/embedded-local.mjs');
 
 type Client = Awaited<ReturnType<typeof connect>>;
 type Execution = Awaited<ReturnType<Client['attach']>>;
@@ -22,12 +21,9 @@ export type ColdSavedInput = Readonly<{
   directory: string;
   key: string; cert: string; ref: RunReference; readResult: boolean;
   observeOwners?: boolean;
-}> & (Readonly<{adopted: {principal: string; connection: string; realization: string; accountPath: string;
-  transport?: 'local' | 'https'}}>
-  | Readonly<{effectProfilePath: string; owner: string;
-    authorization: Parameters<typeof openInstalledRemoteHttpHost>[0]['authorization'];
-    hostCapacityPolicy?: Parameters<typeof openInstalledRemoteHttpHost>[0]['hostCapacityPolicy'];
-  }>);
+  adopted: Readonly<{principal: string; connection: string; realization: string; accountPath: string;
+    transport: 'local' | 'https'}>;
+}>;
 export type ColdSavedReceipt = Readonly<{
   pid: number; runId: RunState['run_id']; status: RunState['status']; rows: Rows | undefined;
   resultAvailable: RunState['result_available'];
@@ -42,23 +38,15 @@ const {directory, key, cert, ref, readResult} = input;
 const observeJournal = input.observeOwners ? observeCombinedRunJournal(directory) : undefined;
 setDefaultCACertificates([...getCACertificates('default'), cert]);
 const resolveSecret = async () => 'test-only-token';
-const owner = 'adopted' in input ? input.adopted.principal : input.owner;
-const authenticate = (header: string | undefined) => header === 'Bearer owner-token' ? owner : undefined;
+const {principal, connection, realization, accountPath, transport} = input.adopted;
+const authenticate = (header: string | undefined) => header === 'Bearer owner-token' ? principal : undefined;
 async function openHost() {
-  if ('adopted' in input) {
-    const {principal, connection, realization, accountPath} = input.adopted;
-    const account = await readFile(accountPath);
-    return openAdoptedHttpHost({directory, resolveSourceSecret: resolveSecret,
-      authenticate,
-      authorization: {principal, connection, realization,
-        currentAccount: subject => subject === principal ? account : undefined}});
-  }
-  return openInstalledRemoteHttpHost({directory, effectProfilePath: input.effectProfilePath,
-    authenticate,
-    resolveEffectSecret: resolveSecret, authorization: input.authorization, hostCapacityPolicy: input.hostCapacityPolicy});
+  const account = await readFile(accountPath);
+  return openInstalledRemoteHttpHost({directory, resolveSourceSecret: resolveSecret,
+    authenticate, authorization: {principal, connection, realization,
+      currentAccount: subject => subject === principal ? account : undefined}});
 }
-const local = 'adopted' in input && input.adopted.transport === 'local';
-const host = local ? undefined : await openHost();
+const host = transport === 'local' ? undefined : await openHost();
 const server = host === undefined ? undefined : createServer({key, cert}, host.handler);
 let client: Client | undefined;
 let outcome: Omit<ColdSavedReceipt, 'firstClose' | 'journal'> | undefined;
@@ -79,6 +67,8 @@ try {
   const rows = readResult ? await original.result('answer').all() : undefined;
   let observations: ColdSavedReceipt['observations'];
   if (input.observeOwners) {
+    // The retained audit requires the public owner-history operation on this
+    // adopted Host, including its original signed continuation cursor.
     const first = await original.observeOwners({maxEntries: 1});
     const cursors = first.owners.flatMap(view =>
       view.owner === 'effect' && view.kind === 'observed' && view.history.kind === 'page' && view.history.cursor
