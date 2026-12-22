@@ -596,10 +596,11 @@ export async function runNativeLocalSourceResult({artifactDirectory, sourceSha,
       'original-submission.json', '--operation-attempt-id', 'first-start'];
     if (distinctSources === 'deny-right') {
       const denied = invoke(executionArgs);
-      refused(denied, /LocalSourceWorkEntryUnavailable/u);
+      refused(denied, /\bACTQL_E_ACCOUNT_DENIED\b/u);
       const records = snapshot().records;
-      assert(!records.some(row => row.namespace === 'publication_contract'));
-      checks.push('The denied Source cannot publish a joined Result');
+      const forbidden = new Set(['client_runs', 'client_run_execution_decisions', 'publication_contract']);
+      assert.deepEqual(records.filter(row => forbidden.has(row.namespace)), []);
+      checks.push('The denied Source creates no Run, execution attempt or joined Result');
       record.acceptance = true;
       console.log(JSON.stringify({sourceSha, checks, commands: commands.length, acceptance: true,
         receipt: join(root, 'acceptance.json')}));
