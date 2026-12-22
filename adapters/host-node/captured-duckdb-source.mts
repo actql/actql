@@ -530,17 +530,6 @@ export async function openCapturedDuckDBSource({moon, preparedProgram,
   }
 }
 
-// The checked native preparation contributes its already-admitted capacity to
-// the one Run ledger before any source starts. Foreign/closed handles cannot
-// manufacture a configuration or bypass the occurrence owner.
-export function capturedDuckDBNativeConfiguration(prepared: object) {
-  const owner = preparations.get(prepared);
-  if (owner === undefined || owner.broad || owner.acquisition === undefined) {
-    throw new TypeError('InstalledMultiSourceNativeAcquisitionRequired');
-  }
-  return owner.acquisition;
-}
-
 // Keep the selected configuration's typed owner. Broad remains Broad, with
 // the existing Client/Local residual represented in capacity admission.
 export function capturedDuckDBConfiguration(prepared: object) {
