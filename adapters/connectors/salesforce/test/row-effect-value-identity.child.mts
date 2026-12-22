@@ -1,9 +1,6 @@
-// One outcome-identity scenario of the installed row Effect, run as a node:test
-// file with `--experimental-test-module-mocks`
-// (installed-salesforce-effect.test.mjs runs it). The real Salesforce write
-// driver reports a failure outcome with decomposed text and CRLF, which the
-// combined Journal must keep exactly. The key cases recover the saved HTTP
-// response across a Host restart.
+// The legacy installed row Effect retains its original response and input
+// through repeated failed observations. The parent invokes this test with
+// `--experimental-test-module-mocks`.
 import assert from 'node:assert/strict';
 import {sign} from 'node:crypto';
 import {join} from 'node:path';
@@ -13,23 +10,14 @@ import {setTimeout as delay} from 'node:timers/promises';
 import {observeEffectInput} from '../../../../scripts/fixtures/observe-effect-input-retirement.mjs';
 import type * as DriverModule from '../host/salesforce-write-driver.mjs';
 
-const scenario = process.env.ACTQL_ROW_VALUE_SCENARIO;
 const decomposed = 'é';
-const composed = 'é';
 const driverUrl = new URL('../host/salesforce-write-driver.mjs',
   import.meta.url).href;
 const realDriver = await import(`${driverUrl}?unwrapped`) as typeof DriverModule;
 type Driver = ReturnType<typeof realDriver.salesforceWriteDriver>;
 type ProjectionError = {outcome: {error: Record<string, unknown>}};
 const projectedOutcomes: ProjectionError['outcome'][] = [];
-assert.ok(scenario === 'outcome-keys' || scenario === 'outcome-single-key',
-  `Unknown outcome scenario ${scenario}`);
-const exactDetails = scenario === 'outcome-single-key'
-  ? {[`${decomposed}\r\n`]: `${decomposed}\r\nvalue`}
-  : {[composed]: 'composed', [decomposed]: 'decomposed',
-    '\r': 'CR', '\n': 'LF', '\r\n': 'CRLF',
-    nested: [{$json: {[composed]: `${composed}\n`,
-      [decomposed]: `${decomposed}\r\n`}}]};
+const exactDetails = {[`${decomposed}\r\n`]: `${decomposed}\r\nvalue`};
 let interruptAfterResponse = true;
 
 mock.module(driverUrl, {namedExports: {...realDriver,
@@ -68,7 +56,7 @@ function journalRows(installation: Installation, namespace: string) {
   } finally {db.close();}
 }
 
-test(`row Effect value identity: ${scenario}`, async t => {
+test('row Effect value identity: outcome-single-key', async t => {
   const orgId = '00D000000000001EAA';
   const leaseMs = 2_000;
   const installation = await installedSalesforceValues(t, {writes: [
@@ -81,7 +69,7 @@ test(`row Effect value identity: ${scenario}`, async t => {
     mapping: mapping!.mappingRef, from: {result: 'rows'}, id: 'id',
     set: {Name: {field: 'name'}}}}}, [{id: 'a00000000000001', name: `${decomposed}\r\nx`}],
   schema);
-  const run = await host.start(program, `value-identity-${scenario}`);
+  const run = await host.start(program, 'value-identity-outcome-single-key');
   const deadline = performance.now() + 8_000;
   let checkpoint: Awaited<ReturnType<typeof host.client.checkpoints>>['items'][number] | undefined;
   do {
@@ -104,35 +92,32 @@ test(`row Effect value identity: ${scenario}`, async t => {
   assert.equal(journalRows(installation, 'client_effect_row_receipt').length, 0);
   await host.close();
   await delay(leaseMs + 100);
-  const interruptObservation = scenario === 'outcome-single-key';
   const root = join(installation.root, 'host');
-  const custody = interruptObservation ? observeEffectInput(root) : undefined;
+  const custody = observeEffectInput(root);
   let observations = 0;
   const second = await openSalesforceValuesHost(installation, host.keys, {leaseMs,
-    ...(interruptObservation ? {beforeRecoveredObservation() {
+    beforeRecoveredObservation() {
       if (++observations <= 2) throw new Error('Injected response observation I/O');
-    }} : {})});
+    }});
   const settled = await second.client.attach(run.ref);
   assert.deepEqual(settled.ref, run.ref);
   assert.equal((await settled.status()).status, 'needs_reconciliation');
-  if (interruptObservation) {
-    assert.ok(custody?.reservation && custody.generationPresent);
-    const providerRequests = installation.org.seen.length;
-    for (let attempt = 1; attempt <= 2; attempt++) {
-      await assert.rejects(settled.reconcile({signal: AbortSignal.timeout(12_000)}), {code: 'ClientHostFailure'});
-      assert.equal(observations, attempt);
-      const pending = await settled.status();
-      assert.equal(pending.run_id, original.run_id);
-      assert.equal(pending.status, 'needs_reconciliation');
-      assert.equal(installation.org.seen.length, providerRequests);
-      assert.equal(projectedOutcomes.length, 1);
-      assert.deepEqual(observeEffectInput(root), custody);
-      assert.deepEqual(journalRows(installation, 'client_effect_response_bytes'), [response]);
-      assert.equal(journalRows(installation, 'client_effect_row_receipt').length, 0);
-    }
+  assert.ok(custody.reservation && custody.generationPresent);
+  const providerRequests = installation.org.seen.length;
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    await assert.rejects(settled.reconcile({signal: AbortSignal.timeout(12_000)}), {code: 'ClientHostFailure'});
+    assert.equal(observations, attempt);
+    const pending = await settled.status();
+    assert.equal(pending.run_id, original.run_id);
+    assert.equal(pending.status, 'needs_reconciliation');
+    assert.equal(installation.org.seen.length, providerRequests);
+    assert.equal(projectedOutcomes.length, 1);
+    assert.deepEqual(observeEffectInput(root), custody);
+    assert.deepEqual(journalRows(installation, 'client_effect_response_bytes'), [response]);
+    assert.equal(journalRows(installation, 'client_effect_row_receipt').length, 0);
   }
   const recovered = await settled.reconcile({signal: AbortSignal.timeout(12_000)});
-  if (interruptObservation) assert.equal(observations, 3);
+  assert.equal(observations, 3);
   assert.equal(recovered.run_id, original.run_id);
   assert.equal(recovered.status, 'failed');
   assert.equal(projectedOutcomes.length, 2);

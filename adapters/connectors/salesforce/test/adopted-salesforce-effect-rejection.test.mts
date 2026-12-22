@@ -1817,6 +1817,88 @@ if (process.argv[2] === 'read-committed-source-update') {
     assert.equal(org.seen.length, traffic);
   });
 
+  for (const readFaults of [0, 2]) {
+    test(`an adopted Salesforce UPDATE recovers the saved rejected response without resending (${readFaults} read faults)`,
+      async t => {
+        const id = 'a00000000000001';
+        const reply = [{message: 'é\r\nrejected', errorCode: 'INVALID_FIELD', fields: ['Name']}];
+        const fixture = await holdAdoptedSalesforceUpdate(t, `salesforce-resume-saved-rejected-response-${readFaults}`, {
+          valuesIds: [id],
+          sourceProvider: {writeReplies: {1: {status: 400, body: reply}}},
+        });
+        const {directory, held, hostInput, open, org, run, submissionRef, writes} = fixture;
+        const signed = await stopAfterApproval(fixture);
+        const mark = join(dirname(directory), 'rejected-response.lease-expiry');
+        await stopAtUpdateReceipt('https', {host: hostInput, ref: run.ref, at: 'raw-response', mark, status: 400});
+        assert.deepEqual(writes().map(({method, path}) => [method, path]),
+          [['PATCH', `/services/data/v62.0/sobjects/${resource}/${id}`]]);
+        const traffic = org.seen.length;
+        t.mock.timers.enable({apis: ['Date'], now: Number(await readFile(mark, 'utf8')) + 1});
+
+        const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
+        const journal = join(directory, stateDirectory, journalDatabaseFile);
+        const responseReads: {key: string; failed: boolean}[] = [];
+        let failNextResponseRead = false;
+        // Intercept the fixed Journal's physical read of the saved response body.
+        const prepare = DatabaseSync.prototype.prepare;
+        t.mock.method(DatabaseSync.prototype, 'prepare', function(this: DatabaseSync, sql: string) {
+          const statement = prepare.call(this, sql);
+          if (this.location('main') !== journal || !sql.startsWith('SELECT ') ||
+              !sql.includes('actql_records WHERE namespace = ?1 AND record_key = ?2')) return statement;
+          const iterate = statement.iterate;
+          statement.iterate = (...args: unknown[]): ReturnType<typeof iterate> => {
+            const [namespace, key] = args;
+            if (namespace === 'client_effect_response_bytes' && /(?:SELECT body|THEN body END)/u.test(sql)) {
+              assert.ok(typeof key === 'string');
+              responseReads.push({key, failed: failNextResponseRead});
+              if (failNextResponseRead) {
+                failNextResponseRead = false;
+                throw Object.assign(new Error('Injected saved response read failure'), {code: 'ERR_SQLITE_ERROR', errcode: 10});
+              }
+            }
+            return Reflect.apply(iterate, statement, args);
+          };
+          return statement;
+        });
+        const resumed = await open('https');
+        const original = await resumed.client.attach(run.ref);
+        const pending = await original.status();
+        assert.equal(pending.run_id, held.run_id);
+        assert.equal(pending.result_available, false);
+        for (let attempt = 1; attempt <= readFaults; attempt++) {
+          failNextResponseRead = true;
+          await assert.rejects(original.reconcile({signal: AbortSignal.timeout(12_000)}),
+            {code: 'RunStateObservationUnavailable'});
+          assert.equal(responseReads.filter(read => read.failed).length, attempt);
+          const observed = await original.status();
+          assert.deepEqual(observed, pending);
+          assert.equal(org.seen.length, traffic);
+        }
+
+        const failed = await original.reconcile({signal: AbortSignal.timeout(12_000)});
+        assert.equal(failed.run_id, held.run_id);
+        assert.equal(failed.status, 'failed');
+        assert.equal(failed.result_available, false);
+        assert.ok(responseReads.some(read => !read.failed));
+        assert.equal(new Set(responseReads.map(read => read.key)).size, 1);
+        assert.equal(org.seen.length, traffic);
+        await resumed.close();
+
+        const cold = await open('local');
+        const found = await cold.client.lookupSubmission(submissionRef);
+        assert.equal(found.kind, 'ready');
+        assert.deepEqual(found.admission.ref, run.ref);
+        const restored = await cold.client.attach(run.ref);
+        assert.deepEqual(await restored.reconcile(), failed);
+        await assert.rejects(restored.result('answer').all(), {code: 'ResultUnavailable', rowsYielded: 0});
+        assert.deepEqual((await cold.client.resolveCheckpoints(signed)).results.map(result => result.status), ['duplicate']);
+        await cold.close();
+        await verifyColdUpdate({host: hostInput, ref: run.ref, expectedRunId: held.run_id, transport: 'local',
+          status: 'failed', result: 'answer', code: failed.terminal_error?.code});
+        assert.equal(org.seen.length, traffic);
+      });
+  }
+
   const providerError = (errorCode: string, fields?: string[]) => [{message: 'provider detail 42',
     errorCode, ...(fields === undefined ? {} : {fields})}];
   const writeReplyCases = [

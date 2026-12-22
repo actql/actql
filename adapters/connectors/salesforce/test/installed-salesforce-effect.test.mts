@@ -188,20 +188,14 @@ test('an upsert 300 stays unknown without another send after reopening', async t
   await second.close();
 });
 
-// Preserve the exact keys after an interruption before the typed receipt.
-for (const scenario of ['outcome-keys', 'outcome-single-key']) {
-  test(`installed row Effect keeps exact data values: ${scenario}`,
-    async () => {
-      const child = fileURLToPath(new URL(
-        './row-effect-value-identity.child.mjs', import.meta.url));
-      // The child is its own test run, not a subtest of this one.
-      const {NODE_TEST_CONTEXT: _parent, ...env} = process.env;
-      const {code, stdout} = await new Promise<{code: number | string; stdout: string}>(resolve => execFile(
-        process.execPath, ['--experimental-test-module-mocks', '--test',
-          '--test-reporter=tap', child], {env: {...env, ACTQL_ROW_VALUE_SCENARIO: scenario},
-          timeout: 300_000},
-        (error, out) => resolve({code: error?.code ?? 0, stdout: out})));
-      assert.equal(code, 0, stdout);
-      assert.match(stdout, /^# pass 1$/mu, stdout);
-    });
-}
+test('installed row Effect keeps exact data values: outcome-single-key', async () => {
+  const child = fileURLToPath(new URL('./row-effect-value-identity.child.mjs', import.meta.url));
+  // The child is its own test run, not a subtest of this one.
+  const {NODE_TEST_CONTEXT: _parent, ...env} = process.env;
+  const {code, stdout} = await new Promise<{code: number | string; stdout: string}>(resolve => execFile(
+    process.execPath, ['--experimental-test-module-mocks', '--test',
+      '--test-reporter=tap', child], {env, timeout: 300_000},
+    (error, out) => resolve({code: error?.code ?? 0, stdout: out})));
+  assert.equal(code, 0, stdout);
+  assert.match(stdout, /^# pass 1$/mu, stdout);
+});
