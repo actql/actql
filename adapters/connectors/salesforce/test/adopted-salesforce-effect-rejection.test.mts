@@ -558,11 +558,13 @@ if (process.argv[2] === 'read-committed-source-update') {
     await assertNoLegacyModelDatabases(directory);
   });
 
-  for (const cancellation of ['run', 'request'] as const) {
-    test(`cancel by ${cancellation} fences the remaining Salesforce UPDATE after the first PATCH`, async t => {
+  for (const [transport, cancellation] of [
+    ['local', 'run'], ['local', 'request'], ['https', 'run'], ['https', 'request'],
+  ] as const) {
+    test(`cancel by ${cancellation} fences the remaining Salesforce UPDATE after the first PATCH over ${transport}`, async t => {
       const firstWrite = Promise.withResolvers<() => void>();
-      const fixture = await holdAdoptedSalesforceUpdate(t, `salesforce-cancel-${cancellation}`, {
-        cancellation: true,
+      const fixture = await holdAdoptedSalesforceUpdate(t, `salesforce-cancel-${cancellation}-${transport}`, {
+        cancellation: true, initialTransport: transport,
         sourceProvider: {holdWrites: [1], onHeldWrite(sequence, loseReply) {
           assert.equal(sequence, 1);
           firstWrite.resolve(loseReply);
@@ -570,7 +572,7 @@ if (process.argv[2] === 'read-committed-source-update') {
       });
       const {open, run, writes, submissionRef} = fixture;
       await stopAfterApproval(fixture);
-      const active = await open();
+      const active = await open(transport);
       const original = await active.client.attach(run.ref);
       const deadline = AbortSignal.timeout(12_000);
       const onTimeout = () => firstWrite.reject(deadline.reason);
@@ -604,7 +606,7 @@ if (process.argv[2] === 'read-committed-source-update') {
       }
       assert.equal((await original.wait({signal: deadline})).status, 'needs_reconciliation');
       await active.close();
-      const cold = await open('local');
+      const cold = await open(transport === 'local' ? 'https' : 'local');
       const saved = await cold.client.attach(run.ref);
       assert.deepEqual(saved.ref, run.ref);
       const observed = await saved.status();
