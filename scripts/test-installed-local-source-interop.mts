@@ -1135,7 +1135,7 @@ import {readFile, writeFile} from 'node:fs/promises';
 import {createServer} from 'node:https';
 import {join} from 'node:path';
 import {connect} from '@actql/node';
-const [directory, mode, phase, program, result] = process.argv.slice(1);
+const [directory, mode, phase, program, result, selection] = process.argv.slice(1);
 let server, host, starts = 0, client;
 const observe = operation => {if (operation === 'physical_start_reserved') starts++;};
 try {
@@ -1155,26 +1155,40 @@ try {
     client = await connect({mode, endpoint: 'https://127.0.0.1:' + server.address().port + '/',
       token: 'terminal-test', durability: 'durable'});
   }
-  const reference = join(directory, 'terminal-reference.json');
+  const reference = name => join(directory, 'terminal-reference-' + name + '.json');
+  const reopen = async name => {
+    const {ref, submissionRef} = JSON.parse(await readFile(reference(name), 'utf8'));
+    const lookup = await client.lookupSubmission(submissionRef);
+    assert.equal(lookup.kind, 'ready');
+    assert.deepEqual(lookup.admission.ref, ref);
+    return await client.attach(ref);
+  };
   let execution;
+  let damaged;
+  const indexRefusal = {code: mode === 'local' ? 'ResultReadFailed' : 'ClientHostFailure', rowsYielded: 0};
   if (phase === 'submit') {
     const source = await readFile(program, 'utf8');
     const check = await client.check(JSON.parse(source), {kind: 'program', scope: 'bound_input'});
     assert.equal(check.outcome, 'completed');
     assert.equal(check.report.verdict, 'verified');
-    const submissionRef = client.newSubmission({nonce: 'terminal-content'});
+    const submissionRef = client.newSubmission({nonce: 'terminal-content-' + selection});
     execution = await client.startSource(source, {format: 'json', submissionRef});
-    await writeFile(reference, JSON.stringify({ref: execution.ref, submissionRef}), {flag: 'wx'});
+    await writeFile(reference(selection), JSON.stringify({ref: execution.ref, submissionRef}), {flag: 'wx'});
+  } else if (phase === 'read-corrupt-index') {
+    damaged = await reopen('original');
+    await assert.rejects(damaged.result(result).all(), indexRefusal);
+    execution = await reopen('control');
   } else {
-    const {ref, submissionRef} = JSON.parse(await readFile(reference, 'utf8'));
-    const lookup = await client.lookupSubmission(submissionRef);
-    assert.equal(lookup.kind, 'ready');
-    assert.deepEqual(lookup.admission.ref, ref);
-    execution = await client.attach(ref);
-    assert.equal(starts, 0);
+    execution = await reopen(selection);
   }
   assert.equal((await execution.wait()).status, 'succeeded');
-  console.log(JSON.stringify({ref: execution.ref, rows: await execution.result(result).all(), starts}));
+  const rows = await execution.result(result).all();
+  if (damaged) {
+    // A successful read from the neighboring Run must not repair the damaged index.
+    await assert.rejects(damaged.result(result).all(), indexRefusal);
+  }
+  if (phase !== 'submit') assert.equal(starts, 0);
+  console.log(JSON.stringify({ref: execution.ref, rows, starts}));
 } finally {
   try {await client?.close();}
   finally {
@@ -1208,8 +1222,8 @@ async function checkTerminalContent() {
     }
     const program = join(directory, input.path);
     await writeFile(program, input.source, {flag: 'wx'});
-    const run = (phase: 'submit' | 'read') =>
-      child(['--input-type=module', '-e', terminalContentOperation, directory, mode, phase, program, input.result],
+    const run = (phase: 'submit' | 'read' | 'read-corrupt-index', selection = 'original') =>
+      child(['--input-type=module', '-e', terminalContentOperation, directory, mode, phase, program, input.result, selection],
         consumer, env, `terminal-${mode}-${phase}`);
     const original = run('submit');
     const answer = JSON.parse(original.stdout);
@@ -1223,6 +1237,20 @@ async function checkTerminalContent() {
     const originalHolding = await stat(holding, {bigint: true});
     const bytes = '{"id":1}\n{"id":2}\n';
     assert.equal(await readFile(holding, 'utf8'), bytes);
+    const {stateDirectory, journalDatabaseFile} = localSqliteFormat.storeLocation;
+    const journal = join(directory, stateDirectory, journalDatabaseFile);
+    const index = new DatabaseSync(journal, {readOnly: true});
+    let originalIndexKey: string;
+    try {
+      const keys = index.prepare("SELECT record_key FROM actql_records WHERE namespace = 'public_index'").all();
+      assert.equal(keys.length, 1);
+      const key = keys[0]?.record_key;
+      assert(typeof key === 'string');
+      originalIndexKey = key;
+    } finally { index.close(); }
+    const control = JSON.parse(run('submit', 'control').stdout);
+    assert.notDeepEqual(control.ref, answer.ref);
+    checkTerminalMockRows(variant, control.rows);
     await rename(program, program + '.withheld');
     const cold = run('read');
     assert.notEqual(cold.pid, original.pid);
@@ -1231,6 +1259,17 @@ async function checkTerminalContent() {
     assert.deepEqual([current.dev, current.ino, current.mtimeNs, current.ctimeNs],
       [originalHolding.dev, originalHolding.ino, originalHolding.mtimeNs, originalHolding.ctimeNs]);
     assert.equal(await readFile(holding, 'utf8'), bytes);
+
+    // Damage only the first Run's committed index while both Hosts are closed.
+    const damaged = new DatabaseSync(journal);
+    try {
+      const update = damaged.prepare("UPDATE actql_records SET body = ? WHERE namespace = 'public_index' AND record_key = ?")
+        .run(Buffer.from('[]'), originalIndexKey);
+      assert.equal(update.changes, 1);
+    } finally { damaged.close(); }
+    const isolated = run('read-corrupt-index');
+    assert.notEqual(isolated.pid, cold.pid);
+    assert.deepEqual(JSON.parse(isolated.stdout), {...control, starts: 0});
   }
 }
 
