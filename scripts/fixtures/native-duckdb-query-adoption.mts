@@ -38,7 +38,9 @@ export type AdoptedDuckDbSources = Omit<OpenInput, keyof DuckDbSource | 'reverse
   reverseSourceFields?: boolean;
   configuredHttps?: boolean;
   delegatedSource?: Readonly<{sourceRef: string; answeringAuthority: string; outcome?: 'delegate' | 'deny'}>;
-  searchRevisions?: number;
+  searchLimits?: Partial<{
+    max_offers: number; max_strategies: number; max_work: number; max_revisions: number;
+  }>;
   environment?: NodeJS.ProcessEnv;
 };
 
@@ -76,7 +78,7 @@ packageDirectory: string, duckdbPackage?: string) {
 
 export async function writeNativeDuckDbSources({directory, sources, checkedEnvironment, capacity, reverseSourceFields,
   resultNames = ['main'], cancellation = false, sourceRead = 'allow', store, standardResultStore,
-  configuredHttps, searchRevisions, delegatedSource}: AdoptedDuckDbSources,
+  configuredHttps, searchLimits, delegatedSource}: AdoptedDuckDbSources,
 packageDirectory: string, duckdbPackage = join(packageDirectory, 'package.json')) {
   const runtime = await realpath(join(packageDirectory, '_build/local-runtime'));
   const artifact = JSON.parse(await readFile(join(runtime, 'artifact.json'), 'utf8'));
@@ -100,7 +102,7 @@ packageDirectory: string, duckdbPackage = join(packageDirectory, 'package.json')
     run.native.run.store_objects = hostResultStorePolicy.maxObjects;
   }
   const resident = source.native.source;
-  if (searchRevisions !== undefined) resident.search.max_revisions = searchRevisions;
+  if (searchLimits !== undefined) resident.search = {...resident.search, ...searchLimits};
   const bindings = sources.map(({database, schema, table, sourceRef = resident.source_ref, acquisitionPlanning}) => {
     const contract = environment.connector_capabilities.find(entry => entry.source_ref === sourceRef)?.source_contract_cid;
     assert(typeof contract === 'string', sourceRef);
