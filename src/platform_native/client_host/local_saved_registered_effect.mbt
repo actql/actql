@@ -386,7 +386,8 @@ async fn[Cause] NativeLocalSavedEffectFileWork::check_registered_effect(
 
 ///|
 /// Partition the exact retained rows under the new claim before any provider
-/// checks. A dispatch without a recorded observation still blocks the Set.
+/// checks. A newly acquired generation can classify its predecessor's
+/// dispatch without a saved response as Unknown, never as an unsent row.
 fn NativeLocalEffectResumeOriginal::registered_effect_progress(
   self : Self,
   controlled : NativeLocalStoreOperation,
@@ -439,7 +440,15 @@ fn NativeLocalEffectResumeOriginal::registered_effect_progress(
           }) else {
           return Err(Journal(Checkpoint(NeedsOriginalContinuation)))
         }
-        let reads = Some(queries.operation_access().reads)
+        let operations = queries.operation_access()
+        let reads = Some(operations.reads)
+        let recovered = match (checkpoint.resume_intent, self.action) {
+          (Some(prior), Some(Claimed(claim))) if prior.state
+            is @checkpoint.ResumeClaimed &&
+            claim.claim.generation == prior.generation + 1L =>
+            Some((claim, () => @env.now().reinterpret_as_int64()))
+          _ => None
+        }
         let progress = Array(capacity=rows.length())
         for row in rows {
           let head = checkpoint.effect_ledger
@@ -485,6 +494,16 @@ fn NativeLocalEffectResumeOriginal::registered_effect_progress(
                   is @host.HttpOriginal(_, _) &&
                   response.body.length() <= row.response_bytes =>
                   progress.push(RegisteredResponse(dispatch))
+                Ok(None) if recovered is Some(_) =>
+                  match
+                    host.journal.record_effect_row_unknown_with_operations(
+                      dispatch,
+                      operations,
+                      recovered?,
+                    ) {
+                    Ok(_) => progress.push(RegisteredUnknown)
+                    Err(issue) => return Err(Journal(issue))
+                  }
                 Ok(_) =>
                   return Err(Journal(Checkpoint(NeedsOriginalContinuation)))
                 Err(issue) => return Err(Journal(issue))

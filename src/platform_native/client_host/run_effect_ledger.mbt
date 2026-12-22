@@ -279,6 +279,7 @@ fn NativeClientRunJournal::record_effect_row_unknown_with_operations(
   dispatch : NativeClientEffectDispatchClaim,
   operations : NativeClientJournalOperationAccess,
   complete_only_if_cancelled~ : Bool = false,
+  recovered? : (NativeClientEffectResumeClaim, () -> Int64),
   abandoned? : (
     String,
     @checkpoint.ResumeClaim,
@@ -317,6 +318,26 @@ fn NativeClientRunJournal::record_effect_row_unknown_with_operations(
       entries,
       @effect.effect_ledger_entry_locator_cid(dispatch.dispatching),
     ).unwrap()
+    if recovered is Some((claim, clock)) {
+      // A previous generation can still deliver its saved response. Choose
+      // Unknown only while this claim is current and the response is absent
+      // in the same Journal transaction.
+      guard claim.request == dispatch.request &&
+        self.effect_resume_fence_locked(claim, clock(), reads~) is Ok(Current) else {
+        return Err(AuthorizationDenied)
+      }
+      match
+        read_client_effect_response_record(
+          self.database,
+          dispatch.request,
+          dispatch.dispatching.cid,
+          reads~,
+        ) {
+        Ok(None) => ()
+        Ok(Some(_)) => return Err(Checkpoint(NeedsOriginalContinuation))
+        Err(issue) => return Err(issue)
+      }
+    }
     let unknown = match @host.client_effect_unknown_successor(head) {
       Ok(value) => value
       Err(issue) => return Err(Checkpoint(Ledger(issue)))

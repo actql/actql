@@ -321,7 +321,7 @@ function stopAtCaptureCommit(directory: string, at: CaptureStop) {
   };
 }
 
-type ResponseStop = 'raw-response' | 'typed-receipt';
+type ResponseStop = 'dispatching' | 'raw-response' | 'typed-receipt';
 type CaptureStop = 'before-capture-commit' | 'after-capture-commit';
 
 type UpdateCut = {host: UpdateHost} & (
@@ -397,16 +397,25 @@ function stopAfterFirstResponse(directory: string, runDefinitionCid: string, at:
   DatabaseSync.prototype.exec = function(sql) {
     const result = execute.call(this, sql);
     if (sql !== 'COMMIT' || this.location('main') !== journal) return result;
-    const rows = (namespace: string) => this.prepare('SELECT body FROM actql_records WHERE namespace = ?').all(namespace);
-    const selected = at === 'typed-receipt' ? 'client_effect_row_receipt' : 'client_effect_response_meta';
-    if (rows(selected).length === 0) return result;
-    const metadata = rows('client_effect_response_meta');
-    const raw = rows('client_effect_response_bytes');
-    assert.equal(metadata.length, 1);
-    assert.equal(raw.length, 1);
-    assert.equal(Buffer.from(metadata[0]!.body as Uint8Array).toString('utf8').split('\n')[1], '204');
-    assert.equal(Buffer.from(raw[0]!.body as Uint8Array).byteLength, 0);
-    assert.equal(rows('client_effect_row_receipt').length, at === 'typed-receipt' ? 1 : 0);
+    if (at === 'dispatching') {
+      const dispatching = this.prepare(`SELECT 1 FROM actql_records AS entry JOIN actql_records AS run
+        ON run.record_key = json_extract(CAST(entry.body AS TEXT), '$.logical_request_scope_cid')
+        WHERE entry.namespace = 'client_effect_ledger_entries' AND run.namespace = 'client_runs'
+        AND json_extract(json_extract(CAST(run.body AS TEXT), '$.run_definition'), '$.run_definition_cid') = ?
+        AND json_extract(CAST(entry.body AS TEXT), '$.state') = 'dispatching'`).get(runDefinitionCid);
+      if (dispatching === undefined) return result;
+    } else {
+      const rows = (namespace: string) => this.prepare('SELECT body FROM actql_records WHERE namespace = ?').all(namespace);
+      const selected = at === 'typed-receipt' ? 'client_effect_row_receipt' : 'client_effect_response_meta';
+      if (rows(selected).length === 0) return result;
+      const metadata = rows('client_effect_response_meta');
+      const raw = rows('client_effect_response_bytes');
+      assert.equal(metadata.length, 1);
+      assert.equal(raw.length, 1);
+      assert.equal(Buffer.from(metadata[0]!.body as Uint8Array).toString('utf8').split('\n')[1], '204');
+      assert.equal(Buffer.from(raw[0]!.body as Uint8Array).byteLength, 0);
+      assert.equal(rows('client_effect_row_receipt').length, at === 'typed-receipt' ? 1 : 0);
+    }
     const expiry = claimedUpdateLeaseExpiry(this, runDefinitionCid);
     writeFileSync(mark, String(expiry), {flag: 'wx', mode: 0o600});
     process.exit(committedEffectApprovalExit);
@@ -648,6 +657,47 @@ if (process.argv[2] === 'read-committed-source-update') {
       await cold.close();
     });
   }
+
+  test('a Salesforce UPDATE interrupted after Dispatching COMMIT reconciles without resending', async t => {
+    const fixture = await holdAdoptedSalesforceUpdate(t, 'salesforce-dispatching-crash', {withSource: true});
+    const {directory, document, held, hostInput, open, org, run, submissionRef, writes} = fixture;
+    const signed = await stopAfterApproval(fixture);
+    const mark = join(dirname(directory), 'dispatching.lease-expiry');
+    await withStoppedUpdateHost({host: hostInput, ref: run.ref, at: 'dispatching', mark}, async client => {
+      const original = await client.attach(run.ref);
+      assert.deepEqual(original.ref, run.ref);
+      await assert.rejects(original.reconcile());
+    });
+    assert.deepEqual(writes(), []);
+    assert.deepEqual(org.records(), storedRecords);
+
+    const expiry = Number(await readFile(mark, 'utf8'));
+    t.mock.timers.enable({apis: ['Date'], now: expiry + 1});
+    const resumed = await open();
+    const original = await resumed.client.attach(run.ref);
+    assert.deepEqual(original.ref, run.ref);
+    const signal = AbortSignal.timeout(12_000);
+    const state = await original.reconcile({signal});
+    assert.equal(state.status, 'needs_reconciliation', JSON.stringify(state));
+    assert.equal(state.run_id, held.run_id);
+    assert.equal(state.result_available, false);
+    await assert.rejects(original.result('updates').all(), {code: 'ResultUnavailable', rowsYielded: 0});
+    const lookup = await resumed.client.lookupSubmission(submissionRef);
+    assert.equal(lookup.kind, 'ready');
+    assert.deepEqual(lookup.admission.ref, run.ref);
+    assert.deepEqual((await resumed.client.startSource(document, {format: 'json', submissionRef})).ref, run.ref);
+    const duplicate = await resumed.client.resolveCheckpoints(signed);
+    assert.deepEqual(duplicate.results.map(result => result.status), ['duplicate']);
+    await resumed.close();
+
+    const traffic = org.seen.length;
+    await verifyColdUpdate({host: hostInput, ref: run.ref, expectedRunId: held.run_id,
+      transport: 'https', status: 'needs_reconciliation'});
+    assert.equal(org.seen.length, traffic);
+    assert.equal(org.seen.filter(({path}) => path?.startsWith('/services/data/v62.0/query?')).length, 1);
+    assert.deepEqual(writes(), []);
+    assert.deepEqual(org.records(), storedRecords);
+  });
 
   for (const at of ['raw-response', 'typed-receipt'] as const) {
     test(`a saved Salesforce ${at} resumes only the unsent UPDATE row`, async t => {

@@ -124,6 +124,40 @@ test "registered journal distinguishes a saved HTTP response from unresolved sen
       reopened.scan_after("client_effect_row_receipt", "")
       is Err(@sqlite.NotFound),
     )
+    let recovered = cold.record_effect_row_unknown_with_operations(
+      original,
+      standalone_journal_access(reopened),
+      recovered=(claim, () => 1103L),
+    )
+    if has_response {
+      assert_true(recovered is Err(Checkpoint(NeedsOriginalContinuation)))
+      assert_eq(
+        cold.retained(dispatch.request).unwrap().unwrap().revision,
+        after.revision,
+      )
+    } else {
+      let unknown = recovered.unwrap()
+      assert_true(unknown.state is @effect.Unknown)
+      assert_eq(unknown.attempt_sequence, original.dispatching.attempt_sequence)
+      let stored = cold.retained(dispatch.request).unwrap().unwrap().checkpoint.unwrap()
+      assert_eq(stored.resume_intent.unwrap().state, @checkpoint.ResumeClaimed)
+      assert_eq(stored.effect_ledger.last().unwrap().cid, unknown.cid)
+      assert_eq(staged_grants.val, 0)
+      let partial : @effect.EffectMemberProgress = {
+        effect_id: @publication.effect_preview_member_effect_id(preview, 0).unwrap(),
+        policy: HaltMember,
+        rows: [ItemUnknown, ItemUnattempted],
+      }
+      let halt = registered_http_member_frontier(partial).unwrap()
+      assert_eq(halt.ready, [])
+      assert_eq(halt.outcome, @effect.SetNeedsReconciliation)
+      let continuation = registered_http_member_frontier({
+        ..partial,
+        policy: ContinueMember,
+      }).unwrap()
+      assert_eq(continuation.ready, [(0, 1)])
+      assert_eq(continuation.outcome, @effect.SetRunning)
+    }
   }
 }
 
