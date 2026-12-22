@@ -1812,13 +1812,23 @@ testAdoptedSource('an acquisition over its capture bound publishes nothing and e
     const setup = await installation(t, {storedRecords: records(100, 10000)});
     await setup.publish();
     const {client, close} = await setup.openAdopted(transport);
-    const execution = await client.startSource(program, {format: 'json',
-      submissionRef: client.newSubmission({nonce: 'over-capture'})});
-    assert.equal((await execution.wait()).status, 'failed');
+    const submissionRef = client.newSubmission({nonce: 'over-capture'});
+    const execution = await client.startSource(program, {format: 'json', submissionRef});
+    const state = await execution.wait();
+    assert.equal(state.status, 'failed', JSON.stringify(state));
+    assert.equal(state.result_available, false);
     await assert.rejects(execution.result('records').all());
     assert.equal(setup.queries().length, 1);
-    // The Host holds nothing for the Run: it closes.
+    const requests = setup.org.seen.length;
     await close();
+    const reopened = await setup.openAdopted(transport === 'local' ? 'https' : 'local');
+    const found = await reopened.client.lookupSubmission(submissionRef);
+    assert.equal(found.kind, 'ready');
+    assert.deepEqual(found.admission.ref, execution.ref);
+    const attached = await reopened.client.attach(execution.ref);
+    assert.equal((await attached.wait()).status, 'failed');
+    await assert.rejects(attached.result('records').all());
+    assert.equal(setup.org.seen.length, requests);
   });
 
 async function waitFor<T>(check: () => T | PromiseLike<T>) {
@@ -2130,21 +2140,6 @@ testAdoptedSource('a datetime outside its declared type fails the acquisition, t
     assert.equal(setup.queries().length, 1);
     await close();
   });
-
-test('a capture budget overrun is not a value violation', async t => {
-  const setup = await installation(t, {storedRecords: records(100, 10000)});
-  await setup.publish();
-  const {adapter, common, openAccounted} = await installedAdapter(setup, program);
-  try {
-    const failure = await openAccounted(common).then(() => undefined,
-      error => error);
-    assert.ok(failure);
-    assert.notEqual(failure.code, 'SalesforceValueViolation');
-    assert.equal(failure.cause?.violation, undefined);
-  } finally {
-    adapter.close();
-  }
-});
 
 test('a runtime without the value violation entry is refused before provider I/O',
   async t => {

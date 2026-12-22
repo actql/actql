@@ -103,6 +103,24 @@ test "query read enforces page and total row budgets before completion" {
   )
   assert_eq(query_read_row_count(row_limited), 0L)
   assert_false(query_read_complete(row_limited))
+  let plan = query_test_plan()
+  let bytes = @utf8.encode(last_body)
+  let byte_limited = begin_query_read(
+    plan,
+    "v62.0",
+    { ..query_test_limits(), max_bytes: bytes.length() - 1, },
+    2,
+    4L,
+  ).unwrap()
+  let path = query_read_next_path(byte_limited).unwrap().unwrap()
+  let refused = query_read_accept_page(byte_limited, path, bytes).unwrap_err()
+  guard refused is Page(issue) else { abort("expected page budget refusal") }
+  assert_eq(issue, BudgetExceeded)
+  assert_true(query_page_value_violation(issue, plan) is None)
+  assert_eq(query_read_page_count(byte_limited), 0)
+  assert_eq(query_read_row_count(byte_limited), 0L)
+  assert_false(query_read_complete(byte_limited))
+  assert_true(query_read_next_path(byte_limited) is Err(Interrupted))
 }
 
 ///|
