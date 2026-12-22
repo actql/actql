@@ -126,6 +126,7 @@ fn InstalledLocalRuntime::recover_installed_checkpoint_reviews_in_original_read(
   ],
   now : Double,
   recovery : Ref[InstalledLocalSavedRead?],
+  configured_subject~ : (String, Bytes)? = None,
 ) -> Result[Unit, InstalledLocalRuntimeIssue] {
   // A connection may already have another Store borrower on this Host.
   // Recovery is opportunistic and returns only the Read it actually opened.
@@ -163,6 +164,9 @@ fn InstalledLocalRuntime::recover_installed_checkpoint_reviews_in_original_read(
           installation.namespace_id,
           now.to_int64(),
           model_policy=Some(policy),
+          pending_effect=read.publication_store.operation.map(operation => {
+            (operation, configured_subject)
+          }),
         )
       })
       .map_err(issue => Submission(issue))

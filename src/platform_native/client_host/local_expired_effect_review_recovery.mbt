@@ -50,6 +50,7 @@ pub fn NativeLocalJournalCapture::recover_unselected_expired_reviews_in_original
   namespace_id : String,
   now_ms : Int64,
   model_policy~ : NativeLocalRunPolicyBinding? = None,
+  pending_effect~ : (NativeLocalStoreOperation, (String, Bytes)?)? = None,
 ) -> Unit {
   guard @values.epoch_milliseconds_timestamp(now_ms) is Some(now) &&
     self.retain_effect_journal_route_controls() is Ok(_) else {
@@ -112,6 +113,7 @@ pub fn NativeLocalJournalCapture::recover_unselected_expired_reviews_in_original
           authority,
           namespace_id,
           model_policy,
+          pending_effect,
           now,
           after,
           operations,
@@ -140,6 +142,7 @@ fn NativeLocalHostConnection::recover_expired_review_page(
   authority : String,
   namespace_id : String,
   model_policy : NativeLocalRunPolicyBinding?,
+  pending_effect : (NativeLocalStoreOperation, (String, Bytes)?)?,
   now : String,
   after : String,
   operations : NativeClientJournalOperationAccess,
@@ -187,6 +190,15 @@ fn NativeLocalHostConnection::recover_expired_review_page(
           )
         }
       Ok(location) if location.state is @host.ActiveCheckpointLocator => {
+        if model_policy is Some(policy) &&
+          pending_effect is Some((operation, subject)) &&
+          policy.scope ==
+          @host.client_request_authority_scope_cid(location.request) {
+          let _ = self.settle_cold_pending_effect_cancellation(
+            capture, store, operation, binding, namespace_id, policy, subject, location,
+            now, reads,
+          )
+        }
         let _ = self
           .expire_original_effect_review(
             capture,
@@ -222,6 +234,71 @@ fn NativeLocalHostConnection::recover_expired_review_page(
     }
   }
   Ok(Some(cursor))
+}
+
+///|
+// Discover only a generation-zero candidate for the existing recovery Write.
+// That Write still proves the approved locator, stopped producer, untouched
+// ledger and absence of publication using the same physical Store.
+fn NativeLocalHostConnection::settle_cold_pending_effect_cancellation(
+  self : Self,
+  capture : NativeLocalJournalCapture,
+  store : @publication_store.Store,
+  operation : NativeLocalStoreOperation,
+  binding : String,
+  namespace_id : String,
+  policy : NativeLocalRunPolicyBinding,
+  subject : (String, Bytes)?,
+  location : @host.ClientCheckpointLocator,
+  now : String,
+  reads : NativeClientJournalReadAccess,
+) -> Result[NativeClientSavedRunState?, NativeLocalAdoptionIssue] {
+  self.journal
+  .retained(location.request, reads=Some(reads))
+  .map_err(issue => NativeLocalAdoptionIssue::Journal(issue))
+  .bind(selected => {
+    guard selected is Some(run) &&
+      run.publication_binding == Some(binding) &&
+      cancelled_effect_before_original_resume_claim(run) else {
+      return Ok(None)
+    }
+    if subject is Some((peer, account)) &&
+      !capture.configured_checkpoint_resolution_current(
+        peer,
+        policy.scope,
+        account,
+      ) {
+      return Ok(None)
+    }
+    capture.recover_cancelled_effect_save_in_original_read(
+      policy.principal,
+      policy.connection,
+      policy.scope,
+      @publication.publication_contract_identity(run.definition),
+      namespace_id,
+      {
+        clock: () => now,
+        bind_publisher: (request, definition) => {
+          self
+          .bind_original_run_publisher(
+            operation,
+            policy.principal,
+            policy.connection,
+            request,
+            definition,
+            policy.run_installation_name(),
+            store,
+            journal_operation=Some(operation),
+            sdk_policy=Some(policy),
+          )
+          .map_err(_ => NativeLocalAdoptionIssue::CustodyLost)
+        },
+        read_error: issue => issue,
+        save_error: issue => issue,
+      },
+      pending_only=true,
+    )
+  })
 }
 
 ///|

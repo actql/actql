@@ -869,10 +869,10 @@ if (process.argv[2] === 'read-committed-source-update') {
   for (const [transport, cancellation] of [
     ['local', 'run'], ['local', 'request'], ['https', 'run'], ['https', 'request'],
   ] as const) {
-    test(`cancel by ${cancellation} settles an approved Salesforce UPDATE before any PATCH over ${transport}`, async t => {
+    test(`cancel by ${cancellation} settles an approved Salesforce UPDATE on cold reopen before any PATCH over ${transport}`, async t => {
       const fixture = await holdAdoptedSalesforceUpdate(t, `salesforce-approved-cancel-${cancellation}-${transport}`,
         {cancellation: true, initialTransport: transport});
-      const {directory, held, open, org, run, submissionRef, writes} = fixture;
+      const {directory, held, hostInput, open, org, run, submissionRef, writes} = fixture;
       const traffic = org.seen.length;
       const signed = await stopAfterApproval(fixture);
       const active = await open(transport);
@@ -891,12 +891,27 @@ if (process.argv[2] === 'read-committed-source-update') {
       const before = await original.status();
       assert.equal(before.status, 'resuming');
       assert.equal(before.control?.cancellation_requested, true);
+      assert.equal(before.control?.physical_stop, 'unknown');
       await active.close();
+
+      if (transport === 'local') {
+        const account = JSON.parse(await readFile(hostInput.accountPath, 'utf8'));
+        const resolve = account.entries.find((entry: {entry_id: string}) => entry.entry_id === 'reviewer-run');
+        assert.equal(resolve?.outcome, 'allow');
+        resolve.outcome = 'deny';
+        const accountPath = join(directory, 'read-only-account.json');
+        await writeFile(accountPath, canonicalJson(account), {mode: 0o600});
+        const readOnly = await open('https', {...hostInput, accountPath});
+        const observed = await readOnly.client.attach(run.ref);
+        assert.deepEqual(await observed.status(), before);
+        await readOnly.close();
+      }
 
       const cold = await open(transport === 'local' ? 'https' : 'local');
       const restored = await cold.client.attach(run.ref);
       assert.deepEqual(restored.ref, run.ref);
-      const cancelled = await restored.reconcile({signal: AbortSignal.timeout(12_000)});
+      assert.equal((await restored.status()).status, 'cancelled');
+      const cancelled = await restored.wait({signal: AbortSignal.timeout(12_000)});
       assert.equal(cancelled.run_id, held.run_id);
       assert.equal(cancelled.status, 'cancelled');
       assert.equal(cancelled.result_available, false);

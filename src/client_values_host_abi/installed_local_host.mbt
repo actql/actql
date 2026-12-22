@@ -1038,6 +1038,7 @@ pub fn client_installed_configured_https_connect(
             },
             now,
             recovery,
+            configured_subject=Some((authenticated_principal, account)),
           )
           .map(_ => profile)
         })
