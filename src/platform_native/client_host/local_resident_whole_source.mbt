@@ -267,8 +267,7 @@ fn[I] NativeLocalFileRun::prepare_resident_whole_inputs(
         prepare_resident_whole_inputs(
           prepared,
           settings,
-          physical,
-          root,
+          Some((physical, root)),
           originals,
           contracts,
           issue => WholePlan(issue),
@@ -309,8 +308,7 @@ fn[I] NativeLocalFileRun::prepare_resident_whole_inputs(
 fn[Issue] prepare_resident_whole_inputs(
   prepared : @host.PreparedClientProgram,
   settings : NativeLocalResidentSourceSettings,
-  physical : @resident.ResidentSourcePhysical,
-  root : String,
+  physical : (@resident.ResidentSourcePhysical, String)?,
   originals : Array[@sourceviews.SourceAcquisition],
   contracts : @local.ClientInstalledSequenceContracts,
   refuse : (NativeLocalFilePreparationIssue) -> Issue,
@@ -381,26 +379,27 @@ fn[Issue] prepare_resident_whole_inputs(
         physical_limits.max_cells / width,
       ),
     }
-    let material : NativeLocalResidentWholeSource = {
-      source: source.physical_source(settings, physical, root),
-      frame,
-      bounds: {
-        result: limits,
-        max_parameters: 0,
-        max_sql_bytes: settings.imports.max_sql_bytes,
-        transfer_bytes: read_bytes,
-      },
-      execution_bytes: source.memory_bytes,
-      width,
+    let port = match physical {
+      Some((physical, root)) =>
+        CatalogInput({
+          source: source.physical_source(settings, physical, root),
+          frame,
+          bounds: {
+            result: limits,
+            max_parameters: 0,
+            max_sql_bytes: settings.imports.max_sql_bytes,
+            transfer_bytes: read_bytes,
+          },
+          execution_bytes: source.memory_bytes,
+          width,
+        })
+      None =>
+        CapturedCatalogInput(source.source_ref, source.source_contract_cid)
     }
-    sources.push({
-      declaration: None,
-      capacity,
-      physical: CatalogInput(material),
-    })
+    sources.push({ declaration: None, capacity, physical: port, })
     capacities.push(capacity)
     transfer.push(read_bytes)
-    scratch.push(material.execution_bytes)
+    scratch.push(source.memory_bytes)
     let (retained_bytes, execution_bytes) = @local.installed_whole_source_capacity_bytes(
       capacity,
     )
@@ -410,7 +409,7 @@ fn[Issue] prepare_resident_whole_inputs(
       limits: settings.ledger,
       retained_bytes,
       execution_bytes,
-      scratch_bytes: material.execution_bytes,
+      scratch_bytes: source.memory_bytes,
     })
   }
   @resident.check_resident_source_installation_limits(demands)

@@ -89,8 +89,7 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_original_model_resume_dr
   registered~ : NativeRegisteredModelRecoverySelector? = None,
   file_admission~ : ((
     NativeOriginalModelResumeRequest[Input],
-    NativeOriginalModelHttpRecovery,
-    NativeClaimedModelResume,
+    NativeWholeModelRecovery,
     (NativeLocalModelReadOwnership) -> Unit,
     (@local.ClientInstalledManagedRun) -> Unit,
   ) -> Result[@local.ClientInstalledManagedRun, Issue])? = None,
@@ -214,8 +213,7 @@ fn[Input, Issue] NativeLocalJournalCapture::prepare_original_model_completion_wo
   operation_issue : (NativeLocalStoreOperationIssue) -> @local.LocalValuesExecutionIssue,
   file_admission : ((
     NativeOriginalModelResumeRequest[Input],
-    NativeOriginalModelHttpRecovery,
-    NativeClaimedModelResume,
+    NativeWholeModelRecovery,
     (NativeLocalModelReadOwnership) -> Unit,
     (@local.ClientInstalledManagedRun) -> Unit,
   ) -> Result[@local.ClientInstalledManagedRun, Issue])?,
@@ -239,11 +237,11 @@ fn[Input, Issue] NativeLocalJournalCapture::prepare_original_model_completion_wo
   let admitted = if @host.prepared_client_has_checked_sources(
       plan.materials.prepared,
     ) {
-    guard file_admission is Some(admit) &&
-      checkpoint is Some((_, claim, recovery)) else {
+    guard file_admission is Some(admit) else {
       return Err(issue(ResumeFileUnavailable))
     }
-    admit(request, recovery, claim, keep_reads, managed => {
+    let recovery = { request: restored_request, definition, plan, owner, }
+    admit(request, recovery, keep_reads, managed => {
       retain_managed(managed, None)
     }).map(managed => (managed, None))
   } else {

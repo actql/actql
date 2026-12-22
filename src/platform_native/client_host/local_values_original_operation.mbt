@@ -887,6 +887,7 @@ fn native_local_work_source_allowed(
         let (read_connection, resource) = match source.physical {
           SiteInput(_, original, _, _) => (original, resource)
           CatalogInput(binding) => (connection, binding.source.source_ref)
+          CapturedCatalogInput(source_ref, _) => (connection, source_ref)
           FileInput(_, _, _, _) => {
             guard source.declaration is Some(declaration) else { return false }
             (declaration.connector_id, resource)

@@ -349,6 +349,7 @@ fn NativeClientMockModelWork::original_model_execution_driver(
     NativeClientSubmittedIntentRecord,
     NativeLocalPublisherBinding,
   )? = None,
+  file_reads~ : NativeLocalModelReadOwnership? = None,
 ) -> @local.LocalScheduledModelDriver {
   let limits = @model.model_call_settlement_export_limits(
     store_record_bytes.to_int(),
@@ -380,6 +381,7 @@ fn NativeClientMockModelWork::original_model_execution_driver(
             model_issue,
             model_issue,
             initial_publication,
+            file_reads,
           )
         },
         operation_issue,
@@ -638,6 +640,7 @@ pub fn[Issue] NativeClientMockModelWork::settle_original_model_step(
     issue,
     export_issue,
     None,
+    None,
   )
 }
 
@@ -653,6 +656,7 @@ fn[Issue] NativeClientMockModelWork::settle_original_model_step_with_input(
     NativeClientSubmittedIntentRecord,
     NativeLocalPublisherBinding,
   )?,
+  file_reads : NativeLocalModelReadOwnership?,
 ) -> Result[Unit, Issue] {
   self
   .fund_settlement_export_in_original_read()
@@ -674,7 +678,32 @@ fn[Issue] NativeClientMockModelWork::settle_original_model_step_with_input(
     self.persist_settlement_evidence_in_original_read(store).map_err(issue)
   })
   .bind(_ => {
-    self.commit_original_model_settlement(initial_publication).map_err(issue)
+    let mut sources = []
+    if initial_publication is Some(_) &&
+      file_reads is Some(reads) &&
+      self.resumption is None &&
+      self.settlement is Some(saved) &&
+      saved.slot == saved.count - 1 &&
+      @model.model_call_settlement_success_raw(saved.original) is Some(_) {
+      if in_request(() => {
+          guard reads.file_work() is Some(file) else {
+            return Err(issue(ForeignOriginal))
+          }
+          file
+          .capture_model_waiting_sources(self, None)
+          .map_err(issue)
+          .map(captured => {
+            sources = captured
+            true
+          })
+        })
+        is Err(failure) {
+        return Err(failure)
+      }
+    }
+    self
+    .commit_original_model_settlement(initial_publication, sources[:])
+    .map_err(issue)
   })
   .bind(_ => {
     in_request(() => {

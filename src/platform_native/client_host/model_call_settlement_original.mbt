@@ -6,7 +6,7 @@
 pub fn NativeClientMockModelWork::commit_settlement_in_original_read(
   self : NativeClientMockModelWork,
 ) -> Result[Unit, NativeClientMockModelIssue] {
-  self.commit_original_model_settlement(None)
+  self.commit_original_model_settlement(None, [])
 }
 
 ///|
@@ -16,6 +16,9 @@ fn NativeClientMockModelWork::commit_original_model_settlement(
     NativeClientSubmittedIntentRecord,
     NativeLocalPublisherBinding,
   )?,
+  source_captures : ArrayView[
+    @publication_store.NativeModelWaitingSourceCapture,
+  ],
 ) -> Result[Unit, NativeClientMockModelIssue] {
   try {
     guard !self.closing &&
@@ -194,10 +197,14 @@ fn NativeClientMockModelWork::commit_original_model_settlement(
               return Err(CustodyLost)
             }
             // The final settled slot can hand off the complete invocation.
-            // Its captured input gives recovery no authority for a new call.
+            // A Source-backed invocation hands off its captured Whole inputs.
             if initial_publication is Some((submitted, publisher)) &&
               self.resumption is None &&
               saved.slot == saved.count - 1 &&
+              (
+                !@host.prepared_client_has_checked_sources(self.compiled.owner) ||
+                !source_captures.is_empty()
+              ) &&
               @model.model_call_settlement_success_raw(saved.original)
               is Some(_) &&
               !record.cancellation_requested() &&
@@ -212,6 +219,7 @@ fn NativeClientMockModelWork::commit_original_model_settlement(
                   record,
                   submitted,
                   saved.scope_cid,
+                  source_captures,
                 ) {
                 Ok(_) => input_staged = true
                 Err(issue) => return Err(issue)
@@ -311,8 +319,8 @@ fn NativeLocalJournalCapture::with_original_model_settlement_journal(
 }
 
 ///|
-/// The same Write that acknowledges the successful first settlement retains
-/// its exact captured input and the existing Run-keyed scope location.
+/// Retain the exact captured Model input and any Whole Sources in the
+/// original settlement Write with the Run-keyed scope location.
 fn NativeClientMockModelWork::stage_initial_model_settlement_input(
   self : Self,
   host : NativeLocalHostConnection,
@@ -322,6 +330,9 @@ fn NativeClientMockModelWork::stage_initial_model_settlement_input(
   record : NativeClientRunRecord,
   submitted : NativeClientSubmittedIntentRecord,
   scope_cid : String,
+  source_captures : ArrayView[
+    @publication_store.NativeModelWaitingSourceCapture,
+  ],
 ) -> Result[Unit, NativeClientRunJournalIssue] {
   guard submitted.owns_model_run(record) &&
     self.active is Some(active) &&
@@ -376,6 +387,22 @@ fn NativeClientMockModelWork::stage_initial_model_settlement_input(
       fund_physical,
     )
     .map_err(issue => PublicationObservation(issue))
+    .bind(_ => {
+      if source_captures.is_empty() {
+        Ok(())
+      } else {
+        store
+        .stage_captured_model_sources_in_journal_write(
+          write.rows,
+          record.definition,
+          source_captures,
+          self.capture.crypto,
+          key,
+          fund_physical,
+        )
+        .map_err(issue => PublicationObservation(issue))
+      }
+    })
     .bind(_ => {
       apply_client_journal_mutation(host.database, index, operations)
       .map(_ => ())

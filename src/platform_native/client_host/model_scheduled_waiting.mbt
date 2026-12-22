@@ -16,6 +16,7 @@ fn NativeClientMockModelWork::original_model_wait_driver(
   reads : NativeLocalModelReadOwnership,
   previous~ : NativeClaimedModelResume? = None,
   direct_publisher~ : NativeLocalPublisherBinding? = None,
+  direct_file~ : Bool = false,
   host_decision~ : NativeLocalSourceDecision? = None,
 ) -> @local.LocalScheduledModelDriver {
   let mut deferred = false
@@ -87,6 +88,7 @@ fn NativeClientMockModelWork::original_model_wait_driver(
       )
     },
     initial_publication=direct_publisher.map(publisher => (accepted, publisher)),
+    file_reads=if direct_file { Some(reads) } else { None },
   )
 }
 
@@ -121,7 +123,7 @@ pub fn NativeLocalModelReadOwnership::original_model_group_wait_driver(
       }
     }
   }
-  let bind = (work : NativeClientMockModelWork, direct_publisher) => {
+  let bind = (work : NativeClientMockModelWork, direct_publisher, direct_file) => {
     work.original_model_wait_driver(
       operation,
       publisher.store,
@@ -145,6 +147,7 @@ pub fn NativeLocalModelReadOwnership::original_model_group_wait_driver(
       },
       self,
       direct_publisher~,
+      direct_file~,
       host_decision=policy.bind(policy => {
         policy.source_decision(work.capture, work.request)
       }),
@@ -154,16 +157,12 @@ pub fn NativeLocalModelReadOwnership::original_model_group_wait_driver(
     if retain_cancellation is Some(retain) {
       retain({ work, publisher, reference: accepted.reference, })
     }
-    let direct_publisher = if !@host.prepared_client_has_checked_sources(
-        work.compiled.owner,
-      ) {
-      Some(publisher)
-    } else {
-      None
-    }
-    return Ok(bind(work, direct_publisher))
+    let direct_file = @host.prepared_client_has_checked_sources(
+      work.compiled.owner,
+    )
+    return Ok(bind(work, Some(publisher), direct_file))
   }
-  let drivers = works.map(work => bind(work, None))
+  let drivers = works.map(work => bind(work, None, false))
   Ok(self.scheduled_driver(index => drivers.get(index)))
 }
 

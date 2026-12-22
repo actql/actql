@@ -329,33 +329,7 @@ fn InstalledLocalSdkLease::handoff_retained_original_model(
             )
             .map(selected => selected.map(value => value.1))
           }),
-          file_admission=Some((
-            request,
-            recovery,
-            claim,
-            retain_reads,
-            retain_managed,
-          ) => {
-            submission.file
-            .admit_installed_whole_model_resume(
-              journal,
-              request,
-              recovery,
-              claim,
-              (index, prefix, suffix) => {
-                submission.original_model_provider(
-                  recovery.plan.materials.compilation.infers[index],
-                  recovery.plan.bounds[index],
-                  index,
-                  prefix,
-                  suffix,
-                )
-              },
-              retain_reads,
-              retain_managed,
-            )
-            .map_err(installed_whole_model_resume_issue)
-          }),
+          file_admission=Some(submission.whole_model_admission(journal)),
         )
         .map_err(issue => Submission(issue))
         .bind(resumed => {
@@ -561,12 +535,48 @@ fn installed_model_resume_issue(
 }
 
 ///|
+fn InstalledLocalSubmission::whole_model_admission(
+  self : Self,
+  journal : @installed_host.NativeLocalJournalCapture,
+) -> (
+  @installed_host.NativeOriginalModelResumeRequest[
+    InstalledLocalSubmissionInput,
+  ],
+  @installed_host.NativeWholeModelRecovery,
+  (@installed_host.NativeLocalModelReadOwnership) -> Unit,
+  (@client.ClientInstalledManagedRun) -> Unit,
+) -> Result[@client.ClientInstalledManagedRun, InstalledLocalSubmissionIssue] {
+  (request, recovery, retain_reads, retain_managed) => {
+    self.file
+    .admit_installed_whole_model_resume(
+      journal,
+      request,
+      recovery,
+      (index, prefix, suffix) => {
+        self.original_model_provider(
+          recovery.plan.materials.compilation.infers[index],
+          recovery.plan.bounds[index],
+          index,
+          prefix,
+          suffix,
+        )
+      },
+      retain_reads,
+      retain_managed,
+    )
+    .map_err(installed_whole_model_resume_issue)
+  }
+}
+
+///|
 fn installed_whole_model_resume_issue(
   issue : @installed_host.NativeInstalledWholeModelResumeIssue,
 ) -> InstalledLocalSubmissionIssue {
   match issue {
-    WholeModelAdoption(cause) => Journal(cause)
-    WholeModelStore(cause) => StoreOperation(cause)
+    WholeModelAdoption(cause) | WholeModelFile(RecoveredFileRead(cause)) =>
+      Journal(cause)
+    WholeModelStore(cause) | WholeModelFile(RecoveredFileStore(cause)) =>
+      StoreOperation(cause)
     WholeModelFile(RecoveredFileSelection) => UnsupportedProfile
     WholeModelFile(RecoveredFilePreparation(cause)) => FilePreparation(cause)
     WholeModelFile(RecoveredFileCapture(_)) => SourceWork(FileWorkSourceBinding)
@@ -686,6 +696,7 @@ async fn InstalledLocalSubmission::complete_retained_model_submission(
         )
         .map(selected => selected.map(value => value.1))
       }),
+      file_admission=Some(submission.whole_model_admission(journal)),
     )
     .bind(value => {
       guard value is Some(execution) else { return Ok(()) }

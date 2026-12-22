@@ -334,6 +334,12 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_settled_model_completion
   model_issue : (NativeClientMockModelIssue) -> @local.LocalValuesExecutionIssue,
   operation_issue : (NativeLocalStoreOperationIssue) -> @local.LocalValuesExecutionIssue,
   registered~ : NativeRegisteredModelRecoverySelector? = None,
+  file_admission~ : ((
+    NativeOriginalModelResumeRequest[Input],
+    NativeWholeModelRecovery,
+    (NativeLocalModelReadOwnership) -> Unit,
+    (@local.ClientInstalledManagedRun) -> Unit,
+  ) -> Result[@local.ClientInstalledManagedRun, Issue])? = None,
 ) -> Result[NativeOriginalModelResumeExecution?, Issue] {
   guard request.store_record_bytes > 0L &&
     request.store_record_bytes <= 2147483647L else {
@@ -376,8 +382,12 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_settled_model_completion
       registered=registered.map(select => (runtime, select)),
     )
     .bind(plan => {
-      if @host.prepared_client_has_checked_sources(plan.materials.prepared) ||
-        plan.materials.compilation.infers.length() != 1 {
+      if plan.materials.compilation.infers.length() != 1 {
+        return Ok(None)
+      }
+      // The settled owner already authenticated the complete slot inventory.
+      if @host.prepared_client_has_checked_sources(plan.materials.prepared) &&
+        file_admission is None {
         return Ok(None)
       }
       self
@@ -395,7 +405,7 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_settled_model_completion
         issue,
         model_issue,
         operation_issue,
-        None,
+        file_admission,
       )
       .map(execution => Some(execution))
     })

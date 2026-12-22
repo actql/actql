@@ -319,7 +319,7 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
       guard decision_store is Some(store) else { return refuse(Configuration) }
       match
         access.base.admit_resumed_model_values_start(
-          CheckpointOwner(recovery.claim),
+          recovery.owner,
           store,
           namespace_id,
           current_time,
@@ -432,7 +432,9 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
               root_primitives?,
             )
           }
-          SiteInput(_, _, _, _) | CatalogInput(_) => return Err(Configuration)
+          SiteInput(_, _, _, _)
+          | CatalogInput(_)
+          | CapturedCatalogInput(_, _) => return Err(Configuration)
         }
       }
       _ => return Err(Configuration)
@@ -538,7 +540,7 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
                 current,
               )
             })
-          FileInput(_, _, _, _) => None
+          FileInput(_, _, _, _) | CapturedCatalogInput(_, _) => None
         }
       }
       _ => None

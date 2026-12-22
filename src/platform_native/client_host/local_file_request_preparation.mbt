@@ -625,8 +625,7 @@ pub fn[I] NativeLocalFileRun::prepare_original_local_file_model_module(
         prepare_resident_whole_inputs(
           prepared,
           original.settings,
-          physical,
-          root,
+          Some((physical, root)),
           originals,
           contracts,
           issue => ModelFileSource(issue),
@@ -712,8 +711,7 @@ pub fn[I] NativeLocalFileRun::prepare_terminal_source_request(
               prepare_resident_whole_inputs(
                 prepared,
                 settings,
-                physical,
-                root,
+                Some((physical, root)),
                 originals,
                 contracts,
                 issue => issue,

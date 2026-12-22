@@ -17,6 +17,7 @@ pub(all) enum NativeRelationWholePhysical {
   )
   SiteInput(String, String, NativeLocalSiteRead, @execution.ExecutionCapacity?)
   CatalogInput(NativeLocalResidentWholeSource)
+  CapturedCatalogInput(String, String)
 }
 
 ///|
@@ -31,6 +32,13 @@ fn NativeRelationFileWholeSource::matches_capacity(
       !listing &&
       facts.source_ref == binding.source.source_ref &&
       facts.source_contract_cid == binding.source.source_contract_cid
+  }
+  if self.physical is CapturedCatalogInput(source_ref, contract_cid) {
+    let facts = @rows.row_input_acquisition_facts(acquisition)
+    return self.declaration is None &&
+      !listing &&
+      facts.source_ref == source_ref &&
+      facts.source_contract_cid == contract_cid
   }
   guard self.declaration is Some(declaration) else { return false }
   let provider = match self.physical {
@@ -75,7 +83,7 @@ fn NativeRelationFileWholeSource::matches_original(
         @local.installed_whole_source_original(self.capacity),
       )
       is Ok(_)
-    None => self.physical is CatalogInput(_)
+    None => self.physical is (CatalogInput(_) | CapturedCatalogInput(_, _))
   })
 }
 
@@ -153,7 +161,8 @@ fn snapshot_managed_whole_relation_file_sources(
           limits,
           listing,
         )
-      SiteInput(_, _, _, _) | CatalogInput(_) => input.physical
+      SiteInput(_, _, _, _) | CatalogInput(_) | CapturedCatalogInput(_, _) =>
+        input.physical
     },
   })
 }

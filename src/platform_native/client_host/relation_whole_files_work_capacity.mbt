@@ -41,7 +41,8 @@ pub fn native_relation_whole_files_work_control_capacity(
   let site_count = sources
     .iter()
     .filter(source => {
-      source.physical is (SiteInput(_, _, _, _) | CatalogInput(_))
+      source.physical
+      is (SiteInput(_, _, _, _) | CatalogInput(_) | CapturedCatalogInput(_, _))
     })
     .count()
     .to_int64()

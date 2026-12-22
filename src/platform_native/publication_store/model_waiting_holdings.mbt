@@ -202,6 +202,115 @@ fn model_waiting_source_target(
 }
 
 ///|
+fn Store::captured_model_source_target(
+  self : Self,
+  definition : @publication.PublicationContract,
+  occurrence : Int32,
+) -> (@run_host.ClientJournalPhysicalKey, String, Bytes)? {
+  guard @publication.model_private_holding_cid(
+      definition,
+      self.authority_cid,
+      "source_evidence",
+      occurrence,
+    )
+    is Some(address) &&
+    @publication.source_capture_evidence_aad(address) is Some(aad) else {
+    return None
+  }
+  Some(
+    (
+      { namespace_name: "model_evidence_custody", key: address, },
+      "model-source:" + address,
+      aad,
+    ),
+  )
+}
+
+///|
+/// Stage the same authenticated Whole Source snapshot envelope on the
+/// direct Model's original Store and settled Run Write.
+pub fn Store::stage_captured_model_sources_in_journal_write(
+  self : Self,
+  write : @sqlite.NativeStoreWrite,
+  definition : @publication.PublicationContract,
+  sources : ArrayView[NativeModelWaitingSourceCapture],
+  crypto : @signature.Library,
+  key : Bytes,
+  fund : (Int64) -> Bool,
+) -> Result[Unit, NativePublicationStoreIssue] {
+  match self.require_borrowed_journal_write(write) {
+    Ok(_) => ()
+    Err(issue) => return Err(issue)
+  }
+  let mut work = 0L
+  for source in sources {
+    guard source.extent <= self.max_record_bytes else {
+      return Err(InvalidConfiguration)
+    }
+    work += 4L * source.body.length().to_int64() +
+      3L * source.extent.to_int64() +
+      512L
+  }
+  guard fund(work) else { return Err(Database(@sqlite.CapacityExceeded)) }
+  for index, source in sources {
+    guard self.captured_model_source_target(definition, index)
+      is Some((target, reservation, aad)) else {
+      return Err(InvalidConfiguration)
+    }
+    if self.stage_model_waiting_envelope(
+        write,
+        target,
+        reservation,
+        crypto,
+        key,
+        aad,
+        source.body,
+        @publication.SourceCapture,
+      )
+      is Err(issue) {
+      return Err(issue)
+    }
+  }
+  Ok(())
+}
+
+///|
+/// Read the Source selected by the same Run, Store and checked occurrence.
+pub fn NativePublicationRead::read_captured_model_source(
+  self : Self,
+  definition : @publication.PublicationContract,
+  occurrence : Int32,
+  crypto : @signature.Library,
+  key : Bytes,
+  fund : (Int64) -> Bool,
+) -> Result[Bytes, NativePublicationStoreIssue] {
+  guard self.live &&
+    self.store.captured_model_source_target(definition, occurrence)
+    is Some((target, reservation, aad)) else {
+    return Err(InvalidConfiguration)
+  }
+  let extent = @publication.SourceCapture
+  let maximum = @publication.private_evidence_record_bytes(
+      extent.limit(),
+      extent~,
+    )
+    .unwrap()
+    .min(self.store.max_record_bytes)
+    .to_int64()
+  read_model_waiting_envelope(
+    self.rows,
+    target,
+    reservation,
+    crypto,
+    key,
+    aad,
+    extent,
+    maximum,
+    fund,
+  ).map(value => value.1)
+}
+
+///|
 fn read_model_waiting_holding(
   rows : @sqlite.NativeStoreRead,
   original : (@run_host.ClientJournalPhysicalKey, String, String, String),

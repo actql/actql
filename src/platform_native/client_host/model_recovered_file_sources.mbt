@@ -2,13 +2,24 @@
 /// The adopted File work and its authenticated, ordered input snapshots.
 /// No path is opened during this selection.
 pub struct NativeRecoveredWholeModelFiles {
-  claim : NativeClaimedModelResume
+  owner : NativeModelCompletionOwner
   snapshots : Array[@local.ClientWholeSourceSnapshot]
+}
+
+///|
+/// The completed Model and its already selected Run lend the Whole Sources.
+pub struct NativeWholeModelRecovery {
+  priv request : @host.ClientRequestIdentity
+  priv definition : @publication.PublicationContract
+  plan : NativeOriginalModelHttpRecoveryPlan
+  priv owner : NativeModelCompletionOwner
 }
 
 ///|
 pub(all) enum NativeRecoveredWholeModelFileIssue {
   RecoveredFileSelection
+  RecoveredFileRead(NativeLocalAdoptionIssue)
+  RecoveredFileStore(NativeLocalStoreOperationIssue)
   RecoveredFilePreparation(NativeLocalFilePreparationIssue)
   RecoveredFileCapture(@local.ClientSourceCaptureIssue)
   RecoveredFileModel(NativeRecoveredModelAdmissionIssue)
@@ -22,14 +33,13 @@ pub(all) enum NativeInstalledWholeModelResumeIssue {
 }
 
 ///|
-/// Restore the held Whole File inputs under the selected Model claim. Keep the
+/// Restore the held Whole File inputs under the selected Model owner. Keep the
 /// managed owner before returning the Business scope even if that return fails.
 pub fn[Input] NativeLocalFileRun::admit_installed_whole_model_resume(
   self : Self,
   journal : NativeLocalJournalCapture,
   request : NativeOriginalModelResumeRequest[Input],
-  recovery : NativeOriginalModelHttpRecovery,
-  claim : NativeClaimedModelResume,
+  recovery : NativeWholeModelRecovery,
   provider : (
     Int32,
     @execution.GeneratedSequence,
@@ -45,42 +55,40 @@ pub fn[Input] NativeLocalFileRun::admit_installed_whole_model_resume(
   let (principal, _) = request.subjects
   let operation = request.operation
   let selected = match declared_source {
-    Some(source) => Ok(source)
+    Some(source) => Ok(DeclaredFile(source))
     None =>
       journal
       .adopted_sdk_source_in_original_read()
       .map_err(issue => WholeModelAdoption(issue))
       .bind(installation => {
         match installation.bind(context => context.source) {
-          Some(DeclaredFile(source)) => Ok(source)
-          _ => Err(WholeModelFile(RecoveredFileSelection))
+          Some(source) => Ok(source)
+          None => Err(WholeModelFile(RecoveredFileSelection))
         }
       })
   }
   selected
   .bind(source => {
-    self
-    .prepare_declarations(journal, source, principal, (retained, working) => {
-      journal.fund_saved_result_read_metadata(retained, working)
-    })
-    .map_err(issue => WholeModelFile(RecoveredFilePreparation(issue)))
+    match source {
+      DeclaredFile(source) =>
+        self
+        .prepare_declarations(journal, source, principal, (retained, working) => {
+          journal.fund_saved_result_read_metadata(retained, working)
+        })
+        .map_err(issue => WholeModelFile(RecoveredFilePreparation(issue)))
+        .map(declarations => DeclaredModelSource(declarations))
+      Resident(source) => Ok(ResidentModelSource(source))
+      HttpsSite(_) => Err(WholeModelFile(RecoveredFileSelection))
+    }
   })
-  .bind(_ => {
+  .bind(source => {
     operation
     .enter_business_from_original_read()
     .map_err(issue => WholeModelStore(issue))
     .bind(_ => {
       let admitted = self
         .admit_recovered_whole_model(
-          request.parent,
-          request.input,
-          claim.selected.request(),
-          recovery.original.definition,
-          recovery.plan,
-          request.contracts,
-          claim,
-          provider,
-          retain_reads,
+          request, recovery, source, provider, retain_reads,
         )
         .map_err(issue => WholeModelFile(issue))
         .map(managed => {
@@ -96,16 +104,12 @@ pub fn[Input] NativeLocalFileRun::admit_installed_whole_model_resume(
 
 ///|
 /// Admit the existing File capacities and Model scopes on the same recovery
-/// Request, using the authenticated captures from the acknowledged claim.
-fn[Input, Providers] NativeLocalFileRun::admit_recovered_whole_model(
+/// Request, using the authenticated captures of the selected original.
+fn[Input] NativeLocalFileRun::admit_recovered_whole_model(
   self : Self,
-  parent : @local.ClientRequestPreparation[Input],
-  input : Input,
-  request : @host.ClientRequestIdentity,
-  definition : @publication.PublicationContract,
-  prepared : NativeSavedModelWorkPreparation[Providers],
-  contracts : @local.ClientInstalledSequenceContracts,
-  claim : NativeClaimedModelResume,
+  original : NativeOriginalModelResumeRequest[Input],
+  recovery : NativeWholeModelRecovery,
+  source : NativeLocalModelSource,
   component : (
     Int32,
     @execution.GeneratedSequence,
@@ -116,15 +120,14 @@ fn[Input, Providers] NativeLocalFileRun::admit_recovered_whole_model(
   @local.ClientInstalledManagedRun,
   NativeRecoveredWholeModelFileIssue,
 ] {
+  let { parent, input, contracts, .. } = original
+  let { request, definition, plan: prepared, owner, } = recovery
   let materials = prepared.materials
   let program = materials.prepared
   let graphs = materials.compilation.infers
-  let bodies = claim.source_captures()
   guard self.sources is None &&
-    self.declarations is Some(declarations) &&
-    bodies.length() > 0 &&
     native_model_plan_quantities(graphs) is Some(quantities) &&
-    @host.client_request_identity_relation(request, claim.original.request)
+    @host.client_request_identity_relation(request, owner.request())
     is SameRequest else {
     return Err(RecoveredFileSelection)
   }
@@ -135,26 +138,56 @@ fn[Input, Providers] NativeLocalFileRun::admit_recovered_whole_model(
     Ok(value) => value
     Err(_) => return Err(RecoveredFileSelection)
   }
-  guard @host.client_direct_acquisition_occurrence_count(occurrences) ==
-    bodies.length() else {
-    return Err(RecoveredFileSelection)
+  let count = @host.client_direct_acquisition_occurrence_count(occurrences)
+  guard count > 0 else { return Err(RecoveredFileSelection) }
+  let bodies = match owner {
+    CheckpointOwner(claim) => Ok(claim.source_captures())
+    SettledOwner(_) =>
+      read_direct_whole_model_sources(original, recovery, count).map(bodies => {
+        bodies[:]
+      })
   }
-  let originals = Array(capacity=bodies.length())
-  for index in 0..<bodies.length() {
+  let bodies = match bodies {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  guard bodies.length() == count else { return Err(RecoveredFileSelection) }
+  let originals = Array(capacity=count)
+  for index in 0..<count {
     guard @host.client_direct_acquisition_occurrence_at(occurrences, index)
-      is Some((stage, source, _)) &&
-      @local.select_installed_source_input(program, request, stage, source)
+      is Some((stage, source_index, _)) &&
+      @local.select_installed_source_input(
+        program,
+        request,
+        stage,
+        source_index,
+        whole_model=source is ResidentModelSource(_),
+      )
       is Ok(@sourceviews.WholeInputRoute(original)) else {
       return Err(RecoveredFileSelection)
     }
     originals.push(original)
   }
-  let (sources, capacities, _, _) = match
-    collect_native_local_whole_file_inputs(
-      program, declarations, contracts, occurrences, originals,
-    ) {
+  let selected = match source {
+    DeclaredModelSource(declarations) =>
+      collect_native_local_whole_file_inputs(
+        program, declarations, contracts, occurrences, originals,
+      ).map_err(issue => RecoveredFilePreparation(issue))
+    ResidentModelSource(source) =>
+      prepare_resident_whole_inputs(
+        program,
+        source.settings,
+        None,
+        originals,
+        contracts,
+        issue => RecoveredFilePreparation(issue),
+        _ => RecoveredFileSelection,
+        input_only=true,
+      )
+  }
+  let (sources, capacities, _, _) = match selected {
     Ok(value) => value
-    Err(issue) => return Err(RecoveredFilePreparation(issue))
+    Err(issue) => return Err(issue)
   }
   let domain = @publication.publication_contract_identity(definition)
   let snapshots = Array(capacity=bodies.length())
@@ -214,8 +247,71 @@ fn[Input, Providers] NativeLocalFileRun::admit_recovered_whole_model(
     issue => return Err(RecoveredFileModel(RecoveredModelModule(issue)))
   }
   self.sources = Some(WholeSet(sources))
-  self.model_recovery = Some({ claim, snapshots, })
+  self.model_recovery = Some({ owner, snapshots, })
   Ok(managed)
+}
+
+///|
+fn[Input] read_direct_whole_model_sources(
+  original : NativeOriginalModelResumeRequest[Input],
+  recovery : NativeWholeModelRecovery,
+  count : Int32,
+) -> Result[Array[Bytes], NativeRecoveredWholeModelFileIssue] {
+  let operation = original.operation
+  let (principal, connection) = original.subjects
+  operation.observe_original_model_status(
+    capture => {
+      recovery.owner
+      .with_recorded_model_run(capture, principal, connection, original.clock, (
+        run,
+        queries,
+        current,
+        _,
+      ) => {
+        let operations = queries.operation_access()
+        let (fund_read, _) = capture.original_model_resume_read_funding()
+        guard capture.opening is JournalAcquired(host) &&
+          operation.sqlite_original() is Ok(lease) &&
+          original.store.matches_original_operation(lease) &&
+          fund_read(count, count, 2) is Ok(_) else {
+          return Err(CustodyLost)
+        }
+        capture
+        .read_saved_model_evidence_key(host, operations.reads)
+        .bind(key => {
+          with_saved_model_read(original.store, operations.publication_read, read => {
+            let bodies = Array(capacity=count)
+            for index in 0..<count {
+              match
+                read.read_captured_model_source(
+                  run.definition,
+                  index,
+                  capture.crypto,
+                  key,
+                  bytes => {
+                    queries.fund_read_metadata(0L, bytes, retain_output=false)
+                    is Ok(_)
+                  },
+                ) {
+                Ok(body) => {
+                  let size = body.length().to_int64()
+                  if queries.fund_read_metadata(size, size) is Err(issue) {
+                    return Err(issue)
+                  }
+                  bodies.push(body)
+                }
+                Err(issue) => return Err(PublicationObservation(issue))
+              }
+            }
+            guard current() else { return Err(CustodyLost) }
+            Ok(bodies)
+          })
+        })
+      })
+      .map_err(issue => RecoveredFileRead(issue))
+    },
+    issue => RecoveredFileStore(issue),
+  )
 }
 
 ///|
@@ -498,11 +594,13 @@ pub async fn NativeLocalFileRun::drive_original_whole_model(
                 self.model_terminal = Some(
                   work
                   .bind_stopped_http_failure(store, publisher.definition)
-                  .map(proof =>
+                  .map(proof => {
                     work.file_model_terminal(
-                      publisher, reference, FailedModel(start, proof),
+                      publisher,
+                      reference,
+                      FailedModel(start, proof),
                     )
-                  )
+                  })
                   .map_err(issue => Journal(issue)),
                 )
                 break

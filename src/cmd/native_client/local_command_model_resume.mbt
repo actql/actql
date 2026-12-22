@@ -196,19 +196,12 @@ async fn LocalCommandPreparationOriginal::run_original_model_resume(
       local_original_model_resume_issue,
       model_issue,
       operation_issue,
-      file_admission=Some((
-        request,
-        recovery,
-        claim,
-        retain_reads,
-        retain_managed,
-      ) => {
+      file_admission=Some((request, recovery, retain_reads, retain_managed) => {
         business.file
         .admit_installed_whole_model_resume(
           capture,
           request,
           recovery,
-          claim,
           (index, prefix, suffix) => {
             self.configured_native_model_provider(
               business,
@@ -332,8 +325,10 @@ fn local_whole_model_resume_issue(
   issue : @local_host.NativeInstalledWholeModelResumeIssue,
 ) -> LocalCommandPreparationIssue {
   match issue {
-    WholeModelAdoption(cause) => CommandAdoption(cause)
-    WholeModelStore(cause) => CommandStoreOperation(cause)
+    WholeModelAdoption(cause) | WholeModelFile(RecoveredFileRead(cause)) =>
+      CommandAdoption(cause)
+    WholeModelStore(cause) | WholeModelFile(RecoveredFileStore(cause)) =>
+      CommandStoreOperation(cause)
     WholeModelFile(RecoveredFileModel(RecoveredModelScopes(cause))) =>
       CommandBusinessModelPlan(cause)
     WholeModelFile(RecoveredFileModel(RecoveredModelModule(cause))) =>
