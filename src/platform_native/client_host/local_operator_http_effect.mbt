@@ -261,7 +261,9 @@ fn validate_registered_effect_profile(
       row.request.operation == row.operation.operation &&
       row.request.verb == "DELETE" &&
       row.request.body.is_empty() &&
-      original.members.iter().any(mapping => {
+      original.members
+      .iter()
+      .any(mapping => {
         mapping.kind is DeleteObject &&
         mapping.target == saved_member.target &&
         mapping.mapping_ref == saved_member.mapping &&

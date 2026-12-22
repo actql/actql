@@ -153,7 +153,9 @@ fn gcs_effect_site_issuer(
     }) else {
     return None
   }
-  gcs_effect_text(cursor, "credentialAuthorityId").map(authority => (authority, token))
+  gcs_effect_text(cursor, "credentialAuthorityId").map(authority => {
+    (authority, token)
+  })
 }
 
 ///|
@@ -337,7 +339,8 @@ fn read_installed_gcs_effect_original_with_funding(
   guard gcs_effect_fund_site(fund, site, limits) else {
     return Err(ConstructionLimit)
   }
-  guard gcs_effect_site_issuer(site, site_cid, limits) is Some((authority, secret_path)) else {
+  guard gcs_effect_site_issuer(site, site_cid, limits)
+    is Some((authority, secret_path)) else {
     return Err(ForeignSite)
   }
   let geometry : ObjectUploadDeclarationLimits = {
