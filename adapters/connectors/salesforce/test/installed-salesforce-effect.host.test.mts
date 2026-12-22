@@ -937,42 +937,34 @@ test('a combined target approval can be replayed and the next read cancelled aft
   await assertNoLegacyModelDatabases(root);
 });
 
-// Approved, then changed before the restarted Host resumes: nothing is sent.
-for (const [label, change] of [
-  ['the commit permission is revoked', (x: Setup) => ({
-    configuration: hostConfiguration({denied: ['Test_Record__c']})})],
-  ['the target record changed', (x: Setup) => {
-    x.installation.org.setTargetName('changed-after-approval');
-    return {};
-  }],
-] as const) {
-  test(`an approved Set is not written when ${label}`, async t => {
-    const x = await setup(t);
-    t.after(observeLegacyModelDatabaseOpens(join(x.directory, 'state', 'state', 'client.sqlite3')));
-    x.installation.org.setTargetName('observed-before');
-    const {execution, checkpoint} = await heldSet(t, x, 'salesforce-set-c', true);
-    await answer(t, x, checkpoint, 'approved',
-      execution.ref.authorityScopeCid, true);
-    const {configuration = x.configuration} = change(x) as {configuration?: string};
-    const host = await remoteHost(t, x.installation, x.directory,
-      {configuration, combinedSite: true});
-    const attached = await (await host.as('owner-token'))
-      .attach(execution.ref);
-    // A definitive pre-send refusal terminates the same Run. A Store or
-    // provider observation failure remains retryable and cannot use this path.
-    const state = await waitFor(async () => {
-      const current = await attached.status();
-      return current.status === 'failed' ? current : undefined;
-    });
-    assert.equal(state.status, 'failed');
-    assert.equal(writesOf(x.installation.org).length, 0);
-    await host.close();
-    const publication = join(x.directory, 'state', 'publication');
-    assert.deepEqual(await readdir(join(publication, 'physical-holdings')),
-      []);
-    assert.deepEqual(await readdir(join(publication, 'objects')), []);
+// The adopted commit-revocation test covers a permission change after
+// approval. Keep the changed-target case's private payload retirement check.
+test('an approved Set is not written when the target record changed', async t => {
+  const x = await setup(t);
+  t.after(observeLegacyModelDatabaseOpens(join(x.directory, 'state', 'state', 'client.sqlite3')));
+  x.installation.org.setTargetName('observed-before');
+  const {execution, checkpoint} = await heldSet(t, x, 'salesforce-set-c', true);
+  await answer(t, x, checkpoint, 'approved',
+    execution.ref.authorityScopeCid, true);
+  x.installation.org.setTargetName('changed-after-approval');
+  const host = await remoteHost(t, x.installation, x.directory,
+    {configuration: x.configuration, combinedSite: true});
+  const attached = await (await host.as('owner-token'))
+    .attach(execution.ref);
+  // A definitive pre-send refusal terminates the same Run. A Store or
+  // provider observation failure remains retryable and cannot use this path.
+  const state = await waitFor(async () => {
+    const current = await attached.status();
+    return current.status === 'failed' ? current : undefined;
   });
-}
+  assert.equal(state.status, 'failed');
+  assert.equal(writesOf(x.installation.org).length, 0);
+  await host.close();
+  const publication = join(x.directory, 'state', 'publication');
+  assert.deepEqual(await readdir(join(publication, 'physical-holdings')),
+    []);
+  assert.deepEqual(await readdir(join(publication, 'objects')), []);
+});
 
 // What a closed Host still holds of an unpublished capture.
 async function retained(x: Setup, {beforeCapture = false} = {}) {
