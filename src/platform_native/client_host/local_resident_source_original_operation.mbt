@@ -429,6 +429,7 @@ pub(all) enum NativeLocalResidentCaptureSelectionIssue {
   Contracts
   Acquisition
   AcquisitionDeferred
+  AcquisitionUnsupported
   Capacity
   InstallationCapacity(@resources.LedgerIssue)
 }
@@ -594,6 +595,7 @@ pub fn[I] prepare_native_local_resident_capture_module(
                 InvalidContracts => Contracts
                 Preparation | Candidate | Selection => Acquisition
                 Deferred => AcquisitionDeferred
+                NoCandidates => AcquisitionUnsupported
                 _ => Capacity
               },
             )

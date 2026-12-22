@@ -528,7 +528,12 @@ async function checkRepeatedAcquisitions(producer: 'sdk' | 'cli', attempts: 1 | 
 }
 
 async function checkSourceAcquisitionRefusals() {
-  for (const [fault, code] of [['denied', 'ACTQL_E_ACCOUNT_DENIED'], ['deferred', 'ClientProgramRejected']] as const) {
+  const cases = [
+    ['denied', 'ACTQL_E_ACCOUNT_DENIED', 'operation_failed'],
+    ['deferred', 'ClientProgramRejected', 'operation_failed'],
+    ['unsupported', 'ClientProgramUnsupported', 'implementation_limit'],
+  ] as const;
+  for (const [fault, code, classification] of cases) {
     const {root, sourceDirectory, names, program, runtime} = await fixture(`source-acquisition-${fault}`);
     if (fault === 'denied') {
       const accountPath = join(sourceDirectory, 'account.json');
@@ -536,18 +541,33 @@ async function checkSourceAcquisitionRefusals() {
       const entries = account.entries.filter((entry: {entry_id: string}) => entry.entry_id !== 'read-source-0');
       assert.equal(entries.length, account.entries.length - 1);
       await writeFile(accountPath, canonicalText({...account, entries}));
-    } else {
+    } else if (fault === 'deferred') {
       const sourcePath = join(sourceDirectory, 'source-installation.json');
       const source = JSON.parse(await readFile(sourcePath, 'utf8'));
       source.native.source.acquisition_planning = {policy: 'estimatedLatency', candidates: {}};
       await writeFile(sourcePath, canonicalText(source));
+    } else {
+      const environmentPath = join(sourceDirectory, 'environment.json');
+      const {evidence_bundle_cid: _, ...environment} = JSON.parse(await readFile(environmentPath, 'utf8'));
+      const source = JSON.parse(await readFile(join(sourceDirectory, 'source-installation.json'), 'utf8'));
+      const capabilities = environment.connector_capabilities as {source_ref: string; capability_contract_cids: string[]}[];
+      const capability = capabilities.find(entry => entry.source_ref === source.native.source.source_ref);
+      assert(capability);
+      capability.capability_contract_cids = [];
+      capabilities.sort((a, b) => nativeFixtureContractCid(a).localeCompare(nativeFixtureContractCid(b)));
+      const cid = nativeFixtureContractCid(environment);
+      const configPath = join(sourceDirectory, 'config.json');
+      const config = JSON.parse(await readFile(configPath, 'utf8'));
+      config.native.check_environment.evidence_bundle_cid = cid;
+      await writeFile(environmentPath, canonicalText({...environment, evidence_bundle_cid: cid}));
+      await writeFile(configPath, canonicalText(config));
     }
     const env = {...process.env, HOME: join(root, 'home'), PATH: '', ACTQL_NATIVE_LOCAL_RUNTIME: runtime.runtime};
     child([cli, '--mode', 'local', '--config-root', sourceDirectory, '--config-file', 'config.json',
       'adopt', '--json'], root, env, `source-acquisition-${fault}-adopt`);
     const reference = join(sourceDirectory, 'run.json');
     const submission = join(sourceDirectory, 'submission.json');
-    const expected = JSON.stringify({code, classification: 'operation_failed'});
+    const expected = JSON.stringify({code, classification});
     const call = (action: 'refuse' | 'lookup-failed') => child(['--input-type=module', '-e', sdkOperation,
       root, action, program, reference, submission, JSON.stringify(names), '', expected], consumer, env,
     `source-acquisition-${fault}-${action}`);

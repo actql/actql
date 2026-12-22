@@ -3626,6 +3626,7 @@ pub(all) enum NativeLocalResidentCaptureSelectionIssue {
   Contracts
   Acquisition
   AcquisitionDeferred
+  AcquisitionUnsupported
   Capacity
   InstallationCapacity(@physical_resources.LedgerIssue)
 }
@@ -3774,6 +3775,7 @@ pub(all) enum NativeLocalRunAdoptionIssue[Failure] {
   CallbackFailed(Failure)
   InstallationCapacity(@physical_resources.LedgerIssue)
   AcquisitionDeferred
+  AcquisitionUnsupported
 }
 
 type NativeLocalRunPolicyBinding

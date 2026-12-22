@@ -7,6 +7,7 @@ pub(all) enum ClientDuckDBAcquisitionIssue {
   Candidate
   Selection
   Deferred
+  NoCandidates
 }
 
 ///|

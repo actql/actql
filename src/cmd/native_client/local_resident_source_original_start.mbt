@@ -30,6 +30,8 @@ fn LocalCommandBusinessPreparation::prepare_resident_request_capture(
     ) => return Err(InstallationCapacity(issue))
     Err(QueryPlan(@local_values.Plan(_), Some(AcquisitionDeferred))) =>
       return Err(AcquisitionDeferred)
+    Err(QueryPlan(@local_values.Plan(_), Some(AcquisitionUnsupported))) =>
+      return Err(AcquisitionUnsupported)
     Err(QueryPlan(@local_values.Plan(issue), selection)) => {
       self.original.retain_primary(CommandBusinessQueryCapture(issue))
       stop(
@@ -37,7 +39,7 @@ fn LocalCommandBusinessPreparation::prepare_resident_request_capture(
           Some(Installation) => "LocalSourceInstallationChanged"
           Some(Requirement) => "LocalSourceQueryRequirementUnavailable"
           Some(Contracts) => "LocalSourceContractsUnavailable"
-          Some(Acquisition | AcquisitionDeferred) =>
+          Some(Acquisition | AcquisitionDeferred | AcquisitionUnsupported) =>
             "LocalSourceAcquisitionUnavailable"
           Some(Capacity | InstallationCapacity(_)) =>
             "LocalSourceCaptureCapacityUnavailable"

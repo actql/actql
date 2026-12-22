@@ -108,6 +108,7 @@ pub(all) enum InstalledLocalSubmissionIssue {
   SourceSave(@installed_host.NativeLocalSourceSavePreparationIssue)
   SourcePlan(@client.ClientRequestCapturePlanIssue)
   SourceAcquisitionDeferred
+  SourceAcquisitionUnsupported
   FilePreparation(@installed_host.NativeLocalFilePreparationIssue)
   FileWorkPreparation(@installed_host.NativeLocalFileWorkPreparationIssue)
   SourceInstallationCapacity(@resources.LedgerIssue)
@@ -1317,6 +1318,8 @@ async fn InstalledLocalSubmission::run_computation(
                   SourceInstallationCapacity(issue)
                 QueryPlan(_, Some(AcquisitionDeferred)) =>
                   SourceAcquisitionDeferred
+                QueryPlan(_, Some(AcquisitionUnsupported)) =>
+                  SourceAcquisitionUnsupported
                 QueryPlan(issue, _) => SourcePlan(issue)
                 WholePlan(issue) => FilePreparation(issue)
                 WholeInstallationCapacity(issue) =>
@@ -1451,6 +1454,7 @@ async fn InstalledLocalSubmission::run_computation(
             SourceInstallationCapacity(original) =>
               InstallationCapacity(original)
             SourceAcquisitionDeferred => AcquisitionDeferred
+            SourceAcquisitionUnsupported => AcquisitionUnsupported
             _ => CallbackFailed(issue)
           }
         })

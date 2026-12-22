@@ -335,6 +335,7 @@ fn configured_resident_duckdb_capture(
     (None, Some(broad), _) =>
       Ok(@duckdb_host.broad_capture_configuration(broad))
     (None, None, @planning.Deferred) => Err(Deferred)
+    (None, None, @planning.NoCandidates) => Err(NoCandidates)
     _ => Err(Selection)
   }
 }
