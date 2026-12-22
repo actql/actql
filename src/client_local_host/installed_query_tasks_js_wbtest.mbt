@@ -2174,6 +2174,110 @@ async fn check_pending_query_source_cancellation(
 }
 
 ///|
+async test "retrying cleanup after two Query captures returns the original retained child" {
+  let value = installed_query_tasks_fixture(
+    pending=true,
+    retained_provider=true,
+  )
+  let run = @host_driver.dispatch_driver_run(
+    @builtin.configured_host_driver(value.setup),
+  )
+  let closed : Array[Int32] = []
+  let left_pending : Array[@resources.LedgerUsage] = []
+  let cleanups : Array[@resources.LedgerUsage] = []
+  observe_installed_managed_run_cleanup(value.owner, usage => {
+    cleanups.push(usage)
+  })
+  let scope = prepare_installed_pending_source_scope(
+    value.owner,
+    value.plan.prepared,
+    value.plan.request,
+    value.setup,
+    1,
+    10000,
+    () => true,
+    fn(slot, original, ledger) {
+      let capture = try! (value.acquire)(
+        slot.occurrence,
+        Some((slot, original, ledger)),
+      )
+      if slot.occurrence == 1 {
+        // This provider has returned its original page. The left provider
+        // keeps its original page until the same close can be confirmed.
+        value.provider_pages[1].val = None
+      }
+      Ok(capture)
+    },
+    _ => MissingOutput,
+    cleanup_ready=Some(() => {
+      for index = value.owner.reads.length() - 1; index >= 0; index = index - 1 {
+        if !closed.contains(index) && value.owner.reads[index] is Some(read) {
+          if retire_installed_source_read(read) is Err(_) {
+            left_pending.push(@resources.ledger_usage(value.ledger))
+            return false
+          }
+          closed.push(index)
+        }
+      }
+      true
+    }),
+  ).unwrap()
+  let attempts_after_acquisition = Ref(0)
+  let authorize : async (Int32) -> Result[Unit, Unit] noraise = task => {
+    if task == 2 {
+      guard installed_pending_source_capture_original(value.owner, 0)
+        is Some(left) &&
+        installed_pending_source_capture_original(value.owner, 1) is Some(right) &&
+        physical_equal(left, value.captures[0]) &&
+        physical_equal(right, value.captures[1]) else {
+        return Err(())
+      }
+      attempts_after_acquisition.val = @resources.ledger_usage(value.ledger).attempts
+      return Err(())
+    }
+    Ok(())
+  }
+  let result = drive_scheduled_local_task_execution(
+    scope,
+    1,
+    authorize,
+    () => 0.0,
+    () => true,
+  )
+  guard result is Err((failure, Some(_))) else {
+    fail("the original scope must refuse Compute with both captures held")
+  }
+  assert_true(local_values_execution_failure_issue(failure) is Fenced)
+  assert_true(@strategy.captured_task_completed(run, 0))
+  assert_true(@strategy.captured_task_completed(run, 1))
+  assert_false(@strategy.captured_task_completed(run, 2))
+  assert_true(attempts_after_acquisition.val > 0)
+  assert_false(retry_local_values_execution_failure_cleanup(failure))
+  assert_false(retry_local_values_execution_failure_cleanup(failure))
+  assert_eq(closed, [1])
+  assert_true(left_pending.length() >= 2)
+  for usage in left_pending {
+    assert_eq(usage.attempts, attempts_after_acquisition.val)
+    assert_true(usage.held_bytes > 0L)
+  }
+  assert_true(cleanups.is_empty())
+  value.provider_pages[0].val = None
+  assert_true(retry_local_values_execution_failure_cleanup(failure))
+  assert_eq(closed, [1, 0])
+  for capture in value.captures {
+    assert_true(
+      @row_source_host.row_capture_source(capture) is Err(Unavailable),
+    )
+  }
+  assert_true(cleanups.is_empty())
+  close_installed_query_tasks_fixture(value)
+  assert_eq(cleanups.length(), 1)
+  assert_eq(cleanups[0].attempts, attempts_after_acquisition.val)
+  assert_eq(cleanups[0].held_bytes, 0L)
+  assert_false(@resources.ledger_usage_has_pending_resources(cleanups[0]))
+}
+
+///|
 async test "the pending DAG refuses a capture outside its selected Read on the same Ledger" {
   let value = installed_query_tasks_fixture(pending=true)
   let acquisition = prepared_installed_managed_capture_acquisition(
