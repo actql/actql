@@ -1100,3 +1100,40 @@ pub fn salesforce_observation_construction_dimensions__js(
   )
   FixedArray::from_array(js_boundary_export_result[:])
 }
+
+///|
+#export_name("salesforceRecheckRegisteredUpdateCatalog")
+pub fn salesforce_recheck_registered_update_catalog(
+  original : @catalog.CatalogObservation,
+  requests : Array[@catalog.SingleWriteRequest],
+  resource : String,
+  status : Int32,
+  body : Bytes,
+  use_cid : String,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_fields : Int32,
+  max_name_units : Int32,
+  max_observation_bytes : Int32,
+) -> Bool? {
+  guard @catalog.refresh_named_catalog_http_observation(
+      original,
+      resource,
+      status,
+      body,
+      use_cid,
+      { max_bytes, max_nodes, max_depth, max_fields, max_name_units, },
+      max_observation_bytes,
+    )
+    is Ok(current) else {
+    return None
+  }
+  Some(
+    requests
+    .iter()
+    .all(request => {
+      @catalog.recheck_single_write_request(request, current) is Ok(_)
+    }),
+  )
+}

@@ -277,6 +277,8 @@ pub fn salesforce_recheck_collection_write_request(@catalog.WriteCollectionReque
 
 pub fn salesforce_recheck_read_projection(@catalog.ReadProjection, @catalog.CatalogObservation) -> Unit raise SalesforceCatalogBridgeIssue
 
+pub fn salesforce_recheck_registered_update_catalog(@catalog.CatalogObservation, Array[@catalog.SingleWriteRequest], String, Int32, Bytes, String, Int32, Int32, Int32, Int32, Int32, Int32) -> Bool?
+
 pub fn salesforce_recheck_single_write_request(@catalog.SingleWriteRequest, @catalog.CatalogObservation) -> Bool raise SalesforceCatalogBridgeIssue
 
 pub fn salesforce_recheck_write_capability(@catalog.WriteCapabilityEvidence, @catalog.CatalogObservation) -> Unit raise SalesforceCatalogBridgeIssue

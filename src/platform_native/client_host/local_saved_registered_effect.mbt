@@ -25,6 +25,7 @@ pub(all) struct NativeRegisteredEffectRecoveryRead {
   recovery : @mock_review.EffectConnectorRecovery
   rows : FixedArray[NativeRegisteredEffectRecoveryRow]
   after_value_wire : (Int32) -> String?
+  preview_wire : String
   checked_preview : () -> @publication.EffectPreviewIdentity?
   current : () -> Bool
   reserve : (@local.ClientInstalledEffectOperationExtent, Int32) -> Bool
@@ -202,6 +203,7 @@ fn[Cause] NativeLocalEffectResumeOriginal::borrow_saved_registered_effect(
     },
     recovery,
     rows: FixedArray::from_array(rows),
+    preview_wire: original.preview_wire,
     after_value_wire: ordinal => {
       guard reserved &&
         !self.retired &&

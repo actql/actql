@@ -261,6 +261,8 @@ pub fn recover_named_catalog_observation(String, Array[String], Array[Bytes?], A
 
 pub fn recover_single_write_request(WriteProjection, String, String, String, WriteBodyLimits, WriteRequestLimits) -> Result[SingleWriteRequest, RecoveredWriteRequestIssue]
 
+pub fn refresh_named_catalog_http_observation(CatalogObservation, String, Int32, Bytes, String, DescribeLimits, Int32) -> Result[CatalogObservation, NamedCatalogHttpObservationIssue]
+
 pub fn require_create_fields(ResourceMetadata, Array[String]) -> Result[Array[FieldMetadata], ResourceRequirementIssue]
 
 pub fn require_read_fields(ResourceMetadata, Array[String]) -> Result[Array[FieldMetadata], ResourceRequirementIssue]

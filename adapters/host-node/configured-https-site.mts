@@ -5,7 +5,7 @@ import {borrowInstalledSourceInitialization, closeInstalledAccountConstruction, 
   createInstalledHostServices, retireInstalledSourceInitialization} from './installed-host-services.mjs';
 import {readInstalledSourceEnvironment} from './installed-funded-environment.mjs';
 import {loadAdoptedInstalledEffect} from './installed-effect.mjs';
-import {borrowInstalledRowEffectCreateTargets, borrowInstalledRowEffectSavedCreate, installedRowEffectAdoptedMappingAccess} from './installed-row-effect.mjs';
+import {borrowInstalledRowEffectCreateTargets, borrowInstalledRowEffectSavedRows, installedRowEffectAdoptedMappingAccess} from './installed-row-effect.mjs';
 import {loadAdoptedInstalledSources} from './installed-source.mjs';
 import {findInstalledSource} from './installed-source-inventory.mjs';
 import type {InventoryMember} from './installed-source-inventory.mjs';
@@ -43,7 +43,7 @@ type PhysicalSourceInventory = SourceMember |
     Readonly<{sources: readonly SourceMember[]}>);
 type RegisteredEffect = Awaited<ReturnType<typeof loadAdoptedInstalledEffect>>;
 type EffectPlan = NonNullable<RegisteredEffect['prepareManagedPlan']>;
-type SavedCreate = ReturnType<typeof borrowInstalledRowEffectSavedCreate>;
+type SavedCreate = ReturnType<typeof borrowInstalledRowEffectSavedRows>;
 type EffectHttpExchange = ReturnType<SavedCreate['prepareExchange']>;
 export type ConfiguredHttpsRuntimeIo = Readonly<{
   begin(bytes: bigint): unknown;
@@ -170,9 +170,9 @@ export function configuredHttpsSite(runtime: ConfiguredHttpsSiteRuntime, ports?:
           effectHttp = undefined;
           return selected.prepare(...args);
         },
-        async projectSavedResponse(...args: Parameters<SavedCreate['projectResponse']>) {
+        async projectSavedResponse(...[index, head, receipt]: Parameters<SavedCreate['projectResponse']>) {
           if (savedCreate === undefined) throw new Error('InstalledEffectRecoveryUnavailable');
-          return savedCreate.projectResponse(...args);
+          return savedCreate.projectResponse(index, head, receipt);
         },
         borrowEffectMapping(visible: (connection: string, resource: string) => boolean) {
           const material = effectMaterial;
@@ -182,7 +182,7 @@ export function configuredHttpsSite(runtime: ConfiguredHttpsSiteRuntime, ports?:
           const borrowed = borrowInstalledSourceInitialization(services, material.input, material.publication);
           if (borrowed === undefined) return undefined;
           let targets: ReturnType<typeof borrowInstalledRowEffectCreateTargets> | 'opening' | undefined;
-          let saved: ReturnType<typeof borrowInstalledRowEffectSavedCreate> | 'opening' | undefined;
+          let saved: ReturnType<typeof borrowInstalledRowEffectSavedRows> | 'opening' | undefined;
           const returnTarget = async (loan: ReturnType<typeof borrowInstalledRowEffectCreateTargets>) => {
             if (targets !== loan) return true;
             if (!await loan.close()) return false;
@@ -230,14 +230,14 @@ export function configuredHttpsSite(runtime: ConfiguredHttpsSiteRuntime, ports?:
                 close: () => returnTarget(loan),
               });
             },
-            borrowSavedCreate(input: Omit<Parameters<typeof borrowInstalledRowEffectSavedCreate>[1], 'signal'>) {
+            borrowSavedRows(input: Omit<Parameters<typeof borrowInstalledRowEffectSavedRows>[1], 'signal'>) {
               borrowed.environment();
               if (targets !== undefined || saved !== undefined || savedCreate !== undefined) {
                 throw new Error('InstalledEffectTargetCleanupPending');
               }
               saved = 'opening';
               try {
-                const loan = borrowInstalledRowEffectSavedCreate(originalEffect, {
+                const loan = borrowInstalledRowEffectSavedRows(originalEffect, {
                   ...input, signal: sourceSignal,
                   current() {
                     borrowed.environment();
@@ -250,11 +250,23 @@ export function configuredHttpsSite(runtime: ConfiguredHttpsSiteRuntime, ports?:
                   checkExtent: loan.checkExtent,
                   confirmationExtent: loan.confirmationExtent,
                   projectRequest: loan.projectRequest,
-                  selectEffectHttp(...args: Parameters<SavedCreate['prepareExchange']>) {
-                    return selectEffectHttp(loan.prepareExchange(...args));
+                  selectEffectHttp(...[index, head, grantCid]: Parameters<SavedCreate['prepareExchange']>) {
+                    return selectEffectHttp(loan.prepareExchange(index, head, grantCid));
                   },
-                  prepareCheck(...args: Parameters<SavedCreate['prepareCheck']>) {
-                    const check = loan.prepareCheck(...args);
+                  prepareMemberCheck() {
+                    if (!('prepareMemberCheck' in loan)) return undefined;
+                    const check = loan.prepareMemberCheck();
+                    return Object.freeze({
+                      request: check.request,
+                      physicalExtent: check.physicalExtent,
+                      selectEffectHttp(grantCid: string) {
+                        return selectEffectHttp(check.prepareExchange(grantCid));
+                      },
+                      projectResponse: check.projectResponse,
+                    });
+                  },
+                  prepareCheck(...[index, head]: Parameters<SavedCreate['prepareCheck']>) {
+                    const check = loan.prepareCheck(index, head);
                     return Object.freeze({
                       request: check.request,
                       selectEffectHttp(grantCid: string) {
@@ -263,8 +275,8 @@ export function configuredHttpsSite(runtime: ConfiguredHttpsSiteRuntime, ports?:
                       projectResponse: check.projectResponse,
                     });
                   },
-                  prepareConfirmation(...args: Parameters<SavedCreate['prepareConfirmation']>) {
-                    const confirmation = loan.prepareConfirmation(...args);
+                  prepareConfirmation(...[index, head, evidence]: Parameters<SavedCreate['prepareConfirmation']>) {
+                    const confirmation = loan.prepareConfirmation(index, head, evidence);
                     return Object.freeze({
                       request: confirmation.request,
                       physicalExtent: confirmation.physicalExtent,

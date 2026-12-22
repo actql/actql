@@ -60,9 +60,10 @@ extern "js" fn InstalledEffectMappingBorrow::borrow_saved_rows(
 ) -> InstalledSavedEffectRows =
   #| (owner, input) => {
   #|   try {
-  #|     return owner.borrowSavedCreate({member: input.selected_effect,
+  #|     return owner.borrowSavedRows({member: input.selected_effect,
   #|       recovery: input.recovery, rows: input.rows, current: input.current,
-  #|       afterValueWire: input.after_value_wire, checkedPreview: input.checked_preview, reserveRecovery: input.reserve});
+  #|       afterValueWire: input.after_value_wire, previewWire: input.preview_wire,
+  #|       checkedPreview: input.checked_preview, reserveRecovery: input.reserve});
   #|   } catch (error) {
   #|     return {refusal: error?.code};
   #|   }

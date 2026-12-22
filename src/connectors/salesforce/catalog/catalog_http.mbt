@@ -122,3 +122,28 @@ pub fn project_named_catalog_http_observation(
     max_observation_bytes,
   ).map_err(issue => InvalidObservation(issue))
 }
+
+///|
+/// Refresh the original named Catalog in its existing execution binding.
+pub fn refresh_named_catalog_http_observation(
+  original : CatalogObservation,
+  resource : String,
+  status : Int32,
+  body : Bytes,
+  use_cid : String,
+  describe : DescribeLimits,
+  max_observation_bytes : Int32,
+) -> Result[CatalogObservation, NamedCatalogHttpObservationIssue] {
+  guard original.names is [name] && name == resource else {
+    return Err(InvalidNamedResource)
+  }
+  project_named_catalog_http_observation(
+    original.binding,
+    resource,
+    status,
+    body,
+    use_cid,
+    describe,
+    max_observation_bytes,
+  )
+}

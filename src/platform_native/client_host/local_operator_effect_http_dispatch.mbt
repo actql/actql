@@ -696,10 +696,20 @@ async fn[Cause] NativeLocalEffectResumeOriginal::check_saved_registered_http_tar
   .observe_operator_effect_http_use(prepared, exchange, unsent, controlled~)
   .map_err(_ => HostAttestationUnavailable)
   .bind(response => {
-    match (check.project)(response) {
-      Some(current) => Ok(current)
-      None => Err(HostAttestationUnavailable)
-    }
+    // The received bytes are already on the registered transfer. A staged
+    // projection can grow its construction only inside the captured Read.
+    self.with_approved_effect_read(
+      () => {
+        guard self.fence() is Ok(Current) else {
+          return Err(HostAttestationJournal(AuthorizationDenied))
+        }
+        match (check.project)(response) {
+          Some(current) => Ok(current)
+          None => Err(HostAttestationUnavailable)
+        }
+      },
+      controlled~,
+    )
   })
 }
 

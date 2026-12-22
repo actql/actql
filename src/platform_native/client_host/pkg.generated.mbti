@@ -4739,6 +4739,7 @@ pub(all) struct NativeRegisteredEffectRecoveryRead {
   recovery : @review.EffectConnectorRecovery
   rows : FixedArray[NativeRegisteredEffectRecoveryRow]
   after_value_wire : (Int32) -> String?
+  preview_wire : String
   checked_preview : () -> @actql/actql/run_publication.EffectPreviewIdentity?
   current : () -> Bool
   reserve : (@client_local_host.ClientInstalledEffectOperationExtent, Int32) -> Bool

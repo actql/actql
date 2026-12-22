@@ -481,7 +481,8 @@ function prepareInstalledSalesforceEffectDriver({construction, moon, salesforceM
       const driver = salesforceWriteDriver({salesforceMoon, site,
         mappingOf: (mappingCid: string) => installed.mappings.find(mapping =>
           mapping.mappingCid === mappingCid),
-        nextOccurrence, siteBindingCid, generationCid: installed.generationCid, limits});
+        nextOccurrence, siteBindingCid, generationCid: installed.generationCid, limits,
+        catalogLimits: DEFAULT_SALESFORCE_CATALOG_LIMITS});
       return Object.freeze({driver, managedPlanRecipes});
     },
   })]) as Readonly<{driver: Driver; managedPlanRecipes: Recipes}>;
