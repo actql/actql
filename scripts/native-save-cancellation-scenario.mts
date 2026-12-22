@@ -1237,13 +1237,20 @@ export async function runNativeFileCurrentnessScenarios({root, binary, environme
         assert.fail('Physical File Work did not close: ' + child.stderrText());
       })]);
       assert.equal(stopped.signal, null, stopped.stderr);
-      assert.equal(stopped.code, 1, JSON.stringify({stdout: stopped.stdout, stderr: stopped.stderr}));
-      assert.equal(stopped.stdout, '');
       assert.doesNotMatch(stopped.stderr, /CleanupPending|CleanupFailed/u);
       if (caseName === 'acquisition') {
-        assert.match(stopped.stderr, /LocalOriginalSourceWorkUnavailable:original-operation/u);
-      } else if (caseName !== 'export') {
-        assert.match(stopped.stderr, /LocalOriginalSourceWorkUnavailable:(?:original-operation|compute-fenced)/u);
+        const outcome = json(stopped);
+        assert.equal(outcome.status, 'cancelled');
+        assert.equal(outcome.control.cancellation_requested, true);
+        assert.equal(outcome.control.physical_stop, 'confirmed');
+        assert.equal(outcome.result_available, false);
+        assert.equal(outcome.result_availability.answer.reason, 'not_published');
+      } else {
+        assert.equal(stopped.code, 1, JSON.stringify({stdout: stopped.stdout, stderr: stopped.stderr}));
+        assert.equal(stopped.stdout, '');
+        if (caseName !== 'export') {
+          assert.match(stopped.stderr, /LocalOriginalSourceWorkUnavailable:(?:original-operation|compute-fenced)/u);
+        }
       }
       assert.equal(stopped.stderr.split('\n').filter(line => line === ack).length, 1, stopped.stderr);
       assert(acknowledgedAt !== undefined, stopped.stderr);

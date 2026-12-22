@@ -61,6 +61,7 @@ type OperatorMaterials = {project: string; assets: OperatorAssets; libraries: Op
 type OperatorOptions = OperatorMaterials & {
   maxRows: number; journalRecordLimit?: number; includeSqlResult?: boolean; additionalResultNames?: readonly string[];
   maxArtifactRows?: number | null;
+  resultPayloadBytes?: number;
   stdoutFormats?: readonly string[];
 };
 type ExpectedNumeric = {name: string; sql: string; rows: readonly unknown[] | undefined; unordered?: boolean; parameters?: boolean};
@@ -835,7 +836,7 @@ export async function observeNativeNumericScale({project, cli, outputDirectory =
 // and no accepted Host is reconfigured. The actual Owners still decide admission.
 export async function prepareNativeNumericOperator({project, assets, libraries, runtimeWire, maxRows, maxArtifactRows = maxRows,
   journalRecordLimit = 8, includeSqlResult = false, additionalResultNames = [],
-  stdoutFormats = ['jsonl']}: OperatorOptions) {
+  stdoutFormats = ['jsonl'], resultPayloadBytes = 16777216}: OperatorOptions) {
   assert(Number.isSafeInteger(maxRows) && maxRows > 0 && maxRows <= 100000);
   assert.equal(typeof includeSqlResult, 'boolean');
   assert(Array.isArray(additionalResultNames));
@@ -876,7 +877,7 @@ export async function prepareNativeNumericOperator({project, assets, libraries, 
     'run.json': {version: 'actql-config/0.1', native: {run: {
       namespace_id: 'numeric', store_name: 'results', store_authority_cid: storeCid,
       store_capacity_bytes: 33554432, store_objects: 32, store_record_bytes: 16777216,
-      result_payload_bytes: 16777216, retention_policy_wire: canonicalText(retainedPolicy),
+      result_payload_bytes: resultPayloadBytes, retention_policy_wire: canonicalText(retainedPolicy),
       source_free: {registry: assets.registry, values: assets.values, fragment: assets.fragment,
         ordered: assets.ordered, result_policy_cid: policyCid, result_policy_wire: assets['result-policy']},
     }}},
@@ -1467,12 +1468,18 @@ async function unchangedDirectory(path: string) {
     (['dev', 'ino', 'mode', 'mtimeNs', 'ctimeNs'] as const).map(key => [key, String(state[key])]))};
 }
 
-export async function observeNativeResultByteRefusal({project, cli}: ProjectCli) {
+export async function observeNativeResultByteRefusal({project, cli, assets, libraries, runtimeWire}:
+  OperatorMaterials & ProjectCli) {
+  const resultPayloadBytes = 65_536;
+  const {configuration} = await prepareNativeNumericOperator({project, assets, libraries, runtimeWire,
+    maxRows: 10_000, maxArtifactRows: 1_000, additionalResultNames: ['answer'], resultPayloadBytes});
+  const command = (args: readonly string[], code = 0) => cli([...configuration, ...args], project, code);
+  await command(['adopt', '--initialize-signing', '--json']);
   const file = 'relation-equality-capacity.json';
   const programPath = join(project, file);
-  const resultDirectory = join(project, '.actql', 'results');
+  const resultDirectory = join(project, 'results');
   const {stateDirectory, journalDatabaseFile} = localSqliteFormat.storeLocation;
-  const databasePath = join(project, '.actql', stateDirectory, journalDatabaseFile);
+  const databasePath = join(project, stateDirectory, journalDatabaseFile);
   const snapshot = async () => {
     const directory = await lstat(resultDirectory, {bigint: true});
     assert(directory.isDirectory());
@@ -1507,20 +1514,25 @@ export async function observeNativeResultByteRefusal({project, cli}: ProjectCli)
   const stage = program.stages[0]!;
   // The equal-key JOIN still reaches 10,000 matches. Keep the named Result
   // within its installed row allowance and exceed its separate wire budget.
-  const source = {...program, stages: [{...stage, steps: [...stage.steps,
-    {as: 'bounded', from: 'matched', take: {offset: 0, count: 800}},
+  const source = (count: number) => ({...program, stages: [{...stage, steps: [...stage.steps,
+    {as: 'bounded', from: 'matched', take: {offset: 0, count}},
     {as: 'payload', from: 'bounded', derive: {p: {literal: 'x'.repeat(128)}}},
-  ], results: {rows: {from: 'payload', fields: ['k', 'v', 's', 'p']}}}]};
-  await writeFile(programPath, JSON.stringify(source));
+  ], results: {rows: {from: 'payload', fields: ['k', 'v', 's', 'p']}}}]});
+  const runProgram = ['run', file, '--format', 'json', '--json'];
+  await writeFile(programPath, JSON.stringify(source(10)));
+  const published = JSON.parse((await command(runProgram)).stdout) as NativeRunState;
+  assert.equal(published.status, 'succeeded');
   const before = await snapshot();
+  await writeFile(programPath, JSON.stringify(source(800)));
   for (let attempt = 1; attempt <= 3; attempt++) {
-    const refused = await cli(['run', file, '--format', 'json', '--json'], project, 1);
+    const refused = await command(runProgram, 1);
     assert.equal(refused.stdout, '');
     const {code, message} = JSON.parse(refused.stderr) as {code: string; message: string};
     assert.equal(code, 'ACTQL_E_EXECUTION_LIMIT');
-    const limit = /result_wire_bytes limit \(requested ([0-9]+) additional bytes, ([0-9]+) bytes available, limit 65536 bytes\)/u
+    const limit = /result_wire_bytes limit \(requested ([0-9]+) additional bytes, ([0-9]+) bytes available, limit ([0-9]+) bytes\)/u
       .exec(message);
     assert(limit, refused.stderr);
+    assert.equal(Number(limit[3]), resultPayloadBytes);
     assert(Number(limit[1]) > Number(limit[2]));
     assert.match(message, /originalSubmissionRequestId=sha256:[a-f0-9]{64}/u);
     assert.match(message, /originalOperationAttemptId=cli-[a-f0-9]{64}/u);
@@ -1906,8 +1918,6 @@ async function observeInstalledSourceFree(input: string, observationPath: string
       }
       await unlink(programPath);
     });
-    await phase('Native Local equal-key JOIN reports the default Result byte limit and leaves no partial payload',
-      () => observeNativeResultByteRefusal({project, cli}));
     const state = await phase('Native Local can reopen the saved execution attempt for a single-row SQL Run', async () => {
       const state = JSON.parse((await sourceFreeCli(['run', 'query.sql', '--format', 'sql', '--json'])).stdout) as NativeRunState;
       assert.equal(state.version, 'actql-run-state/0.1');
@@ -1957,6 +1967,9 @@ async function observeInstalledSourceFree(input: string, observationPath: string
       [item.role, join(platformRoot, item.path)]));
     const numericLibraries = installedLibraries as Record<string, string> & {sqlite: string; crypto: string};
     const runtimeWire = await readFile(join(platformRoot, artifact.localRuntime!.path), 'utf8');
+    await phase('Native Local equal-key JOIN reports the configured Result byte limit and leaves no partial payload',
+      () => observeNativeResultByteRefusal({project: join(root, 'relation-result-byte-refusal'), cli,
+        assets: numericAssets, libraries: numericLibraries, runtimeWire}));
     await phase('Native Local equal-key JOIN publishes 10,000 rows and reaches its 50,000th match with a 16 MiB Result limit',
       async () => {
         const project = join(root, 'relation-equality-capacity');
