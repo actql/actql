@@ -2855,9 +2855,14 @@ jobs:
           adapters/host-node/combined-effect-stop-and-receipt-recovery.test.mjs
           adapters/host-node/client-published-state-reader-cleanup.test.mjs
       - name: Test saved GCS Effect response authorization
+        env:
+          ACTQL_TEST_NATIVE_LOCAL_CLI: ${{ runner.temp }}/client-native-local/actql-native-client
         run: |
           node scripts/stage-node-runtime.mjs connectors/gcs/host_node
-          node --test adapters/connectors/gcs/test/gcs-delete-common-capture.test.mjs adapters/connectors/gcs/test/gcs-owned-upload-request.test.mjs
+          node --test --test-concurrency=1 \
+            adapters/connectors/gcs/test/adopted-gcs-delete.test.mjs \
+            adapters/connectors/gcs/test/gcs-delete-common-capture.test.mjs \
+            adapters/connectors/gcs/test/gcs-owned-upload-request.test.mjs
       - name: Test restart with multiple pages of approved Effects
         run: node --test --test-concurrency=1 adapters/connectors/salesforce/test/approved-effect-startup-pages.test.mjs
       - name: Test Effect retirement after a transient page failure
