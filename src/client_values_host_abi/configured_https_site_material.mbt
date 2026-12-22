@@ -240,7 +240,7 @@ pub fn client_initialize_installed_local_ports(
   ],
   construct : (ConfiguredHttpsSiteMaterial, String) -> @js_async.Promise[Bool],
   close : () -> @js_async.Promise[Bool],
-  observe : () -> InstalledLocalRunObserver,
+  observe : () -> @js_async.Promise[InstalledLocalRunObserver],
   prepare_model : InstalledLocalModelHttpPrepare,
   initialize_file_site : () -> @js_async.Promise[Bool],
 ) -> @js_async.Promise[Result[Bool, String]] {
@@ -258,7 +258,9 @@ pub fn client_initialize_installed_local_ports(
     if !(initialize_file_site().wait() catch { _ => false }) {
       return Err("LocalHostOpeningUnavailable")
     }
-    let observer = observe()
+    let observer = observe().wait() catch {
+      _ => return Err("InvalidDiagnosticObserver")
+    }
     if observer.enabled() && !original.install_run_observer(observer) {
       return Err("LocalHostOpeningUnavailable")
     }

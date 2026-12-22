@@ -48,7 +48,7 @@ export type InstalledSiteAbi = Readonly<{
     readRuntime: (io: ConfiguredHttpsRuntimeIo) => Promise<Readonly<{
       cid: string; returned: boolean; recover(): Promise<boolean>;
     }>>, construct: (input: ConfiguredHttpsSiteMaterial, runtimeIdentity: string) => Promise<boolean>,
-    close: () => Promise<boolean>, observe: () => ReturnType<typeof prepareInstalledHostObserver>,
+    close: () => Promise<boolean>, observe: () => Promise<ReturnType<typeof prepareInstalledHostObserver>>,
     prepareModelHttp: ModelHttp, initializeFileSite: () => Promise<boolean>):
     Promise<Readonly<{$tag: 1; _0: boolean}> | Readonly<{$tag: 0; _0: string}>>;
 }> & InstalledFileSiteAbi;
@@ -106,7 +106,7 @@ export async function initializeInstalledSite(abi: InstalledSiteAbi, original: u
     }, async () => {
       await site?.close();
       return true;
-    }, () => prepareInstalledHostObserver(observe, observation, observationRuntime), prepareModelHttp,
+    }, async () => prepareInstalledHostObserver(observe, observation, observationRuntime), prepareModelHttp,
     async () => {
       if (fileSite === undefined) return true;
       try {
