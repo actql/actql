@@ -350,15 +350,44 @@ async test "exact CLI reply waits for the one original close" {
   assert.match(result.stdout + result.stderr, /Total tests: 1, passed: 1, failed: 0/);
 });
 
-// Execute the exact Native caller record and its accounting/close methods.
+// Execute the shared Native target record and its accounting/close methods.
 // The dependency packages are explicit typed Resource/transport/DATA ports:
 // this is a caller transition counter, not actual Native IO, debit or ACK.
 function nativeTargetCleanupProbe(t: TestContext) {
-  const source = readFileSync(new URL('../src/cmd/native_client/local_effect_mock_targets.mbt', import.meta.url), 'utf8');
-  const begin = source.indexOf('priv struct LocalNativeMockEffectTarget {');
-  const end = source.indexOf('fn LocalCommandBusinessPreparation::observe_mock_effect_targets(');
-  assert(begin >= 0 && end > begin);
-  const actual = source.slice(begin, end);
+  const source = readFileSync(new URL('../src/platform_native/client_host/local_effect_file_targets.mbt', import.meta.url), 'utf8');
+  const blocks = source.split('///|');
+  const actual = [
+    'suberror NativeLocalFileEffectTargetIssue {',
+    'struct NativeLocalEffectWriteValueRefusal {',
+    'fn[T] Result::effect_target_managed(',
+    'struct NativeLocalFileEffectTarget {',
+    'struct NativeLocalFileEffectRequestInput {',
+    'fn NativeLocalFileEffectTarget::account_bytes(',
+    'fn NativeLocalFileEffectTarget::close(',
+  ].map(marker => {
+    const block = blocks.find(body => body.includes(marker));
+    assert.ok(block, marker);
+    return block;
+  }).join('\n')
+    // The probe imports the payload type without the unrelated connector constructor.
+    .replace('pub struct NativeLocalEffectWriteValueRefusal', 'pub(all) struct NativeLocalEffectWriteValueRefusal');
+  // The probe compiles the shared target and CLI projection in one package.
+  const projection = readFileSync(new URL('../src/cmd/native_client/local_effect_mock_targets.mbt', import.meta.url), 'utf8')
+    .replaceAll('@local_host.', '').split('///|');
+  const cause = projection.find(block => block.includes('fn local_effect_target_cause('));
+  const withTarget = projection.find(block => block.includes('fn[T] with_local_effect_target('));
+  assert.ok(cause && withTarget);
+  const commandIssues = `
+#derive(Eq, Debug)
+priv enum LocalNativeMockEffectProposalIssue { Managed(@local.ClientInstalledManagedRunIssue) }
+#derive(Eq, Debug)
+priv enum LocalCommandPreparationIssue {
+  CommandBusinessEffectProposals(LocalNativeMockEffectProposalIssue)
+  CommandBusinessSource(@row_file.NativeRelationFileIssue)
+  CommandBusinessChildren
+}
+${cause}
+`;
   const root = mkdtempSync(join(tmpdir(), 'actql-target-cleanup-order-'));
   t.after(() => rmSync(root, {recursive: true, force: true}));
   for (const name of ['src', 'src/resources', 'src/transport', 'src/execution', 'src/checkpoint']) mkdirSync(join(root, name));
@@ -418,33 +447,30 @@ pub fn NativeRelationFileTargetIO::close(self : Self) -> Result[Bool, NativeRela
   Ok(true)
 }
 `);
-  writeFileSync(join(root, 'src/moon.pkg'), 'import { "actql/target-cleanup-order-probe/resources" @local_values, "actql/target-cleanup-order-probe/transport" @row_file, "actql/target-cleanup-order-probe/execution" @execution, "actql/target-cleanup-order-probe/checkpoint" @checkpoint, } for "wbtest"\nsupported_targets = "js"\n');
-  return {root, actual};
+  writeFileSync(join(root, 'src/moon.pkg'), 'import { "actql/target-cleanup-order-probe/resources" @local, "actql/target-cleanup-order-probe/transport" @row_file, "actql/target-cleanup-order-probe/execution" @execution, "actql/target-cleanup-order-probe/checkpoint" @checkpoint, } for "wbtest"\nsupported_targets = "js"\n');
+  return {root, actual, source, commandIssues, withTarget};
 }
 
 test('Native target cleanup reaches its original child after accounting refusal', {timeout: 90_000}, t => {
-  const {root, actual} = nativeTargetCleanupProbe(t);
+  const {root, actual, commandIssues} = nativeTargetCleanupProbe(t);
   writeFileSync(join(root, 'src/probe_wbtest.mbt'), `
-#derive(Eq, Debug)
-priv enum LocalNativeMockEffectProposalIssue { Managed(@local_values.ClientInstalledManagedRunIssue) }
-#derive(Eq, Debug)
-priv enum LocalCommandPreparationIssue { CommandBusinessEffectProposals(LocalNativeMockEffectProposalIssue); CommandBusinessSource(@row_file.NativeRelationFileIssue) }
 ${actual}
+${commandIssues}
 test "same original debt and physical close remain separate" {
   for kind in [0, 1, 2] {
-    let operation : @local_values.ClientInstalledEffectOperationBorrow = { refusing: true, charged: 0L, retire_calls: 0 }
-    let request : @local_values.ClientInstalledEffectOperationBorrow = { refusing: false, charged: 0L, retire_calls: 0 }
+    let operation : @local.ClientInstalledEffectOperationBorrow = { refusing: true, charged: 0L, retire_calls: 0 }
+    let request : @local.ClientInstalledEffectOperationBorrow = { refusing: false, charged: 0L, retire_calls: 0 }
     let child : @row_file.NativeRelationFileTargetIO = { close_kind: kind, close_calls: 0, closed: false, advance_refuses: false, advances: 0, absence_checks: 0 }
-    let input : LocalNativeMockEffectRequestInput = {
+    let input : NativeLocalFileEffectRequestInput = {
       value: Json::null(), before: "original-input-before", version: "original-input-version",
       initial: {retained: 1L, execution: 2L},
     }
-    let held : LocalNativeMockEffectTarget = {
+    let held : NativeLocalFileEffectTarget = {
       operation, child: @checkpoint.EffectReadGate::hold(child), observed: Some(("original-before", "original-version")),
-      request_operation: Some(request), request_input: Some(input), _retained_request: Some(("original-request", "original-cid")),
+      request_operation: Some(request), request_input: Some(input), request: Some(("original-request", "original-cid")),
       charged: 0L, received: 0L, _retained_account_issue: None,
     }
-    let refused = held.close()
+    let refused = Ok(held.close()) catch { issue => Err(local_effect_target_cause(issue)) }
     assert_eq(child.close_calls, 1)
     match kind {
       0 => {
@@ -459,7 +485,7 @@ test "same original debt and physical close remain separate" {
     assert_eq(operation.retire_calls, 0)
     assert_eq(request.retire_calls, 0)
     assert_eq(held.observed, Some(("original-before", "original-version")))
-    assert_eq(held._retained_request, Some(("original-request", "original-cid")))
+    assert_eq(held.request, Some(("original-request", "original-cid")))
     assert_true(physical_equal(held.request_input.unwrap(), input))
     assert_true(input.value is Null)
     assert_eq(input.before, "original-input-before"); assert_eq(input.version, "original-input-version")
@@ -467,14 +493,15 @@ test "same original debt and physical close remain separate" {
     // Retry only cleanup, without another advance/read or another operation.
     child.close_kind = 0
     operation.refusing = false
-    assert_eq(held.close(), Ok(true))
+    assert_true(held.close())
     assert_true(child.closed && held.child.original() is None)
     assert_eq(child.close_calls, if kind == 0 { 1 } else { 2 })
+    assert_eq((child.advances, child.absence_checks), (0, 0))
     assert_eq(operation.charged, 32L)
     assert_eq(held.charged, 32L)
     assert_eq(operation.retire_calls, 1)
     assert_eq(request.retire_calls, 1)
-    assert_true(held.observed is None && held.request_input is None && held._retained_request is None)
+    assert_true(held.observed is None && held.request_input is None && held.request is None)
   }
 }
 `);
@@ -489,34 +516,29 @@ test "same original debt and physical close remain separate" {
 // Same original error-retention shell, with only its typed dependency ports
 // substituted. No ordinary Native failure cause or physical ACK is inferred.
 test('Native target retains its physical first cause before failed accounting', {timeout: 90_000}, t => {
-  const {root, actual} = nativeTargetCleanupProbe(t);
-  const source = readFileSync(new URL('../src/cmd/native_client/local_effect_mock_targets.mbt', import.meta.url), 'utf8');
+  const {root, actual, source, commandIssues, withTarget} = nativeTargetCleanupProbe(t);
   const step = source.match(
     /^        in_request\(\(\) => \{\n( +let result = held\.child\.open_original\(\)\.unwrap\(\)\.advance\(\)\n[\s\S]*?)^        \}\)$/mu)?.[1];
   assert(step, 'the physical target advance must run inside its request callback');
-  const proposal = readFileSync(new URL('../src/cmd/native_client/local_effect_mock_proposals.mbt', import.meta.url), 'utf8');
-  const helper = proposal.split('///|').find(block => block.includes('fn[T] Result::native_effect_proposal_with_cause('));
-  const proposalReporter = source.match(/^  let report_proposal = .+$/mu)?.[0];
   const preparation = readFileSync(new URL('../src/cmd/native_client/local_command_preparation.mbt', import.meta.url), 'utf8');
   const primary = preparation.split('///|').find(block => block.includes('fn LocalCommandPreparationOriginal::retain_primary('));
-  assert(helper && proposalReporter && primary);
+  assert(primary);
   writeFileSync(join(root, 'src/probe_wbtest.mbt'), `
-#derive(Eq, Debug)
-priv enum LocalNativeMockEffectProposalIssue { Managed(@local_values.ClientInstalledManagedRunIssue) }
-#derive(Eq, Debug)
-priv enum LocalCommandPreparationIssue { CommandBusinessEffectProposals(LocalNativeMockEffectProposalIssue); CommandBusinessSource(@row_file.NativeRelationFileIssue) }
+${commandIssues}
 priv suberror ClientStop { ClientStop(String) }
 fn[T] stop(message : String) -> T raise ClientStop { raise ClientStop(message) }
 priv struct LocalCommandPreparationOriginal { mut primary : LocalCommandPreparationIssue? }
 priv struct Preparation { original : LocalCommandPreparationOriginal }
 ${actual}
 ${primary}
-${helper}
-fn Preparation::step(self : Self, held : LocalNativeMockEffectTarget, upserting : Bool) -> Bool raise ClientStop {
-  let report = issue => self.original.retain_primary(issue)
-${proposalReporter}
+${withTarget}
+fn Preparation::step(self : Self, held : NativeLocalFileEffectTarget, upserting : Bool) -> Bool raise ClientStop {
+  let retain = issue => self.original.retain_primary(issue)
+  let report = issue => retain(local_effect_target_cause(issue))
   let mut complete = false
+  with_local_effect_target(() => {
 ${step}
+  }, retain)
   complete
 }
 test "physical failure survives a distinct accounting refusal" {
@@ -524,14 +546,14 @@ test "physical failure survives a distinct accounting refusal" {
     (true, true, false), (false, true, false), (true, false, false),
     (true, true, true), (false, true, true), (true, false, true),
   ] {
-    let operation : @local_values.ClientInstalledEffectOperationBorrow = { refusing: accounting_failure, charged: 0L, retire_calls: 0 }
+    let operation : @local.ClientInstalledEffectOperationBorrow = { refusing: accounting_failure, charged: 0L, retire_calls: 0 }
     let child : @row_file.NativeRelationFileTargetIO = { close_kind: 0, close_calls: 0, closed: false, advance_refuses: physical_failure, advances: 0, absence_checks: 0 }
-    let input : LocalNativeMockEffectRequestInput = {
+    let input : NativeLocalFileEffectRequestInput = {
       value: Json::null(), before: "original-input-before", version: "original-input-version",
       initial: {retained: 1L, execution: 2L},
     }
-    let held : LocalNativeMockEffectTarget = {
-      operation, child: @checkpoint.EffectReadGate::hold(child), observed: None, request_operation: None, request_input: Some(input), _retained_request: None,
+    let held : NativeLocalFileEffectTarget = {
+      operation, child: @checkpoint.EffectReadGate::hold(child), observed: None, request_operation: None, request_input: Some(input), request: None,
       charged: 0L, received: 0L, _retained_account_issue: None,
     }
     let original : LocalCommandPreparationOriginal = { primary: None }
@@ -553,12 +575,13 @@ test "physical failure survives a distinct accounting refusal" {
       assert_eq(operation.charged, 0L)
     } else { assert_eq(operation.charged, 32L) }
     assert_eq(operation.retire_calls, 0)
-    assert_true(held.observed is None)
+    assert_true(held.observed is None && held.request is None)
     assert_true(physical_equal(held.request_input.unwrap(), input))
     assert_true(input.value is Null)
     assert_eq(input.before, "original-input-before"); assert_eq(input.version, "original-input-version")
     assert_eq(input.initial.retained, 1L); assert_eq(input.initial.execution, 2L)
-    held.close() |> ignore
+    let closed = Ok(held.close()) catch { issue => Err(issue) }
+    assert_true(if accounting_failure { closed is Err(Managed(Ledger(TransferLimit))) } else { closed is Ok(true) })
     assert_eq(child.close_calls, 1)
     if accounting_failure { assert_true(physical_equal(held.request_input.unwrap(), input)) }
     else { assert_true(held.request_input is None) }
@@ -728,8 +751,9 @@ test('Native Host settings runs original staged decoding only after same Read co
   writeFileSync(join(root, 'moon.mod'), 'name = "actql/actql"\nsource = "src"\n');
   // A finite original production dependency closure, no generated runtime or
   // alternate grammar/encoder. Test-only bodies are not copied or executed.
-  const packages = ['canonical_value', 'capacity_arithmetic', 'decode_core', 'decode_scalar',
-    'decode_shape', 'encode_core', 'map_capacity', 'sha256', 'source_span', 'source_value'];
+  const packages = ['bounded_tuple_sort', 'canonical_json', 'canonical_value', 'capacity_arithmetic',
+    'decode_core', 'decode_scalar', 'decode_shape', 'encode_core', 'execution_authorization',
+    'map_capacity', 'sha256', 'source_span', 'source_value'];
   for (const name of packages) {
     mkdirSync(join(root, 'src', name));
     writeFileSync(join(root, 'src', name, 'moon.pkg'), read(`src/${name}/moon.pkg`));
@@ -754,6 +778,7 @@ import {
   "actql/actql/source_value" @source,
   "actql/actql/decode_core" @decode,
   "actql/actql/decode_shape" @shape,
+  "actql/actql/execution_authorization" @authorization,
 }
 `);
   writeFileSync(join(root, 'src/local_host/settings.mbt'),
