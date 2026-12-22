@@ -886,6 +886,7 @@ fn InstalledLocalSubmission::adopt_run(
     @client.ClientInstalledManagedCapturePlan?,
     InstalledLocalSubmissionIssue,
   ])?,
+  source_free_max_work~ : Int32? = None,
 ) -> Result[@client.ClientInstalledManagedRun, InstalledLocalSubmissionIssue] {
   guard self.parent is Some(parent) else { return Err(Configuration) }
   self.with_request_preparation(journal, () => {
@@ -912,6 +913,7 @@ fn InstalledLocalSubmission::adopt_run(
           self.body,
           () => self.body = None,
           whole_plan~,
+          source_free_max_work~,
         )
         .map_err(installed_local_computation_request_issue),
       )
@@ -1456,7 +1458,15 @@ async fn InstalledLocalSubmission::run_computation(
       },
       adopt: run => {
         self
-        .adopt_run(input, journal, contracts, request, run, prepare_capture)
+        .adopt_run(
+          input,
+          journal,
+          contracts,
+          request,
+          run,
+          prepare_capture,
+          source_free_max_work=owner.source_free_max_work,
+        )
         .map(managed => Some(managed))
         .map_err(issue => {
           match issue {

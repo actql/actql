@@ -91,6 +91,7 @@ fn[I] adopt_original_local_values_request(
   contracts : @local.ClientInstalledSequenceContracts,
   request : @host.ClientRequestIdentity,
   run : NativeLocalValuesRunDefinition,
+  source_free_max_work~ : Int32? = None,
 ) -> Result[@local.ClientInstalledManagedRun, NativeLocalValuesRequestIssue] {
   let limits = @local.request_program_compilation_limits(owner, input) catch {
     issue => return Err(Limits(issue))
@@ -114,6 +115,7 @@ fn[I] adopt_original_local_values_request(
     provider_factory=local_request_provider_factory,
     invocation~,
     runtime_compilation_limits=Some(limits),
+    source_free_max_work~,
   ) catch {
     issue => return Err(Plan(issue))
   }
@@ -183,6 +185,7 @@ pub fn[I] NativeLocalValuesRunDefinition::adopt_computation_request(
   body : NativeClientSubmittedRequestBody?,
   returned : () -> Unit,
   whole_plan~ : @local.ClientInstalledManagedCapturePlan? = None,
+  source_free_max_work~ : Int32? = None,
 ) -> Result[
   @local.ClientInstalledManagedRun,
   NativeLocalComputationRequestIssue,
@@ -205,10 +208,14 @@ pub fn[I] NativeLocalValuesRunDefinition::adopt_computation_request(
       whole_plan~,
     ).map_err(issue => ComputationTerminalRequest(issue))
   }
-  adopt_original_local_values_request(owner, input, contracts, request, self).map_err(issue => {
-      ComputationValuesRequest(issue)
-    },
-  )
+  adopt_original_local_values_request(
+    owner,
+    input,
+    contracts,
+    request,
+    self,
+    source_free_max_work~,
+  ).map_err(issue => ComputationValuesRequest(issue))
 }
 
 ///|

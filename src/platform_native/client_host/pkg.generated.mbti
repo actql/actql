@@ -4368,7 +4368,7 @@ pub(all) struct NativeLocalValuesRunDefinition {
   definition : @actql/actql/run_publication.PublicationContract
   retention : @actql/actql/run_publication.PublicationContract
 }
-pub fn[I] NativeLocalValuesRunDefinition::adopt_computation_request(Self, @client_local_host.ClientRequestPreparation[I], I, @client_local_host.ClientInstalledSequenceContracts, @run_publication_host.ClientRequestIdentity, Bool, NativeClientSubmittedRequestBody?, () -> Unit, whole_plan? : @client_local_host.ClientInstalledManagedCapturePlan?) -> Result[@client_local_host.ClientInstalledManagedRun, NativeLocalComputationRequestIssue]
+pub fn[I] NativeLocalValuesRunDefinition::adopt_computation_request(Self, @client_local_host.ClientRequestPreparation[I], I, @client_local_host.ClientInstalledSequenceContracts, @run_publication_host.ClientRequestIdentity, Bool, NativeClientSubmittedRequestBody?, () -> Unit, whole_plan? : @client_local_host.ClientInstalledManagedCapturePlan?, source_free_max_work? : Int32?) -> Result[@client_local_host.ClientInstalledManagedRun, NativeLocalComputationRequestIssue]
 
 pub(all) enum NativeLocalValuesRunIssue {
   CompiledRun(NativeLocalCompiledRunIssue)
