@@ -94,16 +94,9 @@ fn duckdb_whole_receiver(
       if @publication_js.observe_js_operation(verify_read) is Err(cause) {
         return duckdb_whole_refusal(cause)
       }
-      let accepted = responses.accept(ticket => {
-        accept(ticket, fields, columns, rows)
-      })
-      if accepted is Err(_) {
-        return duckdb_whole_result(accepted)
-      }
-      match @publication_js.observe_js_operation(verify_read) {
-        Err(cause) => duckdb_whole_refusal(cause)
-        Ok(_) => duckdb_whole_result(Ok(()))
-      }
+      duckdb_whole_result(
+        responses.accept(ticket => accept(ticket, fields, columns, rows)),
+      )
     })
   }
 }
@@ -137,15 +130,12 @@ pub fn client_program_read_duckdb_whole_source(
       Ok(value) => value
       Err(cause) => return duckdb_whole_refusal(cause)
     }
-    let borrowed = @client_row_source_host.borrow_row_input_run_responses(
-      run, acquisition,
+    let transport = @client_local_host.InstalledWholeSourceResponses::open(
+      run, acquisition, stopped,
     )
-    guard borrowed is Ok(borrow) else { return duckdb_whole_result(borrowed) }
-    let bound = @client_row_source_host.bind_row_run_response_borrow_cleanup(
-      borrow, stopped,
-    )
-    guard bound is Ok(_) else { return duckdb_whole_result(bound) }
-    let responses = @client_local_host.InstalledWholeSourceResponses::new(run)
+    guard transport is Ok(responses) else {
+      return duckdb_whole_result(transport)
+    }
     let receive_whole = duckdb_whole_receiver(responses, verify_read, (
       ticket,
       fields,
@@ -204,12 +194,9 @@ pub fn client_program_read_duckdb_whole_source(
     }
     match
       @publication_js.observe_js_operation(() => {
-        physical(
-          target,
-          read,
-          () => @client_row_source_host.begin_row_run_response_attempt(borrow),
-          bytes => responses.meter(bytes),
-        )
+        physical(target, read, () => responses.start(), bytes => {
+          responses.meter(bytes)
+        })
       }) {
       Err(cause) => duckdb_whole_refusal(cause)
       Ok(ordered) =>

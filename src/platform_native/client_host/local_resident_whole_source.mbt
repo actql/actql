@@ -64,13 +64,13 @@ async fn NativeLocalResidentWholeSource::read(
       self.bounds.result.max_rows,
     )
     is Ok(_) &&
-    @rows.borrow_row_input_run_responses(run, acquisition) is Ok(borrow) &&
-    @rows.bind_row_run_response_borrow_cleanup(borrow, () => (stopped.val)())
-    is Ok(_) else {
+    @local.InstalledWholeSourceResponses::open(run, acquisition, () => {
+      (stopped.val)()
+    })
+    is Ok(responses) else {
     return refused
   }
 
-  let responses = @local.InstalledWholeSourceResponses::new(run)
   let physical = match self.source.physical {
     Native(operations) => operations.cooperative_read()
     Cooperative(read) => read
@@ -118,7 +118,7 @@ async fn NativeLocalResidentWholeSource::read(
     },
     current,
     {
-      start: () => @rows.begin_row_run_response_attempt(borrow) is Ok(_),
+      start: () => responses.start() is Ok(_),
       charge: bytes => responses.meter(bytes) is Ok(_),
     },
   )
@@ -131,6 +131,7 @@ async fn NativeLocalResidentWholeSource::read(
   if !transport.completed ||
     !result.stopped ||
     !current() ||
+    responses.consume_observation() is Err(_) ||
     @rows.finish_row_run(run) is Err(_) {
     return result
   }

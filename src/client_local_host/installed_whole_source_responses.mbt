@@ -2,14 +2,30 @@
 /// Exact transport charges for a single admitted Whole Source RowRun.
 pub struct InstalledWholeSourceResponses {
   priv run : @row_source_host.RowRun
+  priv borrow : @row_source_host.RowRunResponseBorrow
   priv mut charge : @row_source_host.RowPageCharge?
 }
 
 ///|
-pub fn InstalledWholeSourceResponses::new(
+pub fn InstalledWholeSourceResponses::open(
   run : @row_source_host.RowRun,
-) -> InstalledWholeSourceResponses {
-  { run, charge: None, }
+  acquisition : @row_source_host.RowInputAcquisition,
+  stopped : () -> Bool,
+) -> Result[InstalledWholeSourceResponses, @row_source_host.RowHostIssue] {
+  @row_source_host.borrow_row_input_run_responses(run, acquisition).bind(borrow => {
+    @row_source_host.bind_row_run_response_borrow_cleanup(borrow, stopped).map(_ => {
+      run,
+      borrow,
+      charge: None,
+    })
+  })
+}
+
+///|
+pub fn InstalledWholeSourceResponses::start(
+  self : Self,
+) -> Result[Unit, @row_source_host.RowHostIssue] {
+  @row_source_host.begin_row_run_response_attempt(self.borrow)
 }
 
 ///|

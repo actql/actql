@@ -3403,7 +3403,8 @@ pub fn[T] InstalledWholeSourceResponses::accept(Self, (@client_row_source_host.R
 pub fn InstalledWholeSourceResponses::consume_observation(Self) -> Result[Unit, @client_row_source_host.RowHostIssue]
 pub fn InstalledWholeSourceResponses::has_charge(Self) -> Bool
 pub fn InstalledWholeSourceResponses::meter(Self, Int64) -> Result[Unit, @client_row_source_host.RowHostIssue]
-pub fn InstalledWholeSourceResponses::new(@client_row_source_host.RowRun) -> Self
+pub fn InstalledWholeSourceResponses::open(@client_row_source_host.RowRun, @client_row_source_host.RowInputAcquisition, () -> Bool) -> Result[Self, @client_row_source_host.RowHostIssue]
+pub fn InstalledWholeSourceResponses::start(Self) -> Result[Unit, @client_row_source_host.RowHostIssue]
 
 pub(all) enum LocalBoundCheckIssue {
   Capacity(ClientRequestPreparationIssue)
