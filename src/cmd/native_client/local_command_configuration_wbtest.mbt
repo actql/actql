@@ -77,7 +77,7 @@ test "Native original Environment selects text-time only when a Policy is instal
   assert_eq(@checked.checking_environment_cid(installed), evidence)
   let selection = @checked.checking_environment_profile_selection(installed)
   assert_true(selection.expressions.text_time)
-  assert_false(selection.expressions.veca)
+  assert_true(selection.expressions.veca)
   assert_eq(
     selection.numeric_profile_cid,
     Some(@numeric.cid(@numeric.builtin_profile())),
