@@ -1,6 +1,6 @@
 // Only an explicitly selected DuckDB installation crosses this boundary.
 // Configuration, capacity and captured-handle inspection remain dependency-free.
-export async function loadDuckDBNativeRuntime(): Promise<{host: typeof import('./host.mjs'); session: typeof import('./session.mjs')}> {
+async function requireDuckDBDependency() {
   try {
     // TypeScript emit also runs on hosts that have not installed this optional SDK.
     await import('@duckdb/node-api' as string);
@@ -14,9 +14,22 @@ export async function loadDuckDBNativeRuntime(): Promise<{host: typeof import('.
       'to use the selected DuckDB installation', {cause}),
     {code: 'DuckDBDependencyUnavailable'});
   }
+}
+
+export async function loadDuckDBNativeRuntime(): Promise<{host: typeof import('./host.mjs'); session: typeof import('./session.mjs')}> {
+  await requireDuckDBDependency();
   const [host, session] = await Promise.all([
     import('./host.mjs'),
     import('./session.mjs'),
   ]);
   return {host, session};
+}
+
+export async function loadDuckDBCooperativeRuntime() {
+  await requireDuckDBDependency();
+  const [{bindCooperativeDuckDBRead}, {bindCooperativeDuckDBCompute}] = await Promise.all([
+    import('./cooperative-source.mjs'),
+    import('./cooperative-compute.mjs'),
+  ]);
+  return {bindCooperativeDuckDBRead, bindCooperativeDuckDBCompute};
 }

@@ -11,7 +11,8 @@ import {installProjectDirectory, type InstalledProjectDirectoryAbi} from './inst
 
 import type {configuredHttpsSite, ConfiguredHttpsSitePorts, ConfiguredHttpsSiteRuntime} from './configured-https-site.mjs';
 import type {RemoteHostRequestRuntime} from './client-http.mjs';
-import type {bindCooperativeDuckDBCompute, bindCooperativeDuckDBRead} from '../connectors/duckdb/node/host.mjs';
+import type {bindCooperativeDuckDBCompute} from '../connectors/duckdb/node/cooperative-compute.mjs';
+import type {bindCooperativeDuckDBRead} from '../connectors/duckdb/node/cooperative-source.mjs';
 
 type Reply<T, Issue = unknown> = Readonly<{$tag: 1; _0: T}> | Readonly<{$tag: 0; _0: Issue}>;
 type CurrentAccount = () => Uint8Array | undefined;

@@ -33,8 +33,6 @@ import type {HeldRetainedComputation, NativeHostRuntime} from './native-host-que
 import type {OwnedResidentEnvironment, ResidentRuntime} from './resident-environment.mjs';
 import type {OwnedSourceCapture, SourceEvidenceOptions} from './source-evidence-original.mjs';
 import {sourceFieldsFrame as fieldsFrame, type SourceFields} from './source-acquisition.mjs';
-export {bindCooperativeDuckDBRead} from './cooperative-source.mjs';
-export {bindCooperativeDuckDBCompute} from './cooperative-compute.mjs';
 export {runManagedColumnStrategyHostCompute} from './managed-strategy-compute.mjs';
 export {encodeManagedColumnFrame,
   managedColumnCodecContractCid} from './managed-column-codec.mjs';

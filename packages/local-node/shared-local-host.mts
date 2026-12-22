@@ -24,7 +24,7 @@ type RegisteredSdkPhysicalLimits = Readonly<{
 
 type DecisionBinder = typeof import('../../adapters/host-common/authorization-gate.mjs').bindHostDecision;
 type DuckDB = typeof import('../../adapters/connectors/duckdb/node/native-runtime.mjs');
-type DuckDBHost = Awaited<ReturnType<DuckDB['loadDuckDBNativeRuntime']>>['host'];
+type DuckDBPorts = Awaited<ReturnType<DuckDB['loadDuckDBCooperativeRuntime']>>;
 type ModelHttp = typeof import('../../adapters/host-node/original-model-http-transport.mjs');
 
 type InstalledSite = typeof import('../../adapters/host-node/installed-site-initialization.mjs');
@@ -55,8 +55,8 @@ type HostPort = import('../../adapters/host-node/installed-site-initialization.m
   clientInstalledLocalStaticPlan(lease: unknown, request: unknown, site: SiteRequest | undefined,
     explanation: boolean): MoonResult<string, string>;
   clientInstalledLocalSubmit(lease: unknown, request: string, now: number,
-    read: (limits: string) => ReturnType<DuckDBHost['bindCooperativeDuckDBRead']>,
-    compute: (limits: string) => ReturnType<DuckDBHost['bindCooperativeDuckDBCompute']>,
+    read: (limits: string) => ReturnType<DuckDBPorts['bindCooperativeDuckDBRead']>,
+    compute: (limits: string) => ReturnType<DuckDBPorts['bindCooperativeDuckDBCompute']>,
     yieldTurn: () => Promise<boolean>, site: SiteRequest | undefined,
     decide?: ReturnType<DecisionBinder>): Promise<MoonResult<string, OperationIssue>>;
   clientInstalledLocalLookupRequest(lease: unknown, requestId: string): MoonResult<string, string>;
@@ -238,7 +238,7 @@ async function openInstalledLocalHost(options: Options, ownedByClient: boolean) 
           const pending = signal === undefined ? lifetime.signal : AbortSignal.any([signal, lifetime.signal]);
           const load = async () => {
             const runtime: DuckDB = await import(duckdb.href);
-            return (await runtime.loadDuckDBNativeRuntime()).host;
+            return runtime.loadDuckDBCooperativeRuntime();
           };
           const reply = await host.clientInstalledLocalSubmit(lease, JSON.stringify(request), Date.now(),
             limits => async (...args) =>

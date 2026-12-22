@@ -5,7 +5,7 @@ import {loadInstalledNodeHostAbi, loadInstalledNodeRuntimeOriginals, prepareInst
 
 import type {ConfiguredHttpsAbi} from '../../adapters/host-node/configured-https-host.mjs';
 import type {bindConfiguredHttpsHost} from '../../adapters/host-node/configured-https-host.mjs';
-import type {loadDuckDBNativeRuntime} from '../../adapters/connectors/duckdb/node/native-runtime.mjs';
+import type {loadDuckDBCooperativeRuntime} from '../../adapters/connectors/duckdb/node/native-runtime.mjs';
 import type {InstalledRemoteHostOptions} from './http-host.d.ts';
 
 type FixedHost = Parameters<typeof bindConfiguredHttpsHost>[0];
@@ -13,7 +13,7 @@ type HostAbi = ConfiguredHttpsAbi & {
   clientAdmitInstalledLocalOptions(options: unknown):
     Readonly<{$tag: 1; _0: unknown}> | Readonly<{$tag: 0; _0: Readonly<{_0: string; _1: string}>}>;
 };
-type DuckDBHost = Awaited<ReturnType<typeof loadDuckDBNativeRuntime>>['host'];
+type DuckDBPorts = Awaited<ReturnType<typeof loadDuckDBCooperativeRuntime>>;
 const hostFields = new Set<PropertyKey>([
   'directory', 'workspaceId', 'authenticate', 'authorization', 'resolveSourceSecret', 'resolveEffectSecret',
   'loopbackHttp', 'maxRequestBytes', 'requestMemory', 'observation',
@@ -63,9 +63,9 @@ export async function openInstalledRemoteHttpHost(options: InstalledRemoteHostOp
   ]);
 
   const duckdbUrl = new URL('./adapters/connectors/duckdb/node/native-runtime.mjs', import.meta.url);
-  async function duckdb(): Promise<DuckDBHost> {
-    const loaded: {loadDuckDBNativeRuntime: typeof loadDuckDBNativeRuntime} = await import(duckdbUrl.href);
-    return (await loaded.loadDuckDBNativeRuntime()).host;
+  async function duckdb(): Promise<DuckDBPorts> {
+    const loaded: {loadDuckDBCooperativeRuntime: typeof loadDuckDBCooperativeRuntime} = await import(duckdbUrl.href);
+    return loaded.loadDuckDBCooperativeRuntime();
   }
   return bind({abi: host, runtime,
     startup:{root, artifact, state, operatorHome, options:selected,

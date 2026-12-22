@@ -40,14 +40,16 @@ test('selected DuckDB reports an actually missing optional dependency', async t 
   child(`
     import assert from 'node:assert/strict';
     import {createRequire} from 'node:module';
-    import {loadDuckDBNativeRuntime} from './native-runtime.mjs';
+    import {loadDuckDBCooperativeRuntime, loadDuckDBNativeRuntime} from './native-runtime.mjs';
     assert.throws(() => createRequire(import.meta.url).resolve('@duckdb/node-api'),
       {code: 'MODULE_NOT_FOUND'});
-    await assert.rejects(loadDuckDBNativeRuntime(), error => {
-      assert.equal(error.code, 'DuckDBDependencyUnavailable');
-      assert.equal(error.message.includes('install @duckdb/node-api@2.0.1-r.1'), true);
-      assert.equal(error.cause.code, 'ERR_MODULE_NOT_FOUND');
-      return true;
-    });
+    for (const load of [loadDuckDBNativeRuntime, loadDuckDBCooperativeRuntime]) {
+      await assert.rejects(load(), error => {
+        assert.equal(error.code, 'DuckDBDependencyUnavailable');
+        assert.equal(error.message.includes('install @duckdb/node-api@2.0.1-r.1'), true);
+        assert.equal(error.cause.code, 'ERR_MODULE_NOT_FOUND');
+        return true;
+      });
+    }
   `, directory);
 });

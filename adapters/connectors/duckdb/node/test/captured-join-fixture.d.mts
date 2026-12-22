@@ -14,13 +14,13 @@ export type JoinFixtureRuntime = Readonly<{
   strategyFixtureCloseOutput(fixture: unknown, task: number): void;
   strategyFixtureConsume(fixture: unknown, task: number, steps: string): string;
   strategyFixtureCooperativeJoin(fixture: unknown,
-    physical: ReturnType<typeof import('../host.mjs').bindCooperativeDuckDBCompute>): Promise<string>;
+    physical: ReturnType<typeof import('../cooperative-compute.mjs').bindCooperativeDuckDBCompute>): Promise<string>;
   cooperativeJoinSourcesFixture(environment: string, environmentCid: string, program: string,
     registry: string, values: string, fragment: string, query: string, evidence: string, left: string, right: string,
     allowRight: boolean, nativeMilliseconds: bigint, current: () => boolean,
     leftRead: ReturnType<typeof import('../cooperative-source.mjs').bindCooperativeDuckDBRead>,
     rightRead: ReturnType<typeof import('../cooperative-source.mjs').bindCooperativeDuckDBRead>,
-    compute: ReturnType<typeof import('../host.mjs').bindCooperativeDuckDBCompute>, leftPlanning: string,
+    compute: ReturnType<typeof import('../cooperative-compute.mjs').bindCooperativeDuckDBCompute>, leftPlanning: string,
     observeRelease?: () => Promise<boolean>, sourceCurrent?: () => boolean): Promise<string>;
 }>;
 export type CapturedUsage = Readonly<{

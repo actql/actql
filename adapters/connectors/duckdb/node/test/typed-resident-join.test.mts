@@ -7,8 +7,9 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { join } from 'node:path';
 import { DuckDBInstance } from '@duckdb/node-api';
 import { authorizeLocalDatabase } from '../session.mjs';
-import { bindCooperativeDuckDBCompute, runNativeHostQuery } from '../host.mjs';
-import { loadDuckDBNativeRuntime } from '../native-runtime.mjs';
+import { bindCooperativeDuckDBCompute } from '../cooperative-compute.mjs';
+import { runNativeHostQuery } from '../host.mjs';
+import { loadDuckDBCooperativeRuntime } from '../native-runtime.mjs';
 import { runCapturedStrategy } from '../../../../host-node/entry.mjs';
 import { prepareDuckDBStrategyConfiguration } from '../configuration.mjs';
 import { canonical, hash, typedCatalog } from './typed-catalog.mjs';
@@ -171,8 +172,8 @@ test('Local and DuckDB select the same Named Results from two DuckDB files', asy
     }
     const readPaths: string[] = [];
     const statements = new Map<string, string[]>();
-    const {host} = await loadDuckDBNativeRuntime();
-    const physicalRead = host.bindCooperativeDuckDBRead(limits);
+    const ports = await loadDuckDBCooperativeRuntime();
+    const physicalRead = ports.bindCooperativeDuckDBRead(limits);
     const readSource = (expected: string, beforeRead?: () => Promise<void>): typeof physicalRead =>
       async (path, memory, maxRows, maxBytes, read, current) => {
         assert.equal(path, expected);
@@ -185,7 +186,7 @@ test('Local and DuckDB select the same Named Results from two DuckDB files', asy
           return command(statement, fields, chunk);
         }), current);
       };
-    const physicalCompute = host.bindCooperativeDuckDBCompute(limits);
+    const physicalCompute = ports.bindCooperativeDuckDBCompute(limits);
     const run = (allowRight: boolean, nativeMilliseconds: bigint, current: () => boolean,
       compute: typeof physicalCompute, document = program, leftPlanning = '', observeRelease?: () => Promise<boolean>,
       sourceCurrent?: () => boolean, beforeRightRead?: () => Promise<void>) => moon.cooperativeJoinSourcesFixture(
