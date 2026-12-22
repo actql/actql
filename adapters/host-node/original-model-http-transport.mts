@@ -240,17 +240,17 @@ function snapshotRegisteredCredential(value: unknown, endpoint: string, protocol
 }
 
 export function createOriginalUndiciFetch({endpoint, requestLimits, responseLimits, physicalAcquisitionLimits,
-  transportTimeouts, registeredCredential, certificateAuthority, method = 'POST'}: {
+  transportTimeouts, registeredCredential, certificateAuthority, method = 'POST', installedEffectTarget}: {
   endpoint: string; requestLimits: RequestLimits; responseLimits: ResponseLimits; physicalAcquisitionLimits: unknown;
   transportTimeouts?: unknown; registeredCredential?: unknown; certificateAuthority?: Buffer;
-  method?: OriginalHttpMethod;
+  method?: OriginalHttpMethod; installedEffectTarget?: string;
 }) {
   if (method !== 'GET' && method !== 'POST' && method !== 'PUT' && method !== 'PATCH') {
     throw issue('UndiciOriginalMethodUnavailable');
   }
   const acquisition = fixedOriginalAcquisitionLimits(physicalAcquisitionLimits);
   const timeouts = fixedOriginalTransportTimeouts(transportTimeouts);
-  const url = originalModelHttpEndpoint(endpoint, 'UndiciOriginalEndpointUnavailable', {allowHttp: true});
+  const url = checkedOriginalHttpEndpoint(endpoint, 'UndiciOriginalEndpointUnavailable', true, installedEffectTarget);
   if (certificateAuthority !== undefined &&
       (url.protocol !== 'https:' || !Buffer.isBuffer(certificateAuthority) || certificateAuthority.length === 0)) {
     throw issue('UndiciOriginalTlsAuthorityUnavailable');
@@ -269,7 +269,7 @@ export function createOriginalUndiciFetch({endpoint, requestLimits, responseLimi
     throw issue('UndiciOriginalRequestNotPrepared');
   });
   const original: OriginalInstallation = {endpoint, origin: url.origin,
-    path: url.pathname, method, maxBytes, maxHeaderBytes, maxHeaders, limits, acquisition};
+    path: installedEffectTarget ?? url.pathname, method, maxBytes, maxHeaderBytes, maxHeaders, limits, acquisition};
   if (timeouts !== undefined) original.timeouts = timeouts;
   if (credential !== undefined) original.credential = credential;
   if (certificateAuthority !== undefined) original.certificateAuthority = certificateAuthority;
@@ -280,11 +280,24 @@ export function createOriginalUndiciFetch({endpoint, requestLimits, responseLimi
 // Normalize neither the installed path nor its authority. The connector and
 // SDK must hand the exact selected endpoint to the same physical transport.
 export function originalModelHttpEndpoint(endpoint: string, code: string, {allowHttp = false} = {}): URL {
+  return checkedOriginalHttpEndpoint(endpoint, code, allowHttp);
+}
+
+function checkedOriginalHttpEndpoint(endpoint: string, code: string, allowHttp: boolean,
+  installedEffectTarget?: string): URL {
   let url: URL;
   try { url = new URL(endpoint); } catch { throw issue(code); }
   if (typeof endpoint !== 'string' || url.href !== endpoint ||
       (url.protocol !== 'https:' && !(allowHttp && url.protocol === 'http:')) ||
-      url.username || url.password || url.hash || url.search) throw issue(code);
+      url.username || url.password || url.hash) throw issue(code);
+  if (installedEffectTarget === undefined) {
+    if (url.search) throw issue(code);
+  } else if (url.protocol !== 'https:' || url.pathname.startsWith('//') ||
+      installedEffectTarget !== url.pathname + url.search) {
+    // The credential use binds the provider's complete origin-form target.
+    // Reuse those exact bytes for Undici so its write conditions reach the peer.
+    throw issue(code);
+  }
   return url;
 }
 

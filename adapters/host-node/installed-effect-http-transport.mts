@@ -93,7 +93,7 @@ export function bindInstalledEffectHttpExchange(request: InstalledRequest, crede
       if (!Number.isSafeInteger(observed) || observed >= expiresAt) refuse('InstalledEffectCredentialExpired');
     };
     try {
-      const selected = createOriginalUndiciFetch({endpoint, method, responseLimits,
+      const selected = createOriginalUndiciFetch({endpoint, method, responseLimits, installedEffectTarget: path,
         requestLimits: {maxBytes: Math.max(1, maxRequestBytes), maxHeaderBytes,
           maxHeaders: exchangeLimits.maxRequestHeaders + 3},
         physicalAcquisitionLimits: standardOriginalModelAcquisitionLimits,
