@@ -108,15 +108,26 @@ async function withHttpsSiteFixture<Loaded, T>({profilePath, packageDirectory, p
   type Ports = Parameters<typeof createInstalledLoaderParent>[0];
   const at = (path: string) => pathToFileURL(join(packageDirectory, path));
   const runtimeUrl = at('_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js');
-  const [moon, preparation, servicePorts, sourceModule]: [
+  const [moon, preparationAdapter, servicePorts, sourceModule, resourceRuntime]: [
     Ports['moon'] & Parameters<Source['loadInstalledSource']>[1]['moon'],
     NonNullable<Ports['preparation']>, NonNullable<Ports['servicePorts']>, Source,
+    {default: NonNullable<Parameters<Ports['preparation']['openHostInitializationPreparation']>[5]>},
   ] = await Promise.all([
     import(runtimeUrl.href),
-    import(at('adapters/local-node/request-preparation-adapter.mjs').href),
+    import('../../adapters/local-node/request-preparation-adapter.mjs'),
     import(at('adapters/host-node/installed-host-services.mjs').href),
     import(at('adapters/host-node/installed-source.mjs').href),
+    import(at('adapters/host-node/ordinary-node-resource-runtime.cjs').href),
   ]);
+  // The fixture orchestrates preparation from the checkout. Admission and
+  // cleanup use the same physical Resource instance as the packaged MoonBit.
+  const preparation: Ports['preparation'] = {
+    openHostInitializationPreparation(state, runtime, input, current, childrenPending) {
+      return preparationAdapter.openHostInitializationPreparation(
+        state, runtime, input, current, childrenPending, resourceRuntime.default);
+    },
+    closeHostInitializationPreparation: preparationAdapter.closeHostInitializationPreparation,
+  };
   const root = dirname(profilePath);
   const baseEnvironmentWire = (await readFile(at('spec/local-check-environment.json'), 'utf8')).trimEnd();
   let current = true;

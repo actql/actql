@@ -33,7 +33,8 @@ type AdmissionState = {
   parent?: unknown;
   opening?: boolean;
 };
-type InitializationState = AdmissionState & {runtime?: InitializationRuntime};
+type PreparationResources = Pick<typeof resources, 'retainOrdinaryManagedRun' | 'ordinaryManagedRunStatus'>;
+type InitializationState = AdmissionState & {runtime?: InitializationRuntime; resources?: PreparationResources};
 export type RequestPreparationState = AdmissionState & {
   context: Readonly<{runtime: RequestRuntime; requestMemory?: RequestMemory}>;
   adopting?: boolean;
@@ -192,7 +193,7 @@ export function assertRequestPreparationControl(context: Readonly<{runtime: Read
 // Both existing Request callers use this exact opening, never a second owner.
 function openPreparationAdmission(
   state: AdmissionState, moon: AdmissionRuntime, input: object, assertCurrent: AssertCurrent,
-  childrenPending: ChildrenPending, memory?: RequestMemory,
+  childrenPending: ChildrenPending, memory?: RequestMemory, resourceRuntime: PreparationResources = resources,
 ) {
     const policy=moon.clientLocalResourcePolicyOriginal();
     const limits=moon.clientLocalPreparationResourceLimits(policy,
@@ -206,7 +207,7 @@ function openPreparationAdmission(
     // needed before that supplier owns the first constructor.
     const requirements=Object.freeze({planningWork:Number(limits[0]),attempts:Number(limits[1]),
       holdings:Number(limits[2]),transferBytes:limits[3],retainedBytes:limits[4],executionBytes:limits[5]});
-    state.original=resources.retainOrdinaryManagedRun(input,requirements,
+    state.original=resourceRuntime.retainOrdinaryManagedRun(input,requirements,
       assertCurrent,childrenPending,'local-preparation');
     state.admission=checked(moon.clientProgramPrepareLocalPreparationAdmission(state.original,input));
   return policy;
@@ -236,14 +237,16 @@ export function openRequestPreparation(
 export function openHostInitializationPreparation(
   state: InitializationState, moon: InitializationRuntime, input: object,
   assertCurrent: AssertCurrent, childrenPending: ChildrenPending,
+  resourceRuntime: PreparationResources = resources,
 ) {
   if (state.opening || state.original!==undefined || state.admission!==undefined ||
       state.parent!==undefined || state.runtime!==undefined ||
       typeof assertCurrent!=='function' || typeof childrenPending!=='function') invalid();
   state.runtime=moon;
+  state.resources=resourceRuntime;
   state.opening=true;
   try {
-    const policy=openPreparationAdmission(state,moon,input,assertCurrent,childrenPending);
+    const policy=openPreparationAdmission(state,moon,input,assertCurrent,childrenPending,undefined,resourceRuntime);
     state.parent=checked(moon.clientProgramBeginHostInitializationPreparation(state.admission,input,policy));
     return state.parent;
   } finally {state.opening=false;}
@@ -261,8 +264,8 @@ export function closeHostInitializationPreparation(state: InitializationState) {
     checked(moon.clientProgramCleanupLocalPreparationAdmission(state.admission));
     state.admission=undefined;
   }
-  if (state.original!==undefined && !resources.ordinaryManagedRunStatus(state.original).stopped) invalid();
-  state.original=state.runtime=undefined;
+  if (state.original!==undefined && state.resources?.ordinaryManagedRunStatus(state.original).stopped !== true) invalid();
+  state.original=state.runtime=state.resources=undefined;
 }
 
 // General Request admission observes no caller options, Parameters or source.
