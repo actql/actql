@@ -111,8 +111,21 @@ fn local_owned_grant_original(
   issuer_selection_cid : String,
   grant : NativeLocalOriginalGrant,
 ) -> Result[NativeLocalGrantOriginal, NativeClientRunJournalIssue] {
-  match local_grant_original_key(crypto, request, operation_id) {
-    Ok(_) => ()
+  local_keyed_grant_original(
+    crypto, operation_id, request, issuer_selection_cid, grant,
+  ).map(value => value.1)
+}
+
+///|
+fn local_keyed_grant_original(
+  crypto : @crypto.Library,
+  operation_id : String,
+  request : @host.ClientRequestIdentity,
+  issuer_selection_cid : String,
+  grant : NativeLocalOriginalGrant,
+) -> Result[(String, NativeLocalGrantOriginal), NativeClientRunJournalIssue] {
+  let key = match local_grant_original_key(crypto, request, operation_id) {
+    Ok(value) => value
     Err(issue) => return Err(issue)
   }
   let request_wire = match @host.client_request_identity_record_wire(request) {
@@ -134,15 +147,20 @@ fn local_owned_grant_original(
     Ok(value) => value
     Err(_) => return Err(Encoding)
   }
-  Ok({
-    operation_id,
-    operation_cid,
-    intent: body,
-    request,
-    issuer_selection_cid,
-    grant,
-    initial_issue: None,
-  })
+  Ok(
+    (
+      key,
+      {
+        operation_id,
+        operation_cid,
+        intent: body,
+        request,
+        issuer_selection_cid,
+        grant,
+        initial_issue: None,
+      },
+    ),
+  )
 }
 
 ///|
@@ -243,8 +261,8 @@ fn read_local_grant_original(
     !local_signing_grant_matches_request(value, request) {
     return Err(CustodyLost)
   }
-  let decoded = match
-    local_owned_grant_original(crypto, fields[3], request, fields[2], grant) {
+  let (key, decoded) = match
+    local_keyed_grant_original(crypto, fields[3], request, fields[2], grant) {
     Ok(value) => value
     Err(_) => return Err(CustodyLost)
   }
@@ -258,8 +276,7 @@ fn read_local_grant_original(
       { ..decoded, initial_issue: Some(@utf8.encode(wire)), }
     }
   }
-  guard local_grant_original_key(crypto, request, fields[3]) is Ok(key) &&
-    key == row.key &&
+  guard key == row.key &&
     original.intent == @utf8.encode(intent_wire) &&
     local_grant_original_packet(original) is Ok(exact_packet) &&
     exact_packet == row.body else {
@@ -764,18 +781,13 @@ fn NativeLocalCredentialIssuerBinding::retain_grant_original_locked(
     ) else {
     return Err(AuthorizationDenied)
   }
-  match
-    self.host.journal.require_current_effect_resume_fence_locked(
+  let record = match
+    self.host.journal.require_current_effect_resume_record_locked(
       claim,
       now,
       reads~,
     ) {
-    Ok(_) => ()
-    Err(issue) => return Err(issue)
-  }
-  let record = match self.host.journal.retained(original.request, reads~) {
-    Ok(Some(value)) => value
-    Ok(None) => return Err(CustodyLost)
+    Ok(value) => value
     Err(issue) => return Err(issue)
   }
   guard record.checkpoint is Some(checkpoint) else { return Err(CustodyLost) }

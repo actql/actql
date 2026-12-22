@@ -31,6 +31,13 @@ pub(all) enum NativeClientEffectResumeFence {
 }
 
 ///|
+priv enum NativeClientEffectResumeObservation {
+  ResumeCurrent(NativeClientRunRecord)
+  ResumeSettlementOnly
+  ResumeStale
+}
+
+///|
 fn NativeClientRunJournal::claim_effect_resume_with_operations(
   self : NativeClientRunJournal,
   request : @host.ClientRequestIdentity,
@@ -170,17 +177,17 @@ fn NativeClientRunJournal::claim_effect_resume_with_operations(
 }
 
 ///|
-fn NativeClientRunJournal::effect_resume_fence_locked(
+fn NativeClientRunJournal::observe_effect_resume_locked(
   self : NativeClientRunJournal,
   claim : NativeClientEffectResumeClaim,
   now_ms : Int64,
   reads~ : NativeClientJournalReadAccess? = None,
-) -> Result[NativeClientEffectResumeFence, NativeClientRunJournalIssue] {
+) -> Result[NativeClientEffectResumeObservation, NativeClientRunJournalIssue] {
   if now_ms < 0L || now_ms > 9007199254740991L {
     return Err(Checkpoint(Resume(InvalidClock)))
   }
   if !physical_equal(self, claim.journal) {
-    return Ok(Stale)
+    return Ok(ResumeStale)
   }
   let record = match self.retained(claim.request, reads~) {
     Ok(Some(value)) => value
@@ -193,19 +200,57 @@ fn NativeClientRunJournal::effect_resume_fence_locked(
     checkpoint.resolution_cid == Some(claim.resolution_cid) &&
     checkpoint.resume_intent_id == Some(claim.intent_id) &&
     checkpoint.state.status == @publication.Resuming else {
-    return Ok(Stale)
+    return Ok(ResumeStale)
   }
   if @checkpoint.decide_resume_fence(intent, claim.claim, now_ms) !=
     @checkpoint.FenceCurrent {
-    return Ok(Stale)
+    return Ok(ResumeStale)
   }
   Ok(
     if checkpoint.settlement_only || record.cancellation_requested() {
-      SettlementOnly
+      ResumeSettlementOnly
     } else {
-      Current
+      ResumeCurrent(record)
     },
   )
+}
+
+///|
+fn NativeClientRunJournal::effect_resume_fence_locked(
+  self : Self,
+  claim : NativeClientEffectResumeClaim,
+  now_ms : Int64,
+  reads~ : NativeClientJournalReadAccess? = None,
+) -> Result[NativeClientEffectResumeFence, NativeClientRunJournalIssue] {
+  self
+  .observe_effect_resume_locked(claim, now_ms, reads~)
+  .map(observed => {
+    match observed {
+      ResumeCurrent(_) => Current
+      ResumeSettlementOnly => SettlementOnly
+      ResumeStale => Stale
+    }
+  })
+}
+
+///|
+// Return the exact Run admitted by this fence to the original Write. Its
+// caller still checks current authority at any later mutation boundary.
+fn NativeClientRunJournal::require_current_effect_resume_record_locked(
+  self : Self,
+  claim : NativeClientEffectResumeClaim,
+  now_ms : Int64,
+  reads~ : NativeClientJournalReadAccess? = None,
+) -> Result[NativeClientRunRecord, NativeClientRunJournalIssue] {
+  self
+  .observe_effect_resume_locked(claim, now_ms, reads~)
+  .bind(observed => {
+    match observed {
+      ResumeCurrent(record) => Ok(record)
+      ResumeStale => Err(Checkpoint(StaleRevision))
+      ResumeSettlementOnly => Err(AuthorizationDenied)
+    }
+  })
 }
 
 ///|
@@ -216,14 +261,8 @@ fn NativeClientRunJournal::require_current_effect_resume_fence_locked(
   reads~ : NativeClientJournalReadAccess? = None,
 ) -> Result[Unit, NativeClientRunJournalIssue] {
   self
-  .effect_resume_fence_locked(claim, now_ms, reads~)
-  .bind(fence => {
-    match fence {
-      Current => Ok(())
-      Stale => Err(Checkpoint(StaleRevision))
-      SettlementOnly => Err(AuthorizationDenied)
-    }
-  })
+  .require_current_effect_resume_record_locked(claim, now_ms, reads~)
+  .map(_ => ())
 }
 
 ///|

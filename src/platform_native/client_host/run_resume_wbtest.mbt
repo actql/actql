@@ -896,6 +896,38 @@ test "Resume original operations preserve claim fence and construction on the sa
   assert_true(calls.any(value => value.has_prefix("read:client_runs:")))
   assert_true(calls.contains("begin"))
   assert_eq(calls[calls.length() - 1], "commit")
+  calls.clear()
+  let reads = Some(access.reads)
+  let current = journal
+    .transaction_with_reads(
+      () => {
+        journal.require_current_effect_resume_record_locked(
+          claim,
+          1099L,
+          reads~,
+        )
+      },
+      reads~,
+    )
+    .unwrap()
+  assert_eq(current.revision, saved.revision)
+  assert_eq(current.request, saved.request)
+  let current_key = "read:client_runs:" +
+    @host.client_request_scope_cid(request)
+  assert_eq(calls.iter().filter(call => call == current_key).count(), 1)
+  assert_true(
+    journal.transaction_with_reads(
+      () => {
+        journal.require_current_effect_resume_record_locked(
+          claim,
+          1100L,
+          reads~,
+        )
+      },
+      reads~,
+    )
+    is Err(Checkpoint(StaleRevision)),
+  )
   assert_true(
     journal.effect_resume_fence_with_operations(
       claim,
