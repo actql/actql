@@ -3,10 +3,6 @@
 // locally, previews an update of the same records, waits for approval across
 // a Host restart, writes, and publishes its Named Result. The org is a local
 // stateful HTTPS mock; expected values come from read-compute-effect.fixture.
-//
-// Until the common Host runs an Effect from an acquisition, the path tests
-// fail with ReadComputeEffectNotConnected: that is the path not being
-// connected, not a Salesforce defect, and never counts as passing.
 import assert from 'node:assert/strict';
 import {readFile, readdir} from 'node:fs/promises';
 import {join} from 'node:path';
@@ -44,38 +40,6 @@ async function resumed(setup: Setup, execution: Run, options?: OpenOptions) {
   });
   return {host, attached, state};
 }
-
-// The same damage on the Values-origin path, whose only held body is the
-// Effect input. The Host must still start; only this Run is refused, before
-// any write, and nothing is re-read. (Today the Host refuses to start: the
-// common side's P2-1, which this test must not accept.)
-test('Values-origin: a missing or altered durable Effect input is refused before any write',
-  async t => {
-    for (const kind of ['missing', 'altered']) {
-      const setup = await readComputeEffectInstallation(t);
-      const first = await setup.openHost();
-      const client = await first.as('owner-token');
-      const program = effectProgram({save: {update: {
-        target: 'connector://crm-main/Test_Record__c',
-        mapping: setup.mappingRef, from: {result: 'rows'}, id: 'id',
-        set: {Name: {field: 'id'}}}}},
-      [{id: 'a00000000000001'}, {id: 'a00000000000003'}]);
-      const execution = await client.startSource(JSON.stringify(program), {
-        format: 'json', submissionRef: await setup.persistSubmission(
-          client.newSubmission({nonce: `values-input-${kind}`}))});
-      await waitFor(async () => (await execution.status()).status ===
-        'waiting_checkpoint');
-      await first.close();
-      const second = await setup.openHost();
-      await approveHeldSet(second, execution);
-      await second.close();
-      await setup.damageHeld('effect-input', kind);
-      const {state} = await resumed(setup, execution);
-      assert.equal(state.status, 'failed', `${kind}: ${state.status}`);
-      assert.equal(setup.writes().length, 0, kind);
-      assert.equal(setup.queries(), 0, kind);
-    }
-  });
 
 for (const boundary of ['before-capture-commit', 'after-capture-commit']) {
   test(`acquired Effect recovers after process death at ${boundary}`, async t => {

@@ -857,10 +857,13 @@ if (process.argv[2] === 'read-committed-source-update') {
 
   for (const {damage, withSource, transport, result} of [
     {damage: 'missing', withSource: false, transport: 'local', result: 'answer'},
+    {damage: 'altered', withSource: false, transport: 'https', result: 'answer'},
+    {damage: 'missing', withSource: true, transport: 'local', result: 'updates'},
     {damage: 'altered', withSource: true, transport: 'https', result: 'updates'},
   ] as const) {
-    test(`an unsent Salesforce UPDATE fails when its retained input is ${damage} (${transport})`, async t => {
-      const fixture = await holdAdoptedSalesforceUpdate(t, `salesforce-${damage}-approved-input`,
+    const origin = withSource ? 'Source' : 'Values';
+    test(`an unsent Salesforce ${origin} UPDATE fails when its retained input is ${damage} (${transport})`, async t => {
+      const fixture = await holdAdoptedSalesforceUpdate(t, `salesforce-${origin}-${damage}-approved-input`,
         {withSource, initialTransport: transport});
       const {held, hostInput, open, org, run, submissionRef, writes} = fixture;
       const sourceReads = () => org.seen.filter(({path}) =>
@@ -887,6 +890,7 @@ if (process.argv[2] === 'read-committed-source-update') {
       await verifyColdUpdate({host: hostInput, ref: run.ref, expectedRunId: held.run_id,
         transport: transport === 'local' ? 'https' : 'local', status: 'failed', result, code});
       assert.deepEqual(writes(), []);
+      assert.equal(sourceReads(), withSource ? 1 : 0);
       assert.equal(org.seen.length, traffic);
     });
   }
