@@ -221,8 +221,7 @@ fn NativeLocalPreparedValuesTasks::finish(
         is Execution(
           ModelActivationRefused
           | Driver(
-            Configuration(Execution(Capture(_, CaptureWorkRefusal(_, _))))
-            | CaptureWorkRefusal(_, _, _, _)
+            CaptureWorkRefusal(_, _, _, _)
             | Configuration(
               Execution(
                 Rows(

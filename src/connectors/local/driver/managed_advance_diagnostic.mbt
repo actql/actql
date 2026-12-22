@@ -206,9 +206,13 @@ pub fn local_managed_failure_row_step(issue : LocalDispatchIssue) -> Int32 {
 fn local_managed_provider_failure(
   issue : @connector.FixedComputeIssue,
   initial_work_limit : Int32,
+  work_policy~ : LocalWorkPolicy = Unspecified,
 ) -> LocalDispatchIssue {
   match issue {
     @connector.ControlWorkLimit => ControlWorkLimit(initial_work_limit)
+    @connector.Execution(
+      @execution.Capture(step, @execution.CaptureWorkRefusal(limit, remaining)),
+    ) => CaptureWorkRefusal(step, limit, remaining, work_policy)
     _ => Configuration(issue)
   }
 }
@@ -239,9 +243,6 @@ fn local_managed_provider_failure_for_sequence(
     return local_managed_provider_failure(issue, initial_work_limit)
   }
   match issue {
-    @connector.Execution(
-      @execution.Capture(step, @execution.CaptureWorkRefusal(limit, remaining)),
-    ) => CaptureWorkRefusal(step, limit, remaining, preparation.work_policy)
     @connector.Execution(@execution.Rows(step, original)) if @execution.row_failure_is_logical_work_limit(
         original,
       ) =>
@@ -249,7 +250,12 @@ fn local_managed_provider_failure_for_sequence(
         Some(limit) => LogicalWorkLimit(step, limit, preparation.work_policy)
         None => Configuration(issue)
       }
-    _ => local_managed_provider_failure(issue, initial_work_limit)
+    _ =>
+      local_managed_provider_failure(
+        issue,
+        initial_work_limit,
+        work_policy=preparation.work_policy,
+      )
   }
 }
 
@@ -399,15 +405,6 @@ pub fn local_managed_failure_budget(
       limit >= 0 &&
       remaining >= 0 &&
       remaining <= limit => Some(CaptureWork(origin, step~, remaining~, limit~))
-    Configuration(
-      @connector.Execution(
-        @execution.Capture(
-          step,
-          @execution.CaptureWorkRefusal(limit, remaining),
-        ),
-      ),
-    ) if step >= 0 && limit >= 0 && remaining >= 0 && remaining <= limit =>
-      Some(CaptureWork(Unspecified, step~, remaining~, limit~))
     _ => None
   }
 }

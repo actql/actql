@@ -263,13 +263,7 @@ test "capture work JS export returns raw FixedArray or undefined" {
   assert_true(
     original_capture_work_option_abi(
       local_managed_advance_capture_work__js(
-        Err(
-          @local_driver.Configuration(
-            @connector.Execution(
-              @execution.Capture(41, @execution.CaptureWorkRefusal(100, 7)),
-            ),
-          ),
-        ),
+        Err(@local_driver.CaptureWorkRefusal(41, 100, 7, Unspecified)),
       ),
       local_managed_advance_capture_work__js(
         Err(
@@ -324,13 +318,7 @@ test "original budget bridge returns the actual compiler Option tuple unchanged 
   assert_true(
     original_budget_option_abi(
       local_managed_advance_budget(
-        Err(
-          @local_driver.Configuration(
-            @connector.Execution(
-              @execution.Capture(41, @execution.CaptureWorkRefusal(100, 7)),
-            ),
-          ),
-        ),
+        Err(@local_driver.CaptureWorkRefusal(41, 100, 7, Unspecified)),
       ),
       "value_capture_work",
       false,

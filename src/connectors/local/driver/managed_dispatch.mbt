@@ -2453,7 +2453,15 @@ pub fn[T] start_local_managed_dispatch(
                 if working_failure.val is Some(original) {
                   return Err(original)
                 }
-                return Err(Configuration(issue))
+                return Err(
+                  local_managed_provider_failure_for_sequence(
+                    issue,
+                    setup.execution.max_work,
+                    setup.installation,
+                    setup.task,
+                    setup.sequence,
+                  ),
+                )
               }
             }
             provider_execution.val = Some(started)

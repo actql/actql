@@ -202,11 +202,11 @@ test "original memory refusal retains failed delta remaining and policy without 
 
 ///|
 test "original UTF8 work refusal retains remaining and only a proved demand lower bound" {
-  let issue = Configuration(
-    @connector.Execution(
-      @execution.Capture(41, @execution.CaptureWorkRefusal(100, 7)),
-    ),
+  let original = @connector.Execution(
+    @execution.Capture(41, @execution.CaptureWorkRefusal(100, 7)),
   )
+  let issue = local_managed_provider_failure(original, 100)
+  assert_true(issue is CaptureWorkRefusal(41, 100, 7, Unspecified))
   assert_eq(
     local_managed_advance_capture_work(issue),
     Some({ step: 41, limit: 100, }),
@@ -214,6 +214,16 @@ test "original UTF8 work refusal retains remaining and only a proved demand lowe
   assert_eq(
     local_managed_failure_budget(issue),
     Some(CaptureWork(Unspecified, step=41, remaining=7, limit=100)),
+  )
+  assert_eq(
+    local_managed_failure_budget(
+      local_managed_provider_failure(
+        original,
+        100,
+        work_policy=SourceFreeInstallation,
+      ),
+    ),
+    Some(CaptureWork(SourceFreeInstallation, step=41, remaining=7, limit=100)),
   )
   assert_eq(
     local_managed_failure_budget(
@@ -226,13 +236,7 @@ test "original UTF8 work refusal retains remaining and only a proved demand lowe
     None,
   )
   assert_eq(
-    local_managed_failure_budget(
-      Configuration(
-        @connector.Execution(
-          @execution.Capture(41, @execution.CaptureWorkRefusal(7, 8)),
-        ),
-      ),
-    ),
+    local_managed_failure_budget(CaptureWorkRefusal(41, 7, 8, Unspecified)),
     None,
   )
 }
