@@ -783,17 +783,29 @@ if (process.argv[2] === 'read-committed-source-update') {
     assert.deepEqual(org.records(), storedRecords);
   });
 
-  for (const at of ['raw-response', 'typed-receipt'] as const) {
-    test(`a saved Salesforce ${at} resumes only the unsent UPDATE row`, async t => {
-      const fixture = await holdAdoptedSalesforceUpdate(t, `salesforce-restore-${at}`);
+  for (const {at, transport, afterApprovalDeadline} of [
+    {at: 'raw-response', transport: 'https', afterApprovalDeadline: false},
+    {at: 'typed-receipt', transport: 'https', afterApprovalDeadline: false},
+    {at: 'typed-receipt', transport: 'local', afterApprovalDeadline: false},
+    {at: 'typed-receipt', transport: 'https', afterApprovalDeadline: true},
+  ] as const) {
+    const deadline = afterApprovalDeadline ? ', past the approval and Result deadlines' : '';
+    test(`a saved Salesforce ${at} resumes only the unsent UPDATE row (${transport}${deadline})`, async t => {
+      const fixture = await holdAdoptedSalesforceUpdate(t, `salesforce-restore-${at}`, {initialTransport: transport});
       const {directory, held, hostInput, ids, open, org, run, writes} = fixture;
+      let approvalDeadline: number | undefined;
+      if (afterApprovalDeadline) {
+        assert.ok(held.checkpoint);
+        const reviewer = await open(transport);
+        const checkpoint = await updateCheckpoint(reviewer.client,
+          held.checkpoint.checkpoint_id, held.checkpoint.checkpoint_cid);
+        approvalDeadline = Date.parse(checkpoint.expiresAt);
+        assert.ok(approvalDeadline > Date.now());
+        await reviewer.close();
+      }
       const signed = await stopAfterApproval(fixture);
       const mark = join(dirname(directory), `${at}.lease-expiry`);
-      await withStoppedUpdateHost({host: hostInput, ref: run.ref, at, mark}, async client => {
-        const original = await client.attach(run.ref);
-        assert.deepEqual(original.ref, run.ref);
-        await assert.rejects(original.reconcile());
-      });
+      await stopAtUpdateReceipt(transport, {host: hostInput, ref: run.ref, at, mark});
       const expectedWrites = ids.map(id => ['PATCH', `/services/data/v62.0/sobjects/${resource}/${id}`,
         JSON.stringify({Name: id})]);
       const writeLog = () => writes().map(({method, path, body}) => [method, path, body]);
@@ -801,23 +813,34 @@ if (process.argv[2] === 'read-committed-source-update') {
       assert.deepEqual(org.records()!.map(({Name}) => Name), [ids[0], 'record-2', 'record-3']);
       const expiry = Number(await readFile(mark, 'utf8'));
 
-      const waiting = await open();
+      const waiting = await open(transport);
       const originalBeforeExpiry = await waiting.client.attach(run.ref);
       assert.deepEqual(originalBeforeExpiry.ref, run.ref);
       assert.equal((await originalBeforeExpiry.status()).status, 'resuming');
       assert.deepEqual(writeLog(), [expectedWrites[0]]);
       await waiting.close();
 
-      t.mock.timers.enable({apis: ['Date'], now: expiry + 1});
+      t.mock.timers.enable({apis: ['Date'], now: Math.max(expiry, approvalDeadline ?? expiry) + 1});
+      if (approvalDeadline !== undefined) assert.ok(Date.now() > approvalDeadline);
       const alreadySent = org.seen.length;
-      const resumed = await open();
+      const resumed = await open(transport);
       const original = await resumed.client.attach(run.ref);
       assert.deepEqual(original.ref, run.ref);
-      await original.reconcile();
+      const reconciled = await original.reconcile();
+      assert.equal(reconciled.run_id, held.run_id);
+      assert.equal(reconciled.status, 'succeeded');
       const state = await original.wait({signal: AbortSignal.timeout(12_000)});
       assert.equal(state.status, 'succeeded', JSON.stringify(state));
       assert.equal(state.run_id, held.run_id);
-      assert.deepEqual(await original.result('answer').all(), ids.map(id => ({id})));
+      async function verifyResult(run: Awaited<ReturnType<UpdateClient['attach']>>, status: RunState) {
+        if (afterApprovalDeadline) {
+          assert.equal(status.result_availability?.answer?.reason, 'retention_expired');
+          await assert.rejects(run.result('answer').all(), {code: 'ResultUnavailable', rowsYielded: 0});
+        } else {
+          assert.deepEqual(await run.result('answer').all(), ids.map(id => ({id})));
+        }
+      }
+      await verifyResult(original, state);
       assert.deepEqual(writeLog(), expectedWrites);
       assert.ok(org.seen.slice(alreadySent).every(({path}) => !path?.endsWith('/' + ids[0])));
       assert.deepEqual(org.records()!.map(({Name}) => Name), [...ids, 'record-3']);
@@ -826,11 +849,11 @@ if (process.argv[2] === 'read-committed-source-update') {
       await resumed.close();
 
       const traffic = org.seen.length;
-      const cold = await open();
+      const cold = await open(transport === 'local' ? 'https' : 'local');
       const restored = await cold.client.attach(run.ref);
       assert.deepEqual(restored.ref, run.ref);
       assert.deepEqual(await restored.status(), state);
-      assert.deepEqual(await restored.result('answer').all(), ids.map(id => ({id})));
+      await verifyResult(restored, state);
       await cold.close();
       assert.equal(org.seen.length, traffic);
       await assertNoLegacyModelDatabases(directory);

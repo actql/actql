@@ -114,12 +114,8 @@ async function resumesPartialApply(t: TestContext, reopenBeforeExpiry: boolean, 
   for (const [key, original] of receiptBeforeReopen) assert.deepEqual(receipts.get(key), original);
 }
 
-test('a restart after a partial apply sends only the unsent rows', {timeout: 25_000},
-  t => resumesPartialApply(t, false));
 test('a restart before the approved Effect lease ends resumes the unsent row at expiry', {timeout: 25_000},
   t => resumesPartialApply(t, true));
-test('HTTPS restart after a partial apply sends only the unsent Salesforce row', {timeout: 25_000},
-  t => resumesPartialApply(t, false, {https: true}));
 test('HTTPS restart after the approval deadline sends only the unsent Salesforce row', {timeout: 25_000},
   t => resumesPartialApply(t, false, {https: true, checkpointTtlMs: 3_000}));
 

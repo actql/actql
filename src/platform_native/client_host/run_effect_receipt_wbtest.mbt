@@ -375,12 +375,13 @@ test "Native original receipt persists common terminal and exact replay across r
   let (receipt, terminal) = receipt_test_settle(
     journal, dispatch, preview, locator, key, basis,
   ).unwrap()
+  let receipt_cid = @publication.publication_contract_identity(receipt)
+  let saved_bytes = database
+    .read("client_effect_row_receipt", receipt_cid)
+    .unwrap()
   assert_eq(@effect.effect_ledger_entry_state_code(terminal), 2)
   assert_eq(terminal.attempt_sequence, 1L)
-  assert_eq(
-    terminal.outcome_receipt_cid,
-    Some(@publication.publication_contract_identity(receipt)),
-  )
+  assert_eq(terminal.outcome_receipt_cid, Some(receipt_cid))
   guard journal.lookup(dispatch.request, true) is Ok(Retained(after)) else {
     fail("Run missing")
   }
@@ -435,6 +436,11 @@ test "Native original receipt persists common terminal and exact replay across r
     @publication.publication_contract_json(restored.0),
     @publication.publication_contract_json(receipt),
   )
+  let retained_bytes = database
+    .read("client_effect_row_receipt", receipt_cid)
+    .unwrap()
+  assert_eq(retained_bytes.revision, saved_bytes.revision)
+  assert_eq(retained_bytes.body, saved_bytes.body)
   guard journal.lookup(dispatch.request, true) is Ok(Retained(observed)) else {
     fail("Run missing")
   }
