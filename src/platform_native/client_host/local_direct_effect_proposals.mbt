@@ -478,7 +478,7 @@ pub fn prepare_native_local_direct_effect_proposals(
   // The compact Values row bound is independent of the static dependency
   // bodies and the Result Manifest. Use the existing Effect admission policy
   // for those CREATE originals; construction still quotes their actual extent.
-  let (metadata_nodes, metadata_depth) = if first.is_source_free_create() {
+  let (metadata_nodes, metadata_depth) = if first.is_source_free_file_values(plan) {
     (effect_limits.max_admission_nodes, effect_limits.max_admission_depth)
   } else {
     (wire.max_nodes, wire.max_depth)
@@ -594,7 +594,7 @@ pub fn prepare_native_local_direct_effect_proposals(
     }
     None => {
       guard direct._retained_values_publication is Some(_) &&
-        first.is_source_free_create() &&
+        first.is_source_free_file_values(plan) &&
         unit == 0 &&
         captured_import is None else {
         raise NativeLocalEffectProposalStop::InvocationUnavailable

@@ -123,7 +123,7 @@ export function configuredHttpsSite(runtime: ConfiguredHttpsSiteRuntime, ports?:
       const publication = checked(original.prepare_publication(environment.admitted, environment.wire));
       completeInstalledSourceInitialization(services, input, publication, environment.wire, environment);
       if (source === undefined && effect !== undefined) {
-        const access = installedRowEffectAdoptedMappingAccess(effect);
+        const access = installedRowEffectAdoptedMappingAccess(effect, true);
         if (access !== undefined) effectMaterial = {input, checker: environment.admitted, publication, access,
           prepareManagedPlan: effect.prepareManagedPlan};
       }

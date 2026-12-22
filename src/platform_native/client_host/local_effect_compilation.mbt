@@ -66,9 +66,22 @@ pub fn NativeLocalEffectCompilation::matches_model_work_before_store(
 pub fn NativeLocalEffectCompilation::is_source_free_create(self : Self) -> Bool {
   self._retained_models.is_empty() &&
   self._retained_sources.is_empty() &&
-  native_local_effect_source_free_create(self.allowed)
+  native_local_effect_source_free_operation(self.allowed, "create")
 }
 
+///|
+fn NativeLocalEffectCompilation::is_source_free_file_values(
+  self : Self,
+  plan : @local.ClientInstalledEffectManagedPlan,
+) -> Bool {
+  self.is_source_free_create() ||
+  (
+    @local.installed_effect_managed_plan_has_host_input(plan) &&
+    self._retained_models.is_empty() &&
+    self._retained_sources.is_empty() &&
+    native_local_effect_source_free_operation(self.allowed, "update")
+  )
+}
 ///|
 pub fn native_local_effect_request_identity(
   preparation : NativeClientSubmittedPreparation,
@@ -281,9 +294,10 @@ pub fn NativeLocalEffectCompilation::prepare_file_model_demand(
 }
 
 ///|
-/// Select a source-free CREATE using the checked plan.
-fn native_local_effect_source_free_create(
+/// Select one exact source-free Effect operation using the checked plan.
+fn native_local_effect_source_free_operation(
   allowed : @host.ClientEffectAllowedRun,
+  kind : String,
 ) -> Bool {
   let prepared = @host.client_effect_compilation_owner(allowed.compilation)
   let candidate = @host.prepared_client_effect_computation_candidate(prepared)
@@ -302,7 +316,7 @@ fn native_local_effect_source_free_create(
   @host.prepared_client_effect_serialization_occurrences(prepared).is_empty() &&
   @syntax.effect_header_count(headers) == 1 &&
   @syntax.effect_header_at(headers, 0) is Some(header) &&
-  @syntax.effect_header_kind(header) == "create"
+  @syntax.effect_header_kind(header) == kind
 }
 
 ///|

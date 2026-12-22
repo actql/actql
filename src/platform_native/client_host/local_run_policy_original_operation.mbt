@@ -574,6 +574,7 @@ pub fn NativeLocalEffectCompilation::accept_in_original_read(
   retention : @publication.PublicationContract,
   issued_at : String,
   now : Double,
+  registered_plan~ : @local.ClientInstalledEffectManagedPlan? = None,
 ) -> Result[
   Result[
     NativeClientSubmittedIntentRecord,
@@ -592,7 +593,9 @@ pub fn NativeLocalEffectCompilation::accept_in_original_read(
     retention,
     issued_at,
     now,
-    source_free=self.is_source_free_create(),
+    source_free=registered_plan
+      .map(plan => self.is_source_free_file_values(plan))
+      .unwrap_or_else(() => self.is_source_free_create()),
   )
 }
 

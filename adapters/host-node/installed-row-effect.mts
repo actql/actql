@@ -468,9 +468,23 @@ function adoptedCreateRecovery(owner: Owner) {
   return {target, driver, extent, physicalExtent, checkExtent, confirmationExtent};
 }
 
-export function installedRowEffectAdoptedMappingAccess(adapter: object) {
+export function installedRowEffectAdoptedMappingAccess(adapter: object, captureUpdate = false) {
   const owner = rowInstallations.get(adapter);
-  if (owner === undefined || !('connection' in owner) || adoptedCreateRecovery(owner) === undefined) return undefined;
+  if (owner === undefined || !('connection' in owner)) return undefined;
+  if (adoptedCreateRecovery(owner) === undefined) {
+    const {owned, moon, installed, managedPlanRecipes} = owner;
+    const recipe = managedPlanRecipes?.update;
+    const write = selectInstalledEffectCredentialOperation(moon, recipe, 'write');
+    const operation = write === undefined ? undefined : recipe?.rowOperations[write.operationIndex]?.operation;
+    if (!captureUpdate || installed.length !== 1 ||
+        !installed[0].rules.some(rule => rule.effect_kind === 'update') ||
+        !createTargetLoans.has(owner) || owned.describe === undefined || owned.observeTargets === undefined ||
+        owned.recoveryEntry === undefined || typeof owned.recoverRegisteredUpdate !== 'function' ||
+        owned.describeOperation === undefined || owned.targetRead === undefined || operation === undefined ||
+        !installedEffectRegisteredUpdateRecipe(moon, recipe, {
+          describe: owned.describeOperation, target: owned.targetRead.operation, write: operation,
+        })) return undefined;
+  }
   return installedRowEffectMappingAccess(adapter);
 }
 

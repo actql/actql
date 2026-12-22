@@ -55,7 +55,7 @@ pub fn NativeLocalEffectPreview::prepare_direct_effect_dependencies(
   let limits = @host.client_standard_effect_computation_limits().effects
   let combined = proposals._retained_combined_source_unit
   let values_scope = if combined is None {
-    guard first.is_source_free_create() &&
+    guard first.is_source_free_file_values(plan) &&
       direct._retained_values_publication is Some(publication) &&
       proposals.members is [entry] &&
       entry._retained_artifact is Some(artifact) &&
@@ -82,7 +82,7 @@ pub fn NativeLocalEffectPreview::prepare_direct_effect_dependencies(
     Int64::max(construction.workspace, measuring),
   )
   .require_native_local_preview_proposal(report)
-  // Values CREATE has no checked Source policy. Its immutable installation
+  // Source-free Values has no checked Source policy. Its immutable installation
   // already owns the one policy body retained at original Run acceptance.
   let values_policy = if values_scope is Some(_) {
     guard values_installation is Some(_) else {

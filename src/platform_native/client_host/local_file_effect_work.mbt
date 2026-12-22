@@ -302,7 +302,7 @@ fn NativeLocalFileEffectWork::save_review_in_original_read(
       (
         proposals._retained_combined_source_unit is Some(_) ||
         (
-          self.first.is_source_free_create() &&
+          self.first.is_source_free_file_values(self._retained_plan) &&
           self.direct_sources is Some(direct) &&
           direct._retained_values_publication is Some(_)
         )

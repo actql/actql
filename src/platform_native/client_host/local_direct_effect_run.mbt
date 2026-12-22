@@ -372,6 +372,7 @@ fn NativeLocalEffectCompilation::accept_file_work_in_original_read(
   submission : NativeLocalFileEffectSubmission,
   max_bytes : Int32,
   open_store : () -> (NativeLocalStoreOperation, @publication_store.Store) raise Error,
+  registered_plan~ : @local.ClientInstalledEffectManagedPlan? = None,
 ) -> (
   NativeClientSubmittedIntentRecord,
   NativeLocalStoreOperation,
@@ -386,6 +387,7 @@ fn NativeLocalEffectCompilation::accept_file_work_in_original_read(
       installation.retention,
       submission.issued_at,
       submission.now,
+      registered_plan~,
     ) {
     Ok(Ok(value)) => value
     Ok(Err(issue)) =>
@@ -615,6 +617,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_direct_in_original_read(
     submission,
     max_bytes,
     ports.open_store,
+    registered_plan=registered.map(_ => self._retained_plan),
   )
   let current = () => {
     self.read_lifetime.is_live() &&
