@@ -509,6 +509,8 @@ pub fn open_native_local_packaged_runtime_in_original_read((@installed_arena_con
 
 pub fn[I] prepare_file_effect_http_model_graph(@client_local_host.ClientRequestPreparation[I], I, @run_publication_host.ClientInferOccurrence, NativeModelHttpExecution, NativeModelHttpInstallation, @client_local_host.ClientInstalledSequenceContracts) -> Result[NativeLocalEffectModelInput, NativeLocalFileEffectModelPlanIssue]
 
+pub fn[I] prepare_file_effect_model_graph(@client_local_host.ClientRequestPreparation[I], I, @run_publication_host.ClientInferOccurrence, @check_environment.ModelExecutionContract, NativeLocalEffectModelProvider, @client_local_host.ClientInstalledSequenceContracts) -> Result[NativeLocalEffectModelInput, NativeLocalFileEffectModelPlanIssue]
+
 pub fn prepare_local_project_file_declaration(String, String, String, String, String, previous_writable_sources? : Array[LocalProjectMockSourceDeclaration]?, fund_ordered? : ((@execution_relation.ExecutionCapacity) -> Bool)?) -> Result[LocalProjectMockSourceDeclaration, NativeLocalFileSourceDeclarationIssue]
 
 pub fn[I] prepare_native_client_authored_request_input(@client_local_host.ClientRequestPreparation[I], I, @run_publication_host.ClientSubmittedIntent, @program_check.CheckEnvironment, @client_source_publication.PreparedPublishedQueryEnvironment, verify_request_value_policy? : ((String) -> String?)?, values_max_rows? : Int32?, with_authoring? : Bool) -> Result[(NativeClientSubmittedPreparation, NativeClientSubmittedRequestBody, (@run_publication_host.ClientLocalNormalization, @run_publication_host.ClientAuthoringContextPreparation)?), NativeClientSubmittedPreparationIssue]

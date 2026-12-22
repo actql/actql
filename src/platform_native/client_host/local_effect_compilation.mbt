@@ -472,7 +472,29 @@ pub fn[I] prepare_file_effect_http_model_graph(
   installation : NativeModelHttpInstallation,
   contracts : @local.ClientInstalledSequenceContracts,
 ) -> Result[NativeLocalEffectModelInput, NativeLocalFileEffectModelPlanIssue] {
-  guard native_local_effect_model_selection_storage(1, mock_work=false)
+  prepare_file_effect_model_graph(
+    parent,
+    input,
+    occurrence,
+    execution.execution_contract(),
+    HttpModel(installation),
+    contracts,
+  )
+}
+
+///|
+pub fn[I] prepare_file_effect_model_graph(
+  parent : @local.ClientRequestPreparation[I],
+  input : I,
+  occurrence : @host.ClientInferOccurrence,
+  execution : @environment.ModelExecutionContract,
+  provider : NativeLocalEffectModelProvider,
+  contracts : @local.ClientInstalledSequenceContracts,
+) -> Result[NativeLocalEffectModelInput, NativeLocalFileEffectModelPlanIssue] {
+  guard native_local_effect_model_selection_storage(
+      1,
+      mock_work=provider is MockModel(_, _),
+    )
     is Some(caller_material) else {
     return Err(Bounds)
   }
@@ -480,7 +502,7 @@ pub fn[I] prepare_file_effect_http_model_graph(
     parent,
     input,
     occurrence,
-    execution.execution_contract(),
+    execution,
     contracts,
     manifests=native_local_request_compilation_manifests(),
     compilation_limits=@host.client_standard_pure_compilation_limits(),
@@ -491,5 +513,5 @@ pub fn[I] prepare_file_effect_http_model_graph(
   guard @infer.prepared_composed_bounds(occurrence, graph) is Ok(limits) else {
     return Err(Bounds)
   }
-  Ok({ graph, provider: HttpModel(installation), _retained_limits: limits, })
+  Ok({ graph, provider, _retained_limits: limits, })
 }

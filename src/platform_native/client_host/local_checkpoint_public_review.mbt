@@ -15,7 +15,7 @@ pub fn NativeLocalJournalCapture::read_checkpoint_public_review_in_original_read
     authority.belongs_to_original_run_read(self) else {
     return Err("CheckpointReviewDenied")
   }
-  let effect_reader = self.effect_review_reader_selected(authority.principal)
+  let effect_reader = self.effect_review_reader_selected(authority)
   let model_limit = match self.select_model_public_review_limit(authority) {
     Ok(limit) => limit
     Err(issue) => return checkpoint_public_review_response(Err(issue))

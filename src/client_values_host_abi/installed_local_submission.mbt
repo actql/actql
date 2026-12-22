@@ -445,7 +445,13 @@ fn InstalledLocalSubmission::prepare(
       let installed = match file_sources {
         Some(files) =>
           !files.effect_writes.is_empty() &&
-          (infer_count == Some(0) || (infer_count == Some(1) && model_http))
+          (
+            infer_count == Some(0) ||
+            (
+              infer_count == Some(1) &&
+              (model_http || journal.sdk_mock_project_selected())
+            )
+          )
         None => self.effect_mapping is Some(_) && infer_count == Some(0)
       }
       if !installed {

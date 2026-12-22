@@ -198,6 +198,30 @@ pub fn NativeLocalFileRun::prepare_adopted_source_context(
     }
     let declarations = native_local_project_file_sources(mock.sources, None)
     self.declarations = Some(declarations)
+    if mock.sources.any(source => !source._retained_writes.is_empty()) {
+      guard runtime.manifest() is Ok(manifest) else {
+        return Err(OriginalUnavailable)
+      }
+      let runtime_cid = native_local_file_effect_runtime_cid(manifest)
+      for source in mock.sources {
+        if source._retained_writes.is_empty() {
+          continue
+        }
+        match
+          journal.prepare_file_installation_ports(
+            source,
+            principal,
+            include_listings=false,
+            effect_runtime_cid=Some(runtime_cid),
+          ) {
+          Ok((_, writes)) => declarations.effect_writes.append(writes)
+          Err(Authority(issue)) => return Err(Authority(issue))
+          Err(Source(issue) | Listing(issue)) =>
+            return Err(DeclarationRow(issue))
+          Err(_) => return Err(Installation)
+        }
+      }
+    }
     return declarations
       .prepare_check_environment(context.environment)
       .bind(environment => {

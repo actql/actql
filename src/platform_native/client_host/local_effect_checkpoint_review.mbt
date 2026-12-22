@@ -1,12 +1,23 @@
 ///|
 fn NativeLocalJournalCapture::effect_review_reader_selected(
   self : Self,
-  principal : String,
+  authority : NativeLocalPolicyAuthority,
 ) -> Bool {
-  self.opening is JournalAcquired(host) &&
-  host.session.retained_product is Some(opening) &&
-  opening.operator_settings is Some(_) &&
-  opening.effect_review_readers.contains(principal)
+  guard self.opening is JournalAcquired(host) else { return false }
+  if host.session.retained_product is Some(opening) &&
+    opening.operator_settings is Some(_) {
+    return opening.effect_review_readers.contains(authority.principal)
+  }
+  // Built-in Mock startup selects the same default Preview reader as the
+  // Native operator bootstrap. The scoped read still checks the current
+  // Account, original Run and checkpoint before disclosing its stored body.
+  let (principal, connection) = @host.client_local_product_default_control()
+  self.sdk_mock_project_selected() &&
+  host.session.configuration.bootstrap_profile() ==
+  Some(@authorization.local_mock_profile_identity()) &&
+  host.session.configuration.account_id() == principal &&
+  authority.principal == principal &&
+  authority.connection == connection
 }
 
 ///|

@@ -81,11 +81,13 @@ async fn InstalledLocalSubmission::run_file_effect(
         }
       None => []
     }
+    let mock = journal.sdk_mock_project_selected()
     let models = if @host.prepared_client_effect_infer_count(prepared) ==
       Some(0) {
       []
     } else {
-      guard runtime.has_model_http_transport() && !source_inputs.is_empty() else {
+      guard (mock || runtime.has_model_http_transport()) &&
+        !source_inputs.is_empty() else {
         return Err(UnsupportedProfile)
       }
       let occurrence = require_installed_local_submission(
@@ -95,16 +97,28 @@ async fn InstalledLocalSubmission::run_file_effect(
           )
         }),
       )
-      let (model_execution, model_installation) = require_installed_local_submission(
-        journal
-        .select_file_effect_http_model(runtime, configured, occurrence)
-        .map_err(installed_local_file_effect_model_plan_issue),
+      let (model_execution, provider) = require_installed_local_submission(
+        if mock {
+          journal
+          .prepare_sdk_mock_model_occurrence(
+            occurrence,
+            @host.client_local_model_task_limits(),
+          )
+          .map_err(issue => ModelWork(issue))
+        } else {
+          journal
+          .select_file_effect_http_model(runtime, configured, occurrence)
+          .map(pair => {
+            (pair.0.execution_contract(), @installed_host.HttpModel(pair.1))
+          })
+          .map_err(installed_local_file_effect_model_plan_issue)
+        },
       )
       [
         require_installed_local_submission(
           self.with_request_preparation(journal, () => {
-            @installed_host.prepare_file_effect_http_model_graph(
-              parent, input, occurrence, model_execution, model_installation, contracts,
+            @installed_host.prepare_file_effect_model_graph(
+              parent, input, occurrence, model_execution, provider, contracts,
             ).map_err(installed_local_file_effect_model_plan_issue)
           }),
         ),
@@ -145,6 +159,35 @@ async fn InstalledLocalSubmission::run_file_effect(
     }
     let (work, managed) = require_installed_local_submission(
       self.with_request_preparation(journal, () => {
+        if models is [selected] &&
+          selected.provider is MockModel(profile, provider) {
+          guard first.model_compiled is Some(compiled) &&
+            self.model.work.is_empty() else {
+            return Err(Configuration)
+          }
+          let (principal, _) = policy.subjects()
+          match
+            @installed_host.prepare_native_client_mock_model_work(
+              journal,
+              first.request,
+              compiled,
+              first.definition,
+              selected.graph,
+              profile,
+              provider,
+              selected._retained_limits,
+              principal,
+              installation.namespace_id,
+              () => {
+                @values.epoch_milliseconds_timestamp(
+                  @env.now().to_double().to_int64(),
+                ).unwrap_or(observed_at)
+              },
+            ) {
+            Ok(work) => self.model.work.push(work)
+            Err(issue) => return Err(ModelWork(issue))
+          }
+        }
         let adopted = try {
           match sources {
             Some(files) =>
@@ -305,7 +348,11 @@ async fn InstalledLocalSubmission::run_file_effect(
       _ => None
     }
     let model : @installed_host.NativeLocalFileEffectModelPorts = {
-      files: None,
+      files: if mock {
+        sources.bind(files => files.listings)
+      } else {
+        None
+      },
       adoption_cid: host.adoption_cid(),
       models: self.model.work,
       await_io: async fn(work, operation, _) raise Error {
