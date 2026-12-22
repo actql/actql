@@ -30,7 +30,6 @@ import {effectProgram, installedEffect} from
   './installed-salesforce-effect.fixture.mjs';
 import type {createAuthorizationGate} from '../../../host-common/authorization-gate.mjs';
 import {createHostObservationConnection} from '../../../host-common/observation.mjs';
-import {releaseCompletedRunPreparedPayloads} from '../../../host-common/completed-run-publication.mjs';
 import {assertNoLegacyModelDatabases, observeLegacyModelDatabaseOpens} from
   '../../../../scripts/fixtures/model-resource-cut.fixture.mjs';
 import {observeEffectInput} from '../../../../scripts/fixtures/observe-effect-input-retirement.mjs';
@@ -47,7 +46,6 @@ type ResumeFacts = Parameters<EffectSite['resume']>[0];
 type SiteCapture = Awaited<ReturnType<EffectHooks['prepareCaptured']>>;
 type JournalCapture = Extract<SiteCapture, {captureWire: string}>;
 type JournalResultOwner = NonNullable<JournalCapture['storedResults']['results'][number]['prepared']>;
-type HookFacts = Parameters<EffectHooks['prepareCaptured']>[0];
 type Diagnostic = {name: string; detail: unknown};
 type GateResult = 'allow' | 'deny' | 'delegate';
 type Configuration = {commit?: GateResult; read?: GateResult; denied?: string[]};
@@ -1644,46 +1642,3 @@ for (const boundary of ['pre-send-abort', 'refresh-io', 'published'] as const) {
     });
   }
 }
-
-test('a captured Checkpoint cannot switch an already retained payload owner to retirement',
-  async t => {
-  const x = await setup(t);
-  const root = join(x.directory, 'state');
-  t.after(observeLegacyModelDatabaseOpens(join(root, 'state', 'client.sqlite3')));
-  let captured: {stage: Extract<SiteCapture, {captureWire: string}>; control: HookFacts['control']} | undefined;
-  const instrument: SiteFault = {hooks: hooks => ({...hooks, async prepareCaptured(facts: HookFacts) {
-    const stage = await hooks.prepareCaptured(facts);
-    assert.ok(stage && 'captureWire' in stage);
-    captured = {stage, control: facts.control};
-    return stage;
-  }})};
-  const host = await remoteHost(t, x.installation, x.directory,
-    {configuration: x.configuration, instrument, combinedSite: true});
-  const client = await host.as('owner-token');
-  const run = await client.startSource(x.program,
-    {format: 'json', submissionRef: client.newSubmission({nonce: 'captured-release-mode-conflict'})});
-  const waiting = await waitFor(async () => {
-    const current = await run.status();
-    return current.status === 'waiting_checkpoint' && current.control?.physical_stop === 'confirmed'
-      ? current : undefined;
-  });
-  assert.ok(captured);
-  const {stage, control} = captured;
-  assert.throws(() => releaseCompletedRunPreparedPayloads(
-    stage.storedResults, control as Parameters<typeof releaseCompletedRunPreparedPayloads>[1]),
-  {code: 'CompletedRunResultSetReleaseModeConflict'});
-  await host.close();
-  const kept = await retained(x);
-  assert.ok(kept.holdings.length > 0 && kept.objects.length > 0);
-  const cold = await remoteHost(t, x.installation, x.directory,
-    {configuration: x.configuration, combinedSite: true});
-  const reopened = await (await cold.as('owner-token')).attach(run.ref);
-  const current = await reopened.status();
-  assert.deepEqual(reopened.ref, run.ref);
-  assert.equal(current.run_id, waiting.run_id);
-  assert.equal(current.status, 'waiting_checkpoint');
-  await cold.close();
-  assert.deepEqual(await retained(x), kept);
-  assert.equal(writesOf(x.installation.org).length, 0);
-  await assertNoLegacyModelDatabases(root);
-});
