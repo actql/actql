@@ -303,8 +303,8 @@ fn NativeClientRunRecord::work_control(
 }
 
 ///|
-// Replace the same Submission's observation. The first acknowledged physical
-// stop also advances the original Run's control revision in this Write.
+// Replace the same Submission's observation. An acknowledged physical stop
+// that changes current control advances the original Run in this Write.
 fn NativeClientRunJournal::retain_run_state_locked(
   self : NativeClientRunJournal,
   original : NativeClientSubmittedIntentRecord,
@@ -318,6 +318,7 @@ fn NativeClientRunJournal::retain_run_state_locked(
   model_unknown~ : (String, String)? = None,
   control~ : @publication.RunControlFacts? = None,
   advance_stop_revision~ : Bool = true,
+  supersede_producer_stop~ : Bool = false,
 ) -> Result[NativeClientSavedRunState, NativeClientRunJournalIssue] {
   guard self.transaction_active else { return Err(CustodyLost) }
   if (manifest is Some(_) && model_failure is Some(_)) ||
@@ -337,7 +338,11 @@ fn NativeClientRunJournal::retain_run_state_locked(
   }
   let advance_stop = advance_stop_revision &&
     control is Some({ physical_close_confirmed: true, .. }) &&
-    !(original.restored_state_original is Some({ control: Some((_, true)), .. }))
+    (
+      supersede_producer_stop ||
+      !(original.restored_state_original
+      is Some({ control: Some((_, true)), .. }))
+    )
   let control = if advance_stop {
     guard control is Some(facts) && facts.revision < 2147483647 else {
       return Err(CapacityExceeded)

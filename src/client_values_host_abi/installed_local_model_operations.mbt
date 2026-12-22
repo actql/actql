@@ -133,6 +133,8 @@ async fn InstalledLocalSdkLease::reconcile_original_run(
         now(),
         configured_reviewer,
       ) {
+      Ok(RecoveredCancelledEffect(saved)) =>
+        return installed_local_project_saved_status(saved)
       Ok(ResumeEffect(target)) =>
         return self.drive_original_effect_target(target, now, site, configured_reviewer)
           .bind(installed_local_project_saved_status)

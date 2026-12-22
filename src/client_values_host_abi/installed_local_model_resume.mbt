@@ -2,6 +2,7 @@
 priv enum InstalledLocalReconciliation {
   ResumeModel(@installed_host.NativeLocalCheckpointSelection)
   ResumeEffect(@installed_host.NativeLocalCheckpointSelection)
+  RecoveredCancelledEffect(@installed_host.NativeClientSavedRunState)
 }
 
 ///|
@@ -17,8 +18,8 @@ fn select_installed_local_reconciliation(
     None => Some(lease.connection)
   }
   with_installed_checkpoint_store(lease.original, attached, (
-    _,
-    _,
+    original,
+    work,
     journal,
     runtime,
   ) => {
@@ -34,6 +35,14 @@ fn select_installed_local_reconciliation(
     guard policy.sdk_publication_store() is Some(installation) &&
       installation.namespace_id == reference.namespace_id else {
       return Err(Adoption(CustodyLost))
+    }
+    match
+      recover_cancelled_effect_before_claim(
+        original, work, journal, runtime, policy, installation, reference, now,
+      ) {
+      Ok(Some(saved)) => return Ok(RecoveredCancelledEffect(saved))
+      Ok(None) => ()
+      Err(issue) => return Err(issue)
     }
     let (principal, connection) = policy.subjects()
     journal
@@ -51,6 +60,75 @@ fn select_installed_local_reconciliation(
         @checkpoint.EffectSet => Ok(ResumeEffect(selected))
         _ => Err(Adoption(CustodyLost))
       }
+    })
+  })
+}
+
+///|
+/// Select the accepted cancellation under the current RunRead before opening
+/// the Store or constructing an Effect continuation.
+fn recover_cancelled_effect_before_claim(
+  original : InstalledLocalRuntime,
+  work : InstalledLocalCheckpointAnswerWork,
+  journal : @installed_host.NativeLocalJournalCapture,
+  runtime : @installed_host.NativeLocalPackagedRuntime,
+  policy : @installed_host.NativeLocalRunPolicyBinding,
+  installation : @client.ClientLocalRunInstallationData,
+  reference : InstalledLocalRunRef,
+  now : Double,
+) -> Result[
+  @installed_host.NativeClientSavedRunState?,
+  InstalledLocalRuntimeIssue,
+] {
+  let (principal, connection) = policy.subjects()
+  guard journal.admit_run_read_in_original_read(principal, connection)
+    is Ok(authority) &&
+    authority.run_read_scope() == reference.scope else {
+    return Ok(None)
+  }
+  let (run, names) = match
+    journal.select_cancelled_effect_save_in_original_read(
+      authority,
+      reference.definition_cid,
+      reference.namespace_id,
+      pending_only=true,
+    ) {
+    Ok(Some(value)) => value
+    Ok(None) => return Ok(None)
+    Err(issue) => return Err(Adoption(issue))
+  }
+  guard @values.epoch_milliseconds_timestamp(now.to_int64()) is Some(at) &&
+    journal.original_host() is Some(host) else {
+    return Err(Adoption(CustodyLost))
+  }
+  work.with_store(original, runtime, journal, installation, store => {
+    guard work.publication_store.operation is Some(operation) else {
+      return Err(Adoption(OriginalResourceScopePending))
+    }
+    host
+    .bind_original_run_publisher(
+      operation,
+      principal,
+      connection,
+      run.request(),
+      run.definition(),
+      policy.run_installation_name(),
+      store,
+      journal_operation=Some(operation),
+      sdk_policy=Some(policy),
+    )
+    .map_err(issue => Submission(Publisher(issue)))
+    .bind(publisher => {
+      journal
+      .retain_recovered_cancelled_effect_save_in_original_read(
+        publisher,
+        run,
+        names,
+        at,
+        pending_only=true,
+      )
+      .map(saved => Some(saved))
+      .map_err(issue => Adoption(issue))
     })
   })
 }

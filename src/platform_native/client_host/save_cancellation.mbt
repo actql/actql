@@ -206,6 +206,30 @@ pub fn NativeLocalJournalCapture::finish_cancelled_local_values_in_original_read
 }
 
 ///|
+priv enum CancelledEffectSaveRecovery {
+  PendingEffectOnly
+  PendingOrEnteredEffect
+}
+
+///|
+fn retained_cancelled_save_terminal(
+  submitted : NativeClientSubmittedIntentRecord,
+  run : NativeClientRunRecord,
+) -> NativeClientSavedRunState? {
+  guard submitted.restored_state_original is Some(saved) &&
+    saved.original.is_unpublished_terminal() else {
+    return None
+  }
+  Some({
+    original: Some(saved.original),
+    checkpoint_terminal: false,
+    state_wire: saved.original.state_wire(),
+    control_revision: run.revision,
+    cancellation_requested: run.cancellation_requested(),
+  })
+}
+
+///|
 fn NativeLocalJournalCapture::retain_cancelled_save_in_original_read(
   self : Self,
   publisher : NativeLocalPublisherBinding,
@@ -219,6 +243,7 @@ fn NativeLocalJournalCapture::retain_cancelled_save_in_original_read(
   ) -> Result[Bool, NativeClientRunJournalIssue],
   require_allocated~ : Bool = false,
   model_settled~ : Bool = false,
+  effect_recovery~ : CancelledEffectSaveRecovery? = None,
 ) -> Result[NativeClientSavedRunState, NativeLocalAdoptionIssue] {
   guard self.opening is JournalAcquired(host) &&
     physical_equal(publisher.authority.host, host) &&
@@ -240,7 +265,7 @@ fn NativeLocalJournalCapture::retain_cancelled_save_in_original_read(
   let definition = @publication.publication_contract_identity(
     publisher.definition,
   )
-  let (revision, unresolved_effects) = match
+  let (revision, unresolved_effects, before_claim, terminal) = match
     self.with_original_journal_queries((actual, queries) => {
       guard physical_equal(actual, host) else { return Err(CustodyLost) }
       let operations = queries.operation_access()
@@ -252,7 +277,7 @@ fn NativeLocalJournalCapture::retain_cancelled_save_in_original_read(
           journal
           .saved_run_state_locked(reference, request, reads=Some(reads))
           .bind(pair => {
-            let run = pair.1
+            let (submitted, run) = pair
             guard run.publication_binding == Some(publisher.store_binding) &&
               run.physical_start_claimed else {
               return Err(CustodyLost)
@@ -260,7 +285,32 @@ fn NativeLocalJournalCapture::retain_cancelled_save_in_original_read(
             journal
             .confirmed_save_cancellation(run, namespace_id, reads)
             .bind(_ => observe_effects(journal, run, reads))
-            .map(unknown => (run.revision, unknown))
+            .bind(unresolved => {
+              if effect_recovery is Some(_) &&
+                cancelled_effect_before_original_resume_claim(run) {
+                if retained_cancelled_save_terminal(submitted, run)
+                  is Some(terminal) {
+                  return Ok((run.revision, unresolved, true, Some(terminal)))
+                }
+                return journal
+                  .confirm_cancelled_effect_before_save(
+                    run,
+                    submitted.restored_state_original.bind(saved => {
+                      run.checkpoint.bind(checkpoint => {
+                        saved.effect_checkpoint_stopped_revision(checkpoint)
+                      })
+                    }),
+                    namespace_id,
+                    self.max_snapshot_bytes.to_int(),
+                    reads,
+                  )
+                  .map(_ => (run.revision, false, true, None))
+              }
+              if effect_recovery is Some(PendingEffectOnly) {
+                return Err(Checkpoint(NeedsOriginalContinuation))
+              }
+              Ok((run.revision, unresolved, false, None))
+            })
           })
         },
         reads=Some(reads),
@@ -270,29 +320,35 @@ fn NativeLocalJournalCapture::retain_cancelled_save_in_original_read(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  // The same original Store owns its writer lock. A live writer or a lost
-  // cleanup acknowledgement keeps the Run at its last confirmed observation.
-  match
-    publisher.store.reclaim_cancelled_save(
-      namespace_id,
-      publisher.authority.scope,
-      @host.client_request_caller_id(request),
-      definition,
-      { wire_bytes: 65536, nodes: 8192, depth: 64, },
-    ) {
-    Ok(0) if require_allocated =>
-      if confirmed_cancelled_save_without_allocation(unresolved_effects, () => {
-          publisher.store.confirm_cancelled_save_before_allocation(
-            definition,
-            publisher.store_binding,
-          )
-        })
-        is Err(issue) {
-        return Err(issue)
-      }
-    Ok(_) => ()
-    Err(issue) => return Err(Journal(PublicationObservation(issue)))
+  if terminal is Some(saved) {
+    return Ok(saved)
   }
+  if !before_claim {
+    // The same original Store owns its writer lock. A live writer or a lost
+    // cleanup acknowledgement keeps the Run at its last confirmed observation.
+    match
+      publisher.store.reclaim_cancelled_save(
+        namespace_id,
+        publisher.authority.scope,
+        @host.client_request_caller_id(request),
+        definition,
+        { wire_bytes: 65536, nodes: 8192, depth: 64, },
+      ) {
+      Ok(0) if require_allocated =>
+        if confirmed_cancelled_save_without_allocation(unresolved_effects, () => {
+            publisher.store.confirm_cancelled_save_before_allocation(
+              definition,
+              publisher.store_binding,
+            )
+          })
+          is Err(issue) {
+          return Err(issue)
+        }
+      Ok(_) => ()
+      Err(issue) => return Err(Journal(PublicationObservation(issue)))
+    }
+  }
+
   self.with_original_journal_queries((actual, queries) => {
     guard physical_equal(actual, host) else { return Err(CustodyLost) }
     let operations = queries.operation_access()
@@ -307,15 +363,8 @@ fn NativeLocalJournalCapture::retain_cancelled_save_in_original_read(
           Ok(value) => value
           Err(issue) => return Err(issue)
         }
-        if original.restored_state_original is Some(saved) &&
-          saved.original.is_unpublished_terminal() {
-          return Ok({
-            original: Some(saved.original),
-            checkpoint_terminal: false,
-            state_wire: saved.original.state_wire(),
-            control_revision: run.revision,
-            cancellation_requested: run.cancellation_requested(),
-          })
+        if retained_cancelled_save_terminal(original, run) is Some(saved) {
+          return Ok(saved)
         }
         let facts : @host.ClientRunCancellationFacts = {
           cancellation_requested: run.cancellation_requested(),
@@ -346,6 +395,9 @@ fn NativeLocalJournalCapture::retain_cancelled_save_in_original_read(
           () => publisher.current_in_mode(true, reads=Some(reads)),
           operations~,
           control=if unresolved_effects { None } else { run.work_control(true) },
+          // Approval superseded the producer stop with unknown current
+          // control. Publish the terminal stop at a fresh Run revision.
+          supersede_producer_stop=before_claim,
         )
       },
       reads=Some(reads),
@@ -651,6 +703,107 @@ fn NativeClientRunJournal::observe_unpublished_accepted_run(
 }
 
 ///|
+/// The initial approval commit leaves a generation-zero resume intent and
+/// the base ledger. A resumed, settled, or partially dispatched Effect uses
+/// its existing recovery owner.
+fn cancelled_effect_before_original_resume_claim(
+  run : NativeClientRunRecord,
+) -> Bool {
+  run.cancellation_requested() &&
+  run.checkpoint is Some(checkpoint) &&
+  checkpoint.artifact.checkpoint.kind == @checkpoint.EffectSet &&
+  checkpoint.state.status == @publication.Resuming &&
+  checkpoint.resolution_cid is Some(_) &&
+  checkpoint.verified_wire is Some(_) &&
+  checkpoint.resume_intent_id is Some(_) &&
+  checkpoint.resume_intent ==
+  Some({
+    state: @checkpoint.ResumePending,
+    generation: 0L,
+    claimant: "",
+    lease_expires_ms: 0L,
+  }) &&
+  !checkpoint.settlement_only &&
+  checkpoint.unknown_effects.is_empty() &&
+  checkpoint.effect_ledger.is_empty()
+}
+
+///|
+/// Prove the exact stopped producer, approval, and accepted cancellation
+/// before any resume claim. There is no Save owner to clean up at this point.
+fn NativeClientRunJournal::confirm_cancelled_effect_before_save(
+  self : Self,
+  run : NativeClientRunRecord,
+  stopped_revision : Int64?,
+  namespace_id : String,
+  max_record_bytes : Int32,
+  reads : NativeClientJournalReadAccess,
+) -> Result[Unit, NativeClientRunJournalIssue] {
+  guard self.transaction_active &&
+    cancelled_effect_before_original_resume_claim(run) &&
+    run.checkpoint is Some(checkpoint) &&
+    run.cancellation_head is Some(head) &&
+    head.observed_revision == run.revision &&
+    stopped_revision is Some(waiting_revision) &&
+    waiting_revision == run.revision - 2L else {
+    return Err(Checkpoint(NeedsOriginalContinuation))
+  }
+  let artifact = checkpoint.artifact
+  let scope = @host.client_request_authority_scope_cid(run.request)
+  let index = @host.client_checkpoint_locator_key(
+    scope,
+    artifact.checkpoint.checkpoint_id,
+  )
+  let locator = match
+    (reads.read_bounded)(
+      "client_checkpoint_id_index",
+      index,
+      @host.CLIENT_CHECKPOINT_LOCATOR_BYTES.to_int64(),
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(Physical(issue))
+  }
+  guard locator.revision == 0L &&
+    @host.client_checkpoint_locator_body(
+      run.request,
+      artifact,
+      waiting_revision,
+    ) ==
+    Ok(locator.body) else {
+    return Err(CustodyLost)
+  }
+  @host.confirm_client_unsent_effect_ledger_witness(
+    run.request,
+    run.definition,
+    checkpoint,
+    (table, key) => {
+      client_journal_read(self.database, table, key, reads=Some(reads))
+    },
+    NativeClientRunJournalIssue::CustodyLost,
+  ).bind(_ => {
+    let key = @publication.publication_contract_identity(run.definition)
+    match
+      (reads.read_bounded)(
+        @publication_store.CANCELLABLE_SAVE_NAMESPACE,
+        key,
+        @publication_store.CANCELLABLE_SAVE_MAX_BYTES,
+      ) {
+      Err(@sqlite.NotFound) => ()
+      Ok(_) => return Err(CustodyLost)
+      Err(issue) => return Err(Physical(issue))
+    }
+    observe_combined_original_commit(run, namespace_id, max_record_bytes, reads).bind(committed => {
+        if committed {
+          Err(CustodyLost)
+        } else {
+          Ok(())
+        }
+      },
+    )
+  })
+}
+
+///|
 /// Read the cancelled Effect's Run and original Submission before opening the
 /// Store. This recovery entrance never constructs approval or dispatch custody.
 pub fn NativeLocalJournalCapture::select_cancelled_effect_save_in_original_read(
@@ -658,6 +811,7 @@ pub fn NativeLocalJournalCapture::select_cancelled_effect_save_in_original_read(
   authority : NativeLocalPolicyAuthority,
   definition_cid : String,
   namespace_id : String,
+  pending_only~ : Bool = false,
 ) -> Result[
   (NativeClientOriginalRunSelection, Array[String])?,
   NativeLocalAdoptionIssue,
@@ -708,7 +862,8 @@ pub fn NativeLocalJournalCapture::select_cancelled_effect_save_in_original_read(
         }
         guard run.cancellation_requested() &&
           run.checkpoint is Some(checkpoint) &&
-          checkpoint.state.status == @publication.Resuming else {
+          checkpoint.state.status == @publication.Resuming &&
+          (!pending_only || cancelled_effect_before_original_resume_claim(run)) else {
           return Ok(None)
         }
         match journal.confirmed_save_cancellation(run, namespace_id, reads) {
@@ -756,6 +911,7 @@ pub fn NativeLocalJournalCapture::retain_recovered_cancelled_effect_save_in_orig
   original : NativeClientOriginalRunSelection,
   declared_results : Array[String],
   updated_at : String,
+  pending_only~ : Bool = false,
 ) -> Result[NativeClientSavedRunState, NativeLocalAdoptionIssue] {
   guard @host.client_request_identity_relation(
       original.request,
@@ -782,6 +938,13 @@ pub fn NativeLocalJournalCapture::retain_recovered_cancelled_effect_save_in_orig
       )
     },
     require_allocated=true,
+    effect_recovery=Some(
+      if pending_only {
+        PendingEffectOnly
+      } else {
+        PendingOrEnteredEffect
+      },
+    ),
   )
 }
 

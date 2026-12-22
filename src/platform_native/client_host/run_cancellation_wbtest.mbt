@@ -1511,3 +1511,123 @@ test "Native final publication rolls back its index when save entry retirement f
   assert_true(database.read(table, key) is Err(@sqlite.NotFound))
   database.close_checked().unwrap()
 }
+
+///|
+#cfg(target="native")
+test "Native cancelled approval proves the stopped producer and pristine resume before Save" {
+  let database = epoch_test_database("cancelled-effect-before-save")
+  let (journal, request, approved) = resume_test_approved(database)
+  let artifact = approved.checkpoint.unwrap().artifact
+  let waiting_revision = approved.revision - 1L
+  let locator_key = @host.client_checkpoint_locator_key(
+    @host.client_request_authority_scope_cid(request),
+    artifact.checkpoint.checkpoint_id,
+  )
+  let locator = @host.client_checkpoint_locator_body(
+    request, artifact, waiting_revision,
+  ).unwrap()
+  match database.read("client_checkpoint_id_index", locator_key) {
+    Ok(row) => assert_eq(row.body, locator)
+    Err(@sqlite.NotFound) =>
+      assert_eq(
+        database
+        .insert("client_checkpoint_id_index", locator_key, locator)
+        .unwrap(),
+        0L,
+      )
+    Err(_) => fail("waiting Checkpoint locator unavailable")
+  }
+  let operations = standalone_journal_access(database)
+  let confirm = (run, stopped) => {
+    journal.transaction_with_reads(
+      () => {
+        journal.confirm_cancelled_effect_before_save(
+          run,
+          stopped,
+          "namespace-a",
+          65536,
+          operations.reads,
+        )
+      },
+      reads=Some(operations.reads),
+    )
+  }
+  assert_true(
+    confirm(approved, Some(waiting_revision))
+    is Err(Checkpoint(NeedsOriginalContinuation)),
+  )
+  journal.accept_fixture_cancellation(approved)
+  let cancelled = journal.retained(request).unwrap().unwrap()
+  assert_eq(cancelled.revision, waiting_revision + 2L)
+  assert_true(
+    confirm(cancelled, None) is Err(Checkpoint(NeedsOriginalContinuation)),
+  )
+  assert_true(
+    confirm(cancelled, Some(waiting_revision - 1L))
+    is Err(Checkpoint(NeedsOriginalContinuation)),
+  )
+  assert_true(confirm(cancelled, Some(waiting_revision)) is Ok(_))
+  let checkpoint = cancelled.checkpoint.unwrap()
+  let intent = checkpoint.resume_intent.unwrap()
+  let claimed = {
+    ..cancelled,
+    checkpoint: Some({
+      ..checkpoint,
+      resume_intent: Some({
+        ..intent,
+        state: @checkpoint.ResumeClaimed,
+        generation: 1L,
+      }),
+    }),
+  }
+  assert_true(
+    confirm(claimed, Some(waiting_revision))
+    is Err(Checkpoint(NeedsOriginalContinuation)),
+  )
+  let save = @publication_store.CANCELLABLE_SAVE_NAMESPACE
+  let definition = @publication.publication_contract_identity(
+    cancelled.definition,
+  )
+  let with_save = Ref(None)
+  let staged : Result[Unit, NativeClientRunJournalIssue] = journal.transaction_with_reads(
+    () => {
+      match database.insert(save, definition, b"unexpected save") {
+        Ok(0L) => ()
+        Ok(_) => return Err(Encoding)
+        Err(issue) => return Err(Physical(issue))
+      }
+      with_save.val = Some(
+        journal.confirm_cancelled_effect_before_save(
+          cancelled,
+          Some(waiting_revision),
+          "namespace-a",
+          65536,
+          operations.reads,
+        ),
+      )
+      // Return the fixture to its original Save-free state.
+      Err(CustodyLost)
+    },
+    reads=Some(operations.reads),
+  )
+  assert_true(staged is Err(CustodyLost))
+  assert_true(with_save.val is Some(Err(CustodyLost)))
+  assert_true(confirm(cancelled, Some(waiting_revision)) is Ok(_))
+  let key = @host.client_request_scope_cid(request)
+  let witness = database.read("client_effect_custody", key).unwrap()
+  journal
+  .transaction(() => {
+    database
+    .compare_exchange(
+      "client_effect_custody",
+      key,
+      witness.revision,
+      witness.body,
+    )
+    .map(_ => ())
+    .map_err(issue => Physical(issue))
+  })
+  .unwrap()
+  assert_true(confirm(cancelled, Some(waiting_revision)) is Err(CustodyLost))
+  database.close_checked().unwrap()
+}
