@@ -433,6 +433,30 @@ test "fresh Mock signing selection validates its Host original without staging a
   ).unwrap()
   let settings = product_test_field(config, ["native", "local"])
   assert_eq(
+    @canonical.stringify_value(
+      product_test_field(settings, ["effect_review_readers"]),
+      65536,
+      8192,
+      64,
+    ),
+    "[\"local-cli\"]",
+  )
+  assert_true(
+    client_native_local_finite_product_originals(
+      "/Users/operator/.actql-local",
+      "/product/lib/sqlite.bin",
+      "/product/lib/crypto.bin",
+      "2026-10-12T00:00:00.000Z",
+      product_test_assets(),
+      runtime,
+      mock=Some({
+        ..subjects,
+        account_id: "other-operator",
+        principal: "other-operator",
+      }),
+    ) is Err(UnsupportedAsset),
+  )
+  assert_eq(
     product_test_text(
       product_test_field(settings, ["initial_host_signing", "principal"]),
     ),

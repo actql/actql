@@ -436,6 +436,12 @@ fn assemble_client_native_local_product_originals(
           selected.push("material-read.json")
           selected.push("file-read.json")
         }
+        if finite_run_profile && mock is Some(subjects) {
+          let (principal, _) = client_local_product_default_control()
+          if subjects.principal == principal {
+            settings["effect_review_readers"] = product_texts([principal])
+          }
+        }
         if initial_host_signing is Some((principal, connection, resource)) {
           settings["initial_host_signing"] = product_object([
             ("principal", Json::string(principal)),
