@@ -51,7 +51,7 @@ test('packed read-opening uses the adopted entrances and retains the shared obse
   assert(rewrite.support.includes(path));
   const rewritten = rewrite(source);
   for (const input of ['adapters/connectors/local/site/root-payload-reader.mjs',
-    'adapters/host-node/local-result-authorization.mjs']) {
+    'adapters/host-node/client-http.mjs']) {
     assert(!rewrite.support.includes(input));
     assert(rewritten.includes(JSON.stringify(pathToFileURL(join(installedHost, input)).href)));
   }
