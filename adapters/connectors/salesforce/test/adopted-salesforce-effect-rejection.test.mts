@@ -12,6 +12,7 @@ import {setTimeout as sleep} from 'node:timers/promises';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import {fileURLToPath} from 'node:url';
 import {connect, type RunReference} from '@actql/node';
+import {signCheckpointAnswer, type SignedCheckpointAnswer} from '@actql/sdk';
 import {getSubmissionOutcome} from '@actql/sdk';
 import * as commonMoon from '../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import * as salesforceMoon from '../../../../_build/js/release/build/connectors/salesforce/host_node/host_node.js';
@@ -487,6 +488,22 @@ if (process.argv[2] === 'read-committed-source-update') {
         {code: 'ResultUnavailable', rowsYielded: 0});
     }
   } finally {await close();}
+} else if (process.argv[2] === 'approve-local-update-with-lost-reply') {
+  const [input] = await once(process, 'message') as [{host: UpdateHost; ref: RunReference; answer: SignedCheckpointAnswer}];
+  setDefaultCACertificates([...getCACertificates('default'), input.host.ca]);
+  const local = await openUpdateClient(input.host, 'local');
+  let dispositions: readonly string[];
+  try {
+    const run = await local.client.attach(input.ref);
+    assert.deepEqual(run.ref, input.ref);
+    const resolution = await local.client.resolveCheckpoints([input.answer]);
+    dispositions = resolution.results.map(result => result.status);
+    const state = await run.wait({signal: AbortSignal.timeout(12_000)});
+    assert.equal(state.status, 'needs_reconciliation');
+    assert.equal(state.control?.physical_stop, 'confirmed');
+  } finally {await local.close();}
+  process.send!(dispositions);
+  process.disconnect();
 } else if (process.argv[2] === 'stop-at-update-commit') {
   const [input] = await once(process, 'message') as [UpdateCut];
   const {host, at} = input;
@@ -1439,6 +1456,55 @@ if (process.argv[2] === 'read-committed-source-update') {
     }
     await close();
     assert.equal(org.seen.filter(({method}) => method === 'PATCH' || method === 'POST').length, 0);
+  });
+
+  test('Local Salesforce retains the applied UPDATE after its reply is lost and the process restarts', async t => {
+    const id = 'a00000000000001';
+    const fixture = await holdAdoptedSalesforceUpdate(t, 'update-local-lost', {
+      initialTransport: 'local', valuesIds: [id], sourceProvider: {loseReplyAfterApply: [1]},
+    });
+    const {held, hostInput, open, org, run, signer, submissionRef, writes} = fixture;
+    assert.ok(held.checkpoint);
+    const reading = await open('local');
+    const checkpoint = await updateCheckpoint(reading.client, held.checkpoint.checkpoint_id, held.checkpoint.checkpoint_cid);
+    const answer = await signCheckpointAnswer(checkpoint, 'approved', signer);
+    await reading.close();
+    assert.deepEqual(writes(), []);
+
+    const child = fork(fileURLToPath(import.meta.url), ['approve-local-update-with-lost-reply']);
+    const closed = once(child, 'close');
+    const reply = Promise.race([
+      once(child, 'message').then(([reply]) => reply),
+      closed.then(exit => {throw new Error(`Local approval process stopped before confirming closure: ${exit}`);}),
+    ]);
+    try {
+      child.send({host: hostInput, ref: run.ref, answer});
+      assert.deepEqual(await reply, ['committed']);
+      assert.deepEqual(await closed, [0, null]);
+    } finally {
+      if (child.exitCode === null && child.signalCode === null) child.kill();
+      await closed;
+    }
+    assert.equal(org.records()!.find(record => record.Id === id)?.Name, id);
+    assert.deepEqual(writes().map(({method, path, body}) => [method, path, body]), [
+      ['PATCH', `/services/data/v62.0/sobjects/${resource}/${id}`, JSON.stringify({Name: id})],
+    ]);
+    const traffic = org.seen.length;
+
+    const cold = await open('local');
+    const found = await cold.client.lookupSubmission(submissionRef);
+    assert.equal(found.kind, 'ready');
+    assert.deepEqual(found.admission.ref, run.ref);
+    const saved = await cold.client.attach(run.ref);
+    const state = await saved.reconcile();
+    assert.equal(state.status, 'needs_reconciliation');
+    assert.equal(state.control?.physical_stop, 'confirmed');
+    assert.equal(state.run_id, held.run_id);
+    assert.deepEqual((await cold.client.resolveCheckpoints([answer])).results.map(result => result.status), ['duplicate']);
+    await cold.close();
+    await verifyColdUpdate({host: hostInput, ref: run.ref, expectedRunId: held.run_id, transport: 'local',
+      status: 'needs_reconciliation', result: 'answer', physicalStop: 'confirmed'});
+    assert.equal(org.seen.length, traffic);
   });
 
   test('adopted Salesforce preserves approved decimal, timestamp and null update values across restarts', async t => {

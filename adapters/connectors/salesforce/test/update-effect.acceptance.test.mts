@@ -356,21 +356,6 @@ test('Local: held across restarts, approved, written once and never again',
     assert.equal(setup.writes().length, 1);
   });
 
-test('Local: a reply lost after the org applied the update stays unknown and is never resent',
-  async t => {
-    const setup = await readComputeEffectInstallation(t,
-      {org: {loseReplyAfterApply: [1]}});
-    const steps = await setup.embedded('update-local-lost',
-      nameProgram(setup, ['a00000000000001']), {resultName: 'answer'});
-    assert.deepEqual(await steps('submit'), {held: true});
-    assert.deepEqual(await steps('answer'), {answered: ['committed']});
-    assert.equal((await steps('resume')).status, 'needs_reconciliation');
-    assert.equal(setup.org.records()![0]!.Name, 'a00000000000001');
-    assert.equal(setup.writes().length, 1);
-    assert.equal((await steps('resume')).status, 'needs_reconciliation');
-    assert.equal(setup.writes().length, 1);
-  });
-
 test('Local: a failed close of the combined Journal after recovery is retried by the client',
   async t => {
     const setup = await readComputeEffectInstallation(t);
