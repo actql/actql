@@ -296,6 +296,67 @@ test('Local and DuckDB select the same Named Results from two DuckDB files', asy
       });
       assert.deepEqual(readPaths.slice(readsBeforePartition), [left, right]);
     });
+    await t.test('case-distinct captured Group keys and counts keep their spelling and order', async t => {
+      for (const [path, rows] of [[left, '(3, 22), (2, 11), (1, 11)'], [right, '(3, 222), (2, 111), (1, 111)']]) {
+        const database = await DuckDBInstance.create(path);
+        const connection = await database.connect();
+        try {
+          await connection.run('DELETE FROM records');
+          await connection.run(`INSERT INTO records VALUES ${rows}`);
+        } finally { connection.closeSync(); database.closeSync(); }
+      }
+      const original = JSON.parse(program);
+      const [leftSource, rightSource] = original.stages;
+      const from = (stage: string) => ({result: {stage, result: 'rows'}});
+      for (const [key, count, collision] of [['K', 'k', false], ['k', 'K', false], ['K', 'k', true]] as const) {
+        await t.test(`group by ${key} counts into ${count} (case-distinct input: ${collision})`, async () => {
+          const fields = collision ? ['K', 'k'] : [key];
+          const reference = key === 'K' ? 'left.amount' : 'right.amount';
+          const paired = {
+            id: 'paired',
+            inputs: {left: from(leftSource.id), right: from(rightSource.id)},
+            steps: [{from: 'left', join: {with: 'right', kind: 'inner',
+              on: [{left: 'id', right: 'id'}],
+              select: collision ? {K: 'left.amount', k: 'right.amount'} : {[key]: reference}}, as: 'out'}],
+            results: {rows: {from: 'out', fields}},
+          };
+          const counted = {
+            id: 'counted',
+            inputs: {pair: from(paired.id)},
+            steps: [{group: {by: [key], aggregates: {[count]: {fn: 'count'}}}, as: 'out'}],
+            results: {rows: {from: 'out', fields: [key, count]}},
+          };
+          const document = JSON.stringify({...original,
+            stages: [leftSource, rightSource, paired, counted],
+            results: {paired: {from: from(paired.id).result}, counted: {from: from(counted.id).result}}});
+          const readsBefore = readPaths.length;
+          const local = JSON.parse(await run(true, 100n, () => true, noDuckDB, document));
+          const [lower, higher] = key === 'K' ? [11, 22] : [111, 222];
+          assert.equal(local.length, 2);
+          assert.deepEqual(Object.fromEntries(local.map(({name, rows}: {name: string; rows: unknown}) =>
+            [name, rows])), {
+            counted: [{[key]: lower, [count]: 2}, {[key]: higher, [count]: 1}],
+            paired: collision ? [{K: 22, k: 222}, {K: 11, k: 111}, {K: 11, k: 111}]
+              : [{[key]: higher}, {[key]: lower}, {[key]: lower}],
+          });
+          assert.deepEqual(readPaths.slice(readsBefore), [left, right]);
+          const sql: string[] = [];
+          const offeredDuckDB = JSON.parse(await run(true, 1n, () => true,
+            (memory, rows, bytes, charge, execute, current) =>
+              physicalCompute(memory, rows, bytes, charge, (begin, command, commit) => execute(begin,
+                (...args) => {
+                  sql.push(args[0].sql);
+                  return command(...args);
+                }, commit), current), document));
+          assert.deepEqual(offeredDuckDB, local);
+          assert.deepEqual(readPaths.slice(readsBefore), [left, right, left, right]);
+          assert.equal(sql.filter(statement => /\bINNER JOIN\b/iu.test(statement)).length, 1);
+          // A fresh JOIN can emit both spellings. Importing them for Group would collide.
+          assert.equal(sql.filter(statement => /\bGROUP BY\b/iu.test(statement)).length,
+            collision ? 0 : 1, sql.join('\n'));
+        });
+      }
+    });
     await t.test('two consumers read the same bounded Nest of captured DuckDB rows', async t => {
       for (const [path, rows] of [
         [left, '(1, 1), (2, 1), (3, NULL), (4, 2)'],
