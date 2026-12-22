@@ -151,7 +151,7 @@ fn unsent_terminal_effect_successor(
 ///|
 // The live registered owner classified the refusal. Recheck the now-stopped
 // exact Run, the signed approval and the completed claim before using it.
-fn stopped_registered_authorization_refusal(
+fn stopped_registered_unsent_refusal(
   run : NativeClientRunRecord,
   checkpoint : NativeClientCheckpointRecord,
   expected : NativeClientSavedRunState,
@@ -188,19 +188,19 @@ fn stopped_registered_authorization_refusal(
 }
 
 ///|
-pub fn NativeLocalSavedEffectAnswer::has_returned_registered_authorization_refusal(
+pub fn NativeLocalSavedEffectAnswer::has_returned_registered_unsent_refusal(
   self : Self,
   stopped : NativeClientSavedRunState,
 ) -> Bool {
   self.application is None &&
   self.registered_cancellation is None &&
-  self.registered_terminal is Some(RegisteredAuthorizationRefusal(terminal)) &&
+  self.registered_terminal is Some(RegisteredUnsentRefusal(terminal)) &&
   terminal.control_revision < 9007199254740991L &&
   stopped.control_revision == terminal.control_revision + 1L
 }
 
 ///|
-pub fn NativeLocalSavedEffectAnswer::retire_returned_registered_authorization_refusal_in_original_read(
+pub fn NativeLocalSavedEffectAnswer::retire_returned_registered_unsent_refusal_in_original_read(
   self : Self,
   journal : NativeLocalJournalCapture,
   store : @publication_store.Store,
@@ -208,7 +208,7 @@ pub fn NativeLocalSavedEffectAnswer::retire_returned_registered_authorization_re
   selected : NativeLocalCheckpointSelection,
   stopped : NativeClientSavedRunState,
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
-  guard self.has_returned_registered_authorization_refusal(stopped) else {
+  guard self.has_returned_registered_unsent_refusal(stopped) else {
     return Ok(())
   }
   journal.retire_selected_terminal_effect_in_original_read(
@@ -297,7 +297,7 @@ fn NativeLocalHostConnection::select_terminal_effect_retirement(
         saved.effect_checkpoint_stopped_revision(checkpoint)
       })
       let retired = if stopped_refusal is Some(expected) {
-        stopped_registered_authorization_refusal(
+        stopped_registered_unsent_refusal(
           run, checkpoint, expected, stopped_revision,
         )
       } else {

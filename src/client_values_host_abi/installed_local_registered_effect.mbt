@@ -710,7 +710,7 @@ async fn InstalledLocalSdkLease::drive_original_effect_target(
         journal, selected, configured_reviewer,
       ) {
       Ok(Some(stopped)) => {
-        if !answer.has_returned_registered_authorization_refusal(stopped) {
+        if !answer.has_returned_registered_unsent_refusal(stopped) {
           return Ok(stopped)
         }
         // Stop is already durable. This loan keeps any pending return under
@@ -727,7 +727,7 @@ async fn InstalledLocalSdkLease::drive_original_effect_target(
               }
               work.with_store(original, runtime, journal, installation, store => {
                 answer
-                .retire_returned_registered_authorization_refusal_in_original_read(
+                .retire_returned_registered_unsent_refusal_in_original_read(
                   journal,
                   store,
                   installation.namespace_id,

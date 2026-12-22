@@ -149,8 +149,8 @@ test "acknowledged waiting Effect cancellation selects only its stopped terminal
 
 ///|
 #cfg(target="native")
-test "registered authorization retirement requires an exact stopped unsent approval" {
-  let name = "registered-authorization-retirement"
+test "registered revalidation retirement requires an exact stopped unsent approval" {
+  let name = "registered-revalidation-retirement"
   let database = epoch_test_database(name)
   let (journal, request, _) = resume_test_approved(database)
   let operations = standalone_journal_access(database)
@@ -197,7 +197,7 @@ test "registered authorization retirement requires an exact stopped unsent appro
     cancellation_requested: false,
   }
   let eligible = (candidate, witnessed_stop) => {
-    stopped_registered_authorization_refusal(
+    stopped_registered_unsent_refusal(
       saved, candidate, observation, witnessed_stop,
     )
   }
@@ -243,4 +243,53 @@ test "registered authorization retirement requires an exact stopped unsent appro
     is Err(@sqlite.NotFound),
   )
   assert_true(database.scan_after("public_index", "") is Err(@sqlite.NotFound))
+}
+
+///|
+#cfg(target="native")
+test "registered target refusal cannot close an entered row as unsent" {
+  let database = epoch_test_database("registered-revalidation-entered-row")
+  defer database.close_checked().unwrap()
+  let (journal, request, _) = resume_test_approved(database)
+  let claim = effect_row_test_claim(journal, request)
+  let (locator, key, basis) = effect_row_test_binding(request)
+  let operations = standalone_journal_access(database)
+  guard journal.record_effect_row_dispatch_with_operations(
+      claim,
+      locator,
+      key,
+      basis,
+      () => true,
+      () => 1001L,
+      operations,
+    )
+    is Ok(DispatchRecorded(dispatch)) else {
+    fail("original row dispatch missing")
+  }
+  let entered = journal.retained(request).unwrap().unwrap()
+  let checkpoint = entered.checkpoint.unwrap()
+  assert_eq(
+    checkpoint.effect_ledger.last().unwrap().cid,
+    dispatch.dispatching.cid,
+  )
+  assert_true(
+    saved_effect_unsent_refusal_successor(checkpoint, claim, 1002L)
+    is Err(CustodyLost),
+  )
+  let reads = Some(operations.reads)
+  assert_true(
+    @host.confirm_client_unsent_effect_ledger_witness(
+      request,
+      entered.definition,
+      checkpoint,
+      (table, key) => client_journal_read(database, table, key, reads~),
+      NativeClientRunJournalIssue::CustodyLost,
+    )
+    is Err(CustodyLost),
+  )
+  let unchanged = journal.retained(request).unwrap().unwrap()
+  assert_eq(unchanged.revision, entered.revision)
+  assert_true(
+    unchanged.checkpoint.unwrap().state.status is @publication.Resuming,
+  )
 }

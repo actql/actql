@@ -330,7 +330,7 @@ async fn NativeLocalSavedEffectFileWork::return_registered_effect_transfer(
 ///|
 priv enum RegisteredEffectTerminalObservation {
   RegisteredTerminalState(NativeClientSavedRunState)
-  RegisteredAuthorizationRefusal(NativeClientSavedRunState)
+  RegisteredUnsentRefusal(NativeClientSavedRunState)
 }
 
 ///|
@@ -338,8 +338,7 @@ fn RegisteredEffectTerminalObservation::state(
   self : Self,
 ) -> NativeClientSavedRunState {
   match self {
-    RegisteredTerminalState(state) | RegisteredAuthorizationRefusal(state) =>
-      state
+    RegisteredTerminalState(state) | RegisteredUnsentRefusal(state) => state
   }
 }
 
@@ -355,6 +354,7 @@ async fn[Cause] NativeLocalSavedEffectFileWork::check_registered_effect(
   rows : Array[NativeRegisteredEffectHttpRow],
   check : NativeRegisteredEffectRead[Bool, Cause],
   physical : NativeRegisteredEffectApplication[Cause],
+  untouched~ : Bool,
   first_check~ : Bool,
 ) -> Result[
   RegisteredEffectTerminalObservation?,
@@ -364,13 +364,13 @@ async fn[Cause] NativeLocalSavedEffectFileWork::check_registered_effect(
     return Err(SavedEffectAnswerResume(HostAttestationUnavailable))
   }
   let row = rows[ordinal]
-  let refuse = (authorization_before_send : Bool) => {
+  let refuse = (retire_unsent : Bool) => {
     continuation
     .retain_registered_target_refusal(operation, rows, self.receipts)
     .map(state => {
       Some(
-        if authorization_before_send {
-          RegisteredAuthorizationRefusal(state)
+        if retire_unsent {
+          RegisteredUnsentRefusal(state)
         } else {
           RegisteredTerminalState(state)
         },
@@ -397,7 +397,7 @@ async fn[Cause] NativeLocalSavedEffectFileWork::check_registered_effect(
         controlled=operation,
       ) {
       Ok(true) => ()
-      Ok(false) => return refuse(first_check)
+      Ok(false) => return refuse(untouched && first_check)
       Err(issue) => return Err(SavedEffectAnswerResume(issue))
     }
   }
@@ -422,7 +422,7 @@ async fn[Cause] NativeLocalSavedEffectFileWork::check_registered_effect(
   )
   match checked.bind(value => returned.map(_ => value)) {
     Ok(true) => Ok(None)
-    Ok(false) => refuse(false)
+    Ok(false) => refuse(untouched)
     Err(issue) => Err(SavedEffectAnswerResume(issue))
   }
 }
@@ -614,7 +614,8 @@ async fn[Cause] NativeLocalSavedEffectFileWork::check_registered_unsent(
         rows,
         check,
         physical,
-        first_check=untouched && first == 0,
+        untouched~,
+        first_check=first == 0,
       ) {
       Ok(None) => ()
       result => return result
@@ -638,7 +639,8 @@ async fn[Cause] NativeLocalSavedEffectFileWork::check_registered_unsent(
           rows,
           check,
           physical,
-          first_check=untouched && ordinal == 0 && physical.member_check is None,
+          untouched~,
+          first_check=ordinal == 0 && physical.member_check is None,
         ) {
         Ok(None) => ()
         result => return result

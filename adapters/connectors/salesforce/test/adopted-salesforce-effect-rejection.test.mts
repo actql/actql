@@ -1251,6 +1251,8 @@ if (process.argv[2] === 'read-committed-source-update') {
     const fixture = await holdAdoptedSalesforceUpdate(t, 'salesforce-unknown-stale-target',
       {withSource: true, sourceProgram: {onItemFailure: 'continue'}});
     const {directory, held, hostInput, open, org, run, writes} = fixture;
+    const captured = await capturedPayloadFiles(directory);
+    assert.ok(captured.length > 0);
     const signed = await stopAfterApproval(fixture);
     const mark = join(dirname(directory), 'unknown-stale-target.lease-expiry');
     await stopAtUpdateReceipt('https', {host: hostInput, ref: run.ref, at: 'dispatching', mark});
@@ -1283,6 +1285,7 @@ if (process.argv[2] === 'read-committed-source-update') {
     const afterRefusal = org.seen.length;
     await verifyColdUpdate({host: hostInput, ref: run.ref, expectedRunId: held.run_id,
       transport: 'local', status: 'needs_reconciliation'});
+    assert.deepEqual((await capturedPayloadFiles(directory)).filter(name => captured.includes(name)), captured);
     assert.equal(org.seen.length, afterRefusal);
     assert.deepEqual(writes(), []);
   });
@@ -1613,6 +1616,8 @@ if (process.argv[2] === 'read-committed-source-update') {
           sourceProvider: {rejectWrites: [1]}}
       : {valuesIds: ids, initialTransport: transport});
     const {directory, held, hostInput, open, org, run, submissionRef, writes} = fixture;
+    const captured = await capturedPayloadFiles(directory);
+    assert.ok(captured.length > 0);
     const result = firstRejected ? 'updates' : 'answer';
     const signed = await stopAfterApproval(fixture);
     const mark = join(dirname(directory), 'stale-target-receipt.lease-expiry');
@@ -1660,6 +1665,7 @@ if (process.argv[2] === 'read-committed-source-update') {
     assert.deepEqual(patches(), [firstPatch]);
     assert.deepEqual(org.records()!.map(({Name}) => Name), expectedRecords);
     await cold.close();
+    assert.deepEqual((await capturedPayloadFiles(directory)).filter(name => captured.includes(name)), captured);
     await assertNoLegacyModelDatabases(directory);
   });
 
@@ -1972,42 +1978,70 @@ if (process.argv[2] === 'read-committed-source-update') {
     });
   }
 
-  test('a Salesforce target changed after a Source-backed Preview is refused before any write', async t => {
-    const fixture = await holdAdoptedSalesforceUpdate(t, 'salesforce-rce-stale-preview', {withSource: true});
-    const {held, open, org, run, submissionRef, writes} = fixture;
-    const queries = () => org.seen.filter(item => item.path?.startsWith('/services/data/v62.0/query?'));
-    assert.equal(queries().length, 1);
-    org.setRecord('a00000000000003', {Name: 'changed-after-preview'});
-    const signed = await stopAfterApproval(fixture);
-    assert.deepEqual(writes(), []);
+  for (const [transport, changedBeforeApproval] of [
+    ['local', false], ['https', false], ['https', true],
+  ] as const) {
+    const boundary = changedBeforeApproval ? 'the Source-backed Preview' : 'signed approval';
+    test(`a Salesforce target changed after ${boundary} is refused before any write (${transport})`, async t => {
+      const options = {withSource: true, initialTransport: transport};
+      const installation = await installAdoptedSalesforceUpdate(t, options);
+      const before = await capturedPayloadFiles(installation.directory);
+      const fixture = await holdAdoptedSalesforceUpdate(t, 'salesforce-rce-stale-preview', options, installation);
+      const {directory, held, hostInput, open, org, run, submissionRef, writes} = fixture;
+      const captured = await capturedPayloadFiles(directory);
+      assert.notDeepEqual(captured, before);
+      const queries = () => org.seen.filter(item => item.path?.startsWith('/services/data/v62.0/query?'));
+      assert.equal(queries().length, 1);
+      const target = 'a00000000000003';
+      const name = changedBeforeApproval ? 'changed-after-preview' : 'changed-after-approval';
+      const expectedRecords = storedRecords.map(record => record.Id === target ? {...record, Name: name} : record);
+      assert.deepEqual(org.records(), storedRecords);
+      if (changedBeforeApproval) org.setRecord(target, {Name: name});
+      const signed = await stopAfterApproval(fixture);
+      assert.deepEqual(writes(), []);
+      assert.deepEqual(await capturedPayloadFiles(directory), captured);
+      assert.deepEqual(org.records(), changedBeforeApproval ? expectedRecords : storedRecords);
+      if (!changedBeforeApproval) org.setRecord(target, {Name: name});
 
-    const resumed = await open();
-    const attached = await resumed.client.attach(run.ref);
-    assert.deepEqual(attached.ref, run.ref);
-    await attached.reconcile();
-    const failed = await attached.wait({signal: AbortSignal.timeout(12_000)});
-    assert.equal(failed.status, 'failed', JSON.stringify(failed));
-    assert.equal(failed.run_id, held.run_id);
-    assert.equal(failed.result_available, false);
-    assert.deepEqual(writes(), []);
-    assert.equal(queries().length, 1);
-    assert.equal(org.records()![0]!.Name, 'record-1');
-    assert.equal(org.records()!.find(record => record.Id === 'a00000000000003')?.Name, 'changed-after-preview');
-    const traffic = org.seen.length;
-    await resumed.close();
+      const beforeRefresh = org.seen.length;
+      const resumed = await open(transport);
+      const attached = await resumed.client.attach(run.ref);
+      assert.deepEqual(attached.ref, run.ref);
+      const signal = AbortSignal.timeout(12_000);
+      const failed = await attached.reconcile({signal});
+      assert.deepEqual(await attached.wait({signal}), failed);
+      assert.equal(failed.status, 'failed', JSON.stringify(failed));
+      assert.equal(failed.run_id, held.run_id);
+      assert.equal(failed.terminal_error?.code, 'ACTQL_E_RESUME_REVALIDATION_FAILED');
+      assert.equal(failed.control?.physical_stop, 'confirmed');
+      assert.equal(failed.result_available, false);
+      assert.deepEqual(writes(), []);
+      assert.equal(queries().length, 1);
+      assert.equal(org.seen.slice(beforeRefresh).filter(({method, path}) =>
+        method === 'GET' && path === `/services/data/v62.0/sobjects/${resource}/${target}`).length, 1);
+      assert.deepEqual(org.records(), expectedRecords);
+      const traffic = org.seen.length;
+      await resumed.close();
+      assert.deepEqual(await capturedPayloadFiles(directory), before);
 
-    const cold = await open();
-    const found = await cold.client.lookupSubmission(submissionRef);
-    assert.equal(found.kind, 'ready');
-    assert.deepEqual(found.admission.ref, run.ref);
-    const saved = await cold.client.attach(run.ref);
-    assert.deepEqual(await saved.status(), failed);
-    await assert.rejects(saved.result('updates').all());
-    const replay = await cold.client.resolveCheckpoints(signed);
-    assert.deepEqual(replay.results.map(result => result.status), ['duplicate']);
-    assert.equal(org.seen.length, traffic);
-    await cold.close();
-  });
+      const coldTransport = transport === 'local' ? 'https' : 'local';
+      const cold = await open(coldTransport);
+      const found = await cold.client.lookupSubmission(submissionRef);
+      assert.equal(found.kind, 'ready');
+      assert.deepEqual(found.admission.ref, run.ref);
+      const saved = await cold.client.attach(run.ref);
+      assert.deepEqual(await saved.status(), failed);
+      assert.deepEqual(await saved.reconcile(), failed);
+      await assert.rejects(saved.result('updates').all(), {code: 'ResultUnavailable', rowsYielded: 0});
+      const replay = await cold.client.resolveCheckpoints(signed);
+      assert.deepEqual(replay.results.map(result => result.status), ['duplicate']);
+      await cold.close();
+      await verifyColdUpdate({host: hostInput, ref: run.ref, expectedRunId: held.run_id, transport: coldTransport,
+        status: 'failed', result: 'updates', code: 'ACTQL_E_RESUME_REVALIDATION_FAILED', physicalStop: 'confirmed'});
+      assert.deepEqual(await capturedPayloadFiles(directory), before);
+      assert.equal(org.seen.length, traffic);
+    });
+  }
 
   test('an adopted Salesforce UPDATE uses the target observed after Source acquisition', async t => {
     const options: UpdateOptions = {withSource: true, sourceProvider: {onQuery: () => {
