@@ -2932,6 +2932,7 @@ pub(all) enum InstalledLocalRuntimeIssue {
   FileSiteProducer(@remote_runtime.NativeRemoteRuntimeIssue)
   FileSiteListener
   CheckpointAnswer(@client_host.NativeLocalRegisteredModelAnswerIssue)
+  EffectCheckpointAnswer(@client_host.NativeLocalSavedEffectAnswerIssue)
   CheckpointAnswerUnconfirmed(InstalledLocalRuntimeIssue)
 }
 
