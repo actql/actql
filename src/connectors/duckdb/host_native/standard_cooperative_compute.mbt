@@ -123,58 +123,54 @@ async fn execute_cooperative_duckdb_task(
   let attempt = @duckdb_driver.captured_duckdb_attempt(captured)
   let require_current = () => run.accepting && current()
   run.cooperative_busy = true
-  let beginning = begin_native_strategy_task(graph, captured)
   let task_failure : Ref[NativeStrategyComputeIssue?] = Ref(None)
-  let observed = if beginning is Ok(_) {
-    physical(
-      run.database_memory_bytes,
-      transport,
-      {
-        result: plan.compute_limits.physical,
-        max_parameters: run.import_limits.max_parameters,
-        max_sql_bytes: run.import_limits.max_sql_bytes,
-        transfer_bytes: run.transfer_bytes,
-      },
-      bytes => {
-        @strategy.charge_task_execution_transfer(graph, execution, bytes)
-        is Ok(_)
-      },
-      (begin, command, commit) => {
-        for step in native_strategy_transaction_steps(plan.imports) {
-          if !require_current() {
-            task_failure.val = Some(Physical(RuntimeState))
-            return false
-          }
-          let succeeded = match step {
-            BeginTransaction => begin()
-            ImportInput(input) =>
-              execute_cooperative_compute_import(
-                input, command, require_current, task_failure,
-              )
-            ReadResult =>
-              execute_cooperative_compute_query(
-                attempt, transport, command, require_current, task_failure,
-              )
-            CommitTransaction => commit()
-          }
-          if !succeeded {
-            return false
-          }
-        }
-        true
-      },
-      require_current,
-    )
-  } else {
+  let observed = physical(
+    run.database_memory_bytes,
+    transport,
     {
-      completed: false,
-      stopped: true,
-      release: () => true,
-      primary: None,
-      rollback: None,
-      cleanup: None,
-    }
-  }
+      result: plan.compute_limits.physical,
+      max_parameters: run.import_limits.max_parameters,
+      max_sql_bytes: run.import_limits.max_sql_bytes,
+      transfer_bytes: run.transfer_bytes,
+    },
+    bytes => {
+      @strategy.charge_task_execution_transfer(graph, execution, bytes) is Ok(_)
+    },
+    (begin, command, commit) => {
+      for step in native_strategy_transaction_steps(plan.imports) {
+        if !require_current() {
+          task_failure.val = Some(Physical(RuntimeState))
+          return false
+        }
+        let succeeded = match step {
+          BeginTransaction => begin()
+          ImportInput(input) =>
+            execute_cooperative_compute_import(
+              input, command, require_current, task_failure,
+            )
+          ReadResult =>
+            execute_cooperative_compute_query(
+              attempt, transport, command, require_current, task_failure,
+            )
+          CommitTransaction => commit()
+        }
+        if !succeeded {
+          return false
+        }
+      }
+      true
+    },
+    require_current,
+    () => {
+      match begin_native_strategy_task(graph, captured) {
+        Ok(_) => true
+        Err(issue) => {
+          task_failure.val = Some(issue)
+          false
+        }
+      }
+    },
+  )
   run.cooperative_busy = false
   retain_cooperative_strategy_task(
     run.runtimes,
@@ -184,13 +180,6 @@ async fn execute_cooperative_duckdb_task(
     authority,
     observed,
   )
-  if beginning is Err(primary) {
-    return Err(
-      DuckDB(
-        Execution({ primary, rollback: None, settlement: None, cleanup: None, }),
-      ),
-    )
-  }
   guard require_current() && observed.completed && observed.stopped else {
     let primary = match task_failure.val {
       Some(issue) => issue

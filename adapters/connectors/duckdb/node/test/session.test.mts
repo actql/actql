@@ -216,6 +216,22 @@ test('a receiver failure releases its unfinished streaming result before rollbac
   assert.deepEqual(settled, [true, true]);
 });
 
+test('cooperative Compute does not open a database when its start is refused', async t => {
+  const open = t.mock.method(DuckDBInstance, 'create');
+  let starts = 0;
+  const bound = bindCooperativeDuckDBCompute(limits);
+  const observation = await bound(BigInt(limits.memoryBytes), 128, 4096, () => true,
+    async () => assert.fail('Compute commands were delivered after the start was refused'), () => true, () => {
+      starts++;
+      return false;
+    });
+  assert.equal(starts, 1);
+  assert.equal(open.mock.callCount(), 0);
+  assert.equal(observation.completed, false);
+  assert.equal(observation.stopped, true);
+  assert.equal(observation.release(), true);
+});
+
 test('cooperative Compute retains the receiver and rollback failures through physical close', async t => {
   const run = DuckDBConnection.prototype.run;
   let rollbacks = 0;
@@ -231,7 +247,7 @@ test('cooperative Compute retains the receiver and rollback failures through phy
   const observation = await bound(BigInt(limits.memoryBytes), 128, 4096, () => true, async begin => {
     assert.equal(await begin(), true);
     throw new Error('receiver refused the result');
-  }, () => true);
+  }, () => true, () => true);
   assert.equal(observation.completed, false);
   assert.equal(observation.stopped, true);
   assert.equal(observation.primary, 'receiver refused the result');

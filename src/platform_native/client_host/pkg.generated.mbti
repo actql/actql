@@ -3757,7 +3757,7 @@ pub struct NativeLocalResidentWholeSource {
 pub(all) struct NativeLocalResidentWorkInputs[Failure] {
   prepare : (NativeLocalValuesRunDefinition, NativeLocalStoreOperation, @publication_store.Store, @run_publication_host.ClientSourceDelegationOriginal?) -> Result[NativeLocalResidentSourceEntry, Failure]
   installations : Array[NativeLocalCooperativeResidentSourceInstallation]
-  compute : (async (Int64, @adapter.TransportColumnLimits, @actql/actql/connectors/duckdb/host.CooperativePhysicalBounds, (Int64) -> Bool, async (async () -> Bool noraise, async (String, Array[@adapter.PhysicalParameter], Bool, (String) -> Bool, (Int32, String) -> Bool) -> Bool noraise, async () -> Bool noraise) -> Bool noraise, () -> Bool) -> @actql/actql/connectors/duckdb/host.CooperativeComputeObservation noraise)?
+  compute : (async (Int64, @adapter.TransportColumnLimits, @actql/actql/connectors/duckdb/host.CooperativePhysicalBounds, (Int64) -> Bool, async (async () -> Bool noraise, async (String, Array[@adapter.PhysicalParameter], Bool, (String) -> Bool, (Int32, String) -> Bool) -> Bool noraise, async () -> Bool noraise) -> Bool noraise, () -> Bool, () -> Bool) -> @actql/actql/connectors/duckdb/host.CooperativeComputeObservation noraise)?
   original : NativeLocalResidentSourceRun
 }
 

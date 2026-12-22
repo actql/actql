@@ -179,6 +179,7 @@ pub fn cooperative_join_sources_fixture(
       None,
     )
     let failed_acquisition_holdings : Ref[(Int64, Int64)?] = Ref(None)
+    let attempts_before_compute = Ref(0)
     let scope = @local_host.open_local_cooperative_task_scope(
       run,
       () => true,
@@ -200,6 +201,7 @@ pub fn cooperative_join_sources_fixture(
             Err(issue) => Err(issue)
           }
         } else {
+          attempts_before_compute.val = owner.usage().attempts
           owner
           .execute_task_cooperative(task, physical_compute, current)
           .map(_ => ())
@@ -322,6 +324,23 @@ pub fn cooperative_join_sources_fixture(
           }
           return result.stringify()
         }
+        Some((task, Compute(DuckDB(Execution(_))))) => {
+          let used = owner.usage().attempts
+          let closed = owner.close() && owner.close()
+          let usage = owner.usage()
+          let refusal : Json = {
+            "failed_task": Json::number(task.to_double()),
+            "compute_attempts": Json::number(
+              (used - attempts_before_compute.val).to_double(),
+            ),
+            "attempts_preserved": Json::boolean(usage.attempts == used),
+            "closed": Json::boolean(closed),
+            "settled": Json::boolean(
+              usage.held_bytes == 0L && usage.live_reservations == 0,
+            ),
+          }
+          return refusal.stringify()
+        }
         Some((task, _)) =>
           abort("Cooperative Source or Compute failed at task \{task}")
         None => abort("The original DuckDB task scope did not finish")
@@ -386,11 +405,16 @@ pub fn cooperative_join_sources_fixture(
           abort("A stopping Work admitted a new Result export")
         }
       }
+      let used = owner.usage().attempts
       let closed = owner.close() && owner.close()
       let usage = owner.usage()
       let settled = usage.held_bytes == 0L && usage.live_reservations == 0
       let result : Json = {
         "outputs": Json(outputs),
+        "compute_attempts": Json::number(
+          (used - attempts_before_compute.val).to_double(),
+        ),
+        "attempts_preserved": Json::boolean(usage.attempts == used),
         "pending": Json::boolean(pending),
         "closed": Json::boolean(closed),
         "settled": Json::boolean(settled),

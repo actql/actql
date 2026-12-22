@@ -267,7 +267,7 @@ pub(all) enum NativeSourceStatementKind {
 }
 
 // Type aliases
-pub type CooperativeCompute = async (Int64, @adapter.TransportColumnLimits, CooperativePhysicalBounds, (Int64) -> Bool, async (async () -> Bool noraise, async (String, Array[@adapter.PhysicalParameter], Bool, (String) -> Bool, (Int32, String) -> Bool) -> Bool noraise, async () -> Bool noraise) -> Bool noraise, () -> Bool) -> CooperativeComputeObservation noraise
+pub type CooperativeCompute = async (Int64, @adapter.TransportColumnLimits, CooperativePhysicalBounds, (Int64) -> Bool, async (async () -> Bool noraise, async (String, Array[@adapter.PhysicalParameter], Bool, (String) -> Bool, (Int32, String) -> Bool) -> Bool noraise, async () -> Bool noraise) -> Bool noraise, () -> Bool, () -> Bool) -> CooperativeComputeObservation noraise
 
 pub type CooperativeComputeCommand = async (String, Array[@adapter.PhysicalParameter], Bool, (String) -> Bool, (Int32, String) -> Bool) -> Bool noraise
 

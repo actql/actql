@@ -64,6 +64,7 @@ pub type NodeCooperativeCompute = (
     NodeComputePhysicalBoundary,
   ) -> @js_async.Promise[Bool],
   () -> Bool,
+  () -> Bool,
 ) -> @js_async.Promise[NodeComputeSettlement]
 
 ///|
@@ -93,7 +94,7 @@ fn node_cooperative_compute_with_limits(
     @acquisition_host.CooperativePhysicalBounds,
   ) -> NodeCooperativeCompute,
 ) -> @acquisition_host.CooperativeCompute {
-  (memory, limits, bounds, charge, execute, current) => {
+  (memory, limits, bounds, charge, execute, current, start) => {
     let physical_failure : Ref[@publication_js.JsDeliveryValue?] = Ref(None)
     let physical_call = async fn(
       action : () -> @js_async.Promise[Bool],
@@ -136,6 +137,7 @@ fn node_cooperative_compute_with_limits(
           })
         },
         current,
+        start,
       )
     }
     match @publication_js.observe_js_operation(io) {

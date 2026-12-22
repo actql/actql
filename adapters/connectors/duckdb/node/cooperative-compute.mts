@@ -16,12 +16,16 @@ function diagnostic(cause: unknown): string | undefined {
 export function bindCooperativeDuckDBCompute(limits: SourceLimits, signal?: AbortSignal) {
   return async (memoryBytes: bigint, maxChunkRows: number, maxChunkBytes: number, charge: (bytes: bigint) => boolean,
     execute: (begin: PhysicalBoundary, command: PhysicalCommand, commit: PhysicalBoundary) => Promise<boolean>,
-    requireCurrent: () => boolean) => {
+    requireCurrent: () => boolean, start: () => boolean) => {
     let started = false;
     let stopped = false;
     const closed = () => !started || stopped;
     const accounting = {
-      started() { started = true; },
+      started() {
+        if (signal?.aborted || !requireCurrent()) throw new DuckDBTransportError('Cancelled');
+        if (!start()) throw new DuckDBTransportError('ReceiptRefused');
+        started = true;
+      },
       chargeTransfer(bytes: number) {
         if (!charge(BigInt(bytes))) throw new DuckDBTransportError('TransportBytes');
       },

@@ -73,12 +73,13 @@ pub type CooperativeComputeTransaction = async (
 
 ///|
 /// One physical connection with its own stop observation. Only the common
-/// task can supply statements or admit their output.
+/// task can admit the physical start, supply statements or admit their output.
 pub type CooperativeCompute = async (
   Int64,
   @duckdb.TransportColumnLimits,
   CooperativePhysicalBounds,
   (Int64) -> Bool,
   CooperativeComputeTransaction,
+  () -> Bool,
   () -> Bool,
 ) -> CooperativeComputeObservation noraise

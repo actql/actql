@@ -112,13 +112,13 @@ test('Local and DuckDB select the same Named Results from two DuckDB files', asy
     });
     const duckdbResultQueries: string[] = [];
     let physicalCalls = 0;
-    const result = await run(true, 1n, () => true, (memory, rows, bytes, charge, execute, current) => {
+    const result = await run(true, 1n, () => true, (memory, rows, bytes, charge, execute, current, start) => {
       physicalCalls += 1;
       return physicalCompute(memory, rows, bytes, charge, (begin, command, commit) => execute(begin,
         (...args) => {
           if (/^\s*SELECT\b/iu.test(args[0].sql)) duckdbResultQueries.push(args[0].sql);
           return command(...args);
-        }, commit), current);
+        }, commit), current, start);
     });
     // Only the filtered left branch can run in DuckDB. The JOIN followed by ORDER BY runs locally.
     assert.equal(physicalCalls, 1);
@@ -164,6 +164,34 @@ test('Local and DuckDB select the same Named Results from two DuckDB files', asy
     const deniedLocal = await run(false, 100n, () => true, noDuckDB);
     assert.equal(JSON.parse(deniedLocal), null);
     assert.deepEqual(readPaths.splice(0), [left]);
+    await t.test('cooperative Compute charges only actual physical start', async t => {
+      const cancelled = new AbortController();
+      cancelled.abort();
+      const cases = [
+        {name: 'pre-abort', compute: ports.bindCooperativeDuckDBCompute(limits, cancelled.signal), opens: 0},
+        {name: 'invalid physical preparation', compute: ports.bindCooperativeDuckDBCompute({...limits, threads: 0}), opens: 0},
+        {name: 'transfer refusal', compute: ports.bindCooperativeDuckDBCompute({...limits, maxTransportBytes: 1}), opens: 1},
+      ];
+      for (const {name, compute, opens} of cases) {
+        await t.test(name, async t => {
+          const open = t.mock.method(DuckDBInstance, 'create');
+          const readsBefore = readPaths.length;
+          let called = 0;
+          try {
+            const observed = await run(true, 1n, () => true, (...args) => {
+              called++;
+              return compute(...args);
+            });
+            const computeOpens = open.mock.calls.filter(call => call.arguments[0] === ':memory:').length;
+            assert.deepEqual({called, computeOpens}, {called: 1, computeOpens: opens});
+            assert.deepEqual(readPaths.slice(readsBefore), [left, right]);
+            assert.deepEqual(JSON.parse(observed), {
+              failed_task: 3, compute_attempts: opens, attempts_preserved: true, closed: true, settled: true,
+            });
+          } finally { open.mock.restore(); }
+        });
+      }
+    });
     await t.test('a failed DuckDB close releases the same work without executing it again', async () => {
       const observe = Promise.withResolvers<boolean>();
       const close = DuckDBInstance.prototype.closeSync;
@@ -182,14 +210,14 @@ test('Local and DuckDB select the same Named Results from two DuckDB files', asy
         }
       });
       try {
-        const result = await run(true, 1n, () => true, async (memory, rows, bytes, charge, execute, current) => {
+        const result = await run(true, 1n, () => true, async (memory, rows, bytes, charge, execute, current, start) => {
           intercept = true;
           physicalCalls += 1;
           return physicalCompute(memory, rows, bytes, charge, (begin, command, commit) => execute(begin,
             (...args) => {
               if (/^\s*SELECT\b/iu.test(args[0].sql)) queries += 1;
               return command(...args);
-            }, commit), current);
+            }, commit), current, start);
         }, program, '', () => observe.promise);
         assert.deepEqual(JSON.parse(result), {pending: true, closed: true, settled: true});
         assert.deepEqual({physicalCalls, queries, failures, closes}, {physicalCalls: 1, queries: 1, failures: 1, closes: 1});
@@ -208,7 +236,10 @@ test('Local and DuckDB select the same Named Results from two DuckDB files', asy
           return releaseCalls > 1 && result.release();
         }};
       }, program, '', async () => releaseCalls === 1);
-      assert.deepEqual(JSON.parse(observed), {outputs: JSON.parse(result), pending: true, closed: true, settled: true});
+      assert.deepEqual(JSON.parse(observed), {
+        outputs: JSON.parse(result), compute_attempts: 1, attempts_preserved: true,
+        pending: true, closed: true, settled: true,
+      });
       assert.deepEqual({physicalCalls, releaseCalls}, {physicalCalls: 1, releaseCalls: 2});
       assert.deepEqual(readPaths.slice(readsBefore), [left, right]);
     });
@@ -344,12 +375,12 @@ test('Local and DuckDB select the same Named Results from two DuckDB files', asy
           assert.deepEqual(readPaths.slice(readsBefore), [left, right]);
           const sql: string[] = [];
           const offeredDuckDB = JSON.parse(await run(true, 1n, () => true,
-            (memory, rows, bytes, charge, execute, current) =>
+            (memory, rows, bytes, charge, execute, current, start) =>
               physicalCompute(memory, rows, bytes, charge, (begin, command, commit) => execute(begin,
                 (...args) => {
                   sql.push(args[0].sql);
                   return command(...args);
-                }, commit), current), document));
+                }, commit), current, start), document));
           assert.deepEqual(offeredDuckDB, local);
           assert.deepEqual(readPaths.slice(readsBefore), [left, right, left, right]);
           assert.equal(sql.filter(statement => /\bINNER JOIN\b/iu.test(statement)).length, 1);
