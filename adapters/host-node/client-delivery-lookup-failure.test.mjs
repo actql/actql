@@ -17,10 +17,12 @@ for (const entrance of ['local', 'https']) {
       const {ref, attemptId, endpoint, admitted, faults} = saved;
       assert.equal(admitted.observation, 'host_delivery_succeeded');
       assert.deepEqual(faults.map(fault => fault.name),
-        ['lost', 'future', 'malformed', 'foreign', ...(entrance === 'https' ? ['wire'] : [])]);
+        entrance === 'https' ? ['denied', 'lost', 'future', 'malformed', 'foreign', 'wire'] : ['denied']);
       for (const fault of faults) {
         assert.equal(fault.error, true);
-        const observation = fault.name === 'lost' ? 'lookup_unavailable' : 'lookup_uninterpretable';
+        if (fault.name === 'denied') assert.equal(fault.code, 'ResultAccessDenied');
+        const observation = fault.name === 'denied' || fault.name === 'lost'
+          ? 'lookup_unavailable' : 'lookup_uninterpretable';
         const expected = {observation, summary: expectedSummaries[observation], hint,
           next: {operation: 'deliveryAttempt', ref, resultName: 'answer', attemptId,
             lookupContext: {endpoint, scopeRef: ref.authorityScopeCid}}};
@@ -41,8 +43,6 @@ for (const entrance of ['local', 'https']) {
           if (format === 'json') assert.deepEqual(JSON.parse(output).explanation, expected);
         }
       }
-      assert.equal(saved.denial.observation, 'lookup_unavailable');
-      assert.equal(saved.denial.next.attemptId, attemptId);
       assert.deepEqual(saved.restored, saved.original);
       assert.deepEqual(saved.counts, originalCounts);
       assert.equal(saved.finalStatus, 'succeeded');

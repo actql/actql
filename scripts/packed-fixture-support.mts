@@ -98,7 +98,7 @@ export function rewritePackedFixtureSource(text: string, {repository, path, supp
   if (path.endsWith('.mjs') && path !== 'scripts/owned-scratch.mjs') {
     if (path === 'adapters/host-node/client-read-opening-installed.fixture.mjs') {
       for (const relativeModule of ['../connectors/local/site/root-payload-reader.mjs',
-        './local-result-authorization.mjs', './in-process-client.mjs']) {
+        './in-process-client.mjs']) {
         const target = pathToFileURL(resolve(installedHost, 'adapters/host-node', relativeModule)).href;
         text = text.replace("new URL(" + JSON.stringify(relativeModule) + ", import.meta.url)", "new URL(" + JSON.stringify(target) + ")");
         text = text.replace("new URL('" + relativeModule + "', import.meta.url)", "new URL(" + JSON.stringify(target) + ")");

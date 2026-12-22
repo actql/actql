@@ -17,7 +17,6 @@ import {canonicalJson} from '../../packages/sdk/host-port.mjs';
 import {clientHostOperations, validClientBody} from '../../packages/client-wire/index.mjs';
 import type {WireRunRef, WireSubmissionRef} from '../../packages/client-wire/index.js';
 import type {prepareLocalPayloadReader} from '../connectors/local/site/root-payload-reader.mjs';
-import type {createLocalReadAuthorizations} from './local-result-authorization.mjs';
 import type {createClientHttpHandler} from './client-http.mjs';
 import {readDeliveryRecords, savedDeliveryRecords, savedReadAdmissions} from './fixtures/read-opening-journal.mjs';
 import {holdDeliveryTerminator} from './fixtures/installed-read-observation.mjs';
@@ -46,7 +45,7 @@ let deliveryTransactions: {before: WeakMap<DatabaseSync, ReturnType<typeof readD
   writes: ReturnType<typeof readDeliveryRecords>[]} | undefined;
 let terminalReplyLoss: {id: string; state: 'failed' | 'succeeded'} | undefined;
 let refusePayloadRead = false;
-let allow = true, physicalStarts = 0, lost = 0, readers = 0;
+let httpsAccountAvailable = true, physicalStarts = 0, lost = 0, readers = 0;
 let completionRefusals = 0;
 let conflictingWrite: DatabaseSync | undefined;
 let completionAttempt: string | undefined;
@@ -120,7 +119,8 @@ DatabaseSync.prototype.exec = function (this: DatabaseSync, sql: string) {
   return Reflect.apply(originalExec, this, [sql]);
 };
 
-if (phase !== undefined || completion !== undefined || failedReadCommitLoss || deliveryObservation !== undefined) {
+if (phase !== undefined || completion !== undefined || failedReadCommitLoss ||
+    lookupFailures || deliveryObservation !== undefined) {
   const payloads = new Set<number>();
   const {openSync, readSync, closeSync} = fs;
   mock.method(fs, 'openSync', (...args: Parameters<typeof openSync>) => {
@@ -177,9 +177,7 @@ function changedLookup(original: unknown) {
 const ingressModule = new URL('./in-process-client.mjs', import.meta.url);
 const httpModule = new URL('./client-http.mjs', import.meta.url);
 const readerModule = new URL('../connectors/local/site/root-payload-reader.mjs', import.meta.url);
-const accessModule = new URL('./local-result-authorization.mjs', import.meta.url);
-// Observe the real reader and refuse the same original authorization when
-// asked by the test. Neither hook supplies a grant, payload, or lookup result.
+// The retained transport and capacity modes use the following observer hooks.
 const fixtureKey = Symbol.for('actql.test.combined.delivery.opening');
 const fixture = globalThis as typeof globalThis & {[fixtureKey]?: object};
 fixture[fixtureKey] = {
@@ -192,10 +190,6 @@ fixture[fixtureKey] = {
         operations++;
         const reply = await installed.perform(...input);
         if (dropStatus && input[0] === 'status') throw new Error('InjectedRunObservationLoss');
-        if (lookupFault !== undefined && input[0] === 'delivery-attempt') {
-          if (lookupFault === 'lost') throw new Error('InjectedDeliveryLookupLoss');
-          return changedLookup(reply) as typeof reply;
-        }
         if ((!terminatorArmed && !reorderArmed) || input[0] !== 'read' || reply === null || typeof reply !== 'object' ||
             !('frames' in reply) || !('kind' in reply) || reply.kind !== 'rows') return reply;
         const dropEnd = terminatorArmed;
@@ -243,13 +237,6 @@ fixture[fixtureKey] = {
       }});
     };
   },
-  createLocalReadAuthorizations(original: typeof createLocalReadAuthorizations): typeof createLocalReadAuthorizations {
-    return (...args) => {
-      const selected = original(...args);
-      return Object.freeze({...selected, result: async (...input: Parameters<typeof selected.result>) =>
-        allow ? selected.result(...input) : false});
-    };
-  },
 };
 function replacement(module: URL, name: string) {
   const original = JSON.stringify(new URL('?unwrapped', module).href);
@@ -263,11 +250,8 @@ function replacement(module: URL, name: string) {
 // The Result opening and receipt cases select physical filesystem, SQLite and
 // transport boundaries. These mappings serve the other installed observations.
 const mapped = new Map<string, string>();
-if (lookupFailures || deliveryObservation !== undefined) {
-  mapped.set(accessModule.href, replacement(accessModule, 'createLocalReadAuthorizations'));
-}
 if (capacity !== undefined) mapped.set(readerModule.href, replacement(readerModule, 'prepareLocalPayloadReader'));
-if ((terminator !== undefined || lookupFailures || deliveryObservation !== undefined || runObservation || queryLanguage || unsupportedWrite) && entrance === 'local') {
+if ((terminator !== undefined || runObservation || queryLanguage || unsupportedWrite) && entrance === 'local') {
   mapped.set(ingressModule.href, replacement(ingressModule, 'createNodeInProcessClientHost'));
 }
 if ((runObservation || queryLanguage) && entrance === 'https') {
@@ -278,6 +262,24 @@ const hook = mapped.size === 0 ? undefined : registerHooks({resolve(specifier, c
   const url = mapped.get(resolved.url);
   return url === undefined ? resolved : {url, shortCircuit: true};
 }});
+async function withWithdrawnReadAccount<T>(operation: () => Promise<T>): Promise<T> {
+  if (entrance === 'https') {
+    httpsAccountAvailable = false;
+    try {return await operation();}
+    finally {httpsAccountAvailable = true;}
+  }
+  // The installed Local Host rechecks the adopted Account on each lookup.
+  const path = join(hostDirectory, 'source/account.json');
+  const original = await readFile(path);
+  const account = JSON.parse(original.toString()) as {entries: Array<{entry_id: string}>};
+  const entries = account.entries.filter(entry => entry.entry_id !== 'result-main-read');
+  assert.equal(entries.length, account.entries.length - 1);
+  try {
+    await writeFile(path, canonicalJson({...account, entries}));
+    return await operation();
+  } finally {await writeFile(path, original);}
+}
+
 const observe = (stage: string) => {if (stage === 'physical_start_reserved') physicalStarts++;};
 const trust = getCACertificates('default');
 
@@ -345,7 +347,7 @@ try {
     setDefaultCACertificates([...trust, ca]);
     host = await openInstalledRemoteHttpHost({directory: hostDirectory,
       authorization: {principal: principalId, connection: 'cli', realization: 'source-free-values', observe,
-        currentAccount: subject => allow && subject === principalId ? account : undefined},
+        currentAccount: subject => httpsAccountAvailable && subject === principalId ? account : undefined},
       authenticate: token => {
         if (token === 'Bearer fixture-token') return principalId;
         if (token === 'Bearer foreign-principal-token') return principalId + '-foreign';
@@ -468,9 +470,7 @@ try {
       const editedExplanation = explainReadFailure(failure);
       assert.deepEqual(counts(), beforeExplanation, '[check-mutation:read-121-passive]');
       if (reader !== undefined) await assert.rejects(Array.fromAsync(reader), {code: 'ReadAttemptAlreadyStarted'});
-      allow = false;
-      try { await assert.rejects(Array.fromAsync(result.rows())); }
-      finally { allow = true; }
+      await withWithdrawnReadAccount(() => assert.rejects(Array.fromAsync(result.rows())));
       assert.deepEqual(counts(), beforeExplanation);
       assert.deepEqual(admissions(), before);
       assert.deepEqual(await result.deliveryAttempt(id), observed);
@@ -771,35 +771,37 @@ try {
       assert.deepEqual(await Array.fromAsync(reader), [{id: 1}, {id: 2}]);
       const original = await result.deliveryAttempt(reader.attemptId);
       const admitted = explainDeliveryAttempt(original);
-      const observed = [];
-      for (const name of entrance === 'https' ? lookupFaultNames : lookupFaultNames.slice(0, -1)) {
-        lookupFault = name;
+      async function observeLookupFailure(name: LookupFault | 'denied', lookup: () => Promise<unknown>) {
         let failure: unknown;
-        try { await result.deliveryAttempt(reader.attemptId); }
-        catch (cause) { failure = cause; }
+        try {await lookup();}
+        catch (cause) {failure = cause;}
         const description = inspect(failure, {showHidden: true, depth: 8});
-        const before = operations;
+        const before = {operations, ...counts()};
         const originalExplanation = explainDeliveryAttempt(failure);
-        const error = failure instanceof ClientError;
+        const clientFailure = failure instanceof ClientError ? failure : undefined;
+        const code = clientFailure?.code;
         if (failure instanceof Error) Object.assign(failure, {code: 'Succeeded', message: 'Run failed', attemptId: 'edited'});
         const formats = (['text', 'html', 'json'] as const).map(format =>
           ({format, output: formatDeliveryAttempt(failure, {format})}));
         const copiedExplanationAbsent = explainDeliveryAttempt({...failure as object}) === undefined;
-        const noOperations = before === operations;
-        observed.push({name, error, description, originalExplanation, formats, copiedExplanationAbsent,
+        const noOperations = isDeepStrictEqual(before, {operations, ...counts()});
+        return {name, error: clientFailure !== undefined, code, description, originalExplanation, formats, copiedExplanationAbsent,
           afterFormatting: explainDeliveryAttempt(failure), originalAfterObservation: explainDeliveryAttempt(original),
-          noOperations, state: reader.state(), status: (await run.status()).status, counts: counts(), failure});
+          noOperations, state: reader.state(), status: (await run.status()).status, counts: counts(), failure};
       }
-      lookupFault = undefined;
-      allow = false;
-      let denied: unknown;
-      try {await result.deliveryAttempt(reader.attemptId);}
-      catch (cause) {denied = cause;}
-      allow = true;
-      const denial = explainDeliveryAttempt(denied);
-      const restored = await result.deliveryAttempt(reader.attemptId);
+      const lookup = () => result.deliveryAttempt(reader.attemptId);
+      const observed = [await observeLookupFailure('denied', () => withWithdrawnReadAccount(lookup))];
+      if (entrance === 'https') {
+        try {
+          for (const name of lookupFaultNames) {
+            lookupFault = name;
+            observed.push(await observeLookupFailure(name, lookup));
+          }
+        } finally {lookupFault = undefined;}
+      }
+      const restored = await lookup();
       await writeFile(output, JSON.stringify({ref: run.ref, endpoint: endpoint ?? 'actql:embedded',
-        attemptId: reader.attemptId, admitted, original, restored, denial,
+        attemptId: reader.attemptId, admitted, original, restored,
         faults: observed.map(({failure, ...value}) => ({...value, afterRecovery: explainDeliveryAttempt(failure)})),
         counts: counts(), finalStatus: (await run.status()).status}));
     } else if (deliveryObservation !== undefined) {
@@ -813,7 +815,7 @@ try {
       const observed = await result.deliveryAttempt(reader.attemptId);
       const missing = 'unopened-delivery-attempt';
       assert.deepEqual(await result.deliveryAttempt(missing), {kind: 'not_found'});
-      const before = operations;
+      const before = {operations, ...counts()};
       const opening = explainReadFailure(failure);
       const originalFailureAttempt = (failure as {attemptId?: string} | undefined)?.attemptId;
       if (failure instanceof Error) Object.assign(failure, {code: 'Succeeded', message: 'success'});
@@ -831,15 +833,14 @@ try {
       const formats = (['en', 'ja'] as const).flatMap(locale =>
         (['text', 'html', 'json'] as const).map(format =>
           ({locale, format, value: formatDeliveryAttempt(observed, {format, locale})})));
-      const after = operations;
-      const refusals = [];
-      allow = false;
-      try {
+      const after = {operations, ...counts()};
+      const refusals: Array<string | undefined> = [];
+      await withWithdrawnReadAccount(async () => {
         for (const attempt of [reader.attemptId, missing]) {
           try {await result.deliveryAttempt(attempt);}
           catch (cause) {refusals.push((cause as {code?: string}).code);}
         }
-      } finally {allow = true;}
+      });
       const restored = await result.deliveryAttempt(reader.attemptId);
       const state = reader.state(), status = (await run.status()).status;
       await writeFile(output, JSON.stringify({ref: run.ref, endpoint: endpoint ?? 'actql:embedded',
@@ -1105,9 +1106,8 @@ try {
           try {await assert.rejects(result.deliveryAttempt(reader.attemptId), {code: 'ResultUnavailable'});}
           finally {clock.mock.restore();}
         } else {
-          allow = false;
-          try {await assert.rejects(result.deliveryAttempt(reader.attemptId), {code: 'ResultAccessDenied'});}
-          finally {allow = true;}
+          await withWithdrawnReadAccount(() =>
+            assert.rejects(result.deliveryAttempt(reader.attemptId), {code: 'ResultAccessDenied'}));
         }
         assert.deepEqual(await result.deliveryAttempt(reader.attemptId), observed);
         assert.deepEqual(admissions(), saved);
