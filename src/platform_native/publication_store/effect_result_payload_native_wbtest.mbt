@@ -308,10 +308,10 @@ fn private_result_test_crash(store : Store) -> Unit {
 }
 
 ///|
-test "private Effect Result recovery distinguishes preapproval death, pending publication, lost COMMIT reply and reclaimed Run" {
+test "private Effect Result recovery retains unknown outcomes and retires exact terminal owners" {
   for
     mode in [
-      "preapproval", "pending-publication", "lost-commit", "reclaimed-run",
+      "preapproval", "pending-publication", "unknown-outcome", "lost-commit", "reclaimed-run",
     ] {
     let label = "effect-private-" + mode
     guard native_payload_fixture(label, 65536L)
@@ -373,6 +373,20 @@ test "private Effect Result recovery distinguishes preapproval death, pending pu
         None
       } else if mode == "pending-publication" {
         Some(resuming)
+      } else if mode == "unknown-outcome" {
+        Some(
+          @publication.issue_effect_free_unpublished_run_state_wire(
+            run_id,
+            "2026-09-20T00:00:02.000Z",
+            ["answer"],
+            true,
+            false,
+            private_result_test_limits.max_wire_bytes,
+            private_result_test_limits.max_nodes,
+            private_result_test_limits.max_depth,
+            execution_unknown=true,
+          ).unwrap(),
+        )
       } else {
         Some(waiting)
       },
@@ -423,6 +437,36 @@ test "private Effect Result recovery distinguishes preapproval death, pending pu
     }
     private_result_test_crash(store)
     let reopened = open_store(library, root, authority, 65536L, 8L, 65536L).unwrap()
+    if mode == "unknown-outcome" {
+      let owner = reopened.database
+        .read(EFFECT_RESULT_OWNER_NAMESPACE, generation)
+        .unwrap()
+      let reader = reopened
+        .open_payload_reader(generation, expected_seal=seal)
+        .unwrap()
+      let original = reader.next(65536).unwrap()
+      assert_true(!original.bytes.is_empty())
+      assert_true(reader.next(65536).unwrap().eof)
+      reader.finish().unwrap()
+      let path = @utf8.encode(root + "/" + seal.object_name + "\u{0000}")
+      let fd = open_published_test_payload(path, 1)
+      assert_true(fd >= 0)
+      let altered = Bytes::makei(1, _ => original.bytes[0] ^ 1)
+      assert_eq(overwrite_published_test_payload(fd, altered, 1L, 0L), 1L)
+      assert_eq(close_published_test_payload(fd), 0)
+      assert_eq(reopened.recover().unwrap().reclaimed, 0)
+      let retained = reopened.database
+        .read(EFFECT_RESULT_OWNER_NAMESPACE, generation)
+        .unwrap()
+      assert_eq(retained.revision, owner.revision)
+      assert_eq(retained.body, owner.body)
+      assert_true(
+        reopened.root.inspect_generation(seal.object_name).unwrap() is Some(_),
+      )
+      private_result_test_crash(reopened)
+      crypto.close_checked().unwrap()
+      continue
+    }
     let recovered = reopened.recover().unwrap()
     if mode == "pending-publication" {
       assert_eq(recovered.reclaimed, 0)
