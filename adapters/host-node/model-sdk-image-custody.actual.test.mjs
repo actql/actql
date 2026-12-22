@@ -13,13 +13,10 @@ const runtime = new URL('_build/js/release/build/connectors_builtin_node/connect
 assert.equal(process.env.ACTQL_TEST_BOUND_CONSTRUCTION_RUNTIME, fileURLToPath(runtime),
   'The SDK custody test requires the assembled Local Node runtime.');
 await prepareSourceNodeClient({duckdb: false});
-const [{default: packageCustody}, {installConfiguredModelProviders}, moon, {boundConstructionActualFixture}] =
-  await Promise.all([
-    import(new URL('adapters/host-node/initial-control-package-custody.cjs', localPackage).href),
-    import(new URL('adapters/host-node/installed-model-configuration.mjs', localPackage).href),
-    import(runtime.href),
-    import('./fixtures/bound-construction-actual.fixture.mjs'),
-  ]);
+const [{default: packageCustody}, {readVerifiedRegisteredSdkProvider}] = await Promise.all([
+  import(new URL('adapters/host-node/initial-control-package-custody.cjs', localPackage).href),
+  import(new URL('adapters/host-node/verified-model-sdk.mjs', localPackage).href),
+]);
 const providerId = 'models/candidate-fixture';
 
 test('the original Host verifies SDK software and closes the options before supplying its factory', async t => {
@@ -35,7 +32,7 @@ test('the original Host verifies SDK software and closes the options before supp
   const adapterRoot = join(nodeModules, '@actql/provider-ai-sdk'), sdkRoot = join(nodeModules, 'fixture-sdk');
   const manifest = (root, name, entry, dependencies = {}) =>
     write(root, 'package.json', JSON.stringify({name, version: '1.0.0', type: 'module', exports: entry, dependencies}));
-  const host = 'adapters/host-node/embedded-local.mjs';
+  const host = 'shared-local-host.mjs';
   const adapter = await write(adapterRoot, 'index.mjs', `
     export const optionNamespace = 'controlled';
     export const sdkProvider = 'fixture-provider';
@@ -49,12 +46,12 @@ test('the original Host verifies SDK software and closes the options before supp
     export function build() { calls++; throw new Error('ForeignSdkFactoryMustNotRun'); }`);
   const lock = await write(adapterRoot, 'npm-shrinkwrap.json', '{"fixture":"original dependency lock"}');
   const images = [await manifest(local, '@actql/local-node', './index.mjs'),
-    await write(local, 'index.mjs', ''), await write(local, host, 'export function assertInitialControlHostPreparation() {}')];
+    await write(local, 'index.mjs', ''), await write(local, host, 'export function connectSharedLocal() {}')];
   const undici = admitFixtureUndici({directory, root: local});
   const inventory = {
     images, packages: [], dependencies: [], optionalSdk: 0, optionalSdkCoverage: 'prepared',
     publicNode: null, publicNodeCoverage: 'absent',
-    hostModule: host, hostValidator: 'assertInitialControlHostPreparation', localPublicModule: 'index.mjs',
+    hostModule: host, hostValidator: 'connectSharedLocal', localPublicModule: 'index.mjs',
   };
   inventory.packages.push(
     {name: '@actql/provider-ai-sdk', version: '1.0.0', dependencies: [{name: 'fixture-sdk', package: 1}],
@@ -70,17 +67,16 @@ test('the original Host verifies SDK software and closes the options before supp
   const installed = Object.freeze({adapter: file(adapter), lock: file(lock), sdk: file(sdk, 'fixture-sdk')});
   const foreignInstalled = Object.freeze({...installed, sdk: file(foreign, 'fixture-sdk')});
   const sdkImageCustody = packageCustody.captureOrdinaryInitialControlPackageCustody(
-    inventory, local, join(directory, 'entry.mjs'), undefined, [installed, foreignInstalled]);
+    inventory, local, join(directory, 'entry.mjs'), [installed, foreignInstalled]);
   const read = original => packageCustody.readVerifiedSdkImages(sdkImageCustody, original);
   const {sdk: actualSdk} = read(installed);
   const {sdk: foreignSdk} = read(foreignInstalled);
   assert.notEqual(actualSdk.build, foreignSdk.build);
   sdkImageCustody.initializeHostNamespace();
 
-  for (const mode of ['match', 'foreign-id', 'caller-identity', 'changed-artifact', 'different-module',
+  for (const mode of ['match', 'changed-artifact', 'different-module',
     'foreign-custody', 'foreign-lock', 'different-adapter-version', 'unbound-sdk', 'unsupported-option']) {
-    await t.test(mode, async t => {
-      const resource = await boundConstructionActualFixture(t);
+    await t.test(mode, () => {
       const route = Object.freeze({selector: 'selected', modelId: 'model-a',
         apiMode: 'fixture', endpoint: 'https://example.invalid/model'});
       const adapterVersion = mode === 'different-adapter-version' ? '2.0.0' : installed.adapter.version;
@@ -99,19 +95,18 @@ test('the original Host verifies SDK software and closes the options before supp
       const callsBefore = actualSdk.calls;
       let selected, current = true;
       const verifiedSdkInstallations = new Map([[providerId, sdkOriginal]]);
-      const install = installConfiguredModelProviders({moon, installationServices: resource.services,
-        assertCurrent() {if (!current) throw new Error('OriginalSdkHostClosed');}, verifiedSdkInstallations,
-        sdkImageCustody: mode === 'foreign-custody' ? {...sdkImageCustody} : sdkImageCustody,
-        async register(_, context) {
-          if (mode === 'caller-identity') {
-            selected = await context.prepareRegisteredSdk(providerId, sdkOriginal);
-          } else {
-            selected = await context.prepareRegisteredSdk(mode === 'foreign-id' ? 'models/foreign' : providerId);
-          }
-          return [];
-        }});
+      const checkOriginal = () => {
+        if (!current) throw new Error('OriginalSdkHostClosed');
+        if (verifiedSdkInstallations.get(providerId) !== sdkOriginal) {
+          throw Object.assign(new Error('InvalidInstalledModelSdkInstallation'),
+            {code: 'InvalidInstalledModelSdkInstallation'});
+        }
+      };
+      const install = () => readVerifiedRegisteredSdkProvider(
+        mode === 'foreign-custody' ? {...sdkImageCustody} : sdkImageCustody,
+        sdkOriginal, providerId, checkOriginal, checkOriginal);
       if (mode === 'match') {
-        await install;
+        selected = install();
         assert.equal(actualSdk.calls, callsBefore, 'the Host does not initialize the SDK before preflight');
         assert.equal(selected.defaultSelector, 'selected');
         assert.deepEqual(selected.routes.map(item => [item.route.selector, item.route.modelId, item.route.apiMode,
@@ -137,9 +132,7 @@ test('the original Host verifies SDK software and closes the options before supp
         assert.throws(() => admitted.createLanguageModel(fetch), {message: 'OriginalSdkHostClosed'});
         assert.equal(actualSdk.calls, callsBefore + 1);
       } else {
-        await assert.rejects(install, {code: {
-          'foreign-id': 'InvalidInstalledModelSdkInstallation',
-          'caller-identity': 'InvalidInstalledModelSdkInstallation',
+        assert.throws(() => {selected = install();}, {code: {
           'changed-artifact': 'InitialControlPackageImageChanged',
           'different-module': 'InitialControlPackageImageChanged',
           'foreign-custody': 'InitialControlSdkImageUnavailable',
@@ -152,9 +145,6 @@ test('the original Host verifies SDK software and closes the options before supp
         assert.equal(actualSdk.calls, callsBefore);
         assert.equal(foreignSdk.calls, 0);
       }
-      await resource.close();
-      assert.equal(resource.pending(), false);
-      assert.equal(resource.retire(), true);
     });
   }
 });

@@ -5,8 +5,7 @@ import {cpSync, mkdtempSync, mkdirSync, readFileSync, rmSync, symlinkSync, write
 import {tmpdir} from 'node:os';
 import {dirname, join} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {initialControlPackage, linkInitialControlReceiver, selectedInitialControlReceiver, initialControlInputReader,
-  initialControlImageReader, initialControlPhaseEnvelope}
+import {initialControlImageReader, initialControlPhaseEnvelope}
   from '../../scripts/client-bridge-mirrors.mjs';
 import test, {type TestContext} from 'node:test';
 import {admitFixtureUndici} from './fixtures/ordinary-undici-custody.fixture.mjs';
@@ -38,8 +37,7 @@ const releaseFact = (version: string, bytes: Uint8Array) => {
   const {bytes: length, sha256} = fact('package.json', bytes);
   return {version, bytes: length, sha256};
 };
-function fixture(t: TestContext, host = 'globalThis.actualHostImageValue="original";export function assertInitialControlHostPreparation(){};',
-  ordinaryHost = 'export function connectSharedLocal(){};') {
+function fixture(t: TestContext, host = 'globalThis.actualHostImageValue="original";export function connectSharedLocal(){};') {
   const directory = mkdtempSync(join(tmpdir(), 'actql-package-image-custody-'));
   t.after(() => rmSync(directory, {recursive: true}));
   const custody = join(directory, 'initial-control-package-custody.cjs');
@@ -51,8 +49,7 @@ function fixture(t: TestContext, host = 'globalThis.actualHostImageValue="origin
   const root = join(directory, 'local');
   const sources = {'package.json': Buffer.from(JSON.stringify({name: '@actql/local-node', type: 'module', exports: './index.mjs'})),
     'index.mjs': Buffer.from('globalThis.localPublicInitializations=(globalThis.localPublicInitializations??0)+1;export const originalLocal="original-local-public";'),
-    'adapters/host-node/embedded-local.mjs': Buffer.from(host),
-    'shared-local-host.mjs': Buffer.from(ordinaryHost),
+    'shared-local-host.mjs': Buffer.from(host),
     'spec/local-check-environment.json': Buffer.from('{"original":"asset"}\n')};
   for (const [path, bytes] of Object.entries(sources)) {
     mkdirSync(dirname(join(root, path)), {recursive: true}); writeFileSync(join(root, path), bytes);
@@ -60,80 +57,31 @@ function fixture(t: TestContext, host = 'globalThis.actualHostImageValue="origin
   const inventory: FixtureInventory = {images: Object.entries(sources).map(([path, bytes]) => fact(path, bytes)),
     packages: [], dependencies: [], optionalSdk: null, optionalSdkCoverage: 'absent',
     publicNode: null, publicNodeCoverage: 'absent', localPublicModule: 'index.mjs',
-    hostModule: 'adapters/host-node/embedded-local.mjs', hostValidator: 'assertInitialControlHostPreparation'};
+    hostModule: 'shared-local-host.mjs', hostValidator: 'connectSharedLocal'};
   function run(body: string, before = '', afterCapture = '', tweak?: (selected: FixtureInventory) => void,
-    initialize = true, publicEntry?: string, ordinary = false, sdkSelection?: unknown) {
+    initialize = true, sdkSelection?: unknown) {
     const selected = structuredClone(inventory); tweak?.(selected);
+    if (!selected.dependencies.some(entry => entry.name === 'undici')) {
+      admitFixtureUndici({directory, root}).include(selected);
+    }
     const preload = join(directory, 'preload.cjs'), entry = join(directory, 'entry.mjs');
-    const selector = ordinary ? 'captureOrdinaryInitialControlPackageCustody' : 'captureInitialControlPackageCustody';
+    const selector = 'captureOrdinaryInitialControlPackageCustody';
     writeFileSync(preload, [before,
       'const {readVerifiedSdkImages,readVerifiedSdkPreparation,'+selector+'}=require('+JSON.stringify(custody)+');',
       'const root='+JSON.stringify(root)+', inventory='+JSON.stringify(selected)+';',
       'globalThis.readVerifiedSdkImages=readVerifiedSdkImages;globalThis.readVerifiedSdkPreparation=readVerifiedSdkPreparation;',
       'globalThis.packageImageCustody='+selector+'(inventory,root,'+JSON.stringify(entry)+
-        ','+(JSON.stringify(publicEntry) ?? 'undefined')+','+(JSON.stringify(sdkSelection) ?? 'undefined')+');',
+        ','+(JSON.stringify(sdkSelection) ?? 'undefined')+');',
       afterCapture,
       initialize ? 'globalThis.originalHostNamespace=packageImageCustody.initializeHostNamespace();' : '',
     ].join('\n'));
-    writeFileSync(entry, ordinary ? 'import "./preload.cjs";\n' + body : body);
-    const argv = ordinary ? [entry] : ['--require', preload, entry];
-    const result = spawnSync(process.execPath, argv, {
+    writeFileSync(entry, 'import "./preload.cjs";\n' + body);
+    const result = spawnSync(process.execPath, [entry], {
       cwd: directory, env: {PATH: process.env.PATH}, encoding: 'utf8', timeout: 30000});
     assert.equal(result.error, undefined); return result;
   }
   return {directory, root, inventory, sources, run, custody};
 }
-
-function addPublicNode(f: ReturnType<typeof fixture>, source = 'import{originalLocal}from"@actql/local-node";globalThis.nodePublicInitializations=(globalThis.nodePublicInitializations??0)+1;export const originalNode=originalLocal+"/node";') {
-  const node = join(f.directory, 'node_modules/@actql/node');
-  mkdirSync(node, {recursive: true});
-  symlinkSync(f.root, join(f.directory, 'node_modules/@actql/local-node'));
-  const sources = {'package.json': Buffer.from(JSON.stringify({name: '@actql/node', version: '1.0.0',
-    type: 'module', exports: './index.mjs', dependencies: {'@actql/local-node': '1.0.0'}})),
-  'index.mjs': Buffer.from(source), 'selected-infer-startup.cjs': Buffer.from('module.exports={};')};
-  for (const [path, bytes] of Object.entries(sources)) writeFileSync(join(node, path), bytes);
-  const selected = {name: '@actql/node', version: '1.0.0',
-    images: Object.entries(sources).map(([path, bytes]) => fact(path, bytes)),
-    dependencies: [{name: '@actql/local-node', local: true}]};
-  return {node, entry: join(node, 'selected-infer-startup.cjs'), selected};
-}
-
-test('both actual public namespaces compile from captured Sources before entry and remain the same originals', t => {
-  const f = fixture(t), n = addPublicNode(f);
-  const result = f.run([
-    'import assert from "node:assert/strict";',
-    'assert.equal(localPublicInitializations,1);assert.equal(nodePublicInitializations,1);',
-    'const local=await import("@actql/local-node");const node=await import("@actql/node");',
-    'assert.equal(node.originalNode,"original-local-public/node");',
-    'assert.equal(local.originalLocal,"original-local-public");',
-    'assert.equal(localPublicInitializations,1);assert.equal(nodePublicInitializations,1);',
-    'packageImageCustody.assertCurrent();',
-  ].join('\n'), '',
-  'require("node:fs").writeFileSync('+JSON.stringify(join(n.node, 'index.mjs'))+',"throw new Error(\\"LateNodeReplacement\\")");'+
-  'require("node:fs").writeFileSync(require("node:path").join(root,"index.mjs"),"throw new Error(\\"LateLocalReplacement\\")");',
-  inventory => { inventory.publicNode = n.selected; inventory.publicNodeCoverage = 'prepared'; }, true, n.entry);
-  assert.equal(result.status, 0, result.stderr);
-});
-
-test('the selected public Node wrapper refuses missing public Source coverage before any namespace compiles', t => {
-  const f = fixture(t), n = addPublicNode(f);
-  const result = f.run('throw new Error("EntryMustNotRun");', '', '', undefined, true, n.entry);
-  assert.notEqual(result.status, 0); assert.match(result.stderr, /InitialControlPublicNodeUnavailable/);
-  assert.doesNotMatch(result.stderr, /EntryMustNotRun/);
-});
-
-test('a public Node dependency cannot substitute a distinct Local installation', t => {
-  const f = fixture(t), n = addPublicNode(f);
-  const foreign = join(n.node, 'node_modules/@actql/local-node');
-  mkdirSync(foreign, {recursive: true});
-  writeFileSync(join(foreign, 'package.json'), JSON.stringify({name: '@actql/local-node', exports: './index.mjs'}));
-  writeFileSync(join(foreign, 'index.mjs'), 'throw new Error("ForeignLocalMustNotCompile");');
-  const result = f.run('throw new Error("EntryMustNotRun");', '', '', inventory => {
-    inventory.publicNode = n.selected; inventory.publicNodeCoverage = 'prepared';
-  }, true, n.entry);
-  assert.notEqual(result.status, 0); assert.match(result.stderr, /InitialControlPackageImageChanged/);
-  assert.doesNotMatch(result.stderr, /ForeignLocalMustNotCompile|EntryMustNotRun/);
-});
 
 // Real same-FD reads and Node loader/compilation; the small Host namespace is
 // an explicit fixture, not the complete installed Host, original operational
@@ -143,208 +91,35 @@ test('package custody loads the same captured Host Source and immutable asset be
   const result = f.run([
     'import assert from "node:assert/strict";',
     'assert.equal(actualHostImageValue,"original");',
-    'assert.equal(typeof originalHostNamespace.assertInitialControlHostPreparation,"function");',
+    'assert.equal(typeof originalHostNamespace.connectSharedLocal,"function");',
     'assert.equal(packageImageCustody.readAsset("spec/local-check-environment.json"),\'{"original":"asset"}\\n\');',
     'packageImageCustody.assertCurrent();',
     'assert.equal(packageImageCustody.begin,undefined);',
   ].join('\n'), '', [
-    'require("node:fs").writeFileSync(require("node:path").join(root,"adapters/host-node/embedded-local.mjs"),',
+    'require("node:fs").writeFileSync(require("node:path").join(root,"shared-local-host.mjs"),',
     ' "throw new Error(\\"ReplacementMustNotCompile\\")");',
   ].join('\n'));
   assert.equal(result.status, 0, result.stderr);
 });
 
-test('selected input reader loads its captured Source before the Host is initialized', t => {
-  const f = fixture(t);
-  const bytes = Buffer.from('export function snapshotInitialControlHostInput(input){return input;}');
-  const filename = join(f.root, initialControlInputReader);
-  writeFileSync(filename, bytes);
-  const result = f.run([
-    'import assert from "node:assert/strict";',
-    'const input={mode:"local"};assert.equal(originalReader(input),input);',
-    'assert.equal(originalHostNamespace.readInitialControlHostInput,undefined);',
-    'assert.throws(()=>packageImageCustody.initializeHostInputReader(),{code:"InitialControlPackageCustodyUnavailable"});',
-  ].join('\n'), '', [
-    'require("node:fs").writeFileSync('+JSON.stringify(filename)+',"throw new Error(\\"ReplacementMustNotCompile\\")");',
-    'globalThis.originalReader=packageImageCustody.initializeHostInputReader();',
-  ].join('\n'), inventory => inventory.images.push(fact(initialControlInputReader, bytes)));
-  assert.equal(result.status, 0, result.stderr);
-});
-
-test('selected input reader refuses a pathname without captured image coverage', t => {
-  const f = fixture(t);
-  writeFileSync(join(f.root, initialControlInputReader),
-    'throw new Error("UncapturedReaderMustNotCompile");');
-  const result = f.run('throw new Error("EntryMustNotRun");', '',
-    'packageImageCustody.initializeHostInputReader();');
-  assert.notEqual(result.status, 0);
-  assert.match(result.stderr, /NodeInitialControlInputUnavailable/);
-  assert.doesNotMatch(result.stderr, /UncapturedReaderMustNotCompile|EntryMustNotRun/);
-});
-
 test('a mismatched captured package image refuses before Host and entry compilation', t => {
   const f = fixture(t), result = f.run('throw new Error("EntryMustNotRun");', '', '', inventory => {
-    inventory.images.find(item => item.path.endsWith('embedded-local.mjs'))!.sha256 = '0'.repeat(64);
+    inventory.images.find(item => item.path.endsWith('shared-local-host.mjs'))!.sha256 = '0'.repeat(64);
   });
   assert.notEqual(result.status, 0); assert.match(result.stderr, /InitialControlImageChanged/);
   assert.doesNotMatch(result.stderr, /EntryMustNotRun/);
 });
 
 test('uncaptured Host dependencies cannot acquire package-image coverage', t => {
-  const f = fixture(t, 'import "./foreign.mjs";export function assertInitialControlHostPreparation(){};');
-  writeFileSync(join(f.root, 'adapters/host-node/foreign.mjs'), 'globalThis.foreignWasCompiled=true;');
+  const f = fixture(t, 'import "./foreign.mjs";export function connectSharedLocal(){};');
+  writeFileSync(join(f.root, 'foreign.mjs'), 'globalThis.foreignWasCompiled=true;');
   const result = f.run('throw new Error("EntryMustNotRun");');
   assert.notEqual(result.status, 0); assert.match(result.stderr, /UncapturedInitialControlImage/);
   assert.doesNotMatch(result.stderr, /EntryMustNotRun/);
 });
 
-test('application-time package capture refuses before observing a caller inventory', t => {
-  const f = fixture(t), result = f.run([
-    'import assert from "node:assert/strict";',
-    'import{createRequire}from"node:module";',
-    'const{captureInitialControlPackageCustody}=createRequire(import.meta.url)('+JSON.stringify(f.custody)+');',
-    'let reads=0;const packet=new Proxy({},{getOwnPropertyDescriptor(){reads++;throw new Error("CallerRead");}});',
-    'assert.throws(()=>captureInitialControlPackageCustody(packet,"unused"),{code:"InitialControlPackageCustodyUnavailable"});',
-    'assert.equal(reads,0);',
-  ].join('\n'));
-  assert.equal(result.status, 0, result.stderr);
-});
-
-for (const route of ['local-node', 'node']) test('the actual eager '+route+' preload bounds original Mock input before its explicit Host fixture', t => {
-  const f = fixture(t), local = join(f.directory, 'node_modules/@actql/local-node');
-  mkdirSync(join(local, 'adapters/host-node'), {recursive: true});
-  const sources: Record<string, Buffer> = {...f.sources,
-    'adapters/host-node/embedded-local.mjs': Buffer.from(
-      'import{createRequire}from"node:module";'+
-      'const delivery=createRequire(import.meta.url)("../../selected-infer-startup.cjs");'+
-      'const dispatch=createRequire(import.meta.url)("../../initial-control-public-dispatch.cjs");'+
-      'globalThis.originalLocalDispatch=dispatch;'+
-      'globalThis.initialDispatchReads=0;'+
-      'try{dispatch.selectedInitialControlHostPreparation("open",new Proxy({},{get(){initialDispatchReads++;},ownKeys(){initialDispatchReads++;}}));}'+
-      'catch(error){globalThis.initialDispatchCause=error.code;}'+
-      'globalThis.originalDelivery=delivery;globalThis.actualHostImageValue="original";'+
-      'globalThis.actualConsumerCalls=0;'+
-      'export function connectInitialControlHostPreparation(kind,raw){actualConsumerCalls++;'+
-      'const root=createRequire(import.meta.url)("./infer-trusted-node-preload.cjs");'+
-      'const held=Object.freeze({host:{},installation:{},generation:{},supplier:connectInitialControlHostPreparation,moduleLifetime:import.meta});'+
-      'return root.beginInitialControlInstallation(held,raw).then(scope=>({scope,held,input:root.readInitialControlInstallationInput(scope,held)}));}'+
-      'export function assertInitialControlHostPreparation(){};'),
-    'package.json': Buffer.from(JSON.stringify({name: '@actql/local-node', type: 'module',
-      exports: {'.': './index.mjs', './selected-infer-startup': './selected-infer-startup.cjs'}})),
-    'selected-infer-startup.cjs': readFileSync(new URL('../../packages/local-node/selected-infer-startup.cjs', import.meta.url)),
-    'initial-control-public-dispatch.cjs': readFileSync(new URL('../../packages/local-node/initial-control-public-dispatch.cjs', import.meta.url))};
-  for (const name of ['infer-trusted-node-preload.cjs', 'initial-control-installation-owner.cjs',
-    'initial-control-package-custody.cjs', 'initial-control-image-source.cjs', 'initial-control-image-loader.cjs',
-    'initial-control-phase-envelope.cjs', 'source-managed-phase-envelope.cjs', 'initial-control-host-input.mjs',
-    'host-journal-service-recipe.cjs', 'host-journal-schema-support.cjs', 'host-journal-native-image.cjs',
-    'ordinary-node-resource-runtime.cjs']) {
-    sources['adapters/host-node/'+name] = actual(name);
-  }
-  const compiledPolicy = fileURLToPath(new URL(
-    `../../_build/js/release/build/${initialControlPackage}/${initialControlPackage}.js`, import.meta.url));
-  for (const receiver of [selectedInitialControlReceiver, initialControlInputReader]) {
-    sources[receiver] = linkInitialControlReceiver(sources[receiver], compiledPolicy);
-  }
-  sources[initialControlImageReader] = linkedImageReader;
-  sources[initialControlPhaseEnvelope] = linkedPhaseEnvelope;
-  const inventory = {...f.inventory, engine: {node: process.versions.node, v8: process.versions.v8,
-    openssl: process.versions.openssl, platform: process.platform, arch: process.arch,
-    eager: true, libraries: {...process.versions}},
-    images: Object.entries(sources).map(([path, bytes]) => fact(path, bytes))};
-  if (route === 'node') {
-    const node = join(f.directory, 'node_modules/@actql/node');
-    mkdirSync(node, {recursive: true});
-    const originals = {'package.json': Buffer.from(JSON.stringify({name: '@actql/node',
-      version: '1.0.0', type: 'module', exports: {'.': './index.mjs',
-        './selected-infer-startup': './selected-infer-startup.cjs'}})),
-    'selected-infer-startup.cjs': readFileSync(new URL('../../packages/node/selected-infer-startup.cjs', import.meta.url)),
-    'initial-control-public-dispatch.cjs': readFileSync(new URL('../../packages/node/initial-control-public-dispatch.cjs', import.meta.url)),
-    'index.mjs': Buffer.from('import{originalLocal}from"@actql/local-node";'+
-      'import{createRequire}from"node:module";'+
-      'globalThis.originalNodeDelivery=createRequire(import.meta.url)("./selected-infer-startup.cjs");'+
-      'globalThis.originalNodeDispatch=createRequire(import.meta.url)("./initial-control-public-dispatch.cjs");'+
-      'globalThis.actualPublicNodeValue=originalLocal;')};
-    for (const [path, bytes] of Object.entries(originals)) writeFileSync(join(node, path), bytes);
-    inventory.publicNode = {name: '@actql/node', version: '1.0.0',
-      images: Object.entries(originals).map(([path, bytes]) => fact(path, bytes)),
-      dependencies: [{name: '@actql/local-node', local: true}]};
-    inventory.publicNodeCoverage = 'prepared';
-  }
-  sources['adapters/host-node/initial-control-package-original.cjs'] = Buffer.from(
-    'module.exports=Object.freeze({imageInventory:'+JSON.stringify(inventory)+'});');
-  for (const [path, bytes] of Object.entries(sources)) {
-    mkdirSync(dirname(join(local, path)), {recursive: true}); writeFileSync(join(local, path), bytes);
-  }
-  const entry = join(f.directory, 'selected-entry.mjs');
-  writeFileSync(entry, [
-    'import assert from "node:assert/strict";',
-    'import{createRequire}from"node:module";',
-    'const require=createRequire(import.meta.url);',
-    // This selected eager recipe has a narrower runtime premise than the
-    // ordinary Host. Other platforms must refuse before fixture compilation
-    // or raw input observation, rather than claim successful eager admission.
-    'if(process.version!=="v22.22.0"||process.platform!=="darwin"||process.arch!=="arm64"||process.versions.openssl!=="3.5.4"){',
-    'for(const name of ["actualHostImageValue","originalDelivery","originalLocalDispatch","initialDispatchReads","initialDispatchCause","actualConsumerCalls","localPublicInitializations","originalNodeDelivery","originalNodeDispatch","actualPublicNodeValue"]){assert.equal(Object.hasOwn(globalThis,name),false,name);}',
-    'const delivery=require("@actql/'+route+'/selected-infer-startup");',
-    'assert.ok(Object.isFrozen(delivery));assert.equal(Object.getPrototypeOf(delivery),null);',
-    'let reads=0;const raw=new Proxy({},{get(){reads++;throw new Error("RawInput");},ownKeys(){reads++;throw new Error("RawInput");}});',
-    'assert.throws(()=>delivery.selectedInitialControlHostPreparation("open",raw),{code:"NodeInitialControlAdmissionUnavailable"});',
-    'assert.equal(reads,0);',
-    'assert.equal(Object.hasOwn(globalThis,"actualHostImageValue"),false);',
-    'assert.equal(Object.hasOwn(globalThis,"actualConsumerCalls"),false);',
-    '}else{',
-    'assert.equal(actualHostImageValue,"original");',
-    'assert.equal(originalDelivery,require("@actql/local-node/selected-infer-startup"));',
-    'assert.equal(Object.getPrototypeOf(originalDelivery),null);',
-    'assert.equal(initialDispatchReads,0);assert.equal(initialDispatchCause,"NodeInitialControlAdmissionUnavailable");',
-    'assert.ok(Object.isFrozen(originalLocalDispatch));',
-    'assert.equal(typeof originalLocalDispatch.selectedInitialControlHostPreparation,"function");',
-    ...(route === 'node' ? [
-      'assert.equal(originalNodeDelivery,require("@actql/node/selected-infer-startup"));',
-      'assert.equal(actualPublicNodeValue,"original-local-public");',
-      'assert.equal(typeof originalNodeDispatch.selectedInitialControlHostPreparation,"function");',
-    ] : []),
-    'const rootFile=require.resolve('+JSON.stringify(join(local, 'adapters/host-node/infer-trusted-node-preload.cjs'))+');const root=require(rootFile);',
-    'const view={};assert.equal(root.associateHost(view,{runtime:process,host:{},installation:{},generation:{},supplier(){}}),view);',
-    'let reads=0;const raw=new Proxy({},{ownKeys(){reads++;throw new Error("RawInput");}});',
-    'assert.throws(()=>root.beginInitialControlInstallation({},raw),{code:"NodeInitialControlOriginalChanged"});',
-    'assert.throws(()=>root.connectInitialControlHostPreparation("open",raw),{code:"NodeInitialControlInputUnavailable"});',
-    'assert.throws(()=>originalLocalDispatch.selectedInitialControlHostPreparation("open",raw),{code:"NodeInitialControlInputUnavailable"});',
-    ...(route === 'node' ? ['assert.throws(()=>originalNodeDispatch.selectedInitialControlHostPreparation("open",raw),{code:"NodeInitialControlInputUnavailable"});'] : []),
-    'assert.equal(actualConsumerCalls,0);',
-    'assert.equal(root.connectInitialControlHostPreparation("connect",{mode:"remote"}),undefined);',
-    'assert.equal(root.connectInitialControlHostPreparation("connect",{mode:"local",endpoint:"different"}),undefined);',
-    'assert.equal(root.connectInitialControlHostPreparation("connect",{get mode(){throw new Error("UnselectedGetter");}}),undefined);',
-    'assert.equal(root.connectInitialControlHostPreparation("connect",raw),undefined);',
-    'const packet={mode:"local",installation:{directory:".actql"},profile:"mock"};',
-    'assert.throws(()=>root.connectInitialControlHostPreparation("connect",{...packet,unknown:true}),{code:"NodeInitialControlInputUnavailable"});',
-    'assert.throws(()=>root.connectInitialControlHostPreparation("connect",{...packet,installation:{directory:".actql",resolveSecret(){throw new Error("CallbackMustNotRun");}}}),{code:"NodeInitialControlInputUnavailable"});',
-    'const pending=root.connectInitialControlHostPreparation("connect",packet);',
-    'packet.profile="replacement";packet.installation.directory="replacement";',
-    'const admitted=await pending;assert.equal(admitted.input.profile,"mock");assert.equal(admitted.input.installation.directory,".actql");',
-    'assert.ok(Object.isFrozen(admitted.input));assert.ok(Object.isFrozen(admitted.input.installation));',
-    'assert.equal(actualConsumerCalls,1);',
-    'assert.equal((await admitted.scope.close()).pending,false);',
-    'assert.equal(root.connectInitialControlHostPreparation("connect",{mode:"remote"}),undefined);',
-    'assert.throws(()=>root.connectInitialControlHostPreparation("connect",{mode:"local",installation:{directory:".actql"},profile:"mock"}),{code:"NodeInitialControlInputUnavailable"});',
-    'let fakeCalls=0;',
-    'require.cache[require.resolve("@actql/'+route+'/selected-infer-startup")].exports={selectedInitialControlHostPreparation(){fakeCalls++;}};',
-    'require.cache[rootFile].exports={connectInitialControlHostPreparation(){fakeCalls++;}};',
-    'assert.throws(()=>originalLocalDispatch.selectedInitialControlHostPreparation("open",raw),{code:"InitialControlImageLoaderChanged"});',
-    ...(route === 'node' ? ['assert.throws(()=>originalNodeDispatch.selectedInitialControlHostPreparation("open",raw),{code:"InitialControlImageLoaderChanged"});'] : []),
-    'assert.equal(fakeCalls,0);',
-    'assert.equal(reads,0);',
-    'assert.equal(actualConsumerCalls,1);',
-    '}',
-  ].join('\n'));
-  const result = spawnSync(process.execPath,
-    ['--no-lazy', '--require', '@actql/'+route+'/selected-infer-startup', entry], {
-      cwd: f.directory, env: {PATH: process.env.PATH}, encoding: 'utf8', timeout: 30000});
-  assert.equal(result.error, undefined); assert.equal(result.status, 0, result.stderr);
-});
-
 test('selected dependency graph uses the actual resolved original package Sources', t => {
-  const f = fixture(t, 'import dependency from "selected-dependency";globalThis.actualHostImageValue=dependency.value;export function assertInitialControlHostPreparation(){};');
+  const f = fixture(t, 'import dependency from "selected-dependency";globalThis.actualHostImageValue=dependency.value;export function connectSharedLocal(){};');
   const sources = {'package.json': Buffer.from(JSON.stringify({name: 'selected-dependency', version: '1.0.0', main: './index.cjs'})),
     'index.cjs': Buffer.from('module.exports={value:"original-dependency"};')};
   const directory = join(f.root, 'node_modules/selected-dependency'); mkdirSync(directory, {recursive: true});
@@ -367,7 +142,7 @@ test('an import uses the named dependency edge of its own captured package', t =
     'import {readResource} from "fixture-owner";',
     'export {readResource};',
     'export const readUnselected = () => import("@fixture/resource/value");',
-    'export function assertInitialControlHostPreparation(){};',
+    'export function connectSharedLocal(){};',
   ].join('\n'));
   function install(name: string, main: string, exports: string | Record<string, string>, dependencies = {}) {
     const directory = join(f.root, 'node_modules', name);
@@ -411,7 +186,7 @@ test('a package identity mismatch refuses even when its captured files match the
 });
 
 test('failed namespace initialization keeps the same original cause and never recompiles or retries', t => {
-  const f = fixture(t, 'globalThis.initializations=(globalThis.initializations??0)+1;throw originalInitializationCause;export function assertInitialControlHostPreparation(){};');
+  const f = fixture(t, 'globalThis.initializations=(globalThis.initializations??0)+1;throw originalInitializationCause;export function connectSharedLocal(){};');
   const result = f.run([
     'import assert from "node:assert/strict";',
     'assert.equal(firstInitializationCause,originalInitializationCause);',
@@ -425,31 +200,6 @@ test('failed namespace initialization keeps the same original cause and never re
       'try{packageImageCustody.initializeHostNamespace();}catch(cause){globalThis.firstInitializationCause=cause;}',
       'try{packageImageCustody.initializeHostNamespace();}catch(cause){globalThis.secondInitializationCause=cause;}',
     ].join('\n'), undefined, false);
-  assert.equal(result.status, 0, result.stderr);
-});
-
-test('optional SDK custody follows the actual consumer resolution rather than a nested Local copy', t => {
-  const f = fixture(t);
-  const sdk = {'package.json': Buffer.from(JSON.stringify({name: '@actql/provider-ai-sdk', version: '1.0.0', main: './index.cjs'})),
-    'index.cjs': Buffer.from('module.exports={value:"actual-consumer-original"};')};
-  const installed = join(f.directory, 'node_modules/@actql/provider-ai-sdk');
-  const foreign = join(f.root, 'node_modules/@actql/provider-ai-sdk');
-  for (const directory of [installed, foreign]) mkdirSync(directory, {recursive: true});
-  for (const [path, bytes] of Object.entries(sdk)) writeFileSync(join(installed, path), bytes);
-  writeFileSync(join(foreign, 'package.json'), sdk['package.json']);
-  writeFileSync(join(foreign, 'index.cjs'), 'module.exports={value:"unselected-nested-copy"};');
-  const result = f.run([
-    'import assert from "node:assert/strict";',
-    'assert.equal(optionalSdkFromActualConsumer.value,"actual-consumer-original");',
-    'packageImageCustody.assertCurrent();',
-  ].join('\n'), '',
-    'globalThis.optionalSdkFromActualConsumer=require("node:module").createRequire('+JSON.stringify(join(f.directory, 'entry.mjs'))+')'+
-      '("@actql/provider-ai-sdk");',
-    inventory => {
-      inventory.optionalSdk = 0; inventory.optionalSdkCoverage = 'prepared';
-      inventory.packages = [{name: '@actql/provider-ai-sdk', version: '1.0.0',
-        images: Object.entries(sdk).map(([path, bytes]) => fact(path, bytes)), dependencies: []}];
-    });
   assert.equal(result.status, 0, result.stderr);
 });
 
@@ -510,7 +260,7 @@ test('ordinary external adapters share only the exact installed dependency under
     'const registrations=freeze(' + JSON.stringify(selected) + ');',
     'const bad=freeze({...registrations[0],lock:{...registrations[0].lock,cid:"sha256:"+"0".repeat(64)}});',
     'const open=choices=>custody.captureOrdinaryInitialControlPackageCustody(inventory,' + JSON.stringify(f.root) +
-      ',process.argv[1],undefined,choices);',
+      ',process.argv[1],choices);',
     'assert.throws(()=>open([bad]),{code:"InvalidInstalledModelSdkInstallation"});',
     'assert.throws(()=>open([registrations[2]]),{code:"InvalidInstalledModelSdkInstallation"});',
     'assert.equal(globalThis.externalAdapterStarts,undefined);',
@@ -549,8 +299,7 @@ function selectPreparedOptionalSdk(inventory: FixtureInventory) {
 }
 
 test('ordinary Local uses its own shared image with a prepared but uninstalled SDK graph', t => {
-  const f = fixture(t, 'throw new Error("LegacyHostEvaluated");',
-    'import {value} from "@fixture/shared";globalThis.actualHostImageValue=value;' +
+  const f = fixture(t, 'import {value} from "@fixture/shared";globalThis.actualHostImageValue=value;' +
     'export function connectSharedLocal(){};');
   const undici = admitFixtureUndici(f);
   const shared = join(f.directory, 'node_modules/@fixture/shared');
@@ -571,7 +320,7 @@ test('ordinary Local uses its own shared image with a prepared but uninstalled S
     selected.dependencies = [{name: '@fixture/shared', package: 2}];
     undici.include(selected);
   };
-  const missing = f.run(code, '', '', graph, true, undefined, true);
+  const missing = f.run(code, '', '', graph, true);
   assert.equal(missing.status, 0, missing.stderr);
   // If either optional package is resolved, this physical package metadata
   // refuses immediately. The same Local original remains available.
@@ -580,11 +329,11 @@ test('ordinary Local uses its own shared image with a prepared but uninstalled S
     mkdirSync(optional, {recursive: true});
     writeFileSync(join(optional, 'package.json'), '{');
   }
-  const unusable = f.run(code, '', '', graph, true, undefined, true);
+  const unusable = f.run(code, '', '', graph, true);
   assert.equal(unusable.status, 0, unusable.stderr);
 
   writeFileSync(join(shared, 'index.cjs'), sharedImageSource.replace('local', 'fake!'));
-  const changed = f.run('throw Error("UnreachableConsumer");', '', '', graph, true, undefined, true);
+  const changed = f.run('throw Error("UnreachableConsumer");', '', '', graph, true);
   assert.notEqual(changed.status, 0);
   assert.match(changed.stderr, /code: 'InitialControlImageChanged'/u);
   assert.doesNotMatch(changed.stderr, /UnreachableConsumer/u);
@@ -602,7 +351,7 @@ test('ordinary Local refuses dangling or unowned optional SDK graph members with
       selectPreparedOptionalSdk(inventory);
       undici.include(inventory);
       mutate(inventory);
-    }, true, undefined, true);
+    }, true);
     assert.notEqual(result.status, 0);
     assert.match(result.stderr, /InvalidInitialControlPackageImage/u);
     assert.doesNotMatch(result.stderr, /Cannot find module|UnreachableConsumer/u);
@@ -633,13 +382,13 @@ test('ordinary Local seals the pinned Undici and both real llhttp original buffe
     '}',
     'packageImageCustody.assertCurrent();',
   ].join('\n');
-  const accepted = f.run(body, '', '', undici.include, true, undefined, true);
+  const accepted = f.run(body, '', '', undici.include, true);
   assert.equal(accepted.status, 0, accepted.stderr);
   for (const omitted of parserPaths) {
     const refused = f.run('throw Error("UnreachableConsumer");', '', '', inventory => {
       const index = undici.include(inventory);
       inventory.packages[index].images = inventory.packages[index].images.filter(image => image.path !== omitted);
-    }, true, undefined, true);
+    }, true);
     assert.notEqual(refused.status, 0);
     assert.match(refused.stderr, /code: 'InitialControlLocalTransportImageUnavailable'/u);
     assert.doesNotMatch(refused.stderr, /UnreachableConsumer/u);
@@ -706,7 +455,7 @@ test('a selected ordinary SDK must use the same original Undici root as Local', 
   ].join('\n');
   for (const duplicate of [false, true]) {
     const accepted = f.run(body, '', readSdk, inventory => include(inventory, duplicate),
-      true, undefined, true, selection);
+      true, selection);
     assert.equal(accepted.status, 0, accepted.stderr);
   }
   for (const changed of [
@@ -723,7 +472,7 @@ test('a selected ordinary SDK must use the same original Undici root as Local', 
       const replacement = {...original, images: structuredClone(original.images), dependencies: [...original.dependencies]};
       changed(replacement);
       inventory.packages[alias] = replacement;
-    }, true, undefined, true, selection);
+    }, true, selection);
     assert.notEqual(unauthorized.status, 0);
     assert.match(unauthorized.stderr, /code: 'InitialControlPackageImageChanged'/u);
     assert.doesNotMatch(unauthorized.stderr, /UnreachableConsumer/u);
@@ -731,7 +480,7 @@ test('a selected ordinary SDK must use the same original Undici root as Local', 
   mkdirSync(join(directory, 'node_modules'), {recursive: true});
   cpSync(undici.original, join(directory, 'node_modules/undici'), {recursive: true});
   const refused = f.run('throw Error("UnreachableConsumer");', '', '', inventory => include(inventory, true),
-    true, undefined, true, selection);
+    true, selection);
   assert.notEqual(refused.status, 0);
   assert.match(refused.stderr, /code: 'InvalidInstalledModelSdkInstallation'/u);
   assert.doesNotMatch(refused.stderr, /UnreachableConsumer/u);
@@ -772,7 +521,7 @@ test('an ordinary released package alias retains both manifest variants and the 
     f.inventory.dependencies.push({name: nameOfParent, package: index});
   }
 
-  const accepted = f.run('packageImageCustody.assertCurrent();', '', '', undefined, true, undefined, true);
+  const accepted = f.run('packageImageCustody.assertCurrent();', '', '', undefined, true);
   assert.equal(accepted.status, 0, accepted.stderr);
   for (const changed of [
     (record: FixturePackage) => {record.images[0]!.npmRelease!.sha256 = 'f'.repeat(64);},
@@ -780,7 +529,7 @@ test('an ordinary released package alias retains both manifest variants and the 
     (record: FixturePackage) => {record.dependencies[0]!.name = '@fixture/unselected';},
   ]) {
     const refused = f.run('throw Error("UnreachableConsumer");', '', '',
-      inventory => changed(inventory.packages[alias]!), true, undefined, true);
+      inventory => changed(inventory.packages[alias]!), true);
     assert.notEqual(refused.status, 0);
     assert.match(refused.stderr, /code: 'InitialControlPackageImageChanged'/u);
     assert.doesNotMatch(refused.stderr, /UnreachableConsumer/u);
@@ -788,8 +537,7 @@ test('an ordinary released package alias retains both manifest variants and the 
 });
 
 test('the public Local factory enters the selected direct Chat module after the package seal', t => {
-  const f = fixture(t, 'export function assertInitialControlHostPreparation(){};' +
-    'export function connectEmbeddedLocal(){};export function publishInstalledEffect(){};export function publishInstalledSource(){};');
+  const f = fixture(t);
   const original = admitFixtureUndici(f);
   const index = readFileSync(new URL('../../packages/local-node/index.mjs', import.meta.url));
   const sharedHost = 'shared-local-host.mjs';
@@ -823,6 +571,6 @@ test('the public Local factory enters the selected direct Chat module after the 
     const binding = inventory.packages.push({name:'@actql/sdk',version:'1.0.0',dependencies:[],
       images:[fact('package.json', sdkManifest),fact('index.mjs', sdkIndex)]}) - 1;
     inventory.dependencies.push({name:'@actql/sdk',package:binding});
-  }, true, undefined, true);
+  }, true);
   assert.equal(result.status, 0, result.stderr);
 });

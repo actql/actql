@@ -10,8 +10,7 @@
     "@actql/sdk": "0.0.0-development"
   },
   "exports": {
-    ".": {"types": "./index.d.ts", "default": "./index.mjs"},
-    "./selected-infer-startup": "./selected-infer-startup.cjs"
+    ".": {"types": "./index.d.ts", "default": "./index.mjs"}
   },
-  "files": ["index.mjs", "index.d.ts", "selected-infer-startup.cjs", "initial-control-public-dispatch.cjs", "README.md"]
+  "files": ["index.mjs", "index.d.ts", "README.md"]
 }

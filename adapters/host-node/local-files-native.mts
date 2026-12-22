@@ -4,23 +4,11 @@ import {existsSync} from 'node:fs';
 import {nodeStartupFilePlatform} from '../../packages/client-wire/index.mjs';
 import packageCustody from './initial-control-package-custody.cjs';
 const require = createRequire(import.meta.url);
-const selectedStartup = process.execArgv.some(value => value === '@actql/node/selected-infer-startup' ||
-  value === '@actql/local-node/selected-infer-startup');
-const selectedFiles = selectedStartup ? Object.getOwnPropertyDescriptor(
-  require('./infer-trusted-node-preload.cjs'), 'selectedLocalFilesNative')?.value as (() => object) | undefined : undefined;
 
 export function localProjectFilesystem(): unknown {
-  if (selectedStartup) {
-    if (selectedFiles === undefined) {
-      throw Object.assign(new Error('LocalFilesNativeUnavailable'), {code: 'LocalFilesNativeUnavailable'});
-    }
-    return selectedFiles();
-  }
   const verified = packageCustody.ordinaryLocalFilesNative();
   if (verified !== undefined) return verified;
-  // Normal native delivery and Node's ABI checks, not a selected-preload image
-  // recipe. Load failure stays a supported-backend gap; it never selects a
-  // weaker pathname reader or another installation's resource original.
+  // Native delivery checks the installed addon against Node's ABI.
   const platform = nodeStartupFilePlatform(process.platform, process.arch);
   if (platform === 'darwin-arm64') {
     if (existsSync(new URL('../../_build/native/directory-darwin-arm64.node', import.meta.url))) {

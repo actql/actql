@@ -17,19 +17,15 @@ fn[P] original_node_managed_prepared_identity(
 
 ///|
 /// This callback has a distinct purpose from the Source-only child supplier.
-/// Capture it from the same selected ordinary/preload original at Common
-/// initialization. Missing operation stays unavailable; there is no fallback
+/// Capture it from the same installed Root at Common initialization.
+/// Missing operation stays unavailable; there is no fallback
 /// to Source ports, scalar limits or a later callback table.
 extern "js" fn capture_original_node_managed_run_supplier(
   loader : OriginalNodeSourceModuleLoader,
   operation : String,
 ) -> OriginalNodeSourceChildSupplier =
   #|(loader, operation) => {
-  #|  const explicitStartup = process.execArgv.some(value =>
-  #|    value === '@actql/node/selected-infer-startup' || value === '@actql/local-node/selected-infer-startup');
-  #|  const root = explicitStartup
-  #|    ? loader('../../../../../adapters/host-node/infer-trusted-node-preload.cjs')
-  #|    : loader('../../../../../adapters/host-node/ordinary-node-resource-runtime.cjs');
+  #|  const root = loader('../../../../../adapters/host-node/ordinary-node-resource-runtime.cjs');
   #|  const method = Object.getOwnPropertyDescriptor(root, operation);
   #|  if (method === undefined || !Object.hasOwn(method, 'value') || typeof method.value !== 'function') return () => null;
   #|  const callback = method.value, apply = Reflect.apply;

@@ -2,7 +2,6 @@ import {checked} from '../host-common/runtime-result.mjs';
 import {dirname, join, resolve} from 'node:path';
 import {open} from 'node:fs/promises';
 import {readBoundedConfigurationUtf8} from './source-profile-json.mjs';
-import {assertInitialControlInstallationCurrent} from './node-initial-control-installation.mjs';
 
 type WireAdmission = (wire: string) => unknown;
 type ConfigurationProjection = (original: unknown) => unknown;
@@ -25,8 +24,6 @@ type Retention = {moon: Runtime | null | undefined; original: ProjectOriginal | 
 type ProjectLoadOptions = Readonly<{
   directory?: string;
   openFile?: (path: string, flags: string) => unknown;
-  initialControl?: unknown;
-  initialControlOriginals?: unknown;
 }>;
 const fail: (code: string) => never = code => { throw Object.assign(new Error(code), {code}); };
 const retainedProjects = new WeakMap<object, Retention>();
@@ -126,17 +123,7 @@ export function admitInstalledProjectConfiguration(moon: Runtime | null | undefi
 // turn a nearer selected original into an absent project. This is not an
 // execution assembler, currentness proof, numerical envelope or permission.
 export async function loadInstalledProjectConfiguration(moon: Runtime | null | undefined,
-  {directory = process.cwd(), openFile = open,
-    initialControl, initialControlOriginals}: ProjectLoadOptions = {}) {
-  const check = () => {
-    if (initialControl !== undefined || initialControlOriginals !== undefined) {
-      assertInitialControlInstallationCurrent(initialControl, initialControlOriginals);
-    }
-  };
-  // A supplied scope is checked by the SAME preload's nominal operation, not
-  // by a caller's assertCurrent method. Legacy standalone DATA/read callers
-  // do not acquire an operational admission by omitting these private inputs.
-  check();
+  {directory = process.cwd(), openFile = open}: ProjectLoadOptions = {}) {
   if (typeof directory !== 'string' || !directory ||
       typeof openFile !== 'function') fail('InvalidInstalledProjectLocation');
   // These original callbacks and their receiver remain fixed across file I/O.
@@ -151,7 +138,6 @@ export async function loadInstalledProjectConfiguration(moon: Runtime | null | u
   }
   let selectedDirectory = resolve(directory);
   for (;;) {
-    check();
     const configurationPath = join(selectedDirectory, 'actql.config.json');
     let opened = false, configurationWire: string;
     try {
@@ -163,7 +149,6 @@ export async function loadInstalledProjectConfiguration(moon: Runtime | null | u
         }});
     } catch (error) {
       if (opened || (error as {code?: unknown} | null | undefined)?.code !== 'ENOENT') throw error;
-      check();
       const parent = dirname(selectedDirectory);
       if (parent === selectedDirectory) return undefined;
       selectedDirectory = parent;
@@ -171,9 +156,7 @@ export async function loadInstalledProjectConfiguration(moon: Runtime | null | u
     }
     // The original file Owner has closed or retained its FD before this
     // refusal can occur; do not lose an acquired handle before its custody.
-    check();
     const admitted = readConfiguration(moon, configurationWire, readers);
-    check();
     const state = Reflect.apply(stateDirectory, moon, [admitted.configuration]);
     if (typeof state !== 'string' || !state) fail('InvalidInstalledProjectLocation');
     const registryPath = admitted.selected == null ? undefined :
@@ -181,10 +164,7 @@ export async function loadInstalledProjectConfiguration(moon: Runtime | null | u
     const registryWire = registryPath === undefined ? undefined :
       await readBoundedConfigurationUtf8(registryPath,
         {maxBytes: 65536, openFile});
-    check();
     const retained = retainConfiguration(moon, configurationWire, registryWire, admitted, readers);
-    // Register the returned view before the caller's next current check. A
-    // refused current phase still owns this exact same retained record.
     const project = Object.freeze({configurationPath, directory: selectedDirectory,
       stateDirectory: resolve(selectedDirectory, state), registryPath,
       originalsForRuntime: retained.originalsForRuntime});

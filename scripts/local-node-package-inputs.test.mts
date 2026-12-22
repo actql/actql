@@ -23,7 +23,7 @@ const put = (root: string, path: string, content: string) => {
   writeFileSync(join(root, path), content);
 };
 function fixture(t: TestContext) {
-  const root = mkdtempSync(join(tmpdir(), 'local-package-inputs-'));
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'local-package-inputs-')));
   t.after(() => rmSync(root, {recursive: true, force: true}));
   const manifest = {installation: {
     registration: 'example', revision: 'example/0.1',
@@ -189,15 +189,15 @@ test('a connector directory cannot redirect ownership through a symbolic link', 
   assert.throws(() => checkHostBundle(root, 'example', path), /manifest \(assets\)/);
 });
 
-test('published adapter closure retains concrete Local helpers and their same private runtime Owner', async () => {
+test('published adapter closure retains the shared Host physical adapters', async () => {
   const inputs = localNodePackageInputs(repository);
   const graph = adapterModuleGraph(repository, inputs.adapterEntries);
   const copyInputs = await localNodeAdapterSourceInputs({root: repository, inputs});
-  for (const path of ['adapters/host-node/configured-https-host.mjs',
+  for (const path of ['adapters/host-node/compile-cache.mjs', 'adapters/host-node/configured-https-host.mjs',
     'adapters/host-node/installed-site-initialization.mjs', 'adapters/host-node/configured-https-site.mjs',
     'adapters/host-node/client-http.mjs',
     'adapters/host-node/outbound-site-gateway.mjs', 'adapters/host-node/remote-site-client.mjs',
-    'adapters/host-node/installed-host-component.mjs',
+    'adapters/host-node/installed-host-component.mjs', 'adapters/host-node/installed-project-directory.mjs',
     'adapters/site-node/https-direct-transfer.mjs', 'adapters/site-node/https-listener.mjs',
     'adapters/connectors/duckdb/host/installed-source.mjs',
     'adapters/connectors/duckdb/node/native-runtime.mjs', 'adapters/connectors/duckdb/node/host.mjs',
@@ -209,15 +209,8 @@ test('published adapter closure retains concrete Local helpers and their same pr
   for (const name of ['request-preparation-adapter', 'installed-project-mock',
     'installed-project-mock-answers', 'installed-mock-row-effect',
     'declared-project-catalog', 'declared-file-installation']) {
-    const path = `adapters/local-node/${name}.mjs`;
-    assert.ok(graph.includes(path), name);
-    const copied = copyInputs.filter(entry => entry.path === path);
-    assert.equal(copied.length, 1);
-    assert.equal(copied[0].source, join(repository, path));
-    assert.ok(!graph.includes(`adapters/host-node/${name}.mjs`), name);
+    assert.ok(!graph.some(path => path.endsWith(`/${name}.mjs`)), name);
   }
-  assert.equal(graph.filter(path => path.endsWith('/ordinary-node-resource-runtime.cjs')).length, 1);
-  assert.ok(graph.includes('adapters/host-node/ordinary-node-resource-runtime.cjs'));
 });
 
 test('Host component observation hashes the module source returned by the actual loader', async t => {

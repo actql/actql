@@ -8,12 +8,9 @@ import {generateUpdateTargetDataCodec} from './generate-update-target-data-codec
 // Both installed layouts link the dependency-free MoonBit bootstrap into the
 // synchronous CommonJS receivers before constructing the larger Host runtime.
 export const initialControlPackage = 'initial_control_bootstrap';
-export const selectedInitialControlReceiver = 'adapters/host-node/infer-trusted-node-preload.cjs';
-export const initialControlInputReader = 'adapters/host-node/initial-control-host-input.mjs';
 export const initialControlImageReader = 'adapters/host-node/initial-control-image-source.cjs';
 export const initialControlPhaseEnvelope = 'adapters/host-node/initial-control-phase-envelope.cjs';
-export const initialControlPolicyModules = [selectedInitialControlReceiver,
-  initialControlInputReader, initialControlImageReader, initialControlPhaseEnvelope] as const;
+export const initialControlPolicyModules = [initialControlImageReader, initialControlPhaseEnvelope] as const;
 
 export function linkInitialControlReceiver(receiver: Buffer, compiledPolicy: string): Buffer {
   const {exports} = compileSynchronousFunctionRuntime(compiledPolicy, {minify: true});

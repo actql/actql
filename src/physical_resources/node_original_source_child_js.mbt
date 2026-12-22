@@ -25,19 +25,13 @@ extern "js" fn original_node_source_module_url() -> String =
   #|() => import.meta.url
 
 ///|
-// Capture the SAME selected startup once while the actual installed runtime
-// initializes. The ordinary Root publishes its table before loading this
-// namespace. Never resolve a later table at Source submission, and never
-// borrow a preload original for an ordinary installation.
+// The installed Root publishes this table before loading the runtime.
+// Retain the same supplier through Source submission.
 extern "js" fn capture_original_node_source_child_supplier(
   loader : OriginalNodeSourceModuleLoader,
 ) -> OriginalNodeSourceChildSupplier =
   #|loader => {
-  #|  const explicitStartup = process.execArgv.some(value =>
-  #|    value === '@actql/node/selected-infer-startup' || value === '@actql/local-node/selected-infer-startup');
-  #|  const root = explicitStartup
-  #|    ? loader('../../../../../adapters/host-node/infer-trusted-node-preload.cjs')
-  #|    : loader('../../../../../adapters/host-node/ordinary-node-resource-runtime.cjs');
+  #|  const root = loader('../../../../../adapters/host-node/ordinary-node-resource-runtime.cjs');
   #|  const method = Object.getOwnPropertyDescriptor(root, 'prepareOriginalSourceChildPorts');
   #|  if (method === undefined || !Object.hasOwn(method, 'value') || typeof method.value !== 'function') return () => null;
   #|  const callback = method.value, apply = Reflect.apply;

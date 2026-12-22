@@ -38,11 +38,10 @@ function fixture(t: TestContext) {
   };
   const destination = join(root, 'packages/local-node');
   put('packages/local-node/package.json', JSON.stringify({name: '@actql/local-node',
-    version: '0.0.0-development', type: 'module', exports: {'.': './index.mjs',
-      './selected-infer-startup': './selected-infer-startup.cjs'},
+    version: '0.0.0-development', type: 'module', exports: {'.': './index.mjs', './_internal/initial-control-public-dispatch': './initial-control-public-dispatch.cjs'},
     dependencies: {'@actql/sdk': '0.0.0-development', '@actql/client-wire': '0.0.0-development'}}));
   put('packages/local-node/index.mjs', 'export const selected = "original-local-entry";\n');
-  put('packages/local-node/selected-infer-startup.cjs', "module.exports = Object.freeze({});\n");
+  put('packages/local-node/initial-control-public-dispatch.cjs', "module.exports = Object.freeze({});\n");
   for (const [name, source] of [['sdk', 'export const sdk = "original-sdk";\n'],
     ['client-wire', 'export const wire = "original-wire";\n']] as const) {
     put(`packages/${name}/package.json`, JSON.stringify({name: '@actql/' + name,
@@ -58,7 +57,7 @@ function fixture(t: TestContext) {
   const inputs: RenderOptions['inputs'] = {runtimeFiles: [runtimePath]};
   const absent = Buffer.from("'use strict';\nmodule.exports = Object.freeze({imageInventory:undefined});\n");
   const outputs = new Map([[initialControlPackageOriginal, absent],
-    ['adapters/host-node/embedded-local.mjs', Buffer.from('export function originalHost() {}\n')],
+    ['shared-local-host.mjs', Buffer.from('export function originalHost() {}\n')],
     ['spec/selected.json', Buffer.from('{"original":"exact-data"}\n')]]);
   const options: Omit<RenderOptions, 'nativeOutputs' | 'outputs'> & {outputs: Map<string, Buffer>; nativeOutputs?: Map<string, Buffer>} = {root, destination, inputs, outputs};
   const render = () => renderInitialControlPackageOriginal(options);
@@ -74,9 +73,8 @@ function addPublicNode(f: Fixture, dependencies: Record<string, string> = {'@act
   '@actql/sdk': '0.0.0-development'}) {
   f.put('packages/node/package.json', JSON.stringify({name: '@actql/node',
     version: '0.0.0-development', type: 'module', exports: './index.mjs',
-    files: ['index.mjs', 'selected-infer-startup.cjs'], dependencies}));
+    files: ['index.mjs'], dependencies}));
   f.put('packages/node/index.mjs', 'export const facade = "original-node-facade";\n');
-  f.put('packages/node/selected-infer-startup.cjs', 'module.exports = {};\n');
   for (const name of ['sdk', 'local-node']) {
     symlinkSync(join(f.root, 'packages', name), join(f.root, 'node_modules/@actql', name));
   }
@@ -202,24 +200,16 @@ test('optional SDK rollback cannot leave dangling package indices in public Node
   assert.equal(value.packages.length, 2);
 });
 
-test('private root implementation files stay in the ordinary Local and public Node images', t => {
+test('Local captures its private dispatch without adding an entry to the public Node facade', t => {
   const f = fixture(t); addPublicNode(f);
-  for (const name of ['local-node', 'node']) {
-    const file = 'packages/' + name + '/package.json';
-    const manifest = JSON.parse(readFileSync(join(f.root, file), 'utf8'));
-    manifest.files = [...new Set([...(manifest.files ?? []), 'initial-control-public-dispatch.cjs'])];
-    f.put(file, JSON.stringify(manifest));
-    f.put('packages/' + name + '/initial-control-public-dispatch.cjs',
-      'module.exports=Object.freeze({selectedInitialControlHostPreparation:undefined});\n');
-  }
   const first = f.read(f.render());
   const local = first.images.find(value => value.path === 'initial-control-public-dispatch.cjs')!;
-  const node = first.publicNode.images.find(value => value.path === 'initial-control-public-dispatch.cjs')!;
-  assert.equal(local.sha256, node.sha256);
+  assert(local);
+  assert.equal(first.publicNode.images.some(value => value.path === local.path), false);
   f.put('packages/local-node/initial-control-public-dispatch.cjs', 'module.exports={changed:true};\n');
   const second = f.read(f.render());
   assert.notEqual(second.images.find(value => value.path === local.path)!.sha256, local.sha256);
-  assert.equal(second.publicNode.images.find(value => value.path === node.path)!.sha256, node.sha256);
+  assert.deepEqual(second.publicNode, first.publicNode);
   unlinkSync(join(f.destination, 'initial-control-public-dispatch.cjs'));
   assert.throws(f.render, /ENOENT/);
 });
@@ -232,8 +222,8 @@ test('public Node exact Local version conflicts remain errors rather than absent
 test('ordinary rendered adapter and runtime bytes produce one deterministic private image Source', t => {
   const f = fixture(t), bytes = f.render(), value = f.read(bytes);
   assert.equal(value.images.length, 6);
-  assert.equal(value.hostModule, 'adapters/host-node/embedded-local.mjs');
-  assert.equal(value.hostValidator, 'assertInitialControlHostPreparation');
+  assert.equal(value.hostModule, 'shared-local-host.mjs');
+  assert.equal(value.hostValidator, 'connectSharedLocal');
   assert.equal(value.packages.length, 2);
   assert.equal(value.dependencies.length, 2);
   assert.equal(value.optionalSdkCoverage, 'absent');
@@ -337,13 +327,13 @@ test('runtime or rewritten adapter changes remain distinct original image facts'
   const path = '_build/js/release/build/common/common.js';
   const changed = 'export const common = "new-independent-runtime";\n';
   f.put('packages/local-node/' + path, changed);
-  f.outputs.set('adapters/host-node/embedded-local.mjs', Buffer.from('export function changedHost() {}\n'));
+  f.outputs.set('shared-local-host.mjs', Buffer.from('export function changedHost() {}\n'));
   const second = f.read(f.render());
   assert.equal(second.images.find(item => item.path === path)!.sha256, sha(changed));
   assert.notEqual(first.images.find(item => item.path === path)!.sha256,
     second.images.find(item => item.path === path)!.sha256);
-  assert.notEqual(first.images.find(item => item.path === 'adapters/host-node/embedded-local.mjs')!.sha256,
-    second.images.find(item => item.path === 'adapters/host-node/embedded-local.mjs')!.sha256);
+  assert.notEqual(first.images.find(item => item.path === 'shared-local-host.mjs')!.sha256,
+    second.images.find(item => item.path === 'shared-local-host.mjs')!.sha256);
 });
 
 test('aliased runtime and escaped image names never become a selected image original', t => {

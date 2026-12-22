@@ -182,7 +182,7 @@ test('ordinary Local source binds its finite native delivery images to the actua
   }
   const builder = readFileSync(native[0].build, 'utf8');
   for (const path of new Set(native.flatMap(value => value.sourceFiles))) assert(builder.includes(`'${path}'`));
-  const host = result.modules.find(value => value.module === 'adapters/host-node/embedded-local.mjs');
+  const host = result.modules.find(value => value.module === 'packages/local-node/shared-local-host.mjs');
   assert.deepEqual(host!.unresolvedSyntax, []);
   const local = localNodePackageInputs(process.cwd());
   const providerTargets = local.providerBundles.map(provider => resolve('_build/js/release/build', provider.file)).sort();

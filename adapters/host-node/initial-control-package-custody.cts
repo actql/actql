@@ -33,7 +33,7 @@ type SdkRegistration = SdkImageRegistration & Readonly<{
 }>;
 type VerifiedSdkImages = Readonly<{adapter: unknown; sdk: unknown}>;
 type VerifiedHostComponent = Readonly<{module: unknown; componentCid: string; assertCurrent(): void}>;
-type ImageCustody = ReturnType<typeof capturePackageCustody>;
+type ImageCustody = ReturnType<typeof captureOrdinaryInitialControlPackageCustody>;
 type SelectedSdkInstallation = Readonly<{
   verifiedSdkInstallations: ReadonlyMap<string, SdkRegistration>;
   sdkImageCustody: ImageCustody;
@@ -55,7 +55,7 @@ const {createRequire} = NodeModule;
 const {dirname, join, isAbsolute} = require('node:path') as typeof import('node:path');
 const {existsSync, realpathSync} = require('node:fs') as typeof import('node:fs');
 const {captureInitialControlImageSource} = require('./initial-control-image-source.cjs') as typeof import('./initial-control-image-source.cjs');
-const {installInitialControlImageLoader, installOrdinaryInitialControlImageLoader} = require('./initial-control-image-loader.cjs') as typeof import('./initial-control-image-loader.cjs');
+const {installOrdinaryInitialControlImageLoader} = require('./initial-control-image-loader.cjs') as typeof import('./initial-control-image-loader.cjs');
 const {getHeapStatistics} = require('node:v8') as typeof import('node:v8');
 const {tmpdir} = require('node:os') as typeof import('node:os');
 const {types: nodeTypes} = require('node:util') as typeof import('node:util');
@@ -94,41 +94,23 @@ const concrete = (value: unknown): value is string => typeof value === 'string' 
   !isAbsolute(value) && !value.includes('\\') &&
   !value.split('/').some(part => part === '' || part === '.' || part === '..');
 
-function captureInitialControlPackageCustody(inventory: unknown, localRoot: string, consumerEntry?: unknown,
-  publicPreloadEntry?: unknown) {
-  // A late caller must not trigger resolution, path reads or descriptor walks.
-  // This helper still cannot prove a preload's original source or funding.
-  if (typeof preloading !== 'function' || apply(preloading, module, []) !== true) {
-    fail('InitialControlPackageCustodyUnavailable');
-  }
-  return capturePackageCustody(inventory, localRoot, consumerEntry, publicPreloadEntry, false);
-}
-
-// Separate ordinary byte/namespace custody, never a late operational issuer.
-// It can only be adopted by the real installed public-prefix instance, whose
-// runtime and finite phase must precede this first path/image acquisition.
+// The installed public prefix establishes the ordinary runtime and finite
+// phase before capturing the original package images.
 function captureOrdinaryInitialControlPackageCustody(inventory: unknown, localRoot: string, consumerEntry?: unknown,
-  publicDeliveryEntry?: unknown, initialSdkRegistrations?: Iterable<SdkImageRegistration>) {
+  initialSdkRegistrations?: Iterable<SdkImageRegistration>) {
   if (typeof preloading !== 'function' || apply(preloading, module, []) !== false) {
     fail('InitialControlPackageCustodyUnavailable');
   }
-  return capturePackageCustody(inventory, localRoot, consumerEntry, publicDeliveryEntry, true, initialSdkRegistrations);
-}
-
-function capturePackageCustody(inventory: unknown, localRoot: string, consumerEntry: unknown,
-  publicPreloadEntry: unknown, ordinary: boolean, initialSdkRegistrations?: Iterable<SdkImageRegistration>) {
   const root = realpathSync(localRoot), images = own(inventory, 'images');
   // The inventory array checks below also establish the package array used by the inner functions.
   const packages = own(inventory, 'packages') as readonly unknown[], dependencies = own(inventory, 'dependencies');
-  const hostModule = own(inventory, 'hostModule'), hostValidator = own(inventory, 'hostValidator');
+  const hostModule = 'shared-local-host.mjs', hostValidator = 'connectSharedLocal';
   const localPublicModule = own(inventory, 'localPublicModule');
   const publicNode = own(inventory, 'publicNode'), publicNodeCoverage = own(inventory, 'publicNodeCoverage');
   if (!array(images) || !array(packages) || !array(dependencies) ||
-      hostModule !== 'adapters/host-node/embedded-local.mjs' ||
+      own(inventory, 'hostModule') !== hostModule ||
       localPublicModule !== 'index.mjs' ||
-      hostValidator !== 'assertInitialControlHostPreparation') fail('InvalidInitialControlPackageImage');
-  const selectedHostModule = ordinary ? 'shared-local-host.mjs' : hostModule;
-  const selectedHostPort = ordinary ? 'connectSharedLocal' : hostValidator;
+      own(inventory, 'hostValidator') !== hostValidator) fail('InvalidInitialControlPackageImage');
   const groups: ImageGroup[] = [], actualPackages: string[] = [], groupDependencies = new NativeMap<string, ImageDependency[]>(),
     mainSources = new NativeMap<string, ImageSource>(), capturedGroups = new NativeMap<string, ImageGroup>(),
     manifests = new NativeMap<string, unknown>(), capturedOriginalPackages = new NativeMap<string, unknown>();
@@ -261,14 +243,14 @@ function capturePackageCustody(inventory: unknown, localRoot: string, consumerEn
     if (held === undefined) {
       captureGroup(directory, facts, name, own(selected, 'version'),
         optionalField(selected, 'releaseVersion'), local.representation, external);
-      if (ordinary && !external) apply(mapSet, capturedOriginalPackages, [directory, selected]);
+      if (!external) apply(mapSet, capturedOriginalPackages, [directory, selected]);
     } else {
       // npm can resolve several published graph entries to one installed
       // directory. Reuse the physical capture only for matching originals.
       // The walk below still checks each edge against its captured root.
       const samePackage = external
         ? held.name === name && held.version === own(selected, 'version') && sharesCapturedImages(held, facts)
-        : ordinary && sameOrdinaryPackageImage(apply(mapGet, capturedOriginalPackages, [directory]),
+        : sameOrdinaryPackageImage(apply(mapGet, capturedOriginalPackages, [directory]),
           selected, facts, next);
       if (!samePackage || held.dependencies.length !== next.length) fail('InitialControlPackageImageChanged');
     }
@@ -286,14 +268,14 @@ function capturePackageCustody(inventory: unknown, localRoot: string, consumerEn
   let localUndici: string | undefined;
   for (let index = 0; index < dependencies.length; index++) {
     const binding = dependencies[index], directory = captureDependency(binding, root, root);
-    if (ordinary && own(binding, 'name') === 'undici') {
+    if (own(binding, 'name') === 'undici') {
       if (localUndici !== undefined) fail(unavailableLocalTransport);
       localUndici = directory;
     }
   }
   const localTransport = groups.find(value => value.root === localUndici);
-  if (ordinary && (localTransport === undefined ||
-      own(own(local.manifest, 'dependencies'), 'undici') !== localTransport.version)) {
+  if (localTransport === undefined ||
+      own(own(local.manifest, 'dependencies'), 'undici') !== localTransport.version) {
     fail(unavailableLocalTransport);
   }
   const optional = own(inventory, 'optionalSdk'), optionalCoverage = own(inventory, 'optionalSdkCoverage');
@@ -301,10 +283,7 @@ function capturePackageCustody(inventory: unknown, localRoot: string, consumerEn
   const sdkRegistrations = initialSdkRegistrations === undefined ? undefined : [...initialSdkRegistrations];
   // Ordinary registered adapters share the physical preparation owned by the
   // bundled SDK package. Selecting an external adapter still needs that image.
-  const requiresBundled = ordinary
-    ? (sdkRegistrations?.length ?? 0) > 0
-    : sdkRegistrations === undefined ||
-      sdkRegistrations.some(registration => registration.adapter.packageName === sdkPackage);
+  const requiresBundled = (sdkRegistrations?.length ?? 0) > 0;
   const selectedConsumer = () => {
     if (typeof consumerEntry !== 'string' || !isAbsolute(consumerEntry)) fail('InvalidInitialControlPackageImage');
     return dirname(consumerEntry);
@@ -314,7 +293,7 @@ function capturePackageCustody(inventory: unknown, localRoot: string, consumerEn
     if (requiresBundled) {
       const directory = captureDependency({name: sdkPackage, package: optional}, selectedConsumer(), undefined);
       const group = apply(mapGet, capturedGroups, [directory]) as ImageGroup;
-      if (ordinary && group.dependencies.find(edge => edge.name === 'undici')?.root !== localUndici) {
+      if (group.dependencies.find(edge => edge.name === 'undici')?.root !== localUndici) {
         fail(invalidSdkRegistration);
       }
       bundled = true;
@@ -323,7 +302,6 @@ function capturePackageCustody(inventory: unknown, localRoot: string, consumerEn
   } else if (optional !== null || optionalCoverage !== 'absent' && optionalCoverage !== 'unprepared') {
     fail('InvalidInitialControlPackageImage');
   }
-  let nodeRoot: string | undefined;
   const unselectedPackages = new NativeSet<number>();
   function markUnselected(binding: unknown) {
     const name = own(binding, 'name');
@@ -346,35 +324,8 @@ function capturePackageCustody(inventory: unknown, localRoot: string, consumerEn
     if (own(publicNode, 'name') !== '@actql/node') fail('InvalidInitialControlPackageImage');
     const next = own(publicNode, 'dependencies');
     if (!array(next)) fail('InvalidInitialControlPackageImage');
-    if (publicPreloadEntry !== undefined) {
-      if (typeof publicPreloadEntry !== 'string' || !isAbsolute(publicPreloadEntry)) {
-        fail('InvalidInitialControlPackageImage');
-      }
-      const entry = realpathSync(publicPreloadEntry);
-      nodeRoot = dirname(entry);
-      if (entry !== join(nodeRoot, ordinary ? 'initial-control-public-dispatch.cjs' : 'selected-infer-startup.cjs') || nodeRoot === root) {
-        fail('InitialControlPackageImageChanged');
-      }
-      captureGroup(nodeRoot, own(publicNode, 'images'), '@actql/node', own(publicNode, 'version'),
-        optionalField(publicNode, 'releaseVersion'), local.representation);
-    }
+    // Validate the unloaded Node facade's graph without acquiring its Sources.
     let localBound = false;
-    function publicDependency(binding: unknown, from: string) {
-      const name = own(binding, 'name');
-      if (name === '@actql/local-node') {
-        if (from !== nodeRoot || own(binding, 'local') !== true || resolvePackage(name, from) !== root) {
-          fail('InitialControlPackageImageChanged');
-        }
-        const edges = apply(mapGet, groupDependencies, [from]) as ImageDependency[];
-        edges[edges.length] = freeze({name, root});
-        localBound = true;
-        return;
-      }
-      captureDependency(binding, from, from);
-    }
-    // For Local-only delivery the optional parent facade is not acquired.
-    // Its graph may contain additional Source facts, never usable coverage of
-    // an unloaded Node facade. Validate their reachability without loading it.
     function markPublicDependency(binding: unknown) {
       if (own(binding, 'name') === '@actql/local-node') {
         if (own(binding, 'local') !== true) fail('InvalidInitialControlPackageImage');
@@ -382,20 +333,18 @@ function capturePackageCustody(inventory: unknown, localRoot: string, consumerEn
       } else markUnselected(binding);
     }
     for (let index = 0; index < next.length; index++) {
-      if (nodeRoot === undefined) markPublicDependency(next[index]);
-      else publicDependency(next[index], nodeRoot);
+      markPublicDependency(next[index]);
     }
     if (!localBound) fail('InvalidInitialControlPackageImage');
   } else if (publicNode !== null || publicNodeCoverage !== 'absent' && publicNodeCoverage !== 'unprepared') {
     fail('InvalidInitialControlPackageImage');
   }
-  if (publicPreloadEntry !== undefined && nodeRoot === undefined) fail('InitialControlPublicNodeUnavailable');
   for (let index = 0; index < packages.length; index++) {
     if (actualPackages[index] === undefined && !apply(setHas, unselectedPackages, [index])) {
       fail('InvalidInitialControlPackageImage');
     }
   }
-  if (!apply(mapHas, mainSources, [selectedHostModule]) || !apply(mapHas, mainSources, [localPublicModule])) {
+  if (!apply(mapHas, mainSources, [hostModule]) || !apply(mapHas, mainSources, [localPublicModule])) {
     fail('InvalidInitialControlPackageImage');
   }
   const externalGraphs = new NativeMap<string, readonly ExternalPackage[]>();
@@ -499,15 +448,13 @@ function capturePackageCustody(inventory: unknown, localRoot: string, consumerEn
     }
   }
   manifests.clear();
-  const loader = ordinary ? installOrdinaryInitialControlImageLoader(groups, requiredModules) :
-    installInitialControlImageLoader(groups);
+  const loader = installOrdinaryInitialControlImageLoader(groups, requiredModules);
   const originalRequire = createRequire(join(root, 'package.json'));
-  let namespace: unknown, publicNamespaces: Readonly<{local: unknown; node: unknown}> | undefined,
-    registeredSdkPreparation: unknown, initialized = false, selectedSdk = false;
+  let namespace: unknown, registeredSdkPreparation: unknown, initialized = false, selectedSdk = false;
   let hostComponent: VerifiedHostComponent | undefined;
 
   function requireStartupPhase() {
-    if (apply(preloading!, module, []) !== !ordinary) fail('InitialControlPackageCustodyUnavailable');
+    if (apply(preloading!, module, []) !== false) fail('InitialControlPackageCustodyUnavailable');
   }
 
   function loadCapturedLocalModule(path: string, unavailable: string) {
@@ -516,24 +463,11 @@ function capturePackageCustody(inventory: unknown, localRoot: string, consumerEn
     return loader.loadSelectedModule(join(root, path), source.sha256);
   }
 
-  function initializeHostInputReader(): typeof import('./initial-control-host-input.mjs').snapshotInitialControlHostInput {
-    if (ordinary || initialized) {
-      fail('InitialControlPackageCustodyUnavailable');
-    }
-    requireStartupPhase();
-    // The selected image owns the reader Source before the loader seals.
-    const input = loadCapturedLocalModule('adapters/host-node/initial-control-host-input.mjs',
-      'NodeInitialControlInputUnavailable');
-    const reader = descriptor(input, 'snapshotInitialControlHostInput');
-    if (typeof reader?.value !== 'function') fail('NodeInitialControlInputUnavailable');
-    return reader.value;
-  }
-
   function initializeHostNamespace() {
     requireStartupPhase();
     loader.assertCurrent();
     if (initialized) return namespace;
-    if ((selectedSdk || requiredModules !== undefined && bundled) && ordinary) {
+    if (selectedSdk || requiredModules !== undefined && bundled) {
       // Compile the fixed optional package entrance with the same selected
       // modules. Its CommonJS dependencies must land before the cache seal.
       const directory = apply(mapGet, sdkAdapterRoots, ['@actql/provider-ai-sdk']) as string;
@@ -566,22 +500,13 @@ function capturePackageCustody(inventory: unknown, localRoot: string, consumerEn
     }
     // Actual Source delivery precedes this compilation. Do not capture a
     // mutable pathname later or initialize a replacement caller namespace.
-    const loaded = originalRequire(join(root, selectedHostModule));
-    if (typeof descriptor(loaded, selectedHostPort)?.value !== 'function') {
+    const loaded = originalRequire(join(root, hostModule));
+    if (typeof descriptor(loaded, hostValidator)?.value !== 'function') {
       fail('InitialControlPackageImageChanged');
     }
-    // Compile both actual public ESM namespaces before the Module handoff.
-    // Later entry imports must reuse these same originals, not pathname bytes
-    // that can change after the Host namespace was initialized.
-    // Ordinary public facades are already being linked by Node when their
-    // private prefix runs. Do not synchronously re-require that same in-flight
-    // ESM graph. Their fixed prefix belongs to its separate ordinary bootstrap
-    // responsibility; covered Host/dependencies are delivered by this loader.
-    const localNamespace = ordinary ? undefined : originalRequire(join(root, localPublicModule as string));
-    const nodeNamespace = ordinary || nodeRoot === undefined ? undefined :
-      createRequire(join(nodeRoot, 'package.json'))(join(nodeRoot, 'index.mjs'));
-    publicNamespaces = freeze({local: localNamespace, node: nodeNamespace});
-    if (ordinary && requiredModules !== undefined) {
+    // The public facade is already being linked by Node. Its installed prefix
+    // owns that namespace while this loader delivers the Host and dependencies.
+    if (requiredModules !== undefined) {
       const source = apply(mapGet, mainSources, [hostComponentPath]) as ImageSource | undefined;
       if (source !== undefined) {
         // Bind the digest to the module actually delivered by this loader before
@@ -600,7 +525,7 @@ function capturePackageCustody(inventory: unknown, localRoot: string, consumerEn
   }
   function assertCurrent() {
     loader.assertCurrent();
-    if (!initialized || publicNamespaces === undefined) fail('InitialControlPackageCustodyUnavailable');
+    if (!initialized) fail('InitialControlPackageCustodyUnavailable');
   }
   function readHostComponent() {
     assertCurrent();
@@ -624,7 +549,7 @@ function capturePackageCustody(inventory: unknown, localRoot: string, consumerEn
   // Held Sources, module/namespace records, loader hooks and caches remain the
   // original process/module lifetime, including escaped Strings. This table
   // issues no scope and has no synthetic close/GC/capacity acknowledgement.
-  const custody = freeze({initializeHostInputReader, initializeHostNamespace, assertCurrent, readAsset, readHostComponent});
+  const custody = freeze({initializeHostNamespace, assertCurrent, readAsset, readHostComponent});
   apply(sdkImageSet, sdkImages, [custody, freeze({
     read: readSdkImages,
     preparation() {
@@ -784,7 +709,7 @@ function prepareOrdinaryModelSdkInstallation(source: unknown) {
         limits: freeze({maxImageBytes: directoryLimits.maxImageBytes, temporaryDirectory: tmpdir()})});
       capturing = true;
       ordinarySdkImages = captureOrdinaryInitialControlPackageCustody(imageInventory, root, process.argv[1],
-        undefined, registrations.values());
+        registrations.values());
     }
     for (const original of registrations.values()) {
       readVerifiedSdkImages(ordinarySdkImages, original);
@@ -831,7 +756,7 @@ function ordinaryLocalFilesNative() {
   return load(root, images, limits, ordinarySdkImages!.assertCurrent).operations;
 }
 
-const exported = module.exports = {captureInitialControlPackageCustody, captureOrdinaryInitialControlPackageCustody,
+const exported = module.exports = {captureOrdinaryInitialControlPackageCustody,
   readVerifiedSdkImages, readVerifiedSdkPreparation, prepareOrdinaryModelSdkInstallation, ordinaryModelSdkInstallation,
   ordinaryInstalledHostComponent, ordinaryLocalFilesNative};
 freeze(module.exports);

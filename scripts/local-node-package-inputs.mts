@@ -4,7 +4,7 @@
 import {readFileSync} from 'node:fs';
 import {basename, dirname, isAbsolute, join, relative, resolve, sep} from 'node:path';
 import {generateInstallations, readHostBundles} from './connector-node-bundles.mjs';
-import {initialControlInputReader, initialControlPackage, selectedInitialControlReceiver} from './client-bridge-mirrors.mjs';
+import {initialControlPackage} from './client-bridge-mirrors.mjs';
 import {connectorManifestSelection} from './connector-manifest-selection.mjs';
 
 import type {resolveConnectorBuildInputs} from './connector-build-inputs.mjs';
@@ -24,10 +24,7 @@ const hostRuntimes = [
   'platform_node/sqlite_scope',
 ];
 const hostAdapters = [
-  selectedInitialControlReceiver,
-  initialControlInputReader,
-  'adapters/host-node/entry.mjs',
-  'adapters/host-node/embedded-local.mjs',
+  'adapters/host-node/compile-cache.mjs',
   'adapters/host-node/configured-https-host.mjs',
   'adapters/host-node/installed-project-directory.mjs',
   'adapters/host-node/outbound-site-gateway.mjs',
@@ -39,11 +36,9 @@ const hostAdapters = [
   'adapters/host-node/installed-source.mjs',
   'adapters/host-node/installed-effect.mjs',
   'adapters/host-node/local-account-config.mjs',
-  'adapters/host-node/in-process-client.mjs',
   'adapters/host-node/in-process-result.mjs',
   'adapters/host-node/client-request-lookup.mjs',
   'adapters/host-node/client-effect-compiler.mjs',
-  'adapters/host-node/installed-effect-site.mjs',
   'adapters/host-node/client-run-attach.mjs',
   'adapters/host-node/client-program-preparation.mjs',
   'adapters/host-node/result-access.mjs',

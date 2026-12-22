@@ -373,7 +373,7 @@ test('packed README covers Node 22 and 24 and uploads only bounded Union diagnos
 
 test('required README gate selects actual SDK Host Core schema and packaging PR inputs and rejects skipped failure', () => {
   const sha = 'a'.repeat(40);
-  const nodeHostInput = 'adapters/host-node/embedded-local.mjs';
+  const nodeHostInput = 'packages/local-node/shared-local-host.mjs';
   for (const path of ['packages/sdk/internal/result-read.mjs', nodeHostInput,
     'src/client_local_host/resource_policy.mbt', 'spec/contracts/actql-client-host.json',
     'scripts/packed-client-packages.mjs', 'scripts/packed-mock-effect-controls.mjs',

@@ -7,8 +7,6 @@ import {join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import fs from 'node:fs';
 import {syncBuiltinESMExports} from 'node:module';
-import {prepareHostJournalInstallation} from './node-host-journal-installation.mjs';
-import {assertStoreOwnerHeld} from '../store-local/fixtures/publication-owner-lock.fixture.mjs';
 import {open} from '../../packages/node/index.mjs';
 import {createHostObservationConnection} from '@actql/local-node/observation';
 
@@ -152,81 +150,5 @@ test('installed Journal counts only selected Run rows and emits no count for ref
     assert.equal(attributes['actql.rows.returned'], 1);
     assert.equal(attributes['actql.rows.selection'], 'run-definition');
     assert.equal(attributes['actql.rows.coverage'], 'selected-returned');
-  }
-});
-
-async function rootFixture() {
-  const root = await mkdtemp(join(tmpdir(), 'actql-installed-journal-'));
-  const open = () => prepareHostJournalInstallation(Object.freeze({
-    host: {}, installation: {root}, generation: {}, supplier() {}, moduleLifetime: import.meta,
-  }));
-  return {root, open};
-}
-
-test('installed Journal serializes a shared root and releases ownership on close', async t => {
-  const {root, open} = await rootFixture();
-  const first = await open();
-  const other = await open();
-  t.after(async () => {await other.close(); await first.close();});
-  const opening = first.prepareCanonicalRoot();
-  assert.strictEqual(first.prepareCanonicalRoot(), opening);
-  assert.equal(await opening, 'fresh');
-  assertStoreOwnerHeld(join(root, 'publication'));
-  await assert.rejects(other.prepareCanonicalRoot(), {code: 'PublicationStoreBusy'});
-  assert.equal((await other.close()).pending, false);
-  assert.equal((await first.close()).pending, false);
-  const reopened = await open();
-  try {assert.equal(await reopened.prepareCanonicalRoot(), 'fresh');}
-  finally {assert.equal((await reopened.close()).pending, false);}
-});
-
-test('installed Journal forwards the same prepared Store ownership exactly once', async () => {
-  const {root, open} = await rootFixture();
-  const view = await open();
-  try {
-    assert.throws(() => view.publicationOwnership(), /ForeignInstalledHostPublicationOwnership/u);
-    assert.equal(await view.prepareCanonicalRoot(), 'fresh');
-    const prepared = view.privateEvidenceInitializationOwnership();
-    assert.strictEqual(view.publicationOwnership(), prepared);
-    assert.throws(() => view.publicationOwnership(), /ForeignInstalledHostPublicationOwnership/u);
-    assertStoreOwnerHeld(join(root, 'publication'));
-  } finally {assert.equal((await view.close()).pending, false);}
-  assert.throws(() => view.assertCurrent());
-});
-
-test('installed Journal close retains a pending Store acquisition until it is released', async () => {
-  const {root, open} = await rootFixture();
-  const first = await open();
-  const publication = join(root, 'publication');
-  const entered = Promise.withResolvers();
-  const allow = Promise.withResolvers();
-  const mkdir = fs.promises.mkdir;
-  fs.promises.mkdir = async function(path, ...args) {
-    if (path === publication) {
-      entered.resolve();
-      await allow.promise;
-    }
-    return Reflect.apply(mkdir, this, [path, ...args]);
-  };
-  syncBuiltinESMExports();
-  try {
-    const acquisition = first.prepareCanonicalRoot();
-    await Promise.race([entered.promise, acquisition]);
-    const refused = assert.rejects(acquisition);
-    let finished = false;
-    const closing = first.close().then(result => {finished = true; return result;});
-    await new Promise(resolve => setImmediate(resolve));
-    assert.equal(finished, false);
-    allow.resolve();
-    await refused;
-    assert.equal((await closing).pending, false);
-    const successor = await open();
-    try {assert.equal(await successor.prepareCanonicalRoot(), 'fresh');}
-    finally {assert.equal((await successor.close()).pending, false);}
-  } finally {
-    allow.resolve();
-    fs.promises.mkdir = mkdir;
-    syncBuiltinESMExports();
-    await first.close();
   }
 });

@@ -39,10 +39,8 @@ type LoadedModule = {
 };
 type InitialControlImageError = NodeJS.ErrnoException & {image?: string};
 
-// Private loader custody, not an operational admission. Only the original
-// selected preload can adopt its independently captured, complete image graph.
-// Calling this helper from another preload cannot add an initial-control scope
-// to that Owner, supply a missing domain or issue capacity/permission.
+// The installed prefix supplies its complete captured module graph.
+// This loader delivers the original Sources and seals their cache.
 const NodeModule = require('node:module') as NodeModuleBuiltins;
 const {join} = require('node:path') as typeof import('node:path');
 const {isModuleNamespaceObject} = (require('node:util') as typeof import('node:util')).types;
@@ -114,29 +112,12 @@ function dependencyName(specifier: string) {
   return end < 0 ? specifier : nativeApply(nativeSlice, specifier, [0, end]);
 }
 
-function installInitialControlImageLoader(groups: unknown) {
-  // Observe Node's captured real preload getter, not a caller field or argv
-  // label. The complete operational supplier still has its independent source,
-  // public-wrapper, backend, envelope and original Host checks to perform.
-  if (typeof preloading !== 'function' || nativeApply(preloading, module, []) !== true ||
-      typeof registerHooks !== 'function' || typeof register !== 'function') {
-    fail('InitialControlImageLoaderUnavailable');
-  }
-  return installImageLoader(groups, false);
-}
-
-// Byte/module custody only. This separate ordinary implementation never
-// authenticates a startup or issues an installation scope. Its actual package
-// prefix must already hold the ordinary runtime/compiler/lifetime original.
+// The installed public prefix holds the originals for this module loader.
 function installOrdinaryInitialControlImageLoader(groups: unknown, requiredModules?: readonly string[]) {
   if (typeof preloading !== 'function' || nativeApply(preloading, module, []) !== false ||
       typeof registerHooks !== 'function' || typeof register !== 'function') {
     fail('InitialControlImageLoaderUnavailable');
   }
-  return installImageLoader(groups, true, requiredModules);
-}
-
-function installImageLoader(groups: unknown, ordinary: boolean, requiredModules?: readonly string[]) {
   if (!isArray(groups) || groups.length === 0) fail('InvalidInitialControlLoaderImage');
   const images = new NativeMap<string, CapturedImage>(), prefixes: string[] = [];
   const packageGroups = new NativeMap<string, ImageGroup>();
@@ -231,8 +212,7 @@ function installImageLoader(groups: unknown, ordinary: boolean, requiredModules?
         exportsProperty.value === held.exports &&
         (held.jsonInterop ? jsonInteropRecord(held.module) :
           descriptor(held.module, 'filename')?.value === held.filename &&
-          (descriptor(held.module, 'loaded')?.value === true ||
-            held.loading && (ordinary || nativeApply(preloading!, module, []) === true)));
+          (descriptor(held.module, 'loaded')?.value === true || held.loading));
       if (same && held.parser !== undefined) {
         const bytes = held.exports as Uint8Array, parser = held.parser;
         same = prototype(bytes) === bufferPrototype &&
@@ -310,10 +290,9 @@ function installImageLoader(groups: unknown, ordinary: boolean, requiredModules?
     for (let index = 0; index < objects.length; index++) freeze(objects[index]);
   }
   function captureLoadedModules() {
-    // Only the original preload can finish this handoff, immediately after its
-    // synchronous original namespace initialization and BEFORE entry. A late
-    // snapshot cannot authenticate exports that entry may already have changed.
-    if (nativeApply(preloading!, module, []) !== !ordinary) fail('InitialControlImageLoaderUnavailable');
+    // Seal the cache immediately after the installed prefix initializes the
+    // original Host namespace.
+    if (nativeApply(preloading!, module, []) !== false) fail('InitialControlImageLoaderUnavailable');
     assertCurrent();
     if (loadedCaptured) return;
     nativeApply(nativeMapEach, images, [(original: CapturedImage) => {
@@ -436,9 +415,8 @@ function installImageLoader(groups: unknown, ordinary: boolean, requiredModules?
     }
     assertCurrent();
     if (original.format === undefined) fail('UncapturedInitialControlImageDomain');
-    // This is only a Source-handoff marker, not module/exports authentication
-    // or an operational admission. Full post-load cache and resolver custody
-    // must still be joined by the selected preload before adopting this helper.
+    // The installed prefix seals the cache and checks the resolver after
+    // this original Source is delivered.
     nativeApply(nativeMapSet, delivered, [url, true]);
     // These strings are immutable copies of the same-FD Source. Never delegate
     // this body to a mutable pathname, synthesize a FileHandle, or issue an ACK.
@@ -522,6 +500,6 @@ function installImageLoader(groups: unknown, ordinary: boolean, requiredModules?
   return freeze({assertCurrent, captureLoadedModules, loadSelectedModule});
 }
 
-const exported = module.exports = {installInitialControlImageLoader, installOrdinaryInitialControlImageLoader};
+const exported = module.exports = {installOrdinaryInitialControlImageLoader};
 freeze(module.exports);
 export = exported;
