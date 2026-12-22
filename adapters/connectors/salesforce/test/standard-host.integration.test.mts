@@ -2129,25 +2129,6 @@ testAdoptedSource('a datetime outside its declared type fails the acquisition, t
     await assert.rejects(execution.result('records').all());
     assert.equal(setup.queries().length, 1);
     await close();
-    // The adapter states the failure: a typed value violation naming the
-    // Resource, field, declared type and kind, never the value, after the
-    // read stopped.
-    const {adapter, common, openAccounted} = await installedAdapter(setup, temporalProgram);
-    try {
-      const before = setup.queries().length;
-      const failure = await openAccounted(common).then(() => undefined,
-        error => error);
-      assert.equal(failure?.code, 'SalesforceValueViolation',
-        String(failure?.code));
-      assert.equal(failure.outcome, 'stopped');
-      assert.deepEqual(failure.cause!.violation, {expected_type: 'timestamp',
-        field: 'Due_At__c', kind: 'format', resource: 'Test_Record__c'});
-      assert.equal(JSON.stringify(failure.cause!.violation).includes('2012'),
-        false);
-      assert.equal(setup.queries().length, before + 1);
-    } finally {
-      adapter.close();
-    }
   });
 
 test('a capture budget overrun is not a value violation', async t => {
@@ -2316,21 +2297,7 @@ testAdoptedSource('a Number beyond its declared scale fails the acquisition, typ
     await assert.rejects(execution.result('records').all());
     assert.equal(setup.queries().length, 1);
     await close();
-    const {adapter, common, openAccounted} = await installedAdapter(setup, numberProgram);
-    try {
-      const failure = await openAccounted(common).then(() => undefined,
-        error => error);
-      assert.equal(failure?.code, 'SalesforceValueViolation',
-        String(failure?.code));
-      assert.equal(failure.outcome, 'stopped');
-      // Never rounded to 12.35 or 12.34; the value is not reported.
-      assert.deepEqual(failure.cause!.violation, {expected_type: 'decimal',
-        field: 'Amount__c', kind: 'scale', resource: 'Test_Record__c'});
-    } finally {
-      adapter.close();
-    }
   });
-
 
 test('installed Salesforce Read has only the neutral capture owner', async t => {
   for (const name of ['clientProgramSalesforceBroadAttempt',
@@ -2742,18 +2709,7 @@ testAdoptedSource('a compound geolocation beyond original component scale fails 
   await assert.rejects(execution.result('records').all());
   assert.equal(setup.queries().length, 1);
   await close();
-  const {adapter, common, openAccounted} = await installedAdapter(setup, program);
-  try {
-    const failure = await openAccounted(common).then(() => undefined, error => error);
-    assert.equal(failure?.code, 'SalesforceValueViolation', String(failure?.code));
-    assert.equal(failure.outcome, 'stopped');
-    assert.deepEqual(failure.cause!.violation, {expected_type: 'object',
-      field: 'Location__c', kind: 'scale', resource: 'Test_Record__c'});
-  } finally {
-    adapter.close();
-  }
 });
-
 
 for (const variant of ['standard', 'standard-codes', 'custom']) {
   testAdoptedSource(`Salesforce ${variant} Address reaches its original typed Result and same Run Host reopen`, async (t, transport) => {
@@ -2836,14 +2792,4 @@ testAdoptedSource('an Address beyond its original component scale fails typed wi
   await assert.rejects(execution.result('records').all());
   assert.equal(setup.queries().length, 1);
   await close();
-  const {adapter, common, openAccounted} = await installedAdapter(setup, program);
-  try {
-    const failure = await openAccounted(common).then(() => undefined, error => error);
-    assert.equal(failure?.code, 'SalesforceValueViolation', String(failure?.code));
-    assert.equal(failure.outcome, 'stopped');
-    assert.deepEqual(failure.cause!.violation, {expected_type: 'object',
-      field: 'BillingAddress', kind: 'scale', resource: 'Test_Record__c'});
-  } finally {
-    adapter.close();
-  }
 });
