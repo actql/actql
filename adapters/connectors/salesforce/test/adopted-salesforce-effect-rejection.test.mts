@@ -2,9 +2,11 @@ import assert from 'node:assert/strict';
 import {fork} from 'node:child_process';
 import {once} from 'node:events';
 import {createHash, createPrivateKey, createPublicKey, sign} from 'node:crypto';
+import {writeFileSync} from 'node:fs';
 import {mkdir, mkdtemp, readFile, realpath, rm, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
-import {join} from 'node:path';
+import {dirname, join} from 'node:path';
+import {DatabaseSync} from 'node:sqlite';
 import test, {type TestContext} from 'node:test';
 import {setTimeout as sleep} from 'node:timers/promises';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
@@ -20,6 +22,7 @@ import {assertNoLegacyModelDatabases, observeLegacyModelDatabaseOpens}
 import {residentSourceFixturePermission, writeFiniteValuesOperatorFixture} from '../../../../scripts/test-native-local-source-result.mjs';
 import {canonicalJson} from '../../../host-node/local-account-config.mjs';
 import {fixtureCertificates} from '../../../site-node/https-exchange-fixture.mjs';
+import {localSqliteCombinedFormat} from '../../../store-local/local-sqlite-format.generated.mjs';
 import type {publishInstalledSalesforceEffect} from '../host/installed-salesforce-effect.mjs';
 import {openAdoptedSalesforceHttps, salesforceLocalPackage} from './adopted-salesforce-source.fixture.mjs';
 import {openSalesforceEffectSiteFixture} from './salesforce-effect-site.fixture.mjs';
@@ -196,53 +199,101 @@ async function updateCheckpoint(client: UpdateClient, checkpointId: string, chec
   return checkpoint;
 }
 
-async function stopAfterApproval(fixture: Awaited<ReturnType<typeof holdAdoptedSalesforceUpdate>>) {
-  const {hostInput, run, held, signer, writes} = fixture;
-  assert.ok(held.checkpoint);
-  const child = fork(fileURLToPath(import.meta.url), ['stop-at-committed-approval']);
+type ResponseStop = 'raw-response' | 'typed-receipt';
+
+type UpdateCut = {host: UpdateHost; ref: RunReference} & (
+  {at: 'approval'} | {at: ResponseStop; mark: string}
+);
+
+async function withStoppedUpdateHost<T>(input: UpdateCut, use: (client: UpdateClient) => Promise<T>) {
+  const child = fork(fileURLToPath(import.meta.url), ['stop-at-update-commit']);
   const closed = once(child, 'close');
-  let reviewer: UpdateClient | undefined;
+  let client: UpdateClient | undefined;
   try {
     const listening = Promise.race([
       once(child, 'message').then(([message]) => message as {endpoint: string}),
-      closed.then(exit => {throw new Error(`Salesforce approval Host stopped before listening: ${exit}`);}),
+      closed.then(exit => {throw new Error(`Salesforce Host stopped before listening: ${exit}`);}),
     ]);
-    child.send({host: hostInput, ref: run.ref});
+    child.send(input);
     const {endpoint} = await listening;
-    reviewer = await connect({mode: 'remote', endpoint, token, durability: 'durable'});
-    const attached = await reviewer.attach(run.ref);
+    client = await connect({mode: 'remote', endpoint, token, durability: 'durable'});
+    const result = await use(client);
+    assert.deepEqual(await closed, [committedEffectApprovalExit, null]);
+    return result;
+  } finally {
+    if (child.exitCode === null && child.signalCode === null) child.kill();
+    await closed;
+    await client?.close();
+  }
+}
+
+async function stopAfterApproval(fixture: Awaited<ReturnType<typeof holdAdoptedSalesforceUpdate>>) {
+  const {hostInput, run, held, signer, writes} = fixture;
+  const original = held.checkpoint;
+  assert.ok(original);
+  const signed = await withStoppedUpdateHost({host: hostInput, ref: run.ref, at: 'approval'}, async client => {
+    const attached = await client.attach(run.ref);
     const waiting = await attached.status();
     assert.equal(waiting.run_id, held.run_id);
-    assert.deepEqual(waiting.checkpoint, held.checkpoint);
-    const checkpoint = await updateCheckpoint(reviewer, held.checkpoint.checkpoint_id, held.checkpoint.checkpoint_cid);
-    const client = reviewer;
+    assert.deepEqual(waiting.checkpoint, original);
+    const checkpoint = await updateCheckpoint(client, original.checkpoint_id, original.checkpoint_cid);
     // The child loses the reply after COMMIT, before the Run claims dispatch.
-    let signed: Parameters<UpdateClient['resolveCheckpoints']>[0] | undefined;
+    let request: Parameters<UpdateClient['resolveCheckpoints']>[0] | undefined;
     await assert.rejects(client.resolveCheckpoints([{checkpoint, decision: 'approved'}], {signer}), error => {
       const reply = error as {code?: string; signed?: Parameters<UpdateClient['resolveCheckpoints']>[0]};
       assert.equal(reply.code, 'ResolutionUnknown');
       assert.ok(reply.signed);
-      signed = reply.signed;
+      request = reply.signed;
       return true;
     });
-    assert.deepEqual(await closed, [committedEffectApprovalExit, null]);
-    assert.deepEqual(writes(), []);
-    assert.ok(signed);
-    return signed;
-  } finally {
-    if (child.exitCode === null && child.signalCode === null) child.kill();
-    await closed;
-    await reviewer?.close();
-  }
+    assert.ok(request);
+    return request;
+  });
+  assert.deepEqual(writes(), []);
+  return signed;
 }
 
-if (process.argv[2] === 'stop-at-committed-approval') {
-  const [{host, ref}] = await once(process, 'message') as [{host: UpdateHost; ref: RunReference}];
+// Select the physical crash at the original COMMIT. Outside this hook the
+// client verifies recovery and the provider's requests through public calls.
+function stopAfterFirstResponse(directory: string, runDefinitionCid: string, at: ResponseStop, mark: string) {
+  const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
+  const journal = join(directory, stateDirectory, journalDatabaseFile);
+  const execute = DatabaseSync.prototype.exec;
+  DatabaseSync.prototype.exec = function(sql) {
+    const result = execute.call(this, sql);
+    if (sql !== 'COMMIT' || this.location('main') !== journal) return result;
+    const rows = (namespace: string) => this.prepare('SELECT body FROM actql_records WHERE namespace = ?').all(namespace);
+    const selected = at === 'typed-receipt' ? 'client_effect_row_receipt' : 'client_effect_response_meta';
+    if (rows(selected).length === 0) return result;
+    const metadata = rows('client_effect_response_meta');
+    const raw = rows('client_effect_response_bytes');
+    assert.equal(metadata.length, 1);
+    assert.equal(raw.length, 1);
+    assert.equal(Buffer.from(metadata[0]!.body as Uint8Array).toString('utf8').split('\n')[1], '204');
+    assert.equal(Buffer.from(raw[0]!.body as Uint8Array).byteLength, 0);
+    assert.equal(rows('client_effect_row_receipt').length, at === 'typed-receipt' ? 1 : 0);
+    const original = this.prepare(`SELECT CAST(body AS TEXT) AS wire FROM actql_records WHERE namespace = 'client_runs'
+      AND json_extract(json_extract(CAST(body AS TEXT), '$.run_definition'), '$.run_definition_cid') = ?`).get(runDefinitionCid);
+    assert.equal(typeof original?.wire, 'string');
+    const {checkpoint} = JSON.parse(String(original!.wire));
+    const resume = JSON.parse(JSON.parse(checkpoint).resume_intent);
+    assert.equal(resume.state, 'claimed');
+    const expiry = Number(resume.lease_expires_ms);
+    assert.ok(Number.isSafeInteger(expiry) && expiry > Date.now());
+    writeFileSync(mark, String(expiry), {flag: 'wx', mode: 0o600});
+    process.exit(committedEffectApprovalExit);
+  };
+}
+
+if (process.argv[2] === 'stop-at-update-commit') {
+  const [input] = await once(process, 'message') as [UpdateCut];
+  const {host, ref, at} = input;
   const listening = await openUpdateHost(host);
-  stopAfterCommittedEffectApproval(host.directory, ref.runDefinitionCid);
+  if (input.at === 'approval') stopAfterCommittedEffectApproval(host.directory, ref.runDefinitionCid);
+  else stopAfterFirstResponse(host.directory, ref.runDefinitionCid, input.at, input.mark);
   process.send!({endpoint: listening.endpoint});
   await once(process, 'disconnect');
-  throw new Error('The Salesforce Host did not stop on the original approval COMMIT');
+  throw new Error(`The Salesforce Host did not stop at the ${at} COMMIT`);
 } else {
   test('a rejected Salesforce Effect Set writes nothing', async t => {
     const {directory, held, open, run, signer, writes} = await holdAdoptedSalesforceUpdate(t, 'salesforce-set-rejected');
@@ -353,4 +404,59 @@ if (process.argv[2] === 'stop-at-committed-approval') {
     }
     await assertNoLegacyModelDatabases(directory);
   });
+
+  for (const at of ['raw-response', 'typed-receipt'] as const) {
+    test(`a saved Salesforce ${at} resumes only the unsent UPDATE row`, async t => {
+      const fixture = await holdAdoptedSalesforceUpdate(t, `salesforce-restore-${at}`);
+      const {directory, held, hostInput, ids, open, org, run, writes} = fixture;
+      const signed = await stopAfterApproval(fixture);
+      const mark = join(dirname(directory), `${at}.lease-expiry`);
+      await withStoppedUpdateHost({host: hostInput, ref: run.ref, at, mark}, async client => {
+        const original = await client.attach(run.ref);
+        assert.deepEqual(original.ref, run.ref);
+        await assert.rejects(original.reconcile());
+      });
+      const expectedWrites = ids.map(id => ['PATCH', `/services/data/v62.0/sobjects/${resource}/${id}`,
+        JSON.stringify({Name: id})]);
+      const writeLog = () => writes().map(({method, path, body}) => [method, path, body]);
+      assert.deepEqual(writeLog(), [expectedWrites[0]]);
+      assert.deepEqual(org.records()!.map(({Name}) => Name), [ids[0], 'record-2', 'record-3']);
+      const expiry = Number(await readFile(mark, 'utf8'));
+
+      const waiting = await open();
+      const originalBeforeExpiry = await waiting.client.attach(run.ref);
+      assert.deepEqual(originalBeforeExpiry.ref, run.ref);
+      assert.equal((await originalBeforeExpiry.status()).status, 'resuming');
+      assert.deepEqual(writeLog(), [expectedWrites[0]]);
+      await waiting.close();
+
+      t.mock.timers.enable({apis: ['Date'], now: expiry + 1});
+      const alreadySent = org.seen.length;
+      const resumed = await open();
+      const original = await resumed.client.attach(run.ref);
+      assert.deepEqual(original.ref, run.ref);
+      await original.reconcile();
+      const state = await original.wait({signal: AbortSignal.timeout(12_000)});
+      assert.equal(state.status, 'succeeded', JSON.stringify(state));
+      assert.equal(state.run_id, held.run_id);
+      assert.deepEqual(await original.result('answer').all(), ids.map(id => ({id})));
+      assert.deepEqual(writeLog(), expectedWrites);
+      assert.ok(org.seen.slice(alreadySent).every(({path}) => !path?.endsWith('/' + ids[0])));
+      assert.deepEqual(org.records()!.map(({Name}) => Name), [...ids, 'record-3']);
+      const replay = await resumed.client.resolveCheckpoints(signed);
+      assert.deepEqual(replay.results.map(result => result.status), ['duplicate']);
+      await resumed.close();
+
+      const traffic = org.seen.length;
+      const cold = await open();
+      const restored = await cold.client.attach(run.ref);
+      assert.deepEqual(restored.ref, run.ref);
+      assert.deepEqual(await restored.status(), state);
+      assert.deepEqual(await restored.result('answer').all(), ids.map(id => ({id})));
+      await cold.close();
+      assert.equal(org.seen.length, traffic);
+      await assertNoLegacyModelDatabases(directory);
+    });
+  }
+
 }
