@@ -455,13 +455,15 @@ test('optional SDK custody follows the actual consumer resolution rather than a 
 
 test('ordinary external adapters share only the exact installed dependency under their own locks', t => {
   const f = fixture(t);
-  admitFixtureUndici(f).include(f.inventory);
+  const undici = admitFixtureUndici(f).include(f.inventory);
   function install(name: string, sources: Record<string, string>) {
     const directory = join(f.directory, 'node_modules', name);
     mkdirSync(directory, {recursive: true});
     return Object.entries(sources).map(([path, source]) => {
       const bytes = Buffer.from(source);
-      writeFileSync(join(directory, path), bytes);
+      const file = join(directory, path);
+      mkdirSync(dirname(file), {recursive: true});
+      writeFileSync(file, bytes);
       return fact(path, bytes);
     });
   }
@@ -486,6 +488,18 @@ test('ordinary external adapters share only the exact installed dependency under
       packageImages: [{name, version: '1.0.0', images, dependencies: [{name: sdkName, package: 1}]},
         {name: sdkName, version: '1.0.0', images: sdk, dependencies: []}]};
   });
+  const sharedAdapter = '@actql/provider-ai-sdk';
+  const sharedPhysical = 'export function prepareSharedRegisteredSdkCall(){return "original physical port";}';
+  f.inventory.optionalSdk = f.inventory.packages.push({name: sharedAdapter,
+    version: '1.0.0', images: install(sharedAdapter, {
+      'package.json': JSON.stringify({name: sharedAdapter, version: '1.0.0', type: 'module',
+        main: './index.mjs', dependencies: {undici: '7.30.0'},
+        peerDependencies: {'@actql/local-node': '1.0.0'}}),
+      'index.mjs': 'export {prepareSharedRegisteredSdkCall} from "./_internal/shared-registered-call.mjs";',
+      '_internal/shared-registered-call.mjs': sharedPhysical,
+    }), dependencies: [{name: 'undici', package: undici}, {name: '@actql/local-node', local: true}],
+  }) - 1;
+  f.inventory.optionalSdkCoverage = 'prepared';
   const entry = join(f.directory, 'ordinary-entry.mjs');
   writeFileSync(entry, [
     'import assert from "node:assert/strict";',
@@ -510,6 +524,9 @@ test('ordinary external adapters share only the exact installed dependency under
     'assert.equal(globalThis.externalAdapterStarts,2);',
     'assert.equal(a.sdk.build(),"same physical SDK");',
     'selected.initializeHostNamespace(); selected.assertCurrent();',
+    'const preparation=custody.readVerifiedSdkPreparation(selected);',
+    'assert.equal(preparation,(await import("@actql/provider-ai-sdk")).prepareSharedRegisteredSdkCall);',
+    'assert.equal(preparation(),"original physical port");',
   ].join('\n'));
   const result = spawnSync(process.execPath, [entry], {cwd: f.directory, env: {PATH: process.env.PATH},
     encoding: 'utf8', timeout: 30000});

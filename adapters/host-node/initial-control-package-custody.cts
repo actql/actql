@@ -299,9 +299,12 @@ function capturePackageCustody(inventory: unknown, localRoot: string, consumerEn
   const optional = own(inventory, 'optionalSdk'), optionalCoverage = own(inventory, 'optionalSdkCoverage');
   const sdkAdapterRoots = new NativeMap<string, string>();
   const sdkRegistrations = initialSdkRegistrations === undefined ? undefined : [...initialSdkRegistrations];
-  // A prepared optional graph does not select a package for this Host.
-  const requiresBundled = (!ordinary && sdkRegistrations === undefined) ||
-    sdkRegistrations?.some(registration => registration.adapter.packageName === sdkPackage) === true;
+  // Ordinary registered adapters share the physical preparation owned by the
+  // bundled SDK package. Selecting an external adapter still needs that image.
+  const requiresBundled = ordinary
+    ? (sdkRegistrations?.length ?? 0) > 0
+    : sdkRegistrations === undefined ||
+      sdkRegistrations.some(registration => registration.adapter.packageName === sdkPackage);
   const selectedConsumer = () => {
     if (typeof consumerEntry !== 'string' || !isAbsolute(consumerEntry)) fail('InvalidInitialControlPackageImage');
     return dirname(consumerEntry);
