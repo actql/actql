@@ -188,6 +188,71 @@ test "approved HTTP reply pays its original Journal before staging any response 
 
 ///|
 #cfg(target="native")
+test "Native HTTP response does not read the unchanged Ledger companions after replacing its witness" {
+  let database = epoch_test_database("effect-response-same-write-companions")
+  defer database.close_checked().unwrap()
+  let (journal, request, _) = resume_test_approved(database)
+  let claim = effect_row_test_claim(journal, request)
+  let dispatches = [0, 1].map(index => {
+    let (locator, key, basis) = effect_row_test_binding(
+      request,
+      row="row-" + index.to_string(),
+    )
+    guard journal.record_effect_row_dispatch_with_operations(
+        claim,
+        locator,
+        key,
+        basis,
+        () => true,
+        () => 1001L,
+        standalone_journal_access(database),
+      )
+      is Ok(DispatchRecorded(dispatch)) else {
+      fail("original dispatch missing")
+    }
+    dispatch
+  })
+  let calls : Array[String] = []
+  let original = journal_test_operation_access(database, calls)
+  // Use the installed Journal's invalidation rule with this SQLite fixture.
+  let operations = {
+    ..original,
+    compare_exchange: (table, key, revision, body) => {
+      if @host.client_journal_snapshot_invalidation(Some(table))
+        is @host.RunRows {
+        journal.invalidate_operation_run()
+      }
+      (original.compare_exchange)(table, key, revision, body)
+    },
+  }
+  let response = response_test_value()
+  journal
+  .record_effect_row_response_with_operations(
+    dispatches[1],
+    response,
+    4096,
+    operations,
+  )
+  .unwrap()
+  // Each of the two dispatches has a Prepared and a Dispatching companion.
+  assert_eq(
+    calls
+    .filter(call => call.has_prefix("read:" + effect_ledger_entry_table + ":"))
+    .length(),
+    4,
+  )
+  assert_true(
+    journal.effect_row_response(dispatches[0], () => true, 4096) is Ok(None),
+  )
+  assert_true(
+    journal.effect_row_response(dispatches[1], () => true, 4096)
+    is Ok(Some(saved)) &&
+    saved.body == response.body,
+  )
+}
+
+///|
+#cfg(target="native")
 test "Native original Effect response preserves exact bytes and original attempt across reopen" {
   let name = "client-effect-response-reopen"
   let (database, journal, request, locator, dispatch) = response_test_dispatch(

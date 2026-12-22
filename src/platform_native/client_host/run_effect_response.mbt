@@ -221,8 +221,17 @@ fn NativeClientRunJournal::record_effect_row_response_with_operations(
           return Err(CapacityExceeded)
         Err(_) => return Err(Checkpoint(InvalidMaterial))
       }
+      let before = match
+        self.admit_retained_record(
+          row.key,
+          { body: row.body, revision: row.revision, },
+          reads~,
+        ) {
+        Ok(value) => value
+        Err(issue) => return Err(issue)
+      }
       self
-      .stage_checkpoint_effect_http_response(record, plan, operations)
+      .stage_checkpoint_effect_http_response(record, before, plan, operations)
       .map(_ => retain_staged(plan))
     },
     reads~,
@@ -235,6 +244,7 @@ fn NativeClientRunJournal::record_effect_row_response_with_operations(
 fn NativeClientRunJournal::stage_checkpoint_effect_http_response(
   self : Self,
   record : NativeClientRunRecord,
+  before : NativeClientRunRecord,
   plan : @host.ClientJournalPhysicalWritePlan,
   operations : NativeClientJournalOperationAccess,
 ) -> Result[Unit, NativeClientRunJournalIssue] {
@@ -250,8 +260,8 @@ fn NativeClientRunJournal::stage_checkpoint_effect_http_response(
       Physical(issue)
     })
   }
-  // The Run's original revision was matched under this transaction. Its
-  // mutation goes through save(), which retains the Native companion checks.
+  // The Run was admitted in this Write before staging the response and
+  // witness. Save it through the ordinary Run CAS and successor checks.
   fn stage(
     change : @host.ClientJournalPhysicalMutation,
   ) -> Result[Bool, NativeClientRunJournalIssue] {
@@ -274,17 +284,17 @@ fn NativeClientRunJournal::stage_checkpoint_effect_http_response(
     }
   }
   @host.stage_client_journal_mutations(plan.mutations, stage, same, CustodyLost).bind(_ => {
-      let before = witness.original
+      let observed = witness.original
       match
         compare_exchange_client_journal_value(
           self.database,
-          before.namespace_name,
-          before.row.key,
-          before.row.revision,
+          observed.namespace_name,
+          observed.row.key,
+          observed.row.revision,
           witness.body,
           operations,
         ) {
-        Ok(_) => self.save_with_operations(record, operations~).map(_ => ())
+        Ok(_) => self.save_observed_run(record, before, operations).map(_ => ())
         Err(issue) => Err(Physical(issue))
       }
     },
