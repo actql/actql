@@ -184,7 +184,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::finish_model_effect_in_original_
     },
     ports,
   )
-  self.require_delegated_effect_review(
+  self.require_effect_review_authority(
     journal,
     operation,
     policy,

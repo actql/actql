@@ -340,18 +340,21 @@ async fn[Cause] NativeLocalSavedEffectFileWork::check_registered_effect(
     .map(value => Some(value))
     .map_err(issue => SavedEffectAnswerResume(issue))
   }
-  // Check current Effect authority before provider reads, including when
-  // the original Set already owns definite receipts or an uncertain dispatch.
+  // Check current commit and target-read authority before provider I/O,
+  // including when the original Set already owns receipts or an unknown row.
   if continuation.configured_effect_account is Some(_) {
     match
       continuation.with_approved_effect_read(
         () => {
-          continuation.configured_effect_target_current({
-            principal: continuation.principal,
-            connection: row.connection,
-            resource: row.resource,
-            operation: "effect",
-          })
+          continuation.configured_effect_target_current(
+            {
+              principal: continuation.principal,
+              connection: row.connection,
+              resource: row.resource,
+              operation: "effect",
+            },
+            read_resource=Some(check.resource),
+          )
         },
         controlled=operation,
       ) {

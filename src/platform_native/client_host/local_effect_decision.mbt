@@ -25,9 +25,9 @@ fn NativeLocalJournalCapture::effect_decision_answerer(
 }
 
 ///|
-/// A delegated answer can refuse the checked Preview or let it reach the
-/// existing signed review. The answer carries no signed Effect approval.
-async fn NativeLocalFileEffectWork::require_delegated_effect_review(
+/// The current Account must permit review of each checked Effect. A
+/// delegated answer may refuse review; signed approval remains separate.
+async fn NativeLocalFileEffectWork::require_effect_review_authority(
   self : Self,
   journal : NativeLocalJournalCapture,
   operation : NativeLocalStoreOperation,
@@ -38,7 +38,6 @@ async fn NativeLocalFileEffectWork::require_delegated_effect_review(
   registered : Array[NativeLocalRegisteredEffectPreviewTarget]?,
 ) -> Unit raise Error {
   let request = self.first.request
-  guard policy.source_decision(journal, request) is Some(owner) else { return }
   let denied = NativeLocalDirectFileEffectIssue::Authority(AuthorizationDenied)
   let prepared = self._retained_prepared
   let headers = @checked.effect_program_static_headers(
@@ -84,16 +83,28 @@ async fn NativeLocalFileEffectWork::require_delegated_effect_review(
       }
     }
     let tuple : @authorization.AccessTuple = {
-      principal: owner.principal,
+      principal: policy.principal,
       connection,
       resource,
       operation: "effect",
     }
-    guard (owner.current_account)() is Some(account) else { raise denied }
+    let current = match policy.https_write {
+      Some(write) => write.authority.configured_https_write_account()
+      None =>
+        policy.current_local_account_in_original_read(
+          journal,
+          Some(request),
+          true,
+        )
+    }
+    guard current is Some(account) else { raise denied }
     let matched = match @authorization.evaluate_account(account, tuple) {
       Allow(_) => continue
       Deny(_) => raise denied
       Delegate(matched) => matched
+    }
+    guard policy.source_decision(journal, request) is Some(owner) else {
+      continue
     }
     guard journal.effect_decision_answerer(owner.principal) is Some(authority) &&
       @authorization.prepare_decision_request(

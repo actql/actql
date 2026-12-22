@@ -162,13 +162,14 @@ pub fn NativeLocalEffectResumeOriginal::authorize_saved_file_effect_in_original_
 fn NativeLocalEffectResumeOriginal::configured_effect_target_current(
   self : Self,
   tuple : @authorization.AccessTuple,
+  read_resource~ : String? = None,
 ) -> Result[Bool, NativeLocalInitialHostAttestationIssue] {
   guard self.configured_effect_account is Some((principal, observe)) else {
     return Ok(true)
   }
   guard principal == self.principal &&
     tuple.principal == principal &&
-    tuple.operation == "effect" &&
+    (tuple.operation == "effect" || tuple.operation == "read") &&
     self.saved_effect_application_subject() is Some(read) &&
     observe() is Some(wire) else {
     return Err(HostAttestationJournal(AuthorizationDenied))
@@ -184,9 +185,19 @@ fn NativeLocalEffectResumeOriginal::configured_effect_target_current(
     scope == @host.client_request_authority_scope_cid(self.request) else {
     return Err(HostAttestationJournal(AuthorizationDenied))
   }
+  if read_resource is Some(resource) &&
+    !(@authorization.evaluate_account(account, {
+      ..tuple,
+      resource,
+      operation: "read",
+    })
+    is @authorization.Allow(_)) {
+    return Ok(false)
+  }
   match @authorization.evaluate_account(account, tuple) {
     @authorization.Allow(_) => Ok(true)
     @authorization.Deny(_) => Ok(false)
+    @authorization.Delegate(_) if tuple.operation == "read" => Ok(false)
     @authorization.Delegate(current) =>
       match capture.configuration_in_original_read() {
         Ok(adopted) =>

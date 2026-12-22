@@ -84,6 +84,7 @@ type UpdateOptions = Readonly<{
   effectFields?: readonly string[];
   sourceProvider?: SourceProviderOptions;
   sourceReadOutcome?: 'deny' | 'delegate';
+  commitOutcome?: 'delegate' | 'deny';
   independentEffect?: boolean;
   sourceResultName?: string;
   cancellation?: boolean;
@@ -94,7 +95,7 @@ type UpdateOptions = Readonly<{
 
 async function installAdoptedSalesforceUpdate(t: TestContext, {withSource, loseWriteReplyOnce, sourceProvider,
   sourceReadOutcome, independentEffect, sourceResultName, cancellation, conflictingCatalog, conflictingSite,
-  requestMemory, effectFields = ['Name']}: UpdateOptions) {
+  requestMemory, effectFields = ['Name'], commitOutcome = 'delegate'}: UpdateOptions) {
   type ProviderRuntime = Parameters<typeof openSalesforceEffectSiteFixture>[1]['salesforceMoon'];
   const org = await openSalesforceEffectSiteFixture(t, {commonMoon,
     salesforceMoon: salesforceMoon as typeof salesforceMoon & ProviderRuntime,
@@ -143,7 +144,7 @@ async function installAdoptedSalesforceUpdate(t: TestContext, {withSource, loseW
     }), {mode: 0o600});
   }
   account.entries = [...account.entries,
-    {...permission('salesforce-update', resource, 'effect'), outcome: 'delegate',
+    {...permission('salesforce-update', resource, 'effect'), outcome: commitOutcome,
       connection: {any_of: [`salesforce:${org.orgId}`]}},
     {...permission('salesforce-target-read', resource, 'read'),
       connection: {any_of: [`salesforce:${org.orgId}`]}},

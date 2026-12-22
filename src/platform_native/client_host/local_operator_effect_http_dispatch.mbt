@@ -168,11 +168,7 @@ fn NativeLocalEffectResumeOriginal::retain_operator_effect_http_grant_in_origina
     CheckTarget | ConfirmResponse(_, _) =>
       @authorization.evaluate_account(account, tuple) is @authorization.Allow(_)
   }
-  if !authorized ||
-    (
-      tuple.operation == "effect" &&
-      !(self.configured_effect_target_current(tuple) is Ok(true))
-    ) {
+  if !authorized || !(self.configured_effect_target_current(tuple) is Ok(true)) {
     return Err(AuthorizationDenied)
   }
   let request = match (target.project)() {
@@ -391,9 +387,8 @@ async fn[Cause] NativeLocalEffectResumeOriginal::observe_operator_effect_http_us
       ),
     )
   }
-  let send : @credential_resource.NativeLocalCredentialExchange[Cause] = if prepared.tuple.operation ==
-    "effect" &&
-    self.configured_effect_account is Some(_) {
+  let send : @credential_resource.NativeLocalCredentialExchange[Cause] = if self.configured_effect_account
+    is Some(_) {
     async fn(request, live) noraise {
       exchange(request, () => {
         live() &&

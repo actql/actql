@@ -916,7 +916,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_direct_in_original_read(
     ports,
     registered_targets~,
   )
-  self.require_delegated_effect_review(
+  self.require_effect_review_authority(
     journal,
     operation,
     policy,
