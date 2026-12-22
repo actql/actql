@@ -339,7 +339,9 @@ async function installation(t: TestContext, {faults = [], retainedRelationOutput
           observe,
         }}));
     };
-  const adoptMixed = async (results: string[], deny?: 'github' | 'duckdb') => {
+  const adoptMixed = async (results: string[], {deny, observe}: {
+    deny?: 'github' | 'duckdb'; observe?: InstalledRemoteHostOptions['authorization']['observe'];
+  } = {}) => {
     const packageDirectory = fileURLToPath(new URL('.', import.meta.resolve('@actql/local-node')));
     const original = JSON.parse(await readFile(mixedProfilePath, 'utf8'));
     const {runtime, configurationDirectory} = await writeNativeDuckDbSources({
@@ -382,7 +384,7 @@ async function installation(t: TestContext, {faults = [], retainedRelationOutput
       writeFile(join(configurationDirectory, 'environment.json'), environment),
     ]);
     await adoptNativeLocalForTest({directory: hostRoot, configurationDirectory, runtime});
-    return openSigned(await readFile(join(configurationDirectory, 'account.json')));
+    return openSigned(await readFile(join(configurationDirectory, 'account.json')), observe);
   };
   const openAdopted = async (mode?: AdoptedMode) => {
     const open = await adopt();
@@ -598,25 +600,33 @@ testAdopted('public Client reads published GitHub Issues to a Named Result', asy
   assert.equal(setup.api.seen().length, requests);
 });
 
-test('GitHub Source confirms a peer cancellation only after the original Work closes', async t => {
+async function verifyGitHubPeerCancellation(t: TestContext, mode: AdoptedMode, secondSource: boolean) {
   const held = Promise.withResolvers<void>();
   const release = Promise.withResolvers<void>();
   const started = Promise.withResolvers<RunReference>();
   const cleaned: RunReference[] = [];
-  const setup = await installation(t, {beforeIssueReply() {
-    held.resolve();
-    return release.promise;
+  const requestsBeforeStop = secondSource ? 2 : 1;
+  let pages = 0;
+  const setup = await installation(t, {secondSource, async beforeIssueReply() {
+    if (++pages === requestsBeforeStop) {
+      held.resolve();
+      await release.promise;
+    }
   }});
   await setup.publish();
-  const open = await setup.adopt({cancellation: true, observe(name, {ref}) {
+  const output = secondSource ? 'joined' : 'issues';
+  const authored = secondSource ? JSON.stringify(twoRowSourceProgram()) : program;
+  const nonce = secondSource ? 'github-two-source-cancel' : 'github-peer-stop';
+  const open = await setup.adopt({cancellation: true, githubPair: secondSource,
+    results: secondSource ? ['joined', 'consumed_a', 'consumed_b'] : ['issues'], observe(name, {ref}) {
     if (name === 'physical_start_reserved') started.resolve(ref);
     if (name === 'dispatch_cleanup_completed') cleaned.push(ref);
   }});
-  const original = await open();
-  const peer = await open();
+  const original = await open(mode);
+  const peer = await open('https');
   const signal = AbortSignal.timeout(15_000);
-  const submission = original.client.startSource(program, {format: 'json', signal,
-    submissionRef: original.client.newSubmission({nonce: 'github-peer-stop'})});
+  const submissionRef = original.client.newSubmission({nonce});
+  const submission = original.client.startSource(authored, {format: 'json', signal, submissionRef});
   void submission.catch(() => {});
   try {
     const [ref] = await Promise.race([
@@ -640,7 +650,8 @@ test('GitHub Source confirms a peer cancellation only after the original Work cl
     assert.deepEqual(pending.control, {revision: accepted.cancellation.revision,
       cancellation_requested: true, physical_stop: 'unknown'});
     assert.equal(pending.result_available, false);
-    assert.equal(listings(setup.api).length, 1);
+    assert.deepEqual(listings(setup.api).map(read => read.variables.id),
+      Array.from({length: requestsBeforeStop}, () => 'R_hello'));
     assert.deepEqual(cleaned, []);
 
     release.resolve();
@@ -652,19 +663,36 @@ test('GitHub Source confirms a peer cancellation only after the original Work cl
     assert.equal(stopped.result_available, false);
     assert.deepEqual(cleaned, [ref]);
     assert.deepEqual(await run.lookupCancellation(cancelRef, {signal}), found);
+    if (secondSource) {
+      await assert.rejects(run.result(output).all(), {code: 'ResultUnavailable', rowsYielded: 0});
+    }
     await original.close();
     await peer.close();
 
-    const reopened = await open();
+    const reopened = await open(secondSource && mode === 'https' ? 'local' : 'https');
     const cold = await reopened.client.attach(ref, {signal});
     assert.deepEqual(await cold.lookupCancellation(cancelRef, {signal}), found);
     assert.deepEqual(await cold.status({signal}), stopped);
-    assert.equal(listings(setup.api).length, 1);
+    if (secondSource) {
+      await assert.rejects(cold.result(output).all(), {code: 'ResultUnavailable', rowsYielded: 0});
+      assert.deepEqual((await reopened.client.startSource(authored, {format: 'json',
+        signal, submissionRef})).ref, ref);
+    }
+    assert.equal(listings(setup.api).length, requestsBeforeStop);
   } finally {
     release.resolve();
     await Promise.allSettled([submission]);
   }
-});
+}
+
+test('GitHub Source confirms a peer cancellation only after the original Work closes', t =>
+  verifyGitHubPeerCancellation(t, 'https', false));
+
+// The Common test “a first Query Source cancellation prevents the second
+// physical acquisition” pauses after the first capture and checks its held
+// bytes and exact retirement. The HTTP fixture holds the last provider page.
+testAdopted('two-source cancellation retains the first row capture until stop and cleanup',
+  (t, mode) => verifyGitHubPeerCancellation(t, mode, true));
 
 function githubAuditProgram() {
   const document = JSON.parse(program);
@@ -1236,6 +1264,56 @@ testAdoptedWithRetainedFileCheck('mixed GitHub and DuckDB captures feed a retain
   assert.equal(provider.snapshot().sourceReads, providerReads);
 });
 
+function failingTwoSourceEventsWindowProgram() {
+  const document = twoSourceEventsWindowProgram();
+  document.id = 'github-two-source-events-failure';
+  document.stages[3].steps.find(step => Object.hasOwn(step, 'filter'))!.filter =
+    'clock_ms / (clock_ms - clock_ms) > 0';
+  return JSON.stringify(document);
+}
+
+testAdopted('two-source Events filter failure retains the original unpublished Run', async (t, mode) => {
+  const setup = await installation(t, {secondSource: true});
+  await setup.publish();
+  type Observe = NonNullable<InstalledRemoteHostOptions['authorization']['observe']>;
+  const cleanups: Parameters<Observe>[1][] = [];
+  const open = await setup.adopt({githubPair: true, results: ['windowed', 'consumed'],
+    observe(event, detail) {
+      if (event === 'dispatch_cleanup_completed') cleanups.push(detail);
+    }});
+  const {client, close} = await open(mode);
+  const document = failingTwoSourceEventsWindowProgram();
+  const submissionRef = client.newSubmission({nonce: 'github-two-source-events-failure'});
+  const signal = AbortSignal.timeout(15_000);
+  const run = await client.startSource(document, {format: 'json', submissionRef, signal});
+  const state = await run.wait({signal});
+  assert.equal(state.status, 'failed', JSON.stringify(state));
+  assert.equal(state.control?.physical_stop, 'confirmed');
+  assert.equal(state.result_available, false);
+  for (const name of ['windowed', 'consumed']) {
+    assert.equal(state.result_availability[name].state, 'unavailable');
+    await assert.rejects(run.result(name).all(), {code: 'ResultUnavailable', rowsYielded: 0});
+  }
+  assert.deepEqual(listings(setup.api).map(read => read.variables.id), ['R_hello', 'R_hello', 'R_copy']);
+  const requests = setup.api.seen().length;
+  assert.deepEqual((await client.startSource(document, {format: 'json', submissionRef, signal})).ref, run.ref);
+  await close();
+  assert.deepEqual(cleanups.map(detail => detail.ref), [run.ref]);
+  const usage = cleanups[0].resourceUsage;
+  assert.ok(usage);
+  assertRunResourcesReleased(usage);
+  assert.deepEqual(await carrierSnapshots(setup.root), []);
+
+  const cold = await open(mode === 'https' ? 'local' : 'https');
+  const saved = await cold.client.attach(run.ref, {signal});
+  assert.deepEqual(saved.ref, run.ref);
+  assert.deepEqual(await saved.status({signal}), state);
+  for (const name of ['windowed', 'consumed']) {
+    await assert.rejects(saved.result(name).all(), {code: 'ResultUnavailable', rowsYielded: 0});
+  }
+  assert.equal(setup.api.seen().length, requests);
+});
+
 test('retained two-source Events failure keeps cleanup for retry', async t => {
   let failClose = true;
   let failedCloseAttempts = 0;
@@ -1253,12 +1331,8 @@ test('retained two-source Events failure keeps cleanup for retry', async t => {
       }
     }});
   await setup.publish();
-  const document = twoSourceEventsWindowProgram();
-  document.id = 'github-two-source-events-failure';
-  document.stages[3].steps.find(step => Object.hasOwn(step, 'filter'))!.filter =
-    'clock_ms / (clock_ms - clock_ms) > 0';
   const {client, host} = await setup.open();
-  const run = await client.startSource(JSON.stringify(document), {format: 'json',
+  const run = await client.startSource(failingTwoSourceEventsWindowProgram(), {format: 'json',
     submissionRef: client.newSubmission({nonce: 'github-two-source-events-failure'})});
   await firstClose;
   // The demanded arithmetic fails in the selected execution task before
@@ -1297,71 +1371,6 @@ test('retained two-source Events failure keeps cleanup for retry', async t => {
   assert.equal(listings(setup.api).length, reads);
 });
 
-test('GitHub and DuckDB captures share one retained two-source owner',
-  async t => {
-    const observations: Observation[] = [];
-    const setup = await installation(t, {retainedRelationOutput: true,
-      mixedSource: true,
-      observe(name, detail) { observations.push([name, detail]); }});
-    await setup.publish();
-    const provider = observeTwoSourceProvider(setup.duckdb!, {mixed:
-      join(setup.root, 'mixed-source.duckdb')});
-    t.after(() => provider.restore());
-    const document = twoRowSourceProgram();
-    document.id = 'github-duckdb-retained-join';
-    useDuckDBAsSecondSource(document);
-    document.stages[4].steps[0].select = ['number', 'amount'];
-    document.stages[4].results.r.fields = ['number', 'amount'];
-    const wire = JSON.stringify(document);
-    const {client, close} = await setup.open();
-    const submissionRef = client.newSubmission({nonce: 'github-duckdb-retained-join'});
-    const run = await client.startSource(wire, {format: 'json',
-      submissionRef});
-    const state = await run.wait();
-    assert.equal(state.status, 'succeeded', JSON.stringify(state));
-    const joined = [{number: '1', left_title: 'Issue 1', amount: 100},
-      {number: '5', left_title: 'Issue 5', amount: 500}];
-    assert.deepEqual(await run.result('joined').all(), joined);
-    assert.deepEqual(await run.result('consumed_a').all(),
-      [{number: '1', left_title: 'Issue 1'},
-        {number: '5', left_title: 'Issue 5'}]);
-    assert.deepEqual(await run.result('consumed_b').all(),
-      [{number: '1', amount: 100}, {number: '5', amount: 500}]);
-    assert.equal(observations.filter(([name]) =>
-      name === 'acquisition_completed').length, 2);
-    assertAcquisitionReleased(observations);
-    const providerReads = provider.snapshot().sourceReads;
-    assert.ok(providerReads > 0, 'the selected DuckDB source performed physical I/O');
-    const reads = listings(setup.api).length;
-    assert.equal(reads, 2);
-    const resent = await client.startSource(wire, {format: 'json',
-      submissionRef});
-    assert.deepEqual(resent.ref, run.ref);
-    assert.equal(listings(setup.api).length, reads);
-    assert.equal(provider.snapshot().sourceReads, providerReads);
-    const reversed = structuredClone(document);
-    reversed.id = 'duckdb-github-retained-join';
-    [reversed.stages[0], reversed.stages[1]] =
-      [reversed.stages[1], reversed.stages[0]];
-    const reverseRun = await client.startSource(JSON.stringify(reversed),
-      {format: 'json', submissionRef: client.newSubmission({nonce: 'duckdb-github-retained-join'})});
-    const reverseState = await reverseRun.wait();
-    assert.equal(reverseState.status, 'succeeded', JSON.stringify(reverseState));
-    assert.deepEqual(await reverseRun.result('joined').all(), joined);
-    const reverseReads = provider.snapshot().sourceReads;
-    assert.ok(reverseReads > providerReads);
-    assert.equal(listings(setup.api).length, reads + 2);
-    await client.close();
-    await close();
-    const reopened = await setup.open();
-    const attached = await reopened.client.attach(run.ref);
-    assert.deepEqual(await attached.result('joined').all(), joined);
-    const reverseAttached = await reopened.client.attach(reverseRun.ref);
-    assert.deepEqual(await reverseAttached.result('joined').all(), joined);
-    assert.equal(listings(setup.api).length, reads + 2);
-    assert.equal(provider.snapshot().sourceReads, reverseReads);
-  });
-
 function mixedAdoptedQueryPrograms() {
   const document = twoRowSourceProgram();
   document.id = 'github-duckdb-adopted-join';
@@ -1374,11 +1383,17 @@ function mixedAdoptedQueryPrograms() {
   return [document, reversed];
 }
 
+// “cooperative Source waits return both captures to their checked JOIN slots”
+// checks the two physical capture owners and their shared ledger retirement.
 testAdopted('adopted GitHub and DuckDB join their original inputs and reopen cold', async (t, mode) => {
   const setup = await installation(t, {mixedSource: true});
   await setup.publish();
   const results = ['joined', 'consumed_a', 'consumed_b'];
-  const open = await setup.adoptMixed(results);
+  type Observe = NonNullable<InstalledRemoteHostOptions['authorization']['observe']>;
+  const cleanups: Parameters<Observe>[1][] = [];
+  const open = await setup.adoptMixed(results, {observe(event, detail) {
+    if (event === 'dispatch_cleanup_completed') cleanups.push(detail);
+  }});
   assert.ok(setup.duckdb);
   const provider = observeTwoSourceProvider(setup.duckdb, {mixed:
     join(setup.root, 'state', 'mixed-source.duckdb')});
@@ -1420,6 +1435,11 @@ testAdopted('adopted GitHub and DuckDB join their original inputs and reopen col
   const reads = duckDbReads();
   await client.close();
   await close();
+  assert.deepEqual(cleanups.map(detail => detail.ref), refs);
+  for (const {resourceUsage} of cleanups) {
+    assert.ok(resourceUsage);
+    assertRunResourcesReleased(resourceUsage);
+  }
   const reopened = await open(mode === 'https' ? 'local' : 'https');
   for (const ref of refs) {
     const attached = await reopened.client.attach(ref);
@@ -1430,13 +1450,14 @@ testAdopted('adopted GitHub and DuckDB join their original inputs and reopen col
   }
   assert.equal(setup.api.seen().length, requests);
   assert.deepEqual(duckDbReads(), reads);
+  assert.equal(cleanups.length, refs.length);
 });
 
 for (const source of ['github', 'duckdb'] as const) {
   testAdopted(`adopted mixed Query refuses ${source} before either Source opens`, async (t, mode) => {
     const setup = await installation(t, {mixedSource: true});
     await setup.publish();
-    const open = await setup.adoptMixed(['joined', 'consumed_a', 'consumed_b'], source);
+    const open = await setup.adoptMixed(['joined', 'consumed_a', 'consumed_b'], {deny: source});
     assert.ok(setup.duckdb);
     const provider = observeTwoSourceProvider(setup.duckdb, {mixed:
       join(setup.root, 'state', 'mixed-source.duckdb')});
@@ -1595,49 +1616,6 @@ test('two-source row cleanup retries without reacquisition after a later failure
     const state = await (await reopened.client.attach(run.ref)).status();
     assert.equal(state.status, 'failed', JSON.stringify(state));
     assert.equal(state.result_available, false);
-  });
-
-test('two-source cancellation retains the first row capture until stop and cleanup',
-  async t => {
-    let reachedFirst: (detail: Detail) => void;
-    const firstCompleted = new Promise<Detail>(resolve => { reachedFirst = resolve; });
-    let releaseFirst: () => void;
-    const pause = new Promise<void>(resolve => { releaseFirst = resolve; });
-    const observations: Observation[] = [];
-    // Register the pause release before installation cleanup, including on assertion failure.
-    t.after(() => releaseFirst!());
-    const setup = await installation(t, {retainedRelationOutput: true,
-      secondSource: true,
-      observe(name, detail) { observations.push([name, detail]); },
-      faultInjection(name, detail) {
-        if (name === 'acquisition_completed' && detail.task === 0) {
-          reachedFirst!(detail);
-          return pause;
-        }
-      }});
-    await setup.publish();
-    const {client, host} = await setup.open();
-    const document = JSON.stringify(twoRowSourceProgram());
-    const run = await client.startSource(document, {format: 'json',
-      submissionRef: client.newSubmission({nonce: 'github-two-source-cancel'})});
-    // The awaited fault boundary owns the pause. Best-effort diagnostics may
-    // be delivered later and are not a synchronization barrier.
-    const firstUsage = (await firstCompleted).resourceUsage;
-    assert.equal(firstUsage?.holdings, '1');
-    assert.notEqual(firstUsage?.heldBytes, '0');
-    await run.cancel();
-    releaseFirst!();
-    const state = await run.wait();
-    assert.equal(state.status, 'cancelled', JSON.stringify(state));
-    assert.equal(state.result_available, false);
-    await assert.rejects(run.result('joined').all(), {code: 'ResultAccessDenied'});
-    // A terminal Run observation can precede owner retirement. Await the
-    // original Host close before asserting physical capture cleanup.
-    await host.close();
-    assert.equal(observations.filter(([name]) => name === 'acquisition_started').length, 1);
-    assert.equal(observations.filter(([name]) => name === 'acquisition_cleanup_completed').length, 1);
-    assertAcquisitionReleased(observations);
-    assert.equal(listings(setup.api).length, 2);
   });
 
 test('two-source Join cancellation waits for Compute stop before input cleanup',
