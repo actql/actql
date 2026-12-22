@@ -163,11 +163,30 @@ extern "js" fn node_journal_positional_sql(
   #| }
 
 ///|
+// Node can bind a zero-length external ArrayBuffer as SQL NULL. A zero-length
+// view with backing storage binds the same bytes as an empty BLOB.
+#cfg(target="js")
+extern "js" fn node_journal_empty_blob() -> Bytes =
+  #| () => new Uint8Array(new ArrayBuffer(1), 0, 0)
+
+///|
 #cfg(target="js")
 fn local_journal_statement_inputs(
   sql : String,
   parameters : Array[@sqlite.SqlValue],
 ) -> (String, Array[@sqlite.SqlValue]) {
+  let parameters = if parameters.iter().any(parameter =>
+      parameter is @sqlite.Blob(body) && body.is_empty(),
+    ) {
+    parameters.map(parameter => {
+      match parameter {
+        @sqlite.Blob(body) if body.is_empty() => @sqlite.Blob(node_journal_empty_blob())
+        _ => parameter
+      }
+    })
+  } else {
+    parameters
+  }
   if node_journal_numbered_names && !parameters.is_empty() {
     node_journal_positional_sql(sql, (statement, slots) => {
       (statement, Array::from_fixed_array(slots.map(slot => parameters[slot])))
