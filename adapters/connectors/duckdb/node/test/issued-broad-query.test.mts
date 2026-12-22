@@ -9,6 +9,7 @@ import { DuckDBInstance } from '@duckdb/node-api';
 import { authorizeLocalDatabase } from '../session.mjs';
 import { runBroadQuery } from '../broad-acquisition.mjs';
 import {pinnedEngineContracts} from './pinned-engine-contracts.mjs';
+import {issuedScalarFixtures, scalarSelectedRows} from './issued-scalar-fixture.mjs';
 import {fixtureSourceAccess} from '../../../../host-node/authorization-fixture.mjs';
 
 import type {BroadAcquisitionPort} from '../broad-acquisition.mjs';
@@ -130,7 +131,7 @@ function realBridge(moon: FixtureRuntime, configuration: readonly string[], opti
   };
 }
 
-test('real DuckDB and public CheckedProgram complete owned broad evidence capture and consumer in one process', async () => {
+test('real DuckDB and public CheckedProgram complete owned broad evidence capture and consumer in one process', async t => {
   const moon: FixtureRuntime = await import(await duckDBDebugConformanceUrl());
   const catalogs = await readFile(join(root, 'src/query_integration/query_amount_catalog_wbtest.mbt'), 'utf8');
   const catalog = catalogs.slice(catalogs.indexOf('fn query_amount_nullable_catalog'))
@@ -185,6 +186,28 @@ test('real DuckDB and public CheckedProgram complete owned broad evidence captur
         await assert.rejects(runBroadQuery(grant, realBridge(moon, configuration, options, failed), limits, options.cancel?.signal));
         assert.equal(moon.issuedBroadDocument(failed.fixture), 'null');
       }
+    }
+    for await (const {name, path, inputs, scan} of issuedScalarFixtures(directory, configuration)) {
+      await t.test(name, async () => {
+        const grant = await authorizeLocalDatabase(path, fixtureSourceAccess);
+        const inspect: Inspection = {chunks: 0, completions: 0};
+        const run = runBroadQuery(grant, realBridge(moon, inputs, {}, inspect), limits);
+        if (scan === undefined) {
+          await assert.rejects(run, /MoonBitBroadRejected: admission/);
+          assert.equal(inspect.completions, 0);
+          assert.equal(moon.issuedBroadDocument(inspect.fixture), 'null');
+          return;
+        }
+        const captured = await run;
+        try {
+          const expected = expectedObservation(JSON.parse(moon.issuedBroadRequirement(inspect.fixture)) as Requirement,
+            JSON.parse(moon.issuedBroadIds(inspect.fixture)) as ObservationIds, scan, scalarSelectedRows);
+          assert.equal(moon.issuedBroadDocument(inspect.fixture), canonical(expected));
+          assert.equal(captured.bindInput(100), hash(scalarSelectedRows));
+          assert.equal(inspect.completions, 1);
+        } finally { captured.close(); }
+        assert.throws(() => captured.bindInput(100), error => (error as {code?: string}).code === 'IssuerClosed');
+      });
     }
   } finally { await rm(directory, { recursive: true, force: true }); }
 });

@@ -8,7 +8,9 @@ import {duckDBDebugConformanceUrl} from './moonbit-fixtures.mjs';
 import { DuckDBInstance } from '@duckdb/node-api';
 import { authorizeLocalDatabase } from '../session.mjs';
 import { runNativeQuery } from '../native-acquisition.mjs';
+import {bindCooperativeDuckDBRead} from '../cooperative-source.mjs';
 import {pinnedEngineContracts} from './pinned-engine-contracts.mjs';
+import {issuedScalarFixtures, scalarSelectedRows} from './issued-scalar-fixture.mjs';
 import {fixtureSourceAccess} from '../../../../host-node/authorization-fixture.mjs';
 
 import type {NativeAcquisitionPort} from '../native-acquisition.mjs';
@@ -21,6 +23,9 @@ type Inspection = {fixture?: unknown; nativeQueries: number; completions: number
 type ObservationIds = readonly [issuer: string, attempt: string, readView: string];
 type FixtureRuntime = Readonly<{
   issuedNativeCreate: RuntimeCreate;
+  issuedNativeCreateWithPhysicalRowLimit(...args: [...string[], number]): unknown;
+  cooperativeSourceFixtureRows(fixture: unknown, path: string, memory: bigint, nonce: string,
+    physical: ReturnType<typeof bindCooperativeDuckDBRead>, current: () => boolean): Promise<number>;
   issuedNativeAttempt(fixture: unknown): unknown;
   issuedNativeDocument(fixture: unknown): string;
   issuedNativeSql(fixture: unknown, phase: number): string;
@@ -135,7 +140,7 @@ function realBridge(moon: FixtureRuntime, configuration: readonly string[], opti
   };
 }
 
-test('real native SQL and public CheckedProgram produce a shared observation of only the received rows', async () => {
+test('real native SQL and public CheckedProgram produce a shared observation of only the received rows', async t => {
   const moon: FixtureRuntime = await import(await duckDBDebugConformanceUrl());
   const catalogs = await readFile(join(root, 'src/query_integration/query_amount_catalog_wbtest.mbt'), 'utf8');
   const catalog = catalogs.slice(catalogs.indexOf('fn query_amount_nullable_catalog'))
@@ -190,6 +195,85 @@ test('real native SQL and public CheckedProgram produce a shared observation of 
         await assert.rejects(runNativeQuery(grant, realBridge(moon, configuration, option, failed), limits, option.cancel?.signal));
         assert.equal(moon.issuedNativeDocument(failed.fixture), 'null');
         assert.equal(moon.issuedNativeVerify(failed.fixture), false);
+      }
+    }
+    const physicalRead = bindCooperativeDuckDBRead(limits);
+    for await (const {name, path, inputs} of issuedScalarFixtures(directory, configuration)) {
+      await t.test(name, async () => {
+        const grant = await authorizeLocalDatabase(path, fixtureSourceAccess);
+        const inspect: Inspection = {nativeQueries: 0, completions: 0};
+        const captured = await runNativeQuery(grant, realBridge(moon, inputs, {}, inspect), limits);
+        try {
+          const expected = expectedObservation(JSON.parse(moon.issuedNativeRequirement(inspect.fixture)) as Requirement,
+            JSON.parse(moon.issuedNativeIds(inspect.fixture)) as ObservationIds, scalarSelectedRows);
+          assert.equal(moon.issuedNativeDocument(inspect.fixture), canonical(expected));
+          assert.equal(moon.issuedNativeMaterialize(inspect.fixture, 100), canonical(scalarSelectedRows));
+          assert.equal(captured.bindInput(100), hash(scalarSelectedRows));
+          assert.deepEqual({reads: inspect.nativeQueries, captures: inspect.completions}, {reads: 1, captures: 1});
+        } finally { captured.close(); }
+        assert.equal(moon.issuedNativeVerify(inspect.fixture), false);
+        assert.equal(await moon.cooperativeSourceFixtureRows(inspect.fixture, path, BigInt(limits.memoryBytes),
+          name, physicalRead, () => true), scalarSelectedRows.length);
+      });
+      if (name === 'text') {
+        await t.test('cooperative Source enforces cumulative rows and current authority', async t => {
+          const memory = BigInt(limits.memoryBytes);
+          const fixture = moon.issuedNativeCreate(...inputs, limits.maxRows, () => false);
+          moon.issuedNativeClose(fixture);
+          const read = (nonce: string, readPhysical: typeof physicalRead, current = () => true, file = path) =>
+            moon.cooperativeSourceFixtureRows(fixture, file, memory, nonce, readPhysical, current);
+
+          const capped = moon.issuedNativeCreateWithPhysicalRowLimit(...inputs, 1);
+          moon.issuedNativeClose(capped);
+          const frames: (readonly [number, boolean])[] = [];
+          const singleRows = bindCooperativeDuckDBRead({...limits, maxChunkRows: 1});
+          const observeRows: typeof physicalRead = (file, capacity, maxRows, maxBytes, use, current) =>
+            singleRows(file, capacity, maxRows, maxBytes, command => use((statement, fields, chunk) =>
+              command(statement, fields, (rows, body) => {
+                const accepted = chunk(rows, body);
+                frames.push([rows, accepted]);
+                return accepted;
+              })), current);
+          assert.equal(await moon.cooperativeSourceFixtureRows(capped, path, memory,
+            'cooperative-row-limit', observeRows, () => true), -4);
+          assert.deepEqual(frames, [[1, true], [1, true], [1, false]]);
+
+          assert.equal(await read('cooperative-missing-file', physicalRead, () => true, `${path}.missing`), -1);
+          const cancelled = new AbortController();
+          cancelled.abort();
+          assert.equal(await read('cooperative-cancelled', bindCooperativeDuckDBRead(limits, cancelled.signal)), -1);
+
+          let current = true;
+          let statements = 0;
+          const revokeAfterMetadata: typeof physicalRead = (file, capacity, maxRows, maxBytes, use, check) =>
+            physicalRead(file, capacity, maxRows, maxBytes, command => use(async (...args) => {
+              statements++;
+              const completed = await command(...args);
+              current = false;
+              return completed;
+            }), check);
+          assert.equal(await read('cooperative-revoked-after-metadata', revokeAfterMetadata, () => current), -2);
+          assert.equal(statements, 1);
+
+          current = true;
+          const revokeWhileResolving: typeof physicalRead = (...args) => {
+            queueMicrotask(() => {current = false;});
+            return physicalRead(...args);
+          };
+          const open = t.mock.method(DuckDBInstance, 'create');
+          try {
+            assert.equal(await read('cooperative-revoked-during-resolution', revokeWhileResolving, () => current), -2);
+            assert.equal(open.mock.callCount(), 0);
+          } finally { open.mock.restore(); }
+
+          current = true;
+          const revokeBeforeCapture: typeof physicalRead = async (...args) => {
+            const observed = await physicalRead(...args);
+            current = false;
+            return observed;
+          };
+          assert.equal(await read('cooperative-revoked-before-capture', revokeBeforeCapture, () => current), -2);
+        });
       }
     }
   } finally { await rm(directory, { recursive: true, force: true }); }
