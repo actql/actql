@@ -12,7 +12,7 @@ import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import {openInstalledRemoteHttpHost} from '@actql/local-node/http-host';
 import {signCheckpointAnswer} from '@actql/sdk';
 import {fileURLToPath} from 'node:url';
-import {adoptedDirectModelProfile, checkAdoptedDirectModelRequest, directPartialResponseBody, directProviderRefusalBody,
+import {adoptedDirectModelProfile, adoptedDirectModelProgram as task, checkAdoptedDirectModelRequest, directPartialResponseBody, directProviderRefusalBody,
   installedDirectDependencyClosure, isAdoptedDirectModelCase} from './direct-model-physical.fixture.mjs';
 import {countAdoptedDirectWork, readAdoptedDirectModel} from './adopted-direct-model-observation.fixture.mjs';
 import {observeOwnScopedStateFds} from './conformance.mjs';
@@ -92,14 +92,6 @@ async function withDirectModelHttpsClient<T>(directory: string,
   }
 }
 
-const task = {version: 'actql/0.1', id: 'installed-text',
-  stages: [{id: 'main', inputs: {}, steps: [
-    {values: {schema: {id: {type: 'string', nullable: false}, text: {type: 'string', nullable: false}},
-      rows: [{id: 'original-text', text: 'first'}]}, as: 'input'},
-    {assert_rows: {unique_by: ['id']}, as: 'unique'},
-    {infer: {contract: 'model-task:first.v1', key: 'id', input: {text: {field: 'text'}}}, as: 'inferred'}],
-  results: {answer: {from: 'inferred', fields: ['id', 'outcome', 'value']}}}],
-  results: {answer: {from: {stage: 'main', result: 'answer'}}}};
 const expectedRow = refused ? {id: 'original-text', outcome: rateLimited ? 'failed:rate_limit' : 'failed:provider_error', value: null}
   : {id: 'original-text', outcome: 'ok', value: {answer: true}};
 const text = {type: 'string', nullable: false};

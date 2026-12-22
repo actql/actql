@@ -16,6 +16,15 @@ export function isAdoptedDirectModelCase(value: unknown): value is typeof adopte
   return adoptedDirectModelCases.some(caseId => caseId === value);
 }
 
+export const adoptedDirectModelProgram = {version: 'actql/0.1', id: 'installed-text',
+  stages: [{id: 'main', inputs: {}, steps: [
+    {values: {schema: {id: {type: 'string', nullable: false}, text: {type: 'string', nullable: false}},
+      rows: [{id: 'original-text', text: 'first'}]}, as: 'input'},
+    {assert_rows: {unique_by: ['id']}, as: 'unique'},
+    {infer: {contract: 'model-task:first.v1', key: 'id', input: {text: {field: 'text'}}}, as: 'inferred'}],
+  results: {answer: {from: 'inferred', fields: ['id', 'outcome', 'value']}}}],
+  results: {answer: {from: {stage: 'main', result: 'answer'}}}};
+
 export const directProviderRefusalBody = 'Controlled provider unavailable';
 export const directPartialResponseBody = 'Controll';
 

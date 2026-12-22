@@ -24,7 +24,7 @@ const permit = (id: string, resource: string, operations: string[], selected = c
 });
 
 async function prepareDirectModelProject(project: string, peer: string, expectedSha: string,
-  caseId: typeof adoptedDirectModelCases[number]) {
+  caseId: typeof adoptedDirectModelCases[number], certificate: string) {
   const {model, apiMode, path} = adoptedDirectModelProfile(caseId);
   const endpoint = new URL(peer);
   assert.equal(endpoint.protocol, 'https:');
@@ -68,7 +68,7 @@ async function prepareDirectModelProject(project: string, peer: string, expected
   const task = {...original.task, input_contract: input, input_schema_cid: cid(input),
     output_contract: output, output_schema_cid: cid(output), prompt_template_cid: prompt.self_cid};
   const certPath = join(project, 'provider.crt');
-  await copyFile(resolve('provider.crt'), certPath);
+  await copyFile(resolve(certificate), certPath);
   const configured = await configureModelTask({project: directory, endpoint: endpoint.href,
     certPath, dataPolicy: assets['result-policy'], runtimeSha256: localRuntime.sha256,
     selection: {prefix: 'model', taskId, model, token: adoptedDirectModelCredential, provider, apiMode}, itemCount: 1, projectRegistry: false, originalTask: {prompt, task}});
@@ -112,6 +112,6 @@ async function prepareDirectModelProject(project: string, peer: string, expected
   assert.equal(JSON.parse(adopted).kind, 'local_host_adopted');
 }
 
-const [project, endpoint, sha, caseId] = process.argv.slice(2);
+const [project, endpoint, sha, caseId, certificate = 'provider.crt'] = process.argv.slice(2);
 assert(isAdoptedDirectModelCase(caseId));
-await prepareDirectModelProject(project, endpoint, sha, caseId);
+await prepareDirectModelProject(project, endpoint, sha, caseId, certificate);
