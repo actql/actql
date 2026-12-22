@@ -184,7 +184,7 @@ async function openInstalledLocalHost(options: Options, ownedByClient: boolean) 
       observe, prepareInstalledNodeModelHttp,
       {runtimeUrl: siteRuntime, resolveSecret, resolveEffectSecret}, observation,
       {componentCid, openBundleJournal: io.openNodeLocalJournal});
-    if (host.clientInstalledLocalRegisteredSdkSelected(selected._0)) {
+    if (host.clientInstalledLocalRegisteredSdkSelected(selected)) {
       const loader: RegisteredSdk = await import(registeredSdk.href);
       const registrations = Object.getOwnPropertyDescriptor(options.installation!, 'modelSdkRegistrations')!.value;
       const llm = Object.getOwnPropertyDescriptor(options.installation!, 'llm')!.value as object;
