@@ -221,8 +221,9 @@ async function installAdoptedSalesforceUpdate(t: TestContext, {withSource, loseW
   return {directory, hostInput, mapping, open, org};
 }
 
-async function holdAdoptedSalesforceUpdate(t: TestContext, nonce: string, options: UpdateOptions = {}) {
-  const fixture = await installAdoptedSalesforceUpdate(t, options);
+async function holdAdoptedSalesforceUpdate(t: TestContext, nonce: string, options: UpdateOptions = {},
+    fixture?: Awaited<ReturnType<typeof installAdoptedSalesforceUpdate>>) {
+  fixture ??= await installAdoptedSalesforceUpdate(t, options);
   const {withSource} = options;
   const {directory, mapping, open, org} = fixture;
   t.after(observeLegacyModelDatabaseOpens(join(directory, 'state', 'client.sqlite3')));
@@ -619,6 +620,51 @@ if (process.argv[2] === 'read-committed-source-update') {
     await assert.rejects(saved.result('updates').all());
     const replay = await cold.client.resolveCheckpoints(signed);
     assert.deepEqual(replay.results.map(result => result.status), ['duplicate']);
+    assert.equal(org.seen.length, traffic);
+    await cold.close();
+  });
+
+  test('an adopted Salesforce UPDATE uses the target observed after Source acquisition', async t => {
+    const options: UpdateOptions = {withSource: true, sourceProvider: {onQuery: () => {
+      orgFixture.org.setRecord('a00000000000001', {Name: 'changed-outside'});
+    }}};
+    const orgFixture = await installAdoptedSalesforceUpdate(t, options);
+    const fixture = await holdAdoptedSalesforceUpdate(t, 'salesforce-rce-pre-preview', options, orgFixture);
+    const {held, open, org, run, submissionRef, writes} = fixture;
+    const queries = () => org.seen.filter(item => item.path?.startsWith('/services/data/v62.0/query?'));
+    assert.equal(queries().length, 1);
+    assert.equal(org.records()![0]!.Name, 'changed-outside');
+    const signed = await stopAfterApproval(fixture);
+    assert.deepEqual(writes(), []);
+
+    const resumed = await open();
+    const original = await resumed.client.attach(run.ref);
+    assert.deepEqual(original.ref, run.ref);
+    await original.reconcile();
+    const published = await original.wait({signal: AbortSignal.timeout(12_000)});
+    assert.equal(published.status, 'succeeded', JSON.stringify(published));
+    assert.equal(published.run_id, held.run_id);
+    assert.deepEqual(writes().map(({method, path, body}) => [method, path, body]),
+      expectedUpdates.map(({Id, next_name}) =>
+        ['PATCH', `/services/data/v62.0/sobjects/${resource}/${Id}`, JSON.stringify({Name: next_name})]));
+    assert.deepEqual(org.records(), expectedOrgAfterSuccess);
+    assert.deepEqual(await original.result('updates').all(), expectedUpdates);
+    assert.equal(queries().length, 1);
+    const traffic = org.seen.length;
+    await resumed.close();
+
+    const cold = await open();
+    const found = await cold.client.lookupSubmission(submissionRef);
+    assert.equal(found.kind, 'ready');
+    assert.deepEqual(found.admission.ref, run.ref);
+    const restored = await cold.client.attach(run.ref);
+    const observed = await restored.status();
+    assert.equal(observed.status, 'succeeded');
+    assert.equal(observed.run_id, published.run_id);
+    assert.equal(observed.revision, published.revision);
+    assert.equal(observed.result_available, true);
+    assert.deepEqual(await restored.result('updates').all(), expectedUpdates);
+    assert.deepEqual((await cold.client.resolveCheckpoints(signed)).results.map(result => result.status), ['duplicate']);
     assert.equal(org.seen.length, traffic);
     await cold.close();
   });

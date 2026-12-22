@@ -192,31 +192,6 @@ for (const boundary of ['before-capture-commit', 'after-capture-commit']) {
   });
 }
 
-test('a target changed after acquisition but before the Preview is previewed as it now is',
-  async t => {
-    // The change happens as soon as the source query is answered, before
-    // the target check reads that author the Preview.
-    let changed = false;
-    const setup = await readComputeEffectInstallation(t, {org: {
-      onQuery: () => {
-        if (changed) return;
-        changed = true;
-        setup.org.setRecord('a00000000000001', {Name: 'changed-outside'});
-      }}});
-    const first = await setup.openHost();
-    const execution = await heldForApproval(setup, first, 'rce-pre-preview');
-    await first.close();
-    const second = await setup.openHost();
-    await approveHeldSet(second, execution);
-    await second.close();
-    const {state} = await resumed(setup, execution);
-    // Per the existing guard: the approved Preview still matches the target
-    // at send time, so the Set is written.
-    assert.equal(state.status, 'succeeded', JSON.stringify(state));
-    assert.equal(setup.writes().length, 2);
-    assert.deepEqual(setup.org.records(), expectedOrgAfterSuccess);
-  });
-
 test('an expired approval writes nothing', async t => {
   const setup = await readComputeEffectInstallation(t);
   const ttl = {checkpointTtlMs: 8000};
