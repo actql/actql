@@ -77,7 +77,13 @@ fn query_frontend_issue_kind(issue : @frontend.Issue) -> String {
           },
         )
         | Expression(
-          { issue: UnknownReference | InvalidArguments | InvalidNumber, .. },
+          {
+            issue: UnknownReference
+            | InvalidArguments
+            | InvalidNumber
+            | Construction(DuplicateKey(_)),
+            ..
+          },
         ) => "source_invalid_input"
         // Incomplete internal correspondence is not an authored label
         // conflict, even when the lowerer retains the INFER token origin.
