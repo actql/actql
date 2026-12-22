@@ -1,11 +1,25 @@
 ///|
-// This owns only the loan and cleanup for the same SDK connection. The
-// registered Host owns authority, signatures, and the answer Write.
+// The registered Host owns authority, signatures, and the answer Write.
+// A temporary HTTPS connection can return its remaining cleanup to the Host.
 priv struct InstalledLocalCheckpointAnswerWork {
-  connection : @host.ClientLocalConnectionLease?
+  mut connection : @host.ClientLocalConnectionLease?
   publication_store : InstalledLocalStoreAccess
   mut effect : @installed_host.NativeLocalSavedEffectAnswer?
   mut registered_effect : InstalledRegisteredEffectWork?
+}
+
+///|
+fn InstalledLocalRuntime::return_https_checkpoint_connection(
+  self : Self,
+  connection : @host.ClientLocalConnectionLease,
+) -> Unit {
+  connection.seal()
+  if self.checkpoint_answer is Some(work) &&
+    work.connection is Some(borrower) &&
+    physical_equal(borrower, connection) {
+    work.connection = None
+  }
+  connection.release()
 }
 
 ///|
@@ -248,10 +262,7 @@ pub fn client_installed_configured_https_resolve(
       return Err(Adoption(Closed))
     }
     let lease = { original, connection, owns_runtime: false, }
-    let release = () => {
-      connection.seal()
-      connection.release()
-    }
+    let release = () => original.return_https_checkpoint_connection(connection)
     let started = lease.start_original_checkpoint_targets(
       targets,
       now,

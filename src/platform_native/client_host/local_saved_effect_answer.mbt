@@ -833,12 +833,43 @@ pub fn NativeLocalSavedEffectAnswer::sign(
 }
 
 ///|
+fn NativeLocalSavedEffectAnswer::retire_effect_read_aliases(
+  self : Self,
+) -> Unit {
+  self.file.retire_declarations()
+  if self.continuation is Some(continuation) {
+    continuation.retire_read_aliases()
+    self.continuation = None
+  }
+  if self.review is Some(review) {
+    review.retire_read_aliases()
+    self.review = None
+  }
+  self._retained_publisher = None
+  self._retained_publication_service = None
+}
+
+///|
 pub fn NativeLocalSavedEffectAnswer::return_effect_children(
   self : Self,
   journal : NativeLocalJournalCapture,
   store : @publication_store.Store?,
   operation : NativeLocalStoreOperation?,
 ) -> Result[Unit, NativeLocalSavedEffectAnswerIssue] {
+  let application_children = self.application is Some(work) &&
+    (
+      work.response_pending is Some(_) ||
+      work.publication is Some(_) ||
+      work.ledger is Some(_)
+    )
+  if !application_children &&
+    self.recovered_publication is None &&
+    self.rejected_review is None {
+    // A failed restoration may leave only aliases and a Store-owned reader.
+    // Retire the aliases before returning the Store through its cleanup route.
+    self.retire_effect_read_aliases()
+    return Ok(())
+  }
   let returned = journal.with_original_read(_ => {
     try {
       if self.recovered_publication is Some(saved) {
@@ -875,17 +906,7 @@ pub fn NativeLocalSavedEffectAnswer::return_effect_children(
           })
         }
       }
-      self.file.retire_declarations()
-      if self.continuation is Some(continuation) {
-        continuation.retire_read_aliases()
-        self.continuation = None
-      }
-      if self.review is Some(review) {
-        review.retire_read_aliases()
-        self.review = None
-      }
-      self._retained_publisher = None
-      self._retained_publication_service = None
+      self.retire_effect_read_aliases()
       if self.rejected_review is Some((selected, namespace_id)) {
         self.rejected_review = None
         // The rejection already committed. Maintenance revisits the exact

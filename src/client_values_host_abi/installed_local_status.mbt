@@ -283,10 +283,7 @@ pub fn client_installed_configured_https_reconcile(
       original.connections.connect() is Some(connection) else {
       return Err(("RunStateObservationUnavailable", Adoption(Closed)))
     }
-    defer {
-      connection.seal()
-      connection.release()
-    }
+    defer original.return_https_checkpoint_connection(connection)
     let lease = { original, connection, owns_runtime: false, }
     lease
     .reconcile_original_run(
