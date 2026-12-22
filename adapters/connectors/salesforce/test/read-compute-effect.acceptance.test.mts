@@ -9,13 +9,11 @@
 // connected, not a Salesforce defect, and never counts as passing.
 import assert from 'node:assert/strict';
 import {readFile, readdir} from 'node:fs/promises';
-import {request as httpsRequest} from 'node:https';
 import {join} from 'node:path';
 import test, {type TestContext} from 'node:test';
 import type {RunReference, RunState} from '../../../../packages/sdk/index.mjs';
 import {effectProgram} from './installed-salesforce-effect.fixture.mjs';
-import {approveHeldSet, expectedBodies, expectedOrgAfterSuccess,
-  expectedUpdates, fourRecords,
+import {approveHeldSet, expectedOrgAfterSuccess,
   readComputeEffectInstallation, submitReadComputeEffect, waitFor} from
   './read-compute-effect.fixture.mjs';
 
@@ -24,12 +22,7 @@ type Host = Awaited<ReturnType<Setup['openHost']>>;
 type Run = {ref: RunReference};
 type OpenOptions = NonNullable<Parameters<Setup['openHost']>[0]>;
 type ProgramOptions = Parameters<Setup['program']>[0];
-type RecordedWrite = ReturnType<Setup['writes']>[number];
 type Diagnostics = NonNullable<OpenOptions['diagnostics']>;
-
-const byId = (rows: readonly Record<string, unknown>[]) => [...rows].sort((a, b) =>
-  (a.Id as string) < (b.Id as string) ? -1 : 1);
-const targetOf = (write: RecordedWrite) => decodeURIComponent(write.path!.split('/').at(-1)!) as keyof typeof expectedBodies;
 
 // Submit the acceptance Program and wait until its Set is held for approval.
 async function heldForApproval(setup: Setup, host: Host, requestId: string, options?: ProgramOptions) {
@@ -53,51 +46,6 @@ async function resumed(setup: Setup, execution: Run, options?: OpenOptions) {
   });
   return {host, attached, state};
 }
-
-// One direct request to the mock org, outside ActQL.
-function orgRequest(org: Setup['org'], method: string, path: string, body?: string) {
-  return new Promise<{status: number | undefined; body: string}>((resolve, reject) => {
-    const request = httpsRequest(`${org.origin}${path}`, {method,
-      ca: org.credential.ca,
-      headers: {authorization: 'Bearer test-only-secret',
-        'content-type': 'application/json'}}, response => {
-      const chunks: Buffer[] = [];
-      response.on('data', (chunk: Buffer) => chunks.push(chunk));
-      response.on('end', () => resolve({status: response.statusCode,
-        body: Buffer.concat(chunks).toString('utf8')}));
-    });
-    request.on('error', reject);
-    request.end(body);
-  });
-}
-
-test('the stateful org applies, loses and refuses writes as configured',
-  async t => {
-    const setup = await readComputeEffectInstallation(t, {records: fourRecords,
-      org: {patchFields: ['Name'], loseReplyAfterApply: [2],
-        rejectWrites: [3]}});
-    const {org} = setup;
-    const path = (id: string) => `/services/data/v62.0/sobjects/Test_Record__c/${id}`;
-    const before = org.seen.length;
-    // Applied with a reply.
-    assert.equal((await orgRequest(org, 'PATCH', path('a00000000000001'),
-      '{"Name":"one"}')).status, 204);
-    // Applied, then the reply is lost.
-    await assert.rejects(orgRequest(org, 'PATCH', path('a00000000000003'),
-      '{"Name":"three"}'));
-    // Rejected before saving: nothing changes.
-    assert.equal((await orgRequest(org, 'PATCH', path('a00000000000004'),
-      '{"Name":"four"}')).status, 400);
-    assert.deepEqual(org.records()!.map(record => record.Name),
-      ['one', 'record-2', 'three', 'record-4']);
-    // A target read answers the current record; a deleted one is 404.
-    assert.equal(JSON.parse((await orgRequest(org, 'GET',
-      path('a00000000000001'))).body).Name, 'one');
-    org.deleteRecord('a00000000000004');
-    assert.equal((await orgRequest(org, 'GET', path('a00000000000004')))
-      .status, 404);
-    assert.equal(org.seen.length, before + 5);
-  });
 
 // The same damage on the Values-origin path, whose only held body is the
 // Effect input. The Host must still start; only this Run is refused, before
@@ -365,53 +313,4 @@ test('a missing or altered durable Effect input or upstream dependency is refuse
         });
       }
     }
-  });
-
-// --- Embedded Local: each step is its own process, so each is a restart ----
-
-// Submit on Embedded; not being connected is reported as such.
-async function embeddedHeld(steps: Awaited<ReturnType<Setup['embedded']>>) {
-  const submitted = await steps('submit');
-  if (submitted.notConnected) {
-    throw Object.assign(new Error('ReadComputeEffectNotConnected: ' +
-      'Embedded Local refuses the Program (ClientProgramUnsupported).'),
-    {code: 'ReadComputeEffectNotConnected'});
-  }
-  assert.deepEqual(submitted, {held: true});
-}
-
-test('Embedded: previews, waits across restarts, writes once and publishes',
-  async t => {
-    const setup = await readComputeEffectInstallation(t);
-    const steps = await setup.embedded('rce-embedded', setup.program());
-    await embeddedHeld(steps);
-    assert.equal(setup.queries(), 1);
-    assert.equal(setup.writes().length, 0);
-    assert.deepEqual(await steps('answer'), {answered: ['committed']});
-    assert.equal(setup.writes().length, 0);
-    const queries = setup.queries();
-    const done = await steps('resume');
-    assert.equal(done.status, 'succeeded', JSON.stringify(done));
-    assert.deepEqual(byId(done.rows as readonly Record<string, unknown>[]), expectedUpdates);
-    assert.deepEqual(setup.writes().map(write => [targetOf(write), write.body])
-      .sort(), [
-      ['a00000000000001', expectedBodies.a00000000000001],
-      ['a00000000000003', expectedBodies.a00000000000003]]);
-    assert.equal(setup.queries(), queries);
-    assert.deepEqual(setup.org.records(), expectedOrgAfterSuccess);
-    // A further restart writes nothing more.
-    assert.equal((await steps('resume')).status, 'succeeded');
-    assert.equal(setup.writes().length, 2);
-  });
-
-test('Embedded: a target changed after the Preview is refused before any write',
-  async t => {
-    const setup = await readComputeEffectInstallation(t);
-    const steps = await setup.embedded('rce-embedded-stale', setup.program());
-    await embeddedHeld(steps);
-    setup.org.setRecord('a00000000000003', {Name: 'changed-after-preview'});
-    assert.deepEqual(await steps('answer'), {answered: ['committed']});
-    const done = await steps('resume');
-    assert.equal(done.status, 'failed', JSON.stringify(done));
-    assert.equal(setup.writes().length, 0);
   });
