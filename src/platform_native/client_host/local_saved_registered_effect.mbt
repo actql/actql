@@ -353,6 +353,7 @@ fn NativeLocalEffectResumeOriginal::registered_effect_progress(
   self : Self,
   controlled : NativeLocalStoreOperation,
   rows : Array[NativeRegisteredEffectHttpRow],
+  halt : Bool,
 ) -> Result[
   Array[NativeSavedRegisteredEffectRow]?,
   NativeLocalInitialHostAttestationIssue,
@@ -428,6 +429,8 @@ fn NativeLocalEffectResumeOriginal::registered_effect_progress(
           }
           match head.state {
             @effect.Applied => progress.push(RegisteredReceipt(dispatch))
+            @effect.Failed if halt =>
+              progress.push(RegisteredFailedReceipt(dispatch))
             @effect.Dispatching =>
               match
                 read_client_effect_response_record(
@@ -485,14 +488,24 @@ async fn[Cause] NativeLocalSavedEffectFileWork::drive_registered_rows(
       Err(issue) => return Err(SavedEffectAnswerResume(issue))
     }
   }
+  let halt = @publication.effect_preview_member_failure_policy(
+      original.preview,
+      0,
+    ) ==
+    Some("halt")
   let progress = match
-    continuation.registered_effect_progress(operation, rows) {
+    continuation.registered_effect_progress(operation, rows, halt) {
     Ok(value) => value
     Err(issue) => return Err(SavedEffectAnswerResume(issue))
   }
   let saved_row = ordinal => {
     progress.map(rows => rows[ordinal]).unwrap_or(RegisteredUnsent)
   }
+  let retained_failure = progress
+    .map(rows => {
+      rows.iter().any(row => row is RegisteredFailedReceipt(_))
+    })
+    .unwrap_or(false)
   let first_unsent = for ordinal in 0..<rows.length() {
     if saved_row(ordinal) is RegisteredUnsent {
       break Some(ordinal)
@@ -500,7 +513,9 @@ async fn[Cause] NativeLocalSavedEffectFileWork::drive_registered_rows(
   } nobreak {
     None
   }
-  if physical.member_check is Some(check) && first_unsent is Some(ordinal) {
+  if !retained_failure &&
+    physical.member_check is Some(check) &&
+    first_unsent is Some(ordinal) {
     // The member-wide read borrows an unsent row's current claim fence.
     guard rows.get(ordinal) is Some(row) && row.resource == check.resource else {
       return Err(SavedEffectAnswerResume(HostAttestationUnavailable))
@@ -513,7 +528,7 @@ async fn[Cause] NativeLocalSavedEffectFileWork::drive_registered_rows(
       result => return result
     }
   }
-  if physical.target_check is Some((_, prepare_check)) {
+  if !retained_failure && physical.target_check is Some((_, prepare_check)) {
     for ordinal, row in rows {
       if !(saved_row(ordinal) is RegisteredUnsent) {
         continue
@@ -533,6 +548,15 @@ async fn[Cause] NativeLocalSavedEffectFileWork::drive_registered_rows(
   }
   for ordinal, row in rows {
     let saved = saved_row(ordinal)
+    // Only authenticated receipts may precede an already recorded halt.
+    if retained_failure &&
+      !(saved is (RegisteredReceipt(_) | RegisteredFailedReceipt(_))) {
+      return Err(
+        SavedEffectAnswerResume(
+          HostAttestationJournal(Checkpoint(NeedsOriginalContinuation)),
+        ),
+      )
+    }
     let exchange = if saved is RegisteredUnsent {
       let transfer = match
         self.reserve_registered_effect_transfer(ledger, physical.extent) {
@@ -612,7 +636,15 @@ async fn[Cause] NativeLocalSavedEffectFileWork::drive_registered_rows(
       physical.return_transport,
     )
     match terminal.bind(value => returned.map(_ => value)) {
-      Ok(receipt) => self.receipts.push(receipt)
+      Ok(receipt) => {
+        self.receipts.push(receipt)
+        if halt && receipt.head.state is @effect.Failed {
+          return continuation
+            .retain_registered_effect_halt(operation, self.receipts)
+            .map(value => Some(value))
+            .map_err(issue => SavedEffectAnswerResume(issue))
+        }
+      }
       Err(issue) => return Err(SavedEffectAnswerResume(issue))
     }
   }

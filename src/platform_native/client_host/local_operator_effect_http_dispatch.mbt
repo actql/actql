@@ -714,11 +714,84 @@ async fn[Cause] NativeLocalEffectResumeOriginal::check_saved_registered_http_tar
 }
 
 ///|
-/// Finish the original Run only after the read has returned and the original
-/// claim and all untouched Effect rows still match under the Journal Write.
+/// Finish the original Run once the target check and unsent row fence agree.
 fn NativeLocalEffectResumeOriginal::retain_registered_target_refusal(
   self : Self,
   controlled : NativeLocalStoreOperation,
+) -> Result[NativeClientSavedRunState, NativeLocalInitialHostAttestationIssue] {
+  self.retain_registered_effect_terminal(controlled, (checkpoint, claim, now) => {
+    guard @host.client_effect_unsent_checkpoint_successor(
+        checkpoint,
+        claim.intent_id,
+        claim.claim,
+        now,
+        false,
+        true,
+      )
+      is Ok((ClosedUnsentEffect(_), Some(next))) else {
+      return Err(CustodyLost)
+    }
+    Ok(next)
+  })
+}
+
+///|
+/// A retained definitive failure closes the same Run once the Journal proves
+/// that the re-admitted receipt prefix accounts for every attempted row.
+fn NativeLocalEffectResumeOriginal::retain_registered_effect_halt(
+  self : Self,
+  controlled : NativeLocalStoreOperation,
+  receipts : Array[NativeFileEffectRowTerminal],
+) -> Result[NativeClientSavedRunState, NativeLocalInitialHostAttestationIssue] {
+  self.retain_registered_effect_terminal(controlled, (checkpoint, _, now) => {
+    let entries = checkpoint.effect_ledger
+    guard checkpoint.unknown_effects.is_empty() &&
+      receipts.last() is Some(failed) &&
+      failed.head.state is @effect.Failed &&
+      entries
+      .iter()
+      .all(entry => {
+        receipts
+        .iter()
+        .any(terminal => {
+          terminal.head.logical_item_locator_cid ==
+          entry.logical_item_locator_cid
+        })
+      }) &&
+      receipts
+      .iter()
+      .all(terminal => {
+        effect_ledger_head(entries, terminal.head.logical_item_locator_cid).map(head => {
+            head.cid
+          },
+        ) ==
+        Some(terminal.head.cid)
+      }) &&
+      checkpoint.resume_intent is Some(intent) &&
+      @values.epoch_milliseconds_timestamp(now) is Some(at) else {
+      return Err(CustodyLost)
+    }
+    @host.complete_unpublished_effect_checkpoint(
+      {
+        ..checkpoint,
+        resume_intent: Some({ ..intent, state: @checkpoint.ResumeCompleted, }),
+      },
+      at,
+      [],
+    ).map_err(_ => Checkpoint(InvalidMaterial))
+  })
+}
+
+///|
+/// Write the terminal state against the same approved claim and Run revision.
+fn NativeLocalEffectResumeOriginal::retain_registered_effect_terminal(
+  self : Self,
+  controlled : NativeLocalStoreOperation,
+  successor : (
+    NativeClientCheckpointRecord,
+    NativeClientEffectResumeClaim,
+    Int64,
+  ) -> Result[NativeClientCheckpointRecord, NativeClientRunJournalIssue],
 ) -> Result[NativeClientSavedRunState, NativeLocalInitialHostAttestationIssue] {
   guard self.action is Some(Claimed(claim)) else {
     return Err(HostAttestationUnavailable)
@@ -726,10 +799,13 @@ fn NativeLocalEffectResumeOriginal::retain_registered_target_refusal(
   self.with_approved_effect_read(
     () => {
       controlled.receiver.capture
-      .with_original_journal_queries((_, queries) => {
+      .with_original_journal_queries((host, queries) => {
         let operations = queries.operation_access()
         let reads = Some(operations.reads)
         let journal = claim.journal
+        guard physical_equal(host.journal, journal) else {
+          return Err(Journal(CustodyLost))
+        }
         journal
         .transaction_with_reads(
           () => {
@@ -749,25 +825,34 @@ fn NativeLocalEffectResumeOriginal::retain_registered_target_refusal(
               run.checkpoint is Some(checkpoint) &&
               checkpoint.artifact.checkpoint_cid == claim.checkpoint_cid &&
               checkpoint.resolution_cid == Some(claim.resolution_cid) &&
-              !checkpoint.settlement_only else {
+              checkpoint.resume_intent_id == Some(claim.intent_id) &&
+              checkpoint.state.status == @publication.Resuming &&
+              !checkpoint.settlement_only &&
+              checkpoint.resume_intent is Some(intent) else {
               return Err(CustodyLost)
             }
             let now = @env.now().reinterpret_as_int64()
-            guard @host.client_effect_unsent_checkpoint_successor(
-                checkpoint,
-                claim.intent_id,
-                claim.claim,
-                now,
-                false,
-                true,
-              )
-              is Ok((ClosedUnsentEffect(_), Some(next))) else {
-              return Err(CustodyLost)
+            if @checkpoint.decide_resume_fence(intent, claim.claim, now) !=
+              @checkpoint.FenceCurrent {
+              return Err(Checkpoint(StaleRevision))
             }
-            // The refusal leaves the prepared rows and custody revision intact.
-            journal
-            .save_observed_run({ ..run, checkpoint: Some(next), }, run, operations)
+            successor(checkpoint, claim, now)
+            .bind(next => {
+              journal.save_observed_run(
+                { ..run, checkpoint: Some(next), },
+                run,
+                operations,
+              )
+            })
             .bind(saved => {
+              if @checkpoint.decide_resume_fence(
+                  intent,
+                  claim.claim,
+                  @env.now().reinterpret_as_int64(),
+                ) !=
+                @checkpoint.FenceCurrent {
+                return Err(Checkpoint(StaleRevision))
+              }
               restore_native_saved_run_state(submitted, saved).bind(value => {
                 guard value.0 is Some(state) else { return Err(CustodyLost) }
                 Ok(state)
@@ -789,6 +874,7 @@ priv enum NativeSavedRegisteredEffectRow {
   RegisteredUnsent
   RegisteredResponse(NativeClientEffectDispatchClaim)
   RegisteredReceipt(NativeClientEffectDispatchClaim)
+  RegisteredFailedReceipt(NativeClientEffectDispatchClaim)
 }
 
 ///|
@@ -832,7 +918,7 @@ async fn[Cause] NativeLocalEffectResumeOriginal::drive_saved_registered_http_row
     { member_index, ordinal, locator, key, basis, head, receipt, }
   }
   let dispatch = match saved {
-    RegisteredReceipt(dispatch) =>
+    RegisteredReceipt(dispatch) | RegisteredFailedReceipt(dispatch) =>
       return self
         .with_saved_http_receipt_read(dispatch, controlled, (
           operations,

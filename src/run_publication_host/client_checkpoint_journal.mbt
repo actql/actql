@@ -673,6 +673,11 @@ fn[E] decode_client_checkpoint_journal_row_in_format(
     state.status == NeedsReconciliation &&
     !unknown_effects.is_empty() &&
     !ledger_wires.is_empty()
+  let retained_failed_effect = companion_effect &&
+    effect_authorization is None &&
+    state.status == Failed &&
+    unknown_effects.is_empty() &&
+    !ledger_wires.is_empty()
   let target_read = artifact.checkpoint.kind == @checkpoint.ReadAccess &&
     effect_authorization is Some(_)
   guard @publication.run_definition_run_id(definition) is Ok(run_id) &&
@@ -713,6 +718,7 @@ fn[E] decode_client_checkpoint_journal_row_in_format(
           { authorization_context_cid, environment_binding_cid, },
           state.status == Succeeded ||
           retained_unknown_effect ||
+          retained_failed_effect ||
           refused_effect_revalidation ||
           (
             effect_authorization is Some(_) &&
@@ -893,7 +899,11 @@ fn[E] decode_client_checkpoint_journal_row_in_format(
               run_id, updated_at, declared_results, unknown_effects, limits,
             )
           } else if state.status == Failed &&
-            (effect_authorization is Some(_) || refused_effect_revalidation) &&
+            (
+              effect_authorization is Some(_) ||
+              refused_effect_revalidation ||
+              retained_failed_effect
+            ) &&
             !settlement_only &&
             unknown_effects.is_empty() &&
             (companion || ledger_wires.is_empty()) {
@@ -1020,6 +1030,9 @@ fn[E] decode_client_checkpoint_journal_row_in_format(
         @checkpoint.ModelInvocation &&
         !target_read &&
         !uncertain => return Err(invalid)
+      Failed if retained_failed_effect &&
+        !heads.iter().any(entry => entry.1.state is @effect.Failed) =>
+        return Err(invalid)
       Failed if !effect_ledger.all(entry => entry.state is @effect.Prepared) &&
         (!companion || uncertain) => return Err(invalid)
       _ => ()
