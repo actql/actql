@@ -775,8 +775,7 @@ test('packed Effect target reads keep distinct approval phases and independent p
 });
 
 test('normal distribution executes all original Explanation consumers once after preparation', t => {
-  const files = ['client-run-explanation-https.test.mjs', 'client-run-explanation-sdk.test.mjs',
-    'client-run-explanation.test.mjs']
+  const files = ['client-run-explanation-sdk.test.mjs', 'client-run-explanation.test.mjs']
     .map(file => `adapters/host-node/${file}`);
   const recipe = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
     .scripts['check:distribution-client'].split(' && ');
@@ -1173,12 +1172,24 @@ test('packed terminal cancellation keeps the SDK attempt and original terminal f
         calls.push(operation);
         if (operation === 'attach') return {ref, durability: 'durable', revision: 1};
         assert.deepEqual(body.ref, ref);
-        if (operation === 'status') return {version: 'actql-run-state/0.1', run_id: 'terminal', revision: 41,
+        const state = {version: 'actql-run-state/0.1', run_id: 'terminal', revision: 41,
           status: 'succeeded', updated_at: '2026-10-09T00:00:00.000Z', next_action: {kind: 'none'},
           result_available: false, result_availability: {answer: {state: 'unavailable', reason: 'not_published',
             observed_at: '2026-10-09T00:00:00.000Z'}},
           control: {revision: 19, cancellation_requested: false, physical_stop: physicalStop}};
+        if (operation === 'status') return state;
+        if (operation === 'inspect-run') return {version: 'actql-run-view/0.1', run_ref: ref,
+          run_state: {version: 'actql-controlled-run-state/0.1', run_id: state.run_id,
+            updated_at: state.updated_at, status: state.status, control_revision: 19, legacy_state: state},
+          compiled_plan_cid: 'sha256:' + 'd'.repeat(64), logical_map_cid: null,
+          consistency: 'non_atomic', observation_scope: 'owner_local',
+          components: [{owner: 'run', revision: null, state: 'observed', provenance_cid: 'sha256:' + 'e'.repeat(64)}],
+          quantities: [], sample: {state: 'unavailable', reason: 'not_supported'},
+          available_operations: ['inspect'], capabilities: {static_plan: true, inspect: true,
+            durable_control: false, sample_capture: [], full_intermediate_retention: [], cost_guard: false,
+            execution_batch: false, policy_revision_cid: 'sha256:' + 'f'.repeat(64)}};
         assert.equal(operation, 'cancel');
+        assert.equal(body.expectedRevision, 19);
         return {kind: 'already_satisfied', attemptRef: body.attemptRef,
           cancellation: {kind: 'already_terminal', ref: foreign ? {...ref, runDefinitionCid: 'sha256:' + 'c'.repeat(64)} : ref,
             cancelRef: {...ref, cancelId: body.cancelId, expectedRevision: body.expectedRevision}, revision: 19}};
@@ -1188,7 +1199,9 @@ test('packed terminal cancellation keeps the SDK attempt and original terminal f
     }
     const original = await fixture();
     await check(assert, original.run);
-    assert.deepEqual(original.calls, ['attach', 'status', 'cancel', ...(name === 'execution' ? ['status'] : [])]);
+    assert.deepEqual(original.calls, name === 'execution'
+      ? ['attach', 'status', 'cancel', 'status']
+      : ['attach', 'inspect-run', 'cancel']);
     const foreign = await fixture({foreign: true});
     await assert.rejects(check(assert, foreign.run), {code: 'CancellationUnknown'});
     assert.equal(foreign.calls.filter(value => value === 'cancel').length, 1);

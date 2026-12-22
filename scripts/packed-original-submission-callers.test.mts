@@ -385,10 +385,10 @@ test('packed named callers look up original outcomes and keep replay and intent 
     ['packed-standard-values', between(smoke, "  .deliveryAttempt(reader.attemptId)).kind, 'found');",
       'assert.deepEqual((await installedLocal.attach(execution.ref)).ref,')],
     ['packed-remote-values', between(smoke, 'assert.deepEqual((await installedRemote.attach(remoteExecution.ref)).ref,\n  remoteExecution.ref);',
-      "await assert.rejects(remoteExecution.result('answer').all({maxRows: 1}),")],
+      "writeFileSync('remote-ref.json',")],
     ['packed-acquired-local', between(acquired, "    'found');", '  return {client, execution, b, c'), {minimum: 1}],
-    ['packed-standard-values', between(smoke, "await checkSegmentedResults(installedLocal, 'local');",
-      'installedLocal.close();')],
+    ['packed-standard-values', between(smoke, 'await extendedLocal.close();',
+      'await installedLocal.close();')],
   ] as const;
   for (const [name, fragment, parameters] of checks) {
     const f = await sdkOriginal(t, name, parameters);
