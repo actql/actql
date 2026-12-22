@@ -51,7 +51,7 @@ fn run_observation_reuse_fixture(
 }
 
 ///|
-test "returned placed Source uses the recorded cancellation after the original start" {
+test "returned Source uses the recorded cancellation after the original start" {
   let name = "placed-returned-source-cancellation"
   let (database, journal, request, _, compiled, _, reference) = run_observation_reuse_fixture(
     name,
@@ -156,6 +156,85 @@ test "returned placed Source uses the recorded cancellation after the original s
   let restored = restore_native_saved_run_state(submitted, run).unwrap().0.unwrap()
   assert_eq(restored.wire(), saved.wire())
   other.close_checked().unwrap()
+  database.close_checked().unwrap()
+}
+
+///|
+test "returned Source can retain its terminal after the first journal write is refused" {
+  let name = "returned-source-terminal-write-refusal"
+  let (database, journal, request, _, compiled, _, reference) = run_observation_reuse_fixture(
+    name,
+  )
+  journal.operation_active = false
+  journal.invalidate_operation_record()
+  let binding = "returned-source-output-store"
+  let operations = standalone_journal_access(database)
+  journal.bind_publication(request, binding, () => true, operations).unwrap()
+  let start = claim_native_client_retained_work_first_start(journal, request, () => {
+    true
+  }).unwrap()
+  let reads = Some(operations.reads)
+  let observe = () => {
+    journal.transaction_with_reads(
+      () => {
+        journal.observe_returned_source(
+          start,
+          reference,
+          binding,
+          operations.reads,
+        )
+      },
+      reads~,
+    )
+  }
+  let retain = (operation : NativeClientJournalOperationAccess) => {
+    journal.transaction_with_reads(
+      () => {
+        let (submitted, run) = journal
+          .saved_run_state_locked(reference, request, reads~)
+          .unwrap()
+        let wire = @publication.issue_effect_free_unpublished_run_state_wire(
+          name,
+          "2026-12-20T09:00:00.000Z",
+          @host.client_compiled_run_result_names(compiled),
+          true,
+          false,
+          65536,
+          8192,
+          64,
+          observed_terminal_outcome=Some(Failed),
+        ).unwrap()
+        journal.retain_run_state_locked(
+          submitted,
+          run,
+          wire,
+          None,
+          () => true,
+          operations=operation,
+          control=run.work_control(true),
+        )
+      },
+      reads~,
+    )
+  }
+  assert_true(observe() is Ok(Failed))
+  assert_true(
+    retain({
+      ..operations,
+      compare_exchange: (_, _, _, _) => Err(@sqlite.Collision),
+    })
+    is Err(Physical(@sqlite.Collision)),
+  )
+  assert_true(
+    journal.retained_submission(reference).unwrap().unwrap().run_state_original
+    is None,
+  )
+  assert_true(observe() is Ok(Failed))
+  let saved = retain(operations).unwrap()
+  assert_true(saved.is_unpublished_terminal())
+  assert_true(saved.wire().contains("\"status\":\"failed\""))
+  assert_eq(saved.control_revision(), start.observed_revision + 1L)
+  assert_true(observe() is Ok(AlreadyTerminal))
   database.close_checked().unwrap()
 }
 
