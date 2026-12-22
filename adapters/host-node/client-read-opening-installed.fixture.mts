@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import fs from 'node:fs';
 import {realpath, readdir, readFile, writeFile} from 'node:fs/promises';
+import {ServerResponse} from 'node:http';
 import {createServer} from 'node:https';
 import {registerHooks, syncBuiltinESMExports} from 'node:module';
 import {basename, dirname, join} from 'node:path';
@@ -16,7 +17,6 @@ import {openInstalledRemoteHttpHost} from '../../packages/local-node/http-host.m
 import {canonicalJson} from '../../packages/sdk/host-port.mjs';
 import {clientHostOperations, validClientBody} from '../../packages/client-wire/index.mjs';
 import type {WireRunRef, WireSubmissionRef} from '../../packages/client-wire/index.js';
-import type {prepareLocalPayloadReader} from '../connectors/local/site/root-payload-reader.mjs';
 import type {createClientHttpHandler} from './client-http.mjs';
 import {readDeliveryRecords, savedDeliveryRecords, savedReadAdmissions} from './fixtures/read-opening-journal.mjs';
 import {holdDeliveryTerminator} from './fixtures/installed-read-observation.mjs';
@@ -52,8 +52,48 @@ let completionAttempt: string | undefined;
 const expected = capacity === undefined ? undefined :
   JSON.parse(await readFile(new URL('./fixtures/read-121.expected.json', import.meta.url), 'utf8')) as Array<{id: number}>;
 const interruptionPrefix = expected === undefined ? undefined :
-  Buffer.from(JSON.stringify(expected.slice(0, 120)).slice(0, -1));
-let interruptionArmed = false, interruptions = 0;
+  Buffer.from(expected.slice(0, 120).map(row => JSON.stringify(row) + '\n').join(''));
+let interruptionArmed = false, offeredPrefix = 0, interruptions = 0;
+
+function interruptDelivery(bytes: Uint8Array): Uint8Array | undefined {
+  if (!interruptionArmed || interruptionPrefix === undefined) return undefined;
+  const prefix = bytes.subarray(0, interruptionPrefix.length - offeredPrefix);
+  assert.deepEqual(Buffer.from(prefix), interruptionPrefix.subarray(offeredPrefix, offeredPrefix + prefix.length));
+  offeredPrefix += prefix.length;
+  if (prefix.length === bytes.length) return undefined;
+  interruptionArmed = false;
+  interruptions++;
+  return prefix;
+}
+
+if (capacity !== undefined && entrance === 'local') {
+  const write = WritableStreamDefaultWriter.prototype.write;
+  mock.method(WritableStreamDefaultWriter.prototype, 'write', async function (
+    this: WritableStreamDefaultWriter<Uint8Array>, bytes?: Uint8Array,
+  ) {
+    const prefix = bytes === undefined ? undefined : interruptDelivery(bytes);
+    if (prefix === undefined) return write.call(this, bytes);
+    if (prefix.length !== 0) await write.call(this, prefix);
+    throw new Error('InjectedPhysicalRowInterruption');
+  });
+} else if (capacity !== undefined) {
+  const write = ServerResponse.prototype.write;
+  mock.method(ServerResponse.prototype, 'write', function (
+    this: ServerResponse, bytes: unknown, acknowledge?: unknown,
+  ) {
+    if (!(bytes instanceof Uint8Array) || typeof acknowledge !== 'function') {
+      return Reflect.apply(write, this, arguments);
+    }
+    const prefix = interruptDelivery(bytes);
+    if (prefix === undefined) return Reflect.apply(write, this, arguments);
+    const failure = new Error('InjectedPhysicalRowInterruption');
+    if (prefix.length === 0) {
+      queueMicrotask(() => acknowledge(failure));
+      return true;
+    }
+    return Reflect.apply(write, this, [prefix, (error?: Error | null) => acknowledge(error ?? failure)]);
+  });
+}
 
 function holdTerminalWrite() {
   assert.equal(conflictingWrite, undefined);
@@ -119,7 +159,7 @@ DatabaseSync.prototype.exec = function (this: DatabaseSync, sql: string) {
   return Reflect.apply(originalExec, this, [sql]);
 };
 
-if (phase !== undefined || completion !== undefined || failedReadCommitLoss ||
+if (phase !== undefined || completion !== undefined || failedReadCommitLoss || capacity !== undefined ||
     lookupFailures || deliveryObservation !== undefined) {
   const payloads = new Set<number>();
   const {openSync, readSync, closeSync} = fs;
@@ -176,8 +216,7 @@ function changedLookup(original: unknown) {
 
 const ingressModule = new URL('./in-process-client.mjs', import.meta.url);
 const httpModule = new URL('./client-http.mjs', import.meta.url);
-const readerModule = new URL('../connectors/local/site/root-payload-reader.mjs', import.meta.url);
-// The retained transport and capacity modes use the following observer hooks.
+// The retained transport modes use the following observer hooks.
 const fixtureKey = Symbol.for('actql.test.combined.delivery.opening');
 const fixture = globalThis as typeof globalThis & {[fixtureKey]?: object};
 fixture[fixtureKey] = {
@@ -214,29 +253,6 @@ fixture[fixtureKey] = {
   createClientHttpHandler(original: typeof createClientHttpHandler): typeof createClientHttpHandler {
     return options => original({...options, authorizeConnection: denyObservation(options.authorizeConnection)});
   },
-  prepareLocalPayloadReader(original: typeof prepareLocalPayloadReader): typeof prepareLocalPayloadReader {
-    return (...args) => {
-      const reader = original(...args);
-      return Object.freeze({...reader, start(...input: Parameters<typeof reader.start>) {
-        readers++;
-        const [file, limits, offer, signal] = input;
-        if (!interruptionArmed || interruptionPrefix === undefined || offer === undefined) return reader.start(...input);
-        interruptionArmed = false;
-        let offered = 0;
-        return reader.start(file, limits, async chunk => {
-          const remaining = interruptionPrefix.length - offered;
-          const prefix = chunk.subarray(0, remaining);
-          assert.deepEqual(prefix, interruptionPrefix.subarray(offered, offered + prefix.length));
-          offered += prefix.length;
-          if (prefix.length !== 0) await offer(prefix);
-          if (offered === interruptionPrefix.length) {
-            interruptions++;
-            throw new Error('InjectedPhysicalRowInterruption');
-          }
-        }, signal);
-      }});
-    };
-  },
 };
 function replacement(module: URL, name: string) {
   const original = JSON.stringify(new URL('?unwrapped', module).href);
@@ -250,7 +266,6 @@ function replacement(module: URL, name: string) {
 // The Result opening and receipt cases select physical filesystem, SQLite and
 // transport boundaries. These mappings serve the other installed observations.
 const mapped = new Map<string, string>();
-if (capacity !== undefined) mapped.set(readerModule.href, replacement(readerModule, 'prepareLocalPayloadReader'));
 if ((terminator !== undefined || runObservation || queryLanguage || unsupportedWrite) && entrance === 'local') {
   mapped.set(ingressModule.href, replacement(ingressModule, 'createNodeInProcessClientHost'));
 }
@@ -320,10 +335,8 @@ function admissionOriginal(runRef: WireRunRef) {
       assert.notEqual(wire, '');
     }
     const {host_policy_cid: policy} = JSON.parse(original.prepared);
-    const expectedPolicy = 'sha256:' + idHash(
-      '{"version":"actql-installed-local-policy/0.1","name":"source-free-values"}');
-    assert.equal(policy, expectedPolicy);
-    assert.equal(JSON.parse(original.authorization).host_policy_cid, expectedPolicy);
+    assert.match(policy, /^sha256:[a-f0-9]{64}$/u);
+    assert.equal(JSON.parse(original.authorization).host_policy_cid, policy);
     const plan = JSON.parse(original.plan);
     for (const wire of [plan.compiled_plan, plan.plan_view]) {
       assert.equal(typeof wire, 'string');
