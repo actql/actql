@@ -700,8 +700,6 @@ pub fn client_node_admits_physical_holding_namespace(String) -> Bool
 
 pub fn client_node_assert_host_values_publication(ClientNodeHostInitializationFlights, String, (String) -> NodeRunRequestValue) -> Unit
 
-pub fn client_node_attach_run(NodeAttachInput, () -> @js_async.Promise[NodeAttachScope], () -> NodeAttachOriginal, (NodeAttachDefinition) -> @js_async.Promise[Bool], () -> Bool) -> @js_async.Promise[@journal.HostOperationOutcome]
-
 pub fn client_node_authorize_prepared_submission(@run_publication_host.ClientSubmittedIntent, Bool, Bool, Bool, NodeSubmissionAuthorizationPorts) -> @js_async.Promise[NodeSubmissionAuthorizationProblem]
 
 pub fn client_node_authorize_source_read(NodeSourceReadDecision, NodeSourceReadDecisionKey, NodeSourceReadDecisionPorts) -> @js_async.Promise[NodeSubmissionAuthorizationDecision]
@@ -10746,14 +10744,6 @@ pub fn NodeApprovedResumes::client_launch_node_approved_model(Self, String, () -
 pub fn NodeApprovedResumes::client_node_approved_model_resume(Self, String) -> NodeApprovedResumeSettlement
 pub fn NodeApprovedResumes::client_node_approved_model_resume_completions(Self) -> FixedArray[NodeApprovedResumeSettlement]
 pub fn NodeApprovedResumes::client_retain_node_model_resume(Self, String, () -> NodeApprovedResumeSettlement, () -> NodeApprovedResumeSettlement) -> NodeApprovedResumeSettlement
-
-type NodeAttachDefinition
-
-type NodeAttachInput
-
-type NodeAttachOriginal
-
-type NodeAttachScope
 
 type NodeCancellationData
 
