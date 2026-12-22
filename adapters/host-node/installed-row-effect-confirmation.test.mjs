@@ -5,7 +5,6 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {userInfo} from 'node:os';
 import {createLocalAuthorizationGate} from './local-account-config.mjs';
-import {combinedRowFixtureAccount} from './fixtures/combined-row-effect.fixture.mjs';
 import {readFile} from 'node:fs/promises';
 import {createInstalledRowEffectDriverControls} from './installed-row-effect-driver.mjs';
 import {createInstalledRowEffectReadDecision} from './installed-row-effect-authorization.mjs';
@@ -265,9 +264,16 @@ test('actual invalid asynchronous pure projector remains joined and cannot produ
 });
 
 function cold(t, h, {outcomeRecorded = false, commitError, callSignal} = {}) {
+  const principal = userInfo().username;
+  const connection = 'original connection';
   const gate = createLocalAuthorizationGate({
-    principal: userInfo().username,
-    accountConfiguration: combinedRowFixtureAccount('original connection', 'issue_comments'),
+    principal,
+    accountConfiguration: JSON.stringify({version: 'actql-execution-account-config/0.1',
+      account_id: 'row-effect-fixture', entries: [{
+        entry_id: 'fixture-read', outcome: 'allow', principal: {any_of: [principal]},
+        connection: {any_of: [connection]}, resource: {any_of: ['issue_comments']},
+        operation: {any_of: ['read']}, exclusions: [],
+      }]}),
   });
   t.after(async () => {(await gate).close();});
   const claim = {locator: {}, key: {}}, preview = {}, events = [], dispatch = Object.freeze({});
@@ -328,7 +334,7 @@ function cold(t, h, {outcomeRecorded = false, commitError, callSignal} = {}) {
       assert.strictEqual(selected, member);
       assert.equal(subjectCid, tag);
       return (await gate).authorize('acquisition',
-        {connection: 'original connection', resource, operation: 'read'}, {subjectCid, signal});
+        {connection, resource, operation: 'read'}, {subjectCid, signal});
     },
     projectOwnedResponse(selected, facts) {
       return h.projectOwnedResponse(selected, facts, (receiver, method, args) => Reflect.apply(method, receiver, args));
