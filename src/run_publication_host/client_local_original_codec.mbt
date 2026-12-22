@@ -110,6 +110,12 @@ pub fn client_local_model_configuration_file_limit(bindings : Int32) -> Int32 {
 const CLIENT_LOCAL_MODEL_SIGNING_FILE_LIMIT : Int32 = 5
 
 ///|
+pub const CLIENT_LOCAL_ORDINARY_HOST_FILE_LIMIT : Int32 = 11
+
+///|
+const CLIENT_LOCAL_PLACED_FILE_SITE_FILE_LIMIT : Int32 = 16
+
+///|
 /// Restrict the ordinary inventory independently of the checked Model
 /// selection. One separately selected Host file keeps its existing slot.
 pub fn client_local_configuration_file_count_supported(
@@ -119,6 +125,7 @@ pub fn client_local_configuration_file_count_supported(
   model_bindings : Int32,
   http_effect~ : Bool = false,
   model_signing_files~ : Int32 = 0,
+  file_site_placement~ : Bool = false,
 ) -> Bool {
   if count < 0 ||
     client_local_configuration_selection_limits(
@@ -134,8 +141,14 @@ pub fn client_local_configuration_file_count_supported(
     model_files -
     model_signing_files -
     (if http_effect { 3 } else { 0 })
-  ordinary >= (if includes_host { 1 } else { 0 }) &&
-  ordinary <= (if includes_host { 11 } else { 10 })
+  if file_site_placement {
+    return includes_host &&
+      ordinary >= 1 &&
+      count <= CLIENT_LOCAL_PLACED_FILE_SITE_FILE_LIMIT
+  }
+  let host_slots = if includes_host { 1 } else { 0 }
+  ordinary >= host_slots &&
+  ordinary <= CLIENT_LOCAL_ORDINARY_HOST_FILE_LIMIT - 1 + host_slots
 }
 
 ///|
@@ -178,6 +191,7 @@ pub fn client_local_configuration_selection_body(
   model_bindings~ : Int32 = 0,
   http_effect~ : Bool = false,
   model_signing_files~ : Int32 = 0,
+  file_site_placement~ : Bool = false,
 ) -> Result[Bytes, ClientLocalOriginalCodecIssue] {
   if !client_local_configuration_file_count_supported(
       files.length(),
@@ -186,6 +200,7 @@ pub fn client_local_configuration_selection_body(
       model_bindings,
       http_effect~,
       model_signing_files~,
+      file_site_placement~,
     ) {
     return Err(ConfigurationLimit)
   }
@@ -303,6 +318,7 @@ pub fn prepare_client_local_journal_settings_original(
   model_bindings~ : Int32 = 0,
   http_effect~ : Bool = false,
   model_signing_files~ : Int32 = 0,
+  file_site_placement~ : Bool = false,
 ) -> Result[ClientLocalJournalSettingsOriginal, ClientLocalOriginalCodecIssue] {
   for index in 1..<files.length() {
     if files[index - 1].description.name.lexical_compare(
@@ -319,6 +335,7 @@ pub fn prepare_client_local_journal_settings_original(
     model_bindings~,
     http_effect~,
     model_signing_files~,
+    file_site_placement~,
   ).map(manifest => { manifest, files: files.copy(), })
 }
 

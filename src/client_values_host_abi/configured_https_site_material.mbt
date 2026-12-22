@@ -230,6 +230,7 @@ fn InstalledLocalRuntime::prepare_configured_https_site(
 #export_name("clientInitializeInstalledLocalPorts")
 pub fn client_initialize_installed_local_ports(
   original : InstalledLocalRuntime,
+  loaded_host_component_cid : String,
   runtime_window : Int64,
   borrow_source_catalog : () -> FixedArray[InstalledSourceProfile],
   observe_runtime : (ConfiguredHttpsRuntimeIo) -> @js_async.Promise[
@@ -239,22 +240,30 @@ pub fn client_initialize_installed_local_ports(
   close : () -> @js_async.Promise[Bool],
   observe : () -> InstalledLocalRunObserver,
   prepare_model : InstalledLocalModelHttpPrepare,
+  initialize_file_site : () -> @js_async.Promise[Bool],
 ) -> @js_async.Promise[Result[Bool, String]] {
   @js_async.Promise::from_async(() => {
-    original
-    .initialize_site_material(
-      runtime_window, borrow_source_catalog, observe_runtime, construct, close,
-    )
-    .bind(site => {
-      let observer = observe()
-      if observer.enabled() && !original.install_run_observer(observer) {
-        return Err("LocalHostOpeningUnavailable")
-      }
-      if !original.install_model_http(prepare_model) {
-        return Err("LocalHostOpeningUnavailable")
-      }
-      Ok(site)
-    })
+    let site = match
+      original.initialize_site_material(
+        runtime_window, borrow_source_catalog, observe_runtime, construct, close,
+      ) {
+      Ok(value) => value
+      Err(issue) => return Err(issue)
+    }
+    if !loaded_host_component_cid.is_empty() {
+      original.host_component_cid = Some(loaded_host_component_cid)
+    }
+    if !(initialize_file_site().wait() catch { _ => false }) {
+      return Err("LocalHostOpeningUnavailable")
+    }
+    let observer = observe()
+    if observer.enabled() && !original.install_run_observer(observer) {
+      return Err("LocalHostOpeningUnavailable")
+    }
+    if !original.install_model_http(prepare_model) {
+      return Err("LocalHostOpeningUnavailable")
+    }
+    Ok(site)
   })
 }
 

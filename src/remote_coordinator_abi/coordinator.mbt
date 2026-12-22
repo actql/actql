@@ -456,3 +456,11 @@ pub fn coordinator_can_retire_cancellation_delivery(
 ) -> Bool {
   @remote.coordinator_can_retire_cancellation_delivery(record)
 }
+
+///|
+#export_name("coordinatorCanRetireReleaseDelivery")
+pub fn coordinator_can_retire_release_delivery(
+  record : @remote.CoordinatorDispatchIntentRecord,
+) -> Bool {
+  @remote.coordinator_can_retire_release_delivery(record)
+}

@@ -370,3 +370,87 @@ test "native HTTPS client combines a client certificate and a bearer credential"
   assert_eq(mutual_only.post_json(url + "/both", b"{}").unwrap().status, 401)
   ignore(mutual_only.close())
 }
+
+///|
+fn adopted_mtls_fixture_pem(
+  root : @filesystem.Root,
+  name : String,
+) -> Bytes raise {
+  let generation = root.inspect_file_generation(name).unwrap().unwrap()
+  let reader = root.open_file_reader_with_custody(name, generation).unwrap()
+  defer reader.close().unwrap()
+  let chunk = reader.next(16384).unwrap()
+  let end = reader.next(1).unwrap()
+  assert_true(end.eof && end.bytes.is_empty())
+  chunk.bytes
+}
+
+///|
+test "adopted mTLS borrows PEM and pins the leaf before one HTTP send" {
+  guard @env.get_env_var("ACTQL_TEST_ADOPTED_MTLS_ROOT") is Some(directory) else {
+    return
+  }
+  let path = @env.get_env_var("ACTQL_TEST_NATIVE_HTTP_LIBRARY").unwrap()
+  let url = @env.get_env_var("ACTQL_TEST_NATIVE_HTTP_URL").unwrap()
+  let peer_fingerprint = @env.get_env_var("ACTQL_TEST_ADOPTED_MTLS_PIN").unwrap()
+  let same_key_pin = @env.get_env_var("ACTQL_TEST_ADOPTED_MTLS_SAME_KEY_PIN").unwrap()
+  let root = @filesystem.open_root(directory).unwrap()
+  defer root.close().unwrap()
+  let library = load_library(path).unwrap()
+  defer library.close_checked().unwrap()
+  let client = library
+    .create_adopted_mtls_client_with_custody(64L, 2000, 5000)
+    .unwrap()
+  defer client.close_checked().unwrap()
+  let original : NativeHttpAdoptedMtls = {
+    ca_pem: adopted_mtls_fixture_pem(root, "ca.crt"),
+    certificate_pem: adopted_mtls_fixture_pem(root, "client.crt"),
+    key_pem: adopted_mtls_fixture_pem(root, "client.key"),
+    peer_fingerprint,
+  }
+  let request_url = url + "/adopted-mtls"
+  let request = credentials => {
+    client.request_with_adopted_mtls(
+      credentials,
+      Post,
+      request_url,
+      [],
+      b"original",
+    )
+  }
+  assert_true(
+    client.request(Post, request_url, [], b"original") is Err(InvalidRequest),
+  )
+  assert_true(
+    request({ ..original, peer_fingerprint: "invalid", }) is Err(InvalidRequest),
+  )
+  // This alternate leaf was signed by the same CA for the same public key.
+  assert_true(
+    request({ ..original, peer_fingerprint: same_key_pin, })
+    is Err(Transport(_)),
+  )
+  assert_true(
+    request({
+      ..original,
+      ca_pem: adopted_mtls_fixture_pem(root, "foreign-ca.crt"),
+    })
+    is Err(Transport(_)),
+  )
+  let response = request(original).unwrap()
+  assert_eq(response.status, 307)
+  assert_eq(response.body, b"accepted")
+  assert_true(
+    request({ ..original, peer_fingerprint: same_key_pin, })
+    is Err(Transport(_)),
+  )
+  assert_true(
+    client.request_with_adopted_mtls(
+      original,
+      Post,
+      url + "/adopted-mtls-disconnect",
+      [],
+      b"original",
+    )
+    is Err(Transport(_)),
+  )
+}

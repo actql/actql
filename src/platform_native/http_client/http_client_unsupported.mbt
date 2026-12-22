@@ -289,3 +289,25 @@ pub fn Library::close_checked(_self : Library) -> Result[Unit, NativeHttpIssue] 
 pub fn Client::close_checked(_self : Client) -> Result[Unit, NativeHttpIssue] {
   Err(UnsupportedTarget)
 }
+
+///|
+pub fn Library::create_adopted_mtls_client_with_custody(
+  _self : Library,
+  _max_response_bytes : Int64,
+  _connect_timeout_ms : Int32,
+  _operation_timeout_ms : Int32,
+) -> Result[Client, NativeHttpClientCreateError] {
+  Err(RefusedBeforeAcquisition(UnsupportedTarget))
+}
+
+///|
+pub fn Client::request_with_adopted_mtls(
+  _self : Client,
+  _original : NativeHttpAdoptedMtls,
+  _verb : NativeHttpMethod,
+  _url : String,
+  _headers : Array[NativeHttpHeader],
+  _body : Bytes,
+) -> Result[NativeHttpResponse, NativeHttpIssue] {
+  Err(UnsupportedTarget)
+}

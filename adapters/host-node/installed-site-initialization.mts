@@ -6,6 +6,8 @@ import type {HostObservationConnection} from '../../packages/local-node/observat
 import type {configuredHttpsSite, ConfiguredHttpsRuntimeIo, ConfiguredHttpsRuntimeReadFailure,
   ConfiguredHttpsSiteMaterial, ConfiguredHttpsSitePorts, ConfiguredHttpsSiteRuntime} from './configured-https-site.mjs';
 import type {ResourceDiscoveryRequest} from './in-process-client.mjs';
+import type {initializeAdoptedPlacedFileSite, OpenBundleJournal} from './outbound-site-gateway.mjs';
+import type {remoteSiteControl} from '../host-common/remote-site-control.mjs';
 
 type ModelHttp = typeof import('./original-model-http-transport.mjs').prepareInstalledModelHttp;
 
@@ -41,23 +43,47 @@ export async function discoverInstalledSite(site: ReturnType<typeof configuredHt
 }
 
 export type InstalledSiteAbi = Readonly<{
-  clientInitializeInstalledLocalPorts(original: unknown, window: bigint,
+  clientInitializeInstalledLocalPorts(original: unknown, loadedHostComponentCid: string, window: bigint,
     borrowSourceCatalog: () => readonly Readonly<{profile_version: string; registration: string}>[],
     readRuntime: (io: ConfiguredHttpsRuntimeIo) => Promise<Readonly<{
       cid: string; returned: boolean; recover(): Promise<boolean>;
     }>>, construct: (input: ConfiguredHttpsSiteMaterial, runtimeIdentity: string) => Promise<boolean>,
     close: () => Promise<boolean>, observe: () => ReturnType<typeof prepareInstalledHostObserver>,
-    prepareModelHttp: ModelHttp): Promise<Readonly<{$tag: 1; _0: boolean}> | Readonly<{$tag: 0; _0: string}>>;
-}>;
+    prepareModelHttp: ModelHttp, initializeFileSite: () => Promise<boolean>):
+    Promise<Readonly<{$tag: 1; _0: boolean}> | Readonly<{$tag: 0; _0: string}>>;
+}> & InstalledFileSiteAbi;
+
+export type InstalledFileSiteAbi = Parameters<typeof initializeAdoptedPlacedFileSite<unknown>>[0] &
+  Parameters<typeof remoteSiteControl>[0];
+
+type InstalledFileSiteStartup = Readonly<{componentCid?: string; openBundleJournal: OpenBundleJournal}>;
+
+async function initializeInstalledFileSite(
+  abi: InstalledFileSiteAbi, original: unknown, openBundleJournal: OpenBundleJournal,
+) {
+  const {initializeAdoptedPlacedFileSite} = await import('./outbound-site-gateway.mjs');
+  try {
+    await initializeAdoptedPlacedFileSite(abi, original, async () => {
+      const {remoteSiteControl} = await import('../host-common/remote-site-control.mjs');
+      return {control: remoteSiteControl(abi)};
+    }, {
+      // Direct Transfer is owned by the installed gateway.
+      prepare: () => ({}),
+      close: () => true,
+    }, openBundleJournal);
+  } catch (cause) {
+    throw new ClientError('LocalHostOpeningUnavailable', {cause});
+  }
+}
 
 export async function initializeInstalledSite(abi: InstalledSiteAbi, original: unknown,
   runtime: () => Promise<ConfiguredHttpsSiteRuntime>, observe: unknown, prepareModelHttp: ModelHttp,
-  ports?: ConfiguredHttpsSitePorts, observation?: HostObservationConnection) {
+  ports?: ConfiguredHttpsSitePorts, observation?: HostObservationConnection, fileSite?: InstalledFileSiteStartup) {
   let site: ReturnType<typeof configuredHttpsSite> | undefined;
   const observationRuntime = observation === undefined ? undefined : await runtime();
   let failure: {cause: unknown} | undefined;
   const {installedConfigurationChunkBytes} = await import('./source-profile-json.mjs');
-  const initialized = await abi.clientInitializeInstalledLocalPorts(original,
+  const initialized = await abi.clientInitializeInstalledLocalPorts(original, fileSite?.componentCid ?? '',
     BigInt(installedConfigurationChunkBytes),
     () => sourceProfiles,
     async io => {
@@ -80,7 +106,17 @@ export async function initializeInstalledSite(abi: InstalledSiteAbi, original: u
     }, async () => {
       await site?.close();
       return true;
-    }, () => prepareInstalledHostObserver(observe, observation, observationRuntime), prepareModelHttp);
+    }, () => prepareInstalledHostObserver(observe, observation, observationRuntime), prepareModelHttp,
+    async () => {
+      if (fileSite === undefined) return true;
+      try {
+        await initializeInstalledFileSite(abi, original, fileSite.openBundleJournal);
+        return true;
+      } catch (cause) {
+        failure = {cause};
+        return false;
+      }
+    });
   if (failure !== undefined) throw failure.cause;
   if (initialized.$tag === 0) {
     throw Object.assign(new Error(initialized._0), {code: initialized._0});

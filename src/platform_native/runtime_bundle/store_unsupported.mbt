@@ -45,7 +45,9 @@ pub fn open_runtime_bundle_store_with_custody(
   _max_bundles : Int32,
   _max_owners : Int32,
   _max_record_bytes : Int64,
+  existing_catalog_only~ : Bool = false,
 ) -> Result[NativeRuntimeBundleStore, NativeRuntimeBundleStoreOpenError] {
+  ignore(existing_catalog_only)
   Err(RefusedBeforeAcquisition(UnsupportedTarget))
 }
 
@@ -94,6 +96,23 @@ pub fn open_runtime_bundle_store_with_trust_and_custody(
   _max_owners : Int32,
   _max_record_bytes : Int64,
 ) -> Result[NativeRuntimeBundleStore, NativeRuntimeBundleStoreOpenError] {
+  Err(RefusedBeforeAcquisition(UnsupportedTarget))
+}
+
+///|
+pub fn open_runtime_bundle_store_with_trust_and_ports(
+  _ports : NativeRuntimeBundleOpenPorts,
+  _signature_library : @signature.Library,
+  _root_path : String,
+  _trust : Array[NativeRuntimeBundleTrust],
+  _target_triple : String,
+  _capacity_bytes : Int64,
+  _max_bundles : Int32,
+  _max_owners : Int32,
+  _max_record_bytes : Int64,
+  existing_catalog_only~ : Bool = false,
+) -> Result[NativeRuntimeBundleStore, NativeRuntimeBundleStoreOpenError] {
+  ignore(existing_catalog_only)
   Err(RefusedBeforeAcquisition(UnsupportedTarget))
 }
 
@@ -388,6 +407,10 @@ pub fn NativeRuntimeBundleStore::acquire_active_component_with_custody(
   _observed_component_cid : String,
   _observed_target_triple : String,
   _process_hold_id : String,
+  expected_runtime_bundle_cid? : String,
+  process_component~ : NativeRuntimeProcessComponent = RuntimeExecutable,
 ) -> Result[NativeActiveRuntimeBinding, NativeRuntimeBundleProcessAcquireError] {
+  ignore(expected_runtime_bundle_cid)
+  ignore(process_component)
   Err(RefusedBeforeHolding(UnsupportedTarget))
 }

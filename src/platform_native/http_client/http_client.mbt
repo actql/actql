@@ -67,6 +67,16 @@ pub fn native_credential_request_headers(
 }
 
 ///|
+/// Existing mTLS material lent for one synchronous request. The fingerprint
+/// is the adopted leaf certificate SHA-256, in colon-separated uppercase hex.
+pub(all) struct NativeHttpAdoptedMtls {
+  ca_pem : Bytes
+  certificate_pem : Bytes
+  key_pem : Bytes
+  peer_fingerprint : String
+}
+
+///|
 /// How a client authenticates itself to the server. The server is always
 /// verified against the configured CA. A bearer credential is read from the
 /// named file for every request, so an atomic replacement of that file

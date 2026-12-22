@@ -630,3 +630,35 @@ test "Native placed input restores only the original destination receipt" {
   root.close().unwrap()
   parent.close().unwrap()
 }
+
+///|
+test "native Source observation refusal retires the original unsealed output" {
+  let (output_export, dispatch, release_run, captures, closes) = retained_output_acquired_fixture()
+  let root = retained_output_test_root()
+  let occurrence = "acquired-observation-refusal-" + @env.now().to_string()
+  let file = @retained_file.begin_native_retained_task_file(
+    root, occurrence, 1000L,
+  ).unwrap()
+  let observed = Ref(None)
+  assert_true(
+    prepare_native_remote_standard_output_from_export(
+      dispatch,
+      0,
+      output_export,
+      release_run,
+      retained_output_test_limits(),
+      @remote.prepare_remote_dispatch_budget(1000L, 1000L).unwrap(),
+      retained_file=Some(file),
+      source_observation=Some((_, output) => {
+        observed.val = output.content_bytes().to_option()
+        Err("source-observation-rejected")
+      }),
+    )
+    is @runtime.NativeRemoteExecutionFailed(_),
+  )
+  assert_eq(observed.val, Some(10))
+  assert_eq(captures.val, 1)
+  assert_eq(closes.val, 1)
+  assert_eq(file.sealed_content(), None)
+  assert_true(file.release_confirmed())
+}

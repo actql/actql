@@ -1,6 +1,6 @@
 ///|
 /// Failed preparation owns the original physical handles, never another Store
-/// or a replacement catalog/holding. Only Native constructs this opaque value.
+/// or a replacement catalog/holding.
 struct NativeRuntimeBundleStoreOpenFailure {
   original_issue : NativeRuntimeBundleStoreIssue
   mut root : @filesystem.Root?
@@ -98,10 +98,20 @@ pub fn open_runtime_bundle_store_with_custody(
   max_bundles : Int32,
   max_owners : Int32,
   max_record_bytes : Int64,
+  existing_catalog_only~ : Bool = false,
 ) -> Result[NativeRuntimeBundleStore, NativeRuntimeBundleStoreOpenError] {
   open_runtime_bundle_store_with_authorities_and_custody(
-    sqlite_library, signature_library, root_path, authorities, authorities, target_triple,
-    capacity_bytes, max_bundles, max_owners, max_record_bytes,
+    sqlite_library,
+    signature_library,
+    root_path,
+    authorities,
+    authorities,
+    target_triple,
+    capacity_bytes,
+    max_bundles,
+    max_owners,
+    max_record_bytes,
+    existing_catalog_only~,
   )
 }
 

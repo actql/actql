@@ -31,6 +31,8 @@ pub fn commit_store_use_transition(RemoteTransferStoreUseTransition, Bool) -> Re
 
 pub fn commit_transition(RemoteTransferTransition, Bool) -> Result[RemoteTransferRecord, RemoteTransferIssue]
 
+pub let destination_read_window_limit : Int32
+
 pub fn destination_receipt_cid(RemoteTransferDestinationReceipt) -> String
 
 pub fn destination_receipt_json(RemoteTransferDestinationReceipt) -> Result[String, RemoteTransferIssue]
@@ -171,6 +173,8 @@ pub fn request_row_count(RemoteTransferRequest) -> Int32
 
 pub fn request_schema_contract_cid(RemoteTransferRequest) -> String
 
+pub fn request_source_site(RemoteTransferRequest) -> (String, Int32)
+
 pub fn request_view_contract_cid(RemoteTransferRequest) -> String
 
 pub fn restore_durable_remote_transfer_record(DurableRemoteTransferRecord) -> Result[RemoteTransferRecord, RemoteTransferIssue]
@@ -202,6 +206,8 @@ pub fn transition_journal_key(RemoteTransferTransition) -> Array[String]
 pub fn transition_projection(RemoteTransferTransition) -> (Array[Int32], Array[Int32])
 
 pub fn transition_projection_fixed(RemoteTransferTransition) -> (FixedArray[Int32], FixedArray[Int32])
+
+pub fn valid_destination_read_window(Int32) -> Bool
 
 // Errors
 

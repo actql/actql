@@ -911,6 +911,8 @@ export const exactRetransmissionEligible: (record: IntentRecord, request: Dispat
 
 export const canRetireCancellationDelivery: (record: IntentRecord) => boolean =
   owner.coordinatorCanRetireCancellationDelivery;
+export const canRetireReleaseDelivery: (record: IntentRecord) => boolean =
+  owner.coordinatorCanRetireReleaseDelivery;
 
 // One namespace for the existing Common report value. Copied handles and raw
 // projections cannot stand in for the admitted original.

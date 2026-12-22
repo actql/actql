@@ -267,6 +267,7 @@ pub(all) struct NativeRunPublicationIntent {
   publication_target_cid : String
   requested_at : String
 }
+pub fn NativeRunPublicationIntent::issue_request(Self, @actql/actql/run_publication.PublicationContract, Array[@actql/actql/run_publication.PublicationContract], Int32, Int32, Int32) -> Result[@actql/actql/run_publication.PublicationContract, NativeRunPublicationIssue]
 
 pub(all) enum NativeRunPublicationIssue {
   InvalidConfiguration
@@ -288,6 +289,7 @@ pub(all) struct NativeRunPublicationOccurrence {
   started_at : String
   committed_at : String
 }
+pub fn NativeRunPublicationOccurrence::issue_attempt(Self, @actql/actql/run_publication.PublicationContract, @actql/actql/run_publication.PublicationContract, Int32, Int32, Int32) -> Result[@actql/actql/run_publication.PublicationContract, NativeRunPublicationIssue]
 
 type NativeRunPublicationPreparation
 pub fn NativeRunPublicationPreparation::publication_attempt(Self) -> @actql/actql/run_publication.PublicationContract

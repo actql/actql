@@ -155,9 +155,9 @@ fn InstalledLocalSubmission::close(
 }
 
 ///|
-/// The installed reader must return its physical loan before the Request
-/// releases the original proposals or leaves the Site.
-async fn InstalledLocalSubmission::return_effect_targets(
+/// Return the original physical children before releasing their Request,
+/// reservation and Store. A failed return leaves the same owner for retry.
+async fn InstalledLocalSubmission::close_after_physical_children(
   self : Self,
 ) -> Result[Unit, InstalledLocalSubmissionIssue] noraise {
   if self.effect_mapping is Some(mapping) {
@@ -166,7 +166,13 @@ async fn InstalledLocalSubmission::return_effect_targets(
       return Err(PublicationUnavailable)
     }
   }
-  Ok(())
+  if self.finish_original_model_transport() is Err(issue) {
+    return Err(issue)
+  }
+  if !self.file.finish_placed_transfer_cleanup() {
+    return Err(PublicationUnavailable)
+  }
+  self.close()
 }
 
 ///|
@@ -2134,13 +2140,7 @@ async fn submit_installed_local(
       original.submission = None
       return reply
     }
-    let cleanup = match submission.return_effect_targets() {
-      Err(issue) => Err(issue)
-      Ok(_) =>
-        submission
-        .finish_original_model_transport()
-        .bind(_ => submission.close())
-    }
+    let cleanup = submission.close_after_physical_children()
     if cleanup is Ok(_) {
       original.submission = None
     }

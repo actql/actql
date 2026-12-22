@@ -113,3 +113,54 @@ pub fn acquire_native_remote_retained_task_output(
     Source(issue)
   })
 }
+
+///|
+/// Decode the ordered output received by the original publication Store.
+/// The Store supplies the already admitted Transfer and the physical read;
+/// the same bounded verifier used for retained predecessors admits the rows.
+pub fn read_native_remote_standard_published_task_output(
+  request : @transfer.RemoteTransferRequest,
+  preparation : @execution.CompletionPreparation,
+  target : @pipeline.Target,
+  limits : NativeRemoteStandardTransferSourceLimits,
+  available : () -> Bool,
+  stream : (Int32, (Int32, Bytes) -> Result[Unit, String]) -> Result[
+    Unit,
+    String,
+  ],
+  release : () -> Bool,
+) -> Result[NativeRemoteRetainedTaskOutput, NativeRemoteStandardInputFailure] {
+  let codec = match
+    register_native_remote_standard_row_codec(
+      @transfer.request_schema_contract_cid(request),
+      @transfer.request_view_contract_cid(request),
+      @execution.ordered_rows_canonical_contract_cid(),
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(transfer_source_failure(None, issue))
+  }
+  let physical = {
+    request_cid: @transfer.request_cid(request),
+    input_binding_cid: None,
+    available,
+    stream,
+    release,
+  }
+  let admission = match
+    prepare_native_remote_standard_manifest_admission(
+      request,
+      physical,
+      None,
+      codec,
+      preparation,
+      target,
+      None,
+      limits,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  stream_native_remote_standard_physical_admission(admission).bind(_ => {
+    finish_native_remote_standard_output_admission(admission)
+  })
+}

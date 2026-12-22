@@ -40,17 +40,38 @@ test('a partial Runtime opening returns the same owner until close acknowledges'
 test('configured HTTPS drains the request and awaits one close before retrying the same Host', async t => {
   const original = {};
   const closeOwners: unknown[] = [];
+  const component = "sha256:" + "c".repeat(64);
   const authEntered = Promise.withResolvers<void>();
   const authFinished = Promise.withResolvers<void>();
   const closeEntered = Promise.withResolvers<void>();
   const closeFinished = Promise.withResolvers<void>();
   let confirm = false;
+  let fileSiteInitializations = 0;
+  const openBundleJournal = () => assert.fail('no File Site was selected');
   const abi = {
     clientOpenInstalledConfiguredHttps: () => ({$tag: 1, _0: original}),
+    clientInstallLocalProjectFiles(owner: unknown) {
+      assert.strictEqual(owner, original);
+      return true;
+    },
     clientAdmitInstalledConfiguredHttpsPeer() {assert.fail('failed authentication cannot reach authorization');},
     clientInstalledConfiguredHttpsScope: () => ({$tag: 1, _0: 'configured-test-scope'}),
-    async clientInitializeInstalledLocalPorts(owner: unknown) {
+    async clientInitializeInstalledLocalPorts(
+      ...[owner, loadedHostComponentCid, , , , , , , , initializeFileSite]:
+        Parameters<HostInputs['abi']['clientInitializeInstalledLocalPorts']>
+    ) {
       assert.strictEqual(owner, original);
+      assert.equal(loadedHostComponentCid, component);
+      assert.equal(await initializeFileSite(), true);
+      return {$tag: 1, _0: false};
+    },
+    async clientInitializeInstalledFileSite(
+      ...args: Parameters<HostInputs['abi']['clientInitializeInstalledFileSite']>
+    ) {
+      const [owner, , , , openJournal] = args;
+      assert.strictEqual(owner, original);
+      assert.strictEqual(openJournal, openBundleJournal);
+      fileSiteInitializations++;
       return {$tag: 1, _0: false};
     },
     async clientCloseInstalledLocalRuntime(owner: unknown) {
@@ -63,7 +84,8 @@ test('configured HTTPS drains the request and awaits one close before retrying t
   } as unknown as HostInputs['abi'];
   const host = await bindConfiguredHttpsHost({abi, runtime,
     startup: {root: '/configured-runtime', artifact: '{}', state: '/configured-host', operatorHome: '/operator',
-      configured: {}, options: {}, filesystem: {}, crypto: {}, openConfiguredHttpsJournal: () => {}},
+      configured: {}, options: {}, filesystem: {}, crypto: {}, openConfiguredHttpsJournal: () => {},
+      fileSite: {componentCid: component, openBundleJournal}},
     ingress: {
       async authenticate() {
         authEntered.resolve();
@@ -76,6 +98,7 @@ test('configured HTTPS drains the request and awaits one close before retrying t
     duckdb() {assert.fail('shutdown cannot start acquisition');},
     async prepareModelHttp() {assert.fail('shutdown cannot prepare Model transport');},
   });
+  assert.equal(fileSiteInitializations, 1);
   const server = createServer(host.handler).listen(0, '127.0.0.1');
   t.after(() => {
     authFinished.resolve();

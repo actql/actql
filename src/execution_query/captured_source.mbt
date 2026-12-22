@@ -198,6 +198,45 @@ pub fn captured_source_relation_identity_matches_source(
 }
 
 ///|
+/// Project the original Source identity from an already finished transfer
+/// export. A Named Result projection, foreign capture or retired receipt
+/// cannot stand in for this Source even when it has the same rows.
+pub fn captured_source_relation_identity_from_export(
+  source : CapturedInputSource,
+  receipt : @execution.CompletedRelationExportReceipt,
+) -> Result[CapturedSourceRelationIdentity, CapturedSourceIssue] {
+  if !@execution.completed_relation_export_is_unprojected(receipt) ||
+    !@execution.completed_relation_export_has_output_identity(
+      receipt,
+      source.output,
+    ) {
+    return Err(Export(ForeignMaterial))
+  }
+  Ok(captured_source_export_identity(source, receipt, None))
+}
+
+///|
+fn captured_source_export_identity(
+  source : CapturedInputSource,
+  receipt : @execution.CompletedRelationExportReceipt,
+  dependency_bodies : CapturedSourceRelationDependencyUsage?,
+) -> CapturedSourceRelationIdentity {
+  {
+    origin: source,
+    logical_relation_cid: @execution.logical_relation_cid(
+      @execution.completed_relation_export_identity(receipt),
+    ),
+    schema_cid: @execution.relation_schema_cid(
+      @execution.completed_relation_export_schema_identity(receipt),
+    ),
+    row_count: @execution.output_stream_identity(
+      @execution.completed_relation_export_content(receipt),
+    ).3,
+    dependency_bodies,
+  }
+}
+
+///|
 pub fn captured_source_relation_logical_cid(
   identity : CapturedSourceRelationIdentity,
 ) -> String {
@@ -355,19 +394,9 @@ pub fn identify_captured_source_relation(
   } else {
     None
   }
-  let identity = {
-    origin: source,
-    logical_relation_cid: @execution.logical_relation_cid(
-      @execution.completed_relation_export_identity(receipt),
-    ),
-    schema_cid: @execution.relation_schema_cid(
-      @execution.completed_relation_export_schema_identity(receipt),
-    ),
-    row_count: @execution.output_stream_identity(
-      @execution.completed_relation_export_content(receipt),
-    ).3,
-    dependency_bodies,
-  }
+  let identity = captured_source_export_identity(
+    source, receipt, dependency_bodies,
+  )
   @execution.cancel_completed_relation_export_receipt(receipt)
   Ok(identity)
 }

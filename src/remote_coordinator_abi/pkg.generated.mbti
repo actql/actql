@@ -94,6 +94,8 @@ pub fn coordinator_bundle_hold_scope_projection(@remote_bundle.RemoteBundleHoldS
 
 pub fn coordinator_can_retire_cancellation_delivery(@remote_site_protocol.CoordinatorDispatchIntentRecord) -> Bool
 
+pub fn coordinator_can_retire_release_delivery(@remote_site_protocol.CoordinatorDispatchIntentRecord) -> Bool
+
 pub fn coordinator_checked_output_intent_cid(CoordinatorCheckedOutputPlan) -> String
 
 pub fn coordinator_checked_output_plan_cid(CoordinatorCheckedOutputPlan) -> String

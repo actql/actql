@@ -139,3 +139,35 @@ test "Source identity revocation across advances preserves monotone work" {
     is Err(Unavailable),
   )
 }
+
+///|
+test "a completed Query transfer export carries the original Source identity" {
+  let (fixture, source) = cell_identity_source_fixture()
+  let stream = @query.prepare_captured_source_relation_export(
+    source,
+    2,
+    native_retained_values(),
+    row_wire_limits(),
+    row_wire_limits(),
+    { max_fields: 10, max_bytes: 10000, max_nodes: 1000, max_depth: 20, },
+    100000,
+  ).unwrap()
+  while @execution.next_completed_output_export(stream).unwrap() is Some(_) {
+    ()
+  }
+  let (receipt, _) = @execution.finish_completed_relation_export(stream).unwrap()
+  let identity = @query.captured_source_relation_identity_from_export(
+    source, receipt,
+  ).unwrap()
+  assert_eq(
+    @query.captured_source_relation_logical_cid(identity),
+    "sha256:e07f39c7a3e7a589d556a49072cf1f9fc551f09fad3f441229cff200a98362b6",
+  )
+  assert_eq(@query.captured_source_relation_row_count(identity), 2)
+  @execution.cancel_completed_relation_export_receipt(receipt)
+  assert_true(
+    @query.captured_source_relation_identity_from_export(source, receipt)
+    is Err(Export(ForeignMaterial)),
+  )
+  @duckdb_query.close_duckdb_native_issuer(fixture.issuer)
+}

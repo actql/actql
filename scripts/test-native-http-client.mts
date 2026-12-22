@@ -71,7 +71,7 @@ type TransferServiceConfiguration = {
 const focus = process.env.ACTQL_TEST_NATIVE_HTTP_FOCUS;
 const sourceCoverage = nativeHttpSourceCoverage(focus);
 if (focus !== undefined &&
-    !['http-packages', 'http-controls', 'effect-control-replay', 'remote-client-poll', 'site-cli-controls', 'core-http', 'core-source', 'http-retirement', 'http-symbol-unload',
+    !['adopted-mtls', 'http-packages', 'http-controls', 'effect-control-replay', 'remote-client-poll', 'site-cli-controls', 'core-http', 'core-source', 'http-retirement', 'http-symbol-unload',
       'http-constructor-retirement', 'resident-review-regressions',
       'resident-review-provider', 'resident-review-checkpoint',
       'resident-review-write'].includes(focus)) {
@@ -363,6 +363,7 @@ verification: try {
   issue('ca', 'destination-client', 'client.ext');
   issue('ca', 'destination-server', 'destination-server.ext');
   issue('foreign-ca', 'foreign-client', 'client.ext');
+  const adoptedMtlsRequests: IncomingMessage['url'][] = [];
   const durableUseRequests: Array<string | string[] | undefined> = [];
   server = createServer({
     key: await readFile(join(root, 'server.key')),
@@ -372,6 +373,19 @@ verification: try {
     rejectUnauthorized: true,
   }, async (request, response) => {
     if (focus === 'remote-client-poll') focusedRequests.push(request.url);
+    if (focus === 'adopted-mtls') {
+      adoptedMtlsRequests.push(request.url);
+      let body = '';
+      for await (const chunk of request) body += chunk;
+      if (request.method !== 'POST' || body !== 'original') {
+        response.writeHead(400).end();
+      } else if (request.url === '/adopted-mtls-disconnect') {
+        request.socket.destroy();
+      } else {
+        response.writeHead(307, {location: '/unexpected-resend'}).end('accepted');
+      }
+      return;
+    }
     const nativeTransferBase =
       '/v1/sites/native-destination/generations/3/transfers';
     const nativeTransferRequest = request.url === nativeTransferBase ||
@@ -1116,6 +1130,38 @@ verification: try {
     throw new Error('native HTTP test listener has no TCP address');
   }
   const nativeHttpOrigin = `https://${nativeHttpHost}:${address.port}`;
+  if (focus === 'adopted-mtls') {
+    const library = process.env.ACTQL_TEST_NATIVE_HTTP_LIBRARY;
+    assert(library, 'The selected fixed Native HTTP component is required');
+    openssl('x509', '-req', '-in', 'server.csr', '-CA', 'ca.crt', '-CAkey', 'ca.key',
+      '-CAcreateserial', '-out', 'alternate-server.crt', '-days', '1', '-extfile', 'server.ext');
+    const serverLeaf = new X509Certificate(await readFile(join(root, 'server.crt')));
+    const alternateLeaf = new X509Certificate(await readFile(join(root, 'alternate-server.crt')));
+    assert.notEqual(serverLeaf.fingerprint256, alternateLeaf.fingerprint256);
+    assert.equal(serverLeaf.publicKey.export({type: 'spki', format: 'pem'}),
+      alternateLeaf.publicKey.export({type: 'spki', format: 'pem'}));
+    const child = spawn(process.execPath, ['--input-type=module', '-e',
+      "import {runFocusedTests} from './scripts/test-execution.mjs'; " +
+      "process.exitCode=runFocusedTests('moon',['--target','native'," +
+      "'src/platform_native/http_client/http_client_wbtest.mbt'," +
+      "'--filter','adopted mTLS borrows PEM and pins the leaf before one HTTP send']," +
+      "{cwd:process.cwd(),timeout:180000,expectedTests:1,requireAllPassed:true});"], {
+      cwd: new URL('../', import.meta.url), stdio: 'inherit',
+      env: {...process.env,
+        ACTQL_TEST_NATIVE_HTTP_LIBRARY: library,
+        ACTQL_TEST_NATIVE_HTTP_URL: nativeHttpOrigin,
+        ACTQL_TEST_ADOPTED_MTLS_ROOT: root,
+        ACTQL_TEST_ADOPTED_MTLS_PIN: serverLeaf.fingerprint256,
+        ACTQL_TEST_ADOPTED_MTLS_SAME_KEY_PIN: alternateLeaf.fingerprint256,
+      },
+    });
+    const [code, signal] = await once(child, 'exit');
+    assert.equal(code, 0, `adopted mTLS physical test failed: ${code ?? signal}`);
+    assert.deepEqual(adoptedMtlsRequests, ['/adopted-mtls', '/adopted-mtls-disconnect']);
+    console.log('Adopted mTLS sent once per request; pin and CA failures sent zero, redirect and lost reply sent no retry.');
+    break verification;
+  }
+
   let effectReviewOrigin;
   if (focus === undefined || focus === 'core-source' || focus.startsWith('resident-review-')) {
     const review = nativeEffectReviewFixture('Bearer native-secret');

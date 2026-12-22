@@ -361,6 +361,9 @@ pub struct ClientRetainedConsumerPlan {
   intent : @remote.RemoteRetainedInputIntent
   plan : @remote.RemoteRetainedInputPlan
   receipt_cid : String
+  max_chunks : Int32
+  max_manifest_bytes : Int32
+  max_referenced_bytes : Int64
 }
 
 ///|
@@ -371,6 +374,37 @@ pub fn admit_client_retained_consumer_current(
   producer : ClientRetainedInputProducer,
   delivery : @remote.RemotePollDispatch,
   consumer_record_wire : String,
+  peer_site : String,
+  peer_generation : Int32,
+  current : ClientRetainedInputCurrent,
+  max_binding_bytes : Int32,
+  max_chunks : Int32,
+  max_manifest_bytes : Int32,
+  max_referenced_bytes : Int64,
+) -> Result[ClientRetainedConsumerPlan, ClientRetainedTaskInputIssue] {
+  admit_retained_consumer_current_record(
+    producer,
+    delivery,
+    authority => {
+      read_client_retained_coordinator_snapshot(() => {
+        Some((authority, consumer_record_wire))
+      }).map(snapshot => snapshot.1)
+    },
+    peer_site,
+    peer_generation,
+    current,
+    max_binding_bytes,
+    max_chunks,
+    max_manifest_bytes,
+    max_referenced_bytes,
+  )
+}
+
+///|
+fn admit_retained_consumer_current_record(
+  producer : ClientRetainedInputProducer,
+  delivery : @remote.RemotePollDispatch,
+  read_record : (String) -> @remote.CoordinatorDispatchIntentRecord?,
   peer_site : String,
   peer_generation : Int32,
   current : ClientRetainedInputCurrent,
@@ -394,10 +428,7 @@ pub fn admit_client_retained_consumer_current(
     return Err(InvalidBinding)
   }
   let authority = @remote.dispatch_request_journal_key(consumer)[0]
-  guard read_client_retained_coordinator_snapshot(() => {
-      Some((authority, consumer_record_wire))
-    })
-    is Some((_, record)) &&
+  guard read_record(authority) is Some(record) &&
     @remote.coordinator_dispatch_intent_matches_request(record, consumer) &&
     @remote.coordinator_execution_observation(
       record,
@@ -427,6 +458,39 @@ pub fn admit_client_retained_consumer_current(
   let receipt_cid = @transfer.destination_receipt_cid(route.receipt)
   prepare_client_placed_retained_route_plan(route).map(pair => {
     let (intent, plan) = pair
-    { producer, current, intent, plan, receipt_cid, }
+    {
+      producer,
+      current,
+      intent,
+      plan,
+      receipt_cid,
+      max_chunks,
+      max_manifest_bytes,
+      max_referenced_bytes,
+    }
   })
+}
+
+///|
+/// Lend the existing route and limits from the handoff to the authenticated
+/// receiving Site using the Coordinator's typed original observation.
+pub fn ClientRetainedTaskHandoff::admit_current_consumer(
+  self : Self,
+  delivery : @remote.RemotePollDispatch,
+  record : @remote.CoordinatorDispatchIntentRecord,
+  peer_site : String,
+  peer_generation : Int32,
+) -> Result[ClientRetainedConsumerPlan, ClientRetainedTaskInputIssue] {
+  admit_retained_consumer_current_record(
+    self.producer,
+    delivery,
+    _ => Some(record),
+    peer_site,
+    peer_generation,
+    self.current,
+    self.max_binding_bytes,
+    self.max_chunks,
+    self.max_manifest_bytes,
+    self.max_referenced_bytes,
+  )
 }

@@ -19,13 +19,8 @@ pub fn client_values_host_prepare_retained_input_current_query(
     Ok(_) => ()
     Err(issue) => return Err(issue)
   }
-  let envelope = match
-    @remote.remote_poll_retained_input_current_json(plan.plan, query_id) {
-    Ok(value) => value
-    Err(_) => return Err(@host.Encoding)
-  }
-  let query = match
-    @remote.admit_remote_poll_retained_input_current_json(envelope) {
+  let (query, envelope) = match
+    @remote.prepare_remote_poll_retained_input_current(plan.plan, query_id) {
     Ok(value) => value
     Err(_) => return Err(@host.Encoding)
   }
@@ -75,6 +70,17 @@ pub fn client_values_host_prepare_retained_consumer_current_query(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
+  prepare_original_retained_consumer_current_query(original, query_id)
+}
+
+///|
+fn prepare_original_retained_consumer_current_query(
+  original : @host.ClientRetainedConsumerPlan,
+  query_id : String,
+) -> Result[
+  ClientValuesHostRetainedInputQuery,
+  @host.ClientRetainedTaskInputIssue,
+] {
   let plan : ClientValuesHostRetainedInputPlan = {
     producer: original.producer,
     current: original.current,
@@ -85,6 +91,48 @@ pub fn client_values_host_prepare_retained_consumer_current_query(
     ..value,
     receipt_cid: Some(original.receipt_cid),
   })
+}
+
+///|
+#external
+pub type NodePlacedFileCurrentInput
+
+///|
+extern "js" fn NodePlacedFileCurrentInput::present(
+  value : @installed_host.NativePlacedFileConsumerCurrentReply,
+) -> NodePlacedFileCurrentInput = "value => value"
+
+///|
+extern "js" fn NodePlacedFileCurrentInput::absent() -> NodePlacedFileCurrentInput = "() => undefined"
+
+///|
+/// The gateway supplies the authenticated peer and challenge. The original
+/// Work retains custody through the receiver observation.
+#export_name("clientInstalledFileRetainedConsumerCurrentQuery")
+pub fn client_installed_file_retained_consumer_current_query(
+  current : @installed_host.NativePlacedFileConsumerCurrent,
+  consumer_cid : String,
+  peer_site : String,
+  peer_generation : Int32,
+  query_id : String,
+  signal : @js_async.AbortSignal,
+) -> @js_async.Promise[
+  Result[
+    NodePlacedFileCurrentInput,
+    @installed_host.NativeLocalFileTransferIssue,
+  ],
+] {
+  @js_async.Promise::from_async(
+    async fn() noraise {
+      current(consumer_cid, peer_site, peer_generation, query_id).map(reply => {
+        match reply {
+          Some(value) => NodePlacedFileCurrentInput::present(value)
+          None => NodePlacedFileCurrentInput::absent()
+        }
+      })
+    },
+    abort_signal=signal,
+  )
 }
 
 ///|

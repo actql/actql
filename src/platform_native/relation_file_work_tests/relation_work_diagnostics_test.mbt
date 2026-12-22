@@ -220,6 +220,8 @@ fn relation_work_issue(issue : @client.NativeClientSourceWorkIssue) -> String {
         Estimate(_) => "Estimate (original retained)"
         FinalizationLimit => "FinalizationLimit"
         MissingOutput => "MissingOutput"
+        ModelActivationRefused(_) =>
+          "ModelActivationRefused (original retained)"
         ModelApprovalPending(_) => "ModelApprovalPending (original retained)"
       })
     LocalExport(_) => "LocalExport (original retained)"
@@ -253,6 +255,7 @@ fn relation_return_adoption_label(
     ConfigurationLimit =>
       "Adoption.ConfigurationLimit; original custody retained"
     Configuration(_) => "Adoption.Configuration; original custody retained"
+    AccountChangedInPlace => "AccountChangedInPlace"
     ForeignAccount => "Adoption.ForeignAccount; original custody retained"
     UninstalledBootstrapProfile => "Adoption.UninstalledBootstrapProfile"
     LegacyHostRootFormat => "Adoption.LegacyHostRootFormat"

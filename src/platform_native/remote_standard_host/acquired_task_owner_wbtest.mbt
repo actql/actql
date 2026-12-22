@@ -131,13 +131,33 @@ test "acquired task output refuses an equal capture outside its original Run hol
   let output_export = @publication_host.prepare_acquired_task_publication_export(
     run, 0, first_source, limits,
   ).unwrap()
+  assert_true(
+    output_export.captured_source_identity(first_source) is Err(InvalidState),
+  )
   let mut text = ""
   while output_export.next().unwrap() is Some(chunk) {
     text += chunk
   }
   text += output_export.finish().unwrap()
   assert_eq(text, "[{\"id\":3}]")
+  let identity = output_export.captured_source_identity(first_source).unwrap()
+  assert_eq(@query.captured_source_relation_row_count(identity), 1)
+  assert_eq(
+    @query.captured_source_relation_logical_cid(identity),
+    output_export.logical_relation_cid().unwrap(),
+  )
+  assert_eq(
+    @query.captured_source_relation_schema_cid(identity),
+    output_export.result_schema_cid().unwrap(),
+  )
+  assert_true(
+    output_export.captured_source_identity(second_source)
+    is Err(Source(Export(ForeignMaterial))),
+  )
   output_export.cancel()
+  assert_true(
+    output_export.captured_source_identity(first_source) is Err(InvalidState),
+  )
   let owner = prepare_native_remote_standard_acquired_task_owner(
     run,
     0,

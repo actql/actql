@@ -207,6 +207,17 @@ pub fn[E] PayloadWriter::append_stream(
 }
 
 ///|
+pub fn[T] PayloadWriter::with_original_payload_append(
+  _self : PayloadWriter,
+  _stream : ((Bytes) -> Result[Unit, NativePublicationStoreIssue]) -> Result[
+    T,
+    NativePublicationStoreIssue,
+  ],
+) -> Result[T, NativePublicationStoreIssue] {
+  Err(UnsupportedTarget)
+}
+
+///|
 pub fn PayloadWriter::seal(
   _self : PayloadWriter,
 ) -> Result[NativePublicationPayloadInfo, NativePublicationStoreIssue] {
@@ -233,6 +244,16 @@ pub fn Store::reconcile_payload(
   _self : Store,
   _request : @payload.PublicationPayloadRequest,
 ) -> Result[NativePublicationPayloadInfo?, NativePublicationStoreIssue] {
+  Err(UnsupportedTarget)
+}
+
+///|
+pub fn Store::confirm_remote_output_payload_in_original_write(
+  _self : Store,
+  _write : @sqlite.NativeStoreWrite,
+  _request : @payload.PublicationPayloadRequest,
+  _digest : String,
+) -> Result[NativePublicationPayloadInfo, NativePublicationStoreIssue] {
   Err(UnsupportedTarget)
 }
 
@@ -667,6 +688,14 @@ pub fn NativePublicationRead::lookup_result_delivery(
   _scope : NativePublicationRead,
   _scope : @publication.DeliveryAttemptLookupScope,
 ) -> Result[NativeResultDeliveryLookup?, NativePublicationStoreIssue] {
+  Err(UnsupportedTarget)
+}
+
+///|
+pub fn Store::reclaim_private_payload_request(
+  _self : Self,
+  _request : @payload.PublicationPayloadRequest,
+) -> Result[Unit, NativePublicationStoreIssue] {
   Err(UnsupportedTarget)
 }
 

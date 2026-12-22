@@ -29,6 +29,24 @@ pub(all) enum NativeRuntimeBundleStoreOpenError {
 }
 
 ///|
+/// Opening a selected catalog file may leave its original database to close.
+pub(all) enum NativeRuntimeBundleDatabaseOpenError {
+  DatabaseRefused(@sqlite.NativeSqliteIssue)
+  DatabaseCleanupRequired(@sqlite.NativeSqliteOpenFailure)
+}
+
+///|
+/// Physical openers for the existing RuntimeBundle catalog and its Root. The
+/// Store acquires the Root, advisory lock and catalog in that order.
+pub(all) struct NativeRuntimeBundleOpenPorts {
+  root : (String) -> Result[@filesystem.Root, @filesystem.NativeRootOpenFailure]
+  database : (String, Int64) -> Result[
+    @sqlite.Database,
+    NativeRuntimeBundleDatabaseOpenError,
+  ]
+}
+
+///|
 /// Actual Owner stage, not an execution outcome or resend permission.
 pub(all) enum NativeRuntimeBundleProcessAcquireError {
   RefusedBeforeHolding(NativeRuntimeBundleStoreIssue)
@@ -88,11 +106,28 @@ pub(all) struct NativeRuntimeBundleSnapshot {
 }
 
 ///|
+/// The process selects its role before borrowing the signed Bundle.
+pub(all) enum NativeRuntimeProcessComponent {
+  RuntimeExecutable
+  NodeHostModule
+}
+
+///|
+#cfg(any(target="native", target="js"))
+fn NativeRuntimeProcessComponent::manifest_role(self : Self) -> String {
+  match self {
+    RuntimeExecutable => "runtime_executable"
+    NodeHostModule => "node_host_module"
+  }
+}
+
+///|
 /// Exact active component admitted by the durable bundle Store. The fields
 /// remain private so a runtime registration cannot be assembled from an
 /// arbitrary bundle CID or Connector revision.
 pub struct NativeActiveRuntimeBinding {
   runtime_bundle_cid : String
+  process_component : NativeRuntimeProcessComponent
   component_cid : String
   target_triple : String
   connector_registration : String
@@ -174,6 +209,7 @@ pub fn native_bundle_component_source_projection(
 #warnings("-unused_value")
 fn native_active_runtime_binding(
   runtime_bundle_cid : String,
+  process_component : NativeRuntimeProcessComponent,
   component_cid : String,
   target_triple : String,
   connector_registration : String,
@@ -183,6 +219,7 @@ fn native_active_runtime_binding(
 ) -> NativeActiveRuntimeBinding {
   {
     runtime_bundle_cid,
+    process_component,
     component_cid,
     target_triple,
     connector_registration,

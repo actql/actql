@@ -12,6 +12,7 @@ pub fn whole_file_current_work() -> Int32 {
 fn close_local_values_tasks(
   run : @strategy.CapturedDAG,
   tasks : Array[LocalValuesTaskExecution?],
+  placed? : Map[Int32, PlacedValuesTaskOwner],
 ) -> Bool {
   close_local_task_scope(
     run,
@@ -21,13 +22,15 @@ fn close_local_values_tasks(
     index => {
       if tasks.get(index) is Some(Some(task)) {
         (task.operations.close)()
+      } else if placed.bind(table => table.get(index)) is Some(owner) {
+        (owner.physical.close)()
       }
     },
     () => @strategy.stop_captured_dag(run),
     index => {
       match tasks.get(index) {
         Some(Some(task)) => finish_local_values_task_cleanup(task)
-        _ => true
+        _ => reclaim_placed_values_task(placed, index)
       }
     },
   )
@@ -217,6 +220,8 @@ pub fn prepare_installed_whole_source_values_scope(
     LocalValuesExecutionIssue,
   ])? = None,
   carrier_storage~ : ((Int32) -> LocalCarrierSnapshotStorage?)? = None,
+  select_placed~ : InstalledPlacedValuesSelection? = None,
+  observe_placed~ : InstalledPlacedValuesObservation? = None,
 ) -> Result[
   LocalValuesTaskExecutionScope[LocalValuesExecution],
   LocalValuesExecutionFailure,
@@ -254,6 +259,8 @@ pub fn prepare_installed_whole_source_values_scope(
     on_first_compute_yield~,
     prepare_whole_task=prepare_task,
     carrier_storage~,
+    select_placed~,
+    observe_placed~,
   )
 }
 
@@ -596,6 +603,8 @@ pub fn prepare_installed_pending_source_scope(
   on_first_compute_yield~ : (() -> Unit)? = None,
   keyed~ : ClientInstalledPendingKeyedInput? = None,
   carrier_storage~ : ((Int32) -> LocalCarrierSnapshotStorage?)? = None,
+  select_placed~ : InstalledPlacedValuesSelection? = None,
+  observe_placed~ : InstalledPlacedValuesObservation? = None,
 ) -> Result[
   LocalValuesTaskExecutionScope[LocalValuesExecution],
   LocalValuesExecutionFailure,
@@ -697,6 +706,8 @@ pub fn prepare_installed_pending_source_scope(
     on_first_compute_yield~,
     wait_supplied_inputs~,
     carrier_storage~,
+    select_placed~,
+    observe_placed~,
   )
 }
 
@@ -845,6 +856,8 @@ fn prepare_local_tasks_guarded(
     LocalValuesExecutionIssue,
   ] noraise)? = None,
   carrier_storage~ : ((Int32) -> LocalCarrierSnapshotStorage?)? = None,
+  select_placed~ : InstalledPlacedValuesSelection? = None,
+  observe_placed~ : InstalledPlacedValuesObservation? = None,
 ) -> Result[
   LocalValuesTaskExecutionScope[LocalValuesExecution],
   LocalValuesExecutionFailure,
@@ -871,6 +884,12 @@ fn prepare_local_tasks_guarded(
     return Err(failed_local_values_execution(Fenced))
   }
   let tasks : Array[LocalValuesTaskExecution?] = Array::make(count, None)
+  let placed : Map[Int32, PlacedValuesTaskOwner]? = select_placed.map(_ => {
+    Map([])
+  })
+  let placed_result = (index : Int32) => {
+    placed.bind(table => table.get(index)).bind(owner => owner.result)
+  }
   let available = Ref(true)
   let current = () => available.val && require_current() && available.val
   // Open task outputs share the Run's lifetime. The last acknowledged Local
@@ -880,7 +899,7 @@ fn prepare_local_tasks_guarded(
   // can fail to restore the physical Compute scope before disposal.
   let cleanup = () => {
     cleanup_ready.map(ready => ready()).unwrap_or(true) &&
-    close_local_values_tasks(run, tasks)
+    close_local_values_tasks(run, tasks, placed?)
   }
   let reject = fn(
     issue : LocalValuesExecutionIssue,
@@ -994,6 +1013,12 @@ fn prepare_local_tasks_guarded(
         inputs.push(@local_driver.local_managed_captured_relation_input())
         continue
       }
+      if placed_result(producer) is Some(result) {
+        inputs.push(
+          @local_driver.local_managed_relation_output(result.completed),
+        )
+        continue
+      }
       guard producer >= first &&
         producer < count &&
         tasks[producer] is Some(task) else {
@@ -1011,10 +1036,50 @@ fn prepare_local_tasks_guarded(
       Ok(value) => value
       Err(_) => return Err(reject(Driver(Configuration(InvalidLimits))))
     }
-    let prepared = match
-      @local_driver.prepare_local_managed_dispatch_with_outputs(
-        installed, inputs, obligations, 0L,
-      ) {
+    // Prepare one Local candidate with the received inputs. No provider or
+    // output starts until the driver chooses where to run this slot.
+    let local_preparation = @local_driver.prepare_local_managed_dispatch_with_outputs(
+      installed, inputs, obligations, 0L,
+    )
+    if select_placed is Some(select) && placed is Some(table) {
+      let local_estimate = match local_preparation {
+        Ok(Some(candidate)) =>
+          Some(
+            @local_driver.local_managed_dispatch_duration(candidate)
+            .map(milliseconds => @cost.DurationEstimate::Complete(milliseconds))
+            .unwrap_or(@cost.Unknown),
+          )
+        Ok(None) | Err(Configuration(CommonInputRows)) => None
+        Err(issue) => return Err(reject(Driver(issue)))
+      }
+      match select(index, local_estimate) {
+        Err(issue) => return Err(reject(issue))
+        Ok(None) => ()
+        Ok(Some(physical)) => {
+          let owner : PlacedValuesTaskOwner = {
+            physical,
+            result: None,
+            yield_before_observation: false,
+          }
+          table[index] = owner
+          if !current() || @strategy.next_captured_task(run) != Some(index) {
+            return Err(reject(Fenced))
+          }
+          return Ok(
+            Some(
+              local_cooperative_task_with_progress(
+                run,
+                index,
+                current,
+                reject,
+                () => owner.advance(run, index),
+              ),
+            ),
+          )
+        }
+      }
+    }
+    let prepared = match local_preparation {
       Ok(Some(value)) => value
       Ok(None) => return Err(reject(UnsupportedGraph))
       Err(issue) => return Err(reject(Driver(issue)))
@@ -1065,23 +1130,54 @@ fn prepare_local_tasks_guarded(
         return Err(reject(Fenced))
       }
       let input = transfer.graph_input
-      guard input >= 0 &&
-        input < producers.length() &&
-        tasks[producers[input]] is Some(producer) &&
-        producer.completed is Some(output) &&
-        @execution.managed_producer_read_matches_reference(
-          transfer.input,
-          @execution.managed_completed_reference(output),
-        ) else {
+      guard producers.get(input) is Some(producer) else {
+        return Err(reject(MissingOutput))
+      }
+      let (output, initialize, copy_row) = match tasks.get(producer) {
+        Some(Some(original)) if original.completed is Some(output) =>
+          (
+            output,
+            () => {
+              (original.operations.transfer_original_row)(transfer, None).map_err(issue => {
+                  Driver(issue)
+                },
+              )
+            },
+            row => {
+              (original.operations.transfer_original_row)(transfer, Some(row)).map_err(issue => {
+                  Driver(issue)
+                },
+              )
+            },
+          )
+        _ => {
+          guard placed_result(producer) is Some(original) else {
+            return Err(reject(MissingOutput))
+          }
+          (
+            original.completed,
+            () => Ok(()),
+            row => {
+              (original.output_row)(row).bind(wire => {
+                (transfer.append)(wire).map_err(issue => Driver(issue))
+              })
+            },
+          )
+        }
+      }
+      guard @execution.managed_producer_read_matches_reference(
+        transfer.input,
+        @execution.managed_completed_reference(output),
+      ) else {
         return Err(reject(MissingOutput))
       }
       // Borrow the immutable predecessor in the original transfer slices.
       // A durable observation follows its own completed-work budget.
       let rows = @execution.managed_completed_output_row_count(output)
       if rows > 0 {
-        match (producer.operations.transfer_original_row)(transfer, None) {
+        match initialize() {
           Ok(_) => ()
-          Err(issue) => return Err(reject(Driver(issue)))
+          Err(issue) => return Err(reject(issue))
         }
       }
       let transfer_quantum = if supplied_whole {
@@ -1093,10 +1189,9 @@ fn prepare_local_tasks_guarded(
       for offset = 0; offset < rows; {
         let end = offset + Int32::min(transfer_quantum, rows - offset)
         for row in offset..<end {
-          match
-            (producer.operations.transfer_original_row)(transfer, Some(row)) {
+          match copy_row(row) {
             Ok(_) => ()
-            Err(issue) => return Err(reject(Driver(issue)))
+            Err(issue) => return Err(reject(issue))
           }
         }
         if !available.val {
@@ -1240,6 +1335,16 @@ fn prepare_local_tasks_guarded(
             if finish_local_values_task_cleanup(original) {
               tasks[producer] = None
             }
+          } else if placed is Some(table) &&
+            table.get(producer) is Some(owner) &&
+            owner.result is Some(output) &&
+            @strategy.close_consumed_captured_local_producer(
+              run,
+              producer,
+              output.completed,
+            ) {
+            (owner.physical.close)()
+            reclaim_placed_values_task(placed, producer) |> ignore
           }
         }
       }
@@ -1293,10 +1398,10 @@ fn prepare_local_tasks_guarded(
         .unwrap_or(-1)
     }
     let lookup = (task : Int32) => {
-      tasks
-      .get(task)
-      .bind(value => value)
-      .bind(LocalValuesTaskExecution::result_read)
+      match tasks.get(task) {
+        Some(Some(original)) => original.result_read()
+        _ => placed_result(task)
+      }
     }
     guard lookup(result) is Some(primary) else {
       return Err(reject(MissingOutput))
@@ -1332,18 +1437,33 @@ fn prepare_local_tasks_guarded(
           Ok(
             Some({
               index,
-              await_inputs: wait_supplied_inputs.map(wait => {
-                () => {
+              await_inputs: if wait_supplied_inputs is None &&
+                observe_placed is None {
+                None
+              } else {
+                Some(async fn() noraise {
                   if !current() {
                     return Err(Fenced)
                   }
-                  if carrier_storage is None &&
-                    @local_driver.local_dispatch_next_carrier_path(installed) {
-                    return Err(UnsupportedGraph)
+                  if wait_supplied_inputs is Some(wait) {
+                    if carrier_storage is None &&
+                      @local_driver.local_dispatch_next_carrier_path(installed) {
+                      return Err(UnsupportedGraph)
+                    }
+                    if wait(index) is Err(issue) {
+                      return Err(issue)
+                    }
+                    // A supplied input may have suspended across cancellation.
+                    if observe_placed is Some(_) && !current() {
+                      return Err(Fenced)
+                    }
                   }
-                  wait(index)
-                }
-              }),
+                  if observe_placed is Some(observe) {
+                    observe(index)
+                  }
+                  Ok(())
+                })
+              },
               start_original: () => start_original(expected),
             }),
           )

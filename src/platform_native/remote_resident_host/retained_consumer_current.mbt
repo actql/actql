@@ -138,6 +138,14 @@ pub fn prepare_resident_placed_consumer_from_attempt(
     // decides the resulting refusal; a placed input never becomes a Source.
     Ok(None) | Err(_) => return Ok(None)
   }
+  let (_, task_key) = @remote.dispatch_request_task_scope(consumer)
+  guard @host.prepared_client_task_index_for_node(materials.prepared, task_key)
+    is Some(task) &&
+    @host.checked_placed_client_task_obligations_cid(materials.prepared, task)
+    is Ok(expected) &&
+    expected == @remote.dispatch_request_obligations_cid(consumer) else {
+    return Err(retained_execution_failed(Input(@output.InvalidBinding)))
+  }
   let placed = match
     restore_resident_placed_retained_input(
       dispatch, materials, route, site, journal, destination, root, client, observations_url,
@@ -176,8 +184,13 @@ fn restore_resident_placed_retained_input(
   let producer_scope = @remote.dispatch_request_execution_scope(source)
   let generation = @site.site_generation(site)
   guard selected[0] != producer_scope[0] &&
-    selected[0] == @site.site_key(site) &&
-    selected[1] == generation.to_string() else {
+    selected[1] == generation.to_string() &&
+    @site.site_binding_current(
+      site,
+      generation,
+      selected[2],
+      key=Some(selected[0]),
+    ) else {
     return Err(retained_execution_failed(Input(StaleSiteGeneration)))
   }
   let observe_current = () => {
@@ -202,7 +215,7 @@ fn restore_resident_placed_retained_input(
       if key == selected[0] {
         generation_text == selected[1] &&
         bundle == selected[2] &&
-        @site.site_binding_current(site, generation, bundle)
+        @site.site_available(site)
       } else {
         // Producer availability is independently admitted through the live
         // read port above. Its checked scope cannot change for this route.

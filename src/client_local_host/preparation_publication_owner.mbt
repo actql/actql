@@ -518,6 +518,22 @@ pub fn issue_installed_keyed_serialization_journal_materials(
 }
 
 ///|
+fn journal_material_funding_extent(
+  extent : (Int64, Int64),
+  retained : Int64,
+  scratch : Int64,
+) -> (Int64, Int64)? {
+  let (held, peak) = extent
+  guard @execution.checked_preparation_add_product(held, retained, 1L)
+    is Some(next_held) &&
+    @execution.checked_preparation_add_product(next_held, scratch, 1L)
+    is Some(next_peak) else {
+    return None
+  }
+  Some((next_held, Int64::max(peak, next_peak)))
+}
+
+///|
 fn installed_node_journal_material_funding(
   owner : ClientInstalledManagedRun,
   prepared : @publication_host.PreparedClientProgram,
@@ -532,18 +548,10 @@ fn installed_node_journal_material_funding(
       managed_run_publication_body(owner, prepared, keyed_content~)
       is Ok(actual) &&
       physical_equal(holder, actual) &&
-      @resources.preparation_body_borrow_reserved_extents(holder)
-      is Ok((held, peak)) &&
-      @execution.checked_preparation_add_product(held, retained, 1L)
-      is Some(next_held) &&
-      @execution.checked_preparation_add_product(next_held, scratch, 1L)
-      is Some(next_peak) &&
-      reserve_program_publication_phase(
-        holder,
-        prepared,
-        next_held,
-        Int64::max(peak, next_peak),
-      )
+      @resources.preparation_body_borrow_reserved_extents(holder) is Ok(extent) &&
+      journal_material_funding_extent(extent, retained, scratch)
+      is Some((next_held, next_peak)) &&
+      reserve_program_publication_phase(holder, prepared, next_held, next_peak)
       is Ok(_) &&
       current() &&
       managed_run_publication_body(owner, prepared, keyed_content~)

@@ -73,6 +73,36 @@ test "Result ordering requires its exact admitted derivation witness" {
   let evidence = @run_publication.validate_result_occurrence_ordering_evidence(
     definition, derivation, ordering, logical, schema, policy,
   ).unwrap()
+  let producer = @run_publication.publication_contract_identity(definition)
+  assert_true(
+    @run_publication.result_ordering_evidence_matches_output(
+      evidence, producer, logical, schema,
+    ),
+  )
+  assert_false(
+    @run_publication.result_ordering_evidence_matches_output(
+      evidence,
+      ordering_test_cid("0"),
+      logical,
+      schema,
+    ),
+  )
+  assert_false(
+    @run_publication.result_ordering_evidence_matches_output(
+      evidence,
+      producer,
+      ordering_test_cid("8"),
+      schema,
+    ),
+  )
+  assert_false(
+    @run_publication.result_ordering_evidence_matches_output(
+      evidence,
+      producer,
+      logical,
+      ordering_test_cid("8"),
+    ),
+  )
   assert_eq(
     @run_publication.result_ordering_evidence_cid(evidence),
     @run_publication.publication_contract_identity(ordering),

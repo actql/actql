@@ -50,6 +50,8 @@ struct NativeClientRelationFileWork {
   mut publication_growing : Bool
   mut publication_identity_issue : NativeClientSourceWorkIssue?
   mut stopping : Bool
+  mut placed_execution : Bool
+  mut placed_producer_closers : Array[() -> Bool]?
   mut physical_children_closed : Bool
 }
 
@@ -110,7 +112,8 @@ pub fn NativeClientRelationFileWorkFailure::close(
 fn NativeClientRelationFileWorkFailure::take_closed_acquisition(
   self : Self,
 ) -> NativeLocalFailedSourceWork? {
-  guard self.failed_acquisition is Some(original) && self.close() else {
+  guard self.failed_acquisition is Some({ placed: false, .. } as original) &&
+    self.close() else {
     return None
   }
   self.failed_acquisition = None
@@ -428,6 +431,7 @@ pub fn NativeLocalHostConnection::open_original_relation_file_source_work(
     run: Some(run),
     source_usage,
     execution: Some(computed),
+    placed_producer_closers: None,
     physical_children_closed: false,
     plan: QueryFileExecution(requirements),
     entry,
@@ -442,6 +446,7 @@ pub fn NativeLocalHostConnection::open_original_relation_file_source_work(
     publication_growing: false,
     publication_identity_issue: None,
     stopping: false,
+    placed_execution: false,
   }
   match owner.require_current() {
     Err(issue) =>
@@ -565,6 +570,31 @@ fn NativeClientRelationFileWork::retire_sealed_file_execution(
 }
 
 ///|
+fn NativeClientRelationFileWork::retain_placed_file_producer(
+  self : Self,
+  close : () -> Bool,
+) -> Unit {
+  if self.placed_producer_closers is Some(held) {
+    held.push(close)
+  } else {
+    self.placed_producer_closers = Some([close])
+  }
+}
+
+///|
+fn NativeClientRelationFileWork::close_placed_file_producers(
+  self : Self,
+) -> Bool {
+  if self.placed_producer_closers is Some(held) {
+    if !close_managed_file_site_children(held) {
+      return false
+    }
+    self.placed_producer_closers = None
+  }
+  true
+}
+
+///|
 fn NativeClientRelationFileWork::close_physical_children(self : Self) -> Bool {
   if self.physical_children_closed {
     return true
@@ -592,6 +622,7 @@ fn NativeClientRelationFileWork::close_physical_children(self : Self) -> Bool {
       }
   }
   self.physical_children_closed = ports_closed &&
+    self.close_placed_file_producers() &&
     (match self.source {
       Single(source) => source.close() is Ok(true)
       RestoredWhole(sources, _) => close_recovered_whole_file_captures(sources)
