@@ -62,12 +62,7 @@ fn prepare_installed_compute_preparation(
       for task in first..<sequences.length() {
         tail.push(sequences[task])
       }
-      let mut max_rows = match owner {
-        Pure(prepared) =>
-          @publication_host.prepared_client_values_max_rows(prepared)
-        Effect(_) =>
-          @publication_host.client_standard_values_sequence_limits().max_rows
-      }
+      let mut max_rows = client_local_owner_sequence_limits(owner).max_rows
       // The same Source policy also bounds its receiving Compute. Preserve
       // that original input envelope before quoting and configuring this Plan.
       for capture in captures {

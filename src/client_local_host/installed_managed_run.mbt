@@ -449,12 +449,7 @@ fn source_free_installed_managed_preparation_owned(
     }
     inputs[consumer] += 1
   }
-  let max_rows = match owner {
-    Pure(prepared) =>
-      @publication_host.prepared_client_values_max_rows(prepared)
-    Effect(_) =>
-      @publication_host.client_standard_values_sequence_limits().max_rows
-  }
+  let max_rows = client_local_owner_sequence_limits(owner).max_rows
   let meter_unbounded_inner_join = owner is Pure(prepared) &&
     @publication_host.prepared_client_meters_inner_join(prepared)
   let capacity_plan = client_local_capacity_plan(

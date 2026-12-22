@@ -114,3 +114,26 @@ test "installed Effect requirements do not relabel ordinary work as a Mock Model
     is Err(Unsupported),
   )
 }
+
+///|
+test "installed Effect quotes the checked 200-row Values demand for Compute" {
+  let rows = Array::makei(200, index => "{\"id\":" + index.to_string() + "}")
+  let prepared = installed_effect_managed_fixture(
+    rows="[" + rows.join(",") + "]",
+  )
+  let contracts = prepare_installed_sequence_contracts(
+    source_query_original_registry,
+    source_query_original_values,
+    Some(source_query_original_fragment),
+    None,
+  ).unwrap()
+  let original = source_free_installed_managed_preparation_owned(
+    Effect(prepared),
+    contracts,
+    source_query_original_values,
+    Some(source_query_original_fragment),
+    None,
+    false,
+  ).unwrap()
+  assert_eq(original.capacity_plan.admitted_rows, 200)
+}
