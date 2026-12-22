@@ -66,7 +66,6 @@ type InstallationBinding = ReturnType<typeof issueUpdateTargetInstallation>;
 type Stage = Readonly<{
   environmentWire: string | undefined; assertPrepared(facts: unknown): void;
   prepareManagedPlan(facts: unknown, inputs: unknown): unknown;
-  prepareCaptured(facts: unknown): unknown; prepareRecovered(facts: unknown): unknown;
 }>;
 type CleanupOwner = Readonly<{close(): unknown}>;
 type CleanupHandle = Readonly<{retry(): unknown; status(): Readonly<{pending: boolean}>}>;

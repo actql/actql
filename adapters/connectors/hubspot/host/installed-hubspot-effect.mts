@@ -309,5 +309,5 @@ export async function loadInstalledHubSpotEffect(profile: unknown, {moon, provid
     connection, mappings: Object.freeze(mappings!.map(value => Object.freeze({resource: value.resource, kind: 'update',
       target: JSON.parse(value.body).target_ref, mappingRef: value.mappingRef, mappingCid: value.mappingCid}))),
     effectSelectors: rowEffect.effectSelectors, targetReadInventory, prepareManagedPlan: rowEffect.prepareManagedPlan,
-    prepareCaptured: rowEffect.prepareCaptured, prepareRecovered: rowEffect.prepareRecovered, close: rowEffect.close}));
+    close: rowEffect.close}));
 }

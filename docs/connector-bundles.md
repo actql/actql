@@ -363,8 +363,8 @@ section. It has the same keys, its own profile version, and a module exporting
 `installed-effect.mjs` selects it by the Effect profile's version and gives
 `load` the Host's own Effect Ledger root. `load` returns the Effect Site
 hooks: `environmentWire`, `connectorBindings`, the self-reported registration
-and revision, `prepareCaptured`, `prepareRecovered` and `close`. The Host's
-Run, Checkpoint, dispatch, Ledger and publication owners do not change.
+and revision, the registered operation plan and `close`. The common MoonBit
+Host owns the Run, Checkpoint, dispatch, Ledger and publication.
 
 A connector whose writes create one provider object per row does not need its
 own Effect code in the common runtime either. The connector declares its
@@ -380,12 +380,10 @@ The common package generates the `actql.mapping_contract/0.1` body
 (`clientProgramRowSourcePrepareMapping`). The whole declaration is validated,
 and a repeated Resource or field refuses it.
 
-`adapters/host-node/installed-row-effect.mjs` runs these common steps:
-- capture;
-- the Effect Set Preview, which states each created row as its exact mapped
-  value;
-- the Effect Ledger claims, keyed by the exact request CID;
-- apply, the Receipt, publication and recovery.
+The common Host captures the mapped rows, issues their Effect Set Preview,
+and claims each request by its exact CID. It records receipts, publishes
+results and recovers saved Runs. The Node adapter lends the connector's
+request construction and physical I/O to that execution.
 
 Recovery rebuilds each request from its approved Preview row and refuses it
 unless it is exactly the request the durable claim names. A Mapping that

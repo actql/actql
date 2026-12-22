@@ -303,6 +303,6 @@ export async function loadInstalledKintoneEffect(profile: unknown, {moon, constr
     connectorRegistration: 'kintone', connectorRevision: 'kintone/0.1', connection,
     mappings: Object.freeze([Object.freeze({resource: mapped.resource, kind, target: mapped.targetRef,
       mappingRef: mapped.mappingRef, mappingCid: mapped.mappingCid})]), effectSelectors: rowEffect.effectSelectors,
-    targetReadInventory, prepareManagedPlan: rowEffect.prepareManagedPlan, prepareCaptured: rowEffect.prepareCaptured,
-    prepareRecovered: rowEffect.prepareRecovered, close: rowEffect.close}));
+    targetReadInventory, prepareManagedPlan: rowEffect.prepareManagedPlan,
+    close: rowEffect.close}));
 }

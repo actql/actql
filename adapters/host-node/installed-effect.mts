@@ -10,8 +10,7 @@
 //
 // An installation provides `environmentWire`, `connectorBindings`,
 // `connectorRegistration`/`connectorRevision` (verified against the
-// declaration), `prepareCaptured(facts)` and `prepareRecovered(facts)` over
-// the Host's Effect Site facts, and `close()`.
+// declaration), the registered operation plan, and `close()`.
 import {createHash} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import {userInfo} from 'node:os';
@@ -80,7 +79,6 @@ type InstalledPorts = Readonly<{
   targetReadAuthorization?: EffectTarget['authorization'];
   prepareManagedPlan?: Planning;
   mappings?: unknown;
-  prepareCaptured(facts: unknown): unknown; prepareRecovered(facts: unknown): unknown;
   close(): unknown;
 }>;
 type LoadedEffect = EffectOwner & InstalledPorts;
@@ -333,9 +331,8 @@ async function loadEffect(path: unknown, {root, principalId, moon, runtimeUrl, r
         ...(configurationReader === undefined ? {} : {configurationReader}), ...runtime}) as LoadedEffect;
       own(installed);
       verifyInstalledConnectorRegistration(entry, installed);
-      if (typeof installed?.prepareCaptured !== 'function' ||
-          typeof installed.prepareRecovered !== 'function' ||
-          typeof installed.environmentWire !== 'string' ||
+      if (typeof installed?.environmentWire !== 'string' ||
+          (installed.prepareManagedPlan !== undefined && typeof installed.prepareManagedPlan !== 'function') ||
           typeof installed.close !== 'function') {
         refuse('InvalidInstalledEffectInstallation');
       }
@@ -349,8 +346,6 @@ async function loadEffect(path: unknown, {root, principalId, moon, runtimeUrl, r
         targetReadInventory: installed.targetReadInventory,
         targetReadAuthorization: installed.targetReadAuthorization,
         prepareManagedPlan: installed.prepareManagedPlan,
-        prepareCaptured: installed.prepareCaptured,
-        prepareRecovered: installed.prepareRecovered,
         close: () => installed!.close()})) as LoadedEffect;
       adopted?.current();
       finishInstalledSourceInitialization(sourceInitialization, installed);

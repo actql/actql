@@ -560,8 +560,6 @@ async function installedSalesforceEffect({moon, salesforceMoon, site,
     effectSelectors: rowEffect.effectSelectors,
     targetReadInventory,
     prepareManagedPlan: rowEffect.prepareManagedPlan,
-    prepareCaptured: rowEffect.prepareCaptured,
-    prepareRecovered: rowEffect.prepareRecovered,
     close: rowEffect.close,
   }));
 }

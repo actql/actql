@@ -163,7 +163,7 @@ test('copied adapters cannot supply a routing port; exact loader projection reta
   assert.throws(() => composeInstalledRowEffectOwners([copy, f.effects[1]], f.descriptors, '{}'),
     {code: 'InstalledEffectSetOwnerMismatch'});
   assert.throws(() => retainInstalledRowEffectAdapter(f.effects[0],
-    {...copy, prepareRecovered() {}}), {code: 'ForeignInstalledEffectOccurrence'});
+    {...copy, prepareManagedPlan() {}}), {code: 'ForeignInstalledEffectOccurrence'});
   assert.equal(retainInstalledRowEffectAdapter(f.effects[0], copy), copy);
   composeInstalledRowEffectOwners([copy, f.effects[1]], f.descriptors, '{}')
     .assertPrepared({moon: f.moon, compilation: program});
@@ -207,51 +207,6 @@ test('composed stage refuses unequal original runtime, Ledger location and limit
     assert.deepEqual(f.calls, []);
   }
 });
-
-test('recovery validates each original occurrence and installation before opening the Ledger', async t => {
-  const limits = {key: {maxBytes: 4096, maxNodes: 64, maxDepth: 8}};
-  const f = await fixture(t, [{limits}, {limits}]);
-  const routed = composeInstalledRowEffectOwners(f.effects, f.descriptors, '{}');
-  limits.key.maxBytes = 1;
-  const invocation = cid('c');
-  const body = {invocation_cid: invocation, effects: f.descriptors.map(d => ({
-    effect_id: d.effectId, effect_kind: d.kind, target: d.target,
-    mapping: d.mappingRef, resolved_mapping_contract_cid: d.mappingCid}))};
-  const provider = {version: 'actql-installed-row-effect-routing/0.1',
-    program_id: 'program', stage_id: 'stage', members: f.descriptors.map((d, i) => ({
-      effect_id: d.effectId, mapping_cid: d.mappingCid,
-      dispatch_request_cid: `sha256:${createHash('sha256').update(JSON.stringify({
-        effect_id: d.effectId, run_invocation_cid: invocation,
-        version: 'actql-installed-row-effect-dispatch/0.1'})).digest('hex')}`,
-      installation: f.installations[i]}))};
-  const stopped = new Error('StopBeforeLedger');
-  const keyCalls = [];
-  f.moon.strategyEffectRecoveredPreviewKeys = (...args) => { keyCalls.push(args); throw stopped; };
-  const facts = {moon: f.moon, recovered: {computation: {preview: {}}},
-    journalRecovery: {prepare: () => assert.fail('No Journal claim read before original validation')},
-    continuation: provider, control: {effectComputationPreviewWire: () => JSON.stringify(body),
-      effectComputationPreviewLedgerIdentity: () => ({})}};
-  assert.throws(() => routed.prepareRecovered(facts), error => error === stopped);
-  assert.equal(keyCalls[0][5], 4096, 'original composed limits cannot change with bootstrap objects');
-  for (const field of ['connector_registration', 'connector_revision', 'runtime_bundle_cid',
-    'binding_cid', 'connection', 'continuation_binding']) {
-    const changed = structuredClone(provider);
-    changed.members[1].installation[field] = 'foreign';
-    assert.throws(() => routed.prepareRecovered({...facts, continuation: changed}),
-      {code: 'InstalledRowEffectInstallationChanged'});
-  }
-  const swapped = structuredClone(provider);
-  swapped.members.reverse();
-  assert.throws(() => routed.prepareRecovered({...facts, continuation: swapped}),
-    {code: 'InstalledRowEffectInstallationChanged'});
-  const changedTarget = structuredClone(body);
-  changedTarget.effects[1].target = body.effects[0].target;
-  assert.throws(() => routed.prepareRecovered({...facts, control: {
-    ...facts.control, effectComputationPreviewWire: () => JSON.stringify(changedTarget)}}),
-  {code: 'InstalledEffectProgramMismatch'});
-  assert.deepEqual(f.calls, []);
-});
-
 
 test('retained-request composition requires an explicit member-scoped recovery port', async t => {
   const retained = {recoverRequests() { assert.fail('recovery before admission'); },

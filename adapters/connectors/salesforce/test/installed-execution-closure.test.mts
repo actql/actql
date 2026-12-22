@@ -19,10 +19,11 @@ test('ordinary Salesforce installation uses only shared Effect execution and ven
     `${host}salesforce-effect-request-recovery.mjs`,
     'adapters/host-node/installed-row-source.mjs',
     'adapters/host-node/installed-row-effect.mjs',
-    'adapters/host-node/installed-row-effect-physical-route.mjs',
-    'adapters/host-node/installed-row-effect-recovery.mjs',
+    'adapters/host-node/installed-row-effect-physical-read.mjs',
   ]) assert.ok(graph.includes(path), `Missing installed owner: ${path}`);
-  for (const name of ['effect-physical-dispatch', 'effect-response-recovery', 'effect-ledger']) {
+  for (const name of ['effect-physical-dispatch', 'effect-response-recovery', 'effect-ledger',
+    'installed-row-effect-capture-entry', 'installed-row-effect-capture-stage', 'installed-row-effect-physical-route',
+    'installed-row-effect-recovery']) {
     assert.ok(!graph.includes(`adapters/host-node/${name}.mjs`),
       `Standalone Effect execution is reachable: ${name}`);
   }

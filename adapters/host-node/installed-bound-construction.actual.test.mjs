@@ -185,8 +185,7 @@ for (const role of ['source', 'effect']) {
       assert.equal(adapter.realizationKey, 'salesforce-acquired');
       assert.equal(adapter.supportsRetainedRelationOutput, true);
     } else {
-      assert.equal(typeof adapter.prepareCaptured, 'function');
-      assert.equal(typeof adapter.prepareRecovered, 'function');
+      assert.equal(typeof adapter.prepareManagedPlan, 'function');
       assert.ok(adapter.effectSelectors.length > 0);
     }
     assert.equal(selected.exchanges(), requests, 'installation must not repeat remote discovery');

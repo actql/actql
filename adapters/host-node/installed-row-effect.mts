@@ -93,7 +93,7 @@ import {ownRuntimeRequestValidation} from '../host-common/node-http-request-vali
 // installed connector table), or the common default. No provider name or
 // type appears here.
 import {runtimeField, runtimeTupleFromFields} from '../host-common/compiler-binding.generated.mjs';
-import {installedEffectSavedControlEntryLimit, installedEffectSavedControlResponseLimit, installedEffectRecipeForControlEntryLimit, prepareInstalledEffectRequestChild, prepareInstalledEffectCredentialChild} from './installed-effect-plan.mjs';
+import {installedEffectSavedControlEntryLimit, installedEffectSavedControlResponseLimit, installedEffectRecipeForControlEntryLimit, prepareInstalledEffectCredentialChild} from './installed-effect-plan.mjs';
 import {installedRowCredentialOperationSite} from './installed-row-source.mjs';
 import {createHash} from 'node:crypto';
 import {types as nodeTypes} from 'node:util';
@@ -102,23 +102,25 @@ import {borrowInstalledRegisteredCatalogReads, selectInstalledEffectCredentialOp
 import {finalizedRowHttpRecovery} from './installed-row-effect-standard-write.mjs';
 import {createInstalledRowEffectDriverControls} from './installed-row-effect-driver.mjs';
 import {createInstalledRowEffectConstruction} from './installed-row-effect-construction.mjs';
-import {createInstalledRowEffectClaims, createInstalledRowEffectRecoveryEntries} from './installed-row-effect-claims.mjs';
-import {createInstalledRowEffectRecoveredMembers, createInstalledRowEffectRecoveryBacking} from './installed-row-effect-recovery-backing.mjs';
-import {createInstalledRowEffectPhysicalRoute} from './installed-row-effect-physical-route.mjs';
-import {createInstalledRowEffectRecovery} from './installed-row-effect-recovery.mjs';
-import {createInstalledRowEffectCaptureEntry} from './installed-row-effect-capture-entry.mjs';
-import {createInstalledRowEffectCaptureStage, finalizeCapturedEffectMemberRequests} from './installed-row-effect-capture-stage.mjs';
+import type {createInstalledRowEffectClaims, createInstalledRowEffectRecoveryEntries} from './installed-row-effect-claims.mjs';
+import type {createInstalledRowEffectRecoveryBacking} from './installed-row-effect-recovery-backing.mjs';
+import type {createInstalledRowEffectPhysicalRoute} from './installed-row-effect-physical-route.mjs';
+import type {createInstalledRowEffectRecovery} from './installed-row-effect-recovery.mjs';
 import {createInstalledRowEffectCaptureValues} from './installed-row-effect-capture-values.mjs';
-import {createInstalledRowEffectFootprint, createInstalledRowEffectPreview,
-  createInstalledRowEffectPreviewContext} from './installed-row-effect-preview.mjs';
-import {approvalOf, createInstalledMappedRequestMatch, createInstalledRowEffectCommit} from './installed-row-effect-commit.mjs';
+import type {createInstalledRowEffectCaptureEntry} from './installed-row-effect-capture-entry.mjs';
+import type {createInstalledRowEffectCaptureStage} from './installed-row-effect-capture-stage.mjs';
+import type {createInstalledRowEffectPreview, createInstalledRowEffectPreviewContext} from './installed-row-effect-preview.mjs';
+import {createInstalledRowEffectFootprint} from './installed-row-effect-preview.mjs';
+import type {createInstalledRowEffectCommit} from './installed-row-effect-commit.mjs';
+import {approvalOf, createInstalledMappedRequestMatch} from './installed-row-effect-commit.mjs';
 import {createInstalledRowEffectPhysicalOperation, createInstalledRowEffectReadChild,
   createInstalledRowEffectReadOperations} from './installed-row-effect-physical-read.mjs';
 import type {InstalledEffectLocalDescribeLoan} from './installed-row-effect-physical-read.mjs';
 import {createInstalledRowEffectCapability, createInstalledRowEffectReadDecision,
   createInstalledRowEffectTargetAuthorization} from './installed-row-effect-authorization.mjs';
 import {createInstalledRowEffectMembers, createInstalledRowEffectRequests} from './installed-row-effect-members.mjs';
-import {createInstalledRowEffectRunControls, createInstalledRowEffectRunLimits} from './installed-row-effect-run-controls.mjs';
+import type {createInstalledRowEffectRunControls} from './installed-row-effect-run-controls.mjs';
+import {createInstalledRowEffectRunLimits} from './installed-row-effect-run-controls.mjs';
 import {createInstalledRowEffectOwnerProjection} from './installed-row-effect-owner-projection.mjs';
 import {effectApplicationControl} from '../host-common/effect-application-control.mjs';
 import {publicationCleanupControl} from '../host-common/publication-progress-control.mjs';
@@ -127,16 +129,13 @@ import {CompletedRunPublicationError} from '../host-common/completed-run-publica
 import {canonicalJson} from './local-account-config.mjs';
 import {canonicalJson as canonicalValueJson} from
   '../../packages/sdk/host-port.mjs';
-import {preparePinnedEffectSourceHoldings, preparePinnedEffectSourceSet, retainPinnedEffectDependencyPayloads} from './effect-input-export.mjs';
 import {localContractLimits} from './local-values-plan.mjs';
 import {prepareInstalledRowCaptureChild, releaseInstalledRowCapture} from './installed-row-capture-cleanup.mjs';
-import {createInstalledRowEffectCaptureRows} from './installed-row-effect-capture-rows.mjs';
+import {createInstalledRowEffectCaptureRows, finalizeCapturedEffectMemberRequests} from './installed-row-effect-capture-rows.mjs';
 import {prepareInstalledEffectCaptureChild, prepareInstalledEffectControlConstruction} from './installed-effect-plan.mjs';
-import {assertUpdateTargetSelectionMembersCurrent} from './update-target-original-shape.mjs';
 import {closeInstalledSourceConstruction} from './installed-host-services.mjs';
 
 import type {SynchronousRuntimeData} from '../host-common/runtime-result.mjs';
-import type {ControlWork} from './installed-effect-plan.mjs';
 import type {InstalledEffectPlanRecipe, InstalledRegisteredCatalogRead} from './installed-effect-recipe.mjs';
 
 type Construction = Parameters<typeof createInstalledRowEffectConstruction<{close(): unknown}>>[0];
@@ -211,21 +210,13 @@ type Owner = Omit<ConstructedOwner,'moon'|'site'|'installed'|'installedCommands'
     Readonly<{close(): unknown}>;
 }>;
 type Route = Readonly<{descriptor: ComposeDescriptor; owner: Owner}>;
-type AdapterProjection = Readonly<Partial<Record<'prepareManagedPlan'|'prepareCaptured'|'prepareRecovered'|
+type AdapterProjection = Readonly<Partial<Record<'prepareManagedPlan'|
   'environmentWire'|'effectSelectors'|'close', unknown>>>;
-type OutputLimits = Parameters<ReturnType<typeof createInstalledRowEffectCaptureStage>>[0]['plan']['outputLimits'] &
-  Readonly<Record<'maxResultFields'|'maxResultMappingWork'|'maxResultOrderWork'|'maxResultWorkspaceEntries'|
-    'maxRows'|'maxValueNodes'|'maxValueTextBytes'|'maxValueDepth'|'maxValueWork'|'maxWireNodes'|'maxWireDepth'|
-    'maxColumns'|'maxOrderWork'|'maxLogicalWireBytes'|'maxLogicalWireNodes'|'maxLogicalWireDepth'|
-    'maxSchemaFields'|'maxSchemaBytes'|'maxSchemaNodes'|'maxSchemaDepth'|'maxBatchBytes', number>>;
 type TargetRecipes = ReturnType<typeof createInstalledRowEffectPlanCapture>['prepareInstalledTargetPlanRecipes'];
-type CapturedStage = Awaited<ReturnType<Capture>>;
 type RoutedStage = Readonly<{
   environmentWire: string;
   assertPrepared: Parameters<typeof createInstalledRowEffectCaptureEntry>[0]['assertPrepared'];
   prepareManagedPlan: ReturnType<typeof createInstalledRowEffectMembers>['prepareManagedPlan'];
-  prepareCaptured(facts: unknown): Promise<CapturedStage | undefined>;
-  prepareRecovered(facts: unknown): ReturnType<ReturnType<typeof createInstalledRowEffectRecovery>>;
 }>;
 type SingleStage = Omit<RoutedStage,'assertPrepared'> & Readonly<{
   connectorBindings: readonly Readonly<{connectorId: string; bindingCid: string}>[];
@@ -267,7 +258,6 @@ const createTargetLoans = new WeakMap<Owner, Readonly<{
   borrow(input: CreateTargetInput): CreateTargetLoan;
   savedCapability(original: SavedEffectMember, mapping: InstalledMapping, requests: readonly unknown[]): string;
 }>>();
-const ROUTING_VERSION = 'actql-installed-row-effect-routing/0.1';
 
 const CAPABILITY_VERSION = 'actql-installed-row-effect-capability/0.1';
 // The common identity profile of an installation that registers none.
@@ -311,21 +301,10 @@ const {captureManagedPlanDefinition, captureManagedDriverConstruction, captureMa
 const cidPattern = /^sha256:[0-9a-f]{64}$/u;
 const cid = (value: unknown) => `sha256:${createHash('sha256')
   .update(canonicalJson(value)).digest('hex')}`;
-const pendingCid = `sha256:${'0'.repeat(64)}`;
 // Data comparisons preserve exact strings and JSON keys.
 const sameValue = (left: unknown, right: unknown) =>
   canonicalValueJson(left, {dataKeys: true}) === canonicalValueJson(right, {dataKeys: true});
 const {commandContentBorrower, commandContentRow, prepareInstalledCreateRows} = createInstalledRowEffectCaptureValues(fail);
-
-const exportLimits = (output: OutputLimits) => [output.maxResultFields,
-  output.maxResultMappingWork, output.maxResultOrderWork,
-  output.maxResultWorkspaceEntries, output.maxRows, output.maxValueNodes,
-  output.maxValueTextBytes, output.maxValueDepth, output.maxValueWork,
-  output.maxWireBytes, output.maxWireNodes, output.maxWireDepth,
-  output.maxColumns, output.maxOrderWork, output.maxLogicalWireBytes,
-  output.maxLogicalWireNodes, output.maxLogicalWireDepth,
-  output.maxSchemaFields, output.maxSchemaBytes, output.maxSchemaNodes,
-  output.maxSchemaDepth, output.maxBatchBytes];
 
 const optionalFunction = (value: unknown) => value === undefined ||
   typeof value === 'function';
@@ -345,7 +324,7 @@ const {captureEffectResources, requireSynchronousEffectResource, installedEffect
   installedEffectWriteOperation, checkDriver, captureBeforeSendCheck, captureResponseConfirmation} =
   createInstalledRowEffectDriverControls({fail, text, optionalFunction, kinds, guarded});
 
-const {installationFacts, selectionChanged, validateOwnerSelections, installedRowEffectOwnerBinding,
+const {installedRowEffectOwnerBinding,
   installedRowEffectUpdateTargetReadAccess, installedRowEffectUpdateObservation,
   collectInstalledRowEffectUpdateObservations, installedRowEffectUpdateObservations, validateInstalledUpdateOwnerSelections} =
   createInstalledRowEffectOwnerProjection<Owner>({rowInstallations, installedEffectKinds});
@@ -417,7 +396,7 @@ export function resolveInstalledRowEffectConstruction<Original>(original: Origin
   if (owner === undefined || rowInstallations.get(projection as object) !== owner ||
       !projection || nodeTypes.isProxy(projection)) return undefined;
   const fields = Object.getOwnPropertyDescriptors(projection);
-  for (const key of ['prepareManagedPlan','prepareCaptured','prepareRecovered',
+  for (const key of ['prepareManagedPlan',
     'environmentWire','effectSelectors','close']) {
     if (!Object.hasOwn(fields[key] ?? {}, 'value') || fields[key].value !== (original as AdapterProjection)[key as keyof AdapterProjection]) return undefined;
   }
@@ -428,8 +407,6 @@ export function retainInstalledRowEffectAdapter<Projection>(original: unknown, p
   const owner = rowInstallations.get(original as object);
   if (owner === undefined) return projection;
   if ((projection as AdapterProjection).prepareManagedPlan !== (original as AdapterProjection).prepareManagedPlan ||
-      (projection as AdapterProjection).prepareCaptured !== (original as AdapterProjection).prepareCaptured ||
-      (projection as AdapterProjection).prepareRecovered !== (original as AdapterProjection).prepareRecovered ||
       (projection as AdapterProjection).environmentWire !== (original as AdapterProjection).environmentWire ||
       (projection as AdapterProjection).effectSelectors !== (original as AdapterProjection).effectSelectors) {
     fail('ForeignInstalledEffectOccurrence');
@@ -946,25 +923,12 @@ function createRowEffectStage(owners: readonly Owner[], environmentWire: string,
       ? owner.managedPlanRecipe : owner.managedPlanRecipes[member.kind];
     return controlRecipes.get(recipe);
   };
-  const projectOwnedResponse = (member: RowMember, facts: object, construction: ControlWork | undefined): ReturnType<RouteControls['projectOwnedResponse']> => {
-    const {owned} = ownerOf(member);
-    const method = owned.project;
-    if (construction === undefined) return Reflect.apply(method, owned, [facts]);
-    const selected = recipeOf(member)?.projectConstruction;
-    return selected !== undefined && selected.receiver === owned && selected.method === method
-      ? construction(owned, method, [facts], selected.capacity)
-      : construction(owned, method, [facts]);
-  };
   const retainMember = <Value extends object,>(owner: object, member: Value): Readonly<Value> => {
     const retained = Object.freeze(member);
     memberInstallations.set(retained, owner as Owner);
     return retained;
   };
-  const {bindRunResources, resourceFields, selectionFence} = createInstalledRowEffectRunControls<Owner>({
-    owners, ownerOf, fail, selectionChanged,
-    requireSynchronousEffectResource, validateOwnerSelections, assertUpdateTargetSelectionMembersCurrent,
-  });
-  const {selectOwner, scopes, permissionsOf, membersOf, prepareManagedPlan} = createInstalledRowEffectMembers<Owner>({
+  const {permissionsOf, membersOf, prepareManagedPlan} = createInstalledRowEffectMembers<Owner>({
     moon, limits, owners, singular, routes, installedEffectKinds, retainMember, ownerOf,
     assertPrepared, installedRowEffectUnit, recipeOf, fail,
   });
@@ -972,17 +936,15 @@ function createRowEffectStage(owners: readonly Owner[], environmentWire: string,
   const memberDispatch = (runInvocationCid: string, member: RowMember) => cid({
     version: ownerOf(member).profile.dispatch, run_invocation_cid: runInvocationCid,
     effect_id: member.effectId});
-  const recoveryCid = (member: RowMember, dispatch: string) => cid({version: ownerOf(member).profile.recovery,
-    dispatch_request_cid: dispatch});
-
   const targeted = moon.clientEffectRowTargetsExisting;
-  const {entryOf, requestEntry, requestsOf} = createInstalledRowEffectRequests({
+  const resourceFields = () => ({});
+  const {requestEntry, requestsOf} = createInstalledRowEffectRequests({
     ownerOf, cidPattern, admitRequestFacts: moon.clientEffectRequestFactsAdmit,
     matchesMappedRequest: createInstalledMappedRequestMatch(moon),
     resourceFields, commandContentRow, fail,
   });
 
-  const {admitCapability, routeOf} = createInstalledRowEffectCapability<RowMember>({
+  const {admitCapability} = createInstalledRowEffectCapability<RowMember>({
     moon, ownerOf, recipeOf, cid, cidPattern, CAPABILITY_VERSION, contractCidOf, installedEffectWriteOperation, fail,
   });
   const readDecision = createInstalledRowEffectReadDecision({ownerOf});
@@ -1002,66 +964,11 @@ function createRowEffectStage(owners: readonly Owner[], environmentWire: string,
 
   const decideTargetRead = createInstalledRowEffectTargetAuthorization<RowMember>({ownerOf, targetPlanOf, recipeOf, fail});
 
-  const {scopeKey, commitDecisions, admitRow, admitCommittedRow, matchesPreview, matchesRequest} = createInstalledRowEffectCommit<RowMember>({
-    moon, effect, ownerOf, fail,
-  });
-
-  const physicalRoute = createInstalledRowEffectPhysicalRoute<RowMember>({
-    moon, recipeOf, ownerOf, fail, guarded, decideTargetRead, describeMember, resourceFields, checkRows,
-    observeRows, admitCapability, routeOf, readDecision, commitDecisions, admitCommittedRow, scopeKey,
-    admitRow, installedEffectWriteOperation, permissionsOf, projectOwnedResponse,
-  }) as ReturnType<typeof createInstalledRowEffectPhysicalRoute<RowMember>> & CaptureControls['physicalRoute'];
-
-  const {basePreflight, continuationOf} = createInstalledRowEffectPreviewContext<RowMember, Owner>({
-    moon, contractCidOf, guarded, singular, ROUTING_VERSION, ownerOf, installationFacts,
-  });
   const footprintOf = createInstalledRowEffectFootprint<RowMember>({
     ownerOf, recipeOf, footprintKinds, cidPattern, text, cid, contractCidOf, fail,
   });
-  const authorPreview = createInstalledRowEffectPreview<Member>({moon, permissionsOf, pendingCid, fail});
-
-  const {orderedSourceIndexes, claimsOf} = createInstalledRowEffectClaims<RowMember>({effect, moon, limits, ownerOf, recoveryCid, fail});
-
-  const captureStage = createInstalledRowEffectCaptureStage({
-    moon, fail, ownerOf, runLimits, prepareCredentialOperation, recipeOf, singular, cid, exportLimits,
-    preparePinnedEffectSourceSet, guarded, targeted, checkSubject, decideTargetRead, describeMember,
-    commandContentBorrower, resourceFields, prepareInstalledCreateRows, commandContentRow, requestEntry, requestsOf,
-    observeRows, checkRows, admitCapability, footprintOf, retainPinnedEffectDependencyPayloads, authorPreview,
-    matchesPreview, effect, preparePinnedEffectSourceHoldings, claimsOf, physicalRoute,
-    orderedSourceIndexes, basePreflight, scopes, continuationOf,
-  });
-
-  const capture = createInstalledRowEffectCaptureEntry<Member, CaptureInput['control'],
-    CaptureInput['plan'] & Parameters<Parameters<typeof createInstalledRowEffectCaptureEntry>[0]['captureStage']>[0]['plan'],
-    CapturedStage>({
-    moon, assertPrepared, installedRowEffectUnit, membersOf, runLimits, bindRunResources, selectionFence,
-    memberDispatch, captureStage, fail,
-  });
-  // The capture stage selects the Journal form when given its retention port.
-  const prepareCaptured = capture as RoutedStage['prepareCaptured'];
-
-  const recoveredMembers = createInstalledRowEffectRecoveredMembers<InstalledMapping, InstalledCommand, Owner>({
-    singular, selectOwner, sameValue, installationFacts, selectionChanged, installedEffectKinds, retainMember, fail,
-  });
-
-  const {validateRecoveredEntries, recoveredEntries} = createInstalledRowEffectRecoveryEntries<RowMember, Owner>({
-    owners, singular, ownerOf, orderedSourceIndexes, resourceFields, entryOf, matchesRequest, fail,
-  });
-
-  const prepareRecoveredEntries = createInstalledRowEffectRecoveryBacking<RowMember>({
-    moon, recipeOf, ownerOf, sameValue, prepareInstalledEffectRequestChild, recoveredEntries, validateRecoveredEntries, fail,
-  });
-
-  const prepareRecovered = createInstalledRowEffectRecovery<RowMember, Owner>({
-    moon, localContractLimits, ROUTING_VERSION, singular, owners, ownerOf, text, selectionChanged, runLimits, readDecision,
-    recoveredMembers, bindRunResources, selectionFence, memberDispatch, effect, prepareCredentialOperation,
-    prepareRecoveredEntries, admitCapability, orderedSourceIndexes, physicalRoute, projectOwnedResponse,
-    basePreflight, scopes, resourceFields, fail,
-  });
-
   if (singular === undefined) {
-    const adapter = Object.freeze({environmentWire, assertPrepared, prepareManagedPlan,
-      prepareCaptured, prepareRecovered});
+    const adapter = Object.freeze({environmentWire, assertPrepared, prepareManagedPlan});
     rowInstallations.set(adapter, Object.freeze([...owners]));
     return adapter;
   }
@@ -1308,7 +1215,7 @@ function createRowEffectStage(owners: readonly Owner[], environmentWire: string,
     ...(!installedEffectKinds(singular).includes('command') ? [] : installedCommands.map(command =>
       Object.freeze({kind: 'command', target: command.target,
         commandRef: command.commandRef, commandCid: command.commandCid})))]),
-    prepareManagedPlan, prepareCaptured, prepareRecovered,
+    prepareManagedPlan,
     close() {
       const observed = site.close();
       if (sourceInitialization === undefined) return observed;

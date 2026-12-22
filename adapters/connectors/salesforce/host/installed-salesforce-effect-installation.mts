@@ -62,7 +62,5 @@ export async function loadInstalledSalesforceEffectInstallation(checked: Profile
       targetReadInventory: effect.targetReadInventory,
       targetReadAuthorization: effect.targetReadAuthorization,
       prepareManagedPlan: effect.prepareManagedPlan,
-      prepareCaptured: effect.prepareCaptured,
-      prepareRecovered: effect.prepareRecovered,
       close: effect.close}));
 }

@@ -1,10 +1,8 @@
 import {checked} from '../host-common/runtime-result.mjs';
 import {captureCompletedEffectfulComputationEvidence} from '../host-common/completed-run-publication.mjs';
 import {verifyPinnedEffectPlan} from './effect-plan-verify.mjs';
-import {prepareInstalledEffectRequestChild} from './installed-effect-plan.mjs';
-import {prepareInstalledRowCaptureChild} from './installed-row-capture-cleanup.mjs';
 import {prepareInstalledRowEffectCaptureInputs} from './installed-row-effect-capture-inputs.mjs';
-import {createInstalledRowEffectCaptureRows} from './installed-row-effect-capture-rows.mjs';
+import {createInstalledRowEffectCaptureRows, finalizeCapturedEffectMemberRequests} from './installed-row-effect-capture-rows.mjs';
 import {canonicalJson} from './local-account-config.mjs';
 
 import type {effectApplicationControl} from '../host-common/effect-application-control.mjs';
@@ -157,44 +155,6 @@ export type JournalEffectCapture = Readonly<{
   scopes: Scopes; continuationWire: ReturnType<Context['continuationOf']>;
   releaseInputs(): Promise<void>;
 }>;
-
-export async function finalizeCapturedEffectMemberRequests({
-  member, owned, recipe, managedEffect, moon, prepared, identity, requests, keys,
-  dispatchKeyCid, requestChildren, requestEntry, retireRequestAliases, assertCurrent, signal, fail,
-}: Readonly<{
-  member: Member; owned: StageOwner['owned']; recipe: ReturnType<StageControls['recipeOf']>;
-  managedEffect: Parameters<typeof prepareInstalledEffectRequestChild>[0]['run'] | undefined;
-  moon: object; prepared: unknown; identity: unknown;
-  requests: Entries[number]; keys: readonly unknown[]; dispatchKeyCid(key: unknown): string;
-  requestChildren: RowOptions['requestChildren']; requestEntry: Requests['requestEntry'];
-  retireRequestAliases: RowOptions['retireRequestAliases']; assertCurrent?: RowOptions['assertCurrent'];
-  signal?: AbortSignal; fail(code: string): never;
-}>): Promise<Entries[number]> {
-  if (owned.finalizeRequest === undefined) return requests;
-  const operationIndex = recipe?.requestFinalization?.operationIndex;
-  if (managedEffect === undefined || managedEffect.runtime !== moon ||
-      managedEffect.prepared !== prepared || managedEffect.request !== identity ||
-      recipe === undefined || operationIndex === undefined ||
-      !Number.isSafeInteger(operationIndex) ||
-      operationIndex < 0 || operationIndex >= recipe.rowOperations.length ||
-      operationIndex === recipe.requestConstruction?.operationIndex) {
-    return fail('InstalledEffectRequestFinalizationPlanUnavailable');
-  }
-  const operation = recipe.rowOperations[operationIndex].operation!;
-  const rows = [];
-  for (const [rowIndex, original] of requests.entries()) {
-    const requestTag = dispatchKeyCid(keys[rowIndex]);
-    const preparedRequest = await prepareInstalledRowCaptureChild({children: requestChildren,
-      create: () => prepareInstalledEffectRequestChild({run: managedEffect, memberIndex: member.memberIndex,
-        rowIndex, operationIndex, operation,
-        construct: () => owned.finalizeRequest!({request: original.request, requestTag}),
-        requestsRetired: retireRequestAliases}), assertCurrent, signal});
-    const entry = requestEntry(member, {value: original.value, selector: original.target}, preparedRequest) as Entry;
-    owned.assertRequestFinalized!(entry.request, requestTag);
-    rows.push(entry);
-  }
-  return Object.freeze(rows);
-}
 
 export function createInstalledRowEffectCaptureStage({
   moon, fail, ownerOf, runLimits, prepareCredentialOperation, recipeOf, singular, cid, exportLimits,

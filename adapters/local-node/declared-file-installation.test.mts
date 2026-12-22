@@ -220,7 +220,6 @@ test('component generic inventory installs real Row source and Effect from the s
   assert.equal(adapter.admitsSource('connector://crm_primary/records#records'), true);
   assert.equal(adapter.sourceAccess.connection, 'crm_primary');assert.equal(typeof adapter.open, 'function');
   f.state.phase = 'effect-factory';const installedEffect = await effect.load(f.effectOptions());
-  assert.equal(typeof installedEffect.prepareCaptured, 'function');
   assert.equal(typeof installedEffect.prepareManagedPlan, 'function');
   assert.equal(f.state.projections, 1);assert.equal(f.state.mappings, 1);assert.equal(f.state.acquisitions, 1);
   assert.equal(f.state.takes, 1);assert.equal(f.retire(), false);

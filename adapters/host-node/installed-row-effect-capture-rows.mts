@@ -14,6 +14,7 @@ type RequestMember = Parameters<Requests['requestEntry']>[0];
 type RequestRow = Parameters<Requests['requestEntry']>[1];
 type PreparedRequest = (NonNullable<Parameters<Requests['requestEntry']>[2]> & {readonly then?: never}) | null | undefined;
 type RequestEntry = ReturnType<Requests['requestEntry']>;
+type FinalizedRequestEntry = RequestEntry & Readonly<{requestCid: string}>;
 type CreateValues = ReturnType<Values['prepareInstalledCreateRows']>;
 type CreateRow = Omit<CreateValues['createRows'][number], 'entry'> & {entry: CreateValues['rows'][number] | RequestEntry};
 type OwnedRequest = Parameters<typeof prepareInstalledEffectOwnedRequestChild<PreparedRequest>>[0];
@@ -64,6 +65,49 @@ type Options<Member extends RequestMember> = Readonly<{
   requestEntry: Requests['requestEntry']; requestsOf: Requests['requestsOf']; observeRows: ObserveRows<Member>;
   retireRequestAliases(): boolean; fail(code: string): never;
 }>;
+
+export async function finalizeCapturedEffectMemberRequests({
+  member, owned, recipe, managedEffect, moon, prepared, identity, requests, keys,
+  dispatchKeyCid, requestChildren, requestEntry, retireRequestAliases, assertCurrent, signal, fail,
+}: Readonly<{
+  member: RequestMember; recipe: InstalledEffectPlanRecipe | undefined;
+  owned: Readonly<{
+    finalizeRequest?(options: Readonly<{request: unknown; requestTag: string}>): PreparedRequest;
+    assertRequestFinalized?(request: unknown, requestTag: string): unknown;
+  }>;
+  managedEffect: DirectRequest['run'] | undefined;
+  moon: object; prepared: unknown; identity: unknown;
+  requests: readonly FinalizedRequestEntry[]; keys: readonly unknown[]; dispatchKeyCid(key: unknown): string;
+  requestChildren: RetainRequest['children']; requestEntry: Requests['requestEntry'];
+  retireRequestAliases: Options<RequestMember>['retireRequestAliases']; assertCurrent?: Current;
+  signal?: AbortSignal; fail(code: string): never;
+}>): Promise<readonly FinalizedRequestEntry[]> {
+  if (owned.finalizeRequest === undefined) return requests;
+  const operationIndex = recipe?.requestFinalization?.operationIndex;
+  if (managedEffect === undefined || managedEffect.runtime !== moon ||
+      managedEffect.prepared !== prepared || managedEffect.request !== identity ||
+      recipe === undefined || operationIndex === undefined ||
+      !Number.isSafeInteger(operationIndex) ||
+      operationIndex < 0 || operationIndex >= recipe.rowOperations.length ||
+      operationIndex === recipe.requestConstruction?.operationIndex) {
+    return fail('InstalledEffectRequestFinalizationPlanUnavailable');
+  }
+  const operation = recipe.rowOperations[operationIndex].operation!;
+  const rows = [];
+  for (const [rowIndex, original] of requests.entries()) {
+    const requestTag = dispatchKeyCid(keys[rowIndex]);
+    const preparedRequest = await prepareInstalledRowCaptureChild({children: requestChildren,
+      create: () => prepareInstalledEffectRequestChild({run: managedEffect, memberIndex: member.memberIndex,
+        rowIndex, operationIndex, operation,
+        construct: () => owned.finalizeRequest!({request: original.request, requestTag}),
+        requestsRetired: retireRequestAliases}), assertCurrent, signal});
+    const entry = requestEntry(member, {value: original.value, selector: original.target},
+      preparedRequest) as FinalizedRequestEntry;
+    owned.assertRequestFinalized!(entry.request, requestTag);
+    rows.push(entry);
+  }
+  return Object.freeze(rows);
+}
 
 export function createInstalledRowEffectCaptureRows<Member extends RequestMember>({
   member, index, owned, updateWriteSlot, description, contentOf, moon, proposals, limits, recipeOf,

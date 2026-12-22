@@ -25,7 +25,6 @@ type OwnerScenario = {withMapping?: boolean; driverKinds?: string[]; continuatio
   serializationOptions?: string; authoredResult?: boolean; requestBoundary?: Error;
   inspectRequest?: (facts: unknown) => void; withContentContracts?: boolean};
 type Prepared = ReturnType<typeof fixture> & {serializationOptions?: string; authoredResult?: boolean};
-type CapturedInput = Parameters<OwnerFixture['owner']['prepareCaptured']>[0];
 type Family = ReturnType<ReturnType<typeof installNodeContentRun>['effectFamily']>;
 type FamilyInput = Parameters<ReturnType<typeof installNodeContentRun>['effectFamily']>[0];
 type PlanCommand = {contract: string; target: unknown; input: Record<string, unknown>; from: {result: string}};
@@ -241,39 +240,6 @@ test('actual Local STORE selection reaches its same command Owner without UPDATE
     assert.throws(()=>validateInstalledUpdateOwnerSelections(owner,[...selections],prepared),
       {code:'InstalledRowEffectInstallationChanged'});
   }finally{await f.close();}
-});
-
-test('actual Local STORE with authored RESULT reaches its postcompute member fence before publication',async()=>{
-  const f=await storeOwnerFixture({authoredResult:true});
-  let foreign;
-  try{
-    assert(moon.clientProgramEffectCompilationResultNames(f.compilation).includes('answer'),
-      'keep the authored Named Content Result in the actual checked compilation');
-    assert.equal(f.selections.length,1);
-    const boundary=new Error('SelectedBeforePublication');
-    let liveChecks=0,publicationReads=0;
-    const plan={get invocation(){publicationReads++;throw boundary;}};
-    // Exercise the actual postcompute consumer with original checked members.
-    // The explicit publication port stops before any Result storage/provider
-    // work; this fixture does not execute Compute, authorize or write a file.
-    const facts={moon,prepared:f.prepared,compilation:f.compilation,
-      updateTargetSelections:f.selections,assertUpdateSelectionCurrent(){liveChecks++;},
-      execution:{},checkedHost:{},identity:{},definition:{},previewContext:{},
-      unit:installedRowEffectUnit(moon,f.compilation),plan};
-    await assert.rejects(f.owner.prepareCaptured(facts as unknown as CapturedInput),error=>error===boundary);
-    assert.equal(liveChecks,1);assert.equal(publicationReads,1);
-    await assert.rejects(f.owner.prepareCaptured({...facts,updateTargetSelections:[...f.selections]} as unknown as CapturedInput),
-      {code:'InstalledRowEffectInstallationChanged'});
-    foreign=await storeOwnerFixture({authoredResult:true});
-    await assert.rejects(f.owner.prepareCaptured({...facts,prepared:foreign.prepared,
-      compilation:foreign.compilation} as unknown as CapturedInput),{code:'InstalledRowEffectInstallationChanged'});
-    await assert.rejects(f.owner.prepareCaptured({...facts,assertUpdateSelectionCurrent:undefined} as unknown as CapturedInput),
-      {code:'InstalledRowEffectInstallationChanged'});
-    const changed=new Error('ActualCurrentRefusal');
-    await assert.rejects(f.owner.prepareCaptured({...facts,assertUpdateSelectionCurrent(){throw changed;}} as unknown as CapturedInput),
-      error=>error===changed);
-    assert.equal(publicationReads,1,'foreign/copied/missing/current-refused selections never reach publication');
-  }finally{await foreign?.close();await f.close();}
 });
 
 test('actual Local STORE current selection refuses missing purpose foreign owner and foreign preparation',async()=>{
