@@ -6,6 +6,13 @@ priv enum LocalDirectoryScan {
 }
 
 ///|
+priv enum LocalDirectoryAccess {
+  OrdinaryDirectory
+  PrivateDirectory
+  BootstrapParent
+}
+
+///|
 struct Root {
   primitives : LocalRootPrimitives
   path : String
@@ -96,7 +103,8 @@ fn open_installed_root(
   }
   (primitives.real_path)(path)
   .bind(canonical => {
-    observe_local_directory(primitives, canonical, private_root).map(original => {
+    let access = if private_root { PrivateDirectory } else { OrdinaryDirectory }
+    observe_local_directory(primitives, canonical, access).map(original => {
       primitives,
       path: canonical,
       private: private_root,
@@ -115,35 +123,42 @@ fn open_installed_root(
 fn observe_local_directory(
   primitives : LocalRootPrimitives,
   path : String,
-  require_private : Bool,
+  access : LocalDirectoryAccess,
 ) -> Result[NativeFileOwnership, NativeFilesystemIssue] {
   (primitives.name_info)(path).bind(observed => {
     guard observed is Some(info) &&
       local_mode_is(info, 0o040000U) &&
-      info.links > 0UL &&
-      (
-        !require_private ||
-        (
-          info.owner == primitives.effective_user &&
-          (info.mode & 0o777U) == 0o700U
-        )
-      ) else {
+      info.links > 0UL else {
       return Err(GenerationMismatch)
     }
-    Ok(local_owner(info))
+    let permitted = match access {
+      OrdinaryDirectory => true
+      PrivateDirectory =>
+        info.owner == primitives.effective_user &&
+        (info.mode & 0o777U) == 0o700U
+      BootstrapParent =>
+        info.owner == primitives.effective_user &&
+        (info.mode & 0o700U) == 0o700U &&
+        (info.mode & 0o022U) == 0U
+    }
+    if permitted {
+      Ok(local_owner(info))
+    } else {
+      Err(GenerationMismatch)
+    }
   })
 }
 
 ///|
 fn Root::observe_ownership(
   self : Root,
-  require_private : Bool,
+  access : LocalDirectoryAccess,
 ) -> Result[NativeFileOwnership, NativeFilesystemIssue] {
   if self.directory_scan is ScanCloseUnconfirmed(issue) {
     return Err(issue)
   }
   guard !self.closed else { return Err(GenerationMismatch) }
-  observe_local_directory(self.primitives, self.path, require_private).bind(observed => {
+  observe_local_directory(self.primitives, self.path, access).bind(observed => {
     if observed == self.original {
       Ok(observed)
     } else {
@@ -156,21 +171,29 @@ fn Root::observe_ownership(
 pub fn Root::private_ownership(
   self : Root,
 ) -> Result[NativeFileOwnership, NativeFilesystemIssue] {
-  self.observe_ownership(true)
+  self.observe_ownership(PrivateDirectory)
 }
 
 ///|
 pub fn Root::bootstrap_parent_ownership(
   self : Root,
 ) -> Result[NativeFileOwnership, NativeFilesystemIssue] {
-  self.private_ownership()
+  self.observe_ownership(BootstrapParent)
 }
 
 ///|
 pub fn Root::require_current_original_read(
   self : Root,
 ) -> Result[Unit, NativeFilesystemIssue] {
-  self.observe_ownership(self.private).map(_ => ())
+  self
+  .observe_ownership(
+    if self.private {
+      PrivateDirectory
+    } else {
+      OrdinaryDirectory
+    },
+  )
+  .map(_ => ())
 }
 
 ///|
@@ -271,7 +294,8 @@ fn Root::open_named_child_with_custody(
   self
   .child_path(name, ordinary~)
   .bind(path => {
-    observe_local_directory(self.primitives, path, self.private).map(original => {
+    let access = if self.private { PrivateDirectory } else { OrdinaryDirectory }
+    observe_local_directory(self.primitives, path, access).map(original => {
       primitives: self.primitives,
       path,
       private: self.private,

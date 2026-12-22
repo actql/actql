@@ -11,6 +11,33 @@ extern "js" fn remove_root(path : String) -> Unit =
   #| path => process.getBuiltinModule('node:fs').rmSync(path, { recursive: true })
 
 ///|
+extern "js" fn set_root_mode(path : String, mode : Int32) -> Unit =
+  #| (path, mode) => process.getBuiltinModule('node:fs').chmodSync(path, mode)
+
+///|
+test "Node bootstrap accepts a user-owned Project directory and keeps managed children private" {
+  let path = new_root()
+  defer remove_root(path)
+  set_root_mode(path, 0o755)
+  let root = @filesystem.open_root_in_current_read_context_with_custody(
+    path,
+    128,
+    primitives=node_local_filesystem(),
+  ).unwrap()
+  defer root.close().unwrap()
+  let original = root.bootstrap_parent_ownership().unwrap()
+  assert_true(root.private_ownership() is Err(GenerationMismatch))
+  let child = root.create_directory("state").unwrap()
+  let state = root.open_child("state").unwrap()
+  assert_eq(state.private_ownership().unwrap(), child)
+  state.close().unwrap()
+  set_root_mode(path, 0o775)
+  assert_true(root.bootstrap_parent_ownership() is Err(GenerationMismatch))
+  set_root_mode(path, 0o755)
+  assert_eq(root.bootstrap_parent_ownership().unwrap(), original)
+}
+
+///|
 test "Local filesystem preserves owner identity, seal and cold read through Node primitives" {
   let path = new_root()
   defer remove_root(path)
