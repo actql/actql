@@ -1,4 +1,5 @@
 import {spawnSync} from 'node:child_process';
+import {realpath} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {createOwnedScratch} from './owned-scratch.mjs';
@@ -6,7 +7,7 @@ import {createOwnedScratch} from './owned-scratch.mjs';
 const scratchRoot = process.env.ACTQL_TEST_SCRATCH_ROOT ?? tmpdir();
 const scratch = await createOwnedScratch({parent: scratchRoot,
   prefix: 'actql-retained-task-', label: 'Native retained task file'});
-const root = scratch.path;
+const root = await realpath(scratch.path);
 const moon = process.env.MOON_HOME
   ? join(process.env.MOON_HOME, 'bin', 'moon')
   : 'moon';
