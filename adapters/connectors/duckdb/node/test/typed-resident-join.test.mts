@@ -91,6 +91,25 @@ test('Local and DuckDB select the same Named Results from two DuckDB files', asy
         assert.deepEqual(readPaths.splice(0), [left, right]);
       } finally { observer.mock.restore(); }
     });
+    await t.test('a later physical Source failure keeps and then returns the earlier capture on the same ledger', async t => {
+      const leftPath = await realpath(left);
+      const rightPath = await realpath(right);
+      const opened: unknown[] = [];
+      const create = DuckDBInstance.create;
+      const openFailure = t.mock.method(DuckDBInstance, 'create', function (...args: Parameters<typeof create>) {
+        opened.push(args[0]);
+        if (args[0] === rightPath) return Promise.reject(new Error('Second DuckDB Source open failed'));
+        return create.call(DuckDBInstance, ...args);
+      });
+      try {
+        const failed = await run(true, 1n, () => true, noDuckDB);
+        assert.deepEqual(JSON.parse(failed), {
+          failed_task: 1, earlier_capture_preserved: true, closed: true, attempts: 2, settled: true,
+        });
+        assert.deepEqual(opened, [leftPath, rightPath]);
+        assert.deepEqual(readPaths.splice(0), [left, right]);
+      } finally { openFailure.mock.restore(); }
+    });
     const duckdbResultQueries: string[] = [];
     let physicalCalls = 0;
     const result = await run(true, 1n, () => true, (memory, rows, bytes, charge, execute, current) => {

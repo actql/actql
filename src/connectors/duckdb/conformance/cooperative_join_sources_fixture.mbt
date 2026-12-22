@@ -178,6 +178,7 @@ pub fn cooperative_join_sources_fixture(
     let failure : Ref[(Int32, @resident_host.ResidentSourceComputeIssue)?] = Ref(
       None,
     )
+    let failed_acquisition_holdings : Ref[(Int64, Int64)?] = Ref(None)
     let scope = @local_host.open_local_cooperative_task_scope(
       run,
       () => true,
@@ -186,8 +187,15 @@ pub fn cooperative_join_sources_fixture(
         let result = if index < first_compute {
           match owner.prepare_acquisition(index) {
             Ok(operation) => {
+              let held_before = owner.usage().held_bytes
               let acquired = operation.acquire_cooperative()
-              owner.complete_acquisition(index, acquired)
+              let completed = owner.complete_acquisition(index, acquired)
+              if completed is Err(CooperativeAcquisition(Transport)) {
+                failed_acquisition_holdings.val = Some(
+                  (held_before, owner.usage().held_bytes),
+                )
+              }
+              completed
             }
             Err(issue) => Err(issue)
           }
@@ -228,6 +236,26 @@ pub fn cooperative_join_sources_fixture(
             "attempts": Json::number(usage.attempts.to_double()),
             "settled": Json::boolean(
               usage.held_bytes == 0L &&
+              usage.reserved_execution_bytes == 0L &&
+              usage.reserved_attempts == 0,
+            ),
+          }
+          return result.stringify()
+        }
+        Some((task, CooperativeAcquisition(Transport))) => {
+          let (held_before, held_after) = failed_acquisition_holdings.val.unwrap()
+          let closed = owner.close()
+          let usage = owner.usage()
+          let result : Json = {
+            "failed_task": Json::number(task.to_double()),
+            "earlier_capture_preserved": Json::boolean(
+              held_before > 0L && held_after == held_before,
+            ),
+            "closed": Json::boolean(closed),
+            "attempts": Json::number(usage.attempts.to_double()),
+            "settled": Json::boolean(
+              usage.held_bytes == 0L &&
+              usage.reserved_retention_bytes == 0L &&
               usage.reserved_execution_bytes == 0L &&
               usage.reserved_attempts == 0,
             ),
