@@ -109,6 +109,7 @@ fn relation_initial_open_adoption_issue(
     ForeignAccount => "ForeignAccount"
     UninstalledBootstrapProfile => "UninstalledBootstrapProfile"
     LegacyHostRootFormat => "LegacyHostRootFormat"
+    MockProjectInput(reason) => "MockProjectInput: " + @debug.to_string(reason)
     CustodyLost => "CustodyLost"
     SourceChanged => "SourceChanged"
     AmbiguousInitialization => "AmbiguousInitialization"

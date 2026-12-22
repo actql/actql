@@ -258,6 +258,8 @@ fn relation_return_adoption_label(
     ForeignAccount => "Adoption.ForeignAccount; original custody retained"
     UninstalledBootstrapProfile => "Adoption.UninstalledBootstrapProfile"
     LegacyHostRootFormat => "Adoption.LegacyHostRootFormat"
+    MockProjectInput(_) =>
+      "Adoption.MockProjectInput; original custody retained"
     CustodyLost => "Adoption.CustodyLost; original custody retained"
     SourceChanged => "Adoption.SourceChanged; original custody retained"
     AmbiguousInitialization => "Adoption.AmbiguousInitialization"
