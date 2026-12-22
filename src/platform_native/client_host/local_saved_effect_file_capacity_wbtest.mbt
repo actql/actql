@@ -154,7 +154,7 @@ test "registered saved Effect accounts one member read before the row operations
 }
 
 ///|
-test "saved HTTP checks use the same request identity for an old slot and distinct identities for ordered reads" {
+test "saved HTTP checks retain the ordered slot and claim in the request identity" {
   let request : NativeOperatorEffectHttpRequest = {
     operation: "catalog:properties",
     verb: "GET",
@@ -165,34 +165,15 @@ test "saved HTTP checks use the same request identity for an old slot and distin
   let expected = @sha.text_hex(
     "actql-effect-target-check-request/0.1\u{0}intent\u{0}claimant\u{0}7\u{0}row\u{0}" +
     origin +
-    "\u{0}catalog:properties\u{0}GET\u{0}/catalog/properties\u{0}body",
+    "\u{0}catalog:properties\u{0}GET\u{0}/catalog/properties\u{0}body\u{0}row\u{0}0",
   ).unwrap()
-  let original = registered_effect_check_request_cid(
-    "intent",
-    "claimant",
-    7L,
-    "row",
-    origin,
-    request,
-    "body",
-    None,
-  )
-  assert_eq(original, Some("sha256:" + expected))
   let identity = (generation, occurrence) => {
     registered_effect_check_request_cid(
-      "intent",
-      "claimant",
-      generation,
-      "row",
-      origin,
-      request,
-      "body",
-      Some(occurrence),
+      "intent", "claimant", generation, "row", origin, request, "body", occurrence,
     ).unwrap()
   }
   let before = identity(7L, RowCheck(0))
-  assert_eq(before, identity(7L, RowCheck(0)))
-  assert_true(Some(before) != original)
+  assert_eq(before, "sha256:" + expected)
   assert_true(before != identity(7L, RowCheck(2)))
   assert_true(before != identity(7L, MemberCheck(0)))
   assert_true(before != identity(8L, RowCheck(0)))

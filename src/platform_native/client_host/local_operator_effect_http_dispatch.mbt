@@ -72,7 +72,7 @@ priv enum NativeRegisteredEffectCheckOccurrence {
 priv enum NativeOperatorEffectHttpPurpose {
   Mutation(@effect.EffectLedgerEntry)
   ConfirmResponse(@effect.EffectLedgerEntry, String)
-  CheckTarget(NativeRegisteredEffectCheckOccurrence?)
+  CheckTarget(NativeRegisteredEffectCheckOccurrence)
 }
 
 ///|
@@ -84,7 +84,7 @@ fn registered_effect_check_request_cid(
   origin : String,
   request : NativeOperatorEffectHttpRequest,
   body_cid : String,
-  occurrence : NativeRegisteredEffectCheckOccurrence?,
+  occurrence : NativeRegisteredEffectCheckOccurrence,
 ) -> String? {
   let domain = "actql-effect-target-check-request/0.1\u{0}"
   let preimage = domain +
@@ -106,9 +106,8 @@ fn registered_effect_check_request_cid(
     "\u{0}" +
     body_cid
   let suffix = match occurrence {
-    None => ""
-    Some(MemberCheck(index)) => "\u{0}member\u{0}" + index.to_string()
-    Some(RowCheck(index)) => "\u{0}row\u{0}" + index.to_string()
+    MemberCheck(index) => "\u{0}member\u{0}" + index.to_string()
+    RowCheck(index) => "\u{0}row\u{0}" + index.to_string()
   }
   @sha.text_hex(preimage + suffix).to_option().map(digest => "sha256:" + digest)
 }
@@ -865,7 +864,7 @@ async fn[Cause] NativeLocalEffectResumeOriginal::check_saved_registered_http_tar
   check : NativeRegisteredEffectRead[Bool, Cause],
   exchange : @credential_resource.NativeLocalCredentialExchange[Cause],
   unsent : Cause,
-  occurrence : NativeRegisteredEffectCheckOccurrence?,
+  occurrence : NativeRegisteredEffectCheckOccurrence,
 ) -> Result[Bool, NativeLocalInitialHostAttestationIssue] noraise {
   guard self.action is Some(Claimed(claim)) else {
     return Err(HostAttestationUnavailable)

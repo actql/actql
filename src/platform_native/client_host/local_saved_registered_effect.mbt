@@ -364,7 +364,7 @@ async fn[Cause] NativeLocalSavedEffectFileWork::check_registered_effect(
   rows : Array[NativeRegisteredEffectHttpRow],
   check : NativeRegisteredEffectRead[Bool, Cause],
   physical : NativeRegisteredEffectApplication[Cause],
-  occurrence : NativeRegisteredEffectCheckOccurrence?,
+  occurrence : NativeRegisteredEffectCheckOccurrence,
   untouched~ : Bool,
   first_check~ : Bool,
 ) -> Result[
@@ -610,8 +610,6 @@ async fn[Cause] NativeLocalSavedEffectFileWork::check_registered_unsent(
   RegisteredEffectTerminalObservation?,
   NativeLocalSavedEffectAnswerIssue,
 ] noraise {
-  let ordered = physical.member_checks.length() > 1 ||
-    physical.row_checks.length() > 1
   for index, check in physical.member_checks {
     let row = rows[first]
     guard row.resource == check.resource else {
@@ -628,11 +626,7 @@ async fn[Cause] NativeLocalSavedEffectFileWork::check_registered_unsent(
         rows,
         check,
         physical,
-        if ordered {
-          Some(MemberCheck(index))
-        } else {
-          None
-        },
+        MemberCheck(index),
         untouched~,
         first_check=first == 0 && index == 0,
       ) {
@@ -658,11 +652,7 @@ async fn[Cause] NativeLocalSavedEffectFileWork::check_registered_unsent(
           rows,
           check,
           physical,
-          if ordered {
-            Some(RowCheck(index))
-          } else {
-            None
-          },
+          RowCheck(index),
           untouched~,
           first_check=ordinal == 0 &&
             index == 0 &&
