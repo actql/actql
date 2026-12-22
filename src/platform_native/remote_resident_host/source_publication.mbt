@@ -306,23 +306,28 @@ fn issue_resident_acquired_query_evidence(
   scope : String,
   policy : String,
   captured_at : String,
+  context? : @duckdb_host.NativeSourceEvidenceContext,
 ) -> Result[
   @publication.RunEvidenceValue,
   @duckdb_host.NativeSourceEvidenceIssue,
 ] {
-  @duckdb_host.prepare_native_source_evidence_context(original.requirement).bind(context => {
-      match original.capture {
-        NativeReceipt(receipt) =>
-          @duckdb_host.issue_native_host_source_evidence(
-            receipt, context, identity, logical, scope, policy, captured_at,
-          )
-        BroadReceipt(receipt) =>
-          @duckdb_host.issue_broad_host_source_evidence(
-            receipt, context, identity, logical, scope, policy, captured_at,
-          )
-      }
-    },
-  )
+  let admitted = match context {
+    Some(value) => Ok(value)
+    None =>
+      @duckdb_host.prepare_native_source_evidence_context(original.requirement)
+  }
+  admitted.bind(context => {
+    match original.capture {
+      NativeReceipt(receipt) =>
+        @duckdb_host.issue_native_host_source_evidence(
+          receipt, context, identity, logical, scope, policy, captured_at,
+        )
+      BroadReceipt(receipt) =>
+        @duckdb_host.issue_broad_host_source_evidence(
+          receipt, context, identity, logical, scope, policy, captured_at,
+        )
+    }
+  })
 }
 
 ///|
@@ -341,6 +346,7 @@ pub fn ResidentOpenedSourceInput::query_publication_evidence(
   scope : String,
   policy : String,
   captured_at : String,
+  context? : @duckdb_host.NativeSourceEvidenceContext,
 ) -> Result[
   @publication.RunEvidenceValue,
   ResidentSourcePublicationObservationIssue,
@@ -352,5 +358,6 @@ pub fn ResidentOpenedSourceInput::query_publication_evidence(
     scope,
     policy,
     captured_at,
+    context?,
   ).map_err(issue => Evidence(issue))
 }

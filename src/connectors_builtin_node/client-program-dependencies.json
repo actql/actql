@@ -99,6 +99,14 @@
     {
       "path": "actql/actql/connectors/duckdb/adapter",
       "alias": "duckdb_input"
+    },
+    {
+      "path": "actql/actql/platform_native/remote_resident_host",
+      "alias": "resident"
+    },
+    {
+      "path": "actql/actql/connectors/duckdb/host_node",
+      "alias": "duckdb_node"
     }
   ]
 }

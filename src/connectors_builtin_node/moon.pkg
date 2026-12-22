@@ -76,6 +76,8 @@ import {
   "actql/actql/connectors/gcs/catalog" @gcs_catalog,
   "actql/actql/connectors/hubspot/catalog" @hubspot_catalog,
   "actql/actql/connectors/duckdb/adapter" @duckdb_input,
+  "actql/actql/platform_native/remote_resident_host" @resident,
+  "actql/actql/connectors/duckdb/host_node" @duckdb_node,
   "actql/actql/client_local_host/installed_families",
   "actql/actql/managed_carrier_runtime" @carrier_runtime,
   "actql/actql/capacity_arithmetic",

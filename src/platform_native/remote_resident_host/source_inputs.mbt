@@ -42,6 +42,14 @@ struct ResidentSourceAcquisitionTask {
   nonce : String
   may_open : () -> Bool
   current : () -> Bool
+  transport : ResidentSourceTransportLoan?
+}
+
+///|
+/// The existing captured Query carries measured Node transport in its Run ledger.
+pub(all) struct ResidentSourceTransportLoan {
+  transfer_bytes : Int64
+  execution_bytes : Int64
 }
 
 ///|
@@ -74,6 +82,7 @@ priv struct ResidentStartedSourceInput {
   input : ResidentPhysicalSourceInput
   ledger : @resources.Ledger
   reservation : @resources.Reservation
+  metered : Bool
 }
 
 ///|
@@ -363,6 +372,7 @@ fn prepare_resident_physical_source_input(
   input : ResidentBoundSourceInput,
   limits : @duckdb_host.NativeHostLimits?,
   selected? : @duckdb_host.CaptureConfiguration,
+  selected_capacity? : @duckdb_host.NativeCapacity,
 ) -> Result[ResidentPhysicalSourceInput, ResidentSourceComputeIssue] {
   let source = input.source
   let setup = match selected {
@@ -390,9 +400,11 @@ fn prepare_resident_physical_source_input(
     Ok(value) => value
     Err(issue) => return Err(Source(Binding(issue)))
   }
-  guard @duckdb_host.configured_capture_capacity(setup) is Some(capacity) else {
-    return Err(UnsupportedGraph)
+  let capacity = match selected_capacity {
+    Some(value) => Some(value)
+    None => @duckdb_host.configured_capture_capacity(setup)
   }
+  guard capacity is Some(capacity) else { return Err(UnsupportedGraph) }
   if source.memory_bytes > 9223372036854775807L - capacity.execution_bytes {
     return Err(Capacity(InvalidCharge))
   }
@@ -404,23 +416,43 @@ fn reserve_resident_physical_source_input(
   input : ResidentPhysicalSourceInput,
   ledger : @resources.Ledger,
   may_open : () -> Bool,
+  transport? : ResidentSourceTransportLoan,
 ) -> Result[
   ResidentStartedSourceInput,
   (ResidentSourceComputeIssue, () -> Bool),
 ] {
   let source = input.original.source
   let capacity = input.capacity
+  let (transfer_bytes, scratch_bytes, quantities) = match transport {
+    Some(loan) =>
+      (
+        loan.transfer_bytes,
+        loan.execution_bytes,
+        @resources.quantity_neutral_amounts(ledger),
+      )
+    None => (0L, source.memory_bytes, None)
+  }
+  if scratch_bytes < 0L ||
+    scratch_bytes > 9223372036854775807L - capacity.execution_bytes {
+    return Err((Capacity(InvalidCharge), () => true))
+  }
   let reservation = match
     @resources.reserve_attempt(
       ledger,
-      0L,
+      transfer_bytes,
       capacity.retained_bytes,
-      capacity.execution_bytes + source.memory_bytes,
+      capacity.execution_bytes + scratch_bytes,
+      quantities~,
     ) {
     Ok(value) => value
     Err(issue) => return Err((Capacity(issue), () => true))
   }
-  let started : ResidentStartedSourceInput = { input, ledger, reservation, }
+  let started : ResidentStartedSourceInput = {
+    input,
+    ledger,
+    reservation,
+    metered: transport is Some(_),
+  }
   let settle = () => started.settle()
   if !may_open() {
     return Err((ObservationUnrecorded(AcquisitionEntered), settle))
@@ -447,10 +479,45 @@ fn ResidentStartedSourceInput::settle(
 }
 
 ///|
+fn ResidentStartedSourceInput::confirm_port_close(
+  self : Self,
+  close : () -> Bool,
+) -> Bool {
+  if close() {
+    return true
+  }
+  if self.metered {
+    // Keep the original loan while the physical stop is unconfirmed.
+    @resources.mark_cleanup_pending(self.ledger, self.reservation) |> ignore
+  }
+  false
+}
+
+///|
+fn ResidentStartedSourceInput::return_transport(
+  self : Self,
+) -> Result[Unit, @resources.LedgerIssue] {
+  if self.metered {
+    @resources.settle_execution_reservation(
+      self.ledger,
+      self.reservation,
+      remaining_execution=self.input.capacity.execution_bytes,
+    )
+  } else {
+    @resources.reduce_execution_reservation(
+      self.ledger,
+      self.reservation,
+      self.input.capacity.execution_bytes,
+    )
+  }
+}
+
+///|
 fn ResidentStartedSourceInput::retain_capture(
   self : ResidentStartedSourceInput,
   capture : ResidentDuckDBCapture,
   close : () -> Bool,
+  settle_after_capture~ : Bool = false,
 ) -> Result[ResidentOpenedSourceInput, (ResidentSourceComputeIssue, () -> Bool)] {
   let source = match capture {
     NativeReceipt(value) =>
@@ -467,6 +534,21 @@ fn ResidentStartedSourceInput::retain_capture(
     ) {
     Ok(value) => value
     Err(issue) => return Err((Capacity(issue), close))
+  }
+  if settle_after_capture {
+    match @resources.settle_reservation(self.ledger, self.reservation) {
+      Ok(_) => ()
+      Err(issue) =>
+        return Err(
+          (
+            Capacity(issue),
+            () => {
+              close() &&
+              @resources.release_allocation(self.ledger, holding) is Ok(_)
+            },
+          ),
+        )
+    }
   }
   Ok({
     evidence: {
@@ -507,6 +589,7 @@ pub async fn ResidentSourceAcquisitionTask::acquire_cooperative(
         self.nonce,
         self.may_open,
         self.current,
+        self.transport,
       )
   }
 }
@@ -615,12 +698,13 @@ async fn open_resident_cooperative_source_input(
   occurrence : String,
   may_open : () -> Bool,
   current : () -> Bool,
+  transport : ResidentSourceTransportLoan?,
 ) -> Result[ResidentOpenedSourceInput, (ResidentSourceComputeIssue, () -> Bool)] noraise {
   guard input.original.source.physical is Cooperative(physical) else {
     return Err((Unavailable, () => true))
   }
   let started = match
-    reserve_resident_physical_source_input(input, ledger, may_open) {
+    reserve_resident_physical_source_input(input, ledger, may_open, transport?) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
@@ -642,6 +726,11 @@ async fn open_resident_cooperative_source_input(
       _ => CooperativeAcquisition(issue)
     }
   }
+  let charge = transport.map(_ => {
+    bytes => {
+      @resources.charge_transfer(ledger, started.reservation, bytes) is Ok(_)
+    }
+  })
   let broad = match @duckdb_host.configured_capture_owner(input.setup) {
     @duckdb_host.Broad(broad) => broad
     @duckdb_host.Native(native) => {
@@ -651,12 +740,31 @@ async fn open_resident_cooperative_source_input(
         occurrence,
         physical,
         before_io,
+        charge?,
       )
-      return started.finish_native_capture(
-        captured
-        .map(value => (value.capture, value.close))
-        .map_err(error => (capture_issue(error.0), error.1)),
-      )
+      let captured = match captured {
+        Ok(value) => {
+          if started.metered {
+            match started.return_transport() {
+              Ok(_) => ()
+              Err(issue) =>
+                return Err(
+                  (
+                    Capacity(issue),
+                    () => {
+                      started.confirm_port_close(value.close) &&
+                      started.settle()
+                    },
+                  ),
+                )
+            }
+          }
+          Ok((value.capture, value.close))
+        }
+        Err((issue, close)) =>
+          Err((capture_issue(issue), () => started.confirm_port_close(close)))
+      }
+      return started.finish_native_capture(captured)
     }
   }
   let scan = @duckdb_native.read_cooperative_broad_source(
@@ -665,7 +773,10 @@ async fn open_resident_cooperative_source_input(
     occurrence,
     physical,
     before_io,
-  ).map_err(error => (capture_issue(error.0), error.1))
+    charge?,
+  ).map_err(error => {
+    (capture_issue(error.0), () => started.confirm_port_close(error.1))
+  })
   let work = match prepare_resident_broad_source(started, scan, broad) {
     Ok(value) => value
     Err(issue) => return Err(issue)
@@ -748,7 +859,7 @@ pub fn ResidentPhysicalSourceInput::acquisition(
   nonce : String,
   current : () -> Bool,
 ) -> ResidentSourceAcquisitionTask {
-  { input: self, ledger, nonce, may_open: current, current, }
+  { input: self, ledger, nonce, may_open: current, current, transport: None, }
 }
 
 ///|
@@ -761,4 +872,107 @@ pub fn ResidentOpenedSourceInput::release_borrowed_capture(
     !@resources.holding_available(ledger, self.holding) ||
     @resources.release_allocation(ledger, self.holding) is Ok(_)
   )
+}
+
+///|
+/// Borrow the selected configuration and an existing Run loan. A standalone
+/// read funds only this capture from the same configured receipt and I/O quote.
+pub fn prepare_resident_borrowed_query(
+  selected : @duckdb_host.CaptureConfiguration,
+  profile : @local.ClientInstalledDuckDBProfile,
+  fragment : String,
+  task : Int32,
+  path : String,
+  memory : Int64,
+  physical : @duckdb_host.CooperativeSourceRead,
+  run_ledger : @resources.Ledger?,
+  nonce : String,
+  current : () -> Bool,
+  transport : ResidentSourceTransportLoan,
+) -> Result[ResidentSourceAcquisitionTask, ResidentSourceComputeIssue] {
+  guard @duckdb_host.configured_capture_capacity(selected) is Some(capacity) else {
+    return Err(UnsupportedGraph)
+  }
+  let ledger = match run_ledger {
+    Some(value) => value
+    None => {
+      guard transport.execution_bytes >= 0L &&
+        transport.execution_bytes <=
+        9223372036854775807L - capacity.execution_bytes else {
+        return Err(Capacity(InvalidCharge))
+      }
+      match
+        @resources.create_ledger({
+          planning_work: 0,
+          attempts: 1,
+          holdings: 1,
+          transfer_bytes: transport.transfer_bytes,
+          retained_bytes: capacity.retained_bytes,
+          execution_bytes: capacity.execution_bytes + transport.execution_bytes,
+        }) {
+        Ok(value) => value
+        Err(issue) => return Err(Capacity(issue))
+      }
+    }
+  }
+  let requirement = @duckdb_host.configured_capture_requirement(selected)
+  let (source_ref, source_contract_cid) = @planning.query_requirement_source(
+    requirement,
+  )
+  let source : ResidentSourceConfiguration = {
+    source_ref,
+    source_contract_cid,
+    database_path: path,
+    database_schema: profile.database_schema,
+    table: profile.table,
+    memory_bytes: memory,
+    physical: Cooperative(physical),
+    retained_output_root: None,
+    query_contract_body: profile.query_contract_body,
+    evidence_contract_body: profile.evidence_contract_body,
+    fragment_contract_body: fragment,
+    ledger: @resources.ledger_limits(ledger),
+  }
+  prepare_resident_physical_source_input(
+    { task, source, requirement, },
+    None,
+    selected~,
+    selected_capacity=capacity,
+  ).map(input => {
+    input,
+    ledger,
+    nonce,
+    may_open: current,
+    current,
+    transport: Some(transport),
+  })
+}
+
+///|
+/// Transfer the completed Common acquisition into an existing captured slot.
+fn ResidentOpenedSourceInput::retain_in_captured_slot(
+  self : Self,
+  dag : @strategy.CapturedDAG,
+  task : Int32,
+  release_confirmed : () -> Bool,
+) -> Result[Unit, @resources.LedgerIssue] {
+  guard @strategy.captured_task_source_matches(dag, task, self.evidence.source) else {
+    return Err(ForeignOwner)
+  }
+  @strategy.retain_captured_task_allocation(
+    dag,
+    task,
+    self.holding,
+    release_confirmed~,
+  )
+}
+
+///|
+fn ResidentOpenedSourceInput::receipt_document(self : Self) -> String {
+  match self.evidence.capture {
+    NativeReceipt(capture) =>
+      @duckdb_host.native_host_source_capture_document(capture)
+    BroadReceipt(capture) =>
+      @duckdb_host.broad_host_source_capture_document(capture)
+  }
 }

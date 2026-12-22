@@ -24,12 +24,7 @@ fn prepare_resident_broad_source(
   let close = () => (scan.close)() && started.settle()
   // Both scan ports confirm physical stop before returning a BroadSourceScan.
   // Return the database workspace while retaining the residual's full quote.
-  match
-    @resources.reduce_execution_reservation(
-      started.ledger,
-      started.reservation,
-      started.input.capacity.execution_bytes,
-    ) {
+  match started.return_transport() {
     Ok(_) => ()
     Err(issue) => return Err((Capacity(issue), close))
   }
@@ -75,7 +70,11 @@ fn ResidentBroadSourceWork::advance(
     Err(_) => return Err((Capture, close))
   }
   self.started
-  .retain_capture(BroadReceipt(capture), close)
+  .retain_capture(
+    BroadReceipt(capture),
+    close,
+    settle_after_capture=self.started.metered,
+  )
   .map(opened => Some(opened))
 }
 

@@ -45,6 +45,15 @@ pub fn native_host_source_capture_source(
 }
 
 ///|
+pub fn native_host_source_capture_document(
+  capture : NativeHostSourceCapture,
+) -> String {
+  @encode.document_text(
+    @duckdb_query.duckdb_native_observation_document(capture.observation),
+  )
+}
+
+///|
 /// Reuse the already measured row/schema identity only for its exact source.
 /// No second payload traversal or hash is needed at Source Evidence issuance.
 pub fn native_host_source_capture_identity_matches(

@@ -498,7 +498,7 @@ fn resident_source_acquisition_task(
     }
     current()
   }
-  { input, ledger, nonce, may_open, current, }
+  { input, ledger, nonce, may_open, current, transport: None, }
 }
 
 ///|

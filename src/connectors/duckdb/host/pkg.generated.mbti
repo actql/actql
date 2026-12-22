@@ -41,6 +41,8 @@ pub fn broad_host_metadata(BroadHostRun, Int32, Array[(String, @adapter.Physical
 
 pub fn broad_host_scan(BroadHostRun) -> @adapter.BroadScan
 
+pub fn broad_host_source_capture_document(BroadHostSourceCapture) -> String
+
 pub fn broad_host_source_capture_identity_matches(BroadHostSourceCapture, @execution_query.CapturedSourceRelationIdentity) -> Bool
 
 pub fn broad_host_source_capture_observation_cid(BroadHostSourceCapture) -> String?
@@ -118,6 +120,8 @@ pub fn native_host_retained_output(NativeHostRun, @acquisition.DuckDBNativeObser
 pub fn native_host_retained_source(NativeHostRun, @acquisition.DuckDBNativeObservation, Int32, Int32) -> Result[@execution_query.CapturedInputSource, @execution_query.CapturedSourceIssue]
 
 pub fn native_host_scan(NativeHostRun) -> @adapter.NativeScan
+
+pub fn native_host_source_capture_document(NativeHostSourceCapture) -> String
 
 pub fn native_host_source_capture_identity_matches(NativeHostSourceCapture, @execution_query.CapturedSourceRelationIdentity) -> Bool
 

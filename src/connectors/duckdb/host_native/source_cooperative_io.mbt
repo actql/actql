@@ -23,6 +23,7 @@ pub async fn read_cooperative_source(
   nonce : String,
   physical : @duckdb_host.CooperativeSourceRead,
   current : () -> Bool,
+  charge? : (Int64) -> Bool,
 ) -> Result[CooperativeSourceCapture, (CooperativeSourceFailure, () -> Bool)] noraise {
   let expected = @duckdb_host.configured_native_host_source(setup)
   if expected != (binding.source_ref, binding.source_contract_cid) {
@@ -47,6 +48,7 @@ pub async fn read_cooperative_source(
     physical,
     Native(run, limits),
     current,
+    charge?,
   )
   let close_run = () => {
     settled.val = false
@@ -115,6 +117,7 @@ pub async fn read_cooperative_broad_source(
   nonce : String,
   physical : @duckdb_host.CooperativeSourceRead,
   current : () -> Bool,
+  charge? : (Int64) -> Bool,
 ) -> Result[BroadSourceScan, (CooperativeSourceFailure, () -> Bool)] noraise {
   let expected = @duckdb_host.configured_broad_host_source(setup)
   if expected != (binding.source_ref, binding.source_contract_cid) {
@@ -139,6 +142,7 @@ pub async fn read_cooperative_broad_source(
     physical,
     Broad(run, limits.transport),
     current,
+    charge?,
   )
   let close_physical = match transport {
     Ok(close) => close
@@ -172,6 +176,7 @@ async fn read_cooperative_source_receipts(
   physical : @duckdb_host.CooperativeSourceRead,
   owner : SourceReceiptOwner,
   current : () -> Bool,
+  charge? : (Int64) -> Bool,
 ) -> Result[() -> Bool, (CooperativeSourceFailure, () -> Bool)] noraise {
   let failure : Ref[CooperativeSourceFailure?] = Ref(None)
   let report = (issue : CooperativeSourceFailure) => {
@@ -215,7 +220,7 @@ async fn read_cooperative_source_receipts(
       true
     },
     require_current,
-    { start: () => true, charge: _ => true, },
+    { start: () => true, charge: charge.unwrap_or(_ => true), },
   )
   if !settlement.completed || !(settlement.closed)() || failure.val is Some(_) {
     return Err((failure.val.unwrap_or(Transport), settlement.closed))

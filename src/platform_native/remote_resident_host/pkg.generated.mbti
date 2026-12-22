@@ -85,6 +85,8 @@ pub fn plan_resident_output(ResidentExecuted, @remote_journal.Journal, String, S
 
 pub fn plan_resident_retained_input_transfer(@remote_runtime.NativeRemoteRuntime, @run_publication_host.ClientRetainedInputProducer, @remote_site_protocol.RemoteRetainedInputIntent, @run_publication_host.ClientRetainedInputCurrent, @execution_site.ExecutionSite, live_destination_limits? : ResidentRetainedPlanDestinationLimits?) -> Result[@remote_site_protocol.RemoteRetainedInputPlan, ResidentRetainedTransferIssue]
 
+pub fn prepare_resident_borrowed_query(@host.CaptureConfiguration, @client_local_host.ClientInstalledDuckDBProfile, String, Int32, String, Int64, async (String, Int64, @adapter.TransportColumnLimits, @host.CooperativePhysicalBounds, async (async (@host.NativeSourceStatement, (String) -> Bool, (Int32, String) -> Bool) -> Bool noraise) -> Bool noraise, () -> Bool, @host.CooperativeSourceAccounting) -> @host.CooperativeSourceSettlement noraise, @physical_resources.Ledger?, String, () -> Bool, ResidentSourceTransportLoan) -> Result[ResidentSourceAcquisitionTask, ResidentSourceComputeIssue]
+
 pub fn prepare_resident_cancelled_receiver_cleanup(@remote_journal.Journal, @execution_site.ExecutionSite, @remote_resident_site.ResidentSiteDelegation, @run_publication_host.ClientRecordedSourceCleanup, @remote_site_protocol.DispatchRequest, @remote_site_protocol.RemoteRetainedInputIntent, @remote_site_protocol.RemoteRetainedInputPlan, @remote_transfer_journal.Journal, @filesystem.Root, @remote_standard_host.NativeRemoteStandardTransferBindingLimits, () -> Bool) -> Result[() -> Result[Unit, ResidentStoppedRetainedCleanupIssue], ResidentStoppedRetainedCleanupIssue]
 
 pub fn prepare_resident_catalog_query(Int32, ResidentSourceConfiguration, @query_planning.QueryRequirement, @client_local_host.ClientInstalledCaptureCapacity) -> Result[ResidentPhysicalSourceInput, ResidentSourceComputeIssue]
@@ -170,6 +172,16 @@ pub(all) enum ResidentAcceptance {
   Accepted(String, @remote_site_protocol.DispatchRequest)
   Refused(@remote_resident_site.ResidentDispatchRefusal)
   AlreadyStarted(String)
+}
+
+pub struct ResidentBorrowedQueryCapture {
+  source : () -> Result[@execution_query.CapturedInputSource, String]
+  matches : (@execution_query.CapturedSourceRelationIdentity) -> Bool
+  document : String
+  retain_task : (@physical_strategy_host.CapturedDAG, Int32) -> Bool
+  issue : (@host.NativeSourceEvidenceContext, @execution_query.CapturedSourceRelationIdentity, @actql/actql/run_publication.RunEvidenceValue, String, String, String) -> Result[@actql/actql/run_publication.RunEvidenceValue, String]
+  issue_wire : (@host.NativeSourceEvidenceContext, @execution_query.CapturedSourceRelationIdentity, @actql/actql/run_publication.RunEvidenceValue, String, String, String) -> Result[String, String]
+  close : () -> Bool
 }
 
 pub struct ResidentCompletedAttempt {
@@ -643,7 +655,7 @@ pub(all) enum ResidentLocalEffectCaptureIssue {
 type ResidentOpenedSourceInput
 pub fn ResidentOpenedSourceInput::close_acquisition(Self) -> Bool
 pub fn ResidentOpenedSourceInput::original_capture(Self, @physical_resources.Ledger) -> Result[(Int32, @execution_query.CapturedInputSource, @physical_resources.Holding), ResidentSourceComputeIssue]
-pub fn ResidentOpenedSourceInput::query_publication_evidence(Self, @execution_query.CapturedSourceRelationIdentity, @actql/actql/run_publication.RunEvidenceValue, String, String, String) -> Result[@actql/actql/run_publication.RunEvidenceValue, ResidentSourcePublicationObservationIssue]
+pub fn ResidentOpenedSourceInput::query_publication_evidence(Self, @execution_query.CapturedSourceRelationIdentity, @actql/actql/run_publication.RunEvidenceValue, String, String, String, context? : @host.NativeSourceEvidenceContext) -> Result[@actql/actql/run_publication.RunEvidenceValue, ResidentSourcePublicationObservationIssue]
 pub fn ResidentOpenedSourceInput::query_publication_limits(Self, @run_publication_host.PublicationOutputExportLimits) -> @run_publication_host.PublicationOutputExportLimits
 pub fn ResidentOpenedSourceInput::release_borrowed_capture(Self, @physical_resources.Ledger) -> Bool
 
@@ -842,6 +854,7 @@ pub fn ResidentSavedOutput::recover(Self, @publication_store.Store, @remote_tran
 type ResidentSourceAcquisitionTask
 pub fn ResidentSourceAcquisitionTask::acquire(Self) -> Result[ResidentOpenedSourceInput, (ResidentSourceComputeIssue, () -> Bool)]
 pub async fn ResidentSourceAcquisitionTask::acquire_cooperative(Self) -> Result[ResidentOpenedSourceInput, (ResidentSourceComputeIssue, () -> Bool)] noraise
+pub async fn ResidentSourceAcquisitionTask::capture_borrowed_query(Self) -> Result[ResidentBorrowedQueryCapture, (ResidentSourceComputeIssue, () -> Bool)] noraise
 
 type ResidentSourceCompute
 pub fn ResidentSourceCompute::bind_effect_preview_inputs(Self, @run_publication_host.ClientEffectRunMaterials, @physical_strategy_host.CapturedEffectInputs, @actql/actql/run_publication.PublicationContract, Int32, String, String, Array[@run_publication_host.ClientEffectLocalIdentity], @run_publication_host.ClientCapturedEffectPreviewLimits) -> Result[@physical_strategy_host.CapturedEffectPreviewInputs, @run_publication_host.ClientCapturedEffectPreviewIssue]
@@ -981,6 +994,11 @@ pub(all) enum ResidentSourceResultPublicationIssue {
   Unavailable
   Output(@host_native.NativeStandardRunPublicationIssue)
   Publication(@actql/actql/platform_native/run_publication.NativeCapturedRunPublicationPreparationIssue)
+}
+
+pub(all) struct ResidentSourceTransportLoan {
+  transfer_bytes : Int64
+  execution_bytes : Int64
 }
 
 pub(all) enum ResidentStoppedRetainedCleanupIssue {

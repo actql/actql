@@ -31,7 +31,7 @@ import type {LocalRetainedStore} from '../../../store-local/files.mjs';
 import type {BroadHostRuntime} from './broad-host-query.mjs';
 import type {HeldRetainedComputation, NativeHostRuntime} from './native-host-query.mjs';
 import type {OwnedResidentEnvironment, ResidentRuntime} from './resident-environment.mjs';
-import type {OwnedSourceCapture, SourceEvidenceOptions} from './source-evidence-original.mjs';
+import {ownedSourceCaptures, type SourceEvidenceOptions} from './source-evidence-original.mjs';
 import {sourceFieldsFrame as fieldsFrame, type SourceFields} from './source-acquisition.mjs';
 export {runManagedColumnStrategyHostCompute} from './managed-strategy-compute.mjs';
 export {encodeManagedColumnFrame,
@@ -153,7 +153,6 @@ const {openResidentStrategyEnvironment, importResidentStrategyInput} =
   residentStrategyEnvironment(loadRuntime, residentEnvironments, rows);
 export {openResidentStrategyEnvironment, importResidentStrategyInput};
 const retainedComputations = new WeakMap<object, HeldRetainedComputation>();
-const ownedSourceCaptures = new WeakMap<object, OwnedSourceCapture>();
 const runBroadHostQuery = createBroadHostQuery(loadRuntime, ownedSourceCaptures, rows, fieldsFrame);
 export {runBroadHostQuery};
 const runHostNativeQuery = createNativeHostQuery(loadRuntime, ownedSourceCaptures,
@@ -174,14 +173,6 @@ export async function issueNativeSourceEvidence(capture: unknown, options: Sourc
   return owned.issue(options);
 }
 
-
-// Only the original physical capture can prepare this nominal evidence. The
-// existing wire-returning entry above keeps its compatibility behavior.
-export async function prepareNativeSourceEvidenceOriginal(capture: unknown, options: SourceEvidenceOptions) {
-  const owned = ownedSourceCaptures.get(capture as object);
-  if (owned === undefined) throw new DuckDBTransportError('UnknownSourceCapture');
-  return owned.prepare(options);
-}
 
 function logicalComparisonAccounting(values: unknown) {
   if (values == null) return Object.freeze({

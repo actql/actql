@@ -276,6 +276,15 @@ pub fn capture_broad_host_source(
 }
 
 ///|
+pub fn broad_host_source_capture_document(
+  capture : BroadHostSourceCapture,
+) -> String {
+  @encode.document_text(
+    @duckdb_query.duckdb_broad_observation_document(capture.observation),
+  )
+}
+
+///|
 pub fn broad_host_source_capture_source(
   capture : BroadHostSourceCapture,
 ) -> Result[@query.CapturedInputSource, @query.CapturedSourceIssue] {
