@@ -1,6 +1,7 @@
 import {generateKeyPairSync, createPrivateKey, createPublicKey, randomUUID, randomBytes} from 'node:crypto';
 import {mkdir, open, lstat, type FileHandle} from 'node:fs/promises';
 import {join} from 'node:path';
+import {mockAccountDirectory} from './canonical-host-root.mjs';
 import {canonicalJson, contentCid, bytesCid} from './local-account-config.mjs';
 import {readBoundedConfigurationUtf8} from './source-profile-json.mjs';
 import {checked} from '../host-common/runtime-result.mjs';
@@ -10,7 +11,6 @@ import {runtimeField, runtimeTupleFromFields} from '../host-common/compiler-bind
 import type {createAccountConstruction} from './account-construction.mjs';
 import type {loadExecutionAuthorizationRuntime} from './authorization.mjs';
 
-export const mockAccountDirectory = 'mock-account';
 
 type Construction = ReturnType<typeof createAccountConstruction>;
 type Frame = ReturnType<Construction['begin']>;

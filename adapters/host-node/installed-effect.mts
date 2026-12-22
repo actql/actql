@@ -16,12 +16,12 @@ import {readFile} from 'node:fs/promises';
 import {userInfo} from 'node:os';
 import {isAbsolute, join, resolve} from 'node:path';
 import {canonicalJson} from './local-account-config.mjs';
-import {originalInitialControlClose, retainInstalledHostInitializationFailure} from './installed-host-cleanup.mjs';
+import {retainInstalledHostInitializationFailure} from './installed-host-cleanup.mjs';
 import {hasCanonicalHostDatabase} from './canonical-host-root.mjs';
 import {selectInstalledHostEnvironment, snapshotHostCapacityPolicy,
   snapshotHostLookupExecutionPolicy} from './installed-host-policy.mjs';
 import {installedHostRuntimeUrl, loadInstalledHostRuntime, localStateRoot,
-  prepareConnectorPublicationRoot, prepareOrdinaryHostJournal} from './ordinary-host-journal.mjs';
+  prepareConnectorPublicationRoot, withConnectorPublicationRoot} from './connector-publication-root.mjs';
 import {readSourceProfileJson, installedRuntimeBundleCid, captureConfigurationReaders} from './source-profile-json.mjs';
 import {composeInstalledEffects, installedUpdateTargets, validPluralEffectPaths}
   from './installed-effect-inventory.mjs';
@@ -251,19 +251,8 @@ export async function publishInstalledEffect({effectProfilePath, directory,
   }
   if (!hasCanonicalHostDatabase(root)) return publish(await prepareConnectorPublicationRoot(root, profilePath));
 
-  const host = {};
-  const journal = prepareOrdinaryHostJournal({host, installation: {root}, generation: host});
-  const closeJournal = originalInitialControlClose(journal);
-  try {
-    const moon = await loadInstalledHostRuntime();
-    await journal.openRetainedPublicationJournal(moon, principalId);
-    const published = await publish(moon);
-    journal.assertInitializationCurrent();
-    await closeJournal();
-    return published;
-  } catch (cause) {
-    throw await retainInstalledHostInitializationFailure(cause, {journal, closeJournal});
-  }
+  return withConnectorPublicationRoot(root, profilePath, principalId,
+    async () => publish(await loadInstalledHostRuntime()));
 }
 
 export async function publishInstalledEffectProfile(path: unknown, {root, principalId,

@@ -1,6 +1,6 @@
-import {join, resolve} from 'node:path';
-import {homedir, tmpdir} from 'node:os';
-import {lstatSync, opendirSync} from 'node:fs';
+import {join} from 'node:path';
+import {tmpdir} from 'node:os';
+import {lstatSync} from 'node:fs';
 import {prepareCanonicalLocalPublicationOwnership,
   closePreparedLocalPublicationStoreOwnership, assertOriginalPreparedLocalPublicationStoreOwnership}
   from '../store-local/prepared-publication-store-ownership.mjs';
@@ -9,50 +9,12 @@ import {openFreshOrdinaryValuesState, openOrdinaryValuesState} from './ordinary-
 import {prepareCanonicalStandardAccount} from './ordinary-local-account.mjs';
 import {openOrdinaryValuesPublisher} from './ordinary-values-publication-owner.mjs';
 import {localProjectFilesystem} from './local-files-native.mjs';
-import {localSqliteFormat} from '../store-local/local-sqlite-format.generated.mjs';
 import recipeModule from './host-journal-service-recipe.cjs';
 import {observeInstalledAccountBinding} from './local-account-config.mjs';
-import {admitFreshCanonicalHostRoot, inspectFreshCanonicalHostRoot, loadCanonicalRootAdmission, noAccountOriginal,
+import {noAccountOriginal, prepareCanonicalRoot as stageCanonicalRoot,
   type CanonicalRootRoster} from './canonical-host-root.mjs';
 import {selectNodeRetainedHttpsCheckpointSubject, selectNodeValuesAccountSubject,
   type NodeValuesInstalledPolicy} from './client-values-journal-adoption.mjs';
-
-import {nodeStartupStateRoot} from '../../packages/client-wire/index.mjs';
-import {originalInitialControlClose, retainInstalledHostInitializationFailure} from './installed-host-cleanup.mjs';
-
-export const installedHostRuntimeUrl = new URL('../../_build/js/release/build/' +
-  'connectors_builtin_node/connectors_builtin_node.js', import.meta.url);
-
-export function loadInstalledHostRuntime() {
-  return import(installedHostRuntimeUrl.href);
-}
-
-export function localStateRoot() {
-  const supplied = process.env.ACTQL_LOCAL_STATE_DIR;
-  const root = nodeStartupStateRoot(supplied !== undefined, supplied ?? '',
-    path => resolve(path), relative => resolve(join(homedir(), relative)));
-  if (root === null) throw new TypeError('InvalidLocalStateDirectory');
-  return root;
-}
-
-// Connector publication prepares the canonical root. Host startup adopts the
-// Account and private evidence key when it opens the Run Journal.
-export async function prepareConnectorPublicationRoot(root: string, profilePath: unknown) {
-  const host = {};
-  const journal = prepareOrdinaryHostJournal({host, installation: {root}, generation: host});
-  const closeJournal = originalInitialControlClose(journal);
-  try {
-    const files = typeof profilePath === 'string' ? [profilePath] : [];
-    if (await journal.prepareCanonicalRoot({kind: 'configured', files}) !== 'fresh') {
-      throw Object.assign(new Error('UnknownHostRootFormat'), {code: 'UnknownHostRootFormat'});
-    }
-    journal.assertInitializationCurrent();
-    await closeJournal();
-    return await loadInstalledHostRuntime();
-  } catch (cause) {
-    throw await retainInstalledHostInitializationFailure(cause, {journal, closeJournal});
-  }
-}
 
 export type HostJournalOriginals = Readonly<{
   host: object;
@@ -113,8 +75,6 @@ type OrdinaryJournalView = Readonly<{
   assertCurrent(): undefined;
   close(): Promise<CloseState>;
   prepareCanonicalRoot(roster?: CanonicalRootRoster): Promise<CanonicalRootAdmission>;
-  openRetainedPublicationJournal(moon: Parameters<ValuesState['publisher']['readRetainedProjectSource']>[0],
-    principal: string): Promise<void>;
   openCanonicalValuesInstallation(options: unknown, source: ValuesSource,
     epochOptions?: ValuesEpochOptions,
     accountConstruction?: Parameters<typeof prepareCanonicalStandardAccount>[3]): Promise<ValuesInstallation>;
@@ -126,12 +86,6 @@ type OrdinaryJournalView = Readonly<{
 const installations = new WeakMap<object, Readonly<{
   originals: HostJournalOriginals; view: OrdinaryJournalView;
 }>>();
-
-function emptyDirectory(path: string) {
-  const entries = opendirSync(path, {bufferSize: 1});
-  try {return entries.readSync() === null;}
-  finally {entries.closeSync();}
-}
 
 function valuesPolicy(journal: ValuesJournal, moon: unknown) {
   return journal.withPublisherInstallation(moon, (_, policy) => {
@@ -358,30 +312,13 @@ export function prepareOrdinaryHostJournal(originals: HostJournalOriginals, asse
     if (openingFlight !== undefined) {
       return Promise.reject(new TypeError('ForeignInstalledHostJournal'));
     }
-    canonicalRootFlight = Promise.resolve().then(async () => {
-      const {stateDirectory} = localSqliteFormat.storeLocation;
-      const directory = join(root, stateDirectory);
-      await rejectLegacyHostControlRoot(root);
-      const admission = await loadCanonicalRootAdmission();
-      current();
-      const before = lstatSync(directory, {throwIfNoEntry: false});
-      if (before === undefined || !before.isDirectory() || emptyDirectory(directory)) {
-        inspectFreshCanonicalHostRoot(root, stateDirectory, before !== undefined, roster, admission);
-      }
-      await retainOwnership();
-      current();
-      await rejectLegacyHostControlRoot(root);
-      current();
-      const selected = lstatSync(directory, {bigint: true, throwIfNoEntry: false});
-      if (selected !== undefined && !selected.isDirectory()) noAccountOriginal();
-      if (selected === undefined || emptyDirectory(directory)) {
-        admitFreshCanonicalHostRoot(root, stateDirectory, selected !== undefined,
-          roster, ownership!, admission, current);
-        current();
-        if (selected !== undefined) emptyState = {device: selected.dev, inode: selected.ino};
-        return 'fresh';
-      }
-      return 'retained';
+    canonicalRootFlight = Promise.resolve().then(() =>
+      stageCanonicalRoot(root, roster, async () => {
+        await retainOwnership();
+        return ownership!;
+      }, current, rejectLegacyHostControlRoot)).then(selected => {
+      if (selected.kind === 'fresh') emptyState = selected.emptyState;
+      return selected.kind;
     });
     return canonicalRootFlight;
   }
@@ -470,15 +407,6 @@ export function prepareOrdinaryHostJournal(originals: HostJournalOriginals, asse
   }
 
   const view: OrdinaryJournalView = Object.freeze({assertCurrent: current, close, prepareCanonicalRoot,
-    async openRetainedPublicationJournal(moon, principal) {
-      if (await prepareCanonicalRoot() !== 'retained') noAccountOriginal();
-      const state = openValuesState(false, moon);
-      state.publisher.readRetainedProjectSource(moon, selectNodeValuesAccountSubject(moon, principal));
-      const authority = state.publisher.selectStoreAuthority(moon, principal);
-      await openSelectedValuesJournal(() => state.openRetainedPublicationJournal(moon, journalRecipe()));
-      (await state.publisher.prepareContentEvidenceKey(moon, authority)).fill(0);
-      current();
-    },
     openCanonicalValuesInstallation(options: unknown, source: ValuesSource,
         epochOptions?: ValuesEpochOptions, construction?: Parameters<typeof prepareCanonicalStandardAccount>[3]) {
       return openCanonicalInstallation(options, source, epochOptions, construction);

@@ -397,6 +397,7 @@ fn open_installed_local_runtime(
   site_limits~ : @resources.LedgerLimits? = None,
   initialize_https~ : (String, String, String)? = None,
   fresh_at~ : String? = None,
+  connector_publication~ : String? = None,
 ) -> Result[InstalledLocalRuntime, InstalledLocalRuntimeFailure] {
   let crypto = match @local_crypto.bind_local_crypto(crypto) {
     Ok(library) => library
@@ -467,6 +468,7 @@ fn open_installed_local_runtime(
       configured_https,
       initialize_https~,
       fresh_at~,
+      connector_publication~,
     ) {
     Ok(_) => Ok(original)
     Err(primary) => {
@@ -488,26 +490,29 @@ fn InstalledLocalRuntime::open(
   https : InstalledLocalConfiguredHttps?,
   initialize_https~ : (String, String, String)? = None,
   fresh_at~ : String? = None,
+  connector_publication~ : String? = None,
 ) -> Result[Unit, InstalledLocalRuntimeIssue] {
   guard self.read.originals() is Some((host, read, pair)) else {
     return Err(Runtime(OriginalReadUnavailable))
   }
-  let opened = @installed_host.open_native_local_packaged_runtime_in_original_read(
-    Some((host, read)),
-    selection.root,
-    selection.source,
-    selection.platform,
-    selection.manifest,
-    selection.diagnostic_ceiling,
-    original_resources=Some(pair),
-    root_primitives=self.root_primitives,
-  )
-  match opened {
-    Ok(runtime) => self.runtime = Some(runtime)
-    Err(Refused(issue)) => return Err(Runtime(issue))
-    Err(Pending(runtime, issue)) => {
-      self.runtime = Some(runtime)
-      return Err(Runtime(issue))
+  if connector_publication is None {
+    let opened = @installed_host.open_native_local_packaged_runtime_in_original_read(
+      Some((host, read)),
+      selection.root,
+      selection.source,
+      selection.platform,
+      selection.manifest,
+      selection.diagnostic_ceiling,
+      original_resources=Some(pair),
+      root_primitives=self.root_primitives,
+    )
+    match opened {
+      Ok(runtime) => self.runtime = Some(runtime)
+      Err(Refused(issue)) => return Err(Runtime(issue))
+      Err(Pending(runtime, issue)) => {
+        self.runtime = Some(runtime)
+        return Err(Runtime(issue))
+      }
     }
   }
   let retained = @installed_host.prepare_native_local_retained_product_opening(
@@ -520,9 +525,14 @@ fn InstalledLocalRuntime::open(
     0L,
     journal_open~,
     root_primitives=self.root_primitives,
-    shared=true,
+    shared=connector_publication is None,
   )
   self.retained = Some(retained)
+  if connector_publication is Some(principal) {
+    return retained
+      .admit_connector_publication(principal, clear_connector_publication_key)
+      .map_err(issue => Adoption(issue))
+  }
   if initialize_https is Some((parent, name, at)) {
     guard https is Some(https) else { return Err(Adoption(InvalidInput)) }
     let scope = https.scope(selection.state_parent)
@@ -928,6 +938,7 @@ fn open_installed_local_packaged_sdk(
   initialize_https~ : (String, String, String)? = None,
   mock_project~ : (String, () -> String)? = None,
   fresh_at~ : String? = None,
+  connector_publication~ : String? = None,
 ) -> Result[InstalledLocalRuntime, InstalledLocalRuntimeFailure] {
   let metadata = @json.parse(artifact) catch {
     _ => return Err(opening_refused(Runtime(InvalidManifest)))
@@ -1011,7 +1022,87 @@ fn open_installed_local_packaged_sdk(
     site_limits=Some(site_limits),
     initialize_https~,
     fresh_at~,
+    connector_publication~,
   )
+}
+
+///|
+extern "js" fn clear_connector_publication_key(key : Bytes) -> Unit = "(key) => { key.fill(0) }"
+
+///|
+fn retained_connector_publication_refusal(
+  refusal : InstalledLocalOpeningRefusal,
+) -> InstalledLocalOpeningRefusal {
+  let code = match refusal.cause {
+    Adoption(SourceChanged | AccountChangedInPlace | ForeignAccount) =>
+      "LocalAccountJournalOriginalChanged"
+    Adoption(ContentEvidenceKeyUnavailable) => "PrivateEvidenceKeyUnavailable"
+    Adoption(PublicationBootstrap(@local_store.InvalidConfiguration)) =>
+      "MoonBitHostFailure"
+    _ => refusal.code
+  }
+  { ..refusal, code, }
+}
+
+///|
+#export_name("clientOpenRetainedConnectorPublication")
+pub fn client_open_retained_connector_publication(
+  artifact : String,
+  directory : String,
+  principal : String,
+  filesystem : @local_filesystem.LocalRootPrimitives,
+  crypto : @local_crypto.LocalCryptoPrimitives,
+  journal_open : @installed_host.NativeLocalJournalOpen,
+) -> Result[InstalledLocalRuntime, InstalledLocalRuntimeFailure] {
+  guard @client.client_local_preparation_initial_limits(
+      @client.client_local_resource_policy(),
+    )
+    is Some(request_limits) else {
+    return Err(opening_refused(Adoption(ConfigurationLimit)))
+  }
+  open_installed_local_packaged_sdk(
+    "",
+    artifact,
+    directory,
+    "",
+    {
+      profile: AdoptedInstallation,
+      source_profile: None,
+      capacity_policy: None,
+      request_limits,
+      source_free_max_work: None,
+      registered_sdk: false,
+    },
+    filesystem,
+    crypto,
+    journal_open,
+    None,
+    connector_publication=Some(principal),
+  ).map_err(issue => {
+    match issue {
+      Refused(refusal) =>
+        Refused(retained_connector_publication_refusal(refusal))
+      CleanupPending(runtime, refusal, cleanup) =>
+        CleanupPending(
+          runtime,
+          retained_connector_publication_refusal(refusal),
+          cleanup,
+        )
+    }
+  })
+}
+
+///|
+#export_name("clientCheckRetainedConnectorPublication")
+pub fn client_check_retained_connector_publication(
+  original : InstalledLocalRuntime,
+) -> Result[Unit, InstalledLocalRuntimeIssue] {
+  guard original.retained is Some(retained) else {
+    return Err(Adoption(CustodyLost))
+  }
+  retained
+  .check_connector_publication_current()
+  .map_err(issue => Adoption(issue))
 }
 
 ///|

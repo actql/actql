@@ -3795,6 +3795,8 @@ pub(all) struct NativeLocalResultDeliveryGeometry {
 }
 
 type NativeLocalRetainedProductOpening
+pub fn NativeLocalRetainedProductOpening::admit_connector_publication(Self, String, (Bytes) -> Unit) -> Result[Unit, NativeLocalAdoptionIssue]
+pub fn NativeLocalRetainedProductOpening::check_connector_publication_current(Self) -> Result[Unit, NativeLocalAdoptionIssue]
 pub fn NativeLocalRetainedProductOpening::close(Self) -> Result[Unit, NativeLocalAdoptionIssue]
 pub fn NativeLocalRetainedProductOpening::has_operator_http_effect(Self) -> Bool
 pub fn NativeLocalRetainedProductOpening::has_operator_site(Self) -> Bool

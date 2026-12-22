@@ -234,15 +234,6 @@ function openSelectedOrdinaryValuesState(root: string, native: unknown, publicat
         requireInstalledPolicy);
       return journal;
     },
-    openRetainedPublicationJournal(moon: unknown, recipe: JournalRecipe): NodeValuesJournal {
-      if (kind !== 'retained' || journal !== undefined || project === undefined ||
-          selectedAccount?.journalStartupKind !== 'retained') return fail();
-      // Connector publication verifies the physical installation and its
-      // retained Account and settings. Run policy is selected by Host startup.
-      journal = openOrdinaryValuesJournal(moon, root, publicationOwner, state, project, selectedAccount, recipe);
-      journal.planContentEvidenceStartup(false);
-      return journal;
-    },
     close: lease.close,
   });
 }

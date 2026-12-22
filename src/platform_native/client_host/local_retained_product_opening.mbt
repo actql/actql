@@ -38,6 +38,7 @@ struct NativeLocalRetainedProductOpening {
   mut sdk_adoption_started : Bool
   mut configured_https_policy : @host.ClientLocalNodeValuesInstalledPolicy?
   mut configured_https_operator : (String, String, String)?
+  mut publication_store : NativeLocalConfigurationSelection?
 }
 
 ///|
@@ -79,6 +80,7 @@ pub fn prepare_native_local_retained_product_opening(
     sdk_adoption_started: false,
     configured_https_policy: None,
     configured_https_operator: None,
+    publication_store: None,
   }
 }
 
@@ -387,6 +389,7 @@ fn[T] NativeLocalRetainedProductOpening::observe_product(
     @host.ClientLocalRetainedProductSettings,
   ) -> Result[T, NativeLocalAdoptionIssue],
   configured_https~ : Bool = false,
+  prepare_publication~ : (() -> Result[Unit, NativeLocalAdoptionIssue])? = None,
 ) -> Result[T, NativeLocalAdoptionIssue] {
   if self.attempted {
     return Err(CustodyLost)
@@ -396,7 +399,14 @@ fn[T] NativeLocalRetainedProductOpening::observe_product(
     let resources = self.resources
     let physical = retained_product_value(
       resources.stage(@arena.HostRead, () => {
-        self.observe_physical(configured_https)
+        self
+        .observe_physical(configured_https)
+        .bind(physical => {
+          match prepare_publication {
+            Some(prepare) => prepare().map(_ => physical)
+            None => Ok(physical)
+          }
+        })
       }),
     )
     self.physical = Some(physical)
@@ -481,10 +491,13 @@ fn[T] NativeLocalRetainedProductOpening::observe_product(
                 manifest,
               ).map_err(_ => CustodyLost),
             )
-            if !configured_https &&
-              role is @host.SdkProduct(_) &&
-              physical.account.bootstrap_profile() ==
-              Some(@authorization.local_standard_profile_identity()) {
+            if prepare_publication is Some(_) ||
+              (
+                !configured_https &&
+                role is @host.SdkProduct(_) &&
+                physical.account.bootstrap_profile() ==
+                Some(@authorization.local_standard_profile_identity())
+              ) {
               // A retained Standard installation may open its original
               // checkpoint key only after the issuer completed key startup.
               let target = @host.ReadKey({
@@ -515,6 +528,127 @@ fn[T] NativeLocalRetainedProductOpening::observe_product(
   } catch {
     RetainedProductOpeningStop(issue) => Err(issue)
   }
+}
+
+///|
+fn NativeLocalRetainedProductOpening::select_connector_publication_store(
+  self : Self,
+  principal : String,
+) -> Result[
+  (NativeLocalConfigurationSelection, String),
+  NativeLocalAdoptionIssue,
+] {
+  let owner = self.acquisition
+  guard owner.source_root is Some(source) else { return Err(CustodyLost) }
+  let roles = @host.client_local_product_sdk_settings()
+  let results = @host.client_local_publication_results_directory()
+  select_native_local_configuration(
+    source,
+    roles.account,
+    // Explicit retained publication selects the existing connector roster.
+    roles.file_names(include_file_read=false),
+    Some(self.parent_path + "/" + results),
+    self.crypto,
+    custody=Some(owner),
+    root_opening=CurrentOriginalReadRoots(
+      self.diagnostic_ceiling,
+      self.root_primitives,
+    ),
+    construction=Some(value => {
+      self.resources.prepare_account_construction(value)
+    }),
+  ).bind(settings => {
+    guard settings.files.iter().find_first(file => file.name == roles.store)
+      is Some(store) else {
+      return Err(CustodyLost)
+    }
+    @host.client_local_product_store_authority_for_original(
+      self.parent_path + "/source",
+      principal,
+      store.body,
+    )
+    .map(authority => (settings, authority))
+    .map_err(_ => PublicationBootstrap(@publication_store.InvalidConfiguration))
+  })
+}
+
+///|
+/// An explicit Effect publication holds the retained Journal and Store without
+/// starting an SDK transport, selecting a Run policy, or initializing a key.
+pub fn NativeLocalRetainedProductOpening::admit_connector_publication(
+  self : Self,
+  principal : String,
+  clear_key : (Bytes) -> Unit,
+) -> Result[Unit, NativeLocalAdoptionIssue] {
+  let mut selected : (NativeLocalConfigurationSelection, String)? = None
+  self
+  .observe_product(
+    (queries, _, installation, manifest, _) => {
+      guard selected is Some((settings, authority)) &&
+        settings.manifest == manifest else {
+        return Err(SourceChanged)
+      }
+      queries
+      .check_retained_configuration(settings, None)
+      .map(_ => (installation, settings, authority))
+    },
+    prepare_publication=Some(() => {
+      self
+      .select_connector_publication_store(principal)
+      .map(store => selected = Some(store))
+    }),
+  )
+  .bind(original => {
+    let (installation, settings, authority) = original
+    let owner = self.acquisition
+    guard owner.parent is Some(parent) else { return Err(CustodyLost) }
+    self.resources.stage(@arena.HostRead, () => {
+      open_native_retained_standard_content_evidence_key(
+        parent,
+        installation,
+        authority,
+        self.crypto,
+        Some(owner),
+      ).map(key => {
+        clear_key(key)
+        self.publication_store = Some(settings)
+      })
+    })
+  })
+  .bind(_ => self.check_connector_publication_current())
+}
+
+///|
+pub fn NativeLocalRetainedProductOpening::check_connector_publication_current(
+  self : Self,
+) -> Result[Unit, NativeLocalAdoptionIssue] {
+  guard self.publication_store is Some(settings) &&
+    self.physical is Some(original) &&
+    self.acquisition.source_root is Some(source) else {
+    return Err(CustodyLost)
+  }
+  self.resources.stage(@arena.HostRead, () => {
+    let source_name = @host.client_local_product_sdk_settings().account
+    let (account, generation) = match
+      local_account_read(
+        source,
+        source_name,
+        Some(original.source_generation.size),
+        Some(value => self.resources.prepare_account_construction(value)),
+      ) {
+      Ok(value) => value
+      Err(issue) => return Err(issue)
+    }
+    guard generation == original.source_generation &&
+      account == original.account_original &&
+      original.state.verify_generation(
+        @host.client_local_journal_database_filename(),
+        original.database,
+      ) else {
+      return Err(SourceChanged)
+    }
+    settings.check_source(source)
+  })
 }
 
 ///|

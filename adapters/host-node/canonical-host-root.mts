@@ -4,7 +4,8 @@ import {assertNodeStoreOwnerFormat, isNodeStoreOwnerArtifact} from '../host-comm
 import {captureOriginalLocalExecutionOwner}
   from '../store-local/prepared-publication-store-ownership.mjs';
 import {localSqliteFormat} from '../store-local/local-sqlite-format.generated.mjs';
-import {mockAccountDirectory} from './ordinary-mock-account.mjs';
+
+export const mockAccountDirectory = 'mock-account';
 
 export type CanonicalRootRoster = Readonly<{
   kind?: never; accountDirectory: typeof mockAccountDirectory;
@@ -77,4 +78,36 @@ export function admitFreshCanonicalHostRoot(root: string, stateDirectory: string
   current();
   captureOriginalLocalExecutionOwner(ownership);
   requireFreshCanonicalHostEntries(root, stateDirectory, hasState, roster, admission, join(root, 'publication'), true);
+}
+
+
+// Stage only the physical root and the existing Store exclusion. The caller
+// owns the acquired exclusion, including on refusal after acquisition.
+export async function prepareCanonicalRoot(root: string, roster: CanonicalRootRoster | undefined,
+  retainOwnership: () => Promise<object>, current: () => undefined,
+  rejectLegacy: (root: string) => Promise<void>) {
+  const {stateDirectory} = localSqliteFormat.storeLocation;
+  const directory = join(root, stateDirectory);
+  const empty = () => readEntries(directory, read => read() === null);
+  await rejectLegacy(root);
+  const admission = await loadCanonicalRootAdmission();
+  current();
+  const before = lstatSync(directory, {throwIfNoEntry: false});
+  if (before === undefined || !before.isDirectory() || empty()) {
+    inspectFreshCanonicalHostRoot(root, stateDirectory, before !== undefined, roster, admission);
+  }
+  const ownership = await retainOwnership();
+  current();
+  await rejectLegacy(root);
+  current();
+  const selected = lstatSync(directory, {bigint: true, throwIfNoEntry: false});
+  if (selected !== undefined && !selected.isDirectory()) noAccountOriginal();
+  if (selected === undefined || empty()) {
+    admitFreshCanonicalHostRoot(root, stateDirectory, selected !== undefined,
+      roster, ownership, admission, current);
+    current();
+    return {kind: 'fresh' as const, emptyState: selected === undefined
+      ? undefined : {device: selected.dev, inode: selected.ino}};
+  }
+  return {kind: 'retained' as const};
 }

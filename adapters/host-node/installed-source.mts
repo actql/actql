@@ -38,7 +38,7 @@ import {createHash, randomUUID} from 'node:crypto';
 import {isAbsolute, resolve} from 'node:path';
 import {userInfo} from 'node:os';
 import {installedHostRuntimeUrl as runtimeUrl, localStateRoot, prepareConnectorPublicationRoot}
-  from './ordinary-host-journal.mjs';
+  from './connector-publication-root.mjs';
 import {canonicalJson, contentCid} from './local-account-config.mjs';
 import {retainInstalledHostInitializationFailure, retainInstalledHostRuntimeFailure}
   from './installed-host-cleanup.mjs';

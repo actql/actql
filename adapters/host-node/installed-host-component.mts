@@ -1,4 +1,4 @@
-import {createHash} from 'node:crypto';
+import {createHash, randomBytes} from 'node:crypto';
 import {registerHooks} from 'node:module';
 import packageCustody from './initial-control-package-custody.cjs';
 
@@ -29,4 +29,14 @@ export async function loadInstalledHostComponent<Runtime>() {
   } finally {
     hooks.deregister();
   }
+}
+
+type InstantiableHost = Readonly<{instantiate(inputs: {hashSeed: number}): unknown}>;
+let installedHostModule: ReturnType<typeof loadInstalledHostComponent<InstantiableHost>> | undefined;
+
+// Every original gets the same staged component and its own physical seed.
+export async function instantiateInstalledNodeHost<Host>() {
+  const {module, componentCid, assertCurrent} = await (installedHostModule ??= loadInstalledHostComponent<InstantiableHost>());
+  assertCurrent?.();
+  return {host: module.instantiate({hashSeed: randomBytes(4).readInt32LE()}) as Host, componentCid};
 }

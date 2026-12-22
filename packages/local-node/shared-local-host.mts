@@ -1,5 +1,4 @@
 import {readFile} from 'node:fs/promises';
-import {randomBytes} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
 import {homedir} from 'node:os';
 import {resolve} from 'node:path';
@@ -104,21 +103,12 @@ function requireHostOperationReply<T>(reply: MoonResult<T, string | OperationIss
     new ClientError(code, {cause, status: clientErrorHttpStatus(code)}));
 }
 
-type HostModule = {instantiate(inputs: {hashSeed: number}): unknown};
 type HostComponent = typeof import('../../adapters/host-node/installed-host-component.mjs');
-let installedHostModule: ReturnType<typeof loadOriginalHostModule> | undefined;
 
-async function loadOriginalHostModule() {
-  const boundary = new URL('./adapters/host-node/installed-host-component.mjs', import.meta.url);
-  const {loadInstalledHostComponent}: HostComponent = await import(boundary.href);
-  return loadInstalledHostComponent<HostModule>();
-}
-
-// Each Host instantiates the same loaded module with its own hash seed.
 export async function loadInstalledNodeHostAbi<Host>() {
-  const {module, componentCid, assertCurrent} = await (installedHostModule ??= loadOriginalHostModule());
-  assertCurrent?.();
-  return {host: module.instantiate({hashSeed: randomBytes(4).readInt32LE()}) as Host, componentCid};
+  const boundary = new URL('./adapters/host-node/installed-host-component.mjs', import.meta.url);
+  const {instantiateInstalledNodeHost}: HostComponent = await import(boundary.href);
+  return instantiateInstalledNodeHost<Host>();
 }
 
 export async function loadInstalledNodeRuntimeOriginals() {
