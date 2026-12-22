@@ -210,8 +210,9 @@ export async function acceptInstalledNativeCli(directory: string) {
       await mkdir(dirname(target), {recursive: true});
       await copyFile(join(repository, relative), target);
     }
-    await run(process.execPath, ['scripts/fixtures/packed-native-checkpoint-handoff.mjs', launcher],
-      {cwd: host});
+    const effectSetup = join(repository, 'scripts/fixtures/native-github-effect-inventory-adoption.mjs');
+    await run(process.execPath, ['scripts/fixtures/packed-native-checkpoint-handoff.mjs', launcher, effectSetup],
+      {cwd: host, env: {...env, ACTQL_TEST_NATIVE_LOCAL_CLI: process.env.ACTQL_TEST_NATIVE_LOCAL_CLI}});
     const checkpointHandoff = JSON.parse(await readFile(join(host, 'native-checkpoint-handoff.json'), 'utf8'));
     const sharedSource = [];
     for (const scenario of sharedHostSourceScenarios) {

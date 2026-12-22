@@ -2,7 +2,7 @@
 // The fixture signer builds an answer only; the CLI must submit it first.
 import assert from 'node:assert/strict';
 import {execFile} from 'node:child_process';
-import {mkdtemp, rm, writeFile} from 'node:fs/promises';
+import {mkdtemp, realpath, rm, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {dirname, join} from 'node:path';
 import {promisify} from 'node:util';
@@ -11,10 +11,9 @@ import {publishEffect} from '@actql/local-node';
 import {openInstalledRemoteHttpHost} from '@actql/local-node/http-host';
 import {runInstalledEffectInventoryAcceptance} from './installed-effect-inventory-acceptance.mjs';
 
-const launcher = process.argv[2];
-assert(launcher);
-const library = process.argv[3] ?? 'libcurl.so.4';
-const handoff = await mkdtemp(join(tmpdir(), 'actql-checkpoint-handoff-'));
+const [launcher, setup, library = 'libcurl.so.4'] = process.argv.slice(2);
+assert(launcher && setup, 'Supply the Native launcher and checkout adopter fixture');
+const handoff = await mkdtemp(join(await realpath(tmpdir()), 'actql-checkpoint-handoff-'));
 const run = promisify(execFile);
 try {
   await writeFile(join(handoff, 'connection.json'), JSON.stringify({
@@ -28,15 +27,14 @@ try {
     return (await run(launcher, ['--mode', 'remote', '--endpoint', endpoint,
       '--connection-root', handoff, '--connection-file', 'connection.json',
       '--token-root', handoff, '--token-file', tokenFile, '--http-library', library,
-      // The shared test listener authenticates the two distinct Account roles
-      // with fixture bearer tokens. The CLI requires certificate file options
-      // even when this listener does not require a client certificate.
+      // The CLI requires certificate options even when this listener does not
+      // use mTLS. Observation and resolution use their distinct bearer tokens.
       '--ca', caPath, '--cert', join(dirname(caPath), 'resource.crt'),
       '--key', join(dirname(caPath), 'resource.key'), ...args],
     {cwd: handoff, timeout: 30_000, maxBuffer: 64 * 1024})).stdout;
   }
   const result = await runInstalledEffectInventoryAcceptance({connect, publishEffect,
-    openInstalledRemoteHttpHost, profile: 'cli-handoff', cliHandoff: {
+    openInstalledRemoteHttpHost, program: 'reviewer-handoff', setup, cliHandoff: {
       sign: (checkpoint, signer) => signCheckpointAnswer(checkpoint, 'approved', signer),
       async resolve({answer, ...options}) {
         if (wire === undefined) {
@@ -54,7 +52,12 @@ try {
         return stdout.trimEnd().split('\n').map(line => JSON.parse(line));
       },
     }});
-  await writeFile('native-checkpoint-handoff.json', JSON.stringify(result, null, 2) + '\n',
+  assert.ok(result.result);
+  assert.deepEqual(result.result.decisions, ['committed', 'duplicate']);
+  assert.equal(result.result.cliStatus, 'waiting_checkpoint');
+  assert.equal(result.result.cliColdRead, true);
+  assert.deepEqual(result.providerSends, [1, 0]);
+  await writeFile('native-checkpoint-handoff.json', JSON.stringify(result.result, null, 2) + '\n',
     {flag: 'wx', mode: 0o600});
 } finally {
   await rm(handoff, {recursive: true, force: true});

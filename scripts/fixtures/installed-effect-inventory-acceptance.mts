@@ -1,590 +1,460 @@
-// Shared source/packed acceptance. The only supplied production ports are
-// the public Client, installed HTTP Host, and Effect publication APIs. The
-// fixtures below answer HTTPS as GitHub; they replace no execution owner.
+// An adopted HTTPS Host and independent GitHub HTTPS responder exercise the
+// same signed Effect lifecycle in source, packed, OTel, and CLI consumers.
 import assert from 'node:assert/strict';
-import {generateKeyPairSync, sign} from 'node:crypto';
-import {mkdir, mkdtemp, readFile, rm, stat, writeFile} from 'node:fs/promises';
+import {execFile} from 'node:child_process';
+import {createHash, createPrivateKey, createPublicKey, generateKeyPairSync, sign} from 'node:crypto';
+import {mkdir, mkdtemp, readFile, realpath, rm, stat, writeFile} from 'node:fs/promises';
 import {createServer} from 'node:https';
 import {tmpdir, userInfo} from 'node:os';
 import {join} from 'node:path';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
-import {fixtureCertificates, openHttpsExchangeFixture} from
-  '../../adapters/site-node/https-exchange-fixture.mjs';
-import {commentSends, graphqlRoute} from
-  '../../adapters/connectors/github/test/github-graphql.fixture.mjs';
+import {fileURLToPath} from 'node:url';
+import {promisify} from 'node:util';
+import {fixtureCertificates, openHttpsExchangeFixture} from '../../adapters/site-node/https-exchange-fixture.mjs';
+import {commentSends, graphqlRoute} from '../../adapters/connectors/github/test/github-graphql.fixture.mjs';
 
-import type {KeyObject} from 'node:crypto';
 import type {AddressInfo} from 'node:net';
 import type {Client, Execution, RunReference, SignedCheckpointAnswer, SubmissionReference, connect} from '../../packages/sdk/index.mjs';
 import type {publishEffect} from '../../packages/local-node/index.js';
 import type {openInstalledRemoteHttpHost} from '../../packages/local-node/http-host.js';
+import type {EffectInventoryAdoption, EffectInventoryAdopted, EffectInventoryReviewer} from './native-github-effect-inventory-adoption.mjs';
 
-type Connect = typeof connect;
-type OpenHost = typeof openInstalledRemoteHttpHost;
-type EffectProfilePaths = NonNullable<Parameters<OpenHost>[0]['effectProfilePaths']>;
-type PublishEffect = typeof publishEffect;
-type Provider = Readonly<{name: string; repositoryId: string; databaseId: number;
-  subjectId: string; number: number}>;
-type CapturedRow = Readonly<{node_id: string; comment: string}>;
-type CommentVariables = Readonly<{subjectId: string; body: string}>;
-type Mapping = Readonly<{target: unknown; mappingRef: string; mappingCid: string}>;
-type SavedRun = Readonly<{submissionRef: SubmissionReference; runRef: RunReference}>;
-type GithubEndpoint = Awaited<ReturnType<typeof openHttpsExchangeFixture>>;
-type ProviderState = ReturnType<typeof providerState>;
-type Installation = Provider & Readonly<{
-  api: GithubEndpoint; state: ProviderState; sitePath: string; journalRoot: string;
-  effectProfilePath: string; publicationPath: string; connection: string;
-}> & {mapping?: Mapping};
-type WaitingStatus = Readonly<{status: string; control?: Readonly<{physical_stop?: string}>}>;
-type Close = () => unknown;
-type AcceptanceHost = {endpoint: string; as(token?: string): Promise<Client>; close(): Promise<void>};
-type HostOptions = Readonly<{singular?: boolean; directory?: string}>;
 type CheckpointSummary = Awaited<ReturnType<Client['checkpoints']>>['items'][number];
+type Signer = {keyId: string; reviewerId: string; authorityScopeCid: string; sign(bytes: Uint8Array): Uint8Array};
+type CliConnection = {endpoint: string; caPath: string; token: string};
 type CliHandoff = Readonly<{
-  sign(summary: CheckpointSummary, signer: {keyId: string; reviewerId: string;
-    authorityScopeCid: string; sign(bytes: Uint8Array): Uint8Array}): Promise<SignedCheckpointAnswer>;
-  resolve(options: {endpoint: string; caPath: string; token: string;
-    answer: SignedCheckpointAnswer}): Promise<unknown>;
-  observe(options: {endpoint: string; caPath: string; token: string; runRef: RunReference;
-    operation: 'status' | 'read'}): Promise<unknown>;
+  sign(checkpoint: CheckpointSummary, signer: Signer): Promise<SignedCheckpointAnswer>;
+  resolve(options: CliConnection & {answer: SignedCheckpointAnswer}): Promise<unknown>;
+  observe(options: CliConnection & {runRef: RunReference; operation: 'status' | 'read'}): Promise<unknown>;
 }>;
-type AcceptancePorts = Readonly<{connect: Connect; openInstalledRemoteHttpHost: OpenHost;
-  publishEffect: PublishEffect; profile?: 'inventory' | 'observability' | 'cli-handoff';
-  cliHandoff?: CliHandoff}>;
-type SecretScope = Readonly<{siteKey: string; resourceOrigin: string;
-  namespaceId: string; connectorRegistration: string}>;
+type AcceptancePorts = Readonly<{
+  connect: typeof connect;
+  openInstalledRemoteHttpHost: typeof openInstalledRemoteHttpHost;
+  publishEffect: typeof publishEffect;
+  setup: string;
+} & ({program: PackedEffectInventoryProgram; cliHandoff?: never} | {program: 'reviewer-handoff'; cliHandoff: CliHandoff})>;
+export const effectInventoryPrograms = [
+  'alpha-both-positions', 'beta-both-positions',
+  'missing-mapping-refusal', 'mixed-multistage-refusal', 'waiting-cancellation',
+  'lost-reply', 'singular-control',
+] as const;
+export type PackedEffectInventoryProgram = typeof effectInventoryPrograms[number] | 'forward-alpha';
+export const effectObservationPrograms = [
+  'forward-alpha', 'waiting-cancellation', 'lost-reply',
+] as const satisfies readonly PackedEffectInventoryProgram[];
+export function isEffectInventoryProgram(name: string): name is PackedEffectInventoryProgram {
+  return name === 'forward-alpha' || effectInventoryPrograms.some(program => program === name);
+}
+type CapturedRow = Readonly<{node_id: string; comment: string}>;
+type Mapping = Readonly<{target: unknown; mappingRef: string}>;
+type SavedRun = Readonly<{submissionRef: SubmissionReference; runRef: RunReference; runId: string}>;
+type Provider = Readonly<{name: string; owner: string; repositoryId: string; databaseId: number; subjectId: string; number: number}>;
 
 const terminal = ['succeeded', 'failed', 'needs_reconciliation', 'cancelled'];
+const ownerToken = 'synthetic-owner-token';
+const reviewerToken = 'synthetic-reviewer-token';
+const foreignReviewer = 'inventory-reviewer-principal';
+const alpha = {name: 'alpha', owner: 'alpha-org', repositoryId: 'R_ALPHA', databaseId: 4101, subjectId: 'I_ALPHA', number: 7};
+const beta = {name: 'beta', owner: 'beta-org', repositoryId: 'R_BETA', databaseId: 4202, subjectId: 'I_BETA', number: 9};
 const canonical = (value: unknown) => JSON.stringify(value, function (_key, member) {
   return member !== null && typeof member === 'object' && !Array.isArray(member)
     ? Object.fromEntries(Object.keys(member).sort().map(key => [key, member[key]]))
     : member;
 });
-const pem = (key: KeyObject) => key.export({type: key.type === 'private' ? 'pkcs8' : 'spki',
-  format: 'pem'});
 
-async function waitFor<Value>(check: () => Value | PromiseLike<Value>): Promise<NonNullable<Value>> {
+async function waitingEffect(execution: Execution, confirmed = false) {
   for (let attempt = 0; attempt < 400; attempt++) {
-    const value = await check();
-    if (value) return value as NonNullable<Value>;
+    const state = await execution.status();
+    if (terminal.includes(state.status)) assert.fail(JSON.stringify(state));
+    if (state.status === 'waiting_checkpoint' && (!confirmed || state.control?.physical_stop === 'confirmed')) {
+      assert.equal(state.checkpoint?.kind, 'effect_set');
+      return state;
+    }
     await new Promise(resolve => setTimeout(resolve, 25));
   }
-  throw new Error('InstalledEffectInventoryAcceptanceTimeout');
+  throw new Error('InstalledEffectInventoryWaitingTimeout');
 }
 
-// Waiting is visible before its producer retires temporary resources. The
-// original stop receipt can legitimately advance the control revision. Read
-// acceptance compares revisions only after that existing Owner confirms stop.
-export async function waitForInstalledCheckpointPhysicalStop<State extends WaitingStatus>(
-  execution: {status(): Promise<State>},
-) {
-  return waitFor(async () => {
-    const state = await execution.status();
-    assert.equal(state.status, 'waiting_checkpoint');
-    return state.control?.physical_stop === 'confirmed' ? state : undefined;
-  });
-}
-
-// These provider tables, input rows, and expected output rows/transcripts
-// are authored independently. No expected data comes from product output.
-const providers = [
-  {name: 'alpha', repositoryId: 'R_ALPHA', databaseId: 4101,
-    subjectId: 'I_ALPHA', number: 7},
-  {name: 'beta', repositoryId: 'R_BETA', databaseId: 4202,
-    subjectId: 'I_BETA', number: 9},
-];
-const successes = [
-  {nonce: 'forward-alpha', selected: 0, order: [0, 1],
-    rows: [{node_id: 'I_ALPHA', comment: 'alpha forward'}],
-    result: [{node_id: 'I_ALPHA', comment: 'alpha forward'}],
-    variables: {subjectId: 'I_ALPHA', body: 'alpha forward'},
-    comment: {subjectId: 'I_ALPHA', body: 'alpha forward', fullDatabaseId: '1000'}},
-  {nonce: 'forward-beta', selected: 1, order: [0, 1],
-    rows: [{node_id: 'I_BETA', comment: 'beta forward'}],
-    result: [{node_id: 'I_BETA', comment: 'beta forward'}],
-    variables: {subjectId: 'I_BETA', body: 'beta forward'},
-    comment: {subjectId: 'I_BETA', body: 'beta forward', fullDatabaseId: '1000'}},
-  {nonce: 'reverse-alpha', selected: 0, order: [1, 0],
-    rows: [{node_id: 'I_ALPHA', comment: 'alpha reverse'}],
-    result: [{node_id: 'I_ALPHA', comment: 'alpha reverse'}],
-    variables: {subjectId: 'I_ALPHA', body: 'alpha reverse'},
-    comment: {subjectId: 'I_ALPHA', body: 'alpha reverse', fullDatabaseId: '1001'}},
-  {nonce: 'reverse-beta', selected: 1, order: [1, 0],
-    rows: [{node_id: 'I_BETA', comment: 'beta reverse'}],
-    result: [{node_id: 'I_BETA', comment: 'beta reverse'}],
-    variables: {subjectId: 'I_BETA', body: 'beta reverse'},
-    comment: {subjectId: 'I_BETA', body: 'beta reverse', fullDatabaseId: '1001'}},
-];
-
-function providerState(provider: Provider) {
-  return {repositories: new Map([[provider.repositoryId, {
-    databaseId: provider.databaseId, nameWithOwner: `fixture/${provider.name}`,
-    issues: []}]]), names: new Map([[`fixture/${provider.name}`,
-    provider.repositoryId]]), subjects: new Map([[provider.subjectId, {
-    type: 'Issue', repository: provider.repositoryId, number: provider.number}]]),
-  comments: [] as (CommentVariables & {fullDatabaseId: string})[]};
-}
-
-// The Common DispatchKey adds exactly one marker to the physical request.
-// Keep the logical body oracle independent, and require the provider to retain
-// the exact marked body that was sent. Shared route tests bind the marker CID
-// to its original DispatchKey; this fixture checks content and occurrence use.
-function assertCommentTransmission(installation: Installation, offset: number,
-  variables: CommentVariables, comment: CommentVariables & {fullDatabaseId: string}, markers: Set<string>) {
-  const sent = commentSends(installation.api).slice(offset).map(request => request.variables);
-  assert.equal(sent.length, 1, 'one physical comment per original occurrence');
-  const marker = /\n\n<!-- actql:effect:(sha256:[0-9a-f]{64}) -->$/u.exec(sent[0].body);
-  assert.ok(marker, 'the physical body retains its Common request marker');
-  assert.equal(markers.has(marker[1]), false, 'different occurrences keep different markers');
-  markers.add(marker[1]);
-  assert.deepEqual({...sent[0], body: sent[0].body.slice(0, marker.index)}, variables);
-  assert.deepEqual(installation.state.comments.slice(offset), [{...comment, body: sent[0].body}]);
-}
-
-function accountConfiguration(connections: readonly string[]) {
-  connections = [...connections].sort();
-  const entry = (entry_id: string, outcome: string, operation: string, resource: readonly string[]) => ({entry_id, outcome,
-    exclusions: [], principal: {all: true}, connection: {any_of: connections},
-    resource: {any_of: resource}, operation: {any_of: [operation]}});
-  return canonical({version: 'actql-execution-account-config/0.1',
-    account_id: 'effect-inventory-fixture', entries: [
-      entry('comment-commit', 'delegate', 'effect', ['issue_comments']),
-      {entry_id: 'host-run', outcome: 'allow', exclusions: [],
-        principal: {all: true}, connection: {all: true}, resource: {all: true},
-        operation: {any_of: ['write']}},
-      // Observing the original Run and its named Result is separate from
-      // submission and provider access. Grant only this fixture's owner.
-      {entry_id: 'host-run-result-read', outcome: 'allow', exclusions: [],
-        principal: {any_of: [userInfo().username]},
-        connection: {any_of: ['actql-remote-host']},
-        resource: {any_of: ['result/answer', 'run']}, operation: {any_of: ['read']}},
-      entry('target-read', 'allow', 'read', ['issue_comments', 'issues']),
-    ]});
-}
-
-function program(mappings: readonly Mapping[], rows: readonly CapturedRow[]) {
+function program(mappings: readonly Mapping[], rows: readonly CapturedRow[], multistage = false) {
+  const values = {inputs: {}, steps: [{values: {schema: {
+    node_id: {type: 'string', nullable: false}, comment: {type: 'string', nullable: false}}, rows}, as: 'selected'}],
+  results: {rows: {from: 'selected', fields: ['node_id', 'comment']}}};
+  const effects = Object.fromEntries(mappings.map((mapping, index) => [index === 0 ? 'comment' : `comment_${index}`,
+    {create: {target: mapping.target, mapping: mapping.mappingRef, from: {result: 'rows'}}}]));
+  const source = {...values, id: 'source', effects};
   return JSON.stringify({version: 'actql/0.1', id: 'effect-inventory',
-    stages: [{id: 'source', inputs: {}, steps: [{values: {schema: {
-      node_id: {type: 'string', nullable: false},
-      comment: {type: 'string', nullable: false}}, rows}, as: 'selected'}],
-    results: {rows: {from: 'selected', fields: ['node_id', 'comment']}},
-    effects: Object.fromEntries(mappings.map((mapping, index) => [
-      index === 0 ? 'comment' : `comment_${index}`, {create: {
-        target: mapping.target, mapping: mapping.mappingRef,
-        from: {result: 'rows'}}}]))}],
+    stages: multistage ? [{...values, id: 'prelude'}, source] : [source],
     results: {answer: {from: {stage: 'source', result: 'rows'}}}});
 }
 
-export async function runInstalledEffectInventoryAcceptance({connect,
-  openInstalledRemoteHttpHost, publishEffect, profile = 'inventory', cliHandoff}: AcceptancePorts) {
-  assert.ok(['inventory', 'observability', 'cli-handoff'].includes(profile));
-  assert.equal(cliHandoff !== undefined, profile === 'cli-handoff');
-  // Telemetry acceptance reuses the real lifecycle without repeating the
-  // independent provider-position matrix or legacy installation control.
-  const selectedSuccesses = profile === 'inventory' ? successes : [successes[0]];
-  for (const port of [connect, openInstalledRemoteHttpHost, publishEffect]) {
-    assert.equal(typeof port, 'function');
-  }
-  const root = await mkdtemp(join(tmpdir(), 'actql-effect-inventory-'));
-  const owned: (() => Promise<void>)[] = [];
-  const own = (close: Close) => {
-    let closed = false;
-    const once = async () => {
-      if (closed) return;
-      await close();
-      closed = true;
-    };
-    owned.push(once);
-    return once;
-  };
-  const originalCAs = getCACertificates('default');
-  let failure;
+async function original(client: Client, saved: SavedRun) {
+  const lookup = await client.lookupSubmission(saved.submissionRef);
+  assert.equal(lookup.kind, 'ready', JSON.stringify(lookup));
+  assert.deepEqual(lookup.admission.ref, saved.runRef);
+  assert.deepEqual(lookup.submissionRef, saved.submissionRef);
+  return client.attach(saved.runRef);
+}
+
+// The installed consumer receives only the public fixture and responders. The
+// checkout-side child uses the selected package's Native artifact and the
+// existing finite operator authoring helper. It has no role in public I/O.
+async function nativeAdoption(setup: string, input: EffectInventoryAdoption): Promise<EffectInventoryAdopted> {
+  const {stdout} = await promisify(execFile)(process.execPath, [setup, JSON.stringify(input)],
+    {encoding: 'utf8', timeout: 30_000});
+  return JSON.parse(stdout);
+}
+
+type ResolveEffectSecret = (scope: {siteKey: string; resourceOrigin: string; namespaceId: string;
+  connectorRegistration: string}) => Promise<string>;
+type Site = Omit<Awaited<ReturnType<typeof openInventoryProvider>>, 'api' | 'originals' | 'resolveEffectSecret'> & {
+  withClient<Value>(use: (client: Client, connection: CliConnection) => Promise<Value>): Promise<Value>;
+  signer: Omit<Signer, 'authorityScopeCid'>;
+  reviewer?: Omit<Signer, 'authorityScopeCid'>;
+  reverseOrder(): Promise<void>;
+  starts(): readonly RunReference[];
+};
+
+async function openInventoryProvider(publishEffect: AcceptancePorts['publishEffect'],
+  root: string, provider: Provider, loseReply: boolean) {
+  const state = {repositories: new Map([[provider.repositoryId, {databaseId: provider.databaseId,
+    nameWithOwner: `${provider.owner}/${provider.name}`, issues: []}]]), names: new Map([[`${provider.owner}/${provider.name}`, provider.repositoryId]]),
+  subjects: new Map([[provider.subjectId, {type: 'Issue', repository: provider.repositoryId, number: provider.number}]]),
+  comments: [] as {subjectId: string; body: string; fullDatabaseId: string}[]};
+  const api = await openHttpsExchangeFixture(undefined, {routes: [graphqlRoute(() => state)],
+    faults: loseReply ? [{kind: 'apply-then-lose-reply', method: 'POST', pathname: '/graphql', bodyIncludes: 'beta lost reply'}] : []});
   try {
-    const tlsRoot = join(root, 'host-tls');
+    const directory = join(root, provider.name);
+    await mkdir(directory, {mode: 0o700});
+    const sitePath = join(directory, 'site.json'), publicationPath = join(directory, 'publication.json');
+    const effectProfilePath = join(directory, 'effect.json'), journalRoot = join(directory, 'credential-journal');
+    const keyPath = join(directory, 'credential.key');
+    await writeFile(keyPath, generateKeyPairSync('ed25519').privateKey.export({type: 'pkcs8', format: 'pem'}), {mode: 0o600});
+    const providerConnection = `github:${new URL(api.origin).host}/${provider.owner}/${provider.name}`;
+    const accountConfigurationWire = canonical({version: 'actql-execution-account-config/0.1', account_id: 'effect-inventory-publisher',
+      entries: [{entry_id: 'target-read', outcome: 'allow', exclusions: [], principal: {any_of: [userInfo().username]},
+        connection: {any_of: [providerConnection]}, resource: {any_of: ['issue_comments', 'issues']}, operation: {any_of: ['read']}}]});
+    await writeFile(sitePath, canonical({version: 'actql-installed-github-site/0.1', apiOrigin: api.origin,
+      owner: provider.owner, repo: provider.name, namespaceId: `namespace-${provider.name}`,
+      environment: 'test', siteKey: `site-${provider.name}`, siteGeneration: 1,
+      credentialAuthorityId: 'inventory-issuer', credentialKeyId: `key-${provider.name}`,
+      credentialPrivateKeyPath: keyPath, journalRoot, caPath: api.caPath,
+      tokenEnvironment: `ACTQL_SYNTHETIC_${provider.name.toUpperCase()}_TOKEN`}));
+    await writeFile(effectProfilePath, canonical({version: 'actql-installed-github-effect/0.1', siteProfilePath: sitePath,
+      publicationPath, connectorId: `gh-${provider.name}`, accountConfigurationWire,
+      writes: [{resource: 'issue_comments', sources: [
+        {target: 'subject_id', field: 'node_id', null_behavior: 'reject'},
+        {target: 'body', field: 'comment', null_behavior: 'reject'}]}]}));
+    let secrets = 0;
+    const resolveEffectSecret: ResolveEffectSecret = async scope => {
+      assert.equal(scope.siteKey, `site-${provider.name}`);
+      assert.equal(scope.resourceOrigin, api.origin);
+      assert.equal(scope.namespaceId, `namespace-${provider.name}`);
+      assert.equal(scope.connectorRegistration, 'github');
+      secrets++;
+      return `synthetic-ephemeral-${provider.name}-token`;
+    };
+    const observation = () => ({requests: api.seen().length, secrets, sends: commentSends(api).length});
+    const publication = await publishEffect({directory: join(directory, 'publisher'), effectProfilePath, resolveEffectSecret});
+    assert.ok(publication && typeof publication === 'object' && 'mappings' in publication && Array.isArray(publication.mappings));
+    assert.equal(publication.mappings.length, 1);
+    const [published] = publication.mappings;
+    assert.ok(published && typeof published.mappingRef === 'string' && typeof published.mappingCid === 'string');
+    const mapping: Mapping = {target: published.target, mappingRef: published.mappingRef};
+    const mappingCid: string = published.mappingCid;
+    assert.deepEqual(observation(), {requests: 1, secrets: 1, sends: 0});
+    const journal = await stat(join(journalRoot, 'credential-journal.sqlite3'));
+    const assertSend = (offset: number, body: string) => {
+      const sent = commentSends(api).slice(offset).map(request => request.variables);
+      assert.equal(sent.length, 1);
+      const marker = /\n\n<!-- actql:effect:(sha256:[0-9a-f]{64}) -->$/u.exec(sent[0].body);
+      assert.ok(marker, 'the physical body retains its Common request marker');
+      assert.deepEqual({...sent[0], body: sent[0].body.slice(0, marker.index)}, {subjectId: provider.subjectId, body});
+      assert.deepEqual(state.comments.slice(offset), [{subjectId: provider.subjectId,
+        body: sent[0].body, fullDatabaseId: String(1000 + offset)}]);
+      return marker[1];
+    };
+    return {api, originals: {name: provider.name, sitePath, effectProfilePath, publicationPath}, provider,
+      mapping, mappingCid, journalIdentity: `${journal.dev}:${journal.ino}`, observation, resolveEffectSecret, assertSend,
+      unconsumedFaults: api.remainingFaults};
+  } catch (failure) {
+    await api.close();
+    throw failure;
+  }
+}
+
+async function withInventorySites<Value>({connect, openInstalledRemoteHttpHost, publishEffect, setup}: AcceptancePorts,
+  root: string, providers: readonly Provider[], tls: Awaited<ReturnType<typeof fixtureCertificates>>,
+  loseReply: boolean, review: boolean, plural: boolean, runSites: (sites: readonly Site[], selectedFiles: readonly string[]) => Promise<Value>) {
+  const opened: Awaited<ReturnType<typeof openInventoryProvider>>[] = [];
+  const priorHome = process.env.HOME;
+  try {
+    for (const provider of providers) opened.push(await openInventoryProvider(publishEffect, root, provider, loseReply && provider === beta));
+    assert.equal(new Set(opened.map(site => site.journalIdentity)).size, providers.length, 'each Site retains its own credential journal');
+    assert.equal(new Set(opened.map(site => site.mapping.mappingRef)).size, providers.length);
+    assert.equal(new Set(opened.map(site => site.mappingCid)).size, providers.length);
+    const artifactDirectory = fileURLToPath(new URL('./_build/local-runtime', import.meta.resolve('@actql/local-node')));
+    const reviewerKeys = review ? generateKeyPairSync('ed25519') : undefined;
+    const reviewerOriginal: EffectInventoryReviewer | undefined = reviewerKeys && {
+      principal: foreignReviewer, publicKey: reviewerKeys.publicKey.export({type: 'spki', format: 'pem'}).toString(),
+      keyId: 'inventory-reviewer-key', reviewerId: 'inventory-reviewer',
+    };
+    const installed = plural ? opened : opened.filter(site => site.provider === alpha);
+    const input = {directory: root, sites: installed.map(site => site.originals), artifactDirectory, reviewer: reviewerOriginal};
+    const selected = await nativeAdoption(setup, input);
+    let reversed = false;
+    async function reverseOrder() {
+      if (!plural) return;
+      reversed = !reversed;
+      const reordered = await nativeAdoption(setup, {...input, reorder: reversed ? 'reverse' : 'original'});
+      assert.deepEqual(reordered, selected, 'Restaging order preserves the original installation and owner');
+    }
+    const starts: RunReference[] = [];
+    process.env.HOME = selected.operatorHome;
+    const account = await readFile(selected.accountPath);
+    const key = createPrivateKey(await readFile(join(selected.directory, 'state', 'local-signing-key.pem')));
+    const rawKey = createPublicKey(key).export({type: 'spki', format: 'der'}).subarray(-32);
+    const keyId = 'sha256:' + createHash('sha256').update(canonical({algorithm: 'ed25519', public_key: rawKey.toString('base64'),
+      version: 'actql-local-signing-public-key/0.1'})).digest('hex');
+    const signer = {keyId, reviewerId: selected.principal, sign: (bytes: Uint8Array) => sign(null, bytes, key)};
+    const reviewer = reviewerKeys && reviewerOriginal ? {keyId: reviewerOriginal.keyId,
+      reviewerId: reviewerOriginal.reviewerId, sign: (bytes: Uint8Array) => sign(null, bytes, reviewerKeys.privateKey)} : undefined;
+    const resolveEffectSecret: ResolveEffectSecret = scope => {
+      const original = installed.find(site => scope.siteKey === `site-${site.provider.name}`);
+      assert.ok(original, 'the credential request selects an installed Site');
+      return original.resolveEffectSecret(scope);
+    };
+    async function withClient<T>(use: (client: Client, connection: CliConnection) => Promise<T>) {
+      const beforeOpen = opened.map(site => site.observation());
+      const host = await openInstalledRemoteHttpHost({directory: selected.directory, resolveEffectSecret,
+        authenticate(header) {
+          if (header === `Bearer ${ownerToken}`) return selected.principal;
+          if (header === `Bearer ${reviewerToken}`) return foreignReviewer;
+        }, authorization: {principal: selected.principal, connection: selected.connection,
+          realization: 'source-free-values',
+          currentAccount: subject => subject === selected.principal || (review && subject === foreignReviewer) ? account : undefined,
+          observe(operation, {ref}) { if (operation === 'physical_start_reserved') starts.push(ref); }}});
+      const server = createServer({key: tls.key, cert: tls.cert}, host.handler);
+      try {
+        await new Promise<void>((resolve, reject) => {
+          server.once('error', reject);
+          server.listen(0, '127.0.0.1', resolve);
+        });
+        const endpoint = `https://127.0.0.1:${(server.address() as AddressInfo).port}/`;
+        const client = await connect({mode: 'remote', durability: 'durable', token: ownerToken, endpoint});
+        try {
+          assert.deepEqual(opened.map(site => site.observation()), beforeOpen);
+          return await use(client, {endpoint, caPath: tls.caPath, token: ownerToken});
+        } finally { await client.close(); }
+      } finally {
+        try {
+          if (server.listening) {
+            server.closeAllConnections();
+            await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+          }
+        } finally { await host.close(); }
+      }
+    }
+    const sites = opened.map(({provider, mapping, mappingCid, journalIdentity, observation, assertSend, unconsumedFaults}) =>
+      ({provider, mapping, mappingCid, journalIdentity, observation, assertSend, unconsumedFaults, signer, reviewer,
+        withClient, reverseOrder, starts: () => starts.slice()}));
+    return await runSites(sites, selected.selectedFiles);
+  } finally {
+    if (priorHome === undefined) delete process.env.HOME;
+    else process.env.HOME = priorHome;
+    for (const site of opened.reverse()) await site.api.close();
+  }
+}
+
+async function refuse(sites: readonly Site[], mixed: boolean) {
+  const site = sites.find(peer => peer.provider === alpha);
+  assert.ok(site);
+  const before = {starts: site.starts(), providers: sites.map(peer => peer.observation())};
+  await site.withClient(async client => {
+    const submissionRef = client.newSubmission({nonce: mixed ? 'unsupported-mixed-multistage-set' : 'absent-mapping'});
+    const mappings = mixed ? sites.map(peer => peer.mapping) :
+      [{...site.mapping, mappingRef: 'mapping:gh-absent/issue_comments/create-0000000000000000.v1'}];
+    const authored = program(mappings, [{node_id: alpha.subjectId, comment: 'must never be sent'}], mixed);
+    await assert.rejects(client.startSource(authored, {format: 'json', submissionRef}));
+    const lookup = await client.lookupSubmission(submissionRef);
+    assert.deepEqual(lookup.submissionRef, submissionRef);
+    assert.equal('admission' in lookup, false, 'preparation refusal has no Run');
+    assert.deepEqual((await client.checkpoints()).items, []);
+    if (mixed) {
+      assert.equal(lookup.kind, 'preparation_failed');
+      assert.equal(lookup.problem.code, 'ClientProgramUnsupported');
+    } else {
+      assert.ok(lookup.kind === 'not_accepted' || lookup.kind === 'preparation_failed', JSON.stringify(lookup));
+    }
+  }).finally(() => assert.deepEqual({starts: site.starts(), providers: sites.map(peer => peer.observation())}, before,
+    'preparation refusal records no start, provider I/O or secret read'));
+}
+
+async function begin(site: Site, nonce: string, rows: readonly CapturedRow[], confirmed = false) {
+  const sentBefore = site.observation().sends;
+  return site.withClient(async client => {
+    const submissionRef = client.newSubmission({nonce});
+    const execution = await client.startSource(program([site.mapping], rows), {format: 'json', submissionRef});
+    const waiting = await waitingEffect(execution, confirmed);
+    assert.equal(site.observation().sends, sentBefore);
+    assert.ok(site.starts().some(ref => ref.runDefinitionCid === execution.ref.runDefinitionCid),
+      'the accepted Run reached physical start reservation');
+    return {submissionRef, runRef: execution.ref, runId: waiting.run_id};
+  });
+}
+
+async function cancelled(site: Site) {
+  const sentBefore = site.observation().sends;
+  const saved = await begin(site, 'cancelled-alpha', [{node_id: alpha.subjectId, comment: 'must be cancelled'}], true);
+  await site.withClient(async client => {
+    const run = await original(client, saved);
+    const waiting = await waitingEffect(run, true);
+    assert.equal(waiting.control?.cancellation_requested, false);
+    await run.cancel();
+    assert.equal((await run.wait({until: 'terminal', signal: AbortSignal.timeout(15_000)})).status, 'cancelled');
+  });
+  const after = site.observation();
+  assert.equal(after.sends, sentBefore);
+  await site.reverseOrder();
+  await site.withClient(async client => {
+    const run = await original(client, saved);
+    const state = await run.status();
+    assert.equal(state.run_id, saved.runId);
+    assert.equal(state.status, 'cancelled');
+    assert.equal(state.result_available, false);
+  });
+  assert.deepEqual(site.observation(), after);
+}
+
+async function approved(site: Site, body: string, lost: boolean,
+  cli?: CliHandoff, connectClient?: typeof connect) {
+  const rows = [{node_id: site.provider.subjectId, comment: body}];
+  const sentBefore = site.observation().sends;
+  const saved = await begin(site, lost ? 'lost-beta-response' : 'approved-' + body.replaceAll(' ', '-'), rows, cli !== undefined);
+  const beforeApproval = site.observation();
+  const expectedStatus = lost ? 'needs_reconciliation' : 'succeeded';
+  await site.reverseOrder();
+  const cliReceipt = await site.withClient(async (client, connection) => {
+    const run = await original(client, saved);
+    const waiting = await waitingEffect(run, cli !== undefined);
+    const checkpointId = waiting.checkpoint?.checkpoint_id;
+    assert.ok(checkpointId);
+    async function checkpointFor(reviewer: Client) {
+      const items = (await reviewer.checkpoints({checkpointId})).items;
+      assert.equal(items.length, 1);
+      const [checkpoint] = items;
+      assert.equal(checkpoint.kind, 'effect_set');
+      assert.equal(checkpoint.checkpointId, checkpointId);
+      return checkpoint;
+    }
+    assert.deepEqual(site.observation(), beforeApproval);
+    if (cli === undefined) {
+      const checkpoint = await checkpointFor(client);
+      const signer = {...site.signer, authorityScopeCid: saved.runRef.authorityScopeCid};
+      const reply = await client.resolveCheckpoints([{checkpoint, decision: 'approved'}], {signer});
+      assert.deepEqual(reply.results.map(item => item.status), ['committed']);
+      return undefined;
+    }
+    assert.ok(connectClient && site.reviewer);
+    const reviewer = await connectClient({mode: 'remote', durability: 'durable', endpoint: connection.endpoint,
+      token: reviewerToken});
+    try {
+      const checkpoint = await checkpointFor(reviewer);
+      const review = await reviewer.reviewCheckpoint(checkpoint);
+      assert.equal(review.checkpointCid, checkpoint.checkpointCid);
+      assert.equal(review.artifactCid, checkpoint.reviewProjectionCid);
+      assert.ok(Buffer.from(review.bytes).includes(Buffer.from(body)));
+      assert.deepEqual(await cli.observe({...connection, runRef: saved.runRef, operation: 'status'}), waiting);
+      const answer = await cli.sign(checkpoint, {...site.reviewer, authorityScopeCid: saved.runRef.authorityScopeCid});
+      const {resolution_cid: resolutionCid} = JSON.parse(answer.resolutionWire);
+      const acknowledged = (status: 'committed' | 'duplicate') => ({results: [{checkpointCid: answer.checkpointCid,
+        resolutionCid, decision: 'approved', status}]});
+      const reviewerConnection = {...connection, token: reviewerToken, answer};
+      assert.equal((await run.status()).status, 'waiting_checkpoint');
+      assert.equal(site.observation().sends, sentBefore);
+      assert.deepEqual(await cli.resolve(reviewerConnection), acknowledged('committed'));
+      const state = await run.wait({until: 'terminal', signal: AbortSignal.timeout(15_000)});
+      assert.equal(state.status, 'succeeded', JSON.stringify(state));
+      assert.equal(state.run_id, saved.runId);
+      assert.deepEqual(await run.result('answer').all(), rows);
+      const beforeReplay = site.observation();
+      assert.deepEqual(await cli.resolve(reviewerConnection), acknowledged('duplicate'));
+      assert.deepEqual(site.observation(), beforeReplay);
+      return {checkpointCid: answer.checkpointCid, resolutionCid, decisions: ['committed', 'duplicate'],
+        cliStatus: waiting.status, cliColdRead: true, hostReopened: true, hostCloseReturned: true};
+    } finally { await reviewer.close(); }
+  });
+
+  const readOriginal = (wait: boolean) => site.withClient(async (client, connection) => {
+    const run = await original(client, saved);
+    const state = wait ? await run.wait({until: 'terminal', signal: AbortSignal.timeout(15_000)}) : await run.status();
+    assert.equal(state.run_id, saved.runId);
+    assert.equal(state.status, expectedStatus, JSON.stringify(state));
+    if (lost) {
+      assert.deepEqual(state.next_action, {effects: ['comment'], kind: 'reconcile'});
+      assert.equal(site.unconsumedFaults(), 0);
+    } else assert.deepEqual(await run.result('answer').all(), rows);
+    if (cli) assert.deepEqual(await cli.observe({...connection, runRef: saved.runRef, operation: 'read'}), rows);
+  });
+  if (cli === undefined) {
+    assert.equal(site.observation().sends, sentBefore, 'Persisting approval before cold execution sends nothing');
+    await site.reverseOrder();
+    await readOriginal(true);
+  }
+  const occurrenceMarker = site.assertSend(sentBefore, body);
+  const completed = site.observation();
+  await site.reverseOrder();
+  await readOriginal(false);
+  assert.deepEqual(site.observation(), completed, 'Cold reread never replays the original Effect or borrows credentials');
+  return {...saved, rows, occurrenceMarker, sends: completed.sends - sentBefore, coldProviderRequests: 0, ...cliReceipt};
+}
+
+export async function runInstalledEffectInventoryAcceptance(ports: AcceptancePorts) {
+  const {program: name} = ports;
+  const root = await mkdtemp(join(await realpath(tmpdir()), 'actql-adopted-effect-inventory-'));
+  const originalCAs = getCACertificates('default');
+  let passed = false;
+  try {
+    const tlsRoot = join(root, 'tls');
     await mkdir(tlsRoot);
     const tls = await fixtureCertificates(tlsRoot);
     setDefaultCACertificates([...originalCAs, tls.ca.toString('utf8')]);
-    const reviewerKeys = generateKeyPairSync('ed25519');
-    const hostKeys = generateKeyPairSync('ed25519');
-    const tokens = new Map([['synthetic-owner-token', userInfo().username],
-      ['synthetic-reviewer-token', 'inventory-reviewer-principal']]);
-    const signer = {keyId: 'inventory-reviewer-key', reviewerId: 'inventory-reviewer',
-      sign: (bytes: Uint8Array) => sign(null, bytes, reviewerKeys.privateKey)};
-    const installations: Installation[] = [];
-    const commentMarkers = new Set<string>();
-    const counts = {dispatch: 0, secrets: [0, 0]};
-    for (const provider of providers) {
-      const state = providerState(provider);
-      const api = await openHttpsExchangeFixture(undefined, {
-        routes: [graphqlRoute(() => state)],
-        faults: provider.name === 'beta' ? [{kind: 'apply-then-lose-reply',
-          method: 'POST', pathname: '/graphql', bodyIncludes: 'beta lost reply'}] : [],
+    const cli = name === 'reviewer-handoff' ? ports.cliHandoff : undefined;
+    const plural = name !== 'singular-control' && name !== 'reviewer-handoff';
+    const providers = name.endsWith('-refusal') || name === 'waiting-cancellation' ||
+      name === 'lost-reply' ? [beta, alpha] : [alpha, beta];
+    const result = await withInventorySites(ports, root, providers, tls, name === 'lost-reply', cli !== undefined, plural,
+      async (sites, selectedFiles) => {
+        const selectedProvider = name === 'beta-both-positions' || name === 'lost-reply' ? beta : alpha;
+        const site = sites.find(candidate => candidate.provider === selectedProvider);
+        assert.ok(site);
+        const peer = sites.find(candidate => candidate !== site);
+        const untouched = peer?.observation();
+        const runs: Awaited<ReturnType<typeof approved>>[] = [];
+        if (name.endsWith('-refusal')) await refuse(sites, name === 'mixed-multistage-refusal');
+        else if (name === 'waiting-cancellation') await cancelled(site);
+        else {
+          const body = name === 'lost-reply' ? 'beta lost reply' :
+            name === 'singular-control' ? 'alpha singular' : selectedProvider.name + ' forward';
+          runs.push(await approved(site, body, name === 'lost-reply', cli, ports.connect));
+          if (name.endsWith('-both-positions')) {
+            // The preceding cold read has the opposite order. Use those same
+            // two Site originals again, with the selected Site in its other slot.
+            runs.push(await approved(site, selectedProvider.name + ' reverse', false));
+            assert.notDeepEqual(runs[0].runRef, runs[1].runRef);
+            assert.notEqual(runs[0].occurrenceMarker, runs[1].occurrenceMarker);
+          }
+        }
+        assert.deepEqual(peer?.observation(), untouched, 'the unselected Site retains no additional provider or secret activity');
+        const providerSends = sites.map(member => member.observation().sends);
+        assert.deepEqual(providerSends, sites.map(member => member === site ? runs.length : 0));
+        return {program: name, providerOrder: providers.map(provider => provider.name), selectedFiles,
+          distinctCredentialJournals: sites.length, providerSends, runs, result: runs.at(-1)};
       });
-      own(api.close);
-      const directory = join(root, provider.name);
-      await mkdir(directory);
-      const authority = generateKeyPairSync('ed25519');
-      const keyPath = join(directory, 'credential.key');
-      await writeFile(keyPath, pem(authority.privateKey), {mode: 0o600});
-      const sitePath = join(directory, 'site.json');
-      const journalRoot = join(directory, 'credential-journal');
-      await writeFile(sitePath, JSON.stringify({
-        version: 'actql-installed-github-site/0.1', apiOrigin: api.origin,
-        owner: 'fixture', repo: provider.name, namespaceId: `namespace-${provider.name}`,
-        environment: 'test', siteKey: `site-${provider.name}`, siteGeneration: 1,
-        credentialAuthorityId: `authority-${provider.name}`,
-        credentialKeyId: `key-${provider.name}`, credentialPrivateKeyPath: keyPath,
-        journalRoot, tokenEnvironment: `ACTQL_SYNTHETIC_${provider.name.toUpperCase()}_TOKEN`,
-        caPath: api.caPath}));
-      installations.push({...provider, api, state, sitePath, journalRoot,
-        effectProfilePath: join(directory, 'effect.json'),
-        publicationPath: join(directory, 'publication.json'),
-        connection: `github:${new URL(api.origin).host}/fixture/${provider.name}`});
-    }
-    const configuration = accountConfiguration(installations.map(item => item.connection));
-    const resolveEffectSecret = async (scope: SecretScope) => {
-      const index = installations.findIndex(item => scope.siteKey === `site-${item.name}`);
-      assert.ok(index >= 0, 'secret callback must name an installed Site');
-      const selected = installations[index];
-      assert.equal(scope.resourceOrigin, selected.api.origin);
-      assert.equal(scope.namespaceId, `namespace-${selected.name}`);
-      assert.equal(scope.connectorRegistration, 'github');
-      counts.secrets[index]++;
-      return `synthetic-ephemeral-${selected.name}-token`;
-    };
-    const hostRoot = join(root, 'state');
-    for (const item of installations) {
-      await writeFile(item.effectProfilePath, JSON.stringify({
-        version: 'actql-installed-github-effect/0.1', siteProfilePath: item.sitePath,
-        publicationPath: item.publicationPath, connectorId: `gh-${item.name}`,
-        accountConfigurationWire: configuration,
-        writes: [{resource: 'issue_comments', sources: [
-          {target: 'subject_id', field: 'node_id', null_behavior: 'reject'},
-          {target: 'body', field: 'comment', null_behavior: 'reject'}]}]}));
-      const published = await publishEffect({directory: hostRoot,
-        effectProfilePath: item.effectProfilePath, resolveEffectSecret}) as {mappings: readonly Mapping[]};
-      assert.equal(published.mappings.length, 1);
-      item.mapping = published.mappings[0];
-    }
-    assert.notEqual(installations[0].mapping!.mappingRef, installations[1].mapping!.mappingRef);
-    assert.notEqual(installations[0].mapping!.mappingCid, installations[1].mapping!.mappingCid);
-    const journals = await Promise.all(installations.map(item => stat(
-      join(item.journalRoot, 'credential-journal.sqlite3'))));
-    assert.notEqual(`${journals[0].dev}:${journals[0].ino}`,
-      `${journals[1].dev}:${journals[1].ino}`, 'Sites must not share a credential journal');
-    const observation = (index: number) => ({requests: installations[index].api.seen().length,
-      secrets: counts.secrets[index], sends: commentSends(installations[index].api).length});
-    assert.deepEqual([observation(0), observation(1)], [
-      {requests: 1, secrets: 1, sends: 0}, {requests: 1, secrets: 1, sends: 0},
-    ], 'publication performs exactly its own repository lookup');
-
-    const authorization = {accountConfiguration: configuration,
-      reviewers: [{keyId: 'inventory-reviewer-key', reviewerId: 'inventory-reviewer',
-        principalId: 'inventory-reviewer-principal', publicKey: pem(reviewerKeys.publicKey)}],
-      reviewReaders: ['inventory-reviewer-principal'],
-      hostKey: {keyId: 'inventory-host-key', privateKey: pem(hostKeys.privateKey)},
-      leaseMs: 10_000, resumeAfterAnswer: profile === 'cli-handoff'};
-    async function openHost(order: readonly number[], {singular = false, directory = hostRoot}: HostOptions = {}): Promise<AcceptanceHost> {
-      // The plural fixture always supplies both slots; map preserves their order and count.
-      const host = await openInstalledRemoteHttpHost({directory,
-        authenticate: header => tokens.get(header?.replace(/^Bearer /u, '')!),
-        ...(singular ? {effectProfilePath: installations[order[0]].effectProfilePath}
-          : {effectProfilePaths: order.map(index => installations[index].effectProfilePath) as readonly string[] as EffectProfilePaths}),
-        resolveEffectSecret, authorization, beforeDispatch: () => {counts.dispatch++;}});
-      const closeHost = own(() => host.close());
-      const server = createServer({key: tls.key, cert: tls.cert}, host.handler);
-      await new Promise<void>((resolve, reject) => {
-        server.once('error', reject);
-        server.listen(0, '127.0.0.1', resolve);
-      });
-      const closeServer = own(async () => {
-        server.closeAllConnections?.();
-        await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
-      });
-      const clients: (() => Promise<void>)[] = [];
-      const endpoint = `https://127.0.0.1:${(server.address() as AddressInfo).port}/`;
-      return {endpoint, async as(token = 'synthetic-owner-token') {
-        const client = await connect({mode: 'remote', durability: 'durable', token,
-          endpoint});
-        clients.push(own(() => client.close()));
-        return client;
-      }, async close() {
-        const results = await Promise.allSettled(clients.map(close => close()));
-        await closeServer();
-        await closeHost();
-        const errors = results.filter(result => result.status === 'rejected').map(result => result.reason);
-        if (errors.length) throw new AggregateError(errors, 'ClientCleanupFailed');
-      }};
-    }
-
-    async function original(client: Client, saved: SavedRun) {
-      const lookup = await client.lookupSubmission(saved.submissionRef);
-      assert.equal(lookup.kind, 'ready', JSON.stringify(lookup));
-      assert.deepEqual(lookup.submissionRef, saved.submissionRef);
-      assert.deepEqual(lookup.admission.ref, saved.runRef);
-      return client.attach(lookup.admission.ref);
-    }
-    async function submit(host: AcceptanceHost, nonce: string, wire: string) {
-      const client = await host.as();
-      const submissionRef = client.newSubmission({nonce});
-      // Persist before sending; every reconnect below reads the original
-      // reference instead of allocating a nonce under the new Host epoch.
-      const savedPath = join(root, `${nonce}.json`);
-      await writeFile(savedPath, JSON.stringify({submissionRef}));
-      const execution = await client.startSource(wire, {format: 'json', submissionRef});
-      await writeFile(savedPath, JSON.stringify({submissionRef, runRef: execution.ref}));
-      const state = await waitFor(async () => {
-        const current = await execution.status();
-        return current.status === 'waiting_checkpoint' || terminal.includes(current.status)
-          ? current : undefined;
-      });
-      assert.equal(state.status, 'waiting_checkpoint', JSON.stringify(state));
-      await original(client, JSON.parse(await readFile(savedPath, 'utf8')));
-      return savedPath;
-    }
-    async function approve(host: AcceptanceHost, saved: SavedRun) {
-      const reviewer = await host.as('synthetic-reviewer-token');
-      const checkpoints = (await reviewer.checkpoints()).items;
-      assert.equal(checkpoints.length, 1, 'one existing Set approval owner');
-      assert.equal(checkpoints[0].kind, 'effect_set');
-      const answer = await reviewer.resolveCheckpoints([
-        {checkpoint: checkpoints[0], decision: 'approved'}],
-      {signer: {...signer, authorityScopeCid: saved.runRef.authorityScopeCid}});
-      assert.deepEqual(answer.results.map(item => item.status), ['committed']);
-    }
-    async function finishAfterRestart(savedPath: string, order: readonly number[],
-      expectedStatus: Awaited<ReturnType<Execution['status']>>['status'], hostOptions?: HostOptions) {
-      const saved = JSON.parse(await readFile(savedPath, 'utf8'));
-      const host = await openHost(order, hostOptions);
-      const execution = await original(await host.as(), saved);
-      const state = await waitFor(async () => {
-        const current = await execution.status();
-        return terminal.includes(current.status) ? current : undefined;
-      });
-      assert.equal(state.status, expectedStatus, JSON.stringify(state));
-      return {host, execution, state, saved};
-    }
-
-    // Both owners occupy both positions, each through a separate public Run.
-    // Reversing order while approval is durable must select the original owner.
-    for (const expected of selectedSuccesses) {
-      const selected = installations[expected.selected];
-      const unselected = 1 - expected.selected;
-      const untouched = observation(unselected);
-      const sentBefore = commentSends(selected.api).length;
-      const dispatchBefore = counts.dispatch;
-      const first = await openHost(expected.order);
-      assert.deepEqual(observation(unselected), untouched);
-      const path = await submit(first, expected.nonce, program([selected.mapping!], expected.rows));
-      assert.ok(counts.dispatch > dispatchBefore, 'the successful control reaches dispatch');
-      assert.equal(commentSends(selected.api).length, sentBefore);
-      if (cliHandoff !== undefined) {
-        const saved = JSON.parse(await readFile(path, 'utf8')) as SavedRun;
-        const execution = await original(await first.as(), saved);
-        const waiting = await waitForInstalledCheckpointPhysicalStop(execution);
-        const token = 'synthetic-reviewer-token';
-        const checkpointId = waiting.checkpoint?.checkpoint_id;
-        assert.ok(checkpointId);
-        const reviewer = await first.as(token);
-        const [checkpoint, ...extras] = (await reviewer.checkpoints({checkpointId})).items;
-        assert.ok(checkpoint);
-        assert.deepEqual(extras, []);
-        assert.equal(checkpoint.kind, 'effect_set');
-        assert.equal(checkpoint.checkpointId, checkpointId);
-        const review = await reviewer.reviewCheckpoint(checkpoint);
-        assert.equal(review.checkpointCid, checkpoint.checkpointCid);
-        assert.equal(review.artifactCid, checkpoint.reviewProjectionCid);
-        assert.match(Buffer.from(review.bytes).toString('utf8'), /alpha forward/u);
-        const observe = {caPath: tls.caPath, token: 'synthetic-owner-token', runRef: saved.runRef};
-        const cliWaiting = await cliHandoff.observe({...observe, endpoint: first.endpoint, operation: 'status'});
-        assert.deepEqual(cliWaiting, waiting);
-        const answer = await cliHandoff.sign(checkpoint,
-          {...signer, authorityScopeCid: saved.runRef.authorityScopeCid});
-        const options = {endpoint: first.endpoint, caPath: tls.caPath, token, answer};
-        const resolution = JSON.parse(answer.resolutionWire);
-        const acknowledged = (status: 'committed' | 'duplicate') => ({results: [{
-          checkpointCid: answer.checkpointCid, resolutionCid: resolution.resolution_cid,
-          decision: 'approved', status,
-        }]});
-        assert.equal((await execution.status()).status, 'waiting_checkpoint');
-        assert.equal(commentSends(selected.api).length, sentBefore);
-        assert.deepEqual(await cliHandoff.resolve(options), acknowledged('committed'));
-        const state = await waitFor(async () => {
-          const current = await execution.status();
-          return terminal.includes(current.status) ? current : undefined;
-        });
-        assert.equal(state.status, 'succeeded', JSON.stringify(state));
-        assert.equal(state.run_id, waiting.run_id);
-        assert.deepEqual(execution.ref, saved.runRef);
-        assert.deepEqual(await execution.result('answer').all(), expected.result);
-        assertCommentTransmission(selected, sentBefore, expected.variables, expected.comment,
-          commentMarkers);
-        assert.deepEqual(await cliHandoff.resolve(options), acknowledged('duplicate'));
-        await first.close();
-        const settled = observation(expected.selected);
-        const repeated = await finishAfterRestart(path, expected.order, 'succeeded');
-        assert.equal(repeated.state.run_id, waiting.run_id);
-        assert.deepEqual(await repeated.execution.result('answer').all(), expected.result);
-        assert.deepEqual(await cliHandoff.observe({...observe,
-          endpoint: repeated.host.endpoint, operation: 'read'}), expected.result);
-        await repeated.host.close();
-        assert.deepEqual(observation(expected.selected), settled);
-        assert.equal(settled.sends - sentBefore, 1, 'the original Effect is sent once');
-        assert.deepEqual(observation(unselected), untouched);
-        return {profile, runId: waiting.run_id, runRef: saved.runRef, submissionRef: saved.submissionRef,
-          checkpointCid: answer.checkpointCid, resolutionCid: resolution.resolution_cid,
-          decisions: ['committed', 'duplicate'], sends: 1, cliStatus: 'waiting_checkpoint', cliColdRead: true,
-          rows: expected.result, hostReopened: true, hostCloseReturned: true};
-      }
-      await first.close();
-      const reversed = [...expected.order].reverse();
-      const review = await openHost(reversed);
-      await approve(review, JSON.parse(await readFile(path, 'utf8')));
-      await review.close();
-      assert.equal(commentSends(selected.api).length, sentBefore, 'approval alone sends nothing');
-      const resumed = await finishAfterRestart(path, expected.order, 'succeeded');
-      assert.deepEqual(await resumed.execution.result('answer').all(), expected.result);
-      assertCommentTransmission(selected, sentBefore, expected.variables, expected.comment,
-        commentMarkers);
-      await resumed.host.close();
-      const settled = observation(expected.selected);
-      const repeated = await finishAfterRestart(path, reversed, 'succeeded');
-      assert.deepEqual(await repeated.execution.result('answer').all(), expected.result);
-      await repeated.host.close();
-      assert.deepEqual(observation(expected.selected), settled, 'restart never resends a completed comment');
-      assert.deepEqual(observation(unselected), untouched, 'unselected provider and secret callback stay idle');
-    }
-
-    // The initial mixed-owner profile is one VALUES Unit. A mixed Set with
-    // an additional Unit is still refused by installation preparation. An absent
-    // Mapping may be refused earlier by ordinary checking. Neither branch
-    // admits a Run, reaches dispatch, reads a credential, or calls a provider.
-    for (const [nonce, mappings] of [
-      ['unsupported-mixed-multistage-set', installations.map(item => item.mapping!)],
-      ['absent-mapping', [{...installations[0].mapping!,
-        mappingRef: 'mapping:gh-absent/issue_comments/create-0000000000000000.v1'}]],
-    ] as const) {
-      const before = {dispatch: counts.dispatch, providers: [observation(0), observation(1)]};
-      const host = await openHost([1, 0]);
-      const client = await host.as();
-      const submissionRef = client.newSubmission({nonce});
-      const authored = JSON.parse(program(mappings,
-        [{node_id: 'I_ALPHA', comment: 'must never be sent'}]));
-      if (nonce === 'unsupported-mixed-multistage-set') {
-        const {effects: _effects, ...values} = authored.stages[0];
-        authored.stages.unshift({...values, id: 'prelude'});
-      }
-      await assert.rejects(client.startSource(JSON.stringify(authored), {format: 'json', submissionRef}));
-      const refused = await client.lookupSubmission(submissionRef);
-      assert.deepEqual(refused.submissionRef, submissionRef);
-      if (nonce === 'unsupported-mixed-multistage-set') {
-        assert.equal(refused.kind, 'preparation_failed');
-        assert.equal(refused.problem.code, 'ClientProgramUnsupported');
-      } else assert.ok(['not_accepted', 'preparation_failed'].includes(refused.kind), JSON.stringify(refused));
-      assert.equal((refused as typeof refused & {admission?: unknown}).admission, undefined, 'preparation refusal has no Run');
-      assert.deepEqual((await (await host.as('synthetic-reviewer-token')).checkpoints()).items, []);
-      await host.close();
-      assert.deepEqual({dispatch: counts.dispatch, providers: [observation(0), observation(1)]}, before);
-    }
-
-    // Cancelling a held Set keeps its original Run identity
-    // and retires the capture without sending or activating the other Site.
-    const betaBeforeCancel = observation(1);
-    const alphaSendsBeforeCancel = commentSends(installations[0].api).length;
-    const cancelFirst = await openHost([1, 0]);
-    const cancelPath = await submit(cancelFirst, 'cancelled-alpha',
-      program([installations[0].mapping!],
-        [{node_id: 'I_ALPHA', comment: 'must be cancelled'}]));
-    const cancelled = await original(await cancelFirst.as(),
-      JSON.parse(await readFile(cancelPath, 'utf8')));
-    // The Checkpoint can be visible before its producer finishes cleanup.
-    // Observe that owner's persisted stop receipt before admitting the one
-    // cancellation, so its revision cannot race the remaining cleanup step.
-    const cancelState = await waitFor(async () => {
-      const current = await cancelled.status();
-      assert.equal(terminal.includes(current.status), false, JSON.stringify(current));
-      return current.status === 'waiting_checkpoint' &&
-        current.control?.physical_stop === 'confirmed' ? current : undefined;
-    });
-    assert.equal(cancelState.control!.cancellation_requested, false);
-    await cancelled.cancel();
-    await waitFor(async () => (await cancelled.status()).status === 'cancelled');
-    await cancelFirst.close();
-    const afterCancel = observation(0);
-    const cancelledAgain = await finishAfterRestart(cancelPath, [0, 1], 'cancelled');
-    await cancelledAgain.host.close();
-    assert.equal(commentSends(installations[0].api).length, alphaSendsBeforeCancel);
-    assert.deepEqual(observation(0), afterCancel, 'cancelled recovery starts no provider work');
-    assert.deepEqual(observation(1), betaBeforeCancel);
-
-    const alphaBeforeLost = observation(0);
-    const betaSends = commentSends(installations[1].api).length;
-    const lostFirst = await openHost([1, 0]);
-    const lostPath = await submit(lostFirst, 'lost-beta-response', program([installations[1].mapping!],
-      [{node_id: 'I_BETA', comment: 'beta lost reply'}]));
-    await lostFirst.close();
-    const lostReview = await openHost([0, 1]);
-    await approve(lostReview, JSON.parse(await readFile(lostPath, 'utf8')));
-    await lostReview.close();
-    assert.equal(commentSends(installations[1].api).length, betaSends);
-    const lost = await finishAfterRestart(lostPath, [1, 0], 'needs_reconciliation');
-    assert.deepEqual(lost.state.next_action, {effects: ['comment'], kind: 'reconcile'});
-    assertCommentTransmission(installations[1], betaSends,
-      {subjectId: 'I_BETA', body: 'beta lost reply'},
-      {subjectId: 'I_BETA', body: 'beta lost reply',
-        fullDatabaseId: profile === 'observability' ? '1000' : '1002'}, commentMarkers);
-    assert.equal(installations[1].api.remainingFaults(), 0);
-    await lost.host.close();
-    const betaAfterLost = observation(1);
-    const lostAgain = await finishAfterRestart(lostPath, [0, 1], 'needs_reconciliation');
-    assert.deepEqual(lostAgain.state.next_action, {effects: ['comment'], kind: 'reconcile'});
-    await lostAgain.host.close();
-    assert.deepEqual(observation(1), betaAfterLost, 'unknown outcomes never trigger another provider attempt');
-    assert.deepEqual(observation(0), alphaBeforeLost);
-
-    if (profile === 'inventory') {
-      // Legacy singular options use the same published profile and real owner.
-      const singularOptions = {singular: true, directory: join(root, 'singular-state')};
-      const betaBeforeSingular = observation(1);
-      const singularSends = commentSends(installations[0].api).length;
-      const singularFirst = await openHost([0], singularOptions);
-      const singularPath = await submit(singularFirst, 'singular-alpha-control',
-        program([installations[0].mapping!], [{node_id: 'I_ALPHA', comment: 'alpha singular'}]));
-      await singularFirst.close();
-      const singularReview = await openHost([0], singularOptions);
-      await approve(singularReview, JSON.parse(await readFile(singularPath, 'utf8')));
-      await singularReview.close();
-      const singular = await finishAfterRestart(singularPath, [0], 'succeeded', singularOptions);
-      assert.deepEqual(await singular.execution.result('answer').all(),
-        [{node_id: 'I_ALPHA', comment: 'alpha singular'}]);
-      assertCommentTransmission(installations[0], singularSends,
-        {subjectId: 'I_ALPHA', body: 'alpha singular'},
-        {subjectId: 'I_ALPHA', body: 'alpha singular', fullDatabaseId: '1002'}, commentMarkers);
-      await singular.host.close();
-      assert.deepEqual(observation(1), betaBeforeSingular);
-    }
-    return {successfulPluralRuns: selectedSuccesses.length,
-      preparationRefusals: 2, cancelledWithoutSend: 1,
-      unknownAfterRestart: 1, singularControl: profile === 'inventory' ? 1 : 0,
-      distinctCredentialJournals: 2,
-      callbackCounts: {dispatch: counts.dispatch, secrets: [...counts.secrets]},
-      providerSends: installations.map(item => commentSends(item.api).length)};
-  } catch (error) {
-    failure = error;
-    throw error;
+    passed = true;
+    return result;
   } finally {
-    const errors: unknown[] = [];
-    for (const close of owned.reverse()) {
-      try { await close(); } catch (error) { errors.push(error); }
-    }
     setDefaultCACertificates(originalCAs);
-    if (failure === undefined && errors.length === 0 && process.env.ACTQL_TEST_PRESERVE_SCRATCH !== '1') {
-      try { await rm(root, {recursive: true, force: true}); }
-      catch (error) { errors.push(error); }
-    } else {
-      console.error(`Effect inventory fixture state retained at ${root}`);
-    }
-    if (errors.length) throw new AggregateError(failure === undefined ? errors : [failure, ...errors],
-      'InstalledEffectInventoryAcceptanceCleanupFailed');
+    if (passed && process.env.ACTQL_TEST_PRESERVE_SCRATCH !== '1') await rm(root, {recursive: true, force: true});
+    else console.error(`Adopted Effect inventory fixture state retained at ${root}`);
   }
 }

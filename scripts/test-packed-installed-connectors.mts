@@ -1,5 +1,6 @@
 // A new producer starts with source inputs and proves its build outputs absent.
 // Only the admitted Native Local payload is staged before normal prepack.
+import {effectInventoryPrograms} from './fixtures/installed-effect-inventory-acceptance.mjs';
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
@@ -137,7 +138,7 @@ const output = run(process.execPath, ['acceptance.mjs', setup], application, 600
 assert.match(output, /PACKED_INSTALLED_CONNECTORS/);
 console.log(output.trim());
 // Keep the source and packed campaigns on the exact same authored fixture.
-// Only independent HTTPS responders are copied beside the public consumer.
+// Copy only acceptance and HTTPS responder fixtures. Run signed adoption in the checkout child.
 for (const path of [
   'scripts/fixtures/installed-effect-inventory-acceptance.mjs',
   'adapters/site-node/https-exchange-fixture.mjs',
@@ -150,8 +151,9 @@ for (const path of [
 }
 const effectEntry = 'scripts/fixtures/packed-effect-inventory.mjs';
 await copyFile(join(repository, effectEntry), join(application, effectEntry));
-const effectOutput = run(process.execPath, [effectEntry], application, 120000);
-assert.match(effectOutput, /PACKED_EFFECT_INVENTORY/);
+const effectSetup = join(repository, 'scripts/fixtures/native-github-effect-inventory-adoption.mjs');
+const effectOutput = run(process.execPath, [effectEntry, effectSetup, ...effectInventoryPrograms], application, 180000);
+assert.equal([...effectOutput.matchAll(/^PACKED_EFFECT_INVENTORY /gmu)].length, effectInventoryPrograms.length);
 console.log(effectOutput.trim());
 console.log('FRESH_CONNECTOR_PACKS', JSON.stringify({
   sourceRevision: source.revision,

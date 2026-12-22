@@ -1,6 +1,5 @@
 // Finite Run-scoped approval acceptance through fixed, installed public packages.
-// The existing fixture's reduced profile retains one success, refusal, cancel
-// and lost-response recovery; it does not repeat its provider-position matrix.
+// Keep every reduced lifecycle and refusal program on the fixed packages.
 import assert from 'node:assert/strict';
 import {execFileSync, spawn} from 'node:child_process';
 import {createHash} from 'node:crypto';
@@ -12,6 +11,7 @@ import {createOwnedScratch} from './owned-scratch.mjs';
 import {verifyPackageRelease} from './package-release.mjs';
 import {checkoutState} from './packed-client-packages.mjs';
 import {openReleaseTestRegistry} from './release-test-registry.mjs';
+import {effectObservationPrograms} from './fixtures/installed-effect-inventory-acceptance.mjs';
 
 type ProcessReceipt = {
   command: string;
@@ -22,14 +22,6 @@ type ProcessReceipt = {
   stderr: string;
   elapsedMs: number;
 };
-
-// The child receipt is unchecked JSON until these fields are asserted below.
-type ApprovalObservation = Readonly<{
-  successfulPluralRuns?: unknown;
-  preparationRefusals?: unknown;
-  cancelledWithoutSend?: unknown;
-  unknownAfterRestart?: unknown;
-}>;
 
 const repository = fileURLToPath(new URL('../', import.meta.url));
 assert(process.argv[2], 'usage: test-package-release-effect.mjs <fixed-RC>');
@@ -66,22 +58,37 @@ async function run(command: string, args: string[]) {
 try {
   await run('npm', ['install', '--no-audit', '--no-fund', `@actql/node@${manifest.cohort.packageVersion}`]);
   for (const path of ['scripts/fixtures/installed-effect-inventory-acceptance.mjs',
+    'scripts/fixtures/packed-effect-inventory.mjs',
     'adapters/site-node/https-exchange-fixture.mjs', 'adapters/connectors/github/test/github-graphql.fixture.mjs']) {
     const target = join(root, path); await mkdir(dirname(target), {recursive: true});
     await copyFile(join(repository, path), target);
     const source = await readFile(join(repository, path)); assert.deepEqual(await readFile(target), source);
     fixtureDigests[path] = createHash('sha256').update(source).digest('hex');
   }
-  await writeFile(join(root, 'approval.mjs'), `import {connect} from '@actql/node';
-import {openInstalledRemoteHttpHost} from '@actql/local-node/http-host';
-import {publishEffect} from '@actql/local-node';
-import {runInstalledEffectInventoryAcceptance} from './scripts/fixtures/installed-effect-inventory-acceptance.mjs';
-const result = await runInstalledEffectInventoryAcceptance({connect, openInstalledRemoteHttpHost, publishEffect, profile:'observability'});
-console.log('RELEASE_RUN_APPROVAL', JSON.stringify(result));\n`);
-  const observed = await run(process.execPath, ['approval.mjs']);
-  const result = JSON.parse(observed.stdout.match(/RELEASE_RUN_APPROVAL (.+)/u)?.[1]!) as ApprovalObservation;
-  assert.equal(result.successfulPluralRuns, 1); assert.equal(result.preparationRefusals, 2);
-  assert.equal(result.cancelledWithoutSend, 1); assert.equal(result.unknownAfterRestart, 1);
+  const setup = join(repository, 'scripts/fixtures/native-github-effect-inventory-adoption.mjs');
+  const successfulPrograms = new Set<string>();
+  const failures: Error[] = [];
+  for (const program of [...effectObservationPrograms, 'missing-mapping-refusal', 'mixed-multistage-refusal']) {
+    try {
+      const child = await run(process.execPath, ['scripts/fixtures/packed-effect-inventory.mjs', setup, program]);
+      const receipt = child.stdout.match(/^PACKED_EFFECT_INVENTORY (.+)$/mu);
+      assert.ok(receipt);
+      const result = JSON.parse(receipt[1]);
+      assert.equal(result.program, program);
+      assert.equal(result.distinctCredentialJournals, 2);
+      successfulPrograms.add(program);
+    } catch (cause) {
+      failures.push(new Error(program, {cause}));
+    }
+  }
+  if (failures.length > 0) throw new AggregateError(failures, 'Fixed release Effect programs failed');
+  const count = (...programs: string[]) => programs.filter(program => successfulPrograms.has(program)).length;
+  const result = {
+    successfulPluralRuns: count('forward-alpha'),
+    preparationRefusals: count('missing-mapping-refusal', 'mixed-multistage-refusal'),
+    cancelledWithoutSend: count('waiting-cancellation'),
+    unknownAfterRestart: count('lost-reply'),
+  };
   assert.deepEqual(checkoutState(repository), source, 'Fixture source changed during acceptance');
   await writeFile(join(directory, `approval-${process.platform}-${process.arch}-${Date.now()}.json`), JSON.stringify({
     version:'actql-release-run-approval-acceptance/0.1', artifactSourceSha:manifest.sourceSha, fixtureSourceSha,
