@@ -209,7 +209,14 @@ fn remove_terminal_effect_ciphertext(
     Ok(_) => return Err(StateCollision)
     Err(issue) => return Err(Database(issue))
   }
-  match write.remove_exact(evidence_namespace, key, row.revision, row.body) {
+  match
+    write.remove_exact_with_body_extent(
+      evidence_namespace,
+      key,
+      row.revision,
+      row.body,
+      reserved_bytes,
+    ) {
     Ok(_) => ()
     Err(issue) => return Err(Database(issue))
   }

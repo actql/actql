@@ -102,6 +102,18 @@ pub fn Database::remove_exact(
   expected_revision : Int64,
   expected_body : Bytes,
 ) -> Result[Unit, NativeSqliteIssue] {
+  self.remove_exact_record(scope, key, expected_revision, expected_body, None)
+}
+
+///|
+fn Database::remove_exact_record(
+  self : Database,
+  scope : String,
+  key : String,
+  expected_revision : Int64,
+  expected_body : Bytes,
+  extent : Int64?,
+) -> Result[Unit, NativeSqliteIssue] {
   self.with_original_store_sql(true, () => {
     if expected_revision < 0L {
       guard valid_name(@utf8.encode(scope)) && valid_name(@utf8.encode(key)) else {
@@ -115,7 +127,7 @@ pub fn Database::remove_exact(
       key,
       expected_body,
       @batch.RemoveRecord(expected_revision),
-      None,
+      extent,
     )
     .map(_ => ())
   })

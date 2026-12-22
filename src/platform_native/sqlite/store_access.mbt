@@ -205,6 +205,29 @@ pub fn NativeStoreWrite::remove_exact(
 }
 
 ///|
+/// Remove an already-backed body by exact revision and bytes in the original
+/// Write. The owner backs these bytes and SQLite's transient binding.
+pub fn NativeStoreWrite::remove_exact_with_body_extent(
+  self : NativeStoreWrite,
+  scope : String,
+  key : String,
+  expected_revision : Int64,
+  body : Bytes,
+  body_extent : Int64,
+) -> Result[Unit, NativeSqliteIssue] {
+  guard body_extent == body.length().to_int64() else {
+    return Err(InvalidLimit)
+  }
+  self.0.remove_exact_record(
+    scope,
+    key,
+    expected_revision,
+    body,
+    Some(body_extent),
+  )
+}
+
+///|
 pub fn NativeStoreWrite::reserve_capacity(
   self : NativeStoreWrite,
   scope : String,
