@@ -67,6 +67,15 @@ pub fn NativeLocalJournalCapture::recover_expired_effect_review_in_original_read
       },
     )
   })
+  .map(expired => {
+    if expired {
+      // A refused return stays eligible for bounded recovery. The confirmed
+      // expiry remains the outcome of the selected Review operation.
+      let _ = self.retire_selected_terminal_effect_in_original_read(
+        store, namespace_id, selected,
+      )
+    }
+  })
 }
 
 ///|
@@ -82,7 +91,7 @@ fn NativeLocalHostConnection::expire_original_effect_review(
   now : String,
   operations : NativeClientJournalOperationAccess,
   write : @sqlite.NativeStoreWrite,
-) -> Result[Unit, NativeClientRunJournalIssue] {
+) -> Result[Bool, NativeClientRunJournalIssue] {
   let reads = Some(operations.reads)
   let selected = match self.journal.retained(request, reads~) {
     Ok(Some(value)) => value
@@ -93,12 +102,24 @@ fn NativeLocalHostConnection::expire_original_effect_review(
     !selected.cancellation_requested() &&
     selected.checkpoint is Some(checkpoint) &&
     checkpoint.resolution_cid is None &&
-    checkpoint.state.status == @publication.WaitingCheckpoint &&
     checkpoint.artifact.checkpoint.kind == @checkpoint.EffectSet &&
     checkpoint.artifact.checkpoint.checkpoint_id == checkpoint_id &&
     checkpoint.artifact.checkpoint_cid == checkpoint_cid &&
     @checkpoint.checkpoint_expired_at(checkpoint.artifact, now) == Ok(true) else {
-    return Ok(())
+    return Ok(false)
+  }
+  if checkpoint.state.status == @publication.Cancelled {
+    return Ok(
+      native_expired_effect_review_marker(
+        self.database,
+        reads,
+        checkpoint.artifact,
+      )
+      is Ok(true),
+    )
+  }
+  guard checkpoint.state.status == @publication.WaitingCheckpoint else {
+    return Ok(false)
   }
   self.journal.transaction_with_reads(
     () => {
@@ -111,7 +132,7 @@ fn NativeLocalHostConnection::expire_original_effect_review(
       .close_expired_effect_review_in_transaction(
         capture, store, authority, original, checkpoint, now, operations, write,
       )
-      .map(_ => ())
+      .map(_ => true)
     },
     reads~,
   )
