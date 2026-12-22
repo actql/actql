@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
-import {createHash, createPrivateKey, createPublicKey, generateKeyPairSync, sign} from 'node:crypto';
+import {createHash, generateKeyPairSync} from 'node:crypto';
 import {mkdir, readFile, realpath, rm, mkdtemp, writeFile} from 'node:fs/promises';
-import {syncBuiltinESMExports} from 'node:module';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import test, {type TestContext} from 'node:test';
 import {setTimeout as sleep} from 'node:timers/promises';
-import tls, {getCACertificates, setDefaultCACertificates, type ConnectionOptions} from 'node:tls';
+import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import {fileURLToPath} from 'node:url';
+import type {Client} from '@actql/sdk';
 import * as common from '../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import * as gcs from '../../../../_build/js/release/build/connectors/gcs/host_node/host_node.js';
 import {checked} from '../../../host-common/runtime-result.mjs';
@@ -17,14 +17,17 @@ import {fixtureCertificates, openHttpsExchangeFixture} from '../../../site-node/
 import {checkInstalledGcsEffectProfile} from '../host/installed-gcs-effect.mjs';
 import {restoreGcsSourceDeclaration} from '../host/gcs-source-declaration.mjs';
 import {prepareGcsObjectBinding} from '../site/gcs-owned-object-request.mjs';
+import {approveDelete, deleteInNewProcess, openGcsHttps, openGcsLocal, providerHostname,
+  redirectProviderSocket, type GcsHost} from './adopted-gcs-delete-process.fixture.mjs';
 
 const principal = 'operator', clientConnection = 'cli', connection = 'gcs:project/bucket';
-const authority = 'gcs-effect-fixture-issuer', token = 'gcs-reviewer-token', alias = 'GCS_EFFECT_FIXTURE_TOKEN';
+const authority = 'gcs-effect-fixture-issuer', alias = 'GCS_EFFECT_FIXTURE_TOKEN';
 const resource = 'objects', target = 'connector://exports/objects', name = 'in/e\u0301%2F.csv';
 const path = '/storage/v1/b/bucket/o/in%2Fe%CC%81%252F.csv';
 const conditionalPath = path + '?generation=9007199254740993&ifGenerationMatch=9007199254740993&ifMetagenerationMatch=2';
 const before = '{"bucket":"bucket","name":"in/é%2F.csv","generation":"9007199254740993","metageneration":"2","size":"7"}';
 const cid = (value: string) => 'sha256:' + createHash('sha256').update(value).digest('hex');
+const terminalStates = ['succeeded', 'failed', 'needs_reconciliation', 'cancelled'];
 
 async function publicationOriginal(siteProfilePath: string, accountConfigurationWire: string) {
   const {declaration, declared} = restoreGcsSourceDeclaration(common, {
@@ -55,10 +58,9 @@ async function publicationOriginal(siteProfilePath: string, accountConfiguration
 }
 
 async function provider(t: TestContext, lost: boolean) {
-  const hostname = 'storage.googleapis.com';
   let applied = false;
   const exchange = await openHttpsExchangeFixture(t, {
-    additionalDnsName: hostname,
+    additionalDnsName: providerHostname,
     routes: [
       {method: 'GET', pathname: path, handle() {
         return applied ? {status: 404} : {status: 200, body: before,
@@ -75,28 +77,9 @@ async function provider(t: TestContext, lost: boolean) {
     ],
     faults: lost ? [{method: 'DELETE', pathname: path, kind: 'apply-then-lose-reply'}] : [],
   });
-  const connect = tls.connect;
-  const endpoint = new URL(exchange.origin);
-  // Undici owns the Effect exchange. Route its socket to the fixture while
-  // preserving the admitted origin and verifying the original GCS TLS name.
-  const redirect = t.mock.method(tls, 'connect', (...args: unknown[]) => {
-    const [options, ...rest] = args;
-    assert(options !== null && typeof options === 'object');
-    const selected = options as ConnectionOptions;
-    if (selected.host === '127.0.0.1' || selected.host === 'localhost') {
-      return Reflect.apply(connect, tls, args);
-    }
-    assert.equal(selected.host, hostname);
-    assert.equal(selected.servername, hostname);
-    assert.equal(Number(selected.port), 443);
-    assert.notEqual(selected.rejectUnauthorized, false);
-    assert.equal(selected.socket, undefined);
-    return Reflect.apply(connect, tls, [{...selected, host: endpoint.hostname,
-      port: Number(endpoint.port), ca: exchange.ca}, ...rest]);
-  });
-  syncBuiltinESMExports();
-  t.after(() => { redirect.mock.restore(); syncBuiltinESMExports(); });
-  return {seen: exchange.seen, applied: () => applied};
+  const socket = {origin: exchange.origin, ca: exchange.ca};
+  t.after(redirectProviderSocket(socket, t.mock));
+  return {socket, seen: exchange.seen, applied: () => applied};
 }
 
 async function installation(t: TestContext) {
@@ -181,35 +164,30 @@ async function installation(t: TestContext) {
   await writeFile(configPath, canonicalJson(configuration));
   await adoptNativeLocalForTest({runtime, directory, configurationDirectory: source, initializeSigning: true});
 
-  const [{connect}, {openAdoptedSalesforceHttps: openAdoptedHttps}] = await Promise.all([
-    import('@actql/node'), import('../../salesforce/test/adopted-salesforce-source.fixture.mjs'),
-  ]);
-  const {ca, cert, key} = await fixtureCertificates(root);
-  setDefaultCACertificates([...priorCa, ca.toString('utf8')]);
+  const certificates = await fixtureCertificates(root);
+  const hostInput: GcsHost = {directory, operatorHome, account: accountConfigurationWire,
+    principal, connection: clientConnection, certificates};
+  setDefaultCACertificates([...priorCa, certificates.ca.toString('utf8')]);
   let secretUses = 0;
   const resolveEffectSecret = async () => {
     secretUses++;
     return 'test-gcs-access-token';
   };
   const openLocal = async () => {
-    const client = await connect({mode: 'local', owner: 'local', durability: 'durable',
-      installation: {directory, resolveEffectSecret}});
+    const client = await openGcsLocal(hostInput, resolveEffectSecret);
     closeHosts.push(() => client.close());
     return client;
   };
   const openHttps = async () => {
-    const host = await openAdoptedHttps({directory, resolveEffectSecret,
-      authenticate: header => header === `Bearer ${token}` ? principal : undefined,
-      authorization: {principal, connection: clientConnection, realization: 'source-free-values',
-        currentAccount: name => name === principal ? Buffer.from(accountConfigurationWire) : undefined}}, {cert, key});
+    const host = await openGcsHttps(hostInput, resolveEffectSecret);
     closeHosts.push(host.close);
     return {close: host.close, async client() {
-      const reviewer = await host.client(token);
+      const reviewer = await host.client();
       closeHosts.push(() => reviewer.close());
       return reviewer;
     }};
   };
-  return {directory, mappingRef, openLocal, openHttps, secretUses: () => secretUses};
+  return {directory, hostInput, mappingRef, openLocal, openHttps, secretUses: () => secretUses};
 }
 
 function deleteProgram(mapping: string) {
@@ -218,6 +196,20 @@ function deleteProgram(mapping: string) {
     results: {rows: {from: 'selected', fields: ['name']}},
     effects: {remove: {delete: {target, mapping, from: {result: 'rows'}, id: 'name'}}}}],
   results: {answer: {from: {stage: 'objects', result: 'rows'}}}};
+}
+
+async function holdDelete(client: Client, mapping: string) {
+  const document = JSON.stringify(deleteProgram(mapping));
+  const execution = await client.startSource(document, {format: 'json', submissionRef: client.newSubmission({nonce: 'gcs-delete'})});
+  const deadline = AbortSignal.timeout(15_000);
+  let held = await execution.status();
+  while (held.status !== 'waiting_checkpoint' && !terminalStates.includes(held.status)) {
+    await sleep(50, undefined, {signal: deadline});
+    held = await execution.status();
+  }
+  assert.equal(held.status, 'waiting_checkpoint', JSON.stringify(held));
+  assert.ok(held.checkpoint);
+  return {execution, held};
 }
 
 test('GCS DELETE fixture publishes the exact Source Catalog and single DELETE Mapping', async t => {
@@ -275,17 +267,7 @@ for (const lost of [false, true]) {
     const local = await installed.openLocal();
     assert.deepEqual(physical.seen(), []);
     assert.equal(installed.secretUses(), 0);
-    const document = JSON.stringify(deleteProgram(installed.mappingRef));
-    const execution = await local.startSource(document, {format: 'json', submissionRef: local.newSubmission({nonce: 'gcs-delete'})});
-    const deadline = AbortSignal.timeout(15_000);
-    let held = await execution.status();
-    while (held.status !== 'waiting_checkpoint' &&
-        !['succeeded', 'failed', 'needs_reconciliation', 'cancelled'].includes(held.status)) {
-      await sleep(50, undefined, {signal: deadline});
-      held = await execution.status();
-    }
-    assert.equal(held.status, 'waiting_checkpoint', JSON.stringify(held));
-    assert.ok(held.checkpoint);
+    const {execution, held} = await holdDelete(local, installed.mappingRef);
     assert.deepEqual(physical.seen().map(({method, path, authorized}) => [method, path, authorized]), [['GET', path, true]]);
     assert.equal(physical.applied(), false);
     await local.close();
@@ -294,20 +276,7 @@ for (const lost of [false, true]) {
     const reviewer = await host.client();
     const attached = await reviewer.attach(execution.ref);
     assert.equal((await attached.status()).run_id, held.run_id);
-    const {items} = await reviewer.checkpoints({checkpointId: held.checkpoint.checkpoint_id});
-    assert.equal(items.length, 1);
-    const [checkpoint] = items;
-    assert.equal(checkpoint.kind, 'effect_set');
-    assert.equal(checkpoint.checkpointCid, held.checkpoint.checkpoint_cid);
-    const signingKey = createPrivateKey(await readFile(join(installed.directory, 'state', 'local-signing-key.pem')));
-    const publicKey = createPublicKey(signingKey).export({format: 'der', type: 'spki'}).subarray(-32);
-    const keyId = cid(canonicalJson({version: 'actql-local-signing-public-key/0.1',
-      algorithm: 'ed25519', public_key: publicKey.toString('base64')}));
-    const approval = await reviewer.resolveCheckpoints([{checkpoint, decision: 'approved'}], {signer: {
-      keyId, reviewerId: principal, authorityScopeCid: execution.ref.authorityScopeCid,
-      sign: bytes => sign(null, bytes, signingKey),
-    }});
-    assert.deepEqual(approval.results.map(item => item.status), ['committed']);
+    await approveDelete(installed.hostInput, reviewer, execution.ref, held);
     const terminal = await attached.wait({until: 'terminal', signal: AbortSignal.timeout(15_000)});
     assert.equal(terminal.status, lost ? 'needs_reconciliation' : 'succeeded', JSON.stringify(terminal));
     assert.equal(terminal.run_id, held.run_id);
@@ -330,5 +299,33 @@ for (const lost of [false, true]) {
     }
     assert.equal(physical.seen().length, 3);
     await cold.close();
+  });
+}
+
+for (const interruptedBy of ['local', 'https'] as const) {
+  const recoveredBy = interruptedBy === 'local' ? 'https' : 'local';
+  test(`signed adopted GCS DELETE recovers a saved raw response from ${interruptedBy} on ${recoveredBy} without resending`, async t => {
+    const installed = await installation(t);
+    const physical = await provider(t, false);
+    const local = await installed.openLocal();
+    const {execution, held} = await holdDelete(local, installed.mappingRef);
+    assert.deepEqual(physical.seen().map(({method, path, authorized}) => [method, path, authorized]), [['GET', path, true]]);
+    await local.close();
+
+    const input = {host: installed.hostInput, provider: physical.socket, ref: execution.ref, held, rows: [{name}]};
+    const leaseMark = join(installed.hostInput.operatorHome, 'delete-response.lease-expiry');
+    const interruptedPid = await deleteInNewProcess({...input, transport: interruptedBy, step: 'cut', leaseMark});
+    assert.equal(physical.applied(), true);
+    const traffic = physical.seen().map(({method, path, body, authorized}) => [method, path, body, authorized]);
+    assert.deepEqual(traffic, [['GET', path, '', true], ['GET', path, '', true], ['DELETE', conditionalPath, '', true]]);
+
+    const expiry = Number(await readFile(leaseMark, 'utf8'));
+    assert.ok(Number.isSafeInteger(expiry) && expiry > 0);
+    const now = expiry + 1;
+    const recoveredPid = await deleteInNewProcess({...input, transport: recoveredBy, step: 'recover', now});
+    assert.equal(physical.seen().length, traffic.length);
+    const coldPid = await deleteInNewProcess({...input, transport: interruptedBy, step: 'cold', now});
+    assert.equal(physical.seen().length, traffic.length);
+    assert.equal(new Set([interruptedPid, recoveredPid, coldPid]).size, 3);
   });
 }
