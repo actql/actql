@@ -660,6 +660,7 @@ fn command_preparation_cleanup_cause(
     CommandAdoption(cause) =>
       match cause {
         InvalidInput => "InvalidInput"
+        MockProjectInput(refusal) => refusal.code()
         ConfigurationLimit => "ConfigurationLimit"
         Configuration(_) => "Configuration"
         ForeignAccount => "ForeignAccount"

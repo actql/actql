@@ -977,12 +977,31 @@ test "Native Project Mock preserves missing Reader and rejects foreign registere
   let missing = project_bindings_fixture(
     "deal-review-missing-task", configuration,
   )
-  let original = local_project_read_mock_declarations(
-    missing,
+  let original = @local_host.read_native_local_mock_project_declarations(
+    missing.metadata,
+    missing.directory,
     local_project_mock_task_limits(),
+    command_project_original_text,
+    (_, _) => true,
   ).unwrap_err()
-  assert_true(original.issue() is @files.Missing)
-  original.retry_cleanup().unwrap()
+  guard original is MissingTaskDocument(reader) else {
+    fail("Expected the original Task read failure")
+  }
+  assert_true(reader.issue() is @files.Missing)
+  reader.retry_cleanup().unwrap()
+  assert_true(
+    try {
+      ignore(
+        local_project_read_mock_declarations(
+          missing,
+          local_project_mock_task_limits(),
+        ),
+      )
+      false
+    } catch {
+      ClientStop(reason) => reason == "ProjectModelTaskMissing"
+    },
+  )
   let foreign = project_bindings_fixture(
     "deal-review-wrong-task", configuration,
   )

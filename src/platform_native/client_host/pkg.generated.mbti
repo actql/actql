@@ -35,6 +35,7 @@ import {
   "actql/actql/physical_strategy",
   "actql/actql/physical_strategy_host",
   "actql/actql/pipeline_check_context",
+  "actql/actql/platform_native/bounded_files",
   "actql/actql/platform_native/credential_resource",
   "actql/actql/platform_native/filesystem",
   "actql/actql/platform_native/filesystem/physical_ports",
@@ -553,6 +554,8 @@ pub fn prepare_native_local_journal_capture(NativeLocalAdoptionSession, @sqlite.
 
 pub fn prepare_native_local_journal_capture_with_original_resources(NativeLocalAdoptionSession, @installed_arena_control.InstalledArenaHost, @installed_arena_control.InstalledArenaLocalHostResources, @installed_arena_control.InstalledArenaOriginalRead, @signature.Library, Double, Int32, Int64, max_retained_intent_bytes? : Int64, metadata_retained? : Int64) -> NativeLocalJournalCapture
 
+pub fn prepare_native_local_mock_project_sources(@run_publication_host.ClientProjectConnections, @run_publication_host.ClientProjectCatalog, String, Array[LocalProjectMockSourceDeclaration], fund_projection? : ((Int64, Int64) -> Bool)?, fund_ordered? : ((@execution_relation.ExecutionCapacity) -> Bool)?) -> Result[Unit, NativeLocalMockProjectSourceIssue]
+
 pub fn prepare_native_local_model_authorization_original(LocalHostSettings, String, ((Int64, Int64) -> Bool)?) -> NativeLocalModelAuthorizationOriginal raise NativeLocalOperatorSettingsIssue
 
 pub fn prepare_native_local_operator_host_capture_in_current_read_context(String, Array[String], String, Bool, Int32, root_primitives? : @physical_ports.LocalFilesystemPrimitives[@filesystem.NativeFilesystemIssue]) -> Result[NativeLocalOperatorHostCapture, NativeLocalAdoptionIssue]
@@ -580,6 +583,8 @@ pub fn[Providers, Issue] prepare_native_saved_model_work(@run_publication_host.C
 pub fn[Input] prepare_original_model_read_ownership(@client_local_host.ClientRequestPreparation[Input], Input, @client_local_host.ClientInstalledManagedModelPlan, @run_publication_host.ClientCompiledRun, @actql/actql/run_publication.PublicationContract, Array[@run_publication_host.ClientInferPlanGraph], @physical_resources.QuantityAmounts?) -> Result[NativeLocalModelReadOwnership, @client_local_host.ClientInstalledManagedRunIssue]
 
 pub fn[E] read_funded_native_model_task_document(String, String, @check_environment.ModelTaskLimits, (Int64, Int64) -> Result[Unit, E], E, E) -> Result[@check_environment.PublicModelTaskDeclaration, E]
+
+pub fn read_native_local_mock_project_declarations(@run_publication_host.ClientProjectConfiguration, String, @check_environment.ModelTaskLimits, (String, String) -> Result[String, @bounded_files.NativeBoundedTextFailure] raise?, (Int64, Int64) -> Bool, include_models? : Bool) -> Result[NativeLocalMockProjectDeclarations, NativeLocalMockProjectReadIssue] raise?
 
 pub fn read_native_local_packaged_product_reply(NativeLocalPackagedRuntime) -> NativeLocalPackagedProductReply
 
@@ -1754,6 +1759,7 @@ pub fn NativeLocalAdoptionCaptureReply::original_capture(Self) -> NativeLocalAdo
 
 pub(all) enum NativeLocalAdoptionIssue {
   InvalidInput
+  MockProjectInput(NativeLocalMockProjectRefusal)
   ConfigurationLimit
   Configuration(@execution_authorization.ConfigurationIssue)
   ForeignAccount
@@ -3148,6 +3154,36 @@ pub fn NativeLocalJournalOpenFailure::retry_cleanup(Self) -> Result[Unit, Native
 pub(all) enum NativeLocalManagedFileSources {
   Query(Array[NativeRelationFileQuerySource])
   WholeSet(Array[NativeRelationFileWholeSource])
+}
+
+pub(all) struct NativeLocalMockProjectDeclarations {
+  connections : @run_publication_host.ClientProjectConnections
+  catalog : @run_publication_host.ClientProjectCatalog
+  data_file : String
+  registry : @run_publication_host.ClientProjectModelRegistry?
+  tasks : Array[(@check_environment.PublicModelTaskDeclaration, @run_publication_host.ClientProjectModelTaskSelection, String, String)]
+}
+
+pub(all) enum NativeLocalMockProjectReadIssue {
+  ProjectRejected(NativeLocalMockProjectRefusal)
+  Document(@bounded_files.NativeBoundedTextFailure)
+  MissingTaskDocument(@bounded_files.NativeBoundedTextFailure)
+  ProjectReadCapacity
+}
+
+pub(all) enum NativeLocalMockProjectRefusal {
+  InvalidConfiguration
+  InvalidProfile
+  InvalidBindings
+  InvalidPath
+  MissingTask
+}
+pub fn NativeLocalMockProjectRefusal::code(Self) -> String
+
+pub(all) enum NativeLocalMockProjectSourceIssue {
+  InvalidBindings
+  SourceProjectionCapacity
+  Declaration(NativeLocalFileSourceDeclarationIssue)
 }
 
 pub(all) struct NativeLocalModelApproval {

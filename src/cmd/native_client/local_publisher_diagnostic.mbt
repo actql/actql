@@ -69,6 +69,7 @@ fn local_publisher_adoption_issue_code(
   }
   match issue {
     InvalidInput => "InvalidInput"
+    MockProjectInput(refusal) => refusal.code()
     ConfigurationLimit => "ConfigurationLimit"
     Configuration(_) => "Configuration"
     ForeignAccount => "ForeignAccount"

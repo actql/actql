@@ -55,6 +55,7 @@ struct NativeLocalAdoptionSession {
 ///|
 pub(all) enum NativeLocalAdoptionIssue {
   InvalidInput
+  MockProjectInput(NativeLocalMockProjectRefusal)
   ConfigurationLimit
   Configuration(@authorization.ConfigurationIssue)
   ForeignAccount

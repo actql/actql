@@ -91,117 +91,32 @@ fn local_project_read_mock_declarations(
   guard profile.selected_profile() == Ok(Some("mock")) else {
     stop("LocalProjectBindingsUnavailable")
   }
-  let connectors_wire = match
-    local_project_required_declaration(
-      project,
-      project.metadata.connectors_file(),
+  let declarations = match
+    @local_host.read_native_local_mock_project_declarations(
+      project.metadata,
+      project.directory,
+      task_limits,
+      command_project_original_text,
+      (retained, execution) => {
+        try {
+          local_host_metadata_prepare(retained, execution)
+          true
+        } catch {
+          ClientStop(_) => false
+        }
+      },
+      include_models~,
     ) {
     Ok(value) => value
-    Err(original) => return Err(original)
-  }
-  let connections = @run_host.admit_client_project_connections(connectors_wire).unwrap_or_else(() => {
-      stop("InvalidProjectBindings")
-    },
-  )
-  // Cold approved writes retain only the actual implementation declarations.
-  // A missing Model original is explicit, never an invented empty registry or
-  // a reconstructed Task/answer. Computation intake keeps its complete path.
-  let registry_original = if include_models {
-    let registry_path = project.metadata
-      .model_tasks_file()
-      .unwrap_or_else(() => stop("InvalidProjectBindings"))
-    let registry_wire = match
-      local_project_required_declaration(project, Some(registry_path)) {
-      Ok(value) => value
-      Err(original) => return Err(original)
-    }
-    let registry = @run_host.admit_client_project_model_registry(registry_wire).unwrap_or_else(() => {
-        stop("InvalidProjectBindings")
-      },
-    )
-    Some((registry_path, registry))
-  } else {
-    None
-  }
-  let catalog_path = profile
-    .mock_catalog_file()
-    .unwrap_or_else(() => stop("InvalidProjectBindings"))
-  let catalog_wire = match
-    local_project_required_declaration(project, catalog_path) {
-    Ok(value) => value
-    Err(original) => return Err(original)
-  }
-  let catalog = @run_host.admit_client_project_catalog(catalog_wire).unwrap_or_else(() => {
-      stop("InvalidProjectBindings")
-    },
-  )
-  let data_path = profile
-    .mock_data_file()
-    .unwrap_or_else(() => stop("InvalidProjectBindings"))
-  let data_path = data_path.unwrap_or_else(() => stop("InvalidProjectBindings"))
-  if data_path.has_suffix("/") {
-    stop("InvalidProjectConfigurationPath")
-  }
-  // The Source payload is not Project declaration metadata. Retain only its
-  // original locator; the same Request's admitted Source must open/read it
-  // under its own checked payload bounds, currentness and physical custody.
-  let data_file = local_project_absolute_path(project.directory, data_path)
-  let tasks : Array[
-    (
-      @compiler_environment.PublicModelTaskDeclaration,
-      @run_host.ClientProjectModelTaskSelection,
-      String,
-      String,
-    ),
-  ] = []
-  if registry_original is Some((registry_path, registry)) {
-    for index in 0..<registry.task_count() {
-      let (name, task, selection) = match
-        local_project_read_selected_model_task(
-          project, registry_path, registry, index, task_limits,
-        ) {
-        Ok(value) => value
-        Err(original) => return Err(original)
+    Err(ProjectRejected(issue)) => stop(issue.code())
+    Err(ProjectReadCapacity) => stop("LocalCommandPreparationLayoutUnavailable")
+    Err(Document(original)) => return Err(original)
+    Err(MissingTaskDocument(original)) =>
+      match original.retry_cleanup() {
+        Ok(_) =>
+          stop(@local_host.NativeLocalMockProjectRefusal::MissingTask.code())
+        Err(_) => return Err(original)
       }
-      let mut answer_path = None
-      for
-        answer_index in 0..<profile
-        .mock_answer_count()
-        .unwrap_or_else(() => stop("InvalidProjectBindings")) {
-        let (answer_task, path) = profile
-          .mock_answer_at(answer_index)
-          .unwrap_or_else(() => stop("InvalidProjectBindings"))
-          .unwrap_or_else(() => stop("InvalidProjectBindings"))
-        if answer_task == name {
-          answer_path = Some(path)
-        }
-      }
-      let original_answer_path = answer_path.unwrap_or_else(() => {
-        stop("InvalidProjectBindings")
-      })
-      let answers = match
-        local_project_required_declaration(project, Some(original_answer_path)) {
-        Ok(value) => value
-        Err(original) => return Err(original)
-      }
-      tasks.push((task, selection, answers, original_answer_path))
-    }
-    // Answer declarations without an original registered Task are not ignored.
-    for
-      index in 0..<profile
-      .mock_answer_count()
-      .unwrap_or_else(() => stop("InvalidProjectBindings")) {
-      let (name, _) = profile
-        .mock_answer_at(index)
-        .unwrap_or_else(() => stop("InvalidProjectBindings"))
-        .unwrap_or_else(() => stop("InvalidProjectBindings"))
-      if !tasks.any(entry => {
-          @compiler_environment.public_model_task_declaration_identity(entry.0).0 ==
-          name
-        }) {
-        stop("InvalidProjectBindings")
-      }
-    }
   }
   let result = {
     _retained_project: project,
@@ -225,11 +140,11 @@ fn local_project_read_mock_declarations(
     model_retire_index: 0,
     closing: false,
     retired: false,
-    _retained_connections: connections,
-    _retained_catalog: catalog,
-    _retained_registry: registry_original.map(value => value.1),
-    _retained_data_file: data_file,
-    _retained_tasks: tasks,
+    _retained_connections: declarations.connections,
+    _retained_catalog: declarations.catalog,
+    _retained_registry: declarations.registry,
+    _retained_data_file: declarations.data_file,
+    _retained_tasks: declarations.tasks,
   }
   transferred = true
   Ok(result)

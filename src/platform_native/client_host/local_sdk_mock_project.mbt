@@ -34,27 +34,20 @@ fn NativeLocalRetainedProductOpening::fund_mock_project(
 ///|
 fn NativeLocalRetainedProductOpening::mock_project_text(
   self : Self,
-  root : String,
-  path : String,
-) -> Result[String, NativeLocalAdoptionIssue] {
-  guard native_local_input_file_location(root, path, ordinary_file=false)
-    is Some((directory, name)) else {
-    return Err(InvalidInput)
+  directory : String,
+  name : String,
+) -> Result[String, @bounded_files.NativeBoundedTextFailure] {
+  let result = @bounded_files.read_project_text_in_current_read(
+    directory,
+    name,
+    self.diagnostic_ceiling,
+    bytes => self.fund_mock_project(384L + 2L * bytes, 65920L + 8L * bytes),
+    primitives=self.root_primitives,
+  ).map(original => original.wire())
+  if result is Err(failure) {
+    self.mock_project_read_failure = Some(failure)
   }
-  match
-    @bounded_files.read_project_text_in_current_read(
-      directory,
-      name,
-      self.diagnostic_ceiling,
-      bytes => self.fund_mock_project(384L + 2L * bytes, 65920L + 8L * bytes),
-      primitives=self.root_primitives,
-    ) {
-    Ok(original) => Ok(original.wire())
-    Err(issue) => {
-      self.mock_project_read_failure = Some(issue)
-      Err(CustodyLost)
-    }
-  }
+  result
 }
 
 ///|
@@ -79,8 +72,16 @@ fn NativeLocalRetainedProductOpening::read_sdk_mock_project_in_original_read(
     self.fund_mock_project(retained, execution)
   }
   try {
+    guard native_local_input_file_location(
+        root,
+        NATIVE_REGISTERED_MODEL_PROJECT_FILE,
+        ordinary_file=false,
+      )
+      is Some((directory, name)) else {
+      return Err(MockProjectInput(InvalidPath))
+    }
     let project_wire = retained_product_value(
-      self.mock_project_text(root, NATIVE_REGISTERED_MODEL_PROJECT_FILE),
+      self.mock_project_text(directory, name).map_err(_ => CustodyLost),
     )
     guard @host.client_project_model_environment_read_inventory(project_wire).bind(
         @execution.preparation_representation_cost,
@@ -89,78 +90,62 @@ fn NativeLocalRetainedProductOpening::read_sdk_mock_project_in_original_read(
       fund(project_extent, project_extent) else {
       return Err(ConfigurationLimit)
     }
-    guard native_local_select_project_metadata(project_wire, Some("mock"))
-      is Ok((project, Some("mock"), _)) &&
-      project.lock_file() is None &&
-      project.connectors_file() is Some(connectors_name) &&
-      project.mock_catalog_file() is Some(catalog_name) &&
-      project.mock_data_file() is Some(data_name) &&
-      native_local_project_absolute_path(root, data_name) is Some(data) else {
-      return Err(UninstalledBootstrapProfile)
+    let project = match
+      native_local_select_project_metadata(project_wire, Some("mock")) {
+      Ok((project, Some("mock"), _)) => project
+      Err(ProjectConfiguration) =>
+        return Err(MockProjectInput(InvalidConfiguration))
+      _ => return Err(MockProjectInput(InvalidProfile))
     }
     if self.parent_path.is_empty() {
       guard native_local_project_absolute_path(root, project.state_directory())
         is Some(state) else {
-        return Err(InvalidInput)
+        return Err(MockProjectInput(InvalidPath))
       }
       self.parent_path = state
     }
-    let connectors = retained_product_value(
-      self.mock_project_text(root, connectors_name),
+    let selected_declarations = retained_product_value(
+      read_native_local_mock_project_declarations(
+        project,
+        root,
+        limits,
+        (directory, name) => self.mock_project_text(directory, name),
+        fund,
+      ).map_err(issue => {
+        match issue {
+          ProjectRejected(refusal) => MockProjectInput(refusal)
+          ProjectReadCapacity => ConfigurationLimit
+          MissingTaskDocument(_) => MockProjectInput(MissingTask)
+          Document(_) => CustodyLost
+        }
+      }),
     )
-    let catalog = retained_product_value(
-      self.mock_project_text(root, catalog_name),
-    )
-    guard @host.client_project_connections_admission_construction_inventory(
-        connectors,
-      ).bind(@execution.preparation_representation_cost)
-      is Some(connectors_extent) &&
-      @host.client_project_catalog_admission_construction_inventory(catalog).bind(
-        @execution.preparation_representation_cost,
-      )
-      is Some(catalog_extent) &&
-      fund(
-        connectors_extent + catalog_extent,
-        connectors_extent + catalog_extent,
-      ) else {
-      return Err(ConfigurationLimit)
-    }
-    guard @host.admit_client_project_connections(connectors) is Ok(connections) &&
-      @host.admit_client_project_catalog(catalog) is Ok(catalog) &&
-      connections.count() == catalog.count() else {
-      return Err(InvalidInput)
-    }
+    let { connections, catalog, data_file: data, .. } = selected_declarations
     let declarations = Array(capacity=catalog.count())
+    retained_product_value(
+      prepare_native_local_mock_project_sources(
+        connections,
+        catalog,
+        data,
+        declarations,
+        fund_projection=Some(fund),
+        fund_ordered=Some(cost => {
+          fund(
+            @execution.execution_capacity_retained_bytes(cost),
+            @execution.execution_capacity_execution_bytes(cost),
+          )
+        }),
+      ).map_err(issue => {
+        match issue {
+          SourceProjectionCapacity => ConfigurationLimit
+          _ => MockProjectInput(InvalidBindings)
+        }
+      }),
+    )
     let reads = []
     let targets = []
-    for index in 0..<catalog.count() {
-      guard catalog.mock_source_at(connections, index)
-        is Some((connection, provider, wire)) &&
-        @rows.relation_public_projection_construction_inventory(wire).bind(
-          @execution.preparation_representation_cost,
-        )
-        is Some(extent) &&
-        fund(extent, extent) else {
-        return Err(ConfigurationLimit)
-      }
-      guard prepare_local_project_file_declaration(
-          connection,
-          provider,
-          catalog.original_wire(),
-          wire,
-          data,
-          previous_writable_sources=Some(declarations),
-          fund_ordered=Some(cost => {
-            fund(
-              @execution.execution_capacity_retained_bytes(cost),
-              @execution.execution_capacity_execution_bytes(cost),
-            )
-          }),
-        )
-        is Ok(source) else {
-        return Err(InvalidInput)
-      }
-      declarations.push(source)
+    for source in declarations {
+      let connection = source._retained_connection
       for view in source._retained_declaration.views {
         let subject = (connection, view.resource)
         if !reads.contains(subject) {
@@ -189,19 +174,13 @@ fn NativeLocalRetainedProductOpening::read_sdk_mock_project_in_original_read(
       return Err(ForeignAccount)
     }
     let task_subjects = []
-    let profile = match project.model_tasks_file() {
-      None => {
-        if project.mock_answer_count() != 0 {
-          return Err(InvalidInput)
-        }
-        None
+    let profile = if selected_declarations.registry is Some(_) {
+      guard @environment.install_model_mock_profile(limits) is Ok(profile) else {
+        return Err(MockProjectInput(InvalidBindings))
       }
-      Some(_) => {
-        guard @environment.install_model_mock_profile(limits) is Ok(profile) else {
-          return Err(InvalidInput)
-        }
-        Some(profile)
-      }
+      Some(profile)
+    } else {
+      None
     }
     let selected : NativeLocalSdkMockProject = {
       subjects: {
@@ -223,78 +202,9 @@ fn NativeLocalRetainedProductOpening::read_sdk_mock_project_in_original_read(
     // Keep the profile and installed answer children on the opening before
     // the next fallible constructor. Their lifetime is only this opening.
     self.mock_project = Some(selected)
-    if project.model_tasks_file() is Some(registry_name) &&
-      profile is Some(profile) {
-      let registry_wire = retained_product_value(
-        self.mock_project_text(root, registry_name),
-      )
-      let registry = retained_product_value(
-        @host.admit_funded_client_project_model_registry(
-          registry_wire,
-          units => {
-            guard @execution.preparation_representation_cost(units)
-              is Some(bytes) &&
-              fund(bytes, bytes) else {
-              return Err(ConfigurationLimit)
-            }
-            Ok(())
-          },
-          _ => NativeLocalAdoptionIssue::InvalidInput,
-        ),
-      )
-      guard registry.task_count() == project.mock_answer_count() &&
-        native_local_input_file_location(
-          root,
-          registry_name,
-          ordinary_file=false,
-        )
-        is Some((registry_root, _)) else {
-        return Err(InvalidInput)
-      }
-      for index in 0..<registry.task_count() {
-        guard registry.task_at(index) is Some((name, path)) else {
-          return Err(InvalidInput)
-        }
-        let mut answer_path = None
-        for answer in 0..<project.mock_answer_count() {
-          if project.mock_answer_at(answer) is Some((selector, file)) &&
-            selector == name {
-            answer_path = Some(file)
-          }
-        }
-        guard answer_path is Some(answer_path) else { return Err(InvalidInput) }
-        let wire = retained_product_value(
-          self.mock_project_text(registry_root, path),
-        )
-        let task = retained_product_value(
-          read_funded_native_model_task_document(
-            wire,
-            if path.has_suffix(".json") {
-              "json"
-            } else {
-              "yaml"
-            },
-            limits,
-            (retained, execution) => {
-              if fund(retained, execution) {
-                Ok(())
-              } else {
-                Err(ConfigurationLimit)
-              }
-            },
-            InvalidInput,
-            ConfigurationLimit,
-          ),
-        )
-        guard @environment.public_model_task_declaration_identity(task).0 ==
-          name &&
-          @host.select_client_project_model_task(
-            registry,
-            task,
-            limits.max_work,
-          )
-          is Ok(_) &&
-          @environment.public_model_task_normalization_construction_extent(
+    if profile is Some(profile) {
+      for (task, _, answer_wire, answer_path) in selected_declarations.tasks {
+        guard @environment.public_model_task_normalization_construction_extent(
             task, limits,
           )
           .map(native_model_http_metadata_units)
@@ -303,11 +213,8 @@ fn NativeLocalRetainedProductOpening::read_sdk_mock_project_in_original_read(
           fund(extent, extent) &&
           @environment.normalize_public_mock_model_task(task, profile, limits)
           is Ok(normalized) else {
-          return Err(InvalidInput)
+          return Err(MockProjectInput(InvalidBindings))
         }
-        let answer_wire = retained_product_value(
-          self.mock_project_text(root, answer_path),
-        )
         let format = if answer_path.has_suffix(".json") {
           "json"
         } else {
@@ -336,7 +243,7 @@ fn NativeLocalRetainedProductOpening::read_sdk_mock_project_in_original_read(
             },
           )
           is Ok(answers) else {
-          return Err(InvalidInput)
+          return Err(MockProjectInput(InvalidBindings))
         }
         let installation = match
           @model.install_original_model_mock(

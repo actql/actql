@@ -264,6 +264,7 @@ fn InstalledLocalRuntimeIssue::opening_refusal(
 ) -> InstalledLocalOpeningRefusal {
   let code = match self {
     Adoption(LegacyHostRootFormat) => "LegacyHostRootFormat"
+    Adoption(MockProjectInput(issue)) => issue.code()
     _ => "LocalHostOpeningUnavailable"
   }
   { code, cause: self, }
