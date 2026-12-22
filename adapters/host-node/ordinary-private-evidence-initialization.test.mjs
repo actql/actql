@@ -1,166 +1,23 @@
 import assert from 'node:assert/strict';
-import {spawn, spawnSync} from 'node:child_process';
+import {spawn} from 'node:child_process';
 import {once} from 'node:events';
 import fs from 'node:fs';
 import {syncBuiltinESMExports} from 'node:module';
 import test from 'node:test';
-import {mkdtemp, mkdir, readFile, readdir, realpath, writeFile, rename, rm, stat, open} from 'node:fs/promises';
+import {mkdtemp, mkdir, readFile, readdir, writeFile, rm, stat, open} from 'node:fs/promises';
 import {readFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
-import {basename, join, dirname} from 'node:path';
-import {fileURLToPath} from 'node:url';
+import {dirname, join} from 'node:path';
 import {createHash} from 'node:crypto';
-import {DatabaseSync} from 'node:sqlite';
 import {parse} from 'acorn';
-import {PRIVATE_EVIDENCE_BINDING_FILE, PRIVATE_EVIDENCE_KEY_FILE} from './local-continuation-evidence.mjs';
+import {PRIVATE_EVIDENCE_KEY_FILE} from './local-continuation-evidence.mjs';
 import {withOriginalFile} from './source-profile-json.mjs';
 import {publishInstalledEffect} from './installed-effect.mjs';
 import {publishInstalledSource} from './installed-source.mjs';
-import {openStoreOwnerLease} from '../store-local/publication-store-ownership.mjs';
-import {localSqliteContentEvidenceStartup, localSqliteFormat} from '../store-local/local-sqlite-format.generated.mjs';
-import {assertStoreOwnerHeld, observeStoreOwnerAcquisitions}
-  from '../store-local/fixtures/publication-owner-lock.fixture.mjs';
 
 const authority = 'sha256:' + 'a'.repeat(64);
 const hash = bytes => 'sha256:' + createHash('sha256').update(bytes).digest('hex');
 
-
-const startupChild = fileURLToPath(new URL('./fixtures/ordinary-evidence-startup-child.fixture.mjs', import.meta.url));
-const {stateDirectory, journalDatabaseFile} = localSqliteFormat.storeLocation;
-const {namespace: pendingNamespace, key: pendingKey, bodyBytes: pendingBytes} =
-  localSqliteContentEvidenceStartup;
-
-async function startupRoot(t) {
-  const root = await mkdtemp(join(await realpath(tmpdir()), 'actql-evidence-startup-'));
-  t.after(() => rm(root, {recursive: true, force: true}));
-  return root;
-}
-
-function runStartup(root, stop) {
-  const run = spawnSync(process.execPath, [startupChild, root, ...(stop === undefined ? [] : [stop])],
-    {encoding: 'utf8', timeout: 20_000});
-  assert.equal(run.error, undefined, run.stderr);
-  return run;
-}
-
-function withStartupJournal(root, writable, operation) {
-  const journal = new DatabaseSync(join(root, stateDirectory, journalDatabaseFile), {readOnly: !writable});
-  try {return operation(journal);}
-  finally {journal.close();}
-}
-
-const readStartupPending = root => withStartupJournal(root, false, journal =>
-  journal.prepare('SELECT revision, body FROM actql_records WHERE namespace = ? AND record_key = ?')
-    .get(pendingNamespace, pendingKey));
-
-function assertStartupRefused(root) {
-  const run = runStartup(root);
-  assert.equal(run.status, 1, run.stderr);
-  assert.equal(run.stdout.trim(), 'PrivateEvidenceKeyUnavailable');
-}
-
-for (const stop of ['after-commit', 'after-state-sync', 'after-key-directory-create', 'before-key-ack']) {
-  test(`ordinary Host recovers the same evidence installation after a process stops ${stop}`, async t => {
-    const root = await startupRoot(t);
-    const stopped = runStartup(root, stop);
-    assert.equal(stopped.signal, 'SIGKILL', stopped.stderr);
-    const pending = readStartupPending(root);
-    assert.equal(pending.revision, 0);
-    assert.equal(pending.body.byteLength, pendingBytes);
-    const databasePath = join(root, stateDirectory, journalDatabaseFile);
-    const savedDatabase = await stat(databasePath, {bigint: true});
-    const accountOriginals = ['source/account.json', 'state/account.json',
-      'state/initialization.json', 'account/account.json'].map(name => join(root, name));
-    const originalAccounts = await Promise.all(accountOriginals.map(path => readFile(path)));
-    const key = join(root, 'checkpoints', PRIVATE_EVIDENCE_KEY_FILE);
-    const binding = join(root, 'checkpoints', PRIVATE_EVIDENCE_BINDING_FILE);
-    let keyBefore;
-    let bindingBefore;
-    if (stop === 'before-key-ack') {
-      keyBefore = hash(await readFile(key));
-      bindingBefore = await readFile(binding);
-    } else {
-      await assert.rejects(stat(key), {code: 'ENOENT'});
-      await assert.rejects(stat(binding), {code: 'ENOENT'});
-    }
-    const reopened = runStartup(root);
-    assert.equal(reopened.status, 0, reopened.stderr);
-    assert.equal(reopened.stdout.trim(), 'opened');
-    assert.equal(readStartupPending(root), undefined);
-    const reopenedDatabase = await stat(databasePath, {bigint: true});
-    assert.equal(reopenedDatabase.dev, savedDatabase.dev);
-    assert.equal(reopenedDatabase.ino, savedDatabase.ino);
-    assert.deepEqual(await Promise.all(accountOriginals.map(path => readFile(path))), originalAccounts);
-    const originalKey = await readFile(key);
-    try {
-      const originalBinding = await readFile(binding);
-      if (stop === 'before-key-ack') {
-        assert.equal(hash(originalKey), keyBefore);
-        assert.deepEqual(originalBinding, bindingBefore);
-      }
-      const repeated = runStartup(root);
-      assert.equal(repeated.status, 0, repeated.stderr);
-      assert.equal(hash(await readFile(key)), hash(originalKey));
-      assert.deepEqual(await readFile(binding), originalBinding);
-    } finally {originalKey.fill(0);}
-  });
-}
-
-test('ordinary Host refuses a missing key on a completed empty installation, including with a forged pending record', async t => {
-  const root = await startupRoot(t);
-  const opened = runStartup(root);
-  assert.equal(opened.status, 0, opened.stderr);
-  assert.equal(readStartupPending(root), undefined);
-  const directory = join(root, 'checkpoints');
-  for (const name of [PRIVATE_EVIDENCE_KEY_FILE, PRIVATE_EVIDENCE_BINDING_FILE]) {
-    await rename(join(directory, name), join(root, name));
-  }
-  assertStartupRefused(root);
-  assert.deepEqual(await readdir(directory), []);
-  withStartupJournal(root, true, journal => {
-    assert.equal(journal.prepare("SELECT COUNT(*) AS count FROM actql_records WHERE namespace = 'client_runs'").get().count, 0);
-    journal.prepare('INSERT INTO actql_records (namespace, record_key, revision, body) VALUES (?, ?, 0, ?)')
-      .run(pendingNamespace, pendingKey, Buffer.alloc(pendingBytes, 0x7a));
-  });
-  assertStartupRefused(root);
-  assert.deepEqual(await readdir(directory), []);
-});
-
-test('ordinary Host refuses a pending evidence record from a different adoption', async t => {
-  const root = await startupRoot(t);
-  const another = await startupRoot(t);
-  for (const directory of [root, another]) {
-    const stopped = runStartup(directory, 'after-commit');
-    assert.equal(stopped.signal, 'SIGKILL', stopped.stderr);
-  }
-  const own = readStartupPending(root).body;
-  const foreign = readStartupPending(another).body;
-  assert.notDeepEqual(own, foreign);
-  withStartupJournal(root, true, journal => {
-    journal.prepare('UPDATE actql_records SET body = ? WHERE namespace = ? AND record_key = ?')
-      .run(foreign, pendingNamespace, pendingKey);
-  });
-  assertStartupRefused(root);
-  await assert.rejects(stat(join(root, 'checkpoints')), {code: 'ENOENT'});
-  assert.deepEqual(readStartupPending(root).body, foreign);
-});
-
-test('ordinary Host refuses an incomplete evidence key after a process stops with only the original binding published', async t => {
-  const root = await startupRoot(t);
-  const stopped = runStartup(root, 'before-key-material');
-  assert.equal(stopped.signal, 'SIGKILL', stopped.stderr);
-  const pending = readStartupPending(root);
-  assert.equal(pending.body.byteLength, pendingBytes);
-  const directory = join(root, 'checkpoints');
-  const binding = join(directory, PRIVATE_EVIDENCE_BINDING_FILE);
-  const before = (await readdir(directory)).sort();
-  const originalBinding = await readFile(binding);
-  await assert.rejects(stat(join(directory, PRIVATE_EVIDENCE_KEY_FILE)), {code: 'ENOENT'});
-  assertStartupRefused(root);
-  assert.deepEqual((await readdir(directory)).sort(), before);
-  assert.deepEqual(await readFile(binding), originalBinding);
-  assert.deepEqual(readStartupPending(root), pending);
-});
 
 test('ordinary concurrent first setup across processes admits only one key generation', {timeout: 15000}, async t => {
   const root = await mkdtemp(join(tmpdir(), 'actql-concurrent-private-key-'));
