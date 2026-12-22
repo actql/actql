@@ -1076,7 +1076,9 @@ fn native_business_journal_loan_case(
     assert_true(
       operation.with_returned_business_stop_read(() => {
         capture
-        .with_original_read(_ => Err(NativeLocalAdoptionIssue::CustodyLost))
+        .with_original_read(fn(_) -> Result[Unit, NativeLocalAdoptionIssue] {
+          Err(CustodyLost)
+        })
         .bind(value => value)
       })
       is Err(CustodyLost),
