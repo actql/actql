@@ -171,20 +171,26 @@ fn NativeLocalInstalledEffectReviewer::configuration_current(
 fn NativeLocalInstalledEffectReviewer::current(
   self : NativeLocalInstalledEffectReviewer,
 ) -> Bool {
-  if !self.configuration_current() {
-    return false
-  }
   let tuple : @authorization.AccessTuple = {
     principal: self.reviewer.principal,
     connection: self.reviewer.connection,
     resource: "run",
     operation: "resolve",
   }
-  let outcome = match self.initial_original {
-    Some(original) => original.authorize(tuple)
-    None => self.host.authorize(tuple)
+  match self.initial_original {
+    Some(original) =>
+      self.configuration_current() &&
+      original.authorize(tuple) is Ok(@authorization.Allow(_))
+    None =>
+      // Current material already checks the original configuration inventory.
+      // Project the same Reviewer file and evaluate its role after that check.
+      self.reviewer.enabled &&
+      self.host.adopted_current_material() is Ok(material) &&
+      self.host.session.selected_configuration(self.file) is Ok(bytes) &&
+      self.original_bytes == bytes &&
+      @authorization.evaluate_account(material.account, tuple)
+      is @authorization.Allow(_)
   }
-  outcome is Ok(@authorization.Allow(_))
 }
 
 ///|

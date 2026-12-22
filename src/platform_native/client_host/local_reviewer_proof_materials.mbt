@@ -305,24 +305,25 @@ pub fn NativeLocalReviewerProofMaterials::require_current(
   if actual != self.original {
     return Err(ProofOriginal(Checkpoint(StaleRevision)))
   }
-  match (self.key, reviewer.approval_scope) {
-    (InitialReviewerKey(key), SavedApproval(_)) if key.original.original_read
-      is Some(_) =>
-      // Only the trusted journal snapshot separated this SAME registration
-      // read from here. Keep its original projection instead of running the
-      // complete clock/Account/Checkpoint traversal twice. The final metadata
-      // read below still samples time, checks RunRead/revision/cancellation,
-      // and finishes this same physical key after its last callback.
-      match self.key.finish_original_projection() {
-        Ok(_) => ()
-        Err(issue) => return Err(issue)
-      }
-    _ =>
-      match self.key.read_current_reviewer(reviewer) {
-        Ok(value) if value == before => ()
-        Ok(_) => return Err(ProofUnavailable)
-        Err(issue) => return Err(ProofKey(issue))
-      }
+  let has_original_read = match (self.key, reviewer.approval_scope) {
+    (InitialReviewerKey(key), SavedApproval(_)) => key.original.original_read is Some(_)
+    (ConfiguredReviewerKey(key), ModelApproval(model)) =>
+      key.account.capture is Some(capture) && physical_equal(capture, model.capture)
+    _ => false
+  }
+  if has_original_read {
+    // The trusted snapshot is the only intervening read. Refresh the key
+    // projection here, then check RunRead and revision after the clock.
+    match self.key.finish_original_projection() {
+      Ok(_) => ()
+      Err(issue) => return Err(issue)
+    }
+  } else {
+    match self.key.read_current_reviewer(reviewer) {
+      Ok(value) if value == before => ()
+      Ok(_) => return Err(ProofUnavailable)
+      Err(issue) => return Err(ProofKey(issue))
+    }
   }
   // The existing metadata Owner performs its own current RunRead before/after
   // the final original read. A same-Checkpoint callback observation cannot
@@ -367,6 +368,19 @@ pub fn NativeLocalReviewerProofMaterials::require_current(
       Ok(value) => value
       Err(issue) => return Err(ProofKey(SigningCustody(issue)))
     }
+  } else if reviewer.approval_scope is ModelApproval(model) {
+    // Refresh the Host after the clock callback. The following metadata
+    // lookup uses the same adopted Read that selected the Model Checkpoint.
+    if reviewer.host.check_binding() is Err(_) {
+      return Err(ProofUnavailable)
+    }
+    model.capture.lookup_submitted_checkpoint_metadata_in_original_read(
+      reviewer.principal,
+      reviewer.connection,
+      reviewer.reference,
+      reviewer.request,
+      now,
+    )
   } else {
     reviewer.host.lookup_submitted_checkpoint_metadata(
       reviewer.crypto,
