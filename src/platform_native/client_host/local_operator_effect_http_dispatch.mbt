@@ -880,14 +880,17 @@ fn NativeLocalEffectResumeOriginal::retain_registered_target_refusal(
   receipts : Array[NativeFileEffectRowTerminal],
 ) -> Result[NativeClientSavedRunState, NativeLocalInitialHostAttestationIssue] {
   self.retain_registered_effect_terminal(controlled, (checkpoint, claim, now) => {
-    if !checkpoint.unknown_effects.is_empty() {
+    if registered_effect_has_unknown_row(
+        checkpoint,
+        rows.iter().map(row => (row.dispatch_key_cid, row.request_cid)),
+      ) {
       guard self.saved_effect_application_subject() is Some(read) &&
         self.same_saved_effect_application_record(read) &&
         @publication.effect_preview_member_effect_id(read.original.preview, 0)
         is Some(effect_id) else {
         return Err(CustodyLost)
       }
-      return registered_effect_unknown_successor(checkpoint, now, effect_id, rows)
+      return registered_effect_unknown_successor(checkpoint, now, effect_id)
     }
     if !receipts.is_empty() {
       guard receipts.length() < rows.length() &&

@@ -809,7 +809,29 @@ fn NativeLocalEffectResumeOriginal::retain_registered_effect_unknown(
   rows : Array[NativeRegisteredEffectHttpRow],
 ) -> Result[NativeClientSavedRunState, NativeLocalInitialHostAttestationIssue] {
   self.retain_registered_effect_terminal(controlled, (checkpoint, _, now) => {
-    registered_effect_unknown_successor(checkpoint, now, effect_id, rows)
+    guard registered_effect_has_unknown_row(
+      checkpoint,
+      rows.iter().map(row => (row.dispatch_key_cid, row.request_cid)),
+    ) else {
+      return Err(CustodyLost)
+    }
+    registered_effect_unknown_successor(checkpoint, now, effect_id)
+  })
+}
+
+///|
+fn registered_effect_has_unknown_row(
+  checkpoint : NativeClientCheckpointRecord,
+  rows : Iter[(String, String)],
+) -> Bool {
+  rows.any(row => {
+    let (dispatch_key_cid, request_cid) = row
+    checkpoint.effect_ledger
+    .rev_iter()
+    .find_first(entry => entry.dispatch_key_cid == dispatch_key_cid)
+    is Some(head) &&
+    head.canonical_request_cid == request_cid &&
+    head.state is @effect.Unknown
   })
 }
 
@@ -818,20 +840,9 @@ fn registered_effect_unknown_successor(
   checkpoint : NativeClientCheckpointRecord,
   now : Int64,
   effect_id : String,
-  rows : Array[NativeRegisteredEffectHttpRow],
 ) -> Result[NativeClientCheckpointRecord, NativeClientRunJournalIssue] {
   guard checkpoint.resume_intent is Some(intent) &&
-    @values.epoch_milliseconds_timestamp(now) is Some(at) &&
-    rows
-    .iter()
-    .any(row => {
-      checkpoint.effect_ledger
-      .rev_iter()
-      .find_first(entry => entry.dispatch_key_cid == row.dispatch_key_cid)
-      is Some(head) &&
-      head.canonical_request_cid == row.request_cid &&
-      head.state is @effect.Unknown
-    }) else {
+    @values.epoch_milliseconds_timestamp(now) is Some(at) else {
     return Err(CustodyLost)
   }
   @host.complete_unpublished_effect_checkpoint(

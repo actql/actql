@@ -783,6 +783,46 @@ if (process.argv[2] === 'read-committed-source-update') {
     assert.deepEqual(org.records(), storedRecords);
   });
 
+  test('a Salesforce UPDATE with an unobserved dispatch and a changed unsent target stays uncertain', async t => {
+    const fixture = await holdAdoptedSalesforceUpdate(t, 'salesforce-unknown-stale-target',
+      {withSource: true, sourceProgram: {onItemFailure: 'continue'}});
+    const {directory, held, hostInput, open, org, run, writes} = fixture;
+    const signed = await stopAfterApproval(fixture);
+    const mark = join(dirname(directory), 'unknown-stale-target.lease-expiry');
+    await stopAtUpdateReceipt('https', {host: hostInput, ref: run.ref, at: 'dispatching', mark});
+    assert.deepEqual(writes(), []);
+
+    // The Source filters out record-2. The first row's recorded dispatch has
+    // no response; the surviving target for record-3 is no longer approved.
+    const first = '/services/data/v62.0/sobjects/' + resource + '/a00000000000001';
+    const remaining = '/services/data/v62.0/sobjects/' + resource + '/a00000000000003';
+    org.setRecord('a00000000000003', {Name: 'changed-while-stopped'});
+    const expiry = Number(await readFile(mark, 'utf8'));
+    t.mock.timers.enable({apis: ['Date'], now: expiry + 1});
+    const traffic = org.seen.length;
+    const resumed = await open('https');
+    const original = await resumed.client.attach(run.ref);
+    const state = await original.reconcile({signal: AbortSignal.timeout(12_000)});
+    assert.deepEqual(original.ref, run.ref);
+    assert.equal(state.run_id, held.run_id);
+    assert.equal(state.status, 'needs_reconciliation');
+    assert.equal(state.result_available, false);
+    await assert.rejects(original.result('updates').all(), {code: 'ResultUnavailable', rowsYielded: 0});
+    const reads = org.seen.slice(traffic);
+    assert.equal(reads.filter(({method, path}) => method === 'GET' && path === remaining).length, 1);
+    assert.ok(reads.every(({path}) => path !== first));
+    assert.deepEqual(writes(), []);
+    assert.deepEqual((await resumed.client.resolveCheckpoints(signed)).results.map(result => result.status),
+      ['duplicate']);
+    await resumed.close();
+
+    const afterRefusal = org.seen.length;
+    await verifyColdUpdate({host: hostInput, ref: run.ref, expectedRunId: held.run_id,
+      transport: 'local', status: 'needs_reconciliation'});
+    assert.equal(org.seen.length, afterRefusal);
+    assert.deepEqual(writes(), []);
+  });
+
   for (const {at, transport, afterApprovalDeadline} of [
     {at: 'raw-response', transport: 'https', afterApprovalDeadline: false},
     {at: 'typed-receipt', transport: 'https', afterApprovalDeadline: false},

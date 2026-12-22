@@ -451,6 +451,95 @@ test "Native original receipt persists common terminal and exact replay across r
 
 ///|
 #cfg(target="native")
+test "Native registered Effect keeps an unknown row when the remaining target is refused" {
+  let (database, journal, dispatched, preview, locator, key, basis) = receipt_test_dispatch(
+    "client-row-refused-after-unknown",
+  )
+  defer database.close_checked().unwrap()
+  journal
+  .record_effect_row_response(
+    dispatched,
+    { ..response_test_value(), status_code: 201, },
+    4096,
+  )
+  .unwrap()
+  let (_, terminal) = receipt_test_settle(
+    journal, dispatched, preview, locator, key, basis,
+  ).unwrap()
+  let operations = standalone_journal_access(database)
+  guard resume_test_claim(
+      journal,
+      dispatched.request,
+      "reopened",
+      1101L,
+      100L,
+      resume_test_binding(),
+      () => true,
+      resolution_mode="RECEIPT_APPROVE",
+      operations~,
+    )
+    is Ok(Claimed(claim)) else {
+    fail("original resume claim missing")
+  }
+  let preview_cid = @publication.effect_preview_semantic_identity(preview)
+  let (second, second_key, second_basis) = effect_row_test_binding(
+    dispatched.request,
+    row="row-2",
+    preview=preview_cid,
+  )
+  guard journal.record_effect_row_dispatch_with_operations(
+      claim,
+      second,
+      second_key,
+      second_basis,
+      () => true,
+      () => 1102L,
+      operations,
+    )
+    is Ok(DispatchRecorded(in_flight)) else {
+    fail("second dispatch missing")
+  }
+  let unknown = journal
+    .record_effect_row_unknown_with_operations(in_flight, operations)
+    .unwrap()
+  let (_, third_key, third_basis) = effect_row_test_binding(
+    dispatched.request,
+    row="row-3",
+    preview=preview_cid,
+  )
+  let checkpoint = journal.retained(dispatched.request).unwrap().unwrap().checkpoint.unwrap()
+  assert_true(checkpoint.unknown_effects.is_empty())
+  let resolved = (terminal.dispatch_key_cid, terminal.canonical_request_cid)
+  let uncertain = (unknown.dispatch_key_cid, unknown.canonical_request_cid)
+  let unsent = (
+    @effect.effect_dispatch_key_cid(third_key),
+    third_basis.canonical_request_cid,
+  )
+  assert_false(
+    registered_effect_has_unknown_row(checkpoint, [resolved, unsent].iter()),
+  )
+  assert_true(
+    registered_effect_has_unknown_row(
+      checkpoint,
+      [resolved, uncertain, unsent].iter(),
+    ),
+  )
+  guard @publication.effect_preview_member_effect_id(preview, 0)
+    is Some(effect_id) else {
+    fail("effect member missing")
+  }
+  let next = registered_effect_unknown_successor(checkpoint, 1103L, effect_id).unwrap()
+  assert_eq(next.state.status, @publication.NeedsReconciliation)
+  assert_eq(next.resume_intent.unwrap().state, @checkpoint.ResumeCompleted)
+  assert_eq(next.unknown_effects, [effect_id])
+  assert_eq(
+    next.effect_ledger.map(entry => entry.cid),
+    checkpoint.effect_ledger.map(entry => entry.cid),
+  )
+}
+
+///|
+#cfg(target="native")
 test "Native original receipt refuses missing response unknown projection and changed binding" {
   let (database, journal, dispatch, preview, locator, key, basis) = receipt_test_dispatch(
     "client-row-receipt-refuse",
