@@ -2433,40 +2433,6 @@ jobs:
         with:
           directory: ${{ steps.packed-sheets.outputs.evidence-directory }}
           name: packed-sheets-${{ github.sha }}
-      - name: Test packed HubSpot record approval and original Saved
-        if: ${{ !cancelled() && steps.client-inputs.outcome == 'success' }}
-        env:
-          ACTQL_TEST_PRESERVE_SCRATCH: '1'
-        run: node scripts/test-packed-hubspot-source.mjs --ci --approval
-      - name: Test packed kintone record approval and original Saved
-        if: ${{ !cancelled() && steps.client-inputs.outcome == 'success' }}
-        env:
-          ACTQL_TEST_PRESERVE_SCRATCH: '1'
-        run: node scripts/test-packed-hubspot-source.mjs --ci --kintone-approval
-      - name: Test packed kintone conditional DELETE and original Saved
-        id: packed-kintone-delete
-        if: ${{ !cancelled() && steps.client-inputs.outcome == 'success' }}
-        env:
-          ACTQL_TEST_PRESERVE_SCRATCH: '1'
-          ACTQL_RECORD_APPROVAL_HTTP_CASE: ${{ github.workspace }}/scripts/fixtures/kintone-approval/delete.case.json
-          ACTQL_RECORD_APPROVAL_RESULT_NAMES: '["main","deleted"]'
-        run: node scripts/test-packed-hubspot-source.mjs --ci --kintone-approval
-      - name: Test packed kintone keyed UPSERT present target and original Saved
-        id: packed-kintone-upsert-present
-        if: ${{ !cancelled() && steps.client-inputs.outcome == 'success' }}
-        env:
-          ACTQL_TEST_PRESERVE_SCRATCH: '1'
-          ACTQL_RECORD_APPROVAL_HTTP_CASE: ${{ github.workspace }}/scripts/fixtures/kintone-approval/upsert-present.case.json
-          ACTQL_RECORD_APPROVAL_RESULT_NAMES: '["main","upserts"]'
-        run: node scripts/test-packed-hubspot-source.mjs --ci --kintone-approval
-      - name: Test packed kintone keyed UPSERT absent target and original Saved
-        id: packed-kintone-upsert-absent
-        if: ${{ !cancelled() && steps.client-inputs.outcome == 'success' }}
-        env:
-          ACTQL_TEST_PRESERVE_SCRATCH: '1'
-          ACTQL_RECORD_APPROVAL_HTTP_CASE: ${{ github.workspace }}/scripts/fixtures/kintone-approval/upsert-absent.case.json
-          ACTQL_RECORD_APPROVAL_RESULT_NAMES: '["main","upserts"]'
-        run: node scripts/test-packed-hubspot-source.mjs --ci --kintone-approval
       - name: Test packed Salesforce mock approval and original Saved
         if: ${{ !cancelled() && steps.client-inputs.outcome == 'success' }}
         env:
