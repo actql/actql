@@ -4,7 +4,7 @@
 pub(all) struct NativeLocalProjectDirectory {
   list : async (
     () -> Bool,
-    (String, String, Int64, Int64, Int32, String) -> Bool,
+    (String, String, Int64, Int64, Int32) -> Bool,
   ) -> Bool noraise
   close : async () -> Bool noraise
   retry_close : () -> Bool
@@ -509,7 +509,6 @@ async fn receive_project_directory(
     size,
     seconds,
     nanos,
-    media,
   ) => {
     guard allowed() &&
       items.length() < limits.max_files &&
@@ -536,7 +535,7 @@ async fn receive_project_directory(
       "path": path,
       "size": size.to_string(),
       "modified_time": modified,
-      "media_type": media,
+      "media_type": project_file_media_type(path),
       "size_bytes": if size <= 9007199254740991L {
         Json::number(size.to_double())
       } else {
@@ -644,4 +643,25 @@ pub fn NativeLocalFileRun::prepare_project_directory(
       )
     })
   })
+}
+
+///|
+fn project_file_media_type(name : String) -> String {
+  let dot = name.rev_find(".")
+  let extension = match dot {
+    Some(index) => name[index + 1:].to_owned().to_lower()
+    None => ""
+  }
+  match extension {
+    "txt" => "text/plain"
+    "md" => "text/markdown"
+    "csv" => "text/csv"
+    "json" => "application/json"
+    "jsonl" => "application/x-ndjson"
+    "pdf" => "application/pdf"
+    "png" => "image/png"
+    "jpg" | "jpeg" => "image/jpeg"
+    "xml" => "application/xml"
+    _ => "application/octet-stream"
+  }
 }

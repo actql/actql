@@ -1,10 +1,9 @@
 import {localProjectFilesystem} from './local-files-native.mjs';
 import {openLocalFileRoot, physicalReadChild} from '../connectors/local/site/root-filesystem.mjs';
-import {defaultFileMediaType} from '../host-common/file-media-type.mjs';
 import type {RootFileReaderRuntime} from '../connectors/local/site/root-filesystem.mjs';
 
 type ListingItem = (path: string, version: string, size: bigint, seconds: bigint,
-  nanos: number, mediaType: string) => boolean;
+  nanos: number) => boolean;
 type ListingLimits = Readonly<{
   depth: number; path_bytes: number; entries: number; files: number;
   file_bytes: number; read_bytes: number; examined_bytes: number; duration_ms: number;
@@ -55,7 +54,7 @@ export function installProjectDirectory(abi: InstalledProjectDirectoryAbi, origi
             },
             onFile({path, metadata, version}) {
               if (!accept(path, version, metadata.size, metadata.modifiedSeconds,
-                Number(metadata.modifiedNanos), defaultFileMediaType(path))) fail('LocalFileListingRefused');
+                Number(metadata.modifiedNanos))) fail('LocalFileListingRefused');
             }});
           assertCurrent();
           return true;

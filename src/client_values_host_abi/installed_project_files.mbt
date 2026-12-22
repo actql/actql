@@ -1,6 +1,6 @@
 ///|
 pub(all) struct InstalledProjectDirectory {
-  list : (() -> Bool, (String, String, Int64, Int64, Int32, String) -> Bool) -> @js_async.Promise[
+  list : (() -> Bool, (String, String, Int64, Int64, Int32) -> Bool) -> @js_async.Promise[
     Bool,
   ]
   close : () -> @js_async.Promise[Bool]

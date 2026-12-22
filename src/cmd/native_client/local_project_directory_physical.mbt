@@ -95,7 +95,7 @@ fn NativeProjectDirectoryWalk::visit(
   prefix : String,
   depth : Int32,
   check : () -> Bool,
-  accept : (String, String, Int64, Int64, Int32, String) -> Bool,
+  accept : (String, String, Int64, Int64, Int32) -> Bool,
 ) -> Result[Unit, Unit] {
   guard depth <= self.limits.depth &&
     check() &&
@@ -154,7 +154,7 @@ fn NativeProjectDirectoryWalk::observe(
   name : String,
   relative : String,
   check : () -> Bool,
-  accept : (String, String, Int64, Int64, Int32, String) -> Bool,
+  accept : (String, String, Int64, Int64, Int32) -> Bool,
 ) -> Result[Unit, Unit] {
   guard self.files > 0 &&
     root.observe_file_component(name) is Ok(observation) &&
@@ -189,14 +189,7 @@ fn NativeProjectDirectoryWalk::observe(
     check() &&
     observation.check_reader(reader) is Ok(_) &&
     observation.check_current() is Ok(_) &&
-    accept(
-      relative,
-      version,
-      size,
-      seconds,
-      nanos,
-      native_project_file_media(name),
-    ) &&
+    accept(relative, version, size, seconds, nanos) &&
     self.retire_last() else {
     return Err(())
   }
@@ -224,25 +217,4 @@ fn native_project_directory_content_version(
     }
   }
   None
-}
-
-///|
-fn native_project_file_media(name : String) -> String {
-  let dot = name.rev_find(".")
-  let extension = match dot {
-    Some(index) => name[index + 1:].to_owned().to_lower()
-    None => ""
-  }
-  match extension {
-    "txt" => "text/plain"
-    "md" => "text/markdown"
-    "csv" => "text/csv"
-    "json" => "application/json"
-    "jsonl" => "application/x-ndjson"
-    "pdf" => "application/pdf"
-    "png" => "image/png"
-    "jpg" | "jpeg" => "image/jpeg"
-    "xml" => "application/xml"
-    _ => "application/octet-stream"
-  }
 }

@@ -3382,7 +3382,7 @@ pub fn NativeLocalProductConfigurationCapture::descriptor_cleanup_acknowledged(S
 pub fn NativeLocalProductConfigurationCapture::stage_installation_configuration(Self, Array[(String, Bytes)], effect_http? : NativeLocalHttpEffectFiles?) -> Result[Unit, NativeLocalAdoptionIssue]
 
 pub(all) struct NativeLocalProjectDirectory {
-  list : async (() -> Bool, (String, String, Int64, Int64, Int32, String) -> Bool) -> Bool noraise
+  list : async (() -> Bool, (String, String, Int64, Int64, Int32) -> Bool) -> Bool noraise
   close : async () -> Bool noraise
   retry_close : () -> Bool
 }
