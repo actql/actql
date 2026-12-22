@@ -261,6 +261,7 @@ export async function accountedGitHubRows(verifyTransport: () => boolean, resour
     counts: () => ({charges, observations}),
     receivedBytes: () => receivedBytes,
     transferredBytes: () => ledgerUsageSnapshot(commonMoon.clientProgramMultiCapturedLedgerUsage(ledger)).transferredBytes,
+    heldBytes: () => ledgerUsageSnapshot(commonMoon.clientProgramMultiCapturedLedgerUsage(ledger)).heldBytes,
     close() {
       checked(commonMoon.clientProgramRowSourceCloseAccounted(run));
       assert.deepEqual(ledgerUsageFieldsFor(commonMoon.clientProgramMultiCapturedLedgerUsage(ledger), ["reservedTransferBytes","heldBytes","reservedRetentionBytes","reservedExecutionBytes"]), [0n, 0n, 0n, 0n]);

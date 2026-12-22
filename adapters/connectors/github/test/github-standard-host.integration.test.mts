@@ -410,6 +410,12 @@ function testAdopted(name: string, run: (t: TestContext, mode: AdoptedMode) => P
   for (const mode of adoptedModes) test(`${name} (${mode})`, t => run(t, mode));
 }
 
+function testAdoptedWithRetainedFileCheck(name: string,
+  run: (t: TestContext, mode?: AdoptedMode) => Promise<void>) {
+  testAdopted(name, run);
+  test(`${name} (retained-file representations)`, t => run(t));
+}
+
 for (const withComment of [false, true]) {
   test(`GitHub comment Source reads nine issues with ${withComment ? 'one comment in three requests' : 'no comments in two requests'}`, async t => {
     const setup = await installation(t, {issueComments: true});
@@ -660,27 +666,26 @@ test('GitHub Source confirms a peer cancellation only after the original Work cl
   }
 });
 
-test('installed row source retains public output across Host reopen',
-  async t => {
-    let outputRepresentations;
-    const setup = await installation(t, {retainedRelationOutput: true,
-      observe(name, detail) {
-        if (name === 'computed') outputRepresentations = detail.outputRepresentations;
-      }});
+function githubAuditProgram() {
+  const document = JSON.parse(program);
+  document.id = 'github-retained-two-consumers';
+  document.stages.push({id: 'audit',
+    inputs: {x: {result: {stage: 'acquire', result: 'r'}}},
+    steps: [{select: ['number', 'title'], as: 'out'}],
+    results: {r: {from: 'out', fields: ['number', 'title']}}});
+  document.results.audit = {from: {stage: 'audit', result: 'r'}};
+  return JSON.stringify(document);
+}
+
+testAdopted('installed row source retains public output across Host reopen',
+  async (t, mode) => {
+    const setup = await installation(t);
     await setup.publish();
-    const document = JSON.parse(program);
-    document.id = 'github-retained-two-consumers';
-    document.stages.push({id: 'audit',
-      inputs: {x: {result: {stage: 'acquire', result: 'r'}}},
-      steps: [{select: ['number', 'title'], as: 'out'}],
-      results: {r: {from: 'out', fields: ['number', 'title']}}});
-    document.results.audit = {from: {stage: 'audit', result: 'r'}};
-    const {client, close} = await setup.open().catch(error => {
-      assert.fail((error as HostFailure).primaryFailure?.stack ?? error.stack);
-    });
+    const document = githubAuditProgram();
+    const open = await setup.adopt({results: ['issues', 'audit']});
+    const {client, close} = await open(mode);
     const submissionRef = client.newSubmission({nonce: 'github-retained-read'});
-    const run = await client.startSource(JSON.stringify(document), {format: 'json',
-      submissionRef});
+    const run = await client.startSource(document, {format: 'json', submissionRef});
     const state = await run.wait();
     assert.equal(state.status, 'succeeded', JSON.stringify(state));
     const expected = [{number: '1', title: 'Issue 1', author: 'octocat'},
@@ -689,35 +694,51 @@ test('installed row source retains public output across Host reopen',
     assert.deepEqual(await run.result('issues').all(), expected);
     const audit = expected.map(({number, title}) => ({number, title}));
     assert.deepEqual(await run.result('audit').all(), audit);
-    assert.deepEqual(outputRepresentations,
-      [{task: 1, representation: 'retained-file'},
-        {task: 2, representation: 'retained-file'}]);
     const reads = listings(setup.api).length;
     assert.equal(reads, 2);
     assert.deepEqual(await carrierSnapshots(setup.root), []);
-    const resent = await client.startSource(JSON.stringify(document), {format: 'json',
-      submissionRef});
+    const resent = await client.startSource(document, {format: 'json', submissionRef});
     assert.deepEqual(resent.ref, run.ref);
     assert.equal(listings(setup.api).length, reads);
     await client.close();
     await close();
-    const resumed = await setup.open();
+    const resumed = await open(mode === 'https' ? 'local' : 'https');
     const attached = await resumed.client.attach(run.ref);
+    assert.deepEqual(attached.ref, run.ref);
     assert.deepEqual(await attached.result('issues').all(), expected);
     assert.deepEqual(await attached.result('audit').all(), audit);
     assert.equal(listings(setup.api).length, reads);
   });
+
+test('installed row source uses the retained-file representation for both tasks', async t => {
+  let outputRepresentations;
+  const setup = await installation(t, {retainedRelationOutput: true,
+    observe(name, detail) {
+      if (name === 'computed') outputRepresentations = detail.outputRepresentations;
+    }});
+  await setup.publish();
+  const {client} = await setup.open().catch(error => {
+    assert.fail((error as HostFailure).primaryFailure?.stack ?? error.stack);
+  });
+  const run = await client.startSource(githubAuditProgram(), {format: 'json',
+    submissionRef: client.newSubmission({nonce: 'github-retained-read'})});
+  const state = await run.wait();
+  assert.equal(state.status, 'succeeded', JSON.stringify(state));
+  assert.deepEqual(outputRepresentations,
+    [{task: 1, representation: 'retained-file'},
+      {task: 2, representation: 'retained-file'}]);
+});
 
 // GitHub's numeric identities are int64, not Number measurements or clocks.
 // These authored fixture titles independently contain decimal Number data.
 const issueTitleNumber = (field: string) => ({cast: {value: {substring: {
   value: {field}, start: {literal: 7}}}, target: {type: 'number'}}});
 
-test('retained acquired rows feed numeric group slots and two consumers',
-  async t => {
+testAdoptedWithRetainedFileCheck('retained acquired rows feed numeric group slots and two consumers',
+  async (t, mode) => {
     const observations: Observation[] = [];
-    const setup = await installation(t, {retainedRelationOutput: true,
-      observe(name, detail) { observations.push([name, detail]); }});
+    const setup = await installation(t, mode === undefined ? {retainedRelationOutput: true,
+      observe(name, detail) { observations.push([name, detail]); }} : {});
     const repository = setup.state.repositories.get('R_hello')!;
     repository.issues = repository.issues.map((issue, index) => index === 2
       ? {...issue, author: {login: 'zed'}} : issue);
@@ -746,7 +767,9 @@ test('retained acquired rows feed numeric group slots and two consumers',
       consumed_a: {from: {stage: 'consumer_a', result: 'r'}},
       consumed_b: {from: {stage: 'consumer_b', result: 'r'}},
     };
-    const {client, close} = await setup.open();
+    const open = mode === undefined ? setup.open
+      : await setup.adopt({results: ['grouped', 'consumed_a', 'consumed_b']});
+    const {client, close} = await open(mode);
     const run = await client.startSource(JSON.stringify(document), {format: 'json',
       submissionRef: client.newSubmission({nonce: 'github-retained-group'})});
     const state = await run.wait();
@@ -761,11 +784,13 @@ test('retained acquired rows feed numeric group slots and two consumers',
     assert.deepEqual(await run.result('consumed_b').all(), [
       {n: 2, total: 6, mean: 3}, {n: 1, total: 4, mean: 4},
     ]);
-    assert.deepEqual(observations.filter(([name]) => name === 'computed')
-      .at(-1)?.[1].outputRepresentations,
-    [{task: 1, representation: 'retained-file'},
-      {task: 2, representation: 'retained-file'},
-      {task: 3, representation: 'retained-file'}]);
+    if (mode === undefined) {
+      assert.deepEqual(observations.filter(([name]) => name === 'computed')
+        .at(-1)?.[1].outputRepresentations,
+      [{task: 1, representation: 'retained-file'},
+        {task: 2, representation: 'retained-file'},
+        {task: 3, representation: 'retained-file'}]);
+    }
     const empty = structuredClone(document);
     empty.id = 'github-retained-empty-numeric-group';
     empty.stages[1].steps = [
@@ -792,19 +817,21 @@ test('retained acquired rows feed numeric group slots and two consumers',
     const reads = listings(setup.api).length;
     await close();
     assert.deepEqual(await carrierSnapshots(setup.root), []);
-    const reopened = await setup.open();
+    const reopened = await open(mode === undefined ? undefined : mode === 'https' ? 'local' : 'https');
     const attached = await reopened.client.attach(run.ref);
+    assert.deepEqual(attached.ref, run.ref);
     assert.deepEqual(await attached.result('grouped').all(), [
       {author: 'octocat', n: 2, total: 6, mean: 3},
       {author: 'zed', n: 1, total: 4, mean: 4},
     ]);
     const emptyAttached = await reopened.client.attach(emptyRun.ref);
+    assert.deepEqual(emptyAttached.ref, emptyRun.ref);
     assert.deepEqual(await emptyAttached.result('grouped').all(),
       [{n: 0, total: null, mean: null}]);
     assert.equal(listings(setup.api).length, reads);
   });
 
-test('retained GitHub rows keep Event times through a fixed window', async t => {
+testAdopted('retained GitHub rows keep Event times through a fixed window', async (t, mode) => {
   const setup = await installation(t);
   await setup.publish();
   const document = JSON.parse(program);
@@ -828,7 +855,7 @@ test('retained GitHub rows keep Event times through a fixed window', async t => 
   document.results = {windowed: {from: {stage: 'events', result: 'r'}},
     consumed: {from: {stage: 'consumer', result: 'r'}}};
   const open = await setup.adopt({results: ['windowed', 'consumed']});
-  const {client, close} = await open();
+  const {client, close} = await open(mode);
   const run = await client.startSource(JSON.stringify(document), {format: 'json',
     submissionRef: client.newSubmission({nonce: 'github-retained-fixed-events'})});
   const state = await run.wait();
@@ -851,7 +878,7 @@ test('retained GitHub rows keep Event times through a fixed window', async t => 
   assert.equal(reads, 2);
   await client.close();
   await close();
-  const reopened = await open();
+  const reopened = await open(mode === 'https' ? 'local' : 'https');
   const attached = await reopened.client.attach(run.ref);
   assert.deepEqual(await attached.result('windowed').all(), expected);
   assert.equal(listings(setup.api).length, reads);
@@ -1101,14 +1128,17 @@ test('two installed row sources retain a joined public Named Result',
     assert.equal(listings(setup.api).length, 3);
   });
 
-test('retained two-source Join feeds an Events window and consumer', async t => {
+testAdoptedWithRetainedFileCheck('retained two-source Join feeds an Events window and consumer', async (t, mode) => {
   const observations: Observation[] = [];
-  const setup = await installation(t, {retainedRelationOutput: true,
-    secondSource: true,
-    observe(name, detail) { observations.push([name, detail]); }});
+  const setup = await installation(t, {secondSource: true,
+    ...(mode === undefined ? {retainedRelationOutput: true,
+      observe(name, detail) { observations.push([name, detail]); }} : {}),
+  });
   await setup.publish();
   const document = twoSourceEventsWindowProgram();
-  const {client, close} = await setup.open();
+  const open = mode === undefined ? setup.open
+    : await setup.adopt({githubPair: true, results: ['windowed', 'consumed']});
+  const {client, close} = await open(mode);
   const run = await client.startSource(JSON.stringify(document), {format: 'json',
     submissionRef: client.newSubmission({nonce: 'github-two-source-events-window'})});
   const state = await run.wait();
@@ -1124,39 +1154,48 @@ test('retained two-source Join feeds an Events window and consumer', async t => 
     {number: '1', window_start_ms: 0},
     {number: '5', window_start_ms: 4},
   ]);
-  assert.equal(observations.filter(([name]) =>
-    name === 'acquisition_completed').length, 2);
-  assertAcquisitionReleased(observations);
-  const representations = observations.filter(([name]) =>
-    name === 'computed').at(-1)?.[1].outputRepresentations;
-  assert.ok(representations?.some(item => item.task === 2 &&
-    item.representation === 'retained-file'));
-  assert.ok(representations!.some(item =>
-    item.representation === 'managed-local-memory'));
+  if (mode === undefined) {
+    assert.equal(observations.filter(([name]) =>
+      name === 'acquisition_completed').length, 2);
+    assertAcquisitionReleased(observations);
+    const representations = observations.filter(([name]) =>
+      name === 'computed').at(-1)?.[1].outputRepresentations;
+    assert.ok(representations?.some(item => item.task === 2 &&
+      item.representation === 'retained-file'));
+    assert.ok(representations!.some(item =>
+      item.representation === 'managed-local-memory'));
+  }
   const reads = listings(setup.api).length;
   assert.equal(reads, 3);
+  assert.deepEqual(listings(setup.api).map(request => request.variables.id),
+    ['R_hello', 'R_hello', 'R_copy']);
   await close();
-  const reopened = await setup.open();
+  const reopened = await open(mode === undefined ? undefined : mode === 'https' ? 'local' : 'https');
   const attached = await reopened.client.attach(run.ref);
+  assert.deepEqual(attached.ref, run.ref);
   assert.deepEqual(await attached.result('windowed').all(), expected);
   assert.equal(listings(setup.api).length, reads);
 });
 
-test('mixed GitHub and DuckDB captures feed a retained Events window', async t => {
+testAdoptedWithRetainedFileCheck('mixed GitHub and DuckDB captures feed a retained Events window', async (t, mode) => {
   const observations: Observation[] = [];
-  const setup = await installation(t, {retainedRelationOutput: true,
-    mixedSource: true,
-    observe(name, detail) { observations.push([name, detail]); }});
+  const setup = await installation(t, {mixedSource: true,
+    ...(mode === undefined ? {retainedRelationOutput: true,
+      observe(name, detail) { observations.push([name, detail]); }} : {}),
+  });
   await setup.publish();
-  const provider = observeTwoSourceProvider(setup.duckdb!, {mixed:
-    join(setup.root, 'mixed-source.duckdb')});
+  const open = mode === undefined ? setup.open : await setup.adoptMixed(['windowed', 'consumed']);
+  assert.ok(setup.duckdb);
+  const provider = observeTwoSourceProvider(setup.duckdb, {mixed: mode === undefined
+    ? join(setup.root, 'mixed-source.duckdb')
+    : join(setup.root, 'state', 'mixed-source.duckdb')});
   t.after(() => provider.restore());
   const document = useDuckDBAsSecondSource(twoSourceEventsWindowProgram());
   document.id = 'github-duckdb-retained-events-window';
   document.stages[3].results.r.fields = ['number', 'left_title',
     'amount', 'window_start_ms', 'window_end_ms'];
   const wire = JSON.stringify(document);
-  const {client, close} = await setup.open();
+  const {client, close} = await open(mode);
   const run = await client.startSource(wire, {format: 'json',
     submissionRef: client.newSubmission({nonce: 'github-duckdb-retained-events-window'})});
   const state = await run.wait();
@@ -1172,23 +1211,26 @@ test('mixed GitHub and DuckDB captures feed a retained Events window', async t =
     {number: '1', window_start_ms: 0},
     {number: '5', window_start_ms: 4},
   ]);
-  assert.equal(observations.filter(([name]) =>
-    name === 'acquisition_completed').length, 2);
-  assertAcquisitionReleased(observations);
-  const representations = observations.filter(([name]) =>
-    name === 'computed').at(-1)?.[1].outputRepresentations;
-  assert.ok(representations?.some(item => item.task === 2 &&
-    item.representation === 'retained-file'));
-  assert.ok(representations!.some(item =>
-    item.representation === 'managed-local-memory'));
+  if (mode === undefined) {
+    assert.equal(observations.filter(([name]) =>
+      name === 'acquisition_completed').length, 2);
+    assertAcquisitionReleased(observations);
+    const representations = observations.filter(([name]) =>
+      name === 'computed').at(-1)?.[1].outputRepresentations;
+    assert.ok(representations?.some(item => item.task === 2 &&
+      item.representation === 'retained-file'));
+    assert.ok(representations!.some(item =>
+      item.representation === 'managed-local-memory'));
+  }
   const providerReads = provider.snapshot().sourceReads;
   assert.ok(providerReads > 0);
   const githubReads = listings(setup.api).length;
   assert.equal(githubReads, 2);
   await client.close();
   await close();
-  const reopened = await setup.open();
+  const reopened = await open(mode === undefined ? undefined : mode === 'https' ? 'local' : 'https');
   const attached = await reopened.client.attach(run.ref);
+  assert.deepEqual(attached.ref, run.ref);
   assert.deepEqual(await attached.result('windowed').all(), expected);
   assert.equal(listings(setup.api).length, githubReads);
   assert.equal(provider.snapshot().sourceReads, providerReads);
@@ -1913,48 +1955,68 @@ testAdopted('a missing, null or invalid body fails the Run without a Result', as
   }
 });
 
-test('accounted GitHub pages charge complete raw responses exactly once', async t => {
-  const observations: Observation[] = [];
-  const setup = await installation(t, {retainedRelationOutput: true,
-    secondSource: true,
-    observe(name, detail) { observations.push([name, detail]); }});
+testAdopted('accounted GitHub pages charge complete raw responses exactly once', async (t, mode) => {
+  const setup = await installation(t, {secondSource: true});
   await setup.publish();
   const normal = graphqlRoute(() => ({...setup.state, answer: undefined}));
-  const {client} = await setup.open();
-  const charged = [];
-  const held = [];
+  const completed: {ref: RunReference; resourceUsage?: Readonly<Record<string, string>>}[] = [];
+  const open = await setup.adopt({githubPair: true, results: ['joined', 'consumed_a', 'consumed_b'],
+    observe(name, {ref, resourceUsage}) {
+      if (name === 'dispatch_cleanup_completed') {
+        completed.push({ref, resourceUsage});
+      }
+    }});
+  const {client, close} = await open(mode);
+  const originals: {ref: RunReference; bodies: number[]}[] = [];
+  const {joined, consumedA, consumedB} = githubJoinedResults();
   for (const padding of [0, 257]) {
     const bodies: number[] = [];
-    setup.state.answer = variables => {
-      const response = normal.handle({body: JSON.stringify({
-        query: 'query ActqlIssues(', variables})}) as GraphQLReply;
+    setup.state.answer = async variables => {
+      const response = await normal.handle({body: JSON.stringify({
+        query: 'query ActqlIssues(', variables})});
       const body = JSON.stringify(response.body) + ' '.repeat(padding);
       bodies.push(Buffer.byteLength(body));
       return {...response, body};
     };
-    const from = observations.length;
     const document = twoRowSourceProgram();
     document.id = `github-raw-body-${padding}`;
     const run = await client.startSource(JSON.stringify(document), {format: 'json',
       submissionRef: client.newSubmission({nonce: `github-raw-body-${padding}`})});
     const state = await run.wait();
     assert.equal(state.status, 'succeeded', JSON.stringify(state));
-    assert.deepEqual(await run.result('joined').all(), [
-      {number: '1', left_title: 'Issue 1', right_title: 'Copy 1'},
-      {number: '5', left_title: 'Issue 5', right_title: 'Copy 5'},
-    ]);
+    assert.deepEqual(await run.result('joined').all(), joined);
     assert.equal(bodies.length, 3);
-    const usage = observations.slice(from).filter(([name]) =>
-      name === 'acquisition_completed').at(-1)?.[1].resourceUsage;
-    assert.ok(usage);
-    const expected = BigInt(bodies.reduce((sum, bytes) => sum + bytes, 0));
-    assert.equal(BigInt(usage.transferredBytes), expected,
-      'charge raw GraphQL envelopes, not re-serialized projected rows');
-    charged.push(BigInt(usage.transferredBytes));
-    held.push(usage.heldBytes);
+    originals.push({ref: run.ref, bodies});
   }
-  assert.equal(charged[1] - charged[0], 3n * 257n);
-  assert.equal(held[1], held[0], 'raw transport padding is not retained row storage');
+  await client.close();
+  await close();
+  assert.deepEqual(completed.map(({ref}) => ref), originals.map(({ref}) => ref));
+  // The public cleanup event reports the entire Run, including local task
+  // transfers. The GitHub RowRun test checks the exact acquisition ledger.
+  const charged = originals.map(({bodies}, index) => {
+    const usage = completed[index]?.resourceUsage;
+    assert.ok(usage);
+    assertRunResourcesReleased(usage);
+    const bytes = BigInt(usage.transferredBytes);
+    assert.ok(bytes >= BigInt(bodies.reduce((sum, size) => sum + size, 0)));
+    return bytes;
+  });
+  assert.equal(charged[1]! - charged[0]!, 3n * 257n);
+  assert.deepEqual(listings(setup.api).map(request => request.variables.id),
+    ['R_hello', 'R_hello', 'R_copy', 'R_hello', 'R_hello', 'R_copy']);
+  const before = setup.api.seen().length;
+  const reopened = await open(mode === 'https' ? 'local' : 'https');
+  for (const {ref} of originals) {
+    const saved = await reopened.client.attach(ref);
+    assert.deepEqual(saved.ref, ref);
+    assert.deepEqual(await saved.result('joined').all(), joined);
+    assert.deepEqual(await saved.result('consumed_a').all(), consumedA);
+    assert.deepEqual(await saved.result('consumed_b').all(), consumedB);
+  }
+  await reopened.client.close();
+  await reopened.close();
+  assert.equal(setup.api.seen().length, before);
+  assert.equal(completed.length, 2);
 });
 
 testAdopted('a parser-refused GitHub raw response remains charged without a Result', async (t, mode) => {
@@ -2016,14 +2078,14 @@ testAdopted('an adopted Run charges a malformed GitHub response and publishes no
   assert.deepEqual(listings(setup.api).map(request => request.variables.id), ['R_hello']);
 });
 
-test('GitHub acquisition-only Named Result publishes through its original whole-input Plan', async t => {
+testAdopted('GitHub acquisition-only Named Result publishes through its original whole-input Plan', async (t, mode) => {
   const setup = await installation(t);
   await setup.publish();
   const starts: RunReference[] = [];
   const open = await setup.adopt({observe(event, {ref}) {
     if (event === 'physical_start_reserved') starts.push(ref);
   }});
-  const {client, close} = await open();
+  const {client, close} = await open(mode);
   const before = setup.api.seen().length;
   const input = JSON.parse(program);
   input.id = 'github-acquisition-result';
@@ -2047,7 +2109,7 @@ test('GitHub acquisition-only Named Result publishes through its original whole-
   const plan = await execution.plan();
   await client.close();
   await close();
-  const reopened = await open();
+  const reopened = await open(mode === 'https' ? 'local' : 'https');
   const saved = await reopened.client.attach(execution.ref);
   assert.deepEqual(saved.ref, execution.ref);
   assert.deepEqual(await saved.plan(), plan);

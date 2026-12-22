@@ -456,6 +456,38 @@ test('the same actual accounted RowRun admits child observations then captures e
   assert.equal(context.fixture.seen().length, 2);
 });
 
+test('the accounted GitHub RowRun charges raw page padding without retaining it', async t => {
+  const charges: bigint[] = [];
+  const holdings: bigint[] = [];
+  for (const padding of [0, 257]) {
+    const state = world();
+    const normal = graphqlRoute(() => ({...state, answer: undefined}));
+    const bodies: number[] = [];
+    state.answer = async variables => {
+      const reply = await normal.handle({body: JSON.stringify({query: 'query ActqlIssues(', variables})});
+      const body = JSON.stringify(reply.body) + ' '.repeat(padding);
+      bodies.push(Buffer.byteLength(body));
+      return {...reply, body};
+    };
+    const context = await setup(t, state, {accounted: true});
+    const acquisition = context.rowRun;
+    assert(acquisition);
+    const result = await context.read();
+    assert.deepEqual(result.rows, [1, 2, 3, 4, 5].map(row));
+    assert.equal(bodies.length, 3);
+    assert.equal(issueReads(context.fixture).length, 3);
+    assert.deepEqual(acquisition.counts(), {charges: 3, observations: 0});
+    assert.equal(acquisition.transferredBytes(), BigInt(bodies.reduce((sum, size) => sum + size, 0)));
+    assert.equal(acquisition.finish(), 5);
+    const held = acquisition.heldBytes();
+    assert.ok(held > 0n);
+    charges.push(acquisition.transferredBytes());
+    holdings.push(held);
+  }
+  assert.equal(charges[1]! - charges[0]!, 3n * 257n);
+  assert.equal(holdings[1], holdings[0]);
+});
+
 test('a lost nested reply remains the original unknown use and no complete row or resend is produced', async t => {
   const state = world();
   state.repositories.get('R_A')!.issues = [{number: 7,
