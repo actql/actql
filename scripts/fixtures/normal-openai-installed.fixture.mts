@@ -10,7 +10,6 @@ import type {AddressInfo} from 'node:net';
 import {access, lstat, mkdir, readFile, writeFile} from 'node:fs/promises';
 import {setTimeout as waitFor} from 'node:timers/promises';
 import {createServer} from 'node:https';
-import {userInfo} from 'node:os';
 import {isAbsolute, relative, resolve} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import tls, {getCACertificates, setDefaultCACertificates} from 'node:tls';
@@ -43,27 +42,21 @@ type ModelRoute = ReturnType<typeof route>;
 type ModelIssue = Error & {code?: string; cause?: {$tag?: number; kind?: string}};
 type BindingProjection = () => [revision: unknown, contract: unknown, wire: string];
 type RegisteringContext = {registeredSdkSelected(id: string): boolean; prepareBindingOriginals(project: BindingProjection): unknown};
-type UsageAuthorization = Parameters<NonNullable<NonNullable<OpenOptions['installation']>['inferEvidence']>['authorizeCapture']>[0];
-type UsageCapture = {wires: Record<string,string>;original: {modelCallSlotCid: string;captureBundleCid: string}; attemptCid: string};
-type UsageReceipt = {manifest: {kind: string;status: string;items: {status: string}[]}};
 const [phase, adoptedProvisioner, sourceSha] = process.argv.slice(2);
 const adoptedRegistered = adoptedProvisioner !== undefined;
-assert(['warm', 'cold', 'missing-key', 'project-key', 'rate-limit', 'usage-reported', 'usage-zero', 'usage-absent',
-  'timeout-headers', 'timeout-body', 'timeout-call', 'registered-project', 'registered-too-late', 'registered-invalid',
+assert.ok(adoptedRegistered && sourceSha, 'Select a Native-adopted registered Model');
+assert(['warm', 'cold', 'rate-limit', 'registered-project', 'registered-too-late', 'registered-invalid',
   'registered-credential-reference', 'registered-credential-header', 'registered-anthropic',
-  'registered-foreign-model', 'registered-missing-routes',
   'registered-google', 'registered-mixed', 'registered-mistral', 'registered-openai-responses',
-  'registered-openai-responses-over-limit', 'registered-external', 'registered-external-double', 'registered-length', 'registered-refusal', 'registered-malformed-complete', 'registered-type-invalid',
-  'registered-response-loss', 'registered-entered-cancel', 'registered-http-401', 'registered-http-503',
-  'registered-openai-filter', 'registered-google-recitation', 'registered-google-blocklist', 'registered-capabilities',
-  'changed-route', 'retained-unbound',
-  'direct-anthropic-response-loss', 'direct-anthropic-rate-limit', 'direct-anthropic-complete-refusal',
-  'direct-gemini-response-loss', 'direct-gemini-rate-limit', 'direct-gemini-complete-refusal'].includes(phase));
+  'registered-external', 'registered-external-double', 'registered-length', 'registered-refusal',
+  'registered-malformed-complete', 'registered-type-invalid', 'registered-http-401', 'registered-http-503',
+  'registered-openai-filter', 'registered-google-recitation', 'registered-google-blocklist'].includes(phase));
 const changedRoute = phase === 'changed-route';
 const retainedUnbound = phase === 'retained-unbound';
 const fresh = phase !== 'cold' && !changedRoute && !retainedUnbound;
 const savedSelection = fresh ? undefined : JSON.parse(await readFile('case-profile.fixture.json', 'utf8'));
-const directHttp = fresh ? phase.startsWith('direct-') : savedSelection.directHttp === true;
+const directHttp = !fresh && savedSelection.directHttp === true;
+assert.equal(directHttp, false, 'Use the adopted direct Model fixture for direct HTTP');
 const directResponseLoss = fresh ? phase.startsWith('direct-') && phase.endsWith('-response-loss') : savedSelection.directResponseLoss === true;
 const directCompleteRefusal = fresh ? phase.startsWith('direct-') &&
   (phase.endsWith('-complete-refusal') || phase.endsWith('-rate-limit')) : savedSelection.directCompleteRefusal === true;
@@ -322,9 +315,6 @@ if (fresh) {
         : capabilities ? {model: {provider: selectedRoute.providerId, name: deniedAlias}} : {}),
       input: {quantity: 'number'}, output: {label: 'string'}, limits: {max_items: 2, max_output_tokens: 100}}],
   ] as const) await put(path, JSON.stringify(task));
-  const keys = generateKeyPairSync('ed25519');
-  await put('operator-private.fixture', keys.privateKey.export({type: 'pkcs8', format: 'pem'}));
-  await put('operator-public.fixture', keys.publicKey.export({type: 'spki', format: 'pem'}));
   execFileSync('openssl', ['req', '-x509', '-nodes', '-newkey', 'rsa:2048',
     '-keyout', 'provider.key', '-out', 'provider.crt', '-days', '1', '-subj', '/CN=localhost',
     '-addext', directHttp ? 'subjectAltName=DNS:localhost,IP:127.0.0.1'
@@ -574,15 +564,6 @@ if (directHttp || startupRefusal) {
 const port = fresh ? 0 : Number(await readFile('endpoint.fixture', 'utf8'));
 await new Promise<void>(resolve => server.listen(port as number, '127.0.0.1', resolve));
 if (fresh) await writeFile('endpoint.fixture', String((server.address() as AddressInfo).port), {flag: 'wx', mode: 0o600});
-const authorization = {
-  observe: (event: string, detail: Record<string, unknown>) => diagnostic.dispatchFailure(event, detail),
-  hostKey: {keyId: 'fixture-host', privateKey: await readFile('operator-private.fixture', 'utf8')},
-  reviewers: [{keyId: 'fixture-reviewer', reviewerId: 'fixture-reviewer', principalId: userInfo().username,
-    publicKey: await readFile('operator-public.fixture', 'utf8')}],
-  accountConfiguration: JSON.stringify({version: 'actql-execution-account-config/0.1', account_id: 'installed-fixture',
-    entries: [{entry_id: 'fixture-only', outcome: 'allow', principal: {all: true}, connection: {all: true},
-      resource: {all: true}, operation: {all: true}, exclusions: []}]}),
-};
 const providerOptions = {
   generation: {temperature: 0, topP: 1, maxOutputTokens: 100},
   transportTimeouts,
@@ -597,19 +578,6 @@ const fixtureHandling = {schema: 'actql.contract/0.1', id: 'registered-sdk-fixtu
   body: {accepted_classifications: ['public'], allowed_regions: ['global'],
     retention: 'provider_contract', training_use: 'forbidden'},
   cid: 'sha256:45514e22d8ea4714fb2d6a4bfac3a963f51fd8ef0b5c5e12229f053b9f8955aa'};
-function configureDirectProvider({createHttpChatProvider}: Pick<typeof import('../../packages/local-node/index.d.ts'), 'createHttpChatProvider'>) {
-  const data = '{"classification":"unknown","source_data_policy_cids":[],"source_response_policy_cids":[],"unknown_provenance":true,"version":"actql-effective-data-policy/0.1"}';
-  const original = (wire: string) => Object.freeze({wire, cid: 'sha256:' + createHash('sha256').update(wire).digest('hex')});
-  const rawPolicies = Object.fromEntries(['retention', 'metadata', 'clock'].map(role =>
-    [role, original(JSON.stringify({name: 'direct-http-fixture-' + role, version: 'actql-installed-local-policy/0.1'}))])) as
-    Record<'retention' | 'metadata' | 'clock', ReturnType<typeof original>>;
-  const apiMode = providerName === 'anthropic' ? 'anthropic-messages'
-    : providerName === 'google' ? 'gemini-generate-content' : 'chat-completions';
-  return createHttpChatProvider({...providerOptions, providerId: 'models/http', apiMode,
-    modelId: selectedRoute.resolvedModelId, modelSelector: selectedRoute.selector, credentialEnvironment: credentialReference,
-    endpoint: 'https://' + directPeerHost + ':' + (server.address() as AddressInfo).port + selectedRoute.requestPath,
-    dataHandlingContractWire: JSON.stringify(fixtureHandling), rawPolicies: {...rawPolicies, data: original(data)}});
-}
 const dataHandlingContractWire = JSON.stringify(fixtureHandling);
 const responsesSampling = Object.freeze({temperature: 0.25, topP: 0.5});
 let bindingProjections = 0;
@@ -684,10 +652,7 @@ function mixedProgram() {
 async function checkMixedResults(run: Run) {
   for (const [index, {stage, row}] of mixedCases.entries()) await checkResult(run, row, index, stage);
 }
-// New explicit usage-aware local callback contract. This small authored Sink
-// persists only the bounded seven-field projection; it is not the old five-part
-// evidence Sink, an independent Model issuer or physical-cleanup observation.
-let originalRef: RunRef | undefined, usageReceipt, originalRawArtifactCid, originalTerminalStatus;
+let originalRef: RunRef | undefined, originalTerminalStatus;
 let directResult, directResultRefusal, directPeerClosedBeforeFirstClose;
 async function checkUnpublishedDirectResult(run: Run, state: Awaited<ReturnType<Run['status']>>) {
   assert.equal(state.result_available, false);
@@ -697,64 +662,10 @@ async function checkUnpublishedDirectResult(run: Run, state: Awaited<ReturnType<
     return true;
   });
 }
-let usageCaptures = 0, usageAuthorizations = 0, checkedWithoutPhysicalWork = false;
-const policy = {kind: 'data_policy',
-  wire: '{"classification":"unknown","source_data_policy_cids":[],"source_response_policy_cids":[],"unknown_provenance":true,"version":"actql-effective-data-policy/0.1"}',
-  cid: 'sha256:470e10d347bfe887c4a91d9f616b01b3e1aba211a2fd2ba20ebf63d136543563'};
-const inferEvidence = usageMode === undefined ? undefined : {
-  kind: 'usage', target: 'inferred', destination: 'local:installed-usage', maxBytes: 4096,
-  authorizeCapture(binding: UsageAuthorization) {
-    usageAuthorizations++;
-    assert.equal(binding.kind, 'usage'); assert.equal(binding.target, 'inferred');
-    assert.equal(binding.destination, 'local:installed-usage');
-    assert.deepEqual(binding.policy, policy);
-    assert.deepEqual(binding.subject, {runDefinitionCid: originalRef!.runDefinitionCid,
-      authorityScopeCid: originalRef!.authorityScopeCid});
-    return true;
-  },
-  sink: {
-    async capture(binding: UsageCapture) {
-      usageCaptures++;
-      assert.deepEqual(Object.keys(binding.wires), ['usage']);
-      const wire = binding.wires.usage;
-      assert.equal(typeof wire, 'string'); assert(Buffer.byteLength(wire) <= 4096);
-      const value = JSON.parse(wire);
-      assert.deepEqual(Object.keys(value), ['input_tokens', 'invocation_evidence_cid', 'model_call_slot_cid',
-        'model_task_contract_cid', 'observation_origin', 'output_tokens', 'raw_response_artifact_cid']);
-      assert.equal(value.input_tokens, usageMode === 'absent' ? null : usageMode === 'zero' ? 0 : 2);
-      assert.equal(value.output_tokens, usageMode === 'absent' ? null : usageMode === 'zero' ? 0 : 3);
-      assert.equal(value.observation_origin, 'reported');
-      assert.equal(value.model_call_slot_cid, binding.original.modelCallSlotCid);
-      for (const cid of [value.invocation_evidence_cid, value.model_call_slot_cid,
-        value.model_task_contract_cid, binding.original.captureBundleCid, binding.attemptCid]) {
-        assert.match(cid, /^sha256:[0-9a-f]{64}$/);
-      }
-      assert(value.raw_response_artifact_cid === null || /^sha256:[0-9a-f]{64}$/.test(value.raw_response_artifact_cid));
-      if (directHttp) {
-        assert.match(value.raw_response_artifact_cid, /^sha256:[0-9a-f]{64}$/u);
-        originalRawArtifactCid = value.raw_response_artifact_cid;
-      }
-      assert.equal(wire.includes(fixtureCredential), false);
-      await writeFile('usage-original.json', wire, {flag: 'wx', mode: 0o600});
-      return {status: 'complete'};
-    },
-    async record(receipt: UsageReceipt) {
-      assert.equal(receipt.manifest.kind, 'usage'); assert.equal(receipt.manifest.status, 'complete');
-      assert.equal(receipt.manifest.items.length, 1);
-      assert.equal(receipt.manifest.items[0].status, 'complete');
-      const wire = JSON.stringify(receipt);
-      assert(Buffer.byteLength(wire) <= 4096);
-      await writeFile('usage-receipt.json', wire, {flag: 'wx', mode: 0o600});
-      usageReceipt = receipt;
-    },
-  },
-};
-const modelTransport = directHttp ? configureDirectProvider(await import(providerModule!)) : registerSdkProviders;
-const openOptions = {stateDir: '.state', installation: adoptedRegistered
-  ? {llm: {transport: modelTransport}, modelSdkRegistrations}
-  : {llm: {transport: modelTransport}, authorization, observation: work.connection,
-  ...(directHttp ? {} : {modelSdkRegistrations}),
-  ...(inferEvidence === undefined ? {} : {inferEvidence, resultDataPolicy: policy})}} as unknown as OpenOptions;
+const usageCaptures = 0, usageAuthorizations = 0;
+let checkedWithoutPhysicalWork = false;
+const openOptions = {stateDir: '.state',
+  installation: {llm: {transport: registerSdkProviders}, modelSdkRegistrations}} satisfies OpenOptions;
 if (adoptedRegistered && fresh) {
   const taskRoutes = warmCampaign ? [selectedRoute, selectedRoute] : routes;
   const tasks = await Promise.all(taskRoutes.map(async (route, index) => {
@@ -1181,16 +1092,6 @@ try {
     }
     assert.equal(calls, expectedSends);
     if (taskCount === 2 && !capabilities) assert.notDeepEqual(schemas[0], schemas[1]);
-    if (!adoptedRegistered && usageMode !== undefined && !externalDuplicate) {
-      // The optional copy must have actually completed, not merely a successful
-      // Model Run or a provider spy reporting authored usage.
-      assert.equal(usageCaptures, 1); assert.equal(usageAuthorizations, 1);
-      assert(usageReceipt !== undefined);
-      assert.deepEqual(JSON.parse(await readFile('usage-receipt.json', 'utf8')), usageReceipt);
-      const captured = JSON.parse(await readFile('usage-original.json', 'utf8'));
-      assert.equal(captured.observation_origin, 'reported');
-      assert.match(captured.raw_response_artifact_cid, /^sha256:[0-9a-f]{64}$/u);
-    }
   } else {
     const ref = JSON.parse(await readFile('run-0.json', 'utf8'));
     const run = await client.attach(ref);
@@ -1329,7 +1230,6 @@ if (directJournal !== undefined) {
     assert.equal(directRaw!.httpStatus, httpStatus);
     if (fresh) {
       assert.equal(directRaw!.contentCid, originalDirectResponseCid);
-      if (!directCompleteRefusal) assert.equal(directRaw!.descriptorCid, originalRawArtifactCid);
     }
   }
 }
@@ -1422,8 +1322,7 @@ console.log(JSON.stringify({phase, calls, firstCloseReturned: true, aliveScopedF
     ...(directPeerClosedBeforeFirstClose === undefined ? {} : {directPeerClosedBeforeFirstClose}),
     ...(directCompleteRefusal ? {usageCaptures} : {}),
     originalAuthorityScopeCid: originalRef!.authorityScopeCid,
-    ...(fresh ? {checkedWithoutPhysicalWork} : {}),
-    ...(originalRawArtifactCid === undefined ? {} : {originalRawArtifactCid})} : {}),
+    ...(fresh ? {checkedWithoutPhysicalWork} : {})} : {}),
   ...(usageMode === 'reported' || failedAnswer !== undefined ? {maxCalls: Number(maxCalls)} : {}),
   ...(external ? {externalAdapterCid: modelSdkRegistrations[0].adapter.cid,
     externalLockCid: modelSdkRegistrations[0].lock.cid} : {}),

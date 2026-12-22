@@ -389,26 +389,11 @@ async function checkpointClient(t, transport, handlers) {
   if (transport === 'in-process') {
     client = await connectInProcess({mode: 'local', owner: 'local'},
       createNodeInProcessClientHost(configuration));
-  } else {
-    // The actual HTTP Request owner must precede handler installation, even
-    // when only the service reply is a controlled protocol fixture.
-    const wire = await readFile(new URL('../../spec/local-check-environment.json', import.meta.url), 'utf8');
-    const body = JSON.parse(wire);
-    const environment = moon.clientProgramCheckEnvironment(wire.trimEnd(),
-      body.evidence_bundle_cid, false, false, true, true, false, false, false);
-    assert.ok(environment);
-    preparation = await openFundedClientPreparation({moon, environment, http: true});
-    server = createServer(createClientHttpHandler({...configuration,
-      prepareRequest: preparation.prepareRequest}));
-    await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
-    client = await connect({mode: 'local', owner: 'local',
-      endpoint: `http://127.0.0.1:${server.address().port}/`,
-      token: 'test-token'});
   }
   return client;
 }
 
-for (const transport of ['http', 'in-process']) {
+for (const transport of ['in-process']) {
   for (const failure of ['internal-error', 'malformed-reply']) {
     for (const operation of ['cancel-request', 'resolve']) {
       test(`${transport} ${operation} retains recovery after ${failure}`,

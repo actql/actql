@@ -24,48 +24,6 @@ async function holdingSnapshot(directory) {
   }));
 }
 
-for (const lostCloseReply of [false, true]) {
-  const name = lostCloseReply ? 'after losing the original close reply' : 'on first close';
-  test(`Installed Host closes a fenced Checkpoint Journal ${name}`, async t => {
-    const {readComputeEffectInstallation} = await import('../connectors/salesforce/test/read-compute-effect.fixture.mjs');
-    const setup = await readComputeEffectInstallation(t);
-    const id = 'fenced-approval';
-    const steps = await setup.embedded(id, setup.program(), {transport: 'https'});
-    assert.deepEqual(await steps('submit'), {held: true});
-    const installation = join(setup.root, `embedded-${id}.json`);
-    const {directory} = JSON.parse(await readFile(installation, 'utf8'));
-    const ref = JSON.parse(await readFile(installation + '.ref.json', 'utf8'));
-    const original = journalSnapshot(directory);
-    const runs = original.filter(row => row.namespace === 'client_runs');
-    assert.equal(runs.length, 1);
-    const checkpoint = JSON.parse(JSON.parse(Buffer.from(runs[0].body).toString('utf8')).checkpoint);
-    assert.equal(checkpoint.resolution_cid, null);
-    assert.equal(checkpoint.resume_intent, null);
-    const locators = original.filter(row => row.namespace === 'client_checkpoint_id_index');
-    assert.equal(locators.length, 1);
-    const locator = JSON.parse(Buffer.from(locators[0].body).toString('utf8'));
-    assert.equal(locator.state, 'current');
-    assert.equal(typeof locator.checkpoint_cid, 'string');
-    assert.equal(original.filter(row => row.namespace === `client_pending_checkpoints/${ref.authorityScopeCid}`).length, 1);
-    const waiting = await steps('observe-waiting');
-    assert.deepEqual(waiting.ref, ref);
-    assert.deepEqual(waiting.ids, [locator.checkpoint_cid]);
-    assert.equal(waiting.status, 'waiting_checkpoint');
-    const holdings = await holdingSnapshot(directory);
-    assert.deepEqual(await steps(lostCloseReply ? 'answer-fenced-lost-close' : 'answer-fenced'),
-      {sqlite: 787, physicalCloses: 1, lostCloseReply});
-    assert.deepEqual(journalSnapshot(directory), original);
-    assert.deepEqual(await holdingSnapshot(directory), holdings);
-    assert.deepEqual(await steps('observe-waiting'), waiting);
-    assert.deepEqual(journalSnapshot(directory), original);
-    assert.deepEqual(await holdingSnapshot(directory), holdings);
-    assert.equal(new Set(steps.processes.map(entry => entry.pid)).size, 4);
-    assert.equal(setup.queries(), 1);
-    assert.equal(setup.writes().length, 0);
-    const observations = await steps.ownerObservations();
-    assert.equal(observations.filter(event => event.name === 'effect_computation_completed').length, 1);
-  });
-}
 
 test('a later HTTPS fixture can start after the test that imported it has ended', async t => {
   let hold;

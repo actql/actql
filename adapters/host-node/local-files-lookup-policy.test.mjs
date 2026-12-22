@@ -3,7 +3,6 @@ import test from 'node:test';
 import {mkdtemp, rm, stat} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {connectEmbeddedLocal} from './embedded-local.mjs';
 import {localFilesLookupExecutionPolicy, snapshotHostLookupExecutionPolicy, selectInstalledHostEnvironment} from './installed-host-policy.mjs';
 
 import {LOCAL_FILES_DEFAULT_LIMITS} from '../connectors/local/host/installed-project-files.mjs';
@@ -60,19 +59,4 @@ test('selected lookup limits enter the same canonical Environment without changi
   assert.deepEqual(selected.host_policy_profile.lookup_execution,policy);
   assert.deepEqual(selected.host_policy_profile.capacity,base.host_policy_profile.capacity);
   assert.notEqual(selected.evidence_bundle_cid,base.evidence_bundle_cid);
-});
-
-test('Local connection refuses an explicit invalid lookup policy before opening its State directory', async t => {
-  const root = await mkdtemp(join(tmpdir(), 'actql-local-lookup-policy-'));
-  t.after(() => rm(root, {recursive: true, force: true}));
-  const directory = join(root, 'host');
-  const policy = localFilesLookupExecutionPolicy([limits]);
-  await assert.rejects(connectEmbeddedLocal({mode: 'local', owner: 'local', installation: {
-    directory, hostLookupExecutionPolicy: {...policy, max_network_attempts_per_request: 0},
-  }}), {code: 'InvalidInstalledHostLookupExecutionPolicy'});
-  await assert.rejects(stat(directory), {code: 'ENOENT'});
-
-  const client = await connectEmbeddedLocal({mode: 'local', owner: 'local',
-    installation: {directory, hostLookupExecutionPolicy: policy}});
-  await client.close();
 });

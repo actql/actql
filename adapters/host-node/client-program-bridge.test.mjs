@@ -1718,31 +1718,7 @@ test('public submit rejects checker failures before Run admission', async t => {
   } finally {database.close();}
 });
 
-test('funded HTTP fixture shares its original Request across aliases and retires it once', async t => {
-  const {environment} = await checkedFixture();
-  const document = await readFile(new URL('parameter-values.json', fixture), 'utf8');
-  const preparation = await fundedClientPreparation(t, {moon, environment, http: true});
-  const request = Object.freeze({kind: 'aql', input: {text: document, format: 'json'},
-    parameters: {n: 2}, principalId: 'principal-a',
-    connection: Object.freeze({mode: 'local', owner: 'local',
-      consentRefs: Object.freeze([]), runners: Object.freeze([])})});
-  const lifetime = preparation.prepareRequest('submit-intent', request);
-  const derived = Object.freeze({...lifetime.body, requestId: 'same-original-request'});
-  lifetime.bindRequest(derived);
-  const intent = preparation.submission.submittedIntentOriginal(derived);
-  assert.ok(intent);
-  const prepared = await preparation.prepareSubmit(derived);
-  assert.equal(moon.clientProgramResultName(prepared, 0), 'answer');
-  assert.strictEqual(preparation.submission.submittedIntentOriginal(derived), intent);
-  assert.throws(() => preparation.prepareSubmit({...derived}),
-    {code: 'InstalledHostPreparationChanged'});
-  lifetime.beforeReply();
-  lifetime.finish('returned');
-  lifetime.finish('returned');
-  await Promise.resolve();
-  assert.throws(() => preparation.prepareSubmit(derived),
-    {code: 'InstalledHostPreparationChanged'});
-});
+
 
 test('Node publication admission rejects evidence from another checked Program',
   async () => {

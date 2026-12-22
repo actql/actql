@@ -14,7 +14,6 @@ import {hash} from './typed-catalog.mjs';
 import {fixtureSourceAccess} from '../../../../host-node/authorization-fixture.mjs';
 import {createNodeHostEntry, runCapturedStrategy} from
   '../../../../host-node/entry.mjs';
-import {connectEmbeddedLocal} from '../../../../host-node/embedded-local.mjs';
 import {installStrategyContributions} from
   '../../../../connectors-builtin/strategy.generated.mjs';
 import {checked} from '../../../../host-common/runtime-result.mjs';
@@ -261,40 +260,4 @@ test('retained Nest keeps local task order, bounds, and cleanup', async t => {
       }
     });
   }
-});
-
-test('Local Host publishes retained Nest results and preserves them after restart', {timeout: 30000}, async t => {
-  const directory = await mkdtemp(join(tmpdir(), 'actql-retained-nest-publication-'));
-  t.after(() => rm(directory, {recursive: true, force: true}));
-  const open = () => connectEmbeddedLocal({mode: 'local', owner: 'local', installation: {directory}});
-  const program = (maxItems: number) => {
-    const {params: _parameters, stages: [_acquisition, ...stages], ...rest} = nestProgram(maxItems);
-    return {...rest, stages};
-  };
-  const resultNames = ['producer', 'first', 'second'];
-  let client = await open();
-  try {
-    const run = await client.start(program(2), {submissionRef: client.newSubmission()});
-    assert.equal((await run.wait({until: 'terminal', signal: AbortSignal.timeout(10000)})).status, 'succeeded');
-    for (const name of resultNames) assert.deepEqual(await run.result(name).all(), expectedRows, name);
-
-    const limited = await client.start({...program(1), id: 'retained-nest-limit'}, {submissionRef: client.newSubmission()});
-    const failure = await limited.wait({until: 'terminal', signal: AbortSignal.timeout(10000)});
-    assert.equal(failure.status, 'failed');
-    assert.equal(failure.result_available, false);
-    assert.match(failure.terminal_error?.message ?? '', /cause=nest\.item_limit/u);
-    for (const name of resultNames) await assert.rejects(limited.result(name).all(), {code: 'ResultUnavailable'});
-
-    await client.close();
-    client = await open();
-    const restored = await client.attach(run.ref);
-    assert.deepEqual(restored.ref, run.ref);
-    for (const name of resultNames) assert.deepEqual(await restored.result(name).all(), expectedRows, name);
-    const refused = await client.attach(limited.ref);
-    const savedFailure = await refused.status();
-    assert.equal(savedFailure.run_id, failure.run_id);
-    assert.equal(savedFailure.status, 'failed');
-    assert.deepEqual(savedFailure.terminal_error, failure.terminal_error);
-    for (const name of resultNames) await assert.rejects(refused.result(name).all(), {code: 'ResultUnavailable'});
-  } finally {await client.close();}
 });

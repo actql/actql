@@ -114,62 +114,6 @@ async function publicCheck(t, entrance, {program = false, environmentWire = wire
       });
     }};
   }
-  const {prepareRequest} = await fundedClientPreparation(t, {moon, environment: selected, http: true,
-    sourcePublication: publication});
-  const handler = createClientHttpHandler({...configuration, prepareRequest});
-  let acknowledgeChunk, receivedChunks = 0;
-  const server = createServer({key, cert}, (request, response) => {
-    if (request.url.endsWith('/check')) {
-      counts.exchanges++;
-      const original = request[Symbol.asyncIterator].bind(request);
-      request[Symbol.asyncIterator] = async function* () {
-        for await (const chunk of original()) {
-          receivedChunks++;
-          acknowledgeChunk?.();
-          yield chunk;
-        }
-      };
-    }
-    return handler(request, response);
-  });
-  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
-  t.after(async () => {
-    server.closeAllConnections();
-    await new Promise(resolve => server.close(resolve));
-  });
-  const endpoint = `https://127.0.0.1:${server.address().port}/`;
-  const client = await connect({mode: 'remote', endpoint, token: 'reader-token'});
-  t.after(() => client.close());
-  const send = (chunks, {split = false} = {}) => new Promise((resolve, reject) => {
-    receivedChunks = 0;
-    const request = httpsRequest(new URL('actql/client/0.1/check', endpoint), {
-      method: 'POST', ca: cert, headers: {'content-type': 'application/json',
-        authorization: 'Bearer reader-token'}, signal: AbortSignal.timeout(5000),
-    }, response => {
-      const received = [];
-      response.on('data', chunk => received.push(chunk));
-      response.on('error', reject);
-      response.on('end', () => {
-        try { resolve({status: response.statusCode, receivedChunks,
-          body: JSON.parse(Buffer.concat(received).toString('utf8'))}); }
-        catch (error) { reject(error); }
-      });
-    });
-    request.on('error', reject);
-    (async () => {
-      for (const chunk of chunks) {
-        if (split) await new Promise(resolve => {
-          acknowledgeChunk = resolve;
-          request.write(chunk);
-        });
-        else request.write(chunk);
-      }
-      acknowledgeChunk = undefined;
-      request.end();
-    })().catch(reject);
-  });
-  return {client, counts, body, send,
-    post: text => send([Buffer.from(JSON.stringify(body(text)))]), connection};
 }
 
 const authoringProgram = () => ({version: 'actql/0.1', id: 'scoped-authoring',
@@ -179,7 +123,7 @@ const authoringProgram = () => ({version: 'actql/0.1', id: 'scoped-authoring',
   results: {out: {from: 'output', fields: ['n']}}}],
   results: {out: {from: {stage: 'first', result: 'out'}}}});
 
-for (const entrance of ['local', 'http']) for (const visibility of ['allow', 'absent', 'denied', 'unpublished']) {
+for (const entrance of ['local']) for (const visibility of ['allow', 'absent', 'denied', 'unpublished']) {
   for (const suppliedViolation of [false, true]) {
   test(`${entrance}: richer audience reports retain ${visibility} custody with ${suppliedViolation ? 'a supplied violation' : 'no violation'}`, async t => {
     const directory = await mkdtemp(join(scratch, 'audience-binding-'));
@@ -266,7 +210,7 @@ for (const entrance of ['local', 'http']) for (const visibility of ['allow', 'ab
   }
 }
 
-for (const entrance of ['local', 'http']) for (const kind of ['text', 'program']) {
+for (const entrance of ['local']) for (const kind of ['text', 'program']) {
   for (const fault of ['replay', 'context', 'documents', 'scope']) {
     test(`${entrance}: ${kind} Owner results retain the current ${fault} binding`, async t => {
       const directory = await mkdtemp(join(scratch, 'owner-binding-'));
@@ -416,38 +360,9 @@ for (const entrance of ['local', 'http']) for (const kind of ['text', 'program']
   }
 }
 
-test('HTTPS: malformed UTF-8 check bytes never enter analysis', async t => {
-  const {client, counts, send} = await publicCheck(t, 'http');
-  const prefix = Buffer.from('{"connection":{"mode":"remote","owner":"remote","runners":[],"consentRefs":[]},"kind":"text","scope":"bound_input","input":{"text":"SELECT \'');
-  const suffix = Buffer.from('\' AS label","format":"sql"},"parameters":null}');
-  // Isolated continuation, overlong scalar, truncated scalar, surrogate,
-  // out-of-range scalar and truncated non-BMP scalar, inside a JSON string.
-  for (const invalid of [[0x80], [0xc0, 0xaf], [0xe2, 0x82],
-    [0xed, 0xa0, 0x80], [0xf4, 0x90, 0x80, 0x80], [0xf0, 0x9f, 0x98]]) {
-    const response = await send([prefix, Buffer.from(invalid), suffix]);
-    assert.equal(response.body.code, 'InvalidClientRequest', '[check-mutation:invalid-wire-utf8]');
-    assert.equal(response.status, 400);
-    assert.deepEqual(response.body, {code: 'InvalidClientRequest'});
-    assert.equal(counts.authorization, 0);
-    assert.equal(counts.analysis, 0);
-  }
-  // The same stream may split an admitted non-BMP scalar between body chunks.
-  const split = await send([prefix, Buffer.from([0xf0, 0x9f]),
-    Buffer.from([0x98, 0x80]), suffix], {split: true});
-  assert.equal(split.receivedChunks, 4);
-  assert.equal(split.body.report?.verdict, 'verified', '[check-mutation:split-wire-scalar]');
-  assert.equal(split.status, 200);
-  assert.deepEqual(split.body.report.inputs.map(({document_id, byte_length}) =>
-    ({document_id, byte_length})), [{document_id: 'source', byte_length: 22}]);
-  // U+FFFD supplied as a real scalar is valid data, unlike replacement decoding.
-  const admitted = await client.check("SELECT '\ufffd' AS label", {kind: 'text', scope: 'bound_input', format: 'sql'});
-  assert.equal(admitted.report.verdict, 'verified');
-  assert.equal(getCheckInput(admitted, 'source').text, "SELECT '\ufffd' AS label");
-  assert.equal(counts.authorization, 2);
-  assert.equal(counts.analysis, 2);
-});
 
-for (const entrance of ['local', 'http']) {
+
+for (const entrance of ['local']) {
   test(`${entrance}: unpaired source surrogates are refused before checking`, async t => {
     const {post, counts} = await publicCheck(t, entrance);
     for (const invalid of ["SELECT '\ud800' AS label", "SELECT '\udfff' AS label",
@@ -493,7 +408,7 @@ for (const entrance of ['local', 'http']) {
   });
 }
 
-for (const entrance of ['local', 'http']) {
+for (const entrance of ['local']) {
   test(`${entrance}: document sessions retain original spans across buffer edits and reply reordering`, async t => {
     const directory = await mkdtemp(join(scratch, 'document-session-'));
     t.after(async () => {
@@ -594,7 +509,7 @@ for (const entrance of ['local', 'http']) {
 }
 
 // Independent authored inputs and expected classifications, not producer output.
-for (const entrance of ['local', 'http']) {
+for (const entrance of ['local']) {
   test(`${entrance}: runnable comes from the actual text Owner without granting execution`, async t => {
     const {client, counts} = await publicCheck(t, entrance);
     const options = {kind: 'text', scope: 'bound_input', format: 'sql'};

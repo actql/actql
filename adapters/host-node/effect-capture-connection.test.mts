@@ -62,8 +62,6 @@ function nodes(ast: unknown, select: (node: AstNode) => boolean) {
   };
   visit(ast as AstNode); return found;
 }
-const embedded = source('./embedded-local.mjs');
-const embeddedAst = parse(embedded, {ecmaVersion:'latest', sourceType:'module'});
 const method = (text: string, ast: unknown, name: string) => {
   const selected = nodes(ast, node => node.type === 'Property' && node.method! && node.key!.name === name);
   assert.equal(selected.length, 1, name); return text.slice(selected[0].start, selected[0].end);
@@ -78,118 +76,10 @@ const construct = <Value,>(body: string, ports: Readonly<Record<string, unknown>
 const error = (code: string) => Object.assign(new Error(code), {code});
 const cid = (value: string) => 'sha256:' + value.repeat(64);
 
-function rootPreparationFixture(managed?: Managed) {
-  let closing = false, retired = false;
-  const runtime: EffectRuntime = {}, request = {}, definition = {identity:cid('1')}, originals = {};
-  const liveRuns = new Set<Frame>(managed === undefined ? [] : [managed]);
-  const record = {computeLiveRuns:liveRuns, computeRuns:new WeakMap<object, Managed>()};
-  if (managed) {managed.runtime = runtime; record.computeRuns.set(managed.prepared, managed);}
-  let originalCurrent = 0, constructed = 0, retained: object | undefined, factoryOptions: FactoryOptions | undefined;
-  const view = {};
-  runtime.clientRequestRelation = (actual, original) => actual === request && original === managed?.request ? 1 : 2;
-  runtime.strategyPublicationContractIdentity = original => {
-    assert.equal(original, managed!.definitionOriginal.definition); return definition.identity;
-  };
-  const preparation = {effectManagedPlanRun(actual: unknown, prepared: unknown, original: unknown) {
-    assert.equal(actual, runtime); assert.equal(prepared, managed!.prepared); assert.equal(original, managed!.request);
-    return managed;
-  }};
-  const control = {};
-  const ports = {moon:runtime, record, originals, preparation,
-    assertInitialControlHostPreparation: (actual: unknown) => {assert.equal(actual, originals); if (closing || retired) throw error('InstalledHostPreparationChanged');},
-    assertRetainedSourceManagedHost: (actual: unknown) => {assert.equal(actual, originals); if (retired) throw error('InstalledHostPreparationChanged');},
-    clientOperationError:error, runtimeCore: (actual: unknown) => {assert.equal(actual, runtime); return {publicationControl:control};},
-    prepareEffectCaptureResources(options: FactoryOptions) {
-      factoryOptions = options; assert.equal(options.request, request); assert.equal(options.runDefinition, definition);
-      assert.equal(options.managed, managed); assert.equal(options.control, control);
-      options.retain(view); assert.equal(retained, view); // Before fallible constructor.
-      options.assertCurrent(); constructed++; return view;
-    }} as {
-      retireEffectCaptureResourceFrame?: unknown; prepareEffectCaptureFrame?: unknown;
-      [port: string]: unknown;
-    };
-  ports.retireEffectCaptureResourceFrame = construct(
-    `${declaration(embedded, 'retireEffectCaptureResourceFrame')}; return retireEffectCaptureResourceFrame;`,
-    {clientOperationError:error});
-  ports.prepareEffectCaptureFrame = construct(`${declaration(embedded, 'prepareEffectCaptureFrame')}; return prepareEffectCaptureFrame;`, ports);
-  const prepare = construct<FramePort>(`return ({${method(embedded, embeddedAst, 'prepareEffectCaptureRecovery')}}).prepareEffectCaptureRecovery`, ports);
-  const retire = construct<RetirementPort>(`return ({${method(embedded, embeddedAst, 'prepareEffectCaptureRetirement')}}).prepareEffectCaptureRetirement`, ports);
-  return {runtime, request, definition, originals, record, view, liveRuns,
-    open(actual = request) {return prepare(runtime, actual, definition, {}, managed,
-      () => {originalCurrent++;}, original => {retained = original;});},
-    seal() {closing = true;}, retireHost() {retired = true;},
-    retire() {return retire(runtime, request, definition, {}, () => {originalCurrent++;}, original => {retained = original;});},
-    get constructed() {return constructed;}, get options() {return factoryOptions!;},
-    get currents() {return originalCurrent;}};
-}
 
-test('actual Host retains capture frame in SAME live inventory before constructor and retires exact frame once', () => {
-  const f = rootPreparationFixture(); assert.equal(f.open(), f.view);
-  assert.equal(f.constructed, 1); assert.equal(f.currents, 1); assert.equal(f.liveRuns.size, 1);
-  const entry = [...f.liveRuns][0]; assert.equal(entry.resources, f.view); assert.equal(entry.selecting, false);
-  assert.throws(() => f.options.retired({}), {code:'ForeignEffectCaptureResources'});
-  assert.equal(f.liveRuns.size, 1);
-  f.options.retired(f.view); assert.equal(f.liveRuns.size, 0); assert.equal(entry.resources, undefined);
-  assert.throws(() => f.options.retired(f.view), {code:'ForeignEffectCaptureResources'});
-});
 
-test('terminal capture cleanup retains same closing Host while new recovery stays fenced', () => {
-  const f = rootPreparationFixture(); f.seal();
-  assert.throws(() => f.open(), {code:'InstalledHostPreparationChanged'});
-  assert.equal(f.constructed, 0);
-  assert.equal(f.retire(), f.view); assert.equal(f.constructed, 1);
-  f.options.assertCurrent();
-  const entry = [...f.liveRuns][0];
-  entry.closed = true;
-  assert.throws(() => f.options.assertCurrent(), {code:'ForeignEffectCaptureResources'});
-  entry.closed = false; f.retireHost();
-  assert.throws(() => f.options.assertCurrent(), {code:'InstalledHostPreparationChanged'});
-  assert.throws(() => f.retire(), {code:'InstalledHostPreparationChanged'});
-});
 
-test('actual Host live recovery requires SAME installed Run plus original Request relation and Definition', () => {
-  const managed = {prepared:{}, request:{}, value:{}, definitionOriginal:{definition:{}}, closed:false};
-  const f = rootPreparationFixture(managed); assert.equal(f.open(), f.view);
-  assert.equal(f.constructed, 1); assert.equal(f.liveRuns.size, 2);
-  const originalDefinition = managed.definitionOriginal;
-  managed.definitionOriginal = {definition:{}};
-  assert.throws(() => f.options.assertCurrent(), {code:'ForeignInstalledEffectManagedRun'});
-  managed.definitionOriginal = originalDefinition;
-  f.options.retired(f.view); assert.equal(f.liveRuns.size, 1); assert.equal(f.liveRuns.has(managed), true);
-  assert.throws(() => f.open({}), {code:'ForeignInstalledEffectManagedRun'});
-  assert.equal(f.constructed, 1);
-});
 
-test('actual initial close keeps original Store open until capture cleanup, then retires SAME Run', async () => {
-  const initial = nodes(embeddedAst, node => node.type === 'VariableDeclarator' && node.id?.name === 'initialControl')
-    .filter(node => node.init?.type === 'CallExpression' && node.init.arguments![0]?.type === 'ObjectExpression');
-  assert.equal(initial.length, 1);
-  const close = initial[0].init!.arguments![0].properties!.find(node => node.key!.name === 'close')!;
-  const events: string[] = []; let pending = true;
-  const capture = {preparationKind:'effect-capture-recovery', selecting:false, closed:false,
-    resources:{async close() {events.push('capture'); return !pending;}}};
-  const run = {preparationKind:'effect-plan', preparationFunded:true, prepared:{}, closed:false};
-  const record = {computeLiveRuns:new Set([run,capture])};
-  const ports = {record, clientOperationError:error, moon:{...hostRuntime,
-    async clientNodeCloseHostJournalValues() {events.push('store');}},
-    retirement:{retireManagedComputeRun(actual: unknown) {assert.equal(actual, run.prepared); events.push('parent'); return () => events.push('finish');}},
-    retirePreparationReferences() {events.push('aliases');},
-    finishInstalledEffectModelScope() {assert.fail('No legacy retirement');}, checked:assert.fail,
-    profiles:{retirePreparation() {events.push('registry');}}, host:{}, originalInstallation:{}};
-  const body = `let observedClose, sourceManaged, sourceManagedClose, computeManaged, computeManagedClose,
-    resultReadWorkspace, hostInitialization, sourceInitializationServices,
-    sourceInitializationSelection, duty, originals;
-    let control = {}, controlClose = async () => {events.push('control'); return {pending:false};};
-    const adopted = false;
-    const initializationFlights = moon.clientNodeHostInitializationFlightsOpen();
-    const preparation = {...retirement,${method(embedded, embeddedAst, 'closeManagedRunInventory')}};
-    return ({${embedded.slice(close.start, close.end)}}).close;`;
-  const closeActual = construct<() => Promise<void>>(body, {...ports, events});
-  await assert.rejects(closeActual(), {code:'EffectCaptureResourceCleanupPending'});
-  assert.deepEqual(events, ['capture']);
-  pending = false; await closeActual();
-  assert.deepEqual(events, ['capture','capture','parent','finish','store','aliases','control','registry']);
-});
 
 function recoveryFixture() {
   const text = source('./effect-run-recovery.mjs'), request = {}, definition = {identity:cid('3')};

@@ -17,12 +17,11 @@ import './record-approval-ci-input.test.mjs';
 import './hubspot-oauth-operator.test.mjs';
 import {parse} from 'yaml';
 import {parse as parseJavaScript, type AnyNode, type AwaitExpression, type CallExpression,
-  type VariableDeclaration, type VariableDeclarator, type ExpressionStatement,
-  type Identifier, type Literal, type MemberExpression, type ObjectExpression, type Property, type TemplateLiteral} from 'acorn';
+  type VariableDeclaration, type ExpressionStatement,
+  type Identifier, type Literal, type MemberExpression, type TemplateLiteral} from 'acorn';
 import {runRestActualCommon} from './ci-rest-actual-common.mjs';
 import {stagePackedModelDiagnostic} from './packed-fixture-support.mjs';
 import {CLIENT_PACKAGES} from './packed-client-packages.mjs';
-import {openNativeGraphSourceHost} from './fixtures/native-graph-source-host.mjs';
 import {lockedClientTransport} from './prepare-packed-client-install-cache.mjs';
 import {packedRecordApprovalInvocation, stagePackedRecordApprovalFixtures} from './record-approval-ci-input.mjs';
 import {optionalEffectCases} from './fixtures/two-source-optional-effect.mjs';
@@ -42,9 +41,6 @@ import {inferPreparationFailureData, inferDispatchFailureData, inferTerminalFail
   from './fixtures/packed-infer-preparation-diagnostic.mjs';
 import {canonicalText} from './check-canonical-json.mjs';
 import {machineCid} from './actql-spec-family.mjs';
-import {checkpointObservationSchedule, checkpointObservationRecord, checkpointFailureData,
-  checkpointDispatchFailureData, createCheckpointFaultObserver, createCheckpointDispatchObserver,
-  closeCheckpointClient} from './fixtures/checkpoint-observation.mjs';
 
 type WorkflowStep = {
   id?: string; name?: string; run?: string; uses?: string; if?: string; shell?: string;
@@ -55,7 +51,6 @@ type WorkflowJob = {if?: string; name?: string; needs?: string[]; steps: Workflo
   'timeout-minutes'?: number; 'continue-on-error'?: boolean};
 type HookFault = Error & {code?: string; cause?: unknown; primaryCode?: string};
 type SerializedEvent = Record<string, unknown>;
-type CheckpointRecords = Parameters<typeof checkpointObservationRecord>[0];
 type LocalPolicyRuntime = Parameters<typeof selectInstalledLocalMaterializationEnvironment>[0];
 type FixturePolicyRuntime = Pick<LocalPolicyRuntime, 'clientProgramCheckEnvironment'> & Partial<LocalPolicyRuntime>;
 type CompositionExpectation = typeof compositionExpectations & {
@@ -1019,140 +1014,6 @@ test('admission-only flags narrow the existing Source case without ordinary Effe
   });
 });
 
-// Pure fixture observation controls. These execute no Client, Host or Journal.
-test('packed checkpoint observation covers the configured retry inside the original child budget', () => {
-  for (const lease of [1000,10000]) {
-    const actual=checkpointObservationSchedule(lease);
-    assert.ok(Number.isSafeInteger(actual.pollMs)&&actual.pollMs>0);
-    assert.ok(Number.isSafeInteger(actual.polls)&&actual.polls>0);
-    assert.ok(actual.retryMs>=lease);
-    assert.ok(actual.polls*actual.pollMs>=2*actual.retryMs);
-    assert.ok(3*actual.polls*actual.pollMs<120000);
-  }
-  for (const invalid of [undefined,0,-1,999,1000.5,20000]) assert.throws(()=>checkpointObservationSchedule(invalid as number));
-});
-
-test('packed checkpoint first diagnostic and public pending observations cannot overwrite each other', () => {
-  const records: CheckpointRecords=[],events: string[]=[];
-  const record=(kind: string,data: object)=>checkpointObservationRecord(records,kind,data);
-  const observe=createCheckpointFaultObserver(records,record,name=>events.push(name+'\n'));
-  record('first-lookup', {kind: 'held', state: 'resuming'});
-  observe('resume_claimed', {generation: 1});
-  observe('resume_failed', {code: 'OriginalResumeFailure'});
-  observe('sweep_failed', {code: 'LaterDifferentFailure'});
-  observe('resume_claimed', {generation: 2});
-  observe('run_observed', {});
-  record('first-lookup', {kind: 'found'});
-  assert.deepEqual(records.find(item => item.kind === 'first-lookup')!.data, {kind: 'held', state: 'resuming'});
-  assert.deepEqual(records.find(item => item.kind === 'first-resume-failure')!.data,
-    {event: 'resume_failed', code: 'OriginalResumeFailure'});
-  assert.deepEqual(records.find(item => item.kind === 'resume-claim-after-failure')!.data, {generation: 2});
-  assert(records.some(item => item.kind === 'run-observed-after-failure'));
-  assert.equal(records.some(item => item.kind === 'busy'), false, 'a held lookup is not a typed busy cause');
-  assert.deepEqual(events, ['resume_claimed\n', 'resume_failed\n', 'sweep_failed\n',
-    'resume_claimed\n', 'run_observed\n']);
-});
-
-test('packed checkpoint close records actual return and preserves the first pending failure', async () => {
-  const records: CheckpointRecords = [], record = (kind: string, data: object) => records.push({kind, data});
-  let release: (() => void) | undefined;
-  const first = {close() {assert.equal(this, first); return new Promise<void>(resolve => {release = resolve;});}};
-  const closedClients=new WeakSet();
-  const closing=closeCheckpointClient(first,closedClients,record,'first');
-  assert.deepEqual(records, [{kind: 'close-attempt:first', data: {first: true}}]);
-  release!(); await closing;
-  assert.deepEqual(records.at(-1), {kind: 'close-returned:first', data: {first: true}});
-  const failure = Object.assign(new Error('same pending cleanup'), {code: 'ClientCleanupPending'});
-  const pending = {close() {assert.equal(this, pending); throw failure;}};
-  await assert.rejects(closeCheckpointClient(pending,closedClients,record,'pending'),error=>error===failure);
-  assert.deepEqual(records.at(-1), {kind: 'close-failed:pending',
-    data: {first: true, name: null, code: 'ClientCleanupPending'}});
-  assert.equal(records.some(item => item.kind === 'close-returned:pending'), false);
-});
-
-test('packed checkpoint failure capture reads only own scalar DATA without getters or opaque causes', () => {
-  const capture=checkpointFailureData;
-  let reads = 0;
-  const error = new Error('original scalar code');
-  Object.defineProperty(error, 'code', {get() {reads++; throw new Error('must not run');}});
-  Object.defineProperty(error, 'cause', {get() {reads++; throw new Error('opaque cause');}});
-  assert.deepEqual(capture(error), {name: null, code: null});
-  const proxy = new Proxy({}, {getOwnPropertyDescriptor() {reads++; throw new Error('opaque proxy');}});
-  for (const value of [proxy, undefined, null, 1, 'failure']) {
-    assert.deepEqual(capture(value), {name: null, code: null});
-  }
-  assert.equal(reads, 0);
-  assert.deepEqual(capture({name: 'OriginalPublicFailure', code: 'UnexpectedOriginalCode'}),
-    {name: 'OriginalPublicFailure', code: 'UnexpectedOriginalCode'});
-});
-
-test('packed checkpoint dispatch capture excludes messages, identities, getters and opaque values', () => {
-  const capture=checkpointDispatchFailureData;
-  let reads = 0;
-  const getter = {get() {reads++; throw new Error('must not inspect');}};
-  const detail = Object.create({primaryCode: 'InheritedCode', issueTag: 1});
-  for (const key of ['primaryCode', 'code', 'issueTag', 'nestedIssueTag', 'ref', 'cause']) {
-    Object.defineProperty(detail, key, getter);
-  }
-  assert.deepEqual(capture(detail), {});
-  const proxy = new Proxy({}, {getOwnPropertyDescriptor() {reads++; throw new Error('opaque');}});
-  for (const value of [proxy, undefined, null, 1, 'failure', () => {}]) {
-    assert.equal(capture(value), undefined);
-  }
-  const original = {primaryCode: 'OriginalFailure:Preparation', issueTag: 12, nestedIssueTag: 5,
-    code: 'private message', message: 'private payload', ref: {opaque: true}, cause: proxy};
-  const data = capture(original);
-  assert.deepEqual(data, {primaryCode: 'OriginalFailure:Preparation', issueTag: 12, nestedIssueTag: 5});
-  assert(Object.isFrozen(data));
-  original.primaryCode = 'LaterFailure';
-  assert.equal(data.primaryCode, 'OriginalFailure:Preparation');
-  for (const primaryCode of ['', 'private message', 'X'.repeat(129), proxy, 1]) {
-    assert.deepEqual(capture({primaryCode}), {});
-  }
-  for (const issueTag of [-1, 65536, 1.5, NaN, Infinity, '12', proxy]) {
-    assert.deepEqual(capture({issueTag, nestedIssueTag: issueTag}), {});
-  }
-  assert.deepEqual(capture({issueTag: 0, nestedIssueTag: 65535}), {issueTag: 0, nestedIssueTag: 65535});
-  assert.equal(reads, 0);
-});
-
-test('packed checkpoint emitted codes retain only exact authored labels without promoting a primary', () => {
-  const capture=checkpointDispatchFailureData;
-  for (const code of ['InstalledManagedComputeRunUnavailable', 'CapturedRunPublicationFailed']) {
-    assert.deepEqual(capture({code}), {emittedCode: code});
-  }
-  for (const code of ['PrivateButIdentifierShaped', 'private message', 'ClientDispatchFailed',
-    'InstalledManagedComputeRunUnavailable:private-value', '', 1,
-    {toString() {throw new Error('must not coerce');}}]) assert.deepEqual(capture({code}), {});
-});
-
-test('packed checkpoint first dispatch hooks retain no capabilities and do not repeat', () => {
-  const records: CheckpointRecords=[],events: string[]=[];
-  const observe=createCheckpointFaultObserver(records,
-    (kind,data)=>checkpointObservationRecord(records,kind,data),name=>events.push(name+'\n'));
-  const opaque = new Proxy({}, {get() {throw new Error('must not inspect original capability');}});
-  for (let index = 0; index < 100; index++) {
-    assert.equal(observe('dispatch_reserved', opaque), undefined);
-    assert.equal(observe('physical_start_reserved', opaque), undefined);
-  }
-  assert.deepEqual(records, [{kind: 'first-dispatch_reserved', data: {}},
-    {kind: 'first-physical_start_reserved', data: {}}]);
-  assert.equal(events.length, 200, 'the original event log remains unchanged');
-});
-
-test('packed checkpoint observes only the existing dispatch event and preserves its first DATA', () => {
-  const records: CheckpointRecords=[];
-  const observe=createCheckpointDispatchObserver((kind,data)=>checkpointObservationRecord(records,kind,data));
-  const opaque = new Proxy({}, {get() {throw new Error('must not read unrelated events');}});
-  assert.equal(observe('resume_failed', opaque), undefined);
-  assert.equal(observe('dispatch_settlement_failed', opaque), undefined);
-  assert.equal(observe('dispatch_failed', null), undefined);
-  assert.equal(observe('dispatch_failed', {primaryCode: 'OriginalFailure', issueTag: 12}), undefined);
-  for (let index = 0; index < 100; index++) observe('dispatch_failed', {primaryCode: 'LaterFailure'});
-  assert.deepEqual(records, [{kind: 'diagnostic:dispatch_failed',
-    data: {primaryCode: 'OriginalFailure', issueTag: 12}}]);
-});
-
 test('packed Checkpoint owner reads only the original Program named Results', () => {
   const source = readFileSync(new URL('./test-packed-client-checkpoint.mjs', import.meta.url), 'utf8');
   const tree = parseJavaScript(source, {ecmaVersion: 'latest', sourceType: 'module'});
@@ -1275,129 +1136,6 @@ test('packed Checkpoint Source publication shares its explicit installed Host po
   delete foreign.evidence_bundle_cid; foreign.evidence_bundle_cid = contentCid(foreign);
   assert.throws(() => composeInstalledCheckEnvironment(moon, actualHost, actualHost, canonicalText(foreign)),
     error => (error as HookFault).code === 'InstalledCheckEnvironmentConflict' && (error as HookFault).cause === 'EnvironmentBase');
-});
-
-test('packed Query Source Hosts and reopens retain the published fixture policy', async () => {
-  const source = readFileSync(new URL('./test-node-client-package.mjs', import.meta.url), 'utf8');
-  const tree = parseJavaScript(source, {ecmaVersion: 'latest', sourceType: 'module'});
-  function nodes<Type extends AnyNode>(tree: AnyNode, predicate: (node: AnyNode) => boolean): Type[] {
-    const found: Type[] = [];
-    (function visit(node: AnyNode) {
-      if (!node || typeof node !== 'object') return;
-      if (predicate(node)) found.push(node as Type);
-      for (const value of Object.values(node)) {
-        if (Array.isArray(value)) value.forEach(visit);
-        else if (value && typeof value === 'object') visit(value);
-      }
-    })(tree);
-    return found;
-  }
-  const baseWire = readFileSync(new URL('../spec/local-check-environment.json', import.meta.url), 'utf8');
-  const start = source.indexOf('const sourceCatalog = await readFile(');
-  const end = source.indexOf('const compileCapturedQuery = ', start);
-  assert(start > 0 && end > start);
-  const AsyncFunction = Object.getPrototypeOf(async function() {}).constructor;
-  const prepare = new AsyncFunction('root', 'repository', 'readFile', 'join', 'assert', 'machineCid',
-    source.slice(start, end) + '\nreturn sourceEnvironment;');
-  const published = await prepare('/app', root, async (path: string, encoding: 'utf8') => {
-    assert.equal(encoding, 'utf8');
-    if (path === '/app/node_modules/@actql/local-node/spec/local-check-environment.json') return baseWire;
-    assert.equal(path, join(root, 'src/query_integration/query_amount_catalog_wbtest.mbt'));
-    return readFile(path, encoding);
-  }, join, assert, machineCid);
-  const profileBindings = nodes<VariableDeclarator>(tree, node => node.type === 'VariableDeclarator' &&
-    (node.id as Identifier).name === 'sourceProfilePath');
-  assert.equal(profileBindings.length, 1);
-  assert.equal(((profileBindings[0].init as CallExpression).callee as Identifier).name, 'join');
-  assert.equal(((profileBindings[0].init as CallExpression).arguments[1] as Literal).value, 'source-profile.json');
-  const profiles = nodes<CallExpression>(tree, node => node.type === 'CallExpression' && (node.callee as Identifier).name === 'writeFile' &&
-    node.arguments[0]?.type === 'Identifier' && node.arguments[0].name === 'sourceProfilePath');
-  assert.equal(profiles.length, 1);
-  const profile = (profiles[0].arguments[1] as CallExpression).arguments[0] as ObjectExpression;
-  const wireNode = (profile.properties.find(property => ((property as Property).key as Identifier).name === 'checkEnvironmentWire') as Property).value;
-  const publishedWire = new Function('canonicalText', 'sourceEnvironment',
-    'return (' + source.slice(wireNode.start, wireNode.end) + ');')(canonicalText, published);
-  const authorization = nodes<VariableDeclarator>(tree, node => node.type === 'VariableDeclarator' &&
-    (node.id as Identifier).name === 'remoteAuthorization');
-  assert.equal(authorization.length, 1);
-  const remoteAuthorization = new Function('userInfo',
-    'return (' + source.slice(authorization[0].init!.start, authorization[0].init!.end) + ');')(
-    () => ({username: 'fixture-operator'}));
-  const originalPolicy = Object.freeze({});
-  const moon: FixturePolicyRuntime = {
-    clientLocalResourcePolicyOriginal: () => originalPolicy,
-    clientLocalResourcePolicyRowCeiling(value: object) {assert.equal(value, originalPolicy); return 2097152;},
-    clientLocalResourcePolicyModelRequestByteCeiling(value: object) {assert.equal(value, originalPolicy); return 65536n;},
-    clientProgramCheckEnvironment: () => ({}),
-  };
-  const projectionDirectory = '/app/projection-local-state';
-  const adoptedPolicies = new Map<string, unknown>();
-  await openNativeGraphSourceHost({sourceOnly: false, standardResultStore: true, installation: '/app',
-    stateDirectory: projectionDirectory, cases: [{results: {answer: {}}}], observeDispatch() {}},
-  async () => {}, {
-    async readProfile(path) {
-      assert.equal(path, '/app/source-profile.json');
-      return JSON.stringify({checkEnvironmentWire: publishedWire});
-    },
-    async adopt(_installation, directory, capacity) {adoptedPolicies.set(directory, capacity);},
-  });
-  let checked = 0;
-  function checkOptions(text: string, node: AnyNode, policy: unknown, embedded: boolean) {
-    const options = new Function('hostCapacityPolicy', 'root', 'join', 'sourceProfilePath', 'process',
-      'remoteAuthorization', 'readFileSync', 'directory',
-      'return (' + text.slice(node.start, node.end) + ');')(policy, '/app', join, '/app/source-profile.json',
-      {env: {}, cwd: () => '/app'}, remoteAuthorization, (path: string, encoding: 'utf8') => {
-        assert.equal(path, 'remote-authorization.json'); assert.equal(encoding, 'utf8');
-        return JSON.stringify(remoteAuthorization);
-      }, projectionDirectory);
-    if (!embedded) assert.deepEqual(options.authorization, remoteAuthorization);
-    const selected = embedded
-      ? options.installation.directory === undefined ? options.installation.hostCapacityPolicy
-        : adoptedPolicies.get(options.installation.directory)
-      : options.hostCapacityPolicy;
-    const effective = selectInstalledLocalMaterializationEnvironment(moon as LocalPolicyRuntime, baseWire.trimEnd(), selected);
-    const composed = composeInstalledCheckEnvironment(moon, effective, effective, publishedWire);
-    assert.deepEqual(JSON.parse(composed).host_policy_profile, published.host_policy_profile);
-    assert.deepEqual(selected, published.host_policy_profile.capacity);
-    checked++;
-  }
-  const remote = nodes<CallExpression>(tree, node => node.type === 'CallExpression' &&
-    (node.callee as Identifier).name === 'openInstalledRemoteHttpHost');
-  assert.equal(remote.length, 1);
-  checkOptions(source, remote[0].arguments[0], published.host_policy_profile.capacity, false);
-  for (const file of ['smoke.mjs', 'restart.mjs', 'restart-remote-host.mjs']) {
-    const writers = nodes<CallExpression>(tree, node => node.type === 'CallExpression' && (node.callee as Identifier).name === 'writeFile' &&
-      node.arguments[0]?.type === 'CallExpression' && node.arguments[0].arguments.some(
-        arg => arg.type === 'Literal' && arg.value === file));
-    assert.equal(writers.length, 1);
-    const template = writers[0].arguments[1] as TemplateLiteral;
-    assert.equal(template.expressions.length, 0);
-    const text = template.quasis[0].value.cooked!;
-    const actor = parseJavaScript(text, {ecmaVersion: 'latest', sourceType: 'module'});
-    const bindings = actor.body.filter(node => node.type === 'VariableDeclaration' &&
-      (node.declarations[0].id as Identifier).name === 'hostCapacityPolicy');
-    assert(bindings.length <= 1);
-    const policy = bindings.length === 0 ? undefined : new Function('readFileSync',
-      text.slice(bindings[0].start, bindings[0].end) + '\nreturn hostCapacityPolicy;')((path: string, encoding: 'utf8') => {
-      assert.equal(path, 'source-profile.json'); assert.equal(encoding, 'utf8');
-      return JSON.stringify({checkEnvironmentWire: publishedWire});
-    });
-    const calls = nodes<CallExpression>(actor, node => node.type === 'CallExpression' &&
-      ['connect', 'runApplication', 'runAcquiredApplication', 'openInstalledRemoteHttpHost'].includes((node.callee as Identifier).name) &&
-      node.arguments[0]?.type === 'ObjectExpression');
-    for (const call of calls) {
-      const properties = (call.arguments[0] as ObjectExpression).properties as Property[];
-      const value = (name: string) => properties.find(property => (property.key as Identifier).name === name)?.value;
-      const embedded = (call.callee as Identifier).name !== 'openInstalledRemoteHttpHost';
-      if (embedded && ((value('mode') as Literal | undefined)?.value !== 'local' || value('endpoint') !== undefined)) continue;
-      checkOptions(text, call.arguments[0], policy, embedded);
-    }
-  }
-  assert.equal(checked, 7, 'initial, projection, acquired, variant and both restart Host openings');
-  assert.throws(() => composeInstalledCheckEnvironment(moon,
-    selectInstalledLocalMaterializationEnvironment(moon as LocalPolicyRuntime, baseWire.trimEnd()),
-    selectInstalledLocalMaterializationEnvironment(moon as LocalPolicyRuntime, baseWire.trimEnd()), publishedWire),
-  error => (error as HookFault).code === 'InstalledCheckEnvironmentConflict' && (error as HookFault).cause === 'EnvironmentBase');
 });
 
 // Actual SDK admission with explicit Host wire replies, not installed execution

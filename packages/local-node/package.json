@@ -25,7 +25,6 @@
     "./observation": {"types": "./observation.d.ts", "default": "./observation.mjs"},
     "./connector-installation": {"types": "./connector-installation.d.ts", "default": "./connector-installation.mjs"},
     "./connector-authoring": {"types": "./connector-authoring.d.ts", "default": "./connector-authoring.mjs"},
-    "./effect-site": "./adapters/host-node/installed-effect-site.mjs",
     "./selected-infer-startup": "./selected-infer-startup.cjs",
     "./_internal/initial-control-public-dispatch": "./initial-control-public-dispatch.cjs",
     "./_internal/model-http-transport": {"types": "./adapters/host-node/original-model-http-transport.d.mts", "default": "./adapters/host-node/original-model-http-transport.mjs"},

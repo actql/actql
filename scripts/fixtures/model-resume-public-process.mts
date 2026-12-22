@@ -5,18 +5,16 @@ import crypto, {generateKeyPairSync, sign, type KeyObject} from 'node:crypto';
 import fs, {appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync} from 'node:fs';
 import {createServer, type Server} from 'node:https';
 import type {AddressInfo} from 'node:net';
-import type {CheckpointSummary, CheckpointSigner, Client, EmbeddedHostInstallation, ResultReference, RunReference}
+import type {CheckpointSummary, CheckpointSigner, Client, RunReference}
   from '@actql/node';
 import type {openInstalledRemoteHttpHost as openRemoteHost} from '@actql/local-node/http-host';
 import type {createNodeHostObservability} from '@actql/otel-node';
 import type {observeTwoSourceProvider} from './two-source-public-query.mjs';
 import {createRequire, syncBuiltinESMExports} from 'node:module';
-import {userInfo} from 'node:os';
 import {DatabaseSync} from 'node:sqlite';
 import {spawnSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 import {join} from 'node:path';
-import {inspect} from 'node:util';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import {mock} from 'node:test';
 import {cancelPausedModelRun} from './model-custody-fixture.mjs';
@@ -25,11 +23,10 @@ import {stopAfterCommittedModelSettlement} from './committed-model-settlement.fi
 import {packedInferHttpPeer} from './packed-infer-http-peer.mjs';
 import {instructions as acquiredModelInstructions} from './installed-acquired-infer-fixture.mjs';
 type FixtureArguments = {
-  runtime: Record<'client' | 'httpHost' | 'environment' | 'inferFixture' | 'providerFixture' |
+  runtime: Record<'client' | 'httpHost' | 'environment' | 'inferFixture' |
     'sourceObserver' | 'sourceEnvironment' | 'duckdbPackage' | 'observation' | 'contextApi' |
     'contextManager' | 'journalObserver', string>;
   root: string; phase: string; batches?: number; transport?: 'local' | 'https'; count?: number; acquired?: boolean;
-  projectFiles?: boolean;
   adopted?: boolean;
   secondModelScope?: boolean; modelUnitId?: string;
   checkpointTtlMs?: number; checkpointNowMs?: number; leaseMs?: number; maxReviewBytes?: number; resumeAfterAnswer?: boolean;
@@ -50,7 +47,7 @@ type FixtureArguments = {
   withdrawAccountAfterSave?: boolean;
   recoveryCommitMode?: 'lost-after' | 'unreadable';
   expectedModelUnknown?: boolean; assertModelInputReleased?: boolean; expectedPriorCalls?: number;
-  providerReplyLoss?: string; commitLoss?: 'before' | 'after'; legacyFence?: boolean;
+  providerReplyLoss?: string; commitLoss?: 'before' | 'after';
   observeHost?: boolean;
   accountlessAnswer?: 'approved' | 'rejected';
   observation?: {endpoint: string; parent: import('@opentelemetry/api').SpanContext};
@@ -63,32 +60,20 @@ type SubmissionReference = ReturnType<Client['newSubmission']>;
 type RunSubject = Extract<CheckpointSummary['subject'], {kind: 'run_unit'}>;
 type ResolveItem = Parameters<Client['resolveCheckpoints']>[0][number];
 type CancelRef = Parameters<Run['lookupCancellation']>[0];
-type ModelRuntime = {
-  clientProgramModelRequestPreflight: (create: () => {_0: boolean; _1: unknown}, current: () => boolean) => unknown;
-  clientProgramModelPhysicalRequestPlan: (request: unknown, bytes: bigint, tokens: bigint,
-    cost: bigint, duration: bigint, execute: () => unknown) => {$tag: number; _0: unknown};
-  clientProgramModelRequestInput: (request: unknown, key: string) => string;
-  clientProgramModelResponse: (request: unknown, body: string, selector: string, id: string,
-    input: bigint, output: bigint, datetime: string) => unknown;
-  clientProgramCheckEnvironment: (wire: string, cid: string, ...options: boolean[]) => unknown;
-  clientProgramPrepareEffectFreeWithParameters: (text: string, format: string, environment: unknown, params: undefined) => unknown;
-  clientProgramPreparationIssueCode: (outcome: unknown) => string;
-  clientProgramPreparationIssue: (outcome: unknown) => unknown;
-};
 type TelemetryContext = {context: typeof import('@opentelemetry/api').context;
   manager: import('@opentelemetry/api').ContextManager; parent: import('@opentelemetry/api').Context};
 
 const options = JSON.parse(readFileSync(0, 'utf8')) as FixtureArguments;
+assert.ok(options.adopted || options.transport === 'https', 'Select a Native-adopted Host');
 const wallClockNow = Date.now.bind(Date);
 if (options.checkpointNowMs !== undefined) {
   mock.timers.enable({apis: ['Date'], now: options.checkpointNowMs});
 }
 let sourceCaptureFilesOpened = 0;
 const modelEvidenceOpenNames: string[] = [];
-const probeLegacySourceRead = options.phase === 'legacy-source-read';
 const probeModelEvidenceReads = ['probe-mismatched-key', 'probe-changed-request'].includes(options.phase);
 const undoCaptureReads: (() => void)[] = [];
-if (probeLegacySourceRead || options.sourceCaptureReadAs !== undefined || probeModelEvidenceReads) {
+if (options.sourceCaptureReadAs !== undefined || probeModelEvidenceReads) {
   const directory = join(options.root, 'host', 'checkpoints');
   const modelEvidenceDirectory = join(options.root, 'host', 'results', '.model-evidence');
   const count = (file: unknown) => {
@@ -293,53 +278,16 @@ if (options.commitLoss !== undefined || options.sourceCaptureCommitLoss === true
 const journal = options.observeSourceModelBoundary
   ? (await import(runtime.journalObserver) as typeof import('./packed-query-journal.mjs')).observePackedQueryJournal()
   : undefined;
-// Follow the real native listing cursor rooted in the fixture's Project data.
-const projectSource = options.projectFiles ? {sourceReadSessions: 0} : undefined;
-if (projectSource !== undefined) {
-  const data = join(options.root, 'data');
-  const load = process.dlopen;
-  const sourceDirectories = new WeakSet<object>();
-  const listings = new WeakSet<object>();
-  process.dlopen = function(...args) {
-    // Preserve the omitted flags argument so Node can select its default mode.
-    load.apply(process, args);
-    const [module] = args;
-    const native = (module as NodeJS.Module).exports;
-    if (typeof native.fileRootNext !== 'function') return;
-    const {openFileRoot, openFileDirectory, fileRootNext} = native;
-    const observedOpenRoot = (path: string) => {
-      const handle = openFileRoot(path);
-      if (path === data) sourceDirectories.add(handle);
-      return handle;
-    };
-    const observedOpenDirectory = (parent: object, ...args: unknown[]) => {
-      const handle = openFileDirectory(parent, ...args);
-      if (sourceDirectories.has(parent)) sourceDirectories.add(handle);
-      return handle;
-    };
-    const observedListingNext = (directory: object) => {
-      if (sourceDirectories.has(directory) && !listings.has(directory)) {
-        listings.add(directory);
-        projectSource.sourceReadSessions++;
-      }
-      return fileRootNext(directory);
-    };
-    (module as NodeJS.Module).exports = Object.freeze({...native,
-      openFileRoot: observedOpenRoot, openFileDirectory: observedOpenDirectory, fileRootNext: observedListingNext});
-  };
-}
-const {connect, open: openLocal} = await import(runtime.client) as typeof import('@actql/node');
+const {connect} = await import(runtime.client) as typeof import('@actql/node');
 const {getSubmissionAttempt, getSubmissionOutcome, signCheckpointAnswer} = await import('@actql/sdk');
 const {openInstalledRemoteHttpHost} = await import(runtime.httpHost) as {openInstalledRemoteHttpHost: typeof openRemoteHost};
-const {canonical, cid, configuration} = await import(runtime.inferFixture) as typeof import('./installed-infer-fixture.mjs');
-const {providerBindingOriginals} = await import(runtime.providerFixture) as typeof import('./model-provider-binding-fixture.mjs');
+const {cid} = await import(runtime.inferFixture) as typeof import('./installed-infer-fixture.mjs');
 const {root, phase, transport = 'local', count = 1, acquired = false,
-  checkpointTtlMs = 120_000, providerRevision = 'public-model-fixture-1'} = options;
-const adopted = options.adopted || transport === 'https';
+  providerRevision = 'public-model-fixture-1'} = options;
 const successfulStopPeer = phase === 'ordinary-model-stop' ? {
   entered: Promise.withResolvers<void>(), release: Promise.withResolvers<void>(),
 } : undefined;
-const owner = adopted ? 'operator' : userInfo().username;
+const owner = 'operator';
 const path = (name: string) => join(root, name);
 mkdirSync(root, {recursive: true});
 const read = <Value,>(name: string): Value => JSON.parse(readFileSync(path(name), 'utf8')) as Value;
@@ -356,56 +304,12 @@ if (!existsSync(path('keys.json'))) {
     reviewerPublic: pem(reviewer.publicKey), hostPrivate: pem(host.privateKey)}), {mode: 0o600});
 }
 const keys = read<{reviewerPrivate: string; reviewerPublic: string; hostPrivate: string}>('keys.json');
-const legacySigner: CheckpointSigner = {keyId: 'model-reviewer-key', reviewerId: 'model-reviewer',
-  sign: bytes => sign(null, bytes, keys.reviewerPrivate)};
 function checkpointSigner(): CheckpointSigner {
-  if (!adopted) return legacySigner;
   const {native: {model_reviewer: {key_id: keyId, reviewer_id: reviewerId}}} =
     read<{native: {model_reviewer: {key_id: string; reviewer_id: string}}}>('host/source/model-reviewer.json');
   const privateKey = readFileSync(path(`host/source/${keyId}.pem`));
   return {keyId, reviewerId, sign: bytes => sign(null, bytes, privateKey)};
 }
-let base = JSON.parse(readFileSync(runtime.environment, 'utf8'));
-let hostLookupExecutionPolicy: EmbeddedHostInstallation['hostLookupExecutionPolicy'];
-let projectModelTransferBytes: ((attempts: bigint) => bigint) | undefined;
-if (options.projectFiles) {
-  const local = import.meta.resolve('@actql/local-node');
-  const {localResourceLookupExecutionPolicy, localFilesLookupExecutionPolicy,
-    selectInstalledLocalMaterializationEnvironment} = await import(
-      new URL('./adapters/host-node/installed-host-policy.mjs', local).href
-    ) as typeof import('../../adapters/host-node/installed-host-policy.mjs');
-  const {LOCAL_FILES_DEFAULT_LIMITS} = await import(
-    new URL('./adapters/connectors/local/host/installed-project-files.mjs', local).href
-  ) as typeof import('../../adapters/connectors/local/host/installed-project-files.mjs');
-  const moon = await import('@actql/local-node/runtime') as unknown as
-    Parameters<typeof selectInstalledLocalMaterializationEnvironment>[0] &
-    Readonly<{clientProgramStandardInferModelTransferBytes(attempts: bigint): bigint}>;
-  projectModelTransferBytes = moon.clientProgramStandardInferModelTransferBytes;
-  hostLookupExecutionPolicy = localResourceLookupExecutionPolicy(moon, moon.clientLocalResourcePolicyOriginal(),
-    localFilesLookupExecutionPolicy([LOCAL_FILES_DEFAULT_LIMITS]));
-  base = JSON.parse(selectInstalledLocalMaterializationEnvironment(moon, canonical(base), undefined,
-    hostLookupExecutionPolicy));
-}
-const configured = configuration(base);
-const environment = JSON.parse(configured.installation.environmentWire);
-const {contract_cid: ignoredTask, ...task} = environment.model_task_contracts[0];
-void ignoredTask;
-task.max_items = count;
-const taskCid = cid(task);
-environment.model_task_contracts = [{...task, contract_cid: taskCid}];
-delete environment.evidence_bundle_cid;
-const {self_cid: ignoredExecution, ...execution} = JSON.parse(configured.installation.executionContracts[0].bodyWire);
-void ignoredExecution;
-const runCalls = count + (options.composed ? count : options.secondModelScope ? 1 : 0);
-Object.assign(execution, {model_task_contract_cid: taskCid, max_total_attempts: runCalls,
-  max_total_duration_ms: 500 * runCalls,
-  max_total_wire_bytes: projectModelTransferBytes === undefined ? 66536 * runCalls
-    : Number(projectModelTransferBytes(BigInt(runCalls))),
-  max_total_token_reservation: 33 * runCalls});
-const modelInstallation = Object.freeze({...configured.installation,
-  environmentWire: canonical({...environment, evidence_bundle_cid: cid(environment)}),
-  executionContracts: Object.freeze([Object.freeze({modelTaskCid: taskCid, cid: cid(execution),
-    bodyWire: canonical({...execution, self_cid: cid(execution)})})])});
 const fixtureInputs = options.inputTexts ?? ['alpha', 'bravo', 'charlie'].slice(0, count);
 assert.equal(fixtureInputs.length, count);
 assert.equal(new Set(fixtureInputs).size, count);
@@ -424,7 +328,7 @@ const modelStage = (id: string, inputs: readonly string[]) => ({id,
       {values: {schema: {id: {type: 'string', nullable: false}, text: {type: 'string', nullable: true}},
         rows: inputs.map((text, index) => ({id: String(index + 1), text}))}, as: 'input'}]),
     {assert_rows: {unique_by: ['id']}},
-    {infer: {contract: adopted && acquired ? 'model-task:packed-acquired-risk.v1' : 'model-task:packed-risk.v1',
+    {infer: {contract: acquired ? 'model-task:packed-acquired-risk.v1' : 'model-task:packed-risk.v1',
       key: 'id',
       input: {text: {field: acquired ? 'amount' : 'text'}},
       on_non_success: options.onNonSuccess ?? 'outcomes'}, as: 'captured'},
@@ -443,76 +347,12 @@ if (options.composed) {
   program.stages.push(modelStage('second', inputs));
   Object.assign(program.results, {other: {from: {stage: 'second', result: 'captured'}}});
 }
-const entry = (id: string, operation: string, outcome: string) => ({entry_id: id, outcome,
-  principal: {all: true}, connection: {all: true}, resource: {all: true},
-  operation: {any_of: [operation]}, exclusions: []});
-const accountConfiguration = canonical({version: 'actql-execution-account-config/0.1',
-  account_id: 'public-model-owner', entries: [entry('run', 'write',
-    phase === 'preparation-delegate' ? 'delegate' : 'allow'),
-    entry('model', 'infer', options.denyInfer ? 'deny' : options.immediate ? 'allow' : 'delegate'),
-    entry('effect', 'effect', 'delegate'),
-    ...(options.projectFiles ? [entry('read-project-files', 'read', 'allow')] : []),
-    ...(options.permitCancellation ? [{...entry('cancel-run', 'cancel', 'allow'),
-      principal: {any_of: [owner]}, resource: {any_of: ['run']}}] : []),
-    {entry_id: 'read-original', outcome: 'allow', principal: {any_of: [owner]},
-      connection: {all: true}, resource: {any_of: ['result/answer', ...(options.secondModelScope ? ['result/other'] : []), 'run']},
-      operation: {any_of: ['read']}, exclusions: []}].sort((left, right) =>
-      left.entry_id < right.entry_id ? -1 : left.entry_id > right.entry_id ? 1 : 0)});
-
-// This database contains only the independently authored fixture rows. Reissue
-// its policy/schema declaration graph, never relabel captured provider bytes.
-const sourceDatabase = path(adopted ? 'host/records.duckdb' : 'records.duckdb');
-let sourceProfilePath: string | undefined;
+// This database contains only the independently authored fixture rows.
+const sourceDatabase = path('host/records.duckdb');
 let sourceObservation: ReturnType<typeof observeTwoSourceProvider> | undefined;
 if (acquired) {
   const {observeTwoSourceProvider} = await import(runtime.sourceObserver) as typeof import('./two-source-public-query.mjs');
-  if (!adopted) {
-    const source = JSON.parse(readFileSync(runtime.sourceEnvironment, 'utf8'));
-    const policy = source.contract_registry.find((value: {kind: string}) => value.kind === 'data_policy');
-    const {cid: oldPolicy, ...policyBody} = policy;
-    assert.equal(cid(policyBody), oldPolicy);
-    policy.body.classification = 'public';
-    policy.cid = cid(policyBody);
-    const schema = source.contract_registry.find((value: {kind: string}) => value.kind === 'carrier_schema');
-    const {cid: oldSchema, ...schemaBody} = schema;
-    assert.equal(cid(schemaBody), oldSchema);
-    schema.body.fields.amount = {nullable: true, type: 'string'};
-    schema.cid = cid(schemaBody);
-    const view = source.source_views[0];
-    const {contract_cid: oldView, ...viewBody} = view;
-    assert.equal(cid(viewBody), oldView);
-    view.output.data_policy.cid = policy.cid;
-    view.output.schema.cid = schema.cid;
-    view.contract_cid = cid(viewBody);
-    const catalog = source.connector_catalogs[0];
-    catalog.contracts = source.contract_registry.map((value: {cid: string}) => structuredClone(value))
-      .sort((left: {cid: string}, right: {cid: string}) => left.cid < right.cid ? -1 : left.cid > right.cid ? 1 : 0);
-    catalog.source_views = [structuredClone(view)];
-    delete catalog.catalog_cid;
-    catalog.catalog_cid = cid(catalog);
-    for (const capability of source.connector_capabilities) {
-      capability.source_contract_cid = view.contract_cid;
-      capability.source_view_contract_cid = view.contract_cid;
-      capability.capability_contract_cids = [...new Set([...capability.capability_contract_cids,
-        'sha256:47112468a7a5ff4ab42cc78e92dc667230a320ba3d9961bca3f738ae9f50c6f3'])].sort();
-    }
-    for (const snapshot of source.schema_snapshots) Object.assign(snapshot, {
-      carrier_schema_contract_cid: schema.cid, source_contract_cid: view.contract_cid,
-      source_view_contract_cid: view.contract_cid, source_data_policy_cid: policy.cid,
-      data_classification: 'public'});
-    source.host_policy_profile = base.host_policy_profile;
-    delete source.evidence_bundle_cid;
-    source.evidence_bundle_cid = cid(source);
-    sourceProfilePath = path('source-profile.json');
-    writeFileSync(sourceProfilePath, canonical({version: 'actql-installed-duckdb-source/0.1',
-      database: sourceDatabase, schema: 'main', table: 'records', sourceRef: 'connector://crm/main/r#v',
-      acquisitionPlanning: {policy: 'priority', priority: ['nativeQuery', 'broadQuery']},
-      checkEnvironmentWire: canonical(source), accountConfigurationWire: canonical({
-        version: 'actql-execution-account-config/0.1', account_id: 'public-model-source',
-        entries: [entry('read-source', 'read', options.sourceDeny ? 'deny' : 'allow')]}),
-    }));
-  }
-  if (adopted) mkdirSync(path('host'), {recursive: true, mode: 0o700});
+  mkdirSync(path('host'), {recursive: true, mode: 0o700});
   const initialize = !existsSync(sourceDatabase);
   const duckdb = createRequire(runtime.duckdbPackage)('@duckdb/node-api');
   const {DuckDBInstance} = duckdb;
@@ -533,21 +373,18 @@ if (acquired) {
 let capacityBatch: number | undefined;
 const sentDuringCapacityTest = new Set<string>();
 let run: Run | undefined;
-let savedResponseCancellation: Awaited<ReturnType<typeof cancelPausedModelRun>> | undefined;
 let client: Client | undefined;
 let host: Awaited<ReturnType<typeof openRemoteHost>> | undefined;
 let server: Server | undefined;
 let provider: ReturnType<typeof packedInferHttpPeer> | undefined;
 const observations: Observation[] = [];
-let projectSourceReport: {ref: ResultReference; inventory: unknown} | undefined;
 const output = (value: object) => {
   const databases = journal?.databaseFiles(path('host'));
   save(`${phase}-result.json`, {...value, calls: calls().length,
-    observations, source: projectSource ?? sourceObservation?.snapshot(), projectFiles: projectSourceReport,
+    observations, source: sourceObservation?.snapshot(),
     sourceRestoreReads: sourceRestoreReads?.counts, databases,
-    ...(journal === undefined || probeLegacySourceRead || options.projectFiles && databases?.combined === 0
-      ? {} : {journal: journal.counts(path('host'))}),
-    ...(journal !== undefined && (probeLegacySourceRead || options.sourceCaptureReadAs !== undefined)
+    ...(journal === undefined ? {} : {journal: journal.counts(path('host'))}),
+    ...(journal !== undefined && options.sourceCaptureReadAs !== undefined
       ? {sourceCaptureFilesOpened} : {}),
     ...(probeModelEvidenceReads ? {
       modelEvidenceFilesOpened: modelEvidenceOpenNames.length, modelEvidenceOpenNames,
@@ -612,26 +449,6 @@ if (phase === 'resume-cancelled-contended') {
     return result;
   };
 }
-const changePreparationAuthority = phase === 'preparation-switch-to-delegate';
-const accountConfig = path('live-account.json');
-let changePreparationOnCommit = false;
-let preparationAuthorityChanged = false;
-if (changePreparationAuthority) {
-  const account = JSON.parse(accountConfiguration);
-  const delegated = canonical({...account, entries: account.entries.map((rule: {entry_id: string}) =>
-    rule.entry_id === 'run' ? {...rule, outcome: 'delegate'} : rule)});
-  writeFileSync(accountConfig, accountConfiguration, {mode: 0o600});
-  DatabaseSync.prototype.exec = function(sql) {
-    const result = originalSqliteExec.call(this, sql);
-    if (sql === 'COMMIT' && changePreparationOnCommit && !preparationAuthorityChanged &&
-        this.prepare("SELECT 1 FROM sqlite_schema WHERE name = 'actql_records'").get() !== undefined &&
-        this.prepare("SELECT 1 FROM actql_records WHERE namespace = 'client_submitted_intents'").get() !== undefined) {
-      writeFileSync(accountConfig, delegated);
-      preparationAuthorityChanged = true;
-    }
-    return result;
-  };
-}
 const withdrawSuccessfulStopAccount = phase === 'ordinary-model-stop' && options.withdrawAccountAfterSave === true;
 let stopAccount: 'current' | 'saved' | 'withdrawn' | 'denied' | 'restored' = 'current';
 if (phase === 'cancel-recovery-commit-refused' || withdrawSuccessfulStopAccount) {
@@ -690,91 +507,9 @@ if (phase === 'cancel-recovery-commit-refused' || withdrawSuccessfulStopAccount)
     return originalSqliteExec.call(this, sql);
   };
 }
-const checkpointAuthorization = {checkpointTtlMs,
-  ...(options.leaseMs === undefined ? {} : {leaseMs: options.leaseMs}),
-  ...(options.maxReviewBytes === undefined ? {} : {maxReviewBytes: options.maxReviewBytes}),
-  ...(options.resumeAfterAnswer === undefined ? {} : {resumeAfterAnswer: options.resumeAfterAnswer}),
-  // This fixture requests retired settings only to confirm the root refusal.
-  ...(options.legacyFence ? {sweepPage: 100} : {}),
-  ...(options.permitModel ? {decide: (view: {subject: unknown; requiredClaims: readonly unknown[]}) => ({decision: 'permit', subject: view.subject,
-    authority: 'model-reviewer', claims: [...view.requiredClaims]})} : {}),
-  hostKey: {keyId: 'model-host-key', privateKey: keys.hostPrivate},
-  reviewers: [{keyId: legacySigner.keyId, reviewerId: legacySigner.reviewerId,
-    principalId: owner, publicKey: keys.reviewerPublic},
-    {keyId: 'metadata-reviewer-key', reviewerId: 'metadata-reviewer',
-      principalId: 'fixture-metadata-only', publicKey: keys.reviewerPublic}],
-  reviewReaders: [owner],
-  observe(name: string, detail: Observation['detail']) {
-    observations.push({name, detail});
-  },
-  async faultInjection(name: string, detail: Observation['detail']) {
-    if ((phase === 'cancel-before-stop' || phase === 'cancel-crash-before-stop') && name === 'infer_waiting_checkpoint') {
-      while (run === undefined) await new Promise(resolve => setImmediate(resolve));
-      await run!.cancel();
-      if (phase === 'cancel-crash-before-stop') {
-        const state = await run!.status();
-        output({runId: state.run_id, boundary: 'cancellation_saved_before_physical_stop', detail: state});
-        process.exit(77);
-      }
-      await run!.cancel();
-      save('cancel-before-stop-observation.json', await run!.status());
-    }
-    if (phase === 'cancel-before-stop-commit-loss' && name === 'infer_waiting_checkpoint') {
-      while (run === undefined) await new Promise(resolve => setImmediate(resolve));
-      const recovery = await cancelWithCommitReplyLoss();
-      // The real driver remains inside its waiting hook. Acceptance and exact
-      // operation lookup cannot substitute for its later physical stop receipt.
-      save('cancel-before-stop-observation.json', {state: await run!.status(), recovery});
-    }
-    if ((phase === 'approve-crash-saved' || phase === 'immediate-crash-saved') &&
-        name === 'infer_model_settlement_committed' && detail.slot === 0) {
-      while (run === undefined) await new Promise(resolve => setImmediate(resolve));
-      const state = await run.status();
-      crash(name, detail, state.run_id);
-    }
-    if (phase === 'approve-crash-response' &&
-        name === 'infer_model_response_stored' && detail.slot === 0) crash(name, detail);
-    if (['approve-cancel-saved', 'immediate-cancel-saved'].includes(phase) && name === 'infer_model_settlement_committed' &&
-        detail.slot === 0) {
-      savedResponseCancellation = await cancelPausedModelRun(run!, deadline);
-    }
-  }};
-// Keep the existing Local fixture's fault and Account inputs together. The
-// adopted startup below borrows its Account from Native adoption.
-const legacyAuthorization = options.combined
-  ? {accountConfiguration, observe: checkpointAuthorization.observe}
-  : changePreparationAuthority ? {...checkpointAuthorization, accountConfig}
-    : {...checkpointAuthorization, accountConfiguration};
-let diagnosticMoon: ModelRuntime | undefined;
-const checked = <T,>(value: {$tag: number; _0: T}) => { assert.equal(value?.$tag, 1); return value._0; };
-const installation: EmbeddedHostInstallation & {directory: string; observation?: EmbeddedHostInstallation['observation']} = {directory: path('host'), modelInstallation,
-  authorization: legacyAuthorization,
-  hostCapacityPolicy: base.host_policy_profile.capacity,
-  ...(hostLookupExecutionPolicy === undefined ? {} : {hostLookupExecutionPolicy}),
-  ...(sourceProfilePath === undefined ? {} : {sourceProfilePath}),
-  llm: {transport: (moon: ModelRuntime) => {
-    diagnosticMoon = moon;
-    return [{providerId: 'models/packed',
-    bindingOriginals: providerBindingOriginals('models/packed', {
-      revision: providerRevision, selector: 'packed-risk-model'}),
-    invoke() { throw new Error('UnpreparedPublicModelCall'); },
-    validatePrompt(actual: string, selector: string, wire: string) {
-      return actual === taskCid && selector === 'packed-risk-model' &&
-        JSON.parse(wire).format === 'packed-risk/0.1';
-    },
-    quantityCapacity: {limits: {tokens: BigInt(33 * runCalls), costUnits: 0n, durationMs: BigInt(500 * runCalls)},
-      perAttempt: {tokens: 33n, costUnits: 0n, durationMs: 500n}},
-    observeEgress: () => ({_0: options.denyEgress ? 'unknown' : 'public', _1: 'fixture-region', _2: false, _3: false}),
-    physicalPreflight: (request: unknown) => moon.clientProgramModelRequestPreflight(
-      () => ({_0: true, _1: checked(moon.clientProgramModelPhysicalRequestPlan(
-        request, 1000n, 33n, 0n, 500n, () => {
-          const text = JSON.parse(moon.clientProgramModelRequestInput(request, 'text'));
-          const result = modelProviderReply(text);
-          return moon.clientProgramModelResponse(request, JSON.stringify({reason: null, risk: result.risk}),
-            'packed-risk-model', result.id, 1n, BigInt(result.completionTokens), new Date().toISOString());
-        }))}), () => true),
-  }];
-  }}};
+const observe = (name: string, detail: Observation['detail']) => {
+  observations.push({name, detail});
+};
 // Optional observation acceptance reuses this real public lifecycle. It does
 // not replace the Model/Checkpoint fixtures or manufacture any Owner facts.
 let telemetry: ReturnType<typeof createNodeHostObservability> | undefined, telemetryContext: TelemetryContext | undefined;
@@ -950,7 +685,7 @@ async function openAdoptedModelProvider() {
 }
 const execute = async () => { try {
   const open = async () => {
-  if (adopted) await openAdoptedModelProvider();
+  await openAdoptedModelProvider();
   const observation = telemetry?.connection ?? hostObservation;
   if (transport === 'https') {
     const authenticate = (header: string | undefined) => header === 'Bearer fixture-owner' ? owner :
@@ -967,7 +702,7 @@ const execute = async () => { try {
           }
           return readFileSync(path('host/source/account.json'));
         },
-        observe: checkpointAuthorization.observe}});
+        observe}});
     opening = false;
     server = createServer({key: readFileSync(path('host.key')), cert: readFileSync(path('host.crt'))}, host.handler);
     await new Promise<void>(resolve => server!.listen(0, '127.0.0.1', resolve));
@@ -975,27 +710,14 @@ const execute = async () => { try {
       endpoint: `https://127.0.0.1:${(server!.address() as AddressInfo).port}/`,
       token: options.sourceCaptureReadAs === 'foreign-principal' ? 'fixture-metadata-only' : 'fixture-owner',
       ...(telemetry === undefined ? {} : {traceContext: () => options.observation!.parent})});
-  } else if (adopted) {
+  } else {
     client = await connect({mode: 'local', owner: 'local', durability: 'durable',
-      installation: {directory: path('host'), observation, authorization: {observe: checkpointAuthorization.observe}}});
-  } else if (options.projectFiles) {
-    const {directory: stateDir, ...options} = installation;
-    client = await openLocal({stateDir, durability: 'durable', installation: {...options, observation}});
-  } else client = await connect({mode: 'local', owner: 'local', durability: 'durable',
-    installation: {...installation, observation}});
+      installation: {directory: path('host'), observation, authorization: {observe}}});
+  }
   };
   if (telemetryContext === undefined) await open();
   else await telemetryContext.context.with(telemetryContext.parent, open);
   const signer = checkpointSigner();
-  if (options.projectFiles) {
-    const ref = phase === 'wait'
-      ? (await client!.sql('SELECT path FROM LIST_FILES(files)')).ref
-      : read<ResultReference>('file-result.json');
-    if (phase === 'wait') save('file-result.json', ref);
-    const inventory = await (await client!.attach(ref.run)).result(ref.resultName).all();
-    assert.deepEqual(inventory, [{path: 'alpha'}]);
-    projectSourceReport = {ref, inventory};
-  }
   if (options.expectCaptureReleased) {
     const stopped = read<{runId: string}>('source-capture-stopped.json');
     const audit = new DatabaseSync(path('host/state/client.sqlite3'), {readOnly: true});
@@ -1003,11 +725,6 @@ const execute = async () => { try {
       const reservation = audit.prepare("SELECT 1 FROM actql_records WHERE namespace = 'client_source_capture_reservations' AND record_key = ?");
       await until(() => reservation.get(stopped.runId) === undefined);
     } finally {audit.close();}
-  }
-  if (probeLegacySourceRead) {
-    const original = read<CheckpointSummary>('model_invocation-summary.json');
-    await client!.reviewCheckpoint(original);
-    assert.fail('An old Checkpoint reader opened a combined Host root');
   }
   if (options.sourceCaptureReadAs !== undefined) {
     assert.ok(journal);
@@ -1247,28 +964,6 @@ const execute = async () => { try {
     output({status: 'succeeded', batches});
     return;
   }
-  if (changePreparationAuthority) {
-    changePreparationOnCommit = true;
-    try {
-      const submissionRef = client!.newSubmission({nonce: 'switch-to-delegate'});
-      await assert.rejects(client!.start(program, {submissionRef}), error => {
-        assert.equal((error as ErrorDetail).code, 'SubmissionUnknown');
-        assert.equal((error as ErrorDetail).cause?.code, 'ClientRequestLookupDenied');
-        return true;
-      });
-      assert.equal(preparationAuthorityChanged, true);
-    } finally {
-      changePreparationOnCommit = false;
-      DatabaseSync.prototype.exec = originalSqliteExec;
-    }
-    const journal = new DatabaseSync(path('host/state/client.sqlite3'), {readOnly: true});
-    try {
-      assert.equal(journal.prepare("SELECT 1 FROM actql_records WHERE namespace = 'client_runs'").get(), undefined);
-    } finally {journal.close();}
-    assert.equal(calls().length, 0);
-    output({preparationRefused: true});
-    return;
-  }
   if (phase === 'preparation-delegate') {
     const submissionRef = existsSync(path('delegated-submission.json'))
       ? read<SubmissionReference>('delegated-submission.json')
@@ -1364,56 +1059,31 @@ const execute = async () => { try {
     output({status: state.status, cancellation: result.cancellation.kind});
     return;
   }
-  try {
-    const lookupOnly = phase === 'lookup-cancel-commit-loss' ||
-      phase === 'resume-cancelled-contended';
-    if (!existsSync(path('submission-ref.json'))) {
-      assert.equal(lookupOnly, false, 'original cancellation lookup must retain submission custody');
-      save('submission-ref.json', client!.newSubmission({nonce: 'public-model-resume'}));
-    }
-    const submissionRef = read<SubmissionReference>('submission-ref.json');
-    if (phase === 'approve-replacement-probe') {
-      const original = read<RunReference>('run.json');
-      await assert.rejects(client!.start(program, {submissionRef}), error => {
-        assert.equal((error as ErrorDetail).code, 'SubmissionConflict');
-        const attempt = getSubmissionAttempt(error) as {reason?: string; submissionRef?: SubmissionReference} | undefined;
-        assert.equal(attempt?.reason, 'model_provider_selection');
-        assert.deepEqual(attempt?.submissionRef, submissionRef);
-        return true;
-      });
-      const observed = await client!.lookupSubmission(submissionRef);
-      assert.equal(observed.kind, 'ready');
-      assert.deepEqual(observed.admission.ref, original);
-      run = await client!.attach(original);
-    } else run = lookupOnly ? await client!.attach(read<RunReference>('run.json')) : await client!.start(program, {submissionRef});
-    if (existsSync(path('run.json'))) {
-      const original = read<RunReference>('run.json');
-      assert.deepEqual(run!.ref, original);
-    } else save('run.json', run!.ref);
-  } catch (error) {
-    // Failure-only diagnostic through the real Core reader. Public check()
-    // accepts text/SQL, so it cannot diagnose this JSON Program directly.
-    // This never substitutes for public submission or establishes a pass.
-    if (!acquired && !options.projectFiles && diagnosticMoon !== undefined) {
-      try {
-        const wire = modelInstallation.environmentWire;
-        const environment = diagnosticMoon.clientProgramCheckEnvironment(wire,
-          JSON.parse(wire).evidence_bundle_cid,
-          false, false, true, false, false, false, false);
-        assert.ok(environment, 'DiagnosticModelEnvironmentRejected');
-        const outcome = diagnosticMoon.clientProgramPrepareEffectFreeWithParameters(
-          JSON.stringify(program), 'json', environment, undefined);
-        observations.push({name: 'core_json_preparation_diagnostic', detail: {
-          code: diagnosticMoon.clientProgramPreparationIssueCode(outcome),
-          issue: inspect(diagnosticMoon.clientProgramPreparationIssue(outcome), {depth: 10}),
-        }});
-      } catch (checkError) {
-        observations.push({name: 'core_json_preparation_diagnostic_failed',
-          detail: {code: (checkError as ErrorDetail).code, message: (checkError as ErrorDetail).message}});
-      }
-    }
-    throw error;
+  const lookupOnly = phase === 'lookup-cancel-commit-loss' ||
+    phase === 'resume-cancelled-contended';
+  if (!existsSync(path('submission-ref.json'))) {
+    assert.equal(lookupOnly, false, 'original cancellation lookup must retain submission custody');
+    save('submission-ref.json', client!.newSubmission({nonce: 'public-model-resume'}));
   }
+  const submissionRef = read<SubmissionReference>('submission-ref.json');
+  if (phase === 'approve-replacement-probe') {
+    const original = read<RunReference>('run.json');
+    await assert.rejects(client!.start(program, {submissionRef}), error => {
+      assert.equal((error as ErrorDetail).code, 'SubmissionConflict');
+      const attempt = getSubmissionAttempt(error) as {reason?: string; submissionRef?: SubmissionReference} | undefined;
+      assert.equal(attempt?.reason, 'model_provider_selection');
+      assert.deepEqual(attempt?.submissionRef, submissionRef);
+      return true;
+    });
+    const observed = await client!.lookupSubmission(submissionRef);
+    assert.equal(observed.kind, 'ready');
+    assert.deepEqual(observed.admission.ref, original);
+    run = await client!.attach(original);
+  } else run = lookupOnly ? await client!.attach(read<RunReference>('run.json')) : await client!.start(program, {submissionRef});
+  if (existsSync(path('run.json'))) {
+    const original = read<RunReference>('run.json');
+    assert.deepEqual(run!.ref, original);
+  } else save('run.json', run!.ref);
   if (phase === 'wait') {
     const expectedKind = 'model_invocation';
     const summary = await until(async () => (await client!.checkpoints()).items.find(item => item.kind === expectedKind));
@@ -1490,10 +1160,8 @@ const execute = async () => { try {
       }
       await run!.cancel();
     }
-    else if (phase === 'cancel-commit-loss' || phase === 'cancel-before-stop-commit-loss') {
-      cancellationRecovery = phase === 'cancel-commit-loss' ? await cancelWithCommitReplyLoss()
-        : (await until(() => existsSync(path('cancel-before-stop-observation.json'))
-          ? read<{recovery: Awaited<ReturnType<typeof cancelWithCommitReplyLoss>>}>('cancel-before-stop-observation.json') : undefined)).recovery;
+    else if (phase === 'cancel-commit-loss') {
+      cancellationRecovery = await cancelWithCommitReplyLoss();
       if (options.providerReplyLoss) await until(unknownRunRetained);
       else if (options.commitLoss === 'after') await until(async () => {
         const state = await run!.status();
@@ -1607,7 +1275,7 @@ const execute = async () => { try {
         ? await run!.result('other').all() : undefined;
       output({runId: terminal.run_id, status: terminal.status, rows, otherRows, resolution,
         ...(options.adopted ? {checkpoint: terminal.checkpoint ?? null, resultAvailable: terminal.result_available} : {}),
-        cancellation: savedResponseCancellation});
+      });
     }
   }
 } catch (error) {

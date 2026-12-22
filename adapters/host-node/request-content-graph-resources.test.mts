@@ -228,34 +228,3 @@ test('Effect serialization selection requires the funded intermediate path and e
   assert.throws(() => selectInstalledSerializationGraph({...options, prepareSerializationGraph: undefined}, true), /Unsupported/);
   assert.equal(calls, 1);
 });
-
-test('ordinary Effect Content selects its own acquisition counter and forwards the same Model occurrence', () => {
-  for (const acquisitions of [0, 1]) {
-    const prepared = {}, request = {}, parent = {}, input = {}, contracts = {}, options = {}, occurrence = {}, result = {};
-    const originals = {}; let calls = 0;
-    const runtime = {
-      clientProgramAcquisitionCount() {assert.fail('Effect cannot use the pure acquisition counter');},
-      clientProgramEffectAcquisitionCount(value: unknown) {assert.equal(this, runtime); assert.equal(value, prepared); return acquisitions;},
-    };
-    const manager = {prepareContentGraph(value: unknown, original: unknown, construct: (...args: unknown[]) => unknown) {
-      assert.equal(value, prepared); assert.equal(original, request);
-      return construct(parent, input, contracts, true);
-    }};
-    const control: Record<string, (...args: unknown[]) => unknown> = {};
-    control[acquisitions === 0 ? 'prepareCheckedClientRequestSerializationGraph'
-      : 'prepareCheckedClientRequestAcquiredSerializationGraph'] = (...actual) => {
-      assert.deepEqual(actual, [parent, input, contracts, prepared, options, true, occurrence]); calls++; return result;
-    };
-    const prepare = extract('./embedded-local.mjs', 'prepareManagedContentGraph', {
-      sourceManaged: manager, computeManaged: undefined, moon: runtime, originals,
-      assertSourceManagedInstallationCurrent(actual: unknown, original: unknown) {assert.equal(actual, manager); assert.equal(original, originals);},
-      assertManagedComputeInstallationCurrent() {assert.fail('different installation');},
-      originalSourceManagedHostRequest(original: unknown, value: unknown) {assert.equal(original, originals); assert.equal(value, prepared); return request;},
-      runtimeCore(actual: unknown) {assert.equal(actual, runtime); return {publicationControl: control};},
-      clientOperationError(code: string) {return Object.assign(new Error(code), {code});},
-    });
-    assert.equal(prepare(runtime, prepared, options, true, occurrence), result);
-    assert.throws(() => prepare(runtime, prepared, options, true), {code: 'ForeignInstalledSourceProducer'});
-    assert.equal(calls, 1);
-  }
-});

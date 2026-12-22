@@ -9,7 +9,6 @@ import {createOwnedScratch} from '../../scripts/owned-scratch.mjs';
 import {journalDirectoryEntries, snapshotJournalConfiguration} from './client-request-journal-format.mjs';
 import {openCombinedSqliteTestJournal} from './fixtures/combined-sqlite-journal.fixture.mjs';
 import {inspectSqliteSnapshot} from '../host-common/sqlite-format-inspection.mjs';
-import {connectEmbeddedLocal} from './embedded-local.mjs';
 
 type PendingStatus = Readonly<{pending: boolean}>;
 type InspectionCleanup = Readonly<{status(): PendingStatus; retry(): PendingStatus}>;
@@ -187,21 +186,6 @@ test('a full-name snapshot still refuses a new unrelated entry added during SQLi
   scratch.passed();
 });
 
-test('bounded inspection keeps unmarked and unknown format refusal separate from resource refusal', async () => {
-  const {scratch} = await fixture();
-  for (const [name, file, body, code] of [
-    ['legacy', 'requests/client-requests.sqlite3', 'preserve-legacy-original', 'LegacyHostRootFormat'],
-    ['unknown', 'unrecognized', 'preserve-unknown-original', 'LocalAccountJournalOriginalUnavailable'],
-  ]) {
-    const directory = join(scratch.path, name);
-    await mkdir(join(directory, name === 'legacy' ? 'requests' : ''), {recursive: true});
-    await writeFile(join(directory, file), body);
-    await assert.rejects(connectEmbeddedLocal({mode: 'local', owner: 'local', installation: {directory}}),
-      {code});
-    assert.equal(await readFile(join(directory, file), 'utf8'), body);
-  }
-  scratch.passed();
-});
 
 test('retained journal copy extent is an inspection Unavailable, not corrupt or rewritten state', async () => {
   const {file, scratch} = await fixture();

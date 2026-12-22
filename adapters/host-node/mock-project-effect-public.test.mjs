@@ -141,7 +141,7 @@ test('terminal explicit operator Content selects only its authored finite Accoun
 });
 
 test('terminal preparation failure projection accepts only closed source locations and original capacity scalars', () => {
-  const sites = 'adapters/host-common/runtime-result.mjs:8:25\nadapters/host-node/embedded-local.mjs:5500:9';
+  const sites = 'adapters/host-common/runtime-result.mjs:8:25\nadapters/host-node/installed-host-cleanup.mjs:31:9';
   const capacity = {phase: 'request_snapshot', dimension: 'execution', requiredRetentionBytes: '7',
     requiredExecutionBytes: '19', availableRetentionBytes: '8', availableExecutionBytes: '18'};
   let touched = 0;

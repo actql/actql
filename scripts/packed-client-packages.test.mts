@@ -42,21 +42,6 @@ test('packed read-opening keeps its authored preparation import at the installed
   assert.equal(manifest.exports['./_internal/source-preparation'], './internal/private-source-preparation.mjs');
 });
 
-test('packed read-opening uses installed Host and Effect exports for the emitted Salesforce fixture', async () => {
-  const repository = fileURLToPath(new URL('../', import.meta.url));
-  const path = 'adapters/connectors/salesforce/test/read-compute-effect.fixture.mjs';
-  const source = await readFile(join(repository, path), 'utf8');
-  const declarations = [...source.matchAll(
-    /^import[^;]*\b(?:openInstalledRemoteHttpHost|publishInstalledEffect)\b[^;]*;/gmu,
-  )].map(match => match[0]);
-  assert.equal(declarations.length, 2);
-  const rewritten = rewritePackedFixtureSource(declarations.join('\n'),
-    {repository, path, support: [], installedHost: '/installed-local-node'});
-  assert.equal(rewritten,
-    "import {openInstalledRemoteHttpHost} from '@actql/local-node/http-host';\n" +
-    "import {publishEffect as publishInstalledEffect} from '@actql/local-node';");
-});
-
 test('packed read-opening uses the adopted entrances and retains the shared observation modules', async () => {
   const repository = fileURLToPath(new URL('../', import.meta.url));
   const path = 'adapters/host-node/client-read-opening-installed.fixture.mjs';
@@ -72,7 +57,6 @@ test('packed read-opening uses the adopted entrances and retains the shared obse
   }
   assert.match(rewritten, /^import \{\s*connect\s*\} from '@actql\/node';$/mu);
   assert.match(rewritten, /^import \{\s*openInstalledRemoteHttpHost\s*\} from '@actql\/local-node\/http-host';$/mu);
-  assert(!rewritten.includes("await import('./embedded-local.mjs')"));
 });
 
 test('packed read-opening excludes standalone request and checkpoint journals', () => {
@@ -80,18 +64,6 @@ test('packed read-opening excludes standalone request and checkpoint journals', 
   const support = packedFixtureSupport(repository, packedReadOpeningFixtureInputs);
   const standalone = /\/(?:client-request-journal(?:-attempts|-records|-submission-originals)?|sqlite-checkpoint-journal(?:-storage|-wire|-close)?)\.mjs$/u;
   assert.deepEqual(support.filter(path => standalone.test(path)), []);
-});
-
-test('packed read-opening keeps the cancellation child on the installed Host after fixture setup', async () => {
-  const repository = fileURLToPath(new URL('../', import.meta.url));
-  const path = 'adapters/connectors/salesforce/test/read-compute-effect.embedded-child.mjs';
-  const source = await readFile(join(repository, path), 'utf8');
-  const rewritten = readOpeningImportRewriter(repository, path, '/installed-local-node')(source);
-  assert.deepEqual(rewritten.split('\n').filter(line => line.includes('= await import(') &&
-    (line.includes('connectEmbeddedLocal') || line.includes('openInstalledRemoteHttpHost'))), [
-    "const {connect: connectEmbeddedLocal} = await import('@actql/local-node');",
-    "const {openInstalledRemoteHttpHost} = await import('@actql/local-node/http-host');",
-  ]);
 });
 
 test('packed fixture support follows unnamed transitive helpers without copying product modules', async t => {

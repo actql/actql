@@ -1,4 +1,4 @@
-// Reuse the exact Client packages for authored read, cancellation and Effect recovery.
+// Reuse the exact Client packages for adopted public read acceptance.
 // Only test inputs/support are copied; every product import uses the installation.
 import {spawnSync} from 'node:child_process';
 import assert from 'node:assert/strict';
@@ -7,20 +7,12 @@ import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {createOwnedScratch} from './owned-scratch.mjs';
 import {checkoutState, packClientPackages, packedClientPackage, packedNpmCache} from './packed-client-packages.mjs';
-import {nodeTestArguments, assertAllTestsPassed, countRegisteredNodeTests} from './test-execution.mjs';
+import {nodeTestArguments, assertAllTestsPassed} from './test-execution.mjs';
 import {packedFixtureSupport, packedReadOpeningFixtureInputs, rewritePackedFixtureSource}
   from './packed-fixture-support.mjs';
 
 const repository = fileURLToPath(new URL('../', import.meta.url));
-const cancellationOnly = process.argv.slice(2).includes('--cancellation-only');
-const submissionCustodyOnly = process.argv.slice(2).includes('--submission-custody-only');
-const submissionRefusalOnly = process.argv.slice(2).includes('--submission-refusal-only');
-const effectReconciliationOnly = process.argv.slice(2).includes('--effect-reconciliation-only');
-const ownerObservationsOnly = process.argv.slice(2).includes('--owner-observations-only');
-if ([cancellationOnly, submissionCustodyOnly, submissionRefusalOnly, effectReconciliationOnly,ownerObservationsOnly].filter(Boolean).length > 1 ||
-    process.argv.slice(2).some(option => !['--cancellation-only', '--submission-custody-only', '--submission-refusal-only', '--effect-reconciliation-only','--owner-observations-only'].includes(option))) {
-  throw new Error('Unknown public recovery acceptance selection');
-}
+if (process.argv.length !== 2) throw new Error('Unknown packed read acceptance selection');
 const state = checkoutState(repository);
 if (!state.clean) throw new Error('Build inputs differ from HEAD');
 const names = ['client-wire', 'sdk', 'run-host-core', 'local-node', 'node'];
@@ -65,10 +57,6 @@ for (const path of support) {
   text = rewritePackedFixtureSource(text, {repository, path, support, installedHost});
   await writeFile(output, text);
 }
-const custodyInputs = join(root, 'submission-custody-inputs.json');
-await writeFile(custodyInputs, JSON.stringify({scratch: root, runtime: {
-  client: '@actql/node', sdk: '@actql/sdk', httpHost: '@actql/local-node/http-host'}}));
-environment.ACTQL_SUBMISSION_CUSTODY_ACCEPTANCE_INPUTS = custodyInputs;
 environment.ACTQL_TEST_VALUES_HOST_ADOPTER = join(repository, 'adapters/host-node/fixtures/adopted-values-host.mjs');
 const groups = [
   {name: 'opening-and-receipt-local', file: 'client-read-opening-local.test.mjs'},
@@ -77,28 +65,13 @@ const groups = [
   {name: 'lost-terminator', file: 'client-read-terminator.test.mjs'},
   {name: 'explicit-reordered-read', file: 'client-read-reorder.test.mjs'},
   {name: 'installed-capacity', file: 'client-values-row-limit.test.mjs'},
-  {name: 'original-cancellation', file: 'client-cancellation-public.test.mjs'},
-  {name: 'typed-cancellation', file: 'client-cancellation-attempt-installed.test.mjs'},
-  {name: 'effect-cancellation', file: 'client-effect-cancellation-public.test.mjs'},
-  {name: 'submission-custody', file: 'client-submission-custody-public.test.mjs'},
-  {name: 'submission-input-refusal', file: 'submission-epoch-public.test.mjs',
-    pattern: 'durable known-input category|retired pre-Run history|explicit unresolved-history restart|typed Submission Conflict|typed fresh-epoch refusal'},
-  {name: 'effect-reconciliation', file: 'client-effect-uncertainty.test.mjs'},
-  {name: 'owner-observations', file: 'client-owner-observations-public.test.mjs'},
 ];
-const selectedGroups = cancellationOnly
-  ? groups.filter(group => ['original-cancellation', 'typed-cancellation', 'effect-cancellation'].includes(group.name))
-  : submissionCustodyOnly ? groups.filter(group => group.name === 'submission-custody')
-  : submissionRefusalOnly ? groups.filter(group => group.name === 'submission-input-refusal')
-  : effectReconciliationOnly ? groups.filter(group => group.name === 'effect-reconciliation')
-  : ownerObservationsOnly ? groups.filter(group => ['effect-reconciliation','owner-observations'].includes(group.name)) : groups;
 const logs = [];
 const cases: Record<string, number> = {};
 // Reuse one installation and the existing per-invocation bound. Preserve each
 // completed group even if a later group fails; do not extend a test's timeout.
-for (const group of selectedGroups) {
+for (const group of groups) {
   const args = nodeTestArguments(['--test-concurrency', '1',
-    ...(group.pattern === undefined ? [] : ['--test-name-pattern', group.pattern]),
     `adapters/host-node/${group.file}`]);
   const result = spawnSync(process.execPath, args, {cwd: root, env: environment, encoding: 'utf8', timeout: 120000});
   const output = `${result.stdout ?? ''}\n${result.stderr ?? ''}`;
@@ -107,22 +80,15 @@ for (const group of selectedGroups) {
   await writeFile(join(root, 'acceptance.log'), logs.join('\n'));
   console.log(output);
   const checked = assertAllTestsPassed('node', process.execPath, args, result);
-  if (group.pattern !== undefined) {
-    const expected = countRegisteredNodeTests([`adapters/host-node/${group.file}`],
-      new RegExp(group.pattern, 'u'), {cwd: root, env: environment});
-    assert.equal(checked.counts!.tests, expected, `${group.name}: all registered matching cases must run`);
-  }
   cases[group.name] = checked.counts!.passed;
 }
 const after = checkoutState(repository);
 if (!after.clean || after.revision !== state.revision) throw new Error('Checkout changed during acceptance');
 await writeFile(join(root, 'acceptance.json'), `${JSON.stringify({sourceHead: state.revision,
   packageNames: names, productOverlay: false,
-  expectedRows: submissionCustodyOnly ? [{id: 1}] : [{id: 1}, {id: 2}],
+  expectedRows: [{id: 1}, {id: 2}],
   expected121Rows: JSON.parse(await readFile(join(root, 'adapters/host-node/fixtures/read-121.expected.json'), 'utf8')),
-  selection: cancellationOnly ? 'original-cancellation' : submissionCustodyOnly
-    ? 'submission-custody' : submissionRefusalOnly ? 'submission-input-refusal'
-    : effectReconciliationOnly ? 'effect-reconciliation' : ownerObservationsOnly ? 'scoped-owner-observations' : 'read-cancellation-submission-and-effect',
+  selection: 'adopted-read',
   cases,
   passed: true}, null, 2)}\n`);
 console.log(`Packed original Delivery lookup passed for ${state.revision}: ${root}`);

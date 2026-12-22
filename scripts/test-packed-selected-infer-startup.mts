@@ -1,9 +1,8 @@
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
 import {copyFile, mkdir, writeFile} from 'node:fs/promises';
-import {dirname, join} from 'node:path';
+import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {mockProjectFiles} from './fixtures/salesforce-approval/mock-project.mjs';
 import {createOwnedScratch} from './owned-scratch.mjs';
 import {packClientPackages, packedNpmCache} from './packed-client-packages.mjs';
 
@@ -33,14 +32,6 @@ run('npm', ['install', '--ignore-scripts', '--no-save', ...tarballs.map(path => 
 const startup = join(root, 'startup.mjs');
 await copyFile(join(repository, 'scripts/fixtures/packed-selected-infer-startup.mjs'), startup);
 
-const mock = join(root, 'mock-project');
-for (const [name, body] of Object.entries(mockProjectFiles({
-  recordId: '001SelectedStartup', previousName: 'Original name', nextName: 'Unapplied name',
-}))) {
-  const filename = join(mock, name);
-  await mkdir(dirname(filename), {recursive: true});
-  await writeFile(filename, body);
-}
 function checkPhase(label: string, phase: string, cwd: string, preload: string[] = []) {
   const output = run(process.execPath, [...preload, startup, phase], 60_000, cwd);
   const report = JSON.parse(output.trim()) as {phase: string; oldDatabaseOpens: number};
@@ -48,8 +39,8 @@ function checkPhase(label: string, phase: string, cwd: string, preload: string[]
   assert.equal(report.oldDatabaseOpens, 0);
   console.log(JSON.stringify({case: label, ...report}));
 }
-for (const [pkg, phase, cwd] of [['node', 'submit', root], ['local-node', 'read', root], ['node', 'mock', mock]]) {
-  checkPhase(`selected-${phase}`, phase, cwd, ['--no-lazy', '--require', `@actql/${pkg}/selected-infer-startup`]);
+for (const [pkg, phase] of [['node', 'submit'], ['local-node', 'read']]) {
+  checkPhase(`selected-${phase}`, phase, root, ['--no-lazy', '--require', `@actql/${pkg}/selected-infer-startup`]);
 }
 checkPhase('stock-reads-selected', 'read', root);
 const stock = join(root, 'stock');

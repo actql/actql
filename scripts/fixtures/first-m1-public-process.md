@@ -44,14 +44,12 @@ an `All` selector would not establish it. The Model approval path must produce
 the existing `HostPermit` with `invocation_scope_approved`, not an AccountAllow
 shortcut. Real OpenAI policy/material admission remains a separate unmet input.
 
-For the already selected pinned Node process, invoke the normal public preload
-before the entry. Use the separately reviewed eager recipe when required by
-the selected startup coverage; this script does not choose between recipes.
+Invoke the fixture with the ordinary public Node entry and an adopted Host.
 
 ```sh
-node --require @actql/node/selected-infer-startup ./first-m1-public-process.mjs \
+node ./first-m1-public-process.mjs \
   run ./application.mjs ./new-state ./new-evidence 30000
-node --require @actql/node/selected-infer-startup ./first-m1-public-process.mjs \
+node ./first-m1-public-process.mjs \
   read ./application.mjs ./new-state ./new-evidence 30000
 ```
 

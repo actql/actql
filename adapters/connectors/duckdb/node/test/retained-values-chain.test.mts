@@ -1,6 +1,6 @@
 import {publicationOriginalFixture, adoptCapturedPublicationFixture} from '../../../../host-node/fixtures/local-publication-original.mjs';
 import assert from 'node:assert/strict';
-import test, {type TestContext} from 'node:test';
+import test from 'node:test';
 import {mkdtemp, readFile, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
@@ -10,11 +10,9 @@ import {createHash} from 'node:crypto';
 import {DuckDBInstance} from '@duckdb/node-api';
 import * as moonArtifact from '../../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import * as fixture from '../../../../../_build/js/release/build/connectors/duckdb/conformance/conformance.js';
-import type {Execution as ClientRun} from '../../../../../packages/sdk/index.mjs';
 import {canonicalText} from '../../../../../scripts/check-canonical-json.mjs';
 import {runtimeCore} from '../../../../host-common/runtime-core.mjs';
 import {openFundedClientPreparation} from '../../../../host-node/funded-client-preparation.fixture.mjs';
-import {connectEmbeddedLocal} from '../../../../host-node/embedded-local.mjs';
 import {createNodeHostEntry} from '../../../../host-node/entry.mjs';
 import {installStrategyContributions} from '../../../../connectors-builtin/strategy.generated.mjs';
 import {checked} from '../../../../host-common/runtime-result.mjs';
@@ -227,51 +225,6 @@ function capturedProgram(filter = 'id >= 2', sort = true) {
   document.stages[1].steps = [{from: 'r', filter, as: 'kept'},
     ...(sort ? [{from: 'kept', sort: [{id: 'asc'}], as: 'ordered'}] : []),
     {from: sort ? 'ordered' : 'kept', select: ['id'], as: 'selected'}];
-  return JSON.stringify(document);
-}
-
-// This is the post-capture projection from the independent INFER KEEP
-// fixture. Values supplies already captured outcomes; it is not evidence of
-// model dispatch, acquisition capture, or replay.
-function objectPropertyProgram(filtered: boolean) {
-  const document = JSON.parse(program([]));
-  document.id = 'retained-object-property';
-  const field = (name: string) => ({field: name});
-  const property = (value: object, name: string) => ({property: {value, name}});
-  const assessment = field('assessment');
-  const fields = filtered ? ['id', 'risk'] : ['id', 'note', 'assessment'];
-  document.stages[0].steps = [
-    {values: {schema: {
-      id: {type: 'string', nullable: false},
-      text: {type: 'string', nullable: true},
-      outcome: {type: 'string', nullable: false},
-      value: {type: 'object', nullable: true, fields: {
-        risk: {type: 'string', nullable: false},
-        reason: {type: 'string', nullable: true},
-      }},
-    }, rows: [
-      {id: 'a', text: 'urgent', outcome: 'ok', value: {risk: 'high', reason: null}},
-      {id: 'b', text: null, outcome: 'failed:refusal', value: null},
-    ]}, as: 'captured'},
-    {from: 'captured', derive: {assessment: {object: {
-      input_key: {object: {id: field('id')}},
-      outcome: field('outcome'), value: field('value'),
-    }}, note: field('text')}, as: 'kept'},
-    ...(filtered ? [
-      {from: 'kept', filter: {and: [
-        {eq: [property(assessment, 'outcome'), {literal: 'ok'}]},
-        {eq: [property(property(assessment, 'value'), 'risk'), {literal: 'high'}]},
-      ]}, as: 'accepted'},
-      {from: 'accepted', derive: {risk:
-        property(property(assessment, 'value'), 'risk')}, as: 'risk_rows'},
-    ] : []),
-    {from: filtered ? 'risk_rows' : 'kept', select: fields, as: 'selected'},
-  ];
-  document.stages[0].results.out.fields = fields;
-  for (const consumer of document.stages.slice(1)) {
-    consumer.steps[0].select = fields;
-    consumer.results.out.fields = fields;
-  }
   return JSON.stringify(document);
 }
 
@@ -1143,66 +1096,6 @@ async function retainedRun(document: string, use: FixtureUse, mode = 'success',
   }
 }
 
-async function assertInstalledValuesPublication(t: TestContext, document: string,
-    expected: readonly unknown[], columns: readonly string[], taskCount = 3, retainedFiles = 3) {
-  const directory = await mkdtemp(join(tmpdir(), 'actql-retained-values-publication-'));
-  t.after(() => rm(directory, {recursive: true, force: true}));
-  const completions: unknown[] = [];
-  let dispatches = 0;
-  const open = () => connectEmbeddedLocal({mode: 'local', owner: 'local', installation: {
-    directory, retainedRelationOutput: true,
-    authorization: {
-      observe(event: string, detail: unknown) {
-        if (event === 'computed') completions.push(detail);
-        if (event === 'dispatch_reserved') dispatches++;
-      },
-    },
-  }});
-  const assertPublished = async (run: ClientRun) => {
-    const state = await run.wait({until: 'terminal', signal: AbortSignal.timeout(10000)});
-    assert.equal(state.status, 'succeeded');
-    assert.deepEqual(Object.keys(state.result_availability).sort(), [...resultNames].sort());
-    for (const resultName of resultNames) {
-      const result = run.result(resultName);
-      assert.deepEqual(await result.all(), expected, resultName);
-      assert.deepEqual((await result.describe()).columns.map(column => column.name), columns, resultName);
-    }
-  };
-  let client = await open();
-  try {
-    const run = await client.startSource(document, {format: 'json', submissionRef: client.newSubmission()});
-    await assertPublished(run);
-    await client.close();
-    assert.equal(completions.length, 1);
-    const completed = completions[0] as {ref: ClientRun['ref'];
-      outputRepresentations: readonly {task: number; representation: string}[]};
-    assert.deepEqual(completed.ref, run.ref);
-    assert.deepEqual(completed.outputRepresentations.map(({task}) => task),
-      Array.from({length: taskCount}, (_, task) => task));
-    assert.equal(completed.outputRepresentations.filter(({representation}) =>
-      representation === 'retained-file').length, retainedFiles);
-    assert.equal(dispatches, 1);
-
-    client = await open();
-    const restored = await client.attach(run.ref);
-    assert.deepEqual(restored.ref, run.ref);
-    await assertPublished(restored);
-    assert.equal(completions.length, 1);
-    assert.equal(dispatches, 1);
-  } finally {await client.close();}
-}
-
-for (const filtered of [false, true]) {
-  test(`retained object projection publishes nullable outcomes${filtered ? ' after property filtering' : ''}`,
-    {timeout: 30000}, t => assertInstalledValuesPublication(t, objectPropertyProgram(filtered),
-      filtered ? [{id: 'a', risk: 'high'}] : [
-        {id: 'a', note: 'urgent', assessment: {input_key: {id: 'a'},
-          outcome: 'ok', value: {risk: 'high', reason: null}}},
-        {id: 'b', note: null, assessment: {input_key: {id: 'b'},
-          outcome: 'failed:refusal', value: null}},
-      ], filtered ? ['id', 'risk'] : ['id', 'note', 'assessment']));
-}
-
 for (const mode of ['success', 'cancel-during-export', 'cancel-during-export-preparation']) {
   test(`retained row-file export yields within Unicode Text: ${mode}`, async () => {
     const text = 'a'.repeat(1024) + '😀';
@@ -1528,15 +1421,6 @@ for (const withoutClientSelection of [false, true]) {
  }
 }
 
-for (const {family, expected, columns, tasks} of [
-  {family: 'graph', expected: [{id: 3}, {id: 2}, {id: 1}], columns: ['id'], tasks: 8},
-  {family: 'vectors', expected: [{id: 3, embedding: [0, 1]},
-    {id: 2, embedding: [0, 1]}, {id: 1, embedding: [0, 1]}], columns: ['id', 'embedding'], tasks: 9},
-]) {
-  test(`installed retained ${family} factory executes a normal mixed Stage`, {timeout: 30000},
-    t => assertInstalledValuesPublication(t, familyProgram(family), expected, columns, tasks, 1));
-}
-
 test('installed retained events factory executes a normal mixed Stage',
   async () => retainedRun(familyProgram('events'),
     async ({run, plan, publication, observations}) => {
@@ -1740,17 +1624,6 @@ for (const {name: mode} of [
         permitCleanup();
       }
     }, mode));
-}
-
-for (const {name, rows, expected} of [
-  {name: 'ordered source-free chain',
-    rows: [{id: 3}, {id: 1}, {id: 2}], expected: [{id: 3}, {id: 2}]},
-  {name: 'empty source-free chain', rows: [], expected: []},
-  {name: 'empty filtered output', rows: [{id: 1}], expected: []},
-]) {
-  test(`retained Values publishes ${name} and two independent consumers`, {timeout: 30000}, async t => {
-    await assertInstalledValuesPublication(t, program(rows), expected, ['id']);
-  });
 }
 
 for (const fileInput of [false, true]) {

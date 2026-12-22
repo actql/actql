@@ -87,23 +87,7 @@ export const packedReadOpeningFixtureInputs = Object.freeze([
   'adapters/host-node/fixtures/read-121.expected.json',
   'adapters/host-node/client-values-row-limit.test.mjs',
   'adapters/host-node/client-values-row-limit.fixture.mjs',
-  'adapters/host-node/client-cancellation-public.test.mjs',
-  'adapters/host-node/client-cancellation-attempt-installed.test.mjs',
-  'adapters/host-node/client-cancellation-public.fixture.mjs',
-  'adapters/host-node/fixtures/installed-owner-cancellation.mjs',
-  'adapters/host-node/client-submission-custody-public.test.mjs',
-  'adapters/host-node/client-submission-custody-public.fixture.mjs',
-  'adapters/host-node/submission-epoch-public.test.mjs',
-  'adapters/host-node/client-effect-uncertainty.test.mjs',
-  'adapters/host-node/client-owner-observations-public.test.mjs',
-  'adapters/host-node/client-effect-cancellation-public.test.mjs',
-  'adapters/connectors/salesforce/test/read-compute-effect.fixture.mjs',
-  'adapters/connectors/salesforce/test/read-compute-effect.program.fixture.mjs',
-  'adapters/connectors/salesforce/test/read-compute-effect.embedded-child.mjs',
-  'adapters/connectors/salesforce/test/salesforce-effect-site.fixture.mjs',
-  'scripts/fixtures/client-effect-cancellation.child.mjs',
   'adapters/site-node/https-exchange-fixture.mjs',
-  'adapters/site-node/combined-journal-close.fixture.mjs',
   'scripts/owned-scratch.mjs',
   'packages/sdk/fixtures/values.json',
   'packages/sdk/fixtures/values.environment.json',
@@ -112,37 +96,6 @@ export const packedReadOpeningFixtureInputs = Object.freeze([
 // The isolated copy and its tests use the same installed import decisions.
 export function rewritePackedFixtureSource(text: string, {repository, path, support, installedHost}: FixtureRewrite) {
   if (path.endsWith('.mjs') && path !== 'scripts/owned-scratch.mjs') {
-    if (path === 'adapters/connectors/salesforce/test/read-compute-effect.fixture.mjs') {
-      text = text.replace(
-        /import\s+\{\s*openInstalledRemoteHttpHost\s*\}\s+from\s+'\.\.\/\.\.\/\.\.\/host-node\/embedded-local\.mjs';/u,
-        "import {openInstalledRemoteHttpHost} from '@actql/local-node/http-host';");
-      text = text.replace(
-        /import\s+\{\s*publishInstalledEffect\s*\}\s+from\s+'\.\.\/\.\.\/\.\.\/host-node\/installed-effect\.mjs';/u,
-        "import {publishEffect as publishInstalledEffect} from '@actql/local-node';");
-    }
-    text = text.replace(/import \{\s*connectEmbeddedLocal\s*\} from ['"](?:\.\.\/)+(?:adapters\/)?host-node\/embedded-local\.mjs['"];/gu,
-      "import {connect as connectEmbeddedLocal} from '@actql/local-node';");
-    if (path === 'scripts/fixtures/client-effect-cancellation.child.mjs') {
-      text = text.replace(
-        /import \{\s*openInstalledRemoteHttpHost\s*\} from '\.\.\/\.\.\/adapters\/host-node\/embedded-local\.mjs';/u,
-        "import {openInstalledRemoteHttpHost} from '@actql/local-node/http-host';");
-    }
-    if (path === 'adapters/host-node/client-owner-observations-public.test.mjs' ||
-        path === 'adapters/host-node/client-cancellation-public.fixture.mjs') {
-      text = text.replace(
-        "import {connectEmbeddedLocal, openInstalledRemoteHttpHost} from './embedded-local.mjs';",
-        "import {connect as connectEmbeddedLocal} from '@actql/local-node';\n" +
-        "import {openInstalledRemoteHttpHost} from '@actql/local-node/http-host';");
-      text = text.replace(
-        "import {connectEmbeddedLocal,openInstalledRemoteHttpHost} from './embedded-local.mjs';",
-        "import {connect as connectEmbeddedLocal} from '@actql/local-node';\n" +
-        "import {openInstalledRemoteHttpHost} from '@actql/local-node/http-host';");
-    }
-    // These child processes import after registering their fixture hooks.
-    text = text.replace(
-      /const \{\s*connectEmbeddedLocal,\s*openInstalledRemoteHttpHost\s*\} = await import\('(?:\.\/|(?:\.\.\/)+host-node\/)embedded-local\.mjs'\);/gu,
-      "const {connect: connectEmbeddedLocal} = await import('@actql/local-node');\n" +
-      "const {openInstalledRemoteHttpHost} = await import('@actql/local-node/http-host');");
     if (path === 'adapters/host-node/client-read-opening-installed.fixture.mjs') {
       for (const relativeModule of ['../connectors/local/site/root-payload-reader.mjs',
         './local-result-authorization.mjs', './in-process-client.mjs']) {
@@ -150,13 +103,6 @@ export function rewritePackedFixtureSource(text: string, {repository, path, supp
         text = text.replace("new URL(" + JSON.stringify(relativeModule) + ", import.meta.url)", "new URL(" + JSON.stringify(target) + ")");
         text = text.replace("new URL('" + relativeModule + "', import.meta.url)", "new URL(" + JSON.stringify(target) + ")");
       }
-    }
-    if (path === 'adapters/host-node/fixtures/installed-owner-cancellation.mjs') {
-      // The fixture hooks the installed Host's imports and opens its public Local entry.
-      const host = pathToFileURL(join(installedHost, 'adapters/host-node/embedded-local.mjs')).href;
-      text = text.replace("new URL('../embedded-local.mjs', import.meta.url)",
-        `new URL(${JSON.stringify(host)})`)
-        .replace('await import(installed.href)', "await import('@actql/local-node').then(({connect}) => ({connectEmbeddedLocal: connect}))");
     }
     text = text.replace(/(from|^[ \t]*import)\s+(['"])([^'"\r\n]+)\2/gmu,
       (original: string, statement: string, quote: string, specifier: string) => {

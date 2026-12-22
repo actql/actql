@@ -14,7 +14,6 @@ import {DatabaseSync} from 'node:sqlite';
 import {parse} from 'acorn';
 import {PRIVATE_EVIDENCE_BINDING_FILE, PRIVATE_EVIDENCE_KEY_FILE} from './local-continuation-evidence.mjs';
 import {withOriginalFile} from './source-profile-json.mjs';
-import {openInstalledRemoteHttpHost} from './embedded-local.mjs';
 import {publishInstalledEffect} from './installed-effect.mjs';
 import {publishInstalledSource} from './installed-source.mjs';
 import {openStoreOwnerLease} from '../store-local/publication-store-ownership.mjs';
@@ -24,54 +23,7 @@ import {assertStoreOwnerHeld, observeStoreOwnerAcquisitions}
 
 const authority = 'sha256:' + 'a'.repeat(64);
 const hash = bytes => 'sha256:' + createHash('sha256').update(bytes).digest('hex');
-const openKeyHost = directory => openInstalledRemoteHttpHost({
-  directory, authenticate: () => 'owner',
-  authorization: {accountConfiguration: JSON.stringify({
-    version: 'actql-execution-account-config/0.1', account_id: 'cleanup-fixture',
-    entries: [{entry_id: 'allow-run', outcome: 'allow', principal: {all: true},
-      connection: {all: true}, resource: {all: true}, operation: {all: true}, exclusions: []}],
-  })},
-});
 
-test('ordinary retained Host reuses the owner-only key and refuses changed originals', async t => {
-  const root = await mkdtemp(join(tmpdir(), 'actql-ordinary-evidence-key-'));
-  t.after(() => rm(root, {recursive: true, force: true}));
-  const keyPath = join(root, 'checkpoints', PRIVATE_EVIDENCE_KEY_FILE);
-  const bindingPath = join(root, 'checkpoints', 'private-evidence-binding');
-  const first = await openKeyHost(root);
-  await first.close();
-  const key = await readFile(keyPath);
-  t.after(() => key.fill(0));
-  assert.equal(key.length, 32);
-  assert.equal((await stat(keyPath)).mode & 0o777, 0o600);
-  const binding = await readFile(bindingPath, 'utf8');
-  assert.equal((await stat(bindingPath)).mode & 0o777, 0o600);
-  assert.equal(binding[142], 'A');
-  assert.equal(binding.slice(71, 142), hash(key));
-
-  const reopened = await openKeyHost(root);
-  await reopened.close();
-  assert.equal(hash(await readFile(keyPath)), hash(key));
-  assert.equal(await readFile(bindingPath, 'utf8'), binding);
-
-  const expectRefusal = code => assert.rejects(openKeyHost(root), {code});
-  await rename(keyPath, keyPath + '.original');
-  await expectRefusal('PrivateEvidenceKeyUnavailable');
-  await assert.rejects(stat(keyPath), {code: 'ENOENT'});
-  const replacement = Buffer.alloc(32, 7);
-  await writeFile(keyPath, replacement, {mode: 0o600});
-  await expectRefusal('PrivateEvidenceKeyGenerationMismatch');
-  assert.equal(hash(await readFile(keyPath)), hash(replacement));
-  await rename(keyPath + '.original', keyPath);
-
-  await writeFile(bindingPath, binding.slice(0, -1) + (binding.endsWith('a') ? 'b' : 'a'));
-  await expectRefusal('PrivateEvidenceKeyUnavailable');
-  assert.equal(hash(await readFile(keyPath)), hash(key));
-  assert.notEqual(await readFile(bindingPath, 'utf8'), binding);
-  await writeFile(bindingPath, binding);
-  const restored = await openKeyHost(root);
-  await restored.close();
-});
 
 const startupChild = fileURLToPath(new URL('./fixtures/ordinary-evidence-startup-child.fixture.mjs', import.meta.url));
 const {stateDirectory, journalDatabaseFile} = localSqliteFormat.storeLocation;
@@ -364,67 +316,6 @@ test('ordinary key sync failure retains its original FD without repeating sync o
   assert.deepEqual(await readFile(path), Buffer.from('original-key-intent'));
 });
 
-test('combined Host retains the original Store while its key file close is pending', async t => {
-  const root = await mkdtemp(join(tmpdir(), 'actql-combined-key-close-'));
-  let verified = false;
-  t.after(async () => {
-    if (verified && process.env.ACTQL_TEST_PRESERVE_SCRATCH !== '1') await rm(root, {recursive: true, force: true});
-  });
-  const publication = join(root, 'publication');
-  const checkpoints = join(root, 'checkpoints');
-  const acquired = observeStoreOwnerAcquisitions(t.mock);
-  const open = fs.promises.open;
-  const refusal = new Error('InjectedOriginalKeyCloseRefusal');
-  let handle, originalClose, allowClose = false, opens = 0, writes = 0, closes = 0;
-  fs.promises.open = async function (path, flags, ...options) {
-    const opened = await Reflect.apply(open, this, [path, flags, ...options]);
-    if (flags !== 'wx' || typeof path !== 'string' || dirname(path) !== checkpoints ||
-        !basename(path).startsWith('.private-evidence-')) return opened;
-    opens++;
-    assert.equal(handle, undefined);
-    handle = opened;
-    originalClose = handle.close;
-    const write = handle.writeFile;
-    handle.writeFile = function (...args) {writes++; return Reflect.apply(write, this, args);};
-    handle.close = async function () {
-      closes++;
-      if (!allowClose) throw refusal;
-      await Reflect.apply(originalClose, this, []);
-    };
-    return handle;
-  };
-  syncBuiltinESMExports();
-
-  let failure;
-  try {
-    await assert.rejects(openKeyHost(root), error => {failure = error; return true;});
-    const initial = failure.cleanupHandle?.status();
-    t.diagnostic(JSON.stringify({code: failure.code, sameRefusal: failure.primaryFailure === refusal,
-      pending: initial?.pending, acquired: acquired.length, opens, writes, closes, root}));
-    assert.equal(failure.code, 'InstalledHostInitializationFailed');
-    assert.equal(failure.primaryFailure, refusal);
-    assert.equal(initial?.pending, true);
-    assert.equal(acquired.length, 1);
-    assert.equal(acquired[0].isOpen, true);
-    assertStoreOwnerHeld(publication);
-    assert.equal((await handle.stat()).isFile(), true);
-    await assert.rejects(stat(join(checkpoints, 'private-evidence.key')), {code: 'ENOENT'});
-    const pendingCloses = closes;
-    allowClose = true;
-    assert.equal((await failure.cleanupHandle.retry()).pending, false);
-    assert.equal((await failure.cleanupHandle.retry()).pending, false);
-    assert.equal(acquired[0].isOpen, false);
-    assert.equal(openStoreOwnerLease(publication).close(), true);
-    assert.deepEqual({opens, writes, closes}, {opens: 1, writes: 1, closes: pendingCloses + 1});
-    verified = true;
-  } finally {
-    fs.promises.open = open;
-    syncBuiltinESMExports();
-    allowClose = true;
-    if (failure?.cleanupHandle?.status().pending) await failure.cleanupHandle.retry();
-    if (handle?.fd >= 0) await Reflect.apply(originalClose, handle, []);
-  }
-});
 
 test('public Effect publication refuses a legacy Store without installing a key', async t => {
   const root = await mkdtemp(join(tmpdir(), 'actql-publication-no-key-'));

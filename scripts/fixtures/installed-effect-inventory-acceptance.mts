@@ -15,8 +15,8 @@ import {commentSends, graphqlRoute} from '../../adapters/connectors/github/test/
 
 import type {AddressInfo} from 'node:net';
 import type {Client, Execution, RunReference, SignedCheckpointAnswer, SubmissionReference, connect} from '../../packages/sdk/index.mjs';
-import type {publishEffect} from '../../packages/local-node/index.js';
-import type {openInstalledRemoteHttpHost} from '../../packages/local-node/http-host.js';
+import type {publishEffect} from '@actql/local-node';
+import type {openInstalledRemoteHttpHost} from '@actql/local-node/http-host';
 import type {EffectInventoryAdoption, EffectInventoryAdopted, EffectInventoryReviewer} from './native-github-effect-inventory-adoption.mjs';
 
 type CheckpointSummary = Awaited<ReturnType<Client['checkpoints']>>['items'][number];

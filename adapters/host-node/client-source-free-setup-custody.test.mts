@@ -8,7 +8,6 @@ import {installNodeClientDispatchOwner, installNodeRelationSampleStart,
 import {ledgerUsageFields} from '../host-common/ledger-contract.generated.mjs';
 import {resultOutputLimitFields} from '../host-common/result-output-limits.mjs';
 import {sourceFreeValuesPlan} from './local-values-plan.mjs';
-import {installedHostShutdown} from './embedded-local-lifecycle.mjs';
 import {CapturedRunPublicationError} from './entry.mjs';
 
 type DispatchOptions = Parameters<typeof installNodeClientDispatchOwner>[0];
@@ -1040,89 +1039,7 @@ test('the live Dispatcher parks the same sampled setup before physical start and
   }
 });
 
-test('Host shutdown releases the first Debug waiter before physical start', async () => {
-  for (const resumeBeforeClose of [false, true]) {
-    const f = originalDispatchFixture({debugEntry: true, debugResumeUntil: 'step', sampleStart: true,
-      physicalStart: true, normalCompute: true});
-    const closes: string[] = [];
-    const shutdown = installedHostShutdown({dispatchOwner: f.owner, retireTerminalEffects() {
-      closes.push('effects');
-    }, journal: {close() {closes.push('journal');}}, store: {close() {closes.push('store');}}});
-    const start = f.start();
-    await f.entryParked;
-    const client: DebugActor = {principalId: 'owner', connection: {}, authorize: () => true,
-      reserve: peak => assert.equal(peak, 64)};
-    assert.equal(f.owner.observeDebugTask(f.ref, client)?.revision, 2);
-    let drain: ReturnType<Dispatcher['drain']> | undefined;
-    if (resumeBeforeClose) {
-      const accepted = f.owner.resumeDebugTask(f.ref, client, 'fixture-entry-command');
-      assert.equal(accepted.kind, 'resume_accepted');
-      assert.equal(accepted.revision, 3);
-      // Enter the existing drain synchronously before the accepted wait resumes.
-      drain = f.owner.drain();
-    }
-    const close: Promise<string> = (drain === undefined ? shutdown.close() : drain.then(() => shutdown.close()))
-      .then(() => 'closed');
-    const nextTurn = new Promise(resolve => setImmediate(resolve, 'still waiting'));
-    assert.equal(await Promise.race([close, nextTurn]), 'closed');
-    assert.equal(await start, 'not_started');
-    assert.equal(f.calls.physicalClaims, 0);
-    assert.equal(f.calls.computed, 0);
-    assert.equal(f.calls.preDispatchFailures, 0);
-    assert.deepEqual(f.stops, []);
-    assert.equal(f.calls.returned, 1);
-    assert.equal(f.calls.leaseRetired, 1);
-    assert.deepEqual(closes, ['effects', 'journal', 'store']);
-    assert.deepEqual(f.debugEvents, resumeBeforeClose
-      ? ['prepare', 'park-entry', 'accept-entry'] : ['prepare', 'park-entry']);
-  }
-});
 
-test('Host shutdown joins the original started Step through the later Debug park', async () => {
-  for (const closeBeforePark of [false, true]) {
-    const f = originalDispatchFixture({debugEntry: true, debugResumeUntil: 'step', sampleStart: true,
-      physicalStart: true, normalCompute: true, laterDebugPark: true, cleanupReady: closeBeforePark});
-    const closes: string[] = [];
-    const shutdown = installedHostShutdown({dispatchOwner: f.owner, retireTerminalEffects() {},
-      journal: {close() {closes.push('journal');}}, store: {close() {closes.push('store');}}});
-    const start = f.start();
-    await f.entryParked;
-    const client: DebugActor = {principalId: 'owner', connection: {}, authorize: () => true,
-      reserve: peak => assert.equal(peak, 64)};
-    f.owner.resumeDebugTask(f.ref, client, 'fixture-entry-command');
-    assert.equal(await start, 'started');
-    f.resume();
-    const failedEarly = f.failure.then(detail => assert.fail(detail.primaryCode ?? detail.code));
-    await Promise.race([f.atTaskBoundary, failedEarly]);
-    if (!closeBeforePark) {
-      f.continueToPark();
-      await Promise.race([f.taskParked, failedEarly]);
-      assert.equal(f.owner.observeDebugTask(f.ref, client)?.revision, 5);
-    }
-    const closing = shutdown.close();
-    if (closeBeforePark) {
-      await new Promise(resolve => setImmediate(resolve));
-      f.continueToPark();
-      await closing;
-    } else {
-      await assert.rejects(closing, {code: 'ClientDispatchCleanupPending'});
-      assert.deepEqual(f.stops, [], 'unsettled physical cleanup cannot acknowledge a stop');
-      assert.deepEqual(closes, []);
-      assert.equal(f.calls.returned, 0);
-      f.ready();
-      await shutdown.close();
-    }
-    assert.equal((await f.failure).primaryCode, 'ClientRunDebugEntryHostClosing');
-    assert.deepEqual(f.debugEvents, ['prepare', 'park-entry', 'accept-entry', 'claim', 'step',
-      'compute', 'park-task']);
-    assert.deepEqual(f.stops, [null], 'physical close is independent of the Run outcome');
-    assert.equal(f.calls.computed, 1);
-    assert.equal(f.calls.physicalClaims, 1);
-    assert.equal(f.calls.returned, 1);
-    assert.equal(f.calls.leaseRetired, 1);
-    assert.deepEqual(closes, ['journal', 'store']);
-  }
-});
 
 test('the selected Debug receiver waits on the original setup and detaches on abort or retirement', async () => {
   for (const abort of [true, false]) {

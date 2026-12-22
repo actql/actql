@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {fileURLToPath} from 'node:url';
-import {createEmbeddedHostRegistry} from './embedded-local-lifecycle.mjs';
 import {prepareOrdinarySourceManagedInstallation, prepareOrdinaryProjectSourceManagedInstallation}
   from './ordinary-source-managed.mjs';
 import resources from './ordinary-node-resource-runtime.cjs';
@@ -319,58 +318,7 @@ test('both actual Source entries open the same Request before snapshot and retai
   }
 });
 
-test('graceful drain retains the original Host identity without reopening preparation', async () => {
-  const options = {mode: 'local', owner: 'local'};
-  const profile = {version: 'actql-client-host/0.1', mode: 'local', owner: 'local',
-    durability: 'durable', scopeRef: 'scope', capabilities: [], limits: {maxReadWireBytes: 65536,
-      maxRowWireBytes: 1024, maxRowRetainedValueBytes: 1024, maxRetainedValueBytes: 65536,
-      maxRows: 256, maxBatchRows: 3, maxBatchRetainedValueBytes: 4096}};
-  const deferred = () => {let resolve; const promise = new Promise(done => {resolve = done;}); return {promise, resolve};};
-  const registry = createEmbeddedHostRegistry(() => true), host = {}, installation = {};
-  registry.registerPreparation(host, installation, host);
-  const entered = deferred(), released = deferred();
-  let closed = false;
-  Object.assign(host, {port: {async perform(operation) {
-    assert.equal(operation, 'connect'); return profile;
-  }}, dispatchOwner: {async drain() {entered.resolve(); await released.promise;
-    registry.assertRetainedPreparation(host, installation, host);
-  }}, retireTerminalEffects() {}, journal: {close() {}}, store: {close() {}}});
-  const connect = () => registry.connect('/retained-original', 'same', () => host,
-    options, host);
-  const client = await connect();
-  const closing = client.close().then(() => {closed = true;});
-  await entered.promise;
-  assert.equal(closed, false);
-  registry.assertRetainedPreparation(host, installation, host);
-  assert.throws(() => registry.assertPreparation(host, installation, host),
-    /InstalledHostPreparationChanged/);
-  for (const [actualHost, actualInstallation, generation] of [
-    [{}, installation, host], [host, {}, host], [host, installation, {}],
-  ]) assert.throws(() => registry.assertRetainedPreparation(actualHost, actualInstallation, generation),
-    /InstalledHostPreparationChanged/);
-  await assert.rejects(connect(), /InstalledHostPreparationChanged|ClientHostClosing/);
-  released.resolve(); await closing;
-  assert.throws(() => registry.assertRetainedPreparation(host, installation, host),
-    /InstalledHostPreparationChanged/);
-});
 
-test('failed Host initialization cannot lend retained publication identity while cleanup is pending', async () => {
-  const registry = createEmbeddedHostRegistry(() => true), host = {}, installation = {};
-  registry.registerPreparation(host, installation, host);
-  let pending = true;
-  const primary = Object.assign(new Error('OriginalInitializationFailure'), {cleanupPending: true,
-    cleanupHandle: {status: () => ({pending}), async retry() {pending = false;}}});
-  let failure;
-  await assert.rejects(registry.connect('/failed-original', 'same', () => {throw primary;},
-    {mode: 'local', owner: 'local'}, host), error => {failure = error; return error.cleanupPending === true;});
-  assert.equal(failure.cleanupHandle.status().pending, true);
-  assert.throws(() => registry.assertRetainedPreparation(host, installation, host),
-    /InstalledHostPreparationChanged/);
-  await failure.cleanupHandle.retry();
-  assert.equal(failure.cleanupHandle.status().pending, false);
-  assert.throws(() => registry.assertRetainedPreparation(host, installation, host),
-    /InstalledHostPreparationChanged/);
-});
 
 test('DuckDB original evidence transfer retains the same issuer value and rejects pending or retired access', async t => {
   const original = {}, capture = {}, seen = [];

@@ -7,7 +7,6 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import test from 'node:test';
-import {connectEmbeddedLocal} from './embedded-local.mjs';
 import {installedSourceIdentity, loadInstalledSource,
   publishInstalledSourceProfile} from './installed-source.mjs';
 import {installedRuntimeBundleCid, installedConfigurationChunkBytes} from './source-profile-json.mjs';
@@ -359,29 +358,4 @@ test('installed Source preserves parse and read causes without partial initializ
   await assert.rejects(loadInstalledSource(path, {...options, moon: accessor}),
     {message: 'InvalidInstalledSourceProfile'});
   assert.equal(operations, 0);
-});
-
-test('public Local initialization refuses the profile bound and retries the same repaired profile', async t => {
-  const root = await directory(t), path = join(root, 'profile.json');
-  const input = await profile();
-  const providerCalls = observeProvider(t);
-  let credentialOperations = 0;
-  const options = {mode: 'local', owner: 'local', installation: {
-    directory: join(root, 'host'), sourceProfilePath: path,
-    hostCapacityPolicy: JSON.parse(input.checkEnvironmentWire).host_policy_profile.capacity,
-    resolveSourceSecret: () => { credentialOperations++; throw new Error('UnexpectedCredentialOperation'); }}};
-  await writePadded(path, input, byteLimit + 1);
-  await assert.rejects(connectEmbeddedLocal(options), {message: 'InvalidInstalledSourceProfile'});
-  assert.equal(credentialOperations, 0);
-  assert.equal(providerCalls(), 0);
-  await writePadded(path, input, byteLimit);
-  const client = await connectEmbeddedLocal(options).catch(error => {
-    assert.fail(error.primaryFailure?.stack ?? error.stack);
-  });
-  await client.close();
-  await writeFile(path, JSON.stringify(input));
-  const reconnected = await connectEmbeddedLocal(options);
-  await reconnected.close();
-  assert.equal(credentialOperations, 0);
-  assert.equal(providerCalls(), 0);
 });

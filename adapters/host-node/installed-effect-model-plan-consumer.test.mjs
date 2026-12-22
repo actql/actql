@@ -6,8 +6,6 @@ import {readFileSync} from 'node:fs';
 import {parse} from 'acorn';
 import {createInferOriginalReadControls} from '../host-common/runtime-infer-original-read-control.mjs';
 import {createModelPreparationControls} from '../host-common/runtime-model-preparation-control.mjs';
-import {installedHostShutdown} from './embedded-local-lifecycle.mjs';
-import {returnManagedCaptureInventory} from './embedded-local.mjs';
 import {prepareInstalledEffectManagedPlanRun, readInstalledEffectManagedPlanRun,
   finishInstalledEffectModelScope, installedEffectModelPreparation, fundedEffectModelGroupCount} from './installed-effect-managed-run.mjs';
 
@@ -208,63 +206,8 @@ test('partial Model adoption retains its same Request Scope and never reissues o
 
 // Use the actual Scope owner and shutdown consumer. The explicit manager
 // finalizer below does not establish native Resource admission or a physical ACK.
-function modelScopeShutdown(f) {
-  const run = f.runs.get(f.prepared);
-  let managerCloses = 0;
-  const host = {dispatchOwner: {drain() {}}, retireTerminalEffects() {},
-    journal: {close() {}}, store: {close() {}},
-    installedEffect: {close() {finishInstalledEffectModelScope(run, true, checked);}},
-    retireModelRuntime() {
-      assert.equal(run.modelScopeFinished, true);
-      managerCloses++;
-    }};
-  return {shutdown: installedHostShutdown(host), run, managerCloses: () => managerCloses};
-}
 
-test('Model Scope pending cleanup keeps its original parent before Host manager retirement', async () => {
-  const f = fixture();
-  prepareInstalledEffectManagedPlanRun(f.options);
-  const {shutdown, run, managerCloses} = modelScopeShutdown(f);
-  const original = {scope: run.modelScope, parent: run.value, manager: run.manager};
-  await assert.rejects(shutdown.close(), error => {
-    assert.equal(error.code, 'InstalledHostCleanupPending');
-    assert.equal(error.cleanupErrors.length, 1);
-    assert.equal(error.cleanupErrors[0].owner, 'effect');
-    assert.equal(error.cleanupErrors[0].error.code, 'InstalledEffectModelScopeCleanupPending');
-    return true;
-  });
-  assert.equal(run.modelScope, original.scope); assert.equal(run.value, original.parent);
-  assert.equal(run.manager, original.manager); assert.equal(managerCloses(), 0);
-  assert.equal(run.modelScopeFinished, undefined);
-  f.settle(); await shutdown.close();
-  assert.equal(run.modelScopeFinished, true); assert.equal(managerCloses(), 1);
-  await shutdown.close(); assert.equal(managerCloses(), 1);
-});
 
-test('partial Model adoption keeps its same failure and Scope through Host cleanup retry', async () => {
-  for (const failure of [undefined, new Error('OriginalModelAdoptionFailure')]) {
-    const f = fixture();
-    // A thrown undefined remains an original failure, not a missing result.
-    f.options.manager.adoptEffectModelPreparation = function(p, input, request, plan, run) {
-      assert.equal(this, f.options.manager); assert.equal(p, f.prepared);
-      assert.equal(input, f.options.requestInput); assert.equal(request, f.options.request);
-      assert.equal(plan, f.plan); assert.equal(run, f.runs.get(p));
-      run.original = {}; run.modelScope = f.scope;
-      throw failure;
-    };
-    assert.throws(() => prepareInstalledEffectManagedPlanRun(f.options), error => error === failure);
-    const {shutdown, run, managerCloses} = modelScopeShutdown(f);
-    assert.equal(run.value, undefined); assert.equal(run.modelScope, f.scope);
-    assert(Object.hasOwn(run, 'failure')); assert.equal(run.failure, failure);
-    assert.throws(() => prepareInstalledEffectManagedPlanRun(f.options), error => error === failure);
-    await assert.rejects(shutdown.close(), {code: 'InstalledHostCleanupPending'});
-    assert.equal(run.modelScope, f.scope); assert.equal(managerCloses(), 0);
-    f.settle(); await shutdown.close();
-    assert.equal(run.modelScopeFinished, true); assert.equal(managerCloses(), 1);
-    assert.equal(run.failure, failure);
-    await shutdown.close(); assert.equal(managerCloses(), 1);
-  }
-});
 
 test('Model Scope cleanup joins reentry and refuses an original replaced by its callback', () => {
   const f = fixture(); prepareInstalledEffectManagedPlanRun(f.options);
@@ -322,118 +265,12 @@ test('foreign Model demand and missing original Request refuse before Scope cons
 // Execute the existing Host retirement body with explicit original Core return
 // ports. A checked Unit or its one existing sever observation controls managed
 // alias retirement; neither port is a physical cleanup acknowledgement.
-function effectRetirementFixture() {
-  const source = readFileSync(new URL('./embedded-local.mjs', import.meta.url), 'utf8');
-  let method;
-  const walk = node => {
-    if (!node || typeof node !== 'object') return;
-    if (node.type === 'Property' && node.key?.name === 'retireManagedComputeRun') method = node;
-    for (const value of Object.values(node)) {
-      if (Array.isArray(value)) value.forEach(walk);
-      else if (value && typeof value === 'object') walk(value);
-    }
-  };
-  walk(parse(source, {ecmaVersion: 'latest', sourceType: 'module'})); assert(method);
-  const prepared = {}, request = {}, value = {}, original = {}, plan = {};
-  const record = {computeRuns: new WeakMap(), computeLiveRuns: new Set()};
-  const counts = {retire: 0, observations: 0, returns: 0, finish: 0};
-  const moon = {clientNodeRetireManagedComputePlan, clientProgramInstalledPreparationPayloadSevered(v, r) {
-    assert.equal(v, value); assert.equal(r, request); counts.observations++;
-    return observe();
-  }};
-  let before = () => {}, observe = () => true;
-  const run = {prepared, request, runtime: moon, value, original, operationPlan: plan,
-    preparationKind: 'effect-plan', preparationFunded: true, closed: false,
-    manager: {severPreparation(p, o) {
-      assert.equal(p, prepared); assert.equal(o, original); counts.returns++;
-    }},
-    retire(v) {
-      assert.equal(this, moon); assert.equal(v, value); counts.retire++; before();
-      return ok(undefined);
-    }};
-  record.computeRuns.set(prepared, run); record.computeLiveRuns.add(run);
-const ports = {record, moon, checked, finishInstalledEffectModelScope, returnManagedCaptureInventory,
-    clientOperationError: code => Object.assign(new Error(code), {code}),
-    managedPreparationRetirementContinuation(actual, bag) {
-      assert.equal(actual, run); assert.equal(bag, record);
-      return () => {counts.finish++;};
-    }};
-  const retire = Function(...Object.keys(ports),
-    `return ({${source.slice(method.start, method.end)}}).retireManagedComputeRun;`)(...Object.values(ports));
-  return {prepared, request, value, original, plan, record, run, counts,
-    retire: () => retire(prepared), setBefore: callback => {before = callback;},
-    setObserve: callback => {observe = callback;}};
-}
-
-test('Effect Host retirement fences same-record reentry before returning the original Request borrower', () => {
-  const f = effectRetirementFixture();
-  f.setBefore(() => {
-    // The original Core retire may call current. That callback must not enter
-    // the same retirement body or consume the Request borrower a second time.
-    assert.throws(f.retire, {code: 'InstalledEffectRunCleanupPending'});
-    assert.equal(f.counts.returns, 0); assert.equal(f.run.operationPlan, f.plan);
-  });
-  const finish = f.retire();
-  assert.deepEqual(f.counts, {retire: 1, observations: 0, returns: 1, finish: 0});
-  assert.equal(f.run.operationPlan, undefined); assert.equal(f.run.closed, true);
-  finish(); assert.equal(f.counts.finish, 1);
-});
-
-test('Effect Host retirement retains originals on one failed sever observation or a changed original bag', () => {
-  const f = effectRetirementFixture(), primary = new Error('original retire callback');
-  f.setBefore(() => {throw primary;});
-  f.setObserve(() => {
-    assert.throws(f.retire, {code: 'InstalledEffectRunCleanupPending'});
-    return false;
-  });
-  assert.throws(f.retire, error => error === primary);
-  assert.deepEqual(f.counts, {retire: 1, observations: 1, returns: 0, finish: 0});
-  assert.equal(f.run.operationPlan, f.plan); assert.equal(f.run.prepared, f.prepared);
-  f.setObserve(() => {
-    assert.throws(f.retire, {code: 'InstalledEffectRunCleanupPending'});
-    return true;
-  });
-  f.retire(); assert.equal(f.counts.observations, 2); assert.equal(f.counts.returns, 1);
-  const g = effectRetirementFixture();
-  g.setBefore(() => {g.record.computeRuns.set(g.prepared, {});});
-  assert.throws(g.retire, {code: 'ForeignInstalledEffectManagedRun'});
-  assert.equal(g.counts.observations, 0); assert.equal(g.counts.returns, 0);
-  assert.equal(g.run.operationPlan, g.plan); assert.equal(g.run.prepared, g.prepared);
-});
 
 
-test('Effect fallback observes only the same original parent after a throwing retirement callback', () => {
-  const f = effectRetirementFixture(), primary = new Error('retire changed original');
-  f.setBefore(() => {f.run.value = {}; f.run.request = {}; throw primary;});
-  assert.throws(f.retire, {code: 'ForeignInstalledEffectManagedRun'});
-  assert.equal(f.counts.observations, 1); assert.equal(f.counts.returns, 0);
-  assert.equal(f.run.operationPlan, f.plan); assert.equal(f.run.prepared, f.prepared);
-});
 
 
-test('Effect control retirement keeps its original receiver and fences reentry before parent return', () => {
-  const f = effectRetirementFixture(), originalControl = {};
-  let calls = 0;
-  f.run.controlConstruction = originalControl;
-  f.run.retireControlConstruction = function() {
-    assert.equal(this, originalControl); calls++;
-    assert.throws(f.retire, {code: 'InstalledEffectRunCleanupPending'});
-    return true;
-  };
-  f.retire(); assert.equal(calls, 1); assert.equal(f.counts.returns, 1);
-  const pending = effectRetirementFixture();
-  pending.run.controlConstruction = {};
-  pending.run.retireControlConstruction = () => false;
-  assert.throws(pending.retire, {code: 'InstalledEffectControlConstructionCleanupPending'});
-  assert.equal(pending.counts.retire, 0); assert.equal(pending.counts.returns, 0);
-  assert.equal(pending.run.operationPlan, pending.plan);
-  const changed = effectRetirementFixture();
-  changed.run.controlConstruction = {};
-  changed.run.retireControlConstruction = () => {changed.run.request = {}; return true;};
-  assert.throws(changed.retire, {code: 'ForeignInstalledEffectManagedRun'});
-  assert.equal(changed.counts.retire, 0); assert.equal(changed.counts.returns, 0);
-  assert.equal(changed.run.operationPlan, changed.plan);
-});
+
+
 
 test('physical Model Content Effect keeps its original Node layout and trusted Scope through retry', () => {
   const f = fixture(), definition = {}, provider = {}, read = {}, view = {}, layout = {}, selectedBounds = {};

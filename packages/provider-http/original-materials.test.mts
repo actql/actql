@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {spawnSync} from 'node:child_process';
-import {fileURLToPath} from 'node:url';
+import {mkdtemp, readdir, rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {openInstalledRemoteHttpHost} from '@actql/local-node/http-host';
 import {createInstalledHttpChatRegistration} from './index.mjs';
 import {httpMaterialsConfiguration as configuration} from './original-materials.fixture.mjs';
 import {installModelProviders} from '../../adapters/host-node/installed-model.mjs';
@@ -134,11 +136,34 @@ test('actual HTTP Common readers bind original wire CID policies and finite acqu
   }
 });
 
-test('actual HTTP registration is single-use and the adopted Host refuses the obsolete transport option', () => {
-  const result = spawnSync(process.execPath, [fileURLToPath(new URL('./materials-host.fixture.mjs', import.meta.url))],
-    {env:{PATH:process.env.PATH},encoding:'utf8',timeout:10000,maxBuffer:1024*1024});
-  assert.equal(result.error, undefined);
-  assert.equal(result.signal, null);
-  assert.equal(result.status, 0, result.stderr);
-  assert.deepEqual(JSON.parse(result.stdout.trim()), {hostCallbacks: 0, providerCalls: 0, registrations: 1});
+test('actual HTTP registration is single-use and the adopted Host refuses the obsolete transport option', async t => {
+  let providerCalls = 0;
+  const register = createInstalledHttpChatRegistration({
+    ...configuration(),
+    async fetch() {
+      providerCalls++;
+      throw new Error('Registration must not send a provider request');
+    },
+  });
+  const moon: Parameters<typeof register>[0] = await import(new URL(
+    '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js', import.meta.url).href);
+  const directory = await mkdtemp(join(tmpdir(), 'actql-http-materials-host-'));
+  t.after(() => rm(directory, {recursive: true, force: true}));
+  let hostCallbacks = 0;
+  const obsolete = {directory, authenticate: () => 'operator',
+    authorization: {principal: 'operator', connection: 'cli', realization: 'source-free-values',
+      currentAccount: () => undefined},
+    llm: {transport(runtime: Parameters<typeof register>[0]) {
+      hostCallbacks++;
+      return register(runtime);
+    }}};
+  await assert.rejects(openInstalledRemoteHttpHost(obsolete),
+    {name: 'TypeError', message: 'InvalidInstalledRemoteHost'});
+  assert.equal(hostCallbacks, 0);
+  assert.deepEqual(await readdir(directory), []);
+
+  const registrations = register(moon);
+  assert.deepEqual(registrations.map(provider => provider.providerId), ['models/http-materials']);
+  assert.throws(() => register(moon), /HTTPOriginalInstallationReused/u);
+  assert.equal(providerCalls, 0);
 });

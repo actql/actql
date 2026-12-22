@@ -1,6 +1,4 @@
 import assert from 'node:assert/strict';
-import './embedded-local-lifecycle.test.mjs';
-import './embedded-local-close-public.test.mjs';
 import './installed-host-fenced-close.test.mjs';
 import test from 'node:test';
 import fsPromises, {mkdir, mkdtemp, readFile, rm} from 'node:fs/promises';
@@ -165,132 +163,7 @@ test('Checkpoint installation captures each valid reviewer identity once', async
   assert.deepEqual(reads, {keyId: 1, reviewerId: 1, principalId: 1});
 });
 
-test('installed Host exposes initialization cause and releases its Store lock',
-  async t => {
-    const {openInstalledRemoteHttpHost} = await import('./embedded-local.mjs');
-    const root = fileURLToPath(new URL('../../_build/host-init/', import.meta.url));
-    await mkdir(root, {recursive: true});
-    const directory = await mkdtemp(join(root, 'failure-'));
-    t.after(() => rm(directory, {recursive: true, force: true}));
-    await assert.rejects(openInstalledRemoteHttpHost({directory,
-      authenticate: () => 'owner', authorization: null}), error => {
-      assert.equal(error.code, 'InstalledHostInitializationFailed');
-      assert.equal(error.cause.code, 'InvalidRemoteHostAuthorization');
-      assert.equal(error.primaryFailure, error.cause);
-      assert.equal(error.cleanupPending, false);
-      assert.deepEqual(error.cleanupHandle.status().owners, []);
-      return true;
-    });
-    const host = await openInstalledRemoteHttpHost({directory,
-      authenticate: () => 'owner'});
-    await host.close();
-  });
 
-for (const [phase, closeFailures] of [
-  ['schema', 0], ['schema', 1], ['schema', Infinity],
-  ['prepare', 0], ['prepare', 1], ['prepare', Infinity], ['commit', Infinity],
-]) {
-  const closePending = closeFailures === Infinity;
-  const title = `installed Host recovers combined Journal ${phase} failure through its wrapper`;
-  const closeDescription = closeFailures === 0 ? 'after an immediate writer close'
-    : 'after one failed writer close';
-  test(closePending ? title : `${title} ${closeDescription}`, async t => {
-    const {openInstalledRemoteHttpHost} = await import('./embedded-local.mjs');
-    const root = fileURLToPath(new URL('../../_build/host-init/', import.meta.url));
-    await mkdir(root, {recursive: true});
-    const directory = await mkdtemp(join(root, 'combined-init-'));
-    t.after(() => rm(directory, {recursive: true, force: true}));
-    const options = {directory, authenticate: () => 'owner', authorization: journalAuthorization};
-    if (phase === 'prepare') await (await openInstalledRemoteHttpHost(options)).close();
-
-    const fault = failJournalInitialization(t, phase, closeFailures, combinedJournalFaults);
-    let failure;
-    await assert.rejects(openInstalledRemoteHttpHost(options), error => {
-      failure = error;
-      assert.equal(error.code, 'InstalledHostInitializationFailed');
-      if (phase === 'commit') {
-        assert.equal(error.primaryFailure.code, 'LocalSqliteStoreCommitOutcomeUnknown');
-        assert.equal(error.primaryFailure.cause, fault.primary);
-      } else {
-        assert.equal(error.primaryFailure, fault.primary);
-      }
-      assert.equal(error.cleanupPending, closePending);
-      assert.equal(error.cleanupErrors.some(item => item.error === fault.cleanup), closeFailures !== 0);
-      return true;
-    });
-    const attempts = fault.calls.close;
-    assert.equal(fault.calls[phase], 1);
-    assert.equal(failure.cleanupHandle.status().pending, closePending);
-    const publication = join(directory, 'publication');
-    if (closePending) {
-      assert.ok(attempts >= 1);
-      assertStoreOwnerHeld(publication);
-      fault.allowClose();
-      assert.equal((await failure.cleanupHandle.retry()).pending, false);
-    } else {
-      assert.equal(attempts, closeFailures + 1);
-    }
-    assertStoreOwnerAvailable(publication);
-    assert.equal((await failure.cleanupHandle.retry()).pending, false);
-    assert.equal(failure.cleanupPending, false);
-    assert.equal(fault.calls[phase], 1);
-    assert.equal(fault.calls.close, attempts + Number(closePending));
-    fault.assertClosed();
-    fault.restore();
-
-    if (phase === 'prepare') {
-      const reopened = await openInstalledRemoteHttpHost(options);
-      await reopened.close();
-      await reopened.close();
-    } else {
-      // A failed first initialization cannot replace its original database.
-      // An acknowledged schema rollback and a lost COMMIT response leave different originals.
-      const databasePath = join(directory, 'state', 'client.sqlite3');
-      const keyPath = join(directory, 'checkpoints', 'private-evidence.key');
-      const bindingPath = join(directory, 'checkpoints', 'private-evidence-binding');
-      const {namespace, key, bodyBytes} = localSqliteContentEvidenceStartup;
-      function readStartupRecord(database) {
-        return database.prepare(localSqliteFormat.observeSingletonRecord).get(namespace, key);
-      }
-      const database = new DatabaseSync(databasePath, {readOnly: true});
-      try {
-        const row = database.prepare("SELECT name FROM sqlite_schema WHERE name = 'actql_records'").get();
-        assert.equal(row?.name, phase === 'commit' ? 'actql_records' : undefined);
-        if (phase === 'commit') assert.equal(readStartupRecord(database)?.body_bytes, bodyBytes);
-      } finally {
-        database.close();
-      }
-      await assert.rejects(fsPromises.access(keyPath), {code: 'ENOENT'});
-      await assert.rejects(fsPromises.access(bindingPath), {code: 'ENOENT'});
-      if (phase === 'commit') {
-        const original = await fsPromises.stat(databasePath);
-        const reopened = await openInstalledRemoteHttpHost(options);
-        try {
-          const retained = await fsPromises.stat(databasePath);
-          assert.equal(retained.dev, original.dev);
-          assert.equal(retained.ino, original.ino);
-          assert.equal((await fsPromises.stat(keyPath)).size, 32);
-          await fsPromises.access(bindingPath);
-          const observed = new DatabaseSync(databasePath, {readOnly: true});
-          try {
-            assert.equal(readStartupRecord(observed), undefined);
-          } finally {
-            observed.close();
-          }
-        } finally {
-          await reopened.close();
-        }
-      } else {
-        const original = await readFile(databasePath);
-        await assert.rejects(openInstalledRemoteHttpHost(options));
-        assert.deepEqual(await readFile(databasePath), original);
-        await assert.rejects(fsPromises.access(keyPath), {code: 'ENOENT'});
-        await assert.rejects(fsPromises.access(bindingPath), {code: 'ENOENT'});
-      }
-      assertStoreOwnerAvailable(publication);
-    }
-  });
-}
 
 test('initialization does not discard an unresolved primary cleanup owner',
   async () => {
@@ -474,48 +347,6 @@ test('Host shutdown retains a Store whose physical cleanup is pending',
       'journal', 'source', 'effect', 'store', 'store']);
   });
 
-test('installed Host refuses requests after a failed physical close',
-  async t => {
-    const {openInstalledRemoteHttpHost} = await import('./embedded-local.mjs');
-    const root = fileURLToPath(new URL('../../_build/host-init/',
-      import.meta.url));
-    await mkdir(root, {recursive: true});
-    const directory = await mkdtemp(join(root, 'host-close-'));
-    t.after(() => rm(directory, {recursive: true, force: true}));
-    const injectedFailure = new Error('InjectedHostJournalCloseFailure');
-    const fault = failJournalClose(t, injectedFailure);
-    const host = await openInstalledRemoteHttpHost({directory,
-      authenticate: () => 'owner', authorization: journalAuthorization});
-    fault.arm();
-    let pending;
-    await assert.rejects(host.close(), error => {
-      pending = error;
-      assert.equal(error.cleanupPending, true);
-      assert.ok(error.cleanupHandle.status().pending.includes('journal'));
-      assert.deepEqual(error.cleanupErrors.filter(({owner}) => owner === 'journal'),
-        [{owner: 'journal', error: injectedFailure}]);
-      return true;
-    });
-    const publication = join(directory, 'publication');
-    assertStoreOwnerHeld(publication);
-    let status;
-    let body;
-    await host.handler({}, {writeHead(code) { status = code; },
-      end(value) { body = value; }});
-    assert.equal(status, 503);
-    assert.deepEqual(JSON.parse(body), {code: 'ClientHostClosing'});
-    assert.equal((await pending.cleanupHandle.retry()).storeCleanupPending,
-      false);
-    assert.deepEqual(pending.cleanupHandle.status().pending, []);
-    assert.equal((await pending.cleanupHandle.retry()).storeCleanupPending, false);
-    await host.close();
-    assert.equal(fault.calls(), 2);
-    fault.assertClosed();
-    assertStoreOwnerAvailable(publication);
-    const reopened = await openInstalledRemoteHttpHost({directory,
-      authenticate: () => 'owner', authorization: journalAuthorization});
-    await reopened.close();
-  });
 
 test('first Remote Host close joins the original post-EOF Request and Store FD',
   {timeout: 10000}, async t => {
@@ -754,34 +585,3 @@ test('Host shutdown retains both installations behind a failed drain',
     assert.deepEqual(calls, ['stop', 'drain', 'drain', 'retire',
       'checkpoint', 'journal', 'source', 'effect', 'store']);
   });
-
-for (const kind of ['frozen', 'undefined']) {
-  test(`installed Host preserves ${kind} combined Journal close failure and shutdown custody`, async t => {
-    const {openInstalledRemoteHttpHost} = await import('./embedded-local.mjs');
-    const root = fileURLToPath(new URL('../../_build/host-init/', import.meta.url));
-    await mkdir(root, {recursive: true});
-    const directory = await mkdtemp(join(root, 'combined-shutdown-'));
-    t.after(() => rm(directory, {recursive: true, force: true}));
-    const primary = kind === 'frozen' ? Object.freeze(new Error('CombinedJournalCloseFailed')) : undefined;
-    const fault = failJournalClose(t, primary);
-    const host = await openInstalledRemoteHttpHost({directory,
-      authenticate: () => 'owner', authorization: journalAuthorization});
-    t.after(() => host.close());
-    fault.arm();
-    let failure;
-    await assert.rejects(host.close(), error => {
-      failure = error;
-      assert.equal(error.cleanupPending, true);
-      assert.ok(error.cleanupErrors.some(item => Object.hasOwn(item, 'error') && item.error === primary));
-      assert.ok(error.cleanupHandle.status().pending.length > 0);
-      return true;
-    });
-    const publication = join(directory, 'publication');
-    assertStoreOwnerHeld(publication);
-    await failure.cleanupHandle.retry();
-    assert.deepEqual(failure.cleanupHandle.status().pending, []);
-    assertStoreOwnerAvailable(publication);
-    assert.equal(fault.calls(), 2);
-    fault.assertClosed();
-  });
-}

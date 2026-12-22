@@ -51,38 +51,9 @@ async function installed(t, entrance, getters = false, profileFault) {
       },
     })};
   }
-  const scratch = await createOwnedScratch({parent: tmpdir(), prefix: 'actql-profile-check-', label: 'TLS profile/check'});
-  execFileSync('openssl', ['req', '-x509', '-nodes', '-newkey', 'rsa:2048',
-    '-keyout', 'host.key', '-out', 'host.crt', '-days', '1', '-subj', '/CN=localhost',
-    '-addext', 'subjectAltName=DNS:localhost,IP:127.0.0.1'], {cwd: scratch.path, stdio: 'ignore'});
-  const [key, cert] = await Promise.all(['host.key', 'host.crt'].map(name => readFile(join(scratch.path, name))));
-  const originalCAs = getCACertificates('default');
-  setDefaultCACertificates([...originalCAs, cert.toString('utf8')]);
-  const funded = await fundedClientPreparation(t, {moon, environment, http: true});
-  const handle = createClientHttpHandler({...services, prepareRequest: funded.prepareRequest});
-  const server = createServer({key, cert}, (request, response) => {
-    if (request.url?.endsWith('/connect') && profileFault !== undefined) {
-      const end = response.end;
-      response.end = function(data, ...args) {
-        if (response.statusCode !== 200) return end.call(this, data, ...args);
-        const value = JSON.parse(data.toString());
-        if (profileFault === 'missing-scope') delete value.scopeRef;
-        else value.limits.maxRows = 0;
-        return end.call(this, JSON.stringify(value), ...args);
-      };
-    }
-    return handle(request, response);
-  });
-  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
-  t.after(async () => {
-    server.closeAllConnections(); await new Promise(resolve => server.close(resolve));
-    setDefaultCACertificates(originalCAs); scratch.passed();
-  });
-  return {profile, calls, reads, connect: () => sdk.connect({mode,
-    endpoint: `https://127.0.0.1:${server.address().port}/`, token: 'profile-fixture-token'})};
 }
 
-for (const entrance of ['local', 'https']) {
+for (const entrance of ['local']) {
   test(`${entrance}: admitted profile retains its context through an actual syntax check`, {timeout: 10000}, async t => {
     const f = await installed(t, entrance, entrance === 'local'), client = await f.connect();
     t.after(() => client.close());

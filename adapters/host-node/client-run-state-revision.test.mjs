@@ -10,25 +10,6 @@ const moon = await import(process.env.ACTQL_TEST_COMMON_RUNTIME ?? new URL(
   '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js', import.meta.url).href);
 import {open} from '../../packages/node/index.mjs';
 
-test('public cancellation status retains the same original Run and accepted revision', async t => {
-  const {fixture} = await import('./client-cancel-response-loss.fixture.mjs');
-  const f = await fixture(t, 'in-process', undefined, {physicalStart: true});
-  const before = await f.execution.status();
-  const accepted = await f.execution.cancel(f.cancelOptions());
-  assert.equal(accepted.kind, 'accepted');
-  const current = await f.execution.status();
-  assert.equal(current.run_id, before.run_id);
-  assert.deepEqual(current.control, {
-    revision: f.before[0].revision + 1,
-    cancellation_requested: true,
-    physical_stop: 'unknown',
-  });
-  assert.equal(current.control.revision, accepted.cancellation.revision);
-  assert.deepEqual((await f.execution.status()).control, current.control);
-  assert.deepEqual(f.stored(), [{...f.before[0], revision: current.control.revision,
-    cancellation_requested: 1}]);
-});
-
 test('public status preserves the same original on cold rereads and refuses a changed Run at the same revision', async t => {
   const root = await realpath(await mkdtemp(join(tmpdir(), 'actql-combined-state-revision-')));
   const directory = join(root, 'installation');

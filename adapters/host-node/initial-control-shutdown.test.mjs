@@ -3,7 +3,6 @@ import test from 'node:test';
 import {createInstalledHostShutdown, retainInstalledHostInitializationFailure,
   originalInitialControlClose}
   from './installed-host-cleanup.mjs';
-import {installedHostShutdown} from './embedded-local-lifecycle.mjs';
 
 // These explicit control-port doubles exercise existing Host custody only.
 // They do not issue a startup admission, physical lease or business capacity.
@@ -227,20 +226,6 @@ test('initialization does not retire control while an independent Store close re
   assert.equal(closes, 2); assert.equal(failure.cleanupHandle.status().pending, false);
 });
 
-test('existing installed Host shutdown retains and closes the same initial control', async () => {
-  let pending = true, closes = 0, finalized = 0;
-  const control = {close() {assert.equal(this, control); closes++; return {pending};}};
-  const noOp = () => {};
-  const host = {initialControl: control, dispatchOwner: {drain: noOp},
-    retireTerminalEffects: noOp, journal: {close: noOp}, store: {close: noOp},
-    retireModelRuntime() {finalized++;}};
-  const owner = installedHostShutdown(host);
-  await assert.rejects(owner.close());
-  host.initialControl = {close() {throw new Error('ForeignControl');}};
-  assert.equal(finalized, 0);
-  pending = false; await owner.close(); await owner.close();
-  assert.equal(closes, 2); assert.equal(finalized, 1);
-});
 
 test('pending initialization keeps bounded first and latest original phase diagnostics', async () => {
   let sequence = 0, pending = true;

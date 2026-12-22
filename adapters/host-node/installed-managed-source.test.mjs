@@ -218,8 +218,6 @@ test('managed Source Plan selection captures the original declaration method and
 
 // Execute the actual Host boundary with explicit nominal service ports. This
 // does not supply a native database, Resource admission or physical close ACK.
-const source = readFileSync(new URL('./embedded-local.mjs', import.meta.url), 'utf8');
-const ast = parse(source, {ecmaVersion: 'latest', sourceType: 'module'});
 function visit(node, select) {
   if (node === null || typeof node !== 'object') return;
   select(node);
@@ -230,58 +228,6 @@ function visit(node, select) {
 }
 // These are the actual loader/binder/publication call sites with explicit
 // service ports, not a second Host or a namespace authorization decision.
-async function publishLoadedSources(profile) {
-  let loading, publication;
-  visit(ast, node => {
-    if (node.type === 'BlockStatement' && node.body.some(statement =>
-      statement.type === 'ExpressionStatement' &&
-      statement.expression.type === 'AssignmentExpression' &&
-      statement.expression.left.name === 'sourceProfile' &&
-      statement.expression.right.type === 'AwaitExpression' &&
-      statement.expression.right.argument.callee?.name === 'loadInstalledSources')) loading = node;
-    if (node.type === 'AssignmentExpression' && node.left.name === 'sourcePublication' &&
-        node.right.callee?.name === 'sourceAliasPublication') publication = node;
-  });
-  assert(loading && publication);
-  return new Function('loadInstalledSources', 'preparation', 'moon', 'sourceAliasPublication',
-    'captureSourceAliasConstruction', 'installedSourceConfigurationReader', 'readInstalledSourceEnvironment', `
-    return (async () => {
-      let sourceProfile, sourcePublication, sourcePublicationSources;
-      const selectedSourcePaths=['/original/source.json'];
-      const root='/host', principalId='reader', environment={};
-      const runtimeUrl=undefined, baseEnvironmentWire=undefined, resolveSourceSecret=undefined;
-      const connectorTable=undefined, installationServices=undefined;
-      const diagnostic=()=>assert.fail('Successful publication must not report cleanup failure');
-      const installedEffect=undefined, effectInstallation=undefined, environmentWire=undefined;
-      const sourceNamespace='queries', sourceSelectorNamespace=undefined;
-      ${source.slice(loading.start, loading.end)}
-      ${source.slice(publication.start, publication.end)};
-      return {execution: sourceProfile, publication: sourcePublication};
-    })();
-  `)(async () => profile, {bindManagedSources: (_moon, selected) =>
-    bindInstalledManagedSources(selected, () => assert.fail('Metadata does not admit a Run'))}, {},
-  (_moon, _environment, _aliases, _writes, options) => options.installedSources,
-  captureSourceAliasConstruction,
-  services => {assert.equal(services, undefined);return undefined;},
-  () => assert.fail('Metadata-only publication cannot read an Environment'));
-}
-for (const plural of [false, true]) {
-  test(`Host namespace publication retains loader originals through ${plural ? 'plural' : 'single'} managed binding`, async () => {
-    const originals = Array.from({length: plural ? 2 : 1}, () => ({
-      managedCaptureCapacity() {}, prepare() {}, ledgerCapacity() {},
-    }));
-    const profile = plural ? {sources: originals} : originals[0];
-    const issuedMetadata = new WeakMap(originals.map(original => [original, {}]));
-    const result = await publishLoadedSources(profile);
-    const execution = result.execution.sources ?? [result.execution];
-    assert.equal(result.publication.length, originals.length);
-    for (const [index, original] of originals.entries()) {
-      assert.notStrictEqual(execution[index], original);
-      assert.strictEqual(result.publication[index], original);
-      assert.strictEqual(issuedMetadata.get(result.publication[index]), issuedMetadata.get(original));
-    }
-  });
-}
 test('plural Source preparations forward one original parent and retain original methods', async () => {
   const checked = {}, parent = {}, quote = {}, log = [], prepared = [{}, {}];
   const originals = [0, 1].map(index => ({
@@ -552,79 +498,9 @@ test('DuckDB bound recovery keeps the original preparation and selected installa
   other.close();
 });
 
-function hostManagedSources(onCheck = () => {}, inputField = 'preparedProgram') {
-  let method;
-  visit(ast, node => {
-    if (node.type === 'Property' && node.method && node.key.name === 'bindManagedSources') method = node;
-  });
-  assert(method);
-  const runtime = {}, checkedProgram = {}, parent = {}, request = {}, preparedSource = {};
-  const record = {computeRuns: new WeakMap()}, originalInstallation = {};
-  let preparations = 0, capacities = 0;
-  const provider = {
-    managedCaptureCapacity() {},
-    async prepare(facts) {
-      assert.strictEqual(this, provider); assert.strictEqual(facts[inputField], checkedProgram);
-      preparations++; return preparedSource;
-    },
-    ledgerCapacity(value) {
-      assert.strictEqual(this, provider); assert.strictEqual(value, preparedSource);
-      capacities++; return {capacity: 'original-capacity'};
-    },
-  };
-  const bind = new Function('moon', 'record', 'originalInstallation', 'bindInstalledManagedSources', `
-    const clientOperationError=code=>Object.assign(new Error(code),{code});
-    const checked=value=>value;
-    return {${source.slice(method.start, method.end)}}.bindManagedSources;
-  `)(runtime, record, originalInstallation, bindInstalledManagedSources);
-  const selected = bind(runtime, provider);
-  const run = {runtime, prepared: checkedProgram, sourceProfile: selected, request, value: parent,
-    check(value, program, input) {
-      assert.strictEqual(this, runtime); assert.strictEqual(value, parent);
-      assert.strictEqual(program, checkedProgram); assert.strictEqual(input, request);
-      onCheck({record, run, checkedProgram});
-    }};
-  record.computeRuns.set(checkedProgram, run);
-  return {selected, checkedProgram, parent, preparedSource, run,
-    counts: () => ({preparations, capacities})};
-}
 
-test('Host Source current callback cannot retire or replace its original parent before preparation', async () => {
-  const changes = [
-    ({run}) => {run.closed = true;},
-    ({record, checkedProgram}) => {record.computeRuns.delete(checkedProgram);},
-    ({record, run, checkedProgram}) => {record.computeRuns.set(checkedProgram, {...run});},
-    ({run}) => {run.value = {};},
-    ({run}) => {run.runtime = {};},
-    ({run}) => {run.prepared = {};},
-    ({run}) => {run.sourceProfile = {};},
-  ];
-  for (const change of changes) {
-    const original = hostManagedSources(change);
-    await assert.rejects(original.selected.prepare({preparedProgram: original.checkedProgram}),
-      {code: 'ForeignInstalledSourcePreparation'});
-    assert.deepEqual(original.counts(), {preparations: 0, capacities: 0});
-  }
-});
 
-test('Host Source capacity lookup rechecks the original parent after its current callback', async () => {
-  let retire = false;
-  const original = hostManagedSources(({run}) => {if (retire) run.closed = true;});
-  const prepared = await original.selected.prepare({preparedProgram: original.checkedProgram});
-  assert.strictEqual(prepared, original.preparedSource);
-  assert.strictEqual(original.selected.ledgerCapacity(prepared).managedRun, original.parent);
-  assert.deepEqual(original.counts(), {preparations: 1, capacities: 1});
-  retire = true;
-  assert.throws(() => original.selected.ledgerCapacity(prepared), {code: 'ForeignInstalledSourcePreparation'});
-  assert.deepEqual(original.counts(), {preparations: 1, capacities: 1});
-});
 
-test('Host Source current callback preserves the original newly recorded failure before preparation', async () => {
-  const failure = new Error('OriginalCurrentFailure');
-  const original = hostManagedSources(({run}) => {run.failure = failure;});
-  await assert.rejects(original.selected.prepare({preparedProgram: original.checkedProgram}), error => error === failure);
-  assert.deepEqual(original.counts(), {preparations: 0, capacities: 0});
-});
 
 // This is the real selected Source wrapper, with explicit nominal Run/service
 // ports only. No second Ledger, physical reader or cleanup ACK is fabricated.
@@ -675,79 +551,10 @@ test('Source reader facts retain one frozen original Run and method receiver for
 // Same actual Host selector as the Pure controls above. The selected Effect
 // record carries its original bound Plan getter rather than a Pure check.
 // Explicit service ports only; not Resource funding or ordinary acceptance.
-test('Host Effect Source uses its original bound Plan getter without a Pure check', async () => {
-  const f = hostManagedSources();
-  const plan = {};
-  let reads = 0;
-  f.run.preparationKind = 'effect-plan';
-  f.run.operationPlan = plan;
-  delete f.run.check;
-  f.run.readPlan = function(parent, prepared, request) {
-    assert.strictEqual(this, f.run.runtime);
-    assert.strictEqual(parent, f.parent);
-    assert.strictEqual(prepared, f.checkedProgram);
-    assert.strictEqual(request, f.run.request);
-    reads++; return plan;
-  };
-  const source = await f.selected.prepare({preparedProgram: f.checkedProgram});
-  assert.strictEqual(source, f.preparedSource);
-  assert.equal(reads, 2, 'One getter before and one after the actual provider await');
-  assert.strictEqual(f.selected.ledgerCapacity(source).managedRun, f.parent);
-  assert.equal(reads, 3, 'One getter for the separate capacity read boundary');
-});
-
-for (const change of ['foreign-plan', 'replace-plan', 'replace-getter', 'replace-request', 'retire', 'failure']) {
-  test(`Host Effect Source refuses ${change} at the same Plan getter boundary`, async () => {
-    const f = hostManagedSources();
-    const plan = {}, failure = new Error('OriginalEffectCurrentFailure');
-    f.run.preparationKind = 'effect-plan'; f.run.operationPlan = plan;
-    delete f.run.check;
-    f.run.readPlan = function() {
-      if (change === 'replace-plan') f.run.operationPlan = {};
-      if (change === 'replace-getter') f.run.readPlan = () => plan;
-      if (change === 'replace-request') f.run.request = {};
-      if (change === 'retire') f.run.closed = true;
-      if (change === 'failure') f.run.failure = failure;
-      return change === 'foreign-plan' ? {} : plan;
-    };
-    await assert.rejects(f.selected.prepare({preparedEffect: f.checkedProgram}),
-      error => change === 'failure' ? error === failure
-        : error.code === 'ForeignInstalledSourcePreparation');
-    assert.deepEqual(f.counts(), {preparations: 0, capacities: 0});
-  });
-}
-
-test('Host Effect Source actual preparedEffect field retains the same Plan parent across provider await', async () => {
-  const f = hostManagedSources(() => {}, 'preparedEffect'), plan = {};
-  f.run.preparationKind = 'effect-plan'; f.run.operationPlan = plan;
-  delete f.run.check;
-  let reads = 0;
-  f.run.readPlan = () => {reads++; return plan;};
-  const original = await f.selected.prepare({preparedEffect: f.checkedProgram});
-  assert.strictEqual(original, f.preparedSource);
-  assert.equal(reads, 2);
-  assert.strictEqual(f.selected.ledgerCapacity(original).managedRun, f.parent);
-  assert.equal(reads, 3);
-  assert.deepEqual(f.counts(), {preparations: 1, capacities: 1});
-});
 
 
-test('explicit Effect Host selects the same installed Site for its existing managed Plan callback', () => {
-  let declaration;
-  visit(ast, node => {if (node.type === 'FunctionDeclaration' && node.id?.name === 'selectedInstalledEffect') declaration = node;});
-  assert(declaration);
-  const prepared = {}, compilation = {}, plan = {}, calls = [];
-  const original = Object.freeze({prepareManagedPlan() {return plan;}});
-  const select = new Function('installedEffect', 'effectInstallation', 'updateTargetOriginals',
-    'validateInstalledUpdateOwnerSelections', source.slice(declaration.start, declaration.end) + '\nreturn selectedInstalledEffect;')(
-    undefined, original, undefined, (installation, selections, actual) => {
-      assert.strictEqual(installation, original); assert.equal(selections, undefined);
-      assert.strictEqual(actual, prepared); calls.push('same-owner-selection');
-    });
-  assert.strictEqual(select({prepared, compilation}), original);
-  assert.deepEqual(calls, ['same-owner-selection']);
-  assert.strictEqual(original.prepareManagedPlan(), plan);
-});
+
+
 
 test('dispatch retains an unreturned original Source preparation after physical cleanup', () => {
   let returns = 0;

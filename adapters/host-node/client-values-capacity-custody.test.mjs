@@ -9,7 +9,6 @@ const moon = await import(process.env.ACTQL_TEST_COMMON_RUNTIME ?? new URL(
 import {runtimeCore} from '../host-common/runtime-core.mjs';
 import {fundedClientPreparation} from './funded-client-preparation.fixture.mjs';
 import {sourceFreeValuesPlan, sourceFreeValuesAdmissionEvidence} from './local-values-plan.mjs';
-import {connectEmbeddedLocal} from './embedded-local.mjs';
 
 const cid = digit => `sha256:${digit.repeat(64)}`;
 const program = JSON.parse(await readFile(new URL('./fixtures/read-121.program.json', import.meta.url), 'utf8'));
@@ -34,34 +33,7 @@ async function prepareRetainedProfile(t, valuesMaxRows) {
   return fundedClientPreparation(t, {moon, environment, valuesMaxRows, preparationPorts});
 }
 
-test('Embedded Local captures Values row selection once alongside the Host policy snapshot', async () => {
-  let reads = 0;
-  const installation = {
-    get valuesMaxRows() {
-      reads++;
-      if (reads !== 1) throw new Error('ValuesSelectionReadTwice');
-      return 121;
-    }, hostCapacityPolicy: null};
-  // Ordinary configuration is captured in its original own-field order.
-  // Select the row getter before the independently invalid policy so this
-  // case reaches that snapshot rather than stopping at the prior field.
-  // The independently invalid Host policy stops before opening resources.
-  // Its refusal must not be replaced by another read of the row selection.
-  const opening = connectEmbeddedLocal({mode: 'local', owner: 'local', installation});
-  assert.equal(reads, 1, 'the original selection is captured before initialization awaits');
-  await assert.rejects(opening,
-    {code: 'InvalidInstalledHostCapacityPolicy'});
-  assert.equal(reads, 1);
-});
 
-test('an earlier invalid Host policy refuses before a later Values selection is observed', async () => {
-  let reads = 0;
-  const installation = {hostCapacityPolicy: null,
-    get valuesMaxRows() { reads++; throw new Error('UnreachedValuesSelection'); }};
-  await assert.rejects(connectEmbeddedLocal({mode: 'local', owner: 'local', installation}),
-    {code: 'InvalidInstalledHostCapacityPolicy'});
-  assert.equal(reads, 0);
-});
 
 test('default Values capacity derives from input while an explicit insufficient ceiling rejects', async t => {
   const prepareStandard = await fundedClientPreparation(t, {moon, environment});

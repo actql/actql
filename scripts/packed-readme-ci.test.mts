@@ -4,12 +4,11 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import test from 'node:test';
 import {runInNewContext} from 'node:vm';
-import {readFile, writeFile, copyFile, symlink, unlink, readlink, mkdir, mkdtemp, readdir, rm, glob, lstat} from 'node:fs/promises';
+import {readFile, writeFile, copyFile, symlink, unlink, readlink, mkdir, mkdtemp, readdir, rm, lstat} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {execFileSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {join, dirname} from 'node:path';
-import {pathToFileURL} from 'node:url';
 import {parse} from 'yaml';
 import {parse as parseJavaScript} from 'acorn';
 import {packedRecordApprovalInvocation} from './record-approval-ci-input.mjs';
@@ -23,11 +22,6 @@ import {twoModelDealReviewFiles, twoModelWholeDealReviewFiles, twoModelJoinedWho
 import {projectTemplateFiles} from '../packages/native-cli/lib/project-template.mjs';
 import {createCommandEvidence, checkCommandEvidenceUpload} from './packed-query-evidence.mjs';
 import {nativeCoreScopedChildEnvironment} from './native-core-test-selection.mjs';
-import {projectFileStoreRows101, projectFileStoreMembers17,
-  projectFileStoreInventoryAcceptance} from './fixtures/project-file-store-inventory-cases.mjs';
-import {packedDependencyBoundaryCases, packedDependencyBoundaryPhases} from './packed-project-dependency-boundary.mjs';
-import {packedProjectFileStoreInventoryCases, packedProjectFileStoreInventoryPhases,
-  runPackedProjectFileStoreInventory} from './packed-project-file-store-inventory.mjs';
 import {readWholeResults, checkJoinedSourceRows, readJoinedWholeResults, assertRecordWorkflowWork} from '../adapters/host-node/fixtures/work-observation.fixture.mjs';
 
 import type {TestContext} from 'node:test';
@@ -63,7 +57,7 @@ type RunPhase = {phase: string; status?: string; completed?: boolean; exitCode?:
 type ReportCase = RunPhase & {case?: string; template?: string; variant?: string; mode?: string};
 type RowControls = {collection: ReportCase[]; projectFiles: ReportCase[]; cases: ReportCase[];
   account: ReportCase; acquiredSerialization: {complete: boolean}; controls: ReportCase[];
-  dependencyBoundaries: {complete: boolean; cases: ReportCase[]}; complete: boolean};
+  complete: boolean};
 type RunnerPreparation = {consumer: string; manifest?: unknown; manifestPath?: string};
 type RunnerSharedInput = {prepared: RunnerPreparation; root: string; repository: string; command: Command; cleanup: unknown[]};
 type RunnerReportInput = RunnerSharedInput & {report: RowControls};
@@ -72,8 +66,6 @@ type RunCollectionPhase = (input: {collection: string; command: Command; record:
 type InjectedRunnerPorts = Record<string, unknown> & {
   runAcquiredSerializationConsumer?(input: RunnerReportInput): unknown;
   runPackedAccountControls?(input: RunnerReportInput): unknown;
-  runPackedProjectFileStoreInventory?(input: RunnerReportInput): unknown;
-  runPackedDependencyBoundaries?(input: RunnerReportInput): unknown;
   runPackedModelControls?(input: RunnerRecordInput): unknown;
   runMockEffectControls?(input: RunnerRecordInput): unknown;
   runCollectionConsumer?(input: RunnerReportInput): unknown;
@@ -150,54 +142,9 @@ const explicitWork = (phase: string, variant = 'readme') => ({complete: true,
   sourceAcquisitionStarts: phase === 'capture' ? 2 : 0,
   modelCallStarts: phase === 'capture' ? variant === 'readme' ? 2 : 4 : 0,
   effectReplacementReturns: phase === 'approve' ? 2 : 0});
-const explicitDependencySuccess = async ({report}: {report: {cases: ReportCase[]; complete: boolean}}) => {
-  report.cases.push(...packedDependencyBoundaryCases.flatMap(selected =>
-    packedDependencyBoundaryPhases.map(phase => ({case: selected.case, phase, status: 'passed', completed: true}))));
-  report.complete = true;
-};
 const explicitStep = (phase: string, step: string) => ({phase, step, status: 'passed', timing: {
   startedAt: '2026-01-01T00:00:00.000Z', endedAt: '2026-01-01T00:00:00.001Z',
   wallNs: 1000000, cpuUserUs: 0, cpuSystemUs: 0, scope: 'Explicit test port, not a runtime measurement'}});
-
-test('README artifact retains bounded observations without signing originals or application state', async t => {
-  const root = await mkdtemp(join(tmpdir(), 'actql-readme-upload-'));
-  t.after(() => rm(root, {recursive: true, force: true}));
-  const upload = job.steps.find(step => step.name === 'Preserve actual functional outcomes and failures')!;
-  const prefix = '${{ runner.temp }}/client-readme-packed/';
-  const patterns = upload.with.path.trim().split('\n').map(path => {
-    assert(path.startsWith(prefix)); return path.slice(prefix.length);
-  });
-  const expected = [];
-  const privateFiles = [];
-  for (const selected of packedProjectFileStoreInventoryCases) {
-    const directory = `project-store-inventory/${selected.case}`;
-    for (const phase of ['capture', 'approve', 'saved']) {
-      for (const suffix of ['pending', 'observation']) {
-        expected.push(`${directory}/${selected.case}-${phase}.${suffix}.json`);
-      }
-    }
-    privateFiles.push(...['original.json', 'approval.json', 'state/ledger.sqlite',
-      'state/service-private.pem', 'source-data/input.pending.json',
-      'destination-data/output.observation.json'].map(path => `${directory}/${path}`));
-  }
-  for (const selected of packedDependencyBoundaryCases) {
-    const directory = `dependency-boundary/${selected.case}`;
-    for (const suffix of ['pending', 'observation', 'source-progress'])
-      expected.push(`${directory}/capture.${suffix}.json`);
-    privateFiles.push(...['original.json', 'approval.json', 'state/ledger.sqlite', 'operator-private.fixture']
-      .map(path => `${directory}/${path}`));
-  }
-  // These are path-selection fixtures, not runtime outcomes or credentials.
-  // The real fixture writes only its bounded report to these diagnostic names.
-  for (const path of [...expected, ...privateFiles]) {
-    await mkdir(dirname(join(root, path)), {recursive: true});
-    await writeFile(join(root, path), '{}\n');
-  }
-  const selected = [];
-  for await (const path of glob(patterns, {cwd: root})) selected.push(path);
-  assert.deepEqual(selected.sort(), expected.sort(),
-    'Keep bounded observations and both sides of FIRST-close without uploading signing originals, keys or Store state');
-});
 
 test('README call bounds come from authored joined rows and declared per-row Tasks rather than prior observations', () => {
   for (const template of ['churn-risk-mock', 'deal-review-mock']) {
@@ -352,19 +299,6 @@ test('record ordinary runner binds the exact selected fixture variant before the
       ...(mockVariant ? {ACTQL_RECORD_APPROVAL_REMOVE_PROGRAMS: '1'} : {}),
       ...(authoredCasePath === undefined ? {} : {ACTQL_RECORD_APPROVAL_MOCK_CASE: authoredCasePath})});
   }
-});
-
-test('record ordinary runner binds the staged HTTP case and preserves the independent Result scope', () => {
-  const application = '/own-fresh-consumer', authoredCasePath = `${application}/authored-case.json`;
-  const env = {ACTQL_RECORD_APPROVAL_HTTP_CASE: '/author/case.json',
-    ACTQL_RECORD_APPROVAL_RESULT_NAMES: '["main","authored_updates"]'};
-  const {files, options} = packedRecordApprovalInvocation({application, approvalConnector: 'kintone',
-    authoredCasePath, reject: true, env});
-  assert.deepEqual(files, ['scripts/fixtures/packed-kintone-approval.mjs']);
-  assert.equal(options.requireAllPassed, true);
-  assert.deepEqual(options.env, {...env, ACTQL_RECORD_APPROVAL_HTTP_CASE: authoredCasePath,
-    ACTQL_RECORD_APPROVAL_DECISION: 'rejected'});
-  assert.equal(env.ACTQL_RECORD_APPROVAL_HTTP_CASE, '/author/case.json');
 });
 
 test('Whole three-Source and binary JOIN evidence preserves failed commands and requires original nonzero qualification', async t => {
@@ -947,10 +881,6 @@ test('collection operation intervals retain actual monotonic and own-child CPU b
   }
 });
 
-function completedProjectFileStorePhases() {
-  return packedProjectFileStoreInventoryPhases.map(expected => ({...expected, completed: true, status: 'passed'}));
-}
-
 async function runnerFunctions(relative = './test-packed-readme-workflows.mjs') {
   const url = new URL(relative, import.meta.url);
   const source = await readFile(url, 'utf8');
@@ -962,7 +892,7 @@ async function runnerFunctions(relative = './test-packed-readme-workflows.mjs') 
       const runAcquiredSerializationConsumer: NonNullable<InjectedRunnerPorts['runAcquiredSerializationConsumer']> = async ({report}) => {
         report.acquiredSerialization.complete = true;
       };
-      ports = {runAcquiredSerializationConsumer, packedProjectFileStoreInventoryPhases, ...ports};
+      ports = {runAcquiredSerializationConsumer, ...ports};
     }
     const node = declarations.find(value => (value.id as {name: string}).name === name);
     assert(node, `Missing actual runner ${name}`);
@@ -1111,8 +1041,6 @@ test('independent normal consumers continue after collection and variant failure
     URL, checkoutState: () => before, execFileSync: () => 'b'.repeat(40), mkdir, join, writeFile,
     packedReadmeCases, packedCompositionCases, packedEffectControlCases,
     runPackedAccountControls: async ({report}) => {report.account.completed = true; report.account.status = 'passed';},
-    runPackedDependencyBoundaries: explicitDependencySuccess,
-    runPackedProjectFileStoreInventory: async ({report}) => {report.cases.push(...completedProjectFileStorePhases());},
     packedModelControlPhases, runPackedModelControls: async ({records}) => records.forEach(row => {row.completed = true; row.status = 'passed';}),
     runMockEffectControls: async ({records}) => records.forEach(record => {record.completed = true; record.status = 'passed';}),
     nodeBenchmarkFailure, execute: async () => assert.fail('No product command'),
@@ -1170,8 +1098,6 @@ test('each required Model composition is distinct from README three and cannot p
       URL, checkoutState: () => before, execFileSync: () => 'b'.repeat(40), mkdir, join, writeFile,
       packedReadmeCases, packedCompositionCases, packedEffectControlCases,
       runPackedAccountControls: async ({report}) => {report.account.completed = true; report.account.status = 'passed';},
-    runPackedDependencyBoundaries: explicitDependencySuccess,
-    runPackedProjectFileStoreInventory: async ({report}) => {report.cases.push(...completedProjectFileStorePhases());},
     packedModelControlPhases, runPackedModelControls: async ({records}) => records.forEach(row => {row.completed = true; row.status = 'passed';}),
       runMockEffectControls: async ({records}) => records.forEach(record => {record.completed = true; record.status = 'passed';}),
       nodeBenchmarkFailure,
@@ -1245,8 +1171,6 @@ test('failed shared package preparation records every dependent as unexecuted an
     checkoutState: () => before, execFileSync: () => 'b'.repeat(40), mkdir, join, writeFile,
     packedReadmeCases, packedCompositionCases, packedEffectControlCases,
     runPackedAccountControls: async ({report}) => {report.account.completed = true; report.account.status = 'passed';},
-    runPackedDependencyBoundaries: explicitDependencySuccess,
-    runPackedProjectFileStoreInventory: async ({report}) => {report.cases.push(...completedProjectFileStorePhases());},
     packedModelControlPhases, runPackedModelControls: async ({records}) => records.forEach(row => {row.completed = true; row.status = 'passed';}),
     runMockEffectControls: async ({records}) => records.forEach(record => {record.completed = true; record.status = 'passed';}),
     nodeBenchmarkFailure, execute: async () => assert.fail('No product command'),
@@ -1678,8 +1602,6 @@ test('required normal controls preserve original errors and cannot pass an unexe
     runProjectFileJoinConsumer: async ({report}) => report.projectFiles.forEach(row => row.completed = true),
     runReadmeCases: async ({report, cases = report.cases}) => cases.forEach(row => row.completed = true),
     runPackedAccountControls: async ({report}) => {report.account.completed = true; report.account.status = 'passed';},
-    runPackedDependencyBoundaries: explicitDependencySuccess,
-    runPackedProjectFileStoreInventory: async ({report}) => {report.cases.push(...completedProjectFileStorePhases());},
     packedModelControlPhases, runPackedModelControls: async ({records}) => records.forEach(row => {row.completed = true; row.status = 'passed';}),
     runMockEffectControls: async ({records}) => records.filter(row => row.mode !== 'publication-io-failure')
       .forEach(row => {row.completed = true; row.status = 'passed';}), verifyNodeBenchmarkPackages: async () => {}});
@@ -2588,8 +2510,6 @@ test('normal Project file JOIN cannot pass with an unexecuted capture or Saved',
         .forEach(row => {row.completed = true; row.status = 'passed';}),
       runReadmeCases: async ({report, cases = report.cases}) => cases.forEach(row => row.completed = true),
       runPackedAccountControls: async ({report}) => {report.account.completed = true; report.account.status = 'passed';},
-    runPackedDependencyBoundaries: explicitDependencySuccess,
-    runPackedProjectFileStoreInventory: async ({report}) => {report.cases.push(...completedProjectFileStorePhases());},
     packedModelControlPhases, runPackedModelControls: async ({records}) => records.forEach(row => {row.completed = true; row.status = 'passed';}),
       runMockEffectControls: async ({records}) => records.forEach(row => row.completed = true),
       verifyNodeBenchmarkPackages: async () => {}});
@@ -2897,8 +2817,6 @@ test('required Account and Source serialization consumers use the same artifact 
       fileURLToPath:()=>repository,URL,checkoutState:()=>before,execFileSync:()=>'b'.repeat(40),mkdir,join,writeFile,
       packedReadmeCases,packedCompositionCases,packedEffectControlCases,nodeBenchmarkFailure,
       execute:async()=>assert.fail('No product command'),prepareHealthPackages:async()=>prepared,
-      runPackedDependencyBoundaries: explicitDependencySuccess,
-      runPackedProjectFileStoreInventory: async ({report}) => {report.cases.push(...completedProjectFileStorePhases());},
     packedModelControlPhases, runPackedModelControls: async ({records}) => records.forEach(row => {row.completed = true; row.status = 'passed';}),
       async runPackedAccountControls(options) {
         calls.push('account'); checkOptions(options); assert(Array.isArray(options.cleanup));
@@ -2938,8 +2856,6 @@ test('required Model controls use the same artifact and every phase must complet
       packedModelControlPhases, nodeBenchmarkFailure, execute: async () => assert.fail('No product command'),
       prepareHealthPackages: async () => prepared,
       runPackedAccountControls: async ({report}) => {report.account.completed = true;},
-      runPackedDependencyBoundaries: explicitDependencySuccess,
-      runPackedProjectFileStoreInventory: async ({report}) => {report.cases.push(...completedProjectFileStorePhases());},
       async runPackedModelControls(options) {
         calls++; assert.strictEqual(options.prepared, prepared); assert.equal(options.repository, repository);
         assert.equal(options.root, output); assert.equal(typeof options.command, 'function');
@@ -2961,186 +2877,6 @@ test('required Model controls use the same artifact and every phase must complet
     assert.equal(calls, 1);
     assert.equal(JSON.parse(await readFile(join(output, 'summary.json'), 'utf8')).complete, mode === 'passed');
   }
-});
-
-test('required packed File boundaries reject missing, failed or duplicate phases on the same artifact', async t => {
-  for (const mode of ['passed', 'failed', 'unexecuted', 'partial', 'duplicate', 'missing-approve']) {
-    const {root, consumer} = await scratch(t), output = join(root, 'out'), load = await runnerFunctions();
-    const before = {clean: true, revision: 'a'.repeat(40)}, prepared = {consumer, manifest: {}, manifestPath: '/same-normal'};
-    const primary = new Error('OriginalFileControlFailure'); let calls = 0;
-    const run = load('runPackedReadmeWorkflows', {assert, isAbsolute: value => value.startsWith('/'),
-      process: {env: {ACTQL_PACKED_CLIENT_PACKAGES: '/same-normal'}, version: 'explicit-test'},
-      fileURLToPath: () => repository, URL, checkoutState: () => before, execFileSync: () => 'b'.repeat(40),
-      mkdir, join, writeFile, packedReadmeCases, packedCompositionCases, packedEffectControlCases,
-      packedModelControlPhases, nodeBenchmarkFailure, execute: async () => assert.fail('No product command'),
-      prepareHealthPackages: async () => prepared,
-      runPackedAccountControls: async ({report}) => {report.account.completed = true;},
-      runPackedModelControls: async ({records}) => records.forEach(row => {row.completed = true; row.status = 'passed';}),
-      runPackedDependencyBoundaries: explicitDependencySuccess,
-      async runPackedProjectFileStoreInventory(options) {
-        calls++; assert.strictEqual(options.prepared, prepared); assert.equal(options.repository, repository);
-        assert.equal(options.root, join(output, 'project-store-inventory')); assert.equal(typeof options.command, 'function');
-        assert(Array.isArray(options.cleanup));
-        if (mode === 'failed') throw primary;
-        if (mode === 'unexecuted') return;
-        const cases = completedProjectFileStorePhases();
-        if (mode === 'partial') cases.pop();
-        if (mode === 'duplicate') cases[3] = {...cases[0]!};
-        if (mode === 'missing-approve') cases[1] = {...cases[0]!};
-        options.report.cases.push(...cases);
-      },
-      runCollectionConsumer: async ({report}) => report.collection.forEach(row => {row.completed = true;}),
-      runProjectFileJoinConsumer: async ({report}) => report.projectFiles.forEach(row => {row.completed = true;}),
-      runReadmeCases: async ({report, cases = report.cases}) => cases.forEach(row => {row.completed = true;}),
-      runMockEffectControls: async ({records}) => records.forEach(row => {row.completed = true;}),
-      verifyNodeBenchmarkPackages: async () => {}});
-    if (mode === 'passed') assert.equal((await run(output)).complete, true);
-    else await assert.rejects(run(output), error => mode === 'failed' ? error === primary : (error as FixtureError).code === 'ERR_ASSERTION');
-    assert.equal(calls, 1);
-    assert.equal(JSON.parse(await readFile(join(output, 'summary.json'), 'utf8')).complete, mode === 'passed');
-  }
-});
-
-test('required dependency restoration cannot pass an unexecuted consumer and retains its original failure', async t => {
-  for (const mode of ['passed', 'failed', 'unexecuted']) {
-    const {root, consumer} = await scratch(t), output = join(root, 'out'), load = await runnerFunctions();
-    const before = {clean: true, revision: 'a'.repeat(40)}, prepared = {consumer, manifest: {}, manifestPath: '/same-normal'};
-    const primary = new Error('OriginalDependencyFailure'); let calls = 0;
-    const run = load('runPackedReadmeWorkflows', {assert, isAbsolute: value => value.startsWith('/'),
-      process: {env: {ACTQL_PACKED_CLIENT_PACKAGES: '/same-normal'}, version: 'explicit-test'},
-      fileURLToPath: () => repository, URL, checkoutState: () => before, execFileSync: () => 'b'.repeat(40),
-      mkdir, join, writeFile, packedReadmeCases, packedCompositionCases, packedEffectControlCases,
-      packedModelControlPhases, nodeBenchmarkFailure, execute: async () => assert.fail('No product command'),
-      prepareHealthPackages: async () => prepared,
-      runPackedAccountControls: async ({report}) => {report.account.completed = true;},
-      runPackedModelControls: async ({records}) => records.forEach(row => {row.completed = true; row.status = 'passed';}),
-      runPackedProjectFileStoreInventory: async ({report}) => {report.cases.push(...completedProjectFileStorePhases());},
-      async runPackedDependencyBoundaries(options) {
-        calls++; assert.strictEqual(options.prepared, prepared); assert.equal(options.repository, repository);
-        assert.equal(options.root, join(output, 'dependency-boundary')); assert.equal(typeof options.command, 'function');
-        if (mode === 'failed') throw primary;
-        if (mode === 'passed') await explicitDependencySuccess(options);
-      },
-      runCollectionConsumer: async ({report}) => report.collection.forEach(row => {row.completed = true;}),
-      runProjectFileJoinConsumer: async ({report}) => report.projectFiles.forEach(row => {row.completed = true;}),
-      runReadmeCases: async ({report, cases = report.cases}) => cases.forEach(row => {row.completed = true;}),
-      runMockEffectControls: async ({records}) => records.forEach(row => {row.completed = true;}),
-      verifyNodeBenchmarkPackages: async () => {}});
-    if (mode === 'passed') assert.equal((await run(output)).complete, true);
-    else await assert.rejects(run(output), error => mode === 'failed' ? error === primary : (error as FixtureError).code === 'ERR_ASSERTION');
-    assert.equal(calls, 1);
-    const summary: RunReport = JSON.parse(await readFile(join(output, 'summary.json'), 'utf8'));
-    assert.equal(summary.complete, mode === 'passed');
-    assert(summary.cases.every(row => row.completed), 'Independent README consumers still execute after this refusal');
-  }
-});
-
-test('File inventory capture keeps finite functional headroom inside the original bounded child', async t => {
-  const timeout = projectFileStoreInventoryAcceptance.captureTimeoutMs;
-  assert(Number.isSafeInteger(timeout) && timeout > 0);
-  const {root} = await scratch(t), consumer = join(root, 'consumer');
-  await mkdir(join(consumer, 'node_modules'), {recursive: true});
-  const primary = new Error('Explicit command-port refusal');
-  const report: Parameters<typeof runPackedProjectFileStoreInventory>[0]['report'] = {cases: []}, cleanup: unknown[] = [];
-  let commands = 0;
-  await assert.rejects(runPackedProjectFileStoreInventory({prepared: {consumer} as Parameters<typeof runPackedProjectFileStoreInventory>[0]['prepared'],
-    root: join(root, 'file-inventory'), repository, report, cleanup,
-    verifyPreparedPackages: async () => {},
-    command: async (_executable, args, options) => {
-      commands++;
-      assert.equal(args[1], 'capture');
-      assert(Number.isSafeInteger(options.timeout) && options.timeout > timeout,
-        'The child leaves finite time for open, original functional wait and first close');
-      const copied = await import(pathToFileURL(join(options.cwd,
-        'scripts/fixtures/project-file-store-inventory-cases.mjs')) as unknown as string) as typeof import('./fixtures/project-file-store-inventory-cases.mjs');
-      assert.deepEqual(copied.projectFileStoreInventoryAcceptance, projectFileStoreInventoryAcceptance);
-      throw primary;
-    }}), error => error === primary);
-  assert.equal(commands, 1);
-  assert.equal(report.cases![0].completed, false);
-  assert.equal(report.cases![0].status, 'failed');
-  assert.deepEqual(cleanup, []);
-});
-
-test('File inventory phase oracle requires three cold processes and no completed work replay', async () => {
-  const {assertPackedProjectFileStorePhase: check} = await import('./packed-project-file-store-inventory.mjs');
-  const selected = {case: 'rows101', writes: 101, definitions: 1, rows: 101,
-    sourceAcquisitions: 1, sourceAttempts: 101};
-  const phase = 'approve', ref = {runDefinitionCid: 'same-original'};
-  const sourceAcquisitionEvidence = {receipts: 1, attempts: 101,
-    capturedRunCid: 'sha256:' + 'a'.repeat(64), snapshotCid: 'sha256:' + 'b'.repeat(64)};
-  const before = {case: selected.case, phase: 'capture', pid: 101, ref, runId: 'run',
-    checkpointId: 'checkpoint', checkpointCid: 'sealed-checkpoint', sourceAttempts: 101,
-    sourceAcquisitionEvidence};
-  const actual = {case: selected.case, phase, pid: 202, ref, runId: 'run',
-    checkpointId: 'checkpoint', checkpointCid: 'sealed-checkpoint', complete: true,
-    submits: 0, approvals: 1, successfulStores: 101, memberPreviews: 1, newEffectCommits: 101,
-    modelAttempts: 0, workObservation: {complete: true, modelCallStarts: 0,
-      sourceAcquisitionStarts: 0, totals: {modelCallStarts: 0, sourceAcquisitionStarts: 0}},
-    sourceStarts: 0, sourceAttempts: 101, newSourceAttempts: 0, sourceAcquisitionEvidence,
-    rows: Array.from({length: 101}, (_, key) => ({key})), targets: Array.from({length: 101}, (_, key) => ({key})),
-    requestMemory: {retainedBytes: 536870912, executionBytes: 536870912},
-    firstClose: 'returned', firstCloseCalls: 1, aliveScopedFD: {before: 0, after: 0}, cleanup: [],
-    originalInputsAndProgramAbsent: true, zeroWritesBeforeApproval: true};
-  const original = {captureComplete: true, approveComplete: true, capturePid: 101, approvePid: 202,
-    ref, checkpointId: 'checkpoint', runId: 'run', checkpoint: {checkpointCid: 'sealed-checkpoint'},
-    rows: actual.rows, targets: actual.targets, ledger: {receipts: Array(101).fill({})}};
-  const run = (row = actual, prior = [before]) => check({selected, phase, actual: row,
-    pid: row.pid, original, previous: prior} as unknown as Parameters<typeof check>[0]);
-  run();
-  const mutations: ((row: typeof actual & {ref: object}) => unknown)[] = [row => row.pid = 101, row => row.submits++, row => row.approvals = 0,
-    row => row.newEffectCommits++, row => row.sourceStarts = 1,
-    row => row.workObservation.sourceAcquisitionStarts = 1,
-    row => row.workObservation.complete = false, row => row.workObservation.modelCallStarts++,
-    row => row.workObservation.totals.sourceAcquisitionStarts++,
-    row => row.modelAttempts++, row => row.newSourceAttempts++, row => row.sourceAttempts--,
-    row => row.sourceAcquisitionEvidence.attempts--,
-    row => row.sourceAcquisitionEvidence.snapshotCid = 'sha256:' + 'c'.repeat(64),
-    row => row.firstCloseCalls++,
-    row => row.firstClose = 'pending', row => row.aliveScopedFD.after++, row => (row as {ref: object}).ref = {},
-    row => row.checkpointCid = 'foreign', row => row.rows.pop(), row => row.targets.pop(),
-    row => row.originalInputsAndProgramAbsent = false];
-  for (const mutate of mutations) {
-    const row = structuredClone(actual); mutate(row); assert.throws(() => run(row));
-  }
-  assert.throws(() => run(actual, []), 'Missing capture cannot become successful approval');
-  const saved = {...structuredClone(actual), phase: 'saved', pid: 303, approvals: 0,
-    newEffectCommits: 0};
-  const savedCheck = (row = saved, prior = [before, actual]) => check({selected, phase: 'saved',
-    actual: row, pid: row.pid, original, previous: prior} as unknown as Parameters<typeof check>[0]);
-  savedCheck();
-  assert.throws(() => savedCheck({...saved, pid: 202}));
-  assert.throws(() => savedCheck(saved, [before]));
-  assert.throws(() => savedCheck({...saved, targets: saved.targets.toReversed()}));
-});
-
-test('File inventory uses independent per-key bytes across shuffled inputs and member definitions', async t => {
-  const authored = projectFileStoreRows101() as Omit<ReturnType<typeof projectFileStoreRows101>, 'inputs' | 'expectedFiles'> & {inputs: {path: string}[]; expectedFiles: {path: string; body: string}[]};
-  assert.equal(authored.inputs.length, 101);
-  assert.notDeepEqual(authored.inputs.map(row => row.path), authored.expectedFiles.map(row => row.path));
-  assert.equal(new Set(authored.expectedFiles.map(row => row.body)).size, 101);
-  const members = projectFileStoreMembers17() as Omit<ReturnType<typeof projectFileStoreMembers17>, 'expectedFiles'> & {expectedFiles: {path: string; body: string}[]}, program = JSON.parse(members.source);
-  const destinations = (Object.values(program.stages[0].effects) as {command: {input: {path: {literal: string}}}}[]).map(value => value.command.input.path.literal);
-  assert.notDeepEqual(destinations, members.expectedFiles.map(row => row.path));
-  assert.deepEqual(destinations.toSorted(), members.expectedFiles.map(row => row.path).toSorted());
-  const load = await runnerFunctions('./fixtures/packed-project-file-store-inventory.mjs');
-  const digest = (bytes: string | Uint8Array) => 'sha256:' + createHash('sha256').update(bytes).digest('hex');
-  const checkRows = load('assertProjectFileStoreRows', {assert, Buffer, digest});
-  const rows = authored.expectedFiles.toReversed().map(file => ({path: file.path,
-    size_bytes: Buffer.byteLength(file.body), content: {metadata: {content_cid: digest(Buffer.from(file.body))}}}));
-  checkRows(rows, authored, 'rows101');
-  const swapped = structuredClone(rows); [swapped[0].content, swapped[1].content] = [swapped[1].content, swapped[0].content];
-  assert.throws(() => checkRows(swapped, authored, 'rows101'));
-  const duplicate = structuredClone(rows); duplicate[0] = duplicate[1];
-  assert.throws(() => checkRows(duplicate, authored, 'rows101'));
-  const {root} = await scratch(t), destination = join(root, 'destination'); await mkdir(destination);
-  const expected = authored.expectedFiles.slice(0, 2);
-  for (const file of expected) await writeFile(join(destination, file.path), file.body);
-  const checkTargets = load('assertProjectFileStoreTargets', {assert, Buffer, readdir, readFile, join, digest,
-    generation: async (path: string) => ({testPath: path})});
-  assert.equal((await checkTargets(expected, destination)).length, 2);
-  await writeFile(join(destination, expected[0].path), expected[1].body);
-  await assert.rejects(checkTargets(expected, destination));
 });
 
 test('plural Mock collector keeps the first original failed child and never starts approval or recovery', async t => {

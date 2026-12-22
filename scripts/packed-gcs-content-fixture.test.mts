@@ -40,7 +40,7 @@ test('staging refuses a consumer inside its source checkout', async t => {
 test('staging refuses unlisted product-source imports rather than bundling a fallback', async t => {
   const value = await fixture(t);
   await writeFile(join(value.repository, packedGcsFixtureInputs[0]),
-    'import "../../adapters/host-node/embedded-local.mjs";\n');
+    'import "../../adapters/host-node/installed-row-effect.mjs";\n');
   await assert.rejects(stagePackedGcsFixture(value), /UndeclaredPackedGcsImport/u);
 });
 test('staging refuses symlinked authored input', async t => {

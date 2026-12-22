@@ -18,8 +18,6 @@ import {prepareHealthPackages, mockWorkflowMetrics, execute} from './health-moni
 import {packedEffectControlCases, runMockEffectControls} from './packed-mock-effect-controls.mjs';
 import {runPackedAccountControls} from './packed-account-controls.mjs';
 import {packedModelControlPhases, runPackedModelControls} from './packed-model-controls.mjs';
-import {packedProjectFileStoreInventoryPhases, runPackedProjectFileStoreInventory} from './packed-project-file-store-inventory.mjs';
-import {runPackedDependencyBoundaries} from './packed-project-dependency-boundary.mjs';
 import {verifyNodeBenchmarkPackages, nodeBenchmarkFailure} from './node-benchmark-evidence.mjs';
 
 type Prepared = Awaited<ReturnType<typeof prepareHealthPackages>>;
@@ -70,8 +68,6 @@ type RunReport = {
   account: NonNullable<Parameters<typeof runPackedAccountControls>[0]['report']['account']>;
   model: Parameters<typeof runPackedModelControls>[0]['records'];
   controls: Parameters<typeof runMockEffectControls>[0]['records'];
-  fileInventory: NonNullable<Parameters<typeof runPackedProjectFileStoreInventory>[0]['report']>;
-  dependencyBoundaries: NonNullable<Parameters<typeof runPackedDependencyBoundaries>[0]['report']> & {complete: boolean};
   manifest?: Prepared['manifest']; complete: boolean; failures?: Failure[]; failure?: Failure;
   cleanup?: Failure[];
 } & Record<string, unknown>;
@@ -668,8 +664,7 @@ export async function runPackedReadmeWorkflows(root: string) {
     collection: ['budget', 'memory-recovery', 'work-recovery', 'accepted-memory-recovery', 'capture', 'saved', 'large-row-capture', 'large-row-saved'].map((phase): CollectionRecord => ({phase: phase as CollectionPhase, completed: false, status: 'unexecuted',
       unexecutedReason: phase === 'saved' ? 'Requires completed original 100000 Result, matching handoff and FIRST close'
         : phase === 'large-row-saved' ? 'Requires both original large Results, SQL removal and FIRST close' : 'Requires verified normal packages'})),
-    fileInventory: {cases: []}, acquiredSerialization: {complete: false},
-    dependencyBoundaries: {cases: [], complete: false},
+    acquiredSerialization: {complete: false},
     account: {completed: false, status: 'unexecuted', unexecutedReason: 'Requires verified normal packages'},
     model: packedModelControlPhases.map(phase => ({phase, completed: false, status: 'unexecuted',
       unexecutedReason: 'Requires the same verified normal packages and original capture'})),
@@ -682,7 +677,7 @@ export async function runPackedReadmeWorkflows(root: string) {
     compositions: packedCompositionCases.map(selected => ({...selected, completed: false, status: 'unexecuted',
       unexecutedReason: 'Requires verified unchanged normal packages and matching composition fixture'})),
     complete: false, performanceAcceptance: false,
-    qualification: 'Same normal artifact, fresh state per variant; functional once each, not a latency verdict'};
+    qualification: 'Same normal artifact; README workflows, compositions, collection, Account, Model and Effect controls, Project file joins and acquired serialization'};
   const command: Command = (cmd, args, options) => execute(cmd, args, {...options, raw});
   let prepared: Prepared | undefined;
   const failures: unknown[] = [], cleanup: unknown[] = [];
@@ -696,13 +691,6 @@ export async function runPackedReadmeWorkflows(root: string) {
     catch (error) {failures.push(error);}
     try {await runPackedModelControls({prepared, root, repository, command, records: report.model, failures});}
     catch (error) {failures.push(error);}
-    try {await runPackedProjectFileStoreInventory({prepared, root: join(root, 'project-store-inventory'),
-      repository, command, report: report.fileInventory, cleanup});}
-    catch (error) {failures.push(error);}
-    try {
-      await runPackedDependencyBoundaries({prepared, root: join(root, 'dependency-boundary'),
-        repository, command, report: report.dependencyBoundaries, cleanup});
-    } catch (error) {failures.push(error);}
     try {
       await runProjectFileJoinConsumer({prepared, root, repository, command, report, cleanup});
     } catch (error) {failures.push(error);}
@@ -713,12 +701,6 @@ export async function runPackedReadmeWorkflows(root: string) {
     await runReadmeCases({prepared, root, repository, command, report, failures, cases: report.compositions});
     await runMockEffectControls({prepared, root, repository, command, records: report.controls, failures});
     report.complete = failures.length === 0 && report.account.completed && report.acquiredSerialization.complete &&
-      report.dependencyBoundaries.complete &&
-      report.fileInventory.cases.length === packedProjectFileStoreInventoryPhases.length &&
-      packedProjectFileStoreInventoryPhases.every((expected, index) => {
-        const row = report.fileInventory.cases[index]!;
-        return row.completed && row.status === 'passed' && row.case === expected.case && row.phase === expected.phase;
-      }) &&
       report.model.every(row => row.completed && row.status === 'passed') && report.collection.every(row => row.completed ||
         row.unexecutedReason?.startsWith('Known limit: ') === true) &&
       report.projectFiles.every(row => row.completed) &&

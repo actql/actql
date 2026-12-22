@@ -1,5 +1,4 @@
-// Consumer-only release acceptance. All business oracles and child watchdogs
-// belong to the existing README and File inventory orchestrators.
+// Consumer-only release acceptance using the existing README workflow oracles and child watchdogs.
 import assert from 'node:assert/strict';
 import {mkdir, readFile, writeFile, readdir, lstat} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
@@ -17,7 +16,6 @@ import {releaseInstallSelection, publicConsumerEnvironment, publicInstallCommand
   verifyPublicConsumer, verifyPublicNodeReleaseBinding, publicNpmRegistry} from './release-public-install.mjs';
 import {observeNpmPackageRelease} from './release-registry-observation.mjs';
 import {mockWorkflowMetrics, execute} from './health-monitor-adapters.mjs';
-import {runPackedProjectFileStoreInventory} from './packed-project-file-store-inventory.mjs';
 
 type Args = Parameters<typeof releaseInstallSelection>[0];
 type CommandOptions = NonNullable<Parameters<typeof execute>[2]>;
@@ -27,8 +25,6 @@ type CommandRecord = Partial<CommandResult> & {command: string; args: readonly s
   cwd: string | undefined; name: string | undefined; error?: Failure};
 type WorkflowRecord = {template: string; variant: 'readme'; completed: boolean; error?: Failure;
   metric?: Parameters<Parameters<typeof mockWorkflowMetrics>[0]['onMetric']>[0]};
-type InventoryOptions = Parameters<typeof runPackedProjectFileStoreInventory>[0];
-type Installation = Parameters<NonNullable<InventoryOptions['verifyPreparedPackages']>>[0];
 type InstalledPackage = {version?: string; integrity?: string; link?: boolean; resolved: string;
   dependencies?: Record<string, string>};
 const failureDetails = (error: unknown) => {
@@ -83,17 +79,16 @@ export async function runReleaseReadmeAcceptance(args: Args) {
   if (isPublic) assert.equal(hash(manifestBytes), selection.manifestSha256);
   const releaseSetBinding = isPublic ? await verifyPublicNodeReleaseBinding(selection) : null;
   const scratch = await createOwnedScratch({parent: tmpdir(), prefix: 'actql-release-readme-',
-    label: 'Fixed public Node README and File inventory consumer', preserve: true});
+    label: 'Fixed public Node README consumer', preserve: true});
   const root = scratch.path, consumer = join(root, 'consumer'), raw = join(root, 'raw');
   const prepared = {consumer, manifest, manifestPath: join(directory, 'release.json')};
   const records: CommandRecord[] = [], workflows: WorkflowRecord[] = [], failures: unknown[] = [], cleanup: unknown[] = [];
-  const fileInventory: NonNullable<InventoryOptions['report']> = {cases: []};
   const publicObservations: Awaited<ReturnType<typeof observeNpmPackageRelease>>[] = [];
   const payloadObservations: Awaited<ReturnType<typeof verifyPreparedPackages>>[] = [];
   let registry: Awaited<ReturnType<typeof openReleaseTestRegistry>> | undefined;
   let transport: Awaited<ReturnType<typeof stageOrdinaryParityTransport>> | undefined;
   let primary: unknown, verifiedInstall = false;
-  async function verifyPreparedPackages(value: Installation) {
+  async function verifyPreparedPackages(value: typeof prepared) {
     assert.strictEqual(value, prepared);
     assert.deepEqual(await verifyPackageRelease(directory), manifest, 'Original release cohort changed');
     assert.deepEqual(await readFile(join(directory, 'release.json')), manifestBytes);
@@ -186,10 +181,6 @@ export async function runReleaseReadmeAcceptance(args: Args) {
         record.completed = true;
       } catch (error) {record.error = failureDetails(error); failures.push(error);}
     }
-    try {
-      await runPackedProjectFileStoreInventory({prepared, root: join(root, 'file-inventory'), repository,
-        command, report: fileInventory, cleanup, verifyPreparedPackages});
-    } catch (error) {failures.push(error);}
     if (failures.length) throw new AggregateError(failures, 'ReleaseReadmeAcceptanceFailed');
   } catch (error) {primary = error;}
   finally {
@@ -197,8 +188,8 @@ export async function runReleaseReadmeAcceptance(args: Args) {
     if (isPublic) {try {await observePublic(selection.manifestSha256); if (selection.releaseSet) await verifyPublicNodeReleaseBinding(selection);} catch (error) {primary ??= error;}}
     try {await registry?.close();} catch (error) {primary ??= error;}
     try {assert.deepEqual(await verifyPackageRelease(directory), manifest); assert.deepEqual(checkoutState(repository), source);} catch (error) {primary ??= error;}
-    const recipePaths = ['scripts/test-package-release-readme.mts', 'scripts/packed-project-file-store-inventory.mjs',
-      'scripts/health-monitor-adapters.mjs', 'scripts/fixtures/packed-project-file-store-inventory.mjs',
+    const recipePaths = ['scripts/test-package-release-readme.mts',
+      'scripts/health-monitor-adapters.mjs',
       'adapters/host-node/fixtures/mock-project-effect-public.mjs',
       'adapters/host-node/fixtures/mock-project-effect-protocol.fixture.mjs'];
     const fixtureRecipes = await Promise.all(recipePaths.map(async path => ({path, sha256: hash(await readFile(join(repository, path)))})));
@@ -210,10 +201,10 @@ export async function runReleaseReadmeAcceptance(args: Args) {
         publicObservations.every(value => value.observations.every(item => item.state === 'present'))
         ? 'exact-original-bytes-observed-anonymously' : 'not-confirmed',
       publicObservations, payloadObservations, registryRequests: registry?.requested ?? [],
-      fixtureRecipes, workflows, fileInventory, records,
+      fixtureRecipes, workflows, records,
       cleanup: cleanup.map(failureDetails),
       primary: primary ? failureDetails(primary) : null,
-      scope: 'Existing README2 and File101/17 capture/approve/fresh Saved lifecycle; original watchdogs and512MiB. Full interface/type/SDK-alone acceptance is separate.',
+      scope: 'Fixed-release churn-risk-mock and deal-review-mock README workflows through capture, approval and cold Saved reads',
       performanceAcceptance: false};
     await writeFile(selection.receiptPath, JSON.stringify(report, null, 2) + '\n', {flag: 'wx'});
     if (primary === undefined) scratch.passed();

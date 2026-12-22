@@ -1,12 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {userInfo} from 'node:os';
 import {mkdtemp, readFile, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {closeFixtureClient, withFixtureClientCleanup} from './client-cleanup.mjs';
-import {shortQueryAuthorization} from './run-revision-assertions.mjs';
 import {stageShortQueryFixtures} from '../packed-fixture-support.mjs';
 
 const pending = () => Object.assign(new Error('ClientCleanupPending'),
@@ -108,19 +106,5 @@ test('external short-query staging follows actual relative imports and preserves
     const source = name === 'short-queries.mjs' ? 'packed-short-queries.mjs' : name;
     assert.deepEqual(await readFile(join(destination, name)),
       await readFile(join(repository, 'scripts/fixtures', source)));
-  }
-});
-
-
-test('short-query fixture keeps Host reads separate from its selected write and delegation outcome', async () => {
-  for (const selected of ['allow', 'delegate'] as const) {
-    const value = shortQueryAuthorization(selected), account = JSON.parse(value.value.accountConfiguration) as {entries: {entry_id: string; outcome: string; operation: unknown}[]};
-    assert.equal(value.count(), 0);
-    assert.deepEqual(account.entries.map(entry => entry.entry_id), ['owner-read', 'write']);
-    const [read, write] = account.entries;
-    assert.deepEqual(read, {entry_id: 'owner-read', outcome: 'allow',
-      principal: {any_of: [userInfo().username]}, connection: {any_of: ['actql-remote-host']},
-      resource: {any_of: ['result/answer', 'result/main', 'result/named', 'run']}, operation: {any_of: ['read']}, exclusions: []});
-    assert.equal(write.outcome, selected); assert.deepEqual(write.operation, {any_of: ['write']});
   }
 });

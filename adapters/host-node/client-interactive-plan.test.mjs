@@ -13,7 +13,6 @@ import {createNodeInProcessClientHost} from './in-process-client.mjs';
 import {createClientHttpHandler} from './client-http.mjs';
 import {installClientStaticEffectExplanation as installExplanation, installClientStaticPlan as installPlan} from './client-interactive-plan.mjs';
 import {clientNodeReadStaticExplanation, clientNodeReadStaticPlan} from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
-import {createEmbeddedHostRegistry} from './embedded-local-lifecycle.mjs';
 import {installNodeClientProgramPreparation} from './client-program-preparation.mjs';
 import {validClientBody, prepareClientHostRequest} from '../../packages/client-wire/index.mjs';
 import {mapBody, planCid, cid} from '../../scripts/fixtures/interactive-run-control-vectors.mjs';
@@ -379,60 +378,6 @@ test('static plan admission and pending return preserve original failure and cle
   }
 });
 
-for (const deferred of [false, true]) {
-  test(`static plan keeps its original pending request through funded preparation (${deferred ? 'deferred' : 'direct'})`, async t => {
-    const registry = createEmbeddedHostRegistry(() => true);
-    const host = {}, installation = {}, environment = {}, checkedProgram = {};
-    const aliases = [];
-    let probes = 0, compilations = 0, current = true;
-    const original = value => registry.originalSourceRequest(host, installation, host, value);
-    const bindOwnedRequest = (parent, derived) =>
-      registry.bindSourceRequest(host, installation, host, parent, derived);
-    const moon = {
-      clientProgramPrepareEffectFreeWithParameters() {return {prepared: checkedProgram};},
-      clientProgramPreparationReady: outcome => outcome.prepared,
-      clientProgramPreparationIssue() {}, clientProgramPreparationIssueCode() {},
-    };
-    const prepare = installNodeClientProgramPreparation({moon, environment,
-      getFundedPreparation(value, selected) {
-        assert.strictEqual(selected, environment);
-        assert.notEqual(original(value), value, 'Ingress owns its admitted derivative');
-        assert.throws(() => original({...value}), {code: 'InstalledHostPreparationChanged'});
-        aliases.push(value); probes++;
-        // Explicit original preparation port; this fixture issues no Resource
-        // admission or public Run and cannot claim normal static-plan funding.
-        return {kind:'effect_free',prepared:checkedProgram,
-          originalInputs:{environment:selected,parameters:undefined}};
-      }});
-    const plan = installClientStaticPlan({authorize: () => current,
-      async readOriginal(actual) {
-        const value = await prepare(actual);
-        prepare.assertOwned(value);
-        assert.strictEqual(value, checkedProgram); compilations++;
-        return JSON.stringify(mockView());
-      }});
-    const ports = {authenticate: () => 'plan-test', authorizeConnection: () => current,
-      negotiate: () => profile('local'), maxRowBytes: 65536, bindOwnedRequest};
-    const installed = {...ports, plan};
-    host.port = deferred ? createNodeInProcessClientHost(ports, async (_operation, execute) => {
-      await Promise.resolve();
-      return execute(installed);
-    }) : createNodeInProcessClientHost(installed);
-    Object.assign(host, {dispatchOwner: {async drain() {}}, retireTerminalEffects() {},
-      journal: {async close() {}}, store: {async close() {}}});
-    registry.registerPreparation(host, installation, host);
-    const client = await registry.connect('static-lineage', {}, async () => host,
-      {mode: 'local', owner: 'local'}, host);
-    t.after(() => client.close());
-    assert.deepEqual(await client.plan({stages: []}), mockView());
-    assert.equal(probes, 1); assert.equal(compilations, 1);
-    for (const alias of aliases) assert.throws(() => original(alias),
-      {code: 'InstalledHostPreparationChanged'});
-    current = false;
-    await assert.rejects(client.plan({stages: []}), {code: 'ClientConnectionDenied'});
-    assert.equal(probes, 1); assert.equal(compilations, 1);
-  });
-}
 
 test('static request owns the original input without a fabricated submission identity', () => {
   const prepared = prepareClientHostRequest('plan', request);

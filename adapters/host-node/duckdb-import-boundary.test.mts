@@ -27,7 +27,6 @@ test('ordinary Local imports and opaque DuckDB inspection load no physical runti
     }});
     const captured = await import('./adapters/host-node/captured-duckdb-source.mjs');
     await import('./adapters/host-node/installed-source.mjs');
-    await import('./adapters/host-node/embedded-local.mjs');
     assert.throws(() => captured.capturedDuckDBConfiguration({}),
       {message: 'InstalledSourcePreparationMismatch'});
   `);

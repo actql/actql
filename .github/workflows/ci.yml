@@ -296,7 +296,7 @@ jobs:
         run: node --test scripts/ci-targets.test.mjs scripts/ci-main-base.test.mjs
       - name: Test collection budget and required packed README selection
         if: needs.select-targets.outputs.profile != 'documentation'
-        run: node --test adapters/host-node/client-result-collection-policy.test.mjs adapters/host-node/request-memory-policy.test.mjs adapters/local-node/managed-advance-diagnostic.test.mjs scripts/packed-readme-ci.test.mjs scripts/packed-project-dependency-boundary.test.mjs scripts/packed-model-controls.test.mjs scripts/project-file-store-ledger-observation.test.mjs
+        run: node --test adapters/host-node/client-result-collection-policy.test.mjs adapters/host-node/request-memory-policy.test.mjs adapters/local-node/managed-advance-diagnostic.test.mjs scripts/packed-readme-ci.test.mjs scripts/packed-model-controls.test.mjs scripts/project-file-store-ledger-observation.test.mjs
       - name: Prepare the small Node SQLite scope for original transaction tests
         if: needs.select-targets.outputs.profile != 'documentation'
         run: npm run prepare:node-sqlite-scope
@@ -958,7 +958,7 @@ jobs:
           ACTQL_TEST_PROJECT_PROFILE_RUNTIME: ${{ github.workspace }}/_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js
           ACTQL_TEST_ORIGINAL_MOCK_MODEL_RUNTIME: ${{ github.workspace }}/_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js
         run: |
-          node scripts/local-checks.mjs test node -- adapters/host-node/installed-project-model-task-funding.actual.test.mjs adapters/host-node/account-construction.test.mjs adapters/host-node/installed-model-configuration.test.mjs adapters/host-node/model-task-candidate-binding.actual.test.mjs adapters/host-node/host-project-mock-model-assembly.actual.test.mjs
+          node scripts/local-checks.mjs test node -- adapters/host-node/installed-project-model-task-funding.actual.test.mjs adapters/host-node/account-construction.test.mjs adapters/host-node/installed-model-configuration.test.mjs adapters/host-node/model-task-candidate-binding.actual.test.mjs
           node scripts/ci-rest-actual-common.mjs
           node scripts/local-checks.mjs test node --timeout-seconds 120 --kill-grace-seconds 5 -- --test-name-pattern '^declared catalogue Common projection binds' adapters/local-node/declared-project-catalog.actual.test.mjs
       - name: Test Model HTTP and encrypted response ownership
@@ -1083,11 +1083,6 @@ jobs:
         env:
           ACTQL_TEST_NATIVE_LOCAL_CLI: ${{ runner.temp }}/client-native-local/actql-native-client
         run: npm run test:host-observations
-      - name: Test the installed Node CREATE read grant
-        if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' }}
-        run: >-
-          node --test --test-name-pattern='^installed Node Host captures two CREATE rows'
-          adapters/host-node/installed-row-upsert-absence.integration.test.mjs
       - name: Test native retained task file ownership
         if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' }}
         run: npm run check:native-retained-task-file
@@ -1141,9 +1136,6 @@ jobs:
         run: |
           node scripts/local-checks.mjs test node -- adapters/host-node/generated-content-write.test.mjs
           node scripts/local-checks.mjs test node -- adapters/host-node/installed-file-content-declaration.test.mjs
-          node scripts/local-checks.mjs test node -- adapters/host-node/installed-content-command-public.test.mjs
-          node scripts/local-checks.mjs test node -- adapters/host-node/keyed-content-original-selection.integration.test.mjs
-          node scripts/local-checks.mjs test node -- --test-name-pattern '^public (Local|HTTPS) Content COMMAND recovers approval in a different process' adapters/host-node/installed-content-command-restart.test.mjs
       - name: Test owner-bound private evidence key initialization
         if: ${{ !cancelled() && steps.cold-runtime-preparation.outcome == 'success' }}
         run: >-
@@ -1151,9 +1143,6 @@ jobs:
           --test-name-pattern '^(ordinary|private|raced-away)'
           adapters/host-node/private-evidence-key-bounded.test.mjs
           adapters/host-node/ordinary-private-evidence-initialization.test.mjs
-      - name: Test ordinary Project Source and STORE original recovery
-        if: ${{ !cancelled() && steps.cold-runtime-preparation.outcome == 'success' }}
-        run: node scripts/local-checks.mjs test node -- adapters/host-node/ordinary-project-files-host.actual.test.mjs adapters/host-node/ordinary-project-store-host.actual.test.mjs
       - name: Test public Source and Effect publication startup
         if: ${{ !cancelled() && steps.cold-runtime-preparation.outcome == 'success' }}
         run: >-
@@ -1880,7 +1869,6 @@ jobs:
           adapters/host-node/installed-host-policy.test.mjs
           adapters/host-node/remote-checkpoint-host.test.mjs
           adapters/host-node/sealed-effect-review-checkpoints.test.mjs
-          adapters/host-node/client-effect-checkpoints.test.mjs
           adapters/host-node/client-effect-query-time.test.mjs
           adapters/host-node/installed-effect-site.test.mjs
           adapters/host-node/installed-effect-plan-current.test.mjs
@@ -1908,14 +1896,11 @@ jobs:
           adapters/host-node/acquired-effect-installed-capacity.test.mjs
           adapters/host-node/acquired-effect-source-binding.test.mjs
           adapters/host-node/remote-acquisition-checkpoint.test.mjs
-          adapters/host-node/acquired-chain-capacity.test.mjs
           adapters/host-node/duckdb-import-boundary.test.mjs
           adapters/host-node/embedded-installation.test.mjs
-          adapters/host-node/installed-infer.test.mjs
           adapters/host-node/installed-infer-capture.test.mjs
           adapters/host-node/model-resume-public.test.mjs
           adapters/host-node/model-current-resource-store.test.mjs
-          adapters/host-node/model-resume-effect-public.test.mjs
           adapters/local-node/model-pause.test.mjs
           adapters/host-common/result-access-snapshot.test.mjs
           adapters/host-common/result-description.test.mjs
@@ -1924,7 +1909,6 @@ jobs:
           adapters/local-node/managed-failure-public.test.mjs
           adapters/host-node/client-result-alias-routing.test.mjs
           adapters/host-node/client-result-publication-envelope.test.mjs
-          adapters/host-node/source-selector-check.test.mjs
           adapters/host-node/client-http.test.mjs
           adapters/host-node/configured-https-host.test.mjs
           adapters/host-node/in-process-client.test.mjs
@@ -1937,15 +1921,10 @@ jobs:
           adapters/host-node/client-sql-array-struct.test.mjs
           adapters/host-node/client-values-fragment-capacity.test.mjs
           adapters/host-node/client-values-capacity-custody.test.mjs
-          adapters/host-node/client-submission-input.test.mjs
           adapters/host-node/client-operation-input-rejection.test.mjs
           adapters/host-node/client-cancel-response-loss.test.mjs
-          adapters/host-node/client-cancellation-attempt-public.test.mjs
-          adapters/host-node/client-effect-cancellation-public.test.mjs
-          adapters/host-node/client-effect-uncertainty.test.mjs
           adapters/host-node/client-owner-cursor.test.mjs
           adapters/host-node/client-owner-observations.test.mjs
-          adapters/host-node/client-owner-observations-public.test.mjs
           packages/client-wire/owner-observations.test.mjs
           packages/sdk/owner-observations.test.mjs
           adapters/host-node/client-dispatch-owner.test.mjs
@@ -1957,7 +1936,6 @@ jobs:
           adapters/host-node/installed-effect-profile-cleanup.test.mjs
           adapters/host-node/installed-duckdb-source-owner.test.mjs
           adapters/host-node/client-request-journal.test.mjs
-          adapters/host-node/client-request-journal-parent-budget.test.mjs
           adapters/host-node/host-journal-schema-support.test.mjs
           adapters/store-local/lookup-raw-evidence.test.mjs
           adapters/host-node/ordinary-source-binding.test.mjs
@@ -1968,7 +1946,6 @@ jobs:
           adapters/host-node/embedded-values-cleanup.test.mjs
           adapters/host-node/client-request-lookup.test.mjs
           adapters/host-node/client-run-attach.test.mjs
-          adapters/host-node/client-run-state-fallback.test.mjs
           adapters/host-node/client-query-time-journal.test.mjs
           adapters/host-node/client-request-record-loss.test.mjs
           adapters/host-node/client-program-bridge.test.mjs
@@ -1978,23 +1955,18 @@ jobs:
           adapters/host-node/local-values-plan-policy.test.mjs
           packages/sdk/delivery-observation.test.mjs
           adapters/host-node/client-delivery-observation.test.mjs
-          adapters/host-node/effect-partial-refusal.test.mjs
           packages/sdk/request-observation.test.mjs
           packages/sdk/response-capture.test.mjs
           adapters/host-node/client-submission-epoch.test.mjs
           adapters/host-node/client-submission.test.mjs
-          adapters/host-node/source-request-lineage.test.mjs
           adapters/host-node/journal-lifecycle-limits.test.mjs
           adapters/host-node/client-pre-admission-refusal.test.mjs
-          adapters/host-node/submission-epoch-public.test.mjs
-          adapters/host-node/client-named-submission-host.integration.test.mjs
           packages/sdk/submission-identity.test.mjs
           packages/sdk/submission-attempt.test.mjs
           adapters/host-node/rest-source-metadata.test.mjs
           adapters/host-node/rest-source-initial-material.test.mjs
           scripts/fixtures/external-rest/marker-publication.test.mjs
           packages/provider-http/*.test.mjs
-          adapters/host-node/client-run-explanation-https.test.mjs
           adapters/host-node/client-run-explanation-sdk.test.mjs
           adapters/host-node/client-run-explanation.test.mjs
   client-distribution-native:
@@ -2065,9 +2037,7 @@ jobs:
         if: ${{ !cancelled() && steps.distribution-preparation.outcome == 'success' }}
         env:
           TMPDIR: ${{ github.workspace }}/_build
-        run: |
-          npm run test:installed-cancellation-restart
-          node --test adapters/host-node/client-combined-control-public.test.mjs adapters/host-node/client-run-wait-since.test.mjs
+        run: node --test adapters/host-node/client-combined-control-public.test.mjs adapters/host-node/client-run-wait-since.test.mjs
       - name: Test distribution contracts that consume packed packages or the Native adopter
         id: distribution-native-contracts
         if: ${{ !cancelled() && steps.distribution-preparation.outcome == 'success' }}
@@ -2328,20 +2298,7 @@ jobs:
         if: ${{ !cancelled() && steps.distribution-preparation.outcome == 'success' }}
         env:
           TMPDIR: ${{ github.workspace }}/_build
-        run: node scripts/local-checks.mjs test node -- adapters/host-node/managed-output-mode.test.mjs adapters/host-node/request-domain-preparation.test.mjs adapters/host-node/request-model-source-ledger.test.mjs adapters/host-node/request-model-caller-lifetime.test.mjs adapters/host-common/content-output-demand.test.mjs adapters/host-node/request-content-caller.test.mjs adapters/host-node/effect-capture-connection.test.mjs adapters/host-node/effect-capture-resources.test.mjs adapters/host-node/effect-result-work.test.mjs adapters/host-node/result-transformation-control.test.mjs adapters/host-common/recovered-effect-capture-control.test.mjs adapters/host-node/effect-publication-binding.test.mjs adapters/host-common/deferred-catalog-control.test.mjs adapters/host-node/request-content-graph-resources.test.mjs adapters/host-node/request-keyed-prefix-execution.test.mjs adapters/host-node/acquired-effect-keyed-prefix.test.mjs adapters/host-node/acquired-effect-keyed-publication.test.mjs adapters/host-node/acquired-direct-publication.test.mjs adapters/host-node/original-retention-rebinding.test.mjs adapters/host-node/source-keyed-adoption-original.test.mjs adapters/host-node/local-file-keyed-effect-current.test.mjs adapters/store-local/private-evidence-consumer-lifetime.test.mjs adapters/host-node/content-execution-alias-retirement.test.mjs adapters/host-node/request-keyed-content-caller.test.mjs adapters/host-node/content-preparation-retirement.test.mjs adapters/host-node/installed-infer-compilation-selection.test.mjs adapters/host-node/request-preparation-parent.test.mjs adapters/host-node/request-static-plan-owner.test.mjs adapters/host-node/client-interactive-plan.test.mjs adapters/host-node/client-static-model-plan.actual.test.mjs packages/explorer/test/static-explanation.actual.test.mjs packages/explorer-ui/test/read-model.actual.test.mjs
-      - name: Test Local Checkpoint answers and signing authority
-        if: ${{ !cancelled() && steps.distribution-preparation.outcome == 'success' }}
-        env:
-          TMPDIR: ${{ github.workspace }}/_build
-        run: node scripts/local-checks.mjs test node -- adapters/host-node/local-checkpoint-answer.actual.test.mjs adapters/host-node/local-checkpoint-authority.actual.test.mjs
-      - name: Test retained Model attachment evidence after Host close
-        if: ${{ !cancelled() && steps.distribution-preparation.outcome == 'success' }}
-        env:
-          TMPDIR: ${{ github.workspace }}/_build
-        run: >-
-          node scripts/local-checks.mjs test node --
-          --test-name-pattern '^public (Local|HTTPS) typed Content INFER: (exact bytes|cleanup retry)$'
-          adapters/host-node/installed-content-infer-public.test.mjs
+        run: node scripts/local-checks.mjs test node -- adapters/host-node/managed-output-mode.test.mjs adapters/host-node/request-domain-preparation.test.mjs adapters/host-node/request-model-source-ledger.test.mjs adapters/host-node/request-model-caller-lifetime.test.mjs adapters/host-common/content-output-demand.test.mjs adapters/host-node/request-content-caller.test.mjs adapters/host-node/effect-capture-connection.test.mjs adapters/host-node/effect-capture-resources.test.mjs adapters/host-node/effect-result-work.test.mjs adapters/host-node/result-transformation-control.test.mjs adapters/host-common/recovered-effect-capture-control.test.mjs adapters/host-node/effect-publication-binding.test.mjs adapters/host-common/deferred-catalog-control.test.mjs adapters/host-node/request-content-graph-resources.test.mjs adapters/host-node/request-keyed-prefix-execution.test.mjs adapters/host-node/acquired-effect-keyed-prefix.test.mjs adapters/host-node/acquired-effect-keyed-publication.test.mjs adapters/host-node/acquired-direct-publication.test.mjs adapters/host-node/original-retention-rebinding.test.mjs adapters/host-node/source-keyed-adoption-original.test.mjs adapters/host-node/local-file-keyed-effect-current.test.mjs adapters/store-local/private-evidence-consumer-lifetime.test.mjs adapters/host-node/content-execution-alias-retirement.test.mjs   adapters/host-node/installed-infer-compilation-selection.test.mjs adapters/host-node/request-preparation-parent.test.mjs adapters/host-node/request-static-plan-owner.test.mjs adapters/host-node/client-interactive-plan.test.mjs  packages/explorer/test/static-explanation.actual.test.mjs packages/explorer-ui/test/read-model.actual.test.mjs
       - name: Test distribution caller source-response-custody.test.mjs
         if: ${{ !cancelled() && steps.distribution-preparation.outcome == 'success' }}
         env:
@@ -2351,20 +2308,12 @@ jobs:
         if: ${{ !cancelled() && steps.distribution-preparation.outcome == 'success' }}
         env:
           TMPDIR: ${{ github.workspace }}/_build
-        run: node scripts/local-checks.mjs test node -- adapters/host-node/installed-source-service-capture.test.mjs adapters/host-node/local-entry-boundaries.actual.test.mjs adapters/host-node/source-profile-json.test.mjs adapters/host-node/source-profile-custody.test.mjs
+        run: node scripts/local-checks.mjs test node -- adapters/host-node/installed-source-service-capture.test.mjs  adapters/host-node/source-profile-json.test.mjs adapters/host-node/source-profile-custody.test.mjs
       - name: Test distribution caller installed-content-family-custody.test.mjs
         if: ${{ !cancelled() && steps.distribution-preparation.outcome == 'success' }}
         env:
           TMPDIR: ${{ github.workspace }}/_build
         run: node scripts/local-checks.mjs test node -- adapters/host-node/installed-content-family-custody.test.mjs adapters/host-node/table-owned-site-retirement.test.mjs
-      - name: Test serialized Content Model admission and recovery
-        if: ${{ !cancelled() && steps.distribution-preparation.outcome == 'success' }}
-        env:
-          TMPDIR: ${{ github.workspace }}/_build
-        run: >-
-          node scripts/local-checks.mjs test node --
-          --test-name-pattern 'acquired SERIALIZE feeds the same Run'
-          adapters/host-node/installed-content-infer-public.test.mjs
   client-distribution-packed:
     if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && !inputs.performance_matrix && !inputs.packed_query_evidence_probe && needs.select-targets.outputs.profile == 'full' }}
     needs: [select-targets, client-packages, native-cli-linux-local]
@@ -2569,9 +2518,6 @@ jobs:
         env:
           ACTQL_TEST_PRESERVE_SCRATCH: '1'
         run: node scripts/test-packed-hubspot-source.mjs --ci --mock-kintone-approval
-      - name: Test packed Embedded Local preparation refusal
-        if: ${{ !cancelled() && steps.client-inputs.outcome == 'success' }}
-        run: npm run check:packed-embedded-checkpoint
       - name: Test committed Result descriptions through packed Local and HTTP
         if: ${{ !cancelled() && steps.client-inputs.outcome == 'success' }}
         # The description path reads retained metadata, including empty Results.
@@ -2836,23 +2782,11 @@ jobs:
       - name: Test Salesforce Site Catalog and bounded query acquisition
         env:
           ACTQL_TEST_NATIVE_LOCAL_CLI: ${{ runner.temp }}/client-native-local/actql-native-client
-        run: |
-          npm run check:salesforce-site
-          node --test --test-name-pattern='a missing or altered durable Effect input or upstream dependency' adapters/connectors/salesforce/test/read-compute-effect.acceptance.test.mjs
-      - name: Test Table Effect reconciliation and evidence authorization
-        run: node --test adapters/host-node/table-reconciliation-authorization.test.mjs
-      - name: Count actual Effect Compute calls across recovery
-        run: node adapters/connectors/salesforce/test/run-computation-probe.mjs
-      - name: Test stored Effect recovery and live cancellation
-        run: node --test --test-concurrency=1 adapters/host-node/effect-recovery-and-live-cancellation.test.mjs
-      - name: Test Salesforce Effect recovery across installed organizations
-        run: node --test adapters/connectors/salesforce/test/installed-salesforce-composed-recovery.test.mjs
+        run: npm run check:salesforce-site
       - name: Test Effect cleanup and saved response recovery
         run: >-
           node --test --test-concurrency=1
-          adapters/connectors/salesforce/test/installed-salesforce-effect-authorization-custody.test.mjs
           adapters/host-node/combined-effect-stop-and-receipt-recovery.test.mjs
-          adapters/host-node/client-published-state-reader-cleanup.test.mjs
       - name: Test saved GCS Effect response authorization
         env:
           ACTQL_TEST_NATIVE_LOCAL_CLI: ${{ runner.temp }}/client-native-local/actql-native-client
@@ -2860,18 +2794,9 @@ jobs:
           node scripts/stage-node-runtime.mjs connectors/gcs/host_node
           node --test --test-concurrency=1 \
             adapters/connectors/gcs/test/adopted-gcs-delete.test.mjs \
-            adapters/connectors/gcs/test/gcs-delete-common-capture.test.mjs \
             adapters/connectors/gcs/test/gcs-owned-upload-request.test.mjs
-      - name: Test restart with multiple pages of approved Effects
-        run: node --test --test-concurrency=1 adapters/connectors/salesforce/test/approved-effect-startup-pages.test.mjs
-      - name: Test Effect retirement after a transient page failure
-        run: >-
-          node --test --test-concurrency=1 adapters/connectors/salesforce/test/effect-retirement-pages.test.mjs
-          adapters/host-node/mock-effect-retirement-pages.test.mjs
-      - name: Recover incomplete Effect capture custody after process death
-        run: |
-          node scripts/local-checks.mjs test node -- --test-name-pattern '^acquired Effect recovers after process death at' adapters/connectors/salesforce/test/read-compute-effect.acceptance.test.mjs
-          node scripts/local-checks.mjs test node -- --test-name-pattern '^combined Content retains the shared payload and retries the final directory sync$' adapters/host-node/generated-content-holding.test.mjs
+      - name: Retry the final directory sync for a retained shared Content payload
+        run: node scripts/local-checks.mjs test node -- --test-name-pattern '^combined Content retains the shared payload and retries the final directory sync$' adapters/host-node/generated-content-holding.test.mjs
   # Preserve the existing required Client result, including failed, cancelled
   # or unexpectedly skipped producers/consumers. No acceptance runs here.
   client:

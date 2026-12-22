@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import {createServer, request as sendRequest} from 'node:http';
 import {createClientHttpHandler} from './client-http.mjs';
 import {installHttpRequestPreparation} from './http-request-preparation.mjs';
-import {createEmbeddedHostRegistry} from './embedded-local-lifecycle.mjs';
 
 test('HTTP ingress requires Request preparation before installing a handler', () => {
   let calls = 0;
@@ -205,64 +204,6 @@ test('HTTP raw selected larger wire policy accepts above 64 KiB and smaller refu
 
 // Actual adapter/registry; manager/compiler/current and pending cleanup are
 // explicit ports. No new Common ABI or successful business execution is implied.
-test('HTTP raw adapter retains its single receipt through snapshot and pending cleanup', async () => {
-  const registry = createEmbeddedHostRegistry(() => true);
-  const host = {}, installation = {}, originals = {host, installation, generation: host};
-  registry.registerPreparation(host, installation, host);
-  const receipt = {}, primary = new Error('OriginalRawCleanupPending');
-  const events = [];
-  let pending = true;
-  const manager = {
-    beforeHttpRequestBody() {assert.strictEqual(this, manager); events.push('parent'); return receipt;},
-    reserveHttpRequestBody(original, ...geometry) {
-      assert.strictEqual(this, manager); assert.strictEqual(original, receipt);
-      assert.deepEqual(geometry, [128, 1, 128, 131072]); events.push('reserve');
-    },
-    prepareHttpRequestJson(original, wire) {
-      assert.strictEqual(this, manager); assert.strictEqual(original, receipt);
-      assert.equal(wire, '{}'); events.push('json');
-    },
-    bindHttpRequestKind(original, kind, connection) {
-      assert.strictEqual(original, receipt); assert.equal(kind, 'aql');
-      assert.strictEqual(connection, request.connection); events.push('kind');
-    },
-    beforeSourceSnapshot() {assert.fail('A second Request is forbidden');},
-    captureSourceSnapshot(original, supplied, capture) {
-      assert.strictEqual(original, receipt); assert.strictEqual(supplied, request);
-      events.push('snapshot'); return capture(supplied);
-    },
-    assertSourceSnapshotCurrent(original) {assert.strictEqual(original, receipt);},
-    bindSourceSnapshot(original, body) {assert.strictEqual(original, receipt); assert(Object.isFrozen(body.input));},
-    bindSourceRequest(original) {assert.strictEqual(original, receipt);},
-    finishSourceProducer(original, terminal) {
-      assert.strictEqual(this, manager); assert.strictEqual(original, receipt);
-      assert.equal(terminal, 'failed'); events.push('finish');
-      if (pending) throw primary;
-    },
-  };
-  const request = Object.freeze({kind: 'aql', input: {text: 'SELECT 1 AS n', format: 'sql'},
-    connection: Object.freeze({mode: 'local', owner: 'local', consentRefs: [], runners: []})});
-  const prepare = installHttpRequestPreparation({requestPreparation: () => manager,
-    beforeResultPublicationOperation(operation) {assert.equal(operation, 'plan');},
-    assertResultPublicationCurrent() {}}, registry, originals, {rawInput: true});
-  const raw = prepare.beforeBody('plan', 131072);
-  raw.beforeRead(128, 1, 128); raw.beforeJson('{}');
-  const lifetime = raw.prepareRequest(request);
-  assert.notStrictEqual(lifetime.body.input, request.input);
-  const derived = {...lifetime.body}; lifetime.bindRequest(derived);
-  assert.strictEqual(registry.originalSourceRequest(host, installation, host, derived), request);
-  lifetime.finish('failed'); // Pending duty remains with the SAME manager.
-  assert.equal(pending, true);
-  raw.finish('failed'); // The outer fallback cannot duplicate that pending call.
-  assert.equal(events.filter(value => value === 'finish').length, 1);
-  await Promise.resolve();
-  assert.throws(() => registry.originalSourceRequest(host, installation, host, derived),
-    {code: 'InstalledHostPreparationChanged'});
-  pending = false; lifetime.finish('failed');
-  assert.equal(events.filter(value => value === 'finish').length, 2);
-  assert.deepEqual(events.slice(0, 5), ['parent', 'reserve', 'json', 'kind', 'snapshot']);
-  registry.retirePreparation(host, installation, host);
-});
 
 test('HTTP raw adapter refuses missing capabilities and preserves a failed snapshot primary', () => {
   assert.throws(() => installHttpRequestPreparation({requestPreparation: () => ({})}, {}, {},

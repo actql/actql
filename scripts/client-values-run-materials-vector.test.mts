@@ -125,11 +125,6 @@ test('current contract inputs independently determine the Values Run and consumi
   assert.equal(dependencies.resultPlan, "sha256:9e7fad8022c04c0d5a6cae6c1bbc31b4678e6443ff36834bcd07cc33fd2a0085");
   assert.equal(identity.programCid, "sha256:df7cd69afb575ed9b04e2fdeae1488114efb9cd1a39a77545c47415c5b247103");
   assert.equal(identity.semanticsCid, "sha256:b3e541a4c4c011de7c10b1d3a89cb526d5ee7f656e9704fa287a8754e8755661");
-  const submissionSource = readFileSync('adapters/host-node/client-submission-input.test.mjs', 'utf8');
-  const submittedDefinition = submissionSource.match(
-    /assert\.equal\(stored\[0\]\.program_definition_cid,\s*'(sha256:[a-f0-9]{64})'\)/u);
-  assert.ok(submittedDefinition, 'missing fixed submission Program identity expectation');
-  assert.equal(submittedDefinition[1], identity.programCid, 'stale submission Program identity');
   const requestIntent = {version: 'actql-logical-request-intent/0.1',
     caller_input_intent_cid: pin('b'.repeat(64)), parameter_values_cid: parameterValues,
     program_definition_cid: identity.programCid};

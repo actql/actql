@@ -1,11 +1,8 @@
 // Acceptance assertions only. The installed Common/Journal remains the issuer
 // and validator; this projection neither assigns revisions nor admits wire.
 import assert from 'node:assert/strict';
-import {generateKeyPairSync} from 'node:crypto';
-import {userInfo} from 'node:os';
 import {isDeepStrictEqual} from 'node:util';
 import {setImmediate} from 'node:timers/promises';
-import type {RunReference} from '@actql/sdk';
 
 type RunObservation = {
   run_id: string;
@@ -96,66 +93,4 @@ export async function observeSettledResult<State extends RunObservation>(
     state = next;
   }
   return state;
-}
-
-// The existing awaited computed hook can expose a real earlier publication
-// before its original cleanup/stop transition. No counter or state is invented.
-export function createComputedBarrier<Reference extends object = object>() {
-  const reached = Promise.withResolvers<Reference>(), released = Promise.withResolvers<void>();
-  let entered = false;
-  return Object.freeze({
-    async observe(ref: Reference) {
-      assert.equal(entered, false, 'One original computed observation');
-      entered = true;
-      reached.resolve(structuredClone(ref));
-      await released.promise;
-    },
-    async waitForOriginal(ref: Reference, signal: AbortSignal) {
-      signal.throwIfAborted();
-      let onAbort!: () => void;
-      const aborted = new Promise<never>((_, reject) => {
-        onAbort = () => reject(signal.reason);
-        signal.addEventListener('abort', onAbort, {once: true});
-      });
-      try {
-        assert.deepEqual(await Promise.race([reached.promise, aborted]), ref,
-          'Computed hook belongs to the same original Run');
-      } finally {signal.removeEventListener('abort', onAbort);}
-    },
-    release() {released.resolve();},
-  });
-}
-
-export function shortQueryAuthorization(outcome: 'allow' | 'delegate' = 'allow') {
-  const keys = generateKeyPairSync('ed25519');
-  let computes = 0, nextComputed: ReturnType<typeof createComputedBarrier<RunReference>> | undefined;
-  return {count: () => computes, holdNextComputed() {
-    assert.equal(nextComputed, undefined, 'One fixture-owned pending barrier');
-    nextComputed = createComputedBarrier<RunReference>();
-    return nextComputed;
-  }, value: {
-    accountConfiguration: JSON.stringify({version: 'actql-execution-account-config/0.1',
-      account_id: `short-${outcome}`, entries: [{entry_id: 'write', outcome,
-        principal: {all: true}, connection: {all: true}, resource: {all: true},
-        operation: {any_of: ['write']}, exclusions: []},
-      // Current Host observation and each named Result use distinct read
-      // tuples. Neither grants a write or answers a delegated preparation.
-      {entry_id: 'owner-read', outcome: 'allow',
-        principal: {any_of: [userInfo().username]},
-        connection: {any_of: ['actql-remote-host']},
-        resource: {any_of: ['result/answer', 'result/main', 'result/named', 'run']},
-        operation: {any_of: ['read']}, exclusions: []}]
-        .sort((left, right) => left.entry_id.localeCompare(right.entry_id))}),
-    reviewers: [{keyId: 'reviewer', reviewerId: 'reviewer', principalId: userInfo().username,
-      publicKey: keys.publicKey.export({type: 'spki', format: 'pem'})}],
-    hostKey: {keyId: 'host', privateKey: keys.privateKey.export({type: 'pkcs8', format: 'pem'})},
-    observe(name: string) {if (name === 'computed') computes++;},
-    async faultInjection(name: string, detail: {ref: RunReference}) {
-      if (name === 'computed' && nextComputed !== undefined) {
-        const original = nextComputed;
-        nextComputed = undefined;
-        await original.observe(detail.ref);
-      }
-    },
-  }};
 }

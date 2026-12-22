@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {readFile} from 'node:fs/promises';
 import {spawnSync} from 'node:child_process';
-import {assertObservedTransition, createComputedBarrier, hasSettledResult, observeSettledResult,
+import {assertObservedTransition, hasSettledResult, observeSettledResult,
   observedRevision, publishedFacts} from './fixtures/run-revision-assertions.mjs';
 
 const state = () => ({version: 'actql-run-state/0.1', run_id: 'original-run', revision: 1,
@@ -94,25 +94,6 @@ test('both external consumer preparations await shared short-query staging', asy
     const source = await readFile(new URL(path, import.meta.url), 'utf8');
     assert.match(source, /\bawait\s+stageShortQueryFixtures\s*\(/u);
   }
-});
-
-test('computed barrier retains the exact original ref and one pending lifetime', async () => {
-  const barrier = createComputedBarrier(), ref = {namespaceId: 'original', runDefinitionCid: 'run'};
-  let retired = false;
-  const pending = barrier.observe(ref).then(() => {retired = true;});
-  await barrier.waitForOriginal({...ref}, AbortSignal.timeout(1000));
-  assert.equal(retired, false);
-  barrier.release(); await pending;
-  assert.equal(retired, true);
-  await assert.rejects(barrier.observe(ref), /One original/u);
-});
-
-test('computed barrier refuses a foreign original and can still release custody', async () => {
-  const barrier = createComputedBarrier();
-  const pending = barrier.observe({runDefinitionCid: 'original'});
-  await assert.rejects(barrier.waitForOriginal({runDefinitionCid: 'foreign'},
-    AbortSignal.timeout(1000)), /same original/u);
-  barrier.release(); await pending;
 });
 
 test('revision zero is a legal earlier observation, not an invented predecessor', () => {

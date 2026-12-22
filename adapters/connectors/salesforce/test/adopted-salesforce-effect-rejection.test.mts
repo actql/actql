@@ -11,7 +11,8 @@ import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import {fileURLToPath} from 'node:url';
 import type {WireRunExecutionAttempt} from '@actql/client-wire';
 import {connect, type RunReference} from '@actql/node';
-import {getSubmissionOutcome, signCheckpointAnswer, type RunState, type SignedCheckpointAnswer,
+import {explainEffectUncertainty, formatEffectUncertainty, getSubmissionOutcome,
+  signCheckpointAnswer, type RunState, type SignedCheckpointAnswer,
   type SubmissionReference} from '@actql/sdk';
 import {committedEffectApprovalExit, stopAfterCommittedEffectApproval}
   from '../../../../scripts/fixtures/committed-effect-approval.fixture.mjs';
@@ -286,7 +287,8 @@ type ColdUpdate = Readonly<{host: UpdateHost; ref: RunReference; expectedRunId: 
   executionAttempts?: readonly WireRunExecutionAttempt[]} & (
   {status: 'succeeded'; rows: readonly Record<string, unknown>[]; result?: 'answer' | 'updates'} |
   {status: 'cancelled'; result: 'answer' | 'updates'} |
-  {status: 'needs_reconciliation'; result?: 'answer' | 'updates'} |
+  {status: 'needs_reconciliation'; result?: 'answer' | 'updates';
+    unresolvedEffect?: {submissionRef: SubmissionReference; recordedState: RunState}} |
   {status: 'running'; result: 'updates'; submissionRef: SubmissionReference; document: string;
     recordedState: RunState; observation: RunState} |
   {status: 'failed'; result: 'answer' | 'updates'; code: string | undefined;
@@ -294,10 +296,39 @@ type ColdUpdate = Readonly<{host: UpdateHost; ref: RunReference; expectedRunId: 
 )>;
 
 async function verifyColdUpdate(input: ColdUpdate) {
-  const child = fork(fileURLToPath(import.meta.url), ['read-committed-source-update']);
+  const options = input.status === 'needs_reconciliation' && input.unresolvedEffect !== undefined
+    ? {timeout: 30_000} : undefined;
+  const child = fork(fileURLToPath(import.meta.url), ['read-committed-source-update'], options);
   const closed = once(child, 'close');
   child.send(input);
   assert.deepEqual(await closed, [0, null]);
+  assert.ok(Number.isSafeInteger(child.pid));
+  return child.pid;
+}
+
+function verifyUnresolvedEffectPresentation(ref: RunReference, state: RunState, reconciled: RunState) {
+  assert.equal(state.status, 'needs_reconciliation');
+  assert.deepEqual(state.next_action, {kind: 'reconcile', effects: ['save']});
+  assert.equal(state.control?.physical_stop, 'confirmed');
+  assert.equal(state.result_available, false);
+  const explanation = {observation: 'effect_outcome_unknown',
+    summary: 'External Effect outcomes are unknown. Computation stop does not establish their outcome or resource release.',
+    effects: ['save'], physicalStop: 'confirmed', controlRevision: state.control?.revision,
+    next: {operation: 'reconcile', ref}};
+  assert.deepEqual(explainEffectUncertainty(state), explanation, '[check-mutation:effect-explanation]');
+  assert.deepEqual(explainEffectUncertainty(state, {locale: 'ja'}), {...explanation,
+    summary: '外部Effectの結果は未確定です。計算の停止はEffectの結果や資源解放を示しません。'},
+  '[check-mutation:operation-effect-public-locale]');
+  assert.equal(explainEffectUncertainty({...state}), undefined);
+  for (const format of ['text', 'html', 'json'] as const) {
+    const output = formatEffectUncertainty(state, {format});
+    assert.ok(output);
+    if (format === 'json') {
+      assert.deepEqual(JSON.parse(output).explanation, explanation, '[check-mutation:operation-effect-public-format]');
+    }
+  }
+  assert.deepEqual(reconciled, state, '[check-mutation:effect-reconciliation-state]');
+  assert.deepEqual(explainEffectUncertainty(reconciled), explanation, '[check-mutation:effect-reconciliation-explanation]');
 }
 
 type HeldLocalUpdate = {ref: RunReference; submissionRef: SubmissionReference; held: RunState};
@@ -417,7 +448,18 @@ if (process.argv[2] === 'read-committed-source-update') {
           assert.deepEqual(await unrelated.result('answer').all(), rows);
         }
       }
-      assert.deepEqual(await run.reconcile(), input.status === 'running' ? input.observation : state);
+      if (input.status === 'needs_reconciliation' && input.unresolvedEffect !== undefined) {
+        const found = await client.lookupSubmission(input.unresolvedEffect.submissionRef);
+        assert.equal(found.kind, 'ready');
+        assert.deepEqual(found.submissionRef, input.unresolvedEffect.submissionRef);
+        assert.deepEqual(found.admission.ref, ref);
+        assert.deepEqual(state, input.unresolvedEffect.recordedState, '[check-mutation:effect-restart]');
+        const reconciled = await run.reconcile();
+        verifyUnresolvedEffectPresentation(ref, state, reconciled);
+        assert.deepEqual(await run.status(), state);
+      } else {
+        assert.deepEqual(await run.reconcile(), input.status === 'running' ? input.observation : state);
+      }
       if (input.status === 'running') {
         assert.deepEqual(await run.status(), input.recordedState);
         assert.deepEqual((await run.explain()).execution_attempts, input.executionAttempts);
@@ -3219,6 +3261,13 @@ if (process.argv[2] === 'read-committed-source-update') {
         const coldInput: ColdUpdate = {host: hostInput, ref: run.ref, expectedRunId: uncertain.run_id,
           transport: transport === 'local' ? 'https' : 'local', status: 'needs_reconciliation', executionAttempts};
         await verifyColdUpdate(coldInput);
+        if (policy === 'halt') {
+          const sameEntrance = {...coldInput, transport, unresolvedEffect: {submissionRef, recordedState: uncertain}};
+          const first = await verifyColdUpdate(sameEntrance);
+          const second = await verifyColdUpdate(sameEntrance);
+          assert.equal(new Set([process.pid, first, second]).size, 3);
+          assert.equal(writes().length, 2, '[check-mutation:effect-no-resend]');
+        }
         assert.equal(org.seen.length, traffic);
         if (policy === 'halt' && transport === 'https') {
           await damageRetainedEffectResult(hostInput.directory, run.ref.runDefinitionCid, 'altered');

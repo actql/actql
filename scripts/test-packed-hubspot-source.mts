@@ -11,7 +11,6 @@ import {runFocusedTests} from './test-execution.mjs';
 import {admitRecordApprovalCIInput, packedRecordApprovalInvocation, stagePackedRecordApprovalFixtures} from './record-approval-ci-input.mjs';
 import {packedNpmCache, pinnedDuckDBPackage} from './packed-client-packages.mjs';
 import {createCommandEvidence} from './packed-query-evidence.mjs';
-import {installedRecordHttpCase, installedRecordReplyLossExpectation} from './fixtures/record-approval/installed.fixture.mjs';
 import {readAuthoredCase} from './fixtures/record-approval/command.mjs';
 
 type Qualification = {fixtureVariant: string; qualified: boolean; status: string; expectedTests?: number};
@@ -86,7 +85,7 @@ const reject = argv.at(-1) === '--reject';
 if (reject) argv.pop();
 assert.equal(process.env.ACTQL_RECORD_APPROVAL_DECISION, undefined, 'Use the explicit packed rejection argument');
 let [source, release, consumer, selection] = ci ? [repository, undefined, undefined, argv[1]] : argv;
-const selections = ['--approval', '--kintone-approval', '--mock-salesforce-approval',
+const selections = ['--mock-salesforce-approval',
   '--mock-hubspot-approval', '--mock-hubspot-whole-approval',
   '--mock-hubspot-three-source-approval', '--mock-hubspot-binary-source-approval', '--mock-kintone-approval'];
 assert(ci ? argv.length === 2 && selections.includes(selection!)
@@ -97,41 +96,28 @@ const binarySourceMock = selection === '--mock-hubspot-binary-source-approval';
 const wholeMock = selection === '--mock-hubspot-whole-approval';
 const mockConnector = wholeMock || threeSourceMock || binarySourceMock ? 'hubspot'
   : /^--mock-(salesforce|hubspot|kintone)-approval$/u.exec(selection ?? '')?.[1];
-const approvalConnector = mockConnector ?? (selection === '--approval' ? 'hubspot'
-  : selection === '--kintone-approval' ? 'kintone' : undefined);
-const approval = approvalConnector !== undefined;
+const approval = mockConnector !== undefined;
 if (!approval) {
   assert(process.env.ACTQL_TEST_NATIVE_LOCAL_CLI,
     'Set ACTQL_TEST_NATIVE_LOCAL_CLI to the Native Local adopter from the matching package cohort');
 }
-const mockCaseInput = process.env.ACTQL_RECORD_APPROVAL_MOCK_CASE;
-const httpCaseInput = installedRecordHttpCase().casePath;
-if (mockCaseInput !== undefined) {
-  assert(isAbsolute(mockCaseInput) && ['hubspot', 'kintone', 'salesforce'].includes(mockConnector!) &&
+assert(process.env.ACTQL_RECORD_APPROVAL_HTTP_CASE === undefined &&
+  process.env.ACTQL_RECORD_APPROVAL_RESULT_NAMES === undefined &&
+  process.env.ACTQL_RECORD_APPROVAL_REPLY_LOSS_EXPECTATION === undefined,
+'Select one supported authored HTTP case');
+const caseInput = process.env.ACTQL_RECORD_APPROVAL_MOCK_CASE;
+if (caseInput !== undefined) {
+  assert(isAbsolute(caseInput) && approval &&
     !wholeMock && !threeSourceMock && !binarySourceMock && process.env.ACTQL_RECORD_APPROVAL_REMOVE_PROGRAMS !== '1',
   'Select one supported authored mock case');
 }
-if (httpCaseInput !== undefined) {
-  assert(approval && mockConnector === undefined, 'Select one supported authored HTTP case');
-}
-const caseInput = mockCaseInput ?? httpCaseInput;
 const authoredCase = caseInput === undefined ? undefined : await readAuthoredCase(caseInput);
 const orderedReview = authoredCase?.collection !== undefined;
 const authoredReview = orderedReview ? undefined : authoredCase?.review;
-assert(!orderedReview || mockCaseInput !== undefined, 'Select the installed Mock for this ordered fixture');
 assert(authoredReview === undefined ||
   (authoredCase?.fixture !== undefined && mockConnector !== 'salesforce' && !('effects' in authoredReview)),
   'An authored single-record case requires a seed and state oracle');
-const fixtureWrite = authoredReview?.kind === 'delete' ? 'DELETE'
-  : authoredReview?.kind === 'upsert' && authoredReview.before === null ? 'CREATE' : 'UPDATE';
-const configuredReplyLoss = installedRecordReplyLossExpectation();
-const authoredFaults = httpCaseInput === undefined ? undefined : authoredCase!.fixture!.faults;
-assert(authoredFaults === undefined || configuredReplyLoss === undefined, 'Select one original fixture fault schedule');
-const replyLossExpectation = authoredFaults === undefined ? configuredReplyLoss : authoredFaults[0]?.expected;
-assert(replyLossExpectation === undefined || approval && mockConnector === undefined,
-  'Applied reply loss is an explicit installed provider fixture selection');
-assert(!reject || (approval && (mockConnector === undefined || orderedReview) && replyLossExpectation === undefined),
-  'Rejection requires an ordinary installed HTTP case or an authored ordered Mock case');
+assert(!reject || orderedReview, 'Rejection requires an authored ordered Mock case');
 if (!ci) for (const path of [source, release, consumer]) assert(isAbsolute(path!), 'Require absolute original input paths');
 assert(!process.env.NODE_PATH && !process.env.NODE_OPTIONS,
   'Ordinary installed acceptance refuses ambient module/loader overlays');
@@ -142,7 +128,7 @@ const {admitCompositionRelease}: typeof import('./composition-release-input.mjs'
 const {inventory}: typeof import('./package-release.mjs') =
   await import(pathToFileURL(join(source!, 'scripts/package-release.mjs')) as unknown as string);
 const label = approval
-  ? `ordinary installed ${approvalConnector}${mockConnector ? ' mock' : ''}${binarySourceMock ? ' binary same-Unit JOIN' : threeSourceMock ? ' three-Source' : wholeMock ? ' Whole-input' : ''} approval and original Saved restoration`
+  ? `ordinary installed ${mockConnector} mock${binarySourceMock ? ' binary same-Unit JOIN' : threeSourceMock ? ' three-Source' : wholeMock ? ' Whole-input' : ''} approval and original Saved restoration`
   : 'ordinary installed HubSpot Source and original Run restoration';
 let scratch: Awaited<ReturnType<typeof createOwnedScratch>> | undefined, original: ApprovalInput;
 if (ci) {
@@ -178,8 +164,8 @@ await writeFile(join(application, 'package.json'), '{"private":true,"type":"modu
 const software = join(consumer!, 'node_modules'), softwareAlias = join(application, 'node_modules');
 const mockVariant = binarySourceMock ? 'binary-source' : wholeMock ? 'whole-input' : threeSourceMock ? 'three-source' : '';
 const {inputs, stagedCasePath, verifyStagedCase} = await stagePackedRecordApprovalFixtures({
-  repository, application, authoredCase, approvalConnector, mockConnector, mockVariant});
-const invocation = packedRecordApprovalInvocation({application, approvalConnector, mockConnector,
+  repository, application, authoredCase, mockConnector, mockVariant});
+const invocation = packedRecordApprovalInvocation({application, mockConnector,
   mockVariant, authoredCasePath: stagedCasePath, reject,
   env: approval ? process.env : {...process.env,
     ACTQL_TEST_HUBSPOT_SITE_ADOPTER: join(source!, 'scripts/fixtures/native-https-site-adoption.mjs')}});
@@ -205,21 +191,14 @@ const expectedTests = execution.counts?.tests;
 assert(Number.isSafeInteger(expectedTests) && expectedTests > 0);
 assert.deepEqual(execution.counts, {tests: expectedTests, passed: expectedTests,
   failed: 0, cancelled: 0, skipped: 0, todo: 0});
-const receipt = {fixtureVariant: reject ? 'rejected' : replyLossExpectation !== undefined ? 'applied-write-reply-loss'
+const receipt = {fixtureVariant: reject ? 'rejected'
   : binarySourceMock ? 'binary-source' : threeSourceMock ? 'three-source' : wholeMock ? 'whole-input'
-  : authoredCase === undefined ? 'original' : mockConnector ? 'authored-mock' : 'authored-http',
+  : authoredCase === undefined ? 'original' : 'authored-mock',
   ...(authoredCase === undefined ? {} : {authoredCase: authoredCase.name}),
-  ...(replyLossExpectation === undefined ? {} : {replyLossExpectation}),
   qualification: reject
-  ? mockConnector
-    ? 'Declared Mock: one same-checkpoint rejection, unchanged authored tables, and separate-process same-Run lookup.'
-    : 'Owned TLS provider fixture: one same-checkpoint rejection, unchanged full target and control, and separate-process same-Run lookup.'
-  : mockConnector
-  ? 'Actual declared mock capture, explicit default Local approval and separate-process original Saved before status on the selected normal installation. No provider or installed Effect acceptance claim.'
-  : replyLossExpectation !== undefined
-  ? 'Selected installed Local capture, one signed approval and one applied TLS write with lost reply, followed by same-original public lookup without another write. Explicit per-capability outcome expectations; Unknown is not success or physical cleanup ACK.'
+  ? 'Declared Mock: one same-checkpoint rejection, unchanged authored tables, and separate-process same-Run lookup.'
   : approval
-  ? `Actual installed Local capture, signed approval, exactly one synthetic TLS provider ${fixtureWrite} and separate-process original Saved before status. No real provider, performance or physical cleanup ACK claim.`
+  ? 'Actual declared mock capture, explicit default Local approval and separate-process original Saved before status on the selected normal installation. No provider or installed Effect acceptance claim.'
   : 'Actual public Local/HTTPS using the exact borrowed ordinary installed cohort; fresh Host and original same-Run restoration in a fresh process. No new npm install, package build, live service, write or normal numeric-profile claim.',
   productSource: original.manifest.sourceSha, manifestSha256: original.manifestSha256,
   inputKind: original.kind ?? 'normal-composition-release', freshNormalInstall: ci,

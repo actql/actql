@@ -2,18 +2,17 @@ import assert from 'node:assert/strict';
 import {readFile, readdir, writeFile} from 'node:fs/promises';
 import {basename} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
-import {connect, open} from '@actql/node';
+import {open} from '@actql/node';
 import type {RunReference} from '@actql/sdk';
 
 const phase = process.argv[2];
-assert.ok(phase === 'submit' || phase === 'read' || phase === 'mock');
+assert.ok(phase === 'submit' || phase === 'read');
 const legacy = new Set(['client-requests.sqlite3', 'checkpoint-journal.sqlite3',
   'effect-ledger.sqlite3', 'delivery-attempts.sqlite3']);
 const observed = new WeakSet<DatabaseSync>();
 const paths: string[] = [];
 
-// The preload has already captured the constructor. Observe the deferred open
-// and the first SQL on eagerly opened handles, including the old initializers.
+// Observe the deferred open and the first SQL on eagerly opened handles.
 for (const method of ['open', 'prepare', 'exec'] as const) {
   const original = DatabaseSync.prototype[method];
   Object.defineProperty(DatabaseSync.prototype, method, {
@@ -30,9 +29,7 @@ for (const method of ['open', 'prepare', 'exec'] as const) {
   });
 }
 
-const client = phase === 'mock'
-  ? await connect({mode: 'local', profile: 'mock', installation: {directory: '.actql'}})
-  : await open();
+const client = await open();
 try {
   const run = phase === 'read'
     ? await client.attach(JSON.parse(await readFile('run.json', 'utf8')) as RunReference)

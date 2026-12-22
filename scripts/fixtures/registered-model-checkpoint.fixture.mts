@@ -5,13 +5,12 @@ import {writeSync} from 'node:fs';
 import {access, readdir, readFile, writeFile} from 'node:fs/promises';
 import {createServer, type Server} from 'node:https';
 import {createRequire} from 'node:module';
-import {userInfo} from 'node:os';
 import {resolve} from 'node:path';
 import type {AddressInfo} from 'node:net';
 import {DatabaseSync} from 'node:sqlite';
 import {setTimeout as pause} from 'node:timers/promises';
 import tls from 'node:tls';
-import {open, type CheckpointSummary, type EmbeddedHostInstallation, type InstalledModelSdkRegistration, type RunReference} from '@actql/node';
+import {open, type CheckpointSummary, type InstalledModelSdkRegistration, type RunReference} from '@actql/node';
 import {createRegisteredSdkProvider} from '@actql/provider-ai-sdk';
 import {observeOwnScopedStateFds} from './conformance.mjs';
 import {adoptedRegisteredEvidence} from './adopted-registered-model-evidence.fixture.mjs';
@@ -21,17 +20,15 @@ import {assertNoLegacyModelDatabases, modelJournalPath, observeLegacyModelDataba
 type FixtureJsonPath = Parameters<typeof readFile>[0];
 type SubmissionReference = ReturnType<Awaited<ReturnType<typeof open>>['newSubmission']>;
 type RunCheckpoint = CheckpointSummary & {subject: Extract<CheckpointSummary['subject'], {kind: 'run_unit'}>};
-type UsageSink = NonNullable<EmbeddedHostInstallation['inferEvidence']>;
 type BoundEvent = {name: string; code?: string; primaryCode?: string; issueTag?: number; nestedIssueTag?: number; ref?: RunReference};
-type CapturedUsage = Readonly<{wires: Readonly<{usage: string}>; attemptCid: string;
-  original: Readonly<{modelCallSlotCid: string; captureBundleCid: string}>}>;
 type ConnectModelTls = (options: tls.ConnectionOptions, callback?: () => void) => tls.TLSSocket;
 
 const [phase, caseId, adoptedProvisioner, sourceSha] = process.argv.slice(2);
 const adopted = adoptedProvisioner !== undefined;
 const park = phase === caseId, approve = phase === 'approve', expire = phase === 'expire';
 assert(park || approve || expire || phase === 'cold');
-if (adopted) assert(caseId === 'registered-checkpoint' && sourceSha);
+assert.ok(adopted && String(caseId) === 'registered-checkpoint' && sourceSha,
+  'Select the Native-adopted registered Checkpoint case');
 assert.equal(process.env.OPENAI_API_KEY, undefined);
 const rawDenied = caseId === 'registered-checkpoint-raw-denied';
 const changedRoute = caseId === 'registered-checkpoint-changed-route';
@@ -52,35 +49,6 @@ const put = (file: string, value: unknown) => writeFile(file, JSON.stringify(val
 const read = async <Value,>(file: FixtureJsonPath): Promise<Value> => JSON.parse(await readFile(file, 'utf8')) as Value;
 const sha256 = (bytes: Buffer): `sha256:${string}` => ('sha256:' + createHash('sha256').update(bytes).digest('hex')) as `sha256:${string}`;
 const cidFormat = /^sha256:[0-9a-f]{64}$/u;
-
-// The installed Usage sink supplies the semantic Raw CID. This diagnostic
-// checks the single retained encrypted holding without opening a Raw reader.
-async function readRawHolding(manifestCid: string) {
-  const root = '.state/publication';
-  const holdings = await readdir(root + '/physical-holdings');
-  assert(holdings.length <= 32);
-  const candidates = [];
-  for (const name of holdings) {
-    const holding = await read<{manifest_cid: string; namespace: string; holding_cid: string;
-      objects: {cid: string; byte_count: number}[]}>(root + '/physical-holdings/' + name);
-    if (holding.manifest_cid !== manifestCid) continue;
-    assert.equal(holding.namespace, 'publication-private');
-    assert.match(holding.holding_cid, cidFormat);
-    assert.equal(name, holding.holding_cid.slice(7) + '.json');
-    candidates.push(holding);
-  }
-  assert.equal(candidates.length, 1);
-  const [raw] = candidates;
-  assert.equal(raw.objects.length, 2);
-  for (const {cid, byte_count: extent} of raw.objects) {
-    assert.match(cid, cidFormat);
-    assert(Number.isSafeInteger(extent) && extent > 0 && extent <= 16384);
-    const encrypted = await readFile(root + '/objects/' + cid.slice(7));
-    assert.equal(encrypted.byteLength, extent);
-    assert.equal(sha256(encrypted), cid);
-  }
-  return raw;
-}
 
 function observeModelOriginals(ref: RunReference, adoptedCheckpointCid?: string) {
   const database = new DatabaseSync(modelJournalPath, {readOnly: true});
@@ -135,16 +103,6 @@ const routes = Object.freeze([Object.freeze({selector: activeSelector, modelId: 
 const modelSdkRegistrations: readonly InstalledModelSdkRegistration[] = Object.freeze([Object.freeze({providerId, defaultSelector: activeSelector, routes,
   adapter, lock, sdk: Object.freeze({...sdk, exportName: 'createOpenAI'})})]);
 if (park) {
-  if (!adopted) {
-    await put('actql.config.json', {version: 'actql-config/0.1', model_tasks: './model-tasks.json'});
-    await put('model-tasks.json', {version: 'actql-model-tasks/0.1', tasks: {[task]: './task.json'},
-      providers: {[providerId]: {type: 'openai', api_key_env: 'OPENAI_API_KEY'}}, default_provider: providerId});
-    await put('task.json', {task, instructions: 'Return the exact boolean.',
-      input: {text: 'string'}, output: {answer: 'boolean'}, limits: {max_items: 2, max_output_tokens: 100}});
-    const pair = generateKeyPairSync('ed25519');
-    await writeFile('operator-private.fixture', pair.privateKey.export({type: 'pkcs8', format: 'pem'}), {mode: 0o600, flag: 'wx'});
-    await writeFile('operator-public.fixture', pair.publicKey.export({type: 'spki', format: 'pem'}), {mode: 0o600, flag: 'wx'});
-  }
   execFileSync('openssl', ['req', '-x509', '-nodes', '-newkey', 'rsa:2048', '-keyout', 'project.key', '-out', 'project.crt',
     '-days', '1', '-subj', '/CN=api.openai.com', '-addext', 'subjectAltName=DNS:api.openai.com'], {stdio: 'ignore'});
   if (adopted) {
@@ -164,7 +122,7 @@ let resourceCutBeforeSend = false;
 let peer: Server | undefined;
 const originalEnv = process.env, originalConnect = tls.connect;
 let claimAtParkedCommit: ReturnType<typeof readClaim> | undefined, advancedTime: number | undefined, terminalCause: string | undefined, firstClose = 'unobserved';
-let approval, scopedStateFd0, typedResult, usageEvidence;
+let approval, scopedStateFd0, typedResult;
 let registeredEvidence: ReturnType<typeof adoptedRegisteredEvidence> | undefined;
 let postedContentCid: string | undefined;
 let checkpointIdentity: {checkpointId: string; checkpointCid: string; runId: string; runDefinitionCid: string} | undefined;
@@ -306,8 +264,6 @@ try {
     return (originalConnect as ConnectModelTls).call(tls,
       {...options, host: '127.0.0.1', port: (peer!.address() as AddressInfo).port}, ...args);
   }) as typeof tls.connect;
-  const permission = (entry_id: string, outcome: 'delegate' | 'allow' | 'deny', operations: string[]) => ({entry_id, outcome, principal: {all: true},
-    connection: {all: true}, resource: {all: true}, operation: {any_of: operations}, exclusions: []});
   const events: BoundEvent[] = [];
   async function waitForEvent(name: string) {
     const end = realNow() + 10000;
@@ -318,20 +274,8 @@ try {
     }
     assert.fail(JSON.stringify({name, events}));
   }
-  const signer = adopted
-    ? {keyId: 'registered-model-reviewer-key', reviewerId: 'registered-model-reviewer'}
-    : {keyId: 'http-reviewer', reviewerId: 'http-reviewer'};
-  const key = await readFile(adopted ? '.state/source/' + signer.keyId + '.pem' : 'operator-private.fixture', 'utf8');
-  const authorization = adopted ? undefined : {hostKey: {keyId: 'http-host', privateKey: key},
-    reviewers: [{keyId: 'http-reviewer', reviewerId: 'http-reviewer', principalId: userInfo().username,
-      publicKey: await readFile('operator-public.fixture', 'utf8')}],
-    accountConfiguration: JSON.stringify({version: 'actql-execution-account-config/0.1', account_id: 'http-fixture',
-      entries: [permission('fixture-delegate', 'delegate', ['infer']), permission('fixture-only', 'allow', ['read', 'write']),
-        {...permission('fixture-raw', rawDenied ? 'deny' : 'allow', ['model_raw_capture']), principal: {any_of: [userInfo().username]},
-          connection: {any_of: [providerId]}, resource: {any_of: [taskCid]}}]}),
-    observe(name: string, detail?: Omit<BoundEvent, 'name'>) {events.push({name, code: detail?.code, primaryCode: detail?.primaryCode,
-      issueTag: detail?.issueTag, nestedIssueTag: detail?.nestedIssueTag,
-      ...(name === 'model_resume_failed' ? {ref: detail?.ref} : {})});}};
+  const signer = {keyId: 'registered-model-reviewer-key', reviewerId: 'registered-model-reviewer'};
+  const key = await readFile('.state/source/' + signer.keyId + '.pem', 'utf8');
   const dataHandlingContractWire = JSON.stringify(handling);
   const modelTransport = () => createRegisteredSdkProvider({providerId, dataHandlingContractWire,
     generation: {temperature: 0, topP: 1, maxOutputTokens: 100},
@@ -356,47 +300,8 @@ try {
     advancedTime = Date.parse(checkpoint.expiresAt) + 1;
     installFixtureClock();
   }
-  const subject = () => ({runDefinitionCid: reference!.runDefinitionCid, authorityScopeCid: reference!.authorityScopeCid});
-  const resultDataPolicy = {kind: 'data_policy' as const,
-    wire: '{"classification":"unknown","source_data_policy_cids":[],"source_response_policy_cids":[],"unknown_provenance":true,"version":"actql-effective-data-policy/0.1"}',
-    cid: 'sha256:470e10d347bfe887c4a91d9f616b01b3e1aba211a2fd2ba20ebf63d136543563'};
-  const inferEvidence: UsageSink = {kind: 'usage', target: 'inferred', destination: 'local:checkpoint-usage', maxBytes: 4096,
-    authorizeCapture(binding) {
-      usageCounts.authorize++;
-      assert.equal(binding.kind, 'usage');
-      assert.equal(binding.target, 'inferred');
-      assert.equal(binding.destination, 'local:checkpoint-usage');
-      assert.deepEqual(binding.policy, resultDataPolicy);
-      assert.deepEqual(binding.subject, subject());
-      return true;
-    },
-    sink: {
-      async capture(binding) {
-        usageCounts.capture++;
-        assert.deepEqual(Object.keys((binding as CapturedUsage).wires), ['usage']);
-        assert(Buffer.byteLength((binding as CapturedUsage).wires.usage) <= 4096);
-        const usage = JSON.parse((binding as CapturedUsage).wires.usage);
-        assert.deepEqual(Object.keys(usage), ['input_tokens', 'invocation_evidence_cid', 'model_call_slot_cid',
-          'model_task_contract_cid', 'observation_origin', 'output_tokens', 'raw_response_artifact_cid']);
-        assert.deepEqual([usage.input_tokens, usage.output_tokens, usage.observation_origin], [2, 3, 'reported']);
-        assert.equal(usage.model_task_contract_cid, taskCid);
-        assert.equal(usage.model_call_slot_cid, (binding as CapturedUsage).original.modelCallSlotCid);
-        for (const cid of [usage.invocation_evidence_cid, usage.raw_response_artifact_cid,
-          (binding as CapturedUsage).original.captureBundleCid, (binding as CapturedUsage).attemptCid]) assert.match(cid, cidFormat);
-        await put('usage.json', {usage, attemptCid: (binding as CapturedUsage).attemptCid, captureBundleCid: (binding as CapturedUsage).original.captureBundleCid});
-        return {status: 'complete'};
-      },
-      async record(receipt) {
-        usageCounts.record++;
-        assert.deepEqual(receipt.subject, subject());
-        assert.equal(receipt.target, 'inferred');
-        assert(Buffer.byteLength(JSON.stringify(receipt)) <= 4096);
-        await put('usage-receipt.json', receipt);
-      },
-    }};
   const openClient = () => open({stateDir: '.state', installation: {
     modelSdkRegistrations, llm: {transport: modelTransport()},
-    ...(adopted ? {} : {authorization, resultDataPolicy, inferEvidence}),
   }});
   const client = await openClient();
   try {
@@ -603,53 +508,6 @@ try {
         attempts = [{attempt_cid: saved.attemptCid, state: 'SavedSuccess'}];
         settlement = {attemptCid: saved.attemptCid, slotCid: saved.slotCid};
       }
-    } else if (park || refused) {
-      const entered = journal.prepare(`SELECT 1 FROM actql_records WHERE namespace = 'client_model_call_ordinals'
-        AND record_key = ?`).get(checkpoint.requiredArtifact.cid + ':0');
-      assert.equal(entered, undefined);
-    } else if (reportedRecovery) {
-      reportedJournal = readCombinedModelJournal(reference!, 'SavedFailure').journal;
-      assert.equal(reportedJournal.runId, checkpoint.subject.runId);
-    } else {
-      const {journal: {attemptCid, slotCid, runId}, settlementEvidence: evidence} =
-        readCombinedModelJournal(reference!, 'SavedSuccess');
-      assert.equal(runId, checkpoint.subject.runId);
-      const row = journal.prepare(`SELECT body FROM actql_records
-        WHERE namespace = 'client_model_call_originals' AND record_key = ?`).get(attemptCid);
-      assert(row?.body instanceof Uint8Array);
-      const {authority, request_scope_cid} = JSON.parse(Buffer.from(row.body).toString('utf8'));
-      const admitted = JSON.parse(authority);
-      assert.deepEqual([admitted.resource, admitted.model_task_cid, admitted.answering_authority], [taskCid, taskCid, 'http-reviewer']);
-      const run = journal.prepare(`SELECT body FROM actql_records
-        WHERE namespace = 'client_runs' AND record_key = ?`).get(request_scope_cid);
-      assert(run?.body instanceof Uint8Array);
-      const closed = JSON.parse(JSON.parse(Buffer.from(run.body).toString('utf8')).checkpoint);
-      assert.equal(JSON.parse(closed.checkpoint).checkpoint_cid, checkpoint.checkpointCid);
-      assert(evidence);
-      for (const role of ['model_call_attempt', 'model_attempt_accounting', 'model_attempt_outcome',
-        'model_dispatch_authority', 'model_slot_capture', 'model_capture_bundle']) {
-        const leaf = evidence[role];
-        assert.match(leaf.cid, /^sha256:[0-9a-f]{64}$/u);
-        assert.match(leaf.holdingCid, /^sha256:[0-9a-f]{64}$/u);
-        assert.notEqual(leaf.cid, leaf.holdingCid);
-      }
-      attempts = [{attempt_cid: attemptCid, state: 'SavedSuccess'}];
-      settlement = {attemptCid, slotCid, evidence};
-      const saved = await read<{attemptCid: string; captureBundleCid: string; usage: {
-        model_call_slot_cid: string; input_tokens: number; output_tokens: number;
-        observation_origin: string; model_task_contract_cid: string; raw_response_artifact_cid: string;
-      }}>('usage.json');
-      const receipt = await read('usage-receipt.json');
-      assert.equal(saved.attemptCid, settlement.attemptCid);
-      assert.equal(saved.captureBundleCid, evidence.model_capture_bundle.cid);
-      assert.equal(saved.usage.model_call_slot_cid, settlement.slotCid);
-      assert.deepEqual([saved.usage.input_tokens, saved.usage.output_tokens, saved.usage.observation_origin], [2, 3, 'reported']);
-      assert.equal(saved.usage.model_task_contract_cid, taskCid);
-      assert.deepEqual(receipt, {subject: subject(), target: 'inferred',
-        manifest: {kind: 'usage', status: 'complete', subject: subject(), target: 'inferred',
-          items: [{modelCallSlotCid: settlement.slotCid, attemptCid: settlement.attemptCid, status: 'complete'}]}});
-      const raw = await readRawHolding(saved.usage.raw_response_artifact_cid);
-      usageEvidence = {usage: saved.usage, receipt, raw};
     }
     if (approve && leaseExpired) {
       assert.deepEqual(readClaim(journal, reference!.runDefinitionCid), claimAtParkedCommit);
@@ -699,13 +557,13 @@ try {
     originalInputFingerprint = fingerprintFixtureCombinedModelInput(reference!);
     if (approve) assert.equal(originalInputFingerprint, intactOnReopen);
   }
-  assert.deepEqual(Object.values(usageCounts), positiveSend && !adopted ? [1, 1, 1] : [0, 0, 0]);
+  assert.deepEqual(Object.values(usageCounts), [0, 0, 0]);
   if (missingBindingEvidence !== undefined) {
     verifyFixtureCombinedModelInputStillAbsent(reference!, missingBindingEvidence);
   }
   console.log(JSON.stringify({caseId, phase, reference, pid: process.pid,
     adapter, lock, sdk, firstClose, scopedStateFd0, taskCid, terminalCause, approval,
-    attempts, settlement, typedResult, usageCounts, usageEvidence, registeredEvidence, credentialReads, tlsAttempts, peerConnections, posts,
+    attempts, settlement, typedResult, usageCounts, registeredEvidence, credentialReads, tlsAttempts, peerConnections, posts,
     ...(adopted ? {enteredBeforeSend: resourceCutBeforeSend, checkpointIdentity, reviewRetired} : {resourceCutBeforeSend}),
     legacyDatabaseOpens: 0, lostCutCommit, missingOriginalExit, expiryReference, invalidSignatureReason, originalInputFingerprint,
     ...(providerUnavailable ? {activeSelector, unavailableProviderTerminal} : {}),

@@ -995,8 +995,8 @@ const entries = freeze({
     },
     "examples": [
       {
-        "file": "adapters/host-node/source-selector-check.test.mjs",
-        "scenario": "original Unicode pointer omission and NULL keep their distinct meanings"
+        "file": "packages/sdk/structured-program-check-observations.test.mts",
+        "scenario": "structured Program original snapshot and Unicode pointer survive not_accepted"
       }
     ]
   },
@@ -1281,8 +1281,8 @@ const entries = freeze({
     },
     "examples": [
       {
-        "file": "adapters/host-node/client-check.test.mjs",
-        "scenario": "authored syntax locations retain exact UTF-8 input revisions"
+        "file": "src/client_local_preparation/public_error_locations_wbtest.mbt",
+        "scenario": "public syntax diagnostics retain EOF and Unicode CRLF tab byte positions"
       }
     ]
   },
@@ -1308,8 +1308,8 @@ const entries = freeze({
     },
     "examples": [
       {
-        "file": "adapters/host-node/source-selector-check.test.mjs",
-        "scenario": "complete registration namespace discloses only the original unregistered selector"
+        "file": "src/connectors_builtin_node/client_preparation_diagnostic_wbtest.mbt",
+        "scenario": "original selector absence uses the same prepared publication Catalog without another resolution"
       }
     ]
   },

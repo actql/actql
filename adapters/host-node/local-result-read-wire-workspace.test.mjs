@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import resources from './ordinary-node-resource-runtime.cjs';
 import {createLocalResultReadWorkspace} from './local-result-read-workspace.mjs';
-import {installedHostShutdown} from './embedded-local-lifecycle.mjs';
 import {createLocalReadAuthorizations} from './local-result-authorization.mjs';
 import {createHostObservationConnection, installHostObservation} from '../host-common/observation.mjs';
 
@@ -208,25 +207,6 @@ test('READ aggregate work envelope stays wide while row and frame sizes remain b
 
 // Both owners are real imported consumers; Core row/Resource responses remain
 // explicit ports, so this does not establish a physical Result reader ACK.
-test('Host shutdown keeps the admitted READ until the original reader closes', async () => {
-  const f = fixture(); let finalizers = 0;
-  const reader = pendingReader();
-  f.workspace.close(f.request, reader.failure);
-  const shutdown = installedHostShutdown({dispatchOwner: {drain() {}}, retireTerminalEffects() {},
-    journal: {close() {}}, store: {close() {}},
-    initialControl: {close() {return f.workspace.closeAll();}},
-    retireModelRuntime() {finalizers++;}});
-  await assert.rejects(shutdown.close(), {message: 'InstalledHostInitialControlCleanupPending'});
-  assert.equal(f.calls.filter(([name]) => name === 'abort').length, 0);
-  assert.equal(finalizers, 0);
-  reader.release();
-  await shutdown.close();
-  assert.equal(f.calls.filter(([name]) => name === 'abort').length, 1);
-  assert.equal(finalizers, 1);
-  await shutdown.close();
-  assert.equal(f.calls.filter(([name]) => name === 'abort').length, 1);
-  assert.equal(finalizers, 1);
-});
 
 // These explicit immutable Account/evaluation ports isolate the installed
 // operation memo. They do not qualify Common's Account grammar/evaluator or

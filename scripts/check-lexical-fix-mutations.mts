@@ -6,7 +6,6 @@ import {mutationAcceptance} from './check-disclosure-mutations.mjs';
 
 const sdk = 'packages/sdk/index.mjs', sdkTests = 'packages/sdk/check-fixes.test.mjs';
 const wire = 'packages/client-wire/client-host.generated.js', wireTests = 'packages/client-wire/check-fixes.test.mjs';
-const host = 'src/client_local_preparation/client_check.mbt', hostTests = 'adapters/host-node/client-check.test.mjs';
 const target = (name: string, id: string, operator = 'strictEqual') => ({name, assertions: [{id, operator}]});
 const mutations = [
   {name: 'fix review bypass', path: sdk, file: sdkTests,
@@ -28,9 +27,6 @@ const mutations = [
   {name: 'fix EOF boundary bypass', path: wire, file: wireTests,
     from: '                        if (fix.edits.some(edit => edit.start_byte !== input.byte_length || edit.end_byte !== input.byte_length))\n                            return false;', to: '',
     targets: [target('comment fix wire admits only known exact revision-bound EOF insertions', 'fix-wire')]},
-  {name: 'fix public producer omitted', path: host, file: hostTests,
-    from: '              write_check_comment_fix(writer, documents)', to: '              ()',
-    targets: ['local', 'http'].map(entrance => target(`${entrance}: lexical fixes retain original EOF edits and require review`, 'lexical-fix-original', 'deepStrictEqual'))},
 ];
 const args = process.argv.slice(2);
 if (args.length && (args.length !== 2 || args[0] !== '--match' || !args[1])) {
@@ -45,14 +41,6 @@ const run = (item: typeof mutations[number]) => {
       '--test-name-pattern', `^(?:${item.targets.map(value => escape(value.name)).join('|')})$`, item.file],
     {encoding: 'utf8', timeout: 130000, maxBuffer: 16 * 1024 * 1024}), item.targets, item.file);
 };
-const rebuild = () => {
-  const result = spawnSync(process.execPath, ['scripts/local-checks.mjs', 'build', 'moon',
-    '--timeout-seconds', '120', '--', '--target', 'js', '--release', 'src/connectors_builtin_node'],
-    {encoding: 'utf8', timeout: 130000, maxBuffer: 16 * 1024 * 1024});
-  if (result.error || result.signal || result.status !== 0) {
-    throw new Error(`Mutation runtime preparation failed: ${result.stdout}\n${result.stderr}`);
-  }
-};
 const results = [];
 for (const item of selected) {
   const original = readFileSync(item.path, 'utf8');
@@ -61,11 +49,9 @@ for (const item of selected) {
   let rejected;
   try {
     writeFileSync(item.path, original.replace(item.from, item.to));
-    if (item.path === host) rebuild();
     rejected = !run(item);
   } finally {
     writeFileSync(item.path, original);
-    if (item.path === host) rebuild();
   }
   const restoredAccepted = run(item);
   results.push({name: item.name, rejected, restoredAccepted, targets: item.targets});

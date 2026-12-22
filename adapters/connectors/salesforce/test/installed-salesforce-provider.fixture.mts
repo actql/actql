@@ -204,22 +204,6 @@ export function installedSalesforceValues(t: TestContext, options: FixtureOption
   return installedEffect(t, {...options, principalId: owner, accountConfigurationWire: account});
 }
 
-export type ValuesInstallation = Pick<Installed, 'root' | 'profile' | 'load'> &
-  {onClose(close: () => unknown): void};
-
-export function loadSalesforceValuesInWorker({root, profile, ledgerRoot, options}: Pick<Installed,
-  'root' | 'profile' | 'ledgerRoot'> & {options: Pick<Installed['options'], 'principalId' |
-    'runtimeBundleCid' | 'baseEnvironmentWire'>}) {
-  const loaderParents: LoaderParent[] = [];
-  return {root, profile,
-    load: () => loadProvider(loaderParents, profile, {...options, root, moon, salesforceMoon,
-      ledgerRoot, resolveSecret: async () => 'test-only-secret'},
-      'effect', checkInstalledSalesforceEffectProfile, loadInstalledSalesforceEffect),
-    // The crash fixture exits its process without closing the Host.
-    onClose() {},
-  } satisfies ValuesInstallation;
-}
-
 type Mappings = Awaited<ReturnType<Installed['load']>>['mappings'];
 
 // A Program of one update Effect per installed Mapping, over `rows`.

@@ -5,7 +5,6 @@ import {readFileSync, writeFileSync} from 'node:fs';
 import {mutationAcceptance, type MutationCase} from './check-disclosure-mutations.mjs';
 
 const unit = 'packages/sdk/run-observation-protocol.test.mjs';
-const publicTests = 'adapters/host-node/client-cancel-response-loss.test.mjs';
 type Mutation = {name: string; path: string; file: string; from: string; to: string;
   occurrences?: number; targets: readonly MutationCase[]};
 type CopyFault = [operations: readonly string[], id: string, operator: string,
@@ -67,11 +66,6 @@ const boundRunObservation = 'const observation = createRunObservation(ref, trans
 const freshRunObservation = 'const observation = Object.fromEntries(["status", "wait", "reconcile"].map(operation => ' +
   '[operation, (...args) => createRunObservation(ref, transport.observeRun, projectObservation)[operation](...args)]));';
 const mutations: Mutation[] = [
-  {name: 'control public observation accepts a previous real Owner reply', path: 'packages/sdk/internal/run-observation.mjs',
-    file: 'adapters/host-node/client-run-control-revisions.test.mjs',
-    from: boundRunObservation, to: freshRunObservation,
-    targets: [target('https: real publication and physical-stop revisions retain private SDK control custody',
-      'run-control-public-revision')]},
   {name: 'control observation forgets the original handle state', path: 'packages/sdk/internal/run-observation.mjs',
     file: 'packages/sdk/run-control-revisions.test.mjs',
     from: boundRunObservation, to: freshRunObservation,
@@ -137,20 +131,6 @@ const mutations: Mutation[] = [
     to: '  const error = Object.assign(requestCancellationCause(cause), {cause});',
     targets: [target('delivery lookup exchange failures retain only original authorized lookup advice',
       'delivery-lookup-failure-disclosure', 'doesNotMatch')]},
-  {name: 'cancellation lookup drops the admitted explanation', path: 'packages/sdk/internal/run-observation.mjs',
-    file: 'adapters/host-node/client-cancellation-public.test.mjs',
-    from: "return retainCancellationExplanation(freezeInput(captured), context, captured.kind === 'found' ? captured.cancellation.kind : 'outcome_unknown', captured.kind === 'found' ? captured.cancellation.revision : undefined);",
-    to: 'return freezeInput(captured);',
-    targets: ['local', 'https'].flatMap(entrance => ['before-commit', 'after-commit'].map(loss => target(
-      `${entrance}: combined Journal original cancellation lookup after ${loss} loss preserves publication before physical stop and process restart`,
-      'cancel-lookup-public', 'deepStrictEqual')))},
-  {name: 'cancellation lookup turns unknown custody into a terminal observation', path: 'packages/sdk/internal/run-observation.mjs',
-    file: 'adapters/host-node/client-cancellation-public.test.mjs',
-    from: "captured.kind === 'found' ? captured.cancellation.kind : 'outcome_unknown'",
-    to: "captured.kind === 'found' ? captured.cancellation.kind : 'already_terminal'",
-    targets: ['local', 'https'].map(entrance => target(
-      `${entrance}: combined Journal original cancellation lookup after before-commit loss preserves publication before physical stop and process restart`,
-      'cancel-lookup-public', 'deepStrictEqual'))},
   {name: 'cancellation lookup input reobserves the original operation identity', path: 'packages/sdk/internal/run-observation.mjs',
     file: 'packages/sdk/cancellation-lookup-explanation.test.mjs',
     from: 'const capturedReference = captureResponse(reference);', to: 'const capturedReference = reference;',
@@ -191,12 +171,6 @@ const mutations: Mutation[] = [
     targets: ['status', 'wait', 'reconcile', 'lookup-request', 'submit-intent', 'cancel', 'delivery-attempt']
       .map(operation => target(`${operation}: capture observes response getters once before admission`,
         'response-capture-once'))},
-  {name: 'borrowed cancellation reference getters replace the first captured facts', path: 'packages/sdk/internal/data.mjs', file: publicTests,
-    from: 'const captureResponse = (value, captured = new Map()) => {',
-    to: 'const captureResponse = (value, captured = new Map()) => { return value;',
-    targets: ['namespaceId', 'authorityScopeCid', 'runDefinitionCid'].map(field => target(
-      `in-process: cancellation captures the first getter-backed ${field} association`,
-      'cancel-reference-capture'))},
   ...validationCopyFaults.map(([operations, id, operator, path, from, to]) => ({
     name: `validation copy replaces the captured ${operations.join('/')} observation`, path, file: unit, from, to,
     targets: operations.map(operation => ({
@@ -248,9 +222,6 @@ const mutations: Mutation[] = [
     targets: ['status', 'wait', 'reconcile'].map(operation => target(
       `${operation}: later Effect projection cannot replace admitted Run facts`,
       'run-effect-projection-copy', 'deepStrictEqual'))},
-  {name: 'public copied Run facts replace their original owner facts', path: 'packages/sdk/internal/run-observation.mjs', file: publicTests,
-    from: boundRunObservation, to: freshRunObservation, targets: ['local', 'https'].map(entrance => target(
-      `${entrance}: copied Run observations retain original owner facts`, 'run-copy-public'))},
 ];
 const args = process.argv.slice(2);
 if (args.length && (args.length !== 2 || args[0] !== '--match' || !args[1])) {

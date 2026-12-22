@@ -13,8 +13,6 @@ type SyntaxNode = Node & {
   expressions: SyntaxNode[]; quasis: {value: {cooked: string}}[]; id: SyntaxNode; right: SyntaxNode;
   init: SyntaxNode; source: SyntaxNode; property: SyntaxNode; object: SyntaxNode;
 };
-type HostOptions = {directory: string; sourceProfilePath?: string; hostCapacityPolicy?: unknown;
-  authorization: {accountConfiguration: string}; authenticate(header: string): string | undefined};
 type SubmissionPorts = {
   client: {newSubmission(options: {nonce: string}): {nonce: string}};
   writeFile(path: string, body: string, options: {mode: number}): Promise<void>;
@@ -468,191 +466,25 @@ test('packed lost-reply callers keep the sent SDK candidate and only look it up'
   }
 });
 
-test('packed restart actors retain complete original submission refs beside their Run refs', async t => {
-  const ordinary = await sdkOriginal(t, 'saved-values'), acquired = await sdkOriginal(t, 'saved-acquired', {minimum: 1});
-  const saved = new Map<string, string>();
-  for (const [name, paths] of [
-    ['smoke.mjs', ['run-submission-ref.json', 'acquired-local-submission-ref.json']],
-    ['reserve-remote.mjs', ['restart-remote-submission-ref.json', 'restart-acquired-submission-ref.json']],
-  ] as const) {
-    const text = actor(name), parsed = parse(text, {ecmaVersion: 'latest', sourceType: 'module'});
-    for (const [index, path] of paths.entries()) {
-      const calls = nodes(parsed, node => node.type === 'CallExpression' && node.callee.name === 'writeFileSync' &&
-        node.arguments[0]?.value === path);
-      assert.equal(calls.length, 1, path);
-      const write = (file: string, bytes: string, options: {mode: number}) => {
-        assert.equal(file, path); assert.equal(options.mode, 0o600);
-        const expected = index === 0 ? ordinary.original : acquired.original;
-        assert.deepEqual(JSON.parse(bytes), expected); saved.set(path, bytes);
-      };
-      new Function('writeFileSync', 'getSubmissionOutcome', 'execution', 'acquiredLocal', 'acquired',
-        text.slice(calls[0].start, calls[0].end))(write, ordinary.sdk.getSubmissionOutcome,
-        ordinary.execution, {execution: acquired.execution}, acquired.execution);
-    }
-  }
-  for (const [name, paths] of [
-    ['restart.mjs', ['run-submission-ref.json', 'acquired-local-submission-ref.json']],
-    ['resume-remote.mjs', ['restart-remote-submission-ref.json', 'restart-acquired-submission-ref.json']],
-  ] as const) {
-    const text = actor(name), parsed = parse(text, {ecmaVersion: 'latest', sourceType: 'module'});
-    assert.equal(nodes(parsed, node => node.type === 'CallExpression' && node.callee.property?.name === 'lookupRequest').length, 0);
-    for (const path of paths) {
-      const reads = nodes(parsed, node => node.type === 'CallExpression' && node.callee.name === 'readFileSync' && node.arguments[0]?.value === path);
-      assert.equal(reads.length, 1, path);
-      const declaration = nodes(parsed, node => node.type === 'VariableDeclarator' &&
-        node.init && node.start < reads[0].start && node.end >= reads[0].end);
-      assert.equal(declaration.length, 1);
-      const restored = new Function('readFileSync', 'return (' + text.slice(declaration[0].init.start, declaration[0].init.end) + ');')(
-        (file: string, encoding: string) => {assert.equal(encoding, 'utf8'); return saved.get(file);});
-      assert.deepEqual(restored, JSON.parse(saved.get(path)!));
-    }
-  }
-});
-
-test('packed restart explicitly continues the original submission instead of only observing its name', async t => {
-  const text = actor('resume-remote.mjs');
+test('packed smoke writes complete original submission refs beside their Run refs', async t => {
+  const ordinary = await sdkOriginal(t, 'saved-values');
+  const acquired = await sdkOriginal(t, 'saved-acquired', {minimum: 1});
+  const text = actor('smoke.mjs');
   const parsed = parse(text, {ecmaVersion: 'latest', sourceType: 'module'});
-  for (const [name, requestName, parameters] of [
-    ['execution', 'packed-restart-before-physical-start', undefined],
-    ['acquiredResumed', 'packed-acquired-restart-before-start', {minimum: 1}],
+  for (const [path, original] of [
+    ['run-submission-ref.json', ordinary.original],
+    ['acquired-local-submission-ref.json', acquired.original],
   ] as const) {
-    const f = await sdkOriginal(t, requestName, parameters);
-    const declaration = nodes(parsed, node => node.type === 'VariableDeclaration' &&
-      node.declarations.some(value => value.id.name === name));
-    assert.equal(declaration.length, 1);
-    const invoke = new Function('client', 'document', 'acquiredDocument', 'submissionRef', 'acquiredSubmissionRef',
-      'return (async () => {' + text.slice(declaration[0].start, declaration[0].end) +
-      '\nreturn ' + name + ';})();');
-    const before = f.calls.length;
-    const replayed = await invoke(f.client, f.document, f.document, f.original, f.original);
-    assert.deepEqual(f.calls.slice(before), ['submit-intent']);
-    assert.deepEqual(replayed.ref, f.execution.ref);
-    assert.deepEqual((f.sdk.getSubmissionOutcome(replayed) as Extract<SubmissionOutcome, {kind: 'ready'}>).submissionRef, f.original);
+    const calls = nodes(parsed, node => node.type === 'CallExpression' && node.callee.name === 'writeFileSync' &&
+      node.arguments[0]?.value === path);
+    assert.equal(calls.length, 1, path);
+    const write = (file: string, bytes: string, options: {mode: number}) => {
+      assert.equal(file, path);
+      assert.equal(options.mode, 0o600);
+      assert.deepEqual(JSON.parse(bytes), original);
+    };
+    new Function('writeFileSync', 'getSubmissionOutcome', 'execution', 'acquiredLocal',
+      text.slice(calls[0].start, calls[0].end))(write, ordinary.sdk.getSubmissionOutcome,
+      ordinary.execution, {execution: acquired.execution});
   }
 });
-
-test('packed acquisition inspection consumes the original SDK outcome and existing typed identity projection', async t => {
-  const f = await sdkOriginal(t, 'packed-acquired-remote', {minimum: 1});
-  const smoke = actor('smoke.mjs'), parsed = parse(smoke, {ecmaVersion: 'latest', sourceType: 'module'});
-  const writers = nodes(parsed, node => node.type === 'CallExpression' && node.callee.name === 'writeFileSync' &&
-    node.arguments[0]?.value === 'acquired-remote-original.json');
-  assert.equal(writers.length, 1, 'The child must retain its actual original outcome beside the original Run ref');
-  let saved!: string;
-  new Function('writeFileSync', 'acquiredRemote', 'getSubmissionOutcome',
-    smoke.slice(writers[0].start, writers[0].end))((file: string, wire: string, options: {mode: number}) => {
-    assert.equal(file, 'acquired-remote-original.json'); assert.equal(options.mode, 0o600); saved = wire;
-  }, {execution: f.execution}, f.sdk.getSubmissionOutcome);
-  const original = JSON.parse(saved);
-  assert.deepEqual(original.submissionRef, f.original);
-  assert.deepEqual(original.ref, f.execution.ref);
-  assert.notDeepEqual(original.submissionRef, f.sdk.getSubmissionInput(f.execution)!.submissionRef);
-  const imports = nodes(tree, node => node.type === 'VariableDeclarator' && node.id.name === 'installedControl');
-  assert.equal(imports.length, 1);
-  const installedModule = imports[0].init.argument;
-  assert.equal(installedModule.type, 'ImportExpression');
-  const installedSpecifier = installedModule.source;
-  assert.equal(installedSpecifier.type, 'MemberExpression');
-  assert.equal(installedSpecifier.property.name, 'href');
-  const installedUrl = installedSpecifier.object;
-  assert.equal(installedUrl.callee.name, 'pathToFileURL');
-  const installedPath = installedUrl.arguments[0];
-  assert.equal(installedPath.callee.name, 'join');
-  assert.equal(installedPath.arguments[0].name, 'root');
-  assert.deepEqual(installedPath.arguments.slice(1).map(node => node.value),
-    ['node_modules', '@actql', 'local-node', '_build', 'js', 'release', 'build',
-      'connectors_builtin_node', 'connectors_builtin_node.js']);
-  const start = source.indexOf('const acquiredOriginal =');
-  const end = source.indexOf('await remoteHost.close();', start);
-  assert.ok(start >= 0 && end > start);
-  const epoch = Object.freeze({fixture: 'typed-original-epoch'}), calls: string[] = [];
-  const control = {
-    clientSubmissionEpoch(...args: unknown[]) {
-      calls.push('epoch');
-      assert.deepEqual(args, [f.original.epoch.authorityScopeCid, f.original.epoch.epochNonce,
-        f.original.epoch.notBefore, f.original.epoch.expiresAt]);
-      return epoch;
-    },
-    clientSubmissionRequestId(value: unknown, nonce: string) {
-      calls.push('identity'); assert.equal(value, epoch); assert.equal(nonce, f.original.nonce);
-      return 'original-internal-request';
-    },
-  };
-  let inspections = 0;
-  const host = {async inspectAcquisition(value: {principalId: string; requestId: string; connection: object}) {
-    inspections++;
-    if (value.principalId !== 'fixture-owner') throw new Error('AcquisitionInspectionDenied');
-    assert.deepEqual(value.connection, {mode: 'remote', owner: 'remote'});
-    if (value.requestId === 'never-submitted') return {state: 'not_started'};
-    assert.equal(value.requestId, 'original-internal-request');
-    return {state: 'completed_retained', ref: f.execution.ref};
-  }};
-  await new Function('assert', 'readFile', 'join', 'root', 'installedControl', 'userInfo', 'remoteHost',
-    'return (async () => {' + source.slice(start, end) + '})();')(
-    assert, async (path: string, encoding: string) => {assert.equal(path, 'fixture-root/acquired-remote-original.json');
-      assert.equal(encoding, 'utf8'); return saved;}, (...parts: string[]) => parts.join('/'), 'fixture-root',
-    control, () => ({username: 'fixture-owner'}), host);
-  assert.deepEqual(calls, ['epoch', 'identity']); assert.equal(inspections, 3);
-});
-
-for (const hasOriginal of [false, true]) {
-  test(`packed restart acquisition inspection ${hasOriginal ? 'uses the saved original' : 'does not inspect before any original exists'}`, async t => {
-    const f = await sdkOriginal(t, 'packed-acquired-restart-before-start', {minimum: 1});
-    const text = actor('restart-remote-host.mjs');
-    const prefix = text.slice(0, text.indexOf('const server ='));
-    const parsed = parse(prefix, {ecmaVersion: 'latest', sourceType: 'module'});
-    let body = prefix;
-    // Evaluate the actual caller with explicit Core/Host/file ports only.
-    // This is not a compiled image, original epoch or Host initialization.
-    const replacements = nodes(parsed, node => node.type === 'ImportExpression').map(node => {
-      const path = node.source.arguments[0];
-      assert.equal(node.source.callee.name, 'pathToFileURL'); assert.equal(path.callee.name, 'join');
-      assert.deepEqual(path.arguments.slice(1).map(value => value.value),
-        ['node_modules', '@actql', 'local-node', '_build', 'js', 'release', 'build',
-          'connectors_builtin_node', 'connectors_builtin_node.js']);
-      return {start: node.start, end: node.end, replacement: 'control'};
-    });
-    replacements.push(...parsed.body.filter(node => node.type === 'ImportDeclaration')
-      .map(node => ({start: node.start, end: node.end, replacement: ''})));
-    for (const node of replacements.sort((a, b) => b.start - a.start)) {
-      body = body.slice(0, node.start) + node.replacement + body.slice(node.end);
-    }
-    const reads: string[] = [], projections: string[] = [], logs: string[] = [], epoch = {}, originalRef = f.execution.ref;
-    const control = {
-      clientSubmissionEpoch(...args: unknown[]) {
-        projections.push('epoch');
-        assert.deepEqual(args, [f.original.epoch.authorityScopeCid, f.original.epoch.epochNonce,
-          f.original.epoch.notBefore, f.original.epoch.expiresAt]); return epoch;
-      },
-      clientSubmissionRequestId(value: unknown, nonce: string) {
-        projections.push('identity'); assert.equal(value, epoch); assert.equal(nonce, f.original.nonce);
-        return 'same-original-private-id';
-      },
-    };
-    let selected!: HostOptions, inspections = 0;
-    const host = {async inspectAcquisition(value: {principalId: string; requestId: string; connection: object}) {
-      inspections++; assert.equal(hasOriginal, true, 'No inspection may invent an original at first startup');
-      assert.deepEqual(value, {requestId: 'same-original-private-id', principalId: 'fixture-owner',
-        connection: {mode: 'remote', owner: 'remote'}});
-      return {state: 'completed_retained', ref: originalRef};
-    }};
-    await new Function('assert', 'readFileSync', 'existsSync', 'join', 'process', 'userInfo',
-      'openInstalledRemoteHttpHost', 'control', 'console', 'return (async () => {' + body + '})();')(
-      assert, (path: string, encoding: string) => {
-        reads.push(path); assert.equal(encoding, 'utf8');
-        if (path === 'source-profile.json') return JSON.stringify({checkEnvironmentWire:
-          JSON.stringify({host_policy_profile: {capacity: {fixture: 'same-host-capacity'}}})});
-        if (path === 'remote-authorization.json') return '{}';
-        assert.equal(hasOriginal, true);
-        if (path === 'restart-acquired-submission-ref.json') return JSON.stringify(f.original);
-        assert.equal(path, 'restart-acquired-ref.json'); return JSON.stringify(originalRef);
-      }, (path: string) => {assert.equal(path, 'restart-acquired-submission-ref.json'); return hasOriginal;},
-      (...parts: string[]) => parts.join('/'), {cwd: () => 'fixture-root', env: {}}, () => ({username: 'fixture-owner'}),
-      async (options: HostOptions) => {selected = options; return host;}, control, {log: (value: string) => logs.push(value)});
-    assert.equal(selected.sourceProfilePath, 'fixture-root/source-profile.json');
-    assert.deepEqual(selected.hostCapacityPolicy, {fixture: 'same-host-capacity'});
-    assert.deepEqual(logs, ['RECOVERY:' + (hasOriginal ? 'completed_retained' : 'not_observed')]);
-    assert.equal(inspections, hasOriginal ? 1 : 0);
-    assert.deepEqual(projections, hasOriginal ? ['epoch', 'identity'] : []);
-    assert.equal(reads.includes('restart-acquired-submission-ref.json'), hasOriginal);
-  });
-}

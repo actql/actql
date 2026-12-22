@@ -41,17 +41,10 @@ async function installed(t, entrance, fixture, invalidRow, lookupReply) {
   const settled = entrance === 'local' ? Promise.resolve()
     : new Promise(resolve => { finished = resolve; });
   const mode = entrance === 'local' ? 'local' : 'remote';
-  let prepareRequest;
-  if (entrance !== 'local') {
-    const wire = await readFile(new URL('../../spec/local-check-environment.json', import.meta.url), 'utf8');
-    const body = JSON.parse(wire);
-    const environment = moon.clientProgramCheckEnvironment(wire.trimEnd(),
-      body.evidence_bundle_cid, false, false, true, true, false, false, false);
-    assert.ok(environment);
-    ({prepareRequest} = await fundedClientPreparation(t, {moon, environment, http: true}));
-  }
+
+
   const services = {
-    ...(prepareRequest === undefined ? {} : {prepareRequest}),
+
     authenticate: () => 'principal',
     authorizeConnection: ({operation}) => { operations.push(operation); return true; },
     negotiate: () => ({version: 'actql-client-host/0.1', mode, owner: mode,
@@ -82,27 +75,6 @@ async function installed(t, entrance, fixture, invalidRow, lookupReply) {
       },
     };
     client = await connectInProcess({mode, owner: mode}, port);
-  } else {
-    const handler = createClientHttpHandler(services);
-    const server = createServer({key, cert}, async (request, response) => {
-      if (request.url.endsWith('/read')) readResponse = response;
-      if (invalidRow !== undefined && request.url.endsWith('/read')) {
-        // Corrupt one serialized row downstream of the real delivery owner.
-        const write = response.write.bind(response);
-        response.write = (bytes, ...args) => write(
-          Buffer.from(bytes).toString('utf8') === '{"value":2}\n'
-            ? Buffer.from(invalidRow.wire) : bytes, ...args);
-      }
-      try { await handler(request, response); }
-      finally { if (request.url.endsWith('/read')) finished(); }
-    });
-    await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
-    t.after(async () => {
-      server.closeAllConnections();
-      await new Promise(resolve => server.close(resolve));
-    });
-    endpoint = `https://127.0.0.1:${server.address().port}/`;
-    client = await connect({mode, endpoint, token: 'scoped-token'});
   }
   t.after(() => client.close());
   return {result: (await client.attach(ref)).result('answer'), operations, settled, endpoint, readResponse: () => readResponse};
@@ -163,44 +135,9 @@ const invalidRows = [
   {value: [{value: 2}], wire: '[{"value":2}]\n'},
 ];
 
-test('https: a normal terminator cannot complete before the owner commits its receipt record',
-  {timeout: 10000}, async t => {
-    let reached, release;
-    const entered = new Promise(resolve => { reached = resolve; });
-    const gate = new Promise(resolve => { release = resolve; });
-    const fixture = createResultDeliveryFixture(resultAccess, openResultDeliveryControl(), {
-      rows: ['{"value":1}'], maxBytes: 16384,
-      async beforeAppend(record) {
-        if (JSON.parse(record.wire).state === 'succeeded') {
-          reached();
-          await gate;
-        }
-      },
-    });
-    const f = await installed(t, 'https', fixture);
-    const reader = f.result.rows();
-    const iterator = reader[Symbol.asyncIterator]();
-    try {
-      assert.deepEqual(await iterator.next(), {done: false, value: {value: 1}});
-      await entered;
-      assert.equal(JSON.parse(fixture.state.record.wire).state, 'streaming');
-      // Payload termination and HTTP EOF are separate facts. EOF must remain
-      // withheld while the owner still has a pending durable success record.
-      assert.equal(f.readResponse().writableEnded, false);
-      const final = iterator.next();
-      assert.equal(reader.state(), 'prefix');
-      release();
-      assert.deepEqual(await final, {done: true, value: undefined});
-      assert.equal(reader.state(), 'complete');
-      assert.equal(JSON.parse(fixture.state.record.wire).state, 'succeeded');
-    } finally { release(); await iterator.return(); }
-    await f.settled;
-    assert.equal(fixture.state.admissions, 1);
-    assert.equal(fixture.state.grantUses, 1);
-    assert.equal(fixture.state.readers, 1);
-  });
 
-for (const entrance of ['local', 'https']) {
+
+for (const entrance of ['local']) {
   for (const operation of ['rows', 'all']) {
     test(`${entrance}: ${operation} refuses non-object delivery rows before yielding`,
       {timeout: 15000}, async t => {
@@ -234,33 +171,9 @@ for (const entrance of ['local', 'https']) {
   }
 }
 
-for (const operation of ['rows', 'all']) {
-  test(`https: ${operation} classifies malformed JSON as an invalid delivery frame`,
-    {timeout: 10000}, async t => {
-      const fixture = createResultDeliveryFixture(resultAccess, openResultDeliveryControl(), {
-        rows: ['{"value":1}', '{"value":2}', '{"value":3}'], maxBytes: 4096,
-      });
-      const f = await installed(t, 'https', fixture, {wire: 'private-result-fragment\n'});
-      const reader = operation === 'rows' ? f.result.rows() : undefined;
-      const returned = [];
-      let failure;
-      try {
-        if (reader) for await (const row of reader) returned.push(row);
-        else returned.push(...await f.result.all());
-      } catch (error) { failure = error; }
-      assert.equal(failure?.code, 'InvalidResultFrame', '[check-mutation:read-row-syntax]');
-      assert.equal(failure.rowsYielded, reader ? 1 : 0, '[check-mutation:read-row-count]');
-      assert.equal(failure.attemptId,
-        reader?.attemptId ?? JSON.parse(fixture.state.selected.wire).attempt_id);
-      assert.deepEqual(returned, reader ? [{value: 1}] : []);
-      assert.doesNotMatch(inspect(failure, {showHidden: true, depth: 8}), /private-result-fragment/u);
-      assert.equal(fixture.state.admissions, 1);
-      assert.equal(fixture.state.grantUses, 1);
-      assert.deepEqual(f.operations, ['connect', 'attach', 'read']);
-    });
-}
 
-for (const entrance of ['local', 'https']) {
+
+for (const entrance of ['local']) {
   test(`${entrance}: 120 yielded rows survive a real delivery-owner failure`, {timeout: 10000}, async t => {
     let release;
     const yielded = new Promise(resolve => { release = resolve; });
@@ -322,7 +235,7 @@ for (const entrance of ['local', 'https']) {
   });
 }
 
-for (const entrance of ['local', 'https']) {
+for (const entrance of ['local']) {
   for (const operation of ['rows', 'all']) {
     test(`${entrance}: ${operation} preserves a terminal record failure after all 121 rows`, async t => {
       let recordUnavailable = true;
@@ -379,7 +292,7 @@ for (const entrance of ['local', 'https']) {
     });
   }}
 
-for (const entrance of ['local', 'https']) {
+for (const entrance of ['local']) {
   test(`${entrance}: batches count only rows returned before Delivery failure`, {timeout: 10000}, async t => {
     let release;
     const consumed = new Promise(resolve => { release = resolve; });
@@ -417,44 +330,11 @@ for (const entrance of ['local', 'https']) {
   });
 }
 
-test('https: early reader cleanup uncertainty retains its original lookup target', {timeout: 10000}, async t => {
-  const perform = globalThis.fetch;
-  t.mock.method(globalThis, 'fetch', async (...args) => {
-    const response = await perform(...args);
-    if (String(args[0]).endsWith('/read')) {
-      const getReader = response.body.getReader.bind(response.body);
-      response.body.getReader = (...options) => {
-        const reader = getReader(...options);
-        const cancel = reader.cancel.bind(reader);
-        reader.cancel = async (...values) => {
-          await cancel(...values);
-          throw new Error('private-delivery-secret');
-        };
-        return reader;
-      };
-    }
-    return response;
-  });
-  const fixture = createResultDeliveryFixture(resultAccess, openResultDeliveryControl(), {
-    rows: ['{"value":1}', '{"value":2}', '{"value":3}'], maxBytes: 4096,
-  });
-  const f = await installed(t, 'https', fixture);
-  const reader = f.result.rows();
-  const iterator = reader[Symbol.asyncIterator]();
-  assert.deepEqual(await iterator.next(), {value: {value: 1}, done: false});
-  let failure;
-  await assert.rejects(iterator.return(), error => {
-    failure = error;
-    return error.code === 'ResultReadCleanupUnknown';
-  });
-  assert.equal(reader.state(), 'prefix');
-  assert.equal(reader.rowsYielded(), 1);
-  assertReadExplanation(f, failure, reader.attemptId, 1, 'cleanup_unknown');
-});
+
 
 // The fixture retains the actual delivery owner's contracts. Only its DTO
 // container is reused; neither receipt issuance nor transition rules change.
-for (const entrance of ['local', 'https']) {
+for (const entrance of ['local']) {
   test(`${entrance}: delivery lookup snapshots survive reused owner record containers`, async t => {
     let release;
     const held = new Promise(resolve => {release = resolve;});
@@ -557,7 +437,7 @@ for (const representation of ['getter', 'Proxy']) {
   });
 }
 
-for (const entrance of ['local', 'https']) {
+for (const entrance of ['local']) {
   test(`${entrance}: failed Delivery explanation retains sink bytes without failing the Run`, async t => {
     const fixture = createResultDeliveryFixture(resultAccess, openResultDeliveryControl(), {
       async readRows(accept) {

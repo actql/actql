@@ -331,7 +331,7 @@ For `{"issue":"wrong_type"}`: A Program field has the wrong JSON type. Use the J
 
 For `{"issue":"unexpected_null"}`: A required Program field cannot be null. Provide the required field value; null is distinct from absence.
 
-Independent acceptance: [original Unicode pointer omission and NULL keep their distinct meanings](../../adapters/host-node/source-selector-check.test.mjs).
+Independent acceptance: [structured Program original snapshot and Unicode pointer survive not_accepted](../../packages/sdk/structured-program-check-observations.test.mts).
 
 ## query_alias_absent
 
@@ -415,7 +415,7 @@ Only the existing pre-serialization projection may emit this reason; actual valu
 
 Default: The query syntax is invalid. Correct the query syntax at the reported location when available.
 
-Independent acceptance: [authored syntax locations retain exact UTF-8 input revisions](../../adapters/host-node/client-check.test.mjs).
+Independent acceptance: [public syntax diagnostics retain EOF and Unicode CRLF tab byte positions](../../src/client_local_preparation/public_error_locations_wbtest.mbt).
 
 ## source_selector_unregistered
 
@@ -425,7 +425,7 @@ Emit only after original installed registration custody, complete common Catalog
 
 Default: The submitted Source selector has no matching installed registration in the inspected namespace. Check the selector and the Host registration configuration, then recheck the original input. This does not prove that a Provider Resource is absent or authorize execution.
 
-Independent acceptance: [complete registration namespace discloses only the original unregistered selector](../../adapters/host-node/source-selector-check.test.mjs).
+Independent acceptance: [original selector absence uses the same prepared publication Catalog without another resolution](../../src/connectors_builtin_node/client_preparation_diagnostic_wbtest.mbt).
 
 ## supplied_parameters_invalid
 
