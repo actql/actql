@@ -445,6 +445,8 @@ test "Native canonical Saved restores the exact accepted SDK policy across close
         guard preparation.preparation is Computation(prepared) else {
           abort("Saved SDK test preparation unavailable")
         }
+        // Unstarted Runs can replay only inside the original retention interval.
+        let expired_at = @publication.result_retention_delete_by(retention).unwrap()
         assert_true(
           capture.prepare_original_compiled_admission(
             binding,
@@ -458,15 +460,15 @@ test "Native canonical Saved restores the exact accepted SDK policy across close
             },
             {
               clock: () => 1003.0,
-              issue_time: "unused",
-              compile: _ => abort("Accepted Run must not compile"),
-              adopt: _ => abort("Accepted Run must not acquire a new Request"),
+              issue_time: expired_at,
+              compile: _ => abort("Expired Run must not compile"),
+              adopt: _ => abort("Expired Run must not acquire a new Request"),
               selection_current: None,
               refuse: issue => issue,
             },
             false,
           )
-          is Ok(None),
+          is Err(RetentionUnavailable),
         )
         let original = capture
           .lookup_run_policy_in_original_read(
