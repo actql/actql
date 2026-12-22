@@ -153,29 +153,6 @@ test('revoking commit after a partial apply returns a typed refusal without anot
     assert.deepEqual(savedRowReceipts(installation), originalReceipts);
   });
 
-for (const https of [false, true]) {
-  const title = https ? 'HTTPS refuses a changed unsent row after a partial apply'
-    : 'after a partial apply, an unsent row changed outside is refused before sending';
-  test(title, {timeout: 25_000}, async t => {
-    const leaseMs = 2_000;
-    const {installation, keys, ref} = await stopAfterAppliedRow(t, leaseMs, {https});
-    installation.org.setRecord(ids[1]!, {Name: 'changed-outside'});
-    const beforeReopen = installation.org.seen.length;
-    await delay(leaseMs + 100);
-    const second = await openSalesforceValuesHost(installation, keys, {leaseMs, https});
-    const resumed = await second.client.attach(ref);
-    assert.deepEqual(resumed.ref, ref);
-    const state = await resumed.wait({signal: AbortSignal.timeout(10_000)});
-    assert.equal(state.status, 'failed');
-    assert.equal(state.result_available, false);
-    assert.ok(installation.org.seen.slice(beforeReopen).some(item =>
-      item.method === 'GET' && item.path?.endsWith(`/${ids[1]}`)));
-    assert.deepEqual(writesOf(installation.org).map(item => item.path!.split('/').at(-1)), [ids[0]]);
-    assert.deepEqual(installation.org.records()!.map(record => record.Name), [ids[0], 'changed-outside', 'record-3']);
-    await second.close();
-  });
-}
-
 test('an approved HTTPS Effect with a lost reply sends no further rows after reopening', async t => {
   const orgId = '00D000000000001EAA';
   const otherResource = 'Other_Record__c';

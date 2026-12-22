@@ -62,6 +62,7 @@ type UpdateCut = {host: UpdateHost} & (
   {at: 'approval'; ref: RunReference} |
   {at: ResponseStop; ref: RunReference; mark: string; status?: 204 | 400} | {at: CaptureStop}
 );
+type UpdateReceiptCut = Extract<UpdateCut, {at: ResponseStop}>;
 
 async function withStoppedUpdateHost<T>(input: UpdateCut, use: (client: UpdateClient) => Promise<T>) {
   const child = fork(fileURLToPath(import.meta.url), ['stop-at-update-commit']);
@@ -82,6 +83,26 @@ async function withStoppedUpdateHost<T>(input: UpdateCut, use: (client: UpdateCl
     if (child.exitCode === null && child.signalCode === null) child.kill();
     await closed;
     await client?.close();
+  }
+}
+
+async function stopAtUpdateReceipt(transport: Transport, input: UpdateReceiptCut) {
+  if (transport === 'https') {
+    await withStoppedUpdateHost(input, async client => {
+      const original = await client.attach(input.ref);
+      assert.deepEqual(original.ref, input.ref);
+      await assert.rejects(original.reconcile());
+    });
+    return;
+  }
+  const child = fork(fileURLToPath(import.meta.url), ['stop-at-local-update-receipt']);
+  const closed = once(child, 'close');
+  try {
+    child.send(input);
+    assert.deepEqual(await closed, [committedEffectApprovalExit, null]);
+  } finally {
+    if (child.exitCode === null && child.signalCode === null) child.kill();
+    await closed;
   }
 }
 
@@ -297,6 +318,17 @@ if (process.argv[2] === 'read-committed-source-update') {
 } else if (process.argv[2] === 'local-update-restart-step') {
   const [input] = await once(process, 'message') as [LocalUpdateStep];
   await runLocalUpdateRestartChild(input);
+} else if (process.argv[2] === 'stop-at-local-update-receipt') {
+  const [{host, ref, at, mark, status}] = await once(process, 'message') as [UpdateReceiptCut];
+  setDefaultCACertificates([...getCACertificates('default'), host.ca]);
+  const {client, close} = await openUpdateClient(host, 'local');
+  try {
+    const original = await client.attach(ref);
+    assert.deepEqual(original.ref, ref);
+    stopAfterFirstResponse(host.directory, ref.runDefinitionCid, at, mark, status);
+    await original.reconcile({signal: AbortSignal.timeout(12_000)});
+    assert.fail(`Local Salesforce did not stop at the ${at} COMMIT`);
+  } finally {await close();}
 } else if (process.argv[2] === 'approve-local-update-with-lost-reply') {
   const [input] = await once(process, 'message') as [{host: UpdateHost; ref: RunReference; answer: SignedCheckpointAnswer}];
   setDefaultCACertificates([...getCACertificates('default'), input.host.ca]);
@@ -855,23 +887,22 @@ if (process.argv[2] === 'read-committed-source-update') {
     });
   }
 
-  for (const firstRejected of [false, true]) test(
-      `a cold Salesforce UPDATE retains its first ${firstRejected ? 'rejected' : 'applied'} receipt when the next target changes`, async t => {
+  for (const {firstRejected, transport} of [
+    {firstRejected: false, transport: 'local'}, {firstRejected: false, transport: 'https'},
+    {firstRejected: true, transport: 'https'},
+  ] as const) test(
+      `a cold Salesforce UPDATE retains its first ${firstRejected ? 'rejected' : 'applied'} receipt when the next target changes (${transport})`, async t => {
     const ids = ['a00000000000001', 'a00000000000002', 'a00000000000003'];
     const fixture = await holdAdoptedSalesforceUpdate(t, 'salesforce-resume-stale-unsent-target', firstRejected
       ? {withSource: true, sourceProgram: {onItemFailure: 'continue'},
           sourceProvider: {rejectWrites: [1]}}
-      : {valuesIds: ids});
+      : {valuesIds: ids, initialTransport: transport});
     const {directory, held, hostInput, open, org, run, submissionRef, writes} = fixture;
     const result = firstRejected ? 'updates' : 'answer';
     const signed = await stopAfterApproval(fixture);
     const mark = join(dirname(directory), 'stale-target-receipt.lease-expiry');
-    await withStoppedUpdateHost({host: hostInput, ref: run.ref, at: 'typed-receipt', mark,
-      status: firstRejected ? 400 : 204}, async client => {
-      const original = await client.attach(run.ref);
-      assert.deepEqual(original.ref, run.ref);
-      await assert.rejects(original.reconcile());
-    });
+    await stopAtUpdateReceipt(transport, {host: hostInput, ref: run.ref, at: 'typed-receipt', mark,
+      status: firstRejected ? 400 : 204});
     const paths = ids.map(id => `/services/data/v62.0/sobjects/${resource}/${id}`);
     // Source filters out record-2. Its next unsent target is record-3.
     const next = firstRejected ? 2 : 1;
@@ -886,7 +917,7 @@ if (process.argv[2] === 'read-committed-source-update') {
     const expiry = Number(await readFile(mark, 'utf8'));
     t.mock.timers.enable({apis: ['Date'], now: expiry + 1});
     const traffic = org.seen.length;
-    const resumed = await open();
+    const resumed = await open(transport);
     const original = await resumed.client.attach(run.ref);
     assert.deepEqual(original.ref, run.ref);
     const failed = await original.reconcile();
@@ -901,7 +932,7 @@ if (process.argv[2] === 'read-committed-source-update') {
     await resumed.close();
 
     const afterRefusal = org.seen.length;
-    const cold = await open();
+    const cold = await open(transport);
     const found = await cold.client.lookupSubmission(submissionRef);
     assert.equal(found.kind, 'ready');
     assert.deepEqual(found.admission.ref, run.ref);
