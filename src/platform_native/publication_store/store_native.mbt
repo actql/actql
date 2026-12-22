@@ -1164,6 +1164,7 @@ fn admit_store_format(
 ///|
 priv struct PendingPayloadCleanup {
   physical : @filesystem.Writer
+  staged : @payload.PublicationResultStagingRecord?
   mut stopped : Bool
 }
 
@@ -2006,11 +2007,20 @@ fn retain_pending_writer(
   stopped : Bool,
 ) -> Result[Unit, NativePublicationStoreIssue] {
   let key = record_key(@payload.publication_payload_record_request(record))
-  if store.pending_writers.contains(key) {
+  store.retain_pending_writer_for_key(key, { physical, staged: None, stopped, })
+}
+
+///|
+fn Store::retain_pending_writer_for_key(
+  self : Store,
+  key : String,
+  pending : PendingPayloadCleanup,
+) -> Result[Unit, NativePublicationStoreIssue] {
+  if self.pending_writers.contains(key) {
     return Err(StateCollision)
   }
-  ignore(store.active_writers.remove(key))
-  store.pending_writers[key] = { physical, stopped, }
+  ignore(self.active_writers.remove(key))
+  self.pending_writers[key] = pending
   Ok(())
 }
 
@@ -2030,14 +2040,14 @@ fn retry_pending_writer(
     }
   }
   ignore(store.pending_writers.remove(key))
-  let current = match load_record(store_write.read_access(), key) {
-    Ok(value) => value
-    Err(issue) => {
-      store.pending_writers[key] = pending
-      return Err(issue)
-    }
+  let reclaimed = match pending.staged {
+    Some(record) => store.cancel_staged_result_in_scope(store_write, record)
+    None =>
+      load_record(store_write.read_access(), key).bind(current => {
+        reclaim_record_internal(store_write, store, current, false, true)
+      })
   }
-  match reclaim_record_internal(store_write, store, current, false, true) {
+  match reclaimed {
     Ok(_) => Ok(true)
     Err(issue) => {
       store.pending_writers[key] = pending
@@ -2596,7 +2606,7 @@ fn Store::finish_payload_allocation(
   if self.operation_original is Some(_) {
     // Keep the exact writer until its fallible original Read return. Only
     // with_payload_writer can hand it to the caller after that acknowledgement.
-    self.pending_writers[key] = { physical, stopped: false, }
+    self.pending_writers[key] = { physical, staged: None, stopped: false, }
   }
   Ok({
     store: self,

@@ -4839,6 +4839,69 @@ test "independent staged Result writers share capacity and isolate a refused app
 }
 
 ///|
+#borrow(from, to)
+extern "C" fn move_staged_result_test_file(from : Bytes, to : Bytes) -> Int32 = "rename"
+
+///|
+test "Native staged Result cancel keeps its writer for Store close retry" {
+  let label = "staged-result-cancel-retry"
+  let capacity = 4096L
+  let (store, database, state, _, fixture, _, root) = native_result_staging_test_store(
+    label, capacity,
+  )
+  let generation = native_payload_cid(label + "-generation")
+  let staged = store
+    .begin_staged_result(
+      fixture.run_definition,
+      fixture.attempt,
+      generation,
+      @sha.hex(@utf8.encode(label + "-index")),
+      capacity,
+    )
+    .unwrap()
+  staged.append(b"partial").unwrap()
+  let directory = staged.record.directory()
+  let reservation = staged.record.reservation()
+  let area = store.root.open_child(directory).unwrap()
+  let directory_path = root + "/results/" + directory + "/"
+  let path = @utf8.encode(directory_path + ALLOCATION_FILE + "\u{0000}")
+  let held = @utf8.encode(directory_path + "held-payload\u{0000}")
+  assert_eq(move_staged_result_test_file(path, held), 0)
+  let foreign = area.create_writer(ALLOCATION_FILE, 64L).unwrap()
+  foreign.append(b"foreign").unwrap()
+  let original_foreign = area.inspect_generation(ALLOCATION_FILE).unwrap()
+  assert_true(
+    staged.cancel() is Err(Filesystem(@filesystem.GenerationMismatch)),
+  )
+  assert_true(store.close() is Err(_))
+  assert_eq(area.inspect_generation(ALLOCATION_FILE).unwrap(), original_foreign)
+  assert_eq(
+    database.read_capacity("publication_payload", reservation).unwrap().reserved_bytes,
+    7L,
+  )
+  foreign.cancel().unwrap()
+  assert_eq(move_staged_result_test_file(held, path), 0)
+  area.close().unwrap()
+
+  guard store.close() is Ok(true) else {
+    fail("The original staged Result did not return through Store close")
+  }
+  assert_true(
+    database.read(RESULT_STAGING_NAMESPACE, generation) is Err(@sqlite.NotFound),
+  )
+  assert_true(
+    database.read_capacity("publication_payload", reservation)
+    is Err(@sqlite.NotFound),
+  )
+  assert_true(
+    database.scan_after(@publication.PUBLICATION_STORE_INDEX_NAMESPACE, "")
+    is Err(@sqlite.NotFound),
+  )
+  database.close_checked().unwrap()
+  state.close().unwrap()
+}
+
+///|
 test "Native staged Result releases its allocation after its staging name fails to sync" {
   let label = "staged-result-name-sync-failure"
   let capacity = 4096L

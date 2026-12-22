@@ -767,28 +767,43 @@ pub fn NativeStagedResult::cancel(
   self : Self,
 ) -> Result[Unit, NativePublicationStoreIssue] {
   let store = self.store
+  let key = self.record.reservation()
   store.with_write(
     write => {
+      if store.pending_writers.contains(key) {
+        return retry_pending_writer(write, store, key).map(_ => ())
+      }
       if !self.writer.is_sealed() &&
         filesystem(self.writer.cancel()) is Err(issue) {
+        ignore(
+          store.retain_pending_writer_for_key(key, {
+            physical: self.writer,
+            staged: Some(self.record),
+            stopped: false,
+          }),
+        )
         return Err(issue)
       }
-      ignore(store.active_writers.remove(self.record.reservation()))
-      match
-        write
-        .read_access()
-        .read_with_body_limit(
-          RESULT_STAGING_NAMESPACE,
-          self.record.generation,
-          1024L,
-        ) {
-        Ok(row) =>
-          store.recover_result_staging_row(write, self.record, row).map(_ => ())
-        Err(@sqlite.NotFound) => Ok(())
-        Err(issue) => Err(Database(issue))
-      }
+      ignore(store.active_writers.remove(key))
+      store.cancel_staged_result_in_scope(write, self.record)
     },
     physical_cleanup=true,
     cleanup_work=true,
   )
+}
+
+///|
+fn Store::cancel_staged_result_in_scope(
+  self : Store,
+  write : @sqlite.NativeStoreWrite,
+  record : @payload.PublicationResultStagingRecord,
+) -> Result[Unit, NativePublicationStoreIssue] {
+  match
+    write
+    .read_access()
+    .read_with_body_limit(RESULT_STAGING_NAMESPACE, record.generation, 1024L) {
+    Ok(row) => self.recover_result_staging_row(write, record, row).map(_ => ())
+    Err(@sqlite.NotFound) => Ok(())
+    Err(issue) => Err(Database(issue))
+  }
 }
