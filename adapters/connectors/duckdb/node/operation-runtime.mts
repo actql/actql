@@ -17,6 +17,16 @@ type SessionPolicy = Readonly<{
   pending(pending: boolean): void;
   cancel(): boolean;
   close(): boolean;
+  transactionStarted(): void;
+  transactionCommitted(): void;
+  returnOwned(operations: Readonly<{
+    closeAppender(): boolean;
+    closeStatement(): boolean;
+    rollback(): Promise<boolean>;
+    closeConnection(): boolean;
+    closeDatabase(): void;
+    observeSettlement(): void;
+  }>): Promise<boolean>;
 }>;
 type BatchPolicy = Readonly<{
   beforeRow(bytes: number): boolean;

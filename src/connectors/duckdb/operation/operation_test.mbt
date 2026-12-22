@@ -51,6 +51,42 @@ test "cancellation interrupts a pending physical operation without turning close
 }
 
 ///|
+async test "session return waits for owned handles and does not repeat a confirmed rollback" {
+  let session = @operation.SessionProgress::new(false)
+  session.transaction_started()
+  let steps = []
+  let mut statement_closed = false
+  let operations : @operation.SessionReturnOperations = {
+    close_appender: () => {
+      steps.push("appender")
+      true
+    },
+    close_statement: () => {
+      steps.push("statement")
+      statement_closed
+    },
+    rollback: () => {
+      steps.push("rollback")
+      true
+    },
+    close_connection: () => {
+      steps.push("connection")
+      true
+    },
+    close_database: () => steps.push("database"),
+    observe_settlement: () => steps.push("observe"),
+  }
+  assert_true(session.return_owned(operations))
+  assert_eq(steps, ["appender", "statement", "rollback", "observe"])
+  steps.clear()
+  statement_closed = true
+  assert_true(session.return_owned(operations))
+  assert_eq(steps, [
+    "appender", "statement", "connection", "database", "observe",
+  ])
+}
+
+///|
 test "a refused append flush does not enter the dependent operation" {
   let batch = @operation.AppendBatch::new(2L, Some(100L))
   assert_false(batch.needs_flush(50L))

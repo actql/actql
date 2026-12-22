@@ -228,7 +228,6 @@ async function usingSession<Value>(path: string, readonly: boolean, suppliedLimi
   };
   let instance: DuckDBInstance | undefined;
   let connection: DuckDBConnection | undefined;
-  let transaction = false;
   let commandFailure: unknown;
   let commandFailed = false;
   // At most one prepared INSERT, owned by this exact session. It replaces, not
@@ -607,7 +606,6 @@ async function usingSession<Value>(path: string, readonly: boolean, suppliedLimi
   let result!: Awaited<Value>;
   let failure: unknown;
   let failed = false;
-  let cleaning = false;
   let rollbackFailure: unknown;
   const cleanupStatus = () => Object.freeze({
     pending: activeAppender !== undefined || cachedInsert !== undefined ||
@@ -615,42 +613,41 @@ async function usingSession<Value>(path: string, readonly: boolean, suppliedLimi
     errors: Object.freeze([...cleanupErrors]),
   });
   const cleanOwnedResources = async () => {
-    if (cleaning) throw new DuckDBTransportError('CleanupInProgress');
-    cleaning = true;
-    const cleanupStarted = performance.now();
+    let cleanupStarted: number | undefined;
     try {
-      try { activeAppender?.closeSync(); activeAppender = undefined; }
-      catch (error) { cleanupErrors.push(error); }
-      try { destroyCachedInsert(); }
-      catch (error) { cleanupErrors.push(error); }
-      try {
-        if (transaction && connection) await connection.run('ROLLBACK');
-        transaction = false;
-      } catch (error) {
-        rollbackFailure ??= error;
-        cleanupErrors.push(error);
-      }
-      try {
-        if (!activeAppender && !cachedInsert) {
-          connection?.closeSync();
-          connection = undefined;
-          transaction = false; // closing the owned connection ends its transaction
-        }
-      } catch (error) { cleanupErrors.push(error); }
-      // Retain the instance while its connection still needs cleanup.
-      if (!connection && !shared) {
-        try { instance?.closeSync(); instance = undefined; }
-        catch (error) { cleanupErrors.push(error); }
-      }
-      // This task borrows the DB. Its transaction/connection has settled, but
-      // the environment owner continues reserving the shared instance capacity.
-      if (!connection && shared) instance = undefined;
-      const status = cleanupStatus();
-      accounting?.settled(!status.pending);
-      return status;
+      const close = (physical: () => void) => {
+        try { physical(); return true; }
+        catch (error) { cleanupErrors.push(error); return false; }
+      };
+      let status: CleanupStatus | undefined;
+      const returned = await lifecycle.returnOwned({
+        closeAppender: () => {
+          cleanupStarted = performance.now();
+          return close(() => { activeAppender?.closeSync(); activeAppender = undefined; });
+        },
+        closeStatement: () => close(destroyCachedInsert),
+        async rollback() {
+          try { await connection!.run('ROLLBACK'); return true; }
+          catch (error) {
+            rollbackFailure ??= error;
+            cleanupErrors.push(error);
+            return false;
+          }
+        },
+        closeConnection: () => close(() => { connection?.closeSync(); connection = undefined; }),
+        closeDatabase: () => {
+          // The environment owner keeps a borrowed database.
+          close(() => { if (!shared) instance?.closeSync(); instance = undefined; });
+        },
+        observeSettlement() {
+          status = cleanupStatus();
+          accounting?.settled(!status.pending);
+        },
+      });
+      if (!returned) throw new DuckDBTransportError('CleanupInProgress');
+      return status!;
     } finally {
-      usage.cleanupMilliseconds += performance.now() - cleanupStarted;
-      cleaning = false;
+      if (cleanupStarted !== undefined) usage.cleanupMilliseconds += performance.now() - cleanupStarted;
     }
   };
   try {
@@ -671,14 +668,14 @@ async function usingSession<Value>(path: string, readonly: boolean, suppliedLimi
     const begin = async () => {
       assertLive();
       await connection!.run('BEGIN TRANSACTION');
-      transaction = true;
+      lifecycle.transactionStarted();
       assertLive();
       return true;
     };
     const commit = async () => {
       assertLive();
       await connection!.run('COMMIT');
-      transaction = false;
+      lifecycle.transactionCommitted();
       assertLive();
       return true;
     };

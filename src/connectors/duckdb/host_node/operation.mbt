@@ -109,9 +109,46 @@ extern "js" fn session_policy(
   pending : (Bool) -> Unit,
   cancel : () -> Bool,
   close : () -> Bool,
+  transaction_started : () -> Unit,
+  transaction_committed : () -> Unit,
+  return_owned : (NodeSessionReturnOperations) -> @js_async.Promise[Bool],
 ) -> DuckDBOperationPolicy =
-  #|(current, cancelled, commandPending, begin, end, pending, cancel, close) =>
-  #|  Object.freeze({current, cancelled, commandPending, begin, end, pending, cancel, close})
+  #|(current, cancelled, commandPending, begin, end, pending, cancel, close,
+  #|  transactionStarted, transactionCommitted, returnOwned) => Object.freeze({
+  #|  current, cancelled, commandPending, begin, end, pending, cancel, close,
+  #|  transactionStarted, transactionCommitted, returnOwned})
+
+///|
+#external
+priv type NodeSessionReturnOperations
+
+///|
+extern "js" fn return_appender(port : NodeSessionReturnOperations) -> Bool =
+  #|port => port.closeAppender()
+
+///|
+extern "js" fn return_statement(port : NodeSessionReturnOperations) -> Bool =
+  #|port => port.closeStatement()
+
+///|
+extern "js" fn return_rollback(
+  port : NodeSessionReturnOperations,
+) -> @js_async.Promise[Bool] =
+  #|port => port.rollback()
+
+///|
+extern "js" fn return_connection(port : NodeSessionReturnOperations) -> Bool =
+  #|port => port.closeConnection()
+
+///|
+extern "js" fn return_database(port : NodeSessionReturnOperations) -> Unit =
+  #|port => port.closeDatabase()
+
+///|
+extern "js" fn record_return_settlement(
+  port : NodeSessionReturnOperations,
+) -> Unit =
+  #|port => port.observeSettlement()
 
 ///|
 #export_name("duckdbOperationSessionPolicy")
@@ -134,6 +171,23 @@ pub fn duckdb_operation_session_policy(
     pending => progress.physical_pending(pending),
     () => progress.cancel(),
     () => progress.close(),
+    () => progress.transaction_started(),
+    () => progress.transaction_committed(),
+    port => {
+      @js_async.Promise::from_async(() => {
+        progress.return_owned({
+          close_appender: () => return_appender(port),
+          close_statement: () => return_statement(port),
+          rollback: () => {
+            @publication_js.observe_js_operation(() => return_rollback(port))
+            is Ok(true)
+          },
+          close_connection: () => return_connection(port),
+          close_database: () => return_database(port),
+          observe_settlement: () => record_return_settlement(port),
+        })
+      })
+    },
   )
 }
 

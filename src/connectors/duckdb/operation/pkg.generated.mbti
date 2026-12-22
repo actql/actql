@@ -105,6 +105,18 @@ pub fn SessionProgress::end(Self) -> Unit
 pub fn SessionProgress::is_cancelled(Self) -> Bool
 pub fn SessionProgress::new(Bool) -> Self
 pub fn SessionProgress::physical_pending(Self, Bool) -> Unit
+pub async fn SessionProgress::return_owned(Self, SessionReturnOperations) -> Bool noraise
+pub fn SessionProgress::transaction_committed(Self) -> Unit
+pub fn SessionProgress::transaction_started(Self) -> Unit
+
+pub(all) struct SessionReturnOperations {
+  close_appender : () -> Bool
+  close_statement : () -> Bool
+  rollback : async () -> Bool noraise
+  close_connection : () -> Bool
+  close_database : () -> Unit
+  observe_settlement : () -> Unit
+}
 
 // Type aliases
 
