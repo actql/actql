@@ -545,11 +545,17 @@ export async function openSalesforceEffectSiteFixture(t: TestScope, {
         observed.body = Buffer.concat(chunks).toString('utf8');
         assert.deepEqual(Object.keys(JSON.parse(observed.body!)), patchFields);
         const target = decodeURIComponent(request.url!.split('/').at(-1)!);
+        const actual = storedTarget(target);
+        const creates = state !== undefined && record === 'Test_Record__c' && writeOperation === 'upsert' &&
+          request.url!.startsWith(`${prefix}sobjects/${record}/External_Key__c/`) && actual === undefined;
+        const insertedId = 'a00' + String(1000 + singleWriteSequence()).padStart(12, '0');
         if (state !== undefined && record === 'Test_Record__c') {
           apply = () => {
-            const current = storedTarget(target);
-            if (current !== undefined) {
-              Object.assign(current, JSON.parse(observed.body!));
+            const changes = JSON.parse(observed.body!);
+            if (actual !== undefined) {
+              Object.assign(actual, changes);
+            } else if (creates) {
+              state.set(insertedId, {...changes, Id: insertedId, External_Key__c: target});
             }
           };
           if (holdWrites.includes(singleWriteSequence())) {
@@ -580,9 +586,9 @@ export async function openSalesforceEffectSiteFixture(t: TestScope, {
         apply();
         if (writeOperation === 'upsert') {
           const sequence = seen.filter(item => item.method === 'PATCH').length;
-          response.writeHead(200, {'content-type': 'application/json'});
+          response.writeHead(creates ? 201 : 200, {'content-type': 'application/json'});
           response.end(JSON.stringify({id: storedTarget(target)?.Id ?? `a0012345678901${sequence}`,
-            success: true, errors: [], created: false}));
+            success: true, errors: [], created: creates}));
         } else {
           response.writeHead(204).end();
         }
