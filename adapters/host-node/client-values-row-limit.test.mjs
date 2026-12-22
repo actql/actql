@@ -55,6 +55,18 @@ test('caller-supplied Values row limits are refused before installing a Host', a
       currentAccount: () => undefined}}), {message: 'InvalidInstalledRemoteHost'});
 });
 
+test('Local and HTTPS preserve the invalid request memory field', async () => {
+  const directory = '/unused';
+  const requestMemory = {retainedBytes: -1, executionBytes: 64};
+  const expected = {code: 'InvalidInstalledRequestMemory', cause: 'installation.requestMemory'};
+  await assert.rejects(connect({mode: 'local', owner: 'local', durability: 'durable',
+    installation: {directory, requestMemory}}), expected);
+  await assert.rejects(openPublicHttpHost({directory, requestMemory,
+    authenticate: () => 'operator',
+    authorization: {principal: 'operator', connection: 'cli', realization: 'source-free-values',
+      currentAccount: () => Buffer.from('{}')}}), expected);
+});
+
 // This is policy configuration plus a real small Run, not a 100k-row workload.
 for (const valuesMaxRows of [10001, 100000]) {
   test(`Local uses an adopted ${valuesMaxRows}-row Values policy for a single-task Run`, async () => {
