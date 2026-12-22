@@ -110,6 +110,13 @@ test "task retention waits for physical cleanup independently of native stop and
     assert_true(
       @strategy.refresh_task_execution_cleanup(run, execution).unwrap(),
     )
+    // The physical owner may return after the DAG has already released its
+    // original slot. That callback is idempotent only for the same Run.
+    @strategy.settle_task_execution(run, execution, true).unwrap()
+    assert_true(
+      @strategy.settle_task_execution(foreign, execution, true)
+      is Err(ForeignOwner),
+    )
     assert_eq(@resources.ledger_usage(ledger), cleaned)
   }
 }

@@ -985,6 +985,14 @@ fn task_execution_matches(run : CapturedDAG, execution : TaskExecution) -> Bool 
 }
 
 ///|
+fn task_execution_retired(run : CapturedDAG, execution : TaskExecution) -> Bool {
+  physical_equal(execution.owner, run.offer_owner) &&
+  execution.execution_settled &&
+  execution.disposed &&
+  execution.hooks is None
+}
+
+///|
 /// Observe the exact active execution of a checked slot. A task's retained
 /// registration can still be read after it has stopped.
 pub fn captured_task_execution_current(
@@ -1184,6 +1192,9 @@ pub fn settle_task_execution(
   execution : TaskExecution,
   confirmed : Bool,
 ) -> Result[Unit, @resources.LedgerIssue] {
+  if task_execution_retired(run, execution) {
+    return Ok(())
+  }
   if !task_execution_matches(run, execution) {
     return Err(ForeignOwner)
   }
@@ -1547,9 +1558,7 @@ pub fn refresh_task_execution_cleanup(
   run : CapturedDAG,
   execution : TaskExecution,
 ) -> Result[Bool, @resources.LedgerIssue] {
-  if physical_equal(execution.owner, run.offer_owner) &&
-    execution.disposed &&
-    execution.hooks is None {
+  if task_execution_retired(run, execution) {
     return Ok(true)
   }
   if !task_execution_matches(run, execution) {
