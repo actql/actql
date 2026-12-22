@@ -154,9 +154,14 @@ async fn LocalCommandPreparationOriginal::execute_sdk_product_operation(
     settings : LocalHostSettings,
   ) -> LocalCommandConfiguration raise ClientStop {
     let assets = runtime.assets
-    let environment = @decode.open_object(
-      local_input_cursor(assets.environment),
-    ).unwrap_or_else(() => stop("InvalidLocalCheckEnvironment"))
+    let environment_body = local_host_result(
+      capture.selected_configuration_in_original_read(roles.environment),
+    )
+    let environment_wire = local_check_original_text(environment_body)
+    let environment = @decode.open_object(local_input_cursor(environment_wire)).unwrap_or_else(() => {
+        stop("InvalidLocalCheckEnvironment")
+      },
+    )
     let values : LocalValuesInstallation = {
       _observed_registry_body: assets.registry,
       values_max_rows: None,
@@ -176,11 +181,11 @@ async fn LocalCommandPreparationOriginal::execute_sdk_product_operation(
       configuration_body: original,
       settings,
       environment_name: roles.environment,
-      environment_body: @utf8.encode(assets.environment),
+      environment_body,
       environment: local_command_check_environment(
         operation,
         child,
-        assets.environment,
+        environment_wire,
         run_text(environment, "evidence_bundle_cid"),
       ),
       run_original: Some({
