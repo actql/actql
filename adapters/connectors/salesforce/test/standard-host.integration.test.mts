@@ -2003,14 +2003,16 @@ test('retained Salesforce rows feed the formal Events Bridge', async t => {
     'managed-local-memory'));
 });
 
-test('retained Salesforce Events failure publishes no partial Result',
-  async t => {
-    const setup = await installation(t, {retainedRelationOutput: true,
+const retainedSalesforceEventResultNames = ['consumed_a', 'consumed_b', 'published'];
+
+testAdoptedSource('retained Salesforce Events failure publishes no partial Result',
+  async (t, transport) => {
+    const setup = await installation(t, {adoptedResults: retainedSalesforceEventResultNames,
       temporalFields: true, storedRecords: retainedEventRecords.map(record =>
         ({...record, Name: 'same'}))});
     await setup.publish();
-    const {client, close} = await setup.open({authorization:
-      checkpointAuthorization()});
+    const {directory} = await setup.adopt();
+    const {client, close} = await setup.openAdopted(transport);
     const document = retainedSalesforceEventsDocument();
     document.id = 'salesforce-retained-events-duplicate';
     (document.stages[1].steps[1] as {to_events: {id: string}}).to_events.id = 'Name';
@@ -2023,25 +2025,27 @@ test('retained Salesforce Events failure publishes no partial Result',
     assert.equal(state.result_available, false);
     await assert.rejects(execution.result('published').all());
     assert.equal(setup.queries().length, 1);
-    await assertNoSnapshotFiles(t, setup.root);
+    await assertNoSnapshotFiles(t, directory);
     const resent = await client.startSource(JSON.stringify(document),
       {format: 'json', submissionRef});
     assert.deepEqual(resent.ref, execution.ref);
     assert.equal(setup.queries().length, 1);
     await close();
-    const reopened = await setup.open({authorization: checkpointAuthorization()});
+    const reopened = await setup.openAdopted(transport === 'local' ? 'https' : 'local');
     const attached = await reopened.client.attach(execution.ref);
-    assert.equal((await attached.wait()).status, 'failed');
+    assert.deepEqual(attached.ref, execution.ref);
+    assert.deepEqual(await attached.wait(), state);
+    await assert.rejects(attached.result('published').all());
     assert.equal(setup.queries().length, 1);
   });
 
-test('retained Salesforce Events later filter failure keeps no Result',
-  async t => {
-    const setup = await installation(t, {retainedRelationOutput: true,
+testAdoptedSource('retained Salesforce Events later filter failure keeps no Result',
+  async (t, transport) => {
+    const setup = await installation(t, {adoptedResults: retainedSalesforceEventResultNames,
       temporalFields: true, storedRecords: retainedEventRecords});
     await setup.publish();
-    const {client, close} = await setup.open({authorization:
-      checkpointAuthorization()});
+    const {directory} = await setup.adopt();
+    const {client, close} = await setup.openAdopted(transport);
     const document = retainedSalesforceEventsDocument();
     document.id = 'salesforce-retained-events-later-failure';
     (document.stages[1].steps[4] as {filter: string}).filter = 'clock / (clock - clock) > 0';
@@ -2054,11 +2058,13 @@ test('retained Salesforce Events later filter failure keeps no Result',
     assert.equal(state.result_available, false);
     await assert.rejects(execution.result('published').all());
     assert.equal(setup.queries().length, 1);
-    await assertNoSnapshotFiles(t, setup.root);
+    await assertNoSnapshotFiles(t, directory);
     await close();
-    const reopened = await setup.open({authorization: checkpointAuthorization()});
+    const reopened = await setup.openAdopted(transport === 'local' ? 'https' : 'local');
     const attached = await reopened.client.attach(execution.ref);
-    assert.equal((await attached.wait()).status, 'failed');
+    assert.deepEqual(attached.ref, execution.ref);
+    assert.deepEqual(await attached.wait(), state);
+    await assert.rejects(attached.result('published').all());
     assert.equal(setup.queries().length, 1);
   });
 
