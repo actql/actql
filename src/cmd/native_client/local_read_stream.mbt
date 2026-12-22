@@ -173,7 +173,15 @@ async fn LocalCommandPreparationOriginal::execute_adopted_reference_read(
       adopted.run,
       adopted.managed,
     )
-    { binding, run: original, store, namespace_id, request, max_row_bytes, }
+    {
+      binding,
+      result_policy: None,
+      run: original,
+      store,
+      namespace_id,
+      request,
+      max_row_bytes,
+    }
   })
 }
 
@@ -322,6 +330,7 @@ fn prepare_local_saved_read(
   )
   {
     binding,
+    result_policy: None,
     run: original,
     store,
     namespace_id: selected.namespace_id,

@@ -208,13 +208,17 @@ export async function observeNativeNamedResults({root, cli}: RootCli) {
   assert.deepEqual(Object.keys(state.result_availability).sort(), names);
   const absent = await cli(['result', state.run_id, '--result', 'undeclared', '--format', 'jsonl'], project, 1);
   assert.equal(absent.stdout, '');
-  assert.match(absent.stderr, /^actql-native-client: ResultAccessDenied\b/u);
+  assert.match(absent.stderr, /^actql-native-client: LocalResultNotDeclared\b/u);
   const foreignProject = join(root, 'foreign-named-results');
   await cli(['init', '--template', 'source-free', foreignProject], root);
   const foreign = await cli(['result', state.run_id, '--result', names[0], '--format', 'jsonl'],
     foreignProject, 1);
   assert.equal(foreign.stdout, '');
   assert.match(foreign.stderr, /\bLocalOriginalRunStateUnavailable\b/u);
+  const foreignAbsent = await cli(['result', state.run_id, '--result', 'undeclared', '--format', 'jsonl'],
+    foreignProject, 1);
+  assert.equal(foreignAbsent.stdout, '');
+  assert.equal(foreignAbsent.stderr, foreign.stderr);
   const pids = new Set([run.sourceFreeWork!.pid]);
   const readResults = async () => {
     for (const [name, expected] of Object.entries(results)) {

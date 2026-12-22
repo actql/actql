@@ -473,15 +473,16 @@ test('named Result harness distinguishes original stdout reads from unknown and 
       ]}), sourceFreeWork: {pid: calls.length}};
     }
     if (code === 1) {
-      assert.equal(cwd, name === 'undeclared' ? project : foreignProject);
-      return {stdout: '', stderr: name === 'undeclared' ? 'LocalResultNotDeclared' : 'LocalOriginalRunStateUnavailable'};
+      if (cwd === project) assert.equal(name, 'undeclared');
+      else assert.equal(cwd, foreignProject);
+      return {stdout: '', stderr: cwd === project ? 'actql-native-client: LocalResultNotDeclared' : 'LocalOriginalRunStateUnavailable'};
     }
     assert.equal(cwd, project);
     const body = fixture.results[name].map((row: unknown) => JSON.stringify(row)).join('\n') + '\n';
     return {stdout: body, sourceFreeWork: {pid: calls.length}};
   }});
   assert.equal(calls.filter(([command]) => command === 'run').length, 1);
-  assert.equal(calls.filter(([command, , code]) => command === 'result' && code === 1).length, 3);
+  assert.equal(calls.filter(([command, , code]) => command === 'result' && code === 1).length, 4);
   assert.equal(report.nativeRunAndResultProcesses, 6);
   assert.equal(report.coldNamedFileDelivered, true);
   assert.equal(report.foreignRunRefused, true);

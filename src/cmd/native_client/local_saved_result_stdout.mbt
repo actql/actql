@@ -1,6 +1,7 @@
 ///|
 priv struct LocalSavedResultRead {
   binding : @local_host.NativeLocalReadPolicyBinding
+  result_policy : @local_host.NativeLocalRunPolicyBinding?
   run : @local_host.NativeClientOriginalRunSelection
   store : @local_store.Store
   namespace_id : String
@@ -61,9 +62,7 @@ async fn LocalCommandPreparationOriginal::read_saved_stdout(
       let reply = match completion {
         Ok(reply) => reply
         Err(issue) =>
-          stop(
-            local_saved_result_diagnostic(issue, selected.request.attempt_id),
-          )
+          stop(self.saved_result_diagnostic(capture, selected, issue))
       }
       if reply.origin is ConfirmedDelivery {
         stop(
@@ -145,6 +144,7 @@ fn LocalCommandResultOriginal::select_saved_result(
     |> local_result_read_value
   {
     binding,
+    result_policy: Some(self.policy),
     run: self.original,
     store: self.store,
     namespace_id: self.namespace_id,
@@ -376,13 +376,6 @@ async fn LocalCommandPreparationOriginal::present_saved_files(
           ),
         )
         let outcome = match completion {
-          Err(
-            SavedResultStorageFailure(
-              NativeSavedResult(
-                SavedResultNativeStore(@local_store.SelectedResultMissing),
-              ),
-            ),
-          ) => stop("LocalResultNotDeclared")
           Err(issue) => {
             report_from_preparation = report_from_preparation ||
               issue
@@ -397,7 +390,7 @@ async fn LocalCommandPreparationOriginal::present_saved_files(
                 SavedResultCommitUnknown(_, _, _),
                 _,
               ))
-            Err(local_saved_result_diagnostic(issue, attempt_id))
+            Err(self.saved_result_diagnostic(capture, selected, issue))
           }
           Ok(value) => {
             // Observation can settle the delivery without reopening this Journal.
@@ -528,23 +521,58 @@ async fn LocalCommandPreparationOriginal::read_saved_files(
 }
 
 ///|
-fn local_saved_result_diagnostic(
+fn LocalCommandPreparationOriginal::saved_result_diagnostic(
+  self : Self,
+  capture : @local_host.NativeLocalJournalCapture,
+  selected : LocalSavedResultRead,
   issue : LocalSavedResultIssue,
-  attempt_id : String,
 ) -> String {
-  match issue {
-    SavedResultUnavailable => local_saved_result_issue(issue)
-    SavedResultStorageFailure(
+  let diagnostic = match issue {
+    SavedResultUnavailable => return local_saved_result_issue(issue)
+    SavedResultAccessDenied
+    | SavedResultStorageFailure(
       NativeSavedResult(
         SavedResultNativeStore(@local_store.SelectedResultMissing),
       ),
-    ) => "LocalResultNotDeclared"
-    _ =>
-      local_saved_result_issue(issue) +
-      " attempt-id=" +
-      attempt_id +
-      " lookup=delivery-attempt"
+    ) => {
+      // Only a current Run authority may distinguish absence from denial.
+      // The refusal stays in force unless the original committed inventory
+      // proves the name absent. This lookup never grants a Result read.
+      if selected.result_policy is Some(policy) {
+        let (principal, connection) = policy.subjects()
+        let inventory = self.with_command_journal_read(
+          capture,
+          (_, current) => {
+            current.lookup_original_result_names_json_in_original_read(
+              principal,
+              connection,
+              selected.run,
+              selected.store,
+              selected.namespace_id,
+            )
+          },
+          resume_result=Some(selected.binding),
+        )
+        if inventory is Ok(Ok(Ok(Some(names)))) {
+          let undeclared = try {
+            ignore(local_result_name(names, Some(selected.request.result_name)))
+            false
+          } catch {
+            ClientStop(message) => message == "LocalResultNotDeclared"
+          }
+          if undeclared {
+            return "LocalResultNotDeclared"
+          }
+        }
+      }
+      "ResultAccessDenied"
+    }
+    _ => local_saved_result_issue(issue)
   }
+  diagnostic +
+  " attempt-id=" +
+  selected.request.attempt_id +
+  " lookup=delivery-attempt"
 }
 
 ///|
