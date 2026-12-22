@@ -323,16 +323,17 @@ async fn[Cause] NativeLocalSavedEffectFileWork::check_registered_effect(
   ledger : @resources.Ledger,
   run_id : String,
   ordinal : Int32,
-  row : NativeRegisteredEffectHttpRow,
+  rows : Array[NativeRegisteredEffectHttpRow],
   check : NativeRegisteredEffectRead[Bool, Cause],
   physical : NativeRegisteredEffectApplication[Cause],
 ) -> Result[NativeClientSavedRunState?, NativeLocalSavedEffectAnswerIssue] noraise {
   if !@local.installed_effect_operation_extent_physical(check.extent) {
     return Err(SavedEffectAnswerResume(HostAttestationUnavailable))
   }
+  let row = rows[ordinal]
   let refuse = () => {
     continuation
-    .retain_registered_target_refusal(operation)
+    .retain_registered_target_refusal(operation, rows, self.receipts)
     .map(value => Some(value))
     .map_err(issue => SavedEffectAnswerResume(issue))
   }
@@ -553,7 +554,7 @@ async fn[Cause] NativeLocalSavedEffectFileWork::check_registered_unsent(
     }
     match
       self.check_registered_effect(
-        continuation, policy, operation, ledger, run_id, first, row, check, physical,
+        continuation, policy, operation, ledger, run_id, first, rows, check, physical,
       ) {
       Ok(None) => ()
       result => return result
@@ -568,7 +569,8 @@ async fn[Cause] NativeLocalSavedEffectFileWork::check_registered_unsent(
       }
       match
         self.check_registered_effect(
-          continuation, policy, operation, ledger, run_id, ordinal, row, check, physical,
+          continuation, policy, operation, ledger, run_id, ordinal, rows, check,
+          physical,
         ) {
         Ok(None) => ()
         result => return result

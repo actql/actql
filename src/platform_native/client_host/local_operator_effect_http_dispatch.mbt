@@ -871,12 +871,32 @@ async fn[Cause] NativeLocalEffectResumeOriginal::check_saved_registered_http_tar
 }
 
 ///|
-/// Finish the original Run once the target check and unsent row fence agree.
+/// Finish the original Run after definitive preflight refusal. A partial UPDATE
+/// lends its checked requests and re-admitted terminal receipts.
 fn NativeLocalEffectResumeOriginal::retain_registered_target_refusal(
   self : Self,
   controlled : NativeLocalStoreOperation,
+  rows : Array[NativeRegisteredEffectHttpRow],
+  receipts : Array[NativeFileEffectRowTerminal],
 ) -> Result[NativeClientSavedRunState, NativeLocalInitialHostAttestationIssue] {
   self.retain_registered_effect_terminal(controlled, (checkpoint, claim, now) => {
+    if !receipts.is_empty() {
+      guard receipts.length() < rows.length() &&
+        self.saved_effect_application_subject() is Some(read) &&
+        self.same_saved_effect_application_record(read) &&
+        @publication.effect_preview_member_kind(read.original.preview, 0) ==
+        Some("update") else {
+        return Err(CustodyLost)
+      }
+      return self.registered_effect_failure_successor_in_original_read(
+        checkpoint,
+        now,
+        read.original,
+        rows,
+        receipts,
+        TargetRevalidationRefused,
+      )
+    }
     guard @host.client_effect_unsent_checkpoint_successor(
         checkpoint,
         claim.intent_id,
@@ -993,44 +1013,87 @@ fn NativeLocalEffectResumeOriginal::retain_registered_effect_failure(
   receipts : Array[NativeFileEffectRowTerminal],
 ) -> Result[NativeClientSavedRunState, NativeLocalInitialHostAttestationIssue] {
   self.retain_registered_effect_terminal(controlled, (checkpoint, _, now) => {
-    guard checkpoint.unknown_effects.is_empty() &&
-      checkpoint.resume_intent is Some(intent) &&
-      @values.epoch_milliseconds_timestamp(now) is Some(at) else {
-      return Err(CustodyLost)
-    }
-    let member_receipt = match
-      self.registered_failed_member_receipt(
-        original,
-        rows,
-        receipts,
-        checkpoint.effect_ledger,
-      ) {
-      Ok(value) => value
-      Err(issue) => return Err(issue)
-    }
-    let limits = original.wire_limits
-    guard @publication.issue_effect_set_apply_receipt_evidence(
-        original.preview,
-        [member_receipt],
-        [false][:],
-        limits.max_wire_bytes,
-        limits.max_nodes,
-        limits.max_depth,
-      )
-      is Ok(outcomes) &&
-      @publication.effect_set_apply_receipt_publication_disposition(outcomes)
-      is @publication.Failed else {
-      return Err(Checkpoint(InvalidMaterial))
-    }
-    @host.complete_unpublished_effect_checkpoint(
-      {
-        ..checkpoint,
-        resume_intent: Some({ ..intent, state: @checkpoint.ResumeCompleted, }),
-      },
-      at,
-      [],
-    ).map_err(_ => Checkpoint(InvalidMaterial))
+    self.registered_effect_failure_successor_in_original_read(
+      checkpoint,
+      now,
+      original,
+      rows,
+      receipts,
+      DefinitiveRowFailure,
+    )
   })
+}
+
+///|
+priv enum NativeRegisteredEffectFailureCause {
+  DefinitiveRowFailure
+  TargetRevalidationRefused
+}
+
+///|
+/// A checked unsuccessful partition closes the original claim after the
+/// current ledger accounts for exactly its durable receipts.
+fn NativeLocalEffectResumeOriginal::registered_effect_failure_successor_in_original_read(
+  self : Self,
+  checkpoint : NativeClientCheckpointRecord,
+  now : Int64,
+  original : NativeLocalSavedEffectApprovalOriginal,
+  rows : Array[NativeRegisteredEffectHttpRow],
+  receipts : Array[NativeFileEffectRowTerminal],
+  cause : NativeRegisteredEffectFailureCause,
+) -> Result[NativeClientCheckpointRecord, NativeClientRunJournalIssue] {
+  guard checkpoint.unknown_effects.is_empty() &&
+    checkpoint.resume_intent is Some(intent) &&
+    @values.epoch_milliseconds_timestamp(now) is Some(at) else {
+    return Err(CustodyLost)
+  }
+  let member_receipt = match
+    self.registered_failed_member_receipt(
+      original,
+      rows,
+      receipts,
+      checkpoint.effect_ledger,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  let limits = original.wire_limits
+  guard @publication.issue_effect_set_apply_receipt_evidence(
+      original.preview,
+      [member_receipt],
+      [false][:],
+      limits.max_wire_bytes,
+      limits.max_nodes,
+      limits.max_depth,
+    )
+    is Ok(outcomes) &&
+    @publication.effect_set_apply_receipt_publication_disposition(outcomes)
+    is @publication.Failed else {
+    return Err(Checkpoint(InvalidMaterial))
+  }
+  let completed = {
+    ..checkpoint,
+    resume_intent: Some({ ..intent, state: @checkpoint.ResumeCompleted, }),
+  }
+  match cause {
+    DefinitiveRowFailure =>
+      @host.complete_unpublished_effect_checkpoint(completed, at, []).map_err(_ => {
+        Checkpoint(InvalidMaterial)
+      })
+    TargetRevalidationRefused => {
+      let limits = native_checkpoint_limits()
+      @checkpoint.issue_revalidation_failed_run_state(
+        checkpoint.state.run_id,
+        at,
+        checkpoint.declared_results,
+        [],
+        limits,
+      )
+      .bind(wire => @checkpoint.admit_run_state_wire(wire, limits))
+      .map(state => { ..completed, state, updated_at: at, })
+      .map_err(_ => Checkpoint(InvalidMaterial))
+    }
+  }
 }
 
 ///|
