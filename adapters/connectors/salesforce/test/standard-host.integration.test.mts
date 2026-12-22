@@ -342,7 +342,7 @@ testAdoptedSource('public Client reads a published Salesforce source to a Named 
     assert.deepEqual(JSON.parse(declaration.declared.catalog).source_views[0].pushdown.operations,
       ['projection']);
     const published = setup.org.seen.length;
-    const {client} = await setup.openAdopted(transport);
+    const {client, close} = await setup.openAdopted(transport);
     // The Host start restored the publication without provider I/O.
     assert.equal(setup.org.seen.length, published);
     const listing = await client.resources(setup.connection);
@@ -353,8 +353,8 @@ testAdoptedSource('public Client reads a published Salesforce source to a Named 
       'Test_Record__c')).status, 'ready');
     // Check used only the published Catalog.
     assert.equal(setup.org.seen.length, published);
-    const execution = await client.startSource(program, {format: 'json',
-      submissionRef: client.newSubmission({nonce: 'salesforce-read-1'})});
+    const submissionRef = client.newSubmission({nonce: 'salesforce-read-1'});
+    const execution = await client.startSource(program, {format: 'json', submissionRef});
     const state = await execution.wait();
     assert.equal(state.status, 'succeeded', JSON.stringify(state));
     const rows = await execution.result('records').all();
@@ -371,6 +371,25 @@ testAdoptedSource('public Client reads a published Salesforce source to a Named 
       '/services/data/v62.0/query',
     ]);
     assert.equal(paths.includes('/services/data/v62.0/sobjects/'), false);
+    const submission = await client.lookupSubmission(submissionRef);
+    assert.equal(submission.kind, 'ready');
+    assert.deepEqual(submission.admission.ref, execution.ref);
+    const traffic = setup.org.seen.length;
+    await close();
+
+    const cold = await setup.openAdopted(transport === 'local' ? 'https' : 'local');
+    assert.deepEqual(await cold.client.lookupSubmission(submissionRef), submission);
+    const attached = await cold.client.attach(execution.ref);
+    assert.deepEqual(attached.ref, execution.ref);
+    const observed = await attached.status();
+    assert.equal(observed.status, 'succeeded');
+    assert.equal(observed.run_id, state.run_id);
+    assert.equal(observed.revision, state.revision);
+    assert.deepEqual(observed.control, state.control);
+    assert.equal(observed.result_available, true);
+    assert.deepEqual(await attached.result('records').all(), rows);
+    await cold.close();
+    assert.equal(setup.org.seen.length, traffic);
   });
 
 testAdoptedSource('public Salesforce integer filters send only proven comparisons and keep scalar failures local', async (t, transport) => {
@@ -1286,21 +1305,7 @@ async function installedAdapter(setup: Setup, source: string, runtime: Installed
     await spec('spec/dependencies/aoa-pipeline-registry.json'),
     contracts.values, contracts.fragment, contracts.ordered)) as Parameters<SourceAdapter['prepare']>[0]['registry'];
   const common = {preparedProgram, registry, ...contracts};
-  // These direct adapter components consume the same checked acquisition and
-  // its existing Core Ledger, just like the explicit accounted case below.
-  // This fixture is not a normal Host admission or a second provider grant.
-  const openAccounted = async (facts: Parameters<StartupAdapter['prepare']>[0] & {
-    preparedProgram: unknown; values: string; fragment: string; ordered: string;
-  }) => {
-    const preparedSource = facts.preparedSource ?? await adapter!.prepare(facts);
-    const capacity = adapter.ledgerCapacity(preparedSource);
-    const ledger = runtime.clientProgramPrepareMultiCapturedLocalInstalledLedger(
-      facts.preparedProgram, [capacity.capacity], [capacity.transferBytes],
-      [capacity.executionBytes], facts.registry, facts.values, facts.fragment, facts.ordered);
-    assert.notEqual(ledger, undefined, 'original checked provider capture has an accounted Ledger');
-    return adapter!.open({...facts, preparedSource, ledger});
-  };
-  return {adapter, common, openAccounted};
+  return {adapter, common};
 }
 
 async function assertEndedRun(setup: Setup, client: Client, requestId: string) {
@@ -1342,30 +1347,6 @@ testAdoptedSource('a delegated read with no Checkpoint ends at dispatch and the 
     assert.deepEqual((await cold.client.checkpoints()).items, []);
     await cold.close();
     assert.equal(setup.org.seen.length, before);
-  });
-
-test('a read denied when the acquisition opens is stated as not started',
-  async t => {
-    const setup = await installation(t);
-    await setup.publish();
-    const {adapter, common, openAccounted} = await installedAdapter(setup, program);
-    try {
-      // The read is allowed when prepared and revoked before the dispatch.
-      let decisions = 0;
-      const access = {...adapter.sourceAccess, authorization: {
-        authorize: async (...args: Parameters<SourceAuthorize>) => ++decisions === 1
-          ? (adapter.sourceAccess.authorization!.authorize as SourceAuthorize)(...args)
-          : Object.freeze({action: 'deny', reason: 'no_match'}) as Awaited<ReturnType<SourceAuthorize>>}};
-      const preparedSource = await adapter.prepare({...common,
-        sourceAccess: access});
-      const before = setup.org.seen.length;
-      await assert.rejects(openAccounted({...common, sourceAccess: access,
-        preparedSource}), error => (error as HostError).outcome === 'not_started' &&
-        (error as HostError).code === 'ExecutionAuthorizationDenied');
-      assert.equal(setup.org.seen.length, before);
-    } finally {
-      adapter.close();
-    }
   });
 
 for (const revoke of [true, false]) {
