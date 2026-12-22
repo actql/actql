@@ -456,6 +456,19 @@ pub fn NativeClientSubmittedPreparationIssue::confirmed_problem(
           "invalid_input",
         ),
       )
+    // A declared parameter is caller input even when a resident Source
+    // appears in the Program. Host-owned requirements remain unresolved.
+    Request(CheckOutcome(NeedsInputs(requests))) if environment.source
+      is Some(Resident(_)) &&
+      @checked.input_request_at(requests, 0)
+      is Some({ kind: ParameterValue(_), .. }) =>
+      Some(("ClientProgramNeedsInputs", "requirements"))
+    Request(CheckOutcome(Rejected(diagnostic))) if environment.source
+      is Some(Resident(_)) &&
+      @checked.diagnostic_category(diagnostic) is InvalidInput &&
+      @checked.diagnostic_cause(diagnostic)
+      is Source(SourceView(Binding(Binding(BindingInput(Supplied, _))))) =>
+      Some(("ClientParametersInvalid", "invalid_input"))
     Request(CheckOutcome(Rejected(diagnostic))) if @checked.diagnostic_undeclared_parameter(
         diagnostic,
       )
