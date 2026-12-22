@@ -517,7 +517,7 @@ export type RegisteredUpdateHttp = Readonly<{
 type SavedRowsInput = Readonly<{
   member: SavedEffectMember;
   recovery: Readonly<{kind: string; observation_cid: string; wire: string}>;
-  rows: readonly Readonly<{source_index: number; key: unknown}>[];
+  rows: readonly Readonly<{source_index: number; dispatch_key_cid: string}>[];
   signal: AbortSignal;
   afterValueWire(ordinal: number): string | undefined;
   previewWire: string;
@@ -549,7 +549,7 @@ type SavedEffectMember = Readonly<{
 function borrowInstalledRowEffectSavedCreate(adapter: object, input: SavedRowsInput) {
   const owner = rowInstallations.get(adapter);
   if (owner === undefined || !('connection' in owner)) fail('ForeignInstalledEffectOccurrence');
-  const {owned, moon, bindingCid, connection, connectorRevision} = owner;
+  const {owned, bindingCid, connection, connectorRevision} = owner;
   const current = () => {
     if (!input.current()) fail('OriginalEffectTargetUnavailable');
   };
@@ -575,13 +575,12 @@ function borrowInstalledRowEffectSavedCreate(adapter: object, input: SavedRowsIn
     candidate.mappingRef === original.mapping && candidate.target === original.target &&
     candidate.rules.some(rule => rule.effect_kind === 'create'));
   if (mapping === undefined) fail('InstalledRowEffectMappingNotInstalled');
-  const effect = runtimeCore(moon).effectApplicationControl;
   const requestTags = new Array<string>(count);
   const changes = new Array<Readonly<{after: {value: unknown}}>>(count);
-  for (const [ordinal, {source_index: sourceIndex, key}] of input.rows.entries()) {
+  for (const [ordinal, {source_index: sourceIndex, dispatch_key_cid: dispatchKeyCid}] of input.rows.entries()) {
     const valueWire = input.afterValueWire(ordinal);
     if (valueWire === undefined) fail('InstalledRowEffectContinuationMismatch');
-    requestTags[sourceIndex] = effect.dispatchKeyCid(key);
+    requestTags[sourceIndex] = dispatchKeyCid;
     changes[sourceIndex] = {after: {value: JSON.parse(valueWire)}};
   }
   const {kind, observation_cid: observationCid, wire} = input.recovery;
@@ -718,9 +717,8 @@ export function borrowInstalledRowEffectSavedRows(adapter: object, input: SavedR
   }
   const preview = input.checkedPreview();
   if (preview === undefined) fail('InstalledEffectRecoveryUnavailable');
-  const effect = runtimeCore(moon).effectApplicationControl;
-  const rows = input.rows.map(({source_index: sourceIndex, key}) =>
-    ({sourceIndex, dispatchKeyCid: effect.dispatchKeyCid(key)}));
+  const rows = input.rows.map(({source_index: sourceIndex, dispatch_key_cid: dispatchKeyCid}) =>
+    ({sourceIndex, dispatchKeyCid}));
   const {requestRows, observation} = recover({
     member, preview, invocationCid: original.invocation_cid, rows, recovery,
     reserveRecoveryInput(index, quote) {

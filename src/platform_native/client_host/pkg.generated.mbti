@@ -4806,7 +4806,7 @@ pub(all) struct NativeRegisteredEffectRecoveryRead {
 
 pub(all) struct NativeRegisteredEffectRecoveryRow {
   source_index : Int32
-  key : @effect_application.EffectDispatchKey
+  dispatch_key_cid : String
   guard_version_cid : String?
 }
 

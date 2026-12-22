@@ -13,7 +13,7 @@ pub(all) struct NativeRegisteredEffectRecoveryMember {
 ///|
 pub(all) struct NativeRegisteredEffectRecoveryRow {
   source_index : Int32
-  key : @effect.EffectDispatchKey
+  dispatch_key_cid : String
   guard_version_cid : String?
 }
 
@@ -154,14 +154,17 @@ fn[Cause] NativeLocalEffectResumeOriginal::borrow_saved_registered_effect(
       is Some(row) &&
       @publication.effect_preview_row_index(preview, 0, row)
       is Some(source_index) &&
-      keys.get(source_index) is Some(key) &&
-      @publication.effect_preview_row_key(preview, 0, source_index) ==
-      Some(@effect.effect_dispatch_key_cid(key)) else {
+      keys.get(source_index) is Some(key) else {
+      return Err(SavedEffectAnswerAdoption(CustodyLost))
+    }
+    let dispatch_key_cid = @effect.effect_dispatch_key_cid(key)
+    guard @publication.effect_preview_row_key(preview, 0, source_index) ==
+      Some(dispatch_key_cid) else {
       return Err(SavedEffectAnswerAdoption(CustodyLost))
     }
     rows.push({
       source_index,
-      key,
+      dispatch_key_cid,
       guard_version_cid: @publication.effect_preview_row_guard_version_cid(
         preview, 0, source_index,
       ),
