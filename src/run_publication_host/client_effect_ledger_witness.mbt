@@ -101,8 +101,8 @@ pub fn[E] client_effect_ledger_witness(
 }
 
 ///|
-// Registered refusal appends its Prepared suffix in one terminal custody
-// Write. The older, pre-prepared ledgers already account for their suffix.
+// Registered refusal appends one Prepared head in its terminal custody Write.
+// Older ledgers already account for all of their pre-prepared rows.
 fn client_effect_ledger_witness_revision(
   checkpoint : ClientCheckpointJournalRecord?,
   revision : Int64,

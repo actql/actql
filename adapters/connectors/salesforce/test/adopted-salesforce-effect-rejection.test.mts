@@ -79,6 +79,7 @@ async function openUpdateClient(input: UpdateHost, transport: Transport) {
 type SourceProviderOptions = Pick<Parameters<typeof openSalesforceEffectSiteFixture>[1],
   'onQuery' | 'queryFailureStatus' | 'rejectWrites' | 'storedRecords' | 'holdWrites' | 'onHeldWrite' | 'loseReplyAfterApply'>;
 type UpdateOptions = Readonly<{
+  valuesIds?: readonly string[];
   sourceProvider?: SourceProviderOptions;
   denySourceRead?: boolean;
   independentEffect?: boolean;
@@ -259,7 +260,7 @@ async function holdAdoptedSalesforceUpdate(t: TestContext, nonce: string, option
   const {directory, mapping, open, org} = fixture;
   t.after(observeLegacyModelDatabaseOpens(join(directory, 'state', 'client.sqlite3')));
   const writes = () => org.seen.filter(item => item.method === 'PATCH' || item.method === 'POST');
-  const ids = ['a00000000000001', 'a00000000000002'];
+  const ids = options.valuesIds ?? ['a00000000000001', 'a00000000000002'];
   const program = {version: 'actql/0.1', id: 'client-values',
     stages: [{id: 'source', inputs: {},
       steps: [{values: {schema: {id: {type: 'string', nullable: false}},
@@ -754,7 +755,9 @@ if (process.argv[2] === 'read-committed-source-update') {
   }
 
   test('a cold Salesforce UPDATE retains its first receipt when the next target changes', async t => {
-    const fixture = await holdAdoptedSalesforceUpdate(t, 'salesforce-resume-stale-unsent-target');
+    const fixture = await holdAdoptedSalesforceUpdate(t, 'salesforce-resume-stale-unsent-target', {
+      valuesIds: ['a00000000000001', 'a00000000000002', 'a00000000000003'],
+    });
     const {directory, held, hostInput, ids, open, org, run, submissionRef, writes} = fixture;
     const signed = await stopAfterApproval(fixture);
     const mark = join(dirname(directory), 'stale-target-receipt.lease-expiry');

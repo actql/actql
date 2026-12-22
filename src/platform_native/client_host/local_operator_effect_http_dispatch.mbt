@@ -924,7 +924,7 @@ fn NativeLocalEffectResumeOriginal::registered_failed_member_receipt(
   entries : Array[@effect.EffectLedgerEntry],
   retain_unsent : NativeLocalJournalCapture?,
 ) -> Result[
-  (@publication.PublicationContract, Array[@effect.EffectLedgerEntry]),
+  (@publication.PublicationContract, @effect.EffectLedgerEntry?),
   NativeClientRunJournalIssue,
 ] {
   let preview = original.preview
@@ -1010,52 +1010,38 @@ fn NativeLocalEffectResumeOriginal::registered_failed_member_receipt(
     Ok(value) => value
     Err(_) => return Err(Checkpoint(InvalidMaterial))
   }
-  let prepared = []
-  if retain_unsent is Some(capture) {
-    guard entries.length() + count - attempted <= 128 else {
-      return Err(CapacityExceeded)
-    }
-    let limits = native_client_effect_ledger_limits()
-    let mut bytes = 0
-    let mut nodes = 0
-    let mut depth = 0
-    for index in attempted..<count {
-      guard @effect.measure_prepared_effect_ledger_entry(
-          bases[index],
-          limits.max_wire_bytes,
-          limits.max_nodes,
-          limits.max_depth,
-        )
-        is Ok((extent, size, nesting)) else {
-        return Err(CapacityExceeded)
-      }
-      bytes += extent
-      nodes += size
-      depth = Int32::max(depth, nesting)
-    }
-    guard capture.prepare_model_entry_construction(
-        Some(bytes),
-        nodes~,
-        depth~,
-        retain_output=true,
-      )
-      is Ok(_) else {
-      return Err(CapacityExceeded)
-    }
-    for index in attempted..<count {
-      guard @effect.issue_prepared_effect_ledger_entry(
-          bases[index],
-          limits.max_wire_bytes,
-          limits.max_nodes,
-          limits.max_depth,
-        )
-        is Ok(entry) else {
-        return Err(Checkpoint(InvalidMaterial))
-      }
-      prepared.push(entry)
-    }
+  guard retain_unsent is Some(capture) else { return Ok((receipt, None)) }
+  // The receipt binds the whole unattempted suffix. Its first Prepared head
+  // establishes the partial revalidation witness without reserving entries
+  // for every remaining row.
+  guard entries.length() < 128 && bases.get(attempted) is Some(first_unsent) else {
+    return Err(CapacityExceeded)
   }
-  Ok((receipt, prepared))
+  let limits = native_client_effect_ledger_limits()
+  guard @effect.measure_prepared_effect_ledger_entry(
+      first_unsent,
+      limits.max_wire_bytes,
+      limits.max_nodes,
+      limits.max_depth,
+    )
+    is Ok((bytes, nodes, depth)) &&
+    capture.prepare_model_entry_construction(
+      Some(bytes),
+      nodes~,
+      depth~,
+      retain_output=true,
+    )
+    is Ok(_) else {
+    return Err(CapacityExceeded)
+  }
+  @effect.issue_prepared_effect_ledger_entry(
+    first_unsent,
+    limits.max_wire_bytes,
+    limits.max_nodes,
+    limits.max_depth,
+  )
+  .map(entry => (receipt, Some(entry)))
+  .map_err(_ => Checkpoint(InvalidMaterial))
 }
 
 ///|
@@ -1141,6 +1127,7 @@ fn NativeLocalEffectResumeOriginal::registered_effect_failure_successor_in_origi
         Checkpoint(InvalidMaterial)
       })
     TargetRevalidationRefused(_) => {
+      guard prepared is Some(first_unsent) else { return Err(CustodyLost) }
       let limits = native_checkpoint_limits()
       @checkpoint.issue_revalidation_failed_run_state(
         checkpoint.state.run_id,
@@ -1154,10 +1141,7 @@ fn NativeLocalEffectResumeOriginal::registered_effect_failure_successor_in_origi
         ..completed,
         state,
         updated_at: at,
-        effect_ledger: checkpoint.effect_ledger
-        .iter()
-        .concat(prepared.iter())
-        .collect(),
+        effect_ledger: checkpoint.effect_ledger + [first_unsent],
       })
       .map_err(_ => Checkpoint(InvalidMaterial))
     }
