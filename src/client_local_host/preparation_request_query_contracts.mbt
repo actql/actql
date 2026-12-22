@@ -84,7 +84,6 @@ fn[I] admit_request_query_acquisition_contracts_for_original(
     return_request_query_construction_workspace(
       owner,
       input,
-      prepared,
       @execution.execution_capacity_execution_bytes(protocol_quote) - retained,
       retained_workspace=@execution.execution_capacity_retained_bytes(
           protocol_quote,
@@ -107,20 +106,15 @@ fn[I] admit_request_query_acquisition_contracts_for_original(
 }
 
 ///|
-// Consume the exact absolute quote installed on this Request. A reentrant
-// current check may retire it but cannot transfer the credit to another owner.
+// Selection keeps the admitted Program in custody. The capacity reconciliation
+// checks the original input and may invoke the currentness callback.
 fn[I] return_request_query_construction_workspace(
   owner : ClientRequestPreparation[I],
   input : I,
-  prepared : @publication_host.PreparedClientProgram,
   execution_workspace : Int64,
-  retained_workspace~ : Int64 = 0L,
+  retained_workspace~ : Int64,
 ) -> Unit raise ClientRequestProgramPlanIssue {
   guard owner.phase == Selecting &&
-    owner.input is Some(original) &&
-    physical_equal(original, input) &&
-    owner.compiled_program is Some(body) &&
-    physical_equal(body, prepared) &&
     owner.program_capacity is Some(capacity) &&
     owner.program_domain_quote is Some((r, e)) &&
     retained_workspace >= 0L &&
@@ -285,7 +279,6 @@ pub fn[I, T, E] collect_request_native_query_capture_inputs(
       return_request_query_construction_workspace(
         owner,
         input,
-        prepared,
         execution,
         retained_workspace=retained,
       ) catch {
