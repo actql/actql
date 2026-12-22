@@ -128,14 +128,22 @@ async test "the original task scope rejects an incomplete stopped graph without 
 }
 
 ///|
-async test "a refused scheduler turn fences the next advance of the same original task" {
+async test "a refused scheduler turn holds original inputs until Compute cleanup is confirmed" {
   let owner = source_progress_fixture()
-  let original = open_source_free_local_tasks_guarded(owner, 1, 100000, () => {
-    true
-  }).unwrap()
-  let advances = Ref(0)
+  let stop_confirmed = Ref(false)
+  let original = open_source_free_local_tasks_guarded(
+    owner,
+    1,
+    100000,
+    () => true,
+    cleanup_ready=Some(() => stop_confirmed.val),
+  ).unwrap()
+  let ledger = @strategy.captured_dag_ledger(original.run)
+  let started : Array[Int32] = []
+  let consumer_advances = Ref(0)
   let refused_at = Ref(None)
-  let turns = Ref(0)
+  let usage_at_stop = Ref(None)
+  let finalized = Ref(false)
   let scope = {
     ..original,
     prepare_original: expected => {
@@ -143,11 +151,14 @@ async test "a refused scheduler turn fences the next advance of the same origina
         plan.map(value => {
           ..value,
           start_original: () => {
+            started.push(value.index)
             (value.start_original)().map(task => {
               task.map(active => {
                 ..active,
                 advance_compute_original: quantum => {
-                  advances.val += 1
+                  if value.index == 1 {
+                    consumer_advances.val += 1
+                  }
                   (active.advance_compute_original)(quantum)
                 },
               })
@@ -155,6 +166,10 @@ async test "a refused scheduler turn fences the next advance of the same origina
           },
         })
       })
+    },
+    finish_original: () => {
+      finalized.val = true
+      (original.finish_original)()
     },
   }
   let authorize : async (Int32) -> Result[Unit, Unit] noraise = _ => Ok(())
@@ -164,17 +179,40 @@ async test "a refused scheduler turn fences the next advance of the same origina
     authorize,
     () => 0.0,
     () => {
-      turns.val += 1
-      refused_at.val = Some(advances.val)
+      if consumer_advances.val == 0 {
+        return true
+      }
+      refused_at.val = Some(consumer_advances.val)
+      usage_at_stop.val = Some(@resources.ledger_usage(ledger))
       false
     },
   )
-  guard result is Err((failure, None)) && refused_at.val is Some(count) else {
-    fail("the original task must stop at its scheduler turn")
+  guard result is Err((failure, None)) &&
+    refused_at.val is Some(count) &&
+    usage_at_stop.val is Some(held) else {
+    fail("the original consumer must stop at its scheduler turn")
   }
   assert_true(local_values_execution_failure_issue(failure) is Fenced)
-  assert_eq(turns.val, 1)
-  assert_true(count > 0)
-  assert_eq(advances.val, count)
+  assert_eq(started, [0, 1])
+  assert_eq(consumer_advances.val, count)
+  assert_true(@strategy.captured_task_completed(original.run, 0))
+  assert_false(@strategy.captured_task_completed(original.run, 1))
+  assert_false(finalized.val)
+  assert_true(held.holdings > 0)
+  assert_true(held.held_bytes > 0L)
+  assert_true(local_values_execution_failure_cleanup_pending(failure))
+  assert_false(retry_local_values_execution_failure_cleanup(failure))
+  assert_eq(@resources.ledger_usage(ledger), held)
+
+  stop_confirmed.val = true
   assert_true(retry_local_values_execution_failure_cleanup(failure))
+  let released = @resources.ledger_usage(ledger)
+  assert_eq(released.holdings, 0)
+  assert_eq(released.held_bytes, 0L)
+  assert_eq(released.live_reservations, 0)
+  assert_true(retry_local_values_execution_failure_cleanup(failure))
+  assert_eq(@resources.ledger_usage(ledger), released)
+  assert_eq(started, [0, 1])
+  assert_eq(consumer_advances.val, count)
+  assert_false(finalized.val)
 }

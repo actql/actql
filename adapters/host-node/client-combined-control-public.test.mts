@@ -101,38 +101,69 @@ async function stoppedRun(run: Execution) {
   }
 }
 
+const digits = Array.from({length: 10}, (_, value) => `SELECT ${value} AS n`).join(' UNION ALL ');
+const crossJoin = 'FROM d a CROSS JOIN d b CROSS JOIN d c CROSS JOIN d e CROSS JOIN d f';
+const joinedId = 'a.n+10*b.n+100*c.n+1000*e.n+10000*f.n';
+const inputs = `${crossJoin} WHERE ${joinedId}<99999`;
+// Keep the Events input small while leaving several scheduler turns for HTTPS cancellation.
+const eventPasses = 8;
+const cancellationCases = [
+  {operation: 'join', format: 'sql',
+    source: `WITH d AS (${digits}) SELECT ${joinedId} AS id ${inputs}`},
+  {operation: 'aggregate', format: 'sql',
+    source: `WITH d AS (${digits}) SELECT COUNT(*) AS n ${inputs}`},
+  {operation: 'Events', format: 'json', source: JSON.stringify({
+    version: 'actql/0.1', id: 'local-compute-cancellation-events',
+    stages: [{id: 'event_stream', inputs: {}, steps: [
+      {as: 'rows', values: {
+        schema: {event_id: {type: 'number', nullable: false}, occurred_ms: {type: 'number', nullable: false}},
+        rows: Array.from({length: 64}, (_, index) => ({event_id: index, occurred_ms: index})),
+      }},
+      ...Array.from({length: eventPasses}, (_, index) => [
+        {from: index === 0 ? 'rows' : `event_rows_${index - 1}`, to_events: {id: 'event_id', time: 'occurred_ms'}, as: `events_${index}`},
+        {from: `events_${index}`, events: true, as: `event_rows_${index}`},
+      ]).flat(),
+    ], results: {r: {from: `event_rows_${eventPasses - 1}`, fields: ['event_id', 'occurred_ms']}}}],
+    results: {main: {from: {stage: 'event_stream', result: 'r'}}},
+  })},
+] as const;
+
 for (const mode of ['local', 'remote'] as const) {
-  test(`${mode}: cancellation stops a plain Values Run after physical start`, async t => {
-    const scratch = await controlScratch(t);
-    const accountFile = await adoptValuesHost(join(scratch.path, 'host'), {
-      configuredHttps: mode === 'remote', cancellation: true, resultNames: ['main'],
+  for (const {operation, format, source} of cancellationCases) {
+    test(`${mode}: cancellation stops Local ${operation} without publishing a Result`, async t => {
+      const scratch = await controlScratch(t);
+      const accountFile = await adoptValuesHost(join(scratch.path, 'host'), {
+        configuredHttps: mode === 'remote', cancellation: true, resultNames: ['main'],
+      });
+      const started = Promise.withResolvers<RunReference>();
+      const fixture = await installed(t, mode, {
+        scratch, accountFile, realization: 'source-free-values',
+        observe(name, detail) {if (name === 'physical_start_reserved') started.resolve(detail.ref);},
+      });
+      const signal = AbortSignal.timeout(15_000);
+      const submissionRef = fixture.client.newSubmission({nonce: `local-compute-cancel-${operation}`});
+      const submission = fixture.client.startSource(source, {format, submissionRef, signal});
+      const ref = await Promise.race([started.promise,
+        submission.then(() => assert.fail('Run settled before its physical start was observed'))]);
+      const run = await fixture.client.attach(ref, {signal});
+      const pending = await run.status({signal});
+      assert.equal(pending.status, 'running', JSON.stringify(pending));
+      assert.equal(pending.control?.physical_stop, 'unknown');
+      assert.equal(pending.result_available, false);
+      assert.equal((await run.cancel({signal})).kind, 'accepted');
+      assert.deepEqual((await submission).ref, ref);
+      const done = await run.wait({signal});
+      assert.equal(done.status, 'cancelled');
+      assert.equal(done.control?.physical_stop, 'confirmed');
+      assert.equal(done.result_available, false);
+
+      const replay = await fixture.client.startSource(source, {format, submissionRef, signal});
+      assert.deepEqual(replay.ref, ref);
+      assert.equal((await replay.status({signal})).status, 'cancelled');
+      await assert.rejects(replay.result('main').all({signal}), {code: 'ResultUnavailable', rowsYielded: 0});
+      fixture.passed();
     });
-    const started = Promise.withResolvers<RunReference>();
-    const fixture = await installed(t, mode, {
-      scratch, accountFile, realization: 'source-free-values',
-      observe(name, detail) {if (name === 'physical_start_reserved') started.resolve(detail.ref);},
-    });
-    const signal = AbortSignal.timeout(15000);
-    const digits = Array.from({length: 10}, (_, value) => `SELECT ${value} AS n`).join(' UNION ALL ');
-    const source = `WITH d AS (${digits}) SELECT COUNT(*) AS n FROM d a CROSS JOIN d b CROSS JOIN d c ` +
-      'CROSS JOIN d e CROSS JOIN d f WHERE a.n+10*b.n+100*c.n+1000*e.n+10000*f.n<99999';
-    const submissionRef = fixture.client.newSubmission({nonce: 'plain-values-control'});
-    const submission = fixture.client.startSource(source, {format: 'sql', submissionRef, signal});
-    const ref = await Promise.race([started.promise,
-      submission.then(() => assert.fail('Values settled before its physical start was observed'))]);
-    const run = await fixture.client.attach(ref, {signal});
-    const pending = await run.status({signal});
-    assert.equal(pending.status, 'running');
-    assert.equal(pending.control?.physical_stop, 'unknown');
-    assert.equal((await run.cancel({signal})).kind, 'accepted');
-    assert.deepEqual((await submission).ref, ref);
-    const done = await run.wait({signal});
-    assert.equal(done.status, 'cancelled');
-    assert.equal(done.control?.physical_stop, 'confirmed');
-    assert.equal(done.result_available, false);
-    assert.deepEqual((await fixture.client.attach(ref, {signal})).ref, ref);
-    fixture.passed();
-  });
+  }
 
   test(`${mode}: the original Result description outlives payload availability`, async t => {
     const wallClock = Date.now;
