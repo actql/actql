@@ -668,7 +668,7 @@ test "retained task input cannot borrow a foreign receipt or alias its source ho
 }
 
 ///|
-test "retained task input rechecks revocation after issuing the canonical body" {
+test "retained task input refuses revocation after binding without consuming custody" {
   let (producer, transfer, receipt, site) = retained_transfer_fixture(true)
   let mut checks = 0
   let current = install_native_remote_retained_input_current(
@@ -680,11 +680,16 @@ test "retained task input rechecks revocation after issuing the canonical body" 
       checks == 1
     },
   )
+  let bound = prepare_native_remote_retained_task_input(
+    producer, transfer, receipt, "use-a", current, 262144,
+  ).unwrap()
+  assert_eq(checks, 1)
   assert_true(
-    prepare_native_remote_retained_task_input(
-      producer, transfer, receipt, "use-a", current, 262144,
+    @publication_host.validate_client_retained_task_input_current(
+      bound.common,
+      current.common,
     )
-    is Err(AuthorizationUnavailable),
+    is Err(@publication_host.AuthorizationUnavailable),
   )
   assert_eq(checks, 2)
   assert_true(

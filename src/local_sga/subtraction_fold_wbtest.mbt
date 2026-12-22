@@ -434,7 +434,7 @@ test "subtraction fold keeps one sided NULL but rejects shared NULL numeric oper
   for _ in 0..<100000 {
     match advance_union_fold(active, 1) {
       UnionFoldContinue(_) => ()
-      UnionFoldFailed(UnionFoldProperty(InvalidUnionProperty), _) => break
+      UnionFoldFailed(UnionFoldProperty(UnionPropertyNumericInput), _) => break
       _ =>
         abort("shared NULL numeric operand did not produce its typed refusal")
     }
