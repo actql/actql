@@ -47,11 +47,20 @@ pub(all) enum FixedComputeIssue {
   GraphWorkspaceLimit
   GraphOutputLimit
   GraphNumericPropertyInput
+  GraphSubgraphSelectionRejected
 }
 
 ///|
 pub fn FixedComputeIssue::is_data_rejection(self : Self) -> Bool {
-  self is Execution(issue) && issue.is_data_rejection()
+  match self {
+    Execution(issue) => issue.is_data_rejection()
+    GraphPropertyConflict
+    | GraphEndpointConflict
+    | GraphDeltaRejected(_)
+    | GraphNumericPropertyInput
+    | GraphSubgraphSelectionRejected => true
+    _ => false
+  }
 }
 
 ///|

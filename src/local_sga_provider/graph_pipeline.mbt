@@ -1117,8 +1117,14 @@ fn advance_execution(
               progress,
               work,
             )
-          Ok(@sga.SubgraphFailed(_, progress~, work~)) => {
-            guard terminal_poll(value, progress, work, false) is Some(poll) else {
+          Ok(@sga.SubgraphFailed(cause, progress~, work~)) => {
+            let failure = match cause {
+              @sga.MissingSubgraphNodeIdentity(_) | @sga.SubgraphIdentity =>
+                @connector.GraphSubgraphSelectionRejected
+              _ => issue()
+            }
+            guard terminal_poll(value, progress, work, false, failure~)
+              is Some(poll) else {
               return fail_execution(value)
             }
             return Ok(poll)

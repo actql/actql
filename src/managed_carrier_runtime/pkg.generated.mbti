@@ -69,7 +69,7 @@ pub fn material_storage_bytes(Material) -> Int64?
 
 pub fn prepare_binding(@lowering_relation.BoundPrepared, @pipeline_typing.Target) -> Result[Binding, Issue]
 
-pub fn prepare_graph_producer_view(ProducerReadReference, Int32, Int32, (Int32) -> @value_admission.CheckedValue?, (Int32, Int32) -> @value_admission.CheckedValue?, (@value_admission.CheckedValue) -> Int32??, (Int32) -> (Int32, Int32)?, (Int32, Int32) -> @value_admission.CheckedValue?, (Int32) -> Int32?, (Int32) -> Int32?, (Int32) -> @value_admission.CheckedValue?, (@value_admission.CheckedValue) -> Int32??, (Int32, Int32) -> @value_admission.CheckedValue?, (Int32, Int32) -> @value_admission.CheckedValue?, (Int32) -> String?, (Int32) -> String?) -> Result[ProducerView, ViewIssue]
+pub fn prepare_graph_producer_view(ProducerReadReference, Int32, Int32, (Int32) -> @value_admission.CheckedValue?, (Int32, Int32) -> @value_admission.CheckedValue?, (@value_admission.CheckedValue) -> Result[Int32?, GraphNodeLookupIssue], (Int32) -> (Int32, Int32)?, (Int32, Int32) -> @value_admission.CheckedValue?, (Int32) -> Int32?, (Int32) -> Int32?, (Int32) -> @value_admission.CheckedValue?, (@value_admission.CheckedValue) -> Int32??, (Int32, Int32) -> @value_admission.CheckedValue?, (Int32, Int32) -> @value_admission.CheckedValue?, (Int32) -> String?, (Int32) -> String?) -> Result[ProducerView, ViewIssue]
 
 pub fn prepare_material(CompletionReference, (@lowering_relation.BoundPrepared, Int32, @lowering_relation.BoundPrepared) -> ProducerView?, (@lowering_relation.BoundPrepared, Int32, Int32, @lowering_relation.BoundPrepared) -> ProducerView?, () -> Bool, snapshot_factory? : SnapshotFactory?) -> Result[Material, Issue]
 
@@ -143,7 +143,7 @@ pub fn producer_view_node_identity(ProducerView, Int32) -> Result[@value_admissi
 
 pub fn producer_view_node_identity_order_key(ProducerView, Int32) -> Result[String, ViewIssue]
 
-pub fn producer_view_node_index(ProducerView, @value_admission.CheckedValue) -> Result[Int32?, ViewIssue]
+pub fn producer_view_node_index(ProducerView, @value_admission.CheckedValue) -> Result[Int32?, GraphNodeLookupIssue]
 
 pub fn producer_view_node_key(ProducerView, Int32, Int32) -> Result[@value_admission.CheckedValue, ViewIssue]
 
@@ -189,6 +189,14 @@ type Binding
 type Completed[E, T]
 
 type CompletionReference
+
+#derive(Eq, @debug.Debug)
+pub(all) enum GraphNodeLookupIssue {
+  InvalidIdentity
+  Unavailable
+  WrongCarrier
+  LookupRefused
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) enum Issue {

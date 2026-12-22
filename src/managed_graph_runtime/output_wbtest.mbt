@@ -190,6 +190,13 @@ test "managed Graph completion supports two exact downstream consumers" {
     Ok(None),
   )
   assert_eq(
+    @lifecycle.producer_view_node_index(
+      view,
+      lifecycle_fixture_identity("Unknown", 2),
+    ),
+    Err(@lifecycle.InvalidIdentity),
+  )
+  assert_eq(
     @lifecycle.producer_view_edge_identity_index(
       view,
       lifecycle_fixture_identity("E", 10),

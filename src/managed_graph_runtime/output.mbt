@@ -421,8 +421,10 @@ pub fn producer_read_view(
   }
   let node_index = identity => {
     match @storage.node_index(storage, identity) {
-      Ok(index) => Some(index)
-      Err(_) => None
+      Ok(index) => Ok(index)
+      Err(InvalidIdentity) => Err(@lifecycle.InvalidIdentity)
+      Err(Closed) => Err(@lifecycle.Unavailable)
+      Err(_) => Err(@lifecycle.LookupRefused)
     }
   }
   let edge_endpoints = edge => @storage.edge_endpoints(storage, edge)

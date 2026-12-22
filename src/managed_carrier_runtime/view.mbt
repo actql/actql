@@ -9,7 +9,7 @@ struct ProducerView {
   records : Int32
   node_identity : (Int32) -> @value.CheckedValue?
   node_property : (Int32, Int32) -> @value.CheckedValue?
-  node_index : (@value.CheckedValue) -> Int32??
+  node_index : (@value.CheckedValue) -> Result[Int32?, GraphNodeLookupIssue]
   edge_endpoints : (Int32) -> (Int32, Int32)?
   edge_property : (Int32, Int32) -> @value.CheckedValue?
   graph : GraphView?
@@ -43,6 +43,15 @@ pub(all) enum ViewIssue {
 }
 
 ///|
+#derive(Eq, Debug)
+pub(all) enum GraphNodeLookupIssue {
+  InvalidIdentity
+  Unavailable
+  WrongCarrier
+  LookupRefused
+}
+
+///|
 fn producer_reference_kind(value : ProducerReadReference) -> @carrier.Kind {
   completion_reference_kind(value.output)
 }
@@ -61,7 +70,7 @@ pub fn prepare_graph_producer_view(
   edges : Int32,
   node_identity : (Int32) -> @value.CheckedValue?,
   node_property : (Int32, Int32) -> @value.CheckedValue?,
-  node_index : (@value.CheckedValue) -> Int32??,
+  node_index : (@value.CheckedValue) -> Result[Int32?, GraphNodeLookupIssue],
   edge_endpoints : (Int32) -> (Int32, Int32)?,
   edge_property : (Int32, Int32) -> @value.CheckedValue?,
   node_definition : (Int32) -> Int32?,
@@ -135,7 +144,7 @@ pub fn prepare_record_producer_view(
     records,
     node_identity: _ => None,
     node_property: (_, _) => None,
-    node_index: _ => None,
+    node_index: _ => Err(WrongCarrier),
     edge_endpoints: _ => None,
     edge_property: (_, _) => None,
     graph: None,
@@ -418,17 +427,14 @@ pub fn producer_view_node_property(
 pub fn producer_view_node_index(
   value : ProducerView,
   identity : @value.CheckedValue,
-) -> Result[Int32?, ViewIssue] {
+) -> Result[Int32?, GraphNodeLookupIssue] {
   if !producer_view_live(value) {
     return Err(Unavailable)
   }
   if value.kind != @carrier.GraphKind {
     return Err(WrongCarrier)
   }
-  match (value.node_index)(identity) {
-    Some(index) => Ok(index)
-    None => Err(InvalidRecord)
-  }
+  (value.node_index)(identity)
 }
 
 ///|

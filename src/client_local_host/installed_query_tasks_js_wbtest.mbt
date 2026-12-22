@@ -1624,6 +1624,8 @@ fn installed_original_filter_driver_case(
             GraphOutputLimit => "FixedCompute.GraphOutputLimit"
             GraphNumericPropertyInput =>
               "FixedCompute.GraphNumericPropertyInput"
+            GraphSubgraphSelectionRejected =>
+              "FixedCompute.GraphSubgraphSelectionRejected"
             Cost(_) => "FixedCompute.Cost"
             Guard(_) => "FixedCompute.Guard"
           }

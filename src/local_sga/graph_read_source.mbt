@@ -76,17 +76,18 @@ fn graph_read_node_property(
 fn graph_read_node_index(
   source : GraphReadSource,
   identity : @value.CheckedValue,
-) -> Result[Int32?, Unit] {
-  match source {
-    Accumulated(storage) =>
-      @storage.node_index(storage, identity).map_err(_ => ())
-    Stored(read) =>
-      match @graph.producer_read_storage(read) {
-        Some(storage) => @storage.node_index(storage, identity).map_err(_ => ())
-        None => Err(())
-      }
-    Viewed(view) =>
-      @lifecycle.producer_view_node_index(view, identity).map_err(_ => ())
+) -> Result[Int32?, @lifecycle.GraphNodeLookupIssue] {
+  let storage = match source {
+    Viewed(view) => return @lifecycle.producer_view_node_index(view, identity)
+    Accumulated(storage) => Some(storage)
+    Stored(read) => @graph.producer_read_storage(read)
+  }
+  guard storage is Some(storage) else { return Err(Unavailable) }
+  match @storage.node_index(storage, identity) {
+    Ok(index) => Ok(index)
+    Err(InvalidIdentity) => Err(InvalidIdentity)
+    Err(Closed) => Err(Unavailable)
+    Err(_) => Err(LookupRefused)
   }
 }
 

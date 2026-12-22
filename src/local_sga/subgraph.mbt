@@ -285,6 +285,8 @@ fn subgraph_step(
             return @bounded.Failed(SubgraphIdentity, progress, used)
           }
           match graph_read_node_index(state.source, identity) {
+            Err(InvalidIdentity) =>
+              return @bounded.Failed(SubgraphIdentity, progress, used)
             Err(_) =>
               return @bounded.Failed(SubgraphInputUnavailable, progress, used)
             Ok(None) =>

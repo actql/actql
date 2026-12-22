@@ -217,29 +217,17 @@ fn NativeLocalPreparedValuesTasks::finish(
       let issue = values_original_issue(access, Execution(execution_issue))
       // These failures come from the entered kernel or an exhausted managed
       // reservation. The publication owner still has to confirm cleanup.
-      let failed_start = if issue
+      // Some providers use InputSet for an unclassified failure.
+      let definite = issue is Execution(Driver(Configuration(cause))) &&
+        !(cause is @connector.Execution(@execution.InputSet)) &&
+        cause.is_data_rejection()
+      let failed_start = if definite ||
+        issue
         is Execution(
           ModelActivationRefused
           | Driver(
             CaptureWorkRefusal(_, _, _, _)
-            | Configuration(
-              Execution(
-                Rows(
-                  _,
-                  RowLimit
-                  | Evaluation(_, _, _)
-                  | AssertionPredicate(_)
-                  | AssertionNullKey(_, _)
-                  | AssertionDuplicate(_, _),
-                ),
-              ),
-            )
-            | Configuration(
-              GraphPropertyConflict
-              | GraphEndpointConflict
-              | GraphDeltaRejected(_)
-              | GraphNumericPropertyInput,
-            )
+            | Configuration(Execution(Rows(_, RowLimit | Evaluation(_, _, _))))
             | Configuration(ModelItemLimit)
             | ExecutionCapacityRefusal(
               @resources.RetentionLimit
@@ -707,7 +695,8 @@ fn original_values_failure_message(
       GraphPropertyConflict
       | GraphEndpointConflict
       | GraphDeltaRejected(_)
-      | GraphNumericPropertyInput,
+      | GraphNumericPropertyInput
+      | GraphSubgraphSelectionRejected,
     ) {
     return @local_driver.local_managed_failure_cause(issue)
   }
@@ -715,8 +704,12 @@ fn original_values_failure_message(
     Configuration(@connector.Execution(@execution.Rows(_, row)))
     | Execution(
       @strategy.Compute(@connector.Execution(@execution.Rows(_, row))),
-    ) if row is Evaluation(_, _, { kind: Scalar(ArithmeticFailure), .. }) =>
-      return @local_driver.local_managed_failure_cause(issue)
+    ) =>
+      if row is RowLimit {
+        return Some("Run ended before publication: cause=rows.row_limit.")
+      } else if @execution.row_failure_is_data_rejection(row) {
+        return @local_driver.local_managed_failure_cause(issue)
+      }
     _ => ()
   }
   match @local_driver.local_managed_failure_budget(issue) {
