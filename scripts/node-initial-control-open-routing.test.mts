@@ -109,7 +109,7 @@ test('Remote validation never invokes Local dispatch', async t => {
   assert.equal(f.provider.calls.length, 0);
 });
 
-test('registered SDK startup admits source maps and retains the package custody boundary', async t => {
+test('registered SDK startup admits diagnostic and heap options and refuses preloaded modules', async t => {
   const scratch = await createOwnedScratch({parent: join(root, '_build'),
     prefix: 'node-registered-source-maps-', label: 'registered SDK startup flags'});
   const entry = join(scratch.path, 'entry.cjs');
@@ -128,13 +128,18 @@ test('registered SDK startup admits source maps and retains the package custody 
       require('./initial-control-public-dispatch.cjs').prepareOrdinaryModelSdkInstallation('registration');
     } catch (error) { console.log(error.code); process.exitCode = 1; }
   `);
+  const preload = join(scratch.path, 'preload.cjs');
+  await writeFile(preload, "'use strict';\n");
   const base = {...process.env};
   delete base.NODE_OPTIONS;
   for (const {args, options, result} of [
     {args: [], options: undefined, result: 'custody'},
     {args: ['--enable-source-maps'], options: undefined, result: 'custody'},
     {args: [], options: '--enable-source-maps', result: 'custody'},
-    {args: ['--enable-source-maps'], options: '--no-warnings', result: 'InitialControlSdkImageUnavailable'},
+    {args: ['--enable-source-maps'], options: '--no-warnings --max-old-space-size=4096', result: 'custody'},
+    {args: ['--max-old-space-size=4096'], options: '--max-semi-space-size=64', result: 'custody'},
+    {args: ['--require', preload], options: undefined, result: 'InitialControlSdkImageUnavailable'},
+    {args: [], options: `--require "${preload}"`, result: 'InitialControlSdkImageUnavailable'},
   ]) {
     const env = options === undefined ? base : {...base, NODE_OPTIONS: options};
     const child = spawnSync(process.execPath, [...args, entry], {encoding: 'utf8', env, timeout: 10000});

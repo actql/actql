@@ -1,10 +1,16 @@
 'use strict';
 
-// Source maps affect diagnostic locations without changing module selection.
-const sourceMaps = '--enable-source-maps';
-const environmentOptions = process.env.NODE_OPTIONS;
-const ordinary = process.execArgv.every(option => option === sourceMaps) &&
-  (environmentOptions === undefined || environmentOptions.trim().split(/\s+/u).every(option => option === sourceMaps));
+// Registered SDK preparation captures the Node module loader at startup.
+// Preloads and loaders can run before that capture. Heap and diagnostic
+// options do not run code or change which module images Node selects.
+function ordinaryStartup(options: readonly string[]): boolean {
+  return options.every(option => option === '--enable-source-maps' || option === '--no-warnings' ||
+    /^--max-(?:old|semi)-space-size=[0-9]+$/u.test(option));
+}
+
+const environmentOptions = process.env.NODE_OPTIONS?.trim();
+const ordinary = ordinaryStartup(process.execArgv) &&
+  (!environmentOptions || ordinaryStartup(environmentOptions.split(/\s+/u)));
 
 function prepareOrdinaryModelSdkInstallation(source: unknown) {
   if (!ordinary) {
