@@ -638,8 +638,7 @@ fn product_sdk_bootstrap_originals(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  let ordinary = bootstrap is (StandardLocal | ConfiguredHttpsHost) &&
-    scope is (RequestedOriginal | RequestedNamedOriginal)
+  let ordinary = scope is (RequestedOriginal | RequestedNamedOriginal)
   let baseline = if ordinary {
     match
       client_local_product_default_environment(

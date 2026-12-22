@@ -459,7 +459,7 @@ test "configured SDK bootstrap keeps the selected Account bytes and control subj
   assert_eq(source.original.common.account, bytes)
   assert_eq(
     @publication.local_sdk_result_read_selection_parameters(source.read).5,
-    65536L,
+    536870912L,
   )
   let https = client_local_product_sdk_bootstrap_with_installed_account(
     "/project/.actql/source",
@@ -480,13 +480,7 @@ test "configured SDK bootstrap keeps the selected Account bytes and control subj
     https.original.common.result_policy,
     source.original.common.result_policy,
   )
-  assert_eq(
-    https.original.environment,
-    client_local_product_default_environment(
-      source.original.environment,
-      ordinary=true,
-    ).unwrap().0,
-  )
+  assert_eq(https.original.environment, source.original.environment)
   let (https_principal, https_connection, _, _, _, https_bytes, https_uses) = @publication.local_sdk_result_read_selection_parameters(
     https.read,
   )
