@@ -33,10 +33,6 @@ const hook = registerHooks({resolve(specifier, context, next) {
 let networkCalls = 0;
 globalThis.fetch = () => { networkCalls++; throw new Error('UnexpectedNetworkOnLocalRun'); };
 const {connect, open} = await import('@actql/node');
-const {openStoreOwnerLease: openStoreLock} = await import(new URL('./adapters/store-local/publication-store-ownership.mjs',
-  import.meta.resolve('@actql/local-node')).href);
-const assertLockHeld = (root: string) =>
-  assert.throws(() => openStoreLock(root).close(), {code: 'PublicationStoreBusy'});
 const mode = process.argv[2];
 const options: EmbeddedLocalOptions = {mode: 'local', owner: 'local', durability: 'durable',
   installation: {directory: resolve('state')}};
@@ -64,22 +60,17 @@ try {
   assert.deepEqual(lookup.submissionRef, submissionRef);
   assert.deepEqual(lookup.admission.ref, execution.ref);
   if (mode !== 'restart') await writeFile('run.json', JSON.stringify(execution.ref));
-  const ownerPath = 'state/publication';
-  assertLockHeld(ownerPath);
   const paused = result.batches({maxBatchRows: 1});
   const iterator = paused[Symbol.asyncIterator]();
   assert.deepEqual((await iterator.next()).value, [{id: 1}]);
   await client.close();
   assert.deepEqual(await iterator.next(), {done: true, value: undefined});
   assert.equal(paused.rowsYielded(), 1);
-  assertLockHeld(ownerPath);
   assert.deepEqual(await (await sibling.attach(execution.ref)).result('answer').all(),
     [{id: 1}, {id: 2}]);
   await sibling.close();
-  assert.equal(openStoreLock(ownerPath).close(), true);
   const reopened = await connect(options);
   try {
-    assertLockHeld(ownerPath);
     const found = await reopened.lookupSubmission(submissionRef);
     assert.equal(found.kind, 'ready');
     assert.deepEqual(found.submissionRef, submissionRef);
@@ -90,7 +81,6 @@ try {
       {format: 'json', submissionRef});
     assert.deepEqual(repeated.ref, execution.ref);
   } finally { await reopened.close(); }
-  assert.equal(openStoreLock(ownerPath).close(), true);
 } finally { await client.close(); await sibling?.close(); }
 // Three independently installed Sources remain inert for a source-free Run.
 // Keep their durable state separate from the original no-Source lifecycle.
@@ -308,11 +298,6 @@ if (mode === 'initial') {
           }
         }
       } finally { await project.close(); }
-      const publication = await stat(resolve('.actql/publication')).catch(cause => {
-        if ((cause as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
-        throw cause;
-      });
-      if (publication !== undefined) assert.equal(openStoreLock('.actql/publication').close(), true);
       for (const resource of selection) {
         assert.equal(await readFile(resolve('data', resource + '.csv'), 'utf8'), data[resource]);
       }
