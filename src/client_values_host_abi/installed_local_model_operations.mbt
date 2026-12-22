@@ -92,9 +92,7 @@ pub fn client_installed_local_reconcile(
   @js_async.Promise::from_async(() => {
     lease
     .reconcile_original_run(LocalStatus(lease), wire, now, yield_turn, site)
-    .map_err(issue => {
-      installed_run_read_public_issue(issue, "RunStateObservationUnavailable")
-    })
+    .map_err(installed_reconcile_public_issue)
   })
 }
 

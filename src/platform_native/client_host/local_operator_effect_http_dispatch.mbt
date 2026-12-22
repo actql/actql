@@ -365,6 +365,7 @@ async fn[Cause] NativeLocalEffectResumeOriginal::observe_operator_effect_http_us
   exchange : @credential_resource.NativeLocalCredentialExchange[Cause],
   unsent : Cause,
   controlled? : NativeLocalStoreOperation,
+  note_stale_claim~ : () -> Unit = () => (),
 ) -> Result[
   @credential_resource.NativeCredentialResponse,
   @effect.EffectSendFailure[
@@ -373,12 +374,20 @@ async fn[Cause] NativeLocalEffectResumeOriginal::observe_operator_effect_http_us
 ] noraise {
   let scope = @credential.local_credential_grant_scope(prepared.grant)
   let current = () => {
-    self.action is Some(Claimed(claim)) &&
-    scope.fence_intent_cid == claim.intent_id &&
-    scope.fence_claimant == claim.claim.claimant &&
-    scope.fence_generation == claim.claim.generation &&
-    self.with_approved_effect_read(() => self.fence(), controlled?)
-    is Ok(Current)
+    guard self.action is Some(Claimed(claim)) &&
+      scope.fence_intent_cid == claim.intent_id &&
+      scope.fence_claimant == claim.claim.claimant &&
+      scope.fence_generation == claim.claim.generation else {
+      return false
+    }
+    match self.with_approved_effect_read(() => self.fence(), controlled?) {
+      Ok(Current) => true
+      Ok(Stale) => {
+        note_stale_claim()
+        false
+      }
+      _ => false
+    }
   }
   if !current() {
     return Err(
@@ -833,10 +842,10 @@ async fn[Cause] NativeLocalEffectResumeOriginal::check_saved_registered_http_tar
         journal
         .effect_resume_fence_locked(claim, now, reads~)
         .bind(fence => {
-          if fence is Current {
-            Ok(())
-          } else {
-            Err(AuthorizationDenied)
+          match fence {
+            Current => Ok(())
+            Stale => Err(Checkpoint(StaleRevision))
+            SettlementOnly => Err(AuthorizationDenied)
           }
         })
       },
@@ -844,16 +853,24 @@ async fn[Cause] NativeLocalEffectResumeOriginal::check_saved_registered_http_tar
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
+  // Response authorization can refuse before the checked projection below.
+  // Preserve its observation of this same claim without another Journal read.
+  let stale = Ref(false)
+  let stale_issue = HostAttestationJournal(Checkpoint(StaleRevision))
   self
-  .observe_operator_effect_http_use(prepared, exchange, unsent, controlled~)
-  .map_err(_ => HostAttestationUnavailable)
+  .observe_operator_effect_http_use(prepared, exchange, unsent, controlled~, note_stale_claim=() => {
+    stale.val = true
+  })
+  .map_err(_ => if stale.val { stale_issue } else { HostAttestationUnavailable })
   .bind(response => {
     // The received bytes are already on the registered transfer. A staged
     // projection can grow its construction only inside the captured Read.
     self.with_approved_effect_read(
       () => {
-        guard self.fence() is Ok(Current) else {
-          return Err(HostAttestationJournal(AuthorizationDenied))
+        match self.fence() {
+          Ok(Current) => ()
+          Ok(Stale) => return Err(stale_issue)
+          _ => return Err(HostAttestationJournal(AuthorizationDenied))
         }
         match (check.project)(response) {
           Some(current) => Ok(current)

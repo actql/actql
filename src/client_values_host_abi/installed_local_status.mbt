@@ -254,6 +254,19 @@ fn installed_run_read_public_issue(
 }
 
 ///|
+fn installed_reconcile_public_issue(
+  issue : InstalledLocalRuntimeIssue,
+) -> (String, InstalledLocalRuntimeIssue) {
+  match issue {
+    EffectCheckpointAnswer(
+      SavedEffectAnswerResume(HostAttestationJournal(Checkpoint(StaleRevision))),
+    ) => ("ResumeClaimStale", issue)
+    _ =>
+      installed_run_read_public_issue(issue, "RunStateObservationUnavailable")
+  }
+}
+
+///|
 /// Adopt the authenticated peer's lease on the same Host for reconciliation.
 #export_name("clientInstalledConfiguredHttpsReconcile")
 pub fn client_installed_configured_https_reconcile(
@@ -283,9 +296,7 @@ pub fn client_installed_configured_https_reconcile(
       yield_turn,
       site,
     )
-    .map_err(issue => {
-      installed_run_read_public_issue(issue, "RunStateObservationUnavailable")
-    })
+    .map_err(installed_reconcile_public_issue)
   })
 }
 
