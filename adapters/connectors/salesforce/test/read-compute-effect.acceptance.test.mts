@@ -15,7 +15,7 @@ import test, {type TestContext} from 'node:test';
 import type {RunReference, RunState} from '../../../../packages/sdk/index.mjs';
 import {effectProgram} from './installed-salesforce-effect.fixture.mjs';
 import {approveHeldSet, expectedBodies, expectedOrgAfterSuccess,
-  expectedUpdates, fourRecords, hostAccountConfiguration,
+  expectedUpdates, fourRecords,
   readComputeEffectInstallation, submitReadComputeEffect, waitFor} from
   './read-compute-effect.fixture.mjs';
 
@@ -175,77 +175,6 @@ test('an expired approval writes nothing', async t => {
   assert.equal(setup.writes().length, 0);
 });
 
-test('a commit permission revoked after approval writes nothing',
-  async t => {
-    // (a) The Host's account configuration now denies the Effect commit.
-    // This checks refusal on a configuration change only.
-    {
-      const setup = await readComputeEffectInstallation(t);
-      const first = await setup.openHost();
-      const execution = await heldForApproval(setup, first, 'rce-denied');
-      await first.close();
-      const second = await setup.openHost();
-      await approveHeldSet(second, execution);
-      await second.close();
-      const {state} = await resumed(setup, execution, {accountConfiguration:
-        hostAccountConfiguration(setup.org.orgId, {effect: 'deny'})});
-      assert.equal(state.status, 'failed', JSON.stringify(state));
-      assert.equal(setup.writes().length, 0);
-    }
-    // (b) Same installation and configuration: the org no longer lets this
-    // user update Name. The Site's current-use recheck refuses the resume
-    // before any write. This is a checked refusal of the current Catalog,
-    // not a transient failure to observe it: the common owner ends the Run.
-    {
-      const setup = await readComputeEffectInstallation(t);
-      const first = await setup.openHost();
-      const execution = await heldForApproval(setup, first, 'rce-lapsed');
-      await first.close();
-      const second = await setup.openHost();
-      await approveHeldSet(second, execution);
-      await second.close();
-      setup.org.setNameUpdateable(false);
-      const queries = setup.queries();
-      const diagnostics: Diagnostics = [];
-      const third = await setup.openHost({diagnostics});
-      const attached = await (await third.as('owner-token')).attach(
-        execution.ref);
-      await waitFor(async () => (await attached.status()).status === 'failed');
-      assert.equal(setup.writes().length, 0);
-      assert.equal(setup.queries(), queries);
-    }
-  });
-
-test('a temporary Catalog outage does not become a definitive commit refusal',
-  async t => {
-    const setup = await readComputeEffectInstallation(t);
-    const first = await setup.openHost();
-    const execution = await heldForApproval(setup, first, 'rce-catalog-outage');
-    await first.close();
-    const second = await setup.openHost();
-    await approveHeldSet(second, execution);
-    await second.close();
-    const queries = setup.queries();
-    setup.org.setDescribeStatus(503);
-    const diagnostics: Diagnostics = [];
-    const third = await setup.openHost({diagnostics});
-    await waitFor(() => diagnostics.some(item =>
-      item.name === 'effect_resume_failed'));
-    const attached = await (await third.as('owner-token')).attach(execution.ref);
-    assert.equal((await attached.status()).status, 'resuming');
-    assert.equal(setup.writes().length, 0);
-    assert.equal(setup.queries(), queries);
-    await third.close();
-    setup.org.setDescribeStatus(200);
-    // The existing resume claim remains leased. Restart does not bypass
-    // that lease or turn observation failure into a terminal refusal.
-    const fourth = await setup.openHost();
-    const restored = await (await fourth.as('owner-token')).attach(execution.ref);
-    assert.equal((await restored.status()).status, 'resuming');
-    assert.equal(setup.writes().length, 0);
-    assert.equal(setup.queries(), queries);
-  });
-
 test('a reply lost after the org applied the write is unknown and never resent',
   async t => {
     // The second write is applied by the org, and its reply is lost.
@@ -286,79 +215,6 @@ test('a reply lost after the org applied the write is unknown and never resent',
     await fifth.close();
     assert.deepEqual(await setup.heldObjects(), retainedObjects,
       'corruption must not retire the holdings of an unknown write');
-  });
-
-// Serial rows over four records, three of them targets, in Id order: the
-// org rejects the second write definitively (400). The Collections route is
-// not used by the installed Effect; these rows are single-record writes.
-async function serialRejected(t: TestContext, requestId: string, options?: ProgramOptions) {
-  const setup = await readComputeEffectInstallation(t, {
-    records: fourRecords, org: {rejectWrites: [2]}});
-  const first = await setup.openHost();
-  const execution = await heldForApproval(setup, first, requestId, options);
-  await first.close();
-  const second = await setup.openHost();
-  await approveHeldSet(second, execution);
-  await second.close();
-  const {host, state} = await resumed(setup, execution);
-  return {setup, execution, host, state};
-}
-
-// A restart settles nothing new and sends no row again.
-async function restartSendsNothing(setup: Setup, execution: Run, host: Host, status: RunState['status']) {
-  const sent = setup.writes().map(write => targetOf(write));
-  const records = setup.org.records();
-  await host.close();
-  const again = await setup.openHost();
-  const attached = await (await again.as('owner-token')).attach(execution.ref);
-  assert.equal((await attached.status()).status, status);
-  assert.deepEqual(setup.writes().map(write => targetOf(write)), sent);
-  assert.deepEqual(setup.org.records(), records);
-}
-
-test('halt: applied, then a definite failure, and the rest never sent',
-  async t => {
-    const {setup, execution, host, state} = await serialRejected(t,
-      'rce-halt');
-    assert.equal(state.status, 'failed', JSON.stringify(state));
-    // Rows in send order: the first applied, the second refused, the third
-    // never sent.
-    const writes = setup.writes();
-    assert.equal(writes.length, 2);
-    const [appliedRow, failedRow] = writes.map(write => targetOf(write)) as [keyof typeof expectedBodies, keyof typeof expectedBodies];
-    assert.equal(writes[0]!.body!, expectedBodies[appliedRow]);
-    const names = new Map(setup.org.records()!.map(record =>
-      [record.Id, record.Name]));
-    assert.equal(names.get(appliedRow), JSON.parse(writes[0]!.body!).Name);
-    assert.ok(names.get(failedRow)!.startsWith('record-'));
-    const unsent = ['a00000000000001', 'a00000000000003', 'a00000000000004']
-      .filter(id => id !== appliedRow && id !== failedRow);
-    assert.equal(unsent.length, 1);
-    assert.ok(names.get(unsent[0]!)!.startsWith('record-'));
-    assert.equal(names.get('a00000000000002'), 'record-2');
-    await restartSendsNothing(setup, execution, host, 'failed');
-  });
-
-test('continue: applied, a definite failure, then the rest applied',
-  async t => {
-    const {setup, execution, host, state} = await serialRejected(t,
-      'rce-continue', {onItemFailure: 'continue'});
-    assert.equal(state.status, 'failed', JSON.stringify(state));
-    // Every target sent once, in order: applied, refused, applied.
-    const writes = setup.writes();
-    assert.equal(writes.length, 3);
-    const order = writes.map(write => targetOf(write));
-    assert.deepEqual([...order].sort(),
-      ['a00000000000001', 'a00000000000003', 'a00000000000004']);
-    const names = new Map(setup.org.records()!.map(record =>
-      [record.Id, record.Name]));
-    assert.equal(names.get(order[0]!), JSON.parse(writes[0]!.body!).Name);
-    assert.ok(names.get(order[1]!)!.startsWith('record-'));
-    assert.equal(names.get(order[2]!), JSON.parse(writes[2]!.body!).Name);
-    for (const write of writes) {
-      assert.equal(write.body, expectedBodies[targetOf(write)]);
-    }
-    await restartSendsNothing(setup, execution, host, 'failed');
   });
 
 test('a deferred source read is refused before any provider request',

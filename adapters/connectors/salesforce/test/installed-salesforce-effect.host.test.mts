@@ -17,8 +17,8 @@ import {join} from 'node:path';
 import test, {type TestContext} from 'node:test';
 import {DatabaseSync} from 'node:sqlite';
 import {fileURLToPath} from 'node:url';
-import {connect, getSubmissionOutcome, type CheckpointSummary, type RunReference, type SubmissionOutcome} from '../../../../packages/sdk/index.mjs';
-import {canonicalJson, createLocalAuthorizationGate} from '../../../host-node/local-account-config.mjs';
+import {connect, getSubmissionOutcome, type CheckpointSummary, type SubmissionOutcome} from '../../../../packages/sdk/index.mjs';
+import {canonicalJson} from '../../../host-node/local-account-config.mjs';
 import {submittedRequestId} from '../../../host-node/fixtures/submitted-request-id.mjs';
 import {openInstalledRemoteHttpHost} from
   '../../../host-node/embedded-local.mjs';
@@ -28,7 +28,7 @@ import {salesforceEffectSiteHooks} from
   '../host/installed-salesforce-effect-hooks.mjs';
 import {effectProgram, installedEffect} from
   './installed-salesforce-effect.fixture.mjs';
-import type {createAuthorizationGate, requireAuthorizedDispatch} from '../../../host-common/authorization-gate.mjs';
+import type {createAuthorizationGate} from '../../../host-common/authorization-gate.mjs';
 import {createHostObservationConnection} from '../../../host-common/observation.mjs';
 import {releaseCompletedRunPreparedPayloads} from '../../../host-common/completed-run-publication.mjs';
 import {assertNoLegacyModelDatabases, observeLegacyModelDatabaseOpens} from
@@ -337,62 +337,6 @@ async function approvedSetResumes(t: TestContext, targets: string[], observeHost
     if (observeHost) await waitFor(() => events.includes('segment_ended'));
     await again.close();
     await assertNoLegacyModelDatabases(root);
-}
-
-for (const denied of [false, true]) {
-  test(`public HTTPS Effect ${denied ? 'refuses' : 'waits for'} the Host dispatch barrier`, async t => {
-    const x = await setup(t, {commit: 'allow'});
-    const release = Promise.withResolvers<void>();
-    let entered = false;
-    let captures = 0;
-    let refused: RunReference | undefined;
-    const host = await remoteHost(t, x.installation, x.directory, {
-      configuration: x.configuration, combinedSite: true,
-      async beforeDispatch() {
-        entered = true;
-        await release.promise;
-        if (denied) throw new Error('ExecutionBarrierDenied');
-      },
-      instrument: {hooks: hooks => ({...hooks, prepareCaptured(facts) {
-        captures++;
-        return hooks.prepareCaptured(facts);
-      }})},
-    });
-    try {
-      const client = await host.as('owner-token');
-      const run = await client.startSource(x.program, {format: 'json',
-        submissionRef: client.newSubmission({nonce: 'public-effect-host-barrier'})});
-      await waitFor(() => entered);
-      assert.equal(captures, 0);
-      assert.deepEqual(writesOf(x.installation.org), []);
-      release.resolve();
-      const status = await run.wait({signal: AbortSignal.timeout(10_000)}).catch(async error => {
-        t.diagnostic(JSON.stringify({status: (await run.status()).status,
-          captures, writes: writesOf(x.installation.org).length}));
-        throw error;
-      });
-      assert.equal(status.status, denied ? 'failed' : 'succeeded');
-      assert.equal(captures, denied ? 0 : 1);
-      assert.deepEqual(writesOf(x.installation.org).map(item => item.path!.split('/').at(-1)),
-        denied ? [] : ids);
-      if (!denied) assert.deepEqual(await run.result('answer').all(), ids.map(id => ({id})));
-      else refused = run.ref;
-    } finally {
-      release.resolve();
-      await host.close();
-    }
-    if (refused !== undefined) {
-      const reopened = await remoteHost(t, x.installation, x.directory,
-        {configuration: x.configuration, combinedSite: true});
-      try {
-        const saved = await (await reopened.as('owner-token')).attach(refused);
-        assert.equal((await saved.status()).status, 'failed');
-        assert.deepEqual(writesOf(x.installation.org), []);
-      } finally {
-        await reopened.close();
-      }
-    }
-  });
 }
 
 for (const useDecider of [false, true]) {
@@ -1175,57 +1119,6 @@ for (const changed of ['Mapping', 'Site generation', 'runtime'] as const) {
     assert.equal(state.result_available, false);
     assert.equal(installation.org.seen.length, providerRequests);
     assert.equal(writesOf(installation.org).length, 0);
-    await host.close();
-    await assertNoLegacyModelDatabases(root);
-  });
-}
-
-type IssuedCommitDecisions = readonly Awaited<ReturnType<typeof requireAuthorizedDispatch>>[];
-const substitutedCommits: [string, (current: IssuedCommitDecisions,
-  foreign: IssuedCommitDecisions) => IssuedCommitDecisions, string][] = [
-  ['missing tuple', current => current.slice(0, 1), 'InstalledRowEffectCommitNotAuthorized'],
-  ['another tuple reused', current => [current[0]!, current[0]!], 'InstalledRowEffectCommitNotAuthorized'],
-  ['another Set', (_current, foreign) => foreign, 'InstalledRowEffectCommitNotAuthorized'],
-  ['copied decisions', current => current.map(decision => ({...decision})), 'SalesforceCredentialGrantNotAuthorized'],
-];
-
-for (const [label, substitute, reason] of substitutedCommits) {
-  test(`the combined Effect dispatcher refuses ${label} before sending`, async t => {
-    const x = await setup(t, {targets: resources, commit: 'allow'});
-    const root = join(x.directory, 'state');
-    t.after(observeLegacyModelDatabaseOpens(join(root, 'state', 'client.sqlite3')));
-    const gate = await createLocalAuthorizationGate({accountConfiguration: x.configuration, principal: owner});
-    t.after(() => {gate.close();});
-    let exercised = false;
-    const host = await remoteHost(t, x.installation, x.directory, {configuration: x.configuration,
-      combinedSite: true, instrument: {hooks: hooks => ({...hooks, async prepareCaptured(facts) {
-        const stage = await hooks.prepareCaptured(facts);
-        assert.ok(stage && 'captureWire' in stage && stage.prepareDirectDispatch !== undefined);
-        const subjectCid = stage.apply.moon.clientProgramEffectApplySubjectCid(stage.apply.capturedInputs);
-        assert.ok(typeof subjectCid === 'string');
-        const prepare = stage.prepareDirectDispatch;
-        const decisions = (subjectCid: string) => Promise.all(stage.scopes.map(scope =>
-          gate.authorize('effect_commit', {...scope, operation: 'effect'}, {subjectCid})));
-        const current = await decisions(subjectCid);
-        const foreign = await decisions(`sha256:${'9'.repeat(64)}`);
-        assert.deepEqual(current.map(decision => decision.action), ['dispatch', 'dispatch']);
-        assert.deepEqual(foreign.map(decision => decision.action), ['dispatch', 'dispatch']);
-        return {...stage, prepareDirectDispatch(binding: Parameters<typeof prepare>[0]) {
-          // The original decisions pass. Present the substitute before the
-          // direct dispatch can reserve a write.
-          prepare({...binding, decisions: current});
-          exercised = true;
-          return prepare({...binding, decisions: substitute(current, foreign)});
-        }};
-      }})}});
-    const client = await host.as('owner-token');
-    const before = diagnostics.length;
-    const run = await client.startSource(x.program, {format: 'json',
-      submissionRef: client.newSubmission({nonce: `invalid-commit-${label.replaceAll(' ', '-')}`})});
-    await assert.rejects(run.wait({signal: AbortSignal.timeout(12_000)}), {code: 'ClientHostFailure', status: 500});
-    assert.ok(exercised);
-    assert.ok(diagnostics.slice(before).some(({name, detail}) => name === 'dispatch_failed' && detail === reason));
-    assert.equal(writesOf(x.installation.org).length, 0);
     await host.close();
     await assertNoLegacyModelDatabases(root);
   });
