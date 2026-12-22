@@ -371,7 +371,7 @@ fn read_run_record_in_mode(
             value.resolution_cid is Some(_) &&
             value.effect_authorization is None &&
             !(cancellation_head is Some(head) &&
-              head.observed_revision < row.revision) {
+            head.observed_revision < row.revision) {
             return Err(CustodyLost)
           }
           Some(value)

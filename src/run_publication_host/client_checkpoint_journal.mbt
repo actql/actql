@@ -851,15 +851,21 @@ fn[E] decode_client_checkpoint_journal_row_in_format(
       let cancelled_approval = if retained_cancelled_effect {
         approval is Some(_) &&
         source_read_entered_generation is None &&
-        (companion_effect ||
-          (ledger_wires.is_empty() &&
+        (
+          companion_effect ||
+          (
+            ledger_wires.is_empty() &&
             cancelled_review is Some(confirm) &&
-            confirm()))
+            confirm()
+          )
+        )
       } else {
         effect_authorization is Some(_) &&
-        (artifact.checkpoint.kind == @checkpoint.ModelInvocation ||
+        (
+          artifact.checkpoint.kind == @checkpoint.ModelInvocation ||
           target_read ||
-          companion_effect)
+          companion_effect
+        )
       }
       match decision.decision {
         @checkpoint.Approved if resume_intent_id is Some(_) &&
