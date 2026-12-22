@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
-import {mkdir, readFile, writeFile} from 'node:fs/promises';
+import {mkdir, readFile, realpath, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {after, test} from 'node:test';
@@ -14,7 +14,7 @@ const launcher = process.env.ACTQL_TEST_NATIVE_CLIENT_LAUNCHER;
 const binary = process.env.ACTQL_TEST_NATIVE_CLIENT_BINARY;
 assert(launcher && binary, 'Select the same actual installed Native launcher and binary');
 const originalBinary = await readFile(binary);
-const scratch = await createOwnedScratch({parent: tmpdir(), prefix: 'actql-native-file-queries-',
+const scratch = await createOwnedScratch({parent: await realpath(tmpdir()), prefix: 'actql-native-file-queries-',
   label: 'Installed Native original File Source queries'});
 const emptyPath = join(scratch.path, 'empty-path');
 await mkdir(emptyPath);

@@ -48,7 +48,7 @@ const {DuckDBInstance}: typeof import('@duckdb/node-api') =
   createRequire(join(localNode, 'package.json'))('@duckdb/node-api');
 const cli = join(consumer, 'node_modules/actql/bin/actql.mjs');
 const execFileAsync = promisify(execFile);
-const scratch = await createOwnedScratch({parent: tmpdir(), prefix: 'actql-installed-source-interop-',
+const scratch = await createOwnedScratch({parent: await realpath(tmpdir()), prefix: 'actql-installed-source-interop-',
   label: 'Installed Local Source interoperability', digests: () => ['report.json']});
 const report: object[] = [];
 const delayedSourceClose = String.raw`
