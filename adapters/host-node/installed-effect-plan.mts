@@ -14,7 +14,7 @@ export {effectRecoveryPreviewBounds, captureInstalledStandardCreateLimits, prepa
   prepareInstalledDeclaredUpdatePlanRecipe, prepareInstalledPhysicalWritePlanRecipe,
   captureDeclaredUpdateTargetCapacity, measureInstalledEffectRecoveryInput,
   composeInstalledTargetMutationRecipe, bindInstalledDeclaredUpdatePlan, installedDeclaredUpdatePlan} from './installed-effect-recipe-construction.mjs';
-import {NativePromise, nativePromiseThen} from './installed-effect-child-construction.mjs';
+import {checkedInstalledEffectConstruction, NativePromise, nativePromiseThen} from './installed-effect-child-construction.mjs';
 export {prepareInstalledEffectOwnedRequestChild, prepareInstalledEffectRequestChild,
   prepareInstalledEffectCaptureChild} from './installed-effect-child-construction.mjs';
 
@@ -175,7 +175,7 @@ export function prepareInstalledEffectControlConstruction(run: Run) {
     try {
       originalRecord();
       if (metadata) observePlan();
-      else checked(Reflect.apply((nativeConstruction !== undefined ? memberReceipt ? receiptBegin : nativeBegin :
+      else checkedInstalledEffectConstruction(Reflect.apply((nativeConstruction !== undefined ? memberReceipt ? receiptBegin : nativeBegin :
         ledgerRow !== undefined && ledgerRowBegin !== undefined ? ledgerRowBegin :
         ledgerFamily !== undefined && ledgerFamilyBegin !== undefined ? ledgerFamilyBegin :
         footprintProjection !== undefined && footprintBegin !== undefined ? footprintBegin :

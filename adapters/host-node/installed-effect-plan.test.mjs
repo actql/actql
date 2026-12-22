@@ -1386,6 +1386,18 @@ test('control construction refuses replaced original record before invoking prov
   assert.equal(f.run.selecting,false);
 });
 
+test('control construction carries the original Core refusal through target capture', () => {
+  const issue = Object.freeze({kind: 'retention refusal'});
+  const f = controlWorkFixture({
+    clientProgramInstalledEffectOperationControlConstructionBegin: () => ({$tag: 0, _0: issue}),
+  });
+  const inspect = error => error.code === 'MoonBitHostFailure' &&
+    installedEffectConstructionIssue(error) === issue;
+  assert.throws(() => f.work({}, () => assert.fail('refused construction must not run'), []), inspect);
+  assert.deepEqual(f.events, []);
+  assert.equal(f.work.retire(), true);
+});
+
 test('control construction retains an invalid original native task until its actual settlement', async () => {
   const f=controlWorkFixture();let settle;const original=new Promise(resolve=>{settle=resolve;});
   Object.defineProperty(original,'then',{get(){throw new Error('public then must not replace native original');}});

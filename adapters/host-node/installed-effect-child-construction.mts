@@ -25,7 +25,7 @@ class InstalledEffectConstructionFailure extends Error {
 
 export const installedEffectConstructionIssue = InstalledEffectConstructionFailure.original;
 
-function checkedConstruction(result: unknown): unknown {
+export function checkedInstalledEffectConstruction(result: unknown): unknown {
   if (runtimeIsError(result)) throw new InstalledEffectConstructionFailure(runtimeField(result, 0));
   return checked(result);
 }
@@ -252,7 +252,7 @@ function prepareInstalledEffectConstructorChild<Value>({run, memberIndex, rowInd
   // Retained input/output backing precedes Source/Preview and its callbacks.
   // Temporary workspace is not reserved while this constructor is only held.
   originalRecord();
-  let token = checkedConstruction(Reflect.apply(retain, runtime,
+  let token = checkedInstalledEffectConstruction(Reflect.apply(retain, runtime,
     [parent, prepared, request, plan, memberIndex, perRow, operationIndex, rowIndex, operation]));
   let construct: ConstructorOptions<Value>['construct'] | undefined = originalConstruct, inputExtent = originalInputExtent;
   originalConstruct = originalInputExtent = undefined;
@@ -280,11 +280,11 @@ function prepareInstalledEffectConstructorChild<Value>({run, memberIndex, rowInd
         originalRecord();
         // Atomic Core entry grows this SAME original backing to its captured
         // extent and observes current once, before any constructor allocation.
-        if (inputExtent === undefined) checkedConstruction(Reflect.apply(begin, runtime, [token]));
+        if (inputExtent === undefined) checkedInstalledEffectConstruction(Reflect.apply(begin, runtime, [token]));
         else {
           const extent = inputExtent();
           originalRecord();
-          checkedConstruction(Reflect.apply(beginInput!, runtime, [token, extent]));
+          checkedInstalledEffectConstruction(Reflect.apply(beginInput!, runtime, [token, extent]));
         }
         originalRecord();
         // The constructor may observe its actual nested input under this
@@ -296,7 +296,7 @@ function prepareInstalledEffectConstructorChild<Value>({run, memberIndex, rowInd
             fail('InstalledEffectOperationRuntimeUnavailable');
           }
           originalRecord();
-          checkedConstruction(Reflect.apply(growInput, runtime, [token, extent]));
+          checkedInstalledEffectConstruction(Reflect.apply(growInput, runtime, [token, extent]));
           originalRecord();
         };
         let value: Value | Promise<Value>;
