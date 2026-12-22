@@ -1137,19 +1137,18 @@ test('retained Salesforce capture survives cancellation until cleanup',
     assert.equal(setup.queries().length, 1);
   });
 
-test('invalid diagnostics retain an acquired source and its failed cleanup',
+test('adopted HTTPS keeps the Salesforce credential Journal when observer initialization and close fail',
   async t => {
     const setup = await installation(t);
     await setup.publish();
+    await setup.adopt();
     const seen = setup.org.seen.length;
     const close = DatabaseSync.prototype.close;
     const cleanup = new Error('SourceJournalCloseFailure');
     let closes = 0, allowClose = false, failedDatabase: DatabaseSync | undefined;
+    const credentialJournal = join(setup.siteDocument.journalRoot, 'credential-journal.sqlite3');
     DatabaseSync.prototype.close = function() {
-      // Initial setup also closes other SQLite owners. Fault only this
-      // acquired Source's actual credential journal, never a prior reader.
-      const file = this.prepare('PRAGMA database_list').get()!.file;
-      if (file === join(setup.root, 'credential-journal', 'credential-journal.sqlite3')) {
+      if (this.location('main') === credentialJournal) {
         failedDatabase ??= this;
         assert.strictEqual(this, failedDatabase);
         closes++;
@@ -1157,27 +1156,24 @@ test('invalid diagnostics retain an acquired source and its failed cleanup',
       }
       return close.call(this);
     };
-    let failure;
+    let failure: HostError | undefined;
     try {
-      await assert.rejects(setup.open({authorization:
-        checkpointAuthorization({observe: 'invalid'})}), error => {
+      // Malformed JS callers still receive the original startup refusal.
+      const invalidObserver = 'invalid' as unknown as LocalRunObserver;
+      await assert.rejects(setup.openAdopted('https', invalidObserver), error => {
         failure = error as HostError;
-        assert.equal((error as HostError).code, 'InstalledHostInitializationFailed');
-        assert.equal((error as HostError).primaryFailure!.message,
-          'InvalidDiagnosticObserver');
-        assert.equal((error as HostError).cleanupPending, true);
-        assert.equal((error as HostError).cleanupErrors![0]!.error, cleanup);
-        // Initialization and its current control remain pending while the
-        // SAME Source journal is still physically open.
-        assert.deepEqual((error as HostError).cleanupHandle!.status().owners,
-          ['initialization', 'initial-control']);
-        assert.equal((error as HostError).cause!.primaryFailure, (error as HostError).primaryFailure);
-        assert.equal((error as HostError).cause!.cleanupPending, true);
-        assert.equal((error as HostError).cause!.code, 'InstalledHostInitializationFailed');
-        assert.equal((error as HostError).cause!.cleanupErrors![0]!.error, cleanup);
-        assert.ok((error as HostError).cause!.cleanupErrors!.some(item =>
-          item.owner === 'source-profile' && item.error === cleanup));
-        assert.equal(failedDatabase!.isOpen, true);
+        assert.equal(failure.code, 'InstalledHostInitializationFailed');
+        assert.equal(failure.primaryFailure?.message, 'InvalidDiagnosticObserver');
+        assert.strictEqual(failure.cause, failure.primaryFailure);
+        assert.equal(failure.cleanupPending, true);
+        const status = failure.cleanupHandle!.status();
+        assert.equal(status.pending, true);
+        assert.deepEqual(status.owners, ['initial-control']);
+        assert.equal(failure.cleanupErrors?.length, 1);
+        const closeFailure = failure.cleanupErrors![0]!.error;
+        assert.ok(closeFailure instanceof Error);
+        assert.equal(closeFailure.message, 'ClientCleanupPending');
+        assert.equal(failedDatabase?.isOpen, true);
         return true;
       });
       assert.equal(setup.org.seen.length, seen);
@@ -1185,15 +1181,15 @@ test('invalid diagnostics retain an acquired source and its failed cleanup',
       assert.ok(refusedCloses > 0);
       allowClose = true;
       assert.equal((await failure!.cleanupHandle!.retry()).pending, false);
-      assert.equal(failedDatabase!.isOpen, false);
+      assert.equal(failedDatabase?.isOpen, false);
       assert.equal(closes, refusedCloses + 1);
     } finally {
       allowClose = true;
       DatabaseSync.prototype.close = close;
     }
-    const reopened = await setup.open({authorization:
-      checkpointAuthorization()});
+    const reopened = await setup.openAdopted('https');
     await reopened.close();
+    assert.equal(setup.org.seen.length, seen);
   });
 
 for (const sourceDenied of [false, true]) {
