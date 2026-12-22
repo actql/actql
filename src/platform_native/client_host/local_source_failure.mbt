@@ -2,6 +2,7 @@
 /// Provider diagnostics admitted for a public Source terminal.
 pub enum NativeLocalSourceReadFailure {
   RowLimit(String)
+  ComputeSearchLimit(String)
   DelegationUnavailable
   AccountDenied
 }
@@ -10,6 +11,11 @@ pub enum NativeLocalSourceReadFailure {
 fn NativeLocalSourceReadFailure::diagnostic(self : Self) -> (String, String) {
   match self {
     RowLimit(message) => ("ACTQL_E_SOURCE_ROW_LIMIT", message)
+    ComputeSearchLimit(dimension) =>
+      (
+        "ACTQL_E_EXECUTION_LIMIT",
+        "Compute search exceeded its \{dimension} limit",
+      )
     DelegationUnavailable =>
       (
         @authorization.DELEGATION_UNAVAILABLE_CODE,
@@ -17,6 +23,23 @@ fn NativeLocalSourceReadFailure::diagnostic(self : Self) -> (String, String) {
       )
     AccountDenied =>
       (@authorization.ACCOUNT_DENIED_CODE, "The Account denied the Source read")
+  }
+}
+
+///|
+// These limits refuse the next dispatch under the original plan. The Source
+// owner still has to confirm physical stop before the Run can retain failure.
+fn resident_source_search_limit(
+  issue : NativeClientSourceWorkIssue,
+) -> NativeLocalSourceReadFailure? {
+  match issue {
+    Work(Compute(Dispatch(Search(OfferLimit)))) =>
+      Some(ComputeSearchLimit("offer count"))
+    Work(Compute(Dispatch(Search(StrategyLimit)))) =>
+      Some(ComputeSearchLimit("strategy count"))
+    Work(Compute(Dispatch(Search(RevisionLimit)))) =>
+      Some(ComputeSearchLimit("revision count"))
+    _ => None
   }
 }
 

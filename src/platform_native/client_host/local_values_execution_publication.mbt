@@ -872,8 +872,8 @@ async fn NativeLocalJournalCapture::publish_original_resident_source(
                 retain,
               )
             Err(failure) => {
-              let (issue, finish_stopped) = match failure {
-                Acquisition(issue) => (issue, true)
+              let (issue, finish_stopped, diagnostic) = match failure {
+                Acquisition(issue) => (issue, true, None)
                 // The original Run's currentness fence can stop the DAG.
                 // A committed cancellation does not explain a provider error.
                 Progress(
@@ -883,14 +883,18 @@ async fn NativeLocalJournalCapture::publish_original_resident_source(
                     issue,
                     operation.receiver.source_control
                     is Some({ stop_requested: true, .. }),
+                    None,
                   )
-                Progress(issue) => (issue, false)
+                Progress(issue) => {
+                  let diagnostic = resident_source_search_limit(issue)
+                  (issue, diagnostic is Some(_), diagnostic)
+                }
               }
               if finish_stopped && work.original_start is Some(start) {
                 let source : NativeLocalFailedSourceWork = {
                   start,
                   managed: entry.managed,
-                  failure: None,
+                  failure: diagnostic,
                   placed: false,
                 }
                 if work.close() {

@@ -58,3 +58,29 @@ test "Source terminal retention separates row rejection from unavailable executi
     }
   }
 }
+
+///|
+test "Resident Compute search limits preserve the refused dimension" {
+  let refusals : Array[(@strategy.SearchIssue, String)] = [
+    (OfferLimit, "offer count"),
+    (StrategyLimit, "strategy count"),
+    (RevisionLimit, "revision count"),
+  ]
+  for (cause, dimension) in refusals {
+    let diagnostic = resident_source_search_limit(
+      Work(Compute(Dispatch(Search(cause)))),
+    ).unwrap()
+    assert_eq(
+      diagnostic.diagnostic(),
+      (
+        "ACTQL_E_EXECUTION_LIMIT",
+        "Compute search exceeded its \{dimension} limit",
+      ),
+    )
+  }
+  assert_true(
+    resident_source_search_limit(Work(Compute(Dispatch(Search(StaleChoice)))))
+    is None,
+  )
+  assert_true(resident_source_search_limit(NeedsOriginalReconciliation) is None)
+}
