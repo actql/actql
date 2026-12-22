@@ -3868,7 +3868,12 @@ fn collection_node_callback_order(
   // this original run is still its caller-owned cleanup, not another attempt.
   if count <= first {
     let cleanup = () => close_local_values_tasks(run, [])
-    return Err({ issue: UnsupportedGraph, cleanup, cleaned: cleanup(), })
+    return Err({
+      issue: UnsupportedGraph,
+      task: None,
+      cleanup,
+      cleaned: cleanup(),
+    })
   }
   let tasks : Array[LocalValuesTaskExecution?] = Array::make(count, None)
   let available = Ref(true)
@@ -3879,7 +3884,12 @@ fn collection_node_callback_order(
   ) -> Result[LocalValuesExecution, LocalValuesExecutionFailure] {
     available.val = false
     let cleanup = () => close_local_values_tasks(run, tasks)
-    Err(LocalValuesExecutionFailure::{ issue, cleanup, cleaned: cleanup(), })
+    Err(LocalValuesExecutionFailure::{
+      issue,
+      task: None,
+      cleanup,
+      cleaned: cleanup(),
+    })
   }
   if !current() {
     return reject(Fenced)

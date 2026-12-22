@@ -172,7 +172,7 @@ test "an ordinary compute pause cannot request a Model wait" {
     finalization: None,
     complete_original: () => abort("ordinary pause must never complete"),
     current: () => true,
-    refuse: issue => { issue, cleanup: () => true, cleaned: true, },
+    refuse: failed_local_values_execution,
   }
   guard task.advance_compute(64) is Err(failure) else {
     fail("an unclassified pause must refuse")
