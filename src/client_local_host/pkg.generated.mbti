@@ -1159,6 +1159,8 @@ pub fn local_values_execution_failure_cleanup_pending(LocalValuesExecutionFailur
 
 pub fn local_values_execution_failure_issue(LocalValuesExecutionFailure) -> LocalValuesExecutionIssue
 
+pub fn local_values_execution_failure_task(LocalValuesExecutionFailure) -> Int32?
+
 pub fn local_whole_task_preparation_matches(LocalWholeTaskPreparation, @physical_strategy_host.CapturedDAG, Int32) -> Bool
 
 pub fn logical_observation_record_key(ClientLogicalObservationRecord) -> Result[String, ClientLogicalObservationIssue]
@@ -3475,6 +3477,7 @@ pub fn LocalValuesExecution::rows(Self) -> Result[Array[String], LocalValuesExec
 
 pub struct LocalValuesExecutionFailure {
   issue : LocalValuesExecutionIssue
+  task : Int32?
   cleanup : () -> Bool
   mut cleaned : Bool
 }

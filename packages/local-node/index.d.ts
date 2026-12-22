@@ -92,8 +92,18 @@ export type SourceDecisionView = HostDecisionView & Readonly<{boundary: 'acquisi
 export type HostDecider = (view: HostDecisionView, options: Readonly<{signal: AbortSignal}>) => unknown;
 export type SourceDecider = (view: SourceDecisionView, options: Readonly<{signal: AbortSignal}>) => unknown;
 
-export type LocalRunObserver = (operation: 'physical_start_reserved' | 'dispatch_cleanup_completed',
-  detail: Readonly<{ref: RunReference; resourceUsage?: Readonly<Record<string, string>>}>,
+type LocalRunBudgetDiagnostic = Readonly<{
+  code: 'MoonBitHostFailure';
+  phase: 'local_managed_advance';
+  task: number;
+  budget: Readonly<{requested: string; remaining: string; policy: string; requestedIsLowerBound: boolean}>;
+}> & (Readonly<{kind: 'resource'; dimension: 'retained_bytes' | 'execution_bytes'}> |
+  Readonly<{kind: 'value_capture_work'; step: number; workLimit: number}>);
+
+export type LocalRunObserver = (operation: 'physical_start_reserved' | 'dispatch_cleanup_completed' | 'dispatch_failed',
+  detail: Readonly<{ref: RunReference; resourceUsage?: Readonly<Record<string, string>>;
+    code?: 'CapturedRunExecutionFailed'; primaryCode?: 'MoonBitHostFailure';
+    primaryDiagnostic?: LocalRunBudgetDiagnostic}>,
   options: Readonly<{signal: AbortSignal}>) => unknown;
 
 /** Options of the installed Host and explicit Source or Effect installation operations. */

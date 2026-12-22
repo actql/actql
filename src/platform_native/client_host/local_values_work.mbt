@@ -73,6 +73,7 @@ pub(all) enum NativeClientValuesWorkIssue {
 /// neither renews authority nor repeats Compute or a physical start claim.
 struct NativeClientValuesWorkFailure {
   issue : NativeClientValuesWorkIssue
+  task : Int32?
   cleanup : () -> Bool
   mut cleaned : Bool
   mut original_access : NativeLocalValuesOriginalAccess?
@@ -123,6 +124,7 @@ pub fn NativeClientValuesWorkFailure::close(
 ///|
 fn local_values_work_failure(
   issue : NativeClientValuesWorkIssue,
+  task~ : Int32? = None,
   cleanup~ : () -> Bool = () => true,
   original_access~ : NativeLocalValuesOriginalAccess? = None,
   requires_execution_scope~ : Bool = false,
@@ -131,6 +133,7 @@ fn local_values_work_failure(
 ) -> NativeClientValuesWorkFailure {
   {
     issue,
+    task,
     cleanup,
     cleaned: false,
     original_access,
@@ -257,6 +260,7 @@ fn NativeLocalPreparedValuesTasks::finish(
       Err(
         local_values_work_failure(
           issue,
+          task=@local.local_values_execution_failure_task(failure),
           cleanup=() => {
             @local.retry_local_values_execution_failure_cleanup(failure)
           },
@@ -693,6 +697,7 @@ pub fn NativeClientValuesWork::publication_entry_limits(
 ///|
 fn original_values_failure_message(
   failure : NativeClientValuesWorkIssue,
+  source_free_max_work~ : Int32?,
 ) -> String? {
   guard failure is Execution(Driver(issue)) else { return None }
   if issue
@@ -713,8 +718,16 @@ fn original_values_failure_message(
     _ => ()
   }
   guard @local_driver.local_managed_failure_budget(issue)
-    is Some((dimension, true, requested, remaining, policy)) else {
+    is Some((dimension, exact, requested, remaining, policy)) else {
     return None
+  }
+  if !exact {
+    guard source_free_max_work.map(limit => limit.to_int64()) == Some(policy) else {
+      return None
+    }
+    return Some(
+      "Budget exceeded: phase=local_managed_advance; dimension=\{dimension}; requested_delta=>=\{requested}; remaining=\{remaining}; policy=\{policy}; unit=work_units; setting=installation.sourceFreeMaxWork. Logical Compute work, not Program parsing/checking.",
+    )
   }
   let setting = if dimension == "retained_bytes" {
     "retainedBytes"
@@ -724,4 +737,57 @@ fn original_values_failure_message(
   Some(
     "Budget exceeded: phase=local_managed_advance; dimension=\{dimension}; requested_delta=\{requested}; remaining=\{remaining}; policy=\{policy}; unit=logical_bytes; setting=installation.requestMemory.\{setting}. Logical quota, not process RSS.",
   )
+}
+
+///|
+/// Project only the original charged budget and checked Task. The recovered
+/// result or a cleanup failure cannot supply either.
+fn original_values_budget_event(
+  failure : NativeClientValuesWorkFailure,
+  publisher : NativeLocalPublisherBinding,
+  start : NativeClientWorkFirstStart,
+  source_free_max_work : Int32?,
+) -> String? {
+  guard failure.issue is Execution(Driver(issue)) &&
+    failure.task is Some(task) &&
+    @local_driver.local_managed_failure_budget(issue)
+    is Some((dimension, exact, requested, remaining, policy)) else {
+    return None
+  }
+  let budget : Json = {
+    "requested": requested.to_string(),
+    "remaining": remaining.to_string(),
+    "policy": policy.to_string(),
+    "requestedIsLowerBound": !exact,
+  }
+  let primary : Map[String, Json] = {
+    "code": "MoonBitHostFailure",
+    "phase": "local_managed_advance",
+    "task": Json::number(task.to_double()),
+    "budget": budget,
+  }
+  if exact {
+    primary["kind"] = "resource"
+    primary["dimension"] = Json::string(dimension)
+  } else {
+    guard @local_driver.local_managed_advance_capture_work(issue)
+      is Some([step, work_limit]) &&
+      source_free_max_work == Some(work_limit) else {
+      return None
+    }
+    primary["kind"] = "value_capture_work"
+    primary["step"] = Json::number(step.to_double())
+    primary["workLimit"] = Json::number(work_limit.to_double())
+  }
+  let detail : Json = {
+    "ref": {
+      "namespaceId": publisher.namespace_id,
+      "authorityScopeCid": publisher.authority.scope,
+      "runDefinitionCid": start.definition_cid,
+    },
+    "code": "CapturedRunExecutionFailed",
+    "primaryCode": "MoonBitHostFailure",
+    "primaryDiagnostic": Json::object(primary),
+  }
+  Some(detail.stringify())
 }

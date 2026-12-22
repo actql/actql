@@ -55,6 +55,7 @@ pub fn open_local_materializing_tasks(
   }
   let refuse = issue => LocalValuesExecutionFailure::{
     issue,
+    task: None,
     cleanup: release,
     cleaned: release(),
   }

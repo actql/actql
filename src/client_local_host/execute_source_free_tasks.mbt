@@ -901,7 +901,12 @@ fn prepare_local_tasks_guarded(
       cleanup_ready.map(ready => ready()).unwrap_or(true) &&
       close_local_values_tasks(run, [])
     }
-    return Err({ issue: UnsupportedGraph, cleanup, cleaned: cleanup(), })
+    return Err({
+      issue: UnsupportedGraph,
+      task: None,
+      cleanup,
+      cleaned: cleanup(),
+    })
   }
   if retained_effect is Some(_) &&
     !@strategy.bind_captured_effect_input_current(run, require_current) {
@@ -925,12 +930,14 @@ fn prepare_local_tasks_guarded(
     cleanup_ready.map(ready => ready()).unwrap_or(true) &&
     close_local_values_tasks(run, tasks, placed?)
   }
-  let reject = fn(
+  let reject_with_task = fn(
     issue : LocalValuesExecutionIssue,
+    task : Int32?,
   ) -> LocalValuesExecutionFailure {
     available.val = false
-    { issue, cleanup, cleaned: cleanup(), }
+    { issue, task, cleanup, cleaned: cleanup(), }
   }
+  let reject = issue => reject_with_task(issue, None)
   if !current() {
     return Err(reject(Fenced))
   }
@@ -986,6 +993,7 @@ fn prepare_local_tasks_guarded(
       @strategy.graph_task_owner(graph, index) is Some(_) else {
       return Err(reject(UnsupportedGraph))
     }
+    let reject_task = issue => reject_with_task(issue, Some(index))
     // Keep carrier custody with the installed Store through finalization.
     let snapshot = carrier_storage.bind(storage => storage(index))
     let carrier_path = @local_driver.local_dispatch_next_carrier_path(installed)
@@ -1074,7 +1082,7 @@ fn prepare_local_tasks_guarded(
             .unwrap_or(@cost.Unknown),
           )
         Ok(None) | Err(Configuration(CommonInputRows)) => None
-        Err(issue) => return Err(reject(Driver(issue)))
+        Err(issue) => return Err(reject_task(Driver(issue)))
       }
       match select(index, local_estimate) {
         Err(issue) => return Err(reject(issue))
@@ -1106,7 +1114,7 @@ fn prepare_local_tasks_guarded(
     let prepared = match local_preparation {
       Ok(Some(value)) => value
       Ok(None) => return Err(reject(UnsupportedGraph))
-      Err(issue) => return Err(reject(Driver(issue)))
+      Err(issue) => return Err(reject_task(Driver(issue)))
     }
     if !current() {
       return Err(reject(Fenced))
@@ -1134,7 +1142,7 @@ fn prepare_local_tasks_guarded(
           .unwrap_or(false),
       ) {
       Ok(value) => value
-      Err(issue) => return Err(reject(Driver(issue)))
+      Err(issue) => return Err(reject_task(Driver(issue)))
     }
     // Retain actual operations before the next current callback can fail.
     let task : LocalValuesTaskExecution = {
@@ -1234,7 +1242,7 @@ fn prepare_local_tasks_guarded(
       }
       match (transfer.finish)() {
         Ok(_) => ()
-        Err(issue) => return Err(reject(Driver(issue)))
+        Err(issue) => return Err(reject_task(Driver(issue)))
       }
       if !current() {
         return Err(reject(Fenced))
@@ -1283,7 +1291,7 @@ fn prepare_local_tasks_guarded(
         let snapshot = match
           (operations.prepare_carrier_snapshot)(port.released) {
           Ok(value) => value
-          Err(issue) => return Err(reject(Driver(issue)))
+          Err(issue) => return Err(reject_task(Driver(issue)))
         }
         if snapshot is Some(original) {
           match (port.round_trip)(original, current) {
@@ -1301,7 +1309,7 @@ fn prepare_local_tasks_guarded(
               Err(issue) => return Err(reject(issue))
             }
           Ok(None) => ()
-          Err(issue) => return Err(reject(Driver(issue)))
+          Err(issue) => return Err(reject_task(Driver(issue)))
         }
       }
       (operations.prepare_finalization)(
@@ -1310,17 +1318,17 @@ fn prepare_local_tasks_guarded(
         retained,
       )
       .map(_ => true)
-      .map_err(issue => reject(Driver(issue)))
+      .map_err(issue => reject_task(Driver(issue)))
     }
     let advance_finalization = () => {
       (operations.advance_finalization)(finalization_quantum).map_err(issue => {
-        reject(Driver(issue))
+        reject_task(Driver(issue))
       })
     }
     let commit_original = fn() -> Result[Unit, LocalValuesExecutionFailure] {
       match (operations.settle)() {
         Ok(_) => task.settled = true
-        Err(issue) => return Err(reject(Driver(issue)))
+        Err(issue) => return Err(reject_task(Driver(issue)))
       }
       if !current() {
         return Err(reject(Fenced))
@@ -1328,13 +1336,13 @@ fn prepare_local_tasks_guarded(
       if (operations.carrier_material)() is Some(_) {
         match (operations.complete_carrier)() {
           Ok(_) => ()
-          Err(issue) => return Err(reject(Driver(issue)))
+          Err(issue) => return Err(reject_task(Driver(issue)))
         }
       } else {
         task.completed = match
           (operations.complete)(index, operations.storage_bytes, retained) {
           Ok(value) => Some(value)
-          Err(issue) => return Err(reject(Driver(issue)))
+          Err(issue) => return Err(reject_task(Driver(issue)))
         }
       }
       if !current() {
@@ -1404,7 +1412,7 @@ fn prepare_local_tasks_guarded(
         }),
         complete_original: commit_original,
         current,
-        refuse: reject,
+        refuse: reject_task,
       }),
     )
   }

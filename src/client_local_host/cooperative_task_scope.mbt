@@ -16,6 +16,7 @@ pub fn[Output] open_local_cooperative_task_scope(
   let count = @strategy.graph_task_count(@strategy.captured_dag_graph(run))
   let refuse = issue => LocalValuesExecutionFailure::{
     issue,
+    task: None,
     cleanup,
     cleaned: false,
   }

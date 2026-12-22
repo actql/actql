@@ -34,6 +34,11 @@ extern "js" fn InstalledLocalRunObserver::cleanup(
 ) -> (String, String, String, FixedArray[Int64]) -> Unit = "(ports) => ports.cleanup"
 
 ///|
+extern "js" fn InstalledLocalRunObserver::values_failure(
+  self : Self,
+) -> ((String) -> Unit)? = "(ports) => ports.valuesFailure"
+
+///|
 extern "js" fn InstalledLocalRunObserver::close(self : Self) -> Unit = "(ports) => ports.close()"
 
 ///|

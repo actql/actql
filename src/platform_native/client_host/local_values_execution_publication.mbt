@@ -66,6 +66,8 @@ async fn[E] NativeLocalJournalCapture::publish_original_local_values(
   retain : (NativeLocalValuesPublicationStage) -> Unit,
   refuse : (NativeLocalValuesExecutionPublicationIssue) -> E,
   yield_turn~ : (async () -> Bool noraise)?,
+  source_free_max_work~ : Int32?,
+  observe_values_failure~ : ((String) -> Unit)?,
 ) -> Result[(NativeClientSavedRunState, E?), E] noraise {
   let { compiled, definition, retention, } = run
   let { result_payload_bytes, attempt, request, .. } = selection
@@ -95,7 +97,7 @@ async fn[E] NativeLocalJournalCapture::publish_original_local_values(
   if operation.enter_business_from_original_read() is Err(issue) {
     return Err(refuse(BusinessEntry(issue)))
   }
-  let stopped : Ref[(NativeClientWorkFirstStart, String?)?] = Ref(None)
+  let stopped : Ref[(NativeClientWorkFirstStart, String?, String?)?] = Ref(None)
   let pending_carrier : Ref[NativeClientValuesWorkFailure?] = Ref(None)
   let cancelled_at_turn = Ref(false)
   // The combined Store lends its original Read to control operations while
@@ -164,7 +166,18 @@ async fn[E] NativeLocalJournalCapture::publish_original_local_values(
         }
         if first is Some(start) && issue.close() {
           stopped.val = Some(
-            (start, original_values_failure_message(issue.issue)),
+            (
+              start,
+              original_values_failure_message(
+                issue.issue,
+                source_free_max_work~,
+              ),
+              observe_values_failure.bind(_ => {
+                original_values_budget_event(
+                  issue, publisher, start, source_free_max_work,
+                )
+              }),
+            ),
           )
         } else {
           (input.retain_work)(opened)
@@ -199,7 +212,7 @@ async fn[E] NativeLocalJournalCapture::publish_original_local_values(
         if original_values_publication_capacity_failure(issue) is Some(message) &&
           work.start is FirstValuesStart(start) &&
           work.close() {
-          stopped.val = Some((start, Some(message)))
+          stopped.val = Some((start, Some(message), None))
         }
         Err(refuse(Preparation(issue)))
       }
@@ -228,7 +241,7 @@ async fn[E] NativeLocalJournalCapture::publish_original_local_values(
   }
   if returned is Ok(_) &&
     saved is Err(work_issue) &&
-    stopped.val is Some((start, failure_message)) &&
+    stopped.val is Some((start, failure_message, diagnostic)) &&
     self.retain_original_work_failure_in_original_read(
       start,
       publisher,
@@ -238,6 +251,9 @@ async fn[E] NativeLocalJournalCapture::publish_original_local_values(
       failure_message~,
     )
     is Ok(confirmed) {
+    if observe_values_failure is Some(observe) && diagnostic is Some(detail) {
+      observe(detail)
+    }
     return Ok((confirmed, Some(work_issue)))
   }
   match saved.bind(value => returned.map(_ => value)) {

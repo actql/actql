@@ -56,6 +56,7 @@ export function prepareInstalledHostObserver(observe: unknown, connection: HostO
     cleanup(namespaceId: string, authorityScopeCid: string, runDefinitionCid: string, counts: readonly bigint[]) {
       diagnostics?.cleanup(namespaceId, authorityScopeCid, runDefinitionCid, counts);
     },
+    valuesFailure: diagnostics?.valuesFailure,
     observeStart(namespaceId: string, authorityScopeCid: string, runDefinitionCid: string) {
       projection?.diagnostic('physical_start_reserved', {ref: reference(namespaceId, authorityScopeCid, runDefinitionCid)});
     },

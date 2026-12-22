@@ -1590,6 +1590,10 @@ async fn InstalledLocalSubmission::run_computation(
       resident_model_source=selected
         is Some(Model(Some(ResidentModelSource(_)))),
       values_yield_turn=Some(yield_turn),
+      source_free_max_work=owner.source_free_max_work,
+      observe_values_failure=owner.run_observer.bind(observer => {
+        observer.values_failure()
+      }),
     )
     match result {
       Err(SourcePreparationRefused(problem)) => {

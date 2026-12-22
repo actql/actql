@@ -1010,6 +1010,8 @@ pub async fn[Output, Failure] NativeLocalJournalCapture::run_original_local_work
   special~ : NativeLocalSpecialRun[Output, Failure]? = None,
   resident_model_source~ : Bool = false,
   values_yield_turn~ : (async () -> Bool noraise)? = None,
+  source_free_max_work~ : Int32? = None,
+  observe_values_failure~ : ((String) -> Unit)? = None,
 ) -> Result[Output, Failure] noraise {
   let has_sources = @host.prepared_client_has_checked_sources(prepared)
   let (result_policy, prepare) = if special is Some(special) {
@@ -1100,6 +1102,8 @@ pub async fn[Output, Failure] NativeLocalJournalCapture::run_original_local_work
         ports.retain,
         issue => (ports.refuse)(Publication(issue)),
         yield_turn=values_yield_turn,
+        source_free_max_work~,
+        observe_values_failure~,
       )
     Resident(entry, source) => {
       let authoring = match (ports.authoring)() {

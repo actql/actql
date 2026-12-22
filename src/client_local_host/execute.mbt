@@ -89,6 +89,7 @@ pub(all) enum LocalValuesExecutionIssue {
 /// Retrying cleanup cannot reopen the kernel or repeat Compute.
 pub struct LocalValuesExecutionFailure {
   issue : LocalValuesExecutionIssue
+  task : Int32?
   cleanup : () -> Bool
   mut cleaned : Bool
 }
@@ -98,6 +99,13 @@ pub fn local_values_execution_failure_issue(
   failure : LocalValuesExecutionFailure,
 ) -> LocalValuesExecutionIssue {
   failure.issue
+}
+
+///|
+pub fn local_values_execution_failure_task(
+  failure : LocalValuesExecutionFailure,
+) -> Int32? {
+  failure.task
 }
 
 ///|
@@ -121,7 +129,7 @@ pub fn retry_local_values_execution_failure_cleanup(
 fn failed_local_values_execution(
   issue : LocalValuesExecutionIssue,
 ) -> LocalValuesExecutionFailure {
-  { issue, cleanup: () => true, cleaned: true, }
+  { issue, task: None, cleanup: () => true, cleaned: true, }
 }
 
 ///|
