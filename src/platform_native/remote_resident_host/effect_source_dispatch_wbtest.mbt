@@ -257,7 +257,7 @@ fn effect_source_restored_materials(
     fixture.admission.expressions,
     fixture.admission.operations,
     fixture.admission.manifests,
-    fixture.admission.limits,
+    @host.explicit_client_effect_material_limits(fixture.admission.limits),
     fixture.limits,
   ).unwrap()
 }

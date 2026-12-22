@@ -320,7 +320,7 @@ pub fn client_values_host_admit_effect_run_materials(
     manifests,
     {
       preparation: @host.client_standard_program_preparation_limits(),
-      sequence: @host.client_standard_values_sequence_limits(),
+      sequence: Explicit(@host.client_standard_values_sequence_limits()),
       max_sequence_steps: 1000,
       max_sequence_work: 10000,
       max_evidence_bytes: 1000000,

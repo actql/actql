@@ -259,7 +259,7 @@ test "ordered File mutations use their original tuple journal and require File p
       { text_time: false, veca: false, },
       { rela: true, sga: false, tea: false, calendar: false, text_rank: false, },
       manifests,
-      bounds,
+      explicit_client_effect_material_limits(bounds),
       client_standard_effect_computation_limits(),
       expected_request=Some(request),
     ).unwrap()

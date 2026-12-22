@@ -110,7 +110,7 @@ fn native_completion_free_effect_fixture(
     { text_time: false, veca: false, },
     { rela: true, sga: false, tea: false, calendar: false, text_rank: false, },
     manifests,
-    limits,
+    @host.explicit_client_effect_material_limits(limits),
     retained_compute_effect_limits(),
     original_materials=Some(original),
     expected_request=Some(caller),

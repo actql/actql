@@ -500,7 +500,7 @@ test "serialized Model original reconstruction retains the Content component" {
     { text_time: false, veca: false, },
     { rela: true, sga: false, tea: false, calendar: false, text_rank: false, },
     run_materials_manifests(),
-    bounds,
+    explicit_client_effect_material_limits(bounds),
     { ..effect_limits, program: client_standard_program_preparation_limits(), },
     before_compilation=Some(_ => {
       calls.val += 1
@@ -515,7 +515,7 @@ test "serialized Model original reconstruction retains the Content component" {
     { text_time: false, veca: false, },
     { rela: true, sga: false, tea: false, calendar: false, text_rank: false, },
     run_materials_manifests(),
-    bounds,
+    explicit_client_effect_material_limits(bounds),
     { ..effect_limits, program: client_standard_program_preparation_limits(), },
     before_compilation=Some(input => {
       calls.val += 1

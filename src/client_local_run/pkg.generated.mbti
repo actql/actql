@@ -13,6 +13,7 @@ import {
   "actql/actql/execution_query",
   "actql/actql/execution_relation",
   "actql/actql/logical_request_scope",
+  "actql/actql/lowering_relation",
   "actql/actql/physical_host_dispatch",
   "actql/actql/physical_resources",
   "actql/actql/physical_strategy_host",
@@ -134,7 +135,7 @@ pub fn local_run_invocation_observation(LocalRunInvocation) -> @run_publication.
 
 pub fn local_run_manifest_contract(LocalRunManifest) -> @run_publication.PublicationContract
 
-pub fn local_run_material_limits() -> @run_publication_host.ClientValuesRunMaterialsLimits
+pub fn local_run_material_limits() -> @run_publication_host.ClientRunMaterialsLimits[@lowering_relation.SequenceLimits]
 
 pub fn local_run_normalization_evidence(LocalRunPlan, LocalRunNormalization) -> Result[@run_publication.RunEvidenceValue, LocalRunNormalizationIssue]
 

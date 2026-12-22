@@ -339,7 +339,7 @@ fn retained_effect_direct_materials(
       admission.expressions,
       admission.operations,
       admission.manifests,
-      admission.limits,
+      @host.explicit_client_effect_material_limits(admission.limits),
       limits,
     ) {
     Ok(value) => value

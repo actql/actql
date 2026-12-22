@@ -28,6 +28,7 @@ import {
   "actql/actql/execution_relation",
   "actql/actql/execution_site",
   "actql/actql/logical_request_scope",
+  "actql/actql/lowering_relation",
   "actql/actql/model_execution",
   "actql/actql/parameter_binding",
   "actql/actql/physical_cost",
@@ -2807,7 +2808,7 @@ pub fn NativeLocalHostConnection::restore_initial_host_signing_account(Self, Nat
 pub fn NativeLocalHostConnection::restore_initial_host_signing_original(Self, reviewer_original? : NativeLocalInitialSigningOriginal?) -> Result[NativeLocalInitialHostSigningOriginal, NativeLocalAdoptionIssue]
 pub fn NativeLocalHostConnection::restore_initial_signing_original(Self, capture? : NativeLocalJournalCapture?) -> Result[NativeLocalInitialSigningOriginal, NativeLocalAdoptionIssue]
 pub fn NativeLocalHostConnection::restore_preparation_raw_reader(Self, @signature.Library, String, String, NativeLocalPreparationGrantReference, @publication_store.Store, String) -> Result[NativeLocalPreparationRawReader, NativeLocalPreparationRawReadIssue]
-pub fn NativeLocalHostConnection::restore_submitted_effect_material_original(Self, @signature.Library, String, String, NativeClientSubmissionReference, @run_publication_host.ClientRequestIdentity, Double, @pipeline_check_context.ExpressionProfiles, @pipeline_check_context.PureOperationProfiles, @run_publication_host.ClientCompilationManifests, @run_publication_host.ClientValuesRunMaterialsLimits, @run_publication_host.ClientEffectComputationLimits) -> Result[@run_publication_host.ClientEffectRunMaterials, NativeClientSubmittedEffectMaterialsIssue]
+pub fn NativeLocalHostConnection::restore_submitted_effect_material_original(Self, @signature.Library, String, String, NativeClientSubmissionReference, @run_publication_host.ClientRequestIdentity, Double, @pipeline_check_context.ExpressionProfiles, @pipeline_check_context.PureOperationProfiles, @run_publication_host.ClientCompilationManifests, @run_publication_host.ClientRunMaterialsLimits[@lowering_relation.SequenceLimits], @run_publication_host.ClientEffectComputationLimits) -> Result[@run_publication_host.ClientEffectRunMaterials, NativeClientSubmittedEffectMaterialsIssue]
 pub fn NativeLocalHostConnection::retain_publication_policy_originals(Self, @signature.Library, String, String, @run_publication_host.ClientRequestIdentity, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientCompiledRun, @actql/actql/run_publication.PublicationContract) -> Result[NativeClientRunRecord, NativeClientRunJournalIssue]
 pub fn NativeLocalHostConnection::run_journal(Self) -> Result[NativeClientRunJournal, NativeLocalAdoptionIssue]
 pub fn NativeLocalHostConnection::selected_configuration(Self, String) -> Result[Bytes, NativeLocalAdoptionIssue]

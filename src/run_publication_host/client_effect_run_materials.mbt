@@ -189,7 +189,7 @@ pub fn admit_client_effect_run_materials(
   expressions : @context.ExpressionProfiles,
   operations : @context.PureOperationProfiles,
   manifests : ClientCompilationManifests,
-  limits : ClientValuesRunMaterialsLimits,
+  limits : ClientEffectRunMaterialsLimits,
   effect_limits : ClientEffectComputationLimits,
   original_materials~ : ClientEffectIssuedNormalizationMaterials? = None,
   expected_request~ : ClientRequestIdentity? = None,
@@ -207,7 +207,6 @@ pub fn admit_client_effect_run_materials(
   before_body~ : ((String, Int32, Int32, Int32) -> Bool)? = None,
   original_environment~ : @checked.CheckEnvironment? = None,
   retained_submission_input~ : ClientEffectRetainedSubmissionInput? = None,
-  select_sequence~ : ((PreparedClientEffectComputation) -> @lower.SequenceLimits)? = None,
 ) -> Result[ClientEffectRunMaterials, ClientEffectRunMaterialsIssue] {
   if retained_submission_input is Some(input) &&
     (
@@ -340,6 +339,11 @@ pub fn admit_client_effect_run_materials(
       }
     }
   }
+  let sequence = match limits.sequence {
+    Explicit(value) => value
+    CheckedValues => prepared_client_effect_sequence_limits(prepared)
+  }
+  let limits = limits.with_sequence(sequence)
   let infer = match original_compilation {
     Some(_) => None
     None =>
@@ -448,10 +452,6 @@ pub fn admit_client_effect_run_materials(
   // A caller may grow its SAME current construction holding here, before
   // the single artifact compiler. Failure retains that caller's responsibility.
   // Existing wire-only/default and already-compiled entrances stay unchanged.
-  let sequence = match select_sequence {
-    Some(select) => select(prepared)
-    None => limits.sequence
-  }
   if original_compilation is None && before_compilation is Some(prepare) {
     let components = match infer {
       Some(component) => [component]

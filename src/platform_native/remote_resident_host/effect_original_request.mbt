@@ -91,7 +91,7 @@ fn retained_effect_consumer_materials(
       admission.expressions,
       admission.operations,
       admission.manifests,
-      admission.limits,
+      @host.explicit_client_effect_material_limits(admission.limits),
       limits,
       expected_request~,
     ).map_err(issue => ResidentRetainedExecutionIssue::EffectMaterials(issue))

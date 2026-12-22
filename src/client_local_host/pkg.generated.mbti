@@ -95,7 +95,7 @@ pub fn admit_installed_effect_captured_run(ClientInstalledEffectCaptureRecovery,
 
 pub fn[I] admit_request_effect_captured_run(ClientRequestPreparation[I], I, @run_publication_host.ClientRequestIdentity, @run_publication.PublicationContract, String) -> Result[@run_publication.PreparedCapturedEffectRun, ClientRequestPreparationIssue]
 
-pub fn[I] admit_request_model_recovery_materials(ClientRequestPreparation[I], I, @run_publication_host.ClientRequestIdentity, @run_publication.PublicationContract, String, @pipeline_check_context.ExpressionProfiles, @pipeline_check_context.PureOperationProfiles, @run_publication_host.ClientCompilationManifests, @run_publication_host.ClientValuesRunMaterialsLimits) -> (@run_publication_host.ClientTaskRunMaterials, @run_publication_host.ClientAuthoringContextPreparation) raise ClientRequestModelRecoveryMaterialsIssue
+pub fn[I] admit_request_model_recovery_materials(ClientRequestPreparation[I], I, @run_publication_host.ClientRequestIdentity, @run_publication.PublicationContract, String, @pipeline_check_context.ExpressionProfiles, @pipeline_check_context.PureOperationProfiles, @run_publication_host.ClientCompilationManifests, @run_publication_host.ClientRunMaterialsLimits[@lowering_relation.SequenceLimits]) -> (@run_publication_host.ClientTaskRunMaterials, @run_publication_host.ClientAuthoringContextPreparation) raise ClientRequestModelRecoveryMaterialsIssue
 
 pub fn[I] admit_request_query_acquisition_contracts(ClientRequestPreparation[I], I, String, String) -> (@query_planning.QueryEvidenceContracts, @run_publication_host.ClientDirectAcquisitionOccurrences) raise ClientRequestProgramPlanIssue
 
@@ -447,7 +447,7 @@ pub fn client_infer_retained_input_export_rows_fixed(ClientInferRetainedInputExp
 
 pub fn client_infer_retained_input_facts_capacity(@execution_relation.RetainedReadmissionFacts, Int32, Int32, Int32, Int32) -> @execution_relation.ExecutionCapacity?
 
-pub fn client_installed_model_recovery_materials_limits() -> @run_publication_host.ClientValuesRunMaterialsLimits
+pub fn client_installed_model_recovery_materials_limits() -> @run_publication_host.ClientRunMaterialsLimits[@lowering_relation.SequenceLimits]
 
 pub fn client_keyed_local_join_capacity(ClientKeyedJoinPreparation) -> @execution_relation.ExecutionCapacity
 

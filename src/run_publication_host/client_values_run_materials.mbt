@@ -2,14 +2,55 @@
 /// Bounds for admitting one run materials body. Every body is checked by its
 /// existing owner with these limits; nothing is read in full before it is
 /// bounded.
-pub(all) struct ClientValuesRunMaterialsLimits {
+pub(all) struct ClientRunMaterialsLimits[Sequence] {
   preparation : ClientProgramPreparationLimits
-  sequence : @lower.SequenceLimits
+  sequence : Sequence
   max_sequence_steps : Int32
   max_sequence_work : Int32
   max_evidence_bytes : Int32
   max_evidence_nodes : Int32
   max_evidence_depth : Int32
+}
+
+///|
+pub type ClientValuesRunMaterialsLimits = ClientRunMaterialsLimits[
+  @lower.SequenceLimits,
+]
+
+///|
+pub(all) enum ClientEffectMaterialSequence {
+  /// The caller supplies this bound for its installed consumer.
+  Explicit(@lower.SequenceLimits)
+  /// Select the Local compiler's original shape from the checked Program.
+  CheckedValues
+}
+
+///|
+pub type ClientEffectRunMaterialsLimits = ClientRunMaterialsLimits[
+  ClientEffectMaterialSequence,
+]
+
+///|
+pub fn[S, T] ClientRunMaterialsLimits::with_sequence(
+  self : ClientRunMaterialsLimits[S],
+  sequence : T,
+) -> ClientRunMaterialsLimits[T] {
+  {
+    preparation: self.preparation,
+    sequence,
+    max_sequence_steps: self.max_sequence_steps,
+    max_sequence_work: self.max_sequence_work,
+    max_evidence_bytes: self.max_evidence_bytes,
+    max_evidence_nodes: self.max_evidence_nodes,
+    max_evidence_depth: self.max_evidence_depth,
+  }
+}
+
+///|
+pub fn explicit_client_effect_material_limits(
+  limits : ClientValuesRunMaterialsLimits,
+) -> ClientEffectRunMaterialsLimits {
+  limits.with_sequence(Explicit(limits.sequence))
 }
 
 ///|

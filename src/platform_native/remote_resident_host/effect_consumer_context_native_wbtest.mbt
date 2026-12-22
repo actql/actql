@@ -120,7 +120,7 @@ fn effect_consumer_context_fixture(
     base.admission.expressions,
     base.admission.operations,
     base.admission.manifests,
-    base.admission.limits,
+    @host.explicit_client_effect_material_limits(base.admission.limits),
     base.limits,
     expected_request=Some(caller),
   ).unwrap()
@@ -264,7 +264,7 @@ test "direct consumer refuses a finite-profile candidate with an absent request"
     f.admission.expressions,
     f.admission.operations,
     f.admission.manifests,
-    f.admission.limits,
+    @host.explicit_client_effect_material_limits(f.admission.limits),
     f.limits,
   ).unwrap()
   assert_eq(absent.request, None)

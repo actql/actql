@@ -13,6 +13,7 @@ import {
   "actql/actql/execution_query",
   "actql/actql/execution_relation",
   "actql/actql/execution_site",
+  "actql/actql/lowering_relation",
   "actql/actql/physical_resources",
   "actql/actql/physical_strategy_host",
   "actql/actql/pipeline_check_context",
@@ -836,7 +837,7 @@ pub(all) struct ResidentRunAdmission {
   expressions : @pipeline_check_context.ExpressionProfiles
   operations : @pipeline_check_context.PureOperationProfiles
   manifests : @run_publication_host.ClientCompilationManifests
-  limits : @run_publication_host.ClientValuesRunMaterialsLimits
+  limits : @run_publication_host.ClientRunMaterialsLimits[@lowering_relation.SequenceLimits]
   source : (String, String)?
 }
 

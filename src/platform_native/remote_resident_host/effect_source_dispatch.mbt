@@ -67,7 +67,7 @@ fn admit_resident_effect_source_dispatch_owned(
       admission.expressions,
       admission.operations,
       admission.manifests,
-      admission.limits,
+      @host.explicit_client_effect_material_limits(admission.limits),
       effect_limits,
       expected_request~,
     ) {

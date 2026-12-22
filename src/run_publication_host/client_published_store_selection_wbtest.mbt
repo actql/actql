@@ -169,7 +169,7 @@ fn published_selection_mixed_materials_admit(
     { text_time: false, veca: false, },
     { rela: true, sga: false, tea: false, calendar: false, text_rank: false, },
     run_materials_manifests(),
-    run_materials_limits(),
+    explicit_client_effect_material_limits(run_materials_limits()),
     limits,
     expected_request=Some(request),
   )

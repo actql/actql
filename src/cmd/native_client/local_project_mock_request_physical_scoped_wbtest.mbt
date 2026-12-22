@@ -817,7 +817,9 @@ fn native_mock_readme_request_payload(
                     native_request_manifests,
                     {
                       preparation: @run_host.client_standard_program_preparation_limits(),
-                      sequence: @run_host.client_standard_values_sequence_limits(),
+                      sequence: Explicit(
+                        @run_host.client_standard_values_sequence_limits(),
+                      ),
                       max_sequence_steps: 1000,
                       max_sequence_work: 1000,
                       max_evidence_bytes: 65536,

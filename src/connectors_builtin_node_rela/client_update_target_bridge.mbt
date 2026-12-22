@@ -139,7 +139,9 @@ pub fn client_program_admit_effect_run_materials(
     { text_time, veca, },
     { rela, sga, tea, calendar, text_rank, },
     manifests,
-    client_effect_original_limits(),
+    @publication_host.explicit_client_effect_material_limits(
+      client_effect_original_limits(),
+    ),
     client_program_effect_limits(),
     expected_request~,
   ).map_err(issue => Materials(issue))
@@ -178,7 +180,9 @@ pub fn client_program_admit_effect_run_materials_with_compilation(
     { text_time, veca, },
     { rela, sga, tea, calendar, text_rank, },
     manifests,
-    client_effect_original_limits(),
+    @publication_host.explicit_client_effect_material_limits(
+      client_effect_original_limits(),
+    ),
     client_program_effect_limits(),
     expected_request=Some(expected_request),
     original_compilation=Some(compilation),
@@ -558,7 +562,9 @@ pub fn client_program_admit_request_effect_run_materials_with_compilation(
         { text_time, veca, },
         { rela, sga, tea, calendar, text_rank, },
         manifests,
-        client_effect_original_limits(),
+        @publication_host.explicit_client_effect_material_limits(
+          client_effect_original_limits(),
+        ),
         client_program_effect_limits(),
         expected_request=Some(expected_request),
         original_compilation=Some(compilation),

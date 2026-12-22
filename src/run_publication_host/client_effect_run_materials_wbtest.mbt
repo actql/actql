@@ -80,7 +80,7 @@ test "Effect run materials preserve original evidence and reject replaced identi
     { text_time: false, veca: false, },
     { rela: true, sga: false, tea: false, calendar: false, text_rank: false, },
     manifests,
-    limits,
+    explicit_client_effect_material_limits(limits),
     effect_limits,
   ).unwrap()
   assert_eq(restored.request, Some(request))
@@ -188,7 +188,7 @@ test "Effect run materials preserve original evidence and reject replaced identi
       { text_time: false, veca: false, },
       { rela: true, sga: false, tea: false, calendar: false, text_rank: false, },
       manifests,
-      limits,
+      explicit_client_effect_material_limits(limits),
       effect_limits,
     )
     is Err(RunMismatch),
@@ -213,7 +213,7 @@ test "Effect run materials preserve original evidence and reject replaced identi
       { text_time: false, veca: false, },
       { rela: true, sga: false, tea: false, calendar: false, text_rank: false, },
       manifests,
-      limits,
+      explicit_client_effect_material_limits(limits),
       effect_limits,
     )
     is Err(Input(MaterialsMalformed)),
@@ -280,7 +280,7 @@ test "acquired Effect run materials retain the original two-task graph" {
     { text_time: false, veca: false, },
     { rela: true, sga: false, tea: false, calendar: false, text_rank: false, },
     manifests,
-    limits,
+    explicit_client_effect_material_limits(limits),
     effect_limits,
   ).unwrap()
   assert_true(restored.request is None)
@@ -354,7 +354,7 @@ test "Local Effect compiles and cold restores the checked 200-row Values origina
       expressions,
       operations,
       manifests,
-      limits,
+      explicit_client_effect_material_limits(limits),
       effect_limits,
       expected_request=Some(request),
     )
@@ -364,17 +364,22 @@ test "Local Effect compiles and cold restores the checked 200-row Values origina
       ),
     ),
   )
+  let mut quoted_rows = None
   let cold = admit_client_effect_run_materials(
     original,
     expected,
     expressions,
     operations,
     manifests,
-    limits,
+    limits.with_sequence(CheckedValues),
     effect_limits,
     expected_request=Some(request),
-    select_sequence=Some(prepared_client_effect_sequence_limits),
+    before_compilation=Some(input => {
+      quoted_rows = Some(input.sequence.max_rows)
+      Ok(())
+    }),
   ).unwrap()
+  assert_eq(quoted_rows, Some(200))
   assert_eq(
     @publication.publication_contract_identity(cold.run_definition),
     expected,
