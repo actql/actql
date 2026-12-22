@@ -57,20 +57,23 @@ export function prepareInstalledHostObserver(observe: unknown, connection: HostO
       return await projection.run('submit-intent', trace, work, {segments: false});
     },
     bindObservation(emit: () => void) { return projection?.bindCurrentObservation(emit) ?? emit; },
-    observeRunFact(namespaceId: string, authorityScopeCid: string, runDefinitionCid: string,
-      event: 'task_started' | 'task_completed' | 'result_committed' | 'owner_observed',
-      task: number | undefined, durationMs: number | undefined, outcome: string | undefined,
-      revision: bigint | undefined, physicalStop: boolean | undefined, ownerFactKey: string | undefined) {
-      const ref = reference(namespaceId, authorityScopeCid, runDefinitionCid);
-      if (event === 'owner_observed') {
-        projection?.emit('run', event, {ref, outcome, revision: revision === undefined ? undefined : Number(revision),
-          physicalStop: physicalStop === true ? 'confirmed' : undefined}, {ownerFactKey});
-      } else if (event === 'result_committed') {
-        projection?.emit('publication', event, {ref, outcome: 'succeeded'});
-      } else {
-        projection?.emit('compute', event, {ref, task, outcome: event === 'task_completed' ? 'succeeded' : undefined},
-          {durationMs: projection.canMeasure('compute') ? durationMs : undefined});
-      }
+    observeTaskStart(namespaceId: string, authorityScopeCid: string, runDefinitionCid: string, task: number) {
+      projection?.emit('compute', 'task_started', {ref: reference(namespaceId, authorityScopeCid, runDefinitionCid), task});
+    },
+    observeTaskCompletion(namespaceId: string, authorityScopeCid: string, runDefinitionCid: string,
+      task: number, durationMs: number) {
+      projection?.emit('compute', 'task_completed',
+        {ref: reference(namespaceId, authorityScopeCid, runDefinitionCid), task, outcome: 'succeeded'},
+        {durationMs: projection.canMeasure('compute') ? durationMs : undefined});
+    },
+    observeResultCommit(namespaceId: string, authorityScopeCid: string, runDefinitionCid: string) {
+      projection?.emit('publication', 'result_committed',
+        {ref: reference(namespaceId, authorityScopeCid, runDefinitionCid), outcome: 'succeeded'});
+    },
+    observeOwner(namespaceId: string, authorityScopeCid: string, runDefinitionCid: string,
+      outcome: string, revision: bigint, physicalStop: boolean, ownerFactKey: string) {
+      projection?.emit('run', 'owner_observed', {ref: reference(namespaceId, authorityScopeCid, runDefinitionCid),
+        outcome, revision: Number(revision), physicalStop: physicalStop ? 'confirmed' : undefined}, {ownerFactKey});
     },
     accepted(namespaceId: string, authorityScopeCid: string, runDefinitionCid: string, requestId: string) {
       const ref = reference(namespaceId, authorityScopeCid, runDefinitionCid);
