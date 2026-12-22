@@ -5,19 +5,17 @@ import {createHash} from 'node:crypto';
 import {readFileSync, writeFileSync} from 'node:fs';
 import {createServer, type Server} from 'node:https';
 import type {AddressInfo} from 'node:net';
-import {userInfo} from 'node:os';
 import {DatabaseSync} from 'node:sqlite';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import {join} from 'node:path';
-import {connect, type Client, type RunReference, type SubmissionReference,
-  type CancellationReference} from '../../packages/sdk/index.mjs';
-import {connectEmbeddedLocal} from '../../adapters/host-node/embedded-local.mjs';
-import {openInstalledRemoteHttpHost} from '../../adapters/host-node/embedded-local.mjs';
+import {connect} from '@actql/node';
+import type {Client, RunReference, SubmissionReference,
+  CancellationReference} from '../../packages/sdk/index.mjs';
+import {openInstalledRemoteHttpHost} from '../../packages/local-node/http-host.mjs';
 
-type RemoteOptions = Parameters<typeof openInstalledRemoteHttpHost>[0];
-type PersistedConfiguration = Pick<RemoteOptions, 'authorization'> & {
-  directory: string; sourceProfilePath: string; effectProfilePath: string;
-};
+type PersistedConfiguration = Readonly<{
+  directory: string; principal: string; connection: string; realization: string;
+}>;
 type SubmitLookup = Awaited<ReturnType<Client['lookupSubmission']>>;
 type FixtureError = {code?: string; cancelRef?: CancellationReference};
 const [path, action, transport] = process.argv.slice(2);
@@ -28,12 +26,10 @@ const installed = read<PersistedConfiguration>(path);
 const ref = read<RunReference>(`${path}.ref.json`);
 const submissionRef = read<SubmissionReference>(`${path}.submission-ref.json`);
 const cancelPath = `${path}.cancel-ref.json`;
-const installation = {directory: installed.directory,
-  sourceProfilePath: installed.sourceProfilePath,
-  effectProfilePath: installed.effectProfilePath,
+const {directory, principal, connection, realization} = installed;
+const installation = {directory,
   resolveSourceSecret: async () => 'test-only-secret',
-  resolveEffectSecret: async () => 'test-only-secret',
-  authorization: installed.authorization};
+  resolveEffectSecret: async () => 'test-only-secret'};
 let host: Awaited<ReturnType<typeof openInstalledRemoteHttpHost>> | undefined,
   server: Server | undefined, client: Client | undefined;
 let credential = 'fixture-owner';
@@ -62,16 +58,19 @@ try {
   if (transport === 'https') {
     const cert = readFileSync(join(installed.directory, '..', 'cancel-host.crt'));
     setDefaultCACertificates([...getCACertificates('default'), cert.toString()]);
+    const accountPath = join(directory, 'source', 'account.json');
     host = await openInstalledRemoteHttpHost({...installation,
-      authenticate: header => header === 'Bearer fixture-owner' ? userInfo().username :
-        header === 'Bearer fixture-other' ? 'fixture-other-principal' : undefined});
+      authenticate: header => header === 'Bearer fixture-owner' ? principal :
+        header === 'Bearer fixture-other' ? 'fixture-other-principal' : undefined,
+      authorization: {principal, connection, realization,
+        currentAccount: subject => subject === principal ? readFileSync(accountPath) : undefined}});
     server = createServer({key: readFileSync(join(installed.directory, '..', 'cancel-host.key')),
       cert}, host.handler);
     await new Promise<void>(resolve => server!.listen(0, '127.0.0.1', resolve));
     client = await connect({mode: 'remote', durability: 'durable', token: () => credential,
       endpoint: `https://127.0.0.1:${(server.address() as AddressInfo).port}/`});
   } else {
-    client = await connectEmbeddedLocal({mode: 'local', owner: 'local',
+    client = await connect({mode: 'local', owner: 'local',
       durability: 'durable', installation});
   }
   const lookup = await client.lookupSubmission(submissionRef) as Extract<SubmitLookup, {kind: 'ready'}>;
