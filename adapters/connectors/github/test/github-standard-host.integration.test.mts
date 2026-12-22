@@ -1948,15 +1948,18 @@ test('accounted GitHub pages charge complete raw responses exactly once', async 
   assert.equal(held[1], held[0], 'raw transport padding is not retained row storage');
 });
 
-test('a parser-refused GitHub raw response remains charged without a Result', async t => {
-  const observations: Observation[] = [];
-  const setup = await installation(t, {retainedRelationOutput: true,
-    secondSource: true,
-    observe(name, detail) { observations.push([name, detail]); }});
+testAdopted('a parser-refused GitHub raw response remains charged without a Result', async (t, mode) => {
+  const setup = await installation(t, {secondSource: true});
   await setup.publish();
   const body = '{"data":' + ' '.repeat(513);
   setup.state.answer = () => ({body});
-  const {client, host} = await setup.open();
+  type Observe = NonNullable<InstalledRemoteHostOptions['authorization']['observe']>;
+  const cleanups: Parameters<Observe>[1][] = [];
+  const open = await setup.adopt({githubPair: true, results: ['joined', 'consumed_a', 'consumed_b'],
+    observe(name, detail) {
+      if (name === 'dispatch_cleanup_completed') cleanups.push(detail);
+    }});
+  const {client, close} = await open(mode);
   const document = JSON.stringify(twoRowSourceProgram());
   const run = await client.startSource(document, {format: 'json',
     submissionRef: client.newSubmission({nonce: 'github-raw-parser-refusal'})});
@@ -1964,14 +1967,16 @@ test('a parser-refused GitHub raw response remains charged without a Result', as
   assert.equal(state.status, 'failed', JSON.stringify(state));
   assert.equal(state.result_available, false);
   await assert.rejects(run.result('joined').all(), {code: 'ResultAccessDenied'});
-  await host.close();
-  assert.equal(observations.filter(([name]) => name === 'acquisition_completed').length, 0);
-  const usage = observations.filter(([name]) =>
-    name === 'dispatch_cleanup_completed').at(-1)?.[1].resourceUsage;
+  await client.close();
+  await close();
+  // The RowRun whitebox verifies parser refusal cannot complete a capture.
+  assert.equal(cleanups.length, 1);
+  assert.deepEqual(cleanups[0].ref, run.ref);
+  const usage = cleanups[0].resourceUsage;
   assert.ok(usage);
   assert.equal(BigInt(usage.transferredBytes), BigInt(Buffer.byteLength(body)));
-  assertAcquisitionReleased(observations);
-  assert.equal(listings(setup.api).length, 1);
+  assertRunResourcesReleased(usage);
+  assert.deepEqual(listings(setup.api).map(request => request.variables.id), ['R_hello']);
 });
 
 testAdopted('an adopted Run charges a malformed GitHub response and publishes no Result', async (t, mode) => {

@@ -621,6 +621,7 @@ test "a parser-refused raw body retains its charge and cannot finish without adm
     is Err(_),
   )
   assert_true(@row_host.finish_row_run(run) is Err(Physical(InvalidCharge)))
+  assert_true(@row_host.capture_row_run(run) is Err(_))
   row_page_assert_closed(run, ledger)
   assert_eq(
     @resources.ledger_usage(ledger).transferred_bytes,
