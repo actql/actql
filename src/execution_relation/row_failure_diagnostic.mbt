@@ -92,6 +92,19 @@ pub fn row_failure_diagnostic_cause(issue : RowIssue) -> String? {
 }
 
 ///|
+/// A definite row rejection from an arithmetic, assertion, or key rule.
+/// Resource and custody failures leave the computation outcome unknown.
+pub fn row_failure_is_data_rejection(issue : RowIssue) -> Bool {
+  match issue {
+    Evaluation(_, _, { kind: Scalar(ArithmeticFailure), .. })
+    | AssertionPredicate(_) | AssertionNullKey(_, _) | AssertionDuplicate(_, _)
+    | JoinNullKey(_, _, _) | JoinDuplicateKey(_, _, _) | AsOfTopTie(_, _, _)
+    | DedupeTopTie(_, _) | DedupeIdentityCollision => true
+    _ => false
+  }
+}
+
+///|
 /// Only the closed logical-work constructor selects this dimension. Generic
 /// RowLimit, control/workspace, failed-budget and live-value refusals do not.
 pub fn row_failure_is_logical_work_limit(issue : RowIssue) -> Bool {

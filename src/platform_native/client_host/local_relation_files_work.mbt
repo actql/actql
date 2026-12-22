@@ -1219,17 +1219,13 @@ fn original_source_compute_failed(
   issue : NativeClientSourceWorkIssue,
   primary : (Int32, @strategy.RunIssue)?,
 ) -> Bool {
-  issue is LocalExecution(Driver(Configuration(Execution(_)))) &&
-  primary
-  is Some(
-    (
-      _,
-      Compute(
-        Execution(
-          InputSet
-          | Rows(_, Evaluation(_, _, { kind: Scalar(ArithmeticFailure), .. })),
-        ),
-      ),
-    ),
-  )
+  guard issue is LocalExecution(Driver(Configuration(Execution(_)))) else {
+    return false
+  }
+  match primary {
+    Some((_, Compute(Execution(InputSet)))) => true
+    Some((_, Compute(Execution(Rows(_, row))))) =>
+      @execution.row_failure_is_data_rejection(row)
+    _ => false
+  }
 }

@@ -21,3 +21,40 @@ test "Source terminal retention requires the running task's Compute failure" {
     ),
   )
 }
+
+///|
+test "Source terminal retention separates row rejection from unavailable execution" {
+  let rejections : Array[@execution.RowIssue] = [
+    AssertionPredicate(1),
+    AssertionNullKey(1, 0),
+    AssertionDuplicate(1, 0),
+    JoinNullKey(true, 1, 0),
+    JoinDuplicateKey(false, 1, 0),
+    AsOfTopTie(1, 0, 1),
+    DedupeTopTie(1, 0),
+    DedupeIdentityCollision,
+  ]
+  let unavailable : Array[@execution.RowIssue] = [
+    RowLimit,
+    OwnerMismatch,
+    MissingOrderedResourceContext,
+  ]
+  for (rows, terminal) in [(rejections, true), (unavailable, false)] {
+    for row in rows {
+      let compute : @connector.FixedComputeIssue = Execution(Rows(2, row))
+      let issue : NativeClientSourceWorkIssue = LocalExecution(
+        Driver(Configuration(compute)),
+      )
+      assert_eq(
+        original_source_compute_failed(issue, Some((1, Compute(compute)))),
+        terminal,
+      )
+      assert_false(
+        original_source_compute_failed(
+          issue,
+          Some((1, Physical(ExecutionLimit))),
+        ),
+      )
+    }
+  }
+}

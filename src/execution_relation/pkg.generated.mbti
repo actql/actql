@@ -1587,6 +1587,8 @@ pub fn row_failure_diagnostic_cause(RowIssue) -> String?
 
 pub fn row_failure_diagnostic_explanation(String) -> String?
 
+pub fn row_failure_is_data_rejection(RowIssue) -> Bool
+
 pub fn row_failure_is_logical_work_limit(RowIssue) -> Bool
 
 pub fn row_wire_cid(RowWireIdentity) -> String

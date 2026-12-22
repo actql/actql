@@ -2044,6 +2044,48 @@ test('retained Salesforce rows feed the formal Events Bridge', async t => {
 
 const retainedSalesforceEventResultNames = ['consumed_a', 'consumed_b', 'published'];
 
+for (const [operation, steps] of [
+  ['assertion', [{from: 'rows', assert_rows: {unique_by: ['Name']}, as: 'out'}]],
+  ['join key', [
+    {as: 'key', values: {schema: {Name: {type: 'string', nullable: false}}, rows: [{Name: 'same'}]}},
+    {from: 'rows', as: 'out', join: {with: 'key', kind: 'inner', cardinality: 'one_to_one',
+      on: [{left: 'Name', right: 'Name'}], select: {Id: 'left.Id'}}},
+  ]],
+] as const) testAdoptedSource(`retained row ${operation} rejection closes the original Run`, async (t, transport) => {
+  const setup = await installation(t, {storedRecords: [
+    {Id: 'a00000000000001', Name: 'same', External_Key__c: 'key'},
+    {Id: 'a00000000000002', Name: 'same', External_Key__c: 'key'},
+  ]});
+  await setup.publish();
+  const {client, close} = await setup.openAdopted(transport);
+  const program = JSON.stringify({version: 'actql/0.1', id: 'source-row-rejection', stages: [
+    {id: 'acquire', inputs: {remote: {connector: 'crm-main', resource: 'Test_Record__c'}}, steps: [
+      {filter: "Id <> 'none'", as: 'filtered'},
+      {select: ['Id', 'Name', 'External_Key__c'], as: 'captured'},
+    ], results: {r: {from: 'captured', fields: ['Id', 'Name', 'External_Key__c']}}},
+    {id: 'compute', inputs: {rows: {result: {stage: 'acquire', result: 'r'}}}, steps,
+      results: {r: {from: 'out', fields: ['Id']}}},
+  ], results: {records: {from: {stage: 'compute', result: 'r'}}}});
+  const submissionRef = client.newSubmission({nonce: 'source-row-rejection'});
+  const run = await client.startSource(program, {format: 'json', submissionRef});
+  const state = await run.wait({signal: AbortSignal.timeout(10_000)});
+  assert.equal(state.status, 'failed', JSON.stringify(state));
+  assert.equal(state.control?.physical_stop, 'confirmed');
+  assert.equal(state.result_available, false);
+  await assert.rejects(run.result('records').all());
+  assert.equal(setup.queries().length, 1);
+  assert.deepEqual((await client.startSource(program, {format: 'json', submissionRef})).ref, run.ref);
+  await close();
+
+  const reopened = await setup.openAdopted(transport === 'local' ? 'https' : 'local');
+  const attached = await reopened.client.attach(run.ref);
+  assert.deepEqual(attached.ref, run.ref);
+  assert.deepEqual(await attached.status(), state);
+  await assert.rejects(attached.result('records').all());
+  assert.equal(setup.queries().length, 1);
+  await reopened.close();
+});
+
 testAdoptedSource('retained Salesforce Events failure publishes no partial Result',
   async (t, transport) => {
     const setup = await installation(t, {adoptedResults: retainedSalesforceEventResultNames,
