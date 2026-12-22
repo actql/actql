@@ -501,7 +501,7 @@ async function exerciseAdoptedFirstStart() {
           assert.equal(status.status, 'needs_reconciliation');
           assert.deepEqual(status.next_action, {kind: 'reconcile_run', reason: 'execution_unknown'});
           assert.equal(status.control?.physical_stop, 'unknown');
-          await assert.rejects(attached.result('joined').all(), {code: 'ResultAccessDenied'});
+          await assert.rejects(attached.result('joined').all(), {code: 'ResultUnavailable', rowsYielded: 0});
           assert.equal(starts, 0);
           const provider = acquired.snapshot();
           assert.equal(provider.sourceIo, 0);
@@ -682,7 +682,7 @@ async function exerciseAdoptedSecondSourceInterruption() {
         assert.equal(status.control?.cancellation_requested, cancellation);
         assert.equal(status.control?.physical_stop, 'confirmed');
         assert.equal(status.result_available, false);
-        await assert.rejects(run.result('joined').all(), {code: 'ResultAccessDenied'});
+        await assert.rejects(run.result('joined').all(), {code: 'ResultUnavailable', rowsYielded: 0});
         const found = await client.lookupSubmission(submissionRef);
         assert.equal(found.kind, 'ready');
         assert.deepEqual(found.admission.ref, run.ref);
