@@ -1023,7 +1023,8 @@ fn NativeLocalEffectResumeOriginal::registered_failed_member_receipt(
   // The receipt binds the whole unattempted suffix. Its first Prepared head
   // establishes the partial revalidation witness without reserving entries
   // for every remaining row.
-  guard entries.length() < 128 && bases.get(attempted) is Some(first_unsent) else {
+  guard entries.length() < @host.CLIENT_EFFECT_LEDGER_COMPANION_RECORDS &&
+    bases.get(attempted) is Some(first_unsent) else {
     return Err(CapacityExceeded)
   }
   let limits = native_client_effect_ledger_limits()

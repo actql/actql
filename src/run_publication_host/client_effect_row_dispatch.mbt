@@ -86,7 +86,9 @@ pub fn client_plan_effect_row_dispatch(
     Ok(ClaimRow(action, prepared, dispatching)) => {
       let persist_prepared = action is @effect.PersistPrepared
       let count = if persist_prepared { 2 } else { 1 }
-      if checkpoint.effect_ledger.length() + count > 128 {
+      // A new dispatch must leave room for Unknown and its eventual receipt.
+      if checkpoint.effect_ledger.length() + count + 2 >
+        CLIENT_EFFECT_LEDGER_COMPANION_RECORDS {
         return Err(EffectDispatchCapacity)
       }
       let entries = checkpoint.effect_ledger.copy()

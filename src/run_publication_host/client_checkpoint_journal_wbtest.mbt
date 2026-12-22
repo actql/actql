@@ -599,13 +599,33 @@ async test "Effect reservation plans all 200 rows or leaves every row untouched"
     completed.push(outcome)
   }
   assert_eq(completed.length(), 800)
+  let last = claims[199]
+  let room_for_last = { ..checkpoint, effect_ledger: completed[:796].to_owned(), }
+  assert_true(
+    client_plan_effect_row_dispatch(
+      request, room_for_last, last.locator, last.key, last.basis, () => true,
+    ) is Ok(AppendEffectDispatch(entries, _)) && entries.length() == 798,
+  )
+  let last_prepared = { ..checkpoint, effect_ledger: completed[:797].to_owned(), }
+  let extra = claim(200)
+  assert_true(
+    client_plan_effect_row_dispatch(
+      request, last_prepared, extra.locator, extra.key, extra.basis, () => true,
+    ) is Err(EffectDispatchCapacity),
+  )
+  assert_true(
+    client_plan_effect_row_dispatch(
+      request, last_prepared, last.locator, last.key, last.basis, () => true,
+    ) is Ok(AppendEffectDispatch(entries, _)) && entries.length() == 798,
+  )
   let retained = { ..checkpoint, effect_ledger: completed, }
   assert_true(
     plan_prepared_effect_dispatch_batch(request, retained, [claims[0]])
     is Ok(RetainEffectDispatchBatch([@effect.ReturnApplied])),
   )
   let body = client_checkpoint_journal_companion_row_body(retained).unwrap()
-  assert_true(@utf8.encode(body).length() < 131072)
+  let body_bytes = @utf8.encode(body).length()
+  assert_true(body_bytes < CLIENT_RUN_JOURNAL_BODY_BYTES)
   assert_true(client_checkpoint_cursor(body, companion=true) is Some(_))
   completed.push(completed[0])
   assert_true(

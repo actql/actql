@@ -761,6 +761,9 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_direct_in_original_read(
         proposal._retained_artifact is Some(artifact) else {
         raise NativeLocalDirectFileEffectIssue::Target(Unavailable)
       }
+      if proposal.rows.length() > @host.CLIENT_EFFECT_DISPATCH_RUN_ROWS {
+        raise NativeLocalDirectFileEffectIssue::Host(InsufficientCapacity)
+      }
       progress()
       let capture_current = () => {
         self.read_lifetime.is_live() &&

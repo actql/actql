@@ -2,7 +2,7 @@
 pub const CLIENT_EFFECT_LEDGER_ENTRY_NAMESPACE : String = "client_effect_ledger_entries"
 
 ///|
-const CLIENT_EFFECT_DISPATCH_RUN_ROWS : Int32 = 200
+pub const CLIENT_EFFECT_DISPATCH_RUN_ROWS : Int32 = 200
 
 ///|
 /// Per row: prepared, dispatching, possible Unknown, terminal.

@@ -258,7 +258,7 @@ fn persist_native_client_effect_ledger_entries(
   let entries = checkpoint.effect_ledger
   let scope = @host.client_request_scope_cid(next.request)
   let checkpoint_cid = checkpoint.artifact.checkpoint_cid
-  if entries.length() > 128 ||
+  if entries.length() > @host.CLIENT_EFFECT_LEDGER_COMPANION_RECORDS ||
     scope != @host.client_request_scope_cid(before.request) ||
     @publication.publication_contract_identity(next.definition) !=
     @publication.publication_contract_identity(before.definition) {
