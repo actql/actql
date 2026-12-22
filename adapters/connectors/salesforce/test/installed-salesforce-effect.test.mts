@@ -14,7 +14,6 @@ import {accountConfiguration, effectProgram, installedEffect, installedSalesforc
 type Installation = Awaited<ReturnType<typeof installedEffect>>;
 type Org = Installation['org'];
 type Mappings = Awaited<ReturnType<Installation['load']>>['mappings'];
-type Preview = {effects: [{changes: {before: unknown}[]}]};
 const writesOf = (org: Org) => org.seen.filter(item => item.method === 'PATCH' ||
   item.method === 'POST');
 const recordReads = (org: Org) => org.seen.filter(item => item.method === 'GET' &&
@@ -23,32 +22,6 @@ const recordReads = (org: Org) => org.seen.filter(item => item.method === 'GET' 
 const ids = ['a00000000000001', 'a00000000000002'];
 
 const update = {resource: 'Test_Record__c', kind: 'update', fields: ['Name']};
-
-test('an installed update Effect reads its targets, writes each row once and publishes',
-  async t => {
-    const installation = await installedSalesforceValues(t, {writes: [update]});
-    const host = await openSalesforceValuesHost(installation);
-    installation.org.setTargetName('observed-before');
-    const run = await host.start(updateProgram(host.installed.mappings), 'update-once');
-    assert.equal((await run.wait({signal: AbortSignal.timeout(12_000)})).status, 'succeeded');
-    assert.deepEqual(await run.result('answer').all(), ids.map(id => ({id})));
-    const writes = writesOf(installation.org);
-    assert.deepEqual(writes.map(item => [item.method,
-      item.path!.split('/').slice(-2).join('/'), JSON.parse(item.body!)]),
-    ids.map(id => ['PATCH', `Test_Record__c/${id}`, {Name: id}]));
-    // Each target was read under a check-read decision before any write,
-    // and again for the whole-set refresh after the commit decision.
-    const firstWrite = installation.org.seen.indexOf(writes[0]!);
-    assert.equal(recordReads(installation.org).filter(item =>
-      installation.org.seen.indexOf(item) < firstWrite).length, 4);
-    // The Preview carries the observed before-values.
-    assert.equal(host.captured.length, 1);
-    const [preview] = host.captured as [Preview];
-    assert.deepEqual(preview.effects[0].changes.map(change => change.before),
-      ids.map(id => ({state: 'present', value: {Name: 'observed-before'}})));
-    assert.equal(JSON.stringify(preview).includes(installation.org.orgId),
-      false);
-  });
 
 test('an installed create and upsert Effect write through their own Mappings',
   async t => {

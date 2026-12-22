@@ -650,9 +650,10 @@ if (process.argv[2] === 'read-committed-source-update') {
 
   for (const withSource of [false, true]) {
   test(`an approved Salesforce Effect Set resumes after a restart and publishes once${withSource ? ' with an adopted Source' : ''}`, async t => {
-    let installed: Awaited<ReturnType<typeof installAdoptedSalesforceUpdate>> | undefined;
+    const installed = await installAdoptedSalesforceUpdate(t, withSource
+      ? {withSource, independentEffect: true}
+      : {sourceProvider: {storedRecords: storedRecords.map(record => ({...record, Name: 'observed-before'}))}});
     if (withSource) {
-      installed = await installAdoptedSalesforceUpdate(t, {withSource, independentEffect: true});
       const {mapping, open, org} = installed;
       const first = await open();
       const before = org.seen.length;
@@ -677,6 +678,12 @@ if (process.argv[2] === 'read-committed-source-update') {
     }
     const fixture = await holdAdoptedSalesforceUpdate(t, 'salesforce-set-restored', {}, installed);
     const {directory, document, held, ids, open, org, run, submissionRef, writes} = fixture;
+    const targetPath = (id: string) => `/services/data/v62.0/sobjects/${resource}/${id}`;
+    const targets = ids.map(targetPath);
+    const targetReads = (seen: typeof org.seen) =>
+      seen.filter(({method, path}) => method === 'GET' && targets.includes(path ?? ''))
+        .map(({path}) => path).sort();
+    if (!withSource) assert.deepEqual(targetReads(org.seen), [...targets].sort());
     const signed = await stopAfterApproval(fixture);
     const second = await open();
     const original = await second.client.attach(run.ref);
@@ -687,8 +694,12 @@ if (process.argv[2] === 'read-committed-source-update') {
     const terminal = await original.wait({signal: AbortSignal.timeout(12_000)});
     assert.equal(terminal.status, 'succeeded', JSON.stringify(terminal));
     assert.equal(terminal.run_id, held.run_id);
-    assert.deepEqual(writes().map(({method, path}) => [method, path]), ids.map(id =>
-      ['PATCH', `/services/data/v62.0/sobjects/${resource}/${id}`]));
+    assert.deepEqual(writes().map(({method, path, body}) => [method, path, JSON.parse(body!)]), ids.map(id =>
+      ['PATCH', targetPath(id), {Name: id}]));
+    if (!withSource) {
+      const firstWrite = org.seen.indexOf(writes()[0]!);
+      assert.deepEqual(targetReads(org.seen.slice(0, firstWrite)), [...targets, ...targets].sort());
+    }
     assert.deepEqual(await original.result('answer').all(), ids.map(id => ({id})));
     const providerRequests = org.seen.length;
     const repeated = await second.client.startSource(document, {format: 'json', submissionRef});

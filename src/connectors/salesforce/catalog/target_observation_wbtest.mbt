@@ -4,6 +4,56 @@ fn target_observation_test_limits() -> TargetObservationLimits {
 }
 
 ///|
+test "a Salesforce target Preview keeps the observed Name and logical row only" {
+  let (observation, binding) = declared_observation(choices_describe())
+  let projection = prepare_write_projection(
+    observation,
+    binding,
+    "Record__c",
+    WriteUpdateById,
+    ["Name"],
+    1,
+  ).unwrap()
+  let body = prepare_write_body(
+    projection,
+    @utf8.encode("{\"Name\":\"a01000000000001\"}"),
+    write_body_test_limits(),
+  ).unwrap()
+  let request = prepare_single_write_request(
+    body,
+    "v62.0",
+    RecordId("a01000000000001"),
+    write_request_test_limits(),
+  ).unwrap()
+  let raw =
+    #|{"Id":"a01000000000001AAA","Name":"observed-before","OrganizationId":"00D000000000001EAA"}
+  let observed = prepare_target_observation(
+    request,
+    200,
+    @utf8.encode(raw),
+    target_observation_test_limits(),
+  ).unwrap()
+  let row = prepare_observed_target_preview_row(request, observed, 1024).unwrap()
+  assert_eq(target_preview_row_target_wire(row), "\"a01000000000001\"")
+  assert_eq(
+    target_preview_row_before_wire(row),
+    "{\"Name\":\"observed-before\"}",
+  )
+  assert_eq(
+    target_preview_row_after_wire(row),
+    "{\"Name\":\"a01000000000001\"}",
+  )
+  assert_eq(
+    target_preview_row_changes_wire(row),
+    "{\"Name\":\"a01000000000001\"}",
+  )
+  assert_eq(
+    target_preview_row_guard_cid(row),
+    target_observation_version_cid(observed),
+  )
+}
+
+///|
 test "compound target Preview keeps the original component values and authored changes" {
   for
     (describe, fields, raw, before, after) in [
