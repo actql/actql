@@ -24,5 +24,13 @@ test "Common claim view bounds do not accept empty extra unknown or substituted 
       "effect_scope_approved", "partial_application_accepted", "effect_scope_approved",
     ]),
   )
+  assert_false(
+    @checkpoint_document.requirements_valid("effect_set", ["unknown_claim"]),
+  )
+  assert_false(
+    @checkpoint_document.requirements_valid("effect_set", [
+      "effect_scope_approved", "unknown_claim",
+    ]),
+  )
   assert_false(@checkpoint_document.requirements_valid("unknown", []))
 }

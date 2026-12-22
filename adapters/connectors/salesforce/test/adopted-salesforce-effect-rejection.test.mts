@@ -1554,6 +1554,29 @@ if (process.argv[2] === 'read-committed-source-update') {
     await assertNoLegacyModelDatabases(directory);
   });
 
+  test('adopted Salesforce HTTPS rejects caller-selected approval claims before opening the Journal', async t => {
+    const {directory, org} = await installAdoptedSalesforceUpdate(t, {});
+    const providerRequests = org.seen.length;
+    const {openInstalledRemoteHttpHost} = await import('@actql/local-node/http-host');
+    const observerUrl = new URL('../../../host-node/fixtures/sqlite-open-record.fixture.mjs', import.meta.url);
+    const {observeCombinedRunJournal, registerSqliteOpenRecorder} = await import(observerUrl.href);
+    const observeJournal = observeCombinedRunJournal(directory, {requireCombined: false});
+    const recorder = registerSqliteOpenRecorder();
+    try {
+      const options = {directory,
+        authenticate: () => assert.fail('Invalid options reached authentication'),
+        authorization: {principal: 'operator', connection: 'cli', realization: 'source-free-values',
+          currentAccount: () => assert.fail('Invalid options opened the Account'),
+          effectRequiredClaims: ['unknown_claim']}};
+      await assert.rejects(openInstalledRemoteHttpHost(options),
+        {name: 'TypeError', message: 'InvalidInstalledRemoteHost'});
+      assert.deepEqual(observeJournal(), {combined: 0, legacy: 0});
+      assert.equal(org.seen.length, providerRequests);
+    } finally {
+      recorder.deregister();
+    }
+  });
+
   test('Salesforce Effect commit denial is enforced without a decision callback', async t => {
     const {mapping, open, org} = await installAdoptedSalesforceUpdate(t, {commitOutcome: 'deny'});
     const host = await open('https');

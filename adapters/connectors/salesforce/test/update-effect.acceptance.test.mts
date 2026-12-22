@@ -261,16 +261,3 @@ test('configured Salesforce Effect refuses a signed answer missing a required cl
   assert.equal(combined, true);
   assert.equal(legacy, false);
 });
-
-test('installed Salesforce Host refuses unknown Effect claims before opening a Run journal', async t => {
-  const setup = await readComputeEffectInstallation(t);
-  const seen = setup.org.seen.length;
-  await assert.rejects(setup.openHost({authorization: {effectRequiredClaims: ['unknown_claim']}}), error => {
-    const issue = error as {code?: string; primaryFailure?: {code?: string}};
-    assert.equal(issue.code, 'InstalledHostInitializationFailed');
-    assert.equal(issue.primaryFailure?.code, 'InvalidEffectApprovalClaims');
-    return true;
-  });
-  assert.equal(setup.org.seen.length, seen);
-  assert.equal(existsSync(join(setup.root, 'state', 'state', 'client.sqlite3')), false);
-});
