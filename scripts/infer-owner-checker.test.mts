@@ -30,8 +30,6 @@ import {interceptContentDirectorySync, openCombinedWorkspaceContent}
 import {openNodeInferOperation} from '../adapters/host-node/infer-operation.mjs';
 import {openFundedClientPreparation, fundedAuthoringContextOriginalFixture} from
   '../adapters/host-node/funded-client-preparation.fixture.mjs';
-import {installNodeClientDispatchOwner} from
-  '../adapters/host-node/client-dispatch-owner.mjs';
 import {inferTaskRunAdmission, inferTaskPublicationPlan} from
   '../adapters/host-node/local-values-plan.mjs';
 import {inferPublicationExecution} from
@@ -211,7 +209,6 @@ type StructuredPreparation = Parameters<typeof createAdmittedRegisteredSdkPrefli
 type RawBinding = Parameters<NonNullable<StructuredPreparation['rawCaptureBinder']>>[0];
 type OwnedIssuedObservation = {binding: object; observation?: {wire: string; identity: string};
   invocation?: {wire: string; identity: string}};
-type DispatchOwner = ReturnType<typeof installNodeClientDispatchOwner>;
 
 type BindIssued = Parameters<InferOperation['bindIssuedInvocation']>[1];
 type CapturedHolding = Parameters<Parameters<typeof createModelRawTransportPersistence>[0]['retainHolding']>[0];
@@ -1813,121 +1810,6 @@ test('compiled Run binding retains the actual Infer output without preparing or 
     assert.equal(fixture.calls(), 1);
     assert.equal(compiles, 1);
   }
-});
-
-test('the existing Host dispatch owner retains Infer custody and never reruns cleanup', async () => {
-  const supervisor = installNodeClientDispatchOwner({} as Parameters<typeof installNodeClientDispatchOwner>[0]);
-  const ref = {runDefinitionCid: cid({fixture: 'supervised-infer'})} as Parameters<DispatchOwner['track']>[0];
-  let fixture: ReturnType<typeof supervisedInferFixture> | undefined;
-  let saved;
-  let rows;
-  let runEntries = 0;
-  const stopped: (string | null)[] = [];
-  const execution = supervisor.track(ref, {
-    async run(physical) {
-      runEntries++;
-      fixture = supervisedInferFixture(physical.signal);
-      const {operation, prepared} = fixture;
-      assert.equal(fixture.calls(), 0, 'opening performs no physical model call');
-      physical.retainExecution(operation);
-      physical.beginPhysicalWork();
-      assert.equal(operation.physicalStopped(), false);
-      const first = operation.run();
-      assert.equal(operation.run(), first, 'one physical stepping flight');
-      const completed = await first;
-      assert.equal(operation.physicalStopped(), true);
-      const a = operation.acquireOutput();
-      const b = operation.acquireOutput();
-      assert.ok(a && b);
-      assert.equal(moon.clientProgramInferOutputUse(a), completed);
-      assert.equal(moon.clientProgramInferOutputUse(b), completed);
-      rows = await inferExportRows(prepared, moon.clientProgramInferOutputUse(a));
-      assert.equal(moon.clientProgramReleaseInferOutput(a), true);
-      assert.equal(operation.cleanup(), false);
-      assert.equal(moon.clientProgramInferOutputUse(b), completed);
-      saved = operation.acquireCapture();
-      assert.ok(saved);
-      assert.equal(moon.clientProgramInferCaptureCallCount(saved), 1);
-      const call = moon.clientProgramInferCaptureCall(saved, 0);
-      assert.ok(call);
-      const body = JSON.parse(moon.strategyRunEvidenceJson(call)!);
-      const observation = JSON.parse(moon.strategyRunEvidenceJson(
-        operation.invocationEvidence(0)));
-      assert.equal(body.model_call_slot_cid, observation.model_call_slot_cid);
-      assert.equal(body.input_artifact_cid,
-        observation.input_result_artifact_cid);
-      assert.equal(moon.clientProgramInferCaptureCall(saved, 1), undefined);
-      assert.equal(moon.clientProgramReleaseInferOutput(b), true);
-      return rows;
-    },
-    async observeStopped(outcome) { stopped.push(outcome); },
-  });
-  assert.equal(supervisor.track(ref, {
-    run() { assert.fail('a second caller cannot dispatch the same Run'); },
-    observeStopped() { assert.fail('the original observer retains custody'); },
-  }), execution);
-  await assert.rejects(execution!, /ClientDispatchCleanupPending/u);
-  assert.deepEqual(rows, [{id: 'a', outcome: 'ok',
-    value: {reason: null, risk: 'high'}}]);
-  assert.equal(runEntries, 1);
-  assert.equal(fixture!.calls(), 1);
-  assert.equal(fixture!.operation.physicalStopped(), true);
-  assert.equal(fixture!.operation.cleanupPending(), true);
-  assert.equal(supervisor.live(ref), false);
-  assert.equal(supervisor.operation(ref), execution);
-  await assert.rejects(supervisor.drain(), {code: 'ClientDispatchCleanupPending'});
-  assert.equal(fixture!.calls(), 1);
-  assert.equal(runEntries, 1);
-  assert.deepEqual(stopped, []);
-  assert.equal(moon.clientProgramReleaseInferCapture(saved), true);
-  assert.equal(moon.clientProgramInferCaptureCallCount(saved), undefined);
-  assert.equal(moon.clientProgramInferCaptureCall(saved, 0), undefined);
-  await supervisor.drain();
-  assert.equal(fixture!.operation.cleanupPending(), false);
-  assert.deepEqual(stopped, [null]);
-  assert.equal(supervisor.operation(ref), undefined);
-  assert.equal(fixture!.calls(), 1);
-  assert.equal(runEntries, 1);
-  await assert.rejects(fixture!.operation.run(), /InferOperationClosed/u);
-});
-
-test('Host cancellation is delivered after a model response and before output handoff', async () => {
-  const supervisor = installNodeClientDispatchOwner({} as Parameters<typeof installNodeClientDispatchOwner>[0]);
-  const ref = {runDefinitionCid: cid({fixture: 'supervised-infer-cancel'})} as Parameters<DispatchOwner['track']>[0];
-  let fixture: ReturnType<typeof supervisedInferFixture> | undefined;
-  let cancellationObserved!: () => void;
-  const delivered = new Promise<void>(resolve => { cancellationObserved = resolve; });
-  let stopped = 0;
-  const execution = supervisor.track(ref, {
-    async run(physical) {
-      fixture = supervisedInferFixture(physical.signal, () => {
-        setImmediate(() => {
-          assert.equal(fixture!.operation.physicalStopped(), false);
-          supervisor.cancel(ref);
-          assert.equal(fixture!.operation.physicalStopped(), false,
-            'request delivery is not physical settlement');
-          assert.equal(fixture!.operation.cleanup(), false);
-          cancellationObserved();
-        });
-      });
-      physical.retainExecution(fixture!.operation);
-      physical.beginPhysicalWork();
-      return fixture!.operation.run();
-    },
-    async observeStopped() {
-      assert.equal(fixture!.operation.physicalStopped(), true);
-      stopped++;
-    },
-  });
-  await delivered;
-  await assert.rejects(execution!, /ClientRunCancellationRequested/u);
-  assert.equal(fixture!.operation.acquireOutput(), undefined);
-  assert.equal(fixture!.operation.acquireCapture(), undefined);
-  assert.equal(fixture!.operation.physicalStopped(), true);
-  assert.equal(fixture!.operation.cleanupPending(), false);
-  await supervisor.drain();
-  assert.equal(stopped, 1);
-  assert.equal(fixture!.calls(), 1);
 });
 
 test('closing an unstarted physical Infer owner cannot dispatch or report request as stop', async () => {

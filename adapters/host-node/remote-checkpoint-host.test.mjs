@@ -27,7 +27,6 @@ import {errorMonitor} from 'node:events';
 import {connect, getSubmissionOutcome, getSubmissionAttempt} from '../../packages/sdk/index.mjs';
 import {reviewBytesMatchCid, signedAnswer} from '../../packages/sdk/checkpoints.mjs';
 import {resumeControlOperationRef} from '../../packages/client-wire/index.mjs';
-import {createInstalledEffectSite} from './installed-effect-site.mjs';
 import {createHostObservationConnection} from '../host-common/observation.mjs';
 import {checked} from '../host-common/runtime-result.mjs';
 import {withFixtureConnector} from

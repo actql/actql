@@ -1,29 +1,9 @@
 import assert from 'node:assert/strict';
 import {createClientDispatchCleanup} from './client-dispatch-cleanup.mjs';
 import test from 'node:test';
-import {readFileSync} from 'node:fs';
-import {parse} from 'acorn';
-import type {AnyNode} from 'acorn';
 import * as core from '../host-common/ledger-usage.mjs';
 import {runInstalledStrategy, StrategyHostError} from '../host-common/strategy.mjs';
 import {loadStrategyPreflightRuntime} from '../host-common/fixtures/strategy-preflight-runtime.fixture.mjs';
-
-type AstValue = {start: number; end: number};
-function originalFunction<Callable extends (...args: never[]) => unknown>(
-  file: string, name: string, ports: Readonly<Record<string, unknown>>,
-): Callable {
-  const text = readFileSync(new URL(file, import.meta.url), 'utf8');
-  let expression: AstValue | null | undefined;
-  function visit(node: AnyNode | null) {
-    if (node === null || typeof node !== 'object') return;
-    if (node.type === 'FunctionDeclaration' && (node.id as {name?: string}).name === name) expression = node;
-    if (node.type === 'VariableDeclarator' && (node.id as {name?: string}).name === name) expression = node.init;
-    for (const value of Object.values(node)) Array.isArray(value) ? value.forEach(visit) : visit(value);
-  }
-  visit(parse(text, {ecmaVersion: 'latest', sourceType: 'module'}));
-  assert(expression, name);
-  return Function(...Object.keys(ports), `return (${text.slice(expression.start, expression.end)});`)(...Object.values(ports)) as Callable;
-}
 
 function dispatchCleanup(values: readonly bigint[]) {
   const setup = {}, entry = {ref: {runDefinitionCid: 'original'}, pendingSetup: setup};
@@ -74,31 +54,6 @@ test('actual dispatch cleanup ignores only the original spent counters', async (
   await f.cleanup();
   assert.equal(f.entry.pendingSetup, undefined);
   assert.deepEqual(f.calls, ['stop', 'outputs', 'usage']);
-});
-
-test('actual acquired-Effect and dispatch diagnostics preserve the complete same-layout values', () => {
-  const values = [101n, 102n, 103n, 104n, 105n, 106n, 107n, 108n, 109n, 110n, 111n, 112n, 113n];
-  const expected = {planningWork:'101', attempts:'102', reservedAttempts:'103', holdings:'104',
-    liveReservations:'105', liveDelegations:'106', transferredBytes:'107', uncertainTransferBytes:'108',
-    reservedTransferBytes:'109', heldBytes:'110', reservedRetentionBytes:'111', reservedExecutionBytes:'112', peakRetentionBytes:'113'};
-  const ledger = {}, host = {}, checkedHost = {}, runtime = {};
-  const moon = {clientProgramMultiCapturedLedgerUsage(actual: object) {assert.equal(actual, ledger); return values;},
-    clientProgramLocalEffectHostRuntime(actual: object) {assert.equal(actual, checkedHost); return runtime;},
-    strategyHostUsage(actual: object) {assert.equal(actual, runtime); return values;}};
-  const resourceUsage = originalFunction<(ledger: object) => unknown>('client-dispatch-owner.mjs', 'resourceUsage', {
-    moon, ledgerUsageDiagnostic: core.ledgerUsageDiagnostic,
-  });
-  assert.deepEqual(resourceUsage(ledger), expected);
-  for (const selectedLedger of [undefined, ledger]) {
-    const diagnostics: {name: string; facts: unknown}[] = [];
-    const observeUsage = originalFunction<(name: string, inputs: Readonly<{host: object}>) => void>('acquired-effect-computation.mjs', 'observeUsage', {
-      ledger: selectedLedger, checkedHost, moon,
-      ledgerUsageDiagnostic: core.ledgerUsageDiagnostic,
-      diagnostic: (name: string, facts: unknown) => diagnostics.push({name, facts}),
-    });
-    observeUsage('same-original', {host});
-    assert.deepEqual(diagnostics, [{name:'same-original', facts:{host, resourceUsage:expected}}]);
-  }
 });
 
 test('actual preflight cleanup retains every current counter while preserving spent history', async () => {

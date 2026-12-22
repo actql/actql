@@ -4,8 +4,6 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as moon from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import {installedEffectAuthorizationFixture} from './fixtures/installed-effect-authorization.fixture.mjs';
-import {createInstalledEffectSite} from './installed-effect-site.mjs';
-import {installNodeClientDispatchOwner} from './client-dispatch-owner.mjs';
 
 const cid = digit => `sha256:${digit.repeat(64)}`;
 const tuple = {connection: 'reference', resource: 'records'};
@@ -75,99 +73,4 @@ for (const boundary of ['acquisition', 'effect_commit']) {
     assert.equal(gate.cleanup(), true);
     assert.equal(gate.cleanupPending(), false);
   });
-}
-
-for (const path of ['execute', 'resume']) {
-for (const failure of ['none', 'read', 'commit']) {
-  test(`installed Effect ${path} retains pending commit custody with ${failure} close failure`, async t => {
-    let settle, started, custody, callbacks = 0;
-    const pending = new Promise(resolve => { settle = resolve; });
-    const entered = new Promise(resolve => { started = resolve; });
-    const gate = await fixture(t, () => { callbacks++; started(); return pending; });
-    t.after(async () => { settle({decision: 'unavailable'}); await new Promise(setImmediate); gate.close(); });
-    // The real callback is already owned by this gate when the Site receives
-    // it. Timer advancement only triggers the actual runtime's deadline.
-    t.mock.timers.enable({apis: ['setTimeout']});
-    const decision = gate.authorize('effect_commit', {...tuple, operation: 'effect'},
-      {subjectCid: cid('2')});
-    await entered;
-    t.mock.timers.tick(30_000);
-    assert.equal((await decision).reason, 'timeout');
-    const calls = {close: 0, cleanup: 0, read: 0, physical: 0, dispose: 0};
-    const retainedGate = {...gate, close() {
-      if (++calls.close === 1 && failure === 'commit') throw new Error('CommitCloseUnavailable');
-      return gate.close(); },
-      cleanup() { calls.cleanup++; return gate.cleanup(); }};
-    const targetReads = {prepare: async () => ({status: 'ready'}),
-      enterComputation() {}, captureBinding: () => ({}), close() {
-        if (++calls.read === 1 && failure === 'read') throw new Error('TargetCloseUnavailable');
-      }};
-    const physical = {close() {}, cleanup() { calls.physical++; return true; },
-      cleanupPending: () => false};
-    const store = {};
-    const control = {runDefinitionRunId: () => 'commit-cleanup',
-      effectComputationPreviewWire: () => '{}',
-      effectComputationPreviewSemanticCid: () => cid('2')};
-    const preview = {}, computation = {}, storedResults = {};
-    const stage = {preview, computation, storedResults,
-      apply: {moon, computation, preview}, receipt: {commonMoon: moon},
-      publication: {execution: path === 'execute' ? physical : null,
-        store, control, storedResults, computation, preview},
-      scopes: [tuple], continuationWire: '{}', cleanupOwner: physical,
-      dispose() { calls.dispose++; }};
-    const site = createInstalledEffectSite({environmentWire: '{}',
-      prepareCaptured: () => stage, prepareRecovered: () => stage});
-    const ref = {runDefinitionCid: cid('1')};
-    const stopped = [];
-    const dispatch = installNodeClientDispatchOwner({});
-    const operation = dispatch.track(ref, {
-      observeStopped: outcome => stopped.push(outcome),
-      run: context => site[path]({...context, moon, store, control, ref,
-        targetReads: path === 'execute' ? targetReads : undefined,
-        prepareTargetReads: path === 'resume' ? async () => targetReads : undefined,
-        retained: {runDefinition: {}, resultNames: ['answer']},
-        view: {runId: 'commit-cleanup', subject: {kind: 'run_unit', unit_id: 'effect'}},
-        continuation: {version: 'actql-installed-effect-continuation/0.1',
-          run_definition_cid: cid('1'), unit_id: 'effect', preview_cid: cid('2'),
-          target_read_binding: {}, provider: {}},
-        retainExecution(value) { custody = value; context.retainExecution(value); },
-        openComputation: () => ({execution: physical, checkedHost: {}}),
-        recoverCapture: async () => ({computation: {preview, computation, storedResults}}),
-        checkpointJournal: {claimResume: () => ({action: 'claimed', claim: {}})},
-        effectAuthorization: async () => retainedGate,
-      }),
-    });
-    // These deliberately incomplete apply facts isolate the cleanup handoff.
-    // They cannot dispatch, publish or substitute a fabricated runtime owner.
-    await assert.rejects(operation, {code: 'InvalidCapturedEffectRunCompletion'});
-    assert.deepEqual(stopped, [], 'a timed-out callback cannot be observed as stopped');
-    assert.equal(custody.cleanupPending(), true);
-    assert.equal(calls.physical, 0, 'reclamation waits for the original callback');
-    assert.equal(calls.dispose, 0);
-    assert.equal(dispatch.operation(ref), operation);
-    await assert.rejects(dispatch.drain(), {code: 'ClientDispatchCleanupPending'});
-    assert.deepEqual(stopped, []);
-    settle({decision: 'unavailable'});
-    await new Promise(setImmediate);
-    // Captured and recovered Result custody both survive the callback. This
-    // isolated fixture has no real captured owner, so neither path may claim
-    // its payload release succeeded. The real Host fixture covers completion.
-    await assert.rejects(dispatch.drain(), error =>
-      error.code === 'ClientDispatchCleanupPending' &&
-      error.failures[0].cleanup.code === 'InvalidCompletedEffectfulRunOwner');
-    assert.deepEqual(stopped, []);
-    assert.equal(custody.cleanupPending(), true);
-    assert.equal(calls.dispose, 0);
-    assert.equal(gate.cleanupPending(), false);
-    assert.equal(calls.close, 1);
-    assert.equal(calls.read, failure === 'read' ? 2 : 1,
-      'only an unfinished close-only target gate may be retried');
-    assert.equal(calls.physical, 1);
-    assert.equal(callbacks, 1);
-    const completedCloses = calls.close, completedCleanup = calls.cleanup;
-    await custody.close();
-    assert.equal(calls.close, completedCloses);
-    assert.equal(calls.cleanup, completedCleanup);
-  });
-}
 }

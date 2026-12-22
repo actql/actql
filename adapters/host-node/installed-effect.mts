@@ -41,7 +41,8 @@ import {assertInstalledConnectorTable, installedBuiltinConnectorForProfile, inst
 
 import type {EffectOwner} from './installed-effect-inventory.mjs';
 import type {AdoptedEffectDocuments} from './installed-source-material-accounting.mjs';
-import type {createInstalledEffectSite} from './installed-effect-site.mjs';
+import type {EffectTarget} from './client-checkpoint-admission-inputs.mjs';
+import type {createInstalledRowEffect} from './installed-row-effect.mjs';
 
 type PublishEffectOptions = NonNullable<Parameters<typeof import('../../packages/local-node/index.d.ts').publishEffect>[0]>;
 
@@ -73,8 +74,11 @@ type LoadOptions = ProviderOptions & Readonly<{
 }>;
 type AdoptedEffectSelection = AdoptedEffectDocuments & Readonly<{registration: string}>;
 type PublishOptions = ProviderOptions & Readonly<{signal?: AbortSignal}>;
-type Site = Parameters<typeof createInstalledEffectSite>[0];
-type InstalledPorts = Pick<Site, 'targetReadInventory' | 'targetReadAuthorization' | 'prepareManagedPlan'> & Readonly<{
+type Planning = Awaited<ReturnType<typeof createInstalledRowEffect>>['prepareManagedPlan'];
+type InstalledPorts = Readonly<{
+  targetReadInventory?(facts: unknown): unknown;
+  targetReadAuthorization?: EffectTarget['authorization'];
+  prepareManagedPlan?: Planning;
   mappings?: unknown;
   prepareCaptured(facts: unknown): unknown; prepareRecovered(facts: unknown): unknown;
   close(): unknown;

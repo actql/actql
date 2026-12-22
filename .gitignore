@@ -88,13 +88,11 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 !/adapters/host-node/account-only-run-acceptance.test.mjs
 !/adapters/host-node/acquired-direct-publication.test.mjs
 !/adapters/host-node/acquired-effect-computation.test.mjs
-!/adapters/host-node/acquired-effect-installed-capacity.test.mjs
 !/adapters/host-node/acquired-effect-keyed-prefix.test.mjs
 !/adapters/host-node/acquired-effect-keyed-publication.test.mjs
 !/adapters/host-node/acquired-effect-source-authorization.test.mjs
 !/adapters/host-node/acquired-effect-source-binding.test.mjs
 !/adapters/host-node/acquired-effect-unknown-primary.test.mjs
-!/adapters/host-node/acquired-model-failed-publication-close.test.mjs
 !/adapters/host-node/acquired-model-publication.test.mjs
 !/adapters/host-node/authorization-gate-model.test.mjs
 !/adapters/host-node/authorization-gate.test.mjs
@@ -105,13 +103,10 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 !/adapters/host-node/client-check-text-boundary.test.mjs
 !/adapters/host-node/client-check.test.mjs
 !/adapters/host-node/client-compilation-original.test.mjs
-!/adapters/host-node/client-confirmed-cancellation.test.mjs
 !/adapters/host-node/client-delivery-lookup-failure.test.mjs
 !/adapters/host-node/client-delivery-observation.test.mjs
 !/adapters/host-node/client-dispatch-observation.test.mjs
-!/adapters/host-node/client-dispatch-original-failure.test.mjs
 !/adapters/host-node/client-dispatch-owner.test.mjs
-!/adapters/host-node/client-dispatch-retained-request.test.mjs
 !/adapters/host-node/client-effect-query-time.test.mjs
 !/adapters/host-node/client-effect-target-checkpoints.test.mjs
 !/adapters/host-node/client-http.test.mjs
@@ -168,7 +163,6 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 !/adapters/host-node/embedded-values-cleanup.test.mjs
 !/adapters/host-node/entry-rela.test.mjs
 !/adapters/host-node/finalization-scratch-cut-public.test.mjs
-!/adapters/host-node/fixtures/acquired-effect-computation.fixture.mjs
 !/adapters/host-node/fixtures/bound-construction-actual.fixture.mjs
 !/adapters/host-node/fixtures/command-original-key.fixture.mjs
 !/adapters/host-node/fixtures/content-command-custody.fixture.mjs
@@ -196,7 +190,6 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 !/adapters/host-node/http-required-preparation.test.mjs
 !/adapters/host-node/in-process-client.test.mjs
 !/adapters/host-node/infer-cold-source-authorization.test.mjs
-!/adapters/host-node/infer-dispatch-waiting.test.mjs
 !/adapters/host-node/infer-evaluation-evidence.test.mjs
 !/adapters/host-node/infer-evaluation-public.test.mjs
 !/adapters/host-node/infer-model-effect-control.test.mjs

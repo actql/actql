@@ -10,7 +10,6 @@ import {observeSalesforceTargetSet} from '../site/salesforce-target-observation.
 import {salesforceWriteDriver} from '../host/salesforce-write-driver.mjs';
 import {captureSalesforceEffectPlanRecipeBuilder} from '../host/salesforce-effect-plan.mjs';
 import {localOutputLimits} from '../../../host-node/local-values-plan.mjs';
-import {salesforceEffectSiteHooks} from '../host/installed-salesforce-effect-hooks.mjs';
 import {salesforceEffectTargetReadInventory, loadInstalledSalesforceEffect, INSTALLED_SALESFORCE_EFFECT_VERSION} from
   '../host/installed-salesforce-effect.mjs';
 
@@ -20,8 +19,6 @@ type InventoryOptions = Parameters<typeof salesforceEffectTargetReadInventory>[0
 type EffectLoadOptions = Parameters<typeof loadInstalledSalesforceEffect>[1];
 type EffectConstruction = Parameters<EffectLoadOptions['construction']['openSpecializedSite']>[0];
 type ConstructionProjection = {capacity(): unknown; project(): unknown};
-type SelectedFacts = {managedEffect: object; updateTargetSelections: readonly object[];
-  assertUpdateSelectionCurrent(): void; assertContinuationCurrent(): void};
 type PreparedRow = {path: string};
 type RecordedTarget = {request: PreparedRow};
 type ResourceResult = {useCid: string; statusCode: number; body: Buffer};
@@ -38,49 +35,6 @@ type TestRecipe = {controlsPerRow: unknown; memberOperations: TestOperation[]; r
 type TestRecipes = Record<'create' | 'update' | 'upsert', TestRecipe>;
 
 const cid = (digit: string) => `sha256:${digit.repeat(64)}`;
-
-test('Salesforce Site hooks forward the same managed Effect owner through capture and recovery', async () => {
-  const managedEffect = Object.freeze({original: 'managed Effect'});
-  const compilation = Object.freeze({original: 'compilation'});
-  const updateTargetSelections = Object.freeze([Object.freeze({original: 'target selection'})]);
-  const assertUpdateSelectionCurrent = () => {};
-  const selected: SelectedFacts[] = [];
-  const moon = {
-    clientProgramEffectCompilationPlanWire(actual: unknown) {
-      assert.strictEqual(actual, compilation);
-      return JSON.stringify({execution_material: {program: {id: 'program',
-        stages: [{id: 'stage', effects: {save: {}}}]}}});
-    },
-    clientProgramEffectCompilationCompiledPlanWire(actual: unknown) {
-      assert.strictEqual(actual, compilation);return 'compiled Plan';
-    },
-    strategyPublicationAdmit() {return {$tag: 1, _0: {original: 'compiled Plan'}};},
-  };
-  const hooks = salesforceEffectSiteHooks({environmentWire: 'environment',
-    prepareCaptured(facts: SelectedFacts) {selected.push(facts);return 'captured';},
-    prepareRecovered(facts: SelectedFacts) {selected.push(facts);return 'recovered';}} as unknown as Parameters<typeof salesforceEffectSiteHooks>[0]);
-  const publicationPlan = {invocationOwner: {}, contractLimits: {
-    maxWireBytes: 1024, maxNodes: 128, maxDepth: 16}};
-  let observations = 0;
-  const captureFacts = {moon, compilation, publicationPlan, managedEffect,
-    updateTargetSelections, assertUpdateSelectionCurrent,
-    assertContinuationCurrent() {assert.strictEqual(this, captureFacts);observations++;}};
-  const recoveryFacts = {moon, managedEffect,
-    recovered: {updateTargetSelections, assertUpdateSelectionCurrent},
-    assertContinuationCurrent() {assert.strictEqual(this, recoveryFacts);observations++;}};
-  assert.equal(await hooks.prepareCaptured(captureFacts as unknown as Parameters<typeof hooks.prepareCaptured>[0]), 'captured');
-  assert.equal(hooks.prepareRecovered(recoveryFacts as unknown as Parameters<typeof hooks.prepareRecovered>[0]), 'recovered');
-  assert.equal(observations, 0, 'projection must not observe current early');
-  captureFacts.assertContinuationCurrent = recoveryFacts.assertContinuationCurrent =
-    () => assert.fail('The original method must already be retained');
-  for (const facts of selected) {
-    assert.strictEqual(facts.managedEffect, managedEffect);
-    assert.strictEqual(facts.updateTargetSelections, updateTargetSelections);
-    assert.strictEqual(facts.assertUpdateSelectionCurrent, assertUpdateSelectionCurrent);
-    facts.assertContinuationCurrent();
-  }
-  assert.equal(observations, 2);
-});
 
 function actualDriverConstructor(createDriver: (options: DriverOptions) => object, limits: object,
   captureRecipes: (options: DriverOptions) => () => object = () => () => Object.freeze({})) {

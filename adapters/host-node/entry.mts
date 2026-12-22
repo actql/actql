@@ -12,11 +12,6 @@ import {enableNodeCompileCache} from './compile-cache.mjs';
 import {prepareCompletedEffectFreeRunPublication} from
   '../host-common/run-publication-preflight.mjs';
 import {missingAuthorizationGate} from '../host-common/authorization-gate.mjs';
-import {completeCapturedEffectRun as completeEffectRun,
-  completeRecoveredEffectRun as completeRecoveredRun,
-  completeInterruptedEffectRun as completeInterruptedRun,
-  settleRefusedEffectRun as settleRefusedRun} from
-  './effect-run-completion.mjs';
 import type {SynchronousRuntimeData} from '../host-common/runtime-result.mjs';
 
 type StrategyOptions = Parameters<typeof runInstalledStrategy>[0];
@@ -33,7 +28,7 @@ type EntryCore = InstalledRuntime['core'] & Readonly<{
     observeOriginalClientDispatchFailure(plan: unknown, host: object): SynchronousRuntimeData;
   }>;
 }>;
-type NodeRuntime = EffectOptions['apply']['moon'] & Readonly<{
+type NodeRuntime = Readonly<{
   strategyHostHasEffects(setup: object): boolean;
   strategyHostConfigureManagedIdentity(setup: object, publishCheckedResults: boolean,
     publication: boolean, consumer: boolean, hostPolicy: boolean): boolean;
@@ -73,7 +68,6 @@ type PublishedStrategyTarget<Runtime extends NodeRuntime> = Readonly<{
 }>;
 type CapturedEffectTarget<Runtime extends NodeRuntime> = Pick<CapturedStrategyTarget<Runtime>, 'options' | 'control' | 'composition' | 'cleanup'> &
   Readonly<{owner: unknown}>;
-type EffectOptions = Parameters<typeof completeEffectRun>[0];
 type CleanupFailure = Readonly<{cleanupPending?: boolean; cleanupHandle?: unknown}>;
 
 const runtimeUrl = new URL('../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js', import.meta.url);
@@ -288,34 +282,6 @@ export function createNodeHostEntry<Runtime extends NodeRuntime>(loadRuntime: Lo
     ) => runPublishedCapturedStrategyTarget({setup, publication, options,
       composition, control: {signal, observer, taskObservation, beforePublication, relationSample, taskControl, completePublication},
       cleanup: {retainExecution, preparationHolder}}),
-    completeCapturedEffectRun: async (options: EffectOptions) => {
-      const moon = await load();
-      if (options?.apply?.moon !== moon) {
-        throw new TypeError('InvalidCapturedEffectRunRuntime');
-      }
-      return completeEffectRun(options);
-    },
-    completeRecoveredEffectRun: async (options: EffectOptions) => {
-      const moon = await load();
-      if (options?.apply?.moon !== moon) {
-        throw new TypeError('InvalidCapturedEffectRunRuntime');
-      }
-      return completeRecoveredRun(options);
-    },
-    completeInterruptedEffectRun: async (options: EffectOptions, recovered: boolean) => {
-      const moon = await load();
-      if (options?.apply?.moon !== moon) {
-        throw new TypeError('InvalidCapturedEffectRunRuntime');
-      }
-      return completeInterruptedRun(options, recovered);
-    },
-    settleRefusedEffectRun: async (options: EffectOptions) => {
-      const moon = await load();
-      if (options?.apply?.moon !== moon) {
-        throw new TypeError('InvalidCapturedEffectRunRuntime');
-      }
-      return settleRefusedRun(options);
-    },
   });
 }
 
@@ -327,10 +293,3 @@ export const runCapturedEffectComputation =
   standard.runCapturedEffectComputation;
 export const runPublishedCapturedStrategy =
   standard.runPublishedCapturedStrategy;
-export const completeCapturedEffectRun =
-  standard.completeCapturedEffectRun;
-export const completeRecoveredEffectRun =
-  standard.completeRecoveredEffectRun;
-export const completeInterruptedEffectRun =
-  standard.completeInterruptedEffectRun;
-export const settleRefusedEffectRun = standard.settleRefusedEffectRun;

@@ -2,8 +2,6 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {prepareInstalledEffectManagedPlanRun as prepare, readInstalledEffectManagedPlanRun as read}
   from './installed-effect-managed-run.mjs';
-import {openAcquiredEffectComputation} from './acquired-effect-computation.mjs';
-type AcquiredCall = Parameters<typeof openAcquiredEffectComputation>[0];
 
 type Options = Parameters<typeof prepare>[0];
 type Run = ReturnType<typeof read>;
@@ -11,7 +9,6 @@ type Mutable<T> = {-readonly [Key in keyof T]: T[Key]};
 type FixtureOptions = Omit<Mutable<Options>, 'runtime'> & {runtime: Mutable<Options['runtime']>};
 type Result = Readonly<{$tag: number; _0: unknown}>;
 type Refusal = Error & {code?: string};
-type BoundaryCustody = Parameters<AcquiredCall['retainComputationOwner']>[0];
 type Controls = {
   getters: number; checks: number; quotes: number; selected: number; demands: number;
   onRead?: (run: Run | undefined) => void;
@@ -159,38 +156,6 @@ test('public Plan post-current fence retains same-parent retirement and Model as
     assert.throws(() => read(f.options), {code: 'ForeignInstalledEffectManagedRun'});
     assert.equal(f.controls.getters, 1); assert.equal(f.controls.checks, 0);
   }
-});
-
-// Stop after the actual acquired owner's first bound getter. No Source open,
-// provider/Content construction or Compute is manufactured by this fixture.
-async function acquiredBoundary(change: boolean) {
-  const prepared = {}, request = {}, parent = {}, plan = {}, acquired = {prepared, requestIdentity: request};
-  const primary = new Error('post-getter outer current');
-  let returned = false, getters = 0, checks = 0, custody: BoundaryCustody | undefined;
-  const moon = {clientProgramEffectAcquisitionCount: () => 0,
-    clientProgramEffectSerializationOccurrences: () => [{}],
-    clientProgramInstalledEffectManagedOperationPlan(value: unknown, p: unknown, r: unknown) {
-      assert.equal(this, moon); assert.equal(arguments.length, 3);
-      assert.equal(value, parent); assert.equal(p, prepared); assert.equal(r, request);
-      getters++; returned = true; if (change) acquired.prepared = {}; return ok(plan);
-    },
-    clientProgramInstalledEffectManagedHostOpen() {assert.fail('no Compute after boundary refusal');},
-  };
-  await assert.rejects(openAcquiredEffectComputation({moon, acquired, managedRun: parent,
-    retainComputationOwner(value: BoundaryCustody) {custody = value;},
-    assertContinuationCurrent() {if (returned && !change) throw primary;},
-  } as unknown as AcquiredCall), (cause: unknown) => change ? (cause as Refusal).code === 'ForeignInstalledEffectManagedRun' : cause === primary);
-  assert.equal(getters, 1); assert.equal(checks, 0);
-  assert.equal(custody!.cleanupPending(), true);
-  await custody!.close(); assert.equal(await custody!.cleanup(), true);
-}
-
-test('actual public acquired owner uses one bound getter before its next original current boundary', async () => {
-  await acquiredBoundary(false);
-});
-
-test('actual public acquired owner refuses a prepared identity replaced by its bound getter', async () => {
-  await acquiredBoundary(true);
 });
 
 test('original Effect control debit follows Request adoption once before a consumer getter',()=>{

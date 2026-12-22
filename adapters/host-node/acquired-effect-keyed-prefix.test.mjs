@@ -1,7 +1,5 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {readFileSync} from 'node:fs';
-import {parse} from 'acorn';
 import {localStrategyContribution} from '../local-node/strategy-bundle.mjs';
 import {withLocalExecutionPauseHandler} from '../local-node/retained-store.mjs';
 import {prepareAcquiredEffectKeyedCapture, prepareAcquiredEffectKeyedPrefix} from './acquired-effect-keyed-prefix.mjs';
@@ -377,77 +375,6 @@ test('same Host continuation selects original completed Result prefix without th
   assert.equal(await f.duty().cleanup(), true);
 });
 
-function sameHostContinuation({failure, lostCurrent = false} = {}) {
-  const text = readFileSync(new URL('./acquired-effect-computation.mjs', import.meta.url), 'utf8');
-  let node;
-  const walk = value => {
-    if (!value || typeof value !== 'object') return;
-    if (value.type === 'FunctionDeclaration' && value.id?.name === 'beforeModelPrepare') node = value;
-    for (const item of Object.values(value)) {
-      if (Array.isArray(item)) item.forEach(walk);
-      else if (item && typeof item === 'object') walk(item);
-    }
-  };
-  walk(parse(text, {ecmaVersion: 'latest', sourceType: 'module'})); assert(node);
-  let entered;
-  const enteredOriginal = new Promise(resolve => {entered = resolve;});
-  let settle, pending = new Promise(resolve => {settle = resolve;}), calls = 0, binds = 0, adopts = 0;
-  let current = true;
-  const host = {}, run = {}, member = {selection: {graph: {}}, originalSelection: {}, originalPreparation: {}};
-  const original = {lookup: {}}, acquired = {}, keyedRawStore = {}, controller = new AbortController();
-  const ports = {deferredKeyedMember: member, moon: {
-    clientProgramInferPlanBoundary: graph => {assert.strictEqual(graph, member.selection.graph); return {_0: 4};},
-    clientProgramInstalledEffectManagedKeyedHostBind(actualRun, actualHost, lookup) {
-      assert.strictEqual(actualRun, run); assert.strictEqual(actualHost, host); assert.strictEqual(lookup, original.lookup);
-      binds++; return ok(undefined);
-    }}, current() {controller.signal.throwIfAborted(); if (!current) throw new Error('same original retired');},
-    runtimeField: (value, index) => value[`_${index}`], checked: value => {
-      assert.equal(value.$tag, 1); return value._0;
-    }, async prepareAcquiredEffectKeyedPrefix(options) {
-      calls++; assert.strictEqual(options.originalHost, host); assert.strictEqual(options.acquired, acquired);
-      assert.strictEqual(options.keyedRawStore, keyedRawStore);
-      options.retain({pending: true}); entered(); await pending;
-      if (failure) throw failure.value;
-      return original;
-    }, managedRun: run, modelPlan: {}, captures: [], evidence: [], requestJournal: {}, runRef: {},
-    sourceProfile: {}, ledger: {}, contentRun: {}, store: {}, keyedRawStore, principalId: 'explicit', signal: controller.signal,
-    now: () => 'original time', checkedHost: host, acquired,
-    modelGroup: {prepareNext(task) {assert([3, 4].includes(task));},
-      bindKeyedFamily(value) {assert.strictEqual(value, original); adopts++;}}};
-  const create = new Function(...Object.keys(ports), `let keyedAttempted = false, keyedPreparation,
-    keyedCleanup, keyedFamily, captureCompletedAt; ${text.slice(node.start, node.end)};
-    return {beforeModelPrepare, retained: () => keyedCleanup};`);
-  const actual = create(...Object.values(ports));
-  return {...actual, enteredOriginal, settle() {if (lostCurrent) current = false; settle();}, controller,
-    counts: () => ({calls, binds, adopts})};
-}
-
-test('same Host pre-Model await shares one pending original and never starts it for another task', async () => {
-  const f = sameHostContinuation();
-  await f.beforeModelPrepare(3); assert.deepEqual(f.counts(), {calls: 0, binds: 0, adopts: 0});
-  const first = f.beforeModelPrepare(4), second = f.beforeModelPrepare(4);
-  await f.enteredOriginal; assert(f.retained()); assert.deepEqual(f.counts(), {calls: 1, binds: 0, adopts: 0});
-  f.settle(); await Promise.all([first, second]); await f.beforeModelPrepare(4);
-  assert.deepEqual(f.counts(), {calls: 1, binds: 1, adopts: 1});
-});
-
-test('same Host pre-Model current loss and original undefined failure cannot bind or retry', async () => {
-  for (const options of [{lostCurrent: true}, {failure: {value: undefined}}]) {
-    const f = sameHostContinuation(options), first = f.beforeModelPrepare(4);
-    await f.enteredOriginal; assert(f.retained()); f.settle();
-    for (const pending of [first, f.beforeModelPrepare(4)]) {
-      let rejected = false;
-      try {await pending;} catch (error) {
-        rejected = true;
-        if (options.failure) assert.strictEqual(error, undefined);
-        else assert.match(error.message, /retired/);
-      }
-      assert(rejected);
-    }
-    assert.deepEqual(f.counts(), {calls: 1, binds: 0, adopts: 0});
-  }
-});
-
 test('actual Local input selection awaits original Host continuation before dispatch and refuses task replacement', async () => {
   for (const replace of [false, true]) {
     let resume, task = 4, dispatched = 0;
@@ -470,16 +397,6 @@ test('actual Local input selection awaits original Host continuation before disp
     else assert.equal((await result).task, 4);
     assert.equal(dispatched, replace ? 0 : 1);
   }
-});
-
-
-test('same Host pending original cancellation cannot publish the later Model input', async () => {
-  const f = sameHostContinuation(), original = new Error('original cancellation');
-  const pending = f.beforeModelPrepare(4); await f.enteredOriginal; assert(f.retained());
-  f.controller.abort(original); f.settle();
-  await assert.rejects(pending, error => error === original);
-  await assert.rejects(f.beforeModelPrepare(4), error => error === original);
-  assert.deepEqual(f.counts(), {calls: 1, binds: 0, adopts: 0});
 });
 
 

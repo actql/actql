@@ -315,27 +315,6 @@ test('whole Source close cannot return a constructor read retired during authori
   await assert.rejects(preparing, {code: 'InstalledSourceReadUnavailable'});
 });
 
-
-test('whole Source keeps its unstarted read when the actual managed wrapper rejects after prepare', async () => {
-  const {bindInstalledManagedSources} = await import('./installed-managed-source.mjs');
-  const pair = ['sha256:' + 'a'.repeat(64), 'sha256:' + 'b'.repeat(64)];
-  const f = await failedPreparationFixture({validFacts: true, identity: pair});
-  const parent = f.input.managedRun, currentLoss = new Error('OriginalParentNoLongerCurrent');
-  const source = {prepare: f.fixture.prepare, close: f.fixture.close,
-    managedCaptureCapacity() {}, ledgerCapacity() {assert.fail('No association after lost current');}};
-  let observations = 0;
-  const view = bindInstalledManagedSources(source, checked => {
-    assert.equal(checked, f.input.preparedProgram);
-    if (++observations === 2) throw currentLoss;
-    return parent;
-  });
-  await assert.rejects(view.prepare({preparedProgram: f.input.preparedProgram}), error => error === currentLoss);
-  assert.throws(() => view.ledgerCapacity({}), /ForeignInstalledManagedSource/);
-  view.close();
-  assert.equal(f.retireCalls(), 1);
-  assert.equal(f.siteCloses(), 1);
-});
-
 test('whole Source closes an original prepared read which was never given to a RowRun', async () => {
   const pair = ['sha256:' + 'a'.repeat(64), 'sha256:' + 'b'.repeat(64)];
   const f = await failedPreparationFixture({validFacts: true, identity: pair});

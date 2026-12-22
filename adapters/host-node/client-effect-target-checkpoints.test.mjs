@@ -3,8 +3,6 @@
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import test from 'node:test';
-import {createInstalledEffectSite} from './installed-effect-site.mjs';
-import {installNodeClientDispatchOwner} from './client-dispatch-owner.mjs';
 import {effectTargetReadContinuation} from './effect-target-read-continuation.mjs';
 import {installedHostDeciderOptions, withCombinedEffectDecision} from './client-checkpoints.mjs';
 import {canonicalJson} from './local-account-config.mjs';
@@ -233,41 +231,4 @@ test('singular target authorization preserves its original CID preimage', async 
       configuration_cid: configurationCid, context_cid: cid('5')},
     principal: 'owner', source_configuration_cid: null});
   assert.equal(checkpoints.binding.authorizationContextCid, hash(preimage));
-});
-
-test('pending target decision keeps dispatch custody after timeout and revocation', async t => {
-  let settle;
-  const pendingDecision = new Promise(resolve => { settle = resolve; });
-  let started;
-  const decisionStarted = new Promise(resolve => { started = resolve; });
-  let decisionSignal;
-  const f = await fixture(t, {decisionTimeoutMs: 5,
-    decide(_view, {signal}) { decisionSignal = signal; started(); return pendingDecision; }});
-  const checkpoints = await f.open();
-  const targetReads = await f.owner(checkpoints);
-  const site = createInstalledEffectSite({environmentWire: '{}',
-    prepareCaptured() { assert.fail('No capture before target approval'); },
-    prepareRecovered() { assert.fail('No repeated computation'); }});
-  const dispatch = installNodeClientDispatchOwner({});
-  const ref = {runDefinitionCid: cid('6')};
-  const stopped = [];
-  const operation = dispatch.track(ref, {observeStopped: outcome => stopped.push(outcome),
-    run: context => site.execute({...context, targetReads,
-      openComputation() { assert.fail('No computation before target approval'); }})});
-  t.after(async () => { settle({decision: 'deny'}); await new Promise(setImmediate);
-    await dispatch.drain(); });
-  await decisionStarted;
-  await assert.rejects(operation, {code: 'ExecutionAuthorizationDecisionFailed'});
-  assert.equal(decisionSignal.aborted, true, 'revocation is immediate');
-  assert.deepEqual(stopped, [], 'a timed-out callback still has physical custody');
-  assert.notEqual(dispatch.operation(ref), undefined);
-  assert.equal(targetReads.cleanupPending(), true);
-  await assert.rejects(dispatch.drain(), {code: 'ClientDispatchCleanupPending'});
-  assert.deepEqual(stopped, []);
-  settle({decision: 'deny'});
-  await new Promise(setImmediate);
-  await dispatch.drain();
-  assert.equal(targetReads.cleanupPending(), false);
-  assert.deepEqual(stopped, ['failed']);
-  assert.equal(dispatch.operation(ref), undefined);
 });

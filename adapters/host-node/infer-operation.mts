@@ -573,7 +573,7 @@ export function startCompleteInferObservation({moon, operations, ledger, maxSlot
 }
 
 // Called by the installed Run's dispatch callback. The caller transfers this
-// object to client-dispatch-owner before calling run, hence before any advance.
+// object before calling run, hence before any advance.
 // Exactly one physical provider or already Store-confirmed saved read is used.
 export function openNodeInferOperation({moon, preparedProgram, step, graph,
   registry, values, fragment, ordered, provider, savedCapture, savedSlots, quantityCapacity,

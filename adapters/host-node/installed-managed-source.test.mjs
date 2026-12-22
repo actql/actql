@@ -1,16 +1,9 @@
 import assert from 'node:assert/strict';
 import {createClientDispatchCleanup} from './client-dispatch-cleanup.mjs';
 import {readFileSync} from 'node:fs';
-import {mkdtemp, readFile, readdir, rm} from 'node:fs/promises';
-import {join} from 'node:path';
-import {fileURLToPath} from 'node:url';
+import {readFile} from 'node:fs/promises';
 import test from 'node:test';
 import {parse} from 'acorn';
-import {ExecutionAuthorizationError} from '../host-common/authorization-gate.mjs';
-import {localRetainedStore, localSnapshotStore} from '../local-node/retained-store.mjs';
-import {installLocalHostStore} from './client-dispatch-owner.mjs';
-import {bindInstalledManagedSources, prepareConfiguredSourceInputs,
-  prepareConfiguredSourceMember} from './installed-managed-source.mjs';
 import {computePhysicalCapacity} from '../connectors/duckdb/node/physical-capacity.mjs';
 import {contentCid} from './local-account-config.mjs';
 import {duckDBPhysicalTarget} from './duckdb-physical-target.mjs';
@@ -19,141 +12,8 @@ import {runtimeField} from '../host-common/compiler-binding.generated.mjs';
 import {captureSourceAliasConstruction} from './source-alias-construction.mjs';
 import {createInstalledRowSourcePreparation} from './installed-row-source-preparation.mjs';
 import {createInstalledRowSource} from './installed-row-source.mjs';
-
-const sourceOperationError = (code, cause) => Object.assign(new Error(code, {cause}), {code});
 const duckdbCapacityRuntime = () => import(
   '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js');
-
-
-test('configured Source member borrows the exact checked read scope and adapter', async () => {
-  const occurrence = {stage: 1, input: 0, task: 2}, sourceAccess = {}, originalAccess = {};
-  const original = {selection: {status: 'selected'}};
-  const decisions = [];
-  const adapter = {sourceAccess: originalAccess, async prepare(input) {
-    assert.strictEqual(this, adapter);
-    assert.strictEqual(input.occurrence, occurrence);
-    assert.equal(input.requireImmediateReadAuthorization, true);
-    assert.strictEqual(input.sourceAccess, sourceAccess);
-    return original;
-  }};
-  const result = await prepareConfiguredSourceMember(adapter,
-    {occurrence, sourceAccess, requireImmediateReadAuthorization: true},
-    (name, facts) => decisions.push([name, facts]), sourceOperationError);
-  assert.strictEqual(result.adapter, adapter);
-  assert.strictEqual(result.prepared, original);
-  assert.strictEqual(result.sourceAccess, sourceAccess);
-  assert.deepEqual(decisions, [['acquisition_selection', {task: 2, selection: original.selection}]]);
-});
-
-test('configured Source member keeps authorization and acquisition refusals distinct', async () => {
-  const occurrence = {stage: 0, input: 1, task: 1}, sourceAccess = {};
-  const denied = new ExecutionAuthorizationError({action: 'deny', basis: 'account', reason: 'denied'});
-  const deferred = Object.assign(new Error('Deferred'), {selection: {status: 'deferred'}});
-  const unsupported = Object.assign(new Error('Unsupported'), {selection: {status: 'unsupported'}});
-  for (const [cause, code] of [[denied, denied.runtimeCode], [deferred, 'ClientProgramRejected'],
-    [unsupported, 'ClientProgramUnsupported']]) {
-    const decisions = [];
-    const adapter = {sourceAccess, async prepare(input) {
-      assert.strictEqual(input.sourceAccess, sourceAccess);
-      throw cause;
-    }};
-    await assert.rejects(prepareConfiguredSourceMember(adapter, {occurrence},
-      (name, facts) => decisions.push([name, facts]), sourceOperationError),
-    error => error.code === code && error.cause === cause);
-    assert.deepEqual(decisions, cause.selection === undefined ? []
-      : [['acquisition_selection', {task: 1, selection: cause.selection}]]);
-  }
-});
-
-test('configured Source dispatch keeps the original members and authored order', async () => {
-  const runtime = await duckdbCapacityRuntime();
-  const adapter = {retirePreparedSource() {assert.fail('successful preparations transfer to dispatch');}};
-  const members = [{adapter, prepared: {}, sourceAccess: {}}, {adapter, prepared: {}, sourceAccess: {}}];
-  const indexes = [];
-  const prepare = async index => {
-    indexes.push(index);
-    return members[index];
-  };
-  assert.deepEqual(await prepareConfiguredSourceInputs(runtime, 0, prepare), {});
-  assert.deepEqual(indexes.splice(0), []);
-  const single = await prepareConfiguredSourceInputs(runtime, 1, prepare);
-  assert.strictEqual(single.preparedSource, members[0].prepared);
-  assert.strictEqual(single.preparedSourceAccess, members[0].sourceAccess);
-  assert.deepEqual(indexes.splice(0), [0]);
-  const {preparedSources} = await prepareConfiguredSourceInputs(runtime, 2, prepare);
-  assert.deepEqual(indexes, [0, 1]);
-  assert.equal(Object.isFrozen(preparedSources), true);
-  assert.strictEqual(preparedSources[0], members[0]);
-  assert.strictEqual(preparedSources[1], members[1]);
-});
-
-test('configured Source keeps the primary preparation error and reports failed retirement', async () => {
-  const runtime = await duckdbCapacityRuntime();
-  const primary = new Error('source preparation refused');
-  const cleanup = new Error('prepared member could not retire');
-  const diagnostic = [];
-  const prepared = {};
-  const adapter = {retirePreparedSource(value) {
-    assert.strictEqual(value, prepared);
-    throw cleanup;
-  }};
-  const prepare = async index => {
-    if (index === 0) return {adapter, prepared};
-    throw primary;
-  };
-  await assert.rejects(prepareConfiguredSourceInputs(runtime, 2, prepare, undefined,
-    (name, detail) => diagnostic.push([name, detail])), error => error === primary);
-  assert.deepEqual(diagnostic, [
-    ['source_preparation_retirement_failed', {stage: 'member_preparation', cause: cleanup}],
-  ]);
-});
-
-test('configured Source dispatch stops at a refused preparation and rejects a foreign selection', async () => {
-  const runtime = await duckdbCapacityRuntime();
-  const refusal = new Error('SourceReadRefused');
-  await assert.rejects(prepareConfiguredSourceInputs(runtime, 2, async index => {
-    assert.equal(index, 0);
-    throw refusal;
-  }), error => error === refusal);
-  const earlier = {}, later = {selection: {}};
-  const retired = [];
-  const adapter = {retirePreparedSource(prepared) {
-    assert.strictEqual(this, adapter);
-    retired.push(prepared);
-  }};
-  await assert.rejects(prepareConfiguredSourceInputs(runtime, 2, async index => {
-    if (index === 1) throw refusal;
-    return {adapter, prepared: earlier};
-  }), error => error === refusal);
-  assert.deepEqual(retired.splice(0), [earlier]);
-  await assert.rejects(prepareConfiguredSourceInputs(runtime, 2, async index => ({
-    adapter, prepared: index === 0 ? earlier : later,
-  })), /InstalledSourcePreparationMismatch/);
-  assert.deepEqual(retired, [later, earlier]);
-});
-
-test('a refused keyed Source retires its prepared direct member and keeps the original refusal', async () => {
-  const runtime = await duckdbCapacityRuntime();
-  const steps = [];
-  const refusal = new Error('KeyedSourceRefused');
-  const member = {prepared: {}, adapter: {retirePreparedSource(prepared) {
-    assert.strictEqual(prepared, member.prepared);
-    steps.push('retire');
-  }}};
-  await assert.rejects(prepareConfiguredSourceInputs(runtime, 2, async index => {
-    assert.equal(index, 0);
-    steps.push('direct');
-    return member;
-  }, 'original-environment', undefined, () => {
-    steps.push('plan');
-    return async direct => {
-      assert.strictEqual(direct, member);
-      steps.push('keyed');
-      throw refusal;
-    };
-  }), error => error === refusal);
-  assert.deepEqual(steps, ['plan', 'direct', 'keyed', 'retire']);
-});
 
 test('prepared Source reuses only the exact read decision and rechecks its Account', async () => {
   const runtime = await duckdbCapacityRuntime();
@@ -182,40 +42,6 @@ test('prepared Source reuses only the exact read decision and rechecks its Accou
   assert.deepEqual(steps, ['signal', 'authorize', 'release', 'signal', 'account', 'signal', 'authorize', 'release']);
 });
 
-test('installed Source output uses the reserved file lease only when the driver opens it', async t => {
-  const root = await mkdtemp(fileURLToPath(new URL('../../_build/installed-source-store-', import.meta.url)));
-  t.after(() => rm(root, {recursive: true, force: true}));
-  const snapshotsOnly = installLocalHostStore(root, false);
-  const retained = installLocalHostStore(root, true);
-  const open = localRetainedStore(retained);
-  assert.equal(localRetainedStore(snapshotsOnly), undefined);
-  assert.equal(typeof localSnapshotStore(snapshotsOnly), 'function');
-  assert.strictEqual(open, localSnapshotStore(retained));
-  assert.deepEqual(await readdir(root), []);
-  const cancellation = new Error('cancelled before the original reservation');
-  await assert.rejects(open('task-2', 128, 64, AbortSignal.abort(cancellation)), error => error === cancellation);
-  assert.deepEqual(await readdir(root), []);
-  const lease = await open('task-2', 128, 64);
-  try {
-    assert.throws(() => lease.reserve(129), {code: 'StoreCapacity'});
-    lease.reserve(128);
-    assert.equal(lease.status().reservedBytes, 128);
-  } finally {
-    lease.close();
-    await lease.cleanup();
-  }
-  assert.deepEqual(await readdir(join(root, 'carrier-snapshots')), []);
-});
-
-test('managed Source Plan selection captures the original declaration method and receiver', () => {
-  const selection = Object.freeze({declaration: {}, provider: {}, transferBytes: 1n, executionBytes: 2n});
-  const original = {managedCaptureCapacity() {}, prepare() {}, ledgerCapacity() {},
-    managedEffectPlanSelection() {assert.strictEqual(this, original); return selection;}};
-  const wrapped = bindInstalledManagedSources(original, () => ({}));
-  original.managedEffectPlanSelection = () => assert.fail('the later method is not the installing original');
-  assert.strictEqual(wrapped.managedEffectPlanSelection(), selection);
-});
-
 // Execute the actual Host boundary with explicit nominal service ports. This
 // does not supply a native database, Resource admission or physical close ACK.
 function visit(node, select) {
@@ -226,89 +52,6 @@ function visit(node, select) {
     else if (child && typeof child === 'object') visit(child, select);
   }
 }
-// These are the actual loader/binder/publication call sites with explicit
-// service ports, not a second Host or a namespace authorization decision.
-test('plural Source preparations forward one original parent and retain original methods', async () => {
-  const checked = {}, parent = {}, quote = {}, log = [], prepared = [{}, {}];
-  const originals = [0, 1].map(index => ({
-    managedCaptureCapacity(requirement) {assert.strictEqual(this, originals[index]); return {requirement, capacity: quote};},
-    async prepare(facts) {assert.strictEqual(this, originals[index]); assert.strictEqual(facts.preparedProgram, checked);
-      log.push(index); return prepared[index];},
-    ledgerCapacity(value) {assert.strictEqual(this, originals[index]); assert.strictEqual(value, prepared[index]);
-      return {capacity: quote, transferBytes: 7n, executionBytes: 11n};},
-  }));
-  let current = true;
-  const profile = bindInstalledManagedSources({sources: originals}, value => {
-    assert.strictEqual(value, checked); if (!current) throw new Error('RetiredOriginal'); return parent;
-  });
-  originals[0].prepare = originals[0].ledgerCapacity = () => assert.fail('Replaced original method');
-  for (let index = 0; index < 2; index++) {
-    const result = await profile.sources[index].prepare({preparedProgram: checked});
-    assert.strictEqual(result, prepared[index]);
-    assert.deepEqual(profile.sources[index].ledgerCapacity(result),
-      {capacity: quote, transferBytes: 7n, executionBytes: 11n, managedRun: parent});
-  }
-  assert.deepEqual(log, [0, 1]);
-  assert.throws(() => profile.sources[1].ledgerCapacity(prepared[0]), /ForeignInstalledManagedSource/);
-  assert.throws(() => profile.sources[0].ledgerCapacity({...prepared[0]}), /ForeignInstalledManagedSource/);
-  current = false;
-  assert.throws(() => profile.sources[0].ledgerCapacity(prepared[0]), /RetiredOriginal/);
-});
-
-test('Source preparation cannot install a parent association after cancellation during await', async () => {
-  for (const retirement of ['returned', 'pending', 'borrowed']) {
-    const checked = {}, parent = {}, prepared = {};
-    const cancellation = new Error('CancelledOriginal');
-    const pending = new Error('OriginalRetirementPending');
-    const notices = [];
-    let current = true, capacities = 0;
-    const retired = [];
-    const source = {managedCaptureCapacity() {},
-      async prepare() {await Promise.resolve(); current = false; return prepared;},
-      ledgerCapacity() {capacities++; return {};},
-      retirePreparedSource(value) {
-        assert.strictEqual(this, source);
-        retired.push(value);
-        if (retirement === 'pending') throw pending;
-      },
-    };
-    const profile = bindInstalledManagedSources(source, value => {
-      assert.strictEqual(value, checked);
-      if (!current) throw cancellation;
-      return parent;
-    }, (name, detail) => notices.push([name, detail]));
-    const facts = {preparedProgram: checked,
-      ...(retirement === 'borrowed' ? {preparedSource: prepared} : {})};
-    await assert.rejects(profile.prepare(facts), error => error === cancellation);
-    assert.deepEqual(retired, retirement === 'borrowed' ? [] : [prepared], retirement);
-    assert.deepEqual(notices, retirement === 'pending' ?
-      [['source_preparation_retirement_failed', {stage: 'parent_recheck', cause: pending}]] : []);
-    assert.throws(() => profile.ledgerCapacity(prepared), /ForeignInstalledManagedSource/);
-    assert.equal(capacities, 0);
-  }
-});
-
-test('Source preparation requires the same captured own checked Program across its original await', async () => {
-  const original = {}, foreign = {}, parent = {}, prepared = {}; let calls = 0, reads = 0;
-  const facts = {preparedProgram: original};
-  const profile = bindInstalledManagedSources({managedCaptureCapacity() {},
-    async prepare() {calls++; await Promise.resolve(); facts.preparedProgram = foreign; return prepared;},
-    ledgerCapacity() {assert.fail('No association may be installed');},
-  }, checked => {assert.strictEqual(checked, original); return parent;});
-  await assert.rejects(profile.prepare(facts), /ForeignInstalledManagedSource/);
-  await assert.rejects(profile.prepare(Object.create({preparedProgram: original})), /ForeignInstalledManagedSource/);
-  await assert.rejects(profile.prepare({get preparedProgram() {reads++; return original;}}), /ForeignInstalledManagedSource/);
-  assert.equal(calls, 1); assert.equal(reads, 0);
-  assert.throws(() => profile.ledgerCapacity(prepared), /ForeignInstalledManagedSource/);
-});
-
-test('unmigrated and already managed Sources retain their selected preparation path', () => {
-  const legacy = {prepareManagedRun() {}}, missing = {sources: [{managedCaptureCapacity() {}}, {}]};
-  const forbidden = () => assert.fail('No alternate parent may be issued');
-  assert.strictEqual(bindInstalledManagedSources(legacy, forbidden), legacy);
-  assert.strictEqual(bindInstalledManagedSources(missing, forbidden), missing);
-  assert.strictEqual(bindInstalledManagedSources(undefined, forbidden), undefined);
-});
 
 test('Source reauthorization preserves its original read and refuses foreign, concurrent and retired preparations', async () => {
   // Execute the actual authority-transition boundary with explicit nominal
@@ -348,29 +91,6 @@ test('Source reauthorization preserves its original read and refuses foreign, co
   release();
   await assert.rejects(awaiting, /InstalledSourcePreparationMismatch/);
   assert.equal(preparations.get(prepared), updated, 'retirement cannot revive the original preparation');
-});
-
-test('managed Source view preserves original physical and plural method receivers without changing their returns', () => {
-  const child = {}, close = Promise.resolve({pending: true}), capture = {}, source = {
-    managedCaptureCapacity() {}, prepare() {}, ledgerCapacity() {},
-    open(value) {assert.strictEqual(this, source); assert.strictEqual(value, child); return child;},
-    close() {assert.strictEqual(this, source); return close;},
-    retainedCapture(value) {assert.strictEqual(this, source); assert.strictEqual(value, child); return capture;},
-    admitsSource(value) {assert.strictEqual(this, source); return value === 'original';},
-    retirePreparedSource(value) {assert.strictEqual(this, source); assert.strictEqual(value, child); return child;},
-  };
-  const profile = {sources: [source], close() {assert.strictEqual(this, profile); return close;},
-    admitsSource(value) {assert.strictEqual(this, profile); return value === 'plural';}};
-  const view = bindInstalledManagedSources(profile, () => assert.fail('Method forwarding does not issue a parent'));
-  for (const name of ['open', 'close', 'retainedCapture', 'admitsSource', 'retirePreparedSource']) source[name] = () => assert.fail('Replaced child method');
-  profile.close = profile.admitsSource = () => assert.fail('Replaced plural method');
-  assert.strictEqual(view.sources[0].open(child), child);
-  assert.strictEqual(view.sources[0].close(), close);
-  assert.strictEqual(view.sources[0].retainedCapture(child), capture);
-  assert.equal(view.sources[0].admitsSource('original'), true);
-  assert.strictEqual(view.sources[0].retirePreparedSource(child), child);
-  assert.strictEqual(view.close(), close);
-  assert.equal(view.admitsSource('plural'), true);
 });
 
 test('DuckDB quotes its actual pending capture and physical transport without selecting or reading it', async () => {
@@ -498,56 +218,6 @@ test('DuckDB bound recovery keeps the original preparation and selected installa
   other.close();
 });
 
-
-
-
-
-// This is the real selected Source wrapper, with explicit nominal Run/service
-// ports only. No second Ledger, physical reader or cleanup ACK is fabricated.
-test('Pure Source preparation receives its same original managed Run before reader construction', async () => {
-  const program = {}, originalRun = {}, selected = {}, calls = [];
-  const facts = {preparedProgram: program, requestIdentity: {}};
-  const source = {
-    managedCaptureCapacity() {},
-    async prepare(input) {
-      assert.strictEqual(this, source);
-      assert.strictEqual(input.preparedProgram, program);
-      assert.strictEqual(input.requestIdentity, facts.requestIdentity);
-      assert.strictEqual(input.managedRun, originalRun);
-      calls.push('same-original-reader');
-      return selected;
-    },
-    ledgerCapacity(value) {assert.strictEqual(this, source); assert.strictEqual(value, selected); return {};},
-  };
-  const bound = bindInstalledManagedSources(source, owner => {
-    assert.strictEqual(owner, program); return originalRun;
-  });
-  assert.strictEqual(await bound.prepare(facts), selected);
-  assert.deepEqual(calls, ['same-original-reader']);
-  assert.strictEqual(bound.ledgerCapacity(selected).managedRun, originalRun);
-});
-
-test('Source reader facts retain one frozen original Run and method receiver for both compiler roles', async () => {
-  for (const role of ['preparedProgram', 'preparedEffect']) {
-    const owner = {}, run = {}, foreign = {}, prepared = {}; let calls = 0;
-    const source = {managedCaptureCapacity() {},
-      async prepare(facts) {
-        assert.strictEqual(this, source); assert.equal(Object.isFrozen(facts), true);
-        assert.strictEqual(facts[role], owner); assert.strictEqual(facts.managedRun, run);
-        calls++; return prepared;
-      }, ledgerCapacity() {return {};}};
-    const bound = bindInstalledManagedSources(source, selected => {
-      assert.strictEqual(selected, owner); return run;
-    });
-    source.prepare = () => assert.fail('Replaced provider callback is not an original');
-    const facts = {[role]: owner, managedRun: foreign};
-    assert.strictEqual(await bound.prepare(facts), prepared);
-    assert.strictEqual(facts.managedRun, foreign);
-    assert.strictEqual(bound.ledgerCapacity(prepared).managedRun, run);
-    assert.equal(calls, 1);
-  }
-});
-
 // Same actual Host selector as the Pure controls above. The selected Effect
 // record carries its original bound Plan getter rather than a Pure check.
 // Explicit service ports only; not Resource funding or ordinary acceptance.
@@ -570,30 +240,6 @@ test('dispatch retains an unreturned original Source preparation after physical 
   retire(entry);
   assert.equal(returns, 1);
   assert.equal(entries.size, 0);
-});
-
-test('managed Source capture-only entry retains its original method and receiver', () => {
-  const facts = {}, capture = {};
-  const original = {managedCaptureCapacity() {}, prepare() {}, ledgerCapacity() {},
-    openCapture(actual) {assert.strictEqual(this, original); assert.strictEqual(actual, facts); return capture;}};
-  const wrapped = bindInstalledManagedSources(original, () => ({}));
-  original.openCapture = () => assert.fail('a later function cannot replace the original capture entry');
-  assert.strictEqual(wrapped.openCapture(facts), capture);
-});
-
-
-test('retained Source metadata forwards distinct original readonly and capture methods without a fresh Run lookup', () => {
-  const facts = {}, metadata = {};
-  const original = {managedCaptureCapacity() {}, prepare() {}, ledgerCapacity() {},
-    prepareRetained(actual) {assert.equal(this, original); assert.equal(actual, facts); return metadata;},
-    prepareRetainedCapture(actual) {assert.equal(this, original); assert.equal(actual, facts); return capture;}};
-  const capture = {};
-  const wrapped = bindInstalledManagedSources(original, () => assert.fail('No fresh ManagedRun for saved input'));
-  original.prepareRetained = () => assert.fail('Use the captured original readonly method');
-  assert.equal(wrapped.prepareRetained(facts), metadata);
-  original.prepareRetainedCapture = () => assert.fail('Use the captured original restoration method');
-  assert.equal(wrapped.prepareRetainedCapture(facts), capture);
-  assert.throws(() => wrapped.ledgerCapacity(metadata), /ForeignInstalledManagedSource/u);
 });
 
 test('DuckDB readonly metadata and explicit retained capture keep original bindings without acquisition', async () => {

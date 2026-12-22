@@ -27,7 +27,6 @@ import {observeTwoSourceProvider} from '../../scripts/fixtures/two-source-public
 import {createNodeAuthorizationGate} from './authorization.mjs';
 import {installNodeClientCheck, projectClientCheckUnavailable} from './client-check.mjs';
 import {canonicalJson, contentCid} from './local-account-config.mjs';
-import {createInstalledEffectSite} from './installed-effect-site.mjs';
 import {configuration as modelConfiguration} from '../../scripts/fixtures/installed-infer-fixture.mjs';
 import {selectInstalledHostEnvironment} from './installed-host-policy.mjs';
 import {sourceAliasPublication} from './source-alias-publication.mjs';
@@ -3888,12 +3887,6 @@ async function checkOnlyEffectEnvironment() {
   delete body.evidence_bundle_cid;
   body.evidence_bundle_cid = contentCid(body);
   return canonicalText(body);
-}
-
-function checkOnlyEffectSite(environmentWire, onEffect, onResume) {
-  return createInstalledEffectSite({environmentWire,
-    prepareManagedPlan: onEffect, prepareCaptured: onEffect,
-    prepareRecovered: onResume, prepareJournalRecovery: onResume});
 }
 
 // Actual installed providers are observed separately from Run admission.

@@ -1,9 +1,5 @@
-// Execute the actual pre-acquisition dispatch branch with explicit native
-// Resource/Source ports; no nominal grant or physical Source is issued here.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {readFileSync} from 'node:fs';
-import {parse} from 'acorn';
 import {clientCreateNodeInferCleanup, clientCloseNodeInferCleanup, clientNodeInferCleanupPending}
   from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import {openNominalInstalledMockSource} from './fixtures/nominal-installed-mock-source.fixture.mjs';
@@ -135,55 +131,6 @@ test('Mock Model Ledger refuses a foreign Source and retains post-callback retir
   } finally {await f.close();}
 });
 
-const source = readFileSync(new URL('./client-dispatch-owner.mjs', import.meta.url), 'utf8');
-const ast = parse(source, {ecmaVersion: 'latest', sourceType: 'module'});
-let branch, selection;
-const walk = (node, parents = []) => {
-  if (!node || typeof node !== 'object') return;
-  if (node.type === 'CallExpression' && node.callee?.object?.name === 'runInfer' &&
-      node.callee.property?.name === 'prepareAcquiredLedger') {
-    branch ??= parents.find(p => p.type === 'IfStatement' &&
-      source.slice(p.test.start, p.test.end).includes('generatingContent || requestModelAcquired'));
-  }
-  if (node.type === 'VariableDeclaration' && node.declarations[0]?.id?.name === 'requestModelAcquired') selection = node;
-  for (const value of Object.values(node)) {
-    if (Array.isArray(value)) value.forEach(child => walk(child, [node, ...parents]));
-    else if (value && typeof value === 'object') walk(value, [node, ...parents]);
-  }
-};
-walk(ast); assert(branch);
-const body = (selection ? source.slice(selection.start, selection.end) : '') + '\n' + source.slice(branch.start, branch.end);
-
-test('plain Request Model dispatch borrows its same adopted Source Ledger before physical acquisition', async () => {
-  const nativeParent = {}, prepared = {}, plan = {}, request = {}, access = {}, preparedSource = {},
-    capacity = Object.freeze({managedRun: nativeParent}), ledger = {}, entry = {};
-  const held = {managedRun: nativeParent, plan, preparedSource, preparedSourceAccess: access};
-  const calls = [], installedSource = {sourceAccess: access, ledgerCapacity(actual) {
-    assert.strictEqual(actual, preparedSource); calls.push('capacity'); return capacity;
-  }};
-  const ports = {held, entry, preparedProgram: prepared, requested: request, inferring: true,
-    generatingContent: false, ordinaryContent: false, acquiring: true, multiple: false, keyedSelection: undefined,
-    installedSource, checkpoints: undefined, submission: {requestId: 'fixture-request'},
-    preparationLease: {}, moon: {},
-    prepareAcquisition() {assert.fail('do not reconstruct the retained original Source');},
-    retainDispatchPreparationHost(actualEntry, _moon, actualParent, actualPrepared, actualRequest, custody) {
-      assert.strictEqual(actualEntry, entry); assert.strictEqual(actualParent, nativeParent);
-      assert.strictEqual(actualPrepared, prepared); assert.strictEqual(actualRequest, request);
-      assert.equal(custody, true); calls.push('same parent borrow');
-    },
-    prepareModelContentLedger() {assert.fail('plain Model has no Content prefix');},
-    runInfer: {prepareAcquiredLedger(actual) {
-      assert.deepEqual(actual, {preparedProgram: prepared, plan, sourceCapacity: capacity});
-      calls.push('same Model Ledger'); return ledger;
-    }}};
-  const run = Function(...Object.keys(ports), `return (async () => {let ledger;${body};return ledger;})();`);
-  assert.strictEqual(await run(...Object.values(ports)), ledger);
-  assert.deepEqual(calls, ['same parent borrow', 'capacity', 'same Model Ledger']);
-  assert.strictEqual(entry.acquisitionLedger, ledger);
-  assert.equal(entry.borrowedSources, true);
-});
-
-
 test('same Model cleanup keeps the first nullable physical failure while retaining both original children', async () => {
   for (const primary of [undefined, null]) {
     const events = [], secondary = new Error('later continuation failure');
@@ -206,36 +153,4 @@ test('same Model cleanup keeps the first nullable physical failure while retaini
 
 test('fixed Node entry forwards only the original installed cleanup envelope beside its captured runtime composition', async () => {
   await checkNodeEntryCleanupBoundary({publicResult: true});
-});
-
-test('actual complete Model dispatcher retains its original Run before borrowing both Source slots and never selects a legacy Ledger', () => {
-  let selected;
-  const visit = node => {
-    if (!node || typeof node !== 'object') return;
-    if (node.type === 'IfStatement' && source.slice(node.test.start, node.test.end).startsWith('capacities.some(value => value.managedRun !== undefined)')) {
-      assert(!selected); selected = node;
-    }
-    for (const child of Object.values(node)) {if (Array.isArray(child)) child.forEach(visit); else if (child && typeof child === 'object') visit(child);}
-  };
-  visit(ast); assert(selected);
-  const managed = {}, prepared = {}, request = {}, plan = {}, ledger = {}, entry = {},
-    capacities = [{managedRun: managed, capacity: {}}, {managedRun: managed, capacity: {}}], calls = [], held = {managedRun: managed, plan};
-  const ports = {capacities, managedRun: managed, held, preparedProgram: prepared, requested: request,
-    registry: {}, values: {}, fragment: {}, ordered: {}, entry, preparationLease: {}, inferring: true, ordinaryContent: false,
-    moon: {clientProgramInstalledManagedRunPrepareLedger() {assert.fail('Use the original Model getter with its sticky custody');},
-      clientProgramPrepareMultiCapturedLocalInstalledLedger() {assert.fail('No legacy Model Ledger');}},
-    checked: value => value,
-    retainDispatchPreparationHost(e, _moon, value, p, r, owned) {
-      assert.equal(e, entry); assert.equal(value, managed); assert.equal(p, prepared); assert.equal(r, request);
-      assert.equal(owned, true); calls.push('same parent borrow');
-    }, runInfer: {prepareAcquiredLedger(args) {
-      assert.deepEqual(args, {preparedProgram: prepared, plan, sourceCapacities: capacities});
-      calls.push('both original Source slots'); return ledger;
-    }}};
-  const run = Function(...Object.keys(ports), 'let ledger;'+source.slice(selected.start, selected.end)+';return ledger;');
-  assert.equal(run(...Object.values(ports)), ledger); assert.equal(entry.borrowedSources, true);
-  assert.deepEqual(calls, ['same parent borrow', 'both original Source slots']);
-  capacities[1].managedRun = {};
-  assert.throws(() => run(...Object.values(ports)), /InstalledMultiSourceOriginalRunUnavailable/);
-  assert.deepEqual(calls, ['same parent borrow', 'both original Source slots']);
 });

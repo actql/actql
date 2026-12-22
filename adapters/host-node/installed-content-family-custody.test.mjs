@@ -1,8 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {installEffectContentFamily} from './installed-content-family.mjs';
-import {installNodeContentRun} from './installed-content-run.mjs';
-import {openAcquiredEffectComputation} from './acquired-effect-computation.mjs';
 
 // Actual family constructor and cleanup; Common, Store and authority ports
 // remain explicit. This does not prove physical funding or a generated Run.
@@ -56,49 +54,6 @@ test('Content provider constructor failure retains its original cleanup before t
   assert.equal(cleanup.cleanupPending(), true);
   assert.equal(await cleanup.cleanup(), true);
   assert.equal(cleanup.cleanupPending(), false);
-});
-
-test('actual acquired Effect custody receives the Content failure cleanup through its installed owner', async () => {
-  const original = new Error('same original Content provider failure');
-  const f = fixture({constructorFailure: original}), parent = {}, plan = {};
-  const ok = value => ({$tag: 1, _0: value});
-  const moon = {...f.options.moon,
-    clientProgramEffectSerializationOccurrences: () => [{}],
-    clientProgramInstalledEffectManagedRunCheck: () => ok(),
-    clientProgramInstalledEffectManagedOperationPlan(value, prepared, request) {
-      assert.equal(this, moon); assert.equal(value, parent);
-      assert.equal(prepared, acquired.prepared); assert.equal(request, acquired.requestIdentity); return ok(plan);
-    },
-    clientProgramInstalledEffectManagedHostOpen() {assert.fail('no Compute after constructor failure');},
-  };
-  const selected = {provider: f.options.control.effectFamily};
-  const core = {publicationControl: f.options.publications,
-    contentGenerationControl: {...f.options.control, workspaceCapacity: () => ({}),
-      effectFamily(...args) {
-        // The actual installed owner must forward the parent callback before
-        // this provider is reached. The caller test observes its real custody.
-        selected.provider = args[4];
-        throw original;
-      }}};
-  const contentRun = installNodeContentRun({moon, core,
-    ownerPrincipal: f.options.ownerPrincipal, storeAuthorityCid: f.options.storeAuthorityCid,
-    now: f.options.now, authorize: f.options.authorize});
-  const acquired = {prepared: f.options.prepared, allowed: {},
-    requestIdentity: {}, runDefinition: f.options.plan.runDefinition,
-    control: {
-      adoptCheckedClientEffectSerializationRun: () => f.options.plan.compiled,
-      compiledSerializationGraph: () => f.options.plan.serializationGraph,
-    }};
-  let custody;
-  await assert.rejects(openAcquiredEffectComputation({moon, acquired, managedRun: parent,
-    contentRun, store: f.options.store, principalId: f.options.principalId, now: f.options.now,
-    retainComputationOwner(value) {custody = value;}}), error => error === original);
-  assert.equal(selected.provider.cleanup(), false);
-  assert.equal(custody.cleanupPending(), true);
-  await custody.close();
-  assert.equal(selected.provider.cleanup(), true);
-  assert.equal(await custody.cleanup(), true);
-  assert.equal(custody.cleanupPending(), false);
 });
 
 test('retained Content cleanup joins the same pending append before reporting completion', async () => {

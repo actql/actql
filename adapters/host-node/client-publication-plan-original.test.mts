@@ -5,7 +5,7 @@ import {parse} from 'acorn';
 import type {BinaryExpression, CallExpression, ConditionalExpression, Function as SyntaxFunction,
   Identifier, ObjectExpression, Property} from 'acorn';
 import {checkedLocalOutputLimits} from './local-publication-limit-projection.mjs';
-import {acquiredMultiTaskPublicationPlan, acquiredKeyedTaskPublicationPlan} from './local-acquired-task-publication.mjs';
+import {acquiredKeyedTaskPublicationPlan} from './local-acquired-task-publication.mjs';
 import {localOutputLimits} from './local-publication-limits.mjs';
 import {resultOutputLimitFields} from '../host-common/result-output-limits.mjs';
 import * as clockRuntime from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
@@ -22,8 +22,7 @@ type RunRecord = {
 type PublicationOriginal = Readonly<{kind: string; value: object; authoringContext: object}>;
 type ReadOriginal = (runtime: object, prepared: object) => PublicationOriginal | undefined;
 type LegacyProjection = (moon: object, prepared: object, original?: unknown) => ReturnType<typeof checkedLocalOutputLimits>;
-type PlanOptions = Parameters<typeof acquiredMultiTaskPublicationPlan>[0] &
-  Parameters<typeof acquiredKeyedTaskPublicationPlan>[0];
+type PlanOptions = Parameters<typeof acquiredKeyedTaskPublicationPlan>[0];
 type CompilationPolicy = Parameters<PlanOptions['control']['issueCheckedClientCompiledInvocation']>[2];
 
 
@@ -49,8 +48,7 @@ test('publication phase dispatch preserves nominal owners and rejects invalid pr
 
 // Execute the actual dispatch arguments and plan-builder bodies. Core, Source
 // and invocation ports are explicit; no physical publication is claimed here.
-function capturedPublicationFixture(kind: 'multi' | 'keyed',
-  mode: 'managed' | 'malformed' | 'foreign' | 'legacy' = 'managed') {
+function capturedPublicationFixture(mode: 'managed' | 'malformed' | 'foreign' | 'legacy' = 'managed') {
   const prepared = {}, live = {}, compiled = {}, definition = {}, evidence = [{}, {}];
   const request = {};
   const acquired = {compiled, runDefinition: definition, compiledPlan: {identity: 'compiled'}, createdAt: 'start',
@@ -90,11 +88,8 @@ function capturedPublicationFixture(kind: 'multi' | 'keyed',
     },
     keyedLookupPublicationEvidence(original: unknown) {assert.equal(original, evidence[1]); return {logicalRelationCid: 'right', source: evidence[1]};},
   };
-  const name = kind === 'multi' ? 'acquiredMultiTaskPublicationPlan' : 'acquiredKeyedTaskPublicationPlan';
-  const build = kind === 'multi' ? acquiredMultiTaskPublicationPlan : acquiredKeyedTaskPublicationPlan;
-
-  const dispatchPath = kind === 'multi' ? './client-dispatch-owner.mjs' : './client-dispatch-source-acquisition.mjs';
-  const dispatch = readFileSync(new URL(dispatchPath, import.meta.url), 'utf8');
+  const name = 'acquiredKeyedTaskPublicationPlan';
+  const dispatch = readFileSync(new URL('./client-dispatch-source-acquisition.mjs', import.meta.url), 'utf8');
   const calls: CallExpression[] = [];
   function walk(node: unknown) {
     if (!node || typeof node !== 'object') return;
@@ -110,7 +105,7 @@ function capturedPublicationFixture(kind: 'multi' | 'keyed',
     held: {plan: acquired, managedRun}, sources: captures.map((captured, index) => ({captured, sourceEvidence: evidence[index]})),
     captured: captures[0], sourceEvidence: evidence[0], keyedObservation: {observation: evidence[1]},
     authorityScopeCid: 'authority', effectiveDataPolicyCid: 'policy', captureStartedAt: 'start', captureCompletedAt: 'end',
-    namespaceId: 'namespace', storeAuthorityCid: 'store', now: () => 'end', [name]: build};
+    namespaceId: 'namespace', storeAuthorityCid: 'store', now: () => 'end'};
   // Source wiring only: the caller's installed-run value must be the SAME
   // expression tested for absence. Runtime behavior below uses actual imports.
   const original = ((calls[0].arguments[0] as ObjectExpression).properties.find(p =>
@@ -120,25 +115,23 @@ function capturedPublicationFixture(kind: 'multi' | 'keyed',
     ((p as Property).key as Identifier)?.name === 'value') as Property | undefined)?.value;
   assert.equal(dispatch.slice(selected!.start, selected!.end), dispatch.slice((original!.test as BinaryExpression).left.start, (original!.test as BinaryExpression).left.end));
   // Only the publication ports reached by this Result-limit fixture are supplied.
-  return {run: () => build({...context,
+  return {run: () => acquiredKeyedTaskPublicationPlan({...context,
     publicationOriginal: managedRun === undefined ? undefined : {kind: 'installed_run', value: managedRun},
     now: () => '2026-11-19T00:00:00.000Z'} as unknown as PlanOptions), seen, vector, foreign};
 }
 
-for (const kind of ['multi', 'keyed'] as const) {
-  test(`${kind} Source dispatch preserves checked same-Run output limits and rejects invalid originals`, () => {
-    const original = capturedPublicationFixture(kind);
-    const plan = original.run();
-    assert.deepEqual(plan.outputLimits, Object.fromEntries(resultOutputLimitFields.map((name, index) => [name, original.vector[index]])));
-    assert.deepEqual(original.seen, {limits: 1, publication: 1});
-    const malformed = capturedPublicationFixture(kind, 'malformed');
-    assert.throws(malformed.run, /InvalidCheckedLocalPublicationLimits/);
-    assert.deepEqual(malformed.seen, {limits: 1, publication: 0});
-    const foreign = capturedPublicationFixture(kind, 'foreign');
-    assert.throws(foreign.run, error => error === foreign.foreign);
-    assert.deepEqual(foreign.seen, {limits: 1, publication: 0});
-    const legacy = capturedPublicationFixture(kind, 'legacy');
-    assert.deepEqual(legacy.run().outputLimits, localOutputLimits);
-    assert.deepEqual(legacy.seen, {limits: 0, publication: 1});
-  });
-}
+test('keyed Source dispatch preserves checked same-Run output limits and rejects invalid originals', () => {
+  const original = capturedPublicationFixture();
+  const plan = original.run();
+  assert.deepEqual(plan.outputLimits, Object.fromEntries(resultOutputLimitFields.map((name, index) => [name, original.vector[index]])));
+  assert.deepEqual(original.seen, {limits: 1, publication: 1});
+  const malformed = capturedPublicationFixture('malformed');
+  assert.throws(malformed.run, /InvalidCheckedLocalPublicationLimits/);
+  assert.deepEqual(malformed.seen, {limits: 1, publication: 0});
+  const foreign = capturedPublicationFixture('foreign');
+  assert.throws(foreign.run, error => error === foreign.foreign);
+  assert.deepEqual(foreign.seen, {limits: 1, publication: 0});
+  const legacy = capturedPublicationFixture('legacy');
+  assert.deepEqual(legacy.run().outputLimits, localOutputLimits);
+  assert.deepEqual(legacy.seen, {limits: 0, publication: 1});
+});

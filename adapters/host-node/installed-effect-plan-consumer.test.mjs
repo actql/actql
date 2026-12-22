@@ -12,10 +12,7 @@ import {snapshotClientRequest} from '@actql/client-wire';
 import {canonicalJson as canonicalValueJson} from '../../packages/sdk/host-port.mjs';
 import {prepareInstalledEffectManagedPlanRun, readInstalledEffectManagedPlanRun}
   from './installed-effect-managed-run.mjs';
-import {bindInstalledManagedSources} from './installed-managed-source.mjs';
 import {selectAcquiredEffectSources, selectAcquiredEffectPlanInputs} from './acquired-effect-sources.mjs';
-import {fixtureEffectCapturePorts, fixtureEffectInstallation} from './fixtures/acquired-effect-computation.fixture.mjs';
-import {openAcquiredEffectComputation} from './acquired-effect-computation.mjs';
 import {localContractLimits, openSourceFreeEffectComputation as openSourceFree} from './local-values-plan.mjs';
 import {prepareInstalledRowCaptureChild} from './installed-row-capture-cleanup.mjs';
 import {prepareInstalledEffectRequestChild} from './installed-effect-plan.mjs';
@@ -27,7 +24,6 @@ import {checkedRequestSnapshotPreparation, requestProgramCapacityRefusal}
   from './client-program-preparation.mjs';
 import {diagnosticObserver} from '../host-common/diagnostic-observer.mjs';
 import {createLocalSigningOriginalReader} from './local-checkpoint-answer.mjs';
-import {installNodeClientDispatchOwner} from './client-dispatch-owner.mjs';
 import {checked as checkedRuntime} from '../host-common/runtime-result.mjs';
 import {installUpdateTargetOriginals} from './installed-update-originals.mjs';
 import {originalUpdateTargetSelectionsCid, updateTargetSelectionMatchesRun}
@@ -38,54 +34,6 @@ import {definition as retainedRunDefinition} from './fixtures/original-plan-jour
 // Node owner/consumers, not actual Common funding, vendor work or normal support.
 const ok = value => ({$tag: 1, _0: value});
 const checked = result => {if (result.$tag !== 1) throw result._0; return result._0;};
-
-test('two whole Effect inputs retain distinct source slots on the same checked Compute task', () => {
-  const prepared = {}, request = {}, plan = {}, run = {};
-  const routes = [{}, {}], declarations = [{}, {}], providers = [{}, {}], acquisitions = [{}, {}], policies = [{}, {}];
-  const calls = [];
-  const adapters = [0, 1].map(index => Object.freeze({realizationKey: 'row-source-acquired',
-    ...fixtureEffectInstallation('row_fixture', 'row'),
-    admitsSource: ref => ref === `whole-${index}`,
-    prepare() {assert.fail('inert selection must not start a read');},
-    open() {assert.fail('inert selection must not start a read');},
-    managedEffectPlanSelection() {return Object.freeze({declaration: declarations[index], provider: providers[index], inputLimits: policies[index],
-      transferBytes: 11n, executionBytes: 13n});}}));
-  const moon = {
-    clientProgramEffectAcquisitionCount: () => 2,
-    clientProgramInstalledEffectCapturePorts: fixtureEffectCapturePorts,
-    clientProgramEffectDirectSourceCoordinates: actual => {assert.strictEqual(actual, prepared);
-      return ok([[0, 0, 0, 0], [0, 1, 1, 0]]);},
-    clientProgramInstalledEffectManagedPlanSourceCoordinates(actual, owner, identity) {
-      assert.strictEqual(actual, plan); assert.strictEqual(owner, prepared); assert.strictEqual(identity, request);
-      return ok([[0, 0, 0, 0], [0, 1, 1, 0]]);},
-    clientProgramSelectInstalledEffectSourceInput(actual, identity, stage, input) {
-      assert.strictEqual(actual, prepared); assert.strictEqual(identity, request); assert.equal(stage, 0);
-      calls.push(input); return ok(routes[input]);},
-    clientProgramSelectedSourceInputKind: () => 'whole-input',
-    clientProgramSelectedSourceInputRef: route => `whole-${routes.indexOf(route)}`,
-    clientProgramInstalledEffectManagedOperationPlan(actual, owner, identity) {
-      assert.strictEqual(actual, run); assert.strictEqual(owner, prepared); assert.strictEqual(identity, request);return ok(plan);},
-    clientProgramInstalledEffectManagedPlanWholeSource(actual, index) {
-      assert.strictEqual(actual, plan);return ok({_0: routes[index], _1: acquisitions[index], _2: providers[index]});},
-    clientProgramWholeSourceFacts: acquisition => [`whole-${acquisitions.indexOf(acquisition)}`],
-    clientProgramInstalledEffectRowSourceInputPrepare(declaration, provider, policy) {
-      const index = declarations.indexOf(declaration);assert(index >= 0);
-      assert.strictEqual(provider, providers[index]);assert.strictEqual(policy, policies[index]);
-      return ok({declaration, provider, policy});
-    },
-    clientProgramEffectPrepareLocalQueryRequirement() {assert.fail('a whole input cannot become a Query');},
-    clientProgramInstalledEffectManagedPlanSource() {assert.fail('a whole input has no Query requirement');},
-  };
-  const options = {moon, preparedEffect: prepared, requestIdentity: request, sourceProfile: {sources: adapters}};
-  const inputs = selectAcquiredEffectPlanInputs(options);
-  assert.deepEqual(inputs.inputs, declarations.map((declaration, index) => ({declaration, provider: providers[index], policy: policies[index]})));
-  const sources = selectAcquiredEffectSources({...options, managedPlan: plan, managedRun: run});
-  assert.deepEqual(calls, [0, 1, 0, 1]);
-  assert.deepEqual(sources.map(value => value.occurrence), [{stage: 0, input: 0, task: 0},
-    {stage: 0, input: 1, task: 1, computeTask: 0}]);
-  assert.deepEqual(sources.map(value => value.sourceKind), ['whole-input', 'whole-input']);
-  assert.strictEqual(sources[0].adapter, adapters[0]); assert.strictEqual(sources[1].adapter, adapters[1]);
-});
 
 test('Effect source coordinates refuse missing, foreign, duplicate and malformed originals before adapter selection', () => {
   const prepared = {}, request = {}, original = new Error('Original coordinate refusal');
@@ -146,82 +94,6 @@ test('Effect preadmission selects the checked Source without preparing its Query
   assert.strictEqual(selected[0].adapter, adapter); assert.equal(selections, 1);
 });
 
-test('Effect managed native and row Sources borrow the same current Plan in either order', () => {
-  for (const keys of [['duckdb-acquired', 'row-source-acquired'], ['row-source-acquired', 'duckdb-acquired']]) {
-    const prepared = {}, request = {}, parent = {}, plan = {}, calls = [];
-    const requirements = [{ref: 'source-0'}, {ref: 'source-1'}];
-    const sources = keys.map((realizationKey, index) => ({realizationKey,
-      ...fixtureEffectInstallation(`source_${index}`, realizationKey === 'duckdb-acquired' ? 'native_query' : 'row'),
-      admitsSource: ref => ref === requirements[index].ref, prepare() {}, open() {}}));
-    const moon = {clientProgramEffectAcquisitionCount: () => 2,
-      clientProgramInstalledEffectCapturePorts: fixtureEffectCapturePorts,
-    clientProgramEffectDirectSourceCoordinates: () => ({$tag: 1, _0: [[0, 0, 0, 0], [1, 0, 1, 1]]}),
-      clientProgramInstalledEffectManagedPlanSourceCoordinates(actual, owner, identity) {
-        assert.strictEqual(actual, plan); assert.strictEqual(owner, prepared); assert.strictEqual(identity, request);
-        return ok([[0, 0, 0, 0], [1, 0, 1, 1]]);},
-      clientProgramSelectInstalledEffectSourceInput(p, r, task, input) {
-        assert.strictEqual(p, prepared); assert.strictEqual(r, request); assert.equal(input, 0);
-        calls.push(`request-${task}`); return ok(task);
-      }, clientProgramSelectedSourceInputKind: () => 'query',
-      clientProgramSelectedSourceInputRef: task => requirements[task].ref,
-      clientProgramQueryRequirementSourceRef: requirement => requirement.ref,
-      clientProgramInstalledEffectManagedOperationPlan(run, p, r) {
-        assert.strictEqual(run, parent); assert.strictEqual(p, prepared); assert.strictEqual(r, request);
-        calls.push('current-plan'); return ok(plan);
-      }, clientProgramInstalledEffectManagedDuckDBCapture(run, p, r, task) {
-        assert.strictEqual(run, parent); assert.strictEqual(p, prepared); assert.strictEqual(r, request);
-        assert.equal(keys[task], 'duckdb-acquired'); calls.push(`native-${task}`);
-        return ok({_0: requirements[task], _1: {}});
-      }, clientProgramInstalledEffectManagedPlanSource(original, task) {
-        assert.strictEqual(original, plan); assert.equal(keys[task], 'row-source-acquired');
-        calls.push(`row-${task}`); return ok({_0: {}, _1: requirements[task], _2: {}, _3: {}});
-      }, clientProgramEffectPrepareLocalQueryRequirement() {assert.fail('never reconstruct the admitted Query');},
-    };
-    const selected = selectAcquiredEffectSources({moon, preparedEffect: prepared, requestIdentity: request,
-      managedPlan: plan, managedRun: parent, sourceProfile: {sources}});
-    assert.strictEqual(selected[0].adapter, sources[0]); assert.strictEqual(selected[1].adapter, sources[1]);
-    assert.deepEqual(calls, keys.flatMap((key, task) => [`request-${task}`, 'current-plan',
-      `${key === 'duckdb-acquired' ? 'native' : 'row'}-${task}`]));
-  }
-});
-
-test('Effect managed native selection preserves original current and foreign refusals', () => {
-  const prepared = {}, request = {}, parent = {}, plan = {}, currentFailure = new Error('original-current-refusal');
-  const nativeFailure = new Error('original-native-refusal');
-  const adapter = {realizationKey: 'duckdb-acquired', ...fixtureEffectInstallation('native_fixture', 'native_query'),
-    admitsSource: ref => ref === 'source', prepare() {}, open() {}};
-  let current = plan, requirement = {ref: 'source'}, nativeCalls = 0, refuseNative = false;
-  const moon = {clientProgramEffectAcquisitionCount: () => 1,
-    clientProgramInstalledEffectCapturePorts: fixtureEffectCapturePorts,
-    clientProgramEffectDirectSourceCoordinates: () => ({$tag: 1, _0: [[0, 0, 0, 0]]}),
-    clientProgramInstalledEffectManagedPlanSourceCoordinates(actual, owner, identity) {
-      assert.strictEqual(actual, plan); assert.strictEqual(owner, prepared); assert.strictEqual(identity, request);
-      return ok([[0, 0, 0, 0]]);},
-    clientProgramSelectInstalledEffectSourceInput: () => ok({}),
-    clientProgramSelectedSourceInputKind: () => 'query', clientProgramSelectedSourceInputRef: () => 'source',
-    clientProgramQueryRequirementSourceRef: value => value.ref,
-    clientProgramInstalledEffectManagedOperationPlan(run, p, r) {
-      assert.strictEqual(run, parent); assert.strictEqual(p, prepared); assert.strictEqual(r, request);
-      return current === currentFailure ? {$tag: 0, _0: currentFailure} : ok(current);
-    }, clientProgramInstalledEffectManagedDuckDBCapture(run, p, r, task) {
-      assert.strictEqual(run, parent); assert.strictEqual(p, prepared); assert.strictEqual(r, request); assert.equal(task, 0);
-      nativeCalls++; return refuseNative ? {$tag: 0, _0: nativeFailure} : ok({_0: requirement, _1: {}});
-    }, clientProgramInstalledEffectManagedPlanSource() {assert.fail('a native capture has no row-backed substitute');},
-  };
-  const options = {moon, preparedEffect: prepared, requestIdentity: request,
-    managedPlan: plan, managedRun: parent, sourceProfile: adapter};
-  current = currentFailure;
-  assert.throws(() => selectAcquiredEffectSources(options), error => error.cause === currentFailure);
-  current = {};
-  assert.throws(() => selectAcquiredEffectSources(options), /ForeignInstalledEffectManagedRun/);
-  assert.equal(nativeCalls, 0, 'foreign/current refusal precedes native capture access');
-  current = plan; refuseNative = true;
-  assert.throws(() => selectAcquiredEffectSources(options), error => error.cause === nativeFailure);
-  refuseNative = false; requirement = {ref: 'foreign-source'};
-  assert.throws(() => selectAcquiredEffectSources(options), /ForeignInstalledEffectManagedRun/);
-  assert.equal(nativeCalls, 2);
-});
-
 test('Effect native Source inputs retain complete physical bounds and each original mixed occurrence', () => {
   const prepared = {}, request = {}, declaration = {}, provider = {}, rowInput = {}, nativeInput = {};
   const contracts = Object.freeze(['original-query', 'original-evidence']);
@@ -260,54 +132,6 @@ test('Effect native Source inputs retain complete physical bounds and each origi
   assert.deepEqual(result.transferBytes, [19n, 37n]); assert.deepEqual(result.executionBytes, [23n, 109n]);
   assert.equal(result.declarations, undefined); assert.equal(result.providers, undefined);
   assert(Object.isFrozen(result)); assert(Object.isFrozen(result.inputs));
-});
-
-test('retained mixed Effect Sources select original Requests without a Row-only Plan getter', async () => {
-  const prepared = {}, request = {}, parent = {}, plan = {}, selections = [{}, {}], calls = [];
-  const refs = ['source:native', 'source:row'];
-  const sources = refs.map((ref, task) => ({
-    realizationKey: ['duckdb-acquired', 'row-source-acquired'][task],
-    ...fixtureEffectInstallation(`source_${task}`, task === 0 ? 'native_query' : 'row'),
-    admitsSource: actual => actual === ref,
-    managedCaptureCapacity() {}, ledgerCapacity() {return {};},
-    async prepare(facts) {
-      assert.strictEqual(this, sources[task]);
-      assert.strictEqual(facts.preparedEffect, prepared);
-      assert.strictEqual(facts.requestIdentity, request);
-      assert.strictEqual(facts.managedRun, parent);
-      assert.deepEqual(facts.occurrence, {stage: task, input: 0, task});
-      calls.push(`prepare-${task}`);
-      return selections[task];
-    }, open() {},
-  }));
-  const profile = bindInstalledManagedSources({sources}, actual => {
-    assert.strictEqual(actual, prepared); return parent;
-  });
-  const moon = {clientProgramEffectAcquisitionCount: () => 2,
-    clientProgramInstalledEffectCapturePorts: fixtureEffectCapturePorts,
-    clientProgramEffectDirectSourceCoordinates: () => ({$tag: 1, _0: [[0, 0, 0, 0], [1, 0, 1, 1]]}),
-    clientProgramInstalledEffectManagedPlanSourceCoordinates(actual, owner, identity) {
-      assert.strictEqual(actual, plan); assert.strictEqual(owner, prepared); assert.strictEqual(identity, request);
-      return ok([[0, 0, 0, 0], [1, 0, 1, 1]]);},
-    clientProgramSelectInstalledEffectSourceInput(p, r, task, input) {
-      assert.strictEqual(this, moon); assert.strictEqual(p, prepared); assert.strictEqual(r, request);
-      assert.equal(input, 0); calls.push(`select-${task}`); return ok(selections[task]);
-    },
-    clientProgramSelectedSourceInputKind: () => 'query',
-    clientProgramSelectedSourceInputRef: selection => refs[selections.indexOf(selection)],
-    clientProgramInstalledEffectManagedPlanSource() {assert.fail('Native capture is not a Row capture');},
-    clientProgramEffectPrepareLocalQueryRequirement() {assert.fail('No second Query construction');},
-  };
-  const selected = selectAcquiredEffectSources({moon, preparedEffect: prepared,
-    requestIdentity: request, managedPlan: plan, sourceProfile: profile});
-  for (const {adapter, occurrence} of selected) {
-    assert.strictEqual(await adapter.prepare({preparedEffect: prepared, requestIdentity: request, occurrence}),
-      selections[occurrence.task]);
-  }
-  assert.deepEqual(calls, ['select-0', 'select-1', 'prepare-0', 'prepare-1']);
-  moon.clientProgramSelectedSourceInputKind = () => 'values';
-  assert.throws(() => selectAcquiredEffectSources({moon, preparedEffect: prepared,
-    requestIdentity: request, managedPlan: plan, sourceProfile: profile}), /UnsupportedEffectSourceRealization/);
 });
 
 test('Effect native Source selection refuses foreign or incomplete originals without row fallback', () => {
@@ -435,32 +259,6 @@ test('Effect failed original Request adoption cannot retry through independent a
   assert.deepEqual(f.calls, ['select']);
 });
 
-test('Source selection and preparation borrow the same retained Effect plan and managed parent', async () => {
-  const prepared = {}, parent = {}, plan = {}, requirement = {}, sourcePrepared = {}, calls = [];
-  const source = {realizationKey: 'row-source-acquired', admitsSource: ref => ref === 'source',
-    managedCaptureCapacity() {}, ledgerCapacity() {return {capacity: {}, transferBytes: 1n, executionBytes: 1n};},
-    async prepare(facts) {
-      assert.strictEqual(this, source); assert.strictEqual(facts.preparedEffect, prepared);
-      assert.strictEqual(facts.managedRun, parent); calls.push('prepare'); return sourcePrepared;
-    }, open() {},
-  };
-  const profile = bindInstalledManagedSources(source, original => {
-    assert.strictEqual(original, prepared); return parent;
-  });
-  const moon = {clientProgramEffectAcquisitionCount: () => 1,
-    clientProgramEffectDirectSourceCoordinates: () => ({$tag: 1, _0: [[0, 0, 0, 0]]}),
-    clientProgramInstalledEffectManagedPlanSource(original, slot) {
-      assert.strictEqual(original, plan); assert.equal(slot, 0); calls.push('plan-source');
-      return ok({_0: {}, _1: requirement, _2: {}, _3: {}});
-    }, clientProgramQueryRequirementSourceRef(value) {assert.strictEqual(value, requirement); return 'source';},
-    clientProgramEffectPrepareLocalQueryRequirement() {assert.fail('must not reconstruct the requirement');}};
-  const selected = selectAcquiredEffectSources({moon, preparedEffect: prepared, sourceProfile: profile, managedPlan: plan});
-  assert.equal(selected.length, 1);
-  assert.strictEqual(await selected[0].adapter.prepare({preparedEffect: prepared}), sourcePrepared);
-  assert.strictEqual(profile.ledgerCapacity(sourcePrepared).managedRun, parent);
-  assert.deepEqual(calls, ['plan-source', 'prepare']);
-});
-
 test('source-free Effect open consumes its original planned parent without old Host constructors', () => {
   const managedRun = {}, prepared = {}, identity = {}, owner = {}, host = {}, calls = [];
   const moon = {clientProgramInstalledEffectManagedRunCheck(parent, p, request) {
@@ -473,18 +271,6 @@ test('source-free Effect open consumes its original planned parent without old H
   assert.strictEqual(openSourceFree({moon, managedRun, facts: {prepared, identity, owner}}), host);
   assert.deepEqual(calls, ['current', 'same-plan-open']);
   assert.throws(() => openSourceFree({moon, facts: {prepared, identity, owner}}), /InstalledEffectPlanUnavailable/);
-});
-
-test('an unadmitted acquired Effect refuses before Source selection, preparation or physical read', async () => {
-  let custody, selected = 0;
-  await assert.rejects(openAcquiredEffectComputation({
-    moon: {clientProgramEffectAcquisitionCount: () => 1,
-    clientProgramEffectDirectSourceCoordinates: () => ({$tag: 1, _0: [[0, 0, 0, 0]]}), clientProgramEffectSerializationOccurrences: () => []},
-    acquired: {prepared: {}}, sourceProfile: {admitsSource() {selected++;}, prepare() {selected++;}, open() {selected++;}},
-    retainComputationOwner(value) {custody = value;},
-  }), /InstalledEffectPlanUnavailable/);
-  assert.equal(selected, 0); assert.equal(custody.cleanupPending(), true);
-  await custody.close(); assert.equal(await custody.cleanup(), true);
 });
 
 test('an original planned Resource read never substitutes for the provider Credential grant', async () => {
@@ -769,25 +555,6 @@ test('recovered Effect retains its Owner before a reentrant constructor cleanup 
   assert.equal(f.closed, false); assert.equal(f.owner.cleanupPending(), true);
   assert.equal(await f.owner.cleanup(), true);
   assert.deepEqual(f.events, ['read claims']);
-});
-
-
-test('recovered Effect existing Site custody waits for the same operation child before capture resources', async () => {
-  const site = readFileSync(new URL('./installed-effect-site.mjs', import.meta.url), 'utf8');
-  const node = parse(site, {ecmaVersion: 'latest', sourceType: 'module'}).body
-    .find(node => node.type === 'FunctionDeclaration' && node.id.name === 'cleanupCustody');
-  assert(node);
-  const make = new Function('fail', 'return ' + site.slice(node.start, node.end))(
-    code => {throw Object.assign(new Error(code), {code});});
-  const f = recoveredPhysicalFixture({pending: true}), stage = f.begin(); await f.operate();
-  const custody = make(); let captureClose = 0;
-  custody.attach(stage); custody.attachPhysical(f.owner);
-  custody.retainRecoveryResources({close() {captureClose++; return true;}, status: () => ({pending: true})});
-  await custody.close(); assert.equal(await custody.cleanup(), false);
-  assert.equal(captureClose, 0); assert.equal(f.closed, false);
-  f.allowClose(); assert.equal(await custody.cleanup(), true);
-  assert.equal(captureClose, 1); assert.equal(custody.cleanupPending(), false);
-  assert.equal(f.events.filter(event => event === 'read claims').length, 1);
 });
 
 test('recovered Effect stored-response projection keeps its owner until the same await settles', async () => {
@@ -1184,29 +951,6 @@ test('retained manager fences same-original retirement before native decode', ()
   const f = retainedRequestManagerFixture({reentry: true});
   assert.throws(() => f.view.retainRequestInput(f.request, f.intent), {code: 'ForeignInstalledSourceProducer'});
   assert.deepEqual(f.calls, ['open-parent', 'retain-original', 'original-cleanup', 'producer-return']);
-});
-
-test('dispatch diagnostics preserve typed refusal without retrying its Run', async () => {
-  const observations = [];
-  let cause;
-  try {checkedRuntime({$tag: 0, _0: {$tag: 10, _0: 6}});} catch (error) {cause = error;}
-  assert.equal(cause.code, 'MoonBitHostFailure');
-  const dispatcher = installNodeClientDispatchOwner({observed(event, detail) {
-    if (event === 'dispatch_failed') observations.push(detail);
-  }});
-  const ref = {runDefinitionCid: 'original-run'}; let starts = 0;
-  const stopped = [];
-  const operation = dispatcher.track(ref, {run() {starts++; throw cause;},
-    observeStopped: value => stopped.push(value)});
-  await assert.rejects(operation, error => error === cause);
-  await dispatcher.drain();
-  assert.equal(starts, 1);
-  assert.equal(observations.length, 1);
-  assert.equal(observations[0].primaryCode, cause.code);
-  assert.equal(observations[0].issueTag, 10);
-  assert.equal(observations[0].nestedIssueTag, 6);
-  assert.equal(dispatcher.operation(ref), undefined);
-  assert.deepEqual(stopped, [], 'restoration refused before any physical work was admitted');
 });
 
 test('retained Plan lookup keeps partial failure and fences original retirement without a new selection', async () => {
