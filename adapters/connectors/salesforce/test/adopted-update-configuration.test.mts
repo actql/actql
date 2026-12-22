@@ -11,7 +11,8 @@ import {runtimeField} from '../../../host-common/compiler-binding.generated.mjs'
 import {canonicalJson} from '../../../host-node/local-account-config.mjs';
 import {createInstalledLoaderParent} from '../../../host-node/fixtures/installed-loader-parent.fixture.mjs';
 import {loadInstalledEffect, publishInstalledEffectProfile} from '../../../host-node/installed-effect.mjs';
-import {installedEffectRegisteredCatalogRecipe} from '../../../host-node/installed-effect-recipe.mjs';
+import {captureInstalledEffectPlanRecipe, installedEffectRecipeForControlEntryLimit,
+  installedEffectRegisteredCatalogRecipe, selectInstalledEffectCredentialOperation} from '../../../host-node/installed-effect-recipe.mjs';
 import {installedRowCredentialOperationSite} from '../../../host-node/installed-row-source.mjs';
 import {installedRowEffectAdoptedMappingAccess, installedRowEffectMappingAccess} from
   '../../../host-node/installed-row-effect.mjs';
@@ -167,15 +168,41 @@ test('registered Update retains the constructed request against the saved dispat
   assert.equal(installedEffectRegisteredCatalogRecipe(moon, recipes.update, catalogCreate), false);
   const create = recipes.create;
   assert.ok(create?.credentialOperations);
-  for (const phase of ['capture-describe', 'resume-describe', 'write']) {
-    assert.equal(installedEffectRegisteredCatalogRecipe(moon, {...create,
-      credentialOperations: create.credentialOperations.filter(slot => slot.phase !== phase)}, catalogCreate), false);
-  }
-  for (const phase of ['capture-describe', 'capture-target', 'resume-describe', 'resume-target', 'write']) {
-    const incomplete: Parameters<typeof installedEffectRegisteredCatalogRecipe>[1] = {...recipe,
-      credentialOperations: recipe.credentialOperations.filter(slot => slot.phase !== phase)};
-    assert.equal(installedEffectRegisteredCatalogRecipe(moon, incomplete, operations), false);
-  }
+  const maxOperations = (original: typeof recipe) => original.memberOperations.length + original.rowOperations.length;
+  const checkMissingPhases = (original: typeof recipe, expected: Parameters<typeof installedEffectRegisteredCatalogRecipe>[2], phases: readonly string[]) => {
+    for (const phase of phases) {
+      const incomplete = Object.freeze({...original,
+        credentialOperations: Object.freeze(original.credentialOperations!.filter(slot => slot.phase !== phase))});
+      assert.equal(installedEffectRegisteredCatalogRecipe(moon, incomplete, expected), false);
+      if (phase === 'write') {
+        assert.throws(() => captureInstalledEffectPlanRecipe(moon, incomplete, maxOperations(original)),
+          {code: 'InvalidInstalledEffectPlanRecipe'});
+      } else {
+        const admitted = captureInstalledEffectPlanRecipe(moon, incomplete, maxOperations(original));
+        assert.equal(installedEffectRegisteredCatalogRecipe(moon, admitted, expected), false);
+      }
+    }
+  };
+  checkMissingPhases(create, catalogCreate, ['capture-describe', 'resume-describe', 'write']);
+  checkMissingPhases(recipe, operations, ['capture-describe', 'capture-target', 'resume-describe', 'resume-target', 'write']);
+  const codec = recipe.savedControlCodec;
+  assert.ok(codec);
+  const fallback = installedEffectRecipeForControlEntryLimit(recipe, codec.maxEntryBytes + 1);
+  assert.ok(fallback);
+  assert.notEqual(fallback, recipe);
+  assert.equal(fallback.controlsPerRow, codec.fallbackCapacity);
+  assert.equal(installedEffectRegisteredCatalogRecipe(moon, fallback, operations), true);
+  assert.equal(installedEffectRegisteredCatalogRecipe(moon, {...recipe}, operations), false);
+  const resumeTarget = selectInstalledEffectCredentialOperation(moon, recipe, 'resume-target');
+  assert.ok(resumeTarget?.responseExtent);
+  assert.equal(selectInstalledEffectCredentialOperation(moon, fallback, 'resume-target'), resumeTarget);
+  const reinstated = captureInstalledEffectPlanRecipe(moon, fallback, maxOperations(fallback));
+  assert.equal(installedEffectRegisteredCatalogRecipe(moon, reinstated, operations), true);
+  assert.equal(reinstated.controlsPerRow, codec.fallbackCapacity);
+  assert.equal(selectInstalledEffectCredentialOperation(moon, reinstated, 'resume-target')?.responseExtent,
+    resumeTarget.responseExtent);
+  assert.throws(() => captureInstalledEffectPlanRecipe(moon, fallback, maxOperations(fallback) - 1),
+    {code: 'InvalidInstalledEffectPlanRecipe'});
   assert.equal(installedEffectRegisteredCatalogRecipe(moon, recipe, {...operations, describe: operations.write}), false);
   const inputExtent = recipe.recoveryConstruction?.inputExtent;
   assert.equal(typeof inputExtent, 'function');

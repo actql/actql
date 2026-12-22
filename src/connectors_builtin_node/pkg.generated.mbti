@@ -262,7 +262,7 @@ pub fn client_check_node_submitted_restart_census(@journal.ReadRows, Int32, Doub
 
 pub fn client_check_node_values_publication(@run_publication.PublicationPublisherPort, @run_publication.PublicationContract, @run_publication.PublicationContract, String, String, @run_publication.PublicationContract?) -> Result[Unit, @run_publication.PublicationPublisherIssue]
 
-pub fn client_check_registered_catalog_effect_recipe(@effect_recipe.JsEffectRecipeValue, String, String?, String?, String?) -> Bool
+pub fn client_check_registered_catalog_effect_recipe(@effect_recipe.AdmittedEffectRecipe, String, String?, String?, String?) -> Bool
 
 pub fn client_claim_node_effect_resume(@journal.Journal, ClientNodeEffectResumeInput, ClientNodeEffectJournalAccess, () -> Int64) -> @run_publication_host.ClientConfiguredEffectResumeStep
 
@@ -7164,9 +7164,9 @@ pub fn client_seal_node_payload_file(NodePayloadFileLoan) -> String
 
 pub fn client_select_authenticated_node_submission_epoch_clock(@run_publication_host.ClientSubmissionEpochCustody, String, String, Double, Double, @run_publication_host.ClientNodeSubmissionEpochClock?, (String, Bytes) -> Bool) -> Result[(@run_publication_host.ClientNodeSubmissionEpochClock, Double, Double, Double, Double, String), String]
 
-pub fn client_select_installed_effect_credential_operation(FixedArray[JsInstalledEffectCredentialOperation], String, String?) -> JsInstalledEffectCredentialOperation
+pub fn client_select_installed_effect_credential_operation(@effect_recipe.AdmittedEffectRecipe, String, String?) -> @effect_recipe.JsEffectRecipeValue
 
-pub fn client_select_installed_effect_write_branch(FixedArray[JsInstalledEffectCredentialOperation], String, JsInstalledEffectWritePreview, () -> JsInstalledEffectCredentialOperation) -> JsInstalledEffectCredentialOperation
+pub fn client_select_installed_effect_write_branch(@effect_recipe.AdmittedEffectRecipe, String, JsInstalledEffectWritePreview, () -> @effect_recipe.JsEffectRecipeValue) -> @effect_recipe.JsEffectRecipeValue
 
 pub fn client_select_local_node_publication_clock(String, String?) -> Result[(@run_publication_host.ClientLocalNodePublicationClock, String, String, String, String), Unit]
 
@@ -10676,9 +10676,6 @@ pub type JsEffectTargetDecision
 
 #external
 pub type JsEffectTargetMember
-
-#external
-pub type JsInstalledEffectCredentialOperation
 
 #external
 pub type JsInstalledEffectWritePreview

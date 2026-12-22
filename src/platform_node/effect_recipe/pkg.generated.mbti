@@ -4,9 +4,34 @@ package "actql/actql/platform_node/effect_recipe"
 // Values
 pub fn admit(JsEffectRecipeValue, JsEffectRecipeValue, Double, Double, JsEffectRecipeHost) -> JsEffectRecipeValue
 
+pub fn effect_credential_phase(String) -> EffectCredentialPhase?
+
 // Errors
 
 // Types and methods
+pub struct AdmittedEffectRecipe {
+  // private fields
+}
+pub fn AdmittedEffectRecipe::credential(Self, EffectCredentialPhase, String?) -> JsEffectRecipeValue?
+pub fn AdmittedEffectRecipe::matches_registered_catalog(Self, String, String?, String?, String?) -> Bool
+
+#derive(Eq, Hash)
+pub(all) enum EffectCredentialPhase {
+  CaptureDescribe
+  ApplyDescribe
+  ResumeDescribe
+  CaptureTarget
+  ApplyTarget
+  ResumeTarget
+  CaptureCheck
+  ApplyCheck
+  ResumeCheck
+  WriteCheck
+  Write
+  ApplyConfirm
+  ResumeConfirm
+}
+
 #external
 pub type JsEffectRecipeHost
 

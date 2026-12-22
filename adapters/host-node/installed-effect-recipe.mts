@@ -21,7 +21,7 @@ type CredentialOperation = Readonly<{
 type OwnedReadOperation = Readonly<{phase: string; operationIndex: number}>;
 type PhysicalWrite = Readonly<{operationIndex: number; transferBytes: bigint;
   inputExtent?: (bytes: number, requestUnits: number) => unknown}>;
-export type InstalledEffectPlanRecipe = Readonly<{
+type RecipeProjection = Readonly<{
   memberOperations: readonly Operation[];
   rowOperations: readonly Operation[];
   controlsPerRow?: object;
@@ -37,6 +37,30 @@ export type InstalledEffectPlanRecipe = Readonly<{
   ownedReadOperations?: readonly OwnedReadOperation[];
   physicalWrite?: PhysicalWrite;
 }>;
+
+declare const recipeOriginal: unique symbol;
+type RecipeOriginal = Readonly<{[recipeOriginal]: never}>;
+export type InstalledEffectRecipeAdmission = readonly [RecipeProjection, RecipeOriginal];
+
+// The physical projection keeps its admitted original through the funded
+// control fallback. A spread used for new input must pass recipe admission.
+class RecipeOwner {
+  #original: RecipeOriginal;
+  constructor(original: RecipeOriginal) { this.#original = original; }
+
+  static original(value: unknown): RecipeOriginal | undefined {
+    return typeof value === 'object' && value !== null && #original in value ? value.#original : undefined;
+  }
+}
+
+export type InstalledEffectPlanRecipe = RecipeProjection & RecipeOwner;
+
+function retainRecipe(projection: RecipeProjection, original: RecipeOriginal, controlsPerRow?: object): InstalledEffectPlanRecipe {
+  const recipe = Object.assign(new RecipeOwner(original), projection);
+  if (controlsPerRow !== undefined) Object.defineProperty(recipe, 'controlsPerRow', {value: controlsPerRow, enumerable: true});
+  Object.freeze(recipe);
+  return recipe;
+}
 
 const fail: (code: string) => never = code => {throw Object.assign(new Error(code), {code});};
 const text = (value: unknown): value is string => typeof value === 'string' && value.length > 0;
@@ -61,39 +85,43 @@ const recipeHost = Object.freeze({
 export function captureInstalledEffectPlanRecipe(moon: object, recipe: object, maxOperations: number): InstalledEffectPlanRecipe;
 export function captureInstalledEffectPlanRecipe(moon: object, recipe: unknown, maxOperations: number): InstalledEffectPlanRecipe | undefined;
 export function captureInstalledEffectPlanRecipe(moon: object, recipe: unknown, maxOperations: number): InstalledEffectPlanRecipe | undefined {
-  return (moon as RecipeAdmissionRuntime).clientAdmitInstalledEffectRecipe(recipe, maxOperations,
+  const admitted = (moon as RecipeAdmissionRuntime).clientAdmitInstalledEffectRecipe(recipe, maxOperations,
     effectLedgerImplementationBounds.maxEntryBytes, effectLedgerImplementationBounds.maxResponseBytes, recipeHost);
+  return admitted === undefined ? undefined : retainRecipe(...admitted);
 }
 
 type WriteBranchPreview = Readonly<{before?: Readonly<{state: string}>; target_guard?: Readonly<{state: string}>}>;
 
 type RecipeSelectionRuntime = Readonly<{
-  clientCheckRegisteredCatalogEffectRecipe(recipe: InstalledEffectPlanRecipe, write: string,
+  clientCheckRegisteredCatalogEffectRecipe(recipe: RecipeOriginal, write: string,
     describe: string | undefined, target: string | undefined, targetSlot: string | undefined): boolean;
-  clientSelectInstalledEffectCredentialOperation(operations: readonly CredentialOperation[],
+  clientSelectInstalledEffectCredentialOperation(recipe: RecipeOriginal,
     phase: string, slot?: string): CredentialOperation | undefined;
-  clientSelectInstalledEffectWriteBranch(operations: readonly CredentialOperation[],
+  clientSelectInstalledEffectWriteBranch(recipe: RecipeOriginal,
     kind: string, preview: WriteBranchPreview | undefined, refuse: () => never): CredentialOperation | undefined;
 }>;
 
 export function selectInstalledEffectCredentialOperation(moon: object, recipe: InstalledEffectPlanRecipe | undefined,
   phase: string, slot?: string): CredentialOperation | undefined {
-  const operations = recipe?.credentialOperations;
-  return operations && (moon as RecipeSelectionRuntime)
-    .clientSelectInstalledEffectCredentialOperation(operations, phase, slot);
+  if (recipe?.credentialOperations === undefined) return undefined;
+  const original = RecipeOwner.original(recipe);
+  return original && (moon as RecipeSelectionRuntime)
+    .clientSelectInstalledEffectCredentialOperation(original, phase, slot);
 }
 
-export function installedEffectRegisteredCatalogRecipe(moon: object, recipe: InstalledEffectPlanRecipe | undefined,
+export function installedEffectRegisteredCatalogRecipe(moon: object, recipe: RecipeProjection | undefined,
   {write, describe, target, targetSlot}: Readonly<{describe?: string; target?: string; targetSlot?: string; write: string}>) {
-  return recipe !== undefined && (moon as RecipeSelectionRuntime)
-    .clientCheckRegisteredCatalogEffectRecipe(recipe, write, describe, target, targetSlot);
+  const original = RecipeOwner.original(recipe);
+  return original !== undefined && (moon as RecipeSelectionRuntime)
+    .clientCheckRegisteredCatalogEffectRecipe(original, write, describe, target, targetSlot);
 }
 
 export function selectInstalledEffectWriteBranch(moon: object, recipe: InstalledEffectPlanRecipe | undefined,
   kind: string, previewRow: WriteBranchPreview | undefined): CredentialOperation | undefined {
-  const operations = recipe?.credentialOperations;
-  return operations && (moon as RecipeSelectionRuntime).clientSelectInstalledEffectWriteBranch(
-    operations, kind, previewRow, () => fail('InvalidInstalledEffectWriteBranch'));
+  if (recipe?.credentialOperations === undefined) return undefined;
+  const original = RecipeOwner.original(recipe);
+  return original && (moon as RecipeSelectionRuntime).clientSelectInstalledEffectWriteBranch(
+    original, kind, previewRow, () => fail('InvalidInstalledEffectWriteBranch'));
 }
 
 // A composed generic owner keeps its original codec and full control quote.
@@ -108,7 +136,9 @@ export function installedEffectSavedControlResponseLimit(recipes: readonly (Inst
 export function installedEffectRecipeForControlEntryLimit(recipe: InstalledEffectPlanRecipe | undefined, maxEntryBytes: number,
   maxResponseBytes: number = effectLedgerImplementationBounds.maxResponseBytes): InstalledEffectPlanRecipe | undefined {
   const codec = recipe?.savedControlCodec;
-  return codec !== undefined && (maxEntryBytes > codec.maxEntryBytes ||
-    maxResponseBytes > (codec.maxResponseBytes ?? effectLedgerImplementationBounds.maxResponseBytes))
-    ? Object.freeze({...recipe!, controlsPerRow: recipe!.savedControlCodec!.fallbackCapacity}) : recipe;
+  if (recipe === undefined || codec === undefined || !(maxEntryBytes > codec.maxEntryBytes ||
+      maxResponseBytes > (codec.maxResponseBytes ?? effectLedgerImplementationBounds.maxResponseBytes))) return recipe;
+  const original = RecipeOwner.original(recipe);
+  if (original === undefined) return fail('InvalidInstalledEffectPlanRecipe');
+  return retainRecipe(recipe, original, codec.fallbackCapacity);
 }

@@ -430,6 +430,7 @@ fn admit_effect_recipe_credentials(
   capture : AdmittedEffectConstruction?,
   recovery : AdmittedEffectConstruction?,
   footprint : AdmittedEffectConstruction?,
+  admitted : Array[AdmittedEffectCredential],
 ) -> JsEffectRecipeValue raise EffectRecipeAdmissionIssue {
   guard parent.has("credentialOperations") else {
     return JsEffectRecipeValue::undefined()
@@ -444,8 +445,8 @@ fn admit_effect_recipe_credentials(
       members.length() + rows.length()
     },
   )
-  let phases : Map[String, Bool] = Map([])
-  let slots : Set[String] = Set([])
+  let phases : Map[EffectCredentialPhase, Bool] = Map([])
+  let slots : Set[(EffectCredentialPhase, String)] = Set([])
   let indexes : Set[String] = Set([])
   reserve_effect_recipe_index(indexes, "row:", request)
   reserve_effect_recipe_index(indexes, "row:", finalization)
@@ -466,27 +467,23 @@ fn admit_effect_recipe_credentials(
       ],
     )
     let phase_value = entry.field("phase")
-    require_effect_recipe(phase_value.is_string())
-    let phase = phase_value.string()
-    let describe = match phase {
-      "capture-describe" | "apply-describe" | "resume-describe" => true
-      _ => false
+    guard phase_value.is_string() &&
+      effect_credential_phase(phase_value.string()) is Some(phase) else {
+      raise InvalidEffectRecipe
     }
-    let target = match phase {
-      "capture-target" | "apply-target" | "resume-target" => true
-      _ => false
-    }
+    let describe = phase.is_describe()
+    let target = phase.is_target()
     let slot = entry.field("slot")
     let resource = entry.field("resource")
     let named = !slot.is_undefined()
     let slot_name = if slot.is_string() { slot.string() } else { "" }
-    let write_branch = phase == "write" &&
+    let write_branch = phase is Write &&
       (slot_name == "absent" || slot_name == "present")
     let max_target = entry.field("maxTargetBytes")
     if entry.has("maxTargetBytes") {
       require_effect_recipe(
         (
-          phase == "write" ||
+          phase is Write ||
           (target && slot_name == "target" && resource.is_undefined())
         ) &&
         effect_recipe_positive_integer(max_target) &&
@@ -504,23 +501,11 @@ fn admit_effect_recipe_credentials(
         !write_branch && named && effect_recipe_credential_text(resource),
       )
     }
-    let row_phase = target ||
-      (match phase {
-        "capture-check"
-        | "apply-check"
-        | "resume-check"
-        | "write-check"
-        | "write"
-        | "apply-confirm"
-        | "resume-confirm" => true
-        _ => false
-      })
     let per_row_value = entry.field("perRow")
     require_effect_recipe(!entry.has("perRow") || per_row_value.is_boolean())
     let per_row = !entry.has("perRow") || per_row_value.is_true()
-    let phase_slot = phase + "\u0000" + slot_name
+    let phase_slot = (phase, slot_name)
     require_effect_recipe(
-      (describe || row_phase) &&
       describe != per_row &&
       (match phases.get(phase) {
         Some(previously_named) => named && previously_named
@@ -564,7 +549,7 @@ fn admit_effect_recipe_credentials(
         write_present = Some(index)
       }
     }
-    effect_recipe_record([
+    let projection = effect_recipe_record([
       ("phase", phase_value),
       ("operationIndex", index_value),
       ("maxRequestBytes", request_bytes),
@@ -576,8 +561,17 @@ fn admit_effect_recipe_credentials(
       ("responseExtent", extent),
       ("discardResponseProjection", discard),
     ])
+    let operations = if per_row { rows } else { members }
+    admitted.push({
+      phase,
+      slot: if named { Some(slot_name) } else { None },
+      operation: operations.at(index).property("operation").string(),
+      has_response_extent: !extent.is_undefined(),
+      projection,
+    })
+    projection
   })
-  match phases.get("write") {
+  match phases.get(Write) {
     None => raise InvalidEffectRecipe
     Some(false) => ()
     Some(true) => {
@@ -650,7 +644,7 @@ fn admit_effect_recipe_owned_reads(
   let values = parent.field("ownedReadOperations")
   let length = bounded_effect_recipe_array(values, 1.0, 3.0)
   require_effect_recipe(credentials.is_undefined())
-  let phases : Set[String] = Set([])
+  let phases : Set[EffectCredentialPhase] = Set([])
   let indexes : Set[Double] = Set([])
   if request is Some(value) {
     indexes.insert(value.index)
@@ -673,19 +667,16 @@ fn admit_effect_recipe_owned_reads(
       [],
     )
     let phase = fields.field("phase")
-    require_effect_recipe(phase.is_string())
-    let phase_name = phase.string()
-    require_effect_recipe(
-      (match phase_name {
-        "capture-target" | "apply-target" | "resume-target" => true
-        _ => false
-      }) &&
-      !phases.contains(phase_name),
-    )
+    guard phase.is_string() &&
+      effect_credential_phase(phase.string()) is Some(admitted_phase) &&
+      admitted_phase.is_target() &&
+      !phases.contains(admitted_phase) else {
+      raise InvalidEffectRecipe
+    }
     let index_value = fields.field("operationIndex")
     let index = effect_recipe_index(index_value, rows)
     require_effect_recipe(!indexes.contains(index))
-    phases.insert(phase_name)
+    phases.insert(admitted_phase)
     indexes.insert(index)
     effect_recipe_record([("phase", phase), ("operationIndex", index_value)])
   })
@@ -800,8 +791,10 @@ fn admit_installed_effect_recipe(
       !effect_recipe_matches_construction(value.index, capture),
     )
   }
+  let admitted_credentials = []
   let credentials = admit_effect_recipe_credentials(
     host, fields, max, members, rows, request, finalization, capture, recovery, footprint,
+    admitted_credentials,
   )
   let physical = admit_effect_recipe_physical_write(
     host,
@@ -819,7 +812,7 @@ fn admit_installed_effect_recipe(
     physical,
     credentials,
   )
-  effect_recipe_record([
+  let projection = effect_recipe_record([
     ("memberOperations", members),
     ("rowOperations", rows),
     ("ownedReadOperations", reads),
@@ -835,6 +828,20 @@ fn admit_installed_effect_recipe(
     ("credentialOperations", credentials),
     ("physicalWrite", physical),
   ])
+  let catalog_constructors = match (capture, recovery, request) {
+    (Some(capture), Some(recovery), Some(request)) if recovery.has_input_extent &&
+      physical.is_undefined() =>
+      Some((
+        members.at(capture.index).property("operation").string(),
+        members.at(recovery.index).property("operation").string(),
+        rows.at(request.index).property("operation").string(),
+      ))
+    _ => None
+  }
+  admitted_effect_recipe_result(projection, {
+    credentials: admitted_credentials,
+    catalog_constructors,
+  })
 }
 
 ///|

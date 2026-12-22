@@ -81,7 +81,7 @@ declare module '*_build/js/release/build/connectors_builtin_node/connectors_buil
       isProxy(value: unknown): boolean;
       isAsyncFunction(value: unknown): boolean;
       refuse(): never;
-    }>): import('../../adapters/host-node/installed-effect-recipe.mjs').InstalledEffectPlanRecipe | undefined;
+    }>): import('../../adapters/host-node/installed-effect-recipe.mjs').InstalledEffectRecipeAdmission | undefined;
   export function clientReopenNodeRootFile<File, Observation extends {
     metadata: Readonly<{dev: bigint; ino: bigint; size: bigint}>;
   }>(expected: Readonly<{device: bigint; inode: bigint; size: bigint}>,
