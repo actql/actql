@@ -180,7 +180,7 @@ fn NativeLocalJournalCapture::read_selected_operator_http_effect_in_original_rea
     guard operations.reads.http_effect_original_funding() is Some(fund) else {
       return Err(ConfigurationLimit)
     }
-    let (profile, site, publication) = match
+    let (profile, site, publication, gcs) = match
       select_local_operator_http_effect_originals(
         effect,
         host.session.settings,
@@ -201,6 +201,7 @@ fn NativeLocalJournalCapture::read_selected_operator_http_effect_in_original_rea
           profile,
           site,
           publication,
+          gcs,
           host.session.source_body,
           settings.principal,
           fund,
@@ -243,10 +244,33 @@ fn validate_registered_effect_profile(
   profile : NativeLocalSelectedFile,
   site : NativeLocalSelectedFile,
   publication : NativeLocalSelectedFile,
+  gcs : @gcs.GcsInstalledEffectOriginal?,
   account : Bytes,
   principal : String,
   fund : (Int64, Int64) -> Bool,
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
+  if gcs is Some(original) {
+    guard saved_member.kind == "delete" &&
+      row.registration == "gcs" &&
+      row.resource == "objects" &&
+      row.connection == original.connection &&
+      row.authority == original.authority &&
+      row.operation.secret_path == original.secret_path &&
+      row.operation.resource_origin == original.resource_origin &&
+      row.operation.operation == "gcs:object:delete" &&
+      row.request.operation == row.operation.operation &&
+      row.request.verb == "DELETE" &&
+      row.request.body.is_empty() &&
+      original.members.iter().any(mapping => {
+        mapping.kind is DeleteObject &&
+        mapping.target == saved_member.target &&
+        mapping.mapping_ref == saved_member.mapping &&
+        mapping.mapping_cid == saved_member.mapping_cid
+      }) else {
+      return Err(CustodyLost)
+    }
+    return Ok(())
+  }
   let candidate = @host.prepared_client_effect_computation_candidate(prepared)
   let environment = @checked.effect_program_static_environment(candidate)
   local_operator_http_effect_cursor(profile.body, fund).bind(profile_cursor => {

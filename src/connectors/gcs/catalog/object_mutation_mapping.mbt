@@ -116,11 +116,7 @@ pub fn object_mutation_mapping_json(
   if limits.max_bytes < 1 || limits.max_nodes < 1 || limits.max_depth < 1 {
     return Err(InvalidBinding)
   }
-  let suffix = match binding.kind {
-    PatchMetadata => "metadata"
-    DeleteObject => "delete"
-  }
-  let mapping_ref = "mapping:" + connector_id + ".gcs.objects." + suffix + ".v1"
+  let mapping_ref = object_mutation_mapping_ref(connector_id, binding.kind)
   if !@reference.valid_mapping_ref(mapping_ref) {
     return Err(InvalidBinding)
   }
@@ -137,6 +133,37 @@ pub fn object_mutation_mapping_json(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
+  object_mutation_mapping_body(
+    binding.kind,
+    binding.permissions,
+    mapping_ref,
+    target,
+    manifest_cid,
+    limits,
+  ).bind(value => upload_declaration_json(value, limits))
+}
+
+///|
+fn object_mutation_mapping_ref(
+  connector_id : String,
+  kind : ObjectMutationKind,
+) -> String {
+  let suffix = match kind {
+    PatchMetadata => "metadata"
+    DeleteObject => "delete"
+  }
+  "mapping:" + connector_id + ".gcs.objects." + suffix + ".v1"
+}
+
+///|
+fn object_mutation_mapping_body(
+  kind : ObjectMutationKind,
+  permission_names : Array[String],
+  mapping_ref : String,
+  target : String,
+  manifest_cid : String,
+  limits : ObjectUploadDeclarationLimits,
+) -> Result[Json, ObjectUploadDeclarationIssue] {
   let schema : Json = {
     "type": "object",
     "nullable": false,
@@ -163,19 +190,19 @@ pub fn object_mutation_mapping_json(
     Ok(wire) => collection_cid(wire)
     Err(issue) => return Err(issue)
   }
-  let writable = match binding.kind {
+  let writable = match kind {
     PatchMetadata => ["content_type", "metadata"]
     DeleteObject => []
   }
-  let field_sets = match binding.kind {
+  let field_sets = match kind {
     PatchMetadata =>
       [["content_type"], ["metadata"], ["content_type", "metadata"]]
     DeleteObject => [[]]
   }
-  let permissions = Json::array(binding.permissions.map(value => Json(value)))
+  let permissions = Json::array(permission_names.map(value => Json(value)))
   let rules : Array[Json] = field_sets.map(names => {
     "effect_kind": Json(
-      match binding.kind {
+      match kind {
         PatchMetadata => "update"
         DeleteObject => "delete"
       },
@@ -202,8 +229,5 @@ pub fn object_mutation_mapping_json(
     "minimum_approval": "required",
     "row_mapping": {},
   }
-  match upload_declaration_seal(mapping, "mapping_contract_cid", limits) {
-    Ok(value) => upload_declaration_json(value, limits)
-    Err(issue) => Err(issue)
-  }
+  upload_declaration_seal(mapping, "mapping_contract_cid", limits)
 }

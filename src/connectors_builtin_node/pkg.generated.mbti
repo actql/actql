@@ -3531,6 +3531,8 @@ pub fn client_program_installed_table_source_reader_capacity(Int32, @execution_r
 
 pub fn client_program_installed_table_source_serialization_capacity(@execution_relation.ExecutionCapacity, Int32) -> Result[@execution_relation.ExecutionCapacity, @physical_resources.PreparationCapacityIssue]
 
+pub fn client_program_installed_target_only_recipe_capacities(@execution_relation.ExecutionCapacity, @execution_relation.ExecutionCapacity, @execution_relation.ExecutionCapacity, @execution_relation.ExecutionCapacity, FixedArray[Int32], Int64, Int32) -> Result[FixedArray[@execution_relation.ExecutionCapacity], @client_local_host.ClientInstalledManagedRunIssue]
+
 pub fn client_program_installed_update_text_recipe_profiles(Int32, Int32, Int32, Int32, Int32, Int32) -> Result[(Array[(@execution_relation.ExecutionCapacity, @source_value.ParseLimits?, @source_value.ParseLimits?)]?, Array[@execution_relation.ExecutionCapacity]?), @client_local_host.ClientInstalledManagedRunIssue]
 
 pub fn client_program_installed_update_text_recipe_profiles__js(Int32, Int32, Int32, Int32, Int32, Int32) -> Result[(FixedArray[(@execution_relation.ExecutionCapacity, @source_value.ParseLimits?, @source_value.ParseLimits?)]?, FixedArray[@execution_relation.ExecutionCapacity]?), @client_local_host.ClientInstalledManagedRunIssue]

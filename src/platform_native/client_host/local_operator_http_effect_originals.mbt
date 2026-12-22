@@ -11,6 +11,7 @@ fn local_operator_http_effect_registration(cursor : @decode.Cursor) -> String? {
 fn local_sdk_https_effect_registration(cursor : @decode.Cursor) -> String? {
   match local_operator_http_effect_registration(cursor) {
     Some("github") => Some("github")
+    Some("gcs") => Some("gcs")
     Some("salesforce") if @salesforce_host.salesforce_single_catalog_effect_profile(
         cursor,
       ) => Some("salesforce")
@@ -54,6 +55,21 @@ fn check_local_github_effect_originals(
     is Ok(_) else {
     return Err(CustodyLost)
   }
+  check_local_http_effect_issuer(
+    issuer,
+    identity.authority,
+    fund,
+    issuer_subject,
+  )
+}
+
+///|
+fn check_local_http_effect_issuer(
+  issuer : NativeLocalSelectedFile?,
+  authority : String,
+  fund : (Int64, Int64) -> Bool,
+  issuer_subject : (String, String)?,
+) -> Result[Unit, NativeLocalAdoptionIssue] {
   if issuer is Some(file) {
     let cursor = match
       local_operator_http_effect_cursor(
@@ -67,7 +83,7 @@ fn check_local_github_effect_originals(
     }
     guard decode_native_local_credential_issuer_selection(cursor)
       is Ok(selection) &&
-      selection.issuer_authority == identity.authority else {
+      selection.issuer_authority == authority else {
       return Err(CustodyLost)
     }
     if issuer_subject is Some((principal, connection)) &&
@@ -76,6 +92,53 @@ fn check_local_github_effect_originals(
     }
   }
   Ok(())
+}
+
+///|
+fn read_local_gcs_effect_originals(
+  cursor : @decode.Cursor,
+  source_path : String,
+  account : Bytes,
+  site : NativeLocalSelectedFile,
+  publication : NativeLocalSelectedFile,
+  issuer : NativeLocalSelectedFile?,
+  fund : (Int64, Int64) -> Bool,
+  issuer_subject : (String, String)?,
+) -> Result[@gcs.GcsInstalledEffectOriginal, NativeLocalAdoptionIssue] {
+  // The paths are projected from the same already selected directory and
+  // file names. The validator cannot open a path or reselect another Site.
+  let path_units = 2L * source_path.length().to_int64() +
+    site.name.length().to_int64() +
+    publication.name.length().to_int64() +
+    2L
+  let path_capacity = operator_metadata_price(
+    operator_metadata_units(8L, 10L, 4L, 2L * path_units),
+  ) catch {
+    _ => return Err(ConfigurationLimit)
+  }
+  guard fund(path_capacity, path_capacity) else {
+    return Err(ConfigurationLimit)
+  }
+  match
+    @gcs.read_funded_installed_gcs_effect_original(
+      cursor,
+      account,
+      (source_path + "/" + site.name, site.body, site.content_cid),
+      (source_path + "/" + publication.name, publication.body),
+      { max_bytes: 65536, max_nodes: 8192, max_depth: 64, max_members: 1024, },
+      100000,
+      fund,
+    ) {
+    Ok(original) =>
+      check_local_http_effect_issuer(
+        issuer,
+        original.authority,
+        fund,
+        issuer_subject,
+      ).map(_ => original)
+    Err(ConstructionLimit) => Err(ConfigurationLimit)
+    Err(_) => Err(CustodyLost)
+  }
 }
 
 ///|
@@ -125,7 +188,12 @@ fn select_local_operator_http_effect_originals(
   fund : (Int64, Int64) -> Bool,
   issuer_subject~ : (String, String)? = None,
 ) -> Result[
-  (NativeLocalSelectedFile, NativeLocalSelectedFile, NativeLocalSelectedFile),
+  (
+    NativeLocalSelectedFile,
+    NativeLocalSelectedFile,
+    NativeLocalSelectedFile,
+    @gcs.GcsInstalledEffectOriginal?,
+  ),
   NativeLocalAdoptionIssue,
 ] {
   guard effect.select_originals(settings) is Some((profile, site, publication)) else {
@@ -144,6 +212,20 @@ fn select_local_operator_http_effect_originals(
       Some(github)
     }
     Some("salesforce") => None
+    Some("gcs") => {
+      let issuer = match effect.issuer {
+        None => None
+        Some(name) => {
+          guard settings.http_effect_file(name) is Some(file) else {
+            return Err(CustodyLost)
+          }
+          Some(file)
+        }
+      }
+      return read_local_gcs_effect_originals(
+        cursor, source_path, account, site, publication, issuer, fund, issuer_subject,
+      ).map(original => (profile, site, publication, Some(original)))
+    }
     _ => return Err(CustodyLost)
   }
   let paths = match github {
@@ -179,7 +261,7 @@ fn select_local_operator_http_effect_originals(
       Err(issue) => return Err(issue)
     }
   }
-  Ok((profile, site, publication))
+  Ok((profile, site, publication, None))
 }
 
 ///|

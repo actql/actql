@@ -1,5 +1,6 @@
 import {createAccountConstruction} from './account-construction.mjs';
-import {composeInstalledSourceEnvironment, releaseRetiredInstalledEnvironmentComposition, bindInstalledEnvironmentConstruction,
+import {composeInstalledSourceEnvironment, readInstalledSourceEnvironment,
+  releaseRetiredInstalledEnvironmentComposition, bindInstalledEnvironmentConstruction,
   assertInstalledEnvironmentPublicationOriginal} from './installed-funded-environment.mjs';
 // Standard installed Host service owner. This public cut retains the exact
 // original Source implementation/Site association; numerical DATA is neither
@@ -140,7 +141,8 @@ const {reserveInstalledTableConstruction, installedTableReaderConstruction,
   reserveInstalledDuckDBConstruction} = createInstalledSourcePhysicalConstruction<HostOriginal, Material>({fail, sourceCall, reserveSource});
 
 const createInstalledSourceContext = createInstalledSourceContextFactory({fail, sourceContexts,
-  composeInstalledSourceEnvironment, installedSourceConfigurationReader, reserveSource, reconcileSource,
+  composeInstalledSourceEnvironment, readInstalledSourceEnvironment,
+  installedSourceConfigurationReader, reserveSource, reconcileSource,
   freezeSourceProjection, sourceProjectionMethods, requireSynchronousSourceConstruction,
   prepareSourceNativeInput, retainCompletedSourceNativeConstruction, rowSourceCheckEnvironment, rowSourceMapping});
 

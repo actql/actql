@@ -10,7 +10,9 @@ import {registerCredentialHttpAdmission} from '../../../host-common/remote-crede
 import {createOwnedScratch} from '../../../../scripts/owned-scratch.mjs';
 import {callHttpsCredentialResource} from '../../../site-node/https-credential-resource.mjs';
 import {createGcsMutationRequestChild, prepareGcsObjectBinding,
-  ownedGcsObjectRequestCid, sendOwnedGcsObjectRequest} from '../site/gcs-owned-object-request.mjs';
+  ownedGcsObjectRequestCid, projectOwnedGcsDeleteRecovery, restoreOwnedGcsObjectMutationRequest,
+  sendOwnedGcsObjectRequest}
+  from '../site/gcs-owned-object-request.mjs';
 
 type ChildOptions = Parameters<typeof createGcsMutationRequestChild>[0];
 type SendInput = Parameters<typeof sendOwnedGcsObjectRequest>[0];
@@ -57,6 +59,53 @@ function options(extra: FixtureOverrides = {}): Omit<ChildOptions, 'credential'>
   authorizationForRow: async () => authorization(), assertCurrent() {}, callResource: async () => response(),
   ...extra} as Omit<ChildOptions, 'credential'> & {credential: Credential};
 }
+
+test('guarded DELETE projects the same target response and headers while the child is current', async () => {
+  const observed = {...response(), headers: [['x-goog-generation', '9007199254740993']]};
+  const revoked = new Error('OriginalSiteRetired');
+  let reads = 0;
+  let current = true;
+  const selected = options({kind: 'delete', value: {}, valueEncoding: 'effect_value',
+    assertCurrent() { if (!current) throw revoked; },
+    callResource: async (invocation: PhysicalInvocation) => {
+      assert.equal(invocation.operations.get('gcs:file:read')?.method, 'GET');
+      reads++;
+      return observed;
+    }});
+  const child = createGcsMutationRequestChild(selected);
+  const {request, requestCid} = await child.prepare();
+  assert.throws(() => projectOwnedGcsDeleteRecovery(request, selected.binding, 1),
+    {code: 'GcsObjectRequestCapacityExceeded'});
+  const projected = projectOwnedGcsDeleteRecovery(request, selected.binding, 8192);
+  const original = JSON.parse(projected.wire);
+  assert.deepEqual(Buffer.from(original.responseBase64, 'base64'), observed.body);
+  assert.deepEqual(original.responseHeaders, observed.headers);
+  assert.equal(original.responseStatus, 200);
+  assert.equal(original.name, name);
+  assert.equal(original.requestCid, requestCid);
+  assert.equal(original.changesWire, '{}');
+  assert.equal(original.body, '');
+  assert.equal(projected.observationCid, `sha256:${original.responseSha256}`);
+  const fresh = options({kind: 'delete'}).binding;
+  assert.throws(() => projectOwnedGcsDeleteRecovery(request, fresh, 8192),
+    {code: 'GcsForeignObjectBinding'});
+  observed.body[0] = 32;
+  assert.throws(() => projectOwnedGcsDeleteRecovery(request, selected.binding, 8192),
+    {code: 'GcsStaleObjectObservation'});
+  current = false;
+  assert.throws(() => projectOwnedGcsDeleteRecovery(request, selected.binding, 8192), error => error === revoked);
+  await child.release();
+  assert.equal(child.status().pending, false);
+  assert.throws(() => projectOwnedGcsDeleteRecovery(request, selected.binding, 8192),
+    {code: 'ForeignGcsObjectRequest'});
+  const restored = restoreOwnedGcsObjectMutationRequest({moon, binding: fresh, name: original.name,
+    responseStatus: original.responseStatus, responseHeaders: original.responseHeaders,
+    responseBytes: Buffer.from(original.responseBase64, 'base64'), responseSha256: original.responseSha256,
+    changesBytes: Buffer.from(original.changesWire, 'utf8'), body: original.body,
+    requestCid: original.requestCid, maxProjectionBytes: 8192});
+  assert.deepEqual(restored, request);
+  assert.equal(reads, 1);
+});
 
 test('original mutation child registers before one GET and invalidates the same request on retirement', async () => {
   let calls = 0, approvals = 0;

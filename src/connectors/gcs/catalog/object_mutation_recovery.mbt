@@ -82,3 +82,77 @@ pub fn restore_object_mutation_value_wire(
   }
   Ok(request)
 }
+
+///|
+/// Recover the exact retained target and request through the same mutation
+/// admission used for live capture. The enclosing owner verifies the saved
+/// member and funds this wire before lending it to the connector.
+pub fn restore_object_delete_recovery_wire(
+  binding : ObjectMutationBinding,
+  wire : String,
+  max_bytes : Int32,
+) -> Result[ObjectMutationRequest, ObjectRequestIssue] {
+  if @scalar.admit_utf8_length(wire, max_bytes) is Err(_) {
+    return Err(CapacityExceeded)
+  }
+  guard binding.kind is DeleteObject &&
+    @source.parse_json_bytes_preserving(@utf8.encode(wire), {
+      max_input_bytes: max_bytes,
+      max_nodes: 32,
+      max_depth: 4,
+    })
+    is Ok(node) &&
+    @decode.admit(node, {
+      max_nodes: 32,
+      max_depth: 4,
+      max_string_bytes: max_bytes,
+      max_total_string_bytes: max_bytes,
+    })
+    is Ok(cursor) &&
+    @decode.closed_object(cursor, [
+      "name", "responseStatus", "responseHeaders", "responseBase64", "responseSha256",
+      "changesWire", "body", "requestCid",
+    ])
+    is Ok(fields) &&
+    @decode.required(fields, "name").bind(@decode.text) is Ok(name) &&
+    @decode.required(fields, "responseStatus").bind(@decode.safe_integer)
+    is Ok(200L) &&
+    @decode.required(fields, "responseHeaders") is Ok(header_cursor) &&
+    @decode.array_length(header_cursor) is Some(header_count) &&
+    header_count <= 3 &&
+    @decode.required(fields, "responseBase64").bind(@decode.text) is Ok(encoded) &&
+    @decode.required(fields, "responseSha256").bind(@decode.text)
+    is Ok(response_sha256) &&
+    @decode.required(fields, "changesWire").bind(@decode.text) is Ok("{}") &&
+    @decode.required(fields, "body").bind(@decode.text) is Ok("") &&
+    @decode.required(fields, "requestCid").bind(@decode.text) is Ok(request_cid) else {
+    return Err(InvalidChanges)
+  }
+  // Refuse before decoding a string larger than the original response cap.
+  let max_encoded = 4L *
+    ((binding.limits.metadata.max_bytes.to_int64() + 2L) / 3L)
+  if encoded.length().to_int64() > max_encoded {
+    return Err(CapacityExceeded)
+  }
+  let response = @base64.decode(encoded[:]) catch {
+    _ => return Err(InvalidChanges)
+  }
+  if @base64.encode(response) != encoded {
+    return Err(InvalidChanges)
+  }
+  let headers = Array(capacity=header_count)
+  for index in 0..<header_count {
+    guard @decode.element_at(header_cursor, index) is Some(pair) &&
+      @decode.array_length(pair) == Some(2) &&
+      @decode.element_at(pair, 0).bind(value => @decode.text(value).to_option())
+      is Some(key) &&
+      @decode.element_at(pair, 1).bind(value => @decode.text(value).to_option())
+      is Some(value) else {
+      return Err(InvalidChanges)
+    }
+    headers.push((key, value))
+  }
+  restore_object_mutation_value_wire(
+    binding, name, 200, headers, response, response_sha256, b"{}", "", request_cid,
+  )
+}

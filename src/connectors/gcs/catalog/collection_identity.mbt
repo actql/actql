@@ -57,6 +57,24 @@ fn collection_cid(wire : String) -> String {
 }
 
 ///|
+fn object_collection_scope_cid(
+  project : String,
+  bucket : String,
+  prefix : String,
+  limits : ObjectCollectionLimits,
+) -> Result[String, ObjectCollectionIssue] {
+  collection_json(
+    {
+      "version": "actql-gcs-resource-scope/0.1",
+      "project": Json(project),
+      "bucket": Json(bucket),
+      "prefix": Json(prefix),
+    },
+    limits,
+  ).map(collection_cid)
+}
+
+///|
 // target_ref is an explicitly selected Catalog/Mapping target, never a Source
 // alias. The installed Common owner must separately prove the original pair,
 // target and installation and supply currentness when issuing the reference.
@@ -102,16 +120,8 @@ pub fn prepare_object_collection_binding(
     Err(issue) => return Err(issue)
   }
   let scope = match
-    collection_json(
-      {
-        "version": "actql-gcs-resource-scope/0.1",
-        "project": Json(project),
-        "bucket": Json(bucket),
-        "prefix": Json(prefix),
-      },
-      limits,
-    ) {
-    Ok(value) => collection_cid(value)
+    object_collection_scope_cid(project, bucket, prefix, limits) {
+    Ok(value) => value
     Err(issue) => return Err(issue)
   }
   // This is the existing Mapping collection_resource_identity body, not a

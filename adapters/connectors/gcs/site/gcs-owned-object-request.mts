@@ -1,5 +1,6 @@
 // Physical projections borrow their original provider handles. DTO equality,
 // a copied marker, or a successful projection is not a permission or receipt.
+import {createHash} from 'node:crypto';
 import {checked} from '../../../host-common/runtime-result.mjs';
 import {runtimePair} from '../../../host-common/compiler-binding.generated.mjs';
 import {canonicalJson} from '../../../../packages/sdk/host-port.mjs';
@@ -28,6 +29,10 @@ type HeaderPairs = readonly (readonly [string, string])[];
 type RuntimeHeader = ReturnType<typeof runtimePair<string, string>>;
 type Observation = Readonly<{useCid?: string; accepted?: boolean; statusCode?: number; body?: unknown}>;
 type TargetResponse = Readonly<{observation?: Observation; headers?: HeaderPairs}>;
+type OriginalTargetResponse = Readonly<{
+  observation: Readonly<{useCid: string; accepted?: boolean; statusCode?: number; body: Uint8Array}>;
+  headers: HeaderPairs;
+}>;
 type Response = Awaited<ReturnType<typeof callHttpsCredentialResource>>;
 type ReadRuntime = ResultRuntime & Readonly<{
   gcsObjectMetadataPath(binding: unknown, name: string): unknown;
@@ -53,11 +58,19 @@ type ObjectRuntime = ReadRuntime & Readonly<{
   gcsObjectResponseProjection(binding: unknown, request: unknown, status: number, body: Uint8Array,
     maxBytes: number): unknown;
 }>;
+type RegisteredDeleteRuntime = ObjectRuntime & Readonly<{
+  gcsObjectTargetVersionCid(original: unknown): string;
+  gcsObjectRestoreDeleteRecovery(binding: unknown, wire: string, maxBytes: number): unknown;
+}>;
 type Projection = Readonly<{request_cid: string; origin: string; operation: string; method: string;
-  path: string; has_body: boolean}>;
+  path: string; has_body: boolean; original_response_sha256: string; before: Readonly<{name: string}>}>;
 type ObjectRequest = Projection & Readonly<{body: string; value: unknown}>;
 type Original = Readonly<{moon: ObjectRuntime; binding: unknown; handle: unknown;
-  lifetime?: {retiring: boolean}; previewCurrent?: () => void}>;
+  lifetime?: {retiring: boolean}; previewCurrent?: () => void;
+  deleteRecoveryOriginal?: () => Readonly<{
+    name: string; response: OriginalTargetResponse;
+  }>;
+}>;
 type PrepareDelete = Readonly<{moon: ObjectRuntime; binding: unknown; original: unknown; maxProjectionBytes: number}>;
 type PreparePatch = PrepareDelete & Readonly<{value: unknown; marker: string}>;
 type Restore = Readonly<{moon: ObjectRuntime; binding: unknown; name: string;
@@ -82,6 +95,8 @@ type Cleanup = Readonly<{status?: () => {pending?: unknown}; retry?: () => unkno
 type PreparationFailure = Readonly<{cleanupHandle?: Cleanup; cleanupPending?: boolean}> | null | undefined;
 
 const originals = new WeakMap<ObjectRequest, Original>();
+const targetRequestHeaders = Object.freeze([['accept', 'application/json'], ['accept-encoding', 'identity']] as const);
+const targetResponseHeaders = Object.freeze(['content-encoding', 'x-goog-generation', 'x-goog-metageneration']);
 const wire = (value: unknown) => canonicalJson(value, {dataKeys: true});
 const fail: (code: string) => never = code => { throw Object.assign(new Error(code), {code}); };
 const integer = (value: unknown, minimum = 1): value is number => Number.isSafeInteger(value) &&
@@ -259,8 +274,8 @@ export async function readGcsObjectTarget({moon, binding, name, authorization,
   signal?.throwIfAborted();
   const response = await invokeScopedCredentialOperation({authorization, credential,
     callResource, operation: 'gcs:file:read', method: 'GET', path,
-    headers: [['accept', 'application/json'], ['accept-encoding', 'identity']],
-    responseHeaders: ['content-encoding', 'x-goog-generation', 'x-goog-metageneration'],
+    headers: targetRequestHeaders,
+    responseHeaders: targetResponseHeaders,
     maxRequestBytes, maxResponseBytes, signal}) as Response;
   return Object.freeze({observation: Object.freeze({useCid: response.useCid,
     accepted: response.accepted, statusCode: response.statusCode, body: response.body}),
@@ -275,6 +290,72 @@ function originalRequest(request: ObjectRequest, binding?: unknown) {
   // copy, equal body/CID or changed permission binding cannot substitute it.
   gcsOwnedResult(moon, moon.gcsObjectRequestBody(binding ?? original.binding, handle));
   return original;
+}
+
+// Common owns the funded GET and the original response aliases. This
+// projection can issue the conditional request only while that loan is current.
+export function prepareRegisteredGcsDeleteFromTarget({moon, binding, name, response, maxProjectionBytes, current}:
+  Omit<PrepareDelete, 'original'> & Readonly<{
+    name: string; response: OriginalTargetResponse; current(): void;
+  }>) {
+  current();
+  const original = admitManagedGcsDeleteTarget(moon, binding, name, response);
+  const request = prepareOwnedGcsObjectDelete({moon, binding, original, maxProjectionBytes});
+  current();
+  const owned = originalRequest(request, binding);
+  originals.set(request, Object.freeze({...owned, previewCurrent: current,
+    deleteRecoveryOriginal: () => {
+      current();
+      return {name, response};
+    }}));
+  return request;
+}
+
+function admitManagedGcsDeleteTarget(moon: ObjectRuntime, binding: unknown, name: string,
+  {observation, headers}: OriginalTargetResponse) {
+  if (moon.gcsObjectMutationKind(binding) !== 'delete') fail('GcsInvalidObjectBinding');
+  // The Common continuation projects a response after its credential-use
+  // admission. It may omit that admission flag in the physical observation.
+  return admitGcsObjectTargetObservation(moon, binding, name,
+    {observation: {accepted: true, ...observation}, headers});
+}
+
+export function registeredGcsDeleteHttp({moon, binding, secretPath}: Readonly<{
+  moon: RegisteredDeleteRuntime; binding: unknown; secretPath: string;
+}>) {
+  const targetForName = (name: string) => Object.freeze({
+    path: gcsOwnedResult(moon, moon.gcsObjectMetadataPath(binding, name)) as string,
+    headers: targetRequestHeaders,
+    responseHeaders: targetResponseHeaders,
+    project(observation: OriginalTargetResponse['observation'], headers: HeaderPairs) {
+      const original = admitManagedGcsDeleteTarget(moon, binding, name, {observation, headers});
+      return Object.freeze({versionCid: moon.gcsObjectTargetVersionCid(original)});
+    },
+  });
+  const requestFor = (candidate: unknown) => {
+    const request = candidate as ObjectRequest;
+    originalRequest(request, binding).previewCurrent?.();
+    if (request.operation !== 'gcs:object:delete' || request.method !== 'DELETE' ||
+        request.has_body || request.body !== '') fail('GcsInvalidObjectBinding');
+    return request;
+  };
+  return Object.freeze({secretPath, targetForName,
+    targetName(candidate: unknown) {return requestFor(candidate).before.name;},
+    target(candidate: unknown) {return targetForName(requestFor(candidate).before.name);},
+    write(candidate: unknown) {
+      const {path} = requestFor(candidate);
+      return Object.freeze({method: 'DELETE', path, body: ''});
+    },
+  });
+}
+
+export function restoreRegisteredGcsDelete({moon, binding, wire, maxBytes, maxProjectionBytes}:
+  Omit<PrepareDelete, 'moon' | 'original'> & Readonly<{
+    moon: RegisteredDeleteRuntime; wire: string; maxBytes: number;
+  }>) {
+  if (typeof wire !== 'string' || !integer(maxBytes)) fail('InvalidGcsObjectRecovery');
+  const request = gcsOwnedResult(moon, moon.gcsObjectRestoreDeleteRecovery(binding, wire, maxBytes));
+  return projectOwnedGcsObjectRequest(moon, binding, request, maxProjectionBytes);
 }
 
 // The original installed capture retains this child before prepare(). Its
@@ -424,7 +505,14 @@ export function createGcsMutationRequestChild({moon, binding, kind, name, value,
           : prepareOwnedGcsObjectDelete({moon: original.moon, binding: original.binding,
             original: before, maxProjectionBytes: original.maxProjectionBytes});
         const owned = originals.get(request);
-        originals.set(request, {...owned!, lifetime, previewCurrent: () => current(original)});
+        originals.set(request, {...owned!, lifetime, previewCurrent: () => current(original),
+          ...(original.kind === 'delete' && original.valueEncoding === 'effect_value' ? {
+            deleteRecoveryOriginal: () => {
+              current(original);
+              if (response === undefined) unavailable();
+              return {name: original.name, response};
+            },
+          } : {})});
         prepared = Object.freeze({request, requestCid: request.request_cid});
         current(original);
         return prepared;
@@ -444,6 +532,37 @@ export function createGcsMutationRequestChild({moon, binding, kind, name, value,
 export function ownedGcsObjectRequestCid(request: ObjectRequest, binding?: unknown) {
   originalRequest(request, binding);
   return request.request_cid;
+}
+
+// Project inside the caller's funded capture. The original target child owns
+// the byte and header aliases. Only serialized material leaves the child.
+export function projectOwnedGcsDeleteRecovery(request: ObjectRequest, binding: unknown, maxBytes: number) {
+  const original = originalRequest(request, binding);
+  const {deleteRecoveryOriginal, previewCurrent, moon, handle} = original;
+  if (!integer(maxBytes) || deleteRecoveryOriginal === undefined || previewCurrent === undefined) {
+    fail('GcsOriginalMutationRecoveryUnavailable');
+  }
+  const {name, response} = deleteRecoveryOriginal();
+  const {statusCode, body} = response.observation;
+  if (statusCode === undefined) fail('GcsOriginalMutationRecoveryUnavailable');
+  const changesWire = gcsOwnedResult(moon, moon.gcsObjectRequestChanges(original.binding, handle)) as string;
+  const encodedBytes = 4 * Math.ceil(body.byteLength / 3);
+  const headerBytes = response.headers.reduce((total, [key, value]) =>
+    total + Buffer.byteLength(key) + Buffer.byteLength(value), 0);
+  if (encodedBytes + headerBytes + Buffer.byteLength(name) +
+      Buffer.byteLength(changesWire) + Buffer.byteLength(request.body) > maxBytes) {
+    fail('GcsObjectRequestCapacityExceeded');
+  }
+  const responseSha256 = createHash('sha256').update(body).digest('hex');
+  if (responseSha256 !== request.original_response_sha256) fail('GcsStaleObjectObservation');
+  const responseBase64 = Buffer.from(body.buffer, body.byteOffset, body.byteLength).toString('base64');
+  const projected = wire({name, responseStatus: statusCode, responseHeaders: response.headers,
+    responseBase64, responseSha256, changesWire, body: request.body, requestCid: request.request_cid});
+  previewCurrent();
+  if (Buffer.byteLength(projected) > maxBytes) {
+    fail('GcsObjectRequestCapacityExceeded');
+  }
+  return Object.freeze({observationCid: `sha256:${responseSha256}`, wire: projected});
 }
 
 // A detached initial-capture projection of this same request's original GET.

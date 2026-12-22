@@ -23,6 +23,7 @@ pub fn installed_source_registration(version : String) -> String? {
 ///|
 pub fn installed_effect_registration(version : String) -> String? {
   match version {
+    "actql-installed-gcs-effect/0.1" => Some("gcs")
     "actql-installed-github-effect/0.1" => Some("github")
     "actql-installed-hubspot-effect/0.1" => Some("hubspot")
     "actql-installed-kintone-effect/0.1" => Some("kintone")

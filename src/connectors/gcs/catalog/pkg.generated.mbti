@@ -2,6 +2,8 @@
 package "actql/actql/connectors/gcs/catalog"
 
 import {
+  "actql/actql/check_environment",
+  "actql/actql/decode_core",
   "actql/actql/execution_relation",
   "moonbitlang/core/debug",
 }
@@ -29,6 +31,8 @@ pub fn classify_object_upload_response(ObjectUploadBinding, ObjectUploadRequest,
 
 pub fn content_metadata_json(Bytes, String, String, String, Int64, ObjectMetadataLimits) -> Result[String, ContentMetadataIssue]
 
+pub let installed_gcs_effect_profile_version : String
+
 pub fn object_collection_identity_cid(ObjectCollectionBinding) -> String
 
 pub fn object_collection_identity_json(ObjectCollectionBinding) -> String
@@ -46,6 +50,8 @@ pub fn object_compose_projection_json(ObjectComposeBinding, ObjectComposeRequest
 pub fn object_compose_response_matches(ObjectComposeBinding, ObjectComposeRequest, ObjectMetadata) -> Bool
 
 pub fn object_compose_response_projection_json(ObjectComposeBinding, ObjectComposeRequest, Int32, Bytes, Int32) -> Result[String, ObjectUploadIssue]
+
+pub fn object_delete_construction_capacity(String, Int32, Int32, Int32, Int32, Int32, Int32) -> @execution_relation.ExecutionCapacity?
 
 pub fn object_delete_effect_target_json(ObjectMutationBinding, ObjectMutationRequest, Int32) -> Result[String, ObjectRequestIssue]
 
@@ -149,11 +155,17 @@ pub fn prepare_object_mutation_binding(ObjectMutationKind, String, String, Strin
 
 pub fn prepare_object_upload_binding(ObjectCollectionBinding, String, Array[String], ObjectUploadLimits) -> Result[ObjectUploadBinding, ObjectUploadIssue]
 
+pub fn read_funded_installed_gcs_effect_original(@decode_core.Cursor, Bytes, (String, Bytes, String), (String, Bytes), @check_environment.Limits, Int32, (Int64, Int64) -> Bool) -> Result[GcsInstalledEffectOriginal, GcsInstalledEffectOriginalIssue]
+
+pub fn read_installed_gcs_effect_original(@decode_core.Cursor, Bytes, (String, Bytes, String), (String, Bytes), @check_environment.Limits, Int32) -> Result[GcsInstalledEffectOriginal, GcsInstalledEffectOriginalIssue]
+
 pub fn recheck_object_compose(ObjectComposeBinding, ObjectComposeRequest, ObjectUploadObservation, Array[ObjectMetadata]) -> Result[Unit, ObjectUploadIssue]
 
 pub fn recheck_object_mutation(ObjectMutationBinding, ObjectMutationRequest, ObjectMetadata) -> Result[Unit, ObjectRequestIssue]
 
 pub fn recheck_object_upload(ObjectUploadBinding, ObjectUploadRequest, ObjectUploadObservation) -> Result[Unit, ObjectUploadIssue]
+
+pub fn restore_object_delete_recovery_wire(ObjectMutationBinding, String, Int32) -> Result[ObjectMutationRequest, ObjectRequestIssue]
 
 pub fn restore_object_mutation_value_wire(ObjectMutationBinding, String, Int32, Array[(String, String)], Bytes, String, Bytes, String, String) -> Result[ObjectMutationRequest, ObjectRequestIssue]
 
@@ -168,6 +180,37 @@ pub(all) enum ContentMetadataIssue {
   MetadataMismatch
   RepresentationUnsupported
   InvalidDigest
+}
+
+pub struct GcsInstalledEffectMember {
+  kind : ObjectMutationKind
+  target : String
+  mapping_ref : String
+  mapping_cid : String
+}
+
+pub struct GcsInstalledEffectOriginal {
+  connection : String
+  authority : String
+  secret_path : String
+  resource_origin : String
+  site_cid : String
+  scope_cid : String
+  catalog_cid : String
+  members : ArrayView[GcsInstalledEffectMember]
+  // private fields
+}
+pub fn GcsInstalledEffectOriginal::delete_binding(Self, String, String, String, String, ObjectRequestLimits) -> Result[ObjectMutationBinding, ObjectRequestIssue]
+
+#derive(Eq, @debug.Debug)
+pub(all) enum GcsInstalledEffectOriginalIssue {
+  InvalidProfile
+  ForeignSite
+  InvalidPublication
+  ForeignCatalog
+  ForeignScope
+  ForeignMapping
+  ConstructionLimit
 }
 
 pub struct ObjectCollectionBinding {

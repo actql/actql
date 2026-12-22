@@ -11,8 +11,10 @@ import {registerCredentialHttpAdmission} from '../../../host-common/remote-crede
 import {prepareInstalledRowCaptureChild} from '../../../host-node/installed-row-capture-cleanup.mjs';
 import {createInstalledMappedRequestMatch} from '../../../host-node/installed-row-effect-commit.mjs';
 import {createInstalledRowEffectRequests} from '../../../host-node/installed-row-effect-members.mjs';
+import {createGcsDeleteDriver} from '../host/gcs-delete-driver.mjs';
 import {prepareGcsObjectBinding, createGcsMutationRequestChild,
-  borrowOwnedGcsObjectDeleteTarget, ownedGcsObjectRequestCid}
+  borrowOwnedGcsObjectDeleteTarget, ownedGcsObjectRequestCid, prepareRegisteredGcsDeleteFromTarget,
+  projectOwnedGcsDeleteRecovery, registeredGcsDeleteHttp, restoreRegisteredGcsDelete}
   from '../site/gcs-owned-object-request.mjs';
 
 type ChildOptions = Parameters<typeof createGcsMutationRequestChild>[0];
@@ -45,6 +47,99 @@ function fixture(overrides: Partial<ChildOptions> = {}) {
   return{child,binding,reads:()=>reads,fences:()=>fences,authorizations:()=>authorizations,
     revoke:()=>{current=false;}};
 }
+
+test('registered DELETE projects the same funded target response and conditional empty-body request', () => {
+  const {binding} = fixture();
+  const name = 'in/é%2F.csv';
+  const target = {useCid: cid('e'), statusCode: 200, body: raw};
+  const headers = [['content-encoding', 'identity'], ['x-goog-generation', '9007199254740993'],
+    ['x-goog-metageneration', '2']] as const;
+  let originalCurrent = true;
+  const current = () => { if (!originalCurrent) throw new Error('OriginalTargetRetired'); };
+  const http = registeredGcsDeleteHttp({moon, binding, secretPath: 'GCS_TOKEN'});
+  const capture = http.targetForName(name);
+  assert.deepEqual(capture.responseHeaders, headers.map(([key]) => key));
+  assert.equal(capture.path, '/storage/v1/b/bucket/o/in%2Fe%CC%81%252F.csv');
+  const request = prepareRegisteredGcsDeleteFromTarget({moon, binding, name,
+    response: {observation: target, headers}, maxProjectionBytes: 8192, current});
+  assert.deepEqual(http.write(request), {method: 'DELETE',
+    path: capture.path + '?generation=9007199254740993&ifGenerationMatch=9007199254740993&ifMetagenerationMatch=2',
+    body: ''});
+  assert.deepEqual(http.target(request).project(target, headers), {versionCid: hash(raw)});
+  assert.deepEqual(http.target(request).project(target, []), {versionCid: hash(raw)});
+  assert.throws(() => http.target(request).project(target, [['x-goog-metageneration', '3']]),
+    {code: 'GcsInvalidObjectTargetObservation'});
+  const changed = Buffer.from(raw.toString().replace('"metageneration":"2"', '"metageneration":"3"'));
+  assert.deepEqual(http.target(request).project({...target, body: changed}, [['x-goog-metageneration', '3']]),
+    {versionCid: hash(changed)});
+  assert.throws(() => http.target(request).project({...target, statusCode: 404}, []),
+    {code: 'GcsInvalidObjectTargetObservation'});
+  assert.throws(() => http.write({...request}), {code: 'ForeignGcsObjectRequest'});
+  const recovery = projectOwnedGcsDeleteRecovery(request, binding, 8192);
+  assert.equal(recovery.observationCid, hash(raw));
+  const saved = JSON.parse(recovery.wire);
+  assert.deepEqual(saved.responseHeaders, headers);
+  assert.equal(saved.responseBase64, raw.toString('base64'));
+  const restore = (wire: string) => restoreRegisteredGcsDelete({moon, binding, wire,
+    maxBytes: 8192, maxProjectionBytes: 8192});
+  const restored = restore(recovery.wire);
+  assert.deepEqual(http.write(restored), http.write(request));
+  assert.equal(ownedGcsObjectRequestCid(restored, binding), ownedGcsObjectRequestCid(request, binding));
+  assert.throws(() => restore(JSON.stringify({...saved, responseBase64: Buffer.concat([Buffer.from(' '), raw]).toString('base64')})),
+    {code: 'GcsStaleObjectObservation'});
+  assert.throws(() => restore(JSON.stringify({...saved, responseHeaders: [['x-goog-generation', '5']]})),
+    {code: 'GcsInvalidObjectChanges'});
+  assert.throws(() => restore(JSON.stringify({...saved, body: '{}'})), {code: 'GcsInvalidObjectChanges'});
+  assert.throws(() => restore(JSON.stringify({...saved, requestCid: cid('f')})), {code: 'GcsInvalidObjectChanges'});
+  originalCurrent = false;
+  assert.throws(() => projectOwnedGcsDeleteRecovery(request, binding, 8192), /OriginalTargetRetired/u);
+  assert.throws(() => http.write(request), /OriginalTargetRetired/u);
+  assert.equal(http.write(restored).body, '');
+});
+
+test('registered GCS driver consumes one managed before GET and restores the original saved dispatch tag', async () => {
+  const {binding} = fixture();
+  const mapping = {resource: 'objects', mappingRef: 'fixture/delete', mappingCid: cid('c')};
+  const member = {kind: 'delete', effectId: 'delete', memberIndex: 0, resource: mapping.resource, mapping};
+  const driver = createGcsDeleteDriver({moon, binding, mapping, catalogCid: cid('a'), secretPath: 'GCS_TOKEN',
+    siteCurrent() {}, limits: {maxRows: 1, maxRequestBytes: 4096, maxResponseBytes: 8192,
+      maxProjectionBytes: 8192, maxRecoveryBytes: 8192}});
+  const selector = 'in/é%2F.csv';
+  const logical = driver.prepareRequest({member, selector});
+  let gets = 0;
+  const authorization = {grant: Object.freeze({}), useId: 'original-row'};
+  const rows = await driver.observeTargets({member, entries: [logical],
+    authorizationForRow: async () => authorization,
+    readChild(original, _input, row, slot, project, prepareOperations) {
+      assert.equal(original, authorization);
+      assert.equal(row, 0);
+      assert.equal(slot, 'target');
+      assert.deepEqual([...prepareOperations()], [['gcs:file:read', {method: 'GET',
+        path: '/storage/v1/b/bucket/o/in%2Fe%CC%81%252F.csv',
+        headers: [['accept', 'application/json'], ['accept-encoding', 'identity']],
+        responseHeaders: ['content-encoding', 'x-goog-generation', 'x-goog-metageneration'],
+      }]]);
+      gets++;
+      return project({useCid: cid('e'), statusCode: 200, accepted: true, body: raw,
+        headers: [['x-goog-generation', '9007199254740993']]});
+    }});
+  assert.equal(gets, 1);
+  assert.deepEqual(rows.map(row => (row as {versionCid: string}).versionCid), [hash(raw)]);
+  const tag = cid('a');
+  const final = driver.finalizeRequest({request: logical.request, requestTag: tag});
+  driver.assertRequestFinalized(final.request, tag);
+  assert.equal(driver.capabilityRequestCid(final.request), logical.requestCid);
+  const recovery = {memberIndex: 0, ...driver.recoveryEntry({member, entries: [final], registeredRequestTags: [tag]})};
+  const input = {member, rows: [{dispatchKeyCid: tag}], recovery, reserveRecoveryInput: (index: number) => index === 0};
+  const restored = driver.recoverRegisteredCatalog(input).requestRows[0];
+  assert.equal(driver.requestCid(restored), final.requestCid);
+  assert.deepEqual(driver.registeredCatalogHttp.write(restored), driver.registeredCatalogHttp.write(final.request));
+  assert.throws(() => driver.recoverRegisteredCatalog({...input, rows: [{dispatchKeyCid: cid('b')}]}),
+    {code: 'InvalidGcsDeleteRecovery'});
+  assert.throws(() => driver.recoverRegisteredCatalog({...input, reserveRecoveryInput: () => false}),
+    {code: 'InvalidGcsDeleteRecovery'});
+  assert.equal(gets, 1);
+});
 
 test('original DELETE child projects its one before read with exact guard and no after/value',async t=>{
   const f=fixture();t.after(()=>f.child.release());

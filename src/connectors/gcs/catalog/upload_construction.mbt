@@ -19,10 +19,37 @@ fn upload_construction_inventory(
       normalize_keys=false,
     )
     is Some(parser) &&
-    @encode.text_writer_construction_inventory(
+    upload_emission_inventory(
+      raw_nodes,
       writer_bytes,
       writer_nodes,
+      retained_text,
+      retained_wire,
       limits.max_depth,
+    )
+    is Some(emit) else {
+    return None
+  }
+  Some({
+    ..emit,
+    record_headers: parser.record_headers + emit.record_headers,
+    reference_slots: parser.reference_slots + emit.reference_slots,
+    scalar_words: parser.scalar_words + emit.scalar_words,
+    owned_utf16_units: parser.owned_utf16_units + emit.owned_utf16_units,
+  })
+}
+
+///|
+fn upload_emission_inventory(
+  raw_nodes : Int64,
+  writer_bytes : Int32,
+  writer_nodes : Int32,
+  retained_text : Int64,
+  retained_wire : Int64,
+  max_depth : Int32,
+) -> @execution.PreparationRepresentationUnits? {
+  guard @encode.text_writer_construction_inventory(
+      writer_bytes, writer_nodes, max_depth,
     )
     is Some(writer) else {
     return None
@@ -61,23 +88,18 @@ fn upload_construction_inventory(
     return None
   }
   Some({
-    record_headers: parser.record_headers +
-    raw.record_headers +
+    record_headers: raw.record_headers +
     canonical.record_headers +
     writer.record_headers,
-    reference_slots: parser.reference_slots +
-    raw.reference_slots +
+    reference_slots: raw.reference_slots +
     canonical.reference_slots +
     writer.reference_slots,
-    scalar_words: parser.scalar_words +
-    raw.scalar_words +
+    scalar_words: raw.scalar_words +
     canonical.scalar_words +
     writer.scalar_words,
     // collection_json uses data_keys=true: scalar text is validated and
     // borrowed, NOT NFC-normalized. Count actual retained wire/text domains.
-    owned_utf16_units: parser.owned_utf16_units +
-    writer.owned_utf16_units +
-    retained_text,
+    owned_utf16_units: writer.owned_utf16_units + retained_text,
     owned_wire_bytes: retained_wire,
   })
 }

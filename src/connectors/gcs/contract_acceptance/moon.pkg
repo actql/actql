@@ -1,6 +1,7 @@
 supported_targets = "+js+wasm+native"
 
 import {
+  "actql/actql/connector_sdk" @connector,
   "actql/actql/connectors/gcs/catalog" @gcs,
   "actql/actql/connectors/gcs/original_reference" @original,
   "actql/actql/check_environment" @environment,
@@ -12,6 +13,8 @@ import {
   "actql/actql/encode_core" @encode,
   "actql/actql/canonical_json" @canonical,
   "actql/actql/sha256" @sha,
+  "actql/actql/physical_resources" @resources,
+  "moonbitlang/core/debug",
   "moonbitlang/core/encoding/utf8",
   "moonbitlang/core/json",
 } for "test"

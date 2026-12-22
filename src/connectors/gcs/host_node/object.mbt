@@ -19,6 +19,19 @@ pub fn gcs_object_restore_mutation_value(
 }
 
 ///|
+#export_name("gcsObjectRestoreDeleteRecovery")
+pub fn gcs_object_restore_delete_recovery(
+  binding : @catalog.ObjectMutationBinding,
+  wire : String,
+  max_bytes : Int32,
+) -> Result[@catalog.ObjectMutationRequest, GcsFailure] {
+  @catalog.restore_object_delete_recovery_wire(binding, wire, max_bytes).map_err(issue => {
+      Request(issue)
+    },
+  )
+}
+
+///|
 #export_name("gcsObjectResponseMatches")
 pub fn gcs_object_response_matches(
   binding : @catalog.ObjectMutationBinding,
@@ -139,6 +152,30 @@ pub fn gcs_object_target_observation(
   @catalog.admit_object_mutation_target_observation(
     binding, name, status, body, headers,
   ).map_err(issue => TargetRead(issue))
+}
+
+///|
+#export_name("gcsObjectTargetVersionCid")
+pub fn gcs_object_target_version_cid(
+  original : @catalog.ObjectMetadata,
+) -> String {
+  "sha256:" + @catalog.object_metadata_response_sha256(original)
+}
+
+///|
+#export_name("gcsDeleteConstructionCapacity")
+pub fn gcs_delete_construction_capacity(
+  phase : String,
+  bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
+  entries : Int32,
+  path_bytes : Int32,
+  projection_bytes : Int32,
+) -> @execution.ExecutionCapacity? {
+  @catalog.object_delete_construction_capacity(
+    phase, bytes, nodes, depth, entries, path_bytes, projection_bytes,
+  )
 }
 
 ///|

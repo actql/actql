@@ -69,6 +69,7 @@ import {
   "actql/actql/execution_authorization" @authorization,
   "actql/actql/remote_credential" @credential,
   "actql/actql/connectors/github/catalog" @github,
+  "actql/actql/connectors/gcs/catalog" @gcs,
   "actql/actql/connectors/salesforce/catalog",
   "actql/actql/connectors/salesforce/host" @salesforce_host,
   "actql/actql/platform_native/remote_journal" @journal,

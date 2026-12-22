@@ -530,6 +530,9 @@ declare module '*_build/js/release/build/connectors/gcs/host_node/host_node.js' 
   export const gcsObjectMetadataJson: RawMetadata['gcsObjectMetadataJson'];
   export const gcsObjectMetadata: ObjectMetadata['gcsObjectMetadata'];
   export const gcsObjectTargetObservation: ObjectMutation['gcsObjectTargetObservation'];
+  export const gcsObjectTargetVersionCid: Parameters<typeof import('../../adapters/connectors/gcs/site/gcs-owned-object-request.mjs').registeredGcsDeleteHttp>[0]['moon']['gcsObjectTargetVersionCid'];
+  export const gcsObjectRestoreDeleteRecovery: Parameters<typeof import('../../adapters/connectors/gcs/site/gcs-owned-object-request.mjs').registeredGcsDeleteHttp>[0]['moon']['gcsObjectRestoreDeleteRecovery'];
+  export const gcsDeleteConstructionCapacity: Parameters<typeof import('../../adapters/connectors/gcs/host/gcs-delete-recipe.mjs').gcsDeleteRecipe>[0]['providerMoon']['gcsDeleteConstructionCapacity'];
   export const gcsObjectMetadataMaxBytes: ObjectMutation['gcsObjectMetadataMaxBytes'];
   export const gcsObjectMetadataPath: ObjectMutation['gcsObjectMetadataPath'];
   export function gcsObjectMutationMappingJson(binding: unknown, declared_wire: string, connector_id: string,

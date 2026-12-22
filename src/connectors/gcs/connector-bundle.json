@@ -21,5 +21,16 @@
         "load": "loadInstalledGcsSource"
       }
     }
+  },
+  "effect": {
+    "node": {
+      "profileVersion": "actql-installed-gcs-effect/0.1",
+      "module": "adapters/connectors/gcs/host/installed-gcs-effect.mjs",
+      "exports": {
+        "check": "checkInstalledGcsEffectProfile",
+        "identityParts": "installedGcsEffectIdentityParts",
+        "load": "loadInstalledGcsEffect"
+      }
+    }
   }
 }

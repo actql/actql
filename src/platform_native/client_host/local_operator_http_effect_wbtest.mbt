@@ -16,6 +16,76 @@ test "Operator HTTP Effect originals only use exact selected file paths" {
 }
 
 ///|
+test "GCS selected-original reader refuses its actual Read funding and changed publication" {
+  let source = "/test/installed/source"
+  let account =
+    #|{"account_id":"effect-fixture","entries":[],"version":"actql-execution-account-config/0.1"}
+  let cid = "sha256:" + "a".repeat(64)
+  let profile : Json = {
+    "version": "actql-installed-gcs-effect/0.1",
+    "connectorId": "exports",
+    "project": "project",
+    "bucket": "bucket",
+    "prefix": "in/",
+    "accountConfigurationWire": Json(account),
+    "siteProfilePath": Json(source + "/site.json"),
+    "publicationPath": Json(source + "/published.json"),
+    "publicationEvidenceCid": Json(cid),
+    "catalogCid": Json(cid),
+  }
+  let site =
+    #|{"version":"actql-installed-gcs-site/0.1","credentialAuthorityId":"fixture-issuer","credentialKeyId":"fixture-key","credentialPrivateKeyPath":"/test/absent.key","environment":"test","journalRoot":"/test/credential-journal","namespaceId":"fixture","siteGeneration":1,"siteKey":"fixture-site","tokenEnvironment":"ACTQL_TEST_UNUSED_PROVIDER_TOKEN"}
+  let crypto = epoch_test_crypto()
+  let selected = fn(name : String, body : Bytes, inode : UInt64) {
+    select_native_local_configuration_file(
+      name,
+      body,
+      { device: 1UL, inode, size: body.length().to_int64(), },
+      crypto,
+    ).unwrap()
+  }
+  let site = selected("site.json", @utf8.encode(site), 1UL)
+  let publication = selected("published.json", b"[]", 2UL)
+  let cursor = local_operator_http_effect_cursor(
+    @utf8.encode(profile.stringify()),
+    (_, _) => true,
+  ).unwrap()
+  assert_eq(local_sdk_https_effect_registration(cursor), Some("gcs"))
+  let attempts = Ref(0)
+  let refuse = (retained, peak) => {
+    attempts.val += 1
+    retained >= 0L && peak > 0L && attempts.val < 4
+  }
+  assert_true(
+    read_local_gcs_effect_originals(
+      cursor,
+      source,
+      @utf8.encode(account),
+      site,
+      publication,
+      None,
+      refuse,
+      None,
+    )
+    is Err(ConfigurationLimit),
+  )
+  assert_eq(attempts.val, 4)
+  assert_true(
+    read_local_gcs_effect_originals(
+      cursor,
+      source,
+      @utf8.encode(account),
+      site,
+      publication,
+      None,
+      (_, _) => true,
+      None,
+    )
+    is Err(CustodyLost),
+  )
+}
+
+///|
 test "existing Operator adoption applies the same bound before reading HTTP originals" {
   let crypto = epoch_test_crypto()
   let required = [

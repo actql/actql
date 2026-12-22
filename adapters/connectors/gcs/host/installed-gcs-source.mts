@@ -2,11 +2,11 @@
 // declaration, RowRun, ReferenceIssuer and lookup owners as other Sources.
 // Loading reads only installed documents; it never resolves a token or lists.
 import {createHash} from 'node:crypto';
-import {isAbsolute} from 'node:path';
 import {canonicalJson} from '../../../../packages/sdk/host-port.mjs';
-import {readSourceProfileJson} from '../../../host-node/source-profile-json.mjs';
 import {checkInstalledGcsSourceProfile as checkProfile, prepareGcsSourceDeclarationInputs,
   GCS_REGISTRATION, GCS_REVISION} from './gcs-source-declaration.mjs';
+import {installedGcsResourceOrigin as origin, readGcsSiteProfile, readInstalledGcsSite,
+  type InstalledGcsSiteProfile} from './installed-gcs-site.mjs';
 import {readGcsFileListing, GCS_FILE_LIST_OPERATION} from '../site/gcs-file-listing.mjs';
 import {readGcsObjects} from '../site/gcs-object-listing.mjs';
 import {readGcsKeyedContent} from '../site/gcs-keyed-content.mjs';
@@ -33,14 +33,8 @@ type Moon = Readonly<{
   clientProgramResourceReferenceIssuer(valid: (kind: unknown, wire: unknown) => boolean,
     current: (wire: unknown) => boolean): unknown;
 }>;
-type SiteProfile = Readonly<{
-  version: typeof INSTALLED_GCS_SITE_VERSION; credentialAuthorityId: string; credentialKeyId: string;
-  credentialPrivateKeyPath: string; environment: string; journalRoot: string; namespaceId: string;
-  siteGeneration: number; siteKey: string; tokenEnvironment: string;
-}>;
 type Reader = (path: string, options: Readonly<{maxBytes: number}>) => unknown;
 type Secret = (context: Readonly<Record<string, unknown>>, signal?: AbortSignal) => unknown;
-type CleanupError = {code?: unknown; cleanupHandle?: unknown; cleanupPending?: unknown} | null | undefined;
 type ReadRequest =
   | (Pick<FilePage, 'listing' | 'authorizationFor' | 'chargePage' | 'signal' |
     'beginPhysicalAttempt'> & {resource: 'files'})
@@ -57,7 +51,7 @@ type Construction = Readonly<{
     capacity(wire: string): unknown; project(wire: string): Readonly<{declared: unknown; commands: unknown; wire: string}>;
   }>): Readonly<{declared: Declaration}>;
   openRowSite(options: Readonly<{
-    profile: SiteProfile & {resourceOrigin: string}; connection: string; accountConfiguration: string;
+    profile: InstalledGcsSiteProfile & {resourceOrigin: string}; connection: string; accountConfiguration: string;
     admitsApprovalTarget(binding: unknown, resource: string): boolean;
     admitsEffectTargetRead(binding: unknown, resource: string, operation: string): boolean;
     responseHeaders: readonly string[]; resolveSecret: Secret;
@@ -81,53 +75,22 @@ type Installation = Readonly<{
 export function checkInstalledGcsSourceProfile(profile: unknown) {
   return checkProfile(profile);
 }
-export const INSTALLED_GCS_SITE_VERSION = 'actql-installed-gcs-site/0.1';
-const origin = 'https://storage.googleapis.com';
+export {INSTALLED_GCS_SITE_VERSION} from './installed-gcs-site.mjs';
 const targetVersion = 'actql-installed-gcs-target/0.1';
 // The existing RowDeclaration Host's static representation clamps. These are
 // not retained/workspace reservations or a numerical Model profile.
 const declarationLimits = Object.freeze({maxBytes: 4000000, maxNodes: 400000, maxDepth: 64});
-const siteKeys = ['version', 'credentialAuthorityId', 'credentialKeyId',
-  'credentialPrivateKeyPath', 'environment', 'journalRoot', 'namespaceId',
-  'siteGeneration', 'siteKey', 'tokenEnvironment'];
 const fail: (code: string, cause?: unknown) => never = (code, cause) => { throw Object.assign(new Error(code, {cause}), {code}); };
 const text = (value: unknown): value is string => typeof value === 'string' && value.length > 0 &&
   value.isWellFormed() && !/[\u0000-\u001f\u007f]/u.test(value);
-const absolute = (value: unknown): value is string => text(value) && isAbsolute(value);
 const canonical = (value: unknown) => canonicalJson(value, {dataKeys: true});
 const cid = (value: unknown) => `sha256:${createHash('sha256').update(canonical(value)).digest('hex')}`;
 const sameKeys = (value: unknown, keys: readonly string[]): value is Record<string, unknown> => value !== null && typeof value === 'object' &&
   !Array.isArray(value) && Object.keys(value).sort().join('\0') === [...keys].sort().join('\0');
 
-function checkSite(site: unknown): SiteProfile {
-  if (!sameKeys(site, siteKeys) || site.version !== INSTALLED_GCS_SITE_VERSION ||
-      !['credentialAuthorityId', 'credentialKeyId', 'environment', 'namespaceId',
-        'siteKey'].every(key => text(site[key]) && Buffer.byteLength(site[key] as string) <= 256) ||
-      !absolute(site.credentialPrivateKeyPath) || !absolute(site.journalRoot) ||
-      !Number.isSafeInteger(site.siteGeneration) || (site.siteGeneration as number) < 0 ||
-      !/^[A-Z_][A-Z0-9_]{0,63}$/u.test(site.tokenEnvironment as string)) {
-    fail('InvalidInstalledGcsSite');
-  }
-  return Object.freeze({...site}) as SiteProfile;
-}
-
-async function readSite(path: string, read: Reader = readSourceProfileJson) {
-  try {
-    return checkSite(await read(path, {maxBytes: 1048576}));
-  } catch (cause) {
-    if ((cause as CleanupError)?.cleanupHandle !== undefined || (cause as CleanupError)?.cleanupPending === true) {
-      throw Object.assign(new Error('InvalidInstalledGcsSite', {cause}),
-        {code: 'InvalidInstalledGcsSite', cleanupHandle: (cause as NonNullable<CleanupError>).cleanupHandle,
-          cleanupPending: (cause as NonNullable<CleanupError>).cleanupPending});
-    }
-    if ((cause as CleanupError)?.code === 'InvalidInstalledGcsSite') throw cause;
-    fail('InvalidInstalledGcsSite', cause);
-  }
-}
-
 export async function installedGcsSourceIdentityParts(profile: Readonly<{accountConfigurationWire: string}>, providerProfile: unknown, read: Reader) {
   const installed = checkInstalledGcsSourceProfile(providerProfile);
-  const site = checkSite(await read(installed.siteProfilePath, {maxBytes: 1048576}));
+  const site = await readGcsSiteProfile(installed.siteProfilePath, read);
   // Installation configuration has its own canonicalization. Exact object
   // scope is data: commit its value CID so NFC never merges different prefixes.
   return [{...profile, accountConfigurationWire: JSON.parse(profile.accountConfigurationWire)},
@@ -146,7 +109,7 @@ export async function loadInstalledGcsSource(profile: unknown, {root, principalI
   if (installation?.providerBundle !== undefined && providerMoon === undefined) {
     fail('GcsCollectionProviderUnavailable');
   }
-  const siteProfile = await readSite(installed.siteProfilePath, construction.configurationReader.readJson);
+  const siteProfile = await readInstalledGcsSite(installed.siteProfilePath, construction.configurationReader.readJson);
   const inputs = prepareGcsSourceDeclarationInputs(installed, {includeObjects: providerMoon !== undefined});
   const {scopeCid} = inputs;
   let declaredWire: string | undefined;

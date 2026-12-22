@@ -1,6 +1,7 @@
 supported_targets = "+js+wasm+native"
 
 import {
+  "actql/actql/check_environment" @environment,
   "actql/actql/execution_relation" @execution,
   "actql/actql/decode_shape" @shape,
   "actql/actql/encode_core" @encode,

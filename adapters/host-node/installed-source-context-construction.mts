@@ -4,10 +4,12 @@ import type {SynchronousRuntimeData} from '../host-common/runtime-result.mjs';
 import {installedEnvironmentDataWriterConstructionGeometry,
   installedEnvironmentMemberSortConstructionGeometry} from './installed-check-environment-construction.mjs';
 import {authoredCommandProjection} from './installed-authored-command.mjs';
+import {canonicalJson} from '../../packages/sdk/host-port.mjs';
 import {sourceEnvironmentConstructionGeometry, sourceDeclarationRetainedGeometry,
   sourceAuthoredViewConstructionGeometry, sourceJsonWireGeometry}
   from './installed-source-construction-geometry.mjs';
-import type {composeInstalledSourceEnvironment as composeEnvironment} from './installed-funded-environment.mjs';
+import type {composeInstalledSourceEnvironment as composeEnvironment,
+  readInstalledSourceEnvironment as readEnvironment} from './installed-funded-environment.mjs';
 import type {createInstalledSourceMaterialAccounting} from './installed-source-material-accounting.mjs';
 import type {RowSourceDeleteMappingMethod, RowSourceMappingMethod, rowSourceMapping} from './installed-row-source-mapping.mjs';
 import type {rowSourceCheckEnvironment} from './installed-row-source-environment.mjs';
@@ -527,10 +529,12 @@ type SourceContextPorts = Omit<ContextPorts, 'original' | 'material' | 'services
   Pick<Accounting, 'prepareSourceNativeInput' | 'retainCompletedSourceNativeConstruction'> & Readonly<{
     sourceContexts: Pick<WeakMap<object, RetainedContext>, 'get' | 'set'>;
     composeInstalledSourceEnvironment: typeof composeEnvironment;
+    readInstalledSourceEnvironment: typeof readEnvironment;
     rowSourceMapping: typeof rowSourceMapping;
   }>;
 
 export function createInstalledSourceContextFactory({fail: reject, sourceContexts, composeInstalledSourceEnvironment,
+  readInstalledSourceEnvironment,
   installedSourceConfigurationReader, reserveSource, reconcileSource, freezeSourceProjection, sourceProjectionMethods,
   requireSynchronousSourceConstruction, prepareSourceNativeInput, retainCompletedSourceNativeConstruction,
   rowSourceCheckEnvironment, rowSourceMapping}: SourceContextPorts) {
@@ -662,16 +666,61 @@ export function createInstalledSourceContextFactory({fail: reject, sourceContext
         reconcileSource(original, material);
         return prepared;
       },
-      preparePublishedEnvironment(this: object, wire: unknown) {
+      preparePublishedEnvironment(this: object, wire: unknown,
+        rowMappingEvidenceCid?: string): ReturnType<typeof composeEnvironment> {
         if (this !== context || !scope.active || scope.prepared !== undefined || scope.declarationAttempted ||
-            material.phase !== 'working' || material.busy || typeof wire !== 'string') fail('ForeignInstalledSourceInitialization');
+            material.phase !== 'working' || material.busy || typeof wire !== 'string' ||
+            (rowMappingEvidenceCid !== undefined && scope.role !== 'effect')) {
+          fail('ForeignInstalledSourceInitialization');
+        }
         scope.declarationAttempted = true;
+        let mappings: readonly MappingCarrier[] | undefined;
+        let publication: string | ReturnType<typeof readEnvironment> = wire;
+        if (rowMappingEvidenceCid !== undefined) {
+          // Only the selected publication can supply installed write Mappings.
+          // In particular, a Mapping from the base Environment cannot enter
+          // the Site's construction when this publication is empty or foreign.
+          publication = readInstalledSourceEnvironment(services, original.moon, wire);
+          const members = publication.body.mapping_contracts;
+          if (publication.evidenceCid !== rowMappingEvidenceCid ||
+              !Array.isArray(members) || members.length === 0) fail('InvalidInstalledEffectMappings');
+          const reader = installedSourceConfigurationReader(services)!;
+          mappings = reader.prepareNativeInput<readonly MappingCarrier[]>(Object.freeze({
+            capacity() {
+              // Each member writer returns before the next starts. Its wire,
+              // resource text and carrier stay live in the installed Array.
+              let nodes = 1n + BigInt(members.length), text = 0n;
+              let workingNodes = 0n, workingText = 0n;
+              for (const member of members) {
+                const {retained, workspace} = installedEnvironmentDataWriterConstructionGeometry(member);
+                nodes += retained.nodes + 5n;
+                text += retained.text + BigInt(typeof member.target_ref === 'string' ? member.target_ref.length : 0);
+                if (workspace.nodes > workingNodes) workingNodes = workspace.nodes;
+                if (workspace.text > workingText) workingText = workspace.text;
+              }
+              return checked(original.moon.clientProgramInstalledSourceConstructionCapacity(
+                nodes, text, 0n, workingNodes + 8n,
+                workingText + BigInt((scope.connectorId?.length ?? 0) + 14), 0n));
+            },
+            project() {
+              const targetPrefix = 'connector://' + scope.connectorId + '/';
+              return Object.freeze(members.map(member => {
+                const {target_ref: target, mapping_ref: mappingRef, mapping_contract_cid: mappingCid} = member;
+                if (typeof target !== 'string' || !target.startsWith(targetPrefix) ||
+                    target.length === targetPrefix.length || typeof mappingRef !== 'string' ||
+                    typeof mappingCid !== 'string') fail('InvalidInstalledEffectMappings');
+                return Object.freeze({resource: target.slice(targetPrefix.length), mappingRef, mappingCid,
+                  body: canonicalJson(member, {dataKeys: true})});
+              }));
+            },
+          }));
+        }
         // The central constructor retains every input and native original under
         // this exact existing material before constructing the published view.
         const environment = composeInstalledSourceEnvironment(services, original.moon,
-          scope.baseEnvironmentWire, undefined, wire);
+          scope.baseEnvironmentWire, undefined, publication);
         if (!scope.active || scope.prepared !== undefined || material.phase !== 'working') fail('ForeignInstalledSourceInitialization');
-        scope.prepared = Object.freeze({environment});
+        scope.prepared = Object.freeze({environment, ...(mappings === undefined ? {} : {mappings})});
         scope.publishedEnvironment = true;
         material.inputs.push(environment);
         return environment;

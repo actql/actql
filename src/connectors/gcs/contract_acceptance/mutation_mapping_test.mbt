@@ -1,5 +1,7 @@
 ///|
-fn mutation_original_declaration() -> @row.RowDeclaration raise {
+fn mutation_original_declaration(
+  listing_scope : String?,
+) -> @row.RowDeclaration raise {
   // Same objects field types as the ordinary GCS declaration, issued here by
   // its actual Common declaration Owner. No provider/credential I/O is used.
   let text : Json = { "type": "string", "nullable": true }
@@ -27,45 +29,73 @@ fn mutation_original_declaration() -> @row.RowDeclaration raise {
     "crc32c": text,
     "metadata": { "type": "json", "nullable": true },
   }
-  @row.generate_relation_row_declaration(
-    "exports",
-    "gcs",
-    "gcs/0.1",
-    [
-      {
-        resource: "objects",
-        resource_kind: "file",
-        schema_wire: canonical(schema),
-        schema_cid: cid(schema),
-        request_schema_wire: Some(
-          canonical({
-            "type": "object",
-            "nullable": false,
-            "additional_properties": false,
-            "fields": { "prefix": text },
-          }),
-        ),
-        facts_wire: Some("{}"),
-        acquisition_wire: Some(
-          "{\"authority\":\"read_metadata\",\"kind\":\"scan\"}",
-        ),
+  let objects : @row.RowRelationViewSpec = {
+    resource: "objects",
+    resource_kind: "file",
+    schema_wire: canonical(schema),
+    schema_cid: cid(schema),
+    request_schema_wire: Some(
+      canonical({
+        "type": "object",
+        "nullable": false,
+        "additional_properties": false,
+        "fields": { "prefix": text },
+      }),
+    ),
+    facts_wire: Some("{}"),
+    acquisition_wire: Some(
+      "{\"authority\":\"read_metadata\",\"kind\":\"scan\"}",
+    ),
+  }
+  let limits : @row.RowDeclarationLimits = {
+    max_bytes: 100000,
+    max_nodes: 20000,
+    max_depth: 64,
+    max_views: 4,
+    max_fields: 32,
+  }
+  let generate = fn(views) {
+    @row.generate_relation_row_declaration(
+      "exports", "gcs", "gcs/0.1", views, limits,
+    ).unwrap()
+  }
+  guard listing_scope is Some(scope) else { return generate([objects]) }
+  let files = { ..objects, resource: "files", }
+  let preliminary = generate([objects, files])
+  let file_view = preliminary.views
+    .iter()
+    .find_first(view => view.resource == "files")
+    .unwrap()
+  let listing = canonical({
+    "file_listing": {
+      "version": "actql-file-list/0.1",
+      "kind": "file_listing",
+      "admitted_scope_contract_cid": Json(scope),
+      "listing_schema_contract_cid": Json(file_view.carrier_schema_cid),
+      "allow_unfiltered_listing": true,
+      "selectable": ["paths", "glob"],
+      "max_listing_items": 3,
+      "max_examined_items": 9,
+      "max_listing_pages": 4,
+      "max_request_attempts": 4,
+      "max_listing_bytes": 32768,
+      "max_listing_duration_ms": 10000,
+      "maximum_path_length": 1024,
+      "version_capability": {
+        "contract_cid": Json("sha256:" + "d".repeat(64)),
+        "required_nonnull": true,
       },
-    ],
-    {
-      max_bytes: 100000,
-      max_nodes: 20000,
-      max_depth: 64,
-      max_views: 4,
-      max_fields: 32,
     },
-  ).unwrap()
+  })
+  generate([objects, { ..files, facts_wire: Some(listing), }])
 }
 
 ///|
 fn mutation_common_environment(
-  kind : @gcs.ObjectMutationKind,
-) -> @environment.WireEnvironment raise {
-  let declaration = mutation_original_declaration()
+  writes : Array[(@gcs.ObjectMutationKind, Array[String])],
+  listing_scope~ : String? = None,
+) -> (Bytes, String, String) raise {
+  let declaration = mutation_original_declaration(listing_scope)
   let wire = canonical({
     "connector_id": "exports",
     "connector_registration": "gcs",
@@ -82,42 +112,46 @@ fn mutation_common_environment(
     "manifest_entry": Json(declaration.manifest_entry),
     "manifest_entry_cid": Json(declaration.manifest_entry_cid),
   })
-  let binding = @gcs.prepare_object_mutation_binding(
-    kind,
-    "bucket",
-    "in/",
-    declaration.catalog_cid,
-    "sha256:" + "2".repeat(64),
-    "sha256:" + "3".repeat(64),
-    ["storage.objects.get", "storage.objects.update", "storage.objects.delete"],
-    {
-      metadata: {
-        max_bytes: 8192,
-        max_nodes: 1000,
-        max_depth: 16,
-        max_metadata_entries: 10,
+  let mappings = writes.map(write => {
+    let (kind, permissions) = write
+    let binding = @gcs.prepare_object_mutation_binding(
+      kind,
+      "bucket",
+      "in/",
+      declaration.catalog_cid,
+      "sha256:" + "2".repeat(64),
+      "sha256:" + "3".repeat(64),
+      permissions,
+      {
+        metadata: {
+          max_bytes: 8192,
+          max_nodes: 1000,
+          max_depth: 16,
+          max_metadata_entries: 10,
+        },
+        max_path_bytes: 4096,
+        max_body_bytes: 8192,
+        max_identity_bytes: 16384,
       },
-      max_path_bytes: 4096,
-      max_body_bytes: 8192,
-      max_identity_bytes: 16384,
-    },
-  ).unwrap()
-  let mapping = @gcs.object_mutation_mapping_json(binding, wire, "exports", {
-    max_bytes: 100000,
-    max_nodes: 20000,
-    max_depth: 64,
-  }).unwrap()
+    ).unwrap()
+    let mapping = @gcs.object_mutation_mapping_json(binding, wire, "exports", {
+      max_bytes: 100000,
+      max_nodes: 20000,
+      max_depth: 64,
+    }).unwrap()
+    @json.parse(mapping)
+  })
   let (schemas, capabilities) = @row.row_declaration_evidence_members(
     declaration,
   )
   let body : Json = {
     "version": "actql-check-environment/0.1",
-    "schema_snapshots": Json::array(schemas.map(wire => @json.parse(wire))),
-    "connector_capabilities": Json::array(
+    "schema_snapshots": body_sorted(schemas.map(wire => @json.parse(wire))),
+    "connector_capabilities": body_sorted(
       capabilities.map(wire => @json.parse(wire)),
     ),
-    "mapping_contracts": [@json.parse(mapping)],
-    "source_views": Json::array(
+    "mapping_contracts": body_sorted(mappings),
+    "source_views": body_sorted(
       declaration.view_bodies.map(wire => @json.parse(wire)),
     ),
     "command_contracts": [],
@@ -135,13 +169,21 @@ fn mutation_common_environment(
   let expected = cid(body)
   guard body is Object(fields) else { abort("environment") }
   fields["evidence_bundle_cid"] = Json(expected)
-  @environment.read(@utf8.encode(canonical(body)), expected, caps()).unwrap()
+  (@utf8.encode(canonical(body)), expected, declaration.catalog_cid)
 }
 
 ///|
 test "GCS mutation Mapping reaches actual Common Catalog roles and Mapping admission" {
   for kind in [@gcs.PatchMetadata, @gcs.DeleteObject] {
-    let original = mutation_common_environment(kind)
+    let (wire, expected, _) = mutation_common_environment([
+      (
+        kind,
+        [
+          "storage.objects.get", "storage.objects.update", "storage.objects.delete",
+        ],
+      ),
+    ])
+    let original = @environment.read(wire, expected, caps()).unwrap()
     let refs = references(catalogs(original))
     let policies = @environment.check_source_data_policies(refs, {
       max_work: 100000,

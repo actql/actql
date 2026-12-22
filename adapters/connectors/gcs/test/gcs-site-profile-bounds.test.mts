@@ -4,6 +4,8 @@ import {syncBuiltinESMExports} from 'node:module';
 import {join} from 'node:path';
 import test, {type TestContext} from 'node:test';
 import {createOwnedScratch} from '../../../../scripts/owned-scratch.mjs';
+import {installedConnectors} from '../../../connectors-builtin/installations.generated.mjs';
+import {installedConnectorForRegistration, loadInstalledConnectorModule} from '../../../host-node/installed-connectors.mjs';
 import {readSourceProfileJson} from '../../../host-node/source-profile-json.mjs';
 import {retainInstalledHostInitializationFailure} from '../../../host-node/installed-host-cleanup.mjs';
 import {loadInstalledGcsSource, installedGcsSourceIdentityParts} from '../host/installed-gcs-source.mjs';
@@ -66,6 +68,28 @@ async function fixture(t: TestContext) {
   return {path, body, site, profile, options, state, reachedCore,
     coreCalls: () => coreCalls, secretCalls: () => secretCalls};
 }
+
+test('registered GCS Source startup reads the selected Site original before credential or provider access', async t => {
+  const f = await fixture(t);
+  const entry = installedConnectorForRegistration(installedConnectors, 'source', 'gcs');
+  assert.ok(entry.implementationFiles?.some(file => file.path ===
+    'adapters/connectors/gcs/host/installed-gcs-site.mjs'));
+  const installed = await loadInstalledConnectorModule(entry);
+  await fs.writeFile(f.path, f.body);
+  await assert.rejects(async () => installed.load(f.profile, f.options), error => error === f.reachedCore);
+  assert.equal(f.state.opens, 1);
+  assert.equal(f.state.closes, 1);
+  assert.equal(f.coreCalls(), 1);
+
+  await fs.writeFile(f.path, JSON.stringify({...f.site, tokenEnvironment: ['FIXTURE_TOKEN']}));
+  await assert.rejects(async () => installed.load(f.profile, f.options), {code: 'InvalidInstalledGcsSite'});
+  await assert.rejects(installedGcsSourceIdentityParts(f.profile, f.profile, readSourceProfileJson),
+    {code: 'InvalidInstalledGcsSite'});
+  assert.equal(f.state.opens, 3);
+  assert.equal(f.state.closes, 3);
+  assert.equal(f.coreCalls(), 1);
+  assert.equal(f.secretCalls(), 0);
+});
 
 test('GCS Site load accepts exactly its original 1 MiB ceiling and stops at lookahead', async t => {
   const f = await fixture(t);

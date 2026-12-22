@@ -5,6 +5,7 @@ import {
   "actql/actql/check_environment",
   "actql/actql/connectors/gcs/catalog",
   "actql/actql/connectors/gcs/original_reference",
+  "actql/actql/execution_relation",
   "actql/actql/value_admission",
 }
 
@@ -48,6 +49,8 @@ pub fn gcs_compose_response_projection(@catalog.ObjectComposeBinding, @catalog.O
 pub fn gcs_content_metadata_failure_code(@catalog.ContentMetadataIssue) -> String
 
 pub fn gcs_content_metadata_json(Bytes, String, String, String, Int64, Int32) -> Result[String, @catalog.ContentMetadataIssue]
+
+pub fn gcs_delete_construction_capacity(String, Int32, Int32, Int32, Int32, Int32, Int32) -> @execution_relation.ExecutionCapacity?
 
 pub fn gcs_object_check_patch_input(@catalog.ObjectMutationBinding, Bytes, String, Bool) -> Result[Unit, GcsFailure]
 
@@ -101,6 +104,8 @@ pub fn gcs_object_response_matches(@catalog.ObjectMutationBinding, @catalog.Obje
 
 pub fn gcs_object_response_projection(@catalog.ObjectMutationBinding, @catalog.ObjectMutationRequest, Int32, Bytes, Int32) -> Result[String, GcsFailure]
 
+pub fn gcs_object_restore_delete_recovery(@catalog.ObjectMutationBinding, String, Int32) -> Result[@catalog.ObjectMutationRequest, GcsFailure]
+
 pub fn gcs_object_restore_mutation_value(@catalog.ObjectMutationBinding, String, Int32, Array[(String, String)], Bytes, String, Bytes, String, String) -> Result[@catalog.ObjectMutationRequest, GcsFailure]
 
 pub fn gcs_object_restore_mutation_value__js(@catalog.ObjectMutationBinding, String, Int32, FixedArray[(String, String)], Bytes, String, Bytes, String, String) -> Result[@catalog.ObjectMutationRequest, GcsFailure]
@@ -108,6 +113,8 @@ pub fn gcs_object_restore_mutation_value__js(@catalog.ObjectMutationBinding, Str
 pub fn gcs_object_target_observation(@catalog.ObjectMutationBinding, String, Int32, Bytes, Array[(String, String)]) -> Result[@catalog.ObjectMetadata, GcsFailure]
 
 pub fn gcs_object_target_observation__js(@catalog.ObjectMutationBinding, String, Int32, Bytes, FixedArray[(String, String)]) -> Result[@catalog.ObjectMetadata, GcsFailure]
+
+pub fn gcs_object_target_version_cid(@catalog.ObjectMetadata) -> String
 
 pub fn gcs_object_timestamp(String) -> String?
 

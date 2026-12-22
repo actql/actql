@@ -316,6 +316,9 @@ async function loadEffect(path: unknown, {root, principalId, moon, runtimeUrl, r
       installed = await module.load(checked, {root,
         principalId, moon, baseEnvironmentWire, resolveSecret, installation: entry,
         ledgerRoot: join(root, 'state', 'effects', 'ledger'),
+        ...(adopted === undefined ? {} : {adopted: Object.freeze({
+          registration: adopted.registration, current: adopted.current,
+        })}),
         ...(installationServices === undefined ? {} : {installationServices}),
         ...(sourceInitialization === undefined ? {} : {sourceInitialization,
           construction: bindInstalledSourceConstruction(installationServices!, sourceInitialization, checked, construction)}),

@@ -60,7 +60,8 @@ test('declared DuckDB Source enters its original checked Environment before nati
   assert.equal(events.at(-1), 'retire');
 });
 
-async function publishedFixture(change = () => {}, reserve = () => {}, root = '/UNOPENED/builtin-owner') {
+async function publishedFixture(change = () => {}, reserve = () => {}, root = '/UNOPENED/builtin-owner',
+  installation = Object.freeze({})) {
   const base = JSON.parse(await readFile(new URL('../../spec/local-check-environment.json', import.meta.url), 'utf8'));
   const source = JSON.parse(await readFile(new URL('./fixtures/query-amount-environment.json', import.meta.url), 'utf8'));
   source.host_policy_profile = base.host_policy_profile;
@@ -68,7 +69,7 @@ async function publishedFixture(change = () => {}, reserve = () => {}, root = '/
   delete source.evidence_bundle_cid;
   source.evidence_bundle_cid = contentCid(source);
   const baseWire = canonicalJson(base), sourceWire = canonicalJson(source);
-  const initial = {}, input = {}, unit = {}, capacity = {}, installation = Object.freeze({}), events = [], live = new Set();
+  const initial = {}, input = {}, unit = {}, capacity = {}, events = [], live = new Set();
   const rawEnvironments = new WeakSet();
   const ok = value => ({$tag: 1, _0: value});
   const moon = Object.fromEntries(['ReconcileInstalledSourceConstruction', 'CompleteInstalledSourceMaterial',
@@ -136,6 +137,51 @@ async function publishedFixture(change = () => {}, reserve = () => {}, root = '/
   installedSourceConfigurationReader(services);
   return {services, installation, moon, events, live, baseWire, sourceWire};
 }
+
+test('published row Effect lends only Mappings from its own selected connector publication', async () => {
+  const entry = installedConnectors.find(installation => installation.registration === 'salesforce');
+  assert.ok(entry?.effect);
+  const body = {mapping_ref: 'mapping:crm.records.delete.v1', target_ref: 'connector://crm/main/r'};
+  const mapping = {...body, mapping_contract_cid: contentCid(body)};
+  const f = await publishedFixture(source => { source.mapping_contracts = [mapping]; }, undefined, undefined, entry);
+  const original = beginInstalledSourceInitialization(f.services, entry, 'crm/main', f.baseWire, 'effect');
+  const evidenceCid = JSON.parse(f.sourceWire).evidence_bundle_cid;
+  try {
+    const environment = original.preparePublishedEnvironment(f.sourceWire, evidenceCid);
+    assert.deepEqual(environment.body.mapping_contracts, [mapping]);
+    assert.throws(() => assertInstalledSourceConstruction(original, undefined, undefined, environment,
+      undefined, []), {code: 'ForeignInstalledSourceConstruction'});
+    assert.throws(() => original.preparePublishedEnvironment(f.sourceWire, evidenceCid),
+      {code: 'ForeignInstalledSourceInitialization'});
+    assert.equal(f.events.filter(event => event === 'check').length, 2, 'each original is checked once');
+  } finally {
+    finishInstalledSourceInitialization(original, undefined, undefined, true);
+    assert.equal(retireInstalledSourceInitialization(f.services), true);
+  }
+});
+
+test('published row Effect rejects a changed publication, an empty publication and a foreign Mapping', async () => {
+  const entry = installedConnectors.find(installation => installation.registration === 'salesforce');
+  assert.ok(entry?.effect);
+  for (const {target, changed} of [{}, {target: 'connector://foreign/r'},
+    {target: 'connector://crm/main/r', changed: true}]) {
+    const f = await publishedFixture(source => {
+      if (target !== undefined) {
+        const body = {target_ref: target, mapping_ref: 'mapping:foreign.records.delete.v1'};
+        source.mapping_contracts = [{...body, mapping_contract_cid: contentCid(body)}];
+      }
+    }, undefined, undefined, entry);
+    const original = beginInstalledSourceInitialization(f.services, entry, 'crm/main', f.baseWire, 'effect');
+    const evidenceCid = JSON.parse(changed ? f.baseWire : f.sourceWire).evidence_bundle_cid;
+    let refusal;
+    assert.throws(() => original.preparePublishedEnvironment(f.sourceWire, evidenceCid), error => {
+      refusal = error;
+      return error.code === 'InvalidInstalledEffectMappings';
+    });
+    finishInstalledSourceInitialization(original, undefined, refusal, true);
+    assert.equal(retireInstalledSourceInitialization(f.services), true);
+  }
+});
 
 async function nativeConstructor(ports) {
   const moduleURL = new URL('./installed-duckdb-source.mjs', import.meta.url);
