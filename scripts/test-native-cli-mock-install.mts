@@ -164,6 +164,8 @@ async function observeInstalledCancellationWhileStoreLocked(
   const status = () => command(['--mode', 'local', 'status', ...selector, '--json']).then(value => JSON.parse(value));
   const before = await status();
   assert.equal(before.state.run_id, started.run_id);
+  assert.equal(before.state.status, 'waiting_checkpoint');
+  assert.equal(before.state.control.physical_stop, 'confirmed');
   assert.equal(before.cancellation_requested, undefined);
   assert.match(before.controlRevision, /^[0-9]+$/u);
   const locks = (await readdir(state, {withFileTypes: true, recursive: true}))
@@ -184,7 +186,11 @@ async function observeInstalledCancellationWhileStoreLocked(
     assert.equal(reply.action, 'accepted');
     assert.deepEqual(reply.ref, original.ref);
     const pending = await status();
-    assert.equal(pending.state.status, 'waiting_checkpoint');
+    assert.equal(pending.state.run_id, started.run_id);
+    assert.equal(pending.state.status, 'cancelled');
+    assert.equal(pending.state.result_available, false);
+    assert.equal(pending.state.control.physical_stop, 'confirmed');
+    assert.equal(BigInt(pending.controlRevision), BigInt(before.controlRevision) + 1n);
     assert.equal(pending.cancellation_requested, true);
     const lookup = JSON.parse(await command(['--mode', 'local', 'lookup-cancellation', ...args]));
     assert.deepEqual(lookup.cancelRef, reply.cancelRef);
@@ -196,7 +202,7 @@ async function observeInstalledCancellationWhileStoreLocked(
     assert.equal(signal, null);
     assert.equal(code, 0);
   }
-  return {held: true, accepted: true, status: 'waiting_checkpoint', original: started.run_id};
+  return {held: true, accepted: true, status: 'cancelled', original: started.run_id};
 }
 
 const repository = fileURLToPath(new URL('../', import.meta.url));

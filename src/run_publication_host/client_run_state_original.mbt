@@ -355,17 +355,25 @@ pub fn[E] restore_client_saved_run_state(
     }
     let stopped = match current.state.status {
       @publication.WaitingCheckpoint => current.resolution_cid is None
+      @publication.Cancelled =>
+        current.resolution_cid is None &&
+        current.resume_intent_id is None &&
+        current.resume_intent is None &&
+        current.source_read_entered_generation is None &&
+        !current.settlement_only &&
+        current.unknown_effects.is_empty() &&
+        current.effect_ledger.all(entry => entry.state is @effect.Prepared)
       @publication.Failed | @publication.NeedsReconciliation =>
         current.resume_intent
         is Some({ state: @checkpoint.ResumeCompleted, .. })
       _ => false
     }
     let control = checkpoint_control.map(facts => {
-      // A cancellation accepted immediately after a completed, unknown
-      // Effect advances control once. Its provider outcome still needs
-      // reconciliation, and the already returned application stays stopped.
+      // Cancellation may advance control once while the physical producer
+      // stays stopped. Preserve that evidence across the terminal transition.
       let cancelled_after_stop = facts.cancellation_requested &&
-        current.state.status is @publication.NeedsReconciliation &&
+        (current.state.status is @publication.NeedsReconciliation ||
+        current.state.status is @publication.Cancelled) &&
         stopped_revision + 1L == control_revision
       {
         ..facts,
