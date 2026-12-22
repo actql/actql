@@ -132,8 +132,8 @@ fn NativeLocalJournalCapture::retain_run_state_on_capture(
 }
 
 ///|
-/// Called after the original transport, Work and Request return and before
-/// its Store closes. Keep the committed observation on a failed Write.
+/// Record the physical stop after Work returns. Refused authority leaves the
+/// published Result unchanged and permits the original Store to close.
 fn NativeLocalStoreOperation::finish_model_values_stop_after_return(
   self : Self,
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
@@ -141,8 +141,7 @@ fn NativeLocalStoreOperation::finish_model_values_stop_after_return(
     return Ok(())
   }
   let capture = self.receiver.capture
-  capture
-  .with_original_read(_ => {
+  let retained = capture.with_original_read(_ => {
     capture.with_current_adoption_material_in_original_read((
       host,
       material,
@@ -174,5 +173,11 @@ fn NativeLocalStoreOperation::finish_model_values_stop_after_return(
     })
   })
   .bind(value => value)
-  .map(_ => self.receiver.model_values_stop = None)
+  match retained {
+    Ok(_) | Err(Journal(AuthorizationDenied)) => {
+      self.receiver.model_values_stop = None
+      Ok(())
+    }
+    Err(issue) => Err(issue)
+  }
 }

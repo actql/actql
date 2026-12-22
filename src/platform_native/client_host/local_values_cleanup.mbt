@@ -80,13 +80,13 @@ pub fn[E] close_original_local_values_children(
   .bind(_ => work())
   .bind(_ => request())
   .bind(_ => {
-    match operation {
+    let observation = match operation {
       None => Ok(())
       Some(original) =>
         original.finish_model_values_stop_after_return().map_err(refuse_stop)
     }
+    store().bind(_ => observation)
   })
-  .bind(_ => store())
 }
 
 ///|
