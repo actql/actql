@@ -6,8 +6,6 @@ import {createServer} from 'node:http';
 import {setTimeout as delay} from 'node:timers/promises';
 import {createClientHttpHandler} from './client-http.mjs';
 import {createNodeInProcessClientHost} from './in-process-client.mjs';
-import {installHttpRequestPreparation} from './http-request-preparation.mjs';
-import {fundedClientPreparation} from './funded-client-preparation.fixture.mjs';
 import * as moon from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import {ClientError, connect} from '../../packages/sdk/index.mjs';
 import {canonicalJson, connectInProcess} from '../../packages/sdk/host-port.mjs';

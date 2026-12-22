@@ -67,12 +67,7 @@ test('ordinary Host native filesystem fallbacks retain only the exact package-lo
   }
 });
 
-test('HTTP Request freeze uses the exact existing private bridge and packaged import', async () => {
-  const path = 'adapters/host-node/http-request-preparation.mjs';
-  const source = readFileSync(path, 'utf8');
-  const copied = rewriteLocalNodePackageImports(source, path);
-  assert.match(copied, /^import \{\s*freezeInput\s*\} from '@actql\/sdk\/_internal\/source-preparation';$/mu);
-  assert.doesNotMatch(copied, /(?:\.\.\/)+packages\//u);
+test('the SDK preparation bridge freezes the original Request object', async () => {
   const original = await import('../packages/sdk/internal/data.mjs');
   const bridge = await import('../packages/sdk/internal/private-source-preparation.mjs');
   assert.strictEqual(bridge.freezeInput, original.freezeInput);

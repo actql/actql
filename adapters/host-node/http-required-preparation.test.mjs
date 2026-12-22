@@ -2,7 +2,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createServer, request as sendRequest} from 'node:http';
 import {createClientHttpHandler} from './client-http.mjs';
-import {installHttpRequestPreparation} from './http-request-preparation.mjs';
 
 test('HTTP ingress requires Request preparation before installing a handler', () => {
   let calls = 0;
@@ -200,28 +199,6 @@ test('HTTP raw selected larger wire policy accepts above 64 KiB and smaller refu
     assert.equal(events.filter(value => value === 'raw-finish:failed').length, 1);
     assert.equal(events.filter(value => value === 'finish:returned').length, 1);
   });
-});
-
-// Actual adapter/registry; manager/compiler/current and pending cleanup are
-// explicit ports. No new Common ABI or successful business execution is implied.
-
-test('HTTP raw adapter refuses missing capabilities and preserves a failed snapshot primary', () => {
-  assert.throws(() => installHttpRequestPreparation({requestPreparation: () => ({})}, {}, {},
-    {rawInput: true}), /InvalidClientHostPreparation/);
-  const primary = new Error('OriginalSnapshotRefusal'), cleanup = new Error('OriginalCleanupPending');
-  const receipt = {}, calls = [];
-  const manager = {beforeHttpRequestBody: () => receipt, reserveHttpRequestBody() {},
-    prepareHttpRequestJson() {}, bindHttpRequestKind() {},
-    captureSourceSnapshot() {throw primary;},
-    finishSourceProducer(original, terminal) {
-      assert.strictEqual(original, receipt); assert.equal(terminal, 'failed'); calls.push('finish'); throw cleanup;
-    }};
-  const prepare = installHttpRequestPreparation({requestPreparation: () => manager,
-    beforeResultPublicationOperation() {}}, {retainRequest() {}}, {}, {rawInput: true});
-  const raw = prepare.beforeBody('plan', 65536); raw.beforeJson('{}');
-  assert.throws(() => raw.prepareRequest({kind: 'aql', connection: {}}), error => error === primary);
-  assert.doesNotThrow(() => raw.finish('failed'));
-  assert.deepEqual(calls, ['finish']);
 });
 
 
