@@ -315,10 +315,11 @@ fn accepts_traverse(value : @lower.PreparedGraphTraverse) -> Bool {
 ///|
 fn fail_execution(
   value : Execution,
+  cause~ : @connector.FixedComputeIssue = issue(),
 ) -> Result[@local.ManagedProviderPoll, @connector.FixedComputeIssue] {
   value.terminal = true
   value.phase = Terminal
-  Ok(@local.managed_provider_failed(issue(), 0L, 0L))
+  Ok(@local.managed_provider_failed(cause, 0L, 0L))
 }
 
 ///|
@@ -1463,6 +1464,11 @@ fn advance_execution(
               }
               match started {
                 Ok(execution) => ComponentsExecution(execution)
+                Err(@sga.ComponentsOutputLimit) =>
+                  return fail_execution(
+                    value,
+                    cause=@connector.GraphOutputLimit,
+                  )
                 Err(_) => return fail_execution(value)
               }
             } else {

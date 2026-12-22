@@ -696,6 +696,7 @@ fn original_values_failure_message(
       | GraphEndpointConflict
       | GraphDeltaRejected(_)
       | GraphNumericPropertyInput
+      | GraphOutputLimit
       | GraphSubgraphSelectionRejected,
     ) {
     return @local_driver.local_managed_failure_cause(issue)

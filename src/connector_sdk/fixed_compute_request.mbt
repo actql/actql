@@ -58,6 +58,7 @@ pub fn FixedComputeIssue::is_data_rejection(self : Self) -> Bool {
     | GraphEndpointConflict
     | GraphDeltaRejected(_)
     | GraphNumericPropertyInput
+    | GraphOutputLimit
     | GraphSubgraphSelectionRejected => true
     _ => false
   }
