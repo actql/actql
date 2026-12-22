@@ -476,9 +476,10 @@ async fn[Cause] NativeLocalEffectResumeOriginal::observe_operator_effect_http_us
 }
 
 ///|
-priv enum NativeEffectHttpInstallation {
-  ExactOperatorPath(String)
-  RegisteredRow(NativeRegisteredEffectHttpRow, Int32, Int32)
+priv struct NativeEffectHttpInstallation {
+  row : NativeRegisteredEffectHttpRow
+  member_index : Int32
+  ordinal : Int32
 }
 
 ///|
@@ -494,19 +495,16 @@ fn NativeLocalEffectResumeOriginal::select_operator_effect_http_installation_in_
   guard self.saved_effect_application_subject() is Some(read) else {
     return Err(HostAttestationUnavailable)
   }
-  let profile = match installation {
-    ExactOperatorPath(path) => OperatorProfilePath(Some(path))
-    RegisteredRow(row, index, ordinal) =>
-      match row.profile_selection {
-        None => OperatorProfilePath(None)
-        Some(selected) => {
-          guard self.same_saved_effect_application_record(read) &&
-            selected.matches_saved_member(read.original, index) else {
-            return Err(HostAttestationOriginal(CustodyLost))
-          }
-          AdoptedRegisteredProfile(selected, read.original, row, ordinal)
-        }
+  let { row, member_index, ordinal, } = installation
+  let profile = match row.profile_selection {
+    None => OperatorProfilePath(None)
+    Some(selected) => {
+      guard self.same_saved_effect_application_record(read) &&
+        selected.matches_saved_member(read.original, member_index) else {
+        return Err(HostAttestationOriginal(CustodyLost))
       }
+      AdoptedRegisteredProfile(selected, read.original, row, ordinal)
+    }
   }
   read.owner.capture
   .read_selected_operator_http_effect_in_original_read(policy, run_id, profile)
@@ -604,7 +602,7 @@ async fn[Cause] NativeLocalEffectResumeOriginal::drive_operator_approved_effect_
     max_response_bytes,
     retain_resume_grant=retain,
     controlled?,
-    complete_only_if_cancelled=installation is RegisteredRow(_, _, _),
+    complete_only_if_cancelled=true,
   )
 }
 
@@ -816,7 +814,7 @@ fn[Reply, Cause] NativeLocalEffectResumeOriginal::prepare_saved_registered_http_
         self.select_operator_effect_http_installation_in_approved_read(
           policy,
           run_id,
-          RegisteredRow(row, member_index, ordinal),
+          { row, member_index, ordinal, },
         ) {
         Ok(value) => value
         Err(issue) => return Err(issue)
@@ -1527,7 +1525,7 @@ async fn[Cause] NativeLocalEffectResumeOriginal::drive_saved_registered_http_row
           row.operation,
           send,
           unsent,
-          installation=RegisteredRow(row, member_index, ordinal),
+          installation={ row, member_index, ordinal, },
           controlled~,
         ) {
         Ok(@effect.Acquired(EffectHttpResponseSaved(dispatch))) => dispatch
