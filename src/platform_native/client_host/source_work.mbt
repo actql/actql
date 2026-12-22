@@ -569,7 +569,7 @@ fn require_native_client_work_current_record(
 }
 
 ///|
-priv enum NativeLocalSourceTaskFailure {
+pub enum NativeLocalSourceTaskFailure {
   Acquisition(NativeClientSourceWorkIssue)
   Progress(NativeClientSourceWorkIssue)
 }
@@ -645,7 +645,7 @@ fn NativeClientSourceWork::compute_task_scope(
 
 ///|
 /// Only a physical wait differs from the same installed Local DAG.
-async fn NativeClientSourceWork::execute_compute_cooperative(
+pub async fn NativeClientSourceWork::execute_compute_cooperative(
   self : Self,
   physical : @resident.ResidentCooperativeCompute?,
   yield_turn : async () -> Bool noraise,

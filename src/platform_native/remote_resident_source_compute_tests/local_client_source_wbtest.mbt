@@ -3,7 +3,7 @@
 // restart, and this fixture is not public CLI ingress or read authorization.
 
 ///|
-fn local_client_source_publication_case(
+async fn local_client_source_publication_case(
   race : Bool,
   cancel_before_start~ : Bool = false,
   delivery_handoff~ : Bool = false,
@@ -12,7 +12,7 @@ fn local_client_source_publication_case(
   multiple_results~ : Bool = false,
   multiple_sources~ : Bool = false,
   equal_sources~ : Bool = false,
-) -> Unit raise {
+) -> Unit {
   guard resident_compute_prerequisites() is Some((library_path, root_path)) else {
     abort("Native Client Source acceptance requires its actual DuckDB fixture")
   }
@@ -417,7 +417,7 @@ fn local_client_source_publication_case(
     is Err(@client.AuthorizationDenied),
   )
   permitted = true
-  work.execute_task(acquisition_count).unwrap()
+  work.execute_compute_cooperative(None, () => true).unwrap()
   let output = work.prepare_result_export(resident_compute_limits()).unwrap()
   let body = StringBuilder()
   while output.next().unwrap() is Some(chunk) {
@@ -755,37 +755,37 @@ fn local_client_source_publication_case(
 }
 
 ///|
-test "Native Client original Run reaches actual Source Compute Result export and cleanup" {
+async test "Native Client original Run reaches actual Source Compute Result export and cleanup" {
   local_client_source_publication_case(false)
 }
 
 ///|
-test "Native original publication and cancellation cannot both win the same admission fence" {
+async test "Native original publication and cancellation cannot both win the same admission fence" {
   local_client_source_publication_case(true)
 }
 
 ///|
-test "Native installed original Store permits public cancellation before Source start" {
+async test "Native installed original Store permits public cancellation before Source start" {
   local_client_source_publication_case(false, cancel_before_start=true)
 }
 
 ///|
-test "Native Local original explicit-view audit reaches the same Source Result and cleanup owners" {
+async test "Native Local original explicit-view audit reaches the same Source Result and cleanup owners" {
   local_client_source_publication_case(false, original_normalization=true)
 }
 
 ///|
-test "Native Local original sole-view completion retains its journal through Source Result and cleanup" {
+async test "Native Local original sole-view completion retains its journal through Source Result and cleanup" {
   local_client_source_publication_case(false, source_completion=true)
 }
 
 ///|
-test "Native Source publishes early and aliased Named Results in one original Run" {
+async test "Native Source publishes early and aliased Named Results in one original Run" {
   local_client_source_publication_case(false, multiple_results=true)
 }
 
 ///|
-test "Native Local Source Work commits a join and its original input Results together" {
+async test "Native Local Source Work commits a join and its original input Results together" {
   local_client_source_publication_case(
     false,
     multiple_results=true,
@@ -794,7 +794,7 @@ test "Native Local Source Work commits a join and its original input Results tog
 }
 
 ///|
-test "identical relation contents keep two acquisition receipts and publish one derivation input" {
+async test "identical relation contents keep two acquisition receipts and publish one derivation input" {
   local_client_source_publication_case(
     false,
     multiple_results=true,

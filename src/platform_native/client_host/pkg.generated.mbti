@@ -1426,6 +1426,7 @@ pub struct NativeClientSourcePublicationOriginal {
 
 type NativeClientSourceWork
 pub fn NativeClientSourceWork::close(Self) -> Bool
+pub async fn NativeClientSourceWork::execute_compute_cooperative(Self, (async (Int64, @adapter.TransportColumnLimits, @actql/actql/connectors/duckdb/host.CooperativePhysicalBounds, (Int64) -> Bool, async (async () -> Bool noraise, async (String, Array[@adapter.PhysicalParameter], Bool, (String) -> Bool, (Int32, String) -> Bool) -> Bool noraise, async () -> Bool noraise) -> Bool noraise, () -> Bool, () -> Bool) -> @actql/actql/connectors/duckdb/host.CooperativeComputeObservation noraise)?, async () -> Bool noraise) -> Result[Unit, NativeLocalSourceTaskFailure] noraise
 pub fn NativeClientSourceWork::install_publication_service(Self, @publication_store.Store, String, (@actql/actql/platform_native/run_publication.NativeRunPublicationAuthorization) -> Bool, Int32, Int32, Int32, request_authorize? : ((@actql/actql/run_publication.PublicationRequestContext, @actql/actql/platform_native/run_publication.NativeRunPublicationAuthorization) -> Bool)?) -> Result[@actql/actql/platform_native/run_publication.NativeRunPublicationService, NativeClientSourcePublicationIssue]
 pub fn NativeClientSourceWork::prepare_local_publication(Self, NativeLocalPublisherBinding, NativeAtomicValuesTerminal, @actql/actql/run_publication.PublicationContract, ArrayView[String], Int64, @actql/actql/run_publication.RunEvidenceValue, @actql/actql/platform_native/run_publication.NativeRunPublicationIntent, @actql/actql/platform_native/run_publication.NativeRunPublicationOccurrence, @run_publication_host.PublicationOutputExportLimits, Int32, Int32, Int32, (NativeLocalValuesPublicationStage) -> Unit) -> Result[@actql/actql/platform_native/run_publication.NativePreparedCapturedRunPublication, NativeLocalSourceSavePreparationIssue]
 pub fn NativeClientSourceWork::prepare_local_result_contexts(Self, @actql/actql/run_publication.PublicationContract, @actql/actql/platform_native/run_publication.NativeRunPublicationIntent, ArrayView[String], Int64, @run_publication_host.PublicationOutputExportLimits, Int32, Int32, Int32) -> Result[Array[@actql/actql/platform_native/run_publication.NativeCapturedResultPublicationContext], NativeClientSourcePublicationIssue]
@@ -4213,6 +4214,11 @@ pub(all) enum NativeLocalSourceSavePreparationIssue {
   ResultContexts(NativeClientSourcePublicationIssue)
   PublicationService(NativeClientSourcePublicationIssue)
   Prepare(NativeClientSourcePublicationIssue)
+}
+
+pub enum NativeLocalSourceTaskFailure {
+  Acquisition(NativeClientSourceWorkIssue)
+  Progress(NativeClientSourceWorkIssue)
 }
 
 pub(all) struct NativeLocalSpecialRun[Output, Failure] {

@@ -2,7 +2,7 @@
 /// Physical Native writer/readers over the original Run. The writer uses the
 /// actual Source fixture; readers never prepare, compile or execute a Program.
 /// This is an Owner/API handoff, not public Local CLI ingress acceptance.
-test "Native actual Source delivery survives exited writer and original Submission readers" {
+async test "Native actual Source delivery survives exited writer and original Submission readers" {
   let phase = @env.get_env_var("ACTQL_TEST_NATIVE_SOURCE_DELIVERY_PHASE")
   assert_true(phase is None || phase == Some("write") || phase == Some("read"))
   if phase != Some("read") {
