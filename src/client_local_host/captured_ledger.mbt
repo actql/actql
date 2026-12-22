@@ -543,10 +543,10 @@ fn client_local_sequence_capacity_original(
     attempts: task_count,
     holdings: task_count,
     transfer_bytes,
-    retained_bytes: if total_retained_bytes > 200000000L {
+    retained_bytes: if runtime_inventory {
       total_retained_bytes
     } else {
-      200000000L
+      Int64::max(total_retained_bytes, 200000000L)
     },
     execution_bytes: execution_limit,
   }

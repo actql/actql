@@ -426,3 +426,36 @@ test "the original Values demand fits exactly and refuses before admission with 
     is Ok(None),
   )
 }
+
+///|
+test "runtime admission keeps a caller's smaller retained byte budget" {
+  let prepared = source_free_tasks_original_union()
+  let assets = @publication_host.client_local_product_assets()
+  let contracts = prepare_installed_sequence_contracts(
+    assets.registry,
+    assets.values,
+    Some(assets.fragment),
+    assets.ordered,
+  ).unwrap()
+  let original = prepare_source_free_runtime_requirements_result(
+    prepared,
+    contracts,
+    assets.values,
+    Some(assets.fragment),
+    assets.ordered,
+  ).unwrap()
+  let supplied = {
+    ..original.maximum_limits(),
+    retained_bytes: 72L * 1024L * 1024L,
+  }
+  let selected = prepare_bounded_source_free_runtime_requirements(
+      prepared,
+      contracts,
+      assets,
+      supplied,
+      use_supplied_runtime_budget=true,
+    )
+    .unwrap()
+    .unwrap()
+  assert_eq(selected.maximum_limits(), supplied)
+}
