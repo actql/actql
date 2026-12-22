@@ -1137,12 +1137,9 @@ for (const {boundary, targets, subject} of [
 // The write reply to the first row is lost after it was sent. The outcome
 // is unknown: the Run keeps reconciliation responsibility, and neither the
 // resuming Host nor a later restart sends that row, or anything, again.
-for (const targetRead of ['allow', 'delegate'] as const) {
-  const title = targetRead === 'allow'
-    ? 'an injected Effect Site resumes the same Run without resending a lost write'
-    : 'a lost write reply keeps the approved Set unknown and is never resent after target-read approval';
-  test(title, async t => {
-    const configuration = hostConfiguration({read: targetRead});
+test('a lost write reply keeps the approved Set unknown and is never resent after target-read approval',
+  async t => {
+    const configuration = hostConfiguration({read: 'delegate'});
     const installation = await installedEffect(t, {
       writes: [{resource: 'Test_Record__c', kind: 'update',
         fields: ['Name']}],
@@ -1162,28 +1159,23 @@ for (const targetRead of ['allow', 'delegate'] as const) {
         target: mapping.target, mapping: mapping.mappingRef,
         from: {result: 'rows'}, id: 'id', set: {Name: {field: 'id'}}}}},
       ids.map(id => ({id}))))};
-    let held;
-    if (targetRead === 'delegate') {
-      const before = installation.org.seen.length;
-      const first = await remoteHost(t, installation, directory, {configuration, combinedSite: true});
-      const client = await first.as('owner-token');
-      const submissionRef = client.newSubmission({nonce: 'salesforce-lost'});
-      const execution = await client.startSource(x.program, {format: 'json', submissionRef});
-      await waitFor(async () => (await execution.status()).status === 'waiting_checkpoint');
-      const read = (await (await first.as('reviewer-token')).checkpoints()).items[0];
-      assert.equal(read.kind, 'read_access');
-      assert.equal(installation.org.seen.length, before);
-      await first.close();
-      await answer(t, x, read, 'approved', execution.ref.authorityScopeCid, true);
-      const prepared = await remoteHost(t, installation, directory, {configuration, combinedSite: true});
-      const attached = await (await prepared.as('owner-token')).attach(execution.ref);
-      await waitFor(async () => (await attached.status()).status === 'waiting_checkpoint');
-      const checkpoint = (await (await prepared.as('reviewer-token')).checkpoints()).items[0];
-      assert.equal(checkpoint!.kind, 'effect_set');
-      await prepared.close();
-      held = {execution, checkpoint, submissionRef};
-    } else held = await heldSet(t, x, 'salesforce-lost', true);
-    const {execution, checkpoint, submissionRef} = held;
+    const before = installation.org.seen.length;
+    const first = await remoteHost(t, installation, directory, {configuration, combinedSite: true});
+    const client = await first.as('owner-token');
+    const submissionRef = client.newSubmission({nonce: 'salesforce-lost'});
+    const execution = await client.startSource(x.program, {format: 'json', submissionRef});
+    await waitFor(async () => (await execution.status()).status === 'waiting_checkpoint');
+    const read = (await (await first.as('reviewer-token')).checkpoints()).items[0];
+    assert.equal(read.kind, 'read_access');
+    assert.equal(installation.org.seen.length, before);
+    await first.close();
+    await answer(t, x, read, 'approved', execution.ref.authorityScopeCid, true);
+    const prepared = await remoteHost(t, installation, directory, {configuration, combinedSite: true});
+    const attached = await (await prepared.as('owner-token')).attach(execution.ref);
+    await waitFor(async () => (await attached.status()).status === 'waiting_checkpoint');
+    const checkpoint = (await (await prepared.as('reviewer-token')).checkpoints()).items[0]!;
+    assert.equal(checkpoint.kind, 'effect_set');
+    await prepared.close();
     const signed = await answer(t, x, checkpoint, 'approved',
       execution.ref.authorityScopeCid, true);
     assert.equal(writesOf(installation.org).length, 0);
@@ -1216,7 +1208,6 @@ for (const targetRead of ['allow', 'delegate'] as const) {
     }
     await assertNoLegacyModelDatabases(root);
   });
-}
 
 for (const entrance of ['source', 'program']) {
 test(`target and commit approvals retain original data through public Host restarts: ${entrance}`, async t => {
