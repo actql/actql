@@ -84,7 +84,7 @@ type InstallationOptions = Pick<FixtureOptions, 'extraObjects' | 'writableObject
   'queryFailureOnRequest' | 'storedRecords' | 'recordsByResource' | 'queryPageSize' | 'queryResponse' |
   'temporalFields' | 'numberFields' | 'numberNativeType' | 'integerFilters' | 'multiPicklistFields' | 'geolocationFields' |
   'addressFields' | 'addressCodes' | 'addressCustom'> &
-  {readable?: string[]; adoptedReadable?: string[]; adoptedResultBytes?: number; sourceResources?: string[];
+  {readable?: string[]; adoptedReadable?: string[]; adoptedResults?: string[]; adoptedResultBytes?: number; sourceResources?: string[];
     retainedRelationOutput?: boolean; secondInstallation?: boolean};
 type OpenOptions = Pick<Parameters<typeof openLegacyHost>[0], 'authenticate' | 'authorization'>;
 type SourcePublishOptions = Parameters<typeof publishInstalledSalesforceSource>[1];
@@ -217,7 +217,7 @@ const program = JSON.stringify({version: 'actql/0.1', id: 'salesforce-read',
   results: {records: {from: {stage: 'compute', result: 'r'}}}});
 
 async function installation(t: TestContext, {readable = ['Test_Record__c'], adoptedReadable = readable,
-  adoptedResultBytes, sourceResources = ['Test_Record__c'], extraObjects = [],
+  adoptedResults = ['records'], adoptedResultBytes, sourceResources = ['Test_Record__c'], extraObjects = [],
   writableObjects = [],
   queryFailureStatus, queryFailureOnRequest, storedRecords, recordsByResource,
   queryPageSize, queryResponse, temporalFields = false,
@@ -368,7 +368,7 @@ async function installation(t: TestContext, {readable = ['Test_Record__c'], adop
     const account = await adoptHttpsSiteForTest({directory,
       profile: JSON.parse(await readFile(profilePath, 'utf8')), site, environment,
       realization: salesforceSourceRealization, sourceConnection: connection, resources: adoptedReadable,
-      results: ['records'], resultBytes: adoptedResultBytes, siteFile: basename(sitePath), principal: owner});
+      results: adoptedResults, resultBytes: adoptedResultBytes, siteFile: basename(sitePath), principal: owner});
     return {directory, account};
   };
   const adopt = (site?: typeof siteDocument) => adoption ??= adoptInstalledSource(site);
@@ -926,20 +926,21 @@ test('two-view capture stays owned when cancellation precedes the second read',
     assert.equal(setup.queries().length, 1);
   });
 
-test('second Salesforce view failure releases the first retained capture',
-  async t => {
-    const observations: Observation[] = [];
+testAdoptedSource('second Salesforce view failure releases the first retained capture',
+  async (t, transport) => {
     const setup = await installation(t, {
       readable: ['Test_Record__c', 'Other_Record__c'],
       sourceResources: ['Test_Record__c', 'Other_Record__c'],
-      writableObjects: ['Other_Record__c'], retainedRelationOutput: true,
+      writableObjects: ['Other_Record__c'],
+      adoptedResults: ['joined', 'consumed_a', 'consumed_b'],
       queryFailureStatus: 503, queryFailureOnRequest: 2,
     });
     await setup.publish();
-    const {client, close} = await setup.open({authorization:
-      checkpointAuthorization({
-        observe(name: string, detail: ObservationDetails) { observations.push({name, detail}); },
-      })});
+    const {directory} = await setup.adopt();
+    const cleanups: Parameters<LocalRunObserver>[1][] = [];
+    const {client, close} = await setup.openAdopted(transport, (name, detail) => {
+      if (name === 'dispatch_cleanup_completed') cleanups.push(detail);
+    });
     const document = twoViewJoinProgram();
     const requestId = 'salesforce-second-view-fails';
     const submissionRef = client.newSubmission({nonce: requestId});
@@ -948,31 +949,37 @@ test('second Salesforce view failure releases the first retained capture',
     const state = await execution.wait();
     assert.equal(state.status, 'failed', JSON.stringify(state));
     assert.equal(state.result_available, false);
+    assert.equal(state.result_availability.joined.state, 'unavailable');
     await assert.rejects(execution.result('joined').all());
-    assert.equal(setup.queries().length, 2);
-    assert.deepEqual(observations.filter(item => item.name ===
-      'acquisition_completed').map(item => item.detail.task), [0]);
-    assert.deepEqual(observations.filter(item => item.name ===
-      'acquisition_cleanup_completed').map(item => item.detail.task), [0]);
-    const cleaned = observations.filter(item => item.name ===
-      'dispatch_cleanup_completed');
-    assert.ok(cleaned.length > 0);
-    for (const key of ['reservedTransferBytes', 'heldBytes',
-      'reservedRetentionBytes', 'reservedExecutionBytes',
-      'uncertainTransferBytes']) {
-      assert.equal(cleaned.at(-1)!.detail.resourceUsage[key], '0', key);
-    }
-    await assertNoSnapshotFiles(t, setup.root);
+    assert.deepEqual(setup.queries().map(request => new URL(request.path!, setup.org.origin).searchParams.get('q')), [
+      'SELECT Id,Name,External_Key__c FROM Test_Record__c',
+      'SELECT Id,Name,External_Key__c FROM Other_Record__c',
+    ]);
+    const requests = setup.org.seen.length;
     const resent = await client.startSource(JSON.stringify(document),
       {format: 'json', submissionRef});
     assert.deepEqual(resent.ref, execution.ref);
-    assert.equal(setup.queries().length, 2);
+    assert.equal(setup.org.seen.length, requests);
     await close();
-    const reopened = await setup.open({authorization:
-      checkpointAuthorization()});
+
+    // "a refused cooperative Source does not start its dependent JOIN"
+    // checks the first slot and its release on the same shared Ledger.
+    assert.equal(cleanups.length, 1);
+    assert.deepEqual(cleanups[0]!.ref, execution.ref);
+    const usage = cleanups[0]!.resourceUsage;
+    assert.ok(usage);
+    for (const key of ['reservedTransferBytes', 'heldBytes', 'reservedRetentionBytes',
+      'reservedExecutionBytes', 'uncertainTransferBytes']) assert.equal(usage[key], '0', key);
+    await assertNoSnapshotFiles(t, directory);
+    const resultsRoot = join(directory, localSqlitePublicationFormat.storeLocation.resultsDirectory);
+    assert.deepEqual((await readdir(resultsRoot)).filter(name => name.startsWith('alloc-')), []);
+
+    const reopened = await setup.openAdopted(transport === 'https' ? 'local' : 'https');
     const attached = await reopened.client.attach(execution.ref);
-    assert.equal((await attached.wait()).status, 'failed');
-    assert.equal(setup.queries().length, 2);
+    assert.deepEqual(attached.ref, execution.ref);
+    assert.deepEqual(await attached.wait(), state);
+    await assert.rejects(attached.result('joined').all());
+    assert.equal(setup.org.seen.length, requests);
   });
 
 test('two-view failure after both captures publishes nothing or reacquires',
