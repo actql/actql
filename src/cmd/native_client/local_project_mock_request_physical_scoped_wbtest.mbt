@@ -1347,20 +1347,21 @@ test "Native README first compiler retains the same prepared Model provider prof
 
 ///|
 test "Native Model selection backs all three simultaneous original vectors" {
-  // Bounds (20H/32R/78W), Work (15H/64R/23W), and the selection holder
+  // Bounds (20H/32R/78W), Work (16H/68R/23W), and the selection holder
   // (2H/5R) are per Mock occurrence. Work includes the Provider arm, the
   // publication input and settlement Raw references, the resume claim and
-  // authorization, Entry refusal and physical wait state. The first occurrence also retains the compiled view (4H/12R/3W) and three growing
-  // vectors: selected Models, compiler Graph arguments, and business.model_work.
+  // authorization, Entry refusal, physical wait state, and cancellation stage.
+  // The first occurrence also retains the compiled view (4H/12R/3W) and three
+  // growing vectors: selected Models, compiler Graph arguments, and model Work.
   // Two occurrences give six vector elements, or 9H/57R/6W under the shared
   // Array convention.
   let later = native_mock_effect_model_selection_storage(0)
-  assert_eq(later.record_headers, 37L)
-  assert_eq(later.reference_slots, 101L)
+  assert_eq(later.record_headers, 38L)
+  assert_eq(later.reference_slots, 105L)
   assert_eq(later.scalar_words, 101L)
   let first = native_mock_effect_model_selection_storage(2)
-  assert_eq(first.record_headers, 50L)
-  assert_eq(first.reference_slots, 170L)
+  assert_eq(first.record_headers, 51L)
+  assert_eq(first.reference_slots, 174L)
   assert_eq(first.scalar_words, 110L)
   assert_eq(first.owned_utf16_units, 0L)
   assert_eq(first.owned_wire_bytes, 0L)
