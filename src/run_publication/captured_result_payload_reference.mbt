@@ -95,6 +95,33 @@ pub fn captured_run_payload_count(captured : PublicationContract) -> Int32? {
 }
 
 ///|
+/// Identify the private Result generations from the authenticated capture's
+/// complete payload inventory. An artifact CID alone identifies no payload.
+pub fn captured_run_private_result_definitions(
+  captured : PublicationContract,
+) -> Array[String]? {
+  guard captured.name == "captured_run" &&
+    @json.object_field(captured.value, "effect_context") is Some(context) &&
+    @json.object_field(context, "result_payloads") is Some(payloads) &&
+    @json.object_field(context, "result_artifacts") is Some(artifacts) &&
+    @json.object_fields(payloads) is Some(entries) else {
+    return None
+  }
+  let definitions = Array(capacity=entries.length())
+  for (name, _) in entries {
+    guard @json.object_field(artifacts, name) is Some(artifact) &&
+      optional_string(@json.object_field(artifact, "result_definition_cid"))
+      is Some(definition) &&
+      valid_contract_cid(definition) &&
+      !definitions.contains(definition) else {
+      return None
+    }
+    definitions.push(definition)
+  }
+  Some(definitions)
+}
+
+///|
 pub fn captured_run_snapshot_reference_matches(
   captured : PublicationContract,
   snapshot : CapturedResultSnapshot,

@@ -225,6 +225,7 @@ fn reclaim_private_result_intent(
   store : Store,
   write : @sqlite.NativeStoreWrite,
   generation : String,
+  exact_owner~ : (String, String, String)? = None,
 ) -> Result[Unit, NativePublicationStoreIssue] {
   let row = match
     write.read_access().read(EFFECT_RESULT_OWNER_NAMESPACE, generation) {
@@ -236,6 +237,10 @@ fn reclaim_private_result_intent(
   }
   guard row.revision == 0L &&
     decode_effect_result_payload_owner(row.body) is Some(owner) else {
+    return Err(StateCollision)
+  }
+  if exact_owner is Some(expected) &&
+    (owner.run_definition_cid, owner.run_key, owner.checkpoint_cid) != expected {
     return Err(StateCollision)
   }
   match load_record(write.read_access(), generation) {
@@ -250,7 +255,9 @@ fn reclaim_private_result_intent(
         Err(issue) => return Err(issue)
       }
     }
-    Err(Database(@sqlite.NotFound)) => ()
+    // A committed capture already owned this allocation. Missing metadata
+    // cannot take the earlier, preallocation exit in that case.
+    Err(Database(@sqlite.NotFound)) if exact_owner is None => ()
     Err(issue) => return Err(issue)
   }
   match

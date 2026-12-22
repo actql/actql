@@ -169,11 +169,9 @@ fn NativeLocalHostConnection::close_expired_effect_review_in_transaction(
     Some(checkpoint.artifact.checkpoint.review_projection_cid) {
     return Err(CustodyLost)
   }
-  let layout = match
+  let (extent, layout) = match
     operations.publication_read.with_read(store, read => {
-      read
-      .effect_preview_restore_construction(persisted, authoring)
-      .map(value => value.1)
+      read.effect_preview_restore_construction(persisted, authoring)
     }) {
     Ok(value) => value
     Err(issue) => return Err(PublicationObservation(issue))
@@ -188,17 +186,24 @@ fn NativeLocalHostConnection::close_expired_effect_review_in_transaction(
     Err(_) => return Err(CapacityExceeded)
   }
   match
-    store.retire_expired_effect_preview_in_journal_write(
-      write,
-      checkpoint,
-      authoring,
-      now,
-      capture.crypto,
-      key,
-      inline_review~,
-    ) {
+    operations.publication_read.with_read(store, read => {
+      read
+      .read_effect_preview_original_wire(extent, capture.crypto, key)
+      .map(_ => ())
+    }) {
     Ok(_) => ()
     Err(issue) => return Err(PublicationObservation(issue))
+  }
+  // The expired Review marker authenticates the existing terminal shape.
+  // Return from the terminal COMMIT before touching private custody.
+  match
+    (operations.insert)(
+      @checkpoint.EXPIRED_CHECKPOINT_REVIEW_NAMESPACE,
+      checkpoint.artifact.checkpoint_cid,
+      @checkpoint.expired_checkpoint_review_marker(checkpoint.artifact),
+    ) {
+    Ok(_) => ()
+    Err(issue) => return Err(Physical(issue))
   }
   let limits = native_checkpoint_limits()
   let state = match

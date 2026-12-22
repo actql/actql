@@ -364,6 +364,8 @@ pub fn captured_run_preparation_fixture_phase(CapturedRunIssuancePreparation) ->
 
 pub fn captured_run_preparation_limits(CapturedRunIssuancePreparation) -> (Int32, Int32, Int32)?
 
+pub fn captured_run_private_result_definitions(PublicationContract) -> Array[String]?
+
 pub fn captured_run_snapshot_reference_matches(PublicationContract, CapturedResultSnapshot) -> Bool
 
 pub fn check_effect_preview_row_outcome(EffectPreviewIdentity, Int32, Int32, String, String, Int32, Int32, Int32) -> Result[Unit, EffectRowOutcomeIssue]

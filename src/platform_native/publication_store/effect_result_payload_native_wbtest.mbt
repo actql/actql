@@ -752,3 +752,173 @@ test "private Effect Result recovery visits live owners regardless of retired hi
     private_result_test_crash(store)
   }
 }
+
+///|
+test "terminal Effect reclaims only its authenticated private Result generation" {
+  guard native_payload_fixture("effect-terminal-private-result", 65536L)
+    is Some((store, authority, _, _)) else {
+    fail("original SQLite fixture is required")
+  }
+  let fixture = native_commit_fixture(
+    store, authority, "effect-terminal-private-result",
+  )
+  let request = private_result_test_request(fixture, "terminal-private-result")
+  let run = fixture.run_definition
+  let run_cid = @publication.publication_contract_identity(run)
+  let checkpoint = private_result_test_checkpoint(
+    run,
+    @publication.run_definition_run_id(run).unwrap(),
+  )
+  let snapshot = @publication.admit_captured_result_snapshot(
+    fixture.definitions[0],
+    fixture.artifacts[0],
+    "[{\"value\":7}]",
+    ["value"],
+    65536,
+    4096,
+    64,
+  ).unwrap()
+  let holding = @publication.effect_computation_record_holding_cid(
+    run, authority,
+  ).unwrap()
+  let selected = effect_result_payload_request(
+    store,
+    holding,
+    fixture.captured_run,
+    snapshot,
+    fixture.orderings[0],
+    native_payload_cid("terminal-result-codec"),
+  ).unwrap()
+  let expected = @run_host.client_request_scope_cid(request)
+  let crypto = store_private_result_test_crypto().unwrap()
+  let key = Bytes::makei(32, index => index.to_byte())
+  let other = native_payload_request(
+    authority,
+    "terminal-result-unrelated",
+    raw_cipher_envelope_bytes(13L),
+  )
+  for
+    (payload, run_key) in [
+      (selected, expected),
+      (other, native_payload_cid("another-run")),
+    ] {
+    store
+    .with_write(write => {
+      register_private_result_intent(
+        write,
+        payload,
+        run_cid,
+        (run_key, checkpoint.checkpoint_cid),
+      ).bind(_ => {
+        persist_private_result_payload(
+          store, write, payload, crypto, key, b"[{\"value\":7}]",
+        )
+      })
+    })
+    .unwrap()
+  }
+  let selected_generation = @payload.publication_payload_material_identity(
+    selected,
+  )
+  let sibling = @payload.publication_payload_material_identity(other)
+  let other_seal = store.inspect_payload(sibling).unwrap()
+  let before = store.capacity_usage().unwrap()
+  let retire = write => {
+    store.reclaim_terminal_effect_results(
+      write,
+      run,
+      request,
+      checkpoint,
+      fixture.captured_run,
+    )
+  }
+  store.database.begin_immediate().unwrap()
+  assert_true(store.with_write(retire) is Err(StateCollision))
+  store.database.rollback().unwrap()
+  assert_true(store.inspect_payload(selected_generation) is Ok(_))
+  assert_true(
+    store.with_write(write => {
+      reclaim_private_result_intent(
+        store,
+        write,
+        selected_generation,
+        exact_owner=Some(
+          (
+            run_cid,
+            native_payload_cid("other-intent"),
+            checkpoint.checkpoint_cid,
+          ),
+        ),
+      )
+    })
+    is Err(StateCollision),
+  )
+  assert_true(store.inspect_payload(selected_generation) is Ok(_))
+  store.with_write(retire).unwrap()
+  store.with_write(retire).unwrap()
+  assert_true(store.inspect_payload(selected_generation) is Err(_))
+  assert_eq(
+    store.inspect_payload(sibling).unwrap().generation,
+    other_seal.generation,
+  )
+  assert_eq(
+    store.database
+    .read(EFFECT_RESULT_OWNER_NAMESPACE, selected_generation)
+    .unwrap().body,
+    b"retired",
+  )
+  assert_eq(
+    store.database.read(EFFECT_RESULT_OWNER_NAMESPACE, sibling).unwrap().revision,
+    0L,
+  )
+  let after = store.capacity_usage().unwrap()
+  assert_eq(after.reserved_objects, before.reserved_objects - 1L)
+  assert_eq(
+    after.reserved_bytes,
+    before.reserved_bytes -
+    @payload.publication_payload_request_max_bytes(selected),
+  )
+  assert_true(
+    store.root.inspect_generation(
+      @payload.publication_payload_object_name(selected),
+    )
+    is Ok(None),
+  )
+  // A missing sealed record is unresolved for this committed capture.
+  // The preallocation recovery path can still retire its own empty intents.
+  let missing = native_payload_request(
+    authority, "terminal-missing-result", 1024L,
+  )
+  let missing_generation = @payload.publication_payload_material_identity(
+    missing,
+  )
+  store
+  .with_write(write => {
+    register_private_result_intent(
+      write,
+      missing,
+      run_cid,
+      (expected, checkpoint.checkpoint_cid),
+    )
+  })
+  .unwrap()
+  assert_true(
+    store.with_write(write => {
+      reclaim_private_result_intent(
+        store,
+        write,
+        missing_generation,
+        exact_owner=Some((run_cid, expected, checkpoint.checkpoint_cid)),
+      )
+    })
+    is Err(Database(@sqlite.NotFound)),
+  )
+  assert_eq(
+    store.database
+    .read(EFFECT_RESULT_OWNER_NAMESPACE, missing_generation)
+    .unwrap().revision,
+    0L,
+  )
+  private_result_test_crash(store)
+  crypto.close_checked().unwrap()
+}

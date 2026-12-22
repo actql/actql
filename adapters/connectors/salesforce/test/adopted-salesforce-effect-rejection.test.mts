@@ -292,7 +292,7 @@ if (process.argv[2] === 'read-committed-source-update') {
       const same = await reopened.client.attach(run.ref);
       const state = await same.wait({signal: AbortSignal.timeout(12_000)});
       assert.equal(state.run_id, held.run_id);
-      assert.ok(['failed', 'cancelled'].includes(state.status), JSON.stringify(state));
+      assert.equal(state.status, 'cancelled', JSON.stringify(state));
       assert.equal(state.result_available, false);
       assert.deepEqual((await reopened.client.checkpoints()).items, []);
       await reopened.close();

@@ -78,7 +78,7 @@ options(
     "original_checkpoint_continuation_wbtest.mbt": [ "native" ],
     "effect_source_custody_native.mbt": [ "native", "js" ],
     "effect_capture_custody_native.mbt": [ "native", "js" ],
-    "expired_effect_review_native.mbt": [ "native", "js" ],
+    "terminal_effect_retirement_native.mbt": [ "native", "js" ],
     "effect_result_payload_native.mbt": [ "native", "js" ],
     "effect_result_payload_persist_native.mbt": [ "native", "js" ],
     "effect_result_payload_recovery_native.mbt": [ "native", "js" ],

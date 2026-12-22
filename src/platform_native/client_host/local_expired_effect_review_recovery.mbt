@@ -187,18 +187,32 @@ fn NativeLocalHostConnection::recover_expired_review_page(
           )
         }
       Ok(location) if location.state is @host.ActiveCheckpointLocator => {
-        let _ = self.expire_original_effect_review(
-          capture,
-          store,
-          binding,
-          authority,
-          location.request,
-          location.checkpoint_id,
-          location.checkpoint_cid,
-          now,
-          operations,
-          write,
-        )
+        let _ = self
+          .expire_original_effect_review(
+            capture,
+            store,
+            binding,
+            authority,
+            location.request,
+            location.checkpoint_id,
+            location.checkpoint_cid,
+            now,
+            operations,
+            write,
+          )
+          .bind(_ => {
+            self.retire_terminal_effect_review(
+              capture,
+              store,
+              binding,
+              authority,
+              namespace_id,
+              location,
+              row.body,
+              operations,
+              write,
+            )
+          })
       }
       _ => ()
     }

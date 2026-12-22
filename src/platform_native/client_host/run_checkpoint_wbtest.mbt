@@ -872,3 +872,65 @@ test "Checkpoint original operation lost COMMIT remains Unknown and fences furth
   assert_eq(calls.length(), before)
   database.close_checked().unwrap()
 }
+
+///|
+#cfg(target="native")
+test "terminal Effect retirement requires the exact stopped waiting successor" {
+  let database = epoch_test_database("terminal-effect-retirement-successor")
+  let (_, _, waiting) = checkpoint_test_waiting(database, [])
+  let original = waiting.checkpoint.unwrap()
+  let exited = @host.client_cancel_paused_checkpoint_record(
+      original,
+      () => abort("no resume intent"),
+      () => "2026-10-10T00:01:00.000Z",
+      () => abort("no Model"),
+    )
+    .unwrap()
+    .unwrap()
+  let revision = waiting.revision
+  assert_true(
+    unsent_terminal_effect_successor(
+      revision + 1L,
+      revision,
+      Some(revision),
+      exited,
+    ),
+  )
+  assert_false(
+    unsent_terminal_effect_successor(revision, revision, Some(revision), exited),
+  )
+  assert_false(
+    unsent_terminal_effect_successor(revision + 1L, revision, None, exited),
+  )
+  assert_false(
+    unsent_terminal_effect_successor(
+      revision + 2L,
+      revision,
+      Some(revision),
+      exited,
+    ),
+  )
+  assert_false(
+    unsent_terminal_effect_successor(
+      revision + 1L,
+      revision,
+      Some(revision - 1L),
+      exited,
+    ),
+  )
+  assert_false(
+    unsent_terminal_effect_successor(
+      revision + 1L,
+      revision,
+      Some(revision),
+      original,
+    ),
+  )
+  assert_false(
+    unsent_terminal_effect_successor(revision + 1L, revision, Some(revision), {
+      ..exited,
+      unknown_effects: ["original-unknown"],
+    }),
+  )
+  database.close_checked().unwrap()
+}

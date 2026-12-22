@@ -76,21 +76,6 @@ type EffectPreviewCustody
 type EffectPreviewReadExtent
 
 ///|
-pub fn Store::retire_expired_effect_preview_in_journal_write(
-  _self : Store,
-  _write : @sqlite.NativeStoreWrite,
-  _checkpoint : @run_host.ClientCheckpointJournalRecord,
-  _authoring_cid : String,
-  _now : String,
-  _crypto : @signature.Library,
-  _key : Bytes,
-  inline_review~ : Bool,
-) -> Result[Unit, NativePublicationStoreIssue] {
-  ignore(inline_review)
-  Err(UnsupportedTarget)
-}
-
-///|
 pub fn Store::effect_preview_restore_construction(
   _self : Store,
   _checkpoint : @checkpoint.PersistedCheckpoint,
@@ -414,5 +399,32 @@ pub fn Store::save_effect_checkpoint_in_journal_write(
   _key : Bytes,
   _retain : (EffectCheckpointCustody) -> Unit,
 ) -> Result[@checkpoint.PersistedCheckpoint, NativePublicationStoreIssue] {
+  Err(UnsupportedTarget)
+}
+
+///|
+pub fn Store::reclaim_terminal_effect_results_in_journal_write(
+  _self : Store,
+  _write : @sqlite.NativeStoreWrite,
+  _run : @publication.PublicationContract,
+  _request : @run_host.ClientRequestIdentity,
+  _checkpoint : @checkpoint.SealedCheckpoint,
+  _captured : @publication.PublicationContract,
+) -> Result[Unit, NativePublicationStoreIssue] {
+  Err(UnsupportedTarget)
+}
+
+///|
+pub fn Store::retire_terminal_effect_ciphertext_in_journal_write(
+  _self : Store,
+  _write : @sqlite.NativeStoreWrite,
+  _checkpoint : @checkpoint.SealedCheckpoint,
+  _run : @publication.PublicationContract,
+  _captured : @publication.PublicationContract,
+  _authoring : String,
+  _crypto : @signature.Library,
+  _key : Bytes,
+  _fund : (PrivateEvidenceCustodyConstruction) -> Bool,
+) -> Result[Unit, NativePublicationStoreIssue] {
   Err(UnsupportedTarget)
 }

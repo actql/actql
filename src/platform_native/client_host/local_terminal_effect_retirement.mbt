@@ -1,0 +1,322 @@
+///|
+fn unsent_terminal_effect_successor(
+  run_revision : Int64,
+  waiting_revision : Int64,
+  stopped_revision : Int64?,
+  checkpoint : NativeClientCheckpointRecord,
+) -> Bool {
+  waiting_revision < 9007199254740991L &&
+  run_revision == waiting_revision + 1L &&
+  stopped_revision == Some(waiting_revision) &&
+  checkpoint.artifact.checkpoint.kind == @checkpoint.EffectSet &&
+  checkpoint.state.status == @publication.Cancelled &&
+  checkpoint.resume_intent_id is None &&
+  checkpoint.resume_intent is None &&
+  checkpoint.source_read_entered_generation is None &&
+  !checkpoint.settlement_only &&
+  checkpoint.unknown_effects.is_empty() &&
+  checkpoint.effect_ledger.all(entry => entry.state is @effect.Prepared)
+}
+
+///|
+fn NativeLocalHostConnection::select_terminal_effect_retirement(
+  self : Self,
+  binding : String,
+  namespace_id : String,
+  max_record_bytes : Int32,
+  location : @host.ClientCheckpointLocator,
+  locator_body : Bytes,
+  operations : NativeClientJournalOperationAccess,
+) -> Result[NativeClientRunRecord?, NativeClientRunJournalIssue] {
+  let reads = Some(operations.reads)
+  self.journal.transaction_with_reads(
+    () => {
+      self.journal.invalidate_operation_observations()
+      let selected = match self.journal.retained(location.request, reads~) {
+        Ok(Some(value)) => value
+        Ok(None) => return Ok(None)
+        Err(issue) => return Err(issue)
+      }
+      guard selected.publication_binding == Some(binding) &&
+        selected.checkpoint is Some(checkpoint) &&
+        checkpoint.state.status == @publication.Cancelled &&
+        checkpoint.artifact.checkpoint_cid == location.checkpoint_cid &&
+        location.matches_active(
+          locator_body,
+          selected.request,
+          checkpoint.artifact,
+          selected.revision,
+        ) else {
+        return Ok(None)
+      }
+      let scope = @host.client_request_authority_scope_cid(selected.request)
+      let index = @host.client_checkpoint_locator_key(
+        scope,
+        location.checkpoint_id,
+      )
+      match
+        (operations.reads.read_bounded)(
+          "client_checkpoint_id_index",
+          index,
+          @host.CLIENT_CHECKPOINT_LOCATOR_BYTES.to_int64(),
+        ) {
+        Ok(row) if row.revision == 0L && row.body == locator_body => ()
+        Ok(_) | Err(@sqlite.NotFound) => return Ok(None)
+        Err(issue) => return Err(Physical(issue))
+      }
+      let (reference, request, definition) = match
+        self.journal.select_saved_state_run_id_locked(
+          self.epoch,
+          scope,
+          checkpoint.state.run_id,
+          reads~,
+        ) {
+        Ok(Some(value)) => value
+        Ok(None) => return Ok(None)
+        Err(issue) => return Err(issue)
+      }
+      guard request == selected.request &&
+        @publication.publication_contract_identity(definition) ==
+        @publication.publication_contract_identity(selected.definition) else {
+        return Err(CustodyLost)
+      }
+      let (submitted, run) = match
+        self.journal.saved_run_state_locked(reference, request, reads~) {
+        Ok(value) => value
+        Err(issue) => return Err(issue)
+      }
+      guard run.revision == selected.revision &&
+        unsent_terminal_effect_successor(
+          run.revision,
+          location.waiting_revision,
+          submitted.restored_state_original.bind(saved => {
+            saved.effect_checkpoint_stopped_revision(checkpoint)
+          }),
+          checkpoint,
+        ) else {
+        return Ok(None)
+      }
+      let retired = match
+        (
+          checkpoint.resolution_cid,
+          checkpoint.verified_wire,
+          run.cancellation_head,
+        ) {
+        (Some(cid), Some(wire), None) =>
+          @checkpoint.inspect_stored_checkpoint_decision(
+            wire,
+            native_checkpoint_limits(),
+          )
+          is Ok(decision) &&
+          decision.decision == @checkpoint.Rejected &&
+          decision.checkpoint_cid == location.checkpoint_cid &&
+          decision.resolution_cid == cid
+        (None, None, Some(head)) =>
+          head.observed_revision == run.revision &&
+          self.journal.confirmed_save_cancellation(
+            run,
+            namespace_id,
+            operations.reads,
+          )
+          is Ok(_)
+        (None, None, None) =>
+          @checkpoint.checkpoint_expired_at(
+            checkpoint.artifact,
+            checkpoint.updated_at,
+          ) ==
+          Ok(true) &&
+          native_expired_effect_review_marker(
+            self.database,
+            reads,
+            checkpoint.artifact,
+          )
+          is Ok(true)
+        _ => false
+      }
+      if !retired {
+        return Ok(None)
+      }
+      match
+        @host.confirm_client_unsent_effect_ledger_witness(
+          run.request,
+          run.definition,
+          checkpoint,
+          (table, key) => client_journal_read(self.database, table, key, reads~),
+          NativeClientRunJournalIssue::CustodyLost,
+        ) {
+        Ok(_) => ()
+        Err(issue) => return Err(issue)
+      }
+      observe_combined_original_commit(
+        run,
+        namespace_id,
+        max_record_bytes,
+        operations.reads,
+      ).map(committed => if committed { None } else { Some(run) })
+    },
+    reads~,
+  )
+}
+
+///|
+/// Reconcile retirements on the same exact Store and Journal already borrowed
+/// for Checkpoint review maintenance. No Store-wide Result recovery is used.
+fn NativeLocalHostConnection::retire_terminal_effect_review(
+  self : Self,
+  capture : NativeLocalJournalCapture,
+  store : @publication_store.Store,
+  binding : String,
+  authority : String,
+  namespace_id : String,
+  location : @host.ClientCheckpointLocator,
+  locator_body : Bytes,
+  operations : NativeClientJournalOperationAccess,
+  write : @sqlite.NativeStoreWrite,
+) -> Result[Unit, NativeClientRunJournalIssue] {
+  let run = match
+    self.select_terminal_effect_retirement(
+      binding,
+      namespace_id,
+      capture.max_snapshot_bytes.to_int(),
+      location,
+      locator_body,
+      operations,
+    ) {
+    Ok(Some(value)) => value
+    Ok(None) => return Ok(())
+    Err(issue) => return Err(issue)
+  }
+  let artifact = run.checkpoint.unwrap().artifact
+  let key = match native_content_evidence_key(self, operations.reads) {
+    Ok(value) => value
+    Err(_) => return Err(CustodyLost)
+  }
+  let (continuation, retained) = match
+    store.observe_restored_effect_checkpoint(
+      artifact,
+      authority,
+      capture.crypto,
+      layout => {
+        capture
+        .prepare_private_store_layouts_construction(1, _ => Some(layout))
+        .map(bytes => (key, bytes))
+      },
+      operations.publication_read,
+    ) {
+    Ok(Ok(((_, _, continuation), bytes))) => (continuation, bytes)
+    Ok(Err(_)) => return Err(CapacityExceeded)
+    // A retired pair has no continuation. If an original is missing,
+    // preserve any surviving material until its custody can be authenticated.
+    Err(Database(@sqlite.NotFound)) => return Ok(())
+    Err(issue) => return Err(PublicationObservation(issue))
+  }
+  guard checkpoint_cursor(continuation) is Some(cursor) &&
+    @decode.open_object(cursor) is Ok(fields) &&
+    epoch_text(fields, "request_scope_cid") ==
+    Some(@host.client_request_scope_cid(run.request)) &&
+    epoch_text(fields, "run_definition_wire") ==
+    Some(@publication.publication_contract_json(run.definition)) &&
+    epoch_text(fields, "review_projection_cid") ==
+    Some(artifact.checkpoint.review_projection_cid) &&
+    epoch_text(fields, "authoring_context_cid") is Some(authoring) &&
+    epoch_text(fields, "captured_run_cid") is Some(cid) else {
+    return Err(CustodyLost)
+  }
+  let mut capture_retained = retained
+  let wire = match
+    store.observe_effect_capture(
+      run.definition,
+      cid,
+      capture.crypto,
+      layout => {
+        capture
+        .prepare_private_store_layouts_construction(
+          1,
+          _ => Some(layout),
+          additional_retained=retained,
+        )
+        .map(bytes => {
+          capture_retained = bytes
+          key
+        })
+      },
+      operations.publication_read,
+    ) {
+    Ok(Ok(value)) => value
+    Ok(Err(_)) => return Err(CapacityExceeded)
+    Err(issue) => return Err(PublicationObservation(issue))
+  }
+  // Use the existing capture wire decoder and construction shape.
+  let limits = saved_effect_review_wire_limits(
+    capture.max_snapshot_bytes.to_int(),
+  )
+  guard saved_effect_capture_geometry(wire, limits) is Ok(geometry) &&
+    @local.installed_effect_contract_response_construction_capacity(
+      geometry.input_bytes,
+      geometry.node_upper,
+      geometry.depth_upper,
+    )
+    is Some(construction) &&
+    native_saved_material_input_raw(geometry.input_utf16_units) is Some(block) &&
+    @execution.checked_preparation_add_product(
+      capture_retained,
+      construction.retained_bytes,
+      1L,
+    )
+    is Some(captured_retained) &&
+    capture.prepare_private_store_layouts_construction(
+      0,
+      _ => None,
+      additional_retained=captured_retained,
+      initial_workspace=construction.execution_bytes,
+      initial_block=block,
+    )
+    is Ok(_) &&
+    @publication.admit_publication_contract(
+      "captured_run",
+      wire,
+      limits.max_wire_bytes,
+      limits.max_nodes,
+      limits.max_depth,
+    )
+    is Ok(captured) &&
+    @publication.publication_contract_identity(captured) == cid &&
+    @publication.publication_contract_json(captured) == wire else {
+    return Err(CustodyLost)
+  }
+  match
+    store.reclaim_terminal_effect_results_in_journal_write(
+      write,
+      run.definition,
+      run.request,
+      artifact,
+      captured,
+    ) {
+    Ok(_) => ()
+    Err(issue) => return Err(PublicationObservation(issue))
+  }
+  self.journal.transaction_with_reads(
+    () => {
+      store
+      .retire_terminal_effect_ciphertext_in_journal_write(
+        write,
+        artifact,
+        run.definition,
+        captured,
+        authoring,
+        capture.crypto,
+        key,
+        layout => {
+          capture.prepare_private_store_layouts_construction(
+            1,
+            _ => Some(layout),
+            additional_retained=captured_retained,
+          )
+          is Ok(_)
+        },
+      )
+      .map_err(issue => PublicationObservation(issue))
+    },
+    reads=Some(operations.reads),
+  )
+}
