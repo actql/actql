@@ -36,6 +36,21 @@ fn checkpoint_review_holding_original(
 }
 
 ///|
+fn Store::model_source_capture_work(
+  self : Self,
+  sources : ArrayView[NativeModelWaitingSourceCapture],
+) -> Int64? {
+  let mut work = 0L
+  for source in sources {
+    guard source.extent <= self.max_record_bytes else { return None }
+    work += 4L * source.body.length().to_int64() +
+      3L * source.extent.to_int64() +
+      512L
+  }
+  Some(work)
+}
+
+///|
 /// Store the Model Checkpoint's original Review and continuation in the same
 /// borrowed Write as its Run and locator. The caller commits or rolls back and
 /// retains these exact successors for observation if the reply is lost.
@@ -57,14 +72,8 @@ pub fn Store::stage_model_waiting_holdings_in_journal_write(
     Ok(_) => ()
     Err(issue) => return Err(issue)
   }
-  let mut source_work = 0L
-  for source in sources {
-    if source.extent > self.max_record_bytes {
-      return Err(InvalidConfiguration)
-    }
-    source_work += 4L * source.body.length().to_int64() +
-      3L * source.extent.to_int64() +
-      512L
+  guard self.model_source_capture_work(sources) is Some(source_work) else {
+    return Err(InvalidConfiguration)
   }
   let maximum = @publication.private_evidence_plaintext_limit(
     self.max_record_bytes,
@@ -242,14 +251,8 @@ pub fn Store::stage_captured_model_sources_in_journal_write(
     Ok(_) => ()
     Err(issue) => return Err(issue)
   }
-  let mut work = 0L
-  for source in sources {
-    guard source.extent <= self.max_record_bytes else {
-      return Err(InvalidConfiguration)
-    }
-    work += 4L * source.body.length().to_int64() +
-      3L * source.extent.to_int64() +
-      512L
+  guard self.model_source_capture_work(sources) is Some(work) else {
+    return Err(InvalidConfiguration)
   }
   guard fund(work) else { return Err(Database(@sqlite.CapacityExceeded)) }
   for index, source in sources {
@@ -289,25 +292,11 @@ pub fn NativePublicationRead::read_captured_model_source(
     is Some((target, reservation, aad)) else {
     return Err(InvalidConfiguration)
   }
-  let extent = @publication.SourceCapture
-  let maximum = @publication.private_evidence_record_bytes(
-      extent.limit(),
-      extent~,
-    )
-    .unwrap()
-    .min(self.store.max_record_bytes)
-    .to_int64()
-  read_model_waiting_envelope(
-    self.rows,
-    target,
-    reservation,
-    crypto,
-    key,
-    aad,
-    extent,
-    maximum,
-    fund,
-  ).map(value => value.1)
+  self.store
+  .read_model_source_capture_envelope(
+    self.rows, target, reservation, crypto, key, aad, fund,
+  )
+  .map(value => value.1)
 }
 
 ///|
@@ -419,6 +408,22 @@ fn Store::read_model_waiting_source_original(
     original.artifact.checkpoint_cid,
     occurrence,
   )
+  self.read_model_source_capture_envelope(
+    rows, target, reservation, crypto, key, aad, fund,
+  )
+}
+
+///|
+fn Store::read_model_source_capture_envelope(
+  self : Self,
+  rows : @sqlite.NativeStoreRead,
+  target : @run_host.ClientJournalPhysicalKey,
+  reservation : String,
+  crypto : @signature.Library,
+  key : Bytes,
+  aad : Bytes,
+  fund : (Int64) -> Bool,
+) -> Result[(@sqlite.NativeJournalValue, Bytes), NativePublicationStoreIssue] {
   let extent = @publication.SourceCapture
   let maximum = @publication.private_evidence_record_bytes(
       extent.limit(),

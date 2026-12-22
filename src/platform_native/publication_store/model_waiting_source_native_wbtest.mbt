@@ -54,15 +54,13 @@ test "Whole Model source holdings restore each occurrence and its encrypted byte
     )
     let read = aad => {
       reopened.with_read(rows => {
-        read_model_waiting_envelope(
+        reopened.read_model_source_capture_envelope(
           rows,
           target,
           reservation,
           crypto,
           key,
           aad,
-          @publication.SourceCapture,
-          65536L,
           _ => true,
         )
       })
