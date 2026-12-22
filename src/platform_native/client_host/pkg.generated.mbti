@@ -147,7 +147,7 @@ pub fn[I] check_native_client_request_source_read(@installed_arena_control.Insta
 
 pub fn check_native_client_submission_journal_capacity(NativeClientPreparation, NativeClientSubmissionReference, @run_publication_host.ClientSubmittedIntent) -> Result[Unit, @run_publication_host.ClientJournalEncodingIssue]
 
-pub fn[I] check_native_client_submitted_request_input(@client_local_host.ClientRequestPreparation[I], I, @run_publication_host.ClientSubmittedIntent, @program_check.CheckEnvironment, @client_source_publication.PreparedPublishedQueryEnvironment, verify_request_value_policy? : ((String) -> String?)?, values_max_rows? : Int32?, observe_structure_refusal? : ((@client_local_host.ClientRequestTerminalIssue, BytesView, BytesView?) -> Unit)?) -> Result[Unit, NativeClientSubmittedPreparationIssue]
+pub fn[I] check_native_client_submitted_request_input(@client_local_host.ClientRequestPreparation[I], I, @run_publication_host.ClientSubmittedIntent, @program_check.CheckEnvironment, @client_source_publication.PreparedPublishedQueryEnvironment, verify_request_value_policy? : ((String) -> String?)?, values_max_rows? : Int32?) -> Result[Unit, NativeClientSubmittedPreparationIssue]
 
 pub fn close_native_local_packaged_runtime_reply(NativeLocalPackagedRuntime) -> NativeLocalPackagedRuntimeReply
 
@@ -515,7 +515,7 @@ pub fn[I] prepare_file_effect_model_graph(@client_local_host.ClientRequestPrepar
 
 pub fn prepare_local_project_file_declaration(String, String, String, String, String, previous_writable_sources? : Array[LocalProjectMockSourceDeclaration]?, fund_ordered? : ((@execution_relation.ExecutionCapacity) -> Bool)?) -> Result[LocalProjectMockSourceDeclaration, NativeLocalFileSourceDeclarationIssue]
 
-pub fn[I] prepare_native_client_authored_request_input(@client_local_host.ClientRequestPreparation[I], I, @run_publication_host.ClientSubmittedIntent, @program_check.CheckEnvironment, @client_source_publication.PreparedPublishedQueryEnvironment, verify_request_value_policy? : ((String) -> String?)?, values_max_rows? : Int32?, with_authoring? : Bool, observe_structure_refusal? : ((@client_local_host.ClientRequestTerminalIssue, BytesView, BytesView?) -> Unit)?) -> Result[(NativeClientSubmittedPreparation, NativeClientSubmittedRequestBody, (@run_publication_host.ClientLocalNormalization, @run_publication_host.ClientAuthoringContextPreparation)?), NativeClientSubmittedPreparationIssue]
+pub fn[I] prepare_native_client_authored_request_input(@client_local_host.ClientRequestPreparation[I], I, @run_publication_host.ClientSubmittedIntent, @program_check.CheckEnvironment, @client_source_publication.PreparedPublishedQueryEnvironment, verify_request_value_policy? : ((String) -> String?)?, values_max_rows? : Int32?, with_authoring? : Bool) -> Result[(NativeClientSubmittedPreparation, NativeClientSubmittedRequestBody, (@run_publication_host.ClientLocalNormalization, @run_publication_host.ClientAuthoringContextPreparation)?), NativeClientSubmittedPreparationIssue]
 
 pub fn prepare_native_client_mock_model_work(NativeLocalJournalCapture, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientCompiledRun, @actql/actql/run_publication.PublicationContract, @run_publication_host.ClientInferPlanGraph, @check_environment.ModelMockProfile, @model_execution.ModelProvider, @client_infer_host.Limits, String, String, () -> String) -> Result[NativeClientMockModelWork, NativeClientMockModelIssue]
 
@@ -1546,6 +1546,7 @@ pub(all) enum NativeClientSubmittedPreparationIssue {
   Preparation(NativeClientPreparationIssue)
   ReadOnlyEffect
   Request(@client_local_host.ClientRequestTerminalIssue)
+  StructuralRefusal(@client_local_host.ClientRequestStructuralRefusal)
   RequestPreparation(@client_local_host.ClientRequestPreparationIssue)
   RequestNormalization(@client_local_host.ClientRequestNormalizationIssue)
   RequestAuthoring(@client_local_host.ClientRequestAuthoringIssue)

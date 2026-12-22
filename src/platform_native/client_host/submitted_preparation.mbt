@@ -15,6 +15,7 @@ pub(all) enum NativeClientSubmittedPreparationIssue {
   Preparation(NativeClientPreparationIssue)
   ReadOnlyEffect
   Request(@local.ClientRequestTerminalIssue)
+  StructuralRefusal(@local.ClientRequestStructuralRefusal)
   RequestPreparation(@local.ClientRequestPreparationIssue)
   RequestNormalization(@local.ClientRequestNormalizationIssue)
   RequestAuthoring(@local.ClientRequestAuthoringIssue)

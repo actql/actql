@@ -176,7 +176,7 @@ fn[T] local_stop_submitted_preparation(
         EffectMappingRuleMismatch => EffectMappingRuleMismatch
         _ => PreparationFailedRequest
       }
-    Request(_) => PreparationFailedRequest
+    Request(_) | StructuralRefusal(_) => PreparationFailedRequest
     RequestPreparation(_) => PreparationFailedRequestPreparation
     RequestBranchUnavailable => UnsupportedPreparation
     RequestNormalization(_) => PreparationFailed

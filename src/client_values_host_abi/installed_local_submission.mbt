@@ -405,11 +405,6 @@ fn InstalledLocalSubmission::prepare(
   owner : InstalledLocalRuntime,
   installation : @client.ClientLocalRunInstallationData,
   site : Bool,
-  observe_structure_refusal : (
-    @client.ClientRequestTerminalIssue,
-    BytesView,
-    BytesView?,
-  ) -> Unit,
 ) -> Result[
   (
     @installed_host.NativeClientSubmittedPreparation,
@@ -439,7 +434,6 @@ fn InstalledLocalSubmission::prepare(
         values_max_rows=installation.source_free.bind(values => {
           values.values_max_rows
         }),
-        observe_structure_refusal=Some(observe_structure_refusal),
       ).map_err(issue => Preparation(issue)),
     )
     self.body = Some(body)
@@ -1995,7 +1989,6 @@ async fn submit_installed_local(
         .suspend_original_read_for_preparation()
         .map_err(issue => Journal(issue)),
       )
-      let structural_report : Ref[Json?] = Ref(None)
       let prepared = submission.prepare(
         journal,
         input,
@@ -2007,12 +2000,6 @@ async fn submit_installed_local(
         original,
         installation,
         physical.site is Some(_),
-        (issue, document, parameters) => {
-          structural_report.val = original.structural_submit_refusal_report(
-            submission, input, scope, environment, publication_wire, issue, document,
-            parameters,
-          )
-        },
       )
       let refusal = match prepared {
         Err(Preparation(Request(CheckOutcome(_)))) if context.source
@@ -2033,16 +2020,21 @@ async fn submit_installed_local(
       }
       // Authored diagnostics use the same visibility as ordinary Check.
       let (refusal, refusal_report) = if prepared
-        is Err(Preparation(Request(terminal))) &&
+        is Err(Preparation(StructuralRefusal(structure))) &&
         refusal is Some((code, _)) &&
+        code == @host.client_authored_program_structure_problem {
+        (
+          refusal,
+          original.structural_submit_refusal_report(
+            submission, input, scope, environment, publication_wire, structure,
+          ),
+        )
+      } else if prepared is Err(Preparation(Request(terminal))) &&
+        refusal is Some((code, _)) &&
+        code != @host.client_authored_program_structure_problem &&
         !(@host.client_submission_problem_evidence(code) is NoneRequired) {
-        match
-          (
-            context.source,
-            code == @host.client_authored_program_structure_problem,
-          ) {
-          (_, true) => (refusal, structural_report.val)
-          (None, false) =>
+        match context.source {
+          None =>
             (
               refusal,
               original.authored_submit_refusal_report(
@@ -2050,7 +2042,7 @@ async fn submit_installed_local(
                 code,
               ),
             )
-          (Some(DeclaredFile(_)), false) if code == "ClientProgramInvalidInput" => {
+          Some(DeclaredFile(_)) if code == "ClientProgramInvalidInput" => {
             let visible = submission.parent is Some(owner) &&
               @client.reserve_request_native_static_observation(
                 owner, input, publication_wire, 0L,

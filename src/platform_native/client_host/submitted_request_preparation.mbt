@@ -131,11 +131,6 @@ pub fn[I] prepare_native_client_authored_request_input(
   verify_request_value_policy~ : ((String) -> String?)? = None,
   values_max_rows~ : Int32? = None,
   with_authoring~ : Bool = true,
-  observe_structure_refusal~ : ((
-    @local.ClientRequestTerminalIssue,
-    BytesView,
-    BytesView?,
-  ) -> Unit)? = None,
 ) -> Result[
   (
     NativeClientSubmittedPreparation,
@@ -153,7 +148,6 @@ pub fn[I] prepare_native_client_authored_request_input(
       publication,
       verify_request_value_policy~,
       values_max_rows~,
-      observe_structure_refusal~,
     ) {
     Err(issue) => return Err(issue)
     Ok(_) => ()
@@ -235,11 +229,6 @@ pub fn[I] check_native_client_submitted_request_input(
   publication : @source_publication.PreparedPublishedQueryEnvironment,
   verify_request_value_policy~ : ((String) -> String?)? = None,
   values_max_rows~ : Int32? = None,
-  observe_structure_refusal~ : ((
-    @local.ClientRequestTerminalIssue,
-    BytesView,
-    BytesView?,
-  ) -> Unit)? = None,
 ) -> Result[Unit, NativeClientSubmittedPreparationIssue] {
   let program_limits = match
     @local.check_request_retained_submitted_intent(
@@ -250,12 +239,12 @@ pub fn[I] check_native_client_submitted_request_input(
       publication,
       public_primary=true,
       values_max_rows~,
-      observe_structure_refusal~,
     ) {
     Ok(limits) => limits
     Err(InvalidInput) => return Err(InvalidSubmittedInput)
     Err(Preparation(issue)) => return Err(RequestPreparation(issue))
     Err(Request(issue)) => return Err(Request(issue))
+    Err(StructuralRefusal(refusal)) => return Err(StructuralRefusal(refusal))
   }
   if verify_request_value_policy is Some(verify) {
     // The original semantic check is complete; no compiler has run yet.

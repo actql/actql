@@ -76,10 +76,18 @@ let submitted_request_source_reader : @source.JsonDataReader[@source.Node?] = {
 ///|
 /// The retained-intent entrance preserves the existing Request's distinctions
 /// between input, custody and typed semantic refusal.
+pub(all) struct ClientRequestStructuralRefusal {
+  issue : ClientRequestTerminalIssue
+  document : BytesView
+  parameters : BytesView?
+}
+
+///|
 pub(all) enum ClientRequestRetainedIntentIssue {
   InvalidInput
   Preparation(ClientRequestPreparationIssue)
   Request(ClientRequestTerminalIssue)
+  StructuralRefusal(ClientRequestStructuralRefusal)
 }
 
 ///|
@@ -94,11 +102,6 @@ pub fn[I] check_request_retained_submitted_intent(
   publication : @source_publication.PreparedPublishedQueryEnvironment,
   public_primary~ : Bool,
   values_max_rows~ : Int32? = None,
-  observe_structure_refusal~ : ((
-    ClientRequestTerminalIssue,
-    BytesView,
-    BytesView?,
-  ) -> Unit)? = None,
 ) -> Result[
   @publication_host.ClientProgramPreparationLimits,
   ClientRequestRetainedIntentIssue,
@@ -114,7 +117,6 @@ pub fn[I] check_request_retained_submitted_intent(
     publication,
     public_primary~,
     values_max_rows~,
-    observe_structure_refusal~,
   )
 }
 
@@ -129,11 +131,6 @@ pub fn[I] check_request_owned_submitted_intent(
   publication : @source_publication.PreparedPublishedQueryEnvironment,
   public_primary~ : Bool,
   values_max_rows~ : Int32? = None,
-  observe_structure_refusal~ : ((
-    ClientRequestTerminalIssue,
-    BytesView,
-    BytesView?,
-  ) -> Unit)? = None,
 ) -> Result[
   @publication_host.ClientProgramPreparationLimits,
   ClientRequestRetainedIntentIssue,
@@ -231,15 +228,14 @@ pub fn[I] check_request_owned_submitted_intent(
         owner.program_json is Some(program) &&
         program.structural_issue is Some(original) &&
         physical_equal(original, syntax) &&
-        selected is Some(body) &&
-        observe_structure_refusal is Some(observe) {
+        selected is Some(body) {
         // The admitted intent already verified the SDK's canonical input.
         // Its original spans supply the evidence without reading either tree again.
         let document = original_wire[body.span.start_byte:body.span.end_byte]
         let parameters = supplied
           .bind(node => node)
           .map(node => original_wire[node.span.start_byte:node.span.end_byte])
-        observe(issue, document, parameters)
+        return Err(StructuralRefusal({ issue, document, parameters, }))
       }
       return Err(Request(issue))
     }

@@ -580,6 +580,61 @@ test "retained Request intent refuses reentrant retention at its first current b
 }
 
 ///|
+test "retained Request returns the structural refusal with its original document and Parameters" {
+  let environment = @publication_host.admit_client_check_environment(
+    source_query_original_environment,
+    "sha256:bb4d718af122fa06dfd6d01e174434102b505902b1f74afc026d3390ea8d23d5",
+    { text_time: false, veca: false, },
+    { rela: true, sga: false, tea: false, calendar: false, text_rank: false, },
+  ).unwrap()
+  let publication = @source_publication.prepare_published_query_environment(
+    environment,
+    "{\"environmentCid\":\"" +
+    @checked.checking_environment_cid(environment) +
+    "\",\"aliases\":[]}",
+  ).unwrap()
+  let document = "{\"stages\":false}"
+  for parameters in [None, Some("{\"p\":\"e\u{0301}\"}")] {
+    let intent = @publication_host.prepare_client_submitted_intent(
+      "{\"kind\":\"program\",\"input\":" +
+      document +
+      ",\"parameters\":" +
+      parameters.unwrap_or("null") +
+      "}",
+      1048576,
+      65536,
+      64,
+    ).unwrap()
+    let input = [1]
+    let parent = begin_request_preparation(
+      request_parent_fixture(input),
+      input,
+      client_local_resource_policy(),
+    ).unwrap()
+    guard check_request_retained_submitted_intent(
+        parent,
+        input,
+        intent,
+        environment,
+        publication,
+        public_primary=true,
+      )
+      is Err(StructuralRefusal(refusal)) else {
+      fail("Expected the original structural refusal")
+    }
+    assert_true(refusal.issue is Preparation(ProgramJson(Syntax(_))))
+    assert_eq(@utf8.decode(refusal.document), document)
+    assert_eq(
+      refusal.parameters.map(bytes => @utf8.decode_lossy(bytes)),
+      parameters,
+    )
+    assert_true(parent.program_json is Some(_))
+    assert_true(parent.program_check is None)
+    abort_request_preparation_after_cleanup(parent).unwrap()
+  }
+}
+
+///|
 // The installed physical supplier is real; empty physical provider ports in
 // the existing Plan fixture do not qualify Account/Host/vendor execution.
 test "retained Request intent continues native Effect Parameters Plan and retirement on one parent" {

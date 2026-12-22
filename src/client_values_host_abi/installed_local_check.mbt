@@ -227,10 +227,9 @@ fn InstalledLocalRuntime::structural_submit_refusal_report(
   scope : String,
   environment : @checked.CheckEnvironment,
   publication_wire : String,
-  issue : @client.ClientRequestTerminalIssue,
-  document : BytesView,
-  parameters : BytesView?,
+  refusal : @client.ClientRequestStructuralRefusal,
 ) -> Json? {
+  let { issue, document, parameters, } = refusal
   let parameter_bytes = parameters.map(body => body.length()).unwrap_or(0)
   guard submission.parent is Some(owner) &&
     @client.reserve_request_native_static_observation(

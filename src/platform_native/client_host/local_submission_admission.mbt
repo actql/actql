@@ -370,7 +370,8 @@ pub fn NativeClientSubmittedPreparationIssue::confirmed_problem(
   environment : NativeLocalAdoptedRequestEnvironment,
 ) -> (String, String)? {
   match self {
-    Request(Preparation(ProgramJson(Syntax(issue)))) if @checked.diagnostic_category(
+    Request(Preparation(ProgramJson(Syntax(issue))))
+    | StructuralRefusal({ issue: Preparation(ProgramJson(Syntax(issue))), .. }) if @checked.diagnostic_category(
         @checked.program_input_diagnostic(issue),
       )
       is InvalidInput =>

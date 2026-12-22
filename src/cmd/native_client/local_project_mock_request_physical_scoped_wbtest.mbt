@@ -336,6 +336,7 @@ fn native_mock_readme_request_issue(
       "RequestPreparation(" + native_mock_readme_phase_issue(cause) + ")"
     Request(Preparation(cause)) =>
       "Request.Preparation(" + native_mock_readme_phase_issue(cause) + ")"
+    StructuralRefusal(_) => "Request.StructuralRefusal"
     Request(CheckOutcome(@checked.Rejected(diagnostic))) => {
       let category = @debug.to_string(@checked.diagnostic_category(diagnostic))
       let cause = match @checked.diagnostic_cause(diagnostic) {
