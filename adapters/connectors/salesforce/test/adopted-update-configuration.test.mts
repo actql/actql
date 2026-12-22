@@ -14,12 +14,15 @@ import {installedEffectRegisteredUpdateRecipe} from '../../../host-node/installe
 import {installedRowCredentialOperationSite} from '../../../host-node/installed-row-source.mjs';
 import {installedRowEffectAdoptedMappingAccess, installedRowEffectMappingAccess} from
   '../../../host-node/installed-row-effect.mjs';
-import {INSTALLED_SALESFORCE_EFFECT_VERSION} from '../host/installed-salesforce-effect.mjs';
+import {INSTALLED_SALESFORCE_EFFECT_VERSION, checkInstalledSalesforceEffectProfile} from '../host/installed-salesforce-effect.mjs';
 import {DEFAULT_SALESFORCE_CATALOG_LIMITS} from '../host/installed-salesforce-site.mjs';
 import {captureSalesforceEffectPlanRecipeBuilder} from '../host/salesforce-effect-plan.mjs';
 import {recoverCheckedSalesforceSingleUpdate} from '../host/salesforce-effect-request-recovery.mjs';
 import {salesforceWriteDriver} from '../host/salesforce-write-driver.mjs';
-import {fixtureWrites, openSalesforceEffectSiteFixture, salesforceSiteAccountConfiguration} from './salesforce-effect-site.fixture.mjs';
+import {closeFailingJournal, fixtureWrites, openSalesforceEffectSiteFixture, salesforceSiteAccountConfiguration} from './salesforce-effect-site.fixture.mjs';
+
+import {installedEffect, moon as providerMoon, recordEntry, salesforceMoon as providerSalesforceMoon,
+  temporalEffect, updateProgram} from './installed-salesforce-provider.fixture.mjs';
 
 type SiteFixture = Parameters<typeof openSalesforceEffectSiteFixture>[1];
 type DriverRuntime = Parameters<typeof salesforceWriteDriver>[0]['salesforceMoon'] &
@@ -251,3 +254,177 @@ test('registered Update retains the constructed request against the saved dispat
     [{path: '/services/data/v62.0/sobjects/Test_Record__c/a00000000000001', body: '{"Name":"updated-2"}'}]);
   assert.equal(org.records()?.find(record => record.Id === 'a00000000000001')?.Name, 'updated-2');
 });
+
+type Installation = Awaited<ReturnType<typeof installedEffect>>;
+type ErrorCode = Error & {code?: string};
+type InitializationFailure = ErrorCode & {primaryFailure?: ErrorCode; cleanupPending: boolean;
+  cleanupHandle: {status(): {pending: boolean}}; cleanupErrors: readonly {owner: string; error: ErrorCode}[]};
+
+const writesOf = (org: Installation['org']) => org.seen.filter(item =>
+  item.method === 'PATCH' || item.method === 'POST');
+const update = {resource: 'Test_Record__c', kind: 'update', fields: ['Name']};
+
+// The real installation parent retains the original refusal and its cleanup
+// owner. A generic Host failure alone cannot satisfy a provider refusal.
+const initializedFailure = (code: string) => (observed: unknown) => {
+  const error = observed as InitializationFailure;
+  assert.equal(error.code, 'InstalledHostInitializationFailed');
+  assert.equal(error.primaryFailure?.code, code);
+  assert.strictEqual(error.cause, error.primaryFailure);
+  assert.equal(error.cleanupPending, false);
+  assert.equal(error.cleanupHandle.status().pending, false);
+  assert.deepEqual(error.cleanupErrors, []);
+  return true;
+};
+
+test('a published generation is restored only as it was published',
+  async t => {
+    const installation = await installedEffect(t, {writes: [update]});
+    // Another write set is another generation.
+    await assert.rejects(installation.load({writes: [{...update,
+      fields: ['Name', 'External_Key__c']}]}),
+    initializedFailure('SalesforceEffectPublicationMismatch'));
+    // A tampered Mapping list is not this generation.
+    const path = installation.profile.publicationPath;
+    const text = await readFile(path, 'utf8');
+    const record = JSON.parse(text);
+    record.mappings[0]!.mapping_cid = `sha256:${'9'.repeat(64)}`;
+    await writeFile(path, JSON.stringify(record));
+    await assert.rejects(installation.load(),
+      initializedFailure('SalesforceEffectPublicationMismatch'));
+    await writeFile(path, text);
+    // Another Site generation must publish again first.
+    await installation.writeSite({...installation.siteDocument,
+      siteGeneration: 2});
+    await assert.rejects(installation.load(),
+      initializedFailure('ForeignSalesforceDeclaration'));
+    // Nothing was read to restore any of them.
+    assert.equal(writesOf(installation.org).length, 0);
+    // An unknown profile is refused before anything is installed; a checked
+    // profile keeps its shape and checks again.
+    await assert.rejects(installation.load({version: 'unknown/0.1'}),
+      {code: 'InvalidInstalledEffectProfile'});
+    const checkedProfile = checkInstalledSalesforceEffectProfile(
+      installation.profile);
+    assert.deepEqual(checkInstalledSalesforceEffectProfile(checkedProfile),
+      checkedProfile);
+    for (const write of [{resource: 'Test_Record__c', kind: 'create',
+      fields: ['Name']}, {...update, extra: true},
+    {resource: 'Test_Record__c', kind: 'upsert', fields: ['Name']}]) {
+      assert.throws(() => checkInstalledSalesforceEffectProfile({
+        ...installation.profile, writes: [write]}),
+      {code: 'InvalidInstalledEffectProfile'});
+    }
+  });
+
+const other = {resource: 'Other_Record__c', kind: 'update', fields: ['Name']};
+const twoTargets = (org: string) => [
+  recordEntry(org, 'read'), recordEntry(org, 'effect'),
+  recordEntry(org, 'read', 'allow', 'Other_Record__c'),
+  recordEntry(org, 'effect', 'allow', 'Other_Record__c')];
+
+test('a republished wider Mapping refuses the original two-member Program at static closure',
+  async t => {
+    const installation = await installedEffect(t, {writes: [update, other],
+      org: {writableObjects: ['Other_Record__c']},
+      entries: twoTargets('00D000000000001EAA')});
+    const original = await installation.load();
+    const document = JSON.stringify(updateProgram(original.mappings));
+    const writes = [update, {...other, fields: ['Name', 'External_Key__c']}];
+    await installation.publish({writes});
+    const current = await installation.load({writes});
+    assert.equal(current.mappings.length, 2);
+    assert.equal(current.mappings[0]!.mappingRef, original.mappings[0]!.mappingRef);
+    assert.notEqual(current.mappings[1].mappingRef, original.mappings[1].mappingRef);
+    assert.equal(current.mappings.some(mapping =>
+      mapping.mappingRef === original.mappings[1].mappingRef), false);
+    const environment = providerMoon.clientProgramCheckEnvironment(current.environmentWire,
+      JSON.parse(current.environmentWire).evidence_bundle_cid,
+      false, false, true, false, false, false, false);
+    assert.ok(environment);
+    const seen = installation.org.seen.length;
+    // The original Program still names the old Mapping. The existing typed
+    // static closure refuses it before recovery, rather than resolving it to
+    // the replacement merely because the resource and operation match.
+    const outcome = providerMoon.clientProgramPrepareEffectComputationWithParameters(
+      document, 'json', environment, undefined, []);
+    assert.equal(providerMoon.clientProgramEffectPreparationReady(outcome), undefined);
+    assert.equal(providerMoon.clientProgramEffectPreparationIssueCode(outcome),
+      'effect_static_rejected');
+    assert.equal(installation.org.seen.length, seen);
+    assert.equal(writesOf(installation.org).length, 0);
+  });
+
+// A loader that fails after acquiring its Site: the load's own failure stays
+// the error, and an incomplete Site release travels with it as the caller's
+// retry responsibility (the Host's initialization cleanup contract).
+test('a failed Salesforce loader keeps its cause and hands over the Site release',
+  async t => {
+    const installation = await installedEffect(t, {writes: [update]});
+    // Effect load: the published generation no longer matches the writes.
+    const effectJournal = closeFailingJournal(1);
+    const effectFailure = await installation.load({writes: [{...update,
+      fields: ['Name', 'External_Key__c']}]},
+    {openCredentialJournal: effectJournal.open}).then(() => undefined,
+      error => error);
+    assert.equal(effectFailure.code, 'InstalledHostInitializationFailed');
+    assert.equal(effectFailure.primaryFailure.code, 'SalesforceEffectPublicationMismatch');
+    assert.strictEqual(effectFailure.cause, effectFailure.primaryFailure);
+    assert.equal(effectFailure.cleanupPending, true);
+    assert.deepEqual((effectFailure as InitializationFailure).cleanupErrors.map(({owner, error}) => [owner, error.code]),
+      [['source-profile', 'InjectedJournalCloseFailure']]);
+    assert.equal((await effectFailure.cleanupHandle.retry()).pending, false);
+    assert.equal(effectJournal.calls.close, 2);
+    // Source load: its publication is missing.
+    const sourceJournal = closeFailingJournal(1);
+    const sourceFailure = await installation.loadSource({
+      version: 'actql-installed-salesforce-source/0.1',
+      siteProfilePath: installation.profile.siteProfilePath,
+      publicationPath: join(installation.root, 'missing-source.json'),
+      connectorId: 'salesforce', resources: ['Test_Record__c'],
+      accountConfigurationWire: installation.profile.accountConfigurationWire,
+    }, {openCredentialJournal: sourceJournal.open})
+      .then(() => undefined, error => error);
+    assert.equal(sourceFailure.code, 'InstalledHostInitializationFailed');
+    assert.equal(sourceFailure.primaryFailure.code, 'SalesforcePublicationMissing');
+    assert.strictEqual(sourceFailure.cause, sourceFailure.primaryFailure);
+    assert.equal(sourceFailure.cleanupPending, true);
+    assert.equal((await sourceFailure.cleanupHandle.retry()).pending, false);
+    assert.equal(sourceJournal.calls.close, 2);
+    // A publication whose describe cannot run (the Resource is not
+    // declared) keeps that failure, not the release failure.
+    const failedPublish = closeFailingJournal(1);
+    const publishFailure = await installation.publish({writes: [{
+      resource: 'Not_Declared__c', kind: 'update', fields: ['Name']}]},
+    {openCredentialJournal: failedPublish.open}).then(() => undefined,
+      error => error);
+    assert.equal(publishFailure.code, 'SalesforceCatalogDescribeNotAuthorized');
+    assert.equal(publishFailure.cleanupPending, true);
+    assert.equal((await publishFailure.cleanupHandle.retry()).pending, false);
+    // A successful publication whose release fails reports that release
+    // failure with its retry; the generation it wrote stays published.
+    const publishedJournal = closeFailingJournal(1);
+    const releaseFailure = await installation.publish({},
+      {openCredentialJournal: publishedJournal.open}).then(() => undefined,
+      error => error);
+    assert.equal(releaseFailure.code, 'InjectedJournalCloseFailure');
+    assert.equal(releaseFailure.cleanupPending, true);
+    assert.equal(publishedJournal.calls.close, 1);
+    assert.equal((await releaseFailure.cleanupHandle.retry()).pending, false);
+    assert.equal(publishedJournal.calls.close, 2);
+    assert.ok(await installation.load());
+  });
+
+test('an Effect runtime missing a required entry is refused before provider I/O',
+  async t => {
+    // The value refusal, and the row value the Preview states.
+    for (const entry of ['salesforceWriteValueRefusal',
+      'salesforceSingleWriteRequestValue']) {
+      const installation = await temporalEffect(t);
+      const before = installation.org.seen.length;
+      const {[entry]: _omitted, ...runtime} = providerSalesforceMoon as typeof providerSalesforceMoon & Record<string, unknown>;
+      await assert.rejects(installation.load({}, {salesforceMoon: runtime as typeof providerSalesforceMoon}),
+        initializedFailure('InvalidSalesforceEffectRuntime'), entry);
+      assert.equal(installation.org.seen.length, before, entry);
+    }
+  });
