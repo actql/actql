@@ -1548,6 +1548,51 @@ if (process.argv[2] === 'read-committed-source-update') {
   });
 
   for (const permission of ['read', 'commit'] as const) {
+    test(`revoking Salesforce ${permission} before first dispatch stops the same approved Run`, async t => {
+      const fixture = await holdAdoptedSalesforceUpdate(t, `salesforce-revoked-${permission}-before-dispatch`);
+      const {directory, held, hostInput, open, org, run, submissionRef, writes} = fixture;
+      const signed = await stopAfterApproval(fixture);
+      const records = org.records();
+      const traffic = org.seen.length;
+      const account = JSON.parse(await readFile(hostInput.accountPath, 'utf8'));
+      const entryId = permission === 'commit' ? 'salesforce-update' : 'salesforce-target-read';
+      const revoked = account.entries.find((entry: {entry_id: string}) => entry.entry_id === entryId);
+      assert.equal(revoked?.outcome, permission === 'commit' ? 'delegate' : 'allow');
+      revoked.outcome = 'deny';
+      const accountPath = join(directory, 'revoked-account.json');
+      await writeFile(accountPath, canonicalJson(account), {mode: 0o600});
+      const current = {...hostInput, accountPath};
+
+      const resumed = await open('https', current);
+      const original = await resumed.client.attach(run.ref);
+      assert.deepEqual(original.ref, run.ref);
+      const failed = await original.reconcile({signal: AbortSignal.timeout(12_000)});
+      assert.equal(failed.run_id, held.run_id);
+      assert.equal(failed.status, 'failed');
+      assert.equal(failed.terminal_error?.code, 'ACTQL_E_RESUME_REVALIDATION_FAILED');
+      assert.equal(failed.control?.physical_stop, 'confirmed');
+      assert.equal(failed.result_available, false);
+      assert.deepEqual(await original.status(), failed);
+      assert.deepEqual((await resumed.client.checkpoints()).items, []);
+      assert.equal(org.seen.length, traffic);
+      assert.deepEqual(writes(), []);
+      await resumed.close();
+
+      const cold = await open('https', current);
+      const found = await cold.client.lookupSubmission(submissionRef);
+      assert.equal(found.kind, 'ready');
+      assert.deepEqual(found.admission.ref, run.ref);
+      const restored = await cold.client.attach(run.ref);
+      assert.deepEqual(await restored.status(), failed);
+      assert.deepEqual(await restored.reconcile(), failed);
+      await assert.rejects(restored.result('answer').all(), {code: 'ResultUnavailable', rowsYielded: 0});
+      assert.deepEqual((await cold.client.resolveCheckpoints(signed)).results.map(item => item.status), ['duplicate']);
+      await cold.close();
+      assert.equal(org.seen.length, traffic);
+      assert.deepEqual(writes(), []);
+      assert.deepEqual(org.records(), records);
+    });
+
     test(`revoking Salesforce ${permission} after a partial apply refuses the same Run without another write`, async t => {
       const firstId = 'a00000000000001';
       const fixture = await holdAdoptedSalesforceUpdate(t, `salesforce-partial-apply-revoked-${permission}`);
