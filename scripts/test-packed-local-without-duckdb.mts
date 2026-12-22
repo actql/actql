@@ -89,14 +89,19 @@ await copyFile(join(repository, 'scripts/fixtures/packed-local-without-duckdb.mj
 const mockTemplate = projectTemplateFiles('churn-risk-mock');
 const mockInferProject = join(root, 'source-infer-mock');
 const mockInferHome = join(mockInferProject, 'home');
+const mockEffectProject = join(root, 'effect-mock');
+const mockEffectHome = join(mockEffectProject, 'home');
 await mkdir(mockInferHome, {recursive: true, mode: 0o700});
+await mkdir(mockEffectHome, {recursive: true, mode: 0o700});
 for (const [name, contents] of Object.entries(mockTemplate)) {
   const path = join(root, 'source-mock', name);
   await mkdir(dirname(path), {recursive: true});
   await writeFile(path, contents, {flag: 'wx'});
-  const modelPath = join(mockInferProject, name);
-  await mkdir(dirname(modelPath), {recursive: true});
-  await writeFile(modelPath, contents, {flag: 'wx', mode: 0o600});
+  for (const project of [mockInferProject, mockEffectProject]) {
+    const projectPath = join(project, name);
+    await mkdir(dirname(projectPath), {recursive: true});
+    await writeFile(projectPath, contents, {flag: 'wx', mode: 0o600});
+  }
 }
 const mockInferFixture = join(root, 'packed-mock-project-infer.mjs');
 await copyFile(join(repository, 'scripts/fixtures', 'packed-mock-project-infer.mjs'), mockInferFixture);
@@ -107,6 +112,12 @@ delete mockInferEnvironment.OPENAI_API_KEY;
 delete mockInferEnvironment.OPENAI_BASE_URL;
 for (const phase of ['fresh', 'cold', 'edited', 'cold-edited']) {
   console.log(run(process.execPath, [mockInferFixture, phase], mockInferProject, mockInferEnvironment).trimEnd());
+}
+const mockEffectFixture = join(root, 'packed-mock-project-effect.mjs');
+await copyFile(join(repository, 'scripts/fixtures', 'packed-mock-project-effect.mjs'), mockEffectFixture);
+for (const phase of ['fresh', 'cold']) {
+  console.log(run(process.execPath, [mockEffectFixture, phase],
+    mockEffectProject, {...mockInferEnvironment, HOME: mockEffectHome}).trimEnd());
 }
 console.log(run(process.execPath, ['acceptance.mjs', 'initial']).trimEnd());
 console.log(run(process.execPath, ['acceptance.mjs', 'restart']).trimEnd());
