@@ -120,18 +120,20 @@ if (process.argv[2] === 'read-upsert') {
     });
   }
 
-  for (const present of [true, false]) {
-    const change = present ? 'present to absent' : 'absent to present';
+  for (const [change, present] of [
+    ['present to absent', true], ['absent to present', false], ['present to a changed version', true],
+  ] as const) {
     test(`adopted Salesforce UPSERT refuses a change from ${change} before dispatch`, async t => {
       const target = 'reviewed-key';
       const record = providerRecord(present ? target : 'unrelated-key', 0);
-      const fixture = await holdAdoptedSalesforceUpdate(t, `upsert-${present}`, {
+      const fixture = await holdAdoptedSalesforceUpdate(t, `upsert-${change.replaceAll(' ', '-')}`, {
         upsert: true, valuesProgram: upsertProgram([target]), sourceProvider: {storedRecords: [record]},
       });
       const {held, run, open, org, writes} = fixture;
       await commitSalesforceUpdateApprovalBeforeRestart(fixture);
-      if (present) org.deleteRecord(record.Id);
-      else org.setRecord(record.Id, {External_Key__c: target});
+      if (change === 'present to absent') org.deleteRecord(record.Id);
+      else if (change === 'absent to present') org.setRecord(record.Id, {External_Key__c: target});
+      else org.setRecord(record.Id, {Name: 'changed since review'});
       const connection = await open('local');
       const attached = await connection.client.attach(run.ref);
       assert.deepEqual(attached.ref, run.ref);

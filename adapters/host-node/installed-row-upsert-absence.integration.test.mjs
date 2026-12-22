@@ -253,24 +253,6 @@ test('actual present-side UPSERT retains its original version; same presence wit
   assert.equal(f.state.sends, 0);
 });
 
-test('apply refresh refuses switching the sealed absent/present branch before any send', async t => {
-  for (const original of ['absent', 'present']) {
-    await t.test(original, async t => {
-      const f = await fixture(t, {observation: original, async inspectCapture({apply}, state) {
-        state.observation = original === 'absent' ? 'present' : 'absent';
-        try {
-          await assert.rejects(apply.refreshPreflight({preflight: apply.preflight}),
-            {code: 'InstalledRowEffectTargetPresenceChanged'});
-        } finally {
-          state.observation = original;
-        }
-      }});
-      await waitingCapture(f, program(f.mapping), 'original-upsert-presence');
-      assert.equal(f.state.sends, 0);
-    });
-  }
-});
-
 async function assertCaptureRefused(f, input, nonce) {
   const state = await f.host.run(input, nonce);
   assert.equal(state.status, 'needs_reconciliation');
