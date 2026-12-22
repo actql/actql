@@ -580,18 +580,14 @@ pub fn ResidentSourceAcquisitionTask::acquire(
 pub async fn ResidentSourceAcquisitionTask::acquire_cooperative(
   self : Self,
 ) -> Result[ResidentOpenedSourceInput, (ResidentSourceComputeIssue, () -> Bool)] noraise {
-  match self.input.original.source.physical {
-    Native(_) => self.acquire()
-    Cooperative(_) =>
-      open_resident_cooperative_source_input(
-        self.input,
-        self.ledger,
-        self.nonce,
-        self.may_open,
-        self.current,
-        self.transport,
-      )
-  }
+  open_resident_cooperative_source_input(
+    self.input,
+    self.ledger,
+    self.nonce,
+    self.may_open,
+    self.current,
+    self.transport,
+  )
 }
 
 ///|
@@ -692,6 +688,38 @@ fn[Observation] read_resident_native_source(
 }
 
 ///|
+fn resident_native_cooperative_issue(
+  exact : Bool,
+  issue : @duckdb_native.CooperativeSourceFailure,
+  native_issue : @duckdb_native.NativeCooperativeSourceIssue?,
+) -> ResidentSourceComputeIssue {
+  let physical = if issue is Transport {
+    match native_issue {
+      Some(Open(refusal)) => @duckdb_native.Binding(refusal)
+      Some(Read(Some(primary), _)) => @duckdb_native.Read(primary)
+      _ => issue
+    }
+  } else {
+    issue
+  }
+  if !exact {
+    return CooperativeAcquisition(physical)
+  }
+  match physical {
+    Binding(refusal) => Acquisition(refusal)
+    Read(primary) => {
+      let rollback = match native_issue {
+        Some(Read(_, rollback)) => rollback
+        _ => None
+      }
+      Execution({ primary, rollback, })
+    }
+    Capture => Capture
+    _ => CooperativeAcquisition(physical)
+  }
+}
+
+///|
 async fn open_resident_cooperative_source_input(
   input : ResidentPhysicalSourceInput,
   ledger : @resources.Ledger,
@@ -700,8 +728,16 @@ async fn open_resident_cooperative_source_input(
   current : () -> Bool,
   transport : ResidentSourceTransportLoan?,
 ) -> Result[ResidentOpenedSourceInput, (ResidentSourceComputeIssue, () -> Bool)] noraise {
-  guard input.original.source.physical is Cooperative(physical) else {
-    return Err((Unavailable, () => true))
+  let native_issue : Ref[@duckdb_native.NativeCooperativeSourceIssue?] = Ref(
+    None,
+  )
+  let source = input.original.source.physical
+  let physical = match source {
+    Native(operations) =>
+      operations.cooperative_read(observe_issue=issue => {
+        native_issue.val = Some(issue)
+      })
+    Cooperative(read) => read
   }
   let started = match
     reserve_resident_physical_source_input(input, ledger, may_open, transport?) {
@@ -720,10 +756,19 @@ async fn open_resident_cooperative_source_input(
     }
     beginning is Some(Ok(_))
   }
+  let owner = @duckdb_host.configured_capture_owner(input.setup)
   let capture_issue = (issue : @duckdb_native.CooperativeSourceFailure) => {
-    match beginning {
-      Some(Err(refusal)) => refusal
-      _ => CooperativeAcquisition(issue)
+    if beginning is Some(Err(refusal)) {
+      return refusal
+    }
+    match source {
+      Native(_) =>
+        resident_native_cooperative_issue(
+          owner is @duckdb_host.Native(_),
+          issue,
+          native_issue.val,
+        )
+      Cooperative(_) => CooperativeAcquisition(issue)
     }
   }
   let charge = transport.map(_ => {
@@ -731,7 +776,7 @@ async fn open_resident_cooperative_source_input(
       @resources.charge_transfer(ledger, started.reservation, bytes) is Ok(_)
     }
   })
-  let broad = match @duckdb_host.configured_capture_owner(input.setup) {
+  let broad = match owner {
     @duckdb_host.Broad(broad) => broad
     @duckdb_host.Native(native) => {
       let captured = @duckdb_native.read_cooperative_source(

@@ -106,27 +106,48 @@ pub fn NativeSourceOperations::open_strategy_run(
 }
 
 ///|
+/// Native transport errors are reported to the resident caller without
+/// changing the cooperative port used by other physical implementations.
+pub(all) enum NativeCooperativeSourceIssue {
+  Open(NativeReadOnlySourceIssue)
+  Read(NativeAcquisitionExecutionIssue?, @native_duckdb.NativeDuckDBIssue?)
+}
+
+///|
 /// Lend the same read-only database, statement decoder and transaction to a
 /// Common Source owner that supplies the statement and accepts its frames.
 pub fn NativeSourceOperations::cooperative_read(
   self : Self,
+  observe_issue? : (NativeCooperativeSourceIssue) -> Unit,
 ) -> @duckdb_host.CooperativeSourceRead {
   async fn(path, memory, limits, bounds, read, current, accounting) noraise {
     let closed : @duckdb_host.CooperativeSourceSettlement = {
       completed: false,
       closed: () => true,
     }
-    guard prepare_read_only_source_binding(("", ""), path, memory)
-      is Ok(binding) &&
-      current() &&
-      (accounting.start)() else {
-      return closed
+    let report = observe_issue.unwrap_or(_ => ())
+    let binding = match
+      prepare_read_only_source_binding(("", ""), path, memory) {
+      Ok(value) => value
+      Err(issue) => {
+        report(Open(issue))
+        return closed
+      }
     }
-    guard open_source_database(binding, self.library) is Ok(database) else {
-      return closed
+    guard current() && (accounting.start)() else { return closed }
+    let database = match open_source_database(binding, self.library) {
+      Ok(value) => value
+      Err(issue) => {
+        report(Open(issue))
+        return closed
+      }
     }
     defer database.close()
-    guard database.begin_transaction() is Ok(_) else { return closed }
+    if database.begin_transaction() is Err(issue) {
+      report(Read(Some(Runtime(issue)), None))
+      return closed
+    }
+    let primary : Ref[NativeAcquisitionExecutionIssue?] = Ref(None)
     let completed = read((statement, receive_fields, receive_rows) => {
       guard statement.max_rows <= bounds.result.max_rows &&
         statement.parameters.length() <= bounds.max_parameters &&
@@ -137,34 +158,46 @@ pub fn NativeSourceOperations::cooperative_read(
         @scalar.admit_utf8_length(text, limits.max_bytes) is Ok(bytes) &&
         (accounting.charge)(bytes.to_int64())
       }
-      stream_native_source_statement(
-        database,
-        statement,
-        limits,
-        fields => {
-          if charge(fields) && receive_fields(fields) {
-            Ok(())
-          } else {
-            Err(())
-          }
-        },
-        (rows, columns) => {
-          if charge(columns) && receive_rows(rows, columns) {
-            Ok(())
-          } else {
-            Err(())
-          }
-        },
-        _ => (),
-        _ => (),
-      )
-      is Ok(_)
+      match
+        stream_native_source_statement(
+          database,
+          statement,
+          limits,
+          fields => {
+            if charge(fields) && receive_fields(fields) {
+              Ok(())
+            } else {
+              Err(None)
+            }
+          },
+          (rows, columns) => {
+            if charge(columns) && receive_rows(rows, columns) {
+              Ok(())
+            } else {
+              Err(None)
+            }
+          },
+          issue => Some(issue),
+          issue => Some(Runtime(issue)),
+        ) {
+        Ok(_) => true
+        Err(issue) => {
+          primary.val = issue
+          false
+        }
+      }
     })
-    let result = settle_native_source_read(
-      database,
-      () => if completed { Ok(()) } else { Err(()) },
-      _ => (),
-    )
-    { ..closed, completed: result is Ok(_), }
+    match
+      settle_native_source_read(
+        database,
+        () => if completed { Ok(()) } else { Err(primary.val) },
+        issue => Some(Runtime(issue)),
+      ) {
+      Ok(_) => { ..closed, completed: true, }
+      Err((issue, rollback)) => {
+        report(Read(issue, rollback))
+        closed
+      }
+    }
   }
 }

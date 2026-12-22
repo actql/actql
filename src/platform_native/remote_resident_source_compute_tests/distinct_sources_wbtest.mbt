@@ -323,12 +323,29 @@ async fn check_resident_distinct_sources(
     assert_eq(waits, [])
     assert_eq(resumes, [])
   }
-  check_resident_distinct_authorization(
-    authorization_checks,
-    left.source_ref,
-    right.source_ref,
-    use_broad,
-  )
+  if pending {
+    // The cooperative receipt reader rechecks current authority at each
+    // physical boundary. A resumed slot keeps the same Source throughout.
+    let first_right = authorization_checks.search(right.source_ref).unwrap()
+    assert_true(first_right > 0)
+    assert_true(
+      authorization_checks[:first_right]
+      .iter()
+      .all(source => source == left.source_ref),
+    )
+    assert_true(
+      authorization_checks[first_right:]
+      .iter()
+      .all(source => source == right.source_ref),
+    )
+  } else {
+    check_resident_distinct_authorization(
+      authorization_checks,
+      left.source_ref,
+      right.source_ref,
+      use_broad,
+    )
+  }
   assert_eq(tasks, [2, 3])
   // JOIN followed by SORT stays Local. The filtered left branch runs in DuckDB.
   assert_true(duckdb_tasks is [(3, InputOutputValues, 12)])

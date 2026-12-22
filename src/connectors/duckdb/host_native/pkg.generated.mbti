@@ -206,6 +206,11 @@ type NativeComputeRetainedInput
 
 type NativeComputeRuntime
 
+pub(all) enum NativeCooperativeSourceIssue {
+  Open(NativeReadOnlySourceIssue)
+  Read(NativeAcquisitionExecutionIssue?, @native.NativeDuckDBIssue?)
+}
+
 pub struct NativeLocalPerformanceProfile {
   root_path : String
   name : String
@@ -298,7 +303,7 @@ pub(all) enum NativeReadOnlySourceIssue {
 }
 
 type NativeSourceOperations
-pub fn NativeSourceOperations::cooperative_read(Self) -> async (String, Int64, @adapter.TransportColumnLimits, @host.CooperativePhysicalBounds, async (async (@host.NativeSourceStatement, (String) -> Bool, (Int32, String) -> Bool) -> Bool noraise) -> Bool noraise, () -> Bool, @host.CooperativeSourceAccounting) -> @host.CooperativeSourceSettlement noraise
+pub fn NativeSourceOperations::cooperative_read(Self, observe_issue? : (NativeCooperativeSourceIssue) -> Unit) -> async (String, Int64, @adapter.TransportColumnLimits, @host.CooperativePhysicalBounds, async (async (@host.NativeSourceStatement, (String) -> Bool, (Int32, String) -> Bool) -> Bool noraise) -> Bool noraise, () -> Bool, @host.CooperativeSourceAccounting) -> @host.CooperativeSourceSettlement noraise
 pub fn NativeSourceOperations::open_read_only(Self, NativeReadOnlySourceBinding, @host.NativeHostConfiguration, String) -> Result[NativeAcquisitionRuntime, NativeReadOnlySourceIssue]
 pub fn NativeSourceOperations::open_strategy_run(Self, @standard_host.StrategyHostDispatch, NativeComputeImportLimits, Int64, Int64, NativeStrategyRetainedOutputProfile?) -> Result[NativeStandardStrategyRun, NativeStandardStrategyRunIssue]
 pub fn NativeSourceOperations::scan_broad(Self, NativeReadOnlySourceBinding, @host.BroadHostConfiguration, String, () -> Bool) -> Result[BroadSourceScan, CooperativeSourceFailure]
