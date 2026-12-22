@@ -130,3 +130,50 @@ fn NativeLocalJournalCapture::retain_run_state_on_capture(
     .map_err(issue => Journal(issue))
   })
 }
+
+///|
+/// Called after the original transport, Work and Request return and before
+/// its Store closes. Keep the committed observation on a failed Write.
+fn NativeLocalStoreOperation::finish_model_values_stop_after_return(
+  self : Self,
+) -> Result[Unit, NativeLocalAdoptionIssue] {
+  guard self.receiver.model_values_stop is Some((reference, observed)) else {
+    return Ok(())
+  }
+  let capture = self.receiver.capture
+  capture
+  .with_original_read(_ => {
+    capture.with_current_adoption_material_in_original_read((
+      host,
+      material,
+      operations,
+    ) => {
+      guard physical_equal(host, observed.host) &&
+        observed.publisher.operation is Some(original) &&
+        physical_equal(original, self) else {
+        return Err(Journal(ForeignRun))
+      }
+      let journal = host.journal
+      let request = observed.request
+      let publisher = {
+        ..observed.publisher.authority,
+        material: Some(material),
+      }
+      let read = { ..observed.read_authority, material: Some(material), }
+      // The Save already confirmed the original Store receipt. This Write
+      // keeps its saved Manifest and only changes the control observation.
+      let current = () => {
+        publisher.current_for(journal, request) &&
+        (
+          read.purpose is WriteConfiguredHttps(_, _, _) ||
+          read.current_for(journal, request)
+        )
+      }
+      journal
+      .retain_model_values_stop(reference, observed, current, operations)
+      .map_err(issue => Journal(issue))
+    })
+  })
+  .bind(value => value)
+  .map(_ => self.receiver.model_values_stop = None)
+}

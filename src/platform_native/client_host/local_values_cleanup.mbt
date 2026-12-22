@@ -73,8 +73,20 @@ pub fn[E] close_original_local_values_children(
   work : () -> Result[Unit, E],
   request : () -> Result[Unit, E],
   store : () -> Result[Unit, E],
+  operation~ : NativeLocalStoreOperation?,
+  refuse_stop~ : (NativeLocalAdoptionIssue) -> E,
 ) -> Result[Unit, E] {
-  publication().bind(_ => work()).bind(_ => request()).bind(_ => store())
+  publication()
+  .bind(_ => work())
+  .bind(_ => request())
+  .bind(_ => {
+    match operation {
+      None => Ok(())
+      Some(original) =>
+        original.finish_model_values_stop_after_return().map_err(refuse_stop)
+    }
+  })
+  .bind(_ => store())
 }
 
 ///|

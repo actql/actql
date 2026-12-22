@@ -335,6 +335,9 @@ const {providerBindingOriginals} = await import(runtime.providerFixture) as type
 const {root, phase, transport = 'local', count = 1, acquired = false,
   checkpointTtlMs = 120_000, providerRevision = 'public-model-fixture-1'} = options;
 const adopted = options.adopted || transport === 'https';
+const successfulStopPeer = phase === 'ordinary-model-stop' ? {
+  entered: Promise.withResolvers<void>(), release: Promise.withResolvers<void>(),
+} : undefined;
 const owner = adopted ? 'operator' : userInfo().username;
 const path = (name: string) => join(root, name);
 mkdirSync(root, {recursive: true});
@@ -894,7 +897,14 @@ async function openAdoptedModelProvider() {
   const certificate = readFileSync(certPath);
   const endpointFile = path('adopted-model-endpoint.json');
   const retainedEndpoint = existsSync(endpointFile) ? read<string>('adopted-model-endpoint.json') : undefined;
-  provider = packedInferHttpPeer({key: readFileSync(path('host.key')), cert: certificate}, modelProviderReply,
+  const stopPeer = successfulStopPeer;
+  const reply = stopPeer === undefined ? modelProviderReply : async (text: string) => {
+    const reply = modelProviderReply(text);
+    stopPeer.entered.resolve();
+    await stopPeer.release.promise;
+    return reply;
+  };
+  provider = packedInferHttpPeer({key: readFileSync(path('host.key')), cert: certificate}, reply,
     acquired ? {model: 'packed-acquired-risk-model', instructions: acquiredModelInstructions} : undefined);
   const peer = provider.server;
   await new Promise<void>((resolve, reject) => {
@@ -912,6 +922,7 @@ async function openAdoptedModelProvider() {
       ...(options.immediate ? [] : ['--delegate-model']),
       ...(options.secondModelScope ? ['--second-model-scope'] : []),
       ...(options.permitCancellation ? ['--allow-run-cancellation'] : []),
+      ...(successfulStopPeer === undefined ? [] : ['--hold-provider']),
       ...(acquired ? [`--acquired-duckdb=${sourceDatabase}`, `--source-environment=${runtime.sourceEnvironment}`] : []),
       ...(options.sourceDeny ? ['--deny-acquired-source-read'] : [])],
     {stdio: 'inherit', timeout: 30000});
@@ -1257,6 +1268,44 @@ const execute = async () => { try {
     assert.deepEqual((await client!.checkpoints()).items, []);
     assert.equal(calls().length, 0);
     output({problem: receipt.problem.code});
+    return;
+  }
+  if (phase === 'ordinary-model-stop' || phase === 'ordinary-model-stop-cold') {
+    const signal = AbortSignal.timeout(15_000);
+    let expectedRevision: number;
+    if (successfulStopPeer !== undefined) {
+      const submissionRef = client!.newSubmission({nonce: 'ordinary-model-stop'});
+      const starting = client!.start(program, {submissionRef, signal});
+      try {
+        await Promise.race([successfulStopPeer.entered.promise, starting.then(() =>
+          assert.fail('The original submission finished before the held provider'))]);
+        const admission = await client!.lookupSubmission(submissionRef, {signal});
+        assert.equal(admission.kind, 'ready');
+        const running = await client!.attach(admission.admission.ref, {signal});
+        const before = await running.status({signal});
+        assert.equal(before.status, 'running');
+        assert.ok(before.control);
+        assert.equal(before.control.physical_stop, 'unknown');
+        expectedRevision = before.control.revision + 1;
+        successfulStopPeer.release.resolve();
+        run = await starting;
+        assert.deepEqual(run.ref, running.ref);
+        save('run.json', run.ref);
+        save('stop-revision.json', expectedRevision);
+      } finally {
+        successfulStopPeer.release.resolve();
+        await Promise.allSettled([starting]);
+      }
+    } else {
+      run = await client!.attach(read<RunReference>('run.json'), {signal});
+      expectedRevision = read<number>('stop-revision.json');
+    }
+    const state = await run.status({signal});
+    assert.equal(state.status, 'succeeded');
+    assert.equal(state.result_available, true);
+    assert.deepEqual(state.control, {cancellation_requested: false, physical_stop: 'confirmed', revision: expectedRevision});
+    assert.deepEqual((await run.status({signal})).control, state.control);
+    output({runId: state.run_id, control: state.control, rows: await run.result('answer').all({signal})});
     return;
   }
   if (phase === 'ordinary-owner-cancel') {

@@ -260,6 +260,8 @@ fn LocalCommandPreparationOriginal::close_business_children(
       .map_err(issue => CommandBusinessStore(issue))
       .bind(_ => self.close_business_store_roots())
     },
+    operation=business.operation,
+    refuse_stop=issue => CommandAdoption(issue),
   )
 }
 

@@ -77,6 +77,10 @@ priv struct NativeLocalStoreOperationReceiver {
   mut reading_saved_result_chunk : Bool
   mut observing_save_cancellation : Bool
   mut return_acknowledged : Bool
+  mut model_values_stop : (
+    NativeClientSubmissionReference,
+    NativeLocalObservedRunState,
+  )?
   mut primary : NativeLocalStoreOperationIssue?
   mut cleanup_issue : NativeLocalStoreOperationIssue?
   // Same Read retains every prepared delivery, including failed constructors.
@@ -176,6 +180,7 @@ fn native_local_store_operation_receiver(
     reading_saved_result_chunk: false,
     observing_save_cancellation: false,
     return_acknowledged: false,
+    model_values_stop: None,
     primary: None,
     cleanup_issue: None,
     delivery_preparation_bytes: 0L,

@@ -237,6 +237,57 @@ fn NativeClientRunJournal::retain_observed_run_state(
 }
 
 ///|
+fn NativeClientRunJournal::retain_model_values_stop(
+  self : Self,
+  reference : NativeClientSubmissionReference,
+  observed : NativeLocalObservedRunState,
+  current : () -> Bool,
+  operations : NativeClientJournalOperationAccess,
+) -> Result[Unit, NativeClientRunJournalIssue] {
+  let reads = Some(operations.reads)
+  self.transaction_with_reads(
+    () => {
+      guard current() else { return Err(AuthorizationDenied) }
+      self
+      .saved_run_state_locked(reference, observed.request, reads~)
+      .bind(pair => {
+        let (submitted, run) = pair
+        guard run.publication_binding == Some(observed.publisher.store_binding) &&
+          !run.cancellation_requested() &&
+          observed.definition_cid() ==
+          @publication.publication_contract_identity(run.definition) &&
+          submitted.restored_state_original is Some(saved) &&
+          saved.original.original_manifest() is Some(manifest) &&
+          @publication.publication_contract_identity(manifest) ==
+          @publication.publication_contract_identity(
+            observed.original_manifest(),
+          ) else {
+          return Err(CustodyLost)
+        }
+        if saved.control is Some((_, true)) {
+          return Ok(())
+        }
+        guard run.work_control(true) is Some(control) else {
+          return Err(CapacityExceeded)
+        }
+        self
+        .retain_run_state_locked(
+          submitted,
+          run,
+          saved.original.state_wire(),
+          Some(manifest),
+          current,
+          operations~,
+          control=Some(control),
+        )
+        .map(_ => ())
+      })
+    },
+    reads~,
+  )
+}
+
+///|
 fn NativeClientRunRecord::work_control(
   self : Self,
   stop_confirmed : Bool,

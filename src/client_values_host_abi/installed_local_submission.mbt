@@ -151,6 +151,8 @@ fn InstalledLocalSubmission::close(
         .map_err(issue => RequestScope(issue))
       })
     },
+    operation=self.publication_store.operation,
+    refuse_stop=issue => Journal(issue),
   )
 }
 

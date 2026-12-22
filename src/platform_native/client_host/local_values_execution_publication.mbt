@@ -1177,7 +1177,12 @@ fn[E] NativeLocalJournalCapture::finish_original_local_values(
     pending,
     Atomic(terminal),
     evidence_entries,
-    retain,
+    stage => {
+      if model is Some(_) && stage is ObservedReceipt(receipt) {
+        operation.receiver.model_values_stop = Some((reference, receipt))
+      }
+      retain(stage)
+    },
     model~,
   )
   .map_err(refuse)

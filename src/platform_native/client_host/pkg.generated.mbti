@@ -153,7 +153,7 @@ pub fn[E] close_original_local_host(() -> (NativeLocalRetainedProductOpening?, N
 
 pub fn[E] close_original_local_run_work(NativeLocalResidentSourceRun, NativeLocalFileRun, NativeClientValuesWork?, NativeClientValuesWorkFailure?, () -> Unit, () -> Unit, () -> Result[Unit, E], (Bool) -> Result[Unit, E], E) -> Result[Unit, E]
 
-pub fn[E] close_original_local_values_children(() -> Result[Unit, E], () -> Result[Unit, E], () -> Result[Unit, E], () -> Result[Unit, E]) -> Result[Unit, E]
+pub fn[E] close_original_local_values_children(() -> Result[Unit, E], () -> Result[Unit, E], () -> Result[Unit, E], () -> Result[Unit, E], operation~ : NativeLocalStoreOperation?, refuse_stop~ : (NativeLocalAdoptionIssue) -> E) -> Result[Unit, E]
 
 pub fn close_original_local_values_publication(@actql/actql/platform_native/run_publication.NativePreparedCapturedRunPublication?, Bool, NativeClientValuesPublicationIssue?, @publication_store.Store?, Array[@actql/actql/platform_native/run_publication.NativeCapturedResultPublicationContext]?) -> Result[Unit, NativeLocalValuesCleanupIssue]
 

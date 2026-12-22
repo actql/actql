@@ -1022,6 +1022,20 @@ for (const corruption of ['additional capacity row', 'missing Entry', 'settlemen
   });
 }
 
+for (const transport of ['local', 'https']) {
+  test(`public Model ${transport}: successful cleanup advances the original control revision once`, async t => {
+    const f = await fixture(t, {transport, immediate: true, adopted: true});
+    const completed = f.phase('ordinary-model-stop');
+    assert.deepEqual(completed.rows, expectedRows());
+    assertSends(f, ['alpha']);
+    const cold = f.phase('ordinary-model-stop-cold');
+    assertSameRun(completed, cold);
+    assert.deepEqual(cold.control, completed.control);
+    assert.deepEqual(cold.rows, completed.rows);
+    assertSends(f, ['alpha']);
+  });
+}
+
 test('public Model local: ordinary Local lets the owner cancel without run/cancel', async t => {
   const f = await fixture(t, {immediate: true, adopted: true});
   const report = f.phase('ordinary-owner-cancel');
