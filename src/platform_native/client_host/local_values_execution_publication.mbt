@@ -304,6 +304,7 @@ async fn[E] NativeLocalJournalCapture::publish_original_local_values(
         })
       authority.bind(read => {
         let original : NativeClientOriginalRunSelection = {
+          selected_rows: None,
           reference,
           request,
           definition,

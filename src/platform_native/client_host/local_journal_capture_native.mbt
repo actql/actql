@@ -285,7 +285,7 @@ pub fn NativeLocalJournalCapture::original_host(
 pub fn NativeLocalJournalCapture::install_authorization_observer(
   self : NativeLocalJournalCapture,
   observer : (String, String, String) -> Unit,
-  cleanup : (String, String, String, @resources.LedgerUsage) -> Unit,
+  cleanup : (String, String, String, @resources.Ledger) -> Unit,
   accepted~ : ((String, String, String, String) -> Unit)? = None,
 ) -> Bool {
   guard !self.closing &&

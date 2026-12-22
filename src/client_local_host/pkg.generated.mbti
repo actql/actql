@@ -1177,6 +1177,8 @@ pub fn mark_installed_effect_operation_transfer_uncertain(ClientInstalledEffectO
 
 pub fn observe_installed_managed_run_cleanup(ClientInstalledManagedRun, (@physical_resources.LedgerUsage) -> Unit) -> Unit
 
+pub fn observe_installed_managed_run_retirement(ClientInstalledManagedRun, (@physical_resources.Ledger) -> Unit) -> Unit
+
 pub fn observe_installed_original_dispatch_failure(ClientOriginalExplanationCapture, @connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue]) -> Result[(String, String, Int32, Int32, Bool, Bool, FixedArray[(Int32, String?)], String)?, ClientOriginalExplanationCaptureIssue]
 
 pub fn[I] observe_request_capture_transfer(ClientRequestCaptureTransfer[I]) -> Result[ClientInstalledManagedRun?, ClientInstalledManagedRunIssue]

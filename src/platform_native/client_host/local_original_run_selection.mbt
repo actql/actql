@@ -6,6 +6,7 @@ struct NativeClientOriginalRunSelection {
   request : @host.ClientRequestIdentity
   definition : @publication.PublicationContract
   scope : String
+  selected_rows : Int32?
 }
 
 ///|
@@ -27,6 +28,13 @@ pub fn NativeClientOriginalRunSelection::definition(
   self : NativeClientOriginalRunSelection,
 ) -> @publication.PublicationContract {
   self.definition
+}
+
+///|
+/// The actual exact Run row returned by an original point selection.
+/// Legacy scans and selections reconstructed from other retained facts omit it.
+pub fn NativeClientOriginalRunSelection::selected_rows(self : Self) -> Int32? {
+  self.selected_rows
 }
 
 ///|
@@ -94,7 +102,7 @@ fn NativeLocalHostConnection::select_original_run_id(
     Err(issue) => return Err(Journal(issue))
   }
   let (reference, request, definition) = selected
-  Ok({ reference, request, definition, scope, })
+  Ok({ reference, request, definition, scope, selected_rows: None, })
 }
 
 ///|

@@ -182,8 +182,8 @@ fn NativeClientWorkFirstStart::observe_managed_work_cleanup(
     @publication.run_definition_namespace(definition) is Some(namespace_id) {
     let scope = @host.client_request_authority_scope_cid(self.request)
     let definition_cid = self.definition_cid
-    @local.observe_installed_managed_run_cleanup(managed, usage => {
-      observe(namespace_id, scope, definition_cid, usage)
+    @local.observe_installed_managed_run_retirement(managed, ledger => {
+      observe(namespace_id, scope, definition_cid, ledger)
     })
   }
 }

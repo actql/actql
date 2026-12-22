@@ -710,7 +710,7 @@ pub fn NativeLocalJournalCapture::select_saved_run_original_in_original_read(
       Ok(
         match selected {
           Ok(Some((reference, request, definition))) =>
-            Ok({ reference, request, definition, scope, })
+            Ok({ reference, request, definition, scope, selected_rows: None, })
           Ok(None) => Err(Unavailable)
           Err(issue) => Err(Journal(issue))
         },

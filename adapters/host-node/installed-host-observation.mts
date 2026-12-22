@@ -2,7 +2,7 @@ import {prepareLocalRunObserver} from '../host-common/diagnostic-observer.mjs';
 import {installHostObservation, observationTraceParent, snapshotObservationContext, type ObservationStorage} from '../host-common/observation.mjs';
 import type {HostObservationConnection} from '../../packages/local-node/observation.js';
 
-export type InstalledSubmissionObservation = <Result>(
+export type InstalledOperationObservation = <Result>(operation: 'submit' | 'read',
   headers: Readonly<{traceparent?: unknown}> | undefined, work: () => Promise<Result>) => Promise<Result>;
 
 export function prepareInstalledHostObserver(observe: unknown, connection: HostObservationConnection | undefined) {
@@ -48,13 +48,13 @@ export function prepareInstalledHostObserver(observe: unknown, connection: HostO
         return true;
       } catch { return false; }
     },
-    async observeSubmission<Result>(headers: Readonly<{traceparent?: unknown}> | undefined,
+    async observeOperation<Result>(operation: 'submit' | 'read', headers: Readonly<{traceparent?: unknown}> | undefined,
       work: () => Promise<Result>): Promise<Result> {
-      if (projection === undefined) return work();
+      if (projection === undefined || (operation === 'read' && !projection.canMeasureRows())) return work();
       // Preserve the admitted caller for these original facts. Check and the
       // physical task already own their spans.
       const trace = headers === undefined ? undefined : observationTraceParent(headers) ?? null;
-      return await projection.run('submit-intent', trace, work, {segments: false});
+      return await projection.run(operation, trace, work, {segments: false});
     },
     bindObservation(emit: () => void) { return projection?.bindCurrentObservation(emit) ?? emit; },
     observeTaskStart(namespaceId: string, authorityScopeCid: string, runDefinitionCid: string, task: number) {
@@ -70,10 +70,21 @@ export function prepareInstalledHostObserver(observe: unknown, connection: HostO
       projection?.emit('publication', 'result_committed',
         {ref: reference(namespaceId, authorityScopeCid, runDefinitionCid), outcome: 'succeeded'});
     },
+    resourceObserver() {
+      const original = projection;
+      if (!original?.canMeasureResources()) return undefined;
+      return (namespaceId: string, authorityScopeCid: string, runDefinitionCid: string, values: readonly bigint[]) =>
+        original.captureManagedRun(reference(namespaceId, authorityScopeCid, runDefinitionCid), () => values)?.();
+    },
     observeOwner(namespaceId: string, authorityScopeCid: string, runDefinitionCid: string,
-      outcome: string, revision: bigint, physicalStop: boolean, ownerFactKey: string) {
-      projection?.emit('run', 'owner_observed', {ref: reference(namespaceId, authorityScopeCid, runDefinitionCid),
-        outcome, revision: Number(revision), physicalStop: physicalStop ? 'confirmed' : undefined}, {ownerFactKey});
+      outcome: string, revision: bigint, physicalStop: boolean, ownerFactKey: string, returnedRows: number | undefined) {
+      const ref = reference(namespaceId, authorityScopeCid, runDefinitionCid);
+      const emitted = projection?.emit('run', 'owner_observed', {ref, outcome, revision: Number(revision),
+        physicalStop: physicalStop ? 'confirmed' : undefined}, {ownerFactKey});
+      if (emitted && returnedRows !== undefined) {
+        projection?.diagnostic('selected_rows_observed', {ref, selection: 'run-definition',
+          rowKind: 'run', returnedRows, coverage: 'selected-returned'});
+      }
     },
     accepted(namespaceId: string, authorityScopeCid: string, runDefinitionCid: string, requestId: string) {
       const ref = reference(namespaceId, authorityScopeCid, runDefinitionCid);

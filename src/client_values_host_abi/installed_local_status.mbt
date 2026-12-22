@@ -41,6 +41,7 @@ fn InstalledPublicationStatusOwner::saved_status(
   reference : InstalledLocalRunRef,
   now : Double,
   reconcile_unobserved_start~ : Bool = false,
+  observe_selection~ : ((Int32?) -> Unit)? = None,
 ) -> Result[
   Result[
     @installed_host.NativeClientSavedRunState,
@@ -49,14 +50,18 @@ fn InstalledPublicationStatusOwner::saved_status(
   InstalledLocalRuntimeIssue,
 ] {
   self.with_saved_run(reference, (journal, authority, selected, _) => {
-    journal
-    .restore_status_original_in_original_read(
-      authority,
-      selected,
-      now,
-      reconcile_unobserved_start~,
-    )
-    .map_err(issue => Adoption(issue))
+    let saved = journal
+      .restore_status_original_in_original_read(
+        authority,
+        selected,
+        now,
+        reconcile_unobserved_start~,
+      )
+      .map_err(issue => Adoption(issue))
+    if saved is Ok(Ok(_)) && observe_selection is Some(observe) {
+      observe(selected.selected_rows())
+    }
+    saved
   })
 }
 
@@ -211,8 +216,13 @@ async fn observe_installed_original_status(
   reference : InstalledLocalRunRef,
   now : () -> Double,
 ) -> Result[String, InstalledLocalRuntimeIssue] {
+  let selected_rows = Ref(None)
   let observation = owner
-    .saved_status(reference, now())
+    .saved_status(
+      reference,
+      now(),
+      observe_selection=Some(rows => selected_rows.val = rows),
+    )
     .bind(saved => {
       @installed_host.native_saved_run_status_observation(saved).map_err(issue => {
         SavedState(issue)
@@ -232,7 +242,7 @@ async fn observe_installed_original_status(
     Err(issue) => Err(issue)
   }
   if status is Ok(wire) {
-    observe_installed_owner_fact(original, reference, wire)
+    observe_installed_owner_fact(original, reference, wire, selected_rows.val)
   }
   status
 }
@@ -242,6 +252,7 @@ fn observe_installed_owner_fact(
   original : InstalledLocalRuntime,
   reference : InstalledLocalRunRef,
   wire : String,
+  selected_rows : Int32?,
 ) -> Unit {
   guard original.journal is Some(journal) &&
     journal.installed_run_observation() is Some(observer) else {
@@ -258,7 +269,7 @@ fn observe_installed_owner_fact(
       authority_scope_cid: reference.scope,
       definition_cid: reference.definition_cid,
     },
-    ObservedOwner(outcome, revision, stop, key),
+    ObservedOwner(outcome, revision, stop, key, selected_rows),
   )
   journal.flush_observation_callbacks()
 }

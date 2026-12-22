@@ -122,5 +122,5 @@ export async function initializeInstalledSite(abi: InstalledSiteAbi, original: u
     throw Object.assign(new Error(initialized._0), {code: initialized._0});
   }
   return {site: initialized._0 ? site : undefined,
-    observeSubmission: observer !== undefined && 'observeSubmission' in observer ? observer.observeSubmission : undefined};
+    observeOperation: observer !== undefined && 'observeOperation' in observer ? observer.observeOperation : undefined};
 }

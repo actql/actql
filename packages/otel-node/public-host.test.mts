@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
 import {createServer as httpsServer} from 'node:https';
 import {createServer as httpServer} from 'node:http';
-import {mkdtemp, readFile, realpath, rm} from 'node:fs/promises';
+import {mkdtemp, readFile, realpath, rm, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {once} from 'node:events';
@@ -119,7 +119,7 @@ test(`public ${transport} Host: ${mode} observations preserve execution`, async 
   const adapter = createNodeHostObservability(mode === 'disabled' ? {} : {endpoint: sink.endpoint,
     metrics: {endpoint: `${sink.endpoint}/v1/metrics`},
     logs: {endpoint: `${sink.endpoint}/v1/logs`},
-    ...(mode === 'row-diagnostics' ? {events: {level: 'diagnostic'},
+    ...(['row-diagnostics', 'denied-run-read'].includes(mode) ? {events: {level: 'diagnostic'},
       measurements: {include: ['duration', 'resources', 'rows']}} : {}),
     ...(mode === 'overflow' ? {projectionLimits: {queueRecords: 1}} : {})});
   const directory = join(root, 'host');
@@ -139,11 +139,11 @@ test(`public ${transport} Host: ${mode} observations preserve execution`, async 
     await host?.close(); await adapter.close();
     await rm(root, {recursive: true, force: true});
   });
-  let account = await readFile(await adoptValuesHost(directory, {
+  const accountPath = await adoptValuesHost(directory, {
     configuredHttps: transport === 'https',
     resultNames: ['answer'],
-    omitRead: transport === 'local' && mode === 'denied-run-read' ? 'run-read' : undefined,
-  }));
+  });
+  let account = await readFile(accountPath);
   const observeJournal = observeCombinedRunJournal(installation.directory);
   const caller = {...parent, traceFlags: unsampled ? 0 : 1};
   let current = trace.setSpanContext(ROOT_CONTEXT, caller);
@@ -180,11 +180,6 @@ test(`public ${transport} Host: ${mode} observations preserve execution`, async 
       await closeHost();
       return;
     }
-    if (transport === 'https' && mode === 'denied-run-read') {
-      // Check and Wait borrow the current Account separately. Keep the
-      // original owner's submit grant and remove only the later Run read.
-      account = Buffer.from(canonicalJson(finiteValuesOperatorAccount('run-read', false, 'answer')));
-    }
     if (mode === 'normal') {
       const typed = await client.check('SELECT @id AS id', {kind: 'text', scope: 'bound_input', format: 'sql',
         parameterDeclarations: {id: {type: 'number'}},
@@ -215,8 +210,18 @@ test(`public ${transport} Host: ${mode} observations preserve execution`, async 
       submissionRef: client.newSubmission({nonce: 'first-observed-run'})});
     if (mode === 'denied-run-read') {
       assert.equal(runRows(), 1, 'the original submission admits one Run');
-      await assert.rejects(run.wait(), {code: 'ClientConnectionDenied'},
+      const revoked = Buffer.from(canonicalJson(finiteValuesOperatorAccount('run-read', false, 'answer')));
+      if (transport === 'https') {
+        account = revoked;
+      } else {
+        // Local holds the adopted file. A change must refuse the open
+        // original without adopting the new bytes or widening its scope.
+        await writeFile(accountPath, revoked);
+      }
+      await assert.rejects(run.wait(),
+        {code: transport === 'https' ? 'ClientConnectionDenied' : 'RunStateObservationUnavailable'},
         'observation never supplies the missing original Run read permission');
+      assert.equal(runRows(), 1, 'the refused Wait does not create another Run');
     } else {
       assert.equal((await run.wait()).status, 'succeeded');
       assert.deepEqual(await run.result('answer').all(),
@@ -281,7 +286,8 @@ test(`public ${transport} Host: ${mode} observations preserve execution`, async 
   }
   if (mode === 'denied-run-read') {
     const facts = records(sink.packets, 'logs').map(record => attributes(record, 6));
-    assert.equal(facts.some(values => values['actql.event'] === 'owner_observed'), false);
+    assert.equal(facts.some(values => ['owner_observed', 'selected_rows_observed']
+      .includes(values['actql.event'] as string)), false);
     return;
   }
   if (mode === 'disabled') {
@@ -323,8 +329,9 @@ test(`public ${transport} Host: ${mode} observations preserve execution`, async 
       values['actql.outcome'] === 'succeeded'));
     assert.ok(facts.some(values => values['actql.event'] === 'resources_observed' &&
       values['actql.resource.scope'] === 'managed-run-ledger'));
-    assert.ok(facts.some(values => values['actql.event'] === 'selected_rows_observed' &&
-      !Object.hasOwn(values, 'actql.rows.owner') &&
+    const rowObservations = facts.filter(values => values['actql.event'] === 'selected_rows_observed');
+    assert.equal(rowObservations.length, 1, 'reading the same succeeded state emits one selected-row fact');
+    assert.ok(rowObservations.some(values => !Object.hasOwn(values, 'actql.rows.owner') &&
       values['actql.rows.selection'] === 'run-definition' &&
       values['actql.rows.kind'] === 'run' &&
       values['actql.rows.returned'] === 1n &&

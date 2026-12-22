@@ -17,7 +17,7 @@ import {validWireEffectfulStaticPlanViewShape, validWirePlanViewShape, validRunI
   resumeControlOperationRef, validControlOperationLookup, withinResultDescriptionLimits} from '../../packages/client-wire/index.mjs';
 
 import type {IncomingMessage, ServerResponse} from 'node:http';
-import type {InstalledSubmissionObservation} from './installed-host-observation.mjs';
+import type {InstalledOperationObservation} from './installed-host-observation.mjs';
 import type {ClientHostOperation, WireConnection, WireRunRef} from '../../packages/client-wire/index.js';
 import type {DispatchedHandler, Handler, HandlerPorts, HostInstallation, ReplyConsumer,
   ResourceDiscoveryRequest, RoutedBody}
@@ -48,7 +48,7 @@ type HttpInstallation = Omit<HostInstallation, 'authenticate' | 'authorizeConnec
   negotiate?: Handler<'connect'>;
   check?(request: Parameters<Handler<'check'>>[0], traceparent?: string): ReturnType<Handler<'check'>>;
   maxRequestBytes?: number;
-  observeSubmission?: InstalledSubmissionObservation;
+  observeOperation?: InstalledOperationObservation;
   loopbackHttp?: boolean;
 }> & (
   Readonly<{beforeBody(operation: ClientHostOperation, limit: number, signal: AbortSignal):
@@ -239,7 +239,7 @@ export function createClientHttpHandler({
   reconcile, deliveryAttempt, checkpoints, checkpointReview,
   resolve, cancelRequest, discovery,
   check, plan, staticEffectExplanation, inspectRun, runPlan, runExplanation, runExplanationContext, runSample, lookupControlOperation, resumeRun,
-  maxRequestBytes = 65536, observe, observeSubmission, loopbackHttp = false,
+  maxRequestBytes = 65536, observe, observeOperation, loopbackHttp = false,
   prepareRequest, beforeBody,
 }: HttpInstallation) {
   if (typeof authenticate !== 'function' ||
@@ -355,12 +355,12 @@ export function createClientHttpHandler({
         sendJson(await invoke(negotiate));
       } else if (operation === 'submit-named-intent') {
         const submit = () => invoke(submitNamedIntent);
-        sendJson(await (observeSubmission?.({traceparent: request.headers.traceparent}, submit) ?? submit()));
+        sendJson(await (observeOperation?.('submit', {traceparent: request.headers.traceparent}, submit) ?? submit()));
       } else if (operation === 'lookup-submission') {
         sendJson(await invoke(lookupSubmission));
       } else if (operation === 'submit-intent' || operation === 'restart-intent') {
         const submit = () => invoke(submitIntent);
-        const answer = await (observeSubmission?.({traceparent: request.headers.traceparent}, submit) ?? submit());
+        const answer = await (observeOperation?.('submit', {traceparent: request.headers.traceparent}, submit) ?? submit());
         if (!validSubmissionAttempt(answer, connection, body.submissionRef,
           body.intentCid, body.attemptRef, body.unresolvedHistory)) invalid('InvalidClientHostSubmissionOutcome');
         sendJson(answer);
@@ -384,7 +384,8 @@ export function createClientHttpHandler({
       } else if (operation === 'lookup-request') {
         sendJson(await invoke(lookupRequest));
       } else if (operation === 'status') {
-        sendJson(await invoke(observeRun));
+        const read = () => invoke(observeRun);
+        sendJson(await (observeOperation?.('read', {traceparent: request.headers.traceparent}, read) ?? read()));
       } else if (operation === 'plan') {
         const observer = observationAttempt(response);
         try {
@@ -482,7 +483,8 @@ export function createClientHttpHandler({
       } else if (operation === 'wait') {
         const observer = observationAttempt(response);
         try {
-          const state = await invoke(wait, observer.signal);
+          const read = () => invoke(wait, observer.signal);
+          const state = await (observeOperation?.('read', {traceparent: request.headers.traceparent}, read) ?? read());
           sendJson(state);
         }
         finally { observer.release(); }

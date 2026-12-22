@@ -211,7 +211,7 @@ export async function bindConfiguredHttpsHost({abi, runtime, startup, ingress, c
   try {
     installProjectDirectory(abi, original);
     const scope = reply(abi.clientInstalledConfiguredHttpsScope(original), 'LocalHostOpeningUnavailable');
-    const {site, observeSubmission} = await initializeInstalledSite(abi, original, async () => runtime,
+    const {site, observeOperation} = await initializeInstalledSite(abi, original, async () => runtime,
       observeAuthorization, prepareModelHttp, sitePorts, observation, startup.fileSite);
     const staticRead = ({principalId, signal, ...request}: Request, explanation: boolean) => {
       signal?.throwIfAborted();
@@ -230,7 +230,7 @@ export async function bindConfiguredHttpsHost({abi, runtime, startup, ingress, c
         decide === undefined ? undefined : bindHostDecision(decide, signal ?? uncancelledRequest));
       return JSON.parse(operationReply(result));
     }
-    const handler = createClientHttpHandler({...ingress, observeSubmission,
+    const handler = createClientHttpHandler({...ingress, observeOperation,
       authorizeConnection: ({principalId, connection, operation}) => {
         const admitted = abi.clientAdmitInstalledConfiguredHttpsPeer(original, connection.mode, principalId, operation);
         if (admitted.$tag === 0) return {code: admitted._0};

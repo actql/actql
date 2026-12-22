@@ -169,7 +169,7 @@ async function openInstalledLocalHost(options: Options, ownedByClient: boolean) 
   const {original, close: closeHost} = await retainInstalledRuntimeOpening(opened,
     owner => host.clientCloseInstalledLocalRuntime(owner), openFailure);
   let site: Site;
-  let observeSubmission: SiteInitialization['observeSubmission'];
+  let observeOperation: SiteInitialization['observeOperation'];
   let discoverInstalledSite: InstalledSite['discoverInstalledSite'];
   try {
     const {installProjectDirectory}: typeof import('../../adapters/host-node/installed-project-directory.mjs') =
@@ -184,7 +184,7 @@ async function openInstalledLocalHost(options: Options, ownedByClient: boolean) 
       Object.getOwnPropertyDescriptor(options.installation, 'resolveSourceSecret')?.value;
     const resolveEffectSecret = options.installation === undefined ? undefined :
       Object.getOwnPropertyDescriptor(options.installation, 'resolveEffectSecret')?.value;
-    ({site, observeSubmission} = await initializeInstalledSite(host, original, async (): Promise<SiteRuntime> => import(siteRuntime.href),
+    ({site, observeOperation} = await initializeInstalledSite(host, original, async (): Promise<SiteRuntime> => import(siteRuntime.href),
       observe, prepareInstalledNodeModelHttp,
       {runtimeUrl: siteRuntime, resolveSecret, resolveEffectSecret}, observation,
       {componentCid, openBundleJournal: io.openNodeLocalJournal}));
@@ -251,7 +251,7 @@ async function openInstalledLocalHost(options: Options, ownedByClient: boolean) 
               () => yieldTurn(pending), site?.request(pending), bindDecision?.(pending));
             return JSON.parse(requireHostOperationReply(reply));
           };
-          return observeSubmission?.(undefined, submit) ?? submit();
+          return observeOperation?.('submit', undefined, submit) ?? submit();
         }
         if (operation === 'check') {
           signal?.throwIfAborted();
@@ -294,8 +294,11 @@ async function openInstalledLocalHost(options: Options, ownedByClient: boolean) 
         }
         if (operation === 'status') {
           signal?.throwIfAborted();
-          const reply = await host.clientInstalledLocalStatus(lease, JSON.stringify(request), Date.now);
-          return JSON.parse(requireHostOperationReply(reply));
+          const read = async () => {
+            const reply = await host.clientInstalledLocalStatus(lease, JSON.stringify(request), Date.now);
+            return JSON.parse(requireHostOperationReply(reply));
+          };
+          return observeOperation?.('read', undefined, read) ?? read();
         }
         if (operation === 'run-explanation' || operation === 'run-explanation-context') {
           signal?.throwIfAborted();
@@ -335,10 +338,13 @@ async function openInstalledLocalHost(options: Options, ownedByClient: boolean) 
         }
         if (operation === 'wait') {
           const pending = signal === undefined ? lifetime.signal : AbortSignal.any([signal, lifetime.signal]);
-          const reply = await host.clientInstalledLocalWait(lease, JSON.stringify(request), Date.now,
-            () => pending.aborted ? pending.reason?.name ?? 'AbortError' : '',
-            milliseconds => sleep(milliseconds, true, {signal: pending}).catch(() => false));
-          return JSON.parse(requireHostOperationReply(reply));
+          const read = async () => {
+            const reply = await host.clientInstalledLocalWait(lease, JSON.stringify(request), Date.now,
+              () => pending.aborted ? pending.reason?.name ?? 'AbortError' : '',
+              milliseconds => sleep(milliseconds, true, {signal: pending}).catch(() => false));
+            return JSON.parse(requireHostOperationReply(reply));
+          };
+          return observeOperation?.('read', undefined, read) ?? read();
         }
         if (operation === 'read') {
           return authorizedLocalResultFrames(async (input, sink, deliverySignal) => {

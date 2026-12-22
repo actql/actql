@@ -69,6 +69,11 @@ extern "js" fn InstalledLocalRunObserver::observe_cleanup(
 ) -> ((String, String, String) -> Unit)? = "(ports) => ports.observeCleanup"
 
 ///|
+extern "js" fn InstalledLocalRunObserver::observe_resources(
+  self : Self,
+) -> ((String, String, String, FixedArray[Int64]) -> Unit)? = "(ports) => ports.resourceObserver?.()"
+
+///|
 extern "js" fn InstalledLocalRunObserver::observe_check(
   self : Self,
 ) -> ((String, String, Double, String?) -> Unit)? = "(ports) => ports.observeCheck"
@@ -91,7 +96,7 @@ extern "js" fn InstalledLocalRunObserver::observe_result_commit(
 ///|
 extern "js" fn InstalledLocalRunObserver::observe_owner(
   self : Self,
-) -> ((String, String, String, String, Int64, Bool, String) -> Unit)? = "(ports) => ports.observeOwner"
+) -> ((String, String, String, String, Int64, Bool, String, Int32?) -> Unit)? = "(ports) => ports.observeOwner"
 
 ///|
 extern "js" fn InstalledLocalRunObserver::bind_observation(
@@ -134,7 +139,7 @@ fn InstalledLocalRunObserver::installed_run_observation(
             )
           ObservedResultCommit =>
             commit(namespace_id, authority_scope_cid, definition_cid)
-          ObservedOwner(outcome, revision, stop, fact_key) =>
+          ObservedOwner(outcome, revision, stop, fact_key, selected_rows) =>
             owner(
               namespace_id,
               authority_scope_cid,
@@ -143,6 +148,7 @@ fn InstalledLocalRunObserver::installed_run_observation(
               revision,
               stop is Some(true),
               fact_key,
+              selected_rows,
             )
         }
       })
@@ -234,13 +240,19 @@ fn InstalledLocalRuntime::install_run_observer(
         project(() => emit(namespace_id, scope, definition))
       }
     },
-    (namespace_id, scope, definition, usage) => {
+    (namespace_id, scope, definition, ledger) => {
       cleanup(
         namespace_id,
         scope,
         definition,
-        @resources.ledger_usage_values(usage),
+        @resources.ledger_usage_values(@resources.ledger_usage(ledger)),
       )
+      if observer.observe_resources() is Some(emit) {
+        let values = FixedArray::from_array(
+          @resources.ledger_limits_usage_values(ledger),
+        )
+        project(() => emit(namespace_id, scope, definition, values))
+      }
       if observe_cleanup is Some(emit) {
         project(() => emit(namespace_id, scope, definition))
       }

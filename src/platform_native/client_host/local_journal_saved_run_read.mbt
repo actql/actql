@@ -173,7 +173,7 @@ pub fn NativeLocalJournalCapture::lookup_submitted_run_original_by_reference_in_
     Ok(
       match selected {
         Ok(Some((reference, request, definition))) =>
-          Ok({ reference, request, definition, scope, })
+          Ok({ reference, request, definition, scope, selected_rows: None, })
         Ok(None) => Err(Unavailable)
         Err(issue) => Err(Journal(issue))
       },
@@ -356,6 +356,7 @@ fn NativeLocalHostConnection::read_retained_run_reference_locked(
     Ok(_) => ()
   }
   let selected_revision : Ref[Int64?] = Ref(None)
+  let selected_rows = Ref(0)
   let snapshot = match
     @host.read_client_saved_run_reference(
       namespace_id,
@@ -375,6 +376,7 @@ fn NativeLocalHostConnection::read_retained_run_reference_locked(
         .bind(record => {
           confirm_effect_ledger_custody(self.database, record, reads~).map(_ => {
             selected_revision.val = Some(row.revision)
+            selected_rows.val += 1
             {
               request: record.request,
               definition: record.definition,
@@ -406,7 +408,18 @@ fn NativeLocalHostConnection::read_retained_run_reference_locked(
     is Some((request, definition)) else {
     return Err(CustodyLost)
   }
-  Ok(({ reference, request, definition, scope, }, control_revision))
+  Ok(
+    (
+      {
+        reference,
+        request,
+        definition,
+        scope,
+        selected_rows: Some(selected_rows.val),
+      },
+      control_revision,
+    ),
+  )
 }
 
 ///|

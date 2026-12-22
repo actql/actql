@@ -950,7 +950,13 @@ fn NativeLocalJournalCapture::select_cancelled_effect_save_in_original_read(
             Ok(
               Some(
                 (
-                  { reference, request, definition, scope: authority.scope, },
+                  {
+                    reference,
+                    request,
+                    definition,
+                    scope: authority.scope,
+                    selected_rows: None,
+                  },
                   checkpoint.declared_results,
                 ),
               ),

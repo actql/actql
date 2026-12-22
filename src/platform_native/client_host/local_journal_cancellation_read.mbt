@@ -265,6 +265,7 @@ pub fn[T, Issue] NativeLocalJournalCapture::retained_cancellation_in_original_re
           request: native_client_submitted_run_request(admission),
           definition: run.definition,
           scope,
+          selected_rows: None,
         }
       })
   }

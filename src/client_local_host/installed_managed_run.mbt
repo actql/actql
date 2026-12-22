@@ -22,7 +22,7 @@ struct ClientInstalledManagedRun {
   mut preparation : ClientInstalledManagedRunOriginal?
   request : @publication_host.ClientRequestIdentity
   mut ledger : @resources.Ledger?
-  mut cleanup_observer : ((@resources.LedgerUsage) -> Unit)?
+  mut cleanup_observer : ((@resources.Ledger) -> Unit)?
   reads : Array[ClientInstalledSourceRead?]
   mut content : ClientInstalledContentPreparation
   mut serialization_prefix : ClientSerializationPrefix?
@@ -1671,6 +1671,17 @@ pub fn observe_installed_managed_run_cleanup(
   value : ClientInstalledManagedRun,
   observe : (@resources.LedgerUsage) -> Unit,
 ) -> Unit {
+  observe_installed_managed_run_retirement(value, ledger => {
+    observe(@resources.ledger_usage(ledger))
+  })
+}
+
+///|
+/// Borrow the same Ledger only after its original managed retirement settles.
+pub fn observe_installed_managed_run_retirement(
+  value : ClientInstalledManagedRun,
+  observe : (@resources.Ledger) -> Unit,
+) -> Unit {
   if value.ledger is Some(_) && value.cleanup_observer is None {
     value.cleanup_observer = Some(observe)
   }
@@ -1689,7 +1700,7 @@ pub fn retire_installed_managed_run(
       value.cleanup_observer is Some(observe) &&
       original_ledger is Some(ledger) {
       value.cleanup_observer = None
-      observe(@resources.ledger_usage(ledger))
+      observe(ledger)
     }
   })
 }
