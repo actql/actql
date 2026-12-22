@@ -569,20 +569,6 @@ fn require_native_client_work_current_record(
 }
 
 ///|
-/// Task readiness, input correspondence, capacity and completion remain with
-/// the existing strategy owner. This guard does not infer a lifecycle state.
-pub fn NativeClientSourceWork::execute_task(
-  self : NativeClientSourceWork,
-  task : Int32,
-) -> Result[Unit, NativeClientSourceWorkIssue] {
-  match self.require_current() {
-    Ok(_) => ()
-    Err(issue) => return Err(issue)
-  }
-  self.owner.execute_task(task).map(_ => ()).map_err(issue => Work(issue))
-}
-
-///|
 priv enum NativeLocalSourceTaskFailure {
   Acquisition(NativeClientSourceWorkIssue)
   Progress(NativeClientSourceWorkIssue)
