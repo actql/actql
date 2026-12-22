@@ -49,6 +49,32 @@ for(const [width,count] of [[1,1],[100,99],[100,100],[101,1]]){
  });
 }
 
+test('ordinary public Values refuses a submission beyond the configured Request budget before starting', async () => {
+ const directory = await mkdtemp(join(tmpdir(), 'actql-public-input-budget-'));
+ const {program} = fixture(100, 1500);
+ let starts = 0;
+ const db = await open({stateDir: directory, installation: {
+  requestMemory: {retainedBytes: 512 * 1024 * 1024, executionBytes: 64 * 1024 * 1024},
+  authorization: {observe(operation) {if (operation === 'physical_start_reserved') starts++;}},
+ }});
+ let completed = false;
+ try {
+  const submissionRef = db.newSubmission();
+  await assert.rejects(db.start(program, {submissionRef}), error => {
+   assert.equal(error.code, 'SubmissionUnknown');
+   assert.equal(error.cause?.code, 'ClientRequestTooLarge');
+   return true;
+  });
+  assert.equal((await db.lookupSubmission(submissionRef)).kind, 'unresolvable');
+  assert.equal(starts, 0);
+  completed = true;
+ } finally {
+  await db.close();
+  assertSourceRuntimeReceiptCurrent(coherence);
+  if (completed) await rm(directory, {recursive: true, force: true});
+ }
+});
+
 test('Node Local JOIN uses byte capacity and honors authored output bounds', async () => {
  const directory = await mkdtemp(join(tmpdir(), 'actql-relation-capacity-'));
  const {createHostObservationConnection} = await import('@actql/local-node/observation');

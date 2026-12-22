@@ -1817,7 +1817,7 @@ pub fn[I] request_checked_pure_direct_source_count(ClientRequestPreparation[I], 
 
 pub fn[I] request_computation_policy_subject(ClientRequestPreparation[I], I, @program_check.CheckEnvironment, Int32) -> String raise ClientRequestTerminalIssue
 
-pub fn[I] request_default_program_preparation_limits(ClientRequestPreparation[I], I) -> @run_publication_host.ClientProgramPreparationLimits raise ClientRequestTerminalIssue
+pub fn[I] request_default_program_preparation_limits(ClientRequestPreparation[I], I, structural_nodes? : Int32?) -> @run_publication_host.ClientProgramPreparationLimits raise ClientRequestTerminalIssue
 
 pub fn request_explanation_read_issue_code(ClientRequestExplanationReadIssue) -> String
 
@@ -1940,6 +1940,8 @@ pub fn[I] reserve_request_explanation_context_read(ClientRequestPreparation[I], 
 pub fn[I] reserve_request_explanation_read(ClientRequestPreparation[I], I, Int32, Int32, Int32, Int32) -> Result[Unit, ClientRequestPreparationIssue]
 
 pub fn[I] reserve_request_http_input(ClientRequestPreparation[I], I, Int32, Int32, Int32, Int32) -> Result[Unit, ClientRequestPreparationIssue]
+
+pub fn[I] reserve_request_installed_submission_intake(ClientRequestPreparation[I], I, String) -> Result[@source_value.ParseLimits, ClientRequestPreparationIssue]
 
 pub fn[I] reserve_request_journal_row_construction(ClientRequestPreparation[I], I, Int32, Int32, Int32) -> Result[Unit, ClientRequestPreparationIssue]
 

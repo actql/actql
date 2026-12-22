@@ -54,6 +54,7 @@ fn request_retained_intent_limits(wire : String) -> @source.ParseLimits? {
 pub fn[I] request_default_program_preparation_limits(
   owner : ClientRequestPreparation[I],
   input : I,
+  structural_nodes~ : Int32? = None,
 ) -> @publication_host.ClientProgramPreparationLimits raise ClientRequestTerminalIssue {
   guard owner.input is Some(original) && physical_equal(original, input) else {
     raise Preparation(ForeignOriginal)
@@ -94,7 +95,7 @@ pub fn[I] request_default_program_preparation_limits(
   // parameter requires at least one encoded byte. This finite upper bound
   // is not a constructor allocation or permission; the existing Source and
   // preparation owners still grow for their actual observations before use.
-  let nodes = selected.max_input_bytes
+  let nodes = structural_nodes.unwrap_or(selected.max_input_bytes)
   // One common ordinary selection for captured/native/encoded inputs. The
   // checker owner derives codec pass work from its SAME cumulative artifact
   // quota. No later Stage grouping or default getter compounds this value.
@@ -449,6 +450,81 @@ let request_retained_intent_control_bytes : Int64 = {
 }
 
 ///|
+fn[I] observe_request_intent_wire(
+  owner : ClientRequestPreparation[I],
+  input : I,
+  wire : String,
+  limits : @source.ParseLimits,
+  phase : @resources.PreparationWorkPhase,
+) -> Result[@source.JsonSourceGeometry, ClientRequestPreparationIssue] {
+  owner.phase = Selecting
+  let mut cursor : @source.JsonSourcePreflight? = None
+  preparation_module_call(
+    () => {
+      let work = match
+        @resources.begin_preparation_phase_work64(
+          owner.capacity,
+          input,
+          phase,
+          wire.length().to_int64() + 1L,
+        ) {
+        Err(issue) => return Err(Work(issue))
+        Ok(value) => value
+      }
+      owner.intent_work = Some(work)
+      let source = match
+        @source.start_json_source_preflight(wire, limits, data_keys=true) {
+        Err(_) => return Err(Intent(InvalidEnvelope))
+        Ok(value) => value
+      }
+      cursor = Some(source)
+      while true {
+        let poll = match @source.advance_json_source_preflight(source, 4096) {
+          Err(_) => return Err(Intent(InvalidEnvelope))
+          Ok(value) => value
+        }
+        let (geometry, spent) = match poll {
+          @source.JsonSourceContinue(work~) => (None, work)
+          @source.JsonSourceReady(value, work~) => (Some(value), work)
+          @source.JsonSourceFailed(_, work=spent) => {
+            match
+              @resources.spend_preparation_phase_work64(work, spent.to_int64()) {
+              Err(issue) => return Err(Work(issue))
+              Ok(_) => ()
+            }
+            return Err(Intent(InvalidEnvelope))
+          }
+        }
+        match
+          @resources.spend_preparation_phase_work64(work, spent.to_int64()) {
+          Err(issue) => return Err(Work(issue))
+          Ok(_) => ()
+        }
+        if geometry is Some(value) {
+          match @resources.finish_preparation_phase_work64(work) {
+            Err(issue) => return Err(Work(issue))
+            Ok(spent) => {
+              owner._observed_intent_work = spent
+              owner.intent_work = None
+            }
+          }
+          return Ok(value)
+        }
+      } nobreak {
+        Err(Intent(InvalidEnvelope))
+      }
+    },
+    () => {
+      if cursor is Some(source) {
+        @source.cancel_json_source_preflight(source)
+      }
+      cursor = None
+      owner.phase = Open
+    },
+  )
+}
+
+///|
 /// Retain the Journal's SAME admitted intent on a fresh physical-process
 /// Request. This issues no intent, Request, Run or permission. The existing
 /// Source preflight supplies observed geometry before native decoding; a long
@@ -522,72 +598,12 @@ pub fn[I] retain_request_submitted_intent(
   guard request_retained_intent_limits(wire) is Some(limits) else {
     return Err(Policy)
   }
-  let mut cursor : @source.JsonSourcePreflight? = None
-  let geometry : Result[
-    @source.JsonSourceGeometry,
-    ClientRequestPreparationIssue,
-  ] = preparation_module_call(
-    () => {
-      let work = match
-        @resources.begin_preparation_phase_work64(
-          owner.capacity,
-          input,
-          IntentIdentity,
-          wire.length().to_int64() + 1L,
-        ) {
-        Err(issue) => return Err(Work(issue))
-        Ok(value) => value
-      }
-      owner.intent_work = Some(work)
-      let source = match
-        @source.start_json_source_preflight(wire, limits, data_keys=true) {
-        Err(_) => return Err(Intent(InvalidEnvelope))
-        Ok(value) => value
-      }
-      cursor = Some(source)
-      while true {
-        let poll = match @source.advance_json_source_preflight(source, 4096) {
-          Err(_) => return Err(Intent(InvalidEnvelope))
-          Ok(value) => value
-        }
-        let (geometry, spent) = match poll {
-          @source.JsonSourceContinue(work~) => (None, work)
-          @source.JsonSourceReady(value, work~) => (Some(value), work)
-          @source.JsonSourceFailed(_, work=spent) => {
-            match
-              @resources.spend_preparation_phase_work64(work, spent.to_int64()) {
-              Err(issue) => return Err(Work(issue))
-              Ok(_) => ()
-            }
-            return Err(Intent(InvalidEnvelope))
-          }
-        }
-        match
-          @resources.spend_preparation_phase_work64(work, spent.to_int64()) {
-          Err(issue) => return Err(Work(issue))
-          Ok(_) => ()
-        }
-        if geometry is Some(value) {
-          match @resources.finish_preparation_phase_work64(work) {
-            Err(issue) => return Err(Work(issue))
-            Ok(spent) => {
-              owner._observed_intent_work = spent
-              owner.intent_work = None
-            }
-          }
-          return Ok(value)
-        }
-      } nobreak {
-        Err(Intent(InvalidEnvelope))
-      }
-    },
-    () => {
-      if cursor is Some(source) {
-        @source.cancel_json_source_preflight(source)
-      }
-      cursor = None
-      owner.phase = Open
-    },
+  let geometry = observe_request_intent_wire(
+    owner,
+    input,
+    wire,
+    limits,
+    IntentIdentity,
   )
   let geometry = match geometry {
     Err(issue) => return Err(issue)
@@ -792,6 +808,119 @@ pub fn[I] reserve_request_native_intake_wire(
   input : I,
   wire_bytes : Int32,
 ) -> Result[Unit, ClientRequestPreparationIssue] {
+  let standard = @publication_host.client_standard_program_preparation_limits().checking.input.source
+  reserve_request_native_intake(
+    owner,
+    input,
+    {
+      ..standard,
+      max_input_bytes: wire_bytes,
+      max_nodes: Int32::min(wire_bytes, standard.max_nodes),
+    },
+    0L,
+  )
+}
+
+///|
+/// Fund the original SDK submission's JSON envelope and Intent before either
+/// tree is constructed. The same bounded wire preflight selects their nodes.
+/// The caller's Request memory and transport ceilings remain in force.
+pub fn[I] reserve_request_installed_submission_intake(
+  owner : ClientRequestPreparation[I],
+  input : I,
+  wire : String,
+) -> Result[@source.ParseLimits, ClientRequestPreparationIssue] {
+  guard owner.phase == Open &&
+    !owner.intent_attempted &&
+    owner.submitted_intent is None &&
+    owner.native_intake_base is None &&
+    owner.native_intake_wire_bytes == 0 &&
+    owner.input is Some(original) &&
+    physical_equal(original, input) else {
+    return Err(WrongPhase)
+  }
+  guard request_retained_intent_limits(wire) is Some(wire_limits) else {
+    return Err(Policy)
+  }
+  owner.phase = Selecting
+  let base = preparation_module_call(
+    () => {
+      @resources.preparation_capacity_working_extents(owner.capacity, input).map_err(issue => {
+          ClientRequestPreparationIssue::Capacity(issue)
+        },
+      )
+    },
+    () => owner.phase = Open,
+  )
+  let base = match base {
+    Err(issue) => return Err(issue)
+    Ok(value) => value
+  }
+  guard @execution.checked_preparation_add_product(
+      base.0,
+      request_retained_intent_control_bytes,
+      1L,
+    )
+    is Some(retained) &&
+    @execution.checked_preparation_add_product(
+      base.1,
+      request_retained_intent_control_bytes,
+      1L,
+    )
+    is Some(execution) else {
+    return Err(Policy)
+  }
+  owner.native_intake_base = Some(base)
+  owner.phase = Selecting
+  match
+    preparation_module_call(
+      () => {
+        @resources.reserve_working_preparation_phase(
+          owner.capacity,
+          input,
+          retained,
+          execution,
+        ).map_err(issue => ClientRequestPreparationIssue::Capacity(issue))
+      },
+      () => owner.phase = Open,
+    ) {
+    Err(issue) => return Err(issue)
+    Ok(_) => ()
+  }
+  let geometry = match
+    observe_request_intent_wire(
+      owner,
+      input,
+      wire,
+      wire_limits,
+      HeaderInspection,
+    ) {
+    Err(issue) => return Err(issue)
+    Ok(value) => value
+  }
+  let nodes = geometry.node_upper.to_int64()
+  // The native request parser's original envelope stays live while its
+  // selected Intent is constructed. Sum those two simultaneous peaks.
+  guard request_snapshot_data_bytes(
+      nodes + geometry.quoted_raw_utf16_units.to_int64(),
+      nodes,
+    )
+    is Some(envelope_bytes) else {
+    return Err(Policy)
+  }
+  let limits = { ..wire_limits, max_nodes: geometry.node_upper, }
+  reserve_request_native_intake(owner, input, limits, envelope_bytes).map(_ =>
+    limits)
+}
+
+///|
+fn[I] reserve_request_native_intake(
+  owner : ClientRequestPreparation[I],
+  input : I,
+  limits : @source.ParseLimits,
+  envelope_bytes : Int64,
+) -> Result[Unit, ClientRequestPreparationIssue] {
+  let wire_bytes = limits.max_input_bytes
   guard owner.phase == Open &&
     !owner.intent_attempted &&
     owner.submitted_intent is None &&
@@ -817,13 +946,7 @@ pub fn[I] reserve_request_native_intake_wire(
       () => owner.phase = Open,
     )
   }
-  let standard = @publication_host.client_standard_program_preparation_limits().checking.input.source
-  let nodes = Int32::min(wire_bytes, standard.max_nodes)
-  let limits : @source.ParseLimits = {
-    max_input_bytes: wire_bytes,
-    max_nodes: nodes,
-    max_depth: standard.max_depth,
-  }
+  let nodes = limits.max_nodes
   guard request_intent_construction_bytes(
       wire_bytes.to_int64(),
       nodes.to_int64(),
@@ -841,6 +964,8 @@ pub fn[I] reserve_request_native_intake_wire(
     })
     is Some(transport) &&
     @execution.checked_preparation_add_product(intent, transport, 1L)
+    is Some(peak) &&
+    @execution.checked_preparation_add_product(peak, envelope_bytes, 1L)
     is Some(bytes) else {
     return Err(Policy)
   }

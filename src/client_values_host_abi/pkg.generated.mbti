@@ -2979,6 +2979,7 @@ pub(all) enum InstalledLocalSubmissionIssue {
   RequestScope(@installed_arena_control.InstalledLocalRequestScopeIssue)
   Request(@client_local_host.ClientRequestPreparationIssue)
   RequestBody(@physical_resources.PreparationCapacityIssue)
+  Intake(@client_local_host.ClientRequestPreparationIssue)
   Preparation(@client_host.NativeClientSubmittedPreparationIssue)
   Compilation(@client_local_host.ClientRequestProgramPlanIssue)
   UnsupportedProfile

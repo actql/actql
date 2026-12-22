@@ -83,6 +83,7 @@ pub(all) enum InstalledLocalSubmissionIssue {
   RequestScope(@installed_arena.InstalledLocalRequestScopeIssue)
   Request(@client.ClientRequestPreparationIssue)
   RequestBody(@resources.PreparationCapacityIssue)
+  Intake(@client.ClientRequestPreparationIssue)
   Preparation(@installed_host.NativeClientSubmittedPreparationIssue)
   Compilation(@client.ClientRequestProgramPlanIssue)
   UnsupportedProfile
@@ -330,7 +331,7 @@ fn InstalledLocalSubmission::close_request(
 ///|
 fn installed_local_request_input(
   wire : String,
-  extent : Int32,
+  limits : @source.ParseLimits,
 ) -> Result[
   (@host.ClientSubmittedIntent, InstalledLocalSubmissionReference),
   InstalledLocalSubmissionIssue,
@@ -355,9 +356,9 @@ fn installed_local_request_input(
   }
   guard @host.prepare_client_submitted_intent(
       Json::object(envelope).stringify(),
-      extent,
-      @host.client_standard_program_preparation_limits().checking.input.source.max_nodes,
-      64,
+      limits.max_input_bytes,
+      limits.max_nodes,
+      limits.max_depth,
     )
     is Ok(intent) &&
     @host.client_submitted_intent_cid(intent) == expected else {
@@ -1639,6 +1640,8 @@ fn installed_submit_public_issue(
   let code = match issue {
     Submission(ConfiguredHttpsWrite(refusal)) =>
       refusal.refusal_code().unwrap_or("ClientHostFailure")
+    Submission(Intake(Capacity(Resource(RetentionLimit | ExecutionLimit)))) =>
+      "ClientRequestTooLarge"
     Submission(EffectFailureUnrecorded(_)) => "RunFailureRecordingUnavailable"
     Submission(ModelCancellationTerminal(_)) => "RunStateObservationUnavailable"
     Submission(
@@ -2197,8 +2200,9 @@ fn InstalledLocalSubmission::admit_submit_intent(
   limits : @resources.LedgerLimits,
   grow_window~ : Bool = false,
 ) -> Result[InstalledLocalSubmissionReference, InstalledLocalSubmissionIssue] {
-  let extent = wire.length().to_int64() * 3L
-  guard extent > 0L && extent < 2147483519L else { return Err(InvalidInput) }
+  guard wire.length() > 0 && wire.length().to_int64() * 3L < 2147483519L else {
+    return Err(InvalidInput)
+  }
   try {
     require_installed_local_submission(
       journal
@@ -2218,13 +2222,9 @@ fn InstalledLocalSubmission::admit_submit_intent(
     let admitted = parent.bind(parent => {
       self
       .with_request_scope(() => {
-        @client.reserve_request_native_intake_wire(
-          parent,
-          input,
-          extent.to_int(),
-        )
-        .map_err(issue => Request(issue))
-        .bind(_ => installed_local_request_input(wire, extent.to_int()))
+        @client.reserve_request_installed_submission_intake(parent, input, wire)
+        .map_err(issue => Intake(issue))
+        .bind(limits => installed_local_request_input(wire, limits))
         .bind(pair => {
           let (intent, reference) = pair
           @client.finish_request_native_intake_wire(parent, input, intent)

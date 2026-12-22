@@ -152,7 +152,11 @@ pub fn[I] check_request_owned_submitted_intent(
   // Program and Source select the same observed default inventory. The Source
   // entrance selects it once below, after retaining its original document.
   let program_limits = if kind == "program" {
-    request_default_program_preparation_limits(owner, input) catch {
+    request_default_program_preparation_limits(
+      owner,
+      input,
+      structural_nodes=Some(limits.max_nodes),
+    ) catch {
       issue => return Err(Request(issue))
     }
   } else {
