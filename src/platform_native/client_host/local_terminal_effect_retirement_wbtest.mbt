@@ -146,3 +146,101 @@ test "acknowledged waiting Effect cancellation selects only its stopped terminal
     )
   }
 }
+
+///|
+#cfg(target="native")
+test "registered authorization retirement requires an exact stopped unsent approval" {
+  let name = "registered-authorization-retirement"
+  let database = epoch_test_database(name)
+  let (journal, request, _) = resume_test_approved(database)
+  let operations = standalone_journal_access(database)
+  let claim = effect_row_test_claim(journal, request)
+  let claimed = journal.retained(request).unwrap().unwrap()
+  let custody_key = @host.client_request_scope_cid(request)
+  let custody = database.read("client_effect_custody", custody_key).unwrap()
+  assert_eq(custody.revision, 0L)
+  let next = saved_effect_unsent_refusal_successor(
+    claimed.checkpoint.unwrap(),
+    claim,
+    1001L,
+  ).unwrap()
+  let terminal = journal
+    .transaction(() => {
+      guard journal.effect_resume_fence_locked(claim, 1001L) is Ok(Current) else {
+        return Err(CustodyLost)
+      }
+      journal.save_observed_run(
+        { ..claimed, checkpoint: Some(next), },
+        claimed,
+        operations,
+      )
+    })
+    .unwrap()
+  let stopped = journal
+    .transaction(() => journal.save_observed_run(terminal, terminal, operations))
+    .unwrap()
+  database.close_checked().unwrap()
+
+  let database = epoch_test_database(name)
+  defer database.close_checked().unwrap()
+  let journal = open_native_client_run_journal(database, 8).unwrap()
+  let saved = journal.retained(request).unwrap().unwrap()
+  let checkpoint = saved.checkpoint.unwrap()
+  assert_eq(saved.revision, stopped.revision)
+  assert_eq(saved.revision, terminal.revision + 1L)
+  assert_eq(checkpoint.state.run_id, claimed.checkpoint.unwrap().state.run_id)
+  let observation : NativeClientSavedRunState = {
+    original: None,
+    state_wire: checkpoint.state.wire,
+    control_revision: saved.revision,
+    checkpoint_terminal: true,
+    cancellation_requested: false,
+  }
+  let eligible = (candidate, witnessed_stop) => {
+    stopped_registered_authorization_refusal(
+      saved, candidate, observation, witnessed_stop,
+    )
+  }
+  assert_true(eligible(checkpoint, Some(saved.revision)))
+  assert_false(eligible(checkpoint, None))
+  assert_false(eligible(checkpoint, Some(terminal.revision)))
+  assert_false(
+    eligible({ ..checkpoint, verified_wire: None, }, Some(saved.revision)),
+  )
+  assert_false(
+    eligible(
+      {
+        ..checkpoint,
+        resume_intent: claimed.checkpoint.unwrap().resume_intent,
+      },
+      Some(saved.revision),
+    ),
+  )
+  assert_false(
+    eligible(
+      { ..checkpoint, unknown_effects: ["WriteOne"], },
+      Some(saved.revision),
+    ),
+  )
+  let reads = standalone_journal_access(database).reads
+  assert_true(
+    @host.confirm_client_unsent_effect_ledger_witness(
+      request,
+      saved.definition,
+      checkpoint,
+      (table, key) => {
+        client_journal_read(database, table, key, reads=Some(reads))
+      },
+      NativeClientRunJournalIssue::CustodyLost,
+    )
+    is Ok(_),
+  )
+  let retained = database.read("client_effect_custody", custody_key).unwrap()
+  assert_eq(retained.body, custody.body)
+  assert_eq(retained.revision, custody.revision)
+  assert_true(
+    database.scan_after("client_effect_ledger_entries", "")
+    is Err(@sqlite.NotFound),
+  )
+  assert_true(database.scan_after("public_index", "") is Err(@sqlite.NotFound))
+}
