@@ -210,7 +210,7 @@ test('Local and DuckDB select the same Named Results from two DuckDB files', asy
       assert.deepEqual(JSON.parse(observed), {outputs: JSON.parse(result), pending: true, closed: true, settled: true});
       assert.deepEqual({physicalCalls, releaseCalls}, {physicalCalls: 1, releaseCalls: 2});
     });
-    await t.test('two consumers read the same bounded Nest of captured DuckDB rows', async () => {
+    await t.test('two consumers read the same bounded Nest of captured DuckDB rows', async t => {
       for (const [path, rows] of [
         [left, '(1, 1), (2, 1), (3, NULL), (4, 2)'],
         [right, '(2, 1), (1, 1), (3, NULL)'],
@@ -232,13 +232,14 @@ test('Local and DuckDB select the same Named Results from two DuckDB files', asy
         steps: [{sort: [{id: 'desc'}, {amount: 'asc'}], as: 'out'}],
         results: {rows: {from: 'out', fields: ['id', 'amount']}},
       };
+      const nesting = {with: 'children', on: [{left: 'amount', right: 'amount'}],
+        into: 'items', fields: [{child: 'id'}], max_items: 2};
       const nested = {
         id: 'nested',
         inputs: {parents: result(parents.id), children: result(orderedChildren.id)},
         from: 'parents',
         steps: [
-          {nest: {with: 'children', on: [{left: 'amount', right: 'amount'}],
-            into: 'items', fields: [{child: 'id'}], max_items: 2}, as: 'grouped'},
+          {nest: nesting, as: 'grouped'},
           {sort: [{id: 'asc'}], as: 'out'},
         ],
         results: {rows: {from: 'out', fields: ['id', 'amount', 'items']}},
@@ -268,6 +269,16 @@ test('Local and DuckDB select the same Named Results from two DuckDB files', asy
         second: rows,
       });
       assert.deepEqual(readPaths.slice(readsBefore), [left, right]);
+      await t.test('Nest item refusal stops both consumers and returns captured holds', async () => {
+        nesting.max_items = 1;
+        const readsBeforeRefusal = readPaths.length;
+        const refused = JSON.parse(await run(true, 100n, () => true, noDuckDB, JSON.stringify(document)));
+        assert.deepEqual(refused, {
+          failed_task: 3, failure: 'nest.item_limit', parent_row: 0,
+          completed: [0, 1, 2], closed: true, settled: true,
+        });
+        assert.deepEqual(readPaths.slice(readsBeforeRefusal), [left, right]);
+      });
     });
   } finally { await rm(directory, {recursive: true, force: true}); }
 });

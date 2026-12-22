@@ -262,6 +262,41 @@ pub fn cooperative_join_sources_fixture(
           }
           return result.stringify()
         }
+        Some(
+          (
+            task,
+            Compute(
+              Dispatch(
+                Run(Compute(Execution(Rows(_, NestItemLimit(parent_row))))),
+              ),
+            ),
+          ),
+        ) => {
+          let completed : Array[Json] = []
+          for checked in 0..<@strategy.graph_task_count(graph) {
+            if @strategy.captured_task_completed(run, checked) {
+              let original = @strategy.graph_task_original_index(graph, checked).unwrap()
+              completed.push(Json::number(original.to_double()))
+            }
+          }
+          let closed = owner.close()
+          let usage = owner.usage()
+          let refusal : Json = {
+            "failed_task": Json::number(task.to_double()),
+            "failure": "nest.item_limit",
+            "parent_row": Json::number(parent_row.to_double()),
+            "completed": Json(completed),
+            "closed": Json::boolean(closed),
+            "settled": Json::boolean(
+              usage.held_bytes == 0L &&
+              usage.reserved_retention_bytes == 0L &&
+              usage.reserved_execution_bytes == 0L &&
+              usage.reserved_transfer_bytes == 0L &&
+              usage.live_reservations == 0,
+            ),
+          }
+          return refusal.stringify()
+        }
         Some((_, Compute(InvalidSelection))) => {
           guard owner.close() && owner.usage().held_bytes == 0L else {
             abort("Compute refusal left unsettled Source captures")
