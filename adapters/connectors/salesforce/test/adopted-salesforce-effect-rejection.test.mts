@@ -2759,22 +2759,29 @@ if (process.argv[2] === 'read-committed-source-update') {
       ['a00000000000001', exactName, '2024-06-01T09:30:00.000Z'],
       ['a00000000000002', 'two', null],
     ]);
-    const savedRows = await attached.result('answer').all();
+    const result = attached.result('answer');
+    const description = await result.describe();
+    const savedRows = await result.all();
     assert.deepEqual(savedRows.map(row => row.name), [exactName, 'two']);
     const traffic = org.seen.length;
     await resumed.close();
+    await resumed.close();
+    assert.equal(org.seen.length, traffic);
 
     const cold = await open('local');
     const found = await cold.client.lookupSubmission(submissionRef);
     assert.equal(found.kind, 'ready');
     assert.deepEqual(found.admission.ref, run.ref);
     const saved = await cold.client.attach(run.ref);
+    assert.deepEqual(saved.ref, run.ref);
     const coldState = await saved.status();
     assert.equal(coldState.status, 'succeeded');
     assert.equal(coldState.run_id, held.run_id);
     assert.deepEqual(coldState.control, done.control);
     assert.equal(coldState.revision, done.revision);
-    assert.deepEqual(await saved.result('answer').all(), savedRows);
+    const coldResult = saved.result('answer');
+    assert.deepEqual(await coldResult.describe(), description);
+    assert.deepEqual(await coldResult.all(), savedRows);
     assert.deepEqual((await cold.client.resolveCheckpoints(signed)).results.map(result => result.status), ['duplicate']);
     await cold.close();
     await verifyColdUpdate({host: fixture.hostInput, ref: run.ref, expectedRunId: held.run_id,

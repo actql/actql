@@ -349,6 +349,11 @@ test "closed Values publication retains exact early issuer tuple on same Request
   let now = calls.val
   assert_true(bind_effect_publication_values(original) is Err(WrongPhase))
   assert_eq(calls.val, now)
+  assert_true(retire_installed_effect_captured_consumers(original.run).unwrap())
+  let retired = @resources.ledger_usage(original.parent.ledger)
+  assert_true(retire_installed_effect_captured_consumers(original.run).unwrap())
+  assert_eq(@resources.ledger_usage(original.parent.ledger), retired)
+  assert_eq(calls.val, now)
   close_effect_publication_values(original)
 }
 

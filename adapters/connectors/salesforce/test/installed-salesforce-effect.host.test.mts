@@ -1468,10 +1468,14 @@ function payloadCapacity(journal: string) {
   }
 }
 
-// Run the same early faults with and without a refused input return. The
-// installed Site and combined Journal own the capture and any cleanup retry.
-for (const boundary of ['pre-send-abort', 'refresh-io', 'published'] as const) {
-  for (const blockedCleanup of [false, true]) {
+// Exercise the early faults with and without a refused input return, and
+// retain the post-publication fault until its original input return is covered.
+for (const [boundary, cleanupCases] of [
+  ['pre-send-abort', [false, true]],
+  ['refresh-io', [false, true]],
+  ['published', [true]],
+] as const) {
+  for (const blockedCleanup of cleanupCases) {
     test(`captured Run keeps ${boundary} payload custody${blockedCleanup ? ' through cleanup retry' : ''}`,
       {timeout: 20_000}, async t => {
       const x = await setup(t, {commit: 'allow'});

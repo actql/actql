@@ -1090,11 +1090,19 @@ fn payload_cleanup_reader(store : Store, authority : String) -> PayloadReader {
 ///|
 test "Store cleanup returns only its retained payload reader pin" {
   guard native_payload_fixture("confirmed-payload-reader-close", 64L)
-    is Some((store, authority, _, _)) else {
+    is Some((store, authority, library, root)) else {
     return
   }
   let retained = payload_cleanup_reader(store, authority)
   let generation = retained.material_generation_cid
+  let seal = store.inspect_payload(generation).unwrap()
+  let capacity_of = (owner : Store) => {
+    let usage = owner.capacity_usage().unwrap()
+    (usage.reserved_bytes, usage.reserved_objects)
+  }
+  let capacity = capacity_of(store)
+  assert_true(capacity.0 > 0L)
+  assert_eq(capacity.1, 1L)
   let external = store.open_payload_reader(generation).unwrap()
   store.pending_payload_verification = Some(PinnedReader(retained))
   assert_eq(store.active_readers.get(generation), Some(2))
@@ -1106,10 +1114,21 @@ test "Store cleanup returns only its retained payload reader pin" {
   assert_eq(external.next(16).unwrap().bytes, b"payload")
   retained.close().unwrap()
   assert_eq(store.active_readers.get(generation), Some(1))
+  assert_eq(capacity_of(store), capacity)
 
   external.close().unwrap()
   assert_true(store.active_readers.is_empty())
   assert_true(store.close().unwrap())
+  assert_false(store.close().unwrap())
+
+  let reopened = open_store(library, root, authority, 64L, 8L, 65536L).unwrap()
+  assert_eq(capacity_of(reopened), capacity)
+  let cold = reopened.open_payload_reader(generation, expected_seal=seal).unwrap()
+  assert_eq(cold.next(16).unwrap().bytes, b"payload")
+  assert_true(cold.next(16).unwrap().eof)
+  cold.finish().unwrap()
+  assert_eq(capacity_of(reopened), capacity)
+  assert_true(reopened.close().unwrap())
 }
 
 ///|
