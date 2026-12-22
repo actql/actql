@@ -24,6 +24,7 @@ function runNative(project: Project, args: readonly string[], refusal?: RegExp) 
   assert.equal(result.signal, null);
   assert.equal(result.status, refusal === undefined ? 0 : 1, result.stderr);
   if (refusal !== undefined) assert.match(result.stderr.trim(), refusal);
+  return result.stdout;
 }
 
 function evidenceFiles(project: Project, directory: 'state' | 'checkpoints') {
@@ -89,7 +90,7 @@ test('Native refuses missing or corrupt Content binding without replacing eviden
   }
 });
 
-test('Native and Node refuse each other’s Local roots without replacing evidence', async () => {
+test('Native and Node reopen the same adopted Local evidence without replacing it', async () => {
   const native = scaffoldProject(join(root, 'native-writer'));
   runNative(native, projectInitialAdoptionArguments(native));
   const nativeFiles = evidenceFiles(native, 'state');
@@ -98,33 +99,22 @@ test('Native and Node refuse each other’s Local roots without replacing eviden
   const nativeBinding = await snapshot(nativeFiles.binding);
 
   for (const observed of [false, true]) {
-    await assert.rejects(async () => {
-      const wrongOwner = await connectNode(native, observed);
-      await wrongOwner.close();
-    }, {code: 'LocalFileOriginalChanged'});
-    await requireUnchanged(nativeFiles.key, nativeKey);
-    await requireUnchanged(nativeFiles.binding, nativeBinding);
-    const foreignNode = evidenceFiles(native, 'checkpoints');
-    await assert.rejects(lstat(foreignNode.key), {code: 'ENOENT'});
-    await assert.rejects(lstat(foreignNode.binding), {code: 'ENOENT'});
-
-    const node = scaffoldProject(join(root, observed ? 'node-observed' : 'node-ordinary'));
-    const owner = await connectNode(node, observed);
+    const owner = await connectNode(native, observed);
+    let runId: string;
     try {
       const run = await owner.startSource(program, {format: 'json'});
-      assert.equal((await run.wait()).status, 'succeeded');
+      const state = await run.wait();
+      assert.equal(state.status, 'succeeded');
+      runId = state.run_id;
     } finally {
       await owner.close();
     }
-    const nodeFiles = evidenceFiles(node, 'checkpoints');
-    await requireAdoptedBinding(nodeFiles.binding);
-    const nodeKey = await snapshot(nodeFiles.key);
-    const nodeBinding = await snapshot(nodeFiles.binding);
-    runNative(node, projectInitialAdoptionArguments(node), /: LocalRunInstallationRequired$/u);
-    await requireUnchanged(nodeFiles.key, nodeKey);
-    await requireUnchanged(nodeFiles.binding, nodeBinding);
-    const foreignNative = evidenceFiles(node, 'state');
-    await assert.rejects(lstat(foreignNative.key), {code: 'ENOENT'});
-    await assert.rejects(lstat(foreignNative.binding), {code: 'ENOENT'});
+    const rows = runNative(native, ['result', runId, '--result', 'answer', '--format', 'jsonl']);
+    assert.deepEqual(rows.trimEnd().split('\n').map(line => JSON.parse(line)), [{id: 1}, {id: 2}]);
+    await requireUnchanged(nativeFiles.key, nativeKey);
+    await requireUnchanged(nativeFiles.binding, nativeBinding);
+    const separate = evidenceFiles(native, 'checkpoints');
+    await assert.rejects(lstat(separate.key), {code: 'ENOENT'});
+    await assert.rejects(lstat(separate.binding), {code: 'ENOENT'});
   }
 });
