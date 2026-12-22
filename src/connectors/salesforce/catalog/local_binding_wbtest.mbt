@@ -504,3 +504,62 @@ test "Local catalog restores exact retained metadata without refreshing or repla
     is Err(ForeignObservation),
   )
 }
+
+///|
+test "one named Describe projects the same Local Catalog and refuses foreign authority" {
+  let binding = local_catalog_test_binding()
+  let response = local_catalog_test_description()
+  let use_cid = local_catalog_test_cid("7")
+  let project = (binding, status, use_cid) => {
+    project_named_catalog_http_observation(
+      binding,
+      "Account",
+      status,
+      response,
+      use_cid,
+      local_catalog_test_limits(),
+      8192,
+    )
+  }
+  let observed = project(DirectLocalCatalog(binding), 200, use_cid).unwrap()
+  let original = local_catalog_test_observation()
+  assert_eq(
+    catalog_observation_json(observed),
+    catalog_observation_json(original),
+  )
+  let request = local_catalog_test_write(original, binding)
+  assert_true(
+    prepare_local_target_read_request(
+      request,
+      binding,
+      observed,
+      binding.org_id,
+      4096,
+    )
+    is Ok(_),
+  )
+  let foreign = { ..binding, authority_scope_cid: local_catalog_test_cid("9"), }
+  let refreshed = project(DirectLocalCatalog(foreign), 200, use_cid).unwrap()
+  assert_true(
+    recheck_single_write_request(request, refreshed)
+    is Err(ForeignCurrentObservation),
+  )
+  assert_true(
+    prepare_local_target_read_request(
+      request,
+      foreign,
+      refreshed,
+      binding.org_id,
+      4096,
+    )
+    is Err(InvalidTarget),
+  )
+  assert_true(
+    project(DirectLocalCatalog(binding), 403, use_cid)
+    is Err(UnavailableDescribe),
+  )
+  assert_true(
+    project(DirectLocalCatalog(binding), 200, "foreign-use")
+    is Err(InvalidObservation(InvalidUseEvidence)),
+  )
+}

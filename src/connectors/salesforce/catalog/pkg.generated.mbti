@@ -165,6 +165,8 @@ pub fn project_collection_effect_outcome_at(WriteCollectionResponse, Int32, Int3
 
 pub fn project_describe(Bytes, String, DescribeLimits) -> Result[ResourceMetadata, DescribeIssue]
 
+pub fn project_named_catalog_http_observation(CatalogExecutionBinding, String, Int32, Bytes, String, DescribeLimits, Int32) -> Result[CatalogObservation, NamedCatalogHttpObservationIssue]
+
 pub fn project_query_page(Bytes, ReadProjection, String, QueryPageLimits) -> Result[QueryPage, QueryPageIssue]
 
 pub fn project_resource_catalog(CatalogObservation, String) -> @check_environment.ResourceCatalogSnapshot[CatalogExecutionBinding]
@@ -744,6 +746,13 @@ pub struct LocalTargetReadRequest {
   original : SingleWriteRequest
   binding : LocalCatalogObservationBinding
   cid : String
+}
+
+pub(all) enum NamedCatalogHttpObservationIssue {
+  InvalidNamedResource
+  UnavailableDescribe
+  InvalidDescribe(CatalogSyncIssue)
+  InvalidObservation(CatalogObservationIssue)
 }
 
 pub struct QueryPage {

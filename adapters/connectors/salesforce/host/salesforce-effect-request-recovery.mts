@@ -58,7 +58,9 @@ type SelectedRecoveryRuntime = Captured['moon'] & Readonly<{
     canonicalRequestCid: string): unknown;
 }>;
 type CheckedUpdate = Pick<Captured, 'bodyLimits' | 'requestLimits' | 'maxRows' | 'maxRetainedBytes'> & Readonly<{
-  reserveRecoveryInput: NonNullable<Captured['reserveRecoveryInput']>;
+  // Undefined quotes the existing named recovery prelude. The second
+  // callback grows that reservation for the original decoded Describe bytes.
+  reserveRecoveryInput(memberIndex: number, quote?: RecoveryQuote): boolean;
   moon: SelectedRecoveryRuntime;
   preview: unknown;
   invocationCid: string;
@@ -319,6 +321,7 @@ export function recoverCheckedSalesforceSingleUpdate({moon, preview, invocationC
       moon.salesforceRecoveryPreviewRowCount(preview, 0) !== rows.length) {
     fail('InvalidSalesforceCapturedRequestRecovery');
   }
+  if (!reserveRecoveryInput(recovery.memberIndex)) fail('InstalledEffectRecoveryConstructionUnavailable');
   const profile = readCaptureProfile(recovery);
   const bindings = profile?.requestBindings;
   if (!Array.isArray(bindings) || bindings.length !== rows.length) fail('InvalidSalesforceCapturedRequestRecovery');
@@ -335,7 +338,11 @@ export function recoverCheckedSalesforceSingleUpdate({moon, preview, invocationC
     return {canonicalRequestCid};
   });
   const {projection, observation} = restoreCapturedMember({moon, entry: recovery, profile,
-    invocationCid, kind: 'update', resource, maxRetainedBytes, reserveRecoveryInput});
+    invocationCid, kind: 'update', resource, maxRetainedBytes,
+    reserveRecoveryInput(index, quote) {
+      if (!reserveRecoveryInput(index, quote)) fail('InstalledEffectRecoveryConstructionUnavailable');
+    },
+  });
   const rebuilt = rebuildPreparedRequests({moon, preview,
     members: [{projection, apiVersion: profile.apiVersion, resourceOrigin: profile.resourceOrigin, claims}],
     maxMembers: 1, bodyLimits, requestLimits, maxIdentityBytes},

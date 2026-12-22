@@ -62,36 +62,22 @@ fn native_named_catalog_response(
   max_observation_bytes : Int32,
   response : @resource.NativeCredentialResponse,
 ) -> Result[@catalog.CatalogObservation, NativeSalesforceNamedCatalogIssue] {
-  let sync = match @catalog.begin_named_catalog_sync([resource_name]) {
-    Ok(value) => value
-    Err(_) => return Err(InvalidCatalogConfiguration)
-  }
-  match
-    @catalog.accept_catalog_http_describe(
-      sync,
-      resource_name,
-      response.status == 200,
-      response.status,
-      response.body,
-      limits,
-      RequireMetadata,
-    ) {
-    Ok(_) => ()
-    Err(Rejected) => return Err(MetadataReadUnavailable(response))
-    Err(Sync(issue)) => return Err(CatalogSyncFailure(issue, response))
-  }
-  match @catalog.finish_catalog_sync(sync) {
-    Ok(_) => ()
-    Err(issue) => return Err(CatalogSyncFailure(issue, response))
-  }
-  @catalog.prepare_catalog_observation(
-    sync,
-    binding,
-    "",
-    [Some(response.use_cid)],
-    [Some(@catalog.catalog_response_sha256(response.body))],
+  @catalog.project_named_catalog_http_observation(
+    @catalog.SiteCatalog(binding),
+    resource_name,
+    response.status,
+    response.body,
+    response.use_cid,
+    limits,
     max_observation_bytes,
-  ).map_err(issue => CatalogObservationFailure(issue, response))
+  ).map_err(issue => {
+    match issue {
+      InvalidNamedResource => InvalidCatalogConfiguration
+      UnavailableDescribe => MetadataReadUnavailable(response)
+      InvalidDescribe(issue) => CatalogSyncFailure(issue, response)
+      InvalidObservation(issue) => CatalogObservationFailure(issue, response)
+    }
+  })
 }
 
 ///|

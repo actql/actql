@@ -10,9 +10,12 @@ import {checked} from '../../../host-common/runtime-result.mjs';
 import {canonicalJson} from '../../../host-node/local-account-config.mjs';
 import {createInstalledLoaderParent} from '../../../host-node/fixtures/installed-loader-parent.fixture.mjs';
 import {loadInstalledEffect, publishInstalledEffectProfile} from '../../../host-node/installed-effect.mjs';
+import {installedRowCredentialOperationSite} from '../../../host-node/installed-row-source.mjs';
 import {installedRowEffectAdoptedMappingAccess, installedRowEffectMappingAccess} from
   '../../../host-node/installed-row-effect.mjs';
 import {INSTALLED_SALESFORCE_EFFECT_VERSION} from '../host/installed-salesforce-effect.mjs';
+import {DEFAULT_SALESFORCE_CATALOG_LIMITS} from '../host/installed-salesforce-site.mjs';
+import {captureSalesforceEffectPlanRecipeBuilder} from '../host/salesforce-effect-plan.mjs';
 import {recoverCheckedSalesforceSingleUpdate} from '../host/salesforce-effect-request-recovery.mjs';
 import {salesforceWriteDriver} from '../host/salesforce-write-driver.mjs';
 import {fixtureWrites, openSalesforceEffectSiteFixture, salesforceSiteAccountConfiguration} from './salesforce-effect-site.fixture.mjs';
@@ -76,7 +79,8 @@ test('registered Update retains the constructed request against the saved dispat
   const cid = (digit: string) => `sha256:${digit.repeat(64)}`;
   const runInvocationCid = cid('1'), dispatchRequestCid = cid('2');
   const org = await openSalesforceEffectSiteFixture(t, {commonMoon: moon, salesforceMoon,
-    runInvocationCid, dispatchRequestCid, statefulRecords: true});
+    runInvocationCid, dispatchRequestCid, statefulRecords: true,
+    runAcquisitionLimits: {maxBindings: 2, maxSecretBytes: 64}});
   const installed = {...org.executionMapping(fixtureWrites.update), write: fixtureWrites.update};
   const member = {kind: 'update' as const, effectId: 'Update', memberIndex: 0, resource: 'Test_Record__c',
     mapping: {mappingCid: installed.mappingCid, mappingRef: installed.mappingRef}};
@@ -127,23 +131,47 @@ test('registered Update retains the constructed request against the saved dispat
   const wire = JSON.parse(authored._0).effects[0];
   const order: number[] = wire.row_order.map((id: string) => wire.changes.findIndex((row: {row_preview_cid: string}) => row.row_preview_cid === id));
   assert.deepEqual(order, [1, 0]);
-  const recovery = driver.recoveryEntry({member, current: catalog, entries, registeredRequestTags: tags});
-  const quotes: number[] = [];
+  const recovery = {...driver.recoveryEntry({member, current: catalog, entries, registeredRequestTags: tags}), memberIndex: 0};
+  const credential = installedRowCredentialOperationSite(org.credential);
+  assert.ok('construction' in credential && credential.construction !== undefined);
+  const recipe = captureSalesforceEffectPlanRecipeBuilder({moon, salesforceMoon})({
+    installed: Object.freeze({mappings: [{write: {resource: member.resource, fields: fixtureWrites.update.fields}}]}),
+    site: org.site, credentialConstruction: credential.construction,
+    catalogLimits: DEFAULT_SALESFORCE_CATALOG_LIMITS, limits,
+  }).update;
+  const inputExtent = recipe?.recoveryConstruction?.inputExtent;
+  assert.equal(typeof inputExtent, 'function');
+  const quotes: (number | 'prelude')[] = [];
   const options: Parameters<typeof recoverCheckedSalesforceSingleUpdate>[0] = {
     moon: salesforceMoon, preview, invocationCid: runInvocationCid, resource: member.resource,
-    rows: order.map(sourceIndex => ({sourceIndex, dispatchKeyCid: tags[sourceIndex]})), recovery: {...recovery, memberIndex: 0},
+    rows: order.map(sourceIndex => ({sourceIndex, dispatchKeyCid: tags[sourceIndex]})), recovery,
     maxRows: limits.maxRows, maxIdentityBytes: limits.maxIdentityBytes, maxRetainedBytes: limits.maxRetainedBytes,
     bodyLimits: limits.body, requestLimits: limits.request,
     reserveRecoveryInput(index, quote) {
       assert.equal(index, 0);
-      assert.ok('bodies' in quote && quote.bodies?.[0] instanceof Uint8Array);
-      quotes.push(quote.bodies[0].byteLength);
+      assert.ok(Reflect.apply(inputExtent!, undefined, [authored._0, [recovery], index, quote]));
+      if (quote === undefined) {
+        quotes.push('prelude');
+      } else {
+        assert.ok('bodies' in quote && quote.bodies?.[0] instanceof Uint8Array);
+        quotes.push(quote.bodies[0].byteLength);
+      }
+      return true;
     },
   };
   const beforeRecovery = org.seen.length;
   org.setNameUpdateable(false);
   const {requestRows} = recoverCheckedSalesforceSingleUpdate(options);
-  assert.deepEqual(quotes, [Buffer.from(catalog.evidence!.describeBodyBase64[0]!, 'base64').byteLength]);
+  assert.deepEqual(quotes, ['prelude', Buffer.from(catalog.evidence!.describeBodyBase64[0]!, 'base64').byteLength]);
+  for (const denied of ['prelude', 'describe']) {
+    const attempted: string[] = [];
+    assert.throws(() => recoverCheckedSalesforceSingleUpdate({...options, reserveRecoveryInput(index, quote) {
+      const phase = quote === undefined ? 'prelude' : 'describe';
+      attempted.push(phase);
+      return options.reserveRecoveryInput(index, quote) && phase !== denied;
+    }}), {code: 'InstalledEffectRecoveryConstructionUnavailable'});
+    assert.deepEqual(attempted, denied === 'prelude' ? ['prelude'] : ['prelude', 'describe']);
+  }
   assert.deepEqual(requestRows.map(driver.requestCid), order.map(index => entries[index].requestCid));
   assert.deepEqual(requestRows.map(request => salesforceMoon.salesforceSingleWriteRequestMethod(request)), ['PATCH', 'PATCH']);
   assert.deepEqual(requestRows.map(request => driver.requestFacts(request).target), ['a00000000000001', 'a00000000000002']);
@@ -182,6 +210,10 @@ test('registered Update retains the constructed request against the saved dispat
   org.setRecord('a00000000000001', {Name: 'record-1'});
   const currentTarget = await readTarget('recovered-update-current-target');
   assert.deepEqual(currentTarget, originalTarget);
+  await assert.rejects(driver.send({request: requestRows[0], current: fresh, credential: org.credential,
+    authorization: {...org.observe, useId: 'recovered-update-with-read-grant'}}),
+  {code: 'ForeignSalesforceSingleWrite'});
+  assert.equal(org.seen.filter(exchange => exchange.method === 'PATCH').length, 0);
   const decision = await org.authorization.authorize('effect_commit', {
     connection: org.site.connection, resource: member.resource, operation: 'effect',
   }, {subjectCid: runInvocationCid});

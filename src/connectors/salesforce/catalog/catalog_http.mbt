@@ -68,3 +68,57 @@ pub fn accept_catalog_http_describe(
     }
   }
 }
+
+///|
+pub(all) enum NamedCatalogHttpObservationIssue {
+  InvalidNamedResource
+  UnavailableDescribe
+  InvalidDescribe(CatalogSyncIssue)
+  InvalidObservation(CatalogObservationIssue)
+}
+
+///|
+/// Project one observed Describe under the already selected execution binding.
+/// The caller owns both the credential use and the reservation before entry.
+/// The exact response digest and use CID are committed to the existing
+/// observation, and each binding keeps its own validation and wire identity.
+pub fn project_named_catalog_http_observation(
+  binding : CatalogExecutionBinding,
+  resource : String,
+  status : Int32,
+  body : Bytes,
+  use_cid : String,
+  describe : DescribeLimits,
+  max_observation_bytes : Int32,
+) -> Result[CatalogObservation, NamedCatalogHttpObservationIssue] {
+  let sync = match begin_named_catalog_sync([resource]) {
+    Ok(value) => value
+    Err(_) => return Err(InvalidNamedResource)
+  }
+  match
+    accept_catalog_http_describe(
+      sync,
+      resource,
+      status == 200,
+      status,
+      body,
+      describe,
+      RequireMetadata,
+    ) {
+    Ok(_) => ()
+    Err(Rejected) => return Err(UnavailableDescribe)
+    Err(Sync(issue)) => return Err(InvalidDescribe(issue))
+  }
+  match finish_catalog_sync(sync) {
+    Ok(_) => ()
+    Err(issue) => return Err(InvalidDescribe(issue))
+  }
+  prepare_owned_catalog_observation(
+    sync,
+    binding,
+    "",
+    [Some(use_cid)],
+    [Some(catalog_response_sha256(body))],
+    max_observation_bytes,
+  ).map_err(issue => InvalidObservation(issue))
+}
