@@ -411,8 +411,13 @@ fn NativeLocalEffectResumeOriginal::registered_effect_progress(
   }
   self.with_approved_effect_read(
     () => {
-      guard self.fence() is Ok(Current) else {
-        return Err(HostAttestationJournal(AuthorizationDenied))
+      match self.fence() {
+        Ok(Current) => ()
+        Ok(Stale) =>
+          return Err(HostAttestationJournal(Checkpoint(StaleRevision)))
+        Ok(SettlementOnly) =>
+          return Err(HostAttestationJournal(AuthorizationDenied))
+        Err(issue) => return Err(issue)
       }
       let capture = controlled.receiver.capture
       let count = rows.length().to_int64()
