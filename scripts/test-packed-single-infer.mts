@@ -133,6 +133,7 @@ async ({root, directory, run, recordTarball}) => {
       'scripts/fixtures/model-custody-fixture.mjs',
       'scripts/fixtures/model-resource-cut.fixture.mjs',
       'scripts/fixtures/installed-infer-fixture.mjs',
+      'scripts/fixtures/installed-acquired-infer-fixture.mjs',
       'scripts/test-execution-reporter.mjs',
       ...(!approvalOnly && !cancellationOnly ? [
         'scripts/fixtures/public-query-input.mjs',

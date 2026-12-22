@@ -26,6 +26,8 @@ assert.equal(createHash('sha256').update(await readFile(cli)).digest('hex'), art
   'Source INFER adopts with the Native producer of the installed runtime');
 const baseOption = options.find(option => option.startsWith('--base-environment='));
 const base = await read(baseOption?.slice('--base-environment='.length) ?? 'base-environment.json');
+const sourceEnvironment = options.find(option => option.startsWith('--source-environment='))
+  ?.slice('--source-environment='.length) ?? 'source-environment.json';
 const acquiredDatabase = options.find(option => option.startsWith('--acquired-duckdb='))?.slice('--acquired-duckdb='.length);
 const {installation} = acquiredDatabase === undefined ? configuration(base) : acquiredConfiguration(base);
 const [original] = JSON.parse(installation.environmentWire).model_task_contracts;
@@ -43,7 +45,7 @@ const capacity = inputLimit
 assert(acquiredDatabase === undefined || (!declaredFile && !inputLimit));
 type AcquiredEnvironment = FixtureEnvironment & NonNullable<AdoptedDuckDbSources['checkedEnvironment']>;
 const acquired = acquiredDatabase === undefined ? undefined : {
-  ...configureAcquiredInferSource<AcquiredEnvironment>(await read('source-environment.json'), base.host_policy_profile),
+  ...configureAcquiredInferSource<AcquiredEnvironment>(await read(sourceEnvironment), base.host_policy_profile),
   database: acquiredDatabase,
 };
 const source = acquired !== undefined
@@ -52,6 +54,7 @@ const source = acquired !== undefined
       acquisitionPlanning: {policy: 'priority', priority: ['nativeQuery', 'broadQuery']}}],
     checkedEnvironment: acquired.environment, resultNames: ['answer'], configuredHttps: mode === 'remote',
     capacity, standardResultStore: true, cancellation: options.includes('--allow-run-cancellation'),
+    sourceRead: options.includes('--deny-acquired-source-read') ? 'deny' : 'allow',
   }, resolve('node_modules/@actql/local-node'))).configurationDirectory
   : await writeFiniteValuesOperatorFixture({
     artifactDirectory: runtime, artifact, directory, configuredHttps: mode === 'remote', capacity,

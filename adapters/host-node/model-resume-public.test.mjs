@@ -64,7 +64,7 @@ async function fixture(t, options = {}) {
       const env = {...process.env};
       for (const name of ['ACTQL_LOCAL_STATE_DIR', 'ACTQL_LOCAL_SOURCE_PROFILE',
         'ACTQL_LOCAL_EFFECT_PROFILE']) delete env[name];
-      if (options.adopted && packedInputs === undefined) env.ACTQL_TEST_INFER_SOURCE_ADOPTER =
+      if ((options.adopted || options.transport === 'https') && packedInputs === undefined) env.ACTQL_TEST_INFER_SOURCE_ADOPTER =
         fileURLToPath(new URL('../../scripts/fixtures/native-source-infer-adoption.mjs', import.meta.url));
       const result = spawnSync(process.execPath, [processFixture], {
         input: JSON.stringify({...options, runtime: acceptance.runtime, root, phase, ...changes}),
@@ -1023,7 +1023,7 @@ for (const corruption of ['additional capacity row', 'missing Entry', 'settlemen
 }
 
 test('public Model local: ordinary Local lets the owner cancel without run/cancel', async t => {
-  const f = await fixture(t, {immediate: true});
+  const f = await fixture(t, {immediate: true, adopted: true});
   const report = f.phase('ordinary-owner-cancel');
   assert.equal(report.status, 'succeeded');
   assert.equal(report.cancellation, 'already_terminal');

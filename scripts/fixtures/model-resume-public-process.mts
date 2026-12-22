@@ -23,6 +23,7 @@ import {cancelPausedModelRun} from './model-custody-fixture.mjs';
 import {assertNoLegacyModelDatabases, observeLegacyModelDatabaseOpens} from './model-resource-cut.fixture.mjs';
 import {stopAfterCommittedModelSettlement} from './committed-model-settlement.fixture.mjs';
 import {packedInferHttpPeer} from './packed-infer-http-peer.mjs';
+import {instructions as acquiredModelInstructions} from './installed-acquired-infer-fixture.mjs';
 type FixtureArguments = {
   runtime: Record<'client' | 'httpHost' | 'environment' | 'inferFixture' | 'providerFixture' |
     'sourceObserver' | 'sourceEnvironment' | 'duckdbPackage' | 'observation' | 'contextApi' |
@@ -333,7 +334,8 @@ const {canonical, cid, configuration} = await import(runtime.inferFixture) as ty
 const {providerBindingOriginals} = await import(runtime.providerFixture) as typeof import('./model-provider-binding-fixture.mjs');
 const {root, phase, transport = 'local', count = 1, acquired = false,
   checkpointTtlMs = 120_000, providerRevision = 'public-model-fixture-1'} = options;
-const owner = options.adopted ? 'operator' : userInfo().username;
+const adopted = options.adopted || transport === 'https';
+const owner = adopted ? 'operator' : userInfo().username;
 const path = (name: string) => join(root, name);
 mkdirSync(root, {recursive: true});
 const read = <Value,>(name: string): Value => JSON.parse(readFileSync(path(name), 'utf8')) as Value;
@@ -350,10 +352,10 @@ if (!existsSync(path('keys.json'))) {
     reviewerPublic: pem(reviewer.publicKey), hostPrivate: pem(host.privateKey)}), {mode: 0o600});
 }
 const keys = read<{reviewerPrivate: string; reviewerPublic: string; hostPrivate: string}>('keys.json');
-const signer: CheckpointSigner = {keyId: 'model-reviewer-key', reviewerId: 'model-reviewer',
+const legacySigner: CheckpointSigner = {keyId: 'model-reviewer-key', reviewerId: 'model-reviewer',
   sign: bytes => sign(null, bytes, keys.reviewerPrivate)};
 function checkpointSigner(): CheckpointSigner {
-  if (!options.adopted) return signer;
+  if (!adopted) return legacySigner;
   const {native: {model_reviewer: {key_id: keyId, reviewer_id: reviewerId}}} =
     read<{native: {model_reviewer: {key_id: string; reviewer_id: string}}}>('host/source/model-reviewer.json');
   const privateKey = readFileSync(path(`host/source/${keyId}.pem`));
@@ -418,7 +420,8 @@ const modelStage = (id: string, inputs: readonly string[]) => ({id,
       {values: {schema: {id: {type: 'string', nullable: false}, text: {type: 'string', nullable: true}},
         rows: inputs.map((text, index) => ({id: String(index + 1), text}))}, as: 'input'}]),
     {assert_rows: {unique_by: ['id']}},
-    {infer: {contract: 'model-task:packed-risk.v1', key: 'id',
+    {infer: {contract: adopted && acquired ? 'model-task:packed-acquired-risk.v1' : 'model-task:packed-risk.v1',
+      key: 'id',
       input: {text: {field: acquired ? 'amount' : 'text'}},
       on_non_success: options.onNonSuccess ?? 'outcomes'}, as: 'captured'},
   ], results: {captured: {from: 'captured', fields: ['id', 'outcome', 'value']}}});
@@ -454,52 +457,63 @@ const accountConfiguration = canonical({version: 'actql-execution-account-config
 
 // This database contains only the independently authored fixture rows. Reissue
 // its policy/schema declaration graph, never relabel captured provider bytes.
+const sourceDatabase = path(adopted ? 'host/records.duckdb' : 'records.duckdb');
 let sourceProfilePath: string | undefined;
 let sourceObservation: ReturnType<typeof observeTwoSourceProvider> | undefined;
 if (acquired) {
   const {observeTwoSourceProvider} = await import(runtime.sourceObserver) as typeof import('./two-source-public-query.mjs');
-  const source = JSON.parse(readFileSync(runtime.sourceEnvironment, 'utf8'));
-  const policy = source.contract_registry.find((value: {kind: string}) => value.kind === 'data_policy');
-  const {cid: oldPolicy, ...policyBody} = policy;
-  assert.equal(cid(policyBody), oldPolicy);
-  policy.body.classification = 'public';
-  policy.cid = cid(policyBody);
-  const schema = source.contract_registry.find((value: {kind: string}) => value.kind === 'carrier_schema');
-  const {cid: oldSchema, ...schemaBody} = schema;
-  assert.equal(cid(schemaBody), oldSchema);
-  schema.body.fields.amount = {nullable: true, type: 'string'};
-  schema.cid = cid(schemaBody);
-  const view = source.source_views[0];
-  const {contract_cid: oldView, ...viewBody} = view;
-  assert.equal(cid(viewBody), oldView);
-  view.output.data_policy.cid = policy.cid;
-  view.output.schema.cid = schema.cid;
-  view.contract_cid = cid(viewBody);
-  const catalog = source.connector_catalogs[0];
-  catalog.contracts = source.contract_registry.map((value: {cid: string}) => structuredClone(value))
-    .sort((left: {cid: string}, right: {cid: string}) => left.cid < right.cid ? -1 : left.cid > right.cid ? 1 : 0);
-  catalog.source_views = [structuredClone(view)];
-  delete catalog.catalog_cid;
-  catalog.catalog_cid = cid(catalog);
-  for (const capability of source.connector_capabilities) {
-    capability.source_contract_cid = view.contract_cid;
-    capability.source_view_contract_cid = view.contract_cid;
-    capability.capability_contract_cids = [...new Set([...capability.capability_contract_cids,
-      'sha256:47112468a7a5ff4ab42cc78e92dc667230a320ba3d9961bca3f738ae9f50c6f3'])].sort();
+  if (!adopted) {
+    const source = JSON.parse(readFileSync(runtime.sourceEnvironment, 'utf8'));
+    const policy = source.contract_registry.find((value: {kind: string}) => value.kind === 'data_policy');
+    const {cid: oldPolicy, ...policyBody} = policy;
+    assert.equal(cid(policyBody), oldPolicy);
+    policy.body.classification = 'public';
+    policy.cid = cid(policyBody);
+    const schema = source.contract_registry.find((value: {kind: string}) => value.kind === 'carrier_schema');
+    const {cid: oldSchema, ...schemaBody} = schema;
+    assert.equal(cid(schemaBody), oldSchema);
+    schema.body.fields.amount = {nullable: true, type: 'string'};
+    schema.cid = cid(schemaBody);
+    const view = source.source_views[0];
+    const {contract_cid: oldView, ...viewBody} = view;
+    assert.equal(cid(viewBody), oldView);
+    view.output.data_policy.cid = policy.cid;
+    view.output.schema.cid = schema.cid;
+    view.contract_cid = cid(viewBody);
+    const catalog = source.connector_catalogs[0];
+    catalog.contracts = source.contract_registry.map((value: {cid: string}) => structuredClone(value))
+      .sort((left: {cid: string}, right: {cid: string}) => left.cid < right.cid ? -1 : left.cid > right.cid ? 1 : 0);
+    catalog.source_views = [structuredClone(view)];
+    delete catalog.catalog_cid;
+    catalog.catalog_cid = cid(catalog);
+    for (const capability of source.connector_capabilities) {
+      capability.source_contract_cid = view.contract_cid;
+      capability.source_view_contract_cid = view.contract_cid;
+      capability.capability_contract_cids = [...new Set([...capability.capability_contract_cids,
+        'sha256:47112468a7a5ff4ab42cc78e92dc667230a320ba3d9961bca3f738ae9f50c6f3'])].sort();
+    }
+    for (const snapshot of source.schema_snapshots) Object.assign(snapshot, {
+      carrier_schema_contract_cid: schema.cid, source_contract_cid: view.contract_cid,
+      source_view_contract_cid: view.contract_cid, source_data_policy_cid: policy.cid,
+      data_classification: 'public'});
+    source.host_policy_profile = base.host_policy_profile;
+    delete source.evidence_bundle_cid;
+    source.evidence_bundle_cid = cid(source);
+    sourceProfilePath = path('source-profile.json');
+    writeFileSync(sourceProfilePath, canonical({version: 'actql-installed-duckdb-source/0.1',
+      database: sourceDatabase, schema: 'main', table: 'records', sourceRef: 'connector://crm/main/r#v',
+      acquisitionPlanning: {policy: 'priority', priority: ['nativeQuery', 'broadQuery']},
+      checkEnvironmentWire: canonical(source), accountConfigurationWire: canonical({
+        version: 'actql-execution-account-config/0.1', account_id: 'public-model-source',
+        entries: [entry('read-source', 'read', options.sourceDeny ? 'deny' : 'allow')]}),
+    }));
   }
-  for (const snapshot of source.schema_snapshots) Object.assign(snapshot, {
-    carrier_schema_contract_cid: schema.cid, source_contract_cid: view.contract_cid,
-    source_view_contract_cid: view.contract_cid, source_data_policy_cid: policy.cid,
-    data_classification: 'public'});
-  source.host_policy_profile = base.host_policy_profile;
-  delete source.evidence_bundle_cid;
-  source.evidence_bundle_cid = cid(source);
-  const database = path('records.duckdb');
-  const initialize = !existsSync(database);
+  if (adopted) mkdirSync(path('host'), {recursive: true, mode: 0o700});
+  const initialize = !existsSync(sourceDatabase);
   const duckdb = createRequire(runtime.duckdbPackage)('@duckdb/node-api');
   const {DuckDBInstance} = duckdb;
   if (initialize || options.changeSource) {
-    const instance = await DuckDBInstance.create(database);
+    const instance = await DuckDBInstance.create(sourceDatabase);
     const connection = await instance.connect();
     try {
       if (initialize) {
@@ -509,15 +523,7 @@ if (acquired) {
       } else await connection.run("UPDATE records SET amount = 'changed-after-model-wait'");
     } finally { connection.closeSync(); instance.closeSync(); }
   }
-  sourceObservation = observeTwoSourceProvider(duckdb, {source: database});
-  sourceProfilePath = path('source-profile.json');
-  writeFileSync(sourceProfilePath, canonical({version: 'actql-installed-duckdb-source/0.1',
-    database, schema: 'main', table: 'records', sourceRef: 'connector://crm/main/r#v',
-    acquisitionPlanning: {policy: 'priority', priority: ['nativeQuery', 'broadQuery']},
-    checkEnvironmentWire: canonical(source), accountConfigurationWire: canonical({
-      version: 'actql-execution-account-config/0.1', account_id: 'public-model-source',
-      entries: [entry('read-source', 'read', options.sourceDeny ? 'deny' : 'allow')]}),
-  }));
+  sourceObservation = observeTwoSourceProvider(duckdb, {source: sourceDatabase});
 }
 
 let capacityBatch: number | undefined;
@@ -674,7 +680,7 @@ const checkpointAuthorization = {checkpointTtlMs,
   ...(options.permitModel ? {decide: (view: {subject: unknown; requiredClaims: readonly unknown[]}) => ({decision: 'permit', subject: view.subject,
     authority: 'model-reviewer', claims: [...view.requiredClaims]})} : {}),
   hostKey: {keyId: 'model-host-key', privateKey: keys.hostPrivate},
-  reviewers: [{keyId: signer.keyId, reviewerId: signer.reviewerId,
+  reviewers: [{keyId: legacySigner.keyId, reviewerId: legacySigner.reviewerId,
     principalId: owner, publicKey: keys.reviewerPublic},
     {keyId: 'metadata-reviewer-key', reviewerId: 'metadata-reviewer',
       principalId: 'fixture-metadata-only', publicKey: keys.reviewerPublic}],
@@ -714,14 +720,16 @@ const checkpointAuthorization = {checkpointTtlMs,
       savedResponseCancellation = await cancelPausedModelRun(run!, deadline);
     }
   }};
-const authorization = {...checkpointAuthorization, accountConfiguration};
+// Keep the existing Local fixture's fault and Account inputs together. The
+// adopted startup below borrows its Account from Native adoption.
+const legacyAuthorization = options.combined
+  ? {accountConfiguration, observe: checkpointAuthorization.observe}
+  : changePreparationAuthority ? {...checkpointAuthorization, accountConfig}
+    : {...checkpointAuthorization, accountConfiguration};
 let diagnosticMoon: ModelRuntime | undefined;
 const checked = <T,>(value: {$tag: number; _0: T}) => { assert.equal(value?.$tag, 1); return value._0; };
 const installation: EmbeddedHostInstallation & {directory: string; observation?: EmbeddedHostInstallation['observation']} = {directory: path('host'), modelInstallation,
-  authorization: phase === 'missing-account-review' ? checkpointAuthorization
-    : phase === 'ordinary-owner-cancel' ? {accountConfiguration}
-    : options.combined ? {accountConfiguration, observe: authorization.observe}
-    : changePreparationAuthority ? {...checkpointAuthorization, accountConfig} : authorization,
+  authorization: legacyAuthorization,
   hostCapacityPolicy: base.host_policy_profile.capacity,
   ...(hostLookupExecutionPolicy === undefined ? {} : {hostLookupExecutionPolicy}),
   ...(sourceProfilePath === undefined ? {} : {sourceProfilePath}),
@@ -742,25 +750,9 @@ const installation: EmbeddedHostInstallation & {directory: string; observation?:
       () => ({_0: true, _1: checked(moon.clientProgramModelPhysicalRequestPlan(
         request, 1000n, 33n, 0n, 500n, () => {
           const text = JSON.parse(moon.clientProgramModelRequestInput(request, 'text'));
-          assert.ok(fixtureRisk.has(text), `The fixed input changed: ${text}`);
-          if (capacityBatch === undefined) {
-            assert.ok(!calls().some(value => value.text === text), `Duplicate physical send: ${text}`);
-          } else {
-            const sent = `${capacityBatch}:${text}`;
-            assert.ok(!sentDuringCapacityTest.has(sent), `Duplicate physical send: ${sent}`);
-            sentDuringCapacityTest.add(sent);
-          }
-          sourceRestoreReads?.finish();
-          log('provider-calls.jsonl', {text, providerRevision, phase, capacityBatch});
-          if (options.providerReplyLoss === 'crash') crash('provider_response_lost', {text});
-          if (options.providerReplyLoss === 'throw') throw new Error('Injected synchronous Model provider exception');
-          if (['approve-crash-unknown', 'immediate-crash-unknown'].includes(phase) &&
-              text === 'bravo') crash('provider_response_lost', {text});
-          if (phase === 'resume-contended' && text === 'charlie') checkContendingProcess();
-          return moon.clientProgramModelResponse(request, JSON.stringify({reason: null, risk: fixtureRisk.get(text)}),
-            'packed-risk-model', options.inputTexts === undefined ? `public-request-${text}` :
-              `public-request-${capacityBatch === undefined ? '' : capacityBatch + '-'}${fixtureInputs.indexOf(text)}`, 1n,
-            options.usageOverflow || options.usageOverflowInput === text ? 1000n : 2n, new Date().toISOString());
+          const result = modelProviderReply(text);
+          return moon.clientProgramModelResponse(request, JSON.stringify({reason: null, risk: result.risk}),
+            'packed-risk-model', result.id, 1n, BigInt(result.completionTokens), new Date().toISOString());
         }))}), () => true),
   }];
   }}};
@@ -775,12 +767,10 @@ async function openHostObservation() {
   const {createHostObservationConnection} = await import(module) as typeof import('@actql/local-node/observation');
   return createHostObservationConnection({deliver(record) {hostRecords.push(record.event);}});
 }
-if (hostObservation !== undefined) installation.observation = hostObservation;
 if (options.observation !== undefined) {
   const {createNodeHostObservability} = await import(runtime.observation) as typeof import('@actql/otel-node');
   telemetry = createNodeHostObservability({endpoint: options.observation.endpoint,
     logs: {endpoint: `${options.observation.endpoint}/v1/logs`}});
-  installation.observation = telemetry.connection;
   const {context, trace, ROOT_CONTEXT} = await import(runtime.contextApi) as typeof import('@opentelemetry/api');
   const {AsyncLocalStorageContextManager} = await import(runtime.contextManager) as {AsyncLocalStorageContextManager: new () => import('@opentelemetry/api').ContextManager};
   const manager = new AsyncLocalStorageContextManager().enable();
@@ -876,18 +866,36 @@ async function cancelWithCommitReplyLoss() {
   assert.deepEqual(second, first);
   return {cancelRef, first, second, unknownCode: 'CancellationUnknown'};
 }
+function modelProviderReply(text: string) {
+  const risk = fixtureRisk.get(text);
+  assert.ok(risk !== undefined, `The fixed input changed: ${text}`);
+  if (capacityBatch === undefined) {
+    assert.ok(!calls().some(value => value.text === text), `Duplicate physical send: ${text}`);
+  } else {
+    const sent = `${capacityBatch}:${text}`;
+    assert.ok(!sentDuringCapacityTest.has(sent), `Duplicate physical send: ${sent}`);
+    sentDuringCapacityTest.add(sent);
+  }
+  sourceRestoreReads?.finish();
+  log('provider-calls.jsonl', {text, providerRevision, phase, capacityBatch});
+  if (options.providerReplyLoss === 'crash') crash('provider_response_lost', {text});
+  if (options.providerReplyLoss === 'throw') throw new Error('Injected synchronous Model provider exception');
+  if (['approve-crash-unknown', 'immediate-crash-unknown'].includes(phase) && text === 'bravo') {
+    crash('provider_response_lost', {text});
+  }
+  if (phase === 'resume-contended' && text === 'charlie') checkContendingProcess();
+  const id = options.inputTexts === undefined ? `public-request-${text}` :
+    `public-request-${capacityBatch === undefined ? '' : capacityBatch + '-'}${fixtureInputs.indexOf(text)}`;
+  return {id, risk, completionTokens: options.usageOverflow || options.usageOverflowInput === text ? 1000 : 2};
+}
+
 async function openAdoptedModelProvider() {
   const certPath = path('host.crt');
   const certificate = readFileSync(certPath);
   const endpointFile = path('adopted-model-endpoint.json');
   const retainedEndpoint = existsSync(endpointFile) ? read<string>('adopted-model-endpoint.json') : undefined;
-  provider = packedInferHttpPeer({key: readFileSync(path('host.key')), cert: certificate}, text => {
-    const risk = fixtureRisk.get(text);
-    assert.ok(risk !== undefined, `The fixed input changed: ${text}`);
-    assert.ok(!calls().some(value => value.text === text), `Duplicate physical send: ${text}`);
-    log('provider-calls.jsonl', {text, providerRevision, phase});
-    return {id: `public-request-${text}`, risk};
-  });
+  provider = packedInferHttpPeer({key: readFileSync(path('host.key')), cert: certificate}, modelProviderReply,
+    acquired ? {model: 'packed-acquired-risk-model', instructions: acquiredModelInstructions} : undefined);
   const peer = provider.server;
   await new Promise<void>((resolve, reject) => {
     peer.once('error', reject);
@@ -902,42 +910,52 @@ async function openAdoptedModelProvider() {
       `--base-environment=${runtime.environment}`,
       `--model-items=${count}`,
       ...(options.immediate ? [] : ['--delegate-model']),
-      ...(options.secondModelScope ? ['--second-model-scope'] : [])],
+      ...(options.secondModelScope ? ['--second-model-scope'] : []),
+      ...(options.permitCancellation ? ['--allow-run-cancellation'] : []),
+      ...(acquired ? [`--acquired-duckdb=${sourceDatabase}`, `--source-environment=${runtime.sourceEnvironment}`] : []),
+      ...(options.sourceDeny ? ['--deny-acquired-source-read'] : [])],
     {stdio: 'inherit', timeout: 30000});
     assert.ifError(adoption.error);
     assert.equal(adoption.status, 0, 'Native Model adoption failed');
     save('adopted-model-endpoint.json', endpoint);
   }
+  setDefaultCACertificates([...getCACertificates('default'), certificate.toString('utf8')]);
 }
 const execute = async () => { try {
   const open = async () => {
-  if (options.adopted) await openAdoptedModelProvider();
+  if (adopted) await openAdoptedModelProvider();
+  const observation = telemetry?.connection ?? hostObservation;
   if (transport === 'https') {
-    setDefaultCACertificates([...getCACertificates('default'), readFileSync(path('host.crt'), 'utf8')]);
     const authenticate = (header: string | undefined) => header === 'Bearer fixture-owner' ? owner :
       header === 'Bearer fixture-metadata-only' ? 'fixture-metadata-only' : undefined;
-    if (options.adopted) {
-      host = await openInstalledRemoteHttpHost({directory: path('host'), authenticate,
-        authorization: {principal: owner, connection: 'cli', realization: 'source-free-values',
-          currentAccount: principal => principal === owner ? readFileSync(path('host/source/account.json')) : undefined,
-          observe: authorization.observe}});
-    } else host = await openInstalledRemoteHttpHost({...installation, authenticate});
+    let opening = true;
+    host = await openInstalledRemoteHttpHost({directory: path('host'), authenticate, observation,
+      authorization: {principal: owner, connection: 'cli',
+        realization: acquired ? 'duckdb-acquired' : 'source-free-values',
+        currentAccount(principal) {
+          if (principal !== owner || (!opening && phase === 'missing-account-review')) return;
+          return readFileSync(path('host/source/account.json'));
+        },
+        observe: checkpointAuthorization.observe}});
+    opening = false;
     server = createServer({key: readFileSync(path('host.key')), cert: readFileSync(path('host.crt'))}, host.handler);
     await new Promise<void>(resolve => server!.listen(0, '127.0.0.1', resolve));
     client = await connect({mode: 'remote', durability: 'durable',
       endpoint: `https://127.0.0.1:${(server!.address() as AddressInfo).port}/`,
       token: options.sourceCaptureReadAs === 'foreign-principal' ? 'fixture-metadata-only' : 'fixture-owner',
       ...(telemetry === undefined ? {} : {traceContext: () => options.observation!.parent})});
-  } else if (options.adopted) {
+  } else if (adopted) {
     client = await connect({mode: 'local', owner: 'local', durability: 'durable',
-      installation: {directory: path('host'), authorization: {observe: authorization.observe}}});
+      installation: {directory: path('host'), observation, authorization: {observe: checkpointAuthorization.observe}}});
   } else if (options.projectFiles) {
     const {directory: stateDir, ...options} = installation;
-    client = await openLocal({stateDir, durability: 'durable', installation: options});
-  } else client = await connect({mode: 'local', owner: 'local', durability: 'durable', installation});
+    client = await openLocal({stateDir, durability: 'durable', installation: {...options, observation}});
+  } else client = await connect({mode: 'local', owner: 'local', durability: 'durable',
+    installation: {...installation, observation}});
   };
   if (telemetryContext === undefined) await open();
   else await telemetryContext.context.with(telemetryContext.parent, open);
+  const signer = checkpointSigner();
   if (options.projectFiles) {
     const ref = phase === 'wait'
       ? (await client!.sql('SELECT path FROM LIST_FILES(files)')).ref
@@ -1066,7 +1084,7 @@ const execute = async () => { try {
       const answer = await signCheckpointAnswer(summary, 'approved', {...signer, sign: bytes => {
         signatures++;
         const foreign = signatures === (label === 'Resolution' ? 2 : 1);
-        return sign(null, bytes, foreign ? keys.hostPrivate : keys.reviewerPrivate);
+        return foreign ? sign(null, bytes, keys.hostPrivate) : signer.sign(bytes);
       }});
       assert.equal(signatures, 2);
       const resolution = await client!.resolveCheckpoints([answer]);
@@ -1248,6 +1266,7 @@ const execute = async () => { try {
       const observed = await run!.status();
       return observed.control?.physical_stop === 'confirmed' ? observed : undefined;
     });
+    assert.ok(state, 'The ordinary owner must receive a confirmed physical stop and its control revision');
     assert.equal(state.status, 'succeeded');
     const expectedRevision = state.control!.revision;
     const result = await run.cancel({cancelId: 'ordinary-no-grant', expectedRevision});
@@ -1362,7 +1381,7 @@ const execute = async () => { try {
       const kind = 'model_invocation';
       const summary = read<CheckpointSummary>(`${kind}-summary.json`);
       resolution = await client!.resolveCheckpoints([{checkpoint: summary,
-        decision: phase === 'reject' ? 'rejected' : 'approved'}], {signer: checkpointSigner()});
+        decision: phase === 'reject' ? 'rejected' : 'approved'}], {signer});
       save(`${kind}-signed.json`, resolution.signed);
       assert.equal(resolution.results[0].status, 'committed');
     } else if (phase === 'duplicate') {
