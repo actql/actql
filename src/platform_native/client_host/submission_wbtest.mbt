@@ -445,3 +445,149 @@ test "Native selected retained intent bytes preserve actual original history at 
   assert_eq(after.revision, before.revision)
   database.close_checked().unwrap()
 }
+
+///|
+test "cumulative intent bytes refuse before insert and preserve the admitted Run across reopen" {
+  let name = "client-submission-cumulative-bytes"
+  let max_records = 8
+  let (database, _, authority, reference) = submitted_test_setup(name)
+  let scope = "sha256:" + "a".repeat(64)
+  let (intent, preparation, request, compiled, definition) = submitted_run_test_input(
+    reference, "retained-under-byte-limit",
+  )
+  let exact = submitted_test_intent("SELECT 2 AS n")
+  let over = submitted_test_intent("SELECT 22 AS n")
+  let wire_bytes = original => {
+    @utf8.encode(@host.client_submitted_intent_wire(original))
+    .length()
+    .to_int64()
+  }
+  let budget = wire_bytes(intent) + wire_bytes(exact)
+  assert_eq(wire_bytes(intent) + wire_bytes(over), budget + 1L)
+  assert_true(wire_bytes(over) <= budget)
+  let journal = open_native_client_run_journal(
+    database,
+    max_records,
+    max_retained_intent_bytes=budget,
+  ).unwrap()
+  journal
+  .record_submitted_intent(authority, reference, intent, scope, true, 1001.0)
+  .unwrap()
+  |> ignore
+  let accepted = journal
+    .accept_submitted_run(
+      authority, reference, preparation, request, compiled, definition, scope, true,
+      1002.0,
+    )
+    .unwrap()
+  let issued = database
+    .read("client_submitted_intent_custody", "issued")
+    .unwrap()
+  let usage = database
+    .read("client_submitted_intent_usage", "retained")
+    .unwrap()
+  assert_eq(usage.body, @utf8.encode("1:" + wire_bytes(intent).to_string()))
+  let fresh = prepare_native_client_submission_reference(
+    reference.epoch,
+    "fresh-over-byte-limit",
+  ).unwrap()
+  let calls = []
+  let operations = journal_test_operation_access(database, calls)
+  assert_true(
+    journal.record_submitted_intent_with_operations(
+      authority,
+      fresh,
+      over,
+      scope,
+      true,
+      1003.0,
+      operations~,
+    )
+    is Err(CapacityExceeded),
+  )
+  assert_false(calls.any(call => call.has_prefix("insert:")))
+  assert_true(
+    database.read("client_submitted_intents", fresh.request_id)
+    is Err(@sqlite.NotFound),
+  )
+  database.close_checked().unwrap()
+  authority.crypto.close_checked().unwrap()
+
+  let database = epoch_test_database(name)
+  defer database.close_checked().unwrap()
+  let journal = open_native_client_run_journal(
+    database,
+    max_records,
+    max_retained_intent_bytes=budget,
+  ).unwrap()
+  let authority = open_native_client_epoch_authority(
+    database,
+    epoch_test_crypto(),
+    100.0,
+  ).unwrap()
+  defer authority.crypto.close_checked().unwrap()
+  let original = admit_native_client_submission_reference(reference.wire).unwrap()
+  let fresh = admit_native_client_submission_reference(fresh.wire).unwrap()
+  let cold_issued = database
+    .read("client_submitted_intent_custody", "issued")
+    .unwrap()
+  let cold_usage = database
+    .read("client_submitted_intent_usage", "retained")
+    .unwrap()
+  assert_eq(
+    (cold_issued.body, cold_issued.revision),
+    (issued.body, issued.revision),
+  )
+  assert_eq(
+    (cold_usage.body, cold_usage.revision),
+    (usage.body, usage.revision),
+  )
+  assert_true(
+    journal.lookup_submitted_intent(authority, fresh, scope, true, 1004.0)
+    is Ok(UnresolvedSubmissionHistory),
+  )
+  let operations = journal_test_operation_access(database, calls)
+  calls.clear()
+  let admitted = journal
+    .record_submitted_intent_with_operations(
+      authority,
+      fresh,
+      exact,
+      scope,
+      true,
+      1005.0,
+      operations~,
+    )
+    .unwrap()
+  assert_true(admitted.run_admission is None)
+  assert_eq(
+    calls.filter(call => call.has_prefix("insert:client_submitted_intents:")),
+    ["insert:client_submitted_intents:" + fresh.request_id],
+  )
+  assert_eq(
+    database.read("client_submitted_intent_usage", "retained").unwrap().body,
+    @utf8.encode("2:" + budget.to_string()),
+  )
+
+  // At exact exhaustion, replay still selects the original admitted intent.
+  calls.clear()
+  let replay = journal
+    .record_submitted_intent_with_operations(
+      authority,
+      original,
+      intent,
+      scope,
+      true,
+      1006.0,
+      operations~,
+    )
+    .unwrap()
+  assert_eq(replay.revision, accepted.revision)
+  assert_eq(
+    replay.run_admission.unwrap().run_definition_cid,
+    accepted.run_admission.unwrap().run_definition_cid,
+  )
+  assert_false(calls.any(call => call.has_prefix("insert:")))
+  assert_eq(journal.submitted_intent_custody().unwrap().0, 2)
+  assert_eq(run_journal_custody(database, max_records).unwrap().0, 1)
+}
