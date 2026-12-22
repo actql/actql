@@ -2011,24 +2011,17 @@ test "file UPSERT review and receipts bind the approved row transition" {
         absent_wire, absent, "{\"state\":\"absent\"}", "{\"state\":\"not_applicable\"}",
       ),
     ] {
-    let displayed = project_effect_preview_changes(
+    let review = project_effect_review_projection(
       preview,
       wire,
-      (8192, 512, 12),
+      installation,
+      ["effect_scope_approved"],
+      preview_identity_test_cid("c"),
       8192,
       512,
       12,
-      "original-unit",
-      effect_preview_member_identity(preview, 0).unwrap(),
     ).unwrap()
-    let projection = parse_contract_wire(
-      displayed,
-      8192,
-      512,
-      12,
-      data_keys=true,
-    ).unwrap()
-    guard @json.object_field(projection, "displayed_rows")
+    guard @json.object_field(review.value, "displayed_rows")
       is Some(@json.Array(rows)) else {
       fail("missing original UPSERT review rows")
     }
