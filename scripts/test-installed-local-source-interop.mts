@@ -1277,7 +1277,7 @@ const realNow = Date.now;
 if (observed) Date.now = () => Math.max(realNow(), observed.submissionRef.epoch.expiresAt + 1);
 let server, host, starts = 0, client;
 const observe = operation => {if (operation === 'physical_start_reserved') starts++;};
-try {
+const open = async () => {
   if (mode === 'local') {
     client = await connect({mode, owner: 'local', durability: 'durable',
       installation: {directory, authorization: {observe}}});
@@ -1294,6 +1294,17 @@ try {
     client = await connect({mode, endpoint: 'https://127.0.0.1:' + server.address().port + '/',
       token: 'terminal-test', durability: 'durable'});
   }
+};
+const run = async () => {
+  if (phase === 'refuse-missing-journal') {
+    await assert.rejects(open(), {code: 'LocalHostOpeningUnavailable'});
+    assert.equal(client, undefined);
+    assert.equal(host, undefined);
+    assert.equal(starts, 0);
+    console.log(JSON.stringify({starts}));
+    return;
+  }
+  await open();
   const reopen = async name => {
     const {ref, submissionRef} = JSON.parse(await readFile(reference(name), 'utf8'));
     const lookup = await client.lookupSubmission(submissionRef);
@@ -1364,6 +1375,9 @@ try {
     renewed = {runId: controlState.run_id, starts};
   }
   console.log(JSON.stringify({...original, expired, renewed}));
+};
+try {
+  await run();
 } finally {
   try {await client?.close();}
   finally {
@@ -1396,7 +1410,7 @@ async function prepareTerminalContentFixture(mode: 'local' | 'remote', label: st
   }
   const program = join(directory, input.path);
   await writeFile(program, input.source, {flag: 'wx'});
-  const run = (phase: 'submit' | 'read' | 'read-corrupt-index', selection = 'original') =>
+  const run = (phase: 'submit' | 'read' | 'read-corrupt-index' | 'refuse-missing-journal', selection = 'original') =>
     child(['--input-type=module', '-e', terminalContentOperation, directory, mode, phase, program, input.result, selection],
       consumer, env, `${label}-${mode}-${phase}`);
   return {directory, configurationDirectory, program, run};
@@ -1448,10 +1462,23 @@ async function checkTerminalContent() {
     const control = JSON.parse(run('submit', 'control').stdout);
     assert.notDeepEqual(control.ref, answer.ref);
     checkTerminalMockRows(variant, control.rows);
+    const originalJournal = await stat(journal, {bigint: true});
+    const withheldJournal = journal + '.withheld';
+    await rename(journal, withheldJournal);
+    let refused;
+    try {
+      refused = run('refuse-missing-journal');
+      await assert.rejects(stat(journal), {code: 'ENOENT'});
+    } finally {
+      await rename(withheldJournal, journal);
+    }
+    assert.deepEqual(JSON.parse(refused.stdout), {starts: 0});
     await rename(program, program + '.withheld');
     const cold = run('read');
-    assert.notEqual(cold.pid, original.pid);
+    assert.equal(new Set([original.pid, refused.pid, cold.pid]).size, 3);
     assert.deepEqual(JSON.parse(cold.stdout), {...answer, starts: 0});
+    const reopenedJournal = await stat(journal, {bigint: true});
+    assert.deepEqual([reopenedJournal.dev, reopenedJournal.ino], [originalJournal.dev, originalJournal.ino]);
     const current = await stat(holding, {bigint: true});
     assert.deepEqual([current.dev, current.ino, current.mtimeNs, current.ctimeNs],
       [originalHolding.dev, originalHolding.ino, originalHolding.mtimeNs, originalHolding.ctimeNs]);
