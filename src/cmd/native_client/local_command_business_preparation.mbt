@@ -280,6 +280,16 @@ fn LocalCommandPreparationOriginal::prepare_business_submission(
   if !selection.current(host, settings, environment) {
     stop("LocalSubmissionAuthorizationDenied")
   }
+  if inputs is Some(File(_, _)) {
+    match capture.require_file_site_placement_in_original_read() {
+      Ok(_) => ()
+      Err(GatewayUnavailable) => {
+        command_preparation_diagnostic.val = FileSitePlacementUnavailable
+        stop("LocalFileSitePlacementUnavailable")
+      }
+      Err(Original(issue)) => stop(local_host_issue(issue))
+    }
+  }
   guard self.business is Some(business) &&
     business.operation is Some(original_operation) else {
     stop("LocalBusinessOriginalUnavailable")

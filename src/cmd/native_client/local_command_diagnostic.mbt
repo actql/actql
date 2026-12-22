@@ -12,6 +12,7 @@ priv enum LocalCommandDiagnosticKind {
   QuerySyntaxInvalid
   ConfigurationInvalid
   UnsupportedPreparation
+  FileSitePlacementUnavailable
   PreparationLimit
   SubmittedJournalCapacity
   InputRequired
@@ -253,6 +254,10 @@ fn local_command_primary_diagnostic(message : String) -> (String, String) {
     UnsupportedPreparation =>
       (
         "ACTQL_E_PREPARATION_UNSUPPORTED", "The selected implementation does not support the original preparation.",
+      )
+    FileSitePlacementUnavailable =>
+      (
+        "ACTQL_E_PREPARATION_UNSUPPORTED", "The adopted Host selects separate-Site File placement. This CLI has no active gateway for that placement.",
       )
     PreparationLimit =>
       (

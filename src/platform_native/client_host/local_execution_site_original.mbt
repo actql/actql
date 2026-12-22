@@ -200,6 +200,39 @@ fn NativeLocalHostConnection::execution_site_configuration_original(
 }
 
 ///|
+pub(all) enum NativeLocalFileSitePlacementIssue {
+  Original(NativeLocalAdoptionIssue)
+  GatewayUnavailable
+}
+
+///|
+/// A new File Run may use the Local driver without an installed gateway only
+/// when the adopted Host did not select separate-Site File placement.
+pub fn NativeLocalJournalCapture::require_file_site_placement_in_original_read(
+  self : Self,
+) -> Result[Unit, NativeLocalFileSitePlacementIssue] {
+  let required = self.with_current_adoption_material_in_original_read((
+    host,
+    _,
+    _,
+  ) => {
+    if self.file_site_placement is Some(_) {
+      return Ok(false)
+    }
+    host
+    .execution_site_configuration_original()
+    .map(configuration => {
+      configuration is Some(original) && original.selects_file_site_placement()
+    })
+  })
+  match required {
+    Ok(false) => Ok(())
+    Ok(true) => Err(GatewayUnavailable)
+    Err(issue) => Err(Original(issue))
+  }
+}
+
+///|
 fn NativeLocalJournalCapture::admit_execution_site_original(
   self : Self,
   host : NativeLocalHostConnection,

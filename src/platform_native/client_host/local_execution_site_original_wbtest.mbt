@@ -164,6 +164,39 @@ let execution_site_runtime_bundle_cid : String = "sha256:0d2749ebe4893ee0b861175
 
 ///|
 #cfg(target="js")
+test "a new File Run refuses selected separate-Site placement before gateway installation" {
+  for placed in [false, true] {
+    let open = execution_site_fixture(
+      execution_site_runtime_bundle_cid,
+      "aarch64-apple-darwin",
+      false,
+      file_producer=placed,
+      producer_store_root?=if placed {
+        Some("/var/actql/test-bundles")
+      } else {
+        None
+      },
+      receiver=placed,
+      receiver_budget=placed,
+      gateway=placed,
+    )
+    let (journal, close) = open(@local_journal.open_host_journal)
+    defer close()
+    let result = journal
+      .with_original_read(_ => {
+        journal.require_file_site_placement_in_original_read()
+      })
+      .unwrap()
+    if placed {
+      assert_true(result is Err(GatewayUnavailable))
+    } else {
+      assert_true(result is Ok(_))
+    }
+  }
+}
+
+///|
+#cfg(target="js")
 test "adopted Site Journal binding uses the exact signed RuntimeBundle in one Read" {
   let open = execution_site_fixture(
     execution_site_runtime_bundle_cid, "aarch64-apple-darwin", false,

@@ -2688,6 +2688,11 @@ pub fn NativeLocalFileSiteInstallation::open_adopted_producer_site(Self, @runtim
 pub fn NativeLocalFileSiteInstallation::open_producer_runtime(Self, @execution_site.ExecutionSite, @runtime_bundle.NativeRuntimeBundleStore, String, Int64, process_component~ : @runtime_bundle.NativeRuntimeProcessComponent) -> Result[NativeLocalFileProducerRuntime, NativeLocalFileProducerOpenFailure]
 pub fn NativeLocalFileSiteInstallation::receiver_destination(Self) -> @remote_site_protocol.RemoteRetainedInputDestination?
 
+pub(all) enum NativeLocalFileSitePlacementIssue {
+  Original(NativeLocalAdoptionIssue)
+  GatewayUnavailable
+}
+
 pub(all) struct NativeLocalFileSitePorts {
   physical : NativePlacedFilePhysical
 }
@@ -3101,6 +3106,7 @@ pub fn NativeLocalJournalCapture::recover_unselected_expired_reviews_in_original
 pub fn NativeLocalJournalCapture::require_effect_source_in_original_read(Self, NativeClientWorkFirstStart, @run_publication_host.ClientRequestIdentity, String, String, String, String, () -> Bool, https_write? : NativeLocalConfiguredHttpsWrite?) -> Result[Result[Unit, NativeClientSourceWorkIssue], NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::require_effect_start_in_original_read(Self, NativeClientWorkFirstStart, @run_publication_host.ClientRequestIdentity, String, String, () -> Bool, https_write? : NativeLocalConfiguredHttpsWrite?) -> Result[Result[Unit, NativeClientSourceWorkIssue], NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::require_effect_work_progress_in_original_read(Self, NativeClientWorkFirstStart, @run_publication_host.ClientRequestIdentity, () -> Bool) -> Result[Result[Unit, NativeClientSourceWorkIssue], NativeLocalAdoptionIssue]
+pub fn NativeLocalJournalCapture::require_file_site_placement_in_original_read(Self) -> Result[Unit, NativeLocalFileSitePlacementIssue]
 pub fn NativeLocalJournalCapture::require_packaged_runtime_upgrade_in_original_read(Self) -> Result[Unit, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::require_submitted_run_read_in_original_read(Self, NativeLocalRunPolicyBinding, String) -> Result[Unit, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::resolve_local_submission_name_in_original_read(Self, NativeLocalRunPolicyBinding, String, @run_publication_host.ClientSubmittedIntent, NativeClientSubmissionReference?, String, Double, attempt_id? : String?) -> Result[NativeClientNamedSubmissionLookup, NativeLocalAdoptionIssue]
