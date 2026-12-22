@@ -89,12 +89,16 @@ test "documented single-record rejections are definite failures" {
     let (status, code) = case
     let response = rejected(
       status,
-      "[{\"message\":\"m\",\"errorCode\":\"" + code + "\"}]",
+      "[{\"message\":\"provider detail 42\",\"errorCode\":\"" + code + "\"}]",
       update,
     ).unwrap()
     assert_eq(
       write_single_result(response),
       RowFailed([{ status_code: code, message: "", fields: [], }]),
+    )
+    assert_eq(
+      rejection_wire(response),
+      "{\"error\":{\"code\":\"SalesforceWriteRejected\",\"details\":{\"errors\":[{\"error_code\":\"\{code}\",\"fields\":[]}],\"http_status\":\{status}},\"message\":\"Salesforce rejected the write before saving it\"},\"state\":\"failed\"}",
     )
   }
   // One error object alone is the same evidence.

@@ -1178,6 +1178,61 @@ if (process.argv[2] === 'read-committed-source-update') {
     assert.equal(org.seen.length, traffic);
   });
 
+  const providerError = (errorCode: string, fields?: string[]) => [{message: 'provider detail 42',
+    errorCode, ...(fields === undefined ? {} : {fields})}];
+  const writeReplyCases = [
+    {label: '403 request limit', reply: {status: 403, body: providerError('REQUEST_LIMIT_EXCEEDED')}, expected: 'failed'},
+    {label: '400 undeclared field', reply: {status: 400, body: providerError('INVALID_FIELD', ['Name', 'Secret__c'])},
+      expected: 'failed'},
+    {label: '404 record not found', reply: {status: 404, body: providerError('NOT_FOUND')}, expected: 'failed'},
+    {label: '500 provider error', reply: {status: 500, body: providerError('UNKNOWN_EXCEPTION')},
+      expected: 'needs_reconciliation'},
+    {label: '503 unavailable', reply: {status: 503, body: providerError('SERVER_UNAVAILABLE')},
+      expected: 'needs_reconciliation'},
+    {label: '400 proxy page', reply: {status: 400, raw: '<html>Bad Request</html>'}, expected: 'needs_reconciliation'},
+    {label: '400 uncertainty code', reply: {status: 400, body: providerError('SERVER_UNAVAILABLE')},
+      expected: 'needs_reconciliation'},
+  ] as const;
+  for (const [ordinal, {label, reply, expected}] of writeReplyCases.entries()) {
+    test(`adopted Salesforce retains its UPDATE outcome for ${label}`, async t => {
+      const ids = ['a00000000000001', 'a00000000000002'];
+      const fixture = await holdAdoptedSalesforceUpdate(t, `update-response-${ordinal}`, {
+        valuesIds: ids, sourceProvider: {writeReplies: {1: reply}},
+      });
+      const {held, hostInput, open, org, run, submissionRef, writes} = fixture;
+      const answer = await stopAfterApproval(fixture);
+      assert.deepEqual(writes(), []);
+
+      const resumed = await open();
+      const same = await resumed.client.attach(run.ref);
+      assert.deepEqual(same.ref, run.ref);
+      const state = await same.reconcile();
+      assert.equal(state.status, expected);
+      assert.equal(state.run_id, held.run_id);
+      assert.equal(state.result_available, false);
+      assert.deepEqual(await same.status(), state);
+      assert.deepEqual(writes().map(({method, path, body}) => [method, path, body]), [
+        ['PATCH', `/services/data/v62.0/sobjects/${resource}/${ids[0]}`, JSON.stringify({Name: ids[0]})],
+      ]);
+      const traffic = org.seen.length;
+      await resumed.close();
+
+      const cold = await open('local');
+      const submitted = await cold.client.lookupSubmission(submissionRef);
+      assert.equal(submitted.kind, 'ready');
+      assert.deepEqual(submitted.admission.ref, run.ref);
+      const saved = await cold.client.attach(submitted.admission.ref);
+      assert.deepEqual(await saved.status(), state);
+      assert.deepEqual(await saved.reconcile(), state);
+      await assert.rejects(saved.result('answer').all(), {code: 'ResultUnavailable', rowsYielded: 0});
+      assert.deepEqual((await cold.client.resolveCheckpoints(answer)).results.map(result => result.status), ['duplicate']);
+      await cold.close();
+      await verifyColdUpdate({host: hostInput, ref: run.ref, expectedRunId: held.run_id, transport: 'local',
+        ...(expected === 'failed' ? {status: expected, code: state.terminal_error?.code} : {status: expected}), result: 'answer'});
+      assert.equal(org.seen.length, traffic);
+    });
+  }
+
   test('a Salesforce UPDATE with a server error retains uncertainty after its transport closes', async t => {
     const fixture = await holdAdoptedSalesforceUpdate(t, 'update-server-error', {
       valuesIds: ['a00000000000001'],

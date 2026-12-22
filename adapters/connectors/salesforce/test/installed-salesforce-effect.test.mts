@@ -13,7 +13,6 @@ import {accountConfiguration, effectProgram, installedEffect, installedSalesforc
   temporalEffect, updateProgram} from './installed-salesforce-provider.fixture.mjs';
 
 type Installation = Awaited<ReturnType<typeof installedEffect>>;
-type InputOptions = Parameters<typeof installedEffect>[1];
 type Org = Installation['org'];
 type Mappings = Awaited<ReturnType<Installation['load']>>['mappings'];
 type Preview = {effects: [{changes: {before: unknown; after: {state: string; value: {
@@ -229,66 +228,6 @@ test('a rejected row fails, halts its member and is never retried', async t => {
   assert.deepEqual(writesOf(installation.org).map(item => item.path!.split('/').at(-1)), ids);
   await second.close();
 });
-
-// Non-success replies to the first write of a two-row halted member. A
-// documented rejection is a definite failure recorded in the Ledger; every
-// other reply keeps the row unknown. Either way the Run never resends it,
-// even after a restart.
-test('non-success Salesforce write replies settle only on documented rejections',
-  async t => {
-    const error = (errorCode: string, fields?: string[]) => [{message: 'provider detail 42',
-      errorCode, ...(fields === undefined ? {} : {fields})}];
-    type Reply = NonNullable<NonNullable<NonNullable<InputOptions>['org']>['writeReplies']>[number];
-    const cases: [string, Reply, 'failed' | 'needs_reconciliation', unknown?][] = [
-      ['403 request limit', {status: 403,
-        body: error('REQUEST_LIMIT_EXCEEDED')}, 'failed',
-      {code: 'SalesforceWriteRejected', http_status: 403,
-        errors: [{error_code: 'REQUEST_LIMIT_EXCEEDED', fields: []}]}],
-      ['400 with an undeclared field', {status: 400,
-        body: error('INVALID_FIELD', ['Name', 'Secret__c'])}, 'failed',
-      {code: 'SalesforceWriteRejected', http_status: 400,
-        errors: [{error_code: 'INVALID_FIELD', fields: ['Name']}]}],
-      ['404 record not found', {status: 404, body: error('NOT_FOUND')},
-        'failed', {code: 'SalesforceWriteRejected', http_status: 404,
-          errors: [{error_code: 'NOT_FOUND', fields: []}]}],
-      ['500 provider error', {status: 500, body: error('UNKNOWN_EXCEPTION')},
-        'needs_reconciliation'],
-      ['503 unavailable', {status: 503, body: error('SERVER_UNAVAILABLE')},
-        'needs_reconciliation'],
-      ['400 proxy page', {status: 400, raw: '<html>Bad Request</html>'},
-        'needs_reconciliation'],
-      ['400 uncertainty code', {status: 400,
-        body: error('SERVER_UNAVAILABLE')}, 'needs_reconciliation'],
-    ];
-    for (const [label, reply, expected, failure] of cases) {
-      const installation = await installedSalesforceValues(t, {writes: [update],
-        org: {writeReplies: {1: reply}}});
-      const host = await openSalesforceValuesHost(installation);
-      const run = await host.start(updateProgram(host.installed.mappings),
-        `reply-${label.replaceAll(' ', '-')}`);
-      assert.equal((await run.wait({signal: AbortSignal.timeout(12_000)})).status, expected, label);
-      // The first row was sent once; under halt the second never was.
-      const sent = () => writesOf(installation.org).map(item => item.path!.split('/').at(-1));
-      assert.deepEqual(sent(), [ids[0]], label);
-      await host.close();
-      const outcomes = recordedSalesforceOutcomes(installation);
-      if (failure === undefined) {
-        assert.deepEqual(outcomes, [], label);
-      } else {
-        assert.equal(outcomes.length, 1, label);
-        const [typed] = outcomes;
-        assert.equal(typed.state, 'failed', label);
-        assert.deepEqual({code: typed.error.code, ...typed.error.details}, failure, label);
-        assert.equal(JSON.stringify(typed).includes('provider detail'), false);
-      }
-      const second = await openSalesforceValuesHost(installation, host.keys);
-      const resumed = await second.client.attach(run.ref);
-      assert.deepEqual(resumed.ref, run.ref);
-      assert.equal((await resumed.status()).status, expected, label);
-      assert.deepEqual(sent(), [ids[0]], `${label} restart`);
-      await second.close();
-    }
-  });
 
 // Salesforce documents an upsert 300 as writing nothing, but the credential
 // transport refuses every 3xx as a redirect before reading its body. The
