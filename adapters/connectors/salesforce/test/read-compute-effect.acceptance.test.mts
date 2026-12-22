@@ -100,28 +100,6 @@ for (const boundary of ['before-capture-commit', 'after-capture-commit']) {
   });
 }
 
-test('an expired approval writes nothing', async t => {
-  const setup = await readComputeEffectInstallation(t);
-  const ttl = {checkpointTtlMs: 8000};
-  const first = await setup.openHost({authorization: ttl});
-  const execution = await heldForApproval(setup, first, 'rce-expired');
-  const reviewer = await first.as('reviewer-token');
-  const [checkpoint] = (await reviewer.checkpoints()).items;
-  await first.close();
-  // Wait, bounded, until the approval window has surely passed.
-  const expiresAt = Date.parse(checkpoint!.expiresAt);
-  assert.ok(Number.isFinite(expiresAt) && expiresAt - Date.now() < 10_000);
-  await new Promise(resolve => setTimeout(resolve,
-    Math.max(0, expiresAt + 500 - Date.now())));
-  assert.ok(Date.now() > expiresAt);
-  const second = await setup.openHost({authorization: ttl});
-  const attached = await (await second.as('owner-token')).attach(
-    execution.ref);
-  await waitFor(async () => ['failed', 'cancelled'].includes(
-    (await attached.status()).status));
-  assert.equal(setup.writes().length, 0);
-});
-
 test('a deferred source read is refused before any provider request',
   async t => {
     const sourceRead = 'delegate';

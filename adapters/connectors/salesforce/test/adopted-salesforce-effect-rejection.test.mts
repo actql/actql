@@ -508,6 +508,37 @@ if (process.argv[2] === 'read-committed-source-update') {
     await assertNoLegacyModelDatabases(directory);
   });
 
+  for (const transport of ['local', 'https'] as const) {
+    test(`an expired adopted Source-backed Salesforce approval writes nothing (${transport})`, async t => {
+      const {held, open, org, run, submissionRef, writes} = await holdAdoptedSalesforceUpdate(
+        t, `source-effect-expired-${transport}`, {withSource: true, initialTransport: transport});
+      assert.ok(held.checkpoint);
+      const entered = await open(transport);
+      const checkpoint = await updateCheckpoint(entered.client,
+        held.checkpoint.checkpoint_id, held.checkpoint.checkpoint_cid);
+      await entered.close();
+      const expiresAt = Date.parse(checkpoint.expiresAt);
+      assert.ok(Number.isFinite(expiresAt) && expiresAt > Date.now());
+      assert.equal(org.seen.filter(({path}) => path?.startsWith('/services/data/v62.0/query?')).length, 1);
+      const requests = org.seen.length;
+      t.mock.timers.enable({apis: ['Date'], now: expiresAt + 500});
+
+      const reopened = await open(transport === 'local' ? 'https' : 'local');
+      const found = await reopened.client.lookupSubmission(submissionRef);
+      assert.equal(found.kind, 'ready');
+      assert.deepEqual(found.admission.ref, run.ref);
+      const same = await reopened.client.attach(run.ref);
+      const state = await same.wait({signal: AbortSignal.timeout(12_000)});
+      assert.equal(state.run_id, held.run_id);
+      assert.ok(['failed', 'cancelled'].includes(state.status), JSON.stringify(state));
+      assert.equal(state.result_available, false);
+      assert.deepEqual((await reopened.client.checkpoints()).items, []);
+      await reopened.close();
+      assert.deepEqual(writes(), []);
+      assert.equal(org.seen.length, requests);
+    });
+  }
+
   for (const outcome of ['cancelled', 'rejected'] as const) {
     test(`a waiting Source-backed Salesforce Effect keeps its cancelled Run after ${outcome === 'rejected' ? 'rejection' : 'cancellation'} and reopening`, async t => {
       const {held, open, org, run, signer, submissionRef, writes} = await holdAdoptedSalesforceUpdate(
