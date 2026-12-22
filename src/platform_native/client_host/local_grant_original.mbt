@@ -448,44 +448,47 @@ fn NativeLocalHostConnection::local_grant_custody(
       result_bytes += prepared.length().to_int64()
       signing_candidates += 1
     }
-    match
-      read_client_journal_value(
-        self.database,
-        "client_local_signing_result_originals",
-        original.operation_cid,
-        reads,
-      ) {
-      Err(@sqlite.NotFound) => ()
-      Err(issue) => return Err(Physical(issue))
-      Ok(result) => {
-        guard original.grant is SigningGrant(_) else { return Err(CustodyLost) }
-        let history = match
-          local_initial_signing_original_history_locked(
-            self,
-            original,
-            operations~,
-          ) {
-          Ok(value) if value.observed_outcome() ==
-            @credential_resource.Succeeded => value
-          _ => return Err(CustodyLost)
-        }
-        let (_, candidate) = match
-          local_initial_resolution_result_locked(
-            self,
-            original,
-            history.original_use(),
-            reads~,
-          ) {
-          Ok(value) => value
-          Err(issue) => return Err(issue)
-        }
-        result_bytes += result.body.length().to_int64() +
-          candidate
-          .map(wire => @utf8.encode(wire).length().to_int64())
-          .unwrap_or(0L)
-        signing_results += 1
-        if candidate is Some(_) {
-          signing_candidates += 1
+    // Only a Signing original can own a result. The closed census below
+    // rejects any extra row, including a result keyed to a non-Signing grant.
+    if original.grant is SigningGrant(_) {
+      match
+        read_client_journal_value(
+          self.database,
+          "client_local_signing_result_originals",
+          original.operation_cid,
+          reads,
+        ) {
+        Err(@sqlite.NotFound) => ()
+        Err(issue) => return Err(Physical(issue))
+        Ok(result) => {
+          let history = match
+            local_initial_signing_original_history_locked(
+              self,
+              original,
+              operations~,
+            ) {
+            Ok(value) if value.observed_outcome() ==
+              @credential_resource.Succeeded => value
+            _ => return Err(CustodyLost)
+          }
+          let (_, candidate) = match
+            local_initial_resolution_result_locked(
+              self,
+              original,
+              history.original_use(),
+              reads~,
+            ) {
+            Ok(value) => value
+            Err(issue) => return Err(issue)
+          }
+          result_bytes += result.body.length().to_int64() +
+            candidate
+            .map(wire => @utf8.encode(wire).length().to_int64())
+            .unwrap_or(0L)
+          signing_results += 1
+          if candidate is Some(_) {
+            signing_candidates += 1
+          }
         }
       }
     }

@@ -244,10 +244,10 @@ test "Native original grant lookup returns the exact custody without changing ad
 
 ///|
 #cfg(target="native")
-test "Native grant lookup refuses missing original or capacity custody and never repairs it" {
+test "Native grant lookup refuses damaged original or capacity custody and never repairs it" {
   for
     mode in [
-      "packet", "reservation", "foreign-reservation", "witness", "corrupt",
+      "packet", "reservation", "foreign-reservation", "witness", "corrupt", "orphan-signing-result",
     ] {
     let (host, binding, original) = local_grant_storage_fixture(
       "local-grant-loss-" + mode,
@@ -299,6 +299,15 @@ test "Native grant lookup refuses missing original or capacity custody and never
           6,
         ),
       )
+    } else if mode == "orphan-signing-result" {
+      host.database
+      .insert(
+        "client_local_signing_result_originals",
+        original.operation_cid,
+        b"{}",
+      )
+      .unwrap()
+      |> ignore
     } else {
       host.database
       .compare_exchange("client_local_grant_originals", key, 0L, b"{}")
@@ -349,6 +358,14 @@ test "Native grant lookup refuses missing original or capacity custody and never
       assert_true(
         host.database.read("client_local_grant_originals", key)
         is Err(@sqlite.NotFound),
+      )
+    }
+    if mode == "orphan-signing-result" {
+      assert_eq(
+        host.database
+        .read("client_local_signing_result_originals", original.operation_cid)
+        .unwrap().body,
+        b"{}",
       )
     }
     host.close().unwrap()
