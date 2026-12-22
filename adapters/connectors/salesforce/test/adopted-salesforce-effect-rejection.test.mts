@@ -454,26 +454,35 @@ if (process.argv[2] === 'read-committed-source-update') {
     await assertNoLegacyModelDatabases(directory);
   });
 
-  for (const transport of ['local', 'https'] as const) {
-    test(`an expired adopted Source-backed Salesforce approval writes nothing (${transport})`, async t => {
+  for (const {initialTransport, coldTransport, withSource} of [
+    {initialTransport: 'local', coldTransport: 'https', withSource: true},
+    {initialTransport: 'https', coldTransport: 'local', withSource: true},
+    {initialTransport: 'https', coldTransport: 'https', withSource: false},
+  ] as const) {
+    const input = withSource ? 'Source-backed' : 'Values';
+    test(`an expired adopted Salesforce ${input} approval cancels the same Run without sending (${initialTransport})`, async t => {
+      const options = {withSource, initialTransport};
+      const fixture = await installAdoptedSalesforceUpdate(t, options);
       const {held, open, org, run, submissionRef, writes} = await holdAdoptedSalesforceUpdate(
-        t, `source-effect-expired-${transport}`, {withSource: true, initialTransport: transport});
+        t, `salesforce-expired-${input}-${initialTransport}`, options, fixture);
       assert.ok(held.checkpoint);
-      const entered = await open(transport);
+      const entered = await open(initialTransport);
       const checkpoint = await updateCheckpoint(entered.client,
         held.checkpoint.checkpoint_id, held.checkpoint.checkpoint_cid);
       await entered.close();
       const expiresAt = Date.parse(checkpoint.expiresAt);
       assert.ok(Number.isFinite(expiresAt) && expiresAt > Date.now());
-      assert.equal(org.seen.filter(({path}) => path?.startsWith('/services/data/v62.0/query?')).length, 1);
+      assert.equal(org.seen.filter(({path}) => path?.startsWith('/services/data/v62.0/query?')).length,
+        withSource ? 1 : 0);
       const requests = org.seen.length;
       t.mock.timers.enable({apis: ['Date'], now: expiresAt + 500});
 
-      const reopened = await open(transport === 'local' ? 'https' : 'local');
+      const reopened = await open(coldTransport);
       const found = await reopened.client.lookupSubmission(submissionRef);
       assert.equal(found.kind, 'ready');
       assert.deepEqual(found.admission.ref, run.ref);
       const same = await reopened.client.attach(run.ref);
+      assert.deepEqual(same.ref, run.ref);
       const state = await same.wait({signal: AbortSignal.timeout(12_000)});
       assert.equal(state.run_id, held.run_id);
       assert.equal(state.status, 'cancelled', JSON.stringify(state));
@@ -482,6 +491,7 @@ if (process.argv[2] === 'read-committed-source-update') {
       await reopened.close();
       assert.deepEqual(writes(), []);
       assert.equal(org.seen.length, requests);
+      await assertNoLegacyModelDatabases(fixture.directory);
     });
   }
 

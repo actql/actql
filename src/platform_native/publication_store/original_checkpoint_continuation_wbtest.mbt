@@ -117,9 +117,9 @@ fn counted_standalone_publication_read(
 }
 
 ///|
-test "Native Review expiry atomically returns only the selected ciphertext and capacity" {
+test "Native terminal Effect retirement returns only the selected ciphertext and capacity" {
   guard @env.get_env_var("ACTQL_TEST_NATIVE_CRYPTO_LIBRARY") is Some(path) else {
-    fail("Native Review expiry requires the physical Crypto test library")
+    fail("terminal Effect retirement requires the physical Crypto test library")
   }
   let crypto = @signature.load_library(path).unwrap()
   let key = Bytes::makei(32, i => i.to_byte())
@@ -132,70 +132,68 @@ test "Native Review expiry atomically returns only the selected ciphertext and c
     max_depth: 16,
   }
   for inline in [false, true] {
-    guard native_payload_fixture("expired-review-" + inline.to_string(), 65536L)
+    let name = "retired-review-" + inline.to_string()
+    guard native_payload_fixture(name, 65536L)
       is Some((store, authority, library, root)) else {
-      fail("Native Review expiry requires physical SQLite")
+      fail("terminal Effect retirement requires physical SQLite")
     }
+    let fixture = native_commit_fixture(store, authority, name)
+    let run = fixture.run_definition
+    let captured = fixture.captured_run
+    let checkpoint = private_result_test_checkpoint(
+        run,
+        @publication.run_definition_run_id(run).unwrap(),
+      ).checkpoint
     let continuation = if inline {
       preview
     } else {
       "{\"authoring\":\"original\"}"
     }
-    let fixture = original_continuation_test_checkpoint(
-      @utf8.encode(continuation),
-    )
     let artifact = @checkpoint.seal_checkpoint(
       {
-        ..fixture.checkpoint,
+        ..checkpoint,
         review_projection_cid: "sha256:" + @sha.hex(@utf8.encode(preview)),
+        continuation_state_cid: "sha256:" + @sha.hex(@utf8.encode(continuation)),
       },
       limits,
     ).unwrap()
-    let persisted = store
-      .with_write(write => {
-        store.save_effect_checkpoint_in_journal_write(
-          write,
-          artifact,
-          continuation,
-          authority,
-          crypto,
-          key,
-          _ => (),
-        )
-      })
-      .unwrap()
-    let waiting = @checkpoint.issue_waiting_run_state(
-        persisted,
-        "2026-10-11T00:15:00.000Z",
-        [],
-        limits,
+    store
+    .with_write(write => {
+      store.save_effect_checkpoint_in_journal_write(
+        write,
+        artifact,
+        continuation,
+        authority,
+        crypto,
+        key,
+        _ => (),
       )
-      .bind(wire => @checkpoint.admit_run_state_wire(wire, limits))
-      .unwrap()
-    let original : @run_host.ClientCheckpointJournalRecord = {
-      artifact,
-      declared_results: [],
-      unknown_effects: [],
-      updated_at: "2026-10-11T00:15:00.000Z",
-      state: waiting,
-      resolution_cid: None,
-      verified_wire: None,
-      resume_intent_id: None,
-      resume_intent: None,
-      source_read_entered_generation: None,
-      settlement_only: false,
-      effect_ledger: [],
-      binding: {
-        authorization_context_cid: authoring,
-        environment_binding_cid: other_authoring,
-      },
-      effect_authorization: None,
-    }
+    })
+    .unwrap()
+    |> ignore
+    let capture_holding = @publication.effect_computation_record_holding_cid(
+      run, authority,
+    ).unwrap()
+    let capture = prepare_private_effect_custody(
+      store,
+      capture_holding,
+      "effect_capture",
+      @publication.publication_contract_identity(captured),
+      @publication.publication_contract_json(captured),
+      "effect_capture_custody",
+      "effect-capture",
+      "retired",
+      crypto,
+      key,
+    ).unwrap()
+    store.with_write(write => capture.persist(write)).unwrap()
     let semantic = artifact.checkpoint.required_artifact_cid
-    let run = artifact.checkpoint.run_definition_cid().unwrap()
     let keys = [authoring, other_authoring].map(context => {
       @publication.effect_preview_private_holding_cid_from_original(
-        context, semantic, run, authority,
+        context,
+        semantic,
+        @publication.publication_contract_identity(run),
+        authority,
       ).unwrap()
     })
     for holding in keys {
@@ -207,76 +205,70 @@ test "Native Review expiry atomically returns only the selected ciphertext and c
     }
     let sibling = store.database
       .read("effect_preview_custody", keys[1])
-      .unwrap().body
-    let selected = store.database
-      .read("effect_preview_custody", keys[0])
-      .unwrap().body
-    let retained_continuation = store.database
-      .read("effect_continuation_custody", artifact.checkpoint_cid)
-      .unwrap().body
+      .unwrap()
+    let selected = [
+      ("effect_capture_custody", capture_holding),
+      ("effect_preview_custody", keys[0]),
+      ("effect_checkpoint_custody", artifact.checkpoint_cid),
+      ("effect_continuation_custody", artifact.checkpoint_cid),
+    ].map(pair => {
+      let (table, holding) = pair
+      (table, holding, store.database.read(table, holding).unwrap())
+    })
     let before = store.capacity_usage().unwrap()
-    let at = "2026-10-11T01:00:00.000Z"
-    let retire = () => {
+    let retire = (fund : (PrivateEvidenceCustodyConstruction) -> Bool) => {
       store.with_write(write => {
-        store.retire_expired_effect_preview(
-          write, original, authoring, at, crypto, key, inline,
+        store.retire_terminal_effect_ciphertext(
+          write, artifact, run, captured, authoring, crypto, key, fund,
         )
       })
     }
     store.database.begin_immediate().unwrap()
-    retire().unwrap()
+    let funded = Ref(0)
+    match retire(_ => {
+      funded.val += 1
+      funded.val == 1
+    }) {
+      Err(RecoveryRequired) => ()
+      _ => fail("retirement must refuse the second funding request")
+    }
+    assert_eq(funded.val, 2)
     store.database.rollback().unwrap()
-    assert_eq(
-      store.database.read("effect_preview_custody", keys[0]).unwrap().body,
-      selected,
-    )
-    let marker = @checkpoint.EXPIRED_CHECKPOINT_REVIEW_NAMESPACE
-    assert_true(
-      store.database.read(marker, artifact.checkpoint_cid)
-      is Err(@sqlite.NotFound),
-    )
+    for (table, holding, row) in selected {
+      let restored = store.database.read(table, holding).unwrap()
+      assert_eq(restored.body, row.body)
+      assert_eq(restored.revision, row.revision)
+    }
     assert_eq(
       store.capacity_usage().unwrap().reserved_bytes,
       before.reserved_bytes,
     )
+    assert_eq(
+      store.capacity_usage().unwrap().reserved_objects,
+      before.reserved_objects,
+    )
     store.database.begin_immediate().unwrap()
-    retire().unwrap()
+    retire(_ => true).unwrap()
     store.database.commit().unwrap()
     store.close().unwrap() |> ignore
     let reopened = open_store(library, root, authority, 65536L, 8L, 65536L).unwrap()
-    assert_eq(
-      reopened.database.read(marker, artifact.checkpoint_cid).unwrap().body,
-      b"expired\noriginal-review",
-    )
-    assert_true(
-      reopened.database.read("effect_preview_custody", keys[0])
-      is Err(@sqlite.NotFound),
-    )
-    assert_eq(
-      reopened.database.read("effect_preview_custody", keys[1]).unwrap().body,
-      sibling,
-    )
-    assert_true(
-      reopened.database.read(
-        "effect_checkpoint_custody",
-        artifact.checkpoint_cid,
+    let other = reopened.database
+      .read("effect_preview_custody", keys[1])
+      .unwrap()
+    assert_eq(other.body, sibling.body)
+    assert_eq(other.revision, sibling.revision)
+    let mut retired_bytes = 0L
+    for (table, holding, row) in selected {
+      assert_true(
+        reopened.database.read(table, holding) is Err(@sqlite.NotFound),
       )
-      is Ok(_),
-    )
-    let original_continuation = reopened.database.read(
-      "effect_continuation_custody",
-      artifact.checkpoint_cid,
-    )
-    if inline {
-      assert_true(original_continuation is Err(@sqlite.NotFound))
-    } else {
-      assert_eq(original_continuation.unwrap().body, retained_continuation)
+      retired_bytes += row.body.length().to_int64()
     }
-    let expired_bytes = selected.length() +
-      (if inline { retained_continuation.length() } else { 0 })
+    let after = reopened.capacity_usage().unwrap()
+    assert_eq(after.reserved_bytes, before.reserved_bytes - retired_bytes)
     assert_eq(
-      reopened.capacity_usage().unwrap().reserved_bytes,
-      before.reserved_bytes - expired_bytes.to_int64(),
+      after.reserved_objects,
+      before.reserved_objects - selected.length().to_int64(),
     )
     assert_true(reopened.close().unwrap())
   }

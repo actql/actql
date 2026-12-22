@@ -532,37 +532,6 @@ for (const cancellation of ['run', 'request'] as const) {
   });
 }
 
-test('an expired Effect Checkpoint retires the captured payload', async t => {
-  const x = await setup(t);
-  const root = join(x.directory, 'state');
-  const verifyOpens = observeLegacyModelDatabaseOpens(join(root, 'state', 'client.sqlite3'));
-  t.after(verifyOpens);
-  const open = () => remoteHost(t, x.installation, x.directory, {
-    configuration: x.configuration, combinedSite: true, decisionOptions: {checkpointTtlMs: 1000, leaseMs: 1000},
-  });
-  const first = await open();
-  const client = await first.as('owner-token');
-  const run = await client.startSource(x.program, {format: 'json',
-    submissionRef: client.newSubmission({nonce: 'effect-expiry-retirement'})});
-  await waitFor(async () => (await run.status()).status === 'waiting_checkpoint');
-  const [checkpoint] = (await (await first.as('reviewer-token')).checkpoints()).items;
-  assert.ok(checkpoint);
-  assert.equal(checkpoint.kind, 'effect_set');
-  assert.ok((await retained(x)).holdings.length > 0);
-  assert.equal(writesOf(x.installation.org).length, 0);
-  await first.close();
-
-  await new Promise(resolve => setTimeout(resolve, Math.max(0, Date.parse(checkpoint.expiresAt) - Date.now() + 100)));
-  const restarted = await open();
-  const same = await (await restarted.as('owner-token')).attach(run.ref);
-  assert.deepEqual(same.ref, run.ref);
-  await waitFor(async () => ['failed', 'cancelled'].includes((await same.status()).status));
-  await restarted.close();
-  assert.deepEqual(await retained(x), {holdings: [], objects: []});
-  assert.equal(writesOf(x.installation.org).length, 0);
-  await assertNoLegacyModelDatabases(root);
-});
-
 test('an injected Salesforce Effect Site resumes its approved Set through the combined Journal',
   t => approvedSetResumes(t, resources));
 

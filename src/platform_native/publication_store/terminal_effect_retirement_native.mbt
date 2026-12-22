@@ -74,99 +74,116 @@ pub fn Store::retire_terminal_effect_ciphertext_in_journal_write(
   fund : (PrivateEvidenceCustodyConstruction) -> Bool,
 ) -> Result[Unit, NativePublicationStoreIssue] {
   self.with_borrowed_journal_write(write, write => {
-    let original = checkpoint.checkpoint
-    guard self.database.transaction_state()
-      is Ok(@sqlite.ActiveSqliteTransaction) &&
-      original.run_definition_cid() is Some(run_cid) &&
-      run_cid == @publication.publication_contract_identity(run) &&
-      @publication.effect_computation_record_holding_cid(
-        run,
-        self.authority_cid,
-      )
-      is Some(capture_holding) &&
-      @publication.effect_preview_private_holding_cid_from_original(
-        authoring,
-        original.required_artifact_cid,
-        run_cid,
-        self.authority_cid,
-      )
-      is Some(preview_holding) else {
-      return Err(StateCollision)
-    }
-    let cid = checkpoint.checkpoint_cid
-    for
-      (table, holding, prefix, role, semantic, digest) in [
-        (
-          "effect_capture_custody",
-          capture_holding,
-          "effect-capture",
-          "effect_capture",
-          @publication.publication_contract_identity(captured),
-          @sha.hex(
-            @utf8.encode(@publication.publication_contract_json(captured)),
-          ),
-        ),
-        (
-          "effect_preview_custody",
-          preview_holding,
-          "effect-preview",
-          "effect_preview",
-          original.required_artifact_cid,
-          original.review_projection_cid[7:].to_owned(),
-        ),
-        (
-          "effect_checkpoint_custody",
-          cid,
-          "effect-checkpoint",
-          "checkpoint",
-          cid,
-          @sha.hex(@utf8.encode(checkpoint.wire)),
-        ),
-        (
-          "effect_continuation_custody",
-          cid,
-          "effect-continuation",
-          "continuation_record",
-          original.continuation_state_cid,
-          original.continuation_state_cid[7:].to_owned(),
-        ),
-      ] {
-      let read = write.read_access()
-      let header = match read.observe_body_extent(table, holding) {
-        Ok(value) => value
-        Err(issue) => return Err(Database(issue))
-      }
-      guard header.revision == 0L &&
-        header.body_bytes <= self.max_record_bytes.to_int64() &&
-        private_evidence_envelope_construction(header.body_bytes)
-        is Some(layout) &&
-        fund(layout) else {
-        return Err(RecoveryRequired)
-      }
-      let row = match read.read_exact_body_extent(table, holding, header) {
-        Ok(value) => value
-        Err(issue) => return Err(Database(issue))
-      }
-      let plain = match
-        crypto.open_private_evidence(key, role, semantic, row.body) {
-        Ok(value) => value
-        Err(issue) => return Err(PrivateEvidence(issue))
-      }
-      guard @sha.hex(plain) == digest else { return Err(StateCollision) }
-      match
-        remove_terminal_effect_ciphertext(
-          write,
-          table,
-          holding,
-          prefix + ":" + holding,
-          row,
-        ) {
-        Ok(_) => ()
-        Err(issue) => return Err(issue)
-      }
-    }
-    Ok(())
+    self.retire_terminal_effect_ciphertext(
+      write, checkpoint, run, captured, authoring, crypto, key, fund,
+    )
   })
+}
+
+///|
+fn Store::retire_terminal_effect_ciphertext(
+  self : Store,
+  write : @sqlite.NativeStoreWrite,
+  checkpoint : @checkpoint.SealedCheckpoint,
+  run : @publication.PublicationContract,
+  captured : @publication.PublicationContract,
+  authoring : String,
+  crypto : @signature.Library,
+  key : Bytes,
+  fund : (PrivateEvidenceCustodyConstruction) -> Bool,
+) -> Result[Unit, NativePublicationStoreIssue] {
+  let original = checkpoint.checkpoint
+  guard self.database.transaction_state()
+    is Ok(@sqlite.ActiveSqliteTransaction) &&
+    original.run_definition_cid() is Some(run_cid) &&
+    run_cid == @publication.publication_contract_identity(run) &&
+    @publication.effect_computation_record_holding_cid(
+      run,
+      self.authority_cid,
+    )
+    is Some(capture_holding) &&
+    @publication.effect_preview_private_holding_cid_from_original(
+      authoring,
+      original.required_artifact_cid,
+      run_cid,
+      self.authority_cid,
+    )
+    is Some(preview_holding) else {
+    return Err(StateCollision)
+  }
+  let cid = checkpoint.checkpoint_cid
+  for
+    (table, holding, prefix, role, semantic, digest) in [
+      (
+        "effect_capture_custody",
+        capture_holding,
+        "effect-capture",
+        "effect_capture",
+        @publication.publication_contract_identity(captured),
+        @sha.hex(
+          @utf8.encode(@publication.publication_contract_json(captured)),
+        ),
+      ),
+      (
+        "effect_preview_custody",
+        preview_holding,
+        "effect-preview",
+        "effect_preview",
+        original.required_artifact_cid,
+        original.review_projection_cid[7:].to_owned(),
+      ),
+      (
+        "effect_checkpoint_custody",
+        cid,
+        "effect-checkpoint",
+        "checkpoint",
+        cid,
+        @sha.hex(@utf8.encode(checkpoint.wire)),
+      ),
+      (
+        "effect_continuation_custody",
+        cid,
+        "effect-continuation",
+        "continuation_record",
+        original.continuation_state_cid,
+        original.continuation_state_cid[7:].to_owned(),
+      ),
+    ] {
+    let read = write.read_access()
+    let header = match read.observe_body_extent(table, holding) {
+      Ok(value) => value
+      Err(issue) => return Err(Database(issue))
+    }
+    guard header.revision == 0L &&
+      header.body_bytes <= self.max_record_bytes.to_int64() &&
+      private_evidence_envelope_construction(header.body_bytes)
+      is Some(layout) &&
+      fund(layout) else {
+      return Err(RecoveryRequired)
+    }
+    let row = match read.read_exact_body_extent(table, holding, header) {
+      Ok(value) => value
+      Err(issue) => return Err(Database(issue))
+    }
+    let plain = match
+      crypto.open_private_evidence(key, role, semantic, row.body) {
+      Ok(value) => value
+      Err(issue) => return Err(PrivateEvidence(issue))
+    }
+    guard @sha.hex(plain) == digest else { return Err(StateCollision) }
+    match
+      remove_terminal_effect_ciphertext(
+        write,
+        table,
+        holding,
+        prefix + ":" + holding,
+        row,
+      ) {
+      Ok(_) => ()
+      Err(issue) => return Err(issue)
+    }
+  }
+  Ok(())
 }
 
 ///|
