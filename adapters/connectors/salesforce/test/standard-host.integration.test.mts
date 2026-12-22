@@ -986,54 +986,61 @@ testAdoptedSource('second Salesforce view failure releases the first retained ca
     assert.equal(setup.org.seen.length, requests);
   });
 
-test('two-view failure after both captures publishes nothing or reacquires',
-  async t => {
-    const observations: Observation[] = [];
+testAdoptedSource('two-view failure after both captures publishes nothing or reacquires',
+  async (t, transport) => {
     const setup = await installation(t, {
       readable: ['Test_Record__c', 'Other_Record__c'],
       sourceResources: ['Test_Record__c', 'Other_Record__c'],
-      writableObjects: ['Other_Record__c'], retainedRelationOutput: true,
+      writableObjects: ['Other_Record__c'], adoptedResults: twoViewResultNames,
+      recordsByResource: {Other_Record__c: otherViewRecords},
     });
     await setup.publish();
-    const authorization = checkpointAuthorization({
-      observe(name: string, detail: ObservationDetails) { observations.push({name, detail}); },
-      faultInjection(name: string, detail: ObservationDetails & {sealedBytes: string | number | bigint}) {
-        if (name === 'acquisition_completed' && detail.task === 1) {
-          throw new Error('InjectedSecondCaptureFailure');
-        }
-      },
+    const {directory} = await setup.adopt();
+    const cleanups: Parameters<LocalRunObserver>[1][] = [];
+    const {client, close} = await setup.openAdopted(transport, (name, detail) => {
+      if (name === 'dispatch_cleanup_completed') cleanups.push(detail);
     });
-    const {client, close} = await setup.open({authorization});
-    const document = twoViewJoinProgram();
-    const requestId = 'salesforce-two-view-failure';
-    const submissionRef = client.newSubmission({nonce: requestId});
-    const execution = await client.startSource(JSON.stringify(document),
-      {format: 'json', submissionRef});
+    // Use both captured inputs, then fail while evaluating a real local expression.
+    const sourceProgram = twoViewJoinProgram();
+    const document = {...sourceProgram, stages: sourceProgram.stages.map(stage => {
+      if (stage.id !== 'join') return stage;
+      return {...stage, steps: [...stage.steps,
+        {from: 'ordered', derive: {divisor: '0'}, as: 'with_divisor'},
+        {from: 'with_divisor', filter: '1 / divisor > 0', as: 'guarded'},
+      ], results: {r: {...stage.results.r, from: 'guarded'}}};
+    })};
+    const submissionRef = client.newSubmission({nonce: 'salesforce-two-view-failure'});
+    const execution = await client.startSource(JSON.stringify(document), {format: 'json', submissionRef});
     const state = await execution.wait();
     assert.equal(state.status, 'failed', JSON.stringify(state));
     assert.equal(state.result_available, false);
-    await assert.rejects(execution.result('joined').all());
-    assert.equal(setup.queries().length, 2);
-    assert.deepEqual(observations.filter(item => item.name ===
-      'acquisition_cleanup_completed').map(item => item.detail.task), [0, 1]);
-    const cleaned = observations.filter(item => item.name ===
-      'dispatch_cleanup_completed');
-    assert.ok(cleaned.length > 0);
-    for (const key of ['reservedTransferBytes', 'heldBytes',
-      'reservedRetentionBytes', 'reservedExecutionBytes',
-      'uncertainTransferBytes']) {
-      assert.equal(cleaned.at(-1)!.detail.resourceUsage[key], '0', key);
+    for (const name of twoViewResultNames) {
+      assert.equal(state.result_availability[name]?.state, 'unavailable');
+      await assert.rejects(execution.result(name).all());
     }
-    await assertNoSnapshotFiles(t, setup.root);
-    const resent = await client.startSource(JSON.stringify(document),
-      {format: 'json', submissionRef});
+    assert.deepEqual(setup.queries().map(request => new URL(request.path!, setup.org.origin).searchParams.get('q')), [
+      'SELECT Id,Name,External_Key__c FROM Test_Record__c',
+      'SELECT Id,Name,External_Key__c FROM Other_Record__c',
+    ]);
+    const requests = setup.org.seen.length;
+    const resent = await client.startSource(JSON.stringify(document), {format: 'json', submissionRef});
     assert.deepEqual(resent.ref, execution.ref);
-    assert.equal(setup.queries().length, 2);
+    assert.equal(setup.org.seen.length, requests);
     await close();
-    const reopened = await setup.open({authorization});
+    assert.equal(cleanups.length, 1);
+    assert.deepEqual(cleanups[0]!.ref, execution.ref);
+    const usage = cleanups[0]!.resourceUsage;
+    assert.ok(usage);
+    for (const key of ['reservedTransferBytes', 'heldBytes', 'reservedRetentionBytes',
+      'reservedExecutionBytes', 'uncertainTransferBytes']) assert.equal(usage[key], '0', key);
+    await assertNoSnapshotFiles(t, directory);
+    const resultsRoot = join(directory, localSqlitePublicationFormat.storeLocation.resultsDirectory);
+    assert.deepEqual((await readdir(resultsRoot)).filter(name => name.startsWith('alloc-')), []);
+    const reopened = await setup.openAdopted(transport === 'https' ? 'local' : 'https');
     const attached = await reopened.client.attach(execution.ref);
-    assert.equal((await attached.wait()).status, 'failed');
-    assert.equal(setup.queries().length, 2);
+    assert.deepEqual(attached.ref, execution.ref);
+    assert.deepEqual(await attached.wait(), state);
+    assert.equal(setup.org.seen.length, requests);
   });
 
 test('two-view cleanup retry retains both capture owners without rereading',

@@ -2056,6 +2056,11 @@ async test "a refused cooperative Source does not start its dependent JOIN" {
 }
 
 ///|
+async test "a refusal after both Query Sources returns both originals without starting Compute" {
+  check_pending_query_sources(refuse_right=false, refuse_join=true)
+}
+
+///|
 async test "a returned Query Source cannot start Compute after cancellation while waiting" {
   check_pending_query_source_cancellation(after_occurrence=1)
 }
@@ -2360,6 +2365,7 @@ fn placed_join_fixture(
 ///|
 async fn check_pending_query_sources(
   refuse_right~ : Bool,
+  refuse_join~ : Bool = false,
   placed~ : Bool? = None,
   stop_at_placed_yield~ : Bool = false,
   offer_retained_site~ : Bool = false,
@@ -2518,6 +2524,9 @@ async fn check_pending_query_sources(
         }
       }
     }
+    if task == 2 && refuse_join {
+      return Err(())
+    }
     Ok(())
   }
   let driven = drive_scheduled_local_task_execution(
@@ -2556,6 +2565,24 @@ async fn check_pending_query_sources(
     assert_true(local_values_execution_failure_issue(failure) is Fenced)
     assert_eq(selected, [0, 1])
     assert_true(retry_local_values_execution_failure_cleanup(failure))
+  } else if refuse_join {
+    guard driven is Err((failure, Some(_))) else {
+      fail("refused Compute must stop after both accepted inputs")
+    }
+    assert_true(local_values_execution_failure_issue(failure) is Fenced)
+    assert_eq(selected, [0, 1, 2])
+    assert_eq(value.captures.length(), 2)
+    assert_false(@strategy.captured_task_completed(run, 2))
+    assert_eq(
+      @resources.ledger_usage(value.ledger).attempts,
+      after_source_attempts.val,
+    )
+    assert_true(retry_local_values_execution_failure_cleanup(failure))
+    for original in value.captures {
+      assert_true(
+        @row_source_host.row_capture_source(original) is Err(Unavailable),
+      )
+    }
   } else if stop_at_placed_yield {
     guard driven is Err((failure, None)) else {
       fail("the original task must stop before the next observation")
