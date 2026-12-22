@@ -75,6 +75,7 @@ pub(all) struct NativeCapturedResultPublicationContext {
 pub(all) struct NativeCapturedRunCleanupFailure {
   result : Int32
   issue : @publication_store.NativePublicationStoreIssue
+  return_writer : (() -> Bool)?
 }
 
 pub(all) enum NativeCapturedRunPublicationCancellationIssue {

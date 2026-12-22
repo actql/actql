@@ -72,23 +72,47 @@ test "Source terminal retention separates row rejection from unavailable executi
 }
 
 ///|
-test "Resident publication keeps an unconfirmed write or commit out of terminal cleanup" {
-  let failed = (cleanup : @publication_store.NativePublicationStoreIssue) => {
-    let output : @native_publication.NativePublicationOutputIssue = StoreCleanup(
-      Filesystem(Write("injected write")),
-      cleanup,
-    )
-    let issue : NativeLocalValuesExecutionPublicationIssue = SourceSave(
-      Prepare(Publication(Publication(Prepare(Output(1, output))))),
-    )
-    resident_publication_pending_write_result(issue)
-  }
-  assert_eq(failed(Filesystem(Cleanup("return refused"))), Some(1))
-  assert_eq(failed(Filesystem(GenerationMismatch)), None)
-  assert_eq(
-    resident_publication_pending_write_result(Commit(CommitFenceUnavailable)),
-    None,
+test "Original publication cleanup waits for the failed staged writer to return" {
+  let mut calls = 0
+  let cleanup : @publication_store.NativePublicationStoreIssue = Filesystem(
+    Cleanup("original writer return pending"),
   )
+  let reason : NativeClientValuesPublicationIssue = Publication(
+    PrepareCleanup(
+      Output(0, StoreCleanup(Filesystem(Write("write refused")), cleanup)),
+      [
+        {
+          result: 0,
+          issue: cleanup,
+          return_writer: Some(() => {
+            calls += 1
+            calls == 2
+          }),
+        },
+      ],
+    ),
+  )
+  assert_true(
+    close_original_local_values_publication(
+      None,
+      false,
+      Some(reason),
+      None,
+      None,
+    )
+    is Err(Pending),
+  )
+  assert_true(
+    close_original_local_values_publication(
+      None,
+      false,
+      Some(reason),
+      None,
+      None,
+    )
+    is Ok(_),
+  )
+  assert_eq(calls, 2)
 }
 
 ///|

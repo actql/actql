@@ -18,14 +18,26 @@ fn LocalCommandBusinessOriginal::close_publication_children(
     ) {
     return Err(CommandBusinessPublication)
   }
-  match
-    @local_host.close_original_local_values_publication(
-      self.publication_pending,
-      self.publication_result is Some(_),
-      self.publication_failure,
-      self.store,
-      self.publication_results,
-    ) {
+  let returned = @local_host.close_original_local_values_publication(
+    self.publication_pending,
+    self.publication_result is Some(_),
+    self.publication_failure,
+    self.store,
+    self.publication_results,
+  ).bind(_ => {
+    match self.file_publication_failure {
+      Some(CapturedPublication(failure)) =>
+        @local_host.close_original_local_values_publication(
+          None,
+          false,
+          Some(Publication(failure)),
+          self.store,
+          self.publication_results,
+        )
+      _ => Ok(())
+    }
+  })
+  match returned {
     Ok(_) => ()
     Err(Pending) => return Err(CommandBusinessPublication)
     Err(Cancellation(issue)) => {
@@ -33,22 +45,6 @@ fn LocalCommandBusinessOriginal::close_publication_children(
       return Err(CommandBusinessPublication)
     }
     Err(Store(issue)) => return Err(CommandBusinessStore(issue))
-  }
-  if self.file_publication_failure
-    is Some(CapturedPublication(PrepareCleanup(_, failures))) {
-    guard self.store is Some(store) && self.publication_results is Some(results) else {
-      return Err(CommandBusinessPublication)
-    }
-    for failure in failures {
-      if failure.result < 0 || failure.result >= results.length() {
-        return Err(CommandBusinessPublication)
-      }
-      match
-        store.reclaim_payload(results[failure.result].material_generation_cid) {
-        Ok(_) => ()
-        Err(issue) => return Err(CommandBusinessStore(issue))
-      }
-    }
   }
   // A lost or unconfirmed publication never reaches this point. Discard
   // only this original private generation after known pre-publication

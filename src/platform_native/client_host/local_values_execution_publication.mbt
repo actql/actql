@@ -740,10 +740,9 @@ fn NativeLocalSourcePublicationAttempt::prepare(
   retain : (NativeLocalValuesPublicationStage) -> Unit,
 ) -> Result[
   @native_publication.NativePreparedCapturedRunPublication,
-  NativeLocalValuesExecutionPublicationIssue,
+  NativeLocalSourceSavePreparationIssue,
 ] {
-  work
-  .prepare_local_publication(
+  work.prepare_local_publication(
     publisher,
     terminal,
     run.retention,
@@ -758,7 +757,6 @@ fn NativeLocalSourcePublicationAttempt::prepare(
     64,
     retain,
   )
-  .map_err(issue => SourceSave(issue))
 }
 
 ///|
@@ -874,31 +872,6 @@ fn finish_stopped_source_execution(
 }
 
 ///|
-// Retain only the pre-commit writer failure whose cleanup can still return
-// the original generation. An unknown write extent must not reach a terminal.
-fn resident_publication_pending_write_result(
-  issue : NativeLocalValuesExecutionPublicationIssue,
-) -> Int32? {
-  match issue {
-    SourceSave(
-      Prepare(
-        Publication(
-          Publication(
-            Prepare(
-              Output(
-                result,
-                StoreCleanup(Filesystem(Write(_)), Filesystem(Cleanup(_))),
-              ),
-            ),
-          ),
-        ),
-      ),
-    ) => Some(result)
-    _ => None
-  }
-}
-
-///|
 /// The Store releases its original Read before any DuckDB callback waits.
 /// Preparation, close duties and terminal publication retain that same Run.
 async fn NativeLocalJournalCapture::publish_original_resident_source(
@@ -948,15 +921,13 @@ async fn NativeLocalJournalCapture::publish_original_resident_source(
                 work, publisher, terminal, run, result_payload_bytes, authoring,
                 retain,
               )
-              if prepared is Err(issue) &&
-                work.original_start is Some(start) &&
-                resident_publication_pending_write_result(issue) is Some(result) &&
-                staged.generations.get(result) is Some(generation) &&
-                store.pending_result_writer_return(
-                  start.definition_cid,
-                  generation,
-                )
-                is Some(return_publication) {
+              // Publication children return before the failed Source work.
+              if prepared
+                is Err(
+                  Prepare(CapturedPublication(PrepareCleanup(_, failures))),
+                ) &&
+                failures.any(failure => failure.return_writer is Some(_)) &&
+                work.original_start is Some(start) {
                 original.acquisition_failure = Some(
                   self.defer_late_source_failure(
                     operation,
@@ -970,11 +941,10 @@ async fn NativeLocalJournalCapture::publish_original_resident_source(
                     reference,
                     run.compiled,
                     now,
-                    return_publication=Some(return_publication),
                   ),
                 )
               }
-              prepared
+              prepared.map_err(issue => SourceSave(issue))
             }
             Err(failure) => {
               let (issue, finish_stopped, diagnostic) = match failure {

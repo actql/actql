@@ -29,6 +29,7 @@ pub(all) enum NativeCapturedRunPublicationPrimaryIssue {
 pub(all) struct NativeCapturedRunCleanupFailure {
   result : Int32
   issue : @store.NativePublicationStoreIssue
+  return_writer : (() -> Bool)?
 }
 
 ///|
@@ -78,7 +79,7 @@ fn reclaim_captured_outputs(
     match
       service.store.reclaim_payload(contexts[result].material_generation_cid) {
       Ok(_) => ()
-      Err(issue) => failures.push({ result, issue, })
+      Err(issue) => failures.push({ result, issue, return_writer: None, })
     }
   }
   failures
@@ -90,8 +91,25 @@ fn preparation_failure(
   contexts : Array[NativeCapturedResultPublicationContext],
   persisted : Int32,
   primary : NativeCapturedRunPublicationPrimaryIssue,
+  run : @publication.PublicationContract,
 ) -> NativeCapturedRunPublicationPreparationIssue {
   let cleanup = reclaim_captured_outputs(service, contexts, persisted)
+  // Preserve the failed output's still-owned staging writer alongside any
+  // earlier sealed outputs. Store return must prove this exact generation
+  // and its cleanup commit before a caller can retire the failed preparation.
+  if primary
+    is Output(
+      result,
+      StoreCleanup(Filesystem(Write(_)), Filesystem(Cleanup(_)) as issue),
+    ) &&
+    contexts.get(result) is Some(context) &&
+    service.store.pending_result_writer_return(
+      @publication.publication_contract_identity(run),
+      context.material_generation_cid,
+    )
+    is Some(return_writer) {
+    cleanup.push({ result, issue, return_writer: Some(return_writer), })
+  }
   if cleanup.is_empty() {
     Prepare(primary)
   } else {
@@ -286,6 +304,7 @@ fn prepare_exported_effect_free_original_graph(
             results,
             published.length(),
             Output(result, issue),
+            context.run_definition,
           ),
         )
       }
@@ -312,6 +331,7 @@ fn prepare_exported_effect_free_original_graph(
           results,
           published.length(),
           Assembly(issue),
+          context.run_definition,
         ),
       )
   }
@@ -451,7 +471,7 @@ pub fn NativePreparedCapturedRunPublication::cancel(
     }
     match self.service.store.reclaim_payload(material_generation_cid) {
       Ok(_) => self.reclaimed[result] = true
-      Err(issue) => failures.push({ result, issue, })
+      Err(issue) => failures.push({ result, issue, return_writer: None, })
     }
   }
   if failures.is_empty() {

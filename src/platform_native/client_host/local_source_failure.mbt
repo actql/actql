@@ -74,7 +74,6 @@ priv struct NativeLocalFailedSourceWork {
 ///|
 struct NativeLocalSourceAcquisitionFailure {
   managed : @local.ClientInstalledManagedRun
-  mut return_publication : (() -> Bool)?
   mut managed_return : Result[Unit, @local.ClientInstalledManagedRunIssue]?
   finish : (Result[Unit, @local.ClientInstalledManagedRunIssue]) -> Bool
 }
@@ -136,7 +135,6 @@ fn NativeLocalJournalCapture::defer_late_source_failure(
   reference : NativeClientSubmissionReference,
   compiled : @host.ClientCompiledRun,
   now : () -> String,
-  return_publication~ : (() -> Bool)? = None,
 ) -> NativeLocalSourceAcquisitionFailure {
   let finish = returned => {
     self.with_original_read(_ => {
@@ -151,7 +149,7 @@ fn NativeLocalJournalCapture::defer_late_source_failure(
     })
     is Ok(true)
   }
-  { managed: source.managed, return_publication, managed_return: None, finish, }
+  { managed: source.managed, managed_return: None, finish, }
 }
 
 ///|

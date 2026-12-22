@@ -32,11 +32,16 @@ pub fn close_original_local_values_publication(
     }
   }
   if preparation_failure is Some(Publication(PrepareCleanup(_, failures))) {
-    guard store is Some(store) && contexts is Some(contexts) else {
-      return Err(Pending)
-    }
     for failure in failures {
-      guard contexts.get(failure.result) is Some(context) else {
+      if failure.return_writer is Some(return_writer) {
+        if !return_writer() {
+          return Err(Pending)
+        }
+        continue
+      }
+      guard store is Some(store) &&
+        contexts is Some(contexts) &&
+        contexts.get(failure.result) is Some(context) else {
         return Err(Pending)
       }
       if store.reclaim_payload(context.material_generation_cid) is Err(issue) {
@@ -161,13 +166,6 @@ pub fn[E] close_original_local_run_work(
   return_execution : (Bool) -> Result[Unit, E],
   pending : E,
 ) -> Result[Unit, E] {
-  if resident.acquisition_failure is Some(failure) &&
-    failure.return_publication is Some(return_publication) {
-    if !return_publication() {
-      return Err(pending)
-    }
-    failure.return_publication = None
-  }
   let live = resident.has_work() ||
     file.has_work() ||
     work is Some(_) ||

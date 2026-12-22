@@ -254,6 +254,8 @@ pub fn NativeClientSourceWork::prepare_local_publication(
       retain(PreparedSave(value))
       Ok(value)
     }
+    Err(Publication(Publication(PrepareCleanup(_, _) as failure))) =>
+      Err(Prepare(CapturedPublication(failure)))
     Err(issue) => Err(Prepare(issue))
   }
 }

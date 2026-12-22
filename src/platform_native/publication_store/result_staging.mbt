@@ -806,10 +806,12 @@ pub fn Store::pending_result_writer_return(
       record.run == run &&
       record.generation == generation {
       return Some(() => {
+        if self.reconcile_original_return() is Err(_) {
+          return false
+        }
         if pending.reclaimed {
-          // A different cleanup may have returned this exact writer.
-          // Its original Store scope must also have returned.
-          !self.operation_body_active && !self.operation_return_pending
+          // The original cleanup COMMIT and the Store return were acknowledged.
+          true
         } else {
           self.with_write(
             write => {

@@ -126,7 +126,7 @@ test "Native Result byte refusal omits lookup guidance only with confirmed recla
   )
   let pending : @local_publication.NativeCapturedRunPublicationPreparationIssue = PrepareCleanup(
     primary,
-    [{ result: 0, issue: Closed, }],
+    [{ result: 0, issue: Closed, return_writer: None, }],
   )
   assert_eq(
     local_run_submission_failure(fresh, original, publication=Some(pending)),

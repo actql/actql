@@ -239,7 +239,7 @@ pub fn NativePreparedEffectfulRunPublication::cancel(
     }
     match self.service.store.reclaim_payload(generation) {
       Ok(_) => self.reclaimed[result] = true
-      Err(issue) => failures.push({ result, issue, })
+      Err(issue) => failures.push({ result, issue, return_writer: None, })
     }
   }
   if failures.is_empty() {

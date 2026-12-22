@@ -29,7 +29,7 @@ test "Native Result publication reports the original balance refusal through cle
   )
   let failure : @local_publication.NativeCapturedRunPublicationPreparationIssue = PrepareCleanup(
     primary,
-    [{ result: 0, issue: Closed, }],
+    [{ result: 0, issue: Closed, return_writer: None, }],
   )
   let prefix = "LocalResultPublicationNotReady"
   let expected = prefix +
@@ -115,7 +115,7 @@ test "Native Result wire byte refusal uses the established public execution limi
   }
   let failure : @local_publication.NativeCapturedRunPublicationPreparationIssue = PrepareCleanup(
     Output(0, ResultByteLimit(refusal)),
-    [{ result: 0, issue: Closed, }],
+    [{ result: 0, issue: Closed, return_writer: None, }],
   )
   local_captured_publication_command_diagnostic(failure)
   let detail = local_values_publication_failure_message(Publication(failure))
