@@ -1567,7 +1567,7 @@ async function checkFailedProgram(client, source, requestId, resultNames) {
   assert.equal(status.control.physical_stop, 'confirmed');
   assert.equal(status.terminal_error.code, 'ACTQL_E_UNPUBLISHED_RUN');
   for (const name of resultNames) {
-    await assert.rejects(execution.result(name).all(), {code: 'ResultAccessDenied'});
+    await assert.rejects(execution.result(name).all(), {code: 'ResultUnavailable'});
   }
   const repeated = await submit();
   assert.deepEqual(repeated.ref, execution.ref);

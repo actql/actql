@@ -86,7 +86,8 @@ void [a, b, c, local];
 `);
 run(process.execPath, [join(repository, 'node_modules/typescript/bin/tsc'),
   '--noEmit', '--strict', '--module', 'NodeNext', '--moduleResolution', 'NodeNext',
-  '--target', 'ES2022', 'usage.mts'], application);
+  '--target', 'ES2022', '--typeRoots', join(repository, 'node_modules/@types'),
+  '--types', 'node', 'usage.mts'], application);
 // The production consumer is installed, not linked to source or a workspace.
 const manifest = JSON.parse(await readFile(join(application, 'node_modules/@actql/sdk/package.json'), 'utf8')) as {
   dependencies: unknown; imports: Record<string, unknown>;
