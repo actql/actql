@@ -9,3 +9,10 @@ import {
   "actql/actql/decode_core" @decode,
   "actql/actql/physical_cost" @cost,
 }
+
+import {
+  "actql/actql/pipeline_typing" @pipeline,
+  "actql/actql/relation_schema" @schema,
+  "actql/actql/source_value" @source,
+  "actql/actql/value_contract",
+} for "wbtest"
