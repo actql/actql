@@ -982,6 +982,61 @@ if (process.argv[2] === 'read-committed-source-update') {
     await assertNoLegacyModelDatabases(directory);
   });
 
+  test('revoking Salesforce commit after a partial apply refuses the same Run without another write', async t => {
+    const firstId = 'a00000000000001';
+    const fixture = await holdAdoptedSalesforceUpdate(t, 'salesforce-partial-apply-current-account');
+    const {directory, held, hostInput, open, org, run, submissionRef, writes} = fixture;
+    const signed = await stopAfterApproval(fixture);
+    const mark = join(dirname(directory), 'partial-apply-account.lease-expiry');
+    await stopAtUpdateReceipt('https', {host: hostInput, ref: run.ref, at: 'typed-receipt', mark});
+    const patches = () => writes().map(({method, path, body}) => [method, path, body]);
+    const expected = [['PATCH', `/services/data/v62.0/sobjects/${resource}/${firstId}`,
+      JSON.stringify({Name: firstId})]];
+    assert.deepEqual(patches(), expected);
+    assert.deepEqual(org.records()!.map(({Name}) => Name), [firstId, 'record-2', 'record-3']);
+
+    const account = JSON.parse(await readFile(hostInput.accountPath, 'utf8'));
+    const commit = account.entries.find((entry: {entry_id: string}) => entry.entry_id === 'salesforce-update');
+    assert.equal(commit?.outcome, 'delegate');
+    commit.outcome = 'deny';
+    const accountPath = join(directory, 'current-account.json');
+    await writeFile(accountPath, canonicalJson(account), {mode: 0o600});
+    const current = {...hostInput, accountPath};
+    const expiry = Number(await readFile(mark, 'utf8'));
+    t.mock.timers.enable({apis: ['Date'], now: expiry + 1});
+
+    const traffic = org.seen.length;
+    const resumed = await open('https', current);
+    const original = await resumed.client.attach(run.ref);
+    assert.deepEqual(original.ref, run.ref);
+    const reconciled = await original.reconcile({signal: AbortSignal.timeout(12_000)});
+    const state = await original.status();
+    assert.equal(org.seen.length, traffic);
+    assert.deepEqual(patches(), expected);
+    assert.deepEqual(org.records()!.map(({Name}) => Name), [firstId, 'record-2', 'record-3']);
+    assert.deepEqual(reconciled, state);
+    assert.equal(state.run_id, held.run_id);
+    assert.equal(state.status, 'failed');
+    assert.equal(state.terminal_error?.code, 'ACTQL_E_RESUME_REVALIDATION_FAILED');
+    assert.equal(state.control?.physical_stop, 'confirmed');
+    assert.equal(state.result_available, false);
+    await assert.rejects(original.result('answer').all());
+    await resumed.close();
+
+    const afterRefusal = org.seen.length;
+    const cold = await open('https', current);
+    const found = await cold.client.lookupSubmission(submissionRef);
+    assert.equal(found.kind, 'ready');
+    assert.deepEqual(found.admission.ref, run.ref);
+    const restored = await cold.client.attach(run.ref);
+    assert.deepEqual(await restored.status(), state);
+    assert.deepEqual(await restored.reconcile(), state);
+    await assert.rejects(restored.result('answer').all());
+    assert.deepEqual((await cold.client.resolveCheckpoints(signed)).results.map(result => result.status), ['duplicate']);
+    await cold.close();
+    assert.equal(org.seen.length, afterRefusal);
+  });
+
   for (const boundary of ['capture', 'preview'] as const) {
     test(`a Salesforce Source-backed UPDATE ${boundary} failure leaves no answerable checkpoint`, async t => {
       const fixture = await installAdoptedSalesforceUpdate(t, {withSource: true,

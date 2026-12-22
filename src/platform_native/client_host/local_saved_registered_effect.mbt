@@ -340,11 +340,9 @@ async fn[Cause] NativeLocalSavedEffectFileWork::check_registered_effect(
     .map(value => Some(value))
     .map_err(issue => SavedEffectAnswerResume(issue))
   }
-  // The unsent terminal writer closes only an unstarted Set. Once a row was
-  // attempted, keep the existing receipt path and check mutation grants per row.
-  if continuation.configured_effect_account is Some(_) &&
-    continuation.record.checkpoint is Some(checkpoint) &&
-    checkpoint.effect_ledger.is_empty() {
+  // Check current Effect authority before provider reads, including when
+  // the original Set already owns definite receipts or an uncertain dispatch.
+  if continuation.configured_effect_account is Some(_) {
     match
       continuation.with_approved_effect_read(
         () => {
@@ -811,27 +809,37 @@ fn NativeLocalEffectResumeOriginal::retain_registered_effect_unknown(
   rows : Array[NativeRegisteredEffectHttpRow],
 ) -> Result[NativeClientSavedRunState, NativeLocalInitialHostAttestationIssue] {
   self.retain_registered_effect_terminal(controlled, (checkpoint, _, now) => {
-    guard checkpoint.resume_intent is Some(intent) &&
-      @values.epoch_milliseconds_timestamp(now) is Some(at) &&
-      rows
-      .iter()
-      .any(row => {
-        checkpoint.effect_ledger
-        .rev_iter()
-        .find_first(entry => entry.dispatch_key_cid == row.dispatch_key_cid)
-        is Some(head) &&
-        head.canonical_request_cid == row.request_cid &&
-        head.state is @effect.Unknown
-      }) else {
-      return Err(CustodyLost)
-    }
-    @host.complete_unpublished_effect_checkpoint(
-      {
-        ..checkpoint,
-        resume_intent: Some({ ..intent, state: @checkpoint.ResumeCompleted, }),
-      },
-      at,
-      [effect_id],
-    ).map_err(_ => Checkpoint(InvalidMaterial))
+    registered_effect_unknown_successor(checkpoint, now, effect_id, rows)
   })
+}
+
+///|
+fn registered_effect_unknown_successor(
+  checkpoint : NativeClientCheckpointRecord,
+  now : Int64,
+  effect_id : String,
+  rows : Array[NativeRegisteredEffectHttpRow],
+) -> Result[NativeClientCheckpointRecord, NativeClientRunJournalIssue] {
+  guard checkpoint.resume_intent is Some(intent) &&
+    @values.epoch_milliseconds_timestamp(now) is Some(at) &&
+    rows
+    .iter()
+    .any(row => {
+      checkpoint.effect_ledger
+      .rev_iter()
+      .find_first(entry => entry.dispatch_key_cid == row.dispatch_key_cid)
+      is Some(head) &&
+      head.canonical_request_cid == row.request_cid &&
+      head.state is @effect.Unknown
+    }) else {
+    return Err(CustodyLost)
+  }
+  @host.complete_unpublished_effect_checkpoint(
+    {
+      ..checkpoint,
+      resume_intent: Some({ ..intent, state: @checkpoint.ResumeCompleted, }),
+    },
+    at,
+    [effect_id],
+  ).map_err(_ => Checkpoint(InvalidMaterial))
 }
