@@ -175,3 +175,124 @@ test "SDK Product retains its initial Account through one Journal and a cold Rea
   assert_eq(account_cids.length(), 2)
   assert_eq(account_cids[0], account_cids[1])
 }
+
+///|
+#cfg(target="js")
+test "SDK Product refuses the oversized selected Source before transferring adoption ownership" {
+  let (path, root_opening, custody) = product_staging_test_roots()
+  let parent = local_adoption_open_private_root(path, custody, root_opening~).unwrap()
+  parent.create_directory("source").unwrap() |> ignore
+  let source = local_adoption_open_child(parent, "source", custody).unwrap()
+  let source_file = "source-installation.json"
+  let site_file = "site.json"
+  let operator : Json = {
+    "version": "actql-config/0.1",
+    "account_config": "account.json",
+    "native": {
+      "check_environment": {
+        "file": "environment.json",
+        "evidence_bundle_cid": "environment",
+      },
+      "local": {
+        "account_id": "operator",
+        "principal": "operator",
+        "connection": "cli",
+        "state_parent": Json::string(path),
+        "state_name": "state",
+        "managed_root": Json::string(path),
+        "sqlite_library": "/runtime/libsqlite3",
+        "signature_library": "/runtime/libcrypto",
+        "submission_ttl_ms": 60000,
+        "journal_record_limit": 8,
+        "journal_snapshot_bytes": 8388608,
+        "installation_files": [
+          Json::string(site_file),
+          Json::string(source_file),
+        ],
+        "source_file": Json::string(source_file),
+      },
+    },
+  }
+  let config = @utf8.encode(operator.stringify())
+  local_adoption_write(source, "config.json", config).unwrap() |> ignore
+  let source_body : Json = {
+    "version": "actql-config/0.1",
+    "native": {
+      "source": {
+        "kind": "https_site",
+        "site_file": Json::string(site_file),
+        "profile_wire": "{}",
+      },
+    },
+  }
+  let text = source_body.stringify()
+  let limit = 65536
+  let bounded = text + " ".repeat(limit - @utf8.encode(text).length())
+  let exact = @utf8.encode(bounded)
+  let generation = local_adoption_write(source, source_file, exact).unwrap()
+
+  let resources = open_fixed_test_read_resources()
+  let (host, read, pair) = resources.originals().unwrap()
+  let database_opens = Ref(0)
+  let account_reads = Ref(0)
+  let adoption = Ref(None)
+  let opening = prepare_native_local_retained_product_opening(
+    path,
+    4096,
+    host,
+    pair,
+    read,
+    epoch_test_crypto(),
+    0L,
+    journal_open=(filename, fresh, limits) => {
+      database_opens.val += 1
+      @local_journal.open_host_journal(filename, fresh, limits)
+    },
+    root_primitives=@node_filesystem.node_local_filesystem(),
+    shared=true,
+  )
+  opening.acquisition.parent = Some(parent)
+  opening.acquisition.source_root = Some(source)
+  defer close_original_local_host(
+    () => (Some(opening), adoption.val),
+    () => None,
+    Some(resources),
+    issue => issue,
+  ).unwrap()
+
+  let selected = opening.resources
+    .stage(@arena.HostRead, () => {
+      opening.select_operator_adoption("config.json", path, None)
+    })
+    .unwrap()
+  let original = selected.source.unwrap()
+  assert_eq(original.original_configuration(), (source_file, exact))
+  assert_true(original.site_file_is_selected([site_file]))
+  source.reclaim_generation(source_file, generation).unwrap()
+  let over = @utf8.encode(bounded + " ")
+  let over_generation = local_adoption_write(source, source_file, over).unwrap()
+  assert_eq(over_generation.size, limit.to_int64() + 1L)
+
+  // Start at the retained Operator role. The opening must reselect the
+  // physical Source before it can transfer a live adoption to the SDK.
+  opening.settings = Some((config, @host.OperatorProduct("config.json"), ""))
+  assert_true(
+    opening.open_sdk_journal(
+      _ => {
+        account_reads.val += 1
+        0
+      },
+      value => adoption.val = Some(value),
+      operator_home=path,
+    )
+    is Err(AdoptionOriginal(ConfigurationLimit)),
+  )
+  assert_true(adoption.val is None && opening.operator_source is None)
+  assert_eq(database_opens.val, 0)
+  assert_eq(account_reads.val, 0)
+  assert_eq(parent.inspect_directory("state").unwrap(), None)
+  assert_eq(
+    source.inspect_generation(source_file).unwrap(),
+    Some(over_generation),
+  )
+}
