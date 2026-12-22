@@ -161,7 +161,8 @@ test "Native first start retains a committed Debug park after reservation and re
         if rechecks.val == 2 {
           let before = independent.read("client_runs", key).unwrap()
           let run = read_run_record(before).unwrap()
-          guard run.dispatch_reserved && !run.physical_start_claimed &&
+          guard run.dispatch_reserved &&
+            !run.physical_start_claimed &&
             run.debug_park is None else {
             abort("Expected the original dispatch reservation")
           }
@@ -172,15 +173,18 @@ test "Native first start retains a committed Debug park after reservation and re
           let wire = @utf8.decode(before.body) catch {
             _ => abort("Expected the canonical Run row")
           }
-          let body = @utf8.encode(wire.replace(
-            old="\"dispatch_reserved\":true",
-            new="\"debug_park\":" + park + ",\"dispatch_reserved\":true",
-          ))
+          let body = @utf8.encode(
+            wire.replace(
+              old="\"dispatch_reserved\":true",
+              new="\"debug_park\":" + park + ",\"dispatch_reserved\":true",
+            ),
+          )
           let revision = independent
             .compare_exchange("client_runs", key, before.revision, body)
             .unwrap()
           let row = independent.read("client_runs", key).unwrap()
-          guard row.revision == revision && row.body == body &&
+          guard row.revision == revision &&
+            row.body == body &&
             read_run_record(row) is Ok({ debug_park: Some(_), .. }) else {
             abort("Expected a committed canonical Debug park")
           }

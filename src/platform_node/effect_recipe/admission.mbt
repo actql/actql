@@ -564,7 +564,11 @@ fn admit_effect_recipe_credentials(
     let operations = if per_row { rows } else { members }
     admitted.push({
       phase,
-      slot: if named { Some(slot_name) } else { None },
+      slot: if named {
+        Some(slot_name)
+      } else {
+        None
+      },
       operation: operations.at(index).property("operation").string(),
       has_response_extent: !extent.is_undefined(),
       projection,
@@ -831,11 +835,13 @@ fn admit_installed_effect_recipe(
   let catalog_constructors = match (capture, recovery, request) {
     (Some(capture), Some(recovery), Some(request)) if recovery.has_input_extent &&
       physical.is_undefined() =>
-      Some((
-        members.at(capture.index).property("operation").string(),
-        members.at(recovery.index).property("operation").string(),
-        rows.at(request.index).property("operation").string(),
-      ))
+      Some(
+        (
+          members.at(capture.index).property("operation").string(),
+          members.at(recovery.index).property("operation").string(),
+          rows.at(request.index).property("operation").string(),
+        ),
+      )
     _ => None
   }
   admitted_effect_recipe_result(projection, {
