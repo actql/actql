@@ -84,11 +84,19 @@ fn LocalJournalSqlite::close_checked(
 }
 
 ///|
+// Observe the original Node handle. An unavailable observation is not a
+// close acknowledgement.
+#cfg(target="js")
+extern "js" fn node_local_journal_is_closed(
+  database : @sqlite.Database,
+) -> Bool = "database => database.db?.isOpen === false"
+
+///|
 #cfg(target="js")
 fn close_original_journal_sqlite(
   database : @sqlite.Database,
 ) -> Result[Unit, LocalJournalSqliteIssue] {
-  if @binding.node_local_journal_is_closed(database) {
+  if node_local_journal_is_closed(database) {
     return Ok(())
   }
   database.close()

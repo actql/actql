@@ -31,11 +31,3 @@ pub fn open_local_journal(path : String) -> @sqlite.Database? {
   uri.write_string("?mode=rw")
   @sqlite.Database::open(uri.to_string())
 }
-
-///|
-/// Observe the same DatabaseSync's close state in the pinned Node binding.
-/// A missing physical observation does not acknowledge close.
-#cfg(target="js")
-pub extern "js" fn node_local_journal_is_closed(
-  database : @sqlite.Database,
-) -> Bool = "database => database.db?.isOpen === false"
