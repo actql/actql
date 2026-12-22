@@ -496,7 +496,7 @@ test('uneven GitHub pages stop at a refused execution reservation without anothe
   // retained capacity. The public receipt confirms the stopped, unpublished Run.
   assert.equal(state.terminal_error?.code, 'ACTQL_E_UNPUBLISHED_RUN');
   assert.equal(state.control?.physical_stop, 'confirmed');
-  await assert.rejects(run.result('issues').all(), {code: 'ResultAccessDenied'});
+  await assert.rejects(run.result('issues').all(), {code: 'ResultUnavailable', rowsYielded: 0});
   assert.equal(listings(setup.api).length, 1);
   const attaching = await client.startSource(program, {format: 'json', submissionRef});
   assert.deepEqual(attaching.ref, run.ref);
@@ -888,7 +888,7 @@ test('retained row source admits its exact row ceiling and refuses one more',
     assert.equal(excessState.result_available, false);
     assert.equal(excessState.result_availability.issues.state, 'unavailable');
     await assert.rejects(excess.result('issues').all(),
-      {code: 'ResultAccessDenied'});
+      {code: 'ResultUnavailable', rowsYielded: 0});
     assert.equal(listings(setup.api).length, beforeExtra + 2);
     assert.deepEqual(await carrierSnapshots(setup.root), []);
     const requests = setup.api.seen().length;
@@ -1753,7 +1753,7 @@ testAdopted('retained row source does not publish after a later page fails',
     const saved = await reopened.client.attach(run.ref);
     assert.deepEqual(saved.ref, run.ref);
     assert.deepEqual(await saved.status(), state);
-    await assert.rejects(saved.result('issues').all(), {code: 'ResultAccessDenied'});
+    await assert.rejects(saved.result('issues').all(), {code: 'ResultUnavailable', rowsYielded: 0});
     assert.equal(setup.api.seen().length, requests);
   });
 
@@ -1975,7 +1975,7 @@ testAdopted('a parser-refused GitHub raw response remains charged without a Resu
   const state = await run.wait();
   assert.equal(state.status, 'failed', JSON.stringify(state));
   assert.equal(state.result_available, false);
-  await assert.rejects(run.result('joined').all(), {code: 'ResultAccessDenied'});
+    await assert.rejects(run.result('joined').all(), {code: 'ResultUnavailable', rowsYielded: 0});
   await client.close();
   await close();
   // The RowRun whitebox verifies parser refusal cannot complete a capture.
@@ -2004,7 +2004,7 @@ testAdopted('an adopted Run charges a malformed GitHub response and publishes no
   const state = await run.wait();
   assert.equal(state.status, 'failed', JSON.stringify(state));
   assert.equal(state.result_available, false);
-  await assert.rejects(run.result('issues').all(), {code: 'ResultAccessDenied'});
+    await assert.rejects(run.result('issues').all(), {code: 'ResultUnavailable', rowsYielded: 0});
   await client.close();
   await close();
   assert.equal(observations.length, 1);
