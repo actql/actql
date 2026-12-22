@@ -505,22 +505,6 @@ try {
       ],
       accountConfigurationWire: modelApprovalAccount}));
   }
-  const alternateSource = JSON.parse(await readFile(join(root,
-    'source.json'), 'utf8'));
-  alternateSource.accountConfigurationWire = canonicalJson({
-    ...JSON.parse(alternateSource.accountConfigurationWire),
-    account_id: 'changed-source-account',
-  });
-  await writeFile(join(root, 'source-foreign.json'),
-    JSON.stringify(alternateSource));
-  const alternateEffect = JSON.parse(await readFile(join(root,
-    'effect.json'), 'utf8'));
-  alternateEffect.accountConfigurationWire = canonicalJson({
-    ...JSON.parse(alternateEffect.accountConfigurationWire),
-    account_id: 'changed-effect-account',
-  });
-  await writeFile(join(root, 'effect-foreign.json'),
-    JSON.stringify(alternateEffect));
   const targetReadAccount = canonicalJson({...JSON.parse(effectAccount), entries:
     JSON.parse(effectAccount).entries.map((entry: {entry_id: string; outcome: string}) => entry.entry_id === 'target-read'
       ? {...entry, outcome: 'delegate'} : entry)});
@@ -1022,25 +1006,6 @@ try {
   } else if (step === 'immediate-seed-root') {
     assert.equal(installation.effectProfilePath, undefined);
     console.log('combined-root-ready');
-  } else if (step === 'identity') {
-    const installation = {
-      directory: process.env.ACTQL_LOCAL_STATE_DIR,
-      sourceProfilePath: process.env.ACTQL_LOCAL_SOURCE_PROFILE,
-      effectProfilePath: process.env.ACTQL_LOCAL_EFFECT_PROFILE,
-      authorization,
-    };
-    const same = await connect({mode: 'local', owner: 'local',
-      durability: 'durable', installation: {...installation}});
-    await same.close();
-    for (const changed of [{sourceProfilePath: resolve(
-      'source-foreign.json')}, {effectProfilePath: resolve(
-      'effect-foreign.json')}]) {
-      await assert.rejects(connect({mode: 'local', owner: 'local',
-        durability: 'durable', installation: {...installation,
-          ...changed}}),
-      {name: 'TypeError', message: 'InstalledHostConfigurationMismatch'});
-    }
-    console.log('identity-refused');
   } else if (step === 'submit' || step === 'immediate-submit' || step === 'commit-refusal-submit') {
     const denied = step === 'commit-refusal-submit';
     const immediate = step === 'immediate-submit';
@@ -1788,10 +1753,47 @@ try {
     break acceptance;
   }
   if (!immediateAfterApprovalOnly) {
+  await writeFile(join(root, 'effect-original-identity.mjs'), `
+import assert from 'node:assert/strict';
+import {readFile, writeFile} from 'node:fs/promises';
+import {join} from 'node:path';
+import {connect} from '@actql/node';
+import {canonicalJson} from '@actql/sdk/host-port';
+const directory = process.env.ACTQL_LOCAL_STATE_DIR;
+const source = join(directory, 'source');
+const openOriginal = () => connect({mode: 'local', owner: 'local', durability: 'durable',
+  installation: {directory}});
+await (await openOriginal()).close();
+const configPath = join(source, 'config.json');
+const configOriginal = await readFile(configPath);
+const config = JSON.parse(configOriginal);
+const selectedSource = JSON.parse(config.native.source.profile_wire);
+const effectPath = join(source, config.native.local.effect_http_installation.profile_file);
+const effectOriginal = await readFile(effectPath);
+const selectedEffect = JSON.parse(effectOriginal);
+for (const profile of [selectedSource, selectedEffect]) {
+  const account = JSON.parse(profile.accountConfigurationWire);
+  account.account_id += '-foreign';
+  profile.accountConfigurationWire = canonicalJson(account);
+}
+config.native.source.profile_wire = JSON.stringify(selectedSource);
+for (const [path, original, foreign] of [
+  [configPath, configOriginal, canonicalJson(config)],
+  [effectPath, effectOriginal, canonicalJson(selectedEffect)],
+]) {
+  try {
+    await writeFile(path, foreign);
+    await assert.rejects(openOriginal(), {code: 'LocalHostOpeningUnavailable'});
+  } finally {await writeFile(path, original);}
+  await (await openOriginal()).close();
+}
+console.log('identity-refused');
+`);
   const beforeIdentity = server.seen.length;
-  assert.equal((await runChild('effect-run.mjs', effectEnvironment,
+  assert.equal((await runChild('effect-original-identity.mjs', coinstalledEnvironment,
     ['identity'])).trim(), 'identity-refused');
-  assert.equal(server.seen.length, beforeIdentity);
+  assert.equal(server.seen.length, beforeIdentity, 'changing either adopted original makes no Salesforce request');
+  console.log('packed Salesforce refused the changed Source and Effect originals without provider I/O');
   assert.equal((await runChild('effect-run.mjs', effectEnvironment,
     ['submit'])).trim(), 'held');
   assert.equal(server.seen.filter(item => item.method === 'PATCH').length, 0);
