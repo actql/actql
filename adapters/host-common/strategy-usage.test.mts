@@ -6,7 +6,7 @@ import {runInstalledStrategy} from './strategy.mjs';
 import {createExecutionSiteControlFixture} from './execution-site-control.fixture.mjs';
 import type {ExecutionSiteHostCleanup} from './execution-sites.mjs';
 
-const moon = await import(new URL('../../_build/js/release/build/actql/actql/connectors_builtin_node/connectors_builtin_node.js',
+const moon = await import(new URL('../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js',
   import.meta.url).href) as {strategyHostOpenCleanup(): ExecutionSiteHostCleanup};
 
 const camel = (name: typeof ledgerUsageFields[number]['name']) =>
