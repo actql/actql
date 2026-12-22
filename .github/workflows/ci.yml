@@ -2741,7 +2741,7 @@ jobs:
         env:
           ACTQL_TEST_NATIVE_LOCAL_CLI: ${{ runner.temp }}/client-native-local/actql-native-client
         run: >-
-          node --test --test-concurrency=1
+          node --max-old-space-size=6144 --test --test-concurrency=1
           adapters/connectors/salesforce/test/adopted-salesforce-effect-rejection.test.mjs
           adapters/connectors/salesforce/test/adopted-salesforce-upsert.test.mjs
           adapters/host-node/adopted-host-fenced-close.test.mjs
