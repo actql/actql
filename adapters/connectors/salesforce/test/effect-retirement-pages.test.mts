@@ -50,7 +50,7 @@ for (const [name, failedPage] of [
       delete probe.beforeSource;
       delete probe.beforeCapture;
     });
-    const {effectProgram} = await import('./installed-salesforce-effect.fixture.mjs');
+    const {effectProgram} = await import('./installed-salesforce-provider.fixture.mjs');
     const {readComputeEffectInstallation, waitFor} = await import('./read-compute-effect.fixture.mjs');
     const pageSize = 16;
     const records = Array.from({length: 2 * pageSize + 1}, (_, index) => ({

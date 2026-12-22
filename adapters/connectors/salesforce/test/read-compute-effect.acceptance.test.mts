@@ -12,7 +12,7 @@ import {readFile, readdir} from 'node:fs/promises';
 import {join} from 'node:path';
 import test, {type TestContext} from 'node:test';
 import type {RunReference, RunState} from '../../../../packages/sdk/index.mjs';
-import {effectProgram} from './installed-salesforce-effect.fixture.mjs';
+import {effectProgram} from './installed-salesforce-provider.fixture.mjs';
 import {approveHeldSet, expectedOrgAfterSuccess,
   readComputeEffectInstallation, submitReadComputeEffect, waitFor} from
   './read-compute-effect.fixture.mjs';

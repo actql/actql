@@ -49,7 +49,7 @@ test('Host close waits for the published Run state reader without resending the 
     let effectProgram;
     try {
       fixtures = await import('../connectors/salesforce/test/read-compute-effect.fixture.mjs');
-      ({effectProgram} = await import('../connectors/salesforce/test/installed-salesforce-effect.fixture.mjs'));
+      ({effectProgram} = await import('../connectors/salesforce/test/installed-salesforce-provider.fixture.mjs'));
     } finally {
       hook.deregister();
       delete fixtureGlobals[fixtureKey];

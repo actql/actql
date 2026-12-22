@@ -17,7 +17,7 @@ import test, {type TestContext} from 'node:test';
 import type {RunReference, RunState, SubmissionOutcome} from '../../../../packages/sdk/index.mjs';
 import type {createInstalledHostShutdown} from '../../../host-node/installed-host-cleanup.mjs';
 import {getSubmissionOutcome, signCheckpointAnswer} from '../../../../packages/sdk/index.mjs';
-import {effectProgram} from './installed-salesforce-effect.fixture.mjs';
+import {effectProgram} from './installed-salesforce-provider.fixture.mjs';
 import {numberText} from './salesforce-effect-site.fixture.mjs';
 import {approveHeldSet, readComputeEffectInstallation, signer, waitFor} from
   './read-compute-effect.fixture.mjs';

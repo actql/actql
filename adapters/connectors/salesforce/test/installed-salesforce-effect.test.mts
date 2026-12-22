@@ -7,9 +7,9 @@ import {fileURLToPath} from 'node:url';
 import test, {type TestContext} from 'node:test';
 import './effect-target-read-inventory.test.mjs';
 import '../../../host-node/installed-row-json.test.mjs';
-import {accountConfiguration, effectProgram, installedEffect, installedSalesforceValues,
-  openSalesforceValuesHost, recordEntry} from './installed-salesforce-effect.fixture.mjs';
-import {temporalEffect, updateProgram} from './installed-salesforce-provider.fixture.mjs';
+import {openSalesforceValuesHost} from './installed-salesforce-effect.fixture.mjs';
+import {accountConfiguration, effectProgram, installedEffect, installedSalesforceValues, recordEntry,
+  temporalEffect, updateProgram} from './installed-salesforce-provider.fixture.mjs';
 
 type Installation = Awaited<ReturnType<typeof installedEffect>>;
 type InputOptions = Parameters<typeof installedEffect>[1];

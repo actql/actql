@@ -7,8 +7,9 @@ import {DatabaseSync} from 'node:sqlite';
 import test, {type TestContext} from 'node:test';
 import type {RunReference} from '../../../../packages/sdk/index.mjs';
 import type {LeaseFixtureInput} from './installed-salesforce-effect-lease.child.mjs';
-import {accountConfiguration, effectProgram, installedSalesforceValues, openSalesforceValuesHost, recordEntry} from
-  './installed-salesforce-effect.fixture.mjs';
+import {openSalesforceValuesHost} from './installed-salesforce-effect.fixture.mjs';
+import {accountConfiguration, effectProgram, installedSalesforceValues, recordEntry}
+  from './installed-salesforce-provider.fixture.mjs';
 import {localSqliteCombinedFormat} from '../../../store-local/local-sqlite-format.generated.mjs';
 
 function effectJournal(root: string) {

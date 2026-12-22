@@ -3,6 +3,8 @@ import {generateKeyPairSync, sign} from 'node:crypto';
 import {registerHooks} from 'node:module';
 import test from 'node:test';
 import {setTimeout as delay} from 'node:timers/promises';
+import {installedSalesforceValues, accountConfiguration, recordEntry, effectProgram}
+  from './installed-salesforce-provider.fixture.mjs';
 
 const ports = {
   target: ['effect-target-read-continuation', 'effectTargetReadContinuation'],
@@ -122,9 +124,9 @@ const hook = registerHooks({resolve(specifier, context, next) {
     : context.parentURL === fixtureUrl && resolved.url === siteUrl ? captureObserver : undefined;
   return replacement === undefined ? resolved : {url: replacement, shortCircuit: true};
 }});
-let fixture: typeof import('./installed-salesforce-effect.fixture.mjs');
+let openSalesforceValuesHost: typeof import('./installed-salesforce-effect.fixture.mjs').openSalesforceValuesHost;
 try {
-  fixture = await import('./installed-salesforce-effect.fixture.mjs');
+  ({openSalesforceValuesHost} = await import('./installed-salesforce-effect.fixture.mjs'));
 } finally {
   hook.deregister();
 }
@@ -143,7 +145,6 @@ async function until<T>(read: () => Promise<T | undefined>, message: string): Pr
 for (const boundary of ['target', 'commit', 'compute'] as const) {
   test(`the HTTPS Host keeps the original ${boundary} owner through failed cleanup and cold Effect recovery`,
     {timeout: 40_000}, async t => {
-      const {installedSalesforceValues, accountConfiguration, recordEntry, effectProgram, openSalesforceValuesHost} = fixture;
       const installed = await installedSalesforceValues(t, {
         writes: [{resource: 'Test_Record__c', kind: 'update', fields: ['Name']}],
       });

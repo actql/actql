@@ -64,7 +64,7 @@ probe.selected = () => reconciliationProbe?.selected();
 probe.beforeReconcile = () => reconciliationProbe?.beforeReconcile();
 const {approveHeldSet, readComputeEffectInstallation, waitFor} =
   await import('../connectors/salesforce/test/read-compute-effect.fixture.mjs');
-const {effectProgram} = await import('../connectors/salesforce/test/installed-salesforce-effect.fixture.mjs');
+const {effectProgram} = await import('../connectors/salesforce/test/installed-salesforce-provider.fixture.mjs');
 test.after(() => hooks.deregister());
 
 test('Effect publication keeps Store exceptions and issues no receipt while waiting', async () => {

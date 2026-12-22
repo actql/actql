@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {setTimeout as delay} from 'node:timers/promises';
-import {effectProgram} from './installed-salesforce-effect.fixture.mjs';
+import {effectProgram} from './installed-salesforce-provider.fixture.mjs';
 import {readComputeEffectInstallation, signer, waitFor} from './read-compute-effect.fixture.mjs';
 
 test('Host restart resumes every approved Effect across checkpoint pages',

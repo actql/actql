@@ -27,7 +27,7 @@ import {createInstalledEffectSite} from
 import {salesforceEffectSiteHooks} from
   '../host/installed-salesforce-effect-hooks.mjs';
 import {effectProgram, installedEffect} from
-  './installed-salesforce-effect.fixture.mjs';
+  './installed-salesforce-provider.fixture.mjs';
 import type {createAuthorizationGate} from '../../../host-common/authorization-gate.mjs';
 import {createHostObservationConnection} from '../../../host-common/observation.mjs';
 import {assertNoLegacyModelDatabases, observeLegacyModelDatabaseOpens} from

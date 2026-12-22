@@ -4,8 +4,8 @@ import {realpathSync} from 'node:fs';
 import {join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import {setTimeout as delay} from 'node:timers/promises';
-import {openSalesforceValuesHost, loadSalesforceValuesInWorker,
-  type effectProgram} from './installed-salesforce-effect.fixture.mjs';
+import {openSalesforceValuesHost} from './installed-salesforce-effect.fixture.mjs';
+import {loadSalesforceValuesInWorker, type effectProgram} from './installed-salesforce-provider.fixture.mjs';
 import {localSqliteCombinedFormat} from '../../../store-local/local-sqlite-format.generated.mjs';
 
 export type LeaseFixtureInput = {

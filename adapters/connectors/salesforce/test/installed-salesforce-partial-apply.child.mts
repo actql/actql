@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import {createPrivateKey, createPublicKey, sign} from 'node:crypto';
 import {setTimeout as delay} from 'node:timers/promises';
-import {openSalesforceValuesHost, loadSalesforceValuesInWorker,
-  type effectProgram} from './installed-salesforce-effect.fixture.mjs';
+import {openSalesforceValuesHost} from './installed-salesforce-effect.fixture.mjs';
+import {loadSalesforceValuesInWorker, type effectProgram} from './installed-salesforce-provider.fixture.mjs';
 
 export type PartialApplyInput = {
   installation: Parameters<typeof loadSalesforceValuesInWorker>[0];

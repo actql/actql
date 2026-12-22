@@ -87,8 +87,9 @@ mock.module(driverUrl, {namedExports: {...realDriver,
     }
     throw new Error(`Unknown scenario ${scenario}`);
   }}});
-const {effectProgram, installedSalesforceValues, openSalesforceValuesHost, recordEntry} = await import(
-  './installed-salesforce-effect.fixture.mjs');
+const {openSalesforceValuesHost} = await import('./installed-salesforce-effect.fixture.mjs');
+const {effectProgram, installedSalesforceValues, recordEntry} = await import(
+  './installed-salesforce-provider.fixture.mjs');
 type Installation = Awaited<ReturnType<typeof installedSalesforceValues>>;
 const writesOf = (org: Installation['org']) => org.seen.filter(item => item.method === 'PATCH' ||
   item.method === 'POST');

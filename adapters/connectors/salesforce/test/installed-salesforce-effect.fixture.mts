@@ -17,9 +17,6 @@ import {fixtureCertificates} from '../../../site-node/https-exchange-fixture.mjs
 import {salesforceEffectSiteHooks} from '../host/installed-salesforce-effect-hooks.mjs';
 import type {effectProgram, ValuesInstallation} from './installed-salesforce-provider.fixture.mjs';
 
-export {accountConfiguration, effectProgram, installedEffect, installedSalesforceValues,
-  loadSalesforceValuesInWorker, moon, recordEntry, salesforceMoon} from './installed-salesforce-provider.fixture.mjs';
-
 type EffectSiteOptions = Parameters<typeof createInstalledEffectSite>[0];
 type CaptureHook = Parameters<typeof salesforceEffectSiteHooks>[0];
 type PhysicalWrite = Parameters<Parameters<RunJournalRowDispatch>[0]['project']>[0];

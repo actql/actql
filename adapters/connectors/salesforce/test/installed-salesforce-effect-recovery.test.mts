@@ -11,8 +11,9 @@ import {setTimeout as delay} from 'node:timers/promises';
 import {fileURLToPath} from 'node:url';
 import {localSqliteCombinedFormat} from '../../../store-local/local-sqlite-format.generated.mjs';
 import type {PartialApplyInput} from './installed-salesforce-partial-apply.child.mjs';
-import {accountConfiguration, effectProgram, installedSalesforceValues,
-  openSalesforceValuesHost, recordEntry} from './installed-salesforce-effect.fixture.mjs';
+import {openSalesforceValuesHost} from './installed-salesforce-effect.fixture.mjs';
+import {accountConfiguration, effectProgram, installedSalesforceValues, recordEntry}
+  from './installed-salesforce-provider.fixture.mjs';
 
 type Installation = Awaited<ReturnType<typeof installedSalesforceValues>>;
 type Host = Awaited<ReturnType<typeof openSalesforceValuesHost>>;

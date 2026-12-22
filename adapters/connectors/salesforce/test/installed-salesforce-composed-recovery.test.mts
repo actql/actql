@@ -76,7 +76,7 @@ const hooks = registerHooks({resolve(specifier, context, next) {
 const {openInstalledRemoteHttpHost} = await import('../../../host-node/embedded-local.mjs');
 const {publishInstalledEffect} = await import('../../../host-node/installed-effect.mjs');
 const {accountConfiguration, effectProgram, installedEffect, recordEntry} =
-  await import('./installed-salesforce-effect.fixture.mjs');
+  await import('./installed-salesforce-provider.fixture.mjs');
 const {installedEffectResumeLeaseMs} = await import('../../../host-node/installed-effect-site.mjs');
 
 const owner = userInfo().username;

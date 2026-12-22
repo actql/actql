@@ -1172,7 +1172,7 @@ test('coinstalled Source denial leaves an independent Salesforce Effect recovera
       return true;
     });
     assert.equal(setup.org.seen.length, beforeStart, 'the denied Source performs no provider I/O');
-    const {effectProgram} = await import('./installed-salesforce-effect.fixture.mjs');
+    const {effectProgram} = await import('./installed-salesforce-provider.fixture.mjs');
     const effectDocument = effectProgram({save: {update: {
       target: `connector://crm-main/Test_Record__c`,
       mapping: mapping.mappingRef, from: {result: 'rows'}, id: 'id',
