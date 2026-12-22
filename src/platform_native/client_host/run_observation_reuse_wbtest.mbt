@@ -160,7 +160,7 @@ test "returned Source uses the recorded cancellation after the original start" {
 }
 
 ///|
-test "returned Source can retain its terminal after the first journal write is refused" {
+test "Source failure waits for the same physical close before retrying its terminal write" {
   let name = "returned-source-terminal-write-refusal"
   let (database, journal, request, _, compiled, _, reference) = run_observation_reuse_fixture(
     name,
@@ -217,9 +217,62 @@ test "returned Source can retain its terminal after the first journal write is r
       reads~,
     )
   }
-  assert_true(observe() is Ok(Failed))
+  let resident = NativeLocalResidentSourceRun::new()
+  let file = NativeLocalFileRun::new()
+  let stop_confirmed = Ref(false)
+  let close_attempts = Ref(0)
+  let original = @remote_output.prepare_native_remote_standard_input_failure(
+    "source-read-failed",
+    () => {
+      close_attempts.val += 1
+      stop_confirmed.val
+    },
+  ).unwrap()
+  resident.opening_failure = Some(original)
+  let returned = Ref(false)
+  let finish = (operation : NativeClientJournalOperationAccess) => {
+    if close_original_local_run_work(
+        resident,
+        file,
+        None,
+        None,
+        () => (),
+        () => (),
+        () => Ok(()),
+        _ => {
+          returned.val = true
+          Ok(())
+        },
+        (),
+      )
+      is Err(_) {
+      Ok(None)
+    } else {
+      retain(operation).map(saved => Some(saved))
+    }
+  }
+  for pending_attempt in 1..<=2 {
+    assert_true(finish(operations) is Ok(None))
+    assert_eq(close_attempts.val, pending_attempt)
+    assert_false(returned.val)
+    assert_true(physical_equal(resident.opening_failure.unwrap(), original))
+    assert_true(
+      @remote_output.native_remote_standard_input_failure_cleanup_pending(
+        original,
+      ),
+    )
+    assert_true(
+      journal.retained_submission(reference).unwrap().unwrap().run_state_original
+      is None,
+    )
+    assert_eq(
+      journal.retained(request).unwrap().unwrap().revision,
+      start.observed_revision,
+    )
+  }
+  stop_confirmed.val = true
   assert_true(
-    retain({
+    finish({
       ..operations,
       compare_exchange: (_, _, _, _) => Err(@sqlite.Collision),
     })
@@ -229,8 +282,17 @@ test "returned Source can retain its terminal after the first journal write is r
     journal.retained_submission(reference).unwrap().unwrap().run_state_original
     is None,
   )
+  assert_true(returned.val)
+  assert_true(resident.opening_failure is None)
+  assert_false(
+    @remote_output.native_remote_standard_input_failure_cleanup_pending(
+      original,
+    ),
+  )
+  assert_eq(close_attempts.val, 3)
   assert_true(observe() is Ok(Failed))
-  let saved = retain(operations).unwrap()
+  let saved = finish(operations).unwrap().unwrap()
+  assert_eq(close_attempts.val, 3)
   assert_true(saved.is_unpublished_terminal())
   assert_true(saved.wire().contains("\"status\":\"failed\""))
   assert_eq(saved.control_revision(), start.observed_revision + 1L)

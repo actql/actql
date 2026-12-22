@@ -69,6 +69,19 @@ async test "HTTPS Site returns the same cleanup after the physical acknowledgeme
 }
 
 ///|
+extern "js" fn site_read_unconfirmed_failure() -> NodeConfiguredHttpsSiteOutcome =
+  #| () => ({capture: undefined, close: () => false, stopped: false})
+
+///|
+test "HTTPS Site does not confirm stop for a Source refusal without a recovery handle" {
+  let outcome = site_read_unconfirmed_failure().observe()
+  assert_true(outcome.capture is None)
+  assert_false(outcome.stopped)
+  assert_false((outcome.close)())
+  assert_false((outcome.close)())
+}
+
+///|
 test "adopted HTTPS selects only a unique matching Source in the package catalog" {
   let github = {
     profile_version: "actql-installed-github-source/0.1",
