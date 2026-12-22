@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
-import {mkdir, rename, writeFile} from 'node:fs/promises';
+import {copyFile, mkdir, rename, writeFile} from 'node:fs/promises';
 import {createRequire} from 'node:module';
 import {join} from 'node:path';
 import {adoptNativeDuckDbSources} from '../../../../scripts/fixtures/native-duckdb-query-adoption.mjs';
@@ -62,6 +62,149 @@ if (mode === 'local') {
       if (server.listening) await new Promise((resolve, reject) =>
         server.close(error => error ? reject(error) : resolve()));
     } finally {await host.close();}
+  }
+}
+`;
+
+const cleanupConsumer = String.raw`
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import {createServer} from 'node:https';
+import {syncBuiltinESMExports} from 'node:module';
+import {join, relative} from 'node:path';
+
+const [directory, input, handoff, phase, mode, certificate, key] = process.argv.slice(1);
+
+function failResultWriter() {
+  const store = fs.realpathSync(join(directory, 'results'));
+  const {openSync, closeSync, writeSync, unlinkSync} = fs;
+  const writers = new Map();
+  let staging, failed = 0, refused = 0, removed = 0, mayReturn = false;
+  const ioError = message => Object.assign(new Error(message), {code: 'EIO'});
+
+  fs.openSync = (path, ...args) => {
+    const fd = openSync(path, ...args);
+    if (typeof path === 'string' && /^alloc-[0-9a-f]{64}-1[\\/]payload$/u.test(relative(store, path))) {
+      writers.set(fd, path);
+    }
+    return fd;
+  };
+  fs.closeSync = fd => {
+    closeSync(fd);
+    writers.delete(fd);
+  };
+  fs.writeSync = (fd, ...args) => {
+    const path = writers.get(fd);
+    if (path !== undefined && failed === 0 && typeof args[2] === 'number' && args[2] > 0) {
+      if (staging === undefined && args[2] > 1) {
+        args[2] = Math.floor(args[2] / 2);
+        const written = writeSync(fd, ...args);
+        if (written > 0) staging = path;
+        return written;
+      }
+      if (path === staging) {
+        failed++;
+        throw ioError('Result write refused after an acknowledged prefix');
+      }
+    }
+    return writeSync(fd, ...args);
+  };
+  fs.unlinkSync = path => {
+    if (path === staging && !mayReturn) {
+      refused++;
+      throw ioError('Original Result writer cleanup refused');
+    }
+    unlinkSync(path);
+    if (path === staging) removed++;
+  };
+  syncBuiltinESMExports();
+  return {
+    allowReturn() {mayReturn = true;},
+    evidence() {
+      const present = staging !== undefined && fs.existsSync(staging);
+      return {failed, refused, removed, present,
+        inode: present ? fs.statSync(staging, {bigint: true}).ino.toString() : undefined};
+    },
+    restore() {Object.assign(fs, {openSync, closeSync, writeSync, unlinkSync}); syncBuiltinESMExports();},
+  };
+}
+
+const fault = phase === 'submit' ? failResultWriter() : undefined;
+const starts = [];
+const observe = (operation, detail) => {
+  if (operation === 'physical_start_reserved') starts.push(detail.ref);
+};
+const {connect} = await import('@actql/node');
+let client, host, server;
+async function close() {
+  await client?.close();
+  await host?.close();
+}
+try {
+  if (mode === 'local') {
+    client = await connect({mode, owner: 'local', durability: 'durable', installation: {directory, authorization: {observe}}});
+  } else {
+    const {openInstalledRemoteHttpHost} = await import('@actql/local-node/http-host');
+    const [account, cert, privateKey] = [join(directory, 'source/account.json'), certificate, key]
+      .map(path => fs.readFileSync(path));
+    host = await openInstalledRemoteHttpHost({directory, authorization: {
+      principal: 'operator', connection: 'cli', realization: 'duckdb-acquired',
+      currentAccount: principal => principal === 'operator' ? account : undefined, observe,
+    }, authenticate: header => header === 'Bearer result-cleanup' ? 'operator' : undefined});
+    server = createServer({cert, key: privateKey}, host.handler);
+    await new Promise((resolve, reject) => {
+      server.once('error', reject);
+      server.listen(0, '127.0.0.1', resolve);
+    });
+    client = await connect({mode: 'remote', durability: 'durable', token: 'result-cleanup',
+      endpoint: 'https://127.0.0.1:' + server.address().port + '/'});
+  }
+  if (fault) {
+    const submissionRef = client.newSubmission({nonce: 'staged-result-write-fault'});
+    const program = JSON.parse(fs.readFileSync(input, 'utf8'));
+    await assert.rejects(client.start(program, {submissionRef}), {code: 'SubmissionUnknown'});
+    const failed = fault.evidence();
+    assert.equal(failed.failed, 1);
+    assert.equal(failed.present, true);
+    assert.equal(failed.removed, 0);
+    assert.ok(failed.refused > 0);
+    await assert.rejects(close(), {code: 'ClientCleanupPending'});
+    const pending = fault.evidence();
+    assert.equal(pending.present, true);
+    assert.equal(pending.inode, failed.inode);
+    assert.equal(pending.removed, 0);
+    fault.allowReturn();
+    await close();
+    const reclaimed = fault.evidence();
+    assert.equal(reclaimed.failed, 1);
+    assert.equal(reclaimed.removed, 1);
+    assert.equal(reclaimed.present, false);
+    assert.equal(starts.length, 1);
+    fs.writeFileSync(handoff, JSON.stringify({submissionRef, ref: starts[0]}), {flag: 'wx'});
+    console.log(JSON.stringify({pid: process.pid, ref: starts[0], reclaimed}));
+  } else {
+    const saved = JSON.parse(fs.readFileSync(handoff, 'utf8'));
+    const lookup = await client.lookupSubmission(saved.submissionRef);
+    assert.equal(lookup.kind, 'ready');
+    assert.deepEqual(lookup.admission.ref, saved.ref);
+    const run = await client.attach(lookup.admission.ref);
+    const state = await run.status();
+    assert.equal(state.result_available, false);
+    await assert.rejects(run.result('answer').all(), {code: 'ResultUnavailable'});
+    assert.deepEqual(starts, []);
+    console.log(JSON.stringify({pid: process.pid, ref: run.ref,
+      status: state.status, result: 'ResultUnavailable', additionalStarts: starts.length}));
+  }
+} finally {
+  fault?.allowReturn();
+  try {await close();}
+  finally {
+    if (server) {
+      server.closeAllConnections();
+      if (server.listening) await new Promise((resolve, reject) =>
+        server.close(error => error ? reject(error) : resolve()));
+    }
+    fault?.restore();
   }
 }
 `;
@@ -134,5 +277,28 @@ export async function checkAdoptedDuckDbPhysicalIdentifiers({root, consumer, cli
       observations.push({mode, sourcePath, fresh, cold});
     }
   }
-  return {duckdbPhysicalIdentifiers: observations};
+  const secondDatabase = join(root, 'other-records.duckdb');
+  await copyFile(database, secondDatabase);
+  const publicationCleanup = [];
+  for (const mode of ['local', 'https'] as const) {
+    const directory = join(root, mode + '-publication-cleanup');
+    const handoff = join(directory, 'failed-result.json');
+    await adoptNativeDuckDbSources({directory, checkedEnvironment: selected.environment,
+      standardResultStore: true, resultNames: selected.expectedResults.map(result => result.resultName),
+      environment: env, configuredHttps: mode === 'https',
+      sources: [{database, schema: schemas[0], table: tables[0]},
+        {database: secondDatabase, schema: schemas[1], table: tables[1], sourceRef: secondBinding.source_ref}]}, packageDirectory);
+    const run = (phase: 'submit' | 'cold') => JSON.parse(execFileSync(process.execPath,
+      ['--input-type=module', '-e', cleanupConsumer, directory, join(root, 'query.json'), handoff, phase, mode, cert, key],
+      {cwd: consumer, env, encoding: 'utf8', timeout: 30000}));
+    const fresh = run('submit');
+    for (const name of ['records.duckdb', 'other-records.duckdb']) {
+      await rename(join(directory, name), join(directory, name + '.withheld'));
+    }
+    const cold = run('cold');
+    assert.notEqual(cold.pid, fresh.pid);
+    assert.deepEqual(cold.ref, fresh.ref);
+    publicationCleanup.push({mode, fresh, cold});
+  }
+  return {duckdbPhysicalIdentifiers: observations, duckdbPublicationCleanup: publicationCleanup};
 }
