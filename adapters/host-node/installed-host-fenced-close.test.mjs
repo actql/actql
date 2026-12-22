@@ -3,8 +3,6 @@ import {readFile, readdir} from 'node:fs/promises';
 import {join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import test from 'node:test';
-import {readComputeEffectInstallation} from
-  '../connectors/salesforce/test/read-compute-effect.fixture.mjs';
 
 function journalSnapshot(directory) {
   const journal = new DatabaseSync(join(directory, 'state', 'client.sqlite3'), {readOnly: true});
@@ -29,6 +27,7 @@ async function holdingSnapshot(directory) {
 for (const lostCloseReply of [false, true]) {
   const name = lostCloseReply ? 'after losing the original close reply' : 'on first close';
   test(`Installed Host closes a fenced Checkpoint Journal ${name}`, async t => {
+    const {readComputeEffectInstallation} = await import('../connectors/salesforce/test/read-compute-effect.fixture.mjs');
     const setup = await readComputeEffectInstallation(t);
     const id = 'fenced-approval';
     const steps = await setup.embedded(id, setup.program(), {transport: 'https'});
@@ -69,13 +68,28 @@ for (const lostCloseReply of [false, true]) {
 }
 
 test('a later HTTPS fixture can start after the test that imported it has ended', async t => {
-  let install;
+  let hold;
   await t.test('import the shared fixture', async () => {
-    const fixture = await import('../connectors/salesforce/test/read-compute-effect.fixture.mjs?tls-lifetime');
-    install = fixture.readComputeEffectInstallation;
+    const fixture = await import('../connectors/salesforce/test/adopted-salesforce-update.fixture.mjs?tls-lifetime');
+    hold = fixture.holdAdoptedSalesforceUpdate;
   });
-  assert.equal(typeof install, 'function');
-  const setup = await install(t);
-  const steps = await setup.embedded('tls-lifetime', setup.program(), {transport: 'https'});
-  assert.deepEqual(await steps('submit'), {held: true});
+  assert.equal(typeof hold, 'function');
+  const {held, open, org, run, submissionRef, writes} = await hold(t, 'tls-lifetime', {
+    withSource: true, initialTransport: 'https',
+  });
+  assert.equal(held.status, 'waiting_checkpoint');
+  assert.equal(org.seen.filter(({path}) => path?.startsWith('/services/data/v62.0/query?')).length, 1);
+  assert.deepEqual(writes(), []);
+
+  const traffic = org.seen.length;
+  const cold = await open('https');
+  try {
+    const found = await cold.client.lookupSubmission(submissionRef);
+    assert.equal(found.kind, 'ready');
+    assert.deepEqual(found.admission.ref, run.ref);
+    assert.deepEqual(await (await cold.client.attach(run.ref)).status(), held);
+  } finally {
+    await cold.close();
+  }
+  assert.equal(org.seen.length, traffic);
 });
