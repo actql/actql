@@ -21,6 +21,7 @@ pub(all) struct NativeClientModelHttpRawOriginals {
 priv struct NativeClientModelHttpWork {
   installation : NativeModelHttpInstallation
   store : @publication_store.Store
+  https_write : NativeLocalConfiguredHttpsWrite?
   plans : Array[NativeClientModelHttpPlan?]
   cooperative_calls : Array[NativeModelCooperativeCall?]
   output_used : Bool
@@ -106,6 +107,7 @@ pub fn NativeLocalModelReadOwnership::prepare_model_works(
   namespace_id : String,
   clock : () -> String,
   retain : (NativeClientMockModelWork) -> Unit,
+  https_write~ : NativeLocalConfiguredHttpsWrite? = None,
 ) -> Result[Unit, NativeClientMockModelIssue] {
   let graphs = self.graphs()
   guard !graphs.is_empty() &&
@@ -129,6 +131,7 @@ pub fn NativeLocalModelReadOwnership::prepare_model_works(
         namespace_id,
         clock,
         output_receivers=Some(installations),
+        https_write~,
       ) {
       Ok(work) => retain(work)
       Err(issue) => return Err(issue)
@@ -331,7 +334,7 @@ fn prepare_owned_native_client_model_http_work(
       {
         ..array,
         record_headers: array.record_headers + 1L,
-        reference_slots: array.reference_slots + 6L,
+        reference_slots: array.reference_slots + 7L,
         scalar_words: array.scalar_words + 1L,
       },
     ])
@@ -356,6 +359,7 @@ fn prepare_owned_native_client_model_http_work(
   let role = PortableHttp({
     installation,
     store,
+    https_write,
     plans: Array::make(limits.model.max_items, None),
     cooperative_calls: if installation.cooperative is Some(_) {
       Array::make(limits.model.max_items, None)

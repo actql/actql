@@ -114,3 +114,31 @@ test "the selected Model task refuses a lost Entry acknowledgement before pollin
   assert_eq(advances.val, 1)
   assert_eq(waits.val, 0)
 }
+
+///|
+test "the selected Model task reports authorization refusal before entry and physical wait" {
+  let unexpected_steps : Array[String] = []
+  let turn = advance_original_model_task_turn(
+    () => Ok(()),
+    () => Err(Configuration(ComputeAuthorizationDenied)),
+    () => {
+      unexpected_steps.push("Entry")
+      None
+    },
+    () => {
+      unexpected_steps.push("settlement")
+      Ok(())
+    },
+    () => {
+      unexpected_steps.push("physical wait")
+      Ok(@local.ModelYield)
+    },
+    () => {
+      unexpected_steps.push("checkpoint")
+      Ok(@local.ModelYield)
+    },
+    () => unexpected_steps.push("transport terminal"),
+  )
+  assert_true(turn is Err(@local.ModelActivationRefused))
+  assert_eq(unexpected_steps, [])
+}

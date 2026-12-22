@@ -570,6 +570,22 @@ pub async fn NativeLocalFileRun::drive_original_whole_model(
       match failure.issue() {
         LocalExecution(ModelApprovalPending(wire)) =>
           Ok(WaitingOriginalModel(wire))
+        LocalExecution(ModelActivationRefused) if terminal
+          is Some((publisher, reference)) &&
+          failure.failed_initial_model is Some(start) &&
+          works is [first, ..] &&
+          works.iter().all(work => !work.entry_recorded) => {
+          self.model_terminal = Some(
+            Ok(
+              first.file_model_terminal(
+                publisher,
+                reference,
+                RefusedModelActivation(start),
+              ),
+            ),
+          )
+          Ok(DeferredOriginalFileModelRefusal)
+        }
         issue => {
           if terminal is Some((publisher, reference)) &&
             failure.failed_initial_model is Some(start) &&

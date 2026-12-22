@@ -79,7 +79,14 @@ fn NativeClientMockModelWork::original_model_wait_driver(
         }),
       )
     },
-    model_issue,
+    issue => {
+      let failure = model_issue(issue)
+      if issue is Account(@authorization.Deny(_)) {
+        @local.ModelActivationRefused
+      } else {
+        failure
+      }
+    },
     operation_issue,
     () => {
       self.observe_scheduled_model_terminal(

@@ -379,10 +379,23 @@ fn NativeClientMockModelWork::observe_model_step_in_original_read(
           return Err(Journal(CustodyLost))
         }
         let current = if observe_account {
-          match
-            @host.client_local_adopted_current_account(material, host.database) {
-            Ok(value) => Some(value)
-            Err(issue) => return Err(local_current_material_issue(issue))
+          match self.provider_role {
+            PortableHttp({ https_write: Some(write), .. }) => {
+              guard write.authority.configured_https_write_account()
+                is Some(account) else {
+                return Err(Journal(AuthorizationDenied))
+              }
+              Some(account)
+            }
+            _ =>
+              match
+                @host.client_local_adopted_current_account(
+                  material,
+                  host.database,
+                ) {
+                Ok(value) => Some(value)
+                Err(issue) => return Err(local_current_material_issue(issue))
+              }
           }
         } else {
           None

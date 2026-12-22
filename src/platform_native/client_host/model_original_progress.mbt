@@ -135,6 +135,7 @@ pub fn native_original_managed_model_provider(
   let compute_issue = issue => {
     retain_issue(issue)
     match issue {
+      Account(@authorization.Deny(_)) => @connector.ComputeAuthorizationDenied
       Model(@infer.Model(@model.ItemLimit)) => @connector.ModelItemLimit
       Model(@infer.Input(@local.Local(issue))) => issue
       _ => @connector.ComputeUnsupported
@@ -253,6 +254,8 @@ fn advance_original_model_task_turn(
     () => {
       match advance() {
         Ok(progress) => Ok(native_original_model_managed_progress(progress))
+        Err(Configuration(ComputeAuthorizationDenied)) =>
+          Err(@local.ModelActivationRefused)
         Err(issue) => {
           observe_terminal()
           Err(@local.Driver(issue))

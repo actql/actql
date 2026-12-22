@@ -442,6 +442,7 @@ pub(all) enum NativeCompletedOriginalModelWork {
   WaitingOriginalModel(String)
   CompletedOriginalModelValues(NativeClientValuesWork, String)
   CompletedOriginalWholeModelFiles(NativeClientRelationFileWork, Array[String])
+  DeferredOriginalFileModelRefusal
 }
 
 ///|

@@ -81,6 +81,7 @@ pub struct NativeOriginalModelCancellation {
 ///|
 priv enum NativeFileModelTerminalObservation {
   FailedModel(NativeClientWorkFirstStart, @publication.BoundModelHttpFailure)
+  RefusedModelActivation(NativeClientWorkFirstStart)
   UnknownModel(
     NativeClientWorkFirstStart,
     @publication.BoundModelInvocationScope,
@@ -143,6 +144,15 @@ fn NativeFileModelTerminal::retain_after_file_return(
           names,
           at,
           model_failure=Some(proof),
+        )
+      RefusedModelActivation(start) =>
+        capture.retain_original_work_failure_in_original_read(
+          start,
+          self.publisher,
+          self.reference,
+          names,
+          at,
+          failure_message=Some("The current Account refused Model activation"),
         )
       UnknownModel(start, scope, slot, attempt) =>
         capture.retain_original_work_failure_in_original_read(

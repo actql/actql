@@ -274,6 +274,7 @@ async fn InstalledLocalSubmission::run_original_model(
       namespace_id,
       clock,
       work => self.model.work.push(work),
+      https_write=policy.configured_https_write().map(pair => pair.1),
     ) {
     Ok(_) => ()
     Err(issue) => return Err(ModelWork(issue))
@@ -522,8 +523,11 @@ fn InstalledLocalSubmission::original_model_execution(
           if outcome is ModelStateObserved(state) {
             return (ports.finish)(accepted, state, None)
           }
-          if outcome is ModelWorkReady(work) &&
-            !(work is @installed_host.WaitingOriginalModel(_)) {
+          if outcome
+            is ModelWorkReady(
+              @installed_host.CompletedOriginalModelValues(_, _)
+              | @installed_host.CompletedOriginalWholeModelFiles(_, _) as work,
+            ) {
             return (ports.authoring)().bind(authoring => {
               publisher
               .original_values_publication_intent(
@@ -555,8 +559,8 @@ fn InstalledLocalSubmission::original_model_execution(
               })
             })
           }
-          // A deferred cancellation can use the original admission. Submit
-          // releases the reply only after close_request confirms its terminal Write.
+          // Submit releases the original admission only after any deferred
+          // terminal Write is confirmed by close_request.
           guard @installed_host.native_client_submitted_run_admission(accepted)
             is Some(admitted) else {
             return Err(PublicationUnavailable)

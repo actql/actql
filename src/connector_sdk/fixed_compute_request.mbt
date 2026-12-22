@@ -31,6 +31,7 @@ pub(all) enum FixedComputeIssue {
   CapacityContract
   CommonInputRows
   ModelItemLimit
+  ComputeAuthorizationDenied
   CommonFragmentUnsupported
   LogicalIdentityUnsupported
   PlanningLimit
