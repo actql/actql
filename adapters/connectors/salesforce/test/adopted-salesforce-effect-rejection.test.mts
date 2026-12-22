@@ -1054,6 +1054,10 @@ if (process.argv[2] === 'read-committed-source-update') {
       try {
         const [approval] = await Promise.all([host.client.resolveCheckpoints(signed), entered.promise]);
         assert.deepEqual(approval.results.map(({status}) => status), ['committed', 'committed']);
+        const trafficAtFirstRead = org.seen.length;
+        await assert.rejects(host.client.resolveCheckpoints(approval.signed, {signal: deadline}),
+          {code: 'ResolutionUnknown', signed: approval.signed});
+        assert.equal(org.seen.length, trafficAtFirstRead);
         assert.deepEqual(queued.writes(), []);
         const before = await original.status();
         assert.equal(before.status, 'resuming');
