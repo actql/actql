@@ -111,13 +111,13 @@ test "only the configured Operator HTTP group contributes three original slots" 
 ///|
 test "Operator HTTP Effect selection preserves order and the existing file ceiling" {
   let first =
-    #|{"profile_file":"z-effect.json","site_file":"z-site.json","publication_file":"z-publication.json","issuer_file":"z-issuer.json"}
+    #|{"profile_file":"z-effect.json","site_file":"z-site.json","publication_file":"z-publication.json","issuer_file":"issuer.json"}
   let second =
-    #|{"profile_file":"a-effect.json","site_file":"a-site.json","publication_file":"a-publication.json","issuer_file":"a-issuer.json"}
+    #|{"profile_file":"a-effect.json","site_file":"a-site.json","publication_file":"a-publication.json","issuer_file":"issuer.json"}
   let files = [
-    "z-effect.json", "z-site.json", "z-publication.json", "z-issuer.json", "a-effect.json",
-    "a-site.json", "a-publication.json", "a-issuer.json", "host.json", "config.json",
-    "environment.json", "runtime.json", "profile.json", "run.json",
+    "config.json", "environment.json", "runtime.json", "profile.json", "run.json",
+    "read.json", "z-effect.json", "z-site.json", "z-publication.json", "a-effect.json",
+    "a-site.json", "a-publication.json", "host.json", "issuer.json",
   ]
   let select = fn(
     text : String,
@@ -142,7 +142,7 @@ test "Operator HTTP Effect selection preserves order and the existing file ceili
   )
   assert_false(
     local_adoption_configuration_count_supported(
-      files + ["read.json"],
+      files + ["retention.json"],
       None,
       effect_http=Some(effects),
     ),
