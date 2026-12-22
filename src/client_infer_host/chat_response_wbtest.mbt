@@ -26,7 +26,7 @@ fn install_saved_chat_response_fixture(
 ///|
 test "saved Chat uses the response quantum and still waits for the same settlement" {
   let body =
-    #|{"id":"original-request","model":"original-model","usage":{"prompt_tokens":3,"completion_tokens":2},"choices":[{"index":0,"message":{"role":"assistant","content":"{\"reason\":null,\"risk\":\"high\"}"},"finish_reason":"stop"}]}
+    #|{"id":"original-request","model":"original-model","usage":{"prompt_tokens":1,"completion_tokens":2},"choices":[{"index":0,"message":{"role":"assistant","content":"{\"reason\":null,\"risk\":\"high\"}"},"finish_reason":"stop"}]}
   let fixture = raw_save_fixture()
   install_saved_chat_response_fixture(fixture, body)
   let active = fixture.active
@@ -41,6 +41,20 @@ test "saved Chat uses the response quantum and still waits for the same settleme
     abort("more compute cannot acknowledge the settlement")
   }
   assert_eq(observed, settled)
+  let proof = attempt_evidence(active, 0).unwrap()
+  let accounting = @publication.run_evidence_value_json(
+    @model.model_attempt_accounting(proof),
+  )
+  assert_true(accounting.contains("\"input_tokens\":1,"))
+  assert_true(accounting.contains("\"output_tokens\":2,"))
+  assert_true(accounting.contains("\"cost_units\":null,"))
+  assert_true(accounting.contains("\"cumulative_work\":"))
+  assert_false(accounting.contains("\"cumulative_work\":0,"))
+  let outcome = @publication.run_evidence_value_json(
+    @model.model_attempt_outcome(proof),
+  )
+  assert_true(outcome.contains("\"category\":\"ok\""))
+  assert_true(outcome.contains("\"failure\":null"))
   assert_eq(fixture.calls.val, 1)
   async_io_stop_and_cleanup(active)
 }

@@ -771,3 +771,115 @@ fn check_borrowed_destination_reader_return(
   )
   probe.descriptor = None
 }
+
+///|
+#cfg(target="native")
+test "combined Journal commits captured Model Source occurrences for cold read" {
+  let (top, parent, _, _) = borrowed_publication_test_root()
+  let name = "captured-model-source-" + @env.now().to_string()
+  parent.create_directory(name).unwrap() |> ignore
+  let root = parent.open_child(name).unwrap()
+  let results = root.create_directory("results").unwrap()
+  let journal_name = @host.client_local_journal_database_filename()
+  let generation = root
+    .create_writer("journal-stage", 0L)
+    .unwrap()
+    .seal(journal_name)
+    .unwrap()
+  let path = top + "/" + name
+  let authority = "sha256:" + "c".repeat(64)
+  let open_store = (database, existing) => {
+    @publication_store.open_original_local_store_with_custody(
+      @publication_store.CombinedJournal(
+        (
+          database,
+          root,
+          { device: generation.device, inode: generation.inode, },
+        ),
+      ),
+      None,
+      path + "/results",
+      authority,
+      4096L,
+      8L,
+      65536L,
+      existing~,
+      root_ownership=Some(results),
+    ).unwrap()
+  }
+  let crypto = @crypto.load_library(
+    @env.get_env_var("ACTQL_TEST_NATIVE_CRYPTO_LIBRARY").unwrap(),
+  ).unwrap()
+  let key = Bytes::makei(32, index => index.to_byte())
+  let (_, _, _, run) = journal_test_run("captured-request", "captured-run")
+  let (_, _, _, other) = journal_test_run("other-request", "other-run")
+  let captures = [
+    @publication_store.prepare_native_model_waiting_source_capture(
+      b"first captured Source",
+    ).unwrap(),
+    @publication_store.prepare_native_model_waiting_source_capture(
+      b"second captured Source",
+    ).unwrap(),
+  ]
+  let database = @local_journal.open_host_journal(
+    path + "/" + journal_name,
+    true,
+    65536L,
+  ).unwrap()
+  initialize_test_pinned_journal_catalog(database)
+  let store = open_store(database, false)
+  let write = database.enter_store_operation(None).unwrap()
+  let stage = fund => {
+    store.stage_captured_model_sources_in_journal_write(
+      write, run, captures, crypto, key, fund,
+    )
+  }
+  assert_true(stage(_ => true) is Err(InvalidConfiguration))
+  database.begin_immediate().unwrap()
+  assert_true(stage(_ => false) is Err(Database(@sqlite.CapacityExceeded)))
+  stage(_ => true).unwrap()
+  database.rollback().unwrap()
+  assert_eq(store.capacity_usage().unwrap().reserved_bytes, 0L)
+  database.begin_immediate().unwrap()
+  stage(_ => true).unwrap()
+  database.commit().unwrap()
+  let usage = store.capacity_usage().unwrap()
+  assert_eq(usage.reserved_objects, 2L)
+  assert_eq(
+    usage.reserved_bytes,
+    captures[0].extent.to_int64() + captures[1].extent.to_int64(),
+  )
+  assert_true(store.close(recover_private_results=false).unwrap())
+  database.close_checked().unwrap()
+
+  let database = @local_journal.open_host_journal(
+    path + "/" + journal_name,
+    false,
+    65536L,
+  ).unwrap()
+  let store = open_store(database, true)
+  let read = (definition, occurrence, fund) => {
+    store.with_publication_read(original => {
+      original.read_captured_model_source(
+        definition, occurrence, crypto, key, fund,
+      )
+    })
+  }
+  assert_eq(read(run, 0, _ => true).unwrap(), b"first captured Source")
+  assert_eq(read(run, 1, _ => true).unwrap(), b"second captured Source")
+  assert_true(read(other, 0, _ => true) is Err(Database(@sqlite.NotFound)))
+  assert_true(read(run, 2, _ => true) is Err(Database(@sqlite.NotFound)))
+  let read_work = 7L * captures[0].extent.to_int64() + 512L
+  assert_true(
+    read(run, 0, work => work < read_work) is Err(InvalidConfiguration),
+  )
+  assert_eq(
+    read(run, 0, work => work == read_work).unwrap(),
+    b"first captured Source",
+  )
+  assert_true(store.close(recover_private_results=false).unwrap())
+  database.close_checked().unwrap()
+  crypto.close_checked().unwrap()
+  root.close().unwrap()
+  parent.close().unwrap()
+}
