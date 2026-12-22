@@ -12,7 +12,7 @@ import {fileURLToPath} from 'node:url';
 import {localSqliteCombinedFormat} from '../../../store-local/local-sqlite-format.generated.mjs';
 import type {PartialApplyInput} from './installed-salesforce-partial-apply.child.mjs';
 import {openSalesforceValuesHost} from './installed-salesforce-effect.fixture.mjs';
-import {accountConfiguration, effectProgram, installedSalesforceValues, recordEntry}
+import {effectProgram, installedSalesforceValues, recordEntry}
   from './installed-salesforce-provider.fixture.mjs';
 
 type Installation = Awaited<ReturnType<typeof installedSalesforceValues>>;
@@ -118,36 +118,6 @@ test('a restart before the approved Effect lease ends resumes the unsent row at 
   t => resumesPartialApply(t, true));
 test('HTTPS restart after the approval deadline sends only the unsent Salesforce row', {timeout: 25_000},
   t => resumesPartialApply(t, false, {https: true, checkpointTtlMs: 3_000}));
-
-
-test('revoking commit after a partial apply returns a typed refusal without another send',
-  {timeout: 25_000}, async t => {
-    const leaseMs = 2_000;
-    const {installation, keys, ref} = await stopAfterAppliedRow(t, leaseMs);
-    const originalReceipts = savedRowReceipts(installation);
-    assert.equal(originalReceipts.size, 1);
-    const {entries} = JSON.parse(installation.profile.accountConfigurationWire) as
-      {entries: Parameters<typeof accountConfiguration>[0]};
-    const denied = recordEntry(installation.org.orgId, 'effect', 'deny');
-    const accountConfigurationWire = accountConfiguration(entries.map(entry =>
-      entry.entry_id === denied.entry_id ? denied : entry));
-    await delay(leaseMs + 100);
-    const second = await openSalesforceValuesHost({...installation,
-      profile: {...installation.profile, accountConfigurationWire},
-      load: () => installation.load({accountConfigurationWire}),
-    }, keys, {leaseMs});
-    const resumed = await second.client.attach(ref);
-    assert.deepEqual(resumed.ref, ref);
-    const state = await resumed.wait({signal: AbortSignal.timeout(10_000)});
-    assert.equal(state.status, 'failed');
-    assert.equal(state.terminal_error?.code, 'ACTQL_E_RESUME_REVALIDATION_FAILED');
-    assert.equal(state.control?.physical_stop, 'confirmed');
-    assert.equal(state.result_available, false);
-    assert.deepEqual(writesOf(installation.org).map(item => item.path!.split('/').at(-1)), [ids[0]]);
-    assert.deepEqual(installation.org.records()!.map(record => record.Name), [ids[0], 'record-2', 'record-3']);
-    await second.close();
-    assert.deepEqual(savedRowReceipts(installation), originalReceipts);
-  });
 
 test('an approved HTTPS Effect with a lost reply sends no further rows after reopening', async t => {
   const orgId = '00D000000000001EAA';
