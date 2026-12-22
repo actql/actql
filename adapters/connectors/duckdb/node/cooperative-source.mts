@@ -1,5 +1,5 @@
 import {sourceTransportLimits} from './physical-capacity.mjs';
-import {observePhysicalCleanup, resolveLocalSourceFile, withAdmittedSourceDatabase, withSourceDatabase} from './session.mjs';
+import {observePhysicalCleanup, resolveLocalSourceFile, withAdmittedSourceDatabase} from './session.mjs';
 import {sourceFieldsFrame, type SourceAccounting, type SourceChunk, type SourceFields, type SourceLimits,
   type SourceSession} from './source-acquisition.mjs';
 import {DuckDBTransportError} from './configuration.mjs';
@@ -8,38 +8,23 @@ type PhysicalStatement = Readonly<{sql: string; parameters: readonly string[]}>;
 type PhysicalCommand = (statement: PhysicalStatement, fields: (wire: string) => boolean,
   chunk: (rows: number, wire: string) => boolean) => Promise<boolean>;
 
-type GrantedRead = Readonly<{
-  path: string;
-  grant: object;
-  started(): void;
-  failed(cause: unknown, receiverRefused: boolean): void;
-}>;
-
-function withCooperativeSourceSession<Value>(target: string | object, limits: SourceLimits,
-  read: (session: SourceSession) => Promise<Value>, signal: AbortSignal | undefined, accounting: SourceAccounting) {
-  return typeof target === 'string' ? withAdmittedSourceDatabase(target, limits, read, signal, accounting)
-    : withSourceDatabase(target, limits, read, signal, accounting);
-}
-
 function readCooperativeSourceCommand(session: SourceSession, statement: PhysicalStatement,
   fields: (fields: SourceFields) => unknown, chunk: (frame: SourceChunk) => unknown) {
   return session.command(statement.sql, statement.parameters.map(parameter => JSON.parse(parameter)),
     chunk, false, 'ordinary', fields);
 }
 
-export function bindCooperativeDuckDBRead(limits: SourceLimits, signal?: AbortSignal, owned?: GrantedRead) {
+export function bindCooperativeDuckDBRead(limits: SourceLimits, signal?: AbortSignal) {
   return async (path: string, memoryBytes: bigint, maxChunkRows: number, maxChunkBytes: number,
     read: (command: PhysicalCommand) => Promise<boolean>, requireCurrent: () => boolean,
     start?: () => boolean, charge?: (bytes: bigint) => boolean) => {
     let started = false;
     let stopped = false;
-    let receiverRefused = false;
     const closed = () => !started || stopped;
-    const accounting = {
+    const accounting: SourceAccounting = {
       started() {
         if (!requireCurrent() || start?.() === false) throw new DuckDBTransportError('UnauthorizedSource');
         started = true;
-        owned?.started();
       },
       chargeTransfer(bytes: number) {
         if (charge?.(BigInt(bytes)) === false) throw new DuckDBTransportError('ReceiptRefused');
@@ -47,14 +32,10 @@ export function bindCooperativeDuckDBRead(limits: SourceLimits, signal?: AbortSi
       settled(confirmed: boolean) { stopped = confirmed; },
     };
     const receiveFrame = (accepted: boolean) => {
-      if (!accepted) {
-        receiverRefused = true;
-        throw new DuckDBTransportError('ReceiptRefused');
-      }
+      if (!accepted) throw new DuckDBTransportError('ReceiptRefused');
     };
     try {
-      if (owned !== undefined && owned.path !== path) throw new DuckDBTransportError('UnauthorizedSource');
-      const target = owned === undefined ? await resolveLocalSourceFile(path) : owned.grant;
+      const target = await resolveLocalSourceFile(path);
       const bounded = sourceTransportLimits({...limits, memoryBytes: Number(memoryBytes)}, maxChunkRows, maxChunkBytes);
       const receive = async (session: SourceSession) => {
         let commandFailure: {cause: unknown} | undefined;
@@ -76,14 +57,11 @@ export function bindCooperativeDuckDBRead(limits: SourceLimits, signal?: AbortSi
         if (commandFailure !== undefined) throw commandFailure.cause;
         receiveFrame(accepted);
       };
-      await withCooperativeSourceSession(target, bounded, receive, signal, accounting);
+      await withAdmittedSourceDatabase(target, bounded, receive, signal, accounting);
       return {completed: true, closed};
     } catch (cause) {
-      owned?.failed(cause, receiverRefused);
       const handle = (cause as {cleanupHandle?: Parameters<typeof observePhysicalCleanup>[0]} | null)?.cleanupHandle;
-      const confirmClosed = owned === undefined ? observePhysicalCleanup(handle, closed)
-        : () => handle === undefined ? closed() : !handle.status().pending;
-      return {completed: false, closed: confirmClosed};
+      return {completed: false, closed: observePhysicalCleanup(handle, closed)};
     }
   };
 }

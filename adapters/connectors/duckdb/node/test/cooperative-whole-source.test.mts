@@ -5,8 +5,6 @@ import {join} from 'node:path';
 import test, {type TestContext} from 'node:test';
 import {DuckDBConnection, DuckDBInstance} from '@duckdb/node-api';
 import {bindCooperativeDuckDBRead} from '../cooperative-source.mjs';
-import {authorizeLocalDatabase} from '../session.mjs';
-import {fixtureSourceAccess} from '../../../../host-node/authorization-fixture.mjs';
 
 const limits = {maxRows: 20, maxCells: 20, maxTransportBytes: 10000, maxSqlBytes: 5000,
   maxParameters: 1, maxColumns: 1, maxChunkRows: 1, maxChunkBytes: 500,
@@ -66,26 +64,29 @@ test('cooperative Whole Source keeps one read transaction and exact UTF-8 charge
 
 test('cooperative Whole Source returns the original page refusal and settles without another command', async t => {
   const path = await wholeSourceDatabase(t);
-  const grant = await authorizeLocalDatabase(path, fixtureSourceAccess);
   const refusal = new Error('original page refused');
   const pages: number[] = [];
   const failures: unknown[] = [];
   let starts = 0, charges = 0, commands = 0;
-  const read = bindCooperativeDuckDBRead(limits, undefined, {
-    path, grant, started() {starts++;}, failed(error) {failures.push(error);},
-  });
+  const read = bindCooperativeDuckDBRead(limits);
   const settlement = await read(path, BigInt(limits.memoryBytes), limits.maxChunkRows, limits.maxChunkBytes,
     async command => {
       commands++;
-      await command({sql: 'SELECT payload FROM entries ORDER BY payload', parameters: []}, () => {
-        pages.push(0);
-        return true;
-      }, count => {
-        pages.push(count);
-        throw refusal;
-      });
+      try {
+        await command({sql: 'SELECT payload FROM entries ORDER BY payload', parameters: []}, () => {
+          pages.push(0);
+          return true;
+        }, count => {
+          pages.push(count);
+          throw refusal;
+        });
+      } catch (cause) {
+        failures.push(cause);
+        // Match the shared Host's rejected command observation.
+        return false;
+      }
       assert.fail('the second command must not start after the refusal');
-    }, () => true, () => true, () => {charges++; return true;});
+    }, () => true, () => {starts++; return true;}, () => {charges++; return true;});
   assert.equal(starts, 1);
   assert.equal(commands, 1);
   assert.equal(charges, 3);
