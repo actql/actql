@@ -321,13 +321,17 @@ fn store_local_initial_resolution_signature_locked(
   }
   // The wire and its small authenticated packet spend the same existing
   // per-Run grant bucket. No new reservation, quota or physical holding is made.
-  let (_, _, runs) = match
-    host.local_grant_custody(host.epoch.crypto, capture~, operations~) {
+  let custody = match
+    host.local_grant_custody(
+      host.epoch.crypto,
+      capture~,
+      appending=Some(original),
+      operations~,
+    ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  let reservation = local_original_grant_reservation_scope(original)
-  guard runs.get(reservation) is Some((_, used)) else {
+  guard custody.selected_usage is Some((_, used)) else {
     return Err(CustodyLost)
   }
   if packet.length().to_int64() +

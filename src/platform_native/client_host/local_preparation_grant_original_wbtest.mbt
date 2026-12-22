@@ -206,6 +206,29 @@ test "Native preparation original append replay preserves its exact allowance an
     })
     is Err(Checkpoint(NeedsOriginalContinuation)),
   )
+  // A matching prior observation still needs the complete custody census.
+  // The refused append must roll back this transaction's orphan companion.
+  assert_true(
+    host.journal.transaction(() => {
+      host.database
+      .insert(
+        "client_local_signing_result_originals",
+        original.operation_cid,
+        b"{}",
+      )
+      .unwrap()
+      |> ignore
+      append_preparation_test_original(binding, changed, () => Ok(()))
+    })
+    is Err(CustodyLost),
+  )
+  assert_true(
+    host.database.read(
+      "client_local_signing_result_originals",
+      original.operation_cid,
+    )
+    is Err(@sqlite.NotFound),
+  )
   assert_eq(
     host.database.read("client_local_grant_custody", "issued").unwrap().revision,
     1L,

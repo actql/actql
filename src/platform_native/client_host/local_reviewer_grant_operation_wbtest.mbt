@@ -89,15 +89,17 @@ test "Signing append shares the original logical reservation and exact immutable
   )
   host.journal
   .transaction(() => {
-    let (count, _, runs) = match
+    let custody = match
       host.local_grant_custody(
         issuer.crypto,
+        appending=Some(original),
         operations=standalone_journal_access(host.database),
       ) {
       Ok(value) => value
       Err(issue) => return Err(issue)
     }
-    if count != 1 || runs.get(request_scope) is None {
+    if custody.issued_count != 1 ||
+      custody.selected_usage != Some((1, row.body.length().to_int64())) {
       return Err(CustodyLost)
     }
     Ok(())

@@ -279,17 +279,26 @@ fn native_grant_reservation_bytes(used : Int64) -> Int64 {
 }
 
 ///|
+priv struct NativeLocalGrantCustody {
+  issued_count : Int32
+  issued_revision : Int64
+  selected_usage : (Int32, Int64)?
+}
+
+///|
 fn NativeLocalHostConnection::local_grant_custody(
   self : NativeLocalHostConnection,
   crypto : @crypto.Library,
   retained_run~ : NativeClientRunRecord? = None,
   selected_issuer~ : NativeLocalCredentialIssuerBinding? = None,
   capture~ : NativeLocalJournalCapture? = None,
+  appending~ : NativeLocalGrantOriginal? = None,
   operations~ : NativeClientJournalOperationAccess,
-) -> Result[
-  (Int32, Int64, Map[String, (Int32, Int64)]),
-  NativeClientRunJournalIssue,
-] {
+) -> Result[NativeLocalGrantCustody, NativeClientRunJournalIssue] {
+  if appending is Some(_) &&
+    (!self.journal.transaction_active || self.journal.fenced) {
+    return Err(Fenced)
+  }
   let reads = Some(operations.reads)
   guard scan_client_journal_value(
       self.database,
@@ -334,6 +343,19 @@ fn NativeLocalHostConnection::local_grant_custody(
   let mut observed = 0
   let mut signing_results = 0
   let mut signing_candidates = 0
+  let preparation_for_append = appending.bind(next => {
+    match next.grant {
+      PreparationGrant(grant) =>
+        Some(
+          (
+            next.operation_id,
+            @credential.local_preparation_credential_grant_scope(grant),
+          ),
+        )
+      _ => None
+    }
+  })
+  let mut competing_preparation = false
   while true {
     let row = match
       scan_client_journal_value(
@@ -435,6 +457,18 @@ fn NativeLocalHostConnection::local_grant_custody(
         !local_original_grant_matches_issuer(original.grant, selection) {
         return Err(CustodyLost)
       }
+    }
+    // The same authenticated pass finds a prior Preparation for this
+    // observation. Complete the global custody checks before using the match.
+    if !competing_preparation &&
+      preparation_for_append is Some((operation_id, scope)) &&
+      original.grant is PreparationGrant(previous) &&
+      original.operation_id != operation_id {
+      let saved = @credential.local_preparation_credential_grant_scope(previous)
+      competing_preparation = saved.submission_scope_cid ==
+        scope.submission_scope_cid &&
+        saved.operation_occurrence_cid == scope.operation_occurrence_cid &&
+        saved.request_cid == scope.request_cid
     }
     let reservation = local_original_grant_reservation_scope(original)
     let (entries, bytes) = runs.get(reservation).unwrap_or((0, 0))
@@ -624,7 +658,16 @@ fn NativeLocalHostConnection::local_grant_custody(
       Err(issue) => return Err(Physical(issue))
     }
   }
-  Ok((count, issued.revision, runs))
+  if competing_preparation {
+    return Err(Checkpoint(NeedsOriginalContinuation))
+  }
+  Ok({
+    issued_count: count,
+    issued_revision: issued.revision,
+    selected_usage: appending.bind(original => {
+      runs.get(local_original_grant_reservation_scope(original))
+    }),
+  })
 }
 
 ///|

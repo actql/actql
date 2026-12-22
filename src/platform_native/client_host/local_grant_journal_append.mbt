@@ -19,59 +19,17 @@ fn append_local_owned_grant_original_locked(
   if (original.grant is PreparationGrant(_)) != (target is Some(_)) {
     return Err(ChangedIntent)
   }
-  let (count, revision, runs) = match
+  let custody = match
     grant_host.local_grant_custody(
       grant_crypto,
       retained_run~,
       selected_issuer~,
       capture~,
+      appending=Some(original),
       operations~,
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
-  }
-  // A changed explicit operation cannot mint another allowance for the same
-  // original preparation observation. Saved/entered/unknown use recovery
-  // retains the first original grant, even if no response has been found.
-  if original.grant is PreparationGrant(preparation) {
-    let scope = @credential.local_preparation_credential_grant_scope(
-      preparation,
-    )
-    let mut cursor = ""
-    let mut checked = 0
-    while true {
-      let row = match
-        scan_client_journal_value(
-          grant_host.database,
-          "client_local_grant_originals",
-          cursor,
-          reads,
-        ) {
-        Ok(value) => value
-        Err(@sqlite.NotFound) => break
-        Err(issue) => return Err(Physical(issue))
-      }
-      checked += 1
-      if checked > count {
-        return Err(CustodyLost)
-      }
-      let prior = match read_local_grant_original(grant_crypto, row) {
-        Ok(value) => value
-        Err(issue) => return Err(issue)
-      }
-      if prior.grant is PreparationGrant(previous) {
-        let saved = @credential.local_preparation_credential_grant_scope(
-          previous,
-        )
-        if saved.submission_scope_cid == scope.submission_scope_cid &&
-          saved.operation_occurrence_cid == scope.operation_occurrence_cid &&
-          saved.request_cid == scope.request_cid &&
-          prior.operation_id != original.operation_id {
-          return Err(Checkpoint(NeedsOriginalContinuation))
-        }
-      }
-      cursor = row.key
-    }
   }
   if original.grant is SigningGrant(_) {
     match
@@ -94,7 +52,7 @@ fn append_local_owned_grant_original_locked(
     Err(issue) => return Err(issue)
   }
   let reservation_scope = local_original_grant_reservation_scope(original)
-  let (entries, bytes) = runs.get(reservation_scope).unwrap_or((0, 0L))
+  let (entries, bytes) = custody.selected_usage.unwrap_or((0, 0L))
   let max_objects = grant_host.journal.max_records.to_int64()
   let max_bytes = max_objects * NATIVE_GRANT_RESERVATION_MIN_BYTES
   // Existing custody was checked above. Reserve the first bucket before
@@ -182,7 +140,7 @@ fn append_local_owned_grant_original_locked(
     prepared_packet.map(body => body.length()).unwrap_or(0)
   let next_bytes = bytes + appended_bytes.to_int64()
   if !local_journal_related_append_available(
-      count,
+      custody.issued_count,
       grant_host.journal.max_records,
     ) ||
     (
@@ -259,8 +217,8 @@ fn append_local_owned_grant_original_locked(
     grant_host.database,
     "client_local_grant_custody",
     "issued",
-    revision,
-    @utf8.encode((count + 1).to_string()),
+    custody.issued_revision,
+    @utf8.encode((custody.issued_count + 1).to_string()),
     operations,
   )
   .map(_ => ())

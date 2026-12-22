@@ -215,17 +215,16 @@ test "complete original Resolution shares signature outcome TX and existing gran
   let packet = host.database
     .read("client_local_signing_result_originals", original.operation_cid)
     .unwrap()
-  let (_, _, runs) = host.journal
+  let custody = host.journal
     .transaction(() => {
       host.local_grant_custody(
         host.epoch.crypto,
+        appending=Some(original),
         operations=standalone_journal_access(host.database),
       )
     })
     .unwrap()
-  let (entries, used) = runs
-    .get(local_original_grant_reservation_scope(original))
-    .unwrap()
+  let (entries, used) = custody.selected_usage.unwrap()
   assert_eq(entries, 1)
   assert_eq(
     used,
@@ -441,15 +440,21 @@ test "lost candidate COMMIT return preserves full original wire without another 
     .unwrap(),
     (signature, Some(wire)),
   )
-  let (_, _, runs) = reopened.journal
+  let custody = reopened.journal
     .transaction(() => {
       reopened.local_grant_custody(
         crypto,
+        appending=Some(original),
         operations=standalone_journal_access(reopened.database),
       )
     })
     .unwrap()
-  assert_eq(runs.length(), 1)
+  assert_eq(custody.issued_count, 1)
+  assert_true(custody.selected_usage is Some((1, _)))
+  assert_eq(
+    reopened.database.capacity_usage("client_local_grant_originals").unwrap().reserved_objects,
+    1L,
+  )
   assert_true(physical.sign_once() is Err(@crypto.Signing(_)))
   reopened.close().unwrap()
 }

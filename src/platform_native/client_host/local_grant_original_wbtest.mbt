@@ -31,12 +31,14 @@ fn local_grant_storage_fixture(
 fn local_grant_test_original(
   host : NativeLocalHostConnection,
   file : String,
+  request_id~ : String = "original-submission",
+  run_id~ : String = "original-run",
 ) -> NativeLocalGrantOriginal {
   let crypto = epoch_test_crypto()
   let scope = host.authority_scope_cid("operator", "cli", crypto).unwrap()
   let (request, prepared, compiled, definition) = journal_test_run(
-    "original-submission",
-    "original-run",
+    request_id,
+    run_id,
     scope~,
   )
   host.journal.bind_run(request, prepared, compiled, definition, true).unwrap()
@@ -81,6 +83,62 @@ fn local_grant_test_original(
     grant,
   ).unwrap()
   original
+}
+
+///|
+#cfg(target="native")
+test "Native grant custody selects exact usage within two retained Run reservations" {
+  let (host, binding, first) = local_grant_storage_fixture("grant-two-scopes")
+  let other = local_grant_test_original(
+    host,
+    binding.file.name,
+    request_id="other-submission",
+    run_id="other-run",
+  )
+  let second = local_owned_grant_original(
+    binding.crypto,
+    "another-grant-for-first-run",
+    first.request,
+    first.issuer_selection_cid,
+    first.grant,
+  ).unwrap()
+  local_grant_test_store(host, first)
+  local_grant_test_store(host, other)
+  local_grant_test_store(host, second)
+  let operations = standalone_journal_access(host.database)
+  assert_true(
+    host.local_grant_custody(binding.crypto, appending=Some(first), operations~)
+    is Err(Fenced),
+  )
+  for
+    (original, count, used) in [
+      (
+        first,
+        2,
+        local_grant_original_packet(first).unwrap().length() +
+        local_grant_original_packet(second).unwrap().length(),
+      ),
+      (other, 1, local_grant_original_packet(other).unwrap().length()),
+    ] {
+    let custody = host.journal
+      .transaction(() => {
+        host.local_grant_custody(
+          binding.crypto,
+          appending=Some(original),
+          operations~,
+        )
+      })
+      .unwrap()
+    assert_eq(custody.issued_count, 3)
+    assert_eq(custody.issued_revision, 3L)
+    assert_eq(custody.selected_usage, Some((count, used.to_int64())))
+  }
+  let usage = host.database
+    .capacity_usage("client_local_grant_originals")
+    .unwrap()
+  assert_eq(usage.reserved_objects, 2L)
+  assert_eq(usage.reserved_bytes, 131072L)
+  host.close().unwrap()
 }
 
 ///|

@@ -342,9 +342,10 @@ test "Signing custody uses the same original reservation and never acquires issu
   local_grant_test_store(host, original)
   let facts = host.journal
     .transaction(() => {
-      let (count, _, runs) = host
+      let custody = host
         .local_grant_custody(
           epoch_test_crypto(),
+          appending=Some(original),
           operations=standalone_journal_access(host.database),
         )
         .unwrap()
@@ -356,20 +357,21 @@ test "Signing custody uses the same original reservation and never acquires issu
         )
         .unwrap()
         .unwrap()
-      Ok(
-        (
-          count,
-          runs.length(),
-          runs.get(local_original_grant_reservation_scope(original)) is Some(_),
-          saved.intent,
-        ),
-      )
+      Ok((custody.issued_count, custody.selected_usage, saved.intent))
     })
     .unwrap()
   assert_eq(facts.0, 1)
-  assert_eq(facts.1, 1)
-  assert_true(facts.2)
-  assert_eq(facts.3, original.intent)
+  assert_eq(
+    facts.1,
+    Some(
+      (1, local_grant_original_packet(original).unwrap().length().to_int64()),
+    ),
+  )
+  assert_eq(facts.2, original.intent)
+  assert_eq(
+    host.database.capacity_usage("client_local_grant_originals").unwrap().reserved_objects,
+    1L,
+  )
   let issuer_file = host.session.settings.files
     .iter()
     .find_first(file => file.content_cid == original.issuer_selection_cid)

@@ -190,7 +190,7 @@ test "initial issue storage commits original expiry and exact first use then rea
       initial_issue_storage_original(second).grant,
     ) ==
     local_original_grant_cid(original.grant)
-  let (count, _, _) = host.journal
+  let custody = host.journal
     .transaction(() => {
       host.local_grant_custody(
         host.epoch.crypto,
@@ -202,7 +202,7 @@ test "initial issue storage commits original expiry and exact first use then rea
   assert_true(fresh && exact_packet && history_only && cid_exact)
   assert_eq(samples.val, 1)
   assert_eq(limits, (1, 20000L))
-  assert_eq(count, 1)
+  assert_eq(custody.issued_count, 1)
 }
 
 ///|
@@ -548,8 +548,9 @@ test "initial issue changed preimage and operation cannot bypass original claime
 test "Signing grant custody routes older Run construction through the same database access" {
   let (key, request, scope) = initial_issue_storage_fixture("grant-routed-run")
   let host = key.original.host
-  initial_issue_storage_transaction(key, request, scope, () => 10000L).unwrap()
-  |> ignore
+  let original = initial_issue_storage_original(
+    initial_issue_storage_transaction(key, request, scope, () => 10000L).unwrap(),
+  )
   let calls : Array[String] = []
   let decoded = Ref(0)
   let access = journal_test_operation_access(host.database, calls)
@@ -570,19 +571,33 @@ test "Signing grant custody routes older Run construction through the same datab
     .transaction(() => {
       host.local_grant_custody(
         host.epoch.crypto,
+        appending=Some(original),
         operations=standalone_journal_access(host.database),
       )
     })
     .unwrap()
   let actual = host.journal
     .transaction_with_reads(
-      () => host.local_grant_custody(host.epoch.crypto, operations=access),
+      () => {
+        host.local_grant_custody(
+          host.epoch.crypto,
+          appending=Some(original),
+          operations=access,
+        )
+      },
       reads=Some(access.reads),
     )
     .unwrap()
-  assert_eq((actual.0, actual.1), (expected.0, expected.1))
+  assert_eq(actual.issued_count, expected.issued_count)
+  assert_eq(actual.issued_revision, expected.issued_revision)
   let logical = @host.client_request_scope_cid(request)
-  assert_eq(actual.2.get(logical), expected.2.get(logical))
+  assert_eq(actual.selected_usage, expected.selected_usage)
+  assert_eq(
+    actual.selected_usage,
+    Some(
+      (1, local_grant_original_packet(original).unwrap().length().to_int64()),
+    ),
+  )
   assert_true(decoded.val > 0)
   assert_true(calls.contains("read:client_runs:" + logical))
   assert_true(calls.contains("capacity:client_local_grant_originals"))
