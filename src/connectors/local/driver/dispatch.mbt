@@ -392,6 +392,11 @@ pub fn[C, E] execute_local_dispatch(
   // also close that output. Only a failed attempt is closed here.
   if result is Err(_) {
     (operations.close)()
+    // Disposal alone leaves the captured task active. Return its reservation
+    // only after observing the stop of this synchronous provider.
+    if (operations.execution_stopped)() && (operations.settle)() is Ok(_) {
+      (operations.cleanup_refresh)() |> ignore
+    }
   }
   result
 }
