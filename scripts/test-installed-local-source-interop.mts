@@ -1267,7 +1267,14 @@ import {readFile, writeFile} from 'node:fs/promises';
 import {createServer} from 'node:https';
 import {join} from 'node:path';
 import {connect} from '@actql/node';
+import {getSubmissionAttempt} from '@actql/sdk';
 const [directory, mode, phase, program, result, selection] = process.argv.slice(1);
+const reference = name => join(directory, 'terminal-reference-' + name + '.json');
+const epochCase = 'submission-epoch';
+const epochPhase = selection === epochCase;
+const observed = epochPhase && phase === 'read' ? JSON.parse(await readFile(reference(selection), 'utf8')) : undefined;
+const realNow = Date.now;
+if (observed) Date.now = () => Math.max(realNow(), observed.submissionRef.epoch.expiresAt + 1);
 let server, host, starts = 0, client;
 const observe = operation => {if (operation === 'physical_start_reserved') starts++;};
 try {
@@ -1287,7 +1294,6 @@ try {
     client = await connect({mode, endpoint: 'https://127.0.0.1:' + server.address().port + '/',
       token: 'terminal-test', durability: 'durable'});
   }
-  const reference = name => join(directory, 'terminal-reference-' + name + '.json');
   const reopen = async name => {
     const {ref, submissionRef} = JSON.parse(await readFile(reference(name), 'utf8'));
     const lookup = await client.lookupSubmission(submissionRef);
@@ -1297,6 +1303,7 @@ try {
   };
   let execution;
   let damaged;
+  let expired;
   const indexRefusal = {code: mode === 'local' ? 'ResultReadFailed' : 'ClientHostFailure', rowsYielded: 0};
   if (phase === 'submit') {
     const source = await readFile(program, 'utf8');
@@ -1304,23 +1311,59 @@ try {
     assert.equal(check.outcome, 'completed');
     assert.equal(check.report.verdict, 'verified');
     const submissionRef = client.newSubmission({nonce: 'terminal-content-' + selection});
+    const unused = epochPhase ? client.newSubmission({nonce: 'unused-original-epoch'}) : undefined;
     execution = await client.startSource(source, {format: 'json', submissionRef});
-    await writeFile(reference(selection), JSON.stringify({ref: execution.ref, submissionRef}), {flag: 'wx'});
+    await writeFile(reference(selection), JSON.stringify({ref: execution.ref, submissionRef, unused}), {flag: 'wx'});
   } else if (phase === 'read-corrupt-index') {
     damaged = await reopen('original');
     await assert.rejects(damaged.result(result).all(), indexRefusal);
     execution = await reopen('control');
   } else {
     execution = await reopen(selection);
+    if (observed) {
+      assert(Date.now() > observed.submissionRef.epoch.expiresAt);
+      assert.deepEqual(observed.submissionRef.epoch, observed.unused.epoch);
+      const source = await readFile(program, 'utf8');
+      const absent = await client.lookupSubmission(observed.unused);
+      assert.equal(absent.kind, 'unresolvable');
+      await assert.rejects(client.startSource(source, {format: 'json', submissionRef: observed.unused}), error => {
+        const attempt = getSubmissionAttempt(error);
+        expired = {code: error.code, kind: attempt?.kind, reason: attempt?.reason};
+        assert.equal(typeof expired.code, 'string');
+        return true;
+      });
+      assert.deepEqual(await client.lookupSubmission(observed.unused), absent);
+      const original = await client.lookupSubmission(observed.submissionRef);
+      assert.equal(original.kind, 'ready');
+      assert.deepEqual(original.admission.ref, execution.ref);
+    }
   }
-  assert.equal((await execution.wait()).status, 'succeeded');
+  const state = await execution.wait();
+  assert.equal(state.status, 'succeeded');
   const rows = await execution.result(result).all();
   if (damaged) {
     // A successful read from the neighboring Run must not repair the damaged index.
     await assert.rejects(damaged.result(result).all(), indexRefusal);
   }
   if (phase !== 'submit') assert.equal(starts, 0);
-  console.log(JSON.stringify({ref: execution.ref, rows, starts}));
+  const original = {ref: execution.ref, rows, starts, runId: epochPhase ? state.run_id : undefined};
+  let renewed;
+  if (observed) {
+    const fresh = client.newSubmission({nonce: 'fresh-original-epoch'});
+    assert(Date.now() < fresh.epoch.expiresAt);
+    assert.notDeepEqual(fresh.epoch, observed.unused.epoch);
+    const source = await readFile(program, 'utf8');
+    const control = await client.startSource(source, {format: 'json', submissionRef: fresh});
+    const controlState = await control.wait();
+    assert.equal(controlState.status, 'succeeded');
+    assert.notEqual(controlState.run_id, state.run_id);
+    // A new Run creates its own availability receipt and expiry for the same content.
+    const content = output => output.map(({name, content}) => [name, content.metadata.content_cid]);
+    assert.deepEqual(content(await control.result(result).all()), content(rows));
+    assert.equal(starts, 1);
+    renewed = {runId: controlState.run_id, starts};
+  }
+  console.log(JSON.stringify({...original, expired, renewed}));
 } finally {
   try {await client?.close();}
   finally {
@@ -1329,34 +1372,56 @@ try {
       await new Promise(resolve => server.close(resolve));
     }
     await host?.close();
+    Date.now = realNow;
   }
 }
 `;
 
-async function checkTerminalContent() {
-  const variant = 'terminal-content';
-  const input = terminalMockScenario(variant);
+async function prepareTerminalContentFixture(mode: 'local' | 'remote', label: string) {
+  const input = terminalMockScenario('terminal-content');
   const runtime = await nativeLocalAdoptionRuntimeForTest(platformPackage);
   assert(runtime);
+  const directory = join(scratch.path, `${label}-${mode}`);
+  const configurationDirectory = await writeFiniteValuesOperatorFixture({
+    artifactDirectory: platformPackage, artifact, directory, resultName: input.result,
+  });
+  const env: NodeJS.ProcessEnv = {...process.env, HOME: join(directory, 'home'), ACTQL_NATIVE_LOCAL_RUNTIME: runtime};
+  child([cli, '--mode', 'local', '--config-root', configurationDirectory, '--config-file', 'config.json',
+    'adopt', '--json'], directory, env, `${label}-adopt-${mode}`);
+  if (mode === 'remote') {
+    execFileSync('openssl', ['req', '-x509', '-nodes', '-newkey', 'rsa:2048',
+      '-keyout', 'host.key', '-out', 'host.crt', '-days', '1', '-subj', '/CN=localhost',
+      '-addext', 'subjectAltName=IP:127.0.0.1'], {cwd: directory, stdio: 'ignore', timeout: 15000});
+    env.NODE_EXTRA_CA_CERTS = join(directory, 'host.crt');
+  }
+  const program = join(directory, input.path);
+  await writeFile(program, input.source, {flag: 'wx'});
+  const run = (phase: 'submit' | 'read' | 'read-corrupt-index', selection = 'original') =>
+    child(['--input-type=module', '-e', terminalContentOperation, directory, mode, phase, program, input.result, selection],
+      consumer, env, `${label}-${mode}-${phase}`);
+  return {directory, configurationDirectory, program, run};
+}
+
+async function checkExpiredSubmissionEpoch() {
   for (const mode of ['local', 'remote'] as const) {
-    const directory = join(scratch.path, `terminal-content-${mode}`);
-    const configurationDirectory = await writeFiniteValuesOperatorFixture({
-      artifactDirectory: platformPackage, artifact, directory, resultName: input.result,
-    });
-    const env: NodeJS.ProcessEnv = {...process.env, HOME: join(directory, 'home'), ACTQL_NATIVE_LOCAL_RUNTIME: runtime};
-    child([cli, '--mode', 'local', '--config-root', configurationDirectory, '--config-file', 'config.json',
-      'adopt', '--json'], directory, env, `terminal-adopt-${mode}`);
-    if (mode === 'remote') {
-      execFileSync('openssl', ['req', '-x509', '-nodes', '-newkey', 'rsa:2048',
-        '-keyout', 'host.key', '-out', 'host.crt', '-days', '1', '-subj', '/CN=localhost',
-        '-addext', 'subjectAltName=IP:127.0.0.1'], {cwd: directory, stdio: 'ignore', timeout: 15000});
-      env.NODE_EXTRA_CA_CERTS = join(directory, 'host.crt');
-    }
-    const program = join(directory, input.path);
-    await writeFile(program, input.source, {flag: 'wx'});
-    const run = (phase: 'submit' | 'read' | 'read-corrupt-index', selection = 'original') =>
-      child(['--input-type=module', '-e', terminalContentOperation, directory, mode, phase, program, input.result, selection],
-        consumer, env, `terminal-${mode}-${phase}`);
+    const {run} = await prepareTerminalContentFixture(mode, 'expired-submission');
+    const live = run('submit', 'submission-epoch');
+    const cold = run('read', 'submission-epoch');
+    assert.notEqual(live.pid, cold.pid);
+    const original = JSON.parse(live.stdout);
+    const {expired, renewed, ...retained} = JSON.parse(cold.stdout);
+    assert.equal(original.starts, 1);
+    assert.equal(typeof expired.code, 'string');
+    assert.deepEqual(retained, {...original, starts: 0});
+    assert.notEqual(renewed.runId, original.runId);
+    assert.equal(renewed.starts, 1);
+  }
+}
+
+async function checkTerminalContent() {
+  const variant = 'terminal-content';
+  for (const mode of ['local', 'remote'] as const) {
+    const {directory, configurationDirectory, program, run} = await prepareTerminalContentFixture(mode, variant);
     const original = run('submit');
     const answer = JSON.parse(original.stdout);
     checkTerminalMockRows(variant, answer.rows);
@@ -2428,7 +2493,7 @@ try {
     checkDuckDBSources(), checkFileSources(), checkSourceAcquisitionRefusals(),
     checkCancelledSaveReplay(), checkHttpsSourceReplay(), checkLocalSourceRegistrationVisibility(),
     checkFirstLocalOpening(), checkRefusedInitialAdoption(), checkHttpsFailedAcquisition(),
-    checkHttpsFailedSecondSourceTable(), checkTerminalContent(),
+    checkHttpsFailedSecondSourceTable(), checkTerminalContent(), checkExpiredSubmissionEpoch(),
     checkDirectFileEffect('local'), checkDirectFileEffect('remote'),
     checkDirectFileEffect('local', 'sdk', 'permit'), checkDirectFileEffect('remote', 'sdk', 'permit'),
     checkDirectFileEffect('local', 'sdk', 'reject'), checkDirectFileEffect('remote', 'sdk', 'reject'),
