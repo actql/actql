@@ -1,11 +1,32 @@
 import {spawnSync} from 'node:child_process';
 import assert from 'node:assert/strict';
-import {mkdtemp, rm} from 'node:fs/promises';
+import {mkdtemp, realpath, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import test from 'node:test';
 import {open} from '../../packages/node/index.mjs';
+import {inputStageResultProgram} from '../../scripts/fixtures/input-stage-result.mjs';
 import {adoptNativeLocalForTest} from '../../scripts/fixtures/native-local-adoption.mjs';
+import {adoptValuesHost} from './fixtures/adopted-values-host.mjs';
+
+test('input-only Stage publishes through the public SDK Host', async t => {
+  const directory = await mkdtemp(join(await realpath(tmpdir()), 'actql-input-only-stage-'));
+  t.diagnostic(`Input-only public diagnostic: ${directory}`);
+  const stateDir = join(directory, 'host');
+  await adoptValuesHost(stateDir, {resultNames: ['answer']});
+  const client = await open({stateDir});
+  let succeeded = false;
+  t.after(async () => {
+    await client.close();
+    if (succeeded) await rm(directory, {recursive: true});
+  });
+  const run = await client.startSource(JSON.stringify(inputStageResultProgram),
+    {format: 'json', submissionRef: client.newSubmission({nonce: 'input-only'})});
+  const state = await run.wait({signal: AbortSignal.timeout(30_000)});
+  assert.equal(state.status, 'succeeded', JSON.stringify(state));
+  assert.deepEqual(await run.result('answer').all(), [{A: 0}]);
+  succeeded = true;
+});
 
 // Expected rows are independent scalar/bag calculations, not engine snapshots.
 test('source-free scalar compositions use checked value capacity without changing semantics', async () => {
