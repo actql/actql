@@ -348,6 +348,24 @@ fn read_model_waiting_envelope(
     Ok(value) => value
     Err(issue) => return Err(Database(issue))
   }
+  read_model_waiting_envelope_at_extent(
+    rows, target, reservation, crypto, key, aad, extent, maximum, fund, header,
+  )
+}
+
+///|
+fn read_model_waiting_envelope_at_extent(
+  rows : @sqlite.NativeStoreRead,
+  target : @run_host.ClientJournalPhysicalKey,
+  reservation : String,
+  crypto : @signature.Library,
+  key : Bytes,
+  aad : Bytes,
+  extent : @publication.PrivateEvidenceExtent,
+  maximum : Int64,
+  fund : (Int64) -> Bool,
+  header : @sqlite.NativeJournalHeader,
+) -> Result[(@sqlite.NativeJournalValue, Bytes), NativePublicationStoreIssue] {
   guard header.revision == 0L &&
     header.body_bytes > 0L &&
     header.body_bytes <= maximum &&
@@ -452,28 +470,38 @@ fn Store::model_waiting_holding_extent(self : Self) -> Int64 {
 }
 
 ///|
-/// Open the exact review envelope from the borrowed Store snapshot. Its
-/// Checkpoint locator and bytes must still be checked by the original Host.
+/// Locate the Review envelope. Only an absent primary row yields None.
 pub fn NativePublicationRead::read_checkpoint_review_holding(
   self : Self,
   checkpoint_cid : String,
   crypto : @signature.Library,
   key : Bytes,
   fund : (Int64) -> Bool,
-) -> Result[Bytes, NativePublicationStoreIssue] {
-  guard self.live &&
-    @publication.private_evidence_aad("review_projection", checkpoint_cid)
-    is Some(_) else {
+) -> Result[Bytes?, NativePublicationStoreIssue] {
+  let (target, reservation, role, cid) = checkpoint_review_holding_original(
+    checkpoint_cid,
+  )
+  guard self.live && @publication.private_evidence_aad(role, cid) is Some(aad) else {
     return Err(InvalidConfiguration)
   }
-  read_model_waiting_holding(
+  let header = match
+    self.rows.observe_body_extent(target.namespace_name, target.key) {
+    Ok(value) => value
+    Err(@sqlite.NotFound) => return Ok(None)
+    Err(issue) => return Err(Database(issue))
+  }
+  read_model_waiting_envelope_at_extent(
     self.rows,
-    checkpoint_review_holding_original(checkpoint_cid),
+    target,
+    reservation,
     crypto,
     key,
+    aad,
+    @publication.EvidenceLeaf,
     self.store.model_waiting_holding_extent(),
     fund,
-  ).map(value => value.1)
+    header,
+  ).map(value => Some(value.1))
 }
 
 ///|

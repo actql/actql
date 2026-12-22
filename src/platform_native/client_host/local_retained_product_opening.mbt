@@ -31,6 +31,7 @@ struct NativeLocalRetainedProductOpening {
   mut initial_product : NativeLocalProductConfigurationCapture?
   mut operator_host : NativeLocalOperatorHostCapture?
   mut operator_settings : (LocalHostSettings, String, String)?
+  mut effect_review_readers : Array[String]
   mut operator_source : NativeLocalSourceInstallation?
   mut sdk_adoption_started : Bool
   mut configured_https_policy : @host.ClientLocalNodeValuesInstalledPolicy?
@@ -69,6 +70,7 @@ pub fn prepare_native_local_retained_product_opening(
     initial_product: None,
     operator_host: None,
     operator_settings: None,
+    effect_review_readers: [],
     operator_source: None,
     sdk_adoption_started: false,
     configured_https_policy: None,
@@ -576,6 +578,7 @@ priv struct NativeLocalRetainedOperatorSelection {
   source : NativeLocalSourceInstallation?
   model_configurations : Array[NativeLocalModelConfigurationSelection]?
   model_authorization : NativeLocalModelAuthorizationOriginal?
+  effect_review_readers : Array[String]
 }
 
 ///|
@@ -635,10 +638,8 @@ fn NativeLocalRetainedProductOpening::select_operator_adoption(
       max_input_bytes=65536,
       max_nodes=8192,
     )
-    let settings = admit_native_local_operator_settings(
-      cursor,
-      configuration_name=name,
-      funding~,
+    let (settings, effect_review_readers) = admit_native_local_operator_with_effect_review_readers(
+      cursor, name, funding,
     )
     let model_file = retained_product_value(
       retained_operator_model_authorization_file(settings, model_http_limits),
@@ -760,6 +761,7 @@ fn NativeLocalRetainedProductOpening::select_operator_adoption(
       source,
       model_configurations,
       model_authorization,
+      effect_review_readers,
     })
   } catch {
     RetainedProductOpeningStop(issue) => Err(issue)
@@ -1105,6 +1107,7 @@ pub fn NativeLocalRetainedProductOpening::open_sdk_journal(
         self.operator_settings = Some(
           (settings, selection.environment, selection.environment_evidence),
         )
+        self.effect_review_readers = selection.effect_review_readers
         self.operator_source = selection.source
         (settings.ttl_ms, settings.record_limit, settings.snapshot_bytes, None)
       }

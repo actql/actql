@@ -191,6 +191,37 @@ fn[T] Store::inspect_private_evidence_wire_at_extent(
   store_read : @sqlite.NativeStoreRead,
   projection_cid~ : String? = None,
 ) -> Result[T, NativePublicationStoreIssue] {
+  self
+  .read_private_evidence_bytes_at_extent(
+    table,
+    holding,
+    header,
+    kind,
+    semantic_cid,
+    crypto,
+    key,
+    store_read,
+    projection_cid~,
+  )
+  .bind(plain => {
+    let wire = @utf8.decode(plain) catch { _ => return Err(StateCollision) }
+    consume(wire)
+  })
+}
+
+///|
+fn Store::read_private_evidence_bytes_at_extent(
+  self : Store,
+  table : String,
+  holding : String,
+  header : @sqlite.NativeJournalHeader,
+  kind : String,
+  semantic_cid : String,
+  crypto : @signature.Library,
+  key : Bytes,
+  store_read : @sqlite.NativeStoreRead,
+  projection_cid~ : String? = None,
+) -> Result[Bytes, NativePublicationStoreIssue] {
   match require_store_open(self) {
     Ok(_) => ()
     Err(issue) => return Err(issue)
@@ -207,8 +238,7 @@ fn[T] Store::inspect_private_evidence_wire_at_extent(
   if projection_cid is Some(expected) && "sha256:" + @sha.hex(plain) != expected {
     return Err(StateCollision)
   }
-  let wire = @utf8.decode(plain) catch { _ => return Err(StateCollision) }
-  consume(wire)
+  Ok(plain)
 }
 
 ///|
@@ -524,10 +554,24 @@ pub fn NativePublicationRead::read_effect_preview_original_wire(
   crypto : @signature.Library,
   key : Bytes,
 ) -> Result[String, NativePublicationStoreIssue] {
+  read
+  .read_effect_preview_original_bytes(extent, crypto, key)
+  .bind(bytes => Ok(@utf8.decode(bytes)) catch { _ => Err(StateCollision) })
+}
+
+///|
+/// Return the same authenticated plaintext used to check the sealed
+/// review_projection_cid. The public reply can carry these bytes directly.
+pub fn NativePublicationRead::read_effect_preview_original_bytes(
+  read : NativePublicationRead,
+  extent : EffectPreviewReadExtent,
+  crypto : @signature.Library,
+  key : Bytes,
+) -> Result[Bytes, NativePublicationStoreIssue] {
   guard read.live && physical_equal(read.store, extent.store) else {
     return Err(InvalidConfiguration)
   }
-  read.store.read_private_evidence_wire_at_extent(
+  read.store.read_private_evidence_bytes_at_extent(
     "effect_preview_custody",
     extent.holding,
     extent.header,
@@ -538,6 +582,117 @@ pub fn NativePublicationRead::read_effect_preview_original_wire(
     read.rows,
     projection_cid=Some(extent.projection_cid),
   )
+}
+
+///|
+/// Reject an oversized encrypted projection before copying it. The caller
+/// still checks the exact UTF-8 size after authenticating the padded envelope.
+pub fn EffectPreviewReadExtent::fits_review_bound(
+  self : Self,
+  maximum : Int32,
+) -> Bool {
+  @publication.private_evidence_record_bytes(maximum) is Some(envelope) &&
+  self.header.body_bytes <= envelope.to_int64()
+}
+
+///|
+/// Open only the sealed identity named by a CID, on the current Store Read.
+/// The Host must match it to its authorized Journal locator before using it.
+pub fn NativePublicationRead::read_effect_review_checkpoint_wire(
+  read : Self,
+  cid : String,
+  maximum : Int32,
+  crypto : @signature.Library,
+  key : Bytes,
+  fund : (PrivateEvidenceCustodyConstruction) -> Bool,
+) -> Result[String?, NativePublicationStoreIssue] {
+  guard @publication.valid_contract_cid(cid) &&
+    @publication.private_evidence_record_bytes(maximum) is Some(envelope) else {
+    return Err(InvalidConfiguration)
+  }
+  read.read_effect_review_wire(
+    "effect_checkpoint_custody", cid, "checkpoint", cid, envelope, crypto, key, fund,
+  )
+}
+
+///|
+/// Read the exact private locator for the already matched Checkpoint, in the
+/// same Read. This is internal metadata and cannot supply public Review bytes.
+pub fn NativePublicationRead::read_effect_review_continuation_wire(
+  read : Self,
+  artifact : @checkpoint.SealedCheckpoint,
+  crypto : @signature.Library,
+  key : Bytes,
+  fund : (PrivateEvidenceCustodyConstruction) -> Bool,
+) -> Result[String, NativePublicationStoreIssue] {
+  guard artifact.checkpoint.kind == @checkpoint.EffectSet else {
+    return Err(InvalidConfiguration)
+  }
+  let digest = artifact.checkpoint.continuation_state_cid
+  read
+  .read_effect_review_wire(
+    "effect_continuation_custody",
+    artifact.checkpoint_cid,
+    "continuation_record",
+    digest,
+    read.store.max_record_bytes,
+    crypto,
+    key,
+    fund,
+    projection_cid=Some(digest),
+  )
+  .bind(wire => {
+    match wire {
+      Some(value) => Ok(value)
+      None => Err(Database(@sqlite.NotFound))
+    }
+  })
+}
+
+///|
+fn NativePublicationRead::read_effect_review_wire(
+  read : Self,
+  namespace_name : String,
+  holding : String,
+  role : String,
+  cid : String,
+  maximum : Int32,
+  crypto : @signature.Library,
+  key : Bytes,
+  fund : (PrivateEvidenceCustodyConstruction) -> Bool,
+  projection_cid~ : String? = None,
+) -> Result[String?, NativePublicationStoreIssue] {
+  guard read.live else { return Err(InvalidConfiguration) }
+  let header = match read.rows.observe_body_extent(namespace_name, holding) {
+    Ok(value) => value
+    Err(@sqlite.NotFound) => return Ok(None)
+    Err(issue) => return Err(Database(issue))
+  }
+  guard header.revision == 0L &&
+    header.body_bytes <= maximum.min(read.store.max_record_bytes).to_int64() &&
+    private_evidence_envelope_construction(header.body_bytes) is Some(layout) &&
+    fund({
+      ..layout,
+      retained: {
+        ..layout.retained,
+        owned_utf16_units: layout.retained.owned_utf16_units + header.body_bytes,
+      },
+    }) else {
+    return Err(RecoveryRequired)
+  }
+  read.store
+  .read_private_evidence_wire_at_extent(
+    namespace_name,
+    holding,
+    header,
+    role,
+    cid,
+    crypto,
+    key,
+    read.rows,
+    projection_cid~,
+  )
+  .map(value => Some(value))
 }
 
 ///|

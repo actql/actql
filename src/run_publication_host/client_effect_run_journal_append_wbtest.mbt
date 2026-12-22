@@ -1020,6 +1020,64 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
     waiting.body,
   ).unwrap()
   let waiting_checkpoint = before_decision.checkpoint.unwrap()
+  let original_review = decode_client_checkpoint_journal_row(
+    waiting_checkpoint, definition, cp_limits,
+  ).unwrap()
+  let expiry = artifact.checkpoint.expires_at
+  let expired_state = @checkpoint.issue_waiting_exit_run_state(
+      original_review.state.run_id,
+      expiry,
+      original_review.declared_results,
+      original_review.unknown_effects,
+      cp_limits,
+    )
+    .bind(wire => @checkpoint.admit_run_state_wire(wire, cp_limits))
+    .unwrap()
+  let expired_checkpoint = client_checkpoint_journal_row_body({
+    ..original_review,
+    state: expired_state,
+    updated_at: expiry,
+  }).unwrap()
+  let expired_rows = actual_rows.copy()
+  expired_rows[2] = (
+    "client_runs",
+    inventory_row(
+      key,
+      client_run_journal_row_body(
+        { ..before_decision, checkpoint: Some(expired_checkpoint), },
+        local_run_policy_originals=policy,
+        run_observation_originals=observation,
+      ).unwrap(),
+      revision=waiting.revision + 1L,
+    ),
+  )
+  let expired_review = (marker : ((@checkpoint.SealedCheckpoint) -> Bool)?) => {
+    read_client_checkpoint_review_original(
+      "local",
+      scope,
+      binding,
+      cp_location,
+      (table, key) => inventory_read(expired_rows, table, key),
+      row => {
+        decode_client_run_journal_row_with_observation_originals(row.body)
+        .map(decoded => (decoded.0, decoded.1, decoded.2, false))
+        .map_err(_ => "decode")
+      },
+      "custody",
+      (_, _, _) => Ok(()),
+      _ => Ok(()),
+      expired_review_marker=marker,
+    )
+  }
+  assert_true(expired_review(None) is Err("custody"))
+  assert_true(expired_review(Some(_ => false)) is Err("custody"))
+  assert_true(
+    expired_review(Some(candidate => candidate == artifact))
+    is Ok(Some(EffectReview(ClosedEffect(closed)))) &&
+    closed.checkpoint.artifact == artifact &&
+    closed.checkpoint.resolution_cid is None &&
+    closed.checkpoint.updated_at == expiry,
+  )
   let (foreign_checkpoint, _) = checkpoint_journal_test_original()
   for
     invalid in [

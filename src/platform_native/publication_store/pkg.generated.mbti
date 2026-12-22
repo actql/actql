@@ -95,6 +95,7 @@ pub fn EffectPreviewCustody::retry_cleanup(Self) -> Result[Bool, NativePublicati
 pub fn EffectPreviewCustody::same_binding(Self, Self) -> Bool
 
 type EffectPreviewReadExtent
+pub fn EffectPreviewReadExtent::fits_review_bound(Self, Int32) -> Bool
 pub fn EffectPreviewReadExtent::read_original_wire(Self, @signature.Library, Bytes) -> Result[String, NativePublicationStoreIssue]
 
 type EffectSourceCustody
@@ -215,9 +216,12 @@ pub fn NativePublicationRead::lookup_result_delivery(Self, @run_publication.Deli
 pub fn NativePublicationRead::model_entered_raw_read_construction(Self, @run_publication.BoundModelRawResponse) -> Result[(ModelEnteredRawReadExtent, PrivateEvidenceCustodyConstruction), NativePublicationStoreIssue]
 pub fn NativePublicationRead::model_settlement_restore_construction(Self, @run_publication.PublicationContract, String, String, String, ModelSettlementReadRole, String) -> Result[(ModelSettlementReadExtent, PrivateEvidenceCustodyConstruction), NativePublicationStoreIssue]
 pub fn NativePublicationRead::read_captured_model_source(Self, @run_publication.PublicationContract, Int32, @signature.Library, Bytes, (Int64) -> Bool) -> Result[Bytes, NativePublicationStoreIssue]
-pub fn NativePublicationRead::read_checkpoint_review_holding(Self, String, @signature.Library, Bytes, (Int64) -> Bool) -> Result[Bytes, NativePublicationStoreIssue]
+pub fn NativePublicationRead::read_checkpoint_review_holding(Self, String, @signature.Library, Bytes, (Int64) -> Bool) -> Result[Bytes?, NativePublicationStoreIssue]
+pub fn NativePublicationRead::read_effect_preview_original_bytes(Self, EffectPreviewReadExtent, @signature.Library, Bytes) -> Result[Bytes, NativePublicationStoreIssue]
 pub fn NativePublicationRead::read_effect_preview_original_wire(Self, EffectPreviewReadExtent, @signature.Library, Bytes) -> Result[String, NativePublicationStoreIssue]
 pub fn NativePublicationRead::read_effect_result_payload(Self, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.CapturedResultSnapshot, @run_publication.PublicationContract, String, @signature.Library, Bytes, @checkpoint_runtime.WireLimits) -> Result[@run_publication.CapturedResultSnapshot, NativePublicationStoreIssue]
+pub fn NativePublicationRead::read_effect_review_checkpoint_wire(Self, String, Int32, @signature.Library, Bytes, (PrivateEvidenceCustodyConstruction) -> Bool) -> Result[String?, NativePublicationStoreIssue]
+pub fn NativePublicationRead::read_effect_review_continuation_wire(Self, @checkpoint_runtime.SealedCheckpoint, @signature.Library, Bytes, (PrivateEvidenceCustodyConstruction) -> Bool) -> Result[String, NativePublicationStoreIssue]
 pub fn NativePublicationRead::read_model_captured_input(Self, @run_publication_host.ClientModelCapturedInputReceipt, @signature.Library, Bytes, (Int64) -> Bool) -> Result[Bytes, NativePublicationStoreIssue]
 pub fn NativePublicationRead::read_model_checkpoint_continuation(Self, @checkpoint_runtime.SealedCheckpoint, @signature.Library, Bytes, (Int64) -> Bool) -> Result[Bytes, NativePublicationStoreIssue]
 pub fn NativePublicationRead::read_model_waiting_holdings(Self, @checkpoint_runtime.SealedCheckpoint, @signature.Library, Bytes, (Int64) -> Bool) -> Result[(Bytes, Bytes), NativePublicationStoreIssue]

@@ -83,6 +83,7 @@ type UpdateOptions = Readonly<{
   valuesIds?: readonly string[];
   valuesProgram?: (mappingRef: string) => string;
   effectFields?: readonly string[];
+  effectReviewReaders?: readonly string[];
   create?: boolean; upsert?: boolean;
   sourceProvider?: SourceProviderOptions;
   sourceReadOutcome?: 'deny' | 'delegate';
@@ -101,7 +102,7 @@ type UpdateOptions = Readonly<{
 async function installAdoptedSalesforceUpdate(t: TestContext, {withSource, loseWriteReplyOnce, sourceProvider,
   sourceReadOutcome, independentEffect, sourceResultName, cancellation, conflictingCatalog, conflictingSite,
   requestMemory, storeObjects, secondUpdateMapping = false, selectedUpdateResource = resource, effectFields = ['Name'],
-  create = false, upsert = false, commitOutcome = 'delegate'}: UpdateOptions) {
+  create = false, upsert = false, commitOutcome = 'delegate', effectReviewReaders}: UpdateOptions) {
   type ProviderRuntime = Parameters<typeof openSalesforceEffectSiteFixture>[1]['salesforceMoon'];
   const org = await openSalesforceEffectSiteFixture(t, {commonMoon,
     salesforceMoon: salesforceMoon as typeof salesforceMoon & ProviderRuntime,
@@ -255,6 +256,7 @@ async function installAdoptedSalesforceUpdate(t: TestContext, {withSource, loseW
     await writeFile(retainedPath, canonicalJson(retained));
   }
   config.native.local.account_id = account.account_id;
+  if (effectReviewReaders !== undefined) config.native.local.effect_review_readers = effectReviewReaders;
   config.native.local.effect_http_installation = {profile_file: profileFile,
     site_file: effectSiteFile, publication_file: publicationFile,
     ...(issuerFile === undefined ? {} : {issuer_file: issuerFile})};

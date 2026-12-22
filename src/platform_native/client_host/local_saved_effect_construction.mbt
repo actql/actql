@@ -92,10 +92,29 @@ pub fn NativeLocalSavedEffectReview::admit_wire_in_original_read(
   wire : String,
   limits : @checkpoint.WireLimits,
 ) -> Result[@decode.Cursor, NativeLocalAdoptionIssue] {
-  guard !self.retired &&
-    self.attempted &&
-    self.capture.read_operation.may_reuse() &&
-    self.capture.original_resources is Some(original) &&
+  guard !self.retired && self.attempted else {
+    return Err(OriginalResourceScopePending)
+  }
+  self.capture.admit_effect_wire_in_original_read(
+    wire,
+    limits,
+    self._retained_constructor_bytes,
+    retained => self._retained_constructor_bytes = retained,
+    () => !self.retired,
+  )
+}
+
+///|
+fn NativeLocalJournalCapture::admit_effect_wire_in_original_read(
+  self : Self,
+  wire : String,
+  limits : @checkpoint.WireLimits,
+  retained_bytes : Int64,
+  retain : (Int64) -> Unit,
+  current : () -> Bool,
+) -> Result[@decode.Cursor, NativeLocalAdoptionIssue] {
+  guard self.read_operation.may_reuse() &&
+    self.original_resources is Some(original) &&
     original.active_phase is Some(@arena.HostRead) &&
     !original.interrupted else {
     return Err(OriginalResourceScopePending)
@@ -112,9 +131,7 @@ pub fn NativeLocalSavedEffectReview::admit_wire_in_original_read(
     owned_wire_bytes: 0L,
   }).unwrap()
   guard @execution.checked_preparation_add_product(
-      self._retained_constructor_bytes,
-      control_bytes,
-      1L,
+      retained_bytes, control_bytes, 1L,
     )
     is Some(prelude) else {
     return Err(ConfigurationLimit)
@@ -129,7 +146,7 @@ pub fn NativeLocalSavedEffectReview::admit_wire_in_original_read(
     Ok(_) => ()
     Err(issue) => return Err(OriginalResources(@arena.Read(issue)))
   }
-  if self.retired {
+  if !current() {
     return Err(Journal(CustodyLost))
   }
   let preflight = match
@@ -156,11 +173,7 @@ pub fn NativeLocalSavedEffectReview::admit_wire_in_original_read(
     return Err(Journal(CustodyLost))
   }
   guard saved_effect_wire_construction(geometry) is Some((retained, peak, raw)) &&
-    @execution.checked_preparation_add_product(
-      self._retained_constructor_bytes,
-      retained,
-      1L,
-    )
+    @execution.checked_preparation_add_product(retained_bytes, retained, 1L)
     is Some(next_retained) &&
     @execution.checked_preparation_add_product(prelude, peak, 1L)
     is Some(execution) else {
@@ -168,7 +181,7 @@ pub fn NativeLocalSavedEffectReview::admit_wire_in_original_read(
   }
   // Keep the attempted inventory before the original grow/current can fail.
   // No partial return refunds its debit or replaces the existing Read owner.
-  self._retained_constructor_bytes = next_retained
+  retain(next_retained)
   match
     original.host.prepare_domain_original_read_construction(
       original.read,
@@ -179,7 +192,7 @@ pub fn NativeLocalSavedEffectReview::admit_wire_in_original_read(
     Ok(_) => ()
     Err(issue) => return Err(OriginalResources(@arena.Read(issue)))
   }
-  if self.retired {
+  if !current() {
     return Err(Journal(CustodyLost))
   }
   saved_effect_admit_preflight(preflight, limits)

@@ -464,7 +464,7 @@ fn read_installed_checkpoint_review(
     }
     work.with_store(original, runtime, journal, installation, store => {
       Ok(
-        journal.read_model_checkpoint_public_review_in_original_read(
+        journal.read_checkpoint_public_review_in_original_read(
           authority,
           installation.namespace_id,
           checkpoint_cid,

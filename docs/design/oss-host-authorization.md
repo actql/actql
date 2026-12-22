@@ -654,6 +654,23 @@ be committed, and a committed Effect Set approval stays admissible for the
 resumed commit until its intent completes. Run-scope approvals, in contrast,
 authorize new work only strictly before their own `expires_at`.
 
+### Effect Preview disclosure on adopted Hosts
+
+Local and HTTPS disclose the original Effect Preview only when the
+authenticated principal is selected in the administrator-owned
+`native.local.effect_review_readers` setting and has current signed RunRead
+authority for the original Run scope. The setting defaults to empty.
+Checkpoint listing and signed answer permissions are independent. The reader
+checks the configured and requested bounds and verifies the exact retained
+Preview bytes against the Checkpoint's signed projection CID before returning
+them.
+
+An unanswered Effect Checkpoint is readable only while it is waiting and
+unexpired. HTTPS returns HTTP 410 for an expired unanswered Review after
+checking the original Checkpoint and the reader's current scope. An answered
+Effect Checkpoint can still be read while its original Review is retained and
+the same disclosure and RunRead permissions apply.
+
 ## Remote Host Run acceptance and the public Client (informative)
 
 The installed Remote Host (`openInstalledRemoteHttpHost` with an

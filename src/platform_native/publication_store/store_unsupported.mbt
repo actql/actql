@@ -1081,7 +1081,7 @@ pub fn NativePublicationRead::read_checkpoint_review_holding(
   _crypto : @signature.Library,
   _key : Bytes,
   _fund : (Int64) -> Bool,
-) -> Result[Bytes, NativePublicationStoreIssue] {
+) -> Result[Bytes?, NativePublicationStoreIssue] {
   Err(UnsupportedTarget)
 }
 

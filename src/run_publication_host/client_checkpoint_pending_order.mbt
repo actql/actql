@@ -212,6 +212,7 @@ pub fn[E] read_client_checkpoint_review_original(
   ])? = None,
   effect_binding~ : ClientEffectWaitingBinding = ConfiguredMetadata,
   close_cancelled_model~ : Bool = false,
+  expired_review_marker~ : ((@checkpoint.SealedCheckpoint) -> Bool)? = None,
 ) -> Result[ClientCheckpointReviewOriginal?, E] {
   read_checkpoint_locator_run(
     authority_scope_cid, locator, read, decode_run, custody_lost, fund,
@@ -236,6 +237,7 @@ pub fn[E] read_client_checkpoint_review_original(
         fund_material_read=Some(fund_task_read),
         before_submission~,
         kind~,
+        expired_review_marker~,
       ).bind(original => {
         guard original is Some(value) else { return Ok(None) }
         if kind != @checkpoint.ReadAccess {
@@ -305,6 +307,7 @@ pub fn[E] read_client_checkpoint_review_original(
         fund,
         ConfiguredMetadata,
         @checkpoint.ModelInvocation,
+        expired_review_marker~,
       ).map(closed => {
         let (checkpoint, approval, current, _) = closed
         Some(

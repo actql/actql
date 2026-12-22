@@ -616,6 +616,91 @@ if (process.argv[2] === 'read-committed-source-update') {
     assert.equal(writes().length, 1);
   });
 
+  test('adopted Local and HTTPS disclose the original Salesforce Preview to a configured reader', async t => {
+    const id = 'a00000000000001';
+    const {held, hostInput, open, org, run, signer, writes} = await holdAdoptedSalesforceUpdate(t,
+      'salesforce-preview-reader', {effectReviewReaders: ['operator'], valuesIds: [id]});
+    assert.ok(held.checkpoint);
+    const {checkpoint_id, checkpoint_cid} = held.checkpoint;
+    let original: Uint8Array | undefined;
+    for (const transport of ['local', 'https'] as const) {
+      const {client, close} = await open(transport);
+      try {
+        const traffic = org.seen.length;
+        const summary = await updateCheckpoint(client, checkpoint_id, checkpoint_cid);
+        const review = await client.reviewCheckpoint(summary);
+        assert.equal(review.checkpointCid, checkpoint_cid);
+        assert.equal(review.artifactCid, summary.reviewProjectionCid);
+        const preview = JSON.parse(new TextDecoder().decode(review.bytes));
+        assert.equal(preview.version, 'actql-effect-preview/0.1');
+        assert.equal(preview.executed, false);
+        assert.equal(preview.effects.length, 1);
+        assert.equal(preview.effects[0].target, `connector://crm-main/${resource}`);
+        assert.equal(preview.effects[0].changes.length, 1);
+        const [row] = preview.effects[0].changes;
+        assert.deepEqual(row.before, {state: 'present', value: {Name: 'record-1'}});
+        assert.deepEqual(row.after, {state: 'present', value: {Name: id}});
+        if (original === undefined) original = review.bytes;
+        else assert.deepEqual(review.bytes, original);
+        await assert.rejects(client.reviewCheckpoint(summary, {maxBytes: review.bytes.byteLength - 1}),
+          {code: 'CheckpointReviewTooLarge'});
+        const attached = await client.attach(run.ref);
+        assert.deepEqual(await attached.status(), held);
+        assert.equal(org.seen.length, traffic);
+      } finally {await close();}
+    }
+
+    const withoutRead = join(dirname(hostInput.accountPath), 'review-account-without-run-read.json');
+    const account = JSON.parse(await readFile(hostInput.accountPath, 'utf8'));
+    const entries = account.entries.filter((entry: {entry_id: string}) => entry.entry_id !== 'run-read');
+    assert.equal(entries.length, account.entries.length - 1);
+    await writeFile(withoutRead, canonicalJson({...account, entries}), {mode: 0o600});
+    const revoked = await open('https', {...hostInput, accountPath: withoutRead});
+    try {
+      await assert.rejects(revoked.client.reviewCheckpoint(checkpoint_cid), {code: 'CheckpointReviewDenied'});
+    } finally {await revoked.close();}
+
+    const approving = await open('https');
+    let signed: readonly SignedCheckpointAnswer[];
+    try {
+      const checkpoint = await updateCheckpoint(approving.client, checkpoint_id, checkpoint_cid);
+      const reply = await approving.client.resolveCheckpoints([{checkpoint, decision: 'approved'}], {signer});
+      assert.equal(reply.results[0]?.status, 'committed');
+      const active = await approving.client.attach(run.ref);
+      const completed = await active.wait({until: 'terminal', signal: AbortSignal.timeout(20_000)});
+      assert.equal(completed.run_id, held.run_id);
+      assert.equal(completed.status, 'succeeded');
+      signed = reply.signed;
+    } finally {await approving.close();}
+    assert.equal(writes().length, 1);
+    const traffic = org.seen.length;
+    const cold = await open('local');
+    try {
+      const saved = await cold.client.attach(run.ref);
+      assert.equal((await saved.status()).run_id, held.run_id);
+      assert.deepEqual(await saved.result('answer').all(), [{id}]);
+      assert.equal((await cold.client.resolveCheckpoints(signed)).results[0]?.status, 'duplicate');
+      await assert.rejects(cold.client.reviewCheckpoint(checkpoint_cid), {code: 'CheckpointReviewDenied'});
+      assert.equal(org.seen.length, traffic);
+    } finally {await cold.close();}
+  });
+
+  test('adopted Salesforce Checkpoint listing and signing do not grant Preview read access', async t => {
+    const {held, open, org, signer} = await holdAdoptedSalesforceUpdate(t, 'salesforce-preview-default-deny');
+    assert.ok(held.checkpoint);
+    const {client, close} = await open('https');
+    try {
+      const traffic = org.seen.length;
+      const checkpoint = await updateCheckpoint(client, held.checkpoint.checkpoint_id, held.checkpoint.checkpoint_cid);
+      for (const cid of [checkpoint.checkpointCid, 'sha256:' + '0'.repeat(64)]) {
+        await assert.rejects(client.reviewCheckpoint(cid), {code: 'CheckpointReviewDenied'});
+      }
+      const answer = await client.resolveCheckpoints([{checkpoint, decision: 'rejected'}], {signer});
+      assert.equal(answer.results[0]?.status, 'committed');
+      assert.equal(org.seen.length, traffic);
+    } finally {await close();}
+  });
+
   test('a rejected Salesforce Effect Set writes nothing', async t => {
     const {directory, held, open, run, signer, writes} = await holdAdoptedSalesforceUpdate(t, 'salesforce-set-rejected');
     assert.ok(held.checkpoint);
@@ -650,7 +735,7 @@ if (process.argv[2] === 'read-committed-source-update') {
   ] as const) {
     const input = withSource ? 'Source-backed' : 'Values';
     test(`an expired adopted Salesforce ${input} approval cancels the same Run without sending (${initialTransport})`, async t => {
-      const options = {withSource, initialTransport};
+      const options = {withSource, initialTransport, effectReviewReaders: ['operator']};
       const fixture = await installAdoptedSalesforceUpdate(t, options);
       const {held, open, org, run, submissionRef, writes} = await holdAdoptedSalesforceUpdate(
         t, `salesforce-expired-${input}-${initialTransport}`, options, fixture);
@@ -658,6 +743,7 @@ if (process.argv[2] === 'read-committed-source-update') {
       const entered = await open(initialTransport);
       const checkpoint = await updateCheckpoint(entered.client,
         held.checkpoint.checkpoint_id, held.checkpoint.checkpoint_cid);
+      assert.equal((await entered.client.reviewCheckpoint(checkpoint)).artifactCid, checkpoint.reviewProjectionCid);
       await entered.close();
       const expiresAt = Date.parse(checkpoint.expiresAt);
       assert.ok(Number.isFinite(expiresAt) && expiresAt > Date.now());
@@ -677,6 +763,9 @@ if (process.argv[2] === 'read-committed-source-update') {
       assert.equal(state.status, 'cancelled', JSON.stringify(state));
       assert.equal(state.result_available, false);
       assert.deepEqual((await reopened.client.checkpoints()).items, []);
+      await assert.rejects(reopened.client.reviewCheckpoint(checkpoint),
+        coldTransport === 'https' ? {code: 'CheckpointReviewUnavailable', status: 410}
+          : {code: 'CheckpointReviewUnavailable'});
       await reopened.close();
       assert.deepEqual(writes(), []);
       assert.equal(org.seen.length, requests);

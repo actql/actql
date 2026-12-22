@@ -190,6 +190,17 @@ policies. Each is its decision for that kind of boundary.
 The installed Run and Effect policies use the
 [Checkpoint approval flow](../guides/effects-and-approvals.md) for review.
 
+### Effect Review readers
+
+To allow Effect Preview disclosure on adopted Local and HTTPS Hosts, set
+`native.local.effect_review_readers` in the administrator-owned
+`actql-config/0.1` document selected by `adopt --config-file`. For example,
+add `"effect_review_readers": ["review-admin"]` inside `native.local`.
+Names are exact authenticated principal identities. Omitting the setting or
+providing an empty array leaves disclosure disabled. A selected reader also
+needs current signed RunRead authority for the original Run scope. Checkpoint
+listing and signing or resolving answers use their own permissions.
+
 ### Source acquisition answering authorities
 
 In an adopted Native installation, set

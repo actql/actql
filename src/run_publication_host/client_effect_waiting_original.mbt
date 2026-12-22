@@ -685,6 +685,7 @@ fn[E] read_selected_effect_checkpoint(
     ClientJournalDecodingIssue,
   ])? = None,
   kind~ : @checkpoint.CheckpointKind = @checkpoint.EffectSet,
+  expired_review_marker~ : ((@checkpoint.SealedCheckpoint) -> Bool)? = None,
 ) -> Result[ClientEffectCheckpointOriginal?, E] {
   let { request, waiting_revision, state, .. } = location
   let (run, _, _, compact_run) = decoded
@@ -715,7 +716,16 @@ fn[E] read_selected_effect_checkpoint(
     ).map(original => Some(PendingEffect(original)))
   }
   read_closed_client_checkpoint(
-    locator, location, row, decoded, read, custody_lost, fund, waiting_binding, kind,
+    locator,
+    location,
+    row,
+    decoded,
+    read,
+    custody_lost,
+    fund,
+    waiting_binding,
+    kind,
+    expired_review_marker~,
   ).map(original => {
     let (checkpoint, approval, current, companion) = original
     Some(ClosedEffect({ request, current, checkpoint, companion, approval, }))
@@ -733,6 +743,7 @@ fn[E] read_closed_client_checkpoint(
   fund : (Int32, Int32, Int32) -> Result[Unit, E],
   waiting_binding : ClientEffectWaitingBinding,
   kind : @checkpoint.CheckpointKind,
+  expired_review_marker~ : ((@checkpoint.SealedCheckpoint) -> Bool)? = None,
 ) -> Result[
   (
     ClientCheckpointJournalRecord,
@@ -775,6 +786,7 @@ fn[E] read_closed_client_checkpoint(
       limits,
       custody_lost,
       load_entry,
+      expired_review_marker~,
       cancelled_review=if current is Some(_) {
         Some(() => {
           confirm_client_unanswered_review_cancellation(

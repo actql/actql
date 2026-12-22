@@ -195,223 +195,138 @@ fn read_native_model_checkpoint_run(
 }
 
 ///|
-/// Open the public review from the same original Journal snapshot as its
-/// Checkpoint and continuation. The installed review readers govern disclosure.
-pub fn NativeLocalJournalCapture::read_model_checkpoint_public_review_in_original_read(
+fn NativeLocalJournalCapture::select_model_public_review_limit(
+  self : Self,
+  authority : NativeLocalPolicyAuthority,
+) -> Result[Int32?, NativeLocalAdoptionIssue] {
+  guard self.retained_operator_settings() is Some((settings, _, _)) &&
+    settings.principal == authority.principal &&
+    settings.connection == authority.connection else {
+    return Ok(None)
+  }
+  self
+  .adopted_sdk_model_authorization_in_original_read()
+  .map(original => {
+    guard original is Some((_, authorization)) &&
+      authorization.selection.review_readers.contains(authority.principal) else {
+      return None
+    }
+    Some(authorization.selection.limits.max_review_bytes())
+  })
+}
+
+///|
+fn NativeLocalJournalCapture::read_model_review_location_in_snapshot(
+  self : Self,
+  checkpoint_cid : String,
+  queries : NativeLocalJournalReadQueries,
+  read : @publication_store.NativePublicationRead,
+  key : Bytes,
+) -> Result[(String, BytesView)?, NativeClientRunJournalIssue] {
+  native_timing_count(60)
+  let fund = bytes => queries.fund_read_metadata(bytes, bytes) is Ok(_)
+  match
+    read.read_checkpoint_review_holding(checkpoint_cid, self.crypto, key, fund) {
+    Ok(Some(body)) => {
+      guard @host.client_checkpoint_review_parts(body) is Some(parts) else {
+        return Err(CustodyLost)
+      }
+      Ok(Some(parts))
+    }
+    Ok(None) => Ok(None)
+    Err(issue) => Err(PublicationObservation(issue))
+  }
+}
+
+///|
+fn NativeLocalJournalCapture::read_model_review_in_snapshot(
   self : Self,
   authority : NativeLocalPolicyAuthority,
   namespace_id : String,
+  binding : String,
   checkpoint_cid : String,
-  store : @publication_store.Store,
-  requested_bytes : Int32,
-  now : Double,
-) -> Result[String, String] {
-  guard requested_bytes > 0 &&
-    @values.epoch_milliseconds_timestamp(now.to_int64()) is Some(at) else {
-    return Err("CheckpointReviewDenied")
-  }
-  guard authority.belongs_to_original_run_read(self) &&
-    self.adopted_sdk_model_authorization_in_original_read()
-    is Ok(Some((settings, authorization))) &&
-    settings.principal == authority.principal &&
-    settings.connection == authority.connection &&
-    authorization.selection.review_readers.contains(authority.principal) else {
-    return Err("CheckpointReviewDenied")
-  }
-  let limits = authorization.selection.limits
-  let maximum = requested_bytes.min(limits.max_review_bytes())
+  maximum : Int32,
+  at : String,
+  current : () -> Bool,
+  queries : NativeLocalJournalReadQueries,
+  read : @publication_store.NativePublicationRead,
+  key : Bytes,
+  id : String,
+  bytes : BytesView,
+) -> Result[Result[String, String], NativeClientRunJournalIssue] {
+  let host = authority.host
+  let scope = authority.run_read_scope()
   let fund = (bytes, nodes, depth) => {
     self.prepare_model_entry_construction(Some(bytes), nodes~, depth~) is Ok(_)
   }
-  let fund_read = (bytes : Int64) => {
-    self.fund_saved_result_read_metadata(bytes, bytes)
+  let fund_read = bytes => queries.fund_read_metadata(bytes, bytes) is Ok(_)
+  let original = match
+    self.read_scoped_checkpoint_public_review_original(
+      host,
+      queries,
+      namespace_id,
+      scope,
+      binding,
+      id,
+      retain_output=false,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
   }
-  let scope = authority.run_read_scope()
-  let current = () => authority.current_in_original_run_read(self)
-  let observed = self.with_original_journal_queries((host, queries) => {
-    let access = queries.access()
-    let operations = queries.operation_access()
-    let reads = Some(access)
-    queries.with_original_journal_snapshot(access, () => {
-      if !current() {
-        return Err(Journal(AuthorizationDenied))
-      }
-      let reply = prepare_saved_model_store_binding(
-        store,
-        namespace_id,
-        access,
-        queries.original.read,
-      ).bind(binding => {
-        self
-        .read_saved_model_evidence_key(host, access)
-        .bind(key => {
-          with_saved_model_read(store, operations.publication_read, read => {
-            let (id, review_parts) = match
-              read.read_checkpoint_review_holding(
-                checkpoint_cid,
-                self.crypto,
-                key,
-                fund_read,
-              ) {
-              Ok(body) => {
-                guard @host.client_checkpoint_review_parts(body)
-                  is Some((id, bytes)) else {
-                  return Err(CustodyLost)
-                }
-                (id, Some(bytes))
-              }
-              Err(Database(@sqlite.NotFound)) => {
-                guard (access.read_bounded)(
-                    @checkpoint.EXPIRED_CHECKPOINT_REVIEW_NAMESPACE,
-                    checkpoint_cid,
-                    520L,
-                  )
-                  is Ok(marker) &&
-                  marker.revision == 0L &&
-                  @checkpoint.admit_expired_checkpoint_review_marker_id(
-                    marker.body,
-                  )
-                  is Some(id) else {
-                  return Err(AuthorizationDenied)
-                }
-                (id, None)
-              }
-              Err(issue) => return Err(PublicationObservation(issue))
-            }
-            let raw = (table, key) => {
-              client_journal_read(host.database, table, key, reads~)
-            }
-            let locator = match
-              raw(
-                "client_checkpoint_id_index",
-                @host.client_checkpoint_locator_key(scope, id),
-              ) {
-              Ok(Some(value)) => value
-              Ok(None) => return Err(AuthorizationDenied)
-              Err(issue) => return Err(issue)
-            }
-            let original = @host.read_client_checkpoint_review_original(
-              namespace_id,
-              scope,
-              binding.0,
-              locator,
-              raw,
-              row => read_native_model_checkpoint_run(host.database, row, reads),
-              NativeClientRunJournalIssue::CustodyLost,
-              (bytes, nodes, depth) => {
-                if fund(bytes, nodes, depth) {
-                  Ok(())
-                } else {
-                  Err(CapacityExceeded)
-                }
-              },
-              size => {
-                if fund_read(size) {
-                  Ok(())
-                } else {
-                  Err(CapacityExceeded)
-                }
-              },
-              before_submission=submitted_decode_construction(
-                host.database,
-                reads,
-              ),
-            )
-            let artifact = match original {
-              Ok(Some(@host.ModelReview(waiting))) =>
-                waiting.checkpoint.artifact
-              Ok(Some(@host.ClosedModelReview(closed))) if closed.checkpoint.artifact.checkpoint_cid ==
-                checkpoint_cid &&
-                (
-                  review_parts is Some(_) ||
-                  (
-                    closed.checkpoint.resolution_cid is None &&
-                    @checkpoint.checkpoint_expired_at(
-                      closed.checkpoint.artifact,
-                      closed.checkpoint.updated_at,
-                    ) ==
-                    Ok(true)
-                  )
-                ) => return Err(CustodyLost)
-              Ok(_) => return Err(AuthorizationDenied)
-              Err(issue) => return Err(issue)
-            }
-            guard artifact.checkpoint_cid == checkpoint_cid &&
-              current() &&
-              review_parts is Some(bytes) else {
-              return Err(AuthorizationDenied)
-            }
-            if bytes.length() > maximum {
-              return Ok(Err("CheckpointReviewTooLarge"))
-            }
-            read
-            .read_model_checkpoint_continuation(
-              artifact,
-              self.crypto,
-              key,
-              fund_read,
-            )
-            .map_err(issue => PublicationObservation(issue))
-            .bind(continuation => {
-              let extent = bytes.length()
-              let wire_bytes = 4 * ((extent + 2) / 3) + 256
-              guard fund_read(4L * wire_bytes.to_int64() + extent.to_int64()) &&
-                fund(wire_bytes, 16, 2) &&
-                @host.admit_client_model_review_continuation(
-                  artifact,
-                  continuation,
-                  self.max_snapshot_bytes
-                  .min(@publication.EvidenceLeaf.limit().to_int64())
-                  .to_int(),
-                  fund,
-                  at,
-                  current,
-                )
-                is Ok(selected) &&
-                selected.confirm_public_review(
-                  bytes.to_owned(),
-                  maximum,
-                  fund,
-                  at,
-                  current,
-                )
-                is Ok(artifact_cid) else {
-                return Err(CustodyLost)
-              }
-              try {
-                let writer = @encode.writer(wire_bytes, 16, 2)
-                @encode.begin_object(writer)
-                @encode.key(writer, "artifactCid")
-                @encode.string_value(writer, artifact_cid)
-                @encode.key(writer, "byteLength")
-                @encode.number_value(writer, extent.to_double())
-                @encode.key(writer, "checkpointCid")
-                @encode.string_value(writer, checkpoint_cid)
-                @encode.key(writer, "contentBase64")
-                @encode.string_value(
-                  writer,
-                  @values.encode_canonical_base64(bytes),
-                )
-                @encode.key(writer, "kind")
-                @encode.string_value(writer, "review")
-                @encode.end_object(writer)
-                Ok(Ok(@encode.finish(writer)))
-              } catch {
-                _ => Err(CapacityExceeded)
-              }
-            })
-          })
-        })
-      })
-      if !current() {
-        return Err(Journal(AuthorizationDenied))
-      }
-      reply.map_err(issue => Journal(issue))
-    })
+  let (artifact, request) = match original {
+    Some(@host.ModelReview(waiting)) =>
+      (waiting.checkpoint.artifact, waiting.run.request)
+    Some(@host.ClosedModelReview(closed)) if closed.checkpoint.artifact.checkpoint_cid ==
+      checkpoint_cid => return Err(CustodyLost)
+    _ => return Err(AuthorizationDenied)
+  }
+  guard artifact.checkpoint_cid == checkpoint_cid &&
+    current() &&
+    authority.current_for(host.journal, request) else {
+    return Err(AuthorizationDenied)
+  }
+  if @checkpoint.checkpoint_expired_at(artifact, at) == Ok(true) {
+    return Ok(Err("CheckpointReviewUnavailable"))
+  }
+  if bytes.length() > maximum {
+    return Ok(Err("CheckpointReviewTooLarge"))
+  }
+  read
+  .read_model_checkpoint_continuation(artifact, self.crypto, key, fund_read)
+  .map_err(issue => PublicationObservation(issue))
+  .bind(continuation => {
+    let wire_bytes = match
+      self.fund_checkpoint_public_review_wire(
+        queries,
+        bytes.length(),
+        retain_output=false,
+      ) {
+      Ok(value) => value
+      Err(issue) => return Err(issue)
+    }
+    guard @host.admit_client_model_review_continuation(
+        artifact,
+        continuation,
+        self.max_snapshot_bytes
+        .min(@publication.EvidenceLeaf.limit().to_int64())
+        .to_int(),
+        fund,
+        at,
+        current,
+      )
+      is Ok(selected) &&
+      selected.confirm_public_review(
+        bytes.to_owned(),
+        maximum,
+        fund,
+        at,
+        current,
+      )
+      is Ok(artifact_cid) else {
+      return Err(CustodyLost)
+    }
+    checkpoint_public_review_wire(
+      checkpoint_cid, artifact_cid, bytes, wire_bytes,
+    )
   })
-  match observed {
-    Ok(result) => result
-    Err(Journal(AuthorizationDenied)) => Err("CheckpointReviewDenied")
-    Err(_) => Err("CheckpointReviewUnavailable")
-  }
 }

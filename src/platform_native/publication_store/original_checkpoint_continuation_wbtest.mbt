@@ -125,7 +125,7 @@ test "Native terminal Effect retirement returns only the selected ciphertext and
   let key = Bytes::makei(32, i => i.to_byte())
   let authoring = "sha256:" + "a".repeat(64)
   let other_authoring = "sha256:" + "c".repeat(64)
-  let preview = "{\"review\":\"original\"}"
+  let preview = "{\"review\":\"original–行\"}"
   let limits : @checkpoint.WireLimits = {
     max_wire_bytes: 4096,
     max_nodes: 100,
@@ -204,9 +204,14 @@ test "Native terminal Effect retirement returns only the selected ciphertext and
         authority,
       ).unwrap()
     })
-    for holding in keys {
+    for index, holding in keys {
+      let projection = if index == 0 {
+        preview
+      } else {
+        "{\"review\":\"foreign\"}"
+      }
       let custody = prepare_private_effect_custody(
-        store, holding, "effect_preview", semantic, preview, "effect_preview_custody",
+        store, holding, "effect_preview", semantic, projection, "effect_preview_custody",
         "effect-preview", "retired", crypto, key,
       ).unwrap()
       store.with_write(write => custody.persist(write)).unwrap()
@@ -291,6 +296,78 @@ test "Native terminal Effect retirement returns only the selected ciphertext and
       }
     }
     if retain_review {
+      // The adopted public reader reaches the same original from its CID,
+      // before joining the scoped Journal Run and releasing the projection.
+      let bytes = @utf8.encode(preview)
+      let (
+        checkpoint_wire,
+        wrong_key,
+        missing,
+        continuation_wire,
+        fits,
+        undersized,
+        restored,
+        mismatched_projection,
+      ) = reopened
+        .with_publication_read(read => {
+          let checkpoint_wire = read
+            .read_effect_review_checkpoint_wire(
+              artifact.checkpoint_cid,
+              limits.max_wire_bytes,
+              crypto,
+              key,
+              _ => true,
+            )
+            .unwrap()
+          let wrong_key = read.read_effect_review_checkpoint_wire(
+            artifact.checkpoint_cid,
+            limits.max_wire_bytes,
+            crypto,
+            Bytes::make(32, 0),
+            _ => true,
+          )
+          let missing = read.read_effect_review_checkpoint_wire(
+            "sha256:" + "f".repeat(64),
+            limits.max_wire_bytes,
+            crypto,
+            key,
+            _ => true,
+          )
+          let continuation_wire = read
+            .read_effect_review_continuation_wire(artifact, crypto, key, _ => {
+              true
+            })
+            .unwrap()
+          let (extent, _) = read
+            .effect_preview_restore_construction(persisted, authoring)
+            .unwrap()
+          let fits = extent.fits_review_bound(bytes.length())
+          let undersized = extent.fits_review_bound(bytes.length() - 3)
+          let restored = read
+            .read_effect_preview_original_bytes(extent, crypto, key)
+            .unwrap()
+          let (foreign_extent, _) = read
+            .effect_preview_restore_construction(persisted, other_authoring)
+            .unwrap()
+          let mismatched_projection = read.read_effect_preview_original_bytes(
+            foreign_extent, crypto, key,
+          )
+          Ok(
+            (
+              checkpoint_wire, wrong_key, missing, continuation_wire, fits, undersized,
+              restored, mismatched_projection,
+            ),
+          )
+        })
+        .unwrap()
+      assert_eq(checkpoint_wire, Some(artifact.wire))
+      assert_true(wrong_key is Err(PrivateEvidence(_)))
+      assert_true(missing is Ok(None))
+      assert_eq(continuation_wire, continuation)
+      assert_true(fits)
+      assert_false(undersized)
+      assert_eq(restored, bytes)
+      assert_true(mismatched_projection is Err(StateCollision))
       let entry = counted_standalone_publication_read(Ref(0))
       let restored : Result[
         Result[(NativeRestoredEffectCheckpoint, Unit), String],

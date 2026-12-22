@@ -119,6 +119,47 @@ pub fn NativePublicationRead::read_effect_preview_original_wire(
 }
 
 ///|
+pub fn NativePublicationRead::read_effect_preview_original_bytes(
+  _read : NativePublicationRead,
+  _extent : EffectPreviewReadExtent,
+  _crypto : @signature.Library,
+  _key : Bytes,
+) -> Result[Bytes, NativePublicationStoreIssue] {
+  Err(UnsupportedTarget)
+}
+
+///|
+pub fn EffectPreviewReadExtent::fits_review_bound(
+  _self : EffectPreviewReadExtent,
+  _maximum : Int32,
+) -> Bool {
+  false
+}
+
+///|
+pub fn NativePublicationRead::read_effect_review_checkpoint_wire(
+  _read : NativePublicationRead,
+  _cid : String,
+  _maximum : Int32,
+  _crypto : @signature.Library,
+  _key : Bytes,
+  _fund : (PrivateEvidenceCustodyConstruction) -> Bool,
+) -> Result[String?, NativePublicationStoreIssue] {
+  Err(UnsupportedTarget)
+}
+
+///|
+pub fn NativePublicationRead::read_effect_review_continuation_wire(
+  _read : NativePublicationRead,
+  _artifact : @checkpoint.SealedCheckpoint,
+  _crypto : @signature.Library,
+  _key : Bytes,
+  _fund : (PrivateEvidenceCustodyConstruction) -> Bool,
+) -> Result[String, NativePublicationStoreIssue] {
+  Err(UnsupportedTarget)
+}
+
+///|
 pub fn Store::prepare_effect_preview_custody(
   _self : Store,
   _identity : @publication.EffectPreviewIdentity,

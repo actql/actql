@@ -742,3 +742,32 @@ test "Native Model capture and review seal the existing protocol roles at their 
   )
   crypto.close_checked().unwrap()
 }
+
+///|
+test "Native Model Review locates only an absent body as missing" {
+  let (store, _, _, _) = native_payload_fixture("model-review-routing", 65536L).unwrap()
+  let crypto = @signature.load_library(
+    @env.get_env_var("ACTQL_TEST_NATIVE_CRYPTO_LIBRARY").unwrap(),
+  ).unwrap()
+  let key = Bytes::makei(32, i => i.to_byte())
+  let cid = "sha256:" + "1".repeat(64)
+  let (target, _, role, identity) = checkpoint_review_holding_original(cid)
+  let find_review = () => {
+    store.with_publication_read(read => {
+      read.read_checkpoint_review_holding(cid, crypto, key, _ => true)
+    })
+  }
+  assert_true(find_review() is Ok(None))
+  let envelope = seal_original_private_evidence(
+    crypto,
+    key,
+    @publication.private_evidence_aad(role, identity).unwrap(),
+    b"original review",
+    @publication.EvidenceLeaf,
+  ).unwrap()
+  store.database.insert(target.namespace_name, target.key, envelope).unwrap()
+  |> ignore
+  assert_true(find_review() is Err(StateCollision | Database(@sqlite.NotFound)))
+  assert_true(store.close().unwrap())
+  crypto.close_checked().unwrap()
+}

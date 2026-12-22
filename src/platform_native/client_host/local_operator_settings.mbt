@@ -663,6 +663,50 @@ pub fn admit_native_local_operator_settings(
   configuration_name~ : String = "config.json",
   funding~ : ((Int64, Int64) -> Bool)? = None,
 ) -> LocalHostSettings raise NativeLocalOperatorSettingsIssue {
+  admit_native_local_operator_with_effect_review_readers(
+    cursor, configuration_name, funding,
+  ).0
+}
+
+///|
+fn local_effect_review_readers(
+  fields : @decode.ObjectView,
+  funding : ((Int64, Int64) -> Bool)?,
+) -> Array[String] raise NativeLocalOperatorSettingsIssue {
+  let invalid = "InvalidLocalEffectReviewReaders"
+  let cursor = match @decode.field(fields, "effect_review_readers") {
+    Missing => return []
+    Present(value) => value
+    ExplicitNull => operator_settings_stop(invalid)
+  }
+  guard @decode.array_length(cursor) is Some(count) else {
+    operator_settings_stop(invalid)
+  }
+  operator_settings_array_prepare(funding, count)
+  guard @decode.elements(cursor) is Ok(entries) else {
+    operator_settings_stop(invalid)
+  }
+  let labels = @shape.key_admission()
+  let readers : Array[String] = []
+  for entry in entries {
+    guard @decode.text(entry) is Ok(reader) &&
+      !reader.is_empty() &&
+      reader.length() <= 512 &&
+      !reader.contains("\u{0}") &&
+      @shape.admit_key(labels, reader) else {
+      operator_settings_stop(invalid)
+    }
+    readers.push(reader)
+  }
+  readers
+}
+
+///|
+fn admit_native_local_operator_with_effect_review_readers(
+  cursor : @decode.Cursor,
+  configuration_name : String,
+  funding : ((Int64, Int64) -> Bool)?,
+) -> (LocalHostSettings, Array[String]) raise NativeLocalOperatorSettingsIssue {
   operator_settings_fields_prepare(funding)
   let root = native_local_operator_settings_object(
     funding,
@@ -874,7 +918,7 @@ pub fn admit_native_local_operator_settings(
       operator_settings_stop("ConflictingLocalHostState")
     }
   }
-  settings
+  (settings, local_effect_review_readers(fields, funding))
 }
 
 ///|
@@ -1110,7 +1154,8 @@ pub fn native_local_operator_settings_object(
 ///|
 // Call-expanded fixed schema work:32 lookup/element wrappers,18 text and
 // six numeric Result alternatives, the number closure, four allowed-key
-// arrays(28 entries) and the optional signing validation array(3 entries).
+// arrays and the optional signing validation array. The reader list itself is
+// quoted separately from the actual retained count.
 fn operator_settings_fields_prepare(
   funding : ((Int64, Int64) -> Bool)?,
 ) -> Unit raise NativeLocalOperatorSettingsIssue {
@@ -1119,14 +1164,14 @@ fn operator_settings_fields_prepare(
   }
   let calls = @shape.scale_collection_construction_extent(
     @decode.indexed_child_construction_extent(),
-    34L,
+    35L,
   ).unwrap()
   let body = @shape.collection_construction_extent({
-    records: 26L,
-    record_references: 29L,
+    records: 27L,
+    record_references: 31L,
     record_words: 25L,
     reference_arrays: 5L,
-    reference_items: 32L,
+    reference_items: 33L,
     scalar_arrays: 0L,
     scalar_items: 0L,
     maps: 0L,
