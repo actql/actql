@@ -282,8 +282,70 @@ pub fn execute_next_native_standard_strategy_task(
 fn select_native_standard_strategy_task(
   run : NativeStandardStrategyRun,
   original_task : Int32?,
+  borrow_managed~ : @strategy.CapturedManagedRelationRead? = None,
 ) -> Result[
   (@duckdb_standard_host.TaskDispatch, @connector.CapabilityRegistration, Int32)?,
+  NativeStandardStrategyRunIssue,
+] {
+  let (task_index, revision, selected) = match
+    choose_native_standard_strategy_task(run, original_task) {
+    Ok(Some(value)) => value
+    Ok(None) => return Ok(None)
+    Err(issue) => return Err(issue)
+  }
+  stage_native_standard_strategy_task(
+    run,
+    task_index,
+    revision,
+    borrow_managed~,
+  ).map(task => Some((task, selected, task_index)))
+}
+
+///|
+fn stage_native_standard_strategy_task(
+  run : NativeStandardStrategyRun,
+  task_index : Int32,
+  revision : @strategy.StrategyRevision,
+  borrow_managed~ : @strategy.CapturedManagedRelationRead? = None,
+) -> Result[@duckdb_standard_host.TaskDispatch, NativeStandardStrategyRunIssue] {
+  let task = match
+    @duckdb_standard_host.prepare_selected_dispatch(
+      run.dispatch,
+      task_index,
+      revision,
+      borrow_managed~,
+    ) {
+    Ok(value) => value
+    Err(issue) => {
+      run.accepting = false
+      run.stop_dispatch()
+      return Err(Dispatch(issue))
+    }
+  }
+  match @duckdb_standard_host.record_dispatch_selection(task) {
+    Ok(_) => ()
+    Err(issue) => {
+      run.accepting = false
+      run.stop_dispatch()
+      return Err(Dispatch(issue))
+    }
+  }
+  Ok(task)
+}
+
+///|
+pub fn NativeStandardStrategyRun::configured_compute(
+  self : Self,
+) -> @builtin.ConfiguredComputeHost[@strategy.RunIssue] {
+  @duckdb_standard_host.dispatch_configured_compute(self.dispatch)
+}
+
+///|
+fn choose_native_standard_strategy_task(
+  run : NativeStandardStrategyRun,
+  original_task : Int32?,
+) -> Result[
+  (Int32, @strategy.StrategyRevision, @connector.CapabilityRegistration)?,
   NativeStandardStrategyRunIssue,
 ] {
   if !run.accepting {
@@ -300,8 +362,8 @@ fn select_native_standard_strategy_task(
       return Err(issue)
     }
   }
-  let prepared = match
-    @duckdb_standard_host.prepare_next_dispatch(run.dispatch) {
+  let selection = match
+    @duckdb_standard_host.select_next_dispatch(run.dispatch) {
     Ok(value) => value
     Err(issue) => {
       run.accepting = false
@@ -309,33 +371,19 @@ fn select_native_standard_strategy_task(
       return Err(Dispatch(issue))
     }
   }
-  guard prepared is Some(task) else {
+  guard selection is Some((task, revision, registration)) else {
     run.accepting = false
     run.complete = true
     run.stop_dispatch()
     return Ok(None)
   }
-  let task_index = @duckdb_standard_host.dispatch_task(task)
   if original_task is Some(expected) &&
-    native_standard_strategy_original_task(run, task_index) != Some(expected) {
+    native_standard_strategy_original_task(run, task) != Some(expected) {
     run.accepting = false
     run.stop_dispatch()
     return Err(ForeignOriginalTask)
   }
-  guard @duckdb_standard_host.dispatch_registration(task) is Some(selected) else {
-    run.accepting = false
-    run.stop_dispatch()
-    return Err(InvalidSelection)
-  }
-  match @duckdb_standard_host.record_dispatch_selection(task) {
-    Ok(_) => ()
-    Err(issue) => {
-      run.accepting = false
-      run.stop_dispatch()
-      return Err(Dispatch(issue))
-    }
-  }
-  Ok(Some((task, selected, task_index)))
+  Ok(Some((task, revision, registration)))
 }
 
 ///|

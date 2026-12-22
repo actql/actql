@@ -13,6 +13,10 @@ struct NativeClientSourceWork {
   current_authorization : () -> Bool
   original_current : (() -> Result[Unit, NativeClientSourceWorkIssue])?
   original_entry : NativeLocalResidentSourceEntry?
+  decision_store : @publication_store.Store?
+  mut captured_outputs : @local.LocalCapturedTaskOutputs?
+  mut captured_failure : @local.LocalValuesExecutionFailure?
+  captured_exports : Array[@local.LocalValuesResultExport]
   original_start : NativeClientWorkFirstStart?
   local_normalization : (
     @host.PreparedClientProgram,
@@ -428,6 +432,10 @@ fn new_native_client_source_work(
     current_authorization,
     original_current,
     original_entry: None,
+    decision_store: None,
+    captured_outputs: None,
+    captured_failure: None,
+    captured_exports: [],
     original_start: None,
     local_normalization: None,
   }
@@ -575,6 +583,30 @@ pub enum NativeLocalSourceTaskFailure {
 }
 
 ///|
+async fn NativeClientSourceWork::acquire_checked_slot(
+  self : Self,
+  index : Int32,
+) -> Result[Unit, NativeLocalSourceTaskFailure] noraise {
+  let acquisition = match self.owner.prepare_acquisition(index) {
+    Ok(value) => value
+    Err(issue) => return Err(Progress(Work(issue)))
+  }
+  let acquired = acquisition.acquire_cooperative()
+  self.owner
+  .complete_acquisition(index, acquired)
+  .map_err(issue => {
+    match issue {
+      Acquisition(_)
+      | BroadAcquisition(_)
+      | BroadResidualExecution(Local(_))
+      | CooperativeAcquisition(_)
+      | Execution(_) => NativeLocalSourceTaskFailure::Acquisition(Work(issue))
+      _ => Progress(Work(issue))
+    }
+  })
+}
+
+///|
 fn NativeClientSourceWork::compute_task_scope(
   self : Self,
   physical : @resident.ResidentCooperativeCompute?,
@@ -605,25 +637,7 @@ fn NativeClientSourceWork::compute_task_scope(
     current,
     index => {
       if index < capture_prefix {
-        let acquisition = match self.owner.prepare_acquisition(index) {
-          Ok(value) => value
-          Err(issue) => return Err(retain_failure(Progress(Work(issue))))
-        }
-        let acquired = acquisition.acquire_cooperative()
-        return self.owner
-          .complete_acquisition(index, acquired)
-          .map_err(issue => {
-            match issue {
-              Acquisition(_)
-              | BroadAcquisition(_)
-              | BroadResidualExecution(Local(_))
-              | CooperativeAcquisition(_)
-              | Execution(_) =>
-                NativeLocalSourceTaskFailure::Acquisition(Work(issue))
-              _ => Progress(Work(issue))
-            }
-          })
-          .map_err(retain_failure)
+        return self.acquire_checked_slot(index).map_err(retain_failure)
       }
       Err(retain_failure(Progress(Work(Unavailable))))
     },
@@ -650,6 +664,11 @@ pub async fn NativeClientSourceWork::execute_compute_cooperative(
   physical : @resident.ResidentCooperativeCompute?,
   yield_turn : async () -> Bool noraise,
 ) -> Result[Unit, NativeLocalSourceTaskFailure] noraise {
+  if (self.original_entry, self.decision_store) is (Some(entry), Some(store)) {
+    return self.execute_installed_captured_tasks(
+      entry, store, physical, yield_turn,
+    )
+  }
   let failure : Ref[NativeLocalSourceTaskFailure?] = Ref(None)
   let authorize : async (Int32) -> Result[Unit, Unit] noraise = _ => Ok(())
   @local.drive_scheduled_local_task_execution(
@@ -682,9 +701,40 @@ pub fn NativeClientSourceWork::prepare_result_export(
     Ok(_) => ()
     Err(issue) => return Err(issue)
   }
-  self.owner
-  .prepare_result_export(limits, result~)
-  .map_err(issue => Work(issue))
+  match self.prepare_managed_result_export(limits, result) {
+    Ok(Some(output)) => Ok(output)
+    Ok(None) =>
+      self.owner
+      .prepare_result_export(limits, result~)
+      .map_err(issue => Work(issue))
+    Err(issue) => Err(LocalExport(issue))
+  }
+}
+
+///|
+fn NativeClientSourceWork::prepare_managed_result_export(
+  self : Self,
+  limits : @host.PublicationOutputExportLimits,
+  result : Int32,
+) -> Result[@host.PublicationOutputExport?, @local.LocalValuesResultExportIssue] {
+  guard self.captured_outputs is Some(outputs) else { return Ok(None) }
+  guard self.original_entry is Some(entry) &&
+    @local.installed_managed_capture_publication_geometry_original(
+      entry.managed,
+      entry.prepared,
+      self.request,
+    )
+    is Some((_, rows, entries, _)) else {
+    return Err(MissingOutput)
+  }
+  outputs
+  .prepare_managed_result_export(result, rows, entries, limits)
+  .map(output => {
+    output.map(result_export => {
+      self.captured_exports.push(result_export)
+      result_export.output_export()
+    })
+  })
 }
 
 ///|
@@ -700,6 +750,24 @@ pub fn NativeClientSourceWork::usage(
 /// this physical work is neither accepting a cancellation nor proving a Run
 /// terminal; a false result requires retry on this exact owner.
 pub fn NativeClientSourceWork::close(self : NativeClientSourceWork) -> Bool {
+  for output in self.captured_exports {
+    output.close()
+  }
+  self.captured_exports.clear()
+  // Managed tasks can still own an original Source loan until their close
+  // is acknowledged. Keep the physical input with its original owner.
+  if self.captured_outputs is Some(outputs) {
+    if !outputs.close() {
+      return false
+    }
+    self.captured_outputs = None
+  }
+  if self.captured_failure is Some(failure) {
+    if !@local.retry_local_values_execution_failure_cleanup(failure) {
+      return false
+    }
+    self.captured_failure = None
+  }
   self.owner.close()
 }
 

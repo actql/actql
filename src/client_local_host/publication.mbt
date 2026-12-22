@@ -217,9 +217,68 @@ pub fn LocalValuesExecution::prepare_captured_result_export(
       .map_err(issue => LocalValuesResultExportIssue::Export(issue))
       .map(stream => { stream, bridge: None, closed: false, })
   }
+  prepare_captured_managed_result_export(
+    self.available,
+    captured,
+    producer,
+    result_index,
+    row_limits,
+    bridge_max_entries,
+    bridge_max_name_bytes,
+    limits,
+    before_row~,
+    reserve_row_copy~,
+  )
+}
+
+///|
+pub fn LocalCapturedTaskOutputs::prepare_managed_result_export(
+  self : Self,
+  result_index : Int32,
+  row_limits : @execution.RetainedRowDecodeLimits,
+  bridge_max_entries : Int32,
+  limits : @publication_host.PublicationOutputExportLimits,
+) -> Result[LocalValuesResultExport?, LocalValuesResultExportIssue] {
+  if !self.available.val {
+    return Err(MissingOutput)
+  }
+  guard @strategy.graph_result_task(
+      @strategy.captured_dag_graph(self.run),
+      result_index,
+    )
+    is Some(task) else {
+    return Err(UnknownResult)
+  }
+  guard (self.tasks.0)(task) is Some(producer) else { return Ok(None) }
+  prepare_captured_managed_result_export(
+    self.available,
+    self.run,
+    producer,
+    result_index,
+    row_limits,
+    bridge_max_entries,
+    limits.schema.max_bytes,
+    limits,
+  ).map(value => Some(value))
+}
+
+///|
+fn prepare_captured_managed_result_export(
+  available : Ref[Bool],
+  captured : @strategy.CapturedDAG,
+  producer : ValuesResultRead,
+  result_index : Int32,
+  row_limits : @execution.RetainedRowDecodeLimits,
+  bridge_max_entries : Int32,
+  bridge_max_name_bytes : Int32,
+  limits : @publication_host.PublicationOutputExportLimits,
+  before_row~ : ((String) -> Bool)? = None,
+  reserve_row_copy~ : ((Int64, Int64) -> Bool)? = None,
+) -> Result[LocalValuesResultExport, LocalValuesResultExportIssue] {
   let managed = producer.completed
   let (bridge, output) = match
-    self.prepare_publication_bridge_for_original(
+    prepare_publication_bridge_for_original(
+      available,
       producer,
       row_limits,
       bridge_max_entries,

@@ -942,7 +942,13 @@ async fn NativeLocalJournalCapture::publish_original_resident_source(
                   (
                     issue,
                     diagnostic is Some(_) ||
-                    resident_source_compute_data_rejected(issue),
+                    resident_source_compute_data_rejected(issue) ||
+                    original_source_compute_failed(
+                      issue,
+                      @strategy.captured_dag_failure(
+                        work.owner.execution_graph(),
+                      ),
+                    ),
                     diagnostic,
                   )
                 }

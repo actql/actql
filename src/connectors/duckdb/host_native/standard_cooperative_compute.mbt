@@ -42,13 +42,69 @@ pub fn prepare_cooperative_standard_strategy_task(
   physical : @duckdb_host.CooperativeCompute?,
   current : () -> Bool,
   original_task : Int32,
+  borrow_managed~ : @strategy.CapturedManagedRelationRead? = None,
 ) -> Result[NativeStandardTaskAdvance?, NativeStandardStrategyRunIssue] {
   let (task, selected, index) = match
-    select_native_standard_strategy_task(run, Some(original_task)) {
+    select_native_standard_strategy_task(
+      run,
+      Some(original_task),
+      borrow_managed~,
+    ) {
     Ok(Some(value)) => value
     Ok(None) => return Ok(None)
     Err(issue) => return Err(issue)
   }
+  prepare_selected_cooperative_standard_task(
+    run, task, selected, index, physical, current,
+  )
+}
+
+///|
+/// Choose once for the common driver. Local starts its existing managed task;
+/// only the external selection prepares the fixed DuckDB transport.
+pub fn prepare_mixed_cooperative_standard_strategy_task(
+  run : NativeStandardStrategyRun,
+  physical : @duckdb_host.CooperativeCompute?,
+  current : () -> Bool,
+  original_task : Int32,
+  borrow_managed : @strategy.CapturedManagedRelationRead,
+) -> Result[NativeStandardTaskAdvance?, NativeStandardStrategyRunIssue] {
+  let (index, revision, selected) = match
+    choose_native_standard_strategy_task(run, Some(original_task)) {
+    Ok(Some(value)) => value
+    Ok(None) => return Err(InvalidSelection)
+    Err(issue) => return Err(issue)
+  }
+  if physical_equal(
+      selected,
+      @duckdb_standard_host.dispatch_local_registration(run.dispatch),
+    ) {
+    return activate_selected_standard_strategy_task(run, index).map(_ => None)
+  }
+  let task = match
+    stage_native_standard_strategy_task(
+      run,
+      index,
+      revision,
+      borrow_managed=Some(borrow_managed),
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  prepare_selected_cooperative_standard_task(
+    run, task, selected, index, physical, current,
+  )
+}
+
+///|
+fn prepare_selected_cooperative_standard_task(
+  run : NativeStandardStrategyRun,
+  task : @duckdb_standard_host.TaskDispatch,
+  selected : @connector.CapabilityRegistration,
+  index : Int32,
+  physical : @duckdb_host.CooperativeCompute?,
+  current : () -> Bool,
+) -> Result[NativeStandardTaskAdvance?, NativeStandardStrategyRunIssue] {
   let phase = SelectedTaskExecution(index)
   run.observe_phase_event(Begin(phase))
   let selected_local = physical_equal(

@@ -11,6 +11,18 @@ pub struct LocalValuesExecution {
 }
 
 ///|
+fn finish_local_values_execution(
+  run : @strategy.CapturedDAG,
+  available : Ref[Bool],
+  require_current : () -> Bool,
+  tasks : ((Int32) -> ValuesResultRead?, () -> Bool),
+  result : Int32,
+) -> Result[LocalValuesExecution, LocalValuesExecutionIssue] {
+  guard (tasks.0)(result) is Some(primary) else { return Err(MissingOutput) }
+  Ok({ run, primary, available, require_current, tasks, })
+}
+
+///|
 priv struct LocalValuesTaskExecution {
   operations : @local_driver.LocalManagedDispatchOperations[Int32]
   mut settled : Bool

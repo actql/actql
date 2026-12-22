@@ -511,27 +511,37 @@ fn NativeClientSourceWork::prepare_publication_from(
   }) else {
     return Err(SourceBindingMismatch)
   }
+  let context : @native_publication.NativeEffectFreeRunContext = {
+    admission: @host.client_compiled_run_admission(self.compiled),
+    run_definition: self.definition,
+    invocation: original.invocation,
+    observation: original.observation,
+    normalization_journal: normalization,
+    binding_names: [],
+    binding_digests: [],
+    source_evidence: original.source_evidence,
+    model_evidence: [],
+    barrier_attempt_receipt_cids: [],
+    source_advances: [],
+    authoring,
+  }
   self.owner
   .prepare_result_publication(
     service,
-    {
-      admission: @host.client_compiled_run_admission(self.compiled),
-      run_definition: self.definition,
-      invocation: original.invocation,
-      observation: original.observation,
-      normalization_journal: normalization,
-      binding_names: [],
-      binding_digests: [],
-      source_evidence: original.source_evidence,
-      model_evidence: [],
-      barrier_attempt_receipt_cids: [],
-      source_advances: [],
-      authoring,
-    },
+    context,
     results,
     intent,
     occurrence,
     limits,
+    managed_result=if self.captured_outputs is Some(_) {
+      Some(result => {
+        self
+        .prepare_managed_result_export(limits, result)
+        .map_err(issue => @resident.ManagedOutput(issue))
+      })
+    } else {
+      None
+    },
   )
   .map_err(issue => Publication(issue))
 }

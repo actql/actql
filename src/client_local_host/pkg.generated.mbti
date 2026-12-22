@@ -1317,6 +1317,8 @@ pub fn[I, P] prepare_installed_account_read(@physical_resources.PreparationCapac
 
 pub fn prepare_installed_capture_plan_for_sources(@run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, ClientInstalledCapturePlanSources, Array[Int64], Array[Int64], ClientInstalledSequenceContracts, String, String?, String?, retained_output~ : Bool, provider_factory~ : (@execution_relation.ExecutionCapacity) -> Array[@local.ManagedProvider], query_time? : @run_publication_host.ClientQueryTimePreparation?, invocation? : (@run_publication_host.ClientQueryTimePreparation, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract)?, runtime_admission? : Bool) -> Result[ClientInstalledManagedCapturePlan, ClientInstalledManagedRunIssue]
 
+pub fn prepare_installed_captured_compute_scope(ClientInstalledManagedCapturePlan, @connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], () -> Bool, async (Int32) -> Result[Unit, LocalValuesExecutionIssue] noraise, (Int32, (Int32) -> (@execution_relation.ManagedCompletedOutput[Int32], @execution_relation.CompletedOutput)?) -> Result[((Int32) -> Result[LocalValuesComputeTurn, LocalValuesExecutionIssue])?, LocalValuesExecutionIssue], (Int32) -> Result[Unit, LocalValuesExecutionIssue], carrier_storage? : ((Int32) -> LocalCarrierSnapshotStorage?)?, cleanup_ready? : (() -> Bool)?) -> Result[LocalValuesTaskExecutionScope[LocalCapturedTaskOutputs], LocalValuesExecutionFailure]
+
 pub fn prepare_installed_catalog_whole_source_capacity(@run_publication_host.PreparedClientProgram, @sourceview_resolution.SourceAcquisition, ClientInstalledSequenceContracts, String, @client_row_source_host.RowInputLimits, serialization? : @run_publication_host.ClientSerializationPlanGraph?, input_only? : Bool) -> Result[ClientInstalledWholeSourceCapacity, ClientInstalledManagedRunIssue]
 
 pub fn prepare_installed_duckdb_ordered_read(@run_publication_host.PreparedClientProgram, @client_row_source_host.RowRun, ClientInstalledWholeSourceCapacity, String, String, Int32, Int32, Int64, Int64, Int32, Int64, Int64, Int64, Int64) -> Result[ClientDuckDBOrderedRead?, @client_row_source_host.RowHostIssue]
@@ -1439,7 +1441,7 @@ pub fn prepare_installed_whole_source_values_scope(ClientInstalledManagedRun, @r
 
 pub fn prepare_keyed_captured_local_installed_ledger(@run_publication_host.PreparedClientProgram, ClientInstalledCaptureCapacity, @run_publication_host.ClientKeyedAcquisition, @client_row_source_host.RowKeyedCapacity, Array[Int64], Array[Int64], Int32, Int32, ClientInstalledSequenceContracts, String, String?, String?, serialization? : (Int32, Int32, Int64, Int64)?, infer? : (Int32, Int32, Int64, Int64)?, captured_content? : Bool) -> @physical_resources.Ledger?
 
-pub fn prepare_local_compute_dispatch(@physical_strategy.CheckedDAG, Array[@execution_relation.GeneratedSequence], @execution_relation.SequenceExecutionLimits, @execution_relation.FixedInputGuardMeasureLimits, @connector_sdk.FixedComputeCapacity, Int32, managed_providers? : Array[@local.ManagedProvider], inputs? : (@local.LocalImportLimits, Int64?)?, metadata? : @driver.LocalManagedMetadataLimits?, output? : (@local.LocalExportLimits, Int64?)?, work_policy? : @driver.LocalWorkPolicy) -> Result[(@connector_sdk.CapabilityRegistry, @driver.LocalDispatchPreparation), LocalComputePreparationIssue]
+pub fn prepare_local_compute_dispatch(@physical_strategy.CheckedDAG, Array[@execution_relation.GeneratedSequence], @execution_relation.SequenceExecutionLimits, @execution_relation.FixedInputGuardMeasureLimits, @connector_sdk.FixedComputeCapacity, Int32, managed_providers? : Array[@local.ManagedProvider], inputs? : (@local.LocalImportLimits, Int64?)?, metadata? : @driver.LocalManagedMetadataLimits?, output? : (@local.LocalExportLimits, Int64?)?, work_policy? : @driver.LocalWorkPolicy, with_duckdb? : Bool) -> Result[(@connector_sdk.CapabilityRegistry, @driver.LocalDispatchPreparation), LocalComputePreparationIssue]
 
 pub fn prepare_local_query_occurrence_requirement(@run_publication_host.PreparedClientProgram, @run_publication_host.ClientDirectAcquisitionOccurrences, Int32, ClientInstalledSequenceContracts, String, String?, String?, duckdb_source_ref? : String?, invocation? : (@run_publication_host.ClientQueryTimePreparation, @run_publication_host.ClientRequestIdentity)?) -> Result[@query_planning.QueryRequirement, ClientLocalQueryIssue]
 
@@ -1666,6 +1668,8 @@ pub fn prepared_installed_capture_query_requirements(ClientInstalledManagedCaptu
 pub fn prepared_installed_catalog_query_capacity(ClientInstalledManagedCapturePlan, Int32) -> ClientInstalledCaptureCapacity?
 
 pub fn prepared_installed_duckdb_capture_inputs(ClientInstalledManagedCapturePlan, @run_publication_host.PreparedClientProgram, ClientInstalledSequenceContracts, String, String) -> (Array[(@query_planning.QueryRequirement, ClientInstalledCaptureCapacity, Int64)], Array[@execution_relation.GeneratedSequence])?
+
+pub fn prepared_installed_duckdb_local_dispatch(ClientInstalledManagedCapturePlan) -> (@connector_sdk.CapabilityRegistry, @driver.LocalDispatchPreparation)?
 
 pub fn prepared_installed_effect_managed_capture_children(ClientInstalledEffectManagedPlan) -> Int32?
 
@@ -3432,6 +3436,10 @@ pub(all) struct LocalBoundCheckObservation {
   correlation : String
 }
 
+type LocalCapturedTaskOutputs
+pub fn LocalCapturedTaskOutputs::close(Self) -> Bool
+pub fn LocalCapturedTaskOutputs::prepare_managed_result_export(Self, Int32, @execution_relation.RetainedRowDecodeLimits, Int32, @run_publication_host.PublicationOutputExportLimits) -> Result[LocalValuesResultExport?, LocalValuesResultExportIssue]
+
 pub(all) struct LocalCarrierSnapshotStorage {
   required_relation : Bool
   released : () -> Bool
@@ -3571,6 +3579,8 @@ pub type ClientInstalledCatalogQueryRead = async (ClientInstalledPendingSourceSl
 pub type InstalledPlacedValuesObservation = async (Int32) -> Unit noraise
 
 pub type InstalledPlacedValuesSelection = (Int32, @physical_cost.DurationEstimate?) -> Result[InstalledPlacedValuesTask?, LocalValuesExecutionIssue]
+
+pub type LocalCapturedComputeSelection = (Int32, (Int32) -> (@execution_relation.ManagedCompletedOutput[Int32], @execution_relation.CompletedOutput)?) -> Result[((Int32) -> Result[LocalValuesComputeTurn, LocalValuesExecutionIssue])?, LocalValuesExecutionIssue]
 
 pub type LocalScheduledModelDriver = (Int32, @driver.LocalManagedDispatchOperations[Int32]) -> ((Int32) -> Result[LocalScheduledModelStep, LocalValuesExecutionIssue])?
 

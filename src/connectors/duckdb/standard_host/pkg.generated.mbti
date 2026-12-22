@@ -32,6 +32,8 @@ pub fn configure_resident_dispatch(StrategyHostDispatch, @physical_strategy_host
 
 pub fn configure_strategy_dispatch(@physical_strategy_host.CapturedDAG, @connector_sdk.CapabilityRegistry, @connector_sdk.CapabilityRegistration, @connector_sdk.CapabilityRegistration, Array[@execution_relation.GeneratedSequence], TaskDispatchLimits) -> Result[StrategyHostDispatch, DispatchIssue]
 
+pub fn dispatch_configured_compute(StrategyHostDispatch) -> @connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue]
+
 pub fn dispatch_duckdb_registration(StrategyHostDispatch) -> @connector_sdk.CapabilityRegistration
 
 pub fn dispatch_excluded_realizations(StrategyHostDispatch, Int32) -> Result[Array[(Int32, String, String)], @physical_host_dispatch.ComputeDiagnosticsIssue]
@@ -66,7 +68,7 @@ pub fn execute_synchronous_dispatch(TaskDispatch) -> Result[Unit, DispatchIssue]
 
 pub fn local_dispatch_issue(@actql/actql/connectors/local/driver.LocalDispatchIssue) -> DispatchIssue
 
-pub fn prepare_declared_strategy_dispatch(@physical_strategy.CheckedDAG, @physical_resources.Ledger, Array[@execution_relation.GeneratedSequence], TaskDispatchLimits) -> Result[StrategyDispatchPreparation, DispatchIssue]
+pub fn prepare_declared_strategy_dispatch(@physical_strategy.CheckedDAG, @physical_resources.Ledger, Array[@execution_relation.GeneratedSequence], TaskDispatchLimits, local_original? : (@connector_sdk.CapabilityRegistry, @actql/actql/connectors/local/driver.LocalDispatchPreparation)?) -> Result[StrategyDispatchPreparation, DispatchIssue]
 
 pub fn prepare_dispatch_local_offer(StrategyHostDispatch, Int32, Int64?) -> Result[@physical_strategy_host.TaskOffer, DispatchIssue]
 
@@ -76,11 +78,15 @@ pub fn prepare_dispatch_policy_request(StrategyHostDispatch, String, String, Str
 
 pub fn prepare_next_dispatch(StrategyHostDispatch) -> Result[TaskDispatch?, DispatchIssue]
 
-pub fn prepare_strategy_dispatch(@physical_strategy.CheckedDAG, @physical_resources.Ledger, @connector_sdk.CapabilityRegistry, @connector_sdk.CapabilityRegistration, @connector_sdk.CapabilityRegistration, Array[@execution_relation.GeneratedSequence], TaskDispatchLimits, local_retained_output? : (@local.LocalImportLimits, @local.LocalExportLimits, Int64?)?, native_retained_output? : (Int64, Int64?)?) -> Result[StrategyDispatchPreparation, DispatchIssue]
+pub fn prepare_selected_dispatch(StrategyHostDispatch, Int32, @physical_strategy_host.StrategyRevision, borrow_managed? : ((Int32) -> (@execution_relation.ManagedCompletedOutput[Int32], @execution_relation.CompletedOutput)?)?) -> Result[TaskDispatch, DispatchIssue]
+
+pub fn prepare_strategy_dispatch(@physical_strategy.CheckedDAG, @physical_resources.Ledger, @connector_sdk.CapabilityRegistry, @connector_sdk.CapabilityRegistration, @connector_sdk.CapabilityRegistration, Array[@execution_relation.GeneratedSequence], TaskDispatchLimits, local_prepared? : @actql/actql/connectors/local/driver.LocalDispatchPreparation?, local_retained_output? : (@local.LocalImportLimits, @local.LocalExportLimits, Int64?)?, native_retained_output? : (Int64, Int64?)?) -> Result[StrategyDispatchPreparation, DispatchIssue]
 
 pub fn record_dispatch_selection(TaskDispatch) -> Result[Unit, DispatchIssue]
 
 pub fn refresh_dispatch_estimates(StrategyHostDispatch) -> Result[Unit, DispatchIssue]
+
+pub fn select_next_dispatch(StrategyHostDispatch) -> Result[(Int32, @physical_strategy_host.StrategyRevision, @connector_sdk.CapabilityRegistration)?, DispatchIssue]
 
 pub fn stop_strategy_dispatch(StrategyHostDispatch) -> Unit
 

@@ -386,7 +386,12 @@ fn prepare_resident_source_acquisition(
   }
   let (dispatch_preparation, estimates) = match
     prepare_resident_compute_dispatch(
-      prepared, graph, configuration, ledger, generated,
+      prepared,
+      graph,
+      configuration,
+      ledger,
+      generated,
+      installed=inputs.bind(value => value.plan),
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
@@ -577,6 +582,71 @@ pub fn ResidentSourceCompute::execute_task(
 pub type ResidentCooperativeCompute = @duckdb_host.CooperativeCompute
 
 ///|
+pub fn ResidentSourceCompute::configured_compute(
+  self : Self,
+) -> @builtin.ConfiguredComputeHost[@strategy.RunIssue] {
+  self.compute.configured_compute()
+}
+
+///|
+pub fn ResidentSourceCompute::prepare_mixed_task(
+  self : Self,
+  task : Int32,
+  physical : ResidentCooperativeCompute?,
+  current : () -> Bool,
+  borrow_managed : @strategy.CapturedManagedRelationRead,
+  refuse : (ResidentSourceComputeIssue) -> @local.LocalValuesExecutionIssue,
+) -> Result[
+  ((Int32) -> Result[
+    @local.LocalValuesComputeTurn,
+    @local.LocalValuesExecutionIssue,
+  ])?,
+  @local.LocalValuesExecutionIssue,
+] {
+  if self.enter_compute_task(task) is Err(issue) {
+    return Err(refuse(issue))
+  }
+  match
+    @duckdb_native.prepare_mixed_cooperative_standard_strategy_task(
+      self.compute,
+      physical,
+      current,
+      task,
+      borrow_managed,
+    ) {
+    Ok(None) => Ok(None)
+    Ok(Some(Physical(wait))) =>
+      Ok(
+        Some(
+          @local.await_cooperative_local_task(() => {
+            self
+            .complete_compute_task(task, wait())
+            .map(_ => ())
+            .map_err(refuse)
+          }),
+        ),
+      )
+    Ok(Some(InProcess(_))) => Err(refuse(Unavailable))
+    Err(issue) => {
+      self.stopping = true
+      Err(refuse(Compute(issue)))
+    }
+  }
+}
+
+///|
+pub fn ResidentSourceCompute::observe_compute_completed(
+  self : Self,
+  task : Int32,
+) -> Result[Unit, ResidentSourceComputeIssue] {
+  if self.observe is Some(record) && !record(ConsumerCompleted(task)) {
+    self.stopping = true
+    return Err(ObservationUnrecorded(ConsumerCompleted(task)))
+  }
+  Ok(())
+}
+
+///|
 /// Bind the already selected original task to the common compute turns.
 pub fn ResidentSourceCompute::prepare_task_cooperative(
   self : Self,
@@ -584,6 +654,7 @@ pub fn ResidentSourceCompute::prepare_task_cooperative(
   physical : ResidentCooperativeCompute?,
   current : () -> Bool,
   refuse : (ResidentSourceComputeIssue) -> @local.LocalValuesExecutionIssue,
+  borrow_managed~ : @strategy.CapturedManagedRelationRead? = None,
 ) -> Result[
   (Int32) -> Result[
     @local.LocalValuesComputeTurn,
@@ -601,6 +672,7 @@ pub fn ResidentSourceCompute::prepare_task_cooperative(
       physical,
       current,
       task,
+      borrow_managed~,
     ) {
     Ok(Some(InProcess(advance))) =>
       Ok(quantum => {
@@ -663,13 +735,8 @@ fn ResidentSourceCompute::complete_compute_task(
   ResidentSourceComputeIssue,
 ] {
   match outcome {
-    Ok(Some(completion)) => {
-      if self.observe is Some(record) && !record(ConsumerCompleted(task)) {
-        self.stopping = true
-        return Err(ObservationUnrecorded(ConsumerCompleted(task)))
-      }
-      Ok({ ..completion, task, })
-    }
+    Ok(Some(completion)) =>
+      self.observe_compute_completed(task).map(_ => { ..completion, task, })
     Ok(_) => {
       self.stopping = true
       Err(Unavailable)

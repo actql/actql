@@ -1,6 +1,7 @@
 supported_targets = "+js+wasm+native"
 
 import {
+  "actql/actql/connectors_builtin" @builtin,
   "actql/actql/connectors/duckdb/operation",
   "actql/actql/connector_sdk" @connector,
   "actql/actql/connectors/duckdb/adapter" @duckdb,

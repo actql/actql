@@ -1837,3 +1837,149 @@ test "Local split numeric Group keeps descendants after private port close" {
     close_private_intermediates=true,
   )
 }
+
+///|
+test "fixed consumer borrows only the Local managed predecessor's original Relation" {
+  fn completed_values() -> (
+    @strategy.CapturedDAG,
+    @mock.MockQueryIssuer,
+    @local_driver.LocalManagedDispatchOperations[Int32],
+    @execution.ManagedCompletedOutput[Int32],
+    @execution.CompletedOutput,
+  ) raise {
+    let (run, issuer) = captured_graph_fixture(local_values_group_chain=true)
+    @strategy.configure_strategy_search(run, {
+      max_offers: 6,
+      max_strategies: 8,
+      max_work: 1000,
+      max_revisions: 4,
+    }).unwrap()
+    let registry = search_registry()
+    let limits = dispatch_test_limits()
+    let installed = @local_driver.prepare_local_dispatch_module(
+      @host_driver.open_dispatch_driver(run),
+      registry,
+      @connector.capability_registration_at(registry, 0).unwrap(),
+      dispatch_test_generated(run),
+      limits.local_execution,
+      limits.guards,
+      limits.candidate_work,
+    ).unwrap()
+    configure_local_managed_test_inputs(
+      installed,
+      {
+        max_rows: 100,
+        values: limits.local_execution.rows.input_values,
+        wire: { ..retained_attempt_wire_limits(), max_columns: 4, },
+        row: {
+          max_bytes: 100,
+          max_nodes: 20,
+          max_depth: 4,
+          max_text_bytes: 100,
+        },
+        max_batch_bytes: 64,
+      },
+      limits,
+    )
+    configure_local_managed_test_output(installed, limits)
+    let (operations, managed) = run_local_managed_test_task(
+      installed,
+      run,
+      1,
+      [],
+      [],
+      1,
+      Ref(true),
+    )
+    let output = (operations.publication_output)(managed).unwrap()
+    (run, issuer, operations, managed, output)
+  }
+
+  let (run, issuer, operations, managed, original) = completed_values()
+  let (
+    foreign,
+    foreign_issuer,
+    foreign_operations,
+    foreign_managed,
+    foreign_output,
+  ) = completed_values()
+  let graph = @strategy.captured_dag_graph(run)
+  let task = @strategy.next_captured_task(run).unwrap()
+  let registry = search_registry()
+  let registration = @connector.capability_registration_at(registry, 1).unwrap()
+  let offers = []
+  for position in task..<@strategy.graph_task_count(graph) {
+    offers.push(
+      @strategy.prepare_task_offer(
+        run,
+        position,
+        registration,
+        1,
+        [{ work_slots: [0], milliseconds: Some(1L), }],
+        {
+          transfer_bytes: 0L,
+          retained_bytes: 8000000L,
+          execution_bytes: 64000000L,
+        },
+        100,
+      ).unwrap(),
+    )
+  }
+  assert_true(
+    @strategy.revise_strategy(run, offers, registry, None) is Ok(Selected(_)),
+  )
+  let revision = @strategy.captured_dag_strategy(run).unwrap()
+  let ledger = @strategy.captured_dag_ledger(run)
+  let before = @resources.ledger_usage(ledger)
+  let borrowed = []
+  let borrower = (producer : Int32) => {
+    borrowed.push(producer)
+    Some((managed, original))
+  }
+  let request = @host_driver.prepare_dispatch_inputs(
+    @host_driver.open_dispatch_driver(run),
+    task,
+    revision,
+    dispatch_test_limits().capacity,
+    100,
+    100,
+    borrow_managed=Some(borrower),
+  ).unwrap()
+  assert_eq(@connector.fixed_compute_request_input_count(request), 1)
+  let read = @strategy.captured_task_input(run, task, 100, 100).unwrap()
+  assert_eq(borrowed, [1])
+  assert_eq(@execution.producer_read_row_count(read), 3)
+  let after = @resources.ledger_usage(ledger)
+  assert_eq(after.planning_work, before.planning_work + 1)
+  assert_eq(after.attempts, before.attempts)
+  assert_eq(after.holdings, before.holdings)
+  assert_eq(after.held_bytes, before.held_bytes)
+  assert_true(@execution.producer_read_available(read))
+
+  assert_true(
+    @strategy.captured_task_input(
+      foreign,
+      @strategy.next_captured_task(foreign).unwrap(),
+      100,
+      100,
+      borrow_managed=Some(_ => Some((foreign_managed, original))),
+    )
+    is Err(ForeignCandidate),
+  )
+  assert_true(@execution.completed_output_available(foreign_output))
+
+  @strategy.close_captured_task_output(run, 1)
+  assert_false(@execution.producer_read_available(read))
+  for
+    (captured, retained, owner) in [
+      (run, operations, issuer),
+      (foreign, foreign_operations, foreign_issuer),
+    ] {
+    @strategy.stop_captured_dag(captured)
+    @strategy.close_captured_task_output(captured, 1)
+    (retained.close)()
+    (retained.cleanup_refresh)() |> ignore
+    @strategy.refresh_captured_retention(captured)
+    @mock.close_mock_query_issuer(owner)
+  }
+}

@@ -589,6 +589,7 @@ fn prepare_client_local_configuration(
     @local.ManagedProvider,
   ],
   work_policy~ : @local_driver.LocalWorkPolicy = Unspecified,
+  with_duckdb~ : Bool = false,
 ) -> ClientPreparedLocalConfiguration? {
   let compute_sequences = capacity_plan.sequences
   if !(capacity_plan.graph is Some(original) && physical_equal(original, graph)) ||
@@ -626,6 +627,7 @@ fn prepare_client_local_configuration(
       capacity,
       100,
       work_policy~,
+      with_duckdb~,
       managed_providers=providers,
       inputs=Some((capacity_plan.imports, Some(0L))),
       metadata=Some(capacity_plan.metadata),

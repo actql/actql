@@ -145,6 +145,29 @@ test "Compute Host refresh failure cannot reach preparation or replace the fixed
   @host_driver.refresh_compute_host(host).unwrap()
   assert_eq(proposals.val, 3)
   let ledger = @strategy.captured_dag_ledger(run)
+  let before_selection = @resources.ledger_usage(ledger)
+  let revision = @strategy.captured_dag_strategy(run).unwrap()
+  let (task, selected_revision, selected_registration) = @host_driver.select_next_compute_task(
+      host,
+    )
+    .unwrap()
+    .unwrap()
+  assert_eq(@strategy.next_captured_task(run), Some(task))
+  assert_true(physical_equal(selected_revision, revision))
+  assert_true(physical_equal(selected_registration, registration))
+  assert_true(
+    @host_driver.prepare_selected_compute_task(
+      host,
+      (),
+      task + 1,
+      selected_revision,
+    )
+    is Err(Dispatch(Dispatch(StaleTask))),
+  )
+  assert_false(@host_driver.dispatch_driver_pending(driver))
+  assert_eq(preparations.val, 0)
+  assert_eq(@resources.ledger_usage(ledger), before_selection)
+  assert_eq(proposals.val, 3)
   let reservation = @resources.reserve_attempt(ledger, 1L, 1L, 1L).unwrap()
   fail.val = true
   assert_true(

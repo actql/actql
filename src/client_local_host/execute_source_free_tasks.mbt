@@ -188,6 +188,7 @@ pub fn open_source_free_local_tasks_guarded(
     finalization_quantum,
     max_finalization_rounds,
     require_current,
+    finish_local_values_execution,
     first=0,
     drive_task~,
     cleanup_ready~,
@@ -251,6 +252,7 @@ pub fn prepare_installed_whole_source_values_scope(
     finalization_quantum,
     max_finalization_rounds,
     require_current,
+    finish_local_values_execution,
     first=0,
     scheduled_model~,
     drive_task~,
@@ -520,6 +522,7 @@ fn execute_local_tasks_guarded(
     finalization_quantum,
     max_finalization_rounds,
     require_current,
+    finish_local_values_execution,
     first~,
     scheduled_model~,
     drive_task~,
@@ -722,6 +725,7 @@ pub fn prepare_installed_pending_source_scope(
     finalization_quantum,
     max_finalization_rounds,
     require_current,
+    finish_local_values_execution,
     first=@strategy.graph_captured_prefix(plan.graph),
     whole_source=if whole { Some(plan) } else { None },
     captured_source=if whole { None } else { Some(plan) },
@@ -854,11 +858,18 @@ fn LocalValuesPreparedTask::finish_compute(
 }
 
 ///|
-fn prepare_local_tasks_guarded(
+fn[Output] prepare_local_tasks_guarded(
   setup : @builtin.ConfiguredComputeHost[@strategy.RunIssue],
   finalization_quantum : Int32,
   max_finalization_rounds : Int32,
   require_current : () -> Bool,
+  finish : (
+    @strategy.CapturedDAG,
+    Ref[Bool],
+    () -> Bool,
+    ((Int32) -> ValuesResultRead?, () -> Bool),
+    Int32,
+  ) -> Result[Output, LocalValuesExecutionIssue],
   first~ : Int32,
   drive_task~ : ((Int32, @local_driver.LocalManagedDispatchOperations[Int32]) -> Result[
     Unit,
@@ -882,10 +893,9 @@ fn prepare_local_tasks_guarded(
   carrier_storage~ : ((Int32) -> LocalCarrierSnapshotStorage?)? = None,
   select_placed~ : InstalledPlacedValuesSelection? = None,
   observe_placed~ : InstalledPlacedValuesObservation? = None,
-) -> Result[
-  LocalValuesTaskExecutionScope[LocalValuesExecution],
-  LocalValuesExecutionFailure,
-] {
+  select_compute~ : LocalCapturedComputeSelection? = None,
+  complete_local~ : ((Int32) -> Result[Unit, LocalValuesExecutionIssue])? = None,
+) -> Result[LocalValuesTaskExecutionScope[Output], LocalValuesExecutionFailure] {
   if finalization_quantum <= 0 || max_finalization_rounds <= 0 {
     return Err(failed_local_values_execution(InvalidLimits))
   }
@@ -896,7 +906,8 @@ fn prepare_local_tasks_guarded(
   let count = @strategy.graph_task_count(graph)
   // Do not size the retained task table from an unsupported graph. Stopping
   // this original run is still its caller-owned cleanup, not another attempt.
-  if count <= first {
+  if count < first ||
+    (count == first && (select_compute is None || acquire_prefix is None)) {
     let cleanup = () => {
       cleanup_ready.map(ready => ready()).unwrap_or(true) &&
       close_local_values_tasks(run, [])
@@ -994,6 +1005,28 @@ fn prepare_local_tasks_guarded(
       return Err(reject(UnsupportedGraph))
     }
     let reject_task = issue => reject_with_task(issue, Some(index))
+    if select_compute is Some(select) {
+      let selected = select(index, producer => {
+        guard tasks.get(producer) is Some(Some(task)) &&
+          task.completed is Some(completed) &&
+          (task.operations.publication_output)(completed) is Some(output) else {
+          return None
+        }
+        Some((completed, output))
+      })
+      match selected {
+        Err(issue) => return Err(reject_task(issue))
+        Ok(Some(advance)) =>
+          return Ok(
+            Some(
+              local_cooperative_task_with_progress(
+                run, index, current, reject_task, advance,
+              ),
+            ),
+          )
+        Ok(None) => ()
+      }
+    }
     // Keep carrier custody with the installed Store through finalization.
     let snapshot = carrier_storage.bind(storage => storage(index))
     let carrier_path = @local_driver.local_dispatch_next_carrier_path(installed)
@@ -1030,7 +1063,7 @@ fn prepare_local_tasks_guarded(
         inputs.push(@local_driver.local_managed_supplied_relation_input())
         continue
       }
-      if continuation &&
+      if (continuation || select_compute is Some(_)) &&
         producer >= 0 &&
         producer < count &&
         tasks[producer] is None &&
@@ -1392,7 +1425,10 @@ fn prepare_local_tasks_guarded(
           }
         }
       }
-      Ok(())
+      match complete_local {
+        Some(complete) => complete(index).map_err(reject_task)
+        None => Ok(())
+      }
     }
     let scheduled = scheduled_model.bind(select => select(index, operations))
     Ok(
@@ -1416,10 +1452,7 @@ fn prepare_local_tasks_guarded(
       }),
     )
   }
-  let finish_original = fn() -> Result[
-    LocalValuesExecution,
-    LocalValuesExecutionFailure,
-  ] {
+  let finish_original = fn() -> Result[Output, LocalValuesExecutionFailure] {
     let result = match retained_effect {
       None => @strategy.graph_result_task(graph, 0).unwrap_or(count - 1)
       Some(original) =>
@@ -1435,10 +1468,9 @@ fn prepare_local_tasks_guarded(
         _ => placed_result(task)
       }
     }
-    guard lookup(result) is Some(primary) else {
-      return Err(reject(MissingOutput))
-    }
-    Ok({ run, primary, available, require_current, tasks: (lookup, cleanup), })
+    finish(run, available, require_current, (lookup, cleanup), result).map_err(
+      reject,
+    )
   }
   Ok({
     run,

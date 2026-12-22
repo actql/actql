@@ -13,6 +13,7 @@ struct LocalDispatchModule {
   mut import_metadata : LocalManagedMetadataLimits?
   mut output_policy : (@local.LocalExportLimits, Int64?)?
   mut policy_sealed : Bool
+  managed_offers : Bool
 }
 
 ///|
@@ -270,10 +271,20 @@ pub fn estimate_local_dispatch_offer(
   if !local_dispatch_offer_supported(installed, task) {
     return Err(Configuration(ComputeUnsupported))
   }
-  let capacity = match
-    local_dispatch_ready_input_capacity(installed, task, max_work) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
+  let capacity = if installed.managed_offers {
+    guard local_dispatch_preparation_managed_task_capacity(
+        installed.preparation,
+        task,
+      )
+      is Some(capacity) else {
+      return Err(Configuration(InvalidLimits))
+    }
+    capacity
+  } else {
+    match local_dispatch_ready_input_capacity(installed, task, max_work) {
+      Ok(value) => value
+      Err(issue) => return Err(issue)
+    }
   }
   let offers = lines.copy()
   let mut slots = local_dispatch_work_slots()

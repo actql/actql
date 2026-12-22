@@ -1760,6 +1760,14 @@ fn next_captured_task_ungated(run : CapturedDAG) -> Int32? {
 }
 
 ///|
+/// The installed producer lends its managed completion and the same physical
+/// Relation. The DAG still owns the checked edge and the consumer lifetime.
+pub type CapturedManagedRelationRead = (Int32) -> (
+  @execution.ManagedCompletedOutput[Int32],
+  @execution.CompletedOutput,
+)?
+
+///|
 /// Bind only a completed, exact predecessor output. The source's live condition
 /// remains attached to pending reads; successful downstream output is independent.
 pub fn captured_task_input(
@@ -1769,6 +1777,7 @@ pub fn captured_task_input(
   max_name_bytes : Int32,
   input_index~ : Int32 = 0,
   data_index~ : Int32 = -1,
+  borrow_managed~ : CapturedManagedRelationRead? = None,
 ) -> Result[@execution.ProducerRead, RunIssue] {
   if run.stopped {
     return Err(Stopped)
@@ -1831,9 +1840,28 @@ pub fn captured_task_input(
       }
     }
   } else {
-    guard captured_task_output(run, edge.producer, edge.target) is Some(output) else {
-      fail_captured_task(run, task, MissingOutput)
-      return Err(MissingOutput)
+    let ordinary = captured_task_output(run, edge.producer, edge.target)
+    let checked_output = match ordinary {
+      Some(output) => Ok(output)
+      None =>
+        match borrow_managed.bind(borrow => borrow(edge.producer)) {
+          None => Err(RunIssue::MissingOutput)
+          Some((managed, original)) =>
+            borrow_captured_managed_relation_for_input(
+              run,
+              edge.producer,
+              edge.target,
+              managed,
+              original,
+            )
+        }
+    }
+    let output = match checked_output {
+      Ok(value) => value
+      Err(issue) => {
+        fail_captured_task(run, task, issue)
+        return Err(issue)
+      }
     }
     let binding = match (edge.operation_input, edge.source_input) {
       (Some((step, operation_input)), None) =>
@@ -2513,6 +2541,32 @@ pub fn captured_task_output(
   output.map(output => {
     @execution.restrict_completed_output(output, fn() { lifetime.live })
   })
+}
+
+///|
+/// Bind the producer's original Relation to the existing task lifetime. This
+/// read leaves the completion, retained allocation and release with its owner.
+fn borrow_captured_managed_relation_for_input(
+  run : CapturedDAG,
+  task : Int32,
+  target : @pipeline.Target,
+  managed : @execution.ManagedCompletedOutput[Int32],
+  original : @execution.CompletedOutput,
+) -> Result[@execution.CompletedOutput, RunIssue] {
+  guard captured_managed_task_output_matches(run, task, target, managed) &&
+    @execution.managed_completed_output_original_occurrence(managed)
+    is Some(occurrence) &&
+    @execution.completed_output_occurrence_matches_original(
+      occurrence, original,
+    ) else {
+    return Err(ForeignCandidate)
+  }
+  let lifetime = run.lifetimes[task]
+  Ok(
+    @execution.restrict_completed_output(original, () => {
+      lifetime.live && @execution.managed_completed_output_available(managed)
+    }),
+  )
 }
 
 ///|

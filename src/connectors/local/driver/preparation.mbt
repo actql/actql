@@ -457,8 +457,9 @@ pub fn local_dispatch_original_preparation(
 pub fn bind_local_dispatch_plan(
   driver : @host.DispatchDriver,
   original : LocalDispatchPreparation,
+  managed_offers~ : Bool = false,
 ) -> Result[LocalDispatchModule, LocalDispatchIssue] {
-  bind_local_dispatch_original(driver, original, true)
+  bind_local_dispatch_original(driver, original, true, managed_offers~)
 }
 
 ///|
@@ -483,6 +484,7 @@ fn bind_local_dispatch_original(
   original : LocalDispatchPreparation,
   freeze_policy : Bool,
   captured_effect~ : @strategy.CapturedEffectRunDAG? = None,
+  managed_offers~ : Bool = false,
 ) -> Result[LocalDispatchModule, LocalDispatchIssue] {
   let run = @host.dispatch_driver_run(driver)
   let same = match captured_effect {
@@ -522,6 +524,7 @@ fn bind_local_dispatch_original(
     import_metadata: original.import_metadata,
     output_policy: original.output_policy,
     policy_sealed: freeze_policy,
+    managed_offers,
   })
 }
 

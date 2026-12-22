@@ -9,6 +9,7 @@ pub fn prepare_dispatch_inputs(
   capacity : @connector.FixedComputeCapacity,
   max_entries : Int32,
   max_name_bytes : Int32,
+  borrow_managed~ : @strategy.CapturedManagedRelationRead? = None,
 ) -> Result[@connector.FixedComputeRequest, DispatchIssue] {
   if max_entries < 0 || max_name_bytes < 0 {
     return Err(Candidate(InvalidLimits))
@@ -55,6 +56,7 @@ pub fn prepare_dispatch_inputs(
           max_entries,
           max_name_bytes,
           input_index=port,
+          borrow_managed~,
         ) {
         Ok(input) =>
           inputs.push(@execution.fixed_completed_relation_read(input))

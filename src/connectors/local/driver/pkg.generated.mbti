@@ -16,7 +16,7 @@ import {
 }
 
 // Values
-pub fn bind_local_dispatch_plan(@physical_host_dispatch.DispatchDriver, LocalDispatchPreparation) -> Result[LocalDispatchModule, LocalDispatchIssue]
+pub fn bind_local_dispatch_plan(@physical_host_dispatch.DispatchDriver, LocalDispatchPreparation, managed_offers? : Bool) -> Result[LocalDispatchModule, LocalDispatchIssue]
 
 pub fn bind_local_effect_dispatch_plan(@physical_host_dispatch.DispatchDriver, LocalDispatchPreparation, @physical_strategy_host.CapturedEffectRunDAG) -> Result[LocalDispatchModule, LocalDispatchIssue]
 

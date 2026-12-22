@@ -405,6 +405,7 @@ fn NativeLocalResidentSourceEntry::attach_source_work(
   Ok({
     ..work,
     original_entry: Some(self),
+    decision_store: Some(decision_store),
     local_normalization: Some((self.prepared, self.normalization)),
   })
 }

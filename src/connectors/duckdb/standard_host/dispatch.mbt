@@ -161,6 +161,7 @@ struct StrategyDispatchPreparation {
   local_registration : @connector.CapabilityRegistration
   native_registration : @connector.CapabilityRegistration
   local_preparation : @local_driver.LocalDispatchPreparation
+  managed_local : Bool
   native : @duckdb_driver.DuckDBDispatchPreparation
   limits : TaskDispatchLimits
 }
@@ -173,15 +174,23 @@ pub fn prepare_declared_strategy_dispatch(
   ledger : @resources.Ledger,
   generated : Array[@execution.GeneratedSequence],
   limits : TaskDispatchLimits,
+  local_original~ : (
+    @connector.CapabilityRegistry,
+    @local_driver.LocalDispatchPreparation,
+  )? = None,
 ) -> Result[StrategyDispatchPreparation, DispatchIssue] {
   let local_capability = @builtin.local_compute_capability
   let duckdb_capability = @builtin.duckdb_compute_capability
-  guard @connector.prepare_capability_registry(
-      [local_capability, duckdb_capability],
-      2,
-      100,
-    )
-    is Ok(registry) &&
+  let prepared_registry = match local_original {
+    Some((registry, _)) => Ok(registry)
+    None =>
+      @connector.prepare_capability_registry(
+        [local_capability, duckdb_capability],
+        2,
+        100,
+      )
+  }
+  guard prepared_registry is Ok(registry) &&
     @connector.capability_registration_for_key(registry, local_capability.name)
     is Some(local_registration) &&
     @connector.capability_registration_for_key(registry, duckdb_capability.name)
@@ -189,8 +198,14 @@ pub fn prepare_declared_strategy_dispatch(
     return Err(InvalidConfiguration)
   }
   prepare_strategy_dispatch(
-    graph, ledger, registry, local_registration, duckdb_registration, generated,
+    graph,
+    ledger,
+    registry,
+    local_registration,
+    duckdb_registration,
+    generated,
     limits,
+    local_prepared=local_original.map(pair => pair.1),
   )
 }
 
@@ -203,6 +218,7 @@ pub fn prepare_strategy_dispatch(
   native_registration : @connector.CapabilityRegistration,
   generated : Array[@execution.GeneratedSequence],
   limits : TaskDispatchLimits,
+  local_prepared~ : @local_driver.LocalDispatchPreparation? = None,
   local_retained_output~ : (
     @local.LocalImportLimits,
     @local.LocalExportLimits,
@@ -246,21 +262,25 @@ pub fn prepare_strategy_dispatch(
     Ok(value) => value
     Err(issue) => return Err(duckdb_dispatch_issue(issue))
   }
-  let local_preparation = match
-    @local_driver.prepare_local_dispatch_plan(
-      graph,
-      registry,
-      local_registration,
-      original_sequences,
-      limits.local_execution,
-      limits.guards,
-      limits.candidate_work,
-      managed_capacity=limits.capacity,
-      inputs=local_retained_output.map(value => (value.0, value.2)),
-      output=local_retained_output.map(value => (value.1, value.2)),
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(local_dispatch_issue(issue))
+  let local_preparation = match local_prepared {
+    Some(original) => original
+    None =>
+      match
+        @local_driver.prepare_local_dispatch_plan(
+          graph,
+          registry,
+          local_registration,
+          original_sequences,
+          limits.local_execution,
+          limits.guards,
+          limits.candidate_work,
+          managed_capacity=limits.capacity,
+          inputs=local_retained_output.map(value => (value.0, value.2)),
+          output=local_retained_output.map(value => (value.1, value.2)),
+        ) {
+        Ok(value) => value
+        Err(issue) => return Err(local_dispatch_issue(issue))
+      }
   }
   Ok({
     graph,
@@ -269,6 +289,7 @@ pub fn prepare_strategy_dispatch(
     local_registration,
     native_registration,
     local_preparation,
+    managed_local: local_prepared is Some(_),
     native,
     limits,
   })
@@ -305,7 +326,11 @@ pub fn bind_strategy_dispatch(
     Err(issue) => return Err(duckdb_dispatch_issue(issue))
   }
   let local_preparation = match
-    @local_driver.bind_local_dispatch_plan(driver, original.local_preparation) {
+    @local_driver.bind_local_dispatch_plan(
+      driver,
+      original.local_preparation,
+      managed_offers=original.managed_local,
+    ) {
     Ok(value) => value
     Err(issue) => return Err(local_dispatch_issue(issue))
   }
@@ -402,15 +427,47 @@ pub fn prepare_dispatch_local_offer(
 }
 
 ///|
+/// The original registration and revision, before preparing fixed row inputs.
+pub fn select_next_dispatch(
+  host : StrategyHostDispatch,
+) -> Result[
+  (Int32, @strategy.StrategyRevision, @connector.CapabilityRegistration)?,
+  DispatchIssue,
+] {
+  @host_driver.select_next_compute_task(host.runtime).map_err(
+    compute_host_issue,
+  )
+}
+
+///|
 /// Prepare only the next checked-ready task, against its actual completed input.
-/// The whole-strategy selection remains authoritative; there is no fallback.
 pub fn prepare_next_dispatch(
   host : StrategyHostDispatch,
 ) -> Result[TaskDispatch?, DispatchIssue] {
-  match @host_driver.prepare_next_compute_task(host.runtime, ()) {
-    Err(issue) => Err(compute_host_issue(issue))
-    Ok(prepared) => Ok(prepared.map(prepared => { owner: host, prepared, }))
+  match select_next_dispatch(host) {
+    Err(issue) => Err(issue)
+    Ok(None) => Ok(None)
+    Ok(Some((task, revision, _))) =>
+      prepare_selected_dispatch(host, task, revision).map(value => Some(value))
   }
+}
+
+///|
+pub fn prepare_selected_dispatch(
+  host : StrategyHostDispatch,
+  task : Int32,
+  revision : @strategy.StrategyRevision,
+  borrow_managed~ : @strategy.CapturedManagedRelationRead? = None,
+) -> Result[TaskDispatch, DispatchIssue] {
+  @host_driver.prepare_selected_compute_task(
+    host.runtime,
+    (),
+    task,
+    revision,
+    borrow_managed~,
+  )
+  .map(prepared => { owner: host, prepared, })
+  .map_err(compute_host_issue)
 }
 
 ///|
@@ -551,6 +608,13 @@ pub fn dispatch_resource_binding(
 ///|
 pub fn dispatch_run(host : StrategyHostDispatch) -> @strategy.CapturedDAG {
   host.run
+}
+
+///|
+pub fn dispatch_configured_compute(
+  host : StrategyHostDispatch,
+) -> @builtin.ConfiguredComputeHost[@strategy.RunIssue] {
+  host.installation
 }
 
 ///|

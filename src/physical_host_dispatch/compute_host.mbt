@@ -230,10 +230,14 @@ pub fn[C, E] validate_compute_host_policy_request(
 }
 
 ///|
-pub fn[C, E] prepare_next_compute_task(
+/// Select from the current captured graph before constructing realization
+/// inputs. The selected revision grants neither a reservation nor a start.
+pub fn[C, E] select_next_compute_task(
   host : ComputeHost[C, E],
-  context : C,
-) -> Result[PreparedTaskDispatch?, ComputeHostIssue[E]] {
+) -> Result[
+  (Int32, @strategy.StrategyRevision, @connector.CapabilityRegistration)?,
+  ComputeHostIssue[E],
+] {
   match check_dispatch_idle(host.driver) {
     Ok(_) => ()
     Err(issue) => return Err(Dispatch(Dispatch(issue)))
@@ -242,7 +246,40 @@ pub fn[C, E] prepare_next_compute_task(
     Ok(_) => ()
     Err(issue) => return Err(Estimate(issue))
   }
-  prepare_next_installed_task(host.dispatch, context).map_err(issue => {
+  next_installed_compute_selection(host.dispatch).map_err(issue => {
     Dispatch(issue)
   })
+}
+
+///|
+pub fn[C, E] prepare_next_compute_task(
+  host : ComputeHost[C, E],
+  context : C,
+) -> Result[PreparedTaskDispatch?, ComputeHostIssue[E]] {
+  match select_next_compute_task(host) {
+    Err(issue) => Err(issue)
+    Ok(None) => Ok(None)
+    Ok(Some((task, revision, _))) =>
+      prepare_selected_compute_task(host, context, task, revision).map(value => {
+        Some(value)
+      })
+  }
+}
+
+///|
+/// The original Driver still validates and tickets this revision on preparation.
+pub fn[C, E] prepare_selected_compute_task(
+  host : ComputeHost[C, E],
+  context : C,
+  task : Int32,
+  revision : @strategy.StrategyRevision,
+  borrow_managed~ : @strategy.CapturedManagedRelationRead? = None,
+) -> Result[PreparedTaskDispatch, ComputeHostIssue[E]] {
+  prepare_selected_installed_task(
+    host.dispatch,
+    context,
+    task,
+    revision,
+    borrow_managed~,
+  ).map_err(issue => Dispatch(issue))
 }

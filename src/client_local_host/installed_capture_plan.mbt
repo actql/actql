@@ -1120,6 +1120,19 @@ pub fn prepared_installed_capture_query_requirements(
 }
 
 ///|
+/// Lend the original checked Compute registry and funded Local module to the
+/// Resident. The installed Plan retains construction, provider and IO policy.
+pub fn prepared_installed_duckdb_local_dispatch(
+  plan : ClientInstalledManagedCapturePlan,
+) -> (@connector.CapabilityRegistry, @local_driver.LocalDispatchPreparation)? {
+  guard installed_capture_plan_is_duckdb(plan, plan.prepared) &&
+    plan.configuration is Some(configuration) else {
+    return None
+  }
+  Some((configuration.registry, configuration.dispatch))
+}
+
+///|
 /// Reuse the same admitted DuckDB envelopes and generated task sequences.
 /// The original Plan owns their query time and checked graph. The caller gets
 /// bounded snapshots of the arrays, with the original handles in task order.
@@ -1204,10 +1217,17 @@ fn installed_capture_plan_is_duckdb(
   let graph = @publication_host.prepared_client_graph(prepared)
   physical_equal(plan.prepared, prepared) &&
   physical_equal(plan.graph, graph) &&
-  !plan.captures.is_empty() &&
   plan.captures.length() == plan.transport_execution_bytes.length() &&
   plan.sequences.length() == @strategy.graph_task_count(graph) &&
-  plan.captures.all(capacity => {
+  installed_capture_capacities_are_duckdb(plan.captures)
+}
+
+///|
+fn installed_capture_capacities_are_duckdb(
+  captures : Array[ClientInstalledCaptureCapacity],
+) -> Bool {
+  !captures.is_empty() &&
+  captures.all(capacity => {
     !capacity.original_input &&
     capacity.acquisition is None &&
     capacity.provider is None

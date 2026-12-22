@@ -9,6 +9,7 @@ import {
   "actql/actql/connectors/duckdb/driver",
   "actql/actql/connectors/duckdb/host",
   "actql/actql/connectors/duckdb/standard_host",
+  "actql/actql/connectors_builtin",
   "actql/actql/execution_query",
   "actql/actql/execution_relation",
   "actql/actql/physical_resources",
@@ -95,7 +96,9 @@ pub fn open_native_strategy_compute_run() -> NativeStrategyComputeRun
 
 pub fn prepare_configured_read_only_source_binding(@host.CaptureConfiguration, String, Int64) -> Result[NativeReadOnlySourceBinding, NativeReadOnlySourceIssue]
 
-pub fn prepare_cooperative_standard_strategy_task(NativeStandardStrategyRun, (async (Int64, @adapter.TransportColumnLimits, @host.CooperativePhysicalBounds, (Int64) -> Bool, async (async () -> Bool noraise, async (String, Array[@adapter.PhysicalParameter], Bool, (String) -> Bool, (Int32, String) -> Bool) -> Bool noraise, async () -> Bool noraise) -> Bool noraise, () -> Bool, () -> Bool) -> @host.CooperativeComputeObservation noraise)?, () -> Bool, Int32) -> Result[NativeStandardTaskAdvance?, NativeStandardStrategyRunIssue]
+pub fn prepare_cooperative_standard_strategy_task(NativeStandardStrategyRun, (async (Int64, @adapter.TransportColumnLimits, @host.CooperativePhysicalBounds, (Int64) -> Bool, async (async () -> Bool noraise, async (String, Array[@adapter.PhysicalParameter], Bool, (String) -> Bool, (Int32, String) -> Bool) -> Bool noraise, async () -> Bool noraise) -> Bool noraise, () -> Bool, () -> Bool) -> @host.CooperativeComputeObservation noraise)?, () -> Bool, Int32, borrow_managed? : ((Int32) -> (@execution_relation.ManagedCompletedOutput[Int32], @execution_relation.CompletedOutput)?)?) -> Result[NativeStandardTaskAdvance?, NativeStandardStrategyRunIssue]
+
+pub fn prepare_mixed_cooperative_standard_strategy_task(NativeStandardStrategyRun, (async (Int64, @adapter.TransportColumnLimits, @host.CooperativePhysicalBounds, (Int64) -> Bool, async (async () -> Bool noraise, async (String, Array[@adapter.PhysicalParameter], Bool, (String) -> Bool, (Int32, String) -> Bool) -> Bool noraise, async () -> Bool noraise) -> Bool noraise, () -> Bool, () -> Bool) -> @host.CooperativeComputeObservation noraise)?, () -> Bool, Int32, (Int32) -> (@execution_relation.ManagedCompletedOutput[Int32], @execution_relation.CompletedOutput)?) -> Result[NativeStandardTaskAdvance?, NativeStandardStrategyRunIssue]
 
 pub fn prepare_native_local_performance_profile(String, String, String, String, creation_ms? : Double) -> Result[NativeLocalPerformanceProfile, NativeStandardPolicyIssue]
 
@@ -366,6 +369,7 @@ pub(all) enum NativeStandardStrategyPhaseEvent {
 }
 
 type NativeStandardStrategyRun
+pub fn NativeStandardStrategyRun::configured_compute(Self) -> @connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue]
 
 pub(all) enum NativeStandardStrategyRunIssue {
   Closed

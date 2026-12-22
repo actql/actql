@@ -128,6 +128,8 @@ fn prepare_installed_compute_preparation(
       (tail, configuration, capacity)
     }
   }
+  let resident_duckdb = owner is Pure(_) &&
+    installed_capture_capacities_are_duckdb(captures)
   let configuration = match
     prepare_client_local_configuration(
       graph,
@@ -137,6 +139,7 @@ fn prepare_installed_compute_preparation(
       local_capacity.provider_execution,
       retained_output,
       provider_factory,
+      with_duckdb=resident_duckdb,
     ) {
     Some(value) => value
     None => return Err(Unsupported)

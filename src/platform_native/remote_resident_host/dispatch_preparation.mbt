@@ -9,6 +9,7 @@ fn prepare_resident_compute_dispatch(
   configuration : ResidentSourceComputeConfiguration,
   ledger : @resources.Ledger,
   generated : Array[@execution.GeneratedSequence],
+  installed~ : @local.ClientInstalledManagedCapturePlan? = None,
 ) -> Result[
   (
     @standard.StrategyDispatchPreparation,
@@ -45,11 +46,20 @@ fn prepare_resident_compute_dispatch(
     selected.push(sequence)
     estimates.push(profile)
   }
+  let local_original = match installed {
+    Some(plan) =>
+      match @local.prepared_installed_duckdb_local_dispatch(plan) {
+        Some(original) => Some(original)
+        None => return Err(UnsupportedGraph)
+      }
+    None => None
+  }
   @standard.prepare_declared_strategy_dispatch(
     graph,
     ledger,
     selected,
     configuration.dispatch,
+    local_original~,
   )
   .map(value => (value, estimates))
   .map_err(issue => Dispatch(issue))
