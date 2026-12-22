@@ -225,7 +225,9 @@ test('Host component observation hashes the module source returned by the actual
   t.after(() => rmSync(root, {recursive: true, force: true}));
   const loader = 'adapters/host-node/installed-host-component.mjs';
   put(root, 'package.json', '{"type":"module"}');
-  put(root, loader, readFileSync(join(repository, loader), 'utf8'));
+  for (const path of adapterModuleGraph(repository, [loader])) {
+    put(root, path, readFileSync(join(repository, path), 'utf8'));
+  }
   const installed: typeof import('../adapters/host-node/installed-host-component.mjs') =
     await import(pathToFileURL(join(root, loader)).href);
   const component = '_build/js/release/build/client_values_host_abi/client_values_host_abi.js';
