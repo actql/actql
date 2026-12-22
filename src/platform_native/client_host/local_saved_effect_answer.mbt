@@ -469,7 +469,10 @@ pub async fn[Cause] NativeLocalSavedEffectAnswer::continue_application_in_origin
     }
     let terminal = match require_saved_effect_answer(driven) {
       Some(terminal) => terminal
-      None => RegisteredTerminalState(self.finish(journal, operation, store, original, now()))
+      None =>
+        RegisteredTerminalState(
+          self.finish(journal, operation, store, original, now()),
+        )
     }
     self.registered_terminal = Some(terminal)
     Ok(terminal.state())
