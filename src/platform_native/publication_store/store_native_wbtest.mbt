@@ -4238,11 +4238,16 @@ test "combined Journal refuses a changed publication contract and rolls back nei
     .unwrap()
   let (head_key, head_body) = plan.head_row()
   let contract_namespace = @publication.PUBLICATION_STORE_CONTRACT_NAMESPACE
+  let schema_namespace = @publication.PUBLICATION_STORE_SCHEMA_NAMESPACE
+  let result_namespace = @publication.COMMITTED_RESULT_RECORD_NAMESPACE
   let contracts : Array[(String, Bytes)] = []
+  let schemas : Array[(String, Bytes)] = []
   plan
   .visit_store_rows(issue => issue, (namespace_name, key, body) => {
     if namespace_name == contract_namespace {
       contracts.push((key, body))
+    } else if namespace_name == schema_namespace {
+      schemas.push((key, body))
     }
     Ok(())
   })
@@ -4293,8 +4298,44 @@ test "combined Journal refuses a changed publication contract and rolls back nei
   .unwrap()
   database.insert(contract_namespace, selected_key, selected_body).unwrap()
   |> ignore
+  assert_eq(schemas.length(), 1)
+  let (schema_key, schema_body) = schemas[0]
+  let changed_schema = Bytes::make(schema_body.length(), b'!')
+  database.insert(schema_namespace, schema_key, changed_schema).unwrap()
+  |> ignore
   database.commit_journal_write().unwrap()
+  let reserved = store.capacity_usage().unwrap()
   database.begin_journal_write().unwrap()
+  assert_true(
+    store.with_write(write => {
+      store.apply_committed_publication_rows(write, plan)
+    })
+    is Err(StateCollision),
+  )
+  assert_true(database.read(contract_namespace, first_key) is Ok(_))
+  database.rollback_journal_write().unwrap()
+  assert_true(
+    database.read(contract_namespace, first_key) is Err(@sqlite.NotFound),
+  )
+  assert_true(
+    database.scan_after(result_namespace, "") is Err(@sqlite.NotFound),
+  )
+  assert_true(
+    database.read(@publication.PUBLICATION_STORE_INDEX_NAMESPACE, head_key)
+    is Err(@sqlite.NotFound),
+  )
+  let after_refusal = store.capacity_usage().unwrap()
+  assert_eq(after_refusal.reserved_bytes, reserved.reserved_bytes)
+  assert_eq(after_refusal.reserved_objects, reserved.reserved_objects)
+  let refused_schema = database.read(schema_namespace, schema_key).unwrap()
+  assert_eq(
+    (refused_schema.revision, refused_schema.body),
+    (0L, changed_schema),
+  )
+  database.begin_journal_write().unwrap()
+  database
+  .remove_exact(schema_namespace, schema_key, 0L, changed_schema)
+  .unwrap()
   assert_true(
     store.with_write(write => {
       store.apply_committed_publication_rows(write, plan)
