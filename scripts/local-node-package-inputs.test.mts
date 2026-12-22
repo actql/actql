@@ -201,7 +201,7 @@ test('published adapter closure retains the shared Host physical adapters', asyn
     'adapters/host-node/ordinary-node-resource-runtime.cjs',
     'adapters/site-node/https-direct-transfer.mjs', 'adapters/site-node/https-listener.mjs',
     'adapters/connectors/duckdb/host/installed-source.mjs',
-    'adapters/connectors/duckdb/node/native-runtime.mjs', 'adapters/connectors/duckdb/node/host.mjs',
+    'adapters/connectors/duckdb/node/native-runtime.mjs',
     'adapters/connectors/duckdb/node/cooperative-compute.mjs', 'adapters/connectors/duckdb/node/cooperative-source.mjs']) {
     assert.ok(graph.includes(path), path);
     assert.deepEqual(copyInputs.filter(entry => entry.path === path),
@@ -212,6 +212,11 @@ test('published adapter closure retains the shared Host physical adapters', asyn
     'declared-project-catalog', 'declared-file-installation',
     'client-effect-compiler', 'client-run-attach']) {
     assert.ok(!graph.some(path => path.endsWith(`/${name}.mjs`)), name);
+  }
+  for (const name of ['host', 'managed-strategy-compute', 'strategy-bundle']) {
+    const path = `adapters/connectors/duckdb/node/${name}.mjs`;
+    assert.ok(!graph.includes(path), path);
+    assert.ok(!copyInputs.some(entry => entry.path === path), path);
   }
 });
 

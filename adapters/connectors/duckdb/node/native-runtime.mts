@@ -21,15 +21,6 @@ export async function loadDuckDBSession() {
   return import('./session.mjs');
 }
 
-export async function loadDuckDBNativeRuntime(): Promise<{host: typeof import('./host.mjs'); session: typeof import('./session.mjs')}> {
-  await requireDuckDBDependency();
-  const [host, session] = await Promise.all([
-    import('./host.mjs'),
-    import('./session.mjs'),
-  ]);
-  return {host, session};
-}
-
 export async function loadDuckDBCooperativeSource() {
   await requireDuckDBDependency();
   return import('./cooperative-source.mjs');

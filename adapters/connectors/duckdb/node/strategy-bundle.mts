@@ -1,7 +1,7 @@
 // DuckDB-specific execution and resident session lifetime. The common serial
 // driver never interprets this resource policy, tables, imports or SQL.
 import {runtimeField} from '../../../host-common/compiler-binding.generated.mjs';
-import {loadDuckDBNativeRuntime} from './native-runtime.mjs';
+import {loadDuckDBSession} from './native-runtime.mjs';
 
 import {preparedStrategyConfiguration} from './configuration.mjs';
 import {managedInputCodecContractCid} from '../../../store-local/managed-representations.mjs';
@@ -45,11 +45,11 @@ type Runtime = DuckDBCapacityRuntime & Readonly<{
 }>;
 
 // The standard contribution loader imports this module only after selection.
-const {host: {runStrategyHostCompute, runRetainedStrategyHostCompute,
+await loadDuckDBSession();
+const {runStrategyHostCompute, runRetainedStrategyHostCompute,
   runManagedRetainedStrategyHostCompute, runManagedColumnStrategyHostCompute,
   openResidentStrategyEnvironment,
-  importResidentStrategyInput, runResidentStrategyHostCompute}} =
-  await loadDuckDBNativeRuntime();
+  importResidentStrategyInput, runResidentStrategyHostCompute} = await import('./host.mjs');
 
 const managedSiteCapacity = (value: unknown): readonly unknown[] | undefined => Array.isArray(value)
   ? value
