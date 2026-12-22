@@ -2241,6 +2241,26 @@ fn collection_request_publication_case(
   } else {
     @publication_host.client_standard_pure_compilation_limits()
   }
+  if giant_elements is Some(_) {
+    assert_eq(@publication_host.prepared_client_acquisition_count(prepared), 0)
+    let assets = @publication_host.client_local_product_assets()
+    let before = @resources.ledger_usage(original_ledger)
+    let quote = prepare_bounded_source_free_runtime_requirements(
+        prepared,
+        request_program_module_contracts(),
+        assets,
+        initial_limits.unwrap(),
+        use_supplied_runtime_budget=true,
+        source_free_max_work~,
+      )
+      .unwrap()
+      .unwrap()
+    assert_eq(
+      quote.capacity_plan.execution.max_work,
+      source_free_max_work.unwrap(),
+    )
+    assert_eq(@resources.ledger_usage(original_ledger), before)
+  }
   prepare_request_program_module_body(
     parent,
     input,

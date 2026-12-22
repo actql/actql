@@ -162,6 +162,22 @@ fn prepare_local_requirements_result(
   if !occurrences.is_empty() {
     return Err(ModelOccurrencesPresent)
   }
+  // Quote the installed runtime under the same checked artifact policy and
+  // selected work as its Request module. Legacy simultaneous quotes keep
+  // their existing preparation profile.
+  let compilation_limits = if runtime_admission {
+    let (bytes, nodes, depth) = @publication_host.prepared_client_artifact_limits(
+      prepared,
+    )
+    Some({
+      ..@publication_host.client_standard_pure_compilation_limits(),
+      max_wire_bytes: bytes,
+      max_nodes: nodes,
+      max_depth: depth,
+    })
+  } else {
+    None
+  }
   let sequences = match
     prepare_client_local_sequences_owned(
       Pure(prepared),
@@ -169,6 +185,8 @@ fn prepare_local_requirements_result(
       values_body,
       fragment_body,
       ordered_body,
+      source_free_max_work~,
+      compilation_limits~,
     ) {
     Ok(original) => original
     Err(issue) => return Err(SequencePreparation(issue))
