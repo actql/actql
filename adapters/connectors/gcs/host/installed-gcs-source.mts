@@ -5,8 +5,8 @@ import {createHash} from 'node:crypto';
 import {canonicalJson} from '../../../../packages/sdk/host-port.mjs';
 import {checkInstalledGcsSourceProfile as checkProfile, prepareGcsSourceDeclarationInputs,
   GCS_REGISTRATION, GCS_REVISION} from './gcs-source-declaration.mjs';
-import {installedGcsResourceOrigin as origin, readGcsSiteProfile, readInstalledGcsSite,
-  type InstalledGcsSiteProfile} from './installed-gcs-site.mjs';
+import {installedGcsResourceOrigin as origin, loadGcsSiteValidator, readGcsSiteProfile, readInstalledGcsSite,
+  type GcsInstalledSiteFieldValidator, type GcsSiteInstallation, type InstalledGcsSiteProfile} from './installed-gcs-site.mjs';
 import {readGcsFileListing, GCS_FILE_LIST_OPERATION} from '../site/gcs-file-listing.mjs';
 import {readGcsObjects} from '../site/gcs-object-listing.mjs';
 import {readGcsKeyedContent} from '../site/gcs-keyed-content.mjs';
@@ -21,7 +21,7 @@ type FilePage = Parameters<typeof readGcsFileListing>[0];
 type ObjectPage = Parameters<typeof readGcsObjects>[0];
 type ContentPage = Parameters<typeof readGcsKeyedContent>[0];
 type Provider = Parameters<typeof prepareGcsCollectionTarget>[0] & Parameters<typeof gcsUploadCatalogDeclaration>[0] &
-  ObjectPage['moon'] & NonNullable<FilePage['moon']> & NonNullable<ContentPage['moon']>;
+  ObjectPage['moon'] & NonNullable<FilePage['moon']> & NonNullable<ContentPage['moon']> & GcsInstalledSiteFieldValidator;
 type Moon = Readonly<{
   clientProgramGcsListingReportCapacity(maxItems: number, maxPageBytes: number, maxListingBytes: number): object | undefined;
   clientProgramGcsSourceFactsConstructionCapacity(viewCount: number, scopeCid: string, versionCid: string,
@@ -68,7 +68,7 @@ type Construction = Readonly<{
 }>;
 type Installation = Readonly<{
   root?: string; principalId?: string; moon: Moon; providerMoon?: Provider; baseEnvironmentWire?: string;
-  runtimeBundleCid: string; resolveSecret?: Secret; installation?: Readonly<{providerBundle?: unknown; responseHeaders?: readonly string[]}>;
+  runtimeBundleCid: string; resolveSecret?: Secret; installation?: GcsSiteInstallation & Readonly<{responseHeaders?: readonly string[]}>;
   construction?: Construction;
 }>;
 
@@ -88,9 +88,10 @@ const cid = (value: unknown) => `sha256:${createHash('sha256').update(canonical(
 const sameKeys = (value: unknown, keys: readonly string[]): value is Record<string, unknown> => value !== null && typeof value === 'object' &&
   !Array.isArray(value) && Object.keys(value).sort().join('\0') === [...keys].sort().join('\0');
 
-export async function installedGcsSourceIdentityParts(profile: Readonly<{accountConfigurationWire: string}>, providerProfile: unknown, read: Reader) {
+export async function installedGcsSourceIdentityParts(profile: Readonly<{accountConfigurationWire: string}>,
+  providerProfile: unknown, read: Reader, installation: GcsSiteInstallation) {
   const installed = checkInstalledGcsSourceProfile(providerProfile);
-  const site = await readGcsSiteProfile(installed.siteProfilePath, read);
+  const site = await readGcsSiteProfile(installed.siteProfilePath, read, await loadGcsSiteValidator(installation));
   // Installation configuration has its own canonicalization. Exact object
   // scope is data: commit its value CID so NFC never merges different prefixes.
   return [{...profile, accountConfigurationWire: JSON.parse(profile.accountConfigurationWire)},
@@ -106,10 +107,12 @@ export async function loadInstalledGcsSource(profile: unknown, {root, principalI
       typeof construction.configurationReader?.readJson !== 'function') fail('GcsSourceConstructionUnavailable');
   const installed = checkInstalledGcsSourceProfile(profile);
   const {limits} = installed;
-  if (installation?.providerBundle !== undefined && providerMoon === undefined) {
+  if (providerMoon === undefined ? installation?.providerBundle !== undefined
+    : typeof providerMoon.gcsInstalledSiteTextFieldValid !== 'function') {
     fail('GcsCollectionProviderUnavailable');
   }
-  const siteProfile = await readInstalledGcsSite(installed.siteProfilePath, construction.configurationReader.readJson);
+  const validator = providerMoon ?? await loadGcsSiteValidator(installation);
+  const siteProfile = await readInstalledGcsSite(installed.siteProfilePath, construction.configurationReader.readJson, validator);
   const inputs = prepareGcsSourceDeclarationInputs(installed, {includeObjects: providerMoon !== undefined});
   const {scopeCid} = inputs;
   let declaredWire: string | undefined;

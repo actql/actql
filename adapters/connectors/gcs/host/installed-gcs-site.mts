@@ -1,4 +1,5 @@
-import {isAbsolute} from 'node:path';
+import {installedConnectors} from '../../../connectors-builtin/installations.generated.mjs';
+import {installedConnectorForRegistration, providerBundleUrl} from '../../../host-node/installed-connectors.mjs';
 
 export const INSTALLED_GCS_SITE_VERSION = 'actql-installed-gcs-site/0.1';
 export const installedGcsResourceOrigin = 'https://storage.googleapis.com';
@@ -10,15 +11,24 @@ type ReadSite = (path: string, options: Readonly<{maxBytes: number}>) => unknown
 export type GcsInstalledSiteFieldValidator = Readonly<{
   gcsInstalledSiteTextFieldValid(field: string, value: string, maxPathBytes: number): boolean;
 }>;
+export type GcsSiteInstallation = Parameters<typeof providerBundleUrl>[0];
 type CleanupError = {code?: unknown; cleanupHandle?: unknown; cleanupPending?: unknown} | null | undefined;
 
 const wireText = (value: unknown): value is string => typeof value === 'string' && value.isWellFormed();
-const text = (value: string) => value.length > 0 && !/[\u0000-\u001f\u007f]/u.test(value);
-const siteIdentityText = (value: string) => text(value) && Buffer.byteLength(value) <= 256;
-const absolute = (value: string) => text(value) && isAbsolute(value);
 const fail: (cause?: unknown) => never = cause => {
   throw Object.assign(new Error('InvalidInstalledGcsSite', {cause}), {code: 'InvalidInstalledGcsSite'});
 };
+
+// Site identity and Source-only installations need the catalog validator
+// independently of whether the installation exposes collection operations.
+export async function loadGcsSiteValidator(installation?: GcsSiteInstallation): Promise<GcsInstalledSiteFieldValidator> {
+  const bundle = providerBundleUrl(installation ?? {}) ??
+    providerBundleUrl(installedConnectorForRegistration(installedConnectors, 'source', 'gcs'));
+  if (bundle === undefined) fail();
+  const {gcsInstalledSiteTextFieldValid}: Partial<GcsInstalledSiteFieldValidator> = await import(bundle.href);
+  if (typeof gcsInstalledSiteTextFieldValid !== 'function') fail();
+  return {gcsInstalledSiteTextFieldValid};
+}
 
 function siteDocument(value: unknown): value is Record<string, unknown> {
   if (value === null || typeof value !== 'object' || Array.isArray(value)) return false;
@@ -28,7 +38,7 @@ function siteDocument(value: unknown): value is Record<string, unknown> {
 
 // The borrowed configuration reader owns the Site original. Checking this
 // document neither opens its credential paths nor calls the provider.
-export async function readGcsSiteProfile(path: string, read: ReadSite, validator?: GcsInstalledSiteFieldValidator) {
+export async function readGcsSiteProfile(path: string, read: ReadSite, validator: GcsInstalledSiteFieldValidator) {
   const site = await read(path, siteLimits);
   if (!siteDocument(site)) fail();
   const {version, credentialAuthorityId, credentialKeyId, credentialPrivateKeyPath, environment,
@@ -38,17 +48,10 @@ export async function readGcsSiteProfile(path: string, read: ReadSite, validator
       !wireText(siteKey) || !wireText(credentialPrivateKeyPath) || !wireText(journalRoot) ||
       !wireText(tokenEnvironment) || typeof siteGeneration !== 'number' ||
       !Number.isSafeInteger(siteGeneration) || siteGeneration < 0) fail();
-  if (validator === undefined) {
-    if (!siteIdentityText(credentialAuthorityId) || !siteIdentityText(credentialKeyId) ||
-        !siteIdentityText(environment) || !siteIdentityText(namespaceId) || !siteIdentityText(siteKey) ||
-        !absolute(credentialPrivateKeyPath) || !absolute(journalRoot) ||
-        !/^[A-Z_][A-Z0-9_]{0,63}$/u.test(tokenEnvironment)) fail();
-  } else {
-    const values = {credentialAuthorityId, credentialKeyId, credentialPrivateKeyPath, environment,
-      journalRoot, namespaceId, siteKey, tokenEnvironment};
-    for (const [field, value] of Object.entries(values)) {
-      if (!validator.gcsInstalledSiteTextFieldValid(field, value, siteLimits.maxBytes)) fail();
-    }
+  const values = {credentialAuthorityId, credentialKeyId, credentialPrivateKeyPath, environment,
+    journalRoot, namespaceId, siteKey, tokenEnvironment};
+  for (const [field, value] of Object.entries(values)) {
+    if (!validator.gcsInstalledSiteTextFieldValid(field, value, siteLimits.maxBytes)) fail();
   }
   return Object.freeze({version, credentialAuthorityId, credentialKeyId, credentialPrivateKeyPath,
     environment, journalRoot, namespaceId, siteGeneration, siteKey, tokenEnvironment});
@@ -56,7 +59,7 @@ export async function readGcsSiteProfile(path: string, read: ReadSite, validator
 
 export type InstalledGcsSiteProfile = Awaited<ReturnType<typeof readGcsSiteProfile>>;
 
-export async function readInstalledGcsSite(path: string, read: ReadSite, validator?: GcsInstalledSiteFieldValidator) {
+export async function readInstalledGcsSite(path: string, read: ReadSite, validator: GcsInstalledSiteFieldValidator) {
   try {
     return await readGcsSiteProfile(path, read, validator);
   } catch (error) {

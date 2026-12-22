@@ -6,11 +6,15 @@ import test, {type TestContext} from 'node:test';
 import * as gcs from '../../../../_build/js/release/build/connectors/gcs/host_node/host_node.js';
 import {createOwnedScratch} from '../../../../scripts/owned-scratch.mjs';
 import {installedConnectors} from '../../../connectors-builtin/installations.generated.mjs';
-import {installedConnectorForRegistration, loadInstalledConnectorModule} from '../../../host-node/installed-connectors.mjs';
+import {installedConnectorForRegistration, loadInstalledConnectorModule, loadInstalledEffectModule}
+  from '../../../host-node/installed-connectors.mjs';
 import {readSourceProfileJson} from '../../../host-node/source-profile-json.mjs';
 import {retainInstalledHostInitializationFailure} from '../../../host-node/installed-host-cleanup.mjs';
 import {loadInstalledGcsSource, installedGcsSourceIdentityParts} from '../host/installed-gcs-source.mjs';
 import {readInstalledGcsSite} from '../host/installed-gcs-site.mjs';
+
+const sourceEntry = installedConnectorForRegistration(installedConnectors, 'source', 'gcs');
+const effectEntry = installedConnectorForRegistration(installedConnectors, 'effect', 'gcs');
 
 async function fixture(t: TestContext) {
   const scratch = await createOwnedScratch({parent: new URL('../../../../_build/', import.meta.url).pathname,
@@ -73,19 +77,24 @@ async function fixture(t: TestContext) {
 
 test('registered GCS Source startup reads the selected Site original before credential or provider access', async t => {
   const f = await fixture(t);
-  const entry = installedConnectorForRegistration(installedConnectors, 'source', 'gcs');
-  assert.ok(entry.implementationFiles?.some(file => file.path ===
+  assert.ok(sourceEntry.implementationFiles?.some(file => file.path ===
     'adapters/connectors/gcs/host/installed-gcs-site.mjs'));
-  const installed = await loadInstalledConnectorModule(entry);
+  const installed = await loadInstalledConnectorModule(sourceEntry);
+  const options = {...f.options, providerMoon: gcs, installation: sourceEntry};
   await fs.writeFile(f.path, f.body);
-  await assert.rejects(async () => installed.load(f.profile, f.options), error => error === f.reachedCore);
+  await assert.rejects(async () => installed.load(f.profile, options), error => error === f.reachedCore);
   assert.equal(f.state.opens, 1);
   assert.equal(f.state.closes, 1);
   assert.equal(f.coreCalls(), 1);
 
+  const {gcsInstalledSiteTextFieldValid: _, ...providerWithoutValidator} = gcs;
+  await assert.rejects(async () => installed.load(f.profile, {...options, providerMoon: providerWithoutValidator}),
+    {code: 'GcsCollectionProviderUnavailable'});
+  assert.equal(f.state.opens, 1, 'an incompatible provider ABI must be refused before reading the Site');
+
   await fs.writeFile(f.path, JSON.stringify({...f.site, tokenEnvironment: ['FIXTURE_TOKEN']}));
-  await assert.rejects(async () => installed.load(f.profile, f.options), {code: 'InvalidInstalledGcsSite'});
-  await assert.rejects(installedGcsSourceIdentityParts(f.profile, f.profile, readSourceProfileJson),
+  await assert.rejects(async () => installed.load(f.profile, options), {code: 'InvalidInstalledGcsSite'});
+  await assert.rejects(installedGcsSourceIdentityParts(f.profile, f.profile, readSourceProfileJson, sourceEntry),
     {code: 'InvalidInstalledGcsSite'});
   assert.equal(f.state.opens, 3);
   assert.equal(f.state.closes, 3);
@@ -111,24 +120,38 @@ test('GCS Site load accepts exactly its original 1 MiB ceiling and stops at look
 test('GCS Site identity uses the same 1 MiB ceiling without changing its original parts', async t => {
   const f = await fixture(t);
   await fs.writeFile(f.path, f.body);
-  const parts = await installedGcsSourceIdentityParts(f.profile, f.profile, readSourceProfileJson);
+  const parts = await installedGcsSourceIdentityParts(f.profile, f.profile, readSourceProfileJson, sourceEntry);
   assert.deepEqual(parts[2], f.site);
   assert.equal((parts[0] as {accountConfigurationWire: {account_id: string}}).accountConfigurationWire.account_id, 'fixture');
   await fs.appendFile(f.path, ' '.repeat(1048577));
   f.state.bytes = 0;
-  await assert.rejects(installedGcsSourceIdentityParts(f.profile, f.profile, readSourceProfileJson),
+  await assert.rejects(installedGcsSourceIdentityParts(f.profile, f.profile, readSourceProfileJson, sourceEntry),
     {message: 'InvalidInstalledSourceProfile'});
   assert.equal(f.state.bytes, 1048577);
   assert.equal(f.coreCalls(), 0);
   assert.equal(f.secretCalls(), 0);
 });
 
-test('adopted GCS Effect Site uses the catalog field checks after the original read', async t => {
+test('GCS Source and Effect identity and Source-only startup use the catalog field checks', async t => {
   const f = await fixture(t);
+  const source = await loadInstalledConnectorModule(sourceEntry);
+  const effect = await loadInstalledEffectModule(effectEntry);
+  const effectProfile = {version: 'actql-installed-gcs-effect/0.1',
+    accountConfigurationWire: f.profile.accountConfigurationWire, bucket: f.profile.bucket,
+    connectorId: f.profile.connectorId, prefix: f.profile.prefix, project: f.profile.project,
+    catalogCid: `sha256:${'a'.repeat(64)}`, publicationEvidenceCid: `sha256:${'b'.repeat(64)}`,
+    publicationPath: f.path + '.publication', siteProfilePath: f.path};
   const site = {...f.site, credentialAuthorityId: 'é'.repeat(128),
     siteGeneration: Number.MAX_SAFE_INTEGER, tokenEnvironment: '_' + 'A'.repeat(63)};
   await fs.writeFile(f.path, JSON.stringify(site));
   assert.deepEqual(await readInstalledGcsSite(f.path, readSourceProfileJson, gcs), site);
+  const sourceParts = await source.identityParts(f.profile, f.profile, readSourceProfileJson, sourceEntry);
+  const effectParts = await effect.identityParts(effectProfile, readSourceProfileJson, effectEntry);
+  assert.ok(Array.isArray(sourceParts) && Array.isArray(effectParts));
+  assert.deepEqual(sourceParts[2], site);
+  assert.deepEqual(effectParts[2], site);
+  await assert.rejects(loadInstalledGcsSource(f.profile, f.options), error => error === f.reachedCore);
+  assert.equal(f.coreCalls(), 1);
   const invalid = [
     {credentialAuthorityId: site.credentialAuthorityId + 'a'},
     {credentialPrivateKeyPath: 'relative/key'},
@@ -141,9 +164,15 @@ test('adopted GCS Effect Site uses the catalog field checks after the original r
     await fs.writeFile(f.path, JSON.stringify({...site, ...changed}));
     await assert.rejects(readInstalledGcsSite(f.path, readSourceProfileJson, gcs),
       {code: 'InvalidInstalledGcsSite'});
+    await assert.rejects(async () => source.identityParts(f.profile, f.profile, readSourceProfileJson, sourceEntry),
+      {code: 'InvalidInstalledGcsSite'});
+    await assert.rejects(async () => effect.identityParts(effectProfile, readSourceProfileJson, effectEntry),
+      {code: 'InvalidInstalledGcsSite'});
+    await assert.rejects(loadInstalledGcsSource(f.profile, f.options), {code: 'InvalidInstalledGcsSite'});
   }
-  assert.equal(f.state.opens, invalid.length + 1);
-  assert.equal(f.state.closes, invalid.length + 1);
+  assert.equal(f.state.opens, 4 * (invalid.length + 1));
+  assert.equal(f.state.closes, f.state.opens);
+  assert.equal(f.coreCalls(), 1);
   assert.equal(f.secretCalls(), 0);
 });
 
