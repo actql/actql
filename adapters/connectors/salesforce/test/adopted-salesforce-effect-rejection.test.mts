@@ -209,7 +209,8 @@ type ColdUpdate = Readonly<{host: UpdateHost; ref: RunReference; expectedRunId: 
   transport: Transport; physicalStop?: 'confirmed' | 'unknown'} & (
   {status: 'succeeded'; rows: readonly Record<string, unknown>[]; result?: 'answer' | 'updates'} |
   {status: 'needs_reconciliation'; result?: 'answer' | 'updates'} |
-  {status: 'failed'; result: 'answer' | 'updates'; code: string | undefined}
+  {status: 'failed'; result: 'answer' | 'updates'; code: string | undefined;
+    unrelated?: {ref: RunReference; runId: string; rows: readonly Record<string, unknown>[]}}
 )>;
 
 async function verifyColdUpdate(input: ColdUpdate) {
@@ -310,7 +311,18 @@ if (process.argv[2] === 'read-committed-source-update') {
     if (input.status === 'succeeded') {
       assert.deepEqual(await run.result(input.result ?? 'updates').all(), input.rows);
     } else {
-      if (input.status === 'failed') assert.equal(state.terminal_error?.code, input.code);
+      if (input.status === 'failed') {
+        assert.equal(state.terminal_error?.code, input.code);
+        if (input.unrelated !== undefined) {
+          const {ref, runId, rows} = input.unrelated;
+          const unrelated = await client.attach(ref);
+          assert.deepEqual(unrelated.ref, ref);
+          const published = await unrelated.status();
+          assert.equal(published.run_id, runId);
+          assert.equal(published.status, 'succeeded');
+          assert.deepEqual(await unrelated.result('answer').all(), rows);
+        }
+      }
       assert.deepEqual(await run.reconcile(), state);
       await assert.rejects(run.result(input.result ?? 'updates').all(),
         {code: 'ResultUnavailable', rowsYielded: 0});
@@ -952,8 +964,23 @@ if (process.argv[2] === 'read-committed-source-update') {
   ] as const) {
     const origin = withSource ? 'Source' : 'Values';
     test(`an unsent Salesforce ${origin} UPDATE fails when its retained input is ${damage} (${transport})`, async t => {
-      const fixture = await holdAdoptedSalesforceUpdate(t, `salesforce-${origin}-${damage}-approved-input`,
-        {withSource, initialTransport: transport});
+      const options = {withSource, initialTransport: transport, independentEffect: withSource};
+      const installed = await installAdoptedSalesforceUpdate(t, options);
+      const healthyRows = [{id: 'unrelated-result'}];
+      let healthy: {ref: RunReference; runId: string} | undefined;
+      if (withSource) {
+        const {client, close} = await installed.open(transport);
+        const program = JSON.parse(salesforceValuesUpdateDocument(installed.mapping.mappingRef, ['unrelated-result']));
+        delete program.stages[0].effects;
+        const accepted = await client.startSource(JSON.stringify(program), {format: 'json',
+          submissionRef: client.newSubmission({nonce: `salesforce-unrelated-result-before-${damage}`})});
+        const ready = await accepted.wait({signal: AbortSignal.timeout(12_000)});
+        assert.equal(ready.status, 'succeeded', JSON.stringify(ready));
+        assert.deepEqual(await accepted.result('answer').all(), healthyRows);
+        healthy = {ref: accepted.ref, runId: ready.run_id};
+        await close();
+      }
+      const fixture = await holdAdoptedSalesforceUpdate(t, `salesforce-${origin}-${damage}-approved-input`, options, installed);
       const {held, hostInput, open, org, run, submissionRef, writes} = fixture;
       const sourceReads = () => org.seen.filter(({path}) =>
         path?.startsWith('/services/data/v62.0/query?')).length;
@@ -975,10 +1002,21 @@ if (process.argv[2] === 'read-committed-source-update') {
       assert.equal(failed.terminal_error?.code, code);
       assert.equal(failed.result_available, false);
       assert.deepEqual((await resumed.client.resolveCheckpoints(signed)).results.map(item => item.status), ['duplicate']);
+      if (healthy !== undefined) {
+        const unrelated = await resumed.client.attach(healthy.ref);
+        assert.deepEqual(unrelated.ref, healthy.ref);
+        const stillPublished = await unrelated.status();
+        assert.equal(stillPublished.run_id, healthy.runId);
+        assert.equal(stillPublished.status, 'succeeded');
+        assert.deepEqual(await unrelated.result('answer').all(), healthyRows);
+      }
       await resumed.close();
+      const coldTransport = transport === 'local' ? 'https' : 'local';
       await verifyColdUpdate({host: hostInput, ref: run.ref, expectedRunId: held.run_id,
-        transport: transport === 'local' ? 'https' : 'local', status: 'failed', result, code});
+        transport: coldTransport, status: 'failed', result, code,
+        ...(healthy === undefined ? {} : {unrelated: {...healthy, rows: healthyRows}})});
       assert.deepEqual(writes(), []);
+      if (withSource) assert.deepEqual(org.records(), storedRecords);
       assert.equal(sourceReads(), withSource ? 1 : 0);
       assert.equal(org.seen.length, traffic);
     });
