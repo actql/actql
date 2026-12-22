@@ -51,7 +51,7 @@ type TargetGrantFacts = Readonly<{
 }>;
 type TargetOwner<Member> = ReadOwner & Readonly<{
   owned: Readonly<{
-    targetRead: Readonly<{operation: string}>;
+    targetRead: Readonly<{operation: string; slot?: string}>;
     admitTargetReadApproval?(facts: Readonly<{member: Member; decision: Decision}>): unknown;
   }>;
   site: Readonly<{

@@ -84,8 +84,8 @@ export function selectInstalledEffectCredentialOperation(moon: object, recipe: I
 // An installed member's Catalog read and its row target reads occupy
 // different construction slots. Every required port has an exact phase.
 export function installedEffectRegisteredCatalogRecipe(moon: object, recipe: InstalledEffectPlanRecipe | undefined,
-  operations: Readonly<{describe?: string; target?: string; write: string}>) {
-  const {describe, target, write} = operations;
+  operations: Readonly<{describe?: string; target?: string; targetSlot?: string; write: string}>) {
+  const {describe, target, targetSlot, write} = operations;
   if (recipe?.captureConstruction === undefined ||
       recipe.recoveryConstruction?.inputExtent === undefined ||
       recipe.requestConstruction === undefined || recipe.physicalWrite !== undefined ||
@@ -95,20 +95,21 @@ export function installedEffectRegisteredCatalogRecipe(moon: object, recipe: Ins
       recipe.memberOperations[recipe.recoveryConstruction.operationIndex]?.operation !== operations.write ||
       recipe.rowOperations[recipe.requestConstruction.operationIndex]?.operation !== operations.write) return false;
 
-  const phases = [{phase: 'write', perRow: true, operation: write}];
+  const phases: {phase: string; perRow: boolean; operation: string; slot?: string}[] =
+    [{phase: 'write', perRow: true, operation: write}];
   if (describe !== undefined) {
     phases.push({phase: 'capture-describe', perRow: false, operation: describe},
       {phase: 'resume-describe', perRow: false, operation: describe});
   } else if (selectInstalledEffectCredentialOperation(moon, recipe, 'capture-describe') !== undefined ||
       selectInstalledEffectCredentialOperation(moon, recipe, 'resume-describe') !== undefined) return false;
   if (target !== undefined) {
-    phases.push({phase: 'capture-target', perRow: true, operation: target},
-      {phase: 'resume-target', perRow: true, operation: target});
+    phases.push({phase: 'capture-target', perRow: true, operation: target, slot: targetSlot},
+      {phase: 'resume-target', perRow: true, operation: target, slot: targetSlot});
   } else if (selectInstalledEffectCredentialOperation(moon, recipe, 'capture-target') !== undefined ||
       selectInstalledEffectCredentialOperation(moon, recipe, 'resume-target') !== undefined) return false;
   const seen = new Set<string>();
-  return phases.every(({phase, perRow, operation}) => {
-    const slot = selectInstalledEffectCredentialOperation(moon, recipe, phase);
+  return phases.every(({phase, perRow, operation, slot: slotName}) => {
+    const slot = selectInstalledEffectCredentialOperation(moon, recipe, phase, slotName);
     const selected = perRow ? recipe.rowOperations : recipe.memberOperations;
     if (slot === undefined || (slot.perRow ?? true) !== perRow ||
         selected[slot.operationIndex]?.operation !== operation ||

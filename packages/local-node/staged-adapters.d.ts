@@ -290,6 +290,10 @@ declare module '*_build/js/release/build/connectors_builtin_node/connectors_buil
     max_request_bytes: number, max_request_cid_preimage_bytes: number, explicit_null: boolean): unknown;
   export function clientProgramInstalledEffectOperationStagedExtentPrepare(initial: unknown, maximum: unknown):
     unknown;
+  type GcsDeleteRecipe = Parameters<typeof import('../../adapters/connectors/gcs/host/gcs-delete-recipe.mjs').gcsDeleteRecipe>[0]['moon'];
+  export const clientProgramInstalledTargetOnlyRecipeCapacities: GcsDeleteRecipe['clientProgramInstalledTargetOnlyRecipeCapacities'];
+  export const clientProgramInstalledEffectOperationExtentFromCapacityPrepare: GcsDeleteRecipe['clientProgramInstalledEffectOperationExtentFromCapacityPrepare'];
+  export const clientProgramInstalledEffectHostInputCaptureRecipeExtentPrepare: GcsDeleteRecipe['clientProgramInstalledEffectHostInputCaptureRecipeExtentPrepare'];
   export function clientProgramInstalledEffectManagedHostOpen(owner: unknown, bound: unknown, sources: unknown):
     unknown;
   export function clientProgramInstalledSourceRetainedConstructionCapacity(original: unknown): unknown;

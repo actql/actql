@@ -4,20 +4,24 @@ import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import test from 'node:test';
 import * as moon from '../../../../_build/js/release/build/connectors/gcs/host_node/host_node.js';
-import {clientEffectMappedRowMatches, clientEffectRequestFactsAdmit}
-  from '../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
+import * as common from '../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import {fixtureCommonRuntime} from '../../../host-common/fixtures/credential-http.fixture.mjs';
 import {registerCredentialHttpAdmission} from '../../../host-common/remote-credential-control.mjs';
 import {prepareInstalledRowCaptureChild} from '../../../host-node/installed-row-capture-cleanup.mjs';
+import {installedEffectRegisteredCatalogRecipe, selectInstalledEffectCredentialOperation}
+  from '../../../host-node/installed-effect-recipe.mjs';
 import {createInstalledMappedRequestMatch} from '../../../host-node/installed-row-effect-commit.mjs';
 import {createInstalledRowEffectRequests} from '../../../host-node/installed-row-effect-members.mjs';
-import {createGcsDeleteDriver} from '../host/gcs-delete-driver.mjs';
+import {installedRowEffectConstructionLimits} from '../../../host-node/installed-row-effect.mjs';
+import {createGcsDeleteDriver, gcsDeleteOperation, gcsDeleteTargetRead} from '../host/gcs-delete-driver.mjs';
+import {gcsDeleteRecipe} from '../host/gcs-delete-recipe.mjs';
 import {prepareGcsObjectBinding, createGcsMutationRequestChild,
   borrowOwnedGcsObjectDeleteTarget, ownedGcsObjectRequestCid, prepareRegisteredGcsDeleteFromTarget,
   projectOwnedGcsDeleteRecovery, registeredGcsDeleteHttp, restoreRegisteredGcsDelete}
   from '../site/gcs-owned-object-request.mjs';
 
 type ChildOptions = Parameters<typeof createGcsMutationRequestChild>[0];
+const {clientEffectMappedRowMatches, clientEffectRequestFactsAdmit} = common;
 
 const cid = (c: string) => `sha256:${c.repeat(64)}`;
 const hash = (bytes: Buffer) => `sha256:${createHash('sha256').update(bytes).digest('hex')}`;
@@ -97,6 +101,20 @@ test('registered DELETE projects the same funded target response and conditional
   assert.equal(http.write(restored).body, '');
 });
 
+test('registered GCS recipe admits only its declared funded target slot', () => {
+  const recipe = gcsDeleteRecipe({moon: common, providerMoon: moon, limits: installedRowEffectConstructionLimits(),
+    maxSecretBytes: 128, identityUnits: 500n});
+  const operations = {target: gcsDeleteTargetRead.operation, write: gcsDeleteOperation};
+  assert.equal(installedEffectRegisteredCatalogRecipe(common, recipe, {...operations, targetSlot: gcsDeleteTargetRead.slot}), true);
+  assert.equal(installedEffectRegisteredCatalogRecipe(common, recipe, operations), false);
+  assert.equal(installedEffectRegisteredCatalogRecipe(common, recipe, {...operations, targetSlot: 'other'}), false);
+  const capture = selectInstalledEffectCredentialOperation(common, recipe, 'capture-target', gcsDeleteTargetRead.slot);
+  const resume = selectInstalledEffectCredentialOperation(common, recipe, 'resume-target', gcsDeleteTargetRead.slot);
+  assert.ok(capture?.responseExtent);
+  assert.ok(resume?.responseExtent);
+  assert.notEqual(capture.operationIndex, resume.operationIndex);
+});
+
 test('registered GCS driver consumes one managed before GET and restores the original saved dispatch tag', async () => {
   const {binding} = fixture();
   const mapping = {resource: 'objects', mappingRef: 'fixture/delete', mappingCid: cid('c')};
@@ -113,7 +131,7 @@ test('registered GCS driver consumes one managed before GET and restores the ori
     readChild(original, _input, row, slot, project, prepareOperations) {
       assert.equal(original, authorization);
       assert.equal(row, 0);
-      assert.equal(slot, 'target');
+      assert.equal(slot, driver.targetRead.slot);
       assert.deepEqual([...prepareOperations()], [['gcs:file:read', {method: 'GET',
         path: '/storage/v1/b/bucket/o/in%2Fe%CC%81%252F.csv',
         headers: [['accept', 'application/json'], ['accept-encoding', 'identity']],

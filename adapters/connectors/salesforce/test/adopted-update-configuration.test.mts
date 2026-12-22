@@ -156,6 +156,7 @@ test('registered Update retains the constructed request against the saved dispat
   const operations = {describe: driver.describeOperation, target: driver.targetRead.operation,
     write: driver.writeOperation(member)};
   assert.equal(installedEffectRegisteredCatalogRecipe(moon, recipe, operations), true);
+  assert.equal(installedEffectRegisteredCatalogRecipe(moon, recipe, {...operations, targetSlot: 'target'}), false);
   assert.equal(installedEffectRegisteredCatalogRecipe(moon, recipes.create, operations), false);
   assert.equal(installedEffectRegisteredCatalogRecipe(moon, recipes.upsert, operations), false);
   const catalogCreate = {describe: driver.describeOperation, write: driver.writeOperation({...member, kind: 'create'})};

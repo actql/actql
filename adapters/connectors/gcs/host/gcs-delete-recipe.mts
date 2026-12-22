@@ -6,7 +6,7 @@ import {httpsCredentialAuthorizationPrefix, httpsCredentialResponseHeaderByteLim
 import {composeInstalledTargetMutationRecipe, measureInstalledEffectRecoveryInput}
   from '../../../host-node/installed-effect-plan.mjs';
 import type {installedRowEffectConstructionLimits} from '../../../host-node/installed-row-effect.mjs';
-import {gcsDeleteOperation, gcsTargetOperation} from './gcs-delete-driver.mjs';
+import {gcsDeleteOperation, gcsDeleteTargetRead} from './gcs-delete-driver.mjs';
 
 export const gcsDeleteBounds = Object.freeze({
   metadata: Object.freeze({maxBytes: 8192, maxNodes: 1000, maxDepth: 12, maxEntries: 16}),
@@ -83,10 +83,10 @@ export function gcsDeleteRecipe({moon, providerMoon, limits, maxSecretBytes, ide
     capture: {operation: gcsDeleteOperation, extent: stage(warmExtent, largestExtent)},
     request: {operation: gcsDeleteOperation, extent: extent(gcsDeleteOperation, initial[2])},
     finalization: {operation: gcsDeleteOperation, extent: extent(gcsDeleteOperation, requestCapacity)},
-    targets: [{operation: gcsTargetOperation, slot: 'target', maxTargetBytes,
+    targets: [{...gcsDeleteTargetRead, maxTargetBytes,
       maxRequestBytes, maxResponseBytes: metadata.maxBytes,
       prepare(transfer) {
-        const of = (values: Capacity[]) => extent(gcsTargetOperation, withEnvelope(values[6]), transfer, true);
+        const of = (values: Capacity[]) => extent(gcsDeleteTargetRead.operation, withEnvelope(values[6]), transfer, true);
         return {extent: stage(of(initial), of(maximum)), responseExtent(bytes, data) {
           if (!Number.isSafeInteger(bytes) || bytes < 0 || bytes > metadata.maxBytes ||
               data.byteLength !== bytes) return fail();

@@ -20,7 +20,7 @@ type Recovery = Readonly<{memberIndex: number; kind: string; observationCid: str
 type Grant = Readonly<{grant: unknown; useId: string}>;
 type Read = Readonly<{member: Member; entries: readonly Entry[]; signal?: AbortSignal;
   authorizationForRow(index: number): PromiseLike<Grant>;
-  readChild<Value>(authorization: Grant, input: object, index: number, slot: 'target',
+  readChild<Value>(authorization: Grant, input: object, index: number, slot: typeof gcsDeleteTargetRead.slot,
     project: (response: PhysicalResponse) => Value, prepareOperations: () => ReadonlyMap<string, unknown>): Value | PromiseLike<Value>;
 }>;
 type Recovered = Readonly<{members: readonly Member[]; memberIndexes?: readonly number[];
@@ -35,7 +35,7 @@ type Limits = Readonly<{maxRequestBytes: number; maxResponseBytes: number; maxPr
   maxRecoveryBytes: number; maxRows: number}>;
 
 export const gcsDeleteOperation = 'gcs:object:delete';
-export const gcsTargetOperation = 'gcs:file:read';
+export const gcsDeleteTargetRead = Object.freeze({operation: 'gcs:file:read', slot: 'target'});
 const recoveryKind = 'gcs-registered-delete';
 const invalidRecovery = 'InvalidGcsDeleteRecovery';
 const fail: (code: string) => never = code => {throw Object.assign(new Error(code), {code});};
@@ -95,7 +95,7 @@ export function createGcsDeleteDriver({moon, binding, secretPath, mapping, catal
       return rows;
     });
   return Object.freeze({
-    kinds: Object.freeze(['delete']), targetRead: Object.freeze({operation: gcsTargetOperation}),
+    kinds: Object.freeze(['delete']), targetRead: gcsDeleteTargetRead,
     registeredCatalogHttp: Object.freeze({secretPath, target: http.target, write: http.write}),
     writeOperation(member: Member) {select(member); return gcsDeleteOperation;},
     prepareRequest({member, value, selector, signal, assertCurrent}: Readonly<{
@@ -140,7 +140,7 @@ export function createGcsDeleteDriver({moon, binding, secretPath, mapping, catal
         const authorization = await authorizationForRow(row);
         current();
         result.push(await readChild(authorization, {grant: authorization.grant, useId: authorization.useId,
-          maxResponseBytes, returnRejectedResponse: true, signal, currentBeforeSend: current}, row, 'target',
+          maxResponseBytes, returnRejectedResponse: true, signal, currentBeforeSend: current}, row, gcsDeleteTargetRead.slot,
         ({headers, ...observation}) => {
           const request = prepareRegisteredGcsDeleteFromTarget({moon, binding, name,
             response: {observation, headers}, maxProjectionBytes, current});
@@ -151,7 +151,7 @@ export function createGcsDeleteDriver({moon, binding, secretPath, mapping, catal
           const before = borrowOwnedGcsObjectDeleteTarget(request, maxProjectionBytes, binding);
           try {return before.readFor(request);}
           finally {before.retire();}
-        }, () => new Map([[gcsTargetOperation, {method: 'GET', path: target.path,
+        }, () => new Map([[gcsDeleteTargetRead.operation, {method: 'GET', path: target.path,
           headers: target.headers, responseHeaders: target.responseHeaders}]])));
         current();
       }

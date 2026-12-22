@@ -60,7 +60,7 @@ import {ownRuntimeRequestValidation} from '../host-common/node-http-request-vali
 // - `check` `{resource, operation}` and `checkRequest(...)` (create): a
 //   provider read that must pass for every row before the Preview and again
 //   before the Set is applied.
-// - `targetRead` `{operation}` and `observeTargets({member, entries,
+// - `targetRead` `{operation, slot?}` and `observeTargets({member, entries,
 //   current, authorizationForRow, signal})` (update): the observed target of
 //   each row, `{identity, versionCid, before}`. Only UPSERT also admits explicit
 //   `{identity, state: 'absent'}` without a before value/version. The installed
@@ -484,7 +484,9 @@ function adoptedCatalogRecovery(owner: Owner, kind: RegisteredCatalogMember['kin
   const {registeredCatalogHttp: http, recoverRegisteredCatalog: recover} = owned;
   const describeOperation = kind === 'delete' ? undefined : owned.describeOperation;
   const targeted = moon.clientEffectRowTargetsExisting(kind);
-  const targetOperation = targeted ? owned.targetRead?.operation : undefined;
+  const targetRead = targeted ? owned.targetRead : undefined;
+  const targetOperation = targetRead?.operation;
+  const targetSlot = targetRead?.slot;
   if (installed.length !== 1 || !installed[0].rules.some(rule => rule.effect_kind === kind) ||
       !createTargetLoans.has(owner) || owned.recoveryEntry === undefined ||
       http === undefined || !http.secretPath || recover === undefined ||
@@ -497,7 +499,7 @@ function adoptedCatalogRecovery(owner: Owner, kind: RegisteredCatalogMember['kin
   const mutation = write === undefined ? undefined : recipe?.rowOperations[write.operationIndex];
   if (recoveryExtent === undefined || write === undefined || mutation === undefined ||
       !installedEffectRegisteredCatalogRecipe(moon, recipe, {describe: describeOperation,
-        target: targetOperation, write: mutation.operation})) return undefined;
+        target: targetOperation, targetSlot, write: mutation.operation})) return undefined;
   let describe;
   if (describeOperation !== undefined) {
     const slot = selectInstalledEffectCredentialOperation(moon, recipe, 'resume-describe');
@@ -508,7 +510,7 @@ function adoptedCatalogRecovery(owner: Owner, kind: RegisteredCatalogMember['kin
   }
   let target;
   if (targetOperation !== undefined) {
-    const slot = selectInstalledEffectCredentialOperation(moon, recipe, 'resume-target');
+    const slot = selectInstalledEffectCredentialOperation(moon, recipe, 'resume-target', targetSlot);
     const extent = slot === undefined ? undefined : recipe?.rowOperations[slot.operationIndex]?.extent;
     if (slot?.responseExtent === undefined || extent === undefined) return undefined;
     target = {slot, extent, operation: targetOperation};
