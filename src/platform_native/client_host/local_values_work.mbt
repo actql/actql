@@ -703,6 +703,14 @@ fn original_values_failure_message(
     ) {
     return @local_driver.local_managed_failure_cause(issue)
   }
+  match issue {
+    Configuration(@connector.Execution(@execution.Rows(_, row)))
+    | Execution(
+      @strategy.Compute(@connector.Execution(@execution.Rows(_, row))),
+    ) if row is Evaluation(_, _, { kind: Scalar(ArithmeticFailure), .. }) =>
+      return @local_driver.local_managed_failure_cause(issue)
+    _ => ()
+  }
   guard @local_driver.local_managed_failure_budget(issue)
     is Some((dimension, true, requested, remaining, policy)) else {
     return None

@@ -115,6 +115,10 @@ test "Native Local Values preserves the original demanded arithmetic failure" {
     ),
   )
   assert_true(failure.close())
+  assert_eq(
+    original_values_failure_message(failure.issue),
+    Some("evaluation.arithmetic_failure"),
+  )
   assert_false(journal.claim_physical_start(request, true).unwrap())
 }
 
