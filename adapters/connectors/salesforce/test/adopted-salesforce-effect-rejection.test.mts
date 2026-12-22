@@ -1022,6 +1022,55 @@ if (process.argv[2] === 'read-committed-source-update') {
     });
   }
 
+  for (const transport of ['local', 'https'] as const) {
+    test(`a recovered Salesforce claim that expires during its target read sends no further PATCH (${transport})`, async t => {
+      const firstId = 'a00000000000001';
+      const secondId = 'a00000000000002';
+      let expireClaim = false;
+      const reads: string[] = [];
+      const fixture = await holdAdoptedSalesforceUpdate(t, 'salesforce-recovery-claim-expires-at-target-read', {
+        initialTransport: transport,
+        sourceProvider: {onTargetRead(id) {
+          if (expireClaim) {
+            reads.push(id);
+            // Move the existing claim clock while the mock is answering the target read.
+            t.mock.timers.tick(30_001);
+            expireClaim = false;
+          }
+        }},
+      });
+      const {directory, held, hostInput, open, org, run, writes} = fixture;
+      await stopAfterApproval(fixture);
+      const mark = join(dirname(directory), 'expire-during-target-read.lease-expiry');
+      await stopAtUpdateReceipt(transport, {host: hostInput, ref: run.ref, at: 'typed-receipt', mark});
+      const patches = () => writes().map(({path}) => path!.split('/').at(-1));
+      const original = patches();
+      assert.deepEqual(original, [firstId]);
+      const expiry = Number(await readFile(mark, 'utf8'));
+      assert.ok(Number.isSafeInteger(expiry));
+      t.mock.timers.enable({apis: ['Date'], now: expiry + 1});
+
+      const host = await open(transport);
+      const recovered = await host.client.attach(run.ref);
+      assert.deepEqual(recovered.ref, run.ref);
+      expireClaim = true;
+      const attempt = await recovered.reconcile({signal: AbortSignal.timeout(12_000)}).then(value => ({value}),
+        error => ({error: {code: error.code, status: error.status}}));
+      const state = await recovered.status();
+      t.diagnostic(JSON.stringify({attempt, reads, runStatus: state.status, resultAvailable: state.result_available,
+        patches: patches()}));
+      assert.deepEqual(reads, [secondId]);
+      assert.deepEqual(patches(), original);
+      assert.deepEqual(org.records()!.map(({Name}) => Name), [firstId, 'record-2', 'record-3']);
+      assert.equal(state.run_id, held.run_id);
+      assert.equal(state.status, 'resuming');
+      assert.equal(state.result_available, false);
+      assert.deepEqual(attempt, {error: {code: 'ResumeClaimStale', status: 409}});
+      await host.close();
+      assert.deepEqual(patches(), original);
+    });
+  }
+
   for (const {firstRejected, transport} of [
     {firstRejected: false, transport: 'local'}, {firstRejected: false, transport: 'https'},
     {firstRejected: true, transport: 'https'},
