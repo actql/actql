@@ -15,7 +15,7 @@ authorization, cancellation finalization and publication code are unchanged.
 
 ## Ordinary Program and synchronization
 
-[The public test](../../adapters/host-node/public-expression-comparison-retention.test.mjs)
+[The public test](https://github.com/actql/actql/blob/7286fa0d86f0375bb61368e88f76950411394f11/adapters/host-node/public-expression-comparison-retention.test.mjs)
 uses the normal installation and account authorization:
 
 ```text

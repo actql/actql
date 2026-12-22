@@ -54,7 +54,7 @@ node scripts/local-checks.mjs test moon -- --target js \
 
 ## Ordinary retained Host evidence
 
-[public-interval-retention.test.mjs](../../adapters/host-node/public-interval-retention.test.mjs)
+[public-interval-retention.test.mjs](https://github.com/actql/actql/blob/7286fa0d86f0375bb61368e88f76950411394f11/adapters/host-node/public-interval-retention.test.mjs)
 uses the actual installed Embedded Local Host and real retained Store. The
 ordinary Program has two Values producers, `interval_join -> sort`, and two
 separate consumers. All three Named Results are read explicitly and compared

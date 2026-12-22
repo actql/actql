@@ -76,7 +76,7 @@ final focused selection succeeds without weakening that expectation.
 
 ## Ordinary retained Host
 
-[The installed Host harness](../../adapters/host-node/public-nearest-key-retention.test.mjs)
+[The installed Host harness](https://github.com/actql/actql/blob/7286fa0d86f0375bb61368e88f76950411394f11/adapters/host-node/public-nearest-key-retention.test.mjs)
 uses ordinary Values, two explicit `to_vectors` bridges and nearest in their
 selected fused path. A real retained Store publishes producer and two consumer
 Named Results against independent ordered expectations. Resubmission adds

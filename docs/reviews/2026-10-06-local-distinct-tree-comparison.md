@@ -56,7 +56,7 @@ node scripts/local-checks.mjs test moon -- --target js \
 
 ## Ordinary retained Host evidence
 
-[The public fixture](../../adapters/host-node/public-distinct-value-retention.test.mjs)
+[The public fixture](https://github.com/actql/actql/blob/7286fa0d86f0375bb61368e88f76950411394f11/adapters/host-node/public-distinct-value-retention.test.mjs)
 uses the ordinary installation, account authorization and real retained Store:
 
 ```text

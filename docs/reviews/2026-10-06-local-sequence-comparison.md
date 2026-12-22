@@ -63,7 +63,7 @@ retained-history integration, or hosted CI evidence.
 
 The ordinary installed Host reproduction was retained separately at #497.
 It is now connected to the normal suite as
-[public-sequence-retention.test.mjs](../../adapters/host-node/public-sequence-retention.test.mjs).
+[public-sequence-retention.test.mjs](https://github.com/actql/actql/blob/7286fa0d86f0375bb61368e88f76950411394f11/adapters/host-node/public-sequence-retention.test.mjs).
 It has independently authored producer/two-consumer expectations, a real
 retained Store, an authored total sort, and same-request reuse assertions.
 At the comparison-only revision it was **pending**, not counted as public

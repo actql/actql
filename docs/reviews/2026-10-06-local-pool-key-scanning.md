@@ -61,7 +61,7 @@ stop, work is retained, cleanup releases private state once and the input lives.
 
 ## Ordinary public retained path
 
-[The installed Host test](../../adapters/host-node/public-pool-key-retention.test.mjs)
+[The installed Host test](https://github.com/actql/actql/blob/7286fa0d86f0375bb61368e88f76950411394f11/adapters/host-node/public-pool-key-retention.test.mjs)
 uses an ordinary Program with typed Vector values:
 
 ```text

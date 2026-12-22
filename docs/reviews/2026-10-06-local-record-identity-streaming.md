@@ -79,7 +79,7 @@ cleanup releases the pending append/output once, with input still available.
 
 ## Ordinary retained Host
 
-[The installed Host case](../../adapters/host-node/public-pool-key-retention.test.mjs)
+[The installed Host case](https://github.com/actql/actql/blob/7286fa0d86f0375bb61368e88f76950411394f11/adapters/host-node/public-pool-key-retention.test.mjs)
 uses the ordinary Program shape:
 
 ```text

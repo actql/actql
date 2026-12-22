@@ -65,7 +65,7 @@ inputs remain live.
 
 ## Ordinary retained Host
 
-[The public harness](../../adapters/host-node/public-ranking-key-retention.test.mjs)
+[The public harness](https://github.com/actql/actql/blob/7286fa0d86f0375bb61368e88f76950411394f11/adapters/host-node/public-ranking-key-retention.test.mjs)
 submits ordinary Values plus RRF to the installed Host with a real retained
 Store. Explicit producer/two-consumer Named Results match independently authored
 ordered rows. Same-request reuse adds neither dispatch nor Compute advances.

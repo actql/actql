@@ -73,7 +73,7 @@ The ledger held 188,434,240 bytes and attempted to reserve 37,686,848 more under
 its 200,000,000-byte default floor (`run-HipDXL`, `focused-test-pfTJCO`). These
 hooks added logging only and were never product code or passing acceptance.
 
-[The ordinary Host regression](../../adapters/host-node/public-set-value-retention.test.mjs)
+[The ordinary Host regression](https://github.com/actql/actql/blob/7286fa0d86f0375bb61368e88f76950411394f11/adapters/host-node/public-set-value-retention.test.mjs)
 uses one Values prefix, a filtered right input, Set, Unnest, guaranteed scalar
 projection and authored sort, followed by two consumer tasks. It contains the
 four independent expected Result arrays. Its former pending reproduction failed

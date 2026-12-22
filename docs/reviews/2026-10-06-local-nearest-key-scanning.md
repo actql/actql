@@ -62,7 +62,7 @@ the first identity. Cancellation stops without output completion.
 
 ## Ordinary retained Host
 
-[The installed Host fixture](../../adapters/host-node/public-nearest-key-retention.test.mjs)
+[The installed Host fixture](https://github.com/actql/actql/blob/7286fa0d86f0375bb61368e88f76950411394f11/adapters/host-node/public-nearest-key-retention.test.mjs)
 uses an ordinary Program:
 
 ```text
