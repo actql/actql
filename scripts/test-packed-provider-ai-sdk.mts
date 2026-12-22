@@ -328,7 +328,7 @@ export function checkPackedProviderObservation({caseId, phase, pid, originalPid,
     assert.match(original.runId, /^sha256:[0-9a-f]{64}$/u);
     for (const cid of [original.scopeCid, original.slotCid, original.attemptCid]) assert.match(cid, /^sha256:[0-9a-f]{64}$/u);
     assert.equal(original.state, unknown ? 'EnteredUnknown' : completeRefusal ? 'SavedFailure' : 'SavedSuccess');
-    assert.equal(value.directResultRefusal, unknown ? 'ResultAccessDenied' : undefined);
+    assert.equal(value.directResultRefusal, unknown ? 'ResultUnavailable' : undefined);
     if (unknown) assert.equal(value.directResult, undefined);
     else {
       const result = value.directResult as {ref?: {namespaceId?: unknown}} | undefined;

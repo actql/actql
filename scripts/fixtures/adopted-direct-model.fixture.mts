@@ -326,7 +326,7 @@ try {
   if (unknown) {
     assert.equal(current.result_available, false);
     assert.equal(current.control?.cancellation_requested, false);
-    await assert.rejects(result.all(), {code: 'ResultAccessDenied'});
+    await assert.rejects(result.all(), {code: 'ResultUnavailable', rowsYielded: 0});
   } else {
     const rows = await result.all();
     const description = await result.describe();
@@ -387,7 +387,7 @@ console.log(JSON.stringify({phase, directHttp: true, adoptedProject: true, calls
   originalRunDefinitionCid: ref.runDefinitionCid, originalAuthorityScopeCid: ref.authorityScopeCid,
   originalTerminalStatus: expectedStatus, directJournal: saved.journal, directRaw: saved.raw, directResult,
   ...(responseLost ? {directRawAbsent: true} : {}),
-  ...(unknown ? {directResultRefusal: 'ResultAccessDenied',
+  ...(unknown ? {directResultRefusal: 'ResultUnavailable',
     ...(fresh ? {directPeerClosedBeforeFirstClose: peerClosedBeforeFirstClose} : {originalUnknown: true, zeroResend: true})} : {}),
   ...(refused ? {usageCaptures: 0} : {}),
   ...(fresh ? {checkedWithoutPhysicalWork: true,

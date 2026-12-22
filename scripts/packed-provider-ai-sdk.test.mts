@@ -284,7 +284,7 @@ function directObservation(caseId: typeof adoptedDirectModelCases[number], phase
     directDependencyClosure: {packages: 12, sha256: 'b'.repeat(64)},
     originalRunDefinitionCid, originalAuthorityScopeCid,
     originalTerminalStatus: unknown ? 'needs_reconciliation' : 'succeeded',
-    ...(unknown ? {directResultRefusal: 'ResultAccessDenied',
+    ...(unknown ? {directResultRefusal: 'ResultUnavailable',
       ...(!cold ? {directPeerClosedBeforeFirstClose: true} : {})} : {directResult}),
     ...(lost ? {directRawAbsent: true} : {}),
     directJournal: {runId: 'sha256:' + '8'.repeat(64),
