@@ -11,7 +11,7 @@ type ReadSite = (path: string, options: Readonly<{maxBytes: number}>) => unknown
 export type GcsInstalledSiteFieldValidator = Readonly<{
   gcsInstalledSiteTextFieldValid(field: string, value: string, maxPathBytes: number): boolean;
 }>;
-export type GcsSiteInstallation = Parameters<typeof providerBundleUrl>[0];
+export type GcsSiteValidatorOptions = Readonly<{loadProvider?: () => Promise<unknown>}>;
 type CleanupError = {code?: unknown; cleanupHandle?: unknown; cleanupPending?: unknown} | null | undefined;
 
 const wireText = (value: unknown): value is string => typeof value === 'string' && value.isWellFormed();
@@ -21,11 +21,15 @@ const fail: (cause?: unknown) => never = cause => {
 
 // Site identity and Source-only installations need the catalog validator
 // independently of whether the installation exposes collection operations.
-export async function loadGcsSiteValidator(installation?: GcsSiteInstallation): Promise<GcsInstalledSiteFieldValidator> {
-  const bundle = providerBundleUrl(installation ?? {}) ??
-    providerBundleUrl(installedConnectorForRegistration(installedConnectors, 'source', 'gcs'));
+async function builtinGcsSiteValidator(): Promise<Partial<GcsInstalledSiteFieldValidator>> {
+  const bundle = providerBundleUrl(installedConnectorForRegistration(installedConnectors, 'source', 'gcs'));
   if (bundle === undefined) fail();
-  const {gcsInstalledSiteTextFieldValid}: Partial<GcsInstalledSiteFieldValidator> = await import(bundle.href);
+  return import(bundle.href);
+}
+
+export async function loadGcsSiteValidator({loadProvider}: GcsSiteValidatorOptions = {}): Promise<GcsInstalledSiteFieldValidator> {
+  const selected = await loadProvider?.() as Partial<GcsInstalledSiteFieldValidator> | undefined;
+  const {gcsInstalledSiteTextFieldValid} = selected ?? await builtinGcsSiteValidator();
   if (typeof gcsInstalledSiteTextFieldValid !== 'function') fail();
   return {gcsInstalledSiteTextFieldValid};
 }

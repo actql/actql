@@ -112,12 +112,16 @@ function selectInstallationEntry(profile: unknown, connectorTable: unknown, moon
 // physical Source still binds credential grants to the actual Host runtime;
 // it must not add a dummy provider bundle merely to receive that identity.
 // A built-in binding without a Site or supplied runtime needs neither.
-async function providerRuntime(entry: Installation, runtimeUrl: unknown, readRuntimeIdentity = installedRuntimeBundleCid) {
+async function loadProviderMoon(entry: Installation) {
   const bundle = providerBundleUrl(entry);
-  if (bundle === undefined) return runtimeUrl === undefined ? {}
+  if (bundle !== undefined) return import(bundle.href);
+}
+
+async function providerRuntime(entry: Installation, runtimeUrl: unknown, readRuntimeIdentity = installedRuntimeBundleCid) {
+  const providerMoon = await loadProviderMoon(entry);
+  if (providerMoon === undefined) return runtimeUrl === undefined ? {}
     : {runtimeBundleCid: await readRuntimeIdentity(runtimeUrl)};
-  return {providerMoon: await import(bundle.href),
-    runtimeBundleCid: await readRuntimeIdentity(runtimeUrl)};
+  return {providerMoon, runtimeBundleCid: await readRuntimeIdentity(runtimeUrl)};
 }
 
 // A connected embedded Host keeps one installed source for its lifetime.
@@ -142,7 +146,8 @@ async function identityFromAliasProfile({profile, providerProfile, queryAliases}
   try {
     const entry = await selectInstallationEntry(profile, connectorTable, moon);
     const module = await loadInstalledConnectorModule(entry);
-    parts = await module.identityParts(profile, providerProfile, read, entry, {configurationReader});
+    parts = await module.identityParts(profile, providerProfile, read, entry,
+      {configurationReader, loadProvider: () => loadProviderMoon(entry)});
   } catch (cause) {
     if (!optional || (cause as CleanupFault)?.cleanupHandle !== undefined || (cause as CleanupFault)?.cleanupPending === true) throw cause;
     return undefined;
@@ -324,7 +329,7 @@ async function loadInstalledSourceMember(selection: string | AdoptedSourceSelect
       const identityProfile = {...profile};
       if (queryAliases.length === 0) delete identityProfile.queryAliases;
       identityParts = await module.identityParts(
-        identityProfile, providerProfile, read, entry, {configurationReader});
+        identityProfile, providerProfile, read, entry, {configurationReader, loadProvider: () => loadProviderMoon(entry)});
     } catch (cause) {
       if ((cause as CleanupFault)?.cleanupHandle !== undefined || (cause as CleanupFault)?.cleanupPending === true) throw cause;
       // Usable positive installation metadata alone cannot prove completeness.

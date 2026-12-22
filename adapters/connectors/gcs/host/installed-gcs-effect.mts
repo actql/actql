@@ -8,7 +8,7 @@ import {prepareGcsObjectBinding} from '../site/gcs-owned-object-request.mjs';
 import {createGcsDeleteDriver} from './gcs-delete-driver.mjs';
 import {gcsDeleteBounds, gcsDeleteRecipe} from './gcs-delete-recipe.mjs';
 import {installedGcsResourceOrigin, loadGcsSiteValidator, readInstalledGcsSite,
-  type GcsInstalledSiteFieldValidator, type GcsSiteInstallation} from './installed-gcs-site.mjs';
+  type GcsInstalledSiteFieldValidator, type GcsSiteValidatorOptions} from './installed-gcs-site.mjs';
 
 const profileVersion = 'actql-installed-gcs-effect/0.1';
 const keys = ['accountConfigurationWire', 'bucket', 'catalogCid', 'connectorId', 'prefix', 'project',
@@ -68,9 +68,10 @@ export function checkInstalledGcsEffectProfile(profile: unknown) {
     project, publicationEvidenceCid, publicationPath, siteProfilePath});
 }
 
-export async function installedGcsEffectIdentityParts(profile: unknown, read: Reader, installation: GcsSiteInstallation) {
+export async function installedGcsEffectIdentityParts(profile: unknown, read: Reader, _installation: unknown,
+  validator?: GcsSiteValidatorOptions) {
   const checked = checkInstalledGcsEffectProfile(profile);
-  const site = await readInstalledGcsSite(checked.siteProfilePath, read, await loadGcsSiteValidator(installation));
+  const site = await readInstalledGcsSite(checked.siteProfilePath, read, await loadGcsSiteValidator(validator));
   return [checked, digest(checked), site];
 }
 

@@ -145,11 +145,17 @@ test('GCS Source and Effect identity and Source-only startup use the catalog fie
     siteGeneration: Number.MAX_SAFE_INTEGER, tokenEnvironment: '_' + 'A'.repeat(63)};
   await fs.writeFile(f.path, JSON.stringify(site));
   assert.deepEqual(await readInstalledGcsSite(f.path, readSourceProfileJson, gcs), site);
-  const sourceParts = await source.identityParts(f.profile, f.profile, readSourceProfileJson, sourceEntry);
-  const effectParts = await effect.identityParts(effectProfile, readSourceProfileJson, effectEntry);
+  const reads: string[] = [];
+  const loadProvider = async () => ({gcsInstalledSiteTextFieldValid(field: string, value: string, maxBytes: number) {
+    reads.push(field);
+    return gcs.gcsInstalledSiteTextFieldValid(field, value, maxBytes);
+  }});
+  const sourceParts = await source.identityParts(f.profile, f.profile, readSourceProfileJson, sourceEntry, {loadProvider});
+  const effectParts = await effect.identityParts(effectProfile, readSourceProfileJson, effectEntry, {loadProvider});
   assert.ok(Array.isArray(sourceParts) && Array.isArray(effectParts));
   assert.deepEqual(sourceParts[2], site);
   assert.deepEqual(effectParts[2], site);
+  assert.equal(reads.filter(field => field === 'credentialAuthorityId').length, 2);
   await assert.rejects(loadInstalledGcsSource(f.profile, f.options), error => error === f.reachedCore);
   assert.equal(f.coreCalls(), 1);
   const invalid = [

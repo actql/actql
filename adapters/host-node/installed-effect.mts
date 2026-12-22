@@ -182,11 +182,14 @@ function splitUpdateTargetProfile(profile: unknown) {
 // The Site binds its capability attestation and credential grants to the
 // exact standard runtime this Host executes.
 
-async function providerRuntime(entry: Installation, runtimeUrl: unknown, readRuntimeIdentity = installedRuntimeBundleCid) {
+async function loadProviderMoon(entry: Installation) {
   const bundle = providerBundleUrl(entry);
-  return {...(bundle === undefined ? {} : {providerMoon:
-    await import(bundle.href)}),
-  runtimeBundleCid: await readRuntimeIdentity(runtimeUrl)};
+  if (bundle !== undefined) return import(bundle.href);
+}
+
+async function providerRuntime(entry: Installation, runtimeUrl: unknown, readRuntimeIdentity = installedRuntimeBundleCid) {
+  const providerMoon = await loadProviderMoon(entry);
+  return {...(providerMoon === undefined ? {} : {providerMoon}), runtimeBundleCid: await readRuntimeIdentity(runtimeUrl)};
 }
 
 // Only installation references and published, immutable declarations enter
@@ -200,7 +203,8 @@ export async function installedEffectIdentity(path: unknown, {connectorTable, co
   const {entry, module} = await selectInstallation(profile, connectorTable);
   if (construction === undefined) module.check(providerProfile);
   else construction.construct(() => module.check(providerProfile));
-  const parts = await module.identityParts(providerProfile, read, entry, {configurationReader});
+  const parts = await module.identityParts(providerProfile, read, entry,
+    {configurationReader, loadProvider: () => loadProviderMoon(entry)});
   if (!Array.isArray(parts) || parts.length === 0) {
     refuse('InvalidInstalledEffectProfile');
   }

@@ -6,7 +6,7 @@ import {canonicalJson} from '../../../../packages/sdk/host-port.mjs';
 import {checkInstalledGcsSourceProfile as checkProfile, prepareGcsSourceDeclarationInputs,
   GCS_REGISTRATION, GCS_REVISION} from './gcs-source-declaration.mjs';
 import {installedGcsResourceOrigin as origin, loadGcsSiteValidator, readGcsSiteProfile, readInstalledGcsSite,
-  type GcsInstalledSiteFieldValidator, type GcsSiteInstallation, type InstalledGcsSiteProfile} from './installed-gcs-site.mjs';
+  type GcsInstalledSiteFieldValidator, type GcsSiteValidatorOptions, type InstalledGcsSiteProfile} from './installed-gcs-site.mjs';
 import {readGcsFileListing, GCS_FILE_LIST_OPERATION} from '../site/gcs-file-listing.mjs';
 import {readGcsObjects} from '../site/gcs-object-listing.mjs';
 import {readGcsKeyedContent} from '../site/gcs-keyed-content.mjs';
@@ -68,7 +68,8 @@ type Construction = Readonly<{
 }>;
 type Installation = Readonly<{
   root?: string; principalId?: string; moon: Moon; providerMoon?: Provider; baseEnvironmentWire?: string;
-  runtimeBundleCid: string; resolveSecret?: Secret; installation?: GcsSiteInstallation & Readonly<{responseHeaders?: readonly string[]}>;
+  runtimeBundleCid: string; resolveSecret?: Secret;
+  installation?: Readonly<{providerBundle?: string; responseHeaders?: readonly string[]}>;
   construction?: Construction;
 }>;
 
@@ -89,9 +90,9 @@ const sameKeys = (value: unknown, keys: readonly string[]): value is Record<stri
   !Array.isArray(value) && Object.keys(value).sort().join('\0') === [...keys].sort().join('\0');
 
 export async function installedGcsSourceIdentityParts(profile: Readonly<{accountConfigurationWire: string}>,
-  providerProfile: unknown, read: Reader, installation: GcsSiteInstallation) {
+  providerProfile: unknown, read: Reader, _installation: unknown, validator?: GcsSiteValidatorOptions) {
   const installed = checkInstalledGcsSourceProfile(providerProfile);
-  const site = await readGcsSiteProfile(installed.siteProfilePath, read, await loadGcsSiteValidator(installation));
+  const site = await readGcsSiteProfile(installed.siteProfilePath, read, await loadGcsSiteValidator(validator));
   // Installation configuration has its own canonicalization. Exact object
   // scope is data: commit its value CID so NFC never merges different prefixes.
   return [{...profile, accountConfigurationWire: JSON.parse(profile.accountConfigurationWire)},
@@ -111,7 +112,7 @@ export async function loadInstalledGcsSource(profile: unknown, {root, principalI
     : typeof providerMoon.gcsInstalledSiteTextFieldValid !== 'function') {
     fail('GcsCollectionProviderUnavailable');
   }
-  const validator = providerMoon ?? await loadGcsSiteValidator(installation);
+  const validator = providerMoon ?? await loadGcsSiteValidator();
   const siteProfile = await readInstalledGcsSite(installed.siteProfilePath, construction.configurationReader.readJson, validator);
   const inputs = prepareGcsSourceDeclarationInputs(installed, {includeObjects: providerMoon !== undefined});
   const {scopeCid} = inputs;
