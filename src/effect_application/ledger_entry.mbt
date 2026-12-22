@@ -286,6 +286,13 @@ pub fn effect_ledger_entry_matches_basis(
 }
 
 ///|
+/// A known outcome still requires its exact stored receipt to be restored.
+pub fn EffectLedgerEntry::has_definite_receipt(self : Self) -> Bool {
+  self.state is (Applied | Accepted | Failed) &&
+  self.outcome_receipt_cid is Some(_)
+}
+
+///|
 /// Validate the immutable intent and append-only chain. Physical CAS still
 /// belongs to the Store; this check alone never admits an HTTP mutation.
 pub fn effect_ledger_entry_follows(

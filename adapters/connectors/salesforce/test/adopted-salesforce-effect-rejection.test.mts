@@ -57,7 +57,8 @@ type ResponseStop = 'dispatching' | 'raw-response' | 'typed-receipt';
 type CaptureStop = 'before-capture-commit' | 'after-capture-commit';
 
 type UpdateCut = {host: UpdateHost} & (
-  {at: 'approval'; ref: RunReference} | {at: ResponseStop; ref: RunReference; mark: string} | {at: CaptureStop}
+  {at: 'approval'; ref: RunReference} |
+  {at: ResponseStop; ref: RunReference; mark: string; status?: 204 | 400} | {at: CaptureStop}
 );
 
 async function withStoppedUpdateHost<T>(input: UpdateCut, use: (client: UpdateClient) => Promise<T>) {
@@ -122,7 +123,8 @@ function claimedUpdateLeaseExpiry(database: DatabaseSync, runDefinitionCid: stri
 
 // Select the physical crash at the original COMMIT. Outside this hook the
 // client verifies recovery and the provider's requests through public calls.
-function stopAfterFirstResponse(directory: string, runDefinitionCid: string, at: ResponseStop, mark: string) {
+function stopAfterFirstResponse(directory: string, runDefinitionCid: string, at: ResponseStop, mark: string,
+    status = 204) {
   const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
   const journal = join(directory, stateDirectory, journalDatabaseFile);
   const execute = DatabaseSync.prototype.exec;
@@ -144,8 +146,10 @@ function stopAfterFirstResponse(directory: string, runDefinitionCid: string, at:
       const raw = rows('client_effect_response_bytes');
       assert.equal(metadata.length, 1);
       assert.equal(raw.length, 1);
-      assert.equal(Buffer.from(metadata[0]!.body as Uint8Array).toString('utf8').split('\n')[1], '204');
-      assert.equal(Buffer.from(raw[0]!.body as Uint8Array).byteLength, 0);
+      assert.equal(Buffer.from(metadata[0]!.body as Uint8Array).toString('utf8').split('\n')[1], String(status));
+      const body = Buffer.from(raw[0]!.body as Uint8Array);
+      if (status === 204) assert.equal(body.byteLength, 0);
+      else assert.equal(JSON.parse(body.toString('utf8'))[0].errorCode, 'INVALID_FIELD');
       assert.equal(rows('client_effect_row_receipt').length, at === 'typed-receipt' ? 1 : 0);
     }
     const expiry = claimedUpdateLeaseExpiry(this, runDefinitionCid);
@@ -234,7 +238,7 @@ if (process.argv[2] === 'read-committed-source-update') {
   const listening = await openUpdateHost(host);
   if (!('ref' in input)) stopAtCaptureCommit(host.directory, input.at);
   else if (input.at === 'approval') stopAfterCommittedEffectApproval(host.directory, input.ref.runDefinitionCid);
-  else stopAfterFirstResponse(host.directory, input.ref.runDefinitionCid, input.at, input.mark);
+  else stopAfterFirstResponse(host.directory, input.ref.runDefinitionCid, input.at, input.mark, input.status);
   process.send!({endpoint: listening.endpoint});
   await once(process, 'disconnect');
   throw new Error(`The Salesforce Host did not stop at the ${at} COMMIT`);
@@ -461,6 +465,49 @@ if (process.argv[2] === 'read-committed-source-update') {
   for (const [transport, cancellation] of [
     ['local', 'run'], ['local', 'request'], ['https', 'run'], ['https', 'request'],
   ] as const) {
+    test(`cancel by ${cancellation} settles an approved Salesforce UPDATE before any PATCH over ${transport}`, async t => {
+      const fixture = await holdAdoptedSalesforceUpdate(t, `salesforce-approved-cancel-${cancellation}-${transport}`,
+        {cancellation: true, initialTransport: transport});
+      const {held, open, org, run, submissionRef, writes} = fixture;
+      const traffic = org.seen.length;
+      const signed = await stopAfterApproval(fixture);
+      const active = await open(transport);
+      const original = await active.client.attach(run.ref);
+      if (cancellation === 'run') {
+        const accepted = await original.cancel();
+        assert.equal(accepted.kind, 'accepted');
+        assert.deepEqual(accepted.cancellation.ref, run.ref);
+        assert.deepEqual(await original.lookupCancellation(accepted.cancellation.cancelRef),
+          {kind: 'found', cancellation: accepted.cancellation});
+      } else {
+        const accepted = await active.client.cancelRequest(submittedReferenceId(submissionRef));
+        assert.equal(accepted.kind, 'accepted');
+        assert.deepEqual(accepted.ref, run.ref);
+      }
+      const before = await original.status();
+      assert.equal(before.status, 'resuming');
+      assert.equal(before.control?.cancellation_requested, true);
+      await active.close();
+
+      const cold = await open(transport === 'local' ? 'https' : 'local');
+      const restored = await cold.client.attach(run.ref);
+      assert.deepEqual(restored.ref, run.ref);
+      const cancelled = await restored.reconcile({signal: AbortSignal.timeout(12_000)});
+      assert.equal(cancelled.run_id, held.run_id);
+      assert.equal(cancelled.status, 'cancelled');
+      assert.equal(cancelled.result_available, false);
+      assert.equal(cancelled.control?.cancellation_requested, true);
+      assert.equal(cancelled.control?.physical_stop, 'confirmed');
+      assert.ok(before.control?.revision !== undefined);
+      assert.equal(cancelled.control?.revision, before.control.revision + 1);
+      assert.deepEqual(await restored.status(), cancelled);
+      assert.deepEqual(await restored.reconcile(), cancelled);
+      assert.deepEqual((await cold.client.resolveCheckpoints(signed)).results.map(result => result.status), ['duplicate']);
+      await cold.close();
+      assert.deepEqual(writes(), []);
+      assert.equal(org.seen.length, traffic);
+    });
+
     test(`cancel by ${cancellation} fences the remaining Salesforce UPDATE after the first PATCH over ${transport}`, async t => {
       const firstWrite = Promise.withResolvers<() => void>();
       const fixture = await holdAdoptedSalesforceUpdate(t, `salesforce-cancel-${cancellation}-${transport}`, {
@@ -697,24 +744,32 @@ if (process.argv[2] === 'read-committed-source-update') {
     });
   }
 
-  test('a cold Salesforce UPDATE retains its first receipt when the next target changes', async t => {
-    const fixture = await holdAdoptedSalesforceUpdate(t, 'salesforce-resume-stale-unsent-target', {
-      valuesIds: ['a00000000000001', 'a00000000000002', 'a00000000000003'],
-    });
-    const {directory, held, hostInput, ids, open, org, run, submissionRef, writes} = fixture;
+  for (const firstRejected of [false, true]) test(
+      `a cold Salesforce UPDATE retains its first ${firstRejected ? 'rejected' : 'applied'} receipt when the next target changes`, async t => {
+    const ids = ['a00000000000001', 'a00000000000002', 'a00000000000003'];
+    const fixture = await holdAdoptedSalesforceUpdate(t, 'salesforce-resume-stale-unsent-target', firstRejected
+      ? {withSource: true, sourceProgram: {onItemFailure: 'continue'},
+          sourceProvider: {rejectWrites: [1]}}
+      : {valuesIds: ids});
+    const {directory, held, hostInput, open, org, run, submissionRef, writes} = fixture;
+    const result = firstRejected ? 'updates' : 'answer';
     const signed = await stopAfterApproval(fixture);
     const mark = join(dirname(directory), 'stale-target-receipt.lease-expiry');
-    await withStoppedUpdateHost({host: hostInput, ref: run.ref, at: 'typed-receipt', mark}, async client => {
+    await withStoppedUpdateHost({host: hostInput, ref: run.ref, at: 'typed-receipt', mark,
+      status: firstRejected ? 400 : 204}, async client => {
       const original = await client.attach(run.ref);
       assert.deepEqual(original.ref, run.ref);
       await assert.rejects(original.reconcile());
     });
     const paths = ids.map(id => `/services/data/v62.0/sobjects/${resource}/${id}`);
-    const firstPatch = ['PATCH', paths[0], JSON.stringify({Name: ids[0]})];
+    // Source filters out record-2. Its next unsent target is record-3.
+    const next = firstRejected ? 2 : 1;
+    const firstPatch = ['PATCH', paths[0], firstRejected ? expectedBodies.a00000000000001 : JSON.stringify({Name: ids[0]})];
     const patches = () => writes().map(({method, path, body}) => [method, path, body]);
     assert.deepEqual(patches(), [firstPatch]);
-    org.setRecord(ids[1]!, {Name: 'changed-while-stopped'});
-    const expectedRecords = [ids[0], 'changed-while-stopped', 'record-3'];
+    org.setRecord(ids[next]!, {Name: 'changed-while-stopped'});
+    const expectedRecords = firstRejected ? ['record-1', 'record-2', 'changed-while-stopped']
+      : [ids[0], 'changed-while-stopped', 'record-3'];
     assert.deepEqual(org.records()!.map(({Name}) => Name), expectedRecords);
 
     const expiry = Number(await readFile(mark, 'utf8'));
@@ -730,7 +785,7 @@ if (process.argv[2] === 'read-committed-source-update') {
     assert.equal(failed.result_available, false);
     assert.deepEqual(patches(), [firstPatch]);
     const observed = org.seen.slice(traffic);
-    assert.equal(observed.filter(({method, path}) => method === 'GET' && path === paths[1]).length, 1);
+    assert.equal(observed.filter(({method, path}) => method === 'GET' && path === paths[next]).length, 1);
     assert.ok(observed.every(({path}) => path !== paths[0]));
     await resumed.close();
 
@@ -742,7 +797,7 @@ if (process.argv[2] === 'read-committed-source-update') {
     const restored = await cold.client.attach(run.ref);
     assert.deepEqual(await restored.status(), failed);
     assert.deepEqual(await restored.reconcile(), failed);
-    await assert.rejects(restored.result('answer').all());
+    await assert.rejects(restored.result(result).all());
     assert.deepEqual((await cold.client.resolveCheckpoints(signed)).results.map(result => result.status), ['duplicate']);
     assert.equal(org.seen.length, afterRefusal);
     assert.deepEqual(patches(), [firstPatch]);

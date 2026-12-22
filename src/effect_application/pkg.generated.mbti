@@ -417,6 +417,7 @@ pub struct EffectLedgerEntry {
   reservation_evidence_cid : String
   retention_contract_cid : String
 }
+pub fn EffectLedgerEntry::has_definite_receipt(Self) -> Bool
 
 #derive(Eq, @debug.Debug)
 pub(all) enum EffectLedgerIssue {

@@ -882,7 +882,7 @@ fn NativeLocalEffectResumeOriginal::retain_registered_target_refusal(
   self.retain_registered_effect_terminal(controlled, (checkpoint, claim, now) => {
     if !receipts.is_empty() {
       guard receipts.length() < rows.length() &&
-        receipts.all(terminal => terminal.head.state is @effect.Applied) &&
+        receipts.all(terminal => terminal.head.has_definite_receipt()) &&
         self.saved_effect_application_subject() is Some(read) &&
         self.same_saved_effect_application_record(read) &&
         @publication.effect_preview_member_kind(read.original.preview, 0) ==

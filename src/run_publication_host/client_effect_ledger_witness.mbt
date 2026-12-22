@@ -110,7 +110,7 @@ fn client_effect_ledger_witness_revision(
   if checkpoint is Some(original) &&
     original.artifact.checkpoint.kind == @checkpoint.EffectSet &&
     original.effect_ledger.last() is Some({ state: @effect.Prepared, .. }) &&
-    original.effect_ledger.any(entry => entry.state is @effect.Applied) &&
+    original.effect_ledger.any(@effect.EffectLedgerEntry::has_definite_receipt) &&
     client_checkpoint_is_revalidation_failure(
       original.state,
       original.updated_at,

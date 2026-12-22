@@ -13,10 +13,10 @@ fn client_checkpoint_ledger_heads(
 fn effect_is_partially_applied(
   heads : Array[@effect.EffectLedgerEntry],
 ) -> Bool {
-  heads.any(entry => entry.state is @effect.Applied) &&
+  heads.any(@effect.EffectLedgerEntry::has_definite_receipt) &&
   heads.any(entry => entry.state is @effect.Prepared) &&
   heads.all(entry => {
-    entry.state is @effect.Applied || entry.state is @effect.Prepared
+    entry.has_definite_receipt() || entry.state is @effect.Prepared
   })
 }
 
