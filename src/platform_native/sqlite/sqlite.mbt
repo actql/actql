@@ -342,7 +342,7 @@ pub fn Database::grow_key_capacity_in_transaction(
 /// The original Local Journal lends this one connection to its Journal and
 /// publication Store views. Every callback operates on that same connection.
 pub(all) struct NativeLocalJournalConnection {
-  close : () -> Unit
+  close : () -> Result[Unit, NativeSqliteIssue]
   catalog_initialize : () -> Result[Unit, NativeSqliteIssue]
   catalog_read : () -> Result[Int64, NativeSqliteIssue]
   data_version : () -> Result[UInt32, NativeSqliteIssue]

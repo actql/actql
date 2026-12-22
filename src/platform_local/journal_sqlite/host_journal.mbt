@@ -57,7 +57,7 @@ fn open_host_journal_with_storage_limit(
   .map_err(pinned_sqlite_issue)
   .map(database => {
     let connection : @host_sqlite.NativeLocalJournalConnection = {
-      close: () => database.close(),
+      close: () => database.close_checked().map_err(pinned_sqlite_issue),
       catalog_initialize: () => {
         database.initialize_combined_catalog().map_err(pinned_sqlite_issue)
       },

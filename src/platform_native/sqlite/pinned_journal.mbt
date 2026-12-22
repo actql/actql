@@ -128,9 +128,7 @@ pub fn Database::close_checked(
 ) -> Result[Unit, NativeSqliteIssue] {
   if self is Pinned(journal) {
     guard !journal.lookup_active else { return Err(Busy) }
-    (journal.connection.close)()
-    journal.store_original = None
-    return Ok(())
+    return (journal.connection.close)().map(_ => journal.store_original = None)
   }
   self.legacy_close_checked()
 }

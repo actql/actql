@@ -67,12 +67,47 @@ fn LocalJournalSqlite::open_with_storage_limit(
 
 ///|
 pub fn LocalJournalSqlite::close(self : LocalJournalSqlite) -> Unit {
+  ignore(self.close_checked())
+}
+
+///|
+fn LocalJournalSqlite::close_checked(
+  self : LocalJournalSqlite,
+) -> Result[Unit, LocalJournalSqliteIssue] {
   if self.closed {
-    return
+    return Ok(())
   }
-  self.database.close()
-  self.in_write = false
-  self.closed = true
+  close_original_journal_sqlite(self.database).map(_ => {
+    self.in_write = false
+    self.closed = true
+  })
+}
+
+///|
+#cfg(target="js")
+fn close_original_journal_sqlite(
+  database : @sqlite.Database,
+) -> Result[Unit, LocalJournalSqliteIssue] {
+  database.close()
+  // The fixed JS binding records the Node close exception here. Read its
+  // outcome before another operation can overwrite it. A retry targets this
+  // same DatabaseSync object, which rejects close if it was already consumed.
+  let extended = database.extended_errcode()
+  if extended != 0 {
+    Err(StatementRejected(extended, database.errmsg()))
+  } else {
+    Ok(())
+  }
+}
+
+///|
+#cfg(target="native")
+fn close_original_journal_sqlite(
+  database : @sqlite.Database,
+) -> Result[Unit, LocalJournalSqliteIssue] {
+  // The pinned Native binding currently returns no close status.
+  database.close()
+  Ok(())
 }
 
 ///|
