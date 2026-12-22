@@ -1,6 +1,7 @@
 // Actual ordinary public facade with an explicit Local provider fixture.
 // This establishes option routing, not an operational Host positive.
 import assert from 'node:assert/strict';
+import {spawnSync} from 'node:child_process';
 import {copyFile, mkdir, readFile, symlink, writeFile} from 'node:fs/promises';
 import {join, resolve} from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
@@ -106,4 +107,41 @@ test('Remote validation never invokes Local dispatch', async t => {
   await assert.rejects(f.entry.connect({mode: 'remote', endpoint: 'not-an-origin',
     token: 'not-a-secret-fixture'}), {code: 'InvalidConnectionEndpoint'});
   assert.equal(f.provider.calls.length, 0);
+});
+
+test('registered SDK startup admits source maps and retains the package custody boundary', async t => {
+  const scratch = await createOwnedScratch({parent: join(root, '_build'),
+    prefix: 'node-registered-source-maps-', label: 'registered SDK startup flags'});
+  const entry = join(scratch.path, 'entry.cjs');
+  const resolved = join(scratch.path, 'adapters', 'host-node');
+  await mkdir(resolved, {recursive: true});
+  await copyFile(join(root, 'packages/local-node/initial-control-public-dispatch.cjs'),
+    join(scratch.path, 'initial-control-public-dispatch.cjs'));
+  await writeFile(join(resolved, 'initial-control-package-custody.cjs'), `
+    module.exports = {prepareOrdinaryModelSdkInstallation(value) {
+      if (value !== 'registration') throw new Error('UnexpectedOriginal');
+      console.log('custody');
+    }};
+  `);
+  await writeFile(entry, `
+    try {
+      require('./initial-control-public-dispatch.cjs').prepareOrdinaryModelSdkInstallation('registration');
+    } catch (error) { console.log(error.code); process.exitCode = 1; }
+  `);
+  const base = {...process.env};
+  delete base.NODE_OPTIONS;
+  for (const {args, options, result} of [
+    {args: [], options: undefined, result: 'custody'},
+    {args: ['--enable-source-maps'], options: undefined, result: 'custody'},
+    {args: [], options: '--enable-source-maps', result: 'custody'},
+    {args: ['--enable-source-maps'], options: '--no-warnings', result: 'InitialControlSdkImageUnavailable'},
+  ]) {
+    const env = options === undefined ? base : {...base, NODE_OPTIONS: options};
+    const child = spawnSync(process.execPath, [...args, entry], {encoding: 'utf8', env, timeout: 10000});
+    assert.ifError(child.error);
+    assert.equal(child.signal, null);
+    assert.equal(child.stdout.trim(), result, child.stderr);
+    assert.equal(child.status, result === 'custody' ? 0 : 1, child.stderr);
+  }
+  t.after(() => scratch.passed());
 });

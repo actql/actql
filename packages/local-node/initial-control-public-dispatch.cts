@@ -1,6 +1,10 @@
 'use strict';
 
-const ordinary = process.execArgv.length === 0 && process.env.NODE_OPTIONS === undefined;
+// Source maps affect diagnostic locations without changing module selection.
+const sourceMaps = '--enable-source-maps';
+const environmentOptions = process.env.NODE_OPTIONS;
+const ordinary = process.execArgv.every(option => option === sourceMaps) &&
+  (environmentOptions === undefined || environmentOptions.trim().split(/\s+/u).every(option => option === sourceMaps));
 
 function prepareOrdinaryModelSdkInstallation(source: unknown) {
   if (!ordinary) {
