@@ -102,7 +102,7 @@ async function observePending(directory: string, profile: Profile, cancel: boole
         assert.equal(pending.status, 'running');
         assert.equal(pending.result_available, false);
         assert.deepEqual(pending.result_availability, {});
-        await assert.rejects(run.result(selected.result).all({signal: signal()}), {code: 'ResultAccessDenied'});
+        await assert.rejects(run.result(selected.result).all({signal: signal()}), {code: 'ResultUnavailable', rowsYielded: 0});
         if (cancel) {
           assert.equal((await run.cancel()).kind, 'accepted');
           assert.equal((await run.status()).control?.cancellation_requested, true);
@@ -157,7 +157,7 @@ async function observePending(directory: string, profile: Profile, cancel: boole
         assert.equal(again.kind, 'already_satisfied');
         assert.equal(again.cancellation.kind, 'already_requested');
         assert.deepEqual(again.cancellation.ref, attached.ref);
-        await assert.rejects(replayed.result(selected.result).all(), {code: 'ResultAccessDenied'});
+        await assert.rejects(replayed.result(selected.result).all(), {code: 'ResultUnavailable', rowsYielded: 0});
       } else {
         assert.deepEqual(await replayed.result(selected.result).all(), [{id: 1}, {id: 2}]);
       }
