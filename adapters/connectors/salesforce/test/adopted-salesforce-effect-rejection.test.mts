@@ -24,7 +24,7 @@ import {residentSourceFixturePermission, writeFiniteValuesOperatorFixture} from 
 import {canonicalJson} from '../../../host-node/local-account-config.mjs';
 import {submittedReferenceId} from '../../../host-node/fixtures/submitted-request-id.mjs';
 import {fixtureCertificates} from '../../../site-node/https-exchange-fixture.mjs';
-import {localSqliteCombinedFormat} from '../../../store-local/local-sqlite-format.generated.mjs';
+import {localSqliteCombinedFormat, localSqlitePublicationFormat} from '../../../store-local/local-sqlite-format.generated.mjs';
 import type {publishInstalledSalesforceEffect} from '../host/installed-salesforce-effect.mjs';
 import type {ObservationBinding} from '../host/installed-salesforce-site.mjs';
 import {INSTALLED_SALESFORCE_SOURCE_VERSION, publishInstalledSalesforceSource}
@@ -421,6 +421,25 @@ function stopAfterFirstResponse(directory: string, runDefinitionCid: string, at:
     writeFileSync(mark, String(expiry), {flag: 'wx', mode: 0o600});
     process.exit(committedEffectApprovalExit);
   };
+}
+
+// Fault injection selects the single sealed upstream Result owned by this Run.
+async function corruptRetainedEffectResult(directory: string, runDefinitionCid: string) {
+  const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
+  const database = new DatabaseSync(join(directory, stateDirectory, journalDatabaseFile), {readOnly: true});
+  let owner: string;
+  try {
+    const rows = database.prepare(`SELECT record_key FROM actql_records
+      WHERE namespace = 'effect_result_payload_owner' AND json_extract(CAST(body AS TEXT), '$[1]') = ?`).all(runDefinitionCid);
+    assert.equal(rows.length, 1);
+    owner = String(rows[0]!.record_key);
+    assert.match(owner, /^sha256:[a-f0-9]{64}$/u);
+  } finally {database.close();}
+  const file = join(directory, localSqlitePublicationFormat.storeLocation.resultsDirectory, 'payload-' + owner.slice(7));
+  const body = await readFile(file);
+  assert.ok(body.length > 0);
+  body[body.length - 1]! ^= 1;
+  await writeFile(file, body);
 }
 
 type ColdUpdate = Readonly<{host: UpdateHost; ref: RunReference; expectedRunId: string;
@@ -1363,9 +1382,15 @@ if (process.argv[2] === 'read-committed-source-update') {
         assert.deepEqual(duplicate.results.map(result => result.status), ['duplicate']);
         assert.deepEqual(await saved.status(), uncertain);
         await cold.close();
-        await verifyColdUpdate({host: hostInput, ref: run.ref, expectedRunId: uncertain.run_id,
-          transport: transport === 'local' ? 'https' : 'local', status: 'needs_reconciliation'});
+        const coldInput: ColdUpdate = {host: hostInput, ref: run.ref, expectedRunId: uncertain.run_id,
+          transport: transport === 'local' ? 'https' : 'local', status: 'needs_reconciliation'};
+        await verifyColdUpdate(coldInput);
         assert.equal(org.seen.length, traffic);
+        if (policy === 'halt' && transport === 'https') {
+          await corruptRetainedEffectResult(hostInput.directory, run.ref.runDefinitionCid);
+          await verifyColdUpdate(coldInput);
+          assert.equal(org.seen.length, traffic);
+        }
         assert.deepEqual(targets.map(({path}) => requests.filter(request => request.path === path).length), expectedSends);
         const sent = targets.filter((_, index) => expectedSends[index] === 1);
         assert.deepEqual(requests.map(({method, path, body}) => [method, path, body]),
