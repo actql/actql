@@ -117,6 +117,7 @@ export async function describeSalesforceResources({
     : controlConstruction(undefined, callback, []);
   const names = Object.freeze([...resources]);
   const sync = construct(() => checked(moon.salesforceCatalogBeginNamed(names)));
+  let acceptedLocalDescribe = false;
   const described = await moon.salesforceDriveCatalogDescribes<Response>({
     authorize: async name => ownInvocationAuthorization(await authorizationForDescribe(name)),
     sameBinding: invocationBindingsMatch,
@@ -126,8 +127,8 @@ export async function describeSalesforceResources({
       callResource, operation: describeOperation, method: 'GET', path, maxResponseBytes, signal,
     }) as Response | PromiseLike<Response>,
     acceptDescribe(name, response) {
-      if (observeLocalDescription !== undefined && (!response.accepted || response.statusCode !== 200)) {
-        fail('SalesforceLocalCatalogDescribeNotAdmitted');
+      if (observeLocalDescription !== undefined) {
+        acceptedLocalDescribe = response.accepted && response.statusCode === 200;
       }
       checked(moon.salesforceCatalogAcceptHttpDescribe(sync, name, response.accepted, response.statusCode ?? 0,
         response.body, limits.maxBytes, limits.maxNodes, limits.maxDepth, limits.maxFields, limits.maxNameUnits));
@@ -141,7 +142,7 @@ export async function describeSalesforceResources({
     // Both projections use the exact same completed named sync and physical
     // receipt. The transient Local check returns before the Site evidence
     // constructor enters the existing synchronous frame.
-    const admitted = construct(() => names.length === 1 &&
+    const admitted = construct(() => names.length === 1 && acceptedLocalDescribe &&
       scope.operation === describeOperation && typeof useCids[0] === 'string' &&
       typeof digests[0] === 'string' &&
       observeLocalDescription(sync, scope, useCids[0], digests[0], maxObservationBytes));
