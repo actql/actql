@@ -29,7 +29,7 @@ fn initial_candidate_fixture(
       ("required_artifact_cid", "sha256:" + "3".repeat(64)),
       ("review_projection_cid", "sha256:" + "4".repeat(64)),
       ("resolution_id", "original-durable-resolution"),
-      ("run_id", "checkpoint-run"),
+      ("run_id", @publication.run_definition_run_id(definition).unwrap()),
       (
         "run_definition_cid",
         @publication.publication_contract_identity(definition),
@@ -229,9 +229,9 @@ test "complete original Resolution shares signature outcome TX and existing gran
   assert_eq(entries, 1)
   assert_eq(
     used,
-    local_grant_original_packet(original).unwrap().length() +
+    (local_grant_original_packet(original).unwrap().length() +
     packet.body.length() +
-    raw.body.length(),
+    raw.body.length()).to_int64(),
   )
   assert_true(physical.sign_once() is Err(@crypto.Signing(_)))
   physical.close_checked().unwrap()

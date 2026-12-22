@@ -330,8 +330,9 @@ fn store_local_initial_resolution_signature_locked(
   guard runs.get(reservation) is Some((_, used)) else {
     return Err(CustodyLost)
   }
-  if packet.length() + candidate.map(bytes => bytes.length()).unwrap_or(0) >
-    65536 - used {
+  if packet.length().to_int64() +
+    candidate.map(bytes => bytes.length().to_int64()).unwrap_or(0L) >
+    NATIVE_GRANT_RESERVATION_MIN_BYTES - used {
     return Err(CapacityExceeded)
   }
   if candidate is Some(bytes) {

@@ -320,6 +320,50 @@ test "Original Journal capacity routing keeps the transaction and refuses foreig
   ).unwrap()
   assert_eq(selected.reserved_bytes, 512L)
   assert_eq(selected.reserved_objects, 1L)
+  grow_client_journal_capacity(
+    database,
+    "read-evidence",
+    "original",
+    selected,
+    256L,
+    0L,
+    768L,
+    1L,
+    Some(access),
+  ).unwrap()
+  let grown = read_client_journal_capacity(
+    database, "read-evidence", "original", access,
+  ).unwrap()
+  assert_eq(grown.reserved_bytes, 768L)
+  assert_eq(grown.reserved_objects, 1L)
+  assert_true(
+    grow_client_journal_capacity(
+      database,
+      "read-evidence",
+      "original",
+      selected,
+      1L,
+      0L,
+      769L,
+      1L,
+      Some(access),
+    )
+    is Err(@sqlite.Collision),
+  )
+  assert_true(
+    grow_client_journal_capacity(
+      database,
+      "read-evidence",
+      "original",
+      grown,
+      1L,
+      0L,
+      768L,
+      1L,
+      Some(access),
+    )
+    is Err(@sqlite.CapacityExceeded),
+  )
   calls.clear()
   assert_true(
     read_client_journal_capacity(foreign, "read-evidence", "original", access)

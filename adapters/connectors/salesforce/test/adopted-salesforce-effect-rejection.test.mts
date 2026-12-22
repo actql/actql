@@ -183,7 +183,7 @@ async function damageRetainedEffectResult(directory: string, runDefinitionCid: s
 
 type ColdUpdate = Readonly<{host: UpdateHost; ref: RunReference; expectedRunId: string;
   transport: Transport; physicalStop?: 'confirmed' | 'unknown'} & (
-  {status: 'succeeded'; rows: typeof expectedUpdates} |
+  {status: 'succeeded'; rows: readonly Record<string, unknown>[]; result?: 'answer' | 'updates'} |
   {status: 'needs_reconciliation'; result?: 'answer' | 'updates'} |
   {status: 'failed'; result: 'answer' | 'updates'; code: string | undefined}
 )>;
@@ -208,7 +208,7 @@ if (process.argv[2] === 'read-committed-source-update') {
     assert.equal(state.status, input.status);
     if (input.physicalStop) assert.equal(state.control?.physical_stop, input.physicalStop);
     if (input.status === 'succeeded') {
-      assert.deepEqual(await run.result('updates').all(), input.rows);
+      assert.deepEqual(await run.result(input.result ?? 'updates').all(), input.rows);
     } else {
       if (input.status === 'failed') assert.equal(state.terminal_error?.code, input.code);
       assert.deepEqual(await run.reconcile(), state);
@@ -1236,6 +1236,35 @@ if (process.argv[2] === 'read-committed-source-update') {
       assert.equal(org.seen.length, traffic);
     });
   }
+
+  test('adopted Salesforce UPDATE publishes all 43 rows beyond the inline ledger limit', async t => {
+    const ids = Array.from({length: 43}, (_, index) => 'a' + String(index + 1).padStart(14, '0'));
+    const fixture = await holdAdoptedSalesforceUpdate(t, 'update-past-inline-ledger', {
+      valuesIds: ids,
+      requestMemory: {retainedBytes: 2 * 1024 ** 3, executionBytes: 2 * 1024 ** 3},
+      sourceProvider: {storedRecords: ids.map((Id, ordinal) =>
+        ({Id, Name: `record-${ordinal + 1}`, External_Key__c: `key-${ordinal + 1}`}))},
+    });
+    const {held, hostInput, open, org, run, writes} = fixture;
+    await stopAfterApproval(fixture);
+    assert.deepEqual(writes(), []);
+    const resumed = await open();
+    const original = await resumed.client.attach(run.ref);
+    const deadline = AbortSignal.timeout(120_000);
+    const state = await original.reconcile({signal: deadline});
+    assert.equal(state.status, 'succeeded', JSON.stringify(state));
+    assert.equal(state.run_id, held.run_id);
+    const expectedRows = ids.map(id => ({id}));
+    assert.deepEqual(await original.result('answer').all(), expectedRows);
+    const requests = writes().map(({method, path, body}) => ({method, target: path?.split('/').at(-1), body}));
+    assert.deepEqual(requests, ids.map(id => ({method: 'PATCH', target: id, body: JSON.stringify({Name: id})})));
+    assert.deepEqual(org.records()?.map(record => record.Name), ids);
+    const traffic = org.seen.length;
+    await resumed.close();
+    await verifyColdUpdate({host: hostInput, ref: run.ref, expectedRunId: held.run_id,
+      transport: 'local', status: 'succeeded', rows: expectedRows, result: 'answer'});
+    assert.equal(org.seen.length, traffic);
+  });
 
   test('a Salesforce UPDATE with a server error retains uncertainty after its transport closes', async t => {
     const fixture = await holdAdoptedSalesforceUpdate(t, 'update-server-error', {

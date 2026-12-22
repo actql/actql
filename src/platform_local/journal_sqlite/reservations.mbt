@@ -335,23 +335,14 @@ pub fn LocalJournalSqlite::grow_capacity(
 ) -> Result[Unit, LocalJournalSqliteIssue] {
   guard self.in_write else { return Err(WriteUnavailable) }
   let expected = (previous.reserved_bytes, previous.reserved_objects)
-  let next = (
-    @arithmetic.checked_bounded_capacity_growth(
-      expected.0,
-      amount.reserved_bytes,
-      maximum.reserved_bytes,
-    ),
-    @arithmetic.checked_bounded_capacity_growth(
-      expected.1,
-      amount.reserved_objects,
-      maximum.reserved_objects,
-    ),
-  )
-  guard next.0 >= 0L && next.1 >= 0L else { return Err(CapacityExceeded) }
-  if scope is @host.PerKey &&
-    (amount.reserved_bytes <= 0L || amount.reserved_objects <= 0L) {
+  let delta = (amount.reserved_bytes, amount.reserved_objects)
+  let limit = (maximum.reserved_bytes, maximum.reserved_objects)
+  guard delta.0 > 0L &&
+    (scope is @host.SharedNamespace || delta.1 > 0L) &&
+    @arithmetic.journal_reservation_fits(expected, delta, limit) else {
     return Err(CapacityExceeded)
   }
+  let next = (expected.0 + delta.0, expected.1 + delta.1)
   self
   .read_reservation(key)
   .bind(original => {

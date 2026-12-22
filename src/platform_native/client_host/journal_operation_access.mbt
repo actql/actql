@@ -151,7 +151,7 @@ fn standalone_journal_access(
 
 ///|
 // Replace only the exact previous metadata reservation in the caller's
-// transaction. Both counters grow; no physical holding, Model attempt or
+// transaction. Bytes may grow on the same object; no physical holding, Model attempt or
 // consumed work is released. The caller must roll back the entire transaction
 // on failure and retain its original Unknown if that rollback is unobserved.
 fn grow_journal_capacity_in_transaction(
@@ -177,19 +177,17 @@ fn grow_journal_capacity_in_transaction(
     is Some(result) {
     return result
   }
-  let next_bytes = @arithmetic.checked_bounded_capacity_growth(
-    previous.reserved_bytes,
-    bytes,
-    max_bytes,
-  )
-  let next_objects = @arithmetic.checked_bounded_capacity_growth(
-    previous.reserved_objects,
-    objects,
-    max_objects,
-  )
-  if next_bytes < 0L || next_objects < 0L {
+  let original = (previous.reserved_bytes, previous.reserved_objects)
+  guard bytes > 0L &&
+    @arithmetic.journal_reservation_fits(
+      original,
+      (bytes, objects),
+      (max_bytes, max_objects),
+    ) else {
     return Err(@sqlite.CapacityExceeded)
   }
+  let next_bytes = original.0 + bytes
+  let next_objects = original.1 + objects
   if previous.reserved_bytes != 0L || previous.reserved_objects != 0L {
     match
       database.release_capacity_in_transaction(

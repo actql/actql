@@ -86,24 +86,28 @@ fn append_local_owned_grant_original_locked(
     Err(issue) => return Err(issue)
   }
   let reservation_scope = local_original_grant_reservation_scope(original)
-  let (entries, bytes) = runs.get(reservation_scope).unwrap_or((0, 0))
-  // Reserve before encoding/copying the appended grant packet. Missing
-  // reservations for existing originals refuse rather than being repaired.
-  match
-    reserve_client_journal_capacity(
-      grant_host.database,
-      "client_local_grant_originals",
-      reservation_scope,
-      65536L,
-      1L,
-      grant_host.journal.max_records.to_int64() * 65536L,
-      grant_host.journal.max_records.to_int64(),
-      operations,
-    ) {
-    Ok(fresh) if fresh == (entries == 0) => ()
-    Ok(_) => return Err(CustodyLost)
-    Err(@sqlite.CapacityExceeded) => return Err(CapacityExceeded)
-    Err(issue) => return Err(Physical(issue))
+  let (entries, bytes) = runs.get(reservation_scope).unwrap_or((0, 0L))
+  let max_objects = grant_host.journal.max_records.to_int64()
+  let max_bytes = max_objects * NATIVE_GRANT_RESERVATION_MIN_BYTES
+  // Existing custody was checked above. Reserve the first bucket before
+  // encoding the grant and retire it with the transaction if encoding fails.
+  if entries == 0 {
+    match
+      reserve_client_journal_capacity(
+        grant_host.database,
+        "client_local_grant_originals",
+        reservation_scope,
+        NATIVE_GRANT_RESERVATION_MIN_BYTES,
+        1L,
+        max_bytes,
+        max_objects,
+        operations,
+      ) {
+      Ok(true) => ()
+      Ok(false) | Err(@sqlite.Collision) => return Err(CustodyLost)
+      Err(@sqlite.CapacityExceeded) => return Err(CapacityExceeded)
+      Err(issue) => return Err(Physical(issue))
+    }
   }
   let packet = match local_grant_original_packet(original) {
     Ok(value) => value
@@ -168,12 +172,13 @@ fn append_local_owned_grant_original_locked(
   let appended_bytes = packet.length() +
     target_packet.map(body => body.length()).unwrap_or(0) +
     prepared_packet.map(body => body.length()).unwrap_or(0)
+  let next_bytes = bytes + appended_bytes.to_int64()
   if !local_journal_related_append_available(
       count,
       grant_host.journal.max_records,
     ) ||
-    entries >= 64 ||
-    appended_bytes > 65536 - bytes {
+    (!(original.grant is ResumeGrant(_)) &&
+      (entries >= 64 || next_bytes > NATIVE_GRANT_RESERVATION_MIN_BYTES)) {
     return Err(CapacityExceeded)
   }
   // Recheck actual authority and the typed original fence after finite
@@ -181,6 +186,26 @@ fn append_local_owned_grant_original_locked(
   match current() {
     Ok(_) => ()
     Err(issue) => return Err(issue)
+  }
+  let previous_size = native_grant_reservation_bytes(bytes)
+  let desired_size = native_grant_reservation_bytes(next_bytes)
+  if desired_size > previous_size {
+    match
+    (operations.grow_capacity)(
+      false,
+      "client_local_grant_originals",
+      reservation_scope,
+      { reserved_bytes: previous_size, reserved_objects: 1L },
+      desired_size - previous_size,
+      0L,
+      max_bytes,
+      max_objects,
+    ) {
+      Ok(_) => ()
+      Err(@sqlite.CapacityExceeded) => return Err(CapacityExceeded)
+      Err(@sqlite.Collision) => return Err(CustodyLost)
+      Err(issue) => return Err(Physical(issue))
+    }
   }
   match
     insert_client_journal_value(

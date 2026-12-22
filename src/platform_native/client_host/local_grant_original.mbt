@@ -269,13 +269,23 @@ fn read_local_grant_original(
 }
 
 ///|
+const NATIVE_GRANT_RESERVATION_MIN_BYTES : Int64 = 65536L
+
+///|
+// Preserve existing 64 KiB reservations and let a retained Effect consume its
+// actual encoded evidence within the same installation-wide capacity.
+fn native_grant_reservation_bytes(used : Int64) -> Int64 {
+  Int64::max(NATIVE_GRANT_RESERVATION_MIN_BYTES, used)
+}
+
+///|
 fn NativeLocalHostConnection::local_grant_custody(
   self : NativeLocalHostConnection,
   crypto : @crypto.Library,
   capture~ : NativeLocalJournalCapture? = None,
   operations~ : NativeClientJournalOperationAccess,
 ) -> Result[
-  (Int32, Int64, Map[String, (Int32, Int32)]),
+  (Int32, Int64, Map[String, (Int32, Int64)]),
   NativeClientRunJournalIssue,
 ] {
   let reads = Some(operations.reads)
@@ -315,7 +325,8 @@ fn NativeLocalHostConnection::local_grant_custody(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  let runs : Map[String, (Int32, Int32)] = Map([])
+  let runs : Map[String, (Int32, Int64)] = Map([])
+  let max_reservation = self.journal.max_records.to_int64() * NATIVE_GRANT_RESERVATION_MIN_BYTES
   let mut cursor = ""
   let mut observed = 0
   let mut signing_results = 0
@@ -404,14 +415,14 @@ fn NativeLocalHostConnection::local_grant_custody(
     }
     let reservation = local_original_grant_reservation_scope(original)
     let (entries, bytes) = runs.get(reservation).unwrap_or((0, 0))
-    let mut result_bytes = 0
+    let mut result_bytes = 0L
     if local_host_preparation_kind(original) is Some(_) {
       let prepared = match
         local_initial_host_prepared_locked(self, original, reads~) {
         Ok(value) => value
         Err(issue) => return Err(issue)
       }
-      result_bytes += prepared.length()
+      result_bytes += prepared.length().to_int64()
       signing_candidates += 1
     }
     match
@@ -445,18 +456,19 @@ fn NativeLocalHostConnection::local_grant_custody(
           Ok(value) => value
           Err(issue) => return Err(issue)
         }
-        result_bytes += result.body.length() +
-          candidate.map(wire => @utf8.encode(wire).length()).unwrap_or(0)
+        result_bytes += result.body.length().to_int64() +
+          candidate.map(wire => @utf8.encode(wire).length().to_int64()).unwrap_or(0L)
         signing_results += 1
         if candidate is Some(_) {
           signing_candidates += 1
         }
       }
     }
-    if entries >= 64 || row.body.length() + result_bytes > 65536 - bytes {
+    let next_bytes = bytes + row.body.length().to_int64() + result_bytes
+    if next_bytes > max_reservation {
       return Err(CustodyLost)
     }
-    runs[reservation] = (entries + 1, bytes + row.body.length() + result_bytes)
+    runs[reservation] = (entries + 1, next_bytes)
     if runs.length() > self.journal.max_records {
       return Err(CustodyLost)
     }
@@ -539,11 +551,19 @@ fn NativeLocalHostConnection::local_grant_custody(
     }
     let scope = @host.client_request_scope_cid(original.request)
     guard runs.get(scope) is Some((entries, bytes)) &&
-      row.body.length() <= 65536 - bytes else {
+      row.body.length().to_int64() <= max_reservation - bytes else {
       return Err(CustodyLost)
     }
-    runs[scope] = (entries, bytes + row.body.length())
+    runs[scope] = (entries, bytes + row.body.length().to_int64())
     target_cursor = row.key
+  }
+  let mut reserved_bytes = 0L
+  for (_, used) in runs.values() {
+    let each = native_grant_reservation_bytes(used)
+    if each > max_reservation - reserved_bytes {
+      return Err(CustodyLost)
+    }
+    reserved_bytes += each
   }
   guard observed == count &&
     client_journal_capacity_usage(
@@ -553,21 +573,21 @@ fn NativeLocalHostConnection::local_grant_custody(
     )
     is Ok(usage) &&
     usage.reserved_objects == runs.length().to_int64() &&
-    usage.reserved_bytes == runs.length().to_int64() * 65536L else {
+    usage.reserved_bytes == reserved_bytes else {
     return Err(CustodyLost)
   }
   // The existing exact reservation operation is non-mutating for retained
   // matches. A fresh result here means custody loss; the caller's journal
   // transaction rolls back, so lookup cannot persist a replacement reservation.
-  for scope in runs.keys() {
+  for scope, (_, used) in runs {
     match
       reserve_client_journal_capacity(
         self.database,
         "client_local_grant_originals",
         scope,
-        65536L,
+        native_grant_reservation_bytes(used),
         1L,
-        self.journal.max_records.to_int64() * 65536L,
+        max_reservation,
         self.journal.max_records.to_int64(),
         operations,
       ) {
