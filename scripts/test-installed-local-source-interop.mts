@@ -2097,6 +2097,7 @@ try {
     console.log(JSON.stringify({ref: run.ref, submissionRef, runId: waiting.run_id, status: waiting.status, checkpoint}));
   } else {
     const approved = [];
+    const approvalMilliseconds = [];
     if (phase === 'approve-saved') {
       const signer = createPrivateKey(await readFile(join(project, 'source/direct-model-reviewer-key.pem')));
       let waiting = await run.status();
@@ -2114,7 +2115,9 @@ try {
         const answer = await signCheckpointAnswer(items[0], 'approved', {
           keyId: 'direct-model-reviewer-key', reviewerId: 'direct-model-reviewer', sign: bytes => sign(null, bytes, signer),
         });
+        const started = performance.now();
         const reply = await client.resolveCheckpoints([answer]);
+        approvalMilliseconds.push(Math.round(performance.now() - started));
         assert.deepEqual(reply.results.map(result => result.status), ['committed'], JSON.stringify(reply.results));
         approved.push(checkpointId);
         try {
@@ -2136,7 +2139,8 @@ try {
       await assert.rejects(result.all(), {code: 'ResultUnavailable', rowsYielded: 0});
       console.log(JSON.stringify(original));
     } else {
-      console.log(JSON.stringify({...original, rows: await result.all(), ...(phase === 'approve-saved' ? {approved} : {})}));
+      console.log(JSON.stringify({...original, rows: await result.all(),
+        ...(phase === 'approve-saved' ? {approved, approvalMilliseconds} : {})}));
     }
   }
 } finally {
@@ -2259,7 +2263,7 @@ async function checkJoinedModelClient(mode: 'local' | 'remote', requireModelAppr
           assert(child.child.pid);
           const original = JSON.parse(stdout) as {
             ref: RunReference; submissionRef: SubmissionReference; runId: string; status: string;
-            rows?: unknown; approved?: string[]; checkpoint?: string;
+            rows?: unknown; approved?: string[]; approvalMilliseconds?: number[]; checkpoint?: string;
           };
           return {pid: child.child.pid, original};
         };
@@ -2278,8 +2282,9 @@ async function checkJoinedModelClient(mode: 'local' | 'remote', requireModelAppr
               sourceWithheld: true, providerCalls: providerCalls()});
             throw error;
           }
-          const {approved, ...result} = resumed.original;
+          const {approved, approvalMilliseconds, ...result} = resumed.original;
           assert.equal(approved?.length, 2);
+          assert.equal(approvalMilliseconds?.length, 2);
           assert.deepEqual(result.rows, fixture.expectedRows);
           assert.equal(result.runId, waiting.original.runId);
           assert.deepEqual(result.ref, waiting.original.ref);
@@ -2629,7 +2634,7 @@ try {
     cli: join(platformPackage, 'bin/actql-native-client'),
   }).then(evidence => {report.push(evidence);})]));
   checks.push(...await Promise.allSettled([checkJoinedModelClient('local'), checkJoinedModelClient('remote')]));
-  checks.push(...await Promise.allSettled([checkJoinedModelClient('remote', true)]));
+  checks.push(...await Promise.allSettled([checkJoinedModelClient('local', true), checkJoinedModelClient('remote', true)]));
   checks.push(...await Promise.allSettled([checkHttpsModelResumeAuthority()]));
   checks.push(...await Promise.allSettled([checkHttpsModelResumeCompetition()]));
   checks.push(...await Promise.allSettled([checkDirectFileModelEffect('local'), checkDirectFileModelEffect('remote')]));
