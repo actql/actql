@@ -211,9 +211,10 @@ test('retained producer rejects replaced attempts, foreign authority and missing
   const replacement = coordinatorProducerFixture(original, 2);
   replacement.observe([3, 2, 0, 1, 0], 5);
   let reads = 0;
-  assert.throws(() => prepareRetainedInputProducer(original.edge(), () =>
-    ++reads === 1 ? fixture.current() : replacement.current()),
-  {code: 'RunHostRetainedProducerRejected'});
+  const changing = prepareRetainedInputProducer(original.edge(), () =>
+    ++reads === 1 ? fixture.current() : replacement.current());
+  assert.equal(reads, 1);
+  assert.equal(retainedInputProducerAvailable(changing), false);
   assert.equal(reads, 2);
   current = replacement.current();
   assert.equal(retainedInputProducerAvailable(producer), false);
