@@ -188,12 +188,15 @@ async function stopAfterApproval(fixture: Awaited<ReturnType<typeof holdAdoptedS
 function claimedUpdateLeaseExpiry(database: DatabaseSync, runDefinitionCid: string) {
   const original = database.prepare(`SELECT CAST(body AS TEXT) AS wire FROM actql_records WHERE namespace = 'client_runs'
     AND json_extract(json_extract(CAST(body AS TEXT), '$.run_definition'), '$.run_definition_cid') = ?`).get(runDefinitionCid);
-  assert.equal(typeof original?.wire, 'string');
-  const {checkpoint} = JSON.parse(String(original!.wire));
-  const resume = JSON.parse(JSON.parse(checkpoint).resume_intent);
-  assert.equal(resume.state, 'claimed');
+  if (typeof original?.wire !== 'string') return undefined;
+  const {checkpoint} = JSON.parse(original.wire);
+  if (typeof checkpoint !== 'string') return undefined;
+  const {resume_intent: intent} = JSON.parse(checkpoint);
+  if (typeof intent !== 'string') return undefined;
+  const resume = JSON.parse(intent);
+  if (resume.state !== 'claimed') return undefined;
   const expiry = Number(resume.lease_expires_ms);
-  assert.ok(Number.isSafeInteger(expiry) && expiry > Date.now());
+  assert.ok(Number.isSafeInteger(expiry));
   return expiry;
 }
 
@@ -229,6 +232,7 @@ function stopAfterFirstResponse(directory: string, runDefinitionCid: string, at:
       assert.equal(rows('client_effect_row_receipt').length, at === 'typed-receipt' ? 1 : 0);
     }
     const expiry = claimedUpdateLeaseExpiry(this, runDefinitionCid);
+    assert.ok(expiry !== undefined && expiry > Date.now());
     writeFileSync(mark, String(expiry), {flag: 'wx', mode: 0o600});
     process.exit(committedEffectApprovalExit);
   };
@@ -1398,6 +1402,69 @@ if (process.argv[2] === 'read-committed-source-update') {
     });
   }
 
+  test('HTTPS Salesforce recovery refuses an expired claim before the next provider request', async t => {
+    const fixture = await holdAdoptedSalesforceUpdate(t, 'salesforce-claim-expires-after-commit', {initialTransport: 'https'});
+    const {directory, held, hostInput, ids, open, org, run, writes} = fixture;
+    await stopAfterApproval(fixture);
+    const mark = join(dirname(directory), 'expire-after-claim-commit.lease-expiry');
+    await stopAtUpdateReceipt('https', {host: hostInput, ref: run.ref, at: 'typed-receipt', mark});
+    const paths = () => writes().map(({path}) => path!.split('/').at(-1));
+    assert.deepEqual(paths(), [ids[0]]);
+    const expiry = Number(await readFile(mark, 'utf8'));
+    assert.ok(Number.isSafeInteger(expiry));
+    t.mock.timers.enable({apis: ['Date'], now: expiry + 1});
+
+    const host = await open('https');
+    const recovered = await host.client.attach(run.ref);
+    assert.deepEqual(recovered.ref, run.ref);
+    const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
+    const journal = join(directory, stateDirectory, journalDatabaseFile);
+    const execute = DatabaseSync.prototype.exec;
+    let expiredClaim = false;
+    // Move the clock after the new claim is durable and before the Work can start provider I/O.
+    const commit = t.mock.method(DatabaseSync.prototype, 'exec', function(this: DatabaseSync, sql: string) {
+      const result = execute.call(this, sql);
+      if (!expiredClaim && sql === 'COMMIT' && this.location('main') === journal) {
+        const claimedUntil = claimedUpdateLeaseExpiry(this, run.ref.runDefinitionCid);
+        if (claimedUntil !== undefined && claimedUntil > expiry) {
+          assert.ok(claimedUntil > Date.now());
+          expiredClaim = true;
+          t.mock.timers.setTime(claimedUntil + 1);
+        }
+      }
+      return result;
+    });
+    const traffic = org.seen.length;
+    try {
+      await assert.rejects(recovered.reconcile({signal: AbortSignal.timeout(12_000)}),
+        {code: 'ResumeClaimStale', status: 409});
+    } finally {
+      commit.mock.restore();
+    }
+    assert.equal(expiredClaim, true);
+    const state = await recovered.status();
+    assert.equal(state.run_id, held.run_id);
+    assert.equal(state.status, 'resuming');
+    assert.equal(state.result_available, false);
+    assert.equal(org.seen.length, traffic);
+    assert.deepEqual(paths(), [ids[0]]);
+    await host.close();
+
+    const reopened = await open('local');
+    try {
+      const original = await reopened.client.attach(run.ref);
+      assert.deepEqual(original.ref, run.ref);
+      const settled = await original.reconcile({signal: AbortSignal.timeout(12_000)});
+      assert.equal(settled.run_id, held.run_id);
+      assert.equal(settled.status, 'succeeded');
+      assert.deepEqual(await original.result('answer').all(), ids.map(id => ({id})));
+      assert.deepEqual(paths(), ids);
+      assert.ok(org.seen.slice(traffic).every(({path}) => !path?.endsWith('/' + ids[0])));
+    } finally {
+      await reopened.close();
+    }
+  });
+
   for (const {firstRejected, transport} of [
     {firstRejected: false, transport: 'local'}, {firstRejected: false, transport: 'https'},
     {firstRejected: true, transport: 'https'},
@@ -1845,7 +1912,9 @@ if (process.argv[2] === 'read-committed-source-update') {
     const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
     const database = new DatabaseSync(join(directory, stateDirectory, journalDatabaseFile), {readOnly: true});
     try {
-      t.mock.timers.setTime(claimedUpdateLeaseExpiry(database, run.ref.runDefinitionCid) + 1);
+      const leaseExpiry = claimedUpdateLeaseExpiry(database, run.ref.runDefinitionCid);
+      assert.ok(leaseExpiry !== undefined && leaseExpiry > Date.now());
+      t.mock.timers.setTime(leaseExpiry + 1);
     } finally {
       database.close();
     }
