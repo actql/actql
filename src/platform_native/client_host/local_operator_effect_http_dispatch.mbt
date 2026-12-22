@@ -217,10 +217,22 @@ fn NativeLocalEffectResumeOriginal::retain_operator_effect_http_grant_in_origina
       )
     ConfirmResponse(_, use_cid) => {
       guard @sha.text_hex(
-        "actql-effect-confirmation-request/0.1\u{0}" + use_cid + "\u{0}" +
-        target.origin + "\u{0}" + request.operation + "\u{0}" + request.verb +
-        "\u{0}" + request.path + "\u{0}" + body_cid,
-      ) is Ok(digest) else { return Err(Encoding) }
+          "actql-effect-confirmation-request/0.1\u{0}" +
+          use_cid +
+          "\u{0}" +
+          target.origin +
+          "\u{0}" +
+          request.operation +
+          "\u{0}" +
+          request.verb +
+          "\u{0}" +
+          request.path +
+          "\u{0}" +
+          body_cid,
+        )
+        is Ok(digest) else {
+        return Err(Encoding)
+      }
       (use_cid, "sha256:" + digest, use_cid)
     }
     CheckTarget => {
@@ -342,7 +354,9 @@ fn NativeLocalEffectResumeOriginal::prepare_operator_effect_http_use(
   @credential_resource.install_native_local_credential_exchange_service(
     self.host.database,
     [operation],
-    authorization => authorization.grant_cid == cid && authorization.scope == scope,
+    authorization => {
+      authorization.grant_cid == cid && authorization.scope == scope
+    },
   )
   .map_err(_ => NativeClientRunJournalIssue::AuthorizationDenied)
   .map(service => { grant, service, body, tuple, })
@@ -357,7 +371,9 @@ async fn[Cause] NativeLocalEffectResumeOriginal::observe_operator_effect_http_us
   controlled? : NativeLocalStoreOperation,
 ) -> Result[
   @credential_resource.NativeCredentialResponse,
-  @effect.EffectSendFailure[@credential_resource.NativeLocalCredentialExchangeIssue[Cause]],
+  @effect.EffectSendFailure[
+    @credential_resource.NativeLocalCredentialExchangeIssue[Cause],
+  ],
 ] noraise {
   let scope = @credential.local_credential_grant_scope(prepared.grant)
   let current = () => {
@@ -365,12 +381,18 @@ async fn[Cause] NativeLocalEffectResumeOriginal::observe_operator_effect_http_us
     scope.fence_intent_cid == claim.intent_id &&
     scope.fence_claimant == claim.claim.claimant &&
     scope.fence_generation == claim.claim.generation &&
-    self.with_approved_effect_read(() => self.fence(), controlled?) is Ok(Current)
+    self.with_approved_effect_read(() => self.fence(), controlled?)
+    is Ok(Current)
   }
   if !current() {
-    return Err(@effect.DefinitelyNotSent(@credential_resource.CredentialExchangePhysical(unsent)))
+    return Err(
+      @effect.DefinitelyNotSent(
+        @credential_resource.CredentialExchangePhysical(unsent),
+      ),
+    )
   }
-  let send : @credential_resource.NativeLocalCredentialExchange[Cause] = if prepared.tuple.operation == "effect" &&
+  let send : @credential_resource.NativeLocalCredentialExchange[Cause] = if prepared.tuple.operation ==
+    "effect" &&
     self.configured_effect_account is Some(_) {
     async fn(request, live) noraise {
       exchange(request, () => {
@@ -378,14 +400,21 @@ async fn[Cause] NativeLocalEffectResumeOriginal::observe_operator_effect_http_us
         self.with_approved_effect_read(
           () => self.configured_effect_target_current(prepared.tuple),
           controlled?,
-        ) is Ok(true)
+        )
+        is Ok(true)
       })
     }
   } else {
     exchange
   }
   @credential_resource.observe_native_local_credential_exchange(
-    prepared.service, prepared.grant, scope.attempt_id, scope, prepared.body, current, send,
+    prepared.service,
+    prepared.grant,
+    scope.attempt_id,
+    scope,
+    prepared.body,
+    current,
+    send,
   )
 }
 
@@ -555,7 +584,8 @@ fn NativeRegisteredEffectProfileSelection::matches_saved_member(
   saved_member.invocation_cid &&
   @publication.effect_preview_member_effect_id(preview, index) ==
   Some(saved_member.effect_id) &&
-  @publication.effect_preview_member_kind(preview, index) == Some(saved_member.kind) &&
+  @publication.effect_preview_member_kind(preview, index) ==
+  Some(saved_member.kind) &&
   @publication.effect_preview_member_source_binding_cid(preview, index) ==
   Some(saved_member.binding_cid) &&
   @publication.effect_preview_member_capability_evidence_cid(preview, index) ==
@@ -632,7 +662,9 @@ fn[T] NativeLocalEffectResumeOriginal::with_saved_http_receipt_read(
         if !physical_equal(host.journal, dispatch.journal) {
           return Err(Journal(CustodyLost))
         }
-        perform(queries.operation_access(), current).map_err(issue => Journal(issue))
+        perform(queries.operation_access(), current).map_err(issue => {
+          Journal(issue)
+        })
       })
       .map_err(issue => {
         match issue {
@@ -759,7 +791,13 @@ async fn[Cause] NativeLocalEffectResumeOriginal::confirm_saved_registered_http_r
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  match self.observe_operator_effect_http_use(prepared, exchange, unsent, controlled~) {
+  match
+    self.observe_operator_effect_http_use(
+      prepared,
+      exchange,
+      unsent,
+      controlled~,
+    ) {
     Ok(observed) =>
       match (confirmation.project)(observed) {
         Some(outcome) => Ok(outcome)
@@ -854,40 +892,134 @@ fn NativeLocalEffectResumeOriginal::retain_registered_target_refusal(
 }
 
 ///|
-/// A retained definitive failure closes the same Run once the Journal proves
-/// that the re-admitted receipt prefix accounts for every attempted row.
-fn NativeLocalEffectResumeOriginal::retain_registered_effect_halt(
+/// Issue the Common frontier's failed member partition under the approved
+/// journal fence, with exact receipts for its attempted rows.
+fn NativeLocalEffectResumeOriginal::registered_failed_member_receipt(
+  self : Self,
+  original : NativeLocalSavedEffectApprovalOriginal,
+  rows : Array[NativeRegisteredEffectHttpRow],
+  receipts : Array[NativeFileEffectRowTerminal],
+  entries : Array[@effect.EffectLedgerEntry],
+) -> Result[@publication.PublicationContract, NativeClientRunJournalIssue] {
+  let preview = original.preview
+  let count = rows.length()
+  let attempted = receipts.length()
+  guard @publication.effect_preview_member_count(preview) == 1 &&
+    @publication.effect_preview_row_count(preview, 0) == Some(count) &&
+    attempted > 0 &&
+    attempted <= count else {
+    return Err(CustodyLost)
+  }
+  guard entries
+    .iter()
+    .all(entry => {
+      receipts
+      .iter()
+      .any(terminal => {
+        terminal.head.logical_item_locator_cid == entry.logical_item_locator_cid
+      })
+    }) else {
+    return Err(CustodyLost)
+  }
+  let locators = Array(capacity=count)
+  let keys = Array(capacity=count)
+  let bases = Array(capacity=count)
+  let heads = Array(capacity=count)
+  let outcomes = Array(capacity=count)
+  for ordinal, row in rows {
+    if receipts.get(ordinal) is Some(terminal) {
+      guard terminal.member_index == 0 &&
+        terminal.ordinal == ordinal &&
+        terminal.head.canonical_request_cid == row.request_cid &&
+        terminal.head.dispatch_key_cid == row.dispatch_key_cid &&
+        effect_ledger_head(entries, terminal.locator.cid) is Some(head) &&
+        head.cid == terminal.head.cid else {
+        return Err(CustodyLost)
+      }
+      locators.push(terminal.locator)
+      keys.push(terminal.key)
+      bases.push(terminal.basis)
+      heads.push(Some(head))
+      outcomes.push(Some(terminal.receipt))
+    } else {
+      // The exact current ledger is fully covered by the attempted prefix.
+      // The remaining Preview rows supply only their immutable receipt inputs.
+      match
+        self.prepare_application_file_row_in_original_read(
+          0,
+          ordinal,
+          row.request_cid,
+        ) {
+        Ok((locator, key, basis)) => {
+          locators.push(locator)
+          keys.push(key)
+          bases.push(basis)
+          heads.push(None)
+          outcomes.push(None)
+        }
+        Err(HostAttestationJournal(issue)) => return Err(issue)
+        Err(HostAttestationOriginal(ConfigurationLimit | OriginalResources(_))) =>
+          return Err(CapacityExceeded)
+        Err(_) => return Err(CustodyLost)
+      }
+    }
+  }
+  let limits = original.wire_limits
+  @effect.issue_effect_member_receipt_from_row_partition(
+    preview,
+    0,
+    Array::make(count, original.request_scope()),
+    locators,
+    keys,
+    bases,
+    heads,
+    Array::make(count, false),
+    outcomes,
+    count,
+    limits.max_wire_bytes,
+    limits.max_nodes,
+    limits.max_depth,
+  ).map_err(_ => Checkpoint(InvalidMaterial))
+}
+
+///|
+/// The admitted Effect Set is the evidence for the common failed Run writer.
+fn NativeLocalEffectResumeOriginal::retain_registered_effect_failure(
   self : Self,
   controlled : NativeLocalStoreOperation,
+  original : NativeLocalSavedEffectApprovalOriginal,
+  rows : Array[NativeRegisteredEffectHttpRow],
   receipts : Array[NativeFileEffectRowTerminal],
 ) -> Result[NativeClientSavedRunState, NativeLocalInitialHostAttestationIssue] {
   self.retain_registered_effect_terminal(controlled, (checkpoint, _, now) => {
-    let entries = checkpoint.effect_ledger
     guard checkpoint.unknown_effects.is_empty() &&
-      receipts.last() is Some(failed) &&
-      failed.head.state is @effect.Failed &&
-      entries
-      .iter()
-      .all(entry => {
-        receipts
-        .iter()
-        .any(terminal => {
-          terminal.head.logical_item_locator_cid ==
-          entry.logical_item_locator_cid
-        })
-      }) &&
-      receipts
-      .iter()
-      .all(terminal => {
-        effect_ledger_head(entries, terminal.head.logical_item_locator_cid).map(head => {
-            head.cid
-          },
-        ) ==
-        Some(terminal.head.cid)
-      }) &&
       checkpoint.resume_intent is Some(intent) &&
       @values.epoch_milliseconds_timestamp(now) is Some(at) else {
       return Err(CustodyLost)
+    }
+    let member_receipt = match
+      self.registered_failed_member_receipt(
+        original,
+        rows,
+        receipts,
+        checkpoint.effect_ledger,
+      ) {
+      Ok(value) => value
+      Err(issue) => return Err(issue)
+    }
+    let limits = original.wire_limits
+    guard @publication.issue_effect_set_apply_receipt_evidence(
+        original.preview,
+        [member_receipt],
+        [false][:],
+        limits.max_wire_bytes,
+        limits.max_nodes,
+        limits.max_depth,
+      )
+      is Ok(outcomes) &&
+      @publication.effect_set_apply_receipt_publication_disposition(outcomes)
+      is @publication.Failed else {
+      return Err(Checkpoint(InvalidMaterial))
     }
     @host.complete_unpublished_effect_checkpoint(
       {
@@ -991,8 +1123,7 @@ fn NativeLocalEffectResumeOriginal::retain_registered_effect_terminal(
 priv enum NativeSavedRegisteredEffectRow {
   RegisteredUnsent
   RegisteredResponse(NativeClientEffectDispatchClaim)
-  RegisteredReceipt(NativeClientEffectDispatchClaim)
-  RegisteredFailedReceipt(NativeClientEffectDispatchClaim)
+  RegisteredReceipt(NativeClientEffectDispatchClaim, @effect.EffectItemProgress)
 }
 
 ///|
@@ -1036,7 +1167,7 @@ async fn[Cause] NativeLocalEffectResumeOriginal::drive_saved_registered_http_row
     { member_index, ordinal, locator, key, basis, head, receipt, }
   }
   let dispatch = match saved {
-    RegisteredReceipt(dispatch) | RegisteredFailedReceipt(dispatch) =>
+    RegisteredReceipt(dispatch, _) =>
       return self
         .with_saved_http_receipt_read(dispatch, controlled, (
           operations,

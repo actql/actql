@@ -63,6 +63,34 @@ test "in-flight row blocks only its own member" {
 }
 
 ///|
+test "a cold sequential Effect member advances from retained outcomes" {
+  let retained = [ItemApplied, ItemSending, ItemUnattempted]
+  let continuing : EffectMemberProgress = {
+    effect_id: "write",
+    policy: ContinueMember,
+    rows: retained,
+  }
+  let awaiting_receipt = effect_set_frontier([continuing], 1, 3, 5).unwrap()
+  assert_eq(awaiting_receipt.ready, [])
+  assert_eq(awaiting_receipt.outcome, SetRunning)
+  retained[1] = ItemFailed
+  let resumed = effect_set_frontier([continuing], 1, 3, 5).unwrap()
+  assert_eq(resumed.ready, [(0, 2)])
+  let halting = { ..continuing, policy: HaltMember, }
+  let halted = effect_set_frontier([halting], 1, 3, 5).unwrap()
+  assert_eq(halted.ready, [])
+  assert_eq(halted.outcome, SetFailed)
+  retained[2] = ItemApplied
+  let settled = effect_set_frontier([continuing], 1, 3, 5).unwrap()
+  assert_eq(settled.ready, [])
+  assert_eq(settled.outcome, SetFailed)
+  retained[1] = ItemUnknown
+  let unknown = effect_set_frontier([continuing], 1, 3, 5).unwrap()
+  assert_eq(unknown.ready, [])
+  assert_eq(unknown.outcome, SetNeedsReconciliation)
+}
+
+///|
 test "a halted member cannot advance past an in-flight row" {
   for later in [ItemSending, ItemApplied, ItemAccepted, ItemFailed, ItemUnknown] {
     let members : Array[EffectMemberProgress] = [
@@ -311,6 +339,47 @@ test "durable ledger heads own Effect Set progress after restart" {
     64,
     3,
   ).unwrap()
+  let failed = issue_next_effect_ledger_entry(
+    sending,
+    "failed",
+    Some(ledger_test_cid("8")),
+    4096,
+    64,
+    3,
+  ).unwrap()
+  let binding : EffectRecoveryBinding = {
+    scope,
+    locator: first_locator,
+    key: prepare_effect_dispatch_key(scope, preview, "\"row-1\"", 32, 8, 3).unwrap(),
+  }
+  let cold = recover_effect_claims_from_heads([[binding]], [[Some(failed)]], 1).unwrap()
+  assert_eq(cold[0][0].basis.dispatch_key_cid, failed.dispatch_key_cid)
+  assert_eq(cold[0][0].canonical_request_cid, failed.canonical_request_cid)
+  let cold_continue = effect_set_frontier_from_ledger_entries(
+    ["first"],
+    [1],
+    [[first_locator, second_locator]],
+    [[cold[0][0].basis, second]],
+    [[Some(failed), None]],
+    [[false, false]],
+    1,
+    2,
+    8,
+  ).unwrap()
+  assert_eq(cold_continue.ready, [(0, 1)])
+  let cold_unconfirmed = effect_set_frontier_from_ledger_entries(
+    ["first"],
+    [1],
+    [[first_locator, second_locator]],
+    [[cold[0][0].basis, second]],
+    [[Some(failed), Some(second_sending)]],
+    [[false, false]],
+    1,
+    2,
+    8,
+  ).unwrap()
+  assert_eq(cold_unconfirmed.ready, [])
+  assert_eq(cold_unconfirmed.outcome, SetNeedsReconciliation)
   let sequential = effect_set_frontier_from_ledger_entries(
     ["first", "second"],
     [1, 1],
