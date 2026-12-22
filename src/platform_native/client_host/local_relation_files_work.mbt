@@ -1068,9 +1068,16 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
       selected
     }
   })
-  let failed_source = (failure : NativeLocalSourceReadFailure?) => {
+  let failed_source = (
+    failure : NativeLocalSourceReadFailure?,
+    deterministic_compute : Bool,
+  ) => {
     guard start is FirstValuesStart(original) &&
-      (acquisition_failure is Some(_) || owner.placed_execution) else {
+      (
+        acquisition_failure is Some(_) ||
+        owner.placed_execution ||
+        deterministic_compute
+      ) else {
       return None
     }
     Some(NativeLocalFailedSourceWork::{
@@ -1159,7 +1166,14 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
           issue,
           access=Some(access.base),
           entry=Some(entry),
-          failed_acquisition=failed_source(diagnostic),
+          failed_acquisition=failed_source(
+            diagnostic,
+            model_graphs is None &&
+            original_source_compute_failed(
+              issue,
+              @strategy.captured_dag_failure(run),
+            ),
+          ),
           failed_initial_model=if model_results is Some(_) &&
             start is FirstValuesStart(start) {
             Some(start)
@@ -1189,10 +1203,33 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
           issue,
           access=Some(access.base),
           entry=Some(entry),
-          failed_acquisition=failed_source(None),
+          failed_acquisition=failed_source(None, false),
           cleanup=Some(() => owner.close_children()),
         ),
       )
     Ok(_) => Ok(owner)
   }
+}
+
+///|
+// The running task recorded its Compute failure before cleanup. A refusal
+// during preparation can surface the same driver issue without that record.
+// Terminal retention still waits for the original Source and Compute to close.
+fn original_source_compute_failed(
+  issue : NativeClientSourceWorkIssue,
+  primary : (Int32, @strategy.RunIssue)?,
+) -> Bool {
+  issue is LocalExecution(Driver(Configuration(Execution(_)))) &&
+  primary
+  is Some(
+    (
+      _,
+      Compute(
+        Execution(
+          InputSet
+          | Rows(_, Evaluation(_, _, { kind: Scalar(ArithmeticFailure), .. })),
+        ),
+      ),
+    ),
+  )
 }

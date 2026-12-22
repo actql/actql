@@ -113,8 +113,8 @@ pub fn NativeClientRelationFileWorkFailure::close(
 }
 
 ///|
-// Only a failed physical acquisition can supply its original start for
-// terminal retention. The caller still owns the loan and original Read.
+// The failed Source-backed work supplies its original start only after
+// physical cleanup. The caller still owns the loan and original Read.
 fn NativeClientRelationFileWorkFailure::take_closed_acquisition(
   self : Self,
 ) -> NativeLocalFailedSourceWork? {
