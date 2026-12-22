@@ -35,7 +35,8 @@ import {holdAdoptedSalesforceUpdate, installAdoptedSalesforceUpdate, openUpdateC
 type UpdateClient = Awaited<ReturnType<typeof connect>>;
 type UpdateRun = Awaited<ReturnType<UpdateClient['attach']>>;
 
-async function effectComputeAttempts(run: UpdateRun): Promise<readonly WireRunExecutionAttempt[]> {
+async function effectComputeAttempts(run: UpdateRun,
+    origin: 'source' | 'values' = 'source'): Promise<readonly WireRunExecutionAttempt[]> {
   const explanation = await run.explain();
   assert.deepEqual(explanation.run_ref, run.ref);
   const attempts = explanation.execution_attempts;
@@ -43,15 +44,16 @@ async function effectComputeAttempts(run: UpdateRun): Promise<readonly WireRunEx
   assert.equal(attempts.length, 1);
   const [attempt] = attempts;
   assert.ok(attempt);
-  assert.equal(attempt.task, 1);
+  const computeTask = origin === 'source' ? 1 : 0;
+  assert.equal(attempt.task, computeTask);
   assert.equal(attempt.attempt, 1);
   assert.equal(attempt.site, 'local');
   assert.deepEqual(attempt.candidates.filter(candidate => candidate.state === 'selected'),
     [{registration: 'local', state: 'selected'}]);
   const {plan_view} = await run.plan();
   const computeSteps = plan_view.logical_map.steps.filter(step =>
-    step.key.stage_ordinal === 1 && step.key.occurrence.kind === 'operation');
-  assert.deepEqual(computeSteps.map(step => step.operator), ['derive', 'select']);
+    step.key.stage_ordinal === computeTask && step.key.occurrence.kind === 'operation');
+  assert.deepEqual(computeSteps.map(step => step.operator), origin === 'source' ? ['derive', 'select'] : ['values']);
   assert.deepEqual(attempt.logical_step_ids, computeSteps.map(step => step.step_id));
   return attempts;
 }
@@ -73,10 +75,10 @@ function effectCaptureCustody(directory: string) {
 }
 
 async function heldEffectComputeAttempts(fixture: Awaited<ReturnType<typeof holdAdoptedSalesforceUpdate>>,
-    transport: Transport) {
+    transport: Transport, origin: 'source' | 'values' = 'source') {
   const {client, close} = await fixture.open(transport);
   try {
-    return await effectComputeAttempts(await client.attach(fixture.run.ref));
+    return await effectComputeAttempts(await client.attach(fixture.run.ref), origin);
   } finally {
     await close();
   }
@@ -810,6 +812,7 @@ if (process.argv[2] === 'read-committed-source-update') {
     assert.ok(held.checkpoint);
     const expectedRecords = org.records()!.map(record =>
       applied && record.Id === ids[0] ? {...record, Name: ids[0]} : record);
+    const executionAttempts = await heldEffectComputeAttempts(fixture, 'https', 'values');
     const signed = await stopAfterApproval(fixture);
     let providerRequests: number | undefined;
     for (let restart = 0; restart < 2; restart++) {
@@ -830,6 +833,7 @@ if (process.argv[2] === 'read-committed-source-update') {
       assert.equal(state.run_id, held.run_id);
       assert.equal(state.result_available, false);
       await assert.rejects(original.result('answer').all());
+      assert.deepEqual((await original.explain()).execution_attempts, executionAttempts);
       const found = await host.client.lookupSubmission(submissionRef);
       assert.equal(found.kind, 'ready');
       assert.deepEqual(found.admission.ref, run.ref);
@@ -1144,6 +1148,7 @@ if (process.argv[2] === 'read-committed-source-update') {
     test(`a saved Salesforce ${at} resumes only the unsent UPDATE row (${transport}${deadline})`, async t => {
       const fixture = await holdAdoptedSalesforceUpdate(t, `salesforce-restore-${at}`, {initialTransport: transport});
       const {directory, held, hostInput, ids, open, org, run, writes} = fixture;
+      const executionAttempts = await heldEffectComputeAttempts(fixture, transport, 'values');
       let approvalDeadline: number | undefined;
       if (afterApprovalDeadline) {
         assert.ok(held.checkpoint);
@@ -1217,6 +1222,7 @@ if (process.argv[2] === 'read-committed-source-update') {
       assert.deepEqual(restored.ref, run.ref);
       assert.deepEqual(await restored.status(), state);
       await verifyResult(restored, state);
+      assert.deepEqual((await restored.explain()).execution_attempts, executionAttempts);
       await cold.close();
       assert.equal(org.seen.length, traffic);
       await assertNoLegacyModelDatabases(directory);
@@ -1296,7 +1302,7 @@ if (process.argv[2] === 'read-committed-source-update') {
       const sourceReads = () => org.seen.filter(({path}) =>
         path?.startsWith('/services/data/v62.0/query?')).length;
       assert.equal(sourceReads(), withSource ? 1 : 0);
-      const executionAttempts = withSource ? await heldEffectComputeAttempts(fixture, transport) : undefined;
+      const executionAttempts = await heldEffectComputeAttempts(fixture, transport, withSource ? 'source' : 'values');
       const signed = await stopAfterApproval(fixture);
       assert.deepEqual(writes(), []);
       const traffic = org.seen.length;
@@ -1326,7 +1332,7 @@ if (process.argv[2] === 'read-committed-source-update') {
       const coldTransport = transport === 'local' ? 'https' : 'local';
       await verifyColdUpdate({host: hostInput, ref: run.ref, expectedRunId: held.run_id,
         transport: coldTransport, status: 'failed', result, code,
-        ...(executionAttempts === undefined ? {} : {executionAttempts}),
+        executionAttempts,
         ...(healthy === undefined ? {} : {unrelated: {...healthy, rows: healthyRows}})});
       assert.deepEqual(writes(), []);
       if (withSource) assert.deepEqual(org.records(), storedRecords);

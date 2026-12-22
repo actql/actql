@@ -14,16 +14,12 @@ const root = await mkdtemp(join(scratch, 'run-'));
 const preload = new URL('../../../../scripts/fixtures/' +
   'effect-computation-probe-preload.mjs', import.meta.url).href;
 const entry = new URL('../../../host-node/entry.mjs', import.meta.url).href;
-const installed =
-  'adapters/connectors/salesforce/test/installed-salesforce-effect-recovery.test.mjs';
 // Read→Compute→Effect through the Remote HTTP Host, whose restarts run in
 // the test process: each case acquires and computes once, and no restart
 // computes again.
 const acquired =
   'adapters/connectors/salesforce/test/read-compute-effect.acceptance.test.mjs';
 const cases: readonly [file: string, name: string, expectedTests?: number, expectedCompute?: number][] = [
-  [installed, 'a restart after a partial apply sends only the unsent rows'],
-  [installed, 'an unknown row is never resent after a restart'],
   [acquired, 'a missing or altered durable Effect input or upstream dependency is refused before any write, never refilled', 5, 4],
 ];
 const pattern = (name: string) => `^${name.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&')}$`;

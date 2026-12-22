@@ -31,7 +31,11 @@ fn NativeLocalStoreOperation::install_registered_effect_execution_decision_recor
     run,
     definition,
     store,
-    source=RegisteredEffectSources(sources),
+    source=if sources.is_empty() {
+      SourceFree
+    } else {
+      RegisteredEffectSources(sources)
+    },
     first_start=Some((start, owner_current)),
   )
 }
