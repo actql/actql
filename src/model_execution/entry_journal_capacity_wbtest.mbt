@@ -119,3 +119,97 @@ test "recovered Model capacity reuses the prefix already verified during restore
     is Err(ForeignOriginal),
   )
 }
+
+///|
+test "Model recovery keeps a partially recorded call out of the send mask" {
+  let read_points : Array[(String, String)] = []
+  let attempts = ["settled-attempt", "entered-attempt", "untouched-attempt"]
+  let inventory = model_call_recovery_inventory(3, Some((24L, 3L)), slot => {
+    let attempt = attempts[slot]
+    read_model_call_recovery_points(
+      attempt,
+      10L,
+      6L,
+      slot < 2,
+      point => {
+        read_points.push((point.namespace_name, point.key))
+        let bytes = match (slot, point.namespace_name) {
+          (0, "client_model_call_originals") => 10L
+          (0, "client_model_call_settlements") => 6L
+          (1, "client_model_call_originals") => 8L
+          _ => 0L
+        }
+        Ok(
+          if bytes == 0L {
+            None
+          } else {
+            Some({ key: point.key, revision: 0L, body_bytes: bytes, })
+          },
+        )
+      },
+      ForeignOriginal,
+    )
+  }).unwrap()
+  assert_eq(read_points, [
+    ("client_model_call_originals", attempts[0]),
+    ("client_model_call_settlements", attempts[0]),
+    ("client_model_call_originals", attempts[1]),
+    ("client_model_call_settlements", attempts[1]),
+    ("client_model_call_originals", attempts[2]),
+    ("client_model_call_settlements", attempts[2]),
+  ])
+  assert_eq(inventory.entered_slots, 2)
+  assert_eq(inventory.observed_rows, 3L)
+  assert_true(inventory.unresolved)
+  assert_eq(inventory.send_mask(), [false, false, true])
+}
+
+///|
+test "Model recovery refuses missing Entry and does not treat a gap as a fresh suffix" {
+  let read_points : Array[String] = []
+  let missing : Result[(Bool?, Int64), ModelCallEntryJournalIssue] = read_model_call_recovery_points(
+    "missing-entry",
+    10L,
+    6L,
+    true,
+    point => {
+      read_points.push(point.namespace_name)
+      Ok(None)
+    },
+    ForeignOriginal,
+  )
+  assert_true(missing is Err(ForeignOriginal))
+  assert_eq(read_points, ["client_model_call_originals"])
+
+  let observed_slots : Array[Int32] = []
+  let skipped = model_call_recovery_inventory(3, Some((16L, 2L)), slot => {
+    observed_slots.push(slot)
+    read_model_call_recovery_points(
+      if slot == 0 {
+        "missing-entry"
+      } else {
+        "later-entry"
+      },
+      10L,
+      6L,
+      false,
+      point => {
+        Ok(
+          if slot == 0 {
+            None
+          } else {
+            let bytes = if point.namespace_name == "client_model_call_originals" {
+              10L
+            } else {
+              6L
+            }
+            Some({ key: point.key, revision: 0L, body_bytes: bytes, })
+          },
+        )
+      },
+      ForeignOriginal,
+    )
+  })
+  assert_true(skipped is Err(ForeignOriginal))
+  assert_eq(observed_slots, [0, 1])
+}
