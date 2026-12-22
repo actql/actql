@@ -242,25 +242,6 @@ test('a published Salesforce installation sends immediately without opening lega
   await reopened.close();
 });
 
-test('a server error after the send is unknown and never resent',
-  async t => {
-    const setup = await readComputeEffectInstallation(t, {org: {writeReplies: {
-      1: {status: 500, body: [{errorCode: 'SERVER_UNAVAILABLE',
-        message: 'unavailable'}]}}}});
-    const first = await setup.openHost();
-    const {execution} = await submit(setup, first, nameProgram(setup,
-      ['a00000000000001']), 'update-server-error');
-    await approveStopped(setup, first, execution);
-    const {host: second, state} = await resumed(setup, execution);
-    assert.equal(state.status, 'needs_reconciliation', JSON.stringify(state));
-    assert.equal(setup.writes().length, 1);
-    await second.close();
-    const third = await setup.openHost();
-    const again = await (await third.as('owner-token')).attach(execution.ref);
-    assert.equal((await stopped(again)).status, 'needs_reconciliation');
-    assert.equal(setup.writes().length, 1);
-  });
-
 // Wait until the Run's physical work and its cleanup are confirmed stopped.
 const stopped = (attached: {status(): Promise<RunState>}) => waitFor(async () => {
   const current = await attached.status();
@@ -387,19 +368,6 @@ test('Local: a reply lost after the org applied the update stays unknown and is 
     assert.equal(setup.org.records()![0]!.Name, 'a00000000000001');
     assert.equal(setup.writes().length, 1);
     assert.equal((await steps('resume')).status, 'needs_reconciliation');
-    assert.equal(setup.writes().length, 1);
-  });
-
-test('Local: a rejected write fails the Set and halts the rows after it',
-  async t => {
-    const setup = await readComputeEffectInstallation(t,
-      {org: {rejectWrites: [1]}});
-    const steps = await setup.embedded('update-local-rejected',
-      nameProgram(setup, ['a00000000000001', 'a00000000000003']),
-      {resultName: 'answer'});
-    assert.deepEqual(await steps('submit'), {held: true});
-    assert.deepEqual(await steps('answer'), {answered: ['committed']});
-    assert.equal((await steps('resume')).status, 'failed');
     assert.equal(setup.writes().length, 1);
   });
 

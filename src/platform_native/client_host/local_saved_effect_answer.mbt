@@ -10,6 +10,7 @@ struct NativeLocalSavedEffectAnswer {
   mut continuation : NativeLocalEffectResumeOriginal?
   mut _retained_publisher : NativeLocalPublisherBinding?
   mut _retained_publication_service : @native_publication.NativeRunPublicationService?
+  mut registered_terminal : NativeClientSavedRunState?
   mut failed : Bool
 }
 
@@ -70,6 +71,7 @@ pub fn NativeLocalSavedEffectAnswer::new(
     continuation: None,
     _retained_publisher: None,
     _retained_publication_service: None,
+    registered_terminal: None,
     failed: false,
   }
 }
@@ -438,7 +440,10 @@ pub async fn[Cause] NativeLocalSavedEffectAnswer::continue_application_in_origin
       operation.receiver.domain = review_domain
     }
     match require_saved_effect_answer(driven) {
-      Some(failed) => Ok(failed)
+      Some(terminal) => {
+        self.registered_terminal = Some(terminal)
+        Ok(terminal)
+      }
       None => Ok(self.finish(journal, operation, store, original, now()))
     }
   } catch {

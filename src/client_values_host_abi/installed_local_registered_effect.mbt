@@ -625,5 +625,16 @@ async fn InstalledLocalSdkLease::drive_original_effect_target(
     ).map_err(installed_saved_effect_answer_issue)
   }).map_err(issue => Adoption(issue)).bind(value => value)
   let returned = original.close_checkpoint_answer()
-  result.bind(state => returned.map(_ => state))
+  result.bind(state => {
+    returned.bind(_ => {
+      match work.effect {
+        Some(answer) =>
+          answer
+          .observe_returned_registered_effect_stop(journal, selected, configured_reviewer)
+          .map(value => value.unwrap_or(state))
+          .map_err(issue => Adoption(issue))
+        None => Ok(state)
+      }
+    })
+  })
 }

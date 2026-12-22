@@ -345,19 +345,25 @@ pub fn[E] restore_client_saved_run_state(
     selected.matches(definition, wire, revision, key) else {
     return Err(InvalidSavedState)
   }
-  // A waiting Effect's stopped producer has a separate Running observation.
-  // The checkpoint still owns lifecycle, availability and the next action.
+  // The Effect's stopped producer or application has a separate Running
+  // observation. The checkpoint owns lifecycle, availability and next action.
   if checkpoint is Some(current) &&
     selected.effect_checkpoint_stopped_revision(current)
     is Some(stopped_revision) {
     guard stopped_revision <= control_revision else {
       return Err(InvalidSavedState)
     }
+    let stopped = match current.state.status {
+      @publication.WaitingCheckpoint => current.resolution_cid is None
+      @publication.Failed | @publication.NeedsReconciliation =>
+        current.resume_intent
+        is Some({ state: @checkpoint.ResumeCompleted, .. })
+      _ => false
+    }
     let control = checkpoint_control.map(facts => {
       ..facts,
       physical_close_confirmed: stopped_revision == control_revision &&
-      current.state.status == @publication.WaitingCheckpoint &&
-      current.resolution_cid is None &&
+      stopped &&
       !facts.cancellation_requested,
     })
     return checkpoint_journal_status_wire(

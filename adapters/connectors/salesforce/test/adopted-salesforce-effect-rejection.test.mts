@@ -80,7 +80,7 @@ async function openUpdateClient(input: UpdateHost, transport: Transport) {
 
 type SourceProviderOptions = Pick<Parameters<typeof openSalesforceEffectSiteFixture>[1],
   'onQuery' | 'queryFailureStatus' | 'rejectWrites' | 'storedRecords' | 'holdWrites' | 'onHeldWrite' | 'loseReplyAfterApply'
-  | 'numberFields' | 'temporalFields' | 'patchFields'>;
+  | 'numberFields' | 'temporalFields' | 'patchFields' | 'writeReplies'>;
 type UpdateOptions = Readonly<{
   valuesIds?: readonly string[];
   valuesProgram?: (mappingRef: string) => string;
@@ -452,9 +452,9 @@ async function damageRetainedEffectResult(directory: string, runDefinitionCid: s
 }
 
 type ColdUpdate = Readonly<{host: UpdateHost; ref: RunReference; expectedRunId: string;
-  transport: Transport} & (
+  transport: Transport; physicalStop?: 'confirmed' | 'unknown'} & (
   {status: 'succeeded'; rows: typeof expectedUpdates} |
-  {status: 'needs_reconciliation'} |
+  {status: 'needs_reconciliation'; result?: 'answer' | 'updates'} |
   {status: 'failed'; result: 'answer' | 'updates'; code: string | undefined}
 )>;
 
@@ -476,12 +476,13 @@ if (process.argv[2] === 'read-committed-source-update') {
     const state = await run.status();
     assert.equal(state.run_id, expectedRunId);
     assert.equal(state.status, input.status);
+    if (input.physicalStop) assert.equal(state.control?.physical_stop, input.physicalStop);
     if (input.status === 'succeeded') {
       assert.deepEqual(await run.result('updates').all(), input.rows);
     } else {
       if (input.status === 'failed') assert.equal(state.terminal_error?.code, input.code);
       assert.deepEqual(await run.reconcile(), state);
-      await assert.rejects(run.result(input.status === 'failed' ? input.result : 'updates').all(),
+      await assert.rejects(run.result(input.result ?? 'updates').all(),
         {code: 'ResultUnavailable', rowsYielded: 0});
     }
   } finally {await close();}
@@ -1334,22 +1335,25 @@ if (process.argv[2] === 'read-committed-source-update') {
     await final.close();
   });
 
-  test('adopted Salesforce halts a Values UPDATE on the first rejected row', async t => {
+  for (const transport of ['local', 'https'] as const)
+  test(`adopted Salesforce halts a Values UPDATE on the first rejected row (${transport})`, async t => {
     const ids = ['a00000000000001', 'a00000000000003'];
     const fixture = await holdAdoptedSalesforceUpdate(t, 'update-first-refused', {
       valuesIds: ids,
+      initialTransport: transport,
       sourceProvider: {rejectWrites: [1], storedRecords: storedRecords.map(record => ({...record}))},
     });
     const {held, hostInput, open, org, run, submissionRef, writes} = fixture;
     const signed = await stopAfterApproval(fixture);
     assert.deepEqual(writes(), []);
 
-    const resumed = await open();
+    const resumed = await open(transport);
     const original = await resumed.client.attach(run.ref);
     assert.deepEqual(original.ref, run.ref);
     const reconciled = await original.reconcile();
     const failed = await original.wait({signal: AbortSignal.timeout(12_000)});
     assert.equal(failed.status, 'failed', JSON.stringify(failed));
+    assert.equal(failed.control?.physical_stop, 'confirmed');
     assert.equal(failed.run_id, held.run_id);
     assert.equal(failed.result_available, false);
     assert.deepEqual(reconciled, failed);
@@ -1360,7 +1364,8 @@ if (process.argv[2] === 'read-committed-source-update') {
     const traffic = org.seen.length;
     await resumed.close();
 
-    const cold = await open();
+    const coldTransport = transport === 'local' ? 'https' : 'local';
+    const cold = await open(coldTransport);
     const found = await cold.client.lookupSubmission(submissionRef);
     assert.equal(found.kind, 'ready');
     assert.deepEqual(found.admission.ref, run.ref);
@@ -1371,7 +1376,33 @@ if (process.argv[2] === 'read-committed-source-update') {
     assert.deepEqual((await cold.client.resolveCheckpoints(signed)).results.map(result => result.status), ['duplicate']);
     await cold.close();
     await verifyColdUpdate({host: hostInput, ref: run.ref, expectedRunId: held.run_id,
-      transport: 'https', status: 'failed', result: 'answer', code: failed.terminal_error?.code});
+      transport: coldTransport, status: 'failed', result: 'answer', code: failed.terminal_error?.code,
+      physicalStop: 'confirmed'});
+    assert.equal(org.seen.length, traffic);
+  });
+
+  test('a Salesforce UPDATE with a server error retains uncertainty after its transport closes', async t => {
+    const fixture = await holdAdoptedSalesforceUpdate(t, 'update-server-error', {
+      valuesIds: ['a00000000000001'],
+      sourceProvider: {writeReplies: {1: {status: 500, body: [
+        {errorCode: 'SERVER_UNAVAILABLE', message: 'unavailable'},
+      ]}}},
+    });
+    const {held, hostInput, open, org, run, writes} = fixture;
+    await stopAfterApproval(fixture);
+    assert.deepEqual(writes(), []);
+    const resumed = await open();
+    const original = await resumed.client.attach(run.ref);
+    const state = await original.reconcile();
+    assert.equal(state.status, 'needs_reconciliation');
+    assert.equal(state.run_id, held.run_id);
+    assert.equal(state.control?.physical_stop, 'confirmed');
+    assert.deepEqual(await original.status(), state);
+    assert.equal(writes().length, 1);
+    const traffic = org.seen.length;
+    await resumed.close();
+    await verifyColdUpdate({host: hostInput, ref: run.ref, expectedRunId: held.run_id,
+      transport: 'local', status: 'needs_reconciliation', result: 'answer', physicalStop: 'confirmed'});
     assert.equal(org.seen.length, traffic);
   });
 

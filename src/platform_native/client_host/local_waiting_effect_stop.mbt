@@ -105,8 +105,7 @@ fn NativeClientRunJournal::retain_waiting_effect_stop(
         checkpoint.artifact.checkpoint_cid == expected.artifact.checkpoint_cid &&
         checkpoint.state.wire == expected.state.wire &&
         checkpoint.resolution_cid is None &&
-        checkpoint.resume_intent is None &&
-        run.work_control(true) is Some(control) else {
+        checkpoint.resume_intent is None else {
         return Err(CustodyLost)
       }
       if submitted.restored_state_original
@@ -116,33 +115,183 @@ fn NativeClientRunJournal::retain_waiting_effect_stop(
       }
       guard submitted.run_state_original is None &&
         @values.epoch_milliseconds_timestamp(@env.now().reinterpret_as_int64())
-        is Some(at) &&
-        @publication.issue_effect_free_unpublished_run_state_wire(
-          checkpoint.state.run_id,
-          at,
-          checkpoint.declared_results,
-          true,
-          false,
-          65536,
-          8192,
-          64,
-        )
-        is Ok(wire) else {
+        is Some(at) else {
         return Err(CustodyLost)
       }
-      self
-      .retain_run_state_locked(
-        submitted,
-        run,
-        wire,
-        None,
-        current,
-        operations~,
-        control=Some(control),
-        advance_stop_revision=false,
+      self.retain_effect_checkpoint_stop_locked(
+        submitted, run, checkpoint, at, current, operations,
       )
-      .map(_ => ())
     },
     reads~,
   )
+}
+
+///|
+/// Observe the exact terminal checkpoint after the transport, Store and
+/// original application have acknowledged return. The ledger still owns any
+/// unresolved provider outcome.
+pub fn NativeLocalSavedEffectAnswer::observe_returned_registered_effect_stop(
+  self : Self,
+  capture : NativeLocalJournalCapture,
+  selected : NativeLocalCheckpointSelection,
+  configured_reviewer : (String, () -> Bytes?)?,
+) -> Result[NativeClientSavedRunState?, NativeLocalAdoptionIssue] {
+  guard self.registered_terminal is Some(expected) else { return Ok(None) }
+  guard self.application is None else {
+    return Err(OriginalResourceScopePending)
+  }
+  capture
+  .with_original_read(_ => {
+    capture
+    .prepare_unpublished_terminal_state_construction(65536, 8192, 64)
+    .bind(_ => {
+      let subject = match configured_reviewer {
+        None => None
+        Some((principal, account)) => {
+          guard account() is Some(wire) else {
+            return Err(Journal(AuthorizationDenied))
+          }
+          Some((principal, wire))
+        }
+      }
+      let (authority, _) = match
+        capture.select_installed_run_read_policy(subject) {
+        Ok(value) => value
+        Err(issue) => return Err(issue)
+      }
+      if subject is Some((principal, wire)) &&
+        !capture.configured_checkpoint_resolution_current(
+          principal,
+          authority.scope,
+          wire,
+        ) {
+        return Err(Journal(AuthorizationDenied))
+      }
+      capture.with_original_journal_queries((host, queries) => {
+        let operations = queries.operation_access()
+        host.journal
+        .retain_registered_effect_stop(
+          selected,
+          expected,
+          () => authority.current_for(host.journal, selected.request),
+          operations,
+        )
+        .map_err(issue => Journal(issue))
+      })
+    })
+  })
+  .bind(value => value)
+  .map(value => Some(value))
+}
+
+///|
+fn NativeClientRunJournal::retain_registered_effect_stop(
+  self : Self,
+  selected : NativeLocalCheckpointSelection,
+  expected : NativeClientSavedRunState,
+  current : () -> Bool,
+  operations : NativeClientJournalOperationAccess,
+) -> Result[NativeClientSavedRunState, NativeClientRunJournalIssue] {
+  let reads = Some(operations.reads)
+  self.transaction_with_reads(
+    () => {
+      guard current() else { return Err(AuthorizationDenied) }
+      let (submitted, run) = match
+        self.saved_run_state_locked(
+          selected.reference,
+          selected.request,
+          reads~,
+        ) {
+        Ok(value) => value
+        Err(issue) => return Err(issue)
+      }
+      guard @publication.publication_contract_identity(run.definition) ==
+        selected.run_definition_cid &&
+        run.revision >= expected.control_revision else {
+        return Err(CustodyLost)
+      }
+      let state = match restore_native_saved_run_state(submitted, run) {
+        Ok((Some(value), _)) => value
+        Ok(_) => return Err(CustodyLost)
+        Err(issue) => return Err(issue)
+      }
+      if run.revision != expected.control_revision ||
+        state.state_wire != expected.state_wire ||
+        run.cancellation_requested() {
+        // A concurrent writer owns the later observation.
+        return Ok(state)
+      }
+      guard run.checkpoint is Some(checkpoint) &&
+        checkpoint.artifact.checkpoint_cid == selected.checkpoint_cid &&
+        checkpoint.state.status
+        is (@publication.Failed | @publication.NeedsReconciliation) &&
+        checkpoint.resume_intent
+        is Some({ state: @checkpoint.ResumeCompleted, .. }) else {
+        return Ok(state)
+      }
+      let acknowledged = match self.save_observed_run(run, run, operations) {
+        Ok(value) => value
+        Err(issue) => return Err(issue)
+      }
+      self
+      .retain_effect_checkpoint_stop_locked(
+        submitted,
+        acknowledged,
+        checkpoint,
+        checkpoint.updated_at,
+        current,
+        operations,
+      )
+      .bind(_ => {
+        self
+        .saved_run_state_locked(selected.reference, selected.request, reads~)
+        .bind(pair => restore_native_saved_run_state(pair.0, pair.1))
+        .bind(restored => {
+          match restored.0 {
+            Some(state) => Ok(state)
+            None => Err(CustodyLost)
+          }
+        })
+      })
+    },
+    reads~,
+  )
+}
+
+///|
+fn NativeClientRunJournal::retain_effect_checkpoint_stop_locked(
+  self : Self,
+  submitted : NativeClientSubmittedIntentRecord,
+  run : NativeClientRunRecord,
+  checkpoint : NativeClientCheckpointRecord,
+  at : String,
+  current : () -> Bool,
+  operations : NativeClientJournalOperationAccess,
+) -> Result[Unit, NativeClientRunJournalIssue] {
+  guard run.work_control(true) is Some(control) &&
+    @publication.issue_effect_free_unpublished_run_state_wire(
+      checkpoint.state.run_id,
+      at,
+      checkpoint.declared_results,
+      true,
+      false,
+      65536,
+      8192,
+      64,
+    )
+    is Ok(wire) else {
+    return Err(CustodyLost)
+  }
+  self
+  .retain_run_state_locked(
+    submitted,
+    run,
+    wire,
+    None,
+    current,
+    operations~,
+    control=Some(control),
+    advance_stop_revision=false,
+  )
+  .map(_ => ())
 }
