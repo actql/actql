@@ -144,6 +144,7 @@ fn NativeLocalJournalCapture::cancel_operation_in_original_read(
   expected_revision : Int32,
   publication : NativeClientCancellationPublication,
   https_authority : NativeLocalPolicyAuthority?,
+  retirement? : Ref[NativeCancelledEffectReview?],
 ) -> Result[NativeClientCancellationRecord, NativeLocalAdoptionIssue] {
   self.with_current_adoption_material_in_original_read((
     host,
@@ -180,6 +181,7 @@ fn NativeLocalJournalCapture::cancel_operation_in_original_read(
       publication,
       operations,
       return_refused_write=self.return_refused_cancellation_write(),
+      retirement?,
     )
     match failure.val {
       Some(issue) => Err(issue)
@@ -220,6 +222,7 @@ pub fn[T, Issue] NativeLocalJournalCapture::retained_cancellation_in_original_re
     Result[NativeClientCancellationLookup, NativeLocalAdoptionIssue],
   ) -> Result[T, Issue],
   issue : (NativeLocalAdoptionIssue) -> Issue,
+  retirement? : Ref[NativeCancelledEffectReview?],
 ) -> Result[T, Issue] {
   let {
     namespace_id,
@@ -332,8 +335,12 @@ pub fn[T, Issue] NativeLocalJournalCapture::retained_cancellation_in_original_re
           expected_revision,
           publication,
           https_authority,
+          retirement?,
         )
         .map(record => OriginalCancellation(record))
+      if result is Err(_) && retirement is Some(selected) {
+        selected.val = None
+      }
       if result is Ok(OriginalCancellation(record)) &&
         record.action is (AcceptCancellation | AlreadyRequested) {
         self.signal_original_source_stop(namespace_id, scope, definition_cid)
@@ -369,6 +376,10 @@ pub fn NativeLocalJournalCapture::retained_configured_https_cancellation_in_orig
   principal : String,
   current_account : () -> Bytes?,
   request : NativeRetainedCancellationRequest,
+  retain_review? : (
+    NativeCancelledEffectReview,
+    @local.ClientLocalRunInstallationData,
+  ) -> Unit,
 ) -> Result[String, NativeLocalAdoptionIssue] {
   guard current_account() is Some(account) &&
     self.admit_configured_https_operation_in_original_read(
@@ -385,7 +396,7 @@ pub fn NativeLocalJournalCapture::retained_configured_https_cancellation_in_orig
     return self.retained_public_cancellation_in_original_read(
       (authority.principal, authority.connection),
       ConfiguredHttpsCancellationRun(authority),
-      () => Err(CustodyLost),
+      None,
       request,
     )
   }
@@ -395,13 +406,9 @@ pub fn NativeLocalJournalCapture::retained_configured_https_cancellation_in_orig
     self.retained_public_cancellation_in_original_read(
       policy.subjects(),
       ConfiguredHttpsCancellationRun(authority),
-      () => {
-        guard policy.sdk_publication_store() is Some(store) else {
-          return Err(CustodyLost)
-        }
-        Ok((store.store_authority_cid, store.store_record_bytes))
-      },
+      policy.sdk_publication_store(),
       request,
+      retain_review?,
     )
   })
 }
@@ -410,6 +417,10 @@ pub fn NativeLocalJournalCapture::retained_configured_https_cancellation_in_orig
 pub fn NativeLocalJournalCapture::retained_adopted_cancellation_in_original_read(
   self : Self,
   request : NativeRetainedCancellationRequest,
+  retain_review? : (
+    NativeCancelledEffectReview,
+    @local.ClientLocalRunInstallationData,
+  ) -> Unit,
 ) -> Result[String, NativeLocalAdoptionIssue] {
   self
   .bind_adopted_sdk_run_policy_in_original_read()
@@ -417,13 +428,9 @@ pub fn NativeLocalJournalCapture::retained_adopted_cancellation_in_original_read
     self.retained_public_cancellation_in_original_read(
       policy.subjects(),
       AdoptedCancellationRun(policy),
-      () => {
-        guard policy.sdk_publication_store() is Some(store) else {
-          return Err(CustodyLost)
-        }
-        Ok((store.store_authority_cid, store.store_record_bytes))
-      },
+      policy.sdk_publication_store(),
       request,
+      retain_review?,
     )
   })
 }
@@ -433,17 +440,34 @@ fn NativeLocalJournalCapture::retained_public_cancellation_in_original_read(
   self : Self,
   subjects : (String, String),
   locator : NativeRetainedCancellationRun,
-  open_store : () -> Result[(String, Int64), NativeLocalAdoptionIssue],
+  installation : @local.ClientLocalRunInstallationData?,
   request : NativeRetainedCancellationRequest,
+  retain_review? : (
+    NativeCancelledEffectReview,
+    @local.ClientLocalRunInstallationData,
+  ) -> Unit,
 ) -> Result[String, NativeLocalAdoptionIssue] {
+  let retirement = Ref(None)
   self.retained_cancellation_in_original_read(
     subjects,
     locator,
     request,
-    open_store,
+    () => {
+      guard installation is Some(store) else { return Err(CustodyLost) }
+      Ok((store.store_authority_cid, store.store_record_bytes))
+    },
     _ => Ok(()),
-    (identity, result) => retained_cancellation_reply(request, identity, result),
+    (identity, result) => {
+      if result is Ok(_) &&
+        retain_review is Some(retain) &&
+        retirement.val is Some(review) &&
+        installation is Some(store) {
+        retain(review, store)
+      }
+      retained_cancellation_reply(request, identity, result)
+    },
     issue => issue,
+    retirement~,
   )
 }
 

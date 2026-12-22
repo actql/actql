@@ -541,22 +541,33 @@ if (process.argv[2] === 'read-committed-source-update') {
     });
   }
 
-  for (const outcome of ['cancelled', 'rejected'] as const) {
-    test(`a waiting Source-backed Salesforce Effect keeps its cancelled Run after ${outcome === 'rejected' ? 'rejection' : 'cancellation'} and reopening`, async t => {
+  for (const [transport, action] of [
+    ['https', 'reject'], ['local', 'cancel'], ['https', 'cancel'],
+    ['local', 'cancelRequest'], ['https', 'cancelRequest'],
+  ] as const) {
+    test(`a waiting Source-backed Salesforce Effect keeps its cancelled Run after ${action} over ${transport}`, async t => {
       const {held, open, org, run, signer, submissionRef, writes} = await holdAdoptedSalesforceUpdate(
-        t, `salesforce-waiting-source-${outcome}`, {withSource: true, cancellation: true});
+        t, `salesforce-waiting-source-${action}-${transport}`, {withSource: true, cancellation: true});
       assert.ok(held.checkpoint);
       const providerRequests = org.seen.length;
       assert.equal(org.seen.filter(item => item.path?.startsWith('/services/data/v62.0/query?')).length, 1);
       assert.deepEqual(writes(), []);
 
-      const reviewing = await open('https');
+      const reviewing = await open(transport);
       const original = await reviewing.client.attach(run.ref);
       assert.deepEqual(original.ref, run.ref);
       const checkpoint = await updateCheckpoint(reviewing.client,
         held.checkpoint.checkpoint_id, held.checkpoint.checkpoint_cid);
-      if (outcome === 'cancelled') {
-        assert.equal((await original.cancel()).kind, 'accepted');
+      if (action === 'cancel') {
+        const accepted = await original.cancel();
+        assert.equal(accepted.kind, 'accepted');
+        assert.deepEqual(accepted.cancellation.ref, run.ref);
+        assert.deepEqual(await original.lookupCancellation(accepted.cancellation.cancelRef),
+          {kind: 'found', cancellation: accepted.cancellation});
+      } else if (action === 'cancelRequest') {
+        const accepted = await reviewing.client.cancelRequest(submittedReferenceId(submissionRef));
+        assert.equal(accepted.kind, 'accepted');
+        assert.deepEqual(accepted.ref, run.ref);
       } else {
         const answer = await reviewing.client.resolveCheckpoints([{checkpoint, decision: 'rejected'}], {signer});
         assert.deepEqual(answer.results.map(result => result.status), ['committed']);
@@ -564,7 +575,7 @@ if (process.argv[2] === 'read-committed-source-update') {
       assert.equal((await original.wait({signal: AbortSignal.timeout(12_000)})).status, 'cancelled');
       await reviewing.close();
 
-      const cold = await open('https');
+      const cold = await open(transport === 'local' ? 'https' : 'local');
       const found = await cold.client.lookupSubmission(submissionRef);
       assert.equal(found.kind, 'ready');
       assert.deepEqual(found.submissionRef, submissionRef);
@@ -576,6 +587,7 @@ if (process.argv[2] === 'read-committed-source-update') {
       assert.equal(state.status, 'cancelled');
       assert.equal(state.result_available, false);
       assert.deepEqual((await cold.client.checkpoints()).items, []);
+      await assert.rejects(restored.result('updates').all(), {code: 'ResultUnavailable', rowsYielded: 0});
       await cold.close();
       assert.deepEqual(writes(), []);
       assert.equal(org.seen.length, providerRequests);

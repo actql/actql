@@ -510,6 +510,7 @@ fn NativeClientRunJournal::cancel_operation_with_operations(
   publication : NativeClientCancellationPublication,
   operations : NativeClientJournalOperationAccess,
   return_refused_write~ : Bool,
+  retirement? : Ref[NativeCancelledEffectReview?],
 ) -> Result[NativeClientCancellationRecord, NativeClientRunJournalIssue] {
   let reads = Some(operations.reads)
   if !physical_equal(operations.reads.database, self.database) {
@@ -543,6 +544,7 @@ fn NativeClientRunJournal::cancel_operation_with_operations(
         publication,
         operations,
         () => self.retained(request, reads~),
+        retirement?,
       )
     },
     reads~,
@@ -561,6 +563,7 @@ fn NativeClientRunJournal::record_run_cancellation_locked(
   publication : NativeClientCancellationPublication,
   operations : NativeClientJournalOperationAccess,
   retained : () -> Result[NativeClientRunRecord?, NativeClientRunJournalIssue],
+  retirement? : Ref[NativeCancelledEffectReview?],
 ) -> Result[NativeClientCancellationRecord, NativeClientRunJournalIssue] {
   let reads = Some(operations.reads)
   let selected = match
@@ -600,6 +603,9 @@ fn NativeClientRunJournal::record_run_cancellation_locked(
         // returned by the original actual CAS before storing its outcome.
         if saved.revision != record.observed_revision {
           return Err(CustodyLost)
+        }
+        if retirement is Some(selected) {
+          selected.val = cancelled_effect_review(run, saved, namespace_id)
         }
       }
       guard @host.client_cancellation_append_rows(plan)

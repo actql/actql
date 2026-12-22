@@ -1,4 +1,50 @@
 ///|
+/// The exact waiting review exited by the original cancellation Write.
+struct NativeCancelledEffectReview {
+  request : @host.ClientRequestIdentity
+  checkpoint_id : String
+  checkpoint_cid : String
+  namespace_id : String
+}
+
+///|
+fn cancelled_effect_review(
+  before : NativeClientRunRecord,
+  after : NativeClientRunRecord,
+  namespace_id : String,
+) -> NativeCancelledEffectReview? {
+  guard before.checkpoint is Some(waiting) &&
+    waiting.state.status is @publication.WaitingCheckpoint &&
+    waiting.artifact.checkpoint.kind is @checkpoint.EffectSet &&
+    after.checkpoint is Some(closed) &&
+    closed.state.status is @publication.Cancelled &&
+    closed.artifact.checkpoint_cid == waiting.artifact.checkpoint_cid else {
+    return None
+  }
+  Some({
+    request: after.request,
+    checkpoint_id: closed.artifact.checkpoint.checkpoint_id,
+    checkpoint_cid: closed.artifact.checkpoint_cid,
+    namespace_id,
+  })
+}
+
+///|
+pub fn NativeCancelledEffectReview::retire_in_original_read(
+  self : Self,
+  journal : NativeLocalJournalCapture,
+  store : @publication_store.Store,
+) -> Result[Unit, NativeLocalAdoptionIssue] {
+  journal.retire_exact_terminal_effect_in_original_read(
+    store,
+    self.namespace_id,
+    self.request,
+    self.checkpoint_id,
+    self.checkpoint_cid,
+  )
+}
+
+///|
 // Return the exact answered Checkpoint on the Store that already owns the
 // operation. The indexed lookup neither discovers other Runs nor opens a Store.
 fn NativeLocalJournalCapture::retire_selected_terminal_effect_in_original_read(
@@ -7,17 +53,32 @@ fn NativeLocalJournalCapture::retire_selected_terminal_effect_in_original_read(
   namespace_id : String,
   selected : NativeLocalCheckpointSelection,
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
+  self.retire_exact_terminal_effect_in_original_read(
+    store,
+    namespace_id,
+    selected.request,
+    selected.checkpoint_id,
+    selected.checkpoint_cid,
+  )
+}
+
+///|
+fn NativeLocalJournalCapture::retire_exact_terminal_effect_in_original_read(
+  self : Self,
+  store : @publication_store.Store,
+  namespace_id : String,
+  request : @host.ClientRequestIdentity,
+  checkpoint_id : String,
+  checkpoint_cid : String,
+) -> Result[Unit, NativeLocalAdoptionIssue] {
   self
   .retain_effect_journal_route_controls()
   .bind(_ => {
     self.with_borrowed_journal_in_original_read(
       () => Err(OriginalResourceScopePending),
       (host, _, operations, borrowed) => {
-        let scope = @host.client_request_authority_scope_cid(selected.request)
-        let index = @host.client_checkpoint_locator_key(
-          scope,
-          selected.checkpoint_id,
-        )
+        let scope = @host.client_request_authority_scope_cid(request)
+        let index = @host.client_checkpoint_locator_key(scope, checkpoint_id)
         let row = match
           (operations.reads.read_bounded)(
             "client_checkpoint_id_index",
@@ -35,8 +96,8 @@ fn NativeLocalJournalCapture::retire_selected_terminal_effect_in_original_read(
           })
           is Ok(location) &&
           location.state is @host.ActiveCheckpointLocator &&
-          location.checkpoint_cid == selected.checkpoint_cid &&
-          location.request == selected.request else {
+          location.checkpoint_cid == checkpoint_cid &&
+          location.request == request else {
           return Err(CustodyLost)
         }
         let (authority, device, inode) = match store.custody_location() {

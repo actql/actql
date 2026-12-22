@@ -5,6 +5,10 @@ pub fn NativeLocalJournalCapture::cancel_installed_request_in_original_read(
   self : Self,
   request_id : String,
   https_subject : (String, () -> Bytes?)?,
+  retain_review? : (
+    NativeCancelledEffectReview,
+    @local.ClientLocalRunInstallationData,
+  ) -> Unit,
 ) -> Result[String?, NativeLocalAdoptionIssue] {
   let authority = match https_subject {
     None => None
@@ -39,6 +43,7 @@ pub fn NativeLocalJournalCapture::cancel_installed_request_in_original_read(
       material,
       operations,
     ) => {
+      let retirement = Ref(None)
       let current = () => {
         match authority {
           Some(original) => self.configured_https_cancellation_current(original)
@@ -79,9 +84,13 @@ pub fn NativeLocalJournalCapture::cancel_installed_request_in_original_read(
         },
         operations,
         return_refused_write=self.return_refused_cancellation_write(),
+        retirement~,
       )
       .map_err(issue => NativeLocalAdoptionIssue::Journal(issue))
       .map(result => {
+        if retain_review is Some(retain) && retirement.val is Some(review) {
+          retain(review, store)
+        }
         result.map(pair => {
           let (action, run) = pair
           let kind = match action {
@@ -131,6 +140,7 @@ fn NativeClientRunJournal::record_original_request_cancellation(
   ],
   operations : NativeClientJournalOperationAccess,
   return_refused_write~ : Bool,
+  retirement? : Ref[NativeCancelledEffectReview?],
 ) -> Result[
   (@host.ClientRunCancellationAction, (String, Int64)?)?,
   NativeClientRunJournalIssue,
@@ -269,6 +279,7 @@ fn NativeClientRunJournal::record_original_request_cancellation(
             publication,
             operations,
             () => Ok(Some(run)),
+            retirement?,
           )
           .map(saved => {
             Some(

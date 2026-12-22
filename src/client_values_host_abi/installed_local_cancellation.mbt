@@ -10,10 +10,12 @@ pub fn client_installed_local_cancellation(
   }
   parse_installed_local_cancellation(wire, record).bind(request => {
     lease.original
-    .with_installed_source_control_read(journal => {
-      journal.retained_adopted_cancellation_in_original_read(request)
+    .with_installed_cancellation_read((journal, retain_review) => {
+      journal.retained_adopted_cancellation_in_original_read(
+        request,
+        retain_review~,
+      )
     })
-    .bind(value => value)
     .map_err(installed_retained_cancellation_issue)
   })
 }
@@ -32,12 +34,14 @@ pub fn client_installed_configured_https_cancellation(
   }
   parse_installed_local_cancellation(wire, record).bind(request => {
     original
-    .with_installed_source_control_read(journal => {
+    .with_installed_cancellation_read((journal, retain_review) => {
       journal.retained_configured_https_cancellation_in_original_read(
-        principal, current_account, request,
+        principal,
+        current_account,
+        request,
+        retain_review~,
       )
     })
-    .bind(value => value)
     .map_err(issue => {
       match issue {
         Journal(AuthorizationDenied) => "ClientCancellationDenied"
@@ -131,10 +135,13 @@ fn installed_cancel_request(
   subject : (String, () -> Bytes?)?,
 ) -> Result[String, String] {
   original
-  .with_installed_source_control_read(journal => {
-    journal.cancel_installed_request_in_original_read(request_id, subject)
+  .with_installed_cancellation_read((journal, retain_review) => {
+    journal.cancel_installed_request_in_original_read(
+      request_id,
+      subject,
+      retain_review~,
+    )
   })
-  .bind(value => value)
   .map_err(issue => {
     match issue {
       @installed_host.Journal(AuthorizationDenied) | ForeignAccount =>
@@ -146,4 +153,53 @@ fn installed_cancel_request(
     guard value is Some(wire) else { return Err("ClientRequestNotFound") }
     Ok(wire)
   })
+}
+
+///|
+fn[T] InstalledLocalRuntime::with_installed_cancellation_read(
+  self : Self,
+  cancel : (
+    @installed_host.NativeLocalJournalCapture,
+    (
+      @installed_host.NativeCancelledEffectReview,
+      @client.ClientLocalRunInstallationData,
+    ) -> Unit,
+  ) -> Result[T, @installed_host.NativeLocalAdoptionIssue],
+) -> Result[T, @installed_host.NativeLocalAdoptionIssue] {
+  let retirement = Ref(None)
+  let reply = self
+    .with_installed_source_control_read(journal => {
+      cancel(journal, (review, installation) => {
+        retirement.val = Some((review, installation))
+      })
+    })
+    .bind(value => value)
+  // The cancellation reply is already durable. Cleanup must not suspend an
+  // active Store owner or replace an acknowledged cancellation outcome.
+  if reply is Ok(_) &&
+    retirement.val is Some((review, installation)) &&
+    self.saved_read is None &&
+    self.checkpoint_answer is None &&
+    self.submission is None &&
+    self.retained_carrier_cleanup is None &&
+    self.journal is Some(journal) &&
+    self.runtime is Some(runtime) {
+    let read = self.own_saved_read(None)
+    let retired = journal
+      .with_original_read(_ => {
+        read.publication_store
+        .open(runtime, journal, installation, self.root_primitives)
+        .map_err(issue => Submission(issue))
+        .bind(store => {
+          review
+          .retire_in_original_read(journal, store)
+          .map_err(issue => Adoption(issue))
+        })
+      })
+      .map_err(issue => Adoption(issue))
+      .bind(value => value)
+    // A close refusal leaves the same saved Read in the existing close path.
+    let _ = self.return_saved_read(read, retired)
+  }
+  reply
 }
