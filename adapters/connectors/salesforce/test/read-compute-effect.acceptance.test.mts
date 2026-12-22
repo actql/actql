@@ -21,7 +21,6 @@ type Host = Awaited<ReturnType<Setup['openHost']>>;
 type Run = {ref: RunReference};
 type OpenOptions = NonNullable<Parameters<Setup['openHost']>[0]>;
 type ProgramOptions = Parameters<Setup['program']>[0];
-type Diagnostics = NonNullable<OpenOptions['diagnostics']>;
 
 // Submit the acceptance Program and wait until its Set is held for approval.
 async function heldForApproval(setup: Setup, host: Host, requestId: string, options?: ProgramOptions) {
@@ -99,36 +98,6 @@ for (const boundary of ['before-capture-commit', 'after-capture-commit']) {
     assert.deepEqual(await invoke.captureComputations(), [boundary]);
   });
 }
-
-test('a deferred source read is refused before any provider request',
-  async t => {
-    const sourceRead = 'delegate';
-    const setup = await readComputeEffectInstallation(t, {sourceRead});
-    const diagnostics: Diagnostics = [];
-    const host = await setup.openHost({diagnostics});
-    const client = await host.as('owner-token');
-    const before = setup.org.seen.length;
-    const submissionRef = await setup.persistSubmission(
-      client.newSubmission({nonce: `rce-read-${sourceRead}`}));
-    const refused = await submitReadComputeEffect(client, setup.program(),
-      submissionRef).then(async execution => {
-      const state = await waitFor(async () => {
-        const current = await execution.status();
-        return ['failed', 'cancelled'].includes(current.status)
-          ? current : undefined;
-      });
-      return state.status;
-    }, error => {
-      if ((error as {code?: string}).code === 'ReadComputeEffectNotConnected') throw error;
-      return (error as {code?: string}).code;
-    });
-    assert.ok(refused, sourceRead);
-    // Nothing reached the org: no describe, query, target read or write.
-    assert.equal(setup.org.seen.length, before, sourceRead);
-    const reviewer = await host.as('reviewer-token');
-    assert.deepEqual((await reviewer.checkpoints()).items, [], sourceRead);
-    assert.equal(diagnostics.filter(event => event.name === 'effect_computation_completed').length, 0);
-  });
 
 for (const outcome of ['cancelled', 'rejected'] as const) {
   test(`an acquired Effect ${outcome} before dispatch retires its inputs after restart`, async t => {

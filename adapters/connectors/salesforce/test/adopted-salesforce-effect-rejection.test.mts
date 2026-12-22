@@ -81,7 +81,7 @@ type SourceProviderOptions = Pick<Parameters<typeof openSalesforceEffectSiteFixt
 type UpdateOptions = Readonly<{
   valuesIds?: readonly string[];
   sourceProvider?: SourceProviderOptions;
-  denySourceRead?: boolean;
+  sourceReadOutcome?: 'deny' | 'delegate';
   independentEffect?: boolean;
   cancellation?: boolean;
   conflictingCatalog?: boolean; conflictingSite?: boolean;
@@ -90,7 +90,7 @@ type UpdateOptions = Readonly<{
 }>;
 
 async function installAdoptedSalesforceUpdate(t: TestContext, {withSource, loseWriteReplyOnce, sourceProvider,
-  denySourceRead, independentEffect, cancellation, conflictingCatalog, conflictingSite}: UpdateOptions) {
+  sourceReadOutcome, independentEffect, cancellation, conflictingCatalog, conflictingSite}: UpdateOptions) {
   type ProviderRuntime = Parameters<typeof openSalesforceEffectSiteFixture>[1]['salesforceMoon'];
   const org = await openSalesforceEffectSiteFixture(t, {commonMoon,
     salesforceMoon: salesforceMoon as typeof salesforceMoon & ProviderRuntime,
@@ -200,10 +200,10 @@ async function installAdoptedSalesforceUpdate(t: TestContext, {withSource, loseW
       assert.match(sourcePublication.declared.catalog_cid, /^sha256:[a-f0-9]{64}$/u);
       assert.notEqual(sourcePublication.declared.catalog_cid, effectPublication.catalog_cid);
     }
-    if (denySourceRead) {
+    if (sourceReadOutcome !== undefined) {
       sourceProfile.accountConfigurationWire = canonicalJson({...account,
         entries: account.entries.map((entry: {entry_id: string}) =>
-          entry.entry_id === 'salesforce-target-read' ? {...entry, outcome: 'deny'} : entry)});
+          entry.entry_id === 'salesforce-target-read' ? {...entry, outcome: sourceReadOutcome} : entry)});
     }
     await writeFile(profilePath, JSON.stringify(sourceProfile));
     const environment = await withHttpsSiteSourceFixture({profilePath,
@@ -1026,32 +1026,41 @@ if (process.argv[2] === 'read-committed-source-update') {
     });
   }
 
-  test('a denied Salesforce Source leaves the same failed Run without provider I/O', async t => {
-    const {open, org, mapping} = await installAdoptedSalesforceUpdate(t, {withSource: true, denySourceRead: true});
-    const traffic = org.seen.length;
-    const first = await open();
-    const submissionRef = first.client.newSubmission({nonce: 'salesforce-source-read-denied'});
-    const run = await first.client.startSource(readComputeEffectProgram(mapping.mappingRef), {format: 'json', submissionRef});
-    const failed = await run.wait({signal: AbortSignal.timeout(12_000)});
-    assert.equal(failed.status, 'failed', JSON.stringify(failed));
-    assert.equal(failed.result_available, false);
-    assert.deepEqual((await run.explain()).execution_attempts ?? [], []);
-    assert.equal(org.seen.length, traffic);
-    assert.deepEqual((await first.client.checkpoints()).items, []);
-    await first.close();
+  for (const [name, sourceReadOutcome, transport] of [
+    ['a denied Salesforce Source leaves the same failed Run without provider I/O', 'deny', 'https'],
+    ['an unanswered Salesforce Source delegation fails before computation or provider I/O (local)', 'delegate', 'local'],
+    ['an unanswered Salesforce Source delegation fails before computation or provider I/O (https)', 'delegate', 'https'],
+  ] as const) {
+    test(name, async t => {
+      const {open, org, mapping} = await installAdoptedSalesforceUpdate(t, {withSource: true, sourceReadOutcome});
+      const traffic = org.seen.length;
+      const first = await open(transport);
+      const submissionRef = first.client.newSubmission({nonce: `salesforce-source-read-${sourceReadOutcome}-${transport}`});
+      const run = await first.client.startSource(readComputeEffectProgram(mapping.mappingRef), {format: 'json', submissionRef});
+      const failed = await run.wait({signal: AbortSignal.timeout(12_000)});
+      assert.equal(failed.status, 'failed', JSON.stringify(failed));
+      assert.equal(failed.result_available, false);
+      if (sourceReadOutcome === 'delegate') {
+        assert.equal(failed.terminal_error?.code, 'ACTQL_E_DELEGATION_UNAVAILABLE');
+      }
+      assert.deepEqual((await run.explain()).execution_attempts ?? [], []);
+      assert.equal(org.seen.length, traffic);
+      assert.deepEqual((await first.client.checkpoints()).items, []);
+      await first.close();
 
-    const cold = await open();
-    const found = await cold.client.lookupSubmission(submissionRef);
-    assert.equal(found.kind, 'ready');
-    assert.deepEqual(found.admission.ref, run.ref);
-    const saved = await cold.client.attach(run.ref);
-    assert.deepEqual(saved.ref, run.ref);
-    assert.deepEqual(await saved.status(), failed);
-    assert.deepEqual((await cold.client.checkpoints()).items, []);
-    await assert.rejects(saved.result('updates').all());
-    assert.equal(org.seen.length, traffic);
-    await cold.close();
-  });
+      const cold = await open(transport === 'https' ? 'local' : 'https');
+      const found = await cold.client.lookupSubmission(submissionRef);
+      assert.equal(found.kind, 'ready');
+      assert.deepEqual(found.admission.ref, run.ref);
+      const saved = await cold.client.attach(run.ref);
+      assert.deepEqual(saved.ref, run.ref);
+      assert.deepEqual(await saved.status(), failed);
+      assert.deepEqual((await cold.client.checkpoints()).items, []);
+      await assert.rejects(saved.result('updates').all());
+      assert.equal(org.seen.length, traffic);
+      await cold.close();
+    });
+  }
 
   test('a Salesforce target changed after a Source-backed Preview is refused before any write', async t => {
     const fixture = await holdAdoptedSalesforceUpdate(t, 'salesforce-rce-stale-preview', {withSource: true});
