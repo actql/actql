@@ -125,7 +125,7 @@ import {createInstalledRowEffectOwnerProjection} from './installed-row-effect-ow
 import {effectApplicationControl} from '../host-common/effect-application-control.mjs';
 import {publicationCleanupControl} from '../host-common/publication-progress-control.mjs';
 import {checked} from '../host-common/runtime-result.mjs';
-import {CompletedRunPublicationError} from '../host-common/completed-run-publication.mjs';
+import {CompletedRunPublicationError} from '../host-common/publication-cleanup.mjs';
 import {canonicalJson} from './local-account-config.mjs';
 import {canonicalJson as canonicalValueJson} from
   '../../packages/sdk/host-port.mjs';

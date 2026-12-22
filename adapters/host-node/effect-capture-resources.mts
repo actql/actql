@@ -4,7 +4,7 @@ import {openRequestPreparation, cleanupRequestInput, assertRequestPreparationCon
   from '../local-node/request-preparation-adapter.mjs';
 import {checked} from '../host-common/runtime-result.mjs';
 import type {SynchronousRuntimeData} from '../host-common/runtime-result.mjs';
-import {CompletedRunPublicationError} from '../host-common/completed-run-publication.mjs';
+import {CompletedRunPublicationError} from '../host-common/publication-cleanup.mjs';
 import type {RequestPreparationState} from '../local-node/request-preparation-adapter.mjs';
 import type {createEffectCaptureControls} from '../host-common/runtime-effect-capture-control.mjs';
 

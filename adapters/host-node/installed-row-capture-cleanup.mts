@@ -1,4 +1,4 @@
-import {releasePreparedResults} from '../host-common/completed-run-publication.mjs';
+import {releasePreparedResults} from '../host-common/publication-cleanup.mjs';
 
 type Awaitable<Value> = Value | PromiseLike<Value>;
 type Release = () => Awaitable<unknown>;
