@@ -11,6 +11,7 @@ struct NativeLocalSavedEffectAnswer {
   mut _retained_publisher : NativeLocalPublisherBinding?
   mut _retained_publication_service : @native_publication.NativeRunPublicationService?
   mut registered_terminal : NativeClientSavedRunState?
+  mut rejected_review : (NativeLocalCheckpointSelection, String)?
   mut failed : Bool
 }
 
@@ -72,6 +73,7 @@ pub fn NativeLocalSavedEffectAnswer::new(
     _retained_publisher: None,
     _retained_publication_service: None,
     registered_terminal: None,
+    rejected_review: None,
     failed: false,
   }
 }
@@ -573,14 +575,20 @@ fn[Reply] NativeLocalSavedEffectAnswer::perform_action(
         () => now,
         continuation => self.continuation = Some(continuation),
         _ => self.failed = true,
-        retain_record?=if action is SignedResolution(_, _) {
-          Some(record => {
+        retain_record=record => {
+          if action is SignedResolution(_, _) {
             signed.val = record.signed_effect_checkpoint_reply(
               selected.checkpoint_cid(),
             )
-          })
-        } else {
-          None
+          }
+          if record.checkpoint is Some(checkpoint) &&
+            checkpoint.state.status == @publication.Cancelled &&
+            checkpoint.resume_intent is None &&
+            checkpoint.resolution_cid is Some(_) {
+            self.rejected_review = Some(
+              (selected, original.installation.namespace_id),
+            )
+          }
         },
         resume_pending=true,
         registered_application=answer is ResumeApplication(_),
@@ -859,6 +867,18 @@ pub fn NativeLocalSavedEffectAnswer::return_effect_children(
       }
       self._retained_publisher = None
       self._retained_publication_service = None
+      if self.rejected_review is Some((selected, namespace_id)) {
+        guard store is Some(owner) else {
+          return Err(SavedEffectAnswerAdoption(OriginalResourceScopePending))
+        }
+        match
+          journal.retire_selected_terminal_effect_in_original_read(
+            owner, namespace_id, selected,
+          ) {
+          Ok(_) => self.rejected_review = None
+          Err(issue) => return Err(SavedEffectAnswerAdoption(issue))
+        }
+      }
       Ok(())
     } catch {
       NativeLocalSavedEffectAnswerStop(issue) => Err(issue)

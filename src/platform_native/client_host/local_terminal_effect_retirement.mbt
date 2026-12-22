@@ -1,4 +1,69 @@
 ///|
+// Return the exact answered Checkpoint on the Store that already owns the
+// operation. The indexed lookup neither discovers other Runs nor opens a Store.
+fn NativeLocalJournalCapture::retire_selected_terminal_effect_in_original_read(
+  self : Self,
+  store : @publication_store.Store,
+  namespace_id : String,
+  selected : NativeLocalCheckpointSelection,
+) -> Result[Unit, NativeLocalAdoptionIssue] {
+  self
+  .retain_effect_journal_route_controls()
+  .bind(_ => {
+    self.with_borrowed_journal_in_original_read(
+      () => Err(OriginalResourceScopePending),
+      (host, _, operations, borrowed) => {
+        let scope = @host.client_request_authority_scope_cid(selected.request)
+        let index = @host.client_checkpoint_locator_key(
+          scope,
+          selected.checkpoint_id,
+        )
+        let row = match
+          (operations.reads.read_bounded)(
+            "client_checkpoint_id_index",
+            index,
+            @host.CLIENT_CHECKPOINT_LOCATOR_BYTES.to_int64(),
+          ) {
+          Ok(value) if value.revision == 0L => value
+          Ok(_) => return Err(CustodyLost)
+          Err(issue) => return Err(Journal(Physical(issue)))
+        }
+        guard @host.decode_client_checkpoint_locator({
+            key: index,
+            body: row.body,
+            revision: row.revision,
+          })
+          is Ok(location) &&
+          location.state is @host.ActiveCheckpointLocator &&
+          location.checkpoint_cid == selected.checkpoint_cid &&
+          location.request == selected.request else {
+          return Err(CustodyLost)
+        }
+        let (authority, device, inode) = match store.custody_location() {
+          Ok(value) => value
+          Err(issue) => return Err(Journal(PublicationObservation(issue)))
+        }
+        installed_publication_binding(namespace_id, authority, device, inode)
+        .bind(binding => {
+          host.retire_terminal_effect_review(
+            self,
+            store,
+            binding,
+            authority,
+            namespace_id,
+            location,
+            row.body,
+            operations,
+            borrowed.rows,
+          )
+        })
+        .map_err(issue => Journal(issue))
+      },
+    )
+  })
+}
+
+///|
 fn unsent_terminal_effect_successor(
   run_revision : Int64,
   waiting_revision : Int64,
