@@ -123,12 +123,15 @@ async function installAdoptedSalesforceUpdate(t: TestContext, {withSource, loseW
   account.account_id = 'salesforce-update-rejection';
   const permission = residentSourceFixturePermission;
   const site = JSON.parse(await readFile(org.profilePath, 'utf8'));
-  const issuerFile = 'effect-issuer.json';
-  await writeFile(join(source, issuerFile), canonicalJson({
-    version: 'actql-config/0.1', native: {credential_issuer: {enabled: true,
-      issuer_authority: site.credentialAuthorityId, principal, connection,
-      max_uses: 1, expires_at: '2099-01-01T00:00:00.000Z'}},
-  }), {mode: 0o600});
+  // The mismatching Site is refused during opening, before any grant is issued.
+  const issuerFile = conflictingSite ? undefined : 'effect-issuer.json';
+  if (issuerFile !== undefined) {
+    await writeFile(join(source, issuerFile), canonicalJson({
+      version: 'actql-config/0.1', native: {credential_issuer: {enabled: true,
+        issuer_authority: site.credentialAuthorityId, principal, connection,
+        max_uses: 1, expires_at: '2099-01-01T00:00:00.000Z'}},
+    }), {mode: 0o600});
+  }
   account.entries = [...account.entries,
     {...permission('salesforce-update', resource, 'effect'), outcome: 'delegate',
       connection: {any_of: [`salesforce:${org.orgId}`]}},
@@ -222,10 +225,12 @@ async function installAdoptedSalesforceUpdate(t: TestContext, {withSource, loseW
   }
   config.native.local.account_id = account.account_id;
   config.native.local.effect_http_installation = {profile_file: profileFile,
-    site_file: effectSiteFile, publication_file: publicationFile, issuer_file: issuerFile};
+    site_file: effectSiteFile, publication_file: publicationFile,
+    ...(issuerFile === undefined ? {} : {issuer_file: issuerFile})};
   config.native.local.initial_host_signing = {principal, connection, resource: attestation};
   config.native.local.installation_files = [
-    ...config.native.local.installation_files, profileFile, siteFile, publicationFile, issuerFile, 'host.json',
+    ...config.native.local.installation_files, profileFile, siteFile, publicationFile, 'host.json',
+    ...(issuerFile === undefined ? [] : [issuerFile]),
     ...(conflictingSite ? [effectSiteFile] : []),
   ].sort();
   await writeFile(configPath, canonicalJson(config));
