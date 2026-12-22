@@ -461,12 +461,22 @@ for (const missing of [true, false]) {
     session = await openPublicationFaultHost(stateDir);
     const retained = await session.client.attach(run.ref);
     assert.equal((await retained.result('answer').describe()).resultName, 'answer');
-    const [recovered, extra] = clocks.all();
+    const recoveredClocks = clocks.all();
+    const [recovered, extra] = recoveredClocks;
     assert.equal(extra, undefined);
     assert.equal(recovered.record_key, original.record_key);
     assert.equal(recovered.revision, missing ? 0 : original.revision + 1);
     assert.equal(Buffer.from(recovered.body).toString(), new Date(start + 3).toISOString());
-    assert.equal(usage.all().length, 2);
+    const recoveredUsage = usage.all();
+    assert.equal(recoveredUsage.length, 2);
+
+    await session.close();
+    session = await openPublicationFaultHost(stateDir);
+    const reopened = await session.client.attach(run.ref);
+    t.mock.timers.setTime(start + 2);
+    await assert.rejects(reopened.result('answer').describe(), {code: 'ClientHostFailure'});
+    assert.deepEqual(clocks.all(), recoveredClocks);
+    assert.deepEqual(usage.all(), recoveredUsage);
     assertSourceRuntimeReceiptCurrent(coherence);
   });
 }

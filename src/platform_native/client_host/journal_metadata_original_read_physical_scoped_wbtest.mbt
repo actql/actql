@@ -843,8 +843,9 @@ fn native_business_journal_loan_case(
     operation.activate().unwrap()
     let bridge = operation.sqlite_original().unwrap()
     let combined = operation.combined_journal_original().unwrap()
-    let (database, _, _) = combined
+    let (database, _, _, clocks) = combined
     assert_true(physical_equal(database, host.database))
+    assert_true(physical_equal(clocks, host.publication_clocks))
     let read_adoption = () => {
       capture.with_original_journal_queries((_, queries) => {
         let read = queries.access().read

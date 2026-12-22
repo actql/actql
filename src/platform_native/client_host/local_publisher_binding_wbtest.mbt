@@ -390,7 +390,7 @@ fn open_node_publisher_test_store(
     None => parent.create_directory(name).unwrap()
   }
   let selection = @publication_store.CombinedJournal(
-    (host.database, host.session.root, host.ownership),
+    (host.database, host.session.root, host.ownership, host.publication_clocks),
   )
   @publication_store.open_original_local_store_with_custody(
     selection,

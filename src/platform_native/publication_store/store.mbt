@@ -169,7 +169,12 @@ pub type NativeCommittedResult = @publication.StoredCommittedResult
 pub(all) enum NativePublicationStoreJournal {
   StandaloneJournal(@sqlite.Library)
   CombinedJournal(
-    (@sqlite.Database, @filesystem.Root, @filesystem.NativeFileOwnership),
+    (
+      @sqlite.Database,
+      @filesystem.Root,
+      @filesystem.NativeFileOwnership,
+      @run_host.ClientPublicationClockConfirmation,
+    ),
   )
 }
 

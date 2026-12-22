@@ -3767,7 +3767,12 @@ test "Native cancelled save proof survives reopen and loses preallocation status
     let original = state.inspect_generation(name).unwrap().unwrap()
     open_store_owned_with_custody(
       CombinedJournal(
-        (database, state, { device: original.device, inode: original.inode, }),
+        (
+          database,
+          state,
+          { device: original.device, inode: original.inode, },
+          @run_host.ClientPublicationClockConfirmation::new(),
+        ),
       ),
       root + "/results",
       authority,
@@ -3870,7 +3875,12 @@ fn native_result_staging_test_store(
   let original = state.inspect_generation(name).unwrap().unwrap()
   let store = open_store_owned_with_custody(
     CombinedJournal(
-      (database, state, { device: original.device, inode: original.inode, }),
+      (
+        database,
+        state,
+        { device: original.device, inode: original.inode, },
+        @run_host.ClientPublicationClockConfirmation::new(),
+      ),
     ),
     root + "/results",
     authority,
@@ -3900,7 +3910,12 @@ fn reopen_native_result_staging_test_store(
     .unwrap()
   let store = open_store_owned_with_custody(
     CombinedJournal(
-      (database, state, { device: journal.device, inode: journal.inode, }),
+      (
+        database,
+        state,
+        { device: journal.device, inode: journal.inode, },
+        @run_host.ClientPublicationClockConfirmation::new(),
+      ),
     ),
     root + "/results",
     authority,
@@ -4045,7 +4060,12 @@ test "live carrier staging returns the original reservation after file release" 
     defer contender.close_checked().unwrap()
     let refused = open_store_owned_with_custody(
       CombinedJournal(
-        (contender, state, { device: journal.device, inode: journal.inode, }),
+        (
+          contender,
+          state,
+          { device: journal.device, inode: journal.inode, },
+          @run_host.ClientPublicationClockConfirmation::new(),
+        ),
       ),
       root + "/results",
       authority,

@@ -7,6 +7,7 @@ struct NativeLocalHostConnection {
   database : @sqlite.Database
   epoch : NativeClientEpochAuthority
   journal : NativeClientRunJournal
+  publication_clocks : @host.ClientPublicationClockConfirmation
   adoption_body : Bytes
   adoption_cid : String
   combined_adoption : (@host.ClientLocalJournalAdoptionSelection, String)?
@@ -308,6 +309,7 @@ fn NativeLocalAdoptionSession::bind_journal(
     database,
     epoch,
     journal,
+    publication_clocks: @host.ClientPublicationClockConfirmation::new(),
     adoption_body,
     adoption_cid,
     combined_adoption: None,

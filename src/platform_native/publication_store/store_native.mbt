@@ -689,7 +689,7 @@ pub fn open_original_local_store_with_custody(
     return Err(RefusedBeforeAcquisition(InvalidConfiguration))
   }
   match journal {
-    CombinedJournal((database, _, _)) if root_ownership is None ||
+    CombinedJournal((database, _, _, _)) if root_ownership is None ||
       (original is None && !database.uses_pinned_local_journal()) =>
       return Err(RefusedBeforeAcquisition(InvalidConfiguration))
     StandaloneJournal(_) if entrance is Some(_) || original is None =>
@@ -1485,9 +1485,10 @@ fn open_store_owned_with_custody(
   } else {
     ".actql-publication.sqlite3"
   }
-  let (database, borrowed_journal_root, original_identity) = match journal {
-    CombinedJournal((database, journal_root, ownership)) =>
-      (database, Some(journal_root), Some(ownership))
+  let (database, borrowed_journal_root, original_identity, clocks) = match
+    journal {
+    CombinedJournal((database, journal_root, ownership, clocks)) =>
+      (database, Some(journal_root), Some(ownership), clocks)
     StandaloneJournal(library) => {
       let journal_path = root_path + "/" + journal_name
       let selected = if operation_original is Some(original) {
@@ -1505,7 +1506,13 @@ fn open_store_owned_with_custody(
         library.open_database_with_custody(journal_path, max_record_bytes)
       }
       match selected {
-        Ok(value) => (value, None, None)
+        Ok(value) =>
+          (
+            value,
+            None,
+            None,
+            @run_host.ClientPublicationClockConfirmation::new(),
+          )
         Err(failure) =>
           return Err(
             CleanupRequired(
@@ -1601,7 +1608,7 @@ fn open_store_owned_with_custody(
     preserve_abandoned_results,
     deferred_publication_close: false,
     active_readers: Map([]),
-    clocks: @run_host.ClientPublicationClockConfirmation::new(),
+    clocks,
     closed: false,
     retiring: false,
     allocation_observer: None,

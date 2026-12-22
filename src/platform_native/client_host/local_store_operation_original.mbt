@@ -1171,11 +1171,17 @@ pub fn NativeLocalStoreOperation::finish_captured_journal_read(
 
 ///|
 /// Give Publication the same SQLite receiver and state-root lease that the
-/// Host already holds. The Store's original routing still governs each use.
+/// Host already holds. Each Store loan shares the clock confirmations of
+/// that Journal. Returning a payload Store does not end the Journal lifetime.
 pub fn NativeLocalStoreOperation::combined_journal_original(
   self : NativeLocalStoreOperation,
 ) -> Result[
-  (@sqlite.Database, @filesystem.Root, @filesystem.NativeFileOwnership),
+  (
+    @sqlite.Database,
+    @filesystem.Root,
+    @filesystem.NativeFileOwnership,
+    @host.ClientPublicationClockConfirmation,
+  ),
   NativeLocalStoreOperationIssue,
 ] {
   let receiver = self.receiver
@@ -1199,6 +1205,7 @@ pub fn NativeLocalStoreOperation::combined_journal_original(
         host.database,
         host.session.root,
         { device: file.device, inode: file.inode, },
+        host.publication_clocks,
       )
     })
   })

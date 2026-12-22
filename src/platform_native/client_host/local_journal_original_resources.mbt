@@ -482,6 +482,7 @@ fn NativeLocalJournalCapture::open_original_journal_stages(
     database,
     epoch,
     journal,
+    publication_clocks: @host.ClientPublicationClockConfirmation::new(),
     adoption_body,
     adoption_cid,
     combined_adoption: custody_cid.map(value => (selection, value)),

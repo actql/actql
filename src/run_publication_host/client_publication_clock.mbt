@@ -4,8 +4,9 @@ struct ClientPublicationClockSample {
 }
 
 ///|
-/// Remember a confirmed clock for the lifetime of its original Store owner.
-/// A newly opened owner can still observe a clock for the first time.
+/// Remember a confirmed clock for the lifetime of its original owner.
+/// Borrowed Stores share the live Journal's owner. A new Journal or standalone
+/// Store observes the durable clock without inheriting another owner's memory.
 struct ClientPublicationClockConfirmation {
   confirmed : Map[String, String]
 }

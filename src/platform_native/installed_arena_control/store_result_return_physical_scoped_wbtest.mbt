@@ -483,6 +483,7 @@ fn combined_result_manifest_work(
           database,
           journal_root,
           { device: generation.device, inode: generation.inode, },
+          @host.ClientPublicationClockConfirmation::new(),
         ),
       ),
       Some(original),

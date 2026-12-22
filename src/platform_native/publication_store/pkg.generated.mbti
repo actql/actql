@@ -290,7 +290,7 @@ pub(all) enum NativePublicationStoreIssue {
 
 pub(all) enum NativePublicationStoreJournal {
   StandaloneJournal(@sqlite.Library)
-  CombinedJournal((@sqlite.Database, @filesystem.Root, @filesystem.NativeFileOwnership))
+  CombinedJournal((@sqlite.Database, @filesystem.Root, @filesystem.NativeFileOwnership, @run_publication_host.ClientPublicationClockConfirmation))
 }
 
 pub(all) enum NativePublicationStoreOpenError {

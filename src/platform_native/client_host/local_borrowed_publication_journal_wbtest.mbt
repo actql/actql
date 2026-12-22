@@ -109,7 +109,12 @@ test "combined publication borrows the fixed Journal without a native Store rout
   let cid = (label : String) => "sha256:" + @sha.hex(@utf8.encode(label))
   let authority = cid("borrowed-store-authority")
   let selection = @publication_store.CombinedJournal(
-    (database, root, { device: generation.device, inode: generation.inode, }),
+    (
+      database,
+      root,
+      { device: generation.device, inode: generation.inode, },
+      @host.ClientPublicationClockConfirmation::new(),
+    ),
   )
   let store = @publication_store.open_original_local_store_with_custody(
     selection,
@@ -795,6 +800,7 @@ test "combined Journal commits captured Model Source occurrences for cold read" 
           database,
           root,
           { device: generation.device, inode: generation.inode, },
+          @host.ClientPublicationClockConfirmation::new(),
         ),
       ),
       None,

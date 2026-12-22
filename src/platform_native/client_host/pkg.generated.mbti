@@ -4257,7 +4257,7 @@ pub fn NativeLocalStoreOperation::activate(Self) -> Result[Unit, NativeLocalStor
 pub fn NativeLocalStoreOperation::begin_captured_journal_read(Self) -> Result[@sqlite.NativeStoreWrite, NativeLocalStoreOperationIssue]
 pub fn NativeLocalStoreOperation::close_captured_journal_database(Self) -> Result[Unit, NativeLocalStoreOperationIssue]
 pub fn NativeLocalStoreOperation::close_checked(Self) -> Result[Unit, NativeLocalStoreOperationIssue]
-pub fn NativeLocalStoreOperation::combined_journal_original(Self) -> Result[(@sqlite.Database, @filesystem.Root, @filesystem.NativeFileOwnership), NativeLocalStoreOperationIssue]
+pub fn NativeLocalStoreOperation::combined_journal_original(Self) -> Result[(@sqlite.Database, @filesystem.Root, @filesystem.NativeFileOwnership, @run_publication_host.ClientPublicationClockConfirmation), NativeLocalStoreOperationIssue]
 pub fn NativeLocalStoreOperation::enter_business_from_original_read(Self) -> Result[Unit, NativeLocalStoreOperationIssue]
 pub fn NativeLocalStoreOperation::finish_captured_journal_read(Self) -> Result[Unit, NativeLocalStoreOperationIssue]
 pub fn[T, Issue] NativeLocalStoreOperation::finish_original_business(Self, Result[T, Issue], (NativeLocalStoreOperationIssue) -> Issue, on_return? : () -> Unit) -> Result[T, Issue]

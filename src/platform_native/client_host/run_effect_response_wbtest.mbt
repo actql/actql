@@ -422,6 +422,7 @@ test "approved HTTP response confirms a lost Write reply on the original fenced 
           database,
           root,
           { device: generation.device, inode: generation.inode, },
+          @host.ClientPublicationClockConfirmation::new(),
         ),
       ),
       None,
